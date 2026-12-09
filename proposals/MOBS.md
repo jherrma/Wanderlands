@@ -8,7 +8,7 @@ This file states what creatures do in the world and how difficulty changes them.
 
 ## Kinds of creature
 
-- **Friendly creatures** never attack the player. Many can be a source of food or materials.
+- **Friendly creatures** never attack the player. Many can be a source of food (`specification/FOOD-AND-HUNGER.md`) or materials.
 - **Neutral creatures** leave the player alone until the player or a friend of theirs is attacked, then fight back.
 - **Hostile creatures** attack the player on sight.
 - Each kind of creature has its own look, sounds, movement and behaviour. The list of creatures and their numbers are data in `GAME-SPEC.md`.
@@ -22,7 +22,7 @@ This file states what creatures do in the world and how difficulty changes them.
 
 ## What creatures do
 
-- Creatures walk, swim, climb or fly as suits their kind, and move around blocks instead of through them.
+- Creatures walk, swim (`specification/FLUIDS.md`), climb or fly as suits their kind, and move around blocks instead of through them.
 - Creatures can be hurt and can die. When a creature dies, it may drop items (`ITEMS.md`).
 - In multiplayer the server decides where creatures appear, where they go and what damage they deal. Every player sees the same creatures in the same places.
 

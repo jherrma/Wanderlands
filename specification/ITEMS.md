@@ -4,7 +4,7 @@ This file states what items are for and which items the MVP has. It is part of t
 
 ## What an item is
 
-- An item is anything a player can carry in their inventory: blocks to place, materials and tools.
+- An item is anything a player can carry in their inventory: blocks to place, materials, tools and food.
 - Every item has a name of our own or a plain word (`ORIGINALITY.md`), an icon, and a purpose the player can find out.
 - Items come from breaking blocks and from crafting (`RECIPES.md`).
 
@@ -37,6 +37,10 @@ These are goals; the full list and every number are data in `GAME-SPEC.md`.
 - **Block items.** Every placeable block of `BLOCKS.md` is also an item, torches and rubble included.
 - **Torch.** The item of the torch block. Placed, it is a light source. Held in hand, it lights the blocks around the player (`PLAYER.md`).
 
+### Food
+
+- **Apple.** Sometimes given by breaking leaves (`BLOCKS.md`). The player eats it to fill the hunger bar (`FOOD-AND-HUNGER.md`). It is the one food of the MVP and is not crafted.
+
 ### Basic tools
 
 The MVP has three kinds of tool, each in six materials: wood, stone, copper, iron, gold and diamond. That is eighteen tools. There is no hoe, because the MVP has no crops.
@@ -62,7 +66,7 @@ A material sets two things: how fast its tools work, and which ores its pickaxe 
 
 ## Not in the MVP
 
-Tool wear, weapons, food, armour and the detailed inventory are in `proposals/TOOLS-AND-WEAPONS.md` and `proposals/FOOD-AND-HUNGER.md`. Cooking, crops, soil, the carry sack, glider, diving gear and other Meowlands-derived items are in `proposals/FOOD-AND-MEOWLANDS-FEATURES.md`.
+Tool wear, weapons, armour and the detailed inventory are in `proposals/TOOLS-AND-WEAPONS.md`. Cooking, cooked food, crops, soil, the carry sack, glider, diving gear and other Meowlands-derived items are in `proposals/FOOD-AND-MEOWLANDS-FEATURES.md`.
 
 ## Open questions
 

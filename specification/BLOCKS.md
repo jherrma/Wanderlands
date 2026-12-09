@@ -31,8 +31,8 @@ These are goals; the full list and every number are data in `GAME-SPEC.md`.
 - **Grass.** A passable plant that grows on a grass block. The player can walk through it and break it by hand.
 - **Stone.** The main block under the ground. It needs a pickaxe to give anything useful. Mined with a pickaxe, it gives rubble.
 - **Rubble.** Broken stone. Solid, breakable with a pickaxe, placeable. It is the block the player builds with and crafts stone tools from. It does not occur in the world by itself.
-- **Sand.** Found on beaches and in deserts. It stays where it is.
-- **Gravel.** Found in pockets under the ground and on sea floors. It stays where it is.
+- **Sand.** Found on beaches and in deserts. It falls when nothing holds it up (`FALLING-BLOCKS.md`).
+- **Gravel.** Found in pockets under the ground and on sea floors. It falls when nothing holds it up (`FALLING-BLOCKS.md`).
 - **Bedrock.** The bottom layer of the world. It cannot be broken, and it cannot be placed (`WORLD.md`).
 
 ### Ores
@@ -51,12 +51,12 @@ Broken with too weak a tool, or by hand, an ore block breaks slowly and gives no
 
 - **Oak-style tree.** A tree is a trunk of wood blocks with a crown of leaf blocks. Trees grow on grass and dirt.
 - **Wood log.** The trunk block. Breaking it drops the log itself, from which planks are crafted (`RECIPES.md`).
-- **Leaves.** Passable to light in part. Breaking leaves may give saplings or sticks.
+- **Leaves.** Passable to light in part. Breaking leaves may give saplings, sticks or an apple, the MVP food (`FOOD-AND-HUNGER.md`).
 - **Sapling.** A small passable plant. Placed on grass block or dirt, it grows into a tree after a while.
 
 ### Water
 
-- **Water.** Fills seas and lakes up to sea level. The player and others swim in it. In the MVP it is a still body of water; flowing is in `proposals/FLUIDS-AND-FALLING-BLOCKS.md`. The player cannot pick water up or place it in the MVP.
+- **Water.** Fills seas and lakes up to sea level. The player swims in it. It is a fluid: it flows into openings next to it and spreads (`FLUIDS.md`). It is passable, transparent in part and replaceable, and cannot be broken. The player cannot pick water up or place it in the MVP.
 
 ### Crafted blocks
 
@@ -72,11 +72,12 @@ Broken with too weak a tool, or by hand, an ore block breaks slowly and gives no
 ## Rules for every block
 
 - Breaking and placing a block changes the world for the player at once, and the change is saved (`WORLD.md`).
-- A block never changes by itself in the MVP, except a sapling that grows.
+- Breaking or placing a block can set water flowing or sand and gravel falling next to it (`FLUIDS.md`, `FALLING-BLOCKS.md`).
+- A block never changes by itself in the MVP, except a sapling that grows, water that flows (`FLUIDS.md`) and sand and gravel that fall (`FALLING-BLOCKS.md`).
 
 ## Not in the MVP
 
-Block properties such as falling and flowing, and the blocks of cooking, crops, soil, storage, travel, decoration and puzzles, are in `proposals/FLUIDS-AND-FALLING-BLOCKS.md` and `proposals/FOOD-AND-MEOWLANDS-FEATURES.md`.
+The blocks of cooking, crops, soil, storage, travel, decoration and puzzles are in `proposals/FOOD-AND-MEOWLANDS-FEATURES.md`.
 
 ## Open questions
 

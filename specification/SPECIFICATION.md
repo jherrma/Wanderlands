@@ -19,6 +19,8 @@ The specification is limited to a Minecraft-like MVP. The MVP contains exactly:
 - The player and the basic player mechanics: movement, breaking and placing blocks, health.
 - Game modes: survival and creative (flight and an unlimited inventory).
 - Difficulty: peaceful, easy, medium and hard.
+- Fluids and falling blocks: water that flows and spreads, and sand and gravel that fall.
+- Food and hunger: a hunger bar, eating, and food found in the world.
 - Simple recipes and the workbench.
 - Basic resources: coal, iron, gold, diamond and copper ore, dirt, grass block, grass, trees with wood and leaves, stone, sand, gravel, water and bedrock.
 
@@ -38,10 +40,15 @@ Read the files in this order. Each file builds on the ones before it.
 8. `ITEMS.md`: the inventory, stacking, basic tools and the MVP items.
 9. `RECIPES.md`: simple recipes and the workbench.
 10. `PLAYER.md`: movement, breaking and placing blocks, health, death and return.
-11. `GAME-MODES.md`: survival and creative.
-12. `DIFFICULTY.md`: peaceful, easy, medium and hard.
+11. `FLUIDS.md`: water, how it spreads, and how the player swims and runs out of air.
+12. `FALLING-BLOCKS.md`: sand and gravel that fall, land and stack.
+13. `FOOD-AND-HUNGER.md`: the hunger bar, food, eating, and how hunger and health depend on each other.
+14. `GAME-MODES.md`: survival and creative.
+15. `DIFFICULTY.md`: peaceful, easy, medium and hard.
 
-Everything else is in `proposals/`: graphics settings and ray tracing, local network hosting, multiplayer and the dedicated server, accounts, admin commands, asset packs, statistics, creatures, food and hunger, flowing fluids and falling blocks, weather, tool wear and weapons, other languages, and the Meowlands-derived features.
+Fluids and falling blocks have one file each, because they are separate features that only meet where a block falls into water.
+
+Everything else is in `proposals/`: graphics settings and ray tracing, local network hosting, multiplayer and the dedicated server, accounts, admin commands, asset packs, statistics, creatures, weather, tool wear and weapons, other languages, and the Meowlands-derived features.
 
 ## When a file is missing or silent
 
@@ -55,3 +62,4 @@ Everything else is in `proposals/`: graphics settings and ray tracing, local net
 - The MVP decision of the operator: the specification is limited to the MVP; other features moved to `proposals/`.
 - Operator brief, 2026-12-09 (split of the former single specification file into this directory, and the new goal states).
 - The former root specification file, agreed by the operator on 2026-12-09.
+- Operator decision, 2026-12-09: fluids, falling blocks, and food and hunger are part of the MVP (moved from `proposals/`).

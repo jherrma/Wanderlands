@@ -2,7 +2,7 @@
 
 Status: proposal, not in the MVP. Refine here before it moves into `specification/`; it moves only after the operator approves it.
 
-Depends on (MVP feature): blocks, items and recipes (BLOCKS.md, ITEMS.md, RECIPES.md in `specification/`) and the player's health (PLAYER.md). Cooking and crops also depend on FOOD-AND-HUNGER.md and the smelting station.
+Depends on (MVP feature): blocks, items and recipes (BLOCKS.md, ITEMS.md, RECIPES.md in `specification/`) and the player's health (PLAYER.md). Cooking and crops also depend on food and hunger (FOOD-AND-HUNGER.md in `specification/`) and the smelting station.
 
 This file holds everything that was marked `origin: meowlands` in the former block, item and recipe files, unchanged. The names are working names; see `FEATURE-NAMES.md`. The text below was moved out of `specification/BLOCKS.md`, `specification/ITEMS.md` and `specification/RECIPES.md`.
 
@@ -66,7 +66,7 @@ origin: meowlands
 
 These item kinds are restated from the operator's earlier game in our own words. Names are working names; none is final until it is recorded in `FEATURE-NAMES.md`. Quantities (food values, wear, stack sizes, slot counts, times) are numbers in `GAME-SPEC.md`.
 
-Note on what exists above: "Food and hunger" already says that cooked food is better than raw food. The cooking items below add steps between raw and cooked, and a freshness effect. Meowlands has a related idea for tools and weapons, but its kinds are reference-derived and are not added here.
+Note on what exists above: the former food and hunger proposal said that cooked food is better than raw food; the MVP has no cooking (`specification/FOOD-AND-HUNGER.md`). The cooking items below add steps between raw and cooked, and a freshness effect. Meowlands has a related idea for tools and weapons, but its kinds are reference-derived and are not added here.
 
 ### Cooking tools
 

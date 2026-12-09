@@ -4,7 +4,7 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 
 ## Movement
 
-- The player walks, runs, jumps and swims. In creative mode the player can also fly (`GAME-MODES.md`). The player sees the world from the player's own eyes (a first-person view) and turns by looking around.
+- The player walks, runs, jumps and swims. How the player moves in water, and air under water, are in `FLUIDS.md`. In creative mode the player can also fly (`GAME-MODES.md`). The player sees the world from the player's own eyes (a first-person view) and turns by looking around.
 - The player is stopped by solid blocks and falls when nothing is below. The player can climb a one-block step by jumping.
 - The player's size is stated on the scale in `WORLD.md`.
 - The same input gives the same movement on every platform (`PLATFORMS.md`).
@@ -28,15 +28,20 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 
 ## Health
 
-- The player has health. It goes down when the player is hurt, for example by a fall from a height or by running out of air under water.
+- The player has health. It goes down when the player is hurt, for example by a fall from a height, by running out of air under water (`FLUIDS.md`) or by starving (`FOOD-AND-HUNGER.md`).
 - When health runs out, the player dies.
-- Health comes back slowly over time. How fast depends on the difficulty (`DIFFICULTY.md`).
+- Health comes back slowly over time while the player is fed well enough; on peaceful it comes back even without food (`FOOD-AND-HUNGER.md`). How fast depends on the difficulty (`DIFFICULTY.md`).
 - Whether the player can be hurt in creative mode is an open question in `GAME-MODES.md`.
+
+## Hunger
+
+- The player has a hunger bar, shown next to health. It falls over time and with hard work, and eating food fills it (`FOOD-AND-HUNGER.md`).
+- A new player starts with a full hunger bar.
 
 ## Death and return
 
 - When the player dies, they see that they died and can return to the world.
-- The player returns at their spawn point, with full health.
+- The player returns at their spawn point, with full health and a full hunger bar.
 
 ## New worlds
 
@@ -44,7 +49,7 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 
 ## Not in the MVP
 
-Hunger and food, creatures that hurt the player, and other players are in `proposals/`.
+Creatures that hurt the player, and other players, are in `proposals/`.
 
 ## Open questions
 

@@ -14,7 +14,7 @@ This file states the game modes and what each one changes for the player. It is 
 - The player has a limited inventory and must gather and craft what they need (`ITEMS.md`, `RECIPES.md`).
 - Breaking a block takes time and depends on the tool (`BLOCKS.md`).
 - Difficulty applies as stated in `DIFFICULTY.md`.
-- Hunger and food take part in survival when they enter the specification (`proposals/FOOD-AND-HUNGER.md`).
+- The player has hunger and must eat (`FOOD-AND-HUNGER.md`).
 
 ## Creative
 
@@ -24,7 +24,8 @@ This file states the game modes and what each one changes for the player. It is 
 
 ## Open questions
 
-- What else does creative mode change: can the player be hurt, does breaking take time, do placed blocks use up items, and does the difficulty apply? (Hunger and hostile creatures are not in the MVP.)
+- What else does creative mode change: can the player be hurt, does breaking take time, do placed blocks use up items, and does the difficulty apply? (Hostile creatures are not in the MVP.)
+- Does hunger apply in creative mode? (Same question as in `FOOD-AND-HUNGER.md`.)
 - Can the mode of an existing world be changed in the MVP, before admin commands exist? Who may change it?
 - Does the player fly in survival mode under any condition?
 - How does the player take items in creative mode: from a list of all items, by name, or in another way?

@@ -40,6 +40,10 @@ Every tool is made at the workbench; it cannot be made in the small grid.
 
 - Torch from coal and a stick. It can be made in the inventory grid.
 
+### Food
+
+- No MVP recipe makes food. The apple is found, not crafted (`ITEMS.md`, `FOOD-AND-HUNGER.md`).
+
 ### Other
 
 - Other block recipes that the MVP needs for building, if any.

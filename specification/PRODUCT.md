@@ -11,7 +11,7 @@ This file states what Wanderlands is, as goal states.
 
 ## The MVP
 
-- The first goal is a Minecraft-like MVP: world generation, biomes, the player and basic player mechanics, simple recipes with the workbench, and the basic resources (`SPECIFICATION.md`).
+- The first goal is a Minecraft-like MVP: world generation, biomes, the player and basic player mechanics, flowing water and falling sand and gravel, food and hunger, simple recipes with the workbench, and the basic resources (`SPECIFICATION.md`).
 - Every other feature is an additional feature. It is refined in `proposals/` first and moves to `specification/` only after the operator approves it.
 
 ## Originality
