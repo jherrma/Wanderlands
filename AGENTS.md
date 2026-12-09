@@ -20,8 +20,8 @@ The game may share gameplay ideas with the reference game. Its code, art, sound,
 ### Roles
 
 5. Every task has one role, set by the operator at the start: **spec writer** or **implementer**. A spec writer may be a person or an agent. If no role was given, ask. One session MUST NOT take both roles for the same feature.
-6. **Spec writers** MAY play the reference game, watch videos of it and read public player-written guides and wikis. They write behaviour specs in `specs/` and gameplay data in the game spec. They MUST NOT write or change code in this repository.
-7. **Implementers** write code only from the game spec, the goal-state files in `specification/`, the behaviour specs in `specs/`, public documentation of formats and algorithms, and published papers. An implementer MUST NOT play, install or run the reference game, open its game files, look at its assets, or read player guides or wikis about it.
+6. **Spec writers** MAY play the reference game, watch videos of it and read public player-written guides and wikis. They write goal states in `specification/` and gameplay data in `GAME-SPEC.md`. They MUST NOT write or change code in this repository.
+7. **Implementers** write code only from the game spec, the goal-state files in `specification/`, public documentation of formats and algorithms, and published papers. An implementer MUST NOT play, install or run the reference game, open its game files, look at its assets, or read player guides or wikis about it.
 8. Nobody in either role may read decompiled, deobfuscated or leaked source of the reference game, or the source of any clone or mod of it under GPL, LGPL or AGPL. A spec built on such reading is contaminated.
 9. If you were exposed to material your role forbids, stop, tell the operator what you saw, and do not write code for that area until the operator decides who continues.
 
@@ -35,7 +35,7 @@ The game may share gameplay ideas with the reference game. Its code, art, sound,
 
 ### Original features and Meowlands
 
-15. Original features beyond the reference game are welcome. Each one MUST be recorded in the game spec (or a spec in `specs/`) before code lands, with its origin marked as `reference`, `meowlands` or `original`, and each user-visible name recorded in `FEATURE-NAMES.md`.
+15. Original features beyond the reference game are welcome. Each one MUST be recorded in `GAME-SPEC.md` or in `specification/` before code lands, with its origin marked as `reference`, `meowlands` or `original`, and each user-visible name recorded in `FEATURE-NAMES.md`.
 16. Specs for `original` features with no counterpart in the reference game MAY be written by either role, because no reference material is involved.
 17. Meowlands (the operator's own game) is an inspiration for game mechanics only. Its ideas MAY inspire the game spec, and spec writers restate them in the game spec in their own words. Its code, data, assets, text and names MUST NOT be used in any form.
 18. Meowlands is itself built after the reference game. Any number, name, recipe or layout it took from the reference game counts as reference material: it reaches implementers only through a spec, and its names follow rule 20.
@@ -102,7 +102,7 @@ The game may share gameplay ideas with the reference game. Its code, art, sound,
 
 Rules 39 to 41 above still apply. Rules 50 to 57 add to them. They follow published guidance on tests written by AI agents: evidence from measured studies where available, otherwise widely recommended practice.
 
-50. Every expected value MUST come from a stated requirement: a file in `specification/`, a behaviour spec in `specs/`, a WORK.md item or documented behaviour. An expected value MUST NOT be taken by running the code and copying its output. If no source of truth exists, say so in the test's message and in the pull request.
+50. Every expected value MUST come from a stated requirement: a file in `specification/` or `GAME-SPEC.md`, a WORK.md item or documented behaviour. An expected value MUST NOT be taken by running the code and copying its output. If no source of truth exists, say so in the test's message and in the pull request.
 51. Before a new test is committed, you MUST see it fail for the right reason: break the behaviour it covers, or write the test before the code, and watch it fail. Restore the code afterwards. The pull request names each test checked this way.
 52. After three failed attempts to fix the same failing check, you MUST stop, report what failed and what was tried, and hand over to the operator.
 53. Each test checks one behaviour. An assertion whose purpose is not obvious from the test name carries a short message. For pure functions, parsers and rewrites, add a property-based or differential test against a simple reference implementation.
@@ -110,6 +110,7 @@ Rules 39 to 41 above still apply. Rules 50 to 57 add to them. They follow publis
 55. Test strength is judged by whether a test fails when the behaviour it covers is broken, not by line coverage. Hardening tests SHOULD be checked with mutation testing once the project has a mutation tool set up in `## This repository`.
 56. Recurring test mistakes are recorded in `## This repository` with their fix, so that the same mistake is not repeated.
 57. Tests are deterministic: no sleeps, no wall-clock time, no state shared between tests, no network. A golden file changes only with a reviewed baseline.
+58. Issues describe the state the game must reach and the game mechanics it must have. An issue MUST NOT contain implementation details: no crate, library or engine names, no engine system, component or resource names, no file paths or file formats, no function or type names, and no step-by-step coding instructions. How a state is reached is the implementer's choice, within the specification in `specification/` and `GAME-SPEC.md`.
 
 ## This repository
 
@@ -128,7 +129,6 @@ Pinned versions (checked 2026-12-09; ENG-01 confirms them before the first build
 - Product goals: `specification/`, entry point `specification/SPECIFICATION.md`. The directory holds the goal-state specs (what the game and its release must be, one file per area); rule 47 allows it.
 - Game spec: `GAME-SPEC.md` (gameplay facts and data; not yet written, the operator writes it).
 - Feature names: `FEATURE-NAMES.md`.
-- Behaviour specs: `specs/` (one file per feature, goals only, no justification; see rule 14).
 - Asset tools: `TOOLS.md` (which tool makes which kind of asset). Tool project files: `assets-src/`.
 - Attribution: `ATTRIBUTION.md`.
 - Licence: `LICENSE` (GPL-3.0). Which licences dependencies and assets may use is rule 22; the cargo-deny configuration that checks it lives in the repository root.
