@@ -42,6 +42,15 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - raw gold
 - diamond
 
+## Game modes and difficulty (MVP, plain words)
+
+- survival
+- creative
+- peaceful
+- easy
+- medium
+- hard
+
 ## Kitchen and food (origin: meowlands, plain words; not in the MVP, see proposals/)
 
 - chopping knife

@@ -4,7 +4,7 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 
 ## Movement
 
-- The player walks, runs, jumps and swims. The player sees the world from the player's own eyes (a first-person view) and turns by looking around.
+- The player walks, runs, jumps and swims. In creative mode the player can also fly (`GAME-MODES.md`). The player sees the world from the player's own eyes (a first-person view) and turns by looking around.
 - The player is stopped by solid blocks and falls when nothing is below. The player can climb a one-block step by jumping.
 - The player's size is stated on the scale in `WORLD.md`.
 - The same input gives the same movement on every platform (`PLATFORMS.md`).
@@ -24,13 +24,14 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 
 ## Inventory
 
-- The player has a hotbar and a grid of slots (`ITEMS.md`).
+- The player has a hotbar and a grid of slots (`ITEMS.md`). In creative mode the inventory is unlimited (`GAME-MODES.md`).
 
 ## Health
 
 - The player has health. It goes down when the player is hurt, for example by a fall from a height or by running out of air under water.
 - When health runs out, the player dies.
-- Health comes back slowly over time.
+- Health comes back slowly over time. How fast depends on the difficulty (`DIFFICULTY.md`).
+- Whether the player can be hurt in creative mode is an open question in `GAME-MODES.md`.
 
 ## Death and return
 
@@ -43,7 +44,7 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 
 ## Not in the MVP
 
-Hunger and food, creatures that hurt the player, game modes, difficulty, and other players are in `proposals/`.
+Hunger and food, creatures that hurt the player, and other players are in `proposals/`.
 
 ## Open questions
 

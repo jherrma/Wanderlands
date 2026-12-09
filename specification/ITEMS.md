@@ -10,7 +10,7 @@ This file states what items are for and which items the MVP has. It is part of t
 
 ## Inventory and stacking
 
-- The player has an inventory with a limited number of slots. It is a hotbar of the items the player uses most, and a grid of further slots.
+- In survival mode the player has an inventory with a limited number of slots (creative mode is the exception: `GAME-MODES.md`). It is a hotbar of the items the player uses most, and a grid of further slots.
 - The player chooses which hotbar slot is in hand.
 - Items of the same kind share one slot, up to a limit for that kind of item. The limits are data in `GAME-SPEC.md`.
 - Breaking a block makes its drop appear as an item the player can pick up by walking to it.

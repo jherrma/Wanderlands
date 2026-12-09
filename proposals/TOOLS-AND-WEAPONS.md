@@ -11,7 +11,7 @@ This text was moved out of `specification/ITEMS.md`.
 - Items that carry their own state, such as a worn tool, do not stack.
 - A player can drop items, and anyone nearby can pick them up.
 - When the inventory is full, a picked-up item stays where it is. No item is ever lost without the player seeing why.
-- In creative mode the inventory is unlimited (CREATIVE-MODE.md in this directory).
+- In creative mode the inventory is unlimited (`specification/GAME-MODES.md`).
 
 ## Tools and weapons
 

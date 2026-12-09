@@ -12,8 +12,6 @@ The MVP is in `specification/SPECIFICATION.md`: world generation, biomes, the pl
 
 - `ACCOUNTS.md`: login and personal data.
 - `ADMIN-COMMANDS.md`: admin commands.
-- `CREATIVE-MODE.md`: game modes, creative mode.
-- `DIFFICULTY.md`: difficulty levels.
 - `FLUIDS-AND-FALLING-BLOCKS.md`: flowing fluids and falling blocks.
 - `FOOD-AND-HUNGER.md`: hunger and food.
 - `FOOD-AND-MEOWLANDS-FEATURES.md`: cooking, food freshness, crops, soil, glider, diving gear, carry sack and the other Meowlands-derived blocks, items and recipes.

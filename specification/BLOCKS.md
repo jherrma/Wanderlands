@@ -12,7 +12,7 @@ This file states what blocks are, which properties a block can have and which bl
 
 Each block kind states which of these properties it has.
 
-- **Breakable:** the player can break it. Breaking takes time, which depends on the block and the tool (`ITEMS.md`). Some blocks, such as the bottom of the world, cannot be broken.
+- **Breakable:** the player can break it. Breaking takes time, which depends on the block and the tool (`ITEMS.md`); whether creative mode changes this is an open question in `GAME-MODES.md`. Some blocks, such as the bottom of the world, cannot be broken.
 - **Drops:** what a broken block leaves behind. Some blocks drop nothing unless the right tool is used.
 - **Placeable:** the player can place it from the inventory. A block is placed against a side of another block, never inside the player.
 - **Solid or passable:** the player stands on solid blocks and cannot walk through them. Passable blocks, such as tall grass, can be walked through.

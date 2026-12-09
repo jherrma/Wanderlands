@@ -28,7 +28,7 @@ This file states what creatures do in the world and how difficulty changes them.
 
 ## Difficulty
 
-- On peaceful, no hostile creatures appear, and the ones already in the world vanish (`DIFFICULTY.md`).
+- On peaceful, no hostile creatures appear, and the ones already in the world vanish (`specification/DIFFICULTY.md`).
 - On easy, medium and hard, hostile creatures appear. A harder level never has fewer of them than an easier one, and they never deal less damage.
 - Difficulty does not change friendly creatures.
 - How many creatures appear and how much damage they deal at each level are numbers in `GAME-SPEC.md`.

@@ -11,7 +11,7 @@ This text was moved out of `specification/PLAYER.md` and `specification/ITEMS.md
 - The player has hunger, shown next to health.
 - Hunger falls over time, and faster when the player works hard, such as running, jumping or fighting.
 - Eating food fills hunger.
-- When hunger is low, health stops coming back. When hunger is empty, the player is hurt over time, as far as the difficulty allows (DIFFICULTY.md in this directory).
+- When hunger is low, health stops coming back. When hunger is empty, the player is hurt over time, as far as the difficulty allows (`specification/DIFFICULTY.md`).
 - Health comes back over time while the player is fed well enough. On peaceful it comes back even without food.
 - Hunger applies in survival mode.
 

@@ -17,6 +17,8 @@ The specification is limited to a Minecraft-like MVP. The MVP contains exactly:
 - World generation: terrain, sea level, caves, ravines and bedrock, the same from the same seed.
 - Biomes: the small set the terrain needs.
 - The player and the basic player mechanics: movement, breaking and placing blocks, health.
+- Game modes: survival and creative (flight and an unlimited inventory).
+- Difficulty: peaceful, easy, medium and hard.
 - Simple recipes and the workbench.
 - Basic resources: coal, iron, gold, diamond and copper ore, dirt, grass block, grass, trees with wood and leaves, stone, sand, gravel, water and bedrock.
 
@@ -36,8 +38,10 @@ Read the files in this order. Each file builds on the ones before it.
 8. `ITEMS.md`: the inventory, stacking, basic tools and the MVP items.
 9. `RECIPES.md`: simple recipes and the workbench.
 10. `PLAYER.md`: movement, breaking and placing blocks, health, death and return.
+11. `GAME-MODES.md`: survival and creative.
+12. `DIFFICULTY.md`: peaceful, easy, medium and hard.
 
-Everything else is in `proposals/`: creative mode, difficulty, graphics settings and ray tracing, local network hosting, multiplayer and the dedicated server, accounts, admin commands, asset packs, statistics, creatures, food and hunger, flowing fluids and falling blocks, weather, tool wear and weapons, other languages, and the Meowlands-derived features.
+Everything else is in `proposals/`: graphics settings and ray tracing, local network hosting, multiplayer and the dedicated server, accounts, admin commands, asset packs, statistics, creatures, food and hunger, flowing fluids and falling blocks, weather, tool wear and weapons, other languages, and the Meowlands-derived features.
 
 ## When a file is missing or silent
 
