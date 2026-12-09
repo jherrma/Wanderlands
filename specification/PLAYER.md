@@ -61,6 +61,10 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 - When the bed that holds the player's spawn point has been broken, the player returns at the world's original spawn point.
 - The spawn point is part of the player and is saved with the world (`WORLD.md`).
 
+## Sleeping
+
+- The player can sleep in a placed bed (`BLOCKS.md`). Sleeping skips the night: the world's time of day moves on past the night (`WORLD.md`).
+
 ## Not in the MVP
 
 Other players are in `proposals/` (`proposals/MULTIPLAYER.md`).
@@ -68,3 +72,5 @@ Other players are in `proposals/` (`proposals/MULTIPLAYER.md`).
 ## Open questions
 
 - When the bed that holds the player's spawn point is blocked (for example walled in), but not broken, where does the player return?
+- Can the player sleep only at night, or at any time? How does the wait work: does the screen fade, how long does the player lie in bed, and what can wake the player?
+- To which time of day does sleeping skip: dawn, or another time?

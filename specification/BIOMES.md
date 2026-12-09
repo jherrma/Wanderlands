@@ -30,7 +30,7 @@ Under the surface layer, every biome is stone with ore, caves and ravines, and b
 
 ## Tree types
 
-- The MVP has four tree types: the oak, the birch, the beech and the pine. Each looks different, so the player can tell them apart at a glance, and each gives its own log, planks, leaves and sapling (`BLOCKS.md`). Tree types differ only in their look and in the sapling they drop; their wood and planks are named for the tree (oak wood, oak planks and so on), but the trees themselves have no name shown to the player.
+- The MVP has four tree types: the oak, the birch, the beech and the pine. Each looks different, so the player can tell them apart at a glance, and each gives its own log, planks, leaves and sapling (`BLOCKS.md`). Tree types differ only in their look and in the sapling they drop; their wood, planks and saplings are named for the tree (oak wood, oak planks, oak sapling and so on), but the trees themselves have no name shown to the player.
 - When the world is made, each tree type grows only in the biomes that suit it:
   - **Oak:** plains and forest.
   - **Birch:** plains.

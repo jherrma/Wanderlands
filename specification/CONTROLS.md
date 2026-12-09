@@ -12,7 +12,7 @@ This file states the controls of the player and the block highlight, as goals. T
 - Pressing W twice quickly makes the player run, as long as the hunger bar is not low (`PLAYER.md`, `FOOD-AND-HUNGER.md`).
 - In creative mode, pressing space twice quickly starts flying, and pressing it twice quickly again stops flying (`GAME-MODES.md`).
 - While flying, space makes the player rise and control makes the player sink.
-- The player cannot step up a one-block rise by walking; the player must jump. The exception is stairs, which the player can walk up. Stairs are not yet a block of the MVP list; they are an open question in `BLOCKS.md`.
+- The player cannot step up a one-block rise by walking; the player must jump. The exception is stairs, wooden and stone, which the player can walk up without jumping (`BLOCKS.md`).
 - Holding shift keeps the player from walking off an edge.
 - The player cannot jump over a fence, or over a closed fence gate: their collision is too high (`BLOCKS.md`).
 - Control makes the player duck (crouch), except while flying, when it makes the player sink.

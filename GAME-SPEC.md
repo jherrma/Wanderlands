@@ -26,32 +26,52 @@ Open questions:
 ## Recipes: planks
 
 - One log of any tree type (oak wood, birch wood, beech wood or pine wood) gives 4 planks of its own tree type (2 to the power of 2).
-
-Open questions:
-- Does a recipe that asks for planks use a fixed count, or can it take any count of planks (`specification/RECIPES.md`)?
+- Every recipe that takes planks takes the fixed count given in Recipes: grids and counts below.
 
 ## Recipes: grids
 
 - The inventory grid is 2 by 2 slots.
-- The workbench grid is 3 by 3 slots. The dough recipe (three wheat in a row and one bucket of water) needs it.
+- The workbench grid is 3 by 3 slots. The dough recipe (three wheat in a row and one bucket of water) needs it, as does every recipe below whose grid is 3 by 3.
 
-## Recipes: scissors
+## Recipes: grids and counts
 
-- Scissors take 2 iron ingots, in the 2 by 2 inventory grid. The arrangement is an open question there.
+The recipes of `specification/RECIPES.md`, as data. A pattern is written row by row from the top, rows separated by "/", one letter per slot, "." for an empty slot. Letters: P planks (any tree type, may be mixed), S stick, C cobblestone, M the tool material, I iron ingot, W wool, T string, K coal or charcoal.
 
-## Recipes: fishing rod, fence and fence gate
+Status: "operator" means confirmed by the operator. "Reference" means the grid and count follow the reference game's recipe, from public wiki research. "Open" means not yet decided. Where a row differs from the reference game, the row says so.
 
-Fence, to be confirmed:
-- The fence is made at the workbench, in the 3 by 3 grid, from 4 planks and 2 sticks: two rows of plank, stick, plank, with the sticks in the middle column. The planks may be of any tree type and may be mixed.
-- One recipe gives 3 fences.
-- There is one fence item and one fence gate item, whatever the wood.
+| Recipe | Grid | Pattern or inputs | Gives | Status |
+|---|---|---|---|---|
+| Planks | 2 by 2 | 1 log of one tree type, in any slot | 4 planks of that tree type | operator |
+| Sticks | 2 by 2 | P / P (2 planks, one above the other) | 4 sticks | reference |
+| Workbench | 2 by 2 | PP / PP (4 planks) | 1 workbench | reference |
+| Torch | 2 by 2 | K / S (coal or charcoal above a stick) | 4 torches, from coal and from charcoal alike | reference |
+| Furnace | 3 by 3 | CCC / C.C / CCC (8 cobblestone, the centre empty) | 1 furnace | reference |
+| Pickaxe | 3 by 3 | MMM / .S. / .S. (3 material, 2 sticks) | 1 pickaxe | reference |
+| Axe | 3 by 3 | MM. / MS. / .S. (3 material, 2 sticks) | 1 axe | reference |
+| Shovel | 3 by 3 | .M. / .S. / .S. (1 material, 2 sticks) | 1 shovel | reference |
+| Hoe | 3 by 3 | MM. / .S. / .S. (2 material, 2 sticks) | 1 hoe | reference |
+| Sword | 3 by 3 | .M. / .M. / .S. (2 material, 1 stick) | 1 sword | reference |
+| Wooden stairs | 3 by 3 | P.. / PP. / PPP (6 planks) | 4 wooden stairs | reference |
+| Stone stairs | 3 by 3 | C.. / CC. / CCC (6 cobblestone) | 4 stone stairs | reference |
+| Fishing rod | 3 by 3 | ..S / .ST / S.T (3 sticks, 2 string) | 1 fishing rod | reference |
+| Scissors | 2 by 2 | .I / I. (2 iron ingots) | 1 scissors | operator (2 ingots); arrangement reference |
+| Iron bucket | 3 by 3 | I.I / .I. / ... (3 iron ingots) | 1 iron bucket | reference |
+| Wood bucket | 3 by 3 | open: the reference game has no such recipe | open | open |
+| Fence | 3 by 3 | PSP / PSP (4 planks, 2 sticks) | 3 fences | operator |
+| Fence gate | 3 by 3 | SPS / SPS (4 sticks, 2 planks) | 1 fence gate | operator |
+| Bed | 3 by 3 | ... / WWW / PPP (3 white wool, 3 planks) | 1 bed | reference |
+| Bonemeal | any grid | 1 bone, in any slot | 1 bonemeal | operator; differs from the reference game, where one bone gives 3 |
+| Dough | 3 by 3 | 3 wheat side by side in one row, and 1 bucket of water in any other slot; the bucket is left empty | dough (count open) | operator; differs from the reference game, where 3 wheat give bread directly |
+| Bread | furnace | 1 dough | bread (count open) | operator; differs from the reference game, as for dough |
+| Tilled dirt | none | no recipe: a hoe turns dirt or a grass block into tilled dirt | | operator |
 
-Fence gate, to be confirmed:
-- The fence gate is made at the workbench, in the 3 by 3 grid, from 4 sticks and 2 planks: two rows of stick, plank, stick, with the planks in the middle column. The planks may be of any tree type and may be mixed.
-- How many fence gates one recipe gives: to be confirmed by the operator.
+Tool materials (M): wood is planks of any tree type, which may be mixed; stone is cobblestone; copper is copper ingot; iron is iron ingot; gold is gold ingot; diamond is diamond. The same pattern and counts hold for every material. The copper rows are to confirm: the research did not cover copper tools, and copper uses the same pattern and counts as the other materials until confirmed.
 
-Open numbers, not yet decided (`specification/RECIPES.md`):
-- How many sticks and how much string the fishing rod takes.
+Open questions:
+- Is there one wooden stairs item per tree type, like planks, or one wooden stairs item made from planks of any tree type?
+- Are mirrored patterns accepted, for example the axe and the hoe with the material on the right, or the stairs facing the other way?
+- The wood bucket's pattern and count.
+- How much dough one dough recipe gives, and how much bread one dough gives.
 
 ## Breaking times
 
@@ -86,12 +106,12 @@ Open questions:
 - Does rounding up to 0.05 second match the game's tick rate, which is not yet decided?
 - Should leaves be faster with some tool, as the axe or a special tool? The table gives every tool the hand time.
 - Does cobblestone take 5 times its hardness by hand, like stone? The table says yes.
-- The hardness, and so the breaking times, of tilled dirt, high grass, flowers, the crops, the bed, the fence and the fence gate (`specification/BLOCKS.md`) are not yet decided.
+- The hardness, and so the breaking times, of tilled dirt, high grass, flowers, the crops, the bed, the fence, the fence gate, wooden stairs and stone stairs (`specification/BLOCKS.md`) are not yet decided.
 
 ## Blocks: shapes
 
 - The fence's collision is 1.5 blocks high; its model is 1 block high.
-- Open number, not yet decided: how high a closed fence gate's collision reaches. It cannot be jumped over, like a fence; whether it is the fence's 1.5 blocks is not yet decided.
+- A closed fence gate's collision is 1.5 blocks high, like the fence's.
 - The bed's footprint is 2 by 1 squares; its model is 0.5 blocks high, and its collision fills the full block height of 1.
 
 ## Trees: leaves and saplings
@@ -121,7 +141,6 @@ Open numbers, not yet decided (`specification/FOOD-AND-HUNGER.md`):
 - How much damage poisoning does, and after how long it wears off (`specification/FOOD-AND-HUNGER.md`).
 - How much hunger healing uses up for each step of health regained.
 - The level of the hunger bar below which the player cannot run.
-- How much dough one dough recipe gives, and how much bread one dough gives (`specification/RECIPES.md`).
 
 ## Creatures
 
@@ -149,10 +168,6 @@ Open numbers, not yet decided (`specification/ITEMS.md`):
 - The chance that a fish bites while the hook lies in water, and the range within which the random wait before the bite falls.
 - The length of the catch window after a fish bites, within which the player must pull the rod in to catch it.
 
-## Recipes: bonemeal
-
-- One bone gives 1 bonemeal, in any grid.
-
 ## World names
 
 - A new world's default name is a random string of 8 characters (2 to the power of 3). Each character is one of a to z, A to Z or 0 to 9. The player can keep it or change it.
@@ -164,5 +179,23 @@ Open numbers, not yet decided (`specification/MENUS.md`, `specification/WORLD.md
 
 ## Crops
 
+- Water wets tilled dirt up to 4 blocks away, as in the reference game. Confirmed by the operator.
+
 Open numbers, not yet decided (`specification/BLOCKS.md`):
 - The growth time of potatoes, carrots and wheat, and how much they give when harvested.
+- How many wheat seeds high grass gives when broken, and whether it gives them every time.
+
+## Simulation distance
+
+The distance from the player within which a furnace keeps working while the player is away (`specification/BLOCKS.md`).
+
+- Open number, to be given by the operator: the simulation distance.
+
+## Main menu: time of day
+
+The example world behind the main menu takes its time of day from the system clock (`specification/MENUS.md`). Confirmed by the operator.
+
+- Dawn is at 6 am.
+- Noon is at 12 pm.
+- Dusk is at 6 pm.
+- Night is at 9 pm.

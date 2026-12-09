@@ -26,7 +26,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - log (a description of the trunk block of a tree, not a name shown to the player; the player sees it as oak wood, birch wood, beech wood or pine wood)
 - oak wood, oak planks
 - leaves
-- sapling
+- oak sapling (saplings are named for their tree: oak sapling, birch sapling, beech sapling, pine sapling)
 - cobblestone (plain word for stone broken by a pickaxe; it is a real-world word for rounded paving stones, and also the reference game's name, which the operator chose; allowed as a plain word under rule 20)
 - oak (a description of the tree type, not a name shown to the player; trees have no shown names)
 - tree type (a description of the four MVP kinds of tree, not a name shown to the player)
@@ -42,10 +42,11 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - workbench
 - furnace (the station that smelts ore into ingots, burns logs into charcoal, bakes bread and cooks food; origin: reference; the operator asked for a furnace by that name)
 - smelting (what the furnace does with raw metal)
-- fuel (anything burnable: coal, charcoal, logs, planks, sticks, saplings, fences, fence gates, wooden tools, the fishing rod and the bed, used up as it burns)
+- fuel (anything burnable: coal, charcoal, logs, planks, sticks, saplings, fences, fence gates, wooden stairs, wooden tools, the fishing rod and the bed, used up as it burns)
 - charcoal (plain word; made by burning a log in the furnace; a fuel and a torch ingredient; origin: reference)
 - torch
-- stairs (a block the player can walk up without jumping; not yet in the MVP block list)
+- stairs (a block the player can walk up without jumping)
+- wooden stairs, stone stairs (plain words; the MVP stairs, blocks and items of the same name; wooden stairs from planks, stone stairs from cobblestone; origin: reference)
 - crosshair (the small cross at the centre of the screen)
 - pickaxe
 - shovel

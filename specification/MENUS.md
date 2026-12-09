@@ -6,6 +6,7 @@ This file states how the main menu and the other menus look and behave, as goal 
 
 - The main menu shows a live example world in the background. It is a small, fixed piece of terrain with trees, a few blocks and a little water, generated from a fixed seed. It is always the same: every player sees the same example, on every platform, the web build included.
 - The example world moves slowly, as if a camera drifts around it. The player cannot move, build or break anything in it.
+- The example world shows the time of day of the system clock: dawn, day, dusk and night follow the player's own clock. Which clock time maps to which time of day is data in `GAME-SPEC.md` (Main menu: time of day).
 - The example world is only for looking at. It is never saved, and it does not change the player's own worlds.
 - The menu column sits on the left side of the screen, on top of the example world. A soft dark fade behind the column keeps the text readable over any part of the example world.
 - The column shows, from top to bottom:
@@ -57,5 +58,4 @@ This file states how the main menu and the other menus look and behave, as goal 
 
 ## Open questions
 
-- Does the example world show a day and night cycle, or one fixed time of day?
 - Which settings, besides the difficulty, the keys and the auto-save, does the settings submenu offer in the MVP? Graphics settings are a proposal (`proposals/GRAPHICS.md`).
