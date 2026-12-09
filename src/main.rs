@@ -6,6 +6,7 @@
 
 mod block_world;
 mod blocks;
+mod crosshair;
 mod menu;
 mod stone;
 mod wood;
@@ -31,7 +32,11 @@ fn main() {
             ..default()
         }))
         .init_state::<AppState>()
-        .add_plugins((menu::MainMenuPlugin, world::FlatWorldPlugin))
+        .add_plugins((
+            menu::MainMenuPlugin,
+            world::FlatWorldPlugin,
+            crosshair::CrosshairPlugin,
+        ))
         .run();
 }
 
