@@ -4,9 +4,9 @@ This file states what items are for and which items the MVP has. It is part of t
 
 ## What an item is
 
-- An item is anything a player can carry in their inventory: blocks to place, materials, tools and food.
+- An item is anything a player can carry in their inventory: blocks to place, materials, tools, weapons and food.
 - Every item has a name of our own or a plain word (`ORIGINALITY.md`), an icon, and a purpose the player can find out.
-- Items come from breaking blocks and from crafting (`RECIPES.md`).
+- Items come from breaking blocks, from crafting (`RECIPES.md`) and from creatures that die (`MOBS.md`).
 
 ## Inventory and stacking
 
@@ -39,7 +39,9 @@ These are goals; the full list and every number are data in `GAME-SPEC.md`.
 
 ### Food
 
-- **Apple.** Sometimes given by breaking leaves (`BLOCKS.md`). The player eats it to fill the hunger bar (`FOOD-AND-HUNGER.md`). It is the one food of the MVP and is not crafted.
+- **Apple.** Sometimes given by breaking leaves (`BLOCKS.md`). The player eats it to fill the hunger bar (`FOOD-AND-HUNGER.md`). It is not crafted.
+- **Meat.** Dropped by the friendly creatures, the deer and the hare, when they die (`MOBS.md`). The player eats it as it is, because the MVP has no cooking (`FOOD-AND-HUNGER.md`). It is not crafted.
+- These are the two foods of the MVP.
 
 ### Basic tools
 
@@ -50,6 +52,10 @@ The MVP has three kinds of tool, each in six materials: wood, stone, copper, iro
 - **Axe.** Breaks wood logs, planks and the workbench faster.
 
 Using a tool on blocks it is not made for works like the hand.
+
+### Weapons
+
+- **Sword.** The one weapon of the MVP, in the same six materials as the tools: wood, stone, copper, iron, gold and diamond. That is six swords. A sword hurts creatures more than the hand or any tool. Used on blocks, it works like the hand. How swords hurt, their tiers and the damage rule are in `TOOLS-AND-WEAPONS.md`.
 
 ### Tool tiers
 
@@ -66,19 +72,22 @@ A material sets two things: how fast its tools work, and which ores its pickaxe 
 
 ## Not in the MVP
 
-Tool wear, weapons, armour and the detailed inventory are in `proposals/TOOLS-AND-WEAPONS.md`. Cooking, cooked food, crops, soil, the carry sack, glider, diving gear and other Meowlands-derived items are in `proposals/FOOD-AND-MEOWLANDS-FEATURES.md`.
+Armour is in `proposals/ARMOUR.md`. Wear of tools and weapons is undecided (`TOOLS-AND-WEAPONS.md`). Cooking, cooked food, crops, soil, the carry sack, glider, diving gear and other Meowlands-derived items are in `proposals/FOOD-AND-MEOWLANDS-FEATURES.md`.
 
 ## Open questions
 
-- Do tools wear out in the MVP, or do they last forever?
+- Do tools and swords wear out in the MVP, or do they last forever? (`TOOLS-AND-WEAPONS.md`)
 - Can ore be made into ingots in the MVP? That needs smelting (`BLOCKS.md`, `RECIPES.md`). Smelting is undecided. The tools and ingots above assume it; without it, the metal tools and the ingots cannot be made, and only wood, stone and diamond tools remain.
 - Does a gold pickaxe mine diamond ore? This file says no (gold is fast but soft). The operator confirms.
 - Is the copper tier the same as the stone tier in reach, or does copper sit between stone and iron?
 - Do diamond tools exist in the MVP, or only down to iron?
-- What does the player do with the items when the inventory is full?
+- What does the player do with the items when the inventory is full? The former proposal on tool wear and weapons suggested that a picked-up item then stays where it lies, and that no item is ever lost without the player seeing why. The operator decides.
+- Can the player drop items from the inventory for anyone nearby to pick up? (Suggested by the same former proposal.)
 - What happens to the player's items on death? (`PLAYER.md`)
 
 ## Sources
 
 - Operator brief, 2026-12-09, and the MVP decision of the operator (basic tools to mine the ores).
+- Operator decision, 2026-12-09: creatures, and tools and weapons, are part of the MVP (the sword and meat added here).
+- The former proposal `proposals/TOOLS-AND-WEAPONS.md` (removed; its inventory goals are carried here as open questions).
 - Spec writer's own design, inspired by the reference game; no reference material was read or copied.

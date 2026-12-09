@@ -51,7 +51,7 @@ Broken with too weak a tool, or by hand, an ore block breaks slowly and gives no
 
 - **Oak-style tree.** A tree is a trunk of wood blocks with a crown of leaf blocks. Trees grow on grass and dirt.
 - **Wood log.** The trunk block. Breaking it drops the log itself, from which planks are crafted (`RECIPES.md`).
-- **Leaves.** Passable to light in part. Breaking leaves may give saplings, sticks or an apple, the MVP food (`FOOD-AND-HUNGER.md`).
+- **Leaves.** Passable to light in part. Breaking leaves may give saplings, sticks or an apple, one of the MVP foods (`FOOD-AND-HUNGER.md`).
 - **Sapling.** A small passable plant. Placed on grass block or dirt, it grows into a tree after a while.
 
 ### Water
@@ -62,7 +62,7 @@ Broken with too weak a tool, or by hand, an ore block breaks slowly and gives no
 
 - **Planks.** Crafted from wood logs. Placeable and used for building and crafting.
 - **Workbench.** Crafted from planks. Usable: using it opens the larger crafting grid (`RECIPES.md`). It is the one crafting station of the MVP, and the place where every tool is made.
-- **Torch.** A small, passable, placeable block the player sets on the side or top of a solid block. It is a light source: it lights the blocks around it, so caves and the night are not fully dark. It is breakable at once by hand and drops itself. Crafted from coal and a stick (`RECIPES.md`).
+- **Torch.** A small, passable, placeable block the player sets on the side or top of a solid block. It is a light source: it lights the blocks around it, so caves and the night are not fully dark, and hostile creatures do not appear on the blocks it lights (`MOBS.md`). It is breakable at once by hand and drops itself. Crafted from coal and a stick (`RECIPES.md`).
 
 ### Light
 

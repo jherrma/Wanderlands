@@ -10,7 +10,7 @@ This file states which statistics a world keeps about what has happened in it, a
 
 - **Distance travelled.** The total distance the player has moved, in kilometres, measured on the scale in `WORLD.md`. Walking, running, climbing, swimming, gliding and flying all count.
 - **Blocks mined.** The number of blocks the player has broken, in total and for each kind of block.
-- **Creatures killed.** The number of creatures the player has killed, in total and for each kind of creature (`MOBS.md`). Every kind of creature has its own count.
+- **Creatures killed.** The number of creatures the player has killed, in total and for each kind of creature (`specification/MOBS.md`). Every kind of creature has its own count.
 - **Hours played.** The time the player has spent in the world, in hours, counted while the world is running for that player.
 - **Area generated.** The area of the world that has been generated so far, in square kilometres. It grows as the player explores.
 

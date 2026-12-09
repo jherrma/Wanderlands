@@ -32,23 +32,22 @@ Hunger is part of the MVP (`FOOD-AND-HUNGER.md`).
 - On hard, an empty hunger bar can kill the player.
 - A harder level never makes hunger fall more slowly than an easier one, and never makes starvation hurt less.
 
-## What waits for proposal features
+### Hostile creatures
 
-Each goal below takes effect when its feature enters the specification. Until then it changes nothing in the game.
-
-### Hostile creatures (waits for `proposals/MOBS.md`)
+Creatures are part of the MVP (`MOBS.md`). How damage works is the damage rule in `TOOLS-AND-WEAPONS.md`.
 
 - On peaceful, no hostile creatures appear. Hostile creatures already in the world vanish when the world is set to peaceful.
 - On easy, medium and hard, hostile creatures appear.
-- A harder level never has fewer hostile creatures than an easier one, and its hostile creatures never deal less damage.
+- A harder level never has fewer hostile creatures than an easier one, and its hostile creatures never deal less damage to the player.
+- Difficulty does not change friendly creatures, and it does not change the damage the player deals to any creature (`MOBS.md`, `TOOLS-AND-WEAPONS.md`).
 
 ## Numbers
 
-- This file states only the order of the levels. How fast health comes back, how fast hunger falls and how much starvation hurts, and later how many creatures appear, are numbers in `GAME-SPEC.md`.
+- This file states only the order of the levels. How fast health comes back, how fast hunger falls, how much starvation hurts, how many hostile creatures appear and how much they hurt the player are numbers in `GAME-SPEC.md`.
 
 ## Open questions
 
-- Does difficulty change the damage from falls and from running out of air in the MVP? Today the MVP effects are health regeneration and hunger, so the levels may feel alike until creatures exist. Should the MVP give the levels more to change?
+- Does difficulty change the damage from falls and from running out of air in the MVP? Today the MVP effects are health regeneration, hunger and hostile creatures.
 - Can the difficulty of an existing world be changed in the MVP, before admin commands exist? Who may change it?
 - Does difficulty apply in creative mode? (Same question as in `GAME-MODES.md`.)
 - Does hunger fall at all on peaceful? (Same question as in `FOOD-AND-HUNGER.md`.)
@@ -57,4 +56,5 @@ Each goal below takes effect when its feature enters the specification. Until th
 
 - Operator brief, 2026-12-09 (four levels: peaceful, easy, medium and hard), and the operator decision that difficulty is in the MVP.
 - Operator decision, 2026-12-09: food and hunger are part of the MVP, so the hunger rules here now apply.
+- Operator decision, 2026-12-09: creatures, and tools and weapons, are part of the MVP, so the hostile-creature rules here now apply (formerly waiting for the proposal `proposals/MOBS.md`, now removed).
 - The order of levels, the peaceful rules and the starvation rules: spec writer's own design, inspired by the reference game; no reference material was read or copied.

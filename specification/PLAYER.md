@@ -16,6 +16,11 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 - The player places the block in hand against the side of the block they look at, within reach, and never where the player stands.
 - The player can use a block that can be used, such as the workbench (`RECIPES.md`).
 
+## Hitting creatures
+
+- The player hits the creature they look at, within reach, with the same action that breaks blocks. A sword hurts more than the hand or a tool (`TOOLS-AND-WEAPONS.md`).
+- Creatures and how they behave are in `MOBS.md`.
+
 ## Light in hand
 
 - When the player holds a torch in hand, the blocks immediately around the player are lit, in the same way a placed torch lights its surroundings (`BLOCKS.md`). The light moves with the player.
@@ -28,7 +33,7 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 
 ## Health
 
-- The player has health. It goes down when the player is hurt, for example by a fall from a height, by running out of air under water (`FLUIDS.md`) or by starving (`FOOD-AND-HUNGER.md`).
+- The player has health. It goes down when the player is hurt, for example by a fall from a height, by running out of air under water (`FLUIDS.md`), by starving (`FOOD-AND-HUNGER.md`) or by a hostile creature (`MOBS.md`). Every kind of damage follows the damage rule in `TOOLS-AND-WEAPONS.md`.
 - When health runs out, the player dies.
 - Health comes back slowly over time while the player is fed well enough; on peaceful it comes back even without food (`FOOD-AND-HUNGER.md`). How fast depends on the difficulty (`DIFFICULTY.md`).
 - Whether the player can be hurt in creative mode is an open question in `GAME-MODES.md`.
@@ -49,7 +54,7 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 
 ## Not in the MVP
 
-Creatures that hurt the player, and other players, are in `proposals/`.
+Other players are in `proposals/` (`proposals/MULTIPLAYER.md`).
 
 ## Open questions
 
@@ -60,4 +65,5 @@ Creatures that hurt the player, and other players, are in `proposals/`.
 ## Sources
 
 - Operator brief, 2026-12-09, and the MVP decision of the operator (basic player mechanics).
+- Operator decision, 2026-12-09: creatures, and tools and weapons, are part of the MVP.
 - Spec writer's own design, inspired by the reference game; no reference material was read or copied.

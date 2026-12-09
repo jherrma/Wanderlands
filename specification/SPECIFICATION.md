@@ -20,7 +20,9 @@ The specification is limited to a Minecraft-like MVP. The MVP contains exactly:
 - Game modes: survival and creative (flight and an unlimited inventory).
 - Difficulty: peaceful, easy, medium and hard.
 - Fluids and falling blocks: water that flows and spreads, and sand and gravel that fall.
-- Food and hunger: a hunger bar, eating, and food found in the world.
+- Food and hunger: a hunger bar, eating, and food found in the world and hunted from creatures.
+- Creatures: friendly animals that give food, and hostile creatures that appear at night and in the dark.
+- Tools and weapons: the basic tools, the sword, and one damage rule shared by the player and creatures.
 - Simple recipes and the workbench.
 - Basic resources: coal, iron, gold, diamond and copper ore, dirt, grass block, grass, trees with wood and leaves, stone, sand, gravel, water and bedrock.
 
@@ -37,18 +39,20 @@ Read the files in this order. Each file builds on the ones before it.
 5. `WORLD.md`: scale, seeds, terrain, caves, ravines, bedrock, saves, and day and night.
 6. `BIOMES.md`: the small set of MVP biomes.
 7. `BLOCKS.md`: what blocks are, their properties and the MVP block kinds.
-8. `ITEMS.md`: the inventory, stacking, basic tools and the MVP items.
+8. `ITEMS.md`: the inventory, stacking, basic tools, the sword and the MVP items.
 9. `RECIPES.md`: simple recipes and the workbench.
 10. `PLAYER.md`: movement, breaking and placing blocks, health, death and return.
-11. `FLUIDS.md`: water, how it spreads, and how the player swims and runs out of air.
-12. `FALLING-BLOCKS.md`: sand and gravel that fall, land and stack.
-13. `FOOD-AND-HUNGER.md`: the hunger bar, food, eating, and how hunger and health depend on each other.
-14. `GAME-MODES.md`: survival and creative.
-15. `DIFFICULTY.md`: peaceful, easy, medium and hard.
+11. `TOOLS-AND-WEAPONS.md`: tools and the sword, fighting, wear, and the damage rule for the player and creatures.
+12. `FLUIDS.md`: water, how it spreads, and how the player swims and runs out of air.
+13. `FALLING-BLOCKS.md`: sand and gravel that fall, land and stack.
+14. `FOOD-AND-HUNGER.md`: the hunger bar, food, eating, and how hunger and health depend on each other.
+15. `MOBS.md`: friendly and hostile creatures, where they appear, what they do and what they drop.
+16. `GAME-MODES.md`: survival and creative.
+17. `DIFFICULTY.md`: peaceful, easy, medium and hard.
 
 Fluids and falling blocks have one file each, because they are separate features that only meet where a block falls into water.
 
-Everything else is in `proposals/`: graphics settings and ray tracing, local network hosting, multiplayer and the dedicated server, accounts, admin commands, asset packs, statistics, creatures, weather, tool wear and weapons, other languages, and the Meowlands-derived features.
+Everything else is in `proposals/`: graphics settings and ray tracing, local network hosting, multiplayer and the dedicated server, accounts, admin commands, asset packs, statistics, weather, armour, other languages, and the Meowlands-derived features.
 
 ## When a file is missing or silent
 
@@ -63,3 +67,4 @@ Everything else is in `proposals/`: graphics settings and ray tracing, local net
 - Operator brief, 2026-12-09 (split of the former single specification file into this directory, and the new goal states).
 - The former root specification file, agreed by the operator on 2026-12-09.
 - Operator decision, 2026-12-09: fluids, falling blocks, and food and hunger are part of the MVP (moved from `proposals/`).
+- Operator decision, 2026-12-09: creatures (friendly and hostile), and tools and weapons, are part of the MVP (moved from `proposals/`); armour is not.

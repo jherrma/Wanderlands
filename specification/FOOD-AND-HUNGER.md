@@ -12,7 +12,7 @@ This file states the player's hunger, the food of the MVP, how eating works, and
 ## How hunger falls
 
 - Hunger falls slowly over time while game time passes. It does not fall while the game is paused.
-- It falls faster while the player works hard: running, jumping, swimming and breaking blocks. Standing still or walking costs the least.
+- It falls faster while the player works hard: running, jumping, swimming, breaking blocks and hitting creatures (`TOOLS-AND-WEAPONS.md`). Standing still or walking costs the least.
 - Hunger never falls below empty.
 - How fast hunger falls, and how much each activity adds, are data in `GAME-SPEC.md`. A harder difficulty never makes hunger fall more slowly than an easier one (`DIFFICULTY.md`).
 
@@ -20,8 +20,11 @@ This file states the player's hunger, the food of the MVP, how eating works, and
 
 - Food is an item the player can eat (`ITEMS.md`). Eating it fills the hunger bar.
 - Each kind of food fills the bar by its own amount. The amounts are data in `GAME-SPEC.md`.
-- The MVP has one food: the **apple**. Breaking leaves sometimes gives an apple (`BLOCKS.md`). No MVP recipe makes food (`RECIPES.md`).
-- Apples come back: a sapling grows into a new tree with new leaves, so a player who plants trees always has a source of food.
+- The MVP has two foods:
+  - the **apple**: breaking leaves sometimes gives an apple (`BLOCKS.md`);
+  - **meat**: friendly creatures, the deer and the hare, drop it when they die (`MOBS.md`). The MVP has no cooking, so meat is eaten as it is.
+- No MVP recipe makes food (`RECIPES.md`).
+- Apples come back: a sapling grows into a new tree with new leaves, so a player who plants trees always has a source of food. Whether friendly creatures, and so meat, come back is an open question in `MOBS.md`.
 - Food stacks in the inventory like other items, up to the limit for its kind (`ITEMS.md`).
 
 ## Eating
@@ -35,7 +38,7 @@ This file states the player's hunger, the food of the MVP, how eating works, and
 ## When hunger is low or empty
 
 - When the hunger bar is low, the player's health stops coming back (see below).
-- When the hunger bar is empty, the player is starving and is hurt over time, as far as the difficulty allows (`DIFFICULTY.md`):
+- When the hunger bar is empty, the player is starving and is hurt over time, as far as the difficulty allows (`DIFFICULTY.md`). Starving hurts by the damage rule in `TOOLS-AND-WEAPONS.md`:
   - on peaceful, hunger never hurts the player;
   - on easy and medium, starving hurts the player but never kills them;
   - on hard, starving can kill the player.
@@ -50,7 +53,7 @@ This file states the player's hunger, the food of the MVP, how eating works, and
 
 ## Not in the MVP
 
-Cooking, raw and cooked food, crops, food freshness and the other Meowlands-derived food are in `proposals/FOOD-AND-MEOWLANDS-FEATURES.md`. Food from creatures is in `proposals/MOBS.md`.
+Cooking, raw and cooked food, crops, food freshness and the other Meowlands-derived food are in `proposals/FOOD-AND-MEOWLANDS-FEATURES.md`. Food from creatures beyond the meat of the MVP, such as milk and eggs, is in the same proposal.
 
 ## Open questions
 
@@ -58,13 +61,15 @@ Cooking, raw and cooked food, crops, food freshness and the other Meowlands-deri
 - Does hunger fall at all on peaceful, or does the bar stay full or fill up by itself there?
 - Does health coming back use up some hunger, so that healing costs food?
 - Does a low hunger bar stop the player from running, as a warning before starving?
-- Is the apple enough food for the MVP? Other sources could be a berry bush, mushrooms in caves or fish in water; creatures, crops and cooking stay outside the MVP.
+- Are the apple and meat enough food for the MVP? Other sources could be a berry bush, mushrooms in caves or fish in water (`MOBS.md`); crops and cooking stay outside the MVP.
+- Does eating meat as it is, without cooking, have any downside? (Same question as in `MOBS.md`.)
 - Do apples come only from the one MVP tree, and only when leaves are broken, or also when leaves decay? (Leaf decay is an open question in `BLOCKS.md`.)
 - Does the MVP need any way to regain health other than time passing while fed?
 
 ## Sources
 
 - Operator decision, 2026-12-09: food and hunger are part of the MVP.
+- Operator decision, 2026-12-09: creatures are part of the MVP, so meat from friendly creatures is an MVP food.
 - Operator brief, 2026-12-09.
 - The former proposal `proposals/FOOD-AND-HUNGER.md` (removed; its goals are restated here).
 - Spec writer's own design, inspired by the reference game; no reference material was read or copied.

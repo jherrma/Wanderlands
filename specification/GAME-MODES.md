@@ -10,7 +10,7 @@ This file states the game modes and what each one changes for the player. It is 
 
 ## Survival
 
-- The player has health and can be hurt and die (`PLAYER.md`).
+- The player has health and can be hurt and die (`PLAYER.md`), by the damage rule in `TOOLS-AND-WEAPONS.md`. Hostile creatures appear and attack the player (`MOBS.md`).
 - The player has a limited inventory and must gather and craft what they need (`ITEMS.md`, `RECIPES.md`).
 - Breaking a block takes time and depends on the tool (`BLOCKS.md`).
 - Difficulty applies as stated in `DIFFICULTY.md`.
@@ -20,11 +20,13 @@ This file states the game modes and what each one changes for the player. It is 
 
 - The player can fly. They can start and stop flying at will, rise, sink and move freely in the air, and land on any block.
 - The player has an unlimited inventory: they can take any item of the game, in any amount, at any time. This is the one exception to the limited inventory and the stack limits in `ITEMS.md`.
+- Friendly creatures appear and behave as in survival (`MOBS.md`).
 - Everything else in creative mode is an open question below, and is not decided yet.
 
 ## Open questions
 
-- What else does creative mode change: can the player be hurt, does breaking take time, do placed blocks use up items, and does the difficulty apply? (Hostile creatures are not in the MVP.)
+- What else does creative mode change: can the player be hurt, does breaking take time, do placed blocks use up items, and does the difficulty apply?
+- Do hostile creatures appear in creative mode, and do they attack a player in creative mode? (Same question as in `MOBS.md`.)
 - Does hunger apply in creative mode? (Same question as in `FOOD-AND-HUNGER.md`.)
 - Can the mode of an existing world be changed in the MVP, before admin commands exist? Who may change it?
 - Does the player fly in survival mode under any condition?
