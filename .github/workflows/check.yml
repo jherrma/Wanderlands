@@ -1,6 +1,7 @@
 # Runs the single check (scripts/check, AGENTS.md "This repository") on
-# Linux, Windows and macOS for every pull request and every push to main.
-# Each runner does its own native build and the web build (rule 26).
+# Linux, Windows and macOS for every pull request and every push to main, and
+# the web build (scripts/build/web.sh) as a fourth job, so each platform shows
+# its own result (rule 26). The native jobs skip the web build in scripts/check.
 name: check
 
 on:
@@ -13,16 +14,23 @@ permissions:
   contents: read
 
 concurrency:
-  group: check-${{ github.ref }}
+  # Pull requests share a group per branch (a new push cancels the old run);
+  # every push to main has its own group, so none waits behind another and
+  # none is cancelled by a later one.
+  group: check-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
-    name: check (${{ matrix.os }})
+    name: check (${{ matrix.platform }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        include:
+          - { platform: Linux, os: ubuntu-latest }
+          - { platform: Windows, os: windows-latest }
+          - { platform: macOS, os: macos-latest }
+          - { platform: web, os: ubuntu-latest }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     defaults:
@@ -42,19 +50,29 @@ jobs:
             pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
 
       # rust-toolchain.toml pins the toolchain; rustup installs it here.
-      - name: Install the Rust toolchain and the web target
+      - name: Install the Rust toolchain
         run: |
           set -euo pipefail
           rustup toolchain install
-          rustup target add wasm32-unknown-unknown
+
+      - name: Install the web target
+        if: matrix.platform == 'web'
+        run: rustup target add wasm32-unknown-unknown
 
       # Versions as in AGENTS.md "This repository"; the wasm-bindgen CLI must
       # equal the wasm-bindgen crate in Cargo.lock (scripts/build/web.sh checks).
       - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
         with:
-          tool: cargo-deny@0.22.3,wasm-bindgen@0.2.130
+          tool: ${{ matrix.platform == 'web' && 'wasm-bindgen@0.2.130' || 'cargo-deny@0.22.3' }}
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: scripts/check
+        if: matrix.platform != 'web'
+        env:
+          CHECK_SKIP_WEB: "1"
         run: scripts/check
+
+      - name: scripts/build/web.sh
+        if: matrix.platform == 'web'
+        run: scripts/build/web.sh

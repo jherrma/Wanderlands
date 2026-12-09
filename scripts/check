@@ -13,6 +13,8 @@
 # platform with `cargo build --release`, so only the host's build runs and the
 # other two are skipped; the web build `scripts/build/web.sh` runs on any of the
 # three. A missing tool (cargo-deny, the wasm-bindgen CLI) fails its check.
+# With CHECK_SKIP_WEB set to a non-empty value the web build is reported as
+# skipped; CI sets it where the web build has its own job.
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
@@ -54,6 +56,10 @@ for entry in "${checks[@]}"; do
         continue
     fi
 
+    if [ "$platform" = web ] && [ -n "${CHECK_SKIP_WEB:-}" ]; then
+        results+=("skipped  $name (CHECK_SKIP_WEB is set)")
+        continue
+    fi
     if [ -z "$host" ] && [ -n "$platform" ]; then
         results+=("skipped  $name (builds on Linux, Windows or macOS; this host is $(uname -s))")
         continue
