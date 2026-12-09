@@ -2,6 +2,22 @@
 
 Every asset in the repository, with its author and licence (`AGENTS.md`, rules 21 and 22).
 
+This file ships with every release.
+
+## How to add a credit
+
+- An asset that comes from others gets one row, added in the same change as the asset, in the group for its kind below. Its licence file sits next to the asset (rule 21), and the licence must be one rule 22 allows.
+- A row for an asset from others holds, in this order: the asset (its path in the repository), its author as the author asks to be credited, the version or release it was taken from, its source (where it was obtained), and its licence (SPDX id).
+- Write only what the credit needs: no e-mail addresses, account ids or other personal data (rule 34).
+- Each kind of asset has its own group, so changes to different kinds do not touch the same lines (`WORK.md`, Shared files). Add your row only in your kind's group. A group with no rows says so.
+- Assets made by us are listed under "Made by us" in their group; the notes there say how and when each was made.
+
+## Textures
+
+Block, item and world textures (lane TEX).
+
+### Made by us
+
 | Asset | Author | Licence | Notes |
 |---|---|---|---|
 | `assets/textures/blocks/dirt.png` | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-09: a 16 by 16 pixel dirt face made with MaterialCraft (`materialcraft-cli`, TOOLS.md) from our own graph `assets-src/textures/blocks/dirt.mcraft` (one pixel processor, no library nodes or bundled presets), built by `scripts/make_block_textures.py`. |
@@ -21,3 +37,31 @@ Every asset in the repository, with its author and licence (`AGENTS.md`, rules 2
 | `assets/textures/blocks/beech_planks.png` | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-09: a 16 by 16 pixel beech planks face made with MaterialCraft (`materialcraft-cli`, TOOLS.md) from our own graph `assets-src/textures/blocks/beech_planks.mcraft` (one pixel processor, no library nodes or bundled presets), built by `scripts/make_wood_textures.py`. |
 | `assets/textures/blocks/pine_log.png` | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-09: a 16 by 16 pixel pine wood (log) face made with MaterialCraft (`materialcraft-cli`, TOOLS.md) from our own graph `assets-src/textures/blocks/pine_log.mcraft` (one pixel processor, no library nodes or bundled presets), built by `scripts/make_wood_textures.py`. |
 | `assets/textures/blocks/pine_planks.png` | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-09: a 16 by 16 pixel pine planks face made with MaterialCraft (`materialcraft-cli`, TOOLS.md) from our own graph `assets-src/textures/blocks/pine_planks.mcraft` (one pixel processor, no library nodes or bundled presets), built by `scripts/make_wood_textures.py`. |
+
+### From others
+
+None yet.
+
+## Interface and icons
+
+Menu and interface art, the logo, HUD and item icons, and fonts (lane ICO).
+
+None yet.
+
+## Sounds
+
+Sound effects and music (lane SND).
+
+None yet.
+
+## Models
+
+3D models (lane MDL).
+
+None yet.
+
+## Animations
+
+Animations (lane ANI).
+
+None yet.
