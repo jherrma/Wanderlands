@@ -16,6 +16,10 @@ Numbers follow the Minecraft tradition: sizes, counts and limits are powers of t
 Open questions:
 - Is sea level 64, the same as the usual surface height, or a different level?
 
+## Chunks
+
+- The world is grouped into chunks of 16 by 16 blocks (2 to the power of 4), each reaching the full height of the world, from bedrock at level 0 to the highest level (`specification/WORLD.md`).
+
 ## Stacking and inventory
 
 - One inventory slot holds up to 64 items of one kind (2 to the power of 6). When a slot holds 64 items it is full, and the next item of that kind needs another slot.
@@ -53,7 +57,7 @@ Status: "operator" means confirmed by the operator. "Reference" means the grid a
 | Shovel | 3 by 3 | .M. / .S. / .S. (1 material, 2 sticks) | 1 shovel | reference |
 | Hoe | 3 by 3 | MM. / .S. / .S. (2 material, 2 sticks) | 1 hoe | reference |
 | Sword | 3 by 3 | .M. / .M. / .S. (2 material, 1 stick) | 1 sword | reference |
-| Wooden stairs | 3 by 3 | P.. / PP. / PPP (6 planks of one tree type) | 4 wooden stairs of that tree type | reference; one wooden stairs item per tree type: operator |
+| Wooden stairs | 3 by 3 | P.. / PP. / PPP (6 planks of one tree type; planks of different tree types mixed do not make stairs) | 4 wooden stairs of that tree type | reference; one wooden stairs item per tree type: operator |
 | Stone stairs | 3 by 3 | C.. / CC. / CCC (6 cobblestone) | 4 stone stairs | reference |
 | Fishing rod | 3 by 3 | ..S / .ST / S.T (3 sticks, 2 string) | 1 fishing rod | reference |
 | Scissors | 2 by 2 | .I / I. (2 iron ingots) | 1 scissors | operator (2 ingots); arrangement reference |
@@ -69,20 +73,17 @@ Status: "operator" means confirmed by the operator. "Reference" means the grid a
 
 Tool materials (M): wood is planks of any tree type, which may be mixed; stone is cobblestone; copper is copper ingot; iron is iron ingot; gold is gold ingot; diamond is diamond. The same pattern and counts hold for every material. Copper tools use the same pattern and counts as iron tools, with copper ingots in place of iron ingots; confirmed by the operator.
 
-Open questions:
-- Can the wooden stairs recipe take planks of different tree types mixed, and if so, which wooden stairs does it give (`specification/RECIPES.md`)?
-
 ## Breaking times
 
 The operator's chosen template, to be confirmed: the times follow the relative pattern of the reference game's rules, restated here as numbers. Not powers of two, because they are times in seconds taken from that pattern. The rules these times serve are in `specification/BLOCKS.md` (Breaking rules) and `specification/ITEMS.md` (Tools, Tool tiers).
 
 How the numbers are made, as a goal state:
-- Every block has a hardness: dirt 0.5, grass block 0.6, grass 0, leaves 0.2, logs 2, planks 2, stone 1.5, sand 0.5, gravel 0.6, every ore 3, torch 0, workbench 2.5, furnace 3.5, cobblestone 2, sapling 0.
+- Every block has a hardness: dirt 0.5, grass block 0.6, grass 0, leaves 0.2, logs 2, planks 2, wooden stairs 2, stone 1.5, sand 0.5, gravel 0.6, every ore 3, torch 0, workbench 2.5, furnace 3.5, cobblestone 2, sapling 0.
 - A block that gives its drop to this tool takes 1.5 times its hardness in seconds with the hand. A block that gives no drop to this tool (stone, cobblestone and ore by hand, or an ore too hard for the pickaxe) takes 5 times its hardness.
 - A tool of the matching class divides that time by its speed: wood 2, stone and copper 4, iron 6, diamond 8, gold 12. Copper is as fast as stone. A tool of another class works like the hand.
 - Times are in seconds, rounded up to the next 0.05 second. A block of hardness 0 breaks at once.
 
-Time in seconds, with the hand and with the matching tool class of each material (pickaxe for stone, cobblestone, ore and furnace; axe for logs, planks and the workbench; shovel for dirt, grass block, sand and gravel). A time marked "no drop" breaks the block but gives nothing.
+Time in seconds, with the hand and with the matching tool class of each material (pickaxe for stone, cobblestone, ore and furnace; axe for logs, planks, wooden stairs and the workbench; shovel for dirt, grass block, sand and gravel). A time marked "no drop" breaks the block but gives nothing.
 
 | Block | Hand | Wood | Stone | Copper | Iron | Gold | Diamond |
 |---|---|---|---|---|---|---|---|
@@ -90,23 +91,23 @@ Time in seconds, with the hand and with the matching tool class of each material
 | Grass block, gravel | 0.9 | 0.45 | 0.25 | 0.25 | 0.15 | 0.1 | 0.15 |
 | Grass, sapling, torch | at once | at once | at once | at once | at once | at once | at once |
 | Leaves (every tree type) | 0.3 | 0.3 | 0.3 | 0.3 | 0.3 | 0.3 | 0.3 |
-| Log, planks (every tree type) | 3 | 1.5 | 0.75 | 0.75 | 0.5 | 0.25 | 0.4 |
+| Log, planks, wooden stairs (every tree type) | 3 | 1.5 | 0.75 | 0.75 | 0.5 | 0.25 | 0.4 |
 | Workbench | 3.75 | 1.9 | 0.95 | 0.95 | 0.65 | 0.35 | 0.5 |
 | Furnace | 5.25 | 2.65 | 1.35 | 1.35 | 0.9 | 0.45 | 0.7 |
 | Stone | 7.5, no drop | 1.15 | 0.6 | 0.6 | 0.4 | 0.2 | 0.3 |
 | Cobblestone | 10, no drop | 1.5 | 0.75 | 0.75 | 0.5 | 0.25 | 0.4 |
 | Coal ore, copper ore, iron ore | 15, no drop | 2.25 | 1.15 | 1.15 | 0.75 | 0.4 | 0.6 |
 | Gold ore, diamond ore | 15, no drop | 7.5, no drop | 3.75, no drop | 3.75, no drop | 0.75 | 0.4 | 0.6 |
-| Wooden stairs, stone stairs | open, gives its drop | open | open | open | open | open | open |
+| Stone stairs | open, gives its drop | open | open | open | open | open | open |
 | Bedrock, water | cannot be broken | | | | | | |
 
-Reading the table: the Wood to Diamond columns are the pickaxe, axe or shovel of that material for the block's class; a tool of another class (the hoe, the scissors and the sword included) takes the Hand time. The Copper column is the same as the Stone column. No cell is left empty except for bedrock and water, which are never broken. The stairs row is open: stairs give their drop to the hand and to every tool, stone stairs included (`specification/BLOCKS.md`), but their hardness, and so their times and which tool class is faster on them, are not yet decided. The table is for survival mode: in creative mode every breakable block breaks at once (`specification/GAME-MODES.md`).
+Reading the table: the Wood to Diamond columns are the pickaxe, axe or shovel of that material for the block's class; a tool of another class (the hoe, the scissors and the sword included) takes the Hand time. The Copper column is the same as the Stone column. No cell is left empty except for bedrock and water, which are never broken. Wooden stairs break in the same time as planks; confirmed by the operator. Stairs give their drop to the hand and to every tool, stone stairs included (`specification/BLOCKS.md`). The stone stairs row is open: their hardness, and so their times and which tool class is faster on them, are not yet decided. The table is for survival mode: in creative mode every breakable block breaks at once (`specification/GAME-MODES.md`).
 
 Open questions:
 - Does rounding up to 0.05 second match the game's tick rate, which is not yet decided?
 - Should leaves be faster with some tool, as the axe or a special tool? The table gives every tool the hand time.
 - Does cobblestone take 5 times its hardness by hand, like stone? The table says yes.
-- The hardness, and so the breaking times, of tilled dirt, high grass, flowers, the crops, the bed, the fence, the fence gate, wooden stairs and stone stairs (`specification/BLOCKS.md`) are not yet decided.
+- The hardness, and so the breaking times, of tilled dirt, high grass, flowers, the crops, the bed, the fence, the fence gate and stone stairs (`specification/BLOCKS.md`) are not yet decided.
 
 ## Blocks: shapes
 
@@ -183,22 +184,25 @@ Open numbers, not yet decided (`specification/MENUS.md`, `specification/WORLD.md
 - A crop on dry tilled dirt does not grow. Confirmed by the operator.
 - High grass, when broken, drops 1 wheat seeds with a chance of 50 percent, and nothing otherwise. Confirmed by the operator.
 - A grown potato crop gives 3 to 4 potatoes, and a grown carrot crop 3 to 4 carrots. Confirmed by the operator. Not a power of two, because the operator chose the range.
+- A grown wheat crop, when harvested, gives 2 to 3 wheat seeds and 2 to 3 wheat. Confirmed by the operator. Not a power of two, because the operator chose the range.
+- A crop takes 10 to 15 minutes to grow from planting to grown. This holds for potatoes, carrots and wheat. Confirmed by the operator. Not a power of two, because the operator chose the range.
 
-Open numbers, not yet decided (`specification/BLOCKS.md`):
-- The growth time of potatoes, carrots and wheat.
-- How much wheat, and how many wheat seeds, a grown wheat crop gives when harvested.
+Open numbers, not yet decided (`specification/BLOCKS.md`, `specification/WORLD.md`):
 - The chance that a potato or carrot harvest gives 3 and the chance that it gives 4.
+- The chances of each amount within the wheat harvest's ranges of wheat seeds and wheat.
+- How the growth time of each crop falls within its range of 10 to 15 minutes.
+- How often patches of potatoes and carrots are found in the world.
 
 ## Simulation distance
 
 The distance from the player within which a furnace keeps working while the player is away (`specification/BLOCKS.md`). The player sets it in the settings; it is a performance setting, like the view distance (`specification/MENUS.md`).
 
-- Open numbers, to be given by the operator: the simulation distances the player can choose, and the one a new player starts with.
+- A new player starts with a simulation distance of 25 chunks (see Chunks).
+- Open numbers, to be given by the operator: the simulation distances the player can choose.
 
 ## Sleeping
 
-Open numbers, not yet decided (`specification/PLAYER.md`):
-- How long the screen takes to fade to black and back to colour when the player sleeps.
+- The sleep fade takes 10 seconds from start to finish: from the moment the screen starts to fade to black to the moment it is back in colour (`specification/PLAYER.md`). Confirmed by the operator. Not a power of two, because the operator chose it.
 
 ## Main menu: time of day
 

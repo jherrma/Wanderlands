@@ -83,7 +83,8 @@ A tree is a trunk of log blocks with a crown of leaf blocks. Trees grow on grass
 - **Grass.** A passable plant that grows on a grass block. The player can walk through it and break it by hand.
 - **High grass.** A taller plant like grass. It is a plant, not a block of ground: passable, replaceable and broken by hand. Broken, it sometimes drops wheat seeds (`ITEMS.md`); how many and how often is in `GAME-SPEC.md` (Crops).
 - **Flowers.** Small passable plants of some kinds, each with its own look. A flower can be placed and broken. Broken, a flower drops itself; flowers give no seeds. Which kinds the MVP has is data in `GAME-SPEC.md`.
-- **Crops: potatoes, carrots and wheat.** origin: reference (crops planted on worked soil). A crop is planted on tilled dirt. Wheat is planted from wheat seeds (`ITEMS.md`). Potatoes and carrots are planted as they are: a potato or a carrot placed on tilled dirt grows into its crop. A crop grows over time through stages the player can see, and when it is grown the player harvests it by breaking it, which gives its produce (`ITEMS.md`). A grown potato or carrot crop gives several potatoes or carrots; how many is in `GAME-SPEC.md` (Crops). A crop broken before it is ripe drops nothing. The growth time is an open number in `GAME-SPEC.md`. Tilled dirt is wet only near water (see Tilled dirt above). A crop on dry tilled dirt does not grow. Bonemeal applied to a crop, planted wheat seeds included, makes it fully grown at once, and the bonemeal is used up (`ITEMS.md`).
+- **Crops: potatoes, carrots and wheat.** origin: reference (crops planted on worked soil). A crop is planted on tilled dirt. Wheat is planted from wheat seeds (`ITEMS.md`). Potatoes and carrots are planted as they are: a potato or a carrot placed on tilled dirt grows into its crop. A crop grows over time through stages the player can see, and when it is grown the player harvests it by breaking it, which gives its produce (`ITEMS.md`). A grown potato or carrot crop gives several potatoes or carrots, and a grown wheat crop gives both wheat seeds and wheat; how many is in `GAME-SPEC.md` (Crops). A crop broken before it is ripe drops nothing. A crop takes some minutes to grow, within a range given in `GAME-SPEC.md` (Crops). Tilled dirt is wet only near water (see Tilled dirt above). A crop on dry tilled dirt does not grow. Bonemeal applied to a crop, planted wheat seeds included, makes it fully grown at once, and the bonemeal is used up (`ITEMS.md`).
+- **Wild potatoes and carrots.** Potatoes and carrots may appear in some dirt: the player may find patches of them in the world, and so finds the first potatoes and carrots without planting them. Where the patches are made is in `WORLD.md`; how often is an open number in `GAME-SPEC.md` (Crops).
 
 ### Water
 
@@ -121,6 +122,4 @@ The blocks of station cooking, crops beyond potatoes, carrots and wheat, soil be
 ## Open questions
 
 - What are the wooden stairs of each tree type called (for example "oak stairs")?
-- How long does a crop take to grow? (A number for `GAME-SPEC.md`.)
-- Where does the player find the first potatoes and carrots?
 - What does tilled dirt drop when broken, does it turn back into dirt by itself, and which tool class breaks it faster?

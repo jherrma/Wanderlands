@@ -61,7 +61,7 @@ Every pickaxe, shovel, axe, hoe and sword is made at the workbench; none of them
 
 ### Stairs
 
-- Wooden stairs from planks, and stone stairs from cobblestone, made at the workbench, in the fixed arrangement of a step (`BLOCKS.md`, `ITEMS.md`). Wooden stairs are made of wood, so they burn as fuel (see The furnace below). Wooden stairs keep the tree type of their planks: planks of one tree type give the wooden stairs of that tree type (`BLOCKS.md`). The arrangement and amounts are in `GAME-SPEC.md` (Recipes: grids and counts).
+- Wooden stairs from planks, and stone stairs from cobblestone, made at the workbench, in the fixed arrangement of a step (`BLOCKS.md`, `ITEMS.md`). Wooden stairs are made of wood, so they burn as fuel (see The furnace below). Wooden stairs keep the tree type of their planks: planks of one tree type give the wooden stairs of that tree type (`BLOCKS.md`). The recipe takes planks of one tree type only; planks of different tree types mixed do not make stairs. The arrangement and amounts are in `GAME-SPEC.md` (Recipes: grids and counts).
 
 ### Scissors
 
@@ -137,4 +137,3 @@ Station cooking, hand-mixed dishes beyond dough, preserving, compost and soil re
 
 - Does the MVP have a recipe list the player can open, or does the player find recipes by trying? (The item list next to the inventory shows every item, `ITEMS.md`; whether it also shows recipes is not decided.)
 - Does the furnace take more than one input at a time, working through a stack, or one item per use?
-- Can the wooden stairs recipe take planks of different tree types mixed, and if so, which wooden stairs does it give?

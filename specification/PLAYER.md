@@ -64,7 +64,8 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 ## Sleeping
 
 - The player can sleep in a placed bed (`BLOCKS.md`), but only at night. Lying in a bed by day does nothing.
-- When the player sleeps at night, the screen fades to black, then fades back to colour, and it is the next day: the world's time of day has moved on past the night (`WORLD.md`). How long the fade takes is an open number in `GAME-SPEC.md` (Sleeping).
+- When the player sleeps at night, the screen fades to black, then fades back to colour, and it is the next day: the world's time of day has moved on past the night (`WORLD.md`). How long the fade takes is in `GAME-SPEC.md` (Sleeping).
+- Sleep cannot be interrupted: once the player sleeps, nothing wakes the player or stops the sleep before the fade is over.
 
 ## Not in the MVP
 
@@ -73,4 +74,3 @@ Other players are in `proposals/` (`proposals/MULTIPLAYER.md`).
 ## Open questions
 
 - When the bed that holds the player's spawn point is blocked (for example walled in), but not broken, where does the player return?
-- Can anything wake the player or stop the sleep before the fade is over?

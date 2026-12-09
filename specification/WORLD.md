@@ -6,6 +6,7 @@ This file states how worlds are made, saved and loaded, which terrain features t
 
 - One block is a cube of one metre by one metre by one metre. This is the foundation of the world's scale.
 - Every other size in the game is stated in metres or as a multiple of one block. This includes the player's size, the size of items, distances, and the size of the area the player sees.
+- The world is divided into chunks: columns of blocks, all of one size, each reaching the full height of the world, from bedrock to the sky. The chunk size is data in `GAME-SPEC.md` (Chunks).
 
 ## Seeds and generation
 
@@ -23,6 +24,7 @@ This file states how worlds are made, saved and loaded, which terrain features t
 - The land has plains, hills, mountains and valleys. Its surface is covered by the blocks that suit its biome, such as grass over dirt (`BLOCKS.md`).
 - Below the surface the world is mostly stone. Dirt, sand and gravel lie in pockets and layers.
 - Trees grow on suitable ground, in numbers that suit the biome.
+- Patches of potatoes and carrots are made in some dirt, so the player may find them in the world (`BLOCKS.md`). How often they occur is an open number in `GAME-SPEC.md` (Crops).
 - Ore is hidden in the stone: coal, iron, copper, gold and diamond. Each kind lies at the depths and in the amounts where it is meant to be found, so the player must dig down to find the rarer ones. Where each kind lies is data in `GAME-SPEC.md`.
 
 ### Caves
