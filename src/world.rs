@@ -131,8 +131,9 @@ const FACES: [(IVec3, [[f32; 3]; 4]); 6] = [
         [[0., 0., 0.], [0., 1., 0.], [1., 1., 0.], [1., 0., 0.]],
     ),
 ];
-/// The whole texture on every face.
-const FACE_UVS: [[f32; 2]; 4] = [[0., 1.], [0., 0.], [1., 0.], [1., 1.]];
+/// The whole texture on every face, the right way round seen from outside:
+/// across a face u runs to the viewer's right and v runs down.
+const FACE_UVS: [[f32; 2]; 4] = [[1., 1.], [1., 0.], [0., 0.], [0., 1.]];
 
 /// One mesh for a square of `width` by `width` columns of the world, with a
 /// face only where a block borders air or the edge of the square.
@@ -194,6 +195,25 @@ mod tests {
     /// A few surfaces and columns, so the rule is checked away from one value.
     const SURFACES: [i32; 3] = [0, 5, 64];
     const COLUMNS: [(i32, i32); 4] = [(0, 0), (7, -3), (-12, 40), (1000, -1000)];
+
+    #[test]
+    fn every_face_shows_its_texture_the_right_way_round() {
+        // From corner 1, u grows along corner 2 and v grows along corner 0.
+        assert_eq!(FACE_UVS[1][1], FACE_UVS[2][1], "u runs from corner 1 to 2");
+        assert_eq!(FACE_UVS[1][0], FACE_UVS[0][0], "v runs from corner 1 to 0");
+        let du = FACE_UVS[2][0] - FACE_UVS[1][0];
+        let dv = FACE_UVS[0][1] - FACE_UVS[1][1];
+        for (normal, corners) in FACES {
+            let [c0, c1, c2, _] = corners.map(Vec3::from_array);
+            let u_axis = (c2 - c1) / du;
+            let v_axis = (c0 - c1) / dv;
+            // Right (u) crossed with down (v) points into the face.
+            assert!(
+                u_axis.cross(v_axis).dot(normal.as_vec3()) < 0.0,
+                "the texture is mirrored on the face with normal {normal}"
+            );
+        }
+    }
 
     #[test]
     fn every_position_at_or_below_the_surface_is_a_grass_block() {

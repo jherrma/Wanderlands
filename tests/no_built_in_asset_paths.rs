@@ -2,7 +2,8 @@
 //! rule 48; issue #11, first acceptance point). Every asset is found by its
 //! logical name through the asset lookup, whose table of built-in assets is the
 //! one place that names their files. This test checks the source: no other
-//! file under `src/` names a file in `assets/` or embeds a file.
+//! file under `src/` names a file in `assets/`, embeds a file or has the
+//! extension of an asset format.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -11,18 +12,25 @@ use std::path::{Path, PathBuf};
 const LOOKUP: &str = "assets.rs";
 
 /// Ways code can name or embed an asset file: a path into `assets/`, an
-/// embedded file, or a quoted file name in one of the formats the game loads
-/// (`TOOLS.md`: PNG, glTF/GLB, OGG/WAV, SVG).
-const FILE_NAMES: [&str; 9] = [
+/// embedded file, or a file extension of a format the game loads (`TOOLS.md`:
+/// PNG, glTF/GLB, OGG/WAV, SVG, TTF/OTF fonts, JPEG, WGSL shaders). Extensions
+/// are matched in lower case anywhere in a line, so `.GLB`, `.glb#Scene0` and
+/// `fonts/x/y.ttf` are caught as well as a plain `.png"`.
+const FILE_NAMES: [&str; 14] = [
     "assets/",
     "include_bytes!",
     "include_str!",
-    ".png\"",
-    ".gltf\"",
-    ".glb\"",
-    ".ogg\"",
-    ".wav\"",
-    ".svg\"",
+    ".png",
+    ".gltf",
+    ".glb",
+    ".ogg",
+    ".wav",
+    ".svg",
+    ".ttf",
+    ".otf",
+    ".jpg",
+    ".jpeg",
+    ".wgsl",
 ];
 
 fn rust_files(dir: &Path, found: &mut Vec<PathBuf>) {
@@ -51,7 +59,8 @@ fn no_code_but_the_lookup_names_an_asset_file() {
 
     for file in files.iter().filter(|file| !file.ends_with(LOOKUP)) {
         let source = fs::read_to_string(file).unwrap_or_default();
-        for (number, line) in source.lines().enumerate() {
+        for (number, text) in source.lines().enumerate() {
+            let line = text.to_lowercase();
             if line.trim_start().starts_with("//") {
                 continue;
             }
