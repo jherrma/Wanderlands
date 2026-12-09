@@ -10,13 +10,12 @@ The game is built with Bevy (Rust) and targets Windows, macOS, Linux and the web
 - [`proposals/README.md`](proposals/README.md): features outside the MVP, refined before they move into the specification.
 - [`AGENTS.md`](AGENTS.md): the rules for everyone who works on the project, human or AI agent.
 - [`WORK.md`](WORK.md): the ranked work list, grouped into lanes that can run in parallel.
-- [`CLAIMS.md`](CLAIMS.md): who is working on which item. Claim an item before you start it.
 - [`TOOLS.md`](TOOLS.md): which tool makes which kind of asset.
 
 ## Contributing
 
 1. Read `AGENTS.md`, especially the clean-room rules. Work is split into spec writers and implementers, and one session takes one role per feature.
-2. Pick an open item in `WORK.md` whose dependencies are done, and claim it in `CLAIMS.md`.
+2. Pick an open item in `WORK.md` whose dependencies are done, and assign yourself to its GitHub issue.
 3. Keep each change small, and add a dev log fragment under `log/fragments/`.
 
 ## Licence

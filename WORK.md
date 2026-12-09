@@ -4,10 +4,10 @@ Note (MVP scope): the specification is limited to the MVP (world generation, bio
 
 ## How to use this file
 
-1. Pick the highest open item in the ranked lanes below whose "depends on" items are all done, whose blocker is gone, whose role is yours, and that no one has claimed in `CLAIMS.md`. Its lane MUST NOT already have an open claim for your role, by anyone (`CLAIMS.md`, Rules).
-2. Claim it in `CLAIMS.md` before any work starts, and set its status here to `claimed`. When work starts, set it to `in-progress`. The status words are defined once, in `CLAIMS.md` ("Status words").
+1. Pick the highest open item in the ranked lanes below whose "depends on" items are all done, whose blocker is gone, whose role is yours, and that no one is assigned to on GitHub. Its lane MUST NOT already have an assigned open issue for your role, by anyone (rule 37).
+2. Assign yourself to its GitHub issue before any work starts. Status words for items in this file are `open`, `in-progress` and `done`; set `in-progress` when work starts.
 3. Do the item, and only the item: one item, one pull request (rule 38). Add a dev log fragment (rule 45).
-4. Set the status to `done` when the change is merged, and close the claim. If you stop early, release the claim and set the status back to `open`.
+4. Set the status to `done` when the change is merged. If you stop early, unassign yourself from the issue and set the status back to `open`.
 5. If you find more work, add a new item at the end of the right lane with status `open`. Do not widen the item you hold.
 
 A spec change and the implementation that follows it are always two separate items, done by two different sessions (rules 5, 10 and 11). The implementation item depends on the spec item. A spec writer never takes the implementation item for the same feature, and an implementer never writes the spec it builds from.

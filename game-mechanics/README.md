@@ -35,6 +35,7 @@ Values carry a status word. The full legend, and the separate legend of the reci
 | [CREATURES.md](CREATURES.md) | How much health do creatures have, where do they appear and vanish, and how large are they? |
 | [CROPS.md](CROPS.md) | How do crops grow, and what do they give? |
 | [FISHING.md](FISHING.md) | When does a fish bite, and how long is there to catch it? |
+| [CONTROLLER.md](CONTROLLER.md) | What numbers does the game controller use? |
 | [SAVING.md](SAVING.md) | How often does the game save? |
 | [MISC.md](MISC.md) | Small definitions: stacking, trees, world names, sleeping, the main menu's time of day. |
 
@@ -48,6 +49,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Air under water | [PLAYER.md](PLAYER.md) | How long air lasts under water, and drowning damage. |
 | Archer | [CREATURES.md](CREATURES.md) | Health, size and open numbers of the archer. |
 | Art style (heading) | [ART-STYLE.md](ART-STYLE.md) | Pixels per block, texture sizes, box models. |
+| Look turn speed, dead zone, double-tap windows | [CONTROLLER.md](CONTROLLER.md) | Controller numbers, mostly open. |
 | Auto-save interval | [SAVING.md](SAVING.md) | Default auto-save interval and the open choices. |
 | Bed | [BLOCKS.md](BLOCKS.md), [RECIPES.md](RECIPES.md) | Bed id and states, footprint and height; bed recipe. |
 | Bedrock | [WORLD.md](WORLD.md), [BREAKING-TIMES.md](BREAKING-TIMES.md) | Bedrock level; bedrock cannot be broken. |

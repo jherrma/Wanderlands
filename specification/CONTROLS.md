@@ -1,10 +1,11 @@
 # Controls
 
-This file states the controls of the player and the block highlight, as goals. The keys and buttons named here are goals, not an implementation, and they are the keys a new player starts with; the player can change them in the settings (see Changing the keys). It is part of the MVP (`SPECIFICATION.md`). Numbers are data in `game-mechanics/README.md`, which the operator writes.
+This file states the controls of the player and the block highlight, as goals. The keys and buttons named here are goals, not an implementation, and they are the keys and buttons a new player starts with; the player can change them in the settings (see Changing the keys). It is part of the MVP (`SPECIFICATION.md`). Numbers are data in `game-mechanics/README.md`, which the operator writes.
 
 ## Every platform
 
-- For now, the controls are the same on every platform (`PLATFORMS.md`): the keyboard and the mouse as stated here. Controls for other kinds of input, such as a touch screen or a game controller, come later.
+- The controls are the same on every platform (`PLATFORMS.md`). The keyboard and the mouse are the default. A game controller is supported too, on every platform, with the same layout everywhere (see Controller).
+- Controls for a touch screen come later.
 
 ## Movement
 
@@ -32,9 +33,45 @@ This file states the controls of the player and the block highlight, as goals. T
 - Q drops an item from the selected hotbar slot (`ITEMS.md`). How many items one press drops is an open question below.
 - Escape opens the in-game menu (the pause menu), with Resume, Save, Save and quit, and Settings (`MENUS.md`). Save and quit returns to the main menu.
 
+## Controller
+
+- A controller can do everything the keyboard and the mouse can, through the same actions. The sections above name each action by its key or mouse button; the table below gives the controller button for the same action, and the action does the same thing with either.
+- The player can switch between the keyboard and mouse and the controller at any time, without changing a setting. Both keep working while the other is in use.
+- The buttons are named by their place on the controller: the left and right sticks (each can also be pressed in), the left and right triggers, the left and right bumpers, the four face buttons (bottom, right, left and top), the d-pad, the menu button and the view button.
+
+### Default layout
+
+| Action | Keyboard and mouse | Controller |
+|---|---|---|
+| Move forwards, left, backwards and right | W, A, S, D | Left stick |
+| Look around | Mouse | Right stick |
+| Jump; while flying, rise | Space | Bottom face button |
+| Duck; while flying, sink | Control | Right face button |
+| Run | W twice quickly | Press the left stick in, or push the left stick forwards twice quickly |
+| Keep from walking off an edge (held) | Shift | D-pad left |
+| Break a block; hit a creature; pull the fishing line back in | Left mouse button | Right trigger |
+| Place a block; use | Right mouse button | Left trigger |
+| Open the inventory | E | Top face button |
+| Drop an item from the selected hotbar slot | Q | D-pad down |
+| Select the previous hotbar slot | See Open questions | Left bumper |
+| Select the next hotbar slot | See Open questions | Right bumper |
+| Open the pause menu | Escape | Menu button |
+| Creative mode: start or stop flying | Space twice quickly | Bottom face button twice quickly |
+
+- The bumpers move the selection one slot per press.
+- The left face button, the view button, d-pad up, d-pad right and pressing the right stick in have no action by default.
+
+### Looking and aiming
+
+- The right stick turns the view, as the mouse does. The further the stick is pushed, the faster the view turns, up to the turn speed.
+- The turn speed is a setting (`MENUS.md`). Its range and its starting value are data in `game-mechanics/CONTROLLER.md`.
+- A stick that is almost at rest counts as at rest, so a stick that does not return exactly to its centre does not move the player or turn the view. How far it may be off centre is data in `game-mechanics/CONTROLLER.md`.
+- The crosshair stays at the centre of the screen. The block highlight and the creature highlight work as with the mouse (see Block highlight and crosshair).
+
 ## Changing the keys
 
 - The player can change the keys in the settings (`MENUS.md`). Each action can be given another key or mouse button.
+- The controller buttons are changed on the same screen as the keys. Each action that has a controller button can be given another controller button. Move and look stay on the two sticks.
 
 ## Block highlight and crosshair
 
@@ -46,3 +83,10 @@ This file states the controls of the player and the block highlight, as goals. T
 
 - Which keys change the item in hand?
 - How many items does one press of Q drop: one item, or the whole stack, or one item with a way to drop the stack?
+- How far may a stick be off centre and still count as at rest? Is it the same for both sticks, and can the player change it in the settings?
+- What range of turn speeds does the look setting offer, and what is the starting value?
+- Does the controller need a button of its own for crafting, or is crafting reached only through the inventory and the workbench, as with the keyboard and the mouse?
+- Does starting and stopping flight with the bottom face button pressed twice quickly use the same time window as space pressed twice quickly? Does running with the left stick pushed forwards twice quickly use the same time window as W pressed twice quickly?
+- Does holding the right trigger keep breaking blocks and keep hitting, and does holding the left trigger keep placing blocks or using, and if so how often does it repeat? The same question holds for holding the mouse buttons.
+- Should the controller help with aiming, for example by pulling the crosshair towards a nearby block or creature? If so, when and how strongly?
+- Should the controller vibrate, for example when the player is hurt or breaks a block? If so, can the player turn it off?

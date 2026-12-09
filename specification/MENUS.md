@@ -19,6 +19,7 @@ This file states how the main menu and the other menus look and behave, as goal 
 - The version number sits in a corner of the screen, small and quiet.
 - The selected button is the one with the strongest colour. Hovering and pressing a button give visible feedback.
 - The player can move through the buttons with the keyboard as well as with the mouse.
+- The player can use every menu with a controller alone (`CONTROLS.md`). The left stick and the d-pad move the selection from one button or field to the next, a confirm button presses the selected button, and a cancel button closes the menu or goes back one step, as the key that closes a submenu does. The selected button always shows which one a confirm will press.
 
 ## Submenus
 
@@ -35,8 +36,9 @@ This file states how the main menu and the other menus look and behave, as goal 
 ## Settings
 
 - The player can change the world's difficulty in the settings at any time (`DIFFICULTY.md`).
-- The player can change the keys in the settings (`CONTROLS.md`).
-- The player can set the game to save the world automatically every few minutes, and choose how many (`WORLD.md`). The choices and the starting value are data in `game-mechanics/SAVING.md` (Saving).
+- The player can change the keys and the controller buttons in the settings, on one screen (`CONTROLS.md`).
+- The player can set how fast the right stick of a controller turns the view (`CONTROLS.md`). The range and the starting value are data in `game-mechanics/CONTROLLER.md`.
+- The player can set the game to save the world automatically every few minutes, and choose how many (`WORLD.md`). The choices and the starting value are data in `game-mechanics/SAVING.md`.
 - The player can set the simulation distance in the settings: how far from the player the world keeps working while the player is away, as a burning furnace does (`BLOCKS.md`). It is a performance setting. The choices and the starting value are in `game-mechanics/WORLD.md` (Simulation distance).
 - The player can set the view distance in the settings: how far from the player the world is shown. It is a performance setting. It offers the same choices as the simulation distance, in `game-mechanics/WORLD.md` (Simulation distance), and its starting value is set there too.
 - The player can turn auto-save off in the settings. With auto-save off, the world is saved only when the player chooses **Save** or **Save and quit**.
@@ -60,4 +62,5 @@ This file states how the main menu and the other menus look and behave, as goal 
 
 ## Open questions
 
-- Which settings, besides the difficulty, the keys, the auto-save, the simulation distance and the view distance, does the settings submenu offer in the MVP? Graphics settings are a proposal (`proposals/GRAPHICS.md`).
+- Which controller buttons are confirm and cancel in the menus?
+- Which settings, besides the difficulty, the keys and controller buttons, the controller turn speed, the auto-save, the simulation distance and the view distance, does the settings submenu offer in the MVP? Graphics settings are a proposal (`proposals/GRAPHICS.md`).
