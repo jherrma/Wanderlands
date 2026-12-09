@@ -125,8 +125,9 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - cooked fish (plain words; fish cooked in the furnace; a food; origin: reference)
 - egg (plain word; laid by chickens; a raw egg cannot be eaten; origin: reference)
 - boiled egg (plain words; an egg cooked in the furnace; a food; origin: reference)
-- poison, poisoned (plain words; what raw pork, raw chicken, raw mutton or raw fish can do to the player who eats it; it damages the player, can kill a player whose health is too low, and wears off)
+- poison, poisoned (plain words; what raw pork, raw chicken, raw mutton or raw fish can do to the player who eats it; it damages the player but cannot kill, and wears off)
 - potatoes, carrots (MVP foods; listed above as crops)
+- baked potato (plain words; a potato cooked in the furnace; a food; origin: reference)
 - bread (an MVP food; listed above under crafting)
 
 ## Creatures (MVP)

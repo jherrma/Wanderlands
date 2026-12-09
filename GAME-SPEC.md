@@ -151,7 +151,9 @@ Open numbers, not yet decided:
 - Ducking: 1.295 blocks per second. Status: template.
 - Jump height: about 1.25 blocks. Status: template.
 - Step height: 0.6 blocks, kept as a reference only. The player does not step up a rise without stairs (`specification/PLAYER.md`). Status: template, reference only.
-- Flying in creative mode: 10.79 blocks per second. Status: template; the source also gives 10.89, the operator confirms which.
+- Flying in creative mode: about 10.92 blocks per second. Status: template. This replaces the earlier value of 10.79.
+- Running while flying in creative mode (W pressed twice quickly, as for running on the ground; `specification/CONTROLS.md`): 21.6 blocks per second. Status: template.
+- Rising and sinking while flying in creative mode: 7.49 blocks per second. Status: template.
 
 ## Player: falls, air and drowning
 
@@ -165,8 +167,10 @@ Open numbers, not yet decided:
 
 ## Reach
 
-- Reach for breaking and placing blocks: 4.5 blocks in survival mode, 5 in creative mode. Status: template.
-- Reach for hitting creatures: 3 blocks in survival mode, 5 in creative mode. Status: template. In survival this differs from the block reach, while `specification/TOOLS-AND-WEAPONS.md` and `specification/PLAYER.md` say the two reaches are the same: the operator decides.
+The reach for blocks and the reach for hitting creatures are two separate values (`specification/PLAYER.md`, `specification/TOOLS-AND-WEAPONS.md`).
+
+- Reach for breaking and placing blocks: 4.5 blocks in survival mode, 5 in creative mode. Status: operator.
+- Reach for hitting creatures: 3 blocks in survival mode, 5 in creative mode. Status: operator.
 
 ## Hitting creatures
 
@@ -200,14 +204,14 @@ How much each food fills the hunger bar, in hunger points (`specification/FOOD-A
 | Bread | 5 | template |
 | Carrot | 3 | template |
 | Cooked fish | 5 | template |
-| Baked potato | 5 | template; only if the furnace cooks potatoes, an open question in `specification/FOOD-AND-HUNGER.md` |
+| Baked potato | 5 | template |
 | Fish (raw) | open | open |
 | Boiled egg | open | open |
 | Potato (raw) | open | open |
 
 Poisoning:
 - Poisoning lasts 5 seconds and does 1 point of damage every 1.25 seconds. Status: template.
-- Poisoning never lowers health below 1 point. Status: template. This conflicts with `specification/FOOD-AND-HUNGER.md` and `specification/TOOLS-AND-WEAPONS.md`, which say poisoning can kill the player: the operator decides.
+- Poisoning never lowers health below 1 point: poisoning cannot kill (`specification/FOOD-AND-HUNGER.md`). Status: operator.
 
 Open numbers, not yet decided (`specification/FOOD-AND-HUNGER.md`):
 - The chance that eating raw pork, raw chicken, raw mutton or raw fish poisons the player. Raw beef never poisons.
@@ -326,9 +330,7 @@ The simulation distance is the distance from the player within which a furnace k
 - The simulation distances the player can choose: 9, 25, 49 and 81 chunks (see Chunks). Not powers of two: they are the odd squares from 3 by 3 to 9 by 9 chunks.
 - A new player starts with a simulation distance of 25 chunks.
 - The view distances the player can choose are the same: 9, 25, 49 and 81 chunks.
-
-Open numbers, not yet decided:
-- The view distance a new player starts with.
+- A new player starts with a view distance of 25 chunks. Status: operator.
 
 ## Sleeping
 
