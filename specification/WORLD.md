@@ -10,7 +10,7 @@ This file states how worlds are made, saved and loaded, which terrain features t
 
 ## Seeds and generation
 
-- Every world has a seed.
+- Every world has a seed, which is a number.
 - World generation depends only on the seed and the game version.
 - The same seed and game version give the same terrain on every platform and for every player.
 - Players can start a new world from a chosen seed or a random one, and choose its game mode and difficulty (`GAME-MODES.md`, `DIFFICULTY.md`).

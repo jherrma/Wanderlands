@@ -161,7 +161,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Wear (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Open: uses per tool and sword. |
 | Wolf | [CREATURES.md](CREATURES.md) | Health wild and tamed, size, bite (open). |
 | Workbench | [RECIPES.md](RECIPES.md) | Recipe; 3 by 3 grid. |
-| World height (heading) | [WORLD.md](WORLD.md) | Levels 0 to 512, surface and sea level at 64. |
+| World height (heading) | [WORLD.md](WORLD.md) | Levels 0 to 511, surface and sea level at 64. |
 | World names (heading) | [MISC.md](MISC.md) | Default name: 8 random characters. |
 | Fluids: water and lava (title) | [FLUIDS.md](FLUIDS.md) | Water and lava. |
 | Tools and weapons (title) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Hit damage and wear. |

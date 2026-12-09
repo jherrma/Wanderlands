@@ -7,8 +7,8 @@ World height, chunks, simulation and view distance, ore, caves and ravines, and 
 - The lowest level is level 0. Bedrock is at level 0 (`specification/BLOCKS.md`, `specification/WORLD.md`).
 - The usual surface height is level 64.
 - Sea level is level 64 (2 to the power of 6), the same as the usual surface height.
-- The highest level is level 512. The world has no levels above it.
-- Height in levels: 512 (2 to the power of 9).
+- The highest level is level 511. The world has no levels above it.
+- Height in levels: 512, from level 0 to level 511 (2 to the power of 9).
 
 ## Chunks
 
@@ -36,7 +36,7 @@ Where each ore lies, and how large its veins are (`specification/WORLD.md`, `spe
 | Diamond | -64 to 16, densest near the bottom | 5, 10 or 23 blocks, by vein size | template |
 
 Open numbers, not yet decided:
-- How the template levels map onto this world's levels 0 to 512.
+- How the template levels map onto this world's levels 0 to 511.
 - In which biomes, if any, gold also lies at the higher levels.
 
 ## Caves and ravines
