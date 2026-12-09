@@ -20,6 +20,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - wood log
 - leaves
 - sapling
+- rubble (our plain name for stone broken by a pickaxe)
 - oak-style tree (a description, not a name shown to the player)
 
 ## Crafting and tools (MVP, plain words)
@@ -27,9 +28,14 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - planks
 - stick
 - workbench
+- torch
 - pickaxe
 - shovel
 - axe
+- wood, stone, copper, iron, gold and diamond (tool materials, as in "iron pickaxe")
+- copper ingot
+- iron ingot
+- gold ingot
 - coal
 - raw copper
 - raw iron

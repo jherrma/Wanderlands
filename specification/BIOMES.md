@@ -18,15 +18,15 @@ This file states what biomes are, how they are placed in the world, and what eac
 
 ## The MVP biomes
 
-The MVP has only the few biomes needed for the terrain in `WORLD.md`:
+The MVP has five biomes, all on land or at the shore, none with snow. Each is described by what the player sees.
 
-- **Plains:** flat to gently rolling land with grass and a few trees.
-- **Forest:** land with many trees.
-- **Desert:** dry land with sand on the surface and few plants.
-- **Mountains:** high, steep land with bare stone on top.
-- **Ocean and beach:** water above the sea floor, and a sand shore where land meets it.
+- **Plains:** flat to gently rolling land. The surface is grass block over dirt, with grass (the plant) scattered over it. Trees are few and far apart. Water lies only in lakes and at the sea.
+- **Forest:** the same ground as the plains, with many trees close together, so the sky is partly hidden by leaves. Grass grows between the trunks. Saplings can be found here.
+- **Desert:** dry land. The surface is sand over more sand, with stone below. There is no grass and there are no trees. Lakes do not form in it.
+- **Mountains:** high, steep land. Low slopes may hold grass block and a few trees, but the upper land is bare stone, with gravel in places. Ore is often exposed in cliffs. Trees thin out with height and stop above it.
+- **Ocean and beach:** where land lies below sea level, water fills the space up to sea level over a floor of sand and gravel, with dirt in places. Where land meets water the shore is sand, which makes the beach. Lakes inland follow the same look.
 
-The exact list, and what each one holds, are data in `GAME-SPEC.md`, which the operator writes. Weather, creatures and food are not part of the MVP; they are in `proposals/`.
+Under the surface layer, every biome is stone with ore, caves and ravines, and bedrock at the bottom (`WORLD.md`). The exact set and the numbers are data in `GAME-SPEC.md`. Weather, creatures and food are not part of the MVP; they are in `proposals/`.
 
 ## How biomes change with the world
 
@@ -42,7 +42,9 @@ The exact list, and what each one holds, are data in `GAME-SPEC.md`, which the o
 
 ## Open questions
 
-- Is snow, with cold biomes, part of the MVP, or are all MVP biomes without snow?
+- Is snow, with cold biomes, part of the MVP? This file chooses no snow for now; the operator confirms.
+- Does the desert hold any plant at all, such as a dry shrub, or none?
+- Do mountains hold a lake or other water high up, or is water only at sea level and in low lakes?
 - Are rivers part of the MVP?
 - Does the first release have biomes underground and in the sea, or only on land? (Carried from the former file.)
 

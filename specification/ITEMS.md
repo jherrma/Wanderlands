@@ -18,7 +18,7 @@ This file states what items are for and which items the MVP has. It is part of t
 ## Tools
 
 - The right tool breaks a block faster than the hand or the wrong tool.
-- Some blocks give their drop only when broken with a suitable tool (`BLOCKS.md`): stone and the ores need a pickaxe, and the better ores need a pickaxe of a better material.
+- Some blocks give their drop only when broken with a suitable tool (`BLOCKS.md`): stone and the ores need a pickaxe, and the better ores need a pickaxe of a better material (see the tool tiers below).
 - Tools made of better materials work faster and reach harder blocks.
 - Tool speeds are data in `GAME-SPEC.md`.
 
@@ -28,22 +28,37 @@ These are goals; the full list and every number are data in `GAME-SPEC.md`.
 
 ### Materials
 
-- **Wood, planks and sticks.** Wood comes from trees; planks are crafted from wood and sticks from planks.
-- **Coal.** From coal ore. Fuel, and a crafting material.
-- **Raw copper, raw iron and raw gold.** From their ores.
-- **Diamond.** A rare gem from diamond ore.
+- **Wood log, planks and sticks.** Logs come from trees; planks are crafted from logs and sticks from planks.
+- **Coal.** From coal ore. A crafting material, used for torches.
+- **Raw copper, raw iron and raw gold.** From their ores. Each is made into an ingot of its metal; how is an open question (smelting).
+- **Copper ingot, iron ingot and gold ingot.** The metal materials that metal tools are crafted from.
+- **Diamond.** A rare gem from diamond ore. Diamond tools are crafted from it directly.
 - **Saplings.** From leaves; planted to grow a tree.
-- **Block items.** Every placeable block of `BLOCKS.md` is also an item.
+- **Block items.** Every placeable block of `BLOCKS.md` is also an item, torches and rubble included.
+- **Torch.** The item of the torch block. Placed, it is a light source. Held in hand, it lights the blocks around the player (`PLAYER.md`).
 
 ### Basic tools
 
-The MVP has the tools needed to gather the resources of `BLOCKS.md`:
+The MVP has three kinds of tool, each in six materials: wood, stone, copper, iron, gold and diamond. That is eighteen tools. There is no hoe, because the MVP has no crops.
 
-- **Pickaxe.** Breaks stone and ore. Made in several materials, from wood and stone up, each able to break harder ores than the one before (the exact reach of each is data in `GAME-SPEC.md`).
-- **Shovel.** Breaks dirt, sand and gravel faster.
-- **Axe.** Breaks wood faster.
+- **Pickaxe.** Breaks stone, rubble and ore faster. Without a pickaxe, stone and ore give nothing.
+- **Shovel.** Breaks dirt, grass block, sand and gravel faster.
+- **Axe.** Breaks wood logs, planks and the workbench faster.
 
-Weapons, armour and further tools are not in the MVP.
+Using a tool on blocks it is not made for works like the hand.
+
+### Tool tiers
+
+A material sets two things: how fast its tools work, and which ores its pickaxe can break. The tiers are goals; exact speeds are data in `GAME-SPEC.md`.
+
+- **Speed.** From slowest to fastest: wood, stone, copper, iron, diamond. Gold is the fastest of all in speed but reaches least far (see below).
+- **Reach.**
+  - Hand and wood pickaxe: stone, rubble and coal ore.
+  - Stone and copper pickaxe: also copper ore and iron ore.
+  - Iron and diamond pickaxe: also gold ore and diamond ore.
+  - Gold pickaxe: only what the wood pickaxe reaches.
+- So the player progresses in order: wood, then stone for copper and iron, then iron for gold and diamond.
+- Shovel and axe of every material break their blocks; a better material only makes them faster.
 
 ## Not in the MVP
 
@@ -52,8 +67,10 @@ Tool wear, weapons, food, armour and the detailed inventory are in `proposals/TO
 ## Open questions
 
 - Do tools wear out in the MVP, or do they last forever?
-- Can ore be made into metal tools in the MVP? That needs a smelting station (`BLOCKS.md`, `RECIPES.md`). If not, copper, iron and gold are only collected.
-- What do the metal ores give the player in the MVP, if not tools?
+- Can ore be made into ingots in the MVP? That needs smelting (`BLOCKS.md`, `RECIPES.md`). Smelting is undecided. The tools and ingots above assume it; without it, the metal tools and the ingots cannot be made, and only wood, stone and diamond tools remain.
+- Does a gold pickaxe mine diamond ore? This file says no (gold is fast but soft). The operator confirms.
+- Is the copper tier the same as the stone tier in reach, or does copper sit between stone and iron?
+- Do diamond tools exist in the MVP, or only down to iron?
 - What does the player do with the items when the inventory is full?
 - What happens to the player's items on death? (`PLAYER.md`)
 

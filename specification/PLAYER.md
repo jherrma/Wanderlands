@@ -16,6 +16,12 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 - The player places the block in hand against the side of the block they look at, within reach, and never where the player stands.
 - The player can use a block that can be used, such as the workbench (`RECIPES.md`).
 
+## Light in hand
+
+- When the player holds a torch in hand, the blocks immediately around the player are lit, in the same way a placed torch lights its surroundings (`BLOCKS.md`). The light moves with the player.
+- When the player puts the torch away or swaps the item in hand, the light goes with it.
+- How far the light reaches is data in `GAME-SPEC.md`.
+
 ## Inventory
 
 - The player has a hotbar and a grid of slots (`ITEMS.md`).
@@ -42,6 +48,7 @@ Hunger and food, creatures that hurt the player, game modes, difficulty, and oth
 ## Open questions
 
 - What happens to the player's inventory when they die: is it dropped where they died, kept, or lost?
+- Does a torch held in hand light the player when the player is under water?
 - Is the player's spawn point ever changed, for example by a bed?
 
 ## Sources

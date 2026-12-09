@@ -29,7 +29,8 @@ These are goals; the full list and every number are data in `GAME-SPEC.md`.
 - **Dirt.** Solid and breakable. Drops itself.
 - **Grass block.** Dirt with grass on top. It makes up the surface of green land. Breaking it gives dirt.
 - **Grass.** A passable plant that grows on a grass block. The player can walk through it and break it by hand.
-- **Stone.** The main block under the ground. It needs a pickaxe to give anything useful.
+- **Stone.** The main block under the ground. It needs a pickaxe to give anything useful. Mined with a pickaxe, it gives rubble.
+- **Rubble.** Broken stone. Solid, breakable with a pickaxe, placeable. It is the block the player builds with and crafts stone tools from. It does not occur in the world by itself.
 - **Sand.** Found on beaches and in deserts. It stays where it is.
 - **Gravel.** Found in pockets under the ground and on sea floors. It stays where it is.
 - **Bedrock.** The bottom layer of the world. It cannot be broken, and it cannot be placed (`WORLD.md`).
@@ -38,27 +39,35 @@ These are goals; the full list and every number are data in `GAME-SPEC.md`.
 
 Ores are hidden in stone and are found by digging and in caves (`WORLD.md`). Each needs a pickaxe of a suitable material (`ITEMS.md`).
 
-- **Coal ore.** Drops coal.
-- **Copper ore.** Drops raw copper.
-- **Iron ore.** Drops raw iron.
-- **Gold ore.** Drops raw gold.
-- **Diamond ore.** Drops diamond, a rare gem. It needs the better pickaxes.
+- **Coal ore.** Drops coal. A wood pickaxe or better breaks it.
+- **Copper ore.** Drops raw copper. A stone pickaxe or better breaks it.
+- **Iron ore.** Drops raw iron. A stone pickaxe or better breaks it.
+- **Gold ore.** Drops raw gold. An iron pickaxe or better breaks it.
+- **Diamond ore.** Drops diamond, a rare gem. An iron pickaxe or better breaks it.
+
+Broken with too weak a tool, or by hand, an ore block breaks slowly and gives nothing.
 
 ### Trees
 
 - **Oak-style tree.** A tree is a trunk of wood blocks with a crown of leaf blocks. Trees grow on grass and dirt.
-- **Wood log.** The trunk block. Breaking it gives wood, from which planks are crafted (`RECIPES.md`).
+- **Wood log.** The trunk block. Breaking it drops the log itself, from which planks are crafted (`RECIPES.md`).
 - **Leaves.** Passable to light in part. Breaking leaves may give saplings or sticks.
-- **Sapling.** Placed on grass or dirt, it grows into a tree after a while.
+- **Sapling.** A small passable plant. Placed on grass block or dirt, it grows into a tree after a while.
 
 ### Water
 
-- **Water.** Fills seas and lakes up to sea level. The player and others swim in it. In the MVP it is a still body of water; flowing is in `proposals/FLUIDS-AND-FALLING-BLOCKS.md`.
+- **Water.** Fills seas and lakes up to sea level. The player and others swim in it. In the MVP it is a still body of water; flowing is in `proposals/FLUIDS-AND-FALLING-BLOCKS.md`. The player cannot pick water up or place it in the MVP.
 
 ### Crafted blocks
 
-- **Planks.** Crafted from wood. Placeable and used for building and crafting.
-- **Workbench.** Crafted from planks. Usable: using it opens the larger crafting grid (`RECIPES.md`). It is the one crafting station of the MVP.
+- **Planks.** Crafted from wood logs. Placeable and used for building and crafting.
+- **Workbench.** Crafted from planks. Usable: using it opens the larger crafting grid (`RECIPES.md`). It is the one crafting station of the MVP, and the place where every tool is made.
+- **Torch.** A small, passable, placeable block the player sets on the side or top of a solid block. It is a light source: it lights the blocks around it, so caves and the night are not fully dark. It is breakable at once by hand and drops itself. Crafted from coal and a stick (`RECIPES.md`).
+
+### Light
+
+- Light is a property of a block. A block that gives light lights the blocks around it, the more strongly the nearer they are. The MVP has one such block, the torch. How far its light reaches is data in `GAME-SPEC.md`.
+- A torch in the player's hand lights the blocks around the player in the same way (`PLAYER.md`).
 
 ## Rules for every block
 
@@ -67,12 +76,14 @@ Ores are hidden in stone and are found by digging and in caves (`WORLD.md`). Eac
 
 ## Not in the MVP
 
-Block properties such as falling, flowing and light-giving, and the blocks of cooking, crops, soil, storage, travel, decoration and puzzles, are in `proposals/FLUIDS-AND-FALLING-BLOCKS.md` and `proposals/FOOD-AND-MEOWLANDS-FEATURES.md`.
+Block properties such as falling and flowing, and the blocks of cooking, crops, soil, storage, travel, decoration and puzzles, are in `proposals/FLUIDS-AND-FALLING-BLOCKS.md` and `proposals/FOOD-AND-MEOWLANDS-FEATURES.md`.
 
 ## Open questions
 
 - Does the MVP need a smelting station (furnace) so that ore can be made into metal? Without it, ore items cannot become tools.
-- Does the MVP need torches or other light sources for caves?
+- Does the MVP need a lit-up block other than the torch, such as a lantern? (Torches are in the MVP; this asks about further light sources.)
+- Is rubble the plain name we want for broken stone? It avoids the reference game's name; the operator may choose another.
+- Does a torch go out in water, or can it not be placed in water?
 - Do leaves decay when their tree is removed?
 - Does the MVP have flowers and other small plants?
 
