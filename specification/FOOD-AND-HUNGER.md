@@ -29,6 +29,7 @@ This file states the player's hunger, the food of the MVP, how eating works, and
 - **Fish.** The fish that the player catches with the fishing rod is a food (`ITEMS.md`). The player can eat it raw, or cook it in the furnace into cooked fish (`RECIPES.md`), which is also a food. The fish creature of the sea also drops the fish item when it dies (`MOBS.md`); a fish caught with the rod takes no creature out of the sea.
 - **Poisoning.** Eating raw pork, raw chicken, raw mutton or raw fish has a chance to poison the player. Raw beef never poisons, and cooked food never poisons. The chance is an open number in `GAME-SPEC.md`.
   - A poisoned player takes damage, by the damage rule (`TOOLS-AND-WEAPONS.md`), and the poisoning wears off after some time. How much damage it does and how long it lasts are data in `GAME-SPEC.md`.
+  - Difficulty does not change poisoning: the same chance, damage and duration on every difficulty.
   - Poisoning cannot kill the player. It stops hurting the player when health is down to the last point, and never lowers health below it (`GAME-SPEC.md`, Poisoning).
 - **Boiled egg.** A chicken lays an egg now and then (`MOBS.md`). A raw egg cannot be eaten. A raw egg placed in the furnace becomes a boiled egg (`RECIPES.md`), which the player can eat.
 - **Potatoes and carrots** are foods. They are harvested from their crops (`BLOCKS.md`), and the player can eat them as they are.
@@ -72,5 +73,5 @@ Station cooking, cooked dishes, crops beyond potatoes, carrots and wheat, food f
 ## Open questions
 
 - Does the furnace cook any food besides the raw meats, the fish, the egg and the potato?
-- Does the difficulty change poisoning, for example how much damage it does? Does poisoning do anything besides damage, such as making hunger fall faster?
+- Does poisoning do anything besides damage, such as making hunger fall faster?
 - Does the MVP need any way to regain health other than time passing while fed?
