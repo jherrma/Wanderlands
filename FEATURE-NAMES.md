@@ -35,7 +35,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - birch wood, birch planks, birch leaves, birch sapling
 - beech wood, beech planks, beech leaves, beech sapling
 - pine wood, pine planks, pine needles (the pine's leaves), pine sapling
-- chunk (plain word; a column of blocks, of a size given in GAME-SPEC.md, reaching from bedrock to the sky, into which the world is grouped; the simulation distance is counted in chunks; origin: reference)
+- chunk (plain word; a column of blocks, of a size given in game-mechanics/WORLD.md, reaching from bedrock to the sky, into which the world is grouped; the simulation distance is counted in chunks; origin: reference)
 
 ## Crafting and tools (MVP, plain words)
 

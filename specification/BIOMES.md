@@ -26,7 +26,7 @@ The MVP has five biomes, all on land or at the shore, none with snow. Each is de
 - **Mountains:** high, steep land. Low slopes may hold grass block and a few trees, which are pines, but the upper land is bare stone, with gravel in places. Ore is often exposed in cliffs. Trees thin out with height and stop above it.
 - **Ocean and beach:** where land lies below sea level, water fills the space up to sea level over a floor of sand and gravel, with dirt in places. Where land meets water the shore is sand, which makes the beach. Lakes inland follow the same look. One kind of fish lives in the sea as a creature (`MOBS.md`). The fish that the player catches with a fishing rod is an item that comes from the rod, not this creature (`ITEMS.md`).
 
-Under the surface layer, every biome is stone with ore, caves and ravines, and bedrock at the bottom (`WORLD.md`). The exact set and the numbers are data in `GAME-SPEC.md`. Weather is not part of the MVP; it is in `proposals/`. Creatures appear in the biomes that suit them (`MOBS.md`). Meat and eggs come from the friendly creatures of the land: the cow, the pig, the sheep and the chicken (`FOOD-AND-HUNGER.md`). Cows, pigs and chickens live on the plains and in the forest; sheep live on the plains and the slopes of the mountains; wolves live in the forest and on the slopes of the mountains (`MOBS.md`).
+Under the surface layer, every biome is stone with ore, caves and ravines, and bedrock at the bottom (`WORLD.md`). The exact set and the numbers are data in `game-mechanics/WORLD.md`. Weather is not part of the MVP; it is in `proposals/`. Creatures appear in the biomes that suit them (`MOBS.md`). Meat and eggs come from the friendly creatures of the land: the cow, the pig, the sheep and the chicken (`FOOD-AND-HUNGER.md`). Cows, pigs and chickens live on the plains and in the forest; sheep live on the plains and the slopes of the mountains; wolves live in the forest and on the slopes of the mountains (`MOBS.md`).
 
 ## Tree types
 
@@ -50,7 +50,7 @@ Under the surface layer, every biome is stone with ore, caves and ravines, and b
 ## Names and data
 
 - Biome names are our own and are recorded in `FEATURE-NAMES.md` (`ORIGINALITY.md`). Plain words such as forest, desert or plains may be used to describe a biome.
-- The list of biomes is data in `GAME-SPEC.md`, which the operator writes.
+- The list of biomes is data in `game-mechanics/README.md`, which the operator writes.
 
 ## Open questions
 

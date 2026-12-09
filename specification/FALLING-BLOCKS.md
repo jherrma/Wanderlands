@@ -1,6 +1,6 @@
 # Falling blocks
 
-This file states which blocks fall, when they fall, how they land and stack, and what happens when they are broken or fall into water. It is part of the MVP (`SPECIFICATION.md`). Numbers, such as how fast a block falls, are data in `GAME-SPEC.md`, which the operator writes and which does not exist yet.
+This file states which blocks fall, when they fall, how they land and stack, and what happens when they are broken or fall into water. It is part of the MVP (`SPECIFICATION.md`). Numbers, such as how fast a block falls, live in `game-mechanics/`; its index is `game-mechanics/README.md`.
 
 ## Which blocks fall
 

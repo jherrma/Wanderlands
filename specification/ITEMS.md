@@ -1,12 +1,12 @@
 # Items
 
-This file states what items are for and which items the MVP has. It is part of the MVP (`SPECIFICATION.md`). Numbers are data in `GAME-SPEC.md`, which the operator writes.
+This file states what items are for and which items the MVP has. It is part of the MVP (`SPECIFICATION.md`). Numbers are data in `game-mechanics/README.md`, which the operator writes.
 
 ## What an item is
 
 - An item is anything a player can carry in their inventory: blocks to place, materials, tools, weapons and food.
 - Every item has a name of our own or a plain word (`ORIGINALITY.md`), an icon, and a purpose the player can find out.
-- Every item kind has exactly one stable id that never changes. Saves, the network and data files always name an item kind by its full id: its namespace and its name. The namespace belongs to whatever defines the kind, the base game or a feature pack, and a name is unique within its namespace. The ids of the MVP item kinds are data in `GAME-SPEC.md` (Ids).
+- Every item kind has exactly one stable id that never changes. Saves, the network and data files always name an item kind by its full id: its namespace and its name. The namespace belongs to whatever defines the kind, the base game or a feature pack, and a name is unique within its namespace. The ids of the MVP item kinds are data in `game-mechanics/BLOCKS.md` (Ids).
 - An item kind can have states, such as the tree type of planks. A variant is a state of its kind, never a separate kind with its own id. Items of one kind with different states look different and do not stack together.
 - Items come from breaking blocks, from crafting (`RECIPES.md`), from the furnace, from creatures that die, from sheep whose wool is taken with scissors, from chickens, which lay eggs (`MOBS.md`), from arrows the archer shot, which stay in the world (`MOBS.md`), and from fishing with the fishing rod (see Fishing rod below).
 
@@ -14,7 +14,7 @@ This file states what items are for and which items the MVP has. It is part of t
 
 - In survival mode the player has an inventory with a limited number of slots (creative mode is the exception: `GAME-MODES.md`). It is a hotbar of the items the player uses most, and a grid of further slots.
 - The player chooses which hotbar slot is in hand.
-- Items of the same kind and the same state share one slot. Every item stacks up to the same limit; the limit is data in `GAME-SPEC.md` (Stacking and inventory).
+- Items of the same kind and the same state share one slot. Every item stacks up to the same limit; the limit is data in `game-mechanics/MISC.md` (Stacking and inventory).
 - Breaking a block makes its drop appear as an item the player can pick up by walking to it.
 - When the inventory is full, the player picks up nothing new: the item stays where it lies on the ground.
 - The player can drop an item from the selected hotbar slot (`CONTROLS.md`). A dropped item lies on the ground, and the player can pick it up again.
@@ -32,12 +32,12 @@ This file states what items are for and which items the MVP has. It is part of t
 - Some blocks give their drop only when broken with a suitable tool (`BLOCKS.md`): stone and the ores need a pickaxe, gold ore and diamond ore need a pickaxe of a better material, and obsidian gives its drop only to the diamond pickaxe (see the tool tiers below). By hand, stone, ores and obsidian give nothing.
 - Which tool class is faster on which block kind: the pickaxe on stone, cobblestone, ore, obsidian and the furnace; the axe on logs, planks and the workbench; the shovel on dirt, grass block, sand and gravel. Each of these tools breaks its blocks faster than the hand. Every other block, such as leaves, takes the same time with every tool. The hoe makes no block break faster.
 - Tools made of better materials work faster and reach harder blocks.
-- Tool speeds are data in `GAME-SPEC.md`.
+- Tool speeds are data in `game-mechanics/BREAKING-TIMES.md`.
 - Tools and swords wear out with use and cannot be repaired (`TOOLS-AND-WEAPONS.md`). The fishing rod is the exception: it does not wear out.
 
 ## The MVP items
 
-These are goals; the full list and every number are data in `GAME-SPEC.md`.
+These are goals; the full list and every number are data in `game-mechanics/README.md`.
 
 ### Materials
 
@@ -102,12 +102,12 @@ Besides these four, the MVP has two more tools, each in one material only:
 - **Fishing rod.** origin: reference (a rod and line for catching fish). Crafted from sticks and string (`RECIPES.md`). On blocks it works like the hand. It does not wear out with use (`TOOLS-AND-WEAPONS.md`). It burns as fuel in the furnace (`RECIPES.md`).
   - **How fishing works** (a goal state). With the right mouse button, the player casts the line of the rod (`CONTROLS.md`). The player can cast it anywhere, but the hook works only where it lands in water; a hook that lands anywhere else catches nothing.
   - While the hook lies in water, there is a chance that a fish bites. When it bites is random. When a fish bites, a catch window opens: if the player pulls the rod back in with the left mouse button within that window, the player collects a fish, which goes into the inventory as the item fish (see Food above). A rod pulled in before a fish bites, or after the window has closed, catches nothing.
-  - The catch is based on luck, apart from pulling in within the window: nothing else the player does changes the chance that a fish bites or the wait for it. The chance, the wait and the length of the catch window are open numbers in `GAME-SPEC.md`.
+  - The catch is based on luck, apart from pulling in within the window: nothing else the player does changes the chance that a fish bites or the wait for it. The chance, the wait and the length of the catch window are open numbers in `game-mechanics/FISHING.md`.
   - A caught fish comes from the rod. It is not a fish creature taken out of the sea, and no fish creature needs to be near (`MOBS.md`).
 
 Wood tools and the wood sword are one material, "wood", whatever tree type their planks came from.
 
-Using a tool on blocks of another class than its own works like the hand. A pickaxe too weak for a block breaks it in the time of its own material (`GAME-SPEC.md`, Breaking times) and gives no drop.
+Using a tool on blocks of another class than its own works like the hand. A pickaxe too weak for a block breaks it in the time of its own material (`game-mechanics/BREAKING-TIMES.md`, Breaking times) and gives no drop.
 
 ### Weapons
 
@@ -115,7 +115,7 @@ Using a tool on blocks of another class than its own works like the hand. A pick
 
 ### Tool tiers
 
-A material sets two things: how fast its tools work, and which ores its pickaxe can break. The tiers are goals; exact speeds are data in `GAME-SPEC.md`.
+A material sets two things: how fast its tools work, and which ores its pickaxe can break. The tiers are goals; exact speeds are data in `game-mechanics/BREAKING-TIMES.md`.
 
 - **Speed.** From slowest to fastest: wood, then stone and copper (copper is as fast as stone), then iron, then diamond. Gold is the fastest of all. For the pickaxe, the axe and the shovel, each material breaks its blocks faster than the material below it: stone faster than wood, iron faster than stone, diamond faster than iron (`BLOCKS.md`, Breaking rules).
 - **Reach** (which blocks give their drop to a pickaxe; the hand is listed for comparison):
@@ -126,7 +126,7 @@ A material sets two things: how fast its tools work, and which ores its pickaxe 
   - Iron pickaxe: every ore, gold ore and diamond ore included. Not obsidian.
   - Gold pickaxe: the same as the iron pickaxe.
   - Diamond pickaxe: every ore, and obsidian. The diamond pickaxe is the only tool that gives the drop of obsidian.
-- A pickaxe too weak for a block breaks it in the time that its material has in `GAME-SPEC.md` (Breaking times), with no drop.
+- A pickaxe too weak for a block breaks it in the time that its material has in `game-mechanics/BREAKING-TIMES.md` (Breaking times), with no drop.
 - So the player progresses in order: wood, then stone or copper, then iron for gold ore and diamond ore, then diamond for obsidian.
 - Shovel, axe and hoe of every material do their work; a better material only makes the shovel and the axe faster.
 

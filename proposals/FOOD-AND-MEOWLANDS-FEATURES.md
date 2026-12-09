@@ -10,7 +10,7 @@ This file holds everything that was marked `origin: meowlands` in the former blo
 
 origin: meowlands
 
-These block kinds are restated from the operator's earlier game in our own words. Names are working names until recorded in `FEATURE-NAMES.md`. Sizes, slot counts, times and speeds are numbers in `GAME-SPEC.md`. In multiplayer the server decides what every block below does, and every player sees the same state.
+These block kinds are restated from the operator's earlier game in our own words. Names are working names until recorded in `FEATURE-NAMES.md`. Sizes, slot counts, times and speeds are numbers in `game-mechanics/README.md`. In multiplayer the server decides what every block below does, and every player sees the same state.
 
 ### Cooking stations
 
@@ -42,7 +42,7 @@ These block kinds are restated from the operator's earlier game in our own words
 
 - **Waypoint shrine.** A tall block of two parts. When the player first visits it, they attune to it. The player can later travel from one attuned shrine to another. Each player has their own list of attuned shrines. The server decides whether the trip is allowed.
 - **Climbable rope.** Hangs down from a block and can be climbed, like a ladder, but hangs freely.
-- **Memorial stone.** Placed by the game where a player died when the world rule for death keeps items there. It holds the player's dropped items. Only the owner may open it for a while; after that anyone may, or never, as set by the world rule in `GAME-SPEC.md`. The server decides who may open it.
+- **Memorial stone.** Placed by the game where a player died when the world rule for death keeps items there. It holds the player's dropped items. Only the owner may open it for a while; after that anyone may, or never, as set by the world rule in `game-mechanics/README.md`. The server decides who may open it.
 - **Wall calendar.** A wall block. Using it shows the date, the season and the coming festivals of the world calendar.
 
 ### Decoration and light
@@ -64,7 +64,7 @@ Trap and puzzle blocks are not part of the first release. They may come in a lat
 
 origin: meowlands
 
-These item kinds are restated from the operator's earlier game in our own words. Names are working names; none is final until it is recorded in `FEATURE-NAMES.md`. Quantities (food values, wear, stack sizes, slot counts, times) are numbers in `GAME-SPEC.md`.
+These item kinds are restated from the operator's earlier game in our own words. Names are working names; none is final until it is recorded in `FEATURE-NAMES.md`. Quantities (food values, wear, stack sizes, slot counts, times) are numbers in `game-mechanics/README.md`.
 
 Note on what exists above: the former food and hunger proposal said that cooked food is better than raw food; the MVP has no cooking (`specification/FOOD-AND-HUNGER.md`). The cooking items below add steps between raw and cooked, and a freshness effect. Meowlands has a related idea for tools and weapons, but its kinds are reference-derived and are not added here.
 
@@ -133,7 +133,7 @@ Sources: Meowlands paths read: README.md; ARCHITECTURE.md (searched); docs/kitch
 
 origin: meowlands
 
-These recipe ideas are restated from the operator's earlier game in our own words. The exact recipes, quantities and times are data in `GAME-SPEC.md`. Where "any of a kind" appears, the recipe accepts any item of that kind (for example any vegetable).
+These recipe ideas are restated from the operator's earlier game in our own words. The exact recipes, quantities and times are data in `game-mechanics/README.md`. Where "any of a kind" appears, the recipe accepts any item of that kind (for example any vegetable).
 
 ### Kinds of recipe added
 
@@ -155,7 +155,7 @@ These recipe ideas are restated from the operator's earlier game in our own word
 - The stove's top and its oven share fuel. Fuel burns only while something is cooking.
 - Cooking tools in the top slot decide which kind of cooking happens there. A tool used by hand wears with each use.
 - The player can leave while cooking runs. The server finishes it from the world time, including after the player comes back.
-- Cooking times and wear are numbers in `GAME-SPEC.md`.
+- Cooking times and wear are numbers in `game-mechanics/README.md`.
 
 ### Finding recipes (adds to "How the player finds recipes")
 
@@ -165,7 +165,7 @@ These recipe ideas are restated from the operator's earlier game in our own word
 
 ### Data
 
-- Which recipe belongs to which station, and how long each takes, are data in `GAME-SPEC.md`. Adding a new cooking recipe never changes the rules above.
+- Which recipe belongs to which station, and how long each takes, are data in `game-mechanics/README.md`. Adding a new cooking recipe never changes the rules above.
 
 Sources: Meowlands paths read: README.md; ARCHITECTURE.md (searched); docs/kitchen.md, docs/pantry.md, docs/compost.md, docs/storage.md, docs/travel.md; src/items/recipeDefs/ (kitchen, compost, pantry, storage, travel, villages, farming, combat). Restated in our own words; no code, data, assets or names reused.
 

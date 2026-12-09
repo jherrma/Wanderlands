@@ -13,7 +13,7 @@ This file states which commands count as admin commands and who may use them.
 - When the rule forbids admin commands, nobody can use them in that world.
 - The server decides who may use admin commands. A client cannot grant itself that permission.
 - In a world opened to the local network, the host's game is the server and makes this decision.
-- The game rule and its default are data in `GAME-SPEC.md`.
+- The game rule and its default are data in `game-mechanics/README.md`.
 
 ## Sources
 

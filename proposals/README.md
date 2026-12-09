@@ -2,7 +2,7 @@
 
 Every feature outside the MVP is refined here first. A file in this directory is a proposal: its goal-state text is kept, but it is not part of the specification yet.
 
-A proposal moves to `specification/` only after the operator approves it. Until then, nothing in `specification/`, `GAME-SPEC.md` or the code depends on it.
+A proposal moves to `specification/` only after the operator approves it. Until then, nothing in `specification/`, `game-mechanics/` or the code depends on it.
 
 Each file starts with its status and the MVP feature it depends on, and ends with its open questions. The same rules as for `specification/` apply: goals only, no numbers, no implementation details, clean room (`AGENTS.md`).
 

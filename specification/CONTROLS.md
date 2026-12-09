@@ -1,6 +1,6 @@
 # Controls
 
-This file states the controls of the player and the block highlight, as goals. The keys and buttons named here are goals, not an implementation, and they are the keys and buttons a new player starts with; the player can change them in the settings (see Changing the keys). It is part of the MVP (`SPECIFICATION.md`). Numbers are data in `GAME-SPEC.md`, which the operator writes.
+This file states the controls of the player and the block highlight, as goals. The keys and buttons named here are goals, not an implementation, and they are the keys and buttons a new player starts with; the player can change them in the settings (see Changing the keys). It is part of the MVP (`SPECIFICATION.md`). Numbers are data in `game-mechanics/README.md`, which the operator writes.
 
 ## Every platform
 
@@ -64,8 +64,8 @@ This file states the controls of the player and the block highlight, as goals. T
 ### Looking and aiming
 
 - The right stick turns the view, as the mouse does. The further the stick is pushed, the faster the view turns, up to the turn speed.
-- The turn speed is a setting (`MENUS.md`). Its range and its starting value are data in `GAME-SPEC.md` (Controller).
-- A stick that is almost at rest counts as at rest, so a stick that does not return exactly to its centre does not move the player or turn the view. How far it may be off centre is data in `GAME-SPEC.md` (Controller).
+- The turn speed is a setting (`MENUS.md`). Its range and its starting value are data in `game-mechanics/CONTROLLER.md`.
+- A stick that is almost at rest counts as at rest, so a stick that does not return exactly to its centre does not move the player or turn the view. How far it may be off centre is data in `game-mechanics/CONTROLLER.md`.
 - The crosshair stays at the centre of the screen. The block highlight and the creature highlight work as with the mouse (see Block highlight and crosshair).
 
 ## Changing the keys

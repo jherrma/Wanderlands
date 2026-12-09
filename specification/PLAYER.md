@@ -1,27 +1,27 @@
 # Player
 
-This file states the basic mechanics of the player. It is part of the MVP (`SPECIFICATION.md`). Numbers are data in `GAME-SPEC.md`, which the operator writes.
+This file states the basic mechanics of the player. It is part of the MVP (`SPECIFICATION.md`). Numbers are data in `game-mechanics/README.md`, which the operator writes.
 
 ## Movement
 
 - The player plays with the keyboard and the mouse, or with a controller. Every action in this file works with both; the keys and buttons are in `CONTROLS.md`.
 - The player walks, runs, jumps and swims. How the player moves in water, and air under water, are in `FLUIDS.md`. In creative mode the player can also fly; in survival mode the player cannot fly (`GAME-MODES.md`).
 - The player starts running by pressing W twice quickly. When the hunger bar is low, the player cannot run (`FOOD-AND-HUNGER.md`).
-- In creative mode the player starts and stops flying by pressing space twice quickly (`CONTROLS.md`, `GAME-MODES.md`). Flying is faster than walking, and the player can run while flying, which is faster still. The player rises and sinks at a speed of its own. The speeds are data in `GAME-SPEC.md` (Player: movement). The player sees the world from the player's own eyes (a first-person view) and turns by looking around.
+- In creative mode the player starts and stops flying by pressing space twice quickly (`CONTROLS.md`, `GAME-MODES.md`). Flying is faster than walking, and the player can run while flying, which is faster still. The player rises and sinks at a speed of its own. The speeds are data in `game-mechanics/PLAYER.md` (Player: movement). The player sees the world from the player's own eyes (a first-person view) and turns by looking around.
 - The player is stopped by solid blocks and falls when nothing is below. The player cannot walk up a one-block rise; the player must jump, except onto stairs, which the player can walk up. The keys and buttons are in `CONTROLS.md`.
-- The player's size is stated on the scale in `WORLD.md`, in blocks. The player is shorter while ducking and while swimming than while standing; the sizes are data in `GAME-SPEC.md` (Creatures: sizes).
+- The player's size is stated on the scale in `WORLD.md`, in blocks. The player is shorter while ducking and while swimming than while standing; the sizes are data in `game-mechanics/CREATURES.md` (Creatures: sizes).
 - The same input gives the same movement on every platform (`PLATFORMS.md`).
 
 ## Breaking and placing blocks
 
-- The player breaks the block they look at, within reach. The reach for blocks is longer in creative mode than in survival mode; it is data in `GAME-SPEC.md` (Reach). Breaking takes time that depends on the block and the tool in hand (`ITEMS.md`).
+- The player breaks the block they look at, within reach. The reach for blocks is longer in creative mode than in survival mode; it is data in `game-mechanics/PLAYER.md` (Reach). Breaking takes time that depends on the block and the tool in hand (`ITEMS.md`).
 - A broken block leaves its drop for the player to pick up (`BLOCKS.md`). Stone and ore broken by hand, or with a pickaxe too weak for them, leave nothing (`BLOCKS.md`, Breaking rules).
 - The player places the block in hand against the side of the block they look at, within reach, and never where the player stands.
 - The player can use a block that can be used, such as the workbench (`RECIPES.md`), with the right mouse button (`CONTROLS.md`).
 
 ## Hitting creatures
 
-- The player hits the creature they look at, within reach, with the same action that breaks blocks: every left click on a creature hurts it. The reach for hitting is its own value, separate from the reach for blocks: in survival mode it is shorter than the reach for blocks, and in creative mode it is longer than in survival mode. It is data in `GAME-SPEC.md` (Reach). The damage depends on the item in hand, its kind and its material; a sword hurts more than the hand or a tool (`TOOLS-AND-WEAPONS.md`).
+- The player hits the creature they look at, within reach, with the same action that breaks blocks: every left click on a creature hurts it. The reach for hitting is its own value, separate from the reach for blocks: in survival mode it is shorter than the reach for blocks, and in creative mode it is longer than in survival mode. It is data in `game-mechanics/PLAYER.md` (Reach). The damage depends on the item in hand, its kind and its material; a sword hurts more than the hand or a tool (`TOOLS-AND-WEAPONS.md`).
 - Creatures and how they behave are in `MOBS.md`.
 
 ## Light in hand
@@ -29,7 +29,7 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 - When the player holds a torch in hand, the blocks immediately around the player are lit, in the same way a placed torch lights its surroundings (`BLOCKS.md`). The light moves with the player.
 - When the player puts the torch away or swaps the item in hand, the light goes with it.
 - A torch held under water gives no light (`BLOCKS.md`).
-- How far the light reaches is data in `GAME-SPEC.md`.
+- How far the light reaches is data in `game-mechanics/LIGHT.md`.
 
 ## Inventory
 
@@ -65,7 +65,7 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 ## Sleeping
 
 - The player can sleep in a placed bed (`BLOCKS.md`), but only at night. Lying in a bed by day does nothing.
-- When the player sleeps at night, the screen fades to black, then fades back to colour, and it is the next day: the world's time of day has moved on past the night (`WORLD.md`). How long the fade takes is in `GAME-SPEC.md` (Sleeping).
+- When the player sleeps at night, the screen fades to black, then fades back to colour, and it is the next day: the world's time of day has moved on past the night (`WORLD.md`). How long the fade takes is in `game-mechanics/MISC.md` (Sleeping).
 - Sleep cannot be interrupted: once the player sleeps, nothing wakes the player or stops the sleep before the fade is over.
 
 ## Not in the MVP

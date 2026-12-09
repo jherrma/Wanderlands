@@ -1,6 +1,6 @@
 # Recipes
 
-This file states what recipes are and how the player finds and uses them, in the MVP: simple recipes, the workbench and the furnace. It is part of the MVP (`SPECIFICATION.md`). The recipes themselves are data in `GAME-SPEC.md`, which the operator writes.
+This file states what recipes are and how the player finds and uses them, in the MVP: simple recipes, the workbench and the furnace. It is part of the MVP (`SPECIFICATION.md`). The recipes themselves are data in `game-mechanics/RECIPES.md` and `game-mechanics/FURNACE.md`, which the operator writes.
 
 ## What a recipe is
 
@@ -13,7 +13,7 @@ This file states what recipes are and how the player finds and uses them, in the
 ## Crafting
 
 - The player can craft small recipes at any time from a small grid in the inventory, for example planks from a log, sticks from planks and the workbench itself.
-- Larger recipes, such as the tools and swords of `ITEMS.md`, need the workbench, a block the player places and uses (`BLOCKS.md`). Its grid is larger. The sizes of both grids are data in `GAME-SPEC.md` (Recipes: grids).
+- Larger recipes, such as the tools and swords of `ITEMS.md`, need the workbench, a block the player places and uses (`BLOCKS.md`). Its grid is larger. The sizes of both grids are data in `game-mechanics/RECIPES.md` (Recipes: grids).
 - A recipe made for the small grid also works in the workbench's larger grid. The inventory grid cannot make a recipe that needs the larger grid.
 - A recipe with a fixed arrangement may be placed anywhere in the grid where it fits: what counts is where the inputs lie relative to each other, not in which slots. The empty slots around it do not matter. Its mirrored arrangement is accepted in the same way (see What a recipe is).
 - When the inputs match a recipe, the player sees the output before taking it. Taking the output uses up the inputs, except where a recipe below says that an input is left behind.
@@ -21,7 +21,7 @@ This file states what recipes are and how the player finds and uses them, in the
 
 ## The MVP recipes
 
-These are goals; the exact recipes, their arrangements and amounts are data in `GAME-SPEC.md` (Recipes: grids and counts).
+These are goals; the exact recipes, their arrangements and amounts are data in `game-mechanics/RECIPES.md` (Recipes: grids and counts).
 
 ### Made in the inventory grid
 
@@ -56,46 +56,46 @@ Every pickaxe, shovel, axe, hoe and sword is made at the workbench; none of them
 
 ### Fence
 
-- Fence from sticks and planks of any tree type, made at the workbench (`BLOCKS.md`, `ITEMS.md`). The planks may be of any tree type and may be mixed; the result is always the same fence. The arrangement, and how many sticks, planks and fences the recipe takes and gives, are in `GAME-SPEC.md` (Recipes: grids and counts).
+- Fence from sticks and planks of any tree type, made at the workbench (`BLOCKS.md`, `ITEMS.md`). The planks may be of any tree type and may be mixed; the result is always the same fence. The arrangement, and how many sticks, planks and fences the recipe takes and gives, are in `game-mechanics/RECIPES.md` (Recipes: grids and counts).
 
 ### Fence gate
 
 - The fence gate is crafted (`BLOCKS.md`, `ITEMS.md`). It is made of wood, so it burns as fuel (see The furnace below). There is one fence gate, whatever wood it is made from.
-- It is made from sticks and planks of any tree type at the workbench, in that recipe's fixed arrangement. The planks may be of any tree type and may be mixed; the result is always the same fence gate. The arrangement, and how many sticks, planks and fence gates the recipe takes and gives, are in `GAME-SPEC.md` (Recipes: grids and counts).
+- It is made from sticks and planks of any tree type at the workbench, in that recipe's fixed arrangement. The planks may be of any tree type and may be mixed; the result is always the same fence gate. The arrangement, and how many sticks, planks and fence gates the recipe takes and gives, are in `game-mechanics/RECIPES.md` (Recipes: grids and counts).
 
 ### Stairs
 
-- Wooden stairs from planks, and stone stairs from cobblestone, made at the workbench, in the fixed arrangement of a step (`BLOCKS.md`, `ITEMS.md`). Wooden stairs are made of wood, so they burn as fuel (see The furnace below). Wooden stairs keep the tree type of their planks: planks of one tree type give the wooden stairs of that tree type (`BLOCKS.md`). The recipe takes planks of one tree type only; planks of different tree types mixed do not make stairs. The arrangement and amounts are in `GAME-SPEC.md` (Recipes: grids and counts).
+- Wooden stairs from planks, and stone stairs from cobblestone, made at the workbench, in the fixed arrangement of a step (`BLOCKS.md`, `ITEMS.md`). Wooden stairs are made of wood, so they burn as fuel (see The furnace below). Wooden stairs keep the tree type of their planks: planks of one tree type give the wooden stairs of that tree type (`BLOCKS.md`). The recipe takes planks of one tree type only; planks of different tree types mixed do not make stairs. The arrangement and amounts are in `game-mechanics/RECIPES.md` (Recipes: grids and counts).
 
 ### Scissors
 
-- Scissors from iron ingots, made in the inventory grid (`ITEMS.md`). The arrangement and how many ingots it takes are in `GAME-SPEC.md` (Recipes: grids and counts).
+- Scissors from iron ingots, made in the inventory grid (`ITEMS.md`). The arrangement and how many ingots it takes are in `game-mechanics/RECIPES.md` (Recipes: grids and counts).
 
 ### Fishing rod
 
-- Fishing rod from sticks and string, made at the workbench (`ITEMS.md`). The arrangement and how many sticks and string it takes are in `GAME-SPEC.md` (Recipes: grids and counts).
+- Fishing rod from sticks and string, made at the workbench (`ITEMS.md`). The arrangement and how many sticks and string it takes are in `game-mechanics/RECIPES.md` (Recipes: grids and counts).
 
 ### Bed
 
-- Bed from planks of any tree type and wool, made at the workbench (`BLOCKS.md`, `ITEMS.md`). The arrangement and the amounts are in `GAME-SPEC.md` (Recipes: grids and counts).
+- Bed from planks of any tree type and wool, made at the workbench (`BLOCKS.md`, `ITEMS.md`). The arrangement and the amounts are in `game-mechanics/RECIPES.md` (Recipes: grids and counts).
 
 ### Bonemeal
 
-- Bonemeal is crafted from a bone (`ITEMS.md`): a single bone placed alone in a crafting grid gives bonemeal. The recipe works in any grid, the inventory grid and the workbench alike, and the bone may lie in any slot. How much bonemeal one bone gives is in `GAME-SPEC.md` (Recipes: grids and counts).
+- Bonemeal is crafted from a bone (`ITEMS.md`): a single bone placed alone in a crafting grid gives bonemeal. The recipe works in any grid, the inventory grid and the workbench alike, and the bone may lie in any slot. How much bonemeal one bone gives is in `game-mechanics/RECIPES.md` (Recipes: grids and counts).
 
 ### Containers
 
 - Wood bucket: from planks of any tree type, made at the workbench, in the same arrangement as the iron bucket. The planks may be of any tree type and may be mixed; the result is always the same wood bucket.
 - Iron bucket: from iron ingots, made at the workbench.
-- The arrangement and amounts of both buckets are in `GAME-SPEC.md` (Recipes: grids and counts).
+- The arrangement and amounts of both buckets are in `game-mechanics/RECIPES.md` (Recipes: grids and counts).
 
 ### Torch
 
-- Torch from coal and a stick, or from charcoal and a stick. Both recipes exist and give the same torch, and as many torches. It can be made in the inventory grid. How many one recipe gives is in `GAME-SPEC.md` (Recipes: grids and counts).
+- Torch from coal and a stick, or from charcoal and a stick. Both recipes exist and give the same torch, and as many torches. It can be made in the inventory grid. How many one recipe gives is in `game-mechanics/RECIPES.md` (Recipes: grids and counts).
 
 ### Glass panes
 
-- Glass panes from glass blocks, made at the workbench, in a fixed arrangement: six glass blocks give glass panes (`BLOCKS.md`, `ITEMS.md`). The arrangement and how many panes the recipe gives are in `GAME-SPEC.md` (Recipes: grids and counts).
+- Glass panes from glass blocks, made at the workbench, in a fixed arrangement: six glass blocks give glass panes (`BLOCKS.md`, `ITEMS.md`). The arrangement and how many panes the recipe gives are in `game-mechanics/RECIPES.md` (Recipes: grids and counts).
 - The glass block itself is not crafted: it comes from the furnace (see The furnace below).
 
 ### Soil
@@ -105,7 +105,7 @@ Every pickaxe, shovel, axe, hoe and sword is made at the workbench; none of them
 ### Food
 
 - **Dough.** Made at the workbench, in its larger grid. Three wheat placed in a row next to each other, and one bucket of water in any other slot of the grid, give dough, not bread: one dough for each wheat. The bucket is not used up: it is left empty on the input side of the grid. The dough is baked into bread in the furnace.
-- **Bread.** Each dough baked in the furnace gives one bread (see The furnace below). The counts are in `GAME-SPEC.md` (Recipes: grids and counts).
+- **Bread.** Each dough baked in the furnace gives one bread (see The furnace below). The counts are in `game-mechanics/RECIPES.md` (Recipes: grids and counts).
 - **Cooked beef, cooked pork, cooked chicken and cooked mutton.** Raw beef, raw pork, raw chicken and raw mutton cooked in the furnace give cooked beef, cooked pork, cooked chicken and cooked mutton (see The furnace below, and `FOOD-AND-HUNGER.md`). The raw meats are hunted, not crafted (`MOBS.md`).
 - **Cooked fish.** Fish cooked in the furnace gives cooked fish (see The furnace below). The fish is caught with the fishing rod, not crafted (`ITEMS.md`).
 - **Boiled egg.** An egg cooked in the furnace gives a boiled egg (see The furnace below). Eggs are laid by chickens, not crafted (`MOBS.md`).
@@ -120,8 +120,8 @@ Every pickaxe, shovel, axe, hoe and sword is made at the workbench; none of them
 Smelting, baking and cooking are in the MVP. They happen in the furnace (`BLOCKS.md`). origin: reference.
 
 - **How it works.** The furnace has exactly one input slot, one fuel slot and one output slot. The furnace takes only one input at a time: the input slot holds one item, not a stack. The player puts an input in the input slot and fuel in the fuel slot. The furnace burns the fuel and, after a while, turns the input into its output, which appears in the output slot. The player takes the output from there. The furnace screen shows a progress indicator for the cooking progress of the item in the input slot: how far the item being smelted, baked or cooked has got towards its output. If the player takes the input out of the furnace before it is done, its progress is discarded. When the furnace is broken, the items in it are dropped (`BLOCKS.md`).
-- **Fuel.** The furnace burns every burnable item as fuel. Burnable items are coal, charcoal, logs, planks, sticks, saplings, fences, fence gates, wooden stairs, the workbench, wooden tools and swords, the fishing rod, the bed and wool. Tools and swords of any other material are not fuel, and a worn wooden tool burns as long as a new one. The fuel slot takes a whole stack of fuel. Fuel is used up as soon as it starts to burn: when the furnace starts to burn a fuel item, that item leaves the fuel slot at once, and the furnace then burns for that item's burn time. So a burned tool is gone. A fuel item that has started to burn burns for its whole burn time, even when nothing is left to smelt or the furnace waits; its unused time is lost. When fuel runs out, the work stops until the player adds more; the input is not lost. Items that are not burnable, such as stone or ingots, are not accepted as fuel. How long each fuel burns, and so how many items it smelts, is data in `GAME-SPEC.md` (Furnace).
-- **Time.** Every furnace recipe takes the same time: 10 seconds for one input, and one input gives one output (`GAME-SPEC.md`, Furnace). There is one kind of furnace, with one speed.
+- **Fuel.** The furnace burns every burnable item as fuel. Burnable items are coal, charcoal, logs, planks, sticks, saplings, fences, fence gates, wooden stairs, the workbench, wooden tools and swords, the fishing rod, the bed and wool. Tools and swords of any other material are not fuel, and a worn wooden tool burns as long as a new one. The fuel slot takes a whole stack of fuel. Fuel is used up as soon as it starts to burn: when the furnace starts to burn a fuel item, that item leaves the fuel slot at once, and the furnace then burns for that item's burn time. So a burned tool is gone. A fuel item that has started to burn burns for its whole burn time, even when nothing is left to smelt or the furnace waits; its unused time is lost. When fuel runs out, the work stops until the player adds more; the input is not lost. Items that are not burnable, such as stone or ingots, are not accepted as fuel. How long each fuel burns, and so how many items it smelts, is data in `game-mechanics/FURNACE.md` (Furnace).
+- **Time.** Every furnace recipe takes the same time: 10 seconds for one input, and one input gives one output (`game-mechanics/FURNACE.md`, Furnace). There is one kind of furnace, with one speed.
 - **The furnace recipes.** The furnace makes charcoal, ingots, stone, glass and bread, cooks meat, fish and potatoes, and boils eggs:
   - Raw copper to a copper ingot.
   - Raw iron to an iron ingot.
@@ -136,7 +136,7 @@ Smelting, baking and cooking are in the MVP. They happen in the furnace (`BLOCKS
   - A potato to a baked potato.
   - A raw egg to a boiled egg.
   - Whether it cooks any other food is an open question in `FOOD-AND-HUNGER.md`.
-- **Rules.** An input that has no furnace recipe does not start the furnace. The output slot holds one stack of one kind of item: each new result of the same kind joins the stack, up to the stack limit of that item (`ITEMS.md`). While the output slot holds a different item than the next result, or a full stack, the furnace waits. How long each recipe takes and how long each fuel burns are data in `GAME-SPEC.md` (Furnace).
+- **Rules.** An input that has no furnace recipe does not start the furnace. The output slot holds one stack of one kind of item: each new result of the same kind joins the stack, up to the stack limit of that item (`ITEMS.md`). While the output slot holds a different item than the next result, or a full stack, the furnace waits. How long each recipe takes and how long each fuel burns are data in `game-mechanics/FURNACE.md` (Furnace).
 - Furnace recipes are data, like every other recipe.
 
 ## Rules
@@ -152,6 +152,6 @@ Station cooking, hand-mixed dishes beyond dough, preserving, compost and soil re
 
 - When the player closes the inventory or the workbench screen and the inventory has no room for the items left in the crafting grid, what happens to them: do they drop on the ground, or stay in the grid?
 - Does the MVP have a recipe list the player can open, or does the player find recipes by trying? (The item list next to the inventory shows every item, `ITEMS.md`; whether it also shows recipes is not decided.)
-- How long does the fishing rod burn as fuel? It is burnable, but `GAME-SPEC.md` (Furnace) gives it no burn time yet.
-- Do the torch (made from coal and a stick) and the wood bucket (made from planks) burn as fuel? Neither is in the fuel table of `GAME-SPEC.md` (Furnace).
+- How long does the fishing rod burn as fuel? It is burnable, but `game-mechanics/FURNACE.md` (Furnace) gives it no burn time yet.
+- Do the torch (made from coal and a stick) and the wood bucket (made from planks) burn as fuel? Neither is in the fuel table of `game-mechanics/FURNACE.md` (Furnace).
 - Ores drop raw metal (`BLOCKS.md`), so the copper, iron and gold ore blocks reach the furnace only from the creative item list. Is there any way to get an ore block as an item in survival mode?

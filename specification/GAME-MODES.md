@@ -1,6 +1,6 @@
 # Game modes
 
-This file states the game modes and what each one changes for the player. It is part of the MVP (`SPECIFICATION.md`). Numbers are data in `GAME-SPEC.md`, which the operator writes.
+This file states the game modes and what each one changes for the player. It is part of the MVP (`SPECIFICATION.md`). Numbers are data in `game-mechanics/README.md`, which the operator writes.
 
 ## Modes
 
