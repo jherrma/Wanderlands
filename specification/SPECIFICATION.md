@@ -29,7 +29,7 @@ The specification is limited to a Minecraft-like MVP. The MVP contains exactly:
 - Simple recipes, the workbench, buckets, and the furnace, which smelts ore into ingots, burns wood into charcoal, turns sand into glass, bakes bread and cooks food.
 - Glass: the glass block, made from sand in the furnace, and the glass pane, made from glass blocks (`BLOCKS.md`).
 - Menus: the main menu over a live example world, with Continue (or New world when no world has been played), Saved worlds and Quit, and submenus with solid backgrounds (`MENUS.md`).
-- Controls and the block highlight: the keys and mouse buttons, the crosshair and the outline of the block the player points at (`CONTROLS.md`).
+- Controls and the block highlight: the keys and mouse buttons, the controller layout, the crosshair and the outline of the block the player points at (`CONTROLS.md`).
 - Basic resources: coal, iron, gold, diamond and copper ore, dirt, grass block, grass, high grass, flowers, trees with wood and leaves (oak, birch, beech and pine), stone, cobblestone, sand, gravel, water and bedrock.
 - Crops: potatoes, carrots and wheat, planted on tilled dirt made with the hoe.
 
@@ -58,7 +58,7 @@ Read the files in this order. Each file builds on the ones before it.
 17. `GAME-MODES.md`: survival and creative.
 18. `DIFFICULTY.md`: peaceful, easy, medium and hard.
 19. `MENUS.md`: the main menu over a live example world, and the solid submenus.
-20. `CONTROLS.md`: the keys and mouse buttons, the crosshair and the block highlight.
+20. `CONTROLS.md`: the keys and mouse buttons, the controller, the crosshair and the block highlight.
 
 Fluids and falling blocks have one file each, because they are separate features that only meet where a block falls into water.
 

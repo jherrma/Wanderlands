@@ -4,6 +4,7 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 
 ## Movement
 
+- The player plays with the keyboard and the mouse, or with a controller. Every action in this file works with both; the keys and buttons are in `CONTROLS.md`.
 - The player walks, runs, jumps and swims. How the player moves in water, and air under water, are in `FLUIDS.md`. In creative mode the player can also fly; in survival mode the player cannot fly (`GAME-MODES.md`).
 - The player starts running by pressing W twice quickly. When the hunger bar is low, the player cannot run (`FOOD-AND-HUNGER.md`).
 - In creative mode the player starts and stops flying by pressing space twice quickly (`CONTROLS.md`, `GAME-MODES.md`). Flying is faster than walking, and the player can run while flying, which is faster still. The player rises and sinks at a speed of its own. The speeds are data in `GAME-SPEC.md` (Player: movement). The player sees the world from the player's own eyes (a first-person view) and turns by looking around.
