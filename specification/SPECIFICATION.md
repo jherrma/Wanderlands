@@ -59,7 +59,7 @@ Read the files in this order. Each file builds on the ones before it.
 
 Fluids and falling blocks have one file each, because they are separate features that only meet where a block falls into water.
 
-Everything else is in `proposals/`: graphics settings and ray tracing, local network hosting, multiplayer and the dedicated server, accounts, admin commands, asset packs, statistics, weather, armour, other languages, and the Meowlands-derived features.
+Everything else is in `proposals/`: graphics settings and ray tracing, local network hosting, multiplayer and the dedicated server, accounts, admin commands, asset packs (which only change how the game looks and sounds), feature packs (which add content, new block and item kinds included), statistics, weather, armour, other languages, and the Meowlands-derived features.
 
 ## When a file is missing or silent
 

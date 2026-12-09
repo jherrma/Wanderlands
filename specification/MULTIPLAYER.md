@@ -24,5 +24,5 @@ This file states how players play alone and together, and who decides what happe
 
 ## Untrusted input
 
-- The game never trusts a message from another player, a pack, a mod or a file.
+- The game never trusts a message from another player, an asset pack, a feature pack, a mod or a file.
 - Bad input is rejected without crashing the game or damaging a save.

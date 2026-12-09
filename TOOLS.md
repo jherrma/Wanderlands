@@ -186,7 +186,7 @@ to 22.
     `ms.bitmap.ttf` builds hold bitmaps only.
   - Pixel text SHOULD be drawn at a whole multiple of the font's grid size, with font smoothing
     off, so each font pixel is a whole number of screen pixels.
-  - Texture packs MAY replace any built-in font. A pack font follows the same licence rules.
+  - Texture packs MAY replace any built-in font. An asset-pack font follows the same licence rules.
 - **Our layout:** `assets/fonts/<name>/<file>.ttf` with `OFL.txt` beside it, for example
   `assets/fonts/ark-pixel-12px/ark-pixel-12px-proportional-latin.ttf` and
   `assets/fonts/ark-pixel-12px/OFL.txt`; fallbacks in `assets/fonts/noto-sans/`,

@@ -32,6 +32,58 @@ Lines without a status mark keep the status their section states.
 - Every item stacks to 64 (2 to the power of 6). The limit is the same for every kind of item.
 - One inventory slot holds up to 64 items of one kind. When a slot holds 64 items it is full, and the next item of that kind needs another slot.
 
+## Ids
+
+`specification/BLOCKS.md`, `specification/ITEMS.md`; the id format is in `AGENTS.md` (`## This repository`, Block and item ids).
+
+- The base game's namespace is `wanderlands`. Every block and item kind of the base game has an id of the form `wanderlands:name`. Status: operator.
+- Tree type, facing, growth stage, wet tilled dirt and an open fence gate are states of one kind, never separate ids. Status: operator.
+
+## Blocks: ids and states
+
+The block kinds of the MVP (`specification/BLOCKS.md`). The name part of each id is proposed, not yet confirmed: status open, unless a row says otherwise. Every id is in the `wanderlands` namespace.
+
+| Block | Id | States | Status |
+|---|---|---|---|
+| Air | `wanderlands:air` | none | open |
+| Dirt | `wanderlands:dirt` | none | open |
+| Grass block | `wanderlands:grass_block` | none | open |
+| Tilled dirt | `wanderlands:tilled_dirt` | wet: yes or no | id open; one kind with a wet state: operator |
+| Stone | `wanderlands:stone` | none | open |
+| Cobblestone | `wanderlands:cobblestone` | none | open |
+| Sand | `wanderlands:sand` | none | open |
+| Gravel | `wanderlands:gravel` | none | open |
+| Bedrock | `wanderlands:bedrock` | none | open |
+| Coal ore | `wanderlands:coal_ore` | none | open |
+| Copper ore | `wanderlands:copper_ore` | none | open |
+| Iron ore | `wanderlands:iron_ore` | none | open |
+| Gold ore | `wanderlands:gold_ore` | none | open |
+| Diamond ore | `wanderlands:diamond_ore` | none | open |
+| Log (oak wood, birch wood, beech wood, pine wood) | `wanderlands:log` | tree type: oak, birch, beech or pine | id open; one kind with a tree-type state: operator |
+| Leaves (oak leaves, birch leaves, beech leaves, pine needles) | `wanderlands:leaves` | tree type | id open; one kind with a tree-type state: operator |
+| Sapling | `wanderlands:sapling` | tree type | id open; one kind with a tree-type state: operator |
+| Planks | `wanderlands:planks` | tree type | id open; one kind with a tree-type state: operator |
+| Grass | `wanderlands:grass` | none | open |
+| High grass | `wanderlands:high_grass` | none | open |
+| Flowers | one id per flower kind (see Flowers) | none | open |
+| Potato crop | `wanderlands:potato_crop` | growth stage | id open; one kind with a growth-stage state: operator; the number of stages is open |
+| Carrot crop | `wanderlands:carrot_crop` | growth stage | as the potato crop |
+| Wheat crop | `wanderlands:wheat_crop` | growth stage | as the potato crop |
+| Water | `wanderlands:water` | open (`specification/FLUIDS.md`) | open |
+| Workbench | `wanderlands:workbench` | none | open |
+| Furnace | `wanderlands:furnace` | open: whether burning is a state | open |
+| Torch | `wanderlands:torch` | open: whether the side it is set on is a state | open |
+| Bed | `wanderlands:bed` | open: its direction and which of its two squares | open |
+| Fence | `wanderlands:fence` | none; it joins to the blocks next to it | open |
+| Fence gate | `wanderlands:fence_gate` | open: yes or no; its direction is open | id open; one kind with an open state: operator |
+| Wooden stairs | `wanderlands:wooden_stairs` | tree type; facing | id open; one kind with a tree-type state and a facing state: operator |
+| Stone stairs | `wanderlands:stone_stairs` | facing | id open; one kind with a facing state: operator |
+
+Items with a state (`specification/ITEMS.md`): the log, leaves, sapling, planks and wooden stairs items are each one item kind with a tree-type state. Status: operator. Every other MVP item has no state. The item ids are open.
+
+Open questions:
+- Does the item of a placeable block share the block's id, or have an id of its own?
+
 ## Recipes: planks
 
 - One log of any tree type (oak wood, birch wood, beech wood or pine wood) gives 4 planks of its own tree type (2 to the power of 2).
@@ -62,7 +114,7 @@ Status: "operator" means confirmed by the operator. "Reference" means the grid a
 | Shovel | 3 by 3 | .M. / .S. / .S. (1 material, 2 sticks) | 1 shovel | reference |
 | Hoe | 3 by 3 | MM. / .S. / .S. (2 material, 2 sticks) | 1 hoe | reference |
 | Sword | 3 by 3 | .M. / .M. / .S. (2 material, 1 stick) | 1 sword | reference |
-| Wooden stairs | 3 by 3 | P.. / PP. / PPP (6 planks of one tree type; planks of different tree types mixed do not make stairs) | 4 wooden stairs of that tree type | reference; one wooden stairs item per tree type: operator |
+| Wooden stairs | 3 by 3 | P.. / PP. / PPP (6 planks of one tree type; planks of different tree types mixed do not make stairs) | 4 wooden stairs of that tree type | reference; the stairs keep the tree type of their planks, as a tree-type state of the one wooden stairs kind: operator |
 | Stone stairs | 3 by 3 | C.. / CC. / CCC (6 cobblestone) | 4 stone stairs | reference |
 | Fishing rod | 3 by 3 | ..S / .ST / S.T (3 sticks, 2 string) | 1 fishing rod | reference |
 | Scissors | 2 by 2 | .I / I. (2 iron ingots) | 1 scissors | operator (2 ingots); arrangement reference |

@@ -16,6 +16,7 @@ This file states how worlds are made, saved and loaded, which terrain features t
 - Players can start a new world from a chosen seed or a random one, and choose its game mode and difficulty (`GAME-MODES.md`, `DIFFICULTY.md`).
 - The player can see the seed of their world, so they can share it.
 - Biomes are part of generation and follow the same rules (`BIOMES.md`).
+- World generation places only block kinds of the base game, so the same seed gives the same world on every platform, whichever feature packs are on. A feature pack never changes how chunks that were already generated were made.
 - Creatures are not decided by the seed, even those placed when new land is made. Where creatures appear and how many appear are not linked to the seed, so the same seed need not give the same creatures (`MOBS.md`).
 
 ## Terrain
@@ -47,6 +48,8 @@ This file states how worlds are made, saved and loaded, which terrain features t
 
 - Saved worlds load back exactly as they were saved: blocks, items, the player, time of day and settings. Creatures are saved with the world, hostile creatures included, with their places, health and state (`MOBS.md`). The arrows the archer shot are not saved (`MOBS.md`).
 - A damaged save is reported to the player and never crashes the game.
+- A save names every block and item kind by its full id (`BLOCKS.md`, `ITEMS.md`), never by a number.
+- A save that names a kind that is no longer present, such as a kind of a feature pack that was removed, keeps all the data of those blocks and items. The game shows each of them as a placeholder, never crashes and never deletes their data, so they come back as they were once the kind is present again.
 - The player saves the world from the in-game menu, with **Save** or **Save and quit** (`MENUS.md`).
 - The game can also save the world automatically every few minutes. The player sets how often in the settings (`MENUS.md`); the choices and the starting value are data in `GAME-SPEC.md` (Saving).
 
