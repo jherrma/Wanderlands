@@ -5,7 +5,7 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 ## Movement
 
 - The player walks, runs, jumps and swims. How the player moves in water, and air under water, are in `FLUIDS.md`. In creative mode the player can also fly (`GAME-MODES.md`). The player sees the world from the player's own eyes (a first-person view) and turns by looking around.
-- The player is stopped by solid blocks and falls when nothing is below. The player can climb a one-block step by jumping.
+- The player is stopped by solid blocks and falls when nothing is below. The player cannot walk up a one-block rise; the player must jump, except onto stairs, which the player can walk up. The keys and buttons are in `CONTROLS.md`.
 - The player's size is stated on the scale in `WORLD.md`.
 - The same input gives the same movement on every platform (`PLATFORMS.md`).
 

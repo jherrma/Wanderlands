@@ -26,7 +26,7 @@ The MVP has five biomes, all on land or at the shore, none with snow. Each is de
 - **Mountains:** high, steep land. Low slopes may hold grass block and a few trees, which are pines, but the upper land is bare stone, with gravel in places. Ore is often exposed in cliffs. Trees thin out with height and stop above it.
 - **Ocean and beach:** where land lies below sea level, water fills the space up to sea level over a floor of sand and gravel, with dirt in places. Where land meets water the shore is sand, which makes the beach. Lakes inland follow the same look.
 
-Under the surface layer, every biome is stone with ore, caves and ravines, and bedrock at the bottom (`WORLD.md`). The exact set and the numbers are data in `GAME-SPEC.md`. Weather is not part of the MVP; it is in `proposals/`. Creatures appear in the biomes that suit them (`MOBS.md`). The apple comes from trees (which tree types give it is an open question in `FOOD-AND-HUNGER.md`), and meat from the friendly creatures of the plains, forest, desert and mountains (`FOOD-AND-HUNGER.md`).
+Under the surface layer, every biome is stone with ore, caves and ravines, and bedrock at the bottom (`WORLD.md`). The exact set and the numbers are data in `GAME-SPEC.md`. Weather is not part of the MVP; it is in `proposals/`. Creatures appear in the biomes that suit them (`MOBS.md`). Meat comes from the friendly creatures of the plains, forest, desert and mountains (`FOOD-AND-HUNGER.md`).
 
 ## Tree types
 

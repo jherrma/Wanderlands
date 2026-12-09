@@ -28,8 +28,8 @@ These goals say which blocks the hand can break, which blocks need a pickaxe to 
 - **The hand breaks every breakable block**, slowly or fast according to the block.
 - **Soft blocks give their drop by hand.** Dirt, grass block, grass, leaves, sand, gravel, the logs and planks of every tree type, saplings, torches, the workbench and the furnace give their drop when broken by hand. A shovel, an axe or a pickaxe only makes it faster.
 - **Stone and ores give their drop only to a pickaxe.** Stone and rubble broken by hand take very long and give nothing, not even rubble. An ore broken by hand takes very long and gives nothing.
-- **A wrong tool works like the hand.** A tool or a pickaxe too weak for the block breaks it slowly and gives no drop; this is the same as breaking it by hand.
-- **Which pickaxe an ore needs.** A wood pickaxe or any better pickaxe gives the drop of stone, rubble, coal ore, copper ore and iron ore. Gold ore and diamond ore need at least an iron pickaxe; a wood, stone, copper or gold pickaxe breaks them slowly and gives no drop. The tiers are in `ITEMS.md`.
+- **A pickaxe too weak breaks the block, with no drop.** A pickaxe too weak for the block breaks it in the time that its material has in the Breaking times table of `GAME-SPEC.md`, and gives no drop. A tool of another class than the block's works like the hand.
+- **Which pickaxe an ore needs.** A wood pickaxe or any better pickaxe gives the drop of stone, rubble, coal ore, copper ore and iron ore. Gold ore and diamond ore need at least an iron pickaxe; a wood, stone, copper or gold pickaxe breaks them in the time of its own material and gives no drop. The tiers are in `ITEMS.md`.
 - **Never broken:** bedrock and water cannot be broken.
 
 ## The MVP block kinds
@@ -57,7 +57,7 @@ Ores are hidden in stone and are found by digging and in caves (`WORLD.md`). Eac
 - **Gold ore.** Drops raw gold. An iron pickaxe or better gives the drop.
 - **Diamond ore.** Drops diamond, a rare gem. An iron pickaxe or better gives the drop.
 
-Broken by hand, or with a pickaxe too weak for it, an ore block breaks slowly and gives no drop (see Breaking rules).
+Broken by hand, an ore block takes very long and gives no drop. Broken with a pickaxe too weak for it, it breaks in the time of that pickaxe's material and gives no drop (see Breaking rules).
 
 ### Trees
 
@@ -66,14 +66,14 @@ A tree is a trunk of log blocks with a crown of leaf blocks. Trees grow on grass
 - **Tree type rule.** Every tree type has its own four blocks: a log, planks, leaves and a sapling. Each looks like its tree, so the player can tell the woods apart in the world and in the inventory. Blocks of different tree types behave the same way, except where this file says otherwise; the differences in numbers, if any, are data in `GAME-SPEC.md`.
 - **Oak-style tree.** Its blocks are the wood log, planks, leaves and the sapling below.
 - **Wood log.** The trunk block. Breaking it drops the log itself, from which planks are crafted (`RECIPES.md`).
-- **Leaves.** Passable to light in part. Breaking leaves may give saplings, sticks or an apple, one of the MVP foods (`FOOD-AND-HUNGER.md`).
-- **Sapling.** A small passable plant. Placed on grass block or dirt, it grows into a tree after a while.
+- **Leaves.** Passable to light in part. Breaking leaves may give saplings or sticks. Leaves decay with some randomness, so that they do not all vanish at the same moment. They decay only when they are not connected to any log through other leaves; leaves that are connected stay. When leaves decay, they are removed like broken leaves. The chance and the connection distance are open numbers in `GAME-SPEC.md`.
+- **Sapling.** A small passable plant. Placed on grass block or dirt, it grows into a tree after a while. The growth time has some randomness, so that saplings planted together do not all grow at the same moment. The growth time is an open number in `GAME-SPEC.md`.
 - **Birch.** A slim tree with a pale trunk and a light crown. Its blocks are the birch log, birch planks, birch leaves and the birch sapling.
 - **Beech.** A broad tree with a smooth grey trunk and a dense, wide crown. Its blocks are the beech log, beech planks, beech leaves and the beech sapling.
 - **Pine.** A tall, narrow tree with a dark trunk and a pointed crown of needles. Its blocks are the pine log, pine planks, pine needles (its leaves) and the pine sapling.
 - **Logs of every tree type** behave like the wood log: breaking one drops the log itself, and planks of the same tree type are crafted from it (`RECIPES.md`). A log of any tree type burns to charcoal in the furnace (`RECIPES.md`).
-- **Leaves of every tree type** behave like the oak-style leaves: breaking them may give a sapling of the same tree type or sticks. Whether they also give an apple is an open question in `FOOD-AND-HUNGER.md`.
-- **Saplings of every tree type** behave like the oak-style sapling and grow into a tree of their own type (`BIOMES.md`).
+- **Leaves of every tree type** behave like the oak-style leaves: breaking them may give a sapling of the same tree type or sticks, and they decay in the same way.
+- **Saplings of every tree type** behave like the oak-style sapling, with the same randomness in their growth time, and grow into a tree of their own type (`BIOMES.md`).
 
 ### Water
 
@@ -83,8 +83,8 @@ A tree is a trunk of log blocks with a crown of leaf blocks. Trees grow on grass
 
 - **Planks.** Crafted from wood logs. Placeable and used for building and crafting. Each tree type has its own planks (see Trees), crafted from its own log; they look different and are used in the same recipes.
 - **Workbench.** Crafted from planks. Usable: using it opens the larger crafting grid (`RECIPES.md`). It is the one crafting station of the MVP, and the place where every tool is made.
-- **Furnace.** The furnace: the station that uses heat. origin: reference (a smelting station). Crafted from rubble at the workbench (`RECIPES.md`). The player places it like any block, on or against a solid block; it is solid and breakable by hand, and a pickaxe breaks it faster (`ITEMS.md`). Usable: using it opens its screen. It holds items in three places: an input slot (the thing to be heated: ore or a log), a fuel slot (coal or charcoal) and an output slot (the result: an ingot or charcoal). While it burns, it uses up fuel, turns the input into the output over time and looks lit. It keeps its items, and keeps burning, after the player closes its screen and walks away (see the open questions). It is not a crafting grid; what it makes is in `RECIPES.md`.
-- **Torch.** A small, passable, placeable block the player sets on the side or top of a solid block. It is a light source: it lights the blocks around it, so caves and the night are not fully dark, and hostile creatures do not appear on the blocks it lights (`MOBS.md`). It is breakable at once by hand and drops itself. Crafted from coal or charcoal and a stick (`RECIPES.md`).
+- **Furnace.** The furnace: the station that uses heat. origin: reference (a smelting station). Crafted from rubble at the workbench (`RECIPES.md`). The player places it like any block, on or against a solid block; it is solid and breakable by hand, and a pickaxe breaks it faster (`ITEMS.md`). Usable: using it opens its screen. It has exactly three slots: one input slot (the thing to be heated: ore or a log), one fuel slot and one output slot (the result: an ingot or charcoal). It burns every burnable item as fuel, not only coal and charcoal (`RECIPES.md`). While it burns, it uses up fuel, turns the input into the output over time and looks lit. Its screen shows a progress indicator for how far the current burn has got. If the player takes the item out of the furnace before the burn is complete, the progress of that burn is discarded. It keeps its items, and keeps burning, after the player closes its screen and walks away (see the open questions). When the furnace is broken, the items in it are dropped. It is not a crafting grid; what it makes is in `RECIPES.md`.
+- **Torch.** A small, passable, placeable block the player sets on the side or top of a solid block. It is a light source: it lights the blocks around it, so caves and the night are not fully dark, and hostile creatures do not appear on the blocks it lights (`MOBS.md`). It is breakable at once by hand and drops itself. A torch placed in water is destroyed, and the water drops the torch as an item. Crafted from coal or charcoal and a stick (`RECIPES.md`).
 
 ### Light
 
@@ -95,7 +95,7 @@ A tree is a trunk of log blocks with a crown of leaf blocks. Trees grow on grass
 
 - Breaking and placing a block changes the world for the player at once, and the change is saved (`WORLD.md`).
 - Breaking or placing a block can set water flowing or sand and gravel falling next to it (`FLUIDS.md`, `FALLING-BLOCKS.md`).
-- A block never changes by itself in the MVP, except a sapling that grows, a burning furnace whose items change as it works, water that flows (`FLUIDS.md`) and sand and gravel that fall (`FALLING-BLOCKS.md`).
+- A block never changes by itself in the MVP, except a sapling that grows, leaves that decay, a burning furnace whose items change as it works, water that flows (`FLUIDS.md`) and sand and gravel that fall (`FALLING-BLOCKS.md`).
 
 ## Not in the MVP
 
@@ -105,11 +105,10 @@ The blocks of cooking, crops, soil, storage, travel, decoration and puzzles are 
 
 - Does the MVP need a lit-up block other than the torch, such as a lantern? (Torches are in the MVP; this asks about further light sources.)
 - Is rubble the plain name we want for broken stone? It avoids the reference game's name; the operator may choose another.
-- Does a torch go out in water, or can it not be placed in water?
-- Do leaves decay when their tree is removed?
+- Stairs: the player can walk up stairs without jumping (`CONTROLS.md`), but stairs are not yet a block of the MVP list. Are they in the MVP, and what do they look like and cost?
 - Does the MVP have flowers and other small plants?
 - Should the oak-style tree get a plain tree name shown to the player (such as "oak"), so that its wood log, planks, leaves and sapling are named like those of the other tree types?
-- Does a furnace keep working while no player is near, or only while its part of the world is loaded? And what happens to its items when it is broken: are they dropped with it, or lost?
+- Does a furnace keep working while no player is near, or only while its part of the world is loaded?
 - Does a burning furnace give light, like a torch?
 - Should the furnace, like stone, need a pickaxe to give itself? This file lets the hand give it, and a pickaxe only makes it faster.
 - Do the tree types differ in anything other than their look, such as how fast their logs break or how long their wood burns?
@@ -119,4 +118,5 @@ The blocks of cooking, crops, soil, storage, travel, decoration and puzzles are 
 - Operator brief, 2026-12-09, and the MVP decision of the operator (basic resources).
 - Operator decision, 2026-12-09: birch, beech and pine are in the MVP, each with its own log, planks, sapling and leaves.
 - Operator decision, 2026-12-09: a furnace is in the MVP; it smelts ore into ingots and burns wood into charcoal; torches are made from coal or charcoal.
+- Operator decisions, 2026-12-09 (later): a pickaxe too weak breaks a block in its material's time with no drop; a torch in water is destroyed and dropped by the water; leaves decay with some randomness when not connected to a log; saplings grow with some randomness; the furnace has one input, one fuel and one output slot, shows burn progress, discards progress when an item is taken out early, and drops its items when broken.
 - Spec writer's own design, inspired by the reference game; no reference material was read or copied.

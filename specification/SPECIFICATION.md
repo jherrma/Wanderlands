@@ -25,6 +25,7 @@ The specification is limited to a Minecraft-like MVP. The MVP contains exactly:
 - Tools and weapons: the basic tools, the sword, and one damage rule shared by the player and creatures.
 - Simple recipes, the workbench and the furnace, which smelts ore into ingots and burns wood into charcoal.
 - Menus: the main menu over a live example world, New world, Continue and Quit, and submenus with solid backgrounds (`MENUS.md`).
+- Controls and the block highlight: the keys and mouse buttons, the crosshair and the outline of the block the player points at (`CONTROLS.md`).
 - Basic resources: coal, iron, gold, diamond and copper ore, dirt, grass block, grass, trees with wood and leaves (oak-style, birch, beech and pine), stone, sand, gravel, water and bedrock.
 
 Everything else is an additional feature. Each one has its own file in `proposals/`, where it is refined first. A feature moves into `specification/` only after the operator approves it. The list of those files is in `proposals/README.md`.
@@ -51,6 +52,7 @@ Read the files in this order. Each file builds on the ones before it.
 16. `GAME-MODES.md`: survival and creative.
 17. `DIFFICULTY.md`: peaceful, easy, medium and hard.
 18. `MENUS.md`: the main menu over a live example world, and the solid submenus.
+19. `CONTROLS.md`: the keys and mouse buttons, the crosshair and the block highlight.
 
 Fluids and falling blocks have one file each, because they are separate features that only meet where a block falls into water.
 

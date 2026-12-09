@@ -113,7 +113,7 @@ origin: reference (creatures of the dark that attack the player). The gloomer an
 
 ## Open questions
 
-- Do new friendly creatures appear after the land is made, for example by slowly returning to empty land or by breeding, so that hunting does not empty a region? Without this, meat runs out where the player hunts, and the apple stays the one food that always comes back (`FOOD-AND-HUNGER.md`).
+- Do new friendly creatures appear after the land is made, for example by slowly returning to empty land or by breeding, so that hunting does not empty a region? Without this, meat runs out where the player hunts, and the MVP has no other food (`FOOD-AND-HUNGER.md`).
 - Can players breed or tame friendly creatures in the MVP? (Carried from the former proposal.)
 - Does the MVP have neutral creatures, which leave the player alone until they are hurt and then fight back? The former proposal had them; this file has none.
 - Do hostile creatures appear in creative mode, and do they attack a player in creative mode? (`GAME-MODES.md`)

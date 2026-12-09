@@ -38,6 +38,8 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - fuel (anything burnable: coal, charcoal, logs, planks, sticks, saplings and wooden tools, used up as it burns)
 - charcoal (plain word; made by burning a log in the furnace; a fuel and a torch ingredient; origin: reference)
 - torch
+- stairs (a block the player can walk up without jumping; not yet in the MVP block list)
+- crosshair (the small cross at the centre of the screen)
 - pickaxe
 - shovel
 - axe
@@ -82,7 +84,6 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - hunger bar
 - starving (the state of an empty hunger bar)
 - food (the kind of item that fills the hunger bar)
-- apple (an MVP food, found by breaking leaves)
 - meat (an MVP food, dropped by the deer and the hare; eaten as it is)
 
 ## Creatures (MVP)

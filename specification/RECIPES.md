@@ -52,7 +52,7 @@ Every tool and every sword is made at the workbench; none can be made in the sma
 
 ### Food
 
-- No MVP recipe makes food. The apple is found and meat is hunted, neither is crafted (`ITEMS.md`, `FOOD-AND-HUNGER.md`, `MOBS.md`).
+- No MVP recipe makes food. Meat is hunted and is not crafted (`ITEMS.md`, `FOOD-AND-HUNGER.md`, `MOBS.md`).
 
 ### Other
 
@@ -62,14 +62,14 @@ Every tool and every sword is made at the workbench; none can be made in the sma
 
 Smelting is in the MVP. It happens in the furnace (`BLOCKS.md`). origin: reference.
 
-- **How it works.** The player puts an input in the furnace's input slot and fuel in its fuel slot. The furnace burns the fuel and, after a while, turns the input into its output, which appears in the output slot. The player takes the output from there.
-- **Fuel.** Any burnable item is fuel in the furnace. Burnable items are coal, charcoal, and every item made from wood or from coal: logs, planks, sticks, saplings, and wooden tools and swords. Fuel is used up as it burns, so a burned tool is gone. When fuel runs out, the work stops until the player adds more; the input is not lost. Items that are not burnable, such as stone or ingots, are not accepted as fuel. How long each fuel burns is a number for `GAME-SPEC.md`.
+- **How it works.** The furnace has exactly one input slot, one fuel slot and one output slot. The player puts an input in the input slot and fuel in the fuel slot. The furnace burns the fuel and, after a while, turns the input into its output, which appears in the output slot. The player takes the output from there. The furnace screen shows a progress indicator for how far the current burn has got. If the player takes an item out of the furnace before its burn is complete, the progress of that burn is discarded. When the furnace is broken, the items in it are dropped (`BLOCKS.md`).
+- **Fuel.** The furnace burns every burnable item as fuel. Burnable items are coal, charcoal, and every item made from wood or from coal: logs, planks, sticks, saplings, and wooden tools and swords. Fuel is used up as it burns, so a burned tool is gone. When fuel runs out, the work stops until the player adds more; the input is not lost. Items that are not burnable, such as stone or ingots, are not accepted as fuel. How long each fuel burns is a number for `GAME-SPEC.md`.
 - **The furnace recipes:**
   - Raw copper to a copper ingot.
   - Raw iron to an iron ingot.
   - Raw gold to a gold ingot.
   - A log of any tree type to charcoal. The charcoal is the same item whatever the tree type.
-- **Rules.** An input that has no furnace recipe does not start the furnace. The output slot holds only one kind of item; while it holds a different item than the next result, the furnace waits. How long each recipe takes and how long each fuel burns are data in `GAME-SPEC.md`.
+- **Rules.** An input that has no furnace recipe does not start the furnace. The output slot holds one stack of one kind of item; while it holds a different item than the next result, the furnace waits. How long each recipe takes and how long each fuel burns are data in `GAME-SPEC.md`.
 - Smelting recipes are data, like every other recipe.
 
 ## Rules

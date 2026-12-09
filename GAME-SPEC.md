@@ -65,3 +65,10 @@ Open questions:
 - Should leaves be faster with some tool, as the axe or a special tool? The table gives every tool the hand time.
 - Should the furnace give its drop by hand? The table says yes, with the hand time of a soft block; if it needs a pickaxe, the hand time becomes 17.5, no drop (`specification/BLOCKS.md`).
 - Does rubble take 5 times its hardness by hand, like stone? The table says yes.
+
+## Trees: leaves and saplings
+
+Open numbers, not yet decided (`specification/BLOCKS.md`):
+- The chance and the timing with which leaves decay when they are not connected to any log, and the greatest distance through other leaves at which leaves still count as connected to a log.
+- The growth time of a sapling, and how much it varies from one sapling to the next.
+- The chance that breaking leaves gives a sapling, and the chance that it gives sticks.

@@ -20,11 +20,9 @@ This file states the player's hunger, the food of the MVP, how eating works, and
 
 - Food is an item the player can eat (`ITEMS.md`). Eating it fills the hunger bar.
 - Each kind of food fills the bar by its own amount. The amounts are data in `GAME-SPEC.md`.
-- The MVP has two foods:
-  - the **apple**: breaking leaves sometimes gives an apple (`BLOCKS.md`);
-  - **meat**: friendly creatures, the deer and the hare, drop it when they die (`MOBS.md`). The MVP has no cooking, so meat is eaten as it is.
+- The MVP has one food, **meat**: friendly creatures, the deer and the hare, drop it when they die (`MOBS.md`). The MVP has no cooking, so meat is eaten as it is. There are no apples in the MVP.
 - No MVP recipe makes food (`RECIPES.md`).
-- Apples come back: a sapling grows into a new tree with new leaves, so a player who plants trees always has a source of food. Whether friendly creatures, and so meat, come back is an open question in `MOBS.md`.
+- Whether friendly creatures, and so meat, come back is an open question in `MOBS.md`.
 - Food stacks in the inventory like other items, up to the limit for its kind (`ITEMS.md`).
 
 ## Eating
@@ -61,9 +59,8 @@ Cooking, raw and cooked food, crops, food freshness and the other Meowlands-deri
 - Does hunger fall at all on peaceful, or does the bar stay full or fill up by itself there?
 - Does health coming back use up some hunger, so that healing costs food?
 - Does a low hunger bar stop the player from running, as a warning before starving?
-- Are the apple and meat enough food for the MVP? Other sources could be a berry bush, mushrooms in caves or fish in water (`MOBS.md`); crops and cooking stay outside the MVP.
+- Is meat enough food for the MVP? Other sources could be a berry bush, mushrooms in caves or fish in water (`MOBS.md`); crops and cooking stay outside the MVP.
 - Does eating meat as it is, without cooking, have any downside? (Same question as in `MOBS.md`.)
-- Do apples come only from the leaves of the oak-style tree, or also from the leaves of the birch, beech and pine (`BLOCKS.md`, `BIOMES.md`)? And only when leaves are broken, or also when leaves decay? (Leaf decay is an open question in `BLOCKS.md`.)
 - Can the furnace (`BLOCKS.md`, `RECIPES.md`), cook food, for example meat? The operator has allowed food cooking in the furnace, but this file states that the MVP has no cooking and meat is eaten as it is. Until the operator decides, the furnace cooks nothing and the goals above stand.
 - Does the MVP need any way to regain health other than time passing while fed?
 
@@ -73,5 +70,6 @@ Cooking, raw and cooked food, crops, food freshness and the other Meowlands-deri
 - Operator decision, 2026-12-09: creatures are part of the MVP, so meat from friendly creatures is an MVP food.
 - Operator brief, 2026-12-09.
 - Operator decision, 2026-12-09: a furnace and more tree types are in the MVP; furnace cooking is carried as an open question because it conflicts with "no cooking in the MVP".
+- Operator decision, 2026-12-09 (later): no apples in the MVP; meat is the only food.
 - The former proposal `proposals/FOOD-AND-HUNGER.md` (removed; its goals are restated here).
 - Spec writer's own design, inspired by the reference game; no reference material was read or copied.

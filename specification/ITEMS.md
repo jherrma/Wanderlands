@@ -38,14 +38,13 @@ These are goals; the full list and every number are data in `GAME-SPEC.md`.
 - **Diamond.** A rare gem from diamond ore. Diamond tools are crafted from it directly.
 - **Saplings, one kind per tree type.** From the leaves of their tree type; planted to grow a tree of that type.
 - **Block items.** Every placeable block of `BLOCKS.md` is also an item, torches, rubble, the leaves and logs of every tree type, the workbench and the furnace included.
-- **Furnace.** The item of the furnace block (`BLOCKS.md`), crafted from rubble at the workbench (`RECIPES.md`). Placed, it is the station that smelts ore and burns wood to charcoal.
+- **Furnace.** The item of the furnace block (`BLOCKS.md`), crafted from rubble at the workbench (`RECIPES.md`). Placed, it is the station that smelts ore and burns wood to charcoal, and it burns every burnable item as fuel (`RECIPES.md`). Its three slots are one input, one fuel and one output; when it is broken, the items in it are dropped (`BLOCKS.md`).
 - **Torch.** The item of the torch block. Placed, it is a light source. Held in hand, it lights the blocks around the player (`PLAYER.md`).
 
 ### Food
 
-- **Apple.** Sometimes given by breaking leaves (`BLOCKS.md`). The player eats it to fill the hunger bar (`FOOD-AND-HUNGER.md`). It is not crafted.
 - **Meat.** Dropped by the friendly creatures, the deer and the hare, when they die (`MOBS.md`). The player eats it as it is, because the MVP has no cooking (`FOOD-AND-HUNGER.md`). It is not crafted.
-- These are the two foods of the MVP.
+- Meat is the only food of the MVP. There are no apples in the MVP.
 
 ### Basic tools
 
@@ -57,7 +56,7 @@ The MVP has three kinds of tool, each in six materials: wood, stone, copper, iro
 
 Wood tools and the wood sword are one material, "wood", whatever tree type their planks came from (see the open questions).
 
-Using a tool on blocks it is not made for works like the hand.
+Using a tool on blocks of another class than its own works like the hand. A pickaxe too weak for a block breaks it in the time of its own material (`GAME-SPEC.md`, Breaking times) and gives no drop.
 
 ### Weapons
 
@@ -76,7 +75,7 @@ A material sets two things: how fast its tools work, and which ores its pickaxe 
   - Iron pickaxe: also gold ore and diamond ore.
   - Diamond pickaxe: the same as the iron pickaxe.
   - Gold pickaxe: the same as the wood pickaxe. Gold ore and diamond ore need at least an iron pickaxe, so a gold pickaxe does not reach them (open question).
-- A pickaxe too weak for a block breaks it like the hand does: slowly, with no drop.
+- A pickaxe too weak for a block breaks it in the time that its material has in `GAME-SPEC.md` (Breaking times), with no drop.
 - So the player progresses in order: wood, then stone, then iron for gold and diamond.
 - Shovel and axe of every material break their blocks; a better material only makes them faster.
 
