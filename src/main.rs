@@ -7,6 +7,7 @@
 mod blocks;
 mod menu;
 mod stone;
+mod wood;
 mod world;
 
 use bevy::prelude::*;
