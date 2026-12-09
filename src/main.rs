@@ -4,6 +4,7 @@
 //! opens a flat test world made of one block kind (`world`). The same program
 //! builds for Linux, Windows, macOS and the web (`scripts/build/`).
 
+mod assets;
 mod block_world;
 mod blocks;
 mod crosshair;
@@ -33,6 +34,7 @@ fn main() {
         }))
         .init_state::<AppState>()
         .add_plugins((
+            assets::AssetLookupPlugin,
             menu::MainMenuPlugin,
             world::FlatWorldPlugin,
             crosshair::CrosshairPlugin,

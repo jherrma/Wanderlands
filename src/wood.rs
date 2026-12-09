@@ -168,17 +168,18 @@ impl WoodBlock {
         self == other
     }
 
-    /// The face texture's file name under `assets/textures/blocks/`.
+    /// The logical name of the face texture, for the asset lookup
+    /// (`src/assets.rs`).
     pub fn texture(self) -> &'static str {
         match (self.kind, self.tree) {
-            (WoodKind::Log, TreeType::Oak) => "oak_log.png",
-            (WoodKind::Log, TreeType::Birch) => "birch_log.png",
-            (WoodKind::Log, TreeType::Beech) => "beech_log.png",
-            (WoodKind::Log, TreeType::Pine) => "pine_log.png",
-            (WoodKind::Planks, TreeType::Oak) => "oak_planks.png",
-            (WoodKind::Planks, TreeType::Birch) => "birch_planks.png",
-            (WoodKind::Planks, TreeType::Beech) => "beech_planks.png",
-            (WoodKind::Planks, TreeType::Pine) => "pine_planks.png",
+            (WoodKind::Log, TreeType::Oak) => "wanderlands:block/oak_log",
+            (WoodKind::Log, TreeType::Birch) => "wanderlands:block/birch_log",
+            (WoodKind::Log, TreeType::Beech) => "wanderlands:block/beech_log",
+            (WoodKind::Log, TreeType::Pine) => "wanderlands:block/pine_log",
+            (WoodKind::Planks, TreeType::Oak) => "wanderlands:block/oak_planks",
+            (WoodKind::Planks, TreeType::Birch) => "wanderlands:block/birch_planks",
+            (WoodKind::Planks, TreeType::Beech) => "wanderlands:block/beech_planks",
+            (WoodKind::Planks, TreeType::Pine) => "wanderlands:block/pine_planks",
         }
     }
 }
@@ -198,6 +199,7 @@ const fn column(material: Material) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::assets::{AssetSource, BuiltIn};
     use crate::blocks::{BASE_NAMESPACE, is_valid_id};
 
     const MATERIALS: [Material; 6] = [
@@ -425,12 +427,11 @@ mod tests {
     fn each_block_has_its_own_16_by_16_texture() {
         // game-mechanics/ART-STYLE.md: 16 by 16 pixels per block face;
         // specification/BLOCKS.md: the player tells the woods apart.
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/textures/blocks");
         let mut seen = std::collections::HashSet::new();
         for block in WoodBlock::all() {
             let name = block.texture();
             assert!(seen.insert(name), "{block:?} shares its texture {name}");
-            let bytes = std::fs::read(dir.join(name)).unwrap_or_default();
+            let bytes = BuiltIn.bytes(name).unwrap_or_default();
             // PNG header: signature, then the IHDR width and height as big-endian u32.
             assert_eq!(
                 bytes.get(..8),
