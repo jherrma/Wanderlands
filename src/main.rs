@@ -4,6 +4,7 @@
 //! opens a flat test world made of one block kind (`world`). The same program
 //! builds for Linux, Windows, macOS and the web (`scripts/build/`).
 
+mod block_world;
 mod blocks;
 mod menu;
 mod stone;
