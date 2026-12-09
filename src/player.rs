@@ -1,5 +1,5 @@
 //! The player's body: its size, walking, falling and collision with blocks
-//! (issue #35).
+//! (issue #35), and the first-person view that the mouse turns (issue #41).
 //!
 //! The values come from the game spec: the size from
 //! `game-mechanics/CREATURES.md` (Creatures: sizes, standing), the walking
@@ -13,6 +13,12 @@
 //! (`game-mechanics/BREAKING-TIMES.md`), independent of the frame rate. The
 //! camera is drawn between the last two ticks, so it moves smoothly.
 //!
+//! The mouse turns the view every frame, not in ticks, so turning feels
+//! immediate; a tick walks in the direction the view faces at that tick.
+//! Looking up and down stops at straight up and straight down. While the
+//! player plays, the mouse pointer is hidden and held in the window, so
+//! turning never stops at the edge of the screen.
+//!
 //! The same input gives the same movement on every platform
 //! (`specification/PLATFORMS.md`): a tick uses only addition, subtraction,
 //! multiplication, division, square root, rounding and comparison of `f32`,
@@ -20,8 +26,12 @@
 //! `bevy::math::ops`, which Bevy's `libm` feature makes the same software
 //! routine on every target.
 
+use std::f32::consts::{FRAC_PI_2, TAU};
+
+use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::math::ops;
 use bevy::prelude::*;
+use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 
 use crate::AppState;
 use crate::world::ShownWorld;
@@ -40,6 +50,10 @@ pub const WALK_SPEED: f32 = 4.317;
 pub const GRAVITY: f32 = 0.08;
 /// The fastest fall, in blocks per tick (78.4 blocks per second).
 pub const FASTEST_FALL: f32 = 3.92;
+/// How far the view turns for each pixel the mouse moves, in radians. The
+/// spec leaves the look speed open (`specification/CONTROLS.md`, open
+/// questions); this is our own pick until the settings offer one.
+pub const MOUSE_TURN_PER_PIXEL: f32 = 0.003;
 
 /// Half the width: the distance from the centre of the feet to each side.
 const HALF_WIDTH: f32 = WIDTH / 2.0;
@@ -58,9 +72,15 @@ pub struct PlayerPlugin;
 impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(Time::<Fixed>::from_hz(TICKS_PER_SECOND))
-            .add_systems(OnEnter(AppState::InGame), spawn_player)
+            .add_systems(OnEnter(AppState::InGame), (spawn_player, hold_cursor))
+            .add_systems(OnExit(AppState::InGame), release_cursor)
             .add_systems(FixedUpdate, move_player.run_if(in_state(AppState::InGame)))
-            .add_systems(Update, place_camera.run_if(in_state(AppState::InGame)));
+            .add_systems(
+                Update,
+                (look_around, place_camera)
+                    .chain()
+                    .run_if(in_state(AppState::InGame)),
+            );
     }
 }
 
@@ -91,6 +111,31 @@ fn move_player(
     }
 }
 
+/// Hides the mouse pointer and holds it in the window while the player plays.
+fn hold_cursor(mut cursors: Query<&mut CursorOptions, With<PrimaryWindow>>) {
+    for mut cursor in &mut cursors {
+        cursor.grab_mode = CursorGrabMode::Locked;
+        cursor.visible = false;
+    }
+}
+
+/// Gives the mouse pointer back when the player leaves the world.
+fn release_cursor(mut cursors: Query<&mut CursorOptions, With<PrimaryWindow>>) {
+    for mut cursor in &mut cursors {
+        cursor.grab_mode = CursorGrabMode::None;
+        cursor.visible = true;
+    }
+}
+
+fn look_around(motion: Res<AccumulatedMouseMotion>, mut players: Query<&mut Body>) {
+    if motion.delta == Vec2::ZERO {
+        return;
+    }
+    for mut body in &mut players {
+        look(&mut body, motion.delta);
+    }
+}
+
 fn place_camera(
     time: Res<Time<Fixed>>,
     mut players: Query<(&Body, &PreviousFeet, &mut Transform)>,
@@ -103,7 +148,15 @@ fn place_camera(
 
 fn camera_transform(body: &Body, previous: Vec3, fraction: f32) -> Transform {
     Transform::from_translation(eye_position(previous, body.feet, fraction))
-        .with_rotation(Quat::from_rotation_y(body.yaw))
+        .with_rotation(Quat::from_euler(EulerRot::YXZ, body.yaw, body.pitch, 0.0))
+}
+
+/// Turns the view of `body` by a mouse movement of `delta` pixels: right turns
+/// right and up looks up (screen coordinates grow to the right and down).
+/// Looking up and down stops at straight up and straight down.
+pub fn look(body: &mut Body, delta: Vec2) {
+    body.yaw = (body.yaw - delta.x * MOUSE_TURN_PER_PIXEL) % TAU;
+    body.pitch = (body.pitch - delta.y * MOUSE_TURN_PER_PIXEL).clamp(-FRAC_PI_2, FRAC_PI_2);
 }
 
 /// The movement keys held during one tick.
@@ -125,15 +178,20 @@ pub struct Body {
     /// The view's turn about the vertical axis, in radians; 0 looks along -Z
     /// and a positive turn is to the left.
     pub yaw: f32,
+    /// The view's tilt up or down, in radians; 0 looks level, a positive tilt
+    /// looks up, and it stays between straight down and straight up.
+    pub pitch: f32,
 }
 
 impl Body {
-    /// A body standing still with its feet at `feet`, looking along `yaw`.
+    /// A body standing still with its feet at `feet`, looking level along
+    /// `yaw`.
     pub fn at(feet: Vec3, yaw: f32) -> Self {
         Self {
             feet,
             vertical_speed: 0.0,
             yaw,
+            pitch: 0.0,
         }
     }
 }
@@ -264,7 +322,7 @@ pub fn eye_position(previous: Vec3, current: Vec3, fraction: f32) -> Vec3 {
 
 #[cfg(test)]
 mod tests {
-    use std::f32::consts::FRAC_PI_2;
+    use bevy::state::app::StatesPlugin;
 
     use super::*;
 
@@ -528,6 +586,120 @@ mod tests {
             eye_position(previous, current, 0.5),
             Vec3::new(1.5, GROUND, 2.0) + up
         );
+    }
+
+    /// The direction the camera of `body` looks in.
+    fn view(body: &Body) -> Vec3 {
+        *camera_transform(body, body.feet, 0.0).forward()
+    }
+
+    fn looking_level_along_minus_z() -> Body {
+        Body::at(Vec3::new(0.5, GROUND, 0.5), 0.0)
+    }
+
+    #[test]
+    fn moving_the_mouse_right_or_left_turns_the_view_right_or_left() {
+        // Looking along -Z, right is +X.
+        let mut body = looking_level_along_minus_z();
+        look(&mut body, Vec2::new(50.0, 0.0));
+        assert!(view(&body).x > 0.0, "mouse right looks {}", view(&body));
+        let mut body = looking_level_along_minus_z();
+        look(&mut body, Vec2::new(-50.0, 0.0));
+        assert!(view(&body).x < 0.0, "mouse left looks {}", view(&body));
+    }
+
+    #[test]
+    fn moving_the_mouse_up_or_down_looks_up_or_down() {
+        // Screen coordinates grow downwards, so moving the mouse up is a
+        // negative y.
+        let mut body = looking_level_along_minus_z();
+        look(&mut body, Vec2::new(0.0, -50.0));
+        assert!(view(&body).y > 0.0, "mouse up looks {}", view(&body));
+        let mut body = looking_level_along_minus_z();
+        look(&mut body, Vec2::new(0.0, 50.0));
+        assert!(view(&body).y < 0.0, "mouse down looks {}", view(&body));
+    }
+
+    #[test]
+    fn looking_up_and_down_stops_at_straight_up_and_straight_down() {
+        for (push, straight) in [(-1.0e6, Vec3::Y), (1.0e6, Vec3::NEG_Y)] {
+            let mut body = looking_level_along_minus_z();
+            look(&mut body, Vec2::new(0.0, push));
+            assert!(
+                view(&body).abs_diff_eq(straight, 1.0e-5),
+                "pushed past the end, looks {}",
+                view(&body)
+            );
+            // The view does not turn over: moving back by a little leaves the
+            // end at once instead of first undoing the push past it.
+            look(&mut body, Vec2::new(0.0, -push.signum() * 50.0));
+            let back = view(&body).dot(straight);
+            assert!(
+                back < 1.0 - 1.0e-3 && back > 0.0,
+                "after moving back looks {}",
+                view(&body)
+            );
+        }
+    }
+
+    fn app_in_the_world() -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_state::<AppState>()
+            .init_resource::<ShownWorld>()
+            .init_resource::<AccumulatedMouseMotion>()
+            .add_plugins(PlayerPlugin);
+        app.world_mut().spawn((Window::default(), PrimaryWindow));
+        app.update();
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::InGame);
+        app.update();
+        app.update();
+        app
+    }
+
+    fn cursor(app: &mut App) -> CursorOptions {
+        let mut cursors = app
+            .world_mut()
+            .query_filtered::<&CursorOptions, With<PrimaryWindow>>();
+        let found: Vec<_> = cursors.iter(app.world()).cloned().collect();
+        assert_eq!(found.len(), 1, "one primary window");
+        found[0].clone()
+    }
+
+    #[test]
+    fn the_camera_sits_at_the_players_eye_height() {
+        let mut app = app_in_the_world();
+        let mut cameras = app
+            .world_mut()
+            .query_filtered::<(&Body, &Transform), With<Camera3d>>();
+        let found: Vec<_> = cameras.iter(app.world()).collect();
+        assert_eq!(found.len(), 1, "one player camera in the world");
+        let (body, transform) = found[0];
+        // 1.62 blocks above the feet while standing (game-mechanics/PLAYER.md,
+        // Player: movement).
+        assert_eq!(transform.translation, body.feet + Vec3::new(0.0, 1.62, 0.0));
+    }
+
+    #[test]
+    fn the_mouse_pointer_is_hidden_and_held_while_playing() {
+        let mut app = app_in_the_world();
+        let cursor = cursor(&mut app);
+        assert_eq!(cursor.grab_mode, CursorGrabMode::Locked, "held");
+        assert!(!cursor.visible, "hidden");
+    }
+
+    #[test]
+    fn the_mouse_pointer_comes_back_after_leaving_the_world() {
+        let mut app = app_in_the_world();
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::MainMenu);
+        app.update();
+        let cursor = cursor(&mut app);
+        assert_eq!(cursor.grab_mode, CursorGrabMode::None, "free");
+        assert!(cursor.visible, "shown");
     }
 
     /// The same inputs must give this position on every target. No spec
