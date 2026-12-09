@@ -22,12 +22,21 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - sapling
 - rubble (our plain name for stone broken by a pickaxe)
 - oak-style tree (a description, not a name shown to the player)
+- tree type (a description of the four MVP kinds of tree, not a name shown to the player)
+- birch, beech, pine (plain words for real trees; the MVP tree types besides the oak-style tree; origin: reference for having several tree types, each with its own wood)
+- birch log, birch planks, birch leaves, birch sapling
+- beech log, beech planks, beech leaves, beech sapling
+- pine log, pine planks, pine needles (the pine's leaves), pine sapling
 
 ## Crafting and tools (MVP, plain words)
 
 - planks
 - stick
 - workbench
+- furnace (the station that smelts ore into ingots and burns logs into charcoal; origin: reference; the operator asked for a furnace by that name)
+- smelting (what the furnace does)
+- fuel (what the furnace burns: coal or charcoal)
+- charcoal (plain word; made by burning a log in the furnace; a fuel and a torch ingredient; origin: reference)
 - torch
 - pickaxe
 - shovel

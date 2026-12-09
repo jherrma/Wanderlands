@@ -23,8 +23,8 @@ The specification is limited to a Minecraft-like MVP. The MVP contains exactly:
 - Food and hunger: a hunger bar, eating, and food found in the world and hunted from creatures.
 - Creatures: friendly animals that give food, and hostile creatures that appear at night and in the dark.
 - Tools and weapons: the basic tools, the sword, and one damage rule shared by the player and creatures.
-- Simple recipes and the workbench.
-- Basic resources: coal, iron, gold, diamond and copper ore, dirt, grass block, grass, trees with wood and leaves, stone, sand, gravel, water and bedrock.
+- Simple recipes, the workbench and the furnace, which smelts ore into ingots and burns wood into charcoal.
+- Basic resources: coal, iron, gold, diamond and copper ore, dirt, grass block, grass, trees with wood and leaves (oak-style, birch, beech and pine), stone, sand, gravel, water and bedrock.
 
 Everything else is an additional feature. Each one has its own file in `proposals/`, where it is refined first. A feature moves into `specification/` only after the operator approves it. The list of those files is in `proposals/README.md`.
 

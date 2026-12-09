@@ -1,6 +1,6 @@
 # Recipes
 
-This file states what recipes are and how the player finds and uses them, in the MVP: simple recipes and the workbench. It is part of the MVP (`SPECIFICATION.md`). The recipes themselves are data in `GAME-SPEC.md`, which the operator writes.
+This file states what recipes are and how the player finds and uses them, in the MVP: simple recipes, the workbench and smelting in the furnace. It is part of the MVP (`SPECIFICATION.md`). The recipes themselves are data in `GAME-SPEC.md`, which the operator writes.
 
 ## What a recipe is
 
@@ -20,15 +20,16 @@ These are goals; the exact recipes and amounts are data in `GAME-SPEC.md`.
 
 ### Made in the inventory grid
 
-- Planks from a wood log.
-- Sticks from planks.
-- The workbench from planks.
+- Planks from a log, for each tree type: the oak-style wood log gives planks, the birch log birch planks, the beech log beech planks and the pine log pine planks. A log always gives planks of its own tree type.
+- Sticks from planks of any tree type. The sticks are the same item whatever the planks were (`ITEMS.md`).
+- The workbench from planks of any tree type.
+- Wherever a recipe asks for planks, the planks of any tree type are accepted (`ITEMS.md`). Whether one recipe may mix planks of different tree types is an open question.
 
 ### Made at the workbench
 
 Every tool and every sword is made at the workbench; none can be made in the small grid.
 
-- Wood pickaxe, shovel and axe: from planks and sticks.
+- Wood pickaxe, shovel and axe: from planks of any tree type and sticks. The result is the same wood tool whatever the tree type (`ITEMS.md`).
 - Stone pickaxe, shovel and axe: from rubble and sticks.
 - Copper pickaxe, shovel and axe: from copper ingots and sticks.
 - Iron pickaxe, shovel and axe: from iron ingots and sticks.
@@ -39,11 +40,15 @@ Every tool and every sword is made at the workbench; none can be made in the sma
 ### Weapons
 
 - Wood, stone, copper, iron, gold and diamond sword: from planks, rubble, copper ingots, iron ingots, gold ingots or diamonds, and a stick. The blade is the material and the grip is a stick, in an arrangement that differs from every tool (`ITEMS.md`, `TOOLS-AND-WEAPONS.md`).
-- The copper, iron and gold swords hold only if smelting is in the MVP, as for the tools (see below).
+- The ingots for the copper, iron and gold tools and swords come from the furnace (see Smelting below).
+
+### Stations
+
+- The furnace from rubble, made at the workbench (`BLOCKS.md`).
 
 ### Torch
 
-- Torch from coal and a stick. It can be made in the inventory grid.
+- Torch from coal and a stick, or from charcoal and a stick. Both recipes exist and give the same torch. It can be made in the inventory grid.
 
 ### Food
 
@@ -55,7 +60,17 @@ Every tool and every sword is made at the workbench; none can be made in the sma
 
 ## Smelting
 
-- Whether the MVP smelts raw copper, iron and gold into ingots is undecided (open question below). The recipes above that use ingots hold only if it is.
+Smelting is in the MVP. It happens in the furnace (`BLOCKS.md`). origin: reference.
+
+- **How it works.** The player puts an input in the furnace's input slot and fuel in its fuel slot. The furnace burns the fuel and, after a while, turns the input into its output, which appears in the output slot. The player takes the output from there.
+- **Fuel.** Coal and charcoal are fuel. Fuel is used up as it burns. When fuel runs out, the work stops until the player adds more; the input is not lost. Which other items burn as fuel is an open question in `BLOCKS.md`.
+- **The furnace recipes:**
+  - Raw copper to a copper ingot.
+  - Raw iron to an iron ingot.
+  - Raw gold to a gold ingot.
+  - A log of any tree type to charcoal. The charcoal is the same item whatever the tree type.
+- **Rules.** An input that has no furnace recipe does not start the furnace. The output slot holds only one kind of item; while it holds a different item than the next result, the furnace waits. How long each recipe takes and how long each fuel burns are data in `GAME-SPEC.md`.
+- Smelting recipes are data, like every other recipe.
 
 ## Rules
 
@@ -64,18 +79,23 @@ Every tool and every sword is made at the workbench; none can be made in the sma
 
 ## Not in the MVP
 
-Smelting, station cooking, hand-mixed dishes, preserving, compost and soil recipes, a recipe list with unlocking, and the Meowlands-derived recipes are in `proposals/FOOD-AND-MEOWLANDS-FEATURES.md`.
+Station cooking, hand-mixed dishes, preserving, compost and soil recipes, a recipe list with unlocking, and the Meowlands-derived recipes are in `proposals/FOOD-AND-MEOWLANDS-FEATURES.md`.
 
 ## Open questions
 
 - Does the MVP have a recipe list the player can open, or does the player find recipes by trying?
-- Does the MVP have smelting? (`BLOCKS.md`, `ITEMS.md`) Not decided here.
-- Is the torch made from coal or from charcoal (wood burned down)? This file uses coal; charcoal needs smelting or fire, which the MVP may not have.
-- How many torches does one recipe make? (A number for `GAME-SPEC.md`.)
+- How many torches does one recipe make? (A number for `GAME-SPEC.md`.) Does the charcoal recipe make as many as the coal recipe?
 - Can stone tools also be made from stone in the world other than rubble, or only from rubble?
+- Can one recipe mix planks of different tree types, for example a workbench from birch and pine planks?
+- Does the furnace make anything beyond ingots and charcoal in the MVP, for example from sand or rubble?
+- Can the furnace cook food? The operator has allowed food cooking in the furnace, but the MVP has no cooking (`FOOD-AND-HUNGER.md`), so it is not a goal here; see the open question there.
+- Does the furnace take more than one input at a time, working through a stack, or one item per use?
 
 ## Sources
 
 - Operator brief, 2026-12-09, and the MVP decision of the operator (simple recipes and the workbench).
 - Operator decision, 2026-12-09: tools and weapons are part of the MVP (the sword recipes added here).
+- Operator decision, 2026-12-09: birch, beech and pine are in the MVP, each with its own log and planks.
+- Operator decision, 2026-12-09: a furnace is in the MVP; smelting ore into ingots and burning wood into charcoal are in the MVP; torches are made from coal or from charcoal (both).
+- The furnace recipe (rubble, at the workbench): spec writer's choice.
 - Spec writer's own design, inspired by the reference game; no reference material was read or copied.

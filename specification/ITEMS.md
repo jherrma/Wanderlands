@@ -28,13 +28,16 @@ These are goals; the full list and every number are data in `GAME-SPEC.md`.
 
 ### Materials
 
-- **Wood log, planks and sticks.** Logs come from trees; planks are crafted from logs and sticks from planks.
-- **Coal.** From coal ore. A crafting material, used for torches.
-- **Raw copper, raw iron and raw gold.** From their ores. Each is made into an ingot of its metal; how is an open question (smelting).
-- **Copper ingot, iron ingot and gold ingot.** The metal materials that metal tools are crafted from.
+- **Logs and planks, one kind per tree type.** The wood log and planks of the oak-style tree, and the birch, beech and pine logs and planks (`BLOCKS.md`). Logs come from trees; planks are crafted from a log and are of the same tree type as the log. Planks of different tree types are separate items: they look different and do not share a slot, but every recipe that asks for planks accepts the planks of any tree type (`RECIPES.md`).
+- **Sticks.** Crafted from planks. Sticks are one item for every tree type: sticks from birch planks and sticks from pine planks are the same item and share a slot.
+- **Coal.** From coal ore. A fuel for the furnace and a crafting material, used for torches.
+- **Charcoal.** Made by burning a log of any tree type in the furnace (`RECIPES.md`). origin: reference. It does what coal does: it is a fuel for the furnace and a crafting material for torches. Coal and charcoal are separate items.
+- **Raw copper, raw iron and raw gold.** From their ores. Each is smelted into an ingot of its metal in the furnace (`RECIPES.md`).
+- **Copper ingot, iron ingot and gold ingot.** The metal materials that metal tools are crafted from. Made in the furnace.
 - **Diamond.** A rare gem from diamond ore. Diamond tools are crafted from it directly.
-- **Saplings.** From leaves; planted to grow a tree.
-- **Block items.** Every placeable block of `BLOCKS.md` is also an item, torches and rubble included.
+- **Saplings, one kind per tree type.** From the leaves of their tree type; planted to grow a tree of that type.
+- **Block items.** Every placeable block of `BLOCKS.md` is also an item, torches, rubble, the leaves and logs of every tree type, the workbench and the furnace included.
+- **Furnace.** The item of the furnace block (`BLOCKS.md`), crafted from rubble at the workbench (`RECIPES.md`). Placed, it is the station that smelts ore and burns wood to charcoal.
 - **Torch.** The item of the torch block. Placed, it is a light source. Held in hand, it lights the blocks around the player (`PLAYER.md`).
 
 ### Food
@@ -47,9 +50,11 @@ These are goals; the full list and every number are data in `GAME-SPEC.md`.
 
 The MVP has three kinds of tool, each in six materials: wood, stone, copper, iron, gold and diamond. That is eighteen tools. There is no hoe, because the MVP has no crops.
 
-- **Pickaxe.** Breaks stone, rubble and ore faster. Without a pickaxe, stone and ore give nothing.
+- **Pickaxe.** Breaks stone, rubble, ore and the furnace faster. Without a pickaxe, stone and ore give nothing.
 - **Shovel.** Breaks dirt, grass block, sand and gravel faster.
-- **Axe.** Breaks wood logs, planks and the workbench faster.
+- **Axe.** Breaks the logs and planks of every tree type, and the workbench, faster.
+
+Wood tools and the wood sword are one material, "wood", whatever tree type their planks came from (see the open questions).
 
 Using a tool on blocks it is not made for works like the hand.
 
@@ -77,17 +82,20 @@ Armour is in `proposals/ARMOUR.md`. Wear of tools and weapons is undecided (`TOO
 ## Open questions
 
 - Do tools and swords wear out in the MVP, or do they last forever? (`TOOLS-AND-WEAPONS.md`)
-- Can ore be made into ingots in the MVP? That needs smelting (`BLOCKS.md`, `RECIPES.md`). Smelting is undecided. The tools and ingots above assume it; without it, the metal tools and the ingots cannot be made, and only wood, stone and diamond tools remain.
+- Are wood tools and the wood sword split by tree type (a birch pickaxe, a pine pickaxe and so on), or is "wood" one material whatever the planks? This file keeps one material, "wood"; the operator decides.
 - Does a gold pickaxe mine diamond ore? This file says no (gold is fast but soft). The operator confirms.
 - Is the copper tier the same as the stone tier in reach, or does copper sit between stone and iron?
 - Do diamond tools exist in the MVP, or only down to iron?
 - What does the player do with the items when the inventory is full? The former proposal on tool wear and weapons suggested that a picked-up item then stays where it lies, and that no item is ever lost without the player seeing why. The operator decides.
 - Can the player drop items from the inventory for anyone nearby to pick up? (Suggested by the same former proposal.)
 - What happens to the player's items on death? (`PLAYER.md`)
+- Should planks of different tree types stack together as one item, instead of being separate items as this file says?
 
 ## Sources
 
 - Operator brief, 2026-12-09, and the MVP decision of the operator (basic tools to mine the ores).
 - Operator decision, 2026-12-09: creatures, and tools and weapons, are part of the MVP (the sword and meat added here).
+- Operator decision, 2026-12-09: birch, beech and pine are in the MVP, each with its own log, planks, sapling and leaves; wood tools stay one material, "wood", by default.
+- Operator decision, 2026-12-09: a furnace is in the MVP; smelting ore into ingots and burning wood into charcoal are in the MVP; charcoal is a fuel and a torch ingredient.
 - The former proposal `proposals/TOOLS-AND-WEAPONS.md` (removed; its inventory goals are carried here as open questions).
 - Spec writer's own design, inspired by the reference game; no reference material was read or copied.

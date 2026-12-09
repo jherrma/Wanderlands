@@ -18,7 +18,8 @@ Each block kind states which of these properties it has.
 - **Solid or passable:** the player stands on solid blocks and cannot walk through them. Passable blocks, such as tall grass, can be walked through.
 - **Transparent:** light and sight pass through it, fully or in part.
 - **Replaceable:** placing a block in its place removes it, as with tall grass.
-- **Usable:** using it opens a screen, as the workbench does (`RECIPES.md`).
+- **Usable:** using it opens a screen, as the workbench and the furnace do (`RECIPES.md`).
+- **Holds items:** it keeps items in its own slots after the player closes its screen and walks away, as the furnace does. The items are saved with the world (`WORLD.md`).
 
 ## The MVP block kinds
 
@@ -49,10 +50,19 @@ Broken with too weak a tool, or by hand, an ore block breaks slowly and gives no
 
 ### Trees
 
-- **Oak-style tree.** A tree is a trunk of wood blocks with a crown of leaf blocks. Trees grow on grass and dirt.
+A tree is a trunk of log blocks with a crown of leaf blocks. Trees grow on grass and dirt. The MVP has four tree types: the oak-style tree, the birch, the beech and the pine. Which biome grows which tree type is in `BIOMES.md`.
+
+- **Tree type rule.** Every tree type has its own four blocks: a log, planks, leaves and a sapling. Each looks like its tree, so the player can tell the woods apart in the world and in the inventory. Blocks of different tree types behave the same way, except where this file says otherwise; the differences in numbers, if any, are data in `GAME-SPEC.md`.
+- **Oak-style tree.** Its blocks are the wood log, planks, leaves and the sapling below.
 - **Wood log.** The trunk block. Breaking it drops the log itself, from which planks are crafted (`RECIPES.md`).
 - **Leaves.** Passable to light in part. Breaking leaves may give saplings, sticks or an apple, one of the MVP foods (`FOOD-AND-HUNGER.md`).
 - **Sapling.** A small passable plant. Placed on grass block or dirt, it grows into a tree after a while.
+- **Birch.** A slim tree with a pale trunk and a light crown. Its blocks are the birch log, birch planks, birch leaves and the birch sapling.
+- **Beech.** A broad tree with a smooth grey trunk and a dense, wide crown. Its blocks are the beech log, beech planks, beech leaves and the beech sapling.
+- **Pine.** A tall, narrow tree with a dark trunk and a pointed crown of needles. Its blocks are the pine log, pine planks, pine needles (its leaves) and the pine sapling.
+- **Logs of every tree type** behave like the wood log: breaking one drops the log itself, and planks of the same tree type are crafted from it (`RECIPES.md`). A log of any tree type burns to charcoal in the furnace (`RECIPES.md`).
+- **Leaves of every tree type** behave like the oak-style leaves: breaking them may give a sapling of the same tree type or sticks. Whether they also give an apple is an open question in `FOOD-AND-HUNGER.md`.
+- **Saplings of every tree type** behave like the oak-style sapling and grow into a tree of their own type (`BIOMES.md`).
 
 ### Water
 
@@ -60,20 +70,21 @@ Broken with too weak a tool, or by hand, an ore block breaks slowly and gives no
 
 ### Crafted blocks
 
-- **Planks.** Crafted from wood logs. Placeable and used for building and crafting.
+- **Planks.** Crafted from wood logs. Placeable and used for building and crafting. Each tree type has its own planks (see Trees), crafted from its own log; they look different and are used in the same recipes.
 - **Workbench.** Crafted from planks. Usable: using it opens the larger crafting grid (`RECIPES.md`). It is the one crafting station of the MVP, and the place where every tool is made.
-- **Torch.** A small, passable, placeable block the player sets on the side or top of a solid block. It is a light source: it lights the blocks around it, so caves and the night are not fully dark, and hostile creatures do not appear on the blocks it lights (`MOBS.md`). It is breakable at once by hand and drops itself. Crafted from coal and a stick (`RECIPES.md`).
+- **Furnace.** The furnace: the station that uses heat. origin: reference (a smelting station). Crafted from rubble at the workbench (`RECIPES.md`). The player places it like any block, on or against a solid block; it is solid and breakable, and a pickaxe breaks it faster (`ITEMS.md`). Usable: using it opens its screen. It holds items in three places: an input slot (the thing to be heated: ore or a log), a fuel slot (coal or charcoal) and an output slot (the result: an ingot or charcoal). While it burns, it uses up fuel, turns the input into the output over time and looks lit. It keeps its items, and keeps burning, after the player closes its screen and walks away (see the open questions). It is not a crafting grid; what it makes is in `RECIPES.md`.
+- **Torch.** A small, passable, placeable block the player sets on the side or top of a solid block. It is a light source: it lights the blocks around it, so caves and the night are not fully dark, and hostile creatures do not appear on the blocks it lights (`MOBS.md`). It is breakable at once by hand and drops itself. Crafted from coal or charcoal and a stick (`RECIPES.md`).
 
 ### Light
 
-- Light is a property of a block. A block that gives light lights the blocks around it, the more strongly the nearer they are. The MVP has one such block, the torch. How far its light reaches is data in `GAME-SPEC.md`.
+- Light is a property of a block. A block that gives light lights the blocks around it, the more strongly the nearer they are. The MVP has one such block, the torch; whether a burning furnace also gives light is an open question. How far its light reaches is data in `GAME-SPEC.md`.
 - A torch in the player's hand lights the blocks around the player in the same way (`PLAYER.md`).
 
 ## Rules for every block
 
 - Breaking and placing a block changes the world for the player at once, and the change is saved (`WORLD.md`).
 - Breaking or placing a block can set water flowing or sand and gravel falling next to it (`FLUIDS.md`, `FALLING-BLOCKS.md`).
-- A block never changes by itself in the MVP, except a sapling that grows, water that flows (`FLUIDS.md`) and sand and gravel that fall (`FALLING-BLOCKS.md`).
+- A block never changes by itself in the MVP, except a sapling that grows, a burning furnace whose items change as it works, water that flows (`FLUIDS.md`) and sand and gravel that fall (`FALLING-BLOCKS.md`).
 
 ## Not in the MVP
 
@@ -81,14 +92,20 @@ The blocks of cooking, crops, soil, storage, travel, decoration and puzzles are 
 
 ## Open questions
 
-- Does the MVP need a smelting station (furnace) so that ore can be made into metal? Without it, ore items cannot become tools.
 - Does the MVP need a lit-up block other than the torch, such as a lantern? (Torches are in the MVP; this asks about further light sources.)
 - Is rubble the plain name we want for broken stone? It avoids the reference game's name; the operator may choose another.
 - Does a torch go out in water, or can it not be placed in water?
 - Do leaves decay when their tree is removed?
 - Does the MVP have flowers and other small plants?
+- Should the oak-style tree get a plain tree name shown to the player (such as "oak"), so that its wood log, planks, leaves and sapling are named like those of the other tree types?
+- Does a furnace keep working while no player is near, or only while its part of the world is loaded? And what happens to its items when it is broken: are they dropped with it, or lost?
+- Does a burning furnace give light, like a torch?
+- Can a furnace burn wood items other than coal and charcoal as fuel, such as logs, planks or sticks?
+- Do the tree types differ in anything other than their look, such as how fast their logs break or how long their wood burns?
 
 ## Sources
 
 - Operator brief, 2026-12-09, and the MVP decision of the operator (basic resources).
+- Operator decision, 2026-12-09: birch, beech and pine are in the MVP, each with its own log, planks, sapling and leaves.
+- Operator decision, 2026-12-09: a furnace is in the MVP; it smelts ore into ingots and burns wood into charcoal; torches are made from coal or charcoal.
 - Spec writer's own design, inspired by the reference game; no reference material was read or copied.
