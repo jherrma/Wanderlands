@@ -6,7 +6,7 @@ Note (MVP scope): the specification is limited to the MVP (world generation, bio
 
 1. Pick the highest open item in the ranked lanes below whose "depends on" items are all done, whose blocker is gone, whose role is yours, and that no one is assigned to on GitHub. Its lane MUST NOT already have an assigned open issue for your role, by anyone (rule 37).
 2. Assign yourself to its GitHub issue before any work starts. Status words for items in this file are `open`, `in-progress` and `done`; set `in-progress` when work starts.
-3. Do the item, and only the item: one item, one pull request (rule 38). Add a dev log fragment (rule 45).
+3. Do the item, and only the item: one item, one pull request (rule 38). Describe the change in the pull request.
 4. Set the status to `done` when the change is merged. If you stop early, unassign yourself from the issue and set the status back to `open`.
 5. If you find more work, add a new item at the end of the right lane with status `open`. Do not widen the item you hold.
 
@@ -44,7 +44,7 @@ Sets up the Bevy project, the code layout, the four build targets (Windows, macO
 
 | ID | Title | Role | Depends on | Blocked by | Parallel with | Paths | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| ENG-01 | Create the project with a pinned Bevy version, the code layout and app states; fill in code paths and checks in `## This repository`; create `log/fragments/` | implementer | none | none | SPC, LIC, TEX, ICO, SND, MDL | dependency list, `src/`, `AGENTS.md` (`## This repository`), `log/fragments/`, `.gitignore` | open |
+| ENG-01 | Create the project with a pinned Bevy version, the code layout and app states; fill in code paths and checks in `## This repository`| implementer | none | none | SPC, LIC, TEX, ICO, SND, MDL | dependency list, `src/`, `AGENTS.md` (`## This repository`), `.gitignore` | open |
 | ENG-02 | Build for Windows, macOS, Linux and web, each as a check | implementer | ENG-01 | none | all but TST | `scripts/build/`, `web/` | open |
 | ENG-03 | Command registry that UI, chat, tests and automation all call | implementer | ENG-01 | none | all | `src/commands/` | open |
 | ENG-04 | Settings and config files, read with checked input (rule 28) | implementer | ENG-01 | none | all | `src/config/` | open |

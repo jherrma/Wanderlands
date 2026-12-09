@@ -22,8 +22,8 @@ if [ "$lock_version" != "$cli_version" ]; then
     exit 1
 fi
 
-cargo build --release --target wasm32-unknown-unknown
+cargo build --profile wasm-release --target wasm32-unknown-unknown
 wasm-bindgen --target web --no-typescript --out-dir web/pkg \
-    target/wasm32-unknown-unknown/release/wanderlands.wasm
+    target/wasm32-unknown-unknown/wasm-release/wanderlands.wasm
 
 echo "Web build ready in web/ (generated files in web/pkg/)."

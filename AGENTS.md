@@ -86,7 +86,7 @@ The game may share gameplay ideas with the reference game. Its code, art, sound,
 42. Before you open a pull request, run the checks in `## This repository` for the parts you changed, and say in the pull request which checks ran and which did not. You MUST NOT report a check that did not run as passed.
 43. The pull request states your clean-room role and, for a spec change, its sources.
 44. You MUST NOT commit scratch files, agent tool folders (`.claude/`, `.cursor/`), secrets, personal data, or any file from the reference game (assets, game files, screenshots, extracted data).
-45. Each change adds one dev log fragment under `log/fragments/` instead of editing a shared log, so parallel pull requests do not conflict.
+45. The pull request description records what changed and why. The repository has no log directory; logs are not kept in the repository.
 46. Screenshots of a change go in the pull request description, not committed to the repository, unless a document needs them.
 
 ## Repository layout
@@ -134,7 +134,6 @@ Pinned versions (checked 2026-12-09; ENG-01 confirms them before the first build
 - Asset tools: `TOOLS.md` (which tool makes which kind of asset). Tool project files: `assets-src/`.
 - Attribution: `ATTRIBUTION.md`.
 - Licence: `LICENSE` (GPL-3.0). Which licences dependencies and assets may use is rule 22; the cargo-deny configuration that checks it lives in the repository root.
-- Dev log fragments: one file per change under `log/fragments/`, named `<YYYY-MM-DD>-<short-name>.md` (rule 45).
 - Work list: `WORK.md` (ranked work, lanes, dependencies).
 - Claims: a claim is a GitHub issue assignment. Assign yourself before starting the issue (rule 37).
 - Gameplay data from the game spec: `data/` (not `assets/`, because asset packs replace assets but never gameplay).
@@ -147,4 +146,4 @@ Pinned versions (checked 2026-12-09; ENG-01 confirms them before the first build
   - `cargo clippy --all-targets -- -D warnings`
   - `cargo test`
   - `cargo deny check licenses` (rule 22; configuration in `deny.toml`, cargo-deny 0.22.3)
-  - Build for each target, seed-determinism test and malformed-input tests: to be set by ENG-02 and TST-01.
+  - Build for each target: each platform builds natively with the command in README.md (Linux, Windows and macOS with `cargo build --release`; web with `scripts/build/web.sh`, which uses the `wasm-release` size profile). Seed-determinism test and malformed-input tests: to be set by TST-01.
