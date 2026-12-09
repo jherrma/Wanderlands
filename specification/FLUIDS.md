@@ -4,8 +4,8 @@ This file states which fluids the MVP has, how they spread and stop, and how the
 
 ## Which fluids exist
 
-- The MVP has one fluid: water (`BLOCKS.md`).
-- Whether a second fluid, lava, is part of the MVP is an open question below. Nothing in the MVP depends on it.
+- The MVP has two fluids: water and lava (`BLOCKS.md`).
+- Most of this file is about water. What lava does is in Lava below; where it is found and how it spreads are open questions below.
 
 ## Still water and flowing water
 
@@ -56,6 +56,20 @@ This file states which fluids the MVP has, how they spread and stop, and how the
 
 - Water does not hold up a falling block. Sand or gravel that falls into water sinks to the bottom and takes the place of the water where it comes to rest (`FALLING-BLOCKS.md`).
 
+## Water and fire
+
+- Water that reaches the place of a fire puts the fire out (`FIRE.md`).
+
+## Lava
+
+- Lava is a fluid. Like water, it comes as still lava and flowing lava.
+- The player cannot break lava, with the hand or with any tool (`BLOCKS.md`).
+- Lava gives light, still and flowing alike (`BLOCKS.md`, Light).
+- **Lava and water.** Where lava touches water, the result is stone. When flowing lava meets water, from the side, from above or from below, the water turns into stone. What happens where water touches still lava is an open question below.
+- **Lava and fire.** Lava starts fires: an empty place near lava that touches a flammable block can catch fire, and the fire then spreads to the flammable blocks around it (`FIRE.md`). Still lava and flowing lava both do this. How near the lava must be is in `GAME-SPEC.md` (Fire).
+- **Lava and items.** An item lying in lava is destroyed.
+- **Buckets.** The wood bucket holds water only: it can never hold lava. The iron bucket can hold lava (`ITEMS.md`). How a bucket is filled and emptied is an open question in `ITEMS.md`.
+
 ## Rules
 
 - Water behaves the same in survival and in creative mode (`GAME-MODES.md`).
@@ -63,8 +77,8 @@ This file states which fluids the MVP has, how they spread and stop, and how the
 
 ## Open questions
 
-- Is lava part of the MVP? If it is: where is it found, how does it spread compared with water, how does it hurt the player, and what happens where lava and water meet?
-- Can the player make new still water, for example when flowing water is fed from two sides, or with a container such as a bucket? Without this, the still water of the world can only shrink.
+- Where is lava found, how does it spread compared with water, and how does it hurt the player?
+- What happens where water touches still lava? The MVP has no block for this case yet.- Can the player make new still water, for example when flowing water is fed from two sides, or with a container such as a bucket? Without this, the still water of the world can only shrink.
 - Does flowing water wash away passable blocks that are not replaceable, such as a sapling or a torch, and do they drop as items? (For the torch, see also the open question in `BLOCKS.md`.)
 - Does a grass plant removed by water drop anything?
 - When water can spread to several sides, does it prefer the side that leads soonest to a way down, or does it spread evenly?

@@ -70,6 +70,8 @@ The block kinds of the MVP (`specification/BLOCKS.md`). The name part of each id
 | Carrot crop | `wanderlands:carrot_crop` | growth stage | as the potato crop |
 | Wheat crop | `wanderlands:wheat_crop` | growth stage | as the potato crop |
 | Water | `wanderlands:water` | open (`specification/FLUIDS.md`) | open |
+| Lava | `wanderlands:lava` | open (`specification/FLUIDS.md`) | open |
+| Fire | `wanderlands:fire` | open: whether how long it has burned is a state | open |
 | Workbench | `wanderlands:workbench` | none | open |
 | Furnace | `wanderlands:furnace` | open: whether burning is a state | open |
 | Torch | `wanderlands:torch` | open: whether the side it is set on is a state | open |
@@ -157,9 +159,9 @@ Time in seconds, with the hand and with the matching tool class of each material
 | Coal ore, copper ore, iron ore | 15, no drop | 2.25 | 1.15 | 1.15 | 0.75 | 0.4 | 0.6 |
 | Gold ore, diamond ore | 15, no drop | 7.5, no drop | 3.75, no drop | 3.75, no drop | 0.75 | 0.4 | 0.6 |
 | Stone stairs | open, gives its drop | open | open | open | open | open | open |
-| Bedrock, water | cannot be broken | | | | | | |
+| Bedrock, water, lava | cannot be broken | | | | | | |
 
-Reading the table: the Wood to Diamond columns are the pickaxe, axe or shovel of that material for the block's class; a tool of another class (the hoe, the scissors and the sword included) takes the Hand time. The Copper column is the same as the Stone column. No cell is left empty except for bedrock and water, which are never broken. Wooden stairs break in the same time as planks. Stairs give their drop to the hand and to every tool, stone stairs included (`specification/BLOCKS.md`). The stone stairs row is open: their hardness, and so their times and which tool class is faster on them, are not yet decided. The table is for survival mode: in creative mode every breakable block breaks at once (`specification/GAME-MODES.md`).
+Reading the table: the Wood to Diamond columns are the pickaxe, axe or shovel of that material for the block's class; a tool of another class (the hoe, the scissors and the sword included) takes the Hand time. The Copper column is the same as the Stone column. No cell is left empty except for bedrock, water and lava, which are never broken. Wooden stairs break in the same time as planks. Stairs give their drop to the hand and to every tool, stone stairs included (`specification/BLOCKS.md`). The stone stairs row is open: their hardness, and so their times and which tool class is faster on them, are not yet decided. The table is for survival mode: in creative mode every breakable block breaks at once (`specification/GAME-MODES.md`).
 
 Open questions:
 - Should leaves be faster with some tool, as the axe or a special tool? The table gives every tool the hand time.
@@ -171,6 +173,57 @@ Open questions:
 - The fence's collision is 1.5 blocks high; its model is 1 block high.
 - A closed fence gate's collision is 1.5 blocks high, like the fence's.
 - The bed's footprint is 2 by 1 squares; its model is 0.5 blocks high, and its collision fills the full block height of 1.
+
+## Light
+
+The blocks that give light (`specification/BLOCKS.md`, Light; `specification/FIRE.md`; `specification/FLUIDS.md`).
+
+- Light levels run from 0, dark, to 15, the brightest. Status: template, to confirm.
+
+| Block | Light level | Status |
+|---|---|---|
+| Torch | 14 | template, to confirm |
+| Fire | 15 | template, to confirm |
+| Lava, still and flowing | 15 | template, to confirm |
+| Furnace, while it burns | open | open |
+
+## Fire
+
+`specification/FIRE.md`, `specification/FLUIDS.md` (Lava and fire). Times are in seconds; one tick lasts 0.05 second (Breaking times).
+
+Spreading and going out:
+- Fire tries to spread, burn and age once every 1.5 to 2 seconds, at a random moment within that range. Status: template, to confirm.
+- How long fire has burned is counted as its age, in steps from 0 to 15. At each try the age grows by one step with a chance of 1 in 3. Status: template, to confirm.
+- Fire reaches empty places 1 block to each side (diagonals included), 1 block down and up to 4 blocks up. Status: template, to confirm.
+- The spread chance for an empty place: the highest spread value among the flammable blocks next to that place, plus 40, plus 7 times the difficulty (peaceful 0, easy 1, medium 2, hard 3), divided by the fire's age plus 30. The place catches fire when a random whole number from 0 up to a base is at most that chance. The base is 100 within 1 block, and 200, 300 or 400 for places 2, 3 or 4 blocks up. Status: template, to confirm.
+- Fire that has no flammable block next to it, or no solid block beneath it, and whose age is above 3, goes out at its next try. Status: template, to confirm.
+- Rain on fire, or on a place beside it, puts it out at each try with a chance of 20 percent plus 3 percent for each step of its age. Status: template, to confirm.
+
+Flammability of each flammable block kind: the spread value says how readily fire spreads to it, the burn value how fast it burns down. Both are relative: a higher value is faster.
+
+| Block | Spread value | Burn value | Status |
+|---|---|---|---|
+| Logs (every tree type) | 5 | 5 | template, to confirm |
+| Planks (every tree type) | 5 | 20 | template, to confirm |
+| Wooden stairs (every tree type) | 5 | 20 | template, to confirm |
+| Fence | 5 | 20 | template, to confirm |
+| Fence gate | 5 | 20 | template, to confirm |
+| Leaves (every tree type) | 30 | 60 | template, to confirm |
+| Saplings (every tree type) | open | open | open |
+| Workbench | open | open | open |
+| Bed | open | open | open |
+
+Lava and fire:
+- An empty place touching a flammable block can catch fire from lava when it lies 1 block above the lava and up to 1 block to the side, or 2 blocks above the lava and up to 2 blocks to the side. Status: template, to confirm.
+
+Damage:
+- Standing in fire: 1 point of damage every 0.5 seconds. Status: template, to confirm.
+- Burning: 1 point of damage every second. Status: template, to confirm.
+- Burning goes on for 8 seconds after the player or creature leaves the fire. Status: template, to confirm.
+
+Open numbers, not yet decided:
+- How a burn value turns into the time a block takes to burn down.
+- How often lava tries to start a fire.
 
 ## Trees: leaves and saplings
 

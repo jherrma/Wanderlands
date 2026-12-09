@@ -34,7 +34,7 @@ These goals say which blocks the hand can break, which blocks need a pickaxe to 
 - **Stone and ores give their drop only to a pickaxe.** Stone and cobblestone broken by hand take very long and give nothing, not even cobblestone. An ore broken by hand takes very long and gives nothing.
 - **A pickaxe too weak breaks the block, with no drop.** A pickaxe too weak for the block breaks it in the time that its material has in the Breaking times table of `GAME-SPEC.md`, and gives no drop. A tool of another class than the block's works like the hand.
 - **Which pickaxe an ore needs.** A wood, stone or copper pickaxe gives the drop of stone, cobblestone, coal ore, copper ore and iron ore, but not of gold ore or diamond ore; it breaks those in the time of its own material and gives no drop. An iron, gold or diamond pickaxe gives the drop of every ore. The tiers are in `ITEMS.md`.
-- **Never broken:** bedrock and water cannot be broken.
+- **Never broken:** bedrock cannot be broken. Fluids, water and lava, are not broken by hand or with any tool; the player's reach passes through them (`FLUIDS.md`).
 
 ## The MVP block kinds
 
@@ -89,9 +89,14 @@ A tree is a trunk of log blocks with a crown of leaf blocks. Trees grow on grass
 - **Crops: potatoes, carrots and wheat.** origin: reference (crops planted on worked soil). A crop is planted on tilled dirt. Wheat is planted from wheat seeds (`ITEMS.md`). Potatoes and carrots are planted as they are: a potato or a carrot placed on tilled dirt grows into its crop. Each crop (potatoes, carrots, wheat) is one block kind with a growth-stage state. A crop grows over time through stages the player can see, and when it is grown the player harvests it by breaking it, which gives its produce (`ITEMS.md`). A grown potato or carrot crop gives several potatoes or carrots, and a grown wheat crop gives both wheat seeds and wheat; how many is in `GAME-SPEC.md` (Crops). A crop broken before it is ripe drops nothing. A crop takes some minutes to grow, within a range given in `GAME-SPEC.md` (Crops). Tilled dirt is wet only near water (see Tilled dirt above). A crop on dry tilled dirt does not grow. Bonemeal applied to a crop, planted wheat seeds included, makes it fully grown at once, and the bonemeal is used up (`ITEMS.md`).
 - **Wild potatoes and carrots.** Potatoes and carrots may appear in some dirt: the player may find patches of them in the world, and so finds the first potatoes and carrots without planting them. Where the patches are made is in `WORLD.md`; how often is an open number in `GAME-SPEC.md` (Crops).
 
-### Water
+### Water and lava
 
 - **Water.** Fills seas and lakes up to sea level. The player swims in it. It is a fluid: it flows into openings next to it and spreads (`FLUIDS.md`). It is passable, transparent in part and replaceable, and cannot be broken. Whether and how the player takes water up with a bucket is an open question in `ITEMS.md`.
+- **Lava.** A fluid, like water (`FLUIDS.md`). It cannot be broken. It gives light (see Light). Where flowing lava meets water, the water turns into stone (`FLUIDS.md`). It starts fires on flammable blocks near it (`FIRE.md`) and destroys items that lie in it. Only the iron bucket can hold lava; the wood bucket cannot (`ITEMS.md`).
+
+### Fire
+
+- **Fire.** A block that sits in an empty place above a solid block or on the side of a flammable block. It burns the wooden blocks next to it, spreads to them, gives light, hurts the player and creatures and goes out when nothing is left to burn. Which blocks burn, and how fire spreads and goes out, are in `FIRE.md`.
 
 ### Crafted blocks
 
@@ -108,7 +113,7 @@ A tree is a trunk of log blocks with a crown of leaf blocks. Trees grow on grass
 
 - The world is lit from the sky by a sun by day and a moon by night (`WORLD.md`). Daylight from the sun is bright; the light of the moon at night is dim, so the night is dark but not black. Under the ground and indoors, sky light does not reach.
 - Every place in the world has a light level: how brightly it is lit, by the sky and by blocks that give light. Hostile creatures appear only where the light level falls below a certain value, and only when the difficulty is easy or higher (`MOBS.md`, `DIFFICULTY.md`). That value is an open number in `GAME-SPEC.md`.
-- Light is also a property of a block. A block that gives light lights the blocks around it, the more strongly the nearer they are. The MVP has exactly two such blocks: the torch, and the furnace while it burns. There are no other light sources, such as lanterns. How far their light reaches is data in `GAME-SPEC.md`.
+- Light is also a property of a block. A block that gives light lights the blocks around it, the more strongly the nearer they are. The MVP has exactly four such blocks: the torch, the furnace while it burns, lava (still and flowing) and fire. There are no other light sources, such as lanterns. How far their light reaches is data in `GAME-SPEC.md`.
 - A torch in the player's hand lights the blocks around the player in the same way (`PLAYER.md`).
 - A torch under water gives no light, whether placed or held. A placed torch is destroyed by water (see Torch above); a held torch gives no light while the player is under water (`PLAYER.md`).
 
@@ -116,7 +121,7 @@ A tree is a trunk of log blocks with a crown of leaf blocks. Trees grow on grass
 
 - Breaking and placing a block changes the world for the player at once, and the change is saved (`WORLD.md`).
 - Breaking or placing a block can set water flowing or sand and gravel falling next to it (`FLUIDS.md`, `FALLING-BLOCKS.md`).
-- A block never changes by itself in the MVP, except a sapling that grows (filling only empty space), a crop that grows, tilled dirt that turns wet or dry as water comes near or goes, leaves that decay, a burning furnace whose items change as it works, water that flows (`FLUIDS.md`) and sand and gravel that fall (`FALLING-BLOCKS.md`).
+- A block never changes by itself in the MVP, except a sapling that grows (filling only empty space), a crop that grows, tilled dirt that turns wet or dry as water comes near or goes, leaves that decay, a burning furnace whose items change as it works, water and lava that flow, water that turns into stone where flowing lava meets it (`FLUIDS.md`), fire that spreads and goes out, wooden blocks that burn down (`FIRE.md`) and sand and gravel that fall (`FALLING-BLOCKS.md`).
 
 ## Not in the MVP
 

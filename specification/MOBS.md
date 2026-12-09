@@ -69,7 +69,7 @@ origin: reference (creatures of the dark that attack the player, one of them fro
 
 - Hostile creatures appear only where the light level falls below a certain value, and only when the difficulty is easy or higher (`DIFFICULTY.md`). The archer follows the same rule. That value is an open number in `GAME-SPEC.md`.
 - So they appear in the open at night, and in caves, ravines and other unlit places at any time of day (`WORLD.md`).
-- Light keeps them away. No hostile creature appears on a block that a torch, a burning furnace (`BLOCKS.md`) or daylight lights above that value. A player who lights up an area makes it safe from new hostile creatures.
+- Light keeps them away. No hostile creature appears on a block that a torch, a burning furnace, lava, fire (`BLOCKS.md`) or daylight lights above that value. A player who lights up an area makes it safe from new hostile creatures.
 - They appear around the player, never right next to the player and never far away. They appear only on a solid block, with room for their size, and never in water.
 - Only a limited number of hostile creatures are near the player at any time, so the dark is dangerous but never crowded. The limit is data in `GAME-SPEC.md` and depends on the difficulty (`DIFFICULTY.md`).
 - Each kind appears where it belongs: the gloomer in the open at night and underground, the murkling only underground, and the archer wherever the light level is low enough, in the open at night and underground alike.
