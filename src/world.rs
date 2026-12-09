@@ -6,12 +6,11 @@
 
 use bevy::{
     asset::RenderAssetUsages,
-    image::{CompressedImageFormats, ImageSampler, ImageType},
     mesh::{Indices, PrimitiveTopology},
     prelude::*,
 };
 
-use crate::AppState;
+use crate::{AppState, assets::AssetLookup};
 
 /// The usual surface height, level 64 (`game-mechanics/WORLD.md`, World height).
 const SURFACE_LEVEL: i32 = 64;
@@ -21,10 +20,8 @@ const CHUNK_WIDTH: i32 = 16;
 /// no spec sets it; the view distance in the spec is not used by this sample.
 const SHOWN_CHUNKS: i32 = 4;
 
-/// The grass block face texture, 16 by 16 pixels (`game-mechanics/ART-STYLE.md`),
-/// made by `scripts/make_block_textures.py`. It is built into the program,
-/// so every target, the web included, has it without loading files.
-const GRASS_BLOCK_PNG: &[u8] = include_bytes!("../assets/textures/blocks/grass_block.png");
+/// The logical name of the grass block face texture (`assets`).
+const GRASS_BLOCK_TEXTURE: &str = "wanderlands:block/grass_block";
 
 /// What fills one block position.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,26 +63,17 @@ fn spawn_flat_world(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
+    lookup: Res<AssetLookup>,
 ) {
     let world = FlatWorld {
         surface: SURFACE_LEVEL,
     };
     let width = CHUNK_WIDTH * SHOWN_CHUNKS;
 
-    let material = match grass_block_texture() {
-        Ok(image) => StandardMaterial {
-            base_color_texture: Some(images.add(image)),
-            perceptual_roughness: 1.0,
-            ..default()
-        },
-        Err(error) => {
-            warn!("placeholder block texture could not be read ({error}); using a plain colour");
-            StandardMaterial {
-                base_color: Color::srgb(0.35, 0.6, 0.25),
-                perceptual_roughness: 1.0,
-                ..default()
-            }
-        }
+    let material = StandardMaterial {
+        base_color_texture: Some(images.add(lookup.texture(GRASS_BLOCK_TEXTURE))),
+        perceptual_roughness: 1.0,
+        ..default()
     };
 
     match block_mesh(&world, width) {
@@ -113,17 +101,6 @@ fn spawn_flat_world(
         },
         Transform::from_xyz(0.0, 0.0, 0.0).looking_to(Vec3::new(-0.4, -1.0, 0.3), Vec3::Y),
     ));
-}
-
-fn grass_block_texture() -> Result<Image, impl std::fmt::Display> {
-    Image::from_buffer(
-        GRASS_BLOCK_PNG,
-        ImageType::Extension("png"),
-        CompressedImageFormats::NONE,
-        true,
-        ImageSampler::nearest(),
-        RenderAssetUsages::RENDER_WORLD,
-    )
 }
 
 /// The six faces of a unit cube: normal, then four corners in counter-clockwise
@@ -248,14 +225,5 @@ mod tests {
                 }
             }
         }
-    }
-
-    #[test]
-    fn the_placeholder_texture_is_16_by_16_pixels() {
-        let size = grass_block_texture().map(|image| image.size());
-        assert!(
-            matches!(size, Ok(size) if size == UVec2::new(16, 16)),
-            "game-mechanics/ART-STYLE.md: every block texture is 16 by 16 pixels per face"
-        );
     }
 }

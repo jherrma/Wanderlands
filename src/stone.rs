@@ -208,6 +208,7 @@ const fn column(material: Material) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::assets::{AssetSource, BuiltIn};
     use crate::blocks::{BASE_NAMESPACE, BLOCKS, is_valid_id};
 
     const STONE: &str = "wanderlands:stone";
@@ -481,34 +482,10 @@ mod tests {
     #[test]
     fn every_kind_has_a_16_by_16_texture() {
         // game-mechanics/ART-STYLE.md: every block texture is 16 by 16 pixels.
-        let textures: [(&str, &[u8]); 7] = [
-            (STONE, include_bytes!("../assets/textures/blocks/stone.png")),
-            (
-                COBBLESTONE,
-                include_bytes!("../assets/textures/blocks/cobblestone.png"),
-            ),
-            (
-                COAL_ORE,
-                include_bytes!("../assets/textures/blocks/coal_ore.png"),
-            ),
-            (
-                COPPER_ORE,
-                include_bytes!("../assets/textures/blocks/copper_ore.png"),
-            ),
-            (
-                IRON_ORE,
-                include_bytes!("../assets/textures/blocks/iron_ore.png"),
-            ),
-            (
-                GOLD_ORE,
-                include_bytes!("../assets/textures/blocks/gold_ore.png"),
-            ),
-            (
-                DIAMOND_ORE,
-                include_bytes!("../assets/textures/blocks/diamond_ore.png"),
-            ),
-        ];
-        for (id, png) in textures {
+        // Each texture is found by its logical name, as the game finds it.
+        for id in ALL {
+            let name = id.replacen(':', ":block/", 1);
+            let png = BuiltIn.bytes(&name).unwrap_or_default();
             assert_eq!(png_size(png), Some((16, 16)), "{id}");
         }
     }
