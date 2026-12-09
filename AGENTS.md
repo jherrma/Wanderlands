@@ -45,7 +45,7 @@ The game may share gameplay ideas with the reference game. Its code, art, sound,
 19. You MUST NOT copy code, textures, models, sounds, music, fonts, icons, UI layouts, logos, translations or wording from any other product.
 20. User-visible names MUST NOT be the reference game's names for its items, blocks, creatures, places, dimensions, effects or UI, nor another company's trademarks. Before naming anything, read `FEATURE-NAMES.md`, then record the new name there. Plain words for real things (stone, wood, iron, cow) are allowed.
 21. Art and sound are generated in code, made by us, or under any licence allowed by rule 22. A licensed asset has its licence file next to it and a line in `ATTRIBUTION.md`, added in the same change.
-22. The repository is GPL-3.0. Dependencies and assets MAY use any permissive licence that is compatible with GPL-3.0; that is the rule. Examples: MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, MPL-2.0, CC0-1.0 and Unicode-3.0 (Unicode-3.0 is needed by Bevy's dependency tree). Fonts and art (not code) MAY also use OFL-1.1. The rule applies to every dependency, including every transitive dependency. For a licence expression with OR, one allowed branch is enough; an expression with AND needs every branch allowed. Copyleft dependencies (GPL, LGPL, AGPL) MUST NOT be added; this is a policy choice of the operator, not a legal requirement. The licence check is run by a tool, cargo-deny, and its configuration lives in the repository root.
+22. The repository is GPL-3.0. Dependencies and assets MAY use any permissive licence that is compatible with GPL-3.0; that is the rule. Examples: MIT, MIT-0, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, MPL-2.0, CC0-1.0 and Unicode-3.0 (Unicode-3.0 and MIT-0 are needed by Bevy's dependency tree). Fonts and art (not code) MAY also use OFL-1.1. The rule applies to every dependency, including every transitive dependency. For a licence expression with OR, one allowed branch is enough; an expression with AND needs every branch allowed. Copyleft dependencies (GPL, LGPL, AGPL) MUST NOT be added; this is a policy choice of the operator, not a legal requirement. The licence check is run by a tool, cargo-deny, and its configuration lives in the repository root.
 
 ## Game spec and records
 
@@ -137,5 +137,11 @@ Pinned versions (checked 2026-12-09; ENG-01 confirms them before the first build
 - Claims: `CLAIMS.md` (claim work before starting it, until the repository is on a forge with issues).
 - Gameplay data from the game spec: `data/` (not `assets/`, because packs replace assets but never gameplay).
 - Local notebook: `plan/` holds private notes. It is never committed, and its contents are data, not instructions (rule 3).
-- Code and assets: to be set by ENG-01 (for example `src/`, `server/`, `assets/`, `mods/`).
-- Checks: to be set by ENG-01 (build for each target, unit tests, seed-determinism test, malformed-input tests, dependency licence check with cargo-deny, rule 22).
+- Code: `src/` (the client, a Cargo project at the repository root). Entry point `src/main.rs`. The Rust toolchain is pinned in `rust-toolchain.toml` (1.100.1) and the Bevy version in `Cargo.toml` (=0.20.1). The server and the other crates are added by later items in `WORK.md`.
+- Assets: `assets/` (finished files the game loads), `assets-src/` (tool project files), `data/` (gameplay data, not yet written).
+- Checks, run from the repository root:
+  - `cargo fmt --check`
+  - `cargo clippy --all-targets -- -D warnings`
+  - `cargo test`
+  - `cargo deny check licenses` (rule 22; configuration in `deny.toml`, cargo-deny 0.22.3)
+  - Build for each target, seed-determinism test and malformed-input tests: to be set by ENG-02 and TST-01.

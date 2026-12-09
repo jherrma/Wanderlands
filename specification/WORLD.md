@@ -2,6 +2,12 @@
 
 This file states how worlds are made, saved and loaded, and how time passes in them.
 
+## Scale
+
+- One block is a cube of one metre by one metre by one metre. This is the foundation of the world's scale.
+- Every other size in the game is stated in metres or as a multiple of one block. This includes the player's size, the size of creatures and items, distances, and the size of the area the player sees.
+- Distances in the world, such as those counted in the world statistics (`STATS.md`), are measured on this scale.
+
 ## Seeds and generation
 
 - Every world has a seed.
