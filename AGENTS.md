@@ -112,6 +112,11 @@ Rules 39 to 41 above still apply. Rules 50 to 57 add to them. They follow publis
 57. Tests are deterministic: no sleeps, no wall-clock time, no state shared between tests, no network. A golden file changes only with a reviewed baseline.
 58. Issues describe only the state the game must reach and the outcome a player sees, plus the game mechanics it must have. An issue MUST NOT contain implementation details: no crate, library or engine names, no engine system, component or resource names, no file paths or file formats, no function or type names, no tool or command names beyond a required check, and no step-by-step coding instructions. Acceptance checks are phrased as observable outcomes. How a state is reached is the implementer's choice, within the specification in `specification/` and `game-mechanics/`.
 
+## Reviews and merging
+
+59. Every change reaches `main` through a pull request; nobody pushes to `main` directly. A pull request MUST NOT merge without an approving review from someone other than its author, the operator's own pull requests included. A new commit after an approval needs a new approval.
+60. The author merges once the pull request is approved and its checks pass. An agent approves or merges only when its operator asks it to (rule 4).
+
 ## This repository
 
 The engine is Bevy (Rust), rule 25. The project layout, code paths and checks are filled in here as ENG-01 sets them up.
