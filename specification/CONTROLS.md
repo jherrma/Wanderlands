@@ -14,7 +14,7 @@ This file states the controls of the player and the block highlight, as goals. T
 - While flying, space makes the player rise and control makes the player sink.
 - The player cannot step up a one-block rise by walking; the player must jump. The exception is stairs, which the player can walk up. Stairs are not yet a block of the MVP list; they are an open question in `BLOCKS.md`.
 - Holding shift keeps the player from walking off an edge.
-- The player cannot jump over a fence: its collision is too high (`BLOCKS.md`).
+- The player cannot jump over a fence, or over a closed fence gate: their collision is too high (`BLOCKS.md`).
 - Control makes the player duck (crouch), except while flying, when it makes the player sink.
 - The same input gives the same movement on every platform (`PLATFORMS.md`, `PLAYER.md`).
 
@@ -55,4 +55,5 @@ This file states the controls of the player and the block highlight, as goals. T
 - Operator answers, 2026-12-09 (third round): space rises and control sinks while flying; there is no separate use button, the right mouse button places, feeds, tames, makes a wolf sit and uses things; a creature pointed at is highlighted like a block; the player cannot jump over fences; Save and quit is in the pause menu.
 - Operator answers, 2026-12-09 (fourth round): Save and quit returns to the main menu; right-clicking a sitting wolf again makes it stand up; the right mouse button throws the fishing rod into the water and the left mouse button pulls it back in; fence gates exist (opening one with the right mouse button follows from the one use action above).
 - Operator answer, 2026-12-09 (fifth round): the fishing rod can be cast anywhere; its hook works only in water.
+- Operator answer, 2026-12-09 (sixth round): a closed fence gate cannot be jumped over, like a fence.
 - Spec writer's own design, inspired by the reference game; no reference material was read or copied.

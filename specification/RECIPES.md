@@ -54,7 +54,8 @@ Every pickaxe, shovel, axe, hoe and sword is made at the workbench; none of them
 
 ### Fence gate
 
-- The fence gate is crafted (`BLOCKS.md`, `ITEMS.md`). It is made of wood, so it burns as fuel (see The furnace below). There is one fence gate, whatever wood it is made from. Its inputs, the grid it needs, the arrangement, and how many fence gates one recipe gives are open questions below; the amounts are open numbers in `GAME-SPEC.md` (Recipes: fishing rod, fence and fence gate).
+- The fence gate is crafted (`BLOCKS.md`, `ITEMS.md`). It is made of wood, so it burns as fuel (see The furnace below). There is one fence gate, whatever wood it is made from.
+- Its recipe follows the reference game's fence gate recipe: it is made from sticks and planks of any tree type at the workbench, in that recipe's fixed arrangement. The planks may be of any tree type and may be mixed; the result is always the same fence gate. The arrangement, and how many sticks, planks and fence gates the recipe takes and gives, are in `GAME-SPEC.md` (Recipes: fishing rod, fence and fence gate), to be confirmed.
 
 ### Scissors
 
@@ -131,7 +132,6 @@ Station cooking, hand-mixed dishes beyond dough, preserving, compost and soil re
 - In which arrangement do the two iron ingots of the scissors lie in the inventory grid?
 - In which arrangement do the planks and wool of the bed lie, and how many of each are needed?
 - In which grid is the fishing rod made, in which arrangement, and how many sticks and string does it take?
-- From which inputs is the fence gate made, in which grid and arrangement, and how many does one recipe give? (Amounts for `GAME-SPEC.md`.)
 
 ## Sources
 
@@ -144,5 +144,6 @@ Station cooking, hand-mixed dishes beyond dough, preserving, compost and soil re
 - Operator answers, 2026-12-09 (third round): scissors from two iron ingots in the 2 by 2 grid; dough (given as the bread recipe) from three wheat in a row and a bucket of water at the workbench in the 3 by 3 grid; bonemeal from a single bone in any grid; the bed burns as fuel; the fishing rod from sticks and string; the fence from sticks and planks at the workbench; the furnace cooks raw beef, raw pork and raw chicken and boils eggs.
 - Operator answers, 2026-12-09 (fourth round): three wheat in a row and a bucket of water give dough, confirmed; raw mutton and fish are cooked in the furnace; the fishing rod, fences and fence gates burn as fuel; fence gates exist (their recipe is not yet given).
 - Operator answers, 2026-12-09 (fifth round): the fence is made from sticks and planks like the reference game's fence recipe; there is one fence and one fence gate, whatever the wood; a raw egg in the furnace becomes a boiled egg.
+- Operator answer, 2026-12-09 (sixth round): the fence gate's inputs and arrangement are like the fence gate recipe in Minecraft (the Minecraft-style recipe); the amounts are in `GAME-SPEC.md`, to be confirmed.
 - The furnace recipe (cobblestone, at the workbench), and the bucket materials (planks for the wood bucket, iron ingots for the iron bucket): spec writer's choice.
 - Spec writer's own design, inspired by the reference game; no reference material was read or copied.

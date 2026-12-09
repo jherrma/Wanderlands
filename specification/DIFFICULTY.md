@@ -42,6 +42,7 @@ Creatures are part of the MVP (`MOBS.md`). How damage works is the damage rule i
 - A harder level never has fewer hostile creatures than an easier one, and its hostile creatures never deal less damage to the player.
 - Difficulty does not change friendly creatures, and it does not change the damage the player deals to any creature (`MOBS.md`, `TOOLS-AND-WEAPONS.md`).
 - Wolves, the neutral creatures, appear on every level, peaceful included, and a wolf that the player hurts fights back on every level, peaceful included (`MOBS.md`).
+- Difficulty does not change how hard a wolf bites (`MOBS.md`).
 
 ## Numbers
 
@@ -60,4 +61,5 @@ Creatures are part of the MVP (`MOBS.md`). How damage works is the damage rule i
 - Operator answers, 2026-12-09 (open questions): the player can change the difficulty at any time in the settings; on peaceful hunger does not fall; difficulty does not change damage from falls or drowning; in creative mode hostile creatures appear by difficulty but cannot hurt the player.
 - Operator answer, 2026-12-09 (third round): wolves appear on peaceful.
 - Operator answers, 2026-12-09 (fourth round): hostile creatures, the archer included, appear when the light level falls below a value, on easy or higher; a hurt wolf fights back on peaceful.
+- Operator answer, 2026-12-09 (sixth round): the difficulty does not change how hard a wolf bites.
 - The order of levels, the peaceful rules and the starvation rules: spec writer's own design, inspired by the reference game; no reference material was read or copied.

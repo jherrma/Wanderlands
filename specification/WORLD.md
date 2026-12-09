@@ -15,6 +15,7 @@ This file states how worlds are made, saved and loaded, which terrain features t
 - Players can start a new world from a chosen seed or a random one, and choose its game mode and difficulty (`GAME-MODES.md`, `DIFFICULTY.md`).
 - The player can see the seed of their world, so they can share it.
 - Biomes are part of generation and follow the same rules (`BIOMES.md`).
+- Creatures are not decided by the seed, even those placed when new land is made. Where creatures appear and how many appear are not linked to the seed, so the same seed need not give the same creatures (`MOBS.md`).
 
 ## Terrain
 
@@ -69,4 +70,5 @@ Day and night are part of the MVP.
 - Operator answer, 2026-12-09 (second round): auto-save every few minutes can be set in the settings.
 - Operator answer, 2026-12-09 (fourth round): hostile creatures appear when the light level falls below a value.
 - Operator answer, 2026-12-09 (fifth round): arrows that were shot are not part of a saved game.
+- Operator answer, 2026-12-09 (sixth round): creatures need not spawn the same for the same seed; where and how many appear are not linked to the seed.
 - Terrain, day and night: spec writer's own design, inspired by the reference game; no reference material was read or copied.

@@ -47,9 +47,12 @@ Fence, to be confirmed (operator answer, fifth round: the fence recipe follows t
 - One recipe gives 3 fences. Not a power of two: the operator chose to follow the reference game's fence recipe.
 - There is one fence item and one fence gate item, whatever the wood.
 
+Fence gate, to be confirmed (operator answer, sixth round: the fence gate's inputs and arrangement are like the fence gate recipe in Minecraft; `specification/RECIPES.md`):
+- The fence gate is made at the workbench, in the 3 by 3 grid, from 4 sticks and 2 planks: two rows of stick, plank, stick, with the planks in the middle column. The planks may be of any tree type and may be mixed.
+- How many fence gates one recipe gives: to be confirmed by the operator (the reference game's recipe gives 1).
+
 Open numbers, not yet decided (`specification/RECIPES.md`):
 - How many sticks and how much string the fishing rod takes.
-- The fence gate's inputs (an open question in `specification/RECIPES.md`), how many of each it takes, its grid, and how many fence gates one recipe gives.
 
 ## Breaking times
 
@@ -89,6 +92,7 @@ Open questions:
 ## Blocks: shapes
 
 - The fence's collision is 1.5 blocks high; its model is 1 block high (operator answer, third round; `specification/BLOCKS.md`). Not a power of two: the operator chose it so that a fence cannot be jumped over.
+- Open number, not yet decided: how high a closed fence gate's collision reaches. It cannot be jumped over, like a fence (operator answer, sixth round; `specification/BLOCKS.md`); whether it is the fence's 1.5 blocks is not yet decided.
 - The bed's footprint is 2 by 1 squares; its model is 0.5 blocks high, and its collision fills the full block height of 1 (operator answer, third round; `specification/BLOCKS.md`).
 
 ## Trees: leaves and saplings
@@ -126,7 +130,7 @@ Open numbers, not yet decided (`specification/MOBS.md`):
 - How often new friendly creatures appear in the world.
 - How near a friendly creature must be to follow a player who holds wheat, and how long a creature that has bred waits before it can breed again.
 - How many bones it takes to tame a wolf, or the chance that one bone tames it.
-- The health of the wolf and the damage of its bite.
+- The health of the wolf and the damage of its bite. The bite is one value on every difficulty (operator answer, sixth round; `specification/MOBS.md`).
 - How often the hostile creatures (the gloomer, the murkling and the archer) drop bones, and how many.
 - How much raw beef, raw pork and raw chicken the cow, the pig and the chicken drop, how much wool a sheep gives, killed or with scissors, and how much raw mutton a killed sheep drops.
 - How many fish items a killed fish creature drops.
@@ -149,6 +153,10 @@ Open numbers, not yet decided (`specification/ITEMS.md`):
 ## Recipes: bonemeal
 
 - One bone gives 1 bonemeal, in any grid (operator answer, third round; `specification/RECIPES.md`).
+
+## World names
+
+- A new world's default name is a random string of 8 characters (2 to the power of 3). Each character is one of a to z, A to Z or 0 to 9 (operator answer, sixth round; `specification/MENUS.md`). The player can keep it or change it.
 
 ## Saving
 
