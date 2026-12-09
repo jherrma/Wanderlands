@@ -33,6 +33,7 @@ Read the files in this order. Each file builds on the ones before it.
 17. `GRAPHICS.md`: graphics settings, from an old low-end computer to a top-end graphics card.
 18. `ACCOUNTS.md`: no login in the first release, and personal data if login comes later.
 19. `LANGUAGE.md`: English in the first release, and readiness for more languages.
+20. `STATS.md`: world statistics, such as distance travelled, blocks mined, creatures killed, hours played and area generated.
 
 ## When a file is missing or silent
 
