@@ -42,9 +42,13 @@ Operator answers, third round (`specification/RECIPES.md`):
 
 ## Recipes: fishing rod, fence and fence gate
 
+Fence, to be confirmed (operator answer, fifth round: the fence recipe follows the reference game's fence recipe; `specification/RECIPES.md`):
+- The fence is made at the workbench, in the 3 by 3 grid, from 4 planks and 2 sticks: two rows of plank, stick, plank, with the sticks in the middle column. The planks may be of any tree type and may be mixed.
+- One recipe gives 3 fences. Not a power of two: the operator chose to follow the reference game's fence recipe.
+- There is one fence item and one fence gate item, whatever the wood.
+
 Open numbers, not yet decided (`specification/RECIPES.md`):
 - How many sticks and how much string the fishing rod takes.
-- How many sticks and planks the fence recipe takes, and how many fences it gives.
 - The fence gate's inputs (an open question in `specification/RECIPES.md`), how many of each it takes, its grid, and how many fence gates one recipe gives.
 
 ## Breaking times
@@ -110,7 +114,7 @@ Open numbers, not yet decided (`specification/TOOLS-AND-WEAPONS.md`):
 
 Open numbers, not yet decided (`specification/FOOD-AND-HUNGER.md`):
 - How much raw beef, raw pork, raw chicken, raw mutton, cooked beef, cooked pork, cooked chicken, cooked mutton, fish, cooked fish, the boiled egg, potatoes, carrots and bread each fill the hunger bar. Each raw meat fills far less than its cooked form.
-- The chance that eating raw pork, raw chicken or raw fish poisons the player (`specification/FOOD-AND-HUNGER.md`). Raw beef never poisons; whether raw mutton can is an open question there.
+- The chance that eating raw pork, raw chicken, raw mutton or raw fish poisons the player (`specification/FOOD-AND-HUNGER.md`). Raw beef never poisons.
 - How much damage poisoning does, and after how long it wears off (`specification/FOOD-AND-HUNGER.md`).
 - How much hunger healing uses up for each step of health regained.
 - The level of the hunger bar below which the player cannot run.
@@ -125,6 +129,7 @@ Open numbers, not yet decided (`specification/MOBS.md`):
 - The health of the wolf and the damage of its bite.
 - How often the hostile creatures (the gloomer, the murkling and the archer) drop bones, and how many.
 - How much raw beef, raw pork and raw chicken the cow, the pig and the chicken drop, how much wool a sheep gives, killed or with scissors, and how much raw mutton a killed sheep drops.
+- How many fish items a killed fish creature drops.
 - How many of the creatures that appear in the wild are young.
 - The light level below which hostile creatures, the archer included, appear (`specification/MOBS.md`, `specification/BLOCKS.md`).
 - How long a sheep's wool takes to grow back after it is taken with scissors.
@@ -132,11 +137,14 @@ Open numbers, not yet decided (`specification/MOBS.md`):
 - How long a young creature takes to grow up.
 - How far the archer shoots, how much its arrow hurts at each difficulty, its health, and how often it drops string and bones, and how many.
 - How fast a creature's health comes back, and how long a creature's air lasts under water.
+- How long a hostile creature in daylight in the open takes to fade, and how much the moment each one fades varies, so that they fade one after another and not all at once.
+- How long an arrow that the archer shot stays in the world before it disappears, if the player does not pick it up.
 
 ## Fishing
 
 Open numbers, not yet decided (`specification/ITEMS.md`):
-- The chance that a fish pulls at a thrown fishing rod, and the wait time before it does. The catch is luck only.
+- The chance that a fish bites while the hook lies in water, and the range within which the random wait before the bite falls.
+- The length of the catch window after a fish bites, within which the player must pull the rod in to catch it.
 
 ## Recipes: bonemeal
 

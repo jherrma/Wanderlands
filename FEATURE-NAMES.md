@@ -59,11 +59,11 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - wool (plain word; from sheep; origin: reference)
 - scissors (plain word; the iron tool that takes wool from a sheep; origin: reference)
 - bed (plain word; a block that sets the player's spawn point; origin: reference)
-- fence (plain word; a block made from sticks and planks that neither the player nor creatures can jump over; a fence next to another fence joins to it; origin: reference)
-- fence gate (plain words; a gate in a fence that the player opens and walks through; origin: reference)
+- fence (plain word; a block made from sticks and planks that neither the player nor creatures can jump over; a fence joins to other fences, other blocks and walls next to it; one fence whatever the wood; origin: reference)
+- fence gate (plain words; a gate in a fence that the player opens and walks through; no creature passes a closed one; one fence gate whatever the wood; origin: reference)
 - fishing rod (plain words; the tool, made from sticks and string, that catches fish; it does not wear out; origin: reference)
 - string (plain word; dropped by the archer; used for the fishing rod; origin: reference)
-- arrow (plain word; the item the archer shoots at the player, which the player can pick up; origin: reference)
+- arrow (plain word; the item the archer shoots at the player; it stays in the world, the player can pick it up, and it disappears after some time if not picked up; origin: reference)
 - spawn point (where the player appears in a new world and returns after death)
 - item list (the panel next to the inventory that lists every item of the game)
 - wood, stone, copper, iron, gold and diamond (tool materials, as in "iron pickaxe")
@@ -86,7 +86,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - Continue, New world, Saved worlds, Quit: the main menu buttons. Continue continues the last played world; New world takes its place when no world has been played or the last played world was deleted; Saved worlds opens the world list (the label is the spec writer's choice).
 - in-game menu (also called the pause menu): the menu that Escape opens during play.
 - Resume, Save, Save and quit, Settings: the in-game menu actions. Save and quit returns to the main menu.
-- world list: the submenu that lists the saved worlds with their names and seeds.
+- world list: the submenu that lists the saved worlds with their names and seeds; the player deletes worlds and starts a new world there.
 - auto-save: the setting that saves the world every few minutes.
 
 ## Game modes and difficulty (MVP, plain words)
@@ -116,11 +116,11 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - raw beef, raw pork, raw chicken (plain words; dropped by the cow, the pig and the chicken; origin: reference)
 - mutton, raw mutton, cooked mutton (plain words; mutton is the sheep's meat, dropped raw by a killed sheep and cooked in the furnace; origin: reference; the reference game uses the same plain word, allowed under rule 20)
 - cooked beef, cooked pork, cooked chicken (plain words; the raw meats cooked in the furnace; origin: reference)
-- fish (as an item: plain word; the raw fish caught with the fishing rod, a food; not the fish creature of the sea; origin: reference)
+- fish (as an item: plain word; the raw fish caught with the fishing rod, and dropped by the fish creature, a food; origin: reference)
 - cooked fish (plain words; fish cooked in the furnace; a food; origin: reference)
 - egg (plain word; laid by chickens; a raw egg cannot be eaten; origin: reference)
 - boiled egg (plain words; an egg cooked in the furnace; a food; origin: reference)
-- poison, poisoned (plain words; what raw pork, raw chicken or raw fish can do to the player who eats it; it damages the player and wears off)
+- poison, poisoned (plain words; what raw pork, raw chicken, raw mutton or raw fish can do to the player who eats it; it damages the player, can kill a player whose health is too low, and wears off)
 - potatoes, carrots (MVP foods; listed above as crops)
 - bread (an MVP food; listed above under crafting)
 
@@ -137,12 +137,12 @@ Plain words for real animals, and our own invented names for creatures that do n
 - pig (origin: reference; plain word for a real animal; a friendly creature that drops raw pork)
 - chicken (origin: reference; plain word for a real animal; a friendly creature that drops raw chicken and lays eggs)
 - sheep (origin: reference; plain word for a real animal; a friendly creature that gives wool)
-- fish (origin: reference; plain word for a real animal; the one kind of fish creature in the sea; not the fish item caught with the fishing rod, listed under food)
+- fish (origin: reference; plain word for a real animal; the one kind of fish creature in the sea; killed, it drops the fish item, listed under food)
 - wolf (origin: reference; plain word for a real animal; the neutral creature, tamed with bones)
 - tame, tamed (plain words; a wolf given bones belongs to the player)
 - sit (plain word; a tamed wolf told to sit stays where it is)
 - breed (plain word; friendly creatures fed wheat, or fish fed wheat seeds, make a new young creature)
-- young creature (plain words; the smaller form of a friendly creature, which grows up over time, drops nothing and cannot breed; origin: reference)
+- young creature (plain words; the smaller, cuter form of a friendly creature, with a larger head for its body, which grows up over time, drops nothing and cannot breed; origin: reference)
 - deer, hare (removed from the MVP in the operator's third round of answers, replaced by the cow, the pig and the chicken; not in use)
 - gloomer (origin: original; invented name; a slow hostile creature of the night and the dark)
 - murkling (origin: original; invented name; a small, fast hostile creature of the underground dark)

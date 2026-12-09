@@ -38,11 +38,11 @@ This rule holds for every living thing in the MVP: the player and every creature
 - **Health.** Every living thing has health, up to a maximum for its kind. The player's maximum and each creature's maximum are data in `GAME-SPEC.md`.
 - **Damage.** Damage is an amount that lowers health. Health never goes below zero.
 - **Sources of damage.** In the MVP, damage comes from:
-  - a hit: the player hitting a creature, a hostile creature or a wolf the player hurt hitting the player, an archer's arrow hitting the player, a tamed wolf hitting a creature that attacked its player, or a hostile creature fighting back against a tamed wolf that attacked it (`MOBS.md`);
+  - a hit: the player hitting a creature, a hostile creature or a wolf the player hurt hitting the player, an archer's arrow hitting the player, a tamed wolf hitting a creature that attacked its player or that its player attacks, or a hostile creature fighting back against a tamed wolf that attacked it (`MOBS.md`);
   - a fall from a height: the higher the fall, the more damage; a fall into water deep enough hurts less or not at all (`FLUIDS.md`);
   - running out of air under water, for the player and for creatures (`FLUIDS.md`, `MOBS.md`);
   - starving, for the player only (`FOOD-AND-HUNGER.md`);
-  - poisoning, for the player only, until it wears off (`FOOD-AND-HUNGER.md`).
+  - poisoning, for the player only, until it wears off; it can kill a player whose health is too low (`FOOD-AND-HUNGER.md`).
 - **How much a hit deals.** A hit deals the damage of what struck it. For the player that is the item in hand: the hand, any item, a tool or a sword. The damage depends on that item's kind (sword, axe, other tool, or any other item) and on its material. For a creature it is the attack of its kind (`MOBS.md`); for the archer, that is the arrow it shot. Every amount is data in `GAME-SPEC.md`.
 - **Difficulty.** Difficulty changes only the damage the player takes from hostile creatures and from starving (`DIFFICULTY.md`). It does not change damage from falls or from running out of air. It never changes the damage the player deals to a creature. A harder level never makes the player take less damage than an easier one.
 - **Nothing reduces damage in the MVP.** The MVP has no armour and no other protection (see below).
@@ -84,5 +84,6 @@ Armour and other protection that reduces damage are in `proposals/ARMOUR.md`. We
 - Operator answers, 2026-12-09 (second round): a creature's health comes back over time; creatures can drown; wolves fight back when hurt; scissors from iron ingots take wool from a sheep.
 - Operator answers, 2026-12-09 (third round): a hostile archer shoots arrows at the player; a tamed wolf attacks whatever attacks its player; the fishing rod catches fish.
 - Operator answers, 2026-12-09 (fourth round): the fishing rod does not wear out and burns as fuel; poisoning damages the player and wears off after some time.
+- Operator answers, 2026-12-09 (fifth round): a wolf's bite damages the player; a tamed wolf helps the player fight; poisoning can kill the player if health is too low.
 - The former proposal `proposals/TOOLS-AND-WEAPONS.md` (removed; its goals on tools, wear and weapons are restated here, and its inventory goals in `ITEMS.md`).
 - The sword, the sword tiers and the damage rule: spec writer's own design, inspired by the reference game; no reference material was read or copied.

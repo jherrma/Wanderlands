@@ -42,10 +42,12 @@ This file states how the main menu and the other menus look and behave, as goal 
 
 - The world list shows every saved world with its name and its seed, so the player can share the seed (`WORLD.md`).
 - The player reaches it from the main menu with **Saved worlds**.
+- The player can delete a world in the world list.
+- The world list offers **New world**, which opens the new world screen. So while the main menu shows **Continue** instead of **New world**, the player starts a new world from the world list.
 
 ## Starting and leaving play
 
-- **New world** opens the new world screen, a submenu. There the player chooses a name and a seed, or leaves the seed random, and then starts the world.
+- **New world**, in the main menu or in the world list, opens the new world screen, a submenu. There the player chooses a name and a seed, or leaves the seed random, and then starts the world.
 - **Continue** opens the last played world, where the player left it.
 - **Save and quit**, in the in-game menu, returns to the main menu (see The in-game menu).
 - **Quit** closes the game after a short confirmation, so a click by mistake does not lose the player's place.
@@ -55,8 +57,8 @@ This file states how the main menu and the other menus look and behave, as goal 
 
 - Does the example world show a day and night cycle, or one fixed time of day?
 - Which settings, besides the difficulty, the keys and the auto-save, does the settings submenu offer in the MVP? Graphics settings are a proposal (`proposals/GRAPHICS.md`).
-- When a last played world exists, the main menu shows **Continue** instead of **New world**. Where does the player then start a new world: from the world list, or elsewhere?
-- How does the player delete a world, and can a world be opened from the world list?
+- Can a world be opened from the world list?
+- Does deleting a world ask the player to confirm first?
 
 ## Sources
 
@@ -65,4 +67,5 @@ This file states how the main menu and the other menus look and behave, as goal 
 - Operator answers, 2026-12-09 (second round): the example world is always the same; the pause menu offers Save and quit; auto-save every few minutes can be set in the settings; the keys can be changed in the settings; the seed is shown in the world list.
 - Operator answers, 2026-12-09 (third round): Save and quit goes into the pause menu; auto-save can be turned off; no world list from the pause menu for now.
 - Operator answers, 2026-12-09 (fourth round): Save and quit returns to the main menu; the main menu's first button continues the last played world, and is replaced by a new world button when no world has been played or the last played world was deleted; below it, a button to browse the saved worlds. The label **Saved worlds** is the spec writer's choice.
+- Operator answers, 2026-12-09 (fifth round): worlds can be deleted in the world list; while **Continue** is shown, the player opens the world list and creates a new world from there.
 - Spec writer's own design; no reference material was read or copied.

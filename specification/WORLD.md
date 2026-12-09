@@ -42,7 +42,7 @@ This file states how worlds are made, saved and loaded, which terrain features t
 
 ## Saves
 
-- Saved worlds load back exactly as they were saved: blocks, items, the player, time of day and settings.
+- Saved worlds load back exactly as they were saved: blocks, items, the player, time of day and settings. Hostile creatures and the arrows the archer shot are not saved (`MOBS.md`).
 - A damaged save is reported to the player and never crashes the game.
 - The player saves the world from the in-game menu, with **Save** or **Save and quit** (`MENUS.md`).
 - The game can also save the world automatically every few minutes. The player sets how often in the settings (`MENUS.md`); the choices are open numbers in `GAME-SPEC.md`.
@@ -68,4 +68,5 @@ Day and night are part of the MVP.
 - Operator answer, 2026-12-09: there is a sun and a moon, and a day and night cycle, in the MVP.
 - Operator answer, 2026-12-09 (second round): auto-save every few minutes can be set in the settings.
 - Operator answer, 2026-12-09 (fourth round): hostile creatures appear when the light level falls below a value.
+- Operator answer, 2026-12-09 (fifth round): arrows that were shot are not part of a saved game.
 - Terrain, day and night: spec writer's own design, inspired by the reference game; no reference material was read or copied.

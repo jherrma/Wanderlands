@@ -23,8 +23,8 @@ This file states the controls of the player and the block highlight, as goals. T
 - The left mouse button breaks the block the player points at (`PLAYER.md`).
 - The left mouse button on a creature hits it. Every click is a hit (`TOOLS-AND-WEAPONS.md`).
 - The right mouse button places a block against the block the player points at (`PLAYER.md`).
-- The right mouse button is also the one action for using things. There is no separate use button. With the right mouse button the player places blocks, eats the food in hand (`FOOD-AND-HUNGER.md`), uses a block such as the workbench, the furnace, the bed or a fence gate (`BLOCKS.md`), applies bonemeal to a sapling or a crop (`ITEMS.md`), throws the fishing rod into the water (`ITEMS.md`), and, pointing at a creature, feeds it wheat or wheat seeds, gives a wolf bones, makes a tamed wolf sit, makes a sitting wolf stand up again, or takes a sheep's wool with scissors (`MOBS.md`).
-- While the fishing rod is in the water, the left mouse button pulls it back in (`ITEMS.md`).
+- The right mouse button is also the one action for using things. There is no separate use button. With the right mouse button the player places blocks, eats the food in hand (`FOOD-AND-HUNGER.md`), uses a block such as the workbench, the furnace, the bed or a fence gate (`BLOCKS.md`), applies bonemeal to a sapling or a crop (`ITEMS.md`), casts the line of the fishing rod, anywhere (`ITEMS.md`), and, pointing at a creature, feeds it wheat or wheat seeds, gives a wolf bones, makes a tamed wolf sit, makes a sitting wolf stand up again, or takes a sheep's wool with scissors (`MOBS.md`).
+- While the line of the fishing rod is cast, the left mouse button pulls it back in (`ITEMS.md`).
 
 ## Inventory and menu
 
@@ -54,4 +54,5 @@ This file states the controls of the player and the block highlight, as goals. T
 - Operator answers, 2026-12-09 (second round): the same controls on every platform for now; double W runs; double space starts and stops flying in creative mode; the keys can be changed in the settings; the pause menu offers Save and quit.
 - Operator answers, 2026-12-09 (third round): space rises and control sinks while flying; there is no separate use button, the right mouse button places, feeds, tames, makes a wolf sit and uses things; a creature pointed at is highlighted like a block; the player cannot jump over fences; Save and quit is in the pause menu.
 - Operator answers, 2026-12-09 (fourth round): Save and quit returns to the main menu; right-clicking a sitting wolf again makes it stand up; the right mouse button throws the fishing rod into the water and the left mouse button pulls it back in; fence gates exist (opening one with the right mouse button follows from the one use action above).
+- Operator answer, 2026-12-09 (fifth round): the fishing rod can be cast anywhere; its hook works only in water.
 - Spec writer's own design, inspired by the reference game; no reference material was read or copied.
