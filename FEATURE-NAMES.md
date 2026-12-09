@@ -25,7 +25,8 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - diamond ore
 - log (a description of the trunk block of a tree, not a name shown to the player; the player sees it as oak wood, birch wood, beech wood or pine wood)
 - oak wood, oak planks
-- leaves
+- leaves (a description of the leaf blocks of every tree type; the player sees them named for their tree)
+- oak leaves
 - oak sapling (saplings are named for their tree: oak sapling, birch sapling, beech sapling, pine sapling)
 - cobblestone (plain word for stone broken by a pickaxe; it is a real-world word for rounded paving stones, and also the reference game's name, which the operator chose; allowed as a plain word under rule 20)
 - oak (a description of the tree type, not a name shown to the player; trees have no shown names)
@@ -46,7 +47,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - charcoal (plain word; made by burning a log in the furnace; a fuel and a torch ingredient; origin: reference)
 - torch
 - stairs (a block the player can walk up without jumping)
-- wooden stairs, stone stairs (plain words; the MVP stairs, blocks and items of the same name; wooden stairs from planks, stone stairs from cobblestone; origin: reference)
+- wooden stairs, stone stairs (plain words; the MVP stairs, blocks and items of the same name; wooden stairs from planks, one kind per tree type, stone stairs from cobblestone; origin: reference; the shown name of each tree type's wooden stairs is an open question in `specification/BLOCKS.md`)
 - crosshair (the small cross at the centre of the screen)
 - pickaxe
 - shovel
@@ -89,6 +90,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - Resume, Save, Save and quit, Settings: the in-game menu actions. Save and quit returns to the main menu.
 - world list: the submenu that lists the saved worlds with their names and seeds; the player deletes worlds and starts a new world there.
 - auto-save: the setting that saves the world every few minutes.
+- simulation distance: the setting for how far from the player the world keeps working, such as a burning furnace.
 
 ## Game modes and difficulty (MVP, plain words)
 

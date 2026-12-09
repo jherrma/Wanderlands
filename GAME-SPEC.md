@@ -35,7 +35,9 @@ Open questions:
 
 ## Recipes: grids and counts
 
-The recipes of `specification/RECIPES.md`, as data. A pattern is written row by row from the top, rows separated by "/", one letter per slot, "." for an empty slot. Letters: P planks (any tree type, may be mixed), S stick, C cobblestone, M the tool material, I iron ingot, W wool, T string, K coal or charcoal.
+The recipes of `specification/RECIPES.md`, as data. A pattern is written row by row from the top, rows separated by "/", one letter per slot, "." for an empty slot. Letters: P planks (any tree type, may be mixed, except where a row says otherwise), S stick, C cobblestone, M the tool material, I iron ingot, W wool, T string, K coal or charcoal.
+
+Mirrored patterns are accepted: every pattern below also works mirrored left to right, and gives the same output (`specification/RECIPES.md`). For example the axe and the hoe work with the material on the right, and the stairs rise the other way.
 
 Status: "operator" means confirmed by the operator. "Reference" means the grid and count follow the reference game's recipe, from public wiki research. "Open" means not yet decided. Where a row differs from the reference game, the row says so.
 
@@ -51,27 +53,24 @@ Status: "operator" means confirmed by the operator. "Reference" means the grid a
 | Shovel | 3 by 3 | .M. / .S. / .S. (1 material, 2 sticks) | 1 shovel | reference |
 | Hoe | 3 by 3 | MM. / .S. / .S. (2 material, 2 sticks) | 1 hoe | reference |
 | Sword | 3 by 3 | .M. / .M. / .S. (2 material, 1 stick) | 1 sword | reference |
-| Wooden stairs | 3 by 3 | P.. / PP. / PPP (6 planks) | 4 wooden stairs | reference |
+| Wooden stairs | 3 by 3 | P.. / PP. / PPP (6 planks of one tree type) | 4 wooden stairs of that tree type | reference; one wooden stairs item per tree type: operator |
 | Stone stairs | 3 by 3 | C.. / CC. / CCC (6 cobblestone) | 4 stone stairs | reference |
 | Fishing rod | 3 by 3 | ..S / .ST / S.T (3 sticks, 2 string) | 1 fishing rod | reference |
 | Scissors | 2 by 2 | .I / I. (2 iron ingots) | 1 scissors | operator (2 ingots); arrangement reference |
 | Iron bucket | 3 by 3 | I.I / .I. / ... (3 iron ingots) | 1 iron bucket | reference |
-| Wood bucket | 3 by 3 | open: the reference game has no such recipe | open | open |
+| Wood bucket | 3 by 3 | P.P / .P. / ... (3 planks, the same arrangement as the iron bucket) | 1 wood bucket | operator; the reference game has no such recipe |
 | Fence | 3 by 3 | PSP / PSP (4 planks, 2 sticks) | 3 fences | operator |
 | Fence gate | 3 by 3 | SPS / SPS (4 sticks, 2 planks) | 1 fence gate | operator |
 | Bed | 3 by 3 | ... / WWW / PPP (3 white wool, 3 planks) | 1 bed | reference |
 | Bonemeal | any grid | 1 bone, in any slot | 1 bonemeal | operator; differs from the reference game, where one bone gives 3 |
-| Dough | 3 by 3 | 3 wheat side by side in one row, and 1 bucket of water in any other slot; the bucket is left empty | dough (count open) | operator; differs from the reference game, where 3 wheat give bread directly |
-| Bread | furnace | 1 dough | bread (count open) | operator; differs from the reference game, as for dough |
+| Dough | 3 by 3 | 3 wheat side by side in one row, and 1 bucket of water in any other slot; the bucket is left empty | 3 dough | operator; differs from the reference game, where 3 wheat give bread directly |
+| Bread | furnace | 1 dough | 1 bread | operator; differs from the reference game, as for dough |
 | Tilled dirt | none | no recipe: a hoe turns dirt or a grass block into tilled dirt | | operator |
 
-Tool materials (M): wood is planks of any tree type, which may be mixed; stone is cobblestone; copper is copper ingot; iron is iron ingot; gold is gold ingot; diamond is diamond. The same pattern and counts hold for every material. The copper rows are to confirm: the research did not cover copper tools, and copper uses the same pattern and counts as the other materials until confirmed.
+Tool materials (M): wood is planks of any tree type, which may be mixed; stone is cobblestone; copper is copper ingot; iron is iron ingot; gold is gold ingot; diamond is diamond. The same pattern and counts hold for every material. Copper tools use the same pattern and counts as iron tools, with copper ingots in place of iron ingots; confirmed by the operator.
 
 Open questions:
-- Is there one wooden stairs item per tree type, like planks, or one wooden stairs item made from planks of any tree type?
-- Are mirrored patterns accepted, for example the axe and the hoe with the material on the right, or the stairs facing the other way?
-- The wood bucket's pattern and count.
-- How much dough one dough recipe gives, and how much bread one dough gives.
+- Can the wooden stairs recipe take planks of different tree types mixed, and if so, which wooden stairs does it give (`specification/RECIPES.md`)?
 
 ## Breaking times
 
@@ -98,9 +97,10 @@ Time in seconds, with the hand and with the matching tool class of each material
 | Cobblestone | 10, no drop | 1.5 | 0.75 | 0.75 | 0.5 | 0.25 | 0.4 |
 | Coal ore, copper ore, iron ore | 15, no drop | 2.25 | 1.15 | 1.15 | 0.75 | 0.4 | 0.6 |
 | Gold ore, diamond ore | 15, no drop | 7.5, no drop | 3.75, no drop | 3.75, no drop | 0.75 | 0.4 | 0.6 |
+| Wooden stairs, stone stairs | open, gives its drop | open | open | open | open | open | open |
 | Bedrock, water | cannot be broken | | | | | | |
 
-Reading the table: the Wood to Diamond columns are the pickaxe, axe or shovel of that material for the block's class; a tool of another class (the hoe, the scissors and the sword included) takes the Hand time. The Copper column is the same as the Stone column. No cell is left empty except for bedrock and water, which are never broken. The table is for survival mode: in creative mode every breakable block breaks at once (`specification/GAME-MODES.md`).
+Reading the table: the Wood to Diamond columns are the pickaxe, axe or shovel of that material for the block's class; a tool of another class (the hoe, the scissors and the sword included) takes the Hand time. The Copper column is the same as the Stone column. No cell is left empty except for bedrock and water, which are never broken. The stairs row is open: stairs give their drop to the hand and to every tool, stone stairs included (`specification/BLOCKS.md`), but their hardness, and so their times and which tool class is faster on them, are not yet decided. The table is for survival mode: in creative mode every breakable block breaks at once (`specification/GAME-MODES.md`).
 
 Open questions:
 - Does rounding up to 0.05 second match the game's tick rate, which is not yet decided?
@@ -180,16 +180,25 @@ Open numbers, not yet decided (`specification/MENUS.md`, `specification/WORLD.md
 ## Crops
 
 - Water wets tilled dirt up to 4 blocks away, as in the reference game. Confirmed by the operator.
+- A crop on dry tilled dirt does not grow. Confirmed by the operator.
+- High grass, when broken, drops 1 wheat seeds with a chance of 50 percent, and nothing otherwise. Confirmed by the operator.
+- A grown potato crop gives 3 to 4 potatoes, and a grown carrot crop 3 to 4 carrots. Confirmed by the operator. Not a power of two, because the operator chose the range.
 
 Open numbers, not yet decided (`specification/BLOCKS.md`):
-- The growth time of potatoes, carrots and wheat, and how much they give when harvested.
-- How many wheat seeds high grass gives when broken, and whether it gives them every time.
+- The growth time of potatoes, carrots and wheat.
+- How much wheat, and how many wheat seeds, a grown wheat crop gives when harvested.
+- The chance that a potato or carrot harvest gives 3 and the chance that it gives 4.
 
 ## Simulation distance
 
-The distance from the player within which a furnace keeps working while the player is away (`specification/BLOCKS.md`).
+The distance from the player within which a furnace keeps working while the player is away (`specification/BLOCKS.md`). The player sets it in the settings; it is a performance setting, like the view distance (`specification/MENUS.md`).
 
-- Open number, to be given by the operator: the simulation distance.
+- Open numbers, to be given by the operator: the simulation distances the player can choose, and the one a new player starts with.
+
+## Sleeping
+
+Open numbers, not yet decided (`specification/PLAYER.md`):
+- How long the screen takes to fade to black and back to colour when the player sleeps.
 
 ## Main menu: time of day
 

@@ -55,7 +55,7 @@ Day and night are part of the MVP.
 - Each world has a time of day that moves from day to night and back, in a repeating cycle.
 - The sky has a sun and a moon. The sun crosses the sky by day and the moon by night, so the player can tell the time of day by looking up.
 - Light in the open world follows the time of day: bright sunlight by day, dim moonlight by night (`BLOCKS.md`). The light of the moon is dim enough that hostile creatures appear in the open at night, where the light level falls low enough (`MOBS.md`).
-- Sleeping in a bed skips the night (`PLAYER.md`).
+- Sleeping in a bed is possible only at night, and skips to the next day (`PLAYER.md`). By day, a bed gives no sleep.
 - How long a day lasts is data in `GAME-SPEC.md`.
 
 ## Open questions

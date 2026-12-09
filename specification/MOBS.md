@@ -91,7 +91,7 @@ origin: reference (creatures of the dark that attack the player, one of them fro
 
 ## How creatures move
 
-- Creatures of the land walk on blocks. They are stopped by solid blocks, fall when nothing is below, and climb a one-block step, as the player does (`PLAYER.md`). They never pass through a solid block.
+- Creatures of the land walk on blocks. They are stopped by solid blocks, fall when nothing is below, and climb a one-block step, as the player does (`PLAYER.md`). They can climb stairs, as the player does (`BLOCKS.md`). They never pass through a solid block.
 - A fence is too high for any creature to jump over (`BLOCKS.md`), so the player can pen animals in with fences. No creature can pass through or jump over a closed fence gate, as with a fence (`BLOCKS.md`). Creatures can walk through an open fence gate.
 - Creatures find their way around blocks to where they want to go. When there is no way, they stay or wander instead of pushing against a wall.
 - Friendly creatures avoid walking off a high drop and avoid walking into water on their own.
