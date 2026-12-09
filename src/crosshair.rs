@@ -2,7 +2,7 @@
 //! is in the world (`specification/CONTROLS.md`, Block highlight and
 //! crosshair). Menus do not show it.
 
-use bevy::{prelude::*, window::PrimaryWindow};
+use bevy::prelude::*;
 
 use crate::AppState;
 
@@ -23,32 +23,43 @@ pub enum CrosshairBar {
     Vertical,
 }
 
-/// Where a crosshair bar sits on a screen of `screen` logical pixels: a
-/// rectangle in screen coordinates, origin at the top left.
-pub fn bar_rect(bar: CrosshairBar, screen: Vec2) -> Rect {
-    let size = match bar {
+/// The size of a crosshair bar, in logical pixels.
+pub fn bar_size(bar: CrosshairBar) -> Vec2 {
+    match bar {
         CrosshairBar::Horizontal => Vec2::new(BAR_LENGTH, BAR_THICKNESS),
         CrosshairBar::Vertical => Vec2::new(BAR_THICKNESS, BAR_LENGTH),
-    };
-    Rect::from_center_size(screen / 2.0, size)
+    }
 }
 
 pub struct CrosshairPlugin;
 
 impl Plugin for CrosshairPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(OnEnter(AppState::InGame), spawn_crosshair)
-            .add_systems(Update, place_crosshair.run_if(in_state(AppState::InGame)));
+        app.add_systems(OnEnter(AppState::InGame), spawn_crosshair);
     }
 }
 
+/// Spawns the two bars. Each starts at the middle of the screen and is pulled
+/// back by half its own size, so it is centred whatever the window size, the
+/// display scaling and the interface scale (`fonts`): no offset is in logical
+/// pixels of the window.
 fn spawn_crosshair(mut commands: Commands) {
     for bar in [CrosshairBar::Horizontal, CrosshairBar::Vertical] {
+        let size = bar_size(bar);
         commands.spawn((
             DespawnOnExit(AppState::InGame),
             bar,
             Node {
                 position_type: PositionType::Absolute,
+                left: percent(50),
+                top: percent(50),
+                width: px(size.x),
+                height: px(size.y),
+                margin: UiRect {
+                    left: px(-size.x / 2.0),
+                    top: px(-size.y / 2.0),
+                    ..default()
+                },
                 ..default()
             },
             BackgroundColor(CROSSHAIR_COLOUR),
@@ -56,97 +67,96 @@ fn spawn_crosshair(mut commands: Commands) {
     }
 }
 
-/// Keeps each bar at the centre of the primary window, whatever its size.
-fn place_crosshair(
-    window: Query<&Window, With<PrimaryWindow>>,
-    mut bars: Query<(&CrosshairBar, &mut Node)>,
-) {
-    let Ok(window) = window.single() else {
-        return;
-    };
-    for (bar, mut node) in &mut bars {
-        let rect = bar_rect(*bar, window.size());
-        let (left, top) = (px(rect.min.x), px(rect.min.y));
-        let (width, height) = (px(rect.width()), px(rect.height()));
-        // Write only on a change, so the UI is not laid out again every frame.
-        if node.left != left || node.top != top || node.width != width || node.height != height {
-            node.left = left;
-            node.top = top;
-            node.width = width;
-            node.height = height;
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bevy::{state::app::StatesPlugin, window::WindowResolution};
+    use crate::fonts::whole_pixel_ui_scale;
+    use bevy::state::app::StatesPlugin;
 
     const BARS: [CrosshairBar; 2] = [CrosshairBar::Horizontal, CrosshairBar::Vertical];
 
-    /// Window sizes from tiny to very large, square, wide, tall and odd.
-    fn screen_sizes() -> impl Iterator<Item = Vec2> {
-        let sides = [1.0, 33.0, 320.0, 641.0, 1280.0, 1920.0, 3841.0];
-        sides
-            .into_iter()
-            .flat_map(move |w| sides.into_iter().map(move |h| Vec2::new(w, h)))
+    /// Where the middle of a bar is on the screen, in physical pixels, along
+    /// one axis, as the UI layout puts it: `start` and `margin` are the node's
+    /// offsets, `length` its size, `screen` the window's physical size along
+    /// the axis. Layout works in logical pixels, which are `scale` physical
+    /// pixels each, where `scale` is the window's scale factor times `UiScale`.
+    fn physical_centre(
+        start: Val,
+        margin: Val,
+        length: Val,
+        screen: f32,
+        scale: f32,
+    ) -> Option<f32> {
+        let layout_screen = screen / scale;
+        let start = match start {
+            Val::Percent(percent) => layout_screen * percent / 100.0,
+            Val::Px(px) => px,
+            _ => return None,
+        };
+        match (margin, length) {
+            (Val::Px(margin), Val::Px(length)) => Some((start + margin + length / 2.0) * scale),
+            _ => None,
+        }
     }
 
     #[test]
-    fn the_crosshair_is_centred_at_every_window_size() {
-        for screen in screen_sizes() {
-            for bar in BARS {
-                let centre = bar_rect(bar, screen).center();
-                assert!(
-                    centre.abs_diff_eq(screen / 2.0, 1e-3),
-                    "{bar:?} bar centre {centre} is not the centre of a {screen} screen"
-                );
+    fn the_crosshair_is_centred_at_every_window_size_and_display_scaling() {
+        let mut app = crosshair_app();
+        enter_world(&mut app);
+        let mut query = app.world_mut().query::<(&CrosshairBar, &Node)>();
+        let bars: Vec<_> = query.iter(app.world()).collect();
+        assert_eq!(bars.len(), 2, "one horizontal and one vertical bar");
+        let windows = [
+            Vec2::new(1.0, 1.0),
+            Vec2::new(1920.0, 1080.0),
+            Vec2::new(3841.0, 641.0),
+        ];
+        for scale_factor in [1.0_f32, 1.25, 1.5, 1.75, 2.0, 3.0] {
+            // The interface scale `fonts` sets for this display scaling.
+            let scale = scale_factor * whole_pixel_ui_scale(scale_factor);
+            for physical in windows {
+                for (bar, node) in &bars {
+                    let x =
+                        physical_centre(node.left, node.margin.left, node.width, physical.x, scale);
+                    let y =
+                        physical_centre(node.top, node.margin.top, node.height, physical.y, scale);
+                    let centre = Vec2::new(x.unwrap_or(f32::NAN), y.unwrap_or(f32::NAN));
+                    assert!(
+                        centre.abs_diff_eq(physical / 2.0, 1e-2),
+                        "{bar:?} bar centre {centre} is not the centre of a {physical} window at scale factor {scale_factor}"
+                    );
+                }
             }
         }
     }
 
     #[test]
     fn the_two_bars_form_a_cross() {
-        let screen = Vec2::new(1280.0, 720.0);
-        let horizontal = bar_rect(CrosshairBar::Horizontal, screen);
-        let vertical = bar_rect(CrosshairBar::Vertical, screen);
-        assert!(
-            horizontal.width() > horizontal.height(),
-            "horizontal bar lies flat"
-        );
-        assert!(
-            vertical.height() > vertical.width(),
-            "vertical bar stands up"
-        );
+        let horizontal = bar_size(CrosshairBar::Horizontal);
+        let vertical = bar_size(CrosshairBar::Vertical);
+        assert!(horizontal.x > horizontal.y, "horizontal bar lies flat");
+        assert!(vertical.y > vertical.x, "vertical bar stands up");
     }
 
     #[test]
-    fn the_crosshair_is_small_at_every_window_size() {
+    fn the_crosshair_is_small() {
         // "Small" (specification/CONTROLS.md) has no number; this only checks
         // the cross never covers a large part of a normal window.
         let screen = Vec2::new(640.0, 480.0);
         for bar in BARS {
-            let rect = bar_rect(bar, screen);
+            let size = bar_size(bar);
             assert!(
-                rect.width() <= screen.x / 10.0 && rect.height() <= screen.y / 10.0,
+                size.x <= screen.x / 10.0 && size.y <= screen.y / 10.0,
                 "{bar:?} bar is not small on a {screen} screen"
             );
         }
     }
 
-    fn app_with_window(physical: (u32, u32)) -> App {
+    fn crosshair_app() -> App {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin))
             .init_state::<AppState>()
             .add_plugins(CrosshairPlugin);
-        app.world_mut().spawn((
-            Window {
-                resolution: WindowResolution::new(physical.0, physical.1),
-                ..default()
-            },
-            PrimaryWindow,
-        ));
         app.update();
         app
     }
@@ -168,13 +178,13 @@ mod tests {
 
     #[test]
     fn the_main_menu_shows_no_crosshair() {
-        let mut app = app_with_window((800, 600));
+        let mut app = crosshair_app();
         assert_eq!(bar_count(&mut app), 0);
     }
 
     #[test]
     fn the_world_shows_the_crosshair() {
-        let mut app = app_with_window((800, 600));
+        let mut app = crosshair_app();
         enter_world(&mut app);
         assert_eq!(
             bar_count(&mut app),
@@ -185,38 +195,12 @@ mod tests {
 
     #[test]
     fn leaving_the_world_removes_the_crosshair() {
-        let mut app = app_with_window((800, 600));
+        let mut app = crosshair_app();
         enter_world(&mut app);
         app.world_mut()
             .resource_mut::<NextState<AppState>>()
             .set(AppState::MainMenu);
         app.update();
         assert_eq!(bar_count(&mut app), 0);
-    }
-
-    #[test]
-    fn the_crosshair_follows_the_window_centre_after_a_resize() {
-        let mut app = app_with_window((800, 600));
-        enter_world(&mut app);
-        let mut windows = app.world_mut().query::<&mut Window>();
-        for mut window in windows.iter_mut(app.world_mut()) {
-            window.resolution.set(1024.0, 300.0);
-        }
-        app.update();
-        let screen = Vec2::new(1024.0, 300.0);
-        assert_eq!(bar_count(&mut app), 2, "the crosshair is shown");
-        let mut bars = app.world_mut().query::<(&CrosshairBar, &Node)>();
-        for (bar, node) in bars.iter(app.world()) {
-            let centre = match (node.left, node.top, node.width, node.height) {
-                (Val::Px(left), Val::Px(top), Val::Px(width), Val::Px(height)) => {
-                    Some(Vec2::new(left + width / 2.0, top + height / 2.0))
-                }
-                _ => None,
-            };
-            assert!(
-                centre.is_some_and(|centre| centre.abs_diff_eq(screen / 2.0, 1e-3)),
-                "{bar:?} bar centre {centre:?} is not the centre of a {screen} window"
-            );
-        }
     }
 }
