@@ -50,11 +50,49 @@ impl FlatWorld {
     }
 }
 
+/// The shown square of the flat world: the blocks that are drawn, and the
+/// only blocks that stop the player. Beyond its edges there is nothing, and a
+/// player who walks off falls.
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShownWorld {
+    pub world: FlatWorld,
+    /// The square covers columns 0 to `width - 1` in both directions.
+    pub width: i32,
+}
+
+impl Default for ShownWorld {
+    fn default() -> Self {
+        Self {
+            world: FlatWorld {
+                surface: SURFACE_LEVEL,
+            },
+            width: CHUNK_WIDTH * SHOWN_CHUNKS,
+        }
+    }
+}
+
+impl ShownWorld {
+    /// Whether the block at a position is drawn and stops the player.
+    pub fn is_solid(&self, pos: IVec3) -> bool {
+        (0..self.width).contains(&pos.x)
+            && (0..self.width).contains(&pos.z)
+            && self.world.block_at(pos) != Block::Air
+    }
+
+    /// Where the player starts: the feet in the middle of the square, on the
+    /// top face of its surface.
+    pub fn start_feet(&self) -> Vec3 {
+        let middle = self.width as f32 / 2.0;
+        Vec3::new(middle, (self.world.surface + 1) as f32, middle)
+    }
+}
+
 pub struct FlatWorldPlugin;
 
 impl Plugin for FlatWorldPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(OnEnter(AppState::InGame), spawn_flat_world);
+        app.init_resource::<ShownWorld>()
+            .add_systems(OnEnter(AppState::InGame), spawn_flat_world);
     }
 }
 
@@ -63,20 +101,16 @@ fn spawn_flat_world(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
+    shown: Res<ShownWorld>,
     lookup: Res<AssetLookup>,
 ) {
-    let world = FlatWorld {
-        surface: SURFACE_LEVEL,
-    };
-    let width = CHUNK_WIDTH * SHOWN_CHUNKS;
-
     let material = StandardMaterial {
         base_color_texture: Some(images.add(lookup.texture(GRASS_BLOCK_TEXTURE))),
         perceptual_roughness: 1.0,
         ..default()
     };
 
-    match block_mesh(&world, width) {
+    match block_mesh(&shown) {
         Ok(mesh) => {
             commands.spawn((
                 DespawnOnExit(AppState::InGame),
@@ -87,12 +121,6 @@ fn spawn_flat_world(
         Err(error) => error!("the test world mesh could not be built: {error}"),
     }
 
-    let centre = Vec3::new(width as f32 / 2.0, SURFACE_LEVEL as f32, width as f32 / 2.0);
-    commands.spawn((
-        DespawnOnExit(AppState::InGame),
-        Camera3d::default(),
-        Transform::from_xyz(-24.0, SURFACE_LEVEL as f32 + 32.0, -24.0).looking_at(centre, Vec3::Y),
-    ));
     commands.spawn((
         DespawnOnExit(AppState::InGame),
         DirectionalLight {
@@ -135,14 +163,11 @@ const FACES: [(IVec3, [[f32; 3]; 4]); 6] = [
 /// across a face u runs to the viewer's right and v runs down.
 const FACE_UVS: [[f32; 2]; 4] = [[1., 1.], [1., 0.], [0., 0.], [0., 1.]];
 
-/// One mesh for a square of `width` by `width` columns of the world, with a
-/// face only where a block borders air or the edge of the square.
-fn block_mesh(world: &FlatWorld, width: i32) -> Result<Mesh, impl std::fmt::Display> {
-    let solid = |pos: IVec3| {
-        (0..width).contains(&pos.x)
-            && (0..width).contains(&pos.z)
-            && world.block_at(pos) != Block::Air
-    };
+/// One mesh for the shown square, with a face only where a block borders air
+/// or the edge of the square.
+fn block_mesh(shown: &ShownWorld) -> Result<Mesh, impl std::fmt::Display> {
+    let solid = |pos: IVec3| shown.is_solid(pos);
+    let ShownWorld { world, width } = *shown;
 
     let mut positions: Vec<[f32; 3]> = Vec::new();
     let mut normals: Vec<[f32; 3]> = Vec::new();
@@ -245,5 +270,52 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn only_the_drawn_square_stops_the_player() {
+        let shown = ShownWorld::default();
+        let top = shown.world.surface;
+        let last = shown.width - 1;
+        for (x, z) in [(0, 0), (last, 0), (0, last), (last, last), (5, 9)] {
+            assert!(
+                shown.is_solid(IVec3::new(x, top, z)),
+                "surface at ({x}, {z})"
+            );
+            assert!(shown.is_solid(IVec3::new(x, 0, z)), "bottom at ({x}, {z})");
+            assert!(
+                !shown.is_solid(IVec3::new(x, top + 1, z)),
+                "air above ({x}, {z})"
+            );
+        }
+        for (x, z) in [(-1, 0), (0, -1), (shown.width, 0), (0, shown.width)] {
+            assert!(
+                !shown.is_solid(IVec3::new(x, top, z)),
+                "({x}, {z}) is outside the drawn square, so nothing is there"
+            );
+        }
+    }
+
+    #[test]
+    fn the_player_starts_on_the_surface_inside_the_drawn_square() {
+        // No spec sets the start of this test world; the test checks only
+        // that the player starts standing on it, not inside a block.
+        let shown = ShownWorld::default();
+        let feet = shown.start_feet();
+        let below = IVec3::new(
+            feet.x.floor() as i32,
+            feet.y as i32 - 1,
+            feet.z.floor() as i32,
+        );
+        assert!(shown.is_solid(below), "a block is under the feet");
+        assert_eq!(
+            feet.y,
+            (shown.world.surface + 1) as f32,
+            "feet on the top face"
+        );
+        assert!(
+            !shown.is_solid(below + IVec3::Y) && !shown.is_solid(below + IVec3::Y * 2),
+            "the player's body is in the air"
+        );
     }
 }

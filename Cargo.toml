@@ -9,7 +9,9 @@ publish = false
 
 [dependencies]
 # Pinned exactly: the engine version is set in AGENTS.md and changes only by a reviewed upgrade.
-bevy = "=0.20.1"
+# `libm`: the engine's sine, cosine and other float functions use the same software routines on
+# every target, so the same input gives the same movement everywhere (specification/PLAYER.md).
+bevy = { version = "=0.20.1", features = ["libm"] }
 # The operating system's random source, for a new world's random seed only.
 getrandom = "0.4"
 
