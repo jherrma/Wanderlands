@@ -100,6 +100,7 @@ Every pickaxe, shovel, axe, hoe and sword is made at the workbench; none of them
 - **Cooked beef, cooked pork, cooked chicken and cooked mutton.** Raw beef, raw pork, raw chicken and raw mutton cooked in the furnace give cooked beef, cooked pork, cooked chicken and cooked mutton (see The furnace below, and `FOOD-AND-HUNGER.md`). The raw meats are hunted, not crafted (`MOBS.md`).
 - **Cooked fish.** Fish cooked in the furnace gives cooked fish (see The furnace below). The fish is caught with the fishing rod, not crafted (`ITEMS.md`).
 - **Boiled egg.** An egg cooked in the furnace gives a boiled egg (see The furnace below). Eggs are laid by chickens, not crafted (`MOBS.md`).
+- **Baked potato.** A potato cooked in the furnace gives a baked potato (see The furnace below). Potatoes are harvested from their crops, not crafted (`BLOCKS.md`).
 
 ### Other
 
@@ -111,7 +112,7 @@ Smelting, baking and cooking are in the MVP. They happen in the furnace (`BLOCKS
 
 - **How it works.** The furnace has exactly one input slot, one fuel slot and one output slot. The furnace takes only one input at a time: the input slot holds one item, not a stack. The player puts an input in the input slot and fuel in the fuel slot. The furnace burns the fuel and, after a while, turns the input into its output, which appears in the output slot. The player takes the output from there. The furnace screen shows a progress indicator for how far the current burn has got. If the player takes an item out of the furnace before its burn is complete, the progress of that burn is discarded. When the furnace is broken, the items in it are dropped (`BLOCKS.md`).
 - **Fuel.** The furnace burns every burnable item as fuel. Burnable items are coal, charcoal, and every item made from wood or from coal: logs, planks, sticks, saplings, fences, fence gates, wooden stairs, wooden tools and swords, the fishing rod, and the bed. The fuel slot takes a whole stack of fuel. Fuel is used up as it burns, so a burned tool is gone. When fuel runs out, the work stops until the player adds more; the input is not lost. Items that are not burnable, such as stone or ingots, are not accepted as fuel. How long each fuel burns is a number for `GAME-SPEC.md`.
-- **The furnace recipes.** The furnace makes charcoal, ingots and bread, cooks meat and fish, and boils eggs:
+- **The furnace recipes.** The furnace makes charcoal, ingots and bread, cooks meat, fish and potatoes, and boils eggs:
   - Raw copper to a copper ingot.
   - Raw iron to an iron ingot.
   - Raw gold to a gold ingot.
@@ -119,8 +120,9 @@ Smelting, baking and cooking are in the MVP. They happen in the furnace (`BLOCKS
   - Dough to bread.
   - Raw beef to cooked beef, raw pork to cooked pork, raw chicken to cooked chicken, and raw mutton to cooked mutton (`FOOD-AND-HUNGER.md`).
   - Fish to cooked fish.
+  - A potato to a baked potato.
   - A raw egg to a boiled egg.
-  - Whether it cooks other foods is an open question in `FOOD-AND-HUNGER.md`.
+  - Whether it cooks any other food is an open question in `FOOD-AND-HUNGER.md`.
 - **Rules.** An input that has no furnace recipe does not start the furnace. The output slot holds one stack of one kind of item: each new result of the same kind joins the stack, up to the stack limit of that item (`ITEMS.md`). While the output slot holds a different item than the next result, or a full stack, the furnace waits. How long each recipe takes and how long each fuel burns are data in `GAME-SPEC.md`.
 - Furnace recipes are data, like every other recipe.
 

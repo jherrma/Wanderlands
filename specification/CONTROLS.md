@@ -11,7 +11,7 @@ This file states the controls of the player and the block highlight, as goals. T
 - W, A, S and D move the player forwards, left, backwards and right. Space makes the player jump.
 - Pressing W twice quickly makes the player run, as long as the hunger bar is not low (`PLAYER.md`, `FOOD-AND-HUNGER.md`).
 - In creative mode, pressing space twice quickly starts flying, and pressing it twice quickly again stops flying (`GAME-MODES.md`).
-- While flying, space makes the player rise and control makes the player sink.
+- While flying, space makes the player rise and control makes the player sink. Pressing W twice quickly while flying makes the player run in the air, faster than flying (`PLAYER.md`).
 - The player cannot step up a one-block rise by walking; the player must jump. The exception is stairs, wooden and stone, which the player can walk up without jumping (`BLOCKS.md`).
 - Holding shift keeps the player from walking off an edge.
 - The player cannot jump over a fence, or over a closed fence gate: their collision is too high (`BLOCKS.md`).
@@ -38,8 +38,8 @@ This file states the controls of the player and the block highlight, as goals. T
 
 ## Block highlight and crosshair
 
-- The block that the centre of the screen points at, within reach, gets a small black border. The border is drawn only on the faces of the block that the player can see.
-- A creature that the centre of the screen points at, within reach, gets the same small highlight, so the player can see which creature a click will reach (`MOBS.md`).
+- The block that the centre of the screen points at, within the reach for blocks (`PLAYER.md`), gets a small black border. The border is drawn only on the faces of the block that the player can see.
+- A creature that the centre of the screen points at, within the reach for hitting (`PLAYER.md`), gets the same small highlight, so the player can see which creature a click will reach (`MOBS.md`).
 - The centre of the screen shows a small crosshair.
 
 ## Open questions

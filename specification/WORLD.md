@@ -45,10 +45,10 @@ This file states how worlds are made, saved and loaded, which terrain features t
 
 ## Saves
 
-- Saved worlds load back exactly as they were saved: blocks, items, the player, time of day and settings. Hostile creatures and the arrows the archer shot are not saved (`MOBS.md`).
+- Saved worlds load back exactly as they were saved: blocks, items, the player, time of day and settings. Creatures are saved with the world, hostile creatures included, with their places, health and state (`MOBS.md`). The arrows the archer shot are not saved (`MOBS.md`).
 - A damaged save is reported to the player and never crashes the game.
 - The player saves the world from the in-game menu, with **Save** or **Save and quit** (`MENUS.md`).
-- The game can also save the world automatically every few minutes. The player sets how often in the settings (`MENUS.md`); the choices are open numbers in `GAME-SPEC.md`.
+- The game can also save the world automatically every few minutes. The player sets how often in the settings (`MENUS.md`); the choices and the starting value are data in `GAME-SPEC.md` (Saving).
 
 ## Day and night
 

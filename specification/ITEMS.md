@@ -60,7 +60,7 @@ These are goals; the full list and every number are data in `GAME-SPEC.md`.
 - **Bed.** The item of the bed block (`BLOCKS.md`), crafted from planks and wool at the workbench (`RECIPES.md`). Placed and used, it sets the player's spawn point (`PLAYER.md`). It burns as fuel in the furnace (`RECIPES.md`).
 - **Fence.** origin: reference. The item of the fence block (`BLOCKS.md`), crafted from sticks and planks at the workbench (`RECIPES.md`). Placed, it is a barrier that neither the player nor any creature can jump over (`BLOCKS.md`, `MOBS.md`). A fence joins only to the solid blocks next to it: other fences, other solid blocks and walls, not doors or chests (`BLOCKS.md`). There is one fence item, whatever the tree type of its planks. It burns as fuel in the furnace (`RECIPES.md`).
 - **Fence gate.** origin: reference. The item of the fence gate block (`BLOCKS.md`): a gate in a fence that the player can open and walk through. Creatures can walk through it while it is open. While it is closed, no creature can pass through it, and neither the player nor any creature can jump over it (`BLOCKS.md`, `MOBS.md`). There is one fence gate item, whatever wood it is made from. It is crafted at the workbench from sticks and planks (`RECIPES.md`). It burns as fuel in the furnace (`RECIPES.md`).
-- **Furnace.** The item of the furnace block (`BLOCKS.md`), crafted from cobblestone at the workbench (`RECIPES.md`). Placed, it is the station that smelts ore, burns wood to charcoal, bakes bread, cooks meat and boils eggs, and it burns every burnable item as fuel (`RECIPES.md`). Its three slots are one input, one fuel and one output; when it is broken, the items in it are dropped (`BLOCKS.md`).
+- **Furnace.** The item of the furnace block (`BLOCKS.md`), crafted from cobblestone at the workbench (`RECIPES.md`). Placed, it is the station that smelts ore, burns wood to charcoal, bakes bread, cooks meat, fish and potatoes and boils eggs, and it burns every burnable item as fuel (`RECIPES.md`). Its three slots are one input, one fuel and one output; when it is broken, the items in it are dropped (`BLOCKS.md`).
 - **Torch.** The item of the torch block. Placed, it is a light source. Held in hand, it lights the blocks around the player (`PLAYER.md`).
 
 ### Containers
@@ -69,7 +69,7 @@ These are goals; the full list and every number are data in `GAME-SPEC.md`.
 
 ### Food
 
-The foods of the MVP are raw and cooked beef, pork, chicken and mutton, fish and cooked fish, the boiled egg, potatoes, carrots and bread (`FOOD-AND-HUNGER.md`).
+The foods of the MVP are raw and cooked beef, pork, chicken and mutton, fish and cooked fish, the boiled egg, potatoes, baked potatoes, carrots and bread (`FOOD-AND-HUNGER.md`).
 
 - **Raw beef, raw pork, raw chicken and raw mutton.** Dropped by the cow, the pig, the chicken and the sheep when they die (`MOBS.md`). Mutton is the sheep's meat. The player can eat them as they are, but each fills the hunger bar far less than its cooked form. Raw pork, raw chicken and raw mutton can poison the player; raw beef cannot (`FOOD-AND-HUNGER.md`). They are not crafted.
 - **Cooked beef, cooked pork, cooked chicken and cooked mutton.** Raw beef, raw pork, raw chicken and raw mutton cooked in the furnace (`RECIPES.md`). Each fills the hunger bar far more than its raw form.
@@ -79,6 +79,7 @@ The foods of the MVP are raw and cooked beef, pork, chicken and mutton, fish and
 - **Boiled egg.** An egg cooked in the furnace (`RECIPES.md`). It is a food, and the player can eat it.
 - **Bread.** Baked from dough in the furnace (`RECIPES.md`). It fills the hunger bar (`FOOD-AND-HUNGER.md`).
 - **Potatoes and carrots.** Harvested from their crops (`BLOCKS.md`). They are foods, eaten as they are. They are also planted as they are: a potato or a carrot placed on tilled dirt grows into its crop (`BLOCKS.md`).
+- **Baked potato.** A potato cooked in the furnace (`RECIPES.md`). It is a food, and the player can eat it (`FOOD-AND-HUNGER.md`).
 - There are no apples in the MVP.
 
 ### Basic tools

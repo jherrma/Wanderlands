@@ -1,6 +1,6 @@
 # Difficulty
 
-This file states the difficulty levels and what each one changes. It is part of the MVP (`SPECIFICATION.md`). Numbers are data in `GAME-SPEC.md`, which the operator writes and which does not exist yet.
+This file states the difficulty levels and what each one changes. It is part of the MVP (`SPECIFICATION.md`). Numbers are data in `GAME-SPEC.md`, which the operator writes.
 
 ## Levels
 
@@ -10,6 +10,7 @@ This file states the difficulty levels and what each one changes. It is part of 
 - The player can change the difficulty at any time in the settings (`MENUS.md`). The change takes effect at once.
 - Difficulty applies in survival mode. In creative mode it decides which creatures appear, but the player cannot be hurt and has no hunger there (`GAME-MODES.md`).
 - Difficulty changes only the points below. It does not change damage from falls or from running out of air under water (`TOOLS-AND-WEAPONS.md`).
+- Difficulty does not change drowning. In survival mode the player can drown on every level, peaceful included (`FLUIDS.md`). Only in creative mode can the player not drown (`GAME-MODES.md`).
 
 ## The rule for every level
 
