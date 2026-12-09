@@ -24,6 +24,8 @@ This file states which fluids the MVP has, how they spread and stop, and how the
 - When the player places a block in the path of flowing water, the water behind it stops being fed and dries up.
 - Flowing water never creates still water. The amount of still water in the world changes only when the player removes it by placing a block in its place. Whether the player can make new still water is an open question below.
 - A replaceable block that water flows into, such as grass, is removed.
+- A glass block is solid: water never flows into or through it (`BLOCKS.md`).
+- A glass pane can hold water. When the player places a pane in a place held by water, the pane and the water share that place, and the water stays. Water does not flow through a pane's place in any other way.
 
 ## Water and the world
 
@@ -36,7 +38,7 @@ This file states which fluids the MVP has, how they spread and stop, and how the
 ## The player and water
 
 - The player cannot break water, and the player's reach passes through it to the block behind. Whether the player can take water up with a bucket, and pour it out again, is an open question in `ITEMS.md`.
-- The player can place a block in a place held by water. The block takes the place of the water.
+- The player can place a block in a place held by water. The block takes the place of the water, except a glass pane, which shares it (see How water spreads).
 - In water the player swims (`PLAYER.md`). The player moves more slowly than on land, sinks slowly unless they swim upwards, and can swim up, down and to the sides.
 - Flowing water pushes the player, and items lying in it, in the direction it flows.
 - At the edge of water, the player can climb out onto a block one step above the water by swimming against it, in the same way as climbing a one-block step on land.
@@ -67,6 +69,7 @@ This file states which fluids the MVP has, how they spread and stop, and how the
 - Lava gives light, still and flowing alike (`BLOCKS.md`, Light).
 - **Lava and water.** Where lava touches water, the result is stone. When flowing lava meets water, from the side, from above or from below, the water turns into stone. What happens where water touches still lava is an open question below.
 - **Lava and fire.** Lava starts fires: an empty place near lava that touches a flammable block can catch fire, and the fire then spreads to the flammable blocks around it (`FIRE.md`). Still lava and flowing lava both do this. How near the lava must be is in `GAME-SPEC.md` (Fire).
+- **Lava and glass.** Lava never flows into or through a glass block or a glass pane, and never changes, destroys or sets alight either one (`FIRE.md`). A pane holds water only, never lava.
 - **Lava and items.** An item lying in lava is destroyed.
 - **Buckets.** The wood bucket holds water only: it can never hold lava. The iron bucket can hold lava (`ITEMS.md`). How a bucket is filled and emptied is an open question in `ITEMS.md`.
 
@@ -84,3 +87,4 @@ This file states which fluids the MVP has, how they spread and stop, and how the
 - When water can spread to several sides, does it prefer the side that leads soonest to a way down, or does it spread evenly?
 - Can the player swim faster by running in water?
 - Does flying in creative mode stop when the player enters water?
+- When a glass pane that holds water is broken, does the water stay as still water in its place?

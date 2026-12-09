@@ -21,7 +21,7 @@ This file states what fire is, which blocks burn, how fire spreads and goes out,
   - the fence gate;
   - the workbench;
   - the bed.
-- Blocks that are not on this list do not burn. Stone, cobblestone, ores, dirt, sand, gravel, bedrock, the furnace and stone stairs never burn.
+- Blocks that are not on this list do not burn. Stone, cobblestone, ores, dirt, sand, gravel, bedrock, the furnace, stone stairs, the glass block and the glass pane never burn. Lava does not set glass alight.
 - Each flammable block kind has its own flammability: how readily fire spreads to it, and how fast it burns down. The values are in `GAME-SPEC.md` (Fire).
 - A flammable block next to fire burns. After some time it is consumed: it burns down and is gone.
 
@@ -61,6 +61,7 @@ This file states what fire is, which blocks burn, how fire spreads and goes out,
 - Does a player who touches fire only briefly start burning at once, or only after a moment? Does burning last longer the longer the player stays in the fire?
 - Does water or rain stop a player or creature from burning?
 - Does fire burn dropped items?
+- Can fire sit on top of a glass block, which is solid but not flammable?
 - Does a creature that dies while burning drop cooked meat?
 - Does difficulty change how readily fire spreads? The template value in `GAME-SPEC.md` (Fire) says yes.
 - Does fire keep burning and spreading while no player is near, within the simulation distance (`GAME-SPEC.md`, Simulation distance)?

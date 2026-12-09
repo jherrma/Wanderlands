@@ -80,6 +80,8 @@ The block kinds of the MVP (`specification/BLOCKS.md`). The name part of each id
 | Fence gate | `wanderlands:fence_gate` | open: yes or no; its direction is open | id open; one kind with an open state: operator |
 | Wooden stairs | `wanderlands:wooden_stairs` | tree type; facing | id open; one kind with a tree-type state and a facing state: operator |
 | Stone stairs | `wanderlands:stone_stairs` | facing | id open; one kind with a facing state: operator |
+| Glass block | `wanderlands:glass` | none | open: proposed, to confirm |
+| Glass pane | `wanderlands:glass_pane` | open: whether holding water is a state; it joins to the blocks next to it | open: proposed, to confirm |
 
 Items with a state (`specification/ITEMS.md`): the log, leaves, sapling, planks and wooden stairs items are each one item kind with a tree-type state. Status: operator. Every other MVP item has no state. The item ids are open.
 
@@ -98,7 +100,7 @@ Open questions:
 
 ## Recipes: grids and counts
 
-The recipes of `specification/RECIPES.md`, as data. A pattern is written row by row from the top, rows separated by "/", one letter per slot, "." for an empty slot. Letters: P planks (any tree type, may be mixed, except where a row says otherwise), S stick, C cobblestone, M the tool material, I iron ingot, W wool, T string, K coal or charcoal.
+The recipes of `specification/RECIPES.md`, as data. A pattern is written row by row from the top, rows separated by "/", one letter per slot, "." for an empty slot. Letters: P planks (any tree type, may be mixed, except where a row says otherwise), S stick, C cobblestone, M the tool material, I iron ingot, W wool, T string, K coal or charcoal, G glass block.
 
 Mirrored patterns are accepted: every pattern below also works mirrored left to right, and gives the same output (`specification/RECIPES.md`). For example the axe and the hoe work with the material on the right, and the stairs rise the other way.
 
@@ -128,6 +130,8 @@ Status: "operator" means confirmed by the operator. "Reference" means the grid a
 | Bonemeal | any grid | 1 bone, in any slot | 1 bonemeal | operator; differs from the reference game, where one bone gives 3 |
 | Dough | 3 by 3 | 3 wheat side by side in one row, and 1 bucket of water in any other slot; the bucket is left empty | 3 dough | operator; differs from the reference game, where 3 wheat give bread directly |
 | Bread | furnace | 1 dough | 1 bread | operator; differs from the reference game, as for dough |
+| Glass block | furnace | 1 sand | 1 glass block | operator |
+| Glass pane | 3 by 3 | GGG / GGG (6 glass blocks) | 16 glass panes | operator (6 glass blocks give 16 panes); arrangement reference |
 | Tilled dirt | none | no recipe: a hoe turns dirt or a grass block into tilled dirt | | operator |
 
 Tool materials (M): wood is planks of any tree type, which may be mixed; stone is cobblestone; copper is copper ingot; iron is iron ingot; gold is gold ingot; diamond is diamond. The same pattern and counts hold for every material. Copper tools use the same pattern and counts as iron tools, with copper ingots in place of iron ingots.
@@ -137,9 +141,10 @@ Tool materials (M): wood is planks of any tree type, which may be mixed; stone i
 The operator's chosen template, to be confirmed: the times follow the relative pattern of the reference game's rules, restated here as numbers. Not powers of two, because they are times in seconds taken from that pattern. The rules these times serve are in `specification/BLOCKS.md` (Breaking rules) and `specification/ITEMS.md` (Tools, Tool tiers).
 
 How the numbers are made, as a goal state:
-- Every block has a hardness: dirt 0.5, grass block 0.6, grass 0, leaves 0.2, logs 2, planks 2, wooden stairs 2, stone 1.5, sand 0.5, gravel 0.6, every ore 3, torch 0, workbench 2.5, furnace 3.5, cobblestone 2, sapling 0.
+- Every block has a hardness: dirt 0.5, grass block 0.6, grass 0, leaves 0.2, logs 2, planks 2, wooden stairs 2, stone 1.5, sand 0.5, gravel 0.6, every ore 3, torch 0, workbench 2.5, furnace 3.5, cobblestone 2, sapling 0, glass block 0.3, glass pane 0.3.
 - A block that gives its drop to this tool takes 1.5 times its hardness in seconds with the hand. A block that gives no drop to this tool (stone, cobblestone and ore by hand, or an ore too hard for the pickaxe) takes 5 times its hardness.
 - A tool of the matching class divides that time by its speed: wood 2, stone and copper 4, iron 6, diamond 8, gold 12. Copper is as fast as stone. A tool of another class works like the hand.
+- Glass is the one exception to the no-drop rule: the glass block and the glass pane give no drop to anything, yet take 1.5 times their hardness with the hand and with every tool. No tool class is faster on them. Status: operator.
 - Times are in seconds, rounded up to the next 0.05 second. This rounding step matches the game's tick rate: one tick lasts 0.05 second. A block of hardness 0 breaks at once.
 - Within each tool class (pickaxe, axe, shovel), every tool breaks its blocks faster than the hand, and each material breaks them faster than the one below it: stone faster than wood, iron faster than stone, diamond faster than iron (`specification/ITEMS.md`, Tool tiers).
 
@@ -159,9 +164,10 @@ Time in seconds, with the hand and with the matching tool class of each material
 | Coal ore, copper ore, iron ore | 15, no drop | 2.25 | 1.15 | 1.15 | 0.75 | 0.4 | 0.6 |
 | Gold ore, diamond ore | 15, no drop | 7.5, no drop | 3.75, no drop | 3.75, no drop | 0.75 | 0.4 | 0.6 |
 | Stone stairs | open, gives its drop | open | open | open | open | open | open |
+| Glass block, glass pane | 0.45, no drop | 0.45, no drop | 0.45, no drop | 0.45, no drop | 0.45, no drop | 0.45, no drop | 0.45, no drop |
 | Bedrock, water, lava | cannot be broken | | | | | | |
 
-Reading the table: the Wood to Diamond columns are the pickaxe, axe or shovel of that material for the block's class; a tool of another class (the hoe, the scissors and the sword included) takes the Hand time. The Copper column is the same as the Stone column. No cell is left empty except for bedrock, water and lava, which are never broken. Wooden stairs break in the same time as planks. Stairs give their drop to the hand and to every tool, stone stairs included (`specification/BLOCKS.md`). The stone stairs row is open: their hardness, and so their times and which tool class is faster on them, are not yet decided. The table is for survival mode: in creative mode every breakable block breaks at once (`specification/GAME-MODES.md`).
+Reading the table: the Wood to Diamond columns are the pickaxe, axe or shovel of that material for the block's class; a tool of another class (the hoe, the scissors and the sword included) takes the Hand time. The Copper column is the same as the Stone column. No cell is left empty except for bedrock, water and lava, which are never broken. Wooden stairs break in the same time as planks. Stairs give their drop to the hand and to every tool, stone stairs included (`specification/BLOCKS.md`). The stone stairs row is open: their hardness, and so their times and which tool class is faster on them, are not yet decided. The glass row is confirmed by the operator; it takes the same time in every column. The table is for survival mode: in creative mode every breakable block breaks at once (`specification/GAME-MODES.md`).
 
 Open questions:
 - Should leaves be faster with some tool, as the axe or a special tool? The table gives every tool the hand time.
@@ -224,6 +230,18 @@ Damage:
 Open numbers, not yet decided:
 - How a burn value turns into the time a block takes to burn down.
 - How often lava tries to start a fire.
+
+## Glass
+
+`specification/BLOCKS.md` (Glass), `specification/RECIPES.md`.
+
+- One sand block turns into one glass block in the furnace in 10 seconds. It burns fuel as every other furnace recipe does. Status: operator.
+- Six glass blocks give 16 glass panes at the workbench (Recipes: grids and counts). 16 is 2 to the power of 4; the input of 6 is not a power of two, because the operator chose it. Status: operator.
+- The glass block and the glass pane break in 0.45 seconds with the hand and with every tool, and give no drop (Breaking times). Status: operator.
+- The glass block and the glass pane give no light: light level 0 (Light). Light passes through both with no loss. Status: operator.
+
+Open numbers, not yet decided:
+- How long one fuel item burns, so how many sand blocks one fuel item turns into glass, is part of the furnace fuel times, which are not yet decided.
 
 ## Trees: leaves and saplings
 
