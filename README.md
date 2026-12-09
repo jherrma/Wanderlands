@@ -4,10 +4,6 @@ Wanderlands is a voxel sandbox game. Explore, gather, build and craft in a world
 
 The game is built with Bevy (Rust) and targets Windows, macOS, Linux and the web. Every release includes a client and a server that anyone can self-host.
 
-## Status
-
-The project is in the specification and setup phase. The game spec is still being written, and there is no playable build yet.
-
 ## Where to read
 
 - [`specification/SPECIFICATION.md`](specification/SPECIFICATION.md): what the game and its releases must be, as goal states. Start here.
