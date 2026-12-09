@@ -7,7 +7,7 @@ use bevy::{
     ui_widgets::{Activate, Button},
 };
 
-use crate::{AppState, WINDOW_TITLE, fonts::PIXEL_GRID};
+use crate::{AppState, WINDOW_TITLE, fonts::interface_text};
 
 /// The label of the button that opens the test world.
 pub const LOAD_WORLD_LABEL: &str = "Load world";
@@ -52,13 +52,7 @@ fn spawn_main_menu(mut commands: Commands) {
             ..default()
         },
         children![
-            (
-                Text::new(WINDOW_TITLE),
-                TextFont {
-                    font_size: FontSize::Px(4.0 * PIXEL_GRID),
-                    ..default()
-                },
-            ),
+            (Text::new(WINDOW_TITLE), interface_text(4.0)),
             menu_button(MenuAction::LoadWorld, LOAD_WORLD_LABEL),
             menu_button(MenuAction::Quit, QUIT_LABEL),
         ],
@@ -78,13 +72,7 @@ fn menu_button(action: MenuAction, label: &str) -> impl Bundle {
             ..default()
         },
         BackgroundColor(BUTTON_IDLE),
-        children![(
-            Text::new(label),
-            TextFont {
-                font_size: FontSize::Px(2.0 * PIXEL_GRID),
-                ..default()
-            },
-        )],
+        children![(Text::new(label), interface_text(2.0))],
     )
 }
 
@@ -161,7 +149,9 @@ mod tests {
     #[test]
     fn every_main_menu_text_size_is_a_whole_multiple_of_the_pixel_grid() {
         // TOOLS.md, Fonts: the Ark Pixel Font is sharp at whole multiples of
-        // its 12 pixel grid.
+        // its 12 pixel grid. The scale the interface is drawn at keeps those
+        // sizes whole in physical pixels (`fonts`), and the pixel font is not
+        // smoothed.
         let mut app = menu_app();
         let fonts = menu_text_fonts(&mut app);
         assert!(!fonts.is_empty(), "the main menu has text");
@@ -171,6 +161,7 @@ mod tests {
                 "{:?} is not a whole multiple of 12 px",
                 font.font_size
             );
+            assert_eq!(font.font_smoothing, FontSmoothing::None, "{font:?}");
         }
     }
 
