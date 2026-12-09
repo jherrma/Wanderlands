@@ -1,16 +1,16 @@
 //! Wanderlands client entry point.
 //!
-//! This is the project skeleton: it opens a window titled "Wanderlands" and
-//! shows a hello-world message on the main menu. The same program builds for
-//! Linux, Windows, macOS and the web (`scripts/build/`). No gameplay yet.
+//! A working sample: the main menu (`menu`) offers **Load world**, which
+//! opens a flat test world made of one block kind (`world`). The same program
+//! builds for Linux, Windows, macOS and the web (`scripts/build/`).
+
+mod menu;
+mod world;
 
 use bevy::prelude::*;
 
-/// The window title on every platform.
+/// The window title on every platform, and the game's name on the main menu.
 pub const WINDOW_TITLE: &str = "Wanderlands";
-
-/// The hello-world message shown on the main menu.
-pub const GREETING: &str = "Hello, Wanderlands!";
 
 /// The top-level states of the client.
 #[derive(States, Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -27,7 +27,7 @@ fn main() {
             ..default()
         }))
         .init_state::<AppState>()
-        .add_systems(Startup, (setup_camera, spawn_greeting))
+        .add_plugins((menu::MainMenuPlugin, world::FlatWorldPlugin))
         .run();
 }
 
@@ -43,14 +43,6 @@ fn primary_window() -> Window {
     }
 }
 
-fn setup_camera(mut commands: Commands) {
-    commands.spawn(Camera2d);
-}
-
-fn spawn_greeting(mut commands: Commands) {
-    commands.spawn(Text2d::new(GREETING));
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -63,23 +55,5 @@ mod tests {
     #[test]
     fn the_window_is_titled_wanderlands() {
         assert_eq!(primary_window().title, "Wanderlands");
-    }
-
-    #[test]
-    fn the_main_menu_shows_the_hello_world_message() {
-        let mut app = App::new();
-        app.add_systems(Startup, spawn_greeting);
-        app.update();
-
-        let mut texts = app.world_mut().query::<&Text2d>();
-        let shown: Vec<&str> = texts
-            .iter(app.world())
-            .map(|text| text.0.as_str())
-            .collect();
-        assert_eq!(
-            shown,
-            vec!["Hello, Wanderlands!"],
-            "the main menu shows exactly one hello-world message"
-        );
     }
 }
