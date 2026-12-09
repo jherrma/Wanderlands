@@ -1,6 +1,6 @@
 # Difficulty
 
-This file states the difficulty levels and what each one changes. It is part of the MVP (`SPECIFICATION.md`). Numbers are data in `GAME-SPEC.md`, which the operator writes.
+This file states the difficulty levels and what each one changes. It is part of the MVP (`SPECIFICATION.md`). Numbers are data in `game-mechanics/README.md`, which the operator writes.
 
 ## Levels
 
@@ -23,7 +23,7 @@ A harder level is never kinder to the player than an easier one, in every point 
 - The player's health comes back over time on every level (`PLAYER.md`, `FOOD-AND-HUNGER.md`).
 - On peaceful, health comes back even without food. On easy, medium and hard, it comes back only while the player is fed well enough.
 - On peaceful it comes back at least as fast as on any other level. A harder level never regenerates health faster than an easier one.
-- Whether the levels differ in speed at all, and by how much, is a number in `GAME-SPEC.md`.
+- Whether the levels differ in speed at all, and by how much, is a number in `game-mechanics/PLAYER.md`.
 
 ### Hunger
 
@@ -39,7 +39,7 @@ Hunger is part of the MVP (`FOOD-AND-HUNGER.md`).
 Creatures are part of the MVP (`MOBS.md`). How damage works is the damage rule in `TOOLS-AND-WEAPONS.md`.
 
 - On peaceful, no hostile creatures appear. Hostile creatures already in the world vanish when the world is set to peaceful.
-- On easy, medium and hard, hostile creatures appear where the light level is at or below a certain value (`MOBS.md`, `BLOCKS.md`). The archer follows the same rule. The value is the same on every level; it is data in `GAME-SPEC.md` (Creatures: appearing and vanishing).
+- On easy, medium and hard, hostile creatures appear where the light level is at or below a certain value (`MOBS.md`, `BLOCKS.md`). The archer follows the same rule. The value is the same on every level; it is data in `game-mechanics/CREATURES.md` (Creatures: appearing and vanishing).
 - A harder level never has fewer hostile creatures than an easier one, and its hostile creatures never deal less damage to the player.
 - Difficulty does not change friendly creatures, and it does not change the damage the player deals to any creature (`MOBS.md`, `TOOLS-AND-WEAPONS.md`).
 - Wolves, the neutral creatures, appear on every level, peaceful included, and a wolf that the player hurts fights back on every level, peaceful included (`MOBS.md`).
@@ -47,7 +47,7 @@ Creatures are part of the MVP (`MOBS.md`). How damage works is the damage rule i
 
 ## Numbers
 
-- This file states only the order of the levels. How fast health comes back, how fast hunger falls, how much starvation hurts, how many hostile creatures appear and how much they hurt the player are numbers in `GAME-SPEC.md`.
+- This file states only the order of the levels. How fast health comes back, how fast hunger falls, how much starvation hurts, how many hostile creatures appear and how much they hurt the player are numbers in `game-mechanics/README.md`.
 
 ## Open questions
 

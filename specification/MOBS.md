@@ -1,6 +1,6 @@
 # Creatures
 
-This file states which creatures live in the MVP world, where and when they appear and vanish, how they move, flee, attack and die, what they drop, how the player breeds and tames them, and how difficulty and game mode change them. It is part of the MVP (`SPECIFICATION.md`). The exact list of creatures and every number, such as how many appear, how fast they move and how much they hurt, are data in `GAME-SPEC.md`, which the operator writes.
+This file states which creatures live in the MVP world, where and when they appear and vanish, how they move, flee, attack and die, what they drop, how the player breeds and tames them, and how difficulty and game mode change them. It is part of the MVP (`SPECIFICATION.md`). The exact list of creatures and every number, such as how many appear, how fast they move and how much they hurt, are data in `game-mechanics/CREATURES.md`, which the operator writes.
 
 How damage, health and death work for the player and for creatures alike is stated once, in `TOOLS-AND-WEAPONS.md` (the damage rule). This file only says what each creature does.
 
@@ -14,7 +14,7 @@ How damage, health and death work for the player and for creatures alike is stat
 
 ## The MVP creatures
 
-These are goals; the full list and every number are data in `GAME-SPEC.md`.
+These are goals; the full list and every number are data in `game-mechanics/CREATURES.md`.
 
 ### Friendly creatures
 
@@ -34,9 +34,9 @@ The friendly animals of the land in the MVP are the cow, the pig, the sheep and 
 origin: reference (young animals that grow up).
 
 - Every friendly creature has a young form: a smaller version of its kind. It looks like the grown-up creature of its kind, but cuter and smaller, with a head that is larger in proportion to its body. A creature born from breeding starts young (see Breeding below).
-- Young creatures may also appear in the wild, among the creatures placed with new land and those that appear from time to time (see Where and when creatures appear). How many of them are young is an open number in `GAME-SPEC.md`.
+- Young creatures may also appear in the wild, among the creatures placed with new land and those that appear from time to time (see Where and when creatures appear). How many of them are young is an open number in `game-mechanics/CREATURES.md`.
 - A young creature drops nothing when it dies, and it cannot breed.
-- A young creature grows up over time into a full-grown creature of its kind. How long that takes is an open number in `GAME-SPEC.md`.
+- A young creature grows up over time into a full-grown creature of its kind. How long that takes is an open number in `game-mechanics/CREATURES.md`.
 
 ### Neutral creatures
 
@@ -44,7 +44,7 @@ origin: reference (a wild animal that fights back when hurt and can be tamed).
 
 - **Wolf.** A grey, lean animal of the forest and the slopes of the mountains, usually seen in small packs. It roams more widely than the friendly creatures and leaves the player alone. It does not hunt: it never attacks friendly creatures on its own (a tamed wolf joins in when its player attacks one; see Taming). When the player hurts it, it fights back, on every difficulty level, peaceful included: it follows and bites the player who hurt it, and its bite damages the player by the damage rule (`TOOLS-AND-WEAPONS.md`), as a hostile creature attacks (see Attacking below), until that player gets far enough away or it calms down. Killed, it drops bones (`ITEMS.md`).
 - A wolf is tamed by giving it bones (see Taming below).
-- How much health a wolf has and how much its bite hurts are data in `GAME-SPEC.md`. The difficulty does not change how hard a wolf bites (see Difficulty below).
+- How much health a wolf has and how much its bite hurts are data in `game-mechanics/CREATURES.md`. The difficulty does not change how hard a wolf bites (see Difficulty below).
 
 ### Hostile creatures
 
@@ -52,7 +52,7 @@ origin: reference (creatures of the dark that attack the player, one of them fro
 
 - **Gloomer.** A hunched creature about the player's height, that shuffles along slowly and strikes hard at close range. It appears at night in the open and in dark places underground at any time. It makes a low sound now and then, so the player can hear it coming before it is near.
 - **Murkling.** A small, fast creature of the deep dark, about half the player's height. It appears only underground, in unlit caves and ravines (`WORLD.md`), often in a small group. It scurries and leaps at the player and bites; each bite hurts less than a gloomer's blow. Because it is small, it can follow the player through a gap one block high. It makes a sharp chittering sound while it hunts.
-- **Archer.** origin: reference. Its name is "archer". A hostile creature that carries a bow and shoots arrows at the player from a distance. An arrow is an item that the archer shoots (`ITEMS.md`); an arrow that hits the player hurts them by the damage rule (`TOOLS-AND-WEAPONS.md`). The player can see the archer draw and hear it shoot, and can see the arrow fly, so the player can dodge it or take cover behind a block. An arrow does not pass through solid blocks. Killed, the archer drops string (`ITEMS.md`). Arrows that the archer shot stay in the world where they come to rest, and the player can pick them up (`ITEMS.md`; see Arrows below). It appears where the light falls low enough, like every hostile creature (see Where and when creatures appear), and it fades in daylight like every hostile creature (see Where creatures vanish). Its look is decided in an issue, not in this spec; how far it shoots and how much an arrow hurts are open numbers in `GAME-SPEC.md`.
+- **Archer.** origin: reference. Its name is "archer". A hostile creature that carries a bow and shoots arrows at the player from a distance. An arrow is an item that the archer shoots (`ITEMS.md`); an arrow that hits the player hurts them by the damage rule (`TOOLS-AND-WEAPONS.md`). The player can see the archer draw and hear it shoot, and can see the arrow fly, so the player can dodge it or take cover behind a block. An arrow does not pass through solid blocks. Killed, the archer drops string (`ITEMS.md`). Arrows that the archer shot stay in the world where they come to rest, and the player can pick them up (`ITEMS.md`; see Arrows below). It appears where the light falls low enough, like every hostile creature (see Where and when creatures appear), and it fades in daylight like every hostile creature (see Where creatures vanish). Its look is decided in an issue, not in this spec; how far it shoots and how much an arrow hurts are open numbers in `game-mechanics/CREATURES.md`.
 
 ## Where and when creatures appear
 
@@ -61,28 +61,28 @@ origin: reference (creatures of the dark that attack the player, one of them fro
 - Friendly creatures of the land and wolves appear on the surface of the biomes that suit them, on grass block, grass or sand, in daylight places with room to stand. They never appear in caves, in ravines or in water.
 - The fish appears only in the water of the sea.
 - They are placed when a part of the land is first made, in small groups, so a player who travels finds them.
-- New friendly creatures also appear in the world from time to time, so that hunting does not empty the land for good. How often is data in `GAME-SPEC.md`.
+- New friendly creatures also appear in the world from time to time, so that hunting does not empty the land for good. How often is data in `game-mechanics/CREATURES.md`.
 - Creatures are not decided by the seed, as the terrain is (`WORLD.md`); this holds for those placed with new land too. Where creatures appear and how many appear are not linked to the seed: the same seed need not give the same creatures in the same places.
 - They stay in the world: they never vanish on their own, and they are saved with the world (`WORLD.md`). A friendly or neutral creature leaves the world only by dying.
 
 ### Hostile creatures
 
 - Hostile creatures appear only where the light is low, and only when the difficulty is easy or higher (`DIFFICULTY.md`). The archer follows the same rule.
-- **The light rule.** The light level of a place is the higher of its light from the sky and its light from blocks (`BLOCKS.md`, Light). A hostile creature appears only in a place whose light level is at or below a certain value, and only where no light from blocks reaches at all. That value is data in `GAME-SPEC.md` (Creatures: appearing and vanishing).
+- **The light rule.** The light level of a place is the higher of its light from the sky and its light from blocks (`BLOCKS.md`, Light). A hostile creature appears only in a place whose light level is at or below a certain value, and only where no light from blocks reaches at all. That value is data in `game-mechanics/CREATURES.md` (Creatures: appearing and vanishing).
 - So they appear in the open at night, and in caves, ravines and other unlit places at any time of day (`WORLD.md`).
 - Light keeps them away. No hostile creature appears in a place that a torch, a burning furnace, lava or fire (`BLOCKS.md`) lights at all, or that daylight lights above that value. A player who lights up an area makes it safe from new hostile creatures.
-- **The ground rule.** A hostile creature appears only on top of a solid block that is a full block with a full top: never on glass, leaves, stairs, a fence, a fence gate, a bed or any other block that does not fill its whole square, and never in water. The place where it appears has room for its size (`GAME-SPEC.md`, Creatures: sizes).
-- **The distance rule.** Hostile creatures appear around the player: never within a certain distance of any player, and never farther than a certain greater distance from the nearest player. Both distances are data in `GAME-SPEC.md` (Creatures: appearing and vanishing).
-- Only a limited number of hostile creatures are near the player at any time, so the dark is dangerous but never crowded. The limit is data in `GAME-SPEC.md` and depends on the difficulty (`DIFFICULTY.md`).
+- **The ground rule.** A hostile creature appears only on top of a solid block that is a full block with a full top: never on glass, leaves, stairs, a fence, a fence gate, a bed or any other block that does not fill its whole square, and never in water. The place where it appears has room for its size (`game-mechanics/CREATURES.md`, Creatures: sizes).
+- **The distance rule.** Hostile creatures appear around the player: never within a certain distance of any player, and never farther than a certain greater distance from the nearest player. Both distances are data in `game-mechanics/CREATURES.md` (Creatures: appearing and vanishing).
+- Only a limited number of hostile creatures are near the player at any time, so the dark is dangerous but never crowded. The limit is data in `game-mechanics/CREATURES.md` and depends on the difficulty (`DIFFICULTY.md`).
 - Each kind appears where it belongs: the gloomer in the open at night and underground, the murkling only underground, and the archer wherever the light level is low enough, in the open at night and underground alike.
 
 ## Where creatures vanish
 
-Three rules make hostile creatures vanish. Each one applies on its own, in the case it names; whichever applies first makes the creature vanish. The distances, times and chances are data in `GAME-SPEC.md` (Creatures: appearing and vanishing).
+Three rules make hostile creatures vanish. Each one applies on its own, in the case it names; whichever applies first makes the creature vanish. The distances, times and chances are data in `game-mechanics/CREATURES.md` (Creatures: appearing and vanishing).
 
 - **Far away.** A hostile creature that is farther than the far distance from every player vanishes at once, in any light, so the world does not fill up with them.
 - **Left alone.** A hostile creature that has had no player within the near distance for longer than a set time may vanish, in any light: from then on, at every tick, it vanishes with a small chance. As soon as a player comes within the near distance, the wait starts over.
-- **Daylight.** In daylight, every hostile creature that stands in the open, the gloomer, the murkling and the archer alike, fades away over a short time, however near or far the player is. They fade one after another, not all at once, with some randomness in when each one goes. The timing and its randomness are open numbers in `GAME-SPEC.md`.
+- **Daylight.** In daylight, every hostile creature that stands in the open, the gloomer, the murkling and the archer alike, fades away over a short time, however near or far the player is. They fade one after another, not all at once, with some randomness in when each one goes. The timing and its randomness are open numbers in `game-mechanics/CREATURES.md`.
 - A hostile creature in a dark place, with a player within the near distance, stays: none of the three rules applies to it.
 - Hostile creatures are saved with the world (`WORLD.md`). Across save and load they keep their places, their health and their state. Saving and loading never makes a hostile creature vanish; it vanishes only by the rules in this section.
 - When the world's difficulty is peaceful, every hostile creature vanishes at once (`DIFFICULTY.md`).
@@ -92,7 +92,7 @@ Three rules make hostile creatures vanish. Each one applies on its own, in the c
 
 - An arrow that the archer shot stays in the world where it comes to rest, whether it missed or not, and the player can pick it up like any item (`ITEMS.md`).
 - An arrow that misses sticks in the block it hit, and stays there until the player picks it up or it disappears.
-- An arrow that is not picked up disappears after some time. How long is an open number in `GAME-SPEC.md`.
+- An arrow that is not picked up disappears after some time. How long is an open number in `game-mechanics/CREATURES.md`.
 - Arrows lying in the world are not part of a saved game: they are not saved with the world and are gone when it is loaded again (`WORLD.md`).
 
 ## How creatures move
@@ -120,7 +120,7 @@ Three rules make hostile creatures vanish. Each one applies on its own, in the c
 ## Following wheat
 
 - When the player holds wheat in hand, nearby friendly creatures of the land follow the player, keeping close to them.
-- When the player puts the wheat away, or moves too far from them, they stop following and wander again. How near "nearby" is, is data in `GAME-SPEC.md`.
+- When the player puts the wheat away, or moves too far from them, they stop following and wander again. How near "nearby" is, is data in `game-mechanics/CREATURES.md`.
 - The fish does not follow the player.
 
 ## Breeding
@@ -130,14 +130,14 @@ origin: reference (breeding animals by feeding them).
 - The player breeds friendly creatures of the land by feeding them wheat, and the fish by feeding it wheat seeds (`ITEMS.md`). The player feeds a creature by pointing at it and using the right mouse button with the food in hand (see Pointing at a creature). Each feeding uses up one wheat or one wheat seeds.
 - When two creatures of the same kind have each been fed, they come together and a young creature of their kind appears next to them (see Young creatures).
 - Only full-grown creatures breed. A young creature cannot breed.
-- A creature that has bred cannot breed again for a while. How long is data in `GAME-SPEC.md`.
+- A creature that has bred cannot breed again for a while. How long is data in `game-mechanics/CREATURES.md`.
 - A bred creature is a friendly creature like any other: it stays in the world and is saved with it.
 
 ## Taming
 
 origin: reference (taming a wild animal).
 
-- The player tames a wolf by giving it bones, with the right mouse button while pointing at it. Each bone given is used up. Whether one bone is enough, or how many it takes, is data in `GAME-SPEC.md`.
+- The player tames a wolf by giving it bones, with the right mouse button while pointing at it. Each bone given is used up. Whether one bone is enough, or how many it takes, is data in `game-mechanics/CREATURES.md`.
 - A wolf that has been tamed shows it by its look. It belongs to the player who tamed it: it never attacks that player, and never vanishes.
 - A tamed wolf follows its player wherever the player goes.
 - A tamed wolf helps its player fight. When a creature attacks the player, or the player attacks a creature, the player's tamed wolf attacks that creature too. This includes a friendly creature that the player attacks.
@@ -152,15 +152,15 @@ origin: reference (taming a wild animal).
 - When it has noticed the player, it follows them, finding its way around blocks, and attacks when it is close enough to reach them. The archer attacks from a distance by shooting arrows, and needs a clear line of flight to the player.
 - A wild wolf attacks in the same way, but only a player who hurt it, on every difficulty level, peaceful included. A tamed wolf that is not sitting attacks a creature that attacks its player or that its player attacks, a friendly creature included (see Taming).
 - A hostile creature fights back when it is attacked: it attacks whatever attacked it, a tamed wolf included. A friendly creature that is attacked tries to run away instead (see Wandering and fleeing).
-- An attack is a hit as stated in the damage rule (`TOOLS-AND-WEAPONS.md`). How much each kind of creature hurts is data in `GAME-SPEC.md`; for hostile creatures it depends on the difficulty (`DIFFICULTY.md`).
+- An attack is a hit as stated in the damage rule (`TOOLS-AND-WEAPONS.md`). How much each kind of creature hurts is data in `game-mechanics/CREATURES.md`; for hostile creatures it depends on the difficulty (`DIFFICULTY.md`).
 - Before each hit the player can see the creature strike, and can hear it.
 - A hostile creature gives up when the player gets far enough away or stays out of its sight for a while, and then wanders in the dark.
 - Hostile creatures seek out only the player. They never attack friendly creatures or each other; the one exception is fighting back against what attacked them, such as a tamed wolf. Wolves do not hunt friendly creatures on their own; a tamed wolf attacks one only when its player attacks it.
 
 ## Health and death
 
-- Every creature has health. The player hurts a creature by hitting it with the hand, a tool or a weapon (`TOOLS-AND-WEAPONS.md`). Creatures are also hurt by long falls, by running out of air under water (see Air below), and by fire and lava (`FIRE.md`, `FLUIDS.md`). How damage lowers health is the damage rule in `TOOLS-AND-WEAPONS.md`; the amounts are data in `GAME-SPEC.md`.
-- A creature's health comes back slowly over time, up to its maximum. How fast is data in `GAME-SPEC.md`.
+- Every creature has health. The player hurts a creature by hitting it with the hand, a tool or a weapon (`TOOLS-AND-WEAPONS.md`). Creatures are also hurt by long falls, by running out of air under water (see Air below), and by fire and lava (`FIRE.md`, `FLUIDS.md`). How damage lowers health is the damage rule in `TOOLS-AND-WEAPONS.md`; the amounts are data in `game-mechanics/README.md`.
+- A creature's health comes back slowly over time, up to its maximum. How fast is data in `game-mechanics/CREATURES.md`.
 - A creature that is hurt shows it at once, by sight and by sound, and is pushed back a little.
 - When a creature's health runs out, it dies. The player sees it fall and fade away, and it leaves its drops where it died as items to pick up (`ITEMS.md`).
 - A creature dies only when its health runs out. It never dies by vanishing, and vanishing never gives drops.
@@ -169,17 +169,17 @@ origin: reference (taming a wild animal).
 ## Air
 
 - Creatures of the land have air, as the player does (`FLUIDS.md`). While a creature's head is under water, its air runs down; when the air is empty, it is hurt over time and can drown. A creature that swims at the surface keeps its head out of the water and does not drown.
-- How long a creature's air lasts is data in `GAME-SPEC.md`.
+- How long a creature's air lasts is data in `game-mechanics/CREATURES.md`.
 
 ## What creatures drop
 
 - **Cows** drop **raw beef**, **pigs** drop **raw pork** and **chickens** drop **raw chicken**, foods (`ITEMS.md`, `FOOD-AND-HUNGER.md`).
-- **Chickens** also lay **eggs** now and then while alive (see The MVP creatures above). How often is data in `GAME-SPEC.md`.
+- **Chickens** also lay **eggs** now and then while alive (see The MVP creatures above). How often is data in `game-mechanics/CREATURES.md`.
 - **Sheep** drop **wool** and **raw mutton** when killed. Scissors take wool from a living sheep without killing it, and the wool grows back (`ITEMS.md`).
-- The **fish** creature drops the **fish** item, a food (`ITEMS.md`, `FOOD-AND-HUNGER.md`). The same item also comes from the fishing rod. How many is data in `GAME-SPEC.md`.
+- The **fish** creature drops the **fish** item, a food (`ITEMS.md`, `FOOD-AND-HUNGER.md`). The same item also comes from the fishing rod. How many is data in `game-mechanics/CREATURES.md`.
 - **Young creatures** drop nothing.
 - **Wolves** drop **bones** (`ITEMS.md`).
-- **Hostile creatures** drop **bones**, for now, and not every time. The **archer** drops **string** besides. How often and how many are data in `GAME-SPEC.md`.
+- **Hostile creatures** drop **bones**, for now, and not every time. The **archer** drops **string** besides. How often and how many are data in `game-mechanics/CREATURES.md`.
 - Drops are the same whatever killed the creature: the hand, a tool, a weapon, a fall or drowning.
 - Each drop names its item by the item's full id (`ITEMS.md`).
 
@@ -191,7 +191,7 @@ origin: reference (taming a wild animal).
 - Wolves appear on every level, peaceful included, and a wolf that the player hurts fights back on every level, peaceful included.
 - Difficulty does not change how hard a wolf bites: a wolf's bite hurts the same on every level.
 - Difficulty does not change how much the player hurts a creature.
-- How many hostile creatures appear and how much they hurt at each level are numbers in `GAME-SPEC.md`.
+- How many hostile creatures appear and how much they hurt at each level are numbers in `game-mechanics/CREATURES.md`.
 
 ## Game modes
 

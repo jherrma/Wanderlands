@@ -6,7 +6,7 @@ This directory states what Wanderlands and its releases must be, as goal states.
 
 - Every file states goal states only: what the player can observe, what must always be true, and what the server decides.
 - No file says how the game is built. Technical choices and the rules for building the game are in `AGENTS.md` and `TOOLS.md`.
-- No file holds game data such as complete lists of blocks, items or recipes, or numbers such as durations, amounts and chances. Data and numbers belong in the game spec, `GAME-SPEC.md`, which the operator writes.
+- No file holds game data such as complete lists of blocks, items or recipes, or numbers such as durations, amounts and chances. Data and numbers belong in the game spec, `game-mechanics/`, which the operator writes.
 - Detailed behaviour specs for single features are in `specs/`. They must agree with the goal states here.
 - Each file lists its open questions in an `Open questions` section at its end. Files state goals only, with no justification; the reasons for a change are in its pull request and git history.
 
@@ -66,7 +66,7 @@ Everything else is in `proposals/`: graphics settings and ray tracing, local net
 
 ## When a file is missing or silent
 
-- `GAME-SPEC.md` is written by the operator, section by section. Until a section exists, the data it will hold is not decided.
-- When a goal here needs data or a number that `GAME-SPEC.md` does not have yet, nobody fills the gap with a guess or a remembered value. Add an item to `WORK.md` that asks the question (`AGENTS.md` rule 11), and stop work on that part.
+- `game-mechanics/` is written by the operator, section by section. Until a section exists, the data it will hold is not decided.
+- When a goal here needs data or a number that `game-mechanics/` does not have yet, nobody fills the gap with a guess or a remembered value. Add an item to `WORK.md` that asks the question (`AGENTS.md` rule 11), and stop work on that part.
 - When a file named here is missing, or a goal is unclear, ask the operator through `WORK.md` in the same way.
-- When a spec in `specs/` or `GAME-SPEC.md` disagrees with a goal here, do not pick one silently. Add an item to `WORK.md`.
+- When a spec in `specs/` or `game-mechanics/` disagrees with a goal here, do not pick one silently. Add an item to `WORK.md`.

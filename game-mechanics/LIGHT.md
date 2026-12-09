@@ -1,0 +1,36 @@
+# Light
+
+Light levels, the blocks that give light, and sky light through the day. Part of `game-mechanics/`: the index is [README.md](README.md), the status words are in [CONVENTIONS.md](CONVENTIONS.md).
+
+## Light
+
+`specification/BLOCKS.md` (Light), `specification/FIRE.md`, `specification/FLUIDS.md`, `specification/WORLD.md` (day and night). Not powers of two, because they follow the reference game one to one.
+
+- Light levels run from 0, dark, to 15, the brightest. Status: reference.
+- Every place has a light level from the sky (sky light) and one from blocks (block light). The light level shown is the higher of the two. Status: reference.
+
+## Light sources
+
+The blocks that give light, and their light level. They are all the light sources of the MVP.
+
+| Block | Light level | Status |
+|---|---|---|
+| Torch | 14 | reference |
+| Furnace, while it burns | 13 | reference |
+| Lava, still and flowing | 15 | reference |
+| Fire | 15 | reference |
+
+- Block light drops by 1 for each block of distance from its source, in every direction. The distance is counted along the three axes and added up (taxicab distance), not in a straight line. Status: reference.
+
+## Sky light and time of day
+
+One tick lasts 0.05 second ([Breaking times](BREAKING-TIMES.md)).
+
+- A block open to the sky has sky light 15 by day. Status: reference.
+- A full day lasts 24,000 ticks (1,200 seconds). Status: reference.
+- Times of day, in ticks: noon at 6,000 (12:00), sunset at 12,000 (18:00), midnight at 18,000 (00:00), sunrise at 23,000 (05:00). Status: reference.
+- At midnight, the darkest point of a night in clear weather, sky light is 4. Status: reference.
+- Hostile creatures appear on the surface only where sky light is 7 or less and block light is 0 (the reference game's Java edition; [Creatures: appearing and vanishing](CREATURES.md)). Status: reference.
+
+Open numbers, not yet decided:
+- The light value of a full moon. No source confirms it. Status: open.

@@ -1,12 +1,12 @@
 # Tools and weapons
 
-This file states which tools and weapons the MVP has, how the player fights with them, how they wear out, and the damage rule that the player and every creature share. It is part of the MVP (`SPECIFICATION.md`). Numbers, such as how much each weapon hurts and how much health each creature has, are data in `GAME-SPEC.md`, which the operator writes.
+This file states which tools and weapons the MVP has, how the player fights with them, how they wear out, and the damage rule that the player and every creature share. It is part of the MVP (`SPECIFICATION.md`). Numbers, such as how much each weapon hurts and how much health each creature has, are data in `game-mechanics/README.md`, which the operator writes.
 
 The tools themselves, what each one breaks and the tool tiers are in `ITEMS.md`. How tools and weapons are crafted is in `RECIPES.md`. The creatures are in `MOBS.md`.
 
 ## Tools and weapons in the MVP
 
-These are goals; the full list and every number are data in `GAME-SPEC.md`.
+These are goals; the full list and every number are data in `game-mechanics/README.md`.
 
 - **Tools.** The pickaxe, the shovel, the axe and the hoe, each in six materials: wood, stone, copper, iron, gold and diamond (`ITEMS.md`). Tools are for breaking blocks; the hoe is for working soil. Besides these, the scissors, made in iron only, take wool from a sheep without killing it, and the fishing rod catches fish (`ITEMS.md`).
 - **Pickaxe tiers.** A pickaxe of a better material gives the drop of harder blocks (`ITEMS.md`, Tool tiers). The diamond pickaxe is the only tool that mines obsidian: broken with it, obsidian drops itself. The hand and every other tool, the other pickaxes included, break obsidian with no drop (`BLOCKS.md`, Breaking rules).
@@ -20,11 +20,11 @@ These are goals; the full list and every number are data in `GAME-SPEC.md`.
 - A sword of a better material hurts more. From weakest to strongest: wood, stone, copper, iron, diamond.
 - Gold is soft: a gold sword hurts as much as a wood sword. The operator confirms (open question below).
 - Every sword hurts more than the hand, and more than any tool.
-- How much each sword hurts is data in `GAME-SPEC.md`.
+- How much each sword hurts is data in `game-mechanics/TOOLS-AND-WEAPONS.md`.
 
 ## Fighting
 
-- The player hits the creature they look at, within reach, with the left mouse button, the same action that breaks blocks (`PLAYER.md`, `CONTROLS.md`). The reach for hitting is separate from the reach for breaking blocks, and shorter in survival mode (`PLAYER.md`); it is data in `GAME-SPEC.md` (Reach).
+- The player hits the creature they look at, within reach, with the left mouse button, the same action that breaks blocks (`PLAYER.md`, `CONTROLS.md`). The reach for hitting is separate from the reach for breaking blocks, and shorter in survival mode (`PLAYER.md`); it is data in `game-mechanics/PLAYER.md` (Reach).
 - Every left click on a creature is a hit and hurts it.
 - There is no well-timed blow: every hit with the same item deals the same damage, however long the player waited before it. Only clicking faster gives more hits.
 - The player sees and hears every hit land.
@@ -36,7 +36,7 @@ These are goals; the full list and every number are data in `GAME-SPEC.md`.
 
 This rule holds for every living thing in the MVP: the player and every creature. It is stated only here; other files refer to it.
 
-- **Health.** Every living thing has health, up to a maximum for its kind. The player's maximum and each creature's maximum are data in `GAME-SPEC.md`.
+- **Health.** Every living thing has health, up to a maximum for its kind. The player's maximum and each creature's maximum are data in `game-mechanics/PLAYER.md` and `game-mechanics/CREATURES.md`.
 - **Damage.** Damage is an amount that lowers health. Health never goes below zero.
 - **Sources of damage.** In the MVP, damage comes from:
   - a hit: the player hitting a creature, a hostile creature or a wolf the player hurt hitting the player, an archer's arrow hitting the player, a tamed wolf hitting a creature that attacked its player or that its player attacks, or a hostile creature fighting back against a tamed wolf that attacked it (`MOBS.md`);
@@ -46,11 +46,11 @@ This rule holds for every living thing in the MVP: the player and every creature
   - poisoning, for the player only, until it wears off; it cannot kill the player (`FOOD-AND-HUNGER.md`);
   - fire, and burning for a short time after leaving fire, for the player and for creatures (`FIRE.md`);
   - lava, and burning for some time after leaving lava, for the player and for creatures (`FLUIDS.md`).
-- **How much a hit deals.** A hit deals the damage of what struck it. For the player that is the item in hand: the hand, any item, a tool or a sword. The damage depends on that item's kind (sword, axe, other tool, or any other item) and on its material. For a creature it is the attack of its kind (`MOBS.md`); for the archer, that is the arrow it shot. Every amount is data in `GAME-SPEC.md`.
+- **How much a hit deals.** A hit deals the damage of what struck it. For the player that is the item in hand: the hand, any item, a tool or a sword. The damage depends on that item's kind (sword, axe, other tool, or any other item) and on its material. For a creature it is the attack of its kind (`MOBS.md`); for the archer, that is the arrow it shot. Every amount is data in `game-mechanics/TOOLS-AND-WEAPONS.md` and `game-mechanics/CREATURES.md`.
 - **Difficulty.** Difficulty changes only the damage the player takes from hostile creatures and from starving (`DIFFICULTY.md`). It does not change damage from falls or from running out of air. It never changes the damage the player deals to a creature. A harder level never makes the player take less damage than an easier one.
 - **Nothing reduces damage in the MVP.** The MVP has no armour and no other protection (see below).
 - **Being hit.** A living thing that is hit shows it at once, by sight and by sound, and is pushed back a little, away from what hit it. The push never moves it through a block.
-- **Short protection.** After a living thing takes damage, there is a short moment in which it takes no further damage. So many hits in quick succession do not add up faster than this moment allows. Its length is data in `GAME-SPEC.md`, the same for the player and for creatures. (Whether it limits the player's fast clicking on creatures is an open question below.)
+- **Short protection.** After a living thing takes damage, there is a short moment in which it takes no further damage. So many hits in quick succession do not add up faster than this moment allows. Its length is data in `game-mechanics/TOOLS-AND-WEAPONS.md`, the same for the player and for creatures. (Whether it limits the player's fast clicking on creatures is an open question below.)
 - **Death.** When health reaches zero, the living thing dies. The player dies and returns as stated in `PLAYER.md`. A creature dies and leaves its drops as stated in `MOBS.md`.
 - **Healing.** Health comes back only as its owner's file says: for the player, while fed well enough (`FOOD-AND-HUNGER.md`, `DIFFICULTY.md`); for creatures, slowly over time (`MOBS.md`).
 - **Same everywhere.** The same hit deals the same damage on every platform (`PLATFORMS.md`). In multiplayer the server decides every hit and every amount of damage (`MULTIPLAYER.md`).
@@ -62,7 +62,7 @@ Tools and swords wear out with use. The fishing rod is the one exception: it is 
 
 - Every tool and sword wears a little with each use: a tool with each block it breaks, a hoe with each block it tills, scissors each time they take wool, a sword with each hit.
 - The player can see how worn a tool or sword is.
-- A tool or sword made of a better material lasts longer. How long each lasts is data in `GAME-SPEC.md`.
+- A tool or sword made of a better material lasts longer. How long each lasts is data in `game-mechanics/TOOLS-AND-WEAPONS.md`.
 - When it is worn out, it breaks and is gone. The player sees and hears it break.
 - A worn tool or sword cannot be repaired.
 - A worn tool or sword never stacks with another item, because it carries its own wear.

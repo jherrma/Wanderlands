@@ -6,7 +6,7 @@ This file states how worlds are made, saved and loaded, which terrain features t
 
 - One block is a cube of one metre by one metre by one metre. This is the foundation of the world's scale.
 - Every other size in the game is stated in metres or as a multiple of one block. This includes the player's size, the size of items, distances, and the size of the area the player sees.
-- The world is divided into chunks: columns of blocks, all of one size, each reaching the full height of the world, from bedrock to the sky. The chunk size is data in `GAME-SPEC.md` (Chunks).
+- The world is divided into chunks: columns of blocks, all of one size, each reaching the full height of the world, from bedrock to the sky. The chunk size is data in `game-mechanics/WORLD.md` (Chunks).
 
 ## Seeds and generation
 
@@ -25,8 +25,8 @@ This file states how worlds are made, saved and loaded, which terrain features t
 - The land has plains, hills, mountains and valleys. Its surface is covered by the blocks that suit its biome, such as grass over dirt (`BLOCKS.md`).
 - Below the surface the world is mostly stone. Dirt, sand and gravel lie in pockets and layers.
 - Trees grow on suitable ground, in numbers that suit the biome.
-- Patches of potatoes and carrots are made in some dirt, so the player may find them in the world (`BLOCKS.md`). How often they occur is an open number in `GAME-SPEC.md` (Crops).
-- Ore is hidden in the stone: coal, iron, copper, gold and diamond. Each kind lies at the depths and in the amounts where it is meant to be found, so the player must dig down to find the rarer ones. Where each kind lies is data in `GAME-SPEC.md`.
+- Patches of potatoes and carrots are made in some dirt, so the player may find them in the world (`BLOCKS.md`). How often they occur is an open number in `game-mechanics/CROPS.md` (Crops).
+- Ore is hidden in the stone: coal, iron, copper, gold and diamond. Each kind lies at the depths and in the amounts where it is meant to be found, so the player must dig down to find the rarer ones. Where each kind lies is data in `game-mechanics/WORLD.md`.
 
 ### Caves
 
@@ -51,7 +51,7 @@ This file states how worlds are made, saved and loaded, which terrain features t
 - A save names every block and item kind by its full id (`BLOCKS.md`, `ITEMS.md`), never by a number.
 - A save that names a kind that is no longer present, such as a kind of a feature pack that was removed, keeps all the data of those blocks and items. The game shows each of them as a placeholder, never crashes and never deletes their data, so they come back as they were once the kind is present again.
 - The player saves the world from the in-game menu, with **Save** or **Save and quit** (`MENUS.md`).
-- The game can also save the world automatically every few minutes. The player sets how often in the settings (`MENUS.md`); the choices and the starting value are data in `GAME-SPEC.md` (Saving).
+- The game can also save the world automatically every few minutes. The player sets how often in the settings (`MENUS.md`); the choices and the starting value are data in `game-mechanics/SAVING.md` (Saving).
 
 ## Day and night
 
@@ -61,10 +61,10 @@ Day and night are part of the MVP.
 - The sky has a sun and a moon. The sun crosses the sky by day and the moon by night, so the player can tell the time of day by looking up.
 - Light in the open world follows the time of day: bright sunlight by day, dim moonlight by night (`BLOCKS.md`). The light of the moon is dim enough that hostile creatures appear in the open at night, where the light level falls low enough (`MOBS.md`).
 - Sleeping in a bed is possible only at night, and skips to the next day (`PLAYER.md`). By day, a bed gives no sleep.
-- How long a day lasts is data in `GAME-SPEC.md`.
+- How long a day lasts is data in `game-mechanics/README.md`.
 
 ## Open questions
 
 - Must a world saved by an older game version load in a newer one, and if so, how far back?
-- How far from the player is the world made? (A number for `GAME-SPEC.md`.)
+- How far from the player is the world made? (A number for `game-mechanics/WORLD.md`.)
 - Does the world put obsidian anywhere when it is made, and if so where and how much (`BLOCKS.md`, Obsidian)? No rule places it yet.

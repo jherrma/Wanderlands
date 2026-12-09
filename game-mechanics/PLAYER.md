@@ -1,0 +1,48 @@
+# Player
+
+Player health and healing, movement, falls, air and drowning, and reach. Part of `game-mechanics/`: the index is [README.md](README.md), the status words are in [CONVENTIONS.md](CONVENTIONS.md).
+
+## Player: health and healing
+
+- The player's maximum health is 20 points (10 hearts). Status: template.
+- Healing while fed: 1 point every 4 seconds while the hunger bar is at 18 or more. Status: template.
+- Fast healing: 1 point every 0.5 seconds while the hunger bar is full and saturation is left. Status: template.
+- Each point healed costs 6.0 exhaustion. Every 4.0 exhaustion removes one saturation point, or one hunger point once saturation is empty: about 1.5 hunger points per health point. Status: template.
+- Starving: when the hunger bar is empty, the player loses 1 point every 4 seconds. Status: template.
+  - Peaceful: no starving (`specification/DIFFICULTY.md`). Status: operator.
+  - Easy: starving stops at 10 health. Status: template.
+  - Medium: starving stops at 1 health. Status: template.
+  - Hard: starving never stops, and can kill. Status: template.
+
+Open numbers, not yet decided:
+- Saturation and exhaustion are template mechanics that `specification/FOOD-AND-HUNGER.md` does not yet state: the operator decides whether the game has them, or a simpler cost of hunger per point healed.
+- How fast health comes back on peaceful, where it comes back without food (`specification/DIFFICULTY.md`).
+- Whether the other levels differ in healing speed.
+
+## Player: movement
+
+- Walking: 4.317 blocks per second. Status: template.
+- Running: 5.612 blocks per second. Status: template.
+- Ducking: 1.295 blocks per second. Status: template.
+- Jump height: about 1.25 blocks. Status: template.
+- Step height: 0.6 blocks, kept as a reference only. The player does not step up a rise without stairs (`specification/PLAYER.md`). Status: template, reference only.
+- Flying in creative mode: about 10.92 blocks per second. Status: template. This replaces the earlier value of 10.79.
+- Running while flying in creative mode (W pressed twice quickly, as for running on the ground; `specification/CONTROLS.md`): 21.6 blocks per second. Status: template.
+- Rising and sinking while flying in creative mode: 7.49 blocks per second. Status: template.
+
+## Player: falls, air and drowning
+
+- A fall of up to 3 blocks does no damage. Status: template.
+- Fall damage: 1 point for each block fallen beyond 3, rounded down. Status: template; the formula is not verified.
+- Air lasts 15 seconds under water. Status: template.
+- Once air runs out, drowning does 2 points of damage every second. Status: template.
+
+Open numbers, not yet decided:
+- How deep water must be to soften a fall (`specification/FLUIDS.md`).
+
+## Reach
+
+The reach for blocks and the reach for hitting creatures are two separate values (`specification/PLAYER.md`, `specification/TOOLS-AND-WEAPONS.md`).
+
+- Reach for breaking and placing blocks: 4.5 blocks in survival mode, 5 in creative mode. Status: operator.
+- Reach for hitting creatures: 3 blocks in survival mode, 5 in creative mode. Status: operator.
