@@ -67,17 +67,23 @@ origin: reference (creatures of the dark that attack the player, one of them fro
 
 ### Hostile creatures
 
-- Hostile creatures appear only where the light level falls below a certain value, and only when the difficulty is easy or higher (`DIFFICULTY.md`). The archer follows the same rule. That value is an open number in `GAME-SPEC.md`.
+- Hostile creatures appear only where the light is low, and only when the difficulty is easy or higher (`DIFFICULTY.md`). The archer follows the same rule.
+- **The light rule.** The light level of a place is the higher of its light from the sky and its light from blocks (`BLOCKS.md`, Light). A hostile creature appears only in a place whose light level is at or below a certain value, and only where no light from blocks reaches at all. That value is data in `GAME-SPEC.md` (Creatures: appearing and vanishing).
 - So they appear in the open at night, and in caves, ravines and other unlit places at any time of day (`WORLD.md`).
-- Light keeps them away. No hostile creature appears on a block that a torch, a burning furnace, lava, fire (`BLOCKS.md`) or daylight lights above that value. A player who lights up an area makes it safe from new hostile creatures.
-- They appear around the player, never right next to the player and never far away. They appear only on a solid block, with room for their size, and never in water.
+- Light keeps them away. No hostile creature appears in a place that a torch, a burning furnace, lava or fire (`BLOCKS.md`) lights at all, or that daylight lights above that value. A player who lights up an area makes it safe from new hostile creatures.
+- **The ground rule.** A hostile creature appears only on top of a solid block that is a full block with a full top: never on glass, leaves, stairs, a fence, a fence gate, a bed or any other block that does not fill its whole square, and never in water. The place where it appears has room for its size (`GAME-SPEC.md`, Creatures: sizes).
+- **The distance rule.** Hostile creatures appear around the player: never within a certain distance of any player, and never farther than a certain greater distance from the nearest player. Both distances are data in `GAME-SPEC.md` (Creatures: appearing and vanishing).
 - Only a limited number of hostile creatures are near the player at any time, so the dark is dangerous but never crowded. The limit is data in `GAME-SPEC.md` and depends on the difficulty (`DIFFICULTY.md`).
 - Each kind appears where it belongs: the gloomer in the open at night and underground, the murkling only underground, and the archer wherever the light level is low enough, in the open at night and underground alike.
 
 ## Where creatures vanish
 
-- A hostile creature far from the player vanishes, so the world does not fill up with them. A hostile creature that has not come near the player for a long while may also vanish.
-- In daylight, every hostile creature that stands in the open, the gloomer, the murkling and the archer alike, fades away over a short time. They fade one after another, not all at once, with some randomness in when each one goes. A hostile creature in a dark place stays. The timing and its randomness are open numbers in `GAME-SPEC.md`.
+Three rules make hostile creatures vanish. Each one applies on its own, in the case it names; whichever applies first makes the creature vanish. The distances, times and chances are data in `GAME-SPEC.md` (Creatures: appearing and vanishing).
+
+- **Far away.** A hostile creature that is farther than the far distance from every player vanishes at once, in any light, so the world does not fill up with them.
+- **Left alone.** A hostile creature that has had no player within the near distance for longer than a set time may vanish, in any light: from then on, at every tick, it vanishes with a small chance. As soon as a player comes within the near distance, the wait starts over.
+- **Daylight.** In daylight, every hostile creature that stands in the open, the gloomer, the murkling and the archer alike, fades away over a short time, however near or far the player is. They fade one after another, not all at once, with some randomness in when each one goes. The timing and its randomness are open numbers in `GAME-SPEC.md`.
+- A hostile creature in a dark place, with a player within the near distance, stays: none of the three rules applies to it.
 - Hostile creatures are saved with the world (`WORLD.md`). Across save and load they keep their places, their health and their state. Saving and loading never makes a hostile creature vanish; it vanishes only by the rules in this section.
 - When the world's difficulty is peaceful, every hostile creature vanishes at once (`DIFFICULTY.md`).
 - A creature that vanishes drops nothing. Only death gives drops.
@@ -153,7 +159,7 @@ origin: reference (taming a wild animal).
 
 ## Health and death
 
-- Every creature has health. The player hurts a creature by hitting it with the hand, a tool or a weapon (`TOOLS-AND-WEAPONS.md`). Creatures are also hurt by long falls and by running out of air under water (see Air below). How damage lowers health is the damage rule in `TOOLS-AND-WEAPONS.md`; the amounts are data in `GAME-SPEC.md`.
+- Every creature has health. The player hurts a creature by hitting it with the hand, a tool or a weapon (`TOOLS-AND-WEAPONS.md`). Creatures are also hurt by long falls, by running out of air under water (see Air below), and by fire and lava (`FIRE.md`, `FLUIDS.md`). How damage lowers health is the damage rule in `TOOLS-AND-WEAPONS.md`; the amounts are data in `GAME-SPEC.md`.
 - A creature's health comes back slowly over time, up to its maximum. How fast is data in `GAME-SPEC.md`.
 - A creature that is hurt shows it at once, by sight and by sound, and is pushed back a little.
 - When a creature's health runs out, it dies. The player sees it fall and fade away, and it leaves its drops where it died as items to pick up (`ITEMS.md`).

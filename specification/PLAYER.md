@@ -9,7 +9,7 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 - The player starts running by pressing W twice quickly. When the hunger bar is low, the player cannot run (`FOOD-AND-HUNGER.md`).
 - In creative mode the player starts and stops flying by pressing space twice quickly (`CONTROLS.md`, `GAME-MODES.md`). Flying is faster than walking, and the player can run while flying, which is faster still. The player rises and sinks at a speed of its own. The speeds are data in `GAME-SPEC.md` (Player: movement). The player sees the world from the player's own eyes (a first-person view) and turns by looking around.
 - The player is stopped by solid blocks and falls when nothing is below. The player cannot walk up a one-block rise; the player must jump, except onto stairs, which the player can walk up. The keys and buttons are in `CONTROLS.md`.
-- The player's size is stated on the scale in `WORLD.md`.
+- The player's size is stated on the scale in `WORLD.md`, in blocks. The player is shorter while ducking and while swimming than while standing; the sizes are data in `GAME-SPEC.md` (Creatures: sizes).
 - The same input gives the same movement on every platform (`PLATFORMS.md`).
 
 ## Breaking and placing blocks

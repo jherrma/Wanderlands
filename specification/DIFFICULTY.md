@@ -9,7 +9,7 @@ This file states the difficulty levels and what each one changes. It is part of 
 - The difficulty is chosen when the world is created (`WORLD.md`).
 - The player can change the difficulty at any time in the settings (`MENUS.md`). The change takes effect at once.
 - Difficulty applies in survival mode. In creative mode it decides which creatures appear, but the player cannot be hurt and has no hunger there (`GAME-MODES.md`).
-- Difficulty changes only the points below. It does not change damage from falls or from running out of air under water (`TOOLS-AND-WEAPONS.md`).
+- Difficulty changes only the points below. It does not change damage from falls, from running out of air under water, from fire, burning or lava (`TOOLS-AND-WEAPONS.md`), and it does not change how fire spreads (`FIRE.md`).
 - Difficulty does not change drowning. In survival mode the player can drown on every level, peaceful included (`FLUIDS.md`). Only in creative mode can the player not drown (`GAME-MODES.md`).
 
 ## The rule for every level
@@ -39,7 +39,7 @@ Hunger is part of the MVP (`FOOD-AND-HUNGER.md`).
 Creatures are part of the MVP (`MOBS.md`). How damage works is the damage rule in `TOOLS-AND-WEAPONS.md`.
 
 - On peaceful, no hostile creatures appear. Hostile creatures already in the world vanish when the world is set to peaceful.
-- On easy, medium and hard, hostile creatures appear where the light level falls below a certain value (`MOBS.md`, `BLOCKS.md`). The archer follows the same rule. The value is an open number in `GAME-SPEC.md`.
+- On easy, medium and hard, hostile creatures appear where the light level is at or below a certain value (`MOBS.md`, `BLOCKS.md`). The archer follows the same rule. The value is the same on every level; it is data in `GAME-SPEC.md` (Creatures: appearing and vanishing).
 - A harder level never has fewer hostile creatures than an easier one, and its hostile creatures never deal less damage to the player.
 - Difficulty does not change friendly creatures, and it does not change the damage the player deals to any creature (`MOBS.md`, `TOOLS-AND-WEAPONS.md`).
 - Wolves, the neutral creatures, appear on every level, peaceful included, and a wolf that the player hurts fights back on every level, peaceful included (`MOBS.md`).
