@@ -35,7 +35,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - workbench
 - furnace (the station that smelts ore into ingots and burns logs into charcoal; origin: reference; the operator asked for a furnace by that name)
 - smelting (what the furnace does)
-- fuel (what the furnace burns: coal or charcoal)
+- fuel (anything burnable: coal, charcoal, logs, planks, sticks, saplings and wooden tools, used up as it burns)
 - charcoal (plain word; made by burning a log in the furnace; a fuel and a torch ingredient; origin: reference)
 - torch
 - pickaxe

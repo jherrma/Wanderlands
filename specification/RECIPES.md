@@ -63,7 +63,7 @@ Every tool and every sword is made at the workbench; none can be made in the sma
 Smelting is in the MVP. It happens in the furnace (`BLOCKS.md`). origin: reference.
 
 - **How it works.** The player puts an input in the furnace's input slot and fuel in its fuel slot. The furnace burns the fuel and, after a while, turns the input into its output, which appears in the output slot. The player takes the output from there.
-- **Fuel.** Coal and charcoal are fuel. Fuel is used up as it burns. When fuel runs out, the work stops until the player adds more; the input is not lost. Which other items burn as fuel is an open question in `BLOCKS.md`.
+- **Fuel.** Any burnable item is fuel in the furnace. Burnable items are coal, charcoal, and every item made from wood or from coal: logs, planks, sticks, saplings, and wooden tools and swords. Fuel is used up as it burns, so a burned tool is gone. When fuel runs out, the work stops until the player adds more; the input is not lost. Items that are not burnable, such as stone or ingots, are not accepted as fuel. How long each fuel burns is a number for `GAME-SPEC.md`.
 - **The furnace recipes:**
   - Raw copper to a copper ingot.
   - Raw iron to an iron ingot.
