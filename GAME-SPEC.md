@@ -6,6 +6,15 @@ This file holds the numbers and data that the goal states in `specification/` re
 
 Numbers follow the Minecraft tradition: sizes, counts and limits are powers of two where the game allows it. Where a value is not a power of two, its section says why.
 
+## Status of values
+
+Outside the recipe table, which has its own status words, a value marked:
+- "operator" is confirmed by the operator;
+- "template" is a public-reference value that the operator must still confirm. Template values keep the reference's number, even where it is not a power of two; the operator may change it on confirming;
+- "open" is not yet decided.
+
+Lines without a status mark keep the status their section states.
+
 ## World height
 
 - The lowest level is level 0. Bedrock is at level 0 (`specification/BLOCKS.md`, `specification/WORLD.md`).
@@ -118,11 +127,51 @@ Open numbers, not yet decided (`specification/BLOCKS.md`):
 - The growth time of a sapling, and how much it varies from one sapling to the next.
 - The chance that breaking leaves gives a sapling, and the chance that it gives sticks.
 
+## Player: health and healing
+
+- The player's maximum health is 20 points (10 hearts). Status: template.
+- Healing while fed: 1 point every 4 seconds while the hunger bar is at 18 or more. Status: template.
+- Fast healing: 1 point every 0.5 seconds while the hunger bar is full and saturation is left. Status: template.
+- Each point healed costs 6.0 exhaustion. Every 4.0 exhaustion removes one saturation point, or one hunger point once saturation is empty: about 1.5 hunger points per health point. Status: template.
+- Starving: when the hunger bar is empty, the player loses 1 point every 4 seconds. Status: template.
+  - Peaceful: no starving (`specification/DIFFICULTY.md`). Status: operator.
+  - Easy: starving stops at 10 health. Status: template.
+  - Medium: starving stops at 1 health. Status: template.
+  - Hard: starving never stops, and can kill. Status: template.
+
+Open numbers, not yet decided:
+- Saturation and exhaustion are template mechanics that `specification/FOOD-AND-HUNGER.md` does not yet state: the operator decides whether the game has them, or a simpler cost of hunger per point healed.
+- How fast health comes back on peaceful, where it comes back without food (`specification/DIFFICULTY.md`).
+- Whether the other levels differ in healing speed.
+
+## Player: movement
+
+- Walking: 4.317 blocks per second. Status: template.
+- Running: 5.612 blocks per second. Status: template.
+- Ducking: 1.295 blocks per second. Status: template.
+- Jump height: about 1.25 blocks. Status: template.
+- Step height: 0.6 blocks, kept as a reference only. The player does not step up a rise without stairs (`specification/PLAYER.md`). Status: template, reference only.
+- Flying in creative mode: 10.79 blocks per second. Status: template; the source also gives 10.89, the operator confirms which.
+
+## Player: falls, air and drowning
+
+- A fall of up to 3 blocks does no damage. Status: template.
+- Fall damage: 1 point for each block fallen beyond 3, rounded down. Status: template; the formula is not verified.
+- Air lasts 15 seconds under water. Status: template.
+- Once air runs out, drowning does 2 points of damage every second. Status: template.
+
+Open numbers, not yet decided:
+- How deep water must be to soften a fall (`specification/FLUIDS.md`).
+
+## Reach
+
+- Reach for breaking and placing blocks: 4.5 blocks in survival mode, 5 in creative mode. Status: template.
+- Reach for hitting creatures: 3 blocks in survival mode, 5 in creative mode. Status: template. In survival this differs from the block reach, while `specification/TOOLS-AND-WEAPONS.md` and `specification/PLAYER.md` say the two reaches are the same: the operator decides.
+
 ## Hitting creatures
 
 Open numbers, not yet decided (`specification/TOOLS-AND-WEAPONS.md`):
 - The damage of a hit with the hand, with any other item, and with each tool and sword, by kind (sword, axe, pickaxe, shovel, hoe, scissors) and by material.
-- The reach for hitting and for breaking blocks (the same reach for both).
 - The length of the short protection after damage.
 
 ## Wear
@@ -132,12 +181,37 @@ Open numbers, not yet decided (`specification/TOOLS-AND-WEAPONS.md`):
 
 ## Food
 
+- The hunger bar holds 20 points. Status: template.
+- The player cannot run while the hunger bar is at 6 or below. Status: template.
+- How much hunger healing uses up: see Player: health and healing.
+
+How much each food fills the hunger bar, in hunger points (`specification/FOOD-AND-HUNGER.md`):
+
+| Food | Hunger points | Status |
+|---|---|---|
+| Cooked beef | 8 | template |
+| Cooked pork | 8 | template |
+| Cooked chicken | 6 | template |
+| Cooked mutton | 6 | template |
+| Raw beef | 3 | template |
+| Raw pork | 3 | template |
+| Raw chicken | 2 | template |
+| Raw mutton | 2 | template |
+| Bread | 5 | template |
+| Carrot | 3 | template |
+| Cooked fish | 5 | template |
+| Baked potato | 5 | template; only if the furnace cooks potatoes, an open question in `specification/FOOD-AND-HUNGER.md` |
+| Fish (raw) | open | open |
+| Boiled egg | open | open |
+| Potato (raw) | open | open |
+
+Poisoning:
+- Poisoning lasts 5 seconds and does 1 point of damage every 1.25 seconds. Status: template.
+- Poisoning never lowers health below 1 point. Status: template. This conflicts with `specification/FOOD-AND-HUNGER.md` and `specification/TOOLS-AND-WEAPONS.md`, which say poisoning can kill the player: the operator decides.
+
 Open numbers, not yet decided (`specification/FOOD-AND-HUNGER.md`):
-- How much raw beef, raw pork, raw chicken, raw mutton, cooked beef, cooked pork, cooked chicken, cooked mutton, fish, cooked fish, the boiled egg, potatoes, carrots and bread each fill the hunger bar. Each raw meat fills far less than its cooked form.
-- The chance that eating raw pork, raw chicken, raw mutton or raw fish poisons the player (`specification/FOOD-AND-HUNGER.md`). Raw beef never poisons.
-- How much damage poisoning does, and after how long it wears off (`specification/FOOD-AND-HUNGER.md`).
-- How much hunger healing uses up for each step of health regained.
-- The level of the hunger bar below which the player cannot run.
+- The chance that eating raw pork, raw chicken, raw mutton or raw fish poisons the player. Raw beef never poisons.
+- How fast hunger falls over time, and how much each activity (running, jumping, swimming, breaking blocks, hitting) adds.
 
 ## Creatures
 
@@ -145,7 +219,8 @@ Open numbers, not yet decided (`specification/MOBS.md`):
 - How often new friendly creatures appear in the world.
 - How near a friendly creature must be to follow a player who holds wheat, and how long a creature that has bred waits before it can breed again.
 - How many bones it takes to tame a wolf, or the chance that one bone tames it.
-- The health of the wolf and the damage of its bite. The bite is one value on every difficulty.
+- The damage of the wolf's bite. The bite is one value on every difficulty.
+- The health of the gloomer, the murkling, the archer and the fish (see Creatures: health).
 - How often the hostile creatures (the gloomer, the murkling and the archer) drop bones, and how many.
 - How much raw beef, raw pork and raw chicken the cow, the pig and the chicken drop, how much wool a sheep gives, killed or with scissors, and how much raw mutton a killed sheep drops.
 - How many fish items a killed fish creature drops.
@@ -154,10 +229,28 @@ Open numbers, not yet decided (`specification/MOBS.md`):
 - How long a sheep's wool takes to grow back after it is taken with scissors.
 - How often a chicken lays an egg.
 - How long a young creature takes to grow up.
-- How far the archer shoots, how much its arrow hurts at each difficulty, its health, and how often it drops string and bones, and how many.
+- How far the archer shoots, how much its arrow hurts at each difficulty, and how often it drops string and bones, and how many.
 - How fast a creature's health comes back, and how long a creature's air lasts under water.
+- How much each hostile creature hurts the player at each difficulty, and how many hostile creatures may be near the player at each difficulty.
 - How long a hostile creature in daylight in the open takes to fade, and how much the moment each one fades varies, so that they fade one after another and not all at once.
 - How long an arrow that the archer shot stays in the world before it disappears, if the player does not pick it up.
+
+## Creatures: health
+
+Maximum health in points (`specification/MOBS.md`, `specification/TOOLS-AND-WEAPONS.md`):
+
+| Creature | Health | Status |
+|---|---|---|
+| Cow | 10 | template |
+| Pig | 10 | template |
+| Sheep | 8 | template |
+| Chicken | 4 | template |
+| Wolf, wild | 8 | template |
+| Wolf, tamed | 40 | template |
+| Gloomer | open | open; our own creature, the operator sets it |
+| Murkling | open | open; our own creature, the operator sets it |
+| Archer | open | open |
+| Fish | open | open |
 
 ## Fishing
 
@@ -171,8 +264,45 @@ Open numbers, not yet decided (`specification/ITEMS.md`):
 
 ## Saving
 
+- A new player starts with an auto-save interval of 5 minutes. Status: template.
+
 Open numbers, not yet decided (`specification/MENUS.md`, `specification/WORLD.md`):
-- The auto-save intervals, in minutes, that the player can choose in the settings, and the interval a new player starts with.
+- The auto-save intervals, in minutes, that the player can choose in the settings.
+
+## Ore
+
+Where each ore lies, and how large its veins are (`specification/WORLD.md`, `specification/BLOCKS.md`). The levels are the template's, whose world runs from level -64 to level 320; this world runs from level 0 to level 512 (World height), so how they map onto this world's levels is open.
+
+| Ore | Levels | Largest vein | Status |
+|---|---|---|---|
+| Coal | 0 to 192, most common; 136 to 320, less common | 37 blocks | template |
+| Iron | -24 to 56 and 80 to 384, most common; small veins at -64 to 72 | 13 blocks | template |
+| Copper | -16 to 112 | 16 blocks | template |
+| Gold | -64 to 32; in some biomes also 32 to 256 | 13 blocks | template |
+| Diamond | -64 to 16, densest near the bottom | 5, 10 or 23 blocks, by vein size | template |
+
+Open numbers, not yet decided:
+- How the template levels map onto this world's levels 0 to 512.
+- In which biomes, if any, gold also lies at the higher levels.
+
+## Caves and ravines
+
+`specification/WORLD.md` (Caves, Ravines).
+
+- A ravine is 85 to 127 blocks long, usually under 15 blocks wide, and up to 62 blocks deep. It starts at a level from 10 to 72, in the template's levels (see Ore). Status: template.
+- A cave tunnel is 85 to 112 blocks long, 2 to 38 blocks wide and 1 to 36 blocks high. Status: template.
+- One cave in four has a main room. A main room is about 1 to 14 blocks high and 5 to 15 blocks across. Status: template.
+
+Open numbers, not yet decided:
+- How often caves and ravines occur.
+
+## Flowers
+
+Which flowers grow where (`specification/BLOCKS.md`, `specification/BIOMES.md`):
+- Plains: dandelion, poppy, azure bluet, oxeye daisy and cornflower; tulips in rare patches. Status: template.
+- Forest: dandelion, poppy and lily of the valley. Status: template.
+
+These are real flower names. Once the operator confirms the kinds, they are recorded in `FEATURE-NAMES.md` (Terrain and resources). Which flowers grow in the other biomes is open.
 
 ## Crops
 

@@ -1,6 +1,6 @@
 # Creatures
 
-This file states which creatures live in the MVP world, where and when they appear and vanish, how they move, flee, attack and die, what they drop, how the player breeds and tames them, and how difficulty and game mode change them. It is part of the MVP (`SPECIFICATION.md`). The exact list of creatures and every number, such as how many appear, how fast they move and how much they hurt, are data in `GAME-SPEC.md`, which the operator writes and which does not exist yet.
+This file states which creatures live in the MVP world, where and when they appear and vanish, how they move, flee, attack and die, what they drop, how the player breeds and tames them, and how difficulty and game mode change them. It is part of the MVP (`SPECIFICATION.md`). The exact list of creatures and every number, such as how many appear, how fast they move and how much they hurt, are data in `GAME-SPEC.md`, which the operator writes.
 
 How damage, health and death work for the player and for creatures alike is stated once, in `TOOLS-AND-WEAPONS.md` (the damage rule). This file only says what each creature does.
 
@@ -44,7 +44,7 @@ origin: reference (a wild animal that fights back when hurt and can be tamed).
 
 - **Wolf.** A grey, lean animal of the forest and the slopes of the mountains, usually seen in small packs. It roams more widely than the friendly creatures and leaves the player alone. It does not hunt: it never attacks friendly creatures on its own (a tamed wolf joins in when its player attacks one; see Taming). When the player hurts it, it fights back, on every difficulty level, peaceful included: it follows and bites the player who hurt it, and its bite damages the player by the damage rule (`TOOLS-AND-WEAPONS.md`), as a hostile creature attacks (see Attacking below), until that player gets far enough away or it calms down. Killed, it drops bones (`ITEMS.md`).
 - A wolf is tamed by giving it bones (see Taming below).
-- How much health a wolf has and how much its bite hurts are open numbers in `GAME-SPEC.md`. The difficulty does not change how hard a wolf bites (see Difficulty below).
+- How much health a wolf has and how much its bite hurts are data in `GAME-SPEC.md`. The difficulty does not change how hard a wolf bites (see Difficulty below).
 
 ### Hostile creatures
 
@@ -78,7 +78,7 @@ origin: reference (creatures of the dark that attack the player, one of them fro
 
 - A hostile creature far from the player vanishes, so the world does not fill up with them. A hostile creature that has not come near the player for a long while may also vanish.
 - In daylight, every hostile creature that stands in the open, the gloomer, the murkling and the archer alike, fades away over a short time. They fade one after another, not all at once, with some randomness in when each one goes. A hostile creature in a dark place stays. The timing and its randomness are open numbers in `GAME-SPEC.md`.
-- Hostile creatures are not kept when their part of the world is unloaded or the world is saved and loaded: they vanish, and the dark makes new ones.
+- Hostile creatures are saved with the world (`WORLD.md`). Across save and load they keep their places, their health and their state. Saving and loading never makes a hostile creature vanish; it vanishes only by the rules in this section.
 - When the world's difficulty is peaceful, every hostile creature vanishes at once (`DIFFICULTY.md`).
 - A creature that vanishes drops nothing. Only death gives drops.
 
@@ -193,7 +193,7 @@ origin: reference (taming a wild animal).
 
 ## Rules
 
-- Creatures are part of the world: the friendly and neutral creatures, their places, their health, whether they are young, whether a sheep has its wool, which player tamed a wolf and whether it sits are saved with the world (`WORLD.md`).
+- Creatures are part of the world: every creature, friendly, neutral and hostile, is saved with the world (`WORLD.md`), with its place, its health and its state, such as whether it is young, whether a sheep has its wool, which player tamed a wolf and whether it sits. Hostile creatures still vanish as stated in Where creatures vanish. Arrows lying in the world are not saved (see Arrows).
 - In multiplayer, the server decides where creatures appear, where they go, what they attack and how much they hurt (`MULTIPLAYER.md`). Every player sees the same creatures in the same places.
 - The same creatures behave the same way on every platform (`PLATFORMS.md`).
 

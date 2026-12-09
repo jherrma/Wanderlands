@@ -1,6 +1,6 @@
 # Fluids
 
-This file states which fluids the MVP has, how they spread and stop, and how the player moves in and out of them. It is part of the MVP (`SPECIFICATION.md`). Numbers, such as how far and how fast water spreads, are data in `GAME-SPEC.md`, which the operator writes and which does not exist yet.
+This file states which fluids the MVP has, how they spread and stop, and how the player moves in and out of them. It is part of the MVP (`SPECIFICATION.md`). Numbers, such as how far and how fast water spreads, are data in `GAME-SPEC.md`, which the operator writes.
 
 ## Which fluids exist
 
@@ -46,9 +46,10 @@ This file states which fluids the MVP has, how they spread and stop, and how the
 ## Air under water
 
 - The player has air. It is shown only while it is not full.
-- While the player's head is under water, air runs down over time. When it is empty, the player is hurt over time until their head is out of the water (`PLAYER.md`).
+- While the player's head is under water, air runs down over time. When it is empty, the player is hurt over time until their head is out of the water, and can drown (`PLAYER.md`).
 - When the player's head is out of the water, air fills up again quickly.
-- How long air lasts and how much running out hurts are data in `GAME-SPEC.md`. Whether difficulty changes this is an open question in `DIFFICULTY.md`.
+- Drowning is part of survival mode on every difficulty level, peaceful included. Difficulty does not change how long air lasts or how much running out of it hurts (`DIFFICULTY.md`). In creative mode the player cannot drown (`GAME-MODES.md`).
+- How long air lasts and how much running out hurts are data in `GAME-SPEC.md`.
 - Creatures of the land also have air and can drown in the same way (`MOBS.md`).
 
 ## Water and falling blocks

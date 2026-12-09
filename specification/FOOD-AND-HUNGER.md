@@ -1,6 +1,6 @@
 # Food and hunger
 
-This file states the player's hunger, the food of the MVP, how eating works, and how hunger and health depend on each other. It is part of the MVP (`SPECIFICATION.md`). Numbers, such as how fast hunger falls and how much a food fills, are data in `GAME-SPEC.md`, which the operator writes and which does not exist yet.
+This file states the player's hunger, the food of the MVP, how eating works, and how hunger and health depend on each other. It is part of the MVP (`SPECIFICATION.md`). Numbers, such as how fast hunger falls and how much a food fills, are data in `GAME-SPEC.md`, which the operator writes.
 
 ## Hunger
 
@@ -28,12 +28,12 @@ This file states the player's hunger, the food of the MVP, how eating works, and
   - **Cooked beef, cooked pork, cooked chicken and cooked mutton** are the raw meats cooked in the furnace (`RECIPES.md`). Each fills the hunger bar far more than its raw form. Cooking food is in the MVP.
 - **Fish.** The fish that the player catches with the fishing rod is a food (`ITEMS.md`). The player can eat it raw, or cook it in the furnace into cooked fish (`RECIPES.md`), which is also a food. The fish creature of the sea also drops the fish item when it dies (`MOBS.md`); a fish caught with the rod takes no creature out of the sea.
 - **Poisoning.** Eating raw pork, raw chicken, raw mutton or raw fish has a chance to poison the player. Raw beef never poisons, and cooked food never poisons. The chance is an open number in `GAME-SPEC.md`.
-  - A poisoned player takes damage, by the damage rule (`TOOLS-AND-WEAPONS.md`), and the poisoning wears off after some time. How much damage it does and how long it lasts are open numbers in `GAME-SPEC.md`.
+  - A poisoned player takes damage, by the damage rule (`TOOLS-AND-WEAPONS.md`), and the poisoning wears off after some time. How much damage it does and how long it lasts are data in `GAME-SPEC.md`.
   - Poisoning can kill the player: a poisoned player whose health is too low can die of it.
 - **Boiled egg.** A chicken lays an egg now and then (`MOBS.md`). A raw egg cannot be eaten. A raw egg placed in the furnace becomes a boiled egg (`RECIPES.md`), which the player can eat.
 - **Potatoes and carrots** are foods. They are harvested from their crops (`BLOCKS.md`), and the player can eat them as they are.
 - **Bread** is a food. Three wheat and a bucket of water make dough, and the furnace bakes dough into bread (`RECIPES.md`). Wheat is a crop (`BLOCKS.md`).
-- How much each food fills the bar is an open number in `GAME-SPEC.md`.
+- How much each food fills the bar is data in `GAME-SPEC.md`.
 - There are no apples in the MVP.
 - New friendly creatures appear in the world from time to time, and friendly creatures can be bred with wheat, so meat and eggs do not run out where the player hunts (`MOBS.md`).
 - Food stacks in the inventory like other items, up to the limit for its kind (`ITEMS.md`).
