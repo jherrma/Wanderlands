@@ -159,8 +159,8 @@ What each block kind drops, which tool it needs to drop anything, which tool cla
 | Fence gate | itself | nothing | none | open | open |
 | Wooden stairs (every tree type) | itself | nothing | open: axe or none (see below) | 2 | 3 |
 | Stone stairs | itself | nothing: the hand and every tool give it | open | open | open |
-| Glass block | nothing, whatever breaks it | never gives a drop | none | 0.3 | 0.45, no drop |
-| Glass pane | nothing, whatever breaks it | never gives a drop | none | 0.3 | 0.45, no drop |
+| Glass block | itself, whatever breaks it | itself | none | 0.3 | 0.45 |
+| Glass pane | itself, whatever breaks it | itself | none | 0.3 | 0.45 |
 
 "Nothing" in the Needs column means the hand gives the drop, and a tool of the faster class only makes it quicker. A tool of another class, the hoe, the scissors and the sword included, works like the hand. A pickaxe too weak for a block breaks it in the time of its own material and gives no drop ([Breaking times](BREAKING-TIMES.md)). "None" in the Faster column means every tool takes the hand time (`specification/ITEMS.md`, Tools).
 
@@ -171,7 +171,6 @@ Open questions:
 - How does a player get a leaves block as an item? `specification/ITEMS.md` lists leaves among the block items, but broken leaves give only a sapling or sticks.
 - Which tool class, if any, breaks wooden stairs faster? [Breaking times](BREAKING-TIMES.md) gives them axe times, the same as planks; `specification/ITEMS.md` (Tools) names the axe only for logs, planks and the workbench, and says every other block takes the same time with every tool.
 - Which tool class, if any, breaks tilled dirt and stone stairs faster? `specification/ITEMS.md` (Tools) says every block it does not list takes the same time with every tool; `specification/BLOCKS.md` (Open questions) asks this for tilled dirt, and [Breaking times](BREAKING-TIMES.md) says it is not decided for stone stairs.
-- Is a broken glass block or glass pane ever recoverable? The glass rows above follow [Glass](GLASS.md) (no drop, status operator). `specification/BLOCKS.md` (Open questions) still asks whether there is any way to get a broken one back.
 
 ## Blocks: shapes
 

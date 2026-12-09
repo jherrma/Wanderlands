@@ -35,7 +35,7 @@ These goals say which blocks the hand can break, which blocks need a pickaxe to 
 - **A pickaxe too weak breaks the block, with no drop.** A pickaxe too weak for the block breaks it in the time that its material has in the Breaking times table of `game-mechanics/BREAKING-TIMES.md`, and gives no drop. A tool of another class than the block's works like the hand.
 - **Which pickaxe an ore needs.** A wood, stone or copper pickaxe gives the drop of stone, cobblestone, coal ore, copper ore and iron ore, but not of gold ore or diamond ore; it breaks those in the time of its own material and gives no drop. An iron, gold or diamond pickaxe gives the drop of every ore. The tiers are in `ITEMS.md`.
 - **Obsidian needs a diamond pickaxe.** The diamond pickaxe is the only tool that gives the drop of obsidian. The hand and every other tool, the other pickaxes included, break obsidian very slowly and give no drop. The times are in the Breaking times table of `game-mechanics/BREAKING-TIMES.md`.
-- **Glass gives nothing.** A glass block or a glass pane broken by hand or with any tool breaks in the same short time and gives no drop. No tool breaks it faster (`game-mechanics/BREAKING-TIMES.md`, Breaking times).
+- **Glass drops itself.** A glass block or a glass pane broken by hand or with any tool breaks in the same short time and gives itself back, so broken glass can be recovered. No tool breaks it faster (`game-mechanics/BREAKING-TIMES.md`, Breaking times).
 - **Never broken:** bedrock cannot be broken. Fluids, water and lava, are not broken by hand or with any tool; the player's reach passes through them (`FLUIDS.md`).
 
 ## The MVP block kinds
@@ -147,4 +147,3 @@ The blocks of station cooking, crops beyond potatoes, carrots and wheat, soil be
 - Which tool class breaks tilled dirt faster?
 - Does a glass pane join to a fence, a fence gate or stairs beside it?
 - Can creatures see the player through a glass block or a glass pane? (Hostile creatures never appear on top of glass, `MOBS.md`.)
-- Is there any way to get a broken glass block or glass pane back, or is a broken one always lost?
