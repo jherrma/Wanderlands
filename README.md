@@ -12,6 +12,15 @@ The game is built with Bevy (Rust) and targets Windows, macOS, Linux and the web
 - [`WORK.md`](WORK.md): the ranked work list, grouped into lanes that can run in parallel.
 - [`TOOLS.md`](TOOLS.md): which tool makes which kind of asset.
 
+## Building
+
+Each platform is built on that platform, from the repository root. The Rust toolchain is installed by `rustup` from `rust-toolchain.toml`.
+
+- Linux: `cargo build --release`. Output: `target/release/wanderlands`. Needs the usual Bevy system libraries (ALSA, udev, and X11 or Wayland development packages).
+- Windows: `cargo build --release`. Output: `target\release\wanderlands.exe`.
+- macOS: `cargo build --release`. Output: `target/release/wanderlands`.
+- Web (on any of the three): `scripts/build/web.sh`. Once per machine it needs `rustup target add wasm32-unknown-unknown` and `cargo install wasm-bindgen-cli --version 0.2.130 --locked` (the version must equal the `wasm-bindgen` version in `Cargo.lock`). Without a Bash shell, run its two steps directly: `cargo build --release --target wasm32-unknown-unknown`, then `wasm-bindgen --target web --no-typescript --out-dir web/pkg target/wasm32-unknown-unknown/release/wanderlands.wasm`. Serve `web/` with a static file server, for example `python3 -m http.server --directory web 8080`, and open `http://localhost:8080/` in a browser with WebGL2.
+
 ## Contributing
 
 1. Read `AGENTS.md`, especially the clean-room rules. Work is split into spec writers and implementers, and one session takes one role per feature.
