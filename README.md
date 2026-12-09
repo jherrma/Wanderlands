@@ -23,9 +23,12 @@ Each platform is built on that platform, from the repository root. The Rust tool
 
 ## Contributing
 
+[`CONTRIBUTING.md`](CONTRIBUTING.md) walks through it: picking and claiming an issue, recording the work on it, writing an issue, pull requests and reviews. In short:
+
 1. Read `AGENTS.md`, especially the clean-room rules. Work is split into spec writers and implementers, and one session takes one role per feature.
 2. Pick an open item in `WORK.md` whose dependencies are done, and assign yourself to its GitHub issue.
 3. Keep each change small, and describe it in the pull request.
+4. Every pull request is approved by someone other than its author before it merges.
 
 ## Licence
 
