@@ -67,7 +67,7 @@ These are goals; the full list and every number are data in `GAME-SPEC.md`.
 
 ### Containers
 
-- **Wood bucket and iron bucket.** origin: reference (a bucket for water). Each is crafted at the workbench (`RECIPES.md`). A bucket filled with water is an input of the dough recipe; that recipe does not use the bucket up, but leaves it empty (`RECIPES.md`). How a bucket is filled with water, and what the filled bucket is called, are open questions below.
+- **Wood bucket and iron bucket.** origin: reference (a bucket for water). Each is crafted at the workbench (`RECIPES.md`). A bucket filled with water is an input of the dough recipe; that recipe does not use the bucket up, but leaves it empty (`RECIPES.md`). The wood bucket holds water only: it can never hold lava. The iron bucket can hold water or lava (`FLUIDS.md`). How a bucket is filled, and what a filled bucket is called, are open questions below.
 
 ### Food
 
@@ -133,8 +133,8 @@ Armour is in `proposals/ARMOUR.md`. Station cooking, cooked dishes, crops beyond
 
 ## Open questions
 
-- How is a bucket filled with water, and what is a bucket filled with water called? Can water be poured out of a bucket (`FLUIDS.md`)?
-- Do the wood bucket and the iron bucket differ in anything other than their material and look?
+- How is a bucket filled with water, or the iron bucket with lava, and what is a filled bucket called? Can water or lava be poured out of a bucket (`FLUIDS.md`)?
+- Do the wood bucket and the iron bucket differ in anything other than their material, their look and that only the iron bucket holds lava?
 - Should the hoe be made in one material only, so that there are fewer hoes, instead of in the six materials of the other tools?
 - Do items lying on the ground, dropped by the player or on death, stay there for ever or vanish after a while?
 - Is the egg used in any recipe besides the boiled egg?

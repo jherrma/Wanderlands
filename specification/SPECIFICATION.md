@@ -20,7 +20,8 @@ The specification is limited to a Minecraft-like MVP. The MVP contains exactly:
 - The player and the basic player mechanics: movement, breaking and placing blocks, health.
 - Game modes: survival and creative (flight, an unlimited inventory, no damage, no hunger, instant breaking).
 - Difficulty: peaceful, easy, medium and hard, changeable in the settings.
-- Fluids and falling blocks: water that flows and spreads, and sand and gravel that fall.
+- Fluids and falling blocks: water that flows and spreads, lava that turns water into stone and starts fires, and sand and gravel that fall.
+- Fire: a block that burns wooden blocks, spreads to them, hurts the player and creatures and goes out (`FIRE.md`).
 - Food and hunger: a hunger bar, eating, raw beef, pork, chicken and mutton hunted from creatures and cooked in the furnace, fish caught with a fishing rod and cooked in the furnace (raw pork, raw chicken, raw mutton and raw fish can poison, but poisoning cannot kill), eggs boiled in the furnace, potatoes, eaten raw or baked in the furnace, carrots, and bread made from wheat.
 - Creatures: friendly animals (cow, pig, sheep and chicken, and one fish creature of the sea, which is not the fish caught with a fishing rod), bred with wheat or wheat seeds, with young that grow up; the wolf, a neutral creature tamed with bones that follows, defends and sits; and hostile creatures that appear where the light level is low and drop bones, among them the archer, which shoots arrows and drops string.
 - Bones, bonemeal that grows saplings and crops at once, wool, scissors, string, arrows, the fishing rod, fences that cannot be jumped over, fence gates, wooden and stone stairs, and the bed that sets the spawn point and skips the night.
@@ -48,14 +49,15 @@ Read the files in this order. Each file builds on the ones before it.
 9. `RECIPES.md`: simple recipes, the workbench and the furnace.
 10. `PLAYER.md`: movement, breaking and placing blocks, health, death and return.
 11. `TOOLS-AND-WEAPONS.md`: tools and the sword, fighting, wear, and the damage rule for the player and creatures.
-12. `FLUIDS.md`: water, how it spreads, and how the player swims and runs out of air.
-13. `FALLING-BLOCKS.md`: sand and gravel that fall, land and stack.
-14. `FOOD-AND-HUNGER.md`: the hunger bar, food, eating, and how hunger and health depend on each other.
-15. `MOBS.md`: friendly, neutral and hostile creatures, where they appear, what they do and what they drop, breeding and taming.
-16. `GAME-MODES.md`: survival and creative.
-17. `DIFFICULTY.md`: peaceful, easy, medium and hard.
-18. `MENUS.md`: the main menu over a live example world, and the solid submenus.
-19. `CONTROLS.md`: the keys and mouse buttons, the crosshair and the block highlight.
+12. `FLUIDS.md`: water and lava, how water spreads, where lava meets water, and how the player swims and runs out of air.
+13. `FIRE.md`: fire, which blocks burn, how fire starts, spreads and goes out, and how it hurts.
+14. `FALLING-BLOCKS.md`: sand and gravel that fall, land and stack.
+15. `FOOD-AND-HUNGER.md`: the hunger bar, food, eating, and how hunger and health depend on each other.
+16. `MOBS.md`: friendly, neutral and hostile creatures, where they appear, what they do and what they drop, breeding and taming.
+17. `GAME-MODES.md`: survival and creative.
+18. `DIFFICULTY.md`: peaceful, easy, medium and hard.
+19. `MENUS.md`: the main menu over a live example world, and the solid submenus.
+20. `CONTROLS.md`: the keys and mouse buttons, the crosshair and the block highlight.
 
 Fluids and falling blocks have one file each, because they are separate features that only meet where a block falls into water.
 

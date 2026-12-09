@@ -54,7 +54,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - shovel
 - axe
 - hoe (the tool that makes tilled dirt; origin: reference)
-- wood bucket, iron bucket (plain words; origin: reference; the name of a bucket filled with water is an open question in `specification/ITEMS.md`)
+- wood bucket, iron bucket (plain words; origin: reference; the wood bucket holds water only, the iron bucket water or lava; the name of a filled bucket is an open question in `specification/ITEMS.md`)
 - dough (made from wheat and a bucket of water)
 - bread (baked from dough in the furnace)
 - bones (plain word; dropped by wolves and hostile creatures; tames a wolf; origin: reference)
@@ -114,11 +114,20 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 
 ## Fluids and falling blocks (MVP, plain words)
 
-- water (already listed above; the one MVP fluid)
+- water (already listed above; one of the two MVP fluids)
 - still water (water that stays where it is, as in seas and lakes)
 - flowing water (water that has left still water and spreads)
+- lava (plain word; the second MVP fluid; it gives light, turns water into stone where it flows into it, starts fires and destroys items; origin: reference)
+- still lava, flowing lava (plain words, as for water)
 - air (the player's air under water, shown as a bar while it is not full)
 - falling block (a description of sand or gravel while it falls, not a name shown to the player)
+
+## Fire (MVP, plain words; `specification/FIRE.md`)
+
+- fire (plain word; a block that burns the wooden blocks next to it, spreads, gives light and hurts; origin: reference)
+- flammable (plain word; a description of a block that can catch fire, not a name shown to the player)
+- burning (plain word; a player or creature set alight by fire, which takes damage for a short time after leaving it)
+- burn down (plain words; what a flammable block does when fire has consumed it)
 
 ## Food and hunger (MVP, plain words)
 

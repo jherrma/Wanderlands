@@ -42,7 +42,8 @@ This rule holds for every living thing in the MVP: the player and every creature
   - a fall from a height: the higher the fall, the more damage; a fall into water deep enough hurts less or not at all (`FLUIDS.md`);
   - running out of air under water, for the player and for creatures (`FLUIDS.md`, `MOBS.md`);
   - starving, for the player only (`FOOD-AND-HUNGER.md`);
-  - poisoning, for the player only, until it wears off; it cannot kill the player (`FOOD-AND-HUNGER.md`).
+  - poisoning, for the player only, until it wears off; it cannot kill the player (`FOOD-AND-HUNGER.md`);
+  - fire, and burning for a short time after leaving fire, for the player and for creatures (`FIRE.md`).
 - **How much a hit deals.** A hit deals the damage of what struck it. For the player that is the item in hand: the hand, any item, a tool or a sword. The damage depends on that item's kind (sword, axe, other tool, or any other item) and on its material. For a creature it is the attack of its kind (`MOBS.md`); for the archer, that is the arrow it shot. Every amount is data in `GAME-SPEC.md`.
 - **Difficulty.** Difficulty changes only the damage the player takes from hostile creatures and from starving (`DIFFICULTY.md`). It does not change damage from falls or from running out of air. It never changes the damage the player deals to a creature. A harder level never makes the player take less damage than an easier one.
 - **Nothing reduces damage in the MVP.** The MVP has no armour and no other protection (see below).
