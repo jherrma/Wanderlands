@@ -18,7 +18,8 @@ This file states what items are for and which items the MVP has. It is part of t
 ## Tools
 
 - The right tool breaks a block faster than the hand or the wrong tool.
-- Some blocks give their drop only when broken with a suitable tool (`BLOCKS.md`): stone and the ores need a pickaxe, and the better ores need a pickaxe of a better material (see the tool tiers below).
+- Some blocks give their drop only when broken with a suitable tool (`BLOCKS.md`): stone and the ores need a pickaxe, and gold ore and diamond ore need a pickaxe of a better material (see the tool tiers below). By hand, stone and ores give nothing.
+- Which tool class is faster on which block kind: the pickaxe on stone, rubble, ore and the furnace; the axe on logs, planks and the workbench; the shovel on dirt, grass block, sand and gravel. Every other block, such as leaves, takes the same time with every tool.
 - Tools made of better materials work faster and reach harder blocks.
 - Tool speeds are data in `GAME-SPEC.md`.
 
@@ -50,7 +51,7 @@ These are goals; the full list and every number are data in `GAME-SPEC.md`.
 
 The MVP has three kinds of tool, each in six materials: wood, stone, copper, iron, gold and diamond. That is eighteen tools. There is no hoe, because the MVP has no crops.
 
-- **Pickaxe.** Breaks stone, rubble, ore and the furnace faster. Without a pickaxe, stone and ore give nothing.
+- **Pickaxe.** Breaks stone, rubble, ore and the furnace faster. Without a pickaxe, stone, rubble and ore give nothing.
 - **Shovel.** Breaks dirt, grass block, sand and gravel faster.
 - **Axe.** Breaks the logs and planks of every tree type, and the workbench, faster.
 
@@ -66,13 +67,17 @@ Using a tool on blocks it is not made for works like the hand.
 
 A material sets two things: how fast its tools work, and which ores its pickaxe can break. The tiers are goals; exact speeds are data in `GAME-SPEC.md`.
 
-- **Speed.** From slowest to fastest: wood, stone, copper, iron, diamond. Gold is the fastest of all in speed but reaches least far (see below).
-- **Reach.**
-  - Hand and wood pickaxe: stone, rubble and coal ore.
-  - Stone and copper pickaxe: also copper ore and iron ore.
-  - Iron and diamond pickaxe: also gold ore and diamond ore.
-  - Gold pickaxe: only what the wood pickaxe reaches.
-- So the player progresses in order: wood, then stone for copper and iron, then iron for gold and diamond.
+- **Speed.** From slowest to fastest: wood, stone, copper, iron, diamond. Gold is the fastest of all in speed, but its reach follows the rule below (open question).
+- **Reach** (which blocks give their drop to a pickaxe; the hand is listed for comparison):
+  - Hand: no stone, rubble or ore drop. It breaks them very slowly and gives nothing.
+  - Wood pickaxe: stone, rubble, coal ore, copper ore and iron ore. Not gold ore or diamond ore.
+  - Stone pickaxe: the same as the wood pickaxe.
+  - Copper pickaxe: the same as the stone pickaxe (open question).
+  - Iron pickaxe: also gold ore and diamond ore.
+  - Diamond pickaxe: the same as the iron pickaxe.
+  - Gold pickaxe: the same as the wood pickaxe. Gold ore and diamond ore need at least an iron pickaxe, so a gold pickaxe does not reach them (open question).
+- A pickaxe too weak for a block breaks it like the hand does: slowly, with no drop.
+- So the player progresses in order: wood, then stone, then iron for gold and diamond.
 - Shovel and axe of every material break their blocks; a better material only makes them faster.
 
 ## Not in the MVP
@@ -83,8 +88,8 @@ Armour is in `proposals/ARMOUR.md`. Wear of tools and weapons is undecided (`TOO
 
 - Do tools and swords wear out in the MVP, or do they last forever? (`TOOLS-AND-WEAPONS.md`)
 - Are wood tools and the wood sword split by tree type (a birch pickaxe, a pine pickaxe and so on), or is "wood" one material whatever the planks? This file keeps one material, "wood"; the operator decides.
-- Does a gold pickaxe mine diamond ore? This file says no (gold is fast but soft). The operator confirms.
-- Is the copper tier the same as the stone tier in reach, or does copper sit between stone and iron?
+- Does a gold pickaxe reach gold ore and diamond ore? The operator's rule is at least an iron pickaxe, so this file says no, though its speed is high. The operator confirms.
+- Is the copper pickaxe the same as the stone pickaxe in reach (this file) and faster than stone, or does copper sit elsewhere?
 - Do diamond tools exist in the MVP, or only down to iron?
 - What does the player do with the items when the inventory is full? The former proposal on tool wear and weapons suggested that a picked-up item then stays where it lies, and that no item is ever lost without the player seeing why. The operator decides.
 - Can the player drop items from the inventory for anyone nearby to pick up? (Suggested by the same former proposal.)

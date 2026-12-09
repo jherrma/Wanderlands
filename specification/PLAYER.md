@@ -12,7 +12,7 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 ## Breaking and placing blocks
 
 - The player breaks the block they look at, within reach. Breaking takes time that depends on the block and the tool in hand (`ITEMS.md`).
-- A broken block leaves its drop for the player to pick up (`BLOCKS.md`).
+- A broken block leaves its drop for the player to pick up (`BLOCKS.md`). Stone and ore broken by hand, or with a pickaxe too weak for them, leave nothing (`BLOCKS.md`, Breaking rules).
 - The player places the block in hand against the side of the block they look at, within reach, and never where the player stands.
 - The player can use a block that can be used, such as the workbench (`RECIPES.md`).
 
