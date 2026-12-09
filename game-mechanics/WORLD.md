@@ -25,7 +25,7 @@ The simulation distance is the distance from the player within which a furnace k
 
 ## Ore
 
-Where each ore lies, and how large its veins are (`specification/WORLD.md`, `specification/BLOCKS.md`). The levels are the template's, whose world runs from level -64 to level 320; this world runs from level 0 to level 512 (World height), so how they map onto this world's levels is open.
+Where each ore lies, and how large its veins are (`specification/WORLD.md`, `specification/BLOCKS.md`). The levels are the template's, whose world runs from level -64 to level 320; this world runs from level 0 to level 511 (World height), so how they map onto this world's levels is open.
 
 | Ore | Levels | Largest vein | Status |
 |---|---|---|---|
