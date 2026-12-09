@@ -1,6 +1,6 @@
 # Tools and weapons
 
-This file states which tools and weapons the MVP has, how the player fights with them, whether they wear out, and the damage rule that the player and every creature share. It is part of the MVP (`SPECIFICATION.md`). Numbers, such as how much each weapon hurts and how much health each creature has, are data in `GAME-SPEC.md`, which the operator writes and which does not exist yet.
+This file states which tools and weapons the MVP has, how the player fights with them, how they wear out, and the damage rule that the player and every creature share. It is part of the MVP (`SPECIFICATION.md`). Numbers, such as how much each weapon hurts and how much health each creature has, are data in `GAME-SPEC.md`, which the operator writes.
 
 The tools themselves, what each one breaks and the tool tiers are in `ITEMS.md`. How tools and weapons are crafted is in `RECIPES.md`. The creatures are in `MOBS.md`.
 
@@ -8,23 +8,24 @@ The tools themselves, what each one breaks and the tool tiers are in `ITEMS.md`.
 
 These are goals; the full list and every number are data in `GAME-SPEC.md`.
 
-- **Tools.** The pickaxe, the shovel and the axe, each in six materials: wood, stone, copper, iron, gold and diamond (`ITEMS.md`). Tools are for breaking blocks.
+- **Tools.** The pickaxe, the shovel, the axe and the hoe, each in six materials: wood, stone, copper, iron, gold and diamond (`ITEMS.md`). Tools are for breaking blocks; the hoe is for working soil. Besides these, the scissors, made in iron only, take wool from a sheep without killing it (`ITEMS.md`, `MOBS.md`).
 - **Sword.** The one weapon of the MVP, in the same six materials. That is six swords. A sword is for hitting creatures. origin: reference (a crafted hand weapon in material tiers).
-- A sword used on blocks works like the hand. A tool used to hit a creature hurts it like the hand (see the open questions).
+- A sword used on blocks works like the hand. Every tool hurts a creature it hits, by its kind and material (see How much a hit deals). The axe hurts creatures too. The hoe hurts creatures like the other tools; it is not a weapon.
 - Tools and weapons are carried in the inventory and used from the hotbar like any item (`ITEMS.md`). A player switches between them by choosing the hotbar slot.
 - The MVP has no bow or other weapon that strikes from a distance, and no shield.
 
 ## Sword tiers
 
 - A sword of a better material hurts more. From weakest to strongest: wood, stone, copper, iron, diamond.
-- Gold is soft: a gold sword hurts as much as a wood sword. This matches gold in the tool tiers, where gold is fast but reaches least far (`ITEMS.md`). The operator confirms (open question below).
+- Gold is soft: a gold sword hurts as much as a wood sword. The operator confirms (open question below).
 - Every sword hurts more than the hand, and more than any tool.
 - How much each sword hurts is data in `GAME-SPEC.md`.
 
 ## Fighting
 
-- The player hits the creature they look at, within reach, with the same action that breaks blocks (`PLAYER.md`). The reach for hitting is the same as for breaking, or shorter; it is data in `GAME-SPEC.md`.
-- Each hit is one blow. Holding the action down does not hit faster than the damage rule allows (see the short protection below).
+- The player hits the creature they look at, within reach, with the left mouse button, the same action that breaks blocks (`PLAYER.md`, `CONTROLS.md`). The reach for hitting is the same as the reach for breaking blocks; it is data in `GAME-SPEC.md`.
+- Every left click on a creature is a hit and hurts it.
+- There is no well-timed blow: every hit with the same item deals the same damage, however long the player waited before it. Only clicking faster gives more hits.
 - The player sees and hears every hit land.
 - The player cannot hit through a solid block.
 - In the MVP the player can hit only creatures. Other players are not in the MVP (`MULTIPLAYER.md`, `RELEASES.md`).
@@ -37,50 +38,48 @@ This rule holds for every living thing in the MVP: the player and every creature
 - **Health.** Every living thing has health, up to a maximum for its kind. The player's maximum and each creature's maximum are data in `GAME-SPEC.md`.
 - **Damage.** Damage is an amount that lowers health. Health never goes below zero.
 - **Sources of damage.** In the MVP, damage comes from:
-  - a hit: the player hitting a creature, or a hostile creature hitting the player;
+  - a hit: the player hitting a creature, or a hostile creature or a wolf the player hurt hitting the player (`MOBS.md`);
   - a fall from a height: the higher the fall, the more damage; a fall into water deep enough hurts less or not at all (`FLUIDS.md`);
-  - running out of air under water (`FLUIDS.md`);
+  - running out of air under water, for the player and for creatures (`FLUIDS.md`, `MOBS.md`);
   - starving, for the player only (`FOOD-AND-HUNGER.md`).
-- **How much a hit deals.** A hit deals the damage of what struck it. For the player that is the item in hand: the hand, a tool or a sword. For a creature that is the attack of its kind (`MOBS.md`). Every amount is data in `GAME-SPEC.md`.
-- **Difficulty.** Difficulty changes only the damage the player takes: from hostile creatures and from starving (`DIFFICULTY.md`). It never changes the damage the player deals to a creature. A harder level never makes the player take less damage than an easier one. Whether it changes damage from falls and from running out of air is an open question in `DIFFICULTY.md`.
+- **How much a hit deals.** A hit deals the damage of what struck it. For the player that is the item in hand: the hand, any item, a tool or a sword. The damage depends on that item's kind (sword, axe, other tool, or any other item) and on its material. For a creature it is the attack of its kind (`MOBS.md`). Every amount is data in `GAME-SPEC.md`.
+- **Difficulty.** Difficulty changes only the damage the player takes from hostile creatures and from starving (`DIFFICULTY.md`). It does not change damage from falls or from running out of air. It never changes the damage the player deals to a creature. A harder level never makes the player take less damage than an easier one.
 - **Nothing reduces damage in the MVP.** The MVP has no armour and no other protection (see below).
 - **Being hit.** A living thing that is hit shows it at once, by sight and by sound, and is pushed back a little, away from what hit it. The push never moves it through a block.
-- **Short protection.** After a living thing takes damage, there is a short moment in which it takes no further damage. So many hits in quick succession do not add up faster than this moment allows. Its length is data in `GAME-SPEC.md`, the same for the player and for creatures.
+- **Short protection.** After a living thing takes damage, there is a short moment in which it takes no further damage. So many hits in quick succession do not add up faster than this moment allows. Its length is data in `GAME-SPEC.md`, the same for the player and for creatures. (Whether it limits the player's fast clicking on creatures is an open question below.)
 - **Death.** When health reaches zero, the living thing dies. The player dies and returns as stated in `PLAYER.md`. A creature dies and leaves its drops as stated in `MOBS.md`.
-- **Healing.** Health comes back only as its owner's file says: for the player, while fed well enough (`FOOD-AND-HUNGER.md`, `DIFFICULTY.md`); for creatures, see the open question in `MOBS.md`.
+- **Healing.** Health comes back only as its owner's file says: for the player, while fed well enough (`FOOD-AND-HUNGER.md`, `DIFFICULTY.md`); for creatures, slowly over time (`MOBS.md`).
 - **Same everywhere.** The same hit deals the same damage on every platform (`PLATFORMS.md`). In multiplayer the server decides every hit and every amount of damage (`MULTIPLAYER.md`).
-
-Whether the player can be hurt in creative mode is an open question in `GAME-MODES.md`. Until it is decided, this rule applies in survival mode.
+- **Creative mode.** The player cannot be hurt in creative mode: no source of damage lowers the player's health there, falls and running out of air included (`GAME-MODES.md`). Creatures follow this rule in both modes.
 
 ## Wear
 
-Whether tools and weapons wear out in the MVP is not decided (open question below). If the operator decides that they do, these goals hold:
+Tools and swords wear out with use.
 
-- Every tool and sword wears a little with each use: a tool with each block it breaks, a sword with each hit.
+- Every tool and sword wears a little with each use: a tool with each block it breaks, a hoe with each block it tills, scissors each time they take wool, a sword with each hit.
 - The player can see how worn a tool or sword is.
 - A tool or sword made of a better material lasts longer. How long each lasts is data in `GAME-SPEC.md`.
 - When it is worn out, it breaks and is gone. The player sees and hears it break.
+- A worn tool or sword cannot be repaired.
 - A worn tool or sword never stacks with another item, because it carries its own wear.
-
-If tools and weapons do not wear out, they last forever, and none of the goals in this section applies.
 
 ## Not in the MVP
 
-Armour and other protection that reduces damage are in `proposals/ARMOUR.md`. Weapons that strike from a distance, such as a bow, are not in the MVP and have no proposal yet.
+Armour and other protection that reduces damage are in `proposals/ARMOUR.md`. Weapons that strike from a distance, such as a bow, are not in the MVP and have no proposal yet. Repairing tools and swords is not in the MVP.
 
 ## Open questions
 
-- Do tools and swords wear out in the MVP, or do they last forever? (Carried from the former proposal and from `ITEMS.md`.)
-- If they wear out, can a worn tool or sword be repaired?
 - Does a gold sword hurt as much as a wood sword, as this file says, or does gold sit elsewhere in the order? The operator confirms.
-- Does the axe hurt creatures more than the hand, as a second weapon, or only the sword?
-- Does the player hit harder with a well-timed blow than with fast repeated clicking, or is every hit the same?
-- Is the reach for hitting the same as the reach for breaking blocks?
 - Is a weapon that strikes from a distance, such as a bow, wanted in the MVP?
+- Does the short protection after damage also apply to the player's hits on a creature, so that clicking faster than it allows adds no damage?
+- Does a tool wear when it hits a creature, and does a sword wear when it breaks a block?
+- Do tools and swords wear in creative mode?
 
 ## Sources
 
 - Operator decision, 2026-12-09: tools and weapons are part of the MVP; armour is not in the operator's MVP list.
 - Operator brief, 2026-12-09.
-- The former proposal `proposals/TOOLS-AND-WEAPONS.md` (removed; its goals on tools, wear and weapons are restated here, and its inventory goals are carried as open questions in `ITEMS.md`).
+- Operator answers, 2026-12-09 (open questions): tools and swords wear out and cannot be repaired; the axe hurts creatures; every left click on a creature hurts it, by the item in hand, its kind and its material; no well-timed blow, only fast clicking counts; the reach for hitting equals the reach for breaking; the hoe is a tool, not a weapon; difficulty does not change damage from falls or drowning; the player cannot be hurt in creative mode.
+- Operator answers, 2026-12-09 (second round): a creature's health comes back over time; creatures can drown; wolves fight back when hurt; scissors from iron ingots take wool from a sheep.
+- The former proposal `proposals/TOOLS-AND-WEAPONS.md` (removed; its goals on tools, wear and weapons are restated here, and its inventory goals in `ITEMS.md`).
 - The sword, the sword tiers and the damage rule: spec writer's own design, inspired by the reference game; no reference material was read or copied.

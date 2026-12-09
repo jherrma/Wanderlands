@@ -7,8 +7,9 @@ This file states the difficulty levels and what each one changes. It is part of 
 - The game has four difficulty levels. From easiest to hardest: peaceful, easy, medium and hard.
 - Each world has one difficulty. It is the same for every player in that world.
 - The difficulty is chosen when the world is created (`WORLD.md`).
-- Changing it later needs admin commands, which are not in the MVP (`proposals/ADMIN-COMMANDS.md`). Until they are, see the open questions below.
-- Difficulty applies in survival mode (`GAME-MODES.md`).
+- The player can change the difficulty at any time in the settings (`MENUS.md`). The change takes effect at once.
+- Difficulty applies in survival mode. In creative mode it decides which creatures appear, but the player cannot be hurt and has no hunger there (`GAME-MODES.md`).
+- Difficulty changes only the points below. It does not change damage from falls or from running out of air under water (`TOOLS-AND-WEAPONS.md`).
 
 ## The rule for every level
 
@@ -27,7 +28,7 @@ A harder level is never kinder to the player than an easier one, in every point 
 
 Hunger is part of the MVP (`FOOD-AND-HUNGER.md`).
 
-- On peaceful, hunger never harms the player.
+- On peaceful, hunger does not fall: the hunger bar stays full, and hunger never harms the player.
 - On easy and medium, an empty hunger bar hurts the player, but never kills them.
 - On hard, an empty hunger bar can kill the player.
 - A harder level never makes hunger fall more slowly than an easier one, and never makes starvation hurt less.
@@ -47,14 +48,13 @@ Creatures are part of the MVP (`MOBS.md`). How damage works is the damage rule i
 
 ## Open questions
 
-- Does difficulty change the damage from falls and from running out of air in the MVP? Today the MVP effects are health regeneration, hunger and hostile creatures.
-- Can the difficulty of an existing world be changed in the MVP, before admin commands exist? Who may change it?
-- Does difficulty apply in creative mode? (Same question as in `GAME-MODES.md`.)
-- Does hunger fall at all on peaceful? (Same question as in `FOOD-AND-HUNGER.md`.)
+- When a world is set to peaceful while the player's hunger bar is not full, does the bar fill up at once, or does it only stop falling?
+- In multiplayer, which players may change the difficulty of a shared world? (Multiplayer is not in the MVP, `MULTIPLAYER.md`.)
 
 ## Sources
 
 - Operator brief, 2026-12-09 (four levels: peaceful, easy, medium and hard), and the operator decision that difficulty is in the MVP.
 - Operator decision, 2026-12-09: food and hunger are part of the MVP, so the hunger rules here now apply.
 - Operator decision, 2026-12-09: creatures, and tools and weapons, are part of the MVP, so the hostile-creature rules here now apply (formerly waiting for the proposal `proposals/MOBS.md`, now removed).
+- Operator answers, 2026-12-09 (open questions): the player can change the difficulty at any time in the settings; on peaceful hunger does not fall; difficulty does not change damage from falls or drowning; in creative mode hostile creatures appear by difficulty but cannot hurt the player.
 - The order of levels, the peaceful rules and the starvation rules: spec writer's own design, inspired by the reference game; no reference material was read or copied.

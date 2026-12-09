@@ -15,18 +15,21 @@ This directory states what Wanderlands and its releases must be, as goal states.
 The specification is limited to a Minecraft-like MVP. The MVP contains exactly:
 
 - World generation: terrain, sea level, caves, ravines and bedrock, the same from the same seed.
+- Day and night: a sun and a moon, and a day and night cycle (`WORLD.md`).
 - Biomes: the small set the terrain needs.
 - The player and the basic player mechanics: movement, breaking and placing blocks, health.
-- Game modes: survival and creative (flight and an unlimited inventory).
-- Difficulty: peaceful, easy, medium and hard.
+- Game modes: survival and creative (flight, an unlimited inventory, no damage, no hunger, instant breaking).
+- Difficulty: peaceful, easy, medium and hard, changeable in the settings.
 - Fluids and falling blocks: water that flows and spreads, and sand and gravel that fall.
-- Food and hunger: a hunger bar, eating, and food found in the world and hunted from creatures.
-- Creatures: friendly animals that give food, and hostile creatures that appear at night and in the dark.
-- Tools and weapons: the basic tools, the sword, and one damage rule shared by the player and creatures.
-- Simple recipes, the workbench and the furnace, which smelts ore into ingots and burns wood into charcoal.
+- Food and hunger: a hunger bar, eating, raw meat hunted from creatures and cooked in the furnace, potatoes, carrots, and bread made from wheat.
+- Creatures: friendly animals that give food (deer, hare, sheep and one fish of the sea), bred with wheat; the wolf, a neutral creature tamed with bones; and hostile creatures that appear at night and in the dark and drop bones.
+- Bones, bonemeal that grows saplings and crops at once, wool, scissors, and the bed that sets the spawn point.
+- Tools and weapons: the basic tools (pickaxe, shovel, axe and hoe), the sword, wear, and one damage rule shared by the player and creatures.
+- Simple recipes, the workbench, buckets, and the furnace, which smelts ore into ingots, burns wood into charcoal, bakes bread and cooks food.
 - Menus: the main menu over a live example world, New world, Continue and Quit, and submenus with solid backgrounds (`MENUS.md`).
 - Controls and the block highlight: the keys and mouse buttons, the crosshair and the outline of the block the player points at (`CONTROLS.md`).
-- Basic resources: coal, iron, gold, diamond and copper ore, dirt, grass block, grass, trees with wood and leaves (oak-style, birch, beech and pine), stone, sand, gravel, water and bedrock.
+- Basic resources: coal, iron, gold, diamond and copper ore, dirt, grass block, grass, high grass, flowers, trees with wood and leaves (oak, birch, beech and pine), stone, cobblestone, sand, gravel, water and bedrock.
+- Crops: potatoes, carrots and wheat, planted on tilled dirt made with the hoe.
 
 Everything else is an additional feature. Each one has its own file in `proposals/`, where it is refined first. A feature moves into `specification/` only after the operator approves it. The list of those files is in `proposals/README.md`.
 
@@ -38,17 +41,17 @@ Read the files in this order. Each file builds on the ones before it.
 2. `ORIGINALITY.md`: our own art, sound, names and text; how names are chosen; what Meowlands may contribute.
 3. `PLATFORMS.md`: the four platforms, and the same world playing the same on each.
 4. `RELEASES.md`: what the MVP release contains.
-5. `WORLD.md`: scale, seeds, terrain, caves, ravines, bedrock, saves, and day and night.
+5. `WORLD.md`: scale, seeds, terrain, caves, ravines, bedrock, saves, and day and night with the sun and the moon.
 6. `BIOMES.md`: the small set of MVP biomes.
 7. `BLOCKS.md`: what blocks are, their properties and the MVP block kinds.
 8. `ITEMS.md`: the inventory, stacking, basic tools, the sword and the MVP items.
-9. `RECIPES.md`: simple recipes and the workbench.
+9. `RECIPES.md`: simple recipes, the workbench and the furnace.
 10. `PLAYER.md`: movement, breaking and placing blocks, health, death and return.
 11. `TOOLS-AND-WEAPONS.md`: tools and the sword, fighting, wear, and the damage rule for the player and creatures.
 12. `FLUIDS.md`: water, how it spreads, and how the player swims and runs out of air.
 13. `FALLING-BLOCKS.md`: sand and gravel that fall, land and stack.
 14. `FOOD-AND-HUNGER.md`: the hunger bar, food, eating, and how hunger and health depend on each other.
-15. `MOBS.md`: friendly and hostile creatures, where they appear, what they do and what they drop.
+15. `MOBS.md`: friendly, neutral and hostile creatures, where they appear, what they do and what they drop, breeding and taming.
 16. `GAME-MODES.md`: survival and creative.
 17. `DIFFICULTY.md`: peaceful, easy, medium and hard.
 18. `MENUS.md`: the main menu over a live example world, and the solid submenus.
@@ -72,3 +75,5 @@ Everything else is in `proposals/`: graphics settings and ray tracing, local net
 - The former root specification file, agreed by the operator on 2026-12-09.
 - Operator decision, 2026-12-09: fluids, falling blocks, and food and hunger are part of the MVP (moved from `proposals/`).
 - Operator decision, 2026-12-09: creatures (friendly and hostile), and tools and weapons, are part of the MVP (moved from `proposals/`); armour is not.
+- Operator answers, 2026-12-09 (open questions): day and night, flowers, high grass, crops, the hoe, buckets, bread and furnace cooking are part of the MVP; the creative-mode and difficulty rules above.
+- Operator answers, 2026-12-09 (second round): the MVP foods, breeding, the wolf, the fish, sheep, wool, scissors, bones, bonemeal and the bed are part of the MVP.

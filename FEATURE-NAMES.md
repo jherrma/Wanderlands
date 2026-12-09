@@ -7,34 +7,40 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - dirt
 - grass block
 - grass
+- high grass (a taller plant like grass)
+- flowers (small plants of some kinds; the kinds' names are to be recorded here when chosen)
+- tilled dirt (dirt or a grass block worked with a hoe; crops are planted on it)
+- potatoes, carrots, wheat (plain words; the MVP crops; origin: reference)
 - stone
 - sand
 - gravel
 - bedrock
 - water
+- sun, moon, day, night (plain words; the sky and the day and night cycle)
 - coal ore
 - copper ore
 - iron ore
 - gold ore
 - diamond ore
-- wood log
+- log (a description of the trunk block of a tree, not a name shown to the player; the player sees it as oak wood, birch wood, beech wood or pine wood)
+- oak wood, oak planks
 - leaves
 - sapling
-- rubble (our plain name for stone broken by a pickaxe)
-- oak-style tree (a description, not a name shown to the player)
+- cobblestone (plain word for stone broken by a pickaxe; it is a real-world word for rounded paving stones, and also the reference game's name, which the operator chose; allowed as a plain word under rule 20)
+- oak (a description of the tree type, not a name shown to the player; trees have no shown names)
 - tree type (a description of the four MVP kinds of tree, not a name shown to the player)
-- birch, beech, pine (plain words for real trees; the MVP tree types besides the oak-style tree; origin: reference for having several tree types, each with its own wood)
-- birch log, birch planks, birch leaves, birch sapling
-- beech log, beech planks, beech leaves, beech sapling
-- pine log, pine planks, pine needles (the pine's leaves), pine sapling
+- birch, beech, pine (plain words for real trees, used as descriptions of the MVP tree types besides the oak, not as names shown for the trees; origin: reference for having several tree types, each with its own wood)
+- birch wood, birch planks, birch leaves, birch sapling
+- beech wood, beech planks, beech leaves, beech sapling
+- pine wood, pine planks, pine needles (the pine's leaves), pine sapling
 
 ## Crafting and tools (MVP, plain words)
 
 - planks
 - stick
 - workbench
-- furnace (the station that smelts ore into ingots and burns logs into charcoal; origin: reference; the operator asked for a furnace by that name)
-- smelting (what the furnace does)
+- furnace (the station that smelts ore into ingots, burns logs into charcoal, bakes bread and cooks food; origin: reference; the operator asked for a furnace by that name)
+- smelting (what the furnace does with raw metal)
 - fuel (anything burnable: coal, charcoal, logs, planks, sticks, saplings and wooden tools, used up as it burns)
 - charcoal (plain word; made by burning a log in the furnace; a fuel and a torch ingredient; origin: reference)
 - torch
@@ -43,6 +49,17 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - pickaxe
 - shovel
 - axe
+- hoe (the tool that makes tilled dirt; origin: reference)
+- wood bucket, iron bucket (plain words; origin: reference; the name of a bucket filled with water is an open question in `specification/ITEMS.md`)
+- dough (made from wheat and a bucket of water)
+- bread (baked from dough in the furnace)
+- bones (plain word; dropped by wolves and hostile creatures; tames a wolf; origin: reference)
+- bonemeal (plain word for the real fertilizer made from ground bones; crafted from bones; grows a sapling or a crop at once; origin: reference; the reference game uses a near-identical name, which the operator chose; allowed as a plain word under rule 20)
+- wool (plain word; from sheep; origin: reference)
+- scissors (plain word; the iron tool that takes wool from a sheep; origin: reference)
+- bed (plain word; a block that sets the player's spawn point; origin: reference)
+- spawn point (where the player appears in a new world and returns after death)
+- item list (the panel next to the inventory that lists every item of the game)
 - wood, stone, copper, iron, gold and diamond (tool materials, as in "iron pickaxe")
 - copper ingot
 - iron ingot
@@ -61,6 +78,11 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - new world: the submenu where a player names a world and sets its seed.
 - submenu: a screen opened from another menu, with a solid background.
 - Continue, New world, Quit: the three main menu actions.
+- in-game menu (also called the pause menu): the menu that Escape opens during play.
+- Resume, Save, Save and quit, Settings: the in-game menu actions.
+- world list: the submenu that lists the saved worlds with their names and seeds.
+- auto-save: the setting that saves the world every few minutes.
+
 ## Game modes and difficulty (MVP, plain words)
 
 - survival
@@ -84,7 +106,11 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - hunger bar
 - starving (the state of an empty hunger bar)
 - food (the kind of item that fills the hunger bar)
-- meat (an MVP food, dropped by the deer and the hare; eaten as it is)
+- meat (the MVP food from creatures, as two items: raw meat and cooked meat)
+- raw meat (dropped by the deer, the hare and the sheep)
+- cooked meat (raw meat cooked in the furnace)
+- potatoes, carrots (MVP foods; listed above as crops)
+- bread (an MVP food; listed above under crafting)
 
 ## Creatures (MVP)
 
@@ -93,6 +119,12 @@ Plain words for real animals, and our own invented names for creatures that do n
 - creature (any living thing in the world other than the player)
 - friendly creature (a creature that never attacks; chosen over "peaceful creature" so it is not confused with the peaceful difficulty level)
 - hostile creature (a creature that attacks the player)
+- neutral creature (a creature that leaves the player alone until hurt, then fights back)
+- sheep (origin: reference; plain word for a real animal; a friendly creature that gives wool)
+- fish (origin: reference; plain word for a real animal; the one kind of fish in the sea)
+- wolf (origin: reference; plain word for a real animal; the neutral creature, tamed with bones)
+- tame, tamed (plain words; a wolf given bones belongs to the player)
+- breed (plain word; friendly creatures fed wheat make a new creature)
 - deer (origin: original; plain word for a real animal; a friendly creature of the plains and the forest)
 - hare (origin: original; plain word for a real animal; a friendly creature of the plains, the desert and the mountains)
 - gloomer (origin: original; invented name; a slow hostile creature of the night and the dark)
@@ -107,7 +139,7 @@ Plain words for real animals, and our own invented names for creatures that do n
 - damage
 - hit
 - hurt
-- wear and worn (only if wear is in the MVP; open question in `specification/TOOLS-AND-WEAPONS.md`)
+- wear and worn (tools and swords wear out with use; `specification/TOOLS-AND-WEAPONS.md`)
 
 ## Armour (plain word; not in the MVP, see proposals/ARMOUR.md)
 

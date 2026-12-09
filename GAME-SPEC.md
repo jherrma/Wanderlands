@@ -25,7 +25,7 @@ Open questions:
 
 ## Recipes: planks
 
-- One wood log of any tree type gives 4 planks of its own tree type (2 to the power of 2).
+- One log of any tree type (oak wood, birch wood, beech wood or pine wood) gives 4 planks of its own tree type (2 to the power of 2).
 
 Open questions:
 - Does a recipe that asks for planks use a fixed count, or can it take any count of planks (`specification/RECIPES.md`)?
@@ -35,36 +35,35 @@ Open questions:
 The operator's chosen template, to be confirmed: the times follow the relative pattern of the reference game's rules, restated here as numbers. Not powers of two, because they are times in seconds taken from that pattern. The rules these times serve are in `specification/BLOCKS.md` (Breaking rules) and `specification/ITEMS.md` (Tools, Tool tiers).
 
 How the numbers are made, as a goal state:
-- Every block has a hardness: dirt 0.5, grass block 0.6, grass 0, leaves 0.2, logs 2, planks 2, stone 1.5, sand 0.5, gravel 0.6, every ore 3, torch 0, workbench 2.5, furnace 3.5, rubble 2, sapling 0.
-- A block that gives its drop to this tool takes 1.5 times its hardness in seconds with the hand. A block that gives no drop to this tool (stone, rubble and ore by hand, or an ore too hard for the pickaxe) takes 5 times its hardness.
-- A tool of the matching class divides that time by its speed: wood 2, stone 4, copper 5, iron 6, diamond 8, gold 12. A tool of another class works like the hand.
+- Every block has a hardness: dirt 0.5, grass block 0.6, grass 0, leaves 0.2, logs 2, planks 2, stone 1.5, sand 0.5, gravel 0.6, every ore 3, torch 0, workbench 2.5, furnace 3.5, cobblestone 2, sapling 0.
+- A block that gives its drop to this tool takes 1.5 times its hardness in seconds with the hand. A block that gives no drop to this tool (stone, cobblestone and ore by hand, or an ore too hard for the pickaxe) takes 5 times its hardness.
+- A tool of the matching class divides that time by its speed: wood 2, stone and copper 4, iron 6, diamond 8, gold 12. Copper is as fast as stone. A tool of another class works like the hand.
 - Times are in seconds, rounded up to the next 0.05 second. A block of hardness 0 breaks at once.
 
-Time in seconds, with the hand and with the matching tool class of each material (pickaxe for stone, rubble, ore and furnace; axe for logs, planks and the workbench; shovel for dirt, grass block, sand and gravel). A time marked "no drop" breaks the block but gives nothing.
+Time in seconds, with the hand and with the matching tool class of each material (pickaxe for stone, cobblestone, ore and furnace; axe for logs, planks and the workbench; shovel for dirt, grass block, sand and gravel). A time marked "no drop" breaks the block but gives nothing.
 
 | Block | Hand | Wood | Stone | Copper | Iron | Gold | Diamond |
 |---|---|---|---|---|---|---|---|
-| Dirt, sand | 0.75 | 0.4 | 0.2 | 0.15 | 0.15 | 0.1 | 0.1 |
-| Grass block, gravel | 0.9 | 0.45 | 0.25 | 0.2 | 0.15 | 0.1 | 0.15 |
+| Dirt, sand | 0.75 | 0.4 | 0.2 | 0.2 | 0.15 | 0.1 | 0.1 |
+| Grass block, gravel | 0.9 | 0.45 | 0.25 | 0.25 | 0.15 | 0.1 | 0.15 |
 | Grass, sapling, torch | at once | at once | at once | at once | at once | at once | at once |
 | Leaves (every tree type) | 0.3 | 0.3 | 0.3 | 0.3 | 0.3 | 0.3 | 0.3 |
-| Log, planks (every tree type) | 3 | 1.5 | 0.75 | 0.6 | 0.5 | 0.25 | 0.4 |
-| Workbench | 3.75 | 1.9 | 0.95 | 0.75 | 0.65 | 0.35 | 0.5 |
-| Furnace | 5.25 | 2.65 | 1.35 | 1.05 | 0.9 | 0.45 | 0.7 |
-| Stone | 7.5, no drop | 1.15 | 0.6 | 0.45 | 0.4 | 0.2 | 0.3 |
-| Rubble | 10, no drop | 1.5 | 0.75 | 0.6 | 0.5 | 0.25 | 0.4 |
-| Coal ore, copper ore, iron ore | 15, no drop | 2.25 | 1.15 | 0.9 | 0.75 | 0.4 | 0.6 |
-| Gold ore, diamond ore | 15, no drop | 7.5, no drop | 3.75, no drop | 3, no drop | 0.75 | 1.25, no drop | 0.6 |
+| Log, planks (every tree type) | 3 | 1.5 | 0.75 | 0.75 | 0.5 | 0.25 | 0.4 |
+| Workbench | 3.75 | 1.9 | 0.95 | 0.95 | 0.65 | 0.35 | 0.5 |
+| Furnace | 5.25 | 2.65 | 1.35 | 1.35 | 0.9 | 0.45 | 0.7 |
+| Stone | 7.5, no drop | 1.15 | 0.6 | 0.6 | 0.4 | 0.2 | 0.3 |
+| Cobblestone | 10, no drop | 1.5 | 0.75 | 0.75 | 0.5 | 0.25 | 0.4 |
+| Coal ore, copper ore, iron ore | 15, no drop | 2.25 | 1.15 | 1.15 | 0.75 | 0.4 | 0.6 |
+| Gold ore, diamond ore | 15, no drop | 7.5, no drop | 3.75, no drop | 3.75, no drop | 0.75 | 0.4 | 0.6 |
 | Bedrock, water | cannot be broken | | | | | | |
 
-Reading the table: the Wood to Diamond columns are the pickaxe, axe or shovel of that material for the block's class; a tool of another class takes the Hand time. No cell is left empty except for bedrock and water, which are never broken.
+Reading the table: the Wood to Diamond columns are the pickaxe, axe or shovel of that material for the block's class; a tool of another class (the hoe, the scissors and the sword included) takes the Hand time. The Copper column is the same as the Stone column. No cell is left empty except for bedrock and water, which are never broken. The table is for survival mode: in creative mode every breakable block breaks at once (`specification/GAME-MODES.md`).
 
 Open questions:
-- Is the copper speed (5, between stone and iron) the template's value? It is the least certain number; the copper column follows from it.
 - Does rounding up to 0.05 second match the game's tick rate, which is not yet decided?
 - Should leaves be faster with some tool, as the axe or a special tool? The table gives every tool the hand time.
-- Should the furnace give its drop by hand? The table says yes, with the hand time of a soft block; if it needs a pickaxe, the hand time becomes 17.5, no drop (`specification/BLOCKS.md`).
-- Does rubble take 5 times its hardness by hand, like stone? The table says yes.
+- Does cobblestone take 5 times its hardness by hand, like stone? The table says yes.
+- The hardness, and so the breaking times, of tilled dirt, high grass, flowers, the crops and the bed (`specification/BLOCKS.md`) are not yet decided.
 
 ## Trees: leaves and saplings
 
@@ -72,3 +71,49 @@ Open numbers, not yet decided (`specification/BLOCKS.md`):
 - The chance and the timing with which leaves decay when they are not connected to any log, and the greatest distance through other leaves at which leaves still count as connected to a log.
 - The growth time of a sapling, and how much it varies from one sapling to the next.
 - The chance that breaking leaves gives a sapling, and the chance that it gives sticks.
+
+## Hitting creatures
+
+Open numbers, not yet decided (`specification/TOOLS-AND-WEAPONS.md`):
+- The damage of a hit with the hand, with any other item, and with each tool and sword, by kind (sword, axe, pickaxe, shovel, hoe, scissors) and by material.
+- The reach for hitting and for breaking blocks (the same reach for both).
+- The length of the short protection after damage.
+
+## Wear
+
+Open numbers, not yet decided (`specification/TOOLS-AND-WEAPONS.md`):
+- How many uses each tool and sword lasts, by material, the iron scissors included.
+
+## Food
+
+Open numbers, not yet decided (`specification/FOOD-AND-HUNGER.md`):
+- How much raw meat, cooked meat, potatoes, carrots and bread each fill the hunger bar, and how much the food from the fish fills. Raw meat fills far less than cooked meat.
+- How much hunger healing uses up for each step of health regained.
+- The level of the hunger bar below which the player cannot run.
+- How much dough one dough recipe gives, and how much bread one dough gives (`specification/RECIPES.md`).
+
+## Creatures
+
+Open numbers, not yet decided (`specification/MOBS.md`):
+- How often new friendly creatures appear in the world.
+- How near a friendly creature must be to follow a player who holds wheat, and how long a creature that has bred waits before it can breed again.
+- How many bones it takes to tame a wolf, or the chance that one bone tames it.
+- The health of the wolf and the damage of its bite.
+- How often the gloomer and the murkling drop bones, and how many.
+- How much raw meat each creature drops, and how much wool a sheep gives, killed or with scissors.
+- How fast a creature's health comes back, and how long a creature's air lasts under water.
+
+## Recipes: bonemeal
+
+Open numbers, not yet decided (`specification/RECIPES.md`):
+- How much bonemeal one bone gives.
+
+## Saving
+
+Open numbers, not yet decided (`specification/MENUS.md`, `specification/WORLD.md`):
+- The auto-save intervals, in minutes, that the player can choose in the settings, and the interval a new player starts with.
+
+## Crops
+
+Open numbers, not yet decided (`specification/BLOCKS.md`):
+- The growth time of potatoes, carrots and wheat, and how much they give when harvested.

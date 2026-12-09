@@ -35,7 +35,7 @@ This file states which fluids the MVP has, how they spread and stop, and how the
 
 ## The player and water
 
-- The player cannot break water, and the player's reach passes through it to the block behind. The player cannot pick water up or place it in the MVP.
+- The player cannot break water, and the player's reach passes through it to the block behind. Whether the player can take water up with a bucket, and pour it out again, is an open question in `ITEMS.md`.
 - The player can place a block in a place held by water. The block takes the place of the water.
 - In water the player swims (`PLAYER.md`). The player moves more slowly than on land, sinks slowly unless they swim upwards, and can swim up, down and to the sides.
 - Flowing water pushes the player, and items lying in it, in the direction it flows.
@@ -49,6 +49,7 @@ This file states which fluids the MVP has, how they spread and stop, and how the
 - While the player's head is under water, air runs down over time. When it is empty, the player is hurt over time until their head is out of the water (`PLAYER.md`).
 - When the player's head is out of the water, air fills up again quickly.
 - How long air lasts and how much running out hurts are data in `GAME-SPEC.md`. Whether difficulty changes this is an open question in `DIFFICULTY.md`.
+- Creatures of the land also have air and can drown in the same way (`MOBS.md`).
 
 ## Water and falling blocks
 
@@ -73,5 +74,6 @@ This file states which fluids the MVP has, how they spread and stop, and how the
 
 - Operator decision, 2026-12-09: fluids and falling blocks are part of the MVP.
 - Operator brief, 2026-12-09.
+- Operator answer, 2026-12-09 (second round): creatures can drown.
 - The former proposal `proposals/FLUIDS-AND-FALLING-BLOCKS.md` (removed; its goals are restated here and in `FALLING-BLOCKS.md`).
 - Spec writer's own design, inspired by the reference game; no reference material was read or copied.

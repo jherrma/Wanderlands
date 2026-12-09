@@ -44,21 +44,27 @@ This file states how worlds are made, saved and loaded, which terrain features t
 
 - Saved worlds load back exactly as they were saved: blocks, items, the player, time of day and settings.
 - A damaged save is reported to the player and never crashes the game.
+- The player saves the world from the in-game menu, with **Save** or **Save and quit** (`MENUS.md`).
+- The game can also save the world automatically every few minutes. The player sets how often in the settings (`MENUS.md`); the choices are open numbers in `GAME-SPEC.md`.
 
 ## Day and night
 
-- Each world has a time of day that moves from day to night and back.
-- Light in the open world follows the time of day.
+Day and night are part of the MVP.
+
+- Each world has a time of day that moves from day to night and back, in a repeating cycle.
+- The sky has a sun and a moon. The sun crosses the sky by day and the moon by night, so the player can tell the time of day by looking up.
+- Light in the open world follows the time of day: bright sunlight by day, dim moonlight by night (`BLOCKS.md`). Hostile creatures appear in the open at night (`MOBS.md`).
 - How long a day lasts is data in `GAME-SPEC.md`.
 
 ## Open questions
 
 - Must a world saved by an older game version load in a newer one, and if so, how far back?
-- Are day and night part of the MVP, or do they move to `proposals/`?
 - How deep and how high is the world, and how far from the player is the world made and shown? (Numbers for `GAME-SPEC.md`.)
 
 ## Sources
 
 - The former root specification file, agreed by the operator on 2026-12-09 (section World).
 - Operator brief, 2026-12-09, and the MVP decision of the operator (caves, ravines, bedrock and ore as MVP terrain).
+- Operator answer, 2026-12-09: there is a sun and a moon, and a day and night cycle, in the MVP.
+- Operator answer, 2026-12-09 (second round): auto-save every few minutes can be set in the settings.
 - Terrain, day and night: spec writer's own design, inspired by the reference game; no reference material was read or copied.
