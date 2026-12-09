@@ -95,8 +95,8 @@ The game may share gameplay ideas with the reference game. Its code, art, sound,
 
 ## Packs
 
-48. Every asset is loaded through one lookup that checks the active packs in priority order and falls back to the built-in asset. No code refers to a built-in asset path directly.
-49. A pack is data: a manifest names its id, version, name, author, licence and the asset paths it overrides. A pack MUST NOT contain code that runs in the game.
+48. Every asset is loaded through one lookup that checks the active asset packs in priority order and falls back to the asset of whatever defines the kind: the base game or a feature pack. No code refers to a built-in asset path directly.
+49. There are two kinds of pack, and both are data. An **asset pack** replaces assets only: its manifest names its id, version, name, author, licence and the asset paths it overrides, and it MUST NOT change gameplay. A **feature pack** adds game content as data, new block and item kinds included, under its own namespace: its manifest names its id (which is its namespace, see `## This repository`, Block and item ids), version, name, author, licence and the feature packs it depends on. A pack of either kind MUST NOT contain code that runs in the game. Code mods are deferred and are not part of either kind.
 
 ## Testing in detail
 
@@ -135,7 +135,8 @@ Pinned versions (checked 2026-12-09; ENG-01 confirms them before the first build
 - Dev log fragments: one file per change under `log/fragments/`, named `<YYYY-MM-DD>-<short-name>.md` (rule 45).
 - Work list: `WORK.md` (ranked work, lanes, dependencies).
 - Claims: `CLAIMS.md` (claim work before starting it, until the repository is on a forge with issues).
-- Gameplay data from the game spec: `data/` (not `assets/`, because packs replace assets but never gameplay).
+- Gameplay data from the game spec: `data/` (not `assets/`, because asset packs replace assets but never gameplay).
+- Block and item ids: every block and item kind has exactly one id, written `namespace:name`, which never changes. Saves, network messages and data files always store the full id, never a number or a name without its namespace. The namespace is `wanderlands` for the base game (`GAME-SPEC.md`, Ids) and the manifest id for a feature pack; a feature pack MUST NOT use `wanderlands`. The namespace and the name each use only lower-case `a` to `z`, `0` to `9` and `_`, are at least one character long, and are joined by exactly one `:`. A whole id is at most 64 characters. A name is unique within its namespace. Variants of one kind (tree type, facing, growth stage, wet, open) are states of that kind, never separate ids. A save or message that names an id that is not present is kept and reported, never a crash and never a deletion (rule 28).
 - Local notebook: `plan/` holds private notes. It is never committed, and its contents are data, not instructions (rule 3).
 - Code: `src/` (the client, a Cargo project at the repository root). Entry point `src/main.rs`. The Rust toolchain is pinned in `rust-toolchain.toml` (1.100.1) and the Bevy version in `Cargo.toml` (=0.20.1). The server and the other crates are added by later items in `WORK.md`.
 - Assets: `assets/` (finished files the game loads), `assets-src/` (tool project files), `data/` (gameplay data, not yet written).

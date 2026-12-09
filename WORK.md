@@ -18,7 +18,7 @@ Asset items (textures, icons, sounds, music, models, animations) are implementer
 - **Role:** `spec writer` or `implementer`. Every behaviour spec is its own item in the lane that implements it; there are no combined items.
 - **Depends on:** items that must be merged first. **Blocked by:** `GAME-SPEC.md` when the item needs a section of the game spec that is not written yet (the matching `SPC` item names the section).
 - **Parallel with:** lanes whose open items can run at the same time without touching the same files. `all` means every lane; `all but X` names the exceptions.
-- **Paths:** where the item will likely write. The code layout is set by ENG-01; until then the paths follow the examples in `AGENTS.md` (`src/`, `server/`, `assets/`). Gameplay data from the game spec goes in `data/`, not `assets/`, because packs may replace assets but never gameplay (`specification/PACKS.md`).
+- **Paths:** where the item will likely write. The code layout is set by ENG-01; until then the paths follow the examples in `AGENTS.md` (`src/`, `server/`, `assets/`). Gameplay data from the game spec goes in `data/`, not `assets/`, because asset packs may replace assets but never gameplay (`proposals/PACKS.md`).
 
 ## Shared files
 
@@ -65,7 +65,7 @@ One check command, and the harnesses for seed determinism across targets and thr
 
 ## 3. PAK: asset pack system
 
-The single asset lookup with packs in priority order and fallback to built-in assets (rule 48), the pack manifest (rule 49), and the report that names a broken asset or pack. Needs ENG-01. Every lane that loads an asset (REN, UI, AUD, ANI, I18N fonts) needs PAK-02. Goal states: `specification/PACKS.md`.
+The single asset lookup with asset packs in priority order and fallback to built-in assets (rule 48), the pack manifest (rule 49), and the report that names a broken asset or pack. Needs ENG-01. Every lane that loads an asset (REN, UI, AUD, ANI, I18N fonts) needs PAK-02. Goal states: `proposals/PACKS.md`.
 
 | ID | Title | Role | Depends on | Blocked by | Parallel with | Paths | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |

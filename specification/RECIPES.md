@@ -8,6 +8,7 @@ This file states what recipes are and how the player finds and uses them, in the
 - Some recipes need the inputs in a fixed arrangement. Others accept the inputs in any arrangement.
 - A fixed arrangement is also accepted mirrored, left to right, wherever the mirror image differs from it: for example an axe or a hoe with its head on the other side, or stairs that rise the other way. The mirrored arrangement gives the same output as the original.
 - Every recipe is data. Adding or changing a recipe never needs a change to the game's rules.
+- A recipe names its inputs and outputs by the full id of each item kind (`ITEMS.md`), with a state where it matters, such as the tree type of planks.
 
 ## Crafting
 

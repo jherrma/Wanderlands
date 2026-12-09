@@ -175,6 +175,7 @@ origin: reference (taming a wild animal).
 - **Wolves** drop **bones** (`ITEMS.md`).
 - **Hostile creatures** drop **bones**, for now, and not every time. The **archer** drops **string** besides. How often and how many are data in `GAME-SPEC.md`.
 - Drops are the same whatever killed the creature: the hand, a tool, a weapon, a fall or drowning.
+- Each drop names its item by the item's full id (`ITEMS.md`).
 
 ## Difficulty
 

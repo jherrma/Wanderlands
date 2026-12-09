@@ -48,7 +48,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - charcoal (plain word; made by burning a log in the furnace; a fuel and a torch ingredient; origin: reference)
 - torch
 - stairs (a block the player can walk up without jumping)
-- wooden stairs, stone stairs (plain words; the MVP stairs, blocks and items of the same name; wooden stairs from planks, one kind per tree type, stone stairs from cobblestone; origin: reference; the shown name of each tree type's wooden stairs is an open question in `specification/BLOCKS.md`)
+- wooden stairs, stone stairs (plain words; the MVP stairs, blocks and items of the same name; wooden stairs from planks, one per tree type as a tree-type state of the one wooden stairs kind, stone stairs from cobblestone; origin: reference; the shown name of each tree type's wooden stairs is an open question in `specification/BLOCKS.md`)
 - crosshair (the small cross at the centre of the screen)
 - pickaxe
 - shovel
@@ -93,6 +93,15 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - auto-save: the setting that saves the world every few minutes.
 - simulation distance: the setting for how far from the player the world keeps working, such as a burning furnace.
 - view distance: the setting for how far from the player the world is shown.
+
+## Packs and ids (plain words)
+
+- asset pack: a pack that replaces textures, icons, music or sounds and never changes gameplay. Texture pack, icon pack and music pack are its kinds. Not in the MVP: `proposals/PACKS.md`.
+- feature pack: a pack that adds game content as data, new block and item kinds included, under its own namespace. Not in the MVP: `proposals/FEATURE-PACKS.md`.
+- id: the one stable name of a block or item kind, written namespace and name (MVP).
+- namespace: the first part of an id; `wanderlands` for the base game, the feature pack's id for a feature pack (MVP).
+- state: a variant of one block or item kind, such as tree type, facing, growth stage, wet or open (MVP).
+- placeholder: what a block or item of a missing feature pack shows as, until the feature pack is back (MVP; `specification/WORLD.md`).
 
 ## Game modes and difficulty (MVP, plain words)
 
