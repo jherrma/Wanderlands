@@ -33,4 +33,4 @@ One tick lasts 0.05 second ([Breaking times](BREAKING-TIMES.md)).
 - Hostile creatures appear on the surface only where sky light is 7 or less and block light is 0 (the reference game's Java edition; [Creatures: appearing and vanishing](CREATURES.md)). Status: reference.
 
 Open numbers, not yet decided:
-- The light value of a full moon. No source confirms it. Status: open.
+- The reference wiki gives no separate light value for a full moon: the midnight value of 4 applies in every phase and every weather. Status: reference.
