@@ -31,10 +31,3 @@ This file states what Wanderlands is, as goal states.
 ## Open questions
 
 - None open in this section.
-
-## Sources
-
-- The former root specification file, agreed by the operator on 2026-12-09 (sections Product and Licence).
-- Operator brief, 2026-12-09 and the MVP decision of the operator (Meowlands is inspiration for mechanics only; nothing of it is used).
-- Operator answers, 2026-12-09 (second round): wolves, neutral creatures, are part of the MVP.
-- The reference game is Minecraft. No version of it was observed for this file, and no reference material was read.

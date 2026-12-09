@@ -61,14 +61,3 @@ Day and night are part of the MVP.
 
 - Must a world saved by an older game version load in a newer one, and if so, how far back?
 - How deep and how high is the world, and how far from the player is the world made and shown? (Numbers for `GAME-SPEC.md`.)
-
-## Sources
-
-- The former root specification file, agreed by the operator on 2026-12-09 (section World).
-- Operator brief, 2026-12-09, and the MVP decision of the operator (caves, ravines, bedrock and ore as MVP terrain).
-- Operator answer, 2026-12-09: there is a sun and a moon, and a day and night cycle, in the MVP.
-- Operator answer, 2026-12-09 (second round): auto-save every few minutes can be set in the settings.
-- Operator answer, 2026-12-09 (fourth round): hostile creatures appear when the light level falls below a value.
-- Operator answer, 2026-12-09 (fifth round): arrows that were shot are not part of a saved game.
-- Operator answer, 2026-12-09 (sixth round): creatures need not spawn the same for the same seed; where and how many appear are not linked to the seed.
-- Terrain, day and night: spec writer's own design, inspired by the reference game; no reference material was read or copied.

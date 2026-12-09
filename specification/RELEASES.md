@@ -11,8 +11,3 @@ This file states what every release contains.
 ## Open questions
 
 - Does the MVP release keep a server in every release, as before, or does that wait for `proposals/SERVER.md`? (This file assumes it waits.)
-
-## Sources
-
-- Operator brief, 2026-12-09 and the MVP decision of the operator.
-- The former root specification file, agreed by the operator on 2026-12-09 (section Releases).

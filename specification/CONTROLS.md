@@ -46,14 +46,3 @@ This file states the controls of the player and the block highlight, as goals. T
 
 - Which keys change the item in hand?
 - How many items does one press of Q drop: one item, or the whole stack, or one item with a way to drop the stack?
-
-## Sources
-
-- Operator decision, 2026-12-09 (controls and block highlight).
-- Operator answers, 2026-12-09 (open questions): E opens the inventory with the item list; Q drops an item; Escape opens a menu with Resume, Save and Settings; every left click on a creature hurts it.
-- Operator answers, 2026-12-09 (second round): the same controls on every platform for now; double W runs; double space starts and stops flying in creative mode; the keys can be changed in the settings; the pause menu offers Save and quit.
-- Operator answers, 2026-12-09 (third round): space rises and control sinks while flying; there is no separate use button, the right mouse button places, feeds, tames, makes a wolf sit and uses things; a creature pointed at is highlighted like a block; the player cannot jump over fences; Save and quit is in the pause menu.
-- Operator answers, 2026-12-09 (fourth round): Save and quit returns to the main menu; right-clicking a sitting wolf again makes it stand up; the right mouse button throws the fishing rod into the water and the left mouse button pulls it back in; fence gates exist (opening one with the right mouse button follows from the one use action above).
-- Operator answer, 2026-12-09 (fifth round): the fishing rod can be cast anywhere; its hook works only in water.
-- Operator answer, 2026-12-09 (sixth round): a closed fence gate cannot be jumped over, like a fence.
-- Spec writer's own design, inspired by the reference game; no reference material was read or copied.

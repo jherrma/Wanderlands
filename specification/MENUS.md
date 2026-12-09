@@ -59,14 +59,3 @@ This file states how the main menu and the other menus look and behave, as goal 
 
 - Does the example world show a day and night cycle, or one fixed time of day?
 - Which settings, besides the difficulty, the keys and the auto-save, does the settings submenu offer in the MVP? Graphics settings are a proposal (`proposals/GRAPHICS.md`).
-
-## Sources
-
-- Operator decision, 2026-12-09 (the main menu over a live example world, and solid submenus).
-- Operator answers, 2026-12-09 (open questions): Escape opens a menu with Resume, Save and Settings; the difficulty can be changed in the settings at any time.
-- Operator answers, 2026-12-09 (second round): the example world is always the same; the pause menu offers Save and quit; auto-save every few minutes can be set in the settings; the keys can be changed in the settings; the seed is shown in the world list.
-- Operator answers, 2026-12-09 (third round): Save and quit goes into the pause menu; auto-save can be turned off; no world list from the pause menu for now.
-- Operator answers, 2026-12-09 (fourth round): Save and quit returns to the main menu; the main menu's first button continues the last played world, and is replaced by a new world button when no world has been played or the last played world was deleted; below it, a button to browse the saved worlds. The label **Saved worlds** is the spec writer's choice.
-- Operator answers, 2026-12-09 (fifth round): worlds can be deleted in the world list; while **Continue** is shown, the player opens the world list and creates a new world from there.
-- Operator answers, 2026-12-09 (sixth round): a world can be opened from the world list; a saved world can be renamed, and its default name is a random string; deleting a world needs confirmation. That renaming happens in the world list is the spec writer's choice.
-- Spec writer's own design; no reference material was read or copied.

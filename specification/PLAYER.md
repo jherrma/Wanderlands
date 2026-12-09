@@ -68,12 +68,3 @@ Other players are in `proposals/` (`proposals/MULTIPLAYER.md`).
 ## Open questions
 
 - When the bed that holds the player's spawn point is blocked (for example walled in), but not broken, where does the player return?
-
-## Sources
-
-- Operator brief, 2026-12-09, and the MVP decision of the operator (basic player mechanics).
-- Operator decision, 2026-12-09: creatures, and tools and weapons, are part of the MVP.
-- Operator answers, 2026-12-09 (open questions): no flight in survival; no damage in creative; every left click on a creature hurts it, with the reach for breaking; a full inventory picks up nothing; all items are dropped on death.
-- Operator answers, 2026-12-09 (second round): double W runs; double space flies in creative mode; low hunger stops running; healing uses up hunger; a bed changes the spawn point; a held torch under water gives no light.
-- Operator answer, 2026-12-09 (third round): when the bed is broken, the player returns at the world's original spawn point.
-- Spec writer's own design, inspired by the reference game; no reference material was read or copied.

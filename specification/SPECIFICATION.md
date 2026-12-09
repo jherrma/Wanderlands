@@ -8,7 +8,7 @@ This directory states what Wanderlands and its releases must be, as goal states.
 - No file says how the game is built. Technical choices and the rules for building the game are in `AGENTS.md` and `TOOLS.md`.
 - No file holds game data such as complete lists of blocks, items or recipes, or numbers such as durations, amounts and chances. Data and numbers belong in the game spec, `GAME-SPEC.md`, which the operator writes.
 - Detailed behaviour specs for single features are in `specs/`. They must agree with the goal states here.
-- Every file ends with a `Sources` section. Open questions are listed in an `Open questions` section just before it.
+- Each file lists its open questions in an `Open questions` section at its end. Files state goals only, with no justification; the reasons for a change are in its pull request and git history.
 
 ## What is in the MVP
 
@@ -67,15 +67,3 @@ Everything else is in `proposals/`: graphics settings and ray tracing, local net
 - When a goal here needs data or a number that `GAME-SPEC.md` does not have yet, nobody fills the gap with a guess or a remembered value. Add an item to `WORK.md` that asks the question (`AGENTS.md` rule 11), and stop work on that part.
 - When a file named here is missing, or a goal is unclear, ask the operator through `WORK.md` in the same way.
 - When a spec in `specs/` or `GAME-SPEC.md` disagrees with a goal here, do not pick one silently. Add an item to `WORK.md`.
-
-## Sources
-
-- The MVP decision of the operator: the specification is limited to the MVP; other features moved to `proposals/`.
-- Operator brief, 2026-12-09 (split of the former single specification file into this directory, and the new goal states).
-- The former root specification file, agreed by the operator on 2026-12-09.
-- Operator decision, 2026-12-09: fluids, falling blocks, and food and hunger are part of the MVP (moved from `proposals/`).
-- Operator decision, 2026-12-09: creatures (friendly and hostile), and tools and weapons, are part of the MVP (moved from `proposals/`); armour is not.
-- Operator answers, 2026-12-09 (open questions): day and night, flowers, high grass, crops, the hoe, buckets, bread and furnace cooking are part of the MVP; the creative-mode and difficulty rules above.
-- Operator answers, 2026-12-09 (second round): the MVP foods, breeding, the wolf, the fish, sheep, wool, scissors, bones, bonemeal and the bed are part of the MVP.
-- Operator answers, 2026-12-09 (third round): cows, pigs, sheep and chickens are the MVP animals (replacing the deer and the hare); eggs, the boiled egg, the raw and cooked meats, poisoning, young creatures, the archer, arrows, string, the fishing rod and fences are part of the MVP.
-- Operator answers, 2026-12-09 (fourth round): mutton, the caught fish and cooked fish, fence gates and picking up arrows are part of the MVP; the main menu continues the last played world and opens the saved worlds.

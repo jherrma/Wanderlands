@@ -14,8 +14,3 @@ This file states where the game runs.
 ## Open questions
 
 - None open in this section.
-
-## Sources
-
-- The former root specification file, agreed by the operator on 2026-12-09 (section Platforms).
-- Operator answer, 2026-12-09 (second round): the same controls on every platform for now; other platforms' controls come later.

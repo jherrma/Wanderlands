@@ -58,17 +58,7 @@ Under the surface layer, every biome is stone with ore, caves and ravines, and b
 - Does the desert hold any plant at all, such as a dry shrub, or none?
 - Do mountains hold a lake or other water high up, or is water only at sea level and in low lakes?
 - Are rivers part of the MVP?
-- Does the first release have biomes underground and in the sea, or only on land? (Carried from the former file.)
+- Does the first release have biomes underground and in the sea, or only on land?
 - Does a sapling grow anywhere it is planted on suitable ground, as this file says, or only in a biome that suits its tree type?
 - Should a tree type ever grow outside its home biomes, rarely, so that the borders blend?
 - In which biomes do flowers and high grass grow (`BLOCKS.md`)? Do wheat, potatoes or carrots grow wild anywhere, so the player can find their first crop?
-
-## Sources
-
-- Operator brief, 2026-12-09 (biomes like those of the reference game, in our own words), and the MVP decision of the operator.
-- Operator decision, 2026-12-09: birch, beech and pine are in the MVP besides the oak, each with its own log, planks, sapling and leaves. Which biome grows which tree is the spec writer's choice.
-- Operator answers, 2026-12-09 (open questions): tree types differ only in look and in the sapling they drop; trees have no shown name; flowers and high grass are in the MVP.
-- Operator answer, 2026-12-09 (second round): one kind of fish in the sea.
-- Operator answers, 2026-12-09 (third round): the fish gives no food for now and is caught with a fishing rod; the MVP animals are cows, pigs, sheep and chickens; sheep live on plains and mountain slopes, wolves in forests and on mountain slopes.
-- Operator answers, 2026-12-09 (fourth round): cows, pigs and chickens live in plains and forests; a killed sheep drops mutton; the caught fish is an item from the fishing rod, not the fish creature of the sea.
-- Spec writer's own design, inspired by the reference game; no reference material was read or copied.

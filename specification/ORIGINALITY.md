@@ -17,8 +17,3 @@ This file states the originality goal for everything the player sees and hears.
 ## Open questions
 
 - None open in this section.
-
-## Sources
-
-- The former root specification file, agreed by the operator on 2026-12-09 (section Originality).
-- Operator brief, 2026-12-09 (Meowlands is inspiration for mechanics only).

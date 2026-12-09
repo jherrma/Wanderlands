@@ -26,8 +26,3 @@ This file states how players play alone and together, and who decides what happe
 
 - The game never trusts a message from another player, a pack, a mod or a file.
 - Bad input is rejected without crashing the game or damaging a save.
-
-## Sources
-
-- The former root specification file, agreed by the operator on 2026-12-09 (section Single-player and multiplayer).
-- Operator brief, 2026-12-09 (open to the local network; not in the web build).
