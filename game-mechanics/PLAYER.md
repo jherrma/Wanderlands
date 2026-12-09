@@ -44,11 +44,11 @@ Open numbers, not yet decided:
 
 - Swimming on the surface of still water: 2.20 blocks per second. Status: template.
 - Partly under water: 1.97 blocks per second. Status: template.
+- Sinking in water without swimming up: the downward speed grows by 0.04 blocks per tick, every tick, which is half the gravity. Status: operator. The wiki gives no number; this is the operator's value.
 - Sprint-swimming: about 3.92 blocks per second. Status: template.
 
 Open numbers, not yet decided:
 - How deep water must be to soften a fall (`specification/FLUIDS.md`).
-- How fast a player sinks in water without swimming up. The wiki gives no number. Status: open.
 
 ## Reach
 
