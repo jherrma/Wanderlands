@@ -6,22 +6,32 @@ This file states what items are for and which items the MVP has. It is part of t
 
 - An item is anything a player can carry in their inventory: blocks to place, materials, tools, weapons and food.
 - Every item has a name of our own or a plain word (`ORIGINALITY.md`), an icon, and a purpose the player can find out.
-- Items come from breaking blocks, from crafting (`RECIPES.md`) and from creatures that die (`MOBS.md`).
+- Items come from breaking blocks, from crafting (`RECIPES.md`), from the furnace, from creatures that die, from sheep whose wool is taken with scissors, from chickens, which lay eggs (`MOBS.md`), from arrows the archer shot, which stay in the world (`MOBS.md`), and from fishing with the fishing rod (see Fishing rod below).
 
 ## Inventory and stacking
 
 - In survival mode the player has an inventory with a limited number of slots (creative mode is the exception: `GAME-MODES.md`). It is a hotbar of the items the player uses most, and a grid of further slots.
 - The player chooses which hotbar slot is in hand.
-- Items of the same kind share one slot, up to a limit for that kind of item. The limits are data in `GAME-SPEC.md`.
+- Items of the same kind share one slot. Every item stacks up to the same limit; the limit is data in `GAME-SPEC.md` (Stacking and inventory).
 - Breaking a block makes its drop appear as an item the player can pick up by walking to it.
+- When the inventory is full, the player picks up nothing new: the item stays where it lies on the ground.
+- The player can drop an item from the selected hotbar slot (`CONTROLS.md`). A dropped item lies on the ground, and the player can pick it up again.
+- When the player dies, they drop all their items where they died (`PLAYER.md`).
+
+## The item list
+
+- When the player opens the inventory, a panel next to it lists every item of the game.
+- In survival mode the list is read-only: the player can look through it but takes nothing from it.
+- In creative mode the player picks items from the list, and they go into the player's inventory (`GAME-MODES.md`).
 
 ## Tools
 
 - The right tool breaks a block faster than the hand or the wrong tool.
 - Some blocks give their drop only when broken with a suitable tool (`BLOCKS.md`): stone and the ores need a pickaxe, and gold ore and diamond ore need a pickaxe of a better material (see the tool tiers below). By hand, stone and ores give nothing.
-- Which tool class is faster on which block kind: the pickaxe on stone, rubble, ore and the furnace; the axe on logs, planks and the workbench; the shovel on dirt, grass block, sand and gravel. Every other block, such as leaves, takes the same time with every tool.
+- Which tool class is faster on which block kind: the pickaxe on stone, cobblestone, ore and the furnace; the axe on logs, planks and the workbench; the shovel on dirt, grass block, sand and gravel. Each of these tools breaks its blocks faster than the hand. Every other block, such as leaves, takes the same time with every tool. The hoe makes no block break faster.
 - Tools made of better materials work faster and reach harder blocks.
 - Tool speeds are data in `GAME-SPEC.md`.
+- Tools and swords wear out with use and cannot be repaired (`TOOLS-AND-WEAPONS.md`). The fishing rod is the exception: it does not wear out.
 
 ## The MVP items
 
@@ -29,35 +39,69 @@ These are goals; the full list and every number are data in `GAME-SPEC.md`.
 
 ### Materials
 
-- **Logs and planks, one kind per tree type.** The wood log and planks of the oak-style tree, and the birch, beech and pine logs and planks (`BLOCKS.md`). Logs come from trees; planks are crafted from a log and are of the same tree type as the log. Planks of different tree types are separate items: they look different and do not share a slot, but every recipe that asks for planks accepts the planks of any tree type (`RECIPES.md`).
+- **Wood and planks, one kind per tree type.** The logs are oak wood, birch wood, beech wood and pine wood; the planks are oak planks, birch planks, beech planks and pine planks (`BLOCKS.md`). Logs come from trees; planks are crafted from a log and are of the same tree type as the log. Planks of different tree types are separate items: each looks different and they do not stack together. Every recipe that asks for planks accepts the planks of any tree type, and may mix them, except wooden stairs, which keep the tree type of their planks (`RECIPES.md`).
 - **Sticks.** Crafted from planks. Sticks are one item for every tree type: sticks from birch planks and sticks from pine planks are the same item and share a slot.
 - **Coal.** From coal ore. A fuel for the furnace and a crafting material, used for torches.
 - **Charcoal.** Made by burning a log of any tree type in the furnace (`RECIPES.md`). origin: reference. It does what coal does: it is a fuel for the furnace and a crafting material for torches. Coal and charcoal are separate items.
 - **Raw copper, raw iron and raw gold.** From their ores. Each is smelted into an ingot of its metal in the furnace (`RECIPES.md`).
 - **Copper ingot, iron ingot and gold ingot.** The metal materials that metal tools are crafted from. Made in the furnace.
 - **Diamond.** A rare gem from diamond ore. Diamond tools are crafted from it directly.
-- **Saplings, one kind per tree type.** From the leaves of their tree type; planted to grow a tree of that type.
-- **Block items.** Every placeable block of `BLOCKS.md` is also an item, torches, rubble, the leaves and logs of every tree type, the workbench and the furnace included.
-- **Furnace.** The item of the furnace block (`BLOCKS.md`), crafted from rubble at the workbench (`RECIPES.md`). Placed, it is the station that smelts ore and burns wood to charcoal.
+- **Saplings, one kind per tree type.** Named for their tree: oak sapling, birch sapling, beech sapling and pine sapling (`BLOCKS.md`). From the leaves of their tree type; planted to grow a tree of that type.
+- **Wheat.** Harvested from the wheat crop (`BLOCKS.md`). Three wheat in a row and a bucket of water make dough at the workbench (`RECIPES.md`). Held in hand, it makes nearby friendly creatures of the land follow the player; fed to them with the right mouse button, it makes them breed, and each feeding uses up one wheat (`MOBS.md`).
+- **Wheat seeds.** origin: reference. Dropped now and then by high grass when it is broken (`BLOCKS.md`); flowers give no seeds. Planted on tilled dirt, they grow into the wheat crop (`BLOCKS.md`). Fed to a fish with the right mouse button, they make it breed, and each feeding uses up one wheat seeds (`MOBS.md`).
+- **Bones.** Dropped by wolves and by the hostile creatures (`MOBS.md`). origin: reference. Given to a wolf with the right mouse button, they tame it, and each bone given is used up (`MOBS.md`). A single bone is crafted into bonemeal in any crafting grid (`RECIPES.md`).
+- **String.** Dropped by the archer, a hostile creature (`MOBS.md`). origin: reference. A crafting material, used for the fishing rod (`RECIPES.md`).
+- **Bonemeal.** Crafted from a bone (`RECIPES.md`). origin: reference. It is a fertilizer. The player applies it to a sapling or a crop in the world (planted wheat seeds included) with the right mouse button, and one bonemeal is used up. Applied to a sapling, it turns the sapling at once into a grown tree of the sapling's own tree type. Applied to a crop, it makes the crop fully grown at once (`BLOCKS.md`). Where a growing tree has no room, it fills only the empty space (`BLOCKS.md`).
+- **Wool.** Dropped by a sheep that is killed, and taken from a living sheep with scissors; it grows back on the sheep (`MOBS.md`). origin: reference. A crafting material, used for the bed (`RECIPES.md`). Wool is white: one colour only, for now.
+- **Dough.** Made from wheat and a bucket of water at the workbench (`RECIPES.md`). Baked in the furnace, it becomes bread.
+- **Arrow.** origin: reference. An item. The archer, a hostile creature, shoots arrows at the player; an arrow that hits the player hurts them (`MOBS.md`, `TOOLS-AND-WEAPONS.md`). An arrow that the archer shot stays in the world where it comes to rest (an arrow that misses sticks in the block it hit), and the player can pick it up, like any item, and carry it in the inventory. An arrow that is not picked up disappears after some time, and arrows lying in the world are not saved with it (`MOBS.md`). The player has no bow in the MVP (an open question in `TOOLS-AND-WEAPONS.md`).
+- **Block items.** Every placeable block of `BLOCKS.md` is also an item, torches, cobblestone, flowers (a broken flower drops itself), the leaves and logs of every tree type, the workbench, the furnace, the bed, the fence, the fence gate, wooden stairs and stone stairs included.
+- **Wooden stairs and stone stairs.** The items of the stairs blocks, named like the blocks (`BLOCKS.md`). Wooden stairs are crafted from planks and stone stairs from cobblestone, at the workbench (`RECIPES.md`). Each tree type has its own wooden stairs item, made from its own planks; like planks, the wooden stairs of different tree types are separate items, each looks different, and they do not stack together. Wooden stairs burn as fuel in the furnace (`RECIPES.md`).
+- **Bed.** The item of the bed block (`BLOCKS.md`), crafted from planks and wool at the workbench (`RECIPES.md`). Placed and used, it sets the player's spawn point (`PLAYER.md`). It burns as fuel in the furnace (`RECIPES.md`).
+- **Fence.** origin: reference. The item of the fence block (`BLOCKS.md`), crafted from sticks and planks at the workbench (`RECIPES.md`). Placed, it is a barrier that neither the player nor any creature can jump over (`BLOCKS.md`, `MOBS.md`). A fence joins only to the solid blocks next to it: other fences, other solid blocks and walls, not doors or chests (`BLOCKS.md`). There is one fence item, whatever the tree type of its planks. It burns as fuel in the furnace (`RECIPES.md`).
+- **Fence gate.** origin: reference. The item of the fence gate block (`BLOCKS.md`): a gate in a fence that the player can open and walk through. Creatures can walk through it while it is open. While it is closed, no creature can pass through it, and neither the player nor any creature can jump over it (`BLOCKS.md`, `MOBS.md`). There is one fence gate item, whatever wood it is made from. It is crafted at the workbench from sticks and planks (`RECIPES.md`). It burns as fuel in the furnace (`RECIPES.md`).
+- **Furnace.** The item of the furnace block (`BLOCKS.md`), crafted from cobblestone at the workbench (`RECIPES.md`). Placed, it is the station that smelts ore, burns wood to charcoal, bakes bread, cooks meat and boils eggs, and it burns every burnable item as fuel (`RECIPES.md`). Its three slots are one input, one fuel and one output; when it is broken, the items in it are dropped (`BLOCKS.md`).
 - **Torch.** The item of the torch block. Placed, it is a light source. Held in hand, it lights the blocks around the player (`PLAYER.md`).
+
+### Containers
+
+- **Wood bucket and iron bucket.** origin: reference (a bucket for water). Each is crafted at the workbench (`RECIPES.md`). A bucket filled with water is an input of the dough recipe; that recipe does not use the bucket up, but leaves it empty (`RECIPES.md`). How a bucket is filled with water, and what the filled bucket is called, are open questions below.
 
 ### Food
 
-- **Apple.** Sometimes given by breaking leaves (`BLOCKS.md`). The player eats it to fill the hunger bar (`FOOD-AND-HUNGER.md`). It is not crafted.
-- **Meat.** Dropped by the friendly creatures, the deer and the hare, when they die (`MOBS.md`). The player eats it as it is, because the MVP has no cooking (`FOOD-AND-HUNGER.md`). It is not crafted.
-- These are the two foods of the MVP.
+The foods of the MVP are raw and cooked beef, pork, chicken and mutton, fish and cooked fish, the boiled egg, potatoes, carrots and bread (`FOOD-AND-HUNGER.md`).
+
+- **Raw beef, raw pork, raw chicken and raw mutton.** Dropped by the cow, the pig, the chicken and the sheep when they die (`MOBS.md`). Mutton is the sheep's meat. The player can eat them as they are, but each fills the hunger bar far less than its cooked form. Raw pork, raw chicken and raw mutton can poison the player; raw beef cannot (`FOOD-AND-HUNGER.md`). They are not crafted.
+- **Cooked beef, cooked pork, cooked chicken and cooked mutton.** Raw beef, raw pork, raw chicken and raw mutton cooked in the furnace (`RECIPES.md`). Each fills the hunger bar far more than its raw form.
+- **Fish.** origin: reference. The raw fish that the player catches with the fishing rod (see Fishing rod below). The fish creature of the sea also drops it when it dies (`MOBS.md`). It is a food the player can eat as it is, and eating it can poison the player, as raw pork and raw chicken can (`FOOD-AND-HUNGER.md`). A fish caught with the rod is not the fish creature of the sea: catching one takes no creature out of the water (`MOBS.md`).
+- **Cooked fish.** origin: reference. Fish cooked in the furnace (`RECIPES.md`). It is a food.
+- **Egg.** origin: reference. Laid now and then by a chicken (`MOBS.md`). A raw egg placed in the furnace becomes a boiled egg (`RECIPES.md`). A raw egg cannot be eaten. Whether the egg is used in any recipe besides the boiled egg is an open question below.
+- **Boiled egg.** An egg cooked in the furnace (`RECIPES.md`). It is a food, and the player can eat it.
+- **Bread.** Baked from dough in the furnace (`RECIPES.md`). It fills the hunger bar (`FOOD-AND-HUNGER.md`).
+- **Potatoes and carrots.** Harvested from their crops (`BLOCKS.md`). They are foods, eaten as they are. They are also planted as they are: a potato or a carrot placed on tilled dirt grows into its crop (`BLOCKS.md`).
+- There are no apples in the MVP.
 
 ### Basic tools
 
-The MVP has three kinds of tool, each in six materials: wood, stone, copper, iron, gold and diamond. That is eighteen tools. There is no hoe, because the MVP has no crops.
+The MVP has four kinds of tool, each in six materials: wood, stone, copper, iron, gold and diamond. That is twenty-four tools.
 
-- **Pickaxe.** Breaks stone, rubble, ore and the furnace faster. Without a pickaxe, stone, rubble and ore give nothing.
+- **Pickaxe.** Breaks stone, cobblestone, ore and the furnace faster. Without a pickaxe, stone, cobblestone and ore give nothing.
 - **Shovel.** Breaks dirt, grass block, sand and gravel faster.
-- **Axe.** Breaks the logs and planks of every tree type, and the workbench, faster.
+- **Axe.** Breaks the logs and planks of every tree type, and the workbench, faster. It also hurts creatures (`TOOLS-AND-WEAPONS.md`).
+- **Hoe.** Turns dirt or a grass block into tilled dirt, on which crops are planted (`BLOCKS.md`). origin: reference (a tool that works soil). On other blocks it works like the hand. It hurts creatures like the other tools; it is not a weapon (`TOOLS-AND-WEAPONS.md`).
 
-Wood tools and the wood sword are one material, "wood", whatever tree type their planks came from (see the open questions).
+Besides these four, the MVP has two more tools, each in one material only:
 
-Using a tool on blocks it is not made for works like the hand.
+- **Scissors.** origin: reference (a tool that takes wool from a sheep). Made in iron only. Crafted from iron ingots in the inventory grid (`RECIPES.md`). Used on a sheep with the right mouse button, they take its wool without killing it, and the wool drops as an item (`MOBS.md`). Scissors give wool; on blocks they work like the hand. They wear out like the other tools (`TOOLS-AND-WEAPONS.md`).
+- **Fishing rod.** origin: reference (a rod and line for catching fish). Crafted from sticks and string (`RECIPES.md`). On blocks it works like the hand. It does not wear out with use (`TOOLS-AND-WEAPONS.md`). It burns as fuel in the furnace (`RECIPES.md`).
+  - **How fishing works** (a goal state). With the right mouse button, the player casts the line of the rod (`CONTROLS.md`). The player can cast it anywhere, but the hook works only where it lands in water; a hook that lands anywhere else catches nothing.
+  - While the hook lies in water, there is a chance that a fish bites. When it bites is random. When a fish bites, a catch window opens: if the player pulls the rod back in with the left mouse button within that window, the player collects a fish, which goes into the inventory as the item fish (see Food above). A rod pulled in before a fish bites, or after the window has closed, catches nothing.
+  - The catch is based on luck, apart from pulling in within the window: nothing else the player does changes the chance that a fish bites or the wait for it. The chance, the wait and the length of the catch window are open numbers in `GAME-SPEC.md`.
+  - A caught fish comes from the rod. It is not a fish creature taken out of the sea, and no fish creature needs to be near (`MOBS.md`).
+
+Wood tools and the wood sword are one material, "wood", whatever tree type their planks came from.
+
+Using a tool on blocks of another class than its own works like the hand. A pickaxe too weak for a block breaks it in the time of its own material (`GAME-SPEC.md`, Breaking times) and gives no drop.
 
 ### Weapons
 
@@ -67,40 +111,28 @@ Using a tool on blocks it is not made for works like the hand.
 
 A material sets two things: how fast its tools work, and which ores its pickaxe can break. The tiers are goals; exact speeds are data in `GAME-SPEC.md`.
 
-- **Speed.** From slowest to fastest: wood, stone, copper, iron, diamond. Gold is the fastest of all in speed, but its reach follows the rule below (open question).
+- **Speed.** From slowest to fastest: wood, then stone and copper (copper is as fast as stone), then iron, then diamond. Gold is the fastest of all. For the pickaxe, the axe and the shovel, each material breaks its blocks faster than the material below it: stone faster than wood, iron faster than stone, diamond faster than iron (`BLOCKS.md`, Breaking rules).
 - **Reach** (which blocks give their drop to a pickaxe; the hand is listed for comparison):
-  - Hand: no stone, rubble or ore drop. It breaks them very slowly and gives nothing.
-  - Wood pickaxe: stone, rubble, coal ore, copper ore and iron ore. Not gold ore or diamond ore.
+  - Hand: no stone, cobblestone or ore drop. It breaks them very slowly and gives nothing.
+  - Wood pickaxe: stone, cobblestone, coal ore, copper ore and iron ore. Not gold ore or diamond ore.
   - Stone pickaxe: the same as the wood pickaxe.
-  - Copper pickaxe: the same as the stone pickaxe (open question).
-  - Iron pickaxe: also gold ore and diamond ore.
+  - Copper pickaxe: the same as the stone pickaxe. Copper is at the level of stone.
+  - Iron pickaxe: every ore, gold ore and diamond ore included.
+  - Gold pickaxe: the same as the iron pickaxe.
   - Diamond pickaxe: the same as the iron pickaxe.
-  - Gold pickaxe: the same as the wood pickaxe. Gold ore and diamond ore need at least an iron pickaxe, so a gold pickaxe does not reach them (open question).
-- A pickaxe too weak for a block breaks it like the hand does: slowly, with no drop.
-- So the player progresses in order: wood, then stone, then iron for gold and diamond.
-- Shovel and axe of every material break their blocks; a better material only makes them faster.
+- A pickaxe too weak for a block breaks it in the time that its material has in `GAME-SPEC.md` (Breaking times), with no drop.
+- So the player progresses in order: wood, then stone or copper, then iron for gold ore and diamond ore.
+- Shovel, axe and hoe of every material do their work; a better material only makes the shovel and the axe faster.
 
 ## Not in the MVP
 
-Armour is in `proposals/ARMOUR.md`. Wear of tools and weapons is undecided (`TOOLS-AND-WEAPONS.md`). Cooking, cooked food, crops, soil, the carry sack, glider, diving gear and other Meowlands-derived items are in `proposals/FOOD-AND-MEOWLANDS-FEATURES.md`.
+Armour is in `proposals/ARMOUR.md`. Station cooking, cooked dishes, crops beyond potatoes, carrots and wheat, soil beyond tilled dirt, the carry sack, glider, diving gear and other Meowlands-derived items are in `proposals/FOOD-AND-MEOWLANDS-FEATURES.md`.
 
 ## Open questions
 
-- Do tools and swords wear out in the MVP, or do they last forever? (`TOOLS-AND-WEAPONS.md`)
-- Are wood tools and the wood sword split by tree type (a birch pickaxe, a pine pickaxe and so on), or is "wood" one material whatever the planks? This file keeps one material, "wood"; the operator decides.
-- Does a gold pickaxe reach gold ore and diamond ore? The operator's rule is at least an iron pickaxe, so this file says no, though its speed is high. The operator confirms.
-- Is the copper pickaxe the same as the stone pickaxe in reach (this file) and faster than stone, or does copper sit elsewhere?
-- Do diamond tools exist in the MVP, or only down to iron?
-- What does the player do with the items when the inventory is full? The former proposal on tool wear and weapons suggested that a picked-up item then stays where it lies, and that no item is ever lost without the player seeing why. The operator decides.
-- Can the player drop items from the inventory for anyone nearby to pick up? (Suggested by the same former proposal.)
-- What happens to the player's items on death? (`PLAYER.md`)
-- Should planks of different tree types stack together as one item, instead of being separate items as this file says?
-
-## Sources
-
-- Operator brief, 2026-12-09, and the MVP decision of the operator (basic tools to mine the ores).
-- Operator decision, 2026-12-09: creatures, and tools and weapons, are part of the MVP (the sword and meat added here).
-- Operator decision, 2026-12-09: birch, beech and pine are in the MVP, each with its own log, planks, sapling and leaves; wood tools stay one material, "wood", by default.
-- Operator decision, 2026-12-09: a furnace is in the MVP; smelting ore into ingots and burning wood into charcoal are in the MVP; charcoal is a fuel and a torch ingredient.
-- The former proposal `proposals/TOOLS-AND-WEAPONS.md` (removed; its inventory goals are carried here as open questions).
-- Spec writer's own design, inspired by the reference game; no reference material was read or copied.
+- How is a bucket filled with water, and what is a bucket filled with water called? Can water be poured out of a bucket (`FLUIDS.md`)?
+- Do the wood bucket and the iron bucket differ in anything other than their material and look?
+- Should the hoe be made in one material only, so that there are fewer hoes, instead of in the six materials of the other tools?
+- Do items lying on the ground, dropped by the player or on death, stay there for ever or vanish after a while?
+- Is the egg used in any recipe besides the boiled egg?
+- Can the player do anything with picked-up arrows in the MVP, which has no bow?

@@ -11,7 +11,7 @@ This file states what Wanderlands is, as goal states.
 
 ## The MVP
 
-- The first goal is a Minecraft-like MVP: world generation, biomes, the player and basic player mechanics, flowing water and falling sand and gravel, food and hunger, friendly and hostile creatures, tools and weapons, simple recipes with the workbench, the furnace (ingots and charcoal), game modes and difficulty, and the basic resources (`SPECIFICATION.md`).
+- The first goal is a Minecraft-like MVP: world generation, biomes, the player and basic player mechanics, flowing water and falling sand and gravel, food and hunger, friendly, neutral and hostile creatures, tools and weapons, simple recipes with the workbench, the furnace (ingots and charcoal), game modes and difficulty, and the basic resources (`SPECIFICATION.md`).
 - Every other feature is an additional feature. It is refined in `proposals/` first and moves to `specification/` only after the operator approves it.
 
 ## Originality
@@ -31,9 +31,3 @@ This file states what Wanderlands is, as goal states.
 ## Open questions
 
 - None open in this section.
-
-## Sources
-
-- The former root specification file, agreed by the operator on 2026-12-09 (sections Product and Licence).
-- Operator brief, 2026-12-09 and the MVP decision of the operator (Meowlands is inspiration for mechanics only; nothing of it is used).
-- The reference game is Minecraft. No version of it was observed for this file, and no reference material was read.

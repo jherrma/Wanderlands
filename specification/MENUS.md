@@ -4,15 +4,18 @@ This file states how the main menu and the other menus look and behave, as goal 
 
 ## The main menu
 
-- The main menu shows a live example world in the background. It is a small, fixed piece of terrain with trees, a few blocks and a little water, generated from a fixed seed, so every player sees the same example.
+- The main menu shows a live example world in the background. It is a small, fixed piece of terrain with trees, a few blocks and a little water, generated from a fixed seed. It is always the same: every player sees the same example, on every platform, the web build included.
 - The example world moves slowly, as if a camera drifts around it. The player cannot move, build or break anything in it.
+- The example world shows the time of day of the system clock: dawn, day, dusk and night follow the player's own clock. Which clock time maps to which time of day is data in `GAME-SPEC.md` (Main menu: time of day).
 - The example world is only for looking at. It is never saved, and it does not change the player's own worlds.
 - The menu column sits on the left side of the screen, on top of the example world. A soft dark fade behind the column keeps the text readable over any part of the example world.
 - The column shows, from top to bottom:
   - the game's name;
   - one line describing the game;
-  - the buttons **New world** and **Continue**, and **Quit**;
-  - under **Continue**, the name and the time of the last saved world, when one exists. With no saved world, **Continue** is shown but cannot be chosen, and no save line is shown.
+  - first, the **Continue** button, which continues the last played world. Under it, the name of that world and the time it was last played;
+  - when no world has been played yet, or the last played world was deleted, **Continue** is replaced by the **New world** button, and no world line is shown;
+  - below that, the **Saved worlds** button, which opens the world list, where the player browses the saved worlds;
+  - last, the **Quit** button.
 - The version number sits in a corner of the screen, small and quiet.
 - The selected button is the one with the strongest colour. Hovering and pressing a button give visible feedback.
 - The player can move through the buttons with the keyboard as well as with the mouse.
@@ -23,17 +26,38 @@ This file states how the main menu and the other menus look and behave, as goal 
 - A submenu has a clear way back to the menu it came from, and the same key that closes a submenu also goes back one step.
 - Moving from the main menu into a submenu does not move or restart the example world. It keeps running behind the menu until play starts.
 
+## The in-game menu
+
+- During play, Escape opens the in-game menu (the pause menu, a submenu) (`CONTROLS.md`). It offers **Resume**, **Save**, **Save and quit** and **Settings**.
+- **Resume** closes the menu and returns to play. **Save** saves the world (`WORLD.md`). **Save and quit** saves the world, leaves it and returns to the main menu. **Settings** opens the settings submenu.
+- The pause menu does not open the world list, for now.
+
+## Settings
+
+- The player can change the world's difficulty in the settings at any time (`DIFFICULTY.md`).
+- The player can change the keys in the settings (`CONTROLS.md`).
+- The player can set the game to save the world automatically every few minutes, and choose how many (`WORLD.md`). The choices and the starting value are open numbers in `GAME-SPEC.md`.
+- The player can set the simulation distance in the settings: how far from the player the world keeps working while the player is away, as a burning furnace does (`BLOCKS.md`). It is a performance setting. The choices and the starting value are in `GAME-SPEC.md` (Simulation distance).
+- The player can set the view distance in the settings: how far from the player the world is shown. It is a performance setting. It offers the same choices as the simulation distance, in `GAME-SPEC.md` (Simulation distance); its starting value is an open number there.
+- The player can turn auto-save off in the settings. With auto-save off, the world is saved only when the player chooses **Save** or **Save and quit**.
+
+## The world list
+
+- The world list shows every saved world with its name and its seed, so the player can share the seed (`WORLD.md`).
+- The player reaches it from the main menu with **Saved worlds**.
+- The player can open a world from the world list. It loads as it was saved (`WORLD.md`).
+- The player can rename a world in the world list.
+- The player can delete a world in the world list. Deleting a world asks the player to confirm first, so a click by mistake does not lose a world.
+- The world list offers **New world**, which opens the new world screen. So while the main menu shows **Continue** instead of **New world**, the player starts a new world from the world list.
+
 ## Starting and leaving play
 
-- **New world** opens the new world screen, a submenu. There the player chooses a name and a seed, or leaves the seed random, and then starts the world.
-- **Continue** opens the last saved world.
+- **New world**, in the main menu or in the world list, opens the new world screen, a submenu. There the player chooses a name and a seed, or leaves the seed random, and then starts the world. The name field starts with a random default name, which the player can keep or change; its form is data in `GAME-SPEC.md` (World names). The name can be changed later (see The world list).
+- **Continue** opens the last played world, where the player left it.
+- **Save and quit**, in the in-game menu, returns to the main menu (see The in-game menu).
 - **Quit** closes the game after a short confirmation, so a click by mistake does not lose the player's place.
 - Closing the window works the same way as **Quit**.
 
 ## Open questions
 
-- Is the example world the same on every platform, including the web build, given that each platform has different speeds? (`PLATFORMS.md`)
-- Does the example world show a day and night cycle, or one fixed time of day?
-- Which settings does the settings submenu offer in the MVP? Graphics settings are a proposal (`proposals/GRAPHICS.md`).
-- Does the pause menu offer **Save and quit**, and does it save automatically?
-- Is the seed shown in the world list, or only on the new world screen?
+- Which settings, besides the difficulty, the keys, the auto-save, the simulation distance and the view distance, does the settings submenu offer in the MVP? Graphics settings are a proposal (`proposals/GRAPHICS.md`).

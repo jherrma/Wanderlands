@@ -4,8 +4,10 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 
 ## Movement
 
-- The player walks, runs, jumps and swims. How the player moves in water, and air under water, are in `FLUIDS.md`. In creative mode the player can also fly (`GAME-MODES.md`). The player sees the world from the player's own eyes (a first-person view) and turns by looking around.
-- The player is stopped by solid blocks and falls when nothing is below. The player can climb a one-block step by jumping.
+- The player walks, runs, jumps and swims. How the player moves in water, and air under water, are in `FLUIDS.md`. In creative mode the player can also fly; in survival mode the player cannot fly (`GAME-MODES.md`).
+- The player starts running by pressing W twice quickly. When the hunger bar is low, the player cannot run (`FOOD-AND-HUNGER.md`).
+- In creative mode the player starts and stops flying by pressing space twice quickly (`CONTROLS.md`, `GAME-MODES.md`). The player sees the world from the player's own eyes (a first-person view) and turns by looking around.
+- The player is stopped by solid blocks and falls when nothing is below. The player cannot walk up a one-block rise; the player must jump, except onto stairs, which the player can walk up. The keys and buttons are in `CONTROLS.md`.
 - The player's size is stated on the scale in `WORLD.md`.
 - The same input gives the same movement on every platform (`PLATFORMS.md`).
 
@@ -14,43 +16,56 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 - The player breaks the block they look at, within reach. Breaking takes time that depends on the block and the tool in hand (`ITEMS.md`).
 - A broken block leaves its drop for the player to pick up (`BLOCKS.md`). Stone and ore broken by hand, or with a pickaxe too weak for them, leave nothing (`BLOCKS.md`, Breaking rules).
 - The player places the block in hand against the side of the block they look at, within reach, and never where the player stands.
-- The player can use a block that can be used, such as the workbench (`RECIPES.md`).
+- The player can use a block that can be used, such as the workbench (`RECIPES.md`), with the right mouse button (`CONTROLS.md`).
 
 ## Hitting creatures
 
-- The player hits the creature they look at, within reach, with the same action that breaks blocks. A sword hurts more than the hand or a tool (`TOOLS-AND-WEAPONS.md`).
+- The player hits the creature they look at, within reach, with the same action that breaks blocks: every left click on a creature hurts it. The reach is the same as for breaking blocks. The damage depends on the item in hand, its kind and its material; a sword hurts more than the hand or a tool (`TOOLS-AND-WEAPONS.md`).
 - Creatures and how they behave are in `MOBS.md`.
 
 ## Light in hand
 
 - When the player holds a torch in hand, the blocks immediately around the player are lit, in the same way a placed torch lights its surroundings (`BLOCKS.md`). The light moves with the player.
 - When the player puts the torch away or swaps the item in hand, the light goes with it.
+- A torch held under water gives no light (`BLOCKS.md`).
 - How far the light reaches is data in `GAME-SPEC.md`.
 
 ## Inventory
 
 - The player has a hotbar and a grid of slots (`ITEMS.md`). In creative mode the inventory is unlimited (`GAME-MODES.md`).
+- E opens the inventory, with the item list next to it; Q drops an item from the selected slot (`CONTROLS.md`, `ITEMS.md`).
+- When the inventory is full, the player picks up nothing new; the item stays on the ground (`ITEMS.md`).
 
 ## Health
 
 - The player has health. It goes down when the player is hurt, for example by a fall from a height, by running out of air under water (`FLUIDS.md`), by starving (`FOOD-AND-HUNGER.md`) or by a hostile creature (`MOBS.md`). Every kind of damage follows the damage rule in `TOOLS-AND-WEAPONS.md`.
 - When health runs out, the player dies.
-- Health comes back slowly over time while the player is fed well enough; on peaceful it comes back even without food (`FOOD-AND-HUNGER.md`). How fast depends on the difficulty (`DIFFICULTY.md`).
-- Whether the player can be hurt in creative mode is an open question in `GAME-MODES.md`.
+- Health comes back slowly over time while the player is fed well enough; on peaceful it comes back even without food (`FOOD-AND-HUNGER.md`). Healing uses up hunger (`FOOD-AND-HUNGER.md`). How fast depends on the difficulty (`DIFFICULTY.md`).
+- In creative mode the player cannot be hurt at all, and so cannot die (`GAME-MODES.md`).
 
 ## Hunger
 
-- The player has a hunger bar, shown next to health. It falls over time and with hard work, and eating food fills it (`FOOD-AND-HUNGER.md`).
+- The player has a hunger bar, shown next to health. It falls over time and with hard work, and eating food fills it (`FOOD-AND-HUNGER.md`). On peaceful it does not fall (`DIFFICULTY.md`). In creative mode there is no hunger (`GAME-MODES.md`).
 - A new player starts with a full hunger bar.
 
 ## Death and return
 
 - When the player dies, they see that they died and can return to the world.
+- When the player dies, they drop all their items where they died (`ITEMS.md`).
 - The player returns at their spawn point, with full health and a full hunger bar.
 
-## New worlds
+## Spawn point
 
 - A new world places the player at a spawn point on land.
+- The player changes their spawn point with a bed: using a placed bed sets the spawn point to that bed (`BLOCKS.md`). After that, the player returns at the bed when they die.
+- When the bed that holds the player's spawn point has been broken, the player returns at the world's original spawn point.
+- The spawn point is part of the player and is saved with the world (`WORLD.md`).
+
+## Sleeping
+
+- The player can sleep in a placed bed (`BLOCKS.md`), but only at night. Lying in a bed by day does nothing.
+- When the player sleeps at night, the screen fades to black, then fades back to colour, and it is the next day: the world's time of day has moved on past the night (`WORLD.md`). How long the fade takes is in `GAME-SPEC.md` (Sleeping).
+- Sleep cannot be interrupted: once the player sleeps, nothing wakes the player or stops the sleep before the fade is over.
 
 ## Not in the MVP
 
@@ -58,12 +73,4 @@ Other players are in `proposals/` (`proposals/MULTIPLAYER.md`).
 
 ## Open questions
 
-- What happens to the player's inventory when they die: is it dropped where they died, kept, or lost?
-- Does a torch held in hand light the player when the player is under water?
-- Is the player's spawn point ever changed, for example by a bed?
-
-## Sources
-
-- Operator brief, 2026-12-09, and the MVP decision of the operator (basic player mechanics).
-- Operator decision, 2026-12-09: creatures, and tools and weapons, are part of the MVP.
-- Spec writer's own design, inspired by the reference game; no reference material was read or copied.
+- When the bed that holds the player's spawn point is blocked (for example walled in), but not broken, where does the player return?
