@@ -63,4 +63,4 @@ Day and night are part of the MVP.
 ## Open questions
 
 - Must a world saved by an older game version load in a newer one, and if so, how far back?
-- How deep and how high is the world, and how far from the player is the world made and shown? (Numbers for `GAME-SPEC.md`.)
+- How far from the player is the world made? (A number for `GAME-SPEC.md`.)

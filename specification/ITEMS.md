@@ -12,7 +12,7 @@ This file states what items are for and which items the MVP has. It is part of t
 
 - In survival mode the player has an inventory with a limited number of slots (creative mode is the exception: `GAME-MODES.md`). It is a hotbar of the items the player uses most, and a grid of further slots.
 - The player chooses which hotbar slot is in hand.
-- Items of the same kind share one slot, up to a limit for that kind of item. The limits are data in `GAME-SPEC.md`.
+- Items of the same kind share one slot. Every item stacks up to the same limit; the limit is data in `GAME-SPEC.md` (Stacking and inventory).
 - Breaking a block makes its drop appear as an item the player can pick up by walking to it.
 - When the inventory is full, the player picks up nothing new: the item stays where it lies on the ground.
 - The player can drop an item from the selected hotbar slot (`CONTROLS.md`). A dropped item lies on the ground, and the player can pick it up again.
@@ -28,7 +28,7 @@ This file states what items are for and which items the MVP has. It is part of t
 
 - The right tool breaks a block faster than the hand or the wrong tool.
 - Some blocks give their drop only when broken with a suitable tool (`BLOCKS.md`): stone and the ores need a pickaxe, and gold ore and diamond ore need a pickaxe of a better material (see the tool tiers below). By hand, stone and ores give nothing.
-- Which tool class is faster on which block kind: the pickaxe on stone, cobblestone, ore and the furnace; the axe on logs, planks and the workbench; the shovel on dirt, grass block, sand and gravel. Every other block, such as leaves, takes the same time with every tool. The hoe makes no block break faster.
+- Which tool class is faster on which block kind: the pickaxe on stone, cobblestone, ore and the furnace; the axe on logs, planks and the workbench; the shovel on dirt, grass block, sand and gravel. Each of these tools breaks its blocks faster than the hand. Every other block, such as leaves, takes the same time with every tool. The hoe makes no block break faster.
 - Tools made of better materials work faster and reach harder blocks.
 - Tool speeds are data in `GAME-SPEC.md`.
 - Tools and swords wear out with use and cannot be repaired (`TOOLS-AND-WEAPONS.md`). The fishing rod is the exception: it does not wear out.
@@ -111,7 +111,7 @@ Using a tool on blocks of another class than its own works like the hand. A pick
 
 A material sets two things: how fast its tools work, and which ores its pickaxe can break. The tiers are goals; exact speeds are data in `GAME-SPEC.md`.
 
-- **Speed.** From slowest to fastest: wood, then stone and copper (copper is as fast as stone), then iron, then diamond. Gold is the fastest of all.
+- **Speed.** From slowest to fastest: wood, then stone and copper (copper is as fast as stone), then iron, then diamond. Gold is the fastest of all. For the pickaxe, the axe and the shovel, each material breaks its blocks faster than the material below it: stone faster than wood, iron faster than stone, diamond faster than iron (`BLOCKS.md`, Breaking rules).
 - **Reach** (which blocks give their drop to a pickaxe; the hand is listed for comparison):
   - Hand: no stone, cobblestone or ore drop. It breaks them very slowly and gives nothing.
   - Wood pickaxe: stone, cobblestone, coal ore, copper ore and iron ore. Not gold ore or diamond ore.

@@ -92,6 +92,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - world list: the submenu that lists the saved worlds with their names and seeds; the player deletes worlds and starts a new world there.
 - auto-save: the setting that saves the world every few minutes.
 - simulation distance: the setting for how far from the player the world keeps working, such as a burning furnace.
+- view distance: the setting for how far from the player the world is shown.
 
 ## Game modes and difficulty (MVP, plain words)
 

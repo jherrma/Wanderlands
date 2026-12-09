@@ -37,7 +37,8 @@ This file states how the main menu and the other menus look and behave, as goal 
 - The player can change the world's difficulty in the settings at any time (`DIFFICULTY.md`).
 - The player can change the keys in the settings (`CONTROLS.md`).
 - The player can set the game to save the world automatically every few minutes, and choose how many (`WORLD.md`). The choices and the starting value are open numbers in `GAME-SPEC.md`.
-- The player can set the simulation distance in the settings: how far from the player the world keeps working while the player is away, as a burning furnace does (`BLOCKS.md`). It is a performance setting, like the view distance (`proposals/GRAPHICS.md`). The starting value is in `GAME-SPEC.md` (Simulation distance); the choices are open numbers there.
+- The player can set the simulation distance in the settings: how far from the player the world keeps working while the player is away, as a burning furnace does (`BLOCKS.md`). It is a performance setting. The choices and the starting value are in `GAME-SPEC.md` (Simulation distance).
+- The player can set the view distance in the settings: how far from the player the world is shown. It is a performance setting. It offers the same choices as the simulation distance, in `GAME-SPEC.md` (Simulation distance); its starting value is an open number there.
 - The player can turn auto-save off in the settings. With auto-save off, the world is saved only when the player chooses **Save** or **Save and quit**.
 
 ## The world list
@@ -59,4 +60,4 @@ This file states how the main menu and the other menus look and behave, as goal 
 
 ## Open questions
 
-- Which settings, besides the difficulty, the keys, the auto-save and the simulation distance, does the settings submenu offer in the MVP? Graphics settings are a proposal (`proposals/GRAPHICS.md`).
+- Which settings, besides the difficulty, the keys, the auto-save, the simulation distance and the view distance, does the settings submenu offer in the MVP? Graphics settings are a proposal (`proposals/GRAPHICS.md`).

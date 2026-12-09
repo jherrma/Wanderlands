@@ -109,7 +109,7 @@ Every pickaxe, shovel, axe, hoe and sword is made at the workbench; none of them
 
 Smelting, baking and cooking are in the MVP. They happen in the furnace (`BLOCKS.md`). origin: reference.
 
-- **How it works.** The furnace has exactly one input slot, one fuel slot and one output slot. The player puts an input in the input slot and fuel in the fuel slot. The furnace burns the fuel and, after a while, turns the input into its output, which appears in the output slot. The player takes the output from there. The furnace screen shows a progress indicator for how far the current burn has got. If the player takes an item out of the furnace before its burn is complete, the progress of that burn is discarded. When the furnace is broken, the items in it are dropped (`BLOCKS.md`).
+- **How it works.** The furnace has exactly one input slot, one fuel slot and one output slot. The furnace takes only one input at a time: the input slot holds one item, not a stack. The player puts an input in the input slot and fuel in the fuel slot. The furnace burns the fuel and, after a while, turns the input into its output, which appears in the output slot. The player takes the output from there. The furnace screen shows a progress indicator for how far the current burn has got. If the player takes an item out of the furnace before its burn is complete, the progress of that burn is discarded. When the furnace is broken, the items in it are dropped (`BLOCKS.md`).
 - **Fuel.** The furnace burns every burnable item as fuel. Burnable items are coal, charcoal, and every item made from wood or from coal: logs, planks, sticks, saplings, fences, fence gates, wooden stairs, wooden tools and swords, the fishing rod, and the bed. The fuel slot takes a whole stack of fuel. Fuel is used up as it burns, so a burned tool is gone. When fuel runs out, the work stops until the player adds more; the input is not lost. Items that are not burnable, such as stone or ingots, are not accepted as fuel. How long each fuel burns is a number for `GAME-SPEC.md`.
 - **The furnace recipes.** The furnace makes charcoal, ingots and bread, cooks meat and fish, and boils eggs:
   - Raw copper to a copper ingot.
@@ -136,4 +136,3 @@ Station cooking, hand-mixed dishes beyond dough, preserving, compost and soil re
 ## Open questions
 
 - Does the MVP have a recipe list the player can open, or does the player find recipes by trying? (The item list next to the inventory shows every item, `ITEMS.md`; whether it also shows recipes is not decided.)
-- Does the furnace take more than one input at a time, working through a stack, or one item per use?
