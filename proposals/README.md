@@ -13,6 +13,7 @@ The MVP is in `specification/SPECIFICATION.md`: world generation, biomes, the pl
 - `ACCOUNTS.md`: login and personal data.
 - `ADMIN-COMMANDS.md`: admin commands.
 - `ARMOUR.md`: armour that lowers the damage the player takes.
+- `FEATURE-PACKS.md`: optional packs that add content such as machines, farming or vehicles, which the player turns on or off. Not the same as `PACKS.md`.
 - `FOOD-AND-MEOWLANDS-FEATURES.md`: cooking, food freshness, crops, soil, glider, diving gear, carry sack and the other Meowlands-derived blocks, items and recipes.
 - `GRAPHICS.md`: graphics settings and ray tracing.
 - `LAN.md`: opening a world to the local network.
