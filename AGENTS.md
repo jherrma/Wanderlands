@@ -30,8 +30,8 @@ The game may share gameplay ideas with the reference game. Its code, art, sound,
 10. Information crosses from spec writer to implementer only in writing, in a merged spec or game-spec change. Chat, private notes and issue comments do not count as a spec.
 11. When an implementer needs a behaviour that no spec covers, they open an issue (until the repository is on a forge, add an item to `WORK.md`) that asks the question and stop guessing. The spec writer answers by changing the spec. An implementer MUST NOT fill the gap with a value they remember or found elsewhere.
 12. A spec MAY contain: what the player can observe (what happens, in what order, under what conditions), measured or published numbers (durations, distances, counts, chances, sizes), tables and state descriptions written by us, and our own names from `FEATURE-NAMES.md`.
-13. A spec MUST NOT contain: code or pseudo-code, text pasted or closely paraphrased from any source, screenshots, video frames, textures, sounds, models, colour palettes sampled from assets, or the reference game's names outside the `Sources` section.
-14. Every spec ends with a `Sources` section: the reference-game version and edition observed, the public pages used, and the date. Wiki text is under its own licence, so spec writers restate facts in their own words and never copy sentences.
+13. A spec MUST NOT contain: code or pseudo-code, text pasted or closely paraphrased from any source, screenshots, video frames, textures, sounds, models, colour palettes sampled from assets, or the reference game's names.
+14. A spec states goals only. It carries no justification: no `Sources` section, no notes on who decided something or when, and no references to the reference game's pages or version. The reason for a change, the sources behind it and the operator answer that caused it go in the pull request description and the git history, which trace every change. Wiki text is under its own licence, so spec writers restate facts in their own words and never copy sentences.
 
 ### Original features and Meowlands
 
@@ -128,7 +128,7 @@ Pinned versions (checked 2026-12-09; ENG-01 confirms them before the first build
 - Product goals: `specification/`, entry point `specification/SPECIFICATION.md`. The directory holds the goal-state specs (what the game and its release must be, one file per area); rule 47 allows it.
 - Game spec: `GAME-SPEC.md` (gameplay facts and data; not yet written, the operator writes it).
 - Feature names: `FEATURE-NAMES.md`.
-- Behaviour specs: `specs/` (one file per feature, each with a `Sources` section).
+- Behaviour specs: `specs/` (one file per feature, goals only, no justification; see rule 14).
 - Asset tools: `TOOLS.md` (which tool makes which kind of asset). Tool project files: `assets-src/`.
 - Attribution: `ATTRIBUTION.md`.
 - Licence: `LICENSE` (GPL-3.0). Which licences dependencies and assets may use is rule 22; the cargo-deny configuration that checks it lives in the repository root.
