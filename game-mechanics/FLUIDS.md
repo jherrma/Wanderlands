@@ -35,7 +35,7 @@ Lava and other things:
 - Water that touches still lava turns the lava into obsidian ([Obsidian: forming](OBSIDIAN.md)). Status: reference.
 
 Damage:
-- Lava hurts the player 4 points per hit, one hit every 0.5 seconds (10 ticks), while the player is in lava: 8 points per second. Creatures in lava take the same damage. Lava also sets the player or creature burning ([Fire](FIRE.md)). Status: reference.
+- Lava hurts the player 4 points every tick while the player is in lava, reduced to one hit every 0.5 seconds (10 ticks) by damage immunity: 8 points per second. Creatures in lava take the same damage. Status: reference. Lava also sets the player or creature burning ([Fire](FIRE.md)). Status: reference.
 - Armour would reduce lava damage; the MVP has none (`proposals/ARMOUR.md`). Status: reference.
 - After leaving lava, the player or creature goes on burning for about 15 seconds (300 ticks), taking 1 point every second. Water puts the burning out. Status: reference.
 
@@ -46,7 +46,6 @@ Movement:
 
 Open numbers, not yet decided:
 - The amount by which armour reduces lava damage, once the game has armour.
-- Lava damage: this file says "4 points per hit, one hit every 0.5 seconds (10 ticks)"; the reference wiki says "4 HP per tick" and that the player catches fire. The two differ. Which holds? Until it is decided, this file's value stands. Status: open.
 - When flowing lava meets water, which cases make stone and which make cobblestone? `specification/FLUIDS.md` says stone in every case. Status: open.
 
 ## Lava: where it is found
