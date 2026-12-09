@@ -42,7 +42,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - workbench
 - furnace (the station that smelts ore into ingots, burns logs into charcoal, bakes bread and cooks food; origin: reference; the operator asked for a furnace by that name)
 - smelting (what the furnace does with raw metal)
-- fuel (anything burnable: coal, charcoal, logs, planks, sticks, saplings, fences, wooden tools and the bed, used up as it burns)
+- fuel (anything burnable: coal, charcoal, logs, planks, sticks, saplings, fences, fence gates, wooden tools, the fishing rod and the bed, used up as it burns)
 - charcoal (plain word; made by burning a log in the furnace; a fuel and a torch ingredient; origin: reference)
 - torch
 - stairs (a block the player can walk up without jumping; not yet in the MVP block list)
@@ -59,10 +59,11 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - wool (plain word; from sheep; origin: reference)
 - scissors (plain word; the iron tool that takes wool from a sheep; origin: reference)
 - bed (plain word; a block that sets the player's spawn point; origin: reference)
-- fence (plain word; a block made from sticks and planks that neither the player nor creatures can jump over; origin: reference)
-- fishing rod (plain words; the tool, made from sticks and string, that catches fish; origin: reference)
+- fence (plain word; a block made from sticks and planks that neither the player nor creatures can jump over; a fence next to another fence joins to it; origin: reference)
+- fence gate (plain words; a gate in a fence that the player opens and walks through; origin: reference)
+- fishing rod (plain words; the tool, made from sticks and string, that catches fish; it does not wear out; origin: reference)
 - string (plain word; dropped by the archer; used for the fishing rod; origin: reference)
-- arrow (plain word; the item the archer shoots at the player; origin: reference)
+- arrow (plain word; the item the archer shoots at the player, which the player can pick up; origin: reference)
 - spawn point (where the player appears in a new world and returns after death)
 - item list (the panel next to the inventory that lists every item of the game)
 - wood, stone, copper, iron, gold and diamond (tool materials, as in "iron pickaxe")
@@ -82,9 +83,9 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - example world: the fixed, unchanging terrain behind the main menu.
 - new world: the submenu where a player names a world and sets its seed.
 - submenu: a screen opened from another menu, with a solid background.
-- Continue, New world, Quit: the three main menu actions.
+- Continue, New world, Saved worlds, Quit: the main menu buttons. Continue continues the last played world; New world takes its place when no world has been played or the last played world was deleted; Saved worlds opens the world list (the label is the spec writer's choice).
 - in-game menu (also called the pause menu): the menu that Escape opens during play.
-- Resume, Save, Save and quit, Settings: the in-game menu actions.
+- Resume, Save, Save and quit, Settings: the in-game menu actions. Save and quit returns to the main menu.
 - world list: the submenu that lists the saved worlds with their names and seeds.
 - auto-save: the setting that saves the world every few minutes.
 
@@ -113,10 +114,13 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - food (the kind of item that fills the hunger bar)
 - meat (a description of the food from creatures, not an item name; the items are below)
 - raw beef, raw pork, raw chicken (plain words; dropped by the cow, the pig and the chicken; origin: reference)
+- mutton, raw mutton, cooked mutton (plain words; mutton is the sheep's meat, dropped raw by a killed sheep and cooked in the furnace; origin: reference; the reference game uses the same plain word, allowed under rule 20)
 - cooked beef, cooked pork, cooked chicken (plain words; the raw meats cooked in the furnace; origin: reference)
-- egg (plain word; laid by chickens; origin: reference)
+- fish (as an item: plain word; the raw fish caught with the fishing rod, a food; not the fish creature of the sea; origin: reference)
+- cooked fish (plain words; fish cooked in the furnace; a food; origin: reference)
+- egg (plain word; laid by chickens; a raw egg cannot be eaten; origin: reference)
 - boiled egg (plain words; an egg cooked in the furnace; a food; origin: reference)
-- poison, poisoned (plain words; what raw pork or raw chicken can do to the player who eats it)
+- poison, poisoned (plain words; what raw pork, raw chicken or raw fish can do to the player who eats it; it damages the player and wears off)
 - potatoes, carrots (MVP foods; listed above as crops)
 - bread (an MVP food; listed above under crafting)
 
@@ -126,22 +130,23 @@ Plain words for real animals, and our own invented names for creatures that do n
 
 - creature (any living thing in the world other than the player)
 - friendly creature (a creature that never attacks; chosen over "peaceful creature" so it is not confused with the peaceful difficulty level)
-- hostile creature (a creature that attacks the player)
+- hostile creature (a creature that attacks the player and fights back when attacked)
+- light level (plain words; how brightly a place is lit; hostile creatures appear where it is low; a description, not necessarily shown to the player)
 - neutral creature (a creature that leaves the player alone until hurt, then fights back)
 - cow (origin: reference; plain word for a real animal; a friendly creature that drops raw beef)
 - pig (origin: reference; plain word for a real animal; a friendly creature that drops raw pork)
 - chicken (origin: reference; plain word for a real animal; a friendly creature that drops raw chicken and lays eggs)
 - sheep (origin: reference; plain word for a real animal; a friendly creature that gives wool)
-- fish (origin: reference; plain word for a real animal; the one kind of fish in the sea)
+- fish (origin: reference; plain word for a real animal; the one kind of fish creature in the sea; not the fish item caught with the fishing rod, listed under food)
 - wolf (origin: reference; plain word for a real animal; the neutral creature, tamed with bones)
 - tame, tamed (plain words; a wolf given bones belongs to the player)
 - sit (plain word; a tamed wolf told to sit stays where it is)
 - breed (plain word; friendly creatures fed wheat, or fish fed wheat seeds, make a new young creature)
-- young creature (plain words; the smaller form of a friendly creature, which grows up over time; origin: reference)
+- young creature (plain words; the smaller form of a friendly creature, which grows up over time, drops nothing and cannot breed; origin: reference)
 - deer, hare (removed from the MVP in the operator's third round of answers, replaced by the cow, the pig and the chicken; not in use)
 - gloomer (origin: original; invented name; a slow hostile creature of the night and the dark)
 - murkling (origin: original; invented name; a small, fast hostile creature of the underground dark)
-- archer (origin: reference; plain word, used for now; the hostile creature that shoots arrows at the player and drops string; whether it gets an invented name is an open question in `specification/MOBS.md`)
+- archer (origin: reference; plain word; the hostile creature that shoots arrows at the player and drops string; the operator chose the name "archer")
 
 ## Weapons and damage (MVP, plain words)
 

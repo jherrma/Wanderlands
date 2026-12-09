@@ -22,15 +22,16 @@ This file states the player's hunger, the food of the MVP, how eating works, and
 
 - Food is an item the player can eat (`ITEMS.md`). Eating it fills the hunger bar.
 - Each kind of food fills the bar by its own amount. The amounts are data in `GAME-SPEC.md`.
-- The foods of the MVP are raw and cooked beef, raw and cooked pork, raw and cooked chicken, the boiled egg, potatoes, carrots and bread.
-- **Meat** comes from three animals, each as a raw and a cooked item.
-  - **Raw beef, raw pork and raw chicken** are dropped by the cow, the pig and the chicken when they die (`MOBS.md`). The player can eat them as they are, but each fills the hunger bar far less than its cooked form.
-  - **Cooked beef, cooked pork and cooked chicken** are the raw meats cooked in the furnace (`RECIPES.md`). Each fills the hunger bar far more than its raw form. Cooking food is in the MVP.
-  - **Poisoning.** Eating raw pork or raw chicken has a chance to poison the player. Raw beef never poisons: only raw pork and raw chicken carry this chance, and cooked meat never poisons. The chance is an open number in `GAME-SPEC.md`. What poisoning does to the player, and for how long, is an open question below.
-- **Boiled egg.** A chicken lays an egg now and then (`MOBS.md`). Put in the furnace, the egg becomes a boiled egg (`RECIPES.md`), which the player can eat.
+- The foods of the MVP are raw and cooked beef, raw and cooked pork, raw and cooked chicken, raw and cooked mutton, fish and cooked fish, the boiled egg, potatoes, carrots and bread.
+- **Meat** comes from four animals, each as a raw and a cooked item.
+  - **Raw beef, raw pork, raw chicken and raw mutton** are dropped by the cow, the pig, the chicken and the sheep when they die (`MOBS.md`). Mutton is the sheep's meat. The player can eat them as they are, but each fills the hunger bar far less than its cooked form.
+  - **Cooked beef, cooked pork, cooked chicken and cooked mutton** are the raw meats cooked in the furnace (`RECIPES.md`). Each fills the hunger bar far more than its raw form. Cooking food is in the MVP.
+- **Fish.** The fish that the player catches with the fishing rod is a food (`ITEMS.md`). The player can eat it raw, or cook it in the furnace into cooked fish (`RECIPES.md`), which is also a food. The caught fish comes from the rod, not from the fish creature of the sea (`MOBS.md`).
+- **Poisoning.** Eating raw pork, raw chicken or raw fish has a chance to poison the player. Raw beef never poisons, and cooked food never poisons. The chance is an open number in `GAME-SPEC.md`. Whether raw mutton can poison is an open question below.
+  - A poisoned player takes damage, by the damage rule (`TOOLS-AND-WEAPONS.md`), and the poisoning wears off after some time. How much damage it does and how long it lasts are open numbers in `GAME-SPEC.md`.
+- **Boiled egg.** A chicken lays an egg now and then (`MOBS.md`). A raw egg cannot be eaten. Put in the furnace, the egg becomes a boiled egg (`RECIPES.md`), which the player can eat.
 - **Potatoes and carrots** are foods. They are harvested from their crops (`BLOCKS.md`), and the player can eat them as they are.
 - **Bread** is a food. Three wheat and a bucket of water make dough, and the furnace bakes dough into bread (`RECIPES.md`). Wheat is a crop (`BLOCKS.md`).
-- **Fish.** The one kind of fish in the sea gives no food in the MVP, for now (`MOBS.md`). A food value for the fish is not in the MVP.
 - How much each food fills the bar is an open number in `GAME-SPEC.md`.
 - There are no apples in the MVP.
 - New friendly creatures appear in the world from time to time, and friendly creatures can be bred with wheat, so meat and eggs do not run out where the player hunts (`MOBS.md`).
@@ -68,9 +69,9 @@ Station cooking, cooked dishes, crops beyond potatoes, carrots and wheat, food f
 
 ## Open questions
 
-- Does the furnace cook any food besides the raw meats and the egg, for example potatoes, and if so into what?
-- What does poisoning do to the player (for example hurt them over time, or make hunger fall faster), how long does it last, and can it kill?
-- Can the player eat a raw egg, or only the boiled egg?
+- Does the furnace cook any food besides the raw meats, the fish and the egg, for example potatoes, and if so into what?
+- Can poisoning kill the player, and does the difficulty change it? Does poisoning do anything besides damage, such as making hunger fall faster?
+- Can raw mutton poison the player, like raw pork and raw chicken, or never, like raw beef?
 - Does the MVP need any way to regain health other than time passing while fed?
 
 ## Sources
@@ -83,5 +84,6 @@ Station cooking, cooked dishes, crops beyond potatoes, carrots and wheat, food f
 - Operator answers, 2026-12-09 (open questions): no hunger in creative mode; on peaceful hunger does not fall; the furnace cooks food; wheat, potatoes and carrots are crops in the MVP; bread, baked from dough, is a food.
 - Operator answers, 2026-12-09 (second round): healing uses up hunger; low hunger stops running; the foods are meat, potatoes, carrots and bread; raw meat fills far less than cooked meat, which comes from the furnace; new friendly creatures appear and are bred with wheat; one fish in the sea gives food.
 - Operator answers, 2026-12-09 (third round): the MVP animals are cows, pigs, sheep and chickens; raw beef, raw pork and raw chicken are cooked in the furnace into cooked beef, cooked pork and cooked chicken (replacing raw meat and cooked meat); raw pork and raw chicken can poison the player, raw beef cannot; chickens lay eggs, which the furnace turns into an edible boiled egg; the fish gives no food for now.
+- Operator answers, 2026-12-09 (fourth round): a killed sheep drops mutton, raw and cooked like the other meats; a caught fish gives the item fish, which can be eaten raw or cooked, and raw fish can poison like raw pork and raw chicken; poisoning damages the player and wears off after some time; a raw egg cannot be eaten, the boiled egg can.
 - The former proposal `proposals/FOOD-AND-HUNGER.md` (removed; its goals are restated here).
 - Spec writer's own design, inspired by the reference game; no reference material was read or copied.

@@ -40,11 +40,12 @@ Operator answers, third round (`specification/RECIPES.md`):
 
 - Scissors take 2 iron ingots, in the 2 by 2 inventory grid (operator answer, third round; `specification/RECIPES.md`). The arrangement is an open question there.
 
-## Recipes: fishing rod and fence
+## Recipes: fishing rod, fence and fence gate
 
 Open numbers, not yet decided (`specification/RECIPES.md`):
 - How many sticks and how much string the fishing rod takes.
 - How many sticks and planks the fence recipe takes, and how many fences it gives.
+- The fence gate's inputs (an open question in `specification/RECIPES.md`), how many of each it takes, its grid, and how many fence gates one recipe gives.
 
 ## Breaking times
 
@@ -79,7 +80,7 @@ Open questions:
 - Does rounding up to 0.05 second match the game's tick rate, which is not yet decided?
 - Should leaves be faster with some tool, as the axe or a special tool? The table gives every tool the hand time.
 - Does cobblestone take 5 times its hardness by hand, like stone? The table says yes.
-- The hardness, and so the breaking times, of tilled dirt, high grass, flowers, the crops, the bed and the fence (`specification/BLOCKS.md`) are not yet decided.
+- The hardness, and so the breaking times, of tilled dirt, high grass, flowers, the crops, the bed, the fence and the fence gate (`specification/BLOCKS.md`) are not yet decided.
 
 ## Blocks: shapes
 
@@ -103,13 +104,14 @@ Open numbers, not yet decided (`specification/TOOLS-AND-WEAPONS.md`):
 ## Wear
 
 Open numbers, not yet decided (`specification/TOOLS-AND-WEAPONS.md`):
-- How many uses each tool and sword lasts, by material, the iron scissors included.
+- How many uses each tool and sword lasts, by material, the iron scissors included. The fishing rod does not wear out (`specification/ITEMS.md`).
 
 ## Food
 
 Open numbers, not yet decided (`specification/FOOD-AND-HUNGER.md`):
-- How much raw beef, raw pork, raw chicken, cooked beef, cooked pork, cooked chicken, the boiled egg, potatoes, carrots and bread each fill the hunger bar. Each raw meat fills far less than its cooked form. (The fish gives no food in the MVP.)
-- The chance that eating raw pork or raw chicken poisons the player, and how long poisoning lasts and how much it does (`specification/FOOD-AND-HUNGER.md`). Raw beef never poisons.
+- How much raw beef, raw pork, raw chicken, raw mutton, cooked beef, cooked pork, cooked chicken, cooked mutton, fish, cooked fish, the boiled egg, potatoes, carrots and bread each fill the hunger bar. Each raw meat fills far less than its cooked form.
+- The chance that eating raw pork, raw chicken or raw fish poisons the player (`specification/FOOD-AND-HUNGER.md`). Raw beef never poisons; whether raw mutton can is an open question there.
+- How much damage poisoning does, and after how long it wears off (`specification/FOOD-AND-HUNGER.md`).
 - How much hunger healing uses up for each step of health regained.
 - The level of the hunger bar below which the player cannot run.
 - How much dough one dough recipe gives, and how much bread one dough gives (`specification/RECIPES.md`).
@@ -122,12 +124,19 @@ Open numbers, not yet decided (`specification/MOBS.md`):
 - How many bones it takes to tame a wolf, or the chance that one bone tames it.
 - The health of the wolf and the damage of its bite.
 - How often the hostile creatures (the gloomer, the murkling and the archer) drop bones, and how many.
-- How much raw beef, raw pork and raw chicken the cow, the pig and the chicken drop, and how much wool a sheep gives, killed or with scissors.
+- How much raw beef, raw pork and raw chicken the cow, the pig and the chicken drop, how much wool a sheep gives, killed or with scissors, and how much raw mutton a killed sheep drops.
+- How many of the creatures that appear in the wild are young.
+- The light level below which hostile creatures, the archer included, appear (`specification/MOBS.md`, `specification/BLOCKS.md`).
 - How long a sheep's wool takes to grow back after it is taken with scissors.
 - How often a chicken lays an egg.
 - How long a young creature takes to grow up.
 - How far the archer shoots, how much its arrow hurts at each difficulty, its health, and how often it drops string and bones, and how many.
 - How fast a creature's health comes back, and how long a creature's air lasts under water.
+
+## Fishing
+
+Open numbers, not yet decided (`specification/ITEMS.md`):
+- The chance that a fish pulls at a thrown fishing rod, and the wait time before it does. The catch is luck only.
 
 ## Recipes: bonemeal
 

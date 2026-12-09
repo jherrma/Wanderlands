@@ -8,7 +8,7 @@ How damage, health and death work for the player and for creatures alike is stat
 
 - **Friendly creatures** never attack. They are animals the player can hunt for food. The word "friendly" is used instead of "peaceful", so that they are not confused with the peaceful difficulty level (`DIFFICULTY.md`).
 - **Neutral creatures** leave the player alone until the player hurts them; then they fight back. The wolf is the one neutral creature of the MVP.
-- **Hostile creatures** belong to the dark. They attack the player when they notice them.
+- **Hostile creatures** belong to the dark. They attack the player when they notice them, and they fight back when attacked.
 - Every kind of creature has its own look, its own sounds and its own way of moving, so the player can tell the kinds apart by sight and by ear.
 - The names below are our own or plain words for real animals (`ORIGINALITY.md`, `FEATURE-NAMES.md`).
 
@@ -22,25 +22,27 @@ origin: reference (farm animals hunted for food, sheep that give wool, chickens 
 
 The friendly animals of the land in the MVP are the cow, the pig, the sheep and the chicken. Besides them, one kind of fish lives in the sea.
 
-- **Cow.** A large, calm animal, usually seen in small herds. It wanders and grazes. Killed, it drops raw beef (`ITEMS.md`).
-- **Pig.** A stout, calm animal, usually seen in small groups. It wanders and roots about. Killed, it drops raw pork.
-- **Sheep.** A woolly, calm animal of the plains and the slopes of the mountains (`BIOMES.md`), usually seen in small flocks. It wanders and grazes. The player takes its wool with scissors without killing it (`ITEMS.md`), and the wool grows back over time. Wool is white: the MVP has wool of one colour only, for now. Killed, it drops wool.
-- **Chicken.** A small bird of the land, usually seen in small groups. It walks about and pecks at the ground. It does not fly (see How creatures move). Now and then it lays an egg, which appears next to it as an item to pick up (`ITEMS.md`). Killed, it drops raw chicken.
-- **Fish.** One kind of fish lives in the sea (`BIOMES.md`). It swims about in the water and never leaves it on its own. The player catches it with a fishing rod (`ITEMS.md`). A fish that is out of the water dies. The fish gives no food in the MVP, for now: a food from the fish is not in the MVP.
-- In which biomes the cow, the pig and the chicken live is an open question below.
+- **Cow.** A large, calm animal of the plains and the forest (`BIOMES.md`), usually seen in small herds. It wanders and grazes. Killed, it drops raw beef (`ITEMS.md`).
+- **Pig.** A stout, calm animal of the plains and the forest, usually seen in small groups. It wanders and roots about. Killed, it drops raw pork.
+- **Sheep.** A woolly, calm animal of the plains and the slopes of the mountains (`BIOMES.md`), usually seen in small flocks. It wanders and grazes. The player takes its wool with scissors without killing it (`ITEMS.md`), and the wool grows back over time. Wool is white: the MVP has wool of one colour only, for now. Killed, it drops wool and raw mutton (mutton is the sheep's meat; `ITEMS.md`, `FOOD-AND-HUNGER.md`).
+- **Chicken.** A small bird of the land, of the plains and the forest, usually seen in small groups. It walks about and pecks at the ground. It does not fly (see How creatures move). Now and then it lays an egg, which appears next to it as an item to pick up (`ITEMS.md`). Killed, it drops raw chicken.
+- **Fish.** One kind of fish lives in the sea (`BIOMES.md`). It is a creature of the sea: it swims about in the water and never leaves it on its own. A fish that is out of the water dies. What this creature drops when it dies, if anything, is an open question below.
+- **The fish creature is not the caught fish.** The fish item that the player catches with a fishing rod comes from the rod, not from this creature (`ITEMS.md`). Catching a fish with the rod does not take a fish creature out of the sea, and the fish creature is not needed nearby for a catch.
 
 ### Young creatures
 
 origin: reference (young animals that grow up).
 
 - Every friendly creature has a young form: a smaller version of its kind. A creature born from breeding starts young (see Breeding below).
+- Young creatures may also appear in the wild, among the creatures placed with new land and those that appear from time to time (see Where and when creatures appear). How many of them are young is an open number in `GAME-SPEC.md`.
+- A young creature drops nothing when it dies, and it cannot breed.
 - A young creature grows up over time into a full-grown creature of its kind. How long that takes is an open number in `GAME-SPEC.md`.
 
 ### Neutral creatures
 
 origin: reference (a wild animal that fights back when hurt and can be tamed).
 
-- **Wolf.** A grey, lean animal of the forest and the slopes of the mountains, usually seen in small packs. It roams more widely than the friendly creatures and leaves the player alone. It does not hunt: it never attacks friendly creatures. When the player hurts it, it fights back: it follows and bites the player who hurt it, as a hostile creature attacks (see Attacking below), until that player gets far enough away or it calms down. Killed, it drops bones (`ITEMS.md`).
+- **Wolf.** A grey, lean animal of the forest and the slopes of the mountains, usually seen in small packs. It roams more widely than the friendly creatures and leaves the player alone. It does not hunt: it never attacks friendly creatures. When the player hurts it, it fights back, on every difficulty level, peaceful included: it follows and bites the player who hurt it, as a hostile creature attacks (see Attacking below), until that player gets far enough away or it calms down. Killed, it drops bones (`ITEMS.md`).
 - A wolf is tamed by giving it bones (see Taming below).
 - How much health a wolf has and how much its bite hurts are open numbers in `GAME-SPEC.md`.
 
@@ -50,7 +52,7 @@ origin: reference (creatures of the dark that attack the player, one of them fro
 
 - **Gloomer.** A hunched creature about the player's height, that shuffles along slowly and strikes hard at close range. It appears at night in the open and in dark places underground at any time. It makes a low sound now and then, so the player can hear it coming before it is near.
 - **Murkling.** A small, fast creature of the deep dark, about half the player's height. It appears only underground, in unlit caves and ravines (`WORLD.md`), often in a small group. It scurries and leaps at the player and bites; each bite hurts less than a gloomer's blow. Because it is small, it can follow the player through a gap one block high. It makes a sharp chittering sound while it hunts.
-- **Archer.** A hostile creature that carries a bow and shoots arrows at the player from a distance. An arrow is an item that the archer shoots (`ITEMS.md`); an arrow that hits the player hurts them by the damage rule (`TOOLS-AND-WEAPONS.md`). The player can see the archer draw and hear it shoot, and can see the arrow fly, so the player can dodge it or take cover behind a block. An arrow does not pass through solid blocks. Killed, the archer drops string (`ITEMS.md`). Its look, its name, where it appears and how far it shoots are open questions below; how far it shoots and how much an arrow hurts are open numbers in `GAME-SPEC.md`.
+- **Archer.** origin: reference. Its name is "archer". A hostile creature that carries a bow and shoots arrows at the player from a distance. An arrow is an item that the archer shoots (`ITEMS.md`); an arrow that hits the player hurts them by the damage rule (`TOOLS-AND-WEAPONS.md`). The player can pick up the arrows that the archer shot (`ITEMS.md`). The player can see the archer draw and hear it shoot, and can see the arrow fly, so the player can dodge it or take cover behind a block. An arrow does not pass through solid blocks. Killed, the archer drops string (`ITEMS.md`). It appears where the light falls low enough, like every hostile creature (see Where and when creatures appear). Its look is an open question below; how far it shoots and how much an arrow hurts are open numbers in `GAME-SPEC.md`.
 
 ## Where and when creatures appear
 
@@ -64,11 +66,12 @@ origin: reference (creatures of the dark that attack the player, one of them fro
 
 ### Hostile creatures
 
-- Hostile creatures appear only in the dark: in the open at night, and in caves, ravines and other unlit places at any time of day (`WORLD.md`).
-- Light keeps them away. No hostile creature appears on a block lit by a torch or a burning furnace (`BLOCKS.md`) or by daylight. A player who lights up an area makes it safe from new hostile creatures. How much light is enough is data in `GAME-SPEC.md`.
+- Hostile creatures appear only where the light level falls below a certain value, and only when the difficulty is easy or higher (`DIFFICULTY.md`). The archer follows the same rule. That value is an open number in `GAME-SPEC.md`.
+- So they appear in the open at night, and in caves, ravines and other unlit places at any time of day (`WORLD.md`).
+- Light keeps them away. No hostile creature appears on a block that a torch, a burning furnace (`BLOCKS.md`) or daylight lights above that value. A player who lights up an area makes it safe from new hostile creatures.
 - They appear around the player, never right next to the player and never far away. They appear only on a solid block, with room for their size, and never in water.
 - Only a limited number of hostile creatures are near the player at any time, so the dark is dangerous but never crowded. The limit is data in `GAME-SPEC.md` and depends on the difficulty (`DIFFICULTY.md`).
-- Each kind appears where it belongs: the gloomer in the open at night and underground, the murkling only underground. Where the archer appears is an open question below.
+- Each kind appears where it belongs: the gloomer in the open at night and underground, the murkling only underground, and the archer wherever the light level is low enough, in the open at night and underground alike.
 
 ## Where creatures vanish
 
@@ -92,13 +95,13 @@ origin: reference (creatures of the dark that attack the player, one of them fro
 ## Wandering and fleeing
 
 - A friendly creature that is not disturbed wanders slowly around where it is, stops, grazes and looks about. It keeps to its own area and does not travel far.
-- A friendly creature flees when it is hurt: it runs away from whatever hurt it, faster than it wanders, for a short while, and then calms down and wanders again.
-- Friendly creatures never fight back.
+- A friendly creature tries to run away when it is attacked: it runs away from whatever hurt it, faster than it wanders, for a short while, and then calms down and wanders again.
+- Friendly creatures never fight back. Hostile creatures and wild wolves fight back when attacked (see Attacking).
 
 ## Pointing at a creature
 
 - The creature that the crosshair points at, within reach, is highlighted in the same way as a block (`CONTROLS.md`), so the player can see which creature an action will reach.
-- The player uses an item on a creature with the right mouse button while pointing at it (`CONTROLS.md`): feeding wheat or wheat seeds, giving bones to a wolf, making a tamed wolf sit, and taking wool with scissors.
+- The player uses an item on a creature with the right mouse button while pointing at it (`CONTROLS.md`): feeding wheat or wheat seeds, giving bones to a wolf, making a tamed wolf sit or stand up again, and taking wool with scissors.
 
 ## Following wheat
 
@@ -112,6 +115,7 @@ origin: reference (breeding animals by feeding them).
 
 - The player breeds friendly creatures of the land by feeding them wheat, and the fish by feeding it wheat seeds (`ITEMS.md`). The player feeds a creature by pointing at it and using the right mouse button with the food in hand (see Pointing at a creature). Each feeding uses up one wheat or one wheat seeds.
 - When two creatures of the same kind have each been fed, they come together and a young creature of their kind appears next to them (see Young creatures).
+- Only full-grown creatures breed. A young creature cannot breed.
 - A creature that has bred cannot breed again for a while. How long is data in `GAME-SPEC.md`.
 - A bred creature is a friendly creature like any other: it stays in the world and is saved with it.
 
@@ -123,7 +127,7 @@ origin: reference (taming a wild animal).
 - A wolf that has been tamed shows it by its look. It belongs to the player who tamed it: it never attacks that player, and never vanishes.
 - A tamed wolf follows its player wherever the player goes.
 - When a creature attacks the player, the player's tamed wolf attacks that creature too.
-- The player makes a tamed wolf sit by pointing at it and using the right mouse button. A sitting wolf stays where it is and does not follow.
+- The player makes a tamed wolf sit by pointing at it and using the right mouse button. A sitting wolf stays where it is and does not follow. Using the right mouse button on a sitting wolf again makes it stand up, and it follows its player again.
 - A wolf that is already fighting the player cannot be tamed until it has calmed down.
 - Only wolves can be tamed in the MVP.
 
@@ -131,11 +135,12 @@ origin: reference (taming a wild animal).
 
 - A hostile creature notices the player when the player is within a certain distance and in its sight. It does not see through solid blocks. It also notices a player who hurts it.
 - When it has noticed the player, it follows them, finding its way around blocks, and attacks when it is close enough to reach them. The archer attacks from a distance by shooting arrows, and needs a clear line of flight to the player.
-- A wild wolf attacks in the same way, but only a player who hurt it. A tamed wolf attacks a creature that attacks its player (see Taming).
+- A wild wolf attacks in the same way, but only a player who hurt it, on every difficulty level, peaceful included. A tamed wolf attacks a creature that attacks its player (see Taming).
+- A hostile creature fights back when it is attacked: it attacks whatever attacked it, a tamed wolf included. A friendly creature that is attacked tries to run away instead (see Wandering and fleeing).
 - An attack is a hit as stated in the damage rule (`TOOLS-AND-WEAPONS.md`). How much each kind of creature hurts is data in `GAME-SPEC.md`; for hostile creatures it depends on the difficulty (`DIFFICULTY.md`).
 - Before each hit the player can see the creature strike, and can hear it.
 - A hostile creature gives up when the player gets far enough away or stays out of its sight for a while, and then wanders in the dark.
-- Hostile creatures attack only the player. They never attack friendly creatures or each other. Wolves do not hunt friendly creatures.
+- Hostile creatures seek out only the player. They never attack friendly creatures or each other; the one exception is fighting back against what attacked them, such as a tamed wolf. Wolves do not hunt friendly creatures.
 
 ## Health and death
 
@@ -155,8 +160,9 @@ origin: reference (taming a wild animal).
 
 - **Cows** drop **raw beef**, **pigs** drop **raw pork** and **chickens** drop **raw chicken**, foods (`ITEMS.md`, `FOOD-AND-HUNGER.md`).
 - **Chickens** also lay **eggs** now and then while alive (see The MVP creatures above). How often is data in `GAME-SPEC.md`.
-- **Sheep** drop **wool** when killed. Scissors take wool from a living sheep without killing it, and the wool grows back (`ITEMS.md`). Whether a killed sheep also drops a meat is an open question below.
-- **Fish** give no food in the MVP, for now.
+- **Sheep** drop **wool** and **raw mutton** when killed. Scissors take wool from a living sheep without killing it, and the wool grows back (`ITEMS.md`).
+- The **fish** creature's drop, if any, is not stated here (an open question below). The fish item that the player eats comes from the fishing rod, not from the fish creature (`ITEMS.md`).
+- **Young creatures** drop nothing.
 - **Wolves** drop **bones** (`ITEMS.md`).
 - **Hostile creatures** drop **bones**, for now, and not every time. The **archer** drops **string** besides. How often and how many are data in `GAME-SPEC.md`.
 - Drops are the same whatever killed the creature: the hand, a tool, a weapon, a fall or drowning.
@@ -164,9 +170,9 @@ origin: reference (taming a wild animal).
 ## Difficulty
 
 - On peaceful, no hostile creatures appear, and every hostile creature in the world vanishes when the world is set to peaceful (`DIFFICULTY.md`).
-- On easy, medium and hard, hostile creatures appear. A harder level never has fewer of them than an easier one, and they never hurt the player less.
+- On easy, medium and hard, hostile creatures appear where the light level is low enough (see Where and when creatures appear). A harder level never has fewer of them than an easier one, and they never hurt the player less.
 - Difficulty does not change friendly creatures: where they appear, how many there are, how they behave and what they drop are the same on every level.
-- Wolves appear on every level, peaceful included.
+- Wolves appear on every level, peaceful included, and a wolf that the player hurts fights back on every level, peaceful included.
 - Difficulty does not change how much the player hurts a creature.
 - How many hostile creatures appear and how much they hurt at each level are numbers in `GAME-SPEC.md`.
 
@@ -184,15 +190,12 @@ origin: reference (taming a wild animal).
 ## Open questions
 
 - Must the friendly creatures placed with new land be the same for the same seed, as the terrain is (`WORLD.md`)?
-- In which biomes do the cow, the pig and the chicken live (`BIOMES.md`)?
-- Does a killed sheep drop a meat besides its wool, and if so which?
-- What does the player get from a caught fish, now that the fish gives no food? Does the fish drop anything when it dies out of the water?
-- Do creatures that appear with new land, or from time to time, include young ones, or only full-grown ones? What does a young creature drop when it dies, and can it be bred before it is grown?
-- What does the archer look like, and does it get a name of our own instead of "archer"? Where does it appear: in the open at night, underground, or both? Does it fade at dawn like the gloomer?
-- Can the player pick up arrows that the archer shot, and do arrows that miss stay on the ground, stick in blocks or vanish?
-- Does a tamed wolf stand up and follow again when the player uses the right mouse button on it a second time?
-- Does a creature that a tamed wolf attacks fight back against the wolf? Does a tamed wolf also attack a creature that its player attacks?
-- On peaceful, does a wild wolf that the player hurts still fight back? Does the difficulty change how hard a wolf bites?
+- What does the fish creature of the sea drop when it dies, if anything?
+- What does a young creature look like, besides being smaller than its kind? (That it grows up over time is stated above.)
+- What does the archer look like? Does it fade at dawn like the gloomer?
+- Do arrows that miss stay on the ground, stick in blocks or vanish?
+- Does a tamed wolf also attack a creature that its player attacks?
+- Does the difficulty change how hard a wolf bites?
 
 ## Sources
 
@@ -202,4 +205,5 @@ origin: reference (taming a wild animal).
 - Operator answers, 2026-12-09 (open questions): hostile creatures appear by difficulty in creative mode but cannot hurt the player; the furnace gives light and cooks food.
 - Operator answers, 2026-12-09 (second round): new friendly creatures appear from time to time; friendly creatures are bred with wheat and follow a player who holds wheat; wolves are neutral, fight back when hurt, are tamed with bones and drop bones; hostile creatures drop only bones for now; a creature's health comes back over time; creatures can drown; the gloomer fades at dawn; one fish in the sea; sheep give wool, taken with scissors without killing.
 - Operator answers, 2026-12-09 (third round): the MVP animals are cows, pigs, sheep and chickens (this replaces the deer and the hare of the earlier draft); cows drop raw beef, pigs raw pork, chickens raw chicken, and chickens lay eggs; the fish gives no food for now, is caught with a fishing rod, dies out of the water, does not follow, and breeds with wheat seeds; every friendly creature has a young form that grows up; wool grows back and is white only for now; a hostile archer shoots arrows and drops string, and hostile creatures drop bones; a tamed wolf follows its player everywhere, attacks whatever attacks its player, and sits when right-clicked; wolves appear on peaceful and do not hunt; wolves live in forests and on mountain slopes, sheep on plains and mountain slopes; fences cannot be jumped over; right click on a highlighted creature feeds, tames and makes a wolf sit, and each feeding or taming uses one wheat or one bone.
+- Operator answers, 2026-12-09 (fourth round): cows, pigs and chickens live in plains and forests; a killed sheep drops wool and mutton; a caught fish is an item from the fishing rod, and the fish creature of the sea is not its source; young creatures may appear in the wild, drop nothing and cannot breed; hostile creatures, the archer included, appear when the light level falls below a value, on easy or higher; the archer is named "archer"; the player can pick up its arrows; a sitting wolf stands up when right-clicked again; hostile creatures fight back when attacked and friendly creatures try to run away; a hurt wolf fights back on peaceful.
 - The gloomer and murkling and their behaviour, and how the cow, pig, chicken, sheep and wolf behave: spec writer's own design, inspired by the reference game; no reference material was read or copied. No Meowlands material was used.

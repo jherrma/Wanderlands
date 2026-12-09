@@ -53,7 +53,7 @@ Day and night are part of the MVP.
 
 - Each world has a time of day that moves from day to night and back, in a repeating cycle.
 - The sky has a sun and a moon. The sun crosses the sky by day and the moon by night, so the player can tell the time of day by looking up.
-- Light in the open world follows the time of day: bright sunlight by day, dim moonlight by night (`BLOCKS.md`). Hostile creatures appear in the open at night (`MOBS.md`).
+- Light in the open world follows the time of day: bright sunlight by day, dim moonlight by night (`BLOCKS.md`). The light of the moon is dim enough that hostile creatures appear in the open at night, where the light level falls low enough (`MOBS.md`).
 - How long a day lasts is data in `GAME-SPEC.md`.
 
 ## Open questions
@@ -67,4 +67,5 @@ Day and night are part of the MVP.
 - Operator brief, 2026-12-09, and the MVP decision of the operator (caves, ravines, bedrock and ore as MVP terrain).
 - Operator answer, 2026-12-09: there is a sun and a moon, and a day and night cycle, in the MVP.
 - Operator answer, 2026-12-09 (second round): auto-save every few minutes can be set in the settings.
+- Operator answer, 2026-12-09 (fourth round): hostile creatures appear when the light level falls below a value.
 - Terrain, day and night: spec writer's own design, inspired by the reference game; no reference material was read or copied.

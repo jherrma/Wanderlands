@@ -52,6 +52,10 @@ Every pickaxe, shovel, axe, hoe and sword is made at the workbench; none of them
 
 - Fence from sticks and planks of any tree type, made at the workbench (`BLOCKS.md`, `ITEMS.md`). The arrangement, and how many sticks, planks and fences the recipe takes and gives, are an open question below.
 
+### Fence gate
+
+- The fence gate is crafted (`BLOCKS.md`, `ITEMS.md`). It is made of wood, so it burns as fuel (see The furnace below). Its inputs, the grid it needs, the arrangement, and how many fence gates one recipe gives are open questions below; the amounts are open numbers in `GAME-SPEC.md` (Recipes: fishing rod, fence and fence gate).
+
 ### Scissors
 
 - Scissors from iron ingots, made in the inventory grid (`ITEMS.md`). How many ingots it takes is in `GAME-SPEC.md` (Recipes: scissors). The arrangement of the ingots is an open question below.
@@ -79,9 +83,10 @@ Every pickaxe, shovel, axe, hoe and sword is made at the workbench; none of them
 
 ### Food
 
-- **Dough.** Made at the workbench, in its larger grid. Three wheat placed in a row next to each other, and one bucket of water in any other slot of the grid, give dough. The bucket is not used up: it is left empty on the input side of the grid. Note: the operator gave this as the recipe for bread; it is read here as the dough recipe, and the dough is baked into bread in the furnace as before. The operator confirms (open question below).
+- **Dough.** Made at the workbench, in its larger grid. Three wheat placed in a row next to each other, and one bucket of water in any other slot of the grid, give dough, not bread. The bucket is not used up: it is left empty on the input side of the grid. The dough is baked into bread in the furnace.
 - **Bread.** Dough baked in the furnace gives bread (see The furnace below).
-- **Cooked beef, cooked pork and cooked chicken.** Raw beef, raw pork and raw chicken cooked in the furnace give cooked beef, cooked pork and cooked chicken (see The furnace below, and `FOOD-AND-HUNGER.md`). The raw meats are hunted, not crafted (`MOBS.md`).
+- **Cooked beef, cooked pork, cooked chicken and cooked mutton.** Raw beef, raw pork, raw chicken and raw mutton cooked in the furnace give cooked beef, cooked pork, cooked chicken and cooked mutton (see The furnace below, and `FOOD-AND-HUNGER.md`). The raw meats are hunted, not crafted (`MOBS.md`).
+- **Cooked fish.** Fish cooked in the furnace gives cooked fish (see The furnace below). The fish is caught with the fishing rod, not crafted (`ITEMS.md`).
 - **Boiled egg.** An egg cooked in the furnace gives a boiled egg (see The furnace below). Eggs are laid by chickens, not crafted (`MOBS.md`).
 
 ### Other
@@ -93,14 +98,15 @@ Every pickaxe, shovel, axe, hoe and sword is made at the workbench; none of them
 Smelting, baking and cooking are in the MVP. They happen in the furnace (`BLOCKS.md`). origin: reference.
 
 - **How it works.** The furnace has exactly one input slot, one fuel slot and one output slot. The player puts an input in the input slot and fuel in the fuel slot. The furnace burns the fuel and, after a while, turns the input into its output, which appears in the output slot. The player takes the output from there. The furnace screen shows a progress indicator for how far the current burn has got. If the player takes an item out of the furnace before its burn is complete, the progress of that burn is discarded. When the furnace is broken, the items in it are dropped (`BLOCKS.md`).
-- **Fuel.** The furnace burns every burnable item as fuel. Burnable items are coal, charcoal, and every item made from wood or from coal: logs, planks, sticks, saplings, fences, wooden tools and swords, and the bed. The fuel slot takes a whole stack of fuel. Fuel is used up as it burns, so a burned tool is gone. When fuel runs out, the work stops until the player adds more; the input is not lost. Items that are not burnable, such as stone or ingots, are not accepted as fuel. How long each fuel burns is a number for `GAME-SPEC.md`.
-- **The furnace recipes.** The furnace makes charcoal, ingots and bread, cooks meat and boils eggs:
+- **Fuel.** The furnace burns every burnable item as fuel. Burnable items are coal, charcoal, and every item made from wood or from coal: logs, planks, sticks, saplings, fences, fence gates, wooden tools and swords, the fishing rod, and the bed. The fuel slot takes a whole stack of fuel. Fuel is used up as it burns, so a burned tool is gone. When fuel runs out, the work stops until the player adds more; the input is not lost. Items that are not burnable, such as stone or ingots, are not accepted as fuel. How long each fuel burns is a number for `GAME-SPEC.md`.
+- **The furnace recipes.** The furnace makes charcoal, ingots and bread, cooks meat and fish, and boils eggs:
   - Raw copper to a copper ingot.
   - Raw iron to an iron ingot.
   - Raw gold to a gold ingot.
   - A log of any tree type to charcoal. The charcoal is the same item whatever the tree type.
   - Dough to bread.
-  - Raw beef to cooked beef, raw pork to cooked pork, and raw chicken to cooked chicken (`FOOD-AND-HUNGER.md`).
+  - Raw beef to cooked beef, raw pork to cooked pork, raw chicken to cooked chicken, and raw mutton to cooked mutton (`FOOD-AND-HUNGER.md`).
+  - Fish to cooked fish.
   - An egg to a boiled egg.
   - Whether it cooks other foods is an open question in `FOOD-AND-HUNGER.md`.
 - **Rules.** An input that has no furnace recipe does not start the furnace. The output slot holds one stack of one kind of item: each new result of the same kind joins the stack, up to the stack limit of that item (`ITEMS.md`). While the output slot holds a different item than the next result, or a full stack, the furnace waits. How long each recipe takes and how long each fuel burns are data in `GAME-SPEC.md`.
@@ -124,9 +130,9 @@ Station cooking, hand-mixed dishes beyond dough, preserving, compost and soil re
 - How many dough does one recipe make, and how many bread does one dough give? (Numbers for `GAME-SPEC.md`.)
 - In which arrangement do the two iron ingots of the scissors lie in the inventory grid?
 - In which arrangement do the planks and wool of the bed lie, and how many of each are needed?
-- The operator gave "three wheat in a row and one bucket of water, at the workbench" as the bread recipe. This file reads it as the dough recipe, with the dough then baked into bread in the furnace. Is that right, or should the recipe give bread directly, with no dough?
 - In which grid is the fishing rod made, in which arrangement, and how many sticks and string does it take?
 - In which arrangement do the sticks and planks of the fence lie, and how many fences does one recipe give? (Numbers for `GAME-SPEC.md`.)
+- From which inputs is the fence gate made, in which grid and arrangement, and how many does one recipe give? (Amounts for `GAME-SPEC.md`.)
 
 ## Sources
 
@@ -137,5 +143,6 @@ Station cooking, hand-mixed dishes beyond dough, preserving, compost and soil re
 - Operator answers, 2026-12-09 (open questions): one recipe may mix planks of different tree types; the hoe in six materials; the wood and iron buckets are crafted at the workbench; three wheat in a row and a bucket of water give dough, and the bucket is left empty; the furnace bakes dough into bread and cooks food; its fuel slot takes a whole stack and its output stacks; cobblestone.
 - Operator answers, 2026-12-09 (second round): the furnace cooks raw meat into cooked meat; bonemeal is crafted from bones; scissors from iron ingots and the bed from planks and wool, both at the workbench.
 - Operator answers, 2026-12-09 (third round): scissors from two iron ingots in the 2 by 2 grid; dough (given as the bread recipe) from three wheat in a row and a bucket of water at the workbench in the 3 by 3 grid; bonemeal from a single bone in any grid; the bed burns as fuel; the fishing rod from sticks and string; the fence from sticks and planks at the workbench; the furnace cooks raw beef, raw pork and raw chicken and boils eggs.
+- Operator answers, 2026-12-09 (fourth round): three wheat in a row and a bucket of water give dough, confirmed; raw mutton and fish are cooked in the furnace; the fishing rod, fences and fence gates burn as fuel; fence gates exist (their recipe is not yet given).
 - The furnace recipe (cobblestone, at the workbench), and the bucket materials (planks for the wood bucket, iron ingots for the iron bucket): spec writer's choice.
 - Spec writer's own design, inspired by the reference game; no reference material was read or copied.

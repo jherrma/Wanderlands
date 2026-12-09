@@ -11,8 +11,10 @@ This file states how the main menu and the other menus look and behave, as goal 
 - The column shows, from top to bottom:
   - the game's name;
   - one line describing the game;
-  - the buttons **New world** and **Continue**, and **Quit**;
-  - under **Continue**, the name and the time of the last saved world, when one exists. With no saved world, **Continue** is shown but cannot be chosen, and no save line is shown.
+  - first, the **Continue** button, which continues the last played world. Under it, the name of that world and the time it was last played;
+  - when no world has been played yet, or the last played world was deleted, **Continue** is replaced by the **New world** button, and no world line is shown;
+  - below that, the **Saved worlds** button, which opens the world list, where the player browses the saved worlds;
+  - last, the **Quit** button.
 - The version number sits in a corner of the screen, small and quiet.
 - The selected button is the one with the strongest colour. Hovering and pressing a button give visible feedback.
 - The player can move through the buttons with the keyboard as well as with the mouse.
@@ -26,7 +28,7 @@ This file states how the main menu and the other menus look and behave, as goal 
 ## The in-game menu
 
 - During play, Escape opens the in-game menu (the pause menu, a submenu) (`CONTROLS.md`). It offers **Resume**, **Save**, **Save and quit** and **Settings**.
-- **Resume** closes the menu and returns to play. **Save** saves the world (`WORLD.md`). **Save and quit** saves the world and then leaves it. **Settings** opens the settings submenu.
+- **Resume** closes the menu and returns to play. **Save** saves the world (`WORLD.md`). **Save and quit** saves the world, leaves it and returns to the main menu. **Settings** opens the settings submenu.
 - The pause menu does not open the world list, for now.
 
 ## Settings
@@ -39,11 +41,13 @@ This file states how the main menu and the other menus look and behave, as goal 
 ## The world list
 
 - The world list shows every saved world with its name and its seed, so the player can share the seed (`WORLD.md`).
+- The player reaches it from the main menu with **Saved worlds**.
 
 ## Starting and leaving play
 
 - **New world** opens the new world screen, a submenu. There the player chooses a name and a seed, or leaves the seed random, and then starts the world.
-- **Continue** opens the last saved world.
+- **Continue** opens the last played world, where the player left it.
+- **Save and quit**, in the in-game menu, returns to the main menu (see The in-game menu).
 - **Quit** closes the game after a short confirmation, so a click by mistake does not lose the player's place.
 - Closing the window works the same way as **Quit**.
 
@@ -51,8 +55,8 @@ This file states how the main menu and the other menus look and behave, as goal 
 
 - Does the example world show a day and night cycle, or one fixed time of day?
 - Which settings, besides the difficulty, the keys and the auto-save, does the settings submenu offer in the MVP? Graphics settings are a proposal (`proposals/GRAPHICS.md`).
-- Does **Save and quit** return to the main menu or close the game?
-- How does the player reach the world list from the main menu, which shows only **New world**, **Continue** and **Quit**?
+- When a last played world exists, the main menu shows **Continue** instead of **New world**. Where does the player then start a new world: from the world list, or elsewhere?
+- How does the player delete a world, and can a world be opened from the world list?
 
 ## Sources
 
@@ -60,4 +64,5 @@ This file states how the main menu and the other menus look and behave, as goal 
 - Operator answers, 2026-12-09 (open questions): Escape opens a menu with Resume, Save and Settings; the difficulty can be changed in the settings at any time.
 - Operator answers, 2026-12-09 (second round): the example world is always the same; the pause menu offers Save and quit; auto-save every few minutes can be set in the settings; the keys can be changed in the settings; the seed is shown in the world list.
 - Operator answers, 2026-12-09 (third round): Save and quit goes into the pause menu; auto-save can be turned off; no world list from the pause menu for now.
+- Operator answers, 2026-12-09 (fourth round): Save and quit returns to the main menu; the main menu's first button continues the last played world, and is replaced by a new world button when no world has been played or the last played world was deleted; below it, a button to browse the saved worlds. The label **Saved worlds** is the spec writer's choice.
 - Spec writer's own design; no reference material was read or copied.
