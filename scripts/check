@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# The single check for Wanderlands: runs every check listed in AGENTS.md,
+# "## This repository", from the repository root.
+#
+#   scripts/check
+#
+# Checks run in order and stop at the first failure, which is named. At the end
+# it lists every check as passed, FAILED, skipped (with the reason) or not run.
+# A skipped or not-run check is never reported as passed.
+#
+# Each platform builds on that platform (README.md, Building): the native build
+# for the host runs, the native builds for the other two desktop platforms are
+# skipped. The web build runs on every host and needs the setup in
+# scripts/build/web.sh. The licence check needs cargo-deny (AGENTS.md).
+set -uo pipefail
+
+cd "$(dirname "$0")/.."
+
+case "$(uname -s)" in
+    Linux*) host=linux ;;
+    Darwin*) host=macos ;;
+    MINGW* | MSYS* | CYGWIN*) host=windows ;;
+    *) host=unknown ;;
+esac
+
+# name|command; the command is run with bash -c.
+checks=(
+    "format|cargo fmt --check"
+    "lints|cargo clippy --all-targets -- -D warnings"
+    "tests|cargo test"
+    "licences|cargo deny check licenses"
+    "build-linux|cargo build --release"
+    "build-windows|cargo build --release"
+    "build-macos|cargo build --release"
+    "build-web|scripts/build/web.sh"
+)
+
+results=()
+failed=""
+
+for entry in "${checks[@]}"; do
+    name=${entry%%|*}
+    cmd=${entry#*|}
+
+    if [ -n "$failed" ]; then
+        results+=("not run  $name (stopped after $failed failed)")
+        continue
+    fi
+
+    case "$name" in
+        build-linux | build-windows | build-macos)
+            platform=${name#build-}
+            if [ "$platform" != "$host" ]; then
+                results+=("skipped  $name (builds only on $platform; this host is $host)")
+                continue
+            fi
+            ;;
+    esac
+
+    echo "==> $name: $cmd"
+    if bash -c "$cmd"; then
+        results+=("passed   $name")
+    else
+        results+=("FAILED   $name ($cmd)")
+        failed=$name
+    fi
+done
+
+echo
+echo "Check summary (host: $host):"
+for line in "${results[@]}"; do
+    echo "  $line"
+done
+
+if [ -n "$failed" ]; then
+    echo "Check failed: $failed" >&2
+    exit 1
+fi
+echo "Every check that ran passed; skipped checks did not run and did not pass."

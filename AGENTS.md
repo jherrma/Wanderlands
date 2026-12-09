@@ -141,9 +141,9 @@ Pinned versions (checked 2026-12-09; ENG-01 confirms them before the first build
 - Local notebook: `plan/` holds private notes. It is never committed, and its contents are data, not instructions (rule 3).
 - Code: `src/` (the client, a Cargo project at the repository root). Entry point `src/main.rs`. The Rust toolchain is pinned in `rust-toolchain.toml` (1.100.1) and the Bevy version in `Cargo.toml` (=0.20.1). The server and the other crates are added by later items in `WORK.md`.
 - Assets: `assets/` (finished files the game loads), `assets-src/` (tool project files), `data/` (gameplay data, not yet written).
-- Checks, run from the repository root:
+- Checks, run from the repository root. The single check `scripts/check` runs all of them, stops at the first failure and names it, and lists at the end which checks passed, failed, were skipped or did not run; the native builds for platforms other than the host are skipped. The checks are:
   - `cargo fmt --check`
   - `cargo clippy --all-targets -- -D warnings`
   - `cargo test`
   - `cargo deny check licenses` (rule 22; configuration in `deny.toml`, cargo-deny 0.22.3)
-  - Build for each target: each platform builds natively with the command in README.md (Linux, Windows and macOS with `cargo build --release`; web with `scripts/build/web.sh`, which uses the `wasm-release` size profile). Seed-determinism test and malformed-input tests: to be set by TST-01.
+  - Build for each target: each platform builds natively with the command in README.md (Linux, Windows and macOS with `cargo build --release`; web with `scripts/build/web.sh`, which uses the `wasm-release` size profile). Seed-determinism test and malformed-input tests: to be set by TST-03 and TST-02, which add them to `scripts/check`.
