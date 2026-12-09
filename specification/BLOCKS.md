@@ -13,13 +13,24 @@ This file states what blocks are, which properties a block can have and which bl
 Each block kind states which of these properties it has.
 
 - **Breakable:** the player can break it. Breaking takes time, which depends on the block and the tool (`ITEMS.md`); whether creative mode changes this is an open question in `GAME-MODES.md`. Some blocks, such as the bottom of the world, cannot be broken.
-- **Drops:** what a broken block leaves behind. Some blocks drop nothing unless the right tool is used.
+- **Drops:** what a broken block leaves behind. Some blocks drop nothing unless the right tool is used (see Breaking rules below).
 - **Placeable:** the player can place it from the inventory. A block is placed against a side of another block, never inside the player.
 - **Solid or passable:** the player stands on solid blocks and cannot walk through them. Passable blocks, such as tall grass, can be walked through.
 - **Transparent:** light and sight pass through it, fully or in part.
 - **Replaceable:** placing a block in its place removes it, as with tall grass.
 - **Usable:** using it opens a screen, as the workbench and the furnace do (`RECIPES.md`).
 - **Holds items:** it keeps items in its own slots after the player closes its screen and walks away, as the furnace does. The items are saved with the world (`WORLD.md`).
+
+## Breaking rules
+
+These goals say which blocks the hand can break, which blocks need a pickaxe to give their drop, and which pickaxe material each ore needs. How long each tool takes on each block is data in `GAME-SPEC.md` (Breaking times); which tool class is faster on which block kind is in `ITEMS.md`.
+
+- **The hand breaks every breakable block**, slowly or fast according to the block.
+- **Soft blocks give their drop by hand.** Dirt, grass block, grass, leaves, sand, gravel, the logs and planks of every tree type, saplings, torches, the workbench and the furnace give their drop when broken by hand. A shovel, an axe or a pickaxe only makes it faster.
+- **Stone and ores give their drop only to a pickaxe.** Stone and rubble broken by hand take very long and give nothing, not even rubble. An ore broken by hand takes very long and gives nothing.
+- **A wrong tool works like the hand.** A tool or a pickaxe too weak for the block breaks it slowly and gives no drop; this is the same as breaking it by hand.
+- **Which pickaxe an ore needs.** A wood pickaxe or any better pickaxe gives the drop of stone, rubble, coal ore, copper ore and iron ore. Gold ore and diamond ore need at least an iron pickaxe; a wood, stone, copper or gold pickaxe breaks them slowly and gives no drop. The tiers are in `ITEMS.md`.
+- **Never broken:** bedrock and water cannot be broken.
 
 ## The MVP block kinds
 
@@ -30,23 +41,23 @@ These are goals; the full list and every number are data in `GAME-SPEC.md`.
 - **Dirt.** Solid and breakable. Drops itself.
 - **Grass block.** Dirt with grass on top. It makes up the surface of green land. Breaking it gives dirt.
 - **Grass.** A passable plant that grows on a grass block. The player can walk through it and break it by hand.
-- **Stone.** The main block under the ground. It needs a pickaxe to give anything useful. Mined with a pickaxe, it gives rubble.
-- **Rubble.** Broken stone. Solid, breakable with a pickaxe, placeable. It is the block the player builds with and crafts stone tools from. It does not occur in the world by itself.
+- **Stone.** The main block under the ground. It needs a pickaxe to give rubble. Broken by hand, it takes very long and gives nothing.
+- **Rubble.** Broken stone. Solid, placeable. It needs a pickaxe to give itself; broken by hand it gives nothing. It is the block the player builds with and crafts stone tools from. It does not occur in the world by itself.
 - **Sand.** Found on beaches and in deserts. It falls when nothing holds it up (`FALLING-BLOCKS.md`).
 - **Gravel.** Found in pockets under the ground and on sea floors. It falls when nothing holds it up (`FALLING-BLOCKS.md`).
 - **Bedrock.** The bottom layer of the world. It cannot be broken, and it cannot be placed (`WORLD.md`).
 
 ### Ores
 
-Ores are hidden in stone and are found by digging and in caves (`WORLD.md`). Each needs a pickaxe of a suitable material (`ITEMS.md`).
+Ores are hidden in stone and are found by digging and in caves (`WORLD.md`). Each needs a pickaxe of a suitable material to give its drop (`ITEMS.md`).
 
-- **Coal ore.** Drops coal. A wood pickaxe or better breaks it.
-- **Copper ore.** Drops raw copper. A stone pickaxe or better breaks it.
-- **Iron ore.** Drops raw iron. A stone pickaxe or better breaks it.
-- **Gold ore.** Drops raw gold. An iron pickaxe or better breaks it.
-- **Diamond ore.** Drops diamond, a rare gem. An iron pickaxe or better breaks it.
+- **Coal ore.** Drops coal. A wood pickaxe or better gives the drop.
+- **Copper ore.** Drops raw copper. A wood pickaxe or better gives the drop.
+- **Iron ore.** Drops raw iron. A wood pickaxe or better gives the drop.
+- **Gold ore.** Drops raw gold. An iron pickaxe or better gives the drop.
+- **Diamond ore.** Drops diamond, a rare gem. An iron pickaxe or better gives the drop.
 
-Broken with too weak a tool, or by hand, an ore block breaks slowly and gives nothing.
+Broken by hand, or with a pickaxe too weak for it, an ore block breaks slowly and gives no drop (see Breaking rules).
 
 ### Trees
 
@@ -72,7 +83,7 @@ A tree is a trunk of log blocks with a crown of leaf blocks. Trees grow on grass
 
 - **Planks.** Crafted from wood logs. Placeable and used for building and crafting. Each tree type has its own planks (see Trees), crafted from its own log; they look different and are used in the same recipes.
 - **Workbench.** Crafted from planks. Usable: using it opens the larger crafting grid (`RECIPES.md`). It is the one crafting station of the MVP, and the place where every tool is made.
-- **Furnace.** The furnace: the station that uses heat. origin: reference (a smelting station). Crafted from rubble at the workbench (`RECIPES.md`). The player places it like any block, on or against a solid block; it is solid and breakable, and a pickaxe breaks it faster (`ITEMS.md`). Usable: using it opens its screen. It holds items in three places: an input slot (the thing to be heated: ore or a log), a fuel slot (coal or charcoal) and an output slot (the result: an ingot or charcoal). While it burns, it uses up fuel, turns the input into the output over time and looks lit. It keeps its items, and keeps burning, after the player closes its screen and walks away (see the open questions). It is not a crafting grid; what it makes is in `RECIPES.md`.
+- **Furnace.** The furnace: the station that uses heat. origin: reference (a smelting station). Crafted from rubble at the workbench (`RECIPES.md`). The player places it like any block, on or against a solid block; it is solid and breakable by hand, and a pickaxe breaks it faster (`ITEMS.md`). Usable: using it opens its screen. It holds items in three places: an input slot (the thing to be heated: ore or a log), a fuel slot (coal or charcoal) and an output slot (the result: an ingot or charcoal). While it burns, it uses up fuel, turns the input into the output over time and looks lit. It keeps its items, and keeps burning, after the player closes its screen and walks away (see the open questions). It is not a crafting grid; what it makes is in `RECIPES.md`.
 - **Torch.** A small, passable, placeable block the player sets on the side or top of a solid block. It is a light source: it lights the blocks around it, so caves and the night are not fully dark, and hostile creatures do not appear on the blocks it lights (`MOBS.md`). It is breakable at once by hand and drops itself. Crafted from coal or charcoal and a stick (`RECIPES.md`).
 
 ### Light
@@ -100,6 +111,7 @@ The blocks of cooking, crops, soil, storage, travel, decoration and puzzles are 
 - Should the oak-style tree get a plain tree name shown to the player (such as "oak"), so that its wood log, planks, leaves and sapling are named like those of the other tree types?
 - Does a furnace keep working while no player is near, or only while its part of the world is loaded? And what happens to its items when it is broken: are they dropped with it, or lost?
 - Does a burning furnace give light, like a torch?
+- Should the furnace, like stone, need a pickaxe to give itself? This file lets the hand give it, and a pickaxe only makes it faster.
 - Do the tree types differ in anything other than their look, such as how fast their logs break or how long their wood burns?
 
 ## Sources
