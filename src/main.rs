@@ -10,6 +10,7 @@ mod bedrock;
 mod block_world;
 mod blocks;
 mod crosshair;
+mod fonts;
 mod menu;
 mod player;
 mod stone;
@@ -38,6 +39,7 @@ fn main() {
         .init_state::<AppState>()
         .add_plugins((
             assets::AssetLookupPlugin,
+            fonts::InterfaceFontPlugin,
             menu::MainMenuPlugin,
             world::FlatWorldPlugin,
             crosshair::CrosshairPlugin,
