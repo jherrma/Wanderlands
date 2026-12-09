@@ -22,7 +22,7 @@ This file states the game modes and what each one changes for the player. It is 
 
 In creative mode the player cannot lose health or food. Everything else is as in survival, except for the points below.
 
-- The player can fly. They start flying by pressing space twice quickly, and stop flying by pressing it twice quickly again (`CONTROLS.md`). While flying they rise, sink and move freely in the air, and land on any block.
+- The player can fly. They start flying by pressing space twice quickly, and stop flying by pressing it twice quickly again (`CONTROLS.md`). While flying they rise with space, sink with control, move freely in the air, and land on any block.
 - The player has an unlimited inventory: they can take any item of the game, in any amount, at any time, by picking it from the item list next to the inventory (`ITEMS.md`). This is the one exception to the limited inventory and the stack limits in `ITEMS.md`.
 - The player cannot be hurt at all: no fall damage, no damage from running out of air under water, and no damage from creatures (`TOOLS-AND-WEAPONS.md`).
 - There is no hunger: the hunger bar does not apply (`FOOD-AND-HUNGER.md`).
@@ -42,4 +42,5 @@ In creative mode the player cannot lose health or food. Everything else is as in
 - Operator brief, 2026-12-09 (creative: flight and unlimited inventory), and the operator decision that game modes are in the MVP.
 - Operator answers, 2026-12-09 (open questions): creative has no hunger and no damage of any kind; breaking is instant and placing uses up nothing; no flight in survival; hostile creatures appear by difficulty in creative but cannot hurt the player; creative items are picked from the item list next to the inventory.
 - Operator answer, 2026-12-09 (second round): double space starts and stops flying in creative mode.
+- Operator answer, 2026-12-09 (third round): space rises and control sinks while flying.
 - Survival and the mode per world: spec writer's own design, inspired by the reference game; no reference material was read or copied.

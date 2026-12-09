@@ -24,9 +24,9 @@ The MVP has five biomes, all on land or at the shore, none with snow. Each is de
 - **Forest:** the same ground as the plains, with many trees close together, so the sky is partly hidden by leaves. Its trees are oaks and beeches, mixed. Grass grows between the trunks. Saplings can be found here.
 - **Desert:** dry land. The surface is sand over more sand, with stone below. There is no grass and there are no trees. Lakes do not form in it.
 - **Mountains:** high, steep land. Low slopes may hold grass block and a few trees, which are pines, but the upper land is bare stone, with gravel in places. Ore is often exposed in cliffs. Trees thin out with height and stop above it.
-- **Ocean and beach:** where land lies below sea level, water fills the space up to sea level over a floor of sand and gravel, with dirt in places. Where land meets water the shore is sand, which makes the beach. Lakes inland follow the same look. One kind of fish lives in the sea; the player catches or kills it for food (`MOBS.md`).
+- **Ocean and beach:** where land lies below sea level, water fills the space up to sea level over a floor of sand and gravel, with dirt in places. Where land meets water the shore is sand, which makes the beach. Lakes inland follow the same look. One kind of fish lives in the sea; the player catches it with a fishing rod, and it gives no food in the MVP, for now (`MOBS.md`).
 
-Under the surface layer, every biome is stone with ore, caves and ravines, and bedrock at the bottom (`WORLD.md`). The exact set and the numbers are data in `GAME-SPEC.md`. Weather is not part of the MVP; it is in `proposals/`. Creatures appear in the biomes that suit them (`MOBS.md`). Meat comes from the friendly creatures of the plains, forest, desert and mountains, and the fish of the sea gives food too (`FOOD-AND-HUNGER.md`). Wolves live in the forest and on the low slopes of the mountains (`MOBS.md`).
+Under the surface layer, every biome is stone with ore, caves and ravines, and bedrock at the bottom (`WORLD.md`). The exact set and the numbers are data in `GAME-SPEC.md`. Weather is not part of the MVP; it is in `proposals/`. Creatures appear in the biomes that suit them (`MOBS.md`). Meat and eggs come from the friendly creatures of the land: the cow, the pig and the chicken (`FOOD-AND-HUNGER.md`). Sheep live on the plains and the slopes of the mountains; wolves live in the forest and on the slopes of the mountains (`MOBS.md`). In which biomes the cow, the pig and the chicken live is an open question in `MOBS.md`.
 
 ## Tree types
 
@@ -68,5 +68,6 @@ Under the surface layer, every biome is stone with ore, caves and ravines, and b
 - Operator brief, 2026-12-09 (biomes like those of the reference game, in our own words), and the MVP decision of the operator.
 - Operator decision, 2026-12-09: birch, beech and pine are in the MVP besides the oak, each with its own log, planks, sapling and leaves. Which biome grows which tree is the spec writer's choice.
 - Operator answers, 2026-12-09 (open questions): tree types differ only in look and in the sapling they drop; trees have no shown name; flowers and high grass are in the MVP.
-- Operator answer, 2026-12-09 (second round): one kind of fish in the sea, caught or killed by the player for food.
+- Operator answer, 2026-12-09 (second round): one kind of fish in the sea.
+- Operator answers, 2026-12-09 (third round): the fish gives no food for now and is caught with a fishing rod; the MVP animals are cows, pigs, sheep and chickens; sheep live on plains and mountain slopes, wolves in forests and on mountain slopes.
 - Spec writer's own design, inspired by the reference game; no reference material was read or copied.

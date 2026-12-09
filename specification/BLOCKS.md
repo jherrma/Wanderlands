@@ -16,9 +16,10 @@ Each block kind states which of these properties it has.
 - **Drops:** what a broken block leaves behind. Some blocks drop nothing unless the right tool is used (see Breaking rules below).
 - **Placeable:** the player can place it from the inventory. A block is placed against a side of another block, never inside the player. In creative mode placing a block does not use up the item (`GAME-MODES.md`).
 - **Solid or passable:** the player stands on solid blocks and cannot walk through them. Passable blocks, such as grass and high grass, can be walked through.
+- **Shape and collision:** most blocks fill their whole square. Some blocks look smaller or larger than the space they block, as the bed and the fence do (see Crafted blocks below); for the player and for creatures, a block blocks the space its collision fills, whatever its look.
 - **Transparent:** light and sight pass through it, fully or in part.
 - **Replaceable:** placing a block in its place removes it, as with high grass.
-- **Usable:** using it does something, as the workbench and the furnace open a screen (`RECIPES.md`) and the bed sets the spawn point (`PLAYER.md`).
+- **Usable:** using it does something, as the workbench and the furnace open a screen (`RECIPES.md`) and the bed sets the spawn point (`PLAYER.md`). The player uses a block with the right mouse button (`CONTROLS.md`).
 - **Holds items:** it keeps items in its own slots after the player closes its screen and walks away, as the furnace does. The items are saved with the world (`WORLD.md`).
 
 ## Breaking rules
@@ -26,7 +27,7 @@ Each block kind states which of these properties it has.
 These goals say which blocks the hand can break, which blocks need a pickaxe to give their drop, and which pickaxe material each ore needs. How long each tool takes on each block is data in `GAME-SPEC.md` (Breaking times); which tool class is faster on which block kind is in `ITEMS.md`.
 
 - **The hand breaks every breakable block**, slowly or fast according to the block.
-- **Soft blocks give their drop by hand.** Dirt, grass block, tilled dirt, grass, high grass, flowers, crops, leaves, sand, gravel, the logs and planks of every tree type, saplings, torches, the workbench, the furnace and the bed give their drop when broken by hand. A shovel, an axe or a pickaxe only makes it faster.
+- **Soft blocks give their drop by hand.** Dirt, grass block, tilled dirt, grass, high grass, flowers, crops, leaves, sand, gravel, the logs and planks of every tree type, saplings, torches, the workbench, the furnace, the bed and the fence give their drop when broken by hand. A shovel, an axe or a pickaxe only makes it faster.
 - **Stone and ores give their drop only to a pickaxe.** Stone and cobblestone broken by hand take very long and give nothing, not even cobblestone. An ore broken by hand takes very long and gives nothing.
 - **A pickaxe too weak breaks the block, with no drop.** A pickaxe too weak for the block breaks it in the time that its material has in the Breaking times table of `GAME-SPEC.md`, and gives no drop. A tool of another class than the block's works like the hand.
 - **Which pickaxe an ore needs.** A wood, stone or copper pickaxe gives the drop of stone, cobblestone, coal ore, copper ore and iron ore, but not of gold ore or diamond ore; it breaks those in the time of its own material and gives no drop. An iron, gold or diamond pickaxe gives the drop of every ore. The tiers are in `ITEMS.md`.
@@ -69,6 +70,7 @@ A tree is a trunk of log blocks with a crown of leaf blocks. Trees grow on grass
 - **Log.** The trunk block. Breaking it drops the log itself, from which planks are crafted (`RECIPES.md`).
 - **Leaves.** Passable to light in part. Breaking leaves may give saplings or sticks. Leaves decay with some randomness, so that they do not all vanish at the same moment. They decay only when they are not connected to any log through other leaves; leaves that are connected stay. When leaves decay, they are removed like broken leaves. The chance and the connection distance are open numbers in `GAME-SPEC.md`.
 - **Sapling.** A small passable plant. Placed on grass block or dirt, it grows into a tree after a while. The growth time has some randomness, so that saplings planted together do not all grow at the same moment. The growth time is an open number in `GAME-SPEC.md`. Bonemeal applied to a sapling turns it at once into a grown tree of the sapling's own tree type (`ITEMS.md`).
+- **A tree with no room.** When a sapling grows into a tree, by time or by bonemeal, and other blocks are in the way, the tree still grows, but it fills only the empty space (air and other replaceable space). It never destroys or replaces another block. Bonemeal used this way is used up.
 - **Birch.** A slim tree with a pale trunk and a light crown. Its blocks are birch wood, birch planks, birch leaves and the birch sapling.
 - **Beech.** A broad tree with a smooth grey trunk and a dense, wide crown. Its blocks are beech wood, beech planks, beech leaves and the beech sapling.
 - **Pine.** A tall, narrow tree with a dark trunk and a pointed crown of needles. Its blocks are pine wood, pine planks, pine needles (its leaves) and the pine sapling.
@@ -81,7 +83,7 @@ A tree is a trunk of log blocks with a crown of leaf blocks. Trees grow on grass
 - **Grass.** A passable plant that grows on a grass block. The player can walk through it and break it by hand.
 - **High grass.** A taller plant like grass. It is a plant, not a block of ground: passable, replaceable and broken by hand.
 - **Flowers.** Small passable plants of some kinds, each with its own look. A flower can be placed and broken. Which kinds the MVP has is data in `GAME-SPEC.md`.
-- **Crops: potatoes, carrots and wheat.** origin: reference (crops planted on worked soil). A crop is planted on tilled dirt. It grows over time through stages the player can see, and when it is grown the player harvests it by breaking it, which gives its produce (`ITEMS.md`). What a crop gives when it is broken before it is grown is an open question below. The growth time is an open number in `GAME-SPEC.md`; whether a crop needs water nearby is an open question below. Bonemeal applied to a crop makes it fully grown at once (`ITEMS.md`).
+- **Crops: potatoes, carrots and wheat.** origin: reference (crops planted on worked soil). A crop is planted on tilled dirt. Wheat is planted from wheat seeds (`ITEMS.md`). It grows over time through stages the player can see, and when it is grown the player harvests it by breaking it, which gives its produce (`ITEMS.md`). What a crop gives when it is broken before it is grown is an open question below. The growth time is an open number in `GAME-SPEC.md`; whether a crop needs water nearby is an open question below. Bonemeal applied to a crop, planted wheat seeds included, makes it fully grown at once, and the bonemeal is used up (`ITEMS.md`).
 
 ### Water
 
@@ -93,7 +95,8 @@ A tree is a trunk of log blocks with a crown of leaf blocks. Trees grow on grass
 - **Workbench.** Crafted from planks. Usable: using it opens the larger crafting grid (`RECIPES.md`). It is the one crafting station of the MVP, and the place where every tool is made.
 - **Furnace.** The furnace: the station that uses heat. origin: reference (a smelting station). Crafted from cobblestone at the workbench (`RECIPES.md`). The player places it like any block, on or against a solid block; it is solid and a soft block: the hand breaks it and gets it back, and a pickaxe breaks it faster (`ITEMS.md`). Usable: using it opens its screen. It has exactly three slots: one input slot (the thing to be heated: raw metal, a log, dough or food), one fuel slot and one output slot (the result: an ingot, charcoal, bread or cooked food). The fuel slot holds a whole stack of fuel. The output slot stacks results of the same kind, up to the stack limit of that item (`ITEMS.md`). It burns every burnable item as fuel, not only coal and charcoal (`RECIPES.md`). While it burns, it uses up fuel, turns the input into the output over time, looks lit and gives light like a torch (see Light). Its screen shows a progress indicator for how far the current burn has got. If the player takes the item out of the furnace before the burn is complete, the progress of that burn is discarded. It keeps its items, and keeps burning, after the player closes its screen and walks away (see the open questions). When the furnace is broken, the items in it are dropped. It is not a crafting grid; what it makes is in `RECIPES.md`.
 - **Torch.** A small, passable, placeable block the player sets on the side or top of a solid block. It is a light source: it lights the blocks around it, so caves and the night are not fully dark, and hostile creatures do not appear on the blocks it lights (`MOBS.md`). It is breakable at once by hand and drops itself. A torch placed in water is destroyed, and the water drops the torch as an item. Crafted from coal or charcoal and a stick (`RECIPES.md`).
-- **Bed.** origin: reference (a bed that sets where the player returns). Crafted from planks and wool at the workbench (`RECIPES.md`). The player places it like any block, on a solid block. It is breakable by hand and drops itself. Usable: using it sets the player's spawn point to the bed (`PLAYER.md`). Its size, and what else using it does, are open questions below.
+- **Bed.** origin: reference (a bed that sets where the player returns). Crafted from planks and wool at the workbench (`RECIPES.md`). The player places it like any block, on a solid block. It is breakable by hand and drops itself. Usable: using it sets the player's spawn point to the bed (`PLAYER.md`). Its footprint is two by one squares: it takes two squares of the grid side by side, so the player can place it only where both squares are free. Its model is half a block high, but for collision it fills the entire block height, so the player and creatures cannot pass through it or over it as if it were a half block. It burns as fuel in the furnace (`RECIPES.md`). Whether the player can sleep in it is an open question below.
+- **Fence.** origin: reference (a fence that pens animals in). Crafted from sticks and planks at the workbench (`RECIPES.md`). The player places it like any block, on a solid block. It is breakable by hand and drops itself. Its model is one block high, but its collision is higher than one block, so neither the player nor any creature can jump over it (`CONTROLS.md`, `MOBS.md`). How high its collision reaches is in `GAME-SPEC.md` (Blocks: shapes). It burns as fuel in the furnace (`RECIPES.md`). The MVP has no fence gate (an open question below).
 
 ### Light
 
@@ -106,7 +109,7 @@ A tree is a trunk of log blocks with a crown of leaf blocks. Trees grow on grass
 
 - Breaking and placing a block changes the world for the player at once, and the change is saved (`WORLD.md`).
 - Breaking or placing a block can set water flowing or sand and gravel falling next to it (`FLUIDS.md`, `FALLING-BLOCKS.md`).
-- A block never changes by itself in the MVP, except a sapling that grows, a crop that grows, leaves that decay, a burning furnace whose items change as it works, water that flows (`FLUIDS.md`) and sand and gravel that fall (`FALLING-BLOCKS.md`).
+- A block never changes by itself in the MVP, except a sapling that grows (filling only empty space), a crop that grows, leaves that decay, a burning furnace whose items change as it works, water that flows (`FLUIDS.md`) and sand and gravel that fall (`FALLING-BLOCKS.md`).
 
 ## Not in the MVP
 
@@ -119,12 +122,13 @@ The blocks of station cooking, crops beyond potatoes, carrots and wheat, soil be
 - Are the oak's leaves and sapling shown to the player as "leaves" and "sapling", or as "oak leaves" and "oak sapling", like those of the other tree types?
 - Does a furnace keep working while no player is near, or only while its part of the world is loaded?
 - Does a crop need water nearby to grow? How long does it take to grow? (A number for `GAME-SPEC.md`.)
-- What does the player plant to grow each crop (for example seeds for wheat, or a potato or carrot itself), and where does the player find the first ones?
+- Wheat is planted from wheat seeds. What does the player plant to grow potatoes and carrots (for example a potato or a carrot itself)? Where does the player get wheat seeds, and where does the player find the first seeds, potatoes and carrots?
 - What does a crop give when it is broken before it is grown?
 - What do high grass and flowers drop when broken?
 - What does tilled dirt drop when broken, does it turn back into dirt by itself, and which tool class breaks it faster?
-- Is the bed one block or two blocks long? Can the player sleep in it to pass the night, or does using it only set the spawn point?
-- What happens to bonemeal applied to a sapling that has no room to grow into a tree: is it used up, and does the sapling stay?
+- Can the player sleep in the bed to pass the night, or does using it only set the spawn point?
+- In which direction does a placed bed lie: away from the player, along the direction the player looks?
+- Is there a fence gate the player can open and walk through? Do fences join up with the fences and blocks next to them? Is the fence one item whatever planks it is made from, or one per tree type?
 
 ## Sources
 
@@ -134,4 +138,5 @@ The blocks of station cooking, crops beyond potatoes, carrots and wheat, soil be
 - Operator decisions, 2026-12-09 (later): a pickaxe too weak breaks a block in its material's time with no drop; a torch in water is destroyed and dropped by the water; leaves decay with some randomness when not connected to a log; saplings grow with some randomness; the furnace has one input, one fuel and one output slot, shows burn progress, discards progress when an item is taken out early, and drops its items when broken.
 - Operator answers, 2026-12-09 (open questions): broken stone is named cobblestone; trees have no shown name, their wood and planks are named per tree type; tree types differ only in look and sapling; flowers, high grass, potatoes, carrots, wheat, the hoe and tilled dirt are in the MVP; sun, moon, day and night are in the MVP; the furnace breaks by hand, gives light while burning, takes a whole stack of fuel and stacks its output; a gold pickaxe reaches gold and diamond ore; copper reaches what stone reaches; creative mode breaks blocks at once and placing uses up nothing.
 - Operator answers, 2026-12-09 (second round): bonemeal turns a sapling into a tree of its own type and makes a crop grown at once; the bed, from planks and wool at the workbench, sets the spawn point; a torch under water gives no light.
+- Operator answers, 2026-12-09 (third round): the bed's footprint is two by one squares, its model half a block high, and its collision the full block height; the bed burns as fuel; a tree with no room fills only the empty space and destroys nothing; fences cannot be jumped over, with a collision higher than their one-block model; fences are made from sticks and planks at the workbench; bonemeal on saplings and seeds is used up.
 - Spec writer's own design, inspired by the reference game; no reference material was read or copied.

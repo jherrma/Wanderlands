@@ -30,6 +30,22 @@ Open questions:
 Open questions:
 - Does a recipe that asks for planks use a fixed count, or can it take any count of planks (`specification/RECIPES.md`)?
 
+## Recipes: grids
+
+Operator answers, third round (`specification/RECIPES.md`):
+- The inventory grid is 2 by 2 slots.
+- The workbench grid is 3 by 3 slots. The dough recipe (three wheat in a row and one bucket of water) needs it.
+
+## Recipes: scissors
+
+- Scissors take 2 iron ingots, in the 2 by 2 inventory grid (operator answer, third round; `specification/RECIPES.md`). The arrangement is an open question there.
+
+## Recipes: fishing rod and fence
+
+Open numbers, not yet decided (`specification/RECIPES.md`):
+- How many sticks and how much string the fishing rod takes.
+- How many sticks and planks the fence recipe takes, and how many fences it gives.
+
 ## Breaking times
 
 The operator's chosen template, to be confirmed: the times follow the relative pattern of the reference game's rules, restated here as numbers. Not powers of two, because they are times in seconds taken from that pattern. The rules these times serve are in `specification/BLOCKS.md` (Breaking rules) and `specification/ITEMS.md` (Tools, Tool tiers).
@@ -63,7 +79,12 @@ Open questions:
 - Does rounding up to 0.05 second match the game's tick rate, which is not yet decided?
 - Should leaves be faster with some tool, as the axe or a special tool? The table gives every tool the hand time.
 - Does cobblestone take 5 times its hardness by hand, like stone? The table says yes.
-- The hardness, and so the breaking times, of tilled dirt, high grass, flowers, the crops and the bed (`specification/BLOCKS.md`) are not yet decided.
+- The hardness, and so the breaking times, of tilled dirt, high grass, flowers, the crops, the bed and the fence (`specification/BLOCKS.md`) are not yet decided.
+
+## Blocks: shapes
+
+- The fence's collision is 1.5 blocks high; its model is 1 block high (operator answer, third round; `specification/BLOCKS.md`). Not a power of two: the operator chose it so that a fence cannot be jumped over.
+- The bed's footprint is 2 by 1 squares; its model is 0.5 blocks high, and its collision fills the full block height of 1 (operator answer, third round; `specification/BLOCKS.md`).
 
 ## Trees: leaves and saplings
 
@@ -87,7 +108,8 @@ Open numbers, not yet decided (`specification/TOOLS-AND-WEAPONS.md`):
 ## Food
 
 Open numbers, not yet decided (`specification/FOOD-AND-HUNGER.md`):
-- How much raw meat, cooked meat, potatoes, carrots and bread each fill the hunger bar, and how much the food from the fish fills. Raw meat fills far less than cooked meat.
+- How much raw beef, raw pork, raw chicken, cooked beef, cooked pork, cooked chicken, the boiled egg, potatoes, carrots and bread each fill the hunger bar. Each raw meat fills far less than its cooked form. (The fish gives no food in the MVP.)
+- The chance that eating raw pork or raw chicken poisons the player, and how long poisoning lasts and how much it does (`specification/FOOD-AND-HUNGER.md`). Raw beef never poisons.
 - How much hunger healing uses up for each step of health regained.
 - The level of the hunger bar below which the player cannot run.
 - How much dough one dough recipe gives, and how much bread one dough gives (`specification/RECIPES.md`).
@@ -99,14 +121,17 @@ Open numbers, not yet decided (`specification/MOBS.md`):
 - How near a friendly creature must be to follow a player who holds wheat, and how long a creature that has bred waits before it can breed again.
 - How many bones it takes to tame a wolf, or the chance that one bone tames it.
 - The health of the wolf and the damage of its bite.
-- How often the gloomer and the murkling drop bones, and how many.
-- How much raw meat each creature drops, and how much wool a sheep gives, killed or with scissors.
+- How often the hostile creatures (the gloomer, the murkling and the archer) drop bones, and how many.
+- How much raw beef, raw pork and raw chicken the cow, the pig and the chicken drop, and how much wool a sheep gives, killed or with scissors.
+- How long a sheep's wool takes to grow back after it is taken with scissors.
+- How often a chicken lays an egg.
+- How long a young creature takes to grow up.
+- How far the archer shoots, how much its arrow hurts at each difficulty, its health, and how often it drops string and bones, and how many.
 - How fast a creature's health comes back, and how long a creature's air lasts under water.
 
 ## Recipes: bonemeal
 
-Open numbers, not yet decided (`specification/RECIPES.md`):
-- How much bonemeal one bone gives.
+- One bone gives 1 bonemeal, in any grid (operator answer, third round; `specification/RECIPES.md`).
 
 ## Saving
 

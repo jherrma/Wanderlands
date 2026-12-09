@@ -6,7 +6,7 @@ This file states what items are for and which items the MVP has. It is part of t
 
 - An item is anything a player can carry in their inventory: blocks to place, materials, tools, weapons and food.
 - Every item has a name of our own or a plain word (`ORIGINALITY.md`), an icon, and a purpose the player can find out.
-- Items come from breaking blocks, from crafting (`RECIPES.md`), from creatures that die, and from sheep whose wool is taken with scissors (`MOBS.md`).
+- Items come from breaking blocks, from crafting (`RECIPES.md`), from the furnace, from creatures that die, from sheep whose wool is taken with scissors, and from chickens, which lay eggs (`MOBS.md`).
 
 ## Inventory and stacking
 
@@ -47,14 +47,18 @@ These are goals; the full list and every number are data in `GAME-SPEC.md`.
 - **Copper ingot, iron ingot and gold ingot.** The metal materials that metal tools are crafted from. Made in the furnace.
 - **Diamond.** A rare gem from diamond ore. Diamond tools are crafted from it directly.
 - **Saplings, one kind per tree type.** From the leaves of their tree type; planted to grow a tree of that type.
-- **Wheat.** Harvested from the wheat crop (`BLOCKS.md`). Three wheat in a row and a bucket of water make dough (`RECIPES.md`). Held in hand, it makes nearby friendly creatures follow the player; fed to them, it makes them breed (`MOBS.md`).
-- **Bones.** Dropped by wolves and by the hostile creatures, the gloomer and the murkling (`MOBS.md`). origin: reference. Given to a wolf, they tame it (`MOBS.md`). Bones are crafted into bonemeal (`RECIPES.md`).
-- **Bonemeal.** Crafted from bones (`RECIPES.md`). origin: reference. It is a fertilizer. The player applies it to a sapling or a crop in the world, and one bonemeal is used up. Applied to a sapling, it turns the sapling at once into a grown tree of the sapling's own tree type. Applied to a crop, it makes the crop fully grown at once (`BLOCKS.md`).
-- **Wool.** Dropped by a sheep that is killed, and taken from a living sheep with scissors (`MOBS.md`). origin: reference. A crafting material, used for the bed (`RECIPES.md`). Its colour is an open question in `MOBS.md`.
-- **Dough.** Made from wheat and a bucket of water (`RECIPES.md`). Baked in the furnace, it becomes bread.
-- **Block items.** Every placeable block of `BLOCKS.md` is also an item, torches, cobblestone, flowers, the leaves and logs of every tree type, the workbench, the furnace and the bed included.
-- **Bed.** The item of the bed block (`BLOCKS.md`), crafted from planks and wool at the workbench (`RECIPES.md`). Placed and used, it sets the player's spawn point (`PLAYER.md`).
-- **Furnace.** The item of the furnace block (`BLOCKS.md`), crafted from cobblestone at the workbench (`RECIPES.md`). Placed, it is the station that smelts ore, burns wood to charcoal, bakes bread and cooks food, and it burns every burnable item as fuel (`RECIPES.md`). Its three slots are one input, one fuel and one output; when it is broken, the items in it are dropped (`BLOCKS.md`).
+- **Wheat.** Harvested from the wheat crop (`BLOCKS.md`). Three wheat in a row and a bucket of water make dough at the workbench (`RECIPES.md`). Held in hand, it makes nearby friendly creatures of the land follow the player; fed to them with the right mouse button, it makes them breed, and each feeding uses up one wheat (`MOBS.md`).
+- **Wheat seeds.** origin: reference. Planted on tilled dirt, they grow into the wheat crop (`BLOCKS.md`). Fed to a fish with the right mouse button, they make it breed, and each feeding uses up one wheat seeds (`MOBS.md`). Where the player gets wheat seeds is an open question in `BLOCKS.md`.
+- **Bones.** Dropped by wolves and by the hostile creatures (`MOBS.md`). origin: reference. Given to a wolf with the right mouse button, they tame it, and each bone given is used up (`MOBS.md`). A single bone is crafted into bonemeal in any crafting grid (`RECIPES.md`).
+- **String.** Dropped by the archer, a hostile creature (`MOBS.md`). origin: reference. A crafting material, used for the fishing rod (`RECIPES.md`).
+- **Bonemeal.** Crafted from a bone (`RECIPES.md`). origin: reference. It is a fertilizer. The player applies it to a sapling or a crop in the world (planted wheat seeds included) with the right mouse button, and one bonemeal is used up. Applied to a sapling, it turns the sapling at once into a grown tree of the sapling's own tree type. Applied to a crop, it makes the crop fully grown at once (`BLOCKS.md`). Where a growing tree has no room, it fills only the empty space (`BLOCKS.md`).
+- **Wool.** Dropped by a sheep that is killed, and taken from a living sheep with scissors; it grows back on the sheep (`MOBS.md`). origin: reference. A crafting material, used for the bed (`RECIPES.md`). Wool is white: one colour only, for now.
+- **Dough.** Made from wheat and a bucket of water at the workbench (`RECIPES.md`). Baked in the furnace, it becomes bread.
+- **Arrow.** origin: reference. The item that the archer, a hostile creature, shoots at the player; an arrow that hits the player hurts them (`MOBS.md`, `TOOLS-AND-WEAPONS.md`). The player has no bow in the MVP (an open question in `TOOLS-AND-WEAPONS.md`). Whether the player can pick up arrows is an open question in `MOBS.md`.
+- **Block items.** Every placeable block of `BLOCKS.md` is also an item, torches, cobblestone, flowers, the leaves and logs of every tree type, the workbench, the furnace, the bed and the fence included.
+- **Bed.** The item of the bed block (`BLOCKS.md`), crafted from planks and wool at the workbench (`RECIPES.md`). Placed and used, it sets the player's spawn point (`PLAYER.md`). It burns as fuel in the furnace (`RECIPES.md`).
+- **Fence.** origin: reference. The item of the fence block (`BLOCKS.md`), crafted from sticks and planks at the workbench (`RECIPES.md`). Placed, it is a barrier that neither the player nor any creature can jump over (`BLOCKS.md`, `MOBS.md`).
+- **Furnace.** The item of the furnace block (`BLOCKS.md`), crafted from cobblestone at the workbench (`RECIPES.md`). Placed, it is the station that smelts ore, burns wood to charcoal, bakes bread, cooks meat and boils eggs, and it burns every burnable item as fuel (`RECIPES.md`). Its three slots are one input, one fuel and one output; when it is broken, the items in it are dropped (`BLOCKS.md`).
 - **Torch.** The item of the torch block. Placed, it is a light source. Held in hand, it lights the blocks around the player (`PLAYER.md`).
 
 ### Containers
@@ -63,13 +67,15 @@ These are goals; the full list and every number are data in `GAME-SPEC.md`.
 
 ### Food
 
-The foods of the MVP are meat, potatoes, carrots and bread (`FOOD-AND-HUNGER.md`).
+The foods of the MVP are raw and cooked beef, pork and chicken, the boiled egg, potatoes, carrots and bread (`FOOD-AND-HUNGER.md`).
 
-- **Raw meat.** Dropped by the friendly creatures of the land, the deer, the hare and the sheep, when they die (`MOBS.md`). The player can eat it as it is, but it fills the hunger bar far less than cooked meat. It is not crafted.
-- **Cooked meat.** Raw meat cooked in the furnace (`RECIPES.md`). It fills the hunger bar far more than raw meat.
+- **Raw beef, raw pork and raw chicken.** Dropped by the cow, the pig and the chicken when they die (`MOBS.md`). The player can eat them as they are, but each fills the hunger bar far less than its cooked form. Raw pork and raw chicken can poison the player; raw beef cannot (`FOOD-AND-HUNGER.md`). They are not crafted.
+- **Cooked beef, cooked pork and cooked chicken.** Raw beef, raw pork and raw chicken cooked in the furnace (`RECIPES.md`). Each fills the hunger bar far more than its raw form.
+- **Egg.** origin: reference. Laid now and then by a chicken (`MOBS.md`). Put in the furnace, it becomes a boiled egg (`RECIPES.md`). Whether a raw egg can be eaten, or used in any recipe besides the boiled egg, is an open question in `FOOD-AND-HUNGER.md`.
+- **Boiled egg.** An egg cooked in the furnace (`RECIPES.md`). It is a food.
 - **Bread.** Baked from dough in the furnace (`RECIPES.md`). It fills the hunger bar (`FOOD-AND-HUNGER.md`).
 - **Potatoes and carrots.** Harvested from their crops (`BLOCKS.md`). They are foods, eaten as they are.
-- The fish gives a food (`MOBS.md`); which one is an open question there. There are no apples in the MVP.
+- The fish gives no food in the MVP, for now (`MOBS.md`). There are no apples in the MVP.
 
 ### Basic tools
 
@@ -80,9 +86,10 @@ The MVP has four kinds of tool, each in six materials: wood, stone, copper, iron
 - **Axe.** Breaks the logs and planks of every tree type, and the workbench, faster. It also hurts creatures (`TOOLS-AND-WEAPONS.md`).
 - **Hoe.** Turns dirt or a grass block into tilled dirt, on which crops are planted (`BLOCKS.md`). origin: reference (a tool that works soil). On other blocks it works like the hand. It hurts creatures like the other tools; it is not a weapon (`TOOLS-AND-WEAPONS.md`).
 
-Besides these four, the MVP has one more tool, made in iron only:
+Besides these four, the MVP has two more tools, each in one material only:
 
-- **Scissors.** origin: reference (a tool that takes wool from a sheep). Crafted from iron ingots at the workbench (`RECIPES.md`). Used on a sheep, they take its wool without killing it, and the wool drops as an item (`MOBS.md`). Scissors give wool; on blocks they work like the hand. They wear out like the other tools (`TOOLS-AND-WEAPONS.md`).
+- **Scissors.** origin: reference (a tool that takes wool from a sheep). Made in iron only. Crafted from iron ingots in the inventory grid (`RECIPES.md`). Used on a sheep with the right mouse button, they take its wool without killing it, and the wool drops as an item (`MOBS.md`). Scissors give wool; on blocks they work like the hand. They wear out like the other tools (`TOOLS-AND-WEAPONS.md`).
+- **Fishing rod.** origin: reference (a rod and line for catching fish). Crafted from sticks and string (`RECIPES.md`). The player catches a fish in the water with it (`MOBS.md`). On blocks it works like the hand. Whether it wears out, and whether it burns as fuel, are open questions below.
 
 Wood tools and the wood sword are one material, "wood", whatever tree type their planks came from.
 
@@ -119,6 +126,7 @@ Armour is in `proposals/ARMOUR.md`. Station cooking, cooked dishes, crops beyond
 - Do the wood bucket and the iron bucket differ in anything other than their material and look?
 - Should the hoe be made in one material only, so that there are fewer hoes, instead of in the six materials of the other tools?
 - Do items lying on the ground, dropped by the player or on death, stay there for ever or vanish after a while?
+- How does the player use the fishing rod to catch a fish, and what does the catch give? Does the fishing rod wear out like the other tools, and does it burn as fuel, since it is made partly from wood?
 
 ## Sources
 
@@ -128,5 +136,6 @@ Armour is in `proposals/ARMOUR.md`. Station cooking, cooked dishes, crops beyond
 - Operator decision, 2026-12-09: a furnace is in the MVP; smelting ore into ingots and burning wood into charcoal are in the MVP; charcoal is a fuel and a torch ingredient.
 - Operator answers, 2026-12-09 (open questions): tools wear out and cannot be repaired; diamond tools exist; a gold pickaxe reaches gold and diamond ore; copper is at the level and speed of stone; a full inventory picks up nothing; the player drops an item with a key and drops everything on death; planks of different tree types do not stack; the item list next to the inventory; cobblestone; the wood and planks names; wheat, potatoes, carrots, dough, bread, the hoe and the wood and iron buckets are in the MVP; the furnace cooks food.
 - Operator answers, 2026-12-09 (second round): the foods are meat, potatoes, carrots and bread; raw meat fills far less than cooked meat from the furnace; bones from wolves and hostile creatures; bonemeal crafted from bones grows a sapling or a crop at once; sheep give wool; scissors from iron ingots take wool without killing; the bed from planks and wool sets the spawn point.
+- Operator answers, 2026-12-09 (third round): raw beef, raw pork and raw chicken from cows, pigs and chickens, cooked in the furnace (replacing raw meat and cooked meat); eggs from chickens, boiled in the furnace into a boiled egg; the fish gives no food for now and is caught with a fishing rod made from sticks and string; the archer drops string and shoots arrows; wheat seeds breed fish; scissors from two iron ingots in the 2 by 2 grid; bonemeal from a single bone in any grid; wool grows back and is white only; the bed burns as fuel; fences from sticks and planks; right click feeds, tames and applies bonemeal, and each use takes one item.
 - The former proposal `proposals/TOOLS-AND-WEAPONS.md` (removed; its inventory goals are carried here).
 - Spec writer's own design, inspired by the reference game; no reference material was read or copied.

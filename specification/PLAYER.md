@@ -16,7 +16,7 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 - The player breaks the block they look at, within reach. Breaking takes time that depends on the block and the tool in hand (`ITEMS.md`).
 - A broken block leaves its drop for the player to pick up (`BLOCKS.md`). Stone and ore broken by hand, or with a pickaxe too weak for them, leave nothing (`BLOCKS.md`, Breaking rules).
 - The player places the block in hand against the side of the block they look at, within reach, and never where the player stands.
-- The player can use a block that can be used, such as the workbench (`RECIPES.md`).
+- The player can use a block that can be used, such as the workbench (`RECIPES.md`), with the right mouse button (`CONTROLS.md`).
 
 ## Hitting creatures
 
@@ -58,6 +58,7 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 
 - A new world places the player at a spawn point on land.
 - The player changes their spawn point with a bed: using a placed bed sets the spawn point to that bed (`BLOCKS.md`). After that, the player returns at the bed when they die.
+- When the bed that holds the player's spawn point has been broken, the player returns at the world's original spawn point.
 - The spawn point is part of the player and is saved with the world (`WORLD.md`).
 
 ## Not in the MVP
@@ -66,7 +67,7 @@ Other players are in `proposals/` (`proposals/MULTIPLAYER.md`).
 
 ## Open questions
 
-- When the bed that holds the player's spawn point is broken or blocked, where does the player return: at the world's first spawn point?
+- When the bed that holds the player's spawn point is blocked (for example walled in), but not broken, where does the player return?
 
 ## Sources
 
@@ -74,4 +75,5 @@ Other players are in `proposals/` (`proposals/MULTIPLAYER.md`).
 - Operator decision, 2026-12-09: creatures, and tools and weapons, are part of the MVP.
 - Operator answers, 2026-12-09 (open questions): no flight in survival; no damage in creative; every left click on a creature hurts it, with the reach for breaking; a full inventory picks up nothing; all items are dropped on death.
 - Operator answers, 2026-12-09 (second round): double W runs; double space flies in creative mode; low hunger stops running; healing uses up hunger; a bed changes the spawn point; a held torch under water gives no light.
+- Operator answer, 2026-12-09 (third round): when the bed is broken, the player returns at the world's original spawn point.
 - Spec writer's own design, inspired by the reference game; no reference material was read or copied.

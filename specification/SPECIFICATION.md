@@ -21,9 +21,9 @@ The specification is limited to a Minecraft-like MVP. The MVP contains exactly:
 - Game modes: survival and creative (flight, an unlimited inventory, no damage, no hunger, instant breaking).
 - Difficulty: peaceful, easy, medium and hard, changeable in the settings.
 - Fluids and falling blocks: water that flows and spreads, and sand and gravel that fall.
-- Food and hunger: a hunger bar, eating, raw meat hunted from creatures and cooked in the furnace, potatoes, carrots, and bread made from wheat.
-- Creatures: friendly animals that give food (deer, hare, sheep and one fish of the sea), bred with wheat; the wolf, a neutral creature tamed with bones; and hostile creatures that appear at night and in the dark and drop bones.
-- Bones, bonemeal that grows saplings and crops at once, wool, scissors, and the bed that sets the spawn point.
+- Food and hunger: a hunger bar, eating, raw beef, pork and chicken hunted from creatures and cooked in the furnace (raw pork and raw chicken can poison), eggs boiled in the furnace, potatoes, carrots, and bread made from wheat.
+- Creatures: friendly animals (cow, pig, sheep and chicken, and one fish of the sea, caught with a fishing rod), bred with wheat or wheat seeds, with young that grow up; the wolf, a neutral creature tamed with bones that follows, defends and sits; and hostile creatures that appear at night and in the dark and drop bones, among them an archer that shoots arrows and drops string.
+- Bones, bonemeal that grows saplings and crops at once, wool, scissors, string, the fishing rod, fences that cannot be jumped over, and the bed that sets the spawn point.
 - Tools and weapons: the basic tools (pickaxe, shovel, axe and hoe), the sword, wear, and one damage rule shared by the player and creatures.
 - Simple recipes, the workbench, buckets, and the furnace, which smelts ore into ingots, burns wood into charcoal, bakes bread and cooks food.
 - Menus: the main menu over a live example world, New world, Continue and Quit, and submenus with solid backgrounds (`MENUS.md`).
@@ -77,3 +77,4 @@ Everything else is in `proposals/`: graphics settings and ray tracing, local net
 - Operator decision, 2026-12-09: creatures (friendly and hostile), and tools and weapons, are part of the MVP (moved from `proposals/`); armour is not.
 - Operator answers, 2026-12-09 (open questions): day and night, flowers, high grass, crops, the hoe, buckets, bread and furnace cooking are part of the MVP; the creative-mode and difficulty rules above.
 - Operator answers, 2026-12-09 (second round): the MVP foods, breeding, the wolf, the fish, sheep, wool, scissors, bones, bonemeal and the bed are part of the MVP.
+- Operator answers, 2026-12-09 (third round): cows, pigs, sheep and chickens are the MVP animals (replacing the deer and the hare); eggs, the boiled egg, the raw and cooked meats, poisoning, young creatures, the archer, arrows, string, the fishing rod and fences are part of the MVP.

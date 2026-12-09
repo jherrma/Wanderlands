@@ -27,12 +27,14 @@ This file states how the main menu and the other menus look and behave, as goal 
 
 - During play, Escape opens the in-game menu (the pause menu, a submenu) (`CONTROLS.md`). It offers **Resume**, **Save**, **Save and quit** and **Settings**.
 - **Resume** closes the menu and returns to play. **Save** saves the world (`WORLD.md`). **Save and quit** saves the world and then leaves it. **Settings** opens the settings submenu.
+- The pause menu does not open the world list, for now.
 
 ## Settings
 
 - The player can change the world's difficulty in the settings at any time (`DIFFICULTY.md`).
 - The player can change the keys in the settings (`CONTROLS.md`).
 - The player can set the game to save the world automatically every few minutes, and choose how many (`WORLD.md`). The choices and the starting value are open numbers in `GAME-SPEC.md`.
+- The player can turn auto-save off in the settings. With auto-save off, the world is saved only when the player chooses **Save** or **Save and quit**.
 
 ## The world list
 
@@ -50,7 +52,6 @@ This file states how the main menu and the other menus look and behave, as goal 
 - Does the example world show a day and night cycle, or one fixed time of day?
 - Which settings, besides the difficulty, the keys and the auto-save, does the settings submenu offer in the MVP? Graphics settings are a proposal (`proposals/GRAPHICS.md`).
 - Does **Save and quit** return to the main menu or close the game?
-- Can auto-save be turned off in the settings?
 - How does the player reach the world list from the main menu, which shows only **New world**, **Continue** and **Quit**?
 
 ## Sources
@@ -58,4 +59,5 @@ This file states how the main menu and the other menus look and behave, as goal 
 - Operator decision, 2026-12-09 (the main menu over a live example world, and solid submenus).
 - Operator answers, 2026-12-09 (open questions): Escape opens a menu with Resume, Save and Settings; the difficulty can be changed in the settings at any time.
 - Operator answers, 2026-12-09 (second round): the example world is always the same; the pause menu offers Save and quit; auto-save every few minutes can be set in the settings; the keys can be changed in the settings; the seed is shown in the world list.
+- Operator answers, 2026-12-09 (third round): Save and quit goes into the pause menu; auto-save can be turned off; no world list from the pause menu for now.
 - Spec writer's own design; no reference material was read or copied.

@@ -22,21 +22,23 @@ This file states the player's hunger, the food of the MVP, how eating works, and
 
 - Food is an item the player can eat (`ITEMS.md`). Eating it fills the hunger bar.
 - Each kind of food fills the bar by its own amount. The amounts are data in `GAME-SPEC.md`.
-- The foods of the MVP are meat, potatoes, carrots and bread.
-- **Meat** comes as two items: raw meat and cooked meat.
-  - **Raw meat** is dropped by the friendly creatures of the land, such as the deer, the hare and the sheep, when they die (`MOBS.md`). The player can eat it as it is, but it fills the hunger bar far less than cooked meat.
-  - **Cooked meat** is raw meat cooked in the furnace (`RECIPES.md`). It fills the hunger bar far more than raw meat. Cooking food is in the MVP.
+- The foods of the MVP are raw and cooked beef, raw and cooked pork, raw and cooked chicken, the boiled egg, potatoes, carrots and bread.
+- **Meat** comes from three animals, each as a raw and a cooked item.
+  - **Raw beef, raw pork and raw chicken** are dropped by the cow, the pig and the chicken when they die (`MOBS.md`). The player can eat them as they are, but each fills the hunger bar far less than its cooked form.
+  - **Cooked beef, cooked pork and cooked chicken** are the raw meats cooked in the furnace (`RECIPES.md`). Each fills the hunger bar far more than its raw form. Cooking food is in the MVP.
+  - **Poisoning.** Eating raw pork or raw chicken has a chance to poison the player. Raw beef never poisons: only raw pork and raw chicken carry this chance, and cooked meat never poisons. The chance is an open number in `GAME-SPEC.md`. What poisoning does to the player, and for how long, is an open question below.
+- **Boiled egg.** A chicken lays an egg now and then (`MOBS.md`). Put in the furnace, the egg becomes a boiled egg (`RECIPES.md`), which the player can eat.
 - **Potatoes and carrots** are foods. They are harvested from their crops (`BLOCKS.md`), and the player can eat them as they are.
 - **Bread** is a food. Three wheat and a bucket of water make dough, and the furnace bakes dough into bread (`RECIPES.md`). Wheat is a crop (`BLOCKS.md`).
-- **Fish.** The one kind of fish in the sea gives a food when the player catches or kills it (`MOBS.md`). Which food that is, is an open question in `MOBS.md`.
+- **Fish.** The one kind of fish in the sea gives no food in the MVP, for now (`MOBS.md`). A food value for the fish is not in the MVP.
 - How much each food fills the bar is an open number in `GAME-SPEC.md`.
 - There are no apples in the MVP.
-- New friendly creatures appear in the world from time to time, and friendly creatures can be bred with wheat, so meat does not run out where the player hunts (`MOBS.md`).
+- New friendly creatures appear in the world from time to time, and friendly creatures can be bred with wheat, so meat and eggs do not run out where the player hunts (`MOBS.md`).
 - Food stacks in the inventory like other items, up to the limit for its kind (`ITEMS.md`).
 
 ## Eating
 
-- The player eats by holding food in hand and using it.
+- The player eats by holding food in hand and using it with the right mouse button (`CONTROLS.md`).
 - Eating takes a short moment, which the player can see and hear. When it ends, one food item is used up and the hunger bar fills by that food's amount.
 - The player can stop eating before it ends, by letting go of the use action or changing the item in hand. Nothing is used up and the bar does not change.
 - A player whose hunger bar is full cannot start eating.
@@ -62,11 +64,13 @@ This file states the player's hunger, the food of the MVP, how eating works, and
 
 ## Not in the MVP
 
-Station cooking, cooked dishes, crops beyond potatoes, carrots and wheat, food freshness and the other Meowlands-derived food are in `proposals/FOOD-AND-MEOWLANDS-FEATURES.md`. Food from creatures beyond the meat of the MVP, such as milk and eggs, is in the same proposal.
+Station cooking, cooked dishes, crops beyond potatoes, carrots and wheat, food freshness and the other Meowlands-derived food are in `proposals/FOOD-AND-MEOWLANDS-FEATURES.md`. Food from creatures beyond the meat and eggs of the MVP, such as milk, is in the same proposal.
 
 ## Open questions
 
-- Does the furnace cook any food besides raw meat, for example potatoes, and if so into what?
+- Does the furnace cook any food besides the raw meats and the egg, for example potatoes, and if so into what?
+- What does poisoning do to the player (for example hurt them over time, or make hunger fall faster), how long does it last, and can it kill?
+- Can the player eat a raw egg, or only the boiled egg?
 - Does the MVP need any way to regain health other than time passing while fed?
 
 ## Sources
@@ -78,5 +82,6 @@ Station cooking, cooked dishes, crops beyond potatoes, carrots and wheat, food f
 - Operator decision, 2026-12-09 (later): no apples in the MVP.
 - Operator answers, 2026-12-09 (open questions): no hunger in creative mode; on peaceful hunger does not fall; the furnace cooks food; wheat, potatoes and carrots are crops in the MVP; bread, baked from dough, is a food.
 - Operator answers, 2026-12-09 (second round): healing uses up hunger; low hunger stops running; the foods are meat, potatoes, carrots and bread; raw meat fills far less than cooked meat, which comes from the furnace; new friendly creatures appear and are bred with wheat; one fish in the sea gives food.
+- Operator answers, 2026-12-09 (third round): the MVP animals are cows, pigs, sheep and chickens; raw beef, raw pork and raw chicken are cooked in the furnace into cooked beef, cooked pork and cooked chicken (replacing raw meat and cooked meat); raw pork and raw chicken can poison the player, raw beef cannot; chickens lay eggs, which the furnace turns into an edible boiled egg; the fish gives no food for now.
 - The former proposal `proposals/FOOD-AND-HUNGER.md` (removed; its goals are restated here).
 - Spec writer's own design, inspired by the reference game; no reference material was read or copied.

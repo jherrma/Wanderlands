@@ -8,11 +8,11 @@ The tools themselves, what each one breaks and the tool tiers are in `ITEMS.md`.
 
 These are goals; the full list and every number are data in `GAME-SPEC.md`.
 
-- **Tools.** The pickaxe, the shovel, the axe and the hoe, each in six materials: wood, stone, copper, iron, gold and diamond (`ITEMS.md`). Tools are for breaking blocks; the hoe is for working soil. Besides these, the scissors, made in iron only, take wool from a sheep without killing it (`ITEMS.md`, `MOBS.md`).
+- **Tools.** The pickaxe, the shovel, the axe and the hoe, each in six materials: wood, stone, copper, iron, gold and diamond (`ITEMS.md`). Tools are for breaking blocks; the hoe is for working soil. Besides these, the scissors, made in iron only, take wool from a sheep without killing it, and the fishing rod catches fish (`ITEMS.md`, `MOBS.md`).
 - **Sword.** The one weapon of the MVP, in the same six materials. That is six swords. A sword is for hitting creatures. origin: reference (a crafted hand weapon in material tiers).
 - A sword used on blocks works like the hand. Every tool hurts a creature it hits, by its kind and material (see How much a hit deals). The axe hurts creatures too. The hoe hurts creatures like the other tools; it is not a weapon.
 - Tools and weapons are carried in the inventory and used from the hotbar like any item (`ITEMS.md`). A player switches between them by choosing the hotbar slot.
-- The MVP has no bow or other weapon that strikes from a distance, and no shield.
+- The player has no bow or other weapon that strikes from a distance in the MVP (whether one is wanted is an open question below), and no shield. One hostile creature, the archer, shoots arrows at the player from a distance (`MOBS.md`).
 
 ## Sword tiers
 
@@ -38,11 +38,11 @@ This rule holds for every living thing in the MVP: the player and every creature
 - **Health.** Every living thing has health, up to a maximum for its kind. The player's maximum and each creature's maximum are data in `GAME-SPEC.md`.
 - **Damage.** Damage is an amount that lowers health. Health never goes below zero.
 - **Sources of damage.** In the MVP, damage comes from:
-  - a hit: the player hitting a creature, or a hostile creature or a wolf the player hurt hitting the player (`MOBS.md`);
+  - a hit: the player hitting a creature, a hostile creature or a wolf the player hurt hitting the player, an archer's arrow hitting the player, or a tamed wolf hitting a creature that attacked its player (`MOBS.md`);
   - a fall from a height: the higher the fall, the more damage; a fall into water deep enough hurts less or not at all (`FLUIDS.md`);
   - running out of air under water, for the player and for creatures (`FLUIDS.md`, `MOBS.md`);
   - starving, for the player only (`FOOD-AND-HUNGER.md`).
-- **How much a hit deals.** A hit deals the damage of what struck it. For the player that is the item in hand: the hand, any item, a tool or a sword. The damage depends on that item's kind (sword, axe, other tool, or any other item) and on its material. For a creature it is the attack of its kind (`MOBS.md`). Every amount is data in `GAME-SPEC.md`.
+- **How much a hit deals.** A hit deals the damage of what struck it. For the player that is the item in hand: the hand, any item, a tool or a sword. The damage depends on that item's kind (sword, axe, other tool, or any other item) and on its material. For a creature it is the attack of its kind (`MOBS.md`); for the archer, that is the arrow it shot. Every amount is data in `GAME-SPEC.md`.
 - **Difficulty.** Difficulty changes only the damage the player takes from hostile creatures and from starving (`DIFFICULTY.md`). It does not change damage from falls or from running out of air. It never changes the damage the player deals to a creature. A harder level never makes the player take less damage than an easier one.
 - **Nothing reduces damage in the MVP.** The MVP has no armour and no other protection (see below).
 - **Being hit.** A living thing that is hit shows it at once, by sight and by sound, and is pushed back a little, away from what hit it. The push never moves it through a block.
@@ -65,12 +65,12 @@ Tools and swords wear out with use.
 
 ## Not in the MVP
 
-Armour and other protection that reduces damage are in `proposals/ARMOUR.md`. Weapons that strike from a distance, such as a bow, are not in the MVP and have no proposal yet. Repairing tools and swords is not in the MVP.
+Armour and other protection that reduces damage are in `proposals/ARMOUR.md`. Weapons with which the player strikes from a distance, such as a bow, are not in the MVP and have no proposal yet; the archer's arrows are a creature's attack, not a weapon of the player. Repairing tools and swords is not in the MVP.
 
 ## Open questions
 
 - Does a gold sword hurt as much as a wood sword, as this file says, or does gold sit elsewhere in the order? The operator confirms.
-- Is a weapon that strikes from a distance, such as a bow, wanted in the MVP?
+- Is a weapon with which the player strikes from a distance, such as a bow, wanted in the MVP? (The hostile archer shoots arrows; this asks only about the player.)
 - Does the short protection after damage also apply to the player's hits on a creature, so that clicking faster than it allows adds no damage?
 - Does a tool wear when it hits a creature, and does a sword wear when it breaks a block?
 - Do tools and swords wear in creative mode?
@@ -81,5 +81,6 @@ Armour and other protection that reduces damage are in `proposals/ARMOUR.md`. We
 - Operator brief, 2026-12-09.
 - Operator answers, 2026-12-09 (open questions): tools and swords wear out and cannot be repaired; the axe hurts creatures; every left click on a creature hurts it, by the item in hand, its kind and its material; no well-timed blow, only fast clicking counts; the reach for hitting equals the reach for breaking; the hoe is a tool, not a weapon; difficulty does not change damage from falls or drowning; the player cannot be hurt in creative mode.
 - Operator answers, 2026-12-09 (second round): a creature's health comes back over time; creatures can drown; wolves fight back when hurt; scissors from iron ingots take wool from a sheep.
+- Operator answers, 2026-12-09 (third round): a hostile archer shoots arrows at the player; a tamed wolf attacks whatever attacks its player; the fishing rod catches fish.
 - The former proposal `proposals/TOOLS-AND-WEAPONS.md` (removed; its goals on tools, wear and weapons are restated here, and its inventory goals in `ITEMS.md`).
 - The sword, the sword tiers and the damage rule: spec writer's own design, inspired by the reference game; no reference material was read or copied.
