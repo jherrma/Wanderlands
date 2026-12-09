@@ -1,7 +1,8 @@
 //! Wanderlands client entry point.
 //!
 //! A working sample: the main menu (`menu`) offers **Load world**, which
-//! opens a flat test world made of one block kind (`world`). The same program
+//! opens a flat test world made of one block kind (`world`), seen from the
+//! eyes of the player, who walks on it (`player`). The same program
 //! builds for Linux, Windows, macOS and the web (`scripts/build/`).
 
 mod assets;
@@ -9,6 +10,7 @@ mod block_world;
 mod blocks;
 mod crosshair;
 mod menu;
+mod player;
 mod stone;
 mod wood;
 mod world;
@@ -38,6 +40,7 @@ fn main() {
             menu::MainMenuPlugin,
             world::FlatWorldPlugin,
             crosshair::CrosshairPlugin,
+            player::PlayerPlugin,
         ))
         .run();
 }
