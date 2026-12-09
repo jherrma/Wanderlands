@@ -51,6 +51,14 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - raw gold
 - diamond
 
+
+## Menus (MVP, plain words)
+
+- main menu: the first screen, shown over a live example world.
+- example world: the fixed, unchanging terrain behind the main menu.
+- new world: the submenu where a player names a world and sets its seed.
+- submenu: a screen opened from another menu, with a solid background.
+- Continue, New world, Quit: the three main menu actions.
 ## Game modes and difficulty (MVP, plain words)
 
 - survival
