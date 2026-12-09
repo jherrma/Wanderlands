@@ -4,7 +4,7 @@ This file states what fire is, which blocks burn, how fire spreads and goes out,
 
 ## What fire is
 
-- Fire is a block. It sits in an empty place: either above a solid block, or on the side of a flammable block.
+- Fire is a block. It sits in an empty place: either above a solid block, or on the side of a flammable block. Fire with no solid block beneath it does not last (see How fire goes out).
 - Fire never takes the place of the block that burns. It sits next to it.
 - Fire is passable: the player and creatures can walk into it.
 - Fire gives light (`BLOCKS.md`, Light).
@@ -33,7 +33,9 @@ This file states what fire is, which blocks burn, how fire spreads and goes out,
 ## How fire spreads
 
 - Fire spreads to flammable blocks near it: it starts new fire in an empty place next to a flammable block.
+- Fire spreads only to blocks that burn. A block that does not burn, such as stone, sand, water or glass, never catches fire from fire next to it, and an empty place with no flammable block next to it never catches fire.
 - Whether fire spreads is a matter of chance. The chance is higher the more flammable the neighbouring block is, and lower the longer the fire has already burned.
+- Difficulty does not change how fire spreads: fire spreads in the same way on every level (`DIFFICULTY.md`).
 - Fire spreads step by step, so the player can watch it move. How far it reaches, and how often it tries to spread, are in `GAME-SPEC.md` (Fire).
 
 ## How fire goes out
@@ -41,13 +43,15 @@ This file states what fire is, which blocks burn, how fire spreads and goes out,
 - Fire that has no flammable block next to it goes out after a short time.
 - Fire goes out when water reaches its place (`FLUIDS.md`).
 - Fire goes out when rain falls on it. Rain is not in the MVP (`proposals/WEATHER.md`).
-- Fire disappears at once when the block beneath it is removed and no flammable block is left next to it. Fire never floats.
+- Fire goes out when it has no solid block beneath it. This holds also for fire on the side of a flammable block: with no solid block beneath it, it still goes out. Fire never floats. How soon it goes out is in `GAME-SPEC.md` (Fire).
 
 ## Fire, the player and creatures
 
 - Fire hurts the player and creatures that stand in it, by the damage rule (`TOOLS-AND-WEAPONS.md`), and sets them burning.
 - A player or creature that is burning goes on taking damage for a short time after it leaves the fire.
-- How much fire hurts, and how long burning lasts, are in `GAME-SPEC.md` (Fire).
+- Water puts out burning: a player or creature that is burning stops burning when it enters water (`FLUIDS.md`).
+- Lava hurts the player and creatures in it, and sets them burning for longer than fire does (`FLUIDS.md`, Lava).
+- How much fire hurts, and how long burning lasts, are in `GAME-SPEC.md` (Fire); for lava, in `GAME-SPEC.md` (Lava).
 - In creative mode the player cannot be hurt by fire or by burning (`GAME-MODES.md`).
 
 ## Open questions
@@ -59,9 +63,8 @@ This file states what fire is, which blocks burn, how fire spreads and goes out,
 - Does a block that burns down drop anything, and does it leave air or new fire behind?
 - Do grass, high grass, flowers and crops burn? Does the torch burn?
 - Does a player who touches fire only briefly start burning at once, or only after a moment? Does burning last longer the longer the player stays in the fire?
-- Does water or rain stop a player or creature from burning?
+- Does rain stop a player or creature from burning? (Rain is not in the MVP.)
 - Does fire burn dropped items?
 - Can fire sit on top of a glass block, which is solid but not flammable?
 - Does a creature that dies while burning drop cooked meat?
-- Does difficulty change how readily fire spreads? The template value in `GAME-SPEC.md` (Fire) says yes.
 - Does fire keep burning and spreading while no player is near, within the simulation distance (`GAME-SPEC.md`, Simulation distance)?

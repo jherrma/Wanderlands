@@ -70,8 +70,8 @@ The block kinds of the MVP (`specification/BLOCKS.md`). The name part of each id
 | Potato crop | `wanderlands:potato_crop` | growth stage | id open; one kind with a growth-stage state: operator; the number of stages is open |
 | Carrot crop | `wanderlands:carrot_crop` | growth stage | as the potato crop |
 | Wheat crop | `wanderlands:wheat_crop` | growth stage | as the potato crop |
-| Water | `wanderlands:water` | open (`specification/FLUIDS.md`) | open |
-| Lava | `wanderlands:lava` | open (`specification/FLUIDS.md`) | open |
+| Water | `wanderlands:water` | level (see Water) | open |
+| Lava | `wanderlands:lava` | level (see Lava) | open |
 | Obsidian | `wanderlands:obsidian` | none | open: proposed, to confirm |
 | Fire | `wanderlands:fire` | open: whether how long it has burned is a state | open |
 | Workbench | `wanderlands:workbench` | none | open |
@@ -97,8 +97,12 @@ Open questions:
 
 ## Recipes: grids
 
-- The inventory grid is 2 by 2 slots.
-- The workbench grid is 3 by 3 slots. The dough recipe (three wheat in a row and one bucket of water) needs it, as does every recipe below whose grid is 3 by 3.
+- The inventory grid is 2 by 2 slots. Status: reference.
+- The workbench grid is 3 by 3 slots. The dough recipe (three wheat in a row and one bucket of water) needs it, as does every recipe below whose grid is 3 by 3. Status: reference.
+- Every 2 by 2 recipe also works in the 3 by 3 grid at the workbench. The 2 by 2 grid of the inventory cannot make a 3 by 3 recipe. Status: reference.
+- A recipe whose pattern is smaller than the grid may be placed anywhere in the grid where it fits; only where its inputs lie relative to each other counts. Status: reference.
+- Items left in a crafting grid when its screen closes go back into the player's inventory if there is room. Status: reference.
+- What happens to those items when the inventory has no room. Status: open.
 
 ## Recipes: grids and counts
 
@@ -236,9 +240,20 @@ Open questions:
 
 ## Blocks: shapes
 
-- The fence's collision is 1.5 blocks high; its model is 1 block high.
+- A block is 1 by 1 by 1 metre (`specification/WORLD.md`). Status: reference.
+- The fence's collision is 1.5 blocks high; its model is 1 block high. Status: reference.
 - A closed fence gate's collision is 1.5 blocks high, like the fence's.
 - The bed's footprint is 2 by 1 squares; its model is 0.5 blocks high, and its collision fills the full block height of 1.
+
+## Art style
+
+The look of blocks, items and creatures (`specification/ORIGINALITY.md`). Status of every line: reference.
+
+- One block is 16 pixels wide: a texture pixel on a block is 1/16 of a block.
+- Every block texture is 16 by 16 pixels per face.
+- Every item texture is 16 by 16 pixels.
+- Models of blocks, creatures and the player are built from boxes (cubes and other right-angled boxes): the look is blocky.
+- The width and height of every creature texture are multiples of 16 pixels.
 
 ## Light
 
@@ -250,7 +265,7 @@ The blocks that give light (`specification/BLOCKS.md`, Light; `specification/FIR
 |---|---|---|
 | Torch | 14 | template, to confirm |
 | Fire | 15 | template, to confirm |
-| Lava, still and flowing | 15 | template, to confirm |
+| Lava, still and flowing | 15 | reference |
 | Furnace, while it burns | open | open |
 
 ## Fire
@@ -261,8 +276,8 @@ Spreading and going out:
 - Fire tries to spread, burn and age once every 1.5 to 2 seconds, at a random moment within that range. Status: template, to confirm.
 - How long fire has burned is counted as its age, in steps from 0 to 15. At each try the age grows by one step with a chance of 1 in 3. Status: template, to confirm.
 - Fire reaches empty places 1 block to each side (diagonals included), 1 block down and up to 4 blocks up. Status: template, to confirm.
-- The spread chance for an empty place: the highest spread value among the flammable blocks next to that place, plus 40, plus 7 times the difficulty (peaceful 0, easy 1, medium 2, hard 3), divided by the fire's age plus 30. The place catches fire when a random whole number from 0 up to a base is at most that chance. The base is 100 within 1 block, and 200, 300 or 400 for places 2, 3 or 4 blocks up. Status: template, to confirm.
-- Fire that has no flammable block next to it, or no solid block beneath it, and whose age is above 3, goes out at its next try. Status: template, to confirm.
+- The spread chance for an empty place: the highest spread value among the flammable blocks next to that place, plus 40, divided by the fire's age plus 30. Difficulty plays no part: the chance is the same on every level (`specification/FIRE.md`). The place catches fire when a random whole number from 0 up to a base is at most that chance. The base is 100 within 1 block, and 200, 300 or 400 for places 2, 3 or 4 blocks up. Status: template, to confirm.
+- Fire that has no flammable block next to it, or no solid block beneath it, and whose age is above 3, goes out at its next try. Fire with no solid block beneath it goes out even when a flammable block is next to it (`specification/FIRE.md`). Status: template, to confirm.
 - Rain on fire, or on a place beside it, puts it out at each try with a chance of 20 percent plus 3 percent for each step of its age. Status: template, to confirm.
 
 Flammability of each flammable block kind: the spread value says how readily fire spreads to it, the burn value how fast it burns down. Both are relative: a higher value is faster.
@@ -290,6 +305,42 @@ Damage:
 Open numbers, not yet decided:
 - How a burn value turns into the time a block takes to burn down.
 - How often lava tries to start a fire.
+
+## Water
+
+`specification/FLUIDS.md`. Times are in seconds and in ticks; one tick lasts 0.05 second (Breaking times). Not powers of two, because they follow the reference game one to one.
+
+- Water spreads up to 7 blocks to the sides from the still water that feeds it, on flat ground. Status: reference.
+- Water spreads one block every 5 ticks (0.25 seconds). Status: reference.
+- Water levels: still water is level 0; flowing water is level 1 to 7, one level more for each block it has travelled from the still water; water that falls straight down is level 8. Status: reference.
+- Downwards, water falls as far as it can, until a block stops it. Status: reference.
+
+Open numbers, not yet decided:
+- Whether flowing water between two or more still water blocks, above a solid block or above still water, turns into still water (`specification/FLUIDS.md`, Open questions). Status: open.
+
+## Lava
+
+`specification/FLUIDS.md` (Lava), `specification/FIRE.md`. Health is counted in points; the player has 20 (Player: health and healing). Not powers of two, because they follow the reference game one to one.
+
+Spreading:
+- Lava spreads up to 3 blocks to the sides from the still lava that feeds it, on flat ground. Status: reference.
+- Lava spreads one block every 30 ticks (1.5 seconds). Status: reference.
+- Lava levels: still lava is level 0; its level grows by 2 for each block it travels to the side (2, 4 and 6). Status: reference.
+- Flowing lava never creates still lava. Status: reference.
+- Light level: 15 (Light). Status: reference.
+
+Damage:
+- Lava hurts the player 4 points per hit, one hit every 0.5 seconds (10 ticks), while the player is in lava: 8 points per second. Creatures in lava take the same damage. Status: reference.
+- Armour would reduce lava damage; the MVP has none (`proposals/ARMOUR.md`). Status: reference.
+- After leaving lava, the player or creature goes on burning for about 15 seconds (300 ticks), taking 1 point every second. Water puts the burning out. Status: reference.
+
+Movement:
+- In lava the player moves at about half the speed to the sides, and at about 80 percent of the speed up and down. Status: reference.
+- The player cannot run in lava. Status: reference.
+- Each tick in lava halves the fall distance that counts for fall damage (Player: falls, air and drowning). Status: reference.
+
+Open numbers, not yet decided:
+- The amount by which armour reduces lava damage, once the game has armour.
 
 ## Glass
 
@@ -423,7 +474,6 @@ Open numbers, not yet decided (`specification/MOBS.md`):
 - How much raw beef, raw pork and raw chicken the cow, the pig and the chicken drop, how much wool a sheep gives, killed or with scissors, and how much raw mutton a killed sheep drops.
 - How many fish items a killed fish creature drops.
 - How many of the creatures that appear in the wild are young.
-- The light level below which hostile creatures, the archer included, appear (`specification/MOBS.md`, `specification/BLOCKS.md`).
 - How long a sheep's wool takes to grow back after it is taken with scissors.
 - How often a chicken lays an egg.
 - How long a young creature takes to grow up.
@@ -449,6 +499,46 @@ Maximum health in points (`specification/MOBS.md`, `specification/TOOLS-AND-WEAP
 | Murkling | open | open; our own creature, the operator sets it |
 | Archer | open | open |
 | Fish | open | open |
+
+## Creatures: appearing and vanishing
+
+`specification/MOBS.md` (Where and when creatures appear, Where creatures vanish), `specification/BLOCKS.md` (Light), `specification/DIFFICULTY.md`. Distances are in blocks. Not powers of two, because they follow the reference game one to one.
+
+Hostile creatures appear:
+- Only where the light level is 7 or less. The light level of the place is the higher of its light from the sky and its light from blocks, and its light from blocks must be 0. Status: reference.
+- Only on top of a solid full block with a full top: not on glass, leaves or any other block that does not fill its whole square. Status: reference.
+- Never within 24 blocks of any player. Status: reference.
+- Only within 128 blocks of a player. Status: reference.
+- Never on peaceful (`specification/DIFFICULTY.md`). Status: operator.
+
+Hostile creatures vanish:
+- Far away: a hostile creature more than 128 blocks from every player vanishes at once. Status: reference.
+- Left alone: a hostile creature with no player within 32 blocks for more than 30 seconds may vanish, with a chance of 1 in 800 at every tick (about 2.5 percent each second). Status: reference.
+- Daylight: hostile creatures in daylight in the open fade one after another, with some randomness (`specification/MOBS.md`). The timing is open (Creatures). Status: operator.
+
+## Creatures: sizes
+
+Width and height of each creature and of the player, in blocks; one block is one metre (Blocks: shapes). The width is the same in both directions across the ground. Not powers of two, because they follow the reference game one to one.
+
+| Creature | Width | Height | Young: width | Young: height | Status |
+|---|---|---|---|---|---|
+| Cow | 0.9 | 1.4 | 0.45 | 0.7 | reference |
+| Pig | 0.9 | 0.9 | 0.45 | 0.45 | reference |
+| Sheep | 0.9 | 1.3 | 0.45 | 0.65 | reference |
+| Chicken | 0.4 | 0.7 | 0.3 | 0.4 | reference |
+| Wolf | 0.6 | 0.85 | none | none | reference; the MVP has no young wolves |
+| Archer | 0.6 | 1.99 | none | none | reference |
+| Gloomer | open | open | none | none | open; our own creature, the operator sets it |
+| Murkling | open | open | none | none | open; our own creature, the operator sets it |
+| Fish | open | open | open | open | open |
+
+The player:
+
+| Pose | Width | Height | Status |
+|---|---|---|---|
+| Standing | 0.6 | 1.8 | reference |
+| Ducking | 0.6 | 1.5 | reference |
+| Swimming | 0.6 | 0.6 | reference |
 
 ## Fishing
 
