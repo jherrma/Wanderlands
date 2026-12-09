@@ -1,12 +1,13 @@
 # Wanderlands
 
-Wanderlands is a voxel sandbox game. Explore, gather, build and craft in a world made of blocks, alone or with others. It rebuilds the core mechanics of a well-known block game from scratch and adds original features, with ideas from the author's earlier game, Meowlands.
+Wanderlands is a voxel sandbox game. Explore, gather, build and craft in a world made of blocks, alone. It rebuilds the core mechanics of a well-known block game from scratch and adds original features, with ideas from the author's earlier game, Meowlands.
 
-The game is built with Bevy (Rust) and targets Windows, macOS, Linux and the web. Every release includes a client and a server that anyone can self-host.
+The game is built with Bevy (Rust) and targets Windows, macOS, Linux and the web. The first goal is a Minecraft-like MVP: world generation, biomes, the player, simple recipes and the workbench, and basic resources. Every other feature is a proposal in `proposals/` until the operator approves it.
 
 ## Where to read
 
 - [`specification/SPECIFICATION.md`](specification/SPECIFICATION.md): what the game and its releases must be, as goal states. Start here.
+- [`proposals/README.md`](proposals/README.md): features outside the MVP, refined before they move into the specification.
 - [`AGENTS.md`](AGENTS.md): the rules for everyone who works on the project, human or AI agent.
 - [`WORK.md`](WORK.md): the ranked work list, grouped into lanes that can run in parallel.
 - [`CLAIMS.md`](CLAIMS.md): who is working on which item. Claim an item before you start it.

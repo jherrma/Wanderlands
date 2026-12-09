@@ -1,118 +1,101 @@
 # Items
 
-This file states what items are for and how they behave. The list of items and their numbers are data in `GAME-SPEC.md`, which the operator writes.
+This file states what items are for and which items the MVP has. It is part of the MVP (`SPECIFICATION.md`). Numbers are data in `GAME-SPEC.md`, which the operator writes.
 
 ## What an item is
 
 - An item is anything a player can carry in their inventory: blocks to place, materials, tools, weapons and food.
 - Every item has a name of our own or a plain word (`ORIGINALITY.md`), an icon, and a purpose the player can find out.
-- Items come from breaking blocks, from creatures, from crafting and smelting (`RECIPES.md`), and from the world.
+- Items come from breaking blocks, from crafting (`RECIPES.md`) and from creatures that die (`MOBS.md`).
 
 ## Inventory and stacking
 
-- Each player has an inventory with a limited number of slots, and a hotbar for the items they use most.
-- Items of the same kind and the same state share one slot, up to a limit for that kind of item.
-- Items that carry their own state, such as a worn tool, do not stack.
-- A player can drop items, and anyone nearby can pick them up.
-- When the inventory is full, a picked-up item stays where it is. No item is ever lost without the player seeing why.
-- In creative mode the inventory is unlimited (`GAME-MODES.md`).
+- In survival mode the player has an inventory with a limited number of slots (creative mode is the exception: `GAME-MODES.md`). It is a hotbar of the items the player uses most, and a grid of further slots.
+- The player chooses which hotbar slot is in hand.
+- Items of the same kind share one slot, up to a limit for that kind of item. The limits are data in `GAME-SPEC.md`.
+- Breaking a block makes its drop appear as an item the player can pick up by walking to it.
 
-## Tools and weapons
+## Tools
 
 - The right tool breaks a block faster than the hand or the wrong tool.
-- Some blocks give their drop only when broken with a suitable tool (`BLOCKS.md`).
-- Tools made of better materials work faster and last longer.
-- Tools wear out with use and break when they are worn out.
-- Weapons deal more damage to creatures than the hand or other items.
+- Some blocks give their drop only when broken with a suitable tool (`BLOCKS.md`): stone and the ores need a pickaxe, and the better ores need a pickaxe of a better material (see the tool tiers below).
+- Tools made of better materials work faster and reach harder blocks.
+- Tool speeds are data in `GAME-SPEC.md`.
 
-## Food and hunger
+## The MVP items
 
-- Eating food fills the player's hunger (`PLAYER.md`).
-- Some food fills more hunger than other food. Cooked food is better than raw food of the same kind.
-- Eating takes a short moment and can be stopped.
-- A player whose hunger is full cannot eat ordinary food.
+These are goals; the full list and every number are data in `GAME-SPEC.md`.
 
-## Data
+### Materials
 
-- Stack limits, tool speeds and wear, weapon damage and how much hunger each food fills are numbers in `GAME-SPEC.md`.
+- **Logs and planks, one kind per tree type.** The wood log and planks of the oak-style tree, and the birch, beech and pine logs and planks (`BLOCKS.md`). Logs come from trees; planks are crafted from a log and are of the same tree type as the log. Planks of different tree types are separate items: they look different and do not share a slot, but every recipe that asks for planks accepts the planks of any tree type (`RECIPES.md`).
+- **Sticks.** Crafted from planks. Sticks are one item for every tree type: sticks from birch planks and sticks from pine planks are the same item and share a slot.
+- **Coal.** From coal ore. A fuel for the furnace and a crafting material, used for torches.
+- **Charcoal.** Made by burning a log of any tree type in the furnace (`RECIPES.md`). origin: reference. It does what coal does: it is a fuel for the furnace and a crafting material for torches. Coal and charcoal are separate items.
+- **Raw copper, raw iron and raw gold.** From their ores. Each is smelted into an ingot of its metal in the furnace (`RECIPES.md`).
+- **Copper ingot, iron ingot and gold ingot.** The metal materials that metal tools are crafted from. Made in the furnace.
+- **Diamond.** A rare gem from diamond ore. Diamond tools are crafted from it directly.
+- **Saplings, one kind per tree type.** From the leaves of their tree type; planted to grow a tree of that type.
+- **Block items.** Every placeable block of `BLOCKS.md` is also an item, torches, rubble, the leaves and logs of every tree type, the workbench and the furnace included.
+- **Furnace.** The item of the furnace block (`BLOCKS.md`), crafted from rubble at the workbench (`RECIPES.md`). Placed, it is the station that smelts ore and burns wood to charcoal.
+- **Torch.** The item of the torch block. Placed, it is a light source. Held in hand, it lights the blocks around the player (`PLAYER.md`).
 
-Extra crops and festival items are part of the first release, in addition to the base farming above.
+### Food
+
+- **Apple.** Sometimes given by breaking leaves (`BLOCKS.md`). The player eats it to fill the hunger bar (`FOOD-AND-HUNGER.md`). It is not crafted.
+- **Meat.** Dropped by the friendly creatures, the deer and the hare, when they die (`MOBS.md`). The player eats it as it is, because the MVP has no cooking (`FOOD-AND-HUNGER.md`). It is not crafted.
+- These are the two foods of the MVP.
+
+### Basic tools
+
+The MVP has three kinds of tool, each in six materials: wood, stone, copper, iron, gold and diamond. That is eighteen tools. There is no hoe, because the MVP has no crops.
+
+- **Pickaxe.** Breaks stone, rubble, ore and the furnace faster. Without a pickaxe, stone and ore give nothing.
+- **Shovel.** Breaks dirt, grass block, sand and gravel faster.
+- **Axe.** Breaks the logs and planks of every tree type, and the workbench, faster.
+
+Wood tools and the wood sword are one material, "wood", whatever tree type their planks came from (see the open questions).
+
+Using a tool on blocks it is not made for works like the hand.
+
+### Weapons
+
+- **Sword.** The one weapon of the MVP, in the same six materials as the tools: wood, stone, copper, iron, gold and diamond. That is six swords. A sword hurts creatures more than the hand or any tool. Used on blocks, it works like the hand. How swords hurt, their tiers and the damage rule are in `TOOLS-AND-WEAPONS.md`.
+
+### Tool tiers
+
+A material sets two things: how fast its tools work, and which ores its pickaxe can break. The tiers are goals; exact speeds are data in `GAME-SPEC.md`.
+
+- **Speed.** From slowest to fastest: wood, stone, copper, iron, diamond. Gold is the fastest of all in speed but reaches least far (see below).
+- **Reach.**
+  - Hand and wood pickaxe: stone, rubble and coal ore.
+  - Stone and copper pickaxe: also copper ore and iron ore.
+  - Iron and diamond pickaxe: also gold ore and diamond ore.
+  - Gold pickaxe: only what the wood pickaxe reaches.
+- So the player progresses in order: wood, then stone for copper and iron, then iron for gold and diamond.
+- Shovel and axe of every material break their blocks; a better material only makes them faster.
+
+## Not in the MVP
+
+Armour is in `proposals/ARMOUR.md`. Wear of tools and weapons is undecided (`TOOLS-AND-WEAPONS.md`). Cooking, cooked food, crops, soil, the carry sack, glider, diving gear and other Meowlands-derived items are in `proposals/FOOD-AND-MEOWLANDS-FEATURES.md`.
 
 ## Open questions
 
-- Is farming, planting and harvesting crops, part of the first release? (Answered in the affirmative above; confirm the base farming is complete.)
-- What should the dropped membrane of a flying night creature be used for? (Deferred: no use is decided yet.)
+- Do tools and swords wear out in the MVP, or do they last forever? (`TOOLS-AND-WEAPONS.md`)
+- Are wood tools and the wood sword split by tree type (a birch pickaxe, a pine pickaxe and so on), or is "wood" one material whatever the planks? This file keeps one material, "wood"; the operator decides.
+- Does a gold pickaxe mine diamond ore? This file says no (gold is fast but soft). The operator confirms.
+- Is the copper tier the same as the stone tier in reach, or does copper sit between stone and iron?
+- Do diamond tools exist in the MVP, or only down to iron?
+- What does the player do with the items when the inventory is full? The former proposal on tool wear and weapons suggested that a picked-up item then stays where it lies, and that no item is ever lost without the player seeing why. The operator decides.
+- Can the player drop items from the inventory for anyone nearby to pick up? (Suggested by the same former proposal.)
+- What happens to the player's items on death? (`PLAYER.md`)
+- Should planks of different tree types stack together as one item, instead of being separate items as this file says?
 
 ## Sources
 
-- Operator brief, 2026-12-09 (items and hunger as part of the core mechanics).
+- Operator brief, 2026-12-09, and the MVP decision of the operator (basic tools to mine the ores).
+- Operator decision, 2026-12-09: creatures, and tools and weapons, are part of the MVP (the sword and meat added here).
+- Operator decision, 2026-12-09: birch, beech and pine are in the MVP, each with its own log, planks, sapling and leaves; wood tools stay one material, "wood", by default.
+- Operator decision, 2026-12-09: a furnace is in the MVP; smelting ore into ingots and burning wood into charcoal are in the MVP; charcoal is a fuel and a torch ingredient.
+- The former proposal `proposals/TOOLS-AND-WEAPONS.md` (removed; its inventory goals are carried here as open questions).
 - Spec writer's own design, inspired by the reference game; no reference material was read or copied.
-
-## From Meowlands
-
-origin: meowlands
-
-These item kinds are restated from the operator's earlier game in our own words. Names are working names; none is final until it is recorded in `FEATURE-NAMES.md`. Quantities (food values, wear, stack sizes, slot counts, times) are numbers in `GAME-SPEC.md`.
-
-Note on what exists above: "Food and hunger" already says that cooked food is better than raw food. The cooking items below add steps between raw and cooked, and a freshness effect. Meowlands has a related idea for tools and weapons, but its kinds are reference-derived and are not added here.
-
-### Cooking tools
-
-- **Chopping knife.** Used by hand on a chopping board to cut ingredients. Crafted from metal and a stick. It wears out with each cut and breaks when worn out. The server decides the cut and the wear.
-- **Skillet.** A pan the player puts into the top of a cooking stove to fry. Crafted from metal. It does not wear out. The server decides which cooking it allows (`RECIPES.md`).
-- **Cooking pot.** A pot the player puts into the top of a cooking stove to boil. Crafted from metal. The server decides which cooking it allows.
-
-### Prepared ingredients and made food
-
-- **Flour, dough, butter, cheese, sliced bread, chopped vegetables, cooked rice, a cooking sauce.** Ingredients the player makes from raw produce at the stations in `BLOCKS.md` or by hand. They are food on their own, with a low value, and are mainly inputs for meals.
-- **Meals.** Sandwiches, salads, soups, stews, bowls, pies, cakes and similar dishes. The more steps a dish takes, the more hunger it fills. The player obtains meals by crafting and by cooking at a station. The server decides the result.
-- **Rule for all made food:** made food never counts as a raw ingredient of other dishes. A dish cannot be turned into an ingredient, and chopped food cannot be chopped again.
-
-### Food freshness and preserving
-
-- **Freshness.** Food in an inventory or a container slowly loses food value over game time, in visible steps from fresh to old. It never becomes inedible, never disappears and never turns into another item. When two stacks of different age join, the result has the fair average age. The server keeps the age; every player sees the same freshness.
-- **Where food is kept changes how fast it ages.** Cold storage and cool, dark places slow it down; warm places do not (`BLOCKS.md`).
-- **Dried fruit.** Fruit dried at a smelting station (`RECIPES.md`). It keeps better than fresh fruit.
-
-### Crops and farm produce
-
-- **More crops.** Vegetables, grains and fruits that the player plants and harvests: for example tomato, onion, rice, corn, cabbage, chili, strawberry and garlic. A crop is harvested for food and for seeds. Some crops need water next to them to grow. This depends on the open question about farming below.
-- **Creature produce.** Milk, eggs, raw and cooked ham, and hide from farm animals. Hide is crafted into a cloth block. The server decides drops.
-
-### Soil
-
-- **Compost.** Made in a compost bin from plant matter and food scraps (`BLOCKS.md`). It is the input for enriched soil and fertilizer.
-- **Fertilizer.** The player uses it on a crop to help it grow. Crafted from compost and bone.
-- **Compost boosters.** Soil worms (found when digging soil), animal manure (dropped by farm animals) and a crafted booster. Each kind speeds up one batch of compost once, and the total speed-up has an upper limit.
-
-### Carrying more: sack and add-ons
-
-- **Carry sack.** A container the player wears or carries in the inventory and opens from anywhere. It has its own slots, can be dyed, and can be placed in the world as a block that keeps its contents. It cannot hold another carry sack. When the sack is picked up again, the contents stay inside.
-- **Sack tiers.** Better materials make the sack bigger, one step at a time. Upgrading and dyeing keep the contents (`RECIPES.md`).
-- **Sack add-ons.** Small patches fitted to a sack: one sends picked-up items into the sack (optionally only matching kinds), one pulls nearby items in, one feeds the player a snack when hungry. The server decides where each picked-up item goes.
-
-### Travel gear
-
-- **Glider.** Worn or held, lets the player glide down from a height. Two grades: a basic one made from cloth and sticks, and a better one made by upgrading the basic one. The server decides speed and fall damage.
-- **Diving gear.** A helmet with a visor and an air tank that together let the player stay under water longer. The server decides the air supply.
-
-### Creature drops
-
-- **Monster scraps.** A poor food dropped by a night creature, made better by cooking.
-- **Lucky tokens.** Dropped by a thieving creature; several of them can be crafted into a gold ingot.
-- **Membrane.** Dropped by a flying night creature; a crafting material whose use is not yet decided (open question).
-
-### Finds from structures and the sea
-
-- **Sea treasures.** A pearl-like gem and sea glass found in wrecks and shallows. They are crafted into a bright lamp block and a decorative glass block (`BLOCKS.md`).
-- **Cold-creature parts.** A fang and a fur dropped by lair guardians. The fang is the core of a self-cooling food cabinet (`BLOCKS.md`); the fur and a claw give a weapon and a cooked food.
-
-### Festival items
-
-- **Festival goods.** On festival days the world offers one-use celebration items (for example rockets and a confetti popper), worn festive headwear, gift envelopes and seasonal sweets. They are obtained from villagers or from the festival itself. The server decides the festival date from the world calendar. This depends on the open question about festivals below.
-
-### Tool for shaping blocks
-
-- **Shaping chisel.** The player uses it on a block to open a small screen listing decorative variants of that block, and picks one. It wears out. See `BLOCKS.md`.
-
-Sources: Meowlands paths read: README.md; ARCHITECTURE.md (searched); docs/kitchen.md, docs/pantry.md, docs/compost.md, docs/storage.md, docs/travel.md, docs/villages.md, docs/hostile.md, docs/structures.md, docs/festivals.md, docs/decor.md; src/items/defs/ (all files, display names and comments); src/items/recipeDefs/ (kitchen, compost, pantry, storage, travel, combat, villages, farming). Restated in our own words; no code, data, assets or names reused.

@@ -1,5 +1,9 @@
 # Accounts
 
+Status: proposal, not in the MVP. Refine here before it moves into `specification/`; it moves only after the operator approves it.
+
+Depends on (MVP feature): the player and the world (WORLD.md, PLAYER.md); needs multiplayer (MULTIPLAYER.md in this directory) to matter.
+
 This file states the goal for login and accounts.
 
 ## Goals

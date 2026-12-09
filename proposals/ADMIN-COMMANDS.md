@@ -1,5 +1,9 @@
 # Admin commands
 
+Status: proposal, not in the MVP. Refine here before it moves into `specification/`; it moves only after the operator approves it.
+
+Depends on (MVP feature): the player (PLAYER.md); meaningful with MULTIPLAYER.md in this directory.
+
 This file states which commands count as admin commands and who may use them.
 
 ## Goals

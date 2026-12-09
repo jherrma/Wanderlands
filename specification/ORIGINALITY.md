@@ -14,6 +14,10 @@ This file states the originality goal for everything the player sees and hears.
 - Meowlands, the operator's earlier voxel game, is an inspiration for game mechanics only.
 - Ideas from Meowlands are restated in our own words. Nothing of Meowlands itself is reused: no code, data, art, sound, text or names.
 
+## Open questions
+
+- None open in this section.
+
 ## Sources
 
 - The former root specification file, agreed by the operator on 2026-12-09 (section Originality).

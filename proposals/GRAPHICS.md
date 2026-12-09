@@ -1,5 +1,9 @@
 # Graphics
 
+Status: proposal, not in the MVP. Refine here before it moves into `specification/`; it moves only after the operator approves it.
+
+Depends on (MVP feature): the world and its blocks (WORLD.md, BLOCKS.md) and PLATFORMS.md.
+
 This file states how the game must look and run across very different computers, and which graphics settings the player gets.
 
 ## Scale
