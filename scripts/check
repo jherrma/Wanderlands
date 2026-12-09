@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# The one check command for Wanderlands (WORK.md TST-01): runs every check
+# listed in AGENTS.md, "## This repository", from the repository root.
+#
+#   scripts/check
+#
+# Each check is named by its command as AGENTS.md lists it. Checks run in that
+# order and stop at the first failure, which is named. At the end every check
+# is listed as passed, FAILED, skipped (with the reason) or not run. A skipped
+# or not-run check is never reported as passed.
+#
+# Builds follow README.md, Building: Linux, Windows and macOS each build on that
+# platform with `cargo build --release`, so only the host's build runs and the
+# other two are skipped; the web build `scripts/build/web.sh` runs on any of the
+# three. A missing tool (cargo-deny, the wasm-bindgen CLI) fails its check.
+set -uo pipefail
+
+cd "$(dirname "$0")/.."
+
+case "$(uname -s)" in
+    Linux*) host=Linux ;;
+    Darwin*) host=macOS ;;
+    MINGW* | MSYS* | CYGWIN*) host=Windows ;;
+    *) host="" ;;
+esac
+
+# platform|command. An empty platform runs on every host; "web" runs on
+# Linux, Windows or macOS.
+checks=(
+    "|cargo fmt --check"
+    "|cargo clippy --all-targets -- -D warnings"
+    "|cargo test"
+    "|cargo deny check licenses"
+    "Linux|cargo build --release"
+    "Windows|cargo build --release"
+    "macOS|cargo build --release"
+    "web|scripts/build/web.sh"
+)
+
+results=()
+failed=""
+
+for entry in "${checks[@]}"; do
+    platform=${entry%%|*}
+    cmd=${entry#*|}
+    if [ -z "$platform" ]; then
+        name="$cmd"
+    else
+        name="$cmd ($platform)"
+    fi
+
+    if [ -n "$failed" ]; then
+        results+=("not run  $name (stopped after: $failed)")
+        continue
+    fi
+
+    if [ -z "$host" ] && [ -n "$platform" ]; then
+        results+=("skipped  $name (builds on Linux, Windows or macOS; this host is $(uname -s))")
+        continue
+    fi
+    if [ -n "$platform" ] && [ "$platform" != web ] && [ "$platform" != "$host" ]; then
+        results+=("skipped  $name (builds only on $platform; this host is $host)")
+        continue
+    fi
+
+    echo "==> $name"
+    if bash -c "$cmd"; then
+        results+=("passed   $name")
+    else
+        results+=("FAILED   $name")
+        failed=$name
+    fi
+done
+
+echo
+echo "Check summary:"
+for line in "${results[@]}"; do
+    echo "  $line"
+done
+
+if [ -n "$failed" ]; then
+    echo "Check failed: $failed" >&2
+    exit 1
+fi
+echo "Every check that ran passed; skipped checks did not run and did not pass."
