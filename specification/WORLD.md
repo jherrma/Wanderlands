@@ -67,3 +67,4 @@ Day and night are part of the MVP.
 
 - Must a world saved by an older game version load in a newer one, and if so, how far back?
 - How far from the player is the world made? (A number for `GAME-SPEC.md`.)
+- Does the world put obsidian anywhere when it is made, and if so where and how much (`BLOCKS.md`, Obsidian)? No rule places it yet.

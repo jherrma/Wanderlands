@@ -9,6 +9,7 @@ The tools themselves, what each one breaks and the tool tiers are in `ITEMS.md`.
 These are goals; the full list and every number are data in `GAME-SPEC.md`.
 
 - **Tools.** The pickaxe, the shovel, the axe and the hoe, each in six materials: wood, stone, copper, iron, gold and diamond (`ITEMS.md`). Tools are for breaking blocks; the hoe is for working soil. Besides these, the scissors, made in iron only, take wool from a sheep without killing it, and the fishing rod catches fish (`ITEMS.md`).
+- **Pickaxe tiers.** A pickaxe of a better material gives the drop of harder blocks (`ITEMS.md`, Tool tiers). The diamond pickaxe is the only tool that mines obsidian: broken with it, obsidian drops itself. The hand and every other tool, the other pickaxes included, break obsidian with no drop (`BLOCKS.md`, Breaking rules).
 - **Sword.** The one weapon of the MVP, in the same six materials. That is six swords. A sword is for hitting creatures. origin: reference (a crafted hand weapon in material tiers).
 - A sword used on blocks works like the hand. Every tool hurts a creature it hits, by its kind and material (see How much a hit deals). The axe hurts creatures too. The hoe hurts creatures like the other tools; it is not a weapon.
 - Tools and weapons are carried in the inventory and used from the hotbar like any item (`ITEMS.md`). A player switches between them by choosing the hotbar slot.

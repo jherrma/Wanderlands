@@ -29,8 +29,8 @@ This file states what items are for and which items the MVP has. It is part of t
 ## Tools
 
 - The right tool breaks a block faster than the hand or the wrong tool.
-- Some blocks give their drop only when broken with a suitable tool (`BLOCKS.md`): stone and the ores need a pickaxe, and gold ore and diamond ore need a pickaxe of a better material (see the tool tiers below). By hand, stone and ores give nothing.
-- Which tool class is faster on which block kind: the pickaxe on stone, cobblestone, ore and the furnace; the axe on logs, planks and the workbench; the shovel on dirt, grass block, sand and gravel. Each of these tools breaks its blocks faster than the hand. Every other block, such as leaves, takes the same time with every tool. The hoe makes no block break faster.
+- Some blocks give their drop only when broken with a suitable tool (`BLOCKS.md`): stone and the ores need a pickaxe, gold ore and diamond ore need a pickaxe of a better material, and obsidian gives its drop only to the diamond pickaxe (see the tool tiers below). By hand, stone, ores and obsidian give nothing.
+- Which tool class is faster on which block kind: the pickaxe on stone, cobblestone, ore, obsidian and the furnace; the axe on logs, planks and the workbench; the shovel on dirt, grass block, sand and gravel. Each of these tools breaks its blocks faster than the hand. Every other block, such as leaves, takes the same time with every tool. The hoe makes no block break faster.
 - Tools made of better materials work faster and reach harder blocks.
 - Tool speeds are data in `GAME-SPEC.md`.
 - Tools and swords wear out with use and cannot be repaired (`TOOLS-AND-WEAPONS.md`). The fishing rod is the exception: it does not wear out.
@@ -57,7 +57,8 @@ These are goals; the full list and every number are data in `GAME-SPEC.md`.
 - **Wool.** Dropped by a sheep that is killed, and taken from a living sheep with scissors; it grows back on the sheep (`MOBS.md`). origin: reference. A crafting material, used for the bed (`RECIPES.md`). It burns as fuel in the furnace (`RECIPES.md`). Wool is white: one colour only, for now.
 - **Dough.** Made from wheat and a bucket of water at the workbench (`RECIPES.md`). Baked in the furnace, it becomes bread.
 - **Arrow.** origin: reference. An item. The archer, a hostile creature, shoots arrows at the player; an arrow that hits the player hurts them (`MOBS.md`, `TOOLS-AND-WEAPONS.md`). An arrow that the archer shot stays in the world where it comes to rest (an arrow that misses sticks in the block it hit), and the player can pick it up, like any item, and carry it in the inventory. An arrow that is not picked up disappears after some time, and arrows lying in the world are not saved with it (`MOBS.md`). The player has no bow in the MVP (an open question in `TOOLS-AND-WEAPONS.md`).
-- **Block items.** Every placeable block of `BLOCKS.md` is also an item, torches, cobblestone, flowers (a broken flower drops itself), the leaves and logs of every tree type, the workbench, the furnace, the bed, the fence, the fence gate, wooden stairs, stone stairs, the glass block and the glass pane included.
+- **Block items.** Every placeable block of `BLOCKS.md` is also an item, torches, cobblestone, flowers (a broken flower drops itself), the leaves and logs of every tree type, the workbench, the furnace, the bed, the fence, the fence gate, wooden stairs, stone stairs, the glass block, the glass pane and obsidian included.
+- **Obsidian.** The item of the obsidian block (`BLOCKS.md`). It comes from obsidian broken with a diamond pickaxe; no recipe makes it. It does not burn as fuel.
 - **Wooden stairs and stone stairs.** The items of the stairs blocks, named like the blocks (`BLOCKS.md`). Wooden stairs are crafted from planks and stone stairs from cobblestone, at the workbench (`RECIPES.md`). Each tree type has its own wooden stairs, made from its own planks; like planks, wooden stairs are one item kind with a tree-type state, and the wooden stairs of different tree types each look different and do not stack together. Wooden stairs burn as fuel in the furnace (`RECIPES.md`).
 - **Bed.** The item of the bed block (`BLOCKS.md`), crafted from planks and wool at the workbench (`RECIPES.md`). Placed and used, it sets the player's spawn point (`PLAYER.md`). It burns as fuel in the furnace (`RECIPES.md`).
 - **Fence.** origin: reference. The item of the fence block (`BLOCKS.md`), crafted from sticks and planks at the workbench (`RECIPES.md`). Placed, it is a barrier that neither the player nor any creature can jump over (`BLOCKS.md`, `MOBS.md`). A fence joins only to the solid blocks next to it: other fences, other solid blocks and walls, not doors or chests (`BLOCKS.md`). There is one fence item, whatever the tree type of its planks. It burns as fuel in the furnace (`RECIPES.md`).
@@ -90,7 +91,7 @@ The foods of the MVP are raw and cooked beef, pork, chicken and mutton, fish and
 
 The MVP has four kinds of tool, each in six materials: wood, stone, copper, iron, gold and diamond. That is twenty-four tools.
 
-- **Pickaxe.** Breaks stone, cobblestone, ore and the furnace faster. Without a pickaxe, stone, cobblestone and ore give nothing.
+- **Pickaxe.** Breaks stone, cobblestone, ore, obsidian and the furnace faster. Without a pickaxe, stone, cobblestone and ore give nothing. Obsidian gives its drop only to the diamond pickaxe.
 - **Shovel.** Breaks dirt, grass block, sand and gravel faster.
 - **Axe.** Breaks the logs and planks of every tree type, and the workbench, faster. It also hurts creatures (`TOOLS-AND-WEAPONS.md`).
 - **Hoe.** Turns dirt or a grass block into tilled dirt, on which crops are planted (`BLOCKS.md`). origin: reference (a tool that works soil). On other blocks it works like the hand. It hurts creatures like the other tools; it is not a weapon (`TOOLS-AND-WEAPONS.md`).
@@ -118,15 +119,15 @@ A material sets two things: how fast its tools work, and which ores its pickaxe 
 
 - **Speed.** From slowest to fastest: wood, then stone and copper (copper is as fast as stone), then iron, then diamond. Gold is the fastest of all. For the pickaxe, the axe and the shovel, each material breaks its blocks faster than the material below it: stone faster than wood, iron faster than stone, diamond faster than iron (`BLOCKS.md`, Breaking rules).
 - **Reach** (which blocks give their drop to a pickaxe; the hand is listed for comparison):
-  - Hand: no stone, cobblestone or ore drop. It breaks them very slowly and gives nothing.
-  - Wood pickaxe: stone, cobblestone, coal ore, copper ore and iron ore. Not gold ore or diamond ore.
+  - Hand: no stone, cobblestone, ore or obsidian drop. It breaks them very slowly and gives nothing.
+  - Wood pickaxe: stone, cobblestone, coal ore, copper ore and iron ore. Not gold ore, diamond ore or obsidian.
   - Stone pickaxe: the same as the wood pickaxe.
   - Copper pickaxe: the same as the stone pickaxe. Copper is at the level of stone.
-  - Iron pickaxe: every ore, gold ore and diamond ore included.
+  - Iron pickaxe: every ore, gold ore and diamond ore included. Not obsidian.
   - Gold pickaxe: the same as the iron pickaxe.
-  - Diamond pickaxe: the same as the iron pickaxe.
+  - Diamond pickaxe: every ore, and obsidian. The diamond pickaxe is the only tool that gives the drop of obsidian.
 - A pickaxe too weak for a block breaks it in the time that its material has in `GAME-SPEC.md` (Breaking times), with no drop.
-- So the player progresses in order: wood, then stone or copper, then iron for gold ore and diamond ore.
+- So the player progresses in order: wood, then stone or copper, then iron for gold ore and diamond ore, then diamond for obsidian.
 - Shovel, axe and hoe of every material do their work; a better material only makes the shovel and the axe faster.
 
 ## Not in the MVP

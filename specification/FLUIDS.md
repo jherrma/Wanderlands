@@ -67,7 +67,8 @@ This file states which fluids the MVP has, how they spread and stop, and how the
 - Lava is a fluid. Like water, it comes as still lava and flowing lava.
 - The player cannot break lava, with the hand or with any tool (`BLOCKS.md`).
 - Lava gives light, still and flowing alike (`BLOCKS.md`, Light).
-- **Lava and water.** Where lava touches water, the result is stone. When flowing lava meets water, from the side, from above or from below, the water turns into stone. What happens where water touches still lava is an open question below.
+- **Lava and water.** When flowing lava meets water, from the side, from above or from below, the water turns into stone. Where water, still or flowing, touches still lava on the lava's top or on one of its sides, that still lava turns into obsidian (`BLOCKS.md`, Obsidian). Flowing lava never turns into obsidian.
+- **Lava and obsidian.** Water and lava never flow into or through obsidian, and lava never changes or destroys it (`BLOCKS.md`, Obsidian).
 - **Lava and fire.** Lava starts fires: an empty place near lava that touches a flammable block can catch fire, and the fire then spreads to the flammable blocks around it (`FIRE.md`). Still lava and flowing lava both do this. How near the lava must be is in `GAME-SPEC.md` (Fire).
 - **Lava and glass.** Lava never flows into or through a glass block or a glass pane, and never changes, destroys or sets alight either one (`FIRE.md`). A pane holds water only, never lava.
 - **Lava and items.** An item lying in lava is destroyed.
@@ -81,7 +82,7 @@ This file states which fluids the MVP has, how they spread and stop, and how the
 ## Open questions
 
 - Where is lava found, how does it spread compared with water, and how does it hurt the player?
-- What happens where water touches still lava? The MVP has no block for this case yet.- Can the player make new still water, for example when flowing water is fed from two sides, or with a container such as a bucket? Without this, the still water of the world can only shrink.
+- Can the player make new still water, for example when flowing water is fed from two sides, or with a container such as a bucket? Without this, the still water of the world can only shrink.
 - Does flowing water wash away passable blocks that are not replaceable, such as a sapling or a torch, and do they drop as items? (For the torch, see also the open question in `BLOCKS.md`.)
 - Does a grass plant removed by water drop anything?
 - When water can spread to several sides, does it prefer the side that leads soonest to a way down, or does it spread evenly?

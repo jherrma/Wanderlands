@@ -20,7 +20,7 @@ The specification is limited to a Minecraft-like MVP. The MVP contains exactly:
 - The player and the basic player mechanics: movement, breaking and placing blocks, health.
 - Game modes: survival and creative (flight, an unlimited inventory, no damage, no hunger, instant breaking).
 - Difficulty: peaceful, easy, medium and hard, changeable in the settings.
-- Fluids and falling blocks: water that flows and spreads, lava that turns water into stone and starts fires, and sand and gravel that fall.
+- Fluids and falling blocks: water that flows and spreads, lava that turns water into stone, turns into obsidian where water touches still lava, and starts fires, and sand and gravel that fall.
 - Fire: a block that burns wooden blocks, spreads to them, hurts the player and creatures and goes out (`FIRE.md`).
 - Food and hunger: a hunger bar, eating, raw beef, pork, chicken and mutton hunted from creatures and cooked in the furnace, fish caught with a fishing rod and cooked in the furnace (raw pork, raw chicken, raw mutton and raw fish can poison, but poisoning cannot kill), eggs boiled in the furnace, potatoes, eaten raw or baked in the furnace, carrots, and bread made from wheat.
 - Creatures: friendly animals (cow, pig, sheep and chicken, and one fish creature of the sea, which is not the fish caught with a fishing rod), bred with wheat or wheat seeds, with young that grow up; the wolf, a neutral creature tamed with bones that follows, defends and sits; and hostile creatures that appear where the light level is low and drop bones, among them the archer, which shoots arrows and drops string.
