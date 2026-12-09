@@ -20,5 +20,12 @@ unwrap_used = "deny"
 expect_used = "deny"
 panic = "deny"
 
+# Size-optimised profile for the web (wasm) build; scripts/build/web.sh uses it.
+[profile.wasm-release]
+inherits = "release"
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+
 [profile.dev.package."*"]
 opt-level = 1
