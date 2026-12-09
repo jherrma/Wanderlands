@@ -1,12 +1,12 @@
 # Biomes
 
-This file states what biomes are, how they are placed in the world, and what each one gives the player.
+This file states what biomes are, how they are placed in the world, and what each one gives the player. It is part of the MVP (`SPECIFICATION.md`). The MVP keeps the set of biomes small.
 
 ## What a biome is
 
-- A biome is a region of the world with its own character: the shape of its land, the blocks on its surface, its plants and trees, its weather, its creatures and its resources.
+- A biome is a region of the world with its own character: the shape of its land, the blocks on its surface, and its trees and plants.
 - A player can tell which biome they are in by looking around.
-- Every biome gives the player a reason to visit it: a material, a plant, a food, a creature or a view that is rare or missing elsewhere.
+- Every biome gives the player a reason to visit it: a material, a plant or a view that is rare or missing elsewhere.
 
 ## How biomes are placed
 
@@ -16,32 +16,37 @@ This file states what biomes are, how they are placed in the world, and what eac
 - Borders between biomes look natural. The land, plants and colours blend across a border instead of changing in a straight line.
 - Biomes are large enough to feel like places, and varied enough that a player who travels meets several kinds.
 
+## The MVP biomes
+
+The MVP has only the few biomes needed for the terrain in `WORLD.md`:
+
+- **Plains:** flat to gently rolling land with grass and a few trees.
+- **Forest:** land with many trees.
+- **Desert:** dry land with sand on the surface and few plants.
+- **Mountains:** high, steep land with bare stone on top.
+- **Ocean and beach:** water above the sea floor, and a sand shore where land meets it.
+
+The exact list, and what each one holds, are data in `GAME-SPEC.md`, which the operator writes. Weather, creatures and food are not part of the MVP; they are in `proposals/`.
+
 ## How biomes change with the world
 
-- Height changes a biome. High ground is colder than low ground, so mountain tops can hold snow while their feet do not.
-- Water shapes biomes. Seas, lakes, rivers and coasts have their own plants, creatures and surface blocks.
-- Underground, caves have their own character, which may differ from the biome above them.
-- After generation, biomes stay where they are. Only the players change the blocks in them.
-
-## What biomes give the player
-
-- **Terrain:** flat land, hills, mountains, valleys, coasts and water, each in the biomes that suit them.
-- **Plants:** each biome grows its own trees, grasses, flowers and crops. Some wood and plants are found only in some biomes.
-- **Weather:** wet biomes get rain, cold biomes get snow, and dry biomes stay dry.
-- **Creatures:** each biome has its own set of friendly creatures, and the hostile creatures that suit it (`MOBS.md`).
-- **Resources:** stone, ores, sand, clay and other materials appear more or less often by biome, so a player has a reason to travel.
+- Height changes a biome. High ground is bare stone in the mountains.
+- Water shapes biomes. Seas, lakes and coasts have their own surface blocks.
+- Underground, caves and ravines are the same in every biome (`WORLD.md`).
+- After generation, biomes stay where they are. Only the player changes the blocks in them.
 
 ## Names and data
 
-- Biome names are our own and are recorded in `FEATURE-NAMES.md` (`ORIGINALITY.md`). Plain words such as forest, desert or swamp may be used to describe a biome, but a biome's name is not taken from another game.
-- The list of biomes, and what each one holds, is data in `GAME-SPEC.md`, which the operator writes.
+- Biome names are our own and are recorded in `FEATURE-NAMES.md` (`ORIGINALITY.md`). Plain words such as forest, desert or plains may be used to describe a biome.
+- The list of biomes is data in `GAME-SPEC.md`, which the operator writes.
 
 ## Open questions
 
-- Does the first release have weather (rain and snow), or do biomes start without it?
-- Does the first release have biomes underground and in the sea, or only on land?
+- Is snow, with cold biomes, part of the MVP, or are all MVP biomes without snow?
+- Are rivers part of the MVP?
+- Does the first release have biomes underground and in the sea, or only on land? (Carried from the former file.)
 
 ## Sources
 
-- Operator brief, 2026-12-09 (biomes like those of the reference game, in our own words).
+- Operator brief, 2026-12-09 (biomes like those of the reference game, in our own words), and the MVP decision of the operator.
 - Spec writer's own design, inspired by the reference game; no reference material was read or copied.

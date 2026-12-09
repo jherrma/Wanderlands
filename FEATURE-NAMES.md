@@ -2,7 +2,41 @@
 
 Every user-visible name is recorded here before code lands (AGENTS.md rules 15 and 20). Plain words for real things are allowed. Names invented in Meowlands are not reused (rule 17), so they are listed under "To rename" until we choose our own.
 
-## Kitchen and food (origin: meowlands, plain words)
+## Terrain and resources (MVP, plain words)
+
+- dirt
+- grass block
+- grass
+- stone
+- sand
+- gravel
+- bedrock
+- water
+- coal ore
+- copper ore
+- iron ore
+- gold ore
+- diamond ore
+- wood log
+- leaves
+- sapling
+- oak-style tree (a description, not a name shown to the player)
+
+## Crafting and tools (MVP, plain words)
+
+- planks
+- stick
+- workbench
+- pickaxe
+- shovel
+- axe
+- coal
+- raw copper
+- raw iron
+- raw gold
+- diamond
+
+## Kitchen and food (origin: meowlands, plain words; not in the MVP, see proposals/)
 
 - chopping knife
 - skillet
@@ -18,14 +52,14 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - cool shelf
 - cupboard
 
-## Farming and soil (origin: meowlands, plain words)
+## Farming and soil (origin: meowlands, plain words; not in the MVP)
 
 - compost bin
 - enriched soil
 - enriched farmland
 - compost booster
 
-## Storage and travel (origin: meowlands, plain words)
+## Storage and travel (origin: meowlands, plain words; not in the MVP)
 
 - carry sack
 - sack add-ons

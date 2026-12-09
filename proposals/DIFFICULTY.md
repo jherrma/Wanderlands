@@ -1,5 +1,9 @@
 # Difficulty
 
+Status: proposal, not in the MVP. Refine here before it moves into `specification/`; it moves only after the operator approves it.
+
+Depends on (MVP feature): player health and hunger (PLAYER.md, FOOD-AND-HUNGER.md in this directory) and creatures (MOBS.md in this directory).
+
 This file states the difficulty levels and what each one changes.
 
 ## Levels

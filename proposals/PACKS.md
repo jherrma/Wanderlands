@@ -1,5 +1,9 @@
 # Asset packs
 
+Status: proposal, not in the MVP. Refine here before it moves into `specification/`; it moves only after the operator approves it.
+
+Depends on (MVP feature): blocks and items with textures and icons (BLOCKS.md, ITEMS.md).
+
 This file states what texture, icon and music packs can and cannot do.
 
 ## What packs replace

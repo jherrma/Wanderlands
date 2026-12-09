@@ -7,7 +7,12 @@ This file states where the game runs.
 - The game runs on Windows, macOS, Linux and the web.
 - A change that breaks one of these platforms is not acceptable for release.
 - The same world plays the same on every platform: the same seed gives the same terrain, and the same rules give the same results.
-- Platforms may differ in how the world looks (`GRAPHICS.md`) and in what they can host (`MULTIPLAYER.md`), never in how the world plays.
+- Platforms may differ in how the world looks, never in how the world plays.
+- The four-target goal is a standing requirement. It applies to the MVP too.
+
+## Open questions
+
+- None open in this section.
 
 ## Sources
 

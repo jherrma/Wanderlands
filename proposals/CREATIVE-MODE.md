@@ -1,5 +1,9 @@
 # Game modes
 
+Status: proposal, not in the MVP. Refine here before it moves into `specification/`; it moves only after the operator approves it.
+
+Depends on (MVP feature): the player and the inventory (PLAYER.md, ITEMS.md); the MVP has survival-style play only.
+
 This file states the game modes and what each one changes for the player.
 
 ## Modes

@@ -1,5 +1,7 @@
 # Wanderlands work list
 
+Note (MVP scope): the specification is limited to the MVP (world generation, biomes, the player, simple recipes and the workbench, basic resources). Items for features that now live in `proposals/` are deferred. The existing items remain as written until the operator reviews them. Where an item names a file that moved from `specification/` to `proposals/`, read the path as `proposals/<same name>` (`GAME-MODES.md` is now `proposals/CREATIVE-MODE.md`).
+
 ## How to use this file
 
 1. Pick the highest open item in the ranked lanes below whose "depends on" items are all done, whose blocker is gone, whose role is yours, and that no one has claimed in `CLAIMS.md`. Its lane MUST NOT already have an open claim for your role, by anyone (`CLAIMS.md`, Rules).

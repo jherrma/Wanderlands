@@ -1,5 +1,9 @@
 # Creatures
 
+Status: proposal, not in the MVP. Refine here before it moves into `specification/`; it moves only after the operator approves it.
+
+Depends on (MVP feature): world generation and biomes (WORLD.md, BIOMES.md) and the player's health (PLAYER.md).
+
 This file states what creatures do in the world and how difficulty changes them.
 
 ## Kinds of creature

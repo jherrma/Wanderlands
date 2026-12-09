@@ -1,5 +1,9 @@
 # World statistics
 
+Status: proposal, not in the MVP. Refine here before it moves into `specification/`; it moves only after the operator approves it.
+
+Depends on (MVP feature): the world scale (WORLD.md) and the player (PLAYER.md).
+
 This file states which statistics a world keeps about what has happened in it, and what the player can see.
 
 ## What is counted

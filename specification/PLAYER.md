@@ -1,35 +1,50 @@
 # Player
 
-This file states the player's health, hunger, death and return to the world.
+This file states the basic mechanics of the player. It is part of the MVP (`SPECIFICATION.md`). Numbers are data in `GAME-SPEC.md`, which the operator writes.
+
+## Movement
+
+- The player walks, runs, jumps and swims. The player sees the world from the player's own eyes (a first-person view) and turns by looking around.
+- The player is stopped by solid blocks and falls when nothing is below. The player can climb a one-block step by jumping.
+- The player's size is stated on the scale in `WORLD.md`.
+- The same input gives the same movement on every platform (`PLATFORMS.md`).
+
+## Breaking and placing blocks
+
+- The player breaks the block they look at, within reach. Breaking takes time that depends on the block and the tool in hand (`ITEMS.md`).
+- A broken block leaves its drop for the player to pick up (`BLOCKS.md`).
+- The player places the block in hand against the side of the block they look at, within reach, and never where the player stands.
+- The player can use a block that can be used, such as the workbench (`RECIPES.md`).
+
+## Inventory
+
+- The player has a hotbar and a grid of slots (`ITEMS.md`).
 
 ## Health
 
-- The player has health. It goes down when the player is hurt, for example by a fall, a creature, drowning or starving.
+- The player has health. It goes down when the player is hurt, for example by a fall from a height or by running out of air under water.
 - When health runs out, the player dies.
-- Health comes back over time while the player is fed well enough. On peaceful it comes back even without food (`DIFFICULTY.md`).
-
-## Hunger
-
-- The player has hunger, shown next to health.
-- Hunger falls over time, and faster when the player works hard, such as running, jumping or fighting.
-- Eating food fills hunger (`ITEMS.md`).
-- When hunger is low, health stops coming back. When hunger is empty, the player is hurt over time, as far as the difficulty allows (`DIFFICULTY.md`).
+- Health comes back slowly over time.
 
 ## Death and return
 
 - When the player dies, they see that they died and can return to the world.
-- The player returns at their spawn point, with full health and hunger.
+- The player returns at their spawn point, with full health.
 
-## Game modes and data
+## New worlds
 
-- Health and hunger apply in survival mode. What they do in creative mode is an open question in `GAME-MODES.md`.
-- How much health and hunger the player has, and how fast each one changes, are numbers in `GAME-SPEC.md`, which the operator writes.
+- A new world places the player at a spawn point on land.
+
+## Not in the MVP
+
+Hunger and food, creatures that hurt the player, game modes, difficulty, and other players are in `proposals/`.
 
 ## Open questions
 
 - What happens to the player's inventory when they die: is it dropped where they died, kept, or lost?
+- Is the player's spawn point ever changed, for example by a bed?
 
 ## Sources
 
-- Operator brief, 2026-12-09 (difficulty changes health regeneration and hunger, which needs a player with health and hunger).
+- Operator brief, 2026-12-09, and the MVP decision of the operator (basic player mechanics).
 - Spec writer's own design, inspired by the reference game; no reference material was read or copied.

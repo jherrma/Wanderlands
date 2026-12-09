@@ -1,5 +1,9 @@
 # Language
 
+Status: proposal, not in the MVP. Refine here before it moves into `specification/`; it moves only after the operator approves it.
+
+Depends on (MVP feature): the player-facing text of the whole game; the MVP is English only.
+
 This file states which languages the game offers.
 
 ## Goals
