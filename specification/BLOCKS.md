@@ -100,7 +100,6 @@ The blocks of cooking, crops, soil, storage, travel, decoration and puzzles are 
 - Should the oak-style tree get a plain tree name shown to the player (such as "oak"), so that its wood log, planks, leaves and sapling are named like those of the other tree types?
 - Does a furnace keep working while no player is near, or only while its part of the world is loaded? And what happens to its items when it is broken: are they dropped with it, or lost?
 - Does a burning furnace give light, like a torch?
-- Can a furnace burn wood items other than coal and charcoal as fuel, such as logs, planks or sticks?
 - Do the tree types differ in anything other than their look, such as how fast their logs break or how long their wood burns?
 
 ## Sources
