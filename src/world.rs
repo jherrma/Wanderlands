@@ -21,10 +21,10 @@ const CHUNK_WIDTH: i32 = 16;
 /// no spec sets it; the view distance in the spec is not used by this sample.
 const SHOWN_CHUNKS: i32 = 4;
 
-/// The placeholder block texture, 16 by 16 pixels (`game-mechanics/ART-STYLE.md`),
-/// made by `scripts/make_placeholder_texture.py`. It is built into the program,
+/// The grass block face texture, 16 by 16 pixels (`game-mechanics/ART-STYLE.md`),
+/// made by `scripts/make_block_textures.py`. It is built into the program,
 /// so every target, the web included, has it without loading files.
-const GRASS_BLOCK_PNG: &[u8] = include_bytes!("../assets/textures/grass_block.png");
+const GRASS_BLOCK_PNG: &[u8] = include_bytes!("../assets/textures/blocks/grass_block.png");
 
 /// What fills one block position.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
