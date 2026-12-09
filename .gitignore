@@ -1,0 +1,17 @@
+# Agent tool folders and local notes (AGENTS.md rules 3 and 44)
+.claude/
+.cursor/
+plan/
+
+# Build output
+target/
+dist/
+web/pkg/
+
+# Secrets and local settings (AGENTS.md rule 33)
+secrets/
+.env
+.env.*
+
+# Reference-game files must never be committed (AGENTS.md rule 44)
+reference/
