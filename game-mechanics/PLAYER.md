@@ -24,6 +24,7 @@ Open numbers, not yet decided:
 - Walking: 4.317 blocks per second. Status: template.
 - Running: 5.612 blocks per second. Status: template.
 - Ducking: 1.295 blocks per second. Status: template.
+- Eye height: 1.62 blocks standing, 1.27 blocks ducking. Status: template.
 - Jump height: about 1.25 blocks. Status: template.
 - Step height: 0.6 blocks, kept as a reference only. The player does not step up a rise without stairs (`specification/PLAYER.md`). Status: template, reference only.
 - Flying in creative mode: about 10.92 blocks per second. Status: template. This replaces the earlier value of 10.79.
@@ -32,13 +33,22 @@ Open numbers, not yet decided:
 
 ## Player: falls, air and drowning
 
+- Gravity: the player's downward speed grows by 0.08 blocks per tick, every tick (0.08 blocks per tick squared). Status: template.
+- Fastest fall: 78.4 blocks per second (3.92 blocks per tick). Status: template. The wiki's player speed table gives 77.71 blocks per second instead, so the exact value is open.
 - A fall of up to 3 blocks does no damage. Status: template.
 - Fall damage: 1 point for each block fallen beyond 3, rounded down. Status: template; the formula is not verified.
 - Air lasts 15 seconds under water. Status: template.
 - Once air runs out, drowning does 2 points of damage every second. Status: template.
 
+## Player: swimming
+
+- Swimming on the surface of still water: 2.20 blocks per second. Status: template.
+- Partly under water: 1.97 blocks per second. Status: template.
+- Sprint-swimming: about 3.92 blocks per second. Status: template.
+
 Open numbers, not yet decided:
 - How deep water must be to soften a fall (`specification/FLUIDS.md`).
+- How fast a player sinks in water without swimming up. The wiki gives no number. Status: open.
 
 ## Reach
 
