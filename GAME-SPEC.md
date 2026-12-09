@@ -11,6 +11,7 @@ Numbers follow the Minecraft tradition: sizes, counts and limits are powers of t
 Outside the recipe tables (Recipes: grids and counts, and Furnace), which have their own status words, a value marked:
 - "operator" is confirmed by the operator;
 - "template" is a public-reference value that the operator must still confirm. Template values keep the reference's number, even where it is not a power of two; the operator may change it on confirming;
+- "reference" follows the reference game one to one and is decided. It keeps the reference's number, even where it is not a power of two;
 - "open" is not yet decided.
 
 Lines without a status mark keep the status their section states.
@@ -71,6 +72,7 @@ The block kinds of the MVP (`specification/BLOCKS.md`). The name part of each id
 | Wheat crop | `wanderlands:wheat_crop` | growth stage | as the potato crop |
 | Water | `wanderlands:water` | open (`specification/FLUIDS.md`) | open |
 | Lava | `wanderlands:lava` | open (`specification/FLUIDS.md`) | open |
+| Obsidian | `wanderlands:obsidian` | none | open: proposed, to confirm |
 | Fire | `wanderlands:fire` | open: whether how long it has burned is a state | open |
 | Workbench | `wanderlands:workbench` | none | open |
 | Furnace | `wanderlands:furnace` | open: whether burning is a state | open |
@@ -196,8 +198,8 @@ Fuel: how long one fuel item burns, and how many items it smelts in that time. I
 The operator's chosen template, to be confirmed: the times follow the relative pattern of the reference game's rules, restated here as numbers. Not powers of two, because they are times in seconds taken from that pattern. The rules these times serve are in `specification/BLOCKS.md` (Breaking rules) and `specification/ITEMS.md` (Tools, Tool tiers).
 
 How the numbers are made, as a goal state:
-- Every block has a hardness: dirt 0.5, grass block 0.6, grass 0, leaves 0.2, logs 2, planks 2, wooden stairs 2, stone 1.5, sand 0.5, gravel 0.6, every ore 3, torch 0, workbench 2.5, furnace 3.5, cobblestone 2, sapling 0, glass block 0.3, glass pane 0.3.
-- A block that gives its drop to this tool takes 1.5 times its hardness in seconds with the hand. A block that gives no drop to this tool (stone, cobblestone and ore by hand, or an ore too hard for the pickaxe) takes 5 times its hardness.
+- Every block has a hardness: dirt 0.5, grass block 0.6, grass 0, leaves 0.2, logs 2, planks 2, wooden stairs 2, stone 1.5, sand 0.5, gravel 0.6, every ore 3, torch 0, workbench 2.5, furnace 3.5, cobblestone 2, sapling 0, glass block 0.3, glass pane 0.3, obsidian 50 (status: reference).
+- A block that gives its drop to this tool takes 1.5 times its hardness in seconds with the hand. A block that gives no drop to this tool (stone, cobblestone, ore and obsidian by hand, an ore too hard for the pickaxe, or obsidian with any pickaxe but the diamond one) takes 5 times its hardness.
 - A tool of the matching class divides that time by its speed: wood 2, stone and copper 4, iron 6, diamond 8, gold 12. Copper is as fast as stone. A tool of another class works like the hand.
 - Glass is the one exception to the no-drop rule: the glass block and the glass pane give no drop to anything, yet take 1.5 times their hardness with the hand and with every tool. No tool class is faster on them. Status: operator.
 - Times are in seconds, rounded up to the next 0.05 second. This rounding step matches the game's tick rate: one tick lasts 0.05 second. A block of hardness 0 breaks at once.
@@ -220,13 +222,16 @@ Time in seconds, with the hand and with the matching tool class of each material
 | Gold ore, diamond ore | 15, no drop | 7.5, no drop | 3.75, no drop | 3.75, no drop | 0.75 | 0.4 | 0.6 |
 | Stone stairs | open, gives its drop | open | open | open | open | open | open |
 | Glass block, glass pane | 0.45, no drop | 0.45, no drop | 0.45, no drop | 0.45, no drop | 0.45, no drop | 0.45, no drop | 0.45, no drop |
+| Obsidian (reference) | 250.05, no drop | 125.05, no drop | 62.55, no drop | cannot mine | 41.7, no drop | 20.85, no drop | 9.4 |
 | Bedrock, water, lava | cannot be broken | | | | | | |
 
-Reading the table: the Wood to Diamond columns are the pickaxe, axe or shovel of that material for the block's class; a tool of another class (the hoe, the scissors and the sword included) takes the Hand time. The Copper column is the same as the Stone column. No cell is left empty except for bedrock, water and lava, which are never broken. Wooden stairs break in the same time as planks. Stairs give their drop to the hand and to every tool, stone stairs included (`specification/BLOCKS.md`). The stone stairs row is open: their hardness, and so their times and which tool class is faster on them, are not yet decided. The glass row is confirmed by the operator; it takes the same time in every column. The table is for survival mode: in creative mode every breakable block breaks at once (`specification/GAME-MODES.md`).
+Reading the table: the Wood to Diamond columns are the pickaxe, axe or shovel of that material for the block's class; a tool of another class (the hoe, the scissors and the sword included) takes the Hand time. The Copper column is the same as the Stone column, except in the obsidian row. No cell is left empty except for bedrock, water and lava, which are never broken. Wooden stairs break in the same time as planks. Stairs give their drop to the hand and to every tool, stone stairs included (`specification/BLOCKS.md`). The stone stairs row is open: their hardness, and so their times and which tool class is faster on them, are not yet decided. The glass row is confirmed by the operator; it takes the same time in every column. The obsidian row has status reference. Only the diamond pickaxe gives its drop; the hand and the wood, stone, iron and gold pickaxes break it with no drop, in the times shown. The Copper cell of that row says "cannot mine" and gives no time. The rule above gives the same 9.4 seconds for the diamond pickaxe (1.5 times 50 is 75, divided by 8 is 9.375, rounded up to 9.4), and the same 41.7 and 20.85 seconds for the iron and gold pickaxes. For the hand, wood and stone it gives 250, 125 and 62.5 seconds, 0.05 second less than the row (see the open questions). The table is for survival mode: in creative mode every breakable block breaks at once (`specification/GAME-MODES.md`).
 
 Open questions:
 - Should leaves be faster with some tool, as the axe or a special tool? The table gives every tool the hand time.
 - Does cobblestone take 5 times its hardness by hand, like stone? The table says yes.
+- The obsidian row's times for the hand, wood and stone (250.05, 125.05 and 62.55 seconds) are 0.05 second, one tick, longer than the rule above gives (250, 125 and 62.5 seconds). Which holds, the row or the rule?
+- The copper pickaxe on obsidian: the table says "cannot mine" and gives no time, yet `specification/BLOCKS.md` says the hand and every tool other than the diamond pickaxe break obsidian with no drop, and the rule above, with copper as fast as stone, gives 62.5 seconds, no drop. The reference value for a copper pickaxe on obsidian is 50 seconds, which fits neither. Does a copper pickaxe break obsidian at all, and in what time?
 - The hardness, and so the breaking times, of tilled dirt, high grass, flowers, the crops, the bed, the fence, the fence gate and stone stairs (`specification/BLOCKS.md`) are not yet decided.
 
 ## Blocks: shapes
@@ -295,6 +300,19 @@ Open numbers, not yet decided:
 - The glass block and the glass pane break in 0.45 seconds with the hand and with every tool, and give no drop (Breaking times). Status: operator.
 - The glass block and the glass pane give no light: light level 0 (Light). Light passes through both with no loss. Status: operator.
 - How many sand blocks one fuel item turns into glass is the Items smelted value of that fuel (Furnace).
+
+## Obsidian
+
+`specification/BLOCKS.md` (Obsidian), `specification/FLUIDS.md` (Lava). The numbers are not powers of two, because they follow the reference game one to one.
+
+- Hardness: 50 (Breaking times). Status: reference.
+- Blast resistance: 1200. Explosions are not in the MVP, so blast resistance has no effect until they are. Status: reference.
+- Obsidian gives no light: light level 0 (Light). It is opaque: light does not pass through it. Status: reference.
+- Only the diamond pickaxe gives its drop, one obsidian, in 9.4 seconds; every other tool and the hand break it with no drop (Breaking times). Status: reference.
+- It is not flammable, so it has no spread value and no burn value (Fire). Status: reference.
+
+Open numbers, not yet decided:
+- Whether and how much obsidian the world puts in place when it is made (`specification/WORLD.md`).
 
 ## Trees: leaves and saplings
 

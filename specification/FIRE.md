@@ -21,7 +21,7 @@ This file states what fire is, which blocks burn, how fire spreads and goes out,
   - the fence gate;
   - the workbench;
   - the bed.
-- Blocks that are not on this list do not burn. Stone, cobblestone, ores, dirt, sand, gravel, bedrock, the furnace, stone stairs, the glass block and the glass pane never burn. Lava does not set glass alight.
+- Blocks that are not on this list do not burn. Stone, cobblestone, ores, dirt, sand, gravel, bedrock, the furnace, stone stairs, the glass block, the glass pane and obsidian never burn. Lava does not set glass alight.
 - Each flammable block kind has its own flammability: how readily fire spreads to it, and how fast it burns down. The values are in `GAME-SPEC.md` (Fire).
 - A flammable block next to fire burns. After some time it is consumed: it burns down and is gone.
 

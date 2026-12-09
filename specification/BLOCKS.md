@@ -34,6 +34,7 @@ These goals say which blocks the hand can break, which blocks need a pickaxe to 
 - **Stone and ores give their drop only to a pickaxe.** Stone and cobblestone broken by hand take very long and give nothing, not even cobblestone. An ore broken by hand takes very long and gives nothing.
 - **A pickaxe too weak breaks the block, with no drop.** A pickaxe too weak for the block breaks it in the time that its material has in the Breaking times table of `GAME-SPEC.md`, and gives no drop. A tool of another class than the block's works like the hand.
 - **Which pickaxe an ore needs.** A wood, stone or copper pickaxe gives the drop of stone, cobblestone, coal ore, copper ore and iron ore, but not of gold ore or diamond ore; it breaks those in the time of its own material and gives no drop. An iron, gold or diamond pickaxe gives the drop of every ore. The tiers are in `ITEMS.md`.
+- **Obsidian needs a diamond pickaxe.** The diamond pickaxe is the only tool that gives the drop of obsidian. The hand and every other tool, the other pickaxes included, break obsidian very slowly and give no drop. The times are in the Breaking times table of `GAME-SPEC.md`.
 - **Glass gives nothing.** A glass block or a glass pane broken by hand or with any tool breaks in the same short time and gives no drop. No tool breaks it faster (`GAME-SPEC.md`, Breaking times).
 - **Never broken:** bedrock cannot be broken. Fluids, water and lava, are not broken by hand or with any tool; the player's reach passes through them (`FLUIDS.md`).
 
@@ -93,7 +94,14 @@ A tree is a trunk of log blocks with a crown of leaf blocks. Trees grow on grass
 ### Water and lava
 
 - **Water.** Fills seas and lakes up to sea level. The player swims in it. It is a fluid: it flows into openings next to it and spreads (`FLUIDS.md`). It is passable, transparent in part and replaceable, and cannot be broken. Whether and how the player takes water up with a bucket is an open question in `ITEMS.md`.
-- **Lava.** A fluid, like water (`FLUIDS.md`). It cannot be broken. It gives light (see Light). Where flowing lava meets water, the water turns into stone (`FLUIDS.md`). It starts fires on flammable blocks near it (`FIRE.md`) and destroys items that lie in it. Only the iron bucket can hold lava; the wood bucket cannot (`ITEMS.md`).
+- **Lava.** A fluid, like water (`FLUIDS.md`). It cannot be broken. It gives light (see Light). Where flowing lava meets water, the water turns into stone (`FLUIDS.md`). Where water touches still lava on its top or on one of its sides, the still lava turns into obsidian (see Obsidian below). It starts fires on flammable blocks near it (`FIRE.md`) and destroys items that lie in it. Only the iron bucket can hold lava; the wood bucket cannot (`ITEMS.md`).
+
+### Obsidian
+
+- **Obsidian.** origin: reference (a dark block of volcanic glass made where water meets lava). A solid, opaque block that fills its whole square: the player stands on it and cannot walk through it, creatures stand on its top as on any solid block, and it blocks light and sight as any solid block does. Where creatures appear on it follows the rules for every solid block (`MOBS.md`). It gives no light itself (see Light). It is not flammable (`FIRE.md`), and lava and fire never change or destroy it. Water and lava never flow into or through it (`FLUIDS.md`). Nothing in the game moves it from its place; only breaking it removes it. The player places it like any block.
+- **How it forms.** Where water, still or flowing, touches still lava on the lava's top or on one of its sides, that still lava turns into obsidian (`FLUIDS.md`). Flowing lava never turns into obsidian: where flowing lava meets water, the water turns into stone, as stated for lava above.
+- **No recipe.** No recipe makes obsidian. Besides forming where water touches still lava, it is found only where the world puts it (`WORLD.md`).
+- **Breaking.** Broken with a diamond pickaxe, it drops itself. The hand and every other tool break it very slowly and give no drop (see Breaking rules).
 
 ### Fire
 
@@ -127,7 +135,7 @@ A tree is a trunk of log blocks with a crown of leaf blocks. Trees grow on grass
 
 - Breaking and placing a block changes the world for the player at once, and the change is saved (`WORLD.md`).
 - Breaking or placing a block can set water flowing or sand and gravel falling next to it (`FLUIDS.md`, `FALLING-BLOCKS.md`).
-- A block never changes by itself in the MVP, except a sapling that grows (filling only empty space), a crop that grows, tilled dirt that turns wet or dry as water comes near or goes, leaves that decay, a burning furnace whose items change as it works, water and lava that flow, water that turns into stone where flowing lava meets it (`FLUIDS.md`), fire that spreads and goes out, wooden blocks that burn down (`FIRE.md`) and sand and gravel that fall (`FALLING-BLOCKS.md`).
+- A block never changes by itself in the MVP, except a sapling that grows (filling only empty space), a crop that grows, tilled dirt that turns wet or dry as water comes near or goes, leaves that decay, a burning furnace whose items change as it works, water and lava that flow, water that turns into stone where flowing lava meets it, still lava that turns into obsidian where water touches it (`FLUIDS.md`), fire that spreads and goes out, wooden blocks that burn down (`FIRE.md`) and sand and gravel that fall (`FALLING-BLOCKS.md`).
 
 ## Not in the MVP
 
