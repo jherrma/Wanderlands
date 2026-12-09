@@ -8,7 +8,7 @@ Numbers follow the Minecraft tradition: sizes, counts and limits are powers of t
 
 ## Status of values
 
-Outside the recipe table, which has its own status words, a value marked:
+Outside the recipe tables (Recipes: grids and counts, and Furnace), which have their own status words, a value marked:
 - "operator" is confirmed by the operator;
 - "template" is a public-reference value that the operator must still confirm. Template values keep the reference's number, even where it is not a power of two; the operator may change it on confirming;
 - "open" is not yet decided.
@@ -136,6 +136,61 @@ Status: "operator" means confirmed by the operator. "Reference" means the grid a
 
 Tool materials (M): wood is planks of any tree type, which may be mixed; stone is cobblestone; copper is copper ingot; iron is iron ingot; gold is gold ingot; diamond is diamond. The same pattern and counts hold for every material. Copper tools use the same pattern and counts as iron tools, with copper ingots in place of iron ingots.
 
+Every furnace recipe, with its time, is in Furnace below.
+
+## Furnace
+
+`specification/RECIPES.md` (The furnace), `specification/BLOCKS.md` (Furnace). Times are given in seconds and in ticks: one tick lasts 0.05 second, so 20 ticks make 1 second (Breaking times). The times are not powers of two, because they are the reference game's times, kept one to one.
+
+Status: "reference" means the value is the reference game's value, one to one. "Operator" means our own value, where the reference game has no such recipe or fuel; the row says how it differs. "Open" means not yet decided.
+
+Speed:
+- There is one kind of furnace, with one speed. Every furnace recipe takes 10 seconds (200 ticks), and one input gives one output. Status: reference.
+
+Furnace recipes:
+
+| Input (1) | Output (1) | Seconds | Ticks | Status |
+|---|---|---|---|---|
+| Raw iron | Iron ingot | 10 | 200 | reference |
+| Raw gold | Gold ingot | 10 | 200 | reference |
+| Raw copper | Copper ingot | 10 | 200 | reference |
+| Iron ore | Iron ingot | 10 | 200 | reference |
+| Gold ore | Gold ingot | 10 | 200 | reference |
+| Copper ore | Copper ingot | 10 | 200 | reference |
+| Sand | Glass block | 10 | 200 | reference |
+| Cobblestone | Stone | 10 | 200 | reference |
+| Log (any tree type) | Charcoal | 10 | 200 | reference; one log gives one charcoal, and planks, sticks and other wooden items give no charcoal |
+| Raw beef | Cooked beef | 10 | 200 | reference |
+| Raw pork | Cooked pork | 10 | 200 | reference |
+| Raw chicken | Cooked chicken | 10 | 200 | reference |
+| Raw mutton | Cooked mutton | 10 | 200 | reference |
+| Fish | Cooked fish | 10 | 200 | reference |
+| Potato | Baked potato | 10 | 200 | reference |
+| Egg | Boiled egg | 10 | 200 | operator; the reference game does not cook eggs |
+| Dough | Bread | 10 | 200 | operator; differs from the reference game, where bread is crafted from wheat and not baked |
+
+Fuel: how long one fuel item burns, and how many items it smelts in that time. Items smelted is the burn time divided by 10 seconds; a fraction means the fuel item covers only part of one item's 10 seconds.
+
+| Fuel | Seconds | Ticks | Items smelted | Status |
+|---|---|---|---|---|
+| Coal | 80 | 1600 | 8 | reference |
+| Charcoal | 80 | 1600 | 8 | reference |
+| Log (any tree type) | 15 | 300 | 1.5 | reference |
+| Planks (any tree type) | 15 | 300 | 1.5 | reference |
+| Wooden stairs (any tree type) | 15 | 300 | 1.5 | reference |
+| Fence | 15 | 300 | 1.5 | reference |
+| Fence gate | 15 | 300 | 1.5 | reference |
+| Workbench | 15 | 300 | 1.5 | reference |
+| Bed | 15 | 300 | 1.5 | operator; the reference game does not burn beds |
+| Wood pickaxe, shovel, axe, hoe or sword | 10 | 200 | 1 | reference |
+| Stick | 5 | 100 | 0.5 | reference |
+| Sapling (any tree type) | 5 | 100 | 0.5 | reference |
+| Wool | 5 | 100 | 0.5 | reference |
+| Fishing rod | open | open | open | open (`specification/RECIPES.md`, Open questions) |
+
+- A worn wood tool or sword burns as long as a new one. Status: reference.
+- Stone, copper, iron, gold and diamond tools and swords are not fuel. Status: reference.
+
 ## Breaking times
 
 The operator's chosen template, to be confirmed: the times follow the relative pattern of the reference game's rules, restated here as numbers. Not powers of two, because they are times in seconds taken from that pattern. The rules these times serve are in `specification/BLOCKS.md` (Breaking rules) and `specification/ITEMS.md` (Tools, Tool tiers).
@@ -239,9 +294,7 @@ Open numbers, not yet decided:
 - Six glass blocks give 16 glass panes at the workbench (Recipes: grids and counts). 16 is 2 to the power of 4; the input of 6 is not a power of two, because the operator chose it. Status: operator.
 - The glass block and the glass pane break in 0.45 seconds with the hand and with every tool, and give no drop (Breaking times). Status: operator.
 - The glass block and the glass pane give no light: light level 0 (Light). Light passes through both with no loss. Status: operator.
-
-Open numbers, not yet decided:
-- How long one fuel item burns, so how many sand blocks one fuel item turns into glass, is part of the furnace fuel times, which are not yet decided.
+- How many sand blocks one fuel item turns into glass is the Items smelted value of that fuel (Furnace).
 
 ## Trees: leaves and saplings
 
