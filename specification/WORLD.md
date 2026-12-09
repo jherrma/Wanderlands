@@ -50,6 +50,9 @@ This file states how worlds are made, saved and loaded, which terrain features t
 - A damaged save is reported to the player and never crashes the game.
 - A save names every block and item kind by its full id (`BLOCKS.md`, `ITEMS.md`), never by a number.
 - A save that names a kind that is no longer present, such as a kind of a feature pack that was removed, keeps all the data of those blocks and items. The game shows each of them as a placeholder, never crashes and never deletes their data, so they come back as they were once the kind is present again.
+- Every save records the game version that wrote it. That is the world's version.
+- A breaking change in a newer game version never applies to a world of an older version. A newer game opens an older world with the rules of the world's version, so the world plays as it did in that version; this includes the land the game makes as the player explores it (see Seeds and generation).
+- When the player opens a world whose version is older than the game, the game shows the world's version and names the features of the game that are not available in that world, because its version does not have them.
 - The player saves the world from the in-game menu, with **Save** or **Save and quit** (`MENUS.md`).
 - The game can also save the world automatically every few minutes. The player sets how often in the settings (`MENUS.md`); the choices and the starting value are data in `game-mechanics/SAVING.md` (Saving).
 
@@ -65,6 +68,11 @@ Day and night are part of the MVP.
 
 ## Open questions
 
-- Must a world saved by an older game version load in a newer one, and if so, how far back?
+- How far back must a newer game open worlds of older versions with their own rules? Is there an oldest version it still opens?
+- Which changes count as breaking, so that they do not apply to worlds of older versions, and which changes (such as fixes) apply to every world?
+- Can the player move a world to a newer version, so that the newer features become available in it, and if so, does the game ask first and keep a copy of the old world?
+- What happens when the player opens a world whose version is newer than the game?
+- Does the world list also show each world's version (`MENUS.md`, The world list)?
+- What form does the version that the game shows take? (Data for `game-mechanics/SAVING.md`, Save versions.)
 - How far from the player is the world made? (A number for `game-mechanics/WORLD.md`.)
 - Does the world put obsidian anywhere when it is made, and if so where and how much (`BLOCKS.md`, Obsidian)? No rule places it yet.
