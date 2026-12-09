@@ -95,6 +95,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - auto-save: the setting that saves the world every few minutes.
 - simulation distance: the setting for how far from the player the world keeps working, such as a burning furnace.
 - view distance: the setting for how far from the player the world is shown.
+- Load world: a main menu button of the development sample that opens a flat test world. It is not part of the MVP main menu, which uses Continue, New world and Saved worlds (origin: original).
 
 ## Packs and ids (plain words)
 
