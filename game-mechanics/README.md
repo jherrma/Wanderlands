@@ -19,7 +19,7 @@ Values carry a status word. The full legend, and the separate legend of the reci
 |---|---|
 | [CONVENTIONS.md](CONVENTIONS.md) | Which conventions do the numbers follow, and what do the status words mean? |
 | [WORLD.md](WORLD.md) | How high is the world, how is it divided, and where do ore, caves, ravines and flowers lie? |
-| [BLOCKS.md](BLOCKS.md) | What ids and states do blocks and items have, and what shapes do blocks have? |
+| [BLOCKS.md](BLOCKS.md) | What ids, states and properties do blocks have, what does each drop and which tool does it need, and what shapes do blocks have? |
 | [RECIPES.md](RECIPES.md) | What does each crafting recipe take and give, and in which grid? |
 | [FURNACE.md](FURNACE.md) | What does the furnace smelt, how long does it take, and how long does each fuel burn? |
 | [BREAKING-TIMES.md](BREAKING-TIMES.md) | How hard is each block, and how long does it take to break? |
@@ -55,9 +55,12 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Bedrock | [WORLD.md](WORLD.md), [BREAKING-TIMES.md](BREAKING-TIMES.md) | Bedrock level; bedrock cannot be broken. |
 | Blast resistance | [OBSIDIAN.md](OBSIDIAN.md) | Obsidian's blast resistance. |
 | Block ids and states | [BLOCKS.md](BLOCKS.md) | Every MVP block kind with its id, states and status. |
+| Block properties, drops, origin | [BLOCKS.md](BLOCKS.md) | Properties, light, origin, drops and the tool each block kind needs. |
 | Block light, sky light | [LIGHT.md](LIGHT.md) | The two kinds of light; block light drops 1 per block of taxicab distance. |
 | Block size | [BLOCKS.md](BLOCKS.md) | A block is 1 by 1 by 1 metre. |
 | Blocks: ids and states (heading) | [BLOCKS.md](BLOCKS.md) | Table of block ids and states; item states. |
+| Blocks: properties (heading) | [BLOCKS.md](BLOCKS.md) | Every MVP block kind: breakable, placeable, solid or passable, shape, transparent, replaceable, usable, holds items, light and origin. |
+| Blocks: drops and tools (heading) | [BLOCKS.md](BLOCKS.md) | Every MVP block kind: its drop, the tool it needs to drop anything, the faster tool class, hardness and time by hand. |
 | Blocks: shapes (heading) | [BLOCKS.md](BLOCKS.md) | Block size, fence, fence gate and bed collision and model sizes. |
 | Bonemeal | [RECIPES.md](RECIPES.md) | One bone gives one bonemeal. |
 | Bread, dough | [RECIPES.md](RECIPES.md), [FURNACE.md](FURNACE.md), [FOOD.md](FOOD.md) | Dough recipe, baking dough into bread, hunger points of bread. |
@@ -105,7 +108,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Glass (heading) | [GLASS.md](GLASS.md) | Glass block and pane: making, breaking, light. |
 | Gloomer, murkling | [CREATURES.md](CREATURES.md) | Our own creatures: health and size set by the operator (open). |
 | Ignition odds | [FIRE.md](FIRE.md) | Unverified values from a summary; open. |
-| Hardness | [BREAKING-TIMES.md](BREAKING-TIMES.md) | Hardness of every block with a decided value. |
+| Hardness | [BREAKING-TIMES.md](BREAKING-TIMES.md), [BLOCKS.md](BLOCKS.md) | Hardness of every block with a decided value; per block kind in Blocks: drops and tools. |
 | Healing | [PLAYER.md](PLAYER.md) | Healing while fed, fast healing and its cost. |
 | Health (player) | [PLAYER.md](PLAYER.md) | Maximum health of 20 points. |
 | High grass | [CROPS.md](CROPS.md), [BLOCKS.md](BLOCKS.md) | Wheat seeds from high grass; block id. |
@@ -119,7 +122,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Lava and fire | [FIRE.md](FIRE.md) | Where lava can start a fire (Fire: starting). |
 | Leaf decay, sapling growth | [MISC.md](MISC.md) | Open: decay, growth time, sapling and stick chances. |
 | Light (heading) | [LIGHT.md](LIGHT.md) | Light levels 0 to 15; shown light is the higher of sky light and block light. |
-| Light sources (heading) | [LIGHT.md](LIGHT.md) | Torch 14, burning furnace 13, lava 15, fire 15; block light drops 1 per block. |
+| Light sources (heading) | [LIGHT.md](LIGHT.md) | Torch 14, burning furnace 13, lava 15, fire 15; block light drops 1 per block; reach is the light level minus 1 (torch: 13 blocks). |
 | Light level for hostile creatures | [CREATURES.md](CREATURES.md), [LIGHT.md](LIGHT.md) | Hostile creatures appear only at sky light 7 or less and block light 0. |
 | Main menu: time of day (heading) | [MISC.md](MISC.md) | Clock times of dawn, noon, dusk and night. |
 | Movement speeds | [PLAYER.md](PLAYER.md) | Walking, running, ducking and flying speeds. |

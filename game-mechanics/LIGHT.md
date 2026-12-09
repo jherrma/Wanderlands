@@ -13,14 +13,15 @@ Light levels, the blocks that give light, and sky light through the day. Part of
 
 The blocks that give light, and their light level. They are all the light sources of the MVP.
 
-| Block | Light level | Status |
-|---|---|---|
-| Torch | 14 | reference |
-| Furnace, while it burns | 13 | reference |
-| Lava, still and flowing | 15 | reference |
-| Fire | 15 | reference |
+| Block | Light level | Reach | Status |
+|---|---|---|---|
+| Torch | 14 | 13 blocks | reference |
+| Furnace, while it burns | 13 | 12 blocks | reference |
+| Lava, still and flowing | 15 | 14 blocks | reference |
+| Fire | 15 | 14 blocks | reference |
 
 - Block light drops by 1 for each block of distance from its source, in every direction. The distance is counted along the three axes and added up (taxicab distance), not in a straight line. Status: reference.
+- Reach is the farthest taxicab distance at which a source still gives block light above 0: its light level minus 1. A torch gives light 14 in its own place, 13 one block away, and 1 at 13 blocks away; from 14 blocks away it gives none. Reach follows from the light level and the rule above, so it has the same status. Every other block gives light level 0 ([Blocks: properties](BLOCKS.md)).
 
 ## Sky light and time of day
 
