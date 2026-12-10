@@ -1,0 +1,14 @@
+//! Block kinds: one file per kind of block, each added to the game here.
+
+pub mod bed;
+pub mod bedrock;
+pub mod fence;
+pub mod furnace;
+pub mod ground;
+pub mod leaves;
+pub mod plants;
+pub mod sapling;
+pub mod stairs;
+pub mod stone;
+pub mod wood;
+pub mod workbench;

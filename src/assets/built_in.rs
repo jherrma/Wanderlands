@@ -1,0 +1,129 @@
+//! The assets built into the program. This file is the only one in `src/`
+//! that names files in `assets/`.
+
+use super::lookup::AssetSource;
+
+/// The assets built into the program. This table is the only place that names
+/// a built-in asset file.
+pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
+    (
+        "wanderlands:block/dirt",
+        include_bytes!("../../assets/textures/blocks/dirt.png"),
+    ),
+    (
+        "wanderlands:block/grass_block",
+        include_bytes!("../../assets/textures/blocks/grass_block.png"),
+    ),
+    (
+        "wanderlands:block/stone",
+        include_bytes!("../../assets/textures/blocks/stone.png"),
+    ),
+    (
+        "wanderlands:block/cobblestone",
+        include_bytes!("../../assets/textures/blocks/cobblestone.png"),
+    ),
+    (
+        "wanderlands:block/coal_ore",
+        include_bytes!("../../assets/textures/blocks/coal_ore.png"),
+    ),
+    (
+        "wanderlands:block/copper_ore",
+        include_bytes!("../../assets/textures/blocks/copper_ore.png"),
+    ),
+    (
+        "wanderlands:block/iron_ore",
+        include_bytes!("../../assets/textures/blocks/iron_ore.png"),
+    ),
+    (
+        "wanderlands:block/gold_ore",
+        include_bytes!("../../assets/textures/blocks/gold_ore.png"),
+    ),
+    (
+        "wanderlands:block/diamond_ore",
+        include_bytes!("../../assets/textures/blocks/diamond_ore.png"),
+    ),
+    (
+        "wanderlands:block/oak_log",
+        include_bytes!("../../assets/textures/blocks/oak_log.png"),
+    ),
+    (
+        "wanderlands:block/birch_log",
+        include_bytes!("../../assets/textures/blocks/birch_log.png"),
+    ),
+    (
+        "wanderlands:block/beech_log",
+        include_bytes!("../../assets/textures/blocks/beech_log.png"),
+    ),
+    (
+        "wanderlands:block/pine_log",
+        include_bytes!("../../assets/textures/blocks/pine_log.png"),
+    ),
+    (
+        "wanderlands:block/oak_planks",
+        include_bytes!("../../assets/textures/blocks/oak_planks.png"),
+    ),
+    (
+        "wanderlands:block/birch_planks",
+        include_bytes!("../../assets/textures/blocks/birch_planks.png"),
+    ),
+    (
+        "wanderlands:block/beech_planks",
+        include_bytes!("../../assets/textures/blocks/beech_planks.png"),
+    ),
+    (
+        "wanderlands:block/pine_planks",
+        include_bytes!("../../assets/textures/blocks/pine_planks.png"),
+    ),
+    (
+        "wanderlands:block/oak_leaves",
+        include_bytes!("../../assets/textures/blocks/oak_leaves.png"),
+    ),
+    (
+        "wanderlands:block/birch_leaves",
+        include_bytes!("../../assets/textures/blocks/birch_leaves.png"),
+    ),
+    (
+        "wanderlands:block/beech_leaves",
+        include_bytes!("../../assets/textures/blocks/beech_leaves.png"),
+    ),
+    (
+        "wanderlands:block/pine_leaves",
+        include_bytes!("../../assets/textures/blocks/pine_leaves.png"),
+    ),
+    (
+        "wanderlands:block/furnace",
+        include_bytes!("../../assets/textures/blocks/furnace.png"),
+    ),
+    (
+        "wanderlands:block/furnace_front",
+        include_bytes!("../../assets/textures/blocks/furnace_front.png"),
+    ),
+    (
+        "wanderlands:block/furnace_front_lit",
+        include_bytes!("../../assets/textures/blocks/furnace_front_lit.png"),
+    ),
+];
+
+/// The fonts built into the program, one per script (`TOOLS.md`, Fonts). Like
+/// `BUILT_IN`, this table names the files.
+pub(super) const BUILT_IN_FONTS: &[(&str, &[u8])] = &[(
+    "wanderlands:font/latin",
+    include_bytes!("../../assets/fonts/ark-pixel/ark-pixel-12px-proportional-latin.otf"),
+)];
+
+/// The built-in assets, the source the lookup always asks last.
+pub struct BuiltIn;
+
+impl AssetSource for BuiltIn {
+    fn label(&self) -> &str {
+        "built-in"
+    }
+
+    fn bytes(&self, name: &str) -> Option<&[u8]> {
+        BUILT_IN
+            .iter()
+            .chain(BUILT_IN_FONTS)
+            .find(|(entry, _)| *entry == name)
+            .map(|(_, bytes)| *bytes)
+    }
+}

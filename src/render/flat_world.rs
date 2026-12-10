@@ -1,0 +1,167 @@
+//! The mesh of the flat test world.
+
+use bevy::{
+    asset::RenderAssetUsages,
+    mesh::{Indices, PrimitiveTopology},
+    prelude::*,
+};
+
+use crate::app_state::AppState;
+use crate::assets::lookup::AssetLookup;
+use crate::world::flat::ShownWorld;
+
+/// The logical name of the grass block face texture (`assets`).
+const GRASS_BLOCK_TEXTURE: &str = "wanderlands:block/grass_block";
+
+pub struct FlatWorldPlugin;
+
+impl Plugin for FlatWorldPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<ShownWorld>()
+            .add_systems(OnEnter(AppState::InGame), spawn_flat_world);
+    }
+}
+
+fn spawn_flat_world(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
+    shown: Res<ShownWorld>,
+    lookup: Res<AssetLookup>,
+) {
+    let material = StandardMaterial {
+        base_color_texture: Some(images.add(lookup.texture(GRASS_BLOCK_TEXTURE))),
+        perceptual_roughness: 1.0,
+        ..default()
+    };
+
+    match block_mesh(&shown) {
+        Ok(mesh) => {
+            commands.spawn((
+                DespawnOnExit(AppState::InGame),
+                Mesh3d(meshes.add(mesh)),
+                MeshMaterial3d(materials.add(material)),
+            ));
+        }
+        Err(error) => error!("the test world mesh could not be built: {error}"),
+    }
+
+    commands.spawn((
+        DespawnOnExit(AppState::InGame),
+        DirectionalLight {
+            shadow_maps_enabled: false,
+            ..default()
+        },
+        Transform::from_xyz(0.0, 0.0, 0.0).looking_to(Vec3::new(-0.4, -1.0, 0.3), Vec3::Y),
+    ));
+}
+
+/// The six faces of a unit cube: normal, then four corners in counter-clockwise
+/// order seen from outside.
+const FACES: [(IVec3, [[f32; 3]; 4]); 6] = [
+    (
+        IVec3::X,
+        [[1., 0., 0.], [1., 1., 0.], [1., 1., 1.], [1., 0., 1.]],
+    ),
+    (
+        IVec3::NEG_X,
+        [[0., 0., 1.], [0., 1., 1.], [0., 1., 0.], [0., 0., 0.]],
+    ),
+    (
+        IVec3::Y,
+        [[0., 1., 0.], [0., 1., 1.], [1., 1., 1.], [1., 1., 0.]],
+    ),
+    (
+        IVec3::NEG_Y,
+        [[0., 0., 0.], [1., 0., 0.], [1., 0., 1.], [0., 0., 1.]],
+    ),
+    (
+        IVec3::Z,
+        [[1., 0., 1.], [1., 1., 1.], [0., 1., 1.], [0., 0., 1.]],
+    ),
+    (
+        IVec3::NEG_Z,
+        [[0., 0., 0.], [0., 1., 0.], [1., 1., 0.], [1., 0., 0.]],
+    ),
+];
+/// The whole texture on every face, the right way round seen from outside:
+/// across a face u runs to the viewer's right and v runs down.
+const FACE_UVS: [[f32; 2]; 4] = [[1., 1.], [1., 0.], [0., 0.], [0., 1.]];
+
+/// One mesh for the shown square, with a face only where a block borders air
+/// or the edge of the square.
+fn block_mesh(shown: &ShownWorld) -> Result<Mesh, impl std::fmt::Display> {
+    let solid = |pos: IVec3| shown.is_solid(pos);
+    let ShownWorld { world, width } = *shown;
+
+    let mut positions: Vec<[f32; 3]> = Vec::new();
+    let mut normals: Vec<[f32; 3]> = Vec::new();
+    let mut uvs: Vec<[f32; 2]> = Vec::new();
+    let mut indices: Vec<u32> = Vec::new();
+
+    for x in 0..width {
+        for z in 0..width {
+            for y in 0..=world.surface {
+                let pos = IVec3::new(x, y, z);
+                if !solid(pos) {
+                    continue;
+                }
+                for (normal, corners) in FACES {
+                    if solid(pos + normal) {
+                        continue;
+                    }
+                    let Ok(first) = u32::try_from(positions.len()) else {
+                        continue;
+                    };
+                    for corner in corners {
+                        positions.push([
+                            corner[0] + x as f32,
+                            corner[1] + y as f32,
+                            corner[2] + z as f32,
+                        ]);
+                        normals.push(normal.as_vec3().to_array());
+                    }
+                    uvs.extend(FACE_UVS);
+                    indices.extend([0, 1, 2, 0, 2, 3].map(|i| first + i));
+                }
+            }
+        }
+    }
+
+    Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::RENDER_WORLD,
+    )
+    .try_with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+    .and_then(|mesh| mesh.try_with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals))
+    .and_then(|mesh| mesh.try_with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs))
+    .and_then(|mesh| mesh.try_with_inserted_indices(Indices::U32(indices)))
+}
+
+#[cfg(test)]
+mod tests {
+    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
+    use super::*;
+    #[cfg(target_arch = "wasm32")]
+    use wasm_bindgen_test::wasm_bindgen_test as test;
+
+    #[test]
+    fn every_face_shows_its_texture_the_right_way_round() {
+        // From corner 1, u grows along corner 2 and v grows along corner 0.
+        assert_eq!(FACE_UVS[1][1], FACE_UVS[2][1], "u runs from corner 1 to 2");
+        assert_eq!(FACE_UVS[1][0], FACE_UVS[0][0], "v runs from corner 1 to 0");
+        let du = FACE_UVS[2][0] - FACE_UVS[1][0];
+        let dv = FACE_UVS[0][1] - FACE_UVS[1][1];
+        for (normal, corners) in FACES {
+            let [c0, c1, c2, _] = corners.map(Vec3::from_array);
+            let u_axis = (c2 - c1) / du;
+            let v_axis = (c0 - c1) / dv;
+            // Right (u) crossed with down (v) points into the face.
+            assert!(
+                u_axis.cross(v_axis).dot(normal.as_vec3()) < 0.0,
+                "the texture is mirrored on the face with normal {normal}"
+            );
+        }
+    }
+}
