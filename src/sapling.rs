@@ -228,7 +228,7 @@ mod tests {
         let mut registry = BlockRegistry::bootstrap();
         let mut add = |id: &str| registry.register(id).expect("a new, valid id");
         let log = add("wanderlands:log");
-        let leaves = add("wanderlands:leaves");
+        let leaves = add(crate::leaves::ID);
         let sapling = add(SAPLING_ID);
         let grass = add("wanderlands:grass");
         let stone = registry.kind(STONE_ID).expect("stone is bootstrapped");
