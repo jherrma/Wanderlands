@@ -153,4 +153,3 @@ The blocks of station cooking, crops beyond potatoes, carrots and wheat, soil be
 - Does bonemeal used on a grass block spread small flowers around it, and does bonemeal used on a tall flower make one more of it (`game-mechanics/FLOWERS.md`, Bonemeal on flowers)? Today bonemeal works only on saplings and crops (`ITEMS.md`).
 - Does flowing water wash a flower away, and does flowing lava?
 - What happens to the other half of a tall flower when one half is broken?
-- Does a potato or carrot crop broken before it is ripe give its potato or carrot back, or nothing?

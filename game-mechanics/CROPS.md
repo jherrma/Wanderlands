@@ -6,6 +6,7 @@ Wetting tilled dirt, crop growth time, light, bonemeal and harvests, and the ref
 
 - Water wets tilled dirt up to 4 blocks away, as in the reference game.
 - A crop on dry tilled dirt does not grow.
+- A potato or carrot crop broken before it is ripe drops nothing. Status: operator.
 - High grass, when broken, drops 1 wheat seeds with a chance of 50 percent, and nothing otherwise.
 - A grown potato crop gives 3 to 4 potatoes, and a grown carrot crop 3 to 4 carrots. Not a power of two, because the operator chose the range.
 - A grown wheat crop, when harvested, gives 2 to 3 wheat seeds and 2 to 3 wheat. Not a power of two, because the operator chose the range.

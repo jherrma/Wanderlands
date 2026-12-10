@@ -8,6 +8,7 @@ The keys in square brackets name the source of each value; the pull request that
 
 - The lowest level is level 0. Bedrock is at level 0 (`specification/BLOCKS.md`, `specification/WORLD.md`).
 - The usual surface height is level 64.
+- Land rises to level 256 on the highest mountains, and to 180 to 200 on smaller mountains. Status: operator.
 - Sea level is level 126, the reference game's sea level 62 by the level rule (Reference heights). A level is counted at the bottom face of the blocks in it, so the topmost water block of the sea lies at level 126. Status: operator.
 - The highest level is level 511. The world has no levels above it.
 
@@ -44,10 +45,12 @@ The simulation distance is the distance from the player within which a furnace k
 
 Where each ore lies, and how large its veins are (`specification/WORLD.md`, `specification/BLOCKS.md`). All levels are this world's, mapped from the reference game's by the level rule (Reference heights).
 
+No ore or pocket lies above level 256, the top of the highest mountain. Where the reference game places one higher, it is cut to 256. Status: operator.
+
 | Ore | Levels | Largest vein | Status |
 |---|---|---|---|
-| Coal | 64 to 256, most common; 200 to 384, less common | 37 blocks | template |
-| Iron | 40 to 120 and 144 to 448, most common; small veins at 0 to 136 | 13 blocks | template |
+| Coal | 64 to 256, most common; 200 to 256, less common | 37 blocks | template |
+| Iron | 40 to 120 and 144 to 256, most common; small veins at 0 to 136 | 13 blocks | template |
 | Copper | 48 to 176 | 16 blocks | template |
 | Gold | 0 to 95; in some biomes also 96 to 143 | 13 blocks | template |
 | Diamond | 0 to 79, densest near the bottom | 5, 10 or 23 blocks, by vein size | template |
@@ -63,24 +66,25 @@ How generation places veins [OF]. "Vein size" is the size number the reference g
 | Diamond | 4 | 7 | 0 to 79 | triangle | yes | template |
 | Red dust ore (a made-up mineral) | 8 | 4 | 0 to 79 | uniform | no | template |
 | Lapis lazuli ore | 7 | 2 | 32 to 96 | triangle | no | template |
-| Emerald ore, in mountain biomes only | 3 | 100 | 48 to 384, most common at 296 | triangle | no | template |
+| Emerald ore, in mountain biomes only | 3 | 100 | 48 to 256, most common at 202 | triangle | no | template |
 
 Pockets of other blocks in the stone, placed the same way [OF]:
 
 | Block | Vein size | Tries per chunk | Levels | In the MVP | Status |
 |---|---|---|---|---|---|
 | Dirt | 33 | 7 | 64 to 224 | yes | template |
-| Gravel | 33 | 14 | 0 to 319 | yes | template |
+| Gravel | 33 | 14 | 0 to 256 | yes | template |
 | Granite, diorite and andesite, each | 64 | 2 | 64 to 124 | no | template |
 | Tuff | 64 | 2 | 0 to 64 | no | template |
-| Clay, in the lush cave biome | 33 | 46 | 0 to 320 | no | template |
+| Clay, in the lush cave biome | 33 | 46 | 0 to 256 | no | template |
 
 
 Open numbers, not yet decided:
 - In which biomes, if any, gold also lies at the higher levels.
 - Which edition's vein size counts for iron: 9 or 10.
 - The coal, iron and gold rows of the first table name more level ranges than the second table; whether the second table lists only one of several vein kinds per ore is not stated.
-- The reference heights [H] give iron two highest levels, 448 and, in an older entry, 127; the tables use 448. They give emerald in mountain biomes two lowest levels, 48 and, in an older entry, 95; the table uses 48. Which holds is open.
+- Iron's highest level is 256 by the cap above, so the reference's 448 and 127 no longer apply. The reference heights [H] give emerald in mountain biomes two lowest levels, 48 and, in an older entry, 95; the table uses 48. Which holds is open.
+- Emerald's most common level, 202, is the reference's 296 scaled to the new top of 256. The reference gives no level for it, so this is a derived value.
 
 ## Caves and ravines
 
