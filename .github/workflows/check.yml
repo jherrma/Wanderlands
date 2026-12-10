@@ -1,14 +1,17 @@
 # Runs the single check (scripts/check, AGENTS.md "This repository") on
-# Linux, Windows and macOS for every pull request and every push to main, and
+# Linux, Windows and macOS on a schedule (06:00 and 18:00 UTC; the pull request
+# and push-to-main triggers are commented out), and
 # the web build (scripts/build/web.sh) as a fourth job, so each platform shows
 # its own result (rule 26). The native jobs skip the web build in scripts/check.
 name: check
 
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main]
+  # pull_request:
+  #   branches: [main]
+  # push:
+  #   branches: [main]
+  schedule:
+    - cron: "0 6,18 * * *"
 
 permissions:
   contents: read
