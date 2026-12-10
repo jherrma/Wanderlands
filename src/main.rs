@@ -16,6 +16,7 @@ mod fonts;
 mod leaves;
 mod menu;
 mod player;
+mod stairs;
 mod stone;
 mod wood;
 mod workbench;
