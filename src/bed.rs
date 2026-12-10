@@ -8,8 +8,6 @@
 //! Setting the spawn point (#50) and sleeping (#48) are separate issues.
 //!
 //! Still open in the game spec, and so not decided here:
-//! - the bed's hardness and so its breaking time in survival mode
-//!   (`game-mechanics/BREAKING-TIMES.md`, row "Bed, fence, fence gate");
 //! - whether the second square must also stand on a solid block, and whether
 //!   breaking one square removes the whole bed (#93);
 //! - how its direction and its two squares are stored as states
@@ -150,14 +148,24 @@ pub fn drops(tool: Option<Tool>) -> (&'static str, u32) {
     (BED.drop, 1)
 }
 
-/// How long a bed takes to break. In creative mode it breaks at once
-/// (`specification/GAME-MODES.md`); in survival mode the time is open in the
-/// game spec, so there is none yet.
-pub fn break_time(mode: GameMode) -> Option<Duration> {
+/// Breaking time in ticks, by hand and with every tool: 0.3 s
+/// (`game-mechanics/BREAKING-TIMES.md`, row "Bed"; hardness 0.2). No tool
+/// class is faster on a bed.
+const BREAK_TICKS: u32 = 6;
+
+/// How long a bed takes to break: 0.3 s by hand and with every tool. In
+/// creative mode it breaks at once (`specification/GAME-MODES.md`).
+pub fn break_time(_tool: Option<Tool>, mode: GameMode) -> Duration {
     match mode {
-        GameMode::Creative => Some(Duration::ZERO),
-        GameMode::Survival => None,
+        GameMode::Creative => Duration::ZERO,
+        GameMode::Survival => Duration::from_millis(50) * BREAK_TICKS,
     }
+}
+
+/// How long a bed burns as fuel: it is not a fuel, the furnace does not burn
+/// it (`specification/BLOCKS.md`, Bed; `game-mechanics/FURNACE.md`).
+pub fn burn_time() -> Option<Duration> {
+    None
 }
 
 #[cfg(test)]
@@ -300,13 +308,40 @@ mod tests {
     }
 
     #[test]
-    fn creative_mode_breaks_a_bed_at_once_and_survival_waits_for_the_spec() {
-        assert_eq!(break_time(GameMode::Creative), Some(Duration::ZERO));
+    fn a_bed_takes_0_3_seconds_by_hand_and_with_every_tool() {
+        // game-mechanics/BREAKING-TIMES.md, row "Bed".
         assert_eq!(
-            break_time(GameMode::Survival),
-            None,
-            "the bed's hardness is open in game-mechanics/BREAKING-TIMES.md"
+            break_time(None, GameMode::Survival),
+            Duration::from_millis(300)
         );
+        for class in [
+            ToolClass::Pickaxe,
+            ToolClass::Axe,
+            ToolClass::Shovel,
+            ToolClass::Hoe,
+            ToolClass::Sword,
+            ToolClass::Scissors,
+        ] {
+            for material in [Material::Wood, Material::Copper, Material::Diamond] {
+                let tool = Some(Tool { class, material });
+                assert_eq!(
+                    break_time(tool, GameMode::Survival),
+                    Duration::from_millis(300),
+                    "{tool:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn creative_mode_breaks_a_bed_at_once() {
+        assert_eq!(break_time(None, GameMode::Creative), Duration::ZERO);
+    }
+
+    #[test]
+    fn a_bed_is_not_a_fuel() {
+        // specification/BLOCKS.md, Bed; game-mechanics/FURNACE.md.
+        assert_eq!(burn_time(), None);
     }
 
     #[test]

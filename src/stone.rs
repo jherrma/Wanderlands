@@ -74,9 +74,9 @@ pub const STONE_BLOCKS: &[StoneDef] = &[
         placeable: Some(true),
         drop: "wanderlands:cobblestone",
         needs: Needs::AnyPickaxe,
-        // 7.5 s; pickaxe 1.15, 0.6, 0.6, 0.4, 0.2, 0.3 s.
+        // 7.5 s; pickaxe 1.15, 0.6, 0.45, 0.4, 0.2, 0.3 s.
         hand_ticks: 150,
-        pickaxe_ticks: [23, 12, 12, 8, 4, 6],
+        pickaxe_ticks: [23, 12, 9, 8, 4, 6],
     },
     StoneDef {
         id: "wanderlands:cobblestone",
@@ -85,9 +85,9 @@ pub const STONE_BLOCKS: &[StoneDef] = &[
         placeable: Some(true),
         drop: "wanderlands:cobblestone",
         needs: Needs::AnyPickaxe,
-        // 10 s; pickaxe 1.5, 0.75, 0.75, 0.5, 0.25, 0.4 s.
+        // 10 s; pickaxe 1.5, 0.75, 0.6, 0.5, 0.25, 0.4 s.
         hand_ticks: 200,
-        pickaxe_ticks: [30, 15, 15, 10, 5, 8],
+        pickaxe_ticks: [30, 15, 12, 10, 5, 8],
     },
     StoneDef {
         id: "wanderlands:coal_ore",
@@ -96,9 +96,9 @@ pub const STONE_BLOCKS: &[StoneDef] = &[
         placeable: None,
         drop: "wanderlands:coal",
         needs: Needs::AnyPickaxe,
-        // 15 s; pickaxe 2.25, 1.15, 1.15, 0.75, 0.4, 0.6 s.
+        // 15 s; pickaxe 2.25, 1.15, 0.9, 0.75, 0.4, 0.6 s.
         hand_ticks: 300,
-        pickaxe_ticks: [45, 23, 23, 15, 8, 12],
+        pickaxe_ticks: [45, 23, 18, 15, 8, 12],
     },
     StoneDef {
         id: "wanderlands:copper_ore",
@@ -107,9 +107,9 @@ pub const STONE_BLOCKS: &[StoneDef] = &[
         placeable: None,
         drop: "wanderlands:raw_copper",
         needs: Needs::AnyPickaxe,
-        // 15 s; pickaxe 2.25, 1.15, 1.15, 0.75, 0.4, 0.6 s.
+        // 15 s; pickaxe 2.25, 1.15, 0.9, 0.75, 0.4, 0.6 s.
         hand_ticks: 300,
-        pickaxe_ticks: [45, 23, 23, 15, 8, 12],
+        pickaxe_ticks: [45, 23, 18, 15, 8, 12],
     },
     StoneDef {
         id: "wanderlands:iron_ore",
@@ -118,9 +118,9 @@ pub const STONE_BLOCKS: &[StoneDef] = &[
         placeable: None,
         drop: "wanderlands:raw_iron",
         needs: Needs::AnyPickaxe,
-        // 15 s; pickaxe 2.25, 1.15, 1.15, 0.75, 0.4, 0.6 s.
+        // 15 s; pickaxe 2.25, 1.15, 0.9, 0.75, 0.4, 0.6 s.
         hand_ticks: 300,
-        pickaxe_ticks: [45, 23, 23, 15, 8, 12],
+        pickaxe_ticks: [45, 23, 18, 15, 8, 12],
     },
     StoneDef {
         id: "wanderlands:gold_ore",
@@ -129,9 +129,9 @@ pub const STONE_BLOCKS: &[StoneDef] = &[
         placeable: None,
         drop: "wanderlands:raw_gold",
         needs: Needs::IronGoldOrDiamondPickaxe,
-        // 15 s; pickaxe 7.5, 3.75, 3.75 s (no drop), 0.75, 0.4, 0.6 s.
+        // 15 s; pickaxe 7.5, 3.75, 3 s (no drop), 0.75, 0.4, 0.6 s.
         hand_ticks: 300,
-        pickaxe_ticks: [150, 75, 75, 15, 8, 12],
+        pickaxe_ticks: [150, 75, 60, 15, 8, 12],
     },
     StoneDef {
         id: "wanderlands:diamond_ore",
@@ -140,9 +140,9 @@ pub const STONE_BLOCKS: &[StoneDef] = &[
         placeable: None,
         drop: "wanderlands:diamond",
         needs: Needs::IronGoldOrDiamondPickaxe,
-        // 15 s; pickaxe 7.5, 3.75, 3.75 s (no drop), 0.75, 0.4, 0.6 s.
+        // 15 s; pickaxe 7.5, 3.75, 3 s (no drop), 0.75, 0.4, 0.6 s.
         hand_ticks: 300,
-        pickaxe_ticks: [150, 75, 75, 15, 8, 12],
+        pickaxe_ticks: [150, 75, 60, 15, 8, 12],
     },
 ];
 
@@ -440,10 +440,10 @@ mod tests {
     fn pickaxe_times_match_the_table() {
         // game-mechanics/BREAKING-TIMES.md, Wood to Diamond columns.
         let rows: [(&[&str], [u64; 6]); 4] = [
-            (&[STONE], [1_150, 600, 600, 400, 200, 300]),
-            (&[COBBLESTONE], [1_500, 750, 750, 500, 250, 400]),
-            (&EASY_ORES, [2_250, 1_150, 1_150, 750, 400, 600]),
-            (&HARD_ORES, [7_500, 3_750, 3_750, 750, 400, 600]),
+            (&[STONE], [1_150, 600, 450, 400, 200, 300]),
+            (&[COBBLESTONE], [1_500, 750, 600, 500, 250, 400]),
+            (&EASY_ORES, [2_250, 1_150, 900, 750, 400, 600]),
+            (&HARD_ORES, [7_500, 3_750, 3_000, 750, 400, 600]),
         ];
         for (ids, row) in rows {
             for &id in ids {

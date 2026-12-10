@@ -1,6 +1,6 @@
 //! The leaves of the four tree types (issue #128): their id, tree-type state,
-//! names, properties, breaking time, drops and the log connection that keeps
-//! them from decaying.
+//! names, properties, breaking time, drops, the log connection that keeps
+//! them from decaying, and decay.
 //!
 //! Leaves are one block kind with a tree-type state (`specification/BLOCKS.md`,
 //! Trees; `game-mechanics/BLOCKS.md`, Blocks: ids and states). The tree types
@@ -11,15 +11,17 @@
 //! `specification/FLUIDS.md` (Water) and `game-mechanics/MISC.md` (Trees:
 //! leaves and saplings).
 //!
-//! Open numbers (`game-mechanics/MISC.md`, issue #94) are `None` here and are
-//! not guessed: the chances of a sapling and of sticks, the stick count, the
-//! greatest connection distance to a log, and the chance and timing of decay.
-//! The rules that use them take them as arguments, so they can be wired in
-//! once the game spec gives them.
+//! Randomness comes from the caller as 64-bit draws of a named, seeded stream
+//! (`AGENTS.md` rule 27), never from the clock. Each draw is used as a whole
+//! number: a chance of "a in b" holds when the draw modulo b is below a.
+//!
+//! Still open in the game spec, and so not decided here: whether leaves are
+//! solid and whether they are replaceable (`game-mechanics/BLOCKS.md`, Blocks:
+//! properties; issue #93), and how a player gets a leaves block as an item.
 
 #![allow(
     dead_code,
-    reason = "breaking, drops, decay and the inventory are not written yet"
+    reason = "breaking, the world tick and the inventory do not call these rules yet"
 )]
 
 use std::collections::{HashSet, VecDeque};
@@ -27,7 +29,7 @@ use std::time::Duration;
 
 use bevy::math::IVec3;
 
-use crate::blocks::{GameMode, Tool};
+use crate::blocks::{GameMode, Tool, ToolClass};
 use crate::wood::TreeType;
 
 /// The full id of the leaves kind (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
@@ -42,13 +44,26 @@ const TICK: Duration = Duration::from_millis(50);
 /// class is faster on leaves (`game-mechanics/BLOCKS.md`, Blocks: drops and tools).
 const BREAK_TICKS: u32 = 6;
 
-/// The chances of what broken or decayed leaves give. Open in the game spec
-/// (`game-mechanics/MISC.md`, Trees: leaves and saplings; issue #94).
-pub const DROP_CHANCES: Option<DropChances> = None;
+/// Broken with the scissors, or decayed, leaves give a sapling with a chance
+/// of 1 in 20 (`game-mechanics/MISC.md`, Trees: leaves and saplings).
+pub const SAPLING_ONE_IN: u64 = 20;
 
-/// The greatest distance through other leaves at which leaves still count as
-/// connected to a log. Open in the game spec (`game-mechanics/MISC.md`; issue #94).
-pub const CONNECTION_DISTANCE: Option<u32> = None;
+/// ... and sticks with a chance of 1 in 50, drawn apart from the sapling.
+pub const STICKS_ONE_IN: u64 = 50;
+
+/// When sticks drop, they are 1 or 2, each with the same chance
+/// (`game-mechanics/MISC.md`; status there: template, to confirm).
+pub const STICK_COUNTS: [u32; 2] = [1, 2];
+
+/// The greatest number of face-to-face steps through leaves at which leaves
+/// still count as connected to a log (`game-mechanics/MISC.md`).
+pub const CONNECTION_DISTANCE: u32 = 6;
+
+/// At every tick, leaves that are not connected to a log decay with a chance
+/// of `DECAY_CHANCE` in `DECAY_OUT_OF` (`game-mechanics/MISC.md`).
+pub const DECAY_CHANCE: u64 = 3;
+/// See [`DECAY_CHANCE`].
+pub const DECAY_OUT_OF: u64 = 4096;
 
 /// How much light passes through a block (`game-mechanics/BLOCKS.md`, Blocks:
 /// properties, column "Transparent").
@@ -58,24 +73,41 @@ pub enum LightPassage {
     InPart,
 }
 
-/// The chances of what broken leaves give, each from 0 to 1. A sapling and
-/// sticks never come together: `game-mechanics/BLOCKS.md` (Blocks: drops and
-/// tools) gives "a sapling of its tree type, or sticks; otherwise nothing".
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct DropChances {
-    pub sapling: f64,
-    pub sticks: f64,
-    pub stick_count: u32,
+/// What broken or decayed leaves give: a sapling, sticks, both or nothing.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct LeafDrops {
+    /// One sapling of this tree type, or none.
+    pub sapling: Option<TreeType>,
+    /// How many sticks; 0 for none.
+    pub sticks: u32,
 }
 
-/// What broken or decayed leaves give.
+impl LeafDrops {
+    /// Nothing at all.
+    pub const NONE: LeafDrops = LeafDrops {
+        sapling: None,
+        sticks: 0,
+    };
+}
+
+/// The three draws one broken or decayed leaves block uses: one for the
+/// sapling, one for the sticks and one for the stick count.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LeafDrop {
-    Nothing,
-    /// One sapling of the given tree type.
-    Sapling(TreeType),
-    /// This many sticks.
-    Sticks(u32),
+pub struct DropDraws {
+    pub sapling: u64,
+    pub sticks: u64,
+    pub stick_count: u64,
+}
+
+impl DropDraws {
+    /// Three draws taken one after another from `next`.
+    pub fn take(mut next: impl FnMut() -> u64) -> DropDraws {
+        DropDraws {
+            sapling: next(),
+            sticks: next(),
+            stick_count: next(),
+        }
+    }
 }
 
 /// One leaves block, or its item: the tree-type state.
@@ -151,25 +183,42 @@ impl Leaves {
         TICK * BREAK_TICKS
     }
 
-    /// What breaking or decay gives, from the game spec's chances and one
-    /// random `roll` in [0, 1). `None` while the chances are open (issue #94).
-    /// The tool does not matter: leaves are soft blocks (`specification/BLOCKS.md`,
-    /// Breaking rules), and decayed leaves are removed like broken leaves.
-    pub fn drops(self, roll: f64) -> Option<LeafDrop> {
-        DROP_CHANCES.map(|chances| self.drops_with(chances, roll))
+    /// What breaking it gives. Leaves give their drop only to the scissors
+    /// (`specification/BLOCKS.md`, Breaking rules); the hand and every other
+    /// tool break them and they give nothing.
+    pub fn drops(self, tool: Option<Tool>, draws: DropDraws) -> LeafDrops {
+        match tool {
+            Some(Tool {
+                class: ToolClass::Scissors,
+                ..
+            }) => self.rolled_drops(draws),
+            _ => LeafDrops::NONE,
+        }
     }
 
-    /// What breaking or decay gives with the given chances and one random
-    /// `roll` in [0, 1): a sapling below `sapling`, sticks in the next
-    /// `sticks`, otherwise nothing. The sapling is always of this tree type.
-    pub fn drops_with(self, chances: DropChances, roll: f64) -> LeafDrop {
-        if roll < chances.sapling {
-            LeafDrop::Sapling(self.tree)
-        } else if roll < chances.sapling + chances.sticks && chances.stick_count > 0 {
-            LeafDrop::Sticks(chances.stick_count)
+    /// What decayed leaves give: the same drops, with the same chances, as
+    /// leaves broken with the scissors (`game-mechanics/MISC.md`).
+    pub fn decay_drops(self, draws: DropDraws) -> LeafDrops {
+        self.rolled_drops(draws)
+    }
+
+    /// A sapling of this tree type with a chance of 1 in 20 and, drawn apart,
+    /// 1 or 2 sticks with a chance of 1 in 50.
+    fn rolled_drops(self, draws: DropDraws) -> LeafDrops {
+        let sapling = draws
+            .sapling
+            .is_multiple_of(SAPLING_ONE_IN)
+            .then_some(self.tree);
+        let sticks = if draws.sticks.is_multiple_of(STICKS_ONE_IN) {
+            let len = STICK_COUNTS.len() as u64;
+            usize::try_from(draws.stick_count % len)
+                .ok()
+                .and_then(|i| STICK_COUNTS.get(i).copied())
+                .unwrap_or(0)
         } else {
-            LeafDrop::Nothing
-        }
+            0
+        };
+        LeafDrops { sapling, sticks }
     }
 
     /// Whether two items share one inventory slot: the same tree type only
@@ -237,13 +286,39 @@ pub fn connected_to_log(start: IVec3, max_distance: u32, at: impl Fn(IVec3) -> H
     false
 }
 
+/// Whether leaves decay at this tick, for one draw: never while connected to
+/// a log, otherwise with a chance of 3 in 4096 (`game-mechanics/MISC.md`).
+pub fn decays(connected: bool, draw: u64) -> bool {
+    !connected && draw % DECAY_OUT_OF < DECAY_CHANCE
+}
+
+/// One tick of decay over the leaves at `places`: the places whose leaves
+/// decay at this tick. Each leaves block takes its own draw from `next`, so
+/// unconnected leaves go one after another, not all at once. Leaves connected
+/// to a log within [`CONNECTION_DISTANCE`] never decay.
+pub fn decay_tick(
+    places: &[IVec3],
+    at: impl Fn(IVec3) -> Holds,
+    mut next: impl FnMut() -> u64,
+) -> Vec<IVec3> {
+    places
+        .iter()
+        .copied()
+        .filter(|&place| {
+            let draw = next();
+            decays(connected_to_log(place, CONNECTION_DISTANCE, &at), draw)
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
     use crate::assets::{AssetSource, BuiltIn};
-    use crate::blocks::{BASE_NAMESPACE, Material, ToolClass, is_valid_id};
+    use crate::blocks::{BASE_NAMESPACE, Material, is_valid_id};
     use std::collections::HashMap;
+    use wanderlands::worldgen::WorldSeed;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -263,13 +338,10 @@ mod tests {
         ToolClass::Scissors,
         ToolClass::Sword,
     ];
-
-    /// Chances for the tests only; the game spec's are open (issue #94).
-    const TEST_CHANCES: DropChances = DropChances {
-        sapling: 0.25,
-        sticks: 0.125,
-        stick_count: 2,
-    };
+    const SCISSORS: Option<Tool> = Some(Tool {
+        class: ToolClass::Scissors,
+        material: Material::Iron,
+    });
 
     /// Every breaker: the hand and every tool of every class and material.
     fn breakers() -> Vec<Option<Tool>> {
@@ -279,9 +351,24 @@ mod tests {
         std::iter::once(None).chain(tools).collect()
     }
 
-    /// Rolls spread evenly over [0, 1).
-    fn rolls() -> impl Iterator<Item = f64> {
-        (0..1024).map(|i| f64::from(i) / 1024.0)
+    /// Every breaker but the scissors.
+    fn not_scissors() -> impl Iterator<Item = Option<Tool>> {
+        breakers()
+            .into_iter()
+            .filter(|tool| !matches!(tool, Some(t) if t.class == ToolClass::Scissors))
+    }
+
+    /// Draws that give every outcome: a whole number of rounds of 20, 50 and 2.
+    fn every_draw() -> impl Iterator<Item = DropDraws> {
+        (0..100u64).flat_map(|sapling| {
+            (0..100u64).flat_map(move |sticks| {
+                (0..2u64).map(move |stick_count| DropDraws {
+                    sapling,
+                    sticks,
+                    stick_count,
+                })
+            })
+        })
     }
 
     /// A small world: the given places hold logs or leaves, every other place
@@ -301,6 +388,13 @@ mod tests {
     fn row(len: i32) -> (Vec<IVec3>, Vec<IVec3>) {
         let leaves = (1..=len).map(|x| IVec3::new(x, 0, 0)).collect();
         (vec![IVec3::ZERO], leaves)
+    }
+
+    /// A cube of leaves, `side` blocks on each edge, with no log.
+    fn crown(side: i32) -> Vec<IVec3> {
+        (0..side)
+            .flat_map(|x| (0..side).flat_map(move |y| (0..side).map(move |z| IVec3::new(x, y, z))))
+            .collect()
     }
 
     #[test]
@@ -364,15 +458,12 @@ mod tests {
     }
 
     #[test]
-    fn what_the_spec_leaves_open_stays_open() {
-        // game-mechanics/BLOCKS.md (issue #93) and game-mechanics/MISC.md (issue #94).
+    fn whether_leaves_are_solid_or_replaceable_stays_open() {
+        // game-mechanics/BLOCKS.md, Blocks: properties (issue #93).
         for leaves in Leaves::all() {
             assert_eq!(leaves.is_solid(), None);
             assert_eq!(leaves.is_replaceable(), None);
-            assert_eq!(leaves.drops(0.0), None);
         }
-        assert_eq!(DROP_CHANCES, None);
-        assert_eq!(CONNECTION_DISTANCE, None);
     }
 
     #[test]
@@ -397,48 +488,109 @@ mod tests {
     }
 
     #[test]
-    fn leaves_give_a_sapling_of_their_own_tree_type_never_another() {
+    fn the_hand_and_every_tool_but_the_scissors_get_nothing() {
+        // specification/BLOCKS.md, Breaking rules: leaves give their drop only
+        // to the scissors.
         for leaves in Leaves::all() {
-            for roll in rolls() {
-                if let LeafDrop::Sapling(tree) = leaves.drops_with(TEST_CHANCES, roll) {
-                    assert_eq!(tree, leaves.tree, "{leaves:?} at roll {roll}");
+            for tool in not_scissors() {
+                for draws in every_draw().step_by(7) {
+                    assert_eq!(
+                        leaves.drops(tool, draws),
+                        LeafDrops::NONE,
+                        "{leaves:?} with {tool:?}"
+                    );
                 }
             }
         }
     }
 
     #[test]
-    fn the_drop_follows_the_chances() {
+    fn scissors_of_any_material_get_the_drop() {
+        let always = DropDraws {
+            sapling: 0,
+            sticks: 0,
+            stick_count: 0,
+        };
+        for material in MATERIALS {
+            let scissors = Some(Tool {
+                class: ToolClass::Scissors,
+                material,
+            });
+            let leaves = Leaves {
+                tree: TreeType::Oak,
+            };
+            assert_ne!(
+                leaves.drops(scissors, always),
+                LeafDrops::NONE,
+                "{material:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn with_the_scissors_a_sapling_comes_1_in_20_and_sticks_1_in_50() {
+        // game-mechanics/MISC.md, Trees: leaves and saplings.
         let leaves = Leaves {
             tree: TreeType::Beech,
         };
-        let mut saplings = 0;
-        let mut sticks = 0;
-        let mut nothing = 0;
-        for roll in rolls() {
-            match leaves.drops_with(TEST_CHANCES, roll) {
-                LeafDrop::Sapling(_) => saplings += 1,
-                LeafDrop::Sticks(count) => {
-                    assert_eq!(count, TEST_CHANCES.stick_count);
-                    sticks += 1;
-                }
-                LeafDrop::Nothing => nothing += 1,
-            }
-        }
-        // 1024 even rolls: a quarter, an eighth and the rest.
-        assert_eq!((saplings, sticks, nothing), (256, 128, 640));
+        let total = every_draw().count();
+        let saplings = every_draw()
+            .filter(|&d| leaves.drops(SCISSORS, d).sapling.is_some())
+            .count();
+        let sticks = every_draw()
+            .filter(|&d| leaves.drops(SCISSORS, d).sticks > 0)
+            .count();
+        assert_eq!(saplings * 20, total, "a sapling in 1 of 20 draws");
+        assert_eq!(sticks * 50, total, "sticks in 1 of 50 draws");
     }
 
     #[test]
-    fn zero_chances_give_nothing() {
-        let none = DropChances {
-            sapling: 0.0,
-            sticks: 0.0,
-            stick_count: 1,
+    fn a_sapling_and_sticks_are_drawn_apart_so_both_either_or_neither_come() {
+        let leaves = Leaves {
+            tree: TreeType::Oak,
         };
+        let outcomes: HashSet<(bool, bool)> = every_draw()
+            .map(|d| leaves.drops(SCISSORS, d))
+            .map(|drops| (drops.sapling.is_some(), drops.sticks > 0))
+            .collect();
+        assert_eq!(outcomes.len(), 4, "both, either and neither all happen");
+    }
+
+    #[test]
+    fn sticks_come_as_1_or_2_with_the_same_chance() {
+        // game-mechanics/MISC.md, Stick count.
+        let leaves = Leaves {
+            tree: TreeType::Pine,
+        };
+        let counts: Vec<u32> = every_draw()
+            .map(|d| leaves.drops(SCISSORS, d).sticks)
+            .filter(|&n| n > 0)
+            .collect();
+        let ones = counts.iter().filter(|&&n| n == 1).count();
+        let twos = counts.iter().filter(|&&n| n == 2).count();
+        assert_eq!(ones + twos, counts.len(), "only 1 or 2 sticks");
+        assert_eq!(ones, twos, "1 and 2 equally often");
+    }
+
+    #[test]
+    fn leaves_give_a_sapling_of_their_own_tree_type_never_another() {
         for leaves in Leaves::all() {
-            for roll in rolls() {
-                assert_eq!(leaves.drops_with(none, roll), LeafDrop::Nothing);
+            for draws in every_draw() {
+                for drops in [leaves.drops(SCISSORS, draws), leaves.decay_drops(draws)] {
+                    if let Some(tree) = drops.sapling {
+                        assert_eq!(tree, leaves.tree, "{leaves:?} with {draws:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn decayed_leaves_give_what_leaves_broken_with_the_scissors_give() {
+        // game-mechanics/MISC.md, Drops of decayed leaves.
+        for leaves in Leaves::all() {
+            for draws in every_draw() {
+                assert_eq!(leaves.decay_drops(draws), leaves.drops(SCISSORS, draws));
             }
         }
     }
@@ -458,15 +610,11 @@ mod tests {
                     oak.break_time(tool, GameMode::Survival)
                 );
             }
-            for roll in rolls() {
-                let same_kind = match (
-                    leaves.drops_with(TEST_CHANCES, roll),
-                    oak.drops_with(TEST_CHANCES, roll),
-                ) {
-                    (LeafDrop::Sapling(_), LeafDrop::Sapling(_)) => true,
-                    (a, b) => a == b,
-                };
-                assert!(same_kind, "{leaves:?} at roll {roll}");
+            for draws in every_draw().step_by(3) {
+                let a = leaves.decay_drops(draws);
+                let b = oak.decay_drops(draws);
+                assert_eq!(a.sapling.is_some(), b.sapling.is_some());
+                assert_eq!(a.sticks, b.sticks);
             }
         }
     }
@@ -527,6 +675,23 @@ mod tests {
     }
 
     #[test]
+    fn the_game_connects_leaves_up_to_6_steps_from_a_log() {
+        // game-mechanics/MISC.md, Connection distance: at most 6 steps.
+        let (logs, leaves) = row(8);
+        let at = world(&logs, &leaves);
+        assert!(connected_to_log(
+            IVec3::new(6, 0, 0),
+            CONNECTION_DISTANCE,
+            &at
+        ));
+        assert!(!connected_to_log(
+            IVec3::new(7, 0, 0),
+            CONNECTION_DISTANCE,
+            &at
+        ));
+    }
+
+    #[test]
     fn the_connection_goes_only_through_leaves() {
         // A gap of air between the leaves and the log cuts the connection.
         let logs = [IVec3::ZERO];
@@ -574,5 +739,53 @@ mod tests {
         let at = |_pos: IVec3| Holds::Leaves;
         assert!(!connected_to_log(IVec3::ZERO, 6, at));
         assert!(!connected_to_log(IVec3::ZERO, 0, at));
+    }
+
+    #[test]
+    fn unconnected_leaves_decay_3_times_in_4096_draws() {
+        // game-mechanics/MISC.md, Decay: a chance of 3 in 4096 per tick.
+        let decayed = (0..4096u64).filter(|&d| decays(false, d)).count();
+        assert_eq!(decayed, 3);
+    }
+
+    #[test]
+    fn connected_leaves_never_decay() {
+        assert!((0..4096u64).all(|d| !decays(true, d)));
+        let (logs, leaves) = row(6);
+        let at = world(&logs, &leaves);
+        let mut stream = WorldSeed::chosen(7).stream("leaves_decay");
+        for _ in 0..2000 {
+            assert!(decay_tick(&leaves, &at, || stream.next_u64()).is_empty());
+        }
+    }
+
+    #[test]
+    fn after_the_last_log_goes_the_leaves_decay_one_after_another() {
+        let leaves = crown(4);
+        let at = world(&[], &leaves);
+        let mut stream = WorldSeed::chosen(42).stream("leaves_decay");
+        let mut left: Vec<IVec3> = leaves.clone();
+        let mut ticks_with_decay = 0;
+        let mut most_at_once = 0;
+        for _ in 0..100_000 {
+            if left.is_empty() {
+                break;
+            }
+            let gone = decay_tick(&left, &at, || stream.next_u64());
+            if !gone.is_empty() {
+                ticks_with_decay += 1;
+                most_at_once = most_at_once.max(gone.len());
+            }
+            left.retain(|place| !gone.contains(place));
+        }
+        assert!(left.is_empty(), "every unconnected leaves block decays");
+        assert!(
+            most_at_once < leaves.len() / 4,
+            "not all at the same moment: at most {most_at_once} in one tick"
+        );
+        assert!(
+            ticks_with_decay > leaves.len() / 2,
+            "they go one after another"
+        );
     }
 }

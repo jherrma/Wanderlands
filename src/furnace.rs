@@ -66,9 +66,9 @@ const TICK: Duration = Duration::from_millis(50);
 const HAND_TICKS: u32 = 105;
 
 /// Breaking time with a pickaxe, in ticks, per material in the column order of
-/// the Breaking times table: wood 2.65, stone 1.35, copper 1.35, iron 0.9,
+/// the Breaking times table: wood 2.65, stone 1.35, copper 1.05, iron 0.9,
 /// gold 0.45, diamond 0.7 s.
-const PICKAXE_TICKS: [u32; 6] = [53, 27, 27, 18, 9, 14];
+const PICKAXE_TICKS: [u32; 6] = [53, 27, 21, 18, 9, 14];
 
 /// Chunk width and depth in blocks (`game-mechanics/WORLD.md`, Chunks).
 const CHUNK_WIDTH: i32 = 16;
@@ -350,7 +350,7 @@ mod tests {
     #[test]
     fn pickaxe_times_match_the_table() {
         // game-mechanics/BREAKING-TIMES.md, row "Furnace".
-        let expected = [2_650, 1_350, 1_350, 900, 450, 700];
+        let expected = [2_650, 1_350, 1_050, 900, 450, 700];
         for (material, millis) in MATERIALS.into_iter().zip(expected) {
             assert_eq!(
                 break_time(pickaxe(material), GameMode::Survival),
