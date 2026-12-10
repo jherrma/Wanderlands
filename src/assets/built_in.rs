@@ -109,7 +109,7 @@ pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
 /// `BUILT_IN`, this table names the files.
 pub(super) const BUILT_IN_FONTS: &[(&str, &[u8])] = &[(
     "wanderlands:font/latin",
-    include_bytes!("../../assets/fonts/ark-pixel/ark-pixel-12px-proportional-latin.otf"),
+    include_bytes!("../../assets/fonts/ark-pixel-12px/ark-pixel-12px-proportional-latin.otf"),
 )];
 
 /// The built-in assets, the source the lookup always asks last.

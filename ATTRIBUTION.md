@@ -57,7 +57,7 @@ Menu and interface art, the logo, HUD and item icons, and fonts (lane ICO).
 
 | Asset | Author | Version | Source | Licence |
 |---|---|---|---|---|
-| `assets/fonts/ark-pixel/ark-pixel-12px-proportional-latin.otf` | TakWolf | 2026.11.10 | Ark Pixel Font, https://github.com/TakWolf/ark-pixel-font, release 2026.11.10, archive `ark-pixel-font-12px-proportional-otf-v2026.11.10.zip`, the latin set, unchanged; licence text in `assets/fonts/ark-pixel/OFL.txt` | OFL-1.1 |
+| `assets/fonts/ark-pixel-12px/ark-pixel-12px-proportional-latin.otf` | TakWolf | 2026.11.10 | Ark Pixel Font, https://github.com/TakWolf/ark-pixel-font, release 2026.11.10, archive `ark-pixel-font-12px-proportional-otf-v2026.11.10.zip`, the latin set, unchanged; licence text in `assets/fonts/ark-pixel-12px/OFL.txt` | OFL-1.1 |
 
 ## Sounds
 
