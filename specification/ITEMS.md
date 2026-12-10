@@ -117,12 +117,12 @@ Using a tool on blocks of another class than its own works like the hand. A pick
 
 A material sets two things: how fast its tools work, and which ores its pickaxe can break. The tiers are goals; exact speeds are data in `game-mechanics/BREAKING-TIMES.md`.
 
-- **Speed.** From slowest to fastest: wood, then stone and copper (copper is as fast as stone), then iron, then diamond. Gold is the fastest of all. For the pickaxe, the axe and the shovel, each material breaks its blocks faster than the material below it: stone faster than wood, iron faster than stone, diamond faster than iron (`BLOCKS.md`, Breaking rules).
+- **Speed.** From slowest to fastest: wood, then stone, then copper, then iron, then diamond. Gold is the fastest of all. Copper tools are faster than stone tools on every block of their class. A material has one speed, the same for its pickaxe, axe, shovel and hoe; the speed counts only on the blocks of the tool's own class. For the pickaxe, the axe and the shovel, each material breaks its blocks faster than the material below it: stone faster than wood, copper faster than stone, iron faster than copper, diamond faster than iron (`BLOCKS.md`, Breaking rules).
 - **Reach** (which blocks give their drop to a pickaxe; the hand is listed for comparison):
   - Hand: no stone, cobblestone, ore or obsidian drop. It breaks them very slowly and gives nothing.
   - Wood pickaxe: stone, cobblestone, coal ore, copper ore and iron ore. Not gold ore, diamond ore or obsidian.
   - Stone pickaxe: the same as the wood pickaxe.
-  - Copper pickaxe: the same as the stone pickaxe. Copper is at the level of stone.
+  - Copper pickaxe: the same as the stone pickaxe. For reach, copper is at the level of stone; it is faster than stone (see Speed).
   - Iron pickaxe: every ore, gold ore and diamond ore included. Not obsidian.
   - Gold pickaxe: the same as the iron pickaxe.
   - Diamond pickaxe: every ore, and obsidian. The diamond pickaxe is the only tool that gives the drop of obsidian.
