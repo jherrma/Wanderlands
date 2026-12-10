@@ -18,10 +18,7 @@ Open, not yet decided:
 
 ## Save file
 
-The save is one file that holds every part of the save, compressed as a whole. The header is the first entry and the player's chunk the second (`specification/WORLD.md`, Saves). Status: operator.
+The save is one file, `.wlworld`, that holds every part of the save, compressed as a whole. Its first entry is a JSON metadata file and its second the player's chunk (`specification/WORLD.md`, Saves). Integrity is checked when the world opens and when a chunk loads. A damaged save is recovered where possible and opened with placeholders for the damaged parts. Status: operator.
 
 Open, not yet decided:
-- The file extension.
-- When the game checks a save's integrity: when it opens, when a chunk loads, or both.
-- What happens to a damaged save: rejected, or opened with the damaged chunks as placeholders.
-- Whether the header is stored uncompressed, at a fixed position, after a fixed marker, so a damaged save can still show the format notice.
+- How much of a damaged save recovery can salvage.
