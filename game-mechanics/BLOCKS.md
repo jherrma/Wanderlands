@@ -37,7 +37,7 @@ The block kinds of the MVP (`specification/BLOCKS.md`). The name part of each id
 | High grass | `wanderlands:high_grass` | none | open |
 | Flowers (small) | one id per flower kind (see [Flowers](FLOWERS.md)) | none | open |
 | Flowers (tall) | one id per flower kind (see [Flowers](FLOWERS.md)) | open: whether the lower and upper block are a state | open |
-| Potato crop | `wanderlands:potato_crop` | growth stage | id open; one kind with a growth-stage state: operator; the number of stages is open (the reference game has 8, see [Crops: reference values](CROPS.md)) |
+| Potato crop | `wanderlands:potato_crop` | growth stage | id open; one kind with a growth-stage state: operator; 8 growth stages ([Crops](CROPS.md)): operator |
 | Carrot crop | `wanderlands:carrot_crop` | growth stage | as the potato crop |
 | Wheat crop | `wanderlands:wheat_crop` | growth stage | as the potato crop |
 | Water | `wanderlands:water` | level (see [Water](FLUIDS.md)) | open |
@@ -113,7 +113,7 @@ Open questions:
 - Can the player break fire, and place a block in its place (`specification/FIRE.md`, Open questions)? Can the player place fire at all (no tool lights fire yet)?
 - Are leaves solid, are they full, and are they replaceable? `specification/FLUIDS.md` says leaves stop water; no goal state says whether the player stands on them or walks through them.
 - The shape of tilled dirt, and whether it lets light through.
-- Are crops passable and replaceable, and what shape do they have at each growth stage? The number of growth stages is open ([Blocks: ids and states](#blocks-ids-and-states)).
+- Are crops passable and replaceable, and what shape do they have at each growth stage?
 - Are flowers replaceable, as high grass is?
 - Is lava replaceable, so that placing a block in still or flowing lava removes it?
 - Which of these let light and sight pass: lava, grass, high grass, flowers, saplings, crops, fire, the bed, the fence, the fence gate and both stairs? Tilled dirt is listed above.

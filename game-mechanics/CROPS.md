@@ -9,6 +9,7 @@ Wetting tilled dirt, crop growth time, light, bonemeal and harvests, and the ref
 - High grass, when broken, drops 1 wheat seeds with a chance of 50 percent, and nothing otherwise.
 - A grown potato crop gives 3 to 4 potatoes, and a grown carrot crop 3 to 4 carrots. Not a power of two, because the operator chose the range.
 - A grown wheat crop, when harvested, gives 2 to 3 wheat seeds and 2 to 3 wheat. Not a power of two, because the operator chose the range.
+- Each crop has 8 growth stages, from stage 0 when planted to stage 7 when grown. This holds for potatoes, carrots and wheat. Status: operator.
 - A crop takes 10 to 15 minutes to grow from planting to grown. This holds for potatoes, carrots and wheat. Not a power of two, because the operator chose the range.
 - A potato, a carrot or wheat seeds can be planted only where the light level is 8 or more, and a crop grows only where the light level is 9 or more ([Light](LIGHT.md)). This holds for potatoes, carrots and wheat. Status: reference.
 - Bonemeal applied to a crop raises its growth stage by a random 2 to 5 stages, but never past grown, and one bonemeal is used up. This holds for potatoes, carrots and wheat. Status: reference.
@@ -47,5 +48,4 @@ Food values of the produce [CR]. Status: template. The hunger points are also in
 A baked potato is a potato smelted in the furnace [CR] ([Furnace](FURNACE.md)).
 
 Open questions from the reference values:
-- How many growth stages the MVP crops have: the reference gives 8, with 4 different looks for potatoes and carrots. Status: open until the operator confirms. The bonemeal rule (2 to 5 stages) assumes the reference's 8 stages.
 - What does a potato or carrot crop give when broken before it is grown? Not stated.

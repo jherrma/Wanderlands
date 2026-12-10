@@ -24,11 +24,10 @@ How the reference game's heights map onto this world's levels, and the reference
 | Levels | Bedrock |
 |---|---|
 | 0 | a full layer |
-| 1 | a full layer in one edition, a partial layer in the other |
-| 2 to 5 | partial layers, mixed with stone |
+| 1 to 5 | partial layers, mixed with stone |
 
 - In the surface world, air that generation leaves below level 10 is replaced by lava [L]. Status: template. See also [Lava: where it is found](FLUIDS.md).
-- The reference game's hot underworld (not in the MVP) [H][L]: bedrock is a full floor at level 0, partial at levels 1 to 4, partial at levels 123 to 126 and a full roof at level 127. Its lava sea lies at level 31. These levels are the underworld's own: the level rule maps only the surface world. Status: template, for the reference game.
+- Not in the MVP: the reference game's hot underworld. Its levels are not recorded here, and the level rule does not apply to it.
 
 ## Chunks
 
@@ -52,8 +51,8 @@ Where each ore lies, and how large its veins are (`specification/WORLD.md`, `spe
 | Coal | 64 to 256, most common; 200 to 384, less common | 37 blocks | template |
 | Iron | 40 to 120 and 144 to 448, most common; small veins at 0 to 136 | 13 blocks | template |
 | Copper | 48 to 176 | 16 blocks | template |
-| Gold | 0 to 96; in some biomes also 96 to 320 | 13 blocks | template |
-| Diamond | 0 to 80, densest near the bottom | 5, 10 or 23 blocks, by vein size | template |
+| Gold | 0 to 95; in some biomes also 96 to 143 | 13 blocks | template |
+| Diamond | 0 to 79, densest near the bottom | 5, 10 or 23 blocks, by vein size | template |
 
 How generation places veins [OF]. "Vein size" is the size number the reference game gives each vein; "tries per chunk" is how many veins it tries to place in each chunk; "triangle" means veins are most common at the middle of the range and thin out towards both ends, "uniform" means they are equally common over the whole range. Status: template, except where marked.
 
@@ -62,28 +61,28 @@ How generation places veins [OF]. "Vein size" is the size number the reference g
 | Coal | 17 | 20 | 64 to 256 | triangle | yes | template |
 | Copper | 10 | 16 | 48 to 176 | triangle | yes | template |
 | Iron | 9 in one edition, 10 in the other | 10 | 0 to 136 | uniform | yes | vein size open; rest template |
-| Gold | 9 | 4 | 0 to 96 | triangle | yes | template |
-| Diamond | 4 | 7 | 0 to 80 | triangle | yes | template |
+| Gold | 9 | 4 | 0 to 95 | triangle | yes | template |
+| Diamond | 4 | 7 | 0 to 79 | triangle | yes | template |
 | Red dust ore (a made-up mineral) | 8 | 4 | 0 to 79 | uniform | no | template |
 | Lapis lazuli ore | 7 | 2 | 32 to 96 | triangle | no | template |
-| Emerald ore, in mountain biomes only | 3 | 100 | 48 to 544; the part above level 511 lies outside the world | triangle | no | template |
+| Emerald ore, in mountain biomes only | 3 | 100 | 48 to 384, most common at 296 | triangle | no | template |
 
 Pockets of other blocks in the stone, placed the same way [OF]:
 
 | Block | Vein size | Tries per chunk | Levels | In the MVP | Status |
 |---|---|---|---|---|---|
 | Dirt | 33 | 7 | 64 to 224 | yes | template |
-| Gravel | 33 | 14 | 0 to 384 | yes | template |
+| Gravel | 33 | 14 | 0 to 319 | yes | template |
 | Granite, diorite and andesite, each | 64 | 2 | 64 to 124 | no | template |
 | Tuff | 64 | 2 | 0 to 64 | no | template |
 | Clay, in the lush cave biome | 33 | 46 | 0 to 320 | no | template |
 
-Ore of the reference game's hot underworld (not in the MVP) [OF]: a quartz ore, vein size 14, 16 tries per chunk, levels 10 to 117; a gold ore of the underworld, vein size 10, 10 tries per chunk, levels 10 to 117; a rare heat-proof metal ore, 1 try per chunk, levels 8 to 119. These are the underworld's own levels (Reference heights). Status: template, for the reference game.
 
 Open numbers, not yet decided:
 - In which biomes, if any, gold also lies at the higher levels.
 - Which edition's vein size counts for iron: 9 or 10.
 - The coal, iron and gold rows of the first table name more level ranges than the second table; whether the second table lists only one of several vein kinds per ore is not stated.
+- The reference heights [H] give iron two highest levels, 448 and, in an older entry, 127; the tables use 448. They give emerald in mountain biomes two lowest levels, 48 and, in an older entry, 95; the table uses 48. Which holds is open.
 
 ## Caves and ravines
 
