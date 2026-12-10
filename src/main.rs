@@ -18,6 +18,7 @@ mod leaves;
 mod menu;
 mod plants;
 mod player;
+mod pointing;
 mod sapling;
 mod stairs;
 mod stone;
@@ -52,6 +53,7 @@ fn main() {
             world::FlatWorldPlugin,
             crosshair::CrosshairPlugin,
             player::PlayerPlugin,
+            pointing::PointingPlugin,
         ))
         .run();
 }
