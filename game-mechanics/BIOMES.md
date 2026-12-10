@@ -24,7 +24,7 @@ How the world decides which biome a place gets (`specification/BIOMES.md`, How b
 
 ## Neighbouring biomes
 
-- No rule about which biome may border which was found; neighbours follow from the slowly changing values above [B]. Status: open.
+- The MVP has no rule about which biome may border which; neighbours follow from the slowly changing values above [B]. Status: operator.
 - Mushroom islands always border deep ocean [B]. Status: reference. The biome is not in the MVP.
 
 ## Biome list
@@ -66,7 +66,7 @@ The labels in the first column describe the biome for this file only. They are n
 | Mushroom island | not found | not found | not in the MVP | open |
 
 Facts about the sea biomes [B]. Status: template.
-- The sea is water up to level 63, in the reference game's levels ([World: reference heights](WORLD.md)).
+- The sea is water up to sea level, level 64 ([World: reference heights](WORLD.md)). Status: operator.
 - Deep ocean is sea more than 30 blocks deep.
 - Mushroom islands are flat islands covered in a fungus-grown soil, next to deep ocean.
 
@@ -75,6 +75,5 @@ Facts about the sea biomes [B]. Status: template.
 - Which edition's value counts where the two editions differ (savanna, swamp, cherry blossom grove and lush cave temperature)?
 - Temperature and downfall of the desert, the meadow, the ocean, the deep ocean, the mushroom islands, the dark forest and the pale forest were not found. Downfall of the plains, the taiga, the sparse jungle and the savanna was not found.
 - Is the snowy beach's downfall one value, 0.125 or 0.25, or a range?
-- Is the rule of `specification/BIOMES.md` that a cold region never borders a hot, dry one a hard rule, or only the usual result of the slowly changing climate? No such rule was found in the reference game.
-- How do the reference game's ranges of the six values map onto the five MVP biomes, and onto this world's levels ([World height](WORLD.md))?
+- How do the reference game's ranges of the six values map onto the five MVP biomes?
 - Does the MVP take more biomes from the list above?

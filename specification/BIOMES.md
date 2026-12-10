@@ -15,7 +15,6 @@ This file states what biomes are, how they are placed in the world, and what eac
 - Besides the climate, the place a biome takes depends on the land: how far inland it lies, how worn down it is, how unusual its shape is, and how deep below the surface it is. These values also change slowly across the land.
 - Every place in the world has exactly one biome. Where no biome suits a place exactly, the place takes the biome that suits it most nearly.
 - The values and the biomes they place are data in `game-mechanics/BIOMES.md`.
-- Neighbouring biomes fit together. A cold region does not border a hot, dry one directly; the change between them is gradual.
 - Borders between biomes look natural. The land, plants and colours blend across a border instead of changing in a straight line.
 - Biomes are large enough to feel like places, and varied enough that a player who travels meets several kinds.
 
@@ -65,6 +64,5 @@ Under the surface layer, every biome is stone with ore, caves and ravines, and b
 - Does a sapling grow anywhere it is planted on suitable ground, as this file says, or only in a biome that suits its tree type?
 - Should a tree type ever grow outside its home biomes, rarely, so that the borders blend?
 - In which biomes does high grass grow (`BLOCKS.md`)? Do wheat, potatoes or carrots grow wild anywhere, so the player can find their first crop?
-- Must a cold region never border a hot, dry one, as this file says, or is a gradual change only the usual result of the slowly changing climate?
 - Do the desert, the mountains and the ocean and beach have flowers?
 - Does the MVP add more biomes, such as cold, wet, deep-sea or underground ones, from the list in `game-mechanics/BIOMES.md`?

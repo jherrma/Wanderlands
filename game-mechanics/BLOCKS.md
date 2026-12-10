@@ -146,9 +146,9 @@ What each block kind drops, which tool it needs to drop anything, which tool cla
 | Grass | open | nothing | none | 0 | at once |
 | High grass | 1 wheat seeds with a chance of 50 percent, otherwise nothing ([Crops](CROPS.md)) | nothing | none | 0 | at once |
 | Flowers (each kind) | itself | nothing | none | 0 | at once |
-| Potato crop | grown: 3 to 4 potatoes ([Crops](CROPS.md)); not grown: nothing | nothing | none | 0 | at once |
-| Carrot crop | grown: 3 to 4 carrots; not grown: nothing | nothing | none | 0 | at once |
-| Wheat crop | grown: 2 to 3 wheat seeds and 2 to 3 wheat; not grown: nothing | nothing | none | 0 | at once |
+| Potato crop | grown: 3 to 4 potatoes ([Crops](CROPS.md)); not grown: open | nothing | none | 0 | at once |
+| Carrot crop | grown: 3 to 4 carrots; not grown: open | nothing | none | 0 | at once |
+| Wheat crop | grown: 2 to 3 wheat seeds and 2 to 3 wheat; not grown: 1 wheat seeds | nothing | none | 0 | at once |
 | Water, lava | cannot be broken | | | | |
 | Obsidian | itself ([Obsidian](OBSIDIAN.md)) | a diamond pickaxe | pickaxe | 50 | 250, no drop |
 | Fire | nothing | nothing | none | 0 | at once |
