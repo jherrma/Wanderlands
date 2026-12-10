@@ -23,34 +23,15 @@
 use std::f32::consts::FRAC_PI_2;
 use std::time::Duration;
 
-use crate::items::tools::{Material, Tool, ToolClass};
+use crate::items::tools::{Tool, ToolClass};
 
 use crate::blocks::kinds::wood::{WoodBlock, WoodKind};
+use crate::blocks::times::{
+    STONE_HAND_TICKS, STONE_PICKAXE_TICKS, WOOD_AXE_TICKS, WOOD_HAND_TICKS, WOODEN_BLOCK_BURN_TICKS,
+};
 use crate::blocks::tree_type::TreeType;
 use crate::modes::GameMode;
 use crate::tick::TICK;
-
-/// Wooden stairs by hand, in ticks: 3 s, as planks
-/// (`game-mechanics/BREAKING-TIMES.md`, row "Log, planks, wooden stairs").
-const WOODEN_HAND_TICKS: u32 = 60;
-
-/// Wooden stairs with an axe, in ticks, per material in the column order of
-/// the Breaking times table: wood 1.5, stone 0.75, copper 0.6, iron 0.5,
-/// gold 0.25, diamond 0.4 s.
-const WOODEN_AXE_TICKS: [u32; 6] = [30, 15, 12, 10, 5, 8];
-
-/// Stone stairs by hand, or with a tool that is not a pickaxe, in ticks:
-/// 7.5 s, with no drop (`game-mechanics/BREAKING-TIMES.md`, row "Stone
-/// stairs"; hardness 1.5).
-const STONE_HAND_TICKS: u32 = 150;
-
-/// Stone stairs with a pickaxe, in ticks, per material: wood 1.15, stone 0.6,
-/// copper 0.45, iron 0.4, gold 0.2, diamond 0.3 s.
-const STONE_PICKAXE_TICKS: [u32; 6] = [23, 12, 9, 8, 4, 6];
-
-/// How long one wooden stairs item burns in the furnace, in ticks: 15 s
-/// (`game-mechanics/FURNACE.md`, Fuel).
-const WOODEN_BURN_TICKS: u32 = 300;
 
 /// The direction a placed stair faces: one of the four horizontal directions.
 /// North is -Z, east is +X, south is +Z and west is -X.
@@ -217,15 +198,15 @@ impl Stairs {
                     class: ToolClass::Axe,
                     material,
                 }),
-            ) => WOODEN_AXE_TICKS[column(material)],
-            (Stairs::Wooden(_), _) => WOODEN_HAND_TICKS,
+            ) => WOOD_AXE_TICKS[material.column()],
+            (Stairs::Wooden(_), _) => WOOD_HAND_TICKS,
             (
                 Stairs::Stone,
                 Some(Tool {
                     class: ToolClass::Pickaxe,
                     material,
                 }),
-            ) => STONE_PICKAXE_TICKS[column(material)],
+            ) => STONE_PICKAXE_TICKS[material.column()],
             (Stairs::Stone, _) => STONE_HAND_TICKS,
         };
         TICK * ticks
@@ -236,7 +217,7 @@ impl Stairs {
     /// `game-mechanics/FURNACE.md`, Fuel).
     pub fn burn_time(self) -> Option<Duration> {
         match self {
-            Stairs::Wooden(_) => Some(TICK * WOODEN_BURN_TICKS),
+            Stairs::Wooden(_) => Some(TICK * WOODEN_BLOCK_BURN_TICKS),
             Stairs::Stone => None,
         }
     }
@@ -301,18 +282,6 @@ impl StairBlock {
     }
 }
 
-/// The column of a material in the Breaking times table.
-const fn column(material: Material) -> usize {
-    match material {
-        Material::Wood => 0,
-        Material::Stone => 1,
-        Material::Copper => 2,
-        Material::Iron => 3,
-        Material::Gold => 4,
-        Material::Diamond => 5,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::HashSet;
@@ -322,6 +291,7 @@ mod tests {
     use crate::assets::built_in::BuiltIn;
     use crate::assets::lookup::AssetSource;
     use crate::ids::{BASE_NAMESPACE, is_valid_id};
+    use crate::items::tools::Material;
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;

@@ -22,8 +22,9 @@ use std::time::Duration;
 
 use bevy::math::IVec3;
 
-use crate::items::tools::{Material, Tool, ToolClass};
+use crate::items::tools::{Tool, ToolClass};
 
+use crate::blocks::times::{FURNACE_HAND_TICKS, FURNACE_PICKAXE_TICKS};
 use crate::items::stack::ItemStack;
 use crate::modes::GameMode;
 use crate::tick::TICK;
@@ -61,15 +62,6 @@ pub fn properties() -> Properties {
 /// sources). A cold furnace gives 0.
 pub const BURNING_LIGHT: u8 = 13;
 
-/// Breaking time by hand, or with a tool that is not a pickaxe, in ticks:
-/// 5.25 s (`game-mechanics/BREAKING-TIMES.md`, row "Furnace").
-const FURNACE_HAND_TICKS: u32 = 105;
-
-/// Breaking time with a pickaxe, in ticks, per material in the column order of
-/// the Breaking times table: wood 2.65, stone 1.35, copper 1.05, iron 0.9,
-/// gold 0.45, diamond 0.7 s.
-const PICKAXE_TICKS: [u32; 6] = [53, 27, 21, 18, 9, 14];
-
 /// How long a furnace takes to break with `tool` (`None` is the hand). The
 /// hand and every tool give the furnace back; a pickaxe is only faster
 /// (`specification/BLOCKS.md`, Soft blocks give their drop by hand).
@@ -81,22 +73,10 @@ pub fn break_time(tool: Option<Tool>, mode: GameMode) -> Duration {
         Some(Tool {
             class: ToolClass::Pickaxe,
             material,
-        }) => PICKAXE_TICKS[column(material)],
+        }) => FURNACE_PICKAXE_TICKS[material.column()],
         _ => FURNACE_HAND_TICKS,
     };
     TICK * ticks
-}
-
-/// The column of a material in the Breaking times table.
-const fn column(material: Material) -> usize {
-    match material {
-        Material::Wood => 0,
-        Material::Stone => 1,
-        Material::Copper => 2,
-        Material::Iron => 3,
-        Material::Gold => 4,
-        Material::Diamond => 5,
-    }
 }
 
 /// The furnace's three slots (`specification/BLOCKS.md`, Furnace). How much
@@ -213,6 +193,7 @@ mod tests {
     use crate::blocks::def::BLOCKS;
     use crate::blocks::kinds::stone::STONE_BLOCKS;
     use crate::ids::{BASE_NAMESPACE, is_valid_id};
+    use crate::items::tools::Material;
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;

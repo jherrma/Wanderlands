@@ -17,6 +17,7 @@ use std::time::Duration;
 
 use crate::items::tools::{Material, Tool, ToolClass};
 
+use crate::blocks::times::{STONE_HAND_TICKS, STONE_PICKAXE_TICKS};
 use crate::modes::GameMode;
 use crate::tick::TICK;
 
@@ -77,8 +78,8 @@ pub const STONE_BLOCKS: &[StoneDef] = &[
         drop: "wanderlands:cobblestone",
         needs: Needs::AnyPickaxe,
         // 7.5 s; pickaxe 1.15, 0.6, 0.45, 0.4, 0.2, 0.3 s.
-        hand_ticks: 150,
-        pickaxe_ticks: [23, 12, 9, 8, 4, 6],
+        hand_ticks: STONE_HAND_TICKS,
+        pickaxe_ticks: STONE_PICKAXE_TICKS,
     },
     StoneDef {
         id: "wanderlands:cobblestone",
@@ -189,22 +190,10 @@ pub fn break_time(def: &StoneDef, tool: Option<Tool>, mode: GameMode) -> Duratio
         Some(Tool {
             class: ToolClass::Pickaxe,
             material,
-        }) => def.pickaxe_ticks[column(material)],
+        }) => def.pickaxe_ticks[material.column()],
         _ => def.hand_ticks,
     };
     TICK * ticks
-}
-
-/// The column of a material in the Breaking times table.
-const fn column(material: Material) -> usize {
-    match material {
-        Material::Wood => 0,
-        Material::Stone => 1,
-        Material::Copper => 2,
-        Material::Iron => 3,
-        Material::Gold => 4,
-        Material::Diamond => 5,
-    }
 }
 
 #[cfg(test)]

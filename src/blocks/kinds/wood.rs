@@ -16,22 +16,12 @@
 
 use std::time::Duration;
 
-use crate::items::tools::{Material, Tool, ToolClass};
+use crate::items::tools::{Tool, ToolClass};
 
+use crate::blocks::times::{WOOD_AXE_TICKS, WOOD_HAND_TICKS};
 use crate::blocks::tree_type::TreeType;
 use crate::modes::GameMode;
 use crate::tick::TICK;
-
-/// Breaking time by hand, in ticks: 3 s (`game-mechanics/BREAKING-TIMES.md`,
-/// row "Log, planks, wooden stairs"; hardness 2). The same for logs and planks,
-/// and for the fence and the fence gate (rows "Fence" and "Fence gate", also
-/// hardness 2), which use it from here.
-pub(super) const HAND_TICKS: u32 = 60;
-
-/// Breaking time with an axe, in ticks, per material in the column order of the
-/// Breaking times table: wood 1.5, stone 0.75, copper 0.6, iron 0.5, gold 0.25,
-/// diamond 0.4 s. The fence and the fence gate use the same times from here.
-pub(super) const AXE_TICKS: [u32; 6] = [30, 15, 12, 10, 5, 8];
 
 /// The two wood block kinds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -122,8 +112,8 @@ impl WoodBlock {
             Some(Tool {
                 class: ToolClass::Axe,
                 material,
-            }) => AXE_TICKS[column(material)],
-            _ => HAND_TICKS,
+            }) => WOOD_AXE_TICKS[material.column()],
+            _ => WOOD_HAND_TICKS,
         };
         TICK * ticks
     }
@@ -151,18 +141,6 @@ impl WoodBlock {
     }
 }
 
-/// The column of a material in the Breaking times table.
-const fn column(material: Material) -> usize {
-    match material {
-        Material::Wood => 0,
-        Material::Stone => 1,
-        Material::Copper => 2,
-        Material::Iron => 3,
-        Material::Gold => 4,
-        Material::Diamond => 5,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
@@ -170,6 +148,7 @@ mod tests {
     use crate::assets::built_in::BuiltIn;
     use crate::assets::lookup::AssetSource;
     use crate::ids::{BASE_NAMESPACE, is_valid_id};
+    use crate::items::tools::Material;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 

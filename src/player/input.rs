@@ -69,4 +69,17 @@ mod tests {
             "no key held"
         );
     }
+
+    #[test]
+    fn either_shift_key_keeps_the_footing() {
+        for key in [KeyCode::ShiftLeft, KeyCode::ShiftRight] {
+            let mut keys = ButtonInput::<KeyCode>::default();
+            keys.press(key);
+            assert!(move_input(&keys).keep_footing, "{key:?}");
+        }
+        assert!(
+            !move_input(&ButtonInput::default()).keep_footing,
+            "no shift key held"
+        );
+    }
 }

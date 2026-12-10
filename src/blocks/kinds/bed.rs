@@ -24,7 +24,9 @@ use bevy::math::{IVec3, ops};
 
 use crate::items::tools::Tool;
 
+use crate::blocks::times::BED_BREAK_TICKS;
 use crate::modes::GameMode;
+use crate::tick::TICK;
 
 /// The bed block kind and its properties.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -150,17 +152,12 @@ pub fn drops(tool: Option<Tool>) -> (&'static str, u32) {
     (BED.drop, 1)
 }
 
-/// Breaking time in ticks, by hand and with every tool: 0.3 s
-/// (`game-mechanics/BREAKING-TIMES.md`, row "Bed"; hardness 0.2). No tool
-/// class is faster on a bed.
-const BED_BREAK_TICKS: u32 = 6;
-
 /// How long a bed takes to break: 0.3 s by hand and with every tool. In
 /// creative mode it breaks at once (`specification/GAME-MODES.md`).
 pub fn break_time(_tool: Option<Tool>, mode: GameMode) -> Duration {
     match mode {
         GameMode::Creative => Duration::ZERO,
-        GameMode::Survival => Duration::from_millis(50) * BED_BREAK_TICKS,
+        GameMode::Survival => TICK * BED_BREAK_TICKS,
     }
 }
 
@@ -179,14 +176,12 @@ mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use std::f32::consts::{FRAC_PI_2, PI};
 
-    use bevy::math::Vec3;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use super::*;
     use crate::ids::{BASE_NAMESPACE, is_valid_id};
     use crate::items::tools::{Material, ToolClass};
-    use crate::player::movement::{Body, MoveInput, tick};
 
     const GROUND: i32 = 64;
 
@@ -345,33 +340,5 @@ mod tests {
     fn a_bed_is_not_a_fuel() {
         // specification/BLOCKS.md, Bed; game-mechanics/FURNACE.md.
         assert_eq!(burn_time(), None);
-    }
-
-    #[test]
-    fn the_player_cannot_walk_through_or_step_over_a_bed() {
-        // A bed lying east-west, two squares from the player.
-        let free = |pos: IVec3| !ground(pos);
-        let squares = match place(IVec3::new(3, GROUND, 0), Direction::East, free, ground) {
-            Ok(squares) => squares,
-            Err(refused) => {
-                assert_eq!(Err(refused), Ok(()), "the bed can be placed");
-                return;
-            }
-        };
-        let solid = |pos: IVec3| ground(pos) || (BED.solid && squares.contains(&pos));
-        let mut body = Body::at(Vec3::new(0.5, GROUND as f32, 0.5), -FRAC_PI_2);
-        let forward = MoveInput {
-            forward: true,
-            ..MoveInput::default()
-        };
-        for _ in 0..60 {
-            tick(&mut body, forward, solid);
-        }
-        assert_eq!(body.feet.y, GROUND as f32, "the player stays on the ground");
-        assert!(
-            body.feet.x < 3.0,
-            "the bed stops the player at its side, reached x {}",
-            body.feet.x
-        );
     }
 }

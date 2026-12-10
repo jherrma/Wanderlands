@@ -21,21 +21,18 @@
 
 use std::time::Duration;
 
-use crate::items::tools::{Material, Tool, ToolClass};
+use crate::items::tools::{Tool, ToolClass};
 
-use super::wood::{AXE_TICKS, HAND_TICKS};
+use crate::blocks::times::{WOOD_AXE_TICKS, WOOD_HAND_TICKS, WOODEN_BLOCK_BURN_TICKS};
 
 use crate::modes::GameMode;
 use crate::tick::TICK;
 
-// Both kinds break in the times of logs and planks (`HAND_TICKS` and
-// `AXE_TICKS` in `wood`): `game-mechanics/BREAKING-TIMES.md`, rows "Fence" and
+// Both kinds break in the times of logs and planks (`WOOD_HAND_TICKS` and
+// `WOOD_AXE_TICKS` in `blocks::times`): `game-mechanics/BREAKING-TIMES.md`, rows "Fence" and
 // "Fence gate"; hardness 2.
 
-/// How long one fence or fence gate burns in the furnace, in ticks: 15 s
-/// (`game-mechanics/FURNACE.md`, Fuel). The workbench burns as long and uses
-/// it from here.
-pub(super) const BURN_TICKS: u32 = 300;
+// Both burn for `WOODEN_BLOCK_BURN_TICKS` (`game-mechanics/FURNACE.md`, Fuel).
 
 /// The fence's id (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
 pub const FENCE_ID: &str = "wanderlands:fence";
@@ -111,8 +108,8 @@ pub fn break_time(_def: &FenceDef, tool: Option<Tool>, mode: GameMode) -> Durati
         Some(Tool {
             class: ToolClass::Axe,
             material,
-        }) => AXE_TICKS[column(material)],
-        _ => HAND_TICKS,
+        }) => WOOD_AXE_TICKS[material.column()],
+        _ => WOOD_HAND_TICKS,
     };
     TICK * ticks
 }
@@ -120,19 +117,7 @@ pub fn break_time(_def: &FenceDef, tool: Option<Tool>, mode: GameMode) -> Durati
 /// How long one item of either kind burns as fuel in the furnace: 15 s
 /// (`specification/BLOCKS.md`, Fence and Fence gate; `game-mechanics/FURNACE.md`).
 pub fn burn_time(_def: &FenceDef) -> Duration {
-    TICK * BURN_TICKS
-}
-
-/// The column of a material in the Breaking times table.
-const fn column(material: Material) -> usize {
-    match material {
-        Material::Wood => 0,
-        Material::Stone => 1,
-        Material::Copper => 2,
-        Material::Iron => 3,
-        Material::Gold => 4,
-        Material::Diamond => 5,
-    }
+    TICK * WOODEN_BLOCK_BURN_TICKS
 }
 
 /// A fence gate's state: open or closed. A placed gate starts closed.
@@ -220,6 +205,7 @@ pub fn joins_at(
 mod tests {
     use super::*;
     use crate::ids::{BASE_NAMESPACE, is_valid_id};
+    use crate::items::tools::Material;
     use std::collections::HashMap;
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     #[cfg(target_arch = "wasm32")]

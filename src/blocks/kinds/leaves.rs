@@ -31,6 +31,7 @@ use bevy::math::IVec3;
 
 use crate::items::tools::{Tool, ToolClass};
 
+use crate::blocks::times::LEAVES_BREAK_TICKS;
 use crate::blocks::tree_type::TreeType;
 use crate::faces::FACES;
 use crate::modes::GameMode;
@@ -38,11 +39,6 @@ use crate::tick::TICK;
 
 /// The full id of the leaves kind (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
 pub const ID: &str = "wanderlands:leaves";
-
-/// Breaking time, in ticks, by hand and with every tool: 0.3 s
-/// (`game-mechanics/BREAKING-TIMES.md`, row "Leaves"; hardness 0.2). No tool
-/// class is faster on leaves (`game-mechanics/BLOCKS.md`, Blocks: drops and tools).
-const LEAVES_BREAK_TICKS: u32 = 6;
 
 /// Broken with the scissors, or decayed, leaves give a sapling with a chance
 /// of 1 in 20 (`game-mechanics/MISC.md`, Trees: leaves and saplings).
