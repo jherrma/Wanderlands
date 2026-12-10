@@ -1,0 +1,51 @@
+//! The window and the plugin list: the one file that names every area.
+
+use bevy::prelude::*;
+
+use crate::app_state::{AppState, WINDOW_TITLE};
+use crate::{assets, hud, menu, player, render, text, world};
+
+/// Starts the game: opens the window and adds one plugin per area.
+pub fn run() {
+    App::new()
+        .add_plugins(DefaultPlugins.set(WindowPlugin {
+            primary_window: Some(primary_window()),
+            ..default()
+        }))
+        .init_state::<AppState>()
+        .add_plugins((
+            assets::AssetLookupPlugin,
+            text::InterfaceFontPlugin,
+            menu::MenuPlugin,
+            render::RenderPlugin,
+            hud::HudPlugin,
+            player::PlayerPlugins,
+            world::WorldPlugin,
+        ))
+        .run();
+}
+
+/// The primary window. On the web it draws into the page's `#wanderlands`
+/// canvas (`web/index.html`) and follows the size of its parent element;
+/// native builds ignore both settings.
+fn primary_window() -> Window {
+    Window {
+        title: WINDOW_TITLE.into(),
+        canvas: Some("#wanderlands".into()),
+        fit_canvas_to_parent: true,
+        ..default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
+    #[cfg(target_arch = "wasm32")]
+    use wasm_bindgen_test::wasm_bindgen_test as test;
+
+    #[test]
+    fn the_window_is_titled_wanderlands() {
+        assert_eq!(primary_window().title, "Wanderlands");
+    }
+}
