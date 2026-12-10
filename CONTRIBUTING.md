@@ -15,14 +15,14 @@ This file is the short path through the project's working rules, for people and 
 
 ## Claiming and recording the work
 
-A claim is a GitHub issue assignment, and the work is recorded on the issue itself, so anyone can see who does what and where it stands.
+A claim is a GitHub issue assignment together with the issue status **in progress**. Both together are the signal that someone is working on the issue. The work is recorded on the issue itself, so anyone can see who does what and where it stands.
 
 | When | What you do on the issue |
 | --- | --- |
-| You start | Assign yourself. Post a claim comment with your clean-room role, your plan in a few lines and any open question you will not guess. |
+| You start | Assign yourself and set the status to **in progress**. Then post a comment with your clean-room role, your plan in a few lines and any open question you will not guess. |
 | You are blocked | Post a comment that names the blocker and who has to decide. Open a separate issue for a question the spec does not answer (rule 11). |
 | You open the pull request | Link it from the issue; the pull request says `Closes #n`. |
-| You stop before finishing | Unassign yourself and post a comment with what is done and what is left. |
+| You stop before finishing | Unassign yourself, set the status back to **todo**, and post a comment with what is done and what is left. |
 
 A lane holds at most one assigned open issue per role, whoever holds it (`WORK.md`, "How to use this file").
 

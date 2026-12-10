@@ -5,9 +5,9 @@ Note (MVP scope): the specification is limited to the MVP (world generation, bio
 ## How to use this file
 
 1. Pick the highest open item in the ranked lanes below whose "depends on" items are all done, whose blocker is gone, whose role is yours, and that no one is assigned to on GitHub. Its lane MUST NOT already have an assigned open issue for your role, by anyone (rule 37).
-2. Assign yourself to its GitHub issue before any work starts. Status words for items in this file are `open`, `in-progress` and `done`; set `in-progress` when work starts.
+2. Assign yourself to its GitHub issue and set the issue status to **in progress** before any work starts. Status words for items in this file are `open`, `in-progress` and `done`; `in-progress` matches the issue status **in progress**.
 3. Do the item, and only the item: one item, one pull request (rule 38). Describe the change in the pull request.
-4. Set the status to `done` when the change is merged. If you stop early, unassign yourself from the issue and set the status back to `open`.
+4. Set the status to `done` when the change is merged. If you stop early, unassign yourself from the issue and set the issue status back to **todo** (`open` in this file).
 5. If you find more work, add a new item at the end of the right lane with status `open`. Do not widen the item you hold.
 
 A spec change and the implementation that follows it are always two separate items, done by two different sessions (rules 5, 10 and 11). The implementation item depends on the spec item. A spec writer never takes the implementation item for the same feature, and an implementer never writes the spec it builds from.
