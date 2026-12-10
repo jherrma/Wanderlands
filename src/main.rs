@@ -8,6 +8,7 @@
 mod assets;
 mod bed;
 mod bedrock;
+mod block_highlight;
 mod block_world;
 mod blocks;
 mod crosshair;
@@ -52,6 +53,7 @@ fn main() {
             menu::MainMenuPlugin,
             world::FlatWorldPlugin,
             crosshair::CrosshairPlugin,
+            block_highlight::BlockHighlightPlugin,
             player::PlayerPlugin,
             pointing::PointingPlugin,
         ))
