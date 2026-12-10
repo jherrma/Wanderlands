@@ -10,7 +10,7 @@ How the numbers are made, as a goal state:
 - Every block has a hardness: dirt 0.5, grass block 0.6, grass 0, leaves 0.2, logs 2, planks 2, wooden stairs 2, stone 1.5, sand 0.5, gravel 0.6, every ore 3, torch 0, workbench 2.5, furnace 3.5, cobblestone 2, sapling 0, glass block 0.3, glass pane 0.3, obsidian 50 (status: reference).
 - A block that gives its drop to this tool takes 1.5 times its hardness in seconds with the hand. A block that gives no drop to this tool (stone, cobblestone, ore and obsidian by hand, an ore too hard for the pickaxe, or obsidian with the wood, stone, iron or gold pickaxe) takes 5 times its hardness. The copper pickaxe cannot mine obsidian (status: operator).
 - A tool of the matching class divides that time by its speed: wood 2, stone and copper 4, iron 6, diamond 8, gold 12. Copper is as fast as stone. A tool of another class works like the hand.
-- Glass is the one exception to the no-drop rule in the other direction: the glass block and the glass pane give themselves back to every breaker, and take 1.5 times their hardness with the hand and with every tool. No tool class is faster on them. Status: operator.
+- Glass is the one exception to the no-drop rule in the other direction: the glass block gives itself back to every breaker. The glass pane gives nothing, as in the reference game, because its drop needs Silk Touch, which the MVP does not have. Both take 0.45 seconds with the hand and with every tool. No tool class is faster on them. Status: operator; pane: reference game.
 - Times are in seconds. The total time is always a whole number of ticks: any remainder is rounded up to the next 0.05 second tick, never to the nearest tick. This is the reference wiki's rule, read from its Breaking page (status: reference). The rounding step matches the game's tick rate: one tick lasts 0.05 second. A block of hardness 0 breaks at once.
 - Within each tool class (pickaxe, axe, shovel), every tool breaks its blocks faster than the hand, and each material breaks them faster than the one below it: stone faster than wood, iron faster than stone, diamond faster than iron (`specification/ITEMS.md`, Tool tiers).
 
@@ -23,7 +23,7 @@ Time in seconds, with the hand and with the matching tool class of each material
 | Grass, sapling, torch | at once | at once | at once | at once | at once | at once | at once |
 | Leaves (every tree type) | 0.3 | 0.3 | 0.3 | 0.3 | 0.3 | 0.3 | 0.3 |
 | Log, planks, wooden stairs (every tree type) | 3 | 1.5 | 0.75 | 0.75 | 0.5 | 0.25 | 0.4 |
-| Workbench | 3.75 | 1.9 | 0.95 | 0.95 | 0.65 | 0.35 | 0.5 |
+| Workbench | 3.75 | 1.9 | 0.95 | 0.75 | 0.65 | 0.35 | 0.5 |
 | Furnace | 5.25 | 2.65 | 1.35 | 1.35 | 0.9 | 0.45 | 0.7 |
 | Stone | 7.5, no drop | 1.15 | 0.6 | 0.6 | 0.4 | 0.2 | 0.3 |
 | Cobblestone | 10, no drop | 1.5 | 0.75 | 0.75 | 0.5 | 0.25 | 0.4 |
@@ -33,7 +33,9 @@ Time in seconds, with the hand and with the matching tool class of each material
 | Tilled dirt | open, gives its drop | open | open | open | open | open | open |
 | High grass, flowers | open, gives its drop | open | open | open | open | open | open |
 | Potato crop, carrot crop, wheat crop | open, gives its drop when grown | open | open | open | open | open | open |
-| Bed, fence, fence gate | open, gives its drop | open | open | open | open | open | open |
+| Bed | 0.3, gives its drop | 0.3 | 0.3 | 0.3 | 0.3 | 0.3 | 0.3 |
+| Fence gate | 3, gives its drop | 1.5 | 0.75 | 0.6 | 0.5 | 0.25 | 0.4 |
+| Fence | open, gives its drop | open | open | open | open | open | open |
 | Fire | open | open | open | open | open | open | open |
 | Glass block, glass pane | 0.45 | 0.45 | 0.45 | 0.45 | 0.45 | 0.45 | 0.45 |
 | Obsidian (reference) | 250.05, no drop | 125.05, no drop | 62.55, no drop | 50, no drop | 41.7, no drop | 20.85, no drop | 9.4 |
