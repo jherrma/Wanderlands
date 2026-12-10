@@ -40,7 +40,7 @@ Values carry a status word. The full legend, and the separate legend of the reci
 | [FISHING.md](FISHING.md) | When does a fish bite, and how long is there to catch it? |
 | [CONTROLLER.md](CONTROLLER.md) | What numbers does the game controller use? |
 | [SAVING.md](SAVING.md) | How often does the game save, and which versions does a save record? |
-| [MISC.md](MISC.md) | Small definitions: stacking, items on the ground, trees, world names, sleeping, the main menu's time of day. |
+| [MISC.md](MISC.md) | Small definitions: stacking, the hotbar, picking up, items on the ground, trees, world names, sleeping, the main menu's time of day. |
 
 ## Dictionary
 
@@ -92,7 +92,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Creatures: sizes (heading) | [CREATURES.md](CREATURES.md) | Width and height of each creature and of the player. |
 | Crops (heading) | [CROPS.md](CROPS.md) | Wetting range, harvests, growth time, light to plant and to grow, bonemeal, unripe drops, seeds from high grass. |
 | Crops: reference values (heading) | [CROPS.md](CROPS.md) | The reference game's growth stages, light, harvests, bonemeal and food values for potato, carrot and wheat. |
-| Damage from hits | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Open: hit damage by hand, tool and sword. |
+| Damage from hits | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Sword damage by material (wood and gold 4, stone and copper 5, iron 6, diamond 7); open: hit damage by hand and tool. |
 | Dawn, noon, dusk, night | [MISC.md](MISC.md), [LIGHT.md](LIGHT.md) | Clock times of the main menu's example world; sunrise, noon, sunset and midnight in ticks. |
 | Day length | [LIGHT.md](LIGHT.md) | A full day lasts 24,000 ticks (1,200 seconds). |
 | Despawning, fading | [CREATURES.md](CREATURES.md), [MISC.md](MISC.md) | When hostile creatures vanish or fade; when items and arrows on the ground disappear. |
@@ -129,9 +129,10 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Healing | [PLAYER.md](PLAYER.md) | Healing while fed, fast healing and its cost. |
 | Health (player) | [PLAYER.md](PLAYER.md) | Maximum health of 20 points. |
 | High grass | [CROPS.md](CROPS.md), [BLOCKS.md](BLOCKS.md) | Wheat seeds from high grass; block id. |
-| Hitting creatures (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Open: hit damage and protection after damage. |
+| Hitting creatures (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Sword damage by material; open: hit damage by hand and tool, and protection after damage. |
+| Hotbar | [MISC.md](MISC.md) | Always visible during play; keys 1 to 9 choose the slot. |
 | Hunger bar | [FOOD.md](FOOD.md) | 20 points; no running at 6 or below. |
-| Ids (heading) | [BLOCKS.md](BLOCKS.md) | The `wanderlands` namespace; states are not separate ids. |
+| Ids (heading) | [BLOCKS.md](BLOCKS.md) | The `wanderlands` namespace; states are not separate ids; a block item has its own id, ending in `_item`. |
 | Item states | [BLOCKS.md](BLOCKS.md) | Which items carry a tree-type state. |
 | Items on the ground (heading) | [MISC.md](MISC.md) | Items disappear after 5 minutes in a loaded chunk; landed arrows after 2 minutes, or at once when their chunk is unloaded. |
 | Jump height, step height | [PLAYER.md](PLAYER.md) | Jump and step heights. |
@@ -150,6 +151,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Obsidian: forming (heading) | [OBSIDIAN.md](OBSIDIAN.md) | Flowing water on still lava makes obsidian; obsidian in the world is open. |
 | Neighbouring biomes (heading) | [BIOMES.md](BIOMES.md) | No neighbour rule in the MVP; mushroom islands border deep ocean. |
 | Ore (heading) | [WORLD.md](WORLD.md) | Levels and largest vein of each ore; vein size, tries per chunk and spread; pockets of dirt, gravel and other stone. |
+| Picking up (heading) | [MISC.md](MISC.md) | Pickup within 0.5 blocks, at once; the part of a stack that fits is taken; items on the ground may overlap. |
 | Planks | [RECIPES.md](RECIPES.md) | One log gives 4 planks of its tree type. |
 | Player: falls, air and drowning (heading) | [PLAYER.md](PLAYER.md) | Fall damage, air and drowning. |
 | Player: health and healing (heading) | [PLAYER.md](PLAYER.md) | Maximum health, healing, starving by difficulty. |
@@ -168,7 +170,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Simulation distance (heading) | [WORLD.md](WORLD.md) | Simulation and view distances the player can choose. |
 | Sleeping (heading) | [MISC.md](MISC.md) | The sleep fade takes 10 seconds. |
 | Smelting time | [FURNACE.md](FURNACE.md) | Every furnace recipe takes 10 seconds. |
-| Stacking and inventory (heading) | [MISC.md](MISC.md) | Every item stacks to 64; merging stacks on the inventory screen; the pointer's stack dropped when any screen closes or on a right click outside it; Q drops 1 item, Control and Q the stack. |
+| Stacking and inventory (heading) | [MISC.md](MISC.md) | Every item stacks to 64; merging stacks on the inventory screen; the pointer's stack dropped when any screen closes or on a right click outside it; Q drops 1 item, Control and Q the stack; Q on the inventory screen; take half, put one, put all and swap as in the reference game. |
 | Starving | [PLAYER.md](PLAYER.md) | Starving damage and where it stops by difficulty. |
 | Status of values (heading) | [CONVENTIONS.md](CONVENTIONS.md) | Legend of `operator`, `template`, `reference`, `open`. |
 | Taming (wolf) | [CREATURES.md](CREATURES.md) | Open: bones needed to tame a wolf. |
@@ -180,7 +182,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Trees: leaves and saplings (heading) | [MISC.md](MISC.md) | Open numbers for leaves and saplings. |
 | View distance | [WORLD.md](WORLD.md) | View distances the player can choose. |
 | Water (heading) | [FLUIDS.md](FLUIDS.md) | Water spread, speed and levels. |
-| Wear (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Open: uses per tool and sword. |
+| Wear (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Hoe uses by material; open: uses of the other tools and the swords. |
 | Wolf | [CREATURES.md](CREATURES.md) | Health wild and tamed, size, bite (open). |
 | Workbench | [RECIPES.md](RECIPES.md) | Recipe; 3 by 3 grid. |
 | World height (heading) | [WORLD.md](WORLD.md) | Lowest level 0 (bedrock), highest level 511; surface at 64, sea level at 126; land up to level 256 on the highest mountains. |

@@ -17,8 +17,9 @@ These are goals; the full list and every number are data in `game-mechanics/READ
 
 ## Sword tiers
 
-- A sword of a better material hurts more. From weakest to strongest: wood, stone, copper, iron, diamond.
-- Gold is soft: a gold sword hurts as much as a wood sword. The operator confirms (open question below).
+- A sword of a better material hurts more. From weakest to strongest: wood, stone, iron, diamond.
+- A gold sword hurts as much as a wood sword.
+- A copper sword hurts as much as a stone sword.
 - Every sword hurts more than the hand, and more than any tool.
 - How much each sword hurts is data in `game-mechanics/TOOLS-AND-WEAPONS.md`.
 
@@ -62,7 +63,7 @@ Tools and swords wear out with use. The fishing rod is the one exception: it is 
 
 - Every tool and sword wears a little with each use: a tool with each block it breaks, a hoe with each block it tills, scissors each time they take wool, a sword with each hit.
 - The player can see how worn a tool or sword is.
-- A tool or sword made of a better material lasts longer. How long each lasts is data in `game-mechanics/TOOLS-AND-WEAPONS.md`.
+- A tool or sword made of a better material lasts longer. Gold is the exception: a gold hoe wears out sooner than a wood hoe. A hoe tills alike in every material; its material changes only how long it lasts. How long each lasts is data in `game-mechanics/TOOLS-AND-WEAPONS.md`.
 - When it is worn out, it breaks and is gone. The player sees and hears it break.
 - A worn tool or sword cannot be repaired.
 - A worn tool or sword never stacks with another item, because it carries its own wear.
@@ -73,7 +74,6 @@ Armour and other protection that reduces damage are in `proposals/ARMOUR.md`. We
 
 ## Open questions
 
-- Does a gold sword hurt as much as a wood sword, as this file says, or does gold sit elsewhere in the order? The operator confirms.
 - Is a weapon with which the player strikes from a distance, such as a bow, wanted in the MVP? (The hostile archer shoots arrows; this asks only about the player.)
 - Does the short protection after damage also apply to the player's hits on a creature, so that clicking faster than it allows adds no damage?
 - Does a tool wear when it hits a creature, and does a sword wear when it breaks a block?
