@@ -6,6 +6,7 @@
 //! builds for Linux, Windows, macOS and the web (`scripts/build/`).
 
 mod assets;
+mod bed;
 mod bedrock;
 mod block_world;
 mod blocks;
