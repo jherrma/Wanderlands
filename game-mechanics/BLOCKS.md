@@ -45,7 +45,7 @@ The block kinds of the MVP (`specification/BLOCKS.md`). The name part of each id
 | Fire | `wanderlands:fire` | open: whether how long it has burned is a state | open |
 | Workbench | `wanderlands:workbench` | none | open |
 | Furnace | `wanderlands:furnace` | open: whether burning is a state | open |
-| Torch | `wanderlands:torch` | open: whether the side it is set on is a state | open |
+| Torch | `wanderlands:torch` | yes: the side it is set on is a state | open |
 | Bed | `wanderlands:bed` | open: its direction and which of its two squares | open |
 | Fence | `wanderlands:fence` | none; it joins to the blocks next to it | open |
 | Fence gate | `wanderlands:fence_gate` | open: yes or no; its direction is open | id open; one kind with an open state: operator |
@@ -97,7 +97,7 @@ How to read the table:
 | Fire | open | open | passable | open | open | open | no | no | 15 | reference |
 | Workbench | yes | yes | solid | full | no | no | yes: opens the 3 by 3 crafting grid | no | 0 | reference |
 | Furnace | yes | yes | solid | full | no | no | yes: opens its screen | yes: one input, one fuel and one output slot | 13 while it burns, 0 otherwise | reference |
-| Torch | yes | yes, on the side or top of a solid block | passable | a small block | open | no | no | no | 14 | reference |
+| Torch | yes | yes, on the side or top of a solid block | passable | a small block | yes | no | no | no | 14 | reference |
 | Bed | yes | yes, on a solid block, where both squares are free | solid | 2 by 1 squares; see [Blocks: shapes](#blocks-shapes) | open | no | yes: sets the spawn point; sleeping at night | no | 0 | reference |
 | Fence | yes | yes, on a solid block | solid | joins to the solid blocks next to it; see [Blocks: shapes](#blocks-shapes) | open | no | no | no | 0 | reference |
 | Fence gate | yes | yes, on a solid block | solid while closed, passable while open | as the fence while closed; see [Blocks: shapes](#blocks-shapes) | open | no | yes: opens and closes | no | 0 | reference |
@@ -115,7 +115,7 @@ Open questions:
 - Are crops passable and replaceable, and what shape do they have at each growth stage? The number of growth stages is open ([Blocks: ids and states](#blocks-ids-and-states)).
 - Are flowers replaceable, as high grass is?
 - Is lava replaceable, so that placing a block in still or flowing lava removes it?
-- Which of these let light and sight pass: lava, the torch, grass, high grass, flowers, saplings, crops, fire, the bed, the fence, the fence gate and both stairs? Tilled dirt is listed above.
+- Which of these let light and sight pass: lava, grass, high grass, flowers, saplings, crops, fire, the bed, the fence, the fence gate and both stairs? Tilled dirt is listed above.
 
 ## Blocks: drops and tools
 
