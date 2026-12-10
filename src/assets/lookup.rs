@@ -1,4 +1,3 @@
-
 //! The asset lookup: its sources, its problem reports and the decoding of
 //! textures and fonts.
 
