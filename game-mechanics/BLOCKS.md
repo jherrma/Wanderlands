@@ -127,7 +127,7 @@ What each block kind drops, which tool it needs to drop anything, which tool cla
 |---|---|---|---|---|---|
 | Dirt | itself | nothing: the hand gives it | shovel | 0.5 | 0.75 |
 | Grass block | dirt | nothing | shovel | 0.6 | 0.9 |
-| Tilled dirt | dirt | nothing | open | open | open |
+| Tilled dirt | dirt | nothing | shovel | 0.5 | 0.75 |
 | Stone | cobblestone | a pickaxe of any material | pickaxe | 1.5 | 7.5, no drop |
 | Cobblestone | itself | a pickaxe of any material | pickaxe | 2 | 10, no drop |
 | Sand | itself | nothing | shovel | 0.5 | 0.75 |
@@ -143,14 +143,14 @@ What each block kind drops, which tool it needs to drop anything, which tool cla
 | Sapling (every tree type) | open: itself, to confirm | nothing | none | 0 | at once |
 | Planks (every tree type) | open: itself, to confirm | nothing | axe | 2 | 3 |
 | Grass | open | nothing | none | 0 | at once |
-| High grass | 1 wheat seeds with a chance of 50 percent, otherwise nothing ([Crops](CROPS.md)) | nothing | none | open | open |
-| Flowers (each kind) | itself | nothing | none | open | open |
-| Potato crop | grown: 3 to 4 potatoes ([Crops](CROPS.md)); not grown: nothing | nothing | none | open | open |
-| Carrot crop | grown: 3 to 4 carrots; not grown: nothing | nothing | none | open | open |
-| Wheat crop | grown: 2 to 3 wheat seeds and 2 to 3 wheat; not grown: nothing | nothing | none | open | open |
+| High grass | 1 wheat seeds with a chance of 50 percent, otherwise nothing ([Crops](CROPS.md)) | nothing | none | 0 | at once |
+| Flowers (each kind) | itself | nothing | none | 0 | at once |
+| Potato crop | grown: 3 to 4 potatoes ([Crops](CROPS.md)); not grown: nothing | nothing | none | 0 | at once |
+| Carrot crop | grown: 3 to 4 carrots; not grown: nothing | nothing | none | 0 | at once |
+| Wheat crop | grown: 2 to 3 wheat seeds and 2 to 3 wheat; not grown: nothing | nothing | none | 0 | at once |
 | Water, lava | cannot be broken | | | | |
 | Obsidian | itself ([Obsidian](OBSIDIAN.md)) | a diamond pickaxe | pickaxe | 50 | 250, no drop |
-| Fire | open | open | open | open | open |
+| Fire | nothing | nothing | none | 0 | at once |
 | Workbench | itself, always | nothing | axe | 2.5 | 3.75 |
 | Furnace | itself, and every item in its slots | nothing | pickaxe | 3.5 | 5.25 |
 | Torch | itself | nothing | none | 0 | at once |

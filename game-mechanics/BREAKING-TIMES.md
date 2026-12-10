@@ -32,13 +32,13 @@ Time in seconds, with the hand and with the matching tool class of each material
 | Coal ore, copper ore, iron ore | 3 | pickaxe; needs any pickaxe | 15, no drop | 2.25 | 1.15 | 0.9 | 0.75 | 0.4 | 0.6 |
 | Gold ore, diamond ore | 3 | pickaxe; needs iron, gold or diamond | 15, no drop | 7.5, no drop | 3.75, no drop | 3, no drop | 0.75 | 0.4 | 0.6 |
 | Stone stairs | 1.5 | pickaxe; needs any pickaxe | 7.5, no drop | 1.15 | 0.6 | 0.45 | 0.4 | 0.2 | 0.3 |
-| Tilled dirt | open | faster class open; needs no tool | open, gives its drop | open | open | open | open | open | open |
-| High grass, flowers | open | no faster class; needs no tool | open, gives its drop | open | open | open | open | open | open |
-| Potato crop, carrot crop, wheat crop | open | no faster class; needs no tool | open, gives its drop when grown | open | open | open | open | open | open |
+| Tilled dirt | 0.5 | shovel; needs no tool | 0.75, gives its drop (dirt) | 0.4 | 0.2 | 0.15 | 0.15 | 0.1 | 0.1 |
+| High grass, flowers | 0 | no faster class; needs no tool | at once | at once | at once | at once | at once | at once | at once |
+| Potato crop, carrot crop, wheat crop | 0 | no faster class; needs no tool | at once, gives its drop when grown | at once | at once | at once | at once | at once | at once |
 | Bed | 0.2 | no faster class; needs no tool | 0.3, gives its drop | 0.3 | 0.3 | 0.3 | 0.3 | 0.3 | 0.3 |
 | Fence gate | 2 | axe; needs no tool | 3, gives its drop | 1.5 | 0.75 | 0.6 | 0.5 | 0.25 | 0.4 |
 | Fence | 2 | axe; needs no tool | 3, gives its drop | 1.5 | 0.75 | 0.6 | 0.5 | 0.25 | 0.4 |
-| Fire | open | open | open | open | open | open | open | open | open |
+| Fire | 0 | no faster class; needs no tool | at once, no drop | at once | at once | at once | at once | at once | at once |
 | Glass block, glass pane | 0.3 | no faster class; needs no tool | 0.45 | 0.45 | 0.45 | 0.45 | 0.45 | 0.45 | 0.45 |
 | Obsidian | 50 | pickaxe; needs diamond | 250, no drop | 125, no drop | 62.5, no drop | 50, no drop | 41.7, no drop | 20.85, no drop | 9.4 |
 | Bedrock, water, lava | none | cannot be broken | | | | | | | |
@@ -52,7 +52,6 @@ Cells changed to follow the rule (they were typed by hand and did not follow fro
 Open questions:
 - Should leaves be faster with some tool, as the axe or the scissors? The table gives every tool the hand time.
 - Does cobblestone take 5 times its hardness by hand, like stone? The table says yes, because cobblestone needs a pickaxe.
-- The hardness, and so the breaking times, of tilled dirt, high grass, flowers and the crops (`specification/BLOCKS.md`) are not yet decided. Their rows above are open.
-- Can fire be broken at all (`specification/FIRE.md`, Open questions)? Its row is open.
-- Rounding up to the next tick breaks the order of materials in some cells: on the grass block and gravel, the iron and the diamond shovel both take 0.15 seconds and the gold shovel takes 0.1; on dirt and sand, the copper and the iron shovel both take 0.15 seconds. `specification/BLOCKS.md` (Breaking rules) says each material is faster than the one below it. Which holds: the table, with the exception stated in the rule, or the rule, with other rounding or values? Status: open.
-- Do wooden stairs, the fence and the fence gate break faster with the axe? The table gives them the axe times of planks; `specification/ITEMS.md` (Tools) names the axe only for logs, planks and the workbench ([Blocks: drops and tools](BLOCKS.md)). Status: open.
+- Resolved: tilled dirt has the hardness and times of dirt. High grass, flowers, the crops and fire break at once, with the hand and with any tool.
+- Rounding up to the next tick breaks the order of materials in some cells: on the grass block and gravel, the iron and the diamond shovel both take 0.15 seconds and the gold shovel takes 0.1; on dirt and sand, the copper and the iron shovel both take 0.15 seconds. `specification/BLOCKS.md` (Breaking rules) says each material is faster than the one below it. Resolved: equal times in some cells are accepted as a result of rounding up to a tick. Status: operator.
+- Resolved: the axe is faster on wooden stairs, the fence and the fence gate, as on logs and planks. Status: operator.
