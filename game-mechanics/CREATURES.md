@@ -21,8 +21,6 @@ Open numbers, not yet decided (`specification/MOBS.md`):
 - How fast a creature's health comes back, and how long a creature's air lasts under water.
 - How much each hostile creature hurts the player at each difficulty, and how many hostile creatures may be near the player at each difficulty.
 - How long a hostile creature in daylight in the open takes to fade, and how much the moment each one fades varies, so that they fade one after another and not all at once.
-- How long an arrow that the archer shot stays in the world before it disappears, if the player does not pick it up.
-
 ## Creatures: health
 
 Maximum health in points (`specification/MOBS.md`, `specification/TOOLS-AND-WEAPONS.md`):

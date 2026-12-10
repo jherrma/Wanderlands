@@ -16,9 +16,18 @@ This file states what items are for and which items the MVP has. It is part of t
 - The player chooses which hotbar slot is in hand.
 - Items of the same kind and the same state share one slot. Every item stacks up to the same limit; the limit is data in `game-mechanics/MISC.md` (Stacking and inventory).
 - Breaking a block makes its drop appear as an item the player can pick up by walking to it.
-- When the inventory is full, the player picks up nothing new: the item stays where it lies on the ground.
-- The player can drop an item from the selected hotbar slot (`CONTROLS.md`). A dropped item lies on the ground, and the player can pick it up again.
+- Picking up an item makes a sound. A pickup that does not happen gives no sound and no other sign.
+- A full inventory accepts no new item from any source: not one picked up from the ground, not a caught fish, not wool taken with scissors, not the output of a recipe, and not one that comes in any other way. An item that does not fit stays where it is: in the world, or in the crafting grid (`RECIPES.md`).
+- The player can drop an item from the selected hotbar slot (`CONTROLS.md`). A dropped item falls straight down from where the player stands to the ground below; it is not thrown away from the player. It lies on the ground, and the player can pick it up again.
 - When the player dies, they drop all their items where they died (`PLAYER.md`).
+- An item lying in the world that nobody picks up disappears after some time. Its time runs only while the chunk it lies in is loaded, and waits while that chunk is unloaded. The time is data in `game-mechanics/MISC.md` (Items on the ground). Arrows that the archer shot have a time of their own (`MOBS.md`, Arrows).
+
+## The inventory screen
+
+- On the inventory screen, the player moves items by taking them from a slot onto the pointer and placing them in another slot.
+- Placing a stack from the pointer on a slot that holds the same item kind in the same state merges the two, up to the stack limit (`game-mechanics/MISC.md`, Stacking and inventory). The items that do not fit stay on the pointer.
+- An item still held on the pointer when the inventory screen closes is dropped into the world, as an item the player drops.
+- How the player moves items on this screen with a controller alone is an open question in `CONTROLS.md`.
 
 ## The item list
 
@@ -141,6 +150,6 @@ Armour is in `proposals/ARMOUR.md`. Station cooking, cooked dishes, crops beyond
 - How is the iron bucket filled with lava, and what is a filled bucket called? Can water or lava be poured out of a bucket (`FLUIDS.md`)?
 - Do the wood bucket and the iron bucket differ in anything other than their material, their look and that only the iron bucket holds lava?
 - Should the hoe be made in one material only, so that there are fewer hoes, instead of in the six materials of the other tools?
-- Do items lying on the ground, dropped by the player or on death, stay there for ever or vanish after a while?
+- An item held on the pointer is dropped when the inventory screen closes. Does the same hold for the workbench screen and the furnace screen?
 - Is the egg used in any recipe besides the boiled egg?
 - Can the player do anything with picked-up arrows in the MVP, which has no bow?

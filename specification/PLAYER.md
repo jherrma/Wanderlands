@@ -35,7 +35,7 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 
 - The player has a hotbar and a grid of slots (`ITEMS.md`). In creative mode the inventory is unlimited (`GAME-MODES.md`).
 - E opens the inventory, with the item list next to it; Q drops an item from the selected slot (`CONTROLS.md`, `ITEMS.md`).
-- When the inventory is full, the player picks up nothing new; the item stays on the ground (`ITEMS.md`).
+- A full inventory accepts no new item from any source; an item that does not fit stays where it is (`ITEMS.md`). A pickup makes a sound; a refused pickup gives no sign (`ITEMS.md`).
 
 ## Health
 

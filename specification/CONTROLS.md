@@ -30,7 +30,8 @@ This file states the controls of the player and the block highlight, as goals. T
 ## Inventory and menu
 
 - E opens the inventory. Next to it, a panel lists every item of the game (`ITEMS.md`). In survival mode the list is read-only; in creative mode the player picks items from it into the inventory (`GAME-MODES.md`).
-- Q drops an item from the selected hotbar slot (`ITEMS.md`). How many items one press drops is an open question below.
+- Q drops an item from the selected hotbar slot (`ITEMS.md`). The item falls straight down from the player to the ground. How many items one press drops is an open question below.
+- On the inventory screen, the mouse takes items onto the pointer and places them in slots (`ITEMS.md`, The inventory screen).
 - Escape opens the in-game menu (the pause menu), with Resume, Save, Save and quit, and Settings (`MENUS.md`). Save and quit returns to the main menu.
 
 ## Controller
@@ -85,6 +86,7 @@ This file states the controls of the player and the block highlight, as goals. T
 - How many items does one press of Q drop: one item, or the whole stack, or one item with a way to drop the stack?
 - How far may a stick be off centre and still count as at rest? Is it the same for both sticks, and can the player change it in the settings?
 - What range of turn speeds does the look setting offer, and what is the starting value?
+- How does the player move items on the inventory screen with a controller alone: taking a stack onto the pointer, placing it, merging stacks and moving it between the hotbar and the grid? Which buttons do it, and do the bumpers do anything on that screen?
 - Does the controller need a button of its own for crafting, or is crafting reached only through the inventory and the workbench, as with the keyboard and the mouse?
 - Does starting and stopping flight with the bottom face button pressed twice quickly use the same time window as space pressed twice quickly? Does running with the left stick pushed forwards twice quickly use the same time window as W pressed twice quickly?
 - Does holding the right trigger keep breaking blocks and keep hitting, and does holding the left trigger keep placing blocks or using, and if so how often does it repeat? The same question holds for holding the mouse buttons.

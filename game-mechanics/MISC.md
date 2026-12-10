@@ -1,11 +1,23 @@
 # Miscellaneous
 
-Small definitions that need no file of their own: stacking, trees, world names, sleeping, and the main menu's time of day. Part of `game-mechanics/`: the index is [README.md](README.md), the status words are in [CONVENTIONS.md](CONVENTIONS.md).
+Small definitions that need no file of their own: stacking, items on the ground, trees, world names, sleeping, and the main menu's time of day. Part of `game-mechanics/`: the index is [README.md](README.md), the status words are in [CONVENTIONS.md](CONVENTIONS.md).
 
 ## Stacking and inventory
 
 - Every item stacks to 64 (2 to the power of 6). The limit is the same for every kind of item.
 - One inventory slot holds up to 64 items of one kind. When a slot holds 64 items it is full, and the next item of that kind needs another slot.
+- Merging on the inventory screen (`specification/ITEMS.md`, The inventory screen): a stack placed from the pointer on a slot of the same kind and state fills that slot up to 64; the items left over stay on the pointer. Status: operator.
+
+## Items on the ground
+
+How long an item lying in the world stays before it disappears, if nobody picks it up (`specification/ITEMS.md`, Inventory and stacking; `specification/MOBS.md`, Arrows). Times are in ticks of 0.05 second ([Breaking times](BREAKING-TIMES.md)).
+
+| Item | Disappears after | Counted | Status |
+|---|---|---|---|
+| Any item on the ground (dropped by the player, dropped on death, dropped by a broken block or a creature) | 5 minutes (6000 ticks) | only while its chunk is loaded; the count waits while the chunk is unloaded | operator |
+| Arrow that the archer shot | 2 minutes (2400 ticks) | from the moment it comes to rest | operator |
+
+The times are not powers of two, because the operator chose them.
 
 ## Trees: leaves and saplings
 

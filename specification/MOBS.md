@@ -92,7 +92,7 @@ Three rules make hostile creatures vanish. Each one applies on its own, in the c
 
 - An arrow that the archer shot stays in the world where it comes to rest, whether it missed or not, and the player can pick it up like any item (`ITEMS.md`).
 - An arrow that misses sticks in the block it hit, and stays there until the player picks it up or it disappears.
-- An arrow that is not picked up disappears after some time. How long is an open number in `game-mechanics/CREATURES.md`.
+- An arrow that is not picked up disappears some time after it comes to rest. How long is data in `game-mechanics/MISC.md` (Items on the ground).
 - Arrows lying in the world are not part of a saved game: they are not saved with the world and are gone when it is loaded again (`WORLD.md`).
 
 ## How creatures move
