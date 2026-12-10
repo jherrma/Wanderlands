@@ -8,13 +8,15 @@
 //! there (`game-mechanics/PLAYER.md`, Reach); this module has no reach of its
 //! own.
 
+use std::marker::PhantomData;
+
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
 use crate::faces::FACES;
+use crate::player::ground::Ground;
 use crate::player::movement::Body;
 use crate::player::pointing::{Pointed, PointedAt};
-use crate::world::flat::ShownWorld;
 
 /// The colour of the border (`specification/CONTROLS.md`: black).
 pub const BORDER_COLOUR: Color = Color::BLACK;
@@ -23,22 +25,30 @@ pub const BORDER_COLOUR: Color = Color::BLACK;
 /// below anything a player sees.
 const BORDER_GAP: f32 = 0.002;
 
-pub struct BlockHighlightPlugin;
+/// Draws the highlight in the world `G`, whose blocks hide the faces they
+/// cover. The world area adds it for the world it shows.
+pub struct BlockHighlightPlugin<G>(PhantomData<fn() -> G>);
 
-impl Plugin for BlockHighlightPlugin {
+impl<G> Default for BlockHighlightPlugin<G> {
+    fn default() -> Self {
+        Self(PhantomData)
+    }
+}
+
+impl<G: Ground> Plugin for BlockHighlightPlugin<G> {
     fn build(&self, app: &mut App) {
         // After `Update`, where the camera is placed and the pointing result
         // is updated for this frame.
         app.add_systems(
             PostUpdate,
-            draw_highlight.run_if(in_state(AppState::InGame)),
+            draw_highlight::<G>.run_if(in_state(AppState::InGame)),
         );
     }
 }
 
-fn draw_highlight(
+fn draw_highlight<G: Ground>(
     pointed: Res<PointedAt>,
-    shown: Res<ShownWorld>,
+    shown: Res<G>,
     players: Query<&Transform, With<Body>>,
     mut gizmos: Gizmos,
 ) {

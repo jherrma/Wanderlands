@@ -5,14 +5,13 @@ pub mod crosshair;
 
 use bevy::prelude::*;
 
-/// Adds the crosshair and the outline of the pointed block.
+/// Adds the crosshair. The outline of the pointed block needs the world it
+/// is drawn in, so the world area adds it
+/// (`block_highlight::BlockHighlightPlugin`).
 pub struct HudPlugin;
 
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins((
-            crosshair::CrosshairPlugin,
-            block_highlight::BlockHighlightPlugin,
-        ));
+        app.add_plugins(crosshair::CrosshairPlugin);
     }
 }

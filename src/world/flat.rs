@@ -7,6 +7,8 @@
 use bevy::prelude::*;
 
 use crate::blocks::def::GRASS_BLOCK_ID;
+use crate::player::ground::Ground;
+use crate::render::flat_world::DrawnWorld;
 
 use super::block_world::CHUNK_WIDTH;
 use super::registry::{AIR, BlockKind, BlockRegistry};
@@ -84,6 +86,36 @@ impl ShownWorld {
     pub fn start_feet(&self) -> Vec3 {
         let middle = self.width as f32 / 2.0;
         Vec3::new(middle, (self.world.surface + 1) as f32, middle)
+    }
+}
+
+/// The player stands in the shown square.
+impl Ground for ShownWorld {
+    fn is_solid(&self, pos: IVec3) -> bool {
+        ShownWorld::is_solid(self, pos)
+    }
+
+    fn start_feet(&self) -> Vec3 {
+        ShownWorld::start_feet(self)
+    }
+}
+
+/// The shown square is what is drawn.
+impl DrawnWorld for ShownWorld {
+    fn is_solid(&self, pos: IVec3) -> bool {
+        ShownWorld::is_solid(self, pos)
+    }
+
+    fn width(&self) -> i32 {
+        self.width
+    }
+
+    fn surface(&self) -> i32 {
+        self.world.surface
+    }
+
+    fn block_id(&self) -> Option<String> {
+        shown_registry().id(self.world.block).map(str::to_owned)
     }
 }
 

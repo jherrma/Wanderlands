@@ -1,5 +1,7 @@
 //! The mesh of the flat test world.
 
+use std::marker::PhantomData;
+
 use bevy::{
     asset::RenderAssetUsages,
     mesh::{Indices, PrimitiveTopology},
@@ -8,35 +10,61 @@ use bevy::{
 
 use crate::app_state::AppState;
 use crate::assets::lookup::AssetLookup;
-use crate::world::flat::ShownWorld;
+use crate::blocks::def::block;
 
-/// The logical name of the grass block face texture (`assets`).
-const GRASS_BLOCK_TEXTURE: &str = "wanderlands:block/grass_block";
+/// What drawing needs of a flat world made of one block kind: which blocks
+/// are solid, the square and the height that hold them, and the kind. The
+/// render area does not know which world that is: the world area implements
+/// this for the world it shows.
+pub trait DrawnWorld: Resource {
+    /// Whether the block at `pos` is drawn.
+    fn is_solid(&self, pos: IVec3) -> bool;
+    /// The drawn square covers columns 0 to `width - 1` in both directions.
+    fn width(&self) -> i32;
+    /// The highest level that holds a block.
+    fn surface(&self) -> i32;
+    /// The full id of the block kind the world is made of.
+    fn block_id(&self) -> Option<String>;
+}
 
-pub struct FlatWorldPlugin;
+/// Draws the world `W` when the player enters it. The world area adds it for
+/// the world it shows.
+pub struct FlatWorldPlugin<W>(PhantomData<fn() -> W>);
 
-impl Plugin for FlatWorldPlugin {
-    fn build(&self, app: &mut App) {
-        app.init_resource::<ShownWorld>()
-            .add_systems(OnEnter(AppState::InGame), spawn_flat_world);
+impl<W> Default for FlatWorldPlugin<W> {
+    fn default() -> Self {
+        Self(PhantomData)
     }
 }
 
-fn spawn_flat_world(
+impl<W: DrawnWorld> Plugin for FlatWorldPlugin<W> {
+    fn build(&self, app: &mut App) {
+        app.add_systems(OnEnter(AppState::InGame), spawn_flat_world::<W>);
+    }
+}
+
+fn spawn_flat_world<W: DrawnWorld>(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
-    shown: Res<ShownWorld>,
+    shown: Res<W>,
     lookup: Res<AssetLookup>,
 ) {
+    // The block table names the texture of each kind; a kind without one
+    // shows the placeholder.
+    let texture = shown
+        .block_id()
+        .and_then(|id| block(&id))
+        .and_then(|def| def.texture)
+        .unwrap_or_default();
     let material = StandardMaterial {
-        base_color_texture: Some(images.add(lookup.texture(GRASS_BLOCK_TEXTURE))),
+        base_color_texture: Some(images.add(lookup.texture(texture))),
         perceptual_roughness: 1.0,
         ..default()
     };
 
-    match block_mesh(&shown) {
+    match block_mesh(&*shown) {
         Ok(mesh) => {
             commands.spawn((
                 DespawnOnExit(AppState::InGame),
@@ -46,7 +74,10 @@ fn spawn_flat_world(
         }
         Err(error) => error!("the test world mesh could not be built: {error}"),
     }
+}
 
+/// The light of the world, while the player is in it.
+pub(super) fn spawn_light(mut commands: Commands) {
     commands.spawn((
         DespawnOnExit(AppState::InGame),
         DirectionalLight {
@@ -91,9 +122,10 @@ const FACE_UVS: [[f32; 2]; 4] = [[1., 1.], [1., 0.], [0., 0.], [0., 1.]];
 
 /// One mesh for the shown square, with a face only where a block borders air
 /// or the edge of the square.
-fn block_mesh(shown: &ShownWorld) -> Result<Mesh, impl std::fmt::Display> {
+fn block_mesh(shown: &impl DrawnWorld) -> Result<Mesh, impl std::fmt::Display> {
     let solid = |pos: IVec3| shown.is_solid(pos);
-    let ShownWorld { world, width } = *shown;
+    let width = shown.width();
+    let surface = shown.surface();
 
     let mut positions: Vec<[f32; 3]> = Vec::new();
     let mut normals: Vec<[f32; 3]> = Vec::new();
@@ -102,7 +134,7 @@ fn block_mesh(shown: &ShownWorld) -> Result<Mesh, impl std::fmt::Display> {
 
     for x in 0..width {
         for z in 0..width {
-            for y in 0..=world.surface {
+            for y in 0..=surface {
                 let pos = IVec3::new(x, y, z);
                 if !solid(pos) {
                     continue;

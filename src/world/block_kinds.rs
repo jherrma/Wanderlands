@@ -181,7 +181,7 @@ mod tests {
     fn placing_a_block_where_a_plant_stands_removes_the_plant() {
         let mut registry = BlockRegistry::bootstrap();
         let mut world = BlockWorld::new();
-        let Some(stone) = registry.kind("wanderlands:stone") else {
+        let Some(stone) = registry.kind(STONE_ID) else {
             unreachable!("the bootstrap registry holds stone");
         };
         for (i, plant) in Plant::ALL.into_iter().enumerate() {

@@ -24,8 +24,8 @@ use bevy::prelude::*;
 
 use crate::app_state::AppState;
 use crate::modes::GameMode;
+use crate::player::ground::Ground;
 use crate::player::movement::{Body, EYE_HEIGHT};
-use crate::world::flat::ShownWorld;
 
 /// Reach for breaking and placing blocks in survival mode, in blocks
 /// (`game-mechanics/PLAYER.md`, Reach).
@@ -198,13 +198,14 @@ impl Default for PointedAt {
     }
 }
 
-/// Keeps [`PointedAt`] up to date while the player is in the world.
+/// Holds [`PointedAt`] and clears it when the player leaves the world. It is
+/// kept up to date by `update_pointed`, which `GroundPlugin` adds for the
+/// world the player is in.
 pub struct PointingPlugin;
 
 impl Plugin for PointingPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<PointedAt>()
-            .add_systems(Update, update_pointed.run_if(in_state(AppState::InGame)))
             .add_systems(OnExit(AppState::InGame), forget_pointed);
     }
 }
@@ -212,7 +213,11 @@ impl Plugin for PointingPlugin {
 /// Points from the player's eyes along their view. The game has no game mode
 /// to switch yet and no creatures, so this is survival mode with no
 /// creatures; the shown world has no water.
-fn update_pointed(shown: Res<ShownWorld>, players: Query<&Body>, mut pointed: ResMut<PointedAt>) {
+pub(super) fn update_pointed<G: Ground>(
+    shown: Res<G>,
+    players: Query<&Body>,
+    mut pointed: ResMut<PointedAt>,
+) {
     let Some(body) = players.iter().next() else {
         pointed.0 = Pointed::Nothing;
         return;

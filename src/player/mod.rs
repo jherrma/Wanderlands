@@ -2,31 +2,33 @@
 //! eyes. This file adds the systems of the files below to the game.
 
 pub mod cursor;
+pub mod ground;
 pub mod input;
 pub mod movement;
 pub mod pointing;
 pub mod view;
 
+use std::marker::PhantomData;
+
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
 use crate::tick::TICKS_PER_SECOND;
-use crate::world::flat::ShownWorld;
 use cursor::{hold_cursor, hold_cursor_again, release_cursor};
+use ground::Ground;
 use input::move_input;
 use movement::{Body, tick};
 use view::{PreviousFeet, camera_transform, look_around, place_camera};
 
-/// The player: a body that walks and falls in the shown world, seen from its
-/// eyes.
+/// The player: a body seen from its eyes. The systems that read the world it
+/// stands in are added by [`GroundPlugin`].
 pub struct PlayerPlugin;
 
 impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(Time::<Fixed>::from_hz(TICKS_PER_SECOND))
-            .add_systems(OnEnter(AppState::InGame), (spawn_player, hold_cursor))
+            .add_systems(OnEnter(AppState::InGame), hold_cursor)
             .add_systems(OnExit(AppState::InGame), release_cursor)
-            .add_systems(FixedUpdate, move_player.run_if(in_state(AppState::InGame)))
             .add_systems(
                 Update,
                 (hold_cursor_again, look_around, place_camera)
@@ -37,7 +39,31 @@ impl Plugin for PlayerPlugin {
     }
 }
 
-fn spawn_player(mut commands: Commands, shown: Res<ShownWorld>) {
+/// The player in the world `G`: it starts on it, walks and falls in it, and
+/// points at its blocks. The world area adds it for the world it shows.
+pub struct GroundPlugin<G>(PhantomData<fn() -> G>);
+
+impl<G> Default for GroundPlugin<G> {
+    fn default() -> Self {
+        Self(PhantomData)
+    }
+}
+
+impl<G: Ground> Plugin for GroundPlugin<G> {
+    fn build(&self, app: &mut App) {
+        app.add_systems(OnEnter(AppState::InGame), spawn_player::<G>)
+            .add_systems(
+                FixedUpdate,
+                move_player::<G>.run_if(in_state(AppState::InGame)),
+            )
+            .add_systems(
+                Update,
+                pointing::update_pointed::<G>.run_if(in_state(AppState::InGame)),
+            );
+    }
+}
+
+fn spawn_player<G: Ground>(mut commands: Commands, shown: Res<G>) {
     let body = Body::at(shown.start_feet(), 0.0);
     commands.spawn((
         DespawnOnExit(AppState::InGame),
@@ -48,9 +74,9 @@ fn spawn_player(mut commands: Commands, shown: Res<ShownWorld>) {
     ));
 }
 
-fn move_player(
+fn move_player<G: Ground>(
     keys: Res<ButtonInput<KeyCode>>,
-    shown: Res<ShownWorld>,
+    shown: Res<G>,
     mut players: Query<(&mut Body, &mut PreviousFeet)>,
 ) {
     let input = move_input(&keys);
@@ -73,6 +99,20 @@ mod tests {
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use super::*;
+
+    /// A test world: solid at level 64 and below, everywhere.
+    #[derive(Resource, Default)]
+    struct Floor;
+
+    impl Ground for Floor {
+        fn is_solid(&self, pos: IVec3) -> bool {
+            pos.y <= 64
+        }
+
+        fn start_feet(&self) -> Vec3 {
+            Vec3::new(0.5, 65.0, 0.5)
+        }
+    }
 
     /// How much game time each update of a test app lets pass, so that no test
     /// depends on how long it takes to run.
@@ -99,8 +139,8 @@ mod tests {
         app.add_plugins((MinimalPlugins, StatesPlugin))
             .insert_resource(TimeUpdateStrategy::ManualDuration(UPDATE_STEP))
             .init_state::<AppState>()
-            .init_resource::<ShownWorld>()
-            .add_plugins(PlayerPlugin);
+            .init_resource::<Floor>()
+            .add_plugins((PlayerPlugin, GroundPlugin::<Floor>::default()));
         app.world_mut().spawn((Window::default(), PrimaryWindow));
         app.update();
         app.world_mut()
