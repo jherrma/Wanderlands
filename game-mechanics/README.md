@@ -130,7 +130,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Health (player) | [PLAYER.md](PLAYER.md) | Maximum health of 20 points. |
 | High grass | [CROPS.md](CROPS.md), [BLOCKS.md](BLOCKS.md) | Wheat seeds from high grass; block id. |
 | Hitting creatures (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Sword damage by material; open: hit damage by hand and tool, and protection after damage. |
-| Hotbar | [MISC.md](MISC.md) | Always visible during play; keys 1 to 9 choose the slot. |
+| Hotbar | [MISC.md](MISC.md) | Always visible during play; keys 1 to 9 choose the slot; the mouse wheel moves to the previous or next slot. |
 | Hunger bar | [FOOD.md](FOOD.md) | 20 points; no running at 6 or below. |
 | Ids (heading) | [BLOCKS.md](BLOCKS.md) | The `wanderlands` namespace; states are not separate ids; a block item has its own id, ending in `_item`. |
 | Item states | [BLOCKS.md](BLOCKS.md) | Which items carry a tree-type state. |
@@ -170,7 +170,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Simulation distance (heading) | [WORLD.md](WORLD.md) | Simulation and view distances the player can choose. |
 | Sleeping (heading) | [MISC.md](MISC.md) | The sleep fade takes 10 seconds. |
 | Smelting time | [FURNACE.md](FURNACE.md) | Every furnace recipe takes 10 seconds. |
-| Stacking and inventory (heading) | [MISC.md](MISC.md) | Every item stacks to 64; merging stacks on the inventory screen; the pointer's stack dropped when any screen closes or on a right click outside it; Q drops 1 item, Control and Q the stack; Q on the inventory screen; take half, put one, put all and swap as in the reference game. |
+| Stacking and inventory (heading) | [MISC.md](MISC.md) | Every item stacks to 64; items of one kind join into one stack in the inventory (on the ground: open); merging stacks on the inventory screen; the pointer's stack dropped when any screen closes or on a right click outside it; Q drops 1 item, Control and Q the stack; Q on the inventory screen; take half, put one, put all and swap as in the reference game. |
 | Starving | [PLAYER.md](PLAYER.md) | Starving damage and where it stops by difficulty. |
 | Status of values (heading) | [CONVENTIONS.md](CONVENTIONS.md) | Legend of `operator`, `template`, `reference`, `open`. |
 | Taming (wolf) | [CREATURES.md](CREATURES.md) | Open: bones needed to tame a wolf. |

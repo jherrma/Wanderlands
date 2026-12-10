@@ -6,6 +6,8 @@ Small definitions that need no file of their own: stacking, the hotbar, moving i
 
 - Every item stacks to 64 (2 to the power of 6). The limit is the same for every kind of item.
 - One inventory slot holds up to 64 items of one kind. When a slot holds 64 items it is full, and the next item of that kind needs another slot.
+- Items of one kind (the same kind and the same state) join into one stack in the inventory, up to 64. Status: operator.
+- Whether items of one kind lying on the ground join into one stack. Status: open.
 - Merging on the inventory screen (`specification/ITEMS.md`, The inventory screen): a stack placed from the pointer on a slot of the same kind and state fills that slot up to 64; the items left over stay on the pointer. Status: operator.
 - An item still held on the pointer when any screen with slots closes (the inventory, the workbench, the furnace or any other) is dropped into the world (`specification/ITEMS.md`, The inventory screen). Status: operator.
 - On any screen with slots, a right click outside the screen's panels while the pointer carries a stack drops the whole stack into the world. Status: operator.
@@ -13,6 +15,7 @@ Small definitions that need no file of their own: stacking, the hotbar, moving i
 - On the inventory screen, Q drops the item in the selected hotbar slot. Status: operator.
 - The hotbar is always visible during play. Status: operator.
 - The keys 1 to 9 choose the hotbar slot. Status: operator.
+- The mouse wheel moves the selection to the previous or the next hotbar slot. Status: operator.
 - Take half, put one, put all and swap on the inventory screen behave as in the reference game (Minecraft) (`specification/ITEMS.md`, The inventory screen). Status: operator.
 
 ## Picking up

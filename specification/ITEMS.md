@@ -15,8 +15,8 @@ This file states what items are for and which items the MVP has. It is part of t
 
 - In survival mode the player has an inventory with a limited number of slots (creative mode is the exception: `GAME-MODES.md`). It is a hotbar of the items the player uses most, and a grid of further slots.
 - The hotbar is always on screen during play.
-- The player chooses which hotbar slot is in hand, with the number keys (`CONTROLS.md`).
-- Items of the same kind and the same state share one slot. Every item stacks up to the same limit; the limit is data in `game-mechanics/MISC.md` (Stacking and inventory).
+- The player chooses which hotbar slot is in hand, with the number keys or the mouse wheel (`CONTROLS.md`).
+- Items of the same kind and the same state join into one stack in the inventory and share one slot, up to the stack limit; only the items beyond the limit take another slot. Every item stacks up to the same limit; the limit is data in `game-mechanics/MISC.md` (Stacking and inventory).
 - Breaking a block makes its drop appear as an item the player can pick up by walking to it.
 - The player picks up an item lying in the world by coming close to it. The distance is data in `game-mechanics/MISC.md` (Picking up). Pickup happens at once: there is no wait once the player is close enough.
 - When the inventory has room for only part of a stack lying in the world, the player picks up the part that fits, and the rest stays on the ground.
@@ -161,3 +161,4 @@ Armour is in `proposals/ARMOUR.md`. Station cooking, cooked dishes, crops beyond
 - How is the iron bucket filled with lava, and what is a filled bucket called? Can water or lava be poured out of a bucket (`FLUIDS.md`)?
 - Do the wood bucket and the iron bucket differ in anything other than their material, their look and that only the iron bucket holds lava?
 - Can the player do anything with picked-up arrows in the MVP, which has no bow?
+- Do items of the same kind and the same state lying on the ground near each other join into one stack, or does each stay separate? Joining in the inventory is decided above; joining on the ground is not.
