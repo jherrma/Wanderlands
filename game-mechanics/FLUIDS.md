@@ -10,6 +10,7 @@ How water and lava spread, their levels, lava damage and movement, and where lav
 - Water spreads one block every 5 ticks (0.25 seconds). Status: reference.
 - Water levels: still water is level 0; flowing water is level 1 to 7, one level more for each block it has travelled from the still water; water that falls straight down is level 8. Status: reference.
 - Downwards, water falls as far as it can, until a block stops it. Status: reference.
+- The sea is water up to sea level, level 126 ([World: world height](WORLD.md)). Status: operator.
 
 Open numbers, not yet decided:
 - Whether flowing water between two or more still water blocks, above a solid block or above still water, turns into still water (`specification/FLUIDS.md`, Open questions). Status: open.
@@ -50,13 +51,13 @@ Open numbers, not yet decided:
 
 ## Lava: where it is found
 
-Where the reference game puts lava when it makes the world (`specification/FLUIDS.md`, Open questions). The levels are the reference game's, whose world reaches below level 0; this world starts at level 0 ([World height](WORLD.md)). Status: reference, for the reference game.
+Where the reference game puts lava when it makes the world (`specification/FLUIDS.md`, Open questions). The levels are this world's, mapped from the reference game's by the level rule ([World: reference heights](WORLD.md)). Status: reference, for the reference game.
 
-- In caves and canyons between levels -55 and -63, deep underground.
-- As the fill of underground water bodies (aquifers) below level 0.
-- In small lava lakes above level 0.
+- In caves and canyons between levels 1 and 9, deep underground.
+- As the fill of underground water bodies (aquifers) below level 64.
+- In small lava lakes above level 64.
 - As lava springs on the sides of caves, ravines, mineshafts or cliffs above ground.
 - Placed in some buildings: some village weaponsmiths, the end-portal rooms of strongholds, and woodland mansions. None of these buildings is in the MVP.
 
 Open numbers, not yet decided:
-- Which of these places the MVP world uses, and at which of its levels. Status: open.
+- Which of these places the MVP world uses. Status: open.
