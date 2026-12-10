@@ -65,7 +65,7 @@ pub const BLOCKS: &[BlockDef] = &[
         light: 0,
         drop: "wanderlands:dirt",
         faster_with: ToolClass::Shovel,
-        hardness: times::DIRT_AND_SAND,
+        hardness: times::HARDNESS_0_5,
         texture: Some("wanderlands:block/dirt"),
     },
     BlockDef {
@@ -77,7 +77,7 @@ pub const BLOCKS: &[BlockDef] = &[
         light: 0,
         drop: "wanderlands:dirt",
         faster_with: ToolClass::Shovel,
-        hardness: times::GRASS_BLOCK_AND_GRAVEL,
+        hardness: times::HARDNESS_0_6,
         texture: Some("wanderlands:block/grass_block"),
     },
     // Sand and gravel (issue #131). How they fall is not part of this table.
@@ -89,7 +89,7 @@ pub const BLOCKS: &[BlockDef] = &[
         light: 0,
         drop: "wanderlands:sand",
         faster_with: ToolClass::Shovel,
-        hardness: times::DIRT_AND_SAND,
+        hardness: times::HARDNESS_0_5,
         texture: None,
     },
     BlockDef {
@@ -100,7 +100,7 @@ pub const BLOCKS: &[BlockDef] = &[
         light: 0,
         drop: "wanderlands:gravel",
         faster_with: ToolClass::Shovel,
-        hardness: times::GRASS_BLOCK_AND_GRAVEL,
+        hardness: times::HARDNESS_0_6,
         texture: None,
     },
 ];

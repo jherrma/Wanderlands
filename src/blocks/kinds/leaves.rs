@@ -175,7 +175,7 @@ impl Leaves {
         if mode == GameMode::Creative {
             return Duration::ZERO;
         }
-        times::LEAVES.hand_time(true)
+        times::HARDNESS_0_2.hand_time(true)
     }
 
     /// What breaking it gives. Leaves give their drop only to the scissors

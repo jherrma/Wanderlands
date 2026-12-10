@@ -4,9 +4,8 @@
 //! `game-mechanics/BREAKING-TIMES.md` (Hardness and tool speed), so no
 //! breaking time is written down block by block.
 //!
-//! The hardness names follow the rows of the Breaking times table: kinds that
-//! share a row share one name; kinds on different rows have their own name,
-//! even where the number is the same.
+//! Equal hardness values are one value: each distinct hardness has one
+//! constant, named for the value, and every kind of that hardness uses it.
 
 use std::time::Duration;
 
@@ -19,35 +18,26 @@ use crate::tick::TICK;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Hardness(u32);
 
-/// Dirt and sand (row "Dirt, sand"): 0.5.
-pub const DIRT_AND_SAND: Hardness = Hardness(5);
-/// The grass block and gravel (row "Grass block, gravel"): 0.6.
-pub const GRASS_BLOCK_AND_GRAVEL: Hardness = Hardness(6);
-/// Leaves of every tree type (row "Leaves"): 0.2.
-pub const LEAVES: Hardness = Hardness(2);
-/// Logs, planks and wooden stairs of every tree type (row "Log, planks,
-/// wooden stairs"): 2.
-pub const WOOD: Hardness = Hardness(20);
-/// The workbench (row "Workbench"): 2.5.
-pub const WORKBENCH: Hardness = Hardness(25);
-/// The furnace (row "Furnace"): 3.5.
-pub const FURNACE: Hardness = Hardness(35);
-/// Stone (row "Stone"): 1.5.
-pub const STONE: Hardness = Hardness(15);
-/// Cobblestone (row "Cobblestone"): 2.
-pub const COBBLESTONE: Hardness = Hardness(20);
-/// Coal ore, copper ore and iron ore (row "Coal ore, copper ore, iron ore"): 3.
-pub const COAL_COPPER_AND_IRON_ORE: Hardness = Hardness(30);
-/// Gold ore and diamond ore (row "Gold ore, diamond ore"): 3.
-pub const GOLD_AND_DIAMOND_ORE: Hardness = Hardness(30);
-/// Stone stairs (row "Stone stairs"): 1.5.
-pub const STONE_STAIRS: Hardness = Hardness(15);
-/// The bed (row "Bed"): 0.2.
-pub const BED: Hardness = Hardness(2);
-/// The fence gate (row "Fence gate"): 2.
-pub const FENCE_GATE: Hardness = Hardness(20);
-/// The fence (row "Fence"): 2.
-pub const FENCE: Hardness = Hardness(20);
+/// Hardness 0.2: leaves of every tree type (row "Leaves") and the bed (row
+/// "Bed").
+pub const HARDNESS_0_2: Hardness = Hardness(2);
+/// Hardness 0.5: dirt and sand (row "Dirt, sand").
+pub const HARDNESS_0_5: Hardness = Hardness(5);
+/// Hardness 0.6: the grass block and gravel (row "Grass block, gravel").
+pub const HARDNESS_0_6: Hardness = Hardness(6);
+/// Hardness 1.5: stone (row "Stone") and stone stairs (row "Stone stairs").
+pub const HARDNESS_1_5: Hardness = Hardness(15);
+/// Hardness 2: logs, planks and wooden stairs of every tree type (row "Log,
+/// planks, wooden stairs"), cobblestone (row "Cobblestone"), the fence gate
+/// (row "Fence gate") and the fence (row "Fence").
+pub const HARDNESS_2_0: Hardness = Hardness(20);
+/// Hardness 2.5: the workbench (row "Workbench").
+pub const HARDNESS_2_5: Hardness = Hardness(25);
+/// Hardness 3: coal ore, copper ore and iron ore (row "Coal ore, copper ore,
+/// iron ore") and gold ore and diamond ore (row "Gold ore, diamond ore").
+pub const HARDNESS_3_0: Hardness = Hardness(30);
+/// Hardness 3.5: the furnace (row "Furnace").
+pub const HARDNESS_3_5: Hardness = Hardness(35);
 
 /// The speed of the hand, and of a tool on a block outside its faster class.
 const HAND_SPEED: u32 = 1;

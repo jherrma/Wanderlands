@@ -42,7 +42,7 @@ pub const WORKBENCH: BlockDef = BlockDef {
     // (issue #93); the hand gives it (specification/BLOCKS.md, soft blocks).
     drop: WORKBENCH_ID,
     faster_with: ToolClass::Axe,
-    hardness: times::WORKBENCH,
+    hardness: times::HARDNESS_2_5,
     texture: None,
 };
 

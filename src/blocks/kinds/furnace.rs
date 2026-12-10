@@ -72,8 +72,8 @@ pub fn break_time(tool: Option<Tool>, mode: GameMode) -> Duration {
         Some(Tool {
             class: ToolClass::Pickaxe,
             material,
-        }) => times::FURNACE.tool_time(material, true),
-        _ => times::FURNACE.hand_time(true),
+        }) => times::HARDNESS_3_5.tool_time(material, true),
+        _ => times::HARDNESS_3_5.hand_time(true),
     }
 }
 

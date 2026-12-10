@@ -111,8 +111,8 @@ impl WoodBlock {
             Some(Tool {
                 class: ToolClass::Axe,
                 material,
-            }) => times::WOOD.tool_time(material, true),
-            _ => times::WOOD.hand_time(true),
+            }) => times::HARDNESS_2_0.tool_time(material, true),
+            _ => times::HARDNESS_2_0.hand_time(true),
         }
     }
 

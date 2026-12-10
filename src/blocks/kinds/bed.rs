@@ -157,7 +157,7 @@ pub fn drops(tool: Option<Tool>) -> (&'static str, u32) {
 pub fn break_time(_tool: Option<Tool>, mode: GameMode) -> Duration {
     match mode {
         GameMode::Creative => Duration::ZERO,
-        GameMode::Survival => times::BED.hand_time(true),
+        GameMode::Survival => times::HARDNESS_0_2.hand_time(true),
     }
 }
 

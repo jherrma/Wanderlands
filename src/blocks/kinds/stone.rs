@@ -58,6 +58,8 @@ pub struct StoneDef {
 /// here gives one item, the table's rule for a row without a count.
 pub const DROP_COUNT: u32 = 1;
 
+/// The id of cobblestone (`game-mechanics/BLOCKS.md`, Ids).
+pub const COBBLESTONE_ID: &str = "wanderlands:cobblestone";
 /// The id of stone (`game-mechanics/BLOCKS.md`, Ids).
 pub const STONE_ID: &str = "wanderlands:stone";
 
@@ -69,18 +71,18 @@ pub const STONE_BLOCKS: &[StoneDef] = &[
         solid: true,
         opaque: true,
         placeable: Some(true),
-        drop: "wanderlands:cobblestone",
+        drop: COBBLESTONE_ID,
         needs: Needs::AnyPickaxe,
-        hardness: times::STONE,
+        hardness: times::HARDNESS_1_5,
     },
     StoneDef {
-        id: "wanderlands:cobblestone",
+        id: COBBLESTONE_ID,
         solid: true,
         opaque: true,
         placeable: Some(true),
-        drop: "wanderlands:cobblestone",
+        drop: COBBLESTONE_ID,
         needs: Needs::AnyPickaxe,
-        hardness: times::COBBLESTONE,
+        hardness: times::HARDNESS_2_0,
     },
     StoneDef {
         id: "wanderlands:coal_ore",
@@ -89,7 +91,7 @@ pub const STONE_BLOCKS: &[StoneDef] = &[
         placeable: None,
         drop: "wanderlands:coal",
         needs: Needs::AnyPickaxe,
-        hardness: times::COAL_COPPER_AND_IRON_ORE,
+        hardness: times::HARDNESS_3_0,
     },
     StoneDef {
         id: "wanderlands:copper_ore",
@@ -98,7 +100,7 @@ pub const STONE_BLOCKS: &[StoneDef] = &[
         placeable: None,
         drop: "wanderlands:raw_copper",
         needs: Needs::AnyPickaxe,
-        hardness: times::COAL_COPPER_AND_IRON_ORE,
+        hardness: times::HARDNESS_3_0,
     },
     StoneDef {
         id: "wanderlands:iron_ore",
@@ -107,7 +109,7 @@ pub const STONE_BLOCKS: &[StoneDef] = &[
         placeable: None,
         drop: "wanderlands:raw_iron",
         needs: Needs::AnyPickaxe,
-        hardness: times::COAL_COPPER_AND_IRON_ORE,
+        hardness: times::HARDNESS_3_0,
     },
     StoneDef {
         id: "wanderlands:gold_ore",
@@ -116,7 +118,7 @@ pub const STONE_BLOCKS: &[StoneDef] = &[
         placeable: None,
         drop: "wanderlands:raw_gold",
         needs: Needs::IronGoldOrDiamondPickaxe,
-        hardness: times::GOLD_AND_DIAMOND_ORE,
+        hardness: times::HARDNESS_3_0,
     },
     StoneDef {
         id: "wanderlands:diamond_ore",
@@ -125,7 +127,7 @@ pub const STONE_BLOCKS: &[StoneDef] = &[
         placeable: None,
         drop: "wanderlands:diamond",
         needs: Needs::IronGoldOrDiamondPickaxe,
-        hardness: times::GOLD_AND_DIAMOND_ORE,
+        hardness: times::HARDNESS_3_0,
     },
 ];
 

@@ -196,8 +196,8 @@ impl Stairs {
                     class: ToolClass::Axe,
                     material,
                 }),
-            ) => times::WOOD.tool_time(material, true),
-            (Stairs::Wooden(_), _) => times::WOOD.hand_time(true),
+            ) => times::HARDNESS_2_0.tool_time(material, true),
+            (Stairs::Wooden(_), _) => times::HARDNESS_2_0.hand_time(true),
             // Stone stairs need a pickaxe to give their drop, so only a
             // pickaxe collects them.
             (
@@ -206,8 +206,8 @@ impl Stairs {
                     class: ToolClass::Pickaxe,
                     material,
                 }),
-            ) => times::STONE_STAIRS.tool_time(material, true),
-            (Stairs::Stone, _) => times::STONE_STAIRS.hand_time(false),
+            ) => times::HARDNESS_1_5.tool_time(material, true),
+            (Stairs::Stone, _) => times::HARDNESS_1_5.hand_time(false),
         }
     }
 

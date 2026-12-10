@@ -70,7 +70,7 @@ pub const FENCE: FenceDef = FenceDef {
     usable: false,
     light: 0,
     drop: FENCE_ID,
-    hardness: times::FENCE,
+    hardness: times::HARDNESS_2_0,
 };
 
 /// The fence gate (`game-mechanics/BLOCKS.md`, row Fence gate of each table).
@@ -80,7 +80,7 @@ pub const FENCE_GATE: FenceDef = FenceDef {
     usable: true,
     light: 0,
     drop: FENCE_GATE_ID,
-    hardness: times::FENCE_GATE,
+    hardness: times::HARDNESS_2_0,
 };
 
 /// The kinds of this module.

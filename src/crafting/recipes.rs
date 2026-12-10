@@ -17,6 +17,7 @@
 #![allow(dead_code, reason = "the crafting screens do not call the recipes yet")]
 
 use crate::blocks::kinds::fence::{FENCE_GATE_ID, FENCE_ID};
+use crate::blocks::kinds::stone::COBBLESTONE_ID;
 use crate::blocks::kinds::wood::WoodKind;
 use crate::blocks::kinds::workbench::WORKBENCH_ID;
 
@@ -26,8 +27,6 @@ use crate::blocks::tree_type::TreeType;
 pub const STICK_ID: &str = "wanderlands:stick";
 /// The id of wool, white only (`specification/ITEMS.md`).
 pub const WOOL_ID: &str = "wanderlands:wool";
-/// The id of cobblestone.
-pub const COBBLESTONE_ID: &str = "wanderlands:cobblestone";
 /// The id of the wooden stairs item, which has a tree-type state.
 pub const WOODEN_STAIRS_ID: &str = "wanderlands:wooden_stairs";
 /// The id of the stone stairs item.
