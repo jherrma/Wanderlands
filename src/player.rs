@@ -1035,4 +1035,42 @@ mod tests {
             body.feet
         );
     }
+
+    /// The same as above for a walk with shift held along the edges and
+    /// corners of a platform, so that the step that keeps the player on
+    /// their footing is replayed too. The expected bits are a baseline
+    /// recorded on Linux and reviewed (rule 57); no spec gives them.
+    #[test]
+    fn holding_shift_at_the_edges_the_same_inputs_give_the_same_position_on_every_target() {
+        let mut body = Body::at(Vec3::new(1.5, GROUND, 1.5), 0.7);
+        let inputs = [
+            with_shift(keys(true, false, false, false)),
+            with_shift(keys(true, false, true, false)),
+            with_shift(keys(false, false, false, true)),
+            with_shift(keys(true, false, false, true)),
+            with_shift(keys(false, true, true, false)),
+        ];
+        let over_platform = |v: f32| (0.0..=3.0).contains(&v);
+        let mut out_over_an_edge = false;
+        for n in 0..400_u32 {
+            body.yaw += 0.013;
+            let input = inputs[(n / 17) as usize % inputs.len()];
+            tick(&mut body, input, platform);
+            assert_eq!(body.feet.y, GROUND, "kept the footing, at {}", body.feet);
+            out_over_an_edge |= !over_platform(body.feet.x) || !over_platform(body.feet.z);
+        }
+        assert!(
+            out_over_an_edge,
+            "the walk reached an edge and stood out over it"
+        );
+        let bits = body.feet.to_array().map(f32::to_bits);
+        // Feet at (3.2998, 64, 1.1143955).
+        assert_eq!(
+            bits,
+            [1079193580, 1115684864, 1066312835],
+            "feet at {}: this target moves the player differently. No spec gives these \
+             exact bits; they are a baseline recorded on Linux and reviewed",
+            body.feet
+        );
+    }
 }
