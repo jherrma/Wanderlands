@@ -29,15 +29,29 @@ use crate::blocks::{GameMode, Material, Tool, ToolClass};
 /// block's id is open in the game spec (`game-mechanics/BLOCKS.md`, Ids).
 pub const FURNACE_ID: &str = "wanderlands:furnace";
 
-/// The player stands on it and cannot walk through it
-/// (`game-mechanics/BLOCKS.md`, Blocks: properties).
-pub const SOLID: bool = true;
-/// Light and sight do not pass through it.
-pub const OPAQUE: bool = true;
-/// The player places it like any block, on or against a solid block.
-pub const PLACEABLE: bool = true;
-/// Using it opens its screen.
-pub const USABLE: bool = true;
+/// The furnace's block properties (`game-mechanics/BLOCKS.md`, Blocks:
+/// properties).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Properties {
+    /// The player stands on it and cannot walk through it.
+    pub solid: bool,
+    /// Light and sight do not pass through it.
+    pub opaque: bool,
+    /// The player places it like any block, on or against a solid block.
+    pub placeable: bool,
+    /// Using it opens its screen.
+    pub usable: bool,
+}
+
+/// The furnace's properties.
+pub fn properties() -> Properties {
+    Properties {
+        solid: true,
+        opaque: true,
+        placeable: true,
+        usable: true,
+    }
+}
 
 /// The light level of a burning furnace (`game-mechanics/LIGHT.md`, Light
 /// sources). A cold furnace gives 0.
@@ -314,10 +328,11 @@ mod tests {
     #[test]
     fn the_furnace_is_solid_opaque_placeable_and_usable() {
         // game-mechanics/BLOCKS.md, Blocks: properties, row "Furnace".
-        assert!(SOLID, "the furnace is solid");
-        assert!(OPAQUE, "the furnace is not transparent");
-        assert!(PLACEABLE, "the furnace can be placed");
-        assert!(USABLE, "using the furnace opens its screen");
+        let furnace = properties();
+        assert!(furnace.solid, "the furnace is solid");
+        assert!(furnace.opaque, "the furnace is not transparent");
+        assert!(furnace.placeable, "the furnace can be placed");
+        assert!(furnace.usable, "using the furnace opens its screen");
     }
 
     #[test]
