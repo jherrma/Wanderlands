@@ -18,6 +18,7 @@ mod leaves;
 mod menu;
 mod plants;
 mod player;
+mod sapling;
 mod stairs;
 mod stone;
 mod wood;
