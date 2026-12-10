@@ -23,8 +23,9 @@
 //!
 //! The same input gives the same movement on every platform
 //! (`specification/PLATFORMS.md`): a tick uses only addition, subtraction,
-//! multiplication, division, square root, rounding and comparison of `f32`,
-//! which IEEE 754 defines to the bit, and sine and cosine from
+//! multiplication, division, square root, rounding, comparison and the next
+//! number up or down of `f32`, which IEEE 754 defines to the bit, and sine and
+//! cosine from
 //! `bevy::math::ops`, which Bevy's `libm` feature makes the same software
 //! routine on every target.
 
