@@ -47,13 +47,13 @@ This file states how worlds are made, saved and loaded, which terrain features t
 ## Saves
 
 - Saved worlds load back exactly as they were saved: blocks, items, the player, time of day and settings. Creatures are saved with the world, hostile creatures included, with their places, health and state (`MOBS.md`). The arrows the archer shot are not saved (`MOBS.md`).
-- A damaged save is reported to the player and never crashes the game.
+- A save's integrity is checked when the world opens and again whenever a chunk loads. A damaged save is never a crash: the game first tries to recover it, and if recovery works, it opens the world with the damaged parts shown as placeholders, and reports to the player which parts were damaged.
 - A save names every block and item kind by its full id (`BLOCKS.md`, `ITEMS.md`), never by a number.
 - A save that names a kind that is no longer present, such as a kind of a feature pack that was removed, keeps all the data of those blocks and items. The game shows each of them as a placeholder, never crashes and never deletes their data, so they come back as they were once the kind is present again.
 - Every save records two versions. `last_saved_with` is the game version that last wrote the save; the game writes it on every save. `save_format` is the version of the save's layout; it changes only when a newer game version changes that layout in a way an older game cannot read.
 - A breaking change in a newer game never applies to a world whose `save_format` is older. A newer game opens an older world with the rules of the world's version, so the world plays as it did in that version; this includes the land the game makes as the player explores it (see Seeds and generation).
 - A save whose `save_format` differs from the game's is opened, and the game tells the player which features are not available in that save, because its format does not have them. A change of `last_saved_with` alone never triggers that notice.
-- A save is one file: an archive compressed as a whole. The archive's first entry is the header, which records the name, seed, time of day, difficulty, game mode, `last_saved_with`, `save_format`, and the chunk the player was in when the save was made. The second entry is that chunk, and the other entries follow.
+- A save is one file with the extension `.wlworld`. It is an archive compressed as a whole. Inside it is a JSON file of metadata: the name, seed, time of day, difficulty, game mode, `last_saved_with`, `save_format`, and the chunk the player was in when the save was made. The metadata file is the first entry, the player's chunk the second, and the other chunks follow.
 - When the player opens a save, the game loads the chunk the player was in first, so the player can carry on while the rest of the save is read.
 - The player saves the world from the in-game menu, with **Save** or **Save and quit** (`MENUS.md`).
 - The game can also save the world automatically every few minutes. The player sets how often in the settings (`MENUS.md`); the choices and the starting value are data in `game-mechanics/SAVING.md` (Saving).
