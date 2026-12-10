@@ -14,6 +14,7 @@ Spreading and going out:
 - The spread chance for an empty place: the highest spread value among the flammable blocks next to that place, plus 40, divided by the fire's age plus 30. Difficulty plays no part: the chance is the same on every level (`specification/FIRE.md`). Status: operator. The place catches fire when a random whole number from 0 up to a base is at most that chance. The base is 100 within 1 block, and 200, 300 or 400 for places 2, 3 or 4 blocks up. Status: template, to confirm.
 - Fire whose age is above 3 goes out at its next tick (its next try) when no flammable block is next to it, or when the block beneath it has no solid top surface. Fire with no solid top surface beneath it goes out even when a flammable block is next to it. So fire never floats, as `specification/FIRE.md` says; the reference rule and that rule agree. Status: reference.
 - Water puts fire out (`specification/FLUIDS.md`, Water and fire). Status: reference.
+- An item lying in the world that fire reaches burns and is destroyed, as in lava ([Lava](FLUIDS.md)). Status: operator.
 - Rain puts fire out too. Rain is not in the MVP; once it is, rain on fire, or on a place beside it, puts it out at each try with a chance of 20 percent plus 3 percent for each step of its age. Status: reference that rain puts fire out; the chance: template, to confirm.
 
 Flammability of each flammable block kind: the spread value says how readily fire spreads to it, the burn value how fast it burns down. Both are relative: a higher value is faster.

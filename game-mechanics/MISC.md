@@ -7,15 +7,18 @@ Small definitions that need no file of their own: stacking, items on the ground,
 - Every item stacks to 64 (2 to the power of 6). The limit is the same for every kind of item.
 - One inventory slot holds up to 64 items of one kind. When a slot holds 64 items it is full, and the next item of that kind needs another slot.
 - Merging on the inventory screen (`specification/ITEMS.md`, The inventory screen): a stack placed from the pointer on a slot of the same kind and state fills that slot up to 64; the items left over stay on the pointer. Status: operator.
+- An item still held on the pointer when any screen with slots closes (the inventory, the workbench, the furnace or any other) is dropped into the world (`specification/ITEMS.md`, The inventory screen). Status: operator.
+- On any screen with slots, a right click outside the screen's panels while the pointer carries a stack drops the whole stack into the world. Status: operator.
+- Dropping from the selected hotbar slot (`specification/CONTROLS.md`): one press of Q drops 1 item; Control and Q together drop the whole stack in that slot. Status: operator.
 
 ## Items on the ground
 
-How long an item lying in the world stays before it disappears, if nobody picks it up (`specification/ITEMS.md`, Inventory and stacking; `specification/MOBS.md`, Arrows). Times are in ticks of 0.05 second ([Breaking times](BREAKING-TIMES.md)).
+How long an item lying in the world stays before it disappears, if nobody picks it up (`specification/ITEMS.md`, Inventory and stacking; `specification/MOBS.md`, Arrows). Times are in ticks of 0.05 second ([Breaking times](BREAKING-TIMES.md)). Fire and lava destroy an item on the ground at once, whatever its time left ([Fire](FIRE.md), [Lava](FLUIDS.md)).
 
 | Item | Disappears after | Counted | Status |
 |---|---|---|---|
 | Any item on the ground (dropped by the player, dropped on death, dropped by a broken block or a creature) | 5 minutes (6000 ticks) | only while its chunk is loaded; the count waits while the chunk is unloaded | operator |
-| Arrow that the archer shot | 2 minutes (2400 ticks) | from the moment it comes to rest | operator |
+| Arrow that the archer shot | 2 minutes (2400 ticks) | from the moment it comes to rest, while its chunk is loaded; an arrow whose chunk is unloaded is removed at once and does not wait | operator |
 
 The times are not powers of two, because the operator chose them.
 
