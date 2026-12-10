@@ -4,8 +4,8 @@
 //! This file uses no other file of the area: `lookup` uses it and makes
 //! `BuiltIn` one of its sources.
 
-/// The assets built into the program. This table is the only place that names
-/// a built-in asset file.
+/// The assets built into the program. This table and `BUILT_IN_FONTS` are the
+/// only places that name a built-in asset file.
 pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
     (
         "wanderlands:block/dirt",

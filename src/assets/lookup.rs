@@ -39,9 +39,10 @@ pub enum AssetProblem {
         source: String,
         error: String,
     },
-    /// No source has a usable asset; the placeholder is shown: the
-    /// placeholder texture, or for a font the engine's built-in font.
+    /// No source has a usable texture; the placeholder texture is shown.
     Placeholder { name: String },
+    /// No source has a usable font; the engine's built-in font is kept.
+    BuiltInFontKept { name: String },
 }
 
 impl fmt::Display for AssetProblem {
@@ -58,6 +59,10 @@ impl fmt::Display for AssetProblem {
             AssetProblem::Placeholder { name } => write!(
                 f,
                 "no source has a usable asset {name}; showing the placeholder"
+            ),
+            AssetProblem::BuiltInFontKept { name } => write!(
+                f,
+                "no source has a usable font {name}; keeping the engine's built-in font"
             ),
         }
     }
@@ -96,8 +101,14 @@ impl AssetLookup {
     /// The texture with this logical name, or the placeholder, and the
     /// problems met on the way.
     fn find_texture(&self, name: &str) -> (Image, Vec<AssetProblem>) {
-        let (image, problems) = self.find(name, decode_texture);
-        (image.unwrap_or_else(placeholder_texture), problems)
+        let (image, mut problems) = self.find(name, decode_texture);
+        let image = image.unwrap_or_else(|| {
+            problems.push(AssetProblem::Placeholder {
+                name: name.to_owned(),
+            });
+            placeholder_texture()
+        });
+        (image, problems)
     }
 
     /// The font with this logical name, or `None` when no source has a usable
@@ -114,11 +125,17 @@ impl AssetLookup {
     /// The font with this logical name, if a source has a usable one, and the
     /// problems met on the way.
     fn find_font(&self, name: &str) -> (Option<Font>, Vec<AssetProblem>) {
-        self.find(name, decode_font)
+        let (font, mut problems) = self.find(name, decode_font);
+        if font.is_none() {
+            problems.push(AssetProblem::BuiltInFontKept {
+                name: name.to_owned(),
+            });
+        }
+        (font, problems)
     }
 
     /// The first asset with this logical name that `decode` accepts, asking
-    /// the sources in order, and the problems met on the way.
+    /// the sources in order, and the broken copies met on the way.
     fn find<T, E: fmt::Display>(
         &self,
         name: &str,
@@ -138,9 +155,6 @@ impl AssetLookup {
                 }),
             }
         }
-        problems.push(AssetProblem::Placeholder {
-            name: name.to_owned(),
-        });
         (None, problems)
     }
 }
@@ -151,17 +165,89 @@ impl AssetLookup {
 const FONT_SIGNATURES: [&[u8; 4]; 4] = [b"\0\x01\0\0", b"OTTO", b"true", b"ttcf"];
 
 /// An OpenType or TrueType font. The engine reads the font only when text is
-/// laid out, so this checks the file signature to tell a font from other
-/// bytes before it replaces anything.
+/// laid out, so this checks the file before it replaces anything: its
+/// signature tells a font from other bytes, and its table directory tells a
+/// whole font from a cut-off or damaged one.
 fn decode_font(bytes: &[u8]) -> Result<Font, &'static str> {
-    if FONT_SIGNATURES
+    if !FONT_SIGNATURES
         .iter()
         .any(|signature| bytes.starts_with(&signature[..]))
     {
+        return Err("not an OpenType or TrueType font");
+    }
+    let whole = face_offsets(bytes).is_some_and(|faces| {
+        !faces.is_empty() && faces.into_iter().all(|face| whole_face(bytes, face))
+    });
+    if whole {
         Ok(Font::from_bytes(bytes.to_vec()))
     } else {
-        Err("not an OpenType or TrueType font")
+        Err(
+            "cut off or damaged: a table lies outside the file, or the character map or the glyph outlines are missing",
+        )
     }
+}
+
+/// Where the table directory of each face in a font file starts: at the
+/// start of a single font, or at the offsets a font collection lists
+/// (OpenType specification, Font collections).
+fn face_offsets(bytes: &[u8]) -> Option<Vec<usize>> {
+    if !bytes.starts_with(b"ttcf") {
+        return Some(vec![0]);
+    }
+    let count = read_u32(bytes, 8)?;
+    (0..count)
+        .map(|face| {
+            let entry = usize::try_from(face)
+                .ok()?
+                .checked_mul(4)?
+                .checked_add(12)?;
+            usize::try_from(read_u32(bytes, entry)?).ok()
+        })
+        .collect()
+}
+
+/// Whether every table of the face whose table directory starts at `start`
+/// lies inside the file, and the face has what text needs: a character map
+/// (`cmap`) and glyph outlines (`glyf`, `CFF ` or `CFF2`) (OpenType
+/// specification, Table directory).
+fn whole_face(bytes: &[u8], start: usize) -> bool {
+    let Some(tables) = start.checked_add(4).and_then(|at| read_u16(bytes, at)) else {
+        return false;
+    };
+    let (mut character_map, mut outlines) = (false, false);
+    for table in 0..usize::from(tables) {
+        let Some(record) = start.checked_add(12 + table * 16) else {
+            return false;
+        };
+        let (Some(tag), Some(offset), Some(length)) = (
+            record.checked_add(4).and_then(|end| bytes.get(record..end)),
+            record.checked_add(8).and_then(|at| read_u32(bytes, at)),
+            record.checked_add(12).and_then(|at| read_u32(bytes, at)),
+        ) else {
+            return false;
+        };
+        if u64::from(offset) + u64::from(length) > bytes.len() as u64 {
+            return false;
+        }
+        match tag {
+            b"cmap" => character_map = true,
+            b"glyf" | b"CFF " | b"CFF2" => outlines = true,
+            _ => {}
+        }
+    }
+    character_map && outlines
+}
+
+/// The big-endian `u16` at `at`, if the file is long enough.
+fn read_u16(bytes: &[u8], at: usize) -> Option<u16> {
+    let field = bytes.get(at..at.checked_add(2)?)?;
+    Some(u16::from_be_bytes(field.try_into().ok()?))
+}
+
+/// The big-endian `u32` at `at`, if the file is long enough.
+fn read_u32(bytes: &[u8], at: usize) -> Option<u32> {
+    let field = bytes.get(at..at.checked_add(4)?)?;
+    Some(u32::from_be_bytes(field.try_into().ok()?))
 }
 
 /// A PNG texture, drawn with sharp pixels.
@@ -397,9 +483,106 @@ mod tests {
         );
         assert_eq!(
             problems,
-            vec![AssetProblem::Placeholder {
+            vec![AssetProblem::BuiltInFontKept {
                 name: "wanderlands:font/missing".to_owned()
             }]
         );
+    }
+
+    #[test]
+    fn the_missing_font_warning_names_the_font_and_says_the_built_in_font_is_kept() {
+        // Issue #300: the warning names the font and says the built-in font
+        // is kept, not that a placeholder is shown.
+        let (_, problems) = AssetLookup::default().find_font("wanderlands:font/missing");
+        let warnings: Vec<String> = problems.iter().map(ToString::to_string).collect();
+        assert!(
+            matches!(warnings.as_slice(), [warning]
+                if warning.contains("wanderlands:font/missing")
+                    && warning.contains("keeping the engine's built-in font")),
+            "got {warnings:?}"
+        );
+        assert!(
+            warnings
+                .iter()
+                .all(|warning| !warning.contains("placeholder")),
+            "no placeholder is shown for a font, got {warnings:?}"
+        );
+    }
+
+    /// The font a lookup finds when a pack in front of the built-in assets
+    /// holds `bytes` as the Latin font, and the problems it reports.
+    fn font_from_a_pack_holding(bytes: &'static [u8]) -> (Option<Font>, Vec<AssetProblem>) {
+        AssetLookup::new(vec![pack("pack", vec![(LATIN, bytes)])]).find_font(LATIN)
+    }
+
+    /// Whether a lookup reported exactly one broken copy of the Latin font,
+    /// in the test pack.
+    fn reported_broken_in_the_pack(problems: &[AssetProblem]) -> bool {
+        matches!(problems, [AssetProblem::Broken { name, source, .. }]
+            if name == LATIN && source == "pack")
+    }
+
+    #[test]
+    fn a_cut_off_font_is_reported_and_the_built_in_font_is_used() {
+        let whole = built_in(LATIN);
+        let cut_off = &whole[..whole.len() / 2];
+        let (font, problems) = font_from_a_pack_holding(cut_off);
+        assert_eq!(
+            font_bytes(&font),
+            Some(whole.to_vec()),
+            "the player sees the built-in font"
+        );
+        assert!(reported_broken_in_the_pack(&problems), "got {problems:?}");
+    }
+
+    #[test]
+    fn a_font_cut_off_inside_its_table_directory_is_reported() {
+        let (font, problems) = font_from_a_pack_holding(&built_in(LATIN)[..20]);
+        assert_eq!(font_bytes(&font), Some(built_in(LATIN).to_vec()));
+        assert!(reported_broken_in_the_pack(&problems), "got {problems:?}");
+    }
+
+    #[test]
+    fn a_font_without_a_character_map_or_outlines_is_reported() {
+        // A CFF font header that lists no tables at all.
+        const EMPTY: &[u8] = b"OTTO\0\0\0\0\0\0\0\0";
+        let (font, problems) = font_from_a_pack_holding(EMPTY);
+        assert_eq!(font_bytes(&font), Some(built_in(LATIN).to_vec()));
+        assert!(reported_broken_in_the_pack(&problems), "got {problems:?}");
+    }
+
+    /// The built-in Latin font as the one face of a font collection: the
+    /// collection header, then the font with its table offsets moved past
+    /// the header (OpenType specification, Font collections).
+    fn latin_as_a_collection() -> Vec<u8> {
+        const HEADER: usize = 16;
+        let font = built_in(LATIN);
+        let mut collection = b"ttcf\0\x01\0\0\0\0\0\x01".to_vec();
+        collection.extend((HEADER as u32).to_be_bytes());
+        collection.extend_from_slice(font);
+        let tables = usize::from(read_u16(font, 4).unwrap_or_default());
+        for table in 0..tables {
+            let at = HEADER + 12 + table * 16 + 8;
+            let offset = read_u32(&collection, at).unwrap_or_default() + HEADER as u32;
+            collection[at..at + 4].copy_from_slice(&offset.to_be_bytes());
+        }
+        collection
+    }
+
+    #[test]
+    fn a_whole_font_collection_is_used() {
+        let collection: &'static [u8] = latin_as_a_collection().leak();
+        let (font, problems) = font_from_a_pack_holding(collection);
+        assert_eq!(problems, Vec::new());
+        assert_eq!(font_bytes(&font), Some(collection.to_vec()));
+    }
+
+    #[test]
+    fn a_cut_off_font_collection_is_reported() {
+        let whole = latin_as_a_collection();
+        let cut_off: &'static [u8] = whole[..whole.len() / 2].to_vec().leak();
+        let (font, problems) = font_from_a_pack_holding(cut_off);
+        assert_eq!(font_bytes(&font), Some(built_in(LATIN).to_vec()));
+        assert!(reported_broken_in_the_pack(&problems), "got {problems:?}");
     }
 }
