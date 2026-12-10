@@ -13,6 +13,7 @@ mod blocks;
 mod crosshair;
 mod fence;
 mod fonts;
+mod furnace;
 mod leaves;
 mod menu;
 mod plants;
