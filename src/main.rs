@@ -11,6 +11,7 @@ mod block_world;
 mod blocks;
 mod crosshair;
 mod fonts;
+mod leaves;
 mod menu;
 mod player;
 mod stone;
