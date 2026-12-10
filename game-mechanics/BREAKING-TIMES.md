@@ -23,7 +23,7 @@ Time in seconds, with the hand and with the matching tool class of each material
 | Dirt, sand | 0.5 | shovel; needs no tool | 0.75 | 0.4 | 0.2 | 0.15 | 0.15 | 0.1 | 0.1 |
 | Grass block, gravel | 0.6 | shovel; needs no tool | 0.9 | 0.45 | 0.25 | 0.2 | 0.15 | 0.1 | 0.15 |
 | Grass, sapling, torch | 0 | no faster class; needs no tool | at once | at once | at once | at once | at once | at once | at once |
-| Leaves (every tree type) | 0.2 | no faster class; needs no tool for its time (drop: shears only) | 0.3 | 0.3 | 0.3 | 0.3 | 0.3 | 0.3 | 0.3 |
+| Leaves (every tree type) | 0.2 | no faster class; needs no tool for its time (drop: scissors only) | 0.3 | 0.3 | 0.3 | 0.3 | 0.3 | 0.3 | 0.3 |
 | Log, planks, wooden stairs (every tree type) | 2 | axe; needs no tool | 3 | 1.5 | 0.75 | 0.6 | 0.5 | 0.25 | 0.4 |
 | Workbench | 2.5 | axe; needs no tool | 3.75 | 1.9 | 0.95 | 0.75 | 0.65 | 0.35 | 0.5 |
 | Furnace | 3.5 | pickaxe; needs no tool | 5.25 | 2.65 | 1.35 | 1.05 | 0.9 | 0.45 | 0.7 |

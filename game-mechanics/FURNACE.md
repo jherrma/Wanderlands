@@ -53,3 +53,4 @@ Fuel: how long one fuel item burns, and how many items it smelts in that time. I
 
 - A worn wood tool or sword burns as long as a new one. Status: reference.
 - Stone, copper, iron, gold and diamond tools and swords are not fuel. Status: reference.
+- The bed is not fuel. Status: reference.

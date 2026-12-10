@@ -9,10 +9,17 @@ Small definitions that need no file of their own: stacking, trees, world names, 
 
 ## Trees: leaves and saplings
 
+Leaves (`specification/BLOCKS.md`, Trees). Times are in ticks of 0.05 second ([Breaking times](BREAKING-TIMES.md)).
+- **Connection distance.** A leaves block counts as connected to a log when a path of steps from face to face, through leaves only, reaches a log of any tree type in at most 6 steps. Leaves next to a log are 1 step from it. Leaves 7 or more steps from every log, or with no such path at all, are not connected. Status: reference.
+- **Decay.** At every tick, each leaves block that is not connected to any log decays with a chance of 3 in 4096. So a leaves block that loses its last log decays on average after about 68 seconds (1365 ticks), and half of them within about 47 seconds; each block draws its own chance, so they go one after another, not all at once. Connected leaves never decay. Status: reference.
+- **Drops of broken leaves.** Broken with the scissors ([Blocks: drops and tools](BLOCKS.md)), leaves give a sapling of their own tree type with a chance of 5 percent (1 in 20), and sticks with a chance of 2 percent (1 in 50). The two chances are drawn apart, so one leaves block may give both, either or neither. Status: reference; scissors only: operator.
+- **Stick count.** Sticks, when they drop, are 1 or 2, each with the same chance. Status: template, to confirm.
+- **Drops of decayed leaves.** A leaves block that decays gives the same drops, with the same chances, as leaves broken with the scissors. Status: reference.
+- The chances are the same for all four tree types. Status: reference.
+- The distance of 6 steps and the chances of 3 in 4096, 1 in 20 and 1 in 50 are not powers of two (except 4096), because they keep the reference game's values.
+
 Open numbers, not yet decided (`specification/BLOCKS.md`):
-- The chance and the timing with which leaves decay when they are not connected to any log, and the greatest distance through other leaves at which leaves still count as connected to a log.
 - The growth time of a sapling, and how much it varies from one sapling to the next.
-- The chance that breaking leaves gives a sapling, and the chance that it gives sticks.
 
 ## World names
 

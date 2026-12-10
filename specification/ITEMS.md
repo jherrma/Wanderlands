@@ -30,7 +30,7 @@ This file states what items are for and which items the MVP has. It is part of t
 
 - The right tool breaks a block faster than the hand or the wrong tool.
 - Some blocks give their drop only when broken with a suitable tool (`BLOCKS.md`): stone and the ores need a pickaxe, gold ore and diamond ore need a pickaxe of a better material, and obsidian gives its drop only to the diamond pickaxe (see the tool tiers below). By hand, stone, ores and obsidian give nothing.
-- Which tool class is faster on which block kind: the pickaxe on stone, cobblestone, ore, obsidian and the furnace; the axe on logs, planks and the workbench; the shovel on dirt, grass block, sand and gravel. Each of these tools breaks its blocks faster than the hand. Every other block, such as leaves, takes the same time with every tool. The hoe makes no block break faster.
+- Which tool class is faster on which block kind: the pickaxe on stone, cobblestone, stone stairs, ore, obsidian and the furnace; the axe on logs, planks, wooden stairs, the fence, the fence gate and the workbench; the shovel on dirt, grass block, sand and gravel. Each of these tools breaks its blocks faster than the hand. Every other block, such as leaves, takes the same time with every tool. The hoe makes no block break faster.
 - Tools made of better materials work faster and reach harder blocks.
 - Tool speeds are data in `game-mechanics/BREAKING-TIMES.md`.
 - Tools and swords wear out with use and cannot be repaired (`TOOLS-AND-WEAPONS.md`). The fishing rod is the exception: it does not wear out.
