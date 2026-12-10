@@ -10,6 +10,7 @@ mod bedrock;
 mod block_world;
 mod blocks;
 mod crosshair;
+mod fence;
 mod fonts;
 mod leaves;
 mod menu;
