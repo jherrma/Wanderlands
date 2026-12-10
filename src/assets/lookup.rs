@@ -1,3 +1,4 @@
+
 //! The asset lookup: its sources, its problem reports and the decoding of
 //! textures and fonts.
 
@@ -7,6 +8,7 @@ use bevy::{
     asset::RenderAssetUsages,
     image::{CompressedImageFormats, ImageSampler, ImageType, TextureError},
     prelude::*,
+    text::FontCx,
 };
 
 use super::built_in::BuiltIn;
@@ -166,8 +168,9 @@ const FONT_SIGNATURES: [&[u8; 4]; 4] = [b"\0\x01\0\0", b"OTTO", b"true", b"ttcf"
 
 /// An OpenType or TrueType font. The engine reads the font only when text is
 /// laid out, so this checks the file before it replaces anything: its
-/// signature tells a font from other bytes, and its table directory tells a
-/// whole font from a cut-off or damaged one.
+/// signature tells a font from other bytes, its table directory tells a
+/// whole font from a cut-off one, and the engine's own font parser tells a
+/// font it can use from one damaged inside its tables.
 fn decode_font(bytes: &[u8]) -> Result<Font, &'static str> {
     if !FONT_SIGNATURES
         .iter()
@@ -178,13 +181,21 @@ fn decode_font(bytes: &[u8]) -> Result<Font, &'static str> {
     let whole = face_offsets(bytes).is_some_and(|faces| {
         !faces.is_empty() && faces.into_iter().all(|face| whole_face(bytes, face))
     });
-    if whole {
-        Ok(Font::from_bytes(bytes.to_vec()))
-    } else {
-        Err(
+    if !whole {
+        return Err(
             "cut off or damaged: a table lies outside the file, or the character map or the glyph outlines are missing",
-        )
+        );
     }
+    let font = Font::from_bytes(bytes.to_vec());
+    // The engine drops a face whose name table or character map it cannot
+    // read, and text that names no font then has no font at all.
+    let registered = FontCx::default()
+        .collection
+        .register_fonts(font.data.clone(), None);
+    if registered.is_empty() {
+        return Err("damaged: the engine cannot read its names or its character map");
+    }
+    Ok(font)
 }
 
 /// Where the table directory of each face in a font file starts: at the
@@ -567,6 +578,49 @@ mod tests {
             collection[at..at + 4].copy_from_slice(&offset.to_be_bytes());
         }
         collection
+    }
+
+    /// The built-in Latin font with `damage` applied to it, given the start of
+    /// the directory record of the table `tag` and the end of that table's
+    /// data: the table directory stays whole, the damage is inside the tables.
+    fn latin_with_damaged_table(
+        tag: &[u8; 4],
+        damage: impl FnOnce(&mut [u8], usize, usize),
+    ) -> &'static [u8] {
+        let mut font = built_in(LATIN).to_vec();
+        let tables = usize::from(read_u16(&font, 4).unwrap_or_default());
+        let record = (0..tables)
+            .map(|table| 12 + table * 16)
+            .find(|record| font.get(*record..*record + 4) == Some(&tag[..]));
+        assert!(record.is_some(), "the built-in font has no {tag:?} table");
+        let record = record.unwrap_or_default();
+        let offset = read_u32(&font, record + 8).unwrap_or_default() as usize;
+        let length = read_u32(&font, record + 12).unwrap_or_default() as usize;
+        damage(&mut font, record, offset + length);
+        font.leak()
+    }
+
+    #[test]
+    fn a_font_whose_character_map_is_zeroed_is_reported() {
+        // The directory is whole and every table lies inside the file, but the
+        // engine registers no face from it.
+        let damaged = latin_with_damaged_table(b"cmap", |font, record, end| {
+            let offset = read_u32(font, record + 8).unwrap_or_default() as usize;
+            font[offset..end].fill(0);
+        });
+        let (font, problems) = font_from_a_pack_holding(damaged);
+        assert_eq!(font_bytes(&font), Some(built_in(LATIN).to_vec()));
+        assert!(reported_broken_in_the_pack(&problems), "got {problems:?}");
+    }
+
+    #[test]
+    fn a_font_without_a_name_table_is_reported() {
+        let damaged = latin_with_damaged_table(b"name", |font, record, _| {
+            font[record..record + 4].copy_from_slice(b"nxme");
+        });
+        let (font, problems) = font_from_a_pack_holding(damaged);
+        assert_eq!(font_bytes(&font), Some(built_in(LATIN).to_vec()));
+        assert!(reported_broken_in_the_pack(&problems), "got {problems:?}");
     }
 
     #[test]
