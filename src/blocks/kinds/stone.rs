@@ -181,8 +181,6 @@ pub fn break_time(def: &StoneDef, tool: Option<Tool>, mode: GameMode) -> Duratio
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
-    use crate::assets::built_in::BuiltIn;
-    use crate::assets::lookup::AssetSource;
     use crate::blocks::def::BLOCKS;
     use crate::ids::{BASE_NAMESPACE, is_valid_id};
     #[cfg(target_arch = "wasm32")]
@@ -454,25 +452,5 @@ mod tests {
                 Duration::ZERO
             );
         }
-    }
-
-    #[test]
-    fn every_kind_has_a_16_by_16_texture() {
-        // game-mechanics/ART-STYLE.md: every block texture is 16 by 16 pixels.
-        // Each texture is found by its logical name, as the game finds it.
-        for id in ALL {
-            let name = id.replacen(':', ":block/", 1);
-            let png = BuiltIn.bytes(&name).unwrap_or_default();
-            assert_eq!(png_size(png), Some((16, 16)), "{id}");
-        }
-    }
-
-    /// Width and height from a PNG's header chunk.
-    fn png_size(png: &[u8]) -> Option<(u32, u32)> {
-        if png.get(..8)? != b"\x89PNG\r\n\x1a\n" || png.get(12..16)? != b"IHDR" {
-            return None;
-        }
-        let word = |at: usize| png.get(at..at + 4)?.try_into().ok().map(u32::from_be_bytes);
-        Some((word(16)?, word(20)?))
     }
 }

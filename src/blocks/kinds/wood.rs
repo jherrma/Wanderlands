@@ -143,8 +143,6 @@ impl WoodBlock {
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
-    use crate::assets::built_in::BuiltIn;
-    use crate::assets::lookup::AssetSource;
     use crate::ids::{BASE_NAMESPACE, is_valid_id};
     use crate::items::tools::Material;
     #[cfg(target_arch = "wasm32")]
@@ -362,25 +360,14 @@ mod tests {
     }
 
     #[test]
-    fn each_block_has_its_own_16_by_16_texture() {
-        // game-mechanics/ART-STYLE.md: 16 by 16 pixels per block face;
-        // specification/BLOCKS.md: the player tells the woods apart.
+    fn each_block_has_its_own_texture() {
+        // specification/BLOCKS.md: the player tells the woods apart. That
+        // each texture is a 16 by 16 built-in picture is checked in
+        // tests/block_textures.rs.
         let mut seen = std::collections::HashSet::new();
         for block in WoodBlock::all() {
             let name = block.texture();
             assert!(seen.insert(name), "{block:?} shares its texture {name}");
-            let bytes = BuiltIn.bytes(name).unwrap_or_default();
-            // PNG header: signature, then the IHDR width and height as big-endian u32.
-            assert_eq!(
-                bytes.get(..8),
-                Some(&b"\x89PNG\r\n\x1a\n"[..]),
-                "{name} is a PNG"
-            );
-            assert_eq!(
-                bytes.get(16..24),
-                Some(&[0, 0, 0, 16, 0, 0, 0, 16][..]),
-                "{name} is 16 by 16"
-            );
         }
     }
 

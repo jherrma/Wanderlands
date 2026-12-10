@@ -62,11 +62,7 @@ const FENCE_ROW: Row = [3000, 1500, 750, 600, 500, 250, 400];
 /// counts, `None` where no class is faster; every other class takes the hand
 /// time.
 fn check(name: &str, faster: Option<ToolClass>, row: Row, time: impl Fn(Option<Tool>) -> Duration) {
-    assert_eq!(
-        time(None),
-        Duration::from_millis(row[0]),
-        "{name} by hand"
-    );
+    assert_eq!(time(None), Duration::from_millis(row[0]), "{name} by hand");
     for (column, material) in MATERIALS.into_iter().enumerate() {
         for class in CLASSES {
             // With no faster class, the table gives every tool its column.
@@ -178,9 +174,12 @@ fn stone_breaks_in_the_times_of_its_row() {
 #[test]
 fn cobblestone_breaks_in_the_times_of_its_row() {
     let d = stone_def("wanderlands:cobblestone");
-    check("cobblestone", Some(ToolClass::Pickaxe), COBBLESTONE, |tool| {
-        stone::break_time(d, tool, SURVIVAL)
-    });
+    check(
+        "cobblestone",
+        Some(ToolClass::Pickaxe),
+        COBBLESTONE,
+        |tool| stone::break_time(d, tool, SURVIVAL),
+    );
 }
 
 #[test]
@@ -209,9 +208,12 @@ fn gold_and_diamond_ore_break_in_the_times_of_their_row() {
 
 #[test]
 fn stone_stairs_break_in_the_times_of_their_row() {
-    check("stone stairs", Some(ToolClass::Pickaxe), STONE_STAIRS, |tool| {
-        Stairs::Stone.break_time(tool, SURVIVAL)
-    });
+    check(
+        "stone stairs",
+        Some(ToolClass::Pickaxe),
+        STONE_STAIRS,
+        |tool| Stairs::Stone.break_time(tool, SURVIVAL),
+    );
 }
 
 #[test]

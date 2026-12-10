@@ -300,8 +300,6 @@ pub fn decay_tick(
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
-    use crate::assets::built_in::BuiltIn;
-    use crate::assets::lookup::AssetSource;
     use crate::ids::{BASE_NAMESPACE, is_valid_id};
     use crate::items::tools::Material;
     use std::collections::HashMap;
@@ -608,25 +606,14 @@ mod tests {
     }
 
     #[test]
-    fn each_tree_type_has_its_own_16_by_16_texture() {
-        // game-mechanics/ART-STYLE.md; specification/BLOCKS.md: each looks like its tree.
+    fn each_tree_type_has_its_own_texture() {
+        // specification/BLOCKS.md: each looks like its tree. That each
+        // texture is its own 16 by 16 built-in picture is checked in
+        // tests/block_textures.rs.
         let mut seen = HashSet::new();
-        let mut pictures = HashSet::new();
         for leaves in Leaves::all() {
             let name = leaves.texture();
             assert!(seen.insert(name), "{leaves:?} shares its texture {name}");
-            let bytes = BuiltIn.bytes(name).unwrap_or_default();
-            assert_eq!(
-                bytes.get(..8),
-                Some(&b"\x89PNG\r\n\x1a\n"[..]),
-                "{name} is a PNG"
-            );
-            assert_eq!(
-                bytes.get(16..24),
-                Some(&[0, 0, 0, 16, 0, 0, 0, 16][..]),
-                "{name} is 16 by 16"
-            );
-            assert!(pictures.insert(bytes), "{name} looks like another");
         }
     }
 

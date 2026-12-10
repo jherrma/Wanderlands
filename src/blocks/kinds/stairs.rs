@@ -287,8 +287,6 @@ mod tests {
     use std::f32::consts::PI;
 
     use super::*;
-    use crate::assets::built_in::BuiltIn;
-    use crate::assets::lookup::AssetSource;
     use crate::ids::{BASE_NAMESPACE, is_valid_id};
     use crate::items::tools::Material;
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
@@ -597,10 +595,6 @@ mod tests {
                 "{tree:?} stairs look like its planks"
             );
             assert!(seen.insert(planks), "{tree:?} stairs share a look");
-            assert!(
-                BuiltIn.bytes(planks).is_some(),
-                "{planks} is a built-in asset"
-            );
         }
     }
 

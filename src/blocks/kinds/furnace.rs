@@ -186,8 +186,6 @@ impl Furnaces {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::assets::built_in::BuiltIn;
-    use crate::assets::lookup::AssetSource;
     use crate::blocks::def::BLOCKS;
     use crate::blocks::kinds::stone::STONE_BLOCKS;
     use crate::ids::{BASE_NAMESPACE, is_valid_id};
@@ -303,30 +301,9 @@ mod tests {
             burning: true,
             ..Furnace::default()
         };
+        // That the two names give two different pictures is checked with
+        // the built-in assets, in tests/block_textures.rs.
         assert_ne!(cold.front_texture(), burning.front_texture());
-        assert_ne!(
-            BuiltIn.bytes(cold.front_texture()),
-            BuiltIn.bytes(burning.front_texture()),
-            "the lit front is its own picture"
-        );
-    }
-
-    #[test]
-    fn every_face_has_a_16_by_16_texture() {
-        // game-mechanics/ART-STYLE.md: every block texture is 16 by 16 pixels.
-        let cold = Furnace::default();
-        let burning = Furnace {
-            burning: true,
-            ..Furnace::default()
-        };
-        for name in [
-            cold.side_texture(),
-            cold.front_texture(),
-            burning.front_texture(),
-        ] {
-            let png = BuiltIn.bytes(name).unwrap_or_default();
-            assert_eq!(png_size(png), Some((16, 16)), "{name}");
-        }
     }
 
     #[test]
@@ -385,14 +362,5 @@ mod tests {
     fn breaking_an_unknown_furnace_still_gives_it_back() {
         let drops = Furnaces::default().break_at(IVec3::new(1, 2, 3));
         assert_eq!(drops, vec![ItemStack::new(FURNACE_ID, 1)]);
-    }
-
-    /// Width and height from a PNG's header chunk.
-    fn png_size(png: &[u8]) -> Option<(u32, u32)> {
-        if png.get(..8)? != b"\x89PNG\r\n\x1a\n" || png.get(12..16)? != b"IHDR" {
-            return None;
-        }
-        let word = |at: usize| png.get(at..at + 4)?.try_into().ok().map(u32::from_be_bytes);
-        Some((word(16)?, word(20)?))
     }
 }
