@@ -151,7 +151,10 @@ fn the_font_files_the_documents_name_exist() {
 #[test]
 fn the_work_list_names_the_folder_of_every_font() {
     let folders = named_font_folders(&read("WORK.md"));
-    assert!(!folders.is_empty(), "WORK.md names the interface font's folder");
+    assert!(
+        !folders.is_empty(),
+        "WORK.md names the interface font's folder"
+    );
     for folder in &folders {
         let mut found = Vec::new();
         font_files(&root().join(folder), &mut found);
@@ -164,7 +167,13 @@ fn the_work_list_names_the_folder_of_every_font() {
         let relative = font
             .parent()
             .and_then(|dir| dir.strip_prefix(root()).ok())
-            .map(|dir| format!("{}/", dir.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/")))
+            .map(|dir| {
+                format!(
+                    "{}/",
+                    dir.to_string_lossy()
+                        .replace(std::path::MAIN_SEPARATOR, "/")
+                )
+            })
             .unwrap_or_default();
         assert!(
             folders.contains(&relative),
