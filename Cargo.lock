@@ -5505,6 +5505,7 @@ dependencies = [
  "bevy",
  "getrandom",
  "wasm-bindgen-test",
+ "web-sys",
 ]
 
 [[package]]

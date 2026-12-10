@@ -10,6 +10,7 @@ pub mod view;
 
 use std::marker::PhantomData;
 
+use bevy::app::PluginGroupBuilder;
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
@@ -18,7 +19,21 @@ use cursor::{hold_cursor, hold_cursor_again, release_cursor};
 use ground::Ground;
 use input::move_input;
 use movement::{Body, tick};
-use view::{PreviousFeet, camera_transform, look_around, place_camera};
+use view::{PointerHeld, PreviousFeet, camera_transform, look_around, place_camera};
+
+/// The player's plugins for this build: [`PlayerPlugin`], and on the web the
+/// reader of the browser's pointer hold with it. The game adds this one, and
+/// so does the test of the web reader, so both register the same thing.
+pub struct PlayerPlugins;
+
+impl PluginGroup for PlayerPlugins {
+    fn build(self) -> PluginGroupBuilder {
+        let group = PluginGroupBuilder::start::<Self>().add(PlayerPlugin);
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        let group = group.add(view::BrowserPointerPlugin);
+        group
+    }
+}
 
 /// The player: a body seen from its eyes. The systems that read the world it
 /// stands in are added by [`GroundPlugin`].
@@ -27,6 +42,7 @@ pub struct PlayerPlugin;
 impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(Time::<Fixed>::from_hz(TICKS_PER_SECOND))
+            .init_resource::<PointerHeld>()
             .add_systems(OnEnter(AppState::InGame), hold_cursor)
             .add_systems(OnExit(AppState::InGame), release_cursor)
             .add_systems(
@@ -89,6 +105,7 @@ fn move_player<G: Ground>(
 #[cfg(test)]
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
+    use bevy::app::Plugins;
     use bevy::input::InputPlugin;
     use bevy::input::mouse::{AccumulatedMouseMotion, MouseMotion};
     use bevy::state::app::StatesPlugin;
@@ -98,6 +115,7 @@ mod tests {
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
+    use super::view::look;
     use super::*;
 
     /// A test world: solid at level 64 and below, everywhere.
@@ -120,11 +138,15 @@ mod tests {
 
     /// A test app in the world whose input state the test sets directly.
     fn app_in_the_world() -> App {
+        app_in_the_world_with(PlayerPlugin)
+    }
+
+    fn app_in_the_world_with<M>(player: impl Plugins<M>) -> App {
         let mut app = App::new();
         app.init_resource::<AccumulatedMouseMotion>()
             .init_resource::<ButtonInput<MouseButton>>()
             .init_resource::<ButtonInput<KeyCode>>();
-        enter_the_world(app)
+        enter_the_world(app, player)
     }
 
     /// A test app in the world that, like the game, gets its input from the
@@ -132,15 +154,15 @@ mod tests {
     fn app_in_the_world_with_input_messages() -> App {
         let mut app = App::new();
         app.add_plugins(InputPlugin);
-        enter_the_world(app)
+        enter_the_world(app, PlayerPlugin)
     }
 
-    fn enter_the_world(mut app: App) -> App {
+    fn enter_the_world<M>(mut app: App, player: impl Plugins<M>) -> App {
         app.add_plugins((MinimalPlugins, StatesPlugin))
             .insert_resource(TimeUpdateStrategy::ManualDuration(UPDATE_STEP))
             .init_state::<AppState>()
             .init_resource::<Floor>()
-            .add_plugins((PlayerPlugin, GroundPlugin::<Floor>::default()));
+            .add_plugins((player, GroundPlugin::<Floor>::default()));
         app.world_mut().spawn((Window::default(), PrimaryWindow));
         app.update();
         app.world_mut()
@@ -210,6 +232,67 @@ mod tests {
             before.forward(),
             after.forward()
         );
+    }
+
+    fn player_body(app: &mut App) -> Body {
+        let mut bodies = app.world_mut().query_filtered::<&Body, With<Camera3d>>();
+        let found: Vec<_> = bodies.iter(app.world()).copied().collect();
+        assert_eq!(found.len(), 1, "one player in the world");
+        found[0]
+    }
+
+    fn move_the_mouse(app: &mut App, delta: Vec2) {
+        app.world_mut()
+            .resource_mut::<AccumulatedMouseMotion>()
+            .delta = delta;
+        app.update();
+    }
+
+    #[test]
+    fn the_view_does_not_turn_while_the_pointer_is_not_held() {
+        let mut app = app_in_the_world();
+        let before = player_camera(&mut app);
+        // The browser let go of the pointer (Escape), and the player moves
+        // the now free pointer across the page.
+        app.insert_resource(PointerHeld(false));
+        move_the_mouse(&mut app, Vec2::new(50.0, 0.0));
+        let after = player_camera(&mut app);
+        assert_eq!(after.rotation, before.rotation, "the view did not turn");
+    }
+
+    #[test]
+    fn once_the_pointer_is_held_again_the_view_turns_from_where_it_was() {
+        let mut app = app_in_the_world();
+        let let_go = player_body(&mut app);
+        app.insert_resource(PointerHeld(false));
+        move_the_mouse(&mut app, Vec2::new(50.0, 0.0));
+        // The frame in which the hold begins sums movement made before it,
+        // with the free pointer: it does not turn the view.
+        app.insert_resource(PointerHeld(true));
+        move_the_mouse(&mut app, Vec2::new(20.0, 0.0));
+        move_the_mouse(&mut app, Vec2::new(30.0, 0.0));
+        // Only the movement made while the pointer is held turns the view,
+        // from the facing the player had when the pointer was let go.
+        let mut expected = let_go;
+        look(&mut expected, Vec2::new(30.0, 0.0));
+        assert_eq!(
+            player_camera(&mut app).rotation,
+            camera_transform(&expected, expected.feet, 0.0).rotation
+        );
+    }
+
+    /// In the web version nothing holds the pointer, in a headless browser or
+    /// under Node.js, so the reader of the browser's hold must keep the view
+    /// from turning.
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    #[test]
+    fn on_the_web_the_view_does_not_turn_while_the_browser_holds_no_pointer() {
+        let mut app = app_in_the_world_with(PlayerPlugins);
+        let before = player_camera(&mut app);
+        move_the_mouse(&mut app, Vec2::new(50.0, 0.0));
+        move_the_mouse(&mut app, Vec2::new(50.0, 0.0));
+        let after = player_camera(&mut app);
+        assert_eq!(after.rotation, before.rotation, "the view did not turn");
     }
 
     /// Whether the window's cursor options were marked changed in the last

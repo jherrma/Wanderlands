@@ -114,7 +114,7 @@ mod tests {
             Vec2::new(1920.0, 1080.0),
             Vec2::new(3841.0, 641.0),
         ];
-        for scale_factor in [1.0_f32, 1.25, 1.5, 1.75, 2.0, 3.0] {
+        for scale_factor in [1.0_f32, 1.25, 1.49, 1.5, 1.75, 1.9, 2.0, 2.5, 3.0] {
             // The interface scale `fonts` sets for this display scaling.
             let scale = scale_factor * whole_pixel_ui_scale(scale_factor);
             for physical in windows {

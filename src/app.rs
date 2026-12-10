@@ -19,7 +19,7 @@ pub fn run() {
             menu::MenuPlugin,
             render::RenderPlugin,
             hud::HudPlugin,
-            player::PlayerPlugin,
+            player::PlayerPlugins,
             world::WorldPlugin,
         ))
         .run();

@@ -17,8 +17,50 @@ pub const MOUSE_TURN_PER_PIXEL: f32 = 0.003;
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub(super) struct PreviousFeet(pub(super) Vec3);
 
-pub(super) fn look_around(motion: Res<AccumulatedMouseMotion>, mut players: Query<&mut Body>) {
-    if motion.delta == Vec2::ZERO {
+/// Whether the mouse pointer is held in the game right now, so that moving
+/// the mouse turns the view. A browser lets go of the pointer by itself
+/// (Escape, switching tabs) while the window's cursor options still ask for
+/// the hold, so on the web [`BrowserPointerPlugin`] reads it from the browser
+/// every frame. Elsewhere the pointer is held all through play.
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PointerHeld(pub bool);
+
+impl Default for PointerHeld {
+    fn default() -> Self {
+        Self(true)
+    }
+}
+
+/// Keeps [`PointerHeld`] in step with the browser's pointer hold, so the
+/// view does not turn while the pointer moves freely over the page.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub(super) struct BrowserPointerPlugin;
+
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+impl Plugin for BrowserPointerPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(Update, read_browser_pointer_hold.before(look_around));
+    }
+}
+
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+fn read_browser_pointer_hold(mut held: ResMut<PointerHeld>) {
+    let now = web_sys::window()
+        .and_then(|window| window.document())
+        .is_some_and(|document| document.pointer_lock_element().is_some());
+    held.set_if_neq(PointerHeld(now));
+}
+
+/// Turns the view by the mouse movement of the frame while the pointer is
+/// held. Not in the frame in which the hold begins: the movement of a frame is
+/// summed, and the part of it made before the browser began the hold was made
+/// with the free pointer.
+pub(super) fn look_around(
+    motion: Res<AccumulatedMouseMotion>,
+    held: Res<PointerHeld>,
+    mut players: Query<&mut Body>,
+) {
+    if !held.0 || held.is_changed() || motion.delta == Vec2::ZERO {
         return;
     }
     for mut body in &mut players {

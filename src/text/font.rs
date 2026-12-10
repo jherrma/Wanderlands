@@ -41,10 +41,12 @@ pub fn interface_text(multiple: f32) -> TextFont {
 
 /// The interface scale that makes the window's scale factor (the display
 /// scaling, such as 1.25 at 125%) a whole number of screen pixels per logical
-/// pixel: the factor rounded down, and at least 1.
+/// pixel: the factor rounded to the nearest whole number, and at least 1. At a
+/// display scaling of 100% or more, the interface then stays within a third of
+/// the size the scaling asks for.
 pub fn whole_pixel_ui_scale(window_scale_factor: f32) -> f32 {
     if window_scale_factor.is_finite() && window_scale_factor > 0.0 {
-        window_scale_factor.floor().max(1.0) / window_scale_factor
+        window_scale_factor.round().max(1.0) / window_scale_factor
     } else {
         1.0
     }
@@ -88,7 +90,7 @@ mod tests {
 
     #[test]
     fn the_interface_scale_makes_every_text_size_whole_physical_pixels() {
-        for window_scale in [0.8, 1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 3.0] {
+        for window_scale in [0.8, 1.0, 1.25, 1.49, 1.5, 1.75, 1.9, 2.0, 2.25, 2.5, 3.0] {
             let drawn_scale = window_scale * whole_pixel_ui_scale(window_scale);
             for multiple in [1.0, 2.0, 3.0, 4.0] {
                 let size = multiple * PIXEL_GRID;
@@ -101,6 +103,20 @@ mod tests {
                     "{multiple} x grid at window scale {window_scale} is {physical} physical px"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn the_interface_stays_within_a_third_of_the_size_the_display_scaling_asks_for() {
+        // Issue #302: at every display scaling from 100% to 300%, the
+        // interface is drawn within about a third of the size the scaling asks for.
+        for percent in 100..=300 {
+            let window_scale = percent as f32 / 100.0;
+            let size = whole_pixel_ui_scale(window_scale);
+            assert!(
+                (2.0 / 3.0 - 0.001..=4.0 / 3.0 + 0.001).contains(&size),
+                "at {percent}% the interface is drawn at {size} times the asked size"
+            );
         }
     }
 
