@@ -103,6 +103,10 @@ pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
         "wanderlands:block/furnace_front_lit",
         include_bytes!("../../assets/textures/blocks/furnace_front_lit.png"),
     ),
+    (
+        "wanderlands:creature/placeholder_cube",
+        include_bytes!("../../assets/textures/mobs/placeholder_cube/skin.png"),
+    ),
 ];
 
 /// The fonts built into the program, one per script (`TOOLS.md`, Fonts). Like

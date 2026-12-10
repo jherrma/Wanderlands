@@ -3,7 +3,7 @@
 use bevy::prelude::*;
 
 use crate::app_state::{AppState, WINDOW_TITLE};
-use crate::{assets, hud, menu, player, render, text, world};
+use crate::{assets, creatures, hud, menu, player, render, text, world};
 
 /// Starts the game: opens the window and adds one plugin per area.
 pub fn run() {
@@ -20,6 +20,7 @@ pub fn run() {
             render::RenderPlugin,
             hud::HudPlugin,
             player::PlayerPlugins,
+            creatures::CreaturesPlugin,
             world::WorldPlugin,
         ))
         .run();
