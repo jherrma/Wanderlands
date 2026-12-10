@@ -18,6 +18,8 @@ getrandom = "0.4"
 # On the web the random source is the browser's.
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
 getrandom = { version = "0.4", features = ["wasm_js"] }
+# Whether the browser still holds the mouse pointer in the game (src/player.rs).
+web-sys = { version = "0.3.107", features = ["Document", "Element", "Window"] }
 
 # Runs the tests in the web version (scripts/test-web.sh, issue 230). Its version
 # follows the wasm-bindgen version in Cargo.lock.

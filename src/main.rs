@@ -55,7 +55,7 @@ fn main() {
             world::FlatWorldPlugin,
             crosshair::CrosshairPlugin,
             block_highlight::BlockHighlightPlugin,
-            player::PlayerPlugin,
+            player::PlayerPlugins,
             pointing::PointingPlugin,
         ))
         .run();
