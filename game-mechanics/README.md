@@ -36,7 +36,7 @@ Values carry a status word. The full legend, and the separate legend of the reci
 | [CROPS.md](CROPS.md) | How do crops grow, and what do they give? |
 | [FISHING.md](FISHING.md) | When does a fish bite, and how long is there to catch it? |
 | [CONTROLLER.md](CONTROLLER.md) | What numbers does the game controller use? |
-| [SAVING.md](SAVING.md) | How often does the game save, and which game version does a save record? |
+| [SAVING.md](SAVING.md) | How often does the game save, and which versions does a save record? |
 | [MISC.md](MISC.md) | Small definitions: stacking, trees, world names, sleeping, the main menu's time of day. |
 
 ## Dictionary
@@ -140,7 +140,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Recipes: grids (heading) | [RECIPES.md](RECIPES.md) | Inventory and workbench grid sizes and placement rules. |
 | Recipes: grids and counts (heading) | [RECIPES.md](RECIPES.md) | Table of every crafting recipe, tool materials. |
 | Recipes: planks (heading) | [RECIPES.md](RECIPES.md) | Planks from logs. |
-| Save versions (heading) | [SAVING.md](SAVING.md) | Every save records its game version; the form and how far back are open. |
+| Save versions (heading) | [SAVING.md](SAVING.md) | Every save records `last_saved_with` and `save_format`; how far back a newer game opens older formats is open. |
 | Saving (heading) | [SAVING.md](SAVING.md) | Auto-save interval. |
 | Sea level | [WORLD.md](WORLD.md) | Level 64. |
 | Sky light and time of day (heading) | [LIGHT.md](LIGHT.md) | Sky light 15 by day and 4 at midnight; day length and times of day; moonlight (open). |
