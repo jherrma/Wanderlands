@@ -35,7 +35,7 @@ Time in seconds, with the hand and with the matching tool class of each material
 | Potato crop, carrot crop, wheat crop | open, gives its drop when grown | open | open | open | open | open | open |
 | Bed | 0.3, gives its drop | 0.3 | 0.3 | 0.3 | 0.3 | 0.3 | 0.3 |
 | Fence gate | 3, gives its drop | 1.5 | 0.75 | 0.6 | 0.5 | 0.25 | 0.4 |
-| Fence | open, gives its drop | open | open | open | open | open | open |
+| Fence | 3, gives its drop | 1.5 | 0.75 | 0.75 | 0.5 | 0.25 | 0.4 |
 | Fire | open | open | open | open | open | open | open |
 | Glass block, glass pane | 0.45 | 0.45 | 0.45 | 0.45 | 0.45 | 0.45 | 0.45 |
 | Obsidian (reference) | 250.05, no drop | 125.05, no drop | 62.55, no drop | 50, no drop | 41.7, no drop | 20.85, no drop | 9.4 |
