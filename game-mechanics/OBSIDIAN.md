@@ -9,7 +9,7 @@ How obsidian forms, its hardness, blast resistance, light and mining. Part of `g
 - Hardness: 50, the reference game's Java edition ([Breaking times](BREAKING-TIMES.md)). Status: reference.
 - Blast resistance: 1200. Explosions are not in the MVP, so blast resistance has no effect until they are. Status: reference.
 - Obsidian gives no light: light level 0 ([Light](LIGHT.md)). It is opaque: light does not pass through it. Status: reference.
-- Only the diamond pickaxe gives its drop, one obsidian, in 9.4 seconds; the hand and the wood, stone, iron and gold pickaxes break it with no drop. The copper pickaxe cannot mine it ([Breaking times](BREAKING-TIMES.md)). Status: reference; copper: operator.
+- Only the diamond pickaxe gives its drop, one obsidian, in 9.4 seconds; the hand and the wood, stone, iron and gold pickaxes break it with no drop. The copper pickaxe breaks it in 50 seconds with no drop ([Breaking times](BREAKING-TIMES.md)). Status: reference; copper: operator.
 - It is not flammable, so it has no spread value and no burn value ([Fire](FIRE.md)). Lava and fire never change it. Status: reference.
 
 ## Obsidian: forming

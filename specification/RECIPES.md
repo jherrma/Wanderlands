@@ -153,5 +153,5 @@ Station cooking, hand-mixed dishes beyond dough, preserving, compost and soil re
 - When the player closes the inventory or the workbench screen and the inventory has no room for the items left in the crafting grid, what happens to them: do they drop on the ground, or stay in the grid?
 - Does the MVP have a recipe list the player can open, or does the player find recipes by trying? (The item list next to the inventory shows every item, `ITEMS.md`; whether it also shows recipes is not decided.)
 - How long does the fishing rod burn as fuel? It is burnable, but `game-mechanics/FURNACE.md` (Furnace) gives it no burn time yet.
-- Do the torch (made from coal and a stick) and the wood bucket (made from planks) burn as fuel? Neither is in the fuel table of `game-mechanics/FURNACE.md` (Furnace).
+- Resolved: the torch does not burn as fuel, as in the reference game's fuel table, which has no torch row. The wood bucket is not in that table either; whether it burns is still open.
 - Ores drop raw metal (`BLOCKS.md`), so the copper, iron and gold ore blocks reach the furnace only from the creative item list. Is there any way to get an ore block as an item in survival mode?
