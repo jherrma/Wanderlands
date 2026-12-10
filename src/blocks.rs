@@ -166,6 +166,9 @@ pub fn is_valid_id(id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
+    #[cfg(target_arch = "wasm32")]
+    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     const DIRT: &str = "wanderlands:dirt";
     const GRASS_BLOCK: &str = "wanderlands:grass_block";

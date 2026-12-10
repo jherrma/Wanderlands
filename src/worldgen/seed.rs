@@ -127,7 +127,10 @@ fn stream_key(seed: u64, name: &str) -> u64 {
 
 #[cfg(test)]
 mod tests {
+    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
+    #[cfg(target_arch = "wasm32")]
+    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// Seeds spread over the whole range, the ends included.
     const SAMPLE_SEEDS: [u64; 8] = [
@@ -244,6 +247,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        target_arch = "wasm32",
+        ignore = "starts threads, which the web version cannot start"
+    )]
     fn streams_made_in_threads_match_streams_made_in_one_thread() {
         let seed = WorldSeed::chosen(0x0123_4567_89ab_cdef);
         let serial: Vec<Vec<u64>> = SAMPLE_NAMES

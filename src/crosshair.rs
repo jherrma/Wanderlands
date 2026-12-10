@@ -69,9 +69,12 @@ fn spawn_crosshair(mut commands: Commands) {
 
 #[cfg(test)]
 mod tests {
+    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
     use crate::fonts::whole_pixel_ui_scale;
     use bevy::state::app::StatesPlugin;
+    #[cfg(target_arch = "wasm32")]
+    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     const BARS: [CrosshairBar; 2] = [CrosshairBar::Horizontal, CrosshairBar::Vertical];
 

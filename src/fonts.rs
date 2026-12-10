@@ -77,7 +77,10 @@ fn use_interface_font(lookup: Res<AssetLookup>, mut fonts: ResMut<Assets<Font>>)
 
 #[cfg(test)]
 mod tests {
+    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
+    #[cfg(target_arch = "wasm32")]
+    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     fn font_bytes(font: Option<&Font>) -> Option<Vec<u8>> {
         font.map(|font| font.data.as_ref().to_vec())

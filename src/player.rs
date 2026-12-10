@@ -411,7 +411,10 @@ pub fn eye_position(previous: Vec3, current: Vec3, fraction: f32) -> Vec3 {
 
 #[cfg(test)]
 mod tests {
+    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use bevy::state::app::StatesPlugin;
+    #[cfg(target_arch = "wasm32")]
+    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use super::*;
 

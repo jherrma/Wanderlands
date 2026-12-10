@@ -216,6 +216,9 @@ fn block_mesh(shown: &ShownWorld) -> Result<Mesh, impl std::fmt::Display> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
+    #[cfg(target_arch = "wasm32")]
+    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// A few surfaces and columns, so the rule is checked away from one value.
     const SURFACES: [i32; 3] = [0, 5, 64];
