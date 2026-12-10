@@ -22,6 +22,8 @@ use crate::blocks::def::BlockDef;
 
 use crate::items::tools::ToolClass;
 
+use super::fence::BURN_TICKS;
+
 /// The full id of the workbench (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
 pub const WORKBENCH_ID: &str = "wanderlands:workbench";
 
@@ -44,11 +46,8 @@ pub const WORKBENCH: BlockDef = BlockDef {
     tool_ticks: [38, 19, 15, 13, 7, 10],
 };
 
-/// How long one workbench burns as fuel in the furnace, in ticks: 15 s
-/// (`game-mechanics/FURNACE.md`, Fuel).
-const BURN_TICKS: u32 = 300;
-
-/// How long one workbench burns as fuel in the furnace: 15 s.
+/// How long one workbench burns as fuel in the furnace: 15 s, as long as a
+/// fence (`BURN_TICKS` in `fence`; `game-mechanics/FURNACE.md`, Fuel).
 pub fn burn_time() -> Duration {
     Duration::from_millis(50) * BURN_TICKS
 }

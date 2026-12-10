@@ -1,77 +1,9 @@
-//! Dirt, the grass block, sand and gravel: their definitions as one table.
+//! Dirt, the grass block, sand and gravel: the tests of their definitions.
 //!
 //! The block registry (issue #14) does not exist yet, so the definitions are a
-//! small table here. Every value comes from the game spec:
+//! small table, `BLOCKS` in `blocks/def.rs`. Every value comes from the game spec:
 //! `specification/BLOCKS.md`, `game-mechanics/BLOCKS.md` (Ids, properties,
 //! drops and tools) and `game-mechanics/BREAKING-TIMES.md` (Breaking times).
-
-#![allow(
-    dead_code,
-    reason = "breaking and drops are read by the breaking system, which is not written yet"
-)]
-
-use crate::blocks::def::BlockDef;
-use crate::items::tools::ToolClass;
-
-/// Dirt and the grass block (issue #125).
-/// Ticks are the seconds of `game-mechanics/BREAKING-TIMES.md` divided by 0.05.
-pub const BLOCKS: &[BlockDef] = &[
-    BlockDef {
-        id: "wanderlands:dirt",
-        solid: true,
-        opaque: true,
-        placeable: true,
-        light: 0,
-        drop: "wanderlands:dirt",
-        faster_with: ToolClass::Shovel,
-        // 0.75 s; shovel 0.4, 0.2, 0.15, 0.15, 0.1, 0.1 s.
-        hand_ticks: 15,
-        tool_ticks: [8, 4, 3, 3, 2, 2],
-    },
-    BlockDef {
-        id: "wanderlands:grass_block",
-        solid: true,
-        opaque: true,
-        // Open in game-mechanics/BLOCKS.md; issue #125 says both can be placed.
-        placeable: true,
-        light: 0,
-        drop: "wanderlands:dirt",
-        faster_with: ToolClass::Shovel,
-        // 0.9 s; shovel 0.45, 0.25, 0.2, 0.15, 0.1, 0.15 s.
-        hand_ticks: 18,
-        tool_ticks: [9, 5, 4, 3, 2, 3],
-    },
-    // Sand and gravel (issue #131). How they fall is not part of this table.
-    BlockDef {
-        id: "wanderlands:sand",
-        solid: true,
-        opaque: true,
-        placeable: true,
-        light: 0,
-        drop: "wanderlands:sand",
-        faster_with: ToolClass::Shovel,
-        // 0.75 s; shovel 0.4, 0.2, 0.15, 0.15, 0.1, 0.1 s.
-        hand_ticks: 15,
-        tool_ticks: [8, 4, 3, 3, 2, 2],
-    },
-    BlockDef {
-        id: "wanderlands:gravel",
-        solid: true,
-        opaque: true,
-        placeable: true,
-        light: 0,
-        drop: "wanderlands:gravel",
-        faster_with: ToolClass::Shovel,
-        // 0.9 s; shovel 0.45, 0.25, 0.2, 0.15, 0.1, 0.15 s.
-        hand_ticks: 18,
-        tool_ticks: [9, 5, 4, 3, 2, 3],
-    },
-];
-
-/// The definition of a block kind, by its full id.
-pub fn block(id: &str) -> Option<&'static BlockDef> {
-    BLOCKS.iter().find(|def| def.id == id)
-}
 
 #[cfg(test)]
 mod tests {
@@ -80,9 +12,9 @@ mod tests {
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
-    use super::*;
-    use crate::blocks::def::{break_time, drops};
+    use crate::blocks::def::{BLOCKS, BlockDef, block, break_time, drops};
     use crate::ids::{BASE_NAMESPACE, is_valid_id};
+    use crate::items::tools::ToolClass;
     use crate::items::tools::{Material, Tool};
     use crate::modes::GameMode;
 

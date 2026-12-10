@@ -57,9 +57,9 @@ fn spawn_flat_world(
     ));
 }
 
-/// The six faces of a unit cube: normal, then four corners in counter-clockwise
-/// order seen from outside.
-const FACES: [(IVec3, [[f32; 3]; 4]); 6] = [
+/// The six faces of a unit cube for the mesh: normal, then four corners in
+/// counter-clockwise order seen from outside.
+const CUBE_FACES: [(IVec3, [[f32; 3]; 4]); 6] = [
     (
         IVec3::X,
         [[1., 0., 0.], [1., 1., 0.], [1., 1., 1.], [1., 0., 1.]],
@@ -107,7 +107,7 @@ fn block_mesh(shown: &ShownWorld) -> Result<Mesh, impl std::fmt::Display> {
                 if !solid(pos) {
                     continue;
                 }
-                for (normal, corners) in FACES {
+                for (normal, corners) in CUBE_FACES {
                     if solid(pos + normal) {
                         continue;
                     }
@@ -153,7 +153,7 @@ mod tests {
         assert_eq!(FACE_UVS[1][0], FACE_UVS[0][0], "v runs from corner 1 to 0");
         let du = FACE_UVS[2][0] - FACE_UVS[1][0];
         let dv = FACE_UVS[0][1] - FACE_UVS[1][1];
-        for (normal, corners) in FACES {
+        for (normal, corners) in CUBE_FACES {
             let [c0, c1, c2, _] = corners.map(Vec3::from_array);
             let u_axis = (c2 - c1) / du;
             let v_axis = (c0 - c1) / dv;

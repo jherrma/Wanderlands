@@ -210,7 +210,7 @@ mod tests {
     use super::*;
     use crate::assets::built_in::BuiltIn;
     use crate::assets::lookup::AssetSource;
-    use crate::blocks::kinds::ground::BLOCKS;
+    use crate::blocks::def::BLOCKS;
     use crate::ids::{BASE_NAMESPACE, is_valid_id};
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;

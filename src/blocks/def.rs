@@ -1,5 +1,6 @@
 //! The definition of a block kind, and the rules that read it: how long a
-//! block takes to break and what it drops.
+//! block takes to break and what it drops. Also the table of dirt, the grass
+//! block, sand and gravel (`BLOCKS`), which `kinds/ground.rs` tests.
 
 use std::time::Duration;
 
@@ -48,4 +49,64 @@ pub fn break_time(def: &BlockDef, tool: Option<Tool>, mode: GameMode) -> Duratio
 pub fn drops(def: &BlockDef, tool: Option<Tool>) -> (&'static str, u32) {
     let _ = tool;
     (def.drop, 1)
+}
+
+/// Dirt and the grass block (issue #125).
+/// Ticks are the seconds of `game-mechanics/BREAKING-TIMES.md` divided by 0.05.
+pub const BLOCKS: &[BlockDef] = &[
+    BlockDef {
+        id: "wanderlands:dirt",
+        solid: true,
+        opaque: true,
+        placeable: true,
+        light: 0,
+        drop: "wanderlands:dirt",
+        faster_with: ToolClass::Shovel,
+        // 0.75 s; shovel 0.4, 0.2, 0.15, 0.15, 0.1, 0.1 s.
+        hand_ticks: 15,
+        tool_ticks: [8, 4, 3, 3, 2, 2],
+    },
+    BlockDef {
+        id: "wanderlands:grass_block",
+        solid: true,
+        opaque: true,
+        // Open in game-mechanics/BLOCKS.md; issue #125 says both can be placed.
+        placeable: true,
+        light: 0,
+        drop: "wanderlands:dirt",
+        faster_with: ToolClass::Shovel,
+        // 0.9 s; shovel 0.45, 0.25, 0.2, 0.15, 0.1, 0.15 s.
+        hand_ticks: 18,
+        tool_ticks: [9, 5, 4, 3, 2, 3],
+    },
+    // Sand and gravel (issue #131). How they fall is not part of this table.
+    BlockDef {
+        id: "wanderlands:sand",
+        solid: true,
+        opaque: true,
+        placeable: true,
+        light: 0,
+        drop: "wanderlands:sand",
+        faster_with: ToolClass::Shovel,
+        // 0.75 s; shovel 0.4, 0.2, 0.15, 0.15, 0.1, 0.1 s.
+        hand_ticks: 15,
+        tool_ticks: [8, 4, 3, 3, 2, 2],
+    },
+    BlockDef {
+        id: "wanderlands:gravel",
+        solid: true,
+        opaque: true,
+        placeable: true,
+        light: 0,
+        drop: "wanderlands:gravel",
+        faster_with: ToolClass::Shovel,
+        // 0.9 s; shovel 0.45, 0.25, 0.2, 0.15, 0.1, 0.15 s.
+        hand_ticks: 18,
+        tool_ticks: [9, 5, 4, 3, 2, 3],
+    },
+];
+
+/// The definition of a block kind, by its full id.
+pub fn block(id: &str) -> Option<&'static BlockDef> {
+    BLOCKS.iter().find(|def| def.id == id)
 }

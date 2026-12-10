@@ -1,8 +1,8 @@
 //! The simulation distance: how far from a player the world keeps working.
 
-use bevy::math::{IVec2, IVec3};
+use bevy::math::IVec3;
 
-use super::block_world::CHUNK_WIDTH;
+use super::block_world::BlockWorld;
 
 /// The simulation distances the player can choose: 9, 25, 49 and 81 chunks,
 /// the squares of 3 by 3 to 9 by 9 chunks (`game-mechanics/WORLD.md`,
@@ -35,24 +35,17 @@ impl SimulationDistance {
     /// Whether `place` lies within this distance of a player at `player`: in
     /// the square of chunks centred on the player's chunk.
     pub fn reaches(self, player: IVec3, place: IVec3) -> bool {
-        let apart = (chunk_of(place) - chunk_of(player)).abs();
+        let apart = (BlockWorld::chunk_of(place) - BlockWorld::chunk_of(player)).abs();
         let half = self.side() / 2;
         apart.x <= half && apart.y <= half
     }
-}
-
-/// The chunk that holds `place`, as (x, z) in chunks.
-fn chunk_of(place: IVec3) -> IVec2 {
-    IVec2::new(
-        place.x.div_euclid(CHUNK_WIDTH),
-        place.z.div_euclid(CHUNK_WIDTH),
-    )
 }
 
 #[cfg(test)]
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
+    use crate::world::block_world::CHUNK_WIDTH;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 

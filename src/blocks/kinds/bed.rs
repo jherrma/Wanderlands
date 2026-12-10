@@ -153,14 +153,14 @@ pub fn drops(tool: Option<Tool>) -> (&'static str, u32) {
 /// Breaking time in ticks, by hand and with every tool: 0.3 s
 /// (`game-mechanics/BREAKING-TIMES.md`, row "Bed"; hardness 0.2). No tool
 /// class is faster on a bed.
-const BREAK_TICKS: u32 = 6;
+const BED_BREAK_TICKS: u32 = 6;
 
 /// How long a bed takes to break: 0.3 s by hand and with every tool. In
 /// creative mode it breaks at once (`specification/GAME-MODES.md`).
 pub fn break_time(_tool: Option<Tool>, mode: GameMode) -> Duration {
     match mode {
         GameMode::Creative => Duration::ZERO,
-        GameMode::Survival => Duration::from_millis(50) * BREAK_TICKS,
+        GameMode::Survival => Duration::from_millis(50) * BED_BREAK_TICKS,
     }
 }
 

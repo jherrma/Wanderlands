@@ -23,22 +23,19 @@ use std::time::Duration;
 
 use crate::items::tools::{Material, Tool, ToolClass};
 
+use super::wood::{AXE_TICKS, HAND_TICKS};
+
 use crate::modes::GameMode;
 use crate::tick::TICK;
 
-/// Both kinds by hand, or with a tool that is not an axe, in ticks: 3 s
-/// (`game-mechanics/BREAKING-TIMES.md`, rows "Fence" and "Fence gate";
-/// hardness 2).
-const HAND_TICKS: u32 = 60;
-
-/// Both kinds with an axe, in ticks, per material in the column order of the
-/// Breaking times table: wood 1.5, stone 0.75, copper 0.6, iron 0.5, gold
-/// 0.25, diamond 0.4 s.
-const AXE_TICKS: [u32; 6] = [30, 15, 12, 10, 5, 8];
+// Both kinds break in the times of logs and planks (`HAND_TICKS` and
+// `AXE_TICKS` in `wood`): `game-mechanics/BREAKING-TIMES.md`, rows "Fence" and
+// "Fence gate"; hardness 2.
 
 /// How long one fence or fence gate burns in the furnace, in ticks: 15 s
-/// (`game-mechanics/FURNACE.md`, Fuel).
-const BURN_TICKS: u32 = 300;
+/// (`game-mechanics/FURNACE.md`, Fuel). The workbench burns as long and uses
+/// it from here.
+pub(super) const BURN_TICKS: u32 = 300;
 
 /// The fence's id (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
 pub const FENCE_ID: &str = "wanderlands:fence";

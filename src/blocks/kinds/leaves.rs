@@ -34,6 +34,7 @@ use crate::items::tools::{Tool, ToolClass};
 use crate::blocks::tree_type::TreeType;
 use crate::modes::GameMode;
 use crate::tick::TICK;
+use crate::world::block_world::FACES;
 
 /// The full id of the leaves kind (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
 pub const ID: &str = "wanderlands:leaves";
@@ -41,7 +42,7 @@ pub const ID: &str = "wanderlands:leaves";
 /// Breaking time, in ticks, by hand and with every tool: 0.3 s
 /// (`game-mechanics/BREAKING-TIMES.md`, row "Leaves"; hardness 0.2). No tool
 /// class is faster on leaves (`game-mechanics/BLOCKS.md`, Blocks: drops and tools).
-const BREAK_TICKS: u32 = 6;
+const LEAVES_BREAK_TICKS: u32 = 6;
 
 /// Broken with the scissors, or decayed, leaves give a sapling with a chance
 /// of 1 in 20 (`game-mechanics/MISC.md`, Trees: leaves and saplings).
@@ -179,7 +180,7 @@ impl Leaves {
         if mode == GameMode::Creative {
             return Duration::ZERO;
         }
-        TICK * BREAK_TICKS
+        TICK * LEAVES_BREAK_TICKS
     }
 
     /// What breaking it gives. Leaves give their drop only to the scissors
@@ -247,16 +248,6 @@ pub enum Holds {
     /// Anything else, or a place outside the world.
     Other,
 }
-
-/// The six places that share a face with a place.
-const FACES: [IVec3; 6] = [
-    IVec3::X,
-    IVec3::NEG_X,
-    IVec3::Y,
-    IVec3::NEG_Y,
-    IVec3::Z,
-    IVec3::NEG_Z,
-];
 
 /// Whether the leaves at `start` are connected to a log through other leaves
 /// within `max_distance` steps (`specification/BLOCKS.md`, Trees: leaves).

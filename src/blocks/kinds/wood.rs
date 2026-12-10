@@ -23,13 +23,15 @@ use crate::modes::GameMode;
 use crate::tick::TICK;
 
 /// Breaking time by hand, in ticks: 3 s (`game-mechanics/BREAKING-TIMES.md`,
-/// row "Log, planks, wooden stairs"; hardness 2). The same for logs and planks.
-const HAND_TICKS: u32 = 60;
+/// row "Log, planks, wooden stairs"; hardness 2). The same for logs and planks,
+/// and for the fence and the fence gate (rows "Fence" and "Fence gate", also
+/// hardness 2), which use it from here.
+pub(super) const HAND_TICKS: u32 = 60;
 
 /// Breaking time with an axe, in ticks, per material in the column order of the
 /// Breaking times table: wood 1.5, stone 0.75, copper 0.6, iron 0.5, gold 0.25,
-/// diamond 0.4 s.
-const AXE_TICKS: [u32; 6] = [30, 15, 12, 10, 5, 8];
+/// diamond 0.4 s. The fence and the fence gate use the same times from here.
+pub(super) const AXE_TICKS: [u32; 6] = [30, 15, 12, 10, 5, 8];
 
 /// The two wood block kinds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

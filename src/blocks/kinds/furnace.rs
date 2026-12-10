@@ -64,7 +64,7 @@ pub const BURNING_LIGHT: u8 = 13;
 
 /// Breaking time by hand, or with a tool that is not a pickaxe, in ticks:
 /// 5.25 s (`game-mechanics/BREAKING-TIMES.md`, row "Furnace").
-const HAND_TICKS: u32 = 105;
+const FURNACE_HAND_TICKS: u32 = 105;
 
 /// Breaking time with a pickaxe, in ticks, per material in the column order of
 /// the Breaking times table: wood 2.65, stone 1.35, copper 1.05, iron 0.9,
@@ -83,7 +83,7 @@ pub fn break_time(tool: Option<Tool>, mode: GameMode) -> Duration {
             class: ToolClass::Pickaxe,
             material,
         }) => PICKAXE_TICKS[column(material)],
-        _ => HAND_TICKS,
+        _ => FURNACE_HAND_TICKS,
     };
     TICK * ticks
 }
@@ -210,7 +210,7 @@ mod tests {
     use super::*;
     use crate::assets::built_in::BuiltIn;
     use crate::assets::lookup::AssetSource;
-    use crate::blocks::kinds::ground::BLOCKS;
+    use crate::blocks::def::BLOCKS;
     use crate::blocks::kinds::stone::STONE_BLOCKS;
     use crate::ids::{BASE_NAMESPACE, is_valid_id};
     use crate::world::block_world::CHUNK_WIDTH;

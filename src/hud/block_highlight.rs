@@ -13,6 +13,7 @@ use bevy::prelude::*;
 use crate::app_state::AppState;
 use crate::player::movement::Body;
 use crate::player::pointing::{Pointed, PointedAt};
+use crate::world::block_world::FACES;
 use crate::world::flat::ShownWorld;
 
 /// The colour of the border (`specification/CONTROLS.md`: black).
@@ -21,16 +22,6 @@ pub const BORDER_COLOUR: Color = Color::BLACK;
 /// do not cover it. Template value: the spec gives no number; this is far
 /// below anything a player sees.
 const BORDER_GAP: f32 = 0.002;
-
-/// The six directions out of a block, one for each face.
-const FACES: [IVec3; 6] = [
-    IVec3::X,
-    IVec3::NEG_X,
-    IVec3::Y,
-    IVec3::NEG_Y,
-    IVec3::Z,
-    IVec3::NEG_Z,
-];
 
 pub struct BlockHighlightPlugin;
 
