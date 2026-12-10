@@ -77,10 +77,10 @@ fn read(name: &str) -> String {
     fs::read_to_string(root().join(name)).unwrap_or_default()
 }
 
-/// The font file paths a document names in full, for example
-/// `assets/fonts/ark-pixel-12px/<file>.otf`. A folder alone (`assets/fonts/noto-sans/`)
-/// and a pattern with a placeholder (`assets/fonts/<name>/<file>.ttf`) are not named files.
-fn named_font_paths(text: &str) -> Vec<String> {
+/// The paths under `assets/fonts/` a document names, for example
+/// `assets/fonts/ark-pixel-12px/<file>.otf` or the folder `assets/fonts/ark-pixel-12px/`.
+/// A pattern with a placeholder (`assets/fonts/<name>/<file>.ttf`) names nothing.
+fn named_paths(text: &str) -> Vec<String> {
     const PREFIX: &str = "assets/fonts/";
     text.match_indices(PREFIX)
         .map(|(start, _)| {
@@ -91,13 +91,28 @@ fn named_font_paths(text: &str) -> Vec<String> {
                 .trim_end_matches('.')
                 .to_string()
         })
-        .filter(|path| !path.contains('<') && !path.ends_with('/'))
+        .filter(|path| !path.contains('<'))
+        .collect()
+}
+
+/// The font files a document names in full. A folder alone is not a named file.
+fn named_font_paths(text: &str) -> Vec<String> {
+    named_paths(text)
+        .into_iter()
         .filter(|path| {
             Path::new(path)
                 .extension()
                 .and_then(|ext| ext.to_str())
                 .is_some_and(|ext| FONT_EXTENSIONS.contains(&ext.to_lowercase().as_str()))
         })
+        .collect()
+}
+
+/// The font folders a document names, each with its trailing `/`.
+fn named_font_folders(text: &str) -> Vec<String> {
+    named_paths(text)
+        .into_iter()
+        .filter(|path| path.ends_with('/'))
         .collect()
 }
 
@@ -131,4 +146,30 @@ fn the_font_files_the_documents_name_exist() {
         }
     }
     assert!(count > 0, "the documents name the interface font's file");
+}
+
+#[test]
+fn the_work_list_names_the_folder_of_every_font() {
+    let folders = named_font_folders(&read("WORK.md"));
+    assert!(!folders.is_empty(), "WORK.md names the interface font's folder");
+    for folder in &folders {
+        let mut found = Vec::new();
+        font_files(&root().join(folder), &mut found);
+        assert!(
+            !found.is_empty(),
+            "WORK.md names {folder}, which holds no font file"
+        );
+    }
+    for font in fonts() {
+        let relative = font
+            .parent()
+            .and_then(|dir| dir.strip_prefix(root()).ok())
+            .map(|dir| format!("{}/", dir.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/")))
+            .unwrap_or_default();
+        assert!(
+            folders.contains(&relative),
+            "{relative} holds {} but WORK.md does not name that folder",
+            font.display()
+        );
+    }
 }
