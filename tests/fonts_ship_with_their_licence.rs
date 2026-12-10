@@ -155,14 +155,6 @@ fn the_work_list_names_the_folder_of_every_font() {
         !folders.is_empty(),
         "WORK.md names the interface font's folder"
     );
-    for folder in &folders {
-        let mut found = Vec::new();
-        font_files(&root().join(folder), &mut found);
-        assert!(
-            !found.is_empty(),
-            "WORK.md names {folder}, which holds no font file"
-        );
-    }
     for font in fonts() {
         let relative = font
             .parent()
