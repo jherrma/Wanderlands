@@ -429,9 +429,11 @@ pub fn move_input(keys: &ButtonInput<KeyCode>) -> MoveInput {
 }
 
 /// Where the camera is drawn: at the eyes, between the feet of the last two
-/// ticks, `fraction` of the way from `previous` to `current`.
+/// ticks, `fraction` of the way from `previous` to `current`. Measured from
+/// `previous`, so a player who did not move is seen from exactly the same
+/// place at every moment between two ticks.
 pub fn eye_position(previous: Vec3, current: Vec3, fraction: f32) -> Vec3 {
-    previous.lerp(current, fraction) + Vec3::new(0.0, EYE_HEIGHT, 0.0)
+    previous.lerp_monotonic(current, fraction) + Vec3::new(0.0, EYE_HEIGHT, 0.0)
 }
 
 #[cfg(test)]
@@ -717,6 +719,20 @@ mod tests {
             eye_position(previous, current, 0.5),
             Vec3::new(1.5, GROUND, 2.0) + up
         );
+    }
+
+    #[test]
+    fn a_player_who_did_not_move_is_seen_from_their_eyes_between_ticks() {
+        let feet = Vec3::new(24.0, GROUND + 1.0, 24.0);
+        let up = Vec3::new(0.0, 1.62, 0.0);
+        for step in 0..100_000 {
+            let fraction = step as f32 / 100_000.0;
+            assert_eq!(
+                eye_position(feet, feet, fraction),
+                feet + up,
+                "{fraction} of the way to the next tick"
+            );
+        }
     }
 
     /// The direction the camera of `body` looks in.
