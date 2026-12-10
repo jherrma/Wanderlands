@@ -24,9 +24,8 @@ use bevy::math::{IVec3, ops};
 
 use crate::items::tools::Tool;
 
-use crate::blocks::times::BED_BREAK_TICKS;
+use crate::blocks::times;
 use crate::modes::GameMode;
-use crate::tick::TICK;
 
 /// The bed block kind and its properties.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -152,12 +151,13 @@ pub fn drops(tool: Option<Tool>) -> (&'static str, u32) {
     (BED.drop, 1)
 }
 
-/// How long a bed takes to break: 0.3 s by hand and with every tool. In
-/// creative mode it breaks at once (`specification/GAME-MODES.md`).
+/// How long a bed takes to break: the hand time of its hardness, for the hand
+/// and for every tool. In creative mode it breaks at once
+/// (`specification/GAME-MODES.md`).
 pub fn break_time(_tool: Option<Tool>, mode: GameMode) -> Duration {
     match mode {
         GameMode::Creative => Duration::ZERO,
-        GameMode::Survival => TICK * BED_BREAK_TICKS,
+        GameMode::Survival => times::BED.hand_time(true),
     }
 }
 

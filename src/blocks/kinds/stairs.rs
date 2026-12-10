@@ -26,9 +26,7 @@ use std::time::Duration;
 use crate::items::tools::{Tool, ToolClass};
 
 use crate::blocks::kinds::wood::{WoodBlock, WoodKind};
-use crate::blocks::times::{
-    STONE_HAND_TICKS, STONE_PICKAXE_TICKS, WOOD_AXE_TICKS, WOOD_HAND_TICKS, WOODEN_BLOCK_BURN_TICKS,
-};
+use crate::blocks::times::{self, WOODEN_BLOCK_BURN_TICKS};
 use crate::blocks::tree_type::TreeType;
 use crate::modes::GameMode;
 use crate::tick::TICK;
@@ -191,25 +189,26 @@ impl Stairs {
         if mode == GameMode::Creative {
             return Duration::ZERO;
         }
-        let ticks = match (self, tool) {
+        match (self, tool) {
             (
                 Stairs::Wooden(_),
                 Some(Tool {
                     class: ToolClass::Axe,
                     material,
                 }),
-            ) => WOOD_AXE_TICKS[material.column()],
-            (Stairs::Wooden(_), _) => WOOD_HAND_TICKS,
+            ) => times::WOOD.tool_time(material, true),
+            (Stairs::Wooden(_), _) => times::WOOD.hand_time(true),
+            // Stone stairs need a pickaxe to give their drop, so only a
+            // pickaxe collects them.
             (
                 Stairs::Stone,
                 Some(Tool {
                     class: ToolClass::Pickaxe,
                     material,
                 }),
-            ) => STONE_PICKAXE_TICKS[material.column()],
-            (Stairs::Stone, _) => STONE_HAND_TICKS,
-        };
-        TICK * ticks
+            ) => times::STONE_STAIRS.tool_time(material, true),
+            (Stairs::Stone, _) => times::STONE_STAIRS.hand_time(false),
+        }
     }
 
     /// How long one item burns as fuel in the furnace: wooden stairs 15 s;

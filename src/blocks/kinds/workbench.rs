@@ -22,14 +22,14 @@ use crate::blocks::def::BlockDef;
 
 use crate::items::tools::ToolClass;
 
-use crate::blocks::times::WOODEN_BLOCK_BURN_TICKS;
+use crate::blocks::times::{self, WOODEN_BLOCK_BURN_TICKS};
 use crate::tick::TICK;
 
 /// The full id of the workbench (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
 pub const WORKBENCH_ID: &str = "wanderlands:workbench";
 
-/// The workbench. Ticks are the seconds of `game-mechanics/BREAKING-TIMES.md`
-/// (row "Workbench") divided by 0.05.
+/// The workbench. Its breaking times follow from its hardness
+/// (`game-mechanics/BREAKING-TIMES.md`, row "Workbench").
 pub const WORKBENCH: BlockDef = BlockDef {
     id: WORKBENCH_ID,
     // game-mechanics/BLOCKS.md, Blocks: properties: solid, full, not
@@ -42,9 +42,8 @@ pub const WORKBENCH: BlockDef = BlockDef {
     // (issue #93); the hand gives it (specification/BLOCKS.md, soft blocks).
     drop: WORKBENCH_ID,
     faster_with: ToolClass::Axe,
-    // 3.75 s; axe 1.9, 0.95, 0.75, 0.65, 0.35, 0.5 s.
-    hand_ticks: 75,
-    tool_ticks: [38, 19, 15, 13, 7, 10],
+    hardness: times::WORKBENCH,
+    texture: None,
 };
 
 /// How long one workbench burns as fuel in the furnace: 15 s, as long as a

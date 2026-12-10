@@ -24,10 +24,9 @@ use bevy::math::IVec3;
 
 use crate::items::tools::{Tool, ToolClass};
 
-use crate::blocks::times::{FURNACE_HAND_TICKS, FURNACE_PICKAXE_TICKS};
+use crate::blocks::times;
 use crate::items::stack::ItemStack;
 use crate::modes::GameMode;
-use crate::tick::TICK;
 
 /// The furnace's full id (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
 /// The item of a placed furnace uses the same id; whether an item shares its
@@ -69,14 +68,13 @@ pub fn break_time(tool: Option<Tool>, mode: GameMode) -> Duration {
     if mode == GameMode::Creative {
         return Duration::ZERO;
     }
-    let ticks = match tool {
+    match tool {
         Some(Tool {
             class: ToolClass::Pickaxe,
             material,
-        }) => FURNACE_PICKAXE_TICKS[material.column()],
-        _ => FURNACE_HAND_TICKS,
-    };
-    TICK * ticks
+        }) => times::FURNACE.tool_time(material, true),
+        _ => times::FURNACE.hand_time(true),
+    }
 }
 
 /// The furnace's three slots (`specification/BLOCKS.md`, Furnace). How much

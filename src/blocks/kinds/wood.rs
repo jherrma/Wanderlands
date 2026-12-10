@@ -18,10 +18,9 @@ use std::time::Duration;
 
 use crate::items::tools::{Tool, ToolClass};
 
-use crate::blocks::times::{WOOD_AXE_TICKS, WOOD_HAND_TICKS};
+use crate::blocks::times;
 use crate::blocks::tree_type::TreeType;
 use crate::modes::GameMode;
-use crate::tick::TICK;
 
 /// The two wood block kinds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -108,14 +107,13 @@ impl WoodBlock {
         if mode == GameMode::Creative {
             return Duration::ZERO;
         }
-        let ticks = match tool {
+        match tool {
             Some(Tool {
                 class: ToolClass::Axe,
                 material,
-            }) => WOOD_AXE_TICKS[material.column()],
-            _ => WOOD_HAND_TICKS,
-        };
-        TICK * ticks
+            }) => times::WOOD.tool_time(material, true),
+            _ => times::WOOD.hand_time(true),
+        }
     }
 
     /// Whether two items share one inventory slot.

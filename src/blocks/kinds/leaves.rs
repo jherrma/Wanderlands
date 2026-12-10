@@ -31,11 +31,10 @@ use bevy::math::IVec3;
 
 use crate::items::tools::{Tool, ToolClass};
 
-use crate::blocks::times::LEAVES_BREAK_TICKS;
+use crate::blocks::times;
 use crate::blocks::tree_type::TreeType;
 use crate::faces::FACES;
 use crate::modes::GameMode;
-use crate::tick::TICK;
 
 /// The full id of the leaves kind (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
 pub const ID: &str = "wanderlands:leaves";
@@ -170,13 +169,13 @@ impl Leaves {
         true
     }
 
-    /// How long breaking it takes: 0.3 s by hand and with every tool. In
-    /// creative mode every block breaks at once.
+    /// How long breaking it takes: the hand time of its hardness, for the
+    /// hand and for every tool. In creative mode every block breaks at once.
     pub fn break_time(self, _tool: Option<Tool>, mode: GameMode) -> Duration {
         if mode == GameMode::Creative {
             return Duration::ZERO;
         }
-        TICK * LEAVES_BREAK_TICKS
+        times::LEAVES.hand_time(true)
     }
 
     /// What breaking it gives. Leaves give their drop only to the scissors

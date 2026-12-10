@@ -17,9 +17,8 @@ use std::time::Duration;
 
 use crate::items::tools::{Material, Tool, ToolClass};
 
-use crate::blocks::times::{STONE_HAND_TICKS, STONE_PICKAXE_TICKS};
+use crate::blocks::times::{self, Hardness};
 use crate::modes::GameMode;
-use crate::tick::TICK;
 
 /// Which pickaxe a block needs to give its drop (`specification/BLOCKS.md`,
 /// Which pickaxe an ore needs; `specification/ITEMS.md`, Tool tiers).
@@ -49,13 +48,8 @@ pub struct StoneDef {
     pub drop: &'static str,
     /// Which pickaxe it needs to give its drop.
     pub needs: Needs,
-    /// Breaking time by hand, or with a tool that is not a pickaxe, in ticks.
-    /// It never gives a drop.
-    pub hand_ticks: u32,
-    /// Breaking time with a pickaxe, in ticks, per material in the column
-    /// order of the Breaking times table: wood, stone, copper, iron, gold,
-    /// diamond.
-    pub pickaxe_ticks: [u32; 6],
+    /// Its hardness, which gives its breaking times (`blocks::times`).
+    pub hardness: Hardness,
 }
 
 /// How many items one block of this module gives when it gives its drop.
@@ -67,8 +61,8 @@ pub const DROP_COUNT: u32 = 1;
 /// The id of stone (`game-mechanics/BLOCKS.md`, Ids).
 pub const STONE_ID: &str = "wanderlands:stone";
 
-/// Stone, cobblestone and the five ores. Ticks are the seconds of
-/// `game-mechanics/BREAKING-TIMES.md` divided by 0.05.
+/// Stone, cobblestone and the five ores. Their breaking times follow from
+/// their hardness (`game-mechanics/BREAKING-TIMES.md`, Breaking times).
 pub const STONE_BLOCKS: &[StoneDef] = &[
     StoneDef {
         id: STONE_ID,
@@ -77,9 +71,7 @@ pub const STONE_BLOCKS: &[StoneDef] = &[
         placeable: Some(true),
         drop: "wanderlands:cobblestone",
         needs: Needs::AnyPickaxe,
-        // 7.5 s; pickaxe 1.15, 0.6, 0.45, 0.4, 0.2, 0.3 s.
-        hand_ticks: STONE_HAND_TICKS,
-        pickaxe_ticks: STONE_PICKAXE_TICKS,
+        hardness: times::STONE,
     },
     StoneDef {
         id: "wanderlands:cobblestone",
@@ -88,9 +80,7 @@ pub const STONE_BLOCKS: &[StoneDef] = &[
         placeable: Some(true),
         drop: "wanderlands:cobblestone",
         needs: Needs::AnyPickaxe,
-        // 10 s; pickaxe 1.5, 0.75, 0.6, 0.5, 0.25, 0.4 s.
-        hand_ticks: 200,
-        pickaxe_ticks: [30, 15, 12, 10, 5, 8],
+        hardness: times::COBBLESTONE,
     },
     StoneDef {
         id: "wanderlands:coal_ore",
@@ -99,9 +89,7 @@ pub const STONE_BLOCKS: &[StoneDef] = &[
         placeable: None,
         drop: "wanderlands:coal",
         needs: Needs::AnyPickaxe,
-        // 15 s; pickaxe 2.25, 1.15, 0.9, 0.75, 0.4, 0.6 s.
-        hand_ticks: 300,
-        pickaxe_ticks: [45, 23, 18, 15, 8, 12],
+        hardness: times::COAL_COPPER_AND_IRON_ORE,
     },
     StoneDef {
         id: "wanderlands:copper_ore",
@@ -110,9 +98,7 @@ pub const STONE_BLOCKS: &[StoneDef] = &[
         placeable: None,
         drop: "wanderlands:raw_copper",
         needs: Needs::AnyPickaxe,
-        // 15 s; pickaxe 2.25, 1.15, 0.9, 0.75, 0.4, 0.6 s.
-        hand_ticks: 300,
-        pickaxe_ticks: [45, 23, 18, 15, 8, 12],
+        hardness: times::COAL_COPPER_AND_IRON_ORE,
     },
     StoneDef {
         id: "wanderlands:iron_ore",
@@ -121,9 +107,7 @@ pub const STONE_BLOCKS: &[StoneDef] = &[
         placeable: None,
         drop: "wanderlands:raw_iron",
         needs: Needs::AnyPickaxe,
-        // 15 s; pickaxe 2.25, 1.15, 0.9, 0.75, 0.4, 0.6 s.
-        hand_ticks: 300,
-        pickaxe_ticks: [45, 23, 18, 15, 8, 12],
+        hardness: times::COAL_COPPER_AND_IRON_ORE,
     },
     StoneDef {
         id: "wanderlands:gold_ore",
@@ -132,9 +116,7 @@ pub const STONE_BLOCKS: &[StoneDef] = &[
         placeable: None,
         drop: "wanderlands:raw_gold",
         needs: Needs::IronGoldOrDiamondPickaxe,
-        // 15 s; pickaxe 7.5, 3.75, 3 s (no drop), 0.75, 0.4, 0.6 s.
-        hand_ticks: 300,
-        pickaxe_ticks: [150, 75, 60, 15, 8, 12],
+        hardness: times::GOLD_AND_DIAMOND_ORE,
     },
     StoneDef {
         id: "wanderlands:diamond_ore",
@@ -143,9 +125,7 @@ pub const STONE_BLOCKS: &[StoneDef] = &[
         placeable: None,
         drop: "wanderlands:diamond",
         needs: Needs::IronGoldOrDiamondPickaxe,
-        // 15 s; pickaxe 7.5, 3.75, 3 s (no drop), 0.75, 0.4, 0.6 s.
-        hand_ticks: 300,
-        pickaxe_ticks: [150, 75, 60, 15, 8, 12],
+        hardness: times::GOLD_AND_DIAMOND_ORE,
     },
 ];
 
@@ -180,20 +160,21 @@ pub fn drops(def: &StoneDef, tool: Option<Tool>) -> Option<(&'static str, u32)> 
 }
 
 /// How long `def` takes to break with `tool` (`None` is the hand).
-/// A pickaxe too weak for the block breaks it in the time of its own
-/// material, with no drop; a tool of another class works like the hand.
+/// A pickaxe too weak for the block breaks it at the speed of its own
+/// material, with no drop; a tool of another class works like the hand,
+/// which never gives a drop.
 pub fn break_time(def: &StoneDef, tool: Option<Tool>, mode: GameMode) -> Duration {
     if mode == GameMode::Creative {
         return Duration::ZERO;
     }
-    let ticks = match tool {
+    let collects = gives_drop(def, tool);
+    match tool {
         Some(Tool {
             class: ToolClass::Pickaxe,
             material,
-        }) => def.pickaxe_ticks[material.column()],
-        _ => def.hand_ticks,
-    };
-    TICK * ticks
+        }) => def.hardness.tool_time(material, collects),
+        _ => def.hardness.hand_time(collects),
+    }
 }
 
 #[cfg(test)]

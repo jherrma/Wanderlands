@@ -4,9 +4,9 @@
 
 use std::time::Duration;
 
+use crate::blocks::times::{self, Hardness};
 use crate::items::tools::{Tool, ToolClass};
 use crate::modes::GameMode;
-use crate::tick::TICK;
 
 /// One block kind and its properties.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,23 +25,24 @@ pub struct BlockDef {
     pub drop: &'static str,
     /// The tool class that breaks it faster than the hand.
     pub faster_with: ToolClass,
-    /// Breaking time by hand, in ticks.
-    pub hand_ticks: u32,
-    /// Breaking time with the faster tool class, in ticks, per material.
-    pub tool_ticks: [u32; 6],
+    /// Its hardness, which gives its breaking times (`blocks::times`).
+    pub hardness: Hardness,
+    /// The logical name of its face texture, for the asset lookup; `None`
+    /// while it has no texture of its own.
+    pub texture: Option<&'static str>,
 }
 
 /// How long `def` takes to break with `tool` (`None` is the hand). A tool of
-/// another class than the block's faster class works like the hand.
+/// another class than the block's faster class works like the hand. Every
+/// kind of this shape needs no tool, so every breaker collects it.
 pub fn break_time(def: &BlockDef, tool: Option<Tool>, mode: GameMode) -> Duration {
     if mode == GameMode::Creative {
         return Duration::ZERO;
     }
-    let ticks = match tool {
-        Some(tool) if tool.class == def.faster_with => def.tool_ticks[tool.material.column()],
-        _ => def.hand_ticks,
-    };
-    TICK * ticks
+    match tool {
+        Some(tool) if tool.class == def.faster_with => def.hardness.tool_time(tool.material, true),
+        _ => def.hardness.hand_time(true),
+    }
 }
 
 /// What breaking `def` gives: the item's full id and the count. Dirt and the
@@ -55,7 +56,6 @@ pub fn drops(def: &BlockDef, tool: Option<Tool>) -> (&'static str, u32) {
 pub const GRASS_BLOCK_ID: &str = "wanderlands:grass_block";
 
 /// Dirt and the grass block (issue #125).
-/// Ticks are the seconds of `game-mechanics/BREAKING-TIMES.md` divided by 0.05.
 pub const BLOCKS: &[BlockDef] = &[
     BlockDef {
         id: "wanderlands:dirt",
@@ -65,9 +65,8 @@ pub const BLOCKS: &[BlockDef] = &[
         light: 0,
         drop: "wanderlands:dirt",
         faster_with: ToolClass::Shovel,
-        // 0.75 s; shovel 0.4, 0.2, 0.15, 0.15, 0.1, 0.1 s.
-        hand_ticks: 15,
-        tool_ticks: [8, 4, 3, 3, 2, 2],
+        hardness: times::DIRT_AND_SAND,
+        texture: Some("wanderlands:block/dirt"),
     },
     BlockDef {
         id: GRASS_BLOCK_ID,
@@ -78,9 +77,8 @@ pub const BLOCKS: &[BlockDef] = &[
         light: 0,
         drop: "wanderlands:dirt",
         faster_with: ToolClass::Shovel,
-        // 0.9 s; shovel 0.45, 0.25, 0.2, 0.15, 0.1, 0.15 s.
-        hand_ticks: 18,
-        tool_ticks: [9, 5, 4, 3, 2, 3],
+        hardness: times::GRASS_BLOCK_AND_GRAVEL,
+        texture: Some("wanderlands:block/grass_block"),
     },
     // Sand and gravel (issue #131). How they fall is not part of this table.
     BlockDef {
@@ -91,9 +89,8 @@ pub const BLOCKS: &[BlockDef] = &[
         light: 0,
         drop: "wanderlands:sand",
         faster_with: ToolClass::Shovel,
-        // 0.75 s; shovel 0.4, 0.2, 0.15, 0.15, 0.1, 0.1 s.
-        hand_ticks: 15,
-        tool_ticks: [8, 4, 3, 3, 2, 2],
+        hardness: times::DIRT_AND_SAND,
+        texture: None,
     },
     BlockDef {
         id: "wanderlands:gravel",
@@ -103,9 +100,8 @@ pub const BLOCKS: &[BlockDef] = &[
         light: 0,
         drop: "wanderlands:gravel",
         faster_with: ToolClass::Shovel,
-        // 0.9 s; shovel 0.45, 0.25, 0.2, 0.15, 0.1, 0.15 s.
-        hand_ticks: 18,
-        tool_ticks: [9, 5, 4, 3, 2, 3],
+        hardness: times::GRASS_BLOCK_AND_GRAVEL,
+        texture: None,
     },
 ];
 

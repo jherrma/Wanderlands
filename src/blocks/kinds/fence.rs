@@ -23,14 +23,13 @@ use std::time::Duration;
 
 use crate::items::tools::{Tool, ToolClass};
 
-use crate::blocks::times::{WOOD_AXE_TICKS, WOOD_HAND_TICKS, WOODEN_BLOCK_BURN_TICKS};
+use crate::blocks::times::{self, Hardness, WOODEN_BLOCK_BURN_TICKS};
 
 use crate::modes::GameMode;
 use crate::tick::TICK;
 
-// Both kinds break in the times of logs and planks (`WOOD_HAND_TICKS` and
-// `WOOD_AXE_TICKS` in `blocks::times`): `game-mechanics/BREAKING-TIMES.md`, rows "Fence" and
-// "Fence gate"; hardness 2.
+// Each kind breaks in the times its hardness gives (`blocks::times`):
+// `game-mechanics/BREAKING-TIMES.md`, rows "Fence" and "Fence gate".
 
 // Both burn for `WOODEN_BLOCK_BURN_TICKS` (`game-mechanics/FURNACE.md`, Fuel).
 
@@ -60,6 +59,8 @@ pub struct FenceDef {
     pub light: u8,
     /// The full id of the item it drops, one of it, whatever breaks it.
     pub drop: &'static str,
+    /// Its hardness, which gives its breaking times (`blocks::times`).
+    pub hardness: Hardness,
 }
 
 /// The fence (`game-mechanics/BLOCKS.md`, row Fence of each table).
@@ -69,6 +70,7 @@ pub const FENCE: FenceDef = FenceDef {
     usable: false,
     light: 0,
     drop: FENCE_ID,
+    hardness: times::FENCE,
 };
 
 /// The fence gate (`game-mechanics/BLOCKS.md`, row Fence gate of each table).
@@ -78,6 +80,7 @@ pub const FENCE_GATE: FenceDef = FenceDef {
     usable: true,
     light: 0,
     drop: FENCE_GATE_ID,
+    hardness: times::FENCE_GATE,
 };
 
 /// The kinds of this module.
@@ -100,18 +103,17 @@ pub fn drops(def: &FenceDef, tool: Option<Tool>) -> (&'static str, u32) {
 /// axe is faster; a tool of another class works like the hand
 /// (`specification/ITEMS.md`, Tools). In creative mode every block breaks at
 /// once.
-pub fn break_time(_def: &FenceDef, tool: Option<Tool>, mode: GameMode) -> Duration {
+pub fn break_time(def: &FenceDef, tool: Option<Tool>, mode: GameMode) -> Duration {
     if mode == GameMode::Creative {
         return Duration::ZERO;
     }
-    let ticks = match tool {
+    match tool {
         Some(Tool {
             class: ToolClass::Axe,
             material,
-        }) => WOOD_AXE_TICKS[material.column()],
-        _ => WOOD_HAND_TICKS,
-    };
-    TICK * ticks
+        }) => def.hardness.tool_time(material, true),
+        _ => def.hardness.hand_time(true),
+    }
 }
 
 /// How long one item of either kind burns as fuel in the furnace: 15 s
