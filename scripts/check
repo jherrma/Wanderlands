@@ -12,9 +12,11 @@
 # Builds follow README.md, Building: Linux, Windows and macOS each build on that
 # platform with `cargo build --release`, so only the host's build runs and the
 # other two are skipped; the web build `scripts/build/web.sh` runs on any of the
-# three. A missing tool (cargo-deny, the wasm-bindgen CLI) fails its check.
-# With CHECK_SKIP_WEB set to a non-empty value the web build is reported as
-# skipped; CI sets it where the web build has its own job.
+# three. After `cargo test`, `scripts/test-web.sh` runs the same tests in the
+# web version and lists each test that does not run there, with its reason.
+# A missing tool (cargo-deny, the wasm-bindgen CLI) fails its check.
+# With CHECK_SKIP_WEB set to a non-empty value the web build and the web tests
+# are reported as skipped; CI sets it where the web build has its own job.
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
@@ -32,6 +34,7 @@ checks=(
     "|cargo fmt --check"
     "|cargo clippy --all-targets -- -D warnings"
     "|cargo test"
+    "web|scripts/test-web.sh"
     "|cargo deny check licenses"
     "Linux|cargo build --release"
     "Windows|cargo build --release"
@@ -41,6 +44,12 @@ checks=(
 
 results=()
 failed=""
+
+# Checks append lines here that belong in the summary (scripts/test-web.sh lists
+# the tests that do not run in the web version, with the reason).
+CHECK_NOTES=$(mktemp)
+export CHECK_NOTES
+trap 'rm -f "$CHECK_NOTES"' EXIT
 
 for entry in "${checks[@]}"; do
     platform=${entry%%|*}
@@ -83,6 +92,10 @@ echo "Check summary:"
 for line in "${results[@]}"; do
     echo "  $line"
 done
+if [ -s "$CHECK_NOTES" ]; then
+    echo
+    cat "$CHECK_NOTES"
+fi
 
 if [ -n "$failed" ]; then
     echo "Check failed: $failed" >&2

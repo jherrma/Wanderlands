@@ -19,6 +19,11 @@ getrandom = "0.4"
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
 getrandom = { version = "0.4", features = ["wasm_js"] }
 
+# Runs the tests in the web version (scripts/test-web.sh, issue 230). Its version
+# follows the wasm-bindgen version in Cargo.lock.
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen-test = "0.3.80"
+
 [lints.rust]
 unsafe_code = "forbid"
 
