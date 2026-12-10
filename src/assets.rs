@@ -119,6 +119,18 @@ const BUILT_IN: &[(&str, &[u8])] = &[
         "wanderlands:block/pine_leaves",
         include_bytes!("../assets/textures/blocks/pine_leaves.png"),
     ),
+    (
+        "wanderlands:block/furnace",
+        include_bytes!("../assets/textures/blocks/furnace.png"),
+    ),
+    (
+        "wanderlands:block/furnace_front",
+        include_bytes!("../assets/textures/blocks/furnace_front.png"),
+    ),
+    (
+        "wanderlands:block/furnace_front_lit",
+        include_bytes!("../assets/textures/blocks/furnace_front_lit.png"),
+    ),
 ];
 
 /// The fonts built into the program, one per script (`TOOLS.md`, Fonts). Like

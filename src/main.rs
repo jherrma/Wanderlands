@@ -12,6 +12,7 @@ mod blocks;
 mod crosshair;
 mod fonts;
 mod leaves;
+mod furnace;
 mod menu;
 mod player;
 mod stone;
