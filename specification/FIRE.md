@@ -54,6 +54,10 @@ This file states what fire is, which blocks burn, how fire spreads and goes out,
 - How much fire hurts, and how long burning lasts, are in `game-mechanics/FIRE.md` (Fire); for lava, in `game-mechanics/FLUIDS.md` (Lava).
 - In creative mode the player cannot be hurt by fire or by burning (`GAME-MODES.md`).
 
+## Fire and items
+
+- Fire destroys items lying in the world: an item dropped into fire, or reached by fire, burns and is destroyed, as an item in lava is (`FLUIDS.md`, Lava and items; `ITEMS.md`).
+
 ## Open questions
 
 - Is there a tool or item with which the player lights fire?
@@ -64,7 +68,6 @@ This file states what fire is, which blocks burn, how fire spreads and goes out,
 - Do grass, high grass, flowers and crops burn? Does the torch burn?
 - Does a player who touches fire only briefly start burning at once, or only after a moment? Does burning last longer the longer the player stays in the fire?
 - Does rain stop a player or creature from burning? (Rain is not in the MVP.)
-- Does fire burn dropped items?
 - Can fire sit on top of a glass block, which is solid but not flammable?
 - Does a creature that dies while burning drop cooked meat?
 - Resolved: fire spreads and burns out only while a player is within 8 chunks of it, as in the reference game. Beyond that it stops updating, but it still hurts creatures standing in it.

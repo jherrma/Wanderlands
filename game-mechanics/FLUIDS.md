@@ -32,6 +32,7 @@ Collecting and placing:
 
 Lava and other things:
 - An item dropped in lava is destroyed. Status: reference.
+- Lava does not push items along; flowing water does. Status: operator.
 - Flowing lava that meets water makes stone or cobblestone. Status: reference.
 - Water that touches still lava turns the lava into obsidian ([Obsidian: forming](OBSIDIAN.md)). Status: reference.
 

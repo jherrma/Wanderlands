@@ -40,7 +40,7 @@ Values carry a status word. The full legend, and the separate legend of the reci
 | [FISHING.md](FISHING.md) | When does a fish bite, and how long is there to catch it? |
 | [CONTROLLER.md](CONTROLLER.md) | What numbers does the game controller use? |
 | [SAVING.md](SAVING.md) | How often does the game save, and which versions does a save record? |
-| [MISC.md](MISC.md) | Small definitions: stacking, trees, world names, sleeping, the main menu's time of day. |
+| [MISC.md](MISC.md) | Small definitions: stacking, items on the ground, trees, world names, sleeping, the main menu's time of day. |
 
 ## Dictionary
 
@@ -51,6 +51,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Air (block) | [BLOCKS.md](BLOCKS.md) | Block id and states of air. |
 | Air under water | [PLAYER.md](PLAYER.md) | How long air lasts under water, and drowning damage. |
 | Archer | [CREATURES.md](CREATURES.md) | Health, size and open numbers of the archer. |
+| Arrows on the ground | [MISC.md](MISC.md) | A landed arrow disappears after 2 minutes in a loaded chunk, and at once when its chunk is unloaded. |
 | Art style (heading) | [ART-STYLE.md](ART-STYLE.md) | Pixels per block, texture sizes, box models. |
 | Look turn speed, dead zone, double-tap windows | [CONTROLLER.md](CONTROLLER.md) | Controller numbers, mostly open. |
 | Auto-save interval | [SAVING.md](SAVING.md) | Default auto-save interval and the open choices. |
@@ -94,14 +95,14 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Damage from hits | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Open: hit damage by hand, tool and sword. |
 | Dawn, noon, dusk, night | [MISC.md](MISC.md), [LIGHT.md](LIGHT.md) | Clock times of the main menu's example world; sunrise, noon, sunset and midnight in ticks. |
 | Day length | [LIGHT.md](LIGHT.md) | A full day lasts 24,000 ticks (1,200 seconds). |
-| Despawning, fading | [CREATURES.md](CREATURES.md) | When hostile creatures vanish or fade. |
+| Despawning, fading | [CREATURES.md](CREATURES.md), [MISC.md](MISC.md) | When hostile creatures vanish or fade; when items and arrows on the ground disappear. |
 | Difficulty values | [PLAYER.md](PLAYER.md), [CREATURES.md](CREATURES.md), [FIRE.md](FIRE.md) | Starving by difficulty; no hostile creatures on peaceful; fire is the same on every level (the reference game's difficulty effect is open). |
 | Drowning | [PLAYER.md](PLAYER.md) | Damage once air runs out. |
 | Egg, boiled egg | [FURNACE.md](FURNACE.md), [FOOD.md](FOOD.md), [CREATURES.md](CREATURES.md) | Boiling an egg; hunger points (open); laying rate (open). |
 | Exhaustion, saturation | [PLAYER.md](PLAYER.md) | Cost of healing in exhaustion and saturation. |
 | Fall damage | [PLAYER.md](PLAYER.md), [FLUIDS.md](FLUIDS.md) | Safe fall height and damage per block; lava reduces fall distance. |
 | Fence, fence gate | [BLOCKS.md](BLOCKS.md), [RECIPES.md](RECIPES.md) | Ids, states, collision; recipes. |
-| Fire (heading) | [FIRE.md](FIRE.md) | Spread, age, going out, water and rain, flammability. |
+| Fire (heading) | [FIRE.md](FIRE.md) | Spread, age, going out, water and rain, flammability, items destroyed by fire. |
 | Fire: damage (heading) | [FIRE.md](FIRE.md) | Damage in fire and while burning. |
 | Fire: open numbers (heading) | [FIRE.md](FIRE.md) | Burn-away time, lava ignition rate, unverified spread values, difficulty and spread. |
 | Fire: starting (heading) | [FIRE.md](FIRE.md) | What starts fire; where lava can start a fire. |
@@ -132,8 +133,9 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Hunger bar | [FOOD.md](FOOD.md) | 20 points; no running at 6 or below. |
 | Ids (heading) | [BLOCKS.md](BLOCKS.md) | The `wanderlands` namespace; states are not separate ids. |
 | Item states | [BLOCKS.md](BLOCKS.md) | Which items carry a tree-type state. |
+| Items on the ground (heading) | [MISC.md](MISC.md) | Items disappear after 5 minutes in a loaded chunk; landed arrows after 2 minutes, or at once when their chunk is unloaded. |
 | Jump height, step height | [PLAYER.md](PLAYER.md) | Jump and step heights. |
-| Lava (heading) | [FLUIDS.md](FLUIDS.md) | Lava spread, levels, light, collecting, items in lava, damage, movement. |
+| Lava (heading) | [FLUIDS.md](FLUIDS.md) | Lava spread, levels, light, collecting, items in lava (destroyed, not pushed), damage, movement. |
 | Lava: where it is found (heading) | [FLUIDS.md](FLUIDS.md) | Where the reference game puts lava; which places the MVP uses is open. |
 | Lava and fire | [FIRE.md](FIRE.md) | Where lava can start a fire (Fire: starting). |
 | Leaf decay, sapling growth | [MISC.md](MISC.md) | Open: decay, growth time, sapling and stick chances. |
@@ -155,7 +157,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Player size | [CREATURES.md](CREATURES.md) | Width and height standing, ducking and swimming. |
 | Poisoning | [FOOD.md](FOOD.md) | Duration, damage, cannot kill; chances open. |
 | Reach (heading) | [PLAYER.md](PLAYER.md) | Reach for blocks and for hitting creatures. |
-| Recipes: grids (heading) | [RECIPES.md](RECIPES.md) | Inventory and workbench grid sizes and placement rules. |
+| Recipes: grids (heading) | [RECIPES.md](RECIPES.md) | Inventory and workbench grid sizes and placement rules; grid items with no room are dropped. |
 | Recipes: grids and counts (heading) | [RECIPES.md](RECIPES.md) | Table of every crafting recipe, tool materials. |
 | Recipes: planks (heading) | [RECIPES.md](RECIPES.md) | Planks from logs. |
 | Save versions (heading) | [SAVING.md](SAVING.md) | Every save records `last_saved_with` and `save_format`; how far back a newer game opens older formats is open. |
@@ -166,7 +168,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Simulation distance (heading) | [WORLD.md](WORLD.md) | Simulation and view distances the player can choose. |
 | Sleeping (heading) | [MISC.md](MISC.md) | The sleep fade takes 10 seconds. |
 | Smelting time | [FURNACE.md](FURNACE.md) | Every furnace recipe takes 10 seconds. |
-| Stacking and inventory (heading) | [MISC.md](MISC.md) | Every item stacks to 64. |
+| Stacking and inventory (heading) | [MISC.md](MISC.md) | Every item stacks to 64; merging stacks on the inventory screen; the pointer's stack dropped when any screen closes or on a right click outside it; Q drops 1 item, Control and Q the stack. |
 | Starving | [PLAYER.md](PLAYER.md) | Starving damage and where it stops by difficulty. |
 | Status of values (heading) | [CONVENTIONS.md](CONVENTIONS.md) | Legend of `operator`, `template`, `reference`, `open`. |
 | Taming (wolf) | [CREATURES.md](CREATURES.md) | Open: bones needed to tame a wolf. |

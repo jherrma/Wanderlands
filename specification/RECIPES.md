@@ -17,7 +17,8 @@ This file states what recipes are and how the player finds and uses them, in the
 - A recipe made for the small grid also works in the workbench's larger grid. The inventory grid cannot make a recipe that needs the larger grid.
 - A recipe with a fixed arrangement may be placed anywhere in the grid where it fits: what counts is where the inputs lie relative to each other, not in which slots. The empty slots around it do not matter. Its mirrored arrangement is accepted in the same way (see What a recipe is).
 - When the inputs match a recipe, the player sees the output before taking it. Taking the output uses up the inputs, except where a recipe below says that an input is left behind.
-- When the player closes the inventory or the workbench screen, the items left in its crafting grid go back into the player's inventory, if there is room for them. What happens to items for which there is no room is an open question below.
+- When the player closes the inventory or the workbench screen, the items left in its crafting grid go back into the player's inventory, if there is room for them. Items for which there is no room are dropped into the world.
+- The output of a recipe that has no room to go to is not made: a full inventory takes no crafted item (`ITEMS.md`), and the inputs stay in the crafting grid, unused.
 
 ## The MVP recipes
 
@@ -150,7 +151,6 @@ Station cooking, hand-mixed dishes beyond dough, preserving, compost and soil re
 
 ## Open questions
 
-- When the player closes the inventory or the workbench screen and the inventory has no room for the items left in the crafting grid, what happens to them: do they drop on the ground, or stay in the grid?
 - Does the MVP have a recipe list the player can open, or does the player find recipes by trying? (The item list next to the inventory shows every item, `ITEMS.md`; whether it also shows recipes is not decided.)
 - How long does the fishing rod burn as fuel? It is burnable, but `game-mechanics/FURNACE.md` (Furnace) gives it no burn time yet.
 - Resolved: the torch does not burn as fuel, as in the reference game's fuel table, which has no torch row. The wood bucket is not in that table either; whether it burns is still open.
