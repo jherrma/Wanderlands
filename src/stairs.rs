@@ -9,12 +9,9 @@
 //! states). The block registry (issue #14) is not on `main` yet, so these kinds
 //! are a small table here, beside `blocks`, `stone` and `wood`, whose tool,
 //! id and tree types they share. The step shape, walking up stairs and
-//! creatures climbing them are separate issues.
+//! creatures climbing them are separate issues. The recipes are in `recipes`.
 //!
-//! Left open by the game spec, and so not here: the shown name of each tree
-//! type's wooden stairs (`specification/BLOCKS.md`, Open questions), the
-//! hardness and breaking times of stone stairs and which tool class is faster
-//! on them (`game-mechanics/BREAKING-TIMES.md`), whether light passes through
+//! Left open by the game spec, and so not here: whether light passes through
 //! stairs (`game-mechanics/BLOCKS.md`, Blocks: properties) and the look of
 //! stone stairs.
 
@@ -38,9 +35,22 @@ const TICK: Duration = Duration::from_millis(50);
 const WOODEN_HAND_TICKS: u32 = 60;
 
 /// Wooden stairs with an axe, in ticks, per material in the column order of
-/// the Breaking times table: wood 1.5, stone 0.75, copper 0.75, iron 0.5,
+/// the Breaking times table: wood 1.5, stone 0.75, copper 0.6, iron 0.5,
 /// gold 0.25, diamond 0.4 s.
-const WOODEN_AXE_TICKS: [u32; 6] = [30, 15, 15, 10, 5, 8];
+const WOODEN_AXE_TICKS: [u32; 6] = [30, 15, 12, 10, 5, 8];
+
+/// Stone stairs by hand, or with a tool that is not a pickaxe, in ticks:
+/// 7.5 s, with no drop (`game-mechanics/BREAKING-TIMES.md`, row "Stone
+/// stairs"; hardness 1.5).
+const STONE_HAND_TICKS: u32 = 150;
+
+/// Stone stairs with a pickaxe, in ticks, per material: wood 1.15, stone 0.6,
+/// copper 0.45, iron 0.4, gold 0.2, diamond 0.3 s.
+const STONE_PICKAXE_TICKS: [u32; 6] = [23, 12, 9, 8, 4, 6];
+
+/// How long one wooden stairs item burns in the furnace, in ticks: 15 s
+/// (`game-mechanics/FURNACE.md`, Fuel).
+const WOODEN_BURN_TICKS: u32 = 300;
 
 /// The direction a placed stair faces: one of the four horizontal directions.
 /// North is -Z, east is +X, south is +Z and west is -X.
@@ -148,13 +158,15 @@ impl Stairs {
         }
     }
 
-    /// The name the player sees (English). `None` for wooden stairs: the name
-    /// of each tree type's wooden stairs is an open question
-    /// (`specification/BLOCKS.md`, Open questions).
-    pub fn name(self) -> Option<&'static str> {
+    /// The name the player sees (English; `specification/BLOCKS.md`, Stairs):
+    /// wooden stairs are named for their tree.
+    pub fn name(self) -> &'static str {
         match self {
-            Stairs::Wooden(_) => None,
-            Stairs::Stone => Some("stone stairs"),
+            Stairs::Wooden(TreeType::Oak) => "oak stairs",
+            Stairs::Wooden(TreeType::Birch) => "birch stairs",
+            Stairs::Wooden(TreeType::Beech) => "beech stairs",
+            Stairs::Wooden(TreeType::Pine) => "pine stairs",
+            Stairs::Stone => "stone stairs",
         }
     }
 
@@ -190,25 +202,41 @@ impl Stairs {
     }
 
     /// How long breaking it takes, by hand (`None`) or with a tool. Wooden
-    /// stairs take the times of planks, faster with the axe; a tool of another
-    /// class works like the hand (`game-mechanics/BREAKING-TIMES.md`). Stone
-    /// stairs give `None` in survival mode: their times are open. In creative
-    /// mode every block breaks at once.
-    pub fn break_time(self, tool: Option<Tool>, mode: GameMode) -> Option<Duration> {
+    /// stairs take the times of planks, faster with the axe; stone stairs are
+    /// faster with the pickaxe. A tool of another class works like the hand
+    /// (`game-mechanics/BREAKING-TIMES.md`). In creative mode every block
+    /// breaks at once.
+    pub fn break_time(self, tool: Option<Tool>, mode: GameMode) -> Duration {
         if mode == GameMode::Creative {
-            return Some(Duration::ZERO);
+            return Duration::ZERO;
         }
+        let ticks = match (self, tool) {
+            (
+                Stairs::Wooden(_),
+                Some(Tool {
+                    class: ToolClass::Axe,
+                    material,
+                }),
+            ) => WOODEN_AXE_TICKS[column(material)],
+            (Stairs::Wooden(_), _) => WOODEN_HAND_TICKS,
+            (
+                Stairs::Stone,
+                Some(Tool {
+                    class: ToolClass::Pickaxe,
+                    material,
+                }),
+            ) => STONE_PICKAXE_TICKS[column(material)],
+            (Stairs::Stone, _) => STONE_HAND_TICKS,
+        };
+        TICK * ticks
+    }
+
+    /// How long one item burns as fuel in the furnace: wooden stairs 15 s;
+    /// stone stairs are not fuel (`specification/RECIPES.md`, The furnace;
+    /// `game-mechanics/FURNACE.md`, Fuel).
+    pub fn burn_time(self) -> Option<Duration> {
         match self {
-            Stairs::Wooden(_) => {
-                let ticks = match tool {
-                    Some(Tool {
-                        class: ToolClass::Axe,
-                        material,
-                    }) => WOODEN_AXE_TICKS[column(material)],
-                    _ => WOODEN_HAND_TICKS,
-                };
-                Some(TICK * ticks)
-            }
+            Stairs::Wooden(_) => Some(TICK * WOODEN_BURN_TICKS),
             Stairs::Stone => None,
         }
     }
@@ -253,11 +281,23 @@ impl StairBlock {
         })
     }
 
-    /// What breaking it gives, by hand (`None`) or with any tool: one stairs
-    /// item of its kind and tree type (`specification/BLOCKS.md`, Stairs). The
-    /// facing is a state of the block only.
-    pub fn drops(self, _tool: Option<Tool>) -> (Stairs, u32) {
-        (self.stairs, 1)
+    /// What breaking it gives: one stairs item of its kind and tree type, or
+    /// nothing. Wooden stairs drop themselves to the hand and every tool;
+    /// stone stairs only to a pickaxe of any material
+    /// (`specification/BLOCKS.md`, Stairs and Breaking rules). The facing is a
+    /// state of the block only.
+    pub fn drops(self, tool: Option<Tool>) -> Option<(Stairs, u32)> {
+        let gives = match self.stairs {
+            Stairs::Wooden(_) => true,
+            Stairs::Stone => matches!(
+                tool,
+                Some(Tool {
+                    class: ToolClass::Pickaxe,
+                    ..
+                })
+            ),
+        };
+        gives.then_some((self.stairs, 1))
     }
 }
 
@@ -410,17 +450,37 @@ mod tests {
         }
     }
 
+    fn is_pickaxe(tool: Option<Tool>) -> bool {
+        matches!(tool, Some(t) if t.class == ToolClass::Pickaxe)
+    }
+
     #[test]
-    fn every_breaker_gets_the_stairs_back_without_the_facing() {
-        // specification/BLOCKS.md, Stairs: the hand and every tool break stairs,
-        // and they drop themselves, stone stairs too.
-        for block in StairBlock::all() {
+    fn every_breaker_gets_wooden_stairs_back_without_the_facing() {
+        // specification/BLOCKS.md, Stairs: the hand and every tool break wooden
+        // stairs, and they drop themselves.
+        for block in StairBlock::all().filter(|b| b.stairs != Stairs::Stone) {
             for tool in breakers() {
                 assert_eq!(
                     block.drops(tool),
-                    (block.stairs, 1),
+                    Some((block.stairs, 1)),
                     "{block:?} with {tool:?}"
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn stone_stairs_drop_themselves_only_to_a_pickaxe() {
+        // specification/BLOCKS.md, Stairs and Breaking rules: the hand or
+        // another tool breaks them and they give nothing.
+        for facing in Facing::ALL {
+            let block = StairBlock {
+                stairs: Stairs::Stone,
+                facing,
+            };
+            for tool in breakers() {
+                let expected = is_pickaxe(tool).then_some((Stairs::Stone, 1));
+                assert_eq!(block.drops(tool), expected, "{tool:?}");
             }
         }
     }
@@ -431,7 +491,7 @@ mod tests {
         for tree in TreeType::ALL {
             assert_eq!(
                 Stairs::Wooden(tree).break_time(None, GameMode::Survival),
-                Some(Duration::from_secs(3))
+                Duration::from_secs(3)
             );
         }
     }
@@ -439,7 +499,7 @@ mod tests {
     #[test]
     fn wooden_stairs_take_the_axe_times_of_the_table() {
         // game-mechanics/BREAKING-TIMES.md, row "Log, planks, wooden stairs".
-        let expected = [1500, 750, 750, 500, 250, 400];
+        let expected = [1500, 750, 600, 500, 250, 400];
         for tree in TreeType::ALL {
             for (material, millis) in MATERIALS.into_iter().zip(expected) {
                 let axe = Tool {
@@ -448,7 +508,7 @@ mod tests {
                 };
                 assert_eq!(
                     Stairs::Wooden(tree).break_time(Some(axe), GameMode::Survival),
-                    Some(Duration::from_millis(millis)),
+                    Duration::from_millis(millis),
                     "{tree:?} stairs with a {material:?} axe"
                 );
             }
@@ -467,7 +527,7 @@ mod tests {
             for tool in breakers() {
                 assert_eq!(
                     Stairs::Wooden(tree).break_time(tool, GameMode::Survival),
-                    Some(planks.break_time(tool, GameMode::Survival)),
+                    planks.break_time(tool, GameMode::Survival),
                     "{tree:?} with {tool:?}"
                 );
             }
@@ -475,21 +535,65 @@ mod tests {
     }
 
     #[test]
-    fn stone_stairs_have_no_survival_time_until_the_spec_decides_it() {
-        // game-mechanics/BREAKING-TIMES.md: the stone stairs row is open.
-        for tool in breakers() {
-            assert_eq!(Stairs::Stone.break_time(tool, GameMode::Survival), None);
+    fn stone_stairs_take_7_5_seconds_without_a_pickaxe() {
+        // game-mechanics/BREAKING-TIMES.md, row "Stone stairs", Hand column.
+        for tool in breakers().into_iter().filter(|&t| !is_pickaxe(t)) {
+            assert_eq!(
+                Stairs::Stone.break_time(tool, GameMode::Survival),
+                Duration::from_millis(7_500),
+                "{tool:?}"
+            );
         }
+    }
+
+    #[test]
+    fn stone_stairs_take_the_pickaxe_times_of_the_table() {
+        // game-mechanics/BREAKING-TIMES.md, row "Stone stairs".
+        let expected = [1150, 600, 450, 400, 200, 300];
+        for (material, millis) in MATERIALS.into_iter().zip(expected) {
+            let pickaxe = Tool {
+                class: ToolClass::Pickaxe,
+                material,
+            };
+            assert_eq!(
+                Stairs::Stone.break_time(Some(pickaxe), GameMode::Survival),
+                Duration::from_millis(millis),
+                "{material:?} pickaxe"
+            );
+        }
+    }
+
+    #[test]
+    fn copper_is_faster_than_stone_on_both_stairs() {
+        // specification/ITEMS.md, Tool tiers: copper tools are faster than
+        // stone tools on every block of their class.
+        for (stairs, class) in [
+            (Stairs::Wooden(TreeType::Oak), ToolClass::Axe),
+            (Stairs::Stone, ToolClass::Pickaxe),
+        ] {
+            let time =
+                |material| stairs.break_time(Some(Tool { class, material }), GameMode::Survival);
+            assert!(time(Material::Copper) < time(Material::Stone), "{stairs:?}");
+        }
+    }
+
+    #[test]
+    fn wooden_stairs_burn_for_15_seconds_and_stone_stairs_do_not_burn() {
+        // game-mechanics/FURNACE.md, Fuel; specification/RECIPES.md, Fuel.
+        for tree in TreeType::ALL {
+            assert_eq!(
+                Stairs::Wooden(tree).burn_time(),
+                Some(Duration::from_secs(15))
+            );
+        }
+        assert_eq!(Stairs::Stone.burn_time(), None);
     }
 
     #[test]
     fn creative_mode_breaks_every_stair_at_once() {
         for stairs in Stairs::all() {
             for tool in breakers() {
-                assert_eq!(
-                    stairs.break_time(tool, GameMode::Creative),
-                    Some(Duration::ZERO)
-                );
+                assert_eq!(stairs.break_time(tool, GameMode::Creative), Duration::ZERO);
             }
         }
     }
@@ -541,12 +645,17 @@ mod tests {
     }
 
     #[test]
-    fn stone_stairs_are_named_and_wooden_stairs_names_are_left_open() {
-        // FEATURE-NAMES.md: stone stairs; the names of the wooden stairs of
-        // each tree type are an open question in specification/BLOCKS.md.
-        assert_eq!(Stairs::Stone.name(), Some("stone stairs"));
-        for tree in TreeType::ALL {
-            assert_eq!(Stairs::Wooden(tree).name(), None);
+    fn the_player_sees_the_names_of_the_spec() {
+        // specification/BLOCKS.md, Stairs; FEATURE-NAMES.md.
+        let expected = [
+            (Stairs::Wooden(TreeType::Oak), "oak stairs"),
+            (Stairs::Wooden(TreeType::Birch), "birch stairs"),
+            (Stairs::Wooden(TreeType::Beech), "beech stairs"),
+            (Stairs::Wooden(TreeType::Pine), "pine stairs"),
+            (Stairs::Stone, "stone stairs"),
+        ];
+        for (stairs, name) in expected {
+            assert_eq!(stairs.name(), name);
         }
     }
 }

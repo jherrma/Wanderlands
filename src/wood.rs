@@ -27,9 +27,9 @@ const TICK: Duration = Duration::from_millis(50);
 const HAND_TICKS: u32 = 60;
 
 /// Breaking time with an axe, in ticks, per material in the column order of the
-/// Breaking times table: wood 1.5, stone 0.75, copper 0.75, iron 0.5, gold 0.25,
+/// Breaking times table: wood 1.5, stone 0.75, copper 0.6, iron 0.5, gold 0.25,
 /// diamond 0.4 s.
-const AXE_TICKS: [u32; 6] = [30, 15, 15, 10, 5, 8];
+const AXE_TICKS: [u32; 6] = [30, 15, 12, 10, 5, 8];
 
 /// The four tree types of the MVP (`specification/BLOCKS.md`, Trees).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -351,7 +351,7 @@ mod tests {
         let expected = [
             (Material::Wood, 1500),
             (Material::Stone, 750),
-            (Material::Copper, 750),
+            (Material::Copper, 600),
             (Material::Iron, 500),
             (Material::Gold, 250),
             (Material::Diamond, 400),

@@ -16,6 +16,8 @@
     reason = "breaking, placing, right-click use and crafting are not written yet"
 )]
 
+use std::time::Duration;
+
 use crate::blocks::{BlockDef, ToolClass};
 
 /// The full id of the workbench (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
@@ -35,10 +37,19 @@ pub const WORKBENCH: BlockDef = BlockDef {
     // (issue #93); the hand gives it (specification/BLOCKS.md, soft blocks).
     drop: WORKBENCH_ID,
     faster_with: ToolClass::Axe,
-    // 3.75 s; axe 1.9, 0.95, 0.95, 0.65, 0.35, 0.5 s.
+    // 3.75 s; axe 1.9, 0.95, 0.75, 0.65, 0.35, 0.5 s.
     hand_ticks: 75,
-    tool_ticks: [38, 19, 19, 13, 7, 10],
+    tool_ticks: [38, 19, 15, 13, 7, 10],
 };
+
+/// How long one workbench burns as fuel in the furnace, in ticks: 15 s
+/// (`game-mechanics/FURNACE.md`, Fuel).
+const BURN_TICKS: u32 = 300;
+
+/// How long one workbench burns as fuel in the furnace: 15 s.
+pub fn burn_time() -> Duration {
+    Duration::from_millis(50) * BURN_TICKS
+}
 
 /// The workbench grid is 3 by 3 slots (`game-mechanics/RECIPES.md`, Recipes: grids).
 pub const GRID_WIDTH: usize = 3;
@@ -104,7 +115,6 @@ pub fn use_block(id: &str) -> Option<WorkbenchScreen> {
 mod tests {
     use super::*;
     use crate::blocks::{BASE_NAMESPACE, GameMode, Material, Tool, break_time, drops, is_valid_id};
-    use std::time::Duration;
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -181,7 +191,7 @@ mod tests {
             break_time(&WORKBENCH, None, GameMode::Survival),
             Duration::from_millis(3750)
         );
-        let expected = [1900, 950, 950, 650, 350, 500];
+        let expected = [1900, 950, 750, 650, 350, 500];
         for (material, millis) in MATERIALS.into_iter().zip(expected) {
             assert_eq!(
                 break_time(&WORKBENCH, axe(material), GameMode::Survival),
@@ -204,6 +214,12 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn the_workbench_burns_for_15_seconds() {
+        // game-mechanics/FURNACE.md, Fuel.
+        assert_eq!(burn_time(), Duration::from_secs(15));
     }
 
     #[test]

@@ -1,0 +1,470 @@
+//! Crafting recipes for the blocks of issues #133, #135, #136 and #137: the
+//! workbench, wooden and stone stairs, the fence, the fence gate and the bed.
+//!
+//! A recipe is data: a fixed arrangement of inputs, written row by row, and an
+//! output (`specification/RECIPES.md`, What a recipe is). Every pattern and
+//! count comes from `game-mechanics/RECIPES.md` (Recipes: grids and counts).
+//! A fixed arrangement may lie anywhere in the grid where it fits, and its
+//! mirror image, left to right, gives the same output. The empty slots around
+//! it do not matter. The inventory grid is 2 by 2 and the workbench grid 3 by
+//! 3, so a recipe wider or taller than 2 cannot be made in the inventory.
+//!
+//! The crafting screens, taking the output and using up the inputs are other
+//! issues (#158, #159); this module only says what a grid makes. The item ids
+//! are open in the game spec (`game-mechanics/BLOCKS.md`, Ids); a block's item
+//! uses the block's id here, as in the rest of the code.
+
+#![allow(dead_code, reason = "the crafting screens do not call the recipes yet")]
+
+use crate::wood::{TreeType, WoodKind};
+
+/// The id of sticks, one item for every tree type (`specification/ITEMS.md`).
+pub const STICK_ID: &str = "wanderlands:stick";
+/// The id of wool, white only (`specification/ITEMS.md`).
+pub const WOOL_ID: &str = "wanderlands:wool";
+/// The id of cobblestone.
+pub const COBBLESTONE_ID: &str = "wanderlands:cobblestone";
+/// The id of the workbench item.
+pub const WORKBENCH_ID: &str = "wanderlands:workbench";
+/// The id of the wooden stairs item, which has a tree-type state.
+pub const WOODEN_STAIRS_ID: &str = "wanderlands:wooden_stairs";
+/// The id of the stone stairs item.
+pub const STONE_STAIRS_ID: &str = "wanderlands:stone_stairs";
+/// The id of the fence item.
+pub const FENCE_ID: &str = "wanderlands:fence";
+/// The id of the fence gate item.
+pub const FENCE_GATE_ID: &str = "wanderlands:fence_gate";
+/// The id of the bed item.
+pub const BED_ID: &str = "wanderlands:bed";
+
+/// An item in a slot: its kind and, for the tree-type kinds, its tree type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Item {
+    pub id: &'static str,
+    pub tree: Option<TreeType>,
+}
+
+impl Item {
+    /// An item of a kind with no state.
+    pub const fn plain(id: &'static str) -> Item {
+        Item { id, tree: None }
+    }
+
+    /// Planks of one tree type.
+    pub fn planks(tree: TreeType) -> Item {
+        Item {
+            id: WoodKind::Planks.id(),
+            tree: Some(tree),
+        }
+    }
+
+    /// Wooden stairs of one tree type.
+    pub const fn wooden_stairs(tree: TreeType) -> Item {
+        Item {
+            id: WOODEN_STAIRS_ID,
+            tree: Some(tree),
+        }
+    }
+}
+
+/// A crafting grid: its width and height in slots and what each slot holds,
+/// row by row from the top left.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Grid {
+    width: usize,
+    height: usize,
+    slots: Vec<Option<Item>>,
+}
+
+impl Grid {
+    /// The inventory grid, 2 by 2 (`game-mechanics/RECIPES.md`, Recipes: grids).
+    pub fn inventory() -> Grid {
+        Grid::empty(2, 2)
+    }
+
+    /// The workbench grid, 3 by 3.
+    pub fn workbench() -> Grid {
+        Grid::empty(3, 3)
+    }
+
+    fn empty(width: usize, height: usize) -> Grid {
+        Grid {
+            width,
+            height,
+            slots: vec![None; width * height],
+        }
+    }
+
+    /// Puts `item` in the slot at `column` and `row`, counted from the top
+    /// left. Returns `false`, and changes nothing, outside the grid.
+    pub fn put(&mut self, column: usize, row: usize, item: Option<Item>) -> bool {
+        match self.index(column, row).and_then(|i| self.slots.get_mut(i)) {
+            Some(slot) => {
+                *slot = item;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// What the slot at `column` and `row` holds; `None` when empty or outside.
+    pub fn get(&self, column: usize, row: usize) -> Option<Item> {
+        self.index(column, row)
+            .and_then(|i| self.slots.get(i))
+            .copied()
+            .flatten()
+    }
+
+    fn index(&self, column: usize, row: usize) -> Option<usize> {
+        (column < self.width && row < self.height).then_some(row * self.width + column)
+    }
+
+    /// The smallest box of columns and rows that holds every item:
+    /// (first column, first row, width, height). `None` for an empty grid.
+    fn used_box(&self) -> Option<(usize, usize, usize, usize)> {
+        let used = (0..self.height)
+            .flat_map(|row| (0..self.width).map(move |column| (column, row)))
+            .filter(|&(column, row)| self.get(column, row).is_some());
+        let mut bounds: Option<(usize, usize, usize, usize)> = None;
+        for (column, row) in used {
+            bounds = Some(match bounds {
+                None => (column, row, column, row),
+                Some((c0, r0, c1, r1)) => {
+                    (c0.min(column), r0.min(row), c1.max(column), r1.max(row))
+                }
+            });
+        }
+        bounds.map(|(c0, r0, c1, r1)| (c0, r0, c1 - c0 + 1, r1 - r0 + 1))
+    }
+}
+
+/// One letter of a pattern: what the slot must hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Input {
+    /// Planks of any tree type.
+    Planks,
+    Stick,
+    Wool,
+    Cobblestone,
+}
+
+impl Input {
+    /// The input a pattern letter stands for (`game-mechanics/RECIPES.md`:
+    /// P planks, S stick, C cobblestone, W wool); `None` for "." or an
+    /// unknown letter.
+    fn from_letter(letter: u8) -> Option<Input> {
+        match letter {
+            b'P' => Some(Input::Planks),
+            b'S' => Some(Input::Stick),
+            b'W' => Some(Input::Wool),
+            b'C' => Some(Input::Cobblestone),
+            _ => None,
+        }
+    }
+
+    fn accepts(self, item: Item) -> bool {
+        match self {
+            Input::Planks => item.id == WoodKind::Planks.id() && item.tree.is_some(),
+            Input::Stick => item.id == STICK_ID,
+            Input::Wool => item.id == WOOL_ID,
+            Input::Cobblestone => item.id == COBBLESTONE_ID,
+        }
+    }
+}
+
+/// What a recipe gives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Output {
+    /// Always the same item.
+    Fixed(&'static str),
+    /// Wooden stairs of the tree type of the planks, which must all be of one
+    /// tree type (`specification/RECIPES.md`, Stairs).
+    WoodenStairs,
+}
+
+/// One recipe: its pattern, row by row from the top, "." for an empty slot,
+/// what it gives and how many.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Recipe {
+    pattern: &'static [&'static str],
+    output: Output,
+    count: u32,
+}
+
+/// The recipes of this module (`game-mechanics/RECIPES.md`, Recipes: grids
+/// and counts). The bed's empty top row ("... / WWW / PPP") is left out: empty
+/// slots around a pattern do not matter.
+const RECIPES: &[Recipe] = &[
+    Recipe {
+        pattern: &["PP", "PP"],
+        output: Output::Fixed(WORKBENCH_ID),
+        count: 1,
+    },
+    Recipe {
+        pattern: &["P..", "PP.", "PPP"],
+        output: Output::WoodenStairs,
+        count: 4,
+    },
+    Recipe {
+        pattern: &["C..", "CC.", "CCC"],
+        output: Output::Fixed(STONE_STAIRS_ID),
+        count: 4,
+    },
+    Recipe {
+        pattern: &["PSP", "PSP"],
+        output: Output::Fixed(FENCE_ID),
+        count: 3,
+    },
+    Recipe {
+        pattern: &["SPS", "SPS"],
+        output: Output::Fixed(FENCE_GATE_ID),
+        count: 1,
+    },
+    Recipe {
+        pattern: &["WWW", "PPP"],
+        output: Output::Fixed(BED_ID),
+        count: 1,
+    },
+];
+
+/// What the grid makes: the output item and how many, or `None` when the
+/// items in it match no recipe.
+pub fn craft(grid: &Grid) -> Option<(Item, u32)> {
+    RECIPES.iter().find_map(|recipe| make(recipe, grid))
+}
+
+/// The output of `recipe` for `grid`, if the grid holds its pattern, as it
+/// is or mirrored, and nothing else.
+fn make(recipe: &Recipe, grid: &Grid) -> Option<(Item, u32)> {
+    let (column, row, width, height) = grid.used_box()?;
+    let pattern_height = recipe.pattern.len();
+    let pattern_width = recipe.pattern.first().map_or(0, |line| line.len());
+    if (width, height) != (pattern_width, pattern_height) {
+        return None;
+    }
+    let fits = |mirrored: bool| {
+        (0..height).all(|r| {
+            (0..width).all(|c| {
+                let letter_column = if mirrored { width - 1 - c } else { c };
+                let wanted = recipe
+                    .pattern
+                    .get(r)
+                    .and_then(|line| line.as_bytes().get(letter_column))
+                    .and_then(|&letter| Input::from_letter(letter));
+                match (wanted, grid.get(column + c, row + r)) {
+                    (None, None) => true,
+                    (Some(input), Some(item)) => input.accepts(item),
+                    _ => false,
+                }
+            })
+        })
+    };
+    if !fits(false) && !fits(true) {
+        return None;
+    }
+    let item = match recipe.output {
+        Output::Fixed(id) => Item::plain(id),
+        Output::WoodenStairs => Item::wooden_stairs(one_tree_type(grid)?),
+    };
+    Some((item, recipe.count))
+}
+
+/// The tree type of every item with one in the grid, if they all share it.
+fn one_tree_type(grid: &Grid) -> Option<TreeType> {
+    let mut trees = grid.slots.iter().flatten().filter_map(|item| item.tree);
+    let first = trees.next()?;
+    trees.all(|tree| tree == first).then_some(first)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
+    #[cfg(target_arch = "wasm32")]
+    use wasm_bindgen_test::wasm_bindgen_test as test;
+
+    const STICK: Item = Item::plain(STICK_ID);
+    const WOOL: Item = Item::plain(WOOL_ID);
+    const COBBLE: Item = Item::plain(COBBLESTONE_ID);
+
+    /// A grid filled from rows of letters: P planks of the tree types in
+    /// `trees`, one after another, S stick, W wool, C cobblestone, "." empty.
+    fn grid(mut grid: Grid, rows: &[&str], trees: &[TreeType]) -> Grid {
+        let mut next_tree = trees.iter().copied().cycle();
+        for (row, line) in rows.iter().enumerate() {
+            for (column, letter) in line.bytes().enumerate() {
+                let item = match letter {
+                    b'P' => next_tree.next().map(Item::planks),
+                    b'S' => Some(STICK),
+                    b'W' => Some(WOOL),
+                    b'C' => Some(COBBLE),
+                    _ => None,
+                };
+                assert!(
+                    grid.put(column, row, item),
+                    "{column}, {row} is in the grid"
+                );
+            }
+        }
+        grid
+    }
+
+    fn bench(rows: &[&str], trees: &[TreeType]) -> Option<(Item, u32)> {
+        craft(&grid(Grid::workbench(), rows, trees))
+    }
+
+    #[test]
+    fn four_planks_in_the_inventory_grid_give_one_workbench() {
+        // game-mechanics/RECIPES.md: Workbench, 2 by 2, PP / PP, gives 1.
+        let made = craft(&grid(Grid::inventory(), &["PP", "PP"], &[TreeType::Oak]));
+        assert_eq!(made, Some((Item::plain(WORKBENCH_ID), 1)));
+    }
+
+    #[test]
+    fn the_workbench_takes_mixed_planks() {
+        // specification/RECIPES.md: a workbench from birch and pine planks.
+        let made = craft(&grid(
+            Grid::inventory(),
+            &["PP", "PP"],
+            &[TreeType::Birch, TreeType::Pine],
+        ));
+        assert_eq!(made, Some((Item::plain(WORKBENCH_ID), 1)));
+    }
+
+    #[test]
+    fn the_workbench_recipe_works_anywhere_in_the_larger_grid() {
+        for rows in [
+            &["PP.", "PP.", "..."][..],
+            &[".PP", ".PP", "..."],
+            &["...", "PP.", "PP."],
+            &["...", ".PP", ".PP"],
+        ] {
+            assert_eq!(
+                bench(rows, &[TreeType::Beech]),
+                Some((Item::plain(WORKBENCH_ID), 1)),
+                "{rows:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn three_planks_or_a_stray_item_make_nothing() {
+        assert_eq!(
+            craft(&grid(Grid::inventory(), &["PP", "P."], &[TreeType::Oak])),
+            None
+        );
+        assert_eq!(bench(&["PP.", "PP.", "..S"], &[TreeType::Oak]), None);
+        assert_eq!(
+            craft(&Grid::workbench()),
+            None,
+            "an empty grid makes nothing"
+        );
+    }
+
+    #[test]
+    fn six_planks_of_one_tree_type_give_four_stairs_of_that_type() {
+        // game-mechanics/RECIPES.md: Wooden stairs, P.. / PP. / PPP, gives 4.
+        for tree in TreeType::ALL {
+            assert_eq!(
+                bench(&["P..", "PP.", "PPP"], &[tree]),
+                Some((Item::wooden_stairs(tree), 4)),
+                "{tree:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn mirrored_stairs_give_the_same_stairs() {
+        // specification/RECIPES.md: stairs that rise the other way.
+        assert_eq!(
+            bench(&["..P", ".PP", "PPP"], &[TreeType::Pine]),
+            Some((Item::wooden_stairs(TreeType::Pine), 4))
+        );
+    }
+
+    #[test]
+    fn mixed_planks_make_no_stairs() {
+        // specification/RECIPES.md, Stairs.
+        assert_eq!(
+            bench(&["P..", "PP.", "PPP"], &[TreeType::Oak, TreeType::Birch]),
+            None
+        );
+    }
+
+    #[test]
+    fn the_inventory_grid_cannot_make_stairs() {
+        // A 3 by 3 pattern does not fit in the 2 by 2 grid; its corner is
+        // three planks, which make nothing.
+        let made = craft(&grid(Grid::inventory(), &["P.", "PP"], &[TreeType::Oak]));
+        assert_eq!(made, None);
+        assert!(
+            !Grid::inventory().put(2, 2, Some(STICK)),
+            "no third row or column"
+        );
+    }
+
+    #[test]
+    fn six_cobblestone_give_four_stone_stairs() {
+        // game-mechanics/RECIPES.md: Stone stairs, C.. / CC. / CCC, gives 4.
+        for rows in [&["C..", "CC.", "CCC"][..], &["..C", ".CC", "CCC"]] {
+            assert_eq!(
+                bench(rows, &[]),
+                Some((Item::plain(STONE_STAIRS_ID), 4)),
+                "{rows:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn four_planks_and_two_sticks_give_three_fences() {
+        // game-mechanics/RECIPES.md: Fence, PSP / PSP, gives 3.
+        for rows in [&["PSP", "PSP", "..."][..], &["...", "PSP", "PSP"]] {
+            assert_eq!(
+                bench(rows, &[TreeType::Oak, TreeType::Pine, TreeType::Beech]),
+                Some((Item::plain(FENCE_ID), 3)),
+                "{rows:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn four_sticks_and_two_planks_give_one_fence_gate() {
+        // game-mechanics/RECIPES.md: Fence gate, SPS / SPS, gives 1.
+        assert_eq!(
+            bench(&["SPS", "SPS", "..."], &[TreeType::Birch, TreeType::Oak]),
+            Some((Item::plain(FENCE_GATE_ID), 1))
+        );
+    }
+
+    #[test]
+    fn three_wool_above_three_planks_give_one_bed() {
+        // game-mechanics/RECIPES.md: Bed, ... / WWW / PPP, gives 1.
+        assert_eq!(
+            bench(
+                &["...", "WWW", "PPP"],
+                &[TreeType::Oak, TreeType::Birch, TreeType::Pine]
+            ),
+            Some((Item::plain(BED_ID), 1))
+        );
+    }
+
+    #[test]
+    fn planks_above_wool_make_no_bed() {
+        assert_eq!(bench(&["...", "PPP", "WWW"], &[TreeType::Oak]), None);
+    }
+
+    #[test]
+    fn every_recipe_pattern_is_a_rectangle_of_known_letters() {
+        for recipe in RECIPES {
+            let width = recipe.pattern.first().map_or(0, |line| line.len());
+            assert!(width > 0, "{recipe:?} is not empty");
+            for line in recipe.pattern {
+                assert_eq!(line.len(), width, "{recipe:?} has rows of one width");
+                assert!(
+                    line.bytes()
+                        .all(|b| b == b'.' || Input::from_letter(b).is_some())
+                );
+            }
+        }
+    }
+}
