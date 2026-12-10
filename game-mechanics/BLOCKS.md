@@ -35,8 +35,9 @@ The block kinds of the MVP (`specification/BLOCKS.md`). The name part of each id
 | Planks | `wanderlands:planks` | tree type | id open; one kind with a tree-type state: operator |
 | Grass | `wanderlands:grass` | none | open |
 | High grass | `wanderlands:high_grass` | none | open |
-| Flowers | one id per flower kind (see [Flowers](WORLD.md)) | none | open |
-| Potato crop | `wanderlands:potato_crop` | growth stage | id open; one kind with a growth-stage state: operator; the number of stages is open |
+| Flowers (small) | one id per flower kind (see [Flowers](FLOWERS.md)) | none | open |
+| Flowers (tall) | one id per flower kind (see [Flowers](FLOWERS.md)) | open: whether the lower and upper block are a state | open |
+| Potato crop | `wanderlands:potato_crop` | growth stage | id open; one kind with a growth-stage state: operator; the number of stages is open (the reference game has 8, see [Crops: reference values](CROPS.md)) |
 | Carrot crop | `wanderlands:carrot_crop` | growth stage | as the potato crop |
 | Wheat crop | `wanderlands:wheat_crop` | growth stage | as the potato crop |
 | Water | `wanderlands:water` | level (see [Water](FLUIDS.md)) | open |
@@ -89,7 +90,7 @@ How to read the table:
 | Planks (every tree type) | yes | yes | solid | full | no | no | no | no | 0 | reference |
 | Grass | yes | open | passable | a small plant | open | yes | no | no | 0 | reference |
 | High grass | yes | open | passable | a taller plant | open | yes | no | no | 0 | reference |
-| Flowers (each kind) | yes | yes | passable | a small plant | open | open | no | no | 0 | reference |
+| Flowers (each kind) | yes | yes | passable | a small plant; a tall flower is two blocks high ([Flowers](FLOWERS.md)) | open | open | no | no | 0 | reference |
 | Potato crop, carrot crop, wheat crop | yes | yes: planted on tilled dirt from a potato, a carrot or wheat seeds | open | open; it shows its growth stage | open | open | no | no | 0 | reference |
 | Water | no | open | passable; the player swims | a fluid with a level ([Water](FLUIDS.md)) | in part | yes | no | no | 0 | reference |
 | Lava | no | open | passable | a fluid with a level ([Lava](FLUIDS.md)) | open | open | no | no | 15 | reference |
