@@ -439,6 +439,8 @@ pub fn eye_position(previous: Vec3, current: Vec3, fraction: f32) -> Vec3 {
 #[cfg(test)]
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
+    use bevy::input::InputPlugin;
+    use bevy::input::mouse::MouseMotion;
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
     use std::time::Duration;
@@ -689,6 +691,110 @@ mod tests {
         );
     }
 
+    // The checks below use single blocks that touch only part of the body,
+    // 0.6 blocks wide and 1.8 tall (game spec, creatures), so that they fail
+    // for a body treated as a single point at the feet.
+
+    /// The only block in the world, with its top face at the ground level.
+    fn lone_block(pos: IVec3) -> bool {
+        pos == IVec3::new(0, GROUND as i32 - 1, 0)
+    }
+
+    /// Spots for the feet where a tenth of a block of the feet is over the
+    /// lone block, on each side and at two corners, and the centre is over
+    /// air.
+    const PARTLY_OVER_THE_BLOCK: [(f32, f32); 6] = [
+        (1.2, 0.5),
+        (-0.2, 0.5),
+        (0.5, 1.2),
+        (0.5, -0.2),
+        (1.2, 1.2),
+        (-0.2, -0.2),
+    ];
+
+    #[test]
+    fn a_block_under_only_part_of_the_feet_holds_the_player_up() {
+        for (x, z) in PARTLY_OVER_THE_BLOCK {
+            let mut body = Body::at(Vec3::new(x, GROUND + 2.0, z), 0.0);
+            run(&mut body, MoveInput::default(), 40, lone_block);
+            assert_eq!(
+                body.feet.y, GROUND,
+                "feet at ({x}, {z}) rest on the block's top face"
+            );
+        }
+    }
+
+    #[test]
+    fn a_fall_at_the_fastest_speed_onto_a_single_block_stops_on_it() {
+        // Starting heights a hundredth of a block apart, so the last tick
+        // before the block ends at every point of the fall's step.
+        for (x, z) in PARTLY_OVER_THE_BLOCK {
+            for step in 0..400 {
+                let start = GROUND + 20.0 + step as f32 / 100.0;
+                let mut body = Body::at(Vec3::new(x, start, z), 0.0);
+                body.vertical_speed = -FASTEST_FALL;
+                run(&mut body, MoveInput::default(), 20, lone_block);
+                assert_eq!(
+                    body.feet.y, GROUND,
+                    "fell from {start} at ({x}, {z}) and stopped on the block's top face"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_block_overlapping_only_the_edge_of_the_body_stops_a_walk() {
+        // Walking right along a lane whose centre is clear; a block on
+        // the ground overlaps a tenth of a block of the body's side.
+        for z in [1.2, -0.2] {
+            let block = |pos: IVec3| pos == IVec3::new(3, GROUND as i32, 0);
+            let solid = |pos: IVec3| ground(pos) || block(pos);
+            let mut body = Body::at(Vec3::new(0.5, GROUND, z), 0.0);
+            run(&mut body, D, 40, solid);
+            assert!(
+                (body.feet.x + HALF_WIDTH - 3.0).abs() < NEAR,
+                "in the lane at z {z} the block stops the right side at its face, reached {}",
+                body.feet.x + HALF_WIDTH
+            );
+        }
+    }
+
+    #[test]
+    fn a_block_at_head_height_only_stops_a_walk() {
+        // Air at foot level, a block one level up, where the upper part of
+        // the body is.
+        let block = |pos: IVec3| pos == IVec3::new(3, GROUND as i32 + 1, 0);
+        let solid = |pos: IVec3| ground(pos) || block(pos);
+        let mut body = Body::at(Vec3::new(0.5, GROUND, 0.5), 0.0);
+        run(&mut body, D, 40, solid);
+        assert!(
+            (body.feet.x + HALF_WIDTH - 3.0).abs() < NEAR,
+            "the block stops the right side at its face, reached {}",
+            body.feet.x + HALF_WIDTH
+        );
+    }
+
+    #[test]
+    fn a_block_above_only_part_of_the_head_stops_a_rise() {
+        let ceiling = GROUND as i32 + 4;
+        let block = |pos: IVec3| pos == IVec3::new(0, ceiling, 0);
+        let solid = |pos: IVec3| ground(pos) || block(pos);
+        for (x, z) in PARTLY_OVER_THE_BLOCK {
+            let mut body = Body::at(Vec3::new(x, GROUND, z), 0.0);
+            body.vertical_speed = 1.0;
+            let mut highest = body.feet.y;
+            for _ in 0..40 {
+                tick(&mut body, MoveInput::default(), solid);
+                highest = highest.max(body.feet.y);
+            }
+            let head = highest + HEIGHT;
+            assert!(
+                head <= ceiling as f32 + CONTACT && head > ceiling as f32 - NEAR,
+                "under ({x}, {z}) the head stopped at {head}, the block's underside is at {ceiling}"
+            );
+        }
+    }
+
     #[test]
     fn the_keyboard_keys_w_a_s_and_d_are_forward_left_back_and_right() {
         for (key, expected) in [
@@ -793,15 +899,28 @@ mod tests {
     /// depends on how long it takes to run.
     const UPDATE_STEP: Duration = Duration::from_millis(75);
 
+    /// A test app in the world whose input state the test sets directly.
     fn app_in_the_world() -> App {
         let mut app = App::new();
+        app.init_resource::<AccumulatedMouseMotion>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<ButtonInput<KeyCode>>();
+        enter_the_world(app)
+    }
+
+    /// A test app in the world that, like the game, gets its input from the
+    /// mouse and keyboard messages the window sends.
+    fn app_in_the_world_with_input_messages() -> App {
+        let mut app = App::new();
+        app.add_plugins(InputPlugin);
+        enter_the_world(app)
+    }
+
+    fn enter_the_world(mut app: App) -> App {
         app.add_plugins((MinimalPlugins, StatesPlugin))
             .insert_resource(TimeUpdateStrategy::ManualDuration(UPDATE_STEP))
             .init_state::<AppState>()
             .init_resource::<ShownWorld>()
-            .init_resource::<AccumulatedMouseMotion>()
-            .init_resource::<ButtonInput<MouseButton>>()
-            .init_resource::<ButtonInput<KeyCode>>()
             .add_plugins(PlayerPlugin);
         app.world_mut().spawn((Window::default(), PrimaryWindow));
         app.update();
@@ -842,6 +961,36 @@ mod tests {
         let cursor = cursor(&mut app);
         assert_eq!(cursor.grab_mode, CursorGrabMode::Locked, "held");
         assert!(!cursor.visible, "hidden");
+    }
+
+    fn player_camera(app: &mut App) -> Transform {
+        let mut cameras = app
+            .world_mut()
+            .query_filtered::<&Transform, With<Camera3d>>();
+        let found: Vec<_> = cameras.iter(app.world()).copied().collect();
+        assert_eq!(found.len(), 1, "one player camera in the world");
+        found[0]
+    }
+
+    #[test]
+    fn moving_the_mouse_right_in_the_world_turns_the_camera_right() {
+        let mut app = app_in_the_world_with_input_messages();
+        let before = player_camera(&mut app);
+        app.world_mut().write_message(MouseMotion {
+            delta: Vec2::new(50.0, 0.0),
+        });
+        app.update();
+        let after = player_camera(&mut app);
+        // The mouse looks around (specification/CONTROLS.md); that moving it
+        // right turns the view right is the turning rule's documented
+        // behaviour (`look`). The camera now faces partly towards where its
+        // right side was.
+        assert!(
+            after.forward().dot(*before.right()) > 0.0,
+            "the camera turned from {} to {}",
+            before.forward(),
+            after.forward()
+        );
     }
 
     /// Whether the window's cursor options were marked changed in the last
