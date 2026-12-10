@@ -438,6 +438,8 @@ pub fn eye_position(previous: Vec3, current: Vec3, fraction: f32) -> Vec3 {
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use bevy::state::app::StatesPlugin;
+    use bevy::time::TimeUpdateStrategy;
+    use std::time::Duration;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -771,13 +773,19 @@ mod tests {
         }
     }
 
+    /// How much game time each update of a test app lets pass, so that no test
+    /// depends on how long it takes to run.
+    const UPDATE_STEP: Duration = Duration::from_millis(75);
+
     fn app_in_the_world() -> App {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(UPDATE_STEP))
             .init_state::<AppState>()
             .init_resource::<ShownWorld>()
             .init_resource::<AccumulatedMouseMotion>()
             .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<ButtonInput<KeyCode>>()
             .add_plugins(PlayerPlugin);
         app.world_mut().spawn((Window::default(), PrimaryWindow));
         app.update();
