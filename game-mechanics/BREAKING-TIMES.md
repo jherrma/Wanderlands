@@ -29,7 +29,7 @@ Time in seconds, with the hand and with the matching tool class of each material
 | Cobblestone | 10, no drop | 1.5 | 0.75 | 0.75 | 0.5 | 0.25 | 0.4 |
 | Coal ore, copper ore, iron ore | 15, no drop | 2.25 | 1.15 | 1.15 | 0.75 | 0.4 | 0.6 |
 | Gold ore, diamond ore | 15, no drop | 7.5, no drop | 3.75, no drop | 3.75, no drop | 0.75 | 0.4 | 0.6 |
-| Stone stairs | open, gives its drop | open | open | open | open | open | open |
+| Stone stairs | 7.5, no drop | 1.15 | 0.6 | 0.45 | 0.4 | 0.2 | 0.3 |
 | Tilled dirt | open, gives its drop | open | open | open | open | open | open |
 | High grass, flowers | open, gives its drop | open | open | open | open | open | open |
 | Potato crop, carrot crop, wheat crop | open, gives its drop when grown | open | open | open | open | open | open |

@@ -139,7 +139,7 @@ What each block kind drops, which tool it needs to drop anything, which tool cla
 | Gold ore | raw gold; the count is open | an iron, gold or diamond pickaxe | pickaxe | 3 | 15, no drop |
 | Diamond ore | diamond; the count is open | an iron, gold or diamond pickaxe | pickaxe | 3 | 15, no drop |
 | Log (every tree type) | itself | nothing | axe | 2 | 3 |
-| Leaves (every tree type) | by chance a sapling of its tree type, or sticks; otherwise nothing ([Trees: leaves and saplings](MISC.md), chances open) | nothing | none | 0.2 | 0.3 |
+| Leaves (every tree type) | with shears only: by chance a sapling of its tree type, or sticks; by hand or any other tool, nothing ([Trees: leaves and saplings](MISC.md), chances open) | nothing | none | 0.2 | 0.3 |
 | Sapling (every tree type) | open: itself, to confirm | nothing | none | 0 | at once |
 | Planks (every tree type) | open: itself, to confirm | nothing | axe | 2 | 3 |
 | Grass | open | nothing | none | 0 | at once |
@@ -151,21 +151,21 @@ What each block kind drops, which tool it needs to drop anything, which tool cla
 | Water, lava | cannot be broken | | | | |
 | Obsidian | itself ([Obsidian](OBSIDIAN.md)) | a diamond pickaxe | pickaxe | 50 | 250.05, no drop |
 | Fire | open | open | open | open | open |
-| Workbench | open: itself, to confirm | nothing | axe | 2.5 | 3.75 |
+| Workbench | itself, always | nothing | axe | 2.5 | 3.75 |
 | Furnace | itself, and every item in its slots | nothing | pickaxe | 3.5 | 5.25 |
 | Torch | itself | nothing | none | 0 | at once |
 | Bed | itself | nothing | none | open | open |
 | Fence | itself | nothing | none | open | open |
 | Fence gate | itself | nothing | none | open | open |
 | Wooden stairs (every tree type) | itself | nothing | open: axe or none (see below) | 2 | 3 |
-| Stone stairs | itself | nothing: the hand and every tool give it | open | open | open |
+| Stone stairs | itself with a pickaxe; nothing otherwise | nothing: the hand and every tool other than a pickaxe give it | pickaxe | 1.5 | 7.5 |
 | Glass block | itself, whatever breaks it | itself | none | 0.3 | 0.45 |
 | Glass pane | itself, whatever breaks it | itself | none | 0.3 | 0.45 |
 
 "Nothing" in the Needs column means the hand gives the drop, and a tool of the faster class only makes it quicker. A tool of another class, the hoe, the scissors and the sword included, works like the hand. A pickaxe too weak for a block breaks it in the time of its own material and gives no drop ([Breaking times](BREAKING-TIMES.md)). "None" in the Faster column means every tool takes the hand time (`specification/ITEMS.md`, Tools).
 
 Open questions:
-- Do planks, the workbench and saplings drop themselves? The goal states call them soft blocks that give their drop by hand, but do not name the drop.
+- Do planks and saplings drop themselves? The goal states call them soft blocks that give their drop by hand, but do not name the drop.
 - What does grass drop, if anything?
 - How many items does each ore drop? The goal states name the item, not the count.
 - How does a player get a leaves block as an item? `specification/ITEMS.md` lists leaves among the block items, but broken leaves give only a sapling or sticks.
