@@ -41,8 +41,9 @@ pub fn interface_text(multiple: f32) -> TextFont {
 
 /// The interface scale that makes the window's scale factor (the display
 /// scaling, such as 1.25 at 125%) a whole number of screen pixels per logical
-/// pixel: the factor rounded to the nearest whole number, and at least 1, so
-/// the interface stays within a third of the size the display scaling asks for.
+/// pixel: the factor rounded to the nearest whole number, and at least 1. At a
+/// display scaling of 100% or more the interface so stays within a third of
+/// the size the scaling asks for.
 pub fn whole_pixel_ui_scale(window_scale_factor: f32) -> f32 {
     if window_scale_factor.is_finite() && window_scale_factor > 0.0 {
         window_scale_factor.round().max(1.0) / window_scale_factor
