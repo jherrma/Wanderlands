@@ -10,16 +10,36 @@
 //! `game-mechanics/BLOCKS.md` (Ids, properties, drops and tools, Blocks:
 //! shapes) and `game-mechanics/BREAKING-TIMES.md`.
 //!
-//! Open in the game spec and so not here: the hardness and breaking times of
-//! both kinds (`game-mechanics/BREAKING-TIMES.md`), which way a gate faces and
-//! opens, and whether a fence joins to a fence gate (issue #93).
+//! Open in the game spec and so not here: which way a gate faces and opens,
+//! and whether a fence joins to a fence gate (issue #93). The recipes are in
+//! `recipes`.
 
 #![allow(
     dead_code,
     reason = "placing, using, breaking, collision and drawing do not read these kinds yet"
 )]
 
-use crate::blocks::Tool;
+use std::time::Duration;
+
+use crate::blocks::{GameMode, Material, Tool, ToolClass};
+
+/// One game tick lasts 0.05 s; breaking times are whole ticks
+/// (`game-mechanics/BREAKING-TIMES.md`).
+const TICK: Duration = Duration::from_millis(50);
+
+/// Both kinds by hand, or with a tool that is not an axe, in ticks: 3 s
+/// (`game-mechanics/BREAKING-TIMES.md`, rows "Fence" and "Fence gate";
+/// hardness 2).
+const HAND_TICKS: u32 = 60;
+
+/// Both kinds with an axe, in ticks, per material in the column order of the
+/// Breaking times table: wood 1.5, stone 0.75, copper 0.6, iron 0.5, gold
+/// 0.25, diamond 0.4 s.
+const AXE_TICKS: [u32; 6] = [30, 15, 12, 10, 5, 8];
+
+/// How long one fence or fence gate burns in the furnace, in ticks: 15 s
+/// (`game-mechanics/FURNACE.md`, Fuel).
+const BURN_TICKS: u32 = 300;
 
 /// The fence's id (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
 pub const FENCE_ID: &str = "wanderlands:fence";
@@ -81,6 +101,42 @@ pub fn fence(id: &str) -> Option<&'static FenceDef> {
 pub fn drops(def: &FenceDef, tool: Option<Tool>) -> (&'static str, u32) {
     let _ = tool;
     (def.drop, 1)
+}
+
+/// How long breaking either kind takes, by hand (`None`) or with a tool. The
+/// axe is faster; a tool of another class works like the hand
+/// (`specification/ITEMS.md`, Tools). In creative mode every block breaks at
+/// once.
+pub fn break_time(_def: &FenceDef, tool: Option<Tool>, mode: GameMode) -> Duration {
+    if mode == GameMode::Creative {
+        return Duration::ZERO;
+    }
+    let ticks = match tool {
+        Some(Tool {
+            class: ToolClass::Axe,
+            material,
+        }) => AXE_TICKS[column(material)],
+        _ => HAND_TICKS,
+    };
+    TICK * ticks
+}
+
+/// How long one item of either kind burns as fuel in the furnace: 15 s
+/// (`specification/BLOCKS.md`, Fence and Fence gate; `game-mechanics/FURNACE.md`).
+pub fn burn_time(_def: &FenceDef) -> Duration {
+    TICK * BURN_TICKS
+}
+
+/// The column of a material in the Breaking times table.
+const fn column(material: Material) -> usize {
+    match material {
+        Material::Wood => 0,
+        Material::Stone => 1,
+        Material::Copper => 2,
+        Material::Iron => 3,
+        Material::Gold => 4,
+        Material::Diamond => 5,
+    }
 }
 
 /// A fence gate's state: open or closed. A placed gate starts closed.
@@ -167,7 +223,7 @@ pub fn joins_at(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::blocks::{BASE_NAMESPACE, Material, ToolClass, is_valid_id};
+    use crate::blocks::{BASE_NAMESPACE, is_valid_id};
     use std::collections::HashMap;
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     #[cfg(target_arch = "wasm32")]
@@ -266,6 +322,63 @@ mod tests {
         // one-block model, so more than a block's height must be cleared.
         assert!(COLLISION_HEIGHT > MODEL_HEIGHT);
         assert!(COLLISION_HEIGHT > 1.0, "higher than one block");
+    }
+
+    #[test]
+    fn both_take_3_seconds_by_hand_and_with_tools_that_are_not_axes() {
+        // game-mechanics/BREAKING-TIMES.md, rows "Fence" and "Fence gate".
+        for def in FENCES {
+            assert_eq!(
+                break_time(def, None, GameMode::Survival),
+                Duration::from_secs(3)
+            );
+            for class in CLASSES.into_iter().filter(|&c| c != ToolClass::Axe) {
+                for material in MATERIALS {
+                    let tool = Some(Tool { class, material });
+                    assert_eq!(
+                        break_time(def, tool, GameMode::Survival),
+                        Duration::from_secs(3),
+                        "{tool:?} on {}",
+                        def.id
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_axe_breaks_both_faster_in_the_times_of_the_table() {
+        // game-mechanics/BREAKING-TIMES.md, rows "Fence" and "Fence gate".
+        let expected = [1500, 750, 600, 500, 250, 400];
+        for def in FENCES {
+            for (material, millis) in MATERIALS.into_iter().zip(expected) {
+                let axe = Some(Tool {
+                    class: ToolClass::Axe,
+                    material,
+                });
+                assert_eq!(
+                    break_time(def, axe, GameMode::Survival),
+                    Duration::from_millis(millis),
+                    "{material:?} axe on {}",
+                    def.id
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn creative_mode_breaks_both_at_once() {
+        for def in FENCES {
+            assert_eq!(break_time(def, None, GameMode::Creative), Duration::ZERO);
+        }
+    }
+
+    #[test]
+    fn both_burn_for_15_seconds() {
+        // game-mechanics/FURNACE.md, Fuel.
+        for def in FENCES {
+            assert_eq!(burn_time(def), Duration::from_secs(15), "{}", def.id);
+        }
     }
 
     #[test]

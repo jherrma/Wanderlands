@@ -103,9 +103,9 @@ pub const BLOCKS: &[BlockDef] = &[
         light: 0,
         drop: "wanderlands:dirt",
         faster_with: ToolClass::Shovel,
-        // 0.75 s; shovel 0.4, 0.2, 0.2, 0.15, 0.1, 0.1 s.
+        // 0.75 s; shovel 0.4, 0.2, 0.15, 0.15, 0.1, 0.1 s.
         hand_ticks: 15,
-        tool_ticks: [8, 4, 4, 3, 2, 2],
+        tool_ticks: [8, 4, 3, 3, 2, 2],
     },
     BlockDef {
         id: "wanderlands:grass_block",
@@ -116,9 +116,9 @@ pub const BLOCKS: &[BlockDef] = &[
         light: 0,
         drop: "wanderlands:dirt",
         faster_with: ToolClass::Shovel,
-        // 0.9 s; shovel 0.45, 0.25, 0.25, 0.15, 0.1, 0.15 s.
+        // 0.9 s; shovel 0.45, 0.25, 0.2, 0.15, 0.1, 0.15 s.
         hand_ticks: 18,
-        tool_ticks: [9, 5, 5, 3, 2, 3],
+        tool_ticks: [9, 5, 4, 3, 2, 3],
     },
     // Sand and gravel (issue #131). How they fall is not part of this table.
     BlockDef {
@@ -129,9 +129,9 @@ pub const BLOCKS: &[BlockDef] = &[
         light: 0,
         drop: "wanderlands:sand",
         faster_with: ToolClass::Shovel,
-        // 0.75 s; shovel 0.4, 0.2, 0.2, 0.15, 0.1, 0.1 s.
+        // 0.75 s; shovel 0.4, 0.2, 0.15, 0.15, 0.1, 0.1 s.
         hand_ticks: 15,
-        tool_ticks: [8, 4, 4, 3, 2, 2],
+        tool_ticks: [8, 4, 3, 3, 2, 2],
     },
     BlockDef {
         id: "wanderlands:gravel",
@@ -141,9 +141,9 @@ pub const BLOCKS: &[BlockDef] = &[
         light: 0,
         drop: "wanderlands:gravel",
         faster_with: ToolClass::Shovel,
-        // 0.9 s; shovel 0.45, 0.25, 0.25, 0.15, 0.1, 0.15 s.
+        // 0.9 s; shovel 0.45, 0.25, 0.2, 0.15, 0.1, 0.15 s.
         hand_ticks: 18,
-        tool_ticks: [9, 5, 5, 3, 2, 3],
+        tool_ticks: [9, 5, 4, 3, 2, 3],
     },
 ];
 
@@ -294,7 +294,7 @@ mod tests {
         // game-mechanics/BREAKING-TIMES.md, row "Dirt, sand".
         let dirt = def(DIRT);
         assert_eq!(break_time(dirt, None, GameMode::Survival), ms(750));
-        let expected = [400, 200, 200, 150, 100, 100];
+        let expected = [400, 200, 150, 150, 100, 100];
         for (material, millis) in MATERIALS.into_iter().zip(expected) {
             assert_eq!(
                 break_time(dirt, shovel(material), GameMode::Survival),
@@ -309,7 +309,7 @@ mod tests {
         // game-mechanics/BREAKING-TIMES.md, row "Grass block, gravel".
         let grass = def(GRASS_BLOCK);
         assert_eq!(break_time(grass, None, GameMode::Survival), ms(900));
-        let expected = [450, 250, 250, 150, 100, 150];
+        let expected = [450, 250, 200, 150, 100, 150];
         for (material, millis) in MATERIALS.into_iter().zip(expected) {
             assert_eq!(
                 break_time(grass, shovel(material), GameMode::Survival),
@@ -400,7 +400,7 @@ mod tests {
         // game-mechanics/BREAKING-TIMES.md, row "Dirt, sand".
         let sand = def(SAND);
         assert_eq!(break_time(sand, None, GameMode::Survival), ms(750));
-        let expected = [400, 200, 200, 150, 100, 100];
+        let expected = [400, 200, 150, 150, 100, 100];
         for (material, millis) in MATERIALS.into_iter().zip(expected) {
             assert_eq!(
                 break_time(sand, shovel(material), GameMode::Survival),
@@ -415,7 +415,7 @@ mod tests {
         // game-mechanics/BREAKING-TIMES.md, row "Grass block, gravel".
         let gravel = def(GRAVEL);
         assert_eq!(break_time(gravel, None, GameMode::Survival), ms(900));
-        let expected = [450, 250, 250, 150, 100, 150];
+        let expected = [450, 250, 200, 150, 100, 150];
         for (material, millis) in MATERIALS.into_iter().zip(expected) {
             assert_eq!(
                 break_time(gravel, shovel(material), GameMode::Survival),

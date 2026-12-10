@@ -20,6 +20,7 @@ mod menu;
 mod plants;
 mod player;
 mod pointing;
+mod recipes;
 mod sapling;
 mod stairs;
 mod stone;
