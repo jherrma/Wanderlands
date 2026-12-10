@@ -68,3 +68,109 @@ fn only_the_latin_set_is_added() {
         );
     }
 }
+
+fn root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+}
+
+fn read(name: &str) -> String {
+    fs::read_to_string(root().join(name)).unwrap_or_default()
+}
+
+/// The paths under `assets/fonts/` a document names, for example
+/// `assets/fonts/ark-pixel-12px/<file>.otf` or the folder `assets/fonts/ark-pixel-12px/`.
+/// A pattern with a placeholder (`assets/fonts/<name>/<file>.ttf`) names nothing.
+fn named_paths(text: &str) -> Vec<String> {
+    const PREFIX: &str = "assets/fonts/";
+    text.match_indices(PREFIX)
+        .map(|(start, _)| {
+            text[start..]
+                .split(|c: char| !(c.is_ascii_alphanumeric() || "-_./<>".contains(c)))
+                .next()
+                .unwrap_or_default()
+                .trim_end_matches('.')
+                .to_string()
+        })
+        .filter(|path| !path.contains('<'))
+        .collect()
+}
+
+/// The font files a document names in full. A folder alone is not a named file.
+fn named_font_paths(text: &str) -> Vec<String> {
+    named_paths(text)
+        .into_iter()
+        .filter(|path| {
+            Path::new(path)
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .is_some_and(|ext| FONT_EXTENSIONS.contains(&ext.to_lowercase().as_str()))
+        })
+        .collect()
+}
+
+/// The font folders a document names, each with its trailing `/`.
+fn named_font_folders(text: &str) -> Vec<String> {
+    named_paths(text)
+        .into_iter()
+        .filter(|path| path.ends_with('/'))
+        .collect()
+}
+
+#[test]
+fn every_font_is_named_in_the_attribution_by_its_path() {
+    let attribution = read("ATTRIBUTION.md");
+    let named = named_font_paths(&attribution);
+    for font in fonts() {
+        let relative = font
+            .strip_prefix(root())
+            .unwrap_or(&font)
+            .to_string_lossy()
+            .replace(std::path::MAIN_SEPARATOR, "/");
+        assert!(
+            named.contains(&relative),
+            "{relative} has no line naming its path in ATTRIBUTION.md (AGENTS.md rule 21)"
+        );
+    }
+}
+
+#[test]
+fn the_font_files_the_documents_name_exist() {
+    let mut count = 0;
+    for document in ["TOOLS.md", "WORK.md", "ATTRIBUTION.md"] {
+        for path in named_font_paths(&read(document)) {
+            count += 1;
+            assert!(
+                root().join(&path).is_file(),
+                "{document} names {path}, which is not in the repository"
+            );
+        }
+    }
+    assert!(count > 0, "the documents name the interface font's file");
+}
+
+#[test]
+fn the_work_list_names_the_folder_of_every_font() {
+    let folders = named_font_folders(&read("WORK.md"));
+    assert!(
+        !folders.is_empty(),
+        "WORK.md names the interface font's folder"
+    );
+    for font in fonts() {
+        let relative = font
+            .parent()
+            .and_then(|dir| dir.strip_prefix(root()).ok())
+            .map(|dir| {
+                format!(
+                    "{}/",
+                    dir.to_string_lossy()
+                        .replace(std::path::MAIN_SEPARATOR, "/")
+                )
+            })
+            .unwrap_or_default();
+        assert!(
+            folders.contains(&relative),
+            "{relative} holds {} but WORK.md does not name that folder",
+            font.display()
+        );
+    }
+}
