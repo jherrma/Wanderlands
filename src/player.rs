@@ -21,6 +21,15 @@
 //! turning never stops at the edge of the screen. A browser can end the hold
 //! on its own (Escape, another tab), so a click asks for it again.
 //!
+//! One movement of the mouse turns the view equally far on every platform
+//! (`specification/PLATFORMS.md`, issue #307): the view turns by the mouse's
+//! own movement, in the counts the mouse reports, before the system's pointer
+//! acceleration. Windows and Linux report the movement that way. macOS reports
+//! the accelerated pointer, so from macOS 14 on the mouse's own counts come from
+//! the system's game-controller mouse (`mac_mouse`). A browser is asked for the
+//! movement without acceleration while it holds the pointer; one that cannot do
+//! that reports the pointer's movement.
+//!
 //! The same input gives the same movement on every platform
 //! (`specification/PLATFORMS.md`): a tick uses only addition, subtraction,
 //! multiplication, division, square root, rounding, comparison and the next
@@ -39,6 +48,9 @@ use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 use crate::AppState;
 use crate::world::ShownWorld;
 
+#[cfg(target_os = "macos")]
+mod mac_mouse;
+
 /// Game ticks per second (one tick is 0.05 s).
 pub const TICKS_PER_SECOND: f64 = 20.0;
 /// The player's width across the ground, in both directions, in blocks.
@@ -53,10 +65,10 @@ pub const WALK_SPEED: f32 = 4.317;
 pub const GRAVITY: f32 = 0.08;
 /// The fastest fall, in blocks per tick (78.4 blocks per second).
 pub const FASTEST_FALL: f32 = 3.92;
-/// How far the view turns for each pixel the mouse moves, in radians. The
+/// How far the view turns for each count the mouse reports, in radians. The
 /// spec leaves the look speed open (`specification/CONTROLS.md`, open
 /// questions); this is our own pick until the settings offer one.
-pub const MOUSE_TURN_PER_PIXEL: f32 = 0.003;
+pub const MOUSE_TURN_PER_COUNT: f32 = 0.003;
 
 /// Half the width: the distance from the centre of the feet to each side.
 const HALF_WIDTH: f32 = WIDTH / 2.0;
@@ -76,6 +88,7 @@ impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(Time::<Fixed>::from_hz(TICKS_PER_SECOND))
             .init_resource::<PointerHeld>()
+            .init_resource::<MouseCounts>()
             .add_systems(OnEnter(AppState::InGame), (spawn_player, hold_cursor))
             .add_systems(OnExit(AppState::InGame), release_cursor)
             .add_systems(FixedUpdate, move_player.run_if(in_state(AppState::InGame)))
@@ -162,9 +175,17 @@ impl Default for PointerHeld {
     }
 }
 
-/// The player's plugins for this build: [`PlayerPlugin`], and on the web
-/// [`BrowserPointerPlugin`] with it. The game adds this one, and so does the
-/// test of the web reader, so both register the same thing.
+/// The mouse's own movement in this frame, in counts, where the window's
+/// mouse movement is the accelerated pointer instead (macOS 14 and later, with
+/// a mouse connected). `None` where the window's mouse movement is already the
+/// mouse's own.
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Default)]
+pub struct MouseCounts(pub Option<Vec2>);
+
+/// The player's plugins for this build: [`PlayerPlugin`], on the web
+/// [`BrowserPointerPlugin`] with it, and on macOS the reader of the mouse's
+/// own movement. The game adds this one, and so does the test of the web
+/// reader, so both register the same thing.
 pub struct PlayerPlugins;
 
 impl PluginGroup for PlayerPlugins {
@@ -172,6 +193,8 @@ impl PluginGroup for PlayerPlugins {
         let group = PluginGroupBuilder::start::<Self>().add(PlayerPlugin);
         #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
         let group = group.add(BrowserPointerPlugin);
+        #[cfg(target_os = "macos")]
+        let group = group.add(mac_mouse::MacMousePlugin);
         group
     }
 }
@@ -190,26 +213,73 @@ impl Plugin for BrowserPointerPlugin {
 
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 fn read_browser_pointer_hold(mut held: ResMut<PointerHeld>) {
-    let now = web_sys::window()
+    let holder = web_sys::window()
         .and_then(|window| window.document())
-        .is_some_and(|document| document.pointer_lock_element().is_some());
-    held.set_if_neq(PointerHeld(now));
+        .and_then(|document| document.pointer_lock_element());
+    if held.set_if_neq(PointerHeld(holder.is_some()))
+        && let Some(holder) = holder
+    {
+        ask_for_unaccelerated_movement(&holder);
+    }
+}
+
+/// Asks the browser, which has just begun to hold the pointer, to report the
+/// mouse's own movement from now on, without the system's pointer
+/// acceleration. A browser that cannot do that keeps the hold as it is and
+/// reports the pointer's movement.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+fn ask_for_unaccelerated_movement(holder: &web_sys::Element) {
+    use web_sys::js_sys::{Function, Object, Reflect};
+    use web_sys::wasm_bindgen::closure::Closure;
+    use web_sys::wasm_bindgen::{JsCast, JsValue};
+
+    // `requestPointerLock` with options, which the browser bindings do not
+    // offer. Asked again on the holding element, it changes the hold's options.
+    let options = Object::new();
+    let request = Reflect::get(holder, &JsValue::from_str("requestPointerLock"))
+        .ok()
+        .and_then(|request| request.dyn_into::<Function>().ok());
+    let Some(request) = request else { return };
+    if Reflect::set(
+        &options,
+        &JsValue::from_str("unadjustedMovement"),
+        &JsValue::TRUE,
+    )
+    .is_err()
+    {
+        return;
+    }
+    let Ok(answer) = request.call1(holder, &options) else {
+        return;
+    };
+    // A browser that refuses rejects the promise it returned. Handling the
+    // rejection keeps it out of the console as an error.
+    let catch = Reflect::get(&answer, &JsValue::from_str("catch"))
+        .ok()
+        .and_then(|catch| catch.dyn_into::<Function>().ok());
+    if let Some(catch) = catch {
+        let _ = catch.call1(&answer, &Closure::once_into_js(|_: JsValue| {}));
+    }
 }
 
 /// Turns the view by the mouse movement of the frame while the pointer is
-/// held. Not in the frame in which the hold begins: the movement of a frame is
-/// summed, and the part of it made before the browser began the hold was made
-/// with the free pointer.
+/// held: the mouse's own counts where they are read apart from the window
+/// ([`MouseCounts`]), otherwise the window's mouse movement. Not in the frame
+/// in which the hold begins: the movement of a frame is summed, and the part
+/// of it made before the browser began the hold was made with the free
+/// pointer.
 fn look_around(
     motion: Res<AccumulatedMouseMotion>,
+    counts: Res<MouseCounts>,
     held: Res<PointerHeld>,
     mut players: Query<&mut Body>,
 ) {
-    if !held.0 || held.is_changed() || motion.delta == Vec2::ZERO {
+    let delta = counts.0.unwrap_or(motion.delta);
+    if !held.0 || held.is_changed() || delta == Vec2::ZERO {
         return;
     }
     for mut body in &mut players {
-        look(&mut body, motion.delta);
+        look(&mut body, delta);
     }
 }
 
@@ -232,8 +302,8 @@ fn camera_transform(body: &Body, previous: Vec3, fraction: f32) -> Transform {
 /// right and up looks up (screen coordinates grow to the right and down).
 /// Looking up and down stops at straight up and straight down.
 pub fn look(body: &mut Body, delta: Vec2) {
-    body.yaw = (body.yaw - delta.x * MOUSE_TURN_PER_PIXEL) % TAU;
-    body.pitch = (body.pitch - delta.y * MOUSE_TURN_PER_PIXEL).clamp(-FRAC_PI_2, FRAC_PI_2);
+    body.yaw = (body.yaw - delta.x * MOUSE_TURN_PER_COUNT) % TAU;
+    body.pitch = (body.pitch - delta.y * MOUSE_TURN_PER_COUNT).clamp(-FRAC_PI_2, FRAC_PI_2);
 }
 
 /// The movement keys held during one tick.
@@ -1068,6 +1138,27 @@ mod tests {
             .resource_mut::<AccumulatedMouseMotion>()
             .delta = delta;
         app.update();
+    }
+
+    #[test]
+    fn where_the_mouses_own_movement_is_read_apart_the_view_turns_by_it() {
+        let mut app = app_in_the_world();
+        let mut expected = player_body(&mut app);
+        let counts = Vec2::new(40.0, -10.0);
+        // As on macOS: the window reports the pointer, which the system's
+        // acceleration moved further than the mouse's own counts.
+        app.insert_resource(MouseCounts(Some(counts)));
+        move_the_mouse(&mut app, counts * 3.0);
+        // One movement turns the view equally far on every platform
+        // (specification/PLATFORMS.md, issue #307): by the mouse's own counts,
+        // through the turning rule (`look`).
+        look(&mut expected, counts);
+        let after = player_body(&mut app);
+        assert_eq!(
+            (after.yaw, after.pitch),
+            (expected.yaw, expected.pitch),
+            "the view turned by the mouse's own counts, not by the pointer's movement"
+        );
     }
 
     #[test]
