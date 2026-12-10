@@ -139,7 +139,7 @@ What each block kind drops, which tool it needs to drop anything, which tool cla
 | Gold ore | raw gold; the count is open | an iron, gold or diamond pickaxe | pickaxe | 3 | 15, no drop |
 | Diamond ore | diamond; the count is open | an iron, gold or diamond pickaxe | pickaxe | 3 | 15, no drop |
 | Log (every tree type) | itself | nothing | axe | 2 | 3 |
-| Leaves (every tree type) | with shears only: by chance a sapling of its tree type, sticks, both or nothing; by hand or any other tool, nothing ([Trees: leaves and saplings](MISC.md)) | shears for the drop; no tool for the time: every breaker takes the hand time | none | 0.2 | 0.3 |
+| Leaves (every tree type) | with the scissors only: by chance a sapling of its tree type, sticks, both or nothing; by hand or any other tool, nothing ([Trees: leaves and saplings](MISC.md)) | the scissors for the drop; no tool for the time: every breaker takes the hand time | none | 0.2 | 0.3 |
 | Sapling (every tree type) | open: itself, to confirm | nothing | none | 0 | at once |
 | Planks (every tree type) | open: itself, to confirm | nothing | axe | 2 | 3 |
 | Grass | open | nothing | none | 0 | at once |
