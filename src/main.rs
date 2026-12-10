@@ -16,6 +16,7 @@ mod menu;
 mod player;
 mod stone;
 mod wood;
+mod workbench;
 mod world;
 
 use bevy::prelude::*;
