@@ -13,6 +13,7 @@ mod crosshair;
 mod fonts;
 mod leaves;
 mod menu;
+mod plants;
 mod player;
 mod stone;
 mod wood;
