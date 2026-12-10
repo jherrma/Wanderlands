@@ -15,6 +15,7 @@ mod fence;
 mod fonts;
 mod leaves;
 mod menu;
+mod plants;
 mod player;
 mod stairs;
 mod stone;
