@@ -44,6 +44,7 @@ Block, item and world textures (lane TEX).
 | `assets/textures/blocks/furnace.png` | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-10: a 16 by 16 pixel furnace face (the faces without the opening) made with MaterialCraft (`materialcraft-cli`, TOOLS.md) from our own graph `assets-src/textures/blocks/furnace.mcraft` (one pixel processor, no library nodes or bundled presets), built by `scripts/make_furnace_textures.py`. |
 | `assets/textures/blocks/furnace_front.png` | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-10: a 16 by 16 pixel cold furnace front face made with MaterialCraft (`materialcraft-cli`, TOOLS.md) from our own graph `assets-src/textures/blocks/furnace_front.mcraft` (one pixel processor, no library nodes or bundled presets), built by `scripts/make_furnace_textures.py`. |
 | `assets/textures/blocks/furnace_front_lit.png` | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-10: a 16 by 16 pixel burning furnace front face made with MaterialCraft (`materialcraft-cli`, TOOLS.md) from our own graph `assets-src/textures/blocks/furnace_front_lit.mcraft` (one pixel processor, no library nodes or bundled presets), built by `scripts/make_furnace_textures.py`. |
+| `assets/textures/mobs/placeholder_cube/skin.png` | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-10: a 16 by 16 pixel texture for the placeholder creature (a plain box), written pixel by pixel by `scripts/make_placeholder_creature_texture.py` with the Python standard library only. |
 
 ### From others
 

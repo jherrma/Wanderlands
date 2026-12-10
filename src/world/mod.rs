@@ -12,23 +12,45 @@ pub mod simulation;
 
 use bevy::prelude::*;
 
+use crate::app_state::AppState;
+use crate::creatures::creature;
+use crate::creatures::kinds::PLACEHOLDER_CUBE;
 use crate::hud::block_highlight::BlockHighlightPlugin;
 use crate::player::GroundPlugin;
 use crate::render::flat_world::FlatWorldPlugin;
 use flat::ShownWorld;
 
+/// Where the test creature stands, from the player's start: a few blocks
+/// ahead of the player, who first looks along -Z. Placeholder: no spec says
+/// where creatures appear in the test world; 3 blocks puts it in view and
+/// within the reach for hitting once the player looks down at it.
+const TEST_CREATURE_FROM_START: Vec3 = Vec3::new(0.0, 0.0, -3.0);
+
 /// The shown test world, and the systems of other areas that read it: the
-/// player stands in it, the highlight is drawn in it and its blocks are drawn.
+/// player stands in it, the highlight is drawn in it, its blocks are drawn
+/// and one placeholder creature stands on it.
 pub struct WorldPlugin;
 
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<ShownWorld>().add_plugins((
-            FlatWorldPlugin::<ShownWorld>::default(),
-            BlockHighlightPlugin::<ShownWorld>::default(),
-            GroundPlugin::<ShownWorld>::default(),
-        ));
+        app.init_resource::<ShownWorld>()
+            .add_plugins((
+                FlatWorldPlugin::<ShownWorld>::default(),
+                BlockHighlightPlugin::<ShownWorld>::default(),
+                GroundPlugin::<ShownWorld>::default(),
+            ))
+            .add_systems(OnEnter(AppState::InGame), spawn_test_creature);
     }
+}
+
+/// Puts one placeholder creature on the shown world, a few blocks from where
+/// the player starts. It goes when the player leaves the world.
+fn spawn_test_creature(mut commands: Commands, shown: Res<ShownWorld>) {
+    let feet = shown.start_feet() + TEST_CREATURE_FROM_START;
+    commands.spawn((
+        DespawnOnExit(AppState::InGame),
+        creature(&PLACEHOLDER_CUBE, feet),
+    ));
 }
 
 #[cfg(test)]
@@ -43,7 +65,8 @@ mod tests {
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use super::*;
-    use crate::app_state::AppState;
+    use crate::creatures::Creature;
+    use crate::creatures::body::CreatureBody;
     use crate::player::PlayerPlugin;
     use crate::player::movement::Body;
 
@@ -87,5 +110,39 @@ mod tests {
             start,
             "the blocks hold the player up"
         );
+    }
+
+    #[test]
+    fn one_creature_stands_on_the_shown_world_a_few_blocks_from_the_start() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_state::<AppState>()
+            .init_resource::<ShownWorld>()
+            .add_systems(OnEnter(AppState::InGame), spawn_test_creature);
+        app.update();
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::InGame);
+        app.update();
+        let mut creatures = app
+            .world_mut()
+            .query_filtered::<&CreatureBody, With<Creature>>();
+        let found: Vec<CreatureBody> = creatures.iter(app.world()).copied().collect();
+        assert_eq!(found.len(), 1, "exactly one creature");
+        let shown = ShownWorld::default();
+        let start = shown.start_feet();
+        let feet = found[0].feet;
+        assert_eq!(feet.y, start.y, "it stands on the surface, like the player");
+        let apart = Vec2::new(feet.x - start.x, feet.z - start.z).length();
+        assert!(
+            (2.0..=5.0).contains(&apart),
+            "a few blocks from the start (no spec sets how far), got {apart}"
+        );
+        let below = IVec3::new(
+            feet.x.floor() as i32,
+            feet.y as i32 - 1,
+            feet.z.floor() as i32,
+        );
+        assert!(shown.is_solid(below), "a block is under its feet");
     }
 }

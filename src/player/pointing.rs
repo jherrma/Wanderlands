@@ -17,12 +17,13 @@
 
 #![allow(
     dead_code,
-    reason = "breaking, placing, hitting and the highlight read what is pointed at; they are not written yet, nor are water and creatures"
+    reason = "breaking and placing read what is pointed at; they are not written yet, nor is water"
 )]
 
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
+use crate::creatures::body::{CreatureBody, CreatureBox};
 use crate::modes::GameMode;
 use crate::player::ground::Ground;
 use crate::player::movement::{Body, EYE_HEIGHT};
@@ -65,13 +66,6 @@ pub enum Sight {
     Water,
     /// A block that can be pointed at; it stops the line.
     Block,
-}
-
-/// The box a creature fills, from its lowest corner to its highest.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct CreatureBox {
-    pub min: Vec3,
-    pub max: Vec3,
 }
 
 /// What the player points at.
@@ -210,12 +204,13 @@ impl Plugin for PointingPlugin {
     }
 }
 
-/// Points from the player's eyes along their view. The game has no game mode
-/// to switch yet and no creatures, so this is survival mode with no
-/// creatures; the shown world has no water.
+/// Points from the player's eyes along their view, at the blocks of the
+/// world and at every creature. The game has no game mode to switch yet, so
+/// this is survival mode; the shown world has no water.
 pub(super) fn update_pointed<G: Ground>(
     shown: Res<G>,
     players: Query<&Body>,
+    creatures: Query<(Entity, &CreatureBody)>,
     mut pointed: ResMut<PointedAt>,
 ) {
     let Some(body) = players.iter().next() else {
@@ -236,7 +231,9 @@ pub(super) fn update_pointed<G: Ground>(
         direction,
         GameMode::Survival,
         sight,
-        std::iter::empty::<(Entity, CreatureBox)>(),
+        creatures
+            .iter()
+            .map(|(creature, body)| (creature, body.creature_box())),
     );
 }
 

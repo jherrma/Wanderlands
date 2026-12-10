@@ -1,18 +1,21 @@
 //! The block highlight: the block the player points at gets a small black
 //! border, drawn only on the faces of the block that the player can see
 //! (`specification/CONTROLS.md`, Block highlight and crosshair; issue #44).
-//! No border is drawn when no block is pointed at.
+//! A creature the player points at gets the same border around its box
+//! (`specification/MOBS.md`, Pointing at a creature; issue #46). No border is
+//! drawn when nothing is pointed at.
 //!
-//! Which block is pointed at comes from the shared pointing result,
-//! [`PointedAt`] in `src/pointing.rs`. The reach for blocks is the one used
-//! there (`game-mechanics/PLAYER.md`, Reach); this module has no reach of its
-//! own.
+//! What is pointed at comes from the shared pointing result, [`PointedAt`] in
+//! `src/player/pointing.rs`. The reach for blocks and the reach for hitting
+//! are the ones used there (`game-mechanics/PLAYER.md`, Reach); this module
+//! has no reach of its own.
 
 use std::marker::PhantomData;
 
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
+use crate::creatures::body::{CreatureBody, CreatureBox};
 use crate::faces::FACES;
 use crate::player::ground::Ground;
 use crate::player::movement::Body;
@@ -50,10 +53,22 @@ fn draw_highlight<G: Ground>(
     pointed: Res<PointedAt>,
     shown: Res<G>,
     players: Query<&Transform, With<Body>>,
+    creatures: Query<&CreatureBody>,
     mut gizmos: Gizmos,
 ) {
+    let creature_box = |creature: &Entity| {
+        creatures
+            .get(*creature)
+            .ok()
+            .map(|body| body.creature_box())
+    };
     for transform in &players {
-        let lines = highlight_lines(&pointed.0, transform.translation, |pos| shown.is_solid(pos));
+        let lines = highlight_lines(
+            &pointed.0,
+            transform.translation,
+            |pos| shown.is_solid(pos),
+            creature_box,
+        );
         for (start, end) in lines {
             gizmos.line(start, end, BORDER_COLOUR);
         }
@@ -61,15 +76,21 @@ fn draw_highlight<G: Ground>(
 }
 
 /// The border lines to draw for what the player points at, seen from `eye`:
-/// the border of the block if a block is pointed at, otherwise none.
+/// the border of the block or of the creature's box, or none when nothing is
+/// pointed at. `creature_box` gives the box of a creature, or `None` for a
+/// creature that is no longer there.
 fn highlight_lines<T>(
     pointed: &Pointed<T>,
     eye: Vec3,
     solid: impl Fn(IVec3) -> bool,
+    creature_box: impl Fn(&T) -> Option<CreatureBox>,
 ) -> Vec<(Vec3, Vec3)> {
     match pointed {
         Pointed::Block(block) => border_lines(*block, eye, solid),
-        Pointed::Nothing | Pointed::Creature(_) => Vec::new(),
+        Pointed::Creature(creature) => creature_box(creature)
+            .map(|area| creature_border_lines(area, eye))
+            .unwrap_or_default(),
+        Pointed::Nothing => Vec::new(),
     }
 }
 
@@ -77,12 +98,34 @@ fn highlight_lines<T>(
 /// the edges of the faces of the block they can see, each just outside the
 /// block.
 pub fn border_lines(block: IVec3, eye: Vec3, solid: impl Fn(IVec3) -> bool) -> Vec<(Vec3, Vec3)> {
-    let centre = block.as_vec3() + Vec3::splat(0.5);
-    let outside = |corner: IVec3| {
-        let corner = corner.as_vec3();
-        corner + (corner - centre).signum() * BORDER_GAP
-    };
-    border_edges(block, eye, &solid)
+    let (min, max) = block_corners(block);
+    outline(min, max, eye, |face| !solid(block + face))
+}
+
+/// The lines of the border of a creature's box for a player whose eyes are
+/// at `eye`: the edges of the faces of the box they can see, each just
+/// outside the box. No block covers a face of a creature's box.
+pub fn creature_border_lines(area: CreatureBox, eye: Vec3) -> Vec<(Vec3, Vec3)> {
+    outline(area.min, area.max, eye, |_| true)
+}
+
+/// The lowest and the highest corner of `block`.
+fn block_corners(block: IVec3) -> (Vec3, Vec3) {
+    let min = block.as_vec3();
+    (min, min + Vec3::ONE)
+}
+
+/// The edges of the seen faces of the box from `min` to `max`, each moved
+/// just outside the box.
+fn outline(
+    min: Vec3,
+    max: Vec3,
+    eye: Vec3,
+    uncovered: impl Fn(IVec3) -> bool,
+) -> Vec<(Vec3, Vec3)> {
+    let centre = (min + max) / 2.0;
+    let outside = |corner: Vec3| corner + (corner - centre).signum() * BORDER_GAP;
+    seen_edges(min, max, eye, uncovered)
         .into_iter()
         .map(|(start, end)| (outside(start), outside(end)))
         .collect()
@@ -97,25 +140,57 @@ pub fn face_is_visible(
     eye: Vec3,
     solid: impl Fn(IVec3) -> bool,
 ) -> bool {
-    let towards_eye = if face.x + face.y + face.z > 0 {
-        // The face is the block's far side along its axis.
-        (eye - (block + face).as_vec3()).dot(face.as_vec3()) > 0.0
+    let (min, max) = block_corners(block);
+    face_is_seen(min, max, face, eye, |face| !solid(block + face))
+}
+
+/// Whether the player at `eye` can see the face that looks along `face` of
+/// the box from `min` to `max`: the eye is on the outer side of the face,
+/// and `uncovered` says nothing covers it.
+fn face_is_seen(
+    min: Vec3,
+    max: Vec3,
+    face: IVec3,
+    eye: Vec3,
+    uncovered: impl Fn(IVec3) -> bool,
+) -> bool {
+    // The face is the box's far side along its axis, or its near side.
+    let plane = if face.x + face.y + face.z > 0 {
+        max
     } else {
-        (eye - block.as_vec3()).dot(face.as_vec3()) > 0.0
+        min
     };
-    towards_eye && !solid(block + face)
+    let towards_eye = (eye - plane).dot(face.as_vec3()) > 0.0;
+    towards_eye && uncovered(face)
 }
 
 /// The edges of the faces of `block` that the player at `eye` can see, by
 /// block corners. An edge shared by two seen faces appears once.
 pub fn border_edges(block: IVec3, eye: Vec3, solid: impl Fn(IVec3) -> bool) -> Vec<(IVec3, IVec3)> {
-    let mut edges: Vec<(IVec3, IVec3)> = Vec::new();
+    let (min, max) = block_corners(block);
+    seen_edges(min, max, eye, |face| !solid(block + face))
+        .into_iter()
+        .map(|(start, end)| (start.as_ivec3(), end.as_ivec3()))
+        .collect()
+}
+
+/// The edges of the faces of the box from `min` to `max` that the player at
+/// `eye` can see. An edge shared by two seen faces appears once.
+fn seen_edges(
+    min: Vec3,
+    max: Vec3,
+    eye: Vec3,
+    uncovered: impl Fn(IVec3) -> bool,
+) -> Vec<(Vec3, Vec3)> {
+    let size = max - min;
+    let corner = |unit: IVec3| min + unit.as_vec3() * size;
+    let mut edges: Vec<(Vec3, Vec3)> = Vec::new();
     for face in FACES {
-        if !face_is_visible(block, face, eye, &solid) {
+        if !face_is_seen(min, max, face, eye, &uncovered) {
             continue;
         }
-        for edge in face_corners_edges(face) {
-            let edge = (block + edge.0, block + edge.1);
+        for (start, end) in face_corners_edges(face) {
+            let edge = (corner(start), corner(end));
             if !edges.contains(&edge) {
                 edges.push(edge);
             }
@@ -152,6 +227,8 @@ fn face_corners_edges(face: IVec3) -> [(IVec3, IVec3); 4] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::modes::GameMode;
+    use crate::player::pointing::{Sight, point};
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -210,30 +287,116 @@ mod tests {
         edges
     }
 
-    #[test]
-    fn nothing_is_drawn_when_nothing_is_pointed_at() {
-        let eye = Vec3::new(0.5, 2.62, 0.5);
-        assert!(highlight_lines(&Pointed::<u32>::Nothing, eye, ground).is_empty());
+    /// No creature is there.
+    fn no_creature(_: &u32) -> Option<CreatureBox> {
+        None
+    }
+
+    /// A creature's box east of `eye`, level with it, its near face
+    /// `distance` blocks away.
+    fn creature_east_of(eye: Vec3, distance: f32) -> CreatureBox {
+        CreatureBox {
+            min: eye + Vec3::new(distance, -0.5, -0.45),
+            max: eye + Vec3::new(distance + 0.9, 0.4, 0.45),
+        }
     }
 
     #[test]
-    fn nothing_is_drawn_when_a_creature_is_pointed_at() {
-        // The border is for blocks only (specification/CONTROLS.md).
+    fn nothing_is_drawn_when_nothing_is_pointed_at() {
         let eye = Vec3::new(0.5, 2.62, 0.5);
-        assert!(highlight_lines(&Pointed::Creature(7_u32), eye, ground).is_empty());
+        assert!(highlight_lines(&Pointed::<u32>::Nothing, eye, ground, no_creature).is_empty());
     }
 
     #[test]
     fn the_pointed_block_is_drawn_with_its_border() {
         let eye = Vec3::new(0.5, 2.62, 0.5);
         assert_eq!(
-            highlight_lines(&Pointed::<u32>::Block(IVec3::ZERO), eye, ground),
+            highlight_lines(
+                &Pointed::<u32>::Block(IVec3::ZERO),
+                eye,
+                ground,
+                no_creature
+            ),
             border_lines(IVec3::ZERO, eye, ground)
         );
         assert!(
             !border_lines(IVec3::ZERO, eye, ground).is_empty(),
             "the top face of the ground block is seen from above"
         );
+    }
+
+    #[test]
+    fn the_pointed_creature_is_drawn_with_the_border_of_its_box() {
+        // The same small highlight as a block (specification/CONTROLS.md).
+        let eye = Vec3::new(0.5, 2.62, 0.5);
+        let area = creature_east_of(eye, 2.0);
+        let lines = highlight_lines(&Pointed::Creature(7_u32), eye, ground, |_| Some(area));
+        assert_eq!(lines, creature_border_lines(area, eye));
+        assert!(!lines.is_empty(), "the creature's west face is seen");
+        let centre = (area.min + area.max) / 2.0;
+        let half = (area.max - area.min) / 2.0;
+        for (start, end) in lines {
+            for point in [start, end] {
+                assert!(
+                    ((point - centre).abs() - (half + Vec3::splat(BORDER_GAP)))
+                        .abs()
+                        .max_element()
+                        < 1.0e-4,
+                    "corner {point} is BORDER_GAP outside a corner of the creature's box"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_creature_border_is_only_on_the_faces_the_player_sees() {
+        // Level with the box and in front of its west face, within its depth:
+        // only the west face is seen.
+        let eye = Vec3::new(0.5, 2.62, 0.5);
+        let area = creature_east_of(eye, 2.0);
+        let lines = creature_border_lines(area, eye);
+        assert_eq!(lines.len(), 4, "the four edges of the west face");
+        for (start, end) in lines {
+            for point in [start, end] {
+                assert!(
+                    (point.x - area.min.x).abs() < 0.01,
+                    "the border lies on the west face, got {point}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_creature_that_is_no_longer_there_gets_no_border() {
+        let eye = Vec3::new(0.5, 2.62, 0.5);
+        assert!(highlight_lines(&Pointed::Creature(7_u32), eye, ground, no_creature).is_empty());
+    }
+
+    /// The highlight for a creature `distance` blocks east of the eyes, level
+    /// with them, as the pointing rule finds it in survival mode.
+    fn survival_highlight_of_creature_at(distance: f32) -> Vec<(Vec3, Vec3)> {
+        let eye = Vec3::new(0.5, 2.62, 0.5);
+        let area = creature_east_of(eye, distance);
+        let pointed = point(
+            eye,
+            Vec3::X,
+            GameMode::Survival,
+            |_| Sight::Empty,
+            [(7_u32, area)],
+        );
+        highlight_lines(&pointed, eye, ground, |_| Some(area))
+    }
+
+    #[test]
+    fn a_creature_within_the_reach_for_hitting_is_highlighted() {
+        // The reach for hitting in survival mode is 3 blocks
+        // (game-mechanics/PLAYER.md, Reach).
+        assert!(!survival_highlight_of_creature_at(2.5).is_empty());
+    }
+
+    #[test]
+    fn in_survival_a_creature_4_blocks_away_is_not_highlighted() {
+        assert!(survival_highlight_of_creature_at(4.0).is_empty());
     }
 
     #[test]

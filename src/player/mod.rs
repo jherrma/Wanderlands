@@ -3,6 +3,7 @@
 
 pub mod cursor;
 pub mod ground;
+pub mod hitting;
 pub mod input;
 pub mod movement;
 pub mod pointing;
@@ -55,8 +56,9 @@ impl Plugin for PlayerPlugin {
     }
 }
 
-/// The player in the world `G`: it starts on it, walks and falls in it, and
-/// points at its blocks. The world area adds it for the world it shows.
+/// The player in the world `G`: it starts on it, walks and falls in it,
+/// points at its blocks and its creatures, and hits the creatures. The world
+/// area adds it for the world it shows.
 pub struct GroundPlugin<G>(PhantomData<fn() -> G>);
 
 impl<G> Default for GroundPlugin<G> {
@@ -74,7 +76,9 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
             )
             .add_systems(
                 Update,
-                pointing::update_pointed::<G>.run_if(in_state(AppState::InGame)),
+                (pointing::update_pointed::<G>, hitting::hit_pointed)
+                    .chain()
+                    .run_if(in_state(AppState::InGame)),
             );
     }
 }
@@ -341,5 +345,108 @@ mod tests {
         let cursor = cursor(&mut app);
         assert_eq!(cursor.grab_mode, CursorGrabMode::None, "free");
         assert!(cursor.visible, "shown");
+    }
+
+    /// Spawns a placeholder creature in front of the player at the start of
+    /// `Floor`, looking along -Z, its near face `distance` blocks from the
+    /// eyes and its box level with them.
+    fn creature_ahead(app: &mut App, distance: f32) -> Entity {
+        let start = Floor.start_feet();
+        let kind = crate::creatures::kinds::PLACEHOLDER_CUBE;
+        let feet = Vec3::new(
+            start.x,
+            start.y + movement::EYE_HEIGHT - kind.height / 2.0,
+            start.z - distance - kind.width / 2.0,
+        );
+        app.world_mut()
+            .spawn(crate::creatures::creature(&kind, feet))
+            .id()
+    }
+
+    fn pointed(app: &App) -> pointing::Pointed<Entity> {
+        app.world().resource::<pointing::PointedAt>().0
+    }
+
+    fn health(app: &App, creature: Entity) -> Option<u32> {
+        app.world()
+            .get::<crate::creatures::health::Health>(creature)
+            .map(|health| health.points)
+    }
+
+    /// One left click: pressed for one update, then let go.
+    fn click(app: &mut App) {
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .press(MouseButton::Left);
+        app.update();
+        let mut mouse = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
+        mouse.release(MouseButton::Left);
+        mouse.clear();
+        app.update();
+    }
+
+    #[test]
+    fn a_creature_in_the_world_within_the_reach_for_hitting_is_pointed_at() {
+        let mut app = app_in_the_world();
+        // 2 blocks: within the survival reach for hitting, 3 blocks
+        // (game-mechanics/PLAYER.md, Reach).
+        let creature = creature_ahead(&mut app, 2.0);
+        app.update();
+        assert_eq!(pointed(&app), pointing::Pointed::Creature(creature));
+    }
+
+    #[test]
+    fn in_survival_a_creature_in_the_world_4_blocks_away_is_not_pointed_at() {
+        let mut app = app_in_the_world();
+        creature_ahead(&mut app, 4.0);
+        app.update();
+        assert_eq!(pointed(&app), pointing::Pointed::Nothing);
+    }
+
+    #[test]
+    fn a_click_on_the_pointed_creature_takes_health() {
+        let mut app = app_in_the_world();
+        let creature = creature_ahead(&mut app, 2.0);
+        app.update();
+        let before = health(&app, creature).unwrap_or_default();
+        click(&mut app);
+        // The damage of a hit is still open (game-mechanics/TOOLS-AND-WEAPONS.md);
+        // one hit takes the placeholder damage.
+        assert_eq!(
+            health(&app, creature),
+            Some(before - hitting::PLACEHOLDER_HIT_DAMAGE)
+        );
+    }
+
+    #[test]
+    fn a_click_on_a_creature_beyond_the_reach_for_hitting_does_not_hurt_it() {
+        let mut app = app_in_the_world();
+        let creature = creature_ahead(&mut app, 4.0);
+        app.update();
+        let before = health(&app, creature);
+        click(&mut app);
+        assert_eq!(health(&app, creature), before);
+    }
+
+    #[test]
+    fn a_creature_hit_until_its_health_is_gone_is_removed() {
+        let mut app = app_in_the_world_with((PlayerPlugin, crate::creatures::CreaturesPlugin));
+        let creature = creature_ahead(&mut app, 2.0);
+        app.update();
+        let hits = crate::creatures::kinds::PLACEHOLDER_CUBE
+            .health
+            .div_ceil(hitting::PLACEHOLDER_HIT_DAMAGE);
+        for _ in 1..hits {
+            click(&mut app);
+        }
+        assert!(
+            app.world().get_entity(creature).is_ok(),
+            "one hit short of its health, the creature is still there"
+        );
+        click(&mut app);
+        assert!(
+            app.world().get_entity(creature).is_err(),
+            "the creature is removed"
+        );
     }
 }
