@@ -50,11 +50,11 @@ Open numbers, not yet decided:
 
 ## Lava: where it is found
 
-Where the reference game puts lava when it makes the world (`specification/FLUIDS.md`, Open questions). The levels are this world's, mapped from the reference game's by the level rule ([World: reference heights](WORLD.md)). Status: reference, for the reference game.
+Where the reference game puts lava when it makes the world (`specification/FLUIDS.md`, Open questions). The levels are the reference game's own numbers, which this world uses unchanged ([World: reference heights](WORLD.md)). Status: reference, for the reference game.
 
-- In caves and canyons between levels 1 and 9, deep underground.
-- As the fill of underground water bodies (aquifers) below level 64.
-- In small lava lakes above level 64.
+- In caves and canyons between levels -63 and -55, deep underground.
+- As the fill of underground water bodies (aquifers) below level 0.
+- In small lava lakes above level 0.
 - As lava springs on the sides of caves, ravines, mineshafts or cliffs above ground.
 - Placed in some buildings: some village weaponsmiths, the end-portal rooms of strongholds, and woodland mansions. None of these buildings is in the MVP.
 

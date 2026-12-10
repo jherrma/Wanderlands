@@ -66,7 +66,7 @@ The labels in the first column describe the biome for this file only. They are n
 | Mushroom island | not found | not found | not in the MVP | open |
 
 Facts about the sea biomes [B]. Status: template.
-- The sea is water up to sea level, level 64 ([World: reference heights](WORLD.md)). Status: operator.
+- The sea is water up to sea level, level 62 ([World: world height](WORLD.md)). Status: operator.
 - Deep ocean is sea more than 30 blocks deep.
 - Mushroom islands are flat islands covered in a fungus-grown soil, next to deep ocean.
 
