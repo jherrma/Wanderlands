@@ -1,11 +1,13 @@
 //! The player: a body that walks and falls in the shown world, seen from its
 //! eyes. This file adds the systems of the files below to the game.
 
+pub mod breaking;
 pub mod cursor;
 pub mod ground;
 pub mod hitting;
 pub mod input;
 pub mod movement;
+pub mod placing;
 pub mod pointing;
 pub mod view;
 
@@ -15,9 +17,11 @@ use bevy::app::PluginGroupBuilder;
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
+use crate::modes::GameMode;
 use crate::tick::TICKS_PER_SECOND;
+use breaking::{BlockBroken, BreakProgress, InHand};
 use cursor::{hold_cursor, hold_cursor_again, release_cursor};
-use ground::Ground;
+use ground::{BlockEditor, Ground};
 use input::move_input;
 use movement::{Body, tick};
 use view::{PointerHeld, PreviousFeet, camera_transform, look_around, place_camera};
@@ -44,8 +48,12 @@ impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(Time::<Fixed>::from_hz(TICKS_PER_SECOND))
             .init_resource::<PointerHeld>()
+            .init_resource::<GameMode>()
+            .init_resource::<InHand>()
+            .init_resource::<BreakProgress>()
+            .add_message::<BlockBroken>()
             .add_systems(OnEnter(AppState::InGame), hold_cursor)
-            .add_systems(OnExit(AppState::InGame), release_cursor)
+            .add_systems(OnExit(AppState::InGame), (release_cursor, forget_progress))
             .add_systems(
                 Update,
                 (hold_cursor_again, look_around, place_camera)
@@ -81,6 +89,36 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
                     .run_if(in_state(AppState::InGame)),
             );
     }
+}
+
+/// The player breaks and places the blocks of the world `G`. The world area
+/// adds it for the world it shows.
+pub struct BlockEditingPlugin<G>(PhantomData<fn() -> G>);
+
+impl<G> Default for BlockEditingPlugin<G> {
+    fn default() -> Self {
+        Self(PhantomData)
+    }
+}
+
+impl<G: BlockEditor> Plugin for BlockEditingPlugin<G> {
+    fn build(&self, app: &mut App) {
+        app.add_systems(
+            FixedUpdate,
+            breaking::break_pointed::<G>.run_if(in_state(AppState::InGame)),
+        )
+        .add_systems(
+            Update,
+            placing::place_pointed::<G>
+                .after(pointing::update_pointed::<G>)
+                .run_if(in_state(AppState::InGame)),
+        );
+    }
+}
+
+/// Breaking progress does not outlast the world it was made in.
+fn forget_progress(mut progress: ResMut<BreakProgress>) {
+    *progress = BreakProgress::default();
 }
 
 fn spawn_player<G: Ground>(mut commands: Commands, shown: Res<G>) {
@@ -448,5 +486,322 @@ mod tests {
             app.world().get_entity(creature).is_err(),
             "the creature is removed"
         );
+    }
+
+    /// A test world the player can change: dirt at level 64 and below,
+    /// everywhere, with the changed places in `changed` (`None` is air).
+    #[derive(Resource, Default)]
+    struct Yard {
+        changed: std::collections::HashMap<IVec3, Option<String>>,
+    }
+
+    impl Yard {
+        fn at(&self, pos: IVec3) -> Option<String> {
+            match self.changed.get(&pos) {
+                Some(block) => block.clone(),
+                None => (pos.y <= 64).then(|| "wanderlands:dirt".to_owned()),
+            }
+        }
+
+        fn set(&mut self, pos: IVec3, id: Option<&str>) {
+            self.changed.insert(pos, id.map(str::to_owned));
+        }
+    }
+
+    impl Ground for Yard {
+        fn is_solid(&self, pos: IVec3) -> bool {
+            self.at(pos)
+                .is_some_and(|id| id != crate::blocks::breaking::WATER_ID)
+        }
+
+        fn start_feet(&self) -> Vec3 {
+            Vec3::new(0.5, 65.0, 0.5)
+        }
+    }
+
+    impl BlockEditor for Yard {
+        fn block_id(&self, pos: IVec3) -> Option<String> {
+            self.at(pos)
+        }
+
+        fn remove_block(&mut self, pos: IVec3) -> bool {
+            let had = self.at(pos).is_some();
+            self.set(pos, None);
+            had
+        }
+
+        fn put_block(&mut self, pos: IVec3, id: &str) -> bool {
+            if self.at(pos).is_some() {
+                return false;
+            }
+            self.set(pos, Some(id));
+            true
+        }
+    }
+
+    /// The block under the player's feet at the start of `Yard`.
+    const UNDER_FEET: IVec3 = IVec3::new(0, 64, 0);
+
+    /// The ticks run so far, and every block broken so far.
+    #[derive(Resource, Default)]
+    struct Seen {
+        ticks: u32,
+        broken: Vec<breaking::BlockBroken>,
+    }
+
+    fn see(mut seen: ResMut<Seen>, mut broken: MessageReader<breaking::BlockBroken>) {
+        seen.ticks += 1;
+        seen.broken.extend(broken.read().cloned());
+    }
+
+    /// A test app with the player in `Yard`, in `mode`; each update runs one
+    /// tick.
+    fn app_in_the_yard(mode: GameMode, yard: Yard) -> App {
+        let mut app = App::new();
+        app.init_resource::<AccumulatedMouseMotion>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .add_plugins((MinimalPlugins, StatesPlugin))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(crate::tick::TICK))
+            .init_state::<AppState>()
+            .insert_resource(yard)
+            .insert_resource(mode)
+            .init_resource::<Seen>()
+            .add_plugins((
+                PlayerPlugin,
+                GroundPlugin::<Yard>::default(),
+                BlockEditingPlugin::<Yard>::default(),
+            ))
+            .add_systems(FixedUpdate, see.after(breaking::break_pointed::<Yard>));
+        app.world_mut().spawn((Window::default(), PrimaryWindow));
+        app.update();
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::InGame);
+        app.update();
+        app.update();
+        app
+    }
+
+    /// Turns the player to `yaw` and `pitch` and lets pointing follow.
+    fn face(app: &mut App, yaw: f32, pitch: f32) {
+        let mut bodies = app.world_mut().query::<&mut Body>();
+        for mut body in bodies.iter_mut(app.world_mut()) {
+            body.yaw = yaw;
+            body.pitch = pitch;
+        }
+        app.update();
+    }
+
+    fn look_down(app: &mut App) {
+        face(app, 0.0, -std::f32::consts::FRAC_PI_2);
+    }
+
+    /// Looks east (+X), level: yaw -90 degrees turns from -Z to +X.
+    fn look_east(app: &mut App) {
+        face(app, -std::f32::consts::FRAC_PI_2, 0.0);
+    }
+
+    /// Holds the left mouse button for `ticks` more ticks.
+    fn hold_left(app: &mut App, ticks: u32) {
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .press(MouseButton::Left);
+        let until = app.world().resource::<Seen>().ticks + ticks;
+        while app.world().resource::<Seen>().ticks < until {
+            app.update();
+        }
+    }
+
+    fn release_left(app: &mut App) {
+        let mut mouse = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
+        mouse.release(MouseButton::Left);
+        mouse.clear();
+    }
+
+    fn block(app: &App, pos: IVec3) -> Option<String> {
+        app.world().resource::<Yard>().at(pos)
+    }
+
+    fn broken(app: &App) -> Vec<breaking::BlockBroken> {
+        app.world().resource::<Seen>().broken.clone()
+    }
+
+    /// The ticks a breaking time of `millis` milliseconds lasts, one tick
+    /// being 0.05 s (`game-mechanics/BREAKING-TIMES.md`, Time).
+    fn ticks_of(millis: u32) -> u32 {
+        millis / 50
+    }
+
+    fn yard_with(pos: IVec3, id: &str) -> Yard {
+        let mut yard = Yard::default();
+        yard.set(pos, Some(id));
+        yard
+    }
+
+    /// Holds the left button on the block under the feet for one tick less
+    /// than `millis`, checks it is still there, then one more tick and checks
+    /// it is gone.
+    fn breaks_after(app: &mut App, millis: u32) {
+        look_down(app);
+        let before = block(app, UNDER_FEET);
+        assert!(before.is_some(), "a block is under the feet");
+        hold_left(app, ticks_of(millis) - 1);
+        assert_eq!(block(app, UNDER_FEET), before, "not yet broken");
+        hold_left(app, 1);
+        assert_eq!(block(app, UNDER_FEET), None, "broken after {millis} ms");
+    }
+
+    #[test]
+    fn holding_left_click_on_dirt_by_hand_breaks_it_after_0_75_s() {
+        // game-mechanics/BREAKING-TIMES.md, row "Dirt, sand", Hand: 0.75.
+        let mut app = app_in_the_yard(GameMode::Survival, Yard::default());
+        breaks_after(&mut app, 750);
+        let broken = broken(&app);
+        assert_eq!(broken.len(), 1, "one block broken");
+        assert_eq!(broken[0].drop, Some(("wanderlands:dirt", 1)));
+    }
+
+    #[test]
+    fn holding_left_click_on_stone_by_hand_breaks_it_after_7_5_s_with_no_drop() {
+        // game-mechanics/BREAKING-TIMES.md, row "Stone", Hand: 7.5, no drop.
+        let yard = yard_with(UNDER_FEET, "wanderlands:stone");
+        let mut app = app_in_the_yard(GameMode::Survival, yard);
+        breaks_after(&mut app, 7500);
+        let broken = broken(&app);
+        assert_eq!(broken.len(), 1, "one block broken");
+        assert_eq!(broken[0].drop, None, "stone by hand gives nothing");
+    }
+
+    #[test]
+    fn holding_left_click_on_stone_with_a_wooden_pickaxe_breaks_it_after_1_15_s() {
+        // game-mechanics/BREAKING-TIMES.md, row "Stone", Wood: 1.15.
+        let yard = yard_with(UNDER_FEET, "wanderlands:stone");
+        let mut app = app_in_the_yard(GameMode::Survival, yard);
+        app.insert_resource(breaking::InHand(Some(crate::items::tools::Tool {
+            class: crate::items::tools::ToolClass::Pickaxe,
+            material: crate::items::tools::Material::Wood,
+        })));
+        breaks_after(&mut app, 1150);
+        assert_eq!(
+            broken(&app)[0].drop,
+            Some(("wanderlands:cobblestone", 1)),
+            "a pickaxe collects stone"
+        );
+    }
+
+    #[test]
+    fn in_creative_a_breakable_block_breaks_at_once() {
+        // specification/GAME-MODES.md, Creative: one tick of holding.
+        let yard = yard_with(UNDER_FEET, "wanderlands:stone");
+        let mut app = app_in_the_yard(GameMode::Creative, yard);
+        look_down(&mut app);
+        hold_left(&mut app, 1);
+        assert_eq!(block(&app, UNDER_FEET), None);
+    }
+
+    #[test]
+    fn bedrock_never_breaks_in_survival_or_creative() {
+        for mode in [GameMode::Survival, GameMode::Creative] {
+            let yard = yard_with(UNDER_FEET, "wanderlands:bedrock");
+            let mut app = app_in_the_yard(mode, yard);
+            look_down(&mut app);
+            // 20 s: longer than any breaking time but obsidian's.
+            hold_left(&mut app, ticks_of(20_000));
+            assert_eq!(
+                block(&app, UNDER_FEET).as_deref(),
+                Some("wanderlands:bedrock"),
+                "{mode:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_block_beyond_the_reach_for_blocks_is_not_broken() {
+        // Its near face is 5.5 blocks from the eyes, beyond the survival
+        // reach of 4.5 (game-mechanics/PLAYER.md, Reach).
+        let far = IVec3::new(6, 66, 0);
+        let mut app = app_in_the_yard(GameMode::Survival, yard_with(far, "wanderlands:dirt"));
+        look_east(&mut app);
+        hold_left(&mut app, ticks_of(750) * 2);
+        assert_eq!(block(&app, far).as_deref(), Some("wanderlands:dirt"));
+    }
+
+    #[test]
+    fn letting_go_of_the_button_loses_the_breaking_progress() {
+        // The choice where specification/PLAYER.md is silent: progress is
+        // not kept. Dirt by hand takes 0.75 s.
+        let mut app = app_in_the_yard(GameMode::Survival, Yard::default());
+        look_down(&mut app);
+        hold_left(&mut app, ticks_of(750) - 1);
+        release_left(&mut app);
+        app.update();
+        hold_left(&mut app, ticks_of(750) - 1);
+        assert!(block(&app, UNDER_FEET).is_some(), "progress started again");
+        hold_left(&mut app, 1);
+        assert_eq!(block(&app, UNDER_FEET), None);
+    }
+
+    /// A block east of the player at eye level, three places away.
+    const AHEAD: IVec3 = IVec3::new(3, 66, 0);
+    /// The place on its west side, which the player looks at.
+    const BEFORE_AHEAD: IVec3 = IVec3::new(2, 66, 0);
+
+    fn right_click(app: &mut App) {
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .press(MouseButton::Right);
+        app.update();
+        let mut mouse = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
+        mouse.release(MouseButton::Right);
+        mouse.clear();
+        app.update();
+    }
+
+    #[test]
+    fn in_creative_a_right_click_places_the_placeholder_against_the_side_looked_at() {
+        let mut app = app_in_the_yard(GameMode::Creative, yard_with(AHEAD, "wanderlands:dirt"));
+        look_east(&mut app);
+        right_click(&mut app);
+        assert_eq!(
+            block(&app, BEFORE_AHEAD).as_deref(),
+            Some(placing::PLACEHOLDER_BLOCK)
+        );
+    }
+
+    #[test]
+    fn a_right_click_places_nothing_where_the_player_stands() {
+        let mut app = app_in_the_yard(GameMode::Creative, Yard::default());
+        look_down(&mut app);
+        right_click(&mut app);
+        assert_eq!(block(&app, UNDER_FEET + IVec3::Y), None);
+        assert_eq!(
+            app.world().resource::<Yard>().changed.len(),
+            0,
+            "nothing placed"
+        );
+    }
+
+    #[test]
+    fn a_right_click_places_nothing_where_a_creature_stands() {
+        let mut app = app_in_the_yard(GameMode::Creative, yard_with(AHEAD, "wanderlands:dirt"));
+        // A cube that fills part of the place before the block, beside the
+        // line of view so the block stays pointed at.
+        app.world_mut().spawn(crate::creatures::creature(
+            &crate::creatures::kinds::PLACEHOLDER_CUBE,
+            Vec3::new(2.5, 65.7, -0.45),
+        ));
+        look_east(&mut app);
+        assert_eq!(pointed(&app), pointing::Pointed::Block(AHEAD));
+        right_click(&mut app);
+        assert_eq!(block(&app, BEFORE_AHEAD), None);
+    }
+
+    #[test]
+    fn in_survival_a_right_click_places_nothing_until_there_are_items() {
+        let mut app = app_in_the_yard(GameMode::Survival, yard_with(AHEAD, "wanderlands:dirt"));
+        look_east(&mut app);
+        right_click(&mut app);
+        assert_eq!(block(&app, BEFORE_AHEAD), None);
     }
 }

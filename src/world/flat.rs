@@ -4,13 +4,15 @@
 //! positions are integer levels, with level 0 at the bottom of the world
 //! (`game-mechanics/WORLD.md`, World height).
 
+use std::collections::HashMap;
+
 use bevy::prelude::*;
 
 use crate::blocks::def::GRASS_BLOCK_ID;
-use crate::player::ground::Ground;
+use crate::player::ground::{BlockEditor, Ground};
 use crate::render::flat_world::DrawnWorld;
 
-use super::block_world::CHUNK_WIDTH;
+use super::block_world::{CHUNK_WIDTH, HIGHEST_LEVEL, LOWEST_LEVEL};
 use super::registry::{AIR, BlockKind, BlockRegistry};
 
 /// The usual surface height, level 64 (`game-mechanics/WORLD.md`, World height).
@@ -51,34 +53,101 @@ impl FlatWorld {
     }
 }
 
-/// The shown square of the flat world: the blocks that are drawn, and the
-/// only blocks that stop the player. Beyond its edges there is nothing, and a
-/// player who walks off falls.
-#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
+/// The shown square of the flat world, with the blocks the player broke and
+/// placed in it: the blocks that are drawn, and the only blocks that stop the
+/// player. Beyond its edges there is nothing, and a player who walks off
+/// falls.
+#[derive(Resource, Debug, Clone, PartialEq, Eq)]
 pub struct ShownWorld {
     pub world: FlatWorld,
     /// The square covers columns 0 to `width - 1` in both directions.
     pub width: i32,
+    /// The kinds the square holds: those of `shown_registry` and every kind
+    /// placed since.
+    registry: BlockRegistry,
+    /// The places the player changed, with the kind each holds now.
+    changed: HashMap<IVec3, BlockKind>,
 }
 
 impl Default for ShownWorld {
     fn default() -> Self {
+        let registry = shown_registry();
         Self {
             world: FlatWorld {
                 surface: SURFACE_LEVEL,
-                block: shown_registry().kind(GRASS_BLOCK_ID).unwrap_or(AIR),
+                block: registry.kind(GRASS_BLOCK_ID).unwrap_or(AIR),
             },
             width: CHUNK_WIDTH * SHOWN_CHUNKS,
+            registry,
+            changed: HashMap::new(),
         }
     }
 }
 
 impl ShownWorld {
-    /// Whether the block at a position is drawn and stops the player.
-    pub fn is_solid(&self, pos: IVec3) -> bool {
+    /// Whether a place is inside the shown square and the world height.
+    fn holds(&self, pos: IVec3) -> bool {
         (0..self.width).contains(&pos.x)
             && (0..self.width).contains(&pos.z)
-            && self.world.block_at(pos) != AIR
+            && (LOWEST_LEVEL..=HIGHEST_LEVEL).contains(&pos.y)
+    }
+
+    /// The kind at a place; air outside the square.
+    fn kind_at(&self, pos: IVec3) -> BlockKind {
+        if !self.holds(pos) {
+            return AIR;
+        }
+        self.changed
+            .get(&pos)
+            .copied()
+            .unwrap_or_else(|| self.world.block_at(pos))
+    }
+
+    /// The full id of the block at a place; `None` for air.
+    pub fn block_id(&self, pos: IVec3) -> Option<&str> {
+        let kind = self.kind_at(pos);
+        (kind != AIR).then(|| self.registry.id(kind)).flatten()
+    }
+
+    /// Whether the block at a position is drawn and stops the player.
+    pub fn is_solid(&self, pos: IVec3) -> bool {
+        self.kind_at(pos) != AIR
+    }
+
+    /// The highest level that holds a block.
+    pub fn highest_level(&self) -> i32 {
+        self.changed
+            .iter()
+            .filter(|(_, kind)| **kind != AIR)
+            .map(|(pos, _)| pos.y)
+            .fold(self.world.surface, i32::max)
+    }
+
+    /// Takes the block at a place away, leaving air. Returns whether there
+    /// was a block.
+    pub fn remove_block(&mut self, pos: IVec3) -> bool {
+        if self.kind_at(pos) == AIR {
+            return false;
+        }
+        self.changed.insert(pos, AIR);
+        true
+    }
+
+    /// Puts the block `id` at a place inside the square that holds air.
+    /// Returns whether it was put there.
+    pub fn put_block(&mut self, pos: IVec3, id: &str) -> bool {
+        if !self.holds(pos) || self.kind_at(pos) != AIR {
+            return false;
+        }
+        let kind = match self.registry.kind(id) {
+            Some(kind) => kind,
+            None => match self.registry.register(id) {
+                Ok(kind) => kind,
+                Err(_) => return false,
+            },
+        };
+        self.changed.insert(pos, kind);
+        true
     }
 
     /// Where the player starts: the feet in the middle of the square, on the
@@ -100,6 +169,21 @@ impl Ground for ShownWorld {
     }
 }
 
+/// The player breaks and places the blocks of the shown square.
+impl BlockEditor for ShownWorld {
+    fn block_id(&self, pos: IVec3) -> Option<String> {
+        ShownWorld::block_id(self, pos).map(str::to_owned)
+    }
+
+    fn remove_block(&mut self, pos: IVec3) -> bool {
+        ShownWorld::remove_block(self, pos)
+    }
+
+    fn put_block(&mut self, pos: IVec3, id: &str) -> bool {
+        ShownWorld::put_block(self, pos, id)
+    }
+}
+
 /// The shown square is what is drawn.
 impl DrawnWorld for ShownWorld {
     fn is_solid(&self, pos: IVec3) -> bool {
@@ -110,12 +194,12 @@ impl DrawnWorld for ShownWorld {
         self.width
     }
 
-    fn surface(&self) -> i32 {
-        self.world.surface
+    fn highest_level(&self) -> i32 {
+        ShownWorld::highest_level(self)
     }
 
-    fn block_id(&self) -> Option<String> {
-        shown_registry().id(self.world.block).map(str::to_owned)
+    fn block_id(&self, pos: IVec3) -> Option<String> {
+        ShownWorld::block_id(self, pos).map(str::to_owned)
     }
 }
 
@@ -190,6 +274,42 @@ mod tests {
                 !shown.is_solid(IVec3::new(x, top, z)),
                 "({x}, {z}) is outside the drawn square, so nothing is there"
             );
+        }
+    }
+
+    #[test]
+    fn a_removed_block_leaves_air_that_does_not_stop_the_player() {
+        let mut shown = ShownWorld::default();
+        let pos = IVec3::new(3, shown.world.surface, 5);
+        assert!(shown.remove_block(pos), "a block was there");
+        assert!(!shown.is_solid(pos), "air now");
+        assert_eq!(shown.block_id(pos), None);
+        assert!(!shown.remove_block(pos), "nothing left to take away");
+    }
+
+    #[test]
+    fn a_placed_block_is_read_back_and_stops_the_player() {
+        let mut shown = ShownWorld::default();
+        let pos = IVec3::new(3, shown.world.surface + 1, 5);
+        assert!(shown.put_block(pos, "wanderlands:stone"));
+        assert_eq!(shown.block_id(pos), Some("wanderlands:stone"));
+        assert!(shown.is_solid(pos));
+        assert_eq!(shown.highest_level(), pos.y, "drawn up to the placed block");
+    }
+
+    #[test]
+    fn no_block_is_put_where_a_block_is_or_outside_the_square() {
+        let mut shown = ShownWorld::default();
+        let top = shown.world.surface;
+        for pos in [
+            IVec3::new(3, top, 5),
+            IVec3::new(-1, top + 1, 5),
+            IVec3::new(3, top + 1, shown.width),
+            IVec3::new(3, HIGHEST_LEVEL + 1, 5),
+        ] {
+            let before = shown.clone();
+            assert!(!shown.put_block(pos, "wanderlands:stone"), "{pos}");
+            assert_eq!(shown, before, "{pos}: nothing changed");
         }
     }
 

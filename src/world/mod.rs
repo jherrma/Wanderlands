@@ -16,7 +16,7 @@ use crate::app_state::AppState;
 use crate::creatures::creature;
 use crate::creatures::kinds::PLACEHOLDER_CUBE;
 use crate::hud::block_highlight::BlockHighlightPlugin;
-use crate::player::GroundPlugin;
+use crate::player::{BlockEditingPlugin, GroundPlugin};
 use crate::render::flat_world::FlatWorldPlugin;
 use flat::ShownWorld;
 
@@ -27,8 +27,9 @@ use flat::ShownWorld;
 const TEST_CREATURE_FROM_START: Vec3 = Vec3::new(0.0, 0.0, -3.0);
 
 /// The shown test world, and the systems of other areas that read it: the
-/// player stands in it, the highlight is drawn in it, its blocks are drawn
-/// and one placeholder creature stands on it.
+/// player stands in it and breaks and places its blocks, the highlight is
+/// drawn in it, its blocks are drawn and one placeholder creature stands on
+/// it.
 pub struct WorldPlugin;
 
 impl Plugin for WorldPlugin {
@@ -38,6 +39,7 @@ impl Plugin for WorldPlugin {
                 FlatWorldPlugin::<ShownWorld>::default(),
                 BlockHighlightPlugin::<ShownWorld>::default(),
                 GroundPlugin::<ShownWorld>::default(),
+                BlockEditingPlugin::<ShownWorld>::default(),
             ))
             .add_systems(OnEnter(AppState::InGame), spawn_test_creature);
     }
