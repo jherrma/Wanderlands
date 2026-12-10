@@ -137,6 +137,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Lava: where it is found (heading) | [FLUIDS.md](FLUIDS.md) | Where the reference game puts lava; which places the MVP uses is open. |
 | Lava and fire | [FIRE.md](FIRE.md) | Where lava can start a fire (Fire: starting). |
 | Leaf decay, sapling growth | [MISC.md](MISC.md) | Open: decay, growth time, sapling and stick chances. |
+| Level rule | [WORLD.md](WORLD.md) | This world's level is the reference game's level plus 64; every reference level in `game-mechanics/` is converted by it. |
 | Light (heading) | [LIGHT.md](LIGHT.md) | Light levels 0 to 15; shown light is the higher of sky light and block light. |
 | Light sources (heading) | [LIGHT.md](LIGHT.md) | Torch 14, burning furnace 13, lava 15, fire 15; block light drops 1 per block; reach is the light level minus 1 (torch: 13 blocks). |
 | Light level for hostile creatures | [CREATURES.md](CREATURES.md), [LIGHT.md](LIGHT.md) | Hostile creatures appear only at sky light 7 or less and block light 0. |
@@ -159,8 +160,8 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Recipes: planks (heading) | [RECIPES.md](RECIPES.md) | Planks from logs. |
 | Save versions (heading) | [SAVING.md](SAVING.md) | Every save records `last_saved_with` and `save_format`; how far back a newer game opens older formats is open. |
 | Saving (heading) | [SAVING.md](SAVING.md) | Auto-save interval. |
-| Reference heights (heading) | [WORLD.md](WORLD.md) | The reference build limit that is not used, bedrock layers and deep lava, in the reference game's own levels. |
-| Sea level | [WORLD.md](WORLD.md), [BIOMES.md](BIOMES.md) | Level 62; the topmost water block of the sea lies at level 62. |
+| Reference heights (heading) | [WORLD.md](WORLD.md) | The level rule (this world's level is the reference game's plus 64), the reference height limits that do not apply, bedrock layers and deep lava. |
+| Sea level | [WORLD.md](WORLD.md), [BIOMES.md](BIOMES.md), [FLUIDS.md](FLUIDS.md) | Level 126, the reference game's sea level 62 by the level rule. |
 | Sky light and time of day (heading) | [LIGHT.md](LIGHT.md) | Sky light 15 by day and 4 at midnight; day length and times of day; moonlight (open). |
 | Simulation distance (heading) | [WORLD.md](WORLD.md) | Simulation and view distances the player can choose. |
 | Sleeping (heading) | [MISC.md](MISC.md) | The sleep fade takes 10 seconds. |
@@ -180,7 +181,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Wear (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Open: uses per tool and sword. |
 | Wolf | [CREATURES.md](CREATURES.md) | Health wild and tamed, size, bite (open). |
 | Workbench | [RECIPES.md](RECIPES.md) | Recipe; 3 by 3 grid. |
-| World height (heading) | [WORLD.md](WORLD.md) | Lowest level -64 (bedrock), highest buildable level 255; surface at 64, sea level at 62. |
+| World height (heading) | [WORLD.md](WORLD.md) | Lowest level 0 (bedrock), highest level 511; surface at 64, sea level at 126. |
 | World names (heading) | [MISC.md](MISC.md) | Default name: 8 random characters. |
 | Fluids: water and lava (title) | [FLUIDS.md](FLUIDS.md) | Water and lava. |
 | Tools and weapons (title) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Hit damage and wear. |
