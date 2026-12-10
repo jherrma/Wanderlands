@@ -51,6 +51,9 @@ pub fn drops(def: &BlockDef, tool: Option<Tool>) -> (&'static str, u32) {
     (def.drop, 1)
 }
 
+/// The id of the grass block (`game-mechanics/BLOCKS.md`, Ids).
+pub const GRASS_BLOCK_ID: &str = "wanderlands:grass_block";
+
 /// Dirt and the grass block (issue #125).
 /// Ticks are the seconds of `game-mechanics/BREAKING-TIMES.md` divided by 0.05.
 pub const BLOCKS: &[BlockDef] = &[
@@ -67,7 +70,7 @@ pub const BLOCKS: &[BlockDef] = &[
         tool_ticks: [8, 4, 3, 3, 2, 2],
     },
     BlockDef {
-        id: "wanderlands:grass_block",
+        id: GRASS_BLOCK_ID,
         solid: true,
         opaque: true,
         // Open in game-mechanics/BLOCKS.md; issue #125 says both can be placed.

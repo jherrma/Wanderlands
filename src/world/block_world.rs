@@ -26,17 +26,6 @@ pub const HIGHEST_LEVEL: i32 = 511;
 /// Chunk width and depth in blocks (`game-mechanics/WORLD.md`, Chunks).
 pub const CHUNK_WIDTH: i32 = 16;
 
-/// The six directions out of a place, one for each face: the six places that
-/// share a face with it.
-pub const FACES: [IVec3; 6] = [
-    IVec3::X,
-    IVec3::NEG_X,
-    IVec3::Y,
-    IVec3::NEG_Y,
-    IVec3::Z,
-    IVec3::NEG_Z,
-];
-
 /// Levels in one chunk column, from the lowest to the highest level.
 const HEIGHT: usize = (HIGHEST_LEVEL - LOWEST_LEVEL + 1) as usize;
 const CHUNK_AREA: usize = (CHUNK_WIDTH * CHUNK_WIDTH) as usize;
@@ -148,7 +137,8 @@ impl BlockWorld {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::world::registry::{BlockRegistry, STONE_ID};
+    use crate::blocks::kinds::stone::STONE_ID;
+    use crate::world::registry::BlockRegistry;
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;

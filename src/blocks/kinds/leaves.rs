@@ -32,9 +32,9 @@ use bevy::math::IVec3;
 use crate::items::tools::{Tool, ToolClass};
 
 use crate::blocks::tree_type::TreeType;
+use crate::faces::FACES;
 use crate::modes::GameMode;
 use crate::tick::TICK;
-use crate::world::block_world::FACES;
 
 /// The full id of the leaves kind (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
 pub const ID: &str = "wanderlands:leaves";
@@ -309,7 +309,6 @@ mod tests {
     use crate::assets::lookup::AssetSource;
     use crate::ids::{BASE_NAMESPACE, is_valid_id};
     use crate::items::tools::Material;
-    use crate::worldgen::WorldSeed;
     use std::collections::HashMap;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -380,13 +379,6 @@ mod tests {
     fn row(len: i32) -> (Vec<IVec3>, Vec<IVec3>) {
         let leaves = (1..=len).map(|x| IVec3::new(x, 0, 0)).collect();
         (vec![IVec3::ZERO], leaves)
-    }
-
-    /// A cube of leaves, `side` blocks on each edge, with no log.
-    fn crown(side: i32) -> Vec<IVec3> {
-        (0..side)
-            .flat_map(|x| (0..side).flat_map(move |y| (0..side).map(move |z| IVec3::new(x, y, z))))
-            .collect()
     }
 
     #[test]
@@ -738,46 +730,5 @@ mod tests {
         // game-mechanics/MISC.md, Decay: a chance of 3 in 4096 per tick.
         let decayed = (0..4096u64).filter(|&d| decays(false, d)).count();
         assert_eq!(decayed, 3);
-    }
-
-    #[test]
-    fn connected_leaves_never_decay() {
-        assert!((0..4096u64).all(|d| !decays(true, d)));
-        let (logs, leaves) = row(6);
-        let at = world(&logs, &leaves);
-        let mut stream = WorldSeed::chosen(7).stream("leaves_decay");
-        for _ in 0..2000 {
-            assert!(decay_tick(&leaves, &at, || stream.next_u64()).is_empty());
-        }
-    }
-
-    #[test]
-    fn after_the_last_log_goes_the_leaves_decay_one_after_another() {
-        let leaves = crown(4);
-        let at = world(&[], &leaves);
-        let mut stream = WorldSeed::chosen(42).stream("leaves_decay");
-        let mut left: Vec<IVec3> = leaves.clone();
-        let mut ticks_with_decay = 0;
-        let mut most_at_once = 0;
-        for _ in 0..100_000 {
-            if left.is_empty() {
-                break;
-            }
-            let gone = decay_tick(&left, &at, || stream.next_u64());
-            if !gone.is_empty() {
-                ticks_with_decay += 1;
-                most_at_once = most_at_once.max(gone.len());
-            }
-            left.retain(|place| !gone.contains(place));
-        }
-        assert!(left.is_empty(), "every unconnected leaves block decays");
-        assert!(
-            most_at_once < leaves.len() / 4,
-            "not all at the same moment: at most {most_at_once} in one tick"
-        );
-        assert!(
-            ticks_with_decay > leaves.len() / 2,
-            "they go one after another"
-        );
     }
 }

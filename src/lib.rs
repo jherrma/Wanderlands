@@ -6,6 +6,7 @@ pub mod app_state;
 pub mod assets;
 pub mod blocks;
 pub mod crafting;
+pub mod faces;
 pub mod hud;
 pub mod ids;
 pub mod items;

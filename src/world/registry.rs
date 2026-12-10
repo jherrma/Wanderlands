@@ -3,12 +3,9 @@
 use std::collections::HashMap;
 use std::fmt;
 
+use crate::blocks::kinds::air::AIR_ID;
+use crate::blocks::kinds::stone::STONE_ID;
 use crate::ids::is_valid_id;
-
-/// The id of air (`game-mechanics/BLOCKS.md`, Ids).
-pub const AIR_ID: &str = "wanderlands:air";
-/// The id of stone (`game-mechanics/BLOCKS.md`, Ids).
-pub const STONE_ID: &str = "wanderlands:stone";
 
 /// A block kind known to a registry. Only the registry that made it can name
 /// its id; saves and messages store the id, never this number.

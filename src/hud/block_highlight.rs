@@ -11,9 +11,9 @@
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
+use crate::faces::FACES;
 use crate::player::movement::Body;
 use crate::player::pointing::{Pointed, PointedAt};
-use crate::world::block_world::FACES;
 use crate::world::flat::ShownWorld;
 
 /// The colour of the border (`specification/CONTROLS.md`: black).

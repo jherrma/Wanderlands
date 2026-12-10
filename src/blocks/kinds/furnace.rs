@@ -27,7 +27,6 @@ use crate::items::tools::{Material, Tool, ToolClass};
 use crate::items::stack::ItemStack;
 use crate::modes::GameMode;
 use crate::tick::TICK;
-use crate::world::simulation::SimulationDistance;
 
 /// The furnace's full id (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
 /// The item of a placed furnace uses the same id; whether an item shares its
@@ -191,17 +190,18 @@ impl Furnaces {
     }
 
     /// The places of the furnaces that keep working: those within the
-    /// simulation distance of at least one player at `players`.
+    /// simulation distance of at least one player at `players`. The caller
+    /// says through `reaches` whether the simulation distance of a player
+    /// (first place) reaches a furnace (second place).
     pub fn working<'a>(
         &'a self,
         players: &'a [IVec3],
-        distance: SimulationDistance,
+        reaches: impl Fn(IVec3, IVec3) -> bool + 'a,
     ) -> impl Iterator<Item = IVec3> + 'a {
-        self.by_place.keys().copied().filter(move |&place| {
-            players
-                .iter()
-                .any(|&player| distance.reaches(player, place))
-        })
+        self.by_place
+            .keys()
+            .copied()
+            .filter(move |&place| players.iter().any(|&player| reaches(player, place)))
     }
 }
 
@@ -213,7 +213,6 @@ mod tests {
     use crate::blocks::def::BLOCKS;
     use crate::blocks::kinds::stone::STONE_BLOCKS;
     use crate::ids::{BASE_NAMESPACE, is_valid_id};
-    use crate::world::block_world::CHUNK_WIDTH;
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -407,31 +406,6 @@ mod tests {
     fn breaking_an_unknown_furnace_still_gives_it_back() {
         let drops = Furnaces::default().break_at(IVec3::new(1, 2, 3));
         assert_eq!(drops, vec![ItemStack::new(FURNACE_ID, 1)]);
-    }
-
-    #[test]
-    fn a_furnace_works_within_the_simulation_distance_and_not_beyond() {
-        // 25 chunks: the 5 by 5 chunks round the player's chunk, two chunks
-        // (32 blocks) to each side.
-        let player = [IVec3::new(8, 64, 8)];
-        let near = IVec3::new(8 + 2 * CHUNK_WIDTH, 64, 8 - 2 * CHUNK_WIDTH);
-        let far = IVec3::new(8 + 3 * CHUNK_WIDTH, 64, 8);
-        let mut furnaces = Furnaces::default();
-        furnaces.place(near);
-        furnaces.place(far);
-        let working: Vec<IVec3> = furnaces
-            .working(&player, SimulationDistance::Chunks25)
-            .collect();
-        assert_eq!(working, vec![near]);
-    }
-    #[test]
-    fn no_player_means_no_furnace_works() {
-        let mut furnaces = Furnaces::default();
-        furnaces.place(IVec3::ZERO);
-        assert_eq!(
-            furnaces.working(&[], SimulationDistance::Chunks81).count(),
-            0
-        );
     }
 
     /// Width and height from a PNG's header chunk.

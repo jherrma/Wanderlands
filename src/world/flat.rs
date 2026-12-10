@@ -6,7 +6,10 @@
 
 use bevy::prelude::*;
 
+use crate::blocks::def::GRASS_BLOCK_ID;
+
 use super::block_world::CHUNK_WIDTH;
+use super::registry::{AIR, BlockKind, BlockRegistry};
 
 /// The usual surface height, level 64 (`game-mechanics/WORLD.md`, World height).
 const SURFACE_LEVEL: i32 = 64;
@@ -15,12 +18,14 @@ const SURFACE_LEVEL: i32 = 64;
 /// no spec sets it; the view distance in the spec is not used by this sample.
 const SHOWN_CHUNKS: i32 = 4;
 
-/// What fills one block position.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Block {
-    Air,
-    /// The grass block, id `wanderlands:grass_block` (`game-mechanics/BLOCKS.md`).
-    GrassBlock,
+/// The block kinds of the shown test world: air and the grass block, id
+/// `wanderlands:grass_block` (`game-mechanics/BLOCKS.md`).
+pub fn shown_registry() -> BlockRegistry {
+    let mut registry = BlockRegistry::new();
+    // The grass block is a valid, new id, so adding it cannot fail; if it
+    // ever did, the registry still holds air.
+    let _ = registry.register(GRASS_BLOCK_ID);
+    registry
 }
 
 /// A flat world: every position from level 0 up to and including `surface`
@@ -29,15 +34,17 @@ pub enum Block {
 pub struct FlatWorld {
     /// The highest level that holds a block.
     pub surface: i32,
+    /// The block kind the world is made of, as its registry names it.
+    pub block: BlockKind,
 }
 
 impl FlatWorld {
     /// The block at a position. Below level 0 there is no world, so air.
-    pub fn block_at(&self, pos: IVec3) -> Block {
+    pub fn block_at(&self, pos: IVec3) -> BlockKind {
         if (0..=self.surface).contains(&pos.y) {
-            Block::GrassBlock
+            self.block
         } else {
-            Block::Air
+            AIR
         }
     }
 }
@@ -57,6 +64,7 @@ impl Default for ShownWorld {
         Self {
             world: FlatWorld {
                 surface: SURFACE_LEVEL,
+                block: shown_registry().kind(GRASS_BLOCK_ID).unwrap_or(AIR),
             },
             width: CHUNK_WIDTH * SHOWN_CHUNKS,
         }
@@ -68,7 +76,7 @@ impl ShownWorld {
     pub fn is_solid(&self, pos: IVec3) -> bool {
         (0..self.width).contains(&pos.x)
             && (0..self.width).contains(&pos.z)
-            && self.world.block_at(pos) != Block::Air
+            && self.world.block_at(pos) != AIR
     }
 
     /// Where the player starts: the feet in the middle of the square, on the
@@ -90,15 +98,22 @@ mod tests {
     const SURFACES: [i32; 3] = [0, 5, 64];
     const COLUMNS: [(i32, i32); 4] = [(0, 0), (7, -3), (-12, 40), (1000, -1000)];
 
+    /// A flat world of grass blocks, and the registry that names its kinds.
+    fn grass_world(surface: i32) -> (BlockRegistry, FlatWorld) {
+        let registry = shown_registry();
+        let block = registry.kind(GRASS_BLOCK_ID).unwrap_or(AIR);
+        (registry, FlatWorld { surface, block })
+    }
+
     #[test]
     fn every_position_at_or_below_the_surface_is_a_grass_block() {
         for surface in SURFACES {
-            let world = FlatWorld { surface };
+            let (registry, world) = grass_world(surface);
             for (x, z) in COLUMNS {
                 for y in 0..=surface {
                     assert_eq!(
-                        world.block_at(IVec3::new(x, y, z)),
-                        Block::GrassBlock,
+                        registry.id(world.block_at(IVec3::new(x, y, z))),
+                        Some(GRASS_BLOCK_ID),
                         "surface {surface}, position ({x}, {y}, {z}) is at or below the surface"
                     );
                 }
@@ -109,12 +124,12 @@ mod tests {
     #[test]
     fn every_position_above_the_surface_is_air() {
         for surface in SURFACES {
-            let world = FlatWorld { surface };
+            let (_, world) = grass_world(surface);
             for (x, z) in COLUMNS {
                 for y in surface + 1..=surface + 32 {
                     assert_eq!(
                         world.block_at(IVec3::new(x, y, z)),
-                        Block::Air,
+                        AIR,
                         "surface {surface}, position ({x}, {y}, {z}) is above the surface"
                     );
                 }

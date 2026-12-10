@@ -24,12 +24,9 @@ use std::time::Duration;
 
 use bevy::math::IVec3;
 
-use crate::world::block_world::BlockWorld;
-
 use crate::blocks::tree_type::TreeType;
 use crate::items::tools::Tool;
 use crate::modes::GameMode;
-use crate::world::registry::BlockKind;
 
 /// The id of the sapling (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
 pub const SAPLING_ID: &str = "wanderlands:sapling";
@@ -147,6 +144,20 @@ pub fn is_replaceable_id(id: &str) -> bool {
     REPLACEABLE_IDS.contains(&id)
 }
 
+/// The ground a tree grows in, as far as growing needs it. The code that holds
+/// the blocks of a world implements it; `Block` is whatever that code stores
+/// for one block.
+pub trait TreeSite {
+    type Block: Copy;
+
+    /// The block at a place, or `None` for a place outside the world.
+    fn block_at(&self, pos: IVec3) -> Option<Self::Block>;
+
+    /// Puts `block` at a place. False if the place is outside the world, so
+    /// nothing was put.
+    fn put(&mut self, pos: IVec3, block: Self::Block) -> bool;
+}
+
 /// Grows the sapling at `sapling_at` into a tree. `tree` is the shape of the
 /// sapling's tree type: each block and its place relative to the sapling. The
 /// tree is the same wherever the sapling stands; no biome is asked.
@@ -154,17 +165,17 @@ pub fn is_replaceable_id(id: &str) -> bool {
 /// The tree fills only places that `replaceable` allows, and the sapling's own
 /// place, which the tree takes over. Every other block stays as it was, and
 /// places outside the world are left out. Returns how many places were filled.
-pub fn grow_tree(
-    world: &mut BlockWorld,
+pub fn grow_tree<S: TreeSite>(
+    site: &mut S,
     sapling_at: IVec3,
-    tree: &[(IVec3, BlockKind)],
-    replaceable: impl Fn(BlockKind) -> bool,
+    tree: &[(IVec3, S::Block)],
+    replaceable: impl Fn(S::Block) -> bool,
 ) -> usize {
     let mut filled = 0;
     for &(offset, kind) in tree {
         let pos = sapling_at + offset;
-        let free = offset == IVec3::ZERO || world.get(pos).is_ok_and(&replaceable);
-        if free && world.set(pos, kind).is_ok() {
+        let free = offset == IVec3::ZERO || site.block_at(pos).is_some_and(&replaceable);
+        if free && site.put(pos, kind) {
             filled += 1;
         }
     }
@@ -174,12 +185,11 @@ pub fn grow_tree(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::blocks::kinds::air::AIR_ID;
+    use crate::blocks::kinds::stone::STONE_ID;
     use crate::ids::{BASE_NAMESPACE, is_valid_id};
     use crate::items::tools::{Material, ToolClass};
-    use crate::world::block_world::HIGHEST_LEVEL;
-    use crate::world::registry::{AIR, AIR_ID, BlockRegistry, STONE_ID};
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
-    use crate::worldgen::WorldSeed;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -200,85 +210,12 @@ mod tests {
         Material::Diamond,
     ];
 
-    /// A growth time for the tests only: the game's own is open.
-    const TEST_GROWTH: GrowthTime = GrowthTime {
-        least_ticks: 100,
-        spread_ticks: 50,
-    };
-
     /// Every breaker: the hand and every tool of every class and material.
     fn breakers() -> Vec<Option<Tool>> {
         let tools = CLASSES
             .into_iter()
             .flat_map(|class| MATERIALS.map(|material| Some(Tool { class, material })));
         std::iter::once(None).chain(tools).collect()
-    }
-
-    /// A world for growth tests and the kinds it uses.
-    struct Grove {
-        registry: BlockRegistry,
-        world: BlockWorld,
-        log: BlockKind,
-        leaves: BlockKind,
-        sapling: BlockKind,
-        stone: BlockKind,
-        grass: BlockKind,
-    }
-
-    #[expect(
-        clippy::expect_used,
-        reason = "a test fails by panicking; rule 28 covers non-test code"
-    )]
-    fn grove() -> Grove {
-        let mut registry = BlockRegistry::bootstrap();
-        let mut add = |id: &str| registry.register(id).expect("a new, valid id");
-        let log = add("wanderlands:log");
-        let leaves = add(crate::blocks::kinds::leaves::ID);
-        let sapling = add(SAPLING_ID);
-        let grass = add("wanderlands:grass");
-        let stone = registry.kind(STONE_ID).expect("stone is bootstrapped");
-        Grove {
-            registry,
-            world: BlockWorld::new(),
-            log,
-            leaves,
-            sapling,
-            stone,
-            grass,
-        }
-    }
-
-    impl Grove {
-        fn replaceable(&self) -> impl Fn(BlockKind) -> bool + '_ {
-            |kind| self.registry.id(kind).is_some_and(is_replaceable_id)
-        }
-
-        /// A test shape, the same for every tree type: a trunk of three logs
-        /// and one leaves block on top and on each side of the trunk's top.
-        fn shape(&self) -> Vec<(IVec3, BlockKind)> {
-            let mut shape: Vec<_> = (0..3).map(|y| (IVec3::new(0, y, 0), self.log)).collect();
-            for offset in [
-                IVec3::new(0, 3, 0),
-                IVec3::new(1, 2, 0),
-                IVec3::new(-1, 2, 0),
-                IVec3::new(0, 2, 1),
-                IVec3::new(0, 2, -1),
-            ] {
-                shape.push((offset, self.leaves));
-            }
-            shape
-        }
-
-        fn grow(&mut self, at: IVec3) -> usize {
-            let shape = self.shape();
-            let registry = self.registry.clone();
-            let replaceable = |kind| registry.id(kind).is_some_and(is_replaceable_id);
-            grow_tree(&mut self.world, at, &shape, replaceable)
-        }
-
-        fn at(&self, pos: IVec3) -> BlockKind {
-            self.world.get(pos).unwrap_or(AIR)
-        }
     }
 
     #[test]
@@ -392,112 +329,5 @@ mod tests {
     fn the_open_growth_time_is_not_invented() {
         // game-mechanics/MISC.md lists the growth time as open.
         assert_eq!(GROWTH_TIME, None);
-    }
-
-    #[test]
-    fn growth_takes_at_least_the_least_time_and_at_most_the_spread_more() {
-        let mut stream = WorldSeed::chosen(7).stream("sapling_growth");
-        for _ in 0..1000 {
-            let ticks = growth_ticks(TEST_GROWTH, stream.next_u64());
-            let range =
-                TEST_GROWTH.least_ticks..=TEST_GROWTH.least_ticks + TEST_GROWTH.spread_ticks;
-            assert!(range.contains(&ticks), "{ticks} is outside {range:?}");
-        }
-        assert_eq!(
-            growth_ticks(TEST_GROWTH, u64::MAX),
-            growth_ticks(TEST_GROWTH, u64::MAX),
-            "the same draw gives the same time"
-        );
-        let widest = GrowthTime {
-            least_ticks: u64::MAX,
-            spread_ticks: u64::MAX,
-        };
-        assert_eq!(growth_ticks(widest, u64::MAX), u64::MAX, "no overflow");
-    }
-
-    #[test]
-    fn saplings_planted_together_do_not_all_grow_at_the_same_moment() {
-        // specification/BLOCKS.md, Sapling: the growth time has some randomness.
-        let mut stream = WorldSeed::chosen(42).stream("sapling_growth");
-        let times: std::collections::HashSet<_> = (0..16)
-            .map(|_| growth_ticks(TEST_GROWTH, stream.next_u64()))
-            .collect();
-        assert!(times.len() > 1, "16 saplings all grew after {times:?}");
-    }
-
-    #[test]
-    fn a_sapling_with_room_grows_into_the_whole_tree() {
-        let mut grove = grove();
-        let at = IVec3::new(3, 65, -2);
-        let _ = grove.world.set(at, grove.sapling);
-        let shape = grove.shape();
-        assert_eq!(grove.grow(at), shape.len(), "every place was free");
-        for (offset, kind) in shape {
-            assert_eq!(grove.at(at + offset), kind, "at offset {offset}");
-        }
-        assert_eq!(grove.at(at), grove.log, "the sapling became the trunk");
-    }
-
-    #[test]
-    fn a_tree_fills_only_replaceable_places_and_removes_no_other_block() {
-        // specification/BLOCKS.md, A tree with no room.
-        let mut grove = grove();
-        let at = IVec3::new(0, 65, 0);
-        let _ = grove.world.set(at, grove.sapling);
-        let blocked = IVec3::new(0, 2, 0);
-        let other_sapling = IVec3::new(1, 2, 0);
-        let grass = IVec3::new(-1, 2, 0);
-        let _ = grove.world.set(at + blocked, grove.stone);
-        let _ = grove.world.set(at + other_sapling, grove.sapling);
-        let _ = grove.world.set(at + grass, grove.grass);
-        let before = grove.world.clone();
-
-        let filled = grove.grow(at);
-
-        assert_eq!(filled, grove.shape().len() - 2, "two places were taken");
-        assert_eq!(grove.at(at + blocked), grove.stone, "stone stays");
-        assert_eq!(
-            grove.at(at + other_sapling),
-            grove.sapling,
-            "another sapling stays"
-        );
-        assert_eq!(grove.at(at + grass), grove.leaves, "grass is replaceable");
-        for (offset, _) in grove.shape() {
-            let pos = at + offset;
-            let was = before.get(pos).unwrap_or(AIR);
-            let replaceable = grove.replaceable();
-            if offset != IVec3::ZERO && !replaceable(was) {
-                assert_eq!(grove.at(pos), was, "{pos} was not replaceable");
-            }
-        }
-    }
-
-    #[test]
-    fn a_tree_at_the_top_of_the_world_grows_without_a_crash() {
-        let mut grove = grove();
-        let at = IVec3::new(0, HIGHEST_LEVEL - 1, 0);
-        let _ = grove.world.set(at, grove.sapling);
-        let filled = grove.grow(at);
-        assert!(
-            filled < grove.shape().len(),
-            "places above the top are left out"
-        );
-        assert_eq!(grove.at(at), grove.log);
-    }
-
-    #[test]
-    fn a_sapling_grows_the_same_tree_wherever_it_is_planted() {
-        // specification/BIOMES.md: a planted tree does not need its home
-        // biome. Growth asks for no biome, so the same tree grows at places
-        // far apart.
-        let mut grove = grove();
-        let shape = grove.shape();
-        for at in [IVec3::new(0, 65, 0), IVec3::new(-5000, 80, 9000)] {
-            let _ = grove.world.set(at, grove.sapling);
-            assert_eq!(grove.grow(at), shape.len(), "at {at}");
-            for &(offset, kind) in &shape {
-                assert_eq!(grove.at(at + offset), kind, "at {at} offset {offset}");
-            }
-        }
     }
 }

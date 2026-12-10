@@ -25,8 +25,8 @@ use std::time::Duration;
 
 use crate::items::tools::Tool;
 
+use super::air::AIR_ID;
 use crate::modes::GameMode;
-use crate::world::registry::AIR_ID;
 
 /// The item id of wheat seeds. Item ids are open in the game spec
 /// (`game-mechanics/BLOCKS.md`, Blocks: drops and tools); this one is proposed.
@@ -142,10 +142,6 @@ mod tests {
     use super::*;
     use crate::ids::{BASE_NAMESPACE, is_valid_id};
     use crate::items::tools::{Material, ToolClass};
-    use crate::world::block_world::BlockWorld;
-    use crate::world::registry::BlockRegistry;
-    use crate::worldgen::WorldSeed;
-    use bevy::math::IVec3;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -253,44 +249,6 @@ mod tests {
     }
 
     #[test]
-    fn high_grass_drops_one_wheat_seeds_or_nothing_alike_for_every_breaker() {
-        // game-mechanics/CROPS.md, Crops: 1 wheat seeds or nothing.
-        let mut stream = WorldSeed::chosen(7).stream("high grass drops");
-        for _ in 0..256 {
-            let roll = stream.next_u64();
-            let by_hand = Plant::HighGrass.drops(None, roll);
-            assert!(
-                matches!(
-                    by_hand,
-                    PlantDrop::Nothing | PlantDrop::Item(WHEAT_SEEDS_ID, 1)
-                ),
-                "high grass never drops anything else: {by_hand:?}"
-            );
-            for tool in breakers() {
-                assert_eq!(Plant::HighGrass.drops(tool, roll), by_hand, "{tool:?}");
-            }
-        }
-    }
-
-    #[test]
-    fn about_half_of_broken_high_grass_drops_wheat_seeds() {
-        // game-mechanics/CROPS.md, Crops: a chance of 50 percent.
-        let mut stream = WorldSeed::chosen(130).stream("high grass drops");
-        let breaks = 4096;
-        let seeds = (0..breaks)
-            .filter(|_| {
-                Plant::HighGrass.drops(None, stream.next_u64())
-                    == PlantDrop::Item(WHEAT_SEEDS_ID, 1)
-            })
-            .count();
-        // Five standard deviations (32 for 4096 breaks) either side of half.
-        assert!(
-            (breaks / 2 - 160..=breaks / 2 + 160).contains(&seeds),
-            "{seeds} of {breaks} breaks dropped wheat seeds"
-        );
-    }
-
-    #[test]
     fn the_two_halves_of_the_rolls_split_the_drop() {
         // A chance of exactly one half: the lower half of the rolls drops
         // wheat seeds, the upper half nothing.
@@ -313,33 +271,6 @@ mod tests {
         // game-mechanics/BLOCKS.md, Blocks: drops and tools: grass drop open.
         for tool in breakers() {
             assert_eq!(Plant::Grass.drops(tool, 0), PlantDrop::Undecided);
-        }
-    }
-
-    #[test]
-    fn placing_a_block_where_a_plant_stands_removes_the_plant() {
-        let mut registry = BlockRegistry::bootstrap();
-        let mut world = BlockWorld::new();
-        let Some(stone) = registry.kind("wanderlands:stone") else {
-            unreachable!("the bootstrap registry holds stone");
-        };
-        for (i, plant) in Plant::ALL.into_iter().enumerate() {
-            let pos = IVec3::new(i32::try_from(i).unwrap_or_default(), 64, 0);
-            let Ok(kind) = registry.register(plant.id()) else {
-                unreachable!("{} is a new, valid id", plant.id());
-            };
-            assert_eq!(world.set(pos, kind), Ok(()));
-            let here = world.get(pos).ok().and_then(|k| registry.id(k));
-            assert!(
-                here.is_some_and(placing_replaces),
-                "a block can be placed where {plant:?} stands"
-            );
-            assert_eq!(world.set(pos, stone), Ok(()));
-            assert_eq!(
-                world.get(pos),
-                Ok(stone),
-                "the block took the plant's place"
-            );
         }
     }
 

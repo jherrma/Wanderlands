@@ -63,11 +63,14 @@ pub struct StoneDef {
 /// here gives one item, the table's rule for a row without a count.
 pub const DROP_COUNT: u32 = 1;
 
+/// The id of stone (`game-mechanics/BLOCKS.md`, Ids).
+pub const STONE_ID: &str = "wanderlands:stone";
+
 /// Stone, cobblestone and the five ores. Ticks are the seconds of
 /// `game-mechanics/BREAKING-TIMES.md` divided by 0.05.
 pub const STONE_BLOCKS: &[StoneDef] = &[
     StoneDef {
-        id: "wanderlands:stone",
+        id: STONE_ID,
         solid: true,
         opaque: true,
         placeable: Some(true),

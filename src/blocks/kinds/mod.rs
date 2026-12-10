@@ -1,5 +1,6 @@
 //! Block kinds: one file per kind of block, each added to the game here.
 
+pub mod air;
 pub mod bed;
 pub mod bedrock;
 pub mod fence;

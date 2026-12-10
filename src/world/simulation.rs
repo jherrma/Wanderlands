@@ -45,6 +45,7 @@ impl SimulationDistance {
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
+    use crate::blocks::kinds::furnace::Furnaces;
     use crate::world::block_world::CHUNK_WIDTH;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -77,5 +78,36 @@ mod tests {
         let place = IVec3::new(CHUNK_WIDTH, 64, 0);
         assert!(!SimulationDistance::Chunks9.reaches(player, place));
         assert!(SimulationDistance::Chunks9.reaches(IVec3::ZERO, place));
+    }
+
+    #[test]
+    fn a_furnace_works_within_the_simulation_distance_and_not_beyond() {
+        // 25 chunks: the 5 by 5 chunks round the player's chunk, two chunks
+        // (32 blocks) to each side.
+        let player = [IVec3::new(8, 64, 8)];
+        let near = IVec3::new(8 + 2 * CHUNK_WIDTH, 64, 8 - 2 * CHUNK_WIDTH);
+        let far = IVec3::new(8 + 3 * CHUNK_WIDTH, 64, 8);
+        let mut furnaces = Furnaces::default();
+        furnaces.place(near);
+        furnaces.place(far);
+        let working: Vec<IVec3> = furnaces
+            .working(&player, |player, place| {
+                SimulationDistance::Chunks25.reaches(player, place)
+            })
+            .collect();
+        assert_eq!(working, vec![near]);
+    }
+
+    #[test]
+    fn no_player_means_no_furnace_works() {
+        let mut furnaces = Furnaces::default();
+        furnaces.place(IVec3::ZERO);
+        assert_eq!(
+            furnaces
+                .working(&[], |player, place| SimulationDistance::Chunks81
+                    .reaches(player, place))
+                .count(),
+            0
+        );
     }
 }
