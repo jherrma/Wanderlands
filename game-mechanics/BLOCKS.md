@@ -154,13 +154,13 @@ What each block kind drops, which tool it needs to drop anything, which tool cla
 | Workbench | itself, always | nothing | axe | 2.5 | 3.75 |
 | Furnace | itself, and every item in its slots | nothing | pickaxe | 3.5 | 5.25 |
 | Torch | itself | nothing | none | 0 | at once |
-| Bed | itself | nothing | none | open | open |
+| Bed | itself | nothing | none | 0.2 | 0.3 |
 | Fence | itself | nothing | none | open | open |
 | Fence gate | itself | nothing | none | open | open |
 | Wooden stairs (every tree type) | itself | nothing | open: axe or none (see below) | 2 | 3 |
 | Stone stairs | itself with a pickaxe; nothing otherwise | nothing: the hand and every tool other than a pickaxe give it | pickaxe | 1.5 | 7.5 |
 | Glass block | itself, whatever breaks it | itself | none | 0.3 | 0.45 |
-| Glass pane | itself, whatever breaks it | itself | none | 0.3 | 0.45 |
+| Glass pane | nothing, whatever breaks it (Silk Touch is not in the MVP) | nothing | none | 0.3 | 0.45 |
 
 "Nothing" in the Needs column means the hand gives the drop, and a tool of the faster class only makes it quicker. A tool of another class, the hoe, the scissors and the sword included, works like the hand. A pickaxe too weak for a block breaks it in the time of its own material and gives no drop ([Breaking times](BREAKING-TIMES.md)). "None" in the Faster column means every tool takes the hand time (`specification/ITEMS.md`, Tools).
 
