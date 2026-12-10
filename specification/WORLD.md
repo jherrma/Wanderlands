@@ -50,9 +50,9 @@ This file states how worlds are made, saved and loaded, which terrain features t
 - A damaged save is reported to the player and never crashes the game.
 - A save names every block and item kind by its full id (`BLOCKS.md`, `ITEMS.md`), never by a number.
 - A save that names a kind that is no longer present, such as a kind of a feature pack that was removed, keeps all the data of those blocks and items. The game shows each of them as a placeholder, never crashes and never deletes their data, so they come back as they were once the kind is present again.
-- Every save records the game version that wrote it. That is the world's version.
-- A breaking change in a newer game version never applies to a world of an older version. A newer game opens an older world with the rules of the world's version, so the world plays as it did in that version; this includes the land the game makes as the player explores it (see Seeds and generation).
-- When the player opens a world whose version is older than the game, the game shows the world's version and names the features of the game that are not available in that world, because its version does not have them.
+- Every save records two versions. `last_saved_with` is the game version that last wrote the save; the game writes it on every save. `save_format` is the version of the save's layout; it changes only when a newer game version changes that layout in a way an older game cannot read.
+- A breaking change in a newer game never applies to a world whose `save_format` is older. A newer game opens an older world with the rules of the world's version, so the world plays as it did in that version; this includes the land the game makes as the player explores it (see Seeds and generation).
+- A save whose `save_format` differs from the game's is opened, and the game tells the player which features are not available in that save, because its format does not have them. A change of `last_saved_with` alone never triggers that notice.
 - The player saves the world from the in-game menu, with **Save** or **Save and quit** (`MENUS.md`).
 - The game can also save the world automatically every few minutes. The player sets how often in the settings (`MENUS.md`); the choices and the starting value are data in `game-mechanics/SAVING.md` (Saving).
 
