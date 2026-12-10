@@ -16,9 +16,20 @@ This file states what items are for and which items the MVP has. It is part of t
 - The player chooses which hotbar slot is in hand.
 - Items of the same kind and the same state share one slot. Every item stacks up to the same limit; the limit is data in `game-mechanics/MISC.md` (Stacking and inventory).
 - Breaking a block makes its drop appear as an item the player can pick up by walking to it.
-- When the inventory is full, the player picks up nothing new: the item stays where it lies on the ground.
-- The player can drop an item from the selected hotbar slot (`CONTROLS.md`). A dropped item lies on the ground, and the player can pick it up again.
+- Picking up an item makes a sound. A pickup that does not happen gives no sound and no other sign.
+- A full inventory accepts no new item from any source: not one picked up from the ground, not a caught fish, not wool taken with scissors, not the output of a recipe, and not one that comes in any other way. An item that does not fit stays where it is: in the world, or in the crafting grid (`RECIPES.md`).
+- The player can drop items from the selected hotbar slot, one at a time or the whole stack at once (`CONTROLS.md`). A dropped item falls straight down from where the player stands to the ground below; it is not thrown away from the player. It lies on the ground, and the player can pick it up again.
 - When the player dies, they drop all their items where they died (`PLAYER.md`).
+- An item lying in the world that nobody picks up disappears after some time. Its time runs only while the chunk it lies in is loaded, and waits while that chunk is unloaded. The time is data in `game-mechanics/MISC.md` (Items on the ground). Arrows that the archer shot have a time of their own, and are removed at once when their chunk is unloaded (`MOBS.md`, Arrows).
+- Fire and lava destroy an item lying in the world (`FIRE.md`, `FLUIDS.md`).
+
+## The inventory screen
+
+- On the inventory screen, the player moves items by taking them from a slot onto the pointer and placing them in another slot.
+- Placing a stack from the pointer on a slot that holds the same item kind in the same state merges the two, up to the stack limit (`game-mechanics/MISC.md`, Stacking and inventory). The items that do not fit stay on the pointer.
+- An item still held on the pointer when any screen with slots closes is dropped into the world, as an item the player drops. This holds for the inventory screen, the workbench screen, the furnace screen and every other screen with slots.
+- On any screen with slots, when the pointer carries a stack and the player clicks the right mouse button outside the screen's panels, the whole stack is dropped into the world, as items the player drops (`CONTROLS.md`).
+- How the player moves items on these screens with a controller alone is postponed to a later issue; it is an open question in `CONTROLS.md`.
 
 ## The item list
 
@@ -53,10 +64,10 @@ These are goals; the full list and every number are data in `game-mechanics/READ
 - **Wheat seeds.** origin: reference. Dropped now and then by high grass when it is broken (`BLOCKS.md`); flowers give no seeds. Planted on tilled dirt, they grow into the wheat crop (`BLOCKS.md`). Fed to a fish with the right mouse button, they make it breed, and each feeding uses up one wheat seeds (`MOBS.md`).
 - **Bones.** Dropped by wolves and by the hostile creatures (`MOBS.md`). origin: reference. Given to a wolf with the right mouse button, they tame it, and each bone given is used up (`MOBS.md`). A single bone is crafted into bonemeal in any crafting grid (`RECIPES.md`).
 - **String.** Dropped by the archer, a hostile creature (`MOBS.md`). origin: reference. A crafting material, used for the fishing rod (`RECIPES.md`).
-- **Bonemeal.** Crafted from a bone (`RECIPES.md`). origin: reference. It is a fertilizer. The player applies it to a sapling or a crop in the world (planted wheat seeds included) with the right mouse button, and one bonemeal is used up. Applied to a sapling, it turns the sapling at once into a grown tree of the sapling's own tree type. Applied to a crop, it makes the crop fully grown at once (`BLOCKS.md`). Where a growing tree has no room, it fills only the empty space (`BLOCKS.md`).
+- **Bonemeal.** Crafted from a bone (`RECIPES.md`). origin: reference. It is a fertilizer. The player applies it to a sapling or a crop in the world (planted wheat seeds included) with the right mouse button, and one bonemeal is used up. Applied to a sapling, it turns the sapling at once into a grown tree of the sapling's own tree type. Applied to a crop, it moves the crop forward by a few growth stages, chosen at random (`BLOCKS.md`). Where a growing tree has no room, it fills only the empty space (`BLOCKS.md`).
 - **Wool.** Dropped by a sheep that is killed, and taken from a living sheep with scissors; it grows back on the sheep (`MOBS.md`). origin: reference. A crafting material, used for the bed (`RECIPES.md`). It burns as fuel in the furnace (`RECIPES.md`). Wool is white: one colour only, for now.
 - **Dough.** Made from wheat and a bucket of water at the workbench (`RECIPES.md`). Baked in the furnace, it becomes bread.
-- **Arrow.** origin: reference. An item. The archer, a hostile creature, shoots arrows at the player; an arrow that hits the player hurts them (`MOBS.md`, `TOOLS-AND-WEAPONS.md`). An arrow that the archer shot stays in the world where it comes to rest (an arrow that misses sticks in the block it hit), and the player can pick it up, like any item, and carry it in the inventory. An arrow that is not picked up disappears after some time, and arrows lying in the world are not saved with it (`MOBS.md`). The player has no bow in the MVP (an open question in `TOOLS-AND-WEAPONS.md`).
+- **Arrow.** origin: reference. An item. The archer, a hostile creature, shoots arrows at the player; an arrow that hits the player hurts them (`MOBS.md`, `TOOLS-AND-WEAPONS.md`). An arrow that the archer shot stays in the world where it comes to rest (an arrow that misses sticks in the block it hit), and the player can pick it up, like any item, and carry it in the inventory. An arrow that is not picked up disappears after some time, or at once when its chunk is unloaded, and arrows lying in the world are not saved with it (`MOBS.md`). The player has no bow in the MVP (an open question in `TOOLS-AND-WEAPONS.md`).
 - **Block items.** Every placeable block of `BLOCKS.md` is also an item, torches, cobblestone, flowers (a broken flower drops itself), the leaves and logs of every tree type, the workbench, the furnace, the bed, the fence, the fence gate, wooden stairs, stone stairs, the glass block, the glass pane and obsidian included.
 - **Obsidian.** The item of the obsidian block (`BLOCKS.md`). It comes from obsidian broken with a diamond pickaxe; no recipe makes it. It does not burn as fuel.
 - **Wooden stairs and stone stairs.** The items of the stairs blocks, named like the blocks (`BLOCKS.md`). Wooden stairs are crafted from planks and stone stairs from cobblestone, at the workbench (`RECIPES.md`). Each tree type has its own wooden stairs, made from its own planks; like planks, wooden stairs are one item kind with a tree-type state, and the wooden stairs of different tree types each look different and do not stack together. Wooden stairs burn as fuel in the furnace (`RECIPES.md`).
@@ -141,6 +152,5 @@ Armour is in `proposals/ARMOUR.md`. Station cooking, cooked dishes, crops beyond
 - How is the iron bucket filled with lava, and what is a filled bucket called? Can water or lava be poured out of a bucket (`FLUIDS.md`)?
 - Do the wood bucket and the iron bucket differ in anything other than their material, their look and that only the iron bucket holds lava?
 - Should the hoe be made in one material only, so that there are fewer hoes, instead of in the six materials of the other tools?
-- Do items lying on the ground, dropped by the player or on death, stay there for ever or vanish after a while?
 - Is the egg used in any recipe besides the boiled egg?
 - Can the player do anything with picked-up arrows in the MVP, which has no bow?

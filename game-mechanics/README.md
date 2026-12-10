@@ -18,7 +18,10 @@ Values carry a status word. The full legend, and the separate legend of the reci
 | File | Question it answers |
 |---|---|
 | [CONVENTIONS.md](CONVENTIONS.md) | Which conventions do the numbers follow, and what do the status words mean? |
-| [WORLD.md](WORLD.md) | How high is the world, how is it divided, and where do ore, caves, ravines and flowers lie? |
+| [WORLD.md](WORLD.md) | How high is the world, how is it divided, where do bedrock and ore lie, and how large are caves and ravines? |
+| [WORLD-GENERATION.md](WORLD-GENERATION.md) | In which order are the steps of world generation run, and in which order are features placed? |
+| [BIOMES.md](BIOMES.md) | Which climate values place biomes, and what are the temperature and downfall of each biome? |
+| [FLOWERS.md](FLOWERS.md) | Which flowers does the MVP have, where does each grow, and on which ground? |
 | [BLOCKS.md](BLOCKS.md) | What ids, states and properties do blocks have, what does each drop and which tool does it need, and what shapes do blocks have? |
 | [RECIPES.md](RECIPES.md) | What does each crafting recipe take and give, and in which grid? |
 | [FURNACE.md](FURNACE.md) | What does the furnace smelt, how long does it take, and how long does each fuel burn? |
@@ -33,11 +36,11 @@ Values carry a status word. The full legend, and the separate legend of the reci
 | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | How much do hits hurt, and how long do tools last? |
 | [FOOD.md](FOOD.md) | How much does each food fill the hunger bar, and how does poisoning work? |
 | [CREATURES.md](CREATURES.md) | How much health do creatures have, where do they appear and vanish, and how large are they? |
-| [CROPS.md](CROPS.md) | How do crops grow, and what do they give? |
+| [CROPS.md](CROPS.md) | How do crops grow, and what do they give, with the reference game's crop numbers for comparison? |
 | [FISHING.md](FISHING.md) | When does a fish bite, and how long is there to catch it? |
 | [CONTROLLER.md](CONTROLLER.md) | What numbers does the game controller use? |
 | [SAVING.md](SAVING.md) | How often does the game save, and which versions does a save record? |
-| [MISC.md](MISC.md) | Small definitions: stacking, trees, world names, sleeping, the main menu's time of day. |
+| [MISC.md](MISC.md) | Small definitions: stacking, items on the ground, trees, world names, sleeping, the main menu's time of day. |
 
 ## Dictionary
 
@@ -48,11 +51,16 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Air (block) | [BLOCKS.md](BLOCKS.md) | Block id and states of air. |
 | Air under water | [PLAYER.md](PLAYER.md) | How long air lasts under water, and drowning damage. |
 | Archer | [CREATURES.md](CREATURES.md) | Health, size and open numbers of the archer. |
+| Arrows on the ground | [MISC.md](MISC.md) | A landed arrow disappears after 2 minutes in a loaded chunk, and at once when its chunk is unloaded. |
 | Art style (heading) | [ART-STYLE.md](ART-STYLE.md) | Pixels per block, texture sizes, box models. |
 | Look turn speed, dead zone, double-tap windows | [CONTROLLER.md](CONTROLLER.md) | Controller numbers, mostly open. |
 | Auto-save interval | [SAVING.md](SAVING.md) | Default auto-save interval and the open choices. |
 | Bed | [BLOCKS.md](BLOCKS.md), [RECIPES.md](RECIPES.md) | Bed id and states, footprint and height; bed recipe. |
-| Bedrock | [WORLD.md](WORLD.md), [BREAKING-TIMES.md](BREAKING-TIMES.md) | Bedrock level; bedrock cannot be broken. |
+| Bedrock | [WORLD.md](WORLD.md), [BREAKING-TIMES.md](BREAKING-TIMES.md) | Bedrock level; the reference game's partial bedrock layers; bedrock cannot be broken. |
+| Biome list (heading) | [BIOMES.md](BIOMES.md) | The reference biomes with temperature and downfall, and which the MVP uses. |
+| Biome placement (heading) | [BIOMES.md](BIOMES.md) | The six climate values (temperature, humidity, continentalness, erosion, weirdness, depth) and the nearest-fit rule. |
+| Biomes (title) | [BIOMES.md](BIOMES.md) | Climate values and the biome list. |
+| Bonemeal on flowers (heading) | [FLOWERS.md](FLOWERS.md) | Spreading small flowers and copying tall flowers (template; whether the MVP has it is open). |
 | Blast resistance | [OBSIDIAN.md](OBSIDIAN.md) | Obsidian's blast resistance. |
 | Block ids and states | [BLOCKS.md](BLOCKS.md) | Every MVP block kind with its id, states and status. |
 | Block properties, drops, origin | [BLOCKS.md](BLOCKS.md) | Properties, light, origin, drops and the tool each block kind needs. |
@@ -69,7 +77,8 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Burn value, spread value | [FIRE.md](FIRE.md) | Flammability of each flammable block kind. |
 | Burning (damage) | [FIRE.md](FIRE.md), [FLUIDS.md](FLUIDS.md) | Damage while burning, after fire and after lava; the player's burning time after fire is open. |
 | Catch window | [FISHING.md](FISHING.md) | Open: how long the player has to pull the rod in. |
-| Caves and ravines (heading) | [WORLD.md](WORLD.md) | Sizes of ravines, cave tunnels and main rooms. |
+| Caves and ravines (heading) | [WORLD.md](WORLD.md) | Sizes and levels of ravines, cave tunnels and main rooms; the noise-made cave kinds. |
+| Climate values (temperature, humidity, continentalness, erosion, weirdness, depth, downfall) | [BIOMES.md](BIOMES.md) | The values that place biomes, and each biome's temperature and downfall. |
 | Charcoal | [FURNACE.md](FURNACE.md) | One log smelts into one charcoal; charcoal as fuel. |
 | Chunks (heading) | [WORLD.md](WORLD.md) | A chunk is 16 by 16 blocks, full world height. |
 | Collision height | [BLOCKS.md](BLOCKS.md) | Fence, fence gate and bed collision heights. |
@@ -81,28 +90,35 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Creatures: appearing and vanishing (heading) | [CREATURES.md](CREATURES.md) | Light, distance and block rules for hostile creatures appearing and vanishing. |
 | Creatures: health (heading) | [CREATURES.md](CREATURES.md) | Maximum health of each creature. |
 | Creatures: sizes (heading) | [CREATURES.md](CREATURES.md) | Width and height of each creature and of the player. |
-| Crops (heading) | [CROPS.md](CROPS.md) | Wetting range, harvests, growth time, seeds from high grass. |
+| Crops (heading) | [CROPS.md](CROPS.md) | Wetting range, harvests, growth time, light to plant and to grow, bonemeal, unripe drops, seeds from high grass. |
+| Crops: reference values (heading) | [CROPS.md](CROPS.md) | The reference game's growth stages, light, harvests, bonemeal and food values for potato, carrot and wheat. |
 | Damage from hits | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Open: hit damage by hand, tool and sword. |
 | Dawn, noon, dusk, night | [MISC.md](MISC.md), [LIGHT.md](LIGHT.md) | Clock times of the main menu's example world; sunrise, noon, sunset and midnight in ticks. |
 | Day length | [LIGHT.md](LIGHT.md) | A full day lasts 24,000 ticks (1,200 seconds). |
-| Despawning, fading | [CREATURES.md](CREATURES.md) | When hostile creatures vanish or fade. |
+| Despawning, fading | [CREATURES.md](CREATURES.md), [MISC.md](MISC.md) | When hostile creatures vanish or fade; when items and arrows on the ground disappear. |
 | Difficulty values | [PLAYER.md](PLAYER.md), [CREATURES.md](CREATURES.md), [FIRE.md](FIRE.md) | Starving by difficulty; no hostile creatures on peaceful; fire is the same on every level (the reference game's difficulty effect is open). |
 | Drowning | [PLAYER.md](PLAYER.md) | Damage once air runs out. |
 | Egg, boiled egg | [FURNACE.md](FURNACE.md), [FOOD.md](FOOD.md), [CREATURES.md](CREATURES.md) | Boiling an egg; hunger points (open); laying rate (open). |
 | Exhaustion, saturation | [PLAYER.md](PLAYER.md) | Cost of healing in exhaustion and saturation. |
 | Fall damage | [PLAYER.md](PLAYER.md), [FLUIDS.md](FLUIDS.md) | Safe fall height and damage per block; lava reduces fall distance. |
 | Fence, fence gate | [BLOCKS.md](BLOCKS.md), [RECIPES.md](RECIPES.md) | Ids, states, collision; recipes. |
-| Fire (heading) | [FIRE.md](FIRE.md) | Spread, age, going out, water and rain, flammability. |
+| Fire (heading) | [FIRE.md](FIRE.md) | Spread, age, going out, water and rain, flammability, items destroyed by fire. |
 | Fire: damage (heading) | [FIRE.md](FIRE.md) | Damage in fire and while burning. |
 | Fire: open numbers (heading) | [FIRE.md](FIRE.md) | Burn-away time, lava ignition rate, unverified spread values, difficulty and spread. |
 | Fire: starting (heading) | [FIRE.md](FIRE.md) | What starts fire; where lava can start a fire. |
 | Fish (creature) | [CREATURES.md](CREATURES.md) | Health, size and drops (open). |
 | Fishing (heading) | [FISHING.md](FISHING.md) | Open: bite chance, wait range and catch window. |
 | Fishing rod | [RECIPES.md](RECIPES.md), [FURNACE.md](FURNACE.md) | Recipe; burn time as fuel (open). |
-| Flowers (heading) | [WORLD.md](WORLD.md) | Which flowers grow in plains and forest. |
+| Feature order (heading) | [WORLD-GENERATION.md](WORLD-GENERATION.md) | The eleven groups in which features are placed. |
+| Flower kinds (heading) | [FLOWERS.md](FLOWERS.md) | The small and tall flowers of the MVP and their biomes. |
+| Flower pots (heading) | [FLOWERS.md](FLOWERS.md) | Tall flowers cannot be potted in the reference game; no pot in the MVP. |
+| Flowers (title) | [FLOWERS.md](FLOWERS.md) | Flower kinds, biomes, ground and bonemeal. |
+| Flowers not in the MVP (heading) | [FLOWERS.md](FLOWERS.md) | The reference game's other flowers, listed only as open questions. |
 | Flying speed | [PLAYER.md](PLAYER.md) | Flying, running while flying, rising and sinking in creative mode. |
 | Food (heading) | [FOOD.md](FOOD.md) | Hunger bar size, running limit, hunger points per food, poisoning. |
 | Fuel | [FURNACE.md](FURNACE.md) | Burn time and items smelted for each fuel. |
+| Generation steps (heading) | [WORLD-GENERATION.md](WORLD-GENERATION.md) | The ten steps that make a chunk, in order. |
+| Ground (heading) | [FLOWERS.md](FLOWERS.md) | The blocks a flower stands on. |
 | Furnace (heading) | [FURNACE.md](FURNACE.md) | Smelting speed, furnace recipes and fuel table. |
 | Furnace (block) | [BLOCKS.md](BLOCKS.md), [RECIPES.md](RECIPES.md), [LIGHT.md](LIGHT.md) | Id and states; recipe; light level 13 while burning. |
 | Glass (heading) | [GLASS.md](GLASS.md) | Glass block and pane: making, breaking, light. |
@@ -117,11 +133,13 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Hunger bar | [FOOD.md](FOOD.md) | 20 points; no running at 6 or below. |
 | Ids (heading) | [BLOCKS.md](BLOCKS.md) | The `wanderlands` namespace; states are not separate ids. |
 | Item states | [BLOCKS.md](BLOCKS.md) | Which items carry a tree-type state. |
+| Items on the ground (heading) | [MISC.md](MISC.md) | Items disappear after 5 minutes in a loaded chunk; landed arrows after 2 minutes, or at once when their chunk is unloaded. |
 | Jump height, step height | [PLAYER.md](PLAYER.md) | Jump and step heights. |
-| Lava (heading) | [FLUIDS.md](FLUIDS.md) | Lava spread, levels, light, collecting, items in lava, damage, movement. |
+| Lava (heading) | [FLUIDS.md](FLUIDS.md) | Lava spread, levels, light, collecting, items in lava (destroyed, not pushed), damage, movement. |
 | Lava: where it is found (heading) | [FLUIDS.md](FLUIDS.md) | Where the reference game puts lava; which places the MVP uses is open. |
 | Lava and fire | [FIRE.md](FIRE.md) | Where lava can start a fire (Fire: starting). |
 | Leaf decay, sapling growth | [MISC.md](MISC.md) | Open: decay, growth time, sapling and stick chances. |
+| Level rule | [WORLD.md](WORLD.md) | This world's level is the reference game's level plus 64; every reference level in `game-mechanics/` is converted by it. |
 | Light (heading) | [LIGHT.md](LIGHT.md) | Light levels 0 to 15; shown light is the higher of sky light and block light. |
 | Light sources (heading) | [LIGHT.md](LIGHT.md) | Torch 14, burning furnace 13, lava 15, fire 15; block light drops 1 per block; reach is the light level minus 1 (torch: 13 blocks). |
 | Light level for hostile creatures | [CREATURES.md](CREATURES.md), [LIGHT.md](LIGHT.md) | Hostile creatures appear only at sky light 7 or less and block light 0. |
@@ -130,7 +148,8 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Movement in lava | [FLUIDS.md](FLUIDS.md) | Speed in lava, no running. |
 | Obsidian (heading) | [OBSIDIAN.md](OBSIDIAN.md) | Hardness, blast resistance, light, mining, flammability. |
 | Obsidian: forming (heading) | [OBSIDIAN.md](OBSIDIAN.md) | Flowing water on still lava makes obsidian; obsidian in the world is open. |
-| Ore (heading) | [WORLD.md](WORLD.md) | Levels and largest vein of each ore. |
+| Neighbouring biomes (heading) | [BIOMES.md](BIOMES.md) | No neighbour rule in the MVP; mushroom islands border deep ocean. |
+| Ore (heading) | [WORLD.md](WORLD.md) | Levels and largest vein of each ore; vein size, tries per chunk and spread; pockets of dirt, gravel and other stone. |
 | Planks | [RECIPES.md](RECIPES.md) | One log gives 4 planks of its tree type. |
 | Player: falls, air and drowning (heading) | [PLAYER.md](PLAYER.md) | Fall damage, air and drowning. |
 | Player: health and healing (heading) | [PLAYER.md](PLAYER.md) | Maximum health, healing, starving by difficulty. |
@@ -138,17 +157,18 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Player size | [CREATURES.md](CREATURES.md) | Width and height standing, ducking and swimming. |
 | Poisoning | [FOOD.md](FOOD.md) | Duration, damage, cannot kill; chances open. |
 | Reach (heading) | [PLAYER.md](PLAYER.md) | Reach for blocks and for hitting creatures. |
-| Recipes: grids (heading) | [RECIPES.md](RECIPES.md) | Inventory and workbench grid sizes and placement rules. |
+| Recipes: grids (heading) | [RECIPES.md](RECIPES.md) | Inventory and workbench grid sizes and placement rules; grid items with no room are dropped. |
 | Recipes: grids and counts (heading) | [RECIPES.md](RECIPES.md) | Table of every crafting recipe, tool materials. |
 | Recipes: planks (heading) | [RECIPES.md](RECIPES.md) | Planks from logs. |
 | Save versions (heading) | [SAVING.md](SAVING.md) | Every save records `last_saved_with` and `save_format`; how far back a newer game opens older formats is open. |
 | Saving (heading) | [SAVING.md](SAVING.md) | Auto-save interval. |
-| Sea level | [WORLD.md](WORLD.md) | Level 64. |
+| Reference heights (heading) | [WORLD.md](WORLD.md) | The level rule (this world's level is the reference game's plus 64), the reference height limits that do not apply, bedrock layers and deep lava. |
+| Sea level | [WORLD.md](WORLD.md), [BIOMES.md](BIOMES.md), [FLUIDS.md](FLUIDS.md) | Level 126, the reference game's sea level 62 by the level rule. |
 | Sky light and time of day (heading) | [LIGHT.md](LIGHT.md) | Sky light 15 by day and 4 at midnight; day length and times of day; moonlight (open). |
 | Simulation distance (heading) | [WORLD.md](WORLD.md) | Simulation and view distances the player can choose. |
 | Sleeping (heading) | [MISC.md](MISC.md) | The sleep fade takes 10 seconds. |
 | Smelting time | [FURNACE.md](FURNACE.md) | Every furnace recipe takes 10 seconds. |
-| Stacking and inventory (heading) | [MISC.md](MISC.md) | Every item stacks to 64. |
+| Stacking and inventory (heading) | [MISC.md](MISC.md) | Every item stacks to 64; merging stacks on the inventory screen; the pointer's stack dropped when any screen closes or on a right click outside it; Q drops 1 item, Control and Q the stack. |
 | Starving | [PLAYER.md](PLAYER.md) | Starving damage and where it stops by difficulty. |
 | Status of values (heading) | [CONVENTIONS.md](CONVENTIONS.md) | Legend of `operator`, `template`, `reference`, `open`. |
 | Taming (wolf) | [CREATURES.md](CREATURES.md) | Open: bones needed to tame a wolf. |
@@ -163,7 +183,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Wear (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Open: uses per tool and sword. |
 | Wolf | [CREATURES.md](CREATURES.md) | Health wild and tamed, size, bite (open). |
 | Workbench | [RECIPES.md](RECIPES.md) | Recipe; 3 by 3 grid. |
-| World height (heading) | [WORLD.md](WORLD.md) | Levels 0 to 511, surface and sea level at 64. |
+| World height (heading) | [WORLD.md](WORLD.md) | Lowest level 0 (bedrock), highest level 511; surface at 64, sea level at 126; land up to level 256 on the highest mountains. |
 | World names (heading) | [MISC.md](MISC.md) | Default name: 8 random characters. |
 | Fluids: water and lava (title) | [FLUIDS.md](FLUIDS.md) | Water and lava. |
 | Tools and weapons (title) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Hit damage and wear. |
@@ -171,4 +191,5 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Blocks (title) | [BLOCKS.md](BLOCKS.md) | Ids, states and shapes. |
 | Player (title) | [PLAYER.md](PLAYER.md) | Health, movement, falls, air and reach. |
 | Recipes (title) | [RECIPES.md](RECIPES.md) | Crafting grids and recipes. |
-| World (title) | [WORLD.md](WORLD.md) | Height, chunks, distances, ore, caves and flowers. |
+| World (title) | [WORLD.md](WORLD.md) | Height, chunks, distances, ore, caves and ravines. |
+| World generation (title) | [WORLD-GENERATION.md](WORLD-GENERATION.md) | Generation steps and feature order. |

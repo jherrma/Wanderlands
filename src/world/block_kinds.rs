@@ -1,0 +1,206 @@
+//! What the block kinds ask of the place they stand in, answered by the
+//! world: the block kinds decide what they do, the world gives them its blocks.
+
+use bevy::math::IVec3;
+
+use crate::blocks::kinds::sapling::TreeSite;
+
+use super::block_world::BlockWorld;
+use super::registry::BlockKind;
+
+/// A tree grows in the blocks of the world.
+impl TreeSite for BlockWorld {
+    type Block = BlockKind;
+
+    fn block_at(&self, pos: IVec3) -> Option<BlockKind> {
+        self.get(pos).ok()
+    }
+
+    fn put(&mut self, pos: IVec3, block: BlockKind) -> bool {
+        self.set(pos, block).is_ok()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::blocks::kinds::leaves;
+    use crate::blocks::kinds::plants::{Plant, placing_replaces};
+    use crate::blocks::kinds::sapling::{SAPLING_ID, grow_tree, is_replaceable_id};
+    use crate::blocks::kinds::stone::STONE_ID;
+    use crate::world::block_world::HIGHEST_LEVEL;
+    use crate::world::registry::{AIR, BlockRegistry};
+    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
+    #[cfg(target_arch = "wasm32")]
+    use wasm_bindgen_test::wasm_bindgen_test as test;
+
+    /// A world for growth tests and the kinds it uses.
+    struct Grove {
+        registry: BlockRegistry,
+        world: BlockWorld,
+        log: BlockKind,
+        leaves: BlockKind,
+        sapling: BlockKind,
+        stone: BlockKind,
+        grass: BlockKind,
+    }
+
+    #[expect(
+        clippy::expect_used,
+        reason = "a test fails by panicking; rule 28 covers non-test code"
+    )]
+    fn grove() -> Grove {
+        let mut registry = BlockRegistry::bootstrap();
+        let mut add = |id: &str| registry.register(id).expect("a new, valid id");
+        let log = add("wanderlands:log");
+        let leaves = add(leaves::ID);
+        let sapling = add(SAPLING_ID);
+        let grass = add("wanderlands:grass");
+        let stone = registry.kind(STONE_ID).expect("stone is bootstrapped");
+        Grove {
+            registry,
+            world: BlockWorld::new(),
+            log,
+            leaves,
+            sapling,
+            stone,
+            grass,
+        }
+    }
+
+    impl Grove {
+        fn replaceable(&self) -> impl Fn(BlockKind) -> bool + '_ {
+            |kind| self.registry.id(kind).is_some_and(is_replaceable_id)
+        }
+
+        /// A test shape, the same for every tree type: a trunk of three logs
+        /// and one leaves block on top and on each side of the trunk's top.
+        fn shape(&self) -> Vec<(IVec3, BlockKind)> {
+            let mut shape: Vec<_> = (0..3).map(|y| (IVec3::new(0, y, 0), self.log)).collect();
+            for offset in [
+                IVec3::new(0, 3, 0),
+                IVec3::new(1, 2, 0),
+                IVec3::new(-1, 2, 0),
+                IVec3::new(0, 2, 1),
+                IVec3::new(0, 2, -1),
+            ] {
+                shape.push((offset, self.leaves));
+            }
+            shape
+        }
+
+        fn grow(&mut self, at: IVec3) -> usize {
+            let shape = self.shape();
+            let registry = self.registry.clone();
+            let replaceable = |kind| registry.id(kind).is_some_and(is_replaceable_id);
+            grow_tree(&mut self.world, at, &shape, replaceable)
+        }
+
+        fn at(&self, pos: IVec3) -> BlockKind {
+            self.world.get(pos).unwrap_or(AIR)
+        }
+    }
+
+    #[test]
+    fn a_sapling_with_room_grows_into_the_whole_tree() {
+        let mut grove = grove();
+        let at = IVec3::new(3, 65, -2);
+        let _ = grove.world.set(at, grove.sapling);
+        let shape = grove.shape();
+        assert_eq!(grove.grow(at), shape.len(), "every place was free");
+        for (offset, kind) in shape {
+            assert_eq!(grove.at(at + offset), kind, "at offset {offset}");
+        }
+        assert_eq!(grove.at(at), grove.log, "the sapling became the trunk");
+    }
+
+    #[test]
+    fn a_tree_fills_only_replaceable_places_and_removes_no_other_block() {
+        // specification/BLOCKS.md, A tree with no room.
+        let mut grove = grove();
+        let at = IVec3::new(0, 65, 0);
+        let _ = grove.world.set(at, grove.sapling);
+        let blocked = IVec3::new(0, 2, 0);
+        let other_sapling = IVec3::new(1, 2, 0);
+        let grass = IVec3::new(-1, 2, 0);
+        let _ = grove.world.set(at + blocked, grove.stone);
+        let _ = grove.world.set(at + other_sapling, grove.sapling);
+        let _ = grove.world.set(at + grass, grove.grass);
+        let before = grove.world.clone();
+
+        let filled = grove.grow(at);
+
+        assert_eq!(filled, grove.shape().len() - 2, "two places were taken");
+        assert_eq!(grove.at(at + blocked), grove.stone, "stone stays");
+        assert_eq!(
+            grove.at(at + other_sapling),
+            grove.sapling,
+            "another sapling stays"
+        );
+        assert_eq!(grove.at(at + grass), grove.leaves, "grass is replaceable");
+        for (offset, _) in grove.shape() {
+            let pos = at + offset;
+            let was = before.get(pos).unwrap_or(AIR);
+            let replaceable = grove.replaceable();
+            if offset != IVec3::ZERO && !replaceable(was) {
+                assert_eq!(grove.at(pos), was, "{pos} was not replaceable");
+            }
+        }
+    }
+
+    #[test]
+    fn a_tree_at_the_top_of_the_world_grows_without_a_crash() {
+        let mut grove = grove();
+        let at = IVec3::new(0, HIGHEST_LEVEL - 1, 0);
+        let _ = grove.world.set(at, grove.sapling);
+        let filled = grove.grow(at);
+        assert!(
+            filled < grove.shape().len(),
+            "places above the top are left out"
+        );
+        assert_eq!(grove.at(at), grove.log);
+    }
+
+    #[test]
+    fn a_sapling_grows_the_same_tree_wherever_it_is_planted() {
+        // specification/BIOMES.md: a planted tree does not need its home
+        // biome. Growth asks for no biome, so the same tree grows at places
+        // far apart.
+        let mut grove = grove();
+        let shape = grove.shape();
+        for at in [IVec3::new(0, 65, 0), IVec3::new(-5000, 80, 9000)] {
+            let _ = grove.world.set(at, grove.sapling);
+            assert_eq!(grove.grow(at), shape.len(), "at {at}");
+            for &(offset, kind) in &shape {
+                assert_eq!(grove.at(at + offset), kind, "at {at} offset {offset}");
+            }
+        }
+    }
+
+    #[test]
+    fn placing_a_block_where_a_plant_stands_removes_the_plant() {
+        let mut registry = BlockRegistry::bootstrap();
+        let mut world = BlockWorld::new();
+        let Some(stone) = registry.kind(STONE_ID) else {
+            unreachable!("the bootstrap registry holds stone");
+        };
+        for (i, plant) in Plant::ALL.into_iter().enumerate() {
+            let pos = IVec3::new(i32::try_from(i).unwrap_or_default(), 64, 0);
+            let Ok(kind) = registry.register(plant.id()) else {
+                unreachable!("{} is a new, valid id", plant.id());
+            };
+            assert_eq!(world.set(pos, kind), Ok(()));
+            let here = world.get(pos).ok().and_then(|k| registry.id(k));
+            assert!(
+                here.is_some_and(placing_replaces),
+                "a block can be placed where {plant:?} stands"
+            );
+            assert_eq!(world.set(pos, stone), Ok(()));
+            assert_eq!(
+                world.get(pos),
+                Ok(stone),
+                "the block took the plant's place"
+            );
+        }
+    }
+}

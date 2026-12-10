@@ -187,8 +187,8 @@ to 22.
   - Pixel text SHOULD be drawn at a whole multiple of the font's grid size, with font smoothing
     off, so each font pixel is a whole number of screen pixels.
   - Texture packs MAY replace any built-in font. An asset-pack font follows the same licence rules.
-- **Our layout:** `assets/fonts/<name>/<file>.ttf` with `OFL.txt` beside it, for example
-  `assets/fonts/ark-pixel-12px/ark-pixel-12px-proportional-latin.ttf` and
+- **Our layout:** `assets/fonts/<name>/<file>.ttf` or `.otf` with `OFL.txt` beside it, for example
+  `assets/fonts/ark-pixel-12px/ark-pixel-12px-proportional-latin.otf` and
   `assets/fonts/ark-pixel-12px/OFL.txt`; fallbacks in `assets/fonts/noto-sans/`,
   `assets/fonts/noto-sans-arabic/`, `assets/fonts/noto-sans-cjk/`. Ark ships per-language builds
   (latin, zh-Hans, zh-Hant, ja, ko); pick the one for the language.

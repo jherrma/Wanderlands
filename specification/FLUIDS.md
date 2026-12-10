@@ -90,7 +90,7 @@ This file states which fluids the MVP has, how they spread and stop, how the pla
 - **Lava and obsidian.** Water and lava never flow into or through obsidian, and lava never changes or destroys it (`BLOCKS.md`, Obsidian).
 - **Lava and fire.** Lava starts fires: an empty place near lava that touches a flammable block can catch fire, and the fire then spreads to the flammable blocks around it (`FIRE.md`). Still lava and flowing lava both do this. How near the lava must be is in `game-mechanics/FIRE.md` (Fire).
 - **Lava and glass.** Lava never flows into or through a glass block or a glass pane, and never changes, destroys or sets alight either one (`FIRE.md`). A pane holds water only, never lava.
-- **Lava and items.** An item lying in lava is destroyed.
+- **Lava and items.** An item that lands in lava burns and is destroyed. Lava does not push items along, as flowing water does.
 
 ## Buckets
 

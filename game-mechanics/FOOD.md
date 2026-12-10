@@ -26,7 +26,7 @@ How much each food fills the hunger bar, in hunger points (`specification/FOOD-A
 | Baked potato | 5 | template |
 | Fish (raw) | open | open |
 | Boiled egg | open | open |
-| Potato (raw) | open | open |
+| Potato (raw) | 1 | template ([Crops: reference values](CROPS.md)) |
 
 Poisoning:
 - Poisoning lasts 5 seconds and does 1 point of damage every 1.25 seconds. Status: template.

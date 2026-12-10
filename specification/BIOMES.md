@@ -12,7 +12,9 @@ This file states what biomes are, how they are placed in the world, and what eac
 
 - Biomes are part of world generation. The same seed and game version give the same biomes in the same places (`WORLD.md`).
 - The world has a climate that changes slowly across the land, from cold to warm and from dry to wet. Each biome sits where the climate suits it.
-- Neighbouring biomes fit together. A cold region does not border a hot, dry one directly; the change between them is gradual.
+- Besides the climate, the place a biome takes depends on the land: how far inland it lies, how worn down it is, how unusual its shape is, and how deep below the surface it is. These values also change slowly across the land.
+- Every place in the world has exactly one biome. Where no biome suits a place exactly, the place takes the biome that suits it most nearly.
+- The values and the biomes they place are data in `game-mechanics/BIOMES.md`.
 - Borders between biomes look natural. The land, plants and colours blend across a border instead of changing in a straight line.
 - Biomes are large enough to feel like places, and varied enough that a player who travels meets several kinds.
 
@@ -20,8 +22,8 @@ This file states what biomes are, how they are placed in the world, and what eac
 
 The MVP has five biomes, all on land or at the shore, none with snow. Each is described by what the player sees.
 
-- **Plains:** flat to gently rolling land. The surface is grass block over dirt, with grass (the plant) scattered over it. Trees are few and far apart: oaks and birches. Water lies only in lakes and at the sea.
-- **Forest:** the same ground as the plains, with many trees close together, so the sky is partly hidden by leaves. Its trees are oaks and beeches, mixed. Grass grows between the trunks. Saplings can be found here.
+- **Plains:** flat to gently rolling land. The surface is grass block over dirt, with grass (the plant) scattered over it. Trees are few and far apart: oaks and birches. Flowers of several kinds grow in the grass, some of them only rarely. Water lies only in lakes and at the sea.
+- **Forest:** the same ground as the plains, with many trees close together, so the sky is partly hidden by leaves. Its trees are oaks and beeches, mixed. Grass, and small and tall flowers, grow between the trunks. Saplings can be found here.
 - **Desert:** dry land. The surface is sand over more sand, with stone below. There is no grass and there are no trees. Lakes do not form in it.
 - **Mountains:** high, steep land. Low slopes may hold grass block and a few trees, which are pines, but the upper land is bare stone, with gravel in places. Ore is often exposed in cliffs. Trees thin out with height and stop above it.
 - **Ocean and beach:** where land lies below sea level, water fills the space up to sea level over a floor of sand and gravel, with dirt in places. Where land meets water the shore is sand, which makes the beach. Lakes inland follow the same look. One kind of fish lives in the sea as a creature (`MOBS.md`). The fish that the player catches with a fishing rod is an item that comes from the rod, not this creature (`ITEMS.md`).
@@ -50,7 +52,7 @@ Under the surface layer, every biome is stone with ore, caves and ravines, and b
 ## Names and data
 
 - Biome names are our own and are recorded in `FEATURE-NAMES.md` (`ORIGINALITY.md`). Plain words such as forest, desert or plains may be used to describe a biome.
-- The list of biomes is data in `game-mechanics/README.md`, which the operator writes.
+- The list of biomes is data in `game-mechanics/BIOMES.md`, which the operator writes. Which flowers grow in which biome is data in `game-mechanics/FLOWERS.md`.
 
 ## Open questions
 
@@ -61,4 +63,6 @@ Under the surface layer, every biome is stone with ore, caves and ravines, and b
 - Does the first release have biomes underground and in the sea, or only on land?
 - Does a sapling grow anywhere it is planted on suitable ground, as this file says, or only in a biome that suits its tree type?
 - Should a tree type ever grow outside its home biomes, rarely, so that the borders blend?
-- In which biomes do flowers and high grass grow (`BLOCKS.md`)? Do wheat, potatoes or carrots grow wild anywhere, so the player can find their first crop?
+- In which biomes does high grass grow (`BLOCKS.md`)? Do wheat, potatoes or carrots grow wild anywhere, so the player can find their first crop?
+- Do the desert, the mountains and the ocean and beach have flowers?
+- Does the MVP add more biomes, such as cold, wet, deep-sea or underground ones, from the list in `game-mechanics/BIOMES.md`?

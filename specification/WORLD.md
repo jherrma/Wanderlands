@@ -16,12 +16,14 @@ This file states how worlds are made, saved and loaded, which terrain features t
 - Players can start a new world from a chosen seed or a random one, and choose its game mode and difficulty (`GAME-MODES.md`, `DIFFICULTY.md`).
 - The player can see the seed of their world, so they can share it.
 - Biomes are part of generation and follow the same rules (`BIOMES.md`).
+- Generation makes each piece of new land in a fixed order of steps: first the biomes, then the land with its seas and lakes and the surface blocks of each biome, then the caves and ravines carved out of that land, then ore, trees and plants, and last the light. The steps and their order are data in `game-mechanics/WORLD-GENERATION.md`.
 - World generation places only block kinds of the base game, so the same seed gives the same world on every platform, whichever feature packs are on. A feature pack never changes how chunks that were already generated were made.
 - Creatures are not decided by the seed, even those placed when new land is made. Where creatures appear and how many appear are not linked to the seed, so the same seed need not give the same creatures (`MOBS.md`).
 
 ## Terrain
 
-- The world has a sea level. Land below it is under water, so the world has seas, lakes and coasts.
+- The world has a sea level, the same set level everywhere. Land below it is under water, so the world has seas, lakes and coasts.
+- The highest land that generation makes lies well below the top of the world, so the player can build above the highest mountain.
 - The land has plains, hills, mountains and valleys. Its surface is covered by the blocks that suit its biome, such as grass over dirt (`BLOCKS.md`).
 - Below the surface the world is mostly stone. Dirt, sand and gravel lie in pockets and layers.
 - Trees grow on suitable ground, in numbers that suit the biome.
@@ -31,12 +33,14 @@ This file states how worlds are made, saved and loaded, which terrain features t
 ### Caves
 
 - Caves are open spaces under the ground, of varied shapes and sizes. Some reach the surface, so the player can walk in.
+- Caves are carved out of the land after it has been shaped. A cave is a winding tunnel; some caves widen into a larger main room.
 - Caves are part of generation, the same for the same seed.
 - Ore is often exposed in cave walls, so exploring caves is a way to find it.
 
 ### Ravines
 
 - Ravines are long, deep, narrow cuts in the land. They can open to the surface and reach far down.
+- Ravines are carved out of the land after it has been shaped, like caves.
 - Ravines are part of generation, the same for the same seed.
 
 ### Bedrock
@@ -74,6 +78,9 @@ Day and night are part of the MVP.
 - Which changes count as breaking, so that they do not apply to worlds of older versions, and which changes (such as fixes) apply to every world?
 - Can the player move a world to a newer version, so that the newer features become available in it, and if so, does the game ask first and keep a copy of the old world?
 - What happens when the player opens a world whose version is newer than the game?
+- Besides carved tunnels, rooms and ravines, does the world have large open caverns and long thin winding caves (`game-mechanics/WORLD.md`, Caves and ravines)?
+- Is the bedrock floor one flat layer, or does bedrock thin out unevenly over a few layers above it (`game-mechanics/WORLD.md`, Reference heights)?
+- Are the lowest open spaces of the world filled with lava when it is made (`FLUIDS.md`)?
 - Does the world list also show each world's version (`MENUS.md`, The world list)?
 - What form does the version that the game shows take? (Data for `game-mechanics/SAVING.md`, Save versions.)
 - How far from the player is the world made? (A number for `game-mechanics/WORLD.md`.)

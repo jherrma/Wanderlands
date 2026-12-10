@@ -1,4 +1,21 @@
-//! Wanderlands game library: the game's rules and world, kept apart from the
-//! window and rendering set up in `main.rs`.
+//! Wanderlands game library: every area of the game. The binary only starts
+//! it (`main.rs`); the list of areas is all this file holds.
 
+pub mod app;
+pub mod app_state;
+pub mod assets;
+pub mod blocks;
+pub mod crafting;
+pub mod creatures;
+pub mod faces;
+pub mod hud;
+pub mod ids;
+pub mod items;
+pub mod menu;
+pub mod modes;
+pub mod player;
+pub mod render;
+pub mod text;
+pub mod tick;
+pub mod world;
 pub mod worldgen;

@@ -14,7 +14,8 @@ Crafting grids, recipe patterns and counts. Part of `game-mechanics/`: the index
 - Every 2 by 2 recipe also works in the 3 by 3 grid at the workbench. The 2 by 2 grid of the inventory cannot make a 3 by 3 recipe. Status: reference.
 - A recipe whose pattern is smaller than the grid may be placed anywhere in the grid where it fits; only where its inputs lie relative to each other counts. Status: reference.
 - Items left in a crafting grid when its screen closes go back into the player's inventory if there is room. Status: reference.
-- What happens to those items when the inventory has no room. Status: open.
+- Items for which the inventory has no room are dropped into the world. Status: operator.
+- A recipe output that the inventory has no room for is not made; its inputs stay in the grid. Status: operator.
 
 ## Recipes: grids and counts
 

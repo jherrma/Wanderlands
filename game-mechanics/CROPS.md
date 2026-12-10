@@ -1,18 +1,52 @@
 # Crops
 
-Wetting tilled dirt, crop growth time and harvests. Part of `game-mechanics/`: the index is [README.md](README.md), the status words are in [CONVENTIONS.md](CONVENTIONS.md).
+Wetting tilled dirt, crop growth time, light, bonemeal and harvests, and the reference game's crop numbers. Part of `game-mechanics/`: the index is [README.md](README.md), the status words are in [CONVENTIONS.md](CONVENTIONS.md).
 
 ## Crops
 
 - Water wets tilled dirt up to 4 blocks away, as in the reference game.
 - A crop on dry tilled dirt does not grow.
+- A potato or carrot crop broken before it is ripe drops nothing. Status: operator.
 - High grass, when broken, drops 1 wheat seeds with a chance of 50 percent, and nothing otherwise.
 - A grown potato crop gives 3 to 4 potatoes, and a grown carrot crop 3 to 4 carrots. Not a power of two, because the operator chose the range.
 - A grown wheat crop, when harvested, gives 2 to 3 wheat seeds and 2 to 3 wheat. Not a power of two, because the operator chose the range.
+- Each crop has 8 growth stages, from stage 0 when planted to stage 7 when grown. This holds for potatoes, carrots and wheat. Status: operator.
 - A crop takes 10 to 15 minutes to grow from planting to grown. This holds for potatoes, carrots and wheat. Not a power of two, because the operator chose the range.
+- A potato, a carrot or wheat seeds can be planted only where the light level is 8 or more, and a crop grows only where the light level is 9 or more ([Light](LIGHT.md)). This holds for potatoes, carrots and wheat. Status: reference.
+- Bonemeal applied to a crop raises its growth stage by a random 2 to 5 stages, but never past grown, and one bonemeal is used up. This holds for potatoes, carrots and wheat. Status: reference.
+- A wheat crop broken before it is grown gives 1 wheat seeds. Status: reference.
 
 Open numbers, not yet decided (`specification/BLOCKS.md`, `specification/WORLD.md`):
 - The chance that a potato or carrot harvest gives 3 and the chance that it gives 4.
 - The chances of each amount within the wheat harvest's ranges of wheat seeds and wheat.
 - How the growth time of each crop falls within its range of 10 to 15 minutes.
 - How often patches of potatoes and carrots are found in the world.
+- What a potato or carrot crop gives when broken before it is grown: the reference does not say.
+
+## Crops: reference values
+
+The reference game's numbers for its potato, carrot and wheat crops, next to the values above. The keys in square brackets name the source of each value; the pull request that added a value explains its key. The MVP crops take the reference rules for light, bonemeal and the unripe wheat drop (see Crops above). The operator's harvests and growth time stand; for those the reference value is kept here for comparison. Potatoes and carrots are crops like wheat: each is one block kind with a growth-stage state, planted from the potato, the carrot or wheat seeds (`specification/BLOCKS.md`, Plants); there is no potato block or carrot block of any other kind.
+
+| Rule | Potato crop | Carrot crop | Wheat crop | Status |
+|---|---|---|---|---|
+| Growth stages | 8, stages 0 to 7; the player sees 4 different looks [CR] | as the potato [CR] | 8 [WH] | template |
+| Ground | tilled dirt [CR] | tilled dirt [CR] | tilled dirt [WH] | reference |
+| Light needed to plant | 8 or more [CR] | 8 or more [CR] | not stated [WH] | reference; the MVP uses 8 for every crop (Crops) |
+| Light needed to grow | 9 or more [CR] | 9 or more [CR] | not stated | reference; the MVP uses 9 for every crop (Crops) |
+| Grown harvest | 2 to 5 potatoes, 3 5/7 on average [CR] | 2 to 5 carrots, 3 5/7 on average [CR] | 1 wheat and 1 to 4 wheat seeds [WH] | differs from the operator's values above, which stand |
+| Harvest with the strongest luck enchantment (not in the MVP) | 5 3/7 on average [CR] | 5 3/7 on average [CR] | not given | reference, for the reference game |
+| Broken before it is grown | not stated [CR] | not stated [CR] | 1 wheat seeds [WH] | reference for wheat; open for potato and carrot |
+| Bonemeal | raises the growth stage by a random 2 to 5 [CR] | as the potato [CR] | not stated [WH] | reference; the MVP uses it for every crop (Crops) |
+| Time from planting to grown | not stated | not stated | not stated | open for the reference game; the operator's 10 to 15 minutes stands |
+
+Food values of the produce [CR]. Status: template. The hunger points are also in [Food](FOOD.md).
+
+| Food | Hunger points | Saturation |
+|---|---|---|
+| Potato (raw) | 1 | 0.6 |
+| Carrot | 3 | 3.6 |
+
+A baked potato is a potato smelted in the furnace [CR] ([Furnace](FURNACE.md)).
+
+Open questions from the reference values:
+- What does a potato or carrot crop give when broken before it is grown? Not stated.

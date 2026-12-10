@@ -21,7 +21,7 @@ use bevy::prelude::*;
 use block2::RcBlock;
 use objc2_game_controller::{GCMouse, GCMouseInput};
 
-use super::{MouseCounts, look_around};
+use super::view::{MouseCounts, look_around};
 
 /// The counts the mice reported since the last frame, y down like the
 /// window's movement. The system calls the mice's handlers on its main queue;

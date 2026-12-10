@@ -91,4 +91,4 @@ echo "Running the tests in the web version in $engine."
 # well over a gigabyte, which the runner has to load into memory.
 CARGO_PROFILE_DEV_DEBUG=false \
     CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER=wasm-bindgen-test-runner \
-    cargo test --offline --target wasm32-unknown-unknown --bins
+    cargo test --offline --target wasm32-unknown-unknown --lib --bins

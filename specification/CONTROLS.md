@@ -30,7 +30,8 @@ This file states the controls of the player and the block highlight, as goals. T
 ## Inventory and menu
 
 - E opens the inventory. Next to it, a panel lists every item of the game (`ITEMS.md`). In survival mode the list is read-only; in creative mode the player picks items from it into the inventory (`GAME-MODES.md`).
-- Q drops an item from the selected hotbar slot (`ITEMS.md`). How many items one press drops is an open question below.
+- Q drops one item from the selected hotbar slot (`ITEMS.md`); each press drops one more. Control and Q together drop the whole stack in that slot. The items fall straight down from the player to the ground.
+- On the inventory screen and every other screen with slots, the mouse takes items onto the pointer and places them in slots. A right click outside the screen's panels drops the whole stack on the pointer into the world (`ITEMS.md`, The inventory screen).
 - Escape opens the in-game menu (the pause menu), with Resume, Save, Save and quit, and Settings (`MENUS.md`). Save and quit returns to the main menu.
 
 ## Controller
@@ -52,7 +53,8 @@ This file states the controls of the player and the block highlight, as goals. T
 | Break a block; hit a creature; pull the fishing line back in | Left mouse button | Right trigger |
 | Place a block; use | Right mouse button | Left trigger |
 | Open the inventory | E | Top face button |
-| Drop an item from the selected hotbar slot | Q | D-pad down |
+| Drop one item from the selected hotbar slot | Q | D-pad down |
+| Drop the whole stack in the selected hotbar slot | Control and Q | See Open questions (postponed) |
 | Select the previous hotbar slot | See Open questions | Left bumper |
 | Select the next hotbar slot | See Open questions | Right bumper |
 | Open the pause menu | Escape | Menu button |
@@ -82,9 +84,9 @@ This file states the controls of the player and the block highlight, as goals. T
 ## Open questions
 
 - Which keys change the item in hand?
-- How many items does one press of Q drop: one item, or the whole stack, or one item with a way to drop the stack?
 - How far may a stick be off centre and still count as at rest? Is it the same for both sticks, and can the player change it in the settings?
 - What range of turn speeds does the look setting offer, and what is the starting value?
+- Postponed to a later issue, not decided: how does the player move items on the inventory screen and the other screens with slots with a controller alone: taking a stack onto the pointer, placing it, merging stacks, moving it between the hotbar and the grid, and dropping a whole stack? Which buttons do it, and do the bumpers do anything on those screens?
 - Does the controller need a button of its own for crafting, or is crafting reached only through the inventory and the workbench, as with the keyboard and the mouse?
 - Does starting and stopping flight with the bottom face button pressed twice quickly use the same time window as space pressed twice quickly? Does running with the left stick pushed forwards twice quickly use the same time window as W pressed twice quickly?
 - Does holding the right trigger keep breaking blocks and keep hitting, and does holding the left trigger keep placing blocks or using, and if so how often does it repeat? The same question holds for holding the mouse buttons.

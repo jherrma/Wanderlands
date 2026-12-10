@@ -9,7 +9,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// The one file allowed to name built-in asset files.
-const LOOKUP: &str = "assets.rs";
+const LOOKUP: &str = "assets/built_in.rs";
 
 /// Ways code can name or embed an asset file: a path into `assets/`, an
 /// embedded file, or a file extension of a format the game loads (`TOOLS.md`:
