@@ -67,4 +67,4 @@ This file states what fire is, which blocks burn, how fire spreads and goes out,
 - Does fire burn dropped items?
 - Can fire sit on top of a glass block, which is solid but not flammable?
 - Does a creature that dies while burning drop cooked meat?
-- Does fire keep burning and spreading while no player is near, within the simulation distance (`game-mechanics/WORLD.md`, Simulation distance)?
+- Resolved: fire spreads and burns out only while a player is within 8 chunks of it, as in the reference game. Beyond that it stops updating, but it still hurts creatures standing in it.

@@ -23,10 +23,10 @@
 //!
 //! The same input gives the same movement on every platform
 //! (`specification/PLATFORMS.md`): a tick uses only addition, subtraction,
-//! multiplication, division, square root, rounding and comparison of `f32`,
-//! which IEEE 754 defines to the bit, and sine and cosine from
-//! `bevy::math::ops`, which Bevy's `libm` feature makes the same software
-//! routine on every target.
+//! multiplication, division, square root, rounding, comparison and the next
+//! number up or down of `f32`, which IEEE 754 defines to the bit, and sine and
+//! cosine from `bevy::math::ops`, which Bevy's `libm` feature makes the same
+//! software routine on every target.
 
 use std::f32::consts::{FRAC_PI_2, TAU};
 
@@ -275,30 +275,55 @@ fn within_footing(feet: Vec3, axis: Axis, distance: f32, solid: impl Fn(IVec3) -
     // column out of reach ends the search.
     let x = feet[a];
     let mut reach = x;
+    // Far from the world's centre a coordinate is coarser than the hair the
+    // stop keeps over the last block, so rounding can carry the feet past its
+    // edge. Where the walk ends is checked as the ground check counts it, and
+    // pulled back one representable step at a time until the feet are over
+    // that block again.
     if distance > 0.0 {
         let first = (x - HALF_WIDTH + CONTACT).floor() as i32;
         let last = (x + distance + HALF_WIDTH).ceil() as i32;
+        let mut furthest = None;
         for column in first..=last {
             if column as f32 - HALF_WIDTH + CONTACT > reach {
                 break;
             }
             if column_is_solid(column) {
                 reach = reach.max((column + 1) as f32 + HALF_WIDTH - 2.0 * CONTACT);
+                furthest = Some(column);
             }
         }
-        distance.min((reach - x).max(0.0))
+        let mut walk = distance.min((reach - x).max(0.0));
+        if let Some(column) = furthest {
+            let mut to = x + walk;
+            while walk > 0.0 && (x + walk - HALF_WIDTH + CONTACT).floor() as i32 > column {
+                to = to.next_down();
+                walk = (to - x).max(0.0);
+            }
+        }
+        walk
     } else {
         let first = (x + HALF_WIDTH - CONTACT).ceil() as i32 - 1;
         let last = (x + distance - HALF_WIDTH).floor() as i32;
+        let mut furthest = None;
         for column in (last..=first).rev() {
             if (column + 1) as f32 + HALF_WIDTH - CONTACT < reach {
                 break;
             }
             if column_is_solid(column) {
                 reach = reach.min(column as f32 - HALF_WIDTH + 2.0 * CONTACT);
+                furthest = Some(column);
             }
         }
-        distance.max((reach - x).min(0.0))
+        let mut walk = distance.max((reach - x).min(0.0));
+        if let Some(column) = furthest {
+            let mut to = x + walk;
+            while walk < 0.0 && (x + walk + HALF_WIDTH - CONTACT).ceil() as i32 - 1 < column {
+                to = to.next_up();
+                walk = (to - x).min(0.0);
+            }
+        }
+        walk
     }
 }
 
@@ -404,15 +429,19 @@ pub fn move_input(keys: &ButtonInput<KeyCode>) -> MoveInput {
 }
 
 /// Where the camera is drawn: at the eyes, between the feet of the last two
-/// ticks, `fraction` of the way from `previous` to `current`.
+/// ticks, `fraction` of the way from `previous` to `current`. Measured from
+/// `previous`, so a player who did not move is seen from exactly the same
+/// place at every moment between two ticks.
 pub fn eye_position(previous: Vec3, current: Vec3, fraction: f32) -> Vec3 {
-    previous.lerp(current, fraction) + Vec3::new(0.0, EYE_HEIGHT, 0.0)
+    previous.lerp_monotonic(current, fraction) + Vec3::new(0.0, EYE_HEIGHT, 0.0)
 }
 
 #[cfg(test)]
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use bevy::state::app::StatesPlugin;
+    use bevy::time::TimeUpdateStrategy;
+    use std::time::Duration;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -692,6 +721,20 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_player_who_did_not_move_is_seen_from_their_eyes_between_ticks() {
+        let feet = Vec3::new(24.0, GROUND + 1.0, 24.0);
+        let up = Vec3::new(0.0, 1.62, 0.0);
+        for step in 0..100_000 {
+            let fraction = step as f32 / 100_000.0;
+            assert_eq!(
+                eye_position(feet, feet, fraction),
+                feet + up,
+                "{fraction} of the way to the next tick"
+            );
+        }
+    }
+
     /// The direction the camera of `body` looks in.
     fn view(body: &Body) -> Vec3 {
         *camera_transform(body, body.feet, 0.0).forward()
@@ -746,13 +789,19 @@ mod tests {
         }
     }
 
+    /// How much game time each update of a test app lets pass, so that no test
+    /// depends on how long it takes to run.
+    const UPDATE_STEP: Duration = Duration::from_millis(75);
+
     fn app_in_the_world() -> App {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(UPDATE_STEP))
             .init_state::<AppState>()
             .init_resource::<ShownWorld>()
             .init_resource::<AccumulatedMouseMotion>()
             .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<ButtonInput<KeyCode>>()
             .add_plugins(PlayerPlugin);
         app.world_mut().spawn((Window::default(), PrimaryWindow));
         app.update();
@@ -862,6 +911,35 @@ mod tests {
             run(&mut body, with_shift(input), 40, platform);
             // The feet stop where their far side is over the platform's edge.
             assert_near(body.feet, edge, "stopped at the edge");
+        }
+    }
+
+    #[test]
+    fn holding_shift_the_player_stops_at_the_edge_far_from_the_centre() {
+        // The same platform, 20000 blocks out on each side of the centre
+        // along both axes: the stop must hold there as it does near the centre.
+        const FAR: i32 = 20_000;
+        // Out there a position is stored to 1/512 of a block, so the stop
+        // is compared with the edge to a few of those steps.
+        const FAR_NEAR: f32 = 1.0e-2;
+        for (x0, z0) in [(FAR, FAR), (-FAR - 3, -FAR - 3)] {
+            let solid = |pos: IVec3| platform(pos - IVec3::new(x0, 0, z0));
+            let (x, z) = (x0 as f32, z0 as f32);
+            for (input, edge) in [
+                (D, Vec3::new(x + 3.0 + HALF_WIDTH, GROUND, z + 1.5)),
+                (A, Vec3::new(x - HALF_WIDTH, GROUND, z + 1.5)),
+                (S, Vec3::new(x + 1.5, GROUND, z + 3.0 + HALF_WIDTH)),
+                (W, Vec3::new(x + 1.5, GROUND, z - HALF_WIDTH)),
+            ] {
+                let mut body = Body::at(Vec3::new(x + 1.5, GROUND, z + 1.5), 0.0);
+                run(&mut body, with_shift(input), 40, solid);
+                assert_eq!(body.feet.y, GROUND, "kept the footing, at {}", body.feet);
+                assert!(
+                    (body.feet - edge).abs().max_element() < FAR_NEAR,
+                    "stopped at {}, expected the edge at {edge}",
+                    body.feet
+                );
+            }
         }
     }
 
