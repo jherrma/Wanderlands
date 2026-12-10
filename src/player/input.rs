@@ -4,7 +4,8 @@ use bevy::prelude::*;
 
 use super::movement::MoveInput;
 
-/// The keys of `input` on the keyboard: W, A, S and D, and either shift key.
+/// The keys of `input` on the keyboard: W, A, S and D, either shift key, and
+/// space (`specification/CONTROLS.md`, Movement).
 pub fn move_input(keys: &ButtonInput<KeyCode>) -> MoveInput {
     MoveInput {
         forward: keys.pressed(KeyCode::KeyW),
@@ -12,6 +13,7 @@ pub fn move_input(keys: &ButtonInput<KeyCode>) -> MoveInput {
         left: keys.pressed(KeyCode::KeyA),
         right: keys.pressed(KeyCode::KeyD),
         keep_footing: keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]),
+        jump: keys.pressed(KeyCode::Space),
     }
 }
 
@@ -28,6 +30,7 @@ mod tests {
         left: false,
         right: false,
         keep_footing: false,
+        jump: false,
     };
     const S: MoveInput = MoveInput {
         forward: false,
@@ -35,6 +38,7 @@ mod tests {
         left: false,
         right: false,
         keep_footing: false,
+        jump: false,
     };
     const A: MoveInput = MoveInput {
         forward: false,
@@ -42,6 +46,7 @@ mod tests {
         left: true,
         right: false,
         keep_footing: false,
+        jump: false,
     };
     const D: MoveInput = MoveInput {
         forward: false,
@@ -49,6 +54,7 @@ mod tests {
         left: false,
         right: true,
         keep_footing: false,
+        jump: false,
     };
 
     #[test]
@@ -81,5 +87,13 @@ mod tests {
             !move_input(&ButtonInput::default()).keep_footing,
             "no shift key held"
         );
+    }
+
+    #[test]
+    fn space_jumps() {
+        let mut keys = ButtonInput::<KeyCode>::default();
+        keys.press(KeyCode::Space);
+        assert!(move_input(&keys).jump, "space held");
+        assert!(!move_input(&ButtonInput::default()).jump, "no key held");
     }
 }

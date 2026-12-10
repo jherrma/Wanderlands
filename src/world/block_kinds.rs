@@ -3,7 +3,10 @@
 
 use bevy::math::IVec3;
 
+use crate::blocks::kinds::fence::{COLLISION_HEIGHT, FENCE_GATE_ID, FENCE_ID, GateState};
 use crate::blocks::kinds::sapling::TreeSite;
+use crate::blocks::kinds::stairs::Stairs;
+use crate::player::ground::Collision;
 
 use super::block_world::BlockWorld;
 use super::registry::BlockKind;
@@ -18,6 +21,20 @@ impl TreeSite for BlockWorld {
 
     fn put(&mut self, pos: IVec3, block: BlockKind) -> bool {
         self.set(pos, block).is_ok()
+    }
+}
+
+/// What a block of the kind `id` holds for the player's body to bump into
+/// (`game-mechanics/BLOCKS.md`, Blocks: shapes): the fence and the fence gate
+/// reach 1.5 blocks high, stairs are walked up, and every other block fills
+/// its square. The world holds no open state for a gate yet, so a gate is
+/// closed, as a placed gate starts.
+pub fn collision_of(id: &str) -> Collision {
+    match id {
+        FENCE_ID => Collision::of_height(COLLISION_HEIGHT),
+        FENCE_GATE_ID => Collision::of_height(GateState::default().collision_height()),
+        Stairs::WOODEN_ID | Stairs::STONE_ID => Collision::Stairs,
+        _ => Collision::FULL,
     }
 }
 
@@ -202,5 +219,25 @@ mod tests {
                 "the block took the plant's place"
             );
         }
+    }
+
+    #[test]
+    fn the_fence_and_a_closed_fence_gate_reach_one_and_a_half_blocks_high() {
+        // game-mechanics/BLOCKS.md, Blocks: shapes: 1.5 blocks.
+        for id in [FENCE_ID, FENCE_GATE_ID] {
+            assert_eq!(collision_of(id), Collision::Box { height: 1.5 }, "{id}");
+        }
+    }
+
+    #[test]
+    fn wooden_and_stone_stairs_are_walked_up() {
+        for id in [Stairs::WOODEN_ID, Stairs::STONE_ID] {
+            assert_eq!(collision_of(id), Collision::Stairs, "{id}");
+        }
+    }
+
+    #[test]
+    fn other_blocks_fill_their_square() {
+        assert_eq!(collision_of(STONE_ID), Collision::FULL);
     }
 }
