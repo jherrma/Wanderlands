@@ -17,7 +17,8 @@
 //! immediate; a tick walks in the direction the view faces at that tick.
 //! Looking up and down stops at straight up and straight down. While the
 //! player plays, the mouse pointer is hidden and held in the window, so
-//! turning never stops at the edge of the screen.
+//! turning never stops at the edge of the screen. A browser can end the hold
+//! on its own (Escape, another tab), so a click asks for it again.
 //!
 //! The same input gives the same movement on every platform
 //! (`specification/PLATFORMS.md`): a tick uses only addition, subtraction,
@@ -77,7 +78,7 @@ impl Plugin for PlayerPlugin {
             .add_systems(FixedUpdate, move_player.run_if(in_state(AppState::InGame)))
             .add_systems(
                 Update,
-                (look_around, place_camera)
+                (hold_cursor_again, look_around, place_camera)
                     .chain()
                     .run_if(in_state(AppState::InGame)),
             );
@@ -116,6 +117,23 @@ fn hold_cursor(mut cursors: Query<&mut CursorOptions, With<PrimaryWindow>>) {
     for mut cursor in &mut cursors {
         cursor.grab_mode = CursorGrabMode::Locked;
         cursor.visible = false;
+    }
+}
+
+/// Asks for the hold again when the player clicks. A browser ends the hold
+/// itself (Escape, switching tabs) while the options still say it is wanted,
+/// so nothing would ask again; marking the options changed makes the window
+/// apply them once more, and the click gives the browser the user activation
+/// it needs to allow it.
+fn hold_cursor_again(
+    mouse: Res<ButtonInput<MouseButton>>,
+    mut cursors: Query<&mut CursorOptions, With<PrimaryWindow>>,
+) {
+    if mouse.get_just_pressed().next().is_none() {
+        return;
+    }
+    for mut cursor in &mut cursors {
+        cursor.set_changed();
     }
 }
 
@@ -648,6 +666,7 @@ mod tests {
             .init_state::<AppState>()
             .init_resource::<ShownWorld>()
             .init_resource::<AccumulatedMouseMotion>()
+            .init_resource::<ButtonInput<MouseButton>>()
             .add_plugins(PlayerPlugin);
         app.world_mut().spawn((Window::default(), PrimaryWindow));
         app.update();
@@ -688,6 +707,42 @@ mod tests {
         let cursor = cursor(&mut app);
         assert_eq!(cursor.grab_mode, CursorGrabMode::Locked, "held");
         assert!(!cursor.visible, "hidden");
+    }
+
+    /// Whether the window's cursor options were marked changed in the last
+    /// update, which is what makes the window apply them again.
+    #[derive(Resource, Default)]
+    struct CursorMarked(bool);
+
+    fn note_cursor_marked(
+        cursors: Query<Ref<CursorOptions>, With<PrimaryWindow>>,
+        mut marked: ResMut<CursorMarked>,
+    ) {
+        marked.0 = cursors.iter().any(|cursor| cursor.is_changed());
+    }
+
+    #[test]
+    fn a_click_while_playing_asks_for_the_mouse_pointer_to_be_held_again() {
+        let mut app = app_in_the_world();
+        app.init_resource::<CursorMarked>()
+            .add_systems(Update, note_cursor_marked.after(hold_cursor_again));
+        app.update();
+        app.update();
+        assert!(
+            !app.world().resource::<CursorMarked>().0,
+            "nothing asks without a click"
+        );
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .press(MouseButton::Left);
+        app.update();
+        assert!(
+            app.world().resource::<CursorMarked>().0,
+            "the click marks the cursor options changed"
+        );
+        let cursor = cursor(&mut app);
+        assert_eq!(cursor.grab_mode, CursorGrabMode::Locked, "still held");
+        assert!(!cursor.visible, "still hidden");
     }
 
     #[test]
