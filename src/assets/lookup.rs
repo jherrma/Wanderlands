@@ -20,6 +20,16 @@ pub trait AssetSource: Send + Sync + 'static {
     fn bytes(&self, name: &str) -> Option<&[u8]>;
 }
 
+impl AssetSource for BuiltIn {
+    fn label(&self) -> &str {
+        BuiltIn::LABEL
+    }
+
+    fn bytes(&self, name: &str) -> Option<&[u8]> {
+        BuiltIn::find(name)
+    }
+}
+
 /// Something wrong with one asset, reported by the asset's name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AssetProblem {

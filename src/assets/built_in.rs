@@ -1,7 +1,8 @@
 //! The assets built into the program. This file is the only one in `src/`
 //! that names files in `assets/`.
-
-use super::lookup::AssetSource;
+//!
+//! This file uses no other file of the area: `lookup` uses it and makes
+//! `BuiltIn` one of its sources.
 
 /// The assets built into the program. This table is the only place that names
 /// a built-in asset file.
@@ -114,12 +115,12 @@ pub(super) const BUILT_IN_FONTS: &[(&str, &[u8])] = &[(
 /// The built-in assets, the source the lookup always asks last.
 pub struct BuiltIn;
 
-impl AssetSource for BuiltIn {
-    fn label(&self) -> &str {
-        "built-in"
-    }
+impl BuiltIn {
+    /// Who the source is, for problem reports.
+    pub const LABEL: &'static str = "built-in";
 
-    fn bytes(&self, name: &str) -> Option<&[u8]> {
+    /// The stored bytes of the built-in asset with this logical name, if any.
+    pub fn find(name: &str) -> Option<&'static [u8]> {
         BUILT_IN
             .iter()
             .chain(BUILT_IN_FONTS)
