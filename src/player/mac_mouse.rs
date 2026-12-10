@@ -21,7 +21,7 @@ use bevy::prelude::*;
 use block2::RcBlock;
 use objc2_game_controller::{GCMouse, GCMouseInput};
 
-use super::view::{MouseCounts, look_around};
+use super::view::{MouseCounts, counts_of_frame, look_around, window_counts};
 
 /// The counts the mice reported since the last frame, y down like the
 /// window's movement. The system calls the mice's handlers on its main queue;
@@ -47,7 +47,7 @@ fn read_mouse_counts(_main_thread: NonSendMarker, mut counts: ResMut<MouseCounts
     }
     let listening = listen_to_mice();
     let counted = std::mem::take(&mut *COUNTED.lock().unwrap_or_else(PoisonError::into_inner));
-    counts.set_if_neq(MouseCounts(listening.then_some(counted)));
+    counts.set_if_neq(counts_of_frame(listening, counted));
 }
 
 /// Gives every connected mouse that has none yet a handler that adds its
@@ -70,8 +70,7 @@ fn listen_to_mice() -> bool {
         }
         let handler: RcBlock<dyn Fn(NonNull<GCMouseInput>, c_float, c_float)> =
             RcBlock::new(|_: NonNull<GCMouseInput>, x: c_float, y: c_float| {
-                // The framework counts y up; the window counts it down.
-                *COUNTED.lock().unwrap_or_else(PoisonError::into_inner) += Vec2::new(x, -y);
+                *COUNTED.lock().unwrap_or_else(PoisonError::into_inner) += window_counts(x, y);
             });
         // SAFETY: the pointer is a valid block for the length of the call, and
         // the setter copies the block, so dropping ours afterwards is fine. The

@@ -14,7 +14,11 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 
 use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::prelude::*;
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+use super::cursor::hold_cursor_again;
 use super::movement::{Body, EYE_HEIGHT};
 
 /// How far the view turns for each count the mouse reports, in radians. The
@@ -47,6 +51,29 @@ impl Default for PointerHeld {
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Default)]
 pub struct MouseCounts(pub Option<Vec2>);
 
+/// One report of a game-controller mouse, which counts y up, in the window's
+/// axes, which count y down.
+#[cfg(any(test, target_os = "macos"))]
+pub(super) fn window_counts(x: f32, y: f32) -> Vec2 {
+    Vec2::new(x, -y)
+}
+
+/// The counts of a frame: those `counted` since the last frame while a mouse is
+/// listened to, none otherwise, so that the window's movement is used.
+#[cfg(any(test, target_os = "macos"))]
+pub(super) fn counts_of_frame(listening: bool, counted: Vec2) -> MouseCounts {
+    MouseCounts(listening.then_some(counted))
+}
+
+/// Whether the browser must be asked for movement without acceleration: when
+/// it holds the pointer and the hold has just begun, or the window asked for
+/// the hold again (a click). Asking for the hold again takes the options back
+/// to the default, and nothing but this asks for them once more.
+#[cfg(any(test, all(target_arch = "wasm32", target_os = "unknown")))]
+fn asks_for_unaccelerated_movement(holding: bool, began: bool, asked_again: bool) -> bool {
+    holding && (began || asked_again)
+}
+
 /// Keeps [`PointerHeld`] in step with the browser's pointer hold, so the
 /// view does not turn while the pointer moves freely over the page.
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
@@ -55,26 +82,40 @@ pub(super) struct BrowserPointerPlugin;
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 impl Plugin for BrowserPointerPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, read_browser_pointer_hold.before(look_around));
+        // Before `hold_cursor_again`, so that its request is read in the next
+        // frame, after the window has applied it (in `Last`).
+        app.add_systems(
+            Update,
+            read_browser_pointer_hold
+                .before(hold_cursor_again)
+                .before(look_around),
+        );
     }
 }
 
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
-fn read_browser_pointer_hold(mut held: ResMut<PointerHeld>) {
+fn read_browser_pointer_hold(
+    mut held: ResMut<PointerHeld>,
+    cursors: Query<Ref<CursorOptions>, With<PrimaryWindow>>,
+) {
     let holder = web_sys::window()
         .and_then(|window| window.document())
         .and_then(|document| document.pointer_lock_element());
-    if held.set_if_neq(PointerHeld(holder.is_some()))
+    let began = held.set_if_neq(PointerHeld(holder.is_some()));
+    let asked_again = cursors
+        .iter()
+        .any(|cursor| cursor.is_changed() && cursor.grab_mode == CursorGrabMode::Locked);
+    if asks_for_unaccelerated_movement(holder.is_some(), began, asked_again)
         && let Some(holder) = holder
     {
         ask_for_unaccelerated_movement(&holder);
     }
 }
 
-/// Asks the browser, which has just begun to hold the pointer, to report the
-/// mouse's own movement from now on, without the system's pointer
-/// acceleration. A browser that cannot do that keeps the hold as it is and
-/// reports the pointer's movement.
+/// Asks the browser, which holds the pointer, to report the mouse's own
+/// movement from now on, without the system's pointer acceleration. A browser
+/// that cannot do that keeps the hold as it is and reports the pointer's
+/// movement.
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 fn ask_for_unaccelerated_movement(holder: &web_sys::Element) {
     use web_sys::js_sys::{Function, Object, Reflect};
@@ -171,6 +212,41 @@ mod tests {
 
     /// Level 64 is the ground's top face.
     const GROUND: f32 = 64.0;
+
+    #[test]
+    fn a_game_controller_mouse_report_is_turned_into_the_windows_axes() {
+        // Up on the mouse is a positive y for the framework and a negative y
+        // for the window.
+        assert_eq!(window_counts(3.0, 2.0), Vec2::new(3.0, -2.0));
+        assert_eq!(window_counts(-3.0, -2.0), Vec2::new(-3.0, 2.0));
+    }
+
+    #[test]
+    fn without_a_mouse_listened_to_the_windows_movement_is_used() {
+        let counted = Vec2::new(3.0, -2.0);
+        assert_eq!(counts_of_frame(false, counted), MouseCounts(None));
+        assert_eq!(counts_of_frame(true, counted), MouseCounts(Some(counted)));
+    }
+
+    #[test]
+    fn the_browser_is_asked_for_unaccelerated_movement_whenever_the_hold_is_asked_for() {
+        assert!(
+            asks_for_unaccelerated_movement(true, true, false),
+            "the hold begins"
+        );
+        assert!(
+            asks_for_unaccelerated_movement(true, false, true),
+            "a click asks for the hold again while it is held"
+        );
+        assert!(
+            !asks_for_unaccelerated_movement(true, false, false),
+            "nothing changed"
+        );
+        assert!(
+            !asks_for_unaccelerated_movement(false, false, true),
+            "no hold to change the options of"
+        );
+    }
 
     #[test]
     fn the_camera_is_at_the_eyes() {
