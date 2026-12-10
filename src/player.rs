@@ -30,6 +30,7 @@
 
 use std::f32::consts::{FRAC_PI_2, TAU};
 
+use bevy::app::PluginGroupBuilder;
 use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::math::ops;
 use bevy::prelude::*;
@@ -161,10 +162,24 @@ impl Default for PointerHeld {
     }
 }
 
+/// The player's plugins for this build: [`PlayerPlugin`], and on the web
+/// [`BrowserPointerPlugin`] with it. The game adds this one, and so does the
+/// test of the web reader, so both register the same thing.
+pub struct PlayerPlugins;
+
+impl PluginGroup for PlayerPlugins {
+    fn build(self) -> PluginGroupBuilder {
+        let group = PluginGroupBuilder::start::<Self>().add(PlayerPlugin);
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        let group = group.add(BrowserPointerPlugin);
+        group
+    }
+}
+
 /// Keeps [`PointerHeld`] in step with the browser's pointer hold, so the
 /// view does not turn while the pointer moves freely over the page.
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
-pub struct BrowserPointerPlugin;
+struct BrowserPointerPlugin;
 
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 impl Plugin for BrowserPointerPlugin {
@@ -181,12 +196,16 @@ fn read_browser_pointer_hold(mut held: ResMut<PointerHeld>) {
     held.set_if_neq(PointerHeld(now));
 }
 
+/// Turns the view by the mouse movement of the frame while the pointer is
+/// held. Not in the frame in which the hold begins: the movement of a frame is
+/// summed, and the part of it made before the browser began the hold was made
+/// with the free pointer.
 fn look_around(
     motion: Res<AccumulatedMouseMotion>,
     held: Res<PointerHeld>,
     mut players: Query<&mut Body>,
 ) {
-    if !held.0 || motion.delta == Vec2::ZERO {
+    if !held.0 || held.is_changed() || motion.delta == Vec2::ZERO {
         return;
     }
     for mut body in &mut players {
@@ -478,6 +497,7 @@ pub fn eye_position(previous: Vec3, current: Vec3, fraction: f32) -> Vec3 {
 #[cfg(test)]
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
+    use bevy::app::Plugins;
     use bevy::input::InputPlugin;
     use bevy::input::mouse::MouseMotion;
     use bevy::state::app::StatesPlugin;
@@ -940,11 +960,15 @@ mod tests {
 
     /// A test app in the world whose input state the test sets directly.
     fn app_in_the_world() -> App {
+        app_in_the_world_with(PlayerPlugin)
+    }
+
+    fn app_in_the_world_with<M>(player: impl Plugins<M>) -> App {
         let mut app = App::new();
         app.init_resource::<AccumulatedMouseMotion>()
             .init_resource::<ButtonInput<MouseButton>>()
             .init_resource::<ButtonInput<KeyCode>>();
-        enter_the_world(app)
+        enter_the_world(app, player)
     }
 
     /// A test app in the world that, like the game, gets its input from the
@@ -952,15 +976,15 @@ mod tests {
     fn app_in_the_world_with_input_messages() -> App {
         let mut app = App::new();
         app.add_plugins(InputPlugin);
-        enter_the_world(app)
+        enter_the_world(app, PlayerPlugin)
     }
 
-    fn enter_the_world(mut app: App) -> App {
+    fn enter_the_world<M>(mut app: App, player: impl Plugins<M>) -> App {
         app.add_plugins((MinimalPlugins, StatesPlugin))
             .insert_resource(TimeUpdateStrategy::ManualDuration(UPDATE_STEP))
             .init_state::<AppState>()
             .init_resource::<ShownWorld>()
-            .add_plugins(PlayerPlugin);
+            .add_plugins(player);
         app.world_mut().spawn((Window::default(), PrimaryWindow));
         app.update();
         app.world_mut()
@@ -1064,7 +1088,10 @@ mod tests {
         let let_go = player_body(&mut app);
         app.insert_resource(PointerHeld(false));
         move_the_mouse(&mut app, Vec2::new(50.0, 0.0));
+        // The frame in which the hold begins sums movement made before it,
+        // with the free pointer: it does not turn the view.
         app.insert_resource(PointerHeld(true));
+        move_the_mouse(&mut app, Vec2::new(20.0, 0.0));
         move_the_mouse(&mut app, Vec2::new(30.0, 0.0));
         // Only the movement made while the pointer is held turns the view,
         // from the facing the player had when the pointer was let go.
@@ -1074,6 +1101,20 @@ mod tests {
             player_camera(&mut app).rotation,
             camera_transform(&expected, expected.feet, 0.0).rotation
         );
+    }
+
+    /// In the web version nothing holds the pointer, in a headless browser or
+    /// under Node.js, so the reader of the browser's hold must keep the view
+    /// from turning.
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    #[test]
+    fn on_the_web_the_view_does_not_turn_while_the_browser_holds_no_pointer() {
+        let mut app = app_in_the_world_with(PlayerPlugins);
+        let before = player_camera(&mut app);
+        move_the_mouse(&mut app, Vec2::new(50.0, 0.0));
+        move_the_mouse(&mut app, Vec2::new(50.0, 0.0));
+        let after = player_camera(&mut app);
+        assert_eq!(after.rotation, before.rotation, "the view did not turn");
     }
 
     /// Whether the window's cursor options were marked changed in the last
