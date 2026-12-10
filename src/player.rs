@@ -7,7 +7,8 @@
 //! gravity and the fastest fall from `game-mechanics/PLAYER.md` (Player: falls,
 //! air and drowning). The rules come from `specification/PLAYER.md` and
 //! `specification/CONTROLS.md` (Movement): solid blocks stop the player, the
-//! player falls when nothing is below, and a one-block rise is not stepped up.
+//! player falls when nothing is below, a one-block rise is not stepped up, and
+//! holding shift keeps the player from walking off an edge (issue #37).
 //!
 //! Movement runs in game ticks of 0.05 s, 20 per second
 //! (`game-mechanics/BREAKING-TIMES.md`), independent of the frame rate. The
@@ -184,6 +185,8 @@ pub struct MoveInput {
     pub back: bool,
     pub left: bool,
     pub right: bool,
+    /// Shift: keep the player from walking off an edge.
+    pub keep_footing: bool,
 }
 
 /// The player's body.
@@ -221,15 +224,82 @@ impl Body {
 /// Moving one axis at a time lets a player who walks into a wall at an angle
 /// slide along it. A block in the way stops the move on that axis at the
 /// block's face; landing on a block or hitting one overhead ends the vertical
-/// speed. Nothing lifts the player onto a higher block.
+/// speed. Nothing lifts the player onto a higher block. A player on the
+/// ground who keeps their footing walks along each axis only as far as some
+/// block is still under them, so they stop at an edge and can still walk
+/// along it.
 pub fn tick(body: &mut Body, input: MoveInput, solid: impl Fn(IVec3) -> bool) {
     body.vertical_speed = (body.vertical_speed - GRAVITY).max(-FASTEST_FALL);
     let walk = walk_step(body.yaw, input);
-    if move_along(&mut body.feet, Axis::Y, body.vertical_speed, &solid) {
+    let downward = body.vertical_speed < 0.0;
+    let stopped = move_along(&mut body.feet, Axis::Y, body.vertical_speed, &solid);
+    if stopped {
         body.vertical_speed = 0.0;
     }
-    move_along(&mut body.feet, Axis::X, walk.x, &solid);
-    move_along(&mut body.feet, Axis::Z, walk.z, &solid);
+    let keep_footing = input.keep_footing && downward && stopped;
+    for (axis, distance) in [(Axis::X, walk.x), (Axis::Z, walk.z)] {
+        let distance = if keep_footing {
+            within_footing(body.feet, axis, distance, &solid)
+        } else {
+            distance
+        };
+        move_along(&mut body.feet, axis, distance, &solid);
+    }
+}
+
+/// The part of a walk of `distance` along the horizontal `axis` after which a
+/// solid block is still under some part of the player's feet, for a player
+/// standing on the ground at `feet`. The player stops with the feet still a
+/// hair over the last block, so they keep standing on it.
+fn within_footing(feet: Vec3, axis: Axis, distance: f32, solid: impl Fn(IVec3) -> bool) -> f32 {
+    if distance == 0.0 {
+        return 0.0;
+    }
+    let a = axis.index();
+    let o = if axis == Axis::X { 2 } else { 0 };
+    let below = (feet.y - CONTACT).floor() as i32;
+    // The block columns the feet cover across the walk, leaving out blocks
+    // they only touch.
+    let across = (feet[o] - HALF_WIDTH + CONTACT).floor() as i32
+        ..=(feet[o] + HALF_WIDTH - CONTACT).ceil() as i32 - 1;
+    let column_is_solid = |column: i32| {
+        across.clone().any(|k| {
+            let mut pos = IVec3::new(0, below, 0);
+            pos[a] = column;
+            pos[o] = k;
+            solid(pos)
+        })
+    };
+    // Walk the columns ahead, nearest first. A solid column the feet can
+    // reach without losing the ground extends how far they can go; the first
+    // column out of reach ends the search.
+    let x = feet[a];
+    let mut reach = x;
+    if distance > 0.0 {
+        let first = (x - HALF_WIDTH + CONTACT).floor() as i32;
+        let last = (x + distance + HALF_WIDTH).ceil() as i32;
+        for column in first..=last {
+            if column as f32 - HALF_WIDTH + CONTACT > reach {
+                break;
+            }
+            if column_is_solid(column) {
+                reach = reach.max((column + 1) as f32 + HALF_WIDTH - 2.0 * CONTACT);
+            }
+        }
+        distance.min((reach - x).max(0.0))
+    } else {
+        let first = (x + HALF_WIDTH - CONTACT).ceil() as i32 - 1;
+        let last = (x + distance - HALF_WIDTH).floor() as i32;
+        for column in (last..=first).rev() {
+            if (column + 1) as f32 + HALF_WIDTH - CONTACT < reach {
+                break;
+            }
+            if column_is_solid(column) {
+                reach = reach.min(column as f32 - HALF_WIDTH + 2.0 * CONTACT);
+            }
+        }
+        distance.max((reach - x).min(0.0))
+    }
 }
 
 /// The walk of one tick: walking speed in the direction of the keys, turned
@@ -322,13 +392,14 @@ fn move_along(feet: &mut Vec3, axis: Axis, distance: f32, solid: impl Fn(IVec3) 
     false
 }
 
-/// The keys of `input` on the keyboard: W, A, S and D.
+/// The keys of `input` on the keyboard: W, A, S and D, and either shift key.
 pub fn move_input(keys: &ButtonInput<KeyCode>) -> MoveInput {
     MoveInput {
         forward: keys.pressed(KeyCode::KeyW),
         back: keys.pressed(KeyCode::KeyS),
         left: keys.pressed(KeyCode::KeyA),
         right: keys.pressed(KeyCode::KeyD),
+        keep_footing: keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]),
     }
 }
 
@@ -360,6 +431,14 @@ mod tests {
             back,
             left,
             right,
+            keep_footing: false,
+        }
+    }
+
+    fn with_shift(input: MoveInput) -> MoveInput {
+        MoveInput {
+            keep_footing: true,
+            ..input
         }
     }
 
@@ -368,24 +447,28 @@ mod tests {
         back: false,
         left: false,
         right: false,
+        keep_footing: false,
     };
     const S: MoveInput = MoveInput {
         forward: false,
         back: true,
         left: false,
         right: false,
+        keep_footing: false,
     };
     const A: MoveInput = MoveInput {
         forward: false,
         back: false,
         left: true,
         right: false,
+        keep_footing: false,
     };
     const D: MoveInput = MoveInput {
         forward: false,
         back: false,
         left: false,
         right: true,
+        keep_footing: false,
     };
 
     fn run(body: &mut Body, input: MoveInput, ticks: u32, solid: impl Fn(IVec3) -> bool) {
@@ -755,6 +838,91 @@ mod tests {
         let cursor = cursor(&mut app);
         assert_eq!(cursor.grab_mode, CursorGrabMode::None, "free");
         assert!(cursor.visible, "shown");
+    }
+
+    /// A platform three blocks wide in both directions, its top at the
+    /// ground level, with nothing around it.
+    fn platform(pos: IVec3) -> bool {
+        pos.y < GROUND as i32 && (0..3).contains(&pos.x) && (0..3).contains(&pos.z)
+    }
+
+    #[test]
+    fn holding_shift_the_player_stops_at_the_edge_of_a_block() {
+        // From the middle of the platform, two seconds towards each edge.
+        for (input, edge) in [
+            (D, Vec3::new(3.0 + HALF_WIDTH, GROUND, 1.5)),
+            (A, Vec3::new(-HALF_WIDTH, GROUND, 1.5)),
+            (S, Vec3::new(1.5, GROUND, 3.0 + HALF_WIDTH)),
+            (W, Vec3::new(1.5, GROUND, -HALF_WIDTH)),
+        ] {
+            let mut body = Body::at(Vec3::new(1.5, GROUND, 1.5), 0.0);
+            run(&mut body, with_shift(input), 40, platform);
+            // The feet stop where their far side is over the platform's edge.
+            assert_near(body.feet, edge, "stopped at the edge");
+        }
+    }
+
+    #[test]
+    fn with_shift_released_the_player_walks_off_and_falls() {
+        let mut body = Body::at(Vec3::new(1.5, GROUND, 1.5), 0.0);
+        run(&mut body, D, 40, platform);
+        assert!(body.feet.y < GROUND, "still at {}", body.feet);
+        assert!(
+            body.feet.x > 3.0 + HALF_WIDTH,
+            "walked off, at {}",
+            body.feet
+        );
+    }
+
+    #[test]
+    fn holding_shift_the_player_walks_along_an_edge() {
+        // A strip three blocks wide along Z; forward and right at once at
+        // yaw 0 presses against its right edge while walking along it.
+        let strip = |pos: IVec3| pos.y < GROUND as i32 && (0..3).contains(&pos.x);
+        let mut body = Body::at(Vec3::new(1.5, GROUND, 0.5), 0.0);
+        run(
+            &mut body,
+            with_shift(keys(true, false, false, true)),
+            40,
+            strip,
+        );
+        assert_eq!(body.feet.y, GROUND, "still on the strip");
+        assert!(
+            (body.feet.x - HALF_WIDTH - 3.0).abs() < NEAR,
+            "held at the right edge, at {}",
+            body.feet
+        );
+        assert!(
+            body.feet.z < 0.5 - 3.0,
+            "went on along the edge, at {}",
+            body.feet
+        );
+    }
+
+    #[test]
+    fn shift_does_not_stop_a_player_in_the_air() {
+        // Falling past the platform's side with shift held: nothing is under
+        // the player, so there is no footing to keep and the walk goes on.
+        let mut body = Body::at(Vec3::new(3.0 + HALF_WIDTH + 0.5, GROUND + 5.0, 1.5), 0.0);
+        run(&mut body, with_shift(D), 10, platform);
+        assert!(
+            body.feet.x > 3.0 + HALF_WIDTH + 0.5 + 1.0,
+            "walked on in the air, at {}",
+            body.feet
+        );
+    }
+
+    #[test]
+    fn either_shift_key_keeps_the_footing() {
+        for key in [KeyCode::ShiftLeft, KeyCode::ShiftRight] {
+            let mut keys = ButtonInput::<KeyCode>::default();
+            keys.press(key);
+            assert!(move_input(&keys).keep_footing, "{key:?}");
+        }
+        assert!(
+            !move_input(&ButtonInput::default()).keep_footing,
+            "no shift key held"
+        );
     }
 
     /// The same inputs must give this position on every target. No spec
