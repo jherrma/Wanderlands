@@ -1,21 +1,20 @@
-//! The block highlight: the block that the centre of the screen points at,
-//! within the reach for blocks, gets a small black border, drawn only on the
-//! faces of the block that the player can see (`specification/CONTROLS.md`,
-//! Block highlight and crosshair; issue #44). No border is drawn when no block
-//! is in reach.
+//! The block highlight: the block the player points at gets a small black
+//! border, drawn only on the faces of the block that the player can see
+//! (`specification/CONTROLS.md`, Block highlight and crosshair; issue #44).
+//! No border is drawn when no block is pointed at.
 //!
-//! The reach for blocks is data in `game-mechanics/PLAYER.md` (Reach). The
-//! game has no game modes yet, so the survival value is used.
+//! Which block is pointed at comes from the shared pointing result,
+//! [`PointedAt`] in `src/pointing.rs`. The reach for blocks is the one used
+//! there (`game-mechanics/PLAYER.md`, Reach); this module has no reach of its
+//! own.
 
 use bevy::prelude::*;
 
 use crate::AppState;
 use crate::player::Body;
+use crate::pointing::{Pointed, PointedAt};
 use crate::world::ShownWorld;
 
-/// The reach for blocks in survival mode, in blocks, measured from the eyes
-/// (`game-mechanics/PLAYER.md`, Reach).
-pub const BLOCK_REACH: f32 = 4.5;
 /// The colour of the border (`specification/CONTROLS.md`: black).
 pub const BORDER_COLOUR: Color = Color::BLACK;
 /// How far the border sits outside the block's faces, in blocks, so the faces
@@ -37,7 +36,8 @@ pub struct BlockHighlightPlugin;
 
 impl Plugin for BlockHighlightPlugin {
     fn build(&self, app: &mut App) {
-        // After `Update`, where the camera is placed for this frame.
+        // After `Update`, where the camera is placed and the pointing result
+        // is updated for this frame.
         app.add_systems(
             PostUpdate,
             draw_highlight.run_if(in_state(AppState::InGame)),
@@ -46,31 +46,36 @@ impl Plugin for BlockHighlightPlugin {
 }
 
 fn draw_highlight(
+    pointed: Res<PointedAt>,
     shown: Res<ShownWorld>,
     players: Query<&Transform, With<Body>>,
     mut gizmos: Gizmos,
 ) {
     for transform in &players {
-        let edges = highlight_edges(transform.translation, *transform.forward(), |pos| {
-            shown.is_solid(pos)
-        });
-        for (start, end) in edges {
+        let lines = highlight_lines(&pointed.0, transform.translation, |pos| shown.is_solid(pos));
+        for (start, end) in lines {
             gizmos.line(start, end, BORDER_COLOUR);
         }
     }
 }
 
-/// The lines of the border for a player whose eyes are at `eye` and who looks
-/// along `direction`: the edges of the faces they can see of the block they
-/// point at, each just outside the block. Empty when no block is in reach.
-pub fn highlight_edges(
+/// The border lines to draw for what the player points at, seen from `eye`:
+/// the border of the block if a block is pointed at, otherwise none.
+fn highlight_lines<T>(
+    pointed: &Pointed<T>,
     eye: Vec3,
-    direction: Vec3,
     solid: impl Fn(IVec3) -> bool,
 ) -> Vec<(Vec3, Vec3)> {
-    let Some(block) = pointed_block(eye, direction, BLOCK_REACH, &solid) else {
-        return Vec::new();
-    };
+    match pointed {
+        Pointed::Block(block) => border_lines(*block, eye, solid),
+        Pointed::Nothing | Pointed::Creature(_) => Vec::new(),
+    }
+}
+
+/// The lines of the border of `block` for a player whose eyes are at `eye`:
+/// the edges of the faces of the block they can see, each just outside the
+/// block.
+pub fn border_lines(block: IVec3, eye: Vec3, solid: impl Fn(IVec3) -> bool) -> Vec<(Vec3, Vec3)> {
     let centre = block.as_vec3() + Vec3::splat(0.5);
     let outside = |corner: IVec3| {
         let corner = corner.as_vec3();
@@ -80,67 +85,6 @@ pub fn highlight_edges(
         .into_iter()
         .map(|(start, end)| (outside(start), outside(end)))
         .collect()
-}
-
-/// The first solid block that a line from `eye` along `direction` enters
-/// within `reach` blocks, or `None`.
-pub fn pointed_block(
-    eye: Vec3,
-    direction: Vec3,
-    reach: f32,
-    solid: impl Fn(IVec3) -> bool,
-) -> Option<IVec3> {
-    // Walks the blocks the line passes through in order, one face crossing at
-    // a time (Amanatides and Woo, "A Fast Voxel Traversal Algorithm for Ray
-    // Tracing", 1987).
-    let direction = direction.normalize_or_zero();
-    if direction == Vec3::ZERO || !eye.is_finite() || !reach.is_finite() {
-        return None;
-    }
-    let mut block = eye.floor().as_ivec3();
-    let step = direction.signum().as_ivec3();
-    let mut next_crossing = Vec3::ZERO;
-    let mut crossing_gap = Vec3::ZERO;
-    for axis in 0..3 {
-        if direction[axis] == 0.0 {
-            next_crossing[axis] = f32::INFINITY;
-            crossing_gap[axis] = f32::INFINITY;
-        } else {
-            let boundary = if direction[axis] > 0.0 {
-                block[axis] as f32 + 1.0
-            } else {
-                block[axis] as f32
-            };
-            next_crossing[axis] = (boundary - eye[axis]) / direction[axis];
-            crossing_gap[axis] = 1.0 / direction[axis].abs();
-        }
-    }
-    // A line of length `reach` crosses at most `reach + 1` faces along each
-    // axis. The bound also ends the walk if rounding far from the origin
-    // keeps the distance from growing.
-    let most_blocks = (reach.max(0.0) as usize)
-        .saturating_add(2)
-        .saturating_mul(3);
-    let mut distance = 0.0;
-    for _ in 0..most_blocks {
-        if distance > reach {
-            return None;
-        }
-        if solid(block) {
-            return Some(block);
-        }
-        let axis = if next_crossing.x <= next_crossing.y && next_crossing.x <= next_crossing.z {
-            0
-        } else if next_crossing.y <= next_crossing.z {
-            1
-        } else {
-            2
-        };
-        distance = next_crossing[axis];
-        next_crossing[axis] += crossing_gap[axis];
-        block[axis] = block[axis].saturating_add(step[axis]);
-    }
-    None
 }
 
 /// Whether the player at `eye` can see the face of `block` that looks along
@@ -266,65 +210,37 @@ mod tests {
     }
 
     #[test]
-    fn looking_down_points_at_the_ground_below() {
+    fn nothing_is_drawn_when_nothing_is_pointed_at() {
+        let eye = Vec3::new(0.5, 2.62, 0.5);
+        assert!(highlight_lines(&Pointed::<u32>::Nothing, eye, ground).is_empty());
+    }
+
+    #[test]
+    fn nothing_is_drawn_when_a_creature_is_pointed_at() {
+        // The border is for blocks only (specification/CONTROLS.md).
+        let eye = Vec3::new(0.5, 2.62, 0.5);
+        assert!(highlight_lines(&Pointed::Creature(7_u32), eye, ground).is_empty());
+    }
+
+    #[test]
+    fn the_pointed_block_is_drawn_with_its_border() {
         let eye = Vec3::new(0.5, 2.62, 0.5);
         assert_eq!(
-            pointed_block(eye, Vec3::NEG_Y, BLOCK_REACH, ground),
-            Some(IVec3::ZERO)
+            highlight_lines(&Pointed::<u32>::Block(IVec3::ZERO), eye, ground),
+            border_lines(IVec3::ZERO, eye, ground)
+        );
+        assert!(
+            !border_lines(IVec3::ZERO, eye, ground).is_empty(),
+            "the top face of the ground block is seen from above"
         );
     }
 
     #[test]
-    fn the_nearest_block_on_the_line_is_pointed_at() {
-        let eye = Vec3::new(0.5, 0.5, 4.0);
-        let wall = |pos: IVec3| pos.z <= 1;
-        assert_eq!(
-            pointed_block(eye, Vec3::NEG_Z, BLOCK_REACH, wall),
-            Some(IVec3::new(0, 0, 1)),
-            "the first block entered, not one behind it"
-        );
-    }
-
-    #[test]
-    fn a_block_just_within_reach_is_pointed_at() {
-        // The block's face is 4.4 blocks from the eye; the reach for blocks
-        // is 4.5 (game-mechanics/PLAYER.md).
-        let eye = Vec3::new(0.5, 0.5, 4.4);
-        assert_eq!(
-            pointed_block(eye, Vec3::NEG_Z, BLOCK_REACH, lone_block),
-            Some(IVec3::ZERO)
-        );
-    }
-
-    #[test]
-    fn a_block_beyond_reach_is_not_pointed_at() {
-        // The block's face is 4.6 blocks from the eye, beyond the reach of 4.5.
-        let eye = Vec3::new(0.5, 0.5, 5.6);
-        assert_eq!(
-            pointed_block(eye, Vec3::NEG_Z, BLOCK_REACH, lone_block),
-            None
-        );
-    }
-
-    #[test]
-    fn looking_away_from_every_block_points_at_nothing() {
+    fn a_border_is_drawn_around_the_pointed_block() {
         let eye = Vec3::new(0.5, 2.62, 0.5);
-        assert_eq!(pointed_block(eye, Vec3::Y, BLOCK_REACH, ground), None);
-    }
-
-    #[test]
-    fn no_border_is_drawn_when_no_block_is_in_reach() {
-        let eye = Vec3::new(0.5, 0.5, 5.6);
-        assert!(highlight_edges(eye, Vec3::NEG_Z, lone_block).is_empty());
-        assert!(highlight_edges(eye, Vec3::Y, ground).is_empty());
-    }
-
-    #[test]
-    fn a_border_is_drawn_around_the_block_in_reach() {
-        let eye = Vec3::new(0.5, 2.62, 0.5);
-        let edges = highlight_edges(eye, Vec3::NEG_Y, ground);
-        assert_eq!(edges.len(), 4, "the four edges of the top face");
-        for (start, end) in edges {
+        let lines = border_lines(IVec3::ZERO, eye, ground);
+        assert_eq!(lines.len(), 4, "the four edges of the top face");
+        for (start, end) in lines {
             for point in [start, end] {
                 assert!(
                     (point.y - 1.0).abs() < 0.01,
@@ -336,6 +252,54 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn the_border_sits_just_outside_the_block() {
+        // Each corner of the border is moved away from the block's centre by
+        // BORDER_GAP on every axis, so the block's faces do not cover it.
+        let block = IVec3::new(3, -2, 5);
+        let eye = Vec3::new(6.0, 1.0, 8.0);
+        let centre = block.as_vec3() + Vec3::splat(0.5);
+        let lines = border_lines(block, eye, lone_at(block));
+        assert!(!lines.is_empty(), "three faces are seen");
+        for (start, end) in lines {
+            for point in [start, end] {
+                let from_centre = (point - centre).abs();
+                assert!(
+                    (from_centre - Vec3::splat(0.5 + BORDER_GAP))
+                        .abs()
+                        .max_element()
+                        < 1.0e-4,
+                    "corner {point} is BORDER_GAP outside the block on every axis"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_border_lines_follow_the_edges_of_the_seen_faces() {
+        let eye = Vec3::new(2.0, 2.0, 0.5);
+        let mut expected = face_edges(IVec3::ZERO, IVec3::Y);
+        expected.extend(face_edges(IVec3::ZERO, IVec3::X));
+        expected = edge_set(expected);
+        expected.dedup();
+        let lines: Vec<(IVec3, IVec3)> = border_lines(IVec3::ZERO, eye, lone_block)
+            .into_iter()
+            .map(|(a, b)| (a.round().as_ivec3(), b.round().as_ivec3()))
+            .collect();
+        assert_eq!(edge_set(lines), expected);
+    }
+
+    #[test]
+    fn an_eye_that_is_not_a_number_gets_no_border() {
+        let eye = Vec3::splat(f32::NAN);
+        assert!(border_lines(IVec3::ZERO, eye, lone_block).is_empty());
+    }
+
+    /// One block on its own at `block`.
+    fn lone_at(block: IVec3) -> impl Fn(IVec3) -> bool {
+        move |pos| pos == block
     }
 
     #[test]
@@ -388,76 +352,7 @@ mod tests {
     }
 
     #[test]
-    fn an_eye_far_from_the_origin_points_at_nothing_without_hanging() {
-        let solid = |_: IVec3| false;
-        for eye in [
-            Vec3::splat(1.0e30),
-            Vec3::splat(-1.0e30),
-            Vec3::splat(f32::NAN),
-        ] {
-            assert_eq!(pointed_block(eye, Vec3::ONE, BLOCK_REACH, solid), None);
-        }
-        assert_eq!(
-            pointed_block(Vec3::ZERO, Vec3::ZERO, BLOCK_REACH, solid),
-            None
-        );
-    }
-
-    #[test]
     fn the_border_is_black() {
         assert_eq!(BORDER_COLOUR, Color::BLACK);
-    }
-
-    /// A slow reference for `pointed_block`: walk the line in tiny steps and
-    /// return the first solid block passed.
-    fn pointed_block_by_small_steps(
-        eye: Vec3,
-        direction: Vec3,
-        reach: f32,
-        solid: impl Fn(IVec3) -> bool,
-    ) -> Option<IVec3> {
-        let direction = direction.normalize();
-        let steps = (reach / 1.0e-4) as u32;
-        (0..=steps)
-            .map(|step| {
-                (eye + direction * (step as f32 * 1.0e-4))
-                    .floor()
-                    .as_ivec3()
-            })
-            .find(|pos| solid(*pos))
-    }
-
-    #[test]
-    fn pointing_agrees_with_walking_the_line_in_small_steps() {
-        let mut state = 0x2545_f491_4f6c_dd1d_u64;
-        let mut next = move || {
-            state ^= state << 13;
-            state ^= state >> 7;
-            state ^= state << 17;
-            (state >> 40) as f32 / (1u64 << 24) as f32
-        };
-        // Scattered blocks: about one place in five is solid.
-        let scattered = |pos: IVec3| {
-            let hash = (pos.x.wrapping_mul(73_856_093)
-                ^ pos.y.wrapping_mul(19_349_663)
-                ^ pos.z.wrapping_mul(83_492_791))
-            .rem_euclid(5);
-            hash == 0
-        };
-        for _ in 0..200 {
-            let eye = Vec3::new(next() * 8.0 - 4.0, next() * 8.0 - 4.0, next() * 8.0 - 4.0);
-            if scattered(eye.floor().as_ivec3()) {
-                continue;
-            }
-            let direction = Vec3::new(next() - 0.5, next() - 0.5, next() - 0.5);
-            if direction.length() < 0.1 {
-                continue;
-            }
-            assert_eq!(
-                pointed_block(eye, direction, BLOCK_REACH, scattered),
-                pointed_block_by_small_steps(eye, direction, BLOCK_REACH, scattered),
-                "eye {eye}, direction {direction}"
-            );
-        }
     }
 }
