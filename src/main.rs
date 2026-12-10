@@ -42,23 +42,25 @@ pub enum AppState {
 }
 
 fn main() {
-    App::new()
-        .add_plugins(DefaultPlugins.set(WindowPlugin {
-            primary_window: Some(primary_window()),
-            ..default()
-        }))
-        .init_state::<AppState>()
-        .add_plugins((
-            assets::AssetLookupPlugin,
-            fonts::InterfaceFontPlugin,
-            menu::MainMenuPlugin,
-            world::FlatWorldPlugin,
-            crosshair::CrosshairPlugin,
-            block_highlight::BlockHighlightPlugin,
-            player::PlayerPlugin,
-            pointing::PointingPlugin,
-        ))
-        .run();
+    let mut app = App::new();
+    app.add_plugins(DefaultPlugins.set(WindowPlugin {
+        primary_window: Some(primary_window()),
+        ..default()
+    }))
+    .init_state::<AppState>()
+    .add_plugins((
+        assets::AssetLookupPlugin,
+        fonts::InterfaceFontPlugin,
+        menu::MainMenuPlugin,
+        world::FlatWorldPlugin,
+        crosshair::CrosshairPlugin,
+        block_highlight::BlockHighlightPlugin,
+        player::PlayerPlugin,
+        pointing::PointingPlugin,
+    ));
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    app.add_plugins(player::BrowserPointerPlugin);
+    app.run();
 }
 
 /// The primary window. On the web it draws into the page's `#wanderlands`
