@@ -44,13 +44,14 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - workbench
 - furnace (the station that smelts ore into ingots, burns logs into charcoal, turns sand into glass, bakes bread and cooks food; origin: reference; the operator asked for a furnace by that name)
 - smelting (what the furnace does with raw metal, ore blocks, cobblestone and sand)
-- fuel (anything burnable: coal, charcoal, logs, planks, sticks, saplings, fences, fence gates, wooden stairs, the workbench, wooden tools, the fishing rod, the bed and wool, used up as it burns)
+- fuel (anything burnable: coal, charcoal, logs, planks, sticks, saplings, fences, fence gates, wooden stairs, the workbench, wooden tools, the fishing rod and wool, used up as it burns; the bed is not fuel)
 - charcoal (plain word; made by burning a log in the furnace; a fuel and a torch ingredient; origin: reference)
 - torch
 - glass block (plain words; a clear block made by burning sand in the furnace; broken, it gives nothing; origin: original)
 - glass pane (plain words; a thin upright sheet of glass that joins to the panes, glass and solid blocks beside it; six glass blocks make glass panes at the workbench; origin: original)
 - stairs (a block the player can walk up without jumping)
-- wooden stairs, stone stairs (plain words; the MVP stairs, blocks and items of the same name; wooden stairs from planks, one per tree type as a tree-type state of the one wooden stairs kind, stone stairs from cobblestone; origin: reference; the shown name of each tree type's wooden stairs is an open question in `specification/BLOCKS.md`)
+- wooden stairs, stone stairs (plain words; the MVP stairs, blocks and items of the same name; wooden stairs from planks, one per tree type as a tree-type state of the one wooden stairs kind, stone stairs from cobblestone; origin: reference)
+- oak stairs, birch stairs, beech stairs, pine stairs (plain words; the wooden stairs of each tree type, named for their tree; origin: reference)
 - crosshair (the small cross at the centre of the screen)
 - pickaxe
 - shovel
