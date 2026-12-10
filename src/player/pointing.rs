@@ -560,15 +560,17 @@ mod tests {
     #[test]
     fn the_entered_face_leads_to_the_place_the_line_crosses_just_before_the_block() {
         // The place next to the block through the entered face is the one the
-        // line passes through just before it reaches the block.
+        // line passes through just before it reaches the block. The place of
+        // the eyes is empty.
         let sight = |pos: IVec3| {
-            if (pos.x * 73 + pos.y * 151 + pos.z * 283).rem_euclid(5) == 0 {
+            if pos != IVec3::ZERO && (pos.x * 73 + pos.y * 151 + pos.z * 283).rem_euclid(5) == 0 {
                 Sight::Block
             } else {
                 Sight::Empty
             }
         };
         let eye = Vec3::new(0.37, 0.61, 0.53);
+        let mut checked = 0;
         for yaw_step in 0..24 {
             for pitch_step in 1..12 {
                 let yaw = yaw_step as f32 * std::f32::consts::TAU / 24.0 + 0.01;
@@ -598,8 +600,10 @@ mod tests {
                     Some(before),
                     "looking along {direction} at {block}"
                 );
+                checked += 1;
             }
         }
+        assert!(checked > 100, "most directions meet a block, got {checked}");
     }
 
     #[test]
