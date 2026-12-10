@@ -127,7 +127,7 @@ What each block kind drops, which tool it needs to drop anything, which tool cla
 |---|---|---|---|---|---|
 | Dirt | itself | nothing: the hand gives it | shovel | 0.5 | 0.75 |
 | Grass block | dirt | nothing | shovel | 0.6 | 0.9 |
-| Tilled dirt | dirt | nothing | open | open | open |
+| Tilled dirt | dirt | nothing | shovel | 0.5 | 0.75 |
 | Stone | cobblestone | a pickaxe of any material | pickaxe | 1.5 | 7.5, no drop |
 | Cobblestone | itself | a pickaxe of any material | pickaxe | 2 | 10, no drop |
 | Sand | itself | nothing | shovel | 0.5 | 0.75 |
@@ -139,26 +139,26 @@ What each block kind drops, which tool it needs to drop anything, which tool cla
 | Gold ore | raw gold; the count is open | an iron, gold or diamond pickaxe | pickaxe | 3 | 15, no drop |
 | Diamond ore | diamond; the count is open | an iron, gold or diamond pickaxe | pickaxe | 3 | 15, no drop |
 | Log (every tree type) | itself | nothing | axe | 2 | 3 |
-| Leaves (every tree type) | with shears only: by chance a sapling of its tree type, or sticks; by hand or any other tool, nothing ([Trees: leaves and saplings](MISC.md), chances open) | nothing | none | 0.2 | 0.3 |
+| Leaves (every tree type) | with shears only: by chance a sapling of its tree type, or sticks; by hand or any other tool, nothing ([Trees: leaves and saplings](MISC.md), chances open) | shears for the drop; no tool for the time: every breaker takes the hand time | none | 0.2 | 0.3 |
 | Sapling (every tree type) | open: itself, to confirm | nothing | none | 0 | at once |
 | Planks (every tree type) | open: itself, to confirm | nothing | axe | 2 | 3 |
 | Grass | open | nothing | none | 0 | at once |
-| High grass | 1 wheat seeds with a chance of 50 percent, otherwise nothing ([Crops](CROPS.md)) | nothing | none | open | open |
-| Flowers (each kind) | itself | nothing | none | open | open |
-| Potato crop | grown: 3 to 4 potatoes ([Crops](CROPS.md)); not grown: nothing | nothing | none | open | open |
-| Carrot crop | grown: 3 to 4 carrots; not grown: nothing | nothing | none | open | open |
-| Wheat crop | grown: 2 to 3 wheat seeds and 2 to 3 wheat; not grown: nothing | nothing | none | open | open |
+| High grass | 1 wheat seeds with a chance of 50 percent, otherwise nothing ([Crops](CROPS.md)) | nothing | none | 0 | at once |
+| Flowers (each kind) | itself | nothing | none | 0 | at once |
+| Potato crop | grown: 3 to 4 potatoes ([Crops](CROPS.md)); not grown: nothing | nothing | none | 0 | at once |
+| Carrot crop | grown: 3 to 4 carrots; not grown: nothing | nothing | none | 0 | at once |
+| Wheat crop | grown: 2 to 3 wheat seeds and 2 to 3 wheat; not grown: nothing | nothing | none | 0 | at once |
 | Water, lava | cannot be broken | | | | |
-| Obsidian | itself ([Obsidian](OBSIDIAN.md)) | a diamond pickaxe | pickaxe | 50 | 250.05, no drop |
-| Fire | open | open | open | open | open |
+| Obsidian | itself ([Obsidian](OBSIDIAN.md)) | a diamond pickaxe | pickaxe | 50 | 250, no drop |
+| Fire | nothing | nothing | none | 0 | at once |
 | Workbench | itself, always | nothing | axe | 2.5 | 3.75 |
 | Furnace | itself, and every item in its slots | nothing | pickaxe | 3.5 | 5.25 |
 | Torch | itself | nothing | none | 0 | at once |
 | Bed | itself | nothing | none | 0.2 | 0.3 |
-| Fence | itself | nothing | none | open | open |
-| Fence gate | itself | nothing | none | open | open |
+| Fence | itself | nothing | open: axe or none (see below) | 2 | 3 |
+| Fence gate | itself | nothing | open: axe or none (see below) | 2 | 3 |
 | Wooden stairs (every tree type) | itself | nothing | open: axe or none (see below) | 2 | 3 |
-| Stone stairs | itself with a pickaxe; nothing otherwise | nothing: the hand and every tool other than a pickaxe give it | pickaxe | 1.5 | 7.5 |
+| Stone stairs | itself with a pickaxe; nothing otherwise | a pickaxe of any material | pickaxe | 1.5 | 7.5, no drop |
 | Glass block | itself, whatever breaks it | itself | none | 0.3 | 0.45 |
 | Glass pane | nothing, whatever breaks it (Silk Touch is not in the MVP) | nothing | none | 0.3 | 0.45 |
 
@@ -169,8 +169,9 @@ Open questions:
 - What does grass drop, if anything?
 - How many items does each ore drop? The goal states name the item, not the count.
 - How does a player get a leaves block as an item? `specification/ITEMS.md` lists leaves among the block items, but broken leaves give only a sapling or sticks.
-- Which tool class, if any, breaks wooden stairs faster? [Breaking times](BREAKING-TIMES.md) gives them axe times, the same as planks; `specification/ITEMS.md` (Tools) names the axe only for logs, planks and the workbench, and says every other block takes the same time with every tool.
-- Which tool class, if any, breaks tilled dirt and stone stairs faster? `specification/ITEMS.md` (Tools) says every block it does not list takes the same time with every tool; `specification/BLOCKS.md` (Open questions) asks this for tilled dirt, and [Breaking times](BREAKING-TIMES.md) says it is not decided for stone stairs.
+- Which tool class, if any, breaks wooden stairs, the fence and the fence gate faster? [Breaking times](BREAKING-TIMES.md) gives them axe times, the same as planks; `specification/ITEMS.md` (Tools) names the axe only for logs, planks and the workbench, and says every other block takes the same time with every tool.
+- Which tool class, if any, breaks tilled dirt faster? `specification/ITEMS.md` (Tools) says every block it does not list takes the same time with every tool; `specification/BLOCKS.md` (Open questions) asks this for tilled dirt.
+- Stone stairs: the table above and [Breaking times](BREAKING-TIMES.md) give them pickaxe times, but `specification/ITEMS.md` (Tools) does not name them for the pickaxe. Which holds?
 
 ## Blocks: shapes
 

@@ -64,7 +64,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Blocks: shapes (heading) | [BLOCKS.md](BLOCKS.md) | Block size, fence, fence gate and bed collision and model sizes. |
 | Bonemeal | [RECIPES.md](RECIPES.md) | One bone gives one bonemeal. |
 | Bread, dough | [RECIPES.md](RECIPES.md), [FURNACE.md](FURNACE.md), [FOOD.md](FOOD.md) | Dough recipe, baking dough into bread, hunger points of bread. |
-| Breaking times (heading) | [BREAKING-TIMES.md](BREAKING-TIMES.md) | How breaking times are made, and the table of times by hand and tool. |
+| Breaking times (heading) | [BREAKING-TIMES.md](BREAKING-TIMES.md) | The table of times by hand and tool, each cell made by the rule in Hardness and tool speed. |
 | Breeding | [CREATURES.md](CREATURES.md) | Open numbers for following wheat and breeding again. |
 | Burn value, spread value | [FIRE.md](FIRE.md) | Flammability of each flammable block kind. |
 | Burning (damage) | [FIRE.md](FIRE.md), [FLUIDS.md](FLUIDS.md) | Damage while burning, after fire and after lava; the player's burning time after fire is open. |
@@ -109,6 +109,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Gloomer, murkling | [CREATURES.md](CREATURES.md) | Our own creatures: health and size set by the operator (open). |
 | Ignition odds | [FIRE.md](FIRE.md) | Unverified values from a summary; open. |
 | Hardness | [BREAKING-TIMES.md](BREAKING-TIMES.md), [BLOCKS.md](BLOCKS.md) | Hardness of every block with a decided value; per block kind in Blocks: drops and tools. |
+| Hardness and tool speed (heading) | [BREAKING-TIMES.md](BREAKING-TIMES.md) | The one rule that makes every breaking time: hardness, the 1.5 and 5 multipliers, tool speed per material, rounding up to a tick. |
 | Healing | [PLAYER.md](PLAYER.md) | Healing while fed, fast healing and its cost. |
 | Health (player) | [PLAYER.md](PLAYER.md) | Maximum health of 20 points. |
 | High grass | [CROPS.md](CROPS.md), [BLOCKS.md](BLOCKS.md) | Wheat seeds from high grass; block id. |
