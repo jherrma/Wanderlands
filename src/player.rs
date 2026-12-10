@@ -429,15 +429,19 @@ pub fn move_input(keys: &ButtonInput<KeyCode>) -> MoveInput {
 }
 
 /// Where the camera is drawn: at the eyes, between the feet of the last two
-/// ticks, `fraction` of the way from `previous` to `current`.
+/// ticks, `fraction` of the way from `previous` to `current`. Measured from
+/// `previous`, so a player who did not move is seen from exactly the same
+/// place at every moment between two ticks.
 pub fn eye_position(previous: Vec3, current: Vec3, fraction: f32) -> Vec3 {
-    previous.lerp(current, fraction) + Vec3::new(0.0, EYE_HEIGHT, 0.0)
+    previous.lerp_monotonic(current, fraction) + Vec3::new(0.0, EYE_HEIGHT, 0.0)
 }
 
 #[cfg(test)]
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use bevy::state::app::StatesPlugin;
+    use bevy::time::TimeUpdateStrategy;
+    use std::time::Duration;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -717,6 +721,20 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_player_who_did_not_move_is_seen_from_their_eyes_between_ticks() {
+        let feet = Vec3::new(24.0, GROUND + 1.0, 24.0);
+        let up = Vec3::new(0.0, 1.62, 0.0);
+        for step in 0..100_000 {
+            let fraction = step as f32 / 100_000.0;
+            assert_eq!(
+                eye_position(feet, feet, fraction),
+                feet + up,
+                "{fraction} of the way to the next tick"
+            );
+        }
+    }
+
     /// The direction the camera of `body` looks in.
     fn view(body: &Body) -> Vec3 {
         *camera_transform(body, body.feet, 0.0).forward()
@@ -771,13 +789,19 @@ mod tests {
         }
     }
 
+    /// How much game time each update of a test app lets pass, so that no test
+    /// depends on how long it takes to run.
+    const UPDATE_STEP: Duration = Duration::from_millis(75);
+
     fn app_in_the_world() -> App {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(UPDATE_STEP))
             .init_state::<AppState>()
             .init_resource::<ShownWorld>()
             .init_resource::<AccumulatedMouseMotion>()
             .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<ButtonInput<KeyCode>>()
             .add_plugins(PlayerPlugin);
         app.world_mut().spawn((Window::default(), PrimaryWindow));
         app.update();
