@@ -15,10 +15,7 @@
 //! (`specification/TOOLS-AND-WEAPONS.md`, Fighting). A creature beyond the
 //! reach for hitting is not pointed at and does not stop the line.
 
-#![allow(
-    dead_code,
-    reason = "breaking and placing read what is pointed at; they are not written yet, nor is water"
-)]
+#![allow(dead_code, reason = "the world has no water yet")]
 
 use bevy::prelude::*;
 
@@ -161,6 +158,55 @@ fn first_block(
     None
 }
 
+/// The face through which the line from `eye` along `direction` enters
+/// `block`, as the direction out of the block through that face (one of
+/// [`crate::faces::FACES`]); `None` if the line misses the block or starts
+/// inside it.
+pub fn entered_face(eye: Vec3, direction: Vec3, block: IVec3) -> Option<IVec3> {
+    let direction = direction.normalize_or_zero();
+    if !eye.is_finite() || direction == Vec3::ZERO {
+        return None;
+    }
+    let min = block.as_vec3();
+    let area = CreatureBox {
+        min,
+        max: min + Vec3::ONE,
+    };
+    let distance = entry_distance(eye, direction, area)?;
+    if distance <= 0.0 {
+        return None;
+    }
+    // The face entered is on the axis whose faces the line reaches last.
+    let mut face = None;
+    let mut latest = f32::NEG_INFINITY;
+    for axis in 0..3 {
+        let d = direction[axis];
+        if d == 0.0 {
+            continue;
+        }
+        let near = if d > 0.0 {
+            area.min[axis]
+        } else {
+            area.max[axis]
+        };
+        let reached = (near - eye[axis]) / d;
+        if reached > latest {
+            latest = reached;
+            let mut out = IVec3::ZERO;
+            out[axis] = if d > 0.0 { -1 } else { 1 };
+            face = Some(out);
+        }
+    }
+    face
+}
+
+/// The player's eyes and the direction they look in.
+pub fn eye_and_view(body: &Body) -> (Vec3, Vec3) {
+    let eye = body.feet + Vec3::Y * EYE_HEIGHT;
+    let direction = Quat::from_euler(EulerRot::YXZ, body.yaw, body.pitch, 0.0) * Vec3::NEG_Z;
+    (eye, direction)
+}
+
 /// The distance along the line from `eye` along `direction` at which it
 /// enters `area`, or 0 if `eye` is inside it; `None` if it misses.
 fn entry_distance(eye: Vec3, direction: Vec3, area: CreatureBox) -> Option<f32> {
@@ -205,10 +251,11 @@ impl Plugin for PointingPlugin {
 }
 
 /// Points from the player's eyes along their view, at the blocks of the
-/// world and at every creature. The game has no game mode to switch yet, so
-/// this is survival mode; the shown world has no water.
+/// world and at every creature, with the reaches of the world's game mode
+/// (survival where no mode is set). The shown world has no water.
 pub(super) fn update_pointed<G: Ground>(
     shown: Res<G>,
+    mode: Option<Res<GameMode>>,
     players: Query<&Body>,
     creatures: Query<(Entity, &CreatureBody)>,
     mut pointed: ResMut<PointedAt>,
@@ -217,8 +264,7 @@ pub(super) fn update_pointed<G: Ground>(
         pointed.0 = Pointed::Nothing;
         return;
     };
-    let eye = body.feet + Vec3::Y * EYE_HEIGHT;
-    let direction = Quat::from_euler(EulerRot::YXZ, body.yaw, body.pitch, 0.0) * Vec3::NEG_Z;
+    let (eye, direction) = eye_and_view(body);
     let sight = |pos| {
         if shown.is_solid(pos) {
             Sight::Block
@@ -229,7 +275,7 @@ pub(super) fn update_pointed<G: Ground>(
     pointed.0 = point(
         eye,
         direction,
-        GameMode::Survival,
+        mode.map_or_else(GameMode::default, |mode| *mode),
         sight,
         creatures
             .iter()
@@ -497,6 +543,67 @@ mod tests {
                 assert_eq!(pointed, expected, "looking along {direction}");
             }
         }
+    }
+
+    #[test]
+    fn the_entered_face_is_the_side_facing_the_eyes_looking_straight_at_it() {
+        // Looking east at a block, the line enters its west side.
+        assert_eq!(entered_face(EYE, EAST, block_east(2.0)), Some(IVec3::NEG_X));
+        // Looking straight down at a block, the line enters its top.
+        let below = IVec3::new(0, 5, 0);
+        assert_eq!(
+            entered_face(Vec3::new(0.5, 7.2, 0.5), Vec3::NEG_Y, below),
+            Some(IVec3::Y)
+        );
+    }
+
+    #[test]
+    fn the_entered_face_leads_to_the_place_the_line_crosses_just_before_the_block() {
+        // The place next to the block through the entered face is the one the
+        // line passes through just before it reaches the block. The place of
+        // the eyes is empty.
+        let sight = |pos: IVec3| {
+            if pos != IVec3::ZERO && (pos.x * 73 + pos.y * 151 + pos.z * 283).rem_euclid(5) == 0 {
+                Sight::Block
+            } else {
+                Sight::Empty
+            }
+        };
+        let eye = Vec3::new(0.37, 0.61, 0.53);
+        let mut checked = 0;
+        for yaw_step in 0..24 {
+            for pitch_step in 1..12 {
+                let yaw = yaw_step as f32 * std::f32::consts::TAU / 24.0 + 0.01;
+                let pitch =
+                    pitch_step as f32 * std::f32::consts::PI / 12.0 - std::f32::consts::FRAC_PI_2;
+                let direction = Vec3::new(
+                    yaw.cos() * pitch.cos(),
+                    pitch.sin(),
+                    yaw.sin() * pitch.cos(),
+                );
+                let Pointed::Block(block) =
+                    point(eye, direction, GameMode::Survival, sight, no_creatures())
+                else {
+                    continue;
+                };
+                let step = 1.0e-3;
+                let unit = direction.normalize();
+                let before = (0..10_000)
+                    .map(|i| (eye + unit * (i as f32 * step)).floor().as_ivec3())
+                    .take_while(|&pos| pos != block)
+                    .last();
+                let Some(before) = before else {
+                    continue;
+                };
+                assert_eq!(
+                    entered_face(eye, direction, block).map(|face| block + face),
+                    Some(before),
+                    "looking along {direction} at {block}"
+                );
+                checked += 1;
+            }
+        }
+        assert!(checked > 100, "most directions meet a block, got {checked}");
     }
 
     #[test]
