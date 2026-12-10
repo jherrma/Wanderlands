@@ -6,17 +6,21 @@
 //! builds for Linux, Windows, macOS and the web (`scripts/build/`).
 
 mod assets;
+mod bed;
 mod bedrock;
 mod block_world;
 mod blocks;
 mod crosshair;
+mod fence;
 mod fonts;
 mod leaves;
 mod menu;
 mod plants;
 mod player;
+mod stairs;
 mod stone;
 mod wood;
+mod workbench;
 mod world;
 
 use bevy::prelude::*;

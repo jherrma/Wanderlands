@@ -45,7 +45,7 @@ The block kinds of the MVP (`specification/BLOCKS.md`). The name part of each id
 | Fire | `wanderlands:fire` | open: whether how long it has burned is a state | open |
 | Workbench | `wanderlands:workbench` | none | open |
 | Furnace | `wanderlands:furnace` | open: whether burning is a state | open |
-| Torch | `wanderlands:torch` | open: whether the side it is set on is a state | open |
+| Torch | `wanderlands:torch` | yes: the side it is set on is a state | open |
 | Bed | `wanderlands:bed` | open: its direction and which of its two squares | open |
 | Fence | `wanderlands:fence` | none; it joins to the blocks next to it | open |
 | Fence gate | `wanderlands:fence_gate` | open: yes or no; its direction is open | id open; one kind with an open state: operator |
@@ -97,7 +97,7 @@ How to read the table:
 | Fire | open | open | passable | open | open | open | no | no | 15 | reference |
 | Workbench | yes | yes | solid | full | no | no | yes: opens the 3 by 3 crafting grid | no | 0 | reference |
 | Furnace | yes | yes | solid | full | no | no | yes: opens its screen | yes: one input, one fuel and one output slot | 13 while it burns, 0 otherwise | reference |
-| Torch | yes | yes, on the side or top of a solid block | passable | a small block | open | no | no | no | 14 | reference |
+| Torch | yes | yes, on the side or top of a solid block | passable | a small block | yes | no | no | no | 14 | reference |
 | Bed | yes | yes, on a solid block, where both squares are free | solid | 2 by 1 squares; see [Blocks: shapes](#blocks-shapes) | open | no | yes: sets the spawn point; sleeping at night | no | 0 | reference |
 | Fence | yes | yes, on a solid block | solid | joins to the solid blocks next to it; see [Blocks: shapes](#blocks-shapes) | open | no | no | no | 0 | reference |
 | Fence gate | yes | yes, on a solid block | solid while closed, passable while open | as the fence while closed; see [Blocks: shapes](#blocks-shapes) | open | no | yes: opens and closes | no | 0 | reference |
@@ -115,7 +115,7 @@ Open questions:
 - Are crops passable and replaceable, and what shape do they have at each growth stage? The number of growth stages is open ([Blocks: ids and states](#blocks-ids-and-states)).
 - Are flowers replaceable, as high grass is?
 - Is lava replaceable, so that placing a block in still or flowing lava removes it?
-- Which of these let light and sight pass: lava, the torch, grass, high grass, flowers, saplings, crops, fire, the bed, the fence, the fence gate and both stairs? Tilled dirt is listed above.
+- Which of these let light and sight pass: lava, grass, high grass, flowers, saplings, crops, fire, the bed, the fence, the fence gate and both stairs? Tilled dirt is listed above.
 
 ## Blocks: drops and tools
 
@@ -127,7 +127,7 @@ What each block kind drops, which tool it needs to drop anything, which tool cla
 |---|---|---|---|---|---|
 | Dirt | itself | nothing: the hand gives it | shovel | 0.5 | 0.75 |
 | Grass block | dirt | nothing | shovel | 0.6 | 0.9 |
-| Tilled dirt | dirt | nothing | open | open | open |
+| Tilled dirt | dirt | nothing | shovel | 0.5 | 0.75 |
 | Stone | cobblestone | a pickaxe of any material | pickaxe | 1.5 | 7.5, no drop |
 | Cobblestone | itself | a pickaxe of any material | pickaxe | 2 | 10, no drop |
 | Sand | itself | nothing | shovel | 0.5 | 0.75 |
@@ -139,38 +139,39 @@ What each block kind drops, which tool it needs to drop anything, which tool cla
 | Gold ore | raw gold; the count is open | an iron, gold or diamond pickaxe | pickaxe | 3 | 15, no drop |
 | Diamond ore | diamond; the count is open | an iron, gold or diamond pickaxe | pickaxe | 3 | 15, no drop |
 | Log (every tree type) | itself | nothing | axe | 2 | 3 |
-| Leaves (every tree type) | by chance a sapling of its tree type, or sticks; otherwise nothing ([Trees: leaves and saplings](MISC.md), chances open) | nothing | none | 0.2 | 0.3 |
+| Leaves (every tree type) | with shears only: by chance a sapling of its tree type, or sticks; by hand or any other tool, nothing ([Trees: leaves and saplings](MISC.md), chances open) | shears for the drop; no tool for the time: every breaker takes the hand time | none | 0.2 | 0.3 |
 | Sapling (every tree type) | open: itself, to confirm | nothing | none | 0 | at once |
 | Planks (every tree type) | open: itself, to confirm | nothing | axe | 2 | 3 |
 | Grass | open | nothing | none | 0 | at once |
-| High grass | 1 wheat seeds with a chance of 50 percent, otherwise nothing ([Crops](CROPS.md)) | nothing | none | open | open |
-| Flowers (each kind) | itself | nothing | none | open | open |
-| Potato crop | grown: 3 to 4 potatoes ([Crops](CROPS.md)); not grown: nothing | nothing | none | open | open |
-| Carrot crop | grown: 3 to 4 carrots; not grown: nothing | nothing | none | open | open |
-| Wheat crop | grown: 2 to 3 wheat seeds and 2 to 3 wheat; not grown: nothing | nothing | none | open | open |
+| High grass | 1 wheat seeds with a chance of 50 percent, otherwise nothing ([Crops](CROPS.md)) | nothing | none | 0 | at once |
+| Flowers (each kind) | itself | nothing | none | 0 | at once |
+| Potato crop | grown: 3 to 4 potatoes ([Crops](CROPS.md)); not grown: nothing | nothing | none | 0 | at once |
+| Carrot crop | grown: 3 to 4 carrots; not grown: nothing | nothing | none | 0 | at once |
+| Wheat crop | grown: 2 to 3 wheat seeds and 2 to 3 wheat; not grown: nothing | nothing | none | 0 | at once |
 | Water, lava | cannot be broken | | | | |
-| Obsidian | itself ([Obsidian](OBSIDIAN.md)) | a diamond pickaxe | pickaxe | 50 | 250.05, no drop |
-| Fire | open | open | open | open | open |
-| Workbench | open: itself, to confirm | nothing | axe | 2.5 | 3.75 |
+| Obsidian | itself ([Obsidian](OBSIDIAN.md)) | a diamond pickaxe | pickaxe | 50 | 250, no drop |
+| Fire | nothing | nothing | none | 0 | at once |
+| Workbench | itself, always | nothing | axe | 2.5 | 3.75 |
 | Furnace | itself, and every item in its slots | nothing | pickaxe | 3.5 | 5.25 |
 | Torch | itself | nothing | none | 0 | at once |
-| Bed | itself | nothing | none | open | open |
-| Fence | itself | nothing | none | open | open |
-| Fence gate | itself | nothing | none | open | open |
+| Bed | itself | nothing | none | 0.2 | 0.3 |
+| Fence | itself | nothing | open: axe or none (see below) | 2 | 3 |
+| Fence gate | itself | nothing | open: axe or none (see below) | 2 | 3 |
 | Wooden stairs (every tree type) | itself | nothing | open: axe or none (see below) | 2 | 3 |
-| Stone stairs | itself | nothing: the hand and every tool give it | open | open | open |
+| Stone stairs | itself with a pickaxe; nothing otherwise | a pickaxe of any material | pickaxe | 1.5 | 7.5, no drop |
 | Glass block | itself, whatever breaks it | itself | none | 0.3 | 0.45 |
-| Glass pane | itself, whatever breaks it | itself | none | 0.3 | 0.45 |
+| Glass pane | nothing, whatever breaks it (Silk Touch is not in the MVP) | nothing | none | 0.3 | 0.45 |
 
 "Nothing" in the Needs column means the hand gives the drop, and a tool of the faster class only makes it quicker. A tool of another class, the hoe, the scissors and the sword included, works like the hand. A pickaxe too weak for a block breaks it in the time of its own material and gives no drop ([Breaking times](BREAKING-TIMES.md)). "None" in the Faster column means every tool takes the hand time (`specification/ITEMS.md`, Tools).
 
 Open questions:
-- Do planks, the workbench and saplings drop themselves? The goal states call them soft blocks that give their drop by hand, but do not name the drop.
+- Do planks and saplings drop themselves? The goal states call them soft blocks that give their drop by hand, but do not name the drop.
 - What does grass drop, if anything?
 - How many items does each ore drop? The goal states name the item, not the count.
 - How does a player get a leaves block as an item? `specification/ITEMS.md` lists leaves among the block items, but broken leaves give only a sapling or sticks.
-- Which tool class, if any, breaks wooden stairs faster? [Breaking times](BREAKING-TIMES.md) gives them axe times, the same as planks; `specification/ITEMS.md` (Tools) names the axe only for logs, planks and the workbench, and says every other block takes the same time with every tool.
-- Which tool class, if any, breaks tilled dirt and stone stairs faster? `specification/ITEMS.md` (Tools) says every block it does not list takes the same time with every tool; `specification/BLOCKS.md` (Open questions) asks this for tilled dirt, and [Breaking times](BREAKING-TIMES.md) says it is not decided for stone stairs.
+- Which tool class, if any, breaks wooden stairs, the fence and the fence gate faster? [Breaking times](BREAKING-TIMES.md) gives them axe times, the same as planks; `specification/ITEMS.md` (Tools) names the axe only for logs, planks and the workbench, and says every other block takes the same time with every tool.
+- Which tool class, if any, breaks tilled dirt faster? `specification/ITEMS.md` (Tools) says every block it does not list takes the same time with every tool; `specification/BLOCKS.md` (Open questions) asks this for tilled dirt.
+- Stone stairs: the table above and [Breaking times](BREAKING-TIMES.md) give them pickaxe times, but `specification/ITEMS.md` (Tools) does not name them for the pickaxe. Which holds?
 
 ## Blocks: shapes
 
