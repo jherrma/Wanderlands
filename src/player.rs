@@ -439,6 +439,8 @@ pub fn eye_position(previous: Vec3, current: Vec3, fraction: f32) -> Vec3 {
 #[cfg(test)]
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
+    use bevy::input::InputPlugin;
+    use bevy::input::mouse::MouseMotion;
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
     use std::time::Duration;
@@ -897,15 +899,28 @@ mod tests {
     /// depends on how long it takes to run.
     const UPDATE_STEP: Duration = Duration::from_millis(75);
 
+    /// A test app in the world whose input state the test sets directly.
     fn app_in_the_world() -> App {
         let mut app = App::new();
+        app.init_resource::<AccumulatedMouseMotion>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<ButtonInput<KeyCode>>();
+        enter_the_world(app)
+    }
+
+    /// A test app in the world that, like the game, gets its input from the
+    /// mouse and keyboard messages the window sends.
+    fn app_in_the_world_with_input_messages() -> App {
+        let mut app = App::new();
+        app.add_plugins(InputPlugin);
+        enter_the_world(app)
+    }
+
+    fn enter_the_world(mut app: App) -> App {
         app.add_plugins((MinimalPlugins, StatesPlugin))
             .insert_resource(TimeUpdateStrategy::ManualDuration(UPDATE_STEP))
             .init_state::<AppState>()
             .init_resource::<ShownWorld>()
-            .init_resource::<AccumulatedMouseMotion>()
-            .init_resource::<ButtonInput<MouseButton>>()
-            .init_resource::<ButtonInput<KeyCode>>()
             .add_plugins(PlayerPlugin);
         app.world_mut().spawn((Window::default(), PrimaryWindow));
         app.update();
@@ -946,6 +961,36 @@ mod tests {
         let cursor = cursor(&mut app);
         assert_eq!(cursor.grab_mode, CursorGrabMode::Locked, "held");
         assert!(!cursor.visible, "hidden");
+    }
+
+    fn player_camera(app: &mut App) -> Transform {
+        let mut cameras = app
+            .world_mut()
+            .query_filtered::<&Transform, With<Camera3d>>();
+        let found: Vec<_> = cameras.iter(app.world()).copied().collect();
+        assert_eq!(found.len(), 1, "one player camera in the world");
+        found[0]
+    }
+
+    #[test]
+    fn moving_the_mouse_right_in_the_world_turns_the_camera_right() {
+        let mut app = app_in_the_world_with_input_messages();
+        let before = player_camera(&mut app);
+        app.world_mut().write_message(MouseMotion {
+            delta: Vec2::new(50.0, 0.0),
+        });
+        app.update();
+        let after = player_camera(&mut app);
+        // The mouse looks around (specification/CONTROLS.md); that moving it
+        // right turns the view right is the turning rule's documented
+        // behaviour (`look`). The camera now faces partly towards where its
+        // right side was.
+        assert!(
+            after.forward().dot(*before.right()) > 0.0,
+            "the camera turned from {} to {}",
+            before.forward(),
+            after.forward()
+        );
     }
 
     /// Whether the window's cursor options were marked changed in the last
