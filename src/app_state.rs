@@ -13,6 +13,29 @@ pub enum AppState {
     InGame,
 }
 
+/// Whether the in-game menu (the pause menu) is open. It exists only while
+/// the player is in a world, and every world starts with the menu closed.
+#[derive(SubStates, Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[source(AppState = AppState::InGame)]
+pub enum PauseState {
+    #[default]
+    Playing,
+    Paused,
+}
+
+/// True while the player is in a world and the in-game menu is closed: the
+/// time in which the world moves on and the player's input moves, turns and
+/// acts in it. While the menu is open the world is paused. An app that has
+/// no [`PauseState`] never pauses.
+pub fn playing(app: Option<Res<State<AppState>>>, pause: Option<Res<State<PauseState>>>) -> bool {
+    app.is_some_and(|app| *app.get() == AppState::InGame) && !is_paused(pause.as_deref())
+}
+
+/// True while the in-game menu is open.
+fn is_paused(pause: Option<&State<PauseState>>) -> bool {
+    pause.is_some_and(|pause| *pause.get() == PauseState::Paused)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
