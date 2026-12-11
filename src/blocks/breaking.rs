@@ -11,7 +11,7 @@
 
 use std::time::Duration;
 
-use crate::blocks::def::{self, BlockDef};
+use crate::blocks::def::{self, BlockDef, Face};
 use crate::blocks::kinds::bed::{self, BED};
 use crate::blocks::kinds::bedrock::BEDROCK;
 use crate::blocks::kinds::fence;
@@ -102,11 +102,19 @@ pub fn is_placeable(id: &str) -> bool {
     id == BEDROCK.id && BEDROCK.placeable
 }
 
-/// The logical name of the face texture of the block `id`, if it has one.
-/// Stone, cobblestone and the ores are named `namespace:block/name`.
+/// The logical name of the face texture of the block `id`, if it has one: the
+/// texture of its top, which stands for the whole block where one picture is
+/// needed. Stone, cobblestone and the ores are named `namespace:block/name`.
 pub fn texture(id: &str) -> Option<String> {
+    face_texture(id, Face::Top)
+}
+
+/// The logical name of the texture `face` of the block `id` shows, if it has
+/// one. Only kinds of the block tables have faces that differ; every other
+/// kind shows the same texture on every face.
+pub fn face_texture(id: &str, face: Face) -> Option<String> {
     if let Some(block) = table_block(id) {
-        return block.texture.map(str::to_owned);
+        return block.face_texture(face).map(str::to_owned);
     }
     stone::stone_block(id).map(|block| block.id.replacen(':', ":block/", 1))
 }
@@ -201,5 +209,22 @@ mod tests {
             texture(def::GRASS_BLOCK_ID).as_deref(),
             Some("wanderlands:block/grass_block")
         );
+    }
+
+    #[test]
+    fn the_grass_block_is_grass_on_top_and_dirt_below() {
+        // Issue #394: green on top, sides of their own, plain dirt below.
+        let face = |face| face_texture(def::GRASS_BLOCK_ID, face);
+        assert_eq!(face(Face::Top), texture(def::GRASS_BLOCK_ID), "top");
+        assert_eq!(face(Face::Bottom), texture(DIRT), "bottom is dirt");
+        assert_ne!(face(Face::Side), face(Face::Top), "sides are not the top");
+        assert_ne!(face(Face::Side), texture(DIRT), "sides are not plain dirt");
+    }
+
+    #[test]
+    fn dirt_shows_the_same_texture_on_every_face() {
+        for face in [Face::Top, Face::Bottom, Face::Side] {
+            assert_eq!(face_texture(DIRT, face), texture(DIRT), "{face:?}");
+        }
     }
 }

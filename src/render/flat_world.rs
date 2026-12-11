@@ -14,7 +14,8 @@ use bevy::{
 
 use crate::app_state::AppState;
 use crate::assets::lookup::AssetLookup;
-use crate::blocks::breaking::{WATER_ID, texture};
+use crate::blocks::breaking::{WATER_ID, face_texture};
+use crate::blocks::def::Face;
 use crate::blocks::kinds::leaves;
 
 /// What drawing needs of a flat world: which blocks are solid, the square
@@ -30,11 +31,11 @@ pub trait DrawnWorld: Resource {
     fn highest_level(&self) -> i32;
     /// The full id of the block at `pos`; `None` for air.
     fn block_id(&self, pos: IVec3) -> Option<String>;
-    /// The logical name of the texture the block at `pos` shows. By default
-    /// the one its kind's rules name; a world that keeps a block's state, such
-    /// as the tree type of a log, names the texture for that state.
-    fn texture(&self, pos: IVec3) -> Option<String> {
-        self.block_id(pos).and_then(|id| texture(&id))
+    /// The logical name of the texture `face` of the block at `pos` shows. By
+    /// default the one its kind's rules name; a world that keeps a block's
+    /// state, such as the tree type of a log, names the texture for that state.
+    fn texture(&self, pos: IVec3, face: Face) -> Option<String> {
+        self.block_id(pos).and_then(|id| face_texture(&id, face))
     }
     /// Whether the faces behind the block at `pos` stay visible, as behind
     /// water and leaves. By default no block can be seen through.
@@ -127,10 +128,10 @@ fn block_material(look: &Look, image: impl FnOnce(&str) -> Handle<Image>) -> Sta
 
 /// Where the meshes, materials and pictures of the drawn world are kept.
 #[derive(SystemParam)]
-struct DrawStores<'w> {
-    meshes: ResMut<'w, Assets<Mesh>>,
-    materials: ResMut<'w, Assets<StandardMaterial>>,
-    images: ResMut<'w, Assets<Image>>,
+pub(super) struct DrawStores<'w> {
+    pub(super) meshes: ResMut<'w, Assets<Mesh>>,
+    pub(super) materials: ResMut<'w, Assets<StandardMaterial>>,
+    pub(super) images: ResMut<'w, Assets<Image>>,
 }
 
 fn draw_flat_world<W: DrawnWorld>(
@@ -177,7 +178,7 @@ pub(super) fn spawn_light(mut commands: Commands) {
 
 /// The six faces of a unit cube for the mesh: normal, then four corners in
 /// counter-clockwise order seen from outside.
-const CUBE_FACES: [(IVec3, [[f32; 3]; 4]); 6] = [
+pub(super) const CUBE_FACES: [(IVec3, [[f32; 3]; 4]); 6] = [
     (
         IVec3::X,
         [[1., 0., 0.], [1., 1., 0.], [1., 1., 1.], [1., 0., 1.]],
@@ -203,21 +204,30 @@ const CUBE_FACES: [(IVec3, [[f32; 3]; 4]); 6] = [
         [[0., 0., 0.], [0., 1., 0.], [1., 1., 0.], [1., 0., 0.]],
     ),
 ];
+/// Which face of a block has the outward normal `normal`.
+fn face_of(normal: IVec3) -> Face {
+    match normal.y {
+        1 => Face::Top,
+        -1 => Face::Bottom,
+        _ => Face::Side,
+    }
+}
+
 /// The whole texture on every face, the right way round seen from outside:
 /// across a face u runs to the viewer's right and v runs down.
-const FACE_UVS: [[f32; 2]; 4] = [[1., 1.], [1., 0.], [0., 0.], [0., 1.]];
+pub(super) const FACE_UVS: [[f32; 2]; 4] = [[1., 1.], [1., 0.], [0., 0.], [0., 1.]];
 
 /// The faces of one block kind, ready to become a mesh.
 #[derive(Default)]
-struct Faces {
-    positions: Vec<[f32; 3]>,
-    normals: Vec<[f32; 3]>,
-    uvs: Vec<[f32; 2]>,
-    indices: Vec<u32>,
+pub(super) struct Faces {
+    pub(super) positions: Vec<[f32; 3]>,
+    pub(super) normals: Vec<[f32; 3]>,
+    pub(super) uvs: Vec<[f32; 2]>,
+    pub(super) indices: Vec<u32>,
 }
 
 impl Faces {
-    fn mesh(self) -> Result<Mesh, impl std::fmt::Display> {
+    pub(super) fn mesh(self) -> Result<Mesh, impl std::fmt::Display> {
         Mesh::new(
             PrimitiveTopology::TriangleList,
             RenderAssetUsages::RENDER_WORLD,
@@ -229,7 +239,7 @@ impl Faces {
     }
 }
 
-/// How a block looks: its kind's full id and the texture it shows.
+/// How a block face looks: its kind's full id and the texture it shows.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct Look {
     id: String,
@@ -239,7 +249,7 @@ struct Look {
 /// Whether the face of the block at `pos` that touches `beside` is hidden: a
 /// block hides it, unless that block can be seen through and is of another
 /// kind (water does not hide the ground under it, but does hide water).
-fn hidden(shown: &impl DrawnWorld, pos: IVec3, beside: IVec3) -> bool {
+pub(super) fn hidden(shown: &impl DrawnWorld, pos: IVec3, beside: IVec3) -> bool {
     shown.is_solid(beside)
         && (!shown.see_through(beside) || shown.block_id(beside) == shown.block_id(pos))
 }
@@ -269,17 +279,16 @@ fn block_faces(shown: &impl DrawnWorld) -> BTreeMap<Look, Faces> {
                 let Some(id) = shown.block_id(pos) else {
                     continue;
                 };
-                let texture = shown.texture(pos);
-                let faces = kinds
-                    .entry(Look {
-                        id: id.clone(),
-                        texture,
-                    })
-                    .or_default();
                 for (normal, corners) in CUBE_FACES {
                     if hidden(shown, pos, pos + normal) {
                         continue;
                     }
+                    let faces = kinds
+                        .entry(Look {
+                            id: id.clone(),
+                            texture: shown.texture(pos, face_of(normal)),
+                        })
+                        .or_default();
                     let Ok(first) = u32::try_from(faces.positions.len()) else {
                         continue;
                     };
@@ -402,6 +411,50 @@ mod tests {
             8,
             "water, without the face between the two"
         );
+    }
+
+    /// A drawn world of one grass block standing alone.
+    #[derive(Resource)]
+    struct Tuft;
+
+    impl DrawnWorld for Tuft {
+        fn is_solid(&self, pos: IVec3) -> bool {
+            self.block_id(pos).is_some()
+        }
+
+        fn width(&self) -> i32 {
+            1
+        }
+
+        fn highest_level(&self) -> i32 {
+            0
+        }
+
+        fn block_id(&self, pos: IVec3) -> Option<String> {
+            (pos == IVec3::ZERO).then(|| "wanderlands:grass_block".to_owned())
+        }
+    }
+
+    #[test]
+    fn a_grass_block_shows_grass_on_top_dirt_below_and_its_side_on_the_sides() {
+        // Issue #394: the faces of one block show the texture of their face.
+        let kinds = block_faces(&Tuft);
+        let normals = |texture: &str| -> Vec<[f32; 3]> {
+            kinds
+                .iter()
+                .filter(|(look, _)| look.texture.as_deref() == Some(texture))
+                .flat_map(|(_, faces)| faces.normals.iter().step_by(4).copied())
+                .collect()
+        };
+        assert_eq!(
+            normals("wanderlands:block/grass_block"),
+            [[0., 1., 0.]],
+            "top"
+        );
+        assert_eq!(normals("wanderlands:block/dirt"), [[0., -1., 0.]], "bottom");
+        let sides = normals("wanderlands:block/grass_block_side");
+        assert_eq!(sides.len(), 4, "four sides");
+        assert!(sides.iter().all(|n| n[1] == 0.0), "only upright faces");
     }
 
     #[test]

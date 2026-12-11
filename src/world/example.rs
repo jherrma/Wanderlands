@@ -7,6 +7,7 @@ use std::collections::HashMap;
 
 use bevy::prelude::*;
 
+use crate::blocks::def::Face;
 use crate::blocks::kinds::leaves::Leaves;
 use crate::blocks::kinds::wood::{WoodBlock, WoodKind};
 use crate::render::flat_world::DrawnWorld;
@@ -55,7 +56,7 @@ impl DrawnWorld for ExampleWorld {
     }
 
     /// Logs and leaves show the texture of their tree type.
-    fn texture(&self, pos: IVec3) -> Option<String> {
+    fn texture(&self, pos: IVec3, face: Face) -> Option<String> {
         match self.block(pos)? {
             ExampleBlock::Log(tree) => Some(
                 WoodBlock {
@@ -66,7 +67,7 @@ impl DrawnWorld for ExampleWorld {
                 .to_owned(),
             ),
             ExampleBlock::Leaves(tree) => Some(Leaves { tree }.texture().to_owned()),
-            other => crate::blocks::breaking::texture(other.id()),
+            other => crate::blocks::breaking::face_texture(other.id(), face),
         }
     }
 
@@ -91,7 +92,10 @@ mod tests {
         let world = ExampleWorld::default();
         for (pos, block) in &world.blocks {
             assert!(
-                *block == ExampleBlock::Water || world.texture(*pos).is_some(),
+                *block == ExampleBlock::Water
+                    || [Face::Top, Face::Bottom, Face::Side]
+                        .into_iter()
+                        .all(|face| world.texture(*pos, face).is_some()),
                 "{block:?} at {pos} has no texture"
             );
         }
