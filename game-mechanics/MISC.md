@@ -12,7 +12,7 @@ Small definitions that need no file of their own: stacking, the hotbar, moving i
 - An item still held on the pointer when any screen with slots closes (the inventory, the workbench, the furnace or any other) is dropped into the world (`specification/ITEMS.md`, The inventory screen). Status: operator.
 - On any screen with slots, a right click outside the screen's panels while the pointer carries a stack drops the whole stack into the world. Status: operator.
 - Dropping from the selected hotbar slot (`specification/CONTROLS.md`): one press of Q drops 1 item; Control and Q together drop the whole stack in that slot. Status: operator.
-- On the inventory screen, Q drops the item in the selected hotbar slot. Status: operator.
+- Q drops the item in the selected hotbar slot on any screen: while playing, on the inventory screen and on every other screen. Status: operator.
 - The hotbar is always visible during play. Status: operator.
 - The keys 1 to 9 choose the hotbar slot. Status: operator.
 - The mouse wheel moves the selection to the previous or the next hotbar slot. Status: operator.

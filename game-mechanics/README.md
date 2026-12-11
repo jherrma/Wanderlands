@@ -92,7 +92,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Creatures: sizes (heading) | [CREATURES.md](CREATURES.md) | Width and height of each creature and of the player. |
 | Crops (heading) | [CROPS.md](CROPS.md) | Wetting range, harvests, growth time, light to plant and to grow, bonemeal, unripe drops, seeds from high grass. |
 | Crops: reference values (heading) | [CROPS.md](CROPS.md) | The reference game's growth stages, light, harvests, bonemeal and food values for potato, carrot and wheat. |
-| Damage from hits | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Sword damage by material (wood and gold 4, stone and copper 5, iron 6, diamond 7); open: hit damage by hand and tool. |
+| Damage from hits | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Hit damage: the hand 1; swords by material (wood and gold 4, stone and copper 5, iron 6, diamond 7); axe, pickaxe, shovel and hoe by material; open: other items and the scissors. |
 | Dawn, noon, dusk, night | [MISC.md](MISC.md), [LIGHT.md](LIGHT.md) | Clock times of the main menu's example world; sunrise, noon, sunset and midnight in ticks. |
 | Day length | [LIGHT.md](LIGHT.md) | A full day lasts 24,000 ticks (1,200 seconds). |
 | Despawning, fading | [CREATURES.md](CREATURES.md), [MISC.md](MISC.md) | When hostile creatures vanish or fade; when items and arrows on the ground disappear. |
@@ -129,10 +129,10 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Healing | [PLAYER.md](PLAYER.md) | Healing while fed, fast healing and its cost. |
 | Health (player) | [PLAYER.md](PLAYER.md) | Maximum health of 20 points. |
 | High grass | [CROPS.md](CROPS.md), [BLOCKS.md](BLOCKS.md) | Wheat seeds from high grass; block id. |
-| Hitting creatures (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Sword damage by material; open: hit damage by hand and tool, and protection after damage. |
+| Hitting creatures (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Hit damage of the hand, the swords and the tools by material; open: other items, the scissors, and protection after damage. |
 | Hotbar | [MISC.md](MISC.md) | Always visible during play; keys 1 to 9 choose the slot; the mouse wheel moves to the previous or next slot. |
 | Hunger bar | [FOOD.md](FOOD.md) | 20 points; no running at 6 or below. |
-| Ids (heading) | [BLOCKS.md](BLOCKS.md) | The `wanderlands` namespace; states are not separate ids; a block item has its own id, ending in `_item`. |
+| Ids (heading) | [BLOCKS.md](BLOCKS.md) | The `wanderlands` namespace; states are not separate ids; a block item has its own id; every item id ends in `_item`. |
 | Item states | [BLOCKS.md](BLOCKS.md) | Which items carry a tree-type state. |
 | Items on the ground (heading) | [MISC.md](MISC.md) | Items disappear after 5 minutes in a loaded chunk; landed arrows after 2 minutes, or at once when their chunk is unloaded. |
 | Jump height, step height | [PLAYER.md](PLAYER.md) | Jump and step heights. |
@@ -170,7 +170,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Simulation distance (heading) | [WORLD.md](WORLD.md) | Simulation and view distances the player can choose. |
 | Sleeping (heading) | [MISC.md](MISC.md) | The sleep fade takes 10 seconds. |
 | Smelting time | [FURNACE.md](FURNACE.md) | Every furnace recipe takes 10 seconds. |
-| Stacking and inventory (heading) | [MISC.md](MISC.md) | Every item stacks to 64; items of one kind join into one stack in the inventory (on the ground: open); merging stacks on the inventory screen; the pointer's stack dropped when any screen closes or on a right click outside it; Q drops 1 item, Control and Q the stack; Q on the inventory screen; take half, put one, put all and swap as in the reference game. |
+| Stacking and inventory (heading) | [MISC.md](MISC.md) | Every item stacks to 64; items of one kind join into one stack in the inventory (on the ground: open); merging stacks on the inventory screen; the pointer's stack dropped when any screen closes or on a right click outside it; Q drops 1 item, Control and Q the stack; Q works on any screen; take half, put one, put all and swap as in the reference game. |
 | Starving | [PLAYER.md](PLAYER.md) | Starving damage and where it stops by difficulty. |
 | Status of values (heading) | [CONVENTIONS.md](CONVENTIONS.md) | Legend of `operator`, `template`, `reference`, `open`. |
 | Taming (wolf) | [CREATURES.md](CREATURES.md) | Open: bones needed to tame a wolf. |

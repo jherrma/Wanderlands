@@ -7,7 +7,7 @@ This file states what items are for and which items the MVP has. It is part of t
 - An item is anything a player can carry in their inventory: blocks to place, materials, tools, weapons and food.
 - Every item has a name of our own or a plain word (`ORIGINALITY.md`), an icon, and a purpose the player can find out.
 - Every item kind has exactly one stable id that never changes. Saves, the network and data files always name an item kind by its full id: its namespace and its name. The namespace belongs to whatever defines the kind, the base game or a feature pack, and a name is unique within its namespace. The ids of the MVP item kinds are data in `game-mechanics/BLOCKS.md` (Ids).
-- A block and its item are two kinds with two different ids, so an id always makes clear whether it names a block or an item. How an item id is told apart from a block id is data in `game-mechanics/BLOCKS.md` (Ids).
+- A block and its item are two kinds with two different ids, so an id always makes clear whether it names a block or an item. Every item id follows one rule that tells it apart from a block id, whether or not a block of the same kind exists. The rule is data in `game-mechanics/BLOCKS.md` (Ids).
 - An item kind can have states, such as the tree type of planks. A variant is a state of its kind, never a separate kind with its own id. Items of one kind with different states look different and do not stack together.
 - Items come from breaking blocks, from crafting (`RECIPES.md`), from the furnace, from creatures that die, from sheep whose wool is taken with scissors, from chickens, which lay eggs (`MOBS.md`), from arrows the archer shot, which stay in the world (`MOBS.md`), and from fishing with the fishing rod (see Fishing rod below).
 
@@ -34,7 +34,7 @@ This file states what items are for and which items the MVP has. It is part of t
 - With the left mouse button the player takes a whole stack from a slot onto the pointer, and puts the whole stack on the pointer into a slot.
 - With the right mouse button the player takes half of a stack from a slot onto the pointer; when the stack cannot be split evenly, the pointer gets the larger half. With a stack on the pointer, the right mouse button puts one item from it into a slot that is empty or holds the same item kind in the same state, up to the stack limit.
 - Placing the stack on the pointer on a slot that holds another item kind, or the same kind in another state, swaps the two: the slot's stack goes onto the pointer.
-- Q on the inventory screen drops the item in the selected hotbar slot (`CONTROLS.md`).
+- Q drops the item in the selected hotbar slot on this screen too, as it does while playing and on every other screen (`CONTROLS.md`).
 - Placing a stack from the pointer on a slot that holds the same item kind in the same state merges the two, up to the stack limit (`game-mechanics/MISC.md`, Stacking and inventory). The items that do not fit stay on the pointer.
 - An item still held on the pointer when any screen with slots closes is dropped into the world, as an item the player drops. This holds for the inventory screen, the workbench screen, the furnace screen and every other screen with slots.
 - On any screen with slots, when the pointer carries a stack and the player clicks the right mouse button outside the screen's panels, the whole stack is dropped into the world, as items the player drops (`CONTROLS.md`).
@@ -131,7 +131,7 @@ Using a tool on blocks of another class than its own works like the hand. A pick
 
 ### Weapons
 
-- **Sword.** The one weapon of the MVP, in the same six materials as the tools: wood, stone, copper, iron, gold and diamond. That is six swords. A sword hurts creatures more than the hand or any tool. Used on blocks, it works like the hand. How swords hurt, their tiers and the damage rule are in `TOOLS-AND-WEAPONS.md`.
+- **Sword.** The one weapon of the MVP, in the same six materials as the tools: wood, stone, copper, iron, gold and diamond. That is six swords. A sword hurts creatures more than the hand, and more than a pickaxe, a shovel or a hoe of the same material; an axe hurts more. Used on blocks, it works like the hand. How swords hurt, their tiers and the damage rule are in `TOOLS-AND-WEAPONS.md`.
 
 ### Tool tiers
 
