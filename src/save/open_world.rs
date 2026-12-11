@@ -21,7 +21,9 @@ use crate::player::movement::Body;
 use crate::storage::{DataFolder, StorageError, WorldId, write_replacing};
 use crate::world::streaming::{MadeWorld, chunk_of_feet};
 
+use super::chunk::ChunkSave;
 use super::file::{SaveError, write_world};
+use super::load::ChunkStore;
 use super::made_world::capture_chunk;
 use super::metadata::WorldSettings;
 
@@ -126,8 +128,18 @@ pub fn save_world_to(
         .into_iter()
         .filter_map(|chunk| capture_chunk(world, chunk))
         .collect();
+    save_chunks_to(file, settings, &chunks)
+}
+
+/// Saves `chunks` with `settings` to `file`, replacing the file only when
+/// all of the save is put together and written.
+pub fn save_chunks_to(
+    file: &std::path::Path,
+    settings: &WorldSettings,
+    chunks: &[ChunkSave],
+) -> Result<(), SaveWorldError> {
     let mut bytes = Vec::new();
-    write_world(&mut bytes, settings, &chunks).map_err(SaveWorldError::Format)?;
+    write_world(&mut bytes, settings, chunks).map_err(SaveWorldError::Format)?;
     write_replacing(file, |out| out.write_all(&bytes)).map_err(SaveWorldError::Write)
 }
 
@@ -137,13 +149,16 @@ pub struct WorldSaver<'w, 's> {
     folder: Option<Res<'w, DataFolder>>,
     open: Option<Res<'w, OpenWorld>>,
     world: Option<Res<'w, MadeWorld>>,
+    store: Option<ResMut<'w, ChunkStore>>,
     mode: Option<Res<'w, GameMode>>,
     players: Query<'w, 's, &'static Body>,
 }
 
 impl WorldSaver<'_, '_> {
-    /// Saves the open world to its file in the data folder.
-    pub fn save(&self) -> Result<Saved, SaveWorldError> {
+    /// Saves the open world to its file in the data folder: every chunk of
+    /// it, also those the chunk store keeps or has not read from the save
+    /// yet.
+    pub fn save(&mut self) -> Result<Saved, SaveWorldError> {
         let folder = self.folder.as_deref().ok_or(SaveWorldError::NoFolder)?;
         if *folder == DataFolder::BrowserStorage {
             return Ok(Saved::NotInBrowserStorageYet);
@@ -171,7 +186,10 @@ impl WorldSaver<'_, '_> {
                 .map(|body| chunk_of_feet(body.feet))
                 .unwrap_or_default(),
         };
-        save_world_to(&file, &settings, world)?;
+        match self.store.as_deref_mut() {
+            Some(store) => save_chunks_to(&file, &settings, &store.chunks_for_save(world))?,
+            None => save_world_to(&file, &settings, world)?,
+        }
         Ok(Saved::File(file))
     }
 }
@@ -182,8 +200,11 @@ pub struct SavePlugin;
 
 impl Plugin for SavePlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(OnEnter(AppState::InGame), open_new_world)
-            .add_systems(OnExit(AppState::InGame), forget_open_world);
+        app.add_systems(
+            OnEnter(AppState::InGame),
+            (open_new_world, start_chunk_store),
+        )
+        .add_systems(OnExit(AppState::InGame), forget_open_world);
     }
 }
 
@@ -208,8 +229,17 @@ fn open_new_world(
     commands.insert_resource(world);
 }
 
+/// A new world starts with an empty chunk store; a world opened from its
+/// save keeps the store the save filled.
+fn start_chunk_store(mut commands: Commands, existing: Option<Res<ChunkStore>>) {
+    if existing.is_none() {
+        commands.insert_resource(ChunkStore::default());
+    }
+}
+
 fn forget_open_world(mut commands: Commands) {
     commands.remove_resource::<OpenWorld>();
+    commands.remove_resource::<ChunkStore>();
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
