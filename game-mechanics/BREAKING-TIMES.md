@@ -55,3 +55,14 @@ Open questions:
 - Resolved: tilled dirt has the hardness and times of dirt. High grass, flowers, the crops and fire break at once, with the hand and with any tool.
 - Rounding up to the next tick breaks the order of materials in some cells: on the grass block and gravel, the iron and the diamond shovel both take 0.15 seconds and the gold shovel takes 0.1; on dirt and sand, the copper and the iron shovel both take 0.15 seconds. `specification/BLOCKS.md` (Breaking rules) says each material is faster than the one below it. Resolved: equal times in some cells are accepted as a result of rounding up to a tick. Status: operator.
 - Resolved: the axe is faster on wooden stairs, the fence and the fence gate, as on logs and planks. Status: operator.
+
+## Break progress
+
+What the player sees while a block is being broken. The goal is in `specification/BLOCKS.md` (Breaking rules). The look of the cracks is our own art; its sizes follow [ART-STYLE.md](ART-STYLE.md).
+
+- **Stages.** A crack drawn over the block shows how far the break has come, in 15 visible stages, the same for every block kind and every breaker. Status: operator.
+- **Timing.** The 15 visible stages cover the whole break. The block's breaking time (Hardness and tool speed, Time) is split into 15 equal shares, and stage *k* (1 to 15) is shown from the start of share *k*: from (*k* − 1) fifteenths of the breaking time, rounded up to the next whole tick like the time itself. Stage 1 shows from the tick breaking starts, and stage 15 covers the final share, so it is the last look before the block breaks. For example, a break of 0.75 seconds (15 ticks) shows stage *k* from tick *k* − 1. Where the breaking time is shorter than 15 ticks, several stages start on the same tick and the player sees only the highest of them; a stage whose start falls on the tick the block breaks is never seen. Status: operator.
+- **First crack.** The first crack shows as soon as breaking starts: there is no share with a clean block, so even a short tap shows stage 1. Status: operator.
+- **Blocks that break at once.** A block that breaks at once (hardness 0, and every breakable block in creative mode, `specification/GAME-MODES.md`) has no time to split and shows no stage. Status: operator.
+- **Stopping.** When the player lets go of the break button, or turns to another block, before the block breaks, the progress and the cracks are dropped at once, with no fade: the block shows its normal look. Status: operator.
+- **Coming back.** Turning back to a block whose break was stopped does not restore its progress: the next break of that block starts again from stage 1. Status: operator.
