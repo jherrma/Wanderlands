@@ -11,6 +11,9 @@ pub mod placing;
 pub mod pointing;
 pub mod view;
 
+#[cfg(target_os = "macos")]
+mod mac_mouse;
+
 use std::marker::PhantomData;
 
 use bevy::app::PluginGroupBuilder;
@@ -24,11 +27,12 @@ use cursor::{hold_cursor, hold_cursor_again, release_cursor};
 use ground::{BlockEditor, Ground};
 use input::move_input;
 use movement::{Body, tick};
-use view::{PointerHeld, PreviousFeet, camera_transform, look_around, place_camera};
+use view::{MouseCounts, PointerHeld, PreviousFeet, camera_transform, look_around, place_camera};
 
-/// The player's plugins for this build: [`PlayerPlugin`], and on the web the
-/// reader of the browser's pointer hold with it. The game adds this one, and
-/// so does the test of the web reader, so both register the same thing.
+/// The player's plugins for this build: [`PlayerPlugin`], on the web the
+/// reader of the browser's pointer hold with it, and on macOS the reader of
+/// the mouse's own movement. The game adds this one, and so does the test of
+/// the web reader, so both register the same thing.
 pub struct PlayerPlugins;
 
 impl PluginGroup for PlayerPlugins {
@@ -36,6 +40,8 @@ impl PluginGroup for PlayerPlugins {
         let group = PluginGroupBuilder::start::<Self>().add(PlayerPlugin);
         #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
         let group = group.add(view::BrowserPointerPlugin);
+        #[cfg(target_os = "macos")]
+        let group = group.add(mac_mouse::MacMousePlugin);
         group
     }
 }
@@ -48,6 +54,7 @@ impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(Time::<Fixed>::from_hz(TICKS_PER_SECOND))
             .init_resource::<PointerHeld>()
+            .init_resource::<MouseCounts>()
             .init_resource::<GameMode>()
             .init_resource::<InHand>()
             .init_resource::<BreakProgress>()
@@ -288,6 +295,27 @@ mod tests {
             .resource_mut::<AccumulatedMouseMotion>()
             .delta = delta;
         app.update();
+    }
+
+    #[test]
+    fn where_the_mouses_own_movement_is_read_apart_the_view_turns_by_it() {
+        let mut app = app_in_the_world();
+        let mut expected = player_body(&mut app);
+        let counts = Vec2::new(40.0, -10.0);
+        // As on macOS: the window reports the pointer, which the system's
+        // acceleration moved further than the mouse's own counts.
+        app.insert_resource(MouseCounts(Some(counts)));
+        move_the_mouse(&mut app, counts * 3.0);
+        // One movement turns the view equally far on every platform
+        // (specification/PLATFORMS.md, issue #307): by the mouse's own counts,
+        // through the turning rule (`look`).
+        look(&mut expected, counts);
+        let after = player_body(&mut app);
+        assert_eq!(
+            (after.yaw, after.pitch),
+            (expected.yaw, expected.pitch),
+            "the view turned by the mouse's own counts, not by the pointer's movement"
+        );
     }
 
     #[test]

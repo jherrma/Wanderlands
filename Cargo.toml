@@ -14,20 +14,36 @@ publish = false
 bevy = { version = "=0.20.1", features = ["libm"] }
 # The operating system's random source, for a new world's random seed only.
 getrandom = "0.4"
+# The engine's glyph renderer, which the asset lookup uses to check that an interface font draws
+# text (src/assets/lookup.rs). The engine already depends on it; this names it for the lookup.
+swash = "0.2.10"
+# The player's local clock time, for the time of day of the main menu's example world
+# (specification/MENUS.md). Only the clock and the time zone are used.
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 # On the web the random source is the browser's.
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
 getrandom = { version = "0.4", features = ["wasm_js"] }
-# Whether the browser still holds the mouse pointer in the game (src/player.rs).
-web-sys = { version = "0.3.107", features = ["Document", "Element", "Window"] }
+# On the web the local clock time is the browser's.
+chrono = { version = "0.4", default-features = false, features = ["clock", "wasmbind"] }
+# Whether the browser still holds the mouse pointer in the game, and which engine it is (src/player/view.rs).
+web-sys = { version = "0.3.107", features = ["Document", "Element", "Navigator", "Window"] }
+
+# The mouse's own movement on macOS 14 and later (src/player/mac_mouse.rs, issue 307).
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6.2"
+objc2 = "0.6.5"
+objc2-game-controller = { version = "0.3.2", default-features = false, features = ["std", "block2", "GCMouse", "GCMouseInput", "GCPhysicalInputProfile"] }
 
 # Runs the tests in the web version (scripts/test-web.sh, issue 230). Its version
 # follows the wasm-bindgen version in Cargo.lock.
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]
 wasm-bindgen-test = "0.3.80"
 
+# Unsafe code is denied everywhere except the module that reads the mouse on
+# macOS (src/player/mac_mouse.rs), whose system calls are all unsafe in Rust.
 [lints.rust]
-unsafe_code = "forbid"
+unsafe_code = "deny"
 
 # Rule 28: non-test code must not panic on bad input.
 [lints.clippy]

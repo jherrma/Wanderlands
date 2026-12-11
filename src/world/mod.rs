@@ -6,6 +6,7 @@
 
 pub mod block_kinds;
 pub mod block_world;
+pub mod example;
 pub mod flat;
 pub mod registry;
 pub mod simulation;
@@ -17,7 +18,9 @@ use crate::creatures::creature;
 use crate::creatures::kinds::PLACEHOLDER_CUBE;
 use crate::hud::block_highlight::BlockHighlightPlugin;
 use crate::player::{BlockEditingPlugin, GroundPlugin};
+use crate::render::example_view::ExampleViewPlugin;
 use crate::render::flat_world::FlatWorldPlugin;
+use example::ExampleWorld;
 use flat::ShownWorld;
 
 /// Where the test creature stands, from the player's start: a few blocks
@@ -29,13 +32,17 @@ const TEST_CREATURE_FROM_START: Vec3 = Vec3::new(0.0, 0.0, -3.0);
 /// The shown test world, and the systems of other areas that read it: the
 /// player stands in it and breaks and places its blocks, the highlight is
 /// drawn in it, its blocks are drawn and one placeholder creature stands on
-/// it.
+/// it. Also the example world behind the main menu, which is only drawn and
+/// looked at.
 pub struct WorldPlugin;
 
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<ShownWorld>()
+            .init_resource::<ExampleWorld>()
             .add_plugins((
+                FlatWorldPlugin::<ExampleWorld>::shown_in(AppState::MainMenu),
+                ExampleViewPlugin::<ExampleWorld>::default(),
                 FlatWorldPlugin::<ShownWorld>::default(),
                 BlockHighlightPlugin::<ShownWorld>::default(),
                 GroundPlugin::<ShownWorld>::default(),
@@ -76,6 +83,50 @@ mod tests {
     fn bodies(app: &mut App) -> Vec<Body> {
         let mut bodies = app.world_mut().query::<&Body>();
         bodies.iter(app.world()).copied().collect()
+    }
+
+    #[test]
+    fn on_the_main_menu_nobody_walks_builds_or_breaks() {
+        // MENUS.md: the player cannot move, build or break anything in the
+        // example world. On the main menu there is no player at all, however
+        // the keys and buttons are held, and no world changes.
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+                75,
+            )))
+            .init_resource::<AccumulatedMouseMotion>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_state::<AppState>()
+            .init_resource::<ShownWorld>()
+            .init_resource::<ExampleWorld>()
+            .add_plugins((
+                PlayerPlugin,
+                GroundPlugin::<ShownWorld>::default(),
+                BlockEditingPlugin::<ShownWorld>::default(),
+            ));
+        app.world_mut().spawn((Window::default(), PrimaryWindow));
+        for _ in 0..5 {
+            app.world_mut()
+                .resource_mut::<ButtonInput<KeyCode>>()
+                .press(KeyCode::KeyW);
+            let mut buttons = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
+            buttons.press(MouseButton::Left);
+            buttons.press(MouseButton::Right);
+            app.update();
+        }
+        assert!(bodies(&mut app).is_empty(), "no player on the main menu");
+        assert_eq!(
+            *app.world().resource::<ShownWorld>(),
+            ShownWorld::default(),
+            "the player's world is unchanged"
+        );
+        assert_eq!(
+            *app.world().resource::<ExampleWorld>(),
+            ExampleWorld::default(),
+            "the example world is unchanged"
+        );
     }
 
     #[test]

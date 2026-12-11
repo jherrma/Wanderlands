@@ -7,13 +7,15 @@ use std::marker::PhantomData;
 
 use bevy::{
     asset::RenderAssetUsages,
+    ecs::system::SystemParam,
     mesh::{Indices, PrimitiveTopology},
     prelude::*,
 };
 
 use crate::app_state::AppState;
 use crate::assets::lookup::AssetLookup;
-use crate::blocks::breaking::texture;
+use crate::blocks::breaking::{WATER_ID, texture};
+use crate::blocks::kinds::leaves;
 
 /// What drawing needs of a flat world: which blocks are solid, the square
 /// and the height that hold them, and the kind of each block. The render
@@ -28,65 +30,135 @@ pub trait DrawnWorld: Resource {
     fn highest_level(&self) -> i32;
     /// The full id of the block at `pos`; `None` for air.
     fn block_id(&self, pos: IVec3) -> Option<String>;
+    /// The logical name of the texture the block at `pos` shows. By default
+    /// the one its kind's rules name; a world that keeps a block's state, such
+    /// as the tree type of a log, names the texture for that state.
+    fn texture(&self, pos: IVec3) -> Option<String> {
+        self.block_id(pos).and_then(|id| texture(&id))
+    }
+    /// Whether the faces behind the block at `pos` stay visible, as behind
+    /// water and leaves. By default no block can be seen through.
+    fn see_through(&self, _pos: IVec3) -> bool {
+        false
+    }
 }
 
-/// Draws the world `W` when the player enters it, and again whenever its
-/// blocks change. The world area adds it for the world it shows.
-pub struct FlatWorldPlugin<W>(PhantomData<fn() -> W>);
+/// Draws the world `W` while the game is in one state: when the state is
+/// entered, and again whenever the world's blocks change. The world area adds
+/// it for each world it shows: the player's world in play, the example world
+/// behind the main menu.
+pub struct FlatWorldPlugin<W> {
+    state: AppState,
+    world: PhantomData<fn() -> W>,
+}
 
+impl<W> FlatWorldPlugin<W> {
+    /// Draws `W` while the game is in `state`.
+    pub fn shown_in(state: AppState) -> Self {
+        Self {
+            state,
+            world: PhantomData,
+        }
+    }
+}
+
+/// The player's world, drawn during play.
 impl<W> Default for FlatWorldPlugin<W> {
     fn default() -> Self {
-        Self(PhantomData)
+        Self::shown_in(AppState::InGame)
     }
 }
 
 impl<W: DrawnWorld> Plugin for FlatWorldPlugin<W> {
     fn build(&self, app: &mut App) {
-        app.add_systems(OnEnter(AppState::InGame), draw_flat_world::<W>)
-            .add_systems(
-                PostUpdate,
-                draw_flat_world::<W>
-                    .run_if(in_state(AppState::InGame))
-                    .run_if(resource_changed::<W>),
-            );
+        app.insert_resource(DrawnIn::<W> {
+            state: self.state,
+            world: PhantomData,
+        })
+        .add_systems(OnEnter(self.state), draw_flat_world::<W>)
+        .add_systems(
+            PostUpdate,
+            draw_flat_world::<W>
+                .run_if(in_state(self.state))
+                .run_if(resource_changed::<W>),
+        );
     }
 }
 
-/// A mesh of the drawn world.
+/// The state in which the world `W` is drawn.
+#[derive(Resource)]
+struct DrawnIn<W: Resource> {
+    state: AppState,
+    world: PhantomData<fn() -> W>,
+}
+
+/// A mesh of the drawn world `W`.
 #[derive(Component)]
-struct WorldMesh;
+struct WorldMesh<W: Resource>(PhantomData<fn() -> W>);
+
+/// The tint of water, which has no texture of its own yet. Placeholder art:
+/// no spec or asset sets the look of water.
+const WATER_TINT: Color = Color::srgba(0.2, 0.4, 0.8, 0.72);
+
+/// The material a block shows: water is a clear tint, leaves let the light
+/// through the gaps of their texture, every other block shows its texture.
+fn block_material(look: &Look, image: impl FnOnce(&str) -> Handle<Image>) -> StandardMaterial {
+    if look.id == WATER_ID {
+        return StandardMaterial {
+            base_color: WATER_TINT,
+            alpha_mode: AlphaMode::Blend,
+            perceptual_roughness: 0.3,
+            ..default()
+        };
+    }
+    // A kind without a texture shows the placeholder.
+    let name = look.texture.as_deref().unwrap_or_default();
+    StandardMaterial {
+        base_color_texture: Some(image(name)),
+        perceptual_roughness: 1.0,
+        alpha_mode: if look.id == leaves::ID {
+            AlphaMode::Mask(0.5)
+        } else {
+            AlphaMode::Opaque
+        },
+        ..default()
+    }
+}
+
+/// Where the meshes, materials and pictures of the drawn world are kept.
+#[derive(SystemParam)]
+struct DrawStores<'w> {
+    meshes: ResMut<'w, Assets<Mesh>>,
+    materials: ResMut<'w, Assets<StandardMaterial>>,
+    images: ResMut<'w, Assets<Image>>,
+}
 
 fn draw_flat_world<W: DrawnWorld>(
     mut commands: Commands,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-    mut images: ResMut<Assets<Image>>,
-    drawn: Query<Entity, With<WorldMesh>>,
+    mut stores: DrawStores,
+    drawn: Query<Entity, With<WorldMesh<W>>>,
     shown: Res<W>,
+    drawn_in: Res<DrawnIn<W>>,
     lookup: Res<AssetLookup>,
 ) {
     for old in &drawn {
         commands.entity(old).despawn();
     }
-    for (id, mesh) in block_meshes(&*shown) {
-        // The block's rules name its texture; a kind without one shows the
-        // placeholder.
-        let name = texture(&id).unwrap_or_default();
-        let material = StandardMaterial {
-            base_color_texture: Some(images.add(lookup.texture(&name))),
-            perceptual_roughness: 1.0,
-            ..default()
-        };
+    for (look, mesh) in block_meshes(&*shown) {
+        let material = block_material(&look, |name| stores.images.add(lookup.texture(name)));
         match mesh {
             Ok(mesh) => {
                 commands.spawn((
-                    WorldMesh,
-                    DespawnOnExit(AppState::InGame),
-                    Mesh3d(meshes.add(mesh)),
-                    MeshMaterial3d(materials.add(material)),
+                    WorldMesh::<W>(PhantomData),
+                    DespawnOnExit(drawn_in.state),
+                    Mesh3d(stores.meshes.add(mesh)),
+                    MeshMaterial3d(stores.materials.add(material)),
                 ));
             }
-            Err(error) => error!("the mesh of {id} in the test world could not be built: {error}"),
+            Err(error) => error!(
+                "the mesh of {} in the drawn world could not be built: {error}",
+                look.id
+            ),
         }
     }
 }
@@ -157,20 +229,35 @@ impl Faces {
     }
 }
 
-/// One mesh per block kind of the shown square, by the kind's full id, with
-/// a face only where a block borders air or the edge of the square.
-fn block_meshes(shown: &impl DrawnWorld) -> Vec<(String, Result<Mesh, impl std::fmt::Display>)> {
+/// How a block looks: its kind's full id and the texture it shows.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct Look {
+    id: String,
+    texture: Option<String>,
+}
+
+/// Whether the face of the block at `pos` that touches `beside` is hidden: a
+/// block hides it, unless that block can be seen through and is of another
+/// kind (water does not hide the ground under it, but does hide water).
+fn hidden(shown: &impl DrawnWorld, pos: IVec3, beside: IVec3) -> bool {
+    shown.is_solid(beside)
+        && (!shown.see_through(beside) || shown.block_id(beside) == shown.block_id(pos))
+}
+
+/// One mesh per look of the shown square, with a face only where a block
+/// borders air, the edge of the square or a block it can be seen through.
+fn block_meshes(shown: &impl DrawnWorld) -> Vec<(Look, Result<Mesh, impl std::fmt::Display>)> {
     block_faces(shown)
         .into_iter()
-        .map(|(id, faces)| (id, faces.mesh()))
+        .map(|(look, faces)| (look, faces.mesh()))
         .collect()
 }
 
-fn block_faces(shown: &impl DrawnWorld) -> BTreeMap<String, Faces> {
+fn block_faces(shown: &impl DrawnWorld) -> BTreeMap<Look, Faces> {
     let solid = |pos: IVec3| shown.is_solid(pos);
     let width = shown.width();
     let highest = shown.highest_level();
-    let mut kinds: BTreeMap<String, Faces> = BTreeMap::new();
+    let mut kinds: BTreeMap<Look, Faces> = BTreeMap::new();
 
     for x in 0..width {
         for z in 0..width {
@@ -182,9 +269,15 @@ fn block_faces(shown: &impl DrawnWorld) -> BTreeMap<String, Faces> {
                 let Some(id) = shown.block_id(pos) else {
                     continue;
                 };
-                let faces = kinds.entry(id).or_default();
+                let texture = shown.texture(pos);
+                let faces = kinds
+                    .entry(Look {
+                        id: id.clone(),
+                        texture,
+                    })
+                    .or_default();
                 for (normal, corners) in CUBE_FACES {
-                    if solid(pos + normal) {
+                    if hidden(shown, pos, pos + normal) {
                         continue;
                     }
                     let Ok(first) = u32::try_from(faces.positions.len()) else {
@@ -244,10 +337,71 @@ mod tests {
     #[test]
     fn each_block_kind_gets_the_faces_of_its_own_blocks() {
         let kinds = block_faces(&Pile);
-        let faces = |id: &str| kinds.get(id).map_or(0, |faces| faces.positions.len() / 4);
+        let faces = |id: &str| {
+            kinds
+                .iter()
+                .filter(|(look, _)| look.id == id)
+                .map(|(_, faces)| faces.positions.len() / 4)
+                .sum::<usize>()
+        };
         // Each block shows five faces: the sixth is covered by the other.
         assert_eq!(faces("wanderlands:dirt"), 5, "dirt");
         assert_eq!(faces("wanderlands:stone"), 5, "stone, above the surface");
+    }
+
+    /// A drawn world of a 2 by 1 square: dirt at (0, 0, 0) and (1, 0, 0),
+    /// with two water blocks on top of them.
+    #[derive(Resource)]
+    struct Pond;
+
+    impl DrawnWorld for Pond {
+        fn is_solid(&self, pos: IVec3) -> bool {
+            self.block_id(pos).is_some()
+        }
+
+        fn width(&self) -> i32 {
+            2
+        }
+
+        fn highest_level(&self) -> i32 {
+            1
+        }
+
+        fn block_id(&self, pos: IVec3) -> Option<String> {
+            match (pos.x, pos.y, pos.z) {
+                (0..=1, 0, 0) => Some("wanderlands:dirt".to_owned()),
+                (0..=1, 1, 0) => Some(WATER_ID.to_owned()),
+                _ => None,
+            }
+        }
+
+        fn see_through(&self, pos: IVec3) -> bool {
+            self.block_id(pos).as_deref() == Some(WATER_ID)
+        }
+    }
+
+    #[test]
+    fn the_ground_shows_through_water_but_water_hides_water() {
+        let kinds = block_faces(&Pond);
+        let faces = |id: &str| {
+            kinds
+                .iter()
+                .filter(|(look, _)| look.id == id)
+                .map(|(_, faces)| faces.positions.len() / 4)
+                .sum::<usize>()
+        };
+        // Each dirt block hides one side of the other; its top stays, under the water.
+        assert_eq!(
+            faces("wanderlands:dirt"),
+            10,
+            "dirt, its top under water included"
+        );
+        // Each water block hides one side of the other and shows no bottom on the dirt.
+        assert_eq!(
+            faces(WATER_ID),
+            8,
+            "water, without the face between the two"
+        );
     }
 
     #[test]

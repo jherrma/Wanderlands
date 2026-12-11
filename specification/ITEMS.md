@@ -7,15 +7,20 @@ This file states what items are for and which items the MVP has. It is part of t
 - An item is anything a player can carry in their inventory: blocks to place, materials, tools, weapons and food.
 - Every item has a name of our own or a plain word (`ORIGINALITY.md`), an icon, and a purpose the player can find out.
 - Every item kind has exactly one stable id that never changes. Saves, the network and data files always name an item kind by its full id: its namespace and its name. The namespace belongs to whatever defines the kind, the base game or a feature pack, and a name is unique within its namespace. The ids of the MVP item kinds are data in `game-mechanics/BLOCKS.md` (Ids).
+- A block and its item are two kinds with two different ids, so an id always makes clear whether it names a block or an item. Every item id follows one rule that tells it apart from a block id, whether or not a block of the same kind exists. The rule is data in `game-mechanics/BLOCKS.md` (Ids).
 - An item kind can have states, such as the tree type of planks. A variant is a state of its kind, never a separate kind with its own id. Items of one kind with different states look different and do not stack together.
 - Items come from breaking blocks, from crafting (`RECIPES.md`), from the furnace, from creatures that die, from sheep whose wool is taken with scissors, from chickens, which lay eggs (`MOBS.md`), from arrows the archer shot, which stay in the world (`MOBS.md`), and from fishing with the fishing rod (see Fishing rod below).
 
 ## Inventory and stacking
 
 - In survival mode the player has an inventory with a limited number of slots (creative mode is the exception: `GAME-MODES.md`). It is a hotbar of the items the player uses most, and a grid of further slots.
-- The player chooses which hotbar slot is in hand.
-- Items of the same kind and the same state share one slot. Every item stacks up to the same limit; the limit is data in `game-mechanics/MISC.md` (Stacking and inventory).
+- The hotbar is always on screen during play.
+- The player chooses which hotbar slot is in hand, with the number keys or the mouse wheel (`CONTROLS.md`).
+- Items of the same kind and the same state join into one stack in the inventory and share one slot, up to the stack limit; only the items beyond the limit take another slot. Every item stacks up to the same limit; the limit is data in `game-mechanics/MISC.md` (Stacking and inventory).
 - Breaking a block makes its drop appear as an item the player can pick up by walking to it.
+- The player picks up an item lying in the world by coming close to it. The distance is data in `game-mechanics/MISC.md` (Picking up). Pickup happens at once: there is no wait once the player is close enough.
+- When the inventory has room for only part of a stack lying in the world, the player picks up the part that fits, and the rest stays on the ground.
+- Items lying in the world may overlap: they do not push each other apart.
 - Picking up an item makes a sound. A pickup that does not happen gives no sound and no other sign.
 - A full inventory accepts no new item from any source: not one picked up from the ground, not a caught fish, not wool taken with scissors, not the output of a recipe, and not one that comes in any other way. An item that does not fit stays where it is: in the world, or in the crafting grid (`RECIPES.md`).
 - The player can drop items from the selected hotbar slot, one at a time or the whole stack at once (`CONTROLS.md`). A dropped item falls straight down from where the player stands to the ground below; it is not thrown away from the player. It lies on the ground, and the player can pick it up again.
@@ -26,6 +31,10 @@ This file states what items are for and which items the MVP has. It is part of t
 ## The inventory screen
 
 - On the inventory screen, the player moves items by taking them from a slot onto the pointer and placing them in another slot.
+- With the left mouse button the player takes a whole stack from a slot onto the pointer, and puts the whole stack on the pointer into a slot.
+- With the right mouse button the player takes half of a stack from a slot onto the pointer; when the stack cannot be split evenly, the pointer gets the larger half. With a stack on the pointer, the right mouse button puts one item from it into a slot that is empty or holds the same item kind in the same state, up to the stack limit.
+- Placing the stack on the pointer on a slot that holds another item kind, or the same kind in another state, swaps the two: the slot's stack goes onto the pointer.
+- Q drops the item in the selected hotbar slot on this screen too, as it does while playing and on every other screen (`CONTROLS.md`).
 - Placing a stack from the pointer on a slot that holds the same item kind in the same state merges the two, up to the stack limit (`game-mechanics/MISC.md`, Stacking and inventory). The items that do not fit stay on the pointer.
 - An item still held on the pointer when any screen with slots closes is dropped into the world, as an item the player drops. This holds for the inventory screen, the workbench screen, the furnace screen and every other screen with slots.
 - On any screen with slots, when the pointer carries a stack and the player clicks the right mouse button outside the screen's panels, the whole stack is dropped into the world, as items the player drops (`CONTROLS.md`).
@@ -91,7 +100,7 @@ The foods of the MVP are raw and cooked beef, pork, chicken and mutton, fish and
 - **Cooked beef, cooked pork, cooked chicken and cooked mutton.** Raw beef, raw pork, raw chicken and raw mutton cooked in the furnace (`RECIPES.md`). Each fills the hunger bar far more than its raw form.
 - **Fish.** origin: reference. The raw fish that the player catches with the fishing rod (see Fishing rod below). The fish creature of the sea also drops it when it dies (`MOBS.md`). It is a food the player can eat as it is, and eating it can poison the player, as raw pork and raw chicken can (`FOOD-AND-HUNGER.md`). A fish caught with the rod is not the fish creature of the sea: catching one takes no creature out of the water (`MOBS.md`).
 - **Cooked fish.** origin: reference. Fish cooked in the furnace (`RECIPES.md`). It is a food.
-- **Egg.** origin: reference. Laid now and then by a chicken (`MOBS.md`). A raw egg placed in the furnace becomes a boiled egg (`RECIPES.md`). A raw egg cannot be eaten. Whether the egg is used in any recipe besides the boiled egg is an open question below.
+- **Egg.** origin: reference. Laid now and then by a chicken (`MOBS.md`). A raw egg placed in the furnace becomes a boiled egg (`RECIPES.md`). A raw egg cannot be eaten. No other recipe uses the egg.
 - **Boiled egg.** An egg cooked in the furnace (`RECIPES.md`). It is a food, and the player can eat it.
 - **Bread.** Baked from dough in the furnace (`RECIPES.md`). It fills the hunger bar (`FOOD-AND-HUNGER.md`).
 - **Potatoes and carrots.** Harvested from their crops (`BLOCKS.md`). They are foods, eaten as they are. They are also planted as they are: a potato or a carrot placed on tilled dirt grows into its crop (`BLOCKS.md`).
@@ -105,7 +114,7 @@ The MVP has four kinds of tool, each in six materials: wood, stone, copper, iron
 - **Pickaxe.** Breaks stone, cobblestone, ore, obsidian and the furnace faster. Without a pickaxe, stone, cobblestone and ore give nothing. Obsidian gives its drop only to the diamond pickaxe.
 - **Shovel.** Breaks dirt, grass block, sand and gravel faster.
 - **Axe.** Breaks the logs and planks of every tree type, and the workbench, faster. It also hurts creatures (`TOOLS-AND-WEAPONS.md`).
-- **Hoe.** Turns dirt or a grass block into tilled dirt, on which crops are planted (`BLOCKS.md`). origin: reference (a tool that works soil). On other blocks it works like the hand. It hurts creatures like the other tools; it is not a weapon (`TOOLS-AND-WEAPONS.md`).
+- **Hoe.** Turns dirt or a grass block into tilled dirt, on which crops are planted (`BLOCKS.md`). origin: reference (a tool that works soil). On other blocks it works like the hand. It hurts creatures like the other tools; it is not a weapon (`TOOLS-AND-WEAPONS.md`). The hoe tills alike in every material: a better material only makes it last longer (`TOOLS-AND-WEAPONS.md`, Wear).
 
 Besides these four, the MVP has two more tools, each in one material only:
 
@@ -122,7 +131,7 @@ Using a tool on blocks of another class than its own works like the hand. A pick
 
 ### Weapons
 
-- **Sword.** The one weapon of the MVP, in the same six materials as the tools: wood, stone, copper, iron, gold and diamond. That is six swords. A sword hurts creatures more than the hand or any tool. Used on blocks, it works like the hand. How swords hurt, their tiers and the damage rule are in `TOOLS-AND-WEAPONS.md`.
+- **Sword.** The one weapon of the MVP, in the same six materials as the tools: wood, stone, copper, iron, gold and diamond. That is six swords. A sword hurts creatures more than the hand, and more than a pickaxe, a shovel or a hoe of the same material; an axe hurts more. Used on blocks, it works like the hand. How swords hurt, their tiers and the damage rule are in `TOOLS-AND-WEAPONS.md`.
 
 ### Tool tiers
 
@@ -151,6 +160,5 @@ Armour is in `proposals/ARMOUR.md`. Station cooking, cooked dishes, crops beyond
 - Does filling a bucket with water remove the still water it was filled from?
 - How is the iron bucket filled with lava, and what is a filled bucket called? Can water or lava be poured out of a bucket (`FLUIDS.md`)?
 - Do the wood bucket and the iron bucket differ in anything other than their material, their look and that only the iron bucket holds lava?
-- Should the hoe be made in one material only, so that there are fewer hoes, instead of in the six materials of the other tools?
-- Is the egg used in any recipe besides the boiled egg?
 - Can the player do anything with picked-up arrows in the MVP, which has no bow?
+- Do items of the same kind and the same state lying on the ground near each other join into one stack, or does each stay separate? Joining in the inventory is decided above; joining on the ground is not.
