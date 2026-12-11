@@ -172,8 +172,8 @@ const FONT_SIGNATURES: [&[u8; 4]; 4] = [b"\0\x01\0\0", b"OTTO", b"true", b"ttcf"
 /// whole font from a cut-off one, the engine's font parser tells a font it
 /// can register from one whose names or character map are damaged, and
 /// drawing sample glyphs the way the engine does tells a font that draws
-/// and spaces text from one damaged inside its outline, header or metrics
-/// tables.
+/// and spaces text from one damaged inside its outline or picture, header or
+/// metrics tables.
 fn decode_font(bytes: &[u8]) -> Result<Font, &'static str> {
     if !FONT_SIGNATURES
         .iter()
@@ -185,7 +185,7 @@ fn decode_font(bytes: &[u8]) -> Result<Font, &'static str> {
         .filter(|faces| !faces.is_empty() && faces.iter().all(|&face| whole_face(bytes, face)));
     let Some(faces) = faces else {
         return Err(
-            "cut off or damaged: a table lies outside the file, or the character map or the glyph outlines are missing",
+            "cut off or damaged: a table lies outside the file, or the character map or the glyph images are missing",
         );
     };
     let font = Font::from_bytes(bytes.to_vec());
@@ -273,13 +273,15 @@ fn face_offsets(bytes: &[u8]) -> Option<Vec<usize>> {
 
 /// Whether every table of the face whose table directory starts at `start`
 /// lies inside the file, and the face has what text needs: a character map
-/// (`cmap`) and glyph outlines (`glyf`, `CFF ` or `CFF2`) (OpenType
-/// specification, Table directory).
+/// (`cmap`) and glyph images, either outlines (`glyf`, `CFF ` or `CFF2`) or
+/// colour pictures the engine draws (`sbix`, or `CBDT` with its locations in
+/// `CBLC`) (OpenType specification, Table directory).
 fn whole_face(bytes: &[u8], start: usize) -> bool {
     let Some(tables) = start.checked_add(4).and_then(|at| read_u16(bytes, at)) else {
         return false;
     };
-    let (mut character_map, mut outlines) = (false, false);
+    let (mut character_map, mut glyph_images) = (false, false);
+    let (mut colour_bitmaps, mut colour_bitmap_locations) = (false, false);
     for table in 0..usize::from(tables) {
         let Some(record) = start.checked_add(12 + table * 16) else {
             return false;
@@ -296,11 +298,13 @@ fn whole_face(bytes: &[u8], start: usize) -> bool {
         }
         match tag {
             b"cmap" => character_map = true,
-            b"glyf" | b"CFF " | b"CFF2" => outlines = true,
+            b"glyf" | b"CFF " | b"CFF2" | b"sbix" => glyph_images = true,
+            b"CBDT" => colour_bitmaps = true,
+            b"CBLC" => colour_bitmap_locations = true,
             _ => {}
         }
     }
-    character_map && outlines
+    character_map && (glyph_images || (colour_bitmaps && colour_bitmap_locations))
 }
 
 /// The big-endian `u16` at `at`, if the file is long enough.
@@ -725,6 +729,281 @@ mod tests {
         let cut_off: &'static [u8] = whole[..whole.len() / 2].to_vec().leak();
         let (font, problems) = font_from_a_pack_holding(cut_off);
         assert_eq!(font_bytes(&font), Some(built_in(LATIN).to_vec()));
+        assert!(reported_broken_in_the_pack(&problems), "got {problems:?}");
+    }
+
+    /// `words` as big-endian bytes, the byte order of every OpenType field.
+    fn big_endian(words: &[u16]) -> Vec<u8> {
+        words.iter().flat_map(|word| word.to_be_bytes()).collect()
+    }
+
+    /// A PNG picture of `size` by `size` opaque red pixels, stored without
+    /// compression (PNG specification: chunks with a CRC-32 over their type
+    /// and data, the image data a zlib stream, RFC 1950, of one stored
+    /// deflate block, RFC 1951).
+    fn opaque_picture(size: u16) -> Vec<u8> {
+        // Each row starts with filter type 0 (none), then RGBA pixels.
+        let row: Vec<u8> = std::iter::once(0)
+            .chain((0..size).flat_map(|_| [200, 40, 40, 255]))
+            .collect();
+        let pixels = row.repeat(usize::from(size));
+        let length = u16::try_from(pixels.len()).unwrap_or_default();
+        let (low, high) = pixels.iter().fold((1u32, 0u32), |(low, high), byte| {
+            let low = (low + u32::from(*byte)) % 65521;
+            (low, (high + low) % 65521)
+        });
+        let mut zlib = vec![0x78, 0x01, 0x01];
+        zlib.extend(length.to_le_bytes());
+        zlib.extend((!length).to_le_bytes());
+        zlib.extend(&pixels);
+        zlib.extend(((high << 16) | low).to_be_bytes());
+        // Width and height, then 8 bits per channel, colour type 6 (RGBA),
+        // and compression, filter and interlace method 0.
+        let mut header = big_endian(&[0, size, 0, size]);
+        header.extend([8, 6, 0, 0, 0]);
+        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+        for (kind, data) in [(b"IHDR", header), (b"IDAT", zlib), (b"IEND", Vec::new())] {
+            png.extend(u32::try_from(data.len()).unwrap_or_default().to_be_bytes());
+            let start = png.len();
+            png.extend(kind);
+            png.extend(data);
+            let crc = crc32fast::hash(&png[start..]);
+            png.extend(crc.to_be_bytes());
+        }
+        png
+    }
+
+    /// The size of the em of a picture font, in font units and in the pixels
+    /// its pictures are drawn for.
+    const UNITS_PER_EM: u16 = 16;
+
+    /// The glyphs of a picture font: the missing-character glyph, then one
+    /// for each of '!' to '~'.
+    const GLYPHS: u16 = 1 + (0x7E - 0x21 + 1);
+
+    /// A TrueType font whose letters are only colour pictures in one strike
+    /// of PNG pictures (`sbix`), with a picture for every glyph but the
+    /// missing-character glyph (OpenType specification, sbix). The pictures
+    /// table sorts after the others, so it is stored last and the file ends
+    /// where it ends.
+    fn picture_font() -> Vec<u8> {
+        // One strike at the size of the em, its glyph data offsets counted
+        // from the strike's start; glyph 0 has no picture.
+        let picture = opaque_picture(4);
+        let first = 4 + 4 * (usize::from(GLYPHS) + 1);
+        let record = 8 + picture.len();
+        let mut sbix = big_endian(&[1, 1, 0, 1, 0, 12, UNITS_PER_EM, 72]);
+        for glyph in 0..=GLYPHS {
+            let offset = first + record * usize::from(glyph.saturating_sub(1));
+            sbix.extend(u32::try_from(offset).unwrap_or_default().to_be_bytes());
+        }
+        for _ in 1..GLYPHS {
+            sbix.extend(big_endian(&[0, 0]));
+            sbix.extend(b"png ");
+            sbix.extend(&picture);
+        }
+        font_with_pictures(vec![(b"sbix", sbix)])
+    }
+
+    /// A TrueType font whose letters are only colour pictures in the colour
+    /// bitmap tables (OpenType specification, CBDT and CBLC, both version
+    /// 3.0): the PNG pictures in `CBDT` in image format 17 (small glyph
+    /// metrics, the data length, then the PNG data), and their locations in
+    /// `CBLC`, one strike at the size of the em with one index subtable of
+    /// format 1 (an offset for each glyph and one past the last) that covers
+    /// every glyph but the missing-character glyph.
+    fn bitmap_picture_font() -> Vec<u8> {
+        const SIDE: u8 = 4;
+        let em = u8::try_from(UNITS_PER_EM).unwrap_or_default();
+        let last = GLYPHS - 1;
+        let picture = opaque_picture(SIDE.into());
+        // The height, the width, the bearings that stand the picture on the
+        // baseline and the advance, in pixels, then the PNG data.
+        let length = u32::try_from(picture.len()).unwrap_or_default();
+        let mut record = vec![SIDE, SIDE, 0, SIDE, SIDE];
+        record.extend(length.to_be_bytes());
+        record.extend(&picture);
+        let mut cbdt = big_endian(&[3, 0]);
+        let images = u16::try_from(cbdt.len()).unwrap_or_default();
+        for _ in 1..GLYPHS {
+            cbdt.extend(&record);
+        }
+        // The index subtable array of one record, whose subtable follows it
+        // 8 bytes on: index format 1, image format 17, where the images start
+        // in `CBDT`, then the offsets from there.
+        let mut index = big_endian(&[1, last, 0, 8, 1, 17, 0, images]);
+        for glyph in 0..GLYPHS {
+            let offset = record.len() * usize::from(glyph);
+            index.extend(u32::try_from(offset).unwrap_or_default().to_be_bytes());
+        }
+        let index_length = u16::try_from(index.len()).unwrap_or_default();
+        // The header with one strike, then the strike: its index subtable
+        // array, which follows the header (8 bytes) and the strike (48
+        // bytes), with its length, one subtable and no colour reference.
+        let mut cblc = big_endian(&[3, 0, 0, 1, 0, 56, 0, index_length, 0, 1, 0, 0]);
+        // Horizontal line metrics: an ascender of a whole em, the widest
+        // picture and an upright caret; then unused vertical ones.
+        cblc.extend([em, 0, SIDE, 1, 0, 0, 0, 0, 0, 0, 0, 0]);
+        cblc.extend([0; 12]);
+        // The glyphs it covers, then its size, 32-bit colour and horizontal
+        // metrics.
+        cblc.extend(big_endian(&[1, last]));
+        cblc.extend([em, em, 32, 1]);
+        cblc.extend(index);
+        font_with_pictures(vec![(b"CBDT", cbdt), (b"CBLC", cblc)])
+    }
+
+    /// A TrueType font with the `pictures` tables as its only glyph images,
+    /// built from the OpenType specification with no more than a font needs
+    /// besides: a character map (`cmap`) that maps each printable ASCII
+    /// character to a glyph of its own, the header (`head`), horizontal
+    /// header and metrics (`hhea`, `hmtx`), the glyph count (`maxp`) and a
+    /// family name (`name`). It has no outline table. The tables are stored
+    /// in the order of their tags. The checksums are left zero, as the
+    /// engine does not check them.
+    fn font_with_pictures(pictures: Vec<(&[u8; 4], Vec<u8>)>) -> Vec<u8> {
+        // Format 4: one segment that maps '!' to '~' onto glyphs 1 onwards,
+        // then the closing segment at 0xFFFF.
+        let mut cmap = big_endian(&[0, 1, 3, 1, 0, 12]);
+        cmap.extend(big_endian(&[
+            4,
+            32,
+            0,
+            4,
+            4,
+            1,
+            0,
+            0x7E,
+            0xFFFF,
+            0,
+            0x21,
+            0xFFFF,
+            1u16.wrapping_sub(0x21),
+            1,
+            0,
+            0,
+        ]));
+        let mut head = big_endian(&[1, 0, 1, 0, 0, 0, 0x5F0F, 0x3CF5, 0, UNITS_PER_EM]);
+        head.extend([0; 16]);
+        head.extend(big_endian(&[
+            0,
+            0,
+            UNITS_PER_EM,
+            UNITS_PER_EM,
+            0,
+            8,
+            2,
+            0,
+            0,
+        ]));
+        // One long horizontal metric, so every glyph advances a whole em.
+        let hhea = big_endian(&[
+            1,
+            0,
+            UNITS_PER_EM,
+            0,
+            0,
+            UNITS_PER_EM,
+            0,
+            0,
+            UNITS_PER_EM,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+        ]);
+        let mut hmtx = big_endian(&[UNITS_PER_EM, 0]);
+        hmtx.resize(hmtx.len() + 2 * usize::from(GLYPHS - 1), 0);
+        let maxp = big_endian(&[0, 0x5000, GLYPHS]);
+        let family: Vec<u8> = "Picture Test"
+            .encode_utf16()
+            .flat_map(u16::to_be_bytes)
+            .collect();
+        let family_length = u16::try_from(family.len()).unwrap_or_default();
+        let mut name = big_endian(&[0, 1, 18, 3, 1, 0x0409, 1, family_length, 0]);
+        name.extend(family);
+        let mut tables = vec![
+            (b"cmap", cmap),
+            (b"head", head),
+            (b"hhea", hhea),
+            (b"hmtx", hmtx),
+            (b"maxp", maxp),
+            (b"name", name),
+        ];
+        tables.extend(pictures);
+        tables.sort_by_key(|(tag, _)| **tag);
+        // The table count, then the search fields derived from the largest
+        // power of two not above it.
+        let count = u16::try_from(tables.len()).unwrap_or_default();
+        let power = count.checked_ilog2().unwrap_or_default();
+        let search_range = 16 << power;
+        let entry_selector = u16::try_from(power).unwrap_or_default();
+        let range_shift = 16 * count - search_range;
+        let directory = 12 + 16 * tables.len();
+        let mut font = big_endian(&[1, 0, count, search_range, entry_selector, range_shift]);
+        let mut data = Vec::new();
+        for (tag, table) in tables {
+            data.resize(data.len().next_multiple_of(4), 0);
+            font.extend(tag);
+            font.extend([0; 4]);
+            font.extend(
+                u32::try_from(directory + data.len())
+                    .unwrap_or_default()
+                    .to_be_bytes(),
+            );
+            font.extend(u32::try_from(table.len()).unwrap_or_default().to_be_bytes());
+            data.extend(table);
+        }
+        font.extend(data);
+        font
+    }
+
+    #[test]
+    fn a_font_of_colour_pictures_only_is_used_and_not_reported() {
+        // Issue #375: an undamaged font whose letters are only coloured
+        // pictures, offered by an asset pack, is used and no warning calls
+        // it damaged.
+        let pictures: &'static [u8] = picture_font().leak();
+        let (font, problems) = font_from_a_pack_holding(pictures);
+        assert_eq!(problems, Vec::new(), "no warning calls the font damaged");
+        assert!(
+            font_bytes(&font).as_deref() == Some(pictures),
+            "the pack's font is used, not the built-in one"
+        );
+    }
+
+    #[test]
+    fn a_font_of_cbdt_colour_pictures_only_is_used_and_not_reported() {
+        // Issue #375: an undamaged font whose letters are only coloured
+        // pictures, offered by an asset pack, is used and no warning calls
+        // it damaged, also when the pictures are in the colour bitmap tables.
+        let pictures: &'static [u8] = bitmap_picture_font().leak();
+        let (font, problems) = font_from_a_pack_holding(pictures);
+        assert_eq!(problems, Vec::new(), "no warning calls the font damaged");
+        assert!(
+            font_bytes(&font).as_deref() == Some(pictures),
+            "the pack's font is used, not the built-in one"
+        );
+    }
+
+    #[test]
+    fn a_cut_off_font_of_colour_pictures_is_reported() {
+        // Issue #375: a font that is really damaged is still reported and
+        // passed over. The last two bytes of the file are lost, so the
+        // pictures table, stored last, ends outside the file.
+        let whole = picture_font();
+        let cut_off: &'static [u8] = whole[..whole.len() - 2].to_vec().leak();
+        let (font, problems) = font_from_a_pack_holding(cut_off);
+        assert_eq!(
+            font_bytes(&font),
+            Some(built_in(LATIN).to_vec()),
+            "the next source's font is used"
+        );
         assert!(reported_broken_in_the_pack(&problems), "got {problems:?}");
     }
 }
