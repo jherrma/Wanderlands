@@ -98,7 +98,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Crops: reference values (heading) | [CROPS.md](CROPS.md) | The reference game's growth stages, light, harvests, bonemeal and food values for potato, carrot and wheat. |
 | Damage from hits | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Hit damage: the hand 1; swords by material (wood and gold 4, stone and copper 5, iron 6, diamond 7); axe, pickaxe, shovel and hoe by material; open: other items and the scissors. |
 | Damage formula (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | (base damage + effects) × critical + sharpness; critical 1.5; effect values open. |
-| Data folder, debug data folder (`dev-data/`) | [SAVING.md](SAVING.md) | Where saves and packs are kept per platform and build (Save locations). |
+| Data folder, debug data folder (`dev-data/`), world id | [SAVING.md](SAVING.md) | Where saves and packs are kept per platform and build; a world's fixed id, which names its file (Save locations). |
 | Dawn, noon, dusk, night | [MISC.md](MISC.md), [LIGHT.md](LIGHT.md) | Clock times of the main menu's example world; sunrise, noon, sunset and midnight in ticks. |
 | Day length | [LIGHT.md](LIGHT.md) | A full day lasts 24,000 ticks (1,200 seconds). |
 | Despawning, fading | [CREATURES.md](CREATURES.md), [MISC.md](MISC.md) | When hostile creatures vanish or fade; when items and arrows on the ground disappear. |
@@ -169,8 +169,8 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Recipes: grids (heading) | [RECIPES.md](RECIPES.md) | Inventory and workbench grid sizes and placement rules; grid items with no room are dropped. |
 | Recipes: grids and counts (heading) | [RECIPES.md](RECIPES.md) | Table of every crafting recipe, tool materials. |
 | Recipes: planks (heading) | [RECIPES.md](RECIPES.md) | Planks from logs. |
-| Save file (heading) | [SAVING.md](SAVING.md) | One `.wlworld` file per save, entries compressed one by one with an index; metadata first, the player's chunk second; integrity checks and recovery. |
-| Save locations (heading) | [SAVING.md](SAVING.md) | The data folder per platform (Linux: `$XDG_DATA_HOME/wanderlands`, else `~/.local/share/wanderlands`; macOS and Windows open), the debug builds' folder in the checkout (recommended `dev-data/`), the web build (open); subfolders, the override and an unwritable folder (open). |
+| Save file (heading) | [SAVING.md](SAVING.md) | One `.wlworld` file per save, a tar container with entries compressed one by one and an index (how the index is kept: open); metadata first, the player's chunk second; integrity checks and recovery. |
+| Save locations (heading) | [SAVING.md](SAVING.md) | The data folder per platform (Linux: `$XDG_DATA_HOME/wanderlands`, else `~/.local/share/wanderlands`; macOS: `~/Library/Application Support/Wanderlands`; Windows: `%LOCALAPPDATA%\Wanderlands`), debug builds' `dev-data/` in the checkout, the web build's browser storage with export, import and a warning; the override `WANDERLANDS_DATA_DIR` or a command-line flag; world ids; the dedicated server follows the same rules; subfolders and an unwritable folder (open). |
 | Save versions (heading) | [SAVING.md](SAVING.md) | Every save records `last_saved_with` and `save_format`; how far back a newer game opens older formats is open. |
 | Saving (heading) | [SAVING.md](SAVING.md) | Auto-save interval. |
 | Reference heights (heading) | [WORLD.md](WORLD.md) | The level rule (this world's level is the reference game's plus 64), the reference height limits that do not apply, bedrock layers and deep lava. |

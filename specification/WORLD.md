@@ -64,6 +64,9 @@ This file states how worlds are made, saved and loaded, which terrain features t
 - The player's saved worlds are kept in a data folder of the player's own on the computer, in the place each desktop platform sets aside for an application's data, never in the folder the game is installed in. Packs the player adds later are kept in that place too, never in the game's folder. Updating or reinstalling the game leaves the worlds where they are. Where the data folder is on each platform is data in `game-mechanics/SAVING.md` (Save locations).
 - A development build of the game keeps its worlds apart from the player's data folder, so it never reads or changes the player's worlds.
 - A data folder that cannot be made or written is never a crash.
+- The person who starts the game can name another data folder for it.
+- Each world has an id of its own that never changes and that no other world of the player shares. The world's name is only what the player sees, so renaming a world keeps it the same world.
+- The web build keeps the player's worlds in the browser's storage for the game's site. The player can export a world to a file and import such a file again. The game warns the player that clearing the site's data in the browser deletes the worlds.
 
 ## Day and night
 
@@ -81,8 +84,7 @@ Day and night are part of the MVP.
 - Which changes count as breaking, so that they do not apply to worlds of older versions, and which changes (such as fixes) apply to every world?
 - Can the player move a world to a newer version, so that the newer features become available in it, and if so, does the game ask first and keep a copy of the old world?
 - What happens when the player opens a world whose version is newer than the game?
-- Where does the web build keep the player's worlds, and can the player take a world out of the browser as a file and bring one in (`game-mechanics/SAVING.md`, Save locations)?
-- Can the player choose another data folder, and what does the player see when the data folder cannot be written (`game-mechanics/SAVING.md`, Save locations)?
+- What does the player see when the data folder cannot be written (`game-mechanics/SAVING.md`, Save locations)?
 - Besides carved tunnels, rooms and ravines, does the world have large open caverns and long thin winding caves (`game-mechanics/WORLD.md`, Caves and ravines)?
 - Is the bedrock floor one flat layer, or does bedrock thin out unevenly over a few layers above it (`game-mechanics/WORLD.md`, Reference heights)?
 - Are the lowest open spaces of the world filled with lava when it is made (`FLUIDS.md`)?

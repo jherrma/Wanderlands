@@ -20,8 +20,11 @@ Open, not yet decided:
 
 The save is one file, `.wlworld`, that holds every part of the save. Each entry in it is compressed on its own, and an index lists every entry (`specification/WORLD.md`, Saves). Its first entry is a JSON metadata file and its second the player's chunk (`specification/WORLD.md`, Saves). Integrity is checked when the world opens and when a chunk loads. A damaged save is recovered where possible and opened with placeholders for the damaged parts. Status: operator.
 
+The `.wlworld` file is a tar container: one file, never a folder the player opens. Each entry in it stays compressed on its own, as above. Status: operator.
+
 Open, not yet decided:
 - How much of a damaged save recovery can salvage.
+- How the index that lists every entry is kept in the tar container, which has no index of its own.
 
 ## Save locations
 
@@ -30,14 +33,15 @@ The game keeps the player's saved worlds, and later their asset packs and featur
 | Build and platform | Data folder | Status |
 |---|---|---|
 | Release build, Linux and other Unix systems except macOS | `$XDG_DATA_HOME/wanderlands`; when `XDG_DATA_HOME` is unset, empty or not an absolute path, `~/.local/share/wanderlands` | operator |
-| Release build, macOS | Recommended: `~/Library/Application Support/Wanderlands`. The other choice is the Linux rule above. | open |
-| Release build, Windows | Recommended: `%LOCALAPPDATA%\Wanderlands` (the local application data folder). Proposed by the operator: `%APPDATA%\Wanderlands` (the roaming folder). | open |
-| Debug build (compiled with debug assertions), every desktop platform | One folder at the top level of the repository checkout, listed in `.gitignore`. Recommended: named `dev-data/`, and found from the checkout the game was built from, not from the folder it is started in. | operator; the name and how it is found are open |
-| Web build, release or debug | No folder. Recommended: worlds are kept in the browser's storage for the game's site. | open |
+| Release build, macOS | `~/Library/Application Support/Wanderlands` | operator |
+| Release build, Windows | `%LOCALAPPDATA%\Wanderlands` (the local application data folder, not the roaming one) | operator |
+| Debug build (compiled with debug assertions), every desktop platform | `dev-data/` at the top level of the repository checkout, listed in `.gitignore` | operator |
+| Web build, release or debug | No folder: worlds are kept in the browser's storage for the game's site (Web build) | operator |
 
 - A debug build never reads or writes the release data folder, so a world with an unfinished save format never reaches the player's worlds. Status: operator.
 - Every version of the game uses the same data folder. A save carries its own `last_saved_with` and `save_format` (Save versions), so no folder is made per game version. Status: open.
 - The game never writes into the folder it is installed in or started from, which may be read-only. A copy of the game that keeps its data beside itself uses the override below. Status: open.
+- The dedicated server (`proposals/SERVER.md`) follows the same rules as the client: the same data folders, the same override and the same world ids. Status: operator.
 
 Inside the data folder:
 
@@ -51,7 +55,16 @@ All kinds of player data share the one data folder, each in its own subfolder, s
 
 Override:
 
-- The person who starts the game can name another data folder; it then replaces the folder of the table, in a debug build too. Recommended for the MVP: the environment variable `WANDERLANDS_DATA_DIR`, holding an absolute path. A command-line option may come later. Status: open.
+- The person who starts the game can name another data folder; it then replaces the folder of the table, in a debug build too. The MVP has two ways that do the same: the environment variable `WANDERLANDS_DATA_DIR`, holding an absolute path, and a command-line flag. Status: operator.
+
+World ids:
+
+- When a world is made, the game gives it a fixed id. Before the id is used, the game checks that no world with that id exists, and makes a new id if one does. The world's file is named after its id. Status: operator.
+- The world's name is display text only: renaming a world never changes its id or its file. Status: operator.
+
+Web build:
+
+- The worlds are kept in the browser's storage for the game's site. The player can export a world to a file and import such a file again. The game warns the player that clearing the site's data in the browser deletes the worlds. Status: operator.
 
 When the data folder cannot be used:
 
@@ -62,7 +75,6 @@ When the data folder cannot be used:
 
 Open, not yet decided:
 - Whether the save locations belong in `AGENTS.md`, `## This repository`, as a technical choice (rule 24), rather than here beside the save file.
-- Where the game keeps its settings and key bindings: in the data folder, or in the platform's settings folder (on Linux `$XDG_CONFIG_HOME`).
-- How a world's file is named: after the world's name, or by a name of its own that never changes when the world is renamed and never clashes on file systems that ignore case.
-- In the web build: whether the player can export a world to a file and import one, and whether the player is told that clearing the browser's site data deletes the worlds.
-- Whether the dedicated server follows these rules or keeps its own data folder (`proposals/SERVER.md`).
+- Where settings and key bindings are stored is open.
+- Whether a debug build finds the checkout from where it was built or from the folder it is started in. Recommended: where it was built.
+- What form a world's id takes, so that ids never clash on file systems that ignore case.
