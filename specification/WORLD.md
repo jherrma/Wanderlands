@@ -17,12 +17,16 @@ This file states how worlds are made, saved and loaded, which terrain features t
 - The player can see the seed of their world, so they can share it.
 - Biomes are part of generation and follow the same rules (`BIOMES.md`).
 - Generation makes each piece of new land in a fixed order of steps: first the biomes, then the land with its seas and lakes and the surface blocks of each biome, then the caves and ravines carved out of that land, then ore, trees and plants, and last the light. The steps and their order are data in `game-mechanics/WORLD-GENERATION.md`.
+- New chunks are generated as soon as the player needs them within the simulation distance (`MENUS.md`, Settings; `game-mechanics/WORLD.md`, Simulation distance).
 - World generation places only block kinds of the base game, so the same seed gives the same world on every platform, whichever feature packs are on. A feature pack never changes how chunks that were already generated were made.
 - Creatures are not decided by the seed, even those placed when new land is made. Where creatures appear and how many appear are not linked to the seed, so the same seed need not give the same creatures (`MOBS.md`).
 
 ## Terrain
 
+- The world has a fixed height, from bedrock at the bottom to a highest level above which nothing can be placed. The height is data in `game-mechanics/WORLD.md` (World height).
 - The world has a sea level, the same set level everywhere. Land below it is under water, so the world has seas, lakes and coasts.
+- Rivers run through the land.
+- Mountains hold water high up too, in lakes.
 - The highest land that generation makes lies well below the top of the world, so the player can build above the highest mountain.
 - The land has plains, hills, mountains and valleys. Its surface is covered by the blocks that suit its biome, such as grass over dirt (`BLOCKS.md`).
 - Below the surface the world is mostly stone. Dirt, sand and gravel lie in pockets and layers.
@@ -34,6 +38,8 @@ This file states how worlds are made, saved and loaded, which terrain features t
 
 - Caves are open spaces under the ground, of varied shapes and sizes. Some reach the surface, so the player can walk in.
 - Caves are carved out of the land after it has been shaped. A cave is a winding tunnel; some caves widen into a larger main room.
+- Besides carved tunnels, rooms and ravines, the world has large open caverns and long thin winding caves.
+- The lowest open spaces of the world are filled with lava when the world is made (`FLUIDS.md`).
 - Caves are part of generation, the same for the same seed.
 - Ore is often exposed in cave walls, so exploring caves is a way to find it.
 
@@ -49,6 +55,10 @@ This file states how worlds are made, saved and loaded, which terrain features t
 - The bedrock floor is one flat layer at level 0. No bedrock lies above it.
 - Bedrock is the same on every platform for the same seed.
 
+### Obsidian
+
+- World generation places no obsidian. Obsidian forms only where water touches still lava (`BLOCKS.md`, Obsidian).
+
 ## Saves
 
 - Saved worlds load back exactly as they were saved: blocks, items, the player, time of day and settings. Creatures are saved with the world, hostile creatures included, with their places, health and state (`MOBS.md`). The arrows the archer shot are not saved (`MOBS.md`).
@@ -56,8 +66,9 @@ This file states how worlds are made, saved and loaded, which terrain features t
 - A save names every block and item kind by its full id (`BLOCKS.md`, `ITEMS.md`), never by a number.
 - A save that names a kind that is no longer present, such as a kind of a feature pack that was removed, keeps all the data of those blocks and items. The game shows each of them as a placeholder, never crashes and never deletes their data, so they come back as they were once the kind is present again.
 - Every save records two versions. `last_saved_with` is the game version that last wrote the save; the game writes it on every save. `save_format` is the version of the save's layout; it changes only when a newer game version changes that layout in a way an older game cannot read.
-- A breaking change in a newer game never applies to a world whose `save_format` is older. A newer game opens an older world with the rules of the world's version, so the world plays as it did in that version; this includes the land the game makes as the player explores it (see Seeds and generation).
-- A save whose `save_format` differs from the game's is opened, and the game tells the player which features are not available in that save, because its format does not have them. A change of `last_saved_with` alone never triggers that notice.
+- Versions use semantic versioning: three numbers, major, minor and patch. A new major version means a breaking change, such as new block kinds. What the game does with a breaking change is not yet defined.
+- When the player opens a world whose version is newer than the game, the game asks before the world opens. It tells the player that the world is from a higher version, that the game may not support some features in it, and that saving it will lose those features. The player answers yes, and the world opens, or no, and it does not open.
+- The player upgrades a world by opening it with the newer game and saving it. The save then carries the newer version.
 - A save is one file with the extension `.wlworld`. Each entry in the archive is compressed on its own, and an index lists every entry, so the game can read one chunk without reading the others. Inside it is a JSON file of metadata: the name, seed, time of day, difficulty, game mode, `last_saved_with`, `save_format`, and the chunk the player was in when the save was made. The metadata file is the first entry, the player's chunk the second, the other chunks follow, and the index is the last entry.
 - When the player opens a save, the game loads the chunk the player was in first, so the player can carry on while the rest of the save is read.
 - The player saves the world from the in-game menu, with **Save** or **Save and quit** (`MENUS.md`).
@@ -83,12 +94,5 @@ Day and night are part of the MVP.
 ## Open questions
 
 - How far back must a newer game open worlds of older versions with their own rules? Is there an oldest version it still opens?
-- Which changes count as breaking, so that they do not apply to worlds of older versions, and which changes (such as fixes) apply to every world?
-- Can the player move a world to a newer version, so that the newer features become available in it, and if so, does the game ask first and keep a copy of the old world?
-- What happens when the player opens a world whose version is newer than the game?
-- Besides carved tunnels, rooms and ravines, does the world have large open caverns and long thin winding caves (`game-mechanics/WORLD.md`, Caves and ravines)?
-- Are the lowest open spaces of the world filled with lava when it is made (`FLUIDS.md`)?
+- What does the game do with a breaking change? The rule is not yet defined.
 - Does the world list also show each world's version (`MENUS.md`, The world list)?
-- What form does the version that the game shows take? (Data for `game-mechanics/SAVING.md`, Save versions.)
-- How far from the player is the world made? (A number for `game-mechanics/WORLD.md`.)
-- Does the world put obsidian anywhere when it is made, and if so where and how much (`BLOCKS.md`, Obsidian)? No rule places it yet.

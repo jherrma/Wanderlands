@@ -6,18 +6,20 @@ The keys in square brackets name the source of each value; the pull request that
 
 ## World height
 
-- The lowest level is level 0. Bedrock is at level 0 (`specification/BLOCKS.md`, `specification/WORLD.md`).
+- The world is 256 blocks tall: levels 0 to 255. Status: operator.
+- The lowest level is level 0. Bedrock is at level 0 (`specification/BLOCKS.md`, `specification/WORLD.md`). Status: operator.
+- The highest level is level 255. The world has no levels above it, and blocks can be placed up to it. Status: operator.
+- Sea level is level 62. A level is counted at the bottom face of the blocks in it, so the topmost water block of the sea lies at level 62. Status: operator.
 - The usual surface height is level 64.
-- Land rises to level 256 on the highest mountains, and to 180 to 200 on smaller mountains. Status: operator.
-- Sea level is level 126, the reference game's sea level 62 by the level rule (Reference heights). A level is counted at the bottom face of the blocks in it, so the topmost water block of the sea lies at level 126. Status: operator.
-- The highest level is level 511. The world has no levels above it.
+- Land rises to level 192 on the highest mountains, and to 116 to 136 on smaller mountains. Status: operator.
+- Generated like the reference game before version 1.18 (world height 256); its numbers are being researched. Status: operator.
 
 ## Reference heights
 
-How the reference game's heights map onto this world's levels, and the reference game's heights in this world's levels.
+How the reference game's heights map onto this world's levels.
 
-- Level rule: this world's level is the reference game's level plus 64. The reference game's bottom layer, where its bedrock lies, is its level -64, so it is this world's level 0. Every level taken from the reference game in `game-mechanics/` is given in this world's levels by this rule. Status: operator.
-- The reference game's limits on how high land is made and how high blocks can be placed do not apply. Blocks can be placed up to the highest level of this world, level 511 (World height). Status: operator.
+- Level rule: this world's levels are the reference game's levels as they were before version 1.18, when its world was 256 blocks tall: its bottom layer, where its bedrock lies, is level 0 in both. The values in `game-mechanics/` that were taken from the reference game's later, taller world are given here at that world's own level (its level, not its level plus 64), cut to this world's range; the deep levels counted from bedrock (the deep lava, the lowest carved caves, lava in caves and canyons) keep their height above bedrock. This holds until the numbers of the world before 1.18 are researched. Status: operator.
+- The reference game's limits on how high land is made and how high blocks can be placed do not apply. Blocks can be placed up to the highest level of this world, level 255 (World height). Status: operator.
 - Bedrock, surface world [H]. Status: operator.
 
 | Levels | Bedrock |
@@ -29,7 +31,7 @@ How the reference game's heights map onto this world's levels, and the reference
 
 ## Chunks
 
-- The world is grouped into chunks of 16 by 16 blocks (2 to the power of 4), each reaching the full height of the world, from bedrock at level 0 to the highest level (`specification/WORLD.md`).
+- The world is grouped into chunks of 16 by 16 blocks (2 to the power of 4), each reaching the full height of the world, from bedrock at level 0 to the highest level, level 255: 256 blocks (`specification/WORLD.md`).
 
 ## Simulation distance
 
@@ -39,62 +41,64 @@ The simulation distance is the distance from the player within which a furnace k
 - A new player starts with a simulation distance of 25 chunks.
 - The view distances the player can choose are the same: 9, 25, 49 and 81 chunks.
 - A new player starts with a view distance of 25 chunks. Status: operator.
+- New chunks are generated as soon as the player needs them within the simulation distance (`specification/WORLD.md`, Seeds and generation). Status: operator.
 
 ## Ore
 
-Where each ore lies, and how large its veins are (`specification/WORLD.md`, `specification/BLOCKS.md`). All levels are this world's, mapped from the reference game's by the level rule (Reference heights).
+Where each ore lies, and how large its veins are (`specification/WORLD.md`, `specification/BLOCKS.md`). All levels are this world's, by the level rule (Reference heights).
 
-No ore or pocket lies above level 256, the top of the highest mountain. Where the reference game places one higher, it is cut to 256. Status: operator.
+No ore or pocket lies above level 192, the top of the highest mountain. Where the reference game places one higher, it is cut to 192. Status: operator.
 
 | Ore | Levels | Largest vein | Status |
 |---|---|---|---|
-| Coal | 64 to 256, most common; 200 to 256, less common | 37 blocks | template |
-| Iron | 40 to 120 and 144 to 256, most common; small veins at 0 to 136 | 13 blocks | template |
-| Copper | 48 to 176 | 16 blocks | template |
-| Gold | 0 to 95; in some biomes also 96 to 143 | 13 blocks | template |
-| Diamond | 0 to 79, densest near the bottom | 5, 10 or 23 blocks, by vein size | template |
+| Coal | 0 to 192, most common; 136 to 192, less common | 37 blocks | template |
+| Iron | 0 to 56 and 80 to 192, most common; small veins at 0 to 72 | 13 blocks | template |
+| Copper | 0 to 112 | 16 blocks | template |
+| Gold | 0 to 31; in some biomes also 32 to 79 | 13 blocks | template |
+| Diamond | 0 to 15, densest near the bottom | 5, 10 or 23 blocks, by vein size | template |
 
 How generation places veins [OF]. "Vein size" is the size number the reference game gives each vein; "tries per chunk" is how many veins it tries to place in each chunk; "triangle" means veins are most common at the middle of the range and thin out towards both ends, "uniform" means they are equally common over the whole range. Status: template, except where marked.
 
 | Ore | Vein size | Tries per chunk | Levels | Spread | In the MVP | Status |
 |---|---|---|---|---|---|---|
-| Coal | 17 | 20 | 64 to 256 | triangle | yes | template |
-| Copper | 10 | 16 | 48 to 176 | triangle | yes | template |
-| Iron | 9 in one edition, 10 in the other | 10 | 0 to 136 | uniform | yes | vein size open; rest template |
-| Gold | 9 | 4 | 0 to 95 | triangle | yes | template |
-| Diamond | 4 | 7 | 0 to 79 | triangle | yes | template |
-| Red dust ore (a made-up mineral) | 8 | 4 | 0 to 79 | uniform | no | template |
-| Lapis lazuli ore | 7 | 2 | 32 to 96 | triangle | no | template |
-| Emerald ore, in mountain biomes only | 3 | 100 | 48 to 256, most common at 202 | triangle | no | template |
+| Coal | 17 | 20 | 0 to 192 | triangle | yes | template |
+| Copper | 10 | 16 | 0 to 112 | triangle | yes | template |
+| Iron | 9 in one edition, 10 in the other | 10 | 0 to 72 | uniform | yes | vein size open; rest template |
+| Gold | 9 | 4 | 0 to 31 | triangle | yes | template |
+| Diamond | 4 | 7 | 0 to 15 | triangle | yes | template |
+| Red dust ore (a made-up mineral) | 8 | 4 | 0 to 15 | uniform | no | template |
+| Lapis lazuli ore | 7 | 2 | 0 to 32 | triangle | no | template |
+| Emerald ore, in mountain biomes only | 3 | 100 | 0 to 192, most common at 138 | triangle | no | template |
 
 Pockets of other blocks in the stone, placed the same way [OF]:
 
 | Block | Vein size | Tries per chunk | Levels | In the MVP | Status |
 |---|---|---|---|---|---|
-| Dirt | 33 | 7 | 64 to 224 | yes | template |
-| Gravel | 33 | 14 | 0 to 256 | yes | template |
-| Granite, diorite and andesite, each | 64 | 2 | 64 to 124 | no | template |
-| Tuff | 64 | 2 | 0 to 64 | no | template |
-| Clay, in the lush cave biome | 33 | 46 | 0 to 256 | no | template |
+| Dirt | 33 | 7 | 0 to 160 | yes | template |
+| Gravel | 33 | 14 | 0 to 192 | yes | template |
+| Granite, diorite and andesite, each | 64 | 2 | 0 to 60 | no | template |
+| Tuff | 64 | 2 | 0 | no | template |
+| Clay, in the lush cave biome | 33 | 46 | 0 to 192 | no | template |
 
 
 Open numbers, not yet decided:
 - In which biomes, if any, gold also lies at the higher levels.
 - Which edition's vein size counts for iron: 9 or 10.
 - The coal, iron and gold rows of the first table name more level ranges than the second table; whether the second table lists only one of several vein kinds per ore is not stated.
-- Iron's highest level is 256 by the cap above, so the reference's 448 and 127 no longer apply. The reference heights [H] give emerald in mountain biomes two lowest levels, 48 and, in an older entry, 95; the table uses 48. Which holds is open.
-- Emerald's most common level, 202, is the reference's 296 scaled to the new top of 256. The reference gives no level for it, so this is a derived value.
+- Iron's highest level is 192 by the cap above, so the reference's 384 and 63 no longer apply. The reference heights [H] give emerald in mountain biomes two lowest levels, -16 (cut to 0) and, in an older entry, 31; the table uses 0. Which holds is open.
+- Emerald's most common level, 138, is a derived value: the reference gives no level for it.
 
 ## Caves and ravines
 
 `specification/WORLD.md` (Caves, Ravines).
 
-- A ravine is 85 to 127 blocks long, usually under 15 blocks wide, and up to 62 blocks deep. It starts at a level from 74 to 136. Status: template [CV].
+- A ravine is 85 to 127 blocks long, usually under 15 blocks wide, and up to 62 blocks deep. It starts at a level from 10 to 72. Status: template [CV].
 - A cave tunnel is 85 to 112 blocks long, 2 to 38 blocks wide and 1 to 36 blocks high. Status: template [CV].
 - One cave in four has a main room. A main room is about 1 to 14 blocks high and 5 to 15 blocks across. Status: template [CV].
-- Carved caves lie between levels 8 and 244, and are more likely between 8 and 111. Status: template [CV].
+- Carved caves lie between levels 8 and 180, and are more likely between 8 and 47. Status: template [CV].
 - Besides the carved caves and ravines, the reference game makes three kinds of cave from noise [CV]: large open caverns, long winding tunnels, and very thin winding tunnels. Status: template. Their sizes were not found.
+- The MVP has large open caverns and long thin winding caves besides the carved tunnels, rooms and ravines (`specification/WORLD.md`, Caves). Status: operator.
 
 Open numbers, not yet decided:
 - How often caves and ravines occur: not found [CV].
-- Whether the MVP has the three noise-made cave kinds, and their sizes.
+- The sizes of the large open caverns and the long thin winding caves.

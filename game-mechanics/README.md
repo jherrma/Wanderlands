@@ -85,7 +85,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Caves and ravines (heading) | [WORLD.md](WORLD.md) | Sizes and levels of ravines, cave tunnels and main rooms; the noise-made cave kinds. |
 | Climate values (temperature, humidity, continentalness, erosion, weirdness, depth, downfall) | [BIOMES.md](BIOMES.md) | The values that place biomes, and each biome's temperature and downfall. |
 | Charcoal | [FURNACE.md](FURNACE.md) | One log smelts into one charcoal; charcoal as fuel. |
-| Chunks (heading) | [WORLD.md](WORLD.md) | A chunk is 16 by 16 blocks, full world height. |
+| Chunks (heading) | [WORLD.md](WORLD.md) | A chunk is 16 by 16 blocks, the full world height of 256 blocks. |
 | Collision height | [BLOCKS.md](BLOCKS.md) | Fence, fence gate and bed collision heights. |
 | Conventions and status words (title) | [CONVENTIONS.md](CONVENTIONS.md) | Powers of two and the status legend. |
 | Convention: powers of two (heading) | [CONVENTIONS.md](CONVENTIONS.md) | Sizes, counts and limits are powers of two where the game allows it. |
@@ -148,7 +148,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Lava: where it is found (heading) | [FLUIDS.md](FLUIDS.md) | Where the reference game puts lava; which places the MVP uses is open. |
 | Lava and fire | [FIRE.md](FIRE.md) | Where lava can start a fire (Fire: starting). |
 | Leaf decay, sapling growth | [MISC.md](MISC.md) | Open: decay, growth time, sapling and stick chances. |
-| Level rule | [WORLD.md](WORLD.md) | This world's level is the reference game's level plus 64; every reference level in `game-mechanics/` is converted by it. |
+| Level rule | [WORLD.md](WORLD.md) | This world's levels are the reference game's levels from before its world grew taller, bedrock at level 0 in both. |
 | Light (heading) | [LIGHT.md](LIGHT.md) | Light levels 0 to 15; shown light is the higher of sky light and block light. |
 | Light sources (heading) | [LIGHT.md](LIGHT.md) | Torch 14, burning furnace 13, lava 15, fire 15; block light drops 1 per block; reach is the light level minus 1 (torch: 13 blocks). |
 | Light level for hostile creatures | [CREATURES.md](CREATURES.md), [LIGHT.md](LIGHT.md) | Hostile creatures appear only at sky light 7 or less and block light 0. |
@@ -157,7 +157,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Movement speeds | [PLAYER.md](PLAYER.md) | Walking, running, ducking and flying speeds. |
 | Movement in lava | [FLUIDS.md](FLUIDS.md) | Speed in lava, no running. |
 | Obsidian (heading) | [OBSIDIAN.md](OBSIDIAN.md) | Hardness, blast resistance, light, mining, flammability. |
-| Obsidian: forming (heading) | [OBSIDIAN.md](OBSIDIAN.md) | Flowing water on still lava makes obsidian; obsidian in the world is open. |
+| Obsidian: forming (heading) | [OBSIDIAN.md](OBSIDIAN.md) | Flowing water on still lava makes obsidian; world generation places none. |
 | Neighbouring biomes (heading) | [BIOMES.md](BIOMES.md) | No neighbour rule in the MVP; mushroom islands border deep ocean. |
 | Ore (heading) | [WORLD.md](WORLD.md) | Levels and largest vein of each ore; vein size, tries per chunk and spread; pockets of dirt, gravel and other stone. |
 | Other damage rules: open (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Sweep, knockback, short protection, armour, damage reduction, damage types and creature rules: all open. |
@@ -174,10 +174,10 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Recipes: planks (heading) | [RECIPES.md](RECIPES.md) | Planks from logs. |
 | Save file (heading) | [SAVING.md](SAVING.md) | One `.wlworld` file per save, a tar container with entries compressed one by one with zstd and an index as its last entry; metadata first, the player's chunk second; integrity checks and recovery. |
 | Save locations (heading) | [SAVING.md](SAVING.md) | The data folder per platform (Linux: `$XDG_DATA_HOME/wanderlands`, else `~/.local/share/wanderlands`; macOS: `~/Library/Application Support/Wanderlands`; Windows: `%LOCALAPPDATA%\Wanderlands`), holding the settings and key bindings at its top level beside `worlds/`; debug builds' `dev-data/` beside the executable, a debug build's setting to use the release folder instead; the web build's browser storage with export, import and a warning; the override `WANDERLANDS_DATA_DIR` or a command-line flag; world ids of 8 characters from `a`-`z`, `A`-`Z`, `0`-`9`; the dedicated server follows the same rules; an unwritable folder shows a red error text in the pause menu. |
-| Save versions (heading) | [SAVING.md](SAVING.md) | Every save records `last_saved_with` and `save_format`; how far back a newer game opens older formats is open. |
+| Save versions (heading) | [SAVING.md](SAVING.md) | Every save records `last_saved_with` and `save_format`, in semantic versioning; how far back a newer game opens older formats is open. |
 | Saving (heading) | [SAVING.md](SAVING.md) | Auto-save interval. |
-| Reference heights (heading) | [WORLD.md](WORLD.md) | The level rule (this world's level is the reference game's plus 64), the reference height limits that do not apply, bedrock layers and deep lava. |
-| Sea level | [WORLD.md](WORLD.md), [BIOMES.md](BIOMES.md), [FLUIDS.md](FLUIDS.md) | Level 126, the reference game's sea level 62 by the level rule. |
+| Reference heights (heading) | [WORLD.md](WORLD.md) | The level rule (this world's levels are the reference game's levels from before its world grew taller), the reference height limits that do not apply, bedrock layers and deep lava. |
+| Sea level | [WORLD.md](WORLD.md), [BIOMES.md](BIOMES.md), [FLUIDS.md](FLUIDS.md) | Level 62. |
 | Sharpness (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | A level-based flat bonus on the weapon, added after the critical multiplier; values per level open. |
 | Sky light and time of day (heading) | [LIGHT.md](LIGHT.md) | Sky light 15 by day and 4 at midnight; day length and times of day; moonlight (open). |
 | Simulation distance (heading) | [WORLD.md](WORLD.md) | Simulation and view distances the player can choose. |
@@ -198,7 +198,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Wear (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Hoe uses by material; open: uses of the other tools and the swords. |
 | Wolf | [CREATURES.md](CREATURES.md) | Health wild and tamed, size, bite (open). |
 | Workbench | [RECIPES.md](RECIPES.md) | Recipe; 3 by 3 grid. |
-| World height (heading) | [WORLD.md](WORLD.md) | Lowest level 0 (bedrock), highest level 511; surface at 64, sea level at 126; land up to level 256 on the highest mountains. |
+| World height (heading) | [WORLD.md](WORLD.md) | 256 blocks tall: lowest level 0 (bedrock), highest level 255; surface at 64, sea level at 62; land up to level 192 on the highest mountains. |
 | World names (heading) | [MISC.md](MISC.md) | Default name: 8 random characters. |
 | Fluids: water and lava (title) | [FLUIDS.md](FLUIDS.md) | Water and lava. |
 | Tools and weapons (title) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Hit damage, damage formula, sharpness, attack cooldown and wear. |
