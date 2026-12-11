@@ -3,9 +3,6 @@
 .cursor/
 plan/
 
-# Data folder of debug builds: saves and packs made while developing (game-mechanics/SAVING.md, Save locations)
-/dev-data/
-
 # Build output
 target/
 dist/
