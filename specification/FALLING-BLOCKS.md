@@ -47,6 +47,7 @@ This file states which blocks fall, when they fall, how they land and stack, and
 
 - Falling blocks behave the same in survival and in creative mode (`GAME-MODES.md`).
 - A block that is falling when the world is saved is never lost or doubled: after the world is loaded it goes on falling or has landed where it would have landed (`WORLD.md`).
+- A falling block saved between two places is stored at the next whole block up from where it is. Saved at 3.54 above the floor, it is stored at 4, and after the world is loaded it is at 4 and goes on falling from there, since nothing holds it up (`WORLD.md`).
 - The same blocks and the same changes give the same result on every platform (`PLATFORMS.md`).
 
 ## Open questions
