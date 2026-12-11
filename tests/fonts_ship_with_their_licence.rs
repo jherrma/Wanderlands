@@ -16,6 +16,12 @@ const FONT_EXTENSIONS: [&str; 6] = ["ttf", "otf", "ttc", "otc", "woff", "woff2"]
 /// compressed: the game cannot load them and `family_names` cannot read them.
 const LOADED_FONT_EXTENSIONS: [&str; 4] = ["ttf", "otf", "ttc", "otc"];
 
+/// Whether the Latin set check reads the font at `path`: only the kinds the
+/// game loads, not the compressed ones.
+fn latin_check_reads(path: &Path) -> bool {
+    has_extension(path, &LOADED_FONT_EXTENSIONS)
+}
+
 /// Whether `path` has one of `extensions`, in any case.
 fn has_extension(path: &Path, extensions: &[&str]) -> bool {
     path.extension()
@@ -197,7 +203,7 @@ fn not_the_latin_set(path: &Path, bytes: &[u8]) -> Option<String> {
 fn only_the_latin_set_is_added() {
     let fonts: Vec<_> = fonts()
         .into_iter()
-        .filter(|font| has_extension(font, &LOADED_FONT_EXTENSIONS))
+        .filter(|font| latin_check_reads(font))
         .collect();
     assert!(!fonts.is_empty(), "the interface font is in assets/fonts");
     for font in fonts {
@@ -230,12 +236,29 @@ fn utf16(text: &[u8]) -> Vec<u8> {
     text.iter().flat_map(|&byte| [0, byte]).collect()
 }
 
+/// A shipped single font (a TTF or OTF file that is not a collection) and its
+/// bytes, whatever order the directory lists the fonts in and whatever other
+/// kinds ship beside it.
+fn single_font() -> (PathBuf, Vec<u8>) {
+    let mut singles: Vec<_> = fonts()
+        .into_iter()
+        .filter(|font| has_extension(font, &["ttf", "otf"]))
+        .map(|font| {
+            let bytes = fs::read(&font).unwrap_or_default();
+            (font, bytes)
+        })
+        .filter(|(_, bytes)| !bytes.starts_with(b"ttcf"))
+        .collect();
+    singles.sort();
+    assert!(!singles.is_empty(), "a single TTF or OTF font is shipped");
+    singles.swap_remove(0)
+}
+
 #[test]
 fn a_font_of_another_set_under_the_latin_file_name_is_found_out() {
     // The shipped font, made to call itself Ark's simplified Chinese build
     // (`zh_cn`, as long as `latin`), and kept under the Latin file name.
-    let font = fonts().into_iter().next().unwrap_or_default();
-    let shipped = fs::read(&font).unwrap_or_default();
+    let (font, shipped) = single_font();
     let other_set = replaced(
         &replaced(&shipped, b"latin", b"zh_cn"),
         &utf16(b"latin"),
@@ -274,8 +297,7 @@ fn collection_of(font: &[u8]) -> Vec<u8> {
 
 #[test]
 fn a_latin_font_in_a_collection_passes_as_the_latin_set() {
-    let font = fonts().into_iter().next().unwrap_or_default();
-    let shipped = fs::read(&font).unwrap_or_default();
+    let (font, shipped) = single_font();
     let collection = collection_of(&shipped);
     assert_eq!(
         family_names(&collection),
@@ -293,8 +315,7 @@ fn a_latin_font_in_a_collection_passes_as_the_latin_set() {
 
 #[test]
 fn a_font_of_another_set_in_a_collection_is_found_out() {
-    let font = fonts().into_iter().next().unwrap_or_default();
-    let shipped = fs::read(&font).unwrap_or_default();
+    let (font, shipped) = single_font();
     let other_set = replaced(
         &replaced(&collection_of(&shipped), b"latin", b"zh_cn"),
         &utf16(b"latin"),
@@ -313,6 +334,18 @@ fn a_font_of_another_set_in_a_collection_is_found_out() {
         "{} holding another set is found out and the failure names the file, got {found:?}",
         path.display()
     );
+}
+
+#[test]
+fn the_latin_check_reads_the_kinds_the_game_loads_and_not_the_compressed_ones() {
+    for kind in ["ttf", "otf", "ttc", "otc", "TTF"] {
+        let path = PathBuf::from(format!("ark-pixel-12px-proportional-latin.{kind}"));
+        assert!(latin_check_reads(&path), "{} is read", path.display());
+    }
+    for kind in ["woff", "woff2", "WOFF2"] {
+        let path = PathBuf::from(format!("ark-pixel-12px-proportional-latin.{kind}"));
+        assert!(!latin_check_reads(&path), "{} is not read", path.display());
+    }
 }
 
 fn root() -> PathBuf {
