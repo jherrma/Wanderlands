@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Shows what has been implemented and what is in progress, read live from
+# GitHub. Nothing is stored in the repository, so nothing goes stale.
+#
+#   scripts/progress
+#
+# Needs the GitHub CLI (gh) and a login with read access to the repository.
+set -euo pipefail
+
+repo="$(gh repo view --json nameWithOwner --jq .nameWithOwner)"
+
+echo "== In progress (assigned, status in progress)"
+gh issue list --repo "$repo" --state open --limit 500 \
+  --json number,title,assignees \
+  --jq '.[] | select(.assignees | length > 0) | "#\(.number)\t\([.assignees[].login] | join(","))\t\(.title)"'
+
+echo
+echo "== Open issues: count"
+gh issue list --repo "$repo" --state open --limit 1000 --json number --jq 'length'
+
+echo
+echo "== Implemented: merged pull requests (newest first)"
+gh pr list --repo "$repo" --state merged --limit 30 \
+  --json number,title,mergedAt \
+  --jq '.[] | "#\(.number)\t\(.mergedAt[0:10])\t\(.title)"'
+
+echo
+echo "== Closed issues (newest first)"
+gh issue list --repo "$repo" --state closed --limit 30 \
+  --json number,title,closedAt \
+  --jq '.[] | "#\(.number)\t\(.closedAt[0:10])\t\(.title)"'
