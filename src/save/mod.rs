@@ -17,6 +17,6 @@ pub mod version;
 
 pub use chunk::{ChunkSave, GroundItem, LocalPlace, PlacedFurnace, SpreadingFluid};
 pub use file::{Damage, LoadedChunk, OpenError, OpenedWorld, SaveError, open_world, write_world};
-pub use metadata::{Metadata, WorldSettings};
+pub use metadata::{DAMAGED_DIFFICULTY_FALLBACK, Metadata, MetadataDamage, WorldSettings};
 pub use open_world::{OpenWorld, SavePlugin, SaveWorldError, Saved, WorldSaver};
 pub use version::{Feature, FormatNotice, SAVE_FORMAT, Version, game_version};

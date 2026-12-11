@@ -25,7 +25,7 @@ use serde::{Deserialize, Serialize};
 
 use super::chunk::{self, ChunkSave};
 use super::compress::{checksum, compress, decompress};
-use super::metadata::{BadMetadata, Metadata, WorldSettings};
+use super::metadata::{BadMetadata, Metadata, MetadataDamage, WorldSettings};
 use super::tar;
 use super::version::{FormatNotice, SAVE_FORMAT, format_notice, game_version};
 
@@ -158,6 +158,8 @@ pub enum Damage {
     /// The metadata's stored bytes do not match the index, though they still
     /// read as valid metadata.
     Metadata,
+    /// A setting of the metadata is damaged and was replaced.
+    Setting(MetadataDamage),
     /// A chunk the index lists is not in the file, or cannot be read at all.
     /// It is a placeholder.
     Chunk(IVec2),
@@ -251,7 +253,9 @@ pub fn open_world<R: Read + Seek>(mut input: R) -> Result<OpenedWorld<R>, OpenEr
         .ok_or(OpenError::NoMetadata)?;
     let stored = tar::read_data(&mut input, metadata_entry).map_err(OpenError::Read)?;
     let unpacked = decompress(&stored);
-    let metadata = Metadata::from_json(&unpacked.bytes).map_err(OpenError::Metadata)?;
+    let (metadata, settings_damage) =
+        Metadata::from_json(&unpacked.bytes).map_err(OpenError::Metadata)?;
+    damage.extend(settings_damage.into_iter().map(Damage::Setting));
     if listed(METADATA_ENTRY).is_some_and(|crc| crc != checksum(&stored)) {
         damage.push(Damage::Metadata);
     }
@@ -370,6 +374,7 @@ mod tests {
     use crate::modes::GameMode;
     use crate::save::chunk::LocalPlace;
     use crate::save::chunk::tests::sample_chunk;
+    use crate::save::metadata::DAMAGED_DIFFICULTY_FALLBACK;
     use crate::save::version::{Feature, Version};
     use crate::worldgen::WorldSeed;
     #[cfg(target_arch = "wasm32")]
@@ -519,6 +524,44 @@ mod tests {
         assert!(
             unavailable.contains(&Feature::ItemsOnTheGround),
             "{unavailable:?}"
+        );
+    }
+
+    // specification/WORLD.md, Saves: a save whose difficulty is damaged still
+    // opens, with the fallback level, and the damage is reported.
+    #[test]
+    fn a_save_with_a_damaged_difficulty_opens_and_reports_it() {
+        // Not the fallback level, so the fallback shows.
+        let mut hard = settings();
+        hard.difficulty = Difficulty::Hard;
+        let good = Metadata {
+            settings: hard,
+            last_saved_with: game_version(),
+            save_format: SAVE_FORMAT,
+        };
+        let json = String::from_utf8(good.to_json().unwrap_or_default()).unwrap_or_default();
+        let damaged = json.replace("\"hard\"", "\"very hard\"");
+        assert_ne!(damaged, json, "the difficulty was damaged");
+        let mut out = Vec::new();
+        let packed = compress(damaged.as_bytes()).unwrap_or_default();
+        assert!(tar::write_entry(&mut out, METADATA_ENTRY, &packed).is_ok());
+        assert!(tar::write_end(&mut out).is_ok());
+        let world = open(&out);
+        assert_eq!(
+            world.metadata().settings.difficulty,
+            DAMAGED_DIFFICULTY_FALLBACK
+        );
+        assert!(
+            world
+                .damage()
+                .contains(&Damage::Setting(MetadataDamage::Difficulty)),
+            "{:?}",
+            world.damage()
+        );
+        assert_eq!(
+            world.metadata().settings.time_of_day,
+            settings().time_of_day,
+            "the rest of the metadata reads back"
         );
     }
 

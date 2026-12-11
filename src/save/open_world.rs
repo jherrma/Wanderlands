@@ -15,6 +15,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
+use crate::day_night::DayClock;
 use crate::difficulty::Difficulty;
 use crate::modes::GameMode;
 use crate::player::movement::Body;
@@ -25,8 +26,9 @@ use super::file::{SaveError, write_world};
 use super::made_world::capture_chunk;
 use super::metadata::WorldSettings;
 
-/// What the save keeps of the world the player is in, beside its blocks and
-/// the player: who the world is and the settings it was made with.
+/// Who the world the player is in is: its id and its name. Its time of day
+/// ([`DayClock`]), difficulty ([`Difficulty`]) and game mode ([`GameMode`])
+/// are resources of their own areas, which the save reads.
 #[derive(Resource, Debug, Clone, PartialEq, Eq)]
 pub struct OpenWorld {
     /// The world's id, given when the world was made. `None` when no id
@@ -35,10 +37,6 @@ pub struct OpenWorld {
     pub id: Option<WorldId>,
     /// The world's name, display text only.
     pub name: String,
-    /// The world's difficulty.
-    pub difficulty: Difficulty,
-    /// The world's time of day, a tick of the day.
-    pub time_of_day: u32,
 }
 
 impl OpenWorld {
@@ -56,12 +54,6 @@ impl OpenWorld {
         Self {
             id: None,
             name: default_name(),
-            // Placeholders: no world has a difficulty or a time of day yet,
-            // and no spec gives a new world's starting values. The first
-            // level and the first tick of the day are kept until the new
-            // world screen and the world's clock exist.
-            difficulty: Difficulty::ALL[0],
-            time_of_day: 0,
         }
     }
 }
@@ -80,7 +72,8 @@ fn default_name() -> String {
 pub enum SaveWorldError {
     /// There is no data folder that can be written.
     NoFolder,
-    /// No world is open, or it has no id.
+    /// No world is open, it has no id, or it has no time of day or
+    /// difficulty.
     NoWorld,
     /// The world could not be put into the save format.
     Format(SaveError),
@@ -138,6 +131,8 @@ pub struct WorldSaver<'w, 's> {
     open: Option<Res<'w, OpenWorld>>,
     world: Option<Res<'w, MadeWorld>>,
     mode: Option<Res<'w, GameMode>>,
+    clock: Option<Res<'w, DayClock>>,
+    difficulty: Option<Res<'w, Difficulty>>,
     players: Query<'w, 's, &'static Body>,
 }
 
@@ -151,7 +146,12 @@ impl WorldSaver<'_, '_> {
         if !folder.can_save() {
             return Err(SaveWorldError::NoFolder);
         }
-        let (Some(open), Some(world)) = (self.open.as_deref(), self.world.as_deref()) else {
+        let (Some(open), Some(world), Some(clock), Some(difficulty)) = (
+            self.open.as_deref(),
+            self.world.as_deref(),
+            self.clock.as_deref(),
+            self.difficulty.as_deref(),
+        ) else {
             return Err(SaveWorldError::NoWorld);
         };
         let id = open.id.as_ref().ok_or(SaveWorldError::NoWorld)?;
@@ -159,8 +159,8 @@ impl WorldSaver<'_, '_> {
         let settings = WorldSettings {
             name: open.name.clone(),
             seed: world.seed(),
-            time_of_day: open.time_of_day,
-            difficulty: open.difficulty,
+            time_of_day: clock.tick(),
+            difficulty: *difficulty,
             game_mode: self.mode.as_deref().copied().unwrap_or_default(),
             // A world with no player in it keeps the chunk at the origin as
             // the player's chunk.
@@ -217,8 +217,17 @@ mod tests {
     use std::fs;
     use std::io::Cursor;
 
+    use bevy::ecs::system::RunSystemOnce;
+    use bevy::state::app::StatesPlugin;
+    use bevy::time::TimeUpdateStrategy;
+
     use super::*;
+    use crate::app_state::playing;
+    use crate::day_night::DayClockPlugin;
+    use crate::difficulty::DifficultyPlugin;
     use crate::save::file::open_world;
+    use crate::save::metadata::Metadata;
+    use crate::tick::TICK;
     use crate::worldgen::WorldSeed;
 
     fn scratch(name: &str) -> PathBuf {
@@ -267,6 +276,127 @@ mod tests {
         bad.time_of_day = u32::MAX;
         assert!(save_world_to(&file, &bad, &world).is_err());
         assert_eq!(fs::read(&file).ok(), Some(b"last good save".to_vec()));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    /// Game ticks that ran while the world moved on.
+    #[derive(Resource, Default)]
+    struct Ticks(u32);
+
+    fn count_tick(mut ticks: ResMut<Ticks>) {
+        ticks.0 += 1;
+    }
+
+    /// A test app that enters a world whose time of day is `clock` and whose
+    /// difficulty is `difficulty`, as a loader or the new world screen would
+    /// give them, with its data folder in `root`. Each update lasts one game
+    /// tick.
+    fn app_in_a_world(root: &std::path::Path, clock: DayClock, difficulty: Difficulty) -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(TICK))
+            .init_state::<AppState>()
+            .init_resource::<Ticks>()
+            .insert_resource(DataFolder::open_folder(root.to_path_buf()))
+            .insert_resource(MadeWorld::new(WorldSeed::chosen(9)))
+            .insert_resource(clock)
+            .insert_resource(difficulty)
+            .add_plugins((SavePlugin, DayClockPlugin, DifficultyPlugin))
+            .add_systems(FixedUpdate, count_tick.run_if(playing));
+        app.update();
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::InGame);
+        app.update();
+        app
+    }
+
+    fn clock_of(app: &App) -> Option<u32> {
+        app.world()
+            .get_resource::<DayClock>()
+            .map(|clock| clock.tick())
+    }
+
+    /// Saves the world of `app` and reads back the metadata of its file.
+    fn save_and_read(app: &mut App) -> Option<Metadata> {
+        let saved = app
+            .world_mut()
+            .run_system_once(|saver: WorldSaver| saver.save().ok())
+            .ok()
+            .flatten();
+        let Some(Saved::File(file)) = saved else {
+            return None;
+        };
+        let bytes = fs::read(file).ok()?;
+        open_world(Cursor::new(bytes))
+            .ok()
+            .map(|opened| opened.metadata().clone())
+    }
+
+    // specification/WORLD.md, Saves: the save keeps the world's time of day
+    // as it is when the save is made, not a fixed tick.
+    #[test]
+    fn the_save_keeps_the_time_of_day_the_world_is_at() {
+        let root = scratch("time-of-day");
+        let start = DayClock::at(12_345).unwrap_or(DayClock::NEW_WORLD);
+        let mut app = app_in_a_world(&root, start, Difficulty::Medium);
+        for _ in 0..30 {
+            app.update();
+        }
+        let now = clock_of(&app);
+        assert!(now.is_some_and(|now| now != 12_345), "the clock moved on");
+        let saved = save_and_read(&mut app).map(|m| m.settings.time_of_day);
+        assert_eq!(saved, now);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    // specification/DIFFICULTY.md and WORLD.md, Saves: a world saved with
+    // each level loads with that level.
+    #[test]
+    fn the_save_keeps_the_worlds_difficulty() {
+        for level in Difficulty::ALL {
+            let root = scratch(&format!("difficulty-{level:?}"));
+            let mut app = app_in_a_world(&root, DayClock::NEW_WORLD, level);
+            let saved = save_and_read(&mut app).map(|m| m.settings.difficulty);
+            assert_eq!(saved, Some(level));
+            let _ = fs::remove_dir_all(root);
+        }
+    }
+
+    // Issue #187: after save and load the clock goes on from the time it
+    // was saved at.
+    #[test]
+    fn a_loaded_world_goes_on_from_its_saved_time() {
+        let root = scratch("goes-on");
+        let start = DayClock::at(23_990).unwrap_or(DayClock::NEW_WORLD);
+        let mut first = app_in_a_world(&root, start, Difficulty::Hard);
+        for _ in 0..5 {
+            first.update();
+        }
+        let saved = save_and_read(&mut first);
+        let saved_at = saved.as_ref().map(|m| m.settings.time_of_day);
+        assert_eq!(saved_at, clock_of(&first), "saved exactly");
+        let loaded_clock = saved_at
+            .and_then(DayClock::at)
+            .unwrap_or(DayClock::NEW_WORLD);
+        let loaded_level = saved
+            .map(|m| m.settings.difficulty)
+            .unwrap_or(Difficulty::NOT_CHOSEN);
+        let mut second = app_in_a_world(&root, loaded_clock, loaded_level);
+        for _ in 0..30 {
+            second.update();
+        }
+        let ticks = second.world().resource::<Ticks>().0;
+        assert!(ticks > 0, "the loaded world moved on");
+        assert_eq!(
+            clock_of(&second),
+            saved_at.map(|at| (at + ticks) % 24_000),
+            "one tick of the day per game tick from the saved time, past midnight"
+        );
+        assert_eq!(
+            second.world().get_resource::<Difficulty>(),
+            Some(&Difficulty::Hard)
+        );
         let _ = fs::remove_dir_all(root);
     }
 }

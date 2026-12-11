@@ -1,6 +1,11 @@
-//! The time of day. For now only the main menu's example world has one: it
-//! follows the player's own clock (`specification/MENUS.md`, The main menu;
-//! `game-mechanics/MISC.md`, Main menu: time of day).
+//! The time of day. A world's time of day is its day clock ([`clock`]). The
+//! main menu's example world follows the player's own clock instead
+//! (`specification/MENUS.md`, The main menu; `game-mechanics/MISC.md`, Main
+//! menu: time of day).
+
+pub mod clock;
+
+pub use clock::{DayClock, DayClockPlugin, Moment};
 
 use std::time::Duration;
 
@@ -89,12 +94,14 @@ impl Default for MenuTimeOfDay {
     }
 }
 
-/// Keeps the main menu's time of day in step with the player's clock.
+/// Keeps the main menu's time of day in step with the player's clock, and
+/// runs the day clock of the world the player is in.
 pub struct DayNightPlugin;
 
 impl Plugin for DayNightPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<MenuTimeOfDay>()
+        app.add_plugins(DayClockPlugin)
+            .init_resource::<MenuTimeOfDay>()
             .add_systems(OnEnter(AppState::MainMenu), read_clock)
             .add_systems(
                 Update,

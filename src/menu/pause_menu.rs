@@ -280,6 +280,8 @@ mod tests {
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
+    use crate::day_night::DayClockPlugin;
+    use crate::difficulty::DifficultyPlugin;
     use crate::save::{OpenWorld, SavePlugin};
     use crate::tick::TICK;
     use crate::world::streaming::MadeWorld;
@@ -351,7 +353,12 @@ mod tests {
             .init_state::<AppState>()
             .insert_resource(folder)
             .insert_resource(MadeWorld::new(WorldSeed::chosen(1)))
-            .add_plugins((PauseMenuPlugin, SavePlugin))
+            .add_plugins((
+                PauseMenuPlugin,
+                SavePlugin,
+                DayClockPlugin,
+                DifficultyPlugin,
+            ))
             .add_systems(FixedUpdate, count_tick);
         app.update();
         app.world_mut()
