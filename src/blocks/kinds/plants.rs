@@ -26,6 +26,7 @@ use std::time::Duration;
 use crate::items::tools::Tool;
 
 use super::air::AIR_ID;
+use super::sapling::SAPLING_ID;
 use crate::modes::GameMode;
 
 /// The item id of wheat seeds. Item ids are open in the game spec
@@ -136,6 +137,17 @@ pub fn placing_replaces(id: &str) -> bool {
     id == AIR_ID || Plant::from_id(id).is_some_and(Plant::is_replaceable)
 }
 
+/// Whether the block `id` is a small passable plant: grass, high grass or a
+/// sapling (`game-mechanics/BLOCKS.md`, Blocks: properties, Solid or
+/// passable). Any other id, an unknown one included, is not.
+pub fn is_passable_plant(id: &str) -> bool {
+    match Plant::from_id(id) {
+        Some(plant) => !plant.is_solid(),
+        // Every sapling is a small passable plant (`Sapling::is_solid`).
+        None => id == SAPLING_ID,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
@@ -184,6 +196,18 @@ mod tests {
             assert!(is_valid_id(id), "{id} breaks the id rules of AGENTS.md");
             assert_eq!(id.split(':').next(), Some(BASE_NAMESPACE));
             assert_eq!(Plant::from_id(id), Some(plant));
+        }
+    }
+
+    #[test]
+    fn plants_and_saplings_are_passable_and_solid_blocks_are_not() {
+        // game-mechanics/BLOCKS.md, Blocks: properties: grass, high grass
+        // and the sapling are passable.
+        for id in ["wanderlands:grass", "wanderlands:high_grass", SAPLING_ID] {
+            assert!(is_passable_plant(id), "{id} is passable");
+        }
+        for id in ["wanderlands:stone", "wanderlands:sand", AIR_ID, ""] {
+            assert!(!is_passable_plant(id), "{id:?} is no passable plant");
         }
     }
 

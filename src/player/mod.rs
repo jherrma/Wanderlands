@@ -4,6 +4,7 @@
 pub mod breaking;
 pub mod cursor;
 pub mod ground;
+pub mod health;
 pub mod hitting;
 pub mod input;
 pub mod movement;
@@ -144,6 +145,7 @@ fn spawn_player<G: Ground>(mut commands: Commands, shown: Res<G>) {
         DespawnOnExit(AppState::InGame),
         Camera3d::default(),
         body,
+        health::PlayerHealth::default(),
         PreviousFeet(body.feet),
         camera_transform(&body, body.feet, 0.0),
     ));
@@ -253,6 +255,17 @@ mod tests {
         // 1.62 blocks above the feet while standing (game-mechanics/PLAYER.md,
         // Player: movement).
         assert_eq!(transform.translation, body.feet + Vec3::new(0.0, 1.62, 0.0));
+    }
+
+    #[test]
+    fn the_player_enters_the_world_with_full_health() {
+        // game-mechanics/PLAYER.md: maximum health 20 points.
+        let mut app = app_in_the_world();
+        let mut players = app
+            .world_mut()
+            .query_filtered::<&health::PlayerHealth, With<Body>>();
+        let found: Vec<_> = players.iter(app.world()).copied().collect();
+        assert_eq!(found, vec![health::PlayerHealth { points: 20 }]);
     }
 
     #[test]

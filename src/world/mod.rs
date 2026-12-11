@@ -265,6 +265,37 @@ mod tests {
     }
 
     #[test]
+    fn a_landed_block_is_a_placed_block_again_and_can_be_broken() {
+        // specification/FALLING-BLOCKS.md, How a block lands: it becomes a
+        // placed block again; Breaking falling blocks: sand drops itself.
+        let world = ShownWorld::default();
+        let top = world.world.surface;
+        let landed = IVec3::new(3, top + 1, 5);
+        let mut app = app_breaking_in(GameMode::Creative, world);
+        assert!(
+            app.world_mut()
+                .resource_mut::<ShownWorld>()
+                .put_block(landed + IVec3::new(0, 12, 0), SAND)
+        );
+        for _ in 0..40 {
+            app.update();
+        }
+        assert_eq!(shown(&app).block_id(landed), Some(SAND), "it landed");
+        app.world_mut()
+            .resource_mut::<Messages<BlockBroken>>()
+            .clear();
+        hold_break_on(&mut app, landed);
+        let broken: Vec<BlockBroken> = app
+            .world_mut()
+            .resource_mut::<Messages<BlockBroken>>()
+            .drain()
+            .collect();
+        assert_eq!(shown(&app).block_id(landed), None, "broken");
+        assert_eq!(broken.len(), 1, "one block broke");
+        assert_eq!(broken[0].drop, Some((SAND, 1)), "sand drops itself");
+    }
+
+    #[test]
     fn a_falling_block_cannot_be_broken() {
         // specification/FALLING-BLOCKS.md, Breaking falling blocks. In
         // creative mode a block breaks at once, so a falling block that could

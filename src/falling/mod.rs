@@ -5,9 +5,13 @@
 //! break it. It falls at the speed of `game-mechanics/FALLING-BLOCKS.md`,
 //! Fall speed, and becomes a placed block again where it lands.
 //!
+//! A falling block that lands on the player hurts the player (`hurt`).
+//!
 //! The falling area does not know which world it works in: the world area
 //! implements [`FallingWorld`] for the world it shows and adds
 //! [`FallingPlugin`] for it.
+
+pub mod hurt;
 
 use std::collections::BTreeSet;
 use std::marker::PhantomData;
@@ -16,9 +20,9 @@ use bevy::ecs::component::Mutable;
 use bevy::prelude::*;
 
 use crate::app_state::{AppState, playing};
-use crate::blocks::breaking::WATER_ID;
+use crate::blocks::breaking::{WATER_ID, drop};
 use crate::blocks::def::falls;
-use crate::blocks::kinds::plants::placing_replaces;
+use crate::blocks::kinds::plants::{is_passable_plant, placing_replaces};
 
 /// Gravity on a falling block, in blocks per tick squared
 /// (`game-mechanics/FALLING-BLOCKS.md`, Fall speed).
@@ -61,6 +65,8 @@ pub struct FallingBlock {
     pub id: String,
     /// The column it falls in: x and z of its place.
     pub column: IVec2,
+    /// The level it started to fall from.
+    pub from: i32,
     /// The level of its bottom face now.
     pub bottom: f32,
     /// The level of its bottom face one tick ago, for drawing between ticks.
@@ -77,6 +83,7 @@ impl FallingBlock {
             serial,
             id: id.to_owned(),
             column: IVec2::new(pos.x, pos.z),
+            from: pos.y,
             bottom,
             previous: bottom,
             speed: 0.0,
@@ -165,72 +172,140 @@ impl FallingBlocks {
     }
 }
 
+/// How the fall of one block ended.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Ending {
+    /// It landed at `place` and is a placed block again, `fallen` places
+    /// below the place it started from.
+    Landed {
+        place: IVec3,
+        id: String,
+        fallen: u32,
+    },
+    /// The first block it could not pass was passable, such as a sapling:
+    /// it did not land but broke at `place`, leaving `drop` as an item
+    /// (`specification/FALLING-BLOCKS.md`, How a block lands).
+    Broke {
+        place: IVec3,
+        id: String,
+        drop: Option<(&'static str, u32)>,
+    },
+}
+
+/// The fall of one block ended. Written once for each falling block that
+/// landed or broke, so that other areas can act on it.
+#[derive(Message, Debug, Clone, PartialEq)]
+pub struct FallEnded(pub Ending);
+
+/// What a tick of falling did.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Ticked {
+    /// Whether the world's blocks changed.
+    pub changed: bool,
+    /// The falls that ended, in the order they ended.
+    pub endings: Vec<Ending>,
+}
+
 /// Moves `block` one tick down. When it reaches a place it cannot pass, it
 /// lands in the free place above and becomes a placed block again. Returns
-/// whether it landed.
-fn advance(world: &mut (impl FallingWorld + ?Sized), block: &mut FallingBlock) -> bool {
+/// how its fall ended, if it did.
+fn advance(world: &mut (impl FallingWorld + ?Sized), block: &mut FallingBlock) -> Option<Ending> {
     let from = block.bottom.floor() as i32;
     block.step();
     let to = block.bottom.floor() as i32;
     for level in (to..=from).rev() {
         if !lets_fall(world, block.place(level)) {
-            land(world, block, level + 1);
-            return true;
+            return Some(land(world, block, level + 1));
         }
+        pass(world, block.place(level));
     }
-    false
+    None
 }
 
-/// Puts `block` back in the grid at `level` of its column, removing the
-/// water or replaceable block that was there.
-fn land(world: &mut (impl FallingWorld + ?Sized), block: &FallingBlock, level: i32) {
+/// A falling block passes the place `pos`, which lets it fall: a
+/// replaceable block there is removed, water stays.
+fn pass(world: &mut (impl FallingWorld + ?Sized), pos: IVec3) {
+    if world.block_id(pos).is_some_and(|id| id != WATER_ID) {
+        world.remove_block(pos);
+    }
+}
+
+/// Ends the fall of `block` at `level` of its column, the free place above
+/// the first block it cannot pass. If that block is passable, such as a
+/// sapling, the falling block breaks into its drop and the sapling stays.
+/// Otherwise it is put back in the grid there, removing the water or
+/// replaceable block that was there.
+fn land(world: &mut (impl FallingWorld + ?Sized), block: &FallingBlock, level: i32) -> Ending {
     let place = block.place(level);
+    let below = world.block_id(block.place(level - 1));
+    if below.is_some_and(|id| is_passable_plant(&id)) {
+        // As if the player had broken it by hand (`BLOCKS.md`).
+        return Ending::Broke {
+            place,
+            id: block.id.clone(),
+            drop: drop(&block.id, None),
+        };
+    }
     if world.block_id(place).is_some() {
         world.remove_block(place);
     }
     if !world.put_block(place, &block.id) {
         warn!("a falling {} could not land at {place}", block.id);
     }
+    Ending::Landed {
+        place,
+        id: block.id.clone(),
+        fallen: u32::try_from(block.from - level).unwrap_or(0),
+    }
 }
 
 /// One tick of falling in `world`: blocks at or next to a changed place
 /// start to fall, with every falling block resting on them, then every
 /// falling block moves, the lowest first, and those that reach a block they
-/// cannot pass land. Returns whether the world's blocks changed.
-pub fn tick(world: &mut (impl FallingWorld + ?Sized), falling: &mut FallingBlocks) -> bool {
-    let mut changed = falling.start(world);
+/// cannot pass land or break.
+pub fn tick(world: &mut (impl FallingWorld + ?Sized), falling: &mut FallingBlocks) -> Ticked {
+    let mut ticked = Ticked {
+        changed: falling.start(world),
+        endings: Vec::new(),
+    };
     // The lowest first, so a block of a column lands on the one below it.
     falling
         .blocks
         .sort_by(|a, b| a.bottom.total_cmp(&b.bottom).then(a.serial.cmp(&b.serial)));
     let mut still = Vec::with_capacity(falling.blocks.len());
     for mut block in std::mem::take(&mut falling.blocks) {
-        if advance(world, &mut block) {
-            changed = true;
-        } else {
-            still.push(block);
+        match advance(world, &mut block) {
+            Some(ending) => {
+                ticked.changed = true;
+                ticked.endings.push(ending);
+            }
+            None => still.push(block),
         }
     }
     falling.blocks = still;
-    changed
+    ticked
 }
 
 /// Lands every falling block at once where it would have landed, so none is
 /// lost when the player leaves the world (`specification/FALLING-BLOCKS.md`,
-/// Rules). Returns whether the world's blocks changed.
-pub fn settle_all(world: &mut (impl FallingWorld + ?Sized), falling: &mut FallingBlocks) -> bool {
+/// Rules).
+pub fn settle_all(world: &mut (impl FallingWorld + ?Sized), falling: &mut FallingBlocks) -> Ticked {
     falling
         .blocks
         .sort_by(|a, b| a.bottom.total_cmp(&b.bottom).then(a.serial.cmp(&b.serial)));
-    let landing = !falling.blocks.is_empty();
+    let mut ticked = Ticked {
+        changed: !falling.blocks.is_empty(),
+        endings: Vec::new(),
+    };
     for block in std::mem::take(&mut falling.blocks) {
         let mut level = block.bottom.floor() as i32;
         while lets_fall(world, block.place(level)) {
+            pass(world, block.place(level));
             level -= 1;
         }
-        land(world, &block, level + 1);
+        ticked.endings.push(land(world, &block, level + 1));
     }
-    landing
+    ticked
 }
 
 /// Falling blocks in the world `W`. The world area adds it for the world it
@@ -246,7 +321,11 @@ impl<W> Default for FallingPlugin<W> {
 impl<W: FallingWorld + Resource<Mutability = Mutable>> Plugin for FallingPlugin<W> {
     fn build(&self, app: &mut App) {
         app.init_resource::<FallingBlocks>()
-            .add_systems(FixedUpdate, fall::<W>.run_if(playing))
+            .add_message::<FallEnded>()
+            .add_systems(
+                FixedUpdate,
+                (fall::<W>, hurt::hurt_player::<W>).chain().run_if(playing),
+            )
             .add_systems(OnExit(AppState::InGame), settle::<W>);
     }
 }
@@ -256,27 +335,33 @@ impl<W: FallingWorld + Resource<Mutability = Mutable>> Plugin for FallingPlugin<
 fn fall<W: FallingWorld + Resource<Mutability = Mutable>>(
     mut world: ResMut<W>,
     mut falling: ResMut<FallingBlocks>,
+    mut ended: MessageWriter<FallEnded>,
 ) {
     if !world.has_changed() && falling.blocks.is_empty() {
         return;
     }
-    if tick(world.bypass_change_detection(), &mut falling) {
+    let ticked = tick(world.bypass_change_detection(), &mut falling);
+    if ticked.changed {
         world.set_changed();
     }
+    ended.write_batch(ticked.endings.into_iter().map(FallEnded));
 }
 
 /// Lands every falling block when the player leaves the world.
 fn settle<W: FallingWorld + Resource<Mutability = Mutable>>(
     mut world: ResMut<W>,
     mut falling: ResMut<FallingBlocks>,
+    mut ended: MessageWriter<FallEnded>,
 ) {
-    if settle_all(world.bypass_change_detection(), &mut falling) {
+    let ticked = settle_all(world.bypass_change_detection(), &mut falling);
+    if ticked.changed {
         world.set_changed();
     }
+    ended.write_batch(ticked.endings.into_iter().map(FallEnded));
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::collections::HashMap;
 
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
@@ -289,11 +374,13 @@ mod tests {
     const GRAVEL: &str = "wanderlands:gravel";
     const STONE: &str = "wanderlands:stone";
     const DIRT: &str = "wanderlands:dirt";
+    const GRASS: &str = "wanderlands:grass";
+    const SAPLING: &str = "wanderlands:sapling";
 
     /// A world of a few blocks for the tests: levels 0 to 511, every place
     /// never set is air.
-    #[derive(Debug, Default)]
-    struct TestWorld {
+    #[derive(Resource, Debug, Default)]
+    pub(crate) struct TestWorld {
         blocks: HashMap<IVec3, String>,
         changed: BTreeSet<(i32, i32, i32)>,
     }
@@ -301,7 +388,7 @@ mod tests {
     impl TestWorld {
         /// A world as world generation leaves it: these blocks, and no place
         /// changed yet.
-        fn made(blocks: &[(IVec3, &str)]) -> Self {
+        pub(crate) fn made(blocks: &[(IVec3, &str)]) -> Self {
             let blocks = blocks
                 .iter()
                 .map(|&(pos, id)| (pos, id.to_owned()))
@@ -312,7 +399,7 @@ mod tests {
             }
         }
 
-        fn at(&self, pos: IVec3) -> Option<&str> {
+        pub(crate) fn at(&self, pos: IVec3) -> Option<&str> {
             self.blocks.get(&pos).map(String::as_str)
         }
 
@@ -366,7 +453,7 @@ mod tests {
 
     /// Ground: stone from level 0 up to and including `top` in a 3 by 3
     /// square of columns round (0, 0).
-    fn ground(top: i32) -> Vec<(IVec3, &'static str)> {
+    pub(crate) fn ground(top: i32) -> Vec<(IVec3, &'static str)> {
         let mut blocks = Vec::new();
         for x in -1..=1 {
             for z in -1..=1 {
@@ -616,6 +703,132 @@ mod tests {
         assert_eq!(
             world.column(0, 0, 4, 6),
             vec![Some(GRAVEL), Some(SAND), None]
+        );
+    }
+
+    /// Drops `id` from `high` in column (0, 0) of a world of `blocks`, by
+    /// placing it there, and runs until it rests. Returns every ending.
+    fn drop_onto(blocks: &[(IVec3, &str)], id: &str, high: i32) -> (TestWorld, Vec<Ending>) {
+        let mut world = TestWorld::made(blocks);
+        let mut falling = FallingBlocks::default();
+        assert!(world.put_block(IVec3::new(0, high, 0), id));
+        let mut endings = Vec::new();
+        for _ in 0..400 {
+            endings.extend(tick(&mut world, &mut falling).endings);
+            if falling.blocks.is_empty() && !world.has_changed() {
+                break;
+            }
+        }
+        (world, endings)
+    }
+
+    #[test]
+    fn sand_dropped_down_a_shaft_lands_and_is_an_ordinary_sand_block() {
+        // Issue #259, acceptance: it lands on the first solid block and is a
+        // placed block again (specification/FALLING-BLOCKS.md, How a block
+        // lands).
+        let (mut world, endings) = drop_onto(&ground(3), SAND, 30);
+        let place = IVec3::new(0, 4, 0);
+        assert_eq!(world.at(place), Some(SAND));
+        assert!(
+            matches!(&endings[..], [Ending::Landed { place: p, .. }] if *p == place),
+            "one landing, where it lies: {endings:?}"
+        );
+        let mut falling = FallingBlocks::default();
+        run_to_rest(&mut world, &mut falling, 50);
+        assert_eq!(world.at(place), Some(SAND), "it stays put once landed");
+    }
+
+    #[test]
+    fn gravel_lands_on_sand_and_sand_on_gravel() {
+        // specification/FALLING-BLOCKS.md, How a block lands: stacking.
+        let mut blocks = ground(3);
+        blocks.push((IVec3::new(0, 4, 0), SAND));
+        let (world, _) = drop_onto(&blocks, GRAVEL, 20);
+        assert_eq!(world.at(IVec3::new(0, 5, 0)), Some(GRAVEL), "on sand");
+        let mut blocks = ground(3);
+        blocks.push((IVec3::new(0, 4, 0), GRAVEL));
+        let (world, _) = drop_onto(&blocks, SAND, 20);
+        assert_eq!(world.at(IVec3::new(0, 5, 0)), Some(SAND), "on gravel");
+    }
+
+    #[test]
+    fn sand_falling_through_grass_removes_the_grass() {
+        // specification/FALLING-BLOCKS.md, How a block lands: it passes
+        // through replaceable blocks and removes them.
+        let mut blocks = ground(3);
+        blocks.push((IVec3::new(0, 4, 0), GRASS));
+        blocks.push((IVec3::new(0, 9, 0), GRASS));
+        let (world, _) = drop_onto(&blocks, SAND, 20);
+        assert_eq!(world.at(IVec3::new(0, 4, 0)), Some(SAND), "in its place");
+        assert_eq!(world.at(IVec3::new(0, 9, 0)), None, "passed and removed");
+        assert_eq!(world.count(GRASS), 0);
+    }
+
+    #[test]
+    fn sand_falling_onto_a_sapling_breaks_into_its_drop_and_the_sapling_stays() {
+        // specification/FALLING-BLOCKS.md, How a block lands: it does not
+        // land but leaves its drop, as if the player had broken it.
+        let mut blocks = ground(3);
+        let sapling = IVec3::new(0, 4, 0);
+        blocks.push((sapling, SAPLING));
+        let (world, endings) = drop_onto(&blocks, SAND, 20);
+        assert_eq!(world.at(sapling), Some(SAPLING), "the sapling stays");
+        assert_eq!(world.count(SAND), 0, "no sand block anywhere");
+        assert_eq!(
+            endings,
+            vec![Ending::Broke {
+                place: sapling + IVec3::Y,
+                id: SAND.to_owned(),
+                drop: drop(SAND, None),
+            }],
+            "it broke above the sapling into the drop breaking gives"
+        );
+        assert_eq!(drop(SAND, None), Some((SAND, 1)), "sand drops itself");
+    }
+
+    #[test]
+    fn gravel_dropped_into_a_lake_rests_on_its_floor_in_place_of_the_water() {
+        // specification/FALLING-BLOCKS.md, Falling into water.
+        let mut blocks = ground(3);
+        for y in 4..=8 {
+            blocks.push((IVec3::new(0, y, 0), WATER_ID));
+        }
+        let (world, _) = drop_onto(&blocks, GRAVEL, 20);
+        assert_eq!(world.at(IVec3::new(0, 4, 0)), Some(GRAVEL), "on the floor");
+        assert_eq!(
+            world.column(0, 0, 5, 8),
+            vec![Some(WATER_ID); 4],
+            "the water above stays"
+        );
+        assert_eq!(world.count(WATER_ID), 4, "no water in its place");
+    }
+
+    #[test]
+    fn a_landing_tells_how_many_places_the_block_fell() {
+        let (_, endings) = drop_onto(&ground(3), SAND, 30);
+        assert!(
+            matches!(&endings[..], [Ending::Landed { fallen: 26, .. }]),
+            "from level 30 to level 4: {endings:?}"
+        );
+    }
+
+    #[test]
+    fn a_block_settled_when_the_player_leaves_over_a_sapling_breaks_too() {
+        let mut blocks = ground(3);
+        blocks.push((IVec3::new(0, 4, 0), SAPLING));
+        blocks.push((IVec3::new(0, 50, 0), SAND));
+        let mut world = TestWorld::made(&blocks);
+        let mut falling = FallingBlocks::default();
+        assert!(world.put_block(IVec3::new(0, 49, 0), STONE));
+        assert!(world.remove_block(IVec3::new(0, 49, 0)));
+        tick(&mut world, &mut falling);
+        let ticked = settle_all(&mut world, &mut falling);
+        assert_eq!(world.count(SAND), 0);
+        assert!(
+            matches!(&ticked.endings[..], [Ending::Broke { .. }]),
+            "{:?}",
+            ticked.endings
         );
     }
 }
