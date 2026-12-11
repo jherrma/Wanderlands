@@ -178,7 +178,7 @@ Open questions:
 
 ## Blocks: log orientation
 
-`specification/BLOCKS.md` (Trees, Log orientation), `specification/PLAYER.md` (Breaking and placing blocks). Status of this section: open, awaiting the operator's confirmation.
+`specification/BLOCKS.md` (Trees, Log orientation), `specification/PLAYER.md` (Breaking and placing blocks). Status of this section: operator.
 
 - A log has one of three orientations: upright (along y), along x or along z.
 - Faces: the two faces of the log that face along its orientation show the rings (the log's top texture); the other four faces show the bark (the log's side texture), with the bark running along the orientation. An upright log shows rings on its top and bottom and bark on its four upright faces.

@@ -71,7 +71,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Blocks: ids and states (heading) | [BLOCKS.md](BLOCKS.md) | Table of block ids and states; item states. |
 | Blocks: properties (heading) | [BLOCKS.md](BLOCKS.md) | Every MVP block kind: breakable, placeable, solid or passable, shape, transparent, replaceable, usable, holds items, light and origin. |
 | Blocks: drops and tools (heading) | [BLOCKS.md](BLOCKS.md) | Every MVP block kind: its drop, the tool it needs to drop anything, the faster tool class, hardness and time by hand. |
-| Blocks: log orientation (heading) | [BLOCKS.md](BLOCKS.md) | The three orientations of a log, which faces show rings and bark, and the placing rule; open. |
+| Blocks: log orientation (heading) | [BLOCKS.md](BLOCKS.md) | The three orientations of a log, which faces show rings and bark, and the placing rule. |
 | Blocks: shapes (heading) | [BLOCKS.md](BLOCKS.md) | Block size, fence, fence gate and bed collision and model sizes. |
 | Bonemeal | [RECIPES.md](RECIPES.md) | One bone gives one bonemeal. |
 | Bread, dough | [RECIPES.md](RECIPES.md), [FURNACE.md](FURNACE.md), [FOOD.md](FOOD.md) | Dough recipe, baking dough into bread, hunger points of bread. |
@@ -171,7 +171,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Recipes: grids (heading) | [RECIPES.md](RECIPES.md) | Inventory and workbench grid sizes and placement rules; grid items with no room are dropped. |
 | Recipes: grids and counts (heading) | [RECIPES.md](RECIPES.md) | Table of every crafting recipe, tool materials. |
 | Recipes: planks (heading) | [RECIPES.md](RECIPES.md) | Planks from logs. |
-| Save file (heading) | [SAVING.md](SAVING.md) | One `.wlworld` file per save, a tar container with entries compressed one by one with zstd and an index (how the index is kept: open); metadata first, the player's chunk second; integrity checks and recovery. |
+| Save file (heading) | [SAVING.md](SAVING.md) | One `.wlworld` file per save, a tar container with entries compressed one by one with zstd and an index as its first entry; then metadata, then the player's chunk; integrity checks and recovery. |
 | Save locations (heading) | [SAVING.md](SAVING.md) | The data folder per platform (Linux: `$XDG_DATA_HOME/wanderlands`, else `~/.local/share/wanderlands`; macOS: `~/Library/Application Support/Wanderlands`; Windows: `%LOCALAPPDATA%\Wanderlands`), holding the settings and key bindings at its top level beside `worlds/`; debug builds' `dev-data/` beside the executable, a debug build's setting to use the release folder instead; the web build's browser storage with export, import and a warning; the override `WANDERLANDS_DATA_DIR` or a command-line flag; world ids of 8 characters from `a`-`z`, `A`-`Z`, `0`-`9`; the dedicated server follows the same rules; an unwritable folder shows a red error text in the pause menu. |
 | Save versions (heading) | [SAVING.md](SAVING.md) | Every save records `last_saved_with` and `save_format`; how far back a newer game opens older formats is open. |
 | Saving (heading) | [SAVING.md](SAVING.md) | Auto-save interval. |
