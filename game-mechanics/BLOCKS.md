@@ -203,7 +203,7 @@ Open questions:
 
 ## Blocks: snow
 
-`specification/BLOCKS.md` (Ground, Crafted blocks), `specification/BIOMES.md` (The MVP biomes: Mountains).
+`specification/BLOCKS.md` (Ground, Crafted blocks), `specification/BIOMES.md` (The MVP biomes, How biomes change with the world).
 
 - Snow is a layer that lies on top of a solid block. It does not change the block it lies on: snow never turns a block into another block kind, and a grass block under snow stays a grass block. Status: operator.
 - Snow has 1 to 8 layers. A layer of snow is as high as its number of layers in eighths of a block, so 8 layers are as high as a full block (2 to the power of 3). Eight layers of snow stay snow; they are not the snow block. Status: operator.
@@ -214,9 +214,8 @@ Open questions:
 - The snow block, broken with a shovel, drops 9 snowballs, so it gives back what it was made of; this follows from its recipe. Broken by hand or with another tool, it drops nothing. Status: operator.
 - Hardness: snow block 0.2, status operator; snow 0.1, status reference, to verify against the live wiki page. The snow block's times follow the rule in [Breaking times](BREAKING-TIMES.md); snow breaks instantly (see above).
 - The reference wiki's breaking times for snow do not fit its own hardness values: for example 10.5 seconds for snow by hand, and 11 seconds for the snow block by hand. Status: reference, to verify against the live wiki page. They are recorded only; they are not used.
-- Where world generation places snow: on the tops of the mountains ([Biome list](BIOMES.md)). Status: operator. From which height the tops are covered, how many layers lie there, and whether snow lies anywhere else in the MVP biomes (the conifer forest, or leaves of trees where snow lies) are open. The MVP has no weather, so snow never falls (`proposals/WEATHER.md`). Status: operator; height, layers and other places: open.
+- Where world generation places snow: where the climate says so ([Climate and snow](BIOMES.md)), that is on the tops of the mountains above their snow line at about level 120, and on high desert ground; the conifer forest is green for now. Status: operator. How many layers lie there, and whether snow lies on the leaves of trees where snow lies, are open. The MVP has no weather, so snow never falls (`proposals/WEATHER.md`). Status: operator; layers and leaves: open.
 
 Open questions:
-- From which height does world generation cover the tops of the mountains with snow? Is it one height for the whole world, or does it vary from place to place?
-- How many layers of snow does world generation place on the mountain tops: always one, or more?
-- Does world generation place snow anywhere else in the MVP biomes, for example in the conifer forest or on the leaves of trees that stand where snow lies?
+- How many layers of snow does world generation place where the climate says so: always one, or more?
+- Does world generation place snow on the leaves of trees that stand where snow lies?

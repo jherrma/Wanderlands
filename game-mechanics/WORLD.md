@@ -1,6 +1,6 @@
 # World
 
-World height, chunks, simulation and view distance, ore, and caves and ravines. Part of `game-mechanics/`: the index is [README.md](README.md), the status words are in [CONVENTIONS.md](CONVENTIONS.md). Which flowers grow where is in [FLOWERS.md](FLOWERS.md); the order of the generation steps is in [WORLD-GENERATION.md](WORLD-GENERATION.md); biomes are in [BIOMES.md](BIOMES.md).
+World height, land shape, chunks, simulation and view distance, ore, and caves and ravines. Part of `game-mechanics/`: the index is [README.md](README.md), the status words are in [CONVENTIONS.md](CONVENTIONS.md). Which flowers grow where is in [FLOWERS.md](FLOWERS.md); the order of the generation steps is in [WORLD-GENERATION.md](WORLD-GENERATION.md); biomes are in [BIOMES.md](BIOMES.md).
 
 The keys in square brackets name the source of each value; the pull request that added a value explains its key.
 
@@ -13,6 +13,13 @@ The keys in square brackets name the source of each value; the pull request that
 - The usual surface height is level 64.
 - Land rises to level 192 on the highest mountains, and to 116 to 136 on smaller mountains. Status: operator.
 - Generated like the reference game before version 1.18 (world height 256); its numbers are being researched. Status: operator.
+
+## Land shape
+
+`specification/WORLD.md` (Terrain).
+
+- The land is a 2D height map for now: each column of the world has one surface height, and the land is solid below it and open above it. Generation makes no overhangs, arches or floating land, so no cave opens to the sky under an overhang. Caves and ravines are carved out of the land afterwards and are unchanged by this ([Caves and ravines](#caves-and-ravines)). Status: operator.
+- Rivers are cut where the land's valleys are: where the peaks-and-valleys value of the terrain parameters is in its valleys, the land is cut down and water fills it, as in the reference game. Status: operator. The width and depth of rivers belong to the parameter design: open, see issue #27 ([Biome placement](BIOMES.md)).
 
 ## Reference heights
 

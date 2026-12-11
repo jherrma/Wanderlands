@@ -25,9 +25,10 @@ This file states how worlds are made, saved and loaded, which terrain features t
 
 - The world has a fixed height, from bedrock at the bottom to a highest level above which nothing can be placed. The height is data in `game-mechanics/WORLD.md` (World height).
 - The world has a sea level, the same set level everywhere. Land below it is under water, so the world has seas, lakes and coasts.
-- Rivers run through the land.
+- Rivers run through the land. They are cut where the land forms valleys, and water fills them.
 - Mountains hold water high up too, in lakes.
 - The highest land that generation makes lies well below the top of the world, so the player can build above the highest mountain.
+- The land has one surface height at each place: generation makes no overhangs, arches or floating land, so above the ground there is only open sky. Caves and ravines are carved under that surface afterwards (Caves, Ravines). The shape of the land is data in `game-mechanics/WORLD.md` (Land shape).
 - The land has plains, hills, mountains and valleys. Its surface is covered by the blocks that suit its biome, such as grass over dirt (`BLOCKS.md`).
 - Below the surface the world is mostly stone. Dirt, sand and gravel lie in pockets and layers.
 - Trees grow on suitable ground, in numbers that suit the biome.

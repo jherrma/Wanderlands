@@ -18,14 +18,14 @@ This file states what biomes are, how they are placed in the world, and what eac
 
 ## The MVP biomes
 
-The MVP has six biomes. The first release has no biome under the ground, and the ocean is its only biome of the sea. Each is described by what the player sees.
+The MVP has six biomes, the ocean among them. The first release has no biome under the ground, and the ocean is its only biome of the sea. The sandy shore of the sea is not a biome of its own. Each is described by what the player sees.
 
 - **Plains:** flat to gently rolling land. The surface is grass block over dirt, with grass (the plant) scattered over it. Trees are few and far apart: oaks and birches. High grass and flowers of several kinds, small and tall, grow in the grass, some of them only rarely. The plains are the only biome with high grass and flowers. Water lies only in lakes and at the sea.
 - **Forest:** the same ground as the plains, with many trees close together, so the sky is partly hidden by leaves. Its trees are oaks, beeches and birches, mixed. Grass grows between the trunks. Saplings can be found here.
-- **Desert:** dry land. The surface is sand over more sand, with stone below. There is no grass and there are no trees. Lakes do not form in it.
+- **Desert:** dry land. The surface is sand over more sand, with stone below. There is no grass and there are no trees. Lakes do not form in it. The desert is dry at its base, but high ground in the desert may be snowy.
 - **Ocean:** where land lies below sea level, water fills the space up to sea level over a floor of sand and gravel, with dirt in places. Where land meets the sea the shore is sand. Lakes inland follow the same look. One kind of fish lives in the sea as a creature (`MOBS.md`). The fish that the player catches with a fishing rod is an item that comes from the rod, not this creature (`ITEMS.md`).
-- **Mountains:** high, steep land. Low slopes may hold grass block and a few trees, which are pines, but the upper land is bare stone, with gravel in places. Ore is often exposed in cliffs. Trees thin out with height and stop above it. The tops of the mountains are covered in snow, which lies on the blocks there (`BLOCKS.md`), so the peaks are white.
-- **Conifer forest:** land covered by pines standing close together, tall and dark, under a roof of needles. Pine saplings can be found here.
+- **Mountains:** high, steep land. Low slopes may hold grass block and a few trees, which are pines, but the upper land is bare stone, with gravel in places. Ore is often exposed in cliffs. Trees thin out with height and stop above it. Above the snow line of the mountains, their tops are covered in snow, which lies on the blocks there (`BLOCKS.md`), so the peaks are white.
+- **Conifer forest:** land covered by pines standing close together, tall and dark, under a roof of needles. Its ground is green, not snowy. Pine saplings can be found here.
 
 Under the surface layer, every biome is stone with ore, caves and ravines, and bedrock at the bottom (`WORLD.md`). The exact set and the numbers are data in `game-mechanics/WORLD.md`. Weather is not part of the MVP; it is in `proposals/`, so snow never falls: snow is only where world generation places it. Creatures appear in the biomes that suit them (`MOBS.md`). Meat and eggs come from the friendly creatures of the land: the cow, the pig, the sheep and the chicken (`FOOD-AND-HUNGER.md`). Cows, pigs and chickens live on the plains and in the forest; sheep live on the plains and the slopes of the mountains; wolves live in the forest and on the slopes of the mountains (`MOBS.md`).
 
@@ -44,7 +44,8 @@ Under the surface layer, every biome is stone with ore, caves and ravines, and b
 ## How biomes change with the world
 
 - Height changes a biome. High ground is bare stone in the mountains, and the tops of the mountains are covered in snow.
-- Water shapes biomes. Seas, lakes and coasts have their own surface blocks. Rivers run through the land, and the mountains hold lakes high up (`WORLD.md`).
+- Snow follows the climate. Every place has a climate, set by its biome and its height: the higher a place lies, the colder it is. Snow lies where the climate is cold enough, so the snow line is a height above which the land is white, and its edge is ragged, not flat. The climate rule and its numbers are data in `game-mechanics/BIOMES.md` (Climate and snow).
+- Water shapes biomes. Seas, lakes and coasts have their own surface blocks. Rivers run through the land along its valleys, and the mountains hold lakes high up (`WORLD.md`).
 - Underground, caves and ravines are the same in every biome (`WORLD.md`).
 - After generation, biomes stay where they are. Only the player changes the blocks in them.
 
@@ -59,7 +60,7 @@ Under the surface layer, every biome is stone with ore, caves and ravines, and b
 - Does a sapling grow anywhere it is planted on suitable ground, as this file says, or only in a biome that suits its tree type?
 - Should a tree type ever grow outside its home biomes, rarely, so that the borders blend?
 - Does wheat grow wild anywhere, so the player can find it without seeds from high grass? (Potatoes and carrots grow wild in patches, `WORLD.md`, Terrain.)
-- From what height are the mountains covered in snow, and how thick does the snow lie there (`BLOCKS.md`)?
-- Does world generation place snow anywhere besides the tops of the mountains, for example in the conifer forest or on the leaves of trees that stand where snow lies (`BLOCKS.md`)?
+- How thick does the snow lie where world generation places it (`BLOCKS.md`)?
+- Does world generation place snow on the leaves of trees that stand where snow lies (`BLOCKS.md`)?
 - What is the ground of the conifer forest: grass block over dirt, as in the forest, or something else?
 - Which creatures live in the conifer forest and in the desert?

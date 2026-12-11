@@ -18,9 +18,9 @@ Values carry a status word. The full legend, and the separate legend of the reci
 | File | Question it answers |
 |---|---|
 | [CONVENTIONS.md](CONVENTIONS.md) | Which conventions do the numbers follow, and what do the status words mean? |
-| [WORLD.md](WORLD.md) | How high is the world, how is it divided, where do bedrock and ore lie, and how large are caves and ravines? |
+| [WORLD.md](WORLD.md) | How high is the world, what shape is the land, how is it divided, where do bedrock and ore lie, and how large are caves and ravines? |
 | [WORLD-GENERATION.md](WORLD-GENERATION.md) | In which order are the steps of world generation run, and in which order are features placed? |
-| [BIOMES.md](BIOMES.md) | Which six biomes does the MVP have, what does each hold, which tree types grow where, and which terrain parameters place them (open)? |
+| [BIOMES.md](BIOMES.md) | Which six biomes does the MVP have, what does each hold, which tree types grow where, where does snow lie, and which terrain parameters place them (open)? |
 | [FLOWERS.md](FLOWERS.md) | Which flowers does the MVP have, where does each grow, and on which ground? |
 | [BLOCKS.md](BLOCKS.md) | What ids, states and properties do blocks have, what does each drop and which tool does it need, and what shapes do blocks have? |
 | [RECIPES.md](RECIPES.md) | What does each crafting recipe take and give, and in which grid? |
@@ -60,9 +60,9 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Auto-save interval | [SAVING.md](SAVING.md) | Default auto-save interval and the open choices. |
 | Bed | [BLOCKS.md](BLOCKS.md), [RECIPES.md](RECIPES.md) | Bed id and states, footprint and height; bed recipe. |
 | Bedrock | [WORLD.md](WORLD.md), [BREAKING-TIMES.md](BREAKING-TIMES.md) | Bedrock level; the reference game's partial bedrock layers; bedrock cannot be broken. |
-| Biome list (heading) | [BIOMES.md](BIOMES.md) | The six MVP biomes (plains, forest, desert, ocean, mountains, conifer forest), their surface, trees, flowers and snow. |
+| Biome list (heading) | [BIOMES.md](BIOMES.md) | The six MVP biomes (plains, forest, desert, ocean, mountains, conifer forest), their surface, trees, flowers and snow; the sandy shore is not a biome of its own. |
 | Biome placement (heading) | [BIOMES.md](BIOMES.md) | One biome per place, biome size; the terrain parameters that place biomes are open (issue #27). |
-| Biomes (title) | [BIOMES.md](BIOMES.md) | Biome placement, the biome list and tree types per biome. |
+| Biomes (title) | [BIOMES.md](BIOMES.md) | Biome placement, the biome list, climate and snow, and tree types per biome. |
 | Bonemeal on flowers (heading) | [FLOWERS.md](FLOWERS.md) | Spreading small flowers and copying tall flowers (template; whether the MVP has it is open). |
 | Blast resistance | [OBSIDIAN.md](OBSIDIAN.md) | Obsidian's blast resistance. |
 | Block ids and states | [BLOCKS.md](BLOCKS.md) | Every MVP block kind with its id, states and status. |
@@ -73,7 +73,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Blocks: properties (heading) | [BLOCKS.md](BLOCKS.md) | Every MVP block kind: breakable, placeable, solid or passable, shape, transparent, replaceable, usable, holds items, light and origin. |
 | Blocks: drops and tools (heading) | [BLOCKS.md](BLOCKS.md) | Every MVP block kind: its drop, the tool it needs to drop anything, the faster tool class, hardness and time by hand. |
 | Blocks: log orientation (heading) | [BLOCKS.md](BLOCKS.md) | The three orientations of a log, which faces show rings and bark, and the placing rule. |
-| Blocks: snow (heading) | [BLOCKS.md](BLOCKS.md) | Snow lies on top of a block and changes nothing under it; layers 1 to 8, each an eighth of a block; instant breaking; snowballs per layer, shovel only; the snow block's 9 snowballs; snow hardness and the unverified wiki times; snow on the mountain tops, its height and layers open. |
+| Blocks: snow (heading) | [BLOCKS.md](BLOCKS.md) | Snow lies on top of a block and changes nothing under it; layers 1 to 8, each an eighth of a block; instant breaking; snowballs per layer, shovel only; the snow block's 9 snowballs; snow hardness and the unverified wiki times; snow where the climate says so (mountain tops, high desert ground), its layers open. |
 | Blocks: shapes (heading) | [BLOCKS.md](BLOCKS.md) | Block size, fence, fence gate and bed collision and model sizes. |
 | Bonemeal | [RECIPES.md](RECIPES.md) | One bone gives one bonemeal. |
 | Bread, dough | [RECIPES.md](RECIPES.md), [FURNACE.md](FURNACE.md), [FOOD.md](FOOD.md) | Dough recipe, baking dough into bread, hunger points of bread. |
@@ -86,6 +86,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Caves and ravines (heading) | [WORLD.md](WORLD.md) | How often caves and ravines occur; sizes and levels of ravines, cave tunnels and main rooms; the noise-made cave kinds. |
 | Charcoal | [FURNACE.md](FURNACE.md) | One log smelts into one charcoal; charcoal as fuel. |
 | Chunks (heading) | [WORLD.md](WORLD.md) | A chunk is 16 by 16 blocks, the full world height of 256 blocks. |
+| Climate and snow (heading) | [BIOMES.md](BIOMES.md) | Snow below temperature 0.15; temperature falls 0.00125 per block above level 80; snow line jittered by up to 8 blocks (reference); mountain snow line about level 120; conifer forest green for now; snow on high desert ground, mechanism open. |
 | Collision height | [BLOCKS.md](BLOCKS.md) | Fence, fence gate and bed collision heights. |
 | Conventions and status words (title) | [CONVENTIONS.md](CONVENTIONS.md) | Powers of two and the status legend. |
 | Convention: powers of two (heading) | [CONVENTIONS.md](CONVENTIONS.md) | Sizes, counts and limits are powers of two where the game allows it. |
@@ -148,6 +149,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Lava: where it is found (heading) | [FLUIDS.md](FLUIDS.md) | Where the reference game puts lava; the MVP uses only the deep lava. |
 | Lava and fire | [FIRE.md](FIRE.md) | Where lava can start a fire (Fire: starting). |
 | Leaf decay, sapling growth | [MISC.md](MISC.md) | Open: decay, growth time, sapling and stick chances. |
+| Land shape (heading) | [WORLD.md](WORLD.md) | The land is a 2D height map with no overhangs; rivers are cut in the valleys. |
 | Level rule | [WORLD.md](WORLD.md) | This world's levels are the reference game's levels from before its world grew taller, bedrock at level 0 in both. |
 | Light (heading) | [LIGHT.md](LIGHT.md) | Light levels 0 to 15; shown light is the higher of sky light and block light. |
 | Light sources (heading) | [LIGHT.md](LIGHT.md) | Torch 14, burning furnace 13, lava 15, fire 15; block light drops 1 per block; reach is the light level minus 1 (torch: 13 blocks). |
@@ -172,6 +174,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Recipes: grids (heading) | [RECIPES.md](RECIPES.md) | Inventory and workbench grid sizes and placement rules; grid items with no room are dropped. |
 | Recipes: grids and counts (heading) | [RECIPES.md](RECIPES.md) | Table of every crafting recipe, tool materials. |
 | Recipes: planks (heading) | [RECIPES.md](RECIPES.md) | Planks from logs. |
+| Rivers | [WORLD.md](WORLD.md), [BIOMES.md](BIOMES.md) | Cut where the land's valleys are; width and depth open (issue #27). |
 | Save file (heading) | [SAVING.md](SAVING.md) | One `.wlworld` file per save, a tar container with entries compressed one by one with zstd and an index as its last entry; metadata first, the player's chunk second; integrity checks and recovery. |
 | Save locations (heading) | [SAVING.md](SAVING.md) | The data folder per platform (Linux: `$XDG_DATA_HOME/wanderlands`, else `~/.local/share/wanderlands`; macOS: `~/Library/Application Support/Wanderlands`; Windows: `%LOCALAPPDATA%\Wanderlands`), holding the settings and key bindings at its top level beside `worlds/`; debug builds' `dev-data/` beside the executable, a debug build's setting to use the release folder instead; the web build's browser storage with export, import and a warning; the override `WANDERLANDS_DATA_DIR` or a command-line flag; world ids of 8 characters from `a`-`z`, `A`-`Z`, `0`-`9`; the dedicated server follows the same rules; an unwritable folder shows a red error text in the pause menu. |
 | Save versions (heading) | [SAVING.md](SAVING.md) | Every save records `last_saved_with` and `save_format`, in semantic versioning; a newer game opens every older save; a save newer than the game opens only after the player agrees; the current game and world version is `0.1.0`. |
@@ -184,6 +187,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Simulation distance (heading) | [WORLD.md](WORLD.md) | Simulation and view distances the player can choose. |
 | Sleeping (heading) | [MISC.md](MISC.md) | The sleep fade takes 10 seconds. |
 | Smelting time | [FURNACE.md](FURNACE.md) | Every furnace recipe takes 10 seconds. |
+| Snow line | [BIOMES.md](BIOMES.md) | Mountains: about level 120 (operator); the climate rule that sets it. |
 | Stacking and inventory (heading) | [MISC.md](MISC.md) | Every item stacks to 64; items of one kind join into one stack in the inventory (on the ground: open); merging stacks on the inventory screen; the pointer's stack dropped when any screen closes or on a right click outside it; Q drops 1 item, Control and Q the stack; Q works on any screen; take half, put one, put all and swap as in the reference game. |
 | Starving | [PLAYER.md](PLAYER.md) | Starving damage and where it stops by difficulty. |
 | Status of values (heading) | [CONVENTIONS.md](CONVENTIONS.md) | Legend of `operator`, `template`, `reference`, `open`. |
@@ -210,5 +214,5 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Blocks (title) | [BLOCKS.md](BLOCKS.md) | Ids, states and shapes. |
 | Player (title) | [PLAYER.md](PLAYER.md) | Health, movement, falls, air and reach. |
 | Recipes (title) | [RECIPES.md](RECIPES.md) | Crafting grids and recipes. |
-| World (title) | [WORLD.md](WORLD.md) | Height, chunks, distances, ore, caves and ravines. |
+| World (title) | [WORLD.md](WORLD.md) | Height, land shape, chunks, distances, ore, caves and ravines. |
 | World generation (title) | [WORLD-GENERATION.md](WORLD-GENERATION.md) | Generation steps and feature order. |
