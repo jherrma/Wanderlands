@@ -35,7 +35,8 @@ These are goals; the full list and every number are data in `game-mechanics/READ
 
 - The player hits the creature they look at, within reach, with the left mouse button, the same action that breaks blocks (`PLAYER.md`, `CONTROLS.md`). The reach for hitting is separate from the reach for breaking blocks, and shorter in survival mode (`PLAYER.md`); it is data in `game-mechanics/PLAYER.md` (Reach).
 - Every left click on a creature is a hit and hurts it.
-- There is no well-timed blow: every hit with the same item deals the same damage, however long the player waited before it. Only clicking faster gives more hits.
+- **Recovery after a hit.** After each hit, and after the player switches the item in hand, the item needs a short time to recover before it hits at full strength. A hit before then deals only part of the full damage. The part grows the longer the player waited, slowly at first and faster towards the end, and never falls below a fixed smallest part. Once the item has recovered, waiting longer adds nothing. So clicking faster gives more hits, but each hurts less, and well-timed hits deal the most damage.
+- **Attack speed.** Each item has its own attack speed, and its recovery time follows from it: a faster item recovers sooner. The sword is slower than the bare hand. The recovery rule and each item's attack speed are data in `game-mechanics/TOOLS-AND-WEAPONS.md` (Attack cooldown).
 - The player sees and hears every hit land.
 - The player cannot hit through a solid block.
 - In the MVP the player can hit only creatures. Other players are not in the MVP (`MULTIPLAYER.md`, `RELEASES.md`).
@@ -56,6 +57,8 @@ This rule holds for every living thing in the MVP: the player and every creature
   - fire, and burning for a short time after leaving fire, for the player and for creatures (`FIRE.md`);
   - lava, and burning for some time after leaving lava, for the player and for creatures (`FLUIDS.md`).
 - **How much a hit deals.** A hit deals the damage of what struck it. For the player that is the item in hand: the hand, any item, a tool or a sword. The damage depends on that item's kind (sword, axe, other tool, or any other item) and on its material. For a creature it is the attack of its kind (`MOBS.md`); for the archer, that is the arrow it shot. Every amount is data in `game-mechanics/TOOLS-AND-WEAPONS.md` and `game-mechanics/CREATURES.md`.
+- **The damage formula of a hit.** A hit with an item is worked out in this order. It starts from the item's base damage, its value in the damage tables. The bonus from status effects on the attacker that raise hit damage is added to it. If the hit is a critical hit, that sum is multiplied by the critical multiplier; otherwise it stays unchanged. When a hit is critical is not yet written (see Open questions). Last, the weapon's sharpness bonus is added. The formula and its numbers are data in `game-mechanics/TOOLS-AND-WEAPONS.md` (Damage formula).
+- **Sharpness.** Sharpness is a property of the weapon itself, not something added to it from outside. A weapon has a sharpness level, and a higher level adds more damage. The bonus is a fixed amount for each level, added to the hit after the critical multiplier, so a critical hit does not multiply it. The bonus for each level is data in `game-mechanics/TOOLS-AND-WEAPONS.md` (Sharpness).
 - **Difficulty.** Difficulty changes only the damage the player takes from hostile creatures and from starving (`DIFFICULTY.md`). It does not change damage from falls or from running out of air. It never changes the damage the player deals to a creature. A harder level never makes the player take less damage than an easier one.
 - **Nothing reduces damage in the MVP.** The MVP has no armour and no other protection (see below).
 - **Being hit.** A living thing that is hit shows it at once, by sight and by sound, and is pushed back a little, away from what hit it. The push never moves it through a block.
@@ -85,4 +88,8 @@ Armour and other protection that reduces damage are in `proposals/ARMOUR.md`. We
 - Is a weapon with which the player strikes from a distance, such as a bow, wanted in the MVP? (The hostile archer shoots arrows; this asks only about the player.)
 - Does the short protection after damage also apply to the player's hits on a creature, so that clicking faster than it allows adds no damage?
 - Does a tool wear when it hits a creature, and does a sword wear when it breaks a block?
+- When is a hit a critical hit, and how does the player see it?
+- How does the recovery after a hit combine with the damage formula: which terms of the formula does the recovery part scale?
+- How does a weapon get its sharpness level, which weapons can have one, and what is the highest level? What name does the player see for it?
+- Which status effects that raise hit damage does the MVP have, if any?
 - Do tools and swords wear in creative mode?

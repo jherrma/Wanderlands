@@ -33,7 +33,7 @@ Values carry a status word. The full legend, and the separate legend of the reci
 | [GLASS.md](GLASS.md) | How is glass made and broken, and how does light pass through it? |
 | [OBSIDIAN.md](OBSIDIAN.md) | How does obsidian form, how hard is it, and what mines it? |
 | [PLAYER.md](PLAYER.md) | How much health does the player have, how fast does the player move, and how far can the player reach? |
-| [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | How much do hits hurt, and how long do tools last? |
+| [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | How much do hits hurt, how is a hit's damage worked out, how fast does an item recover after a hit, and how long do tools last? |
 | [FOOD.md](FOOD.md) | How much does each food fill the hunger bar, and how does poisoning work? |
 | [CREATURES.md](CREATURES.md) | How much health do creatures have, where do they appear and vanish, and how large are they? |
 | [CROPS.md](CROPS.md) | How do crops grow, and what do they give, with the reference game's crop numbers for comparison? |
@@ -53,6 +53,8 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Archer | [CREATURES.md](CREATURES.md) | Health, size and open numbers of the archer. |
 | Arrows on the ground | [MISC.md](MISC.md) | A landed arrow disappears after 2 minutes in a loaded chunk, and at once when its chunk is unloaded. |
 | Art style (heading) | [ART-STYLE.md](ART-STYLE.md) | Pixels per block, texture sizes, box models. |
+| Attack cooldown (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Cooldown time T = 20 / attack speed in ticks; damage multiplier clamp(0.2 + ((t + 0.5) / T)² × 0.8, 0.2, 1); attack speed of the hand 4 and the sword 1.6; open: other tools. |
+| Attack speed | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Hand 4, sword 1.6; other tools open. |
 | Look turn speed, dead zone, double-tap windows | [CONTROLLER.md](CONTROLLER.md) | Controller numbers, mostly open. |
 | Auto-save interval | [SAVING.md](SAVING.md) | Default auto-save interval and the open choices. |
 | Bed | [BLOCKS.md](BLOCKS.md), [RECIPES.md](RECIPES.md) | Bed id and states, footprint and height; bed recipe. |
@@ -84,6 +86,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Collision height | [BLOCKS.md](BLOCKS.md) | Fence, fence gate and bed collision heights. |
 | Conventions and status words (title) | [CONVENTIONS.md](CONVENTIONS.md) | Powers of two and the status legend. |
 | Convention: powers of two (heading) | [CONVENTIONS.md](CONVENTIONS.md) | Sizes, counts and limits are powers of two where the game allows it. |
+| Critical hit | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Multiplier 1.5 in the damage formula; when a hit is critical is open (issue #382). |
 | Cow, pig, sheep, chicken | [CREATURES.md](CREATURES.md), [FOOD.md](FOOD.md) | Health, sizes, drops (open); hunger points of their meat. |
 | Creative mode values | [PLAYER.md](PLAYER.md), [BREAKING-TIMES.md](BREAKING-TIMES.md) | Flying speeds and reach in creative mode; instant breaking. |
 | Creatures (heading) | [CREATURES.md](CREATURES.md) | Open creature numbers: appearing, breeding, taming, drops, damage, fading. |
@@ -93,6 +96,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Crops (heading) | [CROPS.md](CROPS.md) | Wetting range, harvests, growth time, light to plant and to grow, bonemeal, unripe drops, seeds from high grass. |
 | Crops: reference values (heading) | [CROPS.md](CROPS.md) | The reference game's growth stages, light, harvests, bonemeal and food values for potato, carrot and wheat. |
 | Damage from hits | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Hit damage: the hand 1; swords by material (wood and gold 4, stone and copper 5, iron 6, diamond 7); axe, pickaxe, shovel and hoe by material; open: other items and the scissors. |
+| Damage formula (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | (base damage + effects) × critical + sharpness; critical 1.5; effect values open. |
 | Dawn, noon, dusk, night | [MISC.md](MISC.md), [LIGHT.md](LIGHT.md) | Clock times of the main menu's example world; sunrise, noon, sunset and midnight in ticks. |
 | Day length | [LIGHT.md](LIGHT.md) | A full day lasts 24,000 ticks (1,200 seconds). |
 | Despawning, fading | [CREATURES.md](CREATURES.md), [MISC.md](MISC.md) | When hostile creatures vanish or fade; when items and arrows on the ground disappear. |
@@ -129,7 +133,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Healing | [PLAYER.md](PLAYER.md) | Healing while fed, fast healing and its cost. |
 | Health (player) | [PLAYER.md](PLAYER.md) | Maximum health of 20 points. |
 | High grass | [CROPS.md](CROPS.md), [BLOCKS.md](BLOCKS.md) | Wheat seeds from high grass; block id. |
-| Hitting creatures (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Hit damage of the hand, the swords and the tools by material; open: other items, the scissors, and protection after damage. |
+| Hitting creatures (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Hit damage of the hand, the swords and the tools by material; open: other items, the scissors, protection after damage, and the hoe's damage to confirm. |
 | Hotbar | [MISC.md](MISC.md) | Always visible during play; keys 1 to 9 choose the slot; the mouse wheel moves to the previous or next slot. |
 | Hunger bar | [FOOD.md](FOOD.md) | 20 points; no running at 6 or below. |
 | Ids (heading) | [BLOCKS.md](BLOCKS.md) | The `wanderlands` namespace; states are not separate ids; a block item has its own id; every item id ends in `_item`. |
@@ -151,6 +155,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Obsidian: forming (heading) | [OBSIDIAN.md](OBSIDIAN.md) | Flowing water on still lava makes obsidian; obsidian in the world is open. |
 | Neighbouring biomes (heading) | [BIOMES.md](BIOMES.md) | No neighbour rule in the MVP; mushroom islands border deep ocean. |
 | Ore (heading) | [WORLD.md](WORLD.md) | Levels and largest vein of each ore; vein size, tries per chunk and spread; pockets of dirt, gravel and other stone. |
+| Other damage rules: open (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Sweep, knockback, short protection, armour, damage reduction, damage types and creature rules: all open. |
 | Picking up (heading) | [MISC.md](MISC.md) | Pickup within 0.5 blocks, at once; the part of a stack that fits is taken; items on the ground may overlap. |
 | Planks | [RECIPES.md](RECIPES.md) | One log gives 4 planks of its tree type. |
 | Player: falls, air and drowning (heading) | [PLAYER.md](PLAYER.md) | Fall damage, air and drowning. |
@@ -166,6 +171,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Saving (heading) | [SAVING.md](SAVING.md) | Auto-save interval. |
 | Reference heights (heading) | [WORLD.md](WORLD.md) | The level rule (this world's level is the reference game's plus 64), the reference height limits that do not apply, bedrock layers and deep lava. |
 | Sea level | [WORLD.md](WORLD.md), [BIOMES.md](BIOMES.md), [FLUIDS.md](FLUIDS.md) | Level 126, the reference game's sea level 62 by the level rule. |
+| Sharpness (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | A level-based flat bonus on the weapon, added after the critical multiplier; values per level open. |
 | Sky light and time of day (heading) | [LIGHT.md](LIGHT.md) | Sky light 15 by day and 4 at midnight; day length and times of day; moonlight (open). |
 | Simulation distance (heading) | [WORLD.md](WORLD.md) | Simulation and view distances the player can choose. |
 | Sleeping (heading) | [MISC.md](MISC.md) | The sleep fade takes 10 seconds. |
@@ -188,7 +194,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | World height (heading) | [WORLD.md](WORLD.md) | Lowest level 0 (bedrock), highest level 511; surface at 64, sea level at 126; land up to level 256 on the highest mountains. |
 | World names (heading) | [MISC.md](MISC.md) | Default name: 8 random characters. |
 | Fluids: water and lava (title) | [FLUIDS.md](FLUIDS.md) | Water and lava. |
-| Tools and weapons (title) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Hit damage and wear. |
+| Tools and weapons (title) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Hit damage, damage formula, sharpness, attack cooldown and wear. |
 | Miscellaneous (title) | [MISC.md](MISC.md) | Small definitions. |
 | Blocks (title) | [BLOCKS.md](BLOCKS.md) | Ids, states and shapes. |
 | Player (title) | [PLAYER.md](PLAYER.md) | Health, movement, falls, air and reach. |
