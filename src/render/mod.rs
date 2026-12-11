@@ -1,6 +1,7 @@
 //! Drawing the world.
 
 pub mod creatures;
+pub mod example_view;
 pub mod flat_world;
 
 use bevy::prelude::*;
