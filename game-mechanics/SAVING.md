@@ -18,7 +18,7 @@ Open, not yet decided:
 
 ## Save file
 
-The save is one file, `.wlworld`, that holds every part of the save. Each entry in it is compressed on its own, and an index lists every entry (`specification/WORLD.md`, Saves). Its first entry is the index, its second a JSON metadata file and its third the player's chunk (`specification/WORLD.md`, Saves). Integrity is checked when the world opens and when a chunk loads. A damaged save is recovered where possible and opened with placeholders for the damaged parts. Status: operator.
+The save is one file, `.wlworld`, that holds every part of the save. Each entry in it is compressed on its own, and an index lists every entry (`specification/WORLD.md`, Saves). Its first entry is a JSON metadata file and its second the player's chunk, and the index is its last entry, so saving writes each entry before the index that lists it (`specification/WORLD.md`, Saves). Integrity is checked when the world opens and when a chunk loads. A damaged save is recovered where possible and opened with placeholders for the damaged parts. Status: operator.
 
 The `.wlworld` file is a tar container: one file, never a folder the player opens. Each entry in it stays compressed on its own, as above. Status: operator.
 
