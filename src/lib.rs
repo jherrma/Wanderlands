@@ -10,6 +10,7 @@ pub mod creatures;
 pub mod day_night;
 pub mod difficulty;
 pub mod faces;
+pub mod falling;
 pub mod hud;
 pub mod ids;
 pub mod items;

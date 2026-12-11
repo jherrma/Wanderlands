@@ -17,6 +17,7 @@ use bevy::prelude::*;
 use crate::app_state::AppState;
 use crate::creatures::creature;
 use crate::creatures::kinds::PLACEHOLDER_CUBE;
+use crate::falling::FallingPlugin;
 use crate::hud::block_highlight::BlockHighlightPlugin;
 use crate::player::{BlockEditingPlugin, GroundPlugin};
 use crate::render::cracks::CracksPlugin;
@@ -53,6 +54,7 @@ impl Plugin for WorldPlugin {
                 CracksPlugin::<ShownWorld>::default(),
                 GroundPlugin::<ShownWorld>::default(),
                 BlockEditingPlugin::<ShownWorld>::default(),
+                FallingPlugin::<ShownWorld>::default(),
                 ChunkStreamingPlugin,
             ))
             .add_systems(OnEnter(AppState::InGame), spawn_test_creature);
@@ -83,8 +85,12 @@ mod tests {
     use super::*;
     use crate::creatures::Creature;
     use crate::creatures::body::CreatureBody;
+    use crate::falling::{FallingBlocks, FallingWorld};
+    use crate::modes::GameMode;
     use crate::player::PlayerPlugin;
+    use crate::player::breaking::{BlockBroken, BreakProgress, InHand};
     use crate::player::movement::Body;
+    use crate::player::pointing::{Pointed, PointedAt};
 
     /// The player's body in a test app.
     fn bodies(app: &mut App) -> Vec<Body> {
@@ -169,6 +175,142 @@ mod tests {
             bodies(&mut app)[0].feet,
             start,
             "the blocks hold the player up"
+        );
+    }
+
+    const SAND: &str = "wanderlands:sand";
+
+    /// A test app in the shown world, in game in `mode`, where the player
+    /// breaks the pointed block while the left button is held and sand and
+    /// gravel fall. `shown` is the world as it was made: no place in it
+    /// counts as changed.
+    fn app_breaking_in(mode: GameMode, mut shown: ShownWorld) -> App {
+        let _ = shown.take_changed();
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            // One game tick per update.
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+                50,
+            )))
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_state::<AppState>()
+            .insert_resource(mode)
+            .insert_resource(shown)
+            .init_resource::<InHand>()
+            .init_resource::<BreakProgress>()
+            .insert_resource(PointedAt(Pointed::Nothing))
+            .add_message::<BlockBroken>()
+            .add_plugins((
+                BlockEditingPlugin::<ShownWorld>::default(),
+                FallingPlugin::<ShownWorld>::default(),
+            ));
+        app.update();
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::InGame);
+        app.update();
+        app
+    }
+
+    fn shown(app: &App) -> &ShownWorld {
+        app.world().resource::<ShownWorld>()
+    }
+
+    fn falling_count(app: &App) -> usize {
+        app.world().resource::<FallingBlocks>().blocks.len()
+    }
+
+    /// Holds the left button on `block` for one update.
+    fn hold_break_on(app: &mut App, block: IVec3) {
+        app.world_mut().resource_mut::<PointedAt>().0 = Pointed::Block(block);
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .press(MouseButton::Left);
+        app.update();
+    }
+
+    #[test]
+    fn breaking_the_block_under_sand_makes_it_fall_in_survival_and_in_creative() {
+        // specification/FALLING-BLOCKS.md, Rules: the same in both modes.
+        for mode in [GameMode::Survival, GameMode::Creative] {
+            let mut world = ShownWorld::default();
+            let top = world.world.surface;
+            let sand = IVec3::new(3, top + 1, 5);
+            let under = sand - IVec3::Y;
+            assert!(world.put_block(sand, SAND));
+            let mut app = app_breaking_in(mode, world);
+            let mut ticks = 0;
+            while shown(&app).block_id(under).is_some() && ticks < 100 {
+                hold_break_on(&mut app, under);
+                ticks += 1;
+            }
+            assert_eq!(shown(&app).block_id(under), None, "{mode:?}: broken");
+            app.world_mut()
+                .resource_mut::<ButtonInput<MouseButton>>()
+                .release(MouseButton::Left);
+            app.world_mut().resource_mut::<PointedAt>().0 = Pointed::Nothing;
+            app.update();
+            assert_eq!(shown(&app).block_id(sand), None, "{mode:?}: sand left air");
+            assert_eq!(falling_count(&app), 1, "{mode:?}: the sand is falling");
+            for _ in 0..40 {
+                app.update();
+            }
+            assert_eq!(falling_count(&app), 0, "{mode:?}: landed");
+            assert_eq!(
+                shown(&app).block_id(under),
+                Some(SAND),
+                "{mode:?}: one lower"
+            );
+        }
+    }
+
+    #[test]
+    fn a_falling_block_cannot_be_broken() {
+        // specification/FALLING-BLOCKS.md, Breaking falling blocks. In
+        // creative mode a block breaks at once, so a falling block that could
+        // be broken would be gone after one tick of holding the button on it.
+        let mut world = ShownWorld::default();
+        let top = world.world.surface;
+        let high = IVec3::new(3, top + 30, 5);
+        let mut app = app_breaking_in(GameMode::Creative, world.clone());
+        assert!(
+            app.world_mut()
+                .resource_mut::<ShownWorld>()
+                .put_block(high, SAND)
+        );
+        app.update();
+        assert_eq!(falling_count(&app), 1, "the sand falls");
+        let mut held = 0;
+        loop {
+            let bottom = app.world().resource::<FallingBlocks>().blocks[0].bottom;
+            if bottom < (top + 8) as f32 {
+                break;
+            }
+            // The upper of the two places the falling block reaches into;
+            // on the first tick, the place it left.
+            hold_break_on(&mut app, IVec3::new(3, bottom.floor() as i32 + 1, 5));
+            held += 1;
+            let broken: Vec<BlockBroken> = app
+                .world_mut()
+                .resource_mut::<Messages<BlockBroken>>()
+                .drain()
+                .collect();
+            assert!(broken.is_empty(), "nothing broke: {broken:?}");
+            assert_eq!(falling_count(&app), 1, "still falling");
+        }
+        assert!(held > 3, "the button was held on it for several ticks");
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .release(MouseButton::Left);
+        app.world_mut().resource_mut::<PointedAt>().0 = Pointed::Nothing;
+        for _ in 0..40 {
+            app.update();
+        }
+        world = shown(&app).clone();
+        assert_eq!(
+            world.block_id(IVec3::new(3, top + 1, 5)),
+            Some(SAND),
+            "it landed"
         );
     }
 
