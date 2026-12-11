@@ -10,6 +10,14 @@
 //! player falls when nothing is below, a one-block rise is not stepped up, and
 //! holding shift keeps the player from walking off an edge (issue #37).
 //!
+//! Jumping and the shapes of blocks (issue #36): space jumps when the player
+//! stands on something, as high as the jump height of
+//! `game-mechanics/PLAYER.md` (Player: movement). A block stops the body where
+//! its collision is (`player::ground::Collision`): the fence and a closed
+//! fence gate reach higher than a jump (`game-mechanics/BLOCKS.md`, Blocks:
+//! shapes). The only rise the player walks up is a stair; the step height in
+//! `game-mechanics/PLAYER.md` is reference only and is not used.
+//!
 //! Movement runs in game ticks of 0.05 s, 20 per second
 //! (`game-mechanics/BREAKING-TIMES.md`), independent of the frame rate. The
 //! camera is drawn between the last two ticks, so it moves smoothly.
@@ -31,6 +39,7 @@
 use bevy::math::ops;
 use bevy::prelude::*;
 
+use super::ground::Collision;
 use crate::tick::TICKS_PER_SECOND;
 
 /// The player's width across the ground, in both directions, in blocks.
@@ -50,6 +59,12 @@ pub const FASTEST_FALL: f32 = 3.92;
 const HALF_WIDTH: f32 = WIDTH / 2.0;
 /// Walking distance in one tick.
 const WALK_PER_TICK: f32 = WALK_SPEED / TICKS_PER_SECOND as f32;
+/// The jump height, in blocks (`game-mechanics/PLAYER.md`, Player: movement:
+/// about 1.25 blocks).
+pub const JUMP_HEIGHT: f32 = 1.25;
+/// The upward speed a jump starts with, in blocks per tick: the speed whose
+/// highest point is `JUMP_HEIGHT` under the gravity of the ticks.
+const JUMP_SPEED: f32 = jump_speed(JUMP_HEIGHT);
 /// Faces closer than this count as touching. It absorbs the rounding of
 /// placing the player exactly against a block, so a player standing on the
 /// ground or pressed to a wall is not taken to be inside it. Far below
@@ -65,6 +80,8 @@ pub struct MoveInput {
     pub right: bool,
     /// Shift: keep the player from walking off an edge.
     pub keep_footing: bool,
+    /// Space: jump, if the player stands on something.
+    pub jump: bool,
 }
 
 /// The player's body.
@@ -95,34 +112,82 @@ impl Body {
     }
 }
 
-/// Advances `body` by one tick with the keys of `input` held; `solid` says
-/// whether the block at a position stops the player.
+/// Advances `body` by one tick with the keys of `input` held; `collision`
+/// says what the block at a position holds for the body to bump into.
 ///
-/// Gravity first, then the move: up or down, then along X, then along Z.
-/// Moving one axis at a time lets a player who walks into a wall at an angle
-/// slide along it. A block in the way stops the move on that axis at the
-/// block's face; landing on a block or hitting one overhead ends the vertical
-/// speed. Nothing lifts the player onto a higher block. A player on the
-/// ground who keeps their footing walks along each axis only as far as some
-/// block is still under them, so they stop at an edge and can still walk
-/// along it.
-pub fn tick(body: &mut Body, input: MoveInput, solid: impl Fn(IVec3) -> bool) {
+/// A jump first, if space is held and the player stands on something; then
+/// gravity, then the move: up or down, then along X, then along Z. Moving one
+/// axis at a time lets a player who walks into a wall at an angle slide along
+/// it. A block in the way stops the move on that axis at the face of its
+/// collision; landing on a block or hitting one overhead ends the vertical
+/// speed. Nothing lifts the player onto a higher block, except a stair: a
+/// player on the ground who walks into stairs, and into nothing else, is
+/// lifted onto them if there is room. A player on the ground who keeps their
+/// footing walks along each axis only as far as some block is still under
+/// them, so they stop at an edge and can still walk along it.
+pub fn tick(body: &mut Body, input: MoveInput, collision: impl Fn(IVec3) -> Collision) {
+    let solid = |pos: IVec3| collision(pos) != Collision::Passable;
+    if input.jump && stands_on_something(body.feet, &collision) {
+        body.vertical_speed = JUMP_SPEED;
+    }
     body.vertical_speed = (body.vertical_speed - GRAVITY).max(-FASTEST_FALL);
     let walk = walk_step(body.yaw, input);
     let downward = body.vertical_speed < 0.0;
-    let stopped = move_along(&mut body.feet, Axis::Y, body.vertical_speed, &solid);
+    let stopped = move_along(&mut body.feet, Axis::Y, body.vertical_speed, &collision).is_some();
     if stopped {
         body.vertical_speed = 0.0;
     }
-    let keep_footing = input.keep_footing && downward && stopped;
+    let on_ground = downward && stopped;
+    let keep_footing = input.keep_footing && on_ground;
     for (axis, distance) in [(Axis::X, walk.x), (Axis::Z, walk.z)] {
         let distance = if keep_footing {
-            within_footing(body.feet, axis, distance, &solid)
+            within_footing(body.feet, axis, distance, solid)
         } else {
             distance
         };
-        move_along(&mut body.feet, axis, distance, &solid);
+        let before = body.feet;
+        let stop = move_along(&mut body.feet, axis, distance, &collision);
+        if let Some(Stop {
+            stairs_top: Some(top),
+        }) = stop
+            && on_ground
+            && let Some(lifted) = walk_up_stairs(before, top, axis, distance, &collision)
+            && (lifted[axis.index()] - before[axis.index()]).abs()
+                > (body.feet[axis.index()] - before[axis.index()]).abs()
+        {
+            body.feet = lifted;
+        }
     }
+}
+
+/// Where a walk of `distance` along `axis` from `feet` ends on top of stairs
+/// whose top is at the level `top`, or `None` if they are more than one stair
+/// higher than the feet or the body has no room up there. A stair is one
+/// block high, so the walk lifts the player by at most one block.
+fn walk_up_stairs(
+    feet: Vec3,
+    top: f32,
+    axis: Axis,
+    distance: f32,
+    collision: impl Fn(IVec3) -> Collision,
+) -> Option<Vec3> {
+    let rise = top - feet.y;
+    if !(rise > 0.0 && rise <= 1.0 + CONTACT) {
+        return None;
+    }
+    let mut lifted = feet;
+    if move_along(&mut lifted, Axis::Y, rise, &collision).is_some() {
+        return None;
+    }
+    lifted.y = top;
+    move_along(&mut lifted, axis, distance, &collision);
+    Some(lifted)
+}
+
+/// Whether the player's feet at `feet` rest on the collision of some block.
+fn stands_on_something(feet: Vec3, collision: impl Fn(IVec3) -> Collision) -> bool {
+    let mut probe = feet;
+    move_along(&mut probe, Axis::Y, -CONTACT, collision).is_some()
 }
 
 /// The part of a walk of `distance` along the horizontal `axis` after which a
@@ -205,6 +270,25 @@ fn within_footing(feet: Vec3, axis: Axis, distance: f32, solid: impl Fn(IVec3) -
     }
 }
 
+/// The upward speed at which a jump rises `height` blocks. Gravity comes off
+/// the speed before each tick's move, so a jump that starts at speed `v`
+/// rises in its first `n` ticks by `n v - g n (n + 1) / 2`, and keeps rising
+/// for as many ticks `n` as `v` is at least `n g`. For each `n` this is the
+/// speed that reaches `height` in `n` rising ticks; the answer is the first
+/// that rises for exactly `n` ticks.
+const fn jump_speed(height: f32) -> f32 {
+    let mut n = 1;
+    while n < 1000 {
+        let ticks = n as f32;
+        let speed = (height + GRAVITY * ticks * (ticks + 1.0) / 2.0) / ticks;
+        if speed < GRAVITY * (ticks + 1.0) {
+            return speed;
+        }
+        n += 1;
+    }
+    0.0
+}
+
 /// The walk of one tick: walking speed in the direction of the keys, turned
 /// with the view. Two keys at once are no faster than one.
 fn walk_step(yaw: f32, input: MoveInput) -> Vec3 {
@@ -238,12 +322,41 @@ impl Axis {
     }
 }
 
-/// Moves `feet` by `distance` along `axis`, stopping at the face of the first
-/// solid block the player's box would enter. Returns whether a block stopped
-/// the move.
-fn move_along(feet: &mut Vec3, axis: Axis, distance: f32, solid: impl Fn(IVec3) -> bool) -> bool {
+/// What stopped a move: the blocks whose collision the body met first.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Stop {
+    /// If every one of them is a stair, the level of the highest stair's top.
+    stairs_top: Option<f32>,
+}
+
+/// The highest a block's collision reaches above the bottom of its square,
+/// in blocks. The search for blocks in the way looks one square further down
+/// than the body reaches, so a box taller than this is cut to it.
+const HIGHEST_BOX: f32 = 2.0;
+
+/// How high the collision of `shape` reaches above the bottom of its square;
+/// `None` if it stops nothing.
+fn box_height(shape: Collision) -> Option<f32> {
+    match shape {
+        Collision::Passable => None,
+        // Not above 0, or not a number: nothing to bump into.
+        Collision::Box { height } if height > 0.0 => Some(height.min(HIGHEST_BOX)),
+        Collision::Box { .. } => None,
+        Collision::Stairs => Some(1.0),
+    }
+}
+
+/// Moves `feet` by `distance` along `axis`, stopping at the first face of a
+/// block's collision that the player's box would enter. Returns what stopped
+/// the move, if anything did.
+fn move_along(
+    feet: &mut Vec3,
+    axis: Axis,
+    distance: f32,
+    collision: impl Fn(IVec3) -> Collision,
+) -> Option<Stop> {
     if distance == 0.0 {
-        return false;
+        return None;
     }
     // How far the box reaches from the feet, towards lower and higher
     // coordinates.
@@ -254,45 +367,84 @@ fn move_along(feet: &mut Vec3, axis: Axis, distance: f32, solid: impl Fn(IVec3) 
     let low = *feet - Vec3::new(HALF_WIDTH, 0.0, HALF_WIDTH);
     let high = *feet + Vec3::new(HALF_WIDTH, HEIGHT, HALF_WIDTH);
     let a = axis.index();
-    // The block columns the box covers across the move, leaving out blocks
-    // it only touches.
-    let across =
-        |i: usize| (low[i] + CONTACT).floor() as i32..=(high[i] - CONTACT).ceil() as i32 - 1;
-    let others = [0, 1, 2].map(|i| if i == a { 0..=0 } else { across(i) });
-    let layer_is_solid = |layer: i32| {
-        others[0].clone().any(|x| {
-            others[1].clone().any(|y| {
-                others[2].clone().any(|z| {
-                    let mut pos = IVec3::new(x, y, z);
-                    pos[a] = layer;
-                    solid(pos)
-                })
-            })
-        })
-    };
-    // The layers of blocks the leading face passes, nearest first. A block
-    // whose near face is already touching counts.
-    if distance > 0.0 {
-        let first = (high[a] - CONTACT).ceil() as i32;
-        let last = (high[a] + distance).ceil() as i32 - 1;
-        for layer in first..=last {
-            if layer_is_solid(layer) {
-                feet[a] = layer as f32 - above;
-                return true;
+    // The squares that may hold a collision in the way. Across the move: the
+    // columns the box covers, leaving out squares it only touches, and one
+    // square lower, whose collision may reach higher than a block. Along the
+    // move: the squares the leading face passes. A face already touching
+    // counts.
+    let range = |i: usize| {
+        if i == a {
+            if distance > 0.0 {
+                (high[a] - CONTACT).floor() as i32..=(high[a] + distance).ceil() as i32
+            } else {
+                (low[a] + distance).floor() as i32 - 1..=(low[a] + CONTACT).floor() as i32
             }
+        } else if i == 1 {
+            (low[1] + CONTACT).floor() as i32 - 1..=(high[1] - CONTACT).ceil() as i32 - 1
+        } else {
+            (low[i] + CONTACT).floor() as i32..=(high[i] - CONTACT).ceil() as i32 - 1
         }
-    } else {
-        let first = (low[a] + CONTACT).floor() as i32 - 1;
-        let last = (low[a] + distance).floor() as i32;
-        for layer in (last..=first).rev() {
-            if layer_is_solid(layer) {
-                feet[a] = (layer + 1) as f32 + below;
-                return true;
+    };
+    let ranges = [0, 1, 2].map(range);
+    // The nearest face found so far, and whether only stairs have it, with
+    // the highest stair's top.
+    let mut nearest: Option<(f32, Option<f32>)> = None;
+    for x in ranges[0].clone() {
+        for y in ranges[1].clone() {
+            for z in ranges[2].clone() {
+                let pos = IVec3::new(x, y, z);
+                let shape = collision(pos);
+                let Some(height) = box_height(shape) else {
+                    continue;
+                };
+                let bottom = y as f32;
+                let top = bottom + height;
+                // Across the move, the box must overlap more than a touch.
+                if a != 1 && !(low[1] + CONTACT < top && high[1] - CONTACT > bottom) {
+                    continue;
+                }
+                let face = if distance > 0.0 {
+                    let near = pos[a] as f32;
+                    if !(near >= high[a] - CONTACT && near < high[a] + distance) {
+                        continue;
+                    }
+                    near
+                } else {
+                    let far = if a == 1 { top } else { (pos[a] + 1) as f32 };
+                    if !(far <= low[a] + CONTACT && far > low[a] + distance) {
+                        continue;
+                    }
+                    far
+                };
+                let stair = (shape == Collision::Stairs).then_some(top);
+                nearest = match nearest {
+                    Some((best, _))
+                        if (distance > 0.0 && face > best) || (distance < 0.0 && face < best) =>
+                    {
+                        nearest
+                    }
+                    Some((best, stairs)) if face == best => {
+                        Some((best, stairs.zip(stair).map(|(s, t)| s.max(t))))
+                    }
+                    _ => Some((face, stair)),
+                };
             }
         }
     }
-    feet[a] += distance;
-    false
+    match nearest {
+        Some((face, stairs_top)) => {
+            feet[a] = if distance > 0.0 {
+                face - above
+            } else {
+                face + below
+            };
+            Some(Stop { stairs_top })
+        }
+        None => {
+            feet[a] += distance;
+            None
+        }
+    }
 }
 
 #[cfg(test)]
@@ -302,6 +454,7 @@ mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
     use crate::blocks::kinds::bed::{BED, Direction, place};
+    use crate::blocks::kinds::fence::{COLLISION_HEIGHT as FENCE_HEIGHT, GateState};
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -322,6 +475,7 @@ mod tests {
             left,
             right,
             keep_footing: false,
+            jump: false,
         }
     }
 
@@ -338,6 +492,7 @@ mod tests {
         left: false,
         right: false,
         keep_footing: false,
+        jump: false,
     };
     const S: MoveInput = MoveInput {
         forward: false,
@@ -345,6 +500,7 @@ mod tests {
         left: false,
         right: false,
         keep_footing: false,
+        jump: false,
     };
     const A: MoveInput = MoveInput {
         forward: false,
@@ -352,6 +508,7 @@ mod tests {
         left: true,
         right: false,
         keep_footing: false,
+        jump: false,
     };
     const D: MoveInput = MoveInput {
         forward: false,
@@ -359,11 +516,27 @@ mod tests {
         left: false,
         right: true,
         keep_footing: false,
+        jump: false,
     };
 
+    /// Every solid block of `solid` fills its whole square.
+    fn full(solid: impl Fn(IVec3) -> bool) -> impl Fn(IVec3) -> Collision {
+        move |pos| {
+            if solid(pos) {
+                Collision::FULL
+            } else {
+                Collision::Passable
+            }
+        }
+    }
+
     fn run(body: &mut Body, input: MoveInput, ticks: u32, solid: impl Fn(IVec3) -> bool) {
+        run_in(body, input, ticks, full(solid));
+    }
+
+    fn run_in(body: &mut Body, input: MoveInput, ticks: u32, blocks: impl Fn(IVec3) -> Collision) {
         for _ in 0..ticks {
-            tick(body, input, &solid);
+            tick(body, input, &blocks);
         }
     }
 
@@ -427,7 +600,7 @@ mod tests {
         let mut body = Body::at(Vec3::new(0.5, 300.0, 0.5), 0.0);
         let mut fallen = 0.0;
         for n in 1..=10 {
-            tick(&mut body, MoveInput::default(), |_| false);
+            tick(&mut body, MoveInput::default(), full(|_| false));
             // After n ticks the downward speed is n times the gravity, and
             // the player has fallen the sum of the first n speeds.
             fallen += GRAVITY * n as f32;
@@ -445,7 +618,7 @@ mod tests {
         let mut fastest = 0.0_f32;
         for _ in 0..80 {
             let before = body.feet.y;
-            tick(&mut body, MoveInput::default(), |_| false);
+            tick(&mut body, MoveInput::default(), full(|_| false));
             fastest = fastest.max(before - body.feet.y);
         }
         assert!(
@@ -470,7 +643,7 @@ mod tests {
         body.vertical_speed = 1.0;
         let mut highest = body.feet.y;
         for _ in 0..40 {
-            tick(&mut body, MoveInput::default(), solid);
+            tick(&mut body, MoveInput::default(), full(solid));
             highest = highest.max(body.feet.y);
         }
         let head = highest + HEIGHT;
@@ -544,6 +717,214 @@ mod tests {
             (body.feet.x + HALF_WIDTH - 3.0).abs() < NEAR,
             "the rise stops the player at its side, reached {}",
             body.feet.x + HALF_WIDTH
+        );
+    }
+
+    /// The jump height of `game-mechanics/PLAYER.md` (Player: movement):
+    /// about 1.25 blocks.
+    const SPEC_JUMP_HEIGHT: f32 = 1.25;
+    /// How close "about" the jump height must come, in blocks.
+    const ABOUT: f32 = 0.02;
+
+    fn jumping(input: MoveInput) -> MoveInput {
+        MoveInput {
+            jump: true,
+            ..input
+        }
+    }
+
+    #[test]
+    fn space_on_the_ground_jumps_about_one_and_a_quarter_blocks() {
+        let mut body = Body::at(Vec3::new(0.5, GROUND, 0.5), 0.0);
+        tick(&mut body, jumping(MoveInput::default()), full(ground));
+        let mut highest = body.feet.y;
+        for _ in 0..40 {
+            tick(&mut body, MoveInput::default(), full(ground));
+            highest = highest.max(body.feet.y);
+        }
+        let height = highest - GROUND;
+        assert!(
+            (height - SPEC_JUMP_HEIGHT).abs() < ABOUT,
+            "the jump reached {height} blocks; game-mechanics/PLAYER.md says about 1.25"
+        );
+        assert_eq!(body.feet.y, GROUND, "the player came back down");
+    }
+
+    #[test]
+    fn space_in_the_air_does_not_jump() {
+        let start = Body::at(Vec3::new(0.5, GROUND + 5.0, 0.5), 0.0);
+        let (mut held, mut released) = (start, start);
+        for n in 0..10 {
+            tick(&mut held, jumping(MoveInput::default()), full(ground));
+            tick(&mut released, MoveInput::default(), full(ground));
+            assert_eq!(held, released, "tick {n}: space in the air changed nothing");
+        }
+    }
+
+    #[test]
+    fn a_jump_carries_the_player_onto_a_one_block_rise() {
+        let solid = |pos: IVec3| ground(pos) || (pos.x >= 3 && pos.y == GROUND as i32);
+        let mut body = Body::at(Vec3::new(0.5, GROUND, 0.5), 0.0);
+        // Space held until the jump has carried the player up, then let go.
+        run(&mut body, jumping(D), 25, solid);
+        run(&mut body, D, 20, solid);
+        assert_eq!(body.feet.y, GROUND + 1.0, "on top of the rise");
+        assert!(
+            body.feet.x > 4.0,
+            "walked on over the rise, at {}",
+            body.feet
+        );
+    }
+
+    /// Flat ground with `shape` at the places `at` names.
+    fn ground_with(at: impl Fn(IVec3) -> bool, shape: Collision) -> impl Fn(IVec3) -> Collision {
+        move |pos| {
+            if at(pos) {
+                shape
+            } else if ground(pos) {
+                Collision::FULL
+            } else {
+                Collision::Passable
+            }
+        }
+    }
+
+    /// A flight of `steps` stairs going up towards +X from x 3, ending at
+    /// a platform as high as the top stair, which the stairs are the only
+    /// way onto.
+    fn stairs_to_a_platform(steps: i32) -> impl Fn(IVec3) -> Collision {
+        move |pos| {
+            let level = pos.y - GROUND as i32;
+            let step = pos.x - 3;
+            if (0..steps).contains(&step) && level == step {
+                Collision::Stairs
+            } else if ground(pos)
+                || (step >= 0 && (0..=steps - 1).contains(&level) && level <= step)
+            {
+                Collision::FULL
+            } else {
+                Collision::Passable
+            }
+        }
+    }
+
+    #[test]
+    fn a_stair_is_walked_up_without_jumping() {
+        let mut body = Body::at(Vec3::new(0.5, GROUND, 0.5), 0.0);
+        run_in(&mut body, D, 40, stairs_to_a_platform(1));
+        assert_eq!(
+            body.feet.y,
+            GROUND + 1.0,
+            "on the platform, at {}",
+            body.feet
+        );
+        assert!(body.feet.x > 4.0, "walked past the stair, at {}", body.feet);
+    }
+
+    #[test]
+    fn a_flight_of_stairs_is_walked_up_without_jumping() {
+        let mut body = Body::at(Vec3::new(0.5, GROUND, 0.5), 0.0);
+        run_in(&mut body, D, 60, stairs_to_a_platform(3));
+        assert_eq!(
+            body.feet.y,
+            GROUND + 3.0,
+            "on the platform, at {}",
+            body.feet
+        );
+        assert!(
+            body.feet.x > 6.0,
+            "walked past the stairs, at {}",
+            body.feet
+        );
+    }
+
+    #[test]
+    fn a_stair_is_not_walked_up_from_under_a_low_ceiling() {
+        // A ceiling over the walk towards the stair, low enough that the
+        // player fits under it but cannot rise; above the stair there is room.
+        let stairs = stairs_to_a_platform(1);
+        let blocks = |pos: IVec3| {
+            if pos.x < 3 && pos.y == GROUND as i32 + 2 {
+                Collision::FULL
+            } else {
+                stairs(pos)
+            }
+        };
+        let mut body = Body::at(Vec3::new(0.5, GROUND, 0.5), 0.0);
+        run_in(&mut body, D, 40, blocks);
+        assert_eq!(body.feet.y, GROUND, "still on the ground");
+        assert!(
+            (body.feet.x + HALF_WIDTH - 3.0).abs() < NEAR,
+            "the stair stops the player at its side, reached {}",
+            body.feet.x + HALF_WIDTH
+        );
+    }
+
+    /// Walks right with space held towards a row of `shape` along x 3, and
+    /// returns where the player ended.
+    fn jump_at_a_row(row: impl Fn(IVec3) -> Collision) -> Body {
+        let mut body = Body::at(Vec3::new(0.5, GROUND, 0.5), 0.0);
+        run_in(&mut body, jumping(D), 80, row);
+        body
+    }
+
+    fn row_at_3(pos: IVec3) -> bool {
+        pos.x == 3 && pos.y == GROUND as i32
+    }
+
+    #[test]
+    fn a_fence_cannot_be_jumped_over() {
+        let body = jump_at_a_row(ground_with(row_at_3, Collision::of_height(FENCE_HEIGHT)));
+        assert!(
+            body.feet.x + HALF_WIDTH <= 3.0 + NEAR,
+            "the fence stops the player at its side, reached {}",
+            body.feet.x + HALF_WIDTH
+        );
+    }
+
+    #[test]
+    fn a_closed_fence_gate_cannot_be_jumped_over() {
+        let closed = GateState { open: false }.collision_height();
+        let body = jump_at_a_row(ground_with(row_at_3, Collision::of_height(closed)));
+        assert!(
+            body.feet.x + HALF_WIDTH <= 3.0 + NEAR,
+            "the gate stops the player at its side, reached {}",
+            body.feet.x + HALF_WIDTH
+        );
+    }
+
+    #[test]
+    fn the_player_walks_through_an_open_fence_gate() {
+        let open = Collision::of_height(GateState { open: true }.collision_height());
+        let fence = Collision::of_height(FENCE_HEIGHT);
+        // A fence along x 3 with an open gate where the player walks.
+        let blocks = |pos: IVec3| {
+            if row_at_3(pos) {
+                if pos.z == 0 { open } else { fence }
+            } else {
+                full(ground)(pos)
+            }
+        };
+        let mut body = Body::at(Vec3::new(0.5, GROUND, 0.5), 0.0);
+        run_in(&mut body, D, 40, blocks);
+        assert_eq!(body.feet.y, GROUND, "walked on the ground");
+        assert!(body.feet.x > 4.0, "through the gate, at {}", body.feet);
+    }
+
+    #[test]
+    fn a_fence_holds_the_player_up_at_its_collision_height() {
+        let fence = |pos: IVec3| pos == IVec3::new(0, GROUND as i32, 0);
+        let mut body = Body::at(Vec3::new(0.5, GROUND + 4.0, 0.5), 0.0);
+        run_in(
+            &mut body,
+            MoveInput::default(),
+            40,
+            ground_with(fence, Collision::of_height(FENCE_HEIGHT)),
+        );
+        assert_eq!(
+            body.feet.y,
+            GROUND + FENCE_HEIGHT,
+            "on top of the fence's collision"
         );
     }
 
@@ -640,7 +1021,7 @@ mod tests {
             body.vertical_speed = 1.0;
             let mut highest = body.feet.y;
             for _ in 0..40 {
-                tick(&mut body, MoveInput::default(), solid);
+                tick(&mut body, MoveInput::default(), full(solid));
                 highest = highest.max(body.feet.y);
             }
             let head = highest + HEIGHT;
@@ -769,7 +1150,11 @@ mod tests {
         ];
         for n in 0..400_u32 {
             body.yaw += 0.013;
-            tick(&mut body, inputs[(n / 17) as usize % inputs.len()], solid);
+            tick(
+                &mut body,
+                inputs[(n / 17) as usize % inputs.len()],
+                full(solid),
+            );
         }
         let bits = body.feet.to_array().map(f32::to_bits);
         // Feet at (0.63172054, 64, 4.0756536).
@@ -801,7 +1186,7 @@ mod tests {
         for n in 0..400_u32 {
             body.yaw += 0.013;
             let input = inputs[(n / 17) as usize % inputs.len()];
-            tick(&mut body, input, platform);
+            tick(&mut body, input, full(platform));
             assert_eq!(body.feet.y, GROUND, "kept the footing, at {}", body.feet);
             out_over_an_edge |= !over_platform(body.feet.x) || !over_platform(body.feet.z);
         }
@@ -843,7 +1228,7 @@ mod tests {
             ..MoveInput::default()
         };
         for _ in 0..60 {
-            tick(&mut body, forward, solid);
+            tick(&mut body, forward, full(solid));
         }
         assert_eq!(body.feet.y, GROUND, "the player stays on the ground");
         assert!(

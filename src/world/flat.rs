@@ -9,9 +9,10 @@ use std::collections::HashMap;
 use bevy::prelude::*;
 
 use crate::blocks::def::GRASS_BLOCK_ID;
-use crate::player::ground::{BlockEditor, Ground};
+use crate::player::ground::{BlockEditor, Collision, Ground};
 use crate::render::flat_world::DrawnWorld;
 
+use super::block_kinds::collision_of;
 use super::block_world::{CHUNK_WIDTH, HIGHEST_LEVEL, LOWEST_LEVEL};
 use super::registry::{AIR, BlockKind, BlockRegistry};
 
@@ -162,6 +163,10 @@ impl ShownWorld {
 impl Ground for ShownWorld {
     fn is_solid(&self, pos: IVec3) -> bool {
         ShownWorld::is_solid(self, pos)
+    }
+
+    fn collision(&self, pos: IVec3) -> Collision {
+        ShownWorld::block_id(self, pos).map_or(Collision::Passable, collision_of)
     }
 
     fn start_feet(&self) -> Vec3 {

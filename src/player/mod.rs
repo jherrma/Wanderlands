@@ -147,7 +147,7 @@ fn move_player<G: Ground>(
     let input = move_input(&keys);
     for (mut body, mut previous) in &mut players {
         previous.0 = body.feet;
-        tick(&mut body, input, |pos| shown.is_solid(pos));
+        tick(&mut body, input, |pos| shown.collision(pos));
     }
 }
 

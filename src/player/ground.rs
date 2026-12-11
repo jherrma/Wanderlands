@@ -1,15 +1,57 @@
 //! What the player needs of the world it stands in. The player area does not
 //! know which world that is: the world area implements this for the world it
 //! shows and adds the player's systems for it (`GroundPlugin`,
-//! `BlockEditingPlugin`).
+//! `BlockEditingPlugin`). [`Collision`] is the shape of a block as the
+//! player's body meets it.
 
 use bevy::ecs::component::Mutable;
 use bevy::prelude::*;
+
+/// What the square of one block holds for the player's body to bump into
+/// (`specification/BLOCKS.md`, Shape and collision): a block blocks the space
+/// its collision fills, whatever its look.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Collision {
+    /// Nothing stops the player, as in air or an open fence gate.
+    Passable,
+    /// A box over the whole square, from its bottom up to `height` blocks:
+    /// 1 for a full block, more for a fence (`game-mechanics/BLOCKS.md`,
+    /// Blocks: shapes). A height that is not above 0 is passable.
+    Box { height: f32 },
+    /// A stair, which the player walks up without jumping
+    /// (`specification/CONTROLS.md`, Movement). The game spec does not give
+    /// the step's size, so for the body it fills its square, one block high.
+    Stairs,
+}
+
+impl Collision {
+    /// A block that fills its whole square.
+    pub const FULL: Collision = Collision::Box { height: 1.0 };
+
+    /// A box `height` blocks high over the whole square; passable for a
+    /// height of 0, as an open fence gate has.
+    pub fn of_height(height: f32) -> Collision {
+        if height > 0.0 {
+            Collision::Box { height }
+        } else {
+            Collision::Passable
+        }
+    }
+}
 
 /// The world the player stands in, as the player sees it.
 pub trait Ground: Resource {
     /// Whether the block at `pos` stops the player and the line of pointing.
     fn is_solid(&self, pos: IVec3) -> bool;
+    /// What the block at `pos` holds for the player's body to bump into. A
+    /// world that knows no shapes gives a full block for every solid block.
+    fn collision(&self, pos: IVec3) -> Collision {
+        if self.is_solid(pos) {
+            Collision::FULL
+        } else {
+            Collision::Passable
+        }
+    }
     /// Where the player's feet are when the player enters the world.
     fn start_feet(&self) -> Vec3;
 }
