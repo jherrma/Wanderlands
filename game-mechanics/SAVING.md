@@ -22,6 +22,8 @@ The save is one file, `.wlworld`, that holds every part of the save. Each entry 
 
 The `.wlworld` file is a tar container: one file, never a folder the player opens. Each entry in it stays compressed on its own, as above. Status: operator.
 
+Each entry is compressed with zstd. Status: operator.
+
 Open, not yet decided:
 - How much of a damaged save recovery can salvage.
 - How the index that lists every entry is kept in the tar container, which has no index of its own.

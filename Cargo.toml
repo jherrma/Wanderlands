@@ -20,10 +20,11 @@ swash = "0.2.10"
 # The player's local clock time, for the time of day of the main menu's example world
 # (specification/MENUS.md). Only the clock and the time zone are used.
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
-# The save file (src/save/): each entry is compressed on its own (zlib, pure Rust), checked with
-# CRC-32, and the metadata and the index are JSON (game-mechanics/SAVING.md, Save file). All four
-# are already in the engine's dependency tree.
-flate2 = "1.1"
+# The save file (src/save/): each entry is compressed on its own with zstd (game-mechanics/SAVING.md,
+# Save file). The zstd crate builds the bundled C library (libzstd) with the C compiler; it needs
+# no system library. Entries are checked with CRC-32, and the metadata and the index are JSON;
+# crc32fast, serde and serde_json are already in the engine's dependency tree.
+zstd = { version = "0.13", default-features = false }
 crc32fast = "1.5"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
