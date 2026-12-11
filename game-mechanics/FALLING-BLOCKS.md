@@ -12,9 +12,12 @@ The fall speed of sand and gravel, and the damage a falling block does when it l
 ## Landing damage
 
 - A falling block that lands on the player hurts the player, and keeps hurting while the player is inside it, until the player moves out. Status: operator (`specification/FALLING-BLOCKS.md`).
-- The reference game deals no damage from sand or gravel: vanilla falling blocks default to 0 damage on landing. Status: reference [wiki: Falling Block].
-- How much damage a landing block deals, and how often it hurts while the player stays inside. Status: open, operator decision.
+- The reference game deals no damage from sand or gravel: vanilla falling blocks default to 0 damage on landing. Status: reference [wiki: Falling Block]. The operator's rule above replaces that default.
+- The landing hit: 1 heart (2 HP) for each block fallen. Status: operator.
+- The landing hit is at most 20 hearts (40 HP). Status: operator.
+- While the player stays inside the block: 1 HP every 10 ticks (half a second), the reference game's suffocation rate. Status: operator, value borrowed from reference [wiki: Damage, suffocation]. Armor does not reduce it; Protection and Resistance do.
+- The reference game counts suffocation from the eye level only. This game's rule is the operator's: the whole body inside the block counts.
 
 ## Open questions
 
-- How much damage a landing sand or gravel block deals, and its repeat interval while the player stays inside it.
+- None.
