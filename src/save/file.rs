@@ -1,0 +1,700 @@
+//! The `.wlworld` file: a tar container whose entries are each compressed on
+//! their own (`specification/WORLD.md`, Saves; `game-mechanics/SAVING.md`,
+//! Save file).
+//!
+//! The entries, in order:
+//! 1. `metadata.json`: the metadata.
+//! 2. `chunks/<x>.<z>`: the chunk the player was in, if the save holds it.
+//! 3. `chunks/<x>.<z>`: every other chunk, row by row.
+//! 4. `index.json`: the index, listing every entry before it with its size
+//!    and the CRC-32 of its stored bytes.
+//!
+//! The index comes last because it describes the stored bytes of the
+//! entries before it. A reader lists the entries from their headers alone,
+//! skipping their data, so one chunk is read without reading the others.
+//!
+//! Where the file lives is decided by the caller: this module writes to and
+//! reads from any stream of bytes.
+
+use std::collections::HashMap;
+use std::fmt;
+use std::io::{self, Read, Seek, Write};
+
+use bevy::math::IVec2;
+use serde::{Deserialize, Serialize};
+
+use super::chunk::{self, ChunkSave};
+use super::compress::{checksum, compress, decompress};
+use super::metadata::{BadMetadata, Metadata, WorldSettings};
+use super::tar;
+use super::version::{FormatNotice, SAVE_FORMAT, format_notice, game_version};
+
+/// The name of the metadata entry.
+pub const METADATA_ENTRY: &str = "metadata.json";
+/// The name of the index entry.
+pub const INDEX_ENTRY: &str = "index.json";
+const CHUNK_PREFIX: &str = "chunks/";
+
+/// The entry name of a chunk.
+pub fn chunk_entry(chunk: IVec2) -> String {
+    format!("{CHUNK_PREFIX}{}.{}", chunk.x, chunk.y)
+}
+
+/// The chunk an entry name stands for, if it names one.
+fn chunk_of_entry(name: &str) -> Option<IVec2> {
+    let (x, z) = name.strip_prefix(CHUNK_PREFIX)?.split_once('.')?;
+    let number = |text: &str| -> Option<i32> {
+        let digits = text.strip_prefix('-').unwrap_or(text);
+        (!digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| text.parse().ok())
+            .flatten()
+    };
+    Some(IVec2::new(number(x)?, number(z)?))
+}
+
+/// Why a world could not be saved. The stream may hold part of a save; the
+/// caller keeps the last good save apart from it.
+#[derive(Debug)]
+pub enum SaveError {
+    /// Writing failed.
+    Write(io::Error),
+    /// The settings cannot be saved.
+    Settings(BadMetadata),
+    /// Two chunks were given for the same place.
+    SameChunkTwice(IVec2),
+}
+
+impl fmt::Display for SaveError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            SaveError::Write(error) => write!(f, "the world could not be written: {error}"),
+            SaveError::Settings(error) => write!(f, "{error}"),
+            SaveError::SameChunkTwice(chunk) => write!(f, "chunk {chunk} was given twice"),
+        }
+    }
+}
+
+impl std::error::Error for SaveError {}
+
+impl From<io::Error> for SaveError {
+    fn from(error: io::Error) -> Self {
+        SaveError::Write(error)
+    }
+}
+
+/// The JSON form of the index.
+#[derive(Serialize, Deserialize)]
+struct IndexJson {
+    entries: Vec<IndexEntryJson>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct IndexEntryJson {
+    name: String,
+    size: u64,
+    crc32: u32,
+}
+
+/// Writes a world: its settings and the given chunks. The save records this
+/// game's version as `last_saved_with` and this game's `save_format`.
+pub fn write_world(
+    out: &mut impl Write,
+    settings: &WorldSettings,
+    chunks: &[ChunkSave],
+) -> Result<(), SaveError> {
+    let metadata = Metadata {
+        settings: settings.clone(),
+        last_saved_with: game_version(),
+        save_format: SAVE_FORMAT,
+    };
+    let metadata = metadata.to_json().map_err(SaveError::Settings)?;
+    let mut by_place: HashMap<IVec2, &ChunkSave> = HashMap::new();
+    for chunk in chunks {
+        if by_place.insert(chunk.chunk(), chunk).is_some() {
+            return Err(SaveError::SameChunkTwice(chunk.chunk()));
+        }
+    }
+    let mut order: Vec<IVec2> = by_place.keys().copied().collect();
+    order.sort_by_key(|chunk| (chunk != &settings.player_chunk, chunk.y, chunk.x));
+
+    let mut entries: Vec<(String, Vec<u8>)> =
+        vec![(METADATA_ENTRY.to_owned(), compress(&metadata)?)];
+    for place in order {
+        if let Some(chunk) = by_place.get(&place) {
+            entries.push((chunk_entry(place), compress(&chunk::encode(chunk))?));
+        }
+    }
+    let index = IndexJson {
+        entries: entries
+            .iter()
+            .map(|(name, data)| IndexEntryJson {
+                name: name.clone(),
+                size: data.len() as u64,
+                crc32: checksum(data),
+            })
+            .collect(),
+    };
+    let index = serde_json::to_vec(&index).map_err(|error| SaveError::Write(error.into()))?;
+    entries.push((INDEX_ENTRY.to_owned(), compress(&index)?));
+    for (name, data) in &entries {
+        tar::write_entry(out, name, data)?;
+    }
+    tar::write_end(out)?;
+    out.flush()?;
+    Ok(())
+}
+
+/// A part of a save that was found damaged.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Damage {
+    /// A block of the container that should have been an entry's header was
+    /// not a valid one; the entry it began is lost.
+    Container { offset: u64 },
+    /// The file ends before its end.
+    CutOff,
+    /// The index is missing or cannot be read; the entries were found from
+    /// their headers alone.
+    Index,
+    /// The metadata's stored bytes do not match the index, though they still
+    /// read as valid metadata.
+    Metadata,
+    /// A chunk the index lists is not in the file, or cannot be read at all.
+    /// It is a placeholder.
+    Chunk(IVec2),
+    /// A band of 16 levels of a chunk cannot be read. It is a placeholder.
+    Band { chunk: IVec2, band: u8 },
+    /// The items, furnaces and spreading fluids of a chunk cannot be read.
+    ChunkExtras(IVec2),
+    /// A chunk is in the file twice; the first one is kept.
+    DuplicateChunk(IVec2),
+}
+
+/// Why a save could not be opened at all.
+#[derive(Debug)]
+pub enum OpenError {
+    /// Reading the stream failed.
+    Read(io::Error),
+    /// The save holds no metadata entry.
+    NoMetadata,
+    /// The metadata cannot be read, so the world's seed and settings are
+    /// lost.
+    Metadata(BadMetadata),
+}
+
+impl fmt::Display for OpenError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            OpenError::Read(error) => write!(f, "the save could not be read: {error}"),
+            OpenError::NoMetadata => write!(f, "the save holds no metadata"),
+            OpenError::Metadata(error) => write!(f, "{error}"),
+        }
+    }
+}
+
+impl std::error::Error for OpenError {}
+
+/// Where a chunk lies in the file.
+#[derive(Debug, Clone)]
+struct ChunkEntry {
+    /// `None` when the index lists the chunk but the file lost it.
+    entry: Option<tar::ScannedEntry>,
+}
+
+/// An opened save: its metadata is read and checked, and its chunks are
+/// listed; each chunk is read when it is asked for.
+#[derive(Debug)]
+pub struct OpenedWorld<R> {
+    input: R,
+    metadata: Metadata,
+    chunks: HashMap<IVec2, ChunkEntry>,
+    damage: Vec<Damage>,
+}
+
+/// A chunk read from a save.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LoadedChunk {
+    /// The chunk. Damaged bands are placeholders in it.
+    pub chunk: ChunkSave,
+    /// What was damaged, empty when the chunk read back whole.
+    pub damage: Vec<Damage>,
+}
+
+/// Opens a save and checks its container, index and metadata. Damaged parts
+/// are recovered where possible and listed in [`OpenedWorld::damage`]; the
+/// save fails to open only when its metadata is lost.
+pub fn open_world<R: Read + Seek>(mut input: R) -> Result<OpenedWorld<R>, OpenError> {
+    let scan = tar::scan(&mut input).map_err(OpenError::Read)?;
+    let mut damage: Vec<Damage> = scan
+        .bad_headers
+        .iter()
+        .map(|&offset| Damage::Container { offset })
+        .collect();
+    if scan.cut_off {
+        damage.push(Damage::CutOff);
+    }
+
+    let index = read_index(&mut input, &scan);
+    if index.is_none() {
+        damage.push(Damage::Index);
+    }
+    let listed = |name: &str| -> Option<u32> {
+        index
+            .as_ref()
+            .and_then(|index| index.entries.iter().find(|e| e.name == name))
+            .map(|e| e.crc32)
+    };
+
+    let metadata_entry = scan
+        .entries
+        .iter()
+        .find(|e| e.name == METADATA_ENTRY)
+        .ok_or(OpenError::NoMetadata)?;
+    let stored = tar::read_data(&mut input, metadata_entry).map_err(OpenError::Read)?;
+    let unpacked = decompress(&stored);
+    let metadata = Metadata::from_json(&unpacked.bytes).map_err(OpenError::Metadata)?;
+    if listed(METADATA_ENTRY).is_some_and(|crc| crc != checksum(&stored)) {
+        damage.push(Damage::Metadata);
+    }
+
+    let mut chunks: HashMap<IVec2, ChunkEntry> = HashMap::new();
+    for entry in &scan.entries {
+        let Some(place) = chunk_of_entry(&entry.name) else {
+            continue;
+        };
+        if chunks.contains_key(&place) {
+            damage.push(Damage::DuplicateChunk(place));
+            continue;
+        }
+        chunks.insert(
+            place,
+            ChunkEntry {
+                entry: Some(entry.clone()),
+            },
+        );
+    }
+    if let Some(index) = &index {
+        for listed in &index.entries {
+            if let Some(place) = chunk_of_entry(&listed.name)
+                && !chunks.contains_key(&place)
+            {
+                damage.push(Damage::Chunk(place));
+                chunks.insert(place, ChunkEntry { entry: None });
+            }
+        }
+    }
+
+    Ok(OpenedWorld {
+        input,
+        metadata,
+        chunks,
+        damage,
+    })
+}
+
+/// The index, if it is there, whole and readable.
+fn read_index<R: Read + Seek>(input: &mut R, scan: &tar::Scan) -> Option<IndexJson> {
+    let entry = scan.entries.iter().rev().find(|e| e.name == INDEX_ENTRY)?;
+    let stored = tar::read_data(input, entry).ok()?;
+    let unpacked = decompress(&stored);
+    if !unpacked.whole {
+        return None;
+    }
+    serde_json::from_slice(&unpacked.bytes).ok()
+}
+
+impl<R: Read + Seek> OpenedWorld<R> {
+    /// The metadata: the world's settings and the two versions.
+    pub fn metadata(&self) -> &Metadata {
+        &self.metadata
+    }
+
+    /// What was found damaged when the save was opened.
+    pub fn damage(&self) -> &[Damage] {
+        &self.damage
+    }
+
+    /// The notice for a save whose format differs from the game's; `None`
+    /// when they are the same.
+    pub fn format_notice(&self) -> Option<FormatNotice> {
+        format_notice(self.metadata.save_format, SAVE_FORMAT)
+    }
+
+    /// The chunks the save holds: the player's chunk first, then the others
+    /// row by row.
+    pub fn chunks(&self) -> Vec<IVec2> {
+        let player = self.metadata.settings.player_chunk;
+        let mut chunks: Vec<IVec2> = self.chunks.keys().copied().collect();
+        chunks.sort_by_key(|chunk| (chunk != &player, chunk.y, chunk.x));
+        chunks
+    }
+
+    /// Reads one chunk and checks it. `None` when the save does not hold
+    /// the chunk, so it is made from the seed. A chunk that cannot be read
+    /// at all comes back with every band a placeholder.
+    pub fn load_chunk(&mut self, place: IVec2) -> Option<LoadedChunk> {
+        let listed = self.chunks.get(&place)?;
+        let lost = || LoadedChunk {
+            chunk: ChunkSave::all_damaged(place),
+            damage: vec![Damage::Chunk(place)],
+        };
+        let Some(entry) = &listed.entry else {
+            return Some(lost());
+        };
+        let Ok(stored) = tar::read_data(&mut self.input, entry) else {
+            return Some(lost());
+        };
+        // Damaged bytes are still unpacked as far as they go: each band's
+        // own checksum, and that of the items, decides what is kept.
+        let unpacked = decompress(&stored);
+        let Some((chunk, found)) = chunk::decode(&unpacked.bytes, place) else {
+            return Some(lost());
+        };
+        let mut damage: Vec<Damage> = found
+            .bands
+            .iter()
+            .map(|&band| Damage::Band { chunk: place, band })
+            .collect();
+        if found.extras {
+            damage.push(Damage::ChunkExtras(place));
+        }
+        Some(LoadedChunk { chunk, damage })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Cursor;
+
+    use super::*;
+    use crate::difficulty::Difficulty;
+    use crate::modes::GameMode;
+    use crate::save::chunk::LocalPlace;
+    use crate::save::chunk::tests::sample_chunk;
+    use crate::save::version::{Feature, Version};
+    use crate::worldgen::WorldSeed;
+    #[cfg(target_arch = "wasm32")]
+    use wasm_bindgen_test::wasm_bindgen_test as test;
+
+    fn settings() -> WorldSettings {
+        WorldSettings {
+            name: "Meadow".to_owned(),
+            seed: WorldSeed::chosen(0x1234_5678_9abc_def0),
+            time_of_day: 13_000,
+            difficulty: Difficulty::Easy,
+            game_mode: GameMode::Creative,
+            player_chunk: IVec2::new(1, -1),
+        }
+    }
+
+    fn chunks() -> Vec<ChunkSave> {
+        [IVec2::new(5, 5), IVec2::new(1, -1), IVec2::new(-2, 0)]
+            .into_iter()
+            .map(sample_chunk)
+            .collect()
+    }
+
+    fn saved() -> Vec<u8> {
+        let mut out = Vec::new();
+        let written = write_world(&mut out, &settings(), &chunks());
+        assert!(written.is_ok(), "the world is saved: {written:?}");
+        out
+    }
+
+    #[expect(
+        clippy::panic,
+        reason = "a test fails by panicking; rule 28 covers non-test code"
+    )]
+    fn open(bytes: &[u8]) -> OpenedWorld<Cursor<&[u8]>> {
+        match open_world(Cursor::new(bytes)) {
+            Ok(world) => world,
+            Err(error) => panic!("the save opens: {error}"),
+        }
+    }
+
+    fn entry_names(bytes: &[u8]) -> Vec<String> {
+        let found = tar::scan(&mut Cursor::new(bytes)).unwrap_or_default();
+        found.entries.into_iter().map(|e| e.name).collect()
+    }
+
+    // Acceptance: the chunks, the seed, the name, the time of day, the
+    // difficulty and the game mode reload identical.
+    #[test]
+    fn chunks_and_settings_reload_identical() {
+        let bytes = saved();
+        let mut world = open(&bytes);
+        assert_eq!(world.metadata().settings, settings());
+        assert!(world.damage().is_empty(), "{:?}", world.damage());
+        for chunk in chunks() {
+            let loaded = world.load_chunk(chunk.chunk());
+            assert_eq!(
+                loaded,
+                Some(LoadedChunk {
+                    chunk,
+                    damage: Vec::new()
+                })
+            );
+        }
+        assert_eq!(world.load_chunk(IVec2::new(9, 9)), None, "never saved");
+    }
+
+    // Acceptance: items lying in the world and the items in a furnace reload
+    // as they were.
+    #[test]
+    fn items_on_the_ground_and_in_furnaces_reload_as_they_were() {
+        let bytes = saved();
+        let mut world = open(&bytes);
+        for chunk in chunks() {
+            let loaded = world.load_chunk(chunk.chunk()).map(|l| l.chunk);
+            assert_eq!(
+                loaded.as_ref().map(|c| &c.ground_items),
+                Some(&chunk.ground_items)
+            );
+            assert_eq!(loaded.as_ref().map(|c| &c.furnaces), Some(&chunk.furnaces));
+        }
+    }
+
+    // Acceptance: water still spreading at save goes on spreading after
+    // load: the places still to spread, and their waits, reload.
+    #[test]
+    fn spreading_water_reloads_with_its_wait() {
+        let bytes = saved();
+        let mut world = open(&bytes);
+        for chunk in chunks() {
+            let loaded = world.load_chunk(chunk.chunk()).map(|l| l.chunk);
+            assert_eq!(
+                loaded.as_ref().map(|c| &c.spreading),
+                Some(&chunk.spreading)
+            );
+            assert!(
+                !chunk.spreading.is_empty(),
+                "the sample has spreading water"
+            );
+            let place = chunk.spreading[0].place;
+            assert_eq!(
+                loaded.and_then(|c| c.fluid_level(place)),
+                chunk.fluid_level(place),
+                "the spreading water keeps its level"
+            );
+        }
+    }
+
+    // Acceptance: every save records last_saved_with (this game's version)
+    // and save_format.
+    #[test]
+    fn every_save_records_both_versions() {
+        let bytes = saved();
+        let world = open(&bytes);
+        assert_eq!(world.metadata().last_saved_with, game_version());
+        assert_eq!(world.metadata().save_format, SAVE_FORMAT);
+    }
+
+    /// The bytes of a save whose metadata has other versions.
+    fn with_versions(last_saved_with: &str, save_format: &str) -> Vec<u8> {
+        let metadata = Metadata {
+            settings: settings(),
+            last_saved_with: last_saved_with.parse().unwrap_or(Version::new(0, 0, 0)),
+            save_format: save_format.parse().unwrap_or(Version::new(0, 0, 0)),
+        };
+        let json = metadata.to_json().unwrap_or_default();
+        let mut out = Vec::new();
+        let packed = compress(&json).unwrap_or_default();
+        assert!(tar::write_entry(&mut out, METADATA_ENTRY, &packed).is_ok());
+        assert!(tar::write_end(&mut out).is_ok());
+        out
+    }
+
+    // Acceptance: a save of another save_format gives the notice of the
+    // features it lacks; another last_saved_with alone gives none.
+    #[test]
+    fn another_format_gives_a_notice_and_another_game_version_does_not() {
+        let other_game = with_versions("99.3.1", &SAVE_FORMAT.to_string());
+        assert_eq!(open(&other_game).format_notice(), None);
+        let older = with_versions(&game_version().to_string(), "0.1.0");
+        let notice = open(&older).format_notice();
+        assert_eq!(
+            notice.as_ref().map(|n| n.save_format),
+            Some(Version::new(0, 1, 0))
+        );
+        let unavailable = notice.map(|n| n.unavailable).unwrap_or_default();
+        assert!(
+            unavailable.contains(&Feature::ItemsOnTheGround),
+            "{unavailable:?}"
+        );
+    }
+
+    // Saving again writes this game's version, whatever wrote the save
+    // before.
+    #[test]
+    fn saving_again_updates_last_saved_with() {
+        let old = with_versions("0.0.1", &SAVE_FORMAT.to_string());
+        let settings = open(&old).metadata().settings.clone();
+        let mut again = Vec::new();
+        assert!(write_world(&mut again, &settings, &[]).is_ok());
+        assert_eq!(open(&again).metadata().last_saved_with, game_version());
+    }
+
+    // specification/WORLD.md: the metadata is the first entry, the player's
+    // chunk the second, and the other chunks follow.
+    #[test]
+    fn the_metadata_comes_first_and_the_players_chunk_second() {
+        let names = entry_names(&saved());
+        assert_eq!(names.first().map(String::as_str), Some(METADATA_ENTRY));
+        assert_eq!(names.get(1), Some(&chunk_entry(settings().player_chunk)));
+        assert_eq!(names.last().map(String::as_str), Some(INDEX_ENTRY));
+        assert_eq!(names.len(), 5, "metadata, three chunks and the index");
+        assert_eq!(open(&saved()).chunks()[0], settings().player_chunk);
+    }
+
+    // game-mechanics/SAVING.md: each entry is compressed on its own.
+    #[test]
+    fn each_entry_is_compressed_on_its_own() {
+        let bytes = saved();
+        let mut input = Cursor::new(&bytes[..]);
+        let found = tar::scan(&mut input).unwrap_or_default();
+        for entry in &found.entries {
+            let stored = tar::read_data(&mut input, entry).unwrap_or_default();
+            assert!(decompress(&stored).whole, "{} unpacks alone", entry.name);
+        }
+    }
+
+    // The same world saved twice gives the same bytes.
+    #[test]
+    fn the_same_world_gives_the_same_bytes() {
+        assert!(saved() == saved());
+    }
+
+    /// Where an entry's stored bytes lie in the file.
+    fn data_of(bytes: &[u8], name: &str) -> std::ops::Range<usize> {
+        let found = tar::scan(&mut Cursor::new(bytes)).unwrap_or_default();
+        found
+            .entries
+            .iter()
+            .find(|e| e.name == name)
+            .map_or(0..0, |e| e.offset as usize..(e.offset + e.size) as usize)
+    }
+
+    // Acceptance: a damaged chunk is never a crash. The rest of the world
+    // opens, and the damaged chunk is reported and a placeholder.
+    #[test]
+    fn a_damaged_chunk_is_reported_and_a_placeholder() {
+        let mut bytes = saved();
+        let damaged = IVec2::new(5, 5);
+        let range = data_of(&bytes, &chunk_entry(damaged));
+        for at in range.clone().step_by(7) {
+            bytes[at] ^= 0xa5;
+        }
+        let mut world = open(&bytes);
+        let loaded = world.load_chunk(damaged);
+        let damage = loaded
+            .as_ref()
+            .map(|l| l.damage.clone())
+            .unwrap_or_default();
+        assert!(!damage.is_empty(), "the damage is reported");
+        let place = LocalPlace::new(15, 64, 15);
+        let block = loaded.as_ref().and_then(|l| l.chunk.block(place));
+        assert!(
+            block.is_none() || block == Some("wanderlands:stone"),
+            "a placeholder or the right block, never a wrong one: {block:?}"
+        );
+        let whole = world.load_chunk(IVec2::new(1, -1)).map(|l| l.damage);
+        assert_eq!(whole, Some(Vec::new()), "the other chunks are whole");
+    }
+
+    // A damaged index is recovered from the entries' headers.
+    #[test]
+    fn a_damaged_index_is_recovered() {
+        let mut bytes = saved();
+        let range = data_of(&bytes, INDEX_ENTRY);
+        bytes[range.start + 3] ^= 0xff;
+        let mut world = open(&bytes);
+        assert!(world.damage().contains(&Damage::Index));
+        assert_eq!(world.chunks().len(), 3, "every chunk is still found");
+        let loaded = world.load_chunk(IVec2::new(5, 5)).map(|l| l.chunk);
+        assert_eq!(loaded, Some(sample_chunk(IVec2::new(5, 5))));
+    }
+
+    // A damaged chunk header loses that chunk only; the index still lists
+    // it, so it is reported and a placeholder.
+    #[test]
+    fn a_damaged_chunk_header_loses_only_that_chunk() {
+        let mut bytes = saved();
+        let lost = IVec2::new(-2, 0);
+        let header = data_of(&bytes, &chunk_entry(lost)).start - tar::BLOCK as usize;
+        bytes[header] ^= 0xff;
+        let mut world = open(&bytes);
+        assert!(
+            world.damage().contains(&Damage::Chunk(lost)),
+            "{:?}",
+            world.damage()
+        );
+        let loaded = world.load_chunk(lost);
+        assert_eq!(loaded.map(|l| l.chunk), Some(ChunkSave::all_damaged(lost)));
+        assert!(
+            world
+                .load_chunk(IVec2::new(5, 5))
+                .is_some_and(|l| l.damage.is_empty())
+        );
+    }
+
+    // Malformed input: no bytes, garbage, a cut-off save or a lost metadata
+    // entry is an error or a recovered save, never a crash.
+    #[test]
+    fn malformed_saves_never_crash() {
+        let bytes = saved();
+        assert!(open_world(Cursor::new(&b""[..])).is_err());
+        assert!(open_world(Cursor::new(&[0x5au8; 4096][..])).is_err());
+        for cut in (0..bytes.len()).step_by(97) {
+            if let Ok(mut world) = open_world(Cursor::new(&bytes[..cut])) {
+                for chunk in world.chunks() {
+                    let _ = world.load_chunk(chunk);
+                }
+            }
+        }
+        let mut metadata_gone = bytes.clone();
+        let range = data_of(&bytes, METADATA_ENTRY);
+        metadata_gone[range.start] ^= 0xff;
+        assert!(
+            open_world(Cursor::new(&metadata_gone[..])).is_err(),
+            "the seed is lost"
+        );
+    }
+
+    // A save may not name one chunk twice, and the time of day must be a
+    // tick of the day.
+    #[test]
+    fn invalid_worlds_are_not_saved() {
+        let mut out = Vec::new();
+        let twice = [sample_chunk(IVec2::ZERO), sample_chunk(IVec2::ZERO)];
+        assert!(matches!(
+            write_world(&mut out, &settings(), &twice),
+            Err(SaveError::SameChunkTwice(_))
+        ));
+        let mut late = settings();
+        late.time_of_day = 24_000;
+        assert!(matches!(
+            write_world(&mut out, &late, &[]),
+            Err(SaveError::Settings(_))
+        ));
+    }
+
+    #[test]
+    fn chunk_entry_names_read_back() {
+        for chunk in [
+            IVec2::ZERO,
+            IVec2::new(-1, 7),
+            IVec2::new(i32::MIN, i32::MAX),
+        ] {
+            assert_eq!(chunk_of_entry(&chunk_entry(chunk)), Some(chunk));
+        }
+        for bad in [
+            "chunks/",
+            "chunks/1",
+            "chunks/1.x",
+            "chunks/+1.2",
+            "other/1.2",
+            "chunks/1.2.3",
+        ] {
+            assert_eq!(chunk_of_entry(bad), None, "{bad}");
+        }
+    }
+}

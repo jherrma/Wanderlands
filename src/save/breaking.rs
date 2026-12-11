@@ -1,0 +1,268 @@
+//! Breaking: while the left mouse button is held on a block within the reach
+//! for blocks, the block breaks once it has been held for its breaking time
+//! (`specification/PLAYER.md`, Breaking and placing blocks;
+//! `specification/CONTROLS.md`, Breaking, placing, hitting and using). The
+//! time comes from the block's rules (`blocks::breaking`), for the tool in
+//! hand and the game mode; a block that is never broken (bedrock, water)
+//! stays however long it is held. Only a block within the reach for blocks
+//! can be pointed at (`pointing`).
+//!
+//! Breaking progress is not kept: it starts again from nothing when the
+//! player points at another block or lets go of the button
+//! (`game-mechanics/BREAKING-TIMES.md`, Break progress: Stopping, Coming
+//! back). While a block is being broken, the progress gives the crack stage
+//! it shows (Break progress: Stages, Timing), which the render area draws.
+
+use std::time::Duration;
+
+use bevy::prelude::*;
+
+use crate::blocks::{breaking, times};
+use crate::items::tools::Tool;
+use crate::modes::GameMode;
+use crate::player::ground::BlockEditor;
+use crate::player::pointing::{Pointed, PointedAt};
+
+/// The tool in the player's hand; `None` is the bare hand. Placeholder until
+/// the inventory exists: the player starts with the bare hand and nothing in
+/// the game changes it yet.
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct InHand(pub Option<Tool>);
+
+/// How far the player has come in breaking one block.
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct BreakProgress {
+    /// The block being broken, if any.
+    block: Option<IVec3>,
+    /// The tick of the break the last tick was, counting the tick breaking
+    /// started as tick 0 (`game-mechanics/BREAKING-TIMES.md`, Break
+    /// progress: Timing).
+    tick: u32,
+    /// The block's breaking time in whole ticks, `None` for a block that is
+    /// never broken.
+    breaking_ticks: Option<u32>,
+}
+
+impl BreakProgress {
+    /// One tick: `held` says whether the button is held, `pointed` is the
+    /// block pointed at, if any, and `time` gives the breaking time of a
+    /// block, `None` for one that is never broken. Returns the block that
+    /// breaks in this tick: the tick its breaking time after the tick
+    /// breaking started, so a block of 15 ticks shows its last crack stage
+    /// on tick 14 and breaks on tick 15 (`game-mechanics/BREAKING-TIMES.md`,
+    /// Break progress: Timing). A block that breaks at once breaks on the
+    /// tick breaking starts.
+    pub fn tick(
+        &mut self,
+        held: bool,
+        pointed: Option<IVec3>,
+        time: impl FnOnce(IVec3) -> Option<Duration>,
+    ) -> Option<IVec3> {
+        let (true, Some(block)) = (held, pointed) else {
+            *self = Self::default();
+            return None;
+        };
+        if self.block == Some(block) {
+            self.tick = self.tick.saturating_add(1);
+        } else {
+            *self = Self {
+                block: Some(block),
+                ..Self::default()
+            };
+        }
+        self.breaking_ticks = time(block).map(times::whole_ticks);
+        if self.tick >= self.breaking_ticks? {
+            *self = Self::default();
+            return Some(block);
+        }
+        None
+    }
+
+    /// The block being broken and the crack stage it shows, 1 to
+    /// `BREAK_STAGES` (`blocks::times`), if any: none when nothing is being
+    /// broken, and none on a block that is never broken.
+    pub fn stage(&self) -> Option<(IVec3, u32)> {
+        let stage = times::break_stage(self.tick, self.breaking_ticks?)?;
+        Some((self.block?, stage))
+    }
+}
+
+/// A block the player broke: where it was, its full id, and what it gave
+/// (the item's full id and the count), or `None` when it gave nothing.
+#[derive(Message, Debug, Clone, PartialEq, Eq)]
+pub struct BlockBroken {
+    pub pos: IVec3,
+    pub id: String,
+    pub drop: Option<(&'static str, u32)>,
+}
+
+/// One tick of breaking in the world `G`.
+pub(super) fn break_pointed<G: BlockEditor>(
+    mouse: Res<ButtonInput<MouseButton>>,
+    pointed: Res<PointedAt>,
+    mode: Option<Res<GameMode>>,
+    hand: Option<Res<InHand>>,
+    mut progress: ResMut<BreakProgress>,
+    mut world: ResMut<G>,
+    mut broken: MessageWriter<BlockBroken>,
+) {
+    let mode = mode.map_or_else(GameMode::default, |mode| *mode);
+    let tool = hand.and_then(|hand| hand.0);
+    let block = match pointed.0 {
+        Pointed::Block(block) => Some(block),
+        _ => None,
+    };
+    let id = block.and_then(|block| world.block_id(block));
+    let held = mouse.pressed(MouseButton::Left) && id.is_some();
+    let done = progress.tick(held, block, |_| {
+        id.as_deref()
+            .and_then(|id| breaking::break_time(id, tool, mode))
+    });
+    if let (Some(pos), Some(id)) = (done, id)
+        && world.remove_block(pos)
+    {
+        let drop = breaking::drop(&id, tool);
+        broken.write(BlockBroken { pos, id, drop });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
+    use super::*;
+    use crate::tick::TICK;
+    #[cfg(target_arch = "wasm32")]
+    use wasm_bindgen_test::wasm_bindgen_test as test;
+
+    const A: IVec3 = IVec3::new(1, 2, 3);
+    const B: IVec3 = IVec3::new(1, 2, 4);
+
+    fn seconds(time: f32) -> impl Fn(IVec3) -> Option<Duration> + Copy {
+        move |_| Some(Duration::from_secs_f32(time))
+    }
+
+    #[test]
+    fn breaking_progress_is_not_kept_when_the_pointed_block_changes() {
+        // 3 ticks of a 4-tick block, then one tick on another block and
+        // back: the first block needs its 4 ticks again, after the tick
+        // breaking starts again (game-mechanics/BREAKING-TIMES.md, Break
+        // progress: Coming back).
+        let mut progress = BreakProgress::default();
+        let time = |_| Some(TICK * 4);
+        for _ in 0..3 {
+            assert_eq!(progress.tick(true, Some(A), time), None);
+        }
+        assert_eq!(progress.tick(true, Some(B), time), None);
+        for _ in 0..4 {
+            assert_eq!(progress.tick(true, Some(A), time), None, "progress kept");
+        }
+        assert_eq!(progress.tick(true, Some(A), time), Some(A));
+    }
+
+    #[test]
+    fn breaking_progress_is_not_kept_when_the_button_is_released() {
+        let mut progress = BreakProgress::default();
+        let time = |_| Some(TICK * 4);
+        for _ in 0..3 {
+            assert_eq!(progress.tick(true, Some(A), time), None);
+        }
+        assert_eq!(progress.tick(false, Some(A), time), None);
+        for _ in 0..4 {
+            assert_eq!(progress.tick(true, Some(A), time), None, "progress kept");
+        }
+        assert_eq!(progress.tick(true, Some(A), time), Some(A));
+    }
+
+    #[test]
+    fn a_block_breaks_its_breaking_time_after_the_tick_breaking_starts() {
+        // game-mechanics/BREAKING-TIMES.md, Break progress: Timing. The tick
+        // breaking starts is tick 0; a block of 4 ticks breaks on tick 4.
+        let mut progress = BreakProgress::default();
+        let time = |_| Some(TICK * 4);
+        for tick in 0..4 {
+            assert_eq!(progress.tick(true, Some(A), time), None, "tick {tick}");
+        }
+        assert_eq!(progress.tick(true, Some(A), time), Some(A), "tick 4");
+    }
+
+    #[test]
+    fn a_break_of_15_ticks_shows_each_of_the_15_stages_for_one_tick() {
+        // game-mechanics/BREAKING-TIMES.md, Break progress: Timing, the
+        // example of 0.75 seconds: stage k from tick k - 1, and stage 15 is
+        // the last look before the block breaks.
+        let mut progress = BreakProgress::default();
+        for stage in 1..=15 {
+            assert_eq!(progress.tick(true, Some(A), seconds(0.75)), None);
+            assert_eq!(progress.stage(), Some((A, stage)), "tick {}", stage - 1);
+        }
+        assert_eq!(progress.tick(true, Some(A), seconds(0.75)), Some(A));
+        assert_eq!(progress.stage(), None, "a broken block shows no crack");
+    }
+
+    #[test]
+    fn letting_go_of_the_button_drops_the_cracks_at_once() {
+        // Break progress: Stopping.
+        let mut progress = BreakProgress::default();
+        for _ in 0..5 {
+            progress.tick(true, Some(A), seconds(0.75));
+        }
+        assert_eq!(progress.stage(), Some((A, 5)), "cracks while held");
+        progress.tick(false, Some(A), seconds(0.75));
+        assert_eq!(progress.stage(), None);
+    }
+
+    #[test]
+    fn turning_to_another_block_drops_the_cracks_of_the_first() {
+        // Break progress: Stopping. The other block starts at stage 1.
+        let mut progress = BreakProgress::default();
+        for _ in 0..5 {
+            progress.tick(true, Some(A), seconds(0.75));
+        }
+        progress.tick(true, Some(B), seconds(0.75));
+        assert_eq!(progress.stage(), Some((B, 1)));
+    }
+
+    #[test]
+    fn coming_back_to_a_block_starts_again_from_stage_1() {
+        // Break progress: Coming back.
+        let mut progress = BreakProgress::default();
+        for _ in 0..5 {
+            progress.tick(true, Some(A), seconds(0.75));
+        }
+        progress.tick(true, Some(B), seconds(0.75));
+        progress.tick(true, Some(A), seconds(0.75));
+        assert_eq!(progress.stage(), Some((A, 1)));
+    }
+
+    #[test]
+    fn a_block_that_breaks_at_once_shows_no_crack() {
+        // Break progress: Blocks that break at once.
+        let mut progress = BreakProgress::default();
+        assert_eq!(progress.tick(true, Some(A), seconds(0.0)), Some(A));
+        assert_eq!(progress.stage(), None);
+    }
+
+    #[test]
+    fn a_block_that_is_never_broken_shows_no_crack() {
+        // It has no breaking time to split into stages.
+        let mut progress = BreakProgress::default();
+        for _ in 0..100 {
+            progress.tick(true, Some(A), |_| None);
+            assert_eq!(progress.stage(), None);
+        }
+    }
+
+    #[test]
+    fn a_block_that_takes_no_time_breaks_in_the_first_tick() {
+        let mut progress = BreakProgress::default();
+        assert_eq!(progress.tick(true, Some(A), seconds(0.0)), Some(A));
+    }
+
+    #[test]
+    fn a_block_that_is_never_broken_stays_however_long_it_is_held() {
+        let mut progress = BreakProgress::default();
+        for _ in 0..10_000 {
+            assert_eq!(progress.tick(true, Some(A), |_| None), None);
+        }
+    }
+}

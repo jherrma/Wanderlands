@@ -20,6 +20,13 @@ swash = "0.2.10"
 # The player's local clock time, for the time of day of the main menu's example world
 # (specification/MENUS.md). Only the clock and the time zone are used.
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+# The save file (src/save/): each entry is compressed on its own (zlib, pure Rust), checked with
+# CRC-32, and the metadata and the index are JSON (game-mechanics/SAVING.md, Save file). All four
+# are already in the engine's dependency tree.
+flate2 = "1.1"
+crc32fast = "1.5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 
 # On the web the random source is the browser's.
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
