@@ -18,12 +18,11 @@ How the reference game's heights map onto this world's levels, and the reference
 
 - Level rule: this world's level is the reference game's level plus 64. The reference game's bottom layer, where its bedrock lies, is its level -64, so it is this world's level 0. Every level taken from the reference game in `game-mechanics/` is given in this world's levels by this rule. Status: operator.
 - The reference game's limits on how high land is made and how high blocks can be placed do not apply. Blocks can be placed up to the highest level of this world, level 511 (World height). Status: operator.
-- Bedrock, surface world [H]. Status: template.
+- Bedrock, surface world [H]. Status: operator.
 
 | Levels | Bedrock |
 |---|---|
 | 0 | a full layer |
-| 1 to 5 | partial layers, mixed with stone |
 
 - In the surface world, air that generation leaves below level 10 is replaced by lava [L]. Status: template. See also [Lava: where it is found](FLUIDS.md).
 - Not in the MVP: the reference game's hot underworld. Its levels are not recorded here, and the level rule does not apply to it.

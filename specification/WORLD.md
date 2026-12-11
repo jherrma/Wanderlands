@@ -46,6 +46,7 @@ This file states how worlds are made, saved and loaded, which terrain features t
 ### Bedrock
 
 - The bottom layer of the world is bedrock. The player cannot break it, so nobody can dig out of the bottom of the world.
+- The bedrock floor is one flat layer at level 0. No bedrock lies above it.
 - Bedrock is the same on every platform for the same seed.
 
 ## Saves
@@ -57,7 +58,7 @@ This file states how worlds are made, saved and loaded, which terrain features t
 - Every save records two versions. `last_saved_with` is the game version that last wrote the save; the game writes it on every save. `save_format` is the version of the save's layout; it changes only when a newer game version changes that layout in a way an older game cannot read.
 - A breaking change in a newer game never applies to a world whose `save_format` is older. A newer game opens an older world with the rules of the world's version, so the world plays as it did in that version; this includes the land the game makes as the player explores it (see Seeds and generation).
 - A save whose `save_format` differs from the game's is opened, and the game tells the player which features are not available in that save, because its format does not have them. A change of `last_saved_with` alone never triggers that notice.
-- A save is one file with the extension `.wlworld`. Each entry in the archive is compressed on its own, and an index lists every entry, so the game can read one chunk without reading the others. Inside it is a JSON file of metadata: the name, seed, time of day, difficulty, game mode, `last_saved_with`, `save_format`, and the chunk the player was in when the save was made. The metadata file is the first entry, the player's chunk the second, and the other chunks follow.
+- A save is one file with the extension `.wlworld`. Each entry in the archive is compressed on its own, and an index lists every entry, so the game can read one chunk without reading the others. Inside it is a JSON file of metadata: the name, seed, time of day, difficulty, game mode, `last_saved_with`, `save_format`, and the chunk the player was in when the save was made. The metadata file is the first entry, the player's chunk the second, the other chunks follow, and the index is the last entry.
 - When the player opens a save, the game loads the chunk the player was in first, so the player can carry on while the rest of the save is read.
 - The player saves the world from the in-game menu, with **Save** or **Save and quit** (`MENUS.md`).
 - The game can also save the world automatically every few minutes. The player sets how often in the settings (`MENUS.md`); the choices and the starting value are data in `game-mechanics/SAVING.md` (Saving).
@@ -86,7 +87,6 @@ Day and night are part of the MVP.
 - Can the player move a world to a newer version, so that the newer features become available in it, and if so, does the game ask first and keep a copy of the old world?
 - What happens when the player opens a world whose version is newer than the game?
 - Besides carved tunnels, rooms and ravines, does the world have large open caverns and long thin winding caves (`game-mechanics/WORLD.md`, Caves and ravines)?
-- Is the bedrock floor one flat layer, or does bedrock thin out unevenly over a few layers above it (`game-mechanics/WORLD.md`, Reference heights)?
 - Are the lowest open spaces of the world filled with lava when it is made (`FLUIDS.md`)?
 - Does the world list also show each world's version (`MENUS.md`, The world list)?
 - What form does the version that the game shows take? (Data for `game-mechanics/SAVING.md`, Save versions.)
