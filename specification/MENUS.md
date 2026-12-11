@@ -46,7 +46,7 @@ This file states how the main menu and the other menus look and behave, as goal 
 
 ## The world list
 
-- The world list shows every saved world with its name and its seed, so the player can share the seed (`WORLD.md`).
+- The world list shows every saved world with its name, its seed, so the player can share the seed, and its version (`WORLD.md`, Saves).
 - The player reaches it from the main menu with **Saved worlds**.
 - The player can open a world from the world list. It loads as it was saved (`WORLD.md`).
 - The player can rename a world in the world list.

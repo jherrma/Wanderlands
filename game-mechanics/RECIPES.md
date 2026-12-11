@@ -19,7 +19,7 @@ Crafting grids, recipe patterns and counts. Part of `game-mechanics/`: the index
 
 ## Recipes: grids and counts
 
-The recipes of `specification/RECIPES.md`, as data. A pattern is written row by row from the top, rows separated by "/", one letter per slot, "." for an empty slot. Letters: P planks (any tree type, may be mixed, except where a row says otherwise), S stick, C cobblestone, M the tool material, I iron ingot, W wool, T string, K coal or charcoal, G glass block.
+The recipes of `specification/RECIPES.md`, as data. A pattern is written row by row from the top, rows separated by "/", one letter per slot, "." for an empty slot. Letters: P planks (any tree type, may be mixed, except where a row says otherwise), S stick, C cobblestone, M the tool material, I iron ingot, W wool, T string, K coal or charcoal, G glass block, N snowball.
 
 Mirrored patterns are accepted: every pattern below also works mirrored left to right, and gives the same output (`specification/RECIPES.md`). For example the axe and the hoe work with the material on the right, and the stairs rise the other way.
 
@@ -51,6 +51,7 @@ Status: "operator" means confirmed by the operator. "Reference" means the grid a
 | Bread | furnace | 1 dough | 1 bread | operator; differs from the reference game, as for dough |
 | Glass block | furnace | 1 sand | 1 glass block | operator |
 | Glass pane | 3 by 3 | GGG / GGG (6 glass blocks) | 16 glass panes | operator (6 glass blocks give 16 panes); arrangement reference |
+| Snow block | 2 by 2 | NN / NN (4 snowballs) | 1 snow block | reference |
 | Tilled dirt | none | no recipe: a hoe turns dirt or a grass block into tilled dirt | | operator |
 
 Tool materials (M): wood is planks of any tree type, which may be mixed; stone is cobblestone; copper is copper ingot; iron is iron ingot; gold is gold ingot; diamond is diamond. The same pattern and counts hold for every material. Copper tools use the same pattern and counts as iron tools, with copper ingots in place of iron ingots.

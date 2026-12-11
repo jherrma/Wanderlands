@@ -27,7 +27,7 @@ The MVP has six biomes, all on land or at the shore; one of them is cold and cov
 - **Desert:** dry land. The surface is sand over more sand, with stone below. There is no grass and there are no trees. Lakes do not form in it.
 - **Mountains:** high, steep land. Low slopes may hold grass block and a few trees, which are pines, but the upper land is bare stone, with gravel in places. Ore is often exposed in cliffs. Trees thin out with height and stop above it.
 - **Ocean and beach:** where land lies below sea level, water fills the space up to sea level over a floor of sand and gravel, with dirt in places. Where land meets water the shore is sand, which makes the beach. Lakes inland follow the same look. One kind of fish lives in the sea as a creature (`MOBS.md`). The fish that the player catches with a fishing rod is an item that comes from the rod, not this creature (`ITEMS.md`).
-- **Snowy plains:** cold, flat to gently rolling land, where the climate is coldest. The ground is covered in snow, so the land is white.
+- **Snowy plains:** cold, flat to gently rolling land, where the climate is coldest. The surface is snowy grass block over dirt, covered by a layer of snow, so the land is white (`BLOCKS.md`). It is the only biome where world generation places snow. Snow does not fall, because the MVP has no weather.
 
 Under the surface layer, every biome is stone with ore, caves and ravines, and bedrock at the bottom (`WORLD.md`). The exact set and the numbers are data in `game-mechanics/WORLD.md`. Weather is not part of the MVP; it is in `proposals/`. Creatures appear in the biomes that suit them (`MOBS.md`). Meat and eggs come from the friendly creatures of the land: the cow, the pig, the sheep and the chicken (`FOOD-AND-HUNGER.md`). Cows, pigs and chickens live on the plains and in the forest; sheep live on the plains and the slopes of the mountains; wolves live in the forest and on the slopes of the mountains (`MOBS.md`).
 
@@ -61,4 +61,4 @@ Under the surface layer, every biome is stone with ore, caves and ravines, and b
 - Does a sapling grow anywhere it is planted on suitable ground, as this file says, or only in a biome that suits its tree type?
 - Should a tree type ever grow outside its home biomes, rarely, so that the borders blend?
 - Does wheat grow wild anywhere, so the player can find it without seeds from high grass? (Potatoes and carrots grow wild in patches, `WORLD.md`, Terrain.)
-- Snowy plains: which blocks make the snow cover (no snow block is in `BLOCKS.md` yet), does water freeze there, which trees grow there, if any, and which creatures live there?
+- Snowy plains: does water freeze there, which trees grow there, if any, and which creatures live there?

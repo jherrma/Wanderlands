@@ -70,6 +70,8 @@ The labels in the first column describe the biome for this file only. They are n
 
 The MVP has six biomes: plains, forest, desert, mountains, ocean and beach, and snowy plains (`specification/BIOMES.md`). It has no underground biome and no sea biome besides the ocean and beach, so the depth value places no biome in the MVP. Status: operator.
 
+The snowy plains' surface is the snowy grass block over dirt, with snow on top. World generation places snow only in the snowy plains; how many layers is open ([Blocks: snow](BLOCKS.md)). Status: operator.
+
 High grass and flowers grow only in the plains (`specification/BIOMES.md`, [Flowers](FLOWERS.md)). Status: operator.
 
 Facts about the sea biomes [B]. Status: template.

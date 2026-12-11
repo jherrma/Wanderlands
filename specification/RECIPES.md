@@ -99,6 +99,10 @@ Every pickaxe, shovel, axe, hoe and sword is made at the workbench; none of them
 - Glass panes from glass blocks, made at the workbench, in a fixed arrangement: six glass blocks give glass panes (`BLOCKS.md`, `ITEMS.md`). The arrangement and how many panes the recipe gives are in `game-mechanics/RECIPES.md` (Recipes: grids and counts).
 - The glass block itself is not crafted: it comes from the furnace (see The furnace below).
 
+### Snow block
+
+- Snow block from snowballs, in the inventory grid, and so also at the workbench (`BLOCKS.md`, `ITEMS.md`). The arrangement and how many snowballs it takes are in `game-mechanics/RECIPES.md` (Recipes: grids and counts). Snow itself is not crafted: it is found on the snowy plains (`BIOMES.md`).
+
 ### Soil
 
 - Tilled dirt has no recipe: a hoe turns dirt or a grass block into tilled dirt (`BLOCKS.md`, `ITEMS.md`).

@@ -30,7 +30,7 @@ The specification is limited to a Minecraft-like MVP. The MVP contains exactly:
 - Glass: the glass block, made from sand in the furnace, and the glass pane, made from glass blocks (`BLOCKS.md`).
 - Menus: the main menu over a live example world, with Continue (or New world when no world has been played), Saved worlds and Quit, and submenus with solid backgrounds (`MENUS.md`).
 - Controls and the block highlight: the keys and mouse buttons, the controller layout, the crosshair and the outline of the block the player points at (`CONTROLS.md`).
-- Basic resources: coal, iron, gold, diamond and copper ore, dirt, grass block, grass, high grass, flowers, trees with wood and leaves (oak, birch, beech and pine), stone, cobblestone, sand, gravel, water and bedrock.
+- Basic resources: coal, iron, gold, diamond and copper ore, dirt, grass block, snowy grass block, snow, grass, high grass, flowers, trees with wood and leaves (oak, birch, beech and pine), stone, cobblestone, sand, gravel, water and bedrock.
 - Crops: potatoes, carrots and wheat, planted on tilled dirt made with the hoe.
 
 Everything else is an additional feature. Each one has its own file in `proposals/`, where it is refined first. A feature moves into `specification/` only after the operator approves it. The list of those files is in `proposals/README.md`.
