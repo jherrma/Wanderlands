@@ -111,7 +111,10 @@ const WATER_TINT: Color = Color::srgba(0.2, 0.4, 0.8, 0.72);
 
 /// The material a block shows: water is a clear tint, leaves let the light
 /// through the gaps of their texture, every other block shows its texture.
-fn block_material(look: &Look, image: impl FnOnce(&str) -> Handle<Image>) -> StandardMaterial {
+pub(super) fn block_material(
+    look: &Look,
+    image: impl FnOnce(&str) -> Handle<Image>,
+) -> StandardMaterial {
     if look.id == WATER_ID {
         return StandardMaterial {
             base_color: WATER_TINT,
@@ -266,9 +269,9 @@ impl Faces {
 
 /// How a block face looks: its kind's full id and the texture it shows.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-struct Look {
-    id: String,
-    texture: Option<String>,
+pub(super) struct Look {
+    pub(super) id: String,
+    pub(super) texture: Option<String>,
 }
 
 /// Whether the face of the block at `pos` that touches `beside` is hidden: a
@@ -288,7 +291,7 @@ fn block_meshes(shown: &impl DrawnWorld) -> Vec<(Look, Result<Mesh, impl std::fm
         .collect()
 }
 
-fn block_faces(shown: &impl DrawnWorld) -> BTreeMap<Look, Faces> {
+pub(super) fn block_faces(shown: &impl DrawnWorld) -> BTreeMap<Look, Faces> {
     let solid = |pos: IVec3| shown.is_solid(pos);
     let width = shown.width();
     let highest = shown.highest_level();
