@@ -40,7 +40,7 @@ Time in seconds, with the hand and with the matching tool class of each material
 | Fence | 2 | axe; needs no tool | 3, gives its drop | 1.5 | 0.75 | 0.6 | 0.5 | 0.25 | 0.4 |
 | Fire | 0 | no faster class; needs no tool | at once, no drop | at once | at once | at once | at once | at once | at once |
 | Glass block, glass pane | 0.3 | no faster class; needs no tool | 0.45 | 0.45 | 0.45 | 0.45 | 0.45 | 0.45 | 0.45 |
-| Snow | 0.1 | shovel; needs any shovel | 0.5, no drop | 0.1 | 0.05 | 0.05 | 0.05 | 0.05 | 0.05 |
+| Snow | 0.1 | shovel; needs any shovel | 0.5, no drop | instant | instant | instant | instant | instant | instant |
 | Snow block | 0.2 | shovel; needs any shovel | 1, no drop | 0.15 | 0.1 | 0.1 | 0.05 | 0.05 | 0.05 |
 | Obsidian | 50 | pickaxe; needs diamond | 250, no drop | 125, no drop | 62.5, no drop | 50, no drop | 41.7, no drop | 20.85, no drop | 9.4 |
 | Bedrock, water, lava | none | cannot be broken | | | | | | | |
@@ -49,7 +49,7 @@ Reading the table: the Wood to Diamond columns are the pickaxe, axe or shovel of
 
 Worked examples of the rule: obsidian with the diamond pickaxe is 1.5 times 50, 75, divided by 8, 9.375, rounded up to 9.4. Obsidian by hand is 5 times 50, 250. The workbench with the copper axe is 1.5 times 2.5, 3.75, divided by 5, 0.75.
 
-The snow and snow block rows follow the rule, not the reference wiki's snow times, which do not fit it (for example 10.5 seconds for snow by hand and 11 seconds for the snow block by hand). Those wiki times have status reference, to verify against the live wiki page, and are not final ([Blocks: snow](BLOCKS.md)). The hardness of snow, 0.1, is to verify too.
+Snow breaks instantly with any tool and by hand, by operator decision. The snow block rows follow the rule, not the reference wiki's snow times, which do not fit it (for example 10.5 seconds for snow by hand and 11 seconds for the snow block by hand). Those wiki times have status reference, to verify against the live wiki page, and are not final ([Blocks: snow](BLOCKS.md)). The hardness of snow, 0.1, is to verify too.
 
 Cells changed to follow the rule (they were typed by hand and did not follow from it): the Copper column of dirt and sand (was 0.2), grass block and gravel (0.25), log, planks and wooden stairs (0.75), furnace (1.35), stone (0.6), cobblestone (0.75), coal, copper and iron ore (1.15), gold and diamond ore (3.75, no drop) and fence (0.75), which had copper as fast as stone, against the copper speed of 5; and the obsidian Hand, Wood and Stone cells (were 250.05, 125.05 and 62.55, the reference wiki's times, one tick longer than the rule gives).
 
