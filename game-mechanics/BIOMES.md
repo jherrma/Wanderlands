@@ -24,7 +24,7 @@ The labels in the first column describe the biome for this file only; biome name
 |---|---|---|---|---|---|
 | Plains | grass block over dirt, with grass | oak and birch, few and far apart | yes ([Flowers](FLOWERS.md)) | none | operator |
 | Forest | grass block over dirt, with grass | oak, beech and birch, mixed, close together | no | none | operator |
-| Desert | sand over sand, stone below | none | no | none at its base; snow on high desert ground ([Climate and snow](#climate-and-snow)) | operator; mechanism of the high ground snow: open |
+| Desert | sand over sand, stone below | none | no | none ([Climate and snow](#climate-and-snow)) | operator |
 | Ocean | water up to sea level over sand and gravel, dirt in places; sand at the shore | none | no | none | operator |
 | Mountains | grass block on the low slopes; bare stone higher up, gravel in places | pine, on the low slopes only | no | above the snow line, about level 120 ([Climate and snow](#climate-and-snow)); how many layers: open ([Blocks: snow](BLOCKS.md)) | operator; layers: open |
 | Conifer forest | open: grass block over dirt with grass, as in the forest, to confirm | pine, close together | no | none: green for now ([Climate and snow](#climate-and-snow)) | operator: green for now; surface: open |
@@ -49,7 +49,7 @@ Where world generation places snow (`specification/BIOMES.md`, How biomes change
 - Mountains: the snow line of the mountains is at about level 120. Status: operator (approximate). The exact value is set by the parameter design (issue #27), which must give the mountains a base temperature that puts the snow line there under the rule above.
 - Conifer forest: no snow lies on its ground by its own climate; any snow there would come only from height, by the rule above. Status: operator: green for now.
 - Plains, forest and ocean: no snow. Status: operator.
-- Desert: dry at its base, but high desert ground may be snowy. Status: operator: snow on high desert ground; mechanism open. The climate rule alone does not do this: the desert's base temperature in the reference game is 2.0, far above the snow threshold of 0.15, so by the rule above its snow line would lie about 1,500 levels above level 80, outside the world. The parameter design (issue #27) must add a rule for it; that rule is not yet decided.
+- Desert: no snow lies in the desert, at any height. Status: operator.
 
 ## Tree types
 
@@ -67,9 +67,8 @@ The desert and the ocean have no trees. How many trees grow in each biome is ope
 ## Open questions
 
 - The terrain parameters that place the biomes, their ranges, and which biome each combination gives: open, see issue #27.
-- How many layers of snow lie on the tops of the mountains and on high desert ground ([Blocks: snow](BLOCKS.md))?
+- How many layers of snow lie on the tops of the mountains ([Blocks: snow](BLOCKS.md))?
 - Does snow lie on the leaves of trees that stand where snow lies ([Blocks: snow](BLOCKS.md))?
-- Which rule gives snow on high desert ground, and from what height (see Climate and snow)?
 - The MVP has no river biome. Does the water of a river belong to the biome around it?
 - Is the ground of the conifer forest grass block over dirt, as in the forest?
 - How many trees grow in each biome?

@@ -214,7 +214,7 @@ Open questions:
 - The snow block, broken with a shovel, drops 9 snowballs, so it gives back what it was made of; this follows from its recipe. Broken by hand or with another tool, it drops nothing. Status: operator.
 - Hardness: snow block 0.2, status operator; snow 0.1, status reference, to verify against the live wiki page. The snow block's times follow the rule in [Breaking times](BREAKING-TIMES.md); snow breaks instantly (see above).
 - The reference wiki's breaking times for snow do not fit its own hardness values: for example 10.5 seconds for snow by hand, and 11 seconds for the snow block by hand. Status: reference, to verify against the live wiki page. They are recorded only; they are not used.
-- Where world generation places snow: where the climate says so ([Climate and snow](BIOMES.md)), that is on the tops of the mountains above their snow line at about level 120, and on high desert ground; the conifer forest is green for now. Status: operator. How many layers lie there, and whether snow lies on the leaves of trees where snow lies, are open. The MVP has no weather, so snow never falls (`proposals/WEATHER.md`). Status: operator; layers and leaves: open.
+- Where world generation places snow: where the climate says so ([Climate and snow](BIOMES.md)), that is on the tops of the mountains above their snow line at about level 120, ; the conifer forest and the desert have none. Status: operator. How many layers lie there, and whether snow lies on the leaves of trees where snow lies, are open. The MVP has no weather, so snow never falls (`proposals/WEATHER.md`). Status: operator; layers and leaves: open.
 
 Open questions:
 - How many layers of snow does world generation place where the climate says so: always one, or more?
