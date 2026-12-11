@@ -206,10 +206,17 @@ fn decode_font(bytes: &[u8]) -> Result<Font, &'static str> {
 /// The pixel size of the sample glyphs `draws_text` draws.
 const SAMPLE_SIZE: f32 = 16.0;
 
+/// How many characters `draws_text` samples from a face that maps no
+/// printable ASCII character: as many as there are printable ASCII ones.
+const SAMPLE_CHARACTERS: usize = 95;
+
 /// Whether the face with this index draws and spaces text: it has a header
-/// and horizontal metrics, each printable ASCII character it maps has an
-/// advance width above zero and is drawn by the engine's own glyph renderer,
-/// and at least one of them has ink.
+/// and horizontal metrics, each sample character it maps has an advance
+/// width above zero and is drawn by the engine's own glyph renderer, and at
+/// least one of them has ink. The sample is the printable ASCII characters
+/// the face maps, or, for a face of another script that maps none of them,
+/// the first `SAMPLE_CHARACTERS` characters it maps that are neither control
+/// nor white space characters.
 fn draws_text(bytes: &[u8], index: usize) -> bool {
     let Some(face) = FontRef::from_index(bytes, index) else {
         return false;
@@ -232,10 +239,21 @@ fn draws_text(bytes: &[u8], index: usize) -> bool {
     let mut context = ScaleContext::new();
     let mut scaler = context.builder(face).size(SAMPLE_SIZE).build();
     let mut ink = false;
-    for glyph in ('!'..='~')
+    let ascii: Vec<_> = ('!'..='~')
         .map(|ch| charmap.map(ch))
         .filter(|glyph| *glyph != 0)
-    {
+        .collect();
+    let sample: Vec<_> = if ascii.is_empty() {
+        ('\0'..=char::MAX)
+            .filter(|ch| !ch.is_control() && !ch.is_whitespace())
+            .map(|ch| charmap.map(ch))
+            .filter(|glyph| *glyph != 0)
+            .take(SAMPLE_CHARACTERS)
+            .collect()
+    } else {
+        ascii
+    };
+    for glyph in sample {
         if metrics.advance_width(glyph) <= 0.0 {
             return false;
         }
@@ -634,6 +652,17 @@ mod tests {
         collection
     }
 
+    /// Where the directory record of the table `tag` starts in the built-in
+    /// Latin font `font`.
+    fn table_record(font: &[u8], tag: &[u8; 4]) -> usize {
+        let tables = usize::from(read_u16(font, 4).unwrap_or_default());
+        let record = (0..tables)
+            .map(|table| 12 + table * 16)
+            .find(|record| font.get(*record..*record + 4) == Some(&tag[..]));
+        assert!(record.is_some(), "the built-in font has no {tag:?} table");
+        record.unwrap_or_default()
+    }
+
     /// The built-in Latin font with `damage` applied to it, given the start of
     /// the directory record of the table `tag` and the end of that table's
     /// data: the table directory stays whole, the damage is inside the tables.
@@ -642,12 +671,7 @@ mod tests {
         damage: impl FnOnce(&mut [u8], usize, usize),
     ) -> &'static [u8] {
         let mut font = built_in(LATIN).to_vec();
-        let tables = usize::from(read_u16(&font, 4).unwrap_or_default());
-        let record = (0..tables)
-            .map(|table| 12 + table * 16)
-            .find(|record| font.get(*record..*record + 4) == Some(&tag[..]));
-        assert!(record.is_some(), "the built-in font has no {tag:?} table");
-        let record = record.unwrap_or_default();
+        let record = table_record(&font, tag);
         let offset = read_u32(&font, record + 8).unwrap_or_default() as usize;
         let length = read_u32(&font, record + 12).unwrap_or_default() as usize;
         damage(&mut font, record, offset + length);
@@ -724,6 +748,104 @@ mod tests {
         let whole = latin_as_a_collection();
         let cut_off: &'static [u8] = whole[..whole.len() / 2].to_vec().leak();
         let (font, problems) = font_from_a_pack_holding(cut_off);
+        assert_eq!(font_bytes(&font), Some(built_in(LATIN).to_vec()));
+        assert!(reported_broken_in_the_pack(&problems), "got {problems:?}");
+    }
+
+    /// The first Greek capital letter, where `greek_letters_only` puts the
+    /// glyphs of the Latin capital letters.
+    const GREEK_ALPHA: u32 = 0x0391;
+
+    /// The built-in Latin font with its character map replaced by one that
+    /// maps the glyphs of the capital letters A to Z from the Greek capital
+    /// letters (U+0391 onwards) and nothing else. The engine reads a format
+    /// 12 subtable here (it prefers it to the format 4 ones), so the new
+    /// table is that one alone, written over the start of the old table.
+    fn latin_letters_as_greek(damage: impl FnOnce(&mut [u8])) -> &'static [u8] {
+        let latin = built_in(LATIN);
+        let first_glyph = FontRef::from_index(latin, 0).map(|face| face.charmap().map('A'));
+        assert!(
+            first_glyph.is_some_and(|glyph| glyph != 0),
+            "the built-in font draws the letter A"
+        );
+        let first_glyph = u32::from(first_glyph.unwrap_or_default());
+        const LETTERS: u32 = 26;
+        let mut table = Vec::new();
+        table.extend(0u16.to_be_bytes()); // cmap version
+        table.extend(1u16.to_be_bytes()); // one encoding record
+        table.extend(3u16.to_be_bytes()); // Windows
+        table.extend(10u16.to_be_bytes()); // Unicode full repertoire
+        table.extend(12u32.to_be_bytes()); // the subtable follows the record
+        table.extend(12u16.to_be_bytes()); // format 12
+        table.extend(0u16.to_be_bytes());
+        table.extend((16u32 + 12).to_be_bytes()); // subtable length
+        table.extend(0u32.to_be_bytes()); // language
+        table.extend(1u32.to_be_bytes()); // one group
+        for field in [GREEK_ALPHA, GREEK_ALPHA + LETTERS - 1, first_glyph] {
+            table.extend(field.to_be_bytes());
+        }
+        latin_with_damaged_table(b"cmap", |font, record, end| {
+            let offset = read_u32(font, record + 8).unwrap_or_default() as usize;
+            assert!(
+                offset + table.len() <= end,
+                "the new table fits the old one"
+            );
+            font[offset..offset + table.len()].copy_from_slice(&table);
+            damage(font);
+        })
+    }
+
+    #[test]
+    fn the_greek_test_font_maps_no_printable_ascii_character() {
+        // The premise of the two tests below: the font has a character map and
+        // glyphs, but no printable ASCII character is mapped.
+        let font = latin_letters_as_greek(|_| {});
+        let face = FontRef::from_index(font, 0);
+        assert!(face.is_some(), "the engine reads the test font");
+        let charmap = face.map(|face| face.charmap());
+        assert!(
+            charmap.is_some_and(|charmap| ('!'..='~').all(|ch| charmap.map(ch) == 0)
+                && charmap.map(char::from_u32(GREEK_ALPHA).unwrap_or_default()) != 0),
+            "no ASCII character is mapped, the Greek alpha is"
+        );
+    }
+
+    #[test]
+    fn an_undamaged_font_of_another_script_is_accepted() {
+        // Issue #376 and AGENTS.md (Asset lookup): a font that covers only
+        // another script is judged by the characters it covers and is used.
+        let greek = latin_letters_as_greek(|_| {});
+        let (font, problems) = font_from_a_pack_holding(greek);
+        assert_eq!(problems, Vec::new(), "no warning calls the font damaged");
+        assert_eq!(font_bytes(&font), Some(greek.to_vec()));
+    }
+
+    #[test]
+    fn a_font_of_another_script_with_damaged_outlines_is_reported() {
+        // Issue #376: the characters of a font that cannot be drawn are still
+        // reported, whatever script the font covers.
+        let damaged = latin_letters_as_greek(|font| {
+            let record = table_record(font, b"CFF ");
+            let offset = read_u32(font, record + 8).unwrap_or_default() as usize;
+            let length = read_u32(font, record + 12).unwrap_or_default() as usize;
+            font[offset..offset + length].fill(0);
+        });
+        let (font, problems) = font_from_a_pack_holding(damaged);
+        assert_eq!(font_bytes(&font), Some(built_in(LATIN).to_vec()));
+        assert!(reported_broken_in_the_pack(&problems), "got {problems:?}");
+    }
+
+    #[test]
+    fn a_font_of_another_script_with_zero_advances_is_reported() {
+        // Issue #376: the characters of a font that cannot be spaced are still
+        // reported, whatever script the font covers.
+        let damaged = latin_letters_as_greek(|font| {
+            let record = table_record(font, b"hmtx");
+            let offset = read_u32(font, record + 8).unwrap_or_default() as usize;
+            let length = read_u32(font, record + 12).unwrap_or_default() as usize;
+            font[offset..offset + length].fill(0);
+        });
+        let (font, problems) = font_from_a_pack_holding(damaged);
         assert_eq!(font_bytes(&font), Some(built_in(LATIN).to_vec()));
         assert!(reported_broken_in_the_pack(&problems), "got {problems:?}");
     }
