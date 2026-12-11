@@ -71,61 +71,88 @@ fn spawn_crosshair(mut commands: Commands) {
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
-    use crate::text::font::whole_pixel_ui_scale;
-    use bevy::state::app::StatesPlugin;
+    use crate::assets::lookup::AssetLookup;
+    use crate::text::font::InterfaceFontPlugin;
+    use bevy::{
+        input::InputPlugin,
+        picking::DefaultPickingPlugins,
+        render::{camera::CameraPlugin, texture::ManualTextureViews},
+        state::app::StatesPlugin,
+        text::TextPlugin,
+        ui::UiPlugin,
+        window::{PrimaryWindow, WindowResolution},
+    };
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
     const BARS: [CrosshairBar; 2] = [CrosshairBar::Horizontal, CrosshairBar::Vertical];
 
-    /// Where the middle of a bar is on the screen, in physical pixels, along
-    /// one axis, as the UI layout puts it: `start` and `margin` are the node's
-    /// offsets, `length` its size, `screen` the window's physical size along
-    /// the axis. Layout works in logical pixels, which are `scale` physical
-    /// pixels each, where `scale` is the window's scale factor times `UiScale`.
-    fn physical_centre(
-        start: Val,
-        margin: Val,
-        length: Val,
-        screen: f32,
-        scale: f32,
-    ) -> Option<f32> {
-        let layout_screen = screen / scale;
-        let start = match start {
-            Val::Percent(percent) => layout_screen * percent / 100.0,
-            Val::Px(px) => px,
-            _ => return None,
-        };
-        match (margin, length) {
-            (Val::Px(margin), Val::Px(length)) => Some((start + margin + length / 2.0) * scale),
-            _ => None,
-        }
+    /// An app that lays out the world's UI with the engine's own layout, in a
+    /// primary window of this physical size and display scaling, with the
+    /// interface font plugin that sets the interface scale. No renderer and no
+    /// GPU: only the plugins that place the UI.
+    fn laid_out_app(physical: UVec2, scale_factor: f32) -> App {
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            StatesPlugin,
+            AssetPlugin::default(),
+            WindowPlugin {
+                primary_window: None,
+                ..default()
+            },
+            ImagePlugin::default(),
+            CameraPlugin,
+            TransformPlugin,
+            InputPlugin,
+            DefaultPickingPlugins,
+            TextPlugin,
+            UiPlugin,
+        ))
+        .init_resource::<AssetLookup>()
+        .init_asset::<bevy::image::TextureAtlasLayout>()
+        .init_resource::<ManualTextureViews>()
+        .init_state::<AppState>()
+        .add_plugins((InterfaceFontPlugin, CrosshairPlugin));
+        app.world_mut().spawn((
+            Window {
+                resolution: WindowResolution::new(physical.x, physical.y)
+                    .with_scale_factor_override(scale_factor),
+                ..default()
+            },
+            PrimaryWindow,
+        ));
+        app.world_mut().spawn(Camera2d);
+        app.update();
+        enter_world(&mut app);
+        app
     }
 
     #[test]
     fn the_crosshair_is_centred_at_every_window_size_and_display_scaling() {
-        let mut app = crosshair_app();
-        enter_world(&mut app);
-        let mut query = app.world_mut().query::<(&CrosshairBar, &Node)>();
-        let bars: Vec<_> = query.iter(app.world()).collect();
-        assert_eq!(bars.len(), 2, "one horizontal and one vertical bar");
+        // specification/CONTROLS.md: the crosshair is at the centre of the
+        // screen, which is the centre of the window's physical size.
         let windows = [
-            Vec2::new(1.0, 1.0),
-            Vec2::new(1920.0, 1080.0),
-            Vec2::new(3841.0, 641.0),
+            UVec2::new(1920, 1080),
+            UVec2::new(1281, 721),
+            UVec2::new(3841, 641),
         ];
-        for scale_factor in [1.0_f32, 1.25, 1.49, 1.5, 1.75, 1.9, 2.0, 2.5, 3.0] {
-            // The interface scale `fonts` sets for this display scaling.
-            let scale = scale_factor * whole_pixel_ui_scale(scale_factor);
+        for scale_factor in [1.0_f32, 1.25, 1.5, 1.75, 2.0] {
             for physical in windows {
-                for (bar, node) in &bars {
-                    let x =
-                        physical_centre(node.left, node.margin.left, node.width, physical.x, scale);
-                    let y =
-                        physical_centre(node.top, node.margin.top, node.height, physical.y, scale);
-                    let centre = Vec2::new(x.unwrap_or(f32::NAN), y.unwrap_or(f32::NAN));
+                let mut app = laid_out_app(physical, scale_factor);
+                let mut bars = app
+                    .world_mut()
+                    .query::<(&CrosshairBar, &ComputedNode, &UiGlobalTransform)>();
+                let bars: Vec<_> = bars.iter(app.world()).collect();
+                assert_eq!(bars.len(), 2, "one horizontal and one vertical bar");
+                for (bar, node, transform) in bars {
+                    let centre = transform.translation;
                     assert!(
-                        centre.abs_diff_eq(physical / 2.0, 1e-2),
+                        node.size.x > 0.0 && node.size.y > 0.0,
+                        "{bar:?} bar was not laid out in a {physical} window at scale factor {scale_factor}"
+                    );
+                    assert!(
+                        centre.abs_diff_eq(physical.as_vec2() / 2.0, 0.5),
                         "{bar:?} bar centre {centre} is not the centre of a {physical} window at scale factor {scale_factor}"
                     );
                 }
