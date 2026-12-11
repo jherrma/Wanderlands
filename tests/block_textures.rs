@@ -7,7 +7,7 @@ use std::collections::HashSet;
 
 use wanderlands::assets::built_in::BuiltIn;
 use wanderlands::assets::lookup::AssetSource;
-use wanderlands::blocks::def::BLOCKS;
+use wanderlands::blocks::def::{BLOCKS, Face};
 use wanderlands::blocks::kinds::furnace::Furnace;
 use wanderlands::blocks::kinds::leaves::Leaves;
 use wanderlands::blocks::kinds::stairs::Stairs;
@@ -32,8 +32,10 @@ fn assert_16_by_16(name: &str) {
 #[test]
 fn every_named_texture_of_the_block_table_is_16_by_16() {
     for def in BLOCKS {
-        if let Some(name) = def.texture {
-            assert_16_by_16(name);
+        for face in [Face::Top, Face::Bottom, Face::Side] {
+            if let Some(name) = def.face_texture(face) {
+                assert_16_by_16(name);
+            }
         }
     }
 }
