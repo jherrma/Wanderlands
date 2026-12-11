@@ -13,7 +13,8 @@
 
 use bevy::{picking::hover::Hovered, prelude::*, ui::Pressed, ui_widgets::Activate};
 
-use super::main_menu::{DIALOG_PANEL, button_colour, menu_button};
+use super::main_menu::{button_colour, menu_button};
+use super::submenu::{BACK_KEY, submenu_screen};
 use crate::app_state::{AppState, PauseState, playing};
 use crate::save::{Saved, WorldSaver};
 use crate::storage::DataFolder;
@@ -128,20 +129,9 @@ fn spawn_pause_menu(
     let menu = commands.spawn((
         PauseMenu,
         DespawnOnExit(PauseState::Paused),
-        GlobalZIndex(10),
-        Node {
-            position_type: PositionType::Absolute,
-            width: percent(100),
-            height: percent(100),
-            flex_direction: FlexDirection::Column,
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            row_gap: px(16),
-            ..default()
-        },
         // A submenu has a solid background: nothing of the game shows
         // through it (`specification/MENUS.md`, Submenus).
-        BackgroundColor(DIALOG_PANEL),
+        submenu_screen(),
         children![
             menu_button(PauseAction::Resume, RESUME_LABEL),
             menu_button(PauseAction::SaveAndExit, SAVE_AND_EXIT_LABEL),
@@ -183,7 +173,7 @@ fn select_hovered(
 }
 
 /// The arrow keys and Tab move the selection; Enter and Space press the
-/// selected button; Escape closes the menu, as Resume does.
+/// selected button; the back key closes the menu, as Resume does.
 fn navigate_with_keys(
     mut commands: Commands,
     keys: Res<ButtonInput<KeyCode>>,
@@ -191,7 +181,7 @@ fn navigate_with_keys(
     buttons: Query<(Entity, &PauseAction)>,
     mut next: ResMut<NextState<PauseState>>,
 ) {
-    if keys.just_pressed(KeyCode::Escape) {
+    if keys.just_pressed(BACK_KEY) {
         next.set(PauseState::Playing);
         return;
     }
@@ -280,6 +270,7 @@ mod tests {
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
+    use crate::menu::submenu::{SUBMENU_BACKGROUND, Submenu};
     use crate::save::{OpenWorld, SavePlugin};
     use crate::tick::TICK;
     use crate::world::streaming::MadeWorld;
@@ -469,6 +460,25 @@ mod tests {
             "it covers the whole screen"
         );
         assert_eq!(colour.0.alpha(), 1.0, "nothing shows through it");
+    }
+
+    #[test]
+    fn the_menu_has_the_solid_background_every_submenu_has() {
+        // `specification/MENUS.md`: the pause menu is a submenu, and every
+        // submenu has the same solid background.
+        let mut app = app_with_the_menu_open();
+        let mut menus = app
+            .world_mut()
+            .query_filtered::<&BackgroundColor, (With<PauseMenu>, With<Submenu>)>();
+        let found: Vec<Color> = menus.iter(app.world()).map(|colour| colour.0).collect();
+        assert_eq!(found, vec![SUBMENU_BACKGROUND]);
+    }
+
+    #[test]
+    fn the_back_key_closes_the_menu() {
+        let mut app = app_with_the_menu_open();
+        tap(&mut app, BACK_KEY);
+        assert!(!menu_open(&mut app));
     }
 
     #[test]
