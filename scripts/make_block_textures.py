@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Builds the dirt and grass block face textures with MaterialCraft.
+"""Builds the dirt, grass block, sand, gravel and bedrock face textures with
+MaterialCraft.
 
 Original work for Wanderlands, GPL-3.0 (see ATTRIBUTION.md). For each block
 it makes a MaterialCraft graph of our own (one pixel processor and one
@@ -14,11 +15,17 @@ the same script always draws the same picture. The faces:
 - grass_block: the top of the grass block, all grass;
 - grass_block_side: the sides of the grass block, the dirt picture with a
   ragged fringe of the grass picture along the top edge, two to four pixels
-  deep, the depth picked for each column by a fixed hash of the column.
-Needs `materialcraft-cli`
-(TOOLS.md, MaterialCraft). Run it from the repository root:
+  deep, the depth picked for each column by a fixed hash of the column;
+- sand: pale fine grains in four shades with a few darker and lighter
+  specks;
+- gravel: rounded pebbles of mixed grey and brown tones, each 4 by 4 pixels
+  in rows shifted by their own amounts, with dark gaps between them;
+- bedrock: dark rock in coarse 2 by 2 blotches of strongly different tones,
+  with black seams, so it reads as harder and darker than stone.
+Needs `materialcraft-cli` (TOOLS.md, MaterialCraft). Run it from the
+repository root, naming the textures to build, or none to build them all:
 
-    python3 scripts/make_block_textures.py
+    python3 scripts/make_block_textures.py [name ...]
 """
 
 import json
@@ -106,6 +113,63 @@ def side_function() -> dict:
     return fn.result(fn.lerp(shades(fn, pixel, "dirt"), shades(fn, pixel, "grass_block"), grass))
 
 
+def sand_function() -> dict:
+    """Fine pale grains: four shades per pixel, and about one pixel in
+    twelve a darker or a lighter speck."""
+    fn = Function()
+    pixel = fn.pixel()
+    grain = fn.steps(fn.hash(pixel, (63.71, 17.93)), 4)
+    sand = fn.lerp(fn.colour("#cfb57c"), fn.colour("#e8d7a4"), grain)
+    speck = fn.hash(pixel, (8.17, 91.37))
+    dark = fn.chance(speck, 0.05)
+    light = fn.chance(fn.sub(fn.f1(0.999), speck), 0.04)
+    sand = fn.lerp(sand, fn.colour("#a88d58"), dark)
+    return fn.result(fn.lerp(sand, fn.colour("#f6ead0"), light))
+
+
+def gravel_function() -> dict:
+    """A jumble of small stones: cells of 2 by 2 pixels, every other row of
+    cells shifted by one pixel, each cell a stone of its own tone, grey or
+    brown. About one cell in four is a dark gap between stones, and some
+    pixels of each stone are lit or shaded. Every period divides 16, so the
+    face tiles."""
+    fn = Function()
+    pixel = fn.pixel()
+    x = fn.node("dot", [pixel, fn.f2(1.0, 0.0)])
+    y = fn.node("dot", [pixel, fn.f2(0.0, 1.0)])
+    row = fn.floor(fn.mul(y, fn.f1(0.5)))
+    odd = fn.sub(fn.f1(1.0), fn.is_zero_mod(row, 2))
+    sx = fn.add(x, odd)
+    col = fn.floor(fn.mul(sx, fn.f1(0.5)))
+    col = fn.sub(col, fn.mul(fn.floor(fn.mul(col, fn.f1(0.125))), fn.f1(8.0)))  # wraps at 16
+    cell = fn.add(col, fn.mul(row, fn.f1(8.0)))
+    tone = fn.steps(fn.hash1(fn.add(cell, fn.f1(1.0)), 33.9), 4)
+    hue = fn.chance(fn.hash1(fn.add(cell, fn.f1(1.0)), 71.1), 0.45)
+    grey = fn.lerp(fn.colour("#64605c"), fn.colour("#b0aaa2"), tone)
+    brown = fn.lerp(fn.colour("#66523f"), fn.colour("#ac9074"), tone)
+    stone = fn.lerp(grey, brown, hue)
+    grain = fn.steps(fn.hash(pixel, (12.9898, 78.233)), 3)
+    stone = fn.lerp(stone, fn.colour("#d6d0c8"), fn.mul(grain, fn.f1(0.18)))
+    gap = fn.chance(fn.hash1(fn.add(cell, fn.f1(1.0)), 19.7), 0.22)
+    nick = fn.chance(fn.hash(pixel, (29.87, 51.13)), 0.12)
+    dark = fn.sub(fn.add(gap, nick), fn.mul(gap, nick))
+    return fn.result(fn.lerp(stone, fn.colour("#34302c"), dark))
+
+
+def bedrock_function() -> dict:
+    """Coarse blotches of 2 by 2 pixels, each one of four tones from near
+    black to mid grey, broken up by single dark pixels and seams."""
+    fn = Function()
+    pixel = fn.pixel()
+    blotch = fn.floor(fn.mul(pixel, fn.f2(0.5, 0.5)))
+    tone = fn.steps(fn.hash(blotch, (27.13, 61.87)), 4)
+    fine = fn.steps(fn.hash(pixel, (12.9898, 78.233)), 3)
+    shade = fn.add(fn.mul(tone, fn.f1(0.75)), fn.mul(fine, fn.f1(0.25)))
+    rock = fn.lerp(fn.colour("#18181a"), fn.colour("#5a5856"), shade)
+    seam = fn.chance(fn.hash(pixel, (37.719, 83.113)), 0.1)
+    return fn.result(fn.lerp(rock, fn.colour("#0c0c0e"), seam))
+
+
 def cli(*args: str) -> str:
     return subprocess.run(
         ["materialcraft-cli", *args], check=True, capture_output=True, text=True
@@ -131,7 +195,15 @@ def build(block: str, function: dict, tmp: Path) -> None:
 if __name__ == "__main__":
     SRC.mkdir(parents=True, exist_ok=True)
     OUT.mkdir(parents=True, exist_ok=True)
+    functions = {name: pixel_function(*args) for name, args in BLOCKS.items()}
+    functions["grass_block_side"] = side_function()
+    functions["sand"] = sand_function()
+    functions["gravel"] = gravel_function()
+    functions["bedrock"] = bedrock_function()
+    wanted = sys.argv[1:] or list(functions)
+    unknown = [name for name in wanted if name not in functions]
+    if unknown:
+        sys.exit(f"unknown texture: {', '.join(unknown)}")
     with tempfile.TemporaryDirectory() as tmp:
-        for name, (dark, light, key) in BLOCKS.items():
-            build(name, pixel_function(dark, light, key), Path(tmp))
-        build("grass_block_side", side_function(), Path(tmp))
+        for name in wanted:
+            build(name, functions[name], Path(tmp))

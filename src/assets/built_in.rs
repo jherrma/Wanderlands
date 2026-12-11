@@ -20,6 +20,18 @@ pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/textures/blocks/grass_block_side.png"),
     ),
     (
+        "wanderlands:block/sand",
+        include_bytes!("../../assets/textures/blocks/sand.png"),
+    ),
+    (
+        "wanderlands:block/gravel",
+        include_bytes!("../../assets/textures/blocks/gravel.png"),
+    ),
+    (
+        "wanderlands:block/bedrock",
+        include_bytes!("../../assets/textures/blocks/bedrock.png"),
+    ),
+    (
         "wanderlands:block/stone",
         include_bytes!("../../assets/textures/blocks/stone.png"),
     ),
@@ -46,6 +58,10 @@ pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
     (
         "wanderlands:block/diamond_ore",
         include_bytes!("../../assets/textures/blocks/diamond_ore.png"),
+    ),
+    (
+        "wanderlands:block/obsidian",
+        include_bytes!("../../assets/textures/blocks/obsidian.png"),
     ),
     (
         "wanderlands:block/oak_log",

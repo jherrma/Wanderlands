@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Builds the stone, cobblestone and ore face textures with MaterialCraft.
+"""Builds the stone, cobblestone, ore and obsidian face textures with
+MaterialCraft.
 
 Original work for Wanderlands, GPL-3.0 (see ATTRIBUTION.md). For each block
 it makes a MaterialCraft graph of our own (one pixel processor and one
@@ -13,16 +14,20 @@ draws the same picture:
 - stone: four grey shades per pixel;
 - cobblestone: rows of rounded stones, each with its own tone, between dark
   joints;
-- ores: the stone picture with small clusters of coloured specks.
+- ores: the stone picture with small clusters of coloured specks;
+- obsidian: near-black glass with a violet cast, in large smooth patches,
+  with thin pale glints along short diagonal streaks.
 Colours were picked by hand. Needs `materialcraft-cli` (TOOLS.md,
-MaterialCraft). Run it from the repository root:
+MaterialCraft). Run it from the repository root, naming the textures to
+build, or none to build them all:
 
-    python3 scripts/make_stone_textures.py
+    python3 scripts/make_stone_textures.py [name ...]
 """
 
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -181,6 +186,30 @@ def ore_function(dark: str, light: str, key: tuple[float, float]) -> dict:
     return fn.result(fn.lerp(stone, ore, speck))
 
 
+def obsidian_function() -> dict:
+    """Dark violet-black glass in 4 by 4 patches of three close tones. Short
+    diagonal streaks (x + y the same, inside some patches) catch a pale
+    glint, so the block reads as glassy, not as rough stone."""
+    fn = Function()
+    pixel = fn.pixel()
+    x = fn.node("dot", [pixel, fn.f2(1.0, 0.0)])
+    y = fn.node("dot", [pixel, fn.f2(0.0, 1.0)])
+    patch = fn.floor(fn.mul(pixel, fn.f2(0.25, 0.25)))
+    tone = fn.steps(fn.hash(patch, (41.97, 13.61)), 3)
+    fine = fn.steps(fn.hash(pixel, (12.9898, 78.233)), 3)
+    shade = fn.add(fn.mul(tone, fn.f1(0.45)), fn.mul(fine, fn.f1(0.55)))
+    glass = fn.lerp(fn.colour("#0c0a12"), fn.colour("#2a2038"), shade)
+    # A streak runs along one diagonal of the patch it lies in.
+    diagonal = fn.add(x, y)
+    offset = fn.floor(fn.mul(fn.hash(patch, (3.71, 77.13)), fn.f1(4.0)))
+    on_line = fn.is_zero_mod(fn.add(diagonal, offset), 4)
+    has_streak = fn.chance(fn.hash(patch, (59.3, 21.7)), 0.3)
+    streak = fn.mul(on_line, has_streak)
+    glint = fn.chance(fn.hash(pixel, (17.17, 64.41)), 0.35)
+    glass = fn.lerp(glass, fn.colour("#46365e"), streak)
+    return fn.result(fn.lerp(glass, fn.colour("#8a78a8"), fn.mul(streak, glint)))
+
+
 def cli(*args: str) -> str:
     return subprocess.run(
         ["materialcraft-cli", *args], check=True, capture_output=True, text=True
@@ -209,6 +238,11 @@ if __name__ == "__main__":
     functions = {"stone": stone_function(), "cobblestone": cobblestone_function()}
     for name, (dark, light, key) in ORES.items():
         functions[name] = ore_function(dark, light, key)
+    functions["obsidian"] = obsidian_function()
+    wanted = sys.argv[1:] or list(functions)
+    unknown = [name for name in wanted if name not in functions]
+    if unknown:
+        sys.exit(f"unknown texture: {', '.join(unknown)}")
     with tempfile.TemporaryDirectory() as tmp:
-        for name, function in functions.items():
-            build(name, function, Path(tmp))
+        for name in wanted:
+            build(name, functions[name], Path(tmp))

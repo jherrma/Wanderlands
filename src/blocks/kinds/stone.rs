@@ -17,6 +17,7 @@ use std::time::Duration;
 
 use crate::items::tools::{Material, Tool, ToolClass};
 
+use crate::blocks::kinds::obsidian::OBSIDIAN;
 use crate::blocks::times::{self, Hardness};
 use crate::modes::GameMode;
 
@@ -28,6 +29,9 @@ pub enum Needs {
     AnyPickaxe,
     /// An iron, gold or diamond pickaxe.
     IronGoldOrDiamondPickaxe,
+    /// The diamond pickaxe only (`specification/BLOCKS.md`, Obsidian needs a
+    /// diamond pickaxe).
+    DiamondPickaxe,
 }
 
 /// One block kind of this module.
@@ -63,7 +67,7 @@ pub const COBBLESTONE_ID: &str = "wanderlands:cobblestone";
 /// The id of stone (`game-mechanics/BLOCKS.md`, Ids).
 pub const STONE_ID: &str = "wanderlands:stone";
 
-/// Stone, cobblestone and the five ores. Their breaking times follow from
+/// Stone, cobblestone, the five ores and obsidian. Their breaking times follow from
 /// their hardness (`game-mechanics/BREAKING-TIMES.md`, Breaking times).
 pub const STONE_BLOCKS: &[StoneDef] = &[
     StoneDef {
@@ -129,6 +133,8 @@ pub const STONE_BLOCKS: &[StoneDef] = &[
         needs: Needs::IronGoldOrDiamondPickaxe,
         hardness: times::HARDNESS_3_0,
     },
+    // Obsidian (issue #204) has the same shape; its row is in `obsidian.rs`.
+    OBSIDIAN,
 ];
 
 /// The definition of a block kind of this module, by its full id.
@@ -150,6 +156,7 @@ pub fn gives_drop(def: &StoneDef, tool: Option<Tool>) -> bool {
                     Material::Iron | Material::Gold | Material::Diamond
                 )
             }
+            Needs::DiamondPickaxe => material == Material::Diamond,
         },
         _ => false,
     }

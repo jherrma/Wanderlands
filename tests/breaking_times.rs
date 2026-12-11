@@ -57,6 +57,7 @@ const STONE_STAIRS: Row = [7500, 1150, 600, 450, 400, 200, 300];
 const BED: Row = [300, 300, 300, 300, 300, 300, 300];
 const FENCE_GATE_ROW: Row = [3000, 1500, 750, 600, 500, 250, 400];
 const FENCE_ROW: Row = [3000, 1500, 750, 600, 500, 250, 400];
+const OBSIDIAN: Row = [250000, 125000, 62500, 50000, 41700, 20850, 9400];
 
 /// Checks one block kind against its row. `faster` is the class whose speed
 /// counts, `None` where no class is faster; every other class takes the hand
@@ -232,5 +233,13 @@ fn the_fence_gate_breaks_in_the_times_of_its_row() {
 fn the_fence_breaks_in_the_times_of_its_row() {
     check("fence", Some(ToolClass::Axe), FENCE_ROW, |tool| {
         fence::break_time(&FENCE, tool, SURVIVAL)
+    });
+}
+
+#[test]
+fn obsidian_breaks_in_the_times_of_its_row() {
+    let d = stone_def("wanderlands:obsidian");
+    check("obsidian", Some(ToolClass::Pickaxe), OBSIDIAN, |tool| {
+        stone::break_time(d, tool, SURVIVAL)
     });
 }
