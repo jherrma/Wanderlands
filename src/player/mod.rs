@@ -516,6 +516,47 @@ mod tests {
         );
     }
 
+    /// A test app whose browser let go of the pointer (Escape, another tab)
+    /// after it held it, as before the player clicks back into the game.
+    fn app_in_a_browser_page_that_let_go_of_the_pointer() -> App {
+        let mut app = app_in_a_browser_page_that_holds_the_pointer();
+        browser_holds_the_pointer(&mut app, false);
+        app
+    }
+
+    #[test]
+    fn on_the_web_a_click_back_into_the_game_asks_once_when_the_browser_holds_the_pointer_later() {
+        let mut app = app_in_a_browser_page_that_let_go_of_the_pointer();
+        let before = asks_so_far(&app);
+        press_left_button(&mut app);
+        // The browser grants the hold asynchronously: it still holds nothing
+        // in the frame after the click, and holds the pointer in the next.
+        app.update();
+        assert_eq!(asks_so_far(&app), before, "nothing to ask while not held");
+        browser_holds_the_pointer(&mut app, true);
+        assert_eq!(
+            asks_so_far(&app),
+            before + 1,
+            "the hold that begins after the click leads to one request"
+        );
+    }
+
+    #[test]
+    fn on_the_web_a_click_back_into_the_game_asks_once_when_the_browser_holds_the_pointer_at_once()
+    {
+        let mut app = app_in_a_browser_page_that_let_go_of_the_pointer();
+        let before = asks_so_far(&app);
+        press_left_button(&mut app);
+        // The hold begins in the frame after the click, which also reads the
+        // click's request for the hold: both lead to the same one request.
+        browser_holds_the_pointer(&mut app, true);
+        assert_eq!(
+            asks_so_far(&app),
+            before + 1,
+            "the hold and the click's request together lead to one request"
+        );
+    }
+
     /// In the web version nothing holds the pointer, in a headless browser or
     /// under Node.js, so the reader of the browser's hold must keep the view
     /// from turning.
