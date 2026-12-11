@@ -16,7 +16,7 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 
 - The player breaks the block they look at, within reach. The reach for blocks is longer in creative mode than in survival mode; it is data in `game-mechanics/PLAYER.md` (Reach). Breaking takes time that depends on the block and the tool in hand (`ITEMS.md`).
 - A broken block leaves its drop for the player to pick up (`BLOCKS.md`). Stone and ore broken by hand, or with a pickaxe too weak for them, leave nothing (`BLOCKS.md`, Breaking rules).
-- The player places the block in hand against the side of the block they look at, within reach, and never where the player stands.
+- The player places the block in hand against the side of the block they look at, within reach, and never where the player stands. A placed log takes its orientation from where it is placed relative to the player (`BLOCKS.md`, Trees, Log orientation).
 - The player can use a block that can be used, such as the workbench (`RECIPES.md`), with the right mouse button (`CONTROLS.md`).
 
 ## Hitting creatures

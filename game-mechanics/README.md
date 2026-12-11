@@ -71,6 +71,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Blocks: ids and states (heading) | [BLOCKS.md](BLOCKS.md) | Table of block ids and states; item states. |
 | Blocks: properties (heading) | [BLOCKS.md](BLOCKS.md) | Every MVP block kind: breakable, placeable, solid or passable, shape, transparent, replaceable, usable, holds items, light and origin. |
 | Blocks: drops and tools (heading) | [BLOCKS.md](BLOCKS.md) | Every MVP block kind: its drop, the tool it needs to drop anything, the faster tool class, hardness and time by hand. |
+| Blocks: log orientation (heading) | [BLOCKS.md](BLOCKS.md) | The three orientations of a log, which faces show rings and bark, and the placing rule; open. |
 | Blocks: shapes (heading) | [BLOCKS.md](BLOCKS.md) | Block size, fence, fence gate and bed collision and model sizes. |
 | Bonemeal | [RECIPES.md](RECIPES.md) | One bone gives one bonemeal. |
 | Bread, dough | [RECIPES.md](RECIPES.md), [FURNACE.md](FURNACE.md), [FOOD.md](FOOD.md) | Dough recipe, baking dough into bread, hunger points of bread. |
@@ -150,6 +151,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Light (heading) | [LIGHT.md](LIGHT.md) | Light levels 0 to 15; shown light is the higher of sky light and block light. |
 | Light sources (heading) | [LIGHT.md](LIGHT.md) | Torch 14, burning furnace 13, lava 15, fire 15; block light drops 1 per block; reach is the light level minus 1 (torch: 13 blocks). |
 | Light level for hostile creatures | [CREATURES.md](CREATURES.md), [LIGHT.md](LIGHT.md) | Hostile creatures appear only at sky light 7 or less and block light 0. |
+| Log orientation | [BLOCKS.md](BLOCKS.md) | Upright, along x or along z; rings on the two ends, bark on the four faces along it; set on placing by where the log is placed relative to the player; open. |
 | Main menu: time of day (heading) | [MISC.md](MISC.md) | Clock times of dawn, noon, dusk and night. |
 | Movement speeds | [PLAYER.md](PLAYER.md) | Walking, running, ducking and flying speeds. |
 | Movement in lava | [FLUIDS.md](FLUIDS.md) | Speed in lava, no running. |
