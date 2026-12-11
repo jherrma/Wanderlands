@@ -81,6 +81,14 @@ fn use_interface_font(lookup: Res<AssetLookup>, mut fonts: ResMut<Assets<Font>>)
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
+    use bevy::{
+        input::InputPlugin,
+        picking::DefaultPickingPlugins,
+        render::{camera::CameraPlugin, texture::ManualTextureViews},
+        text::{DEFAULT_FONT_DATA, TextPlugin},
+        ui::UiPlugin,
+        window::WindowResolution,
+    };
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -142,23 +150,86 @@ mod tests {
 
     #[test]
     fn the_interface_font_replaces_the_engine_font() {
+        // AGENTS.md, This repository, Asset lookup: the interface font takes
+        // the place of the engine's built-in font, so text that names no font
+        // is drawn in it. The engine's own UI text layout shows which font a
+        // text is drawn in: "iiiiWWWW" is much narrower in a proportional
+        // font than in a font whose letters are all as wide as the widest.
+        const TEXT: &str = "iiiiWWWW";
         let mut app = App::new();
-        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
-            .init_asset::<Font>()
-            .init_resource::<AssetLookup>()
-            .add_plugins(InterfaceFontPlugin);
-        app.update();
+        app.add_plugins((
+            MinimalPlugins,
+            AssetPlugin::default(),
+            WindowPlugin {
+                primary_window: None,
+                ..default()
+            },
+            ImagePlugin::default(),
+            CameraPlugin,
+            TransformPlugin,
+            InputPlugin,
+            DefaultPickingPlugins,
+            TextPlugin,
+            UiPlugin,
+        ))
+        .init_asset::<bevy::image::TextureAtlasLayout>()
+        .init_resource::<ManualTextureViews>()
+        .init_resource::<AssetLookup>()
+        .add_plugins(InterfaceFontPlugin);
+        app.world_mut().spawn((
+            Window {
+                resolution: WindowResolution::new(800, 600),
+                ..default()
+            },
+            PrimaryWindow,
+        ));
+        app.world_mut().spawn(Camera2d);
 
-        let interface = font_bytes(AssetLookup::default().font(LATIN).as_ref());
-        assert!(interface.is_some(), "the interface font is built in");
-        assert_eq!(
+        let engine = DEFAULT_FONT_DATA.to_vec();
+        assert!(
             font_bytes(
                 app.world()
                     .resource::<Assets<Font>>()
                     .get(AssetId::default())
-            ),
-            interface,
-            "text that names no font is drawn in the interface font"
+            )
+            .as_deref()
+                == Some(engine.as_slice()),
+            "the engine's own font is in place before the interface font plugin runs"
+        );
+        let interface = font_bytes(AssetLookup::default().font(LATIN).as_ref());
+        assert!(interface.is_some(), "the interface font is built in");
+        let interface = interface.unwrap_or_default();
+        assert!(interface != engine, "the two fonts are different fonts");
+
+        // The same two fonts under their own handles, named explicitly.
+        let mut fonts = app.world_mut().resource_mut::<Assets<Font>>();
+        let named_interface = fonts.add(Font::from_bytes(interface));
+        let named_engine = fonts.add(Font::from_bytes(engine));
+        let [no_font, interface_font, engine_font] = [
+            TextFont::default(),
+            TextFont::default().with_font(named_interface),
+            TextFont::default().with_font(named_engine),
+        ]
+        .map(|font| app.world_mut().spawn((Text::new(TEXT), font)).id());
+        for _ in 0..3 {
+            app.update();
+        }
+
+        let width = |text: Entity| {
+            app.world()
+                .get::<ComputedNode>(text)
+                .map_or(0.0, |node| node.size.x)
+        };
+        assert!(width(interface_font) > 0.0, "the text was laid out");
+        assert_eq!(
+            width(no_font),
+            width(interface_font),
+            "text that names no font is as wide as text in the interface font"
+        );
+        assert_ne!(
+            width(no_font),
+            width(engine_font),
+            "text that names no font is not as wide as text in the engine's font"
         );
     }
 }
