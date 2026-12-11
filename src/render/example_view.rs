@@ -239,10 +239,14 @@ mod tests {
         }
     }
 
+    /// How much game time each update of a test app lets pass, so that no test
+    /// depends on how long it takes to run.
+    const UPDATE_STEP: Duration = Duration::from_secs(1);
+
     fn view_app() -> App {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin))
-            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs(1)))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(UPDATE_STEP))
             .init_state::<AppState>()
             .insert_resource(Square)
             .add_plugins(ExampleViewPlugin::<Square>::default());
@@ -257,14 +261,30 @@ mod tests {
         cameras.iter(app.world()).next().copied()
     }
 
+    fn angle(app: &mut App) -> f32 {
+        let mut cameras = app.world_mut().query::<&ExampleCamera>();
+        cameras.iter(app.world()).next().map_or(0.0, |c| c.angle)
+    }
+
     #[test]
     fn the_camera_drifts_around_the_example_world() {
         let mut app = view_app();
         let first = camera(&mut app).unwrap_or_default();
-        for _ in 0..10 {
+        let first_angle = angle(&mut app);
+        let updates: u32 = 10;
+        for _ in 0..updates {
             app.update();
         }
         let later = camera(&mut app).unwrap_or_default();
+        // It goes once around in ORBIT_SECONDS of game time, which each update
+        // lets pass by a fixed step: a game time that follows the real clock
+        // covers almost nothing.
+        let expected = UPDATE_STEP.as_secs_f32() * updates as f32 * TAU / ORBIT_SECONDS;
+        let went = angle(&mut app) - first_angle;
+        assert!(
+            (went - expected).abs() < 1e-4,
+            "the camera went {went} radians in {updates} updates, expected {expected}"
+        );
         assert!(camera(&mut app).is_some(), "the main menu shows a camera");
         assert_ne!(first.translation, later.translation, "the camera moves");
         let (middle, _) = orbit(&Square);
