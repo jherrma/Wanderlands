@@ -15,9 +15,10 @@
 //!
 //! The made world is not drawn and the player does not stand in it yet: the
 //! player still stands in the flat test world (`flat.rs`). Its blocks can be
-//! changed and a chunk can be put back as a save held it; keeping a changed
-//! chunk when it is unloaded waits for saving to run in the game, so for now
-//! unloading a chunk forgets its changes.
+//! changed and a chunk can be put back as a save held it. While saving runs
+//! in the game, a changed chunk is kept when it is unloaded and put back when
+//! it is made again (`crate::save::ChunkStore`); without it, unloading a
+//! chunk forgets its changes.
 
 use std::collections::HashSet;
 use std::fmt;
@@ -26,6 +27,7 @@ use bevy::prelude::*;
 
 use crate::app_state::AppState;
 use crate::player::movement::Body;
+use crate::save::ChunkStore;
 use crate::worldgen::{WorldSeed, generate};
 
 use super::block_world::{BlockWorld, LOWEST_LEVEL, OutsideWorld};
@@ -39,6 +41,8 @@ pub struct MadeWorld {
     registry: BlockRegistry,
     blocks: BlockWorld,
     made: HashSet<IVec2>,
+    /// The made chunks whose blocks were changed since they were made.
+    changed: HashSet<IVec2>,
 }
 
 impl MadeWorld {
@@ -49,6 +53,7 @@ impl MadeWorld {
             registry: BlockRegistry::new(),
             blocks: BlockWorld::new(),
             made: HashSet::new(),
+            changed: HashSet::new(),
         }
     }
 
@@ -60,6 +65,11 @@ impl MadeWorld {
     /// The chunks that are made now.
     pub fn made_chunks(&self) -> &HashSet<IVec2> {
         &self.made
+    }
+
+    /// Whether a made chunk's blocks were changed since it was made.
+    pub fn is_changed(&self, chunk: IVec2) -> bool {
+        self.changed.contains(&chunk)
     }
 
     /// The full id of the block at a place; `None` for air, for a place
@@ -84,7 +94,9 @@ impl MadeWorld {
             Some(kind) => kind,
             None => self.registry.register(id).map_err(SetBlockError::Kind)?,
         };
-        self.blocks.set(pos, kind).map_err(SetBlockError::Outside)
+        self.blocks.set(pos, kind).map_err(SetBlockError::Outside)?;
+        self.changed.insert(chunk);
+        Ok(())
     }
 
     /// Makes one chunk from the seed if it is not made yet.
@@ -102,6 +114,7 @@ impl MadeWorld {
         for chunk in gone {
             self.blocks.remove_chunk(chunk);
             self.made.remove(&chunk);
+            self.changed.remove(&chunk);
         }
         let mut missing: Vec<IVec2> = wanted.difference(&self.made).copied().collect();
         // The order does not change any chunk; a fixed one keeps the work the
@@ -224,18 +237,23 @@ fn forget_made_world(mut commands: Commands) {
 }
 
 /// Makes the chunks around every player and unloads the chunks no player
-/// needs any more.
+/// needs any more. While saving runs, the chunk store keeps the changed
+/// chunks that are unloaded and puts saved chunks back as they are made.
 fn follow_players(
     players: Query<&Body>,
     settings: Res<DistanceSettings>,
     mut world: ResMut<MadeWorld>,
+    store: Option<ResMut<ChunkStore>>,
 ) {
     let wanted: HashSet<IVec2> = players
         .iter()
         .flat_map(|body| chunks_around(chunk_of_feet(body.feet), *settings))
         .collect();
     if wanted != *world.made_chunks() {
-        world.follow(&wanted);
+        match store {
+            Some(mut store) => store.follow(&mut world, &wanted),
+            None => world.follow(&wanted),
+        }
     }
 }
 

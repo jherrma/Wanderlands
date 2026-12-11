@@ -227,7 +227,7 @@ fn on_pause_action(
     mut selection: ResMut<PauseSelection>,
     mut next_pause: ResMut<NextState<PauseState>>,
     mut next_state: ResMut<NextState<AppState>>,
-    saver: WorldSaver,
+    mut saver: WorldSaver,
     menus: Query<Entity, With<PauseMenu>>,
     shown_errors: Query<(), With<CannotSaveText>>,
 ) {
