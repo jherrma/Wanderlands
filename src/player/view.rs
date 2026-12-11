@@ -17,10 +17,16 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 
 use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::prelude::*;
-#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+#[cfg(any(test, all(target_arch = "wasm32", target_os = "unknown")))]
+use std::marker::PhantomData;
+
+#[cfg(any(test, all(target_arch = "wasm32", target_os = "unknown")))]
+use bevy::ecs::component::Mutable;
+
+#[cfg(any(test, all(target_arch = "wasm32", target_os = "unknown")))]
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 
-#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+#[cfg(any(test, all(target_arch = "wasm32", target_os = "unknown")))]
 use super::cursor::hold_cursor_again;
 use super::movement::{Body, EYE_HEIGHT};
 
@@ -92,21 +98,51 @@ fn asks_for_unaccelerated_movement(holding: bool, began: bool, asked_again: bool
     holding && (began || asked_again)
 }
 
-/// Keeps [`PointerHeld`] in step with the browser's pointer hold, so the
-/// view does not turn while the pointer moves freely over the page.
-#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
-pub(super) struct BrowserPointerPlugin;
+/// What the web version reads from the browser page it runs in, and asks of
+/// it: the one boundary between the game and the browser, so that a test can
+/// stand in for a browser that holds the pointer. [`WebPage`] is the browser.
+#[cfg(any(test, all(target_arch = "wasm32", target_os = "unknown")))]
+pub(super) trait BrowserPage: Resource<Mutability = Mutable> + Default {
+    /// Whether the browser holds the mouse pointer in the page.
+    fn holds_pointer(&self) -> bool;
 
-#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
-impl Plugin for BrowserPointerPlugin {
+    /// The screen's pixel density, the browser's `devicePixelRatio`.
+    fn pixel_density(&self) -> f32;
+
+    /// Whether winit takes the browser for a Chromium one.
+    fn is_chromium(&self) -> bool;
+
+    /// Asks the browser, which holds the pointer, to report the mouse's own
+    /// movement from now on, without the system's pointer acceleration. A
+    /// browser that cannot do that keeps the hold as it is and reports the
+    /// pointer's movement.
+    fn ask_for_unaccelerated_movement(&mut self);
+}
+
+/// Keeps [`PointerHeld`] in step with the browser's pointer hold, so the
+/// view does not turn while the pointer moves freely over the page, and reads
+/// the mouse's movement apart from the window ([`MouseCounts`]). The game
+/// reads the browser through [`WebPage`].
+#[cfg(any(test, all(target_arch = "wasm32", target_os = "unknown")))]
+pub(super) struct BrowserPointerPlugin<P>(PhantomData<fn() -> P>);
+
+#[cfg(any(test, all(target_arch = "wasm32", target_os = "unknown")))]
+impl<P> Default for BrowserPointerPlugin<P> {
+    fn default() -> Self {
+        Self(PhantomData)
+    }
+}
+
+#[cfg(any(test, all(target_arch = "wasm32", target_os = "unknown")))]
+impl<P: BrowserPage> Plugin for BrowserPointerPlugin<P> {
     fn build(&self, app: &mut App) {
         // Before `hold_cursor_again`, so that its request is read in the next
         // frame, after the window has applied it (in `Last`).
-        app.add_systems(
+        app.init_resource::<P>().add_systems(
             Update,
             (
-                read_browser_pointer_hold.before(hold_cursor_again),
-                read_browser_counts,
+                read_browser_pointer_hold::<P>.before(hold_cursor_again),
+                read_browser_counts::<P>,
             )
                 .before(look_around),
         );
@@ -115,22 +151,70 @@ impl Plugin for BrowserPointerPlugin {
 
 /// Hands the window's movement, without winit's conversion by the screen's
 /// pixel density, to [`MouseCounts`].
-#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
-fn read_browser_counts(
+#[cfg(any(test, all(target_arch = "wasm32", target_os = "unknown")))]
+fn read_browser_counts<P: BrowserPage>(
+    page: Res<P>,
     motion: Res<AccumulatedMouseMotion>,
     mut counts: ResMut<MouseCounts>,
     mut chromium: Local<Option<bool>>,
 ) {
-    let Some(window) = web_sys::window() else {
-        return;
-    };
-    let chromium = *chromium.get_or_insert_with(|| is_chromium(&window));
-    let scale_factor = window.device_pixel_ratio() as f32;
+    let chromium = *chromium.get_or_insert_with(|| page.is_chromium());
     counts.set_if_neq(MouseCounts(Some(browser_counts(
         motion.delta,
-        scale_factor,
+        page.pixel_density(),
         chromium,
     ))));
+}
+
+#[cfg(any(test, all(target_arch = "wasm32", target_os = "unknown")))]
+fn read_browser_pointer_hold<P: BrowserPage>(
+    mut page: ResMut<P>,
+    mut held: ResMut<PointerHeld>,
+    cursors: Query<Ref<CursorOptions>, With<PrimaryWindow>>,
+) {
+    let holding = page.holds_pointer();
+    let began = held.set_if_neq(PointerHeld(holding));
+    let asked_again = cursors
+        .iter()
+        .any(|cursor| cursor.is_changed() && cursor.grab_mode == CursorGrabMode::Locked);
+    if asks_for_unaccelerated_movement(holding, began, asked_again) {
+        page.ask_for_unaccelerated_movement();
+    }
+}
+
+/// The browser the web version runs in. Without a browser window (Node.js)
+/// it holds no pointer, has a pixel density of 1 and is not a Chromium one.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+#[derive(Resource, Default)]
+pub(super) struct WebPage;
+
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+impl BrowserPage for WebPage {
+    fn holds_pointer(&self) -> bool {
+        pointer_holder().is_some()
+    }
+
+    fn pixel_density(&self) -> f32 {
+        web_sys::window().map_or(1.0, |window| window.device_pixel_ratio() as f32)
+    }
+
+    fn is_chromium(&self) -> bool {
+        web_sys::window().is_some_and(|window| is_chromium(&window))
+    }
+
+    fn ask_for_unaccelerated_movement(&mut self) {
+        if let Some(holder) = pointer_holder() {
+            ask_for_unaccelerated_movement(&holder);
+        }
+    }
+}
+
+/// The element the browser holds the pointer in, if it holds it.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+fn pointer_holder() -> Option<web_sys::Element> {
+    web_sys::window()
+        .and_then(|window| window.document())
+        .and_then(|document| document.pointer_lock_element())
 }
 
 /// Whether winit takes the browser for a Chromium one, by the same check as
@@ -164,25 +248,6 @@ fn is_chromium(window: &web_sys::Window) -> bool {
         matches!(brand.as_str(), "Chromium" | "Gecko" | "WebKit").then_some(brand)
     });
     engine.is_some_and(|engine| engine == "Chromium")
-}
-
-#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
-fn read_browser_pointer_hold(
-    mut held: ResMut<PointerHeld>,
-    cursors: Query<Ref<CursorOptions>, With<PrimaryWindow>>,
-) {
-    let holder = web_sys::window()
-        .and_then(|window| window.document())
-        .and_then(|document| document.pointer_lock_element());
-    let began = held.set_if_neq(PointerHeld(holder.is_some()));
-    let asked_again = cursors
-        .iter()
-        .any(|cursor| cursor.is_changed() && cursor.grab_mode == CursorGrabMode::Locked);
-    if asks_for_unaccelerated_movement(holder.is_some(), began, asked_again)
-        && let Some(holder) = holder
-    {
-        ask_for_unaccelerated_movement(&holder);
-    }
 }
 
 /// Asks the browser, which holds the pointer, to report the mouse's own

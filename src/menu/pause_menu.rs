@@ -271,7 +271,9 @@ mod tests {
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use crate::menu::submenu::{SUBMENU_BACKGROUND, Submenu};
-    use crate::save::{OpenWorld, SavePlugin};
+    #[cfg(not(target_arch = "wasm32"))]
+    use crate::save::OpenWorld;
+    use crate::save::SavePlugin;
     use crate::tick::TICK;
     use crate::world::streaming::MadeWorld;
     use crate::worldgen::WorldSeed;
