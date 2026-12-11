@@ -11,16 +11,25 @@ These are goals; the full list and every number are data in `game-mechanics/READ
 - **Tools.** The pickaxe, the shovel, the axe and the hoe, each in six materials: wood, stone, copper, iron, gold and diamond (`ITEMS.md`). Tools are for breaking blocks; the hoe is for working soil. Besides these, the scissors, made in iron only, take wool from a sheep without killing it, and the fishing rod catches fish (`ITEMS.md`).
 - **Pickaxe tiers.** A pickaxe of a better material gives the drop of harder blocks (`ITEMS.md`, Tool tiers). The diamond pickaxe is the only tool that mines obsidian: broken with it, obsidian drops itself. The hand and every other tool, the other pickaxes included, break obsidian with no drop (`BLOCKS.md`, Breaking rules).
 - **Sword.** The one weapon of the MVP, in the same six materials. That is six swords. A sword is for hitting creatures. origin: reference (a crafted hand weapon in material tiers).
-- A sword used on blocks works like the hand. Every tool hurts a creature it hits, by its kind and material (see How much a hit deals). The axe hurts creatures too. The hoe hurts creatures like the other tools; it is not a weapon.
+- A sword used on blocks works like the hand. Every tool hurts a creature it hits, by its kind and material (see Hit damage). The axe hurts creatures too. The hoe is not a weapon: it hurts a creature no more than the hand does.
 - Tools and weapons are carried in the inventory and used from the hotbar like any item (`ITEMS.md`). A player switches between them by choosing the hotbar slot.
 - The player has no bow or other weapon that strikes from a distance in the MVP (whether one is wanted is an open question below), and no shield. One hostile creature, the archer, shoots arrows at the player from a distance (`MOBS.md`).
 
 ## Sword tiers
 
-- A sword of a better material hurts more. From weakest to strongest: wood, stone, copper, iron, diamond.
-- Gold is soft: a gold sword hurts as much as a wood sword. The operator confirms (open question below).
-- Every sword hurts more than the hand, and more than any tool.
+- A sword of a better material hurts more. From weakest to strongest: wood, stone, iron, diamond.
+- A gold sword hurts as much as a wood sword.
+- A copper sword hurts as much as a stone sword.
+- Every sword hurts more than the hand, and more than a pickaxe, a shovel or a hoe of the same material. An axe hurts more than a sword of the same material.
 - How much each sword hurts is data in `game-mechanics/TOOLS-AND-WEAPONS.md`.
+
+## Hit damage
+
+- Each tool and each sword deals a hit damage that grows with its material: a better material never hurts less. A gold tool or sword hurts as much as the wood one of the same kind, and a copper one as much as the stone one.
+- The kind matters as well as the material. From the most hurt to the least, for one material: the axe, the sword, the shovel, the pickaxe, the hoe.
+- The hoe hurts alike in every material.
+- The bare hand deals the least: no tool or sword hurts less than the hand.
+- How much the hand and each tool and sword hurt is data in `game-mechanics/TOOLS-AND-WEAPONS.md`.
 
 ## Fighting
 
@@ -62,7 +71,7 @@ Tools and swords wear out with use. The fishing rod is the one exception: it is 
 
 - Every tool and sword wears a little with each use: a tool with each block it breaks, a hoe with each block it tills, scissors each time they take wool, a sword with each hit.
 - The player can see how worn a tool or sword is.
-- A tool or sword made of a better material lasts longer. How long each lasts is data in `game-mechanics/TOOLS-AND-WEAPONS.md`.
+- A tool or sword made of a better material lasts longer. Gold is the exception: a gold hoe wears out sooner than a wood hoe. A hoe tills alike in every material; its material changes only how long it lasts. How long each lasts is data in `game-mechanics/TOOLS-AND-WEAPONS.md`.
 - When it is worn out, it breaks and is gone. The player sees and hears it break.
 - A worn tool or sword cannot be repaired.
 - A worn tool or sword never stacks with another item, because it carries its own wear.
@@ -73,7 +82,6 @@ Armour and other protection that reduces damage are in `proposals/ARMOUR.md`. We
 
 ## Open questions
 
-- Does a gold sword hurt as much as a wood sword, as this file says, or does gold sit elsewhere in the order? The operator confirms.
 - Is a weapon with which the player strikes from a distance, such as a bow, wanted in the MVP? (The hostile archer shoots arrows; this asks only about the player.)
 - Does the short protection after damage also apply to the player's hits on a creature, so that clicking faster than it allows adds no damage?
 - Does a tool wear when it hits a creature, and does a sword wear when it breaks a block?

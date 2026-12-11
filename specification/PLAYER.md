@@ -21,7 +21,7 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 
 ## Hitting creatures
 
-- The player hits the creature they look at, within reach, with the same action that breaks blocks: every left click on a creature hurts it. The reach for hitting is its own value, separate from the reach for blocks: in survival mode it is shorter than the reach for blocks, and in creative mode it is longer than in survival mode. It is data in `game-mechanics/PLAYER.md` (Reach). The damage depends on the item in hand, its kind and its material; a sword hurts more than the hand or a tool (`TOOLS-AND-WEAPONS.md`).
+- The player hits the creature they look at, within reach, with the same action that breaks blocks: every left click on a creature hurts it. The reach for hitting is its own value, separate from the reach for blocks: in survival mode it is shorter than the reach for blocks, and in creative mode it is longer than in survival mode. It is data in `game-mechanics/PLAYER.md` (Reach). The damage depends on the item in hand, its kind and its material; the hand hurts the least (`TOOLS-AND-WEAPONS.md`).
 - Creatures and how they behave are in `MOBS.md`.
 
 ## Light in hand
