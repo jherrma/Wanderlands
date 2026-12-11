@@ -27,6 +27,7 @@ How the reference game's heights map onto this world's levels.
 | 0 | a full layer |
 
 - In the surface world, air that generation leaves below level 10 is replaced by lava [L]. Status: template. See also [Lava: where it is found](FLUIDS.md).
+- Generation places lava nowhere else in the MVP (`specification/WORLD.md`, Caves). Status: operator.
 - Not in the MVP: the reference game's hot underworld. Its levels are not recorded here, and the level rule does not apply to it.
 
 ## Chunks
@@ -94,6 +95,8 @@ Open numbers, not yet decided:
 
 `specification/WORLD.md` (Caves, Ravines).
 
+- Caves and ravines stretch across several chunks; neither is limited to the chunk it starts in. Status: operator.
+- A cave occurs once per 256 square chunks, and a ravine occurs once per 256 square chunks: on average one of each starts in an area of 256 chunks, 16 by 16 chunks (see Chunks). Status: operator.
 - A ravine is 85 to 127 blocks long, usually under 15 blocks wide, and up to 62 blocks deep. It starts at a level from 10 to 72. Status: template [CV].
 - A cave tunnel is 85 to 112 blocks long, 2 to 38 blocks wide and 1 to 36 blocks high. Status: template [CV].
 - One cave in four has a main room. A main room is about 1 to 14 blocks high and 5 to 15 blocks across. Status: template [CV].
@@ -102,5 +105,5 @@ Open numbers, not yet decided:
 - The MVP has large open caverns and long thin winding caves besides the carved tunnels, rooms and ravines (`specification/WORLD.md`, Caves). Status: operator.
 
 Open numbers, not yet decided:
-- How often caves and ravines occur: not found [CV].
+- The level a ravine starts at: the template's 10 to 72 is not yet confirmed.
 - The sizes of the large open caverns and the long thin winding caves.

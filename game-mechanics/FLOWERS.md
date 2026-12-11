@@ -15,8 +15,8 @@ The MVP takes the reference game's small and tall flowers [F][TF]. Status: templ
 
 | Flower | Size | Biomes in the reference game [F][TF] | MVP biomes |
 |---|---|---|---|
-| Dandelion | small | plains, forests, flower forest, meadow | plains, forest |
-| Poppy | small | plains, savanna, taiga, forests, meadow | plains, forest |
+| Dandelion | small | plainss, flower forest, meadow | plains |
+| Poppy | small | plains, savanna, taiga, forests, meadow | plains |
 | Blue orchid | small | swamp, mangrove swamp | none (open) |
 | Allium | small | flower forest, meadow | none (open) |
 | Azure bluet | small | plains, flower forest, meadow | plains |
@@ -28,11 +28,11 @@ The MVP takes the reference game's small and tall flowers [F][TF]. Status: templ
 | Cornflower | small | plains, flower forest, meadow | plains |
 | Lily of the valley | small | flower forest | open (see Open questions) |
 | Sunflower | tall | sunflower plains only | none (open) |
-| Lilac | tall | forest, flower forest, birch forest, old-growth birch forest, dark forest | forest |
-| Rose bush | tall | forest, flower forest, birch forest, old-growth birch forest, dark forest | forest |
-| Peony | tall | forest, flower forest, birch forest, old-growth birch forest, dark forest | forest |
+| Lilac | tall | forest, flower forest, birch forest, old-growth birch forest, dark forest | plains |
+| Rose bush | tall | forest, flower forest, birch forest, old-growth birch forest, dark forest | plains |
+| Peony | tall | forest, flower forest, birch forest, old-growth birch forest, dark forest | plains |
 
-The "MVP biomes" column maps the reference biomes onto the five MVP biomes (`specification/BIOMES.md`): the reference plains to the plains, the reference forests to the forest. The desert, the mountains and the ocean and beach have no flowers in this table.
+Flowers grow only in the plains (`specification/BIOMES.md`). Status: operator. The "MVP biomes" column maps the reference plains and the reference forests onto the plains. The forest, the desert, the mountains, the ocean and beach and the snowy plains have no flowers.
 
 ## Ground
 
@@ -56,7 +56,7 @@ The reference game has more flowers. They are not in the MVP and are listed only
 
 ## Open questions
 
-- Lily of the valley: this file listed it for the forest before, but the reference game grows it only in the flower forest [F]. Does the MVP forest grow it?
+- Lily of the valley: the reference game grows it only in the flower forest [F]. Do the MVP plains grow it?
 - Blue orchid, allium and sunflower grow in no MVP biome. Are they in the MVP, and if so, where do they grow?
 - Does flowing water wash flowers away, or water and lava? The pages disagree: the flower page names water; the pages on the lilac and the pitcher plant name water or lava [F][TF].
 - Can one-block flowers be put in a pot? The flower page says yes; the page on the cactus flower says the cactus flower cannot [F]. (No pot is in the MVP.)

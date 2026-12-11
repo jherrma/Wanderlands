@@ -66,6 +66,11 @@ The labels in the first column describe the biome for this file only. They are n
 | Ocean | not found | not found | Ocean and beach | open |
 | Deep ocean | not found | not found | not in the MVP | open |
 | Mushroom island | not found | not found | not in the MVP | open |
+| Snowy plains | not found | not found | Snowy plains | open |
+
+The MVP has six biomes: plains, forest, desert, mountains, ocean and beach, and snowy plains (`specification/BIOMES.md`). It has no underground biome and no sea biome besides the ocean and beach, so the depth value places no biome in the MVP. Status: operator.
+
+High grass and flowers grow only in the plains (`specification/BIOMES.md`, [Flowers](FLOWERS.md)). Status: operator.
 
 Facts about the sea biomes [B]. Status: template.
 - The sea is water up to sea level, level 62 ([World: world height](WORLD.md)). Status: operator.
@@ -77,5 +82,5 @@ Facts about the sea biomes [B]. Status: template.
 - Which edition's value counts where the two editions differ (savanna, swamp, cherry blossom grove and lush cave temperature)?
 - Temperature and downfall of the desert, the meadow, the ocean, the deep ocean, the mushroom islands, the dark forest and the pale forest were not found. Downfall of the plains, the taiga, the sparse jungle and the savanna was not found.
 - Is the snowy beach's downfall one value, 0.125 or 0.25, or a range?
-- How do the reference game's ranges of the six values map onto the five MVP biomes?
-- Does the MVP take more biomes from the list above?
+- How do the reference game's ranges of the six values map onto the six MVP biomes?
+- Temperature and downfall of the snowy plains.

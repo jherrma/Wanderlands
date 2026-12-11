@@ -31,15 +31,16 @@ This file states how worlds are made, saved and loaded, which terrain features t
 - The land has plains, hills, mountains and valleys. Its surface is covered by the blocks that suit its biome, such as grass over dirt (`BLOCKS.md`).
 - Below the surface the world is mostly stone. Dirt, sand and gravel lie in pockets and layers.
 - Trees grow on suitable ground, in numbers that suit the biome.
-- Patches of potatoes and carrots are made in some dirt, so the player may find them in the world (`BLOCKS.md`). How often they occur is an open number in `game-mechanics/CROPS.md` (Crops).
+- Patches of potatoes and carrots are made in some dirt, in every biome, so the player may find them in the world (`BLOCKS.md`). A patch is a small group of plants, and only some chunks hold one. The size of a patch and how often patches occur are data in `game-mechanics/CROPS.md` (Wild patches).
 - Ore is hidden in the stone: coal, iron, copper, gold and diamond. Each kind lies at the depths and in the amounts where it is meant to be found, so the player must dig down to find the rarer ones. Where each kind lies is data in `game-mechanics/WORLD.md`.
 
 ### Caves
 
 - Caves are open spaces under the ground, of varied shapes and sizes. Some reach the surface, so the player can walk in.
 - Caves are carved out of the land after it has been shaped. A cave is a winding tunnel; some caves widen into a larger main room.
+- A cave is not limited to one chunk: it stretches across several chunks. How often caves occur is data in `game-mechanics/WORLD.md` (Caves and ravines).
 - Besides carved tunnels, rooms and ravines, the world has large open caverns and long thin winding caves.
-- The lowest open spaces of the world are filled with lava when the world is made (`FLUIDS.md`).
+- The lowest open spaces of the world are filled with lava when the world is made (`FLUIDS.md`). World generation places lava nowhere else in the MVP.
 - Caves are part of generation, the same for the same seed.
 - Ore is often exposed in cave walls, so exploring caves is a way to find it.
 
@@ -47,6 +48,7 @@ This file states how worlds are made, saved and loaded, which terrain features t
 
 - Ravines are long, deep, narrow cuts in the land. They can open to the surface and reach far down.
 - Ravines are carved out of the land after it has been shaped, like caves.
+- A ravine is not limited to one chunk: it stretches across several chunks. How often ravines occur is data in `game-mechanics/WORLD.md` (Caves and ravines).
 - Ravines are part of generation, the same for the same seed.
 
 ### Bedrock
