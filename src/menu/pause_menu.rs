@@ -13,11 +13,23 @@ use bevy::{picking::hover::Hovered, prelude::*, ui::Pressed, ui_widgets::Activat
 
 use super::main_menu::{DIALOG_PANEL, button_colour, menu_button};
 use crate::app_state::{AppState, PauseState, playing};
+use crate::storage::DataFolder;
+use crate::text::font::interface_text;
 
 /// The label of the button that closes the menu and returns to play.
 pub const RESUME_LABEL: &str = "Resume";
 /// The label of the button that leaves the world for the main menu.
 pub const EXIT_LABEL: &str = "Exit";
+
+/// The red error text at the bottom of the menu when the data folder cannot
+/// be written (`specification/MENUS.md`, The in-game menu).
+pub const CANNOT_SAVE_TEXT: &str = "The world cannot be saved: the data folder cannot be written.";
+/// The colour of an error text.
+pub const ERROR_RED: Color = Color::srgb(0.9, 0.15, 0.15);
+
+/// The error text at the bottom of the menu.
+#[derive(Component)]
+pub struct CannotSaveText;
 
 /// What a button of the in-game menu does when the player activates it.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -102,9 +114,13 @@ fn run_game_time(time: Option<ResMut<Time<Virtual>>>) {
     }
 }
 
-fn spawn_pause_menu(mut commands: Commands, mut selection: ResMut<PauseSelection>) {
+fn spawn_pause_menu(
+    mut commands: Commands,
+    mut selection: ResMut<PauseSelection>,
+    data_folder: Option<Res<DataFolder>>,
+) {
     *selection = PauseSelection::default();
-    commands.spawn((
+    let menu = commands.spawn((
         PauseMenu,
         DespawnOnExit(PauseState::Paused),
         GlobalZIndex(10),
@@ -126,6 +142,26 @@ fn spawn_pause_menu(mut commands: Commands, mut selection: ResMut<PauseSelection
             menu_button(PauseAction::Exit, EXIT_LABEL),
         ],
     ));
+    let menu = menu.id();
+    if data_folder.is_some_and(|folder| !folder.can_save()) {
+        commands.entity(menu).with_child(cannot_save_text());
+    }
+}
+
+/// The red error text, at the bottom of the menu and outside the column of
+/// buttons.
+fn cannot_save_text() -> impl Bundle {
+    (
+        CannotSaveText,
+        Node {
+            position_type: PositionType::Absolute,
+            bottom: px(24),
+            ..default()
+        },
+        Text::new(CANNOT_SAVE_TEXT),
+        interface_text(1.0),
+        TextColor(ERROR_RED),
+    )
 }
 
 /// Pointing at a button selects it, so the mouse and the keyboard always
@@ -444,6 +480,80 @@ mod tests {
         // rather than leaving the world.
         let mut app = app_with_the_menu_open();
         tap(&mut app, KeyCode::Enter);
+        assert!(!menu_open(&mut app));
+        assert_eq!(state(&app), AppState::InGame);
+    }
+
+    /// A test app in a world whose data folder is `folder`, with the
+    /// in-game menu opened by Escape.
+    fn app_with_the_menu_open_and(folder: DataFolder) -> App {
+        let mut app = app_in_the_world();
+        app.insert_resource(folder);
+        tap(&mut app, KeyCode::Escape);
+        app
+    }
+
+    fn unusable() -> DataFolder {
+        DataFolder::Unusable {
+            folder: None,
+            reason: "the test's folder cannot be written".into(),
+        }
+    }
+
+    /// The error texts of the open menu: their text, colour and node.
+    fn error_texts(app: &mut App) -> Vec<(String, Color, Node)> {
+        let mut texts = app
+            .world_mut()
+            .query_filtered::<(&Text, &TextColor, &Node), With<CannotSaveText>>();
+        texts
+            .iter(app.world())
+            .map(|(text, colour, node)| (text.0.clone(), colour.0, node.clone()))
+            .collect()
+    }
+
+    #[test]
+    fn a_data_folder_that_cannot_be_written_shows_a_red_error_text() {
+        let mut app = app_with_the_menu_open_and(unusable());
+        let found = error_texts(&mut app);
+        assert_eq!(found.len(), 1, "one error text");
+        let (text, colour, _) = &found[0];
+        assert_eq!(text, CANNOT_SAVE_TEXT);
+        let red = colour.to_srgba();
+        assert!(
+            red.red > 0.5 && red.red > 2.0 * red.green && red.red > 2.0 * red.blue,
+            "the text is red: {red:?}"
+        );
+    }
+
+    #[test]
+    fn the_error_text_is_at_the_bottom_of_the_menu() {
+        let mut app = app_with_the_menu_open_and(unusable());
+        let found = error_texts(&mut app);
+        assert_eq!(found.len(), 1, "one error text");
+        let (_, _, node) = &found[0];
+        assert_eq!(node.position_type, PositionType::Absolute);
+        assert_ne!(node.bottom, Val::Auto, "placed from the bottom edge");
+        assert_eq!(node.top, Val::Auto, "not placed from the top edge");
+        let mut parents = app
+            .world_mut()
+            .query_filtered::<&ChildOf, With<CannotSaveText>>();
+        let parent = parents.iter(app.world()).next().map(ChildOf::parent);
+        let in_menu = parent.is_some_and(|parent| app.world().get::<PauseMenu>(parent).is_some());
+        assert!(in_menu, "the text is part of the menu");
+    }
+
+    #[test]
+    fn a_data_folder_that_can_be_written_shows_no_error_text() {
+        let mut app = app_with_the_menu_open_and(DataFolder::Ready(std::env::temp_dir()));
+        assert!(error_texts(&mut app).is_empty());
+        let mut app = app_with_the_menu_open_and(DataFolder::BrowserStorage);
+        assert!(error_texts(&mut app).is_empty());
+    }
+
+    #[test]
+    fn the_player_can_resume_when_the_world_cannot_be_saved() {
+        let mut app = app_with_the_menu_open_and(unusable());
+        activate(&mut app, PauseAction::Resume);
         assert!(!menu_open(&mut app));
         assert_eq!(state(&app), AppState::InGame);
     }
