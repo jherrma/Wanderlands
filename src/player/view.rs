@@ -1,17 +1,33 @@
 //! The first-person view: the mouse turns it every frame, and the camera is
 //! drawn between the last two ticks.
+//!
+//! One movement of the mouse turns the view equally far on every platform
+//! (`specification/PLATFORMS.md`, issue #307): the view turns by the mouse's
+//! own movement, in the counts the mouse reports, before the system's pointer
+//! acceleration. Windows and Linux report the movement that way. macOS reports
+//! the accelerated pointer, so from macOS 14 on the mouse's own counts come from
+//! the system's game-controller mouse (`mac_mouse`). A browser is asked for the
+//! movement without acceleration while it holds the pointer; one that cannot do
+//! that reports the pointer's movement. The window's movement in a browser
+//! other than a Chromium one is the browser's movement times the screen's pixel
+//! density, which is taken out again, so that a high-density screen turns the
+//! view no further.
 
 use std::f32::consts::{FRAC_PI_2, TAU};
 
 use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::prelude::*;
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+use super::cursor::hold_cursor_again;
 use super::movement::{Body, EYE_HEIGHT};
 
-/// How far the view turns for each pixel the mouse moves, in radians. The
+/// How far the view turns for each count the mouse reports, in radians. The
 /// spec leaves the look speed open (`specification/CONTROLS.md`, open
 /// questions); this is our own pick until the settings offer one.
-pub const MOUSE_TURN_PER_PIXEL: f32 = 0.003;
+pub const MOUSE_TURN_PER_COUNT: f32 = 0.003;
 
 /// Where the feet were before the last tick, to draw the camera between ticks.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
@@ -31,6 +47,51 @@ impl Default for PointerHeld {
     }
 }
 
+/// The mouse's own movement in this frame, in counts, where the window's
+/// mouse movement is not that: on macOS 14 and later with a mouse connected it
+/// is the accelerated pointer, in a browser other than a Chromium one it is
+/// multiplied by the screen's pixel density. `None` where the window's mouse
+/// movement is already the mouse's own.
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Default)]
+pub struct MouseCounts(pub Option<Vec2>);
+
+/// One report of a game-controller mouse, which counts y up, in the window's
+/// axes, which count y down.
+#[cfg(any(test, target_os = "macos"))]
+pub(super) fn window_counts(x: f32, y: f32) -> Vec2 {
+    Vec2::new(x, -y)
+}
+
+/// The counts of a frame: those `counted` since the last frame while a mouse is
+/// listened to, none otherwise, so that the window's movement is used.
+#[cfg(any(test, target_os = "macos"))]
+pub(super) fn counts_of_frame(listening: bool, counted: Vec2) -> MouseCounts {
+    MouseCounts(listening.then_some(counted))
+}
+
+/// The browser's movement in a frame, from the window's `motion`. Winit takes
+/// the browser's movement as physical pixels only in a Chromium browser; in
+/// every other it takes it as logical and multiplies it by the screen's pixel
+/// density (`scale_factor`, the browser's `devicePixelRatio`). This divides it
+/// out again, so the same movement counts the same on every screen.
+#[cfg(any(test, all(target_arch = "wasm32", target_os = "unknown")))]
+fn browser_counts(motion: Vec2, scale_factor: f32, chromium: bool) -> Vec2 {
+    if chromium {
+        motion
+    } else {
+        motion / scale_factor
+    }
+}
+
+/// Whether the browser must be asked for movement without acceleration: when
+/// it holds the pointer and the hold has just begun, or the window asked for
+/// the hold again (a click). Asking for the hold again takes the options back
+/// to the default, and nothing but this asks for them once more.
+#[cfg(any(test, all(target_arch = "wasm32", target_os = "unknown")))]
+fn asks_for_unaccelerated_movement(holding: bool, began: bool, asked_again: bool) -> bool {
+    holding && (began || asked_again)
+}
+
 /// Keeps [`PointerHeld`] in step with the browser's pointer hold, so the
 /// view does not turn while the pointer moves freely over the page.
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
@@ -39,32 +100,148 @@ pub(super) struct BrowserPointerPlugin;
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 impl Plugin for BrowserPointerPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, read_browser_pointer_hold.before(look_around));
+        // Before `hold_cursor_again`, so that its request is read in the next
+        // frame, after the window has applied it (in `Last`).
+        app.add_systems(
+            Update,
+            (
+                read_browser_pointer_hold.before(hold_cursor_again),
+                read_browser_counts,
+            )
+                .before(look_around),
+        );
     }
+}
+
+/// Hands the window's movement, without winit's conversion by the screen's
+/// pixel density, to [`MouseCounts`].
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+fn read_browser_counts(
+    motion: Res<AccumulatedMouseMotion>,
+    mut counts: ResMut<MouseCounts>,
+    mut chromium: Local<Option<bool>>,
+) {
+    let Some(window) = web_sys::window() else {
+        return;
+    };
+    let chromium = *chromium.get_or_insert_with(|| is_chromium(&window));
+    let scale_factor = window.device_pixel_ratio() as f32;
+    counts.set_if_neq(MouseCounts(Some(browser_counts(
+        motion.delta,
+        scale_factor,
+        chromium,
+    ))));
+}
+
+/// Whether winit takes the browser for a Chromium one, by the same check as
+/// winit's `engine` (winit 0.30, `platform_impl/web/web_sys/mod.rs`): the first
+/// of the brands of `navigator.userAgentData` that names an engine, and where
+/// the browser has no such data, the user agent.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+fn is_chromium(window: &web_sys::Window) -> bool {
+    use web_sys::js_sys::{Array, Reflect};
+    use web_sys::wasm_bindgen::{JsCast, JsValue};
+
+    let navigator = window.navigator();
+    let data = Reflect::get(&navigator, &JsValue::from_str("userAgentData"))
+        .ok()
+        .filter(|data| !data.is_null() && !data.is_undefined());
+    let Some(data) = data else {
+        return navigator
+            .user_agent()
+            .is_ok_and(|agent| agent.contains("Chrome/"));
+    };
+    let Some(brands) = Reflect::get(&data, &JsValue::from_str("brands"))
+        .ok()
+        .and_then(|brands| brands.dyn_into::<Array>().ok())
+    else {
+        return false;
+    };
+    let engine = brands.iter().find_map(|brand| {
+        let brand = Reflect::get(&brand, &JsValue::from_str("brand"))
+            .ok()?
+            .as_string()?;
+        matches!(brand.as_str(), "Chromium" | "Gecko" | "WebKit").then_some(brand)
+    });
+    engine.is_some_and(|engine| engine == "Chromium")
 }
 
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
-fn read_browser_pointer_hold(mut held: ResMut<PointerHeld>) {
-    let now = web_sys::window()
+fn read_browser_pointer_hold(
+    mut held: ResMut<PointerHeld>,
+    cursors: Query<Ref<CursorOptions>, With<PrimaryWindow>>,
+) {
+    let holder = web_sys::window()
         .and_then(|window| window.document())
-        .is_some_and(|document| document.pointer_lock_element().is_some());
-    held.set_if_neq(PointerHeld(now));
+        .and_then(|document| document.pointer_lock_element());
+    let began = held.set_if_neq(PointerHeld(holder.is_some()));
+    let asked_again = cursors
+        .iter()
+        .any(|cursor| cursor.is_changed() && cursor.grab_mode == CursorGrabMode::Locked);
+    if asks_for_unaccelerated_movement(holder.is_some(), began, asked_again)
+        && let Some(holder) = holder
+    {
+        ask_for_unaccelerated_movement(&holder);
+    }
+}
+
+/// Asks the browser, which holds the pointer, to report the mouse's own
+/// movement from now on, without the system's pointer acceleration. A browser
+/// that cannot do that keeps the hold as it is and reports the pointer's
+/// movement.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+fn ask_for_unaccelerated_movement(holder: &web_sys::Element) {
+    use web_sys::js_sys::{Function, Object, Reflect};
+    use web_sys::wasm_bindgen::closure::Closure;
+    use web_sys::wasm_bindgen::{JsCast, JsValue};
+
+    // `requestPointerLock` with options, which the browser bindings do not
+    // offer. Asked again on the holding element, it changes the hold's options.
+    let options = Object::new();
+    let request = Reflect::get(holder, &JsValue::from_str("requestPointerLock"))
+        .ok()
+        .and_then(|request| request.dyn_into::<Function>().ok());
+    let Some(request) = request else { return };
+    if Reflect::set(
+        &options,
+        &JsValue::from_str("unadjustedMovement"),
+        &JsValue::TRUE,
+    )
+    .is_err()
+    {
+        return;
+    }
+    let Ok(answer) = request.call1(holder, &options) else {
+        return;
+    };
+    // A browser that refuses rejects the promise it returned. Handling the
+    // rejection keeps it out of the console as an error.
+    let catch = Reflect::get(&answer, &JsValue::from_str("catch"))
+        .ok()
+        .and_then(|catch| catch.dyn_into::<Function>().ok());
+    if let Some(catch) = catch {
+        let _ = catch.call1(&answer, &Closure::once_into_js(|_: JsValue| {}));
+    }
 }
 
 /// Turns the view by the mouse movement of the frame while the pointer is
-/// held. Not in the frame in which the hold begins: the movement of a frame is
-/// summed, and the part of it made before the browser began the hold was made
-/// with the free pointer.
+/// held: the mouse's own counts where they are read apart from the window
+/// ([`MouseCounts`]), otherwise the window's mouse movement. Not in the frame
+/// in which the hold begins: the movement of a frame is summed, and the part
+/// of it made before the browser began the hold was made with the free
+/// pointer.
 pub(super) fn look_around(
     motion: Res<AccumulatedMouseMotion>,
+    counts: Res<MouseCounts>,
     held: Res<PointerHeld>,
     mut players: Query<&mut Body>,
 ) {
-    if !held.0 || held.is_changed() || motion.delta == Vec2::ZERO {
+    let delta = counts.0.unwrap_or(motion.delta);
+    if !held.0 || held.is_changed() || delta == Vec2::ZERO {
         return;
     }
     for mut body in &mut players {
-        look(&mut body, motion.delta);
+        look(&mut body, delta);
     }
 }
 
@@ -83,12 +260,12 @@ pub(super) fn camera_transform(body: &Body, previous: Vec3, fraction: f32) -> Tr
         .with_rotation(Quat::from_euler(EulerRot::YXZ, body.yaw, body.pitch, 0.0))
 }
 
-/// Turns the view of `body` by a mouse movement of `delta` pixels: right turns
+/// Turns the view of `body` by a mouse movement of `delta` counts: right turns
 /// right and up looks up (screen coordinates grow to the right and down).
 /// Looking up and down stops at straight up and straight down.
 pub fn look(body: &mut Body, delta: Vec2) {
-    body.yaw = (body.yaw - delta.x * MOUSE_TURN_PER_PIXEL) % TAU;
-    body.pitch = (body.pitch - delta.y * MOUSE_TURN_PER_PIXEL).clamp(-FRAC_PI_2, FRAC_PI_2);
+    body.yaw = (body.yaw - delta.x * MOUSE_TURN_PER_COUNT) % TAU;
+    body.pitch = (body.pitch - delta.y * MOUSE_TURN_PER_COUNT).clamp(-FRAC_PI_2, FRAC_PI_2);
 }
 
 /// Where the camera is drawn: at the eyes, between the feet of the last two
@@ -108,6 +285,62 @@ mod tests {
 
     /// Level 64 is the ground's top face.
     const GROUND: f32 = 64.0;
+
+    #[test]
+    fn a_game_controller_mouse_report_is_turned_into_the_windows_axes() {
+        // Up on the mouse is a positive y for the framework and a negative y
+        // for the window.
+        assert_eq!(window_counts(3.0, 2.0), Vec2::new(3.0, -2.0));
+        assert_eq!(window_counts(-3.0, -2.0), Vec2::new(-3.0, 2.0));
+    }
+
+    #[test]
+    fn without_a_mouse_listened_to_the_windows_movement_is_used() {
+        let counted = Vec2::new(3.0, -2.0);
+        assert_eq!(counts_of_frame(false, counted), MouseCounts(None));
+        assert_eq!(counts_of_frame(true, counted), MouseCounts(Some(counted)));
+    }
+
+    #[test]
+    fn the_browser_is_asked_for_unaccelerated_movement_whenever_the_hold_is_asked_for() {
+        assert!(
+            asks_for_unaccelerated_movement(true, true, false),
+            "the hold begins"
+        );
+        assert!(
+            asks_for_unaccelerated_movement(true, false, true),
+            "a click asks for the hold again while it is held"
+        );
+        assert!(
+            !asks_for_unaccelerated_movement(true, false, false),
+            "nothing changed"
+        );
+        assert!(
+            !asks_for_unaccelerated_movement(false, false, true),
+            "no hold to change the options of"
+        );
+    }
+
+    #[test]
+    fn the_same_browser_movement_turns_the_view_equally_far_at_every_pixel_density() {
+        // The browser reports `movement` (in CSS pixels for the same hand
+        // movement); winit hands a non-Chromium browser's on multiplied by the
+        // pixel density, and a Chromium browser's as it is.
+        let movement = Vec2::new(12.0, -5.0);
+        let turned = |motion: Vec2, scale_factor: f32, chromium: bool| {
+            let mut body = Body::at(Vec3::new(0.0, GROUND, 0.0), 0.0);
+            look(&mut body, browser_counts(motion, scale_factor, chromium));
+            (body.yaw, body.pitch)
+        };
+        let normal = turned(movement, 1.0, false);
+        assert_ne!(normal, turned(Vec2::ZERO, 1.0, false), "the view turns");
+        assert_eq!(turned(movement * 2.0, 2.0, false), normal, "high density");
+        assert_eq!(
+            turned(movement * 1.5, 1.5, false),
+            turned(movement, 1.0, false)
+        );
+        assert_eq!(turned(movement, 2.0, true), turned(movement, 1.0, true));
+    }
 
     #[test]
     fn the_camera_is_at_the_eyes() {
