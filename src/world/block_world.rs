@@ -132,6 +132,31 @@ impl BlockWorld {
     pub fn chunk_of(pos: IVec3) -> IVec2 {
         IVec2::new(pos.x.div_euclid(CHUNK_WIDTH), pos.z.div_euclid(CHUNK_WIDTH))
     }
+
+    /// The north-west column (x, z) of a chunk, its lowest x and z; `None`
+    /// when the chunk lies beyond the range of block coordinates. A chunk
+    /// whose corner is in range lies wholly in range: the width divides 2^31.
+    pub fn chunk_corner(chunk: IVec2) -> Option<IVec2> {
+        let west = chunk.x.checked_mul(CHUNK_WIDTH)?;
+        let north = chunk.y.checked_mul(CHUNK_WIDTH)?;
+        Some(IVec2::new(west, north))
+    }
+
+    /// The block columns (x, z) of a chunk, row by row; `None` when the chunk
+    /// lies beyond the range of block coordinates.
+    pub fn chunk_columns(chunk: IVec2) -> Option<Vec<IVec2>> {
+        let IVec2 { x: west, y: north } = Self::chunk_corner(chunk)?;
+        Some(
+            (0..CHUNK_WIDTH)
+                .flat_map(|z| (0..CHUNK_WIDTH).map(move |x| IVec2::new(west + x, north + z)))
+                .collect(),
+        )
+    }
+
+    /// Forgets every block of a chunk: its places read as air again.
+    pub fn remove_chunk(&mut self, chunk: IVec2) {
+        self.chunks.remove(&chunk);
+    }
 }
 
 #[cfg(test)]
@@ -309,6 +334,36 @@ mod tests {
             BlockWorld::chunk_of(IVec3::new(5, LOWEST_LEVEL, 5)),
             "a chunk reaches the full height of the world"
         );
+    }
+
+    // A chunk's columns are its 16 by 16 columns: each lies in the chunk, and
+    // no two are the same (game-mechanics/WORLD.md, Chunks).
+    #[test]
+    fn a_chunk_has_16_by_16_columns_all_inside_it() {
+        for chunk in [IVec2::ZERO, IVec2::new(-1, 3), IVec2::new(-500, -7)] {
+            let columns = BlockWorld::chunk_columns(chunk).unwrap_or_default();
+            let unique: std::collections::HashSet<IVec2> = columns.iter().copied().collect();
+            assert_eq!(unique.len(), 256, "chunk {chunk}: 256 different columns");
+            for c in columns {
+                assert_eq!(BlockWorld::chunk_of(IVec3::new(c.x, 0, c.y)), chunk, "{c}");
+            }
+        }
+    }
+
+    // A chunk that would reach beyond the range of block coordinates is not
+    // part of the world, and asking for it does not crash.
+    #[test]
+    fn a_chunk_beyond_the_coordinates_has_no_columns() {
+        let last = i32::MAX.div_euclid(CHUNK_WIDTH);
+        let first = i32::MIN.div_euclid(CHUNK_WIDTH);
+        assert!(BlockWorld::chunk_columns(IVec2::new(last, first)).is_some());
+        for chunk in [
+            IVec2::new(last + 1, 0),
+            IVec2::new(0, first - 1),
+            IVec2::new(i32::MAX, i32::MIN),
+        ] {
+            assert_eq!(BlockWorld::chunk_columns(chunk), None, "chunk {chunk}");
+        }
     }
 
     /// Differential check against a plain list of what was set, read back

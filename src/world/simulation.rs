@@ -1,14 +1,17 @@
-//! The simulation distance: how far from a player the world keeps working.
+//! The simulation distance and the view distance: how far from a player the
+//! world keeps working, and how far it is shown.
 
 use bevy::math::IVec3;
+use bevy::prelude::Resource;
 
 use super::block_world::BlockWorld;
 
-/// The simulation distances the player can choose: 9, 25, 49 and 81 chunks,
-/// the squares of 3 by 3 to 9 by 9 chunks (`game-mechanics/WORLD.md`,
-/// Simulation distance). A new player starts with 25.
+/// The distances the player can choose, both for the simulation distance and
+/// for the view distance: 9, 25, 49 and 81 chunks, the squares of 3 by 3 to
+/// 9 by 9 chunks (`game-mechanics/WORLD.md`, Simulation distance). A new
+/// player starts with 25 for both.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum SimulationDistance {
+pub enum ChunkDistance {
     Chunks9,
     #[default]
     Chunks25,
@@ -16,14 +19,14 @@ pub enum SimulationDistance {
     Chunks81,
 }
 
-impl SimulationDistance {
+impl ChunkDistance {
     /// The side of the square, in chunks.
     pub const fn side(self) -> i32 {
         match self {
-            SimulationDistance::Chunks9 => 3,
-            SimulationDistance::Chunks25 => 5,
-            SimulationDistance::Chunks49 => 7,
-            SimulationDistance::Chunks81 => 9,
+            ChunkDistance::Chunks9 => 3,
+            ChunkDistance::Chunks25 => 5,
+            ChunkDistance::Chunks49 => 7,
+            ChunkDistance::Chunks81 => 9,
         }
     }
 
@@ -41,6 +44,16 @@ impl SimulationDistance {
     }
 }
 
+/// The player's two distance settings (`specification/MENUS.md`, Settings).
+/// Both are performance settings and both start at 25 chunks.
+#[derive(Resource, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DistanceSettings {
+    /// How far from the player the world keeps working.
+    pub simulation: ChunkDistance,
+    /// How far from the player the world is shown.
+    pub view: ChunkDistance,
+}
+
 #[cfg(test)]
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
@@ -54,21 +67,29 @@ mod tests {
     fn simulation_distances_are_the_odd_squares_and_25_to_start() {
         // game-mechanics/WORLD.md, Simulation distance.
         let all = [
-            SimulationDistance::Chunks9,
-            SimulationDistance::Chunks25,
-            SimulationDistance::Chunks49,
-            SimulationDistance::Chunks81,
+            ChunkDistance::Chunks9,
+            ChunkDistance::Chunks25,
+            ChunkDistance::Chunks49,
+            ChunkDistance::Chunks81,
         ];
-        assert_eq!(all.map(SimulationDistance::chunks), [9, 25, 49, 81]);
-        assert_eq!(SimulationDistance::default().chunks(), 25);
+        assert_eq!(all.map(ChunkDistance::chunks), [9, 25, 49, 81]);
+        assert_eq!(ChunkDistance::default().chunks(), 25);
+    }
+
+    #[test]
+    fn a_new_player_starts_with_25_chunks_for_both_distances() {
+        // game-mechanics/WORLD.md, Simulation distance: both start at 25.
+        let settings = DistanceSettings::default();
+        assert_eq!(settings.simulation.chunks(), 25, "simulation distance");
+        assert_eq!(settings.view.chunks(), 25, "view distance");
     }
 
     #[test]
     fn a_wider_simulation_distance_reaches_further() {
         let player = IVec3::new(0, 64, 0);
         let place = IVec3::new(4 * CHUNK_WIDTH, 64, -4 * CHUNK_WIDTH);
-        assert!(!SimulationDistance::Chunks49.reaches(player, place));
-        assert!(SimulationDistance::Chunks81.reaches(player, place));
+        assert!(!ChunkDistance::Chunks49.reaches(player, place));
+        assert!(ChunkDistance::Chunks81.reaches(player, place));
     }
 
     #[test]
@@ -76,8 +97,8 @@ mod tests {
         // A place at -1 lies in chunk -1, not chunk 0.
         let player = IVec3::new(-1, 64, 0);
         let place = IVec3::new(CHUNK_WIDTH, 64, 0);
-        assert!(!SimulationDistance::Chunks9.reaches(player, place));
-        assert!(SimulationDistance::Chunks9.reaches(IVec3::ZERO, place));
+        assert!(!ChunkDistance::Chunks9.reaches(player, place));
+        assert!(ChunkDistance::Chunks9.reaches(IVec3::ZERO, place));
     }
 
     #[test]
@@ -92,7 +113,7 @@ mod tests {
         furnaces.place(far);
         let working: Vec<IVec3> = furnaces
             .working(&player, |player, place| {
-                SimulationDistance::Chunks25.reaches(player, place)
+                ChunkDistance::Chunks25.reaches(player, place)
             })
             .collect();
         assert_eq!(working, vec![near]);
@@ -104,7 +125,7 @@ mod tests {
         furnaces.place(IVec3::ZERO);
         assert_eq!(
             furnaces
-                .working(&[], |player, place| SimulationDistance::Chunks81
+                .working(&[], |player, place| ChunkDistance::Chunks81
                     .reaches(player, place))
                 .count(),
             0
