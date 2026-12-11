@@ -211,7 +211,7 @@ Open questions:
 
 - Snow has 1 to 8 layers. Each layer is 1/8 of a block high, so 8 layers are as high as a full block (2 to the power of 3). Eight layers of snow stay snow; they are not the snow block. Status: operator.
 - Placing snow on snow adds one layer, up to 8. Status: operator.
-- Snow broken with a shovel drops 1 snowball for each layer: 1 to 8 snowballs. Status: operator.
+- Snow broken with a shovel drops 1 snowball for each layer: 1 to 8 snowballs. Snow breaks instantly with any tool and by hand. Status: operator.
 - The snow block is crafted from 4 snowballs ([Recipes: grids and counts](RECIPES.md)) and, broken with a shovel, drops 4 snowballs. Status: reference.
 - Hardness: snow block 0.2, status operator; snow 0.1 and snowy grass block 0.6, status reference, to verify against the live wiki page. Times follow the rule in [Breaking times](BREAKING-TIMES.md).
 - The reference wiki's breaking times for snow do not fit its own hardness values: for example 10.5 seconds for snow by hand, and 11 seconds for the snow block by hand. Status: reference, to verify against the live wiki page. They are recorded only; they are not used, and the tables give the times by the rule.
