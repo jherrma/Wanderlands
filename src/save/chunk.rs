@@ -1,0 +1,940 @@
+//! One chunk of a save: its blocks, the levels of its fluids, the items
+//! lying in it, its furnaces and the fluids still spreading in it
+//! (`specification/WORLD.md`, Saves; `specification/FLUIDS.md`, Water and the
+//! world).
+//!
+//! A chunk is 16 by 16 columns (`game-mechanics/WORLD.md`, Chunks). Its
+//! height is kept in bands of 16 levels. Each band names its blocks by full
+//! id in a palette of its own and carries a CRC-32 of its own, so one damaged
+//! band costs only that band. A band of air only is left out.
+//!
+//! The stored form, before compression, little endian:
+//!
+//! ```text
+//! "WLCK", chunk x (i32), chunk z (i32), band count (u8)
+//! per band:  band number (u8), length (u32), band bytes, CRC-32 of them (u32)
+//! band bytes: palette length (u16), per id: length (u8) and id bytes;
+//!             the palette index of each of the 4096 places, x fastest, then
+//!             z, then level: none for a palette of one id, one byte for up
+//!             to 256 ids, two bytes beyond; fluid count (u16), per fluid:
+//!             place (u16) and level (u8)
+//! extras:    length (u32), JSON bytes, CRC-32 of them (u32)
+//! ```
+
+use std::collections::{BTreeMap, HashMap};
+use std::fmt;
+
+use bevy::math::{IVec2, IVec3, Vec3};
+use serde::{Deserialize, Serialize};
+
+use crate::blocks::kinds::air::AIR_ID;
+use crate::blocks::kinds::furnace::{Furnace, FurnaceSlots};
+use crate::ids::is_valid_id;
+use crate::items::stack::ItemStack;
+use crate::world::block_world::{CHUNK_WIDTH, HIGHEST_LEVEL, LOWEST_LEVEL};
+
+use super::compress::checksum;
+
+/// Levels in one band.
+pub const BAND_HEIGHT: i32 = 16;
+/// Bands in one chunk, from the lowest level to the highest.
+pub const BANDS: u8 = ((HIGHEST_LEVEL - LOWEST_LEVEL + 1) / BAND_HEIGHT) as u8;
+/// Places in one band.
+const BAND_PLACES: usize = (CHUNK_WIDTH * CHUNK_WIDTH * BAND_HEIGHT) as usize;
+/// The highest fluid level: water that falls straight down
+/// (`game-mechanics/FLUIDS.md`, Water).
+pub const HIGHEST_FLUID_LEVEL: u8 = 8;
+
+const MAGIC: &[u8; 4] = b"WLCK";
+
+/// A place inside a chunk: x and z from 0 to 15, and the level.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct LocalPlace {
+    pub x: u8,
+    pub y: u16,
+    pub z: u8,
+}
+
+impl LocalPlace {
+    pub const fn new(x: u8, y: u16, z: u8) -> Self {
+        LocalPlace { x, y, z }
+    }
+
+    /// Whether the place lies inside a chunk and the world height.
+    pub fn is_inside(self) -> bool {
+        i32::from(self.x) < CHUNK_WIDTH
+            && i32::from(self.z) < CHUNK_WIDTH
+            && (LOWEST_LEVEL..=HIGHEST_LEVEL).contains(&i32::from(self.y))
+    }
+
+    /// The place in the world, in the chunk whose north-west column is
+    /// `corner`.
+    pub fn in_world(self, corner: IVec2) -> IVec3 {
+        IVec3::new(
+            corner.x + i32::from(self.x),
+            i32::from(self.y),
+            corner.y + i32::from(self.z),
+        )
+    }
+
+    /// The band that holds the place and its index inside the band.
+    fn band_and_index(self) -> Option<(u8, usize)> {
+        if !self.is_inside() {
+            return None;
+        }
+        let level = i32::from(self.y) - LOWEST_LEVEL;
+        let band = u8::try_from(level / BAND_HEIGHT).ok()?;
+        let y = (level % BAND_HEIGHT) as usize;
+        let width = CHUNK_WIDTH as usize;
+        Some((
+            band,
+            y * width * width + usize::from(self.z) * width + usize::from(self.x),
+        ))
+    }
+}
+
+/// Why a chunk could not be changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ChunkError {
+    /// The place is not inside the chunk.
+    Outside(LocalPlace),
+    /// The id breaks the id rules (`AGENTS.md`, Block and item ids).
+    InvalidId(String),
+    /// The band of the place was damaged in the save and holds no blocks.
+    Damaged(u8),
+    /// A fluid level above the highest one.
+    FluidLevel(u8),
+}
+
+impl fmt::Display for ChunkError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ChunkError::Outside(place) => write!(f, "{place:?} is not inside a chunk"),
+            ChunkError::InvalidId(id) => write!(f, "{id:?} is not a valid block id"),
+            ChunkError::Damaged(band) => write!(f, "band {band} was damaged in the save"),
+            ChunkError::FluidLevel(level) => write!(f, "fluid level {level} is too high"),
+        }
+    }
+}
+
+/// The blocks and fluid levels of one band.
+#[derive(Debug, Clone)]
+struct Band {
+    /// The ids the band uses, in the order they first appeared.
+    palette: Vec<String>,
+    /// The palette index of each place.
+    indices: Box<[u16]>,
+    /// The fluid level of each place that holds a fluid.
+    fluids: BTreeMap<u16, u8>,
+}
+
+impl Band {
+    fn air() -> Self {
+        Band {
+            palette: vec![AIR_ID.to_owned()],
+            indices: vec![0; BAND_PLACES].into_boxed_slice(),
+            fluids: BTreeMap::new(),
+        }
+    }
+
+    fn id(&self, index: usize) -> &str {
+        self.indices
+            .get(index)
+            .and_then(|&i| self.palette.get(usize::from(i)))
+            .map_or(AIR_ID, String::as_str)
+    }
+
+    fn set(&mut self, index: usize, id: &str) {
+        if self.palette.len() > BAND_PLACES && !self.palette.iter().any(|known| known == id) {
+            self.compact();
+        }
+        let slot = match self.palette.iter().position(|known| known == id) {
+            Some(slot) => slot,
+            None => {
+                self.palette.push(id.to_owned());
+                self.palette.len() - 1
+            }
+        };
+        if let (Some(place), Ok(slot)) = (self.indices.get_mut(index), u16::try_from(slot)) {
+            *place = slot;
+        }
+    }
+
+    /// Drops the ids no place uses any more. A band has at most one id per
+    /// place, so afterwards a new id always fits.
+    fn compact(&mut self) {
+        let mut palette: Vec<String> = Vec::new();
+        let mut indices = vec![0u16; BAND_PLACES];
+        for (i, slot) in indices.iter_mut().enumerate() {
+            let id = self.id(i);
+            let at = match palette.iter().position(|known| known == id) {
+                Some(at) => at,
+                None => {
+                    palette.push(id.to_owned());
+                    palette.len() - 1
+                }
+            };
+            *slot = at as u16;
+        }
+        self.palette = palette;
+        self.indices = indices.into_boxed_slice();
+    }
+
+    fn is_air(&self) -> bool {
+        self.fluids.is_empty() && (0..BAND_PLACES).all(|i| self.id(i) == AIR_ID)
+    }
+
+    /// The same blocks and fluids, place by place.
+    fn same_as(&self, other: &Band) -> bool {
+        self.fluids == other.fluids && (0..BAND_PLACES).all(|i| self.id(i) == other.id(i))
+    }
+}
+
+/// A band as a chunk holds it.
+#[derive(Debug, Clone)]
+enum BandSlot {
+    Blocks(Band),
+    /// The band was damaged in the save; what it held is lost.
+    Damaged,
+}
+
+/// An item lying in the world.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GroundItem {
+    pub stack: ItemStack,
+    /// Where it lies, in blocks.
+    pub position: Vec3,
+    /// How fast it moves, in blocks per tick.
+    pub velocity: Vec3,
+    /// How many ticks it has lain while its chunk was loaded
+    /// (`game-mechanics/MISC.md`, Items on the ground).
+    pub ticks_lying: u32,
+}
+
+/// A furnace and its place in the chunk.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlacedFurnace {
+    pub place: LocalPlace,
+    pub furnace: Furnace,
+}
+
+/// A place whose fluid is still spreading: it spreads on once its wait is
+/// over (`specification/FLUIDS.md`, Water and the world).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SpreadingFluid {
+    pub place: LocalPlace,
+    /// Ticks left until the fluid spreads from this place. The wait counts
+    /// only while the chunk is loaded, so it is kept as ticks left.
+    pub ticks_left: u32,
+}
+
+/// One chunk as a save holds it.
+#[derive(Debug, Clone)]
+pub struct ChunkSave {
+    chunk: IVec2,
+    bands: BTreeMap<u8, BandSlot>,
+    pub ground_items: Vec<GroundItem>,
+    pub furnaces: Vec<PlacedFurnace>,
+    pub spreading: Vec<SpreadingFluid>,
+}
+
+/// Two chunks are equal when every place holds the same block and fluid
+/// level and the rest is the same, however their palettes are ordered.
+impl PartialEq for ChunkSave {
+    fn eq(&self, other: &Self) -> bool {
+        self.chunk == other.chunk
+            && self.ground_items == other.ground_items
+            && self.furnaces == other.furnaces
+            && self.spreading == other.spreading
+            && (0..BANDS).all(
+                |band| match (self.bands.get(&band), other.bands.get(&band)) {
+                    (None, None) => true,
+                    (Some(BandSlot::Damaged), Some(BandSlot::Damaged)) => true,
+                    (Some(BandSlot::Blocks(a)), Some(BandSlot::Blocks(b))) => a.same_as(b),
+                    (Some(BandSlot::Blocks(a)), None) | (None, Some(BandSlot::Blocks(a))) => {
+                        a.is_air()
+                    }
+                    _ => false,
+                },
+            )
+    }
+}
+
+impl ChunkSave {
+    /// A chunk of air only, with nothing in it.
+    pub fn new(chunk: IVec2) -> Self {
+        ChunkSave {
+            chunk,
+            bands: BTreeMap::new(),
+            ground_items: Vec::new(),
+            furnaces: Vec::new(),
+            spreading: Vec::new(),
+        }
+    }
+
+    /// Which chunk this is, counted in chunks.
+    pub fn chunk(&self) -> IVec2 {
+        self.chunk
+    }
+
+    /// The full id of the block at a place: air where nothing was set, and
+    /// `None` outside the chunk or in a band that was damaged in the save.
+    pub fn block(&self, place: LocalPlace) -> Option<&str> {
+        let (band, index) = place.band_and_index()?;
+        match self.bands.get(&band) {
+            None => Some(AIR_ID),
+            Some(BandSlot::Blocks(blocks)) => Some(blocks.id(index)),
+            Some(BandSlot::Damaged) => None,
+        }
+    }
+
+    /// Puts the block with full id `id` at a place.
+    pub fn set_block(&mut self, place: LocalPlace, id: &str) -> Result<(), ChunkError> {
+        if !is_valid_id(id) {
+            return Err(ChunkError::InvalidId(id.to_owned()));
+        }
+        let index = self.writable(place)?;
+        if let Some((band, _)) = place.band_and_index()
+            && let Some(BandSlot::Blocks(blocks)) = self.bands.get_mut(&band)
+        {
+            blocks.set(index, id);
+        }
+        Ok(())
+    }
+
+    /// The fluid level at a place, if it holds a fluid.
+    pub fn fluid_level(&self, place: LocalPlace) -> Option<u8> {
+        let (band, index) = place.band_and_index()?;
+        match self.bands.get(&band) {
+            Some(BandSlot::Blocks(blocks)) => blocks.fluids.get(&(index as u16)).copied(),
+            _ => None,
+        }
+    }
+
+    /// Sets the fluid level at a place, or clears it with `None`.
+    pub fn set_fluid_level(
+        &mut self,
+        place: LocalPlace,
+        level: Option<u8>,
+    ) -> Result<(), ChunkError> {
+        if let Some(level) = level
+            && level > HIGHEST_FLUID_LEVEL
+        {
+            return Err(ChunkError::FluidLevel(level));
+        }
+        let index = self.writable(place)? as u16;
+        if let Some((band, _)) = place.band_and_index()
+            && let Some(BandSlot::Blocks(blocks)) = self.bands.get_mut(&band)
+        {
+            match level {
+                Some(level) => blocks.fluids.insert(index, level),
+                None => blocks.fluids.remove(&index),
+            };
+        }
+        Ok(())
+    }
+
+    /// The bands that were damaged in the save, from the lowest.
+    pub fn damaged_bands(&self) -> impl Iterator<Item = u8> + '_ {
+        self.bands
+            .iter()
+            .filter(|(_, slot)| matches!(slot, BandSlot::Damaged))
+            .map(|(&band, _)| band)
+    }
+
+    /// Makes the band of a place ready for writing and gives the place's
+    /// index in it.
+    fn writable(&mut self, place: LocalPlace) -> Result<usize, ChunkError> {
+        let (band, index) = place.band_and_index().ok_or(ChunkError::Outside(place))?;
+        match self
+            .bands
+            .entry(band)
+            .or_insert_with(|| BandSlot::Blocks(Band::air()))
+        {
+            BandSlot::Blocks(_) => Ok(index),
+            BandSlot::Damaged => Err(ChunkError::Damaged(band)),
+        }
+    }
+
+    /// A chunk whose every band is damaged: what a chunk that cannot be read
+    /// at all becomes.
+    pub fn all_damaged(chunk: IVec2) -> Self {
+        let mut save = ChunkSave::new(chunk);
+        for band in 0..BANDS {
+            save.bands.insert(band, BandSlot::Damaged);
+        }
+        save
+    }
+}
+
+/// What reading a chunk found damaged. Damaged bands are also marked in the
+/// chunk itself.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ChunkDamage {
+    /// The bands that could not be read.
+    pub bands: Vec<u8>,
+    /// Whether the items, furnaces and spreading fluids could not be read.
+    pub extras: bool,
+}
+
+impl ChunkDamage {
+    pub fn is_empty(&self) -> bool {
+        self.bands.is_empty() && !self.extras
+    }
+}
+
+/// The stored bytes of a chunk, before compression. Bands of air only are
+/// left out.
+pub fn encode(chunk: &ChunkSave) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.extend_from_slice(MAGIC);
+    out.extend_from_slice(&chunk.chunk.x.to_le_bytes());
+    out.extend_from_slice(&chunk.chunk.y.to_le_bytes());
+    let bands: Vec<(u8, Vec<u8>)> = chunk
+        .bands
+        .iter()
+        .filter_map(|(&number, slot)| match slot {
+            BandSlot::Blocks(band) if !band.is_air() => Some((number, encode_band(band))),
+            // A damaged band has nothing left to keep: it is written as air.
+            _ => None,
+        })
+        .collect();
+    out.push(bands.len() as u8);
+    for (number, bytes) in bands {
+        out.push(number);
+        out.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
+        out.extend_from_slice(&bytes);
+        out.extend_from_slice(&checksum(&bytes).to_le_bytes());
+    }
+    let extras = encode_extras(chunk);
+    out.extend_from_slice(&(extras.len() as u32).to_le_bytes());
+    out.extend_from_slice(&extras);
+    out.extend_from_slice(&checksum(&extras).to_le_bytes());
+    out
+}
+
+fn encode_band(band: &Band) -> Vec<u8> {
+    // The palette is made anew: only ids in use, in the order of the places.
+    let mut palette: Vec<&str> = Vec::new();
+    let mut slots: HashMap<&str, u16> = HashMap::new();
+    let indices: Vec<u16> = (0..BAND_PLACES)
+        .map(|i| {
+            let id = band.id(i);
+            *slots.entry(id).or_insert_with(|| {
+                palette.push(id);
+                (palette.len() - 1) as u16
+            })
+        })
+        .collect();
+    let mut out = Vec::new();
+    out.extend_from_slice(&(palette.len() as u16).to_le_bytes());
+    for id in &palette {
+        out.push(id.len() as u8);
+        out.extend_from_slice(id.as_bytes());
+    }
+    match palette.len() {
+        1 => {}
+        2..=256 => out.extend(indices.iter().map(|&i| i as u8)),
+        _ => indices
+            .iter()
+            .for_each(|i| out.extend_from_slice(&i.to_le_bytes())),
+    }
+    out.extend_from_slice(&(band.fluids.len() as u16).to_le_bytes());
+    for (&place, &level) in &band.fluids {
+        out.extend_from_slice(&place.to_le_bytes());
+        out.push(level);
+    }
+    out
+}
+
+/// The JSON form of a chunk's items, furnaces and spreading fluids.
+#[derive(Serialize, Deserialize, Default)]
+struct Extras {
+    ground_items: Vec<GroundItemJson>,
+    furnaces: Vec<FurnaceJson>,
+    spreading: Vec<SpreadingJson>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct StackJson {
+    id: String,
+    count: u32,
+}
+
+/// Positions and speeds are kept as the bits of their numbers, so they read
+/// back exactly.
+#[derive(Serialize, Deserialize)]
+struct GroundItemJson {
+    item: StackJson,
+    position: [u32; 3],
+    velocity: [u32; 3],
+    ticks_lying: u32,
+}
+
+#[derive(Serialize, Deserialize)]
+struct FurnaceJson {
+    place: LocalPlace,
+    input: Option<StackJson>,
+    fuel: Option<StackJson>,
+    output: Option<StackJson>,
+    burning: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+struct SpreadingJson {
+    place: LocalPlace,
+    ticks_left: u32,
+}
+
+fn stack_json(stack: &ItemStack) -> StackJson {
+    StackJson {
+        id: stack.id.clone(),
+        count: stack.count,
+    }
+}
+
+fn bits(v: Vec3) -> [u32; 3] {
+    [v.x.to_bits(), v.y.to_bits(), v.z.to_bits()]
+}
+
+fn encode_extras(chunk: &ChunkSave) -> Vec<u8> {
+    let extras = Extras {
+        ground_items: chunk
+            .ground_items
+            .iter()
+            .map(|item| GroundItemJson {
+                item: stack_json(&item.stack),
+                position: bits(item.position),
+                velocity: bits(item.velocity),
+                ticks_lying: item.ticks_lying,
+            })
+            .collect(),
+        furnaces: chunk
+            .furnaces
+            .iter()
+            .map(|f| FurnaceJson {
+                place: f.place,
+                input: f.furnace.slots.input.as_ref().map(stack_json),
+                fuel: f.furnace.slots.fuel.as_ref().map(stack_json),
+                output: f.furnace.slots.output.as_ref().map(stack_json),
+                burning: f.furnace.burning,
+            })
+            .collect(),
+        spreading: chunk
+            .spreading
+            .iter()
+            .map(|s| SpreadingJson {
+                place: s.place,
+                ticks_left: s.ticks_left,
+            })
+            .collect(),
+    };
+    // Plain structs of numbers, strings and lists always serialise.
+    serde_json::to_vec(&extras).unwrap_or_default()
+}
+
+/// Reads stored bytes little by little, never past their end.
+struct Bytes<'a> {
+    data: &'a [u8],
+    at: usize,
+}
+
+impl<'a> Bytes<'a> {
+    fn take(&mut self, len: usize) -> Option<&'a [u8]> {
+        let end = self.at.checked_add(len)?;
+        let part = self.data.get(self.at..end)?;
+        self.at = end;
+        Some(part)
+    }
+
+    fn u8(&mut self) -> Option<u8> {
+        self.take(1).map(|b| b[0])
+    }
+
+    fn u16(&mut self) -> Option<u16> {
+        Some(u16::from_le_bytes(self.take(2)?.try_into().ok()?))
+    }
+
+    fn u32(&mut self) -> Option<u32> {
+        Some(u32::from_le_bytes(self.take(4)?.try_into().ok()?))
+    }
+
+    fn i32(&mut self) -> Option<i32> {
+        Some(i32::from_le_bytes(self.take(4)?.try_into().ok()?))
+    }
+
+    fn is_done(&self) -> bool {
+        self.at == self.data.len()
+    }
+}
+
+/// Reads a chunk's stored bytes. Each band whose bytes are cut off, whose
+/// checksum does not match or which breaks the layout becomes a damaged
+/// band; bands that cannot even be found are damaged too. Damaged extras
+/// leave the chunk without items, furnaces or spreading fluids. `None` when
+/// the bytes are not a chunk or are of another chunk than `expected`.
+pub fn decode(bytes: &[u8], expected: IVec2) -> Option<(ChunkSave, ChunkDamage)> {
+    let mut input = Bytes { data: bytes, at: 0 };
+    if input.take(4)? != MAGIC {
+        return None;
+    }
+    let chunk = IVec2::new(input.i32()?, input.i32()?);
+    if chunk != expected {
+        return None;
+    }
+    let mut save = ChunkSave::new(chunk);
+    let mut damage = ChunkDamage::default();
+    let mut lost_track = false;
+    match input.u8() {
+        Some(count) => {
+            for _ in 0..count {
+                let Some((number, band)) = read_band(&mut input) else {
+                    lost_track = true;
+                    break;
+                };
+                match band {
+                    Some(band) if number < BANDS && !save.bands.contains_key(&number) => {
+                        save.bands.insert(number, BandSlot::Blocks(band));
+                    }
+                    _ if number < BANDS => {
+                        save.bands.insert(number, BandSlot::Damaged);
+                    }
+                    // A band beyond the world height is not part of the chunk.
+                    _ => {}
+                }
+            }
+        }
+        None => lost_track = true,
+    }
+    if lost_track {
+        // Where the bands stop being readable, the bands not yet read cannot
+        // be told from bands of air: all of them count as damaged.
+        for number in 0..BANDS {
+            save.bands.entry(number).or_insert(BandSlot::Damaged);
+        }
+        damage.extras = true;
+    } else {
+        match read_extras(&mut input) {
+            Some(extras) if input.is_done() => {
+                save.ground_items = extras.ground_items;
+                save.furnaces = extras.furnaces;
+                save.spreading = extras.spreading;
+            }
+            _ => damage.extras = true,
+        }
+    }
+    damage.bands = save.damaged_bands().collect();
+    Some((save, damage))
+}
+
+/// Reads one band's frame. `None` when the frame itself is cut off, so no
+/// later band can be found; `Some((number, None))` for a damaged band whose
+/// frame was whole.
+fn read_band(input: &mut Bytes) -> Option<(u8, Option<Band>)> {
+    let number = input.u8()?;
+    let len = usize::try_from(input.u32()?).ok()?;
+    let bytes = input.take(len)?;
+    let stored = input.u32()?;
+    if checksum(bytes) != stored {
+        return Some((number, None));
+    }
+    Some((number, decode_band(bytes)))
+}
+
+fn decode_band(bytes: &[u8]) -> Option<Band> {
+    let mut input = Bytes { data: bytes, at: 0 };
+    let palette_len = usize::from(input.u16()?);
+    if palette_len == 0 || palette_len > BAND_PLACES {
+        return None;
+    }
+    let mut palette = Vec::with_capacity(palette_len);
+    for _ in 0..palette_len {
+        let len = usize::from(input.u8()?);
+        let id = std::str::from_utf8(input.take(len)?).ok()?;
+        if !is_valid_id(id) || palette.iter().any(|known| known == id) {
+            return None;
+        }
+        palette.push(id.to_owned());
+    }
+    let indices: Vec<u16> = match palette_len {
+        1 => vec![0; BAND_PLACES],
+        2..=256 => input
+            .take(BAND_PLACES)?
+            .iter()
+            .map(|&i| u16::from(i))
+            .collect(),
+        _ => input
+            .take(BAND_PLACES * 2)?
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&pair| u16::from_le_bytes(pair))
+            .collect(),
+    };
+    if indices.iter().any(|&i| usize::from(i) >= palette_len) {
+        return None;
+    }
+    let mut fluids = BTreeMap::new();
+    for _ in 0..input.u16()? {
+        let place = input.u16()?;
+        let level = input.u8()?;
+        if usize::from(place) >= BAND_PLACES
+            || level > HIGHEST_FLUID_LEVEL
+            || fluids.insert(place, level).is_some()
+        {
+            return None;
+        }
+    }
+    if !input.is_done() {
+        return None;
+    }
+    Some(Band {
+        palette,
+        indices: indices.into_boxed_slice(),
+        fluids,
+    })
+}
+
+/// The items, furnaces and spreading fluids, kept only if every one of them
+/// is valid.
+struct ReadExtras {
+    ground_items: Vec<GroundItem>,
+    furnaces: Vec<PlacedFurnace>,
+    spreading: Vec<SpreadingFluid>,
+}
+
+fn read_extras(input: &mut Bytes) -> Option<ReadExtras> {
+    let len = usize::try_from(input.u32()?).ok()?;
+    let bytes = input.take(len)?;
+    let stored = input.u32()?;
+    if checksum(bytes) != stored {
+        return None;
+    }
+    let extras: Extras = serde_json::from_slice(bytes).ok()?;
+    let stack =
+        |json: StackJson| is_valid_id(&json.id).then(|| ItemStack::new(&json.id, json.count));
+    let slot = |json: Option<StackJson>| match json {
+        Some(json) => stack(json).map(Some),
+        None => Some(None),
+    };
+    let vec = |b: [u32; 3]| {
+        Vec3::new(
+            f32::from_bits(b[0]),
+            f32::from_bits(b[1]),
+            f32::from_bits(b[2]),
+        )
+    };
+    let ground_items = extras
+        .ground_items
+        .into_iter()
+        .map(|item| {
+            Some(GroundItem {
+                stack: stack(item.item)?,
+                position: vec(item.position),
+                velocity: vec(item.velocity),
+                ticks_lying: item.ticks_lying,
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let furnaces = extras
+        .furnaces
+        .into_iter()
+        .map(|f| {
+            f.place.is_inside().then_some(())?;
+            Some(PlacedFurnace {
+                place: f.place,
+                furnace: Furnace {
+                    slots: FurnaceSlots {
+                        input: slot(f.input)?,
+                        fuel: slot(f.fuel)?,
+                        output: slot(f.output)?,
+                    },
+                    burning: f.burning,
+                },
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let spreading = extras
+        .spreading
+        .into_iter()
+        .map(|s| {
+            s.place.is_inside().then_some(SpreadingFluid {
+                place: s.place,
+                ticks_left: s.ticks_left,
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(ReadExtras {
+        ground_items,
+        furnaces,
+        spreading,
+    })
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    #[cfg(target_arch = "wasm32")]
+    use wasm_bindgen_test::wasm_bindgen_test as test;
+
+    const STONE: &str = "wanderlands:stone";
+    const WATER: &str = "wanderlands:water";
+
+    /// A chunk with blocks in several bands, many ids in one band, water
+    /// with levels, items, a furnace and spreading water.
+    pub(crate) fn sample_chunk(chunk: IVec2) -> ChunkSave {
+        let mut save = ChunkSave::new(chunk);
+        let mut set = |place, id: &str| assert_eq!(save.set_block(place, id), Ok(()));
+        set(LocalPlace::new(0, 0, 0), "wanderlands:bedrock");
+        set(LocalPlace::new(15, 64, 15), STONE);
+        set(
+            LocalPlace::new(3, HIGHEST_LEVEL as u16, 9),
+            "a_pack:odd_block",
+        );
+        // More than 256 ids in one band, so its indices need two bytes.
+        for i in 0..300u16 {
+            let place = LocalPlace::new((i % 16) as u8, 200 + i / 256, ((i / 16) % 16) as u8);
+            set(place, &format!("wanderlands:kind_{i}"));
+        }
+        for (x, level) in [(4u8, 0u8), (5, 1), (6, 8)] {
+            let place = LocalPlace::new(x, 70, 2);
+            assert_eq!(save.set_block(place, WATER), Ok(()));
+            assert_eq!(save.set_fluid_level(place, Some(level)), Ok(()));
+        }
+        save.ground_items.push(GroundItem {
+            stack: ItemStack::new("wanderlands:dirt", 3),
+            position: Vec3::new(chunk.x as f32 * 16.0 + 0.1, 70.25, -0.0),
+            velocity: Vec3::new(0.0, -0.04, 1e-7),
+            ticks_lying: 5999,
+        });
+        save.furnaces.push(PlacedFurnace {
+            place: LocalPlace::new(1, 65, 1),
+            furnace: Furnace {
+                slots: FurnaceSlots {
+                    input: Some(ItemStack::new("wanderlands:sand", 5)),
+                    fuel: Some(ItemStack::new("wanderlands:coal", 1)),
+                    output: None,
+                },
+                burning: true,
+            },
+        });
+        save.spreading.push(SpreadingFluid {
+            place: LocalPlace::new(5, 70, 2),
+            ticks_left: 3,
+        });
+        save
+    }
+
+    #[test]
+    fn a_chunk_reads_back_identical() {
+        let chunk = IVec2::new(-4, 7);
+        let save = sample_chunk(chunk);
+        let read = decode(&encode(&save), chunk);
+        let (read, damage) =
+            read.unwrap_or_else(|| (ChunkSave::new(chunk), ChunkDamage::default()));
+        assert!(damage.is_empty(), "nothing is damaged: {damage:?}");
+        assert_eq!(read, save);
+        assert_eq!(read.fluid_level(LocalPlace::new(6, 70, 2)), Some(8));
+        assert_eq!(
+            read.block(LocalPlace::new(3, 511, 9)),
+            Some("a_pack:odd_block")
+        );
+    }
+
+    // game-mechanics/WORLD.md: a chunk is 16 by 16 columns, and its height is
+    // kept in bands of 16 levels, 32 bands for levels 0 to 511.
+    #[test]
+    fn the_height_is_kept_in_bands_of_16_levels() {
+        assert_eq!(
+            i32::from(BANDS) * BAND_HEIGHT,
+            HIGHEST_LEVEL - LOWEST_LEVEL + 1
+        );
+        assert_eq!(
+            LocalPlace::new(0, 15, 0).band_and_index().map(|b| b.0),
+            Some(0)
+        );
+        assert_eq!(
+            LocalPlace::new(0, 16, 0).band_and_index().map(|b| b.0),
+            Some(1)
+        );
+        assert_eq!(
+            LocalPlace::new(15, 511, 15).band_and_index().map(|b| b.0),
+            Some(31)
+        );
+        assert_eq!(LocalPlace::new(16, 0, 0).band_and_index(), None);
+        assert_eq!(LocalPlace::new(0, 512, 0).band_and_index(), None);
+    }
+
+    // A damaged band costs only that band: the others read back.
+    #[test]
+    fn a_damaged_band_costs_only_that_band() {
+        let chunk = IVec2::new(2, 2);
+        let save = sample_chunk(chunk);
+        let mut bytes = encode(&save);
+        // The first band (level 0) starts after the magic, the chunk, the
+        // count, its number and its length; flip a byte inside its bytes.
+        bytes[4 + 8 + 1 + 1 + 4 + 2] ^= 0x55;
+        let (read, damage) = decode(&bytes, chunk)
+            .unwrap_or_else(|| (ChunkSave::new(chunk), ChunkDamage::default()));
+        assert_eq!(damage.bands, vec![0], "only band 0 is damaged");
+        assert!(!damage.extras, "the items are kept");
+        assert_eq!(read.block(LocalPlace::new(0, 0, 0)), None, "a placeholder");
+        assert_eq!(read.block(LocalPlace::new(15, 64, 15)), Some(STONE));
+        assert_eq!(read.furnaces, save.furnaces);
+    }
+
+    // A chunk cut off anywhere is read without a crash, and every band it
+    // still holds whole reads back.
+    #[test]
+    fn a_cut_off_chunk_never_crashes() {
+        let chunk = IVec2::new(0, 0);
+        let save = sample_chunk(chunk);
+        let bytes = encode(&save);
+        for cut in 0..bytes.len() {
+            if let Some((read, damage)) = decode(&bytes[..cut], chunk) {
+                assert!(!damage.is_empty(), "cut at {cut} is reported");
+                for band in 0..BANDS {
+                    let place = LocalPlace::new(0, u16::from(band) * 16, 0);
+                    if let Some(id) = read.block(place) {
+                        assert_eq!(Some(id), save.block(place), "cut at {cut}, band {band}");
+                    }
+                }
+            }
+        }
+    }
+
+    // Bytes of another chunk, or bytes that are no chunk, are refused.
+    #[test]
+    fn another_chunk_or_no_chunk_is_refused() {
+        let bytes = encode(&sample_chunk(IVec2::new(1, 1)));
+        assert!(decode(&bytes, IVec2::new(1, 2)).is_none());
+        assert!(decode(b"WLCX\0\0\0\0\0\0\0\0", IVec2::ZERO).is_none());
+    }
+
+    // A band with an invalid id is damaged, never kept with a broken id.
+    #[test]
+    fn a_band_naming_an_invalid_id_is_damaged() {
+        let mut band = Band::air();
+        band.set(0, "Not An Id");
+        let bytes = encode_band(&band);
+        assert!(decode_band(&bytes).is_none());
+    }
+
+    // Writing outside the chunk or a broken id is refused.
+    #[test]
+    fn writing_outside_or_with_a_broken_id_is_refused() {
+        let mut save = ChunkSave::new(IVec2::ZERO);
+        let outside = LocalPlace::new(0, 512, 0);
+        assert_eq!(
+            save.set_block(outside, STONE),
+            Err(ChunkError::Outside(outside))
+        );
+        let inside = LocalPlace::new(0, 0, 0);
+        assert!(save.set_block(inside, "stone").is_err());
+        assert_eq!(
+            save.set_fluid_level(inside, Some(9)),
+            Err(ChunkError::FluidLevel(9))
+        );
+        assert_eq!(save, ChunkSave::new(IVec2::ZERO), "nothing changed");
+    }
+}
