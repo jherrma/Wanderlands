@@ -16,10 +16,13 @@ const FONT_EXTENSIONS: [&str; 6] = ["ttf", "otf", "ttc", "otc", "woff", "woff2"]
 /// compressed: the game cannot load them and `family_names` cannot read them.
 const LOADED_FONT_EXTENSIONS: [&str; 4] = ["ttf", "otf", "ttc", "otc"];
 
-/// Whether the Latin set check reads the font at `path`: only the kinds the
-/// game loads, not the compressed ones.
-fn latin_check_reads(path: &Path) -> bool {
-    has_extension(path, &LOADED_FONT_EXTENSIONS)
+/// The fonts of `fonts` the Latin set check reads: only the kinds the game
+/// loads, not the compressed ones.
+fn fonts_the_latin_check_reads(fonts: Vec<PathBuf>) -> Vec<PathBuf> {
+    fonts
+        .into_iter()
+        .filter(|font| has_extension(font, &LOADED_FONT_EXTENSIONS))
+        .collect()
 }
 
 /// Whether `path` has one of `extensions`, in any case.
@@ -201,10 +204,7 @@ fn not_the_latin_set(path: &Path, bytes: &[u8]) -> Option<String> {
 
 #[test]
 fn only_the_latin_set_is_added() {
-    let fonts: Vec<_> = fonts()
-        .into_iter()
-        .filter(|font| latin_check_reads(font))
-        .collect();
+    let fonts = fonts_the_latin_check_reads(fonts());
     assert!(!fonts.is_empty(), "the interface font is in assets/fonts");
     for font in fonts {
         let bytes = fs::read(&font).unwrap_or_default();
@@ -338,14 +338,16 @@ fn a_font_of_another_set_in_a_collection_is_found_out() {
 
 #[test]
 fn the_latin_check_reads_the_kinds_the_game_loads_and_not_the_compressed_ones() {
-    for kind in ["ttf", "otf", "ttc", "otc", "TTF"] {
-        let path = PathBuf::from(format!("ark-pixel-12px-proportional-latin.{kind}"));
-        assert!(latin_check_reads(&path), "{} is read", path.display());
-    }
-    for kind in ["woff", "woff2", "WOFF2"] {
-        let path = PathBuf::from(format!("ark-pixel-12px-proportional-latin.{kind}"));
-        assert!(!latin_check_reads(&path), "{} is not read", path.display());
-    }
+    let kinds = ["otf", "ttf", "ttc", "otc", "TTF", "woff", "woff2", "WOFF2"];
+    let shipped: Vec<PathBuf> = kinds
+        .iter()
+        .map(|kind| PathBuf::from(format!("ark-pixel-12px-proportional-latin.{kind}")))
+        .collect();
+    assert_eq!(
+        fonts_the_latin_check_reads(shipped.clone()),
+        shipped[..5],
+        "the loaded kinds are read, in any case, and the compressed ones are not"
+    );
 }
 
 fn root() -> PathBuf {
