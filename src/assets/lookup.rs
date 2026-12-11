@@ -7,8 +7,9 @@ use bevy::{
     asset::RenderAssetUsages,
     image::{CompressedImageFormats, ImageSampler, ImageType, TextureError},
     prelude::*,
-    text::FontCx,
+    text::{FontCx, FontSmoothing, get_outlined_glyph_texture},
 };
+use swash::{FontRef, scale::ScaleContext, tag_from_bytes};
 
 use super::built_in::BuiltIn;
 use super::placeholder::placeholder_texture;
@@ -168,8 +169,11 @@ const FONT_SIGNATURES: [&[u8; 4]; 4] = [b"\0\x01\0\0", b"OTTO", b"true", b"ttcf"
 /// An OpenType or TrueType font. The engine reads the font only when text is
 /// laid out, so this checks the file before it replaces anything: its
 /// signature tells a font from other bytes, its table directory tells a
-/// whole font from a cut-off one, and the engine's own font parser tells a
-/// font it can use from one damaged inside its tables.
+/// whole font from a cut-off one, the engine's font parser tells a font it
+/// can register from one whose names or character map are damaged, and
+/// drawing sample glyphs the way the engine does tells a font that draws
+/// and spaces text from one damaged inside its outline, header or metrics
+/// tables.
 fn decode_font(bytes: &[u8]) -> Result<Font, &'static str> {
     if !FONT_SIGNATURES
         .iter()
@@ -177,14 +181,13 @@ fn decode_font(bytes: &[u8]) -> Result<Font, &'static str> {
     {
         return Err("not an OpenType or TrueType font");
     }
-    let whole = face_offsets(bytes).is_some_and(|faces| {
-        !faces.is_empty() && faces.into_iter().all(|face| whole_face(bytes, face))
-    });
-    if !whole {
+    let faces = face_offsets(bytes)
+        .filter(|faces| !faces.is_empty() && faces.iter().all(|&face| whole_face(bytes, face)));
+    let Some(faces) = faces else {
         return Err(
             "cut off or damaged: a table lies outside the file, or the character map or the glyph outlines are missing",
         );
-    }
+    };
     let font = Font::from_bytes(bytes.to_vec());
     // The engine drops a face whose name table or character map it cannot
     // read, and text that names no font then has no font at all.
@@ -194,7 +197,59 @@ fn decode_font(bytes: &[u8]) -> Result<Font, &'static str> {
     if registered.is_empty() {
         return Err("damaged: the engine cannot read its names or its character map");
     }
+    if !(0..faces.len()).all(|face| draws_text(bytes, face)) {
+        return Err("damaged: the engine cannot draw or space its glyphs");
+    }
     Ok(font)
+}
+
+/// The pixel size of the sample glyphs `draws_text` draws.
+const SAMPLE_SIZE: f32 = 16.0;
+
+/// Whether the face with this index draws and spaces text: it has a header
+/// and horizontal metrics, each printable ASCII character it maps has an
+/// advance width above zero and is drawn by the engine's own glyph renderer,
+/// and at least one of them has ink.
+fn draws_text(bytes: &[u8], index: usize) -> bool {
+    let Some(face) = FontRef::from_index(bytes, index) else {
+        return false;
+    };
+    // The advance lookup of swash subtracts one from the number of long
+    // metrics, which is at offset 34 of `hhea` and stays zero when `head` or
+    // `maxp` is missing, so a face without them must not reach it.
+    let metrics = face.metrics(&[]);
+    let long_metrics = face
+        .table(tag_from_bytes(b"hhea"))
+        .and_then(|hhea| read_u16(hhea, 34));
+    if metrics.units_per_em == 0
+        || metrics.glyph_count == 0
+        || long_metrics.is_none_or(|count| count == 0)
+    {
+        return false;
+    }
+    let charmap = face.charmap();
+    let metrics = face.glyph_metrics(&[]);
+    let mut context = ScaleContext::new();
+    let mut scaler = context.builder(face).size(SAMPLE_SIZE).build();
+    let mut ink = false;
+    for glyph in ('!'..='~')
+        .map(|ch| charmap.map(ch))
+        .filter(|glyph| *glyph != 0)
+    {
+        if metrics.advance_width(glyph) <= 0.0 {
+            return false;
+        }
+        let Ok((image, ..)) =
+            get_outlined_glyph_texture(&mut scaler, glyph, FontSmoothing::AntiAliased)
+        else {
+            return false;
+        };
+        ink |= image
+            .data
+            .as_deref()
+            .is_some_and(|rgba| rgba.iter().skip(3).step_by(4).any(|alpha| *alpha != 0));
+    }
+    ink
 }
 
 /// Where the table directory of each face in a font file starts: at the
@@ -610,6 +665,37 @@ mod tests {
         let (font, problems) = font_from_a_pack_holding(damaged);
         assert_eq!(font_bytes(&font), Some(built_in(LATIN).to_vec()));
         assert!(reported_broken_in_the_pack(&problems), "got {problems:?}");
+    }
+
+    #[test]
+    fn a_font_with_a_missing_or_zeroed_header_metrics_or_outline_table_is_reported() {
+        // The directory is whole and the character map and names work, but the
+        // engine cannot draw or space the glyphs.
+        let mut damaged = Vec::new();
+        for tag in [b"head", b"hhea", b"hmtx", b"maxp"] {
+            damaged.push(latin_with_damaged_table(tag, |font, record, _| {
+                font[record..record + 4].copy_from_slice(b"nxxx");
+            }));
+        }
+        for tag in [b"CFF ", b"head", b"hmtx"] {
+            damaged.push(latin_with_damaged_table(tag, |font, record, end| {
+                let offset = read_u32(font, record + 8).unwrap_or_default() as usize;
+                font[offset..end].fill(0);
+            }));
+        }
+        // The end of the file lost, at full length (an interrupted download).
+        damaged.push(latin_with_damaged_table(b"cmap", |font, _, _| {
+            let from = font.len() - font.len() / 16;
+            font[from..].fill(0);
+        }));
+        for (case, damaged) in damaged.into_iter().enumerate() {
+            let (font, problems) = font_from_a_pack_holding(damaged);
+            assert_eq!(font_bytes(&font), Some(built_in(LATIN).to_vec()));
+            assert!(
+                reported_broken_in_the_pack(&problems),
+                "damage case {case}, got {problems:?}"
+            );
+        }
     }
 
     #[test]
