@@ -35,7 +35,7 @@ Within step 6, features are placed in these eleven groups, in this order [WG]. S
 | 6. Strongholds | Large underground buildings. | no |
 | 7. Underground ore | Ore veins and pockets of dirt, gravel and other stone ([Ore](WORLD.md)). | yes |
 | 8. Underground decoration | Decoration under the ground; which ones was not given. | open |
-| 9. Fluid springs | Springs of water or lava. | open |
+| 9. Fluid springs | Springs of water or lava. | no lava springs; water springs open |
 | 10. Plants | Trees, grass, flowers and other plants ([Flowers](FLOWERS.md)). | yes |
 | 11. Top layer | Last changes to the top layer of the land. | open |
 

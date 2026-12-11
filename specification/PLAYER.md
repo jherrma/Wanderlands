@@ -60,6 +60,7 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 - A new world places the player at a spawn point on land.
 - The player changes their spawn point with a bed: using a placed bed sets the spawn point to that bed (`BLOCKS.md`). After that, the player returns at the bed when they die.
 - When the bed that holds the player's spawn point has been broken, the player returns at the world's original spawn point.
+- When the bed that holds the player's spawn point is blocked, for example walled in, but not broken, the player still returns at that spawn point, even inside a block. The player then overlaps the block and takes damage, as under a falling block that has landed on them, until the player moves out of it (`FALLING-BLOCKS.md`).
 - The spawn point is part of the player and is saved with the world (`WORLD.md`).
 
 ## Sleeping
@@ -71,7 +72,3 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 ## Not in the MVP
 
 Other players are in `proposals/` (`proposals/MULTIPLAYER.md`).
-
-## Open questions
-
-- When the bed that holds the player's spawn point is blocked (for example walled in), but not broken, where does the player return?

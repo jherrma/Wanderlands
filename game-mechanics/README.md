@@ -82,7 +82,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Burn value, spread value | [FIRE.md](FIRE.md) | Flammability of each flammable block kind. |
 | Burning (damage) | [FIRE.md](FIRE.md), [FLUIDS.md](FLUIDS.md) | Damage while burning, after fire and after lava; the player's burning time after fire is open. |
 | Catch window | [FISHING.md](FISHING.md) | Open: how long the player has to pull the rod in. |
-| Caves and ravines (heading) | [WORLD.md](WORLD.md) | Sizes and levels of ravines, cave tunnels and main rooms; the noise-made cave kinds. |
+| Caves and ravines (heading) | [WORLD.md](WORLD.md) | How often caves and ravines occur; sizes and levels of ravines, cave tunnels and main rooms; the noise-made cave kinds. |
 | Climate values (temperature, humidity, continentalness, erosion, weirdness, depth, downfall) | [BIOMES.md](BIOMES.md) | The values that place biomes, and each biome's temperature and downfall. |
 | Charcoal | [FURNACE.md](FURNACE.md) | One log smelts into one charcoal; charcoal as fuel. |
 | Chunks (heading) | [WORLD.md](WORLD.md) | A chunk is 16 by 16 blocks, the full world height of 256 blocks. |
@@ -145,7 +145,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Items on the ground (heading) | [MISC.md](MISC.md) | Items disappear after 5 minutes in a loaded chunk; landed arrows after 2 minutes, or at once when their chunk is unloaded. |
 | Jump height, step height | [PLAYER.md](PLAYER.md) | Jump and step heights. |
 | Lava (heading) | [FLUIDS.md](FLUIDS.md) | Lava spread, levels, light, collecting, items in lava (destroyed, not pushed), damage, movement. |
-| Lava: where it is found (heading) | [FLUIDS.md](FLUIDS.md) | Where the reference game puts lava; which places the MVP uses is open. |
+| Lava: where it is found (heading) | [FLUIDS.md](FLUIDS.md) | Where the reference game puts lava; the MVP uses only the deep lava. |
 | Lava and fire | [FIRE.md](FIRE.md) | Where lava can start a fire (Fire: starting). |
 | Leaf decay, sapling growth | [MISC.md](MISC.md) | Open: decay, growth time, sapling and stick chances. |
 | Level rule | [WORLD.md](WORLD.md) | This world's levels are the reference game's levels from before its world grew taller, bedrock at level 0 in both. |
@@ -196,6 +196,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | View distance | [WORLD.md](WORLD.md) | View distances the player can choose. |
 | Water (heading) | [FLUIDS.md](FLUIDS.md) | Water spread, speed and levels. |
 | Wear (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Hoe uses by material; open: uses of the other tools and the swords. |
+| Wild patches (heading) | [CROPS.md](CROPS.md) | Size of the wild patches of potatoes and carrots, how often a chunk holds one, and in which biomes. |
 | Wolf | [CREATURES.md](CREATURES.md) | Health wild and tamed, size, bite (open). |
 | Workbench | [RECIPES.md](RECIPES.md) | Recipe; 3 by 3 grid. |
 | World height (heading) | [WORLD.md](WORLD.md) | 256 blocks tall: lowest level 0 (bedrock), highest level 255; surface at 64, sea level at 62; land up to level 192 on the highest mountains. |

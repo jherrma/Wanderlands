@@ -5,7 +5,7 @@ This file states which fluids the MVP has, how they spread and stop, how the pla
 ## Which fluids exist
 
 - The MVP has two fluids: water and lava (`BLOCKS.md`).
-- Most of this file is about water. What lava does, and how it spreads, are in Lava below; where it is found is an open question below.
+- Most of this file is about water. What lava does, and how it spreads, are in Lava below. Where lava is found when the world is made is in `WORLD.md` (Caves).
 
 ## Still water and flowing water
 
@@ -105,7 +105,6 @@ This file states which fluids the MVP has, how they spread and stop, how the pla
 
 ## Open questions
 
-- Besides the lowest open spaces of the world, which are filled with lava when the world is made (`WORLD.md`, Caves), where is lava found?
 - Can the player make new still water? One proposal: flowing water that lies between two or more still water blocks beside it, above a solid block or above still water, turns into still water. Would this replace the rule above that flowing water never creates still water? Pouring water from a bucket is the other way, an open question in `ITEMS.md`. Without either, the still water of the world can only shrink.
 - Besides leaves and solid blocks, which blocks stop water from flowing into or through their place?
 - Does flowing water wash away passable blocks that are not replaceable, such as a sapling, and do they drop as items? (The torch is decided: water destroys it and drops it as an item, `BLOCKS.md`, Torch.)

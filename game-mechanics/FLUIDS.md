@@ -60,5 +60,4 @@ Where the reference game puts lava when it makes the world (`specification/FLUID
 - As lava springs on the sides of caves, ravines, mineshafts or cliffs above ground.
 - Placed in some buildings: some village weaponsmiths, the end-portal rooms of strongholds, and woodland mansions. None of these buildings is in the MVP.
 
-Open numbers, not yet decided:
-- Which of these places the MVP world uses. Status: open.
+The MVP world uses only the deep lava: air that generation leaves in the lowest open spaces of the world is filled with lava ([World: reference heights](WORLD.md)). It places lava in none of the other places above. Status: operator.

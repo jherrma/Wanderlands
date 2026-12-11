@@ -55,7 +55,7 @@ This file states how the main menu and the other menus look and behave, as goal 
 
 ## Starting and leaving play
 
-- **New world**, in the main menu or in the world list, opens the new world screen, a submenu. There the player chooses a name and a seed, or leaves the seed random, and then starts the world. The name field starts with a random default name, which the player can keep or change; its form is data in `game-mechanics/MISC.md` (World names). The name can be changed later (see The world list).
+- **New world**, in the main menu or in the world list, opens the new world screen, a submenu. There the player chooses a name, a seed (or leaves the seed random), the game mode (`GAME-MODES.md`) and the difficulty (`DIFFICULTY.md`), and then starts the world. The name field starts with a random default name, which the player can keep or change; its form is data in `game-mechanics/MISC.md` (World names). The name can be changed later (see The world list).
 - **Continue** opens the last played world, where the player left it.
 - **Save and quit**, in the in-game menu, returns to the main menu (see The in-game menu).
 - **Quit** closes the game after a short confirmation, so a click by mistake does not lose the player's place.
