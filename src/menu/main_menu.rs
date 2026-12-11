@@ -42,7 +42,7 @@ pub fn version_text() -> String {
 /// button has the strongest colour (`specification/MENUS.md`).
 const BUTTON_IDLE: Color = Color::srgba(0.1, 0.1, 0.12, 0.8);
 const BUTTON_HOVERED: Color = Color::srgba(0.24, 0.24, 0.28, 0.9);
-const BUTTON_SELECTED: Color = Color::srgb(0.8, 0.52, 0.12);
+pub(super) const BUTTON_SELECTED: Color = Color::srgb(0.8, 0.52, 0.12);
 const BUTTON_PRESSED: Color = Color::srgb(0.55, 0.34, 0.06);
 /// The soft dark fade behind the column: dark at the left edge, gone at the
 /// column's right edge.
@@ -51,7 +51,7 @@ const FADE_CLEAR: Color = Color::srgba(0.0, 0.0, 0.0, 0.0);
 /// The quiet colour of the description and of the version number.
 const QUIET_TEXT: Color = Color::srgb(0.82, 0.82, 0.82);
 /// The panel of the quit confirmation, and the dimming around it.
-const DIALOG_PANEL: Color = Color::srgb(0.1, 0.1, 0.12);
+pub(super) const DIALOG_PANEL: Color = Color::srgb(0.1, 0.1, 0.12);
 const DIALOG_DIM: Color = Color::srgba(0.0, 0.0, 0.0, 0.5);
 
 /// What a main menu button does when the player activates it.
@@ -221,7 +221,9 @@ fn spawn_main_menu(mut commands: Commands, mut selection: ResMut<MenuSelection>)
     ));
 }
 
-fn menu_button(action: MenuAction, label: &str) -> impl Bundle {
+/// A menu button that does `action` when activated. The in-game menu uses
+/// the same buttons.
+pub(super) fn menu_button(action: impl Component, label: &str) -> impl Bundle {
     (
         action,
         Button,
@@ -358,16 +360,26 @@ fn show_button_state(
 ) {
     for (action, hovered, pressed, mut colour) in &mut buttons {
         let open = action.layer() == selection.layer;
-        let wanted = if open && pressed {
-            BUTTON_PRESSED
-        } else if open && selection.action == *action {
-            BUTTON_SELECTED
-        } else if open && hovered.get() {
-            BUTTON_HOVERED
-        } else {
-            BUTTON_IDLE
-        };
+        let wanted = button_colour(
+            open && selection.action == *action,
+            open && hovered.get(),
+            open && pressed,
+        );
         colour.set_if_neq(BackgroundColor(wanted));
+    }
+}
+
+/// The colour of a menu button that can be pressed. The in-game menu uses
+/// the same colours.
+pub(super) fn button_colour(selected: bool, hovered: bool, pressed: bool) -> Color {
+    if pressed {
+        BUTTON_PRESSED
+    } else if selected {
+        BUTTON_SELECTED
+    } else if hovered {
+        BUTTON_HOVERED
+    } else {
+        BUTTON_IDLE
     }
 }
 

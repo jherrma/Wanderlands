@@ -19,14 +19,14 @@ use std::marker::PhantomData;
 use bevy::app::PluginGroupBuilder;
 use bevy::prelude::*;
 
-use crate::app_state::AppState;
+use crate::app_state::{AppState, PauseState, is_paused, playing};
 use crate::modes::GameMode;
 use crate::tick::TICKS_PER_SECOND;
 use breaking::{BlockBroken, BreakProgress, InHand};
 use cursor::{hold_cursor, hold_cursor_again, release_cursor};
 use ground::{BlockEditor, Ground};
 use input::move_input;
-use movement::{Body, tick};
+use movement::{Body, MoveInput, tick};
 use view::{MouseCounts, PointerHeld, PreviousFeet, camera_transform, look_around, place_camera};
 
 /// The player's plugins for this build: [`PlayerPlugin`], on the web the
@@ -61,9 +61,17 @@ impl Plugin for PlayerPlugin {
             .add_message::<BlockBroken>()
             .add_systems(OnEnter(AppState::InGame), hold_cursor)
             .add_systems(OnExit(AppState::InGame), (release_cursor, forget_progress))
+            // The in-game menu gives the pointer back for its buttons, and
+            // closing it holds the pointer again for play.
+            .add_systems(OnEnter(PauseState::Paused), release_cursor)
+            .add_systems(OnExit(PauseState::Paused), hold_cursor)
             .add_systems(
                 Update,
-                (hold_cursor_again, look_around, place_camera)
+                (
+                    hold_cursor_again.run_if(playing),
+                    look_around.run_if(playing),
+                    place_camera,
+                )
                     .chain()
                     .run_if(in_state(AppState::InGame)),
             );
@@ -91,7 +99,10 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
             )
             .add_systems(
                 Update,
-                (pointing::update_pointed::<G>, hitting::hit_pointed)
+                (
+                    pointing::update_pointed::<G>,
+                    hitting::hit_pointed.run_if(playing),
+                )
                     .chain()
                     .run_if(in_state(AppState::InGame)),
             );
@@ -110,16 +121,13 @@ impl<G> Default for BlockEditingPlugin<G> {
 
 impl<G: BlockEditor> Plugin for BlockEditingPlugin<G> {
     fn build(&self, app: &mut App) {
-        app.add_systems(
-            FixedUpdate,
-            breaking::break_pointed::<G>.run_if(in_state(AppState::InGame)),
-        )
-        .add_systems(
-            Update,
-            placing::place_pointed::<G>
-                .after(pointing::update_pointed::<G>)
-                .run_if(in_state(AppState::InGame)),
-        );
+        app.add_systems(FixedUpdate, breaking::break_pointed::<G>.run_if(playing))
+            .add_systems(
+                Update,
+                placing::place_pointed::<G>
+                    .after(pointing::update_pointed::<G>)
+                    .run_if(playing),
+            );
     }
 }
 
@@ -139,12 +147,19 @@ fn spawn_player<G: Ground>(mut commands: Commands, shown: Res<G>) {
     ));
 }
 
+/// While the in-game menu is open the keys do not move the player; the body
+/// still ticks, so it falls and stands as without input.
 fn move_player<G: Ground>(
     keys: Res<ButtonInput<KeyCode>>,
+    pause: Option<Res<State<PauseState>>>,
     shown: Res<G>,
     mut players: Query<(&mut Body, &mut PreviousFeet)>,
 ) {
-    let input = move_input(&keys);
+    let input = if is_paused(pause.as_deref()) {
+        MoveInput::default()
+    } else {
+        move_input(&keys)
+    };
     for (mut body, mut previous) in &mut players {
         previous.0 = body.feet;
         tick(&mut body, input, |pos| shown.collision(pos));
@@ -375,6 +390,89 @@ mod tests {
         mut marked: ResMut<CursorMarked>,
     ) {
         marked.0 = cursors.iter().any(|cursor| cursor.is_changed());
+    }
+
+    /// A test app in the world that, like the game, has the in-game menu's
+    /// pause state; the menu itself is the menu area's.
+    fn app_in_the_world_that_can_pause() -> App {
+        app_in_the_world_with((PlayerPlugin, |app: &mut App| {
+            app.add_sub_state::<PauseState>();
+        }))
+    }
+
+    fn set_pause(app: &mut App, pause: PauseState) {
+        app.world_mut()
+            .resource_mut::<NextState<PauseState>>()
+            .set(pause);
+        app.update();
+    }
+
+    #[test]
+    fn the_mouse_pointer_is_given_back_while_the_in_game_menu_is_open() {
+        // The menu's buttons are pressed with the pointer
+        // (`specification/MENUS.md`, The main menu, which submenus share).
+        let mut app = app_in_the_world_that_can_pause();
+        set_pause(&mut app, PauseState::Paused);
+        let cursor = cursor(&mut app);
+        assert_eq!(cursor.grab_mode, CursorGrabMode::None, "not held");
+        assert!(cursor.visible, "shown");
+    }
+
+    #[test]
+    fn closing_the_in_game_menu_holds_the_mouse_pointer_again() {
+        let mut app = app_in_the_world_that_can_pause();
+        set_pause(&mut app, PauseState::Paused);
+        set_pause(&mut app, PauseState::Playing);
+        let cursor = cursor(&mut app);
+        assert_eq!(cursor.grab_mode, CursorGrabMode::Locked, "held");
+        assert!(!cursor.visible, "hidden");
+    }
+
+    #[test]
+    fn leaving_the_world_from_the_in_game_menu_gives_the_mouse_pointer_back() {
+        let mut app = app_in_the_world_that_can_pause();
+        set_pause(&mut app, PauseState::Paused);
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::MainMenu);
+        app.update();
+        let cursor = cursor(&mut app);
+        assert_eq!(cursor.grab_mode, CursorGrabMode::None, "not held");
+        assert!(cursor.visible, "shown");
+    }
+
+    #[test]
+    fn the_view_does_not_turn_while_the_in_game_menu_is_open() {
+        let mut app = app_in_the_world_that_can_pause();
+        set_pause(&mut app, PauseState::Paused);
+        let before = player_camera(&mut app);
+        move_the_mouse(&mut app, Vec2::new(50.0, 0.0));
+        move_the_mouse(&mut app, Vec2::new(50.0, 0.0));
+        let after = player_camera(&mut app);
+        assert_eq!(after.rotation, before.rotation, "the view did not turn");
+    }
+
+    #[test]
+    fn the_keys_do_not_walk_while_the_in_game_menu_is_open() {
+        let mut app = app_in_the_world_that_can_pause();
+        // Let the player settle on the floor first.
+        for _ in 0..10 {
+            app.update();
+        }
+        set_pause(&mut app, PauseState::Paused);
+        let before = player_body(&mut app).feet;
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyW);
+        for _ in 0..10 {
+            app.update();
+        }
+        let after = player_body(&mut app).feet;
+        assert_eq!(
+            (after.x, after.z),
+            (before.x, before.z),
+            "W held behind the menu did not walk"
+        );
     }
 
     #[test]
