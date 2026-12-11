@@ -37,6 +37,14 @@ pub trait DrawnWorld: Resource {
     fn texture(&self, pos: IVec3, face: Face) -> Option<String> {
         self.block_id(pos).and_then(|id| face_texture(&id, face))
     }
+    /// The texture of the face of the block at `pos` whose outward direction
+    /// is `normal`, and the direction in the world that the texture's up-down
+    /// must run along, where it must run one way, as the bark of a lying log
+    /// runs the length of the log. By default the texture of
+    /// [`DrawnWorld::texture`], drawn the face's own way round.
+    fn face_look(&self, pos: IVec3, normal: IVec3) -> (Option<String>, Option<IVec3>) {
+        (self.texture(pos, face_of(normal)), None)
+    }
     /// Whether the faces behind the block at `pos` stay visible, as behind
     /// water and leaves. By default no block can be seen through.
     fn see_through(&self, _pos: IVec3) -> bool {
@@ -205,7 +213,7 @@ pub(super) const CUBE_FACES: [(IVec3, [[f32; 3]; 4]); 6] = [
     ),
 ];
 /// Which face of a block has the outward normal `normal`.
-fn face_of(normal: IVec3) -> Face {
+pub fn face_of(normal: IVec3) -> Face {
     match normal.y {
         1 => Face::Top,
         -1 => Face::Bottom,
@@ -216,6 +224,23 @@ fn face_of(normal: IVec3) -> Face {
 /// The whole texture on every face, the right way round seen from outside:
 /// across a face u runs to the viewer's right and v runs down.
 pub(super) const FACE_UVS: [[f32; 2]; 4] = [[1., 1.], [1., 0.], [0., 0.], [0., 1.]];
+
+/// The texture coordinates of a face with these `corners` (as in
+/// [`CUBE_FACES`]): [`FACE_UVS`], or, when the texture's up-down must run
+/// `along` a direction in the world that is not the face's own, the texture
+/// turned a quarter so that it does.
+pub(super) fn face_uvs(corners: [[f32; 3]; 4], along: Option<IVec3>) -> [[f32; 2]; 4] {
+    let Some(along) = along else {
+        return FACE_UVS;
+    };
+    // v grows from corner 1 to corner 0 (see `FACE_UVS`).
+    let [c0, c1, ..] = corners.map(Vec3::from_array);
+    if (c0 - c1).dot(along.as_vec3()) != 0.0 {
+        return FACE_UVS;
+    }
+    // A quarter turn: each corner takes the coordinates of the next one.
+    [FACE_UVS[1], FACE_UVS[2], FACE_UVS[3], FACE_UVS[0]]
+}
 
 /// The faces of one block kind, ready to become a mesh.
 #[derive(Default)]
@@ -283,10 +308,11 @@ fn block_faces(shown: &impl DrawnWorld) -> BTreeMap<Look, Faces> {
                     if hidden(shown, pos, pos + normal) {
                         continue;
                     }
+                    let (texture, along) = shown.face_look(pos, normal);
                     let faces = kinds
                         .entry(Look {
                             id: id.clone(),
-                            texture: shown.texture(pos, face_of(normal)),
+                            texture,
                         })
                         .or_default();
                     let Ok(first) = u32::try_from(faces.positions.len()) else {
@@ -300,7 +326,7 @@ fn block_faces(shown: &impl DrawnWorld) -> BTreeMap<Look, Faces> {
                         ]);
                         faces.normals.push(normal.as_vec3().to_array());
                     }
-                    faces.uvs.extend(FACE_UVS);
+                    faces.uvs.extend(face_uvs(corners, along));
                     faces.indices.extend([0, 1, 2, 0, 2, 3].map(|i| first + i));
                 }
             }
@@ -455,6 +481,45 @@ mod tests {
         let sides = normals("wanderlands:block/grass_block_side");
         assert_eq!(sides.len(), 4, "four sides");
         assert!(sides.iter().all(|n| n[1] == 0.0), "only upright faces");
+    }
+
+    /// The direction in the world in which v grows across a face drawn
+    /// with these corners and texture coordinates.
+    fn v_direction(corners: [[f32; 3]; 4], uvs: [[f32; 2]; 4]) -> Vec3 {
+        // Two neighbouring corners with the same u differ only in v.
+        (0..4)
+            .map(|i| (i, (i + 1) % 4))
+            .find(|&(a, b)| uvs[a][0] == uvs[b][0])
+            .map(|(a, b)| {
+                (Vec3::from_array(corners[b]) - Vec3::from_array(corners[a]))
+                    * (uvs[b][1] - uvs[a][1]).signum()
+            })
+            .unwrap_or(Vec3::ZERO)
+    }
+
+    #[test]
+    fn a_texture_that_must_run_along_a_direction_runs_along_it_on_every_face() {
+        // specification/BLOCKS.md, Trees, Log orientation: the bark runs the
+        // length of the log, whichever way the log lies.
+        for (normal, corners) in CUBE_FACES {
+            for along in [IVec3::X, IVec3::Y, IVec3::Z] {
+                if along.dot(normal) != 0 {
+                    continue;
+                }
+                let v = v_direction(corners, face_uvs(corners, Some(along)));
+                assert!(
+                    v.cross(along.as_vec3()).length() < 1e-6 && v.length() > 0.5,
+                    "face {normal}: the texture runs along {v}, not {along}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_face_with_no_direction_keeps_its_own_way_round() {
+        for (_, corners) in CUBE_FACES {
+            assert_eq!(face_uvs(corners, None), FACE_UVS);
+        }
     }
 
     #[test]

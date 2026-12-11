@@ -31,7 +31,7 @@ The block kinds of the MVP (`specification/BLOCKS.md`). The name part of each id
 | Iron ore | `wanderlands:iron_ore` | none | open |
 | Gold ore | `wanderlands:gold_ore` | none | open |
 | Diamond ore | `wanderlands:diamond_ore` | none | open |
-| Log (oak wood, birch wood, beech wood, pine wood) | `wanderlands:log` | tree type: oak, birch, beech or pine | id open; one kind with a tree-type state: operator |
+| Log (oak wood, birch wood, beech wood, pine wood) | `wanderlands:log` | tree type: oak, birch, beech or pine; orientation: upright, along x or along z ([Blocks: log orientation](#blocks-log-orientation)) | id open; one kind with a tree-type state: operator; orientation state: open |
 | Leaves (oak leaves, birch leaves, beech leaves, pine needles) | `wanderlands:leaves` | tree type | id open; one kind with a tree-type state: operator |
 | Sapling | `wanderlands:sapling` | tree type | id open; one kind with a tree-type state: operator |
 | Planks | `wanderlands:planks` | tree type | id open; one kind with a tree-type state: operator |
@@ -86,7 +86,7 @@ How to read the table:
 | Gravel | yes | yes | solid; falls | full | no | no | no | no | 0 | reference |
 | Bedrock | no | no | solid | full | no | no | no | no | 0 | reference |
 | Coal ore, copper ore, iron ore, gold ore, diamond ore | yes | open | solid | full | no | no | no | no | 0 | reference |
-| Log (every tree type) | yes | yes | solid | full | no | no | no | no | 0 | reference |
+| Log (every tree type) | yes | yes; its orientation follows where it is placed ([Blocks: log orientation](#blocks-log-orientation)) | solid | full | no | no | no | no | 0 | reference |
 | Leaves (every tree type) | yes | yes | open | open | in part | open | no | no | 0 | reference |
 | Sapling (every tree type) | yes | yes, on a grass block or dirt | passable | a small plant | open | no | no | no | 0 | reference |
 | Planks (every tree type) | yes | yes | solid | full | no | no | no | no | 0 | reference |
@@ -175,6 +175,17 @@ Open questions:
 - Resolved: the axe breaks wooden stairs, the fence and the fence gate faster, as it does logs and planks. Status: operator.
 - Which tool class, if any, breaks tilled dirt faster? `specification/ITEMS.md` (Tools) says every block it does not list takes the same time with every tool; `specification/BLOCKS.md` (Open questions) asks this for tilled dirt.
 - Resolved: stone stairs are faster with the pickaxe and give their drop only to a pickaxe, as the table above says. Status: operator.
+
+## Blocks: log orientation
+
+`specification/BLOCKS.md` (Trees, Log orientation), `specification/PLAYER.md` (Breaking and placing blocks). Status of this section: open, awaiting the operator's confirmation.
+
+- A log has one of three orientations: upright (along y), along x or along z.
+- Faces: the two faces of the log that face along its orientation show the rings (the log's top texture); the other four faces show the bark (the log's side texture), with the bark running along the orientation. An upright log shows rings on its top and bottom and bark on its four upright faces.
+- The logs of a grown tree are upright.
+- Placing: compare the block place the log is placed in with the block place of the player's feet. If both are in the same column (the same x and the same z), the log is upright: it is placed straight above or below the player. Otherwise it lies along x if its place is farther from the player along x than along z, and along z if it is farther along z.
+- Tie: when its place is as far from the player along x as along z, the log lies along x. Status: open.
+- A placed log keeps its orientation; nothing turns it.
 
 ## Blocks: shapes
 

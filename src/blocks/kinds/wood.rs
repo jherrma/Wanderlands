@@ -1,5 +1,8 @@
 //! The logs and planks of the four tree types (issue #127): their ids, tree-type
-//! state, names, properties, drops and breaking times.
+//! state, names, properties, drops and breaking times; and the orientation
+//! state of a log, which faces show its rings and which its bark, and the
+//! orientation a placed log takes (issue #140; `game-mechanics/BLOCKS.md`,
+//! Blocks: log orientation, status open).
 //!
 //! Logs are one block kind with a tree-type state, and so are planks
 //! (`specification/BLOCKS.md`, Trees; `game-mechanics/BLOCKS.md`, Blocks: ids
@@ -15,6 +18,8 @@
 )]
 
 use std::time::Duration;
+
+use bevy::math::IVec3;
 
 use crate::items::tools::{Tool, ToolClass};
 
@@ -123,19 +128,136 @@ impl WoodBlock {
         self == other
     }
 
-    /// The logical name of the face texture, for the asset lookup
-    /// (`src/assets.rs`).
+    /// The logical name of the texture that stands for the whole block where
+    /// one picture is needed, for the asset lookup (`src/assets.rs`): the
+    /// planks face, or the bark of a log. The faces of a placed log are
+    /// [`Log::face_texture`].
     pub fn texture(self) -> &'static str {
         match (self.kind, self.tree) {
-            (WoodKind::Log, TreeType::Oak) => "wanderlands:block/oak_log",
-            (WoodKind::Log, TreeType::Birch) => "wanderlands:block/birch_log",
-            (WoodKind::Log, TreeType::Beech) => "wanderlands:block/beech_log",
-            (WoodKind::Log, TreeType::Pine) => "wanderlands:block/pine_log",
+            (WoodKind::Log, tree) => Log::side_texture(tree),
             (WoodKind::Planks, TreeType::Oak) => "wanderlands:block/oak_planks",
             (WoodKind::Planks, TreeType::Birch) => "wanderlands:block/birch_planks",
             (WoodKind::Planks, TreeType::Beech) => "wanderlands:block/beech_planks",
             (WoodKind::Planks, TreeType::Pine) => "wanderlands:block/pine_planks",
         }
+    }
+}
+
+/// The orientation of a log: the axis it runs along (`specification/BLOCKS.md`,
+/// Trees, Log orientation; `game-mechanics/BLOCKS.md`, Blocks: log
+/// orientation).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LogAxis {
+    /// Upright, along y. The logs of a grown tree are upright.
+    Y,
+    /// Lying along x.
+    X,
+    /// Lying along z.
+    Z,
+}
+
+impl LogAxis {
+    pub const ALL: [LogAxis; 3] = [LogAxis::Y, LogAxis::X, LogAxis::Z];
+
+    /// The value of the orientation state, as saves and messages store it.
+    pub fn state_value(self) -> &'static str {
+        match self {
+            LogAxis::Y => "y",
+            LogAxis::X => "x",
+            LogAxis::Z => "z",
+        }
+    }
+
+    /// The orientation for a stored state value; `None` for an unknown value.
+    pub fn from_state_value(value: &str) -> Option<LogAxis> {
+        LogAxis::ALL
+            .into_iter()
+            .find(|axis| axis.state_value() == value)
+    }
+
+    /// A unit step along the axis.
+    pub fn vector(self) -> IVec3 {
+        match self {
+            LogAxis::Y => IVec3::Y,
+            LogAxis::X => IVec3::X,
+            LogAxis::Z => IVec3::Z,
+        }
+    }
+
+    /// The orientation of a log placed at `place` by a player whose feet are
+    /// in the block place `feet`: upright in the player's own column (straight
+    /// above or below the player), otherwise along the horizontal axis in
+    /// which `place` is farther from the player; along x on a tie (open).
+    pub fn placed(feet: IVec3, place: IVec3) -> LogAxis {
+        // Whole distances, so no place of the grid overflows (rule 28).
+        let along_x = (i64::from(place.x) - i64::from(feet.x)).unsigned_abs();
+        let along_z = (i64::from(place.z) - i64::from(feet.z)).unsigned_abs();
+        if along_x == 0 && along_z == 0 {
+            LogAxis::Y
+        } else if along_x >= along_z {
+            LogAxis::X
+        } else {
+            LogAxis::Z
+        }
+    }
+}
+
+/// One placed log: its tree-type state and its orientation state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Log {
+    pub tree: TreeType,
+    pub axis: LogAxis,
+}
+
+impl Log {
+    /// Every log: each tree type in each orientation.
+    pub fn all() -> impl Iterator<Item = Log> {
+        TreeType::ALL
+            .into_iter()
+            .flat_map(|tree| LogAxis::ALL.map(|axis| Log { tree, axis }))
+    }
+
+    /// The logical name of the rings, shown on the two ends of a log.
+    pub fn top_texture(tree: TreeType) -> &'static str {
+        match tree {
+            TreeType::Oak => "wanderlands:block/oak_log_top",
+            TreeType::Birch => "wanderlands:block/birch_log_top",
+            TreeType::Beech => "wanderlands:block/beech_log_top",
+            TreeType::Pine => "wanderlands:block/pine_log_top",
+        }
+    }
+
+    /// The logical name of the bark, shown on the four faces along a log.
+    pub fn side_texture(tree: TreeType) -> &'static str {
+        match tree {
+            TreeType::Oak => "wanderlands:block/oak_log_side",
+            TreeType::Birch => "wanderlands:block/birch_log_side",
+            TreeType::Beech => "wanderlands:block/beech_log_side",
+            TreeType::Pine => "wanderlands:block/pine_log_side",
+        }
+    }
+
+    /// Whether the face whose outward direction is `normal` is one of the
+    /// two ends of the log, which show its rings.
+    pub fn is_end(self, normal: IVec3) -> bool {
+        normal != IVec3::ZERO && normal.dot(self.axis.vector()) != 0
+    }
+
+    /// The logical name of the texture the face with outward direction
+    /// `normal` shows: the rings on the two ends, the bark on the other four.
+    pub fn face_texture(self, normal: IVec3) -> &'static str {
+        if self.is_end(normal) {
+            Log::top_texture(self.tree)
+        } else {
+            Log::side_texture(self.tree)
+        }
+    }
+
+    /// The direction in the world the up-down of the texture of the face
+    /// `normal` runs along: the bark runs the length of the log. `None` for
+    /// the ends, whose rings need no direction.
+    pub fn grain(self, normal: IVec3) -> Option<IVec3> {
+        (!self.is_end(normal)).then_some(self.axis.vector())
     }
 }
 
@@ -369,6 +491,143 @@ mod tests {
             let name = block.texture();
             assert!(seen.insert(name), "{block:?} shares its texture {name}");
         }
+    }
+
+    const ALL_FACES: [IVec3; 6] = crate::faces::FACES;
+
+    /// The faces of `log` that show its rings.
+    fn ends(log: Log) -> Vec<IVec3> {
+        ALL_FACES
+            .into_iter()
+            .filter(|&normal| log.face_texture(normal) == Log::top_texture(log.tree))
+            .collect()
+    }
+
+    #[test]
+    fn an_upright_log_shows_rings_on_top_and_bottom_and_bark_on_the_sides() {
+        // game-mechanics/BLOCKS.md, Blocks: log orientation: faces.
+        for tree in TreeType::ALL {
+            let log = Log {
+                tree,
+                axis: LogAxis::Y,
+            };
+            assert_eq!(log.face_texture(IVec3::Y), Log::top_texture(tree), "top");
+            assert_eq!(
+                log.face_texture(IVec3::NEG_Y),
+                Log::top_texture(tree),
+                "bottom"
+            );
+            for side in [IVec3::X, IVec3::NEG_X, IVec3::Z, IVec3::NEG_Z] {
+                assert_eq!(log.face_texture(side), Log::side_texture(tree), "{side}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_lying_log_shows_rings_on_the_two_faces_along_its_axis_and_bark_on_the_others() {
+        // game-mechanics/BLOCKS.md, Blocks: log orientation: faces.
+        for tree in TreeType::ALL {
+            let along_x = Log {
+                tree,
+                axis: LogAxis::X,
+            };
+            assert_eq!(
+                ends(along_x),
+                vec![IVec3::X, IVec3::NEG_X],
+                "{tree:?} along x"
+            );
+            let along_z = Log {
+                tree,
+                axis: LogAxis::Z,
+            };
+            assert_eq!(
+                ends(along_z),
+                vec![IVec3::Z, IVec3::NEG_Z],
+                "{tree:?} along z"
+            );
+            for log in [along_x, along_z] {
+                let bark = ALL_FACES
+                    .into_iter()
+                    .filter(|&n| log.face_texture(n) == Log::side_texture(tree))
+                    .count();
+                assert_eq!(bark, 4, "{log:?} shows bark on the four other faces");
+            }
+        }
+    }
+
+    #[test]
+    fn the_bark_runs_the_length_of_the_log() {
+        // specification/BLOCKS.md, Trees, Log orientation: the bark runs the
+        // length of the log; the rings need no direction.
+        for log in Log::all() {
+            for normal in ALL_FACES {
+                let expected = (normal.dot(log.axis.vector()) == 0).then_some(log.axis.vector());
+                assert_eq!(log.grain(normal), expected, "{log:?} face {normal}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_log_placed_above_the_player_is_upright() {
+        // game-mechanics/BLOCKS.md, Blocks: log orientation: placing.
+        let feet = IVec3::new(4, 64, -7);
+        assert_eq!(LogAxis::placed(feet, IVec3::new(4, 66, -7)), LogAxis::Y);
+    }
+
+    #[test]
+    fn a_log_placed_below_the_player_is_upright() {
+        let feet = IVec3::new(4, 64, -7);
+        assert_eq!(LogAxis::placed(feet, IVec3::new(4, 63, -7)), LogAxis::Y);
+    }
+
+    #[test]
+    fn a_log_placed_beside_the_player_farther_along_x_lies_along_x() {
+        let feet = IVec3::new(4, 64, -7);
+        for place in [
+            IVec3::new(6, 64, -7),
+            IVec3::new(1, 65, -8),
+            IVec3::new(7, 63, -5),
+        ] {
+            assert_eq!(LogAxis::placed(feet, place), LogAxis::X, "{place}");
+        }
+    }
+
+    #[test]
+    fn a_log_placed_beside_the_player_farther_along_z_lies_along_z() {
+        let feet = IVec3::new(4, 64, -7);
+        for place in [
+            IVec3::new(4, 64, -5),
+            IVec3::new(5, 65, -10),
+            IVec3::new(2, 63, -4),
+        ] {
+            assert_eq!(LogAxis::placed(feet, place), LogAxis::Z, "{place}");
+        }
+    }
+
+    #[test]
+    fn a_log_placed_as_far_along_x_as_along_z_lies_along_x() {
+        // game-mechanics/BLOCKS.md, Blocks: log orientation: tie (open).
+        let feet = IVec3::new(4, 64, -7);
+        assert_eq!(LogAxis::placed(feet, IVec3::new(5, 64, -8)), LogAxis::X);
+    }
+
+    #[test]
+    fn placing_far_from_the_player_never_crashes() {
+        // Rule 28: no overflow on the extremes of the grid.
+        let corners = [IVec3::MIN, IVec3::MAX, IVec3::new(i32::MIN, 0, i32::MAX)];
+        for feet in corners {
+            for place in corners {
+                let _ = LogAxis::placed(feet, place);
+            }
+        }
+    }
+
+    #[test]
+    fn every_orientation_round_trips_through_its_state_value() {
+        for axis in LogAxis::ALL {
+            assert_eq!(LogAxis::from_state_value(axis.state_value()), Some(axis));
+        }
+        assert_eq!(LogAxis::from_state_value("upright"), None);
     }
 
     #[test]

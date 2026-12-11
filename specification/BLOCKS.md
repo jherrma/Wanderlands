@@ -8,7 +8,7 @@ This file states what blocks are, which properties a block can have and which bl
 - Every place in the world holds one block. Empty space is air.
 - Every block kind has a name of our own or a plain word (`ORIGINALITY.md`).
 - Every block kind has exactly one stable id that never changes. Saves, the network and data files always name a block kind by its full id: its namespace and its name. The namespace belongs to whatever defines the kind, the base game or a feature pack, and a name is unique within its namespace. The ids of the MVP block kinds are data in `game-mechanics/BLOCKS.md` (Ids, Blocks: ids and states).
-- A block kind can have states: variants of the one kind, such as the tree type of a log, the facing of a stair, the growth stage of a crop, wet or dry tilled dirt, and an open or closed fence gate. A variant is a state of its kind, never a separate kind with its own id.
+- A block kind can have states: variants of the one kind, such as the tree type of a log, the orientation of a log, the facing of a stair, the growth stage of a crop, wet or dry tilled dirt, and an open or closed fence gate. A variant is a state of its kind, never a separate kind with its own id.
 
 ## Properties a block can have
 
@@ -78,6 +78,7 @@ A tree is a trunk of log blocks with a crown of leaf blocks. Trees grow on grass
 - **Names.** The log of each tree type is named for its tree: oak wood, birch wood, beech wood and pine wood. The planks are oak planks, birch planks, beech planks and pine planks. The leaves are named for their tree: oak leaves, birch leaves, beech leaves and pine needles. The saplings are named for their tree: oak sapling, birch sapling, beech sapling and pine sapling.
 - **Oak.** Its blocks are oak wood, oak planks, oak leaves and the oak sapling.
 - **Log.** The trunk block. Breaking it drops the log itself, from which planks are crafted (`RECIPES.md`).
+- **Log orientation.** status: open. A log runs along one of three directions: upright, or lying along one of the two horizontal directions of the grid. Which one is a state of the log, its orientation. A log shows rings on its two ends and bark on its four faces along it, with the bark running the length of the log; an upright log has its rings on top and bottom. The logs of a grown tree stand upright. A placed log takes its orientation from where it is placed relative to the player: a log placed straight above or below the player, in the player's own column, stands upright; any other placed log lies along the horizontal direction in which its place is farther from the player. Changing the orientation of a placed log is not part of the MVP.
 - **Leaves.** Passable to light in part. Breaking leaves may give saplings or sticks. Leaves decay with some randomness, so that they do not all vanish at the same moment. They decay only when they are not connected to any log through other leaves; leaves that are connected stay. When leaves decay, they are removed like broken leaves. The chances, the timing and the connection distance are numbers in `game-mechanics/MISC.md`.
 - **Sapling.** A small passable plant. Placed on grass block or dirt, it grows into a tree after a while. The growth time has some randomness, so that saplings planted together do not all grow at the same moment. The growth time is an open number in `game-mechanics/MISC.md`. Bonemeal applied to a sapling turns it at once into a grown tree of the sapling's own tree type (`ITEMS.md`).
 - **A tree with no room.** When a sapling grows into a tree, by time or by bonemeal, and other blocks are in the way, the tree still grows, but it fills only the empty space (air and other replaceable space). It never destroys or replaces another block. Bonemeal used this way is used up.
@@ -148,6 +149,8 @@ The blocks of station cooking, crops beyond potatoes, carrots and wheat, soil be
 
 ## Open questions
 
+- Is the orientation rule for a placed log (see Trees, Log orientation) the right one?
+- Which way does a placed log lie when its place is as far from the player in both horizontal directions?
 - Which tool class breaks tilled dirt faster?
 - Does a glass pane join to a fence, a fence gate or stairs beside it?
 - Can creatures see the player through a glass block or a glass pane? (Hostile creatures never appear on top of glass, `MOBS.md`.)
