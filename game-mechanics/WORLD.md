@@ -59,23 +59,23 @@ No ore or pocket lies above level 192, the top of the highest mountain. Where th
 
 | Ore | Levels | Largest vein | Status |
 |---|---|---|---|
-| Coal | 0 to 192, most common; 136 to 192, less common | 37 blocks | template |
-| Iron | 0 to 56 and 80 to 192, most common; small veins at 0 to 72 | 13 blocks | template |
-| Copper | 0 to 112 | 16 blocks | template |
-| Gold | 0 to 31; in some biomes also 32 to 79 | 13 blocks | template |
-| Diamond | 0 to 15, densest near the bottom | 5, 10 or 23 blocks, by vein size | template |
+| Coal | 0 to 192, most common; 136 to 192, less common | 8 blocks | operator |
+| Iron | 0 to 56 and 80 to 192, most common; small veins at 0 to 72 | 8 blocks | operator |
+| Copper | 0 to 112 | 5 blocks | operator |
+| Gold | 0 to 31; in some biomes also 32 to 79 | 6 blocks | operator |
+| Diamond | 0 to 15, densest near the bottom | 6 blocks | operator |
 
-Vein shape: a vein is 4 to 16 blocks, in an irregular form in the stone, not a cube. Status: operator (estimate; the exact size of each ore's vein is still open).
+Vein shape: a vein is irregular in form in the stone, not a cube. Its size is set per ore in the table below; the earlier estimate of 4 to 16 blocks is replaced by those sizes. Status: operator.
 
 How generation places veins [OF]. "Vein size" is the size number the reference game gives each vein; "tries per chunk" is how many veins it tries to place in each chunk; "triangle" means veins are most common at the middle of the range and thin out towards both ends, "uniform" means they are equally common over the whole range. Status: template, except where marked.
 
 | Ore | Vein size | Tries per chunk | Levels | Spread | In the MVP | Status |
 |---|---|---|---|---|---|---|
-| Coal | 17 | 20 | 0 to 192 | triangle | yes | template |
-| Copper | 10 | 16 | 0 to 112 | triangle | yes | template |
-| Iron | 9 in one edition, 10 in the other | 10 | 0 to 72 | uniform | yes | vein size open; rest template |
-| Gold | 9 | 4 | 0 to 31 | triangle | yes | template |
-| Diamond | 4 | 7 | 0 to 15 | triangle | yes | template |
+| Coal | 3 to 8 | 1 to 2 | 0 to 192 | triangle | yes | operator |
+| Copper | 3 to 5 | 1 to 2 | 0 to 112 | triangle | yes | operator |
+| Iron | 3 to 8 | 1 to 2 | 0 to 72 | uniform | yes | operator; levels as in the first table |
+| Gold | 2 to 6 | 1 at 25% chance | 0 to 31 | triangle | yes | operator |
+| Diamond | 2 to 6 | 1 at 15% chance | 0 to 15 | triangle | yes | operator |
 | Red dust ore (a made-up mineral) | 8 | 4 | 0 to 15 | uniform | no | template |
 | Lapis lazuli ore | 7 | 2 | 0 to 32 | triangle | no | template |
 | Emerald ore, in mountain biomes only | 3 | 100 | 0 to 192, most common at 138 | triangle | no | template |
@@ -93,7 +93,6 @@ Pockets of other blocks in the stone, placed the same way [OF]:
 
 Open numbers, not yet decided:
 - In which biomes, if any, gold also lies at the higher levels.
-- The exact vein size of each ore, within 4 to 16 blocks: open. Tries per chunk: open.
 - The coal, iron and gold rows of the first table name more level ranges than the second table; whether the second table lists only one of several vein kinds per ore is not stated.
 - Iron's highest level is 192 by the cap above, so the reference's 384 and 63 no longer apply. The reference heights [H] give emerald in mountain biomes two lowest levels, -16 (cut to 0) and, in an older entry, 31; the table uses 0. Which holds is open.
 - Emerald's most common level, 138, is a derived value: the reference gives no level for it.
