@@ -91,6 +91,11 @@ mod tests {
     use crate::player::breaking::{BlockBroken, BreakProgress, InHand};
     use crate::player::movement::Body;
     use crate::player::pointing::{Pointed, PointedAt};
+    use crate::tick::TICK;
+
+    /// How much game time each update of a test app lets pass, so that no test
+    /// depends on how long it takes to run.
+    const UPDATE_STEP: Duration = Duration::from_millis(75);
 
     /// The player's body in a test app.
     fn bodies(app: &mut App) -> Vec<Body> {
@@ -105,9 +110,7 @@ mod tests {
         // the keys and buttons are held, and no world changes.
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin))
-            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
-                75,
-            )))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(UPDATE_STEP))
             .init_resource::<AccumulatedMouseMotion>()
             .init_resource::<ButtonInput<MouseButton>>()
             .init_resource::<ButtonInput<KeyCode>>()
@@ -149,9 +152,7 @@ mod tests {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin))
             // Each update lets game time pass, so the player's ticks run.
-            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
-                75,
-            )))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(UPDATE_STEP))
             .init_resource::<AccumulatedMouseMotion>()
             .init_resource::<ButtonInput<MouseButton>>()
             .init_resource::<ButtonInput<KeyCode>>()
@@ -168,9 +169,20 @@ mod tests {
         let entered = bodies(&mut app);
         assert_eq!(entered.len(), 1, "one player in the world");
         assert_eq!(entered[0].feet, start, "the player starts on the surface");
-        for _ in 0..5 {
+        let before = app.world().resource::<Time<Fixed>>().elapsed();
+        let updates: u32 = 5;
+        for _ in 0..updates {
             app.update();
         }
+        // Each update lets a fixed step of game time pass, less the part that
+        // waits for the next tick. A game time that follows the real clock lets
+        // almost none pass, and the check below would hold for a world that
+        // holds nobody up.
+        let passed = app.world().resource::<Time<Fixed>>().elapsed() - before;
+        assert!(
+            passed + TICK >= UPDATE_STEP * updates,
+            "the game time that passed in {updates} updates was {passed:?}"
+        );
         assert_eq!(
             bodies(&mut app)[0].feet,
             start,
