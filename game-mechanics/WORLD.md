@@ -57,6 +57,8 @@ No ore or pocket lies above level 192, the top of the highest mountain. Where th
 | Gold | 0 to 31; in some biomes also 32 to 79 | 13 blocks | template |
 | Diamond | 0 to 15, densest near the bottom | 5, 10 or 23 blocks, by vein size | template |
 
+Vein shape: a vein is 4 to 16 blocks, in an irregular form in the stone, not a cube. Status: operator (estimate; the exact size of each ore's vein is still open).
+
 How generation places veins [OF]. "Vein size" is the size number the reference game gives each vein; "tries per chunk" is how many veins it tries to place in each chunk; "triangle" means veins are most common at the middle of the range and thin out towards both ends, "uniform" means they are equally common over the whole range. Status: template, except where marked.
 
 | Ore | Vein size | Tries per chunk | Levels | Spread | In the MVP | Status |
@@ -83,7 +85,7 @@ Pockets of other blocks in the stone, placed the same way [OF]:
 
 Open numbers, not yet decided:
 - In which biomes, if any, gold also lies at the higher levels.
-- Which edition's vein size counts for iron: 9 or 10.
+- The exact vein size of each ore, within 4 to 16 blocks: open. Tries per chunk: open.
 - The coal, iron and gold rows of the first table name more level ranges than the second table; whether the second table lists only one of several vein kinds per ore is not stated.
 - Iron's highest level is 192 by the cap above, so the reference's 384 and 63 no longer apply. The reference heights [H] give emerald in mountain biomes two lowest levels, -16 (cut to 0) and, in an older entry, 31; the table uses 0. Which holds is open.
 - Emerald's most common level, 138, is a derived value: the reference gives no level for it.
