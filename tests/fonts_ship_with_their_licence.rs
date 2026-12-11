@@ -52,21 +52,147 @@ fn every_font_has_its_licence_text_beside_it() {
     }
 }
 
+fn u16_at(bytes: &[u8], at: usize) -> Option<u16> {
+    let pair = bytes.get(at..at.checked_add(2)?)?;
+    Some(u16::from_be_bytes([pair[0], pair[1]]))
+}
+
+fn u32_at(bytes: &[u8], at: usize) -> Option<u32> {
+    Some(u32::from(u16_at(bytes, at)?) << 16 | u32::from(u16_at(bytes, at + 2)?))
+}
+
+/// The family names a font file gives itself: name 1 of its `name` table, as
+/// the OpenType specification lays the file out. Ark ships one build per set
+/// (`TOOLS.md`, Fonts), and that name, not the file name, says which set the
+/// file holds.
+fn family_names(bytes: &[u8]) -> Vec<String> {
+    let mut names = Vec::new();
+    let tables = u16_at(bytes, 4).unwrap_or(0);
+    let name_table = (0..usize::from(tables)).find_map(|i| {
+        let record = 12 + 16 * i;
+        if bytes.get(record..record + 4)? == b"name" {
+            usize::try_from(u32_at(bytes, record + 8)?).ok()
+        } else {
+            None
+        }
+    });
+    let Some(table) = name_table else {
+        return names;
+    };
+    let (Some(count), Some(strings)) = (u16_at(bytes, table + 2), u16_at(bytes, table + 4)) else {
+        return names;
+    };
+    for i in 0..usize::from(count) {
+        let record = table + 6 + 12 * i;
+        let (Some(platform), Some(name_id), Some(length), Some(offset)) = (
+            u16_at(bytes, record),
+            u16_at(bytes, record + 6),
+            u16_at(bytes, record + 8),
+            u16_at(bytes, record + 10),
+        ) else {
+            continue;
+        };
+        let start = table + usize::from(strings) + usize::from(offset);
+        let Some(raw) = bytes.get(start..start + usize::from(length)) else {
+            continue;
+        };
+        if name_id != 1 {
+            continue;
+        }
+        names.push(match platform {
+            // Unicode and Windows names: UTF-16, big-endian.
+            0 | 3 => String::from_utf16_lossy(
+                &raw.as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|pair| u16::from_be_bytes(*pair))
+                    .collect::<Vec<_>>(),
+            ),
+            // Macintosh names: one byte per character.
+            _ => raw.iter().map(|&byte| char::from(byte)).collect(),
+        });
+    }
+    names
+}
+
+/// Why a font file is not the Latin set, if it is not: both its file name and
+/// every family name it gives itself must end in the set's name, `latin`.
+fn not_the_latin_set(path: &Path, bytes: &[u8]) -> Option<String> {
+    let stem = path
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or_default();
+    if !stem.ends_with("-latin") {
+        return Some(format!("{} is not named as the Latin set", path.display()));
+    }
+    let names = family_names(bytes);
+    if names.is_empty()
+        || !names
+            .iter()
+            .all(|name| name.split_whitespace().last() == Some("latin"))
+    {
+        return Some(format!(
+            "{} calls itself {names:?}, which is not the Latin set",
+            path.display()
+        ));
+    }
+    None
+}
+
 #[test]
 fn only_the_latin_set_is_added() {
     let fonts = fonts();
     assert!(!fonts.is_empty(), "the interface font is in assets/fonts");
     for font in fonts {
-        let name = font
-            .file_stem()
-            .and_then(|stem| stem.to_str())
-            .unwrap_or_default();
-        assert!(
-            name.ends_with("-latin"),
-            "{} is not a Latin set; fonts for other languages come later",
-            font.display()
+        let bytes = fs::read(&font).unwrap_or_default();
+        assert_eq!(
+            not_the_latin_set(&font, &bytes),
+            None,
+            "fonts for other languages come later"
         );
     }
+}
+
+/// `bytes` with every `from` replaced by `to`, which has the same length, so
+/// the file keeps its layout.
+fn replaced(bytes: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
+    let mut out = bytes.to_vec();
+    let mut at = 0;
+    while at + from.len() <= out.len() {
+        if &out[at..at + from.len()] == from {
+            out[at..at + from.len()].copy_from_slice(to);
+            at += from.len();
+        } else {
+            at += 1;
+        }
+    }
+    out
+}
+
+fn utf16(text: &[u8]) -> Vec<u8> {
+    text.iter().flat_map(|&byte| [0, byte]).collect()
+}
+
+#[test]
+fn a_font_of_another_set_under_the_latin_file_name_is_found_out() {
+    // The shipped font, made to call itself Ark's simplified Chinese build
+    // (`zh_cn`, as long as `latin`), and kept under the Latin file name.
+    let font = fonts().into_iter().next().unwrap_or_default();
+    let shipped = fs::read(&font).unwrap_or_default();
+    let other_set = replaced(
+        &replaced(&shipped, b"latin", b"zh_cn"),
+        &utf16(b"latin"),
+        &utf16(b"zh_cn"),
+    );
+    assert!(
+        !family_names(&other_set).is_empty(),
+        "the copy still has its family names"
+    );
+    assert!(
+        not_the_latin_set(&font, &other_set).is_some(),
+        "{} holding another set passes as the Latin set",
+        font.display()
+    );
 }
 
 fn root() -> PathBuf {
