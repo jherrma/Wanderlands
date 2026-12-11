@@ -313,8 +313,8 @@ impl<R: Read + Seek> OpenedWorld<R> {
         &self.damage
     }
 
-    /// The notice for a save whose format differs from the game's; `None`
-    /// when they are the same.
+    /// The notice for a save whose format is newer than the game's; `None`
+    /// when it is the same or older.
     pub fn format_notice(&self) -> Option<FormatNotice> {
         format_notice(self.metadata.save_format, SAVE_FORMAT)
     }
@@ -370,7 +370,7 @@ mod tests {
     use crate::modes::GameMode;
     use crate::save::chunk::LocalPlace;
     use crate::save::chunk::tests::sample_chunk;
-    use crate::save::version::{Feature, Version};
+    use crate::save::version::Version;
     use crate::worldgen::WorldSeed;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -383,6 +383,7 @@ mod tests {
             difficulty: Difficulty::Easy,
             game_mode: GameMode::Creative,
             player_chunk: IVec2::new(1, -1),
+            player: None,
         }
     }
 
@@ -503,23 +504,19 @@ mod tests {
         out
     }
 
-    // Acceptance: a save of another save_format gives the notice of the
-    // features it lacks; another last_saved_with alone gives none.
+    // Acceptance, with the operator decision on #34: only a save of a newer
+    // save_format gives the notice; an older save_format, or another
+    // last_saved_with alone, gives none.
     #[test]
-    fn another_format_gives_a_notice_and_another_game_version_does_not() {
+    fn only_a_newer_format_gives_a_notice_and_another_game_version_does_not() {
         let other_game = with_versions("99.3.1", &SAVE_FORMAT.to_string());
         assert_eq!(open(&other_game).format_notice(), None);
         let older = with_versions(&game_version().to_string(), "0.1.0");
-        let notice = open(&older).format_notice();
-        assert_eq!(
-            notice.as_ref().map(|n| n.save_format),
-            Some(Version::new(0, 1, 0))
-        );
-        let unavailable = notice.map(|n| n.unavailable).unwrap_or_default();
-        assert!(
-            unavailable.contains(&Feature::ItemsOnTheGround),
-            "{unavailable:?}"
-        );
+        assert_eq!(open(&older).format_notice(), None, "an older format");
+        let newer_format = Version::new(SAVE_FORMAT.major + 1, 0, 0);
+        let newer = with_versions(&game_version().to_string(), &newer_format.to_string());
+        let notice = open(&newer).format_notice();
+        assert_eq!(notice.map(|n| n.save_format), Some(newer_format));
     }
 
     // Saving again writes this game's version, whatever wrote the save

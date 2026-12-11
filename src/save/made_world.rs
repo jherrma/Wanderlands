@@ -112,6 +112,7 @@ mod tests {
             difficulty: Difficulty::Peaceful,
             game_mode: GameMode::Survival,
             player_chunk: chunk,
+            player: None,
         };
         let mut bytes = Vec::new();
         let saved = capture_chunk(&world, chunk).into_iter().collect::<Vec<_>>();

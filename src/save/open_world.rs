@@ -25,7 +25,7 @@ use super::chunk::ChunkSave;
 use super::file::{SaveError, write_world};
 use super::load::ChunkStore;
 use super::made_world::capture_chunk;
-use super::metadata::WorldSettings;
+use super::metadata::{PlayerPlace, WorldSettings};
 
 /// What the save keeps of the world the player is in, beside its blocks and
 /// the player: who the world is and the settings it was made with.
@@ -171,6 +171,11 @@ impl WorldSaver<'_, '_> {
         };
         let id = open.id.as_ref().ok_or(SaveWorldError::NoWorld)?;
         let file = folder.world_file(id).ok_or(SaveWorldError::NoFolder)?;
+        let player = self.players.iter().next().map(|body| PlayerPlace {
+            feet: body.feet,
+            yaw: body.yaw,
+            pitch: body.pitch,
+        });
         let settings = WorldSettings {
             name: open.name.clone(),
             seed: world.seed(),
@@ -179,12 +184,10 @@ impl WorldSaver<'_, '_> {
             game_mode: self.mode.as_deref().copied().unwrap_or_default(),
             // A world with no player in it keeps the chunk at the origin as
             // the player's chunk.
-            player_chunk: self
-                .players
-                .iter()
-                .next()
-                .map(|body| chunk_of_feet(body.feet))
+            player_chunk: player
+                .map(|place| chunk_of_feet(place.feet))
                 .unwrap_or_default(),
+            player,
         };
         match self.store.as_deref_mut() {
             Some(store) => save_chunks_to(&file, &settings, &store.chunks_for_save(world))?,
@@ -267,6 +270,7 @@ mod tests {
             difficulty: Difficulty::Easy,
             game_mode: GameMode::Survival,
             player_chunk: chunk,
+            player: None,
         }
     }
 
