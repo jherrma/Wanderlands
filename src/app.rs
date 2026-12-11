@@ -3,19 +3,22 @@
 use bevy::prelude::*;
 
 use crate::app_state::{AppState, WINDOW_TITLE};
-use crate::{assets, creatures, hud, menu, player, render, text, world};
+use crate::{assets, creatures, day_night, hud, menu, player, render, text, world};
 
 /// Starts the game: opens the window and adds one plugin per area.
 pub fn run() {
     App::new()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(primary_window()),
+            // Closing the window asks first, as Quit does (`menu`).
+            close_when_requested: false,
             ..default()
         }))
         .init_state::<AppState>()
         .add_plugins((
             assets::AssetLookupPlugin,
             text::InterfaceFontPlugin,
+            day_night::DayNightPlugin,
             menu::MenuPlugin,
             render::RenderPlugin,
             hud::HudPlugin,
