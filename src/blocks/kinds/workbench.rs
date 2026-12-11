@@ -44,6 +44,7 @@ pub const WORKBENCH: BlockDef = BlockDef {
     faster_with: ToolClass::Axe,
     hardness: times::HARDNESS_2_5,
     texture: None,
+    faces: None,
 };
 
 /// How long one workbench burns as fuel in the furnace: 15 s, as long as a

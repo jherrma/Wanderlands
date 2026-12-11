@@ -28,8 +28,41 @@ pub struct BlockDef {
     /// Its hardness, which gives its breaking times (`blocks::times`).
     pub hardness: Hardness,
     /// The logical name of its face texture, for the asset lookup; `None`
-    /// while it has no texture of its own.
+    /// while it has no texture of its own. It is the texture of the top, and
+    /// of every face unless `faces` names others.
     pub texture: Option<&'static str>,
+    /// The textures of its sides and bottom, for a kind whose faces differ.
+    pub faces: Option<SideAndBottom>,
+}
+
+/// The textures of the sides and the bottom of a block whose top shows
+/// another texture, as the grass block does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SideAndBottom {
+    /// The logical name of the texture of the four sides.
+    pub side: &'static str,
+    /// The logical name of the texture of the bottom.
+    pub bottom: &'static str,
+}
+
+/// A face of a block, as far as its texture goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Face {
+    Top,
+    Bottom,
+    /// One of the four upright faces.
+    Side,
+}
+
+impl BlockDef {
+    /// The logical name of the texture `face` shows, if the kind has one.
+    pub fn face_texture(&self, face: Face) -> Option<&'static str> {
+        match (face, self.faces) {
+            (Face::Side, Some(faces)) => Some(faces.side),
+            (Face::Bottom, Some(faces)) => Some(faces.bottom),
+            _ => self.texture,
+        }
+    }
 }
 
 /// How long `def` takes to break with `tool` (`None` is the hand). A tool of
@@ -67,6 +100,7 @@ pub const BLOCKS: &[BlockDef] = &[
         faster_with: ToolClass::Shovel,
         hardness: times::HARDNESS_0_5,
         texture: Some("wanderlands:block/dirt"),
+        faces: None,
     },
     BlockDef {
         id: GRASS_BLOCK_ID,
@@ -78,7 +112,13 @@ pub const BLOCKS: &[BlockDef] = &[
         drop: "wanderlands:dirt",
         faster_with: ToolClass::Shovel,
         hardness: times::HARDNESS_0_6,
+        // Grass on top; the sides are dirt with a fringe of grass along
+        // their top edge, the bottom is dirt (issue #394).
         texture: Some("wanderlands:block/grass_block"),
+        faces: Some(SideAndBottom {
+            side: "wanderlands:block/grass_block_side",
+            bottom: "wanderlands:block/dirt",
+        }),
     },
     // Sand and gravel (issue #131). How they fall is not part of this table.
     BlockDef {
@@ -91,6 +131,7 @@ pub const BLOCKS: &[BlockDef] = &[
         faster_with: ToolClass::Shovel,
         hardness: times::HARDNESS_0_5,
         texture: None,
+        faces: None,
     },
     BlockDef {
         id: "wanderlands:gravel",
@@ -102,6 +143,7 @@ pub const BLOCKS: &[BlockDef] = &[
         faster_with: ToolClass::Shovel,
         hardness: times::HARDNESS_0_6,
         texture: None,
+        faces: None,
     },
 ];
 
