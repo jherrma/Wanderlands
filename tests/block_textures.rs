@@ -7,7 +7,9 @@ use std::collections::HashSet;
 
 use wanderlands::assets::built_in::BuiltIn;
 use wanderlands::assets::lookup::{AssetLookup, AssetSource};
+use wanderlands::blocks::breaking::face_texture;
 use wanderlands::blocks::def::{BLOCKS, Face};
+use wanderlands::blocks::kinds::bedrock::BEDROCK;
 use wanderlands::blocks::kinds::furnace::Furnace;
 use wanderlands::blocks::kinds::leaves::Leaves;
 use wanderlands::blocks::kinds::stairs::Stairs;
@@ -47,6 +49,33 @@ fn stone_cobblestone_and_every_ore_have_a_16_by_16_texture() {
     // Each texture is found by its logical name, `namespace:block/name`.
     for def in STONE_BLOCKS {
         assert_16_by_16(&def.id.replacen(':', ":block/", 1));
+    }
+}
+
+#[test]
+fn every_bedrock_face_has_a_16_by_16_texture() {
+    for face in [Face::Top, Face::Bottom, Face::Side] {
+        let name = face_texture(BEDROCK.id, face).unwrap_or_default();
+        assert_16_by_16(&name);
+    }
+}
+
+#[test]
+fn sand_gravel_bedrock_and_obsidian_are_each_their_own_picture() {
+    // Issues #138 and #139: told apart at a glance, from each other and from
+    // stone, so no two of them are the same picture.
+    let mut pictures = HashSet::new();
+    for id in [
+        "wanderlands:sand",
+        "wanderlands:gravel",
+        "wanderlands:bedrock",
+        "wanderlands:obsidian",
+        "wanderlands:stone",
+    ] {
+        let name = face_texture(id, Face::Top).unwrap_or_default();
+        let bytes = BuiltIn.bytes(&name).unwrap_or_default();
+        assert!(!bytes.is_empty(), "{id} has a built-in texture");
+        assert!(pictures.insert(bytes), "{id} looks like another");
     }
 }
 

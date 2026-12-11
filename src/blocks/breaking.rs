@@ -104,7 +104,7 @@ pub fn is_placeable(id: &str) -> bool {
 
 /// The logical name of the face texture of the block `id`, if it has one: the
 /// texture of its top, which stands for the whole block where one picture is
-/// needed. Stone, cobblestone and the ores are named `namespace:block/name`.
+/// needed. Stone, cobblestone, the ores and obsidian are named `namespace:block/name`.
 pub fn texture(id: &str) -> Option<String> {
     face_texture(id, Face::Top)
 }
@@ -115,6 +115,9 @@ pub fn texture(id: &str) -> Option<String> {
 pub fn face_texture(id: &str, face: Face) -> Option<String> {
     if let Some(block) = table_block(id) {
         return block.face_texture(face).map(str::to_owned);
+    }
+    if id == BEDROCK.id {
+        return Some(BEDROCK.texture.to_owned());
     }
     stone::stone_block(id).map(|block| block.id.replacen(':', ":block/", 1))
 }

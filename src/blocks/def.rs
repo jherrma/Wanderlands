@@ -130,7 +130,7 @@ pub const BLOCKS: &[BlockDef] = &[
         drop: "wanderlands:sand",
         faster_with: ToolClass::Shovel,
         hardness: times::HARDNESS_0_5,
-        texture: None,
+        texture: Some("wanderlands:block/sand"),
         faces: None,
     },
     BlockDef {
@@ -142,7 +142,7 @@ pub const BLOCKS: &[BlockDef] = &[
         drop: "wanderlands:gravel",
         faster_with: ToolClass::Shovel,
         hardness: times::HARDNESS_0_6,
-        texture: None,
+        texture: Some("wanderlands:block/gravel"),
         faces: None,
     },
 ];
