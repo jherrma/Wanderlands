@@ -73,7 +73,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Blocks: properties (heading) | [BLOCKS.md](BLOCKS.md) | Every MVP block kind: breakable, placeable, solid or passable, shape, transparent, replaceable, usable, holds items, light and origin. |
 | Blocks: drops and tools (heading) | [BLOCKS.md](BLOCKS.md) | Every MVP block kind: its drop, the tool it needs to drop anything, the faster tool class, hardness and time by hand. |
 | Blocks: log orientation (heading) | [BLOCKS.md](BLOCKS.md) | The three orientations of a log, which faces show rings and bark, and the placing rule. |
-| Blocks: snow (heading) | [BLOCKS.md](BLOCKS.md) | Snow lies on top of a block and changes nothing under it; layers 1 to 8, each an eighth of a block; instant breaking; snowballs per layer, shovel only; the snow block's 9 snowballs; snow hardness and the unverified wiki times; snow where the climate says so (mountain tops, high desert ground), its layers open. |
+| Blocks: snow (heading) | [BLOCKS.md](BLOCKS.md) | Snow lies on top of a block and changes nothing under it; layers 1 to 8, each an eighth of a block; instant breaking; snowballs per layer, shovel only; the snow block's 9 snowballs; snow hardness and the unverified wiki times; snow where the climate says so (mountain tops; no rule forbids snow in the desert), its layers open. |
 | Blocks: shapes (heading) | [BLOCKS.md](BLOCKS.md) | Block size, fence, fence gate and bed collision and model sizes. |
 | Bonemeal | [RECIPES.md](RECIPES.md) | One bone gives one bonemeal. |
 | Bread, dough | [RECIPES.md](RECIPES.md), [FURNACE.md](FURNACE.md), [FOOD.md](FOOD.md) | Dough recipe, baking dough into bread, hunger points of bread. |
@@ -86,7 +86,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Caves and ravines (heading) | [WORLD.md](WORLD.md) | How often caves and ravines occur; sizes and levels of ravines, cave tunnels and main rooms; the noise-made cave kinds. |
 | Charcoal | [FURNACE.md](FURNACE.md) | One log smelts into one charcoal; charcoal as fuel. |
 | Chunks (heading) | [WORLD.md](WORLD.md) | A chunk is 16 by 16 blocks, the full world height of 256 blocks. |
-| Climate and snow (heading) | [BIOMES.md](BIOMES.md) | Snow below temperature 0.15; temperature falls 0.00125 per block above level 80; snow line jittered by up to 8 blocks (reference); mountain snow line about level 120; conifer forest green for now; snow on high desert ground where the hot band meets mountain-shaped land; base temperatures in Terrain parameters (open). |
+| Climate and snow (heading) | [BIOMES.md](BIOMES.md) | Snow below temperature 0.15; temperature falls 0.00125 per block above level 80; snow line jittered by up to 8 blocks (reference); mountain snow line about level 120; conifer forest green for now; no rule forbids snow in the desert, but with the starting values desert ground (at most level 116) stays below its snow line; base temperatures in Terrain parameters (open). |
 | Collision height | [BLOCKS.md](BLOCKS.md) | Fence, fence gate and bed collision heights. |
 | Conventions and status words (title) | [CONVENTIONS.md](CONVENTIONS.md) | Powers of two and the status legend. |
 | Convention: powers of two (heading) | [CONVENTIONS.md](CONVENTIONS.md) | Sizes, counts and limits are powers of two where the game allows it. |

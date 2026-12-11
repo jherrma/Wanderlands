@@ -94,7 +94,7 @@ Each band includes its lower edge and excludes its upper edge; the top band also
 | Erosion | E0 -1 to -0.78; E1 -0.78 to -0.375; E2 -0.375 to -0.2225; E3 -0.2225 to 0.05; E4 0.05 to 0.45; E5 0.45 to 0.55; E6 0.55 to 1 |
 | Peaks and valleys | valleys -1 to -0.85; low -0.85 to -0.2; middle -0.2 to 0.2; high 0.2 to 0.7; peaks 0.7 to 1 |
 
-Not powers of two: the band edges are the reference game's band edges, taken as starting values.
+Not powers of two: the band edges are the reference game's band edges, taken as starting values. They are the proposed values taken from the wiki summary and have not been re-verified against the reference game, so calibration may move them. Status: open, starting value, subject to calibration.
 
 ### Biome choice
 
@@ -109,7 +109,7 @@ The rows are tried from the top; the first row whose conditions hold gives the b
 | 5 | T -0.15 or more (T2 or T3) | Forest |
 | 6 | anything left: T below -0.15 (T0 or T1) and H -0.1 or more (H2 to H4) | Conifer forest |
 
-So the hot band is always desert, on flat land and on high land alike: where the land is shaped like mountains in the hot band, the biome is desert, not mountains. This is the high desert ground of [Climate and snow](#climate-and-snow). The temperature noise changes slowly, so the conifer forest (T0, T1) never borders the desert (T4) directly: forest or plains (T2, T3) lie between them. The mountains (T0 to T3) can border the desert.
+So the hot band is always desert: where the other noise values would shape mountains in the hot band, the biome is desert, not mountains. The desert has no mountains: its ground never takes mountain height, and rises no higher than the land outside the mountains, level 116 ([World: terrain height](WORLD.md)). The temperature noise changes slowly, so the conifer forest (T0, T1) never borders the desert (T4) directly: forest or plains (T2, T3) lie between them. The mountains (T0 to T3) can border the desert.
 
 ### Biome bands
 
@@ -118,17 +118,17 @@ Each biome's base temperature and its bands in the five noise values. The snow l
 | Biome | Base temperature | Temperature (T) | Humidity (H) | Downfall | Continentalness (C) | Erosion (E) | Peaks and valleys (PV) | Snow line | Status |
 |---|---|---|---|---|---|---|---|---|---|
 | Ocean | 0.5 | any | any | not used | -1 to -0.19 | any | any | level 360, above the world: no snow | open, starting value, subject to calibration |
-| Desert | 0.275 | 0.55 to 1 (T4) | any | not used | -0.19 to 1 | any | any | level 180, so 172 to 188 with jitter | open, starting value, subject to calibration |
+| Desert | 0.275 | 0.55 to 1 (T4) | any | not used | -0.19 to 1 | any | any | level 180, so 172 to 188 with jitter; its land never rises above level 116, so no snow lies in it | open, starting value, subject to calibration |
 | Mountains | 0.2 | -1 to 0.55 (T0 to T3) | any | not used | -0.11 to 1 | -1 to -0.375 (E0, E1) | 0.2 to 1 | level 120, so 112 to 128 with jitter | open, starting value, subject to calibration |
 | Plains | 0.8 | -1 to 0.55 (T0 to T3) | -1 to -0.1 (H0, H1) | not used | -0.19 to 1, outside the mountains | any, outside the mountains | any, outside the mountains | level 600, above the world: no snow | open, starting value, subject to calibration |
 | Forest | 0.7 | -0.15 to 0.55 (T2, T3) | -0.1 to 1 (H2 to H4) | not used | -0.19 to 1, outside the mountains | any, outside the mountains | any, outside the mountains | level 520, above the world: no snow | open, starting value, subject to calibration |
 | Conifer forest | 0.25 | -1 to -0.15 (T0, T1) | -0.1 to 1 (H2 to H4) | not used | -0.19 to 1, outside the mountains | any, outside the mountains | any, outside the mountains | level 160, so 152 to 168 with jitter; its land never rises above level 116, so it stays green | open, starting value, subject to calibration |
 
 - Downfall: not used. The MVP has no weather, so snow never falls, and nothing in the spec tints grass or leaves by biome. Status: open.
-- Desert and snow: the desert's base temperature, 0.275, lies well above the snow threshold of 0.15: no snow lies on desert ground up to level 172, and the flat desert, at about level 64 to 72, is 100 blocks below its snow line. The desert keeps a path for snow on its highest ground: where the hot band meets mountain-shaped land, desert ground rises to level 192 ([World: terrain height](WORLD.md)), above its snow line of 180 ± 8, so the tops of the highest desert peaks are white. A desert base temperature of 0.3 or more would close that path: at level 192 the temperature is the base temperature less 0.14, and with the jitter of 8 blocks (0.01) it stays below 0.15 only if the base temperature is below 0.3. Status: open, starting value, subject to calibration.
+- Desert and snow: the desert's base temperature, 0.275, lies well above the snow threshold of 0.15: no snow lies on desert ground up to level 172. Desert ground never takes mountain height: it rises no higher than level 116, the highest land outside the mountains ([World: terrain height](WORLD.md)), 56 blocks below the lowest point of its snow line, and the flat desert, at about level 64 to 72, is some 100 blocks below it. So with these values no snow lies in the desert. This follows from the numbers; no rule forbids snow in the desert ([Climate and snow](#climate-and-snow)). Status: open, starting value, subject to calibration.
 - Conifer forest: green for now (operator). Its base temperature, 0.25, gives a snow line at 160 ± 8, and the land outside the mountains never rises above level 116, so no snow lies in it. Status: open, starting value, subject to calibration.
 - Plains, forest and ocean: their snow lines lie above the top of the world, so they never get snow, as [Climate and snow](#climate-and-snow) requires. Status: open, starting value, subject to calibration.
-- The sandy shore: the coast band is land; it takes the biome that Biome choice gives it, and sand lies on its top where the land is low ([World: terrain height](WORLD.md)). Status: open, starting value, subject to calibration.
+- The sandy shore: the coast band (C -0.19 to -0.11) is not ocean. Each place in it, under water or above it, takes the land biome that Biome choice gives that place, and sand lies on its top where the land is low ([World: terrain height](WORLD.md)). So the shallow water of the coast strip belongs to that land biome, not to a fixed biome of its own and not to the ocean. The ocean is still the biome where C is below -0.19. Status: open, starting value, subject to calibration.
 
 ### Trees per biome
 
@@ -153,8 +153,8 @@ Sample places across the parameter space, worked out with the values above and t
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | Deep sea | -0.8 | 0 | 0.4 | 0.2 | 0.3 | 0 | 29, under water | Ocean | 360 | no | open, starting value, subject to calibration |
 | Sea near the shore | -0.25 | 0.2 | 0.4 | 0.2 | 0.3 | 0 | 55, under water | Ocean | 360 | no | open, starting value, subject to calibration |
-| Shallow shore | -0.17 | 0.3 | 0.4 | 0.2 | 0 | -0.5 | 61, under water, sand | Plains | 600 | no | open, starting value, subject to calibration |
-| Coast | -0.12 | 0.3 | 0.4 | 0.2 | 0 | 0 | 64, sand | Forest | 520 | no | open, starting value, subject to calibration |
+| Shallow shore | -0.17 | 0.3 | 0.4 | 0.2 | 0 | -0.5 | 61, under water, sand | Plains: coast water takes the land biome of Biome choice, not the ocean | 600 | no | open, starting value, subject to calibration |
+| Coast | -0.12 | 0.3 | 0.4 | 0.2 | 0 | 0 | 64, sand | Forest: the land biome of Biome choice | 520 | no | open, starting value, subject to calibration |
 | Flat plains | 0.2 | 0.5 | 0.4 | 0.2 | 0 | -0.5 | 69 | Plains | 600 | no | open, starting value, subject to calibration |
 | Cold plains | 0.2 | 0.3 | 0.4 | 0.2 | -0.6 | -0.5 | 70 | Plains | 600 | no | open, starting value, subject to calibration |
 | Forest | 0.2 | 0.3 | 0.3 | -0.1 | 0.3 | 0.2 | 69 | Forest | 520 | no | open, starting value, subject to calibration |
@@ -163,8 +163,6 @@ Sample places across the parameter space, worked out with the values above and t
 | Highest conifer forest | 1 | -0.375 | 2/3 | 1 | -0.6 | 0.4 | 116 | Conifer forest | 160 | no | open, starting value, subject to calibration |
 | Conifer forest on rough land | 1 | -1 | 0.383 | 0.15 | -0.3 | 0.4 | 107 | Conifer forest | 160 | no | open, starting value, subject to calibration |
 | Flat desert | 0.3 | 0.5 | 0.4 | 0.2 | 0.8 | -0.5 | 71 | Desert | 180 | no | open, starting value, subject to calibration |
-| High desert | 1 | -0.78 | 2/3 | 1 | 0.8 | 0 | 136 | Desert | 180 | no | open, starting value, subject to calibration |
-| Highest desert peak | 1 | -1 | 2/3 | 1 | 0.8 | 0 | 192 | Desert | 180 | yes | open, starting value, subject to calibration |
 | Low mountain slope | 0.3 | -0.5 | 0.85 | 0.45 | 0 | 0 | 97 | Mountains | 120 | no | open, starting value, subject to calibration |
 | Mountain at the snow line | 1 | -0.78 | 0.6 | 0.8 | 0 | 0 | 125 | Mountains | 120 | in places | open, starting value, subject to calibration |
 | Mountain, cold band | 0.5 | -0.9 | 0.55 | 0.65 | -0.5 | 0 | 137 | Mountains | 120 | yes | open, starting value, subject to calibration |
@@ -174,7 +172,7 @@ Sample places across the parameter space, worked out with the values above and t
 | River bank | 0.2 | 0.5 | 0.0375 | -0.8875 | 0 | -0.5 | 63 | Plains | 600 | no | open, starting value, subject to calibration |
 | River between mountains | 0.6 | -0.9 | 0.01 | -0.97 | 0 | 0 | 58, under water | Forest | 520 | no | open, starting value, subject to calibration |
 
-All six biomes occur. Snow lies only on the mountains above about level 120 and on the highest desert ground above about level 180; the conifer forest, plains, forest and ocean get none. A river valley between mountains has PV below 0.2, so it takes a biome of the climate (here forest), not the mountains.
+All six biomes occur. Snow lies only on the mountains above about level 120; the desert, conifer forest, plains, forest and ocean get none. The desert stays below its snow line because its ground never rises above level 116. A river valley between mountains has PV below 0.2, so it takes a biome of the climate (here forest), not the mountains.
 
 ## Open questions
 

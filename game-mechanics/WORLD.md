@@ -25,7 +25,7 @@ The keys in square brackets name the source of each value; the pull request that
 
 How high the surface of each column lies, from the noise values of [Biomes: terrain parameters](BIOMES.md) (`specification/WORLD.md`, Terrain). Starting values for the first terrain generator; the operator calibrates them later. Every value in this section has the status: open, starting value, subject to calibration.
 
-The surface level of a column is the level of its topmost block of land. It is worked out in three parts, then rounded down to a whole level and capped at level 192:
+The surface level of a column is the level of its topmost block of land. It is worked out in three parts, then rounded down to a whole level and capped at level 192 (in the desert at level 116, see Desert below):
 
 surface level = base height (C) + inland share (C) × relief (E) × peak share (PV)
 
@@ -59,6 +59,8 @@ Relief, from erosion: the most the land rises above its base height.
 
 Peak share, from peaks and valleys: 0 where PV is -0.2 or less, rising in a straight line to 1 at PV 1 (peak share = (PV + 0.2) / 1.2). So valleys and low land are flat at their base height, and the full relief is reached only on the peaks. Status: open, starting value, subject to calibration.
 
+Desert: the desert has no mountains. In the desert (the hot band, [Biomes: biome choice](BIOMES.md)) the surface level is further capped at level 116, the highest surface of the land outside the mountains, the same cap that plains and forest reach. So desert ground never takes mountain height, even where the other noise values would shape mountains. Status: open, starting value, subject to calibration.
+
 What this gives, with the biomes of [Biomes: terrain parameters](BIOMES.md). Status: open, starting value, subject to calibration.
 
 | Land | Surface levels | Status |
@@ -67,13 +69,13 @@ What this gives, with the biomes of [Biomes: terrain parameters](BIOMES.md). Sta
 | Sea floor (C -0.455 to -0.19) | 40 to 60 | open, starting value, subject to calibration |
 | Coast (C -0.19 to -0.11) | 60 to 64 where the land is flat, rising out of the water at about C -0.15; higher where low erosion and peaks raise it | open, starting value, subject to calibration |
 | Inland base height (C -0.11 to 1) | 64 to 72 | open, starting value, subject to calibration |
-| Plains, forest, conifer forest and flat desert | 64 to 116; mostly 64 to 84 | open, starting value, subject to calibration |
+| Plains, forest, conifer forest and desert | 64 to 116; mostly 64 to 84 | open, starting value, subject to calibration |
 | Smaller mountains (E1, peaks) | up to 116 to 136 | open, starting value, subject to calibration |
 | Highest mountains (E0, peaks, far inland) | up to 192 | open, starting value, subject to calibration |
 | Mountains' snow line | about 120 ([Biomes: climate and snow](BIOMES.md)) | open, starting value, subject to calibration |
 
 - Land never rises above level 192 (World height), so 63 levels stay free above the highest mountain. Status: open, starting value, subject to calibration.
-- Shore: in the coast band (C -0.19 to -0.11), a column whose surface lies at level 64 or lower has sand on top, under water and above it alike: this is the sandy shore. Status: open, starting value, subject to calibration.
+- Shore: in the coast band (C -0.19 to -0.11), a column whose surface lies at level 64 or lower has sand on top, under water and above it alike: this is the sandy shore. The coast band is not ocean: each place in it, the water over the shallow shore included, belongs to the land biome that biome choice gives that place ([Biomes: terrain parameters](BIOMES.md)). The ocean is the biome only where C is below -0.19. Status: open, starting value, subject to calibration.
 - A column whose surface lies below sea level is filled with water up to level 62. Status: operator (Land shape, World height).
 
 ## Rivers
