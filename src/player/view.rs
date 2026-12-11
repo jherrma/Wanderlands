@@ -8,7 +8,10 @@
 //! the accelerated pointer, so from macOS 14 on the mouse's own counts come from
 //! the system's game-controller mouse (`mac_mouse`). A browser is asked for the
 //! movement without acceleration while it holds the pointer; one that cannot do
-//! that reports the pointer's movement.
+//! that reports the pointer's movement. The window's movement in a browser
+//! other than a Chromium one is the browser's movement times the screen's pixel
+//! density, which is taken out again, so that a high-density screen turns the
+//! view no further.
 
 use std::f32::consts::{FRAC_PI_2, TAU};
 
@@ -45,9 +48,10 @@ impl Default for PointerHeld {
 }
 
 /// The mouse's own movement in this frame, in counts, where the window's
-/// mouse movement is the accelerated pointer instead (macOS 14 and later, with
-/// a mouse connected). `None` where the window's mouse movement is already the
-/// mouse's own.
+/// mouse movement is not that: on macOS 14 and later with a mouse connected it
+/// is the accelerated pointer, in a browser other than a Chromium one it is
+/// multiplied by the screen's pixel density. `None` where the window's mouse
+/// movement is already the mouse's own.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Default)]
 pub struct MouseCounts(pub Option<Vec2>);
 
@@ -63,6 +67,20 @@ pub(super) fn window_counts(x: f32, y: f32) -> Vec2 {
 #[cfg(any(test, target_os = "macos"))]
 pub(super) fn counts_of_frame(listening: bool, counted: Vec2) -> MouseCounts {
     MouseCounts(listening.then_some(counted))
+}
+
+/// The browser's movement in a frame, from the window's `motion`. Winit takes
+/// the browser's movement as physical pixels only in a Chromium browser; in
+/// every other it takes it as logical and multiplies it by the screen's pixel
+/// density (`scale_factor`, the browser's `devicePixelRatio`). This divides it
+/// out again, so the same movement counts the same on every screen.
+#[cfg(any(test, all(target_arch = "wasm32", target_os = "unknown")))]
+fn browser_counts(motion: Vec2, scale_factor: f32, chromium: bool) -> Vec2 {
+    if chromium {
+        motion
+    } else {
+        motion / scale_factor
+    }
 }
 
 /// Whether the browser must be asked for movement without acceleration: when
@@ -86,11 +104,66 @@ impl Plugin for BrowserPointerPlugin {
         // frame, after the window has applied it (in `Last`).
         app.add_systems(
             Update,
-            read_browser_pointer_hold
-                .before(hold_cursor_again)
+            (
+                read_browser_pointer_hold.before(hold_cursor_again),
+                read_browser_counts,
+            )
                 .before(look_around),
         );
     }
+}
+
+/// Hands the window's movement, without winit's conversion by the screen's
+/// pixel density, to [`MouseCounts`].
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+fn read_browser_counts(
+    motion: Res<AccumulatedMouseMotion>,
+    mut counts: ResMut<MouseCounts>,
+    mut chromium: Local<Option<bool>>,
+) {
+    let Some(window) = web_sys::window() else {
+        return;
+    };
+    let chromium = *chromium.get_or_insert_with(|| is_chromium(&window));
+    let scale_factor = window.device_pixel_ratio() as f32;
+    counts.set_if_neq(MouseCounts(Some(browser_counts(
+        motion.delta,
+        scale_factor,
+        chromium,
+    ))));
+}
+
+/// Whether winit takes the browser for a Chromium one, by the same check as
+/// winit's `engine` (winit 0.30, `platform_impl/web/web_sys/mod.rs`): the first
+/// of the brands of `navigator.userAgentData` that names an engine, and where
+/// the browser has no such data, the user agent.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+fn is_chromium(window: &web_sys::Window) -> bool {
+    use web_sys::js_sys::{Array, Reflect};
+    use web_sys::wasm_bindgen::{JsCast, JsValue};
+
+    let navigator = window.navigator();
+    let data = Reflect::get(&navigator, &JsValue::from_str("userAgentData"))
+        .ok()
+        .filter(|data| !data.is_null() && !data.is_undefined());
+    let Some(data) = data else {
+        return navigator
+            .user_agent()
+            .is_ok_and(|agent| agent.contains("Chrome/"));
+    };
+    let Some(brands) = Reflect::get(&data, &JsValue::from_str("brands"))
+        .ok()
+        .and_then(|brands| brands.dyn_into::<Array>().ok())
+    else {
+        return false;
+    };
+    let engine = brands.iter().find_map(|brand| {
+        let brand = Reflect::get(&brand, &JsValue::from_str("brand"))
+            .ok()?
+            .as_string()?;
+        matches!(brand.as_str(), "Chromium" | "Gecko" | "WebKit").then_some(brand)
+    });
+    engine.is_some_and(|engine| engine == "Chromium")
 }
 
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
@@ -246,6 +319,27 @@ mod tests {
             !asks_for_unaccelerated_movement(false, false, true),
             "no hold to change the options of"
         );
+    }
+
+    #[test]
+    fn the_same_browser_movement_turns_the_view_equally_far_at_every_pixel_density() {
+        // The browser reports `movement` (in CSS pixels for the same hand
+        // movement); winit hands a non-Chromium browser's on multiplied by the
+        // pixel density, and a Chromium browser's as it is.
+        let movement = Vec2::new(12.0, -5.0);
+        let turned = |motion: Vec2, scale_factor: f32, chromium: bool| {
+            let mut body = Body::at(Vec3::new(0.0, GROUND, 0.0), 0.0);
+            look(&mut body, browser_counts(motion, scale_factor, chromium));
+            (body.yaw, body.pitch)
+        };
+        let normal = turned(movement, 1.0, false);
+        assert_ne!(normal, turned(Vec2::ZERO, 1.0, false), "the view turns");
+        assert_eq!(turned(movement * 2.0, 2.0, false), normal, "high density");
+        assert_eq!(
+            turned(movement * 1.5, 1.5, false),
+            turned(movement, 1.0, false)
+        );
+        assert_eq!(turned(movement, 2.0, true), turned(movement, 1.0, true));
     }
 
     #[test]
