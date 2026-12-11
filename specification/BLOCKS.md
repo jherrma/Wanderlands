@@ -106,7 +106,7 @@ A tree is a trunk of log blocks with a crown of leaf blocks. Trees grow on grass
 
 - **Obsidian.** origin: reference (a dark block of volcanic glass made where water meets lava). A solid, opaque block that fills its whole square: the player stands on it and cannot walk through it, creatures stand on its top as on any solid block, and it blocks light and sight as any solid block does. Where creatures appear on it follows the rules for every solid block (`MOBS.md`). It gives no light itself (see Light). It is not flammable (`FIRE.md`), and lava and fire never change or destroy it. Water and lava never flow into or through it (`FLUIDS.md`). Nothing in the game moves it from its place; only breaking it removes it. The player places it like any block.
 - **How it forms.** Where water, still or flowing, touches still lava on the lava's top or on one of its sides, that still lava turns into obsidian (`FLUIDS.md`). Flowing lava never turns into obsidian: where flowing lava meets water, the water turns into stone, as stated for lava above.
-- **No recipe.** No recipe makes obsidian. Besides forming where water touches still lava, it is found only where the world puts it (`WORLD.md`).
+- **No recipe.** No recipe makes obsidian. It forms only where water touches still lava: world generation places none (`WORLD.md`).
 - **Breaking.** Broken with a diamond pickaxe, it drops itself. The hand and every other tool break it very slowly and give no drop (see Breaking rules).
 
 ### Fire

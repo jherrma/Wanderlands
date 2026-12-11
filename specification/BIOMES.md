@@ -45,7 +45,7 @@ Under the surface layer, every biome is stone with ore, caves and ravines, and b
 ## How biomes change with the world
 
 - Height changes a biome. High ground is bare stone in the mountains.
-- Water shapes biomes. Seas, lakes and coasts have their own surface blocks.
+- Water shapes biomes. Seas, lakes and coasts have their own surface blocks. Rivers run through the land, and the mountains hold lakes high up (`WORLD.md`).
 - Underground, caves and ravines are the same in every biome (`WORLD.md`).
 - After generation, biomes stay where they are. Only the player changes the blocks in them.
 
@@ -58,8 +58,6 @@ Under the surface layer, every biome is stone with ore, caves and ravines, and b
 
 - Is snow, with cold biomes, part of the MVP? This file chooses no snow for now; the operator confirms.
 - Does the desert hold any plant at all, such as a dry shrub, or none?
-- Do mountains hold a lake or other water high up, or is water only at sea level and in low lakes?
-- Are rivers part of the MVP?
 - Does the first release have biomes underground and in the sea, or only on land?
 - Does a sapling grow anywhere it is planted on suitable ground, as this file says, or only in a biome that suits its tree type?
 - Should a tree type ever grow outside its home biomes, rarely, so that the borders blend?
