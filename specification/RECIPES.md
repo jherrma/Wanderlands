@@ -101,7 +101,7 @@ Every pickaxe, shovel, axe, hoe and sword is made at the workbench; none of them
 
 ### Snow block
 
-- Snow block from snowballs, in the inventory grid, and so also at the workbench (`BLOCKS.md`, `ITEMS.md`). The arrangement and how many snowballs it takes are in `game-mechanics/RECIPES.md` (Recipes: grids and counts). Snow itself is not crafted: it is found on the snowy plains (`BIOMES.md`).
+- Snow block from snowballs filling the larger grid, made at the workbench; the inventory grid cannot make it (`BLOCKS.md`, `ITEMS.md`). Broken with a shovel, a snow block gives back the snowballs it was made of. The arrangement and how many snowballs it takes are in `game-mechanics/RECIPES.md` (Recipes: grids and counts). Snow itself is not crafted: it is found where the climate is cold enough, such as on the tops of the mountains (`BIOMES.md`).
 
 ### Soil
 

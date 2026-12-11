@@ -51,7 +51,7 @@ Status: "operator" means confirmed by the operator. "Reference" means the grid a
 | Bread | furnace | 1 dough | 1 bread | operator; differs from the reference game, as for dough |
 | Glass block | furnace | 1 sand | 1 glass block | operator |
 | Glass pane | 3 by 3 | GGG / GGG (6 glass blocks) | 16 glass panes | operator (6 glass blocks give 16 panes); arrangement reference |
-| Snow block | 2 by 2 | NN / NN (4 snowballs) | 1 snow block | reference |
+| Snow block | 3 by 3 | NNN / NNN / NNN (9 snowballs) | 1 snow block | operator: 9; reference: 4 (the reference game takes 4 snowballs in a 2 by 2 grid, NN / NN). Broken with a shovel, the snow block gives back the 9 snowballs it was made of ([Blocks: snow](BLOCKS.md)): operator |
 | Tilled dirt | none | no recipe: a hoe turns dirt or a grass block into tilled dirt | | operator |
 
 Tool materials (M): wood is planks of any tree type, which may be mixed; stone is cobblestone; copper is copper ingot; iron is iron ingot; gold is gold ingot; diamond is diamond. The same pattern and counts hold for every material. Copper tools use the same pattern and counts as iron tools, with copper ingots in place of iron ingots.

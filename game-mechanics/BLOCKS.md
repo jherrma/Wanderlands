@@ -20,7 +20,6 @@ The block kinds of the MVP (`specification/BLOCKS.md`). The name part of each id
 | Air | `wanderlands:air` | none | open |
 | Dirt | `wanderlands:dirt` | none | open |
 | Grass block | `wanderlands:grass_block` | none | open |
-| Snowy grass block | open: `wanderlands:snowy_grass_block`, or a snowy state of `wanderlands:grass_block` | open: snowy, yes or no, if it is a state of the grass block | open |
 | Tilled dirt | `wanderlands:tilled_dirt` | wet: yes or no | id open; one kind with a wet state: operator |
 | Stone | `wanderlands:stone` | none | open |
 | Cobblestone | `wanderlands:cobblestone` | none | open |
@@ -64,7 +63,6 @@ Items with a state (`specification/ITEMS.md`): the log, leaves, sapling, planks 
 
 Open questions:
 - Does the item of a placeable block share the block's id, or have an id of its own?
-- Is the snowy grass block a kind of its own, or a snowy state of the grass block? `AGENTS.md` (Block and item ids) makes variants of one kind states; `specification/BLOCKS.md` lists it as a block kind with its own look.
 
 ## Blocks: properties
 
@@ -83,7 +81,6 @@ How to read the table:
 | Air | no | no | passable | empty space | yes | yes | no | no | 0 | reference |
 | Dirt | yes | yes | solid | full | no | no | no | no | 0 | reference |
 | Grass block | yes | open | solid | full | no | no | no | no | 0 | reference |
-| Snowy grass block | yes | open | solid | full | no | no | no | no | 0 | reference |
 | Tilled dirt | yes | no: made only with a hoe | solid | open | open | no | no | no | 0 | reference |
 | Stone | yes | yes | solid | full | no | no | no | no | 0 | reference |
 | Cobblestone | yes | yes | solid | full | no | no | no | no | 0 | reference |
@@ -138,7 +135,6 @@ What each block kind drops, which tool it needs to drop anything, which tool cla
 |---|---|---|---|---|---|
 | Dirt | itself | nothing: the hand gives it | shovel | 0.5 | 0.75 |
 | Grass block | dirt | nothing | shovel | 0.6 | 0.9 |
-| Snowy grass block | dirt | nothing | shovel | 0.6 | 0.9 |
 | Tilled dirt | dirt | nothing | shovel | 0.5 | 0.75 |
 | Stone | cobblestone | a pickaxe of any material | pickaxe | 1.5 | 7.5, no drop |
 | Cobblestone | itself | a pickaxe of any material | pickaxe | 2 | 10, no drop |
@@ -173,8 +169,8 @@ What each block kind drops, which tool it needs to drop anything, which tool cla
 | Stone stairs | itself with a pickaxe; nothing otherwise | a pickaxe of any material | pickaxe | 1.5 | 7.5, no drop |
 | Glass block | itself, whatever breaks it | itself | none | 0.3 | 0.45 |
 | Glass pane | nothing, whatever breaks it (Silk Touch is not in the MVP) | nothing | none | 0.3 | 0.45 |
-| Snow | 1 snowball for each layer, with a shovel; nothing otherwise | a shovel of any material | shovel | 0.1 | 0.5, no drop |
-| Snow block | 4 snowballs, with a shovel; nothing otherwise (Silk Touch is not in the MVP) | a shovel of any material | shovel | 0.2 | 1, no drop |
+| Snow | 1 snowball for each layer, with a shovel only; nothing otherwise | a shovel of any material | shovel | 0.1 | instant, no drop |
+| Snow block | 9 snowballs, with a shovel only; nothing otherwise (Silk Touch is not in the MVP) | a shovel of any material | shovel | 0.2 | 1, no drop |
 
 "Nothing" in the Needs column means the hand gives the drop, and a tool of the faster class only makes it quicker. A tool of another class, the hoe, the scissors and the sword included, works like the hand. A pickaxe too weak for a block breaks it in the time of its own material and gives no drop ([Breaking times](BREAKING-TIMES.md)). "None" in the Faster column means every tool takes the hand time (`specification/ITEMS.md`, Tools).
 
@@ -207,14 +203,19 @@ Open questions:
 
 ## Blocks: snow
 
-`specification/BLOCKS.md` (Ground, Crafted blocks), `specification/BIOMES.md` (Snowy plains).
+`specification/BLOCKS.md` (Ground, Crafted blocks), `specification/BIOMES.md` (The MVP biomes, How biomes change with the world).
 
-- Snow has 1 to 8 layers. Each layer is 1/8 of a block high, so 8 layers are as high as a full block (2 to the power of 3). Eight layers of snow stay snow; they are not the snow block. Status: operator.
+- Snow is a layer that lies on top of a solid block. It does not change the block it lies on: snow never turns a block into another block kind, and a grass block under snow stays a grass block. Status: operator.
+- Snow has 1 to 8 layers. A layer of snow is as high as its number of layers in eighths of a block, so 8 layers are as high as a full block (2 to the power of 3). Eight layers of snow stay snow; they are not the snow block. Status: operator.
 - Placing snow on snow adds one layer, up to 8. Status: operator.
-- Snow broken with a shovel drops 1 snowball for each layer: 1 to 8 snowballs. Snow breaks instantly with any tool and by hand. Status: operator.
-- The snow block is crafted from 4 snowballs ([Recipes: grids and counts](RECIPES.md)) and, broken with a shovel, drops 4 snowballs. Status: reference.
-- Hardness: snow block 0.2, status operator; snow 0.1 and snowy grass block 0.6, status reference, to verify against the live wiki page. Times follow the rule in [Breaking times](BREAKING-TIMES.md).
-- The reference wiki's breaking times for snow do not fit its own hardness values: for example 10.5 seconds for snow by hand, and 11 seconds for the snow block by hand. Status: reference, to verify against the live wiki page. They are recorded only; they are not used, and the tables give the times by the rule.
-- A grass block with snow on top is a snowy grass block; when the snow is removed, it turns back into a grass block. Status: operator.
-- The snowy grass block has its own top texture and its own side texture. Its bottom face is the dirt texture, as the grass block's is. Status: operator.
-- World generation places snow only on the snowy plains, on top of the snowy grass block ([Biome list](BIOMES.md)). The number of layers it places is open. The MVP has no weather, so snow never falls (`proposals/WEATHER.md`). Status: operator; the layer count: open.
+- Snow breaks instantly with any tool and by hand. Status: operator.
+- Snow gives its drop only to a shovel: broken with a shovel of any material, it drops 1 snowball for each layer, 1 to 8 snowballs; broken by hand or with another tool, it drops nothing. Status: operator.
+- The snow block is crafted from 9 snowballs in a 3 by 3 grid ([Recipes: grids and counts](RECIPES.md)). Status: operator; the reference game takes 4 snowballs in a 2 by 2 grid. Status of that fact: reference.
+- The snow block, broken with a shovel, drops 9 snowballs, so it gives back what it was made of; this follows from its recipe. Broken by hand or with another tool, it drops nothing. Status: operator.
+- Hardness: snow block 0.2, status operator; snow 0.1, status reference, to verify against the live wiki page. The snow block's times follow the rule in [Breaking times](BREAKING-TIMES.md); snow breaks instantly (see above).
+- The reference wiki's breaking times for snow do not fit its own hardness values: for example 10.5 seconds for snow by hand, and 11 seconds for the snow block by hand. Status: reference, to verify against the live wiki page. They are recorded only; they are not used.
+- Where world generation places snow: where the climate says so ([Climate and snow](BIOMES.md)), that is on the tops of the mountains above their snow line at about level 120; the conifer forest is green for now. No rule forbids snow in the desert; the climate decides it. Status: operator. How many layers lie there, and whether snow lies on the leaves of trees where snow lies, are open. The MVP has no weather, so snow never falls (`proposals/WEATHER.md`). Status: operator; layers and leaves: open.
+
+Open questions:
+- How many layers of snow does world generation place where the climate says so: always one, or more?
+- Does world generation place snow on the leaves of trees that stand where snow lies?

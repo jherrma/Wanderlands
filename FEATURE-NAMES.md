@@ -35,9 +35,8 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - birch wood, birch planks, birch leaves, birch sapling
 - beech wood, beech planks, beech leaves, beech sapling
 - pine wood, pine planks, pine needles (the pine's leaves), pine sapling
-- snowy plains (plain words; the MVP's cold biome, flat land covered in snow; origin: reference)
-- snowy grass block (plain words; a grass block with snow on top; origin: reference)
-- snow (plain word; a layer of snow, one to eight layers thick; origin: reference)
+- plains, forest, desert, ocean, mountains, conifer forest (plain words; descriptions of the six MVP biomes; the mountains have snow on their tops, the conifer forest is a forest of pines; origin: reference)
+- snow (plain word; a layer of snow lying on top of a block, one to eight layers thick; origin: reference)
 - snow block (plain words; a full block of snow crafted from snowballs; origin: reference)
 - snowball (plain word; dropped by snow and the snow block broken with a shovel; origin: reference)
 - chunk (plain word; a column of blocks, of a size given in game-mechanics/WORLD.md, reaching from bedrock to the sky, into which the world is grouped; the simulation distance is counted in chunks; origin: reference)
