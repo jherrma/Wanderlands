@@ -240,8 +240,10 @@ mod tests {
     }
 
     /// How much game time each update of a test app lets pass, so that no test
-    /// depends on how long it takes to run.
-    const UPDATE_STEP: Duration = Duration::from_secs(1);
+    /// depends on how long it takes to run. It stays below the most game time
+    /// one update may let pass (a quarter of a second, `Time<Virtual>`'s
+    /// default), so all of it passes.
+    const UPDATE_STEP: Duration = Duration::from_millis(100);
 
     fn view_app() -> App {
         let mut app = App::new();
