@@ -1,6 +1,6 @@
 # World
 
-World height, land shape, chunks, simulation and view distance, ore, and caves and ravines. Part of `game-mechanics/`: the index is [README.md](README.md), the status words are in [CONVENTIONS.md](CONVENTIONS.md). Which flowers grow where is in [FLOWERS.md](FLOWERS.md); the order of the generation steps is in [WORLD-GENERATION.md](WORLD-GENERATION.md); biomes are in [BIOMES.md](BIOMES.md).
+World height, land shape, terrain height, rivers, noise scales, chunks, simulation and view distance, ore, and caves and ravines. Part of `game-mechanics/`: the index is [README.md](README.md), the status words are in [CONVENTIONS.md](CONVENTIONS.md). Which flowers grow where is in [FLOWERS.md](FLOWERS.md); the order of the generation steps is in [WORLD-GENERATION.md](WORLD-GENERATION.md); biomes are in [BIOMES.md](BIOMES.md).
 
 The keys in square brackets name the source of each value; the pull request that added a value explains its key.
 
@@ -19,7 +19,93 @@ The keys in square brackets name the source of each value; the pull request that
 `specification/WORLD.md` (Terrain).
 
 - The land is a 2D height map for now: each column of the world has one surface height, and the land is solid below it and open above it. Generation makes no overhangs, arches or floating land, so no cave opens to the sky under an overhang. Caves and ravines are carved out of the land afterwards and are unchanged by this ([Caves and ravines](#caves-and-ravines)). Status: operator.
-- Rivers are cut where the land's valleys are: where the peaks-and-valleys value of the terrain parameters is in its valleys, the land is cut down and water fills it, as in the reference game. Status: operator. The width and depth of rivers belong to the parameter design: open, see issue #27 ([Biome placement](BIOMES.md)).
+- Rivers are cut where the land's valleys are: where the peaks-and-valleys value of the terrain parameters is in its valleys, the land is cut down and water fills it, as in the reference game. Status: operator. The width and depth of rivers: starting values in [Rivers](#rivers) (issue #27).
+
+## Terrain height
+
+How high the surface of each column lies, from the noise values of [Biomes: terrain parameters](BIOMES.md) (`specification/WORLD.md`, Terrain). Starting values for the first terrain generator; the operator calibrates them later. Every value in this section has the status: open, starting value, subject to calibration.
+
+The surface level of a column is the level of its topmost block of land. It is worked out in three parts, then rounded down to a whole level and capped at level 192:
+
+surface level = base height (C) + inland share (C) × relief (E) × peak share (PV)
+
+Between two rows of each table below, the value changes in a straight line, so the land has no steps at a band edge. Status: open, starting value, subject to calibration.
+
+Base height, from continentalness:
+
+| Continentalness (C) | Base height (level) | Where | Status |
+|---|---|---|---|
+| -1 | 24 | deepest sea floor, 38 blocks under water | open, starting value, subject to calibration |
+| -0.455 | 40 | edge of deep sea and sea, 22 blocks under water | open, starting value, subject to calibration |
+| -0.19 | 60 | edge of the sea and the coast, 2 blocks under water | open, starting value, subject to calibration |
+| -0.11 | 64 | inland edge of the coast: the usual surface height | open, starting value, subject to calibration |
+| 0.03 | 66 | edge of near and mid inland | open, starting value, subject to calibration |
+| 0.3 | 70 | edge of mid and far inland | open, starting value, subject to calibration |
+| 1 | 72 | farthest inland | open, starting value, subject to calibration |
+
+Inland share, from continentalness: 0 where C is -0.19 or less, rising in a straight line to 1 at C 0.03, and 1 above it. So the sea floor (the ocean biome, C below -0.19) is the base height alone and always lies at level 60 or lower, below sea level; the land rises only on the coast and inland. Status: open, starting value, subject to calibration.
+
+Relief, from erosion: the most the land rises above its base height.
+
+| Erosion (E) | Relief (blocks) | Highest surface far inland (base 72) | Status |
+|---|---|---|---|
+| -1 | 120 | 192: the highest mountains | open, starting value, subject to calibration |
+| -0.78 | 64 | 136: the top of the smaller mountains (116 to 136) | open, starting value, subject to calibration |
+| -0.375 | 44 | 116: the highest land outside the mountains | open, starting value, subject to calibration |
+| -0.2225 | 24 | 96: hills | open, starting value, subject to calibration |
+| 0.05 | 12 | 84: low hills | open, starting value, subject to calibration |
+| 0.45 | 4 | 76: gently rolling land | open, starting value, subject to calibration |
+| 1 | 2 | 74: flat land | open, starting value, subject to calibration |
+
+Peak share, from peaks and valleys: 0 where PV is -0.2 or less, rising in a straight line to 1 at PV 1 (peak share = (PV + 0.2) / 1.2). So valleys and low land are flat at their base height, and the full relief is reached only on the peaks. Status: open, starting value, subject to calibration.
+
+What this gives, with the biomes of [Biomes: terrain parameters](BIOMES.md). Status: open, starting value, subject to calibration.
+
+| Land | Surface levels | Status |
+|---|---|---|
+| Deep sea floor (C -1 to -0.455) | 24 to 40 | open, starting value, subject to calibration |
+| Sea floor (C -0.455 to -0.19) | 40 to 60 | open, starting value, subject to calibration |
+| Coast (C -0.19 to -0.11) | 60 to 64 where the land is flat, rising out of the water at about C -0.15; higher where low erosion and peaks raise it | open, starting value, subject to calibration |
+| Inland base height (C -0.11 to 1) | 64 to 72 | open, starting value, subject to calibration |
+| Plains, forest, conifer forest and flat desert | 64 to 116; mostly 64 to 84 | open, starting value, subject to calibration |
+| Smaller mountains (E1, peaks) | up to 116 to 136 | open, starting value, subject to calibration |
+| Highest mountains (E0, peaks, far inland) | up to 192 | open, starting value, subject to calibration |
+| Mountains' snow line | about 120 ([Biomes: climate and snow](BIOMES.md)) | open, starting value, subject to calibration |
+
+- Land never rises above level 192 (World height), so 63 levels stay free above the highest mountain. Status: open, starting value, subject to calibration.
+- Shore: in the coast band (C -0.19 to -0.11), a column whose surface lies at level 64 or lower has sand on top, under water and above it alike: this is the sandy shore. Status: open, starting value, subject to calibration.
+- A column whose surface lies below sea level is filled with water up to level 62. Status: operator (Land shape, World height).
+
+## Rivers
+
+Rivers are cut where the land forms valleys (Land shape). Starting values for the first terrain generator; the operator calibrates them later. Every value in this section has the status: open, starting value, subject to calibration.
+
+| Value | Starting value | Status |
+|---|---|---|
+| Where a river is cut | PV below -0.85 (the valleys band), that is \|W\| below 0.05, wherever C is -0.19 or more, so rivers run through the coast to the sea | open, starting value, subject to calibration |
+| River bed | level 58, so the water is 4 blocks deep at sea level 62 | open, starting value, subject to calibration |
+| Bed width | the inner half of the valley band, PV below -0.925: the bed lies flat at level 58 | open, starting value, subject to calibration |
+| Banks | the outer half, PV -0.925 to -0.85: the surface rises in a straight line from level 58 to the height the land would have without the river | open, starting value, subject to calibration |
+| Width of water | about 8 to 16 blocks with the weirdness scale of 1024 blocks (Noise scales); about 16 to 32 blocks from the top of one bank to the other | open, starting value, subject to calibration |
+
+- A river only ever lowers the land; where the land already lies below level 58, it is left as it is. Status: open, starting value, subject to calibration.
+- The width in blocks is an estimate: it depends on how fast the weirdness value changes across the land, which the noise scale sets. Status: open, starting value, subject to calibration.
+- Whether a river's water belongs to the biome around it is open ([Biomes: open questions](BIOMES.md)).
+
+## Noise scales
+
+How many blocks one cycle of each noise value spans: the distance over which the value goes from low to high and back. A larger scale gives larger regions. The spec does not fix these; they are proposals, chosen so that biomes are about the size the reference game had before version 1.18 ([Biomes: biome placement](BIOMES.md)). Every value in this section has the status: open, starting value, subject to calibration.
+
+| Noise value | Blocks per cycle | Effect | Status |
+|---|---|---|---|
+| Continentalness | 2048 | seas and continents some 1000 blocks across | open, starting value, subject to calibration |
+| Erosion | 1024 | mountain ranges and flat land a few hundred blocks across | open, starting value, subject to calibration |
+| Weirdness | 1024 | peaks some 500 blocks apart; about one river every 500 blocks | open, starting value, subject to calibration |
+| Temperature | 2048 | climate zones; a temperature band some 200 to 500 blocks across | open, starting value, subject to calibration |
+| Humidity | 1024 | dry and wet land; plains and forest change more often than warm and cold | open, starting value, subject to calibration |
+
+- Each noise value comes from its own seed, derived from the world seed, so generation depends only on the world seed (`specification/WORLD.md`, Seeds and generation). Status: open, starting value, subject to calibration.
+- How many layers of finer detail each noise value has, and how strong they are: open.
 
 ## Reference heights
 
