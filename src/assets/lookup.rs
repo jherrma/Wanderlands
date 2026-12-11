@@ -216,7 +216,10 @@ const SAMPLE_CHARACTERS: usize = 95;
 /// least one of them has ink. The sample is the printable ASCII characters
 /// the face maps, or, for a face of another script that maps none of them,
 /// the first `SAMPLE_CHARACTERS` characters it maps that are neither control
-/// nor white space characters.
+/// nor white space characters and have an advance width above zero (the
+/// combining marks and format characters of many scripts have none by
+/// design). A face whose advance widths are all zero has no sample and is
+/// damaged.
 fn draws_text(bytes: &[u8], index: usize) -> bool {
     let Some(face) = FontRef::from_index(bytes, index) else {
         return false;
@@ -247,7 +250,7 @@ fn draws_text(bytes: &[u8], index: usize) -> bool {
         ('\0'..=char::MAX)
             .filter(|ch| !ch.is_control() && !ch.is_whitespace())
             .map(|ch| charmap.map(ch))
-            .filter(|glyph| *glyph != 0)
+            .filter(|glyph| *glyph != 0 && metrics.advance_width(*glyph) > 0.0)
             .take(SAMPLE_CHARACTERS)
             .collect()
     } else {
@@ -762,6 +765,16 @@ mod tests {
     /// 12 subtable here (it prefers it to the format 4 ones), so the new
     /// table is that one alone, written over the start of the old table.
     fn latin_letters_as_greek(damage: impl FnOnce(&mut [u8])) -> &'static [u8] {
+        latin_letters_as_greek_after(&[], damage)
+    }
+
+    /// `latin_letters_as_greek` with one more group in the character map for
+    /// each `(first character, last character, first glyph)` of `before`,
+    /// which must be sorted and lie below U+0391.
+    fn latin_letters_as_greek_after(
+        before: &[[u32; 3]],
+        damage: impl FnOnce(&mut [u8]),
+    ) -> &'static [u8] {
         let latin = built_in(LATIN);
         let first_glyph = FontRef::from_index(latin, 0).map(|face| face.charmap().map('A'));
         assert!(
@@ -778,10 +791,12 @@ mod tests {
         table.extend(12u32.to_be_bytes()); // the subtable follows the record
         table.extend(12u16.to_be_bytes()); // format 12
         table.extend(0u16.to_be_bytes());
-        table.extend((16u32 + 12).to_be_bytes()); // subtable length
+        let groups = before.len() as u32 + 1;
+        table.extend((16 + 12 * groups).to_be_bytes()); // subtable length
         table.extend(0u32.to_be_bytes()); // language
-        table.extend(1u32.to_be_bytes()); // one group
-        for field in [GREEK_ALPHA, GREEK_ALPHA + LETTERS - 1, first_glyph] {
+        table.extend(groups.to_be_bytes());
+        let greek = [GREEK_ALPHA, GREEK_ALPHA + LETTERS - 1, first_glyph];
+        for field in before.iter().chain([&greek]).flatten() {
             table.extend(field.to_be_bytes());
         }
         latin_with_damaged_table(b"cmap", |font, record, end| {
@@ -818,6 +833,27 @@ mod tests {
         let (font, problems) = font_from_a_pack_holding(greek);
         assert_eq!(problems, Vec::new(), "no warning calls the font damaged");
         assert_eq!(font_bytes(&font), Some(greek.to_vec()));
+    }
+
+    #[test]
+    fn a_font_of_another_script_with_zero_advance_marks_before_its_letters_is_accepted() {
+        // Combining marks have no advance width by design and come before the
+        // letters in code point order (U+0300 before the Greek letters, the
+        // Hebrew points before the Hebrew letters). The test font maps U+0300
+        // to the zero-advance glyph the built-in font has for U+3099.
+        let mark = FontRef::from_index(built_in(LATIN), 0).map(|face| {
+            let glyph = face.charmap().map('\u{3099}');
+            (glyph, face.glyph_metrics(&[]).advance_width(glyph))
+        });
+        assert!(
+            matches!(mark, Some((glyph, advance)) if glyph != 0 && advance == 0.0),
+            "the built-in font has a zero-advance glyph for U+3099, got {mark:?}"
+        );
+        let mark = u32::from(mark.map_or(0, |(glyph, _)| glyph));
+        let font = latin_letters_as_greek_after(&[[0x0300, 0x0300, mark]], |_| {});
+        let (accepted, problems) = font_from_a_pack_holding(font);
+        assert_eq!(problems, Vec::new(), "no warning calls the font damaged");
+        assert_eq!(font_bytes(&accepted), Some(font.to_vec()));
     }
 
     #[test]
