@@ -139,8 +139,20 @@ fn forget_progress(mut progress: ResMut<BreakProgress>) {
     *progress = BreakProgress::default();
 }
 
-fn spawn_player<G: Ground>(mut commands: Commands, shown: Res<G>) {
-    let body = Body::at(shown.start_feet(), 0.0);
+/// Where the player enters the world when it is not the ground's start: the
+/// body a saved world puts the player back in (`specification/WORLD.md`,
+/// Saves). It is used once, when the player enters.
+#[derive(Resource, Debug, Clone, Copy, PartialEq)]
+pub struct EnterAt(pub Body);
+
+fn spawn_player<G: Ground>(mut commands: Commands, shown: Res<G>, enter_at: Option<Res<EnterAt>>) {
+    let body = match enter_at {
+        Some(at) => {
+            commands.remove_resource::<EnterAt>();
+            at.0
+        }
+        None => Body::at(shown.start_feet(), 0.0),
+    };
     commands.spawn((
         DespawnOnExit(AppState::InGame),
         Camera3d::default(),

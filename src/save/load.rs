@@ -4,10 +4,11 @@
 //!
 //! A save is opened in two steps. [`open_saved_world`] reads the world's
 //! file and checks its container, index and metadata; the result,
-//! [`OpeningWorld`], tells whether the save's format gives a notice and what
-//! was found damaged. [`OpeningWorld::enter`] then puts the world into the
-//! game. Each chunk of the save is read and checked when it is made, or when
-//! the world is saved again, whichever comes first.
+//! [`OpeningWorld`], gives the notice when the save's format is newer than
+//! the game's, and what was found damaged. [`OpeningWorld::enter`] then puts
+//! the world into the game: the player where the save says, and the chunk
+//! the player was in first. Each other chunk of the save is read and checked
+//! when it is made, or when the world is saved again, whichever comes first.
 //!
 //! [`ChunkStore`] keeps what the made world does not hold: the chunks of the
 //! save not read yet, the changed chunks that were unloaded, and, for every
@@ -22,6 +23,8 @@ use std::io::{self, Cursor};
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
+use crate::player::EnterAt;
+use crate::player::movement::Body;
 use crate::storage::{DataFolder, WorldId};
 use crate::world::block_world::{CHUNK_WIDTH, HIGHEST_LEVEL, LOWEST_LEVEL};
 use crate::world::streaming::MadeWorld;
@@ -314,8 +317,9 @@ impl OpeningWorld {
         &self.metadata
     }
 
-    /// The notice of features that are not available in this save, when its
-    /// `save_format` differs from the game's; `None` when it is the same,
+    /// The notice the player is asked about before the world opens, when its
+    /// `save_format` is newer than the game's: the world opens only if the
+    /// player answers yes. `None` when the format is the same or older,
     /// whatever game version last wrote the save.
     pub fn notice(&self) -> Option<&FormatNotice> {
         self.notice.as_ref()
@@ -327,9 +331,22 @@ impl OpeningWorld {
     }
 
     /// Puts the world into the game and starts play in it: its name, seed,
-    /// time of day, difficulty and game mode, and its chunks, each read as
-    /// it is made.
-    pub fn enter(self, world: &mut World) {
+    /// time of day, difficulty and game mode, the player where the save
+    /// says, and its chunks. The chunk the player was in is loaded first,
+    /// before play starts; every other chunk is read as it is made.
+    pub fn enter(mut self, world: &mut World) {
+        let settings = &self.metadata.settings;
+        let player_chunk = settings.player_chunk;
+        self.world.make_chunk(player_chunk);
+        self.store.restore(&mut self.world, player_chunk);
+        if let Some(place) = settings.player {
+            world.insert_resource(EnterAt(Body {
+                feet: place.feet,
+                vertical_speed: 0.0,
+                yaw: place.yaw,
+                pitch: place.pitch,
+            }));
+        }
         world.insert_resource(self.open);
         world.insert_resource(self.metadata.settings.game_mode);
         world.insert_resource(self.world);
@@ -581,6 +598,7 @@ mod tests {
             difficulty: Difficulty::Easy,
             game_mode: GameMode::Survival,
             player_chunk: IVec2::ZERO,
+            player: None,
         };
         let mut bytes = Vec::new();
         assert!(write_world(&mut bytes, &settings, chunks).is_ok());
@@ -679,6 +697,7 @@ mod tests {
                 difficulty: Difficulty::Easy,
                 game_mode: GameMode::Survival,
                 player_chunk: IVec2::ZERO,
+                player: None,
             },
             last_saved_with: Version::new(0, 0, 1),
             save_format: SAVE_FORMAT,
@@ -716,25 +735,24 @@ mod tests {
                 difficulty: Difficulty::Easy,
                 game_mode: GameMode::Survival,
                 player_chunk: IVec2::ZERO,
+                player: None,
             },
             last_saved_with,
             save_format,
         }
     }
 
-    // Acceptance: opening a save of another save_format gives the notice;
-    // another last_saved_with alone gives none.
+    // Acceptance, with the operator decision on #34: opening a save of a
+    // newer save_format gives the notice; another last_saved_with alone
+    // gives none.
     #[test]
-    fn opening_a_save_of_another_format_gives_the_notice() {
+    fn opening_a_save_of_a_newer_format_gives_the_notice() {
         let (folder, _scratch) = scratch();
         let id = test_id();
-        write_metadata_only(
-            &folder,
-            id,
-            &with_versions(game_version(), Version::new(0, 1, 0)),
-        );
+        let newer = Version::new(SAVE_FORMAT.major + 1, 0, 0);
+        write_metadata_only(&folder, id, &with_versions(game_version(), newer));
         let notice = opening(&folder, Some(id)).notice().cloned();
-        assert_eq!(notice.map(|n| n.save_format), Some(Version::new(0, 1, 0)));
+        assert_eq!(notice.map(|n| n.save_format), Some(newer));
 
         write_metadata_only(
             &folder,
@@ -746,6 +764,21 @@ mod tests {
             None,
             "another game version alone gives no notice"
         );
+    }
+
+    // Operator decision on #34: a save of an older save_format opens without
+    // a notice (specification/WORLD.md: a newer game always opens a save of
+    // an older version without asking).
+    #[test]
+    fn opening_a_save_of_an_older_format_gives_no_notice() {
+        let (folder, _scratch) = scratch();
+        let id = test_id();
+        write_metadata_only(
+            &folder,
+            id,
+            &with_versions(game_version(), Version::new(0, 1, 0)),
+        );
+        assert_eq!(opening(&folder, Some(id)).notice(), None);
     }
 
     /// Where an entry's stored bytes lie in a file.
@@ -807,6 +840,118 @@ mod tests {
             block(&app, IVec3::new(0, LOWEST_LEVEL, 0)).as_deref(),
             Some("wanderlands:bedrock"),
             "a placeholder fills the damaged part, never a hole"
+        );
+    }
+
+    /// A test ground with nothing in it, whose start is the middle of chunk
+    /// (0, 0), far from where the tests put the player.
+    #[derive(Resource, Default)]
+    struct StartGround;
+
+    impl crate::player::ground::Ground for StartGround {
+        fn is_solid(&self, _pos: IVec3) -> bool {
+            false
+        }
+
+        fn start_feet(&self) -> Vec3 {
+            middle_of(IVec2::ZERO)
+        }
+    }
+
+    /// A test app with saving, chunk streaming and the player, who enters
+    /// the world as the game puts them in. No game time passes, so the
+    /// player does not fall.
+    fn app_with_player(folder: &DataFolder) -> App {
+        use bevy::input::mouse::AccumulatedMouseMotion;
+        use bevy::time::TimeUpdateStrategy;
+        use bevy::window::PrimaryWindow;
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(
+                std::time::Duration::ZERO,
+            ))
+            .init_resource::<AccumulatedMouseMotion>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_state::<AppState>()
+            .init_resource::<StartGround>()
+            .insert_resource(folder.clone())
+            .insert_resource(DistanceSettings {
+                simulation: ChunkDistance::Chunks9,
+                view: ChunkDistance::Chunks9,
+            })
+            .add_plugins((
+                crate::player::PlayerPlugin,
+                crate::player::GroundPlugin::<StartGround>::default(),
+                ChunkStreamingPlugin,
+                SavePlugin,
+            ));
+        app.world_mut().spawn((Window::default(), PrimaryWindow));
+        app.update();
+        app
+    }
+
+    fn the_body(app: &mut App) -> Vec<Body> {
+        let mut bodies = app.world_mut().query::<&Body>();
+        bodies.iter(app.world()).copied().collect()
+    }
+
+    // Operator decision on #34 (specification/WORLD.md, Saves: saved worlds
+    // load back with the player): the player stands where the save says,
+    // looking the way they looked, not at the start of the test world.
+    #[test]
+    fn a_saved_world_reopens_with_the_player_where_they_were() {
+        let (folder, _scratch) = scratch();
+        let mut app = app_with_player(&folder);
+        app.insert_resource(MadeWorld::new(WorldSeed::chosen(SEED)));
+        set_state(&mut app, AppState::InGame);
+        let there = IVec2::new(7, -5);
+        let place = Body {
+            feet: middle_of(there) + Vec3::new(0.25, 0.5, -0.75),
+            vertical_speed: 0.0,
+            yaw: 1.25,
+            pitch: -0.5,
+        };
+        {
+            let mut bodies = app.world_mut().query::<&mut Body>();
+            for mut body in bodies.iter_mut(app.world_mut()) {
+                *body = place;
+            }
+        }
+        app.update();
+        save(&mut app);
+
+        leave_and_reopen(&mut app, &folder);
+        let bodies = the_body(&mut app);
+        assert_eq!(bodies.len(), 1, "one player");
+        assert_eq!(bodies[0].feet, place.feet, "where the save says");
+        assert_eq!((bodies[0].yaw, bodies[0].pitch), (place.yaw, place.pitch));
+    }
+
+    // specification/WORLD.md, Saves: when the player opens a save, the chunk
+    // the player was in loads first: it is in the world, as the save holds
+    // it, before any other chunk is made.
+    #[test]
+    fn the_players_chunk_loads_first() {
+        let (folder, _scratch) = scratch();
+        let id = test_id();
+        let here = IVec2::ZERO;
+        let other = IVec2::new(1, 0);
+        write_save(&folder, id, &[sample_chunk(other), sample_chunk(here)]);
+        let mut world = World::new();
+        opening(&folder, Some(id)).enter(&mut world);
+        let made = world
+            .get_resource::<MadeWorld>()
+            .map(|w| w.made_chunks().clone())
+            .unwrap_or_default();
+        assert_eq!(made, HashSet::from([here]), "only the player's chunk");
+        let corner = corner(here);
+        assert_eq!(
+            world
+                .get_resource::<MadeWorld>()
+                .and_then(|w| w.block_id(IVec3::new(corner.x + 15, 64, corner.y + 15))),
+            Some(STONE),
+            "as the save holds it"
         );
     }
 
