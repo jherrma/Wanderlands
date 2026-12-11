@@ -39,7 +39,7 @@ Values carry a status word. The full legend, and the separate legend of the reci
 | [CROPS.md](CROPS.md) | How do crops grow, and what do they give, with the reference game's crop numbers for comparison? |
 | [FISHING.md](FISHING.md) | When does a fish bite, and how long is there to catch it? |
 | [CONTROLLER.md](CONTROLLER.md) | What numbers does the game controller use? |
-| [SAVING.md](SAVING.md) | How often does the game save, and which versions does a save record? |
+| [SAVING.md](SAVING.md) | How often does the game save, which versions does a save record, what is the save file, and where are saves kept on each platform? |
 | [MISC.md](MISC.md) | Small definitions: stacking, the hotbar, picking up, items on the ground, trees, world names, sleeping, the main menu's time of day. |
 
 ## Dictionary
@@ -98,6 +98,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Crops: reference values (heading) | [CROPS.md](CROPS.md) | The reference game's growth stages, light, harvests, bonemeal and food values for potato, carrot and wheat. |
 | Damage from hits | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Hit damage: the hand 1; swords by material (wood and gold 4, stone and copper 5, iron 6, diamond 7); axe, pickaxe, shovel and hoe by material; open: other items and the scissors. |
 | Damage formula (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | (base damage + effects) × critical + sharpness; critical 1.5; effect values open. |
+| Data folder, debug data folder (`dev-data/`) | [SAVING.md](SAVING.md) | Where saves and packs are kept per platform and build (Save locations). |
 | Dawn, noon, dusk, night | [MISC.md](MISC.md), [LIGHT.md](LIGHT.md) | Clock times of the main menu's example world; sunrise, noon, sunset and midnight in ticks. |
 | Day length | [LIGHT.md](LIGHT.md) | A full day lasts 24,000 ticks (1,200 seconds). |
 | Despawning, fading | [CREATURES.md](CREATURES.md), [MISC.md](MISC.md) | When hostile creatures vanish or fade; when items and arrows on the ground disappear. |
@@ -168,6 +169,8 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Recipes: grids (heading) | [RECIPES.md](RECIPES.md) | Inventory and workbench grid sizes and placement rules; grid items with no room are dropped. |
 | Recipes: grids and counts (heading) | [RECIPES.md](RECIPES.md) | Table of every crafting recipe, tool materials. |
 | Recipes: planks (heading) | [RECIPES.md](RECIPES.md) | Planks from logs. |
+| Save file (heading) | [SAVING.md](SAVING.md) | One `.wlworld` file per save, entries compressed one by one with an index; metadata first, the player's chunk second; integrity checks and recovery. |
+| Save locations (heading) | [SAVING.md](SAVING.md) | The data folder per platform (Linux: `$XDG_DATA_HOME/wanderlands`, else `~/.local/share/wanderlands`; macOS and Windows open), the debug builds' folder in the checkout (recommended `dev-data/`), the web build (open); subfolders, the override and an unwritable folder (open). |
 | Save versions (heading) | [SAVING.md](SAVING.md) | Every save records `last_saved_with` and `save_format`; how far back a newer game opens older formats is open. |
 | Saving (heading) | [SAVING.md](SAVING.md) | Auto-save interval. |
 | Reference heights (heading) | [WORLD.md](WORLD.md) | The level rule (this world's level is the reference game's plus 64), the reference height limits that do not apply, bedrock layers and deep lava. |
