@@ -29,6 +29,8 @@ How the world decides which biome a place gets (`specification/BIOMES.md`, How b
 
 ## Biome list
 
+- Biome size: the reference game's default biome size before version 1.18. Large biomes are not used. Status: operator (the sizes themselves are not on the wiki in blocks).
+
 The reference game has 56 kinds of surface-world biome, grouped into categories [B]. The table lists those the research gave values for. Temperature and downfall are the reference game's climate numbers for each biome; a higher temperature is warmer and a higher downfall is wetter. Where the two editions of the reference game differ, both values are given and the row is open.
 
 The labels in the first column describe the biome for this file only. They are not player-visible names; biome names are chosen in `FEATURE-NAMES.md` (`specification/BIOMES.md`, Names and data).
