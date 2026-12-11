@@ -15,6 +15,7 @@ use bevy::{
     window::WindowCloseRequested,
 };
 
+use super::submenu::BACK_KEY;
 use crate::app_state::{AppState, WINDOW_TITLE};
 
 use crate::text::font::interface_text;
@@ -51,7 +52,7 @@ const FADE_CLEAR: Color = Color::srgba(0.0, 0.0, 0.0, 0.0);
 /// The quiet colour of the description and of the version number.
 const QUIET_TEXT: Color = Color::srgb(0.82, 0.82, 0.82);
 /// The panel of the quit confirmation, and the dimming around it.
-pub(super) const DIALOG_PANEL: Color = Color::srgb(0.1, 0.1, 0.12);
+const DIALOG_PANEL: Color = Color::srgb(0.1, 0.1, 0.12);
 const DIALOG_DIM: Color = Color::srgba(0.0, 0.0, 0.0, 0.5);
 
 /// What a main menu button does when the player activates it.
@@ -133,6 +134,17 @@ impl MenuSelection {
     }
 }
 
+/// Which screen of the main menu is open: the column itself, or a submenu
+/// on top of it. The example world runs on behind every one of them until
+/// play starts (`specification/MENUS.md`, Submenus).
+#[derive(SubStates, Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[source(AppState = AppState::MainMenu)]
+pub enum MenuScreen {
+    #[default]
+    Column,
+    WorldList,
+}
+
 /// The root of the quit confirmation.
 #[derive(Component)]
 struct QuitDialog;
@@ -149,14 +161,15 @@ pub struct MainMenuPlugin;
 
 impl Plugin for MainMenuPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<MenuSelection>()
+        app.add_sub_state::<MenuScreen>()
+            .init_resource::<MenuSelection>()
             .add_message::<WindowCloseRequested>()
             .add_systems(OnEnter(AppState::MainMenu), spawn_main_menu)
             .add_systems(
                 Update,
                 (select_hovered, navigate_with_keys, show_button_state)
                     .chain()
-                    .run_if(in_state(AppState::MainMenu)),
+                    .run_if(in_state(MenuScreen::Column)),
             )
             .add_systems(Update, ask_before_closing)
             .add_observer(on_menu_action);
@@ -318,7 +331,7 @@ fn select_hovered(
 }
 
 /// The arrow keys and Tab move the selection; Enter and Space press the
-/// selected button; Escape closes the quit confirmation.
+/// selected button; the back key closes the quit confirmation.
 fn navigate_with_keys(
     mut commands: Commands,
     keys: Res<ButtonInput<KeyCode>>,
@@ -337,7 +350,7 @@ fn navigate_with_keys(
     {
         *selection = selection.moved(-1);
     }
-    if keys.just_pressed(KeyCode::Escape) && selection.layer == MenuLayer::QuitDialog {
+    if keys.just_pressed(BACK_KEY) && selection.layer == MenuLayer::QuitDialog {
         close_quit_dialog(&mut commands, &mut selection, &dialogs);
         return;
     }
@@ -389,6 +402,7 @@ fn ask_before_closing(
     mut commands: Commands,
     mut requests: MessageReader<WindowCloseRequested>,
     state: Res<State<AppState>>,
+    next_screen: Option<ResMut<NextState<MenuScreen>>>,
     mut selection: ResMut<MenuSelection>,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -396,19 +410,29 @@ fn ask_before_closing(
         return;
     }
     match state.get() {
-        AppState::MainMenu => open_quit_dialog(&mut commands, &mut selection),
+        // From a submenu, back to the column first, so the confirmation
+        // is not hidden under the submenu's solid background.
+        AppState::MainMenu => {
+            if let Some(mut next_screen) = next_screen {
+                next_screen.set(MenuScreen::Column);
+            }
+            open_quit_dialog(&mut commands, &mut selection);
+        }
         AppState::InGame => {
             exit.write(AppExit::Success);
         }
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn on_menu_action(
     activate: On<Activate>,
     mut commands: Commands,
     actions: Query<&MenuAction>,
     dialogs: Query<Entity, With<QuitDialog>>,
     mut selection: ResMut<MenuSelection>,
+    screen: Option<Res<State<MenuScreen>>>,
+    mut next_screen: ResMut<NextState<MenuScreen>>,
     mut next_state: ResMut<NextState<AppState>>,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -419,14 +443,19 @@ fn on_menu_action(
     if action.layer() != selection.layer {
         return;
     }
+    // Nor can a button of the column under a submenu.
+    if action.layer() == MenuLayer::Main
+        && screen.is_some_and(|screen| *screen.get() != MenuScreen::Column)
+    {
+        return;
+    }
     selection.action = *action;
     match action {
         // Until saved worlds exist there is never a last played world, so
         // the column offers New world (issue #81). Until the new world screen
         // exists (issue #72), New world opens the test world.
         MenuAction::NewWorld => next_state.set(AppState::InGame),
-        // The world list is not written yet (issue #71).
-        MenuAction::SavedWorlds => info!("the world list is not written yet"),
+        MenuAction::SavedWorlds => next_screen.set(MenuScreen::WorldList),
         MenuAction::Quit => open_quit_dialog(&mut commands, &mut selection),
         MenuAction::ConfirmQuit => {
             exit.write(AppExit::Success);
@@ -810,5 +839,70 @@ mod tests {
         app.update();
         assert!(!quits(&app), "the game does not close at once");
         assert!(dialog_open(&mut app), "a confirmation is shown");
+    }
+
+    /// Opens a screen of the main menu, as its button does.
+    fn open_screen(app: &mut App, screen: MenuScreen) {
+        app.world_mut()
+            .resource_mut::<NextState<MenuScreen>>()
+            .set(screen);
+        app.update();
+    }
+
+    fn screen(app: &App) -> Option<MenuScreen> {
+        app.world()
+            .get_resource::<State<MenuScreen>>()
+            .map(|screen| *screen.get())
+    }
+
+    #[test]
+    fn the_main_menu_opens_on_its_column() {
+        let app = menu_app();
+        assert_eq!(screen(&app), Some(MenuScreen::Column));
+    }
+
+    #[test]
+    fn the_keys_do_not_move_the_column_selection_while_a_submenu_is_open() {
+        // The submenu covers the column (`specification/MENUS.md`,
+        // Submenus); the keys belong to the submenu.
+        let mut app = menu_app();
+        open_screen(&mut app, MenuScreen::WorldList);
+        let before = selected(&app);
+        tap(&mut app, KeyCode::ArrowDown);
+        assert_eq!(selected(&app), before);
+    }
+
+    #[test]
+    fn enter_does_not_press_a_column_button_while_a_submenu_is_open() {
+        let mut app = menu_app();
+        open_screen(&mut app, MenuScreen::WorldList);
+        tap(&mut app, KeyCode::Enter);
+        assert_eq!(state(&app), AppState::MainMenu, "New world was not pressed");
+    }
+
+    #[test]
+    fn the_column_buttons_cannot_be_pressed_while_a_submenu_is_open() {
+        let mut app = menu_app();
+        open_screen(&mut app, MenuScreen::WorldList);
+        activate(&mut app, MenuAction::NewWorld);
+        assert_eq!(state(&app), AppState::MainMenu);
+    }
+
+    #[test]
+    fn closing_the_window_in_a_submenu_goes_back_and_asks_for_confirmation() {
+        let mut app = menu_app();
+        open_screen(&mut app, MenuScreen::WorldList);
+        let window = app.world_mut().spawn_empty().id();
+        app.world_mut()
+            .write_message(WindowCloseRequested { window });
+        app.update();
+        app.update();
+        assert!(!quits(&app), "the game does not close at once");
+        assert!(dialog_open(&mut app), "a confirmation is shown");
+        assert_eq!(
+            screen(&app),
+            Some(MenuScreen::Column),
+            "the confirmation is not hidden under the submenu"
+        );
     }
 }
