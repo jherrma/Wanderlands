@@ -24,14 +24,15 @@ pub enum PauseState {
 }
 
 /// True while the player is in a world and the in-game menu is closed: the
-/// time in which the player's input moves, turns and acts in the world. An
-/// app that has no [`PauseState`] never pauses.
+/// time in which the world moves on and the player's input moves, turns and
+/// acts in it. While the menu is open the world is paused. An app that has
+/// no [`PauseState`] never pauses.
 pub fn playing(app: Option<Res<State<AppState>>>, pause: Option<Res<State<PauseState>>>) -> bool {
     app.is_some_and(|app| *app.get() == AppState::InGame) && !is_paused(pause.as_deref())
 }
 
 /// True while the in-game menu is open.
-pub fn is_paused(pause: Option<&State<PauseState>>) -> bool {
+fn is_paused(pause: Option<&State<PauseState>>) -> bool {
     pause.is_some_and(|pause| *pause.get() == PauseState::Paused)
 }
 

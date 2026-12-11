@@ -19,14 +19,14 @@ use std::marker::PhantomData;
 use bevy::app::PluginGroupBuilder;
 use bevy::prelude::*;
 
-use crate::app_state::{AppState, PauseState, is_paused, playing};
+use crate::app_state::{AppState, PauseState, playing};
 use crate::modes::GameMode;
 use crate::tick::TICKS_PER_SECOND;
 use breaking::{BlockBroken, BreakProgress, InHand};
 use cursor::{hold_cursor, hold_cursor_again, release_cursor};
 use ground::{BlockEditor, Ground};
 use input::move_input;
-use movement::{Body, MoveInput, tick};
+use movement::{Body, tick};
 use view::{MouseCounts, PointerHeld, PreviousFeet, camera_transform, look_around, place_camera};
 
 /// The player's plugins for this build: [`PlayerPlugin`], on the web the
@@ -95,7 +95,9 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
         app.add_systems(OnEnter(AppState::InGame), spawn_player::<G>)
             .add_systems(
                 FixedUpdate,
-                move_player::<G>.run_if(in_state(AppState::InGame)),
+                // The world, the player's body included, is paused while the
+                // in-game menu is open.
+                move_player::<G>.run_if(playing),
             )
             .add_systems(
                 Update,
@@ -147,19 +149,12 @@ fn spawn_player<G: Ground>(mut commands: Commands, shown: Res<G>) {
     ));
 }
 
-/// While the in-game menu is open the keys do not move the player; the body
-/// still ticks, so it falls and stands as without input.
 fn move_player<G: Ground>(
     keys: Res<ButtonInput<KeyCode>>,
-    pause: Option<Res<State<PauseState>>>,
     shown: Res<G>,
     mut players: Query<(&mut Body, &mut PreviousFeet)>,
 ) {
-    let input = if is_paused(pause.as_deref()) {
-        MoveInput::default()
-    } else {
-        move_input(&keys)
-    };
+    let input = move_input(&keys);
     for (mut body, mut previous) in &mut players {
         previous.0 = body.feet;
         tick(&mut body, input, |pos| shown.collision(pos));
@@ -473,6 +468,46 @@ mod tests {
             (before.x, before.z),
             "W held behind the menu did not walk"
         );
+    }
+
+    /// Lifts the player `height` blocks into the air.
+    fn lift_player(app: &mut App, height: f32) {
+        let mut players = app
+            .world_mut()
+            .query_filtered::<(&mut Body, &mut PreviousFeet), With<Camera3d>>();
+        for (mut body, mut previous) in players.iter_mut(app.world_mut()) {
+            body.feet.y += height;
+            previous.0 = body.feet;
+        }
+    }
+
+    #[test]
+    fn the_player_does_not_fall_while_the_in_game_menu_is_open() {
+        // The operator's decision for this step of issue #32: the world is
+        // paused while the menu is open, the player's body included.
+        let mut app = app_in_the_world_that_can_pause();
+        lift_player(&mut app, 5.0);
+        set_pause(&mut app, PauseState::Paused);
+        let before = player_body(&mut app);
+        for _ in 0..10 {
+            app.update();
+        }
+        let after = player_body(&mut app);
+        assert_eq!(after.feet, before.feet, "the player hangs where they were");
+    }
+
+    #[test]
+    fn the_player_falls_on_after_the_in_game_menu_closes() {
+        let mut app = app_in_the_world_that_can_pause();
+        lift_player(&mut app, 5.0);
+        set_pause(&mut app, PauseState::Paused);
+        let before = player_body(&mut app).feet;
+        set_pause(&mut app, PauseState::Playing);
+        for _ in 0..10 {
+            app.update();
+        }
+        let after = player_body(&mut app).feet;
+        assert!(after.y < before.y, "the player falls again");
     }
 
     #[test]
