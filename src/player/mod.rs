@@ -293,6 +293,35 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_walking_players_camera_covers_the_walking_speed_in_the_game_time_that_passes() {
+        let mut app = app_in_the_world();
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyW);
+        // Let the walk start, so every tick below walks at full speed.
+        for _ in 0..5 {
+            app.update();
+        }
+        let from = player_camera(&mut app).translation;
+        let updates: u32 = 20;
+        for _ in 0..updates {
+            app.update();
+        }
+        let to = player_camera(&mut app).translation;
+        // The camera is drawn between the last two ticks (AGENTS.md, Game tick
+        // and movement), so over a stretch of game time it covers the walking
+        // speed of 4.317 blocks per second (game-mechanics/PLAYER.md, Player:
+        // movement) times that time. The time is what each update lets pass,
+        // so a game time that follows the real clock covers almost nothing.
+        let expected = 4.317 * UPDATE_STEP.as_secs_f32() * updates as f32;
+        let covered = (to - from).length();
+        assert!(
+            (covered - expected).abs() < 0.01,
+            "the camera covered {covered} blocks in {updates} updates, expected {expected}"
+        );
+    }
+
     fn player_body(app: &mut App) -> Body {
         let mut bodies = app.world_mut().query_filtered::<&Body, With<Camera3d>>();
         let found: Vec<_> = bodies.iter(app.world()).copied().collect();
