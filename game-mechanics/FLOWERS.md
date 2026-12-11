@@ -15,7 +15,7 @@ The MVP takes the reference game's small and tall flowers [F][TF]. Status: templ
 
 | Flower | Size | Biomes in the reference game [F][TF] | MVP biomes |
 |---|---|---|---|
-| Dandelion | small | plainss, flower forest, meadow | plains |
+| Dandelion | small | plains, flower forest, meadow | plains |
 | Poppy | small | plains, savanna, taiga, forests, meadow | plains |
 | Blue orchid | small | swamp, mangrove swamp | none (open) |
 | Allium | small | flower forest, meadow | none (open) |
@@ -32,7 +32,7 @@ The MVP takes the reference game's small and tall flowers [F][TF]. Status: templ
 | Rose bush | tall | forest, flower forest, birch forest, old-growth birch forest, dark forest | plains |
 | Peony | tall | forest, flower forest, birch forest, old-growth birch forest, dark forest | plains |
 
-Flowers grow only in the plains (`specification/BIOMES.md`). Status: operator. The "MVP biomes" column maps the reference plains and the reference forests onto the plains. The forest, the desert, the mountains, the ocean and beach and the snowy plains have no flowers.
+Flowers grow only in the plains (`specification/BIOMES.md`). Status: operator. The "MVP biomes" column maps the reference plains and the reference forests onto the plains. The forest, the desert, the ocean, the mountains and the conifer forest have no flowers.
 
 ## Ground
 
