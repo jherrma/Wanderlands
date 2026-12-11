@@ -87,3 +87,135 @@ impl Hardness {
 /// How long one wooden stairs item, fence, fence gate or workbench burns in
 /// the furnace, in ticks: 15 s (`game-mechanics/FURNACE.md`, Fuel).
 pub const WOODEN_BLOCK_BURN_TICKS: u32 = 300;
+
+/// How many crack stages a break shows, the same for every block kind and
+/// every breaker (`game-mechanics/BREAKING-TIMES.md`, Break progress:
+/// Stages).
+pub const BREAK_STAGES: u32 = 15;
+
+/// A breaking time in whole ticks, any remainder rounded up
+/// (`game-mechanics/BREAKING-TIMES.md`, Time).
+pub fn whole_ticks(time: Duration) -> u32 {
+    let ticks = time.as_nanos().div_ceil(TICK.as_nanos());
+    u32::try_from(ticks).unwrap_or(u32::MAX)
+}
+
+/// The crack stage, 1 to [`BREAK_STAGES`], shown on tick `tick` of a break
+/// that takes `breaking_ticks` ticks, counting the tick breaking starts as
+/// tick 0 (`game-mechanics/BREAKING-TIMES.md`, Break progress: Timing).
+/// `None` from the tick the block breaks on, and for a block that breaks at
+/// once: then no stage is seen.
+pub fn break_stage(tick: u32, breaking_ticks: u32) -> Option<u32> {
+    if tick >= breaking_ticks {
+        return None;
+    }
+    // Stage k has started when (k - 1) fifteenths of the breaking time,
+    // rounded up to a whole tick, is at most `tick`; rounding up a share
+    // keeps it at most `tick` exactly when the share itself is. So the stage
+    // seen is one more than the whole fifteenths of the time that have
+    // passed. In u64, so no product overflows.
+    let shares = u64::from(tick) * u64::from(BREAK_STAGES) / u64::from(breaking_ticks);
+    let stage = u32::try_from(shares).unwrap_or(u32::MAX).saturating_add(1);
+    Some(stage.min(BREAK_STAGES))
+}
+
+#[cfg(test)]
+mod tests {
+    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
+    use super::*;
+    #[cfg(target_arch = "wasm32")]
+    use wasm_bindgen_test::wasm_bindgen_test as test;
+
+    /// The rule of Break progress, Timing, as written: stage k starts at
+    /// (k - 1) fifteenths of the breaking time, rounded up to a whole tick,
+    /// and the highest stage started is the one seen. Nothing is seen from
+    /// the tick the block breaks on.
+    fn stage_by_the_rule(tick: u32, breaking_ticks: u32) -> Option<u32> {
+        if tick >= breaking_ticks {
+            return None;
+        }
+        (1..=BREAK_STAGES)
+            .filter(|k| ((k - 1) * breaking_ticks).div_ceil(BREAK_STAGES) <= tick)
+            .max()
+    }
+
+    #[test]
+    fn a_break_shows_15_stages() {
+        // game-mechanics/BREAKING-TIMES.md, Break progress: Stages.
+        assert_eq!(BREAK_STAGES, 15);
+    }
+
+    #[test]
+    fn a_break_of_15_ticks_shows_stage_k_from_tick_k_minus_1() {
+        // game-mechanics/BREAKING-TIMES.md, Break progress: Timing, the
+        // example of 0.75 seconds.
+        for k in 1..=15 {
+            assert_eq!(break_stage(k - 1, 15), Some(k), "tick {}", k - 1);
+        }
+        assert_eq!(break_stage(15, 15), None, "broken on tick 15");
+    }
+
+    #[test]
+    fn stage_1_shows_from_the_tick_breaking_starts() {
+        // Break progress: First crack. Every breaking time that is not at once.
+        for breaking_ticks in 1..=400 {
+            assert_eq!(
+                break_stage(0, breaking_ticks),
+                Some(1),
+                "{breaking_ticks} ticks"
+            );
+        }
+    }
+
+    #[test]
+    fn stage_15_is_the_last_look_of_a_break_of_15_ticks_or_more() {
+        for breaking_ticks in 15..=400 {
+            assert_eq!(
+                break_stage(breaking_ticks - 1, breaking_ticks),
+                Some(15),
+                "{breaking_ticks} ticks"
+            );
+        }
+    }
+
+    #[test]
+    fn a_block_that_breaks_at_once_shows_no_stage() {
+        // Break progress: Blocks that break at once.
+        assert_eq!(break_stage(0, 0), None);
+    }
+
+    #[test]
+    fn every_stage_follows_the_rule_of_equal_shares_rounded_up() {
+        // Differential check against the rule as written, for every tick of
+        // breaks up to 20 s, the obsidian times by hand (250 s) and with the
+        // diamond pickaxe (9.4 s) included.
+        for breaking_ticks in (0..=400).chain([188, 5000]) {
+            for tick in 0..=breaking_ticks + 1 {
+                assert_eq!(
+                    break_stage(tick, breaking_ticks),
+                    stage_by_the_rule(tick, breaking_ticks),
+                    "tick {tick} of {breaking_ticks}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_break_shorter_than_15_ticks_shows_the_highest_stage_started() {
+        // Break progress: Timing. Two ticks: stages 2 to 8 start on tick 1
+        // (1 to 7 fifteenths of 2 ticks, rounded up); stages 9 to 15 start
+        // on tick 2, the tick the block breaks, and are never seen.
+        assert_eq!(break_stage(0, 2), Some(1));
+        assert_eq!(break_stage(1, 2), Some(8));
+        assert_eq!(break_stage(2, 2), None);
+    }
+
+    #[test]
+    fn a_breaking_time_is_counted_in_whole_ticks_rounded_up() {
+        // game-mechanics/BREAKING-TIMES.md, Time.
+        assert_eq!(whole_ticks(Duration::from_millis(750)), 15);
+        assert_eq!(whole_ticks(Duration::from_millis(9400)), 188);
+        assert_eq!(whole_ticks(Duration::from_millis(751)), 16, "rounded up");
+        assert_eq!(whole_ticks(Duration::ZERO), 0);
+    }
+}

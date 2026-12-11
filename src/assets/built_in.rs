@@ -108,6 +108,66 @@ pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/textures/blocks/furnace_front_lit.png"),
     ),
     (
+        "wanderlands:env/crack_1",
+        include_bytes!("../../assets/textures/env/crack_1.png"),
+    ),
+    (
+        "wanderlands:env/crack_2",
+        include_bytes!("../../assets/textures/env/crack_2.png"),
+    ),
+    (
+        "wanderlands:env/crack_3",
+        include_bytes!("../../assets/textures/env/crack_3.png"),
+    ),
+    (
+        "wanderlands:env/crack_4",
+        include_bytes!("../../assets/textures/env/crack_4.png"),
+    ),
+    (
+        "wanderlands:env/crack_5",
+        include_bytes!("../../assets/textures/env/crack_5.png"),
+    ),
+    (
+        "wanderlands:env/crack_6",
+        include_bytes!("../../assets/textures/env/crack_6.png"),
+    ),
+    (
+        "wanderlands:env/crack_7",
+        include_bytes!("../../assets/textures/env/crack_7.png"),
+    ),
+    (
+        "wanderlands:env/crack_8",
+        include_bytes!("../../assets/textures/env/crack_8.png"),
+    ),
+    (
+        "wanderlands:env/crack_9",
+        include_bytes!("../../assets/textures/env/crack_9.png"),
+    ),
+    (
+        "wanderlands:env/crack_10",
+        include_bytes!("../../assets/textures/env/crack_10.png"),
+    ),
+    (
+        "wanderlands:env/crack_11",
+        include_bytes!("../../assets/textures/env/crack_11.png"),
+    ),
+    (
+        "wanderlands:env/crack_12",
+        include_bytes!("../../assets/textures/env/crack_12.png"),
+    ),
+    (
+        "wanderlands:env/crack_13",
+        include_bytes!("../../assets/textures/env/crack_13.png"),
+    ),
+    (
+        "wanderlands:env/crack_14",
+        include_bytes!("../../assets/textures/env/crack_14.png"),
+    ),
+    (
+        "wanderlands:env/crack_15",
+        include_bytes!("../../assets/textures/env/crack_15.png"),
+    ),
+    (
         "wanderlands:creature/placeholder_cube",
         include_bytes!("../../assets/textures/mobs/placeholder_cube/skin.png"),
     ),

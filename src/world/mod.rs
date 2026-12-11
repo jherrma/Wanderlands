@@ -19,6 +19,7 @@ use crate::creatures::creature;
 use crate::creatures::kinds::PLACEHOLDER_CUBE;
 use crate::hud::block_highlight::BlockHighlightPlugin;
 use crate::player::{BlockEditingPlugin, GroundPlugin};
+use crate::render::cracks::CracksPlugin;
 use crate::render::example_view::ExampleViewPlugin;
 use crate::render::flat_world::FlatWorldPlugin;
 use example::ExampleWorld;
@@ -32,8 +33,9 @@ use streaming::ChunkStreamingPlugin;
 const TEST_CREATURE_FROM_START: Vec3 = Vec3::new(0.0, 0.0, -3.0);
 
 /// The shown test world, and the systems of other areas that read it: the
-/// player stands in it and breaks and places its blocks, the highlight is
-/// drawn in it, its blocks are drawn and one placeholder creature stands on
+/// player stands in it and breaks and places its blocks, the highlight and
+/// the cracks of a break are drawn in it, its blocks are drawn and one
+/// placeholder creature stands on
 /// it. Beside it, the chunks of the generated world are made and unloaded
 /// around the player. Also the example world behind the main menu, which is
 /// only drawn and looked at.
@@ -48,6 +50,7 @@ impl Plugin for WorldPlugin {
                 ExampleViewPlugin::<ExampleWorld>::default(),
                 FlatWorldPlugin::<ShownWorld>::default(),
                 BlockHighlightPlugin::<ShownWorld>::default(),
+                CracksPlugin::<ShownWorld>::default(),
                 GroundPlugin::<ShownWorld>::default(),
                 BlockEditingPlugin::<ShownWorld>::default(),
                 ChunkStreamingPlugin,

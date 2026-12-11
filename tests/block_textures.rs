@@ -6,14 +6,16 @@
 use std::collections::HashSet;
 
 use wanderlands::assets::built_in::BuiltIn;
-use wanderlands::assets::lookup::AssetSource;
+use wanderlands::assets::lookup::{AssetLookup, AssetSource};
 use wanderlands::blocks::def::{BLOCKS, Face};
 use wanderlands::blocks::kinds::furnace::Furnace;
 use wanderlands::blocks::kinds::leaves::Leaves;
 use wanderlands::blocks::kinds::stairs::Stairs;
 use wanderlands::blocks::kinds::stone::STONE_BLOCKS;
 use wanderlands::blocks::kinds::wood::{WoodBlock, WoodKind};
+use wanderlands::blocks::times::BREAK_STAGES;
 use wanderlands::blocks::tree_type::TreeType;
+use wanderlands::render::cracks::crack_texture;
 
 /// Width and height from a PNG's header chunk.
 fn png_size(png: &[u8]) -> Option<(u32, u32)> {
@@ -111,5 +113,58 @@ fn the_planks_texture_of_wooden_stairs_is_a_built_in_asset() {
             BuiltIn.bytes(planks).is_some(),
             "{planks} is a built-in asset"
         );
+    }
+}
+
+#[test]
+fn every_crack_stage_is_a_16_by_16_built_in_texture() {
+    // game-mechanics/BREAKING-TIMES.md, Break progress: one picture per
+    // stage, drawn over a block face (ART-STYLE.md: 16 by 16 pixels).
+    for stage in 1..=BREAK_STAGES {
+        assert_16_by_16(&crack_texture(stage));
+    }
+}
+
+/// The pixels of a crack stage that are mostly covered, as the game decodes
+/// the texture (RGBA, 8 bits a channel), and the pixels left fully clear.
+fn crack_pixels(stage: u32) -> (HashSet<usize>, usize) {
+    let image = AssetLookup::default().texture(&crack_texture(stage));
+    let data = image.data.unwrap_or_default();
+    assert_eq!(
+        data.len(),
+        16 * 16 * 4,
+        "stage {stage} decodes to 16 by 16 RGBA"
+    );
+    let alpha: Vec<u8> = data.chunks(4).map(|pixel| pixel[3]).collect();
+    let crack = (0..alpha.len()).filter(|&i| alpha[i] >= 128).collect();
+    let clear = alpha.iter().filter(|&&a| a == 0).count();
+    (crack, clear)
+}
+
+#[test]
+fn the_crack_grows_from_stage_to_stage() {
+    // specification/BLOCKS.md, Breaking rules: steps that grow until the
+    // block breaks. Each stage keeps the crack of the stage before it.
+    let (mut before, _) = crack_pixels(1);
+    assert!(!before.is_empty(), "stage 1 shows a crack");
+    for stage in 2..=BREAK_STAGES {
+        let (crack, _) = crack_pixels(stage);
+        assert!(
+            before.is_subset(&crack),
+            "stage {stage} keeps the crack of stage {}",
+            stage - 1
+        );
+        assert!(crack.len() > before.len(), "stage {stage} grows");
+        before = crack;
+    }
+}
+
+#[test]
+fn every_crack_stage_leaves_most_of_the_face_showing() {
+    // The stages are drawn over the block's own face, so the picture is
+    // clear where there is no crack.
+    for stage in 1..=BREAK_STAGES {
+        let (_, clear) = crack_pixels(stage);
+        assert!(clear >= 16 * 16 / 2, "stage {stage}: {clear} clear pixels");
     }
 }
