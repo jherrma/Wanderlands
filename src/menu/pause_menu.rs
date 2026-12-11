@@ -2,9 +2,11 @@
 //! The in-game menu): Escape opens it during play, on a solid background.
 //!
 //! A first step towards it (issue #32): it offers only **Resume**, which
-//! closes it and returns to play, and **Exit**, which leaves the world and
-//! returns to the main menu. Exit does not save the world: saving is not
-//! written yet. Escape also closes the menu, as it closes every submenu.
+//! closes it and returns to play, and **Save and Exit**, which saves the
+//! world, leaves it and returns to the main menu. When the save fails, the
+//! world stays open, the red error text shows at the bottom of the menu, and
+//! the player can resume or try again. Escape also closes the menu, as it
+//! closes every submenu.
 //!
 //! While the menu is open the world is paused: it stays exactly as it was
 //! when the menu opened and goes on from there when the menu closes.
@@ -13,16 +15,19 @@ use bevy::{picking::hover::Hovered, prelude::*, ui::Pressed, ui_widgets::Activat
 
 use super::main_menu::{DIALOG_PANEL, button_colour, menu_button};
 use crate::app_state::{AppState, PauseState, playing};
+use crate::save::{Saved, WorldSaver};
 use crate::storage::DataFolder;
 use crate::text::font::interface_text;
 
 /// The label of the button that closes the menu and returns to play.
 pub const RESUME_LABEL: &str = "Resume";
-/// The label of the button that leaves the world for the main menu.
-pub const EXIT_LABEL: &str = "Exit";
+/// The label of the button that saves the world and leaves it for the main
+/// menu.
+pub const SAVE_AND_EXIT_LABEL: &str = "Save and Exit";
 
 /// The red error text at the bottom of the menu when the data folder cannot
-/// be written (`specification/MENUS.md`, The in-game menu).
+/// be written or a save failed (`specification/MENUS.md`, The in-game menu;
+/// `game-mechanics/SAVING.md`, When the data folder cannot be used).
 pub const CANNOT_SAVE_TEXT: &str = "The world cannot be saved: the data folder cannot be written.";
 /// The colour of an error text.
 pub const ERROR_RED: Color = Color::srgb(0.9, 0.15, 0.15);
@@ -35,11 +40,11 @@ pub struct CannotSaveText;
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PauseAction {
     Resume,
-    Exit,
+    SaveAndExit,
 }
 
 /// The buttons, in the order the selection moves through them.
-const PAUSE_BUTTONS: [PauseAction; 2] = [PauseAction::Resume, PauseAction::Exit];
+const PAUSE_BUTTONS: [PauseAction; 2] = [PauseAction::Resume, PauseAction::SaveAndExit];
 
 /// The selected button of the in-game menu: the one a confirm key presses.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
@@ -139,7 +144,7 @@ fn spawn_pause_menu(
         BackgroundColor(DIALOG_PANEL),
         children![
             menu_button(PauseAction::Resume, RESUME_LABEL),
-            menu_button(PauseAction::Exit, EXIT_LABEL),
+            menu_button(PauseAction::SaveAndExit, SAVE_AND_EXIT_LABEL),
         ],
     ));
     let menu = menu.id();
@@ -224,12 +229,17 @@ fn show_button_state(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn on_pause_action(
     activate: On<Activate>,
+    mut commands: Commands,
     actions: Query<&PauseAction>,
     mut selection: ResMut<PauseSelection>,
     mut next_pause: ResMut<NextState<PauseState>>,
     mut next_state: ResMut<NextState<AppState>>,
+    saver: WorldSaver,
+    menus: Query<Entity, With<PauseMenu>>,
+    shown_errors: Query<(), With<CannotSaveText>>,
 ) {
     let Ok(action) = actions.get(activate.entity) else {
         return;
@@ -237,9 +247,27 @@ fn on_pause_action(
     selection.0 = *action;
     match action {
         PauseAction::Resume => next_pause.set(PauseState::Playing),
-        // Leaves the world without saving it: saving is not written yet
-        // (issues #34 and #73).
-        PauseAction::Exit => next_state.set(AppState::MainMenu),
+        PauseAction::SaveAndExit => match saver.save() {
+            Ok(saved) => {
+                match saved {
+                    Saved::File(file) => info!("the world is saved to {}", file.display()),
+                    Saved::NotInBrowserStorageYet => {
+                        warn!("the world is not saved: the browser's storage is not written yet")
+                    }
+                }
+                next_state.set(AppState::MainMenu);
+            }
+            // The world stays open and the last good save as it was; the
+            // player is told and can resume or try again.
+            Err(error) => {
+                error!("the world is not saved: {error}");
+                if shown_errors.is_empty() {
+                    for menu in &menus {
+                        commands.entity(menu).with_child(cannot_save_text());
+                    }
+                }
+            }
+        },
     }
 }
 
@@ -252,7 +280,10 @@ mod tests {
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
+    use crate::save::{OpenWorld, SavePlugin};
     use crate::tick::TICK;
+    use crate::world::streaming::MadeWorld;
+    use crate::worldgen::WorldSeed;
 
     /// How many game ticks have run: a stand-in for every part of the world
     /// that moves on with the tick.
@@ -263,16 +294,64 @@ mod tests {
         ticks.0 += 1;
     }
 
+    /// A folder of the test's own under the system's temporary folder,
+    /// removed when the test app that holds it is dropped.
+    #[derive(Resource)]
+    struct Scratch(std::path::PathBuf);
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// A fresh data folder that can be written, one per test app. The web
+    /// build has no folder: there it is the browser's storage.
+    fn writable_folder() -> (DataFolder, Option<Scratch>) {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            use std::sync::atomic::{AtomicUsize, Ordering};
+            static NEXT: AtomicUsize = AtomicUsize::new(0);
+            let folder = std::env::temp_dir().join(format!(
+                "wanderlands-pause-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+            let _ = std::fs::remove_dir_all(&folder);
+            (
+                DataFolder::open_folder(folder.clone()),
+                Some(Scratch(folder)),
+            )
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            (DataFolder::BrowserStorage, None)
+        }
+    }
+
     /// A test app in a world, with the in-game menu closed. Each update
-    /// lasts one game tick.
+    /// lasts one game tick. Its data folder can be written.
     fn app_in_the_world() -> App {
+        let (folder, scratch) = writable_folder();
+        let mut app = app_in_the_world_with(folder);
+        if let Some(scratch) = scratch {
+            app.insert_resource(scratch);
+        }
+        app
+    }
+
+    /// A test app in a world whose data folder is `folder`, with the
+    /// in-game menu closed.
+    fn app_in_the_world_with(folder: DataFolder) -> App {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin))
             .insert_resource(TimeUpdateStrategy::ManualDuration(TICK))
             .init_resource::<ButtonInput<KeyCode>>()
             .init_resource::<Ticks>()
             .init_state::<AppState>()
-            .add_plugins(PauseMenuPlugin)
+            .insert_resource(folder)
+            .insert_resource(MadeWorld::new(WorldSeed::chosen(1)))
+            .add_plugins((PauseMenuPlugin, SavePlugin))
             .add_systems(FixedUpdate, count_tick);
         app.update();
         app.world_mut()
@@ -364,11 +443,12 @@ mod tests {
     }
 
     #[test]
-    fn the_menu_offers_resume_and_exit_in_that_order() {
+    fn the_menu_offers_resume_and_save_and_exit_in_that_order() {
         // The operator's scope for this first step of issue #32: Resume
-        // (the spec's name, `specification/MENUS.md`) and Exit only.
+        // (the spec's name, `specification/MENUS.md`) and Exit only; issue
+        // #410 renames Exit to "Save and Exit", because it now saves.
         let mut app = app_with_the_menu_open();
-        assert_eq!(texts(&mut app), vec!["Resume", "Exit"]);
+        assert_eq!(texts(&mut app), vec!["Resume", "Save and Exit"]);
     }
 
     #[test]
@@ -416,9 +496,9 @@ mod tests {
     }
 
     #[test]
-    fn exit_leaves_the_world_for_the_main_menu() {
+    fn a_successful_save_and_exit_leaves_the_world_for_the_main_menu() {
         let mut app = app_with_the_menu_open();
-        activate(&mut app, PauseAction::Exit);
+        activate(&mut app, PauseAction::SaveAndExit);
         assert_eq!(state(&app), AppState::MainMenu);
         assert!(!menu_open(&mut app), "the in-game menu is gone");
     }
@@ -448,11 +528,11 @@ mod tests {
     }
 
     #[test]
-    fn game_time_runs_again_after_exit() {
+    fn game_time_runs_again_after_save_and_exit() {
         // The main menu's example world moves with game time
         // (`specification/MENUS.md`, The main menu).
         let mut app = app_with_the_menu_open();
-        activate(&mut app, PauseAction::Exit);
+        activate(&mut app, PauseAction::SaveAndExit);
         assert_eq!(state(&app), AppState::MainMenu);
         assert!(
             !app.world().resource::<Time<Virtual>>().is_paused(),
@@ -462,12 +542,12 @@ mod tests {
     }
 
     #[test]
-    fn the_keyboard_alone_can_exit() {
+    fn the_keyboard_alone_can_save_and_exit() {
         let mut app = app_with_the_menu_open();
         tap(&mut app, KeyCode::ArrowDown);
         assert_eq!(
             app.world().resource::<PauseSelection>().0,
-            PauseAction::Exit
+            PauseAction::SaveAndExit
         );
         tap(&mut app, KeyCode::Enter);
         assert_eq!(state(&app), AppState::MainMenu);
@@ -487,8 +567,7 @@ mod tests {
     /// A test app in a world whose data folder is `folder`, with the
     /// in-game menu opened by Escape.
     fn app_with_the_menu_open_and(folder: DataFolder) -> App {
-        let mut app = app_in_the_world();
-        app.insert_resource(folder);
+        let mut app = app_in_the_world_with(folder);
         tap(&mut app, KeyCode::Escape);
         app
     }
@@ -569,12 +648,124 @@ mod tests {
             .collect();
         let selected = button_colour(true, false, false);
         assert!(
-            colours.contains(&(PauseAction::Exit, selected)),
+            colours.contains(&(PauseAction::SaveAndExit, selected)),
             "{colours:?}"
         );
         assert!(
             !colours.contains(&(PauseAction::Resume, selected)),
             "{colours:?}"
+        );
+    }
+
+    #[test]
+    fn save_and_exit_with_an_unwritable_folder_does_not_exit() {
+        let mut app = app_with_the_menu_open_and(unusable());
+        activate(&mut app, PauseAction::SaveAndExit);
+        assert_eq!(state(&app), AppState::InGame, "the world stays open");
+        assert!(menu_open(&mut app), "the menu stays open");
+        assert_eq!(error_texts(&mut app).len(), 1, "the error text, once");
+    }
+
+    /// The world's id and the data folder of a test app in a world.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn id_and_folder(app: &App) -> (Option<crate::storage::WorldId>, DataFolder) {
+        let id = app
+            .world()
+            .get_resource::<OpenWorld>()
+            .and_then(|open| open.id);
+        (id, app.world().resource::<DataFolder>().clone())
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn file_names(folder: &std::path::Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(folder)
+            .map(|dir| {
+                dir.flatten()
+                    .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                    .collect()
+            })
+            .unwrap_or_default();
+        names.sort();
+        names
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn save_and_exit_writes_the_world_file_and_leaves_no_partial_file() {
+        let mut app = app_with_the_menu_open();
+        let (id, folder) = id_and_folder(&app);
+        assert!(id.is_some(), "the made world has an id");
+        let name = app.world().resource::<OpenWorld>().name.clone();
+        let file = id.and_then(|id| folder.world_file(&id));
+        activate(&mut app, PauseAction::SaveAndExit);
+        let opened = file
+            .as_ref()
+            .and_then(|file| std::fs::read(file).ok())
+            .and_then(|bytes| crate::save::open_world(std::io::Cursor::new(bytes)).ok());
+        assert_eq!(
+            opened.map(|opened| opened.metadata().settings.name.clone()),
+            Some(name),
+            "the world's file, named after its id, opens as this world"
+        );
+        let file_name = file
+            .as_ref()
+            .and_then(|file| file.file_name())
+            .map(|name| name.to_string_lossy().into_owned());
+        assert_eq!(
+            folder.worlds_folder().map(|worlds| file_names(&worlds)),
+            file_name.map(|name| vec![name]),
+            "only the world's file, no partial file"
+        );
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn a_failed_write_shows_the_red_error_text_and_the_world_stays_open() {
+        let mut app = app_with_the_menu_open();
+        let (id, folder) = id_and_folder(&app);
+        let worlds = folder.worlds_folder().unwrap_or_default();
+        // A file where the folder of worlds should be: nothing can be
+        // written into it, whoever runs the test.
+        let _ = std::fs::remove_dir_all(&worlds);
+        assert!(std::fs::write(&worlds, b"").is_ok());
+        activate(&mut app, PauseAction::SaveAndExit);
+        assert_eq!(state(&app), AppState::InGame, "the world stays open");
+        assert!(menu_open(&mut app), "the menu stays open");
+        let found = error_texts(&mut app);
+        assert_eq!(found.len(), 1, "one error text");
+        assert_eq!(found[0].0, CANNOT_SAVE_TEXT);
+
+        // The player tries again once the folder can be written: the same
+        // world is saved under the same id.
+        assert!(std::fs::remove_file(&worlds).is_ok());
+        activate(&mut app, PauseAction::SaveAndExit);
+        assert_eq!(state(&app), AppState::MainMenu);
+        let file = id.and_then(|id| folder.world_file(&id));
+        assert!(
+            file.is_some_and(|file| file.is_file()),
+            "saved under its id"
+        );
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn a_failed_save_leaves_the_last_good_save_untouched() {
+        let mut app = app_with_the_menu_open();
+        let (id, folder) = id_and_folder(&app);
+        let file = id.and_then(|id| folder.world_file(&id)).unwrap_or_default();
+        assert!(std::fs::write(&file, b"last good save").is_ok());
+        // A folder with a file in it where the save puts its new contents
+        // first: the new contents cannot be written.
+        let mut partial = file.clone().into_os_string();
+        partial.push(".partial");
+        let partial = std::path::PathBuf::from(partial);
+        assert!(std::fs::create_dir_all(partial.join("in-the-way")).is_ok());
+        activate(&mut app, PauseAction::SaveAndExit);
+        assert_eq!(state(&app), AppState::InGame, "the world stays open");
+        assert_eq!(
+            std::fs::read(&file).ok(),
+            Some(b"last good save".to_vec()),
+            "the last good save is as it was"
         );
     }
 }
