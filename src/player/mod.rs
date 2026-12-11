@@ -40,7 +40,7 @@ impl PluginGroup for PlayerPlugins {
     fn build(self) -> PluginGroupBuilder {
         let group = PluginGroupBuilder::start::<Self>().add(PlayerPlugin);
         #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
-        let group = group.add(view::BrowserPointerPlugin);
+        let group = group.add(view::BrowserPointerPlugin::<view::WebPage>::default());
         #[cfg(target_os = "macos")]
         let group = group.add(mac_mouse::MacMousePlugin);
         group
@@ -139,8 +139,20 @@ fn forget_progress(mut progress: ResMut<BreakProgress>) {
     *progress = BreakProgress::default();
 }
 
-fn spawn_player<G: Ground>(mut commands: Commands, shown: Res<G>) {
-    let body = Body::at(shown.start_feet(), 0.0);
+/// Where the player enters the world when it is not the ground's start: the
+/// body a saved world puts the player back in (`specification/WORLD.md`,
+/// Saves). It is used once, when the player enters.
+#[derive(Resource, Debug, Clone, Copy, PartialEq)]
+pub struct EnterAt(pub Body);
+
+fn spawn_player<G: Ground>(mut commands: Commands, shown: Res<G>, enter_at: Option<Res<EnterAt>>) {
+    let body = match enter_at {
+        Some(at) => {
+            commands.remove_resource::<EnterAt>();
+            at.0
+        }
+        None => Body::at(shown.start_feet(), 0.0),
+    };
     commands.spawn((
         DespawnOnExit(AppState::InGame),
         Camera3d::default(),
@@ -372,6 +384,71 @@ mod tests {
             player_camera(&mut app).rotation,
             camera_transform(&expected, expected.feet, 0.0).rotation
         );
+    }
+
+    /// A browser page for the tests, which holds the pointer when the test
+    /// says so: the browser in the web tests cannot hold it.
+    #[derive(Resource, Default)]
+    struct TestPage {
+        holds_pointer: bool,
+    }
+
+    impl view::BrowserPage for TestPage {
+        fn holds_pointer(&self) -> bool {
+            self.holds_pointer
+        }
+
+        fn pixel_density(&self) -> f32 {
+            1.0
+        }
+
+        fn is_chromium(&self) -> bool {
+            false
+        }
+
+        fn ask_for_unaccelerated_movement(&mut self) {}
+    }
+
+    /// A test app in the world of the web version, in a browser page the test
+    /// controls.
+    fn app_in_a_browser_page() -> App {
+        app_in_the_world_with((
+            PlayerPlugin,
+            view::BrowserPointerPlugin::<TestPage>::default(),
+        ))
+    }
+
+    /// The browser takes or lets go of the pointer, in a frame without mouse
+    /// movement.
+    fn browser_holds_the_pointer(app: &mut App, holds: bool) {
+        app.world_mut().resource_mut::<TestPage>().holds_pointer = holds;
+        move_the_mouse(app, Vec2::ZERO);
+    }
+
+    #[test]
+    fn on_the_web_the_view_turns_from_where_it_was_once_the_browser_holds_the_pointer_again() {
+        let mut app = app_in_a_browser_page();
+        browser_holds_the_pointer(&mut app, true);
+        let start = player_body(&mut app);
+        move_the_mouse(&mut app, Vec2::new(50.0, 0.0));
+        let let_go = player_body(&mut app);
+        assert_ne!(
+            (let_go.yaw, let_go.pitch),
+            (start.yaw, start.pitch),
+            "the view turns while the browser holds the pointer"
+        );
+        // The player presses Escape and moves the free pointer across the
+        // page, then clicks back into the game.
+        browser_holds_the_pointer(&mut app, false);
+        move_the_mouse(&mut app, Vec2::new(50.0, 0.0));
+        browser_holds_the_pointer(&mut app, true);
+        move_the_mouse(&mut app, Vec2::new(30.0, 0.0));
+        // The movement made while the pointer is held again turns the view,
+        // from the facing the player had when the pointer was let go.
+        let mut expected = let_go;
+        look(&mut expected, Vec2::new(30.0, 0.0));
+        let after = player_body(&mut app);
+        assert_eq!((after.yaw, after.pitch), (expected.yaw, expected.pitch));
     }
 
     /// In the web version nothing holds the pointer, in a headless browser or
