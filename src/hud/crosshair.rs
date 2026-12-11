@@ -132,8 +132,8 @@ mod tests {
     fn the_crosshair_is_centred_at_every_window_size_and_display_scaling() {
         // specification/CONTROLS.md: the crosshair is at the centre of the
         // screen, which is the centre of the window's physical size.
-        // A 1x1 window is left out: it is no real window size, and the bars are
-        // larger than it.
+        // The last two windows are smaller than the bars at every scaling, so
+        // the crosshair is centred even when it does not fit.
         // Each bar must also have been laid out at the display scaling: AGENTS.md
         // (Asset lookup) says the interface scale makes the window's scale
         // factor a whole number, so a bar is its size at scale factor 1 times
@@ -143,6 +143,8 @@ mod tests {
             UVec2::new(1920, 1080),
             UVec2::new(1281, 721),
             UVec2::new(3841, 641),
+            UVec2::new(7, 5),
+            UVec2::new(1, 1),
         ];
         for scale_factor in [1.0_f32, 1.25, 1.49, 1.5, 1.75, 1.9, 2.0, 2.5, 3.0] {
             let whole_factor = scale_factor.round().max(1.0);
