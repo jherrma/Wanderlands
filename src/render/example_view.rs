@@ -309,11 +309,8 @@ mod tests {
         assert!(camera(&mut app).is_some(), "the main menu shows a camera");
         let later = camera(&mut app).unwrap_or_default().translation;
         // No spec sets the speed; "slowly" is taken as less than a block a second.
-        assert!(
-            first.distance(later) < 1.0,
-            "moved {} in a second",
-            first.distance(later)
-        );
+        let per_second = first.distance(later) / UPDATE_STEP.as_secs_f32();
+        assert!(per_second < 1.0, "moved {per_second} blocks per second");
     }
 
     #[test]
