@@ -420,6 +420,8 @@ mod tests {
     #[derive(Resource, Default)]
     struct TestPage {
         holds_pointer: bool,
+        /// How often the browser was asked for unaccelerated movement.
+        asked_for_unaccelerated_movement: usize,
     }
 
     impl view::BrowserPage for TestPage {
@@ -435,7 +437,9 @@ mod tests {
             false
         }
 
-        fn ask_for_unaccelerated_movement(&mut self) {}
+        fn ask_for_unaccelerated_movement(&mut self) {
+            self.asked_for_unaccelerated_movement += 1;
+        }
     }
 
     /// A test app in the world of the web version, in a browser page the test
@@ -478,6 +482,108 @@ mod tests {
         look(&mut expected, Vec2::new(30.0, 0.0));
         let after = player_body(&mut app);
         assert_eq!((after.yaw, after.pitch), (expected.yaw, expected.pitch));
+    }
+
+    fn asks_so_far(app: &App) -> usize {
+        app.world()
+            .resource::<TestPage>()
+            .asked_for_unaccelerated_movement
+    }
+
+    /// A test app whose browser has held the pointer for some frames, so that
+    /// the request made when the hold began is behind it.
+    fn app_in_a_browser_page_that_holds_the_pointer() -> App {
+        let mut app = app_in_a_browser_page();
+        browser_holds_the_pointer(&mut app, true);
+        move_the_mouse(&mut app, Vec2::ZERO);
+        app
+    }
+
+    /// Presses the left button for one update, the frame of the click. The
+    /// button is let go afterwards, so the click is over in the next frame.
+    fn press_left_button(app: &mut App) {
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .press(MouseButton::Left);
+        app.update();
+        let mut mouse = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
+        mouse.release(MouseButton::Left);
+        mouse.clear();
+    }
+
+    #[test]
+    fn on_the_web_a_click_while_the_browser_holds_the_pointer_asks_again_for_unaccelerated_movement()
+     {
+        let mut app = app_in_a_browser_page_that_holds_the_pointer();
+        let before = asks_so_far(&app);
+        press_left_button(&mut app);
+        app.update();
+        assert_eq!(
+            asks_so_far(&app),
+            before + 1,
+            "the click, which asks for the hold again, leads to one new request"
+        );
+    }
+
+    #[test]
+    fn on_the_web_the_request_after_a_click_is_made_in_the_frame_after_it() {
+        let mut app = app_in_a_browser_page_that_holds_the_pointer();
+        let before = asks_so_far(&app);
+        press_left_button(&mut app);
+        // The window applies the request for the hold only after the frame
+        // of the click, so a request made in that frame would be lost to it.
+        assert_eq!(
+            asks_so_far(&app),
+            before,
+            "no request in the frame of the click"
+        );
+        app.update();
+        assert_eq!(
+            asks_so_far(&app),
+            before + 1,
+            "the request comes in the frame after the click"
+        );
+    }
+
+    /// A test app whose browser let go of the pointer (Escape, another tab)
+    /// after it held it, as before the player clicks back into the game.
+    fn app_in_a_browser_page_that_let_go_of_the_pointer() -> App {
+        let mut app = app_in_a_browser_page_that_holds_the_pointer();
+        browser_holds_the_pointer(&mut app, false);
+        app
+    }
+
+    #[test]
+    fn on_the_web_a_click_back_into_the_game_asks_once_when_the_browser_holds_the_pointer_later() {
+        let mut app = app_in_a_browser_page_that_let_go_of_the_pointer();
+        let before = asks_so_far(&app);
+        press_left_button(&mut app);
+        // The browser grants the hold asynchronously: it still holds nothing
+        // in the frame after the click, and holds the pointer in the next.
+        app.update();
+        assert_eq!(asks_so_far(&app), before, "nothing to ask while not held");
+        browser_holds_the_pointer(&mut app, true);
+        assert_eq!(
+            asks_so_far(&app),
+            before + 1,
+            "the hold that begins after the click leads to one request"
+        );
+    }
+
+    #[test]
+    fn on_the_web_a_click_back_into_the_game_asks_once_when_the_browser_holds_the_pointer_at_once()
+    {
+        let mut app = app_in_a_browser_page_that_let_go_of_the_pointer();
+        let before = asks_so_far(&app);
+        press_left_button(&mut app);
+        // The hold begins in the frame after the click, which also reads the
+        // click's request for the hold: both lead to the same one request.
+        browser_holds_the_pointer(&mut app, true);
+        assert_eq!(
+            asks_so_far(&app),
+            before + 1,
+            "the hold and the click's request together lead to one request"
+        );
     }
 
     /// In the web version nothing holds the pointer, in a headless browser or
