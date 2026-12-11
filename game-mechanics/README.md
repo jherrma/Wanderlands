@@ -30,6 +30,7 @@ Values carry a status word. The full legend, and the separate legend of the reci
 | [LIGHT.md](LIGHT.md) | Which blocks give light, and how much, and how does sky light follow the time of day? |
 | [FIRE.md](FIRE.md) | How does fire start, spread, burn, go out and hurt? |
 | [FLUIDS.md](FLUIDS.md) | How do water and lava spread, what does lava do to the player, and where is lava found? |
+| [FALLING-BLOCKS.md](FALLING-BLOCKS.md) | The fall speed of sand and gravel, and the damage of a falling block that lands on the player. |
 | [GLASS.md](GLASS.md) | How is glass made and broken, and how does light pass through it? |
 | [OBSIDIAN.md](OBSIDIAN.md) | How does obsidian form, how hard is it, and what mines it? |
 | [PLAYER.md](PLAYER.md) | How much health does the player have, how fast does the player move, and how far can the player reach? |
