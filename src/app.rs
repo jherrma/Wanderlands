@@ -3,7 +3,7 @@
 use bevy::prelude::*;
 
 use crate::app_state::{AppState, WINDOW_TITLE};
-use crate::{assets, creatures, day_night, hud, menu, player, render, text, world};
+use crate::{assets, creatures, day_night, hud, menu, player, render, save, storage, text, world};
 
 /// Starts the game: opens the window and adds one plugin per area.
 pub fn run() {
@@ -16,6 +16,8 @@ pub fn run() {
         }))
         .init_state::<AppState>()
         .add_plugins((
+            storage::StoragePlugin,
+            save::SavePlugin,
             assets::AssetLookupPlugin,
             text::InterfaceFontPlugin,
             day_night::DayNightPlugin,

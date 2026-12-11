@@ -18,6 +18,7 @@ pub mod modes;
 pub mod player;
 pub mod render;
 pub mod save;
+pub mod storage;
 pub mod text;
 pub mod tick;
 pub mod world;
