@@ -74,7 +74,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Blocks: shapes (heading) | [BLOCKS.md](BLOCKS.md) | Block size, fence, fence gate and bed collision and model sizes. |
 | Bonemeal | [RECIPES.md](RECIPES.md) | One bone gives one bonemeal. |
 | Bread, dough | [RECIPES.md](RECIPES.md), [FURNACE.md](FURNACE.md), [FOOD.md](FOOD.md) | Dough recipe, baking dough into bread, hunger points of bread. |
-| Break progress (heading) | [BREAKING-TIMES.md](BREAKING-TIMES.md) | 15 visible crack stages over a block being broken, stage 1 from the start and each stage over one of 15 equal shares of the breaking time, dropped on stopping and not restored on coming back (operator); none for blocks that break at once (operator). |
+| Break progress (heading) | [BREAKING-TIMES.md](BREAKING-TIMES.md) | Up to 15 visible crack stages over a block being broken; the block breaks on the tick its breaking time ends (tick *T* − 1 for *T* ticks), stage *k* starts at (*k* − 1) fifteenths of the breaking time rounded up, and a stage that would start on or after the break tick is dropped; stage 1 from the start for every break of 2 ticks or more; dropped on stopping and not restored on coming back (operator); none for blocks that break at once (operator). |
 | Breaking times (heading) | [BREAKING-TIMES.md](BREAKING-TIMES.md) | The table of times by hand and tool, each cell made by the rule in Hardness and tool speed. |
 | Breeding | [CREATURES.md](CREATURES.md) | Open numbers for following wheat and breeding again. |
 | Burn value, spread value | [FIRE.md](FIRE.md) | Flammability of each flammable block kind. |
