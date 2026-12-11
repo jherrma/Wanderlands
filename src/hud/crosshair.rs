@@ -134,12 +134,18 @@ mod tests {
         // screen, which is the centre of the window's physical size.
         // A 1x1 window is left out: it is no real window size, and the bars are
         // larger than it.
+        // Each bar must also have been laid out at the display scaling: AGENTS.md
+        // (Asset lookup) says the interface scale makes the window's scale
+        // factor a whole number, so a bar is its size at scale factor 1 times
+        // that whole number of screen pixels per logical pixel. A centred bar
+        // is centred at any scaling, so only this proves the scaling arrived.
         let windows = [
             UVec2::new(1920, 1080),
             UVec2::new(1281, 721),
             UVec2::new(3841, 641),
         ];
         for scale_factor in [1.0_f32, 1.25, 1.49, 1.5, 1.75, 1.9, 2.0, 2.5, 3.0] {
+            let whole_factor = scale_factor.round().max(1.0);
             for physical in windows {
                 let mut app = laid_out_app(physical, scale_factor);
                 let mut bars = app
@@ -156,6 +162,12 @@ mod tests {
                     assert!(
                         centre.abs_diff_eq(physical.as_vec2() / 2.0, 0.5),
                         "{bar:?} bar centre {centre} is not the centre of a {physical} window at scale factor {scale_factor}"
+                    );
+                    let expected = bar_size(*bar) * whole_factor;
+                    assert!(
+                        node.size.abs_diff_eq(expected, 1.0),
+                        "{bar:?} bar is {} pixels on screen, expected {expected} (its size at scale factor 1 times {whole_factor}), in a {physical} window at scale factor {scale_factor}",
+                        node.size
                     );
                 }
             }
