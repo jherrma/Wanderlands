@@ -1,62 +1,222 @@
-//! The main menu: the game's name, a **Load world** button and a **Quit** button.
+//! The main menu (`specification/MENUS.md`, The main menu): a column on the
+//! left over a soft dark fade, on top of the example world, with the game's
+//! name, one line describing the game, the **New world**, **Saved worlds**
+//! and **Quit** buttons, and the version number in a corner. Quit, and
+//! closing the window, ask for a short confirmation first.
+//!
+//! The example world behind it is shown by the world area while the main
+//! menu is open; this file holds only the interface on top of it.
 
 use bevy::{
     picking::hover::Hovered,
     prelude::*,
     ui::Pressed,
     ui_widgets::{Activate, Button},
+    window::WindowCloseRequested,
 };
 
 use crate::app_state::{AppState, WINDOW_TITLE};
 
 use crate::text::font::interface_text;
 
-/// The label of the button that opens the test world.
-pub const LOAD_WORLD_LABEL: &str = "Load world";
+/// The line under the game's name that describes the game, restated from
+/// `specification/PRODUCT.md` (What Wanderlands is).
+pub const DESCRIPTION: &str = "Explore, gather, build and craft in a world made of blocks.";
+/// The label of the button that starts a new world.
+pub const NEW_WORLD_LABEL: &str = "New world";
+/// The label of the button that opens the world list.
+pub const SAVED_WORLDS_LABEL: &str = "Saved worlds";
 /// The label of the button that closes the game.
 pub const QUIT_LABEL: &str = "Quit";
+/// The question of the quit confirmation and its two answers.
+pub const QUIT_QUESTION: &str = "Quit the game?";
+pub const CONFIRM_QUIT_LABEL: &str = "Quit";
+pub const KEEP_PLAYING_LABEL: &str = "Back";
 
-const BUTTON_IDLE: Color = Color::srgb(0.18, 0.18, 0.2);
-const BUTTON_HOVERED: Color = Color::srgb(0.28, 0.28, 0.32);
-const BUTTON_PRESSED: Color = Color::srgb(0.3, 0.55, 0.3);
+/// The version number, as the game's package states it.
+pub fn version_text() -> String {
+    format!("Version {}", env!("CARGO_PKG_VERSION"))
+}
+
+/// Button colours. Placeholder art: no spec or asset sets them. The selected
+/// button has the strongest colour (`specification/MENUS.md`).
+const BUTTON_IDLE: Color = Color::srgba(0.1, 0.1, 0.12, 0.8);
+const BUTTON_HOVERED: Color = Color::srgba(0.24, 0.24, 0.28, 0.9);
+const BUTTON_SELECTED: Color = Color::srgb(0.8, 0.52, 0.12);
+const BUTTON_PRESSED: Color = Color::srgb(0.55, 0.34, 0.06);
+/// The soft dark fade behind the column: dark at the left edge, gone at the
+/// column's right edge.
+const FADE_DARK: Color = Color::srgba(0.0, 0.0, 0.0, 0.72);
+const FADE_CLEAR: Color = Color::srgba(0.0, 0.0, 0.0, 0.0);
+/// The quiet colour of the description and of the version number.
+const QUIET_TEXT: Color = Color::srgb(0.82, 0.82, 0.82);
+/// The panel of the quit confirmation, and the dimming around it.
+const DIALOG_PANEL: Color = Color::srgb(0.1, 0.1, 0.12);
+const DIALOG_DIM: Color = Color::srgba(0.0, 0.0, 0.0, 0.5);
 
 /// What a main menu button does when the player activates it.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MenuAction {
-    LoadWorld,
+    NewWorld,
+    SavedWorlds,
     Quit,
+    ConfirmQuit,
+    KeepPlaying,
 }
+
+impl MenuAction {
+    /// The group of buttons the action belongs to.
+    fn layer(self) -> MenuLayer {
+        match self {
+            MenuAction::NewWorld | MenuAction::SavedWorlds | MenuAction::Quit => MenuLayer::Main,
+            MenuAction::ConfirmQuit | MenuAction::KeepPlaying => MenuLayer::QuitDialog,
+        }
+    }
+}
+
+/// The buttons of each group, in the order the selection moves through them.
+const MAIN_BUTTONS: [MenuAction; 3] = [
+    MenuAction::NewWorld,
+    MenuAction::SavedWorlds,
+    MenuAction::Quit,
+];
+const DIALOG_BUTTONS: [MenuAction; 2] = [MenuAction::ConfirmQuit, MenuAction::KeepPlaying];
+
+/// The group of buttons the player is choosing from: the menu column, or the
+/// quit confirmation on top of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MenuLayer {
+    #[default]
+    Main,
+    QuitDialog,
+}
+
+impl MenuLayer {
+    fn buttons(self) -> &'static [MenuAction] {
+        match self {
+            MenuLayer::Main => &MAIN_BUTTONS,
+            MenuLayer::QuitDialog => &DIALOG_BUTTONS,
+        }
+    }
+}
+
+/// The selected button: the one a confirm key presses.
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MenuSelection {
+    pub layer: MenuLayer,
+    pub action: MenuAction,
+}
+
+impl Default for MenuSelection {
+    fn default() -> Self {
+        Self {
+            layer: MenuLayer::Main,
+            action: MenuAction::NewWorld,
+        }
+    }
+}
+
+impl MenuSelection {
+    /// The selection moved `step` buttons on within its group, wrapping round.
+    fn moved(self, step: isize) -> Self {
+        let buttons = self.layer.buttons();
+        let count = buttons.len() as isize;
+        let here = buttons
+            .iter()
+            .position(|action| *action == self.action)
+            .unwrap_or(0) as isize;
+        let next = (here + step).rem_euclid(count.max(1)) as usize;
+        Self {
+            action: buttons.get(next).copied().unwrap_or(self.action),
+            ..self
+        }
+    }
+}
+
+/// The root of the quit confirmation.
+#[derive(Component)]
+struct QuitDialog;
+
+/// The column of the main menu, with the fade behind it.
+#[derive(Component)]
+pub struct MenuColumn;
+
+/// The version number in the corner.
+#[derive(Component)]
+pub struct VersionNumber;
 
 pub struct MainMenuPlugin;
 
 impl Plugin for MainMenuPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(OnEnter(AppState::MainMenu), spawn_main_menu)
+        app.init_resource::<MenuSelection>()
+            .add_message::<WindowCloseRequested>()
+            .add_systems(OnEnter(AppState::MainMenu), spawn_main_menu)
             .add_systems(
                 Update,
-                show_button_state.run_if(in_state(AppState::MainMenu)),
+                (select_hovered, navigate_with_keys, show_button_state)
+                    .chain()
+                    .run_if(in_state(AppState::MainMenu)),
             )
+            .add_systems(Update, ask_before_closing)
             .add_observer(on_menu_action);
     }
 }
 
-fn spawn_main_menu(mut commands: Commands) {
-    commands.spawn((Camera2d, DespawnOnExit(AppState::MainMenu)));
+fn spawn_main_menu(mut commands: Commands, mut selection: ResMut<MenuSelection>) {
+    *selection = MenuSelection::default();
     commands.spawn((
         DespawnOnExit(AppState::MainMenu),
         Node {
             width: percent(100),
             height: percent(100),
-            flex_direction: FlexDirection::Column,
-            justify_content: JustifyContent::Center,
-            padding: UiRect::left(px(64)),
-            row_gap: px(16),
             ..default()
         },
         children![
-            (Text::new(WINDOW_TITLE), interface_text(4.0)),
-            menu_button(MenuAction::LoadWorld, LOAD_WORLD_LABEL),
-            menu_button(MenuAction::Quit, QUIT_LABEL),
+            (
+                MenuColumn,
+                Node {
+                    width: px(560),
+                    height: percent(100),
+                    flex_direction: FlexDirection::Column,
+                    justify_content: JustifyContent::Center,
+                    padding: UiRect::left(px(64)),
+                    row_gap: px(16),
+                    ..default()
+                },
+                BackgroundGradient::from(LinearGradient::to_right(vec![
+                    ColorStop::percent(FADE_DARK, 0),
+                    ColorStop::percent(FADE_DARK, 50),
+                    ColorStop::percent(FADE_CLEAR, 100),
+                ])),
+                children![
+                    (Text::new(WINDOW_TITLE), interface_text(4.0)),
+                    (
+                        Text::new(DESCRIPTION),
+                        interface_text(1.0),
+                        TextColor(QUIET_TEXT),
+                        Node {
+                            margin: UiRect::bottom(px(24)),
+                            ..default()
+                        },
+                    ),
+                    menu_button(MenuAction::NewWorld, NEW_WORLD_LABEL),
+                    menu_button(MenuAction::SavedWorlds, SAVED_WORLDS_LABEL),
+                    menu_button(MenuAction::Quit, QUIT_LABEL),
+                ],
+            ),
+            (
+                VersionNumber,
+                Text::new(version_text()),
+                interface_text(1.0),
+                TextColor(QUIET_TEXT),
+                Node {
+                    position_type: PositionType::Absolute,
+                    right: px(12),
+                    bottom: px(12),
+                    ..default()
+                },
+            ),
         ],
     ));
 }
@@ -78,33 +238,188 @@ fn menu_button(action: MenuAction, label: &str) -> impl Bundle {
     )
 }
 
-/// Hovering and pressing a button give visible feedback (`specification/MENUS.md`).
-fn show_button_state(
-    mut buttons: Query<(&Hovered, Has<Pressed>, &mut BackgroundColor), With<MenuAction>>,
+/// Shows the quit confirmation, with **Back** selected, so that a key held
+/// down or a second click by mistake does not close the game.
+fn open_quit_dialog(commands: &mut Commands, selection: &mut MenuSelection) {
+    if selection.layer == MenuLayer::QuitDialog {
+        return;
+    }
+    *selection = MenuSelection {
+        layer: MenuLayer::QuitDialog,
+        action: MenuAction::KeepPlaying,
+    };
+    commands.spawn((
+        QuitDialog,
+        DespawnOnExit(AppState::MainMenu),
+        GlobalZIndex(10),
+        Node {
+            position_type: PositionType::Absolute,
+            width: percent(100),
+            height: percent(100),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        BackgroundColor(DIALOG_DIM),
+        children![(
+            Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                padding: UiRect::all(px(24)),
+                row_gap: px(24),
+                ..default()
+            },
+            BackgroundColor(DIALOG_PANEL),
+            children![
+                (Text::new(QUIT_QUESTION), interface_text(2.0)),
+                (
+                    Node {
+                        flex_direction: FlexDirection::Row,
+                        column_gap: px(16),
+                        ..default()
+                    },
+                    children![
+                        menu_button(MenuAction::ConfirmQuit, CONFIRM_QUIT_LABEL),
+                        menu_button(MenuAction::KeepPlaying, KEEP_PLAYING_LABEL),
+                    ],
+                ),
+            ],
+        )],
+    ));
+}
+
+fn close_quit_dialog(
+    commands: &mut Commands,
+    selection: &mut MenuSelection,
+    dialogs: &Query<Entity, With<QuitDialog>>,
 ) {
-    for (hovered, pressed, mut colour) in &mut buttons {
-        colour.0 = match (pressed, hovered.get()) {
-            (true, _) => BUTTON_PRESSED,
-            (false, true) => BUTTON_HOVERED,
-            (false, false) => BUTTON_IDLE,
+    for dialog in dialogs {
+        commands.entity(dialog).despawn();
+    }
+    *selection = MenuSelection {
+        layer: MenuLayer::Main,
+        action: MenuAction::Quit,
+    };
+}
+
+/// Pointing at a button of the open group selects it, so the mouse and the
+/// keyboard always agree on the selected button.
+fn select_hovered(
+    buttons: Query<(&MenuAction, &Hovered), Changed<Hovered>>,
+    mut selection: ResMut<MenuSelection>,
+) {
+    for (action, hovered) in &buttons {
+        if hovered.get() && action.layer() == selection.layer && selection.action != *action {
+            selection.action = *action;
+        }
+    }
+}
+
+/// The arrow keys and Tab move the selection; Enter and Space press the
+/// selected button; Escape closes the quit confirmation.
+fn navigate_with_keys(
+    mut commands: Commands,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut selection: ResMut<MenuSelection>,
+    buttons: Query<(Entity, &MenuAction)>,
+    dialogs: Query<Entity, With<QuitDialog>>,
+) {
+    let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    if keys.any_just_pressed([KeyCode::ArrowDown, KeyCode::ArrowRight])
+        || (keys.just_pressed(KeyCode::Tab) && !shift)
+    {
+        *selection = selection.moved(1);
+    }
+    if keys.any_just_pressed([KeyCode::ArrowUp, KeyCode::ArrowLeft])
+        || (keys.just_pressed(KeyCode::Tab) && shift)
+    {
+        *selection = selection.moved(-1);
+    }
+    if keys.just_pressed(KeyCode::Escape) && selection.layer == MenuLayer::QuitDialog {
+        close_quit_dialog(&mut commands, &mut selection, &dialogs);
+        return;
+    }
+    if keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space]) {
+        let selected = buttons
+            .iter()
+            .find(|(_, action)| **action == selection.action)
+            .map(|(entity, _)| entity);
+        if let Some(entity) = selected {
+            commands.trigger(Activate { entity });
+        }
+    }
+}
+
+/// The selected button has the strongest colour; hovering and pressing a
+/// button give visible feedback (`specification/MENUS.md`).
+fn show_button_state(
+    selection: Res<MenuSelection>,
+    mut buttons: Query<(&MenuAction, &Hovered, Has<Pressed>, &mut BackgroundColor)>,
+) {
+    for (action, hovered, pressed, mut colour) in &mut buttons {
+        let open = action.layer() == selection.layer;
+        let wanted = if open && pressed {
+            BUTTON_PRESSED
+        } else if open && selection.action == *action {
+            BUTTON_SELECTED
+        } else if open && hovered.get() {
+            BUTTON_HOVERED
+        } else {
+            BUTTON_IDLE
         };
+        colour.set_if_neq(BackgroundColor(wanted));
+    }
+}
+
+/// Closing the window on the main menu asks first, as **Quit** does. During
+/// play, where there is no quit confirmation yet, the game closes.
+fn ask_before_closing(
+    mut commands: Commands,
+    mut requests: MessageReader<WindowCloseRequested>,
+    state: Res<State<AppState>>,
+    mut selection: ResMut<MenuSelection>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    if requests.read().count() == 0 {
+        return;
+    }
+    match state.get() {
+        AppState::MainMenu => open_quit_dialog(&mut commands, &mut selection),
+        AppState::InGame => {
+            exit.write(AppExit::Success);
+        }
     }
 }
 
 fn on_menu_action(
     activate: On<Activate>,
+    mut commands: Commands,
     actions: Query<&MenuAction>,
+    dialogs: Query<Entity, With<QuitDialog>>,
+    mut selection: ResMut<MenuSelection>,
     mut next_state: ResMut<NextState<AppState>>,
     mut exit: MessageWriter<AppExit>,
 ) {
     let Ok(action) = actions.get(activate.entity) else {
         return;
     };
+    // A button under the quit confirmation cannot be pressed.
+    if action.layer() != selection.layer {
+        return;
+    }
+    selection.action = *action;
     match action {
-        MenuAction::LoadWorld => next_state.set(AppState::InGame),
-        MenuAction::Quit => {
+        // Until saved worlds exist there is never a last played world, so
+        // the column offers New world (issue #81). Until the new world screen
+        // exists (issue #72), New world opens the test world.
+        MenuAction::NewWorld => next_state.set(AppState::InGame),
+        // The world list is not written yet (issue #71).
+        MenuAction::SavedWorlds => info!("the world list is not written yet"),
+        MenuAction::Quit => open_quit_dialog(&mut commands, &mut selection),
+        MenuAction::ConfirmQuit => {
             exit.write(AppExit::Success);
         }
+        MenuAction::KeepPlaying => close_quit_dialog(&mut commands, &mut selection, &dialogs),
     }
 }
 
@@ -112,6 +427,7 @@ fn on_menu_action(
 mod tests {
     use super::*;
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
+    use bevy::ecs::message::Messages;
     use bevy::state::app::StatesPlugin;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -119,6 +435,7 @@ mod tests {
     fn menu_app() -> App {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_resource::<ButtonInput<KeyCode>>()
             .init_state::<AppState>()
             .add_plugins(MainMenuPlugin);
         app.update();
@@ -133,6 +450,66 @@ mod tests {
             .map(|(entity, _)| entity)
     }
 
+    /// Presses a key for one update, as a player tapping it.
+    fn tap(app: &mut App, key: KeyCode) {
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(key);
+        app.update();
+        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        keys.release(key);
+        keys.clear();
+        app.update();
+    }
+
+    /// Activates a button, as a click does.
+    fn activate(app: &mut App, action: MenuAction) {
+        let entity = button(app, action);
+        assert!(entity.is_some(), "the menu shows {action:?}");
+        if let Some(entity) = entity {
+            app.world_mut().trigger(Activate { entity });
+        }
+        app.update();
+    }
+
+    fn selected(app: &App) -> MenuAction {
+        app.world().resource::<MenuSelection>().action
+    }
+
+    fn state(app: &App) -> AppState {
+        *app.world().resource::<State<AppState>>().get()
+    }
+
+    fn quits(app: &App) -> bool {
+        !app.world().resource::<Messages<AppExit>>().is_empty()
+    }
+
+    fn dialog_open(app: &mut App) -> bool {
+        let mut dialogs = app.world_mut().query_filtered::<(), With<QuitDialog>>();
+        dialogs.iter(app.world()).count() > 0
+    }
+
+    /// The texts on the screen, in the order they were spawned.
+    fn texts(app: &mut App) -> Vec<String> {
+        let mut texts = app.world_mut().query::<&Text>();
+        texts.iter(app.world()).map(|text| text.0.clone()).collect()
+    }
+
+    fn colour(app: &mut App, action: MenuAction) -> Color {
+        let mut buttons = app.world_mut().query::<(&MenuAction, &BackgroundColor)>();
+        buttons
+            .iter(app.world())
+            .find(|(a, _)| **a == action)
+            .map(|(_, colour)| colour.0)
+            .unwrap_or(Color::NONE)
+    }
+
+    /// How strong a colour is: its saturation times its alpha, in HSL.
+    fn strength(colour: Color) -> f32 {
+        let hsla = Hsla::from(colour);
+        hsla.saturation * hsla.alpha
+    }
+
     /// The font settings of every text on the main menu.
     fn menu_text_fonts(app: &mut App) -> Vec<TextFont> {
         let mut texts = app.world_mut().query_filtered::<&TextFont, With<Text>>();
@@ -144,6 +521,7 @@ mod tests {
         // The interface font replaces the engine's built-in font (`fonts`),
         // so a text shows in it exactly when it names no font of its own.
         let mut app = menu_app();
+        activate(&mut app, MenuAction::Quit);
         let fonts = menu_text_fonts(&mut app);
         assert!(!fonts.is_empty(), "the main menu has text");
         for font in fonts {
@@ -158,6 +536,7 @@ mod tests {
         // sizes whole in physical pixels (`fonts`), and the pixel font is not
         // smoothed.
         let mut app = menu_app();
+        activate(&mut app, MenuAction::Quit);
         let fonts = menu_text_fonts(&mut app);
         assert!(!fonts.is_empty(), "the main menu has text");
         for font in fonts {
@@ -171,39 +550,253 @@ mod tests {
     }
 
     #[test]
-    fn the_main_menu_offers_load_world_and_quit() {
+    fn the_column_shows_name_description_and_buttons_from_top_to_bottom() {
         let mut app = menu_app();
-        assert!(button(&mut app, MenuAction::LoadWorld).is_some());
-        assert!(button(&mut app, MenuAction::Quit).is_some());
-    }
-
-    /// Activates the Load world button, as a click or Enter does.
-    fn activate_load_world(app: &mut App) {
-        let load_world = button(app, MenuAction::LoadWorld);
-        assert!(
-            load_world.is_some(),
-            "the main menu has a Load world button"
-        );
-        if let Some(entity) = load_world {
-            app.world_mut().trigger(Activate { entity });
-        }
-        app.update();
+        let shown = texts(&mut app);
+        let order = [
+            WINDOW_TITLE,
+            DESCRIPTION,
+            NEW_WORLD_LABEL,
+            SAVED_WORLDS_LABEL,
+            QUIT_LABEL,
+        ];
+        let places: Vec<Option<usize>> = order
+            .iter()
+            .map(|wanted| shown.iter().position(|text| text == wanted))
+            .collect();
+        assert!(places.iter().all(Option::is_some), "{shown:?}");
+        assert!(places.is_sorted(), "top to bottom: {shown:?}");
     }
 
     #[test]
-    fn activating_load_world_opens_the_world() {
+    fn the_column_sits_on_the_left_over_a_dark_fade() {
         let mut app = menu_app();
-        activate_load_world(&mut app);
-        assert_eq!(
-            *app.world().resource::<State<AppState>>().get(),
-            AppState::InGame
+        let mut columns = app
+            .world_mut()
+            .query_filtered::<(&Node, &BackgroundGradient), With<MenuColumn>>();
+        let found: Vec<(Node, BackgroundGradient)> = columns
+            .iter(app.world())
+            .map(|(node, fade)| (node.clone(), fade.clone()))
+            .collect();
+        assert_eq!(found.len(), 1, "one menu column with a fade");
+        let (node, fade) = &found[0];
+        assert!(
+            node.left == Val::Auto && node.position_type == PositionType::Relative,
+            "the column starts at the left edge"
         );
+        let linear = fade.0.first().and_then(|gradient| match gradient {
+            Gradient::Linear(linear) => Some(linear.clone()),
+            _ => None,
+        });
+        assert!(linear.is_some(), "the fade is a gradient across the column");
+        if let Some(fade) = linear {
+            assert_eq!(
+                fade.angle,
+                LinearGradient::TO_RIGHT,
+                "it fades to the right"
+            );
+            let alphas: Vec<f32> = fade.stops.iter().map(|stop| stop.color.alpha()).collect();
+            assert!(
+                alphas.first() > Some(&0.0) && alphas.last() == Some(&0.0),
+                "dark at the left, gone at the right: {alphas:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_version_number_sits_small_in_a_corner() {
+        let mut app = menu_app();
+        let mut versions = app
+            .world_mut()
+            .query_filtered::<(&Text, &TextFont, &Node), With<VersionNumber>>();
+        let found: Vec<(String, TextFont, Node)> = versions
+            .iter(app.world())
+            .map(|(text, font, node)| (text.0.clone(), font.clone(), node.clone()))
+            .collect();
+        assert_eq!(found.len(), 1, "one version number");
+        let (text, font, node) = &found[0];
+        assert!(text.contains(env!("CARGO_PKG_VERSION")), "{text}");
+        assert_eq!(node.position_type, PositionType::Absolute);
+        assert!(
+            node.right != Val::Auto && node.bottom != Val::Auto,
+            "it is pinned to a corner"
+        );
+        let smallest = menu_text_fonts(&mut app)
+            .iter()
+            .filter_map(|font| match font.font_size {
+                FontSize::Px(size) => Some(size),
+                _ => None,
+            })
+            .fold(f32::MAX, f32::min);
+        assert_eq!(font.font_size, FontSize::Px(smallest), "it is small");
+    }
+
+    #[test]
+    fn the_selected_button_has_the_strongest_colour() {
+        let mut app = menu_app();
+        app.update();
+        let selected = selected(&app);
+        let strongest = strength(colour(&mut app, selected));
+        for action in MAIN_BUTTONS.into_iter().filter(|a| *a != selected) {
+            assert!(
+                strongest > strength(colour(&mut app, action)),
+                "{selected:?} is stronger than {action:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_arrow_keys_move_the_selection_through_the_buttons() {
+        let mut app = menu_app();
+        assert_eq!(
+            selected(&app),
+            MenuAction::NewWorld,
+            "the first is selected"
+        );
+        tap(&mut app, KeyCode::ArrowDown);
+        assert_eq!(selected(&app), MenuAction::SavedWorlds);
+        tap(&mut app, KeyCode::ArrowDown);
+        assert_eq!(selected(&app), MenuAction::Quit);
+        tap(&mut app, KeyCode::ArrowUp);
+        assert_eq!(selected(&app), MenuAction::SavedWorlds);
+    }
+
+    #[test]
+    fn the_selected_colour_follows_the_keyboard() {
+        let mut app = menu_app();
+        tap(&mut app, KeyCode::ArrowDown);
+        assert_eq!(colour(&mut app, MenuAction::SavedWorlds), BUTTON_SELECTED);
+        assert_ne!(colour(&mut app, MenuAction::NewWorld), BUTTON_SELECTED);
+    }
+
+    #[test]
+    fn pointing_at_a_button_selects_it() {
+        let mut app = menu_app();
+        let saved = button(&mut app, MenuAction::SavedWorlds);
+        assert!(saved.is_some(), "the menu shows Saved worlds");
+        if let Some(saved) = saved {
+            app.world_mut().entity_mut(saved).insert(Hovered(true));
+        }
+        app.update();
+        assert_eq!(selected(&app), MenuAction::SavedWorlds);
+    }
+
+    #[test]
+    fn hovering_a_button_gives_visible_feedback() {
+        // A hovered button is selected (pointing_at_a_button_selects_it), so
+        // it takes the selected colour.
+        let mut app = menu_app();
+        app.update();
+        let before = colour(&mut app, MenuAction::Quit);
+        if let Some(entity) = button(&mut app, MenuAction::Quit) {
+            app.world_mut().entity_mut(entity).insert(Hovered(true));
+        }
+        app.update();
+        assert_ne!(colour(&mut app, MenuAction::Quit), before);
+    }
+
+    #[test]
+    fn pressing_a_button_gives_visible_feedback() {
+        let mut app = menu_app();
+        app.update();
+        let before = colour(&mut app, MenuAction::NewWorld);
+        if let Some(entity) = button(&mut app, MenuAction::NewWorld) {
+            app.world_mut().entity_mut(entity).insert(Pressed);
+        }
+        app.update();
+        assert_ne!(colour(&mut app, MenuAction::NewWorld), before);
+    }
+
+    #[test]
+    fn enter_presses_the_selected_button() {
+        let mut app = menu_app();
+        tap(&mut app, KeyCode::Enter);
+        assert_eq!(state(&app), AppState::InGame, "New world was pressed");
+    }
+
+    #[test]
+    fn activating_new_world_opens_a_world() {
+        let mut app = menu_app();
+        activate(&mut app, MenuAction::NewWorld);
+        assert_eq!(state(&app), AppState::InGame);
     }
 
     #[test]
     fn leaving_the_main_menu_removes_its_buttons() {
         let mut app = menu_app();
-        activate_load_world(&mut app);
-        assert!(button(&mut app, MenuAction::LoadWorld).is_none());
+        activate(&mut app, MenuAction::NewWorld);
+        assert!(button(&mut app, MenuAction::NewWorld).is_none());
+    }
+
+    #[test]
+    fn quit_asks_for_confirmation_first() {
+        let mut app = menu_app();
+        activate(&mut app, MenuAction::Quit);
+        assert!(!quits(&app), "the game does not close at once");
+        assert!(dialog_open(&mut app), "a confirmation is shown");
+        assert!(texts(&mut app).iter().any(|text| text == QUIT_QUESTION));
+    }
+
+    #[test]
+    fn confirming_quit_closes_the_game() {
+        let mut app = menu_app();
+        activate(&mut app, MenuAction::Quit);
+        activate(&mut app, MenuAction::ConfirmQuit);
+        assert!(quits(&app));
+    }
+
+    #[test]
+    fn backing_out_of_quit_keeps_the_game_open() {
+        let mut app = menu_app();
+        activate(&mut app, MenuAction::Quit);
+        activate(&mut app, MenuAction::KeepPlaying);
+        assert!(!quits(&app));
+        assert!(!dialog_open(&mut app), "the confirmation is gone");
+        assert_eq!(state(&app), AppState::MainMenu);
+    }
+
+    #[test]
+    fn escape_closes_the_quit_confirmation() {
+        let mut app = menu_app();
+        activate(&mut app, MenuAction::Quit);
+        tap(&mut app, KeyCode::Escape);
+        assert!(!quits(&app));
+        assert!(!dialog_open(&mut app));
+    }
+
+    #[test]
+    fn the_keyboard_alone_can_quit_after_confirming() {
+        let mut app = menu_app();
+        tap(&mut app, KeyCode::ArrowUp);
+        assert_eq!(
+            selected(&app),
+            MenuAction::Quit,
+            "the selection wraps round"
+        );
+        tap(&mut app, KeyCode::Enter);
+        assert!(!quits(&app), "not without confirming");
+        tap(&mut app, KeyCode::ArrowLeft);
+        assert_eq!(selected(&app), MenuAction::ConfirmQuit);
+        tap(&mut app, KeyCode::Enter);
+        assert!(quits(&app));
+    }
+
+    #[test]
+    fn the_buttons_under_the_confirmation_cannot_be_pressed() {
+        let mut app = menu_app();
+        activate(&mut app, MenuAction::Quit);
+        activate(&mut app, MenuAction::NewWorld);
+        assert_eq!(state(&app), AppState::MainMenu);
+    }
+
+    #[test]
+    fn closing_the_window_asks_for_confirmation_first() {
+        let mut app = menu_app();
+        let window = app.world_mut().spawn_empty().id();
+        app.world_mut()
+            .write_message(WindowCloseRequested { window });
+        app.update();
+        assert!(!quits(&app), "the game does not close at once");
+        assert!(dialog_open(&mut app), "a confirmation is shown");
     }
 }

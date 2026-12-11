@@ -29,9 +29,11 @@ This file states the controls of the player and the block highlight, as goals. T
 
 ## Inventory and menu
 
+- The keys 1 to 9 each choose one slot of the hotbar to be in hand (`ITEMS.md`). The mouse wheel also changes the slot in hand: it moves the selection to the previous or the next hotbar slot. The hotbar is always on screen during play.
 - E opens the inventory. Next to it, a panel lists every item of the game (`ITEMS.md`). In survival mode the list is read-only; in creative mode the player picks items from it into the inventory (`GAME-MODES.md`).
 - Q drops one item from the selected hotbar slot (`ITEMS.md`); each press drops one more. Control and Q together drop the whole stack in that slot. The items fall straight down from the player to the ground.
-- On the inventory screen and every other screen with slots, the mouse takes items onto the pointer and places them in slots. A right click outside the screen's panels drops the whole stack on the pointer into the world (`ITEMS.md`, The inventory screen).
+- Q works on every screen: while playing, on the inventory screen and on every other screen. On each of them it drops from the selected hotbar slot (`ITEMS.md`, The inventory screen).
+- On the inventory screen and every other screen with slots, the mouse takes items onto the pointer and places them in slots: the left mouse button takes or puts a whole stack, the right mouse button takes half a stack or puts one item, and placing on a slot that holds another item swaps the two (`ITEMS.md`, The inventory screen). A right click outside the screen's panels drops the whole stack on the pointer into the world (`ITEMS.md`, The inventory screen).
 - Escape opens the in-game menu (the pause menu), with Resume, Save, Save and quit, and Settings (`MENUS.md`). Save and quit returns to the main menu.
 
 ## Controller
@@ -55,8 +57,9 @@ This file states the controls of the player and the block highlight, as goals. T
 | Open the inventory | E | Top face button |
 | Drop one item from the selected hotbar slot | Q | D-pad down |
 | Drop the whole stack in the selected hotbar slot | Control and Q | See Open questions (postponed) |
-| Select the previous hotbar slot | See Open questions | Left bumper |
-| Select the next hotbar slot | See Open questions | Right bumper |
+| Choose a hotbar slot | Keys 1 to 9 | See Select the previous and the next hotbar slot |
+| Select the previous hotbar slot | Mouse wheel | Left bumper |
+| Select the next hotbar slot | Mouse wheel | Right bumper |
 | Open the pause menu | Escape | Menu button |
 | Creative mode: start or stop flying | Space twice quickly | Bottom face button twice quickly |
 
@@ -83,7 +86,6 @@ This file states the controls of the player and the block highlight, as goals. T
 
 ## Open questions
 
-- Which keys change the item in hand?
 - How far may a stick be off centre and still count as at rest? Is it the same for both sticks, and can the player change it in the settings?
 - What range of turn speeds does the look setting offer, and what is the starting value?
 - Postponed to a later issue, not decided: how does the player move items on the inventory screen and the other screens with slots with a controller alone: taking a stack onto the pointer, placing it, merging stacks, moving it between the hotbar and the grid, and dropping a whole stack? Which buttons do it, and do the bumpers do anything on those screens?

@@ -7,6 +7,7 @@ pub mod assets;
 pub mod blocks;
 pub mod crafting;
 pub mod creatures;
+pub mod day_night;
 pub mod faces;
 pub mod hud;
 pub mod ids;
