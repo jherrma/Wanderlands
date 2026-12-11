@@ -1205,6 +1205,54 @@ mod tests {
         );
     }
 
+    /// The same as above on the platform far from the world's centre, where a
+    /// position is coarser than the hair the stop keeps over the last block
+    /// and the step that pulls the stop back matters, in both directions of
+    /// each axis. The expected bits are a baseline recorded on Linux and
+    /// reviewed (rule 57); no spec gives them. The relation the spec does
+    /// give, that the player keeps standing on the platform, is checked on
+    /// every tick.
+    #[test]
+    fn holding_shift_at_the_edges_far_out_the_same_inputs_give_the_same_position_on_every_target() {
+        // Tens of thousands of blocks out on each side of the centre.
+        let origins_and_bits = [
+            (
+                IVec3::new(40_000, 0, 40_000),
+                [1193034572, 1115684864, 1193034014],
+            ),
+            (
+                IVec3::new(-40_003, 0, -40_003),
+                [3340517300, 1115684864, 3340517858],
+            ),
+        ];
+        let inputs = [
+            with_shift(keys(true, false, false, false)),
+            with_shift(keys(true, false, true, false)),
+            with_shift(keys(false, false, false, true)),
+            with_shift(keys(true, false, false, true)),
+            with_shift(keys(false, true, true, false)),
+        ];
+        for (origin, expected_bits) in origins_and_bits {
+            let solid = |pos: IVec3| platform(pos - origin);
+            let start = origin.as_vec3() + Vec3::new(1.5, GROUND, 1.5);
+            let mut body = Body::at(start, 0.7);
+            for n in 0..400_u32 {
+                body.yaw += 0.013;
+                let input = inputs[(n / 17) as usize % inputs.len()];
+                tick(&mut body, input, full(solid));
+                assert_eq!(body.feet.y, GROUND, "kept the footing, at {}", body.feet);
+            }
+            let bits = body.feet.to_array().map(f32::to_bits);
+            assert_eq!(
+                bits, expected_bits,
+                "feet at {} on the platform at {origin}: this target moves the player \
+                 differently. No spec gives these exact bits; they are a baseline \
+                 recorded on Linux and reviewed",
+                body.feet
+            );
+        }
+    }
+
     #[test]
     fn the_player_cannot_walk_through_or_step_over_a_bed() {
         // A bed lying east-west, two squares from the player.
