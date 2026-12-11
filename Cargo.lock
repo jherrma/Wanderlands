@@ -5518,6 +5518,7 @@ dependencies = [
  "getrandom",
  "objc2 0.6.5",
  "objc2-game-controller",
+ "swash",
  "wasm-bindgen-test",
  "web-sys",
 ]

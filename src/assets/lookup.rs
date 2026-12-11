@@ -7,7 +7,9 @@ use bevy::{
     asset::RenderAssetUsages,
     image::{CompressedImageFormats, ImageSampler, ImageType, TextureError},
     prelude::*,
+    text::{FontCx, FontSmoothing, get_outlined_glyph_texture},
 };
+use swash::{FontRef, scale::ScaleContext, tag_from_bytes};
 
 use super::built_in::BuiltIn;
 use super::placeholder::placeholder_texture;
@@ -39,9 +41,10 @@ pub enum AssetProblem {
         source: String,
         error: String,
     },
-    /// No source has a usable asset; the placeholder is shown: the
-    /// placeholder texture, or for a font the engine's built-in font.
+    /// No source has a usable texture; the placeholder texture is shown.
     Placeholder { name: String },
+    /// No source has a usable font; the engine's built-in font is kept.
+    BuiltInFontKept { name: String },
 }
 
 impl fmt::Display for AssetProblem {
@@ -58,6 +61,10 @@ impl fmt::Display for AssetProblem {
             AssetProblem::Placeholder { name } => write!(
                 f,
                 "no source has a usable asset {name}; showing the placeholder"
+            ),
+            AssetProblem::BuiltInFontKept { name } => write!(
+                f,
+                "no source has a usable font {name}; keeping the engine's built-in font"
             ),
         }
     }
@@ -96,8 +103,14 @@ impl AssetLookup {
     /// The texture with this logical name, or the placeholder, and the
     /// problems met on the way.
     fn find_texture(&self, name: &str) -> (Image, Vec<AssetProblem>) {
-        let (image, problems) = self.find(name, decode_texture);
-        (image.unwrap_or_else(placeholder_texture), problems)
+        let (image, mut problems) = self.find(name, decode_texture);
+        let image = image.unwrap_or_else(|| {
+            problems.push(AssetProblem::Placeholder {
+                name: name.to_owned(),
+            });
+            placeholder_texture()
+        });
+        (image, problems)
     }
 
     /// The font with this logical name, or `None` when no source has a usable
@@ -114,11 +127,17 @@ impl AssetLookup {
     /// The font with this logical name, if a source has a usable one, and the
     /// problems met on the way.
     fn find_font(&self, name: &str) -> (Option<Font>, Vec<AssetProblem>) {
-        self.find(name, decode_font)
+        let (font, mut problems) = self.find(name, decode_font);
+        if font.is_none() {
+            problems.push(AssetProblem::BuiltInFontKept {
+                name: name.to_owned(),
+            });
+        }
+        (font, problems)
     }
 
     /// The first asset with this logical name that `decode` accepts, asking
-    /// the sources in order, and the problems met on the way.
+    /// the sources in order, and the broken copies met on the way.
     fn find<T, E: fmt::Display>(
         &self,
         name: &str,
@@ -138,9 +157,6 @@ impl AssetLookup {
                 }),
             }
         }
-        problems.push(AssetProblem::Placeholder {
-            name: name.to_owned(),
-        });
         (None, problems)
     }
 }
@@ -151,17 +167,152 @@ impl AssetLookup {
 const FONT_SIGNATURES: [&[u8; 4]; 4] = [b"\0\x01\0\0", b"OTTO", b"true", b"ttcf"];
 
 /// An OpenType or TrueType font. The engine reads the font only when text is
-/// laid out, so this checks the file signature to tell a font from other
-/// bytes before it replaces anything.
+/// laid out, so this checks the file before it replaces anything: its
+/// signature tells a font from other bytes, its table directory tells a
+/// whole font from a cut-off one, the engine's font parser tells a font it
+/// can register from one whose names or character map are damaged, and
+/// drawing sample glyphs the way the engine does tells a font that draws
+/// and spaces text from one damaged inside its outline, header or metrics
+/// tables.
 fn decode_font(bytes: &[u8]) -> Result<Font, &'static str> {
-    if FONT_SIGNATURES
+    if !FONT_SIGNATURES
         .iter()
         .any(|signature| bytes.starts_with(&signature[..]))
     {
-        Ok(Font::from_bytes(bytes.to_vec()))
-    } else {
-        Err("not an OpenType or TrueType font")
+        return Err("not an OpenType or TrueType font");
     }
+    let faces = face_offsets(bytes)
+        .filter(|faces| !faces.is_empty() && faces.iter().all(|&face| whole_face(bytes, face)));
+    let Some(faces) = faces else {
+        return Err(
+            "cut off or damaged: a table lies outside the file, or the character map or the glyph outlines are missing",
+        );
+    };
+    let font = Font::from_bytes(bytes.to_vec());
+    // The engine drops a face whose name table or character map it cannot
+    // read, and text that names no font then has no font at all.
+    let registered = FontCx::default()
+        .collection
+        .register_fonts(font.data.clone(), None);
+    if registered.is_empty() {
+        return Err("damaged: the engine cannot read its names or its character map");
+    }
+    if !(0..faces.len()).all(|face| draws_text(bytes, face)) {
+        return Err("damaged: the engine cannot draw or space its glyphs");
+    }
+    Ok(font)
+}
+
+/// The pixel size of the sample glyphs `draws_text` draws.
+const SAMPLE_SIZE: f32 = 16.0;
+
+/// Whether the face with this index draws and spaces text: it has a header
+/// and horizontal metrics, each printable ASCII character it maps has an
+/// advance width above zero and is drawn by the engine's own glyph renderer,
+/// and at least one of them has ink.
+fn draws_text(bytes: &[u8], index: usize) -> bool {
+    let Some(face) = FontRef::from_index(bytes, index) else {
+        return false;
+    };
+    // The advance lookup of swash subtracts one from the number of long
+    // metrics, which is at offset 34 of `hhea` and stays zero when `head` or
+    // `maxp` is missing, so a face without them must not reach it.
+    let metrics = face.metrics(&[]);
+    let long_metrics = face
+        .table(tag_from_bytes(b"hhea"))
+        .and_then(|hhea| read_u16(hhea, 34));
+    if metrics.units_per_em == 0
+        || metrics.glyph_count == 0
+        || long_metrics.is_none_or(|count| count == 0)
+    {
+        return false;
+    }
+    let charmap = face.charmap();
+    let metrics = face.glyph_metrics(&[]);
+    let mut context = ScaleContext::new();
+    let mut scaler = context.builder(face).size(SAMPLE_SIZE).build();
+    let mut ink = false;
+    for glyph in ('!'..='~')
+        .map(|ch| charmap.map(ch))
+        .filter(|glyph| *glyph != 0)
+    {
+        if metrics.advance_width(glyph) <= 0.0 {
+            return false;
+        }
+        let Ok((image, ..)) =
+            get_outlined_glyph_texture(&mut scaler, glyph, FontSmoothing::AntiAliased)
+        else {
+            return false;
+        };
+        ink |= image
+            .data
+            .as_deref()
+            .is_some_and(|rgba| rgba.iter().skip(3).step_by(4).any(|alpha| *alpha != 0));
+    }
+    ink
+}
+
+/// Where the table directory of each face in a font file starts: at the
+/// start of a single font, or at the offsets a font collection lists
+/// (OpenType specification, Font collections).
+fn face_offsets(bytes: &[u8]) -> Option<Vec<usize>> {
+    if !bytes.starts_with(b"ttcf") {
+        return Some(vec![0]);
+    }
+    let count = read_u32(bytes, 8)?;
+    (0..count)
+        .map(|face| {
+            let entry = usize::try_from(face)
+                .ok()?
+                .checked_mul(4)?
+                .checked_add(12)?;
+            usize::try_from(read_u32(bytes, entry)?).ok()
+        })
+        .collect()
+}
+
+/// Whether every table of the face whose table directory starts at `start`
+/// lies inside the file, and the face has what text needs: a character map
+/// (`cmap`) and glyph outlines (`glyf`, `CFF ` or `CFF2`) (OpenType
+/// specification, Table directory).
+fn whole_face(bytes: &[u8], start: usize) -> bool {
+    let Some(tables) = start.checked_add(4).and_then(|at| read_u16(bytes, at)) else {
+        return false;
+    };
+    let (mut character_map, mut outlines) = (false, false);
+    for table in 0..usize::from(tables) {
+        let Some(record) = start.checked_add(12 + table * 16) else {
+            return false;
+        };
+        let (Some(tag), Some(offset), Some(length)) = (
+            record.checked_add(4).and_then(|end| bytes.get(record..end)),
+            record.checked_add(8).and_then(|at| read_u32(bytes, at)),
+            record.checked_add(12).and_then(|at| read_u32(bytes, at)),
+        ) else {
+            return false;
+        };
+        if u64::from(offset) + u64::from(length) > bytes.len() as u64 {
+            return false;
+        }
+        match tag {
+            b"cmap" => character_map = true,
+            b"glyf" | b"CFF " | b"CFF2" => outlines = true,
+            _ => {}
+        }
+    }
+    character_map && outlines
+}
+
+/// The big-endian `u16` at `at`, if the file is long enough.
+fn read_u16(bytes: &[u8], at: usize) -> Option<u16> {
+    let field = bytes.get(at..at.checked_add(2)?)?;
+    Some(u16::from_be_bytes(field.try_into().ok()?))
+}
+
+/// The big-endian `u32` at `at`, if the file is long enough.
+fn read_u32(bytes: &[u8], at: usize) -> Option<u32> {
+    let field = bytes.get(at..at.checked_add(4)?)?;
+    Some(u32::from_be_bytes(field.try_into().ok()?))
 }
 
 /// A PNG texture, drawn with sharp pixels.
@@ -397,9 +548,183 @@ mod tests {
         );
         assert_eq!(
             problems,
-            vec![AssetProblem::Placeholder {
+            vec![AssetProblem::BuiltInFontKept {
                 name: "wanderlands:font/missing".to_owned()
             }]
         );
+    }
+
+    #[test]
+    fn the_missing_font_warning_names_the_font_and_says_the_built_in_font_is_kept() {
+        // Issue #300: the warning names the font and says the built-in font
+        // is kept, not that a placeholder is shown.
+        let (_, problems) = AssetLookup::default().find_font("wanderlands:font/missing");
+        let warnings: Vec<String> = problems.iter().map(ToString::to_string).collect();
+        assert!(
+            matches!(warnings.as_slice(), [warning]
+                if warning.contains("wanderlands:font/missing")
+                    && warning.contains("keeping the engine's built-in font")),
+            "got {warnings:?}"
+        );
+        assert!(
+            warnings
+                .iter()
+                .all(|warning| !warning.contains("placeholder")),
+            "no placeholder is shown for a font, got {warnings:?}"
+        );
+    }
+
+    /// The font a lookup finds when a pack in front of the built-in assets
+    /// holds `bytes` as the Latin font, and the problems it reports.
+    fn font_from_a_pack_holding(bytes: &'static [u8]) -> (Option<Font>, Vec<AssetProblem>) {
+        AssetLookup::new(vec![pack("pack", vec![(LATIN, bytes)])]).find_font(LATIN)
+    }
+
+    /// Whether a lookup reported exactly one broken copy of the Latin font,
+    /// in the test pack.
+    fn reported_broken_in_the_pack(problems: &[AssetProblem]) -> bool {
+        matches!(problems, [AssetProblem::Broken { name, source, .. }]
+            if name == LATIN && source == "pack")
+    }
+
+    #[test]
+    fn a_cut_off_font_is_reported_and_the_built_in_font_is_used() {
+        let whole = built_in(LATIN);
+        let cut_off = &whole[..whole.len() / 2];
+        let (font, problems) = font_from_a_pack_holding(cut_off);
+        assert_eq!(
+            font_bytes(&font),
+            Some(whole.to_vec()),
+            "the player sees the built-in font"
+        );
+        assert!(reported_broken_in_the_pack(&problems), "got {problems:?}");
+    }
+
+    #[test]
+    fn a_font_cut_off_inside_its_table_directory_is_reported() {
+        let (font, problems) = font_from_a_pack_holding(&built_in(LATIN)[..20]);
+        assert_eq!(font_bytes(&font), Some(built_in(LATIN).to_vec()));
+        assert!(reported_broken_in_the_pack(&problems), "got {problems:?}");
+    }
+
+    #[test]
+    fn a_font_without_a_character_map_or_outlines_is_reported() {
+        // A CFF font header that lists no tables at all.
+        const EMPTY: &[u8] = b"OTTO\0\0\0\0\0\0\0\0";
+        let (font, problems) = font_from_a_pack_holding(EMPTY);
+        assert_eq!(font_bytes(&font), Some(built_in(LATIN).to_vec()));
+        assert!(reported_broken_in_the_pack(&problems), "got {problems:?}");
+    }
+
+    /// The built-in Latin font as the one face of a font collection: the
+    /// collection header, then the font with its table offsets moved past
+    /// the header (OpenType specification, Font collections).
+    fn latin_as_a_collection() -> Vec<u8> {
+        const HEADER: usize = 16;
+        let font = built_in(LATIN);
+        let mut collection = b"ttcf\0\x01\0\0\0\0\0\x01".to_vec();
+        collection.extend((HEADER as u32).to_be_bytes());
+        collection.extend_from_slice(font);
+        let tables = usize::from(read_u16(font, 4).unwrap_or_default());
+        for table in 0..tables {
+            let at = HEADER + 12 + table * 16 + 8;
+            let offset = read_u32(&collection, at).unwrap_or_default() + HEADER as u32;
+            collection[at..at + 4].copy_from_slice(&offset.to_be_bytes());
+        }
+        collection
+    }
+
+    /// The built-in Latin font with `damage` applied to it, given the start of
+    /// the directory record of the table `tag` and the end of that table's
+    /// data: the table directory stays whole, the damage is inside the tables.
+    fn latin_with_damaged_table(
+        tag: &[u8; 4],
+        damage: impl FnOnce(&mut [u8], usize, usize),
+    ) -> &'static [u8] {
+        let mut font = built_in(LATIN).to_vec();
+        let tables = usize::from(read_u16(&font, 4).unwrap_or_default());
+        let record = (0..tables)
+            .map(|table| 12 + table * 16)
+            .find(|record| font.get(*record..*record + 4) == Some(&tag[..]));
+        assert!(record.is_some(), "the built-in font has no {tag:?} table");
+        let record = record.unwrap_or_default();
+        let offset = read_u32(&font, record + 8).unwrap_or_default() as usize;
+        let length = read_u32(&font, record + 12).unwrap_or_default() as usize;
+        damage(&mut font, record, offset + length);
+        font.leak()
+    }
+
+    #[test]
+    fn a_font_whose_character_map_is_zeroed_is_reported() {
+        // The directory is whole and every table lies inside the file, but the
+        // engine registers no face from it.
+        let damaged = latin_with_damaged_table(b"cmap", |font, record, end| {
+            let offset = read_u32(font, record + 8).unwrap_or_default() as usize;
+            font[offset..end].fill(0);
+        });
+        let (font, problems) = font_from_a_pack_holding(damaged);
+        assert_eq!(font_bytes(&font), Some(built_in(LATIN).to_vec()));
+        assert!(reported_broken_in_the_pack(&problems), "got {problems:?}");
+    }
+
+    #[test]
+    fn a_font_with_a_missing_or_zeroed_header_metrics_or_outline_table_is_reported() {
+        // The directory is whole and the character map and names work, but the
+        // engine cannot draw or space the glyphs.
+        let mut damaged = Vec::new();
+        for tag in [b"head", b"hhea", b"hmtx", b"maxp"] {
+            damaged.push(latin_with_damaged_table(tag, |font, record, _| {
+                font[record..record + 4].copy_from_slice(b"nxxx");
+            }));
+        }
+        for tag in [b"CFF ", b"head", b"hmtx"] {
+            damaged.push(latin_with_damaged_table(tag, |font, record, end| {
+                let offset = read_u32(font, record + 8).unwrap_or_default() as usize;
+                font[offset..end].fill(0);
+            }));
+        }
+        // The end of the file lost, at full length (an interrupted download).
+        damaged.push(latin_with_damaged_table(b"cmap", |font, _, _| {
+            let from = font.len() - font.len() / 16;
+            font[from..].fill(0);
+        }));
+        for (case, damaged) in damaged.into_iter().enumerate() {
+            let (font, problems) = font_from_a_pack_holding(damaged);
+            assert!(
+                font_bytes(&font).as_deref() == Some(built_in(LATIN)),
+                "damage case {case}: the damaged font replaced the built-in font"
+            );
+            assert!(
+                reported_broken_in_the_pack(&problems),
+                "damage case {case}, got {problems:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_font_without_a_name_table_is_reported() {
+        let damaged = latin_with_damaged_table(b"name", |font, record, _| {
+            font[record..record + 4].copy_from_slice(b"nxme");
+        });
+        let (font, problems) = font_from_a_pack_holding(damaged);
+        assert_eq!(font_bytes(&font), Some(built_in(LATIN).to_vec()));
+        assert!(reported_broken_in_the_pack(&problems), "got {problems:?}");
+    }
+
+    #[test]
+    fn a_whole_font_collection_is_used() {
+        let collection: &'static [u8] = latin_as_a_collection().leak();
+        let (font, problems) = font_from_a_pack_holding(collection);
+        assert_eq!(problems, Vec::new());
+        assert_eq!(font_bytes(&font), Some(collection.to_vec()));
+    }
+
+    #[test]
+    fn a_cut_off_font_collection_is_reported() {
+        let whole = latin_as_a_collection();
+        let cut_off: &'static [u8] = whole[..whole.len() / 2].to_vec().leak();
+        let (font, problems) = font_from_a_pack_holding(cut_off);
+        assert_eq!(font_bytes(&font), Some(built_in(LATIN).to_vec()));
+        assert!(reported_broken_in_the_pack(&problems), "got {problems:?}");
     }
 }

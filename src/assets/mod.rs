@@ -10,8 +10,8 @@
 //! packs become further sources in front of them.
 //!
 //! A texture that no source has, or that is broken in every source that has
-//! it, is shown with the placeholder texture; such a font is left to the
-//! engine's built-in font. Every problem is reported by the
+//! it, is shown with the placeholder texture; for such a font the engine's
+//! built-in font is kept. Every problem is reported by the
 //! asset's name (`proposals/PACKS.md`, Broken asset packs), and none of them
 //! crashes the game.
 

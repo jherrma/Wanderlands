@@ -1,7 +1,7 @@
 //! Nothing in the game names a built-in asset file directly (`AGENTS.md`
 //! rule 48; issue #11, first acceptance point). Every asset is found by its
-//! logical name through the asset lookup, whose table of built-in assets is the
-//! one place that names their files. This test checks the source: no other
+//! logical name through the asset lookup, whose tables of built-in assets are
+//! the one place that names their files. This test checks the source: no other
 //! file under `src/` names a file in `assets/`, embeds a file or has the
 //! extension of an asset format.
 
