@@ -9,6 +9,11 @@ use bevy::time::common_conditions::on_real_timer;
 
 use crate::app_state::AppState;
 
+/// Ticks in one day of a world (`game-mechanics/LIGHT.md`, Sky light and
+/// time of day). A world's time of day is a tick of the day, from 0 to one
+/// less than this.
+pub const DAY_LENGTH_TICKS: u32 = 24_000;
+
 /// Minutes in one day of the clock.
 const MINUTES_PER_DAY: u32 = 24 * 60;
 

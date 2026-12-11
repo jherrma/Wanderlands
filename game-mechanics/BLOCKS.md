@@ -1,6 +1,6 @@
 # Blocks
 
-Block and item ids, block states, block properties, drops and tools, and block shapes. Part of `game-mechanics/`: the index is [README.md](README.md), the status words are in [CONVENTIONS.md](CONVENTIONS.md).
+Block and item ids, block states, block properties, drops and tools, block shapes, and snow. Part of `game-mechanics/`: the index is [README.md](README.md), the status words are in [CONVENTIONS.md](CONVENTIONS.md).
 
 ## Ids
 
@@ -31,7 +31,7 @@ The block kinds of the MVP (`specification/BLOCKS.md`). The name part of each id
 | Iron ore | `wanderlands:iron_ore` | none | open |
 | Gold ore | `wanderlands:gold_ore` | none | open |
 | Diamond ore | `wanderlands:diamond_ore` | none | open |
-| Log (oak wood, birch wood, beech wood, pine wood) | `wanderlands:log` | tree type: oak, birch, beech or pine | id open; one kind with a tree-type state: operator |
+| Log (oak wood, birch wood, beech wood, pine wood) | `wanderlands:log` | tree type: oak, birch, beech or pine; orientation: upright, along x or along z ([Blocks: log orientation](#blocks-log-orientation)) | id open; one kind with a tree-type state: operator; orientation state: open |
 | Leaves (oak leaves, birch leaves, beech leaves, pine needles) | `wanderlands:leaves` | tree type | id open; one kind with a tree-type state: operator |
 | Sapling | `wanderlands:sapling` | tree type | id open; one kind with a tree-type state: operator |
 | Planks | `wanderlands:planks` | tree type | id open; one kind with a tree-type state: operator |
@@ -56,6 +56,8 @@ The block kinds of the MVP (`specification/BLOCKS.md`). The name part of each id
 | Stone stairs | `wanderlands:stone_stairs` | facing | id open; one kind with a facing state: operator |
 | Glass block | `wanderlands:glass` | none | open: proposed, to confirm |
 | Glass pane | `wanderlands:glass_pane` | open: whether holding water is a state; it joins to the blocks next to it | open: proposed, to confirm |
+| Snow | `wanderlands:snow` | layers: 1 to 8 ([Blocks: snow](#blocks-snow)) | id open; one kind with a layers state of 1 to 8: operator |
+| Snow block | `wanderlands:snow_block` | none | open |
 
 Items with a state (`specification/ITEMS.md`): the log, leaves, sapling, planks and wooden stairs items are each one item kind with a tree-type state. Status: operator. Every other MVP item has no state. Every item id ends in `_item` (see Ids); the rest of each item id is open.
 
@@ -86,7 +88,7 @@ How to read the table:
 | Gravel | yes | yes | solid; falls | full | no | no | no | no | 0 | reference |
 | Bedrock | no | no | solid | full | no | no | no | no | 0 | reference |
 | Coal ore, copper ore, iron ore, gold ore, diamond ore | yes | open | solid | full | no | no | no | no | 0 | reference |
-| Log (every tree type) | yes | yes | solid | full | no | no | no | no | 0 | reference |
+| Log (every tree type) | yes | yes; its orientation follows where it is placed ([Blocks: log orientation](#blocks-log-orientation)) | solid | full | no | no | no | no | 0 | reference |
 | Leaves (every tree type) | yes | yes | open | open | in part | open | no | no | 0 | reference |
 | Sapling (every tree type) | yes | yes, on a grass block or dirt | passable | a small plant | open | no | no | no | 0 | reference |
 | Planks (every tree type) | yes | yes | solid | full | no | no | no | no | 0 | reference |
@@ -108,6 +110,8 @@ How to read the table:
 | Stone stairs | yes | yes; faces the player who placed it | solid | a step | open | no | no | no | 0 | reference |
 | Glass block | yes | yes | solid | full | yes, with no loss of light | no | no | no | 0 | original |
 | Glass pane | yes | yes; it can share its place with water | solid where its sheet is; the open part of its square is passable | a thin upright post that joins sideways to panes, glass blocks and full solid blocks | yes | no | no | no | 0 | original |
+| Snow | yes | yes, on a solid block; placed on snow, it adds one layer, up to 8 | open | a layer as high as its number of layers, in eighths of a block; 8 layers as high as a full block ([Blocks: snow](#blocks-snow)) | open | open | no | no | 0 | reference |
+| Snow block | yes | yes | solid | full | no | no | no | no | 0 | reference |
 
 Open questions:
 - Can the player place a grass block, an ore block, grass or high grass? The goal states name no item of a grass block, grass or high grass. An ore block is a furnace input (`specification/RECIPES.md`), so an item of it exists, but no goal state says how a player in survival mode gets one, since a broken ore gives its ore item, not the block.
@@ -118,7 +122,8 @@ Open questions:
 - Are crops passable and replaceable, and what shape do they have at each growth stage?
 - Are flowers replaceable, as high grass is?
 - Is lava replaceable, so that placing a block in still or flowing lava removes it?
-- Which of these let light and sight pass: lava, grass, high grass, flowers, saplings, crops, fire, the bed, the fence, the fence gate and both stairs? Tilled dirt is listed above.
+- Is snow solid or passable, how high is its collision at each number of layers, and is a single layer replaceable (`specification/BLOCKS.md`, Open questions)?
+- Which of these let light and sight pass: snow, lava, grass, high grass, flowers, saplings, crops, fire, the bed, the fence, the fence gate and both stairs? Tilled dirt is listed above.
 
 ## Blocks: drops and tools
 
@@ -164,6 +169,8 @@ What each block kind drops, which tool it needs to drop anything, which tool cla
 | Stone stairs | itself with a pickaxe; nothing otherwise | a pickaxe of any material | pickaxe | 1.5 | 7.5, no drop |
 | Glass block | itself, whatever breaks it | itself | none | 0.3 | 0.45 |
 | Glass pane | nothing, whatever breaks it (Silk Touch is not in the MVP) | nothing | none | 0.3 | 0.45 |
+| Snow | 1 snowball for each layer, with a shovel only; nothing otherwise | a shovel of any material | shovel | 0.1 | instant, no drop |
+| Snow block | 9 snowballs, with a shovel only; nothing otherwise (Silk Touch is not in the MVP) | a shovel of any material | shovel | 0.2 | 1, no drop |
 
 "Nothing" in the Needs column means the hand gives the drop, and a tool of the faster class only makes it quicker. A tool of another class, the hoe, the scissors and the sword included, works like the hand. A pickaxe too weak for a block breaks it in the time of its own material and gives no drop ([Breaking times](BREAKING-TIMES.md)). "None" in the Faster column means every tool takes the hand time (`specification/ITEMS.md`, Tools).
 
@@ -176,9 +183,39 @@ Open questions:
 - Which tool class, if any, breaks tilled dirt faster? `specification/ITEMS.md` (Tools) says every block it does not list takes the same time with every tool; `specification/BLOCKS.md` (Open questions) asks this for tilled dirt.
 - Resolved: stone stairs are faster with the pickaxe and give their drop only to a pickaxe, as the table above says. Status: operator.
 
+## Blocks: log orientation
+
+`specification/BLOCKS.md` (Trees, Log orientation), `specification/PLAYER.md` (Breaking and placing blocks). Status of this section: operator.
+
+- A log has one of three orientations: upright (along y), along x or along z.
+- Faces: the two faces of the log that face along its orientation show the rings (the log's top texture); the other four faces show the bark (the log's side texture), with the bark running along the orientation. An upright log shows rings on its top and bottom and bark on its four upright faces.
+- The logs of a grown tree are upright.
+- Placing: compare the block place the log is placed in with the block place of the player's feet. If both are in the same column (the same x and the same z), the log is upright: it is placed straight above or below the player. Otherwise it lies along x if its place is farther from the player along x than along z, and along z if it is farther along z.
+- Tie: when its place is as far from the player along x as along z, the log lies along x. Status: open.
+- A placed log keeps its orientation; nothing turns it.
+
 ## Blocks: shapes
 
 - A block is 1 by 1 by 1 metre (`specification/WORLD.md`). Status: reference.
 - The fence's collision is 1.5 blocks high; its model is 1 block high. Status: reference.
 - A closed fence gate's collision is 1.5 blocks high, like the fence's.
 - The bed's footprint is 2 by 1 squares; its model is 0.5 blocks high, and its collision fills the full block height of 1.
+
+## Blocks: snow
+
+`specification/BLOCKS.md` (Ground, Crafted blocks), `specification/BIOMES.md` (The MVP biomes, How biomes change with the world).
+
+- Snow is a layer that lies on top of a solid block. It does not change the block it lies on: snow never turns a block into another block kind, and a grass block under snow stays a grass block. Status: operator.
+- Snow has 1 to 8 layers. A layer of snow is as high as its number of layers in eighths of a block, so 8 layers are as high as a full block (2 to the power of 3). Eight layers of snow stay snow; they are not the snow block. Status: operator.
+- Placing snow on snow adds one layer, up to 8. Status: operator.
+- Snow breaks instantly with any tool and by hand. Status: operator.
+- Snow gives its drop only to a shovel: broken with a shovel of any material, it drops 1 snowball for each layer, 1 to 8 snowballs; broken by hand or with another tool, it drops nothing. Status: operator.
+- The snow block is crafted from 9 snowballs in a 3 by 3 grid ([Recipes: grids and counts](RECIPES.md)). Status: operator; the reference game takes 4 snowballs in a 2 by 2 grid. Status of that fact: reference.
+- The snow block, broken with a shovel, drops 9 snowballs, so it gives back what it was made of; this follows from its recipe. Broken by hand or with another tool, it drops nothing. Status: operator.
+- Hardness: snow block 0.2, status operator; snow 0.1, status reference, to verify against the live wiki page. The snow block's times follow the rule in [Breaking times](BREAKING-TIMES.md); snow breaks instantly (see above).
+- The reference wiki's breaking times for snow do not fit its own hardness values: for example 10.5 seconds for snow by hand, and 11 seconds for the snow block by hand. Status: reference, to verify against the live wiki page. They are recorded only; they are not used.
+- Where world generation places snow: where the climate says so ([Climate and snow](BIOMES.md)), that is on the tops of the mountains above their snow line at about level 120; the conifer forest is green for now. No rule forbids snow in the desert; the climate decides it. Status: operator. How many layers lie there, and whether snow lies on the leaves of trees where snow lies, are open. The MVP has no weather, so snow never falls (`proposals/WEATHER.md`). Status: operator; layers and leaves: open.
+
+Open questions:
+- How many layers of snow does world generation place where the climate says so: always one, or more?
+- Does world generation place snow on the leaves of trees that stand where snow lies?

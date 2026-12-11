@@ -41,16 +41,15 @@ This file states which blocks fall, when they fall, how they land and stack, and
 ## The player and falling blocks
 
 - The player can stand on a falling block before it falls. When it falls, the player falls too, as with any block that disappears from under them (`PLAYER.md`).
-- What happens when a falling block comes down on the player is an open question below.
+- A falling block that lands on the player hurts the player. The block and the player then overlap, and the player keeps taking damage until the player moves out of the block that landed on them. How much damage is data in `game-mechanics/FALLING-BLOCKS.md`.
 
 ## Rules
 
 - Falling blocks behave the same in survival and in creative mode (`GAME-MODES.md`).
 - A block that is falling when the world is saved is never lost or doubled: after the world is loaded it goes on falling or has landed where it would have landed (`WORLD.md`).
+- A falling block saved between two places is stored at the next whole block up from where it is. Saved at 3.54 above the floor, it is stored at 4, and after the world is loaded it is at 4 and goes on falling from there, since nothing holds it up (`WORLD.md`).
 - The same blocks and the same changes give the same result on every platform (`PLATFORMS.md`).
 
 ## Open questions
 
-- Does any other MVP block fall, or only sand and gravel?
-- What happens when a falling block comes down on the player: does it hurt them when it hits, does it bury them and hurt them while their head is inside it, or does it break into an item?
 - Does gravel ever drop something other than itself, such as a material for tools? (The MVP has no such material today.)

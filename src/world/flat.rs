@@ -4,11 +4,12 @@
 //! positions are integer levels, with level 0 at the bottom of the world
 //! (`game-mechanics/WORLD.md`, World height).
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use bevy::prelude::*;
 
 use crate::blocks::def::GRASS_BLOCK_ID;
+use crate::falling::FallingWorld;
 use crate::player::ground::{BlockEditor, Collision, Ground};
 use crate::render::flat_world::DrawnWorld;
 
@@ -68,6 +69,9 @@ pub struct ShownWorld {
     registry: BlockRegistry,
     /// The places the player changed, with the kind each holds now.
     changed: HashMap<IVec3, BlockKind>,
+    /// The places changed since falling last looked, as (x, y, z), so that
+    /// falling blocks start only where something changed.
+    touched: BTreeSet<(i32, i32, i32)>,
 }
 
 impl Default for ShownWorld {
@@ -81,6 +85,7 @@ impl Default for ShownWorld {
             width: CHUNK_WIDTH * SHOWN_CHUNKS,
             registry,
             changed: HashMap::new(),
+            touched: BTreeSet::new(),
         }
     }
 }
@@ -131,6 +136,7 @@ impl ShownWorld {
             return false;
         }
         self.changed.insert(pos, AIR);
+        self.touched.insert(pos.into());
         true
     }
 
@@ -148,6 +154,7 @@ impl ShownWorld {
             },
         };
         self.changed.insert(pos, kind);
+        self.touched.insert(pos.into());
         true
     }
 
@@ -186,6 +193,36 @@ impl BlockEditor for ShownWorld {
 
     fn put_block(&mut self, pos: IVec3, id: &str) -> bool {
         ShownWorld::put_block(self, pos, id)
+    }
+}
+
+/// Sand and gravel fall in the shown square.
+impl FallingWorld for ShownWorld {
+    fn block_id(&self, pos: IVec3) -> Option<String> {
+        ShownWorld::block_id(self, pos).map(str::to_owned)
+    }
+
+    fn holds(&self, pos: IVec3) -> bool {
+        ShownWorld::holds(self, pos)
+    }
+
+    fn remove_block(&mut self, pos: IVec3) -> bool {
+        ShownWorld::remove_block(self, pos)
+    }
+
+    fn put_block(&mut self, pos: IVec3, id: &str) -> bool {
+        ShownWorld::put_block(self, pos, id)
+    }
+
+    fn has_changed(&self) -> bool {
+        !self.touched.is_empty()
+    }
+
+    fn take_changed(&mut self) -> Vec<IVec3> {
+        std::mem::take(&mut self.touched)
+            .into_iter()
+            .map(IVec3::from)
+            .collect()
     }
 }
 

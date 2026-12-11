@@ -1,0 +1,24 @@
+//! Saving: the `.wlworld` save file, its metadata and chunks, the save
+//! versions and the recovery of damaged saves (`specification/WORLD.md`,
+//! Saves; `game-mechanics/SAVING.md`).
+//!
+//! This area writes a world to a stream of bytes and reads it back, and
+//! saves the world the player is in to its file in the data folder
+//! ([`open_world`]).
+
+pub mod chunk;
+pub mod compress;
+pub mod file;
+pub mod load;
+pub mod made_world;
+pub mod metadata;
+pub mod open_world;
+pub mod tar;
+pub mod version;
+
+pub use chunk::{ChunkSave, GroundItem, LocalPlace, PlacedFurnace, SpreadingFluid};
+pub use file::{Damage, LoadedChunk, OpenError, OpenedWorld, SaveError, open_world, write_world};
+pub use load::{ChunkStore, LoadError, OpeningWorld, open_saved_world};
+pub use metadata::{Metadata, PlayerPlace, WorldSettings};
+pub use open_world::{OpenWorld, SavePlugin, SaveWorldError, Saved, WorldSaver};
+pub use version::{FormatNotice, SAVE_FORMAT, Version, game_version};

@@ -11,8 +11,11 @@ pixel face texture `assets/textures/blocks/<block>.png`
 
 Every picture comes from fixed position hashes, so the same script always
 draws the same picture:
-- log: bark in vertical strips, each strip with its own tone, with dark
-  furrows; the birch log has dark dashes across its pale bark;
+- log side (`<tree>_log_side`): bark in strips that run along the log, each
+  strip with its own tone, with dark furrows; the birch log has dark dashes
+  across its pale bark;
+- log top (`<tree>_log_top`), the two ends of the log: rings of light and
+  dark wood around a dark pith, inside a rim of bark one pixel wide;
 - planks: four boards, four pixels high, with a dark seam under each and one
   joint per board at a place of its own, and a fine grain along the board.
 The look follows the tree descriptions of specification/BLOCKS.md (Trees):
@@ -64,6 +67,36 @@ def log_function(tree: str) -> dict:
     return fn.result(fn.lerp(bark, fn.colour(furrow), mark))
 
 
+def log_top_function(tree: str) -> dict:
+    """The end of a log: rings around the middle of the face, one and a half
+    pixels wide, each alternately light and dark wood, made a little uneven
+    by a hash per pixel; a dark pith in the middle; and a rim of bark one
+    pixel wide on the four edges, so the end meets the bark of the sides."""
+    dark, light, furrow, wood_dark, wood_light, seam = TREES[tree]
+    fn = Function()
+    pixel = fn.pixel()
+    centred = fn.add(pixel, fn.f2(-7.5, -7.5))
+    distance = fn.node("sqrt", [fn.node("dot", [centred, centred])])
+    wobble = fn.mul(fn.hash(pixel, (63.7, 10.3)), fn.f1(0.7))
+    ring = fn.floor(fn.mul(fn.add(distance, wobble), fn.f1(1 / 1.5)))
+    dark_ring = fn.is_zero_mod(ring, 2)
+    grain = fn.steps(fn.hash(pixel, (12.9898, 78.233)), 3)
+    shade = fn.add(fn.mul(fn.sub(fn.f1(1.0), dark_ring), fn.f1(0.75)), fn.mul(grain, fn.f1(0.25)))
+    wood = fn.lerp(fn.colour(wood_dark), fn.colour(wood_light), shade)
+    # The pith: the four middle pixels (distance under 1).
+    pith = fn.sub(fn.f1(1.0), fn.node("min", [fn.floor(distance), fn.f1(1.0)]))
+    wood = fn.lerp(wood, fn.colour(seam), pith)
+    # The rim: the outer row of pixels on every edge (7.5 from the middle).
+    x = fn.node("abs", [fn.node("dot", [centred, fn.f2(1.0, 0.0)])])
+    y = fn.node("abs", [fn.node("dot", [centred, fn.f2(0.0, 1.0)])])
+    rim = fn.floor(fn.mul(fn.node("max", [x, y]), fn.f1(1 / 7.0)))
+    bark_tone = fn.steps(fn.hash(pixel, (31.4, 57.9)), 3)
+    bark = fn.lerp(fn.colour(dark), fn.colour(light), fn.mul(bark_tone, fn.f1(0.8)))
+    if tree == "birch":
+        bark = fn.lerp(bark, fn.colour(furrow), fn.chance(fn.hash(pixel, (7.1, 44.4)), 0.2))
+    return fn.result(fn.lerp(wood, bark, rim))
+
+
 def planks_function(tree: str) -> dict:
     """Four boards, each four pixels high: a dark seam on the bottom row of
     each board, one dark joint per board at a column picked per board, a tone
@@ -94,5 +127,6 @@ if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         for tree in TREES:
-            build(f"{tree}_log", log_function(tree), Path(tmp))
+            build(f"{tree}_log_side", log_function(tree), Path(tmp))
+            build(f"{tree}_log_top", log_top_function(tree), Path(tmp))
             build(f"{tree}_planks", planks_function(tree), Path(tmp))

@@ -1,0 +1,975 @@
+//! Opening a saved world in the running game, and keeping its chunks while
+//! the player is in it (`specification/WORLD.md`, Saves;
+//! `specification/FLUIDS.md`, Water and the world).
+//!
+//! A save is opened in two steps. [`open_saved_world`] reads the world's
+//! file and checks its container, index and metadata; the result,
+//! [`OpeningWorld`], gives the notice when the save's format is newer than
+//! the game's, and what was found damaged. [`OpeningWorld::enter`] then puts
+//! the world into the game: the player where the save says, and the chunk
+//! the player was in first. Each other chunk of the save is read and checked
+//! when it is made, or when the world is saved again, whichever comes first.
+//!
+//! [`ChunkStore`] keeps what the made world does not hold: the chunks of the
+//! save not read yet, the changed chunks that were unloaded, and, for every
+//! chunk, the items lying in it, its furnaces, its fluid levels and the
+//! fluids still spreading in it. So a save of a loaded world holds all of
+//! the world, not only the chunks around the player.
+
+use std::collections::{HashMap, HashSet};
+use std::fmt;
+use std::io::{self, Cursor};
+
+use bevy::prelude::*;
+
+use crate::app_state::AppState;
+use crate::player::EnterAt;
+use crate::player::movement::Body;
+use crate::storage::{DataFolder, WorldId};
+use crate::world::block_world::{CHUNK_WIDTH, HIGHEST_LEVEL, LOWEST_LEVEL};
+use crate::world::streaming::MadeWorld;
+use crate::worldgen::WorldSeed;
+
+use super::chunk::{ChunkSave, GroundItem, LocalPlace, PlacedFurnace, SpreadingFluid};
+use super::file::{Damage, LoadedChunk, OpenError, OpenedWorld, open_world};
+use super::made_world::{capture_chunk, restore_chunk};
+use super::metadata::Metadata;
+use super::open_world::OpenWorld;
+use super::version::FormatNotice;
+
+/// Every place of a chunk, as places inside it.
+fn places() -> impl Iterator<Item = LocalPlace> {
+    let width = CHUNK_WIDTH as u8;
+    (LOWEST_LEVEL as u16..=HIGHEST_LEVEL as u16).flat_map(move |y| {
+        (0..width).flat_map(move |z| (0..width).map(move |x| LocalPlace::new(x, y, z)))
+    })
+}
+
+/// What a chunk holds beside its blocks: the items lying in it, its
+/// furnaces, its fluid levels and its fluids still spreading.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct ChunkExtras {
+    ground_items: Vec<GroundItem>,
+    furnaces: Vec<PlacedFurnace>,
+    spreading: Vec<SpreadingFluid>,
+    /// Each place with a fluid level, the block that held the level and the
+    /// level. A level is kept only while its place holds that block.
+    levels: Vec<(LocalPlace, String, u8)>,
+}
+
+impl ChunkExtras {
+    /// What `saved` holds beside its blocks. `extras_whole` is false when
+    /// the save's items, furnaces and spreading fluids were damaged: they
+    /// are lost, and the chunk has none.
+    fn of(saved: &ChunkSave, extras_whole: bool) -> Self {
+        let levels = places()
+            .filter_map(|place| {
+                let level = saved.fluid_level(place)?;
+                Some((place, saved.block(place)?.to_owned(), level))
+            })
+            .collect();
+        if !extras_whole {
+            return Self {
+                levels,
+                ..Self::default()
+            };
+        }
+        Self {
+            ground_items: saved.ground_items.clone(),
+            furnaces: saved.furnaces.clone(),
+            spreading: saved.spreading.clone(),
+            levels,
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// Adds these extras to `save`, the blocks of the chunk as the made
+    /// world holds them now.
+    fn add_to(&self, save: &mut ChunkSave) {
+        save.ground_items = self.ground_items.clone();
+        save.furnaces = self.furnaces.clone();
+        save.spreading = self.spreading.clone();
+        for (place, id, level) in &self.levels {
+            if save.block(*place) == Some(id.as_str())
+                && save.set_fluid_level(*place, Some(*level)).is_err()
+            {
+                // A level the save held is always valid; were it not, the
+                // place keeps no level rather than failing the save.
+                continue;
+            }
+        }
+    }
+}
+
+/// The chunks of the world the player is in that the made world does not
+/// hold, and what every chunk holds beside its blocks.
+#[derive(Resource, Debug, Default)]
+pub struct ChunkStore {
+    /// The world's seed, for chunks that are put together for a save
+    /// without being made in the world. `None` until a save is opened.
+    seed: Option<WorldSeed>,
+    /// The save the world was opened from.
+    save: Option<OpenedWorld<Cursor<Vec<u8>>>>,
+    /// The chunks of the save that were not read yet.
+    pending: HashSet<IVec2>,
+    /// Chunks that are not made now and differ from what the seed makes.
+    kept: HashMap<IVec2, ChunkSave>,
+    /// What each chunk made now holds beside its blocks.
+    extras: HashMap<IVec2, ChunkExtras>,
+    /// Every part of the save found damaged so far, when the world opened
+    /// and as its chunks were read.
+    damage: Vec<Damage>,
+}
+
+impl ChunkStore {
+    /// Every part of the save found damaged so far: what was found when the
+    /// world opened, and what was found as its chunks were read.
+    pub fn damage(&self) -> &[Damage] {
+        &self.damage
+    }
+
+    /// Makes every chunk of `wanted` that is not made yet and unloads every
+    /// made chunk that is not in `wanted`, as [`MadeWorld::follow`] does. A
+    /// changed chunk is kept when it is unloaded, and a chunk the store
+    /// holds is put back as it was when it is made again.
+    pub fn follow(&mut self, world: &mut MadeWorld, wanted: &HashSet<IVec2>) {
+        let mut gone: Vec<IVec2> = world.made_chunks().difference(wanted).copied().collect();
+        gone.sort_by_key(|chunk| (chunk.y, chunk.x));
+        for chunk in gone {
+            let extras = self.extras.remove(&chunk).unwrap_or_default();
+            if (world.is_changed(chunk) || !extras.is_empty())
+                && let Some(mut save) = capture_chunk(world, chunk)
+            {
+                extras.add_to(&mut save);
+                self.kept.insert(chunk, save);
+            }
+        }
+        let before = world.made_chunks().clone();
+        world.follow(wanted);
+        let mut new: Vec<IVec2> = world.made_chunks().difference(&before).copied().collect();
+        new.sort_by_key(|chunk| (chunk.y, chunk.x));
+        for chunk in new {
+            self.restore(world, chunk);
+        }
+    }
+
+    /// Puts a chunk the store holds back into the made world: a kept chunk,
+    /// or the chunk as the save holds it, read and checked now. A chunk the
+    /// store does not hold stays as the seed made it.
+    fn restore(&mut self, world: &mut MadeWorld, chunk: IVec2) {
+        let (saved, extras_whole) = if let Some(kept) = self.kept.remove(&chunk) {
+            (kept, true)
+        } else if let Some(loaded) = self.read_from_save(chunk) {
+            let extras_whole = !loaded.damage.contains(&Damage::ChunkExtras(chunk));
+            (loaded.chunk, extras_whole)
+        } else {
+            return;
+        };
+        if let Err(error) = restore_chunk(world, &saved) {
+            warn!("chunk {chunk} of the save is not put back: {error}");
+            return;
+        }
+        let extras = ChunkExtras::of(&saved, extras_whole);
+        if !extras.is_empty() {
+            self.extras.insert(chunk, extras);
+        }
+    }
+
+    /// Reads and checks a chunk of the save that was not read yet; the
+    /// damage found is added to the store's list.
+    fn read_from_save(&mut self, chunk: IVec2) -> Option<LoadedChunk> {
+        if !self.pending.remove(&chunk) {
+            return None;
+        }
+        let loaded = self.save.as_mut()?.load_chunk(chunk)?;
+        for damage in &loaded.damage {
+            if !self.damage.contains(damage) {
+                self.damage.push(damage.clone());
+            }
+        }
+        Some(loaded)
+    }
+
+    /// Every chunk of the world for a save: the made chunks as they are now,
+    /// the kept chunks, and the chunks of the save that were not read yet.
+    /// A chunk of the save that was damaged is saved as it is put into the
+    /// world: its damaged bands as the seed makes them.
+    pub fn chunks_for_save(&mut self, world: &MadeWorld) -> Vec<ChunkSave> {
+        let mut pending: Vec<IVec2> = self.pending.iter().copied().collect();
+        pending.sort_by_key(|chunk| (chunk.y, chunk.x));
+        for chunk in pending {
+            let Some(loaded) = self.read_from_save(chunk) else {
+                continue;
+            };
+            let settled = if loaded.damage.is_empty() {
+                Some(loaded.chunk)
+            } else {
+                self.settle(&loaded)
+            };
+            if let Some(settled) = settled {
+                self.kept.insert(chunk, settled);
+            }
+        }
+        let made = world.made_chunks();
+        let mut chunks: Vec<ChunkSave> = made
+            .iter()
+            .filter_map(|&chunk| {
+                let mut save = capture_chunk(world, chunk)?;
+                if let Some(extras) = self.extras.get(&chunk) {
+                    extras.add_to(&mut save);
+                }
+                Some(save)
+            })
+            .collect();
+        chunks.extend(
+            self.kept
+                .iter()
+                .filter(|(chunk, _)| !made.contains(chunk))
+                .map(|(_, save)| save.clone()),
+        );
+        chunks
+    }
+
+    /// A damaged chunk of the save as it would be put into the world: its
+    /// damaged bands made from the seed.
+    fn settle(&self, loaded: &LoadedChunk) -> Option<ChunkSave> {
+        let chunk = loaded.chunk.chunk();
+        let mut scratch = MadeWorld::new(self.seed?);
+        restore_chunk(&mut scratch, &loaded.chunk).ok()?;
+        let mut save = capture_chunk(&scratch, chunk)?;
+        let extras_whole = !loaded.damage.contains(&Damage::ChunkExtras(chunk));
+        ChunkExtras::of(&loaded.chunk, extras_whole).add_to(&mut save);
+        Some(save)
+    }
+}
+
+/// Why a saved world could not be opened.
+#[derive(Debug)]
+pub enum LoadError {
+    /// There is no data folder to read worlds from.
+    NoFolder,
+    /// The world's file could not be read.
+    Read(io::Error),
+    /// The save is damaged beyond recovery.
+    Open(OpenError),
+}
+
+impl fmt::Display for LoadError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoFolder => write!(f, "there is no data folder to read worlds from"),
+            Self::Read(error) => write!(f, "the world's file could not be read: {error}"),
+            Self::Open(error) => write!(f, "the world cannot be recovered: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for LoadError {}
+
+/// A saved world that was read and checked, ready to be entered.
+#[derive(Debug)]
+pub struct OpeningWorld {
+    metadata: Metadata,
+    notice: Option<FormatNotice>,
+    open: OpenWorld,
+    world: MadeWorld,
+    store: ChunkStore,
+}
+
+impl OpeningWorld {
+    /// Reads the save of the world with `id` from `bytes`, the contents of
+    /// its file, and checks its container, index and metadata. Damaged
+    /// parts are recovered where possible; the save fails to open only when
+    /// it cannot be recovered.
+    pub fn read(id: WorldId, bytes: Vec<u8>) -> Result<Self, LoadError> {
+        let opened = open_world(Cursor::new(bytes)).map_err(LoadError::Open)?;
+        let metadata = opened.metadata().clone();
+        let notice = opened.format_notice();
+        let settings = &metadata.settings;
+        let open = OpenWorld {
+            id: Some(id),
+            name: settings.name.clone(),
+            difficulty: settings.difficulty,
+            time_of_day: settings.time_of_day,
+        };
+        let store = ChunkStore {
+            seed: Some(settings.seed),
+            pending: opened.chunks().into_iter().collect(),
+            damage: opened.damage().to_vec(),
+            save: Some(opened),
+            ..ChunkStore::default()
+        };
+        Ok(Self {
+            notice,
+            open,
+            world: MadeWorld::new(settings.seed),
+            store,
+            metadata,
+        })
+    }
+
+    /// What the save's metadata holds: the world's settings and the two
+    /// versions.
+    pub fn metadata(&self) -> &Metadata {
+        &self.metadata
+    }
+
+    /// The notice the player is asked about before the world opens, when its
+    /// `save_format` is newer than the game's: the world opens only if the
+    /// player answers yes. `None` when the format is the same or older,
+    /// whatever game version last wrote the save.
+    pub fn notice(&self) -> Option<&FormatNotice> {
+        self.notice.as_ref()
+    }
+
+    /// The parts of the save found damaged when it was opened.
+    pub fn damage(&self) -> &[Damage] {
+        self.store.damage()
+    }
+
+    /// Puts the world into the game and starts play in it: its name, seed,
+    /// time of day, difficulty and game mode, the player where the save
+    /// says, and its chunks. The chunk the player was in is loaded first,
+    /// before play starts; every other chunk is read as it is made.
+    pub fn enter(mut self, world: &mut World) {
+        let settings = &self.metadata.settings;
+        let player_chunk = settings.player_chunk;
+        self.world.make_chunk(player_chunk);
+        self.store.restore(&mut self.world, player_chunk);
+        if let Some(place) = settings.player {
+            world.insert_resource(EnterAt(Body {
+                feet: place.feet,
+                vertical_speed: 0.0,
+                yaw: place.yaw,
+                pitch: place.pitch,
+            }));
+        }
+        world.insert_resource(self.open);
+        world.insert_resource(self.metadata.settings.game_mode);
+        world.insert_resource(self.world);
+        world.insert_resource(self.store);
+        if let Some(mut next) = world.get_resource_mut::<NextState<AppState>>() {
+            next.set(AppState::InGame);
+        }
+    }
+}
+
+/// Reads and checks the saved world with `id` from the data folder.
+pub fn open_saved_world(folder: &DataFolder, id: WorldId) -> Result<OpeningWorld, LoadError> {
+    let file = folder.world_file(&id).ok_or(LoadError::NoFolder)?;
+    let bytes = std::fs::read(file).map_err(LoadError::Read)?;
+    OpeningWorld::read(id, bytes)
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use bevy::ecs::system::RunSystemOnce;
+    use bevy::state::app::StatesPlugin;
+
+    use super::*;
+    use crate::difficulty::Difficulty;
+    use crate::modes::GameMode;
+    use crate::player::movement::Body;
+    use crate::save::chunk::tests::sample_chunk;
+    use crate::save::compress::compress;
+    use crate::save::file::{INDEX_ENTRY, METADATA_ENTRY, chunk_entry, write_world};
+    use crate::save::metadata::WorldSettings;
+    use crate::save::open_world::{SavePlugin, Saved, WorldSaver};
+    use crate::save::tar;
+    use crate::save::version::{SAVE_FORMAT, Version, game_version};
+    use crate::world::block_world::BlockWorld;
+    use crate::world::simulation::{ChunkDistance, DistanceSettings};
+    use crate::world::streaming::ChunkStreamingPlugin;
+
+    const SEED: u64 = 0x5a7e;
+    const STONE: &str = "wanderlands:stone";
+    const FURNACE: &str = "wanderlands:furnace";
+
+    fn corner(chunk: IVec2) -> IVec2 {
+        BlockWorld::chunk_corner(chunk).unwrap_or_default()
+    }
+
+    /// A data folder of the test's own, removed when the test ends.
+    struct Scratch(PathBuf);
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn scratch() -> (DataFolder, Scratch) {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let folder = std::env::temp_dir().join(format!(
+            "wanderlands-load-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&folder);
+        (DataFolder::open_folder(folder.clone()), Scratch(folder))
+    }
+
+    /// The middle of a chunk at a height above the ground.
+    fn middle_of(chunk: IVec2) -> Vec3 {
+        let corner = corner(chunk);
+        Vec3::new(corner.x as f32 + 8.0, 200.0, corner.y as f32 + 8.0)
+    }
+
+    /// A test app with saving and chunk streaming, on the main menu, with
+    /// the smallest distances so few chunks are made.
+    fn app(folder: &DataFolder) -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_state::<AppState>()
+            .insert_resource(folder.clone())
+            .insert_resource(DistanceSettings {
+                simulation: ChunkDistance::Chunks9,
+                view: ChunkDistance::Chunks9,
+            })
+            .init_resource::<GameMode>()
+            .add_plugins((ChunkStreamingPlugin, SavePlugin));
+        app.update();
+        app
+    }
+
+    /// Starts a new world of seed [`SEED`] with the player in chunk `at`.
+    fn enter_new_world(app: &mut App, at: IVec2) {
+        app.insert_resource(MadeWorld::new(WorldSeed::chosen(SEED)));
+        app.world_mut().spawn(Body::at(middle_of(at), 0.0));
+        set_state(app, AppState::InGame);
+    }
+
+    fn set_state(app: &mut App, state: AppState) {
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(state);
+        app.update();
+        app.update();
+    }
+
+    /// Moves the player to chunk `to` and lets the chunks follow.
+    fn walk_to(app: &mut App, to: IVec2) {
+        let mut bodies = app.world_mut().query::<&mut Body>();
+        for mut body in bodies.iter_mut(app.world_mut()) {
+            body.feet = middle_of(to);
+        }
+        app.update();
+    }
+
+    #[expect(
+        clippy::panic,
+        reason = "a test fails by panicking; rule 28 covers non-test code"
+    )]
+    fn save(app: &mut App) -> PathBuf {
+        let saved = app
+            .world_mut()
+            .run_system_once(|mut saver: WorldSaver| saver.save());
+        match saved {
+            Ok(Ok(Saved::File(file))) => file,
+            other => panic!("the world is saved: {other:?}"),
+        }
+    }
+
+    fn world_id(app: &App) -> Option<WorldId> {
+        app.world().get_resource::<OpenWorld>().and_then(|o| o.id)
+    }
+
+    fn block(app: &App, pos: IVec3) -> Option<String> {
+        app.world()
+            .get_resource::<MadeWorld>()
+            .and_then(|world| world.block_id(pos).map(str::to_owned))
+    }
+
+    fn set_block(app: &mut App, pos: IVec3, id: &str) {
+        let set = app
+            .world_mut()
+            .resource_mut::<MadeWorld>()
+            .set_block(pos, id);
+        assert_eq!(set, Ok(()), "{id} at {pos}");
+    }
+
+    #[expect(
+        clippy::panic,
+        reason = "a test fails by panicking; rule 28 covers non-test code"
+    )]
+    fn opening(folder: &DataFolder, id: Option<WorldId>) -> OpeningWorld {
+        let Some(id) = id else {
+            panic!("the world has an id");
+        };
+        match open_saved_world(folder, id) {
+            Ok(opening) => opening,
+            Err(error) => panic!("the saved world opens: {error}"),
+        }
+    }
+
+    /// Leaves the world, then opens it again from its file and enters it.
+    fn leave_and_reopen(app: &mut App, folder: &DataFolder) {
+        let id = world_id(app);
+        set_state(app, AppState::MainMenu);
+        assert!(
+            app.world().get_resource::<MadeWorld>().is_none(),
+            "the world is gone"
+        );
+        opening(folder, id).enter(app.world_mut());
+        app.update();
+        app.update();
+    }
+
+    // Acceptance: changed chunks, the seed, the name, the time of day, the
+    // difficulty and the game mode reload identical in the running game.
+    #[test]
+    fn a_saved_world_reopens_with_its_changed_chunk_and_its_settings() {
+        let (folder, _scratch) = scratch();
+        let mut app = app(&folder);
+        enter_new_world(&mut app, IVec2::ZERO);
+        {
+            let mut open = app.world_mut().resource_mut::<OpenWorld>();
+            open.name = "Riverside".to_owned();
+            open.difficulty = Difficulty::Hard;
+            open.time_of_day = 13_000;
+        }
+        app.insert_resource(GameMode::Creative);
+        let pos = IVec3::new(3, 140, 4);
+        set_block(&mut app, pos, FURNACE);
+        let id = world_id(&app);
+        let expected_open = app.world().resource::<OpenWorld>().clone();
+        save(&mut app);
+
+        app.insert_resource(GameMode::Survival);
+        leave_and_reopen(&mut app, &folder);
+        assert_eq!(
+            *app.world().resource::<State<AppState>>().get(),
+            AppState::InGame
+        );
+        assert_eq!(
+            block(&app, pos).as_deref(),
+            Some(FURNACE),
+            "the changed block"
+        );
+        assert_eq!(
+            app.world().get_resource::<MadeWorld>().map(MadeWorld::seed),
+            Some(WorldSeed::chosen(SEED))
+        );
+        assert_eq!(
+            app.world().get_resource::<OpenWorld>(),
+            Some(&expected_open)
+        );
+        assert_eq!(world_id(&app), id, "the same world, under its id");
+        assert_eq!(
+            app.world().get_resource::<GameMode>(),
+            Some(&GameMode::Creative)
+        );
+    }
+
+    // Acceptance (and #418): a changed chunk that was unloaded comes back as
+    // it was changed, before and after a save.
+    #[test]
+    fn a_changed_chunk_that_was_unloaded_is_kept_and_saved() {
+        let (folder, _scratch) = scratch();
+        let mut app = app(&folder);
+        enter_new_world(&mut app, IVec2::ZERO);
+        let pos = IVec3::new(5, 150, 6);
+        set_block(&mut app, pos, STONE);
+        walk_to(&mut app, IVec2::new(20, 0));
+        assert_eq!(block(&app, pos), None, "the chunk is unloaded");
+        walk_to(&mut app, IVec2::ZERO);
+        assert_eq!(block(&app, pos).as_deref(), Some(STONE), "kept while away");
+
+        walk_to(&mut app, IVec2::new(20, 0));
+        save(&mut app);
+        leave_and_reopen(&mut app, &folder);
+        walk_to(&mut app, IVec2::ZERO);
+        assert_eq!(block(&app, pos).as_deref(), Some(STONE), "kept in the save");
+    }
+
+    /// Writes a save of seed [`SEED`] holding `chunks` into the folder, as
+    /// world `id`.
+    fn write_save(folder: &DataFolder, id: WorldId, chunks: &[ChunkSave]) {
+        let settings = WorldSettings {
+            name: "Kept".to_owned(),
+            seed: WorldSeed::chosen(SEED),
+            time_of_day: 100,
+            difficulty: Difficulty::Easy,
+            game_mode: GameMode::Survival,
+            player_chunk: IVec2::ZERO,
+            player: None,
+        };
+        let mut bytes = Vec::new();
+        assert!(write_world(&mut bytes, &settings, chunks).is_ok());
+        let file = folder.world_file(&id).unwrap_or_default();
+        assert!(std::fs::write(file, bytes).is_ok());
+    }
+
+    #[expect(
+        clippy::panic,
+        reason = "a test fails by panicking; rule 28 covers non-test code"
+    )]
+    fn test_id() -> WorldId {
+        match WorldId::parse("abcdEF12") {
+            Some(id) => id,
+            None => panic!("a valid world id"),
+        }
+    }
+
+    /// The chunks of the save file of world `id`.
+    #[expect(
+        clippy::panic,
+        reason = "a test fails by panicking; rule 28 covers non-test code"
+    )]
+    fn saved_chunk(folder: &DataFolder, id: WorldId, chunk: IVec2) -> LoadedChunk {
+        let file = folder.world_file(&id).unwrap_or_default();
+        let bytes = std::fs::read(file).unwrap_or_default();
+        let Ok(mut opened) = open_world(Cursor::new(bytes)) else {
+            panic!("the save opens");
+        };
+        match opened.load_chunk(chunk) {
+            Some(loaded) => loaded,
+            None => panic!("the save holds chunk {chunk}"),
+        }
+    }
+
+    // Acceptance: items lying in the world and the items in a furnace, and
+    // the water still spreading, reload and are saved again as they were,
+    // also for a chunk the player never went near.
+    #[test]
+    fn a_chunk_the_player_did_not_visit_is_saved_again_as_it_was() {
+        let (folder, _scratch) = scratch();
+        let far = IVec2::new(40, -40);
+        write_save(&folder, test_id(), &[sample_chunk(far)]);
+        let mut app = app(&folder);
+        app.world_mut().spawn(Body::at(middle_of(IVec2::ZERO), 0.0));
+        opening(&folder, Some(test_id())).enter(app.world_mut());
+        app.update();
+        app.update();
+        save(&mut app);
+        let again = saved_chunk(&folder, test_id(), far);
+        assert!(again.damage.is_empty(), "{:?}", again.damage);
+        assert!(again.chunk == sample_chunk(far), "saved again as it was");
+    }
+
+    // Acceptance: items lying in the world, the items in a furnace and the
+    // water still spreading come back in a chunk the player is in, and are
+    // saved again as they were, fluid levels included.
+    #[test]
+    fn items_furnaces_and_spreading_water_of_a_visited_chunk_are_saved_again() {
+        let (folder, _scratch) = scratch();
+        let here = IVec2::new(1, 1);
+        write_save(&folder, test_id(), &[sample_chunk(here)]);
+        let mut app = app(&folder);
+        app.world_mut().spawn(Body::at(middle_of(here), 0.0));
+        opening(&folder, Some(test_id())).enter(app.world_mut());
+        app.update();
+        app.update();
+        let corner = corner(here);
+        assert_eq!(
+            block(&app, IVec3::new(corner.x + 15, 64, corner.y + 15)).as_deref(),
+            Some(STONE),
+            "the chunk is put back as the save held it"
+        );
+        save(&mut app);
+        let again = saved_chunk(&folder, test_id(), here);
+        let sample = sample_chunk(here);
+        assert_eq!(again.chunk.ground_items, sample.ground_items);
+        assert_eq!(again.chunk.furnaces, sample.furnaces);
+        assert_eq!(again.chunk.spreading, sample.spreading);
+        let water = LocalPlace::new(6, 70, 2);
+        assert_eq!(again.chunk.fluid_level(water), sample.fluid_level(water));
+        assert!(again.chunk == sample, "the whole chunk, as it was");
+    }
+
+    // Acceptance: every save of the running game records last_saved_with,
+    // this game's version, and save_format.
+    #[test]
+    fn a_save_of_a_loaded_world_records_both_versions() {
+        let (folder, _scratch) = scratch();
+        let id = test_id();
+        let metadata = Metadata {
+            settings: WorldSettings {
+                name: "Old".to_owned(),
+                seed: WorldSeed::chosen(SEED),
+                time_of_day: 0,
+                difficulty: Difficulty::Easy,
+                game_mode: GameMode::Survival,
+                player_chunk: IVec2::ZERO,
+                player: None,
+            },
+            last_saved_with: Version::new(0, 0, 1),
+            save_format: SAVE_FORMAT,
+        };
+        write_metadata_only(&folder, id, &metadata);
+        let mut app = app(&folder);
+        opening(&folder, Some(id)).enter(app.world_mut());
+        app.update();
+        save(&mut app);
+        let file = folder.world_file(&id).unwrap_or_default();
+        let opened = std::fs::read(file)
+            .ok()
+            .and_then(|bytes| open_world(Cursor::new(bytes)).ok());
+        let versions = opened.map(|o| (o.metadata().last_saved_with, o.metadata().save_format));
+        assert_eq!(versions, Some((game_version(), SAVE_FORMAT)));
+    }
+
+    /// Writes a save that holds only `metadata`, as world `id`.
+    fn write_metadata_only(folder: &DataFolder, id: WorldId, metadata: &Metadata) {
+        let json = metadata.to_json().unwrap_or_default();
+        let mut bytes = Vec::new();
+        let packed = compress(&json).unwrap_or_default();
+        assert!(tar::write_entry(&mut bytes, METADATA_ENTRY, &packed).is_ok());
+        assert!(tar::write_end(&mut bytes).is_ok());
+        let file = folder.world_file(&id).unwrap_or_default();
+        assert!(std::fs::write(file, bytes).is_ok());
+    }
+
+    fn with_versions(last_saved_with: Version, save_format: Version) -> Metadata {
+        Metadata {
+            settings: WorldSettings {
+                name: "Versions".to_owned(),
+                seed: WorldSeed::chosen(SEED),
+                time_of_day: 0,
+                difficulty: Difficulty::Easy,
+                game_mode: GameMode::Survival,
+                player_chunk: IVec2::ZERO,
+                player: None,
+            },
+            last_saved_with,
+            save_format,
+        }
+    }
+
+    // Acceptance, with the operator decision on #34: opening a save of a
+    // newer save_format gives the notice; another last_saved_with alone
+    // gives none.
+    #[test]
+    fn opening_a_save_of_a_newer_format_gives_the_notice() {
+        let (folder, _scratch) = scratch();
+        let id = test_id();
+        let newer = Version::new(SAVE_FORMAT.major + 1, 0, 0);
+        write_metadata_only(&folder, id, &with_versions(game_version(), newer));
+        let notice = opening(&folder, Some(id)).notice().cloned();
+        assert_eq!(notice.map(|n| n.save_format), Some(newer));
+
+        write_metadata_only(
+            &folder,
+            id,
+            &with_versions(Version::new(99, 3, 1), SAVE_FORMAT),
+        );
+        assert_eq!(
+            opening(&folder, Some(id)).notice(),
+            None,
+            "another game version alone gives no notice"
+        );
+    }
+
+    // Operator decision on #34: a save of an older save_format opens without
+    // a notice (specification/WORLD.md: a newer game always opens a save of
+    // an older version without asking).
+    #[test]
+    fn opening_a_save_of_an_older_format_gives_no_notice() {
+        let (folder, _scratch) = scratch();
+        let id = test_id();
+        write_metadata_only(
+            &folder,
+            id,
+            &with_versions(game_version(), Version::new(0, 1, 0)),
+        );
+        assert_eq!(opening(&folder, Some(id)).notice(), None);
+    }
+
+    /// Where an entry's stored bytes lie in a file.
+    fn data_of(bytes: &[u8], name: &str) -> std::ops::Range<usize> {
+        let found = tar::scan(&mut Cursor::new(bytes)).unwrap_or_default();
+        found
+            .entries
+            .iter()
+            .find(|e| e.name == name)
+            .map_or(0..0, |e| e.offset as usize..(e.offset + e.size) as usize)
+    }
+
+    // Acceptance: a damaged save is never a crash. Its integrity is checked
+    // when it opens (the index) and when a chunk loads (the chunk); it opens
+    // with the damaged chunk as a placeholder, and both are reported.
+    #[test]
+    fn a_damaged_save_opens_with_placeholders_and_reports_the_damage() {
+        let (folder, _scratch) = scratch();
+        let id = test_id();
+        let here = IVec2::ZERO;
+        write_save(&folder, id, &[sample_chunk(here)]);
+        let file = folder.world_file(&id).unwrap_or_default();
+        let mut bytes = std::fs::read(&file).unwrap_or_default();
+        for at in data_of(&bytes, &chunk_entry(here)).step_by(5) {
+            bytes[at] ^= 0x5a;
+        }
+        let index = data_of(&bytes, INDEX_ENTRY);
+        bytes[index.start + 2] ^= 0xff;
+        assert!(std::fs::write(&file, &bytes).is_ok());
+
+        let opening = opening(&folder, Some(id));
+        assert!(
+            opening.damage().contains(&Damage::Index),
+            "the index is checked when the world opens: {:?}",
+            opening.damage()
+        );
+        let mut app = app(&folder);
+        app.world_mut().spawn(Body::at(middle_of(here), 0.0));
+        opening.enter(app.world_mut());
+        app.update();
+        app.update();
+        assert_eq!(
+            *app.world().resource::<State<AppState>>().get(),
+            AppState::InGame
+        );
+        let damage = app.world().resource::<ChunkStore>().damage().to_vec();
+        assert!(damage.contains(&Damage::Index), "{damage:?}");
+        assert!(
+            damage.iter().any(|d| match d {
+                Damage::Chunk(c) | Damage::ChunkExtras(c) => *c == here,
+                Damage::Band { chunk, .. } => *chunk == here,
+                _ => false,
+            }),
+            "the damaged chunk is reported when it loads: {damage:?}"
+        );
+        // The bedrock floor is made from the seed in a band that was lost,
+        // and is the save's own where it was kept: either way it is there.
+        assert_eq!(
+            block(&app, IVec3::new(0, LOWEST_LEVEL, 0)).as_deref(),
+            Some("wanderlands:bedrock"),
+            "a placeholder fills the damaged part, never a hole"
+        );
+    }
+
+    /// A test ground with nothing in it, whose start is the middle of chunk
+    /// (0, 0), far from where the tests put the player.
+    #[derive(Resource, Default)]
+    struct StartGround;
+
+    impl crate::player::ground::Ground for StartGround {
+        fn is_solid(&self, _pos: IVec3) -> bool {
+            false
+        }
+
+        fn start_feet(&self) -> Vec3 {
+            middle_of(IVec2::ZERO)
+        }
+    }
+
+    /// A test app with saving, chunk streaming and the player, who enters
+    /// the world as the game puts them in. No game time passes, so the
+    /// player does not fall.
+    fn app_with_player(folder: &DataFolder) -> App {
+        use bevy::input::mouse::AccumulatedMouseMotion;
+        use bevy::time::TimeUpdateStrategy;
+        use bevy::window::PrimaryWindow;
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(
+                std::time::Duration::ZERO,
+            ))
+            .init_resource::<AccumulatedMouseMotion>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_state::<AppState>()
+            .init_resource::<StartGround>()
+            .insert_resource(folder.clone())
+            .insert_resource(DistanceSettings {
+                simulation: ChunkDistance::Chunks9,
+                view: ChunkDistance::Chunks9,
+            })
+            .add_plugins((
+                crate::player::PlayerPlugin,
+                crate::player::GroundPlugin::<StartGround>::default(),
+                ChunkStreamingPlugin,
+                SavePlugin,
+            ));
+        app.world_mut().spawn((Window::default(), PrimaryWindow));
+        app.update();
+        app
+    }
+
+    fn the_body(app: &mut App) -> Vec<Body> {
+        let mut bodies = app.world_mut().query::<&Body>();
+        bodies.iter(app.world()).copied().collect()
+    }
+
+    // Operator decision on #34 (specification/WORLD.md, Saves: saved worlds
+    // load back with the player): the player stands where the save says,
+    // looking the way they looked, not at the start of the test world.
+    #[test]
+    fn a_saved_world_reopens_with_the_player_where_they_were() {
+        let (folder, _scratch) = scratch();
+        let mut app = app_with_player(&folder);
+        app.insert_resource(MadeWorld::new(WorldSeed::chosen(SEED)));
+        set_state(&mut app, AppState::InGame);
+        let there = IVec2::new(7, -5);
+        let place = Body {
+            feet: middle_of(there) + Vec3::new(0.25, 0.5, -0.75),
+            vertical_speed: 0.0,
+            yaw: 1.25,
+            pitch: -0.5,
+        };
+        {
+            let mut bodies = app.world_mut().query::<&mut Body>();
+            for mut body in bodies.iter_mut(app.world_mut()) {
+                *body = place;
+            }
+        }
+        app.update();
+        save(&mut app);
+
+        leave_and_reopen(&mut app, &folder);
+        let bodies = the_body(&mut app);
+        assert_eq!(bodies.len(), 1, "one player");
+        assert_eq!(bodies[0].feet, place.feet, "where the save says");
+        assert_eq!((bodies[0].yaw, bodies[0].pitch), (place.yaw, place.pitch));
+    }
+
+    // specification/WORLD.md, Saves: when the player opens a save, the chunk
+    // the player was in loads first: it is in the world, as the save holds
+    // it, before any other chunk is made.
+    #[test]
+    fn the_players_chunk_loads_first() {
+        let (folder, _scratch) = scratch();
+        let id = test_id();
+        let here = IVec2::ZERO;
+        let other = IVec2::new(1, 0);
+        write_save(&folder, id, &[sample_chunk(other), sample_chunk(here)]);
+        let mut world = World::new();
+        opening(&folder, Some(id)).enter(&mut world);
+        let made = world
+            .get_resource::<MadeWorld>()
+            .map(|w| w.made_chunks().clone())
+            .unwrap_or_default();
+        assert_eq!(made, HashSet::from([here]), "only the player's chunk");
+        let corner = corner(here);
+        assert_eq!(
+            world
+                .get_resource::<MadeWorld>()
+                .and_then(|w| w.block_id(IVec3::new(corner.x + 15, 64, corner.y + 15))),
+            Some(STONE),
+            "as the save holds it"
+        );
+    }
+
+    // A save that cannot be recovered is an error, never a crash.
+    #[test]
+    fn a_save_that_cannot_be_recovered_is_an_error() {
+        let (folder, _scratch) = scratch();
+        let id = test_id();
+        let file = folder.world_file(&id).unwrap_or_default();
+        assert!(std::fs::write(&file, [0x5au8; 3000]).is_ok());
+        assert!(matches!(
+            open_saved_world(&folder, id),
+            Err(LoadError::Open(_))
+        ));
+        assert!(std::fs::remove_file(&file).is_ok());
+        assert!(matches!(
+            open_saved_world(&folder, id),
+            Err(LoadError::Read(_))
+        ));
+    }
+}

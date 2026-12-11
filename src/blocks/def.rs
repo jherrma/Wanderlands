@@ -21,6 +21,9 @@ pub struct BlockDef {
     pub placeable: bool,
     /// The light level it gives (`game-mechanics/LIGHT.md`).
     pub light: u8,
+    /// It falls when the place below it lets it
+    /// (`specification/FALLING-BLOCKS.md`, Which blocks fall).
+    pub falls: bool,
     /// The full id of the item it drops, one of it, whatever breaks it.
     pub drop: &'static str,
     /// The tool class that breaks it faster than the hand.
@@ -96,6 +99,7 @@ pub const BLOCKS: &[BlockDef] = &[
         opaque: true,
         placeable: true,
         light: 0,
+        falls: false,
         drop: "wanderlands:dirt",
         faster_with: ToolClass::Shovel,
         hardness: times::HARDNESS_0_5,
@@ -109,6 +113,7 @@ pub const BLOCKS: &[BlockDef] = &[
         // Open in game-mechanics/BLOCKS.md; issue #125 says both can be placed.
         placeable: true,
         light: 0,
+        falls: false,
         drop: "wanderlands:dirt",
         faster_with: ToolClass::Shovel,
         hardness: times::HARDNESS_0_6,
@@ -120,17 +125,18 @@ pub const BLOCKS: &[BlockDef] = &[
             bottom: "wanderlands:block/dirt",
         }),
     },
-    // Sand and gravel (issue #131). How they fall is not part of this table.
+    // Sand and gravel (issue #131). They fall (issue #211).
     BlockDef {
         id: "wanderlands:sand",
         solid: true,
         opaque: true,
         placeable: true,
         light: 0,
+        falls: true,
         drop: "wanderlands:sand",
         faster_with: ToolClass::Shovel,
         hardness: times::HARDNESS_0_5,
-        texture: None,
+        texture: Some("wanderlands:block/sand"),
         faces: None,
     },
     BlockDef {
@@ -139,13 +145,21 @@ pub const BLOCKS: &[BlockDef] = &[
         opaque: true,
         placeable: true,
         light: 0,
+        falls: true,
         drop: "wanderlands:gravel",
         faster_with: ToolClass::Shovel,
         hardness: times::HARDNESS_0_6,
-        texture: None,
+        texture: Some("wanderlands:block/gravel"),
         faces: None,
     },
 ];
+
+/// Whether the block `id` falls when the place below it lets it
+/// (`specification/FALLING-BLOCKS.md`, Which blocks fall). A kind outside
+/// this table, an unknown one included, stays where it is.
+pub fn falls(id: &str) -> bool {
+    block(id).is_some_and(|def| def.falls)
+}
 
 /// The definition of a block kind, by its full id.
 pub fn block(id: &str) -> Option<&'static BlockDef> {

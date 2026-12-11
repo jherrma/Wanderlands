@@ -16,6 +16,4 @@ How obsidian forms, its hardness, blast resistance, light and mining. Part of `g
 
 - Obsidian forms where flowing water touches a still lava block: the lava turns into obsidian ([Lava](FLUIDS.md)). Status: reference.
 - The reference game also places obsidian in some of its buildings when it makes the world. None of those buildings is in the MVP. Status: reference, for the reference game.
-
-Open numbers, not yet decided:
-- Whether and how much obsidian the world puts in place when it is made (`specification/WORLD.md`). The MVP has none of the reference game's buildings that hold obsidian. Status: open.
+- World generation places no obsidian (`specification/WORLD.md`). Status: operator.

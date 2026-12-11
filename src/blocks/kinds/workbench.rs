@@ -38,6 +38,7 @@ pub const WORKBENCH: BlockDef = BlockDef {
     opaque: true,
     placeable: true,
     light: 0,
+    falls: false,
     // game-mechanics/BLOCKS.md marks the drop "open: itself, to confirm"
     // (issue #93); the hand gives it (specification/BLOCKS.md, soft blocks).
     drop: WORKBENCH_ID,

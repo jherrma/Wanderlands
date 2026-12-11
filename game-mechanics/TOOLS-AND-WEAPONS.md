@@ -33,12 +33,11 @@ Tool damage, by kind and material (`specification/TOOLS-AND-WEAPONS.md`, Hit dam
 | Material above diamond | 10 | 6 | 6.5 | 1 | reference [wiki]; not in the MVP |
 
 - Shovel: the source writes each shovel value with a suffix "× 1.25" whose meaning is not confirmed. Only the base value is recorded here. Status: reference [wiki] for the base value; the suffix is open.
-- The hoe deals 1 HP in every material. Status: reference [wiki].
+- The hoe deals the hand's damage, 1 HP, in every material. Status: operator.
 
 Open numbers, not yet decided (`specification/TOOLS-AND-WEAPONS.md`):
 - The damage of a hit with any other item, and with the scissors.
 - The length of the short protection after damage.
-- The hoe's damage must be confirmed against the reference game's edition that this game follows. The hoe values above stay until then; a later reading that gave other values was taken from the other edition's table, so it is not used. Status: open.
 
 ## Damage formula
 

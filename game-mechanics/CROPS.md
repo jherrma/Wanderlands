@@ -20,8 +20,15 @@ Open numbers, not yet decided (`specification/BLOCKS.md`, `specification/WORLD.m
 - The chance that a potato or carrot harvest gives 3 and the chance that it gives 4.
 - The chances of each amount within the wheat harvest's ranges of wheat seeds and wheat.
 - How the growth time of each crop falls within its range of 10 to 15 minutes.
-- How often patches of potatoes and carrots are found in the world.
 - What a potato or carrot crop gives when broken before it is grown: the reference does not say.
+
+## Wild patches
+
+Patches of potatoes and carrots that world generation makes (`specification/WORLD.md`, Terrain). Status: operator.
+
+- A patch holds 2 to 8 plants.
+- A chunk holds a patch with a chance of 5 percent ([World: chunks](WORLD.md)). Not a power of two, because the operator chose the value.
+- Patches occur in every biome.
 
 ## Crops: reference values
 

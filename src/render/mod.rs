@@ -3,13 +3,14 @@
 pub mod cracks;
 pub mod creatures;
 pub mod example_view;
+pub mod falling;
 pub mod flat_world;
 
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
 
-/// Adds the light of the world and the look of creatures. The blocks need
+/// Adds the light of the world, the look of creatures and of falling blocks. The blocks need
 /// the world they are drawn from, so the world area adds them
 /// (`flat_world::FlatWorldPlugin`).
 pub struct RenderPlugin;
@@ -20,6 +21,10 @@ impl Plugin for RenderPlugin {
             .add_systems(
                 PostUpdate,
                 creatures::dress_creatures.run_if(in_state(AppState::InGame)),
+            )
+            .add_systems(
+                Update,
+                falling::draw_falling.run_if(in_state(AppState::InGame)),
             );
     }
 }

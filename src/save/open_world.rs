@@ -1,0 +1,306 @@
+//! Saving the world the player is in to its file in the data folder
+//! (`specification/WORLD.md`, Saves; `game-mechanics/SAVING.md`, Save
+//! locations and When the data folder cannot be used).
+//!
+//! When a world is made it gets its id ([`OpenWorld`]), and every save of it
+//! goes to the file named after that id. The save is put together in memory
+//! first and then written with [`write_replacing`], so a save that fails at
+//! any step leaves the last good save of the world as it was.
+
+use std::fmt;
+use std::io;
+use std::path::PathBuf;
+
+use bevy::ecs::system::SystemParam;
+use bevy::prelude::*;
+
+use crate::app_state::AppState;
+use crate::difficulty::Difficulty;
+use crate::modes::GameMode;
+use crate::player::movement::Body;
+use crate::storage::{DataFolder, StorageError, WorldId, write_replacing};
+use crate::world::streaming::{MadeWorld, chunk_of_feet};
+
+use super::chunk::ChunkSave;
+use super::file::{SaveError, write_world};
+use super::load::ChunkStore;
+use super::made_world::capture_chunk;
+use super::metadata::{PlayerPlace, WorldSettings};
+
+/// What the save keeps of the world the player is in, beside its blocks and
+/// the player: who the world is and the settings it was made with.
+#[derive(Resource, Debug, Clone, PartialEq, Eq)]
+pub struct OpenWorld {
+    /// The world's id, given when the world was made. `None` when no id
+    /// could be given, because the data folder cannot be written; such a
+    /// world cannot be saved.
+    pub id: Option<WorldId>,
+    /// The world's name, display text only.
+    pub name: String,
+    /// The world's difficulty.
+    pub difficulty: Difficulty,
+    /// The world's time of day, a tick of the day.
+    pub time_of_day: u32,
+}
+
+impl OpenWorld {
+    /// A world being made now, with an id no saved world in `folder` has.
+    pub fn new(folder: &DataFolder) -> Result<Self, StorageError> {
+        let new = folder.new_world()?;
+        Ok(Self {
+            id: Some(new.id),
+            ..Self::without_id()
+        })
+    }
+
+    /// A world that has no id, because none could be given.
+    fn without_id() -> Self {
+        Self {
+            id: None,
+            name: default_name(),
+            // Placeholders: no world has a difficulty or a time of day yet,
+            // and no spec gives a new world's starting values. The first
+            // level and the first tick of the day are kept until the new
+            // world screen and the world's clock exist.
+            difficulty: Difficulty::ALL[0],
+            time_of_day: 0,
+        }
+    }
+}
+
+/// A new world's default name: 8 random characters from `a` to `z`, `A` to
+/// `Z` and `0` to `9` (`game-mechanics/MISC.md`, World names). That is the
+/// form of a world id, so the id maker makes it; it is not the world's id.
+fn default_name() -> String {
+    WorldId::new_unused(crate::storage::world_id::system_random, |_| false)
+        .map(|name| name.to_string())
+        .unwrap_or_default()
+}
+
+/// Why the world was not saved.
+#[derive(Debug)]
+pub enum SaveWorldError {
+    /// There is no data folder that can be written.
+    NoFolder,
+    /// No world is open, or it has no id.
+    NoWorld,
+    /// The world could not be put into the save format.
+    Format(SaveError),
+    /// The file could not be written.
+    Write(io::Error),
+}
+
+impl fmt::Display for SaveWorldError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoFolder => write!(f, "the data folder cannot be written"),
+            Self::NoWorld => write!(f, "no world with an id is open"),
+            Self::Format(error) => error.fmt(f),
+            Self::Write(error) => write!(f, "the world's file could not be written: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for SaveWorldError {}
+
+/// Where a save went.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Saved {
+    /// The world's file was written.
+    File(PathBuf),
+    /// The web build keeps worlds in the browser's storage, which nothing
+    /// writes yet: nothing was saved.
+    NotInBrowserStorageYet,
+}
+
+/// Saves the made chunks of `world` with `settings` to `file`. The save is
+/// put together in memory first, so a world that cannot be saved never
+/// touches the file, and the file is replaced only when all of it is
+/// written.
+pub fn save_world_to(
+    file: &std::path::Path,
+    settings: &WorldSettings,
+    world: &MadeWorld,
+) -> Result<(), SaveWorldError> {
+    let mut places: Vec<IVec2> = world.made_chunks().iter().copied().collect();
+    places.sort_by_key(|chunk| (chunk.y, chunk.x));
+    let chunks: Vec<_> = places
+        .into_iter()
+        .filter_map(|chunk| capture_chunk(world, chunk))
+        .collect();
+    save_chunks_to(file, settings, &chunks)
+}
+
+/// Saves `chunks` with `settings` to `file`, replacing the file only when
+/// all of the save is put together and written.
+pub fn save_chunks_to(
+    file: &std::path::Path,
+    settings: &WorldSettings,
+    chunks: &[ChunkSave],
+) -> Result<(), SaveWorldError> {
+    let mut bytes = Vec::new();
+    write_world(&mut bytes, settings, chunks).map_err(SaveWorldError::Format)?;
+    write_replacing(file, |out| out.write_all(&bytes)).map_err(SaveWorldError::Write)
+}
+
+/// Everything a save of the open world reads.
+#[derive(SystemParam)]
+pub struct WorldSaver<'w, 's> {
+    folder: Option<Res<'w, DataFolder>>,
+    open: Option<Res<'w, OpenWorld>>,
+    world: Option<Res<'w, MadeWorld>>,
+    store: Option<ResMut<'w, ChunkStore>>,
+    mode: Option<Res<'w, GameMode>>,
+    players: Query<'w, 's, &'static Body>,
+}
+
+impl WorldSaver<'_, '_> {
+    /// Saves the open world to its file in the data folder: every chunk of
+    /// it, also those the chunk store keeps or has not read from the save
+    /// yet.
+    pub fn save(&mut self) -> Result<Saved, SaveWorldError> {
+        let folder = self.folder.as_deref().ok_or(SaveWorldError::NoFolder)?;
+        if *folder == DataFolder::BrowserStorage {
+            return Ok(Saved::NotInBrowserStorageYet);
+        }
+        if !folder.can_save() {
+            return Err(SaveWorldError::NoFolder);
+        }
+        let (Some(open), Some(world)) = (self.open.as_deref(), self.world.as_deref()) else {
+            return Err(SaveWorldError::NoWorld);
+        };
+        let id = open.id.as_ref().ok_or(SaveWorldError::NoWorld)?;
+        let file = folder.world_file(id).ok_or(SaveWorldError::NoFolder)?;
+        let player = self.players.iter().next().map(|body| PlayerPlace {
+            feet: body.feet,
+            yaw: body.yaw,
+            pitch: body.pitch,
+        });
+        let settings = WorldSettings {
+            name: open.name.clone(),
+            seed: world.seed(),
+            time_of_day: open.time_of_day,
+            difficulty: open.difficulty,
+            game_mode: self.mode.as_deref().copied().unwrap_or_default(),
+            // A world with no player in it keeps the chunk at the origin as
+            // the player's chunk.
+            player_chunk: player
+                .map(|place| chunk_of_feet(place.feet))
+                .unwrap_or_default(),
+            player,
+        };
+        match self.store.as_deref_mut() {
+            Some(store) => save_chunks_to(&file, &settings, &store.chunks_for_save(world))?,
+            None => save_world_to(&file, &settings, world)?,
+        }
+        Ok(Saved::File(file))
+    }
+}
+
+/// Gives each world its id when it is made, and forgets it when the player
+/// leaves the world.
+pub struct SavePlugin;
+
+impl Plugin for SavePlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(
+            OnEnter(AppState::InGame),
+            (open_new_world, start_chunk_store),
+        )
+        .add_systems(OnExit(AppState::InGame), forget_open_world);
+    }
+}
+
+/// A world entered without a saved one is a new world: it gets an id that
+/// no saved world has. A world a test or a loader put in first keeps its id.
+fn open_new_world(
+    mut commands: Commands,
+    existing: Option<Res<OpenWorld>>,
+    folder: Option<Res<DataFolder>>,
+) {
+    if existing.is_some() {
+        return;
+    }
+    let world = match folder.as_deref().map(OpenWorld::new) {
+        Some(Ok(world)) => world,
+        Some(Err(error)) => {
+            warn!("the new world has no id and cannot be saved: {error}");
+            OpenWorld::without_id()
+        }
+        None => OpenWorld::without_id(),
+    };
+    commands.insert_resource(world);
+}
+
+/// A new world starts with an empty chunk store; a world opened from its
+/// save keeps the store the save filled.
+fn start_chunk_store(mut commands: Commands, existing: Option<Res<ChunkStore>>) {
+    if existing.is_none() {
+        commands.insert_resource(ChunkStore::default());
+    }
+}
+
+fn forget_open_world(mut commands: Commands) {
+    commands.remove_resource::<OpenWorld>();
+    commands.remove_resource::<ChunkStore>();
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use std::fs;
+    use std::io::Cursor;
+
+    use super::*;
+    use crate::save::file::open_world;
+    use crate::worldgen::WorldSeed;
+
+    fn scratch(name: &str) -> PathBuf {
+        let folder =
+            std::env::temp_dir().join(format!("wanderlands-save-{}-{name}", std::process::id()));
+        let _ = fs::remove_dir_all(&folder);
+        assert!(fs::create_dir_all(&folder).is_ok(), "scratch folder made");
+        folder
+    }
+
+    fn settings(chunk: IVec2) -> WorldSettings {
+        WorldSettings {
+            name: "Test".to_owned(),
+            seed: WorldSeed::chosen(9),
+            time_of_day: 0,
+            difficulty: Difficulty::Easy,
+            game_mode: GameMode::Survival,
+            player_chunk: chunk,
+            player: None,
+        }
+    }
+
+    #[test]
+    fn the_saved_file_holds_every_made_chunk() {
+        let root = scratch("made-chunks");
+        let file = root.join("worlds").join("abcdefgh.wlworld");
+        let chunk = IVec2::new(2, -1);
+        let mut world = MadeWorld::new(WorldSeed::chosen(9));
+        world.make_chunk(chunk);
+        assert!(save_world_to(&file, &settings(chunk), &world).is_ok());
+        let opened = fs::read(&file)
+            .ok()
+            .and_then(|bytes| open_world(Cursor::new(bytes)).ok());
+        assert_eq!(opened.map(|opened| opened.chunks()), Some(vec![chunk]));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_world_that_cannot_be_put_into_the_save_format_leaves_the_last_good_save_untouched() {
+        let root = scratch("bad-settings");
+        let file = root.join("abcdefgh.wlworld");
+        assert!(fs::write(&file, b"last good save").is_ok());
+        let world = MadeWorld::new(WorldSeed::chosen(9));
+        let mut bad = settings(IVec2::ZERO);
+        // Not a tick of the day (`game-mechanics/LIGHT.md`): the metadata
+        // refuses it.
+        bad.time_of_day = u32::MAX;
+        assert!(save_world_to(&file, &bad, &world).is_err());
+        assert_eq!(fs::read(&file).ok(), Some(b"last good save".to_vec()));
+        let _ = fs::remove_dir_all(root);
+    }
+}

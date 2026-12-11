@@ -7,14 +7,17 @@ use std::collections::HashSet;
 
 use wanderlands::assets::built_in::BuiltIn;
 use wanderlands::assets::lookup::{AssetLookup, AssetSource};
+use wanderlands::blocks::breaking::face_texture;
 use wanderlands::blocks::def::{BLOCKS, Face};
+use wanderlands::blocks::kinds::bedrock::BEDROCK;
 use wanderlands::blocks::kinds::furnace::Furnace;
 use wanderlands::blocks::kinds::leaves::Leaves;
 use wanderlands::blocks::kinds::stairs::Stairs;
 use wanderlands::blocks::kinds::stone::STONE_BLOCKS;
-use wanderlands::blocks::kinds::wood::{WoodBlock, WoodKind};
+use wanderlands::blocks::kinds::wood::{Log, WoodBlock, WoodKind};
 use wanderlands::blocks::times::BREAK_STAGES;
 use wanderlands::blocks::tree_type::TreeType;
+use wanderlands::faces::FACES;
 use wanderlands::render::cracks::crack_texture;
 
 /// Width and height from a PNG's header chunk.
@@ -47,6 +50,33 @@ fn stone_cobblestone_and_every_ore_have_a_16_by_16_texture() {
     // Each texture is found by its logical name, `namespace:block/name`.
     for def in STONE_BLOCKS {
         assert_16_by_16(&def.id.replacen(':', ":block/", 1));
+    }
+}
+
+#[test]
+fn every_bedrock_face_has_a_16_by_16_texture() {
+    for face in [Face::Top, Face::Bottom, Face::Side] {
+        let name = face_texture(BEDROCK.id, face).unwrap_or_default();
+        assert_16_by_16(&name);
+    }
+}
+
+#[test]
+fn sand_gravel_bedrock_and_obsidian_are_each_their_own_picture() {
+    // Issues #138 and #139: told apart at a glance, from each other and from
+    // stone, so no two of them are the same picture.
+    let mut pictures = HashSet::new();
+    for id in [
+        "wanderlands:sand",
+        "wanderlands:gravel",
+        "wanderlands:bedrock",
+        "wanderlands:obsidian",
+        "wanderlands:stone",
+    ] {
+        let name = face_texture(id, Face::Top).unwrap_or_default();
+        let bytes = BuiltIn.bytes(&name).unwrap_or_default();
+        assert!(!bytes.is_empty(), "{id} has a built-in texture");
+        assert!(pictures.insert(bytes), "{id} looks like another");
     }
 }
 
@@ -85,6 +115,60 @@ fn every_log_and_planks_texture_is_16_by_16() {
     // game-mechanics/ART-STYLE.md: 16 by 16 pixels per block face.
     for block in WoodBlock::all() {
         assert_16_by_16(block.texture());
+    }
+}
+
+#[test]
+fn every_face_of_every_log_is_16_by_16() {
+    // game-mechanics/ART-STYLE.md: 16 by 16 pixels per block face; the rings
+    // and the bark of each tree type, in each orientation.
+    for tree in TreeType::ALL {
+        assert_16_by_16(Log::top_texture(tree));
+        assert_16_by_16(Log::side_texture(tree));
+    }
+    for log in Log::all() {
+        for normal in FACES {
+            assert_16_by_16(log.face_texture(normal));
+        }
+    }
+}
+
+#[test]
+fn the_log_textures_of_each_tree_type_differ_from_those_of_the_others() {
+    // specification/BLOCKS.md, Trees: the player tells the woods apart.
+    for a in TreeType::ALL {
+        for b in TreeType::ALL.into_iter().filter(|&b| b != a) {
+            for (name_a, name_b) in [
+                (Log::top_texture(a), Log::top_texture(b)),
+                (Log::side_texture(a), Log::side_texture(b)),
+            ] {
+                assert_ne!(
+                    BuiltIn.bytes(name_a).unwrap_or_default(),
+                    BuiltIn.bytes(name_b).unwrap_or_default(),
+                    "{name_a} looks like {name_b}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_log_shows_rings_and_bark_as_two_pictures_and_planks_as_a_third() {
+    // Issue #140: rings on top, bark on the sides; planks look different
+    // from the log of their tree.
+    for tree in TreeType::ALL {
+        let planks = WoodBlock {
+            kind: WoodKind::Planks,
+            tree,
+        }
+        .texture();
+        let names = [Log::top_texture(tree), Log::side_texture(tree), planks];
+        let pictures: HashSet<_> = names
+            .iter()
+            .map(|name| BuiltIn.bytes(name).unwrap_or_default())
+            .collect();
+        assert!(!pictures.contains(&[][..]), "{names:?} are built-in assets");
+        assert_eq!(pictures.len(), 3, "{names:?} are three different pictures");
     }
 }
 

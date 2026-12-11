@@ -32,6 +32,7 @@ This file states how the main menu and the other menus look and behave, as goal 
 - During play, Escape opens the in-game menu (the pause menu, a submenu) (`CONTROLS.md`). It offers **Resume**, **Save**, **Save and quit** and **Settings**.
 - **Resume** closes the menu and returns to play. **Save** saves the world (`WORLD.md`). **Save and quit** saves the world, leaves it and returns to the main menu. **Settings** opens the settings submenu.
 - The pause menu does not open the world list, for now.
+- When the game cannot write its data folder, the pause menu shows a red error text at its bottom, so the player knows the world cannot be saved (`WORLD.md`, Saves). The player can still resume and play.
 
 ## Settings
 
@@ -45,7 +46,7 @@ This file states how the main menu and the other menus look and behave, as goal 
 
 ## The world list
 
-- The world list shows every saved world with its name and its seed, so the player can share the seed (`WORLD.md`).
+- The world list shows every saved world with its name, its seed, so the player can share the seed, and its version (`WORLD.md`, Saves).
 - The player reaches it from the main menu with **Saved worlds**.
 - The player can open a world from the world list. It loads as it was saved (`WORLD.md`).
 - The player can rename a world in the world list.
@@ -54,7 +55,7 @@ This file states how the main menu and the other menus look and behave, as goal 
 
 ## Starting and leaving play
 
-- **New world**, in the main menu or in the world list, opens the new world screen, a submenu. There the player chooses a name and a seed, or leaves the seed random, and then starts the world. The name field starts with a random default name, which the player can keep or change; its form is data in `game-mechanics/MISC.md` (World names). The name can be changed later (see The world list).
+- **New world**, in the main menu or in the world list, opens the new world screen, a submenu. There the player chooses a name, a seed (or leaves the seed random), the game mode (`GAME-MODES.md`) and the difficulty (`DIFFICULTY.md`), and then starts the world. The name field starts with a random default name, which the player can keep or change; its form is data in `game-mechanics/MISC.md` (World names). The name can be changed later (see The world list).
 - **Continue** opens the last played world, where the player left it.
 - **Save and quit**, in the in-game menu, returns to the main menu (see The in-game menu).
 - **Quit** closes the game after a short confirmation, so a click by mistake does not lose the player's place.

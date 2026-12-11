@@ -20,6 +20,18 @@ pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/textures/blocks/grass_block_side.png"),
     ),
     (
+        "wanderlands:block/sand",
+        include_bytes!("../../assets/textures/blocks/sand.png"),
+    ),
+    (
+        "wanderlands:block/gravel",
+        include_bytes!("../../assets/textures/blocks/gravel.png"),
+    ),
+    (
+        "wanderlands:block/bedrock",
+        include_bytes!("../../assets/textures/blocks/bedrock.png"),
+    ),
+    (
         "wanderlands:block/stone",
         include_bytes!("../../assets/textures/blocks/stone.png"),
     ),
@@ -48,20 +60,40 @@ pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/textures/blocks/diamond_ore.png"),
     ),
     (
-        "wanderlands:block/oak_log",
-        include_bytes!("../../assets/textures/blocks/oak_log.png"),
+        "wanderlands:block/obsidian",
+        include_bytes!("../../assets/textures/blocks/obsidian.png"),
     ),
     (
-        "wanderlands:block/birch_log",
-        include_bytes!("../../assets/textures/blocks/birch_log.png"),
+        "wanderlands:block/oak_log_top",
+        include_bytes!("../../assets/textures/blocks/oak_log_top.png"),
     ),
     (
-        "wanderlands:block/beech_log",
-        include_bytes!("../../assets/textures/blocks/beech_log.png"),
+        "wanderlands:block/oak_log_side",
+        include_bytes!("../../assets/textures/blocks/oak_log_side.png"),
     ),
     (
-        "wanderlands:block/pine_log",
-        include_bytes!("../../assets/textures/blocks/pine_log.png"),
+        "wanderlands:block/birch_log_top",
+        include_bytes!("../../assets/textures/blocks/birch_log_top.png"),
+    ),
+    (
+        "wanderlands:block/birch_log_side",
+        include_bytes!("../../assets/textures/blocks/birch_log_side.png"),
+    ),
+    (
+        "wanderlands:block/beech_log_top",
+        include_bytes!("../../assets/textures/blocks/beech_log_top.png"),
+    ),
+    (
+        "wanderlands:block/beech_log_side",
+        include_bytes!("../../assets/textures/blocks/beech_log_side.png"),
+    ),
+    (
+        "wanderlands:block/pine_log_top",
+        include_bytes!("../../assets/textures/blocks/pine_log_top.png"),
+    ),
+    (
+        "wanderlands:block/pine_log_side",
+        include_bytes!("../../assets/textures/blocks/pine_log_side.png"),
     ),
     (
         "wanderlands:block/oak_planks",

@@ -12,7 +12,7 @@ mod tests {
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
-    use crate::blocks::def::{BLOCKS, BlockDef, block, break_time, drops};
+    use crate::blocks::def::{BLOCKS, BlockDef, Face, block, break_time, drops, falls};
     use crate::ids::{BASE_NAMESPACE, is_valid_id};
     use crate::items::tools::ToolClass;
     use crate::items::tools::{Material, Tool};
@@ -245,6 +245,39 @@ mod tests {
                 ms(millis),
                 "{material:?} shovel on gravel"
             );
+        }
+    }
+
+    #[test]
+    fn sand_and_gravel_each_show_their_own_texture_on_every_face() {
+        // Issue #138: sand and gravel have one look on all faces, each its
+        // own, found by the logical name `namespace:block/name`.
+        for (id, name) in [
+            (SAND, "wanderlands:block/sand"),
+            (GRAVEL, "wanderlands:block/gravel"),
+        ] {
+            for face in [Face::Top, Face::Bottom, Face::Side] {
+                assert_eq!(def(id).face_texture(face), Some(name), "{id} {face:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn only_sand_and_gravel_fall() {
+        // specification/FALLING-BLOCKS.md, Which blocks fall: in the MVP sand
+        // and gravel fall, every other block stays where it is.
+        assert!(falls(SAND), "sand falls");
+        assert!(falls(GRAVEL), "gravel falls");
+        for id in [
+            DIRT,
+            GRASS_BLOCK,
+            "wanderlands:stone",
+            "wanderlands:workbench",
+            "wanderlands:bedrock",
+            "wanderlands:air",
+            "wanderlands:not_a_block",
+        ] {
+            assert!(!falls(id), "{id} stays where it is");
         }
     }
 
