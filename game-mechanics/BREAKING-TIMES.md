@@ -60,9 +60,9 @@ Open questions:
 
 What the player sees while a block is being broken. The goal is in `specification/BLOCKS.md` (Breaking rules). The look of the cracks is our own art; its sizes follow [ART-STYLE.md](ART-STYLE.md).
 
-- **Stages.** A crack drawn over the block shows how far the break has come, in 16 stages, the same for every block kind and every breaker. Status: operator.
-- **Timing.** The stages split the block's breaking time (Hardness and tool speed, Time) into 16 equal shares. Stage *n* shows once *n* shares of the time have passed, and each share boundary is a whole number of ticks, rounded up to the next tick like the time itself. Where the breaking time is shorter than 16 ticks, several boundaries fall on the same tick and the player sees only the highest stage of that tick. Status: open.
-- **First share.** No crack shows during the first share: the block looks whole until one share of its time has passed, so a short tap shows nothing. The first crack is stage 1, and stage 16 is the last look before the block breaks. Status: open.
+- **Stages.** A crack drawn over the block shows how far the break has come, in 15 visible stages, the same for every block kind and every breaker. Status: operator.
+- **Timing.** The stages split the block's breaking time (Hardness and tool speed, Time) into 15 equal shares, one for each visible stage. Each visible stage appears once its share has passed: stage *n* shows once *n* shares of the time have passed, and each share boundary is a whole number of ticks, rounded up to the next tick like the time itself. Where the breaking time is shorter than 15 ticks, several boundaries fall on the same tick and the player sees only the highest stage of that tick. Status: open.
+- **First share.** No crack shows during the first share: the block looks whole until one share of its time has passed, so a short tap shows nothing. The first crack is stage 1, and stage 15 is the last look before the block breaks. Status: open.
 - **Blocks that break at once.** A block that breaks at once (hardness 0, and every breakable block in creative mode, `specification/GAME-MODES.md`) has no time to split and shows no stage. Status: open.
 - **Stopping.** When the player lets go of the break button, or turns to another block, before the block breaks, the progress and the cracks are dropped at once: the block shows its normal look, and a new break starts from no crack. Status: open.
 
