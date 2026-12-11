@@ -5,12 +5,23 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// File extensions of font files: the kinds the game loads and this file can
-/// read. `TOOLS.md`, Fonts: the game loads outline TTF or OTF files, and its
+/// File extensions of font files (`TOOLS.md`, Fonts: the release's TTF or OTF,
+/// and the other formats a font release ships). Each of them needs its
+/// licence and attribution.
+const FONT_EXTENSIONS: [&str; 6] = ["ttf", "otf", "ttc", "otc", "woff", "woff2"];
+
+/// File extensions of the font files the game loads, which the Latin set check
+/// reads. `TOOLS.md`, Fonts: the game loads outline TTF or OTF files, and its
 /// font lookup also reads font collections (`ttc`, `otc`). WOFF and WOFF2 are
-/// compressed, the game cannot load them and `family_names` cannot read them,
-/// so they are not counted as fonts here.
-const FONT_EXTENSIONS: [&str; 4] = ["ttf", "otf", "ttc", "otc"];
+/// compressed: the game cannot load them and `family_names` cannot read them.
+const LOADED_FONT_EXTENSIONS: [&str; 4] = ["ttf", "otf", "ttc", "otc"];
+
+/// Whether `path` has one of `extensions`, in any case.
+fn has_extension(path: &Path, extensions: &[&str]) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| extensions.contains(&ext.to_lowercase().as_str()))
+}
 
 fn font_files(dir: &Path, found: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(dir) else {
@@ -20,11 +31,7 @@ fn font_files(dir: &Path, found: &mut Vec<PathBuf>) {
         let path = entry.path();
         if path.is_dir() {
             font_files(&path, found);
-        } else if path
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .is_some_and(|ext| FONT_EXTENSIONS.contains(&ext.to_lowercase().as_str()))
-        {
+        } else if has_extension(&path, &FONT_EXTENSIONS) {
             found.push(path);
         }
     }
@@ -188,7 +195,10 @@ fn not_the_latin_set(path: &Path, bytes: &[u8]) -> Option<String> {
 
 #[test]
 fn only_the_latin_set_is_added() {
-    let fonts = fonts();
+    let fonts: Vec<_> = fonts()
+        .into_iter()
+        .filter(|font| has_extension(font, &LOADED_FONT_EXTENSIONS))
+        .collect();
     assert!(!fonts.is_empty(), "the interface font is in assets/fonts");
     for font in fonts {
         let bytes = fs::read(&font).unwrap_or_default();
@@ -335,12 +345,7 @@ fn named_paths(text: &str) -> Vec<String> {
 fn named_font_paths(text: &str) -> Vec<String> {
     named_paths(text)
         .into_iter()
-        .filter(|path| {
-            Path::new(path)
-                .extension()
-                .and_then(|ext| ext.to_str())
-                .is_some_and(|ext| FONT_EXTENSIONS.contains(&ext.to_lowercase().as_str()))
-        })
+        .filter(|path| has_extension(Path::new(path), &FONT_EXTENSIONS))
         .collect()
 }
 
