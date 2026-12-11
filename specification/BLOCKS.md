@@ -40,6 +40,7 @@ These goals say which blocks the hand can break, which blocks need a pickaxe to 
 - **Which pickaxe an ore needs.** A wood, stone or copper pickaxe gives the drop of stone, cobblestone, coal ore, copper ore and iron ore, but not of gold ore or diamond ore; it breaks those in the time of its own material and gives no drop. An iron, gold or diamond pickaxe gives the drop of every ore. The tiers are in `ITEMS.md`.
 - **Obsidian needs a diamond pickaxe.** The diamond pickaxe is the only tool that gives the drop of obsidian. The hand and every other tool, the other pickaxes included, break obsidian very slowly and give no drop. The times are in the Breaking times table of `game-mechanics/BREAKING-TIMES.md`.
 - **Glass block drops itself.** A glass block broken by hand or with any tool breaks in the same short time and gives itself back, so broken glass can be recovered. A glass pane breaks in the same time and gives nothing, as in the reference game (its drop needs Silk Touch, which the MVP does not have). No tool breaks glass faster (`game-mechanics/BREAKING-TIMES.md`, Breaking times).
+- **The player sees how far a break has come.** While the player is breaking a block, the block shows how far it is from breaking, in steps that grow until it breaks (`game-mechanics/BREAKING-TIMES.md`, Break progress).
 - **Never broken:** bedrock cannot be broken. Fluids, water and lava, are not broken by hand or with any tool; the player's reach passes through them (`FLUIDS.md`).
 
 ## The MVP block kinds

@@ -25,7 +25,7 @@ Values carry a status word. The full legend, and the separate legend of the reci
 | [BLOCKS.md](BLOCKS.md) | What ids, states and properties do blocks have, what does each drop and which tool does it need, and what shapes do blocks have? |
 | [RECIPES.md](RECIPES.md) | What does each crafting recipe take and give, and in which grid? |
 | [FURNACE.md](FURNACE.md) | What does the furnace smelt, how long does it take, and how long does each fuel burn? |
-| [BREAKING-TIMES.md](BREAKING-TIMES.md) | How hard is each block, and how long does it take to break? |
+| [BREAKING-TIMES.md](BREAKING-TIMES.md) | How hard is each block, how long does it take to break, and how does a break show its progress? |
 | [ART-STYLE.md](ART-STYLE.md) | How large are textures, and how are models built? |
 | [LIGHT.md](LIGHT.md) | Which blocks give light, and how much, and how does sky light follow the time of day? |
 | [FIRE.md](FIRE.md) | How does fire start, spread, burn, go out and hurt? |
@@ -74,6 +74,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Blocks: shapes (heading) | [BLOCKS.md](BLOCKS.md) | Block size, fence, fence gate and bed collision and model sizes. |
 | Bonemeal | [RECIPES.md](RECIPES.md) | One bone gives one bonemeal. |
 | Bread, dough | [RECIPES.md](RECIPES.md), [FURNACE.md](FURNACE.md), [FOOD.md](FOOD.md) | Dough recipe, baking dough into bread, hunger points of bread. |
+| Break progress (heading) | [BREAKING-TIMES.md](BREAKING-TIMES.md) | 16 crack stages over a block being broken (operator); equal shares of the breaking time, no crack in the first share, none for blocks that break at once, dropped on stopping (open). |
 | Breaking times (heading) | [BREAKING-TIMES.md](BREAKING-TIMES.md) | The table of times by hand and tool, each cell made by the rule in Hardness and tool speed. |
 | Breeding | [CREATURES.md](CREATURES.md) | Open numbers for following wheat and breeding again. |
 | Burn value, spread value | [FIRE.md](FIRE.md) | Flammability of each flammable block kind. |
