@@ -14,11 +14,13 @@
 //! whichever chunks were made before it, and in whatever order.
 //!
 //! The made world is not drawn and the player does not stand in it yet: the
-//! player still stands in the flat test world (`flat.rs`). Nothing changes
-//! the blocks of the made world, so unloading a chunk forgets nothing that
-//! generation cannot make again.
+//! player still stands in the flat test world (`flat.rs`). Its blocks can be
+//! changed and a chunk can be put back as a save held it; keeping a changed
+//! chunk when it is unloaded waits for saving to run in the game, so for now
+//! unloading a chunk forgets its changes.
 
 use std::collections::HashSet;
+use std::fmt;
 
 use bevy::prelude::*;
 
@@ -26,8 +28,8 @@ use crate::app_state::AppState;
 use crate::player::movement::Body;
 use crate::worldgen::{WorldSeed, generate};
 
-use super::block_world::{BlockWorld, LOWEST_LEVEL};
-use super::registry::{AIR, BlockRegistry};
+use super::block_world::{BlockWorld, LOWEST_LEVEL, OutsideWorld};
+use super::registry::{AIR, BlockRegistry, RegistryError};
 use super::simulation::DistanceSettings;
 
 /// The chunks made around the players of one world, and their blocks.
@@ -68,6 +70,28 @@ impl MadeWorld {
         }
         let kind = self.blocks.get(pos).ok()?;
         (kind != AIR).then(|| self.registry.id(kind)).flatten()
+    }
+
+    /// Puts the block with full id `id` at a place of a made chunk. An id
+    /// the world does not know yet is added, so a kind that is not present
+    /// is kept (`specification/WORLD.md`, Saves).
+    pub fn set_block(&mut self, pos: IVec3, id: &str) -> Result<(), SetBlockError> {
+        let chunk = BlockWorld::chunk_of(pos);
+        if !self.made.contains(&chunk) {
+            return Err(SetBlockError::NotMade(chunk));
+        }
+        let kind = match self.registry.kind(id) {
+            Some(kind) => kind,
+            None => self.registry.register(id).map_err(SetBlockError::Kind)?,
+        };
+        self.blocks.set(pos, kind).map_err(SetBlockError::Outside)
+    }
+
+    /// Makes one chunk from the seed if it is not made yet.
+    pub fn make_chunk(&mut self, chunk: IVec2) {
+        if !self.made.contains(&chunk) {
+            self.make(chunk);
+        }
     }
 
     /// Makes every chunk of `wanted` that is not made yet and unloads every
@@ -115,6 +139,27 @@ impl MadeWorld {
             }
         });
         self.made.insert(chunk);
+    }
+}
+
+/// Why a block could not be put into the made world.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SetBlockError {
+    /// The chunk of the place is not made.
+    NotMade(IVec2),
+    /// The place is outside the world height.
+    Outside(OutsideWorld),
+    /// The block kind cannot be added.
+    Kind(RegistryError),
+}
+
+impl fmt::Display for SetBlockError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            SetBlockError::NotMade(chunk) => write!(f, "chunk {chunk} is not made"),
+            SetBlockError::Outside(error) => write!(f, "{error}"),
+            SetBlockError::Kind(error) => write!(f, "{error}"),
+        }
     }
 }
 
