@@ -24,7 +24,7 @@ The labels in the first column describe the biome for this file only; biome name
 |---|---|---|---|---|---|
 | Plains | grass block over dirt, with grass | oak and birch, few and far apart | yes ([Flowers](FLOWERS.md)) | none | operator |
 | Forest | grass block over dirt, with grass | oak, beech and birch, mixed, close together | no | none | operator |
-| Desert | sand over sand, stone below | none | no | none ([Climate and snow](#climate-and-snow)) | operator |
+| Desert | sand over sand, stone below | none | no | by the climate rule, no desert rule ([Climate and snow](#climate-and-snow)); its base temperature is open under #27 | operator |
 | Ocean | water up to sea level over sand and gravel, dirt in places; sand at the shore | none | no | none | operator |
 | Mountains | grass block on the low slopes; bare stone higher up, gravel in places | pine, on the low slopes only | no | above the snow line, about level 120 ([Climate and snow](#climate-and-snow)); how many layers: open ([Blocks: snow](BLOCKS.md)) | operator; layers: open |
 | Conifer forest | open: grass block over dirt with grass, as in the forest, to confirm | pine, close together | no | none: green for now ([Climate and snow](#climate-and-snow)) | operator: green for now; surface: open |
@@ -49,7 +49,7 @@ Where world generation places snow (`specification/BIOMES.md`, How biomes change
 - Mountains: the snow line of the mountains is at about level 120. Status: operator (approximate). The exact value is set by the parameter design (issue #27), which must give the mountains a base temperature that puts the snow line there under the rule above.
 - Conifer forest: no snow lies on its ground by its own climate; any snow there would come only from height, by the rule above. Status: operator: green for now.
 - Plains, forest and ocean: no snow. Status: operator.
-- Desert: no snow lies in the desert, at any height. Status: operator.
+- Desert: no rule forbids snow in the desert. Snow there follows the same climate rule as everywhere: the desert's base temperature and its height decide it, so snow may or may not occur. Status: operator.
 
 ## Tree types
 
