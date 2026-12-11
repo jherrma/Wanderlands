@@ -752,7 +752,7 @@ mod tests {
         assert!(reported_broken_in_the_pack(&problems), "got {problems:?}");
     }
 
-    /// The first Greek capital letter, where `greek_letters_only` puts the
+    /// The first Greek capital letter, where `latin_letters_as_greek` puts the
     /// glyphs of the Latin capital letters.
     const GREEK_ALPHA: u32 = 0x0391;
 
@@ -797,7 +797,7 @@ mod tests {
 
     #[test]
     fn the_greek_test_font_maps_no_printable_ascii_character() {
-        // The premise of the two tests below: the font has a character map and
+        // The premise of the three tests below: the font has a character map and
         // glyphs, but no printable ASCII character is mapped.
         let font = latin_letters_as_greek(|_| {});
         let face = FontRef::from_index(font, 0);
