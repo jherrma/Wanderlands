@@ -29,6 +29,9 @@ pub struct BedrockDef {
     pub opaque: bool,
     /// The light level it gives (`game-mechanics/LIGHT.md`).
     pub light: u8,
+    /// The logical name of its face texture, the same on every face, for the
+    /// asset lookup.
+    pub texture: &'static str,
 }
 
 /// Bedrock (`game-mechanics/BLOCKS.md`, row Bedrock of each table).
@@ -39,6 +42,7 @@ pub const BEDROCK: BedrockDef = BedrockDef {
     solid: true,
     opaque: true,
     light: 0,
+    texture: "wanderlands:block/bedrock",
 };
 
 #[cfg(test)]
@@ -69,6 +73,21 @@ mod tests {
     #[test]
     fn the_player_cannot_place_bedrock() {
         assert!(!BEDROCK.placeable);
+    }
+
+    #[test]
+    fn bedrock_shows_its_own_texture_on_every_face() {
+        // Issue #138: bedrock has one look on all faces, found by the logical
+        // name `namespace:block/name`.
+        use crate::blocks::breaking::face_texture;
+        use crate::blocks::def::Face;
+        for face in [Face::Top, Face::Bottom, Face::Side] {
+            assert_eq!(
+                face_texture(BEDROCK.id, face).as_deref(),
+                Some("wanderlands:block/bedrock"),
+                "{face:?}"
+            );
+        }
     }
 
     #[test]

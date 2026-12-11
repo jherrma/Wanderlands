@@ -38,6 +38,8 @@ pub const HARDNESS_2_5: Hardness = Hardness(25);
 pub const HARDNESS_3_0: Hardness = Hardness(30);
 /// Hardness 3.5: the furnace (row "Furnace").
 pub const HARDNESS_3_5: Hardness = Hardness(35);
+/// Hardness 50: obsidian (row "Obsidian").
+pub const HARDNESS_50: Hardness = Hardness(500);
 
 /// The speed of the hand, and of a tool on a block outside its faster class.
 const HAND_SPEED: u32 = 1;
