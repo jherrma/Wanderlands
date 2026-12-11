@@ -6,8 +6,8 @@ Block hardness and the time each block takes to break, by hand and by tool. Part
 
 The rule that makes every breaking time. No time is set block by block: each one follows from the block's hardness and the breaker's speed. The goals these numbers serve are in `specification/BLOCKS.md` (Breaking rules) and `specification/ITEMS.md` (Tools, Tool tiers). Not powers of two, because they are times in seconds taken from the reference game's pattern.
 
-- **Hardness.** Every block kind has a hardness: dirt 0.5, grass block 0.6, grass 0, leaves 0.2, logs 2, planks 2, wooden stairs 2, stone 1.5, stone stairs 1.5, sand 0.5, gravel 0.6, every ore 3, torch 0, workbench 2.5, furnace 3.5, cobblestone 2, sapling 0, glass block 0.3, glass pane 0.3, bed 0.2, fence 2, fence gate 2, obsidian 50. Status: reference; stone stairs, bed, fence and fence gate: operator. Tilled dirt has the hardness of dirt (0.5); high grass, flowers, the crops and fire have hardness 0 and break at once.
-- **Blocks that need a tool.** Stone, cobblestone, stone stairs and every ore need a pickaxe to give their drop, gold ore and diamond ore an iron, gold or diamond pickaxe, and obsidian the diamond pickaxe (`specification/ITEMS.md`, Tool tiers). Every other block needs no tool for its time, leaves and the glass pane included: what they drop is set apart from the time, in [Blocks: drops and tools](BLOCKS.md). Status: operator.
+- **Hardness.** Every block kind has a hardness: dirt 0.5, grass block 0.6, grass 0, leaves 0.2, logs 2, planks 2, wooden stairs 2, stone 1.5, stone stairs 1.5, sand 0.5, gravel 0.6, every ore 3, torch 0, workbench 2.5, furnace 3.5, cobblestone 2, sapling 0, glass block 0.3, glass pane 0.3, bed 0.2, fence 2, fence gate 2, obsidian 50, snowy grass block 0.6, snow 0.1, snow block 0.2. Status: reference; stone stairs, bed, fence, fence gate and snow block: operator; snowy grass block and snow: reference, to verify against the live wiki page. Tilled dirt has the hardness of dirt (0.5); high grass, flowers, the crops and fire have hardness 0 and break at once.
+- **Blocks that need a tool.** Stone, cobblestone, stone stairs and every ore need a pickaxe to give their drop, gold ore and diamond ore an iron, gold or diamond pickaxe, and obsidian the diamond pickaxe (`specification/ITEMS.md`, Tool tiers). Snow and the snow block need a shovel of any material to give their drop. Every other block needs no tool for its time, leaves and the glass pane included: what they drop is set apart from the time, in [Blocks: drops and tools](BLOCKS.md). Status: operator.
 - **Base time.** A breaker that can collect the block (any breaker, for a block that needs no tool; a pickaxe of a high enough material, for a block that needs one) takes 1.5 times the hardness in seconds. A breaker that cannot collect it takes 5 times the hardness, and the block gives no drop. Status: reference.
 - **Tool speed.** Each material has one speed, the same for its pickaxe, axe, shovel and hoe: hand 1, wood 2, stone 4, copper 5, iron 6, diamond 8, gold 12. Status: reference; copper: operator. Copper tools are faster than stone tools on every block of their class. A tool uses its speed only on a block of its own faster class ([Blocks: drops and tools](BLOCKS.md), Faster with). On every other block a tool counts as the hand, with speed 1: the hoe, the scissors and the sword always do. A pickaxe too weak for a block still uses its speed, with the base time of 5 times the hardness (`specification/ITEMS.md`, Tool tiers).
 - **Time.** The time is the base time divided by the speed. It is always a whole number of ticks: any remainder is rounded up to the next 0.05 second tick, never to the nearest tick. One tick lasts 0.05 second, the game's tick rate. A block of hardness 0 breaks at once. Status: reference.
@@ -21,7 +21,7 @@ Time in seconds, with the hand and with the matching tool class of each material
 | Block | Hardness | Rule | Hand | Wood | Stone | Copper | Iron | Gold | Diamond |
 |---|---|---|---|---|---|---|---|---|---|
 | Dirt, sand | 0.5 | shovel; needs no tool | 0.75 | 0.4 | 0.2 | 0.15 | 0.15 | 0.1 | 0.1 |
-| Grass block, gravel | 0.6 | shovel; needs no tool | 0.9 | 0.45 | 0.25 | 0.2 | 0.15 | 0.1 | 0.15 |
+| Grass block, snowy grass block, gravel | 0.6 | shovel; needs no tool | 0.9 | 0.45 | 0.25 | 0.2 | 0.15 | 0.1 | 0.15 |
 | Grass, sapling, torch | 0 | no faster class; needs no tool | at once | at once | at once | at once | at once | at once | at once |
 | Leaves (every tree type) | 0.2 | no faster class; needs no tool for its time (drop: scissors only) | 0.3 | 0.3 | 0.3 | 0.3 | 0.3 | 0.3 | 0.3 |
 | Log, planks, wooden stairs (every tree type) | 2 | axe; needs no tool | 3 | 1.5 | 0.75 | 0.6 | 0.5 | 0.25 | 0.4 |
@@ -40,12 +40,16 @@ Time in seconds, with the hand and with the matching tool class of each material
 | Fence | 2 | axe; needs no tool | 3, gives its drop | 1.5 | 0.75 | 0.6 | 0.5 | 0.25 | 0.4 |
 | Fire | 0 | no faster class; needs no tool | at once, no drop | at once | at once | at once | at once | at once | at once |
 | Glass block, glass pane | 0.3 | no faster class; needs no tool | 0.45 | 0.45 | 0.45 | 0.45 | 0.45 | 0.45 | 0.45 |
+| Snow | 0.1 | shovel; needs any shovel | 0.5, no drop | 0.1 | 0.05 | 0.05 | 0.05 | 0.05 | 0.05 |
+| Snow block | 0.2 | shovel; needs any shovel | 1, no drop | 0.15 | 0.1 | 0.1 | 0.05 | 0.05 | 0.05 |
 | Obsidian | 50 | pickaxe; needs diamond | 250, no drop | 125, no drop | 62.5, no drop | 50, no drop | 41.7, no drop | 20.85, no drop | 9.4 |
 | Bedrock, water, lava | none | cannot be broken | | | | | | | |
 
 Reading the table: the Wood to Diamond columns are the pickaxe, axe or shovel of that material, for the block's faster class; a tool of another class (the hoe, the scissors and the sword included) takes the Hand time. No cell is left empty except for bedrock, water and lava, which are never broken. Air is empty space and is never broken. Every MVP block kind has a row; what each drops is in [Blocks: drops and tools](BLOCKS.md). The table is for survival mode: in creative mode every breakable block breaks at once (`specification/GAME-MODES.md`).
 
 Worked examples of the rule: obsidian with the diamond pickaxe is 1.5 times 50, 75, divided by 8, 9.375, rounded up to 9.4. Obsidian by hand is 5 times 50, 250. The workbench with the copper axe is 1.5 times 2.5, 3.75, divided by 5, 0.75.
+
+The snow and snow block rows follow the rule, not the reference wiki's snow times, which do not fit it (for example 10.5 seconds for snow by hand and 11 seconds for the snow block by hand). Those wiki times have status reference, to verify against the live wiki page, and are not final ([Blocks: snow](BLOCKS.md)). The hardness of snow, 0.1, is to verify too.
 
 Cells changed to follow the rule (they were typed by hand and did not follow from it): the Copper column of dirt and sand (was 0.2), grass block and gravel (0.25), log, planks and wooden stairs (0.75), furnace (1.35), stone (0.6), cobblestone (0.75), coal, copper and iron ore (1.15), gold and diamond ore (3.75, no drop) and fence (0.75), which had copper as fast as stone, against the copper speed of 5; and the obsidian Hand, Wood and Stone cells (were 250.05, 125.05 and 62.55, the reference wiki's times, one tick longer than the rule gives).
 

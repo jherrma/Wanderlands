@@ -1,6 +1,6 @@
 # Blocks
 
-Block and item ids, block states, block properties, drops and tools, and block shapes. Part of `game-mechanics/`: the index is [README.md](README.md), the status words are in [CONVENTIONS.md](CONVENTIONS.md).
+Block and item ids, block states, block properties, drops and tools, block shapes, and snow. Part of `game-mechanics/`: the index is [README.md](README.md), the status words are in [CONVENTIONS.md](CONVENTIONS.md).
 
 ## Ids
 
@@ -20,6 +20,7 @@ The block kinds of the MVP (`specification/BLOCKS.md`). The name part of each id
 | Air | `wanderlands:air` | none | open |
 | Dirt | `wanderlands:dirt` | none | open |
 | Grass block | `wanderlands:grass_block` | none | open |
+| Snowy grass block | open: `wanderlands:snowy_grass_block`, or a snowy state of `wanderlands:grass_block` | open: snowy, yes or no, if it is a state of the grass block | open |
 | Tilled dirt | `wanderlands:tilled_dirt` | wet: yes or no | id open; one kind with a wet state: operator |
 | Stone | `wanderlands:stone` | none | open |
 | Cobblestone | `wanderlands:cobblestone` | none | open |
@@ -56,11 +57,14 @@ The block kinds of the MVP (`specification/BLOCKS.md`). The name part of each id
 | Stone stairs | `wanderlands:stone_stairs` | facing | id open; one kind with a facing state: operator |
 | Glass block | `wanderlands:glass` | none | open: proposed, to confirm |
 | Glass pane | `wanderlands:glass_pane` | open: whether holding water is a state; it joins to the blocks next to it | open: proposed, to confirm |
+| Snow | `wanderlands:snow` | layers: 1 to 8 ([Blocks: snow](#blocks-snow)) | id open; one kind with a layers state of 1 to 8: operator |
+| Snow block | `wanderlands:snow_block` | none | open |
 
 Items with a state (`specification/ITEMS.md`): the log, leaves, sapling, planks and wooden stairs items are each one item kind with a tree-type state. Status: operator. Every other MVP item has no state. Every item id ends in `_item` (see Ids); the rest of each item id is open.
 
 Open questions:
 - Does the item of a placeable block share the block's id, or have an id of its own?
+- Is the snowy grass block a kind of its own, or a snowy state of the grass block? `AGENTS.md` (Block and item ids) makes variants of one kind states; `specification/BLOCKS.md` lists it as a block kind with its own look.
 
 ## Blocks: properties
 
@@ -79,6 +83,7 @@ How to read the table:
 | Air | no | no | passable | empty space | yes | yes | no | no | 0 | reference |
 | Dirt | yes | yes | solid | full | no | no | no | no | 0 | reference |
 | Grass block | yes | open | solid | full | no | no | no | no | 0 | reference |
+| Snowy grass block | yes | open | solid | full | no | no | no | no | 0 | reference |
 | Tilled dirt | yes | no: made only with a hoe | solid | open | open | no | no | no | 0 | reference |
 | Stone | yes | yes | solid | full | no | no | no | no | 0 | reference |
 | Cobblestone | yes | yes | solid | full | no | no | no | no | 0 | reference |
@@ -108,6 +113,8 @@ How to read the table:
 | Stone stairs | yes | yes; faces the player who placed it | solid | a step | open | no | no | no | 0 | reference |
 | Glass block | yes | yes | solid | full | yes, with no loss of light | no | no | no | 0 | original |
 | Glass pane | yes | yes; it can share its place with water | solid where its sheet is; the open part of its square is passable | a thin upright post that joins sideways to panes, glass blocks and full solid blocks | yes | no | no | no | 0 | original |
+| Snow | yes | yes, on a solid block; placed on snow, it adds one layer, up to 8 | open | a layer as high as its number of layers, in eighths of a block; 8 layers as high as a full block ([Blocks: snow](#blocks-snow)) | open | open | no | no | 0 | reference |
+| Snow block | yes | yes | solid | full | no | no | no | no | 0 | reference |
 
 Open questions:
 - Can the player place a grass block, an ore block, grass or high grass? The goal states name no item of a grass block, grass or high grass. An ore block is a furnace input (`specification/RECIPES.md`), so an item of it exists, but no goal state says how a player in survival mode gets one, since a broken ore gives its ore item, not the block.
@@ -118,7 +125,8 @@ Open questions:
 - Are crops passable and replaceable, and what shape do they have at each growth stage?
 - Are flowers replaceable, as high grass is?
 - Is lava replaceable, so that placing a block in still or flowing lava removes it?
-- Which of these let light and sight pass: lava, grass, high grass, flowers, saplings, crops, fire, the bed, the fence, the fence gate and both stairs? Tilled dirt is listed above.
+- Is snow solid or passable, how high is its collision at each number of layers, and is a single layer replaceable (`specification/BLOCKS.md`, Open questions)?
+- Which of these let light and sight pass: snow, lava, grass, high grass, flowers, saplings, crops, fire, the bed, the fence, the fence gate and both stairs? Tilled dirt is listed above.
 
 ## Blocks: drops and tools
 
@@ -130,6 +138,7 @@ What each block kind drops, which tool it needs to drop anything, which tool cla
 |---|---|---|---|---|---|
 | Dirt | itself | nothing: the hand gives it | shovel | 0.5 | 0.75 |
 | Grass block | dirt | nothing | shovel | 0.6 | 0.9 |
+| Snowy grass block | dirt | nothing | shovel | 0.6 | 0.9 |
 | Tilled dirt | dirt | nothing | shovel | 0.5 | 0.75 |
 | Stone | cobblestone | a pickaxe of any material | pickaxe | 1.5 | 7.5, no drop |
 | Cobblestone | itself | a pickaxe of any material | pickaxe | 2 | 10, no drop |
@@ -164,6 +173,8 @@ What each block kind drops, which tool it needs to drop anything, which tool cla
 | Stone stairs | itself with a pickaxe; nothing otherwise | a pickaxe of any material | pickaxe | 1.5 | 7.5, no drop |
 | Glass block | itself, whatever breaks it | itself | none | 0.3 | 0.45 |
 | Glass pane | nothing, whatever breaks it (Silk Touch is not in the MVP) | nothing | none | 0.3 | 0.45 |
+| Snow | 1 snowball for each layer, with a shovel; nothing otherwise | a shovel of any material | shovel | 0.1 | 0.5, no drop |
+| Snow block | 4 snowballs, with a shovel; nothing otherwise (Silk Touch is not in the MVP) | a shovel of any material | shovel | 0.2 | 1, no drop |
 
 "Nothing" in the Needs column means the hand gives the drop, and a tool of the faster class only makes it quicker. A tool of another class, the hoe, the scissors and the sword included, works like the hand. A pickaxe too weak for a block breaks it in the time of its own material and gives no drop ([Breaking times](BREAKING-TIMES.md)). "None" in the Faster column means every tool takes the hand time (`specification/ITEMS.md`, Tools).
 
@@ -193,3 +204,17 @@ Open questions:
 - The fence's collision is 1.5 blocks high; its model is 1 block high. Status: reference.
 - A closed fence gate's collision is 1.5 blocks high, like the fence's.
 - The bed's footprint is 2 by 1 squares; its model is 0.5 blocks high, and its collision fills the full block height of 1.
+
+## Blocks: snow
+
+`specification/BLOCKS.md` (Ground, Crafted blocks), `specification/BIOMES.md` (Snowy plains).
+
+- Snow has 1 to 8 layers. Each layer is 1/8 of a block high, so 8 layers are as high as a full block (2 to the power of 3). Eight layers of snow stay snow; they are not the snow block. Status: operator.
+- Placing snow on snow adds one layer, up to 8. Status: operator.
+- Snow broken with a shovel drops 1 snowball for each layer: 1 to 8 snowballs. Status: operator.
+- The snow block is crafted from 4 snowballs ([Recipes: grids and counts](RECIPES.md)) and, broken with a shovel, drops 4 snowballs. Status: reference.
+- Hardness: snow block 0.2, status operator; snow 0.1 and snowy grass block 0.6, status reference, to verify against the live wiki page. Times follow the rule in [Breaking times](BREAKING-TIMES.md).
+- The reference wiki's breaking times for snow do not fit its own hardness values: for example 10.5 seconds for snow by hand, and 11 seconds for the snow block by hand. Status: reference, to verify against the live wiki page. They are recorded only; they are not used, and the tables give the times by the rule.
+- A grass block with snow on top is a snowy grass block; when the snow is removed, it turns back into a grass block. Status: operator.
+- The snowy grass block has its own top texture and its own side texture. Its bottom face is the dirt texture, as the grass block's is. Status: operator.
+- World generation places snow only on the snowy plains, on top of the snowy grass block ([Biome list](BIOMES.md)). The number of layers it places is open. The MVP has no weather, so snow never falls (`proposals/WEATHER.md`). Status: operator; the layer count: open.

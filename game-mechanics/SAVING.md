@@ -13,8 +13,10 @@ Open numbers, not yet decided (`specification/MENUS.md`, `specification/WORLD.md
 
 Every save records two versions: `last_saved_with`, the game version that last wrote the save, and `save_format`, the version of the save's layout (`specification/WORLD.md`, Saves). Both use semantic versioning, MAJOR.MINOR.PATCH: three numbers separated by dots, such as `4.0.3`. This is also the form of the version the game shows the player. A new major version means a breaking change, such as new block kinds. `last_saved_with` changes on every save; `save_format` changes only with a layout change an older game cannot read. Status: operator.
 
-Open, not yet decided:
-- How many older save formats a newer game still opens.
+- A newer game always opens a save of an older version, whatever that version is: there is no oldest version. Counting a version up is always compatible. Status: operator.
+- A breaking change means the save holds something an older game cannot work with, so the save is newer than that game. Status: operator.
+- The only condition for opening a save without asking is that its version is not newer than the game's. A save that is newer than the game opens only after the player agrees in the dialog of `specification/WORLD.md` (Saves). Status: operator.
+- The current game version and the current world version are both `0.1.0`; they are the same version. Status: operator.
 
 ## Save file
 

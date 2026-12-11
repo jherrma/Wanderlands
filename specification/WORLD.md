@@ -68,7 +68,8 @@ This file states how worlds are made, saved and loaded, which terrain features t
 - A save names every block and item kind by its full id (`BLOCKS.md`, `ITEMS.md`), never by a number.
 - A save that names a kind that is no longer present, such as a kind of a feature pack that was removed, keeps all the data of those blocks and items. The game shows each of them as a placeholder, never crashes and never deletes their data, so they come back as they were once the kind is present again.
 - Every save records two versions. `last_saved_with` is the game version that last wrote the save; the game writes it on every save. `save_format` is the version of the save's layout; it changes only when a newer game version changes that layout in a way an older game cannot read.
-- Versions use semantic versioning: three numbers, major, minor and patch. A new major version means a breaking change, such as new block kinds. What the game does with a breaking change is not yet defined.
+- Versions use semantic versioning: three numbers, major, minor and patch. A new major version means a breaking change, such as new block kinds: the save holds something that an older game cannot work with, so the save is newer than that game.
+- Counting a version up is always compatible. A newer game always opens a save of an older version, whatever that version is; there is no oldest version it refuses. The only condition for opening a save without asking is that its version is not newer than the game's; a save that is newer opens only if the player agrees (see the next line).
 - When the player opens a world whose version is newer than the game, the game asks before the world opens. It tells the player that the world is from a higher version, that the game may not support some features in it, and that saving it will lose those features. The player answers yes, and the world opens, or no, and it does not open.
 - The player upgrades a world by opening it with the newer game and saving it. The save then carries the newer version.
 - A save is one file with the extension `.wlworld`. Each entry in the archive is compressed on its own, and an index lists every entry, so the game can read one chunk without reading the others. Inside it is a JSON file of metadata: the name, seed, time of day, difficulty, game mode, `last_saved_with`, `save_format`, and the chunk the player was in when the save was made. The metadata file is the first entry, the player's chunk the second, the other chunks follow, and the index is the last entry.
@@ -92,9 +93,3 @@ Day and night are part of the MVP.
 - Light in the open world follows the time of day: bright sunlight by day, dim moonlight by night (`BLOCKS.md`). The light of the moon is dim enough that hostile creatures appear in the open at night, where the light level falls low enough (`MOBS.md`).
 - Sleeping in a bed is possible only at night, and skips to the next day (`PLAYER.md`). By day, a bed gives no sleep.
 - How long a day lasts is data in `game-mechanics/README.md`.
-
-## Open questions
-
-- How far back must a newer game open worlds of older versions with their own rules? Is there an oldest version it still opens?
-- What does the game do with a breaking change? The rule is not yet defined.
-- Does the world list also show each world's version (`MENUS.md`, The world list)?
