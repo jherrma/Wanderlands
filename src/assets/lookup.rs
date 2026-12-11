@@ -690,7 +690,10 @@ mod tests {
         }));
         for (case, damaged) in damaged.into_iter().enumerate() {
             let (font, problems) = font_from_a_pack_holding(damaged);
-            assert_eq!(font_bytes(&font), Some(built_in(LATIN).to_vec()));
+            assert!(
+                font_bytes(&font).as_deref() == Some(built_in(LATIN)),
+                "damage case {case}: the damaged font replaced the built-in font"
+            );
             assert!(
                 reported_broken_in_the_pack(&problems),
                 "damage case {case}, got {problems:?}"
