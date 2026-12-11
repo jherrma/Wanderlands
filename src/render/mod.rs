@@ -1,5 +1,6 @@
 //! Drawing the world.
 
+pub mod cracks;
 pub mod creatures;
 pub mod example_view;
 pub mod flat_world;

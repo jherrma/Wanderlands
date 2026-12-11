@@ -128,10 +128,10 @@ fn block_material(look: &Look, image: impl FnOnce(&str) -> Handle<Image>) -> Sta
 
 /// Where the meshes, materials and pictures of the drawn world are kept.
 #[derive(SystemParam)]
-struct DrawStores<'w> {
-    meshes: ResMut<'w, Assets<Mesh>>,
-    materials: ResMut<'w, Assets<StandardMaterial>>,
-    images: ResMut<'w, Assets<Image>>,
+pub(super) struct DrawStores<'w> {
+    pub(super) meshes: ResMut<'w, Assets<Mesh>>,
+    pub(super) materials: ResMut<'w, Assets<StandardMaterial>>,
+    pub(super) images: ResMut<'w, Assets<Image>>,
 }
 
 fn draw_flat_world<W: DrawnWorld>(
@@ -178,7 +178,7 @@ pub(super) fn spawn_light(mut commands: Commands) {
 
 /// The six faces of a unit cube for the mesh: normal, then four corners in
 /// counter-clockwise order seen from outside.
-const CUBE_FACES: [(IVec3, [[f32; 3]; 4]); 6] = [
+pub(super) const CUBE_FACES: [(IVec3, [[f32; 3]; 4]); 6] = [
     (
         IVec3::X,
         [[1., 0., 0.], [1., 1., 0.], [1., 1., 1.], [1., 0., 1.]],
@@ -215,19 +215,19 @@ fn face_of(normal: IVec3) -> Face {
 
 /// The whole texture on every face, the right way round seen from outside:
 /// across a face u runs to the viewer's right and v runs down.
-const FACE_UVS: [[f32; 2]; 4] = [[1., 1.], [1., 0.], [0., 0.], [0., 1.]];
+pub(super) const FACE_UVS: [[f32; 2]; 4] = [[1., 1.], [1., 0.], [0., 0.], [0., 1.]];
 
 /// The faces of one block kind, ready to become a mesh.
 #[derive(Default)]
-struct Faces {
-    positions: Vec<[f32; 3]>,
-    normals: Vec<[f32; 3]>,
-    uvs: Vec<[f32; 2]>,
-    indices: Vec<u32>,
+pub(super) struct Faces {
+    pub(super) positions: Vec<[f32; 3]>,
+    pub(super) normals: Vec<[f32; 3]>,
+    pub(super) uvs: Vec<[f32; 2]>,
+    pub(super) indices: Vec<u32>,
 }
 
 impl Faces {
-    fn mesh(self) -> Result<Mesh, impl std::fmt::Display> {
+    pub(super) fn mesh(self) -> Result<Mesh, impl std::fmt::Display> {
         Mesh::new(
             PrimitiveTopology::TriangleList,
             RenderAssetUsages::RENDER_WORLD,
@@ -249,7 +249,7 @@ struct Look {
 /// Whether the face of the block at `pos` that touches `beside` is hidden: a
 /// block hides it, unless that block can be seen through and is of another
 /// kind (water does not hide the ground under it, but does hide water).
-fn hidden(shown: &impl DrawnWorld, pos: IVec3, beside: IVec3) -> bool {
+pub(super) fn hidden(shown: &impl DrawnWorld, pos: IVec3, beside: IVec3) -> bool {
     shown.is_solid(beside)
         && (!shown.see_through(beside) || shown.block_id(beside) == shown.block_id(pos))
 }

@@ -667,14 +667,16 @@ mod tests {
         yard
     }
 
-    /// Holds the left button on the block under the feet for one tick less
-    /// than `millis`, checks it is still there, then one more tick and checks
-    /// it is gone.
+    /// Holds the left button on the block under the feet through ticks 0 to
+    /// the last tick before `millis` have passed since the tick breaking
+    /// started (tick 0, `game-mechanics/BREAKING-TIMES.md`, Break progress:
+    /// Timing), checks it is still there, then one more tick and checks it is
+    /// gone.
     fn breaks_after(app: &mut App, millis: u32) {
         look_down(app);
         let before = block(app, UNDER_FEET);
         assert!(before.is_some(), "a block is under the feet");
-        hold_left(app, ticks_of(millis) - 1);
+        hold_left(app, ticks_of(millis));
         assert_eq!(block(app, UNDER_FEET), before, "not yet broken");
         hold_left(app, 1);
         assert_eq!(block(app, UNDER_FEET), None, "broken after {millis} ms");
@@ -761,10 +763,10 @@ mod tests {
         // not kept. Dirt by hand takes 0.75 s.
         let mut app = app_in_the_yard(GameMode::Survival, Yard::default());
         look_down(&mut app);
-        hold_left(&mut app, ticks_of(750) - 1);
+        hold_left(&mut app, ticks_of(750));
         release_left(&mut app);
         app.update();
-        hold_left(&mut app, ticks_of(750) - 1);
+        hold_left(&mut app, ticks_of(750));
         assert!(block(&app, UNDER_FEET).is_some(), "progress started again");
         hold_left(&mut app, 1);
         assert_eq!(block(&app, UNDER_FEET), None);
