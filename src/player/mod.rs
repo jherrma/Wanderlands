@@ -196,6 +196,8 @@ mod tests {
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
     use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
+    use std::any::TypeId;
+    use std::collections::HashMap;
     use std::time::Duration;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -428,12 +430,26 @@ mod tests {
     }
 
     /// A browser page for the tests, which holds the pointer when the test
-    /// says so: the browser in the web tests cannot hold it.
-    #[derive(Resource, Default)]
+    /// says so, and is of the pixel density and browser kind the test says: the
+    /// browser in the web tests cannot hold the pointer or be asked.
+    #[derive(Resource, Clone)]
     struct TestPage {
         holds_pointer: bool,
+        pixel_density: f32,
+        chromium: bool,
         /// How often the browser was asked for unaccelerated movement.
         asked_for_unaccelerated_movement: usize,
+    }
+
+    impl Default for TestPage {
+        fn default() -> Self {
+            Self {
+                holds_pointer: false,
+                pixel_density: 1.0,
+                chromium: false,
+                asked_for_unaccelerated_movement: 0,
+            }
+        }
     }
 
     impl view::BrowserPage for TestPage {
@@ -442,11 +458,11 @@ mod tests {
         }
 
         fn pixel_density(&self) -> f32 {
-            1.0
+            self.pixel_density
         }
 
         fn is_chromium(&self) -> bool {
-            false
+            self.chromium
         }
 
         fn ask_for_unaccelerated_movement(&mut self) {
@@ -457,8 +473,17 @@ mod tests {
     /// A test app in the world of the web version, in a browser page the test
     /// controls.
     fn app_in_a_browser_page() -> App {
+        app_in_a_browser_page_like(TestPage::default())
+    }
+
+    /// A test app in the world of the web version, in the given browser page
+    /// from the first frame: the game reads the browser kind only once.
+    fn app_in_a_browser_page_like(page: TestPage) -> App {
         app_in_the_world_with((
             PlayerPlugin,
+            move |app: &mut App| {
+                app.insert_resource(page.clone());
+            },
             view::BrowserPointerPlugin::<TestPage>::default(),
         ))
     }
@@ -494,6 +519,116 @@ mod tests {
         look(&mut expected, Vec2::new(30.0, 0.0));
         let after = player_body(&mut app);
         assert_eq!((after.yaw, after.pitch), (expected.yaw, expected.pitch));
+    }
+
+    /// How the view turns in the one frame in which a held pointer moves, in a
+    /// browser of the given kind on a screen of the given pixel density, when
+    /// winit hands on `motion`: the facing before and after.
+    fn view_turned_by_one_frame_of_movement(
+        pixel_density: f32,
+        chromium: bool,
+        motion: Vec2,
+    ) -> (Body, Body) {
+        let mut app = app_in_a_browser_page_like(TestPage {
+            holds_pointer: true,
+            pixel_density,
+            chromium,
+            ..TestPage::default()
+        });
+        move_the_mouse(&mut app, Vec2::ZERO);
+        let before = player_body(&mut app);
+        move_the_mouse(&mut app, motion);
+        (before, player_body(&mut app))
+    }
+
+    #[test]
+    fn on_the_web_a_browser_that_is_not_a_chromium_one_turns_the_view_equally_far_at_every_pixel_density()
+     {
+        // The same hand movement, which counts `movement` at a pixel density of
+        // 1: winit multiplies it by the density in such a browser.
+        let movement = Vec2::new(12.0, -5.0);
+        let (start, _) = view_turned_by_one_frame_of_movement(1.0, false, movement);
+        let mut expected = start;
+        look(&mut expected, movement);
+        assert_ne!(
+            (expected.yaw, expected.pitch),
+            (start.yaw, start.pitch),
+            "the movement turns the view"
+        );
+        for density in [1.0, 1.5, 2.0] {
+            let (_, after) =
+                view_turned_by_one_frame_of_movement(density, false, movement * density);
+            assert_eq!(
+                (after.yaw, after.pitch),
+                (expected.yaw, expected.pitch),
+                "at a pixel density of {density}"
+            );
+        }
+    }
+
+    #[test]
+    fn on_the_web_a_chromium_browser_turns_the_view_equally_far_at_every_pixel_density() {
+        // The same hand movement, which counts `movement` at a pixel density of
+        // 1: winit hands on a Chromium browser's as it is.
+        let movement = Vec2::new(12.0, -5.0);
+        let (start, _) = view_turned_by_one_frame_of_movement(1.0, true, movement);
+        let mut expected = start;
+        look(&mut expected, movement);
+        assert_ne!(
+            (expected.yaw, expected.pitch),
+            (start.yaw, start.pitch),
+            "the movement turns the view"
+        );
+        for density in [1.0, 1.5, 2.0] {
+            let (_, after) = view_turned_by_one_frame_of_movement(density, true, movement);
+            assert_eq!(
+                (after.yaw, after.pitch),
+                (expected.yaw, expected.pitch),
+                "at a pixel density of {density}"
+            );
+        }
+    }
+
+    #[test]
+    #[expect(
+        clippy::expect_used,
+        reason = "a test fails by panicking; rule 28 covers non-test code"
+    )]
+    fn on_the_web_the_pixel_density_is_taken_out_before_the_view_turns() {
+        // `read_browser_counts` and `look_around` conflict on `MouseCounts`: the
+        // order that takes the density out before the view turns comes from the
+        // schedule alone, so no pair of the two may be left unordered.
+        fn type_of<M>(system: impl IntoSystem<(), (), M>) -> TypeId {
+            IntoSystem::into_system(system).system_type()
+        }
+        let reads = type_of(view::read_browser_counts::<TestPage>);
+        let turns = type_of(look_around);
+        let app = app_in_a_browser_page();
+        let schedule = app
+            .world()
+            .resource::<Schedules>()
+            .get(Update)
+            .expect("the app has an Update schedule");
+        let types: HashMap<_, _> = schedule
+            .systems()
+            .expect("the Update schedule is built")
+            .map(|(key, system)| (key, system.system_type()))
+            .collect();
+        for system in [reads, turns] {
+            assert!(
+                types.values().any(|found| *found == system),
+                "both systems run in the Update schedule"
+            );
+        }
+        let unordered = schedule
+            .graph()
+            .conflicting_systems()
+            .iter()
+            .any(|(a, b, _)| {
+                let pair = (types[a], types[b]);
+                pair == (reads, turns) || pair == (turns, reads)
+            });
+        assert!(!unordered, "the two systems are left in no order");
     }
 
     fn asks_so_far(app: &App) -> usize {
