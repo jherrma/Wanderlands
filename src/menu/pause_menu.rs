@@ -635,7 +635,7 @@ mod tests {
 
     #[test]
     fn a_data_folder_that_can_be_written_shows_no_error_text() {
-        let mut app = app_with_the_menu_open_and(DataFolder::Ready(std::env::temp_dir()));
+        let mut app = app_with_the_menu_open();
         assert!(error_texts(&mut app).is_empty());
         let mut app = app_with_the_menu_open_and(DataFolder::BrowserStorage);
         assert!(error_texts(&mut app).is_empty());
