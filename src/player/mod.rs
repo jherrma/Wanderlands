@@ -578,6 +578,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::expect_used,
+        reason = "a test fails by panicking; rule 28 covers non-test code"
+    )]
     fn on_the_web_the_pixel_density_is_taken_out_before_the_view_turns() {
         // `read_browser_counts` and `look_around` conflict on `MouseCounts`: the
         // order that takes the density out before the view turns comes from the

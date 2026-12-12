@@ -472,6 +472,10 @@ mod tests {
     /// A JavaScript object of the given properties, in place of the browser's
     /// `navigator` or its `userAgentData`.
     #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    #[expect(
+        clippy::expect_used,
+        reason = "a test fails by panicking; rule 28 covers non-test code"
+    )]
     fn object_of(
         properties: &[(&str, web_sys::wasm_bindgen::JsValue)],
     ) -> web_sys::wasm_bindgen::JsValue {
