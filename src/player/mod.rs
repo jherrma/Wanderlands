@@ -542,7 +542,8 @@ mod tests {
             "the movement turns the view"
         );
         for density in [1.0, 1.5, 2.0] {
-            let (_, after) = view_turned_by_one_frame_of_movement(density, false, movement * density);
+            let (_, after) =
+                view_turned_by_one_frame_of_movement(density, false, movement * density);
             assert_eq!(
                 (after.yaw, after.pitch),
                 (expected.yaw, expected.pitch),
