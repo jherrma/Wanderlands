@@ -7,6 +7,7 @@ Block and item ids, block states, block properties, drops and tools, block shape
 `specification/BLOCKS.md`, `specification/ITEMS.md`; the id format is in `AGENTS.md` (`## This repository`, Block and item ids).
 
 - The base game's namespace is `wanderlands`. Every block and item kind of the base game has an id of the form `wanderlands:name`. Status: operator.
+- A fluid's id carries the prefix `fluid_` in its name part: water is `wanderlands:fluid_water` and lava is `wanderlands:fluid_lava`. Still and flowing are levels of one fluid kind, never separate ids. Other blocks, obsidian included, have a regular block id with no prefix. Status: operator.
 - Tree type, facing, growth stage, wet tilled dirt and an open fence gate are states of one kind, never separate ids. Status: operator.
 - A block and the item of the same kind have different ids: a block item has its own id, not its block's id. Status: operator.
 - Every item id ends in the suffix `_item`, not only the id of a block's item: items that have no block of the same kind, such as tools, food and materials, end in `_item` too. So the id of an item differs from the id of the block of the same kind and shows which of the two it names; for example the block `wanderlands:dirt` and its item `wanderlands:dirt_item`. The suffix uses an underscore, because the id rule (`AGENTS.md`, Block and item ids) allows no hyphen. Status: operator.
@@ -42,9 +43,9 @@ The block kinds of the MVP (`specification/BLOCKS.md`). The name part of each id
 | Potato crop | `wanderlands:potato_crop` | growth stage | id open; one kind with a growth-stage state: operator; 8 growth stages ([Crops](CROPS.md)): operator |
 | Carrot crop | `wanderlands:carrot_crop` | growth stage | as the potato crop |
 | Wheat crop | `wanderlands:wheat_crop` | growth stage | as the potato crop |
-| Water | `wanderlands:water` | level (see [Water](FLUIDS.md)) | open |
-| Lava | `wanderlands:lava` | level (see [Lava](FLUIDS.md)) | open |
-| Obsidian | `wanderlands:obsidian` | none | open: proposed, to confirm |
+| Water | `wanderlands:fluid_water` | level (see [Water](FLUIDS.md)) | operator |
+| Lava | `wanderlands:fluid_lava` | level (see [Lava](FLUIDS.md)) | operator |
+| Obsidian | `wanderlands:obsidian` | none | operator |
 | Fire | `wanderlands:fire` | open: whether how long it has burned is a state | open |
 | Workbench | `wanderlands:workbench` | none | open |
 | Furnace | `wanderlands:furnace` | open: whether burning is a state | open |

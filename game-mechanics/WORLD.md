@@ -121,7 +121,7 @@ How the reference game's heights map onto this world's levels.
 |---|---|
 | 0 | a full layer |
 
-- In the surface world, air that generation leaves below level 10 is replaced by lava [L]. Status: template. See also [Lava: where it is found](FLUIDS.md).
+- In the surface world, air that generation leaves at level 10 and below is replaced by lava [L]. Status: operator. See also [Lava: where it is found](FLUIDS.md).
 - Generation places lava nowhere else in the MVP (`specification/WORLD.md`, Caves). Status: operator.
 - Not in the MVP: the reference game's hot underworld. Its levels are not recorded here, and the level rule does not apply to it.
 

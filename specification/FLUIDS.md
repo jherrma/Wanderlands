@@ -12,22 +12,27 @@ This file states which fluids the MVP has, how they spread and stop, how the pla
 - Water comes in two forms the player can tell apart by looking: still water and flowing water.
 - **Still water** is a full block of water that stays where it is. Seas and lakes made by world generation are still water (`WORLD.md`, `BIOMES.md`).
 - **Flowing water** is water that has left still water. It is shallower than still water and shows the direction it moves in.
-- Every flowing water block is fed by still water. When nothing feeds it any more, it dries up step by step and leaves air behind.
+- Every flowing water block is fed by still water. When nothing feeds it any more, it dries up step by step and leaves air behind, unless it has become still water (see New still water).
 - **Water level.** Every water block has a level that says how far it is from the still water that feeds it. Still water has the lowest level. Flowing water that spreads to the sides has one level more for each block it has travelled. Water that falls straight down has a level of its own, the falling level, whatever its distance. The levels are data in `game-mechanics/FLUIDS.md` (Water).
 
 ## How water spreads
 
-- Water spreads only into places held by air or by a replaceable block (`BLOCKS.md`). It never moves into or through a solid block.
+- Water spreads only into places held by air or by a passable block that is not solid, which it sweeps away (see below; `BLOCKS.md`). It never moves into or through a solid block.
 - Water flows down first. Where the place below it is open, it falls straight down as a column, and it spreads again where it lands.
-- Where it cannot flow down, water spreads to the sides. It grows shallower with every block it travels and stops after a limited distance from the still water that feeds it. A fall resets that distance, so water can run down a slope or a cliff and spread again at the bottom. On flat ground, how far water spreads from the still water that feeds it is data in `game-mechanics/FLUIDS.md` (Water).
+- Where it cannot flow down, water spreads to the sides. Where it can spread to several sides, it spreads evenly to all of them; it does not prefer the side that leads soonest to a way down. It grows shallower with every block it travels and stops after a limited distance from the still water that feeds it. A fall resets that distance, so water can run down a slope or a cliff and spread again at the bottom. On flat ground, how far water spreads from the still water that feeds it is data in `game-mechanics/FLUIDS.md` (Water).
 - Water spreads step by step, one block at a time, at a fixed pace, so the player can watch it move. It never fills a space at once. The pace is data in `game-mechanics/FLUIDS.md` (Water).
 - When the player breaks a block next to water, water flows into the new opening. This is the main way water moves in the MVP.
 - When the player places a block in the path of flowing water, the water behind it stops being fed and dries up.
-- Flowing water never creates still water. The amount of still water in the world changes only when the player removes it by placing a block in its place; whether filling a bucket also removes it is an open question below. Whether the player can make new still water is an open question below.
-- A replaceable block that water flows into, such as grass, is removed.
-- A glass block is solid: water never flows into or through it (`BLOCKS.md`).
-- Leaves stop water: water never flows into or through leaves of any tree type. Which other blocks that are not full solid blocks stop water is an open question below.
-- A glass pane can hold water. When the player places a pane in a place held by water, the pane and the water share that place, and the water stays. Water does not flow through a pane's place in any other way.
+- Only solid blocks stop water. Water never flows into or through a solid block, a glass block included (`BLOCKS.md`).
+- Leaves stop water: water never flows into or through leaves of any tree type.
+- **Water sweeps small blocks away.** A passable block that is not solid, such as a torch, a sapling, grass, high grass or a flower, is swept away when flowing water reaches its place: the water takes the place, and the block drops as an item. Its drop is the same as when the player breaks it by hand (`BLOCKS.md`, `ITEMS.md`). A replaceable block, such as grass, is swept away in the same way.
+- A glass pane can hold water. When the player places a pane in a place held by water, the pane and the water share that place, and the water stays. Water does not flow through a pane's place in any other way. When a pane that holds water is broken, the water stays in its place as still water.
+
+## New still water
+
+- Flowing water turns into still water where two or more still water blocks lie next to it on its sides (not above or below it), and the place beneath it is a block that water cannot flow into: a solid block or still water. For example, a flowing water block between two still water blocks in a row on solid ground turns into still water.
+- This is how the player makes new still water, for example by digging a channel between two still water blocks. Pouring water from a bucket is an open question in `ITEMS.md`.
+- Lava never does this: flowing lava never creates still lava (see Lava).
 
 ## Water and the world
 
@@ -42,6 +47,8 @@ This file states which fluids the MVP has, how they spread and stop, how the pla
 - The player cannot break water, and the player's reach passes through it to the block behind. The player fills an empty bucket with water by holding it and using the right mouse button on still water (`ITEMS.md`, see Buckets below). Whether the player can pour water out of a bucket again is an open question in `ITEMS.md`.
 - The player can place a block in a place held by water. The block takes the place of the water, except a glass pane, which shares it (see How water spreads).
 - In water the player swims (`PLAYER.md`). The player moves more slowly than on land, sinks slowly unless they swim upwards, and can swim up, down and to the sides.
+- The player can run in water, as on land (`CONTROLS.md`): running in water is faster than swimming. How fast is data in `game-mechanics/PLAYER.md` (Player: swimming).
+- In creative mode, a flying player who enters water keeps flying (`GAME-MODES.md`).
 - Flowing water pushes the player, and items lying in it, in the direction it flows.
 - At the edge of water, the player can climb out onto a block one step above the water by swimming against it, in the same way as climbing a one-block step on land.
 - A fall that ends in water deep enough hurts the player less than a fall onto solid ground, or not at all. How deep the water must be is data in `game-mechanics/PLAYER.md`.
@@ -86,11 +93,19 @@ This file states which fluids the MVP has, how they spread and stop, how the pla
 
 ### Lava and other blocks
 
-- **Lava and water.** When flowing lava meets water, from the side, from above or from below, the water turns into stone. Where water, still or flowing, touches still lava on the lava's top or on one of its sides, that still lava turns into obsidian (`BLOCKS.md`, Obsidian). Flowing lava never turns into obsidian.
+- **Lava and water.** Where lava and water meet, one of them turns into a block, by this table (`BLOCKS.md`, Obsidian):
+
+| Lava | Water | Result |
+|---|---|---|
+| Still lava | still or flowing water that touches it on its top or on one of its sides | the still lava turns into obsidian |
+| Flowing lava | still or flowing water beside it | the flowing lava turns into cobblestone |
+| Flowing lava that flows down onto water from above | still or flowing water | the water turns into stone |
+
+- Flowing lava never turns into obsidian.
 - **Lava and obsidian.** Water and lava never flow into or through obsidian, and lava never changes or destroys it (`BLOCKS.md`, Obsidian).
-- **Lava and fire.** Lava starts fires: an empty place near lava that touches a flammable block can catch fire, and the fire then spreads to the flammable blocks around it (`FIRE.md`). Still lava and flowing lava both do this. How near the lava must be is in `game-mechanics/FIRE.md` (Fire).
+- **Lava and fire.** Lava starts fires: an empty place just above lava, directly above it or one place to the side of that, that touches a flammable block can catch fire, and the fire then spreads to the flammable blocks around it (`FIRE.md`). Still lava and flowing lava both do this. The difficulty level does not change how lava starts fires or how they spread (`FIRE.md`, `DIFFICULTY.md`). The area is data in `game-mechanics/FIRE.md` (Fire: starting).
 - **Lava and glass.** Lava never flows into or through a glass block or a glass pane, and never changes, destroys or sets alight either one (`FIRE.md`). A pane holds water only, never lava.
-- **Lava and items.** An item that lands in lava burns and is destroyed. Lava does not push items along, as flowing water does.
+- **Lava and items.** An item that lands in lava burns and is destroyed, whatever the item. Lava does not push items along, as flowing water does.
 
 ## Buckets
 
@@ -101,15 +116,8 @@ This file states which fluids the MVP has, how they spread and stop, how the pla
 ## Rules
 
 - Water behaves the same in survival and in creative mode (`GAME-MODES.md`).
-- Water never changes a solid block, and never destroys a block other than a replaceable one.
+- Water never changes a solid block. The only blocks it removes are the passable blocks that are not solid, which it sweeps away (see How water spreads).
 
 ## Open questions
 
-- Can the player make new still water? One proposal: flowing water that lies between two or more still water blocks beside it, above a solid block or above still water, turns into still water. Would this replace the rule above that flowing water never creates still water? Pouring water from a bucket is the other way, an open question in `ITEMS.md`. Without either, the still water of the world can only shrink.
-- Besides leaves and solid blocks, which blocks stop water from flowing into or through their place?
-- Does flowing water wash away passable blocks that are not replaceable, such as a sapling, and do they drop as items? (The torch is decided: water destroys it and drops it as an item, `BLOCKS.md`, Torch.)
-- Does a grass plant removed by water drop anything?
-- When water can spread to several sides, does it prefer the side that leads soonest to a way down, or does it spread evenly?
-- Can the player swim faster by running in water?
-- Does flying in creative mode stop when the player enters water?
-- When a glass pane that holds water is broken, does the water stay as still water in its place?
+- New still water: must the place beneath the flowing water be a block water cannot flow into, or is two still water blocks beside it enough on its own?

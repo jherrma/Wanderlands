@@ -102,12 +102,12 @@ A tree is a trunk of log blocks with a crown of leaf blocks. Trees grow on grass
 ### Water and lava
 
 - **Water.** Fills seas and lakes up to sea level. The player swims in it. It is a fluid: it flows into openings next to it and spreads (`FLUIDS.md`). It is passable, transparent in part and replaceable, and cannot be broken. The player fills an empty bucket with still water by using the right mouse button on it (`ITEMS.md`, `FLUIDS.md`).
-- **Lava.** A fluid, like water, that spreads a shorter way and more slowly than water (`FLUIDS.md`). It cannot be broken. It gives light (see Light). It hurts the player and creatures in it and sets them burning (`FLUIDS.md`, `FIRE.md`). Where flowing lava meets water, the water turns into stone (`FLUIDS.md`). Where water touches still lava on its top or on one of its sides, the still lava turns into obsidian (see Obsidian below). It starts fires on flammable blocks near it (`FIRE.md`) and destroys items that lie in it. Only the iron bucket can hold lava; the wood bucket cannot (`ITEMS.md`).
+- **Lava.** A fluid, like water, that spreads a shorter way and more slowly than water (`FLUIDS.md`). It cannot be broken. It gives light (see Light). It hurts the player and creatures in it and sets them burning (`FLUIDS.md`, `FIRE.md`). Where flowing lava meets water, the flowing lava turns into cobblestone, and where it flows down onto water from above, the water turns into stone (`FLUIDS.md`, Lava and water). Where water touches still lava on its top or on one of its sides, the still lava turns into obsidian (see Obsidian below). It starts fires on flammable blocks near it (`FIRE.md`) and destroys items that lie in it. Only the iron bucket can hold lava; the wood bucket cannot (`ITEMS.md`).
 
 ### Obsidian
 
 - **Obsidian.** origin: reference (a dark block of volcanic glass made where water meets lava). A solid, opaque block that fills its whole square: the player stands on it and cannot walk through it, creatures stand on its top as on any solid block, and it blocks light and sight as any solid block does. Where creatures appear on it follows the rules for every solid block (`MOBS.md`). It gives no light itself (see Light). It is not flammable (`FIRE.md`), and lava and fire never change or destroy it. Water and lava never flow into or through it (`FLUIDS.md`). Nothing in the game moves it from its place; only breaking it removes it. The player places it like any block.
-- **How it forms.** Where water, still or flowing, touches still lava on the lava's top or on one of its sides, that still lava turns into obsidian (`FLUIDS.md`). Flowing lava never turns into obsidian: where flowing lava meets water, the water turns into stone, as stated for lava above.
+- **How it forms.** Where water, still or flowing, touches still lava on the lava's top or on one of its sides, that still lava turns into obsidian (`FLUIDS.md`). Flowing lava never turns into obsidian: where flowing lava meets water, it makes cobblestone or stone, as stated for lava above.
 - **No recipe.** No recipe makes obsidian. It forms only where water touches still lava: world generation places none (`WORLD.md`).
 - **Breaking.** Broken with a diamond pickaxe, it drops itself. The hand and every other tool break it very slowly and give no drop (see Breaking rules).
 
@@ -145,7 +145,7 @@ A tree is a trunk of log blocks with a crown of leaf blocks. Trees grow on grass
 
 - Breaking and placing a block changes the world for the player at once, and the change is saved (`WORLD.md`).
 - Breaking or placing a block can set water flowing or sand and gravel falling next to it (`FLUIDS.md`, `FALLING-BLOCKS.md`).
-- A block never changes by itself in the MVP, except a sapling that grows (filling only empty space), a crop that grows, tilled dirt that turns wet or dry as water comes near or goes, leaves that decay, a burning furnace whose items change as it works, water and lava that flow, water that turns into stone where flowing lava meets it, still lava that turns into obsidian where water touches it (`FLUIDS.md`), fire that spreads and goes out, wooden blocks that burn down (`FIRE.md`) and sand and gravel that fall (`FALLING-BLOCKS.md`).
+- A block never changes by itself in the MVP, except a sapling that grows (filling only empty space), a crop that grows, tilled dirt that turns wet or dry as water comes near or goes, leaves that decay, a burning furnace whose items change as it works, water and lava that flow, flowing water that turns into still water (`FLUIDS.md`, New still water), flowing lava that turns into cobblestone and water that turns into stone where they meet, passable blocks that flowing water sweeps away, still lava that turns into obsidian where water touches it (`FLUIDS.md`), fire that spreads and goes out, wooden blocks that burn down (`FIRE.md`) and sand and gravel that fall (`FALLING-BLOCKS.md`).
 
 ## Not in the MVP
 
@@ -158,7 +158,7 @@ The blocks of station cooking, crops beyond potatoes, carrots and wheat, soil be
 - Does a glass pane join to a fence, a fence gate or stairs beside it?
 - Can creatures see the player through a glass block or a glass pane? (Hostile creatures never appear on top of glass, `MOBS.md`.)
 - Does bonemeal used on a grass block spread small flowers around it, and does bonemeal used on a tall flower make one more of it (`game-mechanics/FLOWERS.md`, Bonemeal on flowers)? Today bonemeal works only on saplings and crops (`ITEMS.md`).
-- Does flowing water wash a flower away, and does flowing lava?
+- Does flowing lava wash a flower away? (Flowing water does: `FLUIDS.md`, How water spreads.)
 - What happens to the other half of a tall flower when one half is broken?
 - How many layers of snow does world generation place where the climate is cold enough (`BIOMES.md`, `game-mechanics/BLOCKS.md`, Blocks: snow)?
 - Does world generation place snow on leaves?
