@@ -480,7 +480,8 @@ mod tests {
 
         let object = Object::new();
         for (name, value) in properties {
-            Reflect::set(&object, &JsValue::from_str(name), value).unwrap();
+            Reflect::set(&object, &JsValue::from_str(name), value)
+                .expect("a new object takes any property");
         }
         object.into()
     }

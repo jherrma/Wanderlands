@@ -588,10 +588,14 @@ mod tests {
         let reads = type_of(view::read_browser_counts::<TestPage>);
         let turns = type_of(look_around);
         let app = app_in_a_browser_page();
-        let schedule = app.world().resource::<Schedules>().get(Update).unwrap();
+        let schedule = app
+            .world()
+            .resource::<Schedules>()
+            .get(Update)
+            .expect("the app has an Update schedule");
         let types: HashMap<_, _> = schedule
             .systems()
-            .unwrap()
+            .expect("the Update schedule is built")
             .map(|(key, system)| (key, system.system_type()))
             .collect();
         for system in [reads, turns] {
