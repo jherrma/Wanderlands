@@ -18,6 +18,7 @@ use crate::app_state::AppState;
 use crate::creatures::creature;
 use crate::creatures::kinds::PLACEHOLDER_CUBE;
 use crate::falling::FallingPlugin;
+use crate::fluids::FluidsPlugin;
 use crate::hud::block_highlight::BlockHighlightPlugin;
 use crate::player::{BlockEditingPlugin, GroundPlugin};
 use crate::render::cracks::CracksPlugin;
@@ -35,7 +36,8 @@ const TEST_CREATURE_FROM_START: Vec3 = Vec3::new(0.0, 0.0, -3.0);
 
 /// The shown test world, and the systems of other areas that read it: the
 /// player stands in it and breaks and places its blocks, the highlight and
-/// the cracks of a break are drawn in it, its blocks are drawn and one
+/// the cracks of a break are drawn in it, its blocks are drawn, its lava
+/// flows and one
 /// placeholder creature stands on
 /// it. Beside it, the chunks of the generated world are made and unloaded
 /// around the player. Also the example world behind the main menu, which is
@@ -55,6 +57,7 @@ impl Plugin for WorldPlugin {
                 GroundPlugin::<ShownWorld>::default(),
                 BlockEditingPlugin::<ShownWorld>::default(),
                 FallingPlugin::<ShownWorld>::default(),
+                FluidsPlugin::<ShownWorld>::default(),
                 ChunkStreamingPlugin,
             ))
             .add_systems(OnEnter(AppState::InGame), spawn_test_creature);
@@ -83,6 +86,7 @@ mod tests {
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use super::*;
+    use crate::blocks::breaking::LAVA_ID;
     use crate::creatures::Creature;
     use crate::creatures::body::CreatureBody;
     use crate::falling::{FallingBlocks, FallingWorld};
@@ -91,7 +95,7 @@ mod tests {
     use crate::player::breaking::{BlockBroken, BreakProgress, InHand};
     use crate::player::movement::Body;
     use crate::player::pointing::{Pointed, PointedAt};
-    use crate::tick::TICK;
+    use crate::tick::{TICK, TICKS_PER_SECOND};
 
     /// How much game time each update of a test app lets pass, so that no test
     /// depends on how long it takes to run.
@@ -355,6 +359,36 @@ mod tests {
             Some(SAND),
             "it landed"
         );
+    }
+
+    #[test]
+    fn lava_flows_in_the_shown_world_while_the_game_is_played() {
+        // specification/FLUIDS.md, How lava spreads; game-mechanics/FLUIDS.md,
+        // Lava: one block every 30 ticks in the surface world.
+        let mut world = ShownWorld::default();
+        let source = IVec3::new(8, world.world.surface + 1, 8);
+        assert!(world.replace(source, Some(LAVA_ID), Some(0)));
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            // One game tick per update, at the game's tick rate.
+            .insert_resource(TimeUpdateStrategy::ManualDuration(TICK))
+            .insert_resource(Time::<Fixed>::from_hz(TICKS_PER_SECOND))
+            .init_state::<AppState>()
+            .insert_resource(world)
+            .add_plugins(FluidsPlugin::<ShownWorld>::default());
+        app.update();
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::InGame);
+        let beside = source + IVec3::X;
+        let mut updates = 0;
+        while shown(&app).block_id(beside).is_none() && updates < 100 {
+            app.update();
+            updates += 1;
+        }
+        assert_eq!(shown(&app).block_id(beside), Some(LAVA_ID), "it spread");
+        assert!(updates >= 30, "not before 30 ticks: {updates} updates");
+        assert_eq!(shown(&app).fluid_level(beside), Some(2), "flowing lava");
     }
 
     #[test]

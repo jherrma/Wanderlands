@@ -3,9 +3,11 @@
 
 use bevy::math::IVec3;
 
+use crate::blocks::breaking::LAVA_ID;
 use crate::blocks::kinds::fence::{COLLISION_HEIGHT, FENCE_GATE_ID, FENCE_ID, GateState};
 use crate::blocks::kinds::sapling::TreeSite;
 use crate::blocks::kinds::stairs::Stairs;
+use crate::fire::FIRE_ID;
 use crate::player::ground::Collision;
 
 use super::block_world::BlockWorld;
@@ -28,9 +30,11 @@ impl TreeSite for BlockWorld {
 /// (`game-mechanics/BLOCKS.md`, Blocks: shapes): the fence and the fence gate
 /// reach 1.5 blocks high, stairs are walked up, and every other block fills
 /// its square. The world holds no open state for a gate yet, so a gate is
-/// closed, as a placed gate starts.
+/// closed, as a placed gate starts. Lava and fire are passable
+/// (`game-mechanics/BLOCKS.md`, Blocks: properties).
 pub fn collision_of(id: &str) -> Collision {
     match id {
+        LAVA_ID | FIRE_ID => Collision::Passable,
         FENCE_ID => Collision::of_height(COLLISION_HEIGHT),
         FENCE_GATE_ID => Collision::of_height(GateState::default().collision_height()),
         Stairs::WOODEN_ID | Stairs::STONE_ID => Collision::Stairs,
@@ -233,6 +237,14 @@ mod tests {
     fn wooden_and_stone_stairs_are_walked_up() {
         for id in [Stairs::WOODEN_ID, Stairs::STONE_ID] {
             assert_eq!(collision_of(id), Collision::Stairs, "{id}");
+        }
+    }
+
+    #[test]
+    fn lava_and_fire_stop_nobody() {
+        // game-mechanics/BLOCKS.md, Blocks: properties: both passable.
+        for id in [LAVA_ID, FIRE_ID] {
+            assert_eq!(collision_of(id), Collision::Passable, "{id}");
         }
     }
 

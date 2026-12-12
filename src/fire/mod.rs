@@ -1,0 +1,86 @@
+//! Fire: the fire block and which blocks burn (`specification/FIRE.md`,
+//! `game-mechanics/FIRE.md`).
+//!
+//! So far only what lava needs to start a fire is here: the id of fire and
+//! the list of flammable blocks. How fire spreads, burns blocks down and goes
+//! out (issues #224 and #225) is not written yet, so a fire that lava starts
+//! stays where it is.
+
+use crate::blocks::kinds::bed::BED;
+use crate::blocks::kinds::fence::{FENCE_GATE_ID, FENCE_ID};
+use crate::blocks::kinds::leaves;
+use crate::blocks::kinds::sapling::SAPLING_ID;
+use crate::blocks::kinds::stairs::Stairs;
+use crate::blocks::kinds::wood::WoodKind;
+use crate::blocks::kinds::workbench::WORKBENCH_ID;
+
+/// The id of fire (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
+pub const FIRE_ID: &str = "wanderlands:fire";
+
+/// Whether the block `id` is flammable: every wooden block of the game, and
+/// nothing else (`specification/FIRE.md`, Which blocks burn). The tree type
+/// is a state of these kinds, so one id covers every tree type.
+pub fn is_flammable(id: &str) -> bool {
+    WoodKind::from_id(id).is_some()
+        || [
+            leaves::ID,
+            SAPLING_ID,
+            Stairs::WOODEN_ID,
+            FENCE_ID,
+            FENCE_GATE_ID,
+            WORKBENCH_ID,
+            BED.id,
+        ]
+        .contains(&id)
+}
+
+#[cfg(test)]
+mod tests {
+    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
+    use super::*;
+    use crate::blocks::kinds::bedrock::BEDROCK;
+    use crate::blocks::kinds::furnace::FURNACE_ID;
+    use crate::blocks::kinds::obsidian::OBSIDIAN_ID;
+    use crate::blocks::kinds::stone::{COBBLESTONE_ID, STONE_ID};
+    #[cfg(target_arch = "wasm32")]
+    use wasm_bindgen_test::wasm_bindgen_test as test;
+
+    #[test]
+    fn every_wooden_block_is_flammable() {
+        // specification/FIRE.md, Which blocks burn: the list of wooden blocks.
+        for id in [
+            "wanderlands:log",
+            "wanderlands:planks",
+            leaves::ID,
+            SAPLING_ID,
+            Stairs::WOODEN_ID,
+            FENCE_ID,
+            FENCE_GATE_ID,
+            WORKBENCH_ID,
+            BED.id,
+        ] {
+            assert!(is_flammable(id), "{id} burns");
+        }
+    }
+
+    #[test]
+    fn blocks_that_are_not_wooden_never_burn() {
+        // specification/FIRE.md, Which blocks burn: stone, cobblestone,
+        // bedrock, the furnace, stone stairs and obsidian never burn; nor do
+        // water, lava or fire itself.
+        for id in [
+            STONE_ID,
+            COBBLESTONE_ID,
+            BEDROCK.id,
+            FURNACE_ID,
+            Stairs::STONE_ID,
+            OBSIDIAN_ID,
+            "wanderlands:dirt",
+            "wanderlands:sand",
+            "wanderlands:fluid_lava",
+            FIRE_ID,
+        ] {
+            assert!(!is_flammable(id), "{id} does not burn");
+        }
+    }
+}

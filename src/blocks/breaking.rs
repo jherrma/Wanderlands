@@ -24,7 +24,7 @@ use crate::modes::GameMode;
 /// The id of water (`game-mechanics/BLOCKS.md`, Ids).
 pub const WATER_ID: &str = "wanderlands:water";
 /// The id of lava (`game-mechanics/BLOCKS.md`, Ids).
-pub const LAVA_ID: &str = "wanderlands:lava";
+pub const LAVA_ID: &str = "wanderlands:fluid_lava";
 
 /// Kinds that are never broken, whatever breaks them and in every game mode
 /// (`game-mechanics/BREAKING-TIMES.md`, row "Bedrock, water, lava";
