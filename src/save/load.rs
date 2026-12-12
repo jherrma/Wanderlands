@@ -196,7 +196,7 @@ impl ChunkStore {
     /// Every chunk of the world for a save: the made chunks as they are now,
     /// the kept chunks, and the chunks of the save that were not read yet.
     /// A chunk of the save that was damaged is saved as it is put into the
-    /// world: its damaged bands as the seed makes them.
+    /// world: its damaged bands as placeholder blocks.
     pub fn chunks_for_save(&mut self, world: &MadeWorld) -> Vec<ChunkSave> {
         let mut pending: Vec<IVec2> = self.pending.iter().copied().collect();
         pending.sort_by_key(|chunk| (chunk.y, chunk.x));
@@ -234,7 +234,7 @@ impl ChunkStore {
     }
 
     /// A damaged chunk of the save as it would be put into the world: its
-    /// damaged bands made from the seed.
+    /// damaged bands filled with placeholder blocks.
     fn settle(&self, loaded: &LoadedChunk) -> Option<ChunkSave> {
         let chunk = loaded.chunk.chunk();
         let mut scratch = MadeWorld::new(self.seed?);
@@ -834,12 +834,25 @@ mod tests {
             }),
             "the damaged chunk is reported when it loads: {damage:?}"
         );
-        // The bedrock floor is made from the seed in a band that was lost,
-        // and is the save's own where it was kept: either way it is there.
+        // The save's bedrock floor is in band 0: a placeholder block where
+        // that band was lost, the save's own bedrock where it was kept.
+        let band_0_lost = damage.iter().any(|d| {
+            *d == Damage::Chunk(here)
+                || *d
+                    == Damage::Band {
+                        chunk: here,
+                        band: 0,
+                    }
+        });
+        let expected = if band_0_lost {
+            crate::blocks::kinds::placeholder::PLACEHOLDER_ID
+        } else {
+            "wanderlands:bedrock"
+        };
         assert_eq!(
             block(&app, IVec3::new(0, LOWEST_LEVEL, 0)).as_deref(),
-            Some("wanderlands:bedrock"),
-            "a placeholder fills the damaged part, never a hole"
+            Some(expected),
+            "a placeholder fills the damaged part, never a hole: {damage:?}"
         );
     }
 
@@ -952,6 +965,132 @@ mod tests {
                 .and_then(|w| w.block_id(IVec3::new(corner.x + 15, 64, corner.y + 15))),
             Some(STONE),
             "as the save holds it"
+        );
+    }
+
+    /// Writes a save of seed [`SEED`] as world `id` whose chunk `damaged`
+    /// holds [`sample_chunk`] with its lowest band, band 0, damaged, and
+    /// whose player was in chunk `player_chunk`, standing at `player`.
+    fn write_save_with_a_damaged_band(
+        folder: &DataFolder,
+        id: WorldId,
+        damaged: IVec2,
+        player_chunk: IVec2,
+        player: Option<crate::save::metadata::PlayerPlace>,
+    ) {
+        use crate::save::chunk::encode;
+        let metadata = Metadata {
+            settings: WorldSettings {
+                name: "Damaged".to_owned(),
+                seed: WorldSeed::chosen(SEED),
+                time_of_day: 0,
+                difficulty: Difficulty::Easy,
+                game_mode: GameMode::Survival,
+                player_chunk,
+                player,
+            },
+            last_saved_with: game_version(),
+            save_format: SAVE_FORMAT,
+        };
+        let mut chunk = encode(&sample_chunk(damaged));
+        // The header is 13 bytes; band 0 starts with its number and length,
+        // then its own bytes, which its CRC-32 no longer matches.
+        chunk[13 + 1 + 4] ^= 0xff;
+        let mut bytes = Vec::new();
+        let json = metadata.to_json().unwrap_or_default();
+        let entries = [
+            (METADATA_ENTRY.to_owned(), json),
+            (chunk_entry(damaged), chunk),
+        ];
+        for (name, data) in entries {
+            let packed = compress(&data).unwrap_or_default();
+            assert!(tar::write_entry(&mut bytes, &name, &packed).is_ok());
+        }
+        assert!(tar::write_end(&mut bytes).is_ok());
+        let file = folder.world_file(&id).unwrap_or_default();
+        assert!(std::fs::write(file, bytes).is_ok());
+    }
+
+    // Issue #34, acceptance (specification/WORLD.md, Saves): a band whose
+    // blocks cannot be read opens as placeholder blocks, is reported, and
+    // the player stands where the save says, in that very chunk.
+    #[test]
+    fn a_damaged_band_of_the_players_chunk_opens_as_placeholders_with_the_player_restored() {
+        use crate::blocks::kinds::placeholder::PLACEHOLDER_ID;
+        use crate::save::metadata::PlayerPlace;
+        let (folder, _scratch) = scratch();
+        let id = test_id();
+        let here = IVec2::new(3, -2);
+        let place = PlayerPlace {
+            feet: middle_of(here) + Vec3::new(0.5, 0.0, -0.25),
+            yaw: 0.75,
+            pitch: 0.25,
+        };
+        write_save_with_a_damaged_band(&folder, id, here, here, Some(place));
+        let mut app = app_with_player(&folder);
+        opening(&folder, Some(id)).enter(app.world_mut());
+        app.update();
+        app.update();
+
+        let damage = app.world().resource::<ChunkStore>().damage().to_vec();
+        assert!(
+            damage.contains(&Damage::Band {
+                chunk: here,
+                band: 0
+            }),
+            "the damaged band is reported: {damage:?}"
+        );
+        let corner = corner(here);
+        assert_eq!(
+            block(&app, IVec3::new(corner.x, LOWEST_LEVEL, corner.y)).as_deref(),
+            Some(PLACEHOLDER_ID),
+            "the save's bedrock was in the damaged band"
+        );
+        assert_eq!(
+            block(&app, IVec3::new(corner.x + 9, 7, corner.y + 4)).as_deref(),
+            Some(PLACEHOLDER_ID),
+            "every place of the damaged band is a placeholder"
+        );
+        assert_eq!(
+            block(&app, IVec3::new(corner.x + 15, 64, corner.y + 15)).as_deref(),
+            Some(STONE),
+            "a whole band is as the save held it"
+        );
+        let bodies = the_body(&mut app);
+        assert_eq!(bodies.len(), 1, "one player");
+        assert_eq!(bodies[0].feet, place.feet, "where the save says");
+        assert_eq!((bodies[0].yaw, bodies[0].pitch), (place.yaw, place.pitch));
+    }
+
+    // Issue #34: a damaged band of a chunk the player never went near is
+    // saved again as it is put into the world, as placeholder blocks, not as
+    // what the seed makes.
+    #[test]
+    fn a_damaged_band_not_visited_is_saved_again_as_placeholders() {
+        use crate::blocks::kinds::placeholder::PLACEHOLDER_ID;
+        let (folder, _scratch) = scratch();
+        let id = test_id();
+        let far = IVec2::new(40, -40);
+        write_save_with_a_damaged_band(&folder, id, far, IVec2::ZERO, None);
+        let mut app = app(&folder);
+        app.world_mut().spawn(Body::at(middle_of(IVec2::ZERO), 0.0));
+        opening(&folder, Some(id)).enter(app.world_mut());
+        app.update();
+        app.update();
+        save(&mut app);
+
+        let again = saved_chunk(&folder, id, far);
+        assert!(again.damage.is_empty(), "{:?}", again.damage);
+        assert!(
+            places()
+                .filter(|place| place.y < 16)
+                .all(|place| again.chunk.block(place) == Some(PLACEHOLDER_ID)),
+            "the damaged band is saved as placeholders"
+        );
+        assert_eq!(
+            again.chunk.block(LocalPlace::new(15, 64, 15)),
+            Some(STONE),
+            "a whole band is saved as it was"
         );
     }
 

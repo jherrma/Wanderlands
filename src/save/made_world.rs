@@ -3,6 +3,7 @@
 
 use bevy::math::IVec2;
 
+use crate::blocks::kinds::placeholder::PLACEHOLDER_ID;
 use crate::world::block_world::{BlockWorld, CHUNK_WIDTH, HIGHEST_LEVEL, LOWEST_LEVEL};
 use crate::world::streaming::{MadeWorld, SetBlockError};
 
@@ -36,9 +37,10 @@ pub fn capture_chunk(world: &MadeWorld, chunk: IVec2) -> Option<ChunkSave> {
     Some(save)
 }
 
-/// Puts a saved chunk's blocks into the made world. The chunk is first made
-/// from the seed; every band the save holds whole then replaces what was
-/// made, so a band damaged in the save keeps the blocks made from the seed.
+/// Puts a saved chunk's blocks into the made world, every place of it. A
+/// band damaged in the save is filled with the placeholder block
+/// (`specification/WORLD.md`, Saves: the damaged parts are shown as
+/// placeholders), never with what the seed makes.
 pub fn restore_chunk(world: &mut MadeWorld, saved: &ChunkSave) -> Result<(), SetBlockError> {
     let chunk = saved.chunk();
     let Some(corner) = BlockWorld::chunk_corner(chunk) else {
@@ -46,9 +48,10 @@ pub fn restore_chunk(world: &mut MadeWorld, saved: &ChunkSave) -> Result<(), Set
     };
     world.make_chunk(chunk);
     for place in places() {
-        if let Some(id) = saved.block(place) {
-            world.set_block(place.in_world(corner), id)?;
-        }
+        // Every place of `places` lies inside the chunk, so `None` means the
+        // place's band was damaged in the save.
+        let id = saved.block(place).unwrap_or(PLACEHOLDER_ID);
+        world.set_block(place.in_world(corner), id)?;
     }
     Ok(())
 }
@@ -160,6 +163,75 @@ mod tests {
             saved.and_then(|save| save.block(LocalPlace::new(0, 255, 0)).map(str::to_owned)),
             Some("wanderlands:stone".to_owned()),
             "the save holds level 255"
+        );
+    }
+
+    // Issue #34, acceptance (specification/WORLD.md, Saves): a band of a
+    // chunk whose blocks cannot be read is put back as placeholder blocks,
+    // every place of it, never as what the seed makes and never as a hole;
+    // the bands that read back whole are as the save held them.
+    #[test]
+    #[expect(
+        clippy::panic,
+        reason = "a test fails by panicking; rule 28 covers non-test code"
+    )]
+    fn a_damaged_band_is_put_back_as_placeholder_blocks() {
+        use crate::save::chunk::{decode, encode};
+
+        let chunk = IVec2::new(2, -3);
+        let mut saved = ChunkSave::new(chunk);
+        let kept = LocalPlace::new(7, 64, 7);
+        assert_eq!(
+            saved.set_block(LocalPlace::new(0, 0, 0), "wanderlands:bedrock"),
+            Ok(())
+        );
+        assert_eq!(saved.set_block(kept, "wanderlands:furnace"), Ok(()));
+        let mut bytes = encode(&saved);
+        // The header is 13 bytes; the first band, band 0, starts with its
+        // number and its length, then its own bytes, checked by its CRC-32.
+        bytes[13 + 1 + 4] ^= 0xff;
+        let decoded = decode(&bytes, chunk);
+        let Some((damaged, found)) = decoded else {
+            panic!("the chunk itself is still readable");
+        };
+        assert_eq!(found.bands, vec![0], "only band 0 is damaged");
+
+        let mut world = MadeWorld::new(WorldSeed::chosen(9));
+        assert_eq!(restore_chunk(&mut world, &damaged), Ok(()));
+        let corner = BlockWorld::chunk_corner(chunk).unwrap_or_default();
+        for place in places().filter(|place| place.y < 16) {
+            assert_eq!(
+                world.block_id(place.in_world(corner)),
+                Some(PLACEHOLDER_ID),
+                "{place:?} of the damaged band"
+            );
+        }
+        assert_eq!(
+            world.block_id(kept.in_world(corner)),
+            Some("wanderlands:furnace"),
+            "a whole band is as the save held it"
+        );
+        assert_eq!(
+            world.block_id(LocalPlace::new(7, 16, 7).in_world(corner)),
+            None,
+            "air of a whole band stays air"
+        );
+    }
+
+    // A chunk the save lost altogether is placeholder blocks from the lowest
+    // level to the highest.
+    #[test]
+    fn a_lost_chunk_is_put_back_as_placeholder_blocks() {
+        let chunk = IVec2::new(0, 1);
+        let mut world = MadeWorld::new(WorldSeed::chosen(9));
+        assert_eq!(
+            restore_chunk(&mut world, &ChunkSave::all_damaged(chunk)),
+            Ok(())
+        );
+        let corner = BlockWorld::chunk_corner(chunk).unwrap_or_default();
+        assert!(
+            places().all(|place| world.block_id(place.in_world(corner)) == Some(PLACEHOLDER_ID)),
+            "every place of the lost chunk is a placeholder"
         );
     }
 
