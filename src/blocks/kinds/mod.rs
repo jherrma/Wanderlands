@@ -8,6 +8,7 @@ pub mod furnace;
 pub mod ground;
 pub mod leaves;
 pub mod obsidian;
+pub mod placeholder;
 pub mod plants;
 pub mod sapling;
 pub mod stairs;
