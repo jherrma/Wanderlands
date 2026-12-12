@@ -47,6 +47,18 @@ impl PluginGroup for PlayerPlugins {
     }
 }
 
+/// Whether `plugins` hold everything [`PlayerPlugins`] adds for this build.
+/// Only the game's own test uses it, so the private readers stay private.
+#[cfg(test)]
+pub(crate) fn has_the_player(plugins: &PluginGroupBuilder) -> bool {
+    let has = plugins.contains::<PlayerPlugin>();
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    let has = has && plugins.contains::<view::BrowserPointerPlugin<view::WebPage>>();
+    #[cfg(target_os = "macos")]
+    let has = has && plugins.contains::<mac_mouse::MacMousePlugin>();
+    has
+}
+
 /// The player: a body seen from its eyes. The systems that read the world it
 /// stands in are added by [`GroundPlugin`].
 pub struct PlayerPlugin;

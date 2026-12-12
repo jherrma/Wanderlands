@@ -1,5 +1,6 @@
 //! The window and the plugin list: the one file that names every area.
 
+use bevy::app::PluginGroupBuilder;
 use bevy::prelude::*;
 
 use crate::app_state::{AppState, WINDOW_TITLE};
@@ -15,20 +16,29 @@ pub fn run() {
             ..default()
         }))
         .init_state::<AppState>()
-        .add_plugins((
-            storage::StoragePlugin,
-            save::SavePlugin,
-            assets::AssetLookupPlugin,
-            text::InterfaceFontPlugin,
-            day_night::DayNightPlugin,
-            menu::MenuPlugin,
-            render::RenderPlugin,
-            hud::HudPlugin,
-            player::PlayerPlugins,
-            creatures::CreaturesPlugin,
-            world::WorldPlugin,
-        ))
+        .add_plugins(GamePlugins)
         .run();
+}
+
+/// One plugin per area, in the order the game adds them. It is a group so a
+/// test can look at what the game starts with, without opening a window.
+struct GamePlugins;
+
+impl PluginGroup for GamePlugins {
+    fn build(self) -> PluginGroupBuilder {
+        PluginGroupBuilder::start::<Self>()
+            .add(storage::StoragePlugin)
+            .add(save::SavePlugin)
+            .add(assets::AssetLookupPlugin)
+            .add(text::InterfaceFontPlugin)
+            .add(day_night::DayNightPlugin)
+            .add(menu::MenuPlugin)
+            .add(render::RenderPlugin)
+            .add(hud::HudPlugin)
+            .add_group(player::PlayerPlugins)
+            .add(creatures::CreaturesPlugin)
+            .add(world::WorldPlugin)
+    }
 }
 
 /// The primary window. On the web it draws into the page's `#wanderlands`
@@ -53,5 +63,13 @@ mod tests {
     #[test]
     fn the_window_is_titled_wanderlands() {
         assert_eq!(primary_window().title, "Wanderlands");
+    }
+
+    #[test]
+    fn the_game_starts_with_the_players_readers_of_the_pointer() {
+        assert!(
+            player::has_the_player(&GamePlugins.build()),
+            "the game must add `player::PlayerPlugins`: without it, on the web the free pointer turns the view again"
+        );
     }
 }
