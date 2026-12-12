@@ -152,7 +152,7 @@ impl<P: BrowserPage> Plugin for BrowserPointerPlugin<P> {
 /// Hands the window's movement, without winit's conversion by the screen's
 /// pixel density, to [`MouseCounts`].
 #[cfg(any(test, all(target_arch = "wasm32", target_os = "unknown")))]
-fn read_browser_counts<P: BrowserPage>(
+pub(super) fn read_browser_counts<P: BrowserPage>(
     page: Res<P>,
     motion: Res<AccumulatedMouseMotion>,
     mut counts: ResMut<MouseCounts>,
@@ -223,11 +223,17 @@ fn pointer_holder() -> Option<web_sys::Element> {
 /// `None` where it has no such data, and its user agent.
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 fn is_chromium(window: &web_sys::Window) -> bool {
+    takes_navigator_for_chromium(&window.navigator())
+}
+
+/// [`is_chromium`] for the `navigator` object, read by property name so that
+/// a test can stand in for it with an object of its own.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+fn takes_navigator_for_chromium(navigator: &web_sys::wasm_bindgen::JsValue) -> bool {
     use web_sys::js_sys::{Array, Reflect};
     use web_sys::wasm_bindgen::{JsCast, JsValue};
 
-    let navigator = window.navigator();
-    let data = Reflect::get(&navigator, &JsValue::from_str("userAgentData"))
+    let data = Reflect::get(navigator, &JsValue::from_str("userAgentData"))
         .ok()
         .filter(|data| !data.is_null() && !data.is_undefined());
     let brands = data.map(|data| {
@@ -245,7 +251,11 @@ fn is_chromium(window: &web_sys::Window) -> bool {
                     .collect()
             })
     });
-    takes_for_chromium(brands, &navigator.user_agent().unwrap_or_default())
+    let user_agent = Reflect::get(navigator, &JsValue::from_str("userAgent"))
+        .ok()
+        .and_then(|agent| agent.as_string())
+        .unwrap_or_default();
+    takes_for_chromium(brands, &user_agent)
 }
 
 /// The decision of [`is_chromium`]. Where the browser has no `userAgentData`
@@ -456,6 +466,85 @@ mod tests {
         assert!(
             !takes_for_chromium(None, safari),
             "Safari names Safari, not Chrome/"
+        );
+    }
+
+    /// A JavaScript object of the given properties, in place of the browser's
+    /// `navigator` or its `userAgentData`.
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    fn object_of(
+        properties: &[(&str, web_sys::wasm_bindgen::JsValue)],
+    ) -> web_sys::wasm_bindgen::JsValue {
+        use web_sys::js_sys::{Object, Reflect};
+        use web_sys::wasm_bindgen::JsValue;
+
+        let object = Object::new();
+        for (name, value) in properties {
+            Reflect::set(&object, &JsValue::from_str(name), value).unwrap();
+        }
+        object.into()
+    }
+
+    /// A `navigator` of the user agent, whose `userAgentData` is `data`.
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    fn navigator_of(
+        user_agent: &str,
+        data: Option<web_sys::wasm_bindgen::JsValue>,
+    ) -> web_sys::wasm_bindgen::JsValue {
+        use web_sys::wasm_bindgen::JsValue;
+
+        let mut properties = vec![("userAgent", JsValue::from_str(user_agent))];
+        if let Some(data) = data {
+            properties.push(("userAgentData", data));
+        }
+        object_of(&properties)
+    }
+
+    /// The `userAgentData` of a browser of the given brands.
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    fn data_of_brands(brands: &[&str]) -> web_sys::wasm_bindgen::JsValue {
+        use web_sys::js_sys::Array;
+        use web_sys::wasm_bindgen::JsValue;
+
+        let brands: Array = brands
+            .iter()
+            .map(|brand| object_of(&[("brand", JsValue::from_str(brand))]))
+            .collect();
+        object_of(&[("brands", brands.into())])
+    }
+
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    #[test]
+    fn the_navigator_of_the_browser_is_read_for_its_brands_and_user_agent() {
+        use web_sys::wasm_bindgen::JsValue;
+
+        let chrome = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+        let firefox = "Mozilla/5.0 (X11; Linux x86_64; rv:127.0) Gecko/20100101 Firefox/127.0";
+        let brands = data_of_brands(&["Not A Brand", "Chromium", "Google Chrome"]);
+        assert!(
+            takes_navigator_for_chromium(&navigator_of(firefox, Some(brands))),
+            "the brands decide, not the user agent"
+        );
+        let brands = data_of_brands(&["Gecko"]);
+        assert!(
+            !takes_navigator_for_chromium(&navigator_of(chrome, Some(brands))),
+            "the brands decide, not the user agent"
+        );
+        assert!(
+            takes_navigator_for_chromium(&navigator_of(chrome, None)),
+            "no userAgentData: Chrome"
+        );
+        assert!(
+            takes_navigator_for_chromium(&navigator_of(chrome, Some(JsValue::NULL))),
+            "userAgentData is null: Chrome"
+        );
+        assert!(
+            !takes_navigator_for_chromium(&navigator_of(firefox, None)),
+            "no userAgentData: Firefox"
+        );
+        assert!(
+            !takes_navigator_for_chromium(&navigator_of(chrome, Some(object_of(&[])))),
+            "userAgentData without brands names no engine"
         );
     }
 

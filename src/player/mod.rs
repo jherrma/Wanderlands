@@ -184,6 +184,8 @@ mod tests {
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
     use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
+    use std::any::TypeId;
+    use std::collections::HashMap;
     use std::time::Duration;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -573,6 +575,40 @@ mod tests {
                 "at a pixel density of {density}"
             );
         }
+    }
+
+    #[test]
+    fn on_the_web_the_pixel_density_is_taken_out_before_the_view_turns() {
+        // `read_browser_counts` and `look_around` conflict on `MouseCounts`: the
+        // order that takes the density out before the view turns comes from the
+        // schedule alone, so no pair of the two may be left unordered.
+        fn type_of<M>(system: impl IntoSystem<(), (), M>) -> TypeId {
+            IntoSystem::into_system(system).system_type()
+        }
+        let reads = type_of(view::read_browser_counts::<TestPage>);
+        let turns = type_of(look_around);
+        let app = app_in_a_browser_page();
+        let schedule = app.world().resource::<Schedules>().get(Update).unwrap();
+        let types: HashMap<_, _> = schedule
+            .systems()
+            .unwrap()
+            .map(|(key, system)| (key, system.system_type()))
+            .collect();
+        for system in [reads, turns] {
+            assert!(
+                types.values().any(|found| *found == system),
+                "both systems run in the Update schedule"
+            );
+        }
+        let unordered = schedule
+            .graph()
+            .conflicting_systems()
+            .iter()
+            .any(|(a, b, _)| {
+                let pair = (types[a], types[b]);
+                pair == (reads, turns) || pair == (turns, reads)
+            });
+        assert!(!unordered, "the two systems are left in no order");
     }
 
     fn asks_so_far(app: &App) -> usize {
