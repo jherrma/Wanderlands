@@ -27,7 +27,7 @@ This file states what fire is, which blocks burn, how fire spreads and goes out,
 
 ## How fire starts
 
-- Lava starts fires. An empty place near lava, still or flowing, that touches a flammable block can catch fire (`FLUIDS.md`). How near the lava must be is in `game-mechanics/FIRE.md` (Fire).
+- Lava starts fires. An empty place near lava, still or flowing, that touches a flammable block can catch fire (`FLUIDS.md`). How near the lava must be is in `game-mechanics/FIRE.md` (Fire: starting).
 - Fire that is burning starts new fire as it spreads (see below).
 
 ## How fire spreads

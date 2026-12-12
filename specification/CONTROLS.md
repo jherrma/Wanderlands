@@ -35,6 +35,7 @@ This file states the controls of the player and the block highlight, as goals. T
 - Q works on every screen: while playing, on the inventory screen and on every other screen. On each of them it drops from the selected hotbar slot (`ITEMS.md`, The inventory screen).
 - On the inventory screen and every other screen with slots, the mouse takes items onto the pointer and places them in slots: the left mouse button takes or puts a whole stack, the right mouse button takes half a stack or puts one item, and placing on a slot that holds another item swaps the two (`ITEMS.md`, The inventory screen). A right click outside the screen's panels drops the whole stack on the pointer into the world (`ITEMS.md`, The inventory screen).
 - Escape opens the in-game menu (the pause menu), with Resume, Save, Save and quit, and Settings (`MENUS.md`). Save and quit returns to the main menu.
+- F3 shows and hides the debug overlay during play (see Debug overlay).
 
 ## Controller
 
@@ -61,6 +62,7 @@ This file states the controls of the player and the block highlight, as goals. T
 | Select the previous hotbar slot | Mouse wheel | Left bumper |
 | Select the next hotbar slot | Mouse wheel | Right bumper |
 | Open the pause menu | Escape | Menu button |
+| Show or hide the debug overlay | F3 | See Open questions |
 | Creative mode: start or stop flying | Space twice quickly | Bottom face button twice quickly |
 
 - The bumpers move the selection one slot per press.
@@ -72,6 +74,13 @@ This file states the controls of the player and the block highlight, as goals. T
 - The turn speed is a setting (`MENUS.md`). Its range and its starting value are data in `game-mechanics/CONTROLLER.md`.
 - A stick that is almost at rest counts as at rest, so a stick that does not return exactly to its centre does not move the player or turn the view. How far it may be off centre is data in `game-mechanics/CONTROLLER.md`.
 - The crosshair stays at the centre of the screen. The block highlight and the creature highlight work as with the mouse (see Block highlight and crosshair).
+
+## Debug overlay
+
+- During play, pressing F3 shows the debug overlay, and pressing it again hides it. Each press switches it.
+- The overlay shows the current frame rate, in frames per second, and the player's position as its x, y and z coordinates, in blocks. The y coordinate is the player's level (`WORLD.md`). The values follow the game as it runs: the frame rate as it changes, and the coordinates as the player moves.
+- The overlay lies over the view of the world. It does not pause the game and does not take the mouse or the keys from play.
+- Showing or hiding the overlay changes nothing in the world.
 
 ## Changing the keys
 
@@ -94,3 +103,4 @@ This file states the controls of the player and the block highlight, as goals. T
 - Does holding the right trigger keep breaking blocks and keep hitting, and does holding the left trigger keep placing blocks or using, and if so how often does it repeat? The same question holds for holding the mouse buttons.
 - Should the controller help with aiming, for example by pulling the crosshair towards a nearby block or creature? If so, when and how strongly?
 - Should the controller vibrate, for example when the player is hurt or breaks a block? If so, can the player turn it off?
+- Debug overlay: which controller button, if any, shows and hides it? Is it hidden when a world starts, or does it keep its last state? How often does the frame rate shown change, and how are the frame rate and the coordinates rounded? (`game-mechanics/` holds no numbers for the overlay yet.)

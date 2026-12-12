@@ -141,13 +141,14 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Hitting creatures (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Hit damage of the hand, the swords and the tools by material; open: other items, the scissors, protection after damage, and the hoe's damage to confirm. |
 | Hotbar | [MISC.md](MISC.md) | Always visible during play; keys 1 to 9 choose the slot; the mouse wheel moves to the previous or next slot. |
 | Hunger bar | [FOOD.md](FOOD.md) | 20 points; no running at 6 or below. |
-| Ids (heading) | [BLOCKS.md](BLOCKS.md) | The `wanderlands` namespace; states are not separate ids; a block item has its own id; every item id ends in `_item`. |
+| Ids (heading) | [BLOCKS.md](BLOCKS.md) | The `wanderlands` namespace; fluid ids carry the `fluid_` prefix (`wanderlands:fluid_water`, `wanderlands:fluid_lava`); states are not separate ids; a block item has its own id; every item id ends in `_item`. |
 | Item states | [BLOCKS.md](BLOCKS.md) | Which items carry a tree-type state. |
 | Items on the ground (heading) | [MISC.md](MISC.md) | Items disappear after 5 minutes in a loaded chunk; landed arrows after 2 minutes, or at once when their chunk is unloaded. |
 | Jump height, step height | [PLAYER.md](PLAYER.md) | Jump and step heights. |
-| Lava (heading) | [FLUIDS.md](FLUIDS.md) | Lava spread, levels, light, collecting, items in lava (destroyed, not pushed), damage, movement. |
-| Lava: where it is found (heading) | [FLUIDS.md](FLUIDS.md) | Where the reference game puts lava; the MVP uses only the deep lava. |
-| Lava and fire | [FIRE.md](FIRE.md) | Where lava can start a fire (Fire: starting). |
+| Lava (heading) | [FLUIDS.md](FLUIDS.md) | Lava spread (3 blocks every 30 ticks in the surface world; the reference game's other worlds for comparison), levels, light, collecting, items in lava (destroyed, not pushed), the table of lava and water meeting (obsidian, cobblestone, stone), damage, burning, movement. |
+| Lava: where it is found (heading) | [FLUIDS.md](FLUIDS.md) | Where the reference game puts lava; the MVP uses only the deep lava, at level 10 and below. |
+| Lava and water meeting | [FLUIDS.md](FLUIDS.md) | Table: which meeting makes obsidian, cobblestone or stone, and which block changes. |
+| Lava and fire | [FIRE.md](FIRE.md) | Lava starts fires in the 3 by 1 by 3 area above it; difficulty plays no part (Fire: starting). |
 | Leaf decay, sapling growth | [MISC.md](MISC.md) | Open: decay, growth time, sapling and stick chances. |
 | Land shape (heading) | [WORLD.md](WORLD.md) | The land is a 2D height map with no overhangs; rivers are cut in the valleys. |
 | Level rule | [WORLD.md](WORLD.md) | This world's levels are the reference game's levels from before its world grew taller, bedrock at level 0 in both. |
@@ -159,7 +160,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Movement speeds | [PLAYER.md](PLAYER.md) | Walking, running, ducking and flying speeds. |
 | Movement in lava | [FLUIDS.md](FLUIDS.md) | Speed in lava, no running. |
 | Obsidian (heading) | [OBSIDIAN.md](OBSIDIAN.md) | Hardness, blast resistance, light, mining, flammability. |
-| Obsidian: forming (heading) | [OBSIDIAN.md](OBSIDIAN.md) | Flowing water on still lava makes obsidian; world generation places none. |
+| Obsidian: forming (heading) | [OBSIDIAN.md](OBSIDIAN.md) | Water touching or flowing into still lava makes obsidian; world generation places none. |
 | Neighbouring biomes (heading) | [BIOMES.md](BIOMES.md) | No neighbour rule in the MVP. |
 | Ore (heading) | [WORLD.md](WORLD.md) | Levels and largest vein of each ore; vein size, tries per chunk and spread; pockets of dirt, gravel and other stone. |
 | Other damage rules: open (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Sweep, knockback, short protection, armour, damage reduction, damage types and creature rules: all open. |
@@ -168,6 +169,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Player: falls, air and drowning (heading) | [PLAYER.md](PLAYER.md) | Fall damage, air and drowning. |
 | Player: health and healing (heading) | [PLAYER.md](PLAYER.md) | Maximum health, healing, starving by difficulty. |
 | Player: movement (heading) | [PLAYER.md](PLAYER.md) | Walking, running, ducking, jumping, flying. |
+| Player: swimming (heading) | [PLAYER.md](PLAYER.md) | Swimming speeds and sinking; running in water is faster (its speed is open). |
 | Player size | [CREATURES.md](CREATURES.md) | Width and height standing, ducking and swimming. |
 | Poisoning | [FOOD.md](FOOD.md) | Duration, damage, cannot kill; chances open. |
 | Reach (heading) | [PLAYER.md](PLAYER.md) | Reach for blocks and for hitting creatures. |
@@ -204,7 +206,8 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Trees: leaves and saplings (heading) | [MISC.md](MISC.md) | Open numbers for leaves and saplings. |
 | Tree types (heading) | [BIOMES.md](BIOMES.md) | Which tree type grows in which MVP biome: oak, birch, beech and pine. |
 | View distance | [WORLD.md](WORLD.md) | View distances the player can choose. |
-| Water (heading) | [FLUIDS.md](FLUIDS.md) | Water spread, speed and levels. |
+| New still water | [FLUIDS.md](FLUIDS.md) | Flowing water with 2 or more still water blocks beside it, over a block water cannot flow into, turns into still water. |
+| Water (heading) | [FLUIDS.md](FLUIDS.md) | Water spread (7 blocks, one block every 5 ticks, evenly, unlimited fall), levels, new still water between two still water blocks, blocks swept away by water. |
 | Wear (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Hoe uses by material; open: uses of the other tools and the swords. |
 | Wild patches (heading) | [CROPS.md](CROPS.md) | Size of the wild patches of potatoes and carrots, how often a chunk holds one, and in which biomes. |
 | Wolf | [CREATURES.md](CREATURES.md) | Health wild and tamed, size, bite (open). |

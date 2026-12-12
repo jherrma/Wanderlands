@@ -39,7 +39,8 @@ Flammability of each flammable block kind: the spread value says how readily fir
 - Lava alone does not start a fire on blocks that are not flammable. Status: reference.
 
 Lava and fire:
-- An empty place touching a flammable block can catch fire from lava when it lies 1 block above the lava and up to 1 block to the side, or 2 blocks above the lava and up to 2 blocks to the side. Status: template, to confirm.
+- Lava starts fires in the 3 by 1 by 3 area above it: the empty place directly above the lava and the 8 places around that one at the same level. Such a place catches fire from lava only when it touches a flammable block. Status: operator.
+- Difficulty does not change how lava starts fires or how the fire spreads. Status: operator.
 
 ## Fire: damage
 
@@ -53,4 +54,4 @@ Lava and fire:
 - How a burn value turns into the time a block takes to burn down. The reference wiki does not give it. Status: open.
 - How often lava tries to start a fire. Status: open.
 - The spread values of logs, planks and leaves. A summary of the reference wiki page gives ignition odds of logs 5, planks 5, leaves 30, wool 30 and hay 60. They are unverified from a summary of the wiki page and must not be used as values. Status: open.
-- Difficulty and spread: in the reference game, difficulty changes the spread chance, adding 0 on peaceful, 1 on easy, 2 on normal and 3 on hard in the ignition formula. The operator decided that difficulty does not affect fire spread, so this file leaves difficulty out. Status: open.
+- Difficulty and spread: in the reference game, difficulty changes the spread chance, adding 0 on peaceful, 1 on easy, 2 on normal and 3 on hard in the ignition formula. This game leaves difficulty out: fire spreads the same on every level (Fire). Status: operator.
