@@ -11,6 +11,7 @@ The MVP is in `specification/SPECIFICATION.md`: world generation, biomes, the pl
 ## Files
 
 - `ACCOUNTS.md`: login and personal data.
+- `BIOMES.md`: biomes beyond the MVP: Lofoten, the Nordic forest, the Danish dune landscape, the steppe and the Tuscan cypress landscape.
 - `ADMIN-COMMANDS.md`: admin commands.
 - `ARMOUR.md`: armour that lowers the damage the player takes.
 - `FEATURE-PACKS.md`: feature packs, optional packs that add content such as machines, farming or vehicles, which the player turns on or off. Not the same as `PACKS.md`.
