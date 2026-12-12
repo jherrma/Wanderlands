@@ -57,6 +57,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - wooden stairs, stone stairs (plain words; the MVP stairs, blocks and items of the same name; wooden stairs from planks, one per tree type as a tree-type state of the one wooden stairs kind, stone stairs from cobblestone; origin: reference)
 - oak stairs, birch stairs, beech stairs, pine stairs (plain words; the wooden stairs of each tree type, named for their tree; origin: reference)
 - crosshair (the small cross at the centre of the screen)
+- debug overlay (plain words; the panel that F3 shows and hides during play, with the frame rate and the player's coordinates; `specification/CONTROLS.md`)
 - pickaxe
 - shovel
 - axe
