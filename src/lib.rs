@@ -11,6 +11,8 @@ pub mod day_night;
 pub mod difficulty;
 pub mod faces;
 pub mod falling;
+pub mod fire;
+pub mod fluids;
 pub mod hud;
 pub mod ids;
 pub mod items;

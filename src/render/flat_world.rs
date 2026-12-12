@@ -14,9 +14,10 @@ use bevy::{
 
 use crate::app_state::AppState;
 use crate::assets::lookup::AssetLookup;
-use crate::blocks::breaking::{WATER_ID, face_texture};
+use crate::blocks::breaking::{LAVA_ID, WATER_ID, face_texture};
 use crate::blocks::def::Face;
 use crate::blocks::kinds::leaves;
+use crate::fire::FIRE_ID;
 
 /// What drawing needs of a flat world: which blocks are solid, the square
 /// and the height that hold them, and the kind of each block. The render
@@ -49,6 +50,12 @@ pub trait DrawnWorld: Resource {
     /// water and leaves. By default no block can be seen through.
     fn see_through(&self, _pos: IVec3) -> bool {
         false
+    }
+    /// The fluid level of the block at `pos`, if it holds a fluid with a
+    /// level: 0 for still water or lava, more for flowing. By default no
+    /// block has one.
+    fn fluid_level(&self, _pos: IVec3) -> Option<u8> {
+        None
     }
 }
 
@@ -109,6 +116,19 @@ struct WorldMesh<W: Resource>(PhantomData<fn() -> W>);
 /// no spec or asset sets the look of water.
 const WATER_TINT: Color = Color::srgba(0.2, 0.4, 0.8, 0.72);
 
+/// The colour of still lava, and the glow it gives, which has no texture of
+/// its own yet (issue #145). Placeholder art: no spec or asset sets the look
+/// of lava; it glows because lava gives the brightest light.
+const STILL_LAVA: Color = Color::srgb(0.85, 0.25, 0.02);
+
+/// The colour of flowing lava: brighter and yellower than still lava, so the
+/// two can be told apart (`specification/FLUIDS.md`, Lava). Placeholder art.
+const FLOWING_LAVA: Color = Color::srgb(1.0, 0.6, 0.1);
+
+/// The colour of fire, which has no texture of its own yet (issue #146).
+/// Placeholder art.
+const FIRE_TINT: Color = Color::srgba(1.0, 0.75, 0.2, 0.8);
+
 /// The material a block shows: water is a clear tint, leaves let the light
 /// through the gaps of their texture, every other block shows its texture.
 pub(super) fn block_material(
@@ -120,6 +140,24 @@ pub(super) fn block_material(
             base_color: WATER_TINT,
             alpha_mode: AlphaMode::Blend,
             perceptual_roughness: 0.3,
+            ..default()
+        };
+    }
+    if look.id == LAVA_ID || look.id == FIRE_ID {
+        let colour = match (look.id == FIRE_ID, look.flowing) {
+            (true, _) => FIRE_TINT,
+            (false, false) => STILL_LAVA,
+            (false, true) => FLOWING_LAVA,
+        };
+        return StandardMaterial {
+            base_color: colour,
+            emissive: colour.to_linear(),
+            unlit: true,
+            alpha_mode: if look.id == FIRE_ID {
+                AlphaMode::Blend
+            } else {
+                AlphaMode::Opaque
+            },
             ..default()
         };
     }
@@ -267,11 +305,13 @@ impl Faces {
     }
 }
 
-/// How a block face looks: its kind's full id and the texture it shows.
+/// How a block face looks: its kind's full id, the texture it shows, and
+/// whether it is a flowing fluid rather than a still one.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct Look {
     pub(super) id: String,
     pub(super) texture: Option<String>,
+    pub(super) flowing: bool,
 }
 
 /// Whether the face of the block at `pos` that touches `beside` is hidden: a
@@ -307,6 +347,7 @@ pub(super) fn block_faces(shown: &impl DrawnWorld) -> BTreeMap<Look, Faces> {
                 let Some(id) = shown.block_id(pos) else {
                     continue;
                 };
+                let flowing = shown.fluid_level(pos).is_some_and(|level| level > 0);
                 for (normal, corners) in CUBE_FACES {
                     if hidden(shown, pos, pos + normal) {
                         continue;
@@ -316,6 +357,7 @@ pub(super) fn block_faces(shown: &impl DrawnWorld) -> BTreeMap<Look, Faces> {
                         .entry(Look {
                             id: id.clone(),
                             texture,
+                            flowing,
                         })
                         .or_default();
                     let Ok(first) = u32::try_from(faces.positions.len()) else {
@@ -542,5 +584,61 @@ mod tests {
                 "the texture is mirrored on the face with normal {normal}"
             );
         }
+    }
+    /// A drawn world of a 2 by 1 square: still lava at (0, 0, 0) and flowing
+    /// lava, level 2, at (1, 0, 0).
+    #[derive(Resource)]
+    struct LavaRun;
+
+    impl DrawnWorld for LavaRun {
+        fn is_solid(&self, pos: IVec3) -> bool {
+            self.block_id(pos).is_some()
+        }
+
+        fn width(&self) -> i32 {
+            2
+        }
+
+        fn highest_level(&self) -> i32 {
+            0
+        }
+
+        fn block_id(&self, pos: IVec3) -> Option<String> {
+            (pos.y == 0 && pos.z == 0 && (0..=1).contains(&pos.x)).then(|| LAVA_ID.to_owned())
+        }
+
+        fn fluid_level(&self, pos: IVec3) -> Option<u8> {
+            self.block_id(pos).map(|_| if pos.x == 0 { 0 } else { 2 })
+        }
+    }
+
+    #[test]
+    fn still_lava_flowing_lava_and_water_look_different() {
+        // specification/FLUIDS.md, Lava: still and flowing lava can be told
+        // apart by looking; issue #212: and both apart from water.
+        let looks: Vec<Look> = block_faces(&LavaRun).into_keys().collect();
+        let colour = |look: &Look| block_material(look, |_| Handle::default()).base_color;
+        let of = |flowing: bool| -> Vec<Color> {
+            looks
+                .iter()
+                .filter(|look| look.flowing == flowing)
+                .map(colour)
+                .collect()
+        };
+        let (still, flowing) = (of(false), of(true));
+        assert_eq!(
+            (still.len(), flowing.len()),
+            (1, 1),
+            "one look each: {looks:?}"
+        );
+        let water = Look {
+            id: WATER_ID.to_owned(),
+            texture: None,
+            flowing: false,
+        };
+        let water = colour(&water);
+        assert_ne!(still[0], flowing[0], "still and flowing lava");
+        assert_ne!(still[0], water, "still lava and water");
+        assert_ne!(flowing[0], water, "flowing lava and water");
     }
 }

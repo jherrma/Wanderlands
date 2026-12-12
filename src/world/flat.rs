@@ -10,6 +10,7 @@ use bevy::prelude::*;
 
 use crate::blocks::def::GRASS_BLOCK_ID;
 use crate::falling::FallingWorld;
+use crate::fluids::FluidWorld;
 use crate::player::ground::{BlockEditor, Collision, Ground};
 use crate::render::flat_world::DrawnWorld;
 
@@ -72,6 +73,11 @@ pub struct ShownWorld {
     /// The places changed since falling last looked, as (x, y, z), so that
     /// falling blocks start only where something changed.
     touched: BTreeSet<(i32, i32, i32)>,
+    /// The fluid level of each place that holds a fluid with a level.
+    levels: HashMap<IVec3, u8>,
+    /// The places changed since the fluids last looked, as (x, y, z), so
+    /// that fluids move only where something changed.
+    fluid_touched: BTreeSet<(i32, i32, i32)>,
 }
 
 impl Default for ShownWorld {
@@ -86,6 +92,8 @@ impl Default for ShownWorld {
             registry,
             changed: HashMap::new(),
             touched: BTreeSet::new(),
+            levels: HashMap::new(),
+            fluid_touched: BTreeSet::new(),
         }
     }
 }
@@ -135,8 +143,7 @@ impl ShownWorld {
         if self.kind_at(pos) == AIR {
             return false;
         }
-        self.changed.insert(pos, AIR);
-        self.touched.insert(pos.into());
+        self.set(pos, AIR, None);
         true
     }
 
@@ -146,16 +153,55 @@ impl ShownWorld {
         if !self.holds(pos) || self.kind_at(pos) != AIR {
             return false;
         }
-        let kind = match self.registry.kind(id) {
-            Some(kind) => kind,
-            None => match self.registry.register(id) {
-                Ok(kind) => kind,
-                Err(_) => return false,
-            },
+        let Some(kind) = self.kind_of(id) else {
+            return false;
         };
-        self.changed.insert(pos, kind);
-        self.touched.insert(pos.into());
+        self.set(pos, kind, None);
         true
+    }
+
+    /// Puts the block `id` (`None` for air) at a place inside the square,
+    /// whatever was there, with the fluid level `level`. Returns whether it
+    /// was put there.
+    pub fn replace(&mut self, pos: IVec3, id: Option<&str>, level: Option<u8>) -> bool {
+        if !self.holds(pos) {
+            return false;
+        }
+        let kind = match id {
+            Some(id) => match self.kind_of(id) {
+                Some(kind) => kind,
+                None => return false,
+            },
+            None => AIR,
+        };
+        self.set(pos, kind, level);
+        true
+    }
+
+    /// The fluid level of the block at a place, if it holds a fluid.
+    pub fn fluid_level(&self, pos: IVec3) -> Option<u8> {
+        self.levels.get(&pos).copied()
+    }
+
+    /// The kind of `id`, added to the square's kinds if it is new; `None`
+    /// for an id that cannot be added.
+    fn kind_of(&mut self, id: &str) -> Option<BlockKind> {
+        match self.registry.kind(id) {
+            Some(kind) => Some(kind),
+            None => self.registry.register(id).ok(),
+        }
+    }
+
+    /// Sets a place inside the square to `kind` with the fluid level
+    /// `level`, and marks it changed.
+    fn set(&mut self, pos: IVec3, kind: BlockKind, level: Option<u8>) {
+        self.changed.insert(pos, kind);
+        match level {
+            Some(level) => self.levels.insert(pos, level),
+            None => self.levels.remove(&pos),
+        };
+        self.touched.insert(pos.into());
+        self.fluid_touched.insert(pos.into());
     }
 
     /// Where the player starts: the feet in the middle of the square, on the
@@ -226,6 +272,36 @@ impl FallingWorld for ShownWorld {
     }
 }
 
+/// Lava flows in the shown square.
+impl FluidWorld for ShownWorld {
+    fn block_id(&self, pos: IVec3) -> Option<String> {
+        ShownWorld::block_id(self, pos).map(str::to_owned)
+    }
+
+    fn holds(&self, pos: IVec3) -> bool {
+        ShownWorld::holds(self, pos)
+    }
+
+    fn fluid_level(&self, pos: IVec3) -> Option<u8> {
+        ShownWorld::fluid_level(self, pos)
+    }
+
+    fn replace(&mut self, pos: IVec3, id: Option<&str>, level: Option<u8>) -> bool {
+        ShownWorld::replace(self, pos, id, level)
+    }
+
+    fn fluid_places(&self) -> Vec<IVec3> {
+        self.levels.keys().copied().collect()
+    }
+
+    fn take_fluid_changes(&mut self) -> Vec<IVec3> {
+        std::mem::take(&mut self.fluid_touched)
+            .into_iter()
+            .map(IVec3::from)
+            .collect()
+    }
+}
+
 /// The shown square is what is drawn.
 impl DrawnWorld for ShownWorld {
     fn is_solid(&self, pos: IVec3) -> bool {
@@ -242,6 +318,10 @@ impl DrawnWorld for ShownWorld {
 
     fn block_id(&self, pos: IVec3) -> Option<String> {
         ShownWorld::block_id(self, pos).map(str::to_owned)
+    }
+
+    fn fluid_level(&self, pos: IVec3) -> Option<u8> {
+        ShownWorld::fluid_level(self, pos)
     }
 }
 
@@ -354,6 +434,36 @@ mod tests {
             assert!(!shown.put_block(pos, "wanderlands:stone"), "{pos}");
             assert_eq!(shown, before, "{pos}: nothing changed");
         }
+    }
+
+    #[test]
+    fn a_fluid_keeps_its_level_until_its_place_changes() {
+        // specification/FLUIDS.md, Still water and flowing water: every fluid
+        // block has a level; game-mechanics/BLOCKS.md, Ids: still and flowing
+        // are levels of one id.
+        let mut shown = ShownWorld::default();
+        let pos = IVec3::new(3, shown.world.surface + 1, 5);
+        assert!(shown.replace(pos, Some("wanderlands:fluid_lava"), Some(4)));
+        assert_eq!(shown.block_id(pos), Some("wanderlands:fluid_lava"));
+        assert_eq!(shown.fluid_level(pos), Some(4));
+        assert!(shown.replace(pos, Some("wanderlands:obsidian"), None));
+        assert_eq!(shown.fluid_level(pos), None, "obsidian has no level");
+        assert!(shown.replace(pos, Some("wanderlands:fluid_lava"), Some(0)));
+        assert!(shown.remove_block(pos));
+        assert_eq!(shown.fluid_level(pos), None, "air has no level");
+    }
+
+    #[test]
+    fn the_fluids_see_every_changed_place_once_and_falling_still_does() {
+        let mut shown = ShownWorld::default();
+        let pos = IVec3::new(3, shown.world.surface, 5);
+        assert!(shown.remove_block(pos));
+        assert_eq!(FluidWorld::take_fluid_changes(&mut shown), vec![pos]);
+        assert!(
+            FluidWorld::take_fluid_changes(&mut shown).is_empty(),
+            "once"
+        );
+        assert_eq!(FallingWorld::take_changed(&mut shown), vec![pos]);
     }
 
     #[test]
