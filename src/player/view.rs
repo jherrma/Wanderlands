@@ -218,9 +218,9 @@ fn pointer_holder() -> Option<web_sys::Element> {
 }
 
 /// Whether winit takes the browser for a Chromium one, by the same check as
-/// winit's `engine` (winit 0.30, `platform_impl/web/web_sys/mod.rs`): the first
-/// of the brands of `navigator.userAgentData` that names an engine, and where
-/// the browser has no such data, the user agent.
+/// winit's `engine` (winit 0.30, `platform_impl/web/web_sys/mod.rs`), from what
+/// the browser says of itself: the brands of its `navigator.userAgentData`, or
+/// `None` where it has no such data, and its user agent.
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 fn is_chromium(window: &web_sys::Window) -> bool {
     use web_sys::js_sys::{Array, Reflect};
@@ -230,23 +230,36 @@ fn is_chromium(window: &web_sys::Window) -> bool {
     let data = Reflect::get(&navigator, &JsValue::from_str("userAgentData"))
         .ok()
         .filter(|data| !data.is_null() && !data.is_undefined());
-    let Some(data) = data else {
-        return navigator
-            .user_agent()
-            .is_ok_and(|agent| agent.contains("Chrome/"));
-    };
-    let Some(brands) = Reflect::get(&data, &JsValue::from_str("brands"))
-        .ok()
-        .and_then(|brands| brands.dyn_into::<Array>().ok())
-    else {
-        return false;
-    };
-    let engine = brands.iter().find_map(|brand| {
-        let brand = Reflect::get(&brand, &JsValue::from_str("brand"))
-            .ok()?
-            .as_string()?;
-        matches!(brand.as_str(), "Chromium" | "Gecko" | "WebKit").then_some(brand)
+    let brands = data.map(|data| {
+        Reflect::get(&data, &JsValue::from_str("brands"))
+            .ok()
+            .and_then(|brands| brands.dyn_into::<Array>().ok())
+            .map_or_else(Vec::new, |brands| {
+                brands
+                    .iter()
+                    .filter_map(|brand| {
+                        Reflect::get(&brand, &JsValue::from_str("brand"))
+                            .ok()?
+                            .as_string()
+                    })
+                    .collect()
+            })
     });
+    takes_for_chromium(brands, &navigator.user_agent().unwrap_or_default())
+}
+
+/// The decision of [`is_chromium`]. Where the browser has no `userAgentData`
+/// (`brands` is `None`) its user agent decides: Chromium browsers name
+/// `Chrome/` in it. Otherwise the first brand that names an engine decides, and
+/// a browser that names none is not a Chromium one.
+#[cfg(any(test, all(target_arch = "wasm32", target_os = "unknown")))]
+fn takes_for_chromium(brands: Option<Vec<String>>, user_agent: &str) -> bool {
+    let Some(brands) = brands else {
+        return user_agent.contains("Chrome/");
+    };
+    let engine = brands
+        .iter()
+        .find(|brand| matches!(brand.as_str(), "Chromium" | "Gecko" | "WebKit"));
     engine.is_some_and(|engine| engine == "Chromium")
 }
 
@@ -405,6 +418,44 @@ mod tests {
             turned(movement, 1.0, false)
         );
         assert_eq!(turned(movement, 2.0, true), turned(movement, 1.0, true));
+    }
+
+    #[test]
+    fn the_browser_is_taken_for_a_chromium_one_by_its_first_engine_brand() {
+        let brands = |brands: &[&str]| Some(brands.iter().map(|b| b.to_string()).collect());
+        assert!(
+            takes_for_chromium(brands(&["Not A Brand", "Chromium", "Google Chrome"]), ""),
+            "Chrome"
+        );
+        assert!(
+            takes_for_chromium(brands(&["Not A Brand", "Chromium", "Microsoft Edge"]), ""),
+            "Edge"
+        );
+        assert!(
+            !takes_for_chromium(brands(&["Gecko", "Chromium"]), "Chrome/1"),
+            "the first engine brand decides"
+        );
+        assert!(
+            !takes_for_chromium(brands(&["Not A Brand", "WebKit", "Chromium"]), ""),
+            "the first engine brand decides, not the last"
+        );
+        assert!(
+            !takes_for_chromium(brands(&[]), "Chrome/1"),
+            "no engine brand: the user agent is not asked"
+        );
+    }
+
+    #[test]
+    fn without_brands_the_browser_is_taken_for_a_chromium_one_by_its_user_agent() {
+        let chrome = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+        let firefox = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:127.0) Gecko/20100101 Firefox/127.0";
+        let safari = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15";
+        assert!(takes_for_chromium(None, chrome), "Chrome");
+        assert!(!takes_for_chromium(None, firefox), "Firefox");
+        assert!(
+            !takes_for_chromium(None, safari),
+            "Safari names Safari, not Chrome/"
+        );
     }
 
     #[test]
