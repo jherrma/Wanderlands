@@ -836,15 +836,16 @@ pub(crate) mod tests {
         assert_eq!(read, save);
         assert_eq!(read.fluid_level(LocalPlace::new(6, 70, 2)), Some(8));
         assert_eq!(
-            read.block(LocalPlace::new(3, 511, 9)),
+            read.block(LocalPlace::new(3, 255, 9)),
             Some("a_pack:odd_block")
         );
     }
 
     // game-mechanics/WORLD.md: a chunk is 16 by 16 columns, and its height is
-    // kept in bands of 16 levels, 32 bands for levels 0 to 511.
+    // kept in bands of 16 levels, 16 bands for levels 0 to 255 (World height).
     #[test]
     fn the_height_is_kept_in_bands_of_16_levels() {
+        assert_eq!(BANDS, 16, "16 bands of 16 levels for levels 0 to 255");
         assert_eq!(
             i32::from(BANDS) * BAND_HEIGHT,
             HIGHEST_LEVEL - LOWEST_LEVEL + 1
@@ -858,11 +859,11 @@ pub(crate) mod tests {
             Some(1)
         );
         assert_eq!(
-            LocalPlace::new(15, 511, 15).band_and_index().map(|b| b.0),
-            Some(31)
+            LocalPlace::new(15, 255, 15).band_and_index().map(|b| b.0),
+            Some(15)
         );
         assert_eq!(LocalPlace::new(16, 0, 0).band_and_index(), None);
-        assert_eq!(LocalPlace::new(0, 512, 0).band_and_index(), None);
+        assert_eq!(LocalPlace::new(0, 256, 0).band_and_index(), None);
     }
 
     // A damaged band costs only that band: the others read back.
@@ -924,7 +925,7 @@ pub(crate) mod tests {
     #[test]
     fn writing_outside_or_with_a_broken_id_is_refused() {
         let mut save = ChunkSave::new(IVec2::ZERO);
-        let outside = LocalPlace::new(0, 512, 0);
+        let outside = LocalPlace::new(0, 256, 0);
         assert_eq!(
             save.set_block(outside, STONE),
             Err(ChunkError::Outside(outside))

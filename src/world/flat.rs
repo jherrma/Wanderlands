@@ -347,7 +347,8 @@ mod tests {
             IVec3::new(3, top, 5),
             IVec3::new(-1, top + 1, 5),
             IVec3::new(3, top + 1, shown.width),
-            IVec3::new(3, HIGHEST_LEVEL + 1, 5),
+            // game-mechanics/WORLD.md, World height: nothing above level 255.
+            IVec3::new(3, 256, 5),
         ] {
             let before = shown.clone();
             assert!(!shown.put_block(pos, "wanderlands:stone"), "{pos}");
