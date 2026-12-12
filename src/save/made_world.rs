@@ -93,7 +93,7 @@ mod tests {
                 "wanderlands:furnace",
             ),
             (
-                IVec3::new(corner.x + 15, 511, corner.y + 15),
+                IVec3::new(corner.x + 15, 255, corner.y + 15),
                 "gone_pack:lamp",
             ),
         ];
@@ -128,6 +128,38 @@ mod tests {
         assert!(
             blocks(&reloaded, chunk) == changed,
             "the chunk reloads identical"
+        );
+    }
+
+    // Issue #426, acceptance: a chunk is made and saved with levels 0 to 255
+    // only (game-mechanics/WORLD.md, World height).
+    #[test]
+    fn a_made_chunk_has_no_level_above_255() {
+        let chunk = IVec2::new(0, 0);
+        let mut world = MadeWorld::new(WorldSeed::chosen(5));
+        world.make_chunk(chunk);
+        let corner = BlockWorld::chunk_corner(chunk).unwrap_or_default();
+        let above = IVec3::new(corner.x, 256, corner.y);
+        assert!(
+            world.set_block(above, "wanderlands:stone").is_err(),
+            "no block is placed at level 256"
+        );
+        assert_eq!(world.block_id(above), None, "nothing is made at level 256");
+        assert!(
+            world.set_block(IVec3::new(corner.x, 255, corner.y), "wanderlands:stone") == Ok(()),
+            "a block is placed at level 255"
+        );
+        let saved = capture_chunk(&world, chunk);
+        assert!(
+            saved
+                .iter()
+                .all(|save| save.block(LocalPlace::new(0, 256, 0)).is_none()),
+            "the save holds no level above 255"
+        );
+        assert_eq!(
+            saved.and_then(|save| save.block(LocalPlace::new(0, 255, 0)).map(str::to_owned)),
+            Some("wanderlands:stone".to_owned()),
+            "the save holds level 255"
         );
     }
 

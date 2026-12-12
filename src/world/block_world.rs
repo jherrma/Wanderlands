@@ -2,7 +2,7 @@
 //! air (`specification/BLOCKS.md`, What a block is). This module holds no
 //! rendering; a renderer reads it.
 //!
-//! Places run from level 0 to level 511, and the world is grouped into chunks
+//! Places run from level 0 to level 255, and the world is grouped into chunks
 //! of 16 by 16 blocks, each reaching the full height
 //! (`game-mechanics/WORLD.md`, World height, Chunks). Until the block list is
 //! loaded as data, the world knows two kinds, air and stone (`WORK.md`, BLK).
@@ -22,7 +22,7 @@ use super::registry::{AIR, BlockKind};
 /// The lowest level (`game-mechanics/WORLD.md`, World height).
 pub const LOWEST_LEVEL: i32 = 0;
 /// The highest level (`game-mechanics/WORLD.md`, World height).
-pub const HIGHEST_LEVEL: i32 = 511;
+pub const HIGHEST_LEVEL: i32 = 255;
 /// Chunk width and depth in blocks (`game-mechanics/WORLD.md`, Chunks).
 pub const CHUNK_WIDTH: i32 = 16;
 
@@ -286,29 +286,39 @@ mod tests {
     fn a_place_above_the_highest_level_is_an_error() {
         let (_, stone) = stone_world();
         let mut world = BlockWorld::new();
-        for y in [HIGHEST_LEVEL + 1, 1000, i32::MAX] {
+        // game-mechanics/WORLD.md, World height: the highest level is 255.
+        for y in [256, 511, 1000, i32::MAX] {
             let pos = IVec3::new(-3, y, 7);
             assert_eq!(
                 world.get(pos),
                 Err(OutsideWorld(pos)),
-                "level {y} is above 511"
+                "level {y} is above 255"
             );
             assert_eq!(world.set(pos, stone), Err(OutsideWorld(pos)), "level {y}");
         }
         assert_eq!(world, BlockWorld::new(), "a failed set changes nothing");
     }
 
-    // The edges of the world height are inside it (game-mechanics/WORLD.md:
-    // level 0 to level 511).
+    // The edges of the world height are inside it (game-mechanics/WORLD.md,
+    // World height: level 0 to level 255).
     #[test]
-    fn level_0_and_level_511_are_part_of_the_world() {
+    fn level_0_and_level_255_are_part_of_the_world() {
         let (_, stone) = stone_world();
         let mut world = BlockWorld::new();
-        for y in [LOWEST_LEVEL, HIGHEST_LEVEL] {
+        for y in [0, 255] {
             let pos = IVec3::new(0, y, 0);
             assert_eq!(world.set(pos, stone), Ok(()), "level {y} is in the world");
             assert_eq!(world.get(pos), Ok(stone));
         }
+    }
+
+    // game-mechanics/WORLD.md, World height: the world is 256 blocks tall,
+    // levels 0 to 255.
+    #[test]
+    fn the_world_is_256_levels_from_0_to_255() {
+        assert_eq!(LOWEST_LEVEL, 0, "the lowest level is level 0");
+        assert_eq!(HIGHEST_LEVEL, 255, "the highest level is level 255");
+        assert_eq!(HEIGHT, 256, "a chunk column holds 256 levels");
     }
 
     #[test]

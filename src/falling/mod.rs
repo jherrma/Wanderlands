@@ -377,8 +377,10 @@ pub(super) mod tests {
     const GRASS: &str = "wanderlands:grass";
     const SAPLING: &str = "wanderlands:sapling";
 
-    /// A world of a few blocks for the tests: levels 0 to 511, every place
-    /// never set is air.
+    /// A world of a few blocks for the tests: level 0 and up, every place
+    /// never set is air. It has no top: the falling area does not know the
+    /// world height, and the world's own `holds` keeps a block below its top
+    /// (tested in the world area).
     #[derive(Resource, Debug, Default)]
     pub(crate) struct TestWorld {
         blocks: HashMap<IVec3, String>,
@@ -419,7 +421,7 @@ pub(super) mod tests {
         }
 
         fn holds(&self, pos: IVec3) -> bool {
-            (0..=511).contains(&pos.y)
+            pos.y >= 0
         }
 
         fn remove_block(&mut self, pos: IVec3) -> bool {
@@ -483,9 +485,9 @@ pub(super) mod tests {
         // per tick squared and drag 0.98 per tick. The terminal speed it
         // states, 1.96 = 0.04 * 0.98 / (1 - 0.98), is the speed that gravity
         // then drag leave unchanged, so that is the order of the two.
-        let mut block = FallingBlock::starting(0, SAND, IVec3::new(0, 300, 0));
+        let mut block = FallingBlock::starting(0, SAND, IVec3::new(0, 200, 0));
         let mut speed = 0.0_f32;
-        let mut bottom = 300.0_f32;
+        let mut bottom = 200.0_f32;
         for n in 1..=200 {
             block.step();
             speed = (speed + 0.04) * 0.98;
@@ -506,7 +508,7 @@ pub(super) mod tests {
     #[test]
     fn a_block_falls_ever_faster_up_to_the_terminal_speed_and_never_beyond() {
         // game-mechanics/FALLING-BLOCKS.md: terminal speed 1.96 blocks per tick.
-        let mut block = FallingBlock::starting(0, SAND, IVec3::new(0, 500, 0));
+        let mut block = FallingBlock::starting(0, SAND, IVec3::new(0, 200, 0));
         let mut last = 0.0;
         for n in 1..=400 {
             block.step();
