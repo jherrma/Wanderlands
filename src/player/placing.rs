@@ -16,7 +16,7 @@ use crate::blocks::kinds::stone::STONE_ID;
 use crate::creatures::body::{CreatureBody, CreatureBox};
 use crate::modes::GameMode;
 use crate::player::ground::BlockEditor;
-use crate::player::movement::{Body, HEIGHT, WIDTH};
+use crate::player::movement::{Body, WIDTH};
 use crate::player::pointing::{Pointed, PointedAt, entered_face, eye_and_view};
 
 /// The block in hand. Placeholder until the inventory exists: stone, a
@@ -28,7 +28,7 @@ fn body_box(body: &Body) -> CreatureBox {
     let half = Vec3::new(WIDTH / 2.0, 0.0, WIDTH / 2.0);
     CreatureBox {
         min: body.feet - half,
-        max: body.feet + half + Vec3::Y * HEIGHT,
+        max: body.feet + half + Vec3::Y * body.height(),
     }
 }
 

@@ -28,7 +28,7 @@ use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 
 #[cfg(any(test, all(target_arch = "wasm32", target_os = "unknown")))]
 use super::cursor::hold_cursor_again;
-use super::movement::{Body, EYE_HEIGHT};
+use super::movement::Body;
 
 /// How far the view turns for each count the mouse reports, in radians. The
 /// spec leaves the look speed open (`specification/CONTROLS.md`, open
@@ -344,8 +344,13 @@ pub(super) fn place_camera(
 }
 
 pub(super) fn camera_transform(body: &Body, previous: Vec3, fraction: f32) -> Transform {
-    Transform::from_translation(eye_position(previous, body.feet, fraction))
-        .with_rotation(Quat::from_euler(EulerRot::YXZ, body.yaw, body.pitch, 0.0))
+    Transform::from_translation(eye_position(
+        previous,
+        body.feet,
+        fraction,
+        body.eye_height(),
+    ))
+    .with_rotation(Quat::from_euler(EulerRot::YXZ, body.yaw, body.pitch, 0.0))
 }
 
 /// Turns the view of `body` by a mouse movement of `delta` counts: right turns
@@ -356,18 +361,20 @@ pub fn look(body: &mut Body, delta: Vec2) {
     body.pitch = (body.pitch - delta.y * MOUSE_TURN_PER_COUNT).clamp(-FRAC_PI_2, FRAC_PI_2);
 }
 
-/// Where the camera is drawn: at the eyes, between the feet of the last two
-/// ticks, `fraction` of the way from `previous` to `current`. Measured from
+/// Where the camera is drawn: at the eyes, `eye_height` above the feet,
+/// between the feet of the last two ticks, `fraction` of the way from
+/// `previous` to `current`. Measured from
 /// `previous`, so a player who did not move is seen from exactly the same
 /// place at every moment between two ticks.
-pub fn eye_position(previous: Vec3, current: Vec3, fraction: f32) -> Vec3 {
-    previous.lerp_monotonic(current, fraction) + Vec3::new(0.0, EYE_HEIGHT, 0.0)
+pub fn eye_position(previous: Vec3, current: Vec3, fraction: f32, eye_height: f32) -> Vec3 {
+    previous.lerp_monotonic(current, fraction) + Vec3::new(0.0, eye_height, 0.0)
 }
 
 #[cfg(test)]
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
+    use crate::player::movement::EYE_HEIGHT;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -558,10 +565,16 @@ mod tests {
         let previous = Vec3::new(1.0, GROUND, 1.0);
         let current = Vec3::new(2.0, GROUND, 3.0);
         let up = Vec3::new(0.0, 1.62, 0.0);
-        assert_eq!(eye_position(previous, current, 0.0), previous + up);
-        assert_eq!(eye_position(previous, current, 1.0), current + up);
         assert_eq!(
-            eye_position(previous, current, 0.5),
+            eye_position(previous, current, 0.0, EYE_HEIGHT),
+            previous + up
+        );
+        assert_eq!(
+            eye_position(previous, current, 1.0, EYE_HEIGHT),
+            current + up
+        );
+        assert_eq!(
+            eye_position(previous, current, 0.5, EYE_HEIGHT),
             Vec3::new(1.5, GROUND, 2.0) + up
         );
     }
@@ -573,7 +586,7 @@ mod tests {
         for step in 0..100_000 {
             let fraction = step as f32 / 100_000.0;
             assert_eq!(
-                eye_position(feet, feet, fraction),
+                eye_position(feet, feet, fraction, EYE_HEIGHT),
                 feet + up,
                 "{fraction} of the way to the next tick"
             );
