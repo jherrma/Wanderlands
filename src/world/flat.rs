@@ -6,8 +6,9 @@
 //! positions are integer levels, with level 0 at the bottom of the world
 //! (`game-mechanics/WORLD.md`, World height).
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 
+use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 
 use crate::blocks::breaking::WATER_ID;
@@ -85,8 +86,11 @@ pub struct ShownWorld {
     /// The items lying in the square, each with its place and count: what
     /// water swept away dropped. They are not drawn yet.
     items: Vec<(IVec3, String, u32)>,
-    /// How many changes the square has had: its drawing stamp.
+    /// How many changes the square has had.
     revision: u64,
+    /// The drawing stamp of each chunk a change touched: the revision of
+    /// the last change that touched it (issue #492).
+    stamps: HashMap<IVec2, u64>,
 }
 
 impl Default for ShownWorld {
@@ -105,6 +109,7 @@ impl Default for ShownWorld {
             fluid_touched: BTreeSet::new(),
             items: Vec::new(),
             revision: 0,
+            stamps: HashMap::new(),
         }
     }
 }
@@ -121,6 +126,9 @@ impl ShownWorld {
     fn kind_at(&self, pos: IVec3) -> BlockKind {
         if !self.holds(pos) {
             return AIR;
+        }
+        if self.changed.is_empty() {
+            return self.world.block_at(pos);
         }
         self.changed
             .get(&pos)
@@ -226,6 +234,16 @@ impl ShownWorld {
         self.touched.insert(pos.into());
         self.fluid_touched.insert(pos.into());
         self.revision += 1;
+        // The faces of a block depend on the blocks of its own column and of
+        // the eight around it (shared faces, the corners of water), so a
+        // change touches the chunks of those columns.
+        for dx in -1..=1 {
+            for dz in -1..=1 {
+                let column = IVec2::new(pos.x + dx, pos.z + dz);
+                self.stamps
+                    .insert(column.div_euclid(IVec2::splat(CHUNK_WIDTH)), self.revision);
+            }
+        }
     }
 
     /// Where the player starts: the feet in the middle of the square, on the
@@ -354,8 +372,8 @@ impl DrawnWorld for ShownWorld {
         ShownWorld::highest_level(self)
     }
 
-    fn block_id(&self, pos: IVec3) -> Option<String> {
-        ShownWorld::block_id(self, pos).map(str::to_owned)
+    fn block_id(&self, pos: IVec3) -> Option<&str> {
+        ShownWorld::block_id(self, pos)
     }
 
     fn fluid_level(&self, pos: IVec3) -> Option<u8> {
@@ -366,9 +384,13 @@ impl DrawnWorld for ShownWorld {
         self.is_water(pos)
     }
 
-    /// Every chunk of the square is drawn again after any change.
-    fn chunk_stamp(&self, _chunk: IVec2) -> u64 {
-        self.revision
+    /// A chunk is drawn again after a change that touched it.
+    fn chunk_stamp(&self, chunk: IVec2) -> u64 {
+        self.stamps.get(&chunk).copied().unwrap_or(0)
+    }
+
+    fn same_kind(&self, a: IVec3, b: IVec3) -> bool {
+        self.kind_at(a) == self.kind_at(b)
     }
 }
 
@@ -543,6 +565,28 @@ mod tests {
             "once"
         );
         assert_eq!(FallingWorld::take_changed(&mut shown), vec![pos]);
+    }
+
+    #[test]
+    fn a_change_gives_a_new_stamp_only_to_the_chunks_it_touches() {
+        // Issue #492: a block change draws again only its own chunk, and the
+        // chunk across a border it sits on.
+        let mut shown = ShownWorld::default();
+        let top = shown.world.surface;
+        let stamps = |shown: &ShownWorld| {
+            [IVec2::ZERO, IVec2::X, IVec2::Y, IVec2::ONE]
+                .map(|chunk| DrawnWorld::chunk_stamp(shown, chunk))
+        };
+        let before = stamps(&shown);
+        assert!(shown.remove_block(IVec3::new(5, top, 6)));
+        let inside = stamps(&shown);
+        assert_ne!(inside[0], before[0], "its own chunk");
+        assert_eq!(inside[1..], before[1..], "no other chunk");
+        assert!(shown.remove_block(IVec3::new(CHUNK_WIDTH - 1, top, 6)));
+        let edge = stamps(&shown);
+        assert_ne!(edge[0], inside[0], "its own chunk");
+        assert_ne!(edge[1], inside[1], "the chunk across the border");
+        assert_eq!(edge[2..], inside[2..], "no chunk it does not touch");
     }
 
     #[test]

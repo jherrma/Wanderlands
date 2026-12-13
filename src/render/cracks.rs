@@ -175,10 +175,10 @@ mod tests {
             1
         }
 
-        fn block_id(&self, pos: IVec3) -> Option<String> {
+        fn block_id(&self, pos: IVec3) -> Option<&str> {
             match (pos.x, pos.y, pos.z) {
-                (0, 0, 0) => Some("wanderlands:dirt".to_owned()),
-                (0, 1, 0) => Some("wanderlands:stone".to_owned()),
+                (0, 0, 0) => Some("wanderlands:dirt"),
+                (0, 1, 0) => Some("wanderlands:stone"),
                 _ => None,
             }
         }
