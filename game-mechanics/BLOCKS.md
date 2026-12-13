@@ -9,6 +9,7 @@ Block and item ids, block states, block properties, drops and tools, block shape
 - The base game's namespace is `wanderlands`. Every block and item kind of the base game has an id of the form `wanderlands:name`. Status: operator.
 - A fluid's id carries the prefix `fluid_` in its name part: water is `wanderlands:fluid_water` and lava is `wanderlands:fluid_lava`. Still and flowing are levels of one fluid kind, never separate ids. Other blocks, obsidian included, have a regular block id with no prefix. Status: operator.
 - Tree type, facing, growth stage, wet tilled dirt and an open fence gate are states of one kind, never separate ids. Status: operator.
+- State names, as the save stores them (`SAVING.md`, Save file): `tree_type`, `orientation` (log), `facing` (stairs), `growth_stage` (crops), `wet` (tilled dirt), `open` (fence gate) and `layers` (snow). Status: operator.
 - A block and the item of the same kind have different ids: a block item has its own id, not its block's id. Status: operator.
 - Every item id ends in the suffix `_item`, not only the id of a block's item: items that have no block of the same kind, such as tools, food and materials, end in `_item` too. So the id of an item differs from the id of the block of the same kind and shows which of the two it names; for example the block `wanderlands:dirt` and its item `wanderlands:dirt_item`. The suffix uses an underscore, because the id rule (`AGENTS.md`, Block and item ids) allows no hyphen. Status: operator.
 

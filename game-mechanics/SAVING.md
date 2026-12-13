@@ -17,6 +17,7 @@ Every save records two versions: `last_saved_with`, the game version that last w
 - A breaking change means the save holds something an older game cannot work with, so the save is newer than that game. Status: operator.
 - The only condition for opening a save without asking is that its version is not newer than the game's. A save that is newer than the game opens only after the player agrees in the dialog of `specification/WORLD.md` (Saves). Status: operator.
 - The current game version and the current world version are both `0.1.0`; they are the same version. Status: operator.
+- The current `save_format` is `2.0.0`, the chunk layout `WLCS` with block states (Save file). It was `1.0.0`, the chunk layout `WLCK` without states. The step is a major one: an older game cannot read the `WLCS` layout. Status: operator.
 
 ## Save file
 
@@ -25,6 +26,8 @@ The save is one file, `.wlworld`, that holds every part of the save. Each entry 
 The `.wlworld` file is a tar container: one file, never a folder the player opens. Each entry in it stays compressed on its own, as above. Status: operator.
 
 Each entry is compressed with zstd. Status: operator.
+
+A chunk entry starts with the marker `WLCS` and stores each block's id with its states, by the state names of `BLOCKS.md` (Ids). A chunk that starts with `WLCK`, the earlier layout, still loads, with no states on any block. Status: operator.
 
 Open, not yet decided:
 - How much of a damaged save recovery can salvage.
