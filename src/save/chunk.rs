@@ -27,6 +27,7 @@ use std::fmt;
 use bevy::math::{IVec2, IVec3, Vec3};
 use serde::{Deserialize, Serialize};
 
+use crate::blocks::breaking::{LAVA_ID, WATER_ID};
 use crate::blocks::kinds::air::AIR_ID;
 use crate::blocks::kinds::furnace::{Furnace, FurnaceSlots};
 use crate::ids::is_valid_id;
@@ -46,6 +47,22 @@ const BAND_PLACES: usize = (CHUNK_WIDTH * CHUNK_WIDTH * BAND_HEIGHT) as usize;
 pub const HIGHEST_FLUID_LEVEL: u8 = 8;
 
 const MAGIC: &[u8; 4] = b"WLCK";
+
+/// Ids that saves written before water and lava carried their fluid ids
+/// hold, each with the id that took its place (`game-mechanics/BLOCKS.md`,
+/// Ids). A band read from a save names these kinds by their current ids.
+const EARLIER_IDS: [(&str, &str); 2] = [
+    ("wanderlands:water", WATER_ID),
+    ("wanderlands:lava", LAVA_ID),
+];
+
+/// The current id of `id`: the id that took its place, or `id` itself.
+fn current_id(id: &str) -> &str {
+    EARLIER_IDS
+        .iter()
+        .find(|(earlier, _)| *earlier == id)
+        .map_or(id, |(_, current)| current)
+}
 
 /// A place inside a chunk: x and z from 0 to 15, and the level.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -674,6 +691,7 @@ fn decode_band(bytes: &[u8]) -> Option<Band> {
     if indices.iter().any(|&i| usize::from(i) >= palette_len) {
         return None;
     }
+    let (palette, indices) = with_current_ids(&palette, indices);
     let mut fluids = BTreeMap::new();
     for _ in 0..input.u16()? {
         let place = input.u16()?;
@@ -693,6 +711,31 @@ fn decode_band(bytes: &[u8]) -> Option<Band> {
         indices: indices.into_boxed_slice(),
         fluids,
     })
+}
+
+/// The palette with each earlier id replaced by its current id, and the
+/// indices to match. Ids that become the same share one palette entry.
+fn with_current_ids(palette: &[String], indices: Vec<u16>) -> (Vec<String>, Vec<u16>) {
+    let mut current: Vec<String> = Vec::with_capacity(palette.len());
+    let slots: Vec<u16> = palette
+        .iter()
+        .map(|id| {
+            let id = current_id(id);
+            let at = match current.iter().position(|known| known == id) {
+                Some(at) => at,
+                None => {
+                    current.push(id.to_owned());
+                    current.len() - 1
+                }
+            };
+            at as u16
+        })
+        .collect();
+    let indices = indices
+        .into_iter()
+        .map(|i| slots.get(usize::from(i)).copied().unwrap_or(0))
+        .collect();
+    (current, indices)
 }
 
 /// The items, furnaces and spreading fluids, kept only if every one of them
@@ -778,7 +821,9 @@ pub(crate) mod tests {
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
     const STONE: &str = "wanderlands:stone";
-    const WATER: &str = "wanderlands:water";
+    /// The fluid ids of water and lava (`game-mechanics/BLOCKS.md`, Ids).
+    const WATER: &str = "wanderlands:fluid_water";
+    const LAVA: &str = "wanderlands:fluid_lava";
 
     /// A chunk with blocks in several bands, many ids in one band, water
     /// with levels, items, a furnace and spreading water.
@@ -919,6 +964,59 @@ pub(crate) mod tests {
         band.set(0, "Not An Id");
         let bytes = encode_band(&band);
         assert!(decode_band(&bytes).is_none());
+    }
+
+    // A world saved before water and lava carried their fluid ids holds them
+    // under their earlier ids; they load in place, under the fluid ids, with
+    // their levels, and nothing else changes.
+    #[test]
+    fn water_and_lava_under_earlier_ids_load_under_their_fluid_ids() {
+        let chunk = IVec2::new(3, -1);
+        let mut save = ChunkSave::new(chunk);
+        let water = LocalPlace::new(1, 70, 1);
+        let lava = LocalPlace::new(2, 70, 1);
+        let stone = LocalPlace::new(3, 70, 1);
+        for (place, id, level) in [
+            (water, "wanderlands:water", Some(3)),
+            (lava, "wanderlands:lava", Some(2)),
+            (stone, STONE, None),
+        ] {
+            assert_eq!(save.set_block(place, id), Ok(()));
+            assert_eq!(save.set_fluid_level(place, level), Ok(()));
+        }
+        let (read, damage) = decode(&encode(&save), chunk)
+            .unwrap_or_else(|| (ChunkSave::all_damaged(chunk), ChunkDamage::default()));
+        assert!(damage.is_empty(), "nothing is lost: {damage:?}");
+        assert_eq!(read.block(water), Some(WATER));
+        assert_eq!(
+            read.fluid_level(water),
+            Some(3),
+            "the water keeps its level"
+        );
+        assert_eq!(read.block(lava), Some(LAVA));
+        assert_eq!(read.fluid_level(lava), Some(2), "the lava keeps its level");
+        assert_eq!(read.block(stone), Some(STONE), "other ids are kept");
+    }
+
+    // A band holding water under both its earlier and its fluid id reads
+    // every place of it as water under the fluid id.
+    #[test]
+    fn a_band_with_an_earlier_and_a_fluid_id_reads_both_as_one() {
+        let mut band = Band::air();
+        band.set(0, "wanderlands:water");
+        band.set(1, WATER);
+        band.set(2, STONE);
+        let read = decode_band(&encode_band(&band));
+        let read = read.unwrap_or_else(Band::air);
+        assert_eq!(read.id(0), WATER);
+        assert_eq!(read.id(1), WATER);
+        assert_eq!(read.id(2), STONE);
+        assert_eq!(read.id(3), AIR_ID);
+        assert_eq!(
+            read.palette.iter().filter(|id| *id == WATER).count(),
+            1,
+            "one palette entry for water"
+        );
     }
 
     // Writing outside the chunk or a broken id is refused.
