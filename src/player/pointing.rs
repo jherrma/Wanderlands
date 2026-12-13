@@ -15,8 +15,6 @@
 //! (`specification/TOOLS-AND-WEAPONS.md`, Fighting). A creature beyond the
 //! reach for hitting is not pointed at and does not stop the line.
 
-#![allow(dead_code, reason = "the world has no water yet")]
-
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
@@ -252,7 +250,7 @@ impl Plugin for PointingPlugin {
 
 /// Points from the player's eyes along their view, at the blocks of the
 /// world and at every creature, with the reaches of the world's game mode
-/// (survival where no mode is set). The shown world has no water.
+/// (survival where no mode is set). The line passes through water.
 pub(super) fn update_pointed<G: Ground>(
     shown: Res<G>,
     mode: Option<Res<GameMode>>,
@@ -265,13 +263,7 @@ pub(super) fn update_pointed<G: Ground>(
         return;
     };
     let (eye, direction) = eye_and_view(body);
-    let sight = |pos| {
-        if shown.is_solid(pos) {
-            Sight::Block
-        } else {
-            Sight::Empty
-        }
-    };
+    let sight = |pos| shown.sight(pos);
     pointed.0 = point(
         eye,
         direction,

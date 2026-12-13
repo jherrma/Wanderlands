@@ -112,9 +112,26 @@ struct DrawnIn<W: Resource> {
 #[derive(Component)]
 struct WorldMesh<W: Resource>(PhantomData<fn() -> W>);
 
-/// The tint of water, which has no texture of its own yet. Placeholder art:
-/// no spec or asset sets the look of water.
+/// The tint of still water, which has no texture of its own yet.
+/// Placeholder art: no spec or asset sets the look of water.
 const WATER_TINT: Color = Color::srgba(0.2, 0.4, 0.8, 0.72);
+
+/// The tint of flowing water: lighter than still water, so the two can be
+/// told apart (`specification/FLUIDS.md`, Still water and flowing water).
+/// Placeholder art.
+const FLOWING_WATER_TINT: Color = Color::srgba(0.3, 0.52, 0.86, 0.64);
+
+/// The tint of water that falls straight down: lighter again, so a falling
+/// column stands out (issue #197). Placeholder art.
+const FALLING_WATER_TINT: Color = Color::srgba(0.48, 0.66, 0.92, 0.58);
+
+/// The fluid level of water that falls straight down
+/// (`game-mechanics/FLUIDS.md`, Water).
+const FALLING_WATER_LEVEL: u8 = 8;
+
+/// The level of the last flowing water block on flat ground, the highest
+/// level below the falling level (`game-mechanics/FLUIDS.md`, Water).
+const LAST_FLOWING_WATER_LEVEL: u8 = 7;
 
 /// The colour of still lava, and the glow it gives, which has no texture of
 /// its own yet (issue #145). Placeholder art: no spec or asset sets the look
@@ -136,8 +153,13 @@ pub(super) fn block_material(
     image: impl FnOnce(&str) -> Handle<Image>,
 ) -> StandardMaterial {
     if look.id == WATER_ID {
+        let tint = match (look.falling, look.flowing) {
+            (true, _) => FALLING_WATER_TINT,
+            (false, true) => FLOWING_WATER_TINT,
+            (false, false) => WATER_TINT,
+        };
         return StandardMaterial {
-            base_color: WATER_TINT,
+            base_color: tint,
             alpha_mode: AlphaMode::Blend,
             perceptual_roughness: 0.3,
             ..default()
@@ -305,13 +327,62 @@ impl Faces {
     }
 }
 
-/// How a block face looks: its kind's full id, the texture it shows, and
-/// whether it is a flowing fluid rather than a still one.
+/// How a block face looks: its kind's full id, the texture it shows,
+/// whether it is a flowing fluid rather than a still one, and whether it is
+/// water that falls straight down.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct Look {
     pub(super) id: String,
     pub(super) texture: Option<String>,
     pub(super) flowing: bool,
+    pub(super) falling: bool,
+}
+
+/// Whether the block at `pos` is water.
+fn is_water(shown: &impl DrawnWorld, pos: IVec3) -> bool {
+    shown.block_id(pos).as_deref() == Some(WATER_ID)
+}
+
+/// How high the water at `pos` reaches within its block, from 0 to 1, or
+/// `None` where there is no water. Still water, falling water and water
+/// under water fill their block; flowing water is shallower the higher its
+/// level, the farther it is from its still water.
+fn water_height(shown: &impl DrawnWorld, pos: IVec3) -> Option<f32> {
+    if !is_water(shown, pos) {
+        return None;
+    }
+    if is_water(shown, pos + IVec3::Y) {
+        return Some(1.0);
+    }
+    Some(match shown.fluid_level(pos) {
+        Some(level) if (1..=LAST_FLOWING_WATER_LEVEL).contains(&level) => {
+            f32::from(LAST_FLOWING_WATER_LEVEL + 1 - level)
+                / f32::from(LAST_FLOWING_WATER_LEVEL + 1)
+        }
+        _ => 1.0,
+    })
+}
+
+/// How high the top corner of the water block at `pos` reaches at the
+/// corner `corner_x`, `corner_z` (each 0 or 1): the mean height of the water
+/// of the four blocks that share the corner. So the top of flowing water
+/// slopes down the way it flows, and two water blocks side by side meet
+/// without a gap.
+fn water_corner(shown: &impl DrawnWorld, pos: IVec3, corner_x: i32, corner_z: i32) -> f32 {
+    if is_water(shown, pos + IVec3::Y) {
+        return 1.0;
+    }
+    let mut sum = 0.0;
+    let mut count = 0.0;
+    for dx in [corner_x - 1, corner_x] {
+        for dz in [corner_z - 1, corner_z] {
+            if let Some(height) = water_height(shown, pos + IVec3::new(dx, 0, dz)) {
+                sum += height;
+                count += 1.0;
+            }
+        }
+    }
+    if count > 0.0 { sum / count } else { 1.0 }
 }
 
 /// Whether the face of the block at `pos` that touches `beside` is hidden: a
@@ -347,9 +418,22 @@ pub(super) fn block_faces(shown: &impl DrawnWorld) -> BTreeMap<Look, Faces> {
                 let Some(id) = shown.block_id(pos) else {
                     continue;
                 };
-                let flowing = shown.fluid_level(pos).is_some_and(|level| level > 0);
+                let level = shown.fluid_level(pos);
+                let water = id == WATER_ID;
+                let falling = water && level == Some(FALLING_WATER_LEVEL);
+                let flowing = !falling && level.is_some_and(|level| level > 0);
+                // The top corners of water, lowered to the height of the
+                // water there.
+                let tops = water.then(|| {
+                    [[0, 0], [0, 1], [1, 0], [1, 1]]
+                        .map(|[cx, cz]| water_corner(shown, pos, cx, cz))
+                });
                 for (normal, corners) in CUBE_FACES {
-                    if hidden(shown, pos, pos + normal) {
+                    // Between two water blocks, one above the other, the
+                    // surface stays, so deeper water looks darker
+                    // (`specification/FLUIDS.md`, Water and the world).
+                    let water_layer = water && normal == IVec3::Y && is_water(shown, pos + normal);
+                    if hidden(shown, pos, pos + normal) && !water_layer {
                         continue;
                     }
                     let (texture, along) = shown.face_look(pos, normal);
@@ -358,15 +442,24 @@ pub(super) fn block_faces(shown: &impl DrawnWorld) -> BTreeMap<Look, Faces> {
                             id: id.clone(),
                             texture,
                             flowing,
+                            falling,
                         })
                         .or_default();
                     let Ok(first) = u32::try_from(faces.positions.len()) else {
                         continue;
                     };
                     for corner in corners {
+                        let height = match tops {
+                            Some(tops) if corner[1] == 1.0 => {
+                                let index = usize::from(corner[0] == 1.0) * 2
+                                    + usize::from(corner[2] == 1.0);
+                                tops[index]
+                            }
+                            _ => corner[1],
+                        };
                         faces.positions.push([
                             corner[0] + x as f32,
-                            corner[1] + y as f32,
+                            height + y as f32,
                             corner[2] + z as f32,
                         ]);
                         faces.normals.push(normal.as_vec3().to_array());
@@ -635,10 +728,153 @@ mod tests {
             id: WATER_ID.to_owned(),
             texture: None,
             flowing: false,
+            falling: false,
         };
         let water = colour(&water);
         assert_ne!(still[0], flowing[0], "still and flowing lava");
         assert_ne!(still[0], water, "still lava and water");
         assert_ne!(flowing[0], water, "flowing lava and water");
+    }
+
+    /// A drawn world of a dirt floor at level 0 and water above it: each
+    /// water block with its level (`None` for water world generation made).
+    #[derive(Resource)]
+    struct Waters(std::collections::HashMap<IVec3, Option<u8>>);
+
+    impl Waters {
+        fn of(water: &[(IVec3, Option<u8>)]) -> Self {
+            Self(water.iter().copied().collect())
+        }
+    }
+
+    impl DrawnWorld for Waters {
+        fn is_solid(&self, pos: IVec3) -> bool {
+            self.block_id(pos).is_some()
+        }
+
+        fn width(&self) -> i32 {
+            12
+        }
+
+        fn highest_level(&self) -> i32 {
+            6
+        }
+
+        fn block_id(&self, pos: IVec3) -> Option<String> {
+            if pos.y == 0 {
+                return Some("wanderlands:dirt".to_owned());
+            }
+            self.0.contains_key(&pos).then(|| WATER_ID.to_owned())
+        }
+
+        fn see_through(&self, pos: IVec3) -> bool {
+            self.0.contains_key(&pos)
+        }
+
+        fn fluid_level(&self, pos: IVec3) -> Option<u8> {
+            self.0.get(&pos).copied().flatten()
+        }
+    }
+
+    /// The upward water faces of `world`, each as its four corners.
+    fn water_tops(world: &impl DrawnWorld) -> Vec<[Vec3; 4]> {
+        block_faces(world)
+            .into_iter()
+            .filter(|(look, _)| look.id == WATER_ID)
+            .flat_map(|(_, faces)| {
+                (0..faces.positions.len() / 4)
+                    .filter(|&i| faces.normals[i * 4] == [0., 1., 0.])
+                    .map(|i| [0, 1, 2, 3].map(|c| Vec3::from_array(faces.positions[i * 4 + c])))
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
+    /// The upward water faces over the column at `x`, `z`.
+    fn tops_over(world: &impl DrawnWorld, x: i32, z: i32) -> Vec<[Vec3; 4]> {
+        water_tops(world)
+            .into_iter()
+            .filter(|corners| {
+                let middle = corners.iter().copied().sum::<Vec3>() / 4.0;
+                middle.x.floor() as i32 == x && middle.z.floor() as i32 == z
+            })
+            .collect()
+    }
+
+    /// The mean height of the corners of `corners`.
+    fn mean_height(corners: &[Vec3; 4]) -> f32 {
+        corners.iter().map(|c| c.y).sum::<f32>() / 4.0
+    }
+
+    #[test]
+    fn still_flowing_and_falling_water_each_look_different() {
+        // specification/FLUIDS.md, Still water and flowing water; issue #197:
+        // still water, flowing water and a falling column look different.
+        let world = Waters::of(&[
+            (IVec3::new(0, 1, 0), None),
+            (IVec3::new(1, 1, 0), Some(1)),
+            (IVec3::new(4, 1, 4), Some(8)),
+        ]);
+        let colours: Vec<Color> = block_faces(&world)
+            .into_keys()
+            .filter(|look| look.id == WATER_ID)
+            .map(|look| block_material(&look, |_| Handle::default()).base_color)
+            .collect();
+        assert_eq!(colours.len(), 3, "one look per form: {colours:?}");
+        assert_ne!(colours[0], colours[1]);
+        assert_ne!(colours[0], colours[2]);
+        assert_ne!(colours[1], colours[2]);
+    }
+
+    #[test]
+    fn flowing_water_is_shallower_the_farther_it_is_from_its_still_water() {
+        // game-mechanics/FLUIDS.md, Water: one level more for each block.
+        let mut row = vec![(IVec3::new(0, 1, 0), None)];
+        row.extend((1..=7).map(|x| (IVec3::new(x, 1, 0), Some(x as u8))));
+        let world = Waters::of(&row);
+        let heights: Vec<f32> = (0..=7)
+            .map(|x| {
+                let tops = tops_over(&world, x, 0);
+                assert_eq!(tops.len(), 1, "one top over x {x}");
+                mean_height(&tops[0])
+            })
+            .collect();
+        for pair in heights.windows(2) {
+            assert!(pair[1] < pair[0], "lower farther away: {heights:?}");
+        }
+        assert!(
+            heights[7] > 1.0,
+            "the last block still holds water: {heights:?}"
+        );
+    }
+
+    #[test]
+    fn the_top_of_flowing_water_slopes_down_the_way_it_flows() {
+        // Issue #197: flowing water shows which way it moves. It flows along
+        // +X here, away from its still water at x = 0.
+        let mut row = vec![(IVec3::new(0, 1, 0), None)];
+        row.extend((1..=4).map(|x| (IVec3::new(x, 1, 0), Some(x as u8))));
+        let world = Waters::of(&row);
+        let tops = tops_over(&world, 2, 0);
+        let corners = &tops[0];
+        let near: f32 = corners.iter().filter(|c| c.x == 2.0).map(|c| c.y).sum();
+        let far: f32 = corners.iter().filter(|c| c.x == 3.0).map(|c| c.y).sum();
+        assert!(near > far, "higher toward the still water: {corners:?}");
+    }
+
+    #[test]
+    fn looking_down_deep_water_crosses_more_water_than_shallow_water() {
+        // specification/FLUIDS.md, Water and the world: the deeper the player
+        // looks into water, the darker it gets. Each water surface the view
+        // crosses darkens it.
+        let world = Waters::of(&[
+            (IVec3::new(0, 1, 0), None),
+            (IVec3::new(0, 2, 0), None),
+            (IVec3::new(0, 3, 0), None),
+            (IVec3::new(4, 1, 0), None),
+        ]);
+        let deep = tops_over(&world, 0, 0).len();
+        let shallow = tops_over(&world, 4, 0).len();
+        assert!(deep > shallow, "deep {deep}, shallow {shallow}");
     }
 }

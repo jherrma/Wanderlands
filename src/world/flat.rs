@@ -8,10 +8,12 @@ use std::collections::{BTreeSet, HashMap};
 
 use bevy::prelude::*;
 
+use crate::blocks::breaking::WATER_ID;
 use crate::blocks::def::GRASS_BLOCK_ID;
 use crate::falling::FallingWorld;
 use crate::fluids::FluidWorld;
 use crate::player::ground::{BlockEditor, Collision, Ground};
+use crate::player::pointing::Sight;
 use crate::render::flat_world::DrawnWorld;
 
 use super::block_kinds::collision_of;
@@ -147,10 +149,17 @@ impl ShownWorld {
         true
     }
 
-    /// Puts the block `id` at a place inside the square that holds air.
-    /// Returns whether it was put there.
+    /// Whether the block at a place is water, still or flowing.
+    fn is_water(&self, pos: IVec3) -> bool {
+        self.block_id(pos) == Some(WATER_ID)
+    }
+
+    /// Puts the block `id` at a place inside the square that holds air or
+    /// water; the block takes the place of the water
+    /// (`specification/FLUIDS.md`, The player and water). Returns whether it
+    /// was put there.
     pub fn put_block(&mut self, pos: IVec3, id: &str) -> bool {
-        if !self.holds(pos) || self.kind_at(pos) != AIR {
+        if !self.holds(pos) || (self.kind_at(pos) != AIR && !self.is_water(pos)) {
             return false;
         }
         let Some(kind) = self.kind_of(id) else {
@@ -220,6 +229,16 @@ impl Ground for ShownWorld {
 
     fn collision(&self, pos: IVec3) -> Collision {
         ShownWorld::block_id(self, pos).map_or(Collision::Passable, collision_of)
+    }
+
+    fn sight(&self, pos: IVec3) -> Sight {
+        if self.is_water(pos) {
+            Sight::Water
+        } else if self.is_solid(pos) {
+            Sight::Block
+        } else {
+            Sight::Empty
+        }
     }
 
     fn start_feet(&self) -> Vec3 {
@@ -322,6 +341,10 @@ impl DrawnWorld for ShownWorld {
 
     fn fluid_level(&self, pos: IVec3) -> Option<u8> {
         ShownWorld::fluid_level(self, pos)
+    }
+
+    fn see_through(&self, pos: IVec3) -> bool {
+        self.is_water(pos)
     }
 }
 
@@ -451,6 +474,38 @@ mod tests {
         assert!(shown.replace(pos, Some("wanderlands:fluid_lava"), Some(0)));
         assert!(shown.remove_block(pos));
         assert_eq!(shown.fluid_level(pos), None, "air has no level");
+    }
+
+    #[test]
+    fn a_block_placed_into_water_takes_its_place_and_leaves_no_water() {
+        // specification/FLUIDS.md, The player and water: the block takes the
+        // place of the water.
+        let mut shown = ShownWorld::default();
+        let pos = IVec3::new(3, shown.world.surface + 1, 5);
+        assert!(shown.replace(pos, Some(WATER_ID), Some(3)));
+        assert!(BlockEditor::put_block(&mut shown, pos, "wanderlands:stone"));
+        assert_eq!(shown.block_id(pos), Some("wanderlands:stone"));
+        assert_eq!(shown.fluid_level(pos), None, "no water level is left");
+    }
+
+    #[test]
+    fn the_line_of_pointing_passes_through_water_and_the_ground_shows_through_it() {
+        // specification/FLUIDS.md, The player and water: the reach passes
+        // through water to the block behind; water lets light through.
+        let mut shown = ShownWorld::default();
+        let pos = IVec3::new(3, shown.world.surface + 1, 5);
+        assert!(shown.replace(pos, Some(WATER_ID), None));
+        assert_eq!(Ground::sight(&shown, pos), Sight::Water);
+        assert_eq!(Ground::sight(&shown, pos - IVec3::Y), Sight::Block);
+        assert_eq!(Ground::sight(&shown, pos + IVec3::Y), Sight::Empty);
+        assert!(
+            DrawnWorld::see_through(&shown, pos),
+            "water is seen through"
+        );
+        assert!(
+            !DrawnWorld::see_through(&shown, pos - IVec3::Y),
+            "ground is not"
+        );
     }
 
     #[test]
