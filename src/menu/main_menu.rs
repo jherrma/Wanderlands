@@ -453,7 +453,8 @@ fn on_menu_action(
     match action {
         // Until saved worlds exist there is never a last played world, so
         // the column offers New world (issue #81). Until the new world screen
-        // exists (issue #72), New world opens the test world.
+        // exists (issue #72), New world starts a new world with a random
+        // seed, made by world generation (issue #491).
         MenuAction::NewWorld => next_state.set(AppState::InGame),
         MenuAction::SavedWorlds => next_screen.set(MenuScreen::WorldList),
         MenuAction::Quit => open_quit_dialog(&mut commands, &mut selection),

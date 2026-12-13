@@ -26,11 +26,14 @@ use crate::app_state::AppState;
 use crate::player::EnterAt;
 use crate::player::movement::Body;
 use crate::storage::{DataFolder, WorldId};
+#[cfg(test)]
 use crate::world::block_world::{CHUNK_WIDTH, HIGHEST_LEVEL, LOWEST_LEVEL};
 use crate::world::streaming::MadeWorld;
 use crate::worldgen::WorldSeed;
 
-use super::chunk::{ChunkSave, GroundItem, LocalPlace, PlacedFurnace, SpreadingFluid};
+#[cfg(test)]
+use super::chunk::LocalPlace;
+use super::chunk::{ChunkSave, GroundItem, PlacedFurnace, SpreadingFluid};
 use super::file::{Damage, LoadedChunk, OpenError, OpenedWorld, open_world};
 use super::made_world::{capture_chunk, restore_chunk};
 use super::metadata::Metadata;
@@ -38,6 +41,7 @@ use super::open_world::OpenWorld;
 use super::version::FormatNotice;
 
 /// Every place of a chunk, as places inside it.
+#[cfg(test)]
 fn places() -> impl Iterator<Item = LocalPlace> {
     let width = CHUNK_WIDTH as u8;
     (LOWEST_LEVEL as u16..=HIGHEST_LEVEL as u16).flat_map(move |y| {
@@ -46,15 +50,13 @@ fn places() -> impl Iterator<Item = LocalPlace> {
 }
 
 /// What a chunk holds beside its blocks: the items lying in it, its
-/// furnaces, its fluid levels and its fluids still spreading.
+/// furnaces and its fluids still spreading. Its fluid levels are kept by the
+/// made world with its blocks.
 #[derive(Debug, Clone, Default, PartialEq)]
 struct ChunkExtras {
     ground_items: Vec<GroundItem>,
     furnaces: Vec<PlacedFurnace>,
     spreading: Vec<SpreadingFluid>,
-    /// Each place with a fluid level, the block that held the level and the
-    /// level. A level is kept only while its place holds that block.
-    levels: Vec<(LocalPlace, String, u8)>,
 }
 
 impl ChunkExtras {
@@ -62,23 +64,13 @@ impl ChunkExtras {
     /// the save's items, furnaces and spreading fluids were damaged: they
     /// are lost, and the chunk has none.
     fn of(saved: &ChunkSave, extras_whole: bool) -> Self {
-        let levels = places()
-            .filter_map(|place| {
-                let level = saved.fluid_level(place)?;
-                Some((place, saved.block(place)?.to_owned(), level))
-            })
-            .collect();
         if !extras_whole {
-            return Self {
-                levels,
-                ..Self::default()
-            };
+            return Self::default();
         }
         Self {
             ground_items: saved.ground_items.clone(),
             furnaces: saved.furnaces.clone(),
             spreading: saved.spreading.clone(),
-            levels,
         }
     }
 
@@ -92,15 +84,6 @@ impl ChunkExtras {
         save.ground_items = self.ground_items.clone();
         save.furnaces = self.furnaces.clone();
         save.spreading = self.spreading.clone();
-        for (place, id, level) in &self.levels {
-            if save.block(*place) == Some(id.as_str())
-                && save.set_fluid_level(*place, Some(*level)).is_err()
-            {
-                // A level the save held is always valid; were it not, the
-                // place keeps no level rather than failing the save.
-                continue;
-            }
-        }
     }
 }
 
