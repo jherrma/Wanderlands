@@ -80,6 +80,9 @@ pub struct ShownWorld {
     /// The places changed since the fluids last looked, as (x, y, z), so
     /// that fluids move only where something changed.
     fluid_touched: BTreeSet<(i32, i32, i32)>,
+    /// The items lying in the square, each with its place and count: what
+    /// water swept away dropped. They are not drawn yet.
+    items: Vec<(IVec3, String, u32)>,
 }
 
 impl Default for ShownWorld {
@@ -96,6 +99,7 @@ impl Default for ShownWorld {
             touched: BTreeSet::new(),
             levels: HashMap::new(),
             fluid_touched: BTreeSet::new(),
+            items: Vec::new(),
         }
     }
 }
@@ -185,6 +189,11 @@ impl ShownWorld {
         };
         self.set(pos, kind, level);
         true
+    }
+
+    /// The items lying in the square, each with its place and count.
+    pub fn items(&self) -> &[(IVec3, String, u32)] {
+        &self.items
     }
 
     /// The fluid level of the block at a place, if it holds a fluid.
@@ -291,7 +300,7 @@ impl FallingWorld for ShownWorld {
     }
 }
 
-/// Lava flows in the shown square.
+/// Water and lava flow in the shown square.
 impl FluidWorld for ShownWorld {
     fn block_id(&self, pos: IVec3) -> Option<String> {
         ShownWorld::block_id(self, pos).map(str::to_owned)
@@ -318,6 +327,10 @@ impl FluidWorld for ShownWorld {
             .into_iter()
             .map(IVec3::from)
             .collect()
+    }
+
+    fn drop_item(&mut self, pos: IVec3, item: &str, count: u32) {
+        self.items.push((pos, item.to_owned(), count));
     }
 }
 

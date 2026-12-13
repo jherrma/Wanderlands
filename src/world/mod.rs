@@ -86,7 +86,7 @@ mod tests {
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use super::*;
-    use crate::blocks::breaking::LAVA_ID;
+    use crate::blocks::breaking::{LAVA_ID, WATER_ID};
     use crate::creatures::Creature;
     use crate::creatures::body::CreatureBody;
     use crate::falling::{FallingBlocks, FallingWorld};
@@ -389,6 +389,36 @@ mod tests {
         assert_eq!(shown(&app).block_id(beside), Some(LAVA_ID), "it spread");
         assert!(updates >= 30, "not before 30 ticks: {updates} updates");
         assert_eq!(shown(&app).fluid_level(beside), Some(2), "flowing lava");
+    }
+
+    #[test]
+    fn water_flows_in_the_shown_world_while_the_game_is_played() {
+        // specification/FLUIDS.md, How water spreads; game-mechanics/FLUIDS.md,
+        // Water: one block every 5 ticks, level 1 next to its still water.
+        let mut world = ShownWorld::default();
+        let source = IVec3::new(8, world.world.surface + 1, 8);
+        assert!(world.replace(source, Some(WATER_ID), Some(0)));
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            // One game tick per update, at the game's tick rate.
+            .insert_resource(TimeUpdateStrategy::ManualDuration(TICK))
+            .insert_resource(Time::<Fixed>::from_hz(TICKS_PER_SECOND))
+            .init_state::<AppState>()
+            .insert_resource(world)
+            .add_plugins(FluidsPlugin::<ShownWorld>::default());
+        app.update();
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::InGame);
+        let beside = source + IVec3::X;
+        let mut updates = 0;
+        while shown(&app).block_id(beside).is_none() && updates < 100 {
+            app.update();
+            updates += 1;
+        }
+        assert_eq!(shown(&app).block_id(beside), Some(WATER_ID), "it spread");
+        assert!(updates >= 5, "not before 5 ticks: {updates} updates");
+        assert_eq!(shown(&app).fluid_level(beside), Some(1), "flowing water");
     }
 
     #[test]
