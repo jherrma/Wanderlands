@@ -22,7 +22,7 @@ use crate::items::tools::Tool;
 use crate::modes::GameMode;
 
 /// The id of water (`game-mechanics/BLOCKS.md`, Ids).
-pub const WATER_ID: &str = "wanderlands:water";
+pub const WATER_ID: &str = "wanderlands:fluid_water";
 /// The id of lava (`game-mechanics/BLOCKS.md`, Ids).
 pub const LAVA_ID: &str = "wanderlands:fluid_lava";
 
@@ -176,6 +176,14 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn water_and_lava_carry_their_fluid_ids() {
+        // game-mechanics/BLOCKS.md, Ids: a fluid's id carries the prefix
+        // `fluid_` in its name part.
+        assert_eq!(WATER_ID, "wanderlands:fluid_water");
+        assert_eq!(LAVA_ID, "wanderlands:fluid_lava");
     }
 
     #[test]

@@ -24,6 +24,7 @@ use std::time::Duration;
 
 use bevy::math::IVec3;
 
+use crate::blocks::breaking::WATER_ID;
 use crate::blocks::tree_type::TreeType;
 use crate::items::tools::Tool;
 use crate::modes::GameMode;
@@ -42,7 +43,7 @@ const REPLACEABLE_IDS: [&str; 4] = [
     "wanderlands:air",
     "wanderlands:grass",
     "wanderlands:high_grass",
-    "wanderlands:water",
+    WATER_ID,
 ];
 
 /// How long a sapling takes to grow: at least `least_ticks`, plus up to
@@ -263,6 +264,13 @@ mod tests {
         for (tree, name) in expected {
             assert_eq!(Sapling { tree }.name(), name);
         }
+    }
+
+    #[test]
+    fn a_growing_tree_replaces_water_by_its_fluid_id() {
+        // game-mechanics/BLOCKS.md: water is replaceable (Blocks: properties)
+        // and its id is `wanderlands:fluid_water` (Ids).
+        assert!(is_replaceable_id("wanderlands:fluid_water"));
     }
 
     #[test]
