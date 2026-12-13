@@ -91,7 +91,7 @@ These are goals; the full list and every number are data in `game-mechanics/READ
 
 ### Containers
 
-- **Wood bucket and iron bucket.** origin: reference (a bucket for water). Each is crafted at the workbench (`RECIPES.md`). A bucket filled with water is an input of the dough recipe; that recipe does not use the bucket up, but leaves it empty (`RECIPES.md`). The wood bucket holds water only: it can never hold lava. The iron bucket can hold water or lava (`FLUIDS.md`). The player fills an empty bucket, wood or iron, with water by holding it and using the right mouse button while pointing at still water (`FLUIDS.md`, Buckets). How the iron bucket is filled with lava, and what a filled bucket is called, are open questions below.
+- **Wood bucket and iron bucket.** origin: reference (a bucket for water). Each is crafted at the workbench (`RECIPES.md`). A bucket filled with water is an input of the dough recipe; that recipe does not use the bucket up, but leaves it empty (`RECIPES.md`). The wood bucket holds water only: it can never hold lava. The iron bucket can hold water or lava (`FLUIDS.md`). The player fills an empty bucket, wood or iron, with water by holding it and using the right mouse button while pointing at still water (`FLUIDS.md`, Buckets). Filling uses up that still water, and the bucket becomes a water bucket. A bucket cannot be filled from flowing water. The iron bucket is filled with lava the same way, by pointing at still lava, and becomes a lava bucket. The wood bucket cannot take lava: if the player uses it on still lava, the wood bucket is consumed. The player empties a filled bucket by using the right mouse button again, which places its fluid in the block the player points at within reach, and the bucket becomes empty again. Filled buckets are items the player can hold: the empty bucket, the water bucket and the lava bucket. The wooden bucket has no lava form: the empty wooden bucket and the wooden water bucket are its two forms.
 
 ### Food
 
@@ -157,10 +157,6 @@ Armour is in `proposals/ARMOUR.md`. Station cooking, cooked dishes, crops beyond
 
 ## Open questions
 
-- Can a bucket also be filled from flowing water, or only from still water?
-- Does filling a bucket with water remove the still water it was filled from?
-- How is the iron bucket filled with lava, and what is a filled bucket called? Can water or lava be poured out of a bucket (`FLUIDS.md`)?
-- Do the wood bucket and the iron bucket differ in anything other than their material, their look and that only the iron bucket holds lava?
 - Can the player do anything with picked-up arrows in the MVP, which has no bow?
 - Can the player throw a snowball, and does it do anything when it hits?
 - Do items of the same kind and the same state lying on the ground near each other join into one stack, or does each stay separate? Joining in the inventory is decided above; joining on the ground is not.
