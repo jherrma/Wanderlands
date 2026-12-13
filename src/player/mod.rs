@@ -6,6 +6,7 @@ pub mod cursor;
 pub mod ground;
 pub mod health;
 pub mod hitting;
+pub mod hunger;
 pub mod input;
 pub mod movement;
 pub mod placing;
@@ -26,7 +27,7 @@ use crate::tick::TICKS_PER_SECOND;
 use breaking::{BlockBroken, BreakProgress, InHand};
 use cursor::{hold_cursor, hold_cursor_again, release_cursor};
 use ground::{BlockEditor, Ground};
-use input::move_input;
+use input::{ForwardPresses, move_input};
 use movement::{Body, tick};
 use view::{MouseCounts, PointerHeld, PreviousFeet, camera_transform, look_around, place_camera};
 
@@ -114,6 +115,12 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
             )
             .add_systems(
                 Update,
+                note_forward_presses
+                    .run_if(playing)
+                    .run_if(in_state(AppState::InGame)),
+            )
+            .add_systems(
+                Update,
                 (
                     pointing::update_pointed::<G>,
                     hitting::hit_pointed.run_if(playing),
@@ -170,18 +177,42 @@ fn spawn_player<G: Ground>(mut commands: Commands, shown: Res<G>, enter_at: Opti
         Camera3d::default(),
         body,
         health::PlayerHealth::default(),
+        hunger::PlayerHunger::default(),
+        ForwardPresses::default(),
         PreviousFeet(body.feet),
         camera_transform(&body, body.feet, 0.0),
     ));
 }
 
+/// Counts the presses of W as the frames report them, so that a tick sees
+/// every press, even one let go again before the tick.
+fn note_forward_presses(keys: Res<ButtonInput<KeyCode>>, mut players: Query<&mut ForwardPresses>) {
+    for mut presses in &mut players {
+        presses.see_frame(
+            keys.just_pressed(KeyCode::KeyW),
+            keys.pressed(KeyCode::KeyW),
+        );
+    }
+}
+
 fn move_player<G: Ground>(
     keys: Res<ButtonInput<KeyCode>>,
     shown: Res<G>,
-    mut players: Query<(&mut Body, &mut PreviousFeet)>,
+    mode: Res<GameMode>,
+    mut players: Query<(
+        &mut Body,
+        &mut PreviousFeet,
+        &mut ForwardPresses,
+        Option<&hunger::PlayerHunger>,
+    )>,
 ) {
-    let input = move_input(&keys);
-    for (mut body, mut previous) in &mut players {
+    let keys_held = move_input(&keys);
+    for (mut body, mut previous, mut presses, hunger) in &mut players {
+        let input = movement::MoveInput {
+            start_running: presses.double_pressed(),
+            too_hungry_to_run: hunger.is_some_and(|hunger| hunger.too_low_to_run(*mode)),
+            ..keys_held
+        };
         previous.0 = body.feet;
         tick(&mut body, input, |pos| shown.collision(pos));
     }
@@ -840,6 +871,130 @@ mod tests {
             (before.x, before.z),
             "W held behind the menu did not walk"
         );
+    }
+
+    fn keys(app: &mut App) -> Mut<'_, ButtonInput<KeyCode>> {
+        app.world_mut().resource_mut::<ButtonInput<KeyCode>>()
+    }
+
+    /// One update with `key` newly pressed, as the input plugin of the game
+    /// would report it for that frame.
+    fn press_for_a_frame(app: &mut App, key: KeyCode) {
+        keys(app).press(key);
+        app.update();
+        keys(app).clear();
+    }
+
+    /// W pressed, let go, and pressed again `updates` updates later, then
+    /// held for a while; the distance the player covers per second of game
+    /// time while W is held after that.
+    fn speed_after_two_presses_of_w(app: &mut App, updates: u32) -> f32 {
+        // Let the player settle on the floor first.
+        for _ in 0..10 {
+            app.update();
+        }
+        press_for_a_frame(app, KeyCode::KeyW);
+        keys(app).release(KeyCode::KeyW);
+        for _ in 0..updates {
+            app.update();
+        }
+        press_for_a_frame(app, KeyCode::KeyW);
+        for _ in 0..5 {
+            app.update();
+        }
+        let from = player_body(app).feet;
+        let measured: u32 = 20;
+        for _ in 0..measured {
+            app.update();
+        }
+        let to = player_body(app).feet;
+        (to - from).length() / (UPDATE_STEP.as_secs_f32() * measured as f32)
+    }
+
+    fn set_hunger(app: &mut App, points: u32) {
+        let mut hungers = app.world_mut().query::<&mut hunger::PlayerHunger>();
+        let mut found = 0;
+        for mut hunger in hungers.iter_mut(app.world_mut()) {
+            hunger.points = points;
+            found += 1;
+        }
+        assert_eq!(found, 1, "the player has a hunger bar");
+    }
+
+    /// Running speed (game-mechanics/PLAYER.md, Player: movement).
+    const RUN_SPEC: f32 = 5.612;
+    /// Walking speed (game-mechanics/PLAYER.md, Player: movement).
+    const WALK_SPEC: f32 = 4.317;
+
+    fn assert_speed(speed: f32, expected: f32, what: &str) {
+        assert!(
+            (speed - expected).abs() < 0.01,
+            "{what}: {speed} blocks per second, expected {expected}"
+        );
+    }
+
+    #[test]
+    fn w_pressed_twice_quickly_makes_the_player_run() {
+        // One update between the presses: 75 ms, within the window of 7
+        // ticks (game-mechanics/CONTROLLER.md).
+        let mut app = app_in_the_world();
+        let speed = speed_after_two_presses_of_w(&mut app, 1);
+        assert_speed(speed, RUN_SPEC, "pressed twice quickly");
+    }
+
+    #[test]
+    fn w_pressed_twice_slowly_walks() {
+        // Ten updates between the presses: 750 ms, beyond the window of 7
+        // ticks (game-mechanics/CONTROLLER.md).
+        let mut app = app_in_the_world();
+        let speed = speed_after_two_presses_of_w(&mut app, 10);
+        assert_speed(speed, WALK_SPEC, "pressed twice slowly");
+    }
+
+    #[test]
+    fn with_the_hunger_bar_at_6_the_player_cannot_run() {
+        // game-mechanics/FOOD.md: no running at 6 or below.
+        let mut app = app_in_the_world();
+        set_hunger(&mut app, 6);
+        let speed = speed_after_two_presses_of_w(&mut app, 1);
+        assert_speed(speed, WALK_SPEC, "too hungry to run");
+    }
+
+    #[test]
+    fn in_creative_an_empty_hunger_bar_does_not_stop_running() {
+        // specification/GAME-MODES.md: no hunger in creative mode.
+        let mut app = app_in_the_world();
+        app.insert_resource(GameMode::Creative);
+        set_hunger(&mut app, 0);
+        let speed = speed_after_two_presses_of_w(&mut app, 1);
+        assert_speed(speed, RUN_SPEC, "creative");
+    }
+
+    /// How high the camera sits above the player's feet.
+    fn camera_above_feet(app: &mut App) -> f32 {
+        player_camera(app).translation.y - player_body(app).feet.y
+    }
+
+    #[test]
+    fn holding_control_lowers_the_camera_to_the_ducking_eye_height() {
+        // game-mechanics/PLAYER.md, Player: movement: eyes 1.62 blocks above
+        // the feet standing, 1.27 ducking.
+        let mut app = app_in_the_world();
+        for _ in 0..10 {
+            app.update();
+        }
+        keys(&mut app).press(KeyCode::ControlLeft);
+        for _ in 0..5 {
+            app.update();
+        }
+        let ducking = camera_above_feet(&mut app);
+        assert!((ducking - 1.27).abs() < 1.0e-4, "ducking: {ducking}");
+        keys(&mut app).release(KeyCode::ControlLeft);
+        for _ in 0..5 {
+            app.update();
+        }
+        let standing = camera_above_feet(&mut app);
+        assert!((standing - 1.62).abs() < 1.0e-4, "standing: {standing}");
     }
 
     /// Lifts the player `height` blocks into the air.

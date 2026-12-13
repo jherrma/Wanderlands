@@ -345,6 +345,7 @@ impl OpeningWorld {
                 vertical_speed: 0.0,
                 yaw: place.yaw,
                 pitch: place.pitch,
+                ..Body::at(place.feet, place.yaw)
             }));
         }
         world.insert_resource(self.open);
@@ -962,6 +963,7 @@ mod tests {
             vertical_speed: 0.0,
             yaw: 1.25,
             pitch: -0.5,
+            ..Body::at(Vec3::ZERO, 0.0)
         };
         {
             let mut bodies = app.world_mut().query::<&mut Body>();

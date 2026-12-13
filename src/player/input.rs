@@ -4,8 +4,56 @@ use bevy::prelude::*;
 
 use super::movement::MoveInput;
 
-/// The keys of `input` on the keyboard: W, A, S and D, either shift key, and
-/// space (`specification/CONTROLS.md`, Movement).
+/// The time window for pressing W twice quickly to run, in ticks
+/// (`game-mechanics/CONTROLLER.md`).
+pub const DOUBLE_PRESS_TICKS: u32 = 7;
+
+/// The presses of W, counted as they come between ticks, and how many ticks
+/// ago the last one was, to tell at each tick whether W was pressed twice
+/// quickly (`specification/CONTROLS.md`, Movement).
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ForwardPresses {
+    /// Presses since the last tick.
+    pending: u32,
+    /// Ticks since the tick of the last press; `None` before the first.
+    since_last: Option<u32>,
+    /// Whether W was held at the end of the last frame seen.
+    held: bool,
+}
+
+impl ForwardPresses {
+    /// Notes one frame of the keyboard: whether W went down during it
+    /// (`went_down`) and whether it is held at its end (`held`). A key that
+    /// was already held does not count again, even if it is still reported
+    /// as gone down; a key that went down and came up within the frame does.
+    pub fn see_frame(&mut self, went_down: bool, held: bool) {
+        if went_down && !self.held {
+            self.press();
+        }
+        self.held = held;
+    }
+
+    /// Notes a press of W.
+    pub fn press(&mut self) {
+        self.pending = self.pending.saturating_add(1);
+    }
+
+    /// Advances by one tick: whether a press since the last tick came within
+    /// the window of the press before it.
+    pub fn double_pressed(&mut self) -> bool {
+        let since_last = self.since_last.map(|ticks| ticks.saturating_add(1));
+        let pending = std::mem::take(&mut self.pending);
+        if pending == 0 {
+            self.since_last = since_last;
+            return false;
+        }
+        self.since_last = Some(0);
+        pending >= 2 || since_last.is_some_and(|ticks| ticks <= DOUBLE_PRESS_TICKS)
+    }
+}
+
+/// The keys of `input` on the keyboard: W, A, S and D, either shift key,
+/// space and either control key (`specification/CONTROLS.md`, Movement).
 pub fn move_input(keys: &ButtonInput<KeyCode>) -> MoveInput {
     MoveInput {
         forward: keys.pressed(KeyCode::KeyW),
@@ -14,6 +62,9 @@ pub fn move_input(keys: &ButtonInput<KeyCode>) -> MoveInput {
         right: keys.pressed(KeyCode::KeyD),
         keep_footing: keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]),
         jump: keys.pressed(KeyCode::Space),
+        duck: keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]),
+        start_running: false,
+        too_hungry_to_run: false,
     }
 }
 
@@ -31,6 +82,9 @@ mod tests {
         right: false,
         keep_footing: false,
         jump: false,
+        duck: false,
+        start_running: false,
+        too_hungry_to_run: false,
     };
     const S: MoveInput = MoveInput {
         forward: false,
@@ -39,6 +93,9 @@ mod tests {
         right: false,
         keep_footing: false,
         jump: false,
+        duck: false,
+        start_running: false,
+        too_hungry_to_run: false,
     };
     const A: MoveInput = MoveInput {
         forward: false,
@@ -47,6 +104,9 @@ mod tests {
         right: false,
         keep_footing: false,
         jump: false,
+        duck: false,
+        start_running: false,
+        too_hungry_to_run: false,
     };
     const D: MoveInput = MoveInput {
         forward: false,
@@ -55,6 +115,9 @@ mod tests {
         right: true,
         keep_footing: false,
         jump: false,
+        duck: false,
+        start_running: false,
+        too_hungry_to_run: false,
     };
 
     #[test]
@@ -87,6 +150,81 @@ mod tests {
             !move_input(&ButtonInput::default()).keep_footing,
             "no shift key held"
         );
+    }
+
+    #[test]
+    fn either_control_key_ducks() {
+        for key in [KeyCode::ControlLeft, KeyCode::ControlRight] {
+            let mut keys = ButtonInput::<KeyCode>::default();
+            keys.press(key);
+            assert!(move_input(&keys).duck, "{key:?}");
+        }
+        assert!(
+            !move_input(&ButtonInput::default()).duck,
+            "no control key held"
+        );
+    }
+
+    /// Whether W pressed once, then again `ticks` ticks later, counts as
+    /// pressed twice quickly at the tick of the second press.
+    fn pressed_twice(ticks: u32) -> bool {
+        let mut presses = ForwardPresses::default();
+        presses.press();
+        assert!(!presses.double_pressed(), "the first press alone");
+        for _ in 1..ticks {
+            assert!(!presses.double_pressed(), "no press in between");
+        }
+        presses.press();
+        presses.double_pressed()
+    }
+
+    #[test]
+    fn w_pressed_once_is_not_pressed_twice() {
+        let mut presses = ForwardPresses::default();
+        presses.press();
+        for tick in 0..100 {
+            assert!(!presses.double_pressed(), "tick {tick}");
+        }
+    }
+
+    #[test]
+    fn w_pressed_again_within_7_ticks_is_pressed_twice_quickly() {
+        // game-mechanics/CONTROLLER.md: a window of 7 ticks.
+        for ticks in 1..=7 {
+            assert!(pressed_twice(ticks), "{ticks} ticks apart");
+        }
+    }
+
+    #[test]
+    fn w_pressed_again_after_more_than_7_ticks_is_not_pressed_twice_quickly() {
+        for ticks in [8, 9, 20] {
+            assert!(!pressed_twice(ticks), "{ticks} ticks apart");
+        }
+    }
+
+    #[test]
+    fn w_reported_as_gone_down_while_held_counts_once() {
+        let mut presses = ForwardPresses::default();
+        for _ in 0..3 {
+            presses.see_frame(true, true);
+        }
+        assert!(!presses.double_pressed(), "one press, held");
+    }
+
+    #[test]
+    fn w_tapped_within_one_frame_counts_as_a_press() {
+        let mut presses = ForwardPresses::default();
+        presses.see_frame(true, false);
+        presses.see_frame(true, false);
+        assert!(presses.double_pressed(), "two taps, each within a frame");
+    }
+
+    #[test]
+    fn two_presses_of_w_between_two_ticks_are_pressed_twice_quickly() {
+        let mut presses = ForwardPresses::default();
+        presses.press();
+        presses.press();
+        assert!(presses.double_pressed());
     }
 
     #[test]

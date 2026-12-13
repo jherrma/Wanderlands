@@ -11,7 +11,7 @@ use bevy::prelude::*;
 use super::{Ending, FallEnded, FallingWorld};
 use crate::modes::GameMode;
 use crate::player::health::PlayerHealth;
-use crate::player::movement::{Body, HEIGHT, WIDTH};
+use crate::player::movement::{Body, WIDTH};
 
 /// The landing hit for each place fallen, in health points: 1 heart
 /// (`game-mechanics/FALLING-BLOCKS.md`, Landing damage).
@@ -38,7 +38,7 @@ pub fn landing_damage(fallen: u32) -> u32 {
 pub fn inside(body: &Body, place: IVec3) -> bool {
     let half = WIDTH / 2.0;
     let low = body.feet - Vec3::new(half, 0.0, half);
-    let high = body.feet + Vec3::new(half, HEIGHT, half);
+    let high = body.feet + Vec3::new(half, body.height(), half);
     let block_low = place.as_vec3();
     let block_high = block_low + Vec3::ONE;
     low.cmplt(block_high).all() && high.cmpgt(block_low).all()

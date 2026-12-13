@@ -10,6 +10,14 @@
 //! player falls when nothing is below, a one-block rise is not stepped up, and
 //! holding shift keeps the player from walking off an edge (issue #37).
 //!
+//! Running and ducking (issues #39 and #38): W pressed twice quickly runs at
+//! the running speed, and control ducks: the player moves at the ducking
+//! speed, is as high as the ducking size of `game-mechanics/CREATURES.md` and
+//! sees from the ducking eye height. Running ends when W is let go, when the
+//! player ducks and when the hunger bar is too low to run
+//! (`specification/FOOD-AND-HUNGER.md`). A ducking player stands up again
+//! only where a standing body has room.
+//!
 //! Jumping and the shapes of blocks (issue #36): space jumps when the player
 //! stands on something, as high as the jump height of
 //! `game-mechanics/PLAYER.md` (Player: movement). A block stops the body where
@@ -48,8 +56,16 @@ pub const WIDTH: f32 = 0.6;
 pub const HEIGHT: f32 = 1.8;
 /// The height of the eyes above the feet while standing, in blocks.
 pub const EYE_HEIGHT: f32 = 1.62;
+/// The player's height while ducking, in blocks.
+pub const DUCK_HEIGHT: f32 = 1.5;
+/// The height of the eyes above the feet while ducking, in blocks.
+pub const DUCK_EYE_HEIGHT: f32 = 1.27;
 /// Walking speed, in blocks per second.
 pub const WALK_SPEED: f32 = 4.317;
+/// Running speed, in blocks per second.
+pub const RUN_SPEED: f32 = 5.612;
+/// Ducking speed, in blocks per second.
+pub const DUCK_SPEED: f32 = 1.295;
 /// How much the downward speed grows each tick, in blocks per tick.
 pub const GRAVITY: f32 = 0.08;
 /// The fastest fall, in blocks per tick (78.4 blocks per second).
@@ -59,6 +75,10 @@ pub const FASTEST_FALL: f32 = 3.92;
 const HALF_WIDTH: f32 = WIDTH / 2.0;
 /// Walking distance in one tick.
 const WALK_PER_TICK: f32 = WALK_SPEED / TICKS_PER_SECOND as f32;
+/// Running distance in one tick.
+const RUN_PER_TICK: f32 = RUN_SPEED / TICKS_PER_SECOND as f32;
+/// Ducking distance in one tick.
+const DUCK_PER_TICK: f32 = DUCK_SPEED / TICKS_PER_SECOND as f32;
 /// The jump height, in blocks (`game-mechanics/PLAYER.md`, Player: movement:
 /// about 1.25 blocks).
 pub const JUMP_HEIGHT: f32 = 1.25;
@@ -82,6 +102,13 @@ pub struct MoveInput {
     pub keep_footing: bool,
     /// Space: jump, if the player stands on something.
     pub jump: bool,
+    /// Control: duck.
+    pub duck: bool,
+    /// W was pressed twice quickly, the second time at this tick: start
+    /// running.
+    pub start_running: bool,
+    /// The hunger bar is too low to run.
+    pub too_hungry_to_run: bool,
 }
 
 /// The player's body.
@@ -97,6 +124,10 @@ pub struct Body {
     /// The view's tilt up or down, in radians; 0 looks level, a positive tilt
     /// looks up, and it stays between straight down and straight up.
     pub pitch: f32,
+    /// Whether the player ducks.
+    pub ducking: bool,
+    /// Whether the player runs.
+    pub running: bool,
 }
 
 impl Body {
@@ -108,6 +139,22 @@ impl Body {
             vertical_speed: 0.0,
             yaw,
             pitch: 0.0,
+            ducking: false,
+            running: false,
+        }
+    }
+
+    /// The height of the body: shorter while ducking.
+    pub fn height(&self) -> f32 {
+        if self.ducking { DUCK_HEIGHT } else { HEIGHT }
+    }
+
+    /// The height of the eyes above the feet: lower while ducking.
+    pub fn eye_height(&self) -> f32 {
+        if self.ducking {
+            DUCK_EYE_HEIGHT
+        } else {
+            EYE_HEIGHT
         }
     }
 }
@@ -125,15 +172,45 @@ impl Body {
 /// lifted onto them if there is room. A player on the ground who keeps their
 /// footing walks along each axis only as far as some block is still under
 /// them, so they stop at an edge and can still walk along it.
+///
+/// Before all that, the pose and the gait: control ducks, and letting go of
+/// it stands the player up again where there is room for a standing body.
+/// Running starts when W was pressed twice quickly and ends when W is let go,
+/// when the player ducks or when the player is too hungry to run.
 pub fn tick(body: &mut Body, input: MoveInput, collision: impl Fn(IVec3) -> Collision) {
     let solid = |pos: IVec3| collision(pos) != Collision::Passable;
-    if input.jump && stands_on_something(body.feet, &collision) {
+    if input.duck {
+        body.ducking = true;
+    } else if body.ducking && room_to_stand(body.feet, &collision) {
+        body.ducking = false;
+    }
+    if !input.forward || body.ducking || input.too_hungry_to_run {
+        body.running = false;
+    } else if input.start_running {
+        body.running = true;
+    }
+    let height = body.height();
+    if input.jump && stands_on_something(body.feet, height, &collision) {
         body.vertical_speed = JUMP_SPEED;
     }
     body.vertical_speed = (body.vertical_speed - GRAVITY).max(-FASTEST_FALL);
-    let walk = walk_step(body.yaw, input);
+    let speed = if body.ducking {
+        DUCK_PER_TICK
+    } else if body.running {
+        RUN_PER_TICK
+    } else {
+        WALK_PER_TICK
+    };
+    let walk = walk_step(body.yaw, input, speed);
     let downward = body.vertical_speed < 0.0;
-    let stopped = move_along(&mut body.feet, Axis::Y, body.vertical_speed, &collision).is_some();
+    let stopped = move_along(
+        &mut body.feet,
+        Axis::Y,
+        body.vertical_speed,
+        height,
+        &collision,
+    )
+    .is_some();
     if stopped {
         body.vertical_speed = 0.0;
     }
@@ -146,12 +223,12 @@ pub fn tick(body: &mut Body, input: MoveInput, collision: impl Fn(IVec3) -> Coll
             distance
         };
         let before = body.feet;
-        let stop = move_along(&mut body.feet, axis, distance, &collision);
+        let stop = move_along(&mut body.feet, axis, distance, height, &collision);
         if let Some(Stop {
             stairs_top: Some(top),
         }) = stop
             && on_ground
-            && let Some(lifted) = walk_up_stairs(before, top, axis, distance, &collision)
+            && let Some(lifted) = walk_up_stairs(before, top, axis, distance, height, &collision)
             && (lifted[axis.index()] - before[axis.index()]).abs()
                 > (body.feet[axis.index()] - before[axis.index()]).abs()
         {
@@ -169,6 +246,7 @@ fn walk_up_stairs(
     top: f32,
     axis: Axis,
     distance: f32,
+    height: f32,
     collision: impl Fn(IVec3) -> Collision,
 ) -> Option<Vec3> {
     let rise = top - feet.y;
@@ -176,18 +254,34 @@ fn walk_up_stairs(
         return None;
     }
     let mut lifted = feet;
-    if move_along(&mut lifted, Axis::Y, rise, &collision).is_some() {
+    if move_along(&mut lifted, Axis::Y, rise, height, &collision).is_some() {
         return None;
     }
     lifted.y = top;
-    move_along(&mut lifted, axis, distance, &collision);
+    move_along(&mut lifted, axis, distance, height, &collision);
     Some(lifted)
 }
 
-/// Whether the player's feet at `feet` rest on the collision of some block.
-fn stands_on_something(feet: Vec3, collision: impl Fn(IVec3) -> Collision) -> bool {
+/// Whether the player's feet at `feet`, in a body `height` blocks high, rest
+/// on the collision of some block.
+fn stands_on_something(feet: Vec3, height: f32, collision: impl Fn(IVec3) -> Collision) -> bool {
     let mut probe = feet;
-    move_along(&mut probe, Axis::Y, -CONTACT, collision).is_some()
+    move_along(&mut probe, Axis::Y, -CONTACT, height, collision).is_some()
+}
+
+/// Whether a ducking body with its feet at `feet` has room to stand up: no
+/// collision between the top of the ducking body and the top of a standing
+/// one.
+fn room_to_stand(feet: Vec3, collision: impl Fn(IVec3) -> Collision) -> bool {
+    let mut probe = feet;
+    move_along(
+        &mut probe,
+        Axis::Y,
+        HEIGHT - DUCK_HEIGHT,
+        DUCK_HEIGHT,
+        collision,
+    )
+    .is_none()
 }
 
 /// The part of a walk of `distance` along the horizontal `axis` after which a
@@ -289,17 +383,17 @@ const fn jump_speed(height: f32) -> f32 {
     0.0
 }
 
-/// The walk of one tick: walking speed in the direction of the keys, turned
-/// with the view. Two keys at once are no faster than one.
-fn walk_step(yaw: f32, input: MoveInput) -> Vec3 {
+/// The walk of one tick: `per_tick` blocks in the direction of the keys,
+/// turned with the view. Two keys at once are no faster than one.
+fn walk_step(yaw: f32, input: MoveInput, per_tick: f32) -> Vec3 {
     let ahead = f32::from(u8::from(input.forward)) - f32::from(u8::from(input.back));
     let aside = f32::from(u8::from(input.right)) - f32::from(u8::from(input.left));
     let length = (ahead * ahead + aside * aside).sqrt();
     if length == 0.0 {
         return Vec3::ZERO;
     }
-    let ahead = ahead / length * WALK_PER_TICK;
-    let aside = aside / length * WALK_PER_TICK;
+    let ahead = ahead / length * per_tick;
+    let aside = aside / length * per_tick;
     // Forward is (-sin, 0, -cos) of the yaw and right is (cos, 0, -sin).
     let (sin, cos) = ops::sin_cos(yaw);
     Vec3::new(-ahead * sin + aside * cos, 0.0, -ahead * cos - aside * sin)
@@ -347,12 +441,13 @@ fn box_height(shape: Collision) -> Option<f32> {
 }
 
 /// Moves `feet` by `distance` along `axis`, stopping at the first face of a
-/// block's collision that the player's box would enter. Returns what stopped
-/// the move, if anything did.
+/// block's collision that the player's box, `height` blocks high, would
+/// enter. Returns what stopped the move, if anything did.
 fn move_along(
     feet: &mut Vec3,
     axis: Axis,
     distance: f32,
+    height: f32,
     collision: impl Fn(IVec3) -> Collision,
 ) -> Option<Stop> {
     if distance == 0.0 {
@@ -361,11 +456,11 @@ fn move_along(
     // How far the box reaches from the feet, towards lower and higher
     // coordinates.
     let (below, above) = match axis {
-        Axis::Y => (0.0, HEIGHT),
+        Axis::Y => (0.0, height),
         Axis::X | Axis::Z => (HALF_WIDTH, HALF_WIDTH),
     };
     let low = *feet - Vec3::new(HALF_WIDTH, 0.0, HALF_WIDTH);
-    let high = *feet + Vec3::new(HALF_WIDTH, HEIGHT, HALF_WIDTH);
+    let high = *feet + Vec3::new(HALF_WIDTH, height, HALF_WIDTH);
     let a = axis.index();
     // The squares that may hold a collision in the way. Across the move: the
     // columns the box covers, leaving out squares it only touches, and one
@@ -476,6 +571,9 @@ mod tests {
             right,
             keep_footing: false,
             jump: false,
+            duck: false,
+            start_running: false,
+            too_hungry_to_run: false,
         }
     }
 
@@ -493,6 +591,9 @@ mod tests {
         right: false,
         keep_footing: false,
         jump: false,
+        duck: false,
+        start_running: false,
+        too_hungry_to_run: false,
     };
     const S: MoveInput = MoveInput {
         forward: false,
@@ -501,6 +602,9 @@ mod tests {
         right: false,
         keep_footing: false,
         jump: false,
+        duck: false,
+        start_running: false,
+        too_hungry_to_run: false,
     };
     const A: MoveInput = MoveInput {
         forward: false,
@@ -509,6 +613,9 @@ mod tests {
         right: false,
         keep_footing: false,
         jump: false,
+        duck: false,
+        start_running: false,
+        too_hungry_to_run: false,
     };
     const D: MoveInput = MoveInput {
         forward: false,
@@ -517,6 +624,9 @@ mod tests {
         right: true,
         keep_footing: false,
         jump: false,
+        duck: false,
+        start_running: false,
+        too_hungry_to_run: false,
     };
 
     /// Every solid block of `solid` fills its whole square.
@@ -1283,6 +1393,171 @@ mod tests {
             body.feet.x < 3.0,
             "the bed stops the player at its side, reached x {}",
             body.feet.x
+        );
+    }
+
+    // Running and ducking (issues #38 and #39). The speeds and eye heights
+    // are those of game-mechanics/PLAYER.md (Player: movement), the ducking
+    // height that of game-mechanics/CREATURES.md (Creatures: sizes).
+
+    const RUN_SPEC: f32 = 5.612;
+    const DUCK_SPEC: f32 = 1.295;
+
+    fn double_pressed(input: MoveInput) -> MoveInput {
+        MoveInput {
+            start_running: true,
+            ..input
+        }
+    }
+
+    fn ducking(input: MoveInput) -> MoveInput {
+        MoveInput {
+            duck: true,
+            ..input
+        }
+    }
+
+    fn too_hungry(input: MoveInput) -> MoveInput {
+        MoveInput {
+            too_hungry_to_run: true,
+            ..input
+        }
+    }
+
+    /// A body on flat ground that pressed W twice quickly at its first tick
+    /// and holds W on.
+    fn running_body() -> Body {
+        let mut body = Body::at(Vec3::new(0.5, GROUND, 0.5), 0.0);
+        tick(&mut body, double_pressed(W), full(ground));
+        body
+    }
+
+    /// How far `body` gets in one second with `input` held.
+    fn one_second_on(body: &mut Body, input: MoveInput) -> f32 {
+        let start = body.feet;
+        run(body, input, 20, ground);
+        (body.feet - start).length()
+    }
+
+    #[test]
+    fn w_pressed_twice_quickly_runs_at_running_speed() {
+        let mut body = running_body();
+        assert!(body.running, "running after the double press");
+        let covered = one_second_on(&mut body, W);
+        assert!(
+            (covered - RUN_SPEC).abs() < NEAR,
+            "ran {covered} blocks in a second, expected {RUN_SPEC}"
+        );
+    }
+
+    #[test]
+    fn running_ends_when_w_is_let_go() {
+        let mut body = running_body();
+        tick(&mut body, MoveInput::default(), full(ground));
+        assert!(!body.running, "W let go");
+        let covered = one_second_on(&mut body, W);
+        assert!(
+            (covered - WALK_SPEED).abs() < NEAR,
+            "W held again without a double press walks, covered {covered}"
+        );
+    }
+
+    #[test]
+    fn a_player_too_hungry_to_run_walks_after_a_double_press() {
+        let mut body = Body::at(Vec3::new(0.5, GROUND, 0.5), 0.0);
+        tick(&mut body, too_hungry(double_pressed(W)), full(ground));
+        assert!(!body.running);
+        let covered = one_second_on(&mut body, too_hungry(W));
+        assert!((covered - WALK_SPEED).abs() < NEAR, "covered {covered}");
+    }
+
+    #[test]
+    fn a_running_player_who_gets_too_hungry_stops_running() {
+        let mut body = running_body();
+        tick(&mut body, too_hungry(W), full(ground));
+        assert!(!body.running);
+    }
+
+    #[test]
+    fn control_moves_the_player_at_ducking_speed_in_every_direction() {
+        for input in [W, A, S, D] {
+            let mut body = Body::at(Vec3::new(0.5, GROUND, 0.5), 0.0);
+            let covered = one_second_on(&mut body, ducking(input));
+            assert!(
+                (covered - DUCK_SPEC).abs() < NEAR,
+                "{input:?} ducking covered {covered}, expected {DUCK_SPEC}"
+            );
+        }
+    }
+
+    #[test]
+    fn ducking_ends_running() {
+        let mut body = running_body();
+        tick(&mut body, ducking(W), full(ground));
+        assert!(!body.running, "ducking");
+        let covered = one_second_on(&mut body, ducking(W));
+        assert!((covered - DUCK_SPEC).abs() < NEAR, "covered {covered}");
+    }
+
+    #[test]
+    fn holding_control_lowers_the_eyes_and_letting_go_raises_them() {
+        let mut body = Body::at(Vec3::new(0.5, GROUND, 0.5), 0.0);
+        assert_eq!(body.eye_height(), 1.62, "standing");
+        tick(&mut body, ducking(MoveInput::default()), full(ground));
+        assert!(body.ducking);
+        assert_eq!(body.eye_height(), 1.27, "ducking");
+        tick(&mut body, MoveInput::default(), full(ground));
+        assert!(!body.ducking);
+        assert_eq!(body.eye_height(), 1.62, "standing again");
+    }
+
+    /// Facing +X.
+    const EAST: f32 = -FRAC_PI_2;
+
+    /// Ground with a floor 0.4 blocks high on it, and from x = 2 on a ceiling
+    /// whose bottom is 1.6 blocks above that floor: lower than a standing
+    /// player, higher than a ducking one.
+    fn low_tunnel(pos: IVec3) -> Collision {
+        if pos.y < GROUND as i32 || (pos.y == GROUND as i32 + 2 && pos.x >= 2) {
+            Collision::FULL
+        } else if pos.y == GROUND as i32 {
+            Collision::of_height(0.4)
+        } else {
+            Collision::Passable
+        }
+    }
+
+    fn walk_east_into_the_tunnel(input: MoveInput) -> Body {
+        let mut body = Body::at(Vec3::new(0.5, GROUND + 0.4, 0.5), EAST);
+        run_in(&mut body, input, 60, low_tunnel);
+        body
+    }
+
+    #[test]
+    fn a_ducking_player_fits_where_a_standing_player_does_not() {
+        let standing = walk_east_into_the_tunnel(W);
+        assert!(
+            (standing.feet.x - (2.0 - WIDTH / 2.0)).abs() < NEAR,
+            "a standing player stops at the ceiling, reached x {}",
+            standing.feet.x
+        );
+        let ducking = walk_east_into_the_tunnel(ducking(W));
+        assert!(
+            ducking.feet.x > 3.0,
+            "a ducking player walks in, reached x {}",
+            ducking.feet.x
+        );
+    }
+
+    #[test]
+    fn under_a_low_ceiling_letting_go_of_control_keeps_the_player_ducking() {
+        let mut body = walk_east_into_the_tunnel(ducking(W));
+        tick(&mut body, MoveInput::default(), low_tunnel);
+        assert!(body.ducking, "no room to stand up");
+        assert_eq!(body.eye_height(), 1.27);
+        assert!(
+            body.feet.y + body.height() <= GROUND + 2.0,
+            "the body stays under the ceiling"
         );
     }
 }

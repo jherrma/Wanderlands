@@ -21,7 +21,7 @@ use crate::app_state::AppState;
 use crate::creatures::body::{CreatureBody, CreatureBox};
 use crate::modes::GameMode;
 use crate::player::ground::Ground;
-use crate::player::movement::{Body, EYE_HEIGHT};
+use crate::player::movement::Body;
 
 /// Reach for breaking and placing blocks in survival mode, in blocks
 /// (`game-mechanics/PLAYER.md`, Reach).
@@ -200,7 +200,7 @@ pub fn entered_face(eye: Vec3, direction: Vec3, block: IVec3) -> Option<IVec3> {
 
 /// The player's eyes and the direction they look in.
 pub fn eye_and_view(body: &Body) -> (Vec3, Vec3) {
-    let eye = body.feet + Vec3::Y * EYE_HEIGHT;
+    let eye = body.feet + Vec3::Y * body.eye_height();
     let direction = Quat::from_euler(EulerRot::YXZ, body.yaw, body.pitch, 0.0) * Vec3::NEG_Z;
     (eye, direction)
 }
