@@ -13,25 +13,26 @@
 //! time, and only its own columns are written. So a chunk is the same
 //! whichever chunks were made before it, and in whatever order.
 //!
-//! The made world is not drawn and the player does not stand in it yet: the
-//! player still stands in the flat test world (`flat.rs`). Its blocks can be
-//! changed and a chunk can be put back as a save held it. While saving runs
-//! in the game, a changed chunk is kept when it is unloaded and put back when
-//! it is made again (`crate::save::ChunkStore`); without it, unloading a
-//! chunk forgets its changes.
+//! The made world is the world the player plays in (`played.rs`): it is
+//! drawn, the player stands in it and changes its blocks, and a chunk can be
+//! put back as a save held it. While saving runs in the game, a changed chunk
+//! is kept when it is unloaded and put back when it is made again
+//! (`crate::save::ChunkStore`); without it, unloading a chunk forgets its
+//! changes.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
 
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
+use crate::blocks::kinds::air::AIR_ID;
 use crate::blocks::state::{BlockStates, NO_STATES};
 use crate::player::movement::Body;
 use crate::save::ChunkStore;
-use crate::worldgen::{WorldSeed, generate};
+use crate::worldgen::{SEA_LEVEL, WorldSeed, generate, spawn_column};
 
-use super::block_world::{BlockWorld, LOWEST_LEVEL, OutsideWorld};
+use super::block_world::{BlockWorld, HIGHEST_LEVEL, LOWEST_LEVEL, OutsideWorld};
 use super::registry::{AIR, BlockRegistry, RegistryError};
 use super::simulation::DistanceSettings;
 
@@ -44,6 +45,23 @@ pub struct MadeWorld {
     made: HashSet<IVec2>,
     /// The made chunks whose blocks were changed since they were made.
     changed: HashSet<IVec2>,
+    /// The fluid level of each place that holds a fluid with a level.
+    levels: HashMap<IVec3, u8>,
+    /// The places changed since falling last looked, as (x, y, z), so that
+    /// falling blocks start only where something changed.
+    touched: BTreeSet<(i32, i32, i32)>,
+    /// The places changed since the fluids last looked, as (x, y, z).
+    fluid_touched: BTreeSet<(i32, i32, i32)>,
+    /// The items lying in the world, each with its place and count: what
+    /// water swept away dropped. They are not drawn or saved yet.
+    items: Vec<(IVec3, String, u32)>,
+    /// For each made chunk, a number that changes whenever a block its mesh
+    /// shows changes: its own blocks, or a neighbour's beside its edge.
+    stamps: HashMap<IVec2, u64>,
+    /// The next stamp to give.
+    next_stamp: u64,
+    /// For each made chunk, a level at or above its highest block.
+    tops: HashMap<IVec2, i32>,
 }
 
 impl MadeWorld {
@@ -55,7 +73,41 @@ impl MadeWorld {
             blocks: BlockWorld::new(),
             made: HashSet::new(),
             changed: HashSet::new(),
+            levels: HashMap::new(),
+            touched: BTreeSet::new(),
+            fluid_touched: BTreeSet::new(),
+            items: Vec::new(),
+            stamps: HashMap::new(),
+            next_stamp: 1,
+            tops: HashMap::new(),
         }
+    }
+
+    /// A new world of the given seed, with the chunks around the place its
+    /// player starts already made, so the player stands on ground from the
+    /// first moment.
+    pub fn new_world(seed: WorldSeed) -> Self {
+        let mut world = Self::new(seed);
+        let start = chunk_of_feet(world.start_feet());
+        for dz in -1..=1 {
+            for dx in -1..=1 {
+                world.make_chunk(start + IVec2::new(dx, dz));
+            }
+        }
+        world
+    }
+
+    /// Where a new player of this world first stands: on top of the land at
+    /// the start column world generation picks for the seed. It does not
+    /// need the chunk to be made.
+    pub fn start_feet(&self) -> Vec3 {
+        let (column, land) = spawn_column(self.seed);
+        let ground = land.surface.max(SEA_LEVEL);
+        Vec3::new(
+            column.x as f32 + 0.5,
+            (ground + 1) as f32,
+            column.y as f32 + 0.5,
+        )
     }
 
     /// The seed the chunks are made from.
@@ -107,13 +159,121 @@ impl MadeWorld {
         id: &str,
         states: &BlockStates,
     ) -> Result<(), SetBlockError> {
+        self.load_block(pos, id, states, None)?;
+        self.touched.insert(pos.into());
+        self.fluid_touched.insert(pos.into());
+        Ok(())
+    }
+
+    /// Puts a block a save held, with its states and its fluid level, at a
+    /// place of a made chunk. Unlike a change in play, it wakes neither
+    /// falling nor the fluids: the save held the world as it was.
+    pub fn load_block(
+        &mut self,
+        pos: IVec3,
+        id: &str,
+        states: &BlockStates,
+        level: Option<u8>,
+    ) -> Result<(), SetBlockError> {
         let chunk = BlockWorld::chunk_of(pos);
         if !self.made.contains(&chunk) {
             return Err(SetBlockError::NotMade(chunk));
         }
         put(&mut self.registry, &mut self.blocks, pos, id, states)?;
+        match level {
+            Some(level) => self.levels.insert(pos, level),
+            None => self.levels.remove(&pos),
+        };
+        if id != AIR_ID {
+            let top = self.tops.entry(chunk).or_insert(pos.y);
+            *top = (*top).max(pos.y);
+        }
         self.changed.insert(chunk);
+        self.restamp(chunk, Some(pos));
         Ok(())
+    }
+
+    /// The fluid level of the block at a place, if it holds a fluid with a
+    /// level; `None` also for still water that world generation made.
+    pub fn fluid_level(&self, pos: IVec3) -> Option<u8> {
+        self.levels.get(&pos).copied()
+    }
+
+    /// Whether a place lies in a made chunk and inside the world height.
+    pub fn holds(&self, pos: IVec3) -> bool {
+        self.made.contains(&BlockWorld::chunk_of(pos))
+            && (LOWEST_LEVEL..=HIGHEST_LEVEL).contains(&pos.y)
+    }
+
+    /// The stamp of a made chunk: it changes whenever a block the chunk's
+    /// mesh shows changes. 0 for a chunk that is not made.
+    pub fn chunk_stamp(&self, chunk: IVec2) -> u64 {
+        self.stamps.get(&chunk).copied().unwrap_or(0)
+    }
+
+    /// A level at or above the highest block of a made chunk.
+    pub fn chunk_top(&self, chunk: IVec2) -> i32 {
+        self.tops.get(&chunk).copied().unwrap_or(LOWEST_LEVEL)
+    }
+
+    /// Gives `chunk` a new stamp, and so do its made neighbours that touch
+    /// `pos` (every made neighbour when `pos` is `None`), whose meshes show
+    /// the faces beside it.
+    fn restamp(&mut self, chunk: IVec2, pos: Option<IVec3>) {
+        let mut chunks = vec![chunk];
+        for side in [IVec2::X, IVec2::NEG_X, IVec2::Y, IVec2::NEG_Y] {
+            let touches = pos.is_none_or(|pos| {
+                let beside = BlockWorld::chunk_of(pos + IVec3::new(side.x, 0, side.y));
+                beside != chunk
+            });
+            if touches {
+                chunks.push(chunk + side);
+            }
+        }
+        for chunk in chunks {
+            if self.made.contains(&chunk) {
+                self.stamps.insert(chunk, self.next_stamp);
+                self.next_stamp += 1;
+            }
+        }
+    }
+
+    /// Takes the places changed since falling last looked.
+    pub fn take_touched(&mut self) -> Vec<IVec3> {
+        std::mem::take(&mut self.touched)
+            .into_iter()
+            .map(IVec3::from)
+            .collect()
+    }
+
+    /// Whether a place changed since falling last looked.
+    pub fn has_touched(&self) -> bool {
+        !self.touched.is_empty()
+    }
+
+    /// Takes the places changed since the fluids last looked.
+    pub fn take_fluid_touched(&mut self) -> Vec<IVec3> {
+        std::mem::take(&mut self.fluid_touched)
+            .into_iter()
+            .map(IVec3::from)
+            .collect()
+    }
+
+    /// The places that hold a fluid with a level.
+    pub fn fluid_places(&self) -> Vec<IVec3> {
+        let mut places: Vec<IVec3> = self.levels.keys().copied().collect();
+        places.sort_by_key(|pos| (pos.y, pos.z, pos.x));
+        places
+    }
+
+    /// Puts an item down at a place.
+    pub fn drop_item(&mut self, pos: IVec3, item: &str, count: u32) {
+        self.items.push((pos, item.to_owned(), count));
+    }
+
+    /// The items lying in the world, each with its place and count.
+    pub fn items(&self) -> &[(IVec3, String, u32)] {
+        &self.items
     }
 
     /// Makes one chunk from the seed if it is not made yet.
@@ -132,6 +292,14 @@ impl MadeWorld {
             self.blocks.remove_chunk(chunk);
             self.made.remove(&chunk);
             self.changed.remove(&chunk);
+            self.stamps.remove(&chunk);
+            self.tops.remove(&chunk);
+            let inside = |pos: &IVec3| BlockWorld::chunk_of(*pos) == chunk;
+            self.levels.retain(|pos, _| !inside(pos));
+            self.touched.retain(|&pos| !inside(&IVec3::from(pos)));
+            self.fluid_touched.retain(|&pos| !inside(&IVec3::from(pos)));
+            self.items.retain(|(pos, _, _)| !inside(pos));
+            self.restamp(chunk, None);
         }
         let mut missing: Vec<IVec2> = wanted.difference(&self.made).copied().collect();
         // The order does not change any chunk; a fixed one keeps the work the
@@ -150,10 +318,12 @@ impl MadeWorld {
         };
         let registry = &mut self.registry;
         let blocks = &mut self.blocks;
+        let mut top = LOWEST_LEVEL;
         generate(self.seed, &columns, LOWEST_LEVEL, |pos, id| {
             if BlockWorld::chunk_of(pos) != chunk {
                 return;
             }
+            top = top.max(pos.y);
             // World generation names no states yet: each block it makes is
             // put in with none, the same way a placed or loaded block is.
             if let Err(error) = put(registry, blocks, pos, id, &NO_STATES) {
@@ -161,6 +331,8 @@ impl MadeWorld {
             }
         });
         self.made.insert(chunk);
+        self.tops.insert(chunk, top);
+        self.restamp(chunk, None);
     }
 }
 
@@ -235,7 +407,9 @@ pub struct ChunkStreamingPlugin;
 impl Plugin for ChunkStreamingPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<DistanceSettings>()
-            .add_systems(OnEnter(AppState::InGame), start_made_world)
+            // Before play starts, so that the world is there when the
+            // player is put into it.
+            .add_systems(OnExit(AppState::MainMenu), start_made_world)
             .add_systems(
                 Update,
                 follow_players
@@ -246,15 +420,18 @@ impl Plugin for ChunkStreamingPlugin {
     }
 }
 
-/// Starts the made world when the player enters. A world that is already
-/// there, with a seed chosen before, is kept; otherwise the world gets a
-/// random seed (`specification/WORLD.md`, Seeds and generation).
+/// Starts the made world as the player leaves the menu for play. A world
+/// that is already there, opened from its save or with a seed chosen
+/// before, is kept; otherwise this is a new world: it gets a random seed
+/// (`specification/WORLD.md`, Seeds and generation), which the world keeps
+/// and its save stores, and the chunks where its player starts are made
+/// from that seed.
 fn start_made_world(mut commands: Commands, existing: Option<Res<MadeWorld>>) {
     if existing.is_some() {
         return;
     }
     match WorldSeed::random() {
-        Ok(seed) => commands.insert_resource(MadeWorld::new(seed)),
+        Ok(seed) => commands.insert_resource(MadeWorld::new_world(seed)),
         Err(error) => error!("no world is made: {error}"),
     }
 }
@@ -273,6 +450,11 @@ fn follow_players(
     mut world: ResMut<MadeWorld>,
     store: Option<ResMut<ChunkStore>>,
 ) {
+    // A world with no player in it yet keeps the chunks it has: those of a
+    // new world's start are made before its player is put in.
+    if players.is_empty() {
+        return;
+    }
     let wanted: HashSet<IVec2> = players
         .iter()
         .flat_map(|body| chunks_around(chunk_of_feet(body.feet), *settings))
@@ -547,6 +729,123 @@ mod tests {
         app.world_mut().resource_mut::<DistanceSettings>().view = ChunkDistance::Chunks81;
         app.update();
         assert_eq!(made(&app).len(), 81);
+    }
+
+    /// Whether the made world was there when play started.
+    #[derive(Resource, Default)]
+    struct SeenOnEntering(Option<bool>);
+
+    fn note_world_on_entering(world: Option<Res<MadeWorld>>, mut seen: ResMut<SeenOnEntering>) {
+        seen.0 = Some(world.is_some());
+    }
+
+    // Issue #491, acceptance: creating a new world picks a seed and keeps
+    // it with the world, and the world is there, made from that seed, as
+    // soon as play starts, so the player is put into it.
+    #[test]
+    fn a_new_world_with_its_seed_is_there_when_play_starts() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_state::<AppState>()
+            .init_resource::<SeenOnEntering>()
+            .add_plugins(ChunkStreamingPlugin)
+            .add_systems(OnEnter(AppState::InGame), note_world_on_entering);
+        app.update();
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::InGame);
+        app.update();
+        assert_eq!(
+            app.world().resource::<SeenOnEntering>().0,
+            Some(true),
+            "the made world is there when play starts"
+        );
+        let world = app.world().get_resource::<MadeWorld>();
+        assert!(
+            world.is_some_and(|world| world
+                .made_chunks()
+                .contains(&chunk_of_feet(world.start_feet()))),
+            "the chunk where the player starts is made"
+        );
+    }
+
+    // Issue #491: a new world's start is made from its seed, the same way
+    // streaming makes every chunk: the chunks there hold the same blocks as
+    // chunks made by following a player.
+    #[test]
+    fn a_new_world_starts_with_the_chunks_streaming_makes() {
+        let new = MadeWorld::new_world(seed());
+        let start = chunk_of_feet(new.start_feet());
+        let followed = {
+            let mut world = MadeWorld::new(seed());
+            world.follow(&HashSet::from([start]));
+            world
+        };
+        assert!(chunk_blocks(&new, start) == chunk_blocks(&followed, start));
+    }
+
+    // Issue #491: the place a new world's player starts is on top of the
+    // generated land, with air at the feet.
+    #[test]
+    fn a_new_worlds_player_starts_on_top_of_the_land() {
+        for value in [0, 9, u64::MAX] {
+            let world = MadeWorld::new_world(WorldSeed::chosen(value));
+            let feet = world.start_feet().floor().as_ivec3();
+            assert!(
+                world.block_id(feet - IVec3::Y).is_some(),
+                "seed {value}: ground"
+            );
+            assert_eq!(world.block_id(feet), None, "seed {value}: air at the feet");
+            assert_eq!(
+                world.block_id(feet + IVec3::Y),
+                None,
+                "seed {value}: air at the head"
+            );
+        }
+    }
+
+    // A change at the edge of a chunk is drawn again in the neighbour that
+    // shows the faces beside it; a change inside the chunk only in the
+    // chunk.
+    #[test]
+    fn a_change_restamps_its_chunk_and_the_neighbour_it_touches() {
+        let mut world = walked(&[IVec2::ZERO], DistanceSettings::default());
+        let stamps = |world: &MadeWorld| {
+            [IVec2::ZERO, IVec2::NEG_X, IVec2::X].map(|chunk| world.chunk_stamp(chunk))
+        };
+        let before = stamps(&world);
+        assert_eq!(
+            world.set_block(IVec3::new(7, 200, 7), "wanderlands:stone"),
+            Ok(())
+        );
+        let inside = stamps(&world);
+        assert_ne!(inside[0], before[0], "the chunk is drawn again");
+        assert_eq!(inside[1..], before[1..], "its neighbours are not");
+        assert_eq!(
+            world.set_block(IVec3::new(0, 200, 7), "wanderlands:stone"),
+            Ok(())
+        );
+        let edge = stamps(&world);
+        assert_ne!(edge[0], inside[0]);
+        assert_ne!(edge[1], inside[1], "the neighbour at -X is drawn again");
+        assert_eq!(edge[2], inside[2], "the one at +X is not");
+    }
+
+    // A block a save puts back does not wake falling or the fluids; a block
+    // changed in play does.
+    #[test]
+    fn only_changes_in_play_wake_falling_and_the_fluids() {
+        let mut world = walked(&[IVec2::ZERO], DistanceSettings::default());
+        let pos = IVec3::new(3, 200, 3);
+        assert_eq!(
+            world.load_block(pos, "wanderlands:sand", &NO_STATES, None),
+            Ok(())
+        );
+        assert!(world.take_touched().is_empty());
+        assert!(world.take_fluid_touched().is_empty());
+        assert_eq!(world.set_block(pos + IVec3::Y, "wanderlands:sand"), Ok(()));
+        assert_eq!(world.take_touched(), vec![pos + IVec3::Y]);
+        assert_eq!(world.take_fluid_touched(), vec![pos + IVec3::Y]);
     }
 
     #[test]

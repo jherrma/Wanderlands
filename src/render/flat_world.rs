@@ -2,7 +2,7 @@
 //! (`specification/BLOCKS.md`, Rules for every block: breaking and placing
 //! change the world for the player at once).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::marker::PhantomData;
 
 use bevy::{
@@ -57,7 +57,31 @@ pub trait DrawnWorld: Resource {
     fn fluid_level(&self, _pos: IVec3) -> Option<u8> {
         None
     }
+    /// The chunks that are drawn, each by its (x, z) in chunks. By default
+    /// the chunks that cover the square of [`DrawnWorld::width`].
+    fn drawn_chunks(&self) -> Vec<IVec2> {
+        let side = (self.width().max(0) + CHUNK_SIDE - 1) / CHUNK_SIDE;
+        (0..side)
+            .flat_map(|z| (0..side).map(move |x| IVec2::new(x, z)))
+            .collect()
+    }
+    /// A number that changes whenever a block the mesh of `chunk` shows
+    /// changes, so that only changed chunks are drawn again. By default it
+    /// never changes, and a chunk is drawn only when it first comes into
+    /// view and whenever the world is drawn anew.
+    fn chunk_stamp(&self, _chunk: IVec2) -> u64 {
+        0
+    }
+    /// A level at or above the highest block of `chunk`. By default the
+    /// highest level of the whole world.
+    fn chunk_highest(&self, _chunk: IVec2) -> i32 {
+        self.highest_level()
+    }
 }
+
+/// The side of a chunk in blocks (`game-mechanics/WORLD.md`, Chunks): the
+/// world is drawn one chunk at a time.
+const CHUNK_SIDE: i32 = 16;
 
 /// Draws the world `W` while the game is in one state: when the state is
 /// entered, and again whenever the world's blocks change. The world area adds
@@ -91,11 +115,16 @@ impl<W: DrawnWorld> Plugin for FlatWorldPlugin<W> {
             state: self.state,
             world: PhantomData,
         })
-        .add_systems(OnEnter(self.state), draw_flat_world::<W>)
+        .insert_resource(DrawnChunks::<W> {
+            chunks: HashMap::new(),
+            world: PhantomData,
+        })
+        .add_systems(OnEnter(self.state), draw_world_anew::<W>)
         .add_systems(
             PostUpdate,
             draw_flat_world::<W>
                 .run_if(in_state(self.state))
+                .run_if(resource_exists::<W>)
                 .run_if(resource_changed::<W>),
         );
     }
@@ -111,6 +140,14 @@ struct DrawnIn<W: Resource> {
 /// A mesh of the drawn world `W`.
 #[derive(Component)]
 struct WorldMesh<W: Resource>(PhantomData<fn() -> W>);
+
+/// The chunks of the world `W` that are drawn, each with the stamp it was
+/// drawn at and its meshes.
+#[derive(Resource)]
+struct DrawnChunks<W: Resource> {
+    chunks: HashMap<IVec2, (u64, Vec<Entity>)>,
+    world: PhantomData<fn() -> W>,
+}
 
 /// The tint of still water, which has no texture of its own yet.
 /// Placeholder art: no spec or asset sets the look of water.
@@ -205,33 +242,82 @@ pub(super) struct DrawStores<'w> {
     pub(super) images: ResMut<'w, Assets<Image>>,
 }
 
+/// Draws every chunk of the world `W` anew, as the state it is drawn in is
+/// entered: the meshes of an earlier stay are gone.
+fn draw_world_anew<W: DrawnWorld>(
+    commands: Commands,
+    stores: DrawStores,
+    mut drawn: ResMut<DrawnChunks<W>>,
+    shown: Option<Res<W>>,
+    drawn_in: Res<DrawnIn<W>>,
+    lookup: Res<AssetLookup>,
+) {
+    drawn.chunks.clear();
+    if let Some(shown) = shown {
+        draw_flat_world(commands, stores, drawn, shown, drawn_in, lookup);
+    }
+}
+
+/// Draws the chunks of the world `W` that are new or whose stamp changed,
+/// and takes away the meshes of the chunks that are no longer drawn.
 fn draw_flat_world<W: DrawnWorld>(
     mut commands: Commands,
     mut stores: DrawStores,
-    drawn: Query<Entity, With<WorldMesh<W>>>,
+    mut drawn: ResMut<DrawnChunks<W>>,
     shown: Res<W>,
     drawn_in: Res<DrawnIn<W>>,
     lookup: Res<AssetLookup>,
 ) {
-    for old in &drawn {
-        commands.entity(old).despawn();
-    }
-    for (look, mesh) in block_meshes(&*shown) {
-        let material = block_material(&look, |name| stores.images.add(lookup.texture(name)));
-        match mesh {
-            Ok(mesh) => {
-                commands.spawn((
-                    WorldMesh::<W>(PhantomData),
-                    DespawnOnExit(drawn_in.state),
-                    Mesh3d(stores.meshes.add(mesh)),
-                    MeshMaterial3d(stores.materials.add(material)),
-                ));
+    let wanted = shown.drawn_chunks();
+    let gone: Vec<IVec2> = drawn
+        .chunks
+        .keys()
+        .filter(|chunk| !wanted.contains(chunk))
+        .copied()
+        .collect();
+    for chunk in gone {
+        if let Some((_, meshes)) = drawn.chunks.remove(&chunk) {
+            for mesh in meshes {
+                commands.entity(mesh).try_despawn();
             }
-            Err(error) => error!(
-                "the mesh of {} in the drawn world could not be built: {error}",
-                look.id
-            ),
         }
+    }
+    for chunk in wanted {
+        let stamp = shown.chunk_stamp(chunk);
+        if drawn
+            .chunks
+            .get(&chunk)
+            .is_some_and(|(drawn_at, _)| *drawn_at == stamp)
+        {
+            continue;
+        }
+        if let Some((_, meshes)) = drawn.chunks.remove(&chunk) {
+            for mesh in meshes {
+                commands.entity(mesh).try_despawn();
+            }
+        }
+        let mut meshes = Vec::new();
+        for (look, faces) in chunk_faces(&*shown, chunk) {
+            let material = block_material(&look, |name| stores.images.add(lookup.texture(name)));
+            match faces.mesh() {
+                Ok(mesh) => {
+                    let entity = commands
+                        .spawn((
+                            WorldMesh::<W>(PhantomData),
+                            DespawnOnExit(drawn_in.state),
+                            Mesh3d(stores.meshes.add(mesh)),
+                            MeshMaterial3d(stores.materials.add(material)),
+                        ))
+                        .id();
+                    meshes.push(entity);
+                }
+                Err(error) => error!(
+                    "the mesh of {} in the drawn world could not be built: {error}",
+                    look.id
+                ),
+            }
+        }
+        drawn.chunks.insert(chunk, (stamp, meshes));
     }
 }
 
@@ -393,23 +479,39 @@ pub(super) fn hidden(shown: &impl DrawnWorld, pos: IVec3, beside: IVec3) -> bool
         && (!shown.see_through(beside) || shown.block_id(beside) == shown.block_id(pos))
 }
 
-/// One mesh per look of the shown square, with a face only where a block
+/// The faces of the shown square, by look, with a face only where a block
 /// borders air, the edge of the square or a block it can be seen through.
-fn block_meshes(shown: &impl DrawnWorld) -> Vec<(Look, Result<Mesh, impl std::fmt::Display>)> {
-    block_faces(shown)
-        .into_iter()
-        .map(|(look, faces)| (look, faces.mesh()))
-        .collect()
+pub(super) fn block_faces(shown: &impl DrawnWorld) -> BTreeMap<Look, Faces> {
+    let width = shown.width();
+    faces_in(shown, 0..width, 0..width, shown.highest_level())
 }
 
-pub(super) fn block_faces(shown: &impl DrawnWorld) -> BTreeMap<Look, Faces> {
+/// The faces of the blocks of one chunk, by look, as [`block_faces`] gives
+/// them.
+pub(super) fn chunk_faces(shown: &impl DrawnWorld, chunk: IVec2) -> BTreeMap<Look, Faces> {
+    let Some(corner) = chunk
+        .x
+        .checked_mul(CHUNK_SIDE)
+        .zip(chunk.y.checked_mul(CHUNK_SIDE))
+    else {
+        return BTreeMap::new();
+    };
+    let xs = corner.0..corner.0.saturating_add(CHUNK_SIDE);
+    let zs = corner.1..corner.1.saturating_add(CHUNK_SIDE);
+    faces_in(shown, xs, zs, shown.chunk_highest(chunk))
+}
+
+fn faces_in(
+    shown: &impl DrawnWorld,
+    xs: std::ops::Range<i32>,
+    zs: std::ops::Range<i32>,
+    highest: i32,
+) -> BTreeMap<Look, Faces> {
     let solid = |pos: IVec3| shown.is_solid(pos);
-    let width = shown.width();
-    let highest = shown.highest_level();
     let mut kinds: BTreeMap<Look, Faces> = BTreeMap::new();
 
-    for x in 0..width {
-        for z in 0..width {
+    for x in xs {
+        for z in zs.clone() {
             for y in 0..=highest {
                 let pos = IVec3::new(x, y, z);
                 if !solid(pos) {
@@ -505,6 +607,24 @@ mod tests {
                 _ => None,
             }
         }
+    }
+
+    #[test]
+    fn a_chunk_shows_the_faces_of_its_own_blocks_only() {
+        // Pile lies within the first chunk: that chunk shows all of it, the
+        // next chunk nothing.
+        assert!(Pile.width() <= CHUNK_SIDE);
+        let whole = block_faces(&Pile);
+        let first = chunk_faces(&Pile, IVec2::ZERO);
+        assert_eq!(
+            first.keys().collect::<Vec<_>>(),
+            whole.keys().collect::<Vec<_>>()
+        );
+        for (look, faces) in &whole {
+            assert_eq!(first[look].positions, faces.positions, "{look:?}");
+        }
+        assert!(chunk_faces(&Pile, IVec2::X).is_empty());
+        assert_eq!(Pile.drawn_chunks(), vec![IVec2::ZERO]);
     }
 
     #[test]

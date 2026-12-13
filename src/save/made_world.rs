@@ -1,5 +1,6 @@
 //! Taking a chunk's blocks, with their states, out of the made world for a
-//! save, and putting a saved chunk's blocks back with their states.
+//! save, and putting a saved chunk's blocks back with their states and
+//! fluid levels.
 
 use bevy::math::IVec2;
 
@@ -37,6 +38,13 @@ pub fn capture_chunk(world: &MadeWorld, chunk: IVec2) -> Option<ChunkSave> {
             // is left as air rather than failing the whole save.
             continue;
         }
+        if let Some(level) = world.fluid_level(pos)
+            && save.set_fluid_level(place, Some(level)).is_err()
+        {
+            // A level the world holds is always valid; were it not, the
+            // place keeps no level rather than failing the save.
+            continue;
+        }
     }
     Some(save)
 }
@@ -58,7 +66,7 @@ pub fn restore_chunk(world: &mut MadeWorld, saved: &ChunkSave) -> Result<(), Set
             (Some(id), Some(states)) => (id, states),
             _ => (PLACEHOLDER_ID, &NO_STATES),
         };
-        world.set_block_with_states(place.in_world(corner), id, states)?;
+        world.load_block(place.in_world(corner), id, states, saved.fluid_level(place))?;
     }
     Ok(())
 }
@@ -306,6 +314,37 @@ mod tests {
         assert!(
             places().all(|place| world.block_id(place.in_world(corner)) == Some(PLACEHOLDER_ID)),
             "every place of the lost chunk is a placeholder"
+        );
+    }
+
+    // Issue #491: the made world is the played world, so its fluid levels
+    // are saved with its blocks and come back with them.
+    #[test]
+    fn fluid_levels_reload_with_their_blocks() {
+        let seed = WorldSeed::chosen(12);
+        let chunk = IVec2::new(1, 1);
+        let corner = BlockWorld::chunk_corner(chunk).unwrap_or_default();
+        let water = IVec3::new(corner.x + 2, 150, corner.y + 3);
+        let mut world = MadeWorld::new(seed);
+        world.make_chunk(chunk);
+        assert_eq!(
+            world.load_block(
+                water,
+                crate::blocks::breaking::WATER_ID,
+                &NO_STATES,
+                Some(3)
+            ),
+            Ok(())
+        );
+        let saved = capture_chunk(&world, chunk);
+        let mut reloaded = MadeWorld::new(seed);
+        if let Some(saved) = &saved {
+            assert_eq!(restore_chunk(&mut reloaded, saved), Ok(()));
+        }
+        assert_eq!(reloaded.fluid_level(water), Some(3));
+        assert_eq!(
+            reloaded.block_id(water),
+            Some(crate::blocks::breaking::WATER_ID)
         );
     }
 

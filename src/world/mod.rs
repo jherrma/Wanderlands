@@ -8,6 +8,7 @@ pub mod block_kinds;
 pub mod block_world;
 pub mod example;
 pub mod flat;
+pub mod played;
 pub mod registry;
 pub mod simulation;
 pub mod streaming;
@@ -25,8 +26,7 @@ use crate::render::cracks::CracksPlugin;
 use crate::render::example_view::ExampleViewPlugin;
 use crate::render::flat_world::FlatWorldPlugin;
 use example::ExampleWorld;
-use flat::ShownWorld;
-use streaming::ChunkStreamingPlugin;
+use streaming::{ChunkStreamingPlugin, MadeWorld};
 
 /// Where the test creature stands, from the player's start: a few blocks
 /// ahead of the player, who first looks along -Z. Placeholder: no spec says
@@ -34,30 +34,28 @@ use streaming::ChunkStreamingPlugin;
 /// within the reach for hitting once the player looks down at it.
 const TEST_CREATURE_FROM_START: Vec3 = Vec3::new(0.0, 0.0, -3.0);
 
-/// The shown test world, and the systems of other areas that read it: the
-/// player stands in it and breaks and places its blocks, the highlight and
-/// the cracks of a break are drawn in it, its blocks are drawn, its lava
-/// flows and one
-/// placeholder creature stands on
-/// it. Beside it, the chunks of the generated world are made and unloaded
-/// around the player. Also the example world behind the main menu, which is
-/// only drawn and looked at.
+/// The world the player plays in, the made world, and the systems of other
+/// areas that read it: its chunks are made from the world's seed and
+/// unloaded around the player, the player stands in it and breaks and
+/// places its blocks, the highlight and the cracks of a break are drawn in
+/// it, its blocks are drawn, its sand falls, its water and lava flow and one
+/// placeholder creature stands on it. Also the example world behind the
+/// main menu, which is only drawn and looked at.
 pub struct WorldPlugin;
 
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<ShownWorld>()
-            .init_resource::<ExampleWorld>()
+        app.init_resource::<ExampleWorld>()
             .add_plugins((
                 FlatWorldPlugin::<ExampleWorld>::shown_in(AppState::MainMenu),
                 ExampleViewPlugin::<ExampleWorld>::default(),
-                FlatWorldPlugin::<ShownWorld>::default(),
-                BlockHighlightPlugin::<ShownWorld>::default(),
-                CracksPlugin::<ShownWorld>::default(),
-                GroundPlugin::<ShownWorld>::default(),
-                BlockEditingPlugin::<ShownWorld>::default(),
-                FallingPlugin::<ShownWorld>::default(),
-                FluidsPlugin::<ShownWorld>::default(),
+                FlatWorldPlugin::<MadeWorld>::default(),
+                BlockHighlightPlugin::<MadeWorld>::default(),
+                CracksPlugin::<MadeWorld>::default(),
+                GroundPlugin::<MadeWorld>::default(),
+                BlockEditingPlugin::<MadeWorld>::default(),
+                FallingPlugin::<MadeWorld>::default(),
+                FluidsPlugin::<MadeWorld>::default(),
                 ChunkStreamingPlugin,
             ))
             .add_systems(OnEnter(AppState::InGame), spawn_test_creature);
@@ -66,8 +64,11 @@ impl Plugin for WorldPlugin {
 
 /// Puts one placeholder creature on the shown world, a few blocks from where
 /// the player starts. It goes when the player leaves the world.
-fn spawn_test_creature(mut commands: Commands, shown: Res<ShownWorld>) {
-    let feet = shown.start_feet() + TEST_CREATURE_FROM_START;
+fn spawn_test_creature(mut commands: Commands, shown: Option<Res<MadeWorld>>) {
+    let Some(shown) = shown else {
+        return;
+    };
+    let feet = shown.on_top(shown.start_feet() + TEST_CREATURE_FROM_START);
     commands.spawn((
         DespawnOnExit(AppState::InGame),
         creature(&PLACEHOLDER_CUBE, feet),
@@ -96,6 +97,7 @@ mod tests {
     use crate::player::movement::Body;
     use crate::player::pointing::{Pointed, PointedAt};
     use crate::tick::{TICK, TICKS_PER_SECOND};
+    use crate::world::flat::ShownWorld;
 
     /// How much game time each update of a test app lets pass, so that no test
     /// depends on how long it takes to run.
@@ -191,6 +193,64 @@ mod tests {
             bodies(&mut app)[0].feet,
             start,
             "the blocks hold the player up"
+        );
+    }
+
+    // Issue #491, acceptance: a new world is played in the world that
+    // world generation makes from the seed the world keeps, not in the flat
+    // test world. Entering a new world from the main menu, the player stands
+    // on the generated land at the world's start and is held up by it.
+    #[test]
+    #[expect(
+        clippy::panic,
+        reason = "a test fails by panicking; rule 28 covers non-test code"
+    )]
+    fn a_new_world_is_played_on_the_land_made_from_its_seed() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(UPDATE_STEP))
+            .insert_resource(crate::world::simulation::DistanceSettings {
+                simulation: crate::world::simulation::ChunkDistance::Chunks9,
+                view: crate::world::simulation::ChunkDistance::Chunks9,
+            })
+            .init_resource::<AccumulatedMouseMotion>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_state::<AppState>()
+            .add_plugins((
+                PlayerPlugin,
+                ChunkStreamingPlugin,
+                GroundPlugin::<MadeWorld>::default(),
+                BlockEditingPlugin::<MadeWorld>::default(),
+            ));
+        app.world_mut().spawn((Window::default(), PrimaryWindow));
+        app.update();
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::InGame);
+        app.update();
+        let Some(world) = app.world().get_resource::<MadeWorld>() else {
+            panic!("a new world is made when play starts");
+        };
+        let start = world.start_feet();
+        let below = (start - Vec3::Y).floor().as_ivec3();
+        assert!(
+            world.block_id(below).is_some_and(|id| id != WATER_ID),
+            "the start stands on a generated block, not water"
+        );
+        let entered = bodies(&mut app);
+        assert_eq!(entered.len(), 1, "one player in the world");
+        assert_eq!(
+            entered[0].feet, start,
+            "the player starts at the world's start"
+        );
+        for _ in 0..5 {
+            app.update();
+        }
+        assert_eq!(
+            bodies(&mut app)[0].feet,
+            start,
+            "the generated land holds the player up"
         );
     }
 
@@ -422,11 +482,12 @@ mod tests {
     }
 
     #[test]
-    fn one_creature_stands_on_the_shown_world_a_few_blocks_from_the_start() {
+    fn one_creature_stands_on_the_played_world_a_few_blocks_from_the_start() {
         let mut app = App::new();
+        let world = MadeWorld::new_world(crate::worldgen::WorldSeed::chosen(17));
         app.add_plugins((MinimalPlugins, StatesPlugin))
             .init_state::<AppState>()
-            .init_resource::<ShownWorld>()
+            .insert_resource(world.clone())
             .add_systems(OnEnter(AppState::InGame), spawn_test_creature);
         app.update();
         app.world_mut()
@@ -438,20 +499,23 @@ mod tests {
             .query_filtered::<&CreatureBody, With<Creature>>();
         let found: Vec<CreatureBody> = creatures.iter(app.world()).copied().collect();
         assert_eq!(found.len(), 1, "exactly one creature");
-        let shown = ShownWorld::default();
-        let start = shown.start_feet();
+        let start = world.start_feet();
         let feet = found[0].feet;
-        assert_eq!(feet.y, start.y, "it stands on the surface, like the player");
         let apart = Vec2::new(feet.x - start.x, feet.z - start.z).length();
         assert!(
             (2.0..=5.0).contains(&apart),
             "a few blocks from the start (no spec sets how far), got {apart}"
         );
-        let below = IVec3::new(
-            feet.x.floor() as i32,
-            feet.y as i32 - 1,
-            feet.z.floor() as i32,
+        let at = IVec3::new(feet.x.floor() as i32, feet.y as i32, feet.z.floor() as i32);
+        assert_eq!(feet.y.fract(), 0.0, "it stands on a block's top face");
+        assert!(
+            world.block_id(at - IVec3::Y).is_some(),
+            "a block is under its feet"
         );
-        assert!(shown.is_solid(below), "a block is under its feet");
+        assert_eq!(
+            world.block_id(at),
+            None,
+            "nothing at its feet: it stands on the top"
+        );
     }
 }

@@ -1,4 +1,6 @@
-//! A flat, predefined test world made of one block kind.
+//! A flat, predefined test world made of one block kind. It is no longer
+//! played: a new world is made by world generation (`streaming.rs`,
+//! `played.rs`); the tests of the player, falling and fluids still stand in it.
 //!
 //! One block is a cube of 1 m (`specification/WORLD.md`, Scale); block
 //! positions are integer levels, with level 0 at the bottom of the world
@@ -83,6 +85,8 @@ pub struct ShownWorld {
     /// The items lying in the square, each with its place and count: what
     /// water swept away dropped. They are not drawn yet.
     items: Vec<(IVec3, String, u32)>,
+    /// How many changes the square has had: its drawing stamp.
+    revision: u64,
 }
 
 impl Default for ShownWorld {
@@ -100,6 +104,7 @@ impl Default for ShownWorld {
             levels: HashMap::new(),
             fluid_touched: BTreeSet::new(),
             items: Vec::new(),
+            revision: 0,
         }
     }
 }
@@ -220,6 +225,7 @@ impl ShownWorld {
         };
         self.touched.insert(pos.into());
         self.fluid_touched.insert(pos.into());
+        self.revision += 1;
     }
 
     /// Where the player starts: the feet in the middle of the square, on the
@@ -358,6 +364,11 @@ impl DrawnWorld for ShownWorld {
 
     fn see_through(&self, pos: IVec3) -> bool {
         self.is_water(pos)
+    }
+
+    /// Every chunk of the square is drawn again after any change.
+    fn chunk_stamp(&self, _chunk: IVec2) -> u64 {
+        self.revision
     }
 }
 

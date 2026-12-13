@@ -8,16 +8,19 @@ use bevy::math::{IVec2, IVec3};
 
 use super::floor::write_floor;
 use super::seed::WorldSeed;
+use super::terrain::write_terrain;
 
 /// One step of making the blocks of a world.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Step {
+    /// The land, the sea and rivers up to sea level, and the surface blocks.
+    Terrain,
     /// Bedrock at the lowest level of every column.
     Floor,
 }
 
 /// The steps, in the order they run. The floor stays last.
-const STEPS: [Step; 1] = [Step::Floor];
+const STEPS: [Step; 2] = [Step::Terrain, Step::Floor];
 
 /// Makes the blocks of the given columns of a world, step by step, and hands
 /// each block to `put` as its place and block id. A later block at the same
@@ -32,6 +35,7 @@ pub fn generate(
 ) {
     for step in STEPS {
         match step {
+            Step::Terrain => write_terrain(seed, columns, &mut put),
             Step::Floor => write_floor(seed, columns, lowest_level, &mut put),
         }
     }
