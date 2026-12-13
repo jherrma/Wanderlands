@@ -10,7 +10,7 @@ use crate::app_state::AppState;
 use crate::assets::lookup::AssetLookup;
 use crate::falling::{FallingBlock, FallingBlocks};
 
-use super::flat_world::{DrawStores, DrawnWorld, Faces, Look, block_faces, block_material};
+use super::flat_world::{BlockLooks, DrawStores, DrawnWorld, Faces, Look, block_faces};
 
 /// The drawn block of the falling block with this serial.
 #[derive(Component)]
@@ -34,8 +34,8 @@ impl DrawnWorld for Alone {
         0
     }
 
-    fn block_id(&self, pos: IVec3) -> Option<String> {
-        (pos == IVec3::ZERO).then(|| self.0.clone())
+    fn block_id(&self, pos: IVec3) -> Option<&str> {
+        (pos == IVec3::ZERO).then_some(self.0.as_str())
     }
 }
 
@@ -61,6 +61,7 @@ fn drawn_corner(block: &FallingBlock, fraction: f32) -> Vec3 {
 pub(super) fn draw_falling(
     mut commands: Commands,
     mut stores: DrawStores,
+    mut block_looks: ResMut<BlockLooks>,
     lookup: Res<AssetLookup>,
     time: Res<Time<Fixed>>,
     falling: Option<Res<FallingBlocks>>,
@@ -101,12 +102,8 @@ pub(super) fn draw_falling(
             ))
             .with_children(|parent| {
                 for (look, mesh) in parts {
-                    let material =
-                        block_material(&look, |name| stores.images.add(lookup.texture(name)));
-                    parent.spawn((
-                        Mesh3d(stores.meshes.add(mesh)),
-                        MeshMaterial3d(stores.materials.add(material)),
-                    ));
+                    let material = block_looks.material(&look, &mut stores, &lookup);
+                    parent.spawn((Mesh3d(stores.meshes.add(mesh)), MeshMaterial3d(material)));
                 }
             });
     }

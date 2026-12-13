@@ -234,8 +234,8 @@ mod tests {
             0
         }
 
-        fn block_id(&self, pos: IVec3) -> Option<String> {
-            self.is_solid(pos).then(|| "wanderlands:stone".to_owned())
+        fn block_id(&self, pos: IVec3) -> Option<&str> {
+            self.is_solid(pos).then_some("wanderlands:stone")
         }
     }
 

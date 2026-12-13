@@ -31,12 +31,12 @@ pub trait DrawnWorld: Resource {
     /// The highest level that holds a block.
     fn highest_level(&self) -> i32;
     /// The full id of the block at `pos`; `None` for air.
-    fn block_id(&self, pos: IVec3) -> Option<String>;
+    fn block_id(&self, pos: IVec3) -> Option<&str>;
     /// The logical name of the texture `face` of the block at `pos` shows. By
     /// default the one its kind's rules name; a world that keeps a block's
     /// state, such as the tree type of a log, names the texture for that state.
     fn texture(&self, pos: IVec3, face: Face) -> Option<String> {
-        self.block_id(pos).and_then(|id| face_texture(&id, face))
+        self.block_id(pos).and_then(|id| face_texture(id, face))
     }
     /// The texture of the face of the block at `pos` whose outward direction
     /// is `normal`, and the direction in the world that the texture's up-down
@@ -77,6 +77,12 @@ pub trait DrawnWorld: Resource {
     fn chunk_highest(&self, _chunk: IVec2) -> i32 {
         self.highest_level()
     }
+    /// Whether the blocks at `a` and `b` are of the same kind. By default
+    /// their ids are compared; a world that numbers its kinds can compare
+    /// the numbers.
+    fn same_kind(&self, a: IVec3, b: IVec3) -> bool {
+        self.block_id(a) == self.block_id(b)
+    }
 }
 
 /// The side of a chunk in blocks (`game-mechanics/WORLD.md`, Chunks): the
@@ -111,22 +117,23 @@ impl<W> Default for FlatWorldPlugin<W> {
 
 impl<W: DrawnWorld> Plugin for FlatWorldPlugin<W> {
     fn build(&self, app: &mut App) {
-        app.insert_resource(DrawnIn::<W> {
-            state: self.state,
-            world: PhantomData,
-        })
-        .insert_resource(DrawnChunks::<W> {
-            chunks: HashMap::new(),
-            world: PhantomData,
-        })
-        .add_systems(OnEnter(self.state), draw_world_anew::<W>)
-        .add_systems(
-            PostUpdate,
-            draw_flat_world::<W>
-                .run_if(in_state(self.state))
-                .run_if(resource_exists::<W>)
-                .run_if(resource_changed::<W>),
-        );
+        app.init_resource::<BlockLooks>()
+            .insert_resource(DrawnIn::<W> {
+                state: self.state,
+                world: PhantomData,
+            })
+            .insert_resource(DrawnChunks::<W> {
+                chunks: HashMap::new(),
+                world: PhantomData,
+            })
+            .add_systems(OnEnter(self.state), draw_world_anew::<W>)
+            .add_systems(
+                PostUpdate,
+                draw_flat_world::<W>
+                    .run_if(in_state(self.state))
+                    .run_if(resource_exists::<W>)
+                    .run_if(resource_changed::<W>),
+            );
     }
 }
 
@@ -242,11 +249,54 @@ pub(super) struct DrawStores<'w> {
     pub(super) images: ResMut<'w, Assets<Image>>,
 }
 
+/// The textures and materials of block looks, each made once, the first
+/// time a look is drawn, and kept for every later drawing (issue #492).
+#[derive(Resource, Default)]
+pub(super) struct BlockLooks {
+    images: HashMap<String, Handle<Image>>,
+    materials: HashMap<Look, Handle<StandardMaterial>>,
+}
+
+impl BlockLooks {
+    /// The texture with this logical name, decoded the first time it is
+    /// asked for.
+    pub(super) fn image(
+        &mut self,
+        name: &str,
+        images: &mut Assets<Image>,
+        lookup: &AssetLookup,
+    ) -> Handle<Image> {
+        if let Some(handle) = self.images.get(name) {
+            return handle.clone();
+        }
+        let handle = images.add(lookup.texture(name));
+        self.images.insert(name.to_owned(), handle.clone());
+        handle
+    }
+
+    /// The material of `look`, made the first time it is asked for.
+    pub(super) fn material(
+        &mut self,
+        look: &Look,
+        stores: &mut DrawStores,
+        lookup: &AssetLookup,
+    ) -> Handle<StandardMaterial> {
+        if let Some(handle) = self.materials.get(look) {
+            return handle.clone();
+        }
+        let material = block_material(look, |name| self.image(name, &mut stores.images, lookup));
+        let handle = stores.materials.add(material);
+        self.materials.insert(look.clone(), handle.clone());
+        handle
+    }
+}
+
 /// Draws every chunk of the world `W` anew, as the state it is drawn in is
 /// entered: the meshes of an earlier stay are gone.
 fn draw_world_anew<W: DrawnWorld>(
     commands: Commands,
     stores: DrawStores,
+    looks: ResMut<BlockLooks>,
     mut drawn: ResMut<DrawnChunks<W>>,
     shown: Option<Res<W>>,
     drawn_in: Res<DrawnIn<W>>,
@@ -254,7 +304,7 @@ fn draw_world_anew<W: DrawnWorld>(
 ) {
     drawn.chunks.clear();
     if let Some(shown) = shown {
-        draw_flat_world(commands, stores, drawn, shown, drawn_in, lookup);
+        draw_flat_world(commands, stores, looks, drawn, shown, drawn_in, lookup);
     }
 }
 
@@ -263,6 +313,7 @@ fn draw_world_anew<W: DrawnWorld>(
 fn draw_flat_world<W: DrawnWorld>(
     mut commands: Commands,
     mut stores: DrawStores,
+    mut looks: ResMut<BlockLooks>,
     mut drawn: ResMut<DrawnChunks<W>>,
     shown: Res<W>,
     drawn_in: Res<DrawnIn<W>>,
@@ -298,7 +349,7 @@ fn draw_flat_world<W: DrawnWorld>(
         }
         let mut meshes = Vec::new();
         for (look, faces) in chunk_faces(&*shown, chunk) {
-            let material = block_material(&look, |name| stores.images.add(lookup.texture(name)));
+            let material = looks.material(&look, &mut stores, &lookup);
             match faces.mesh() {
                 Ok(mesh) => {
                     let entity = commands
@@ -306,7 +357,7 @@ fn draw_flat_world<W: DrawnWorld>(
                             WorldMesh::<W>(PhantomData),
                             DespawnOnExit(drawn_in.state),
                             Mesh3d(stores.meshes.add(mesh)),
-                            MeshMaterial3d(stores.materials.add(material)),
+                            MeshMaterial3d(material),
                         ))
                         .id();
                     meshes.push(entity);
@@ -416,7 +467,7 @@ impl Faces {
 /// How a block face looks: its kind's full id, the texture it shows,
 /// whether it is a flowing fluid rather than a still one, and whether it is
 /// water that falls straight down.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(super) struct Look {
     pub(super) id: String,
     pub(super) texture: Option<String>,
@@ -425,22 +476,22 @@ pub(super) struct Look {
 }
 
 /// Whether the block at `pos` is water.
-fn is_water(shown: &impl DrawnWorld, pos: IVec3) -> bool {
-    shown.block_id(pos).as_deref() == Some(WATER_ID)
+fn is_water(shown: &Snapshot<impl DrawnWorld>, pos: IVec3) -> bool {
+    shown.cell(pos).id == Some(WATER_ID)
 }
 
 /// How high the water at `pos` reaches within its block, from 0 to 1, or
 /// `None` where there is no water. Still water, falling water and water
 /// under water fill their block; flowing water is shallower the higher its
 /// level, the farther it is from its still water.
-fn water_height(shown: &impl DrawnWorld, pos: IVec3) -> Option<f32> {
+fn water_height(shown: &Snapshot<impl DrawnWorld>, pos: IVec3) -> Option<f32> {
     if !is_water(shown, pos) {
         return None;
     }
     if is_water(shown, pos + IVec3::Y) {
         return Some(1.0);
     }
-    Some(match shown.fluid_level(pos) {
+    Some(match shown.cell(pos).level {
         Some(level) if (1..=LAST_FLOWING_WATER_LEVEL).contains(&level) => {
             f32::from(LAST_FLOWING_WATER_LEVEL + 1 - level)
                 / f32::from(LAST_FLOWING_WATER_LEVEL + 1)
@@ -454,7 +505,12 @@ fn water_height(shown: &impl DrawnWorld, pos: IVec3) -> Option<f32> {
 /// of the four blocks that share the corner. So the top of flowing water
 /// slopes down the way it flows, and two water blocks side by side meet
 /// without a gap.
-fn water_corner(shown: &impl DrawnWorld, pos: IVec3, corner_x: i32, corner_z: i32) -> f32 {
+fn water_corner(
+    shown: &Snapshot<impl DrawnWorld>,
+    pos: IVec3,
+    corner_x: i32,
+    corner_z: i32,
+) -> f32 {
     if is_water(shown, pos + IVec3::Y) {
         return 1.0;
     }
@@ -475,8 +531,7 @@ fn water_corner(shown: &impl DrawnWorld, pos: IVec3, corner_x: i32, corner_z: i3
 /// block hides it, unless that block can be seen through and is of another
 /// kind (water does not hide the ground under it, but does hide water).
 pub(super) fn hidden(shown: &impl DrawnWorld, pos: IVec3, beside: IVec3) -> bool {
-    shown.is_solid(beside)
-        && (!shown.see_through(beside) || shown.block_id(beside) == shown.block_id(pos))
+    shown.is_solid(beside) && (!shown.see_through(beside) || shown.same_kind(beside, pos))
 }
 
 /// The faces of the shown square, by look, with a face only where a block
@@ -501,26 +556,119 @@ pub(super) fn chunk_faces(shown: &impl DrawnWorld, chunk: IVec2) -> BTreeMap<Loo
     faces_in(shown, xs, zs, shown.chunk_highest(chunk))
 }
 
+/// What drawing needs of one block: whether it is drawn, its id, whether it
+/// can be seen through and its fluid level.
+#[derive(Clone, Copy, Default)]
+struct Cell<'a> {
+    solid: bool,
+    id: Option<&'a str>,
+    see_through: bool,
+    level: Option<u8>,
+}
+
+/// The blocks of a box of the world, each read from the world once, so that
+/// drawing the faces of a chunk, which looks at every block and its six
+/// neighbours, asks the world for each block only once (issue #492). A
+/// place outside the box is read from the world.
+struct Snapshot<'a, W> {
+    world: &'a W,
+    /// The lowest corner of the box.
+    min: IVec3,
+    /// The size of the box.
+    size: IVec3,
+    /// The blocks of the box, x fastest, then z, then y.
+    cells: Vec<Cell<'a>>,
+}
+
+impl<'a, W: DrawnWorld> Snapshot<'a, W> {
+    /// The blocks of `world` from `min` to `max`, both included.
+    fn of(world: &'a W, min: IVec3, max: IVec3) -> Self {
+        let size = (max - min + IVec3::ONE).max(IVec3::ZERO);
+        let count = usize::try_from(size.x)
+            .unwrap_or(0)
+            .saturating_mul(usize::try_from(size.y).unwrap_or(0))
+            .saturating_mul(usize::try_from(size.z).unwrap_or(0));
+        let mut cells = Vec::with_capacity(count);
+        for y in min.y..=max.y {
+            for z in min.z..=max.z {
+                for x in min.x..=max.x {
+                    cells.push(Self::read(world, IVec3::new(x, y, z)));
+                }
+            }
+        }
+        Self {
+            world,
+            min,
+            size,
+            cells,
+        }
+    }
+
+    /// The block at `pos`, asked of the world.
+    fn read(world: &'a W, pos: IVec3) -> Cell<'a> {
+        if !world.is_solid(pos) {
+            return Cell::default();
+        }
+        Cell {
+            solid: true,
+            id: world.block_id(pos),
+            see_through: world.see_through(pos),
+            level: world.fluid_level(pos),
+        }
+    }
+
+    /// The block at `pos`.
+    fn cell(&self, pos: IVec3) -> Cell<'a> {
+        let at = pos - self.min;
+        if at.cmplt(IVec3::ZERO).any() || at.cmpge(self.size).any() {
+            return Self::read(self.world, pos);
+        }
+        let index = (at.y * self.size.z + at.z) * self.size.x + at.x;
+        usize::try_from(index)
+            .ok()
+            .and_then(|index| self.cells.get(index))
+            .copied()
+            .unwrap_or_else(|| Self::read(self.world, pos))
+    }
+
+    /// Whether the face of the block at `pos` that touches `beside` is
+    /// hidden, as [`hidden`] tells.
+    fn hidden(&self, pos: IVec3, beside: IVec3) -> bool {
+        let other = self.cell(beside);
+        other.solid && (!other.see_through || other.id == self.cell(pos).id)
+    }
+}
+
 fn faces_in(
-    shown: &impl DrawnWorld,
+    world: &impl DrawnWorld,
     xs: std::ops::Range<i32>,
     zs: std::ops::Range<i32>,
     highest: i32,
 ) -> BTreeMap<Look, Faces> {
-    let solid = |pos: IVec3| shown.is_solid(pos);
     let mut kinds: BTreeMap<Look, Faces> = BTreeMap::new();
+    if xs.is_empty() || zs.is_empty() || highest < 0 {
+        return kinds;
+    }
+    // The faces of a block depend on the blocks beside it and on the water
+    // around and above them: one block more on every side.
+    let shown = &Snapshot::of(
+        world,
+        IVec3::new(xs.start - 1, -1, zs.start - 1),
+        IVec3::new(xs.end, highest.saturating_add(2), zs.end),
+    );
 
     for x in xs {
         for z in zs.clone() {
             for y in 0..=highest {
                 let pos = IVec3::new(x, y, z);
-                if !solid(pos) {
+                let cell = shown.cell(pos);
+                if !cell.solid {
                     continue;
                 }
-                let Some(id) = shown.block_id(pos) else {
+                let Some(id) = cell.id else {
                     continue;
                 };
-                let level = shown.fluid_level(pos);
+                let level = cell.level;
                 let water = id == WATER_ID;
                 let falling = water && level == Some(FALLING_WATER_LEVEL);
                 let flowing = !falling && level.is_some_and(|level| level > 0);
@@ -535,13 +683,13 @@ fn faces_in(
                     // surface stays, so deeper water looks darker
                     // (`specification/FLUIDS.md`, Water and the world).
                     let water_layer = water && normal == IVec3::Y && is_water(shown, pos + normal);
-                    if hidden(shown, pos, pos + normal) && !water_layer {
+                    if shown.hidden(pos, pos + normal) && !water_layer {
                         continue;
                     }
-                    let (texture, along) = shown.face_look(pos, normal);
+                    let (texture, along) = world.face_look(pos, normal);
                     let faces = kinds
                         .entry(Look {
-                            id: id.clone(),
+                            id: id.to_owned(),
                             texture,
                             flowing,
                             falling,
@@ -578,6 +726,8 @@ fn faces_in(
 #[cfg(test)]
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
+    use std::collections::{BTreeSet, HashSet};
+
     use super::*;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -600,10 +750,10 @@ mod tests {
             1
         }
 
-        fn block_id(&self, pos: IVec3) -> Option<String> {
+        fn block_id(&self, pos: IVec3) -> Option<&str> {
             match (pos.x, pos.y, pos.z) {
-                (0, 0, 0) => Some("wanderlands:dirt".to_owned()),
-                (0, 1, 0) => Some("wanderlands:stone".to_owned()),
+                (0, 0, 0) => Some("wanderlands:dirt"),
+                (0, 1, 0) => Some("wanderlands:stone"),
                 _ => None,
             }
         }
@@ -660,16 +810,16 @@ mod tests {
             1
         }
 
-        fn block_id(&self, pos: IVec3) -> Option<String> {
+        fn block_id(&self, pos: IVec3) -> Option<&str> {
             match (pos.x, pos.y, pos.z) {
-                (0..=1, 0, 0) => Some("wanderlands:dirt".to_owned()),
-                (0..=1, 1, 0) => Some(WATER_ID.to_owned()),
+                (0..=1, 0, 0) => Some("wanderlands:dirt"),
+                (0..=1, 1, 0) => Some(WATER_ID),
                 _ => None,
             }
         }
 
         fn see_through(&self, pos: IVec3) -> bool {
-            self.block_id(pos).as_deref() == Some(WATER_ID)
+            self.block_id(pos) == Some(WATER_ID)
         }
     }
 
@@ -714,8 +864,8 @@ mod tests {
             0
         }
 
-        fn block_id(&self, pos: IVec3) -> Option<String> {
-            (pos == IVec3::ZERO).then(|| "wanderlands:grass_block".to_owned())
+        fn block_id(&self, pos: IVec3) -> Option<&str> {
+            (pos == IVec3::ZERO).then_some("wanderlands:grass_block")
         }
     }
 
@@ -816,8 +966,8 @@ mod tests {
             0
         }
 
-        fn block_id(&self, pos: IVec3) -> Option<String> {
-            (pos.y == 0 && pos.z == 0 && (0..=1).contains(&pos.x)).then(|| LAVA_ID.to_owned())
+        fn block_id(&self, pos: IVec3) -> Option<&str> {
+            (pos.y == 0 && pos.z == 0 && (0..=1).contains(&pos.x)).then_some(LAVA_ID)
         }
 
         fn fluid_level(&self, pos: IVec3) -> Option<u8> {
@@ -880,11 +1030,11 @@ mod tests {
             6
         }
 
-        fn block_id(&self, pos: IVec3) -> Option<String> {
+        fn block_id(&self, pos: IVec3) -> Option<&str> {
             if pos.y == 0 {
-                return Some("wanderlands:dirt".to_owned());
+                return Some("wanderlands:dirt");
             }
-            self.0.contains_key(&pos).then(|| WATER_ID.to_owned())
+            self.0.contains_key(&pos).then_some(WATER_ID)
         }
 
         fn see_through(&self, pos: IVec3) -> bool {
@@ -996,5 +1146,176 @@ mod tests {
         let deep = tops_over(&world, 0, 0).len();
         let shallow = tops_over(&world, 4, 0).len();
         assert!(deep > shallow, "deep {deep}, shallow {shallow}");
+    }
+
+    /// A drawn world of a floor of stone, levels 0 to 2, over a square of
+    /// two by two chunks, with the places the tests took a block away. Like
+    /// the played world, a change gives a new stamp to its chunk and to the
+    /// chunk across a border it sits on.
+    #[derive(Resource, Default)]
+    struct Floor {
+        removed: HashSet<IVec3>,
+        stamps: HashMap<IVec2, u64>,
+        changes: u64,
+    }
+
+    impl Floor {
+        fn remove(&mut self, pos: IVec3) {
+            self.removed.insert(pos);
+            self.changes += 1;
+            for dx in -1..=1 {
+                for dz in -1..=1 {
+                    let chunk =
+                        IVec2::new(pos.x + dx, pos.z + dz).div_euclid(IVec2::splat(CHUNK_SIDE));
+                    self.stamps.insert(chunk, self.changes);
+                }
+            }
+        }
+    }
+
+    impl DrawnWorld for Floor {
+        fn is_solid(&self, pos: IVec3) -> bool {
+            self.block_id(pos).is_some()
+        }
+
+        fn width(&self) -> i32 {
+            2 * CHUNK_SIDE
+        }
+
+        fn highest_level(&self) -> i32 {
+            2
+        }
+
+        fn block_id(&self, pos: IVec3) -> Option<&str> {
+            let inside = (0..self.width()).contains(&pos.x)
+                && (0..self.width()).contains(&pos.z)
+                && (0..=2).contains(&pos.y);
+            (inside && !self.removed.contains(&pos)).then_some("wanderlands:stone")
+        }
+
+        fn chunk_stamp(&self, chunk: IVec2) -> u64 {
+            self.stamps.get(&chunk).copied().unwrap_or(0)
+        }
+    }
+
+    /// An app that draws the [`Floor`] on the main menu, after its first
+    /// draw.
+    fn floor_app() -> App {
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            bevy::state::app::StatesPlugin,
+            AssetPlugin::default(),
+        ))
+        .init_asset::<Mesh>()
+        .init_asset::<StandardMaterial>()
+        .init_asset::<Image>()
+        .init_resource::<AssetLookup>()
+        .init_state::<AppState>()
+        .init_resource::<Floor>()
+        .add_plugins(FlatWorldPlugin::<Floor>::shown_in(AppState::MainMenu));
+        app.update();
+        app.update();
+        app
+    }
+
+    /// The world meshes of the floor app.
+    fn floor_meshes(app: &mut App) -> Vec<(Entity, Handle<Mesh>)> {
+        app.world_mut()
+            .query_filtered::<(Entity, &Mesh3d), With<WorldMesh<Floor>>>()
+            .iter(app.world())
+            .map(|(entity, mesh)| (entity, mesh.0.clone()))
+            .collect()
+    }
+
+    /// The chunks, as (x, z) of chunk positions, whose blocks have faces in
+    /// the meshes the update after `change` draws anew.
+    fn chunks_drawn_after(change: impl FnOnce(&mut Floor)) -> BTreeSet<(i32, i32)> {
+        let mut app = floor_app();
+        let before: HashSet<Entity> = floor_meshes(&mut app).into_iter().map(|(e, _)| e).collect();
+        change(&mut app.world_mut().resource_mut::<Floor>());
+        app.update();
+        let new: Vec<Handle<Mesh>> = floor_meshes(&mut app)
+            .into_iter()
+            .filter(|(entity, _)| !before.contains(entity))
+            .map(|(_, mesh)| mesh)
+            .collect();
+        let meshes = app.world().resource::<Assets<Mesh>>();
+        let mut chunks = BTreeSet::new();
+        for handle in new {
+            let Some(mesh) = meshes.get(&handle) else {
+                continue;
+            };
+            let positions = mesh
+                .attribute(Mesh::ATTRIBUTE_POSITION)
+                .and_then(|a| a.as_float3())
+                .unwrap_or_default();
+            let normals = mesh
+                .attribute(Mesh::ATTRIBUTE_NORMAL)
+                .and_then(|a| a.as_float3())
+                .unwrap_or_default();
+            for (quad, normal) in positions.chunks(4).zip(normals.chunks(4)) {
+                // The middle of the block the face belongs to.
+                let middle = quad.iter().map(|c| Vec3::from_array(*c)).sum::<Vec3>() / 4.0
+                    - Vec3::from_array(normal[0]) * 0.5;
+                chunks.insert((
+                    (middle.x.floor() as i32).div_euclid(CHUNK_SIDE),
+                    (middle.z.floor() as i32).div_euclid(CHUNK_SIDE),
+                ));
+            }
+        }
+        chunks
+    }
+
+    #[test]
+    fn a_single_block_change_redraws_only_its_own_chunk() {
+        // Issue #492: a block change redraws only the chunk it is in.
+        let chunks = chunks_drawn_after(|floor| floor.remove(IVec3::new(5, 2, 6)));
+        assert_eq!(
+            chunks,
+            BTreeSet::from([(0, 0)]),
+            "only the chunk of the block"
+        );
+    }
+
+    #[test]
+    fn a_block_change_on_a_chunk_border_redraws_the_chunk_across_it_too() {
+        // Issue #492: a block on a chunk border also changes the faces of
+        // the block across the border, in the neighbouring chunk.
+        let last = CHUNK_SIDE - 1;
+        let chunks = chunks_drawn_after(|floor| floor.remove(IVec3::new(last, 2, 6)));
+        assert_eq!(chunks, BTreeSet::from([(0, 0), (1, 0)]));
+    }
+
+    #[test]
+    fn redrawing_makes_no_new_textures_or_materials() {
+        // Issue #492: textures and materials are made once and kept. Every
+        // material and texture the redrawn meshes show is one the first
+        // drawing made.
+        let mut app = floor_app();
+        let used = |app: &mut App| {
+            let materials: BTreeSet<AssetId<StandardMaterial>> = app
+                .world_mut()
+                .query_filtered::<&MeshMaterial3d<StandardMaterial>, With<WorldMesh<Floor>>>()
+                .iter(app.world())
+                .map(|material| material.0.id())
+                .collect();
+            let stored = app.world().resource::<Assets<StandardMaterial>>();
+            let textures: BTreeSet<AssetId<Image>> = materials
+                .iter()
+                .filter_map(|id| stored.get(*id)?.base_color_texture.as_ref())
+                .map(Handle::id)
+                .collect();
+            (materials, textures)
+        };
+        let (materials, textures) = used(&mut app);
+        assert!(!textures.is_empty(), "the floor shows a texture");
+        for pos in [IVec3::new(5, 2, 6), IVec3::new(20, 2, 20)] {
+            app.world_mut().resource_mut::<Floor>().remove(pos);
+            app.update();
+            let (now_materials, now_textures) = used(&mut app);
+            assert!(now_materials.is_subset(&materials), "materials");
+            assert!(now_textures.is_subset(&textures), "textures");
+        }
     }
 }

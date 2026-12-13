@@ -52,8 +52,8 @@ impl DrawnWorld for ExampleWorld {
         self.highest
     }
 
-    fn block_id(&self, pos: IVec3) -> Option<String> {
-        self.block(pos).map(|block| block.id().to_owned())
+    fn block_id(&self, pos: IVec3) -> Option<&str> {
+        self.block(pos).map(|block| block.id())
     }
 
     /// Logs and leaves show the texture of their tree type.

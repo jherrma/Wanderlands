@@ -17,7 +17,8 @@ pub struct RenderPlugin;
 
 impl Plugin for RenderPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(OnEnter(AppState::InGame), flat_world::spawn_light)
+        app.init_resource::<flat_world::BlockLooks>()
+            .add_systems(OnEnter(AppState::InGame), flat_world::spawn_light)
             .add_systems(
                 PostUpdate,
                 creatures::dress_creatures.run_if(in_state(AppState::InGame)),

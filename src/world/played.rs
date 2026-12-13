@@ -175,8 +175,8 @@ impl DrawnWorld for MadeWorld {
         HIGHEST_LEVEL
     }
 
-    fn block_id(&self, pos: IVec3) -> Option<String> {
-        MadeWorld::block_id(self, pos).map(str::to_owned)
+    fn block_id(&self, pos: IVec3) -> Option<&str> {
+        MadeWorld::block_id(self, pos)
     }
 
     fn fluid_level(&self, pos: IVec3) -> Option<u8> {
