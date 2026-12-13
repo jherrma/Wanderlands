@@ -61,8 +61,9 @@ impl FromStr for Version {
 }
 
 /// The layout version this game writes and reads. It changes only with a
-/// layout change an older game cannot read.
-pub const SAVE_FORMAT: Version = Version::new(1, 0, 0);
+/// layout change an older game cannot read: 2.0.0 added block states to
+/// the palette of each band.
+pub const SAVE_FORMAT: Version = Version::new(2, 0, 0);
 
 /// The version of this game, written into every save as `last_saved_with`.
 pub fn game_version() -> Version {

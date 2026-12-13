@@ -26,6 +26,7 @@ use std::fmt;
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
+use crate::blocks::state::{BlockStates, NO_STATES};
 use crate::player::movement::Body;
 use crate::save::ChunkStore;
 use crate::worldgen::{WorldSeed, generate};
@@ -86,15 +87,31 @@ impl MadeWorld {
     /// the world does not know yet is added, so a kind that is not present
     /// is kept (`specification/WORLD.md`, Saves).
     pub fn set_block(&mut self, pos: IVec3, id: &str) -> Result<(), SetBlockError> {
+        self.set_block_with_states(pos, id, &NO_STATES)
+    }
+
+    /// The states of the block at a place: none for air, for a block that
+    /// has none, outside the world height and in a chunk that is not made.
+    pub fn block_states(&self, pos: IVec3) -> &BlockStates {
+        if !self.made.contains(&BlockWorld::chunk_of(pos)) {
+            return &NO_STATES;
+        }
+        self.blocks.states(pos).unwrap_or(&NO_STATES)
+    }
+
+    /// Puts the block with full id `id` and the states `states` at a place
+    /// of a made chunk, as [`MadeWorld::set_block`] does.
+    pub fn set_block_with_states(
+        &mut self,
+        pos: IVec3,
+        id: &str,
+        states: &BlockStates,
+    ) -> Result<(), SetBlockError> {
         let chunk = BlockWorld::chunk_of(pos);
         if !self.made.contains(&chunk) {
             return Err(SetBlockError::NotMade(chunk));
         }
-        let kind = match self.registry.kind(id) {
-            Some(kind) => kind,
-            None => self.registry.register(id).map_err(SetBlockError::Kind)?,
-        };
-        self.blocks.set(pos, kind).map_err(SetBlockError::Outside)?;
+        put(&mut self.registry, &mut self.blocks, pos, id, states)?;
         self.changed.insert(chunk);
         Ok(())
     }
@@ -137,22 +154,33 @@ impl MadeWorld {
             if BlockWorld::chunk_of(pos) != chunk {
                 return;
             }
-            let kind = match registry.kind(id) {
-                Some(kind) => kind,
-                None => match registry.register(id) {
-                    Ok(kind) => kind,
-                    Err(error) => {
-                        warn!("chunk {chunk}: block {id} at {pos} is not made: {error}");
-                        return;
-                    }
-                },
-            };
-            if let Err(error) = blocks.set(pos, kind) {
-                warn!("chunk {chunk}: block {id} is not made: {error}");
+            // World generation names no states yet: each block it makes is
+            // put in with none, the same way a placed or loaded block is.
+            if let Err(error) = put(registry, blocks, pos, id, &NO_STATES) {
+                warn!("chunk {chunk}: block {id} at {pos} is not made: {error}");
             }
         });
         self.made.insert(chunk);
     }
+}
+
+/// Puts the block `id` with the states `states` at a place: the one way a
+/// block gets into the made world, whether world generation made it, a
+/// player placed it or a save held it. An id not known yet is added.
+fn put(
+    registry: &mut BlockRegistry,
+    blocks: &mut BlockWorld,
+    pos: IVec3,
+    id: &str,
+    states: &BlockStates,
+) -> Result<(), SetBlockError> {
+    let kind = match registry.kind(id) {
+        Some(kind) => kind,
+        None => registry.register(id).map_err(SetBlockError::Kind)?,
+    };
+    blocks
+        .set_with_states(pos, kind, states.clone())
+        .map_err(SetBlockError::Outside)
 }
 
 /// Why a block could not be put into the made world.

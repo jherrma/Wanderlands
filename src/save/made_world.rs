@@ -1,9 +1,10 @@
-//! Taking a chunk's blocks out of the made world for a save, and putting a
-//! saved chunk's blocks back.
+//! Taking a chunk's blocks, with their states, out of the made world for a
+//! save, and putting a saved chunk's blocks back with their states.
 
 use bevy::math::IVec2;
 
 use crate::blocks::kinds::placeholder::PLACEHOLDER_ID;
+use crate::blocks::state::NO_STATES;
 use crate::world::block_world::{BlockWorld, CHUNK_WIDTH, HIGHEST_LEVEL, LOWEST_LEVEL};
 use crate::world::streaming::{MadeWorld, SetBlockError};
 
@@ -26,8 +27,11 @@ pub fn capture_chunk(world: &MadeWorld, chunk: IVec2) -> Option<ChunkSave> {
     let corner = BlockWorld::chunk_corner(chunk)?;
     let mut save = ChunkSave::new(chunk);
     for place in places() {
-        if let Some(id) = world.block_id(place.in_world(corner))
-            && save.set_block(place, id).is_err()
+        let pos = place.in_world(corner);
+        if let Some(id) = world.block_id(pos)
+            && save
+                .set_block_with_states(place, id, world.block_states(pos))
+                .is_err()
         {
             // An id the world holds is always valid; were it not, the place
             // is left as air rather than failing the whole save.
@@ -50,8 +54,11 @@ pub fn restore_chunk(world: &mut MadeWorld, saved: &ChunkSave) -> Result<(), Set
     for place in places() {
         // Every place of `places` lies inside the chunk, so `None` means the
         // place's band was damaged in the save.
-        let id = saved.block(place).unwrap_or(PLACEHOLDER_ID);
-        world.set_block(place.in_world(corner), id)?;
+        let (id, states) = match (saved.block(place), saved.block_states(place)) {
+            (Some(id), Some(states)) => (id, states),
+            _ => (PLACEHOLDER_ID, &NO_STATES),
+        };
+        world.set_block_with_states(place.in_world(corner), id, states)?;
     }
     Ok(())
 }
@@ -131,6 +138,73 @@ mod tests {
         assert!(
             blocks(&reloaded, chunk) == changed,
             "the chunk reloads identical"
+        );
+    }
+
+    // Issue #418, acceptance: a world saved and reopened gives back the same
+    // blocks, states included, and a saved chunk is put back with its states
+    // the same way a block is placed.
+    #[test]
+    fn block_states_reload_identical_through_a_save_file() {
+        use crate::blocks::state::{BlockStates, ORIENTATION, TREE_TYPE};
+        use crate::save::chunk::tests::sample_states;
+
+        let seed = WorldSeed::chosen(31);
+        let chunk = IVec2::new(4, -6);
+        let corner = BlockWorld::chunk_corner(chunk).unwrap_or_default();
+        let mut world = MadeWorld::new(seed);
+        world.make_chunk(chunk);
+        for (place, id, states) in sample_states() {
+            let pos = place.in_world(corner);
+            assert_eq!(world.set_block_with_states(pos, id, &states), Ok(()));
+            assert_eq!(world.block_states(pos), &states, "{id} keeps its states");
+        }
+        let log = IVec3::new(corner.x + 9, 80, corner.y + 9);
+        let lying = BlockStates::new()
+            .with(TREE_TYPE, "birch")
+            .and_then(|s| s.with(ORIENTATION, "z"))
+            .unwrap_or_default();
+        assert_eq!(
+            world.set_block_with_states(log, "wanderlands:log", &lying),
+            Ok(())
+        );
+
+        let settings = WorldSettings {
+            name: "States".to_owned(),
+            seed,
+            time_of_day: 0,
+            difficulty: Difficulty::Peaceful,
+            game_mode: GameMode::Creative,
+            player_chunk: chunk,
+            player: None,
+        };
+        let mut bytes = Vec::new();
+        let saved = capture_chunk(&world, chunk).into_iter().collect::<Vec<_>>();
+        assert!(write_world(&mut bytes, &settings, &saved).is_ok());
+        let loaded = open_world(Cursor::new(&bytes[..]))
+            .ok()
+            .and_then(|mut opened| opened.load_chunk(chunk));
+        let mut reloaded = MadeWorld::new(seed);
+        assert!(loaded.is_some(), "the save holds the chunk");
+        if let Some(loaded) = loaded {
+            assert!(loaded.damage.is_empty(), "{:?}", loaded.damage);
+            assert_eq!(restore_chunk(&mut reloaded, &loaded.chunk), Ok(()));
+        }
+        for (place, id, states) in sample_states() {
+            let pos = place.in_world(corner);
+            assert_eq!(reloaded.block_id(pos), Some(id), "{pos}");
+            assert_eq!(reloaded.block_states(pos), &states, "{id} at {pos}");
+        }
+        assert_eq!(
+            reloaded.block_states(log),
+            &lying,
+            "the log keeps its orientation"
+        );
+        let floor = IVec3::new(corner.x, 0, corner.y);
+        assert_eq!(
+            reloaded.block_states(floor),
+            &BlockStates::new(),
+            "a block without states has none after loading"
         );
     }
 
