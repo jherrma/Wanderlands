@@ -154,9 +154,9 @@ impl Lava {
             .or_insert(at);
     }
 
-    /// Reacts to the places that changed: lava at or next to one meets the
-    /// water next to it at once, and is woken to spread. Returns whether a
-    /// block changed.
+    /// Reacts to the places that changed until no change is left: lava at
+    /// or next to one meets the water next to it at once, and is woken to
+    /// spread. Returns whether a block changed.
     fn notice(&mut self, world: &mut (impl FluidWorld + ?Sized), rules: LavaRules) -> bool {
         let mut changed = false;
         for _ in 0..MOST_ROUNDS {
@@ -164,25 +164,71 @@ impl Lava {
             if changes.is_empty() {
                 break;
             }
-            let mut near = std::collections::BTreeSet::new();
-            for pos in changes {
-                near.insert(<(i32, i32, i32)>::from(pos));
-                for offset in NEIGHBOURS {
-                    near.insert((pos + offset).into());
-                }
+            changed |= self.react(world, &changes, rules);
+        }
+        changed
+    }
+
+    /// Reacts to the places in `changes`: lava at or next to one meets the
+    /// water next to it at once, and is woken to spread. Returns whether a
+    /// block changed.
+    pub(super) fn react(
+        &mut self,
+        world: &mut (impl FluidWorld + ?Sized),
+        changes: &[IVec3],
+        rules: LavaRules,
+    ) -> bool {
+        let mut changed = false;
+        let mut near = std::collections::BTreeSet::new();
+        for &pos in changes {
+            near.insert(<(i32, i32, i32)>::from(pos));
+            for offset in NEIGHBOURS {
+                near.insert((pos + offset).into());
             }
-            for pos in near.into_iter().map(IVec3::from) {
-                if !is_lava(world, pos) {
-                    continue;
-                }
-                if meet_water(world, pos) {
-                    changed = true;
-                } else {
-                    self.wake(pos, rules.ticks_per_block);
-                }
+        }
+        for pos in near.into_iter().map(IVec3::from) {
+            if !is_lava(world, pos) {
+                continue;
+            }
+            if meet_water(world, pos) {
+                changed = true;
+            } else {
+                self.wake(pos, rules.ticks_per_block);
             }
         }
         changed
+    }
+
+    /// Counts one more game tick.
+    pub(super) fn advance(&mut self) {
+        self.now += 1;
+    }
+
+    /// Updates the lava due this tick. Returns whether a block changed.
+    pub(super) fn run_due(
+        &mut self,
+        world: &mut (impl FluidWorld + ?Sized),
+        rules: LavaRules,
+    ) -> bool {
+        let now = self.now;
+        let due: Vec<IVec3> = self
+            .due
+            .iter()
+            .filter(|&(_, &at)| at <= now)
+            .map(|(&pos, _)| IVec3::from(pos))
+            .collect();
+        let mut changed = false;
+        for pos in due {
+            self.due.remove(&pos.into());
+            changed |= update(world, pos, rules);
+        }
+        changed
+    }
+
+    /// Lets every lava block try to start a fire, when this tick is one of
+    /// its tries. Returns whether a fire started.
+    pub(super) fn try_fires(&self, world: &mut (impl FluidWorld + ?Sized)) -> bool {
+        self.now.is_multiple_of(FIRE_TRY_TICKS) && start_fires(world, self.now)
     }
 }
 
@@ -368,24 +414,15 @@ fn start_fires(world: &mut (impl FluidWorld + ?Sized), now: u64) -> bool {
 /// One game tick of lava in `world`: lava next to changed places meets water
 /// and wakes, the lava due this tick updates, and every lava block tries to
 /// start a fire at its interval. Returns whether a block changed.
+/// The game runs lava together with water (`super::tick`).
 pub fn tick(world: &mut (impl FluidWorld + ?Sized), lava: &mut Lava, rules: LavaRules) -> bool {
-    lava.now += 1;
+    lava.advance();
     let mut changed = lava.notice(world, rules);
-    let now = lava.now;
-    let due: Vec<IVec3> = lava
-        .due
-        .iter()
-        .filter(|&(_, &at)| at <= now)
-        .map(|(&pos, _)| IVec3::from(pos))
-        .collect();
-    for pos in due {
-        lava.due.remove(&pos.into());
-        changed |= update(world, pos, rules);
-    }
+    changed |= lava.run_due(world, rules);
     // What changed this tick wakes its lava now, so the next block follows
     // one pace after this one.
     changed |= lava.notice(world, rules);
-    if now.is_multiple_of(FIRE_TRY_TICKS) && start_fires(world, now) {
+    if lava.try_fires(world) {
         changed = true;
         lava.notice(world, rules);
     }
@@ -499,6 +536,9 @@ mod tests {
                 .map(IVec3::from)
                 .collect()
         }
+
+        /// Lava sweeps nothing away, so nothing is dropped here.
+        fn drop_item(&mut self, _pos: IVec3, _item: &str, _count: u32) {}
     }
 
     /// Runs `ticks` ticks of lava.

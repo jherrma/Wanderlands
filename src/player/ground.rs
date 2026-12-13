@@ -7,6 +7,8 @@
 use bevy::ecs::component::Mutable;
 use bevy::prelude::*;
 
+use crate::player::pointing::Sight;
+
 /// What the square of one block holds for the player's body to bump into
 /// (`specification/BLOCKS.md`, Shape and collision): a block blocks the space
 /// its collision fills, whatever its look.
@@ -52,6 +54,16 @@ pub trait Ground: Resource {
             Collision::Passable
         }
     }
+    /// What the block at `pos` does to the line of pointing: a solid block
+    /// stops it, air lets it pass. A world with water says where the line
+    /// passes through water to the block behind.
+    fn sight(&self, pos: IVec3) -> Sight {
+        if self.is_solid(pos) {
+            Sight::Block
+        } else {
+            Sight::Empty
+        }
+    }
     /// Where the player's feet are when the player enters the world.
     fn start_feet(&self) -> Vec3;
 }
@@ -66,7 +78,8 @@ pub trait BlockEditor: Ground + Resource<Mutability = Mutable> {
     /// Takes the block at `pos` away, leaving air. Returns whether a block
     /// was taken away.
     fn remove_block(&mut self, pos: IVec3) -> bool;
-    /// Puts the block `id` at `pos` if the place is air and part of the
-    /// world. Returns whether it was put there.
+    /// Puts the block `id` at `pos` if the place is air (or water, in a
+    /// world with water, which the block replaces) and part of the world.
+    /// Returns whether it was put there.
     fn put_block(&mut self, pos: IVec3, id: &str) -> bool;
 }
