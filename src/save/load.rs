@@ -588,6 +588,44 @@ mod tests {
         assert_eq!(block(&app, pos).as_deref(), Some(STONE), "kept in the save");
     }
 
+    // Issue #418, acceptance: a placed log keeps its orientation after its
+    // chunk is unloaded and loaded again, and after the world is saved and
+    // opened again.
+    #[test]
+    fn a_placed_log_keeps_its_orientation_when_its_chunk_comes_back() {
+        use crate::blocks::state::{BlockStates, ORIENTATION, TREE_TYPE};
+
+        let (folder, _scratch) = scratch();
+        let mut app = app(&folder);
+        enter_new_world(&mut app, IVec2::ZERO);
+        let pos = IVec3::new(5, 150, 6);
+        let lying = BlockStates::new()
+            .with(TREE_TYPE, "oak")
+            .and_then(|s| s.with(ORIENTATION, "x"))
+            .unwrap_or_default();
+        let placed = app
+            .world_mut()
+            .resource_mut::<MadeWorld>()
+            .set_block_with_states(pos, "wanderlands:log", &lying);
+        assert_eq!(placed, Ok(()));
+        let states = |app: &App| {
+            app.world()
+                .get_resource::<MadeWorld>()
+                .map(|world| world.block_states(pos).clone())
+        };
+        walk_to(&mut app, IVec2::new(20, 0));
+        assert_eq!(block(&app, pos), None, "the chunk is unloaded");
+        walk_to(&mut app, IVec2::ZERO);
+        assert_eq!(block(&app, pos).as_deref(), Some("wanderlands:log"));
+        assert_eq!(states(&app), Some(lying.clone()), "kept while away");
+
+        save(&mut app);
+        leave_and_reopen(&mut app, &folder);
+        walk_to(&mut app, IVec2::ZERO);
+        assert_eq!(block(&app, pos).as_deref(), Some("wanderlands:log"));
+        assert_eq!(states(&app), Some(lying), "kept in the save");
+    }
+
     /// Writes a save of seed [`SEED`] holding `chunks` into the folder, as
     /// world `id`.
     fn write_save(folder: &DataFolder, id: WorldId, chunks: &[ChunkSave]) {

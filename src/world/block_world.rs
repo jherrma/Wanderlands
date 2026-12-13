@@ -12,10 +12,12 @@
     reason = "the world is read by world generation and the renderer, which do not use it yet"
 )]
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 
 use bevy::math::{IVec2, IVec3};
+
+use crate::blocks::state::{BlockStates, NO_STATES};
 
 use super::registry::{AIR, BlockKind};
 
@@ -48,17 +50,20 @@ impl fmt::Display for OutsideWorld {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Chunk {
     blocks: Box<[BlockKind]>,
+    /// The states of each place whose block has any, by index.
+    states: BTreeMap<usize, BlockStates>,
 }
 
 impl Chunk {
     fn empty() -> Self {
         Chunk {
             blocks: vec![AIR; CHUNK_AREA * HEIGHT].into_boxed_slice(),
+            states: BTreeMap::new(),
         }
     }
 
     fn is_all_air(&self) -> bool {
-        self.blocks.iter().all(|&kind| kind == AIR)
+        self.states.is_empty() && self.blocks.iter().all(|&kind| kind == AIR)
     }
 }
 
@@ -125,7 +130,39 @@ impl BlockWorld {
         if let Some(slot) = chunk.blocks.get_mut(index) {
             *slot = kind;
         }
+        chunk.states.remove(&index);
         Ok(())
+    }
+
+    /// Puts `kind` with the states `states` at a place, replacing the block
+    /// that was there and its states.
+    pub fn set_with_states(
+        &mut self,
+        pos: IVec3,
+        kind: BlockKind,
+        states: BlockStates,
+    ) -> Result<(), OutsideWorld> {
+        self.set(pos, kind)?;
+        if kind == AIR || states.is_empty() {
+            // Air has no states.
+            return Ok(());
+        }
+        let (chunk, index) = locate(pos)?;
+        if let Some(chunk) = self.chunks.get_mut(&chunk) {
+            chunk.states.insert(index, states);
+        }
+        Ok(())
+    }
+
+    /// The states of the block at a place: none for a block that has none
+    /// and for a place never set.
+    pub fn states(&self, pos: IVec3) -> Result<&BlockStates, OutsideWorld> {
+        let (chunk, index) = locate(pos)?;
+        Ok(self
+            .chunks
+            .get(&chunk)
+            .and_then(|chunk| chunk.states.get(&index))
+            .unwrap_or(&NO_STATES))
     }
 
     /// Which chunk holds a place: its column, counted in chunks.
@@ -163,6 +200,7 @@ impl BlockWorld {
 mod tests {
     use super::*;
     use crate::blocks::kinds::stone::STONE_ID;
+    use crate::blocks::state::{ORIENTATION, TREE_TYPE};
     use crate::world::registry::BlockRegistry;
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     #[cfg(target_arch = "wasm32")]
@@ -244,6 +282,72 @@ mod tests {
             assert_eq!(world.set(pos, stone), Ok(()), "{pos} is inside the world");
             assert_eq!(world.get(pos), Ok(stone), "stone was set at {pos}");
         }
+    }
+
+    /// A log's states: its tree type and its orientation
+    /// (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
+    fn log_states(tree: &str, orientation: &str) -> BlockStates {
+        BlockStates::new()
+            .with(TREE_TYPE, tree)
+            .and_then(|s| s.with(ORIENTATION, orientation))
+            .unwrap_or_default()
+    }
+
+    // Issue #418, acceptance: every block in the world keeps its states.
+    #[test]
+    fn a_block_keeps_the_states_it_was_set_with() {
+        let (mut registry, _) = stone_world();
+        let log = registry.register("wanderlands:log").unwrap_or(AIR);
+        let mut world = BlockWorld::new();
+        for (i, pos) in sample_places().into_iter().enumerate() {
+            let states = log_states(["oak", "birch"][i % 2], ["x", "y", "z"][i % 3]);
+            assert_eq!(world.set_with_states(pos, log, states.clone()), Ok(()));
+            assert_eq!(world.get(pos), Ok(log), "{pos}");
+            assert_eq!(world.states(pos), Ok(&states), "{pos} keeps its states");
+        }
+    }
+
+    // A new block replaces the old one with its states: a block set without
+    // states has none, and neither has a place never set.
+    #[test]
+    fn a_new_block_replaces_the_states_of_the_old_one() {
+        let (mut registry, stone) = stone_world();
+        let log = registry.register("wanderlands:log").unwrap_or(AIR);
+        let mut world = BlockWorld::new();
+        let pos = IVec3::new(-3, 70, 18);
+        assert_eq!(
+            world.set_with_states(pos, log, log_states("pine", "z")),
+            Ok(())
+        );
+        assert_eq!(world.states(pos + IVec3::X), Ok(&BlockStates::new()));
+        assert_eq!(world.set(pos, stone), Ok(()));
+        assert_eq!(world.states(pos), Ok(&BlockStates::new()), "stone has none");
+        assert_eq!(
+            world.set_with_states(pos, log, log_states("pine", "z")),
+            Ok(())
+        );
+        assert_eq!(world.set(pos, AIR), Ok(()));
+        assert_eq!(world.states(pos), Ok(&BlockStates::new()), "air has none");
+        assert_eq!(world, BlockWorld::new(), "only air is left");
+    }
+
+    // Two worlds whose blocks differ only in their states are not the same.
+    #[test]
+    fn worlds_that_differ_only_in_states_differ() {
+        let (mut registry, _) = stone_world();
+        let log = registry.register("wanderlands:log").unwrap_or(AIR);
+        let pos = IVec3::new(1, 2, 3);
+        let mut one = BlockWorld::new();
+        let mut other = BlockWorld::new();
+        assert_eq!(
+            one.set_with_states(pos, log, log_states("oak", "x")),
+            Ok(())
+        );
+        assert_eq!(
+            other.set_with_states(pos, log, log_states("oak", "z")),
+            Ok(())
+        );
+        assert!(one != other, "the orientation differs");
     }
 
     // Acceptance: every place never set is air.

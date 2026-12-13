@@ -6,20 +6,29 @@
 //! A chunk is 16 by 16 columns (`game-mechanics/WORLD.md`, Chunks). Its
 //! height is kept in bands of 16 levels. Each band names its blocks by full
 //! id in a palette of its own and carries a CRC-32 of its own, so one damaged
-//! band costs only that band. A band of air only is left out.
+//! band costs only that band. A band of air only is left out. Each palette
+//! entry is an id with the block's states (`game-mechanics/BLOCKS.md`, Blocks:
+//! ids and states), so blocks of one id with different states are different
+//! entries.
 //!
 //! The stored form, before compression, little endian:
 //!
 //! ```text
-//! "WLCK", chunk x (i32), chunk z (i32), band count (u8)
+//! "WLCS", chunk x (i32), chunk z (i32), band count (u8)
 //! per band:  band number (u8), length (u32), band bytes, CRC-32 of them (u32)
-//! band bytes: palette length (u16), per id: length (u8) and id bytes;
-//!             the palette index of each of the 4096 places, x fastest, then
+//! band bytes: palette length (u16), per entry: id length (u8), id bytes,
+//!             state count (u8), per state in the order of the names: name
+//!             length (u8), name bytes, value length (u8), value bytes; the
+//!             palette index of each of the 4096 places, x fastest, then
 //!             z, then level: none for a palette of one id, one byte for up
 //!             to 256 ids, two bytes beyond; fluid count (u16), per fluid:
 //!             place (u16) and level (u8)
 //! extras:    length (u32), JSON bytes, CRC-32 of them (u32)
 //! ```
+//!
+//! A chunk that starts with "WLCK" is of the earlier layout, written before
+//! block states were saved: the same, but with no state count and no states
+//! in its palette entries. It is still read, with no states on any block.
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
@@ -30,6 +39,7 @@ use serde::{Deserialize, Serialize};
 use crate::blocks::breaking::{LAVA_ID, WATER_ID};
 use crate::blocks::kinds::air::AIR_ID;
 use crate::blocks::kinds::furnace::{Furnace, FurnaceSlots};
+use crate::blocks::state::{BlockStates, MAX_STATES, NO_STATES, is_valid_state_part};
 use crate::ids::is_valid_id;
 use crate::items::stack::ItemStack;
 use crate::world::block_world::{CHUNK_WIDTH, HIGHEST_LEVEL, LOWEST_LEVEL};
@@ -46,7 +56,13 @@ const BAND_PLACES: usize = (CHUNK_WIDTH * CHUNK_WIDTH * BAND_HEIGHT) as usize;
 /// (`game-mechanics/FLUIDS.md`, Water).
 pub const HIGHEST_FLUID_LEVEL: u8 = 8;
 
-const MAGIC: &[u8; 4] = b"WLCK";
+/// The mark of a chunk whose palette entries carry block states.
+const MAGIC: &[u8; 4] = b"WLCS";
+/// The mark of a chunk of the earlier layout, written before block states
+/// were saved: its palette entries are ids only, and every block reads back
+/// with no states. A newer game always opens an older save
+/// (`specification/WORLD.md`, Saves).
+const MAGIC_WITHOUT_STATES: &[u8; 4] = b"WLCK";
 
 /// Ids that saves written before water and lava carried their fluid ids
 /// hold, each with the id that took its place (`game-mechanics/BLOCKS.md`,
@@ -134,11 +150,14 @@ impl fmt::Display for ChunkError {
     }
 }
 
+/// One block as a band's palette names it: its full id and its states.
+type Entry = (String, BlockStates);
+
 /// The blocks and fluid levels of one band.
 #[derive(Debug, Clone)]
 struct Band {
-    /// The ids the band uses, in the order they first appeared.
-    palette: Vec<String>,
+    /// The blocks the band uses, in the order they first appeared.
+    palette: Vec<Entry>,
     /// The palette index of each place.
     indices: Box<[u16]>,
     /// The fluid level of each place that holds a fluid.
@@ -148,27 +167,33 @@ struct Band {
 impl Band {
     fn air() -> Self {
         Band {
-            palette: vec![AIR_ID.to_owned()],
+            palette: vec![(AIR_ID.to_owned(), BlockStates::new())],
             indices: vec![0; BAND_PLACES].into_boxed_slice(),
             fluids: BTreeMap::new(),
         }
     }
 
-    fn id(&self, index: usize) -> &str {
+    /// The id and the states of the block at a place.
+    fn entry(&self, index: usize) -> (&str, &BlockStates) {
         self.indices
             .get(index)
             .and_then(|&i| self.palette.get(usize::from(i)))
-            .map_or(AIR_ID, String::as_str)
+            .map_or((AIR_ID, &NO_STATES), |(id, states)| (id.as_str(), states))
     }
 
-    fn set(&mut self, index: usize, id: &str) {
-        if self.palette.len() > BAND_PLACES && !self.palette.iter().any(|known| known == id) {
+    fn id(&self, index: usize) -> &str {
+        self.entry(index).0
+    }
+
+    fn set(&mut self, index: usize, id: &str, states: &BlockStates) {
+        let known = |entry: &Entry| entry.0 == id && entry.1 == *states;
+        if self.palette.len() > BAND_PLACES && !self.palette.iter().any(known) {
             self.compact();
         }
-        let slot = match self.palette.iter().position(|known| known == id) {
+        let slot = match self.palette.iter().position(known) {
             Some(slot) => slot,
             None => {
-                self.palette.push(id.to_owned());
+                self.palette.push((id.to_owned(), states.clone()));
                 self.palette.len() - 1
             }
         };
@@ -177,17 +202,20 @@ impl Band {
         }
     }
 
-    /// Drops the ids no place uses any more. A band has at most one id per
-    /// place, so afterwards a new id always fits.
+    /// Drops the entries no place uses any more. A band has at most one
+    /// entry per place, so afterwards a new entry always fits.
     fn compact(&mut self) {
-        let mut palette: Vec<String> = Vec::new();
+        let mut palette: Vec<Entry> = Vec::new();
         let mut indices = vec![0u16; BAND_PLACES];
         for (i, slot) in indices.iter_mut().enumerate() {
-            let id = self.id(i);
-            let at = match palette.iter().position(|known| known == id) {
+            let (id, states) = self.entry(i);
+            let at = match palette
+                .iter()
+                .position(|known| known.0 == id && known.1 == *states)
+            {
                 Some(at) => at,
                 None => {
-                    palette.push(id.to_owned());
+                    palette.push((id.to_owned(), states.clone()));
                     palette.len() - 1
                 }
             };
@@ -201,9 +229,9 @@ impl Band {
         self.fluids.is_empty() && (0..BAND_PLACES).all(|i| self.id(i) == AIR_ID)
     }
 
-    /// The same blocks and fluids, place by place.
+    /// The same blocks, states and fluids, place by place.
     fn same_as(&self, other: &Band) -> bool {
-        self.fluids == other.fluids && (0..BAND_PLACES).all(|i| self.id(i) == other.id(i))
+        self.fluids == other.fluids && (0..BAND_PLACES).all(|i| self.entry(i) == other.entry(i))
     }
 }
 
@@ -305,16 +333,39 @@ impl ChunkSave {
         }
     }
 
-    /// Puts the block with full id `id` at a place.
+    /// Puts the block with full id `id` and no states at a place.
     pub fn set_block(&mut self, place: LocalPlace, id: &str) -> Result<(), ChunkError> {
+        self.set_block_with_states(place, id, &NO_STATES)
+    }
+
+    /// The states of the block at a place: none where nothing was set, and
+    /// `None` outside the chunk or in a band that was damaged in the save.
+    pub fn block_states(&self, place: LocalPlace) -> Option<&BlockStates> {
+        let (band, index) = place.band_and_index()?;
+        match self.bands.get(&band) {
+            None => Some(&NO_STATES),
+            Some(BandSlot::Blocks(blocks)) => Some(blocks.entry(index).1),
+            Some(BandSlot::Damaged) => None,
+        }
+    }
+
+    /// Puts the block with full id `id` and the states `states` at a place.
+    pub fn set_block_with_states(
+        &mut self,
+        place: LocalPlace,
+        id: &str,
+        states: &BlockStates,
+    ) -> Result<(), ChunkError> {
         if !is_valid_id(id) {
             return Err(ChunkError::InvalidId(id.to_owned()));
         }
+        // Air has no states.
+        let states = if id == AIR_ID { &NO_STATES } else { states };
         let index = self.writable(place)?;
         if let Some((band, _)) = place.band_and_index()
             && let Some(BandSlot::Blocks(blocks)) = self.bands.get_mut(&band)
         {
-            blocks.set(index, id);
+            blocks.set(index, id, states);
         }
         Ok(())
     }
@@ -403,15 +454,27 @@ impl ChunkDamage {
 /// The stored bytes of a chunk, before compression. Bands of air only are
 /// left out.
 pub fn encode(chunk: &ChunkSave) -> Vec<u8> {
+    encode_layout(chunk, true)
+}
+
+/// The stored bytes of a chunk in the layout with states, or in the earlier
+/// layout without them, which only tests write.
+fn encode_layout(chunk: &ChunkSave, with_states: bool) -> Vec<u8> {
     let mut out = Vec::new();
-    out.extend_from_slice(MAGIC);
+    out.extend_from_slice(if with_states {
+        MAGIC
+    } else {
+        MAGIC_WITHOUT_STATES
+    });
     out.extend_from_slice(&chunk.chunk.x.to_le_bytes());
     out.extend_from_slice(&chunk.chunk.y.to_le_bytes());
     let bands: Vec<(u8, Vec<u8>)> = chunk
         .bands
         .iter()
         .filter_map(|(&number, slot)| match slot {
-            BandSlot::Blocks(band) if !band.is_air() => Some((number, encode_band(band))),
+            BandSlot::Blocks(band) if !band.is_air() => {
+                Some((number, encode_band_layout(band, with_states)))
+            }
             // A damaged band has nothing left to keep: it is written as air.
             _ => None,
         })
@@ -430,24 +493,42 @@ pub fn encode(chunk: &ChunkSave) -> Vec<u8> {
     out
 }
 
+#[cfg(test)]
 fn encode_band(band: &Band) -> Vec<u8> {
-    // The palette is made anew: only ids in use, in the order of the places.
-    let mut palette: Vec<&str> = Vec::new();
-    let mut slots: HashMap<&str, u16> = HashMap::new();
+    encode_band_layout(band, true)
+}
+
+fn encode_band_layout(band: &Band, with_states: bool) -> Vec<u8> {
+    // The palette is made anew: only entries in use, in the order of the
+    // places.
+    let mut palette: Vec<(&str, &BlockStates)> = Vec::new();
+    let mut slots: HashMap<(&str, &BlockStates), u16> = HashMap::new();
     let indices: Vec<u16> = (0..BAND_PLACES)
         .map(|i| {
-            let id = band.id(i);
-            *slots.entry(id).or_insert_with(|| {
-                palette.push(id);
+            let entry = band.entry(i);
+            *slots.entry(entry).or_insert_with(|| {
+                palette.push(entry);
                 (palette.len() - 1) as u16
             })
         })
         .collect();
     let mut out = Vec::new();
     out.extend_from_slice(&(palette.len() as u16).to_le_bytes());
-    for id in &palette {
+    for (id, states) in &palette {
+        // Ids, state names and values are at most 64 bytes, and a block has
+        // at most `MAX_STATES` states, so each length fits in one byte.
         out.push(id.len() as u8);
         out.extend_from_slice(id.as_bytes());
+        if !with_states {
+            continue;
+        }
+        out.push(states.len() as u8);
+        for (name, value) in states.iter() {
+            out.push(name.len() as u8);
+            out.extend_from_slice(name.as_bytes());
+            out.push(value.len() as u8);
+            out.extend_from_slice(value.as_bytes());
+        }
     }
     match palette.len() {
         1 => {}
@@ -592,9 +673,11 @@ impl<'a> Bytes<'a> {
 /// the bytes are not a chunk or are of another chunk than `expected`.
 pub fn decode(bytes: &[u8], expected: IVec2) -> Option<(ChunkSave, ChunkDamage)> {
     let mut input = Bytes { data: bytes, at: 0 };
-    if input.take(4)? != MAGIC {
-        return None;
-    }
+    let with_states = match input.take(4)? {
+        magic if magic == MAGIC => true,
+        magic if magic == MAGIC_WITHOUT_STATES => false,
+        _ => return None,
+    };
     let chunk = IVec2::new(input.i32()?, input.i32()?);
     if chunk != expected {
         return None;
@@ -605,7 +688,7 @@ pub fn decode(bytes: &[u8], expected: IVec2) -> Option<(ChunkSave, ChunkDamage)>
     match input.u8() {
         Some(count) => {
             for _ in 0..count {
-                let Some((number, band)) = read_band(&mut input) else {
+                let Some((number, band)) = read_band(&mut input, with_states) else {
                     lost_track = true;
                     break;
                 };
@@ -647,7 +730,7 @@ pub fn decode(bytes: &[u8], expected: IVec2) -> Option<(ChunkSave, ChunkDamage)>
 /// Reads one band's frame. `None` when the frame itself is cut off, so no
 /// later band can be found; `Some((number, None))` for a damaged band whose
 /// frame was whole.
-fn read_band(input: &mut Bytes) -> Option<(u8, Option<Band>)> {
+fn read_band(input: &mut Bytes, with_states: bool) -> Option<(u8, Option<Band>)> {
     let number = input.u8()?;
     let len = usize::try_from(input.u32()?).ok()?;
     let bytes = input.take(len)?;
@@ -655,23 +738,42 @@ fn read_band(input: &mut Bytes) -> Option<(u8, Option<Band>)> {
     if checksum(bytes) != stored {
         return Some((number, None));
     }
-    Some((number, decode_band(bytes)))
+    Some((number, decode_band_layout(bytes, with_states)))
 }
 
+#[cfg(test)]
 fn decode_band(bytes: &[u8]) -> Option<Band> {
+    decode_band_layout(bytes, true)
+}
+
+/// Reads a band's bytes; `with_states` is false for the earlier layout,
+/// whose palette entries are ids only.
+fn decode_band_layout(bytes: &[u8], with_states: bool) -> Option<Band> {
     let mut input = Bytes { data: bytes, at: 0 };
     let palette_len = usize::from(input.u16()?);
     if palette_len == 0 || palette_len > BAND_PLACES {
         return None;
     }
-    let mut palette = Vec::with_capacity(palette_len);
+    let mut palette: Vec<Entry> = Vec::with_capacity(palette_len);
     for _ in 0..palette_len {
         let len = usize::from(input.u8()?);
         let id = std::str::from_utf8(input.take(len)?).ok()?;
-        if !is_valid_id(id) || palette.iter().any(|known| known == id) {
+        if !is_valid_id(id) {
             return None;
         }
-        palette.push(id.to_owned());
+        let states = if with_states {
+            read_states(&mut input)?
+        } else {
+            BlockStates::new()
+        };
+        if (id == AIR_ID && !states.is_empty())
+            || palette
+                .iter()
+                .any(|known| known.0 == id && known.1 == states)
+        {
+            return None;
+        }
+        palette.push((id.to_owned(), states));
     }
     let indices: Vec<u16> = match palette_len {
         1 => vec![0; BAND_PLACES],
@@ -715,16 +817,19 @@ fn decode_band(bytes: &[u8]) -> Option<Band> {
 
 /// The palette with each earlier id replaced by its current id, and the
 /// indices to match. Ids that become the same share one palette entry.
-fn with_current_ids(palette: &[String], indices: Vec<u16>) -> (Vec<String>, Vec<u16>) {
-    let mut current: Vec<String> = Vec::with_capacity(palette.len());
+fn with_current_ids(palette: &[Entry], indices: Vec<u16>) -> (Vec<Entry>, Vec<u16>) {
+    let mut current: Vec<Entry> = Vec::with_capacity(palette.len());
     let slots: Vec<u16> = palette
         .iter()
-        .map(|id| {
+        .map(|(id, states)| {
             let id = current_id(id);
-            let at = match current.iter().position(|known| known == id) {
+            let at = match current
+                .iter()
+                .position(|known| known.0 == id && known.1 == *states)
+            {
                 Some(at) => at,
                 None => {
-                    current.push(id.to_owned());
+                    current.push((id.to_owned(), states.clone()));
                     current.len() - 1
                 }
             };
@@ -736,6 +841,30 @@ fn with_current_ids(palette: &[String], indices: Vec<u16>) -> (Vec<String>, Vec<
         .map(|i| slots.get(usize::from(i)).copied().unwrap_or(0))
         .collect();
     (current, indices)
+}
+
+/// Reads the states of one palette entry. `None` when they are cut off,
+/// break the state rules, or are not in the order of their names, each name
+/// once.
+fn read_states(input: &mut Bytes) -> Option<BlockStates> {
+    let count = usize::from(input.u8()?);
+    if count > MAX_STATES {
+        return None;
+    }
+    let mut states = BlockStates::new();
+    let mut last: Option<&str> = None;
+    for _ in 0..count {
+        let len = usize::from(input.u8()?);
+        let name = std::str::from_utf8(input.take(len)?).ok()?;
+        let len = usize::from(input.u8()?);
+        let value = std::str::from_utf8(input.take(len)?).ok()?;
+        if !is_valid_state_part(name) || last.is_some_and(|last| last >= name) {
+            return None;
+        }
+        states.set(name, value).ok()?;
+        last = Some(name);
+    }
+    Some(states)
 }
 
 /// The items, furnaces and spreading fluids, kept only if every one of them
@@ -841,6 +970,11 @@ pub(crate) mod tests {
             let place = LocalPlace::new((i % 16) as u8, 200 + i / 256, ((i / 16) % 16) as u8);
             set(place, &format!("wanderlands:kind_{i}"));
         }
+        // Logs and stairs of one id that differ only in their states, in
+        // one band (game-mechanics/BLOCKS.md, Blocks: ids and states).
+        for (place, id, states) in sample_states() {
+            assert_eq!(save.set_block_with_states(place, id, &states), Ok(()));
+        }
         for (x, level) in [(4u8, 0u8), (5, 1), (6, 8)] {
             let place = LocalPlace::new(x, 70, 2);
             assert_eq!(save.set_block(place, WATER), Ok(()));
@@ -868,6 +1002,143 @@ pub(crate) mod tests {
             ticks_left: 3,
         });
         save
+    }
+
+    /// States of the sample chunk: blocks of one id with different states.
+    pub(crate) fn sample_states() -> Vec<(LocalPlace, &'static str, BlockStates)> {
+        use crate::blocks::state::{FACING, GROWTH_STAGE, ORIENTATION, TREE_TYPE};
+        let states = |pairs: &[(&str, &str)]| {
+            pairs
+                .iter()
+                .try_fold(BlockStates::new(), |s, (name, value)| s.with(name, value))
+                .unwrap_or_default()
+        };
+        vec![
+            (
+                LocalPlace::new(2, 66, 3),
+                "wanderlands:log",
+                states(&[(TREE_TYPE, "oak"), (ORIENTATION, "x")]),
+            ),
+            (
+                LocalPlace::new(3, 66, 3),
+                "wanderlands:log",
+                states(&[(TREE_TYPE, "oak"), (ORIENTATION, "z")]),
+            ),
+            (
+                LocalPlace::new(4, 66, 3),
+                "wanderlands:log",
+                states(&[(TREE_TYPE, "pine"), (ORIENTATION, "y")]),
+            ),
+            (
+                LocalPlace::new(5, 66, 3),
+                "wanderlands:wooden_stairs",
+                states(&[(TREE_TYPE, "beech"), (FACING, "west")]),
+            ),
+            (
+                LocalPlace::new(6, 67, 3),
+                "wanderlands:wheat_crop",
+                states(&[(GROWTH_STAGE, "5")]),
+            ),
+            (
+                LocalPlace::new(7, 67, 3),
+                "gone_pack:lamp",
+                states(&[("glow", "bright")]),
+            ),
+        ]
+    }
+
+    // Issue #418, acceptance: saving and reading a chunk back gives the same
+    // blocks, states included.
+    #[test]
+    fn block_states_read_back_identical() {
+        let chunk = IVec2::new(3, -9);
+        let save = sample_chunk(chunk);
+        for (place, id, states) in sample_states() {
+            assert_eq!(save.block(place), Some(id), "{place:?}");
+            assert_eq!(save.block_states(place), Some(&states), "{place:?} set");
+        }
+        let (read, damage) = decode(&encode(&save), chunk)
+            .unwrap_or_else(|| (ChunkSave::new(chunk), ChunkDamage::default()));
+        assert!(damage.is_empty(), "nothing is damaged: {damage:?}");
+        for (place, id, states) in sample_states() {
+            assert_eq!(read.block(place), Some(id), "{place:?}");
+            assert_eq!(read.block_states(place), Some(&states), "{place:?} read");
+        }
+        assert_eq!(
+            read.block_states(LocalPlace::new(15, 64, 15)),
+            Some(&BlockStates::new()),
+            "stone has no states"
+        );
+    }
+
+    // A chunk saved before block states were saved still reads: every
+    // block as it was, with no states (specification/WORLD.md, Saves: a
+    // newer game always opens a save of an older version).
+    #[test]
+    fn a_chunk_of_the_layout_without_states_still_reads() {
+        let chunk = IVec2::new(-2, 5);
+        // The earlier layout held no states, so its blocks have none.
+        let mut save = sample_chunk(chunk);
+        for (place, id, _) in sample_states() {
+            assert_eq!(save.set_block(place, id), Ok(()));
+        }
+        let bytes = encode_layout(&save, false);
+        assert_eq!(&bytes[..4], MAGIC_WITHOUT_STATES);
+        let read = decode(&bytes, chunk);
+        assert!(read.is_some(), "the chunk is read");
+        let (read, damage) =
+            read.unwrap_or_else(|| (ChunkSave::new(chunk), ChunkDamage::default()));
+        assert!(damage.is_empty(), "nothing is damaged: {damage:?}");
+        for (place, id, _) in sample_states() {
+            assert_eq!(read.block(place), Some(id), "{place:?}");
+            assert_eq!(read.block_states(place), Some(&NO_STATES), "{place:?}");
+        }
+        assert!(read == save, "every block as it was, without states");
+    }
+
+    // Two chunks whose blocks differ only in their states are not the same.
+    #[test]
+    fn chunks_that_differ_only_in_states_differ() {
+        let chunk = IVec2::ZERO;
+        let save = sample_chunk(chunk);
+        let mut other = save.clone();
+        let (place, id, _) = sample_states()[0].clone();
+        let turned = BlockStates::new()
+            .with(crate::blocks::state::TREE_TYPE, "oak")
+            .and_then(|s| s.with(crate::blocks::state::ORIENTATION, "y"))
+            .unwrap_or_default();
+        assert_eq!(other.set_block_with_states(place, id, &turned), Ok(()));
+        assert!(save != other, "the log's orientation differs");
+    }
+
+    // A band whose states break the state rules is damaged, never kept with
+    // a broken state.
+    #[test]
+    fn a_band_naming_a_broken_state_is_damaged() {
+        let mut save = ChunkSave::new(IVec2::ZERO);
+        let place = LocalPlace::new(0, 0, 0);
+        let states = BlockStates::new()
+            .with("tree_type", "oak")
+            .unwrap_or_default();
+        assert_eq!(
+            save.set_block_with_states(place, "wanderlands:log", &states),
+            Ok(())
+        );
+        let Some(BandSlot::Blocks(band)) = save.bands.get(&0) else {
+            unreachable!("band 0 was written");
+        };
+        let bytes = encode_band(band);
+        assert!(decode_band(&bytes).is_some(), "the band as written reads");
+        let at = bytes
+            .windows(9)
+            .position(|w| w == b"tree_type")
+            .unwrap_or(0);
+        let mut broken = bytes.clone();
+        broken[at] = b'T';
+        assert!(decode_band(&broken).is_none(), "an upper-case state name");
+        let mut cut = bytes;
+        cut.truncate(at + 3);
+        assert!(decode_band(&cut).is_none(), "a state cut off");
     }
 
     #[test]
@@ -961,7 +1232,7 @@ pub(crate) mod tests {
     #[test]
     fn a_band_naming_an_invalid_id_is_damaged() {
         let mut band = Band::air();
-        band.set(0, "Not An Id");
+        band.set(0, "Not An Id", &NO_STATES);
         let bytes = encode_band(&band);
         assert!(decode_band(&bytes).is_none());
     }
@@ -1003,9 +1274,9 @@ pub(crate) mod tests {
     #[test]
     fn a_band_with_an_earlier_and_a_fluid_id_reads_both_as_one() {
         let mut band = Band::air();
-        band.set(0, "wanderlands:water");
-        band.set(1, WATER);
-        band.set(2, STONE);
+        band.set(0, "wanderlands:water", &NO_STATES);
+        band.set(1, WATER, &NO_STATES);
+        band.set(2, STONE, &NO_STATES);
         let read = decode_band(&encode_band(&band));
         let read = read.unwrap_or_else(Band::air);
         assert_eq!(read.id(0), WATER);
@@ -1013,7 +1284,7 @@ pub(crate) mod tests {
         assert_eq!(read.id(2), STONE);
         assert_eq!(read.id(3), AIR_ID);
         assert_eq!(
-            read.palette.iter().filter(|id| *id == WATER).count(),
+            read.palette.iter().filter(|entry| entry.0 == WATER).count(),
             1,
             "one palette entry for water"
         );
