@@ -33,6 +33,11 @@ pub trait DrawnWorld: Resource {
     fn width(&self) -> i32;
     /// The highest level that holds a block.
     fn highest_level(&self) -> i32;
+    /// A level at or below the lowest block. By default the bottom of the
+    /// world.
+    fn lowest_level(&self) -> i32 {
+        0
+    }
     /// The full id of the block at `pos`; `None` for air.
     fn block_id(&self, pos: IVec3) -> Option<&str>;
     /// The logical name of the texture `face` of the block at `pos` shows. By
@@ -1003,15 +1008,18 @@ fn faces_in(
     }
     // The faces of a block depend on the blocks beside it and on the water
     // around and above them: one block more on every side.
+    // Nothing lies below the world's lowest level, so nothing below it is
+    // read.
+    let lowest = world.lowest_level().max(0);
     let shown = &Snapshot::of(
         world,
-        IVec3::new(xs.start - 1, -1, zs.start - 1),
+        IVec3::new(xs.start - 1, lowest - 1, zs.start - 1),
         IVec3::new(xs.end, highest.saturating_add(2), zs.end),
     );
 
     for x in xs {
         for z in zs.clone() {
-            for y in 0..=highest {
+            for y in lowest..=highest {
                 let pos = IVec3::new(x, y, z);
                 // Most blocks of a chunk lie deep in the ground, where every
                 // face is hidden: they are passed over at once.

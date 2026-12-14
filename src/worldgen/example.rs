@@ -1,6 +1,10 @@
-//! The example world behind the main menu: a small, fixed piece of terrain
-//! with trees, a few loose blocks and a little water, made from a fixed seed
+//! The example world behind the main menu: a fixed piece of terrain with
+//! trees, a few loose blocks and a little water, made from a fixed seed
 //! (`specification/MENUS.md`, The main menu).
+//!
+//! It is one continuous piece of land, wide enough that the camera of the
+//! main menu never sees where it ends (`crate::render::example_view`): the
+//! land reaches further from the camera than its haze lets the eye see.
 //!
 //! Like the rest of world making it draws its randomness only from the seed's
 //! named streams and uses whole numbers only, so every player sees the same
@@ -26,12 +30,15 @@ use super::seed::{SeedStream, WorldSeed};
 pub const EXAMPLE_SEED: WorldSeed = WorldSeed::chosen(0x0057_414e_4445_524c);
 
 /// The example covers columns 0 to `EXAMPLE_WIDTH - 1` in both directions.
-/// Placeholder: the spec says "small"; this is three chunks of 16.
-pub const EXAMPLE_WIDTH: i32 = 48;
+/// Placeholder: the spec says "small"; this is 15 chunks of 16, the least
+/// that keeps the land's end out of the menu camera's sight.
+pub const EXAMPLE_WIDTH: i32 = 240;
 
 /// The lowest level the example holds. The camera looks at the example from
-/// above, so the ground below this is never seen.
-const BOTTOM_LEVEL: i32 = 58;
+/// above and never sees its sides, so the ground below this is never seen:
+/// it is one level below the floor of the pond.
+pub const EXAMPLE_BOTTOM_LEVEL: i32 = 61;
+const BOTTOM_LEVEL: i32 = EXAMPLE_BOTTOM_LEVEL;
 /// The lowest level of the land around the pond, and the top of the water:
 /// the usual surface height, level 64 (`game-mechanics/WORLD.md`, World height).
 const WATER_LEVEL: i32 = 64;
@@ -46,9 +53,13 @@ const POND_RADIUS_SQ: i32 = 20;
 const SHORE_RADIUS_SQ: i32 = 34;
 /// The squared radius of the deeper middle of the pond.
 const POND_DEEP_RADIUS_SQ: i32 = 6;
-/// How many places are tried for trees and for loose blocks.
-const TREE_TRIES: u32 = 14;
-const LOOSE_BLOCK_TRIES: u32 = 4;
+/// The pond lies within this many columns of the middle of the example,
+/// where the camera looks.
+const POND_FROM_MIDDLE: i32 = 8;
+/// How many places are tried for trees and for loose blocks: 14 and 4 for
+/// every 48 by 48 columns.
+const TREE_TRIES: u32 = 14 * (EXAMPLE_WIDTH * EXAMPLE_WIDTH / (48 * 48)) as u32;
+const LOOSE_BLOCK_TRIES: u32 = 4 * (EXAMPLE_WIDTH * EXAMPLE_WIDTH / (48 * 48)) as u32;
 /// Trees keep at least this many columns from each other and from the edge.
 const TREE_GAP: i32 = 5;
 const EDGE_GAP: i32 = 3;
@@ -135,7 +146,7 @@ fn make_land(seed: WorldSeed) -> Land {
             .unwrap_or(0)
     };
     let mut pond_stream = seed.stream("example_pond");
-    let pond = draw_column(&mut pond_stream, EXAMPLE_WIDTH / 3);
+    let pond = draw_column(&mut pond_stream, EXAMPLE_WIDTH / 2 - POND_FROM_MIDDLE);
 
     let mut land = Land {
         heights: Vec::with_capacity((EXAMPLE_WIDTH * EXAMPLE_WIDTH) as usize),
@@ -193,6 +204,7 @@ fn put_ground(land: &Land, put: &mut impl FnMut(IVec3, ExampleBlock)) {
 /// One tree: a trunk of logs with a crown of leaves of its tree type.
 fn put_tree(
     stream: &mut SeedStream,
+    land: &Land,
     foot: IVec3,
     tree: TreeType,
     put: &mut impl FnMut(IVec3, ExampleBlock),
@@ -209,10 +221,14 @@ fn put_tree(
                 if corner && (radius == 2 || y > top) {
                     continue;
                 }
-                put(
-                    IVec3::new(foot.x + dx, y, foot.z + dz),
-                    ExampleBlock::Leaves(tree),
-                );
+                // Leaves grow in the air only: on a slope the crown never
+                // takes the place of the land beside the tree, which would
+                // leave a hole in it.
+                let (x, z) = (foot.x + dx, foot.z + dz);
+                if land.height(x, z).is_none_or(|ground| y <= ground) {
+                    continue;
+                }
+                put(IVec3::new(x, y, z), ExampleBlock::Leaves(tree));
             }
         }
     }
@@ -241,7 +257,7 @@ fn put_trees(seed: WorldSeed, land: &Land, put: &mut impl FnMut(IVec3, ExampleBl
             continue;
         };
         planted.push((x, z));
-        put_tree(&mut stream, IVec3::new(x, height + 1, z), tree, put);
+        put_tree(&mut stream, land, IVec3::new(x, height + 1, z), tree, put);
     }
 }
 
@@ -353,6 +369,92 @@ mod tests {
                 (0..EXAMPLE_WIDTH).contains(&pos.x) && (0..EXAMPLE_WIDTH).contains(&pos.z),
                 "{pos} lies outside the example's square"
             );
+            assert!(
+                pos.y >= EXAMPLE_BOTTOM_LEVEL,
+                "{pos} lies below the example"
+            );
+        }
+    }
+
+    #[test]
+    fn the_land_is_continuous_with_no_gap_and_no_cliff() {
+        // Every column of the square holds land, chunk borders included,
+        // and next to each other two columns differ by a step at most, so
+        // the terrain reads as one piece with no edge inside it. Only the
+        // bank of the pond, which is pressed into the hills, may be higher.
+        let blocks = blocks();
+        let middle = EXAMPLE_WIDTH / 2;
+        let by_the_pond = |x: i32, z: i32| {
+            let reach = POND_FROM_MIDDLE + 8;
+            (x - middle).abs() <= reach && (z - middle).abs() <= reach
+        };
+        let ground = |x: i32, z: i32| {
+            (EXAMPLE_BOTTOM_LEVEL..EXAMPLE_BOTTOM_LEVEL + 32)
+                .rev()
+                .find(|&y| {
+                    matches!(
+                        blocks.get(&IVec3::new(x, y, z)),
+                        Some(ExampleBlock::Grass | ExampleBlock::Dirt)
+                    )
+                })
+        };
+        for z in 0..EXAMPLE_WIDTH {
+            for x in 0..EXAMPLE_WIDTH {
+                let here = ground(x, z);
+                assert!(here.is_some(), "column {x}, {z} holds no land");
+                assert!(
+                    blocks.contains_key(&IVec3::new(x, EXAMPLE_BOTTOM_LEVEL, z)),
+                    "column {x}, {z} does not reach the bottom"
+                );
+                for (nx, nz) in [(x + 1, z), (x, z + 1)] {
+                    if nx >= EXAMPLE_WIDTH || nz >= EXAMPLE_WIDTH || by_the_pond(x, z) {
+                        continue;
+                    }
+                    let (Some(a), Some(b)) = (here, ground(nx, nz)) else {
+                        continue;
+                    };
+                    assert!(
+                        (a - b).abs() <= 1,
+                        "a cliff between {x}, {z} ({a}) and {nx}, {nz} ({b})"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_pond_lies_in_the_middle_where_the_camera_looks() {
+        let blocks = blocks();
+        let middle = EXAMPLE_WIDTH / 2;
+        let reach = POND_FROM_MIDDLE + 8;
+        for (pos, block) in &blocks {
+            if *block == ExampleBlock::Water {
+                assert!(
+                    (pos.x - middle).abs() <= reach && (pos.z - middle).abs() <= reach,
+                    "water at {pos} is far from the middle"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn trees_stand_all_over_the_land_not_only_in_its_middle() {
+        // One piece of land to the horizon: every ninth of the square has
+        // trees.
+        let blocks = blocks();
+        let third = EXAMPLE_WIDTH / 3;
+        for part_z in 0..3 {
+            for part_x in 0..3 {
+                let logs = blocks
+                    .iter()
+                    .filter(|(pos, block)| {
+                        matches!(block, ExampleBlock::Log(_))
+                            && pos.x / third == part_x
+                            && pos.z / third == part_z
+                    })
+                    .count();
+                assert!(logs > 0, "no tree in part {part_x}, {part_z}");
+            }
         }
     }
 

@@ -1,6 +1,14 @@
 //! The view of the example world behind the main menu: a camera that drifts
 //! slowly around it, and its light and sky at the time of day of the
 //! player's clock (`specification/MENUS.md`, The main menu).
+//!
+//! The camera circles inside the example's land and looks down at its
+//! middle, so every line of sight ends on the ground. A haze in the colour
+//! of the sky hides the ground beyond [`HAZE_END`], so the land needs to
+//! reach only that far from the camera for its end never to be seen; past
+//! the land a plain far ground goes on under the haze, so that no line of
+//! sight ever leaves the ground. What was once seen there, the side of the
+//! last chunk and the empty sky behind it, is out of sight.
 
 use std::f32::consts::TAU;
 use std::marker::PhantomData;
@@ -15,10 +23,21 @@ use super::flat_world::DrawnWorld;
 /// How long the camera takes to go once around the example world.
 /// Placeholder: the spec says only that it moves slowly.
 const ORBIT_SECONDS: f32 = 240.0;
-/// How far the camera stays from the middle of the example, as a share of
-/// its width, and how high above its highest block.
-const ORBIT_RADIUS_SHARE: f32 = 0.75;
+/// How far the camera stays from the middle of the example, in blocks, and
+/// how high above its highest block.
+pub const ORBIT_RADIUS: f32 = 36.0;
 const ORBIT_HEIGHT: f32 = 14.0;
+/// The haze: the ground is clear up to `HAZE_START` blocks from the camera
+/// and has wholly taken the colour of the sky at `HAZE_END`. Placeholder
+/// art: no spec sets them. The middle of the picture, 55 to 60 blocks from
+/// the camera, stays clear.
+pub const HAZE_START: f32 = 64.0;
+pub const HAZE_END: f32 = 112.0;
+/// The width of the far ground under the haze, in blocks: wider than any
+/// line of sight reaches before the camera stops drawing.
+const FAR_GROUND_WIDTH: f32 = 4096.0;
+/// The colour of the far ground, which only ever shows through the haze.
+const FAR_GROUND: Color = Color::srgb(0.3, 0.5, 0.25);
 
 /// The camera that drifts around the example world.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
@@ -30,6 +49,10 @@ pub struct ExampleCamera {
 /// The sun over the example world.
 #[derive(Component)]
 struct ExampleSun;
+
+/// The plain ground that goes on past the example's land, under the haze.
+#[derive(Component)]
+pub struct FarGround;
 
 /// Shows the example world `W` while the main menu is open: the drifting
 /// camera, the sun and the sky. The world area adds it for its example world.
@@ -56,11 +79,23 @@ impl<W: DrawnWorld> Plugin for ExampleViewPlugin<W> {
 fn orbit<W: DrawnWorld>(world: &W) -> (Vec3, f32) {
     let width = world.width() as f32;
     let middle = Vec3::new(width / 2.0, world.highest_level() as f32 - 6.0, width / 2.0);
-    (middle, width * ORBIT_RADIUS_SHARE)
+    (middle, ORBIT_RADIUS)
+}
+
+/// The haze of the example view in the colour `sky`.
+fn haze(sky: Color) -> DistanceFog {
+    DistanceFog {
+        color: sky,
+        falloff: FogFalloff::Linear {
+            start: HAZE_START,
+            end: HAZE_END,
+        },
+        ..default()
+    }
 }
 
 /// Where the camera stands at an angle of its circle, looking at the middle.
-fn camera_at<W: DrawnWorld>(world: &W, angle: f32) -> Transform {
+pub fn camera_at<W: DrawnWorld>(world: &W, angle: f32) -> Transform {
     let (middle, radius) = orbit(world);
     let eye = Vec3::new(
         middle.x + radius * ops::cos(angle),
@@ -74,8 +109,32 @@ fn spawn_view<W: DrawnWorld>(
     mut commands: Commands,
     world: Res<W>,
     time_of_day: Res<MenuTimeOfDay>,
+    meshes: Option<ResMut<Assets<Mesh>>>,
+    materials: Option<ResMut<Assets<StandardMaterial>>>,
 ) {
     let look = Look::at(time_of_day.0);
+    // The far ground lies level with the lowest blocks of the land, under
+    // all of it, and shows only past its end, where the haze covers it.
+    if let (Some(mut meshes), Some(mut materials)) = (meshes, materials) {
+        let (middle, _) = orbit(&*world);
+        commands.spawn((
+            FarGround,
+            DespawnOnExit(AppState::MainMenu),
+            Mesh3d(
+                meshes.add(
+                    Plane3d::default()
+                        .mesh()
+                        .size(FAR_GROUND_WIDTH, FAR_GROUND_WIDTH),
+                ),
+            ),
+            MeshMaterial3d(materials.add(StandardMaterial {
+                base_color: FAR_GROUND,
+                unlit: true,
+                ..default()
+            })),
+            Transform::from_xyz(middle.x, world.lowest_level() as f32, middle.z),
+        ));
+    }
     let camera = ExampleCamera { angle: 0.0 };
     commands.spawn((
         DespawnOnExit(AppState::MainMenu),
@@ -89,6 +148,7 @@ fn spawn_view<W: DrawnWorld>(
             brightness: look.ambient,
             ..default()
         },
+        haze(look.sky),
         camera,
         camera_at(&*world, camera.angle),
     ));
@@ -120,14 +180,15 @@ fn drift_camera<W: DrawnWorld>(
 /// Keeps the sky and the light at the time of day of the player's clock.
 fn show_time_of_day(
     time_of_day: Res<MenuTimeOfDay>,
-    mut cameras: Query<(&mut Camera, &mut AmbientLight), With<ExampleCamera>>,
+    mut cameras: Query<(&mut Camera, &mut AmbientLight, &mut DistanceFog), With<ExampleCamera>>,
     mut suns: Query<(&mut DirectionalLight, &mut Transform), With<ExampleSun>>,
 ) {
     if !time_of_day.is_changed() {
         return;
     }
     let look = Look::at(time_of_day.0);
-    for (mut camera, mut ambient) in &mut cameras {
+    for (mut camera, mut ambient, mut fog) in &mut cameras {
+        fog.color = look.sky;
         camera.clear_color = ClearColorConfig::Custom(look.sky);
         ambient.color = look.sky;
         ambient.brightness = look.ambient;
@@ -330,6 +391,50 @@ mod tests {
         assert!(light(DayPart::Noon) > light(DayPart::Dusk));
         assert!(light(DayPart::Dawn) > light(DayPart::Night));
         assert!(light(DayPart::Dusk) > light(DayPart::Night));
+    }
+
+    #[test]
+    fn the_haze_has_the_colour_of_the_sky_at_every_time_of_day() {
+        // Where the haze is whole the ground cannot be told from the sky.
+        let mut app = view_app();
+        let colours = |app: &mut App| {
+            let mut cameras = app
+                .world_mut()
+                .query_filtered::<(&Camera, &DistanceFog), With<ExampleCamera>>();
+            cameras
+                .iter(app.world())
+                .next()
+                .map(|(camera, fog)| (camera.clear_color, fog.color))
+        };
+        for minutes in [12 * 60, 23 * 60] {
+            app.world_mut()
+                .insert_resource(MenuTimeOfDay(TimeOfDay::at_clock(minutes)));
+            app.update();
+            let found = colours(&mut app);
+            assert!(found.is_some(), "the camera has a haze");
+            if let Some((sky, haze)) = found {
+                assert!(
+                    matches!(sky, ClearColorConfig::Custom(sky) if sky == haze),
+                    "the haze {haze:?} is not the sky {sky:?} at minute {minutes}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_haze_ends_further_away_than_it_starts() {
+        let mut app = view_app();
+        let mut cameras = app
+            .world_mut()
+            .query_filtered::<&DistanceFog, With<ExampleCamera>>();
+        let falloff = cameras
+            .iter(app.world())
+            .next()
+            .map(|fog| fog.falloff.clone());
+        assert!(
+            matches!(falloff, Some(FogFalloff::Linear { start, end }) if 0.0 < start && start < end),
+            "{falloff:?}"
+        );
     }
 
     #[test]

@@ -22,7 +22,7 @@ Open numbers, not yet decided:
 ## Player: movement
 
 - Walking: 4.317 blocks per second. Status: template.
-- Running: 5.612 blocks per second. Status: template.
+- Running: 7.0 blocks per second. Status: template.
 - Ducking: 1.295 blocks per second. Status: template.
 - Eye height: 1.62 blocks standing, 1.27 blocks ducking. Status: template.
 - Jump height: about 1.25 blocks. Status: template.

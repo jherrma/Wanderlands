@@ -11,14 +11,22 @@ pub mod compress;
 pub mod file;
 pub mod load;
 pub mod made_world;
+pub mod manage;
 pub mod metadata;
 pub mod open_world;
 pub mod tar;
 pub mod version;
 
 pub use chunk::{ChunkSave, GroundItem, LocalPlace, PlacedFurnace, SpreadingFluid};
-pub use file::{Damage, LoadedChunk, OpenError, OpenedWorld, SaveError, open_world, write_world};
+pub use file::{
+    Damage, LoadedChunk, OpenError, OpenedWorld, RenameError, SaveError, open_world, rename_world,
+    write_world,
+};
 pub use load::{ChunkStore, LoadError, OpeningWorld, open_saved_world};
+pub use manage::{
+    DeleteWorldError, MAX_WORLD_NAME_CHARS, RenameWorldError, WorldNameError, checked_world_name,
+    delete_saved_world, rename_saved_world,
+};
 pub use metadata::{Metadata, PlayerPlace, WorldSettings};
 pub use open_world::{OpenWorld, SaveJob, SavePlugin, SaveWorldError, Saved, WorldSaver};
 pub use version::{FormatNotice, SAVE_FORMAT, Version, game_version};

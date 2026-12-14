@@ -63,7 +63,7 @@ pub const DUCK_EYE_HEIGHT: f32 = 1.27;
 /// Walking speed, in blocks per second.
 pub const WALK_SPEED: f32 = 4.317;
 /// Running speed, in blocks per second.
-pub const RUN_SPEED: f32 = 5.612;
+pub const RUN_SPEED: f32 = 7.0;
 /// Ducking speed, in blocks per second.
 pub const DUCK_SPEED: f32 = 1.295;
 /// How much the downward speed grows each tick, in blocks per tick.
@@ -1400,7 +1400,7 @@ mod tests {
     // are those of game-mechanics/PLAYER.md (Player: movement), the ducking
     // height that of game-mechanics/CREATURES.md (Creatures: sizes).
 
-    const RUN_SPEC: f32 = 5.612;
+    const RUN_SPEC: f32 = 7.0;
     const DUCK_SPEC: f32 = 1.295;
 
     fn double_pressed(input: MoveInput) -> MoveInput {

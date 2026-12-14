@@ -50,6 +50,11 @@ impl OpenWorld {
         let new = folder.new_world()?;
         Ok(Self {
             id: Some(new.id),
+            // Until the player names the world, its name is its id: the
+            // id has the form of a default name (`game-mechanics/MISC.md`,
+            // World names), and the world list then shows one text for the
+            // world, not two random ones.
+            name: new.id.to_string(),
             ..Self::without_id()
         })
     }
@@ -71,7 +76,9 @@ impl OpenWorld {
 
 /// A new world's default name: 8 random characters from `a` to `z`, `A` to
 /// `Z` and `0` to `9` (`game-mechanics/MISC.md`, World names). That is the
-/// form of a world id, so the id maker makes it; it is not the world's id.
+/// form of a world id, so the id maker makes it. A world that has an id is
+/// named after its id instead ([`OpenWorld::new`]); this names a world that
+/// has none.
 fn default_name() -> String {
     WorldId::new_unused(crate::storage::world_id::system_random, |_| false)
         .map(|name| name.to_string())

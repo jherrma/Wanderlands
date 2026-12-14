@@ -25,6 +25,7 @@ pub mod save;
 pub mod settings;
 pub mod storage;
 pub mod text;
+pub mod theme;
 pub mod tick;
 pub mod world;
 pub mod worldgen;
