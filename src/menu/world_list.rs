@@ -1,9 +1,14 @@
 //! The world list (`specification/MENUS.md`, The world list), a submenu of
-//! the main menu that **Saved worlds** opens. So far it is only the submenu
-//! itself (issue #31): its solid background, its name and the way back.
-//! The saved worlds come with issue #71.
+//! the main menu that **Saved worlds** opens: the submenu itself (issue
+//! #31), one button per saved world in the data folder, named as the save
+//! names it, and the way back. A world's button opens it through the
+//! loader of `crate::save`. Seed, version, rename, delete and **New world**
+//! are not here yet.
 
 use bevy::{picking::hover::Hovered, prelude::*, ui::Pressed, ui_widgets::Activate};
+
+use crate::save::open_saved_world;
+use crate::storage::{DataFolder, WorldId};
 
 use super::main_menu::{MenuScreen, SAVED_WORLDS_LABEL, button_colour, menu_button};
 use super::submenu::{BACK_KEY, BACK_LABEL, submenu_screen};
@@ -13,6 +18,45 @@ use crate::text::font::interface_text;
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorldListAction {
     Back,
+    /// Open the saved world with this id.
+    Open(WorldId),
+}
+
+/// The saved worlds in the data folder as (id, name the save stores),
+/// sorted by name. A save that cannot be read is left out and logged; no
+/// folder, or no worlds, gives an empty list.
+fn saved_worlds(folder: Option<&DataFolder>) -> Vec<(WorldId, String)> {
+    let Some(folder) = folder else {
+        return Vec::new();
+    };
+    let ids = match folder.saved_world_ids() {
+        Ok(ids) => ids,
+        Err(error) => {
+            warn!("the saved worlds cannot be listed: {error}");
+            return Vec::new();
+        }
+    };
+    let mut worlds: Vec<(WorldId, String)> = ids
+        .into_iter()
+        .filter_map(|id| match open_saved_world(folder, id) {
+            Ok(opening) => {
+                let name = opening.metadata().settings.name.clone();
+                // A save with an empty name still gets a button.
+                let name = if name.trim().is_empty() {
+                    id.to_string()
+                } else {
+                    name
+                };
+                Some((id, name))
+            }
+            Err(error) => {
+                warn!("the saved world {id} is not listed: {error}");
+                None
+            }
+        })
+        .collect();
+    worlds.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.as_str().cmp(b.0.as_str())));
+    worlds
 }
 
 pub struct WorldListPlugin;
@@ -28,15 +72,20 @@ impl Plugin for WorldListPlugin {
     }
 }
 
-fn spawn_world_list(mut commands: Commands) {
-    commands.spawn((
-        DespawnOnExit(MenuScreen::WorldList),
-        submenu_screen(),
-        children![
-            (Text::new(SAVED_WORLDS_LABEL), interface_text(2.0)),
-            menu_button(WorldListAction::Back, BACK_LABEL),
-        ],
-    ));
+fn spawn_world_list(mut commands: Commands, folder: Option<Res<DataFolder>>) {
+    let worlds = saved_worlds(folder.as_deref());
+    commands
+        .spawn((
+            DespawnOnExit(MenuScreen::WorldList),
+            submenu_screen(),
+            children![(Text::new(SAVED_WORLDS_LABEL), interface_text(2.0))],
+        ))
+        .with_children(|list| {
+            for (id, name) in &worlds {
+                list.spawn(menu_button(WorldListAction::Open(*id), name));
+            }
+            list.spawn(menu_button(WorldListAction::Back, BACK_LABEL));
+        });
 }
 
 /// Goes back one step: to the main menu's column, with **Saved worlds**,
@@ -87,6 +136,8 @@ fn show_button_state(
 
 fn on_world_list_action(
     activate: On<Activate>,
+    mut commands: Commands,
+    folder: Option<Res<DataFolder>>,
     actions: Query<&WorldListAction>,
     mut next: ResMut<NextState<MenuScreen>>,
 ) {
@@ -95,6 +146,23 @@ fn on_world_list_action(
     };
     match action {
         WorldListAction::Back => go_back(&mut next),
+        WorldListAction::Open(id) => {
+            let Some(folder) = folder else {
+                return;
+            };
+            match open_saved_world(&folder, *id) {
+                Ok(opening) => {
+                    if let Some(notice) = opening.notice() {
+                        // The question to the player has no screen yet, so
+                        // the world stays closed, as if answered no.
+                        warn!("the saved world {id} is not opened: {notice:?}");
+                    } else {
+                        commands.queue(move |world: &mut World| opening.enter(world));
+                    }
+                }
+                Err(error) => warn!("the saved world {id} cannot be opened: {error}"),
+            }
+        }
     }
 }
 
@@ -347,5 +415,149 @@ mod tests {
         // The example world moves with time (`specification/MENUS.md`).
         let app = app_with_the_world_list_open();
         assert!(!app.world().resource::<Time<Virtual>>().is_paused());
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    mod saved {
+        use std::path::PathBuf;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        use super::*;
+        use crate::difficulty::Difficulty;
+        use crate::modes::GameMode;
+        use crate::save::file::write_world;
+        use crate::save::metadata::WorldSettings;
+        use crate::storage::{DataFolder, WorldId};
+        use crate::worldgen::WorldSeed;
+
+        /// A data folder of the test's own, removed when the test ends.
+        struct Scratch(PathBuf);
+
+        impl Drop for Scratch {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+
+        fn scratch() -> (DataFolder, Scratch) {
+            static NEXT: AtomicUsize = AtomicUsize::new(0);
+            let folder = std::env::temp_dir().join(format!(
+                "wanderlands-worldlist-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+            let _ = std::fs::remove_dir_all(&folder);
+            (DataFolder::open_folder(folder.clone()), Scratch(folder))
+        }
+
+        /// Writes a save named `name` to the file of the world `id`.
+        fn save_world(folder: &DataFolder, id: &str, name: &str) -> Option<WorldId> {
+            let id = WorldId::parse(id)?;
+            let settings = WorldSettings {
+                name: name.to_string(),
+                seed: WorldSeed::chosen(7),
+                time_of_day: 0,
+                difficulty: Difficulty::ALL[0],
+                game_mode: GameMode::default(),
+                player_chunk: IVec2::ZERO,
+                player: None,
+            };
+            let mut bytes = Vec::new();
+            write_world(&mut bytes, &settings, &[]).ok()?;
+            std::fs::write(folder.world_file(&id)?, bytes).ok()?;
+            Some(id)
+        }
+
+        fn app_with_folder(folder: &DataFolder) -> App {
+            let mut app = App::new();
+            app.insert_resource(folder.clone());
+            app.add_plugins((MinimalPlugins, StatesPlugin))
+                .init_resource::<ButtonInput<KeyCode>>()
+                .init_state::<AppState>()
+                .add_plugins((MainMenuPlugin, WorldListPlugin));
+            app.update();
+            activate(&mut app, MenuAction::SavedWorlds);
+            app.update();
+            app
+        }
+
+        fn open_buttons(app: &mut App) -> Vec<WorldId> {
+            let mut q = app.world_mut().query::<&WorldListAction>();
+            q.iter(app.world())
+                .filter_map(|action| match action {
+                    WorldListAction::Open(id) => Some(*id),
+                    WorldListAction::Back => None,
+                })
+                .collect()
+        }
+
+        #[test]
+        fn saved_worlds_become_buttons_named_as_the_save_names_them() {
+            let (folder, _guard) = scratch();
+            let first = save_world(&folder, "aaaaaaaa", "Green Hills");
+            let second = save_world(&folder, "bbbbbbbb", "Sandbox");
+            assert!(first.is_some() && second.is_some(), "saves written");
+            let mut app = app_with_folder(&folder);
+            let mut shown = open_buttons(&mut app);
+            shown.sort_by_key(|id| id.to_string());
+            assert_eq!(
+                shown,
+                [first, second].into_iter().flatten().collect::<Vec<_>>()
+            );
+            let texts = texts_in_submenus(&mut app);
+            assert!(texts.iter().any(|t| t == "Green Hills"), "{texts:?}");
+            assert!(texts.iter().any(|t| t == "Sandbox"), "{texts:?}");
+            assert!(!texts.iter().any(|t| t.contains("aaaaaaaa")), "{texts:?}");
+            assert!(back_button(&mut app).is_some(), "Back is still there");
+        }
+
+        #[test]
+        fn an_empty_worlds_folder_gives_no_world_buttons() {
+            let (folder, _guard) = scratch();
+            let mut app = app_with_folder(&folder);
+            assert!(open_buttons(&mut app).is_empty());
+            assert!(back_button(&mut app).is_some(), "Back is still there");
+        }
+
+        #[test]
+        fn a_missing_worlds_folder_or_data_folder_gives_no_world_buttons() {
+            let (folder, guard) = scratch();
+            let _ = std::fs::remove_dir_all(guard.0.join("worlds"));
+            let mut app = app_with_folder(&folder);
+            assert!(open_buttons(&mut app).is_empty());
+            let mut app = menu_app();
+            activate(&mut app, MenuAction::SavedWorlds);
+            app.update();
+            assert!(open_buttons(&mut app).is_empty());
+        }
+
+        #[test]
+        fn a_damaged_save_is_left_out_without_a_panic() {
+            let (folder, _guard) = scratch();
+            let good = save_world(&folder, "aaaaaaaa", "Good");
+            let bad = WorldId::parse("bbbbbbbb").and_then(|id| folder.world_file(&id));
+            assert!(bad.is_some_and(|f| std::fs::write(f, b"not a save").is_ok()));
+            let mut app = app_with_folder(&folder);
+            assert_eq!(open_buttons(&mut app), good.into_iter().collect::<Vec<_>>());
+        }
+
+        #[test]
+        fn pressing_a_world_opens_it_with_the_name_the_save_stores() {
+            let (folder, _guard) = scratch();
+            let id = save_world(&folder, "aaaaaaaa", "Green Hills");
+            let mut app = app_with_folder(&folder);
+            let wanted = id.map(WorldListAction::Open);
+            assert!(wanted.is_some());
+            if let Some(wanted) = wanted {
+                activate(&mut app, wanted);
+            }
+            app.update();
+            assert_eq!(state(&app), AppState::InGame);
+            let open = app.world().get_resource::<crate::save::OpenWorld>();
+            assert_eq!(
+                open.map(|o| (o.id, o.name.as_str())),
+                Some((id, "Green Hills"))
+            );
+        }
     }
 }
