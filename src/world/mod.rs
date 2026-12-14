@@ -16,8 +16,6 @@ pub mod streaming;
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
-use crate::creatures::creature;
-use crate::creatures::kinds::PLACEHOLDER_CUBE;
 use crate::falling::FallingPlugin;
 use crate::fluids::FluidsPlugin;
 use crate::hud::block_highlight::BlockHighlightPlugin;
@@ -29,12 +27,6 @@ use crate::render::example_view::ExampleViewPlugin;
 use crate::render::flat_world::FlatWorldPlugin;
 use example::ExampleWorld;
 use streaming::{ChunkStreamingPlugin, MadeWorld};
-
-/// Where the test creature stands, from the player's start: a few blocks
-/// ahead of the player, who first looks along -Z. Placeholder: no spec says
-/// where creatures appear in the test world; 3 blocks puts it in view and
-/// within the reach for hitting once the player looks down at it.
-const TEST_CREATURE_FROM_START: Vec3 = Vec3::new(0.0, 0.0, -3.0);
 
 /// The world the player plays in, the made world, and the systems of other
 /// areas that read it: its chunks are made from the world's seed and
@@ -48,36 +40,21 @@ pub struct WorldPlugin;
 
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<ExampleWorld>()
-            .add_plugins((
-                FlatWorldPlugin::<ExampleWorld>::shown_in(AppState::MainMenu),
-                ExampleViewPlugin::<ExampleWorld>::default(),
-                FlatWorldPlugin::<MadeWorld>::default(),
-                BlockHighlightPlugin::<MadeWorld>::default(),
-                CracksPlugin::<MadeWorld>::default(),
-                GroundPlugin::<MadeWorld>::default(),
-                BlockEditingPlugin::<MadeWorld>::default(),
-                FallingPlugin::<MadeWorld>::default(),
-                FluidsPlugin::<MadeWorld>::default(),
-                DroppedItemsPlugin::<MadeWorld>::default(),
-                DroppedLooksPlugin::<MadeWorld>::default(),
-                ChunkStreamingPlugin,
-            ))
-            .add_systems(OnEnter(AppState::InGame), spawn_test_creature);
+        app.init_resource::<ExampleWorld>().add_plugins((
+            FlatWorldPlugin::<ExampleWorld>::shown_in(AppState::MainMenu),
+            ExampleViewPlugin::<ExampleWorld>::default(),
+            FlatWorldPlugin::<MadeWorld>::default(),
+            BlockHighlightPlugin::<MadeWorld>::default(),
+            CracksPlugin::<MadeWorld>::default(),
+            GroundPlugin::<MadeWorld>::default(),
+            BlockEditingPlugin::<MadeWorld>::default(),
+            FallingPlugin::<MadeWorld>::default(),
+            FluidsPlugin::<MadeWorld>::default(),
+            DroppedItemsPlugin::<MadeWorld>::default(),
+            DroppedLooksPlugin::<MadeWorld>::default(),
+            ChunkStreamingPlugin,
+        ));
     }
-}
-
-/// Puts one placeholder creature on the shown world, a few blocks from where
-/// the player starts. It goes when the player leaves the world.
-fn spawn_test_creature(mut commands: Commands, shown: Option<Res<MadeWorld>>) {
-    let Some(shown) = shown else {
-        return;
-    };
-    let feet = shown.on_top(shown.start_feet() + TEST_CREATURE_FROM_START);
-    commands.spawn((
-        DespawnOnExit(AppState::InGame),
-        creature(&PLACEHOLDER_CUBE, feet),
-    ));
 }
 
 #[cfg(test)]
@@ -93,8 +70,6 @@ mod tests {
 
     use super::*;
     use crate::blocks::breaking::{LAVA_ID, WATER_ID};
-    use crate::creatures::Creature;
-    use crate::creatures::body::CreatureBody;
     use crate::falling::{FallingBlocks, FallingWorld};
     use crate::modes::GameMode;
     use crate::player::PlayerPlugin;
@@ -508,43 +483,5 @@ mod tests {
         assert_eq!(shown(&app).block_id(beside), Some(WATER_ID), "it spread");
         assert!(updates >= 5, "not before 5 ticks: {updates} updates");
         assert_eq!(shown(&app).fluid_level(beside), Some(1), "flowing water");
-    }
-
-    #[test]
-    fn one_creature_stands_on_the_played_world_a_few_blocks_from_the_start() {
-        let mut app = App::new();
-        let world = MadeWorld::new_world(crate::worldgen::WorldSeed::chosen(17));
-        app.add_plugins((MinimalPlugins, StatesPlugin))
-            .init_state::<AppState>()
-            .insert_resource(world.clone())
-            .add_systems(OnEnter(AppState::InGame), spawn_test_creature);
-        app.update();
-        app.world_mut()
-            .resource_mut::<NextState<AppState>>()
-            .set(AppState::InGame);
-        app.update();
-        let mut creatures = app
-            .world_mut()
-            .query_filtered::<&CreatureBody, With<Creature>>();
-        let found: Vec<CreatureBody> = creatures.iter(app.world()).copied().collect();
-        assert_eq!(found.len(), 1, "exactly one creature");
-        let start = world.start_feet();
-        let feet = found[0].feet;
-        let apart = Vec2::new(feet.x - start.x, feet.z - start.z).length();
-        assert!(
-            (2.0..=5.0).contains(&apart),
-            "a few blocks from the start (no spec sets how far), got {apart}"
-        );
-        let at = IVec3::new(feet.x.floor() as i32, feet.y as i32, feet.z.floor() as i32);
-        assert_eq!(feet.y.fract(), 0.0, "it stands on a block's top face");
-        assert!(
-            world.block_id(at - IVec3::Y).is_some(),
-            "a block is under its feet"
-        );
-        assert_eq!(
-            world.block_id(at),
-            None,
-            "nothing at its feet: it stands on the top"
-        );
     }
 }
