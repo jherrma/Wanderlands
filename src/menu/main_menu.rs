@@ -1,7 +1,7 @@
 //! The main menu (`specification/MENUS.md`, The main menu): a column on the
 //! left over a soft dark fade, on top of the example world, with the game's
-//! name, one line describing the game, the **New world**, **Saved worlds**
-//! and **Quit** buttons, and the version number in a corner. Quit, and
+//! name, one line describing the game, the **New world**, **Saved worlds**,
+//! **Settings** and **Quit** buttons, and the version number in a corner. Quit, and
 //! closing the window, ask for a short confirmation first.
 //!
 //! The example world behind it is shown by the world area while the main
@@ -15,6 +15,7 @@ use bevy::{
     window::WindowCloseRequested,
 };
 
+use super::settings_page::SETTINGS_LABEL;
 use super::submenu::BACK_KEY;
 use crate::app_state::{AppState, WINDOW_TITLE};
 
@@ -60,6 +61,7 @@ const DIALOG_DIM: Color = Color::srgba(0.0, 0.0, 0.0, 0.5);
 pub enum MenuAction {
     NewWorld,
     SavedWorlds,
+    Settings,
     Quit,
     ConfirmQuit,
     KeepPlaying,
@@ -69,16 +71,20 @@ impl MenuAction {
     /// The group of buttons the action belongs to.
     fn layer(self) -> MenuLayer {
         match self {
-            MenuAction::NewWorld | MenuAction::SavedWorlds | MenuAction::Quit => MenuLayer::Main,
+            MenuAction::NewWorld
+            | MenuAction::SavedWorlds
+            | MenuAction::Settings
+            | MenuAction::Quit => MenuLayer::Main,
             MenuAction::ConfirmQuit | MenuAction::KeepPlaying => MenuLayer::QuitDialog,
         }
     }
 }
 
 /// The buttons of each group, in the order the selection moves through them.
-const MAIN_BUTTONS: [MenuAction; 3] = [
+const MAIN_BUTTONS: [MenuAction; 4] = [
     MenuAction::NewWorld,
     MenuAction::SavedWorlds,
+    MenuAction::Settings,
     MenuAction::Quit,
 ];
 const DIALOG_BUTTONS: [MenuAction; 2] = [MenuAction::ConfirmQuit, MenuAction::KeepPlaying];
@@ -143,6 +149,7 @@ pub enum MenuScreen {
     #[default]
     Column,
     WorldList,
+    Settings,
 }
 
 /// The root of the quit confirmation.
@@ -215,6 +222,7 @@ fn spawn_main_menu(mut commands: Commands, mut selection: ResMut<MenuSelection>)
                     ),
                     menu_button(MenuAction::NewWorld, NEW_WORLD_LABEL),
                     menu_button(MenuAction::SavedWorlds, SAVED_WORLDS_LABEL),
+                    menu_button(MenuAction::Settings, SETTINGS_LABEL),
                     menu_button(MenuAction::Quit, QUIT_LABEL),
                 ],
             ),
@@ -457,6 +465,7 @@ fn on_menu_action(
         // seed, made by world generation (issue #491).
         MenuAction::NewWorld => next_state.set(AppState::InGame),
         MenuAction::SavedWorlds => next_screen.set(MenuScreen::WorldList),
+        MenuAction::Settings => next_screen.set(MenuScreen::Settings),
         MenuAction::Quit => open_quit_dialog(&mut commands, &mut selection),
         MenuAction::ConfirmQuit => {
             exit.write(AppExit::Success);
@@ -600,6 +609,7 @@ mod tests {
             DESCRIPTION,
             NEW_WORLD_LABEL,
             SAVED_WORLDS_LABEL,
+            SETTINGS_LABEL,
             QUIT_LABEL,
         ];
         let places: Vec<Option<usize>> = order
@@ -698,9 +708,11 @@ mod tests {
         tap(&mut app, KeyCode::ArrowDown);
         assert_eq!(selected(&app), MenuAction::SavedWorlds);
         tap(&mut app, KeyCode::ArrowDown);
+        assert_eq!(selected(&app), MenuAction::Settings);
+        tap(&mut app, KeyCode::ArrowDown);
         assert_eq!(selected(&app), MenuAction::Quit);
         tap(&mut app, KeyCode::ArrowUp);
-        assert_eq!(selected(&app), MenuAction::SavedWorlds);
+        assert_eq!(selected(&app), MenuAction::Settings);
     }
 
     #[test]
@@ -754,6 +766,15 @@ mod tests {
         let mut app = menu_app();
         tap(&mut app, KeyCode::Enter);
         assert_eq!(state(&app), AppState::InGame, "New world was pressed");
+    }
+
+    #[test]
+    fn settings_opens_the_settings_page() {
+        // `specification/MENUS.md`, Settings: a submenu of the main menu
+        // (issue #497).
+        let mut app = menu_app();
+        activate(&mut app, MenuAction::Settings);
+        assert_eq!(screen(&app), Some(MenuScreen::Settings));
     }
 
     #[test]

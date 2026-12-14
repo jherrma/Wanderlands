@@ -2,6 +2,7 @@
 
 pub mod main_menu;
 pub mod pause_menu;
+pub mod settings_page;
 pub mod submenu;
 pub mod world_list;
 
@@ -16,6 +17,7 @@ impl Plugin for MenuPlugin {
             main_menu::MainMenuPlugin,
             world_list::WorldListPlugin,
             pause_menu::PauseMenuPlugin,
+            settings_page::SettingsPagePlugin,
         ));
     }
 }
