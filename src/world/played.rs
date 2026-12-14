@@ -14,7 +14,7 @@ use crate::falling::FallingWorld;
 use crate::fluids::FluidWorld;
 use crate::player::ground::{BlockEditor, Collision, Ground};
 use crate::player::pointing::Sight;
-use crate::render::flat_world::DrawnWorld;
+use crate::render::flat_world::{Cell, DrawnWorld};
 
 use super::block_kinds::collision_of;
 use super::block_world::HIGHEST_LEVEL;
@@ -208,6 +208,44 @@ impl DrawnWorld for MadeWorld {
     fn chunk_highest(&self, chunk: IVec2) -> i32 {
         self.chunk_top(chunk)
     }
+
+    /// The made world draws a face by its block's id alone: it keeps the
+    /// default [`DrawnWorld::texture`] and [`DrawnWorld::face_look`].
+    fn looks_follow_ids(&self) -> bool {
+        true
+    }
+
+    /// One look-up of the block in place of one for each part, which
+    /// [`DrawnWorld::is_solid`], [`DrawnWorld::block_id`] and
+    /// [`DrawnWorld::see_through`] would each make again.
+    fn cell(&self, pos: IVec3) -> Cell<'_> {
+        match MadeWorld::block_id(self, pos) {
+            None => Cell::default(),
+            Some(id) => Cell {
+                solid: true,
+                id: Some(id),
+                see_through: id == WATER_ID,
+                level: MadeWorld::fluid_level(self, pos),
+            },
+        }
+    }
+
+    /// The blocks read a chunk at a time ([`MadeWorld::read_box`]).
+    fn cells(&self, min: IVec3, max: IVec3) -> Vec<Cell<'_>> {
+        let mut cells = Vec::new();
+        self.read_box(min, max, |id, level| {
+            cells.push(match id {
+                None => Cell::default(),
+                Some(id) => Cell {
+                    solid: true,
+                    id: Some(id),
+                    see_through: id == WATER_ID,
+                    level,
+                },
+            });
+        });
+        cells
+    }
 }
 
 #[cfg(test)]
@@ -335,5 +373,118 @@ mod tests {
         drawn.sort_by_key(|c| (c.x, c.y));
         made.sort_by_key(|c| (c.x, c.y));
         assert_eq!(drawn, made);
+    }
+
+    // Drawing a chunk reads every block of it and the blocks around it:
+    // each block is looked up once, not once for each thing drawing needs
+    // to know of it (whether it is drawn, its id, whether it is see-through).
+    #[test]
+    fn drawing_looks_up_a_block_once() {
+        use crate::world::block_world::PLACE_LOOKUPS;
+
+        let world = world();
+        let ground = world.start_feet().floor().as_ivec3() - IVec3::Y;
+        assert!(
+            DrawnWorld::is_solid(&world, ground),
+            "the start stands on ground"
+        );
+        PLACE_LOOKUPS.with(|count| count.set(0));
+        let cell = DrawnWorld::cell(&world, ground);
+        assert!(cell.solid, "the ground is drawn");
+        assert_eq!(
+            PLACE_LOOKUPS.with(std::cell::Cell::get),
+            1,
+            "look-ups of the block"
+        );
+    }
+
+    // What drawing reads of a block in one look-up is what the world tells
+    // of it part by part: for air, for ground, and for water with a level.
+    #[test]
+    fn the_drawn_block_is_what_the_world_holds() {
+        let mut world = world();
+        let feet = world.start_feet().floor().as_ivec3();
+        let water = feet + IVec3::new(1, 3, 0);
+        assert!(FluidWorld::replace(
+            &mut world,
+            water,
+            Some(WATER_ID),
+            Some(3)
+        ));
+        let places = (-2..=4).flat_map(|dy| (-1..=2).map(move |dx| feet + IVec3::new(dx, dy, 0)));
+        for pos in places.chain([water]) {
+            let cell = DrawnWorld::cell(&world, pos);
+            let solid = DrawnWorld::is_solid(&world, pos);
+            assert_eq!(cell.solid, solid, "drawn at {pos}");
+            if solid {
+                assert_eq!(cell.id, DrawnWorld::block_id(&world, pos), "id at {pos}");
+                assert_eq!(
+                    cell.see_through,
+                    DrawnWorld::see_through(&world, pos),
+                    "see-through at {pos}"
+                );
+                assert_eq!(
+                    cell.level,
+                    DrawnWorld::fluid_level(&world, pos),
+                    "level at {pos}"
+                );
+            }
+        }
+        assert_eq!(
+            DrawnWorld::cell(&world, water).level,
+            Some(3),
+            "the water keeps its level"
+        );
+    }
+
+    // The blocks of a box read a chunk at a time are what the world tells
+    // of each place by itself: across chunk borders, into a chunk that is
+    // not made, below the lowest and above the highest level, and for water
+    // with a level.
+    #[test]
+    fn a_box_read_at_once_is_what_the_world_holds_place_by_place() {
+        let mut world = world();
+        let feet = world.start_feet().floor().as_ivec3();
+        let water = feet + IVec3::new(1, 3, 0);
+        assert!(FluidWorld::replace(
+            &mut world,
+            water,
+            Some(WATER_ID),
+            Some(3)
+        ));
+        let made = world.made_chunks().clone();
+        let mut cases = vec![(feet - IVec3::new(20, 5, 20), feet + IVec3::new(20, 5, 20))];
+        // A box that reaches past the made chunks on one side and past both
+        // ends of the world height.
+        let lowest = made.iter().map(|c| c.x).min().unwrap_or(0) * 16;
+        cases.push((
+            IVec3::new(lowest - 3, -2, feet.z - 2),
+            IVec3::new(lowest + 2, 1, feet.z + 1),
+        ));
+        cases.push((
+            IVec3::new(feet.x - 2, HIGHEST_LEVEL - 1, feet.z - 2),
+            IVec3::new(feet.x + 1, HIGHEST_LEVEL + 2, feet.z + 1),
+        ));
+        for (min, max) in cases {
+            let cells = DrawnWorld::cells(&world, min, max);
+            let mut places = Vec::new();
+            for y in min.y..=max.y {
+                for z in min.z..=max.z {
+                    for x in min.x..=max.x {
+                        places.push(IVec3::new(x, y, z));
+                    }
+                }
+            }
+            assert_eq!(cells.len(), places.len(), "one block for each place");
+            for (cell, pos) in cells.iter().zip(places) {
+                let alone = DrawnWorld::cell(&world, pos);
+                assert_eq!(cell.solid, alone.solid, "drawn at {pos}");
+                assert_eq!(cell.id, alone.id, "id at {pos}");
+                assert_eq!(cell.see_through, alone.see_through, "see-through at {pos}");
+                assert_eq!(cell.level, alone.level, "level at {pos}");
+            }
+        }
+        let at_water = DrawnWorld::cells(&world, water, water);
+        assert_eq!(at_water.first().and_then(|cell| cell.level), Some(3));
     }
 }

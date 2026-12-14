@@ -2,6 +2,7 @@
 //! (`specification/BLOCKS.md`, Rules for every block: breaking and placing
 //! change the world for the player at once).
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::marker::PhantomData;
 use std::time::Duration;
@@ -102,6 +103,48 @@ pub trait DrawnWorld: Resource {
     /// the numbers.
     fn same_kind(&self, a: IVec3, b: IVec3) -> bool {
         self.block_id(a) == self.block_id(b)
+    }
+    /// Whether [`DrawnWorld::face_look`] depends only on the id of the
+    /// block and the direction of the face, not on where the block is or
+    /// its state, so that drawing asks it once for each id and direction.
+    /// By default not.
+    fn looks_follow_ids(&self) -> bool {
+        false
+    }
+    /// What drawing needs of the block at `pos`, all at once. By default
+    /// each part is asked of the methods above; a world can answer with one
+    /// look-up, since drawing a chunk reads every block of it (issue #492).
+    fn cell(&self, pos: IVec3) -> Cell<'_> {
+        if !self.is_solid(pos) {
+            return Cell::default();
+        }
+        Cell {
+            solid: true,
+            id: self.block_id(pos),
+            see_through: self.see_through(pos),
+            level: self.fluid_level(pos),
+        }
+    }
+    /// What drawing needs of every block of the box from `min` to `max`,
+    /// both included, x fastest, then z, then y: for each block what
+    /// [`DrawnWorld::cell`] tells of it. By default each block is asked of
+    /// [`DrawnWorld::cell`]; a world can read the blocks a chunk at a time,
+    /// since drawing a chunk reads every block of it and of a rim around it.
+    fn cells(&self, min: IVec3, max: IVec3) -> Vec<Cell<'_>> {
+        let side = |low: i32, high: i32| usize::try_from(i64::from(high) - i64::from(low) + 1);
+        let count = [(min.x, max.x), (min.y, max.y), (min.z, max.z)]
+            .into_iter()
+            .map(|(low, high)| side(low, high).unwrap_or(0))
+            .fold(1, usize::saturating_mul);
+        let mut cells = Vec::with_capacity(count);
+        for y in min.y..=max.y {
+            for z in min.z..=max.z {
+                for x in min.x..=max.x {
+                    cells.push(self.cell(IVec3::new(x, y, z)));
+                }
+            }
+        }
+        cells
     }
 }
 
@@ -792,11 +835,15 @@ pub(super) fn chunk_faces(shown: &impl DrawnWorld, chunk: IVec2) -> BTreeMap<Loo
 /// What drawing needs of one block: whether it is drawn, its id, whether it
 /// can be seen through and its fluid level.
 #[derive(Clone, Copy, Default)]
-struct Cell<'a> {
-    solid: bool,
-    id: Option<&'a str>,
-    see_through: bool,
-    level: Option<u8>,
+pub struct Cell<'a> {
+    /// Whether the block is drawn; air is not.
+    pub solid: bool,
+    /// The block's full id; `None` for air.
+    pub id: Option<&'a str>,
+    /// Whether the faces behind the block stay visible.
+    pub see_through: bool,
+    /// The block's fluid level, if it holds a fluid with a level.
+    pub level: Option<u8>,
 }
 
 /// The blocks of a box of the world, each read from the world once, so that
@@ -811,64 +858,136 @@ struct Snapshot<'a, W> {
     size: IVec3,
     /// The blocks of the box, x fastest, then z, then y.
     cells: Vec<Cell<'a>>,
+    /// The face looks asked of the world so far, by block id and the face's
+    /// outward direction, where the world's looks follow the ids alone
+    /// ([`DrawnWorld::looks_follow_ids`]); `None` where they do not.
+    looks: Option<RefCell<Vec<FaceLook<'a>>>>,
+    /// For each block of the box, in the order of `cells`, whether it is
+    /// drawn and cannot be seen through.
+    opaque: Vec<bool>,
 }
+
+/// The look of the faces of one block id in one direction: the id, the
+/// face's outward direction, and what [`DrawnWorld::face_look`] tells.
+type FaceLook<'a> = (&'a str, IVec3, (Option<String>, Option<IVec3>));
 
 impl<'a, W: DrawnWorld> Snapshot<'a, W> {
     /// The blocks of `world` from `min` to `max`, both included.
     fn of(world: &'a W, min: IVec3, max: IVec3) -> Self {
         let size = (max - min + IVec3::ONE).max(IVec3::ZERO);
-        let count = usize::try_from(size.x)
-            .unwrap_or(0)
-            .saturating_mul(usize::try_from(size.y).unwrap_or(0))
-            .saturating_mul(usize::try_from(size.z).unwrap_or(0));
-        let mut cells = Vec::with_capacity(count);
-        for y in min.y..=max.y {
-            for z in min.z..=max.z {
-                for x in min.x..=max.x {
-                    cells.push(Self::read(world, IVec3::new(x, y, z)));
-                }
-            }
-        }
+        let cells = world.cells(min, max);
+        let opaque = cells
+            .iter()
+            .map(|cell| cell.solid && !cell.see_through)
+            .collect();
         Self {
             world,
             min,
             size,
             cells,
+            opaque,
+            looks: world.looks_follow_ids().then(|| RefCell::new(Vec::new())),
         }
+    }
+
+    /// The texture of the face of the block `id` at `pos` whose outward
+    /// direction is `normal`, as [`DrawnWorld::face_look`] tells, asked of
+    /// the world once for each id and direction where the looks follow the
+    /// ids alone: a chunk shows thousands of faces of a handful of kinds.
+    fn face_look(&self, pos: IVec3, id: &'a str, normal: IVec3) -> (Option<String>, Option<IVec3>) {
+        let Some(looks) = &self.looks else {
+            return self.world.face_look(pos, normal);
+        };
+        if let Some((_, _, look)) = looks
+            .borrow()
+            .iter()
+            .find(|(known, towards, _)| *towards == normal && *known == id)
+        {
+            return look.clone();
+        }
+        let look = self.world.face_look(pos, normal);
+        looks.borrow_mut().push((id, normal, look.clone()));
+        look
     }
 
     /// The block at `pos`, asked of the world.
     fn read(world: &'a W, pos: IVec3) -> Cell<'a> {
-        if !world.is_solid(pos) {
-            return Cell::default();
-        }
-        Cell {
-            solid: true,
-            id: world.block_id(pos),
-            see_through: world.see_through(pos),
-            level: world.fluid_level(pos),
-        }
+        world.cell(pos)
     }
 
     /// The block at `pos`.
     fn cell(&self, pos: IVec3) -> Cell<'a> {
-        let at = pos - self.min;
-        if at.cmplt(IVec3::ZERO).any() || at.cmpge(self.size).any() {
-            return Self::read(self.world, pos);
+        match self.held(pos) {
+            Some(cell) => *cell,
+            None => Self::read(self.world, pos),
         }
-        let index = (at.y * self.size.z + at.z) * self.size.x + at.x;
-        usize::try_from(index)
-            .ok()
-            .and_then(|index| self.cells.get(index))
-            .copied()
-            .unwrap_or_else(|| Self::read(self.world, pos))
     }
 
-    /// Whether the face of the block at `pos` that touches `beside` is
-    /// hidden, as [`hidden`] tells.
-    fn hidden(&self, pos: IVec3, beside: IVec3) -> bool {
-        let other = self.cell(beside);
-        other.solid && (!other.see_through || other.id == self.cell(pos).id)
+    /// The block at `pos` if it lies in the box. Drawing a chunk asks this
+    /// about a hundred thousand times, so it is plain arithmetic on the
+    /// coordinates and copies nothing.
+    fn held(&self, pos: IVec3) -> Option<&Cell<'a>> {
+        let x = i64::from(pos.x) - i64::from(self.min.x);
+        let y = i64::from(pos.y) - i64::from(self.min.y);
+        let z = i64::from(pos.z) - i64::from(self.min.z);
+        let (sx, sy, sz) = (
+            i64::from(self.size.x),
+            i64::from(self.size.y),
+            i64::from(self.size.z),
+        );
+        if x < 0 || y < 0 || z < 0 || x >= sx || y >= sy || z >= sz {
+            return None;
+        }
+        usize::try_from((y * sz + z) * sx + x)
+            .ok()
+            .and_then(|index| self.cells.get(index))
+    }
+
+    /// Whether the block at `pos` and the six blocks beside it all lie in
+    /// the box and none can be seen through, so that every face of the
+    /// block is hidden and it shows none.
+    fn enclosed(&self, pos: IVec3) -> bool {
+        // Plain arithmetic and slice indexing: drawing a chunk asks this of
+        // every block of it, tens of thousands of times.
+        let opaque: &[bool] = &self.opaque;
+        let at = |p: i32, min: i32, size: i32| {
+            let at = i64::from(p) - i64::from(min);
+            (1..i64::from(size) - 1)
+                .contains(&at)
+                .then_some(at as usize)
+        };
+        let (Some(x), Some(y), Some(z)) = (
+            at(pos.x, self.min.x, self.size.x),
+            at(pos.y, self.min.y, self.size.y),
+            at(pos.z, self.min.z, self.size.z),
+        ) else {
+            return false;
+        };
+        // Each size is at least 3 here, and the list holds one entry per
+        // block of the box, so every index below lies inside it.
+        let (sx, sz) = (self.size.x as usize, self.size.z as usize);
+        let layer = sx.saturating_mul(sz);
+        if opaque.len() != layer.saturating_mul(self.size.y as usize) {
+            return false;
+        }
+        let i = (y * sz + z) * sx + x;
+        opaque[i]
+            && opaque[i - 1]
+            && opaque[i + 1]
+            && opaque[i - sx]
+            && opaque[i + sx]
+            && opaque[i - layer]
+            && opaque[i + layer]
+    }
+
+    /// Whether the face of a block of `id` that touches `beside` is hidden,
+    /// as [`hidden`] tells.
+    fn hidden(&self, id: Option<&str>, beside: IVec3) -> bool {
+        let covers = |other: &Cell| other.solid && (!other.see_through || other.id == id);
+        match self.held(beside) {
+            Some(other) => covers(other),
+            None => covers(&Self::read(self.world, beside)),
+        }
     }
 }
 
@@ -893,7 +1012,12 @@ fn faces_in(
     for x in xs {
         for z in zs.clone() {
             for y in 0..=highest {
-                add_block_faces(&mut kinds, shown, IVec3::new(x, y, z));
+                let pos = IVec3::new(x, y, z);
+                // Most blocks of a chunk lie deep in the ground, where every
+                // face is hidden: they are passed over at once.
+                if !shown.enclosed(pos) {
+                    add_block_faces(&mut kinds, shown, pos);
+                }
             }
         }
     }
@@ -927,10 +1051,10 @@ fn add_block_faces<W: DrawnWorld>(
         // surface stays, so deeper water looks darker
         // (`specification/FLUIDS.md`, Water and the world).
         let water_layer = water && normal == IVec3::Y && is_water(shown, pos + normal);
-        if shown.hidden(pos, pos + normal) && !water_layer {
+        if shown.hidden(cell.id, pos + normal) && !water_layer {
             continue;
         }
-        let (texture, along) = shown.world.face_look(pos, normal);
+        let (texture, along) = shown.face_look(pos, id, normal);
         let faces = kinds
             .entry(Look {
                 id: id.to_owned(),
@@ -1944,4 +2068,104 @@ mod tests {
 
     /// Where the water starts if no chunk tells its highest block.
     const HIGHEST_TEST_LEVEL: i32 = 120;
+
+    /// The made world, drawn as a world that tells drawing each block by
+    /// itself: it keeps every default of [`DrawnWorld`] that drawing a
+    /// chunk speeds up with.
+    #[derive(Resource)]
+    struct PlaceByPlace(crate::world::streaming::MadeWorld);
+
+    impl DrawnWorld for PlaceByPlace {
+        fn is_solid(&self, pos: IVec3) -> bool {
+            self.0.block_id(pos).is_some()
+        }
+
+        fn width(&self) -> i32 {
+            0
+        }
+
+        fn highest_level(&self) -> i32 {
+            DrawnWorld::highest_level(&self.0)
+        }
+
+        fn block_id(&self, pos: IVec3) -> Option<&str> {
+            self.0.block_id(pos)
+        }
+
+        fn see_through(&self, pos: IVec3) -> bool {
+            self.0.block_id(pos) == Some(WATER_ID)
+        }
+
+        fn fluid_level(&self, pos: IVec3) -> Option<u8> {
+            self.0.fluid_level(pos)
+        }
+
+        fn chunk_highest(&self, chunk: IVec2) -> i32 {
+            self.0.chunk_top(chunk)
+        }
+    }
+
+    // Drawing a chunk of the made world reads its blocks a chunk at a time,
+    // asks the look of each kind's faces once and passes over the blocks
+    // buried in the ground: it draws the very faces that asking for every
+    // block, and every face, by itself draws, on land and around water.
+    #[test]
+    fn a_chunk_drawn_the_quick_way_shows_the_same_faces() {
+        use crate::fluids::FluidWorld;
+        use crate::world::streaming::MadeWorld;
+        use crate::worldgen::WorldSeed;
+
+        let mut world = MadeWorld::new_world(WorldSeed::chosen(31));
+        let feet = world.start_feet().floor().as_ivec3();
+        let chunk = IVec2::new(feet.x.div_euclid(CHUNK_SIDE), feet.z.div_euclid(CHUNK_SIDE));
+        // A pool across the chunk's west edge, still and flowing, and a
+        // column of falling water.
+        let edge = chunk.x * CHUNK_SIDE;
+        for (i, dx) in (-2..=2).enumerate() {
+            for dz in 0..3 {
+                let pos = IVec3::new(edge + dx, feet.y + 1, feet.z + dz);
+                let level = u8::try_from(i).ok();
+                assert!(FluidWorld::replace(&mut world, pos, Some(WATER_ID), level));
+            }
+        }
+        for dy in 2..5 {
+            let pos = IVec3::new(edge + 1, feet.y + dy, feet.z);
+            let level = Some(FALLING_WATER_LEVEL);
+            assert!(FluidWorld::replace(&mut world, pos, Some(WATER_ID), level));
+        }
+        let quick = chunk_faces(&world, chunk);
+        let slow_world = PlaceByPlace(world.clone());
+        let corner = chunk * CHUNK_SIDE;
+        let highest = slow_world.chunk_highest(chunk);
+        let snapshot = Snapshot::of(
+            &slow_world,
+            IVec3::new(corner.x - 1, -1, corner.y - 1),
+            IVec3::new(corner.x + CHUNK_SIDE, highest + 2, corner.y + CHUNK_SIDE),
+        );
+        let mut slow = BTreeMap::new();
+        for x in corner.x..corner.x + CHUNK_SIDE {
+            for z in corner.y..corner.y + CHUNK_SIDE {
+                for y in 0..=highest {
+                    add_block_faces(&mut slow, &snapshot, IVec3::new(x, y, z));
+                }
+            }
+        }
+        assert!(
+            slow.keys().any(|look| look.id == WATER_ID),
+            "the chunk shows water"
+        );
+        assert_eq!(
+            quick.keys().collect::<Vec<_>>(),
+            slow.keys().collect::<Vec<_>>(),
+            "looks"
+        );
+        for (look, faces) in &slow {
+            let fast = &quick[look];
+            assert_eq!(fast.positions, faces.positions, "{look:?}");
+            assert_eq!(fast.normals, faces.normals, "{look:?}");
+            assert_eq!(fast.uvs, faces.uvs, "{look:?}");
+            assert_eq!(fast.indices, faces.indices, "{look:?}");
+            assert_eq!(fast.blocks, faces.blocks, "{look:?}");
+        }
+    }
 }

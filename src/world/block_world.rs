@@ -226,6 +226,13 @@ impl BlockWorld {
         Ok(())
     }
 
+    /// The index of a place among the places of its chunk, as
+    /// [`BlockWorld::chunk_blocks`] and [`BlockWorld::put_chunk`] order
+    /// them; `None` for a place outside the world height.
+    pub fn place_index(pos: IVec3) -> Option<usize> {
+        locate(pos).ok().map(|(_, index)| index)
+    }
+
     /// Which chunk holds a place: its column, counted in chunks.
     pub fn chunk_of(pos: IVec3) -> IVec2 {
         IVec2::new(pos.x.div_euclid(CHUNK_WIDTH), pos.z.div_euclid(CHUNK_WIDTH))
