@@ -21,7 +21,9 @@ use std::marker::PhantomData;
 use bevy::app::PluginGroupBuilder;
 use bevy::prelude::*;
 
-use crate::app_state::{AppState, PauseState, playing};
+use crate::app_state::{
+    AppState, InGameOverlay, PauseState, overlay_open, player_controls, playing,
+};
 use crate::modes::GameMode;
 use crate::tick::TICKS_PER_SECOND;
 use breaking::{BlockBroken, BreakProgress, InHand};
@@ -83,7 +85,7 @@ impl Plugin for PlayerPlugin {
                 Update,
                 (
                     hold_cursor_again.run_if(playing),
-                    look_around.run_if(playing),
+                    look_around.run_if(player_controls),
                     place_camera,
                 )
                     .chain()
@@ -116,14 +118,14 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
             .add_systems(
                 Update,
                 note_forward_presses
-                    .run_if(playing)
+                    .run_if(player_controls)
                     .run_if(in_state(AppState::InGame)),
             )
             .add_systems(
                 Update,
                 (
                     pointing::update_pointed::<G>,
-                    hitting::hit_pointed.run_if(playing),
+                    hitting::hit_pointed.run_if(player_controls),
                 )
                     .chain()
                     .run_if(in_state(AppState::InGame)),
@@ -143,13 +145,16 @@ impl<G> Default for BlockEditingPlugin<G> {
 
 impl<G: BlockEditor> Plugin for BlockEditingPlugin<G> {
     fn build(&self, app: &mut App) {
-        app.add_systems(FixedUpdate, breaking::break_pointed::<G>.run_if(playing))
-            .add_systems(
-                Update,
-                placing::place_pointed::<G>
-                    .after(pointing::update_pointed::<G>)
-                    .run_if(playing),
-            );
+        app.add_systems(
+            FixedUpdate,
+            breaking::break_pointed::<G>.run_if(player_controls),
+        )
+        .add_systems(
+            Update,
+            placing::place_pointed::<G>
+                .after(pointing::update_pointed::<G>)
+                .run_if(player_controls),
+        );
     }
 }
 
@@ -206,6 +211,7 @@ fn move_player<G: Ground>(
     keys: Res<ButtonInput<KeyCode>>,
     shown: Res<G>,
     mode: Res<GameMode>,
+    overlay: Option<Res<State<InGameOverlay>>>,
     mut players: Query<(
         &mut Body,
         &mut PreviousFeet,
@@ -213,7 +219,13 @@ fn move_player<G: Ground>(
         Option<&hunger::PlayerHunger>,
     )>,
 ) {
-    let keys_held = move_input(&keys);
+    // While an overlay such as the inventory is open, the body still falls
+    // and slows down, but the keys do not move it.
+    let keys_held = if overlay_open(overlay.as_deref()) {
+        movement::MoveInput::default()
+    } else {
+        move_input(&keys)
+    };
     for (mut body, mut previous, mut presses, hunger) in &mut players {
         let input = movement::MoveInput {
             start_running: presses.double_pressed(),

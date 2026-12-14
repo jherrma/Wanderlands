@@ -42,7 +42,7 @@ impl DrawnWorld for Alone {
 /// The faces of a falling block of kind `id`, from its bottom corner: the
 /// same faces, textures and texture coordinates as a placed block of that
 /// kind that nothing touches.
-fn falling_faces(id: &str) -> BTreeMap<Look, Faces> {
+pub(super) fn falling_faces(id: &str) -> BTreeMap<Look, Faces> {
     block_faces(&Alone(id.to_owned()))
 }
 

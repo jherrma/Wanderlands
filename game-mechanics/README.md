@@ -139,7 +139,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Health (player) | [PLAYER.md](PLAYER.md) | Maximum health of 20 points. |
 | High grass | [CROPS.md](CROPS.md), [BLOCKS.md](BLOCKS.md) | Wheat seeds from high grass; block id. |
 | Hitting creatures (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Hit damage of the hand, the swords and the tools by material; open: other items, the scissors, protection after damage, and the hoe's damage to confirm. |
-| Hotbar | [MISC.md](MISC.md) | Always visible during play; keys 1 to 9 choose the slot; the mouse wheel moves to the previous or next slot. |
+| Hotbar | [MISC.md](MISC.md) | 9 slots, plus a grid of 3 rows of 9; always visible during play; keys 1 to 9 choose the slot; the mouse wheel moves to the previous or next slot. |
 | Hunger bar | [FOOD.md](FOOD.md) | 20 points; no running at 6 or below. |
 | Ids (heading) | [BLOCKS.md](BLOCKS.md) | The `wanderlands` namespace; fluid ids carry the `fluid_` prefix (`wanderlands:fluid_water`, `wanderlands:fluid_lava`); states are not separate ids; the state names `tree_type`, `orientation`, `facing`, `growth_stage`, `wet`, `open`, `layers`; a block item has its own id; every item id ends in `_item`. |
 | Item states | [BLOCKS.md](BLOCKS.md) | Which items carry a tree-type state. |

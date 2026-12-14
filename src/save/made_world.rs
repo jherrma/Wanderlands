@@ -18,7 +18,7 @@ use crate::world::streaming::{MadeWorld, SetBlockError};
 
 #[cfg(test)]
 use super::chunk::LocalPlace;
-use super::chunk::{BAND_PLACES, BANDS, BandBlocks, ChunkSave, HIGHEST_FLUID_LEVEL};
+use super::chunk::{BAND_PLACES, BANDS, BandBlocks, ChunkSave, GroundItem, HIGHEST_FLUID_LEVEL};
 
 /// Every place of a chunk, as places inside it.
 #[cfg(test)]
@@ -61,6 +61,15 @@ pub fn capture_chunk(world: &MadeWorld, chunk: IVec2) -> Option<ChunkSave> {
         let copy = BandCopy::of(blocks.registry, kinds, states, start);
         put_band(&mut save, band, copy, band_levels, start);
     }
+    save.ground_items = world
+        .items_in(chunk)
+        .map(|item| GroundItem {
+            stack: item.stack.clone(),
+            position: item.position,
+            velocity: item.velocity,
+            ticks_lying: item.ticks_lying,
+        })
+        .collect();
     Some(save)
 }
 
@@ -262,7 +271,18 @@ pub fn restore_chunk(world: &mut MadeWorld, saved: &ChunkSave) -> Result<(), Set
             }
         }
     }
-    world.load_chunk(chunk, kinds, states, &levels)
+    world.load_chunk(chunk, kinds, states, &levels)?;
+    world.forget_items_in(chunk);
+    for item in &saved.ground_items {
+        world.load_item(
+            chunk,
+            item.stack.clone(),
+            item.position,
+            item.velocity,
+            item.ticks_lying,
+        );
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -288,6 +308,72 @@ pub(crate) mod tests {
         places()
             .map(|place| world.block_id(place.in_world(corner)).map(str::to_owned))
             .collect()
+    }
+
+    // The user's decision: each dropped item's position is saved and
+    // restored, and items that do not join on the ground stay apart after a
+    // reload too.
+    #[test]
+    fn dropped_items_reload_at_their_places_through_a_save_file() {
+        use crate::items::stack::ItemStack;
+        use bevy::math::Vec3;
+
+        let seed = WorldSeed::chosen(78);
+        let chunk = IVec2::new(2, -3);
+        let mut world = MadeWorld::new(seed);
+        world.make_chunk(chunk);
+        let corner = BlockWorld::chunk_corner(chunk).unwrap_or_default();
+        // 0.1 and 0.3 are not exact in binary: the places read back to the bit.
+        let here = Vec3::new(corner.x as f32 + 3.1, 70.3, corner.y as f32 + 9.7);
+        let dirt = ItemStack::new("wanderlands:dirt", 1);
+        world.put_item(here, dirt.clone(), true);
+        world.put_item(here, dirt.clone(), true);
+        world.put_item(here + Vec3::X, ItemStack::new("gone_pack:gem", 64), true);
+        world.drop_item(
+            IVec3::new(corner.x + 5, 66, corner.y + 1),
+            "wanderlands:sand",
+            2,
+        );
+        let lying = |world: &MadeWorld| {
+            world
+                .items_in(chunk)
+                .map(|item| {
+                    (
+                        item.stack.clone(),
+                        item.position.to_array().map(f32::to_bits),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        let before = lying(&world);
+        assert_eq!(before.len(), 4);
+
+        let settings = WorldSettings {
+            name: "Items".to_owned(),
+            seed,
+            time_of_day: 0,
+            difficulty: Difficulty::Peaceful,
+            game_mode: GameMode::Survival,
+            player_chunk: chunk,
+            player: None,
+            inventory: None,
+        };
+        let mut bytes = Vec::new();
+        let saved = capture_chunk(&world, chunk).into_iter().collect::<Vec<_>>();
+        assert!(write_world(&mut bytes, &settings, &saved).is_ok());
+        let loaded = open_world(Cursor::new(&bytes[..]))
+            .ok()
+            .and_then(|mut opened| opened.load_chunk(chunk));
+        let mut reloaded = MadeWorld::new(seed);
+        if let Some(loaded) = loaded {
+            assert!(loaded.damage.is_empty(), "{:?}", loaded.damage);
+            assert_eq!(restore_chunk(&mut reloaded, &loaded.chunk), Ok(()));
+        }
+        assert_eq!(
+            lying(&reloaded),
+            before,
+            "the same items, at the same places"
+        );
     }
 
     // Acceptance: a changed chunk reloads identical into a world of the same
@@ -326,6 +412,7 @@ pub(crate) mod tests {
             game_mode: GameMode::Survival,
             player_chunk: chunk,
             player: None,
+            inventory: None,
         };
         let mut bytes = Vec::new();
         let saved = capture_chunk(&world, chunk).into_iter().collect::<Vec<_>>();
@@ -380,6 +467,7 @@ pub(crate) mod tests {
             game_mode: GameMode::Creative,
             player_chunk: chunk,
             player: None,
+            inventory: None,
         };
         let mut bytes = Vec::new();
         let saved = capture_chunk(&world, chunk).into_iter().collect::<Vec<_>>();

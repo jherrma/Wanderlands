@@ -27,9 +27,11 @@ use std::time::Duration;
 use bevy::platform::time::Instant;
 use bevy::prelude::*;
 
-use crate::app_state::AppState;
+use crate::app_state::{AppState, playing};
 use crate::blocks::kinds::air::AIR_ID;
 use crate::blocks::state::{BlockStates, NO_STATES};
+use crate::inventory::drops::LyingItem;
+use crate::items::stack::ItemStack;
 use crate::player::movement::Body;
 use crate::save::ChunkStore;
 use crate::worldgen::{SEA_LEVEL, WorldSeed, generate, spawn_column};
@@ -79,10 +81,12 @@ pub struct MadeWorld {
     touched: BTreeSet<(i32, i32, i32)>,
     /// The places changed since the fluids last looked, as (x, y, z).
     fluid_touched: BTreeSet<(i32, i32, i32)>,
-    /// The items lying in the world, each with its place and count: what
-    /// water swept away and the blocks the player broke dropped. They are
-    /// not drawn or saved yet.
-    items: Vec<(IVec3, String, u32)>,
+    /// The items lying in the made chunks, each an item of its own: what
+    /// water swept away, the blocks the player broke dropped, what the
+    /// player dropped and what a save put back.
+    items: Vec<LyingItem>,
+    /// The key of the next item put down.
+    next_item: u64,
     /// For each made chunk, a number that changes whenever a block its mesh
     /// shows changes: its own blocks, or a neighbour's beside its edge.
     stamps: HashMap<IVec2, u64>,
@@ -114,6 +118,7 @@ impl MadeWorld {
             touched: BTreeSet::new(),
             fluid_touched: BTreeSet::new(),
             items: Vec::new(),
+            next_item: 1,
             stamps: HashMap::new(),
             block_stamps: HashMap::new(),
             next_stamp: 1,
@@ -504,14 +509,68 @@ impl MadeWorld {
         places
     }
 
-    /// Puts an item down at a place.
+    /// Puts `count` of the item `item` down at a place, as one lying item
+    /// of its own at the middle of the bottom of the place, from where it
+    /// falls to the ground: the drop of a block broken there.
     pub fn drop_item(&mut self, pos: IVec3, item: &str, count: u32) {
-        self.items.push((pos, item.to_owned(), count));
+        let bottom = Vec3::new(pos.x as f32 + 0.5, pos.y as f32, pos.z as f32 + 0.5);
+        self.put_item(bottom, ItemStack::new(item, count), true);
     }
 
-    /// The items lying in the world, each with its place and count.
-    pub fn items(&self) -> &[(IVec3, String, u32)] {
+    /// Puts `stack` down as a lying item of its own with its bottom at
+    /// `position`; it belongs to the chunk of that place.
+    pub fn put_item(&mut self, position: Vec3, stack: ItemStack, can_pick_up: bool) {
+        let chunk = BlockWorld::chunk_of(position.floor().as_ivec3());
+        self.load_item(chunk, stack, position, Vec3::ZERO, 0);
+        if let Some(item) = self.items.last_mut() {
+            item.can_pick_up = can_pick_up;
+        }
+    }
+
+    /// Puts an item a save held back down, as it lay in `chunk`. A stack of
+    /// no items is left out.
+    pub fn load_item(
+        &mut self,
+        chunk: IVec2,
+        stack: ItemStack,
+        position: Vec3,
+        velocity: Vec3,
+        ticks_lying: u32,
+    ) {
+        if stack.count == 0 {
+            return;
+        }
+        let key = self.next_item;
+        self.next_item += 1;
+        self.items.push(LyingItem {
+            key,
+            chunk,
+            stack,
+            position,
+            velocity,
+            ticks_lying,
+            can_pick_up: true,
+        });
+    }
+
+    /// The items lying in the made chunks, each an item of its own.
+    pub fn items(&self) -> &[LyingItem] {
         &self.items
+    }
+
+    /// The items lying in the made chunks, to change.
+    pub fn items_mut(&mut self) -> &mut Vec<LyingItem> {
+        &mut self.items
+    }
+
+    /// The items that belong to `chunk`.
+    pub fn items_in(&self, chunk: IVec2) -> impl Iterator<Item = &LyingItem> + '_ {
+        self.items.iter().filter(move |item| item.chunk == chunk)
+    }
+
+    /// Takes away every item that belongs to `chunk`.
+    pub fn forget_items_in(&mut self, chunk: IVec2) {
+        self.items.retain(|item| item.chunk != chunk);
     }
 
     /// Makes one chunk from the seed if it is not made yet.
@@ -538,7 +597,7 @@ impl MadeWorld {
             self.levels.retain(|pos, _| !inside(pos));
             self.touched.retain(|&pos| !inside(&IVec3::from(pos)));
             self.fluid_touched.retain(|&pos| !inside(&IVec3::from(pos)));
-            self.items.retain(|(pos, _, _)| !inside(pos));
+            self.items.retain(|item| item.chunk != chunk);
             self.restamp(chunk, None);
         }
         let mut missing: Vec<IVec2> = wanted.difference(&self.made).copied().collect();
@@ -772,10 +831,12 @@ impl Plugin for ChunkStreamingPlugin {
             // Before play starts, so that the world is there when the
             // player is put into it.
             .add_systems(OnExit(AppState::MainMenu), start_made_world)
+            // While the in-game menu pauses the world, no chunk is made or
+            // unloaded; streaming goes on where it stood when play resumes.
             .add_systems(
                 Update,
                 follow_players
-                    .run_if(in_state(AppState::InGame))
+                    .run_if(playing)
                     .run_if(resource_exists::<MadeWorld>),
             )
             .add_systems(OnExit(AppState::InGame), forget_made_world);
@@ -1117,11 +1178,12 @@ mod tests {
     }
 
     /// An app with chunk streaming and one player at `feet`, entered into
-    /// the world with a chosen seed.
+    /// the world with a chosen seed, with the in-game menu closed.
     fn streaming_app(feet: Vec3) -> App {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin))
             .init_state::<AppState>()
+            .add_sub_state::<crate::app_state::PauseState>()
             .add_plugins(ChunkStreamingPlugin)
             .insert_resource(MadeWorld::new(seed()));
         app.world_mut().spawn(Body::at(feet, 0.0));
@@ -1174,6 +1236,34 @@ mod tests {
             made(&app),
             around(IVec2::new(-3, 6), settings),
             "made around the new place, the old ones unloaded"
+        );
+    }
+
+    // The user's decision: while the in-game menu pauses the world, chunk
+    // streaming pauses too, and it goes on once play resumes.
+    #[test]
+    fn streaming_stops_while_the_game_is_paused_and_goes_on_after() {
+        use crate::app_state::PauseState;
+        let mut app = streaming_app(Vec3::new(8.0, 70.0, 8.0));
+        settle(&mut app);
+        let before = made(&app);
+        let set_pause = |app: &mut App, pause: PauseState| {
+            app.world_mut()
+                .resource_mut::<NextState<PauseState>>()
+                .set(pause);
+            app.update();
+        };
+        set_pause(&mut app, PauseState::Paused);
+        move_players(&mut app, Vec3::new(-40.0, 70.0, 100.0));
+        settle(&mut app);
+        assert_eq!(made(&app), before, "nothing is made or unloaded");
+
+        set_pause(&mut app, PauseState::Playing);
+        settle(&mut app);
+        assert_eq!(
+            made(&app),
+            around(IVec2::new(-3, 6), DistanceSettings::default()),
+            "streaming goes on after resume"
         );
     }
 

@@ -33,7 +33,7 @@ use crate::worldgen::WorldSeed;
 
 #[cfg(test)]
 use super::chunk::LocalPlace;
-use super::chunk::{ChunkSave, GroundItem, PlacedFurnace, SpreadingFluid};
+use super::chunk::{ChunkSave, PlacedFurnace, SpreadingFluid};
 use super::file::{Damage, LoadedChunk, OpenError, OpenedWorld, open_world};
 use super::made_world::{capture_chunk, restore_chunk};
 use super::metadata::Metadata;
@@ -49,12 +49,11 @@ fn places() -> impl Iterator<Item = LocalPlace> {
     })
 }
 
-/// What a chunk holds beside its blocks: the items lying in it, its
-/// furnaces and its fluids still spreading. Its fluid levels are kept by the
+/// What a chunk holds beside its blocks: its furnaces and its fluids still
+/// spreading. Its fluid levels and the items lying in it are kept by the
 /// made world with its blocks.
 #[derive(Debug, Clone, Default, PartialEq)]
 struct ChunkExtras {
-    ground_items: Vec<GroundItem>,
     furnaces: Vec<PlacedFurnace>,
     spreading: Vec<SpreadingFluid>,
 }
@@ -68,7 +67,6 @@ impl ChunkExtras {
             return Self::default();
         }
         Self {
-            ground_items: saved.ground_items.clone(),
             furnaces: saved.furnaces.clone(),
             spreading: saved.spreading.clone(),
         }
@@ -81,7 +79,6 @@ impl ChunkExtras {
     /// Adds these extras to `save`, the blocks of the chunk as the made
     /// world holds them now.
     fn add_to(&self, save: &mut ChunkSave) {
-        save.ground_items = self.ground_items.clone();
         save.furnaces = self.furnaces.clone();
         save.spreading = self.spreading.clone();
     }
@@ -123,7 +120,8 @@ impl ChunkStore {
         gone.sort_by_key(|chunk| (chunk.y, chunk.x));
         for chunk in gone {
             let extras = self.extras.remove(&chunk).unwrap_or_default();
-            if (world.is_changed(chunk) || !extras.is_empty())
+            let has_items = world.items_in(chunk).next().is_some();
+            if (world.is_changed(chunk) || has_items || !extras.is_empty())
                 && let Some(mut save) = capture_chunk(world, chunk)
             {
                 extras.add_to(&mut save);
@@ -336,6 +334,9 @@ impl OpeningWorld {
                 ..Body::at(place.feet, place.yaw)
             }));
         }
+        // A save made before the inventory was saved opens with an empty
+        // one.
+        world.insert_resource(settings.inventory.clone().unwrap_or_default());
         world.insert_resource(self.open);
         world.insert_resource(self.metadata.settings.game_mode);
         world.insert_resource(self.world);
@@ -556,6 +557,102 @@ mod tests {
         );
     }
 
+    /// The items lying in the made world: kind, count and place to the bit,
+    /// in a fixed order.
+    fn lying_items(app: &App) -> Vec<(String, u32, [u32; 3])> {
+        let mut items: Vec<_> = app
+            .world()
+            .get_resource::<MadeWorld>()
+            .map(|world| {
+                world
+                    .items()
+                    .iter()
+                    .map(|item| {
+                        (
+                            item.stack.id.clone(),
+                            item.stack.count,
+                            item.position.to_array().map(f32::to_bits),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        items.sort();
+        items
+    }
+
+    // The user's decision: each dropped item's position is stored in the
+    // save and restored on load, also for a chunk that was unloaded before
+    // the save. Not stated by the user, but kept: the inventory is saved and
+    // restored with the world.
+    #[test]
+    fn dropped_items_and_the_inventory_reload_as_they_were() {
+        use crate::inventory::{Inventory, InventoryPlugin};
+        use crate::items::stack::ItemStack;
+
+        let (folder, _scratch) = scratch();
+        let mut app = app(&folder);
+        app.init_resource::<ButtonInput<KeyCode>>()
+            .add_plugins(InventoryPlugin);
+        enter_new_world(&mut app, IVec2::ZERO);
+        let here = middle_of(IVec2::ZERO) + Vec3::new(0.1, -100.3, -2.7);
+        {
+            let mut world = app.world_mut().resource_mut::<MadeWorld>();
+            let dirt = ItemStack::new("wanderlands:dirt", 1);
+            world.put_item(here, dirt.clone(), true);
+            world.put_item(here, dirt, true);
+            world.put_item(here + Vec3::X, ItemStack::new("wanderlands:sand", 17), true);
+        }
+        let expected_items = lying_items(&app);
+        assert_eq!(expected_items.len(), 3);
+        {
+            let mut inventory = app.world_mut().resource_mut::<Inventory>();
+            inventory.add(&ItemStack::new("wanderlands:dirt", 70));
+            inventory.add(&ItemStack::new("gone_pack:gem", 2));
+            inventory.select(6);
+        }
+        let expected_inventory = app.world().resource::<Inventory>().clone();
+
+        // Away and back: the chunk with the items is unloaded and kept.
+        walk_to(&mut app, IVec2::new(20, 20));
+        assert!(lying_items(&app).is_empty(), "unloaded with their chunk");
+        walk_to(&mut app, IVec2::ZERO);
+        assert_eq!(lying_items(&app), expected_items, "back with their chunk");
+
+        walk_to(&mut app, IVec2::new(20, 20));
+        save(&mut app);
+        leave_and_reopen(&mut app, &folder);
+        assert_eq!(
+            app.world().get_resource::<Inventory>(),
+            Some(&expected_inventory)
+        );
+        walk_to(&mut app, IVec2::ZERO);
+        app.update();
+        assert_eq!(lying_items(&app), expected_items);
+    }
+
+    // A save made before the inventory was saved opens with an empty
+    // inventory, without failing.
+    #[test]
+    fn a_save_without_an_inventory_opens_with_an_empty_one() {
+        use crate::inventory::Inventory;
+
+        let (folder, _scratch) = scratch();
+        let id = test_id();
+        write_metadata_only(&folder, id, &with_versions(game_version(), SAVE_FORMAT));
+        let mut app = app(&folder);
+        // What another world left behind must not carry over.
+        let mut left_behind = Inventory::default();
+        left_behind.add(&crate::items::stack::ItemStack::new("wanderlands:dirt", 1));
+        app.insert_resource(left_behind);
+        opening(&folder, Some(id)).enter(app.world_mut());
+        app.update();
+        assert_eq!(
+            app.world().get_resource::<Inventory>(),
+            Some(&Inventory::default())
+        );
+    }
+
     // Acceptance (and #418): a changed chunk that was unloaded comes back as
     // it was changed, before and after a save.
     #[test]
@@ -692,6 +789,7 @@ mod tests {
             game_mode: GameMode::Survival,
             player_chunk: IVec2::ZERO,
             player: None,
+            inventory: None,
         };
         let mut bytes = Vec::new();
         assert!(write_world(&mut bytes, &settings, chunks).is_ok());
@@ -791,6 +889,7 @@ mod tests {
                 game_mode: GameMode::Survival,
                 player_chunk: IVec2::ZERO,
                 player: None,
+                inventory: None,
             },
             last_saved_with: Version::new(0, 0, 1),
             save_format: SAVE_FORMAT,
@@ -829,6 +928,7 @@ mod tests {
                 game_mode: GameMode::Survival,
                 player_chunk: IVec2::ZERO,
                 player: None,
+                inventory: None,
             },
             last_saved_with,
             save_format,
@@ -1082,6 +1182,7 @@ mod tests {
                 game_mode: GameMode::Survival,
                 player_chunk,
                 player,
+                inventory: None,
             },
             last_saved_with: game_version(),
             save_format: SAVE_FORMAT,

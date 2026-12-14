@@ -384,6 +384,7 @@ mod tests {
             game_mode: GameMode::Creative,
             player_chunk: IVec2::new(1, -1),
             player: None,
+            inventory: None,
         }
     }
 

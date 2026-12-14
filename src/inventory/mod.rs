@@ -1,0 +1,463 @@
+//! The player's inventory: a hotbar of 9 slots and a grid of 3 rows of 9
+//! further slots, with one hotbar slot in hand (`specification/ITEMS.md`,
+//! Inventory and stacking; `game-mechanics/MISC.md`, Stacking and
+//! inventory).
+//!
+//! Items of one kind join into one stack up to the stack limit, 64. The keys
+//! 1 to 9 choose the hotbar slot in hand, and E opens and closes the
+//! inventory screen (`specification/CONTROLS.md`, Inventory and menu). The
+//! screen is an in-game overlay: the world keeps running while it is open,
+//! but the player's own looking, walking, breaking and placing wait until it
+//! closes ([`crate::app_state::player_controls`]). Escape closes it and opens
+//! the in-game menu (`crate::menu::pause_menu`).
+//!
+//! Dropping items and picking them up again is in [`drops`].
+
+pub mod drops;
+
+use bevy::prelude::*;
+
+use crate::app_state::{AppState, InGameOverlay, playing};
+use crate::items::stack::ItemStack;
+
+/// Slots in the hotbar (`game-mechanics/MISC.md`, Stacking and inventory).
+pub const HOTBAR_SLOTS: usize = 9;
+/// Rows of the grid of further slots.
+pub const GRID_ROWS: usize = 3;
+/// Slots in each row of the grid.
+pub const GRID_COLUMNS: usize = 9;
+/// Slots in the grid.
+pub const GRID_SLOTS: usize = GRID_ROWS * GRID_COLUMNS;
+/// The most items one slot holds, the same for every kind
+/// (`game-mechanics/MISC.md`, Stacking and inventory).
+pub const STACK_LIMIT: u32 = 64;
+
+/// The key that opens and closes the inventory screen
+/// (`specification/CONTROLS.md`, Inventory and menu).
+pub const INVENTORY_KEY: KeyCode = KeyCode::KeyE;
+
+/// The keys 1 to 9, each choosing the hotbar slot of its number.
+pub const HOTBAR_KEYS: [KeyCode; HOTBAR_SLOTS] = [
+    KeyCode::Digit1,
+    KeyCode::Digit2,
+    KeyCode::Digit3,
+    KeyCode::Digit4,
+    KeyCode::Digit5,
+    KeyCode::Digit6,
+    KeyCode::Digit7,
+    KeyCode::Digit8,
+    KeyCode::Digit9,
+];
+
+/// One slot of the inventory.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Slot {
+    /// A hotbar slot, from 0 (key 1) to 8 (key 9).
+    Hotbar(usize),
+    /// A grid slot, row by row from the top left, from 0 to 26.
+    Grid(usize),
+}
+
+/// The player's inventory: what each slot holds and which hotbar slot is in
+/// hand. A slot holds no stack of 0 items and no stack above the limit.
+#[derive(Resource, Debug, Clone, PartialEq, Eq, Default)]
+pub struct Inventory {
+    hotbar: [Option<ItemStack>; HOTBAR_SLOTS],
+    grid: [Option<ItemStack>; GRID_SLOTS],
+    selected: usize,
+}
+
+impl Inventory {
+    /// An inventory holding these slots, as a save keeps them. A stack of 0
+    /// items leaves its slot empty, a stack above the limit is cut to the
+    /// limit, and a hotbar slot beyond the last is taken as the first.
+    pub fn from_slots(
+        hotbar: [Option<ItemStack>; HOTBAR_SLOTS],
+        grid: [Option<ItemStack>; GRID_SLOTS],
+        selected: usize,
+    ) -> Self {
+        let fit = |slot: Option<ItemStack>| {
+            slot.filter(|stack| stack.count > 0).map(|stack| ItemStack {
+                count: stack.count.min(STACK_LIMIT),
+                ..stack
+            })
+        };
+        Self {
+            hotbar: hotbar.map(fit),
+            grid: grid.map(fit),
+            selected: if selected < HOTBAR_SLOTS { selected } else { 0 },
+        }
+    }
+
+    /// The hotbar slots, from key 1 to key 9.
+    pub fn hotbar(&self) -> &[Option<ItemStack>; HOTBAR_SLOTS] {
+        &self.hotbar
+    }
+
+    /// The grid slots, row by row from the top left.
+    pub fn grid(&self) -> &[Option<ItemStack>; GRID_SLOTS] {
+        &self.grid
+    }
+
+    /// The hotbar slot in hand, from 0 (key 1) to 8 (key 9).
+    pub fn selected(&self) -> usize {
+        self.selected
+    }
+
+    /// Puts the hotbar slot `slot` in hand. Returns false, and changes
+    /// nothing, for a slot beyond the last.
+    pub fn select(&mut self, slot: usize) -> bool {
+        if slot < HOTBAR_SLOTS {
+            self.selected = slot;
+        }
+        slot < HOTBAR_SLOTS
+    }
+
+    /// What a slot holds; `None` for an empty slot and a slot beyond the
+    /// last.
+    pub fn get(&self, slot: Slot) -> Option<&ItemStack> {
+        match slot {
+            Slot::Hotbar(i) => self.hotbar.get(i),
+            Slot::Grid(i) => self.grid.get(i),
+        }
+        .and_then(Option::as_ref)
+    }
+
+    /// Every slot, the hotbar first, then the grid.
+    fn slots_mut(&mut self) -> impl Iterator<Item = &mut Option<ItemStack>> {
+        self.hotbar.iter_mut().chain(self.grid.iter_mut())
+    }
+
+    /// How many items of the kind `id` the inventory has room for.
+    pub fn room_for(&self, id: &str) -> u32 {
+        self.hotbar
+            .iter()
+            .chain(self.grid.iter())
+            .map(|slot| match slot {
+                None => STACK_LIMIT,
+                Some(stack) if stack.id == id => STACK_LIMIT.saturating_sub(stack.count),
+                Some(_) => 0,
+            })
+            .sum()
+    }
+
+    /// Puts as many items of `stack` into the inventory as fit, and returns
+    /// how many it took; the rest is left over. They first fill the stacks
+    /// of the same kind that are not full, then the empty slots, each in
+    /// slot order: the hotbar first, then the grid.
+    pub fn add(&mut self, stack: &ItemStack) -> u32 {
+        let mut left = stack.count;
+        for held in self.slots_mut().flatten() {
+            if left == 0 {
+                break;
+            }
+            if held.id == stack.id && held.count < STACK_LIMIT {
+                let moved = left.min(STACK_LIMIT - held.count);
+                held.count += moved;
+                left -= moved;
+            }
+        }
+        for slot in self.slots_mut() {
+            if left == 0 {
+                break;
+            }
+            if slot.is_none() {
+                let moved = left.min(STACK_LIMIT);
+                *slot = Some(ItemStack::new(&stack.id, moved));
+                left -= moved;
+            }
+        }
+        stack.count - left
+    }
+
+    /// Takes items out of the hotbar slot in hand: one item, or the whole
+    /// stack when `whole_stack` is set. `None` when the slot is empty.
+    pub fn take_selected(&mut self, whole_stack: bool) -> Option<ItemStack> {
+        let slot = self.hotbar.get_mut(self.selected)?;
+        let held = slot.as_mut()?;
+        if whole_stack || held.count <= 1 {
+            return slot.take();
+        }
+        held.count -= 1;
+        Some(ItemStack::new(&held.id, 1))
+    }
+}
+
+/// The inventory, the hotbar keys and the key that opens the inventory
+/// screen. Dropping and picking up need the world the items lie in, so the
+/// world area adds them ([`drops::DroppedItemsPlugin`]).
+pub struct InventoryPlugin;
+
+impl Plugin for InventoryPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(OnEnter(AppState::InGame), start_inventory)
+            .add_systems(OnExit(AppState::InGame), forget_inventory)
+            .add_systems(
+                Update,
+                (select_with_number_keys, toggle_inventory_screen)
+                    .run_if(playing)
+                    .run_if(resource_exists::<Inventory>),
+            );
+    }
+}
+
+/// A new world starts with an empty inventory; a world opened from its save
+/// keeps the inventory the save put in.
+fn start_inventory(mut commands: Commands, existing: Option<Res<Inventory>>) {
+    if existing.is_none() {
+        commands.insert_resource(Inventory::default());
+    }
+}
+
+/// The inventory does not outlast the world it belongs to.
+fn forget_inventory(mut commands: Commands) {
+    commands.remove_resource::<Inventory>();
+}
+
+/// The keys 1 to 9 choose the hotbar slot in hand, also on the inventory
+/// screen.
+fn select_with_number_keys(keys: Res<ButtonInput<KeyCode>>, mut inventory: ResMut<Inventory>) {
+    if let Some(slot) = HOTBAR_KEYS.iter().position(|&key| keys.just_pressed(key))
+        && inventory.selected() != slot
+    {
+        inventory.select(slot);
+    }
+}
+
+/// The inventory key opens the inventory screen during play and closes it
+/// again. The in-game menu is not open meanwhile ([`playing`]).
+fn toggle_inventory_screen(
+    keys: Res<ButtonInput<KeyCode>>,
+    overlay: Option<Res<State<InGameOverlay>>>,
+    next: Option<ResMut<NextState<InGameOverlay>>>,
+) {
+    if !keys.just_pressed(INVENTORY_KEY) {
+        return;
+    }
+    let (Some(overlay), Some(mut next)) = (overlay, next) else {
+        return;
+    };
+    next.set(match overlay.get() {
+        InGameOverlay::None => InGameOverlay::Inventory,
+        InGameOverlay::Inventory => InGameOverlay::None,
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::state::app::StatesPlugin;
+    #[cfg(target_arch = "wasm32")]
+    use wasm_bindgen_test::wasm_bindgen_test as test;
+
+    const DIRT: &str = "wanderlands:dirt";
+    const SAND: &str = "wanderlands:sand";
+
+    fn stack(id: &str, count: u32) -> ItemStack {
+        ItemStack::new(id, count)
+    }
+
+    /// An inventory whose every slot holds a full stack of sand.
+    fn full_of_sand() -> Inventory {
+        let full = || Some(stack(SAND, STACK_LIMIT));
+        Inventory::from_slots(
+            std::array::from_fn(|_| full()),
+            std::array::from_fn(|_| full()),
+            0,
+        )
+    }
+
+    #[test]
+    fn the_inventory_is_a_hotbar_of_9_and_a_grid_of_3_rows_of_9() {
+        // The user's decision: 3 rows of 9 and a hotbar of 9.
+        let inventory = Inventory::default();
+        assert_eq!(inventory.hotbar().len(), 9);
+        assert_eq!(inventory.grid().len(), 3 * 9);
+        assert!(
+            inventory.get(Slot::Hotbar(9)).is_none() && inventory.get(Slot::Grid(27)).is_none()
+        );
+    }
+
+    #[test]
+    fn every_hotbar_slot_can_be_in_hand_and_none_beyond() {
+        let mut inventory = Inventory::default();
+        for slot in 0..9 {
+            assert!(inventory.select(slot));
+            assert_eq!(inventory.selected(), slot);
+        }
+        assert!(!inventory.select(9), "there is no tenth hotbar slot");
+        assert_eq!(inventory.selected(), 8, "the slot in hand is unchanged");
+    }
+
+    #[test]
+    fn items_of_one_kind_join_one_stack_up_to_64() {
+        // game-mechanics/MISC.md: every item stacks to 64; the items beyond
+        // the limit take another slot.
+        let mut inventory = Inventory::default();
+        assert_eq!(inventory.add(&stack(DIRT, 40)), 40);
+        assert_eq!(inventory.add(&stack(DIRT, 40)), 40);
+        assert_eq!(inventory.get(Slot::Hotbar(0)), Some(&stack(DIRT, 64)));
+        assert_eq!(inventory.get(Slot::Hotbar(1)), Some(&stack(DIRT, 16)));
+    }
+
+    #[test]
+    fn a_stack_of_more_than_64_takes_more_than_one_slot() {
+        let mut inventory = Inventory::default();
+        assert_eq!(inventory.add(&stack(DIRT, 130)), 130);
+        let counts: Vec<u32> = inventory
+            .hotbar()
+            .iter()
+            .flatten()
+            .map(|s| s.count)
+            .collect();
+        assert_eq!(counts, vec![64, 64, 2]);
+    }
+
+    #[test]
+    fn items_of_another_kind_take_a_slot_of_their_own() {
+        let mut inventory = Inventory::default();
+        inventory.add(&stack(DIRT, 1));
+        inventory.add(&stack(SAND, 1));
+        assert_eq!(inventory.get(Slot::Hotbar(0)), Some(&stack(DIRT, 1)));
+        assert_eq!(inventory.get(Slot::Hotbar(1)), Some(&stack(SAND, 1)));
+    }
+
+    #[test]
+    fn the_grid_takes_items_once_the_hotbar_is_full() {
+        let mut inventory = Inventory::default();
+        assert_eq!(inventory.add(&stack(DIRT, 64 * 10)), 64 * 10);
+        assert!(inventory.hotbar().iter().all(Option::is_some));
+        assert_eq!(inventory.get(Slot::Grid(0)), Some(&stack(DIRT, 64)));
+        assert_eq!(inventory.get(Slot::Grid(1)), None);
+    }
+
+    #[test]
+    fn a_full_inventory_takes_nothing() {
+        // specification/ITEMS.md: a full inventory accepts no new item.
+        let mut inventory = full_of_sand();
+        assert_eq!(inventory.room_for(DIRT), 0);
+        assert_eq!(inventory.add(&stack(DIRT, 1)), 0);
+        assert_eq!(inventory, full_of_sand(), "nothing changed");
+    }
+
+    #[test]
+    fn an_inventory_with_room_for_part_of_a_stack_takes_that_part() {
+        let mut inventory = full_of_sand();
+        let mut hotbar = inventory.hotbar().clone();
+        hotbar[4] = Some(stack(DIRT, 60));
+        inventory = Inventory::from_slots(hotbar, inventory.grid().clone(), 0);
+        assert_eq!(inventory.room_for(DIRT), 4);
+        assert_eq!(inventory.add(&stack(DIRT, 10)), 4, "4 of the 10 fit");
+        assert_eq!(inventory.get(Slot::Hotbar(4)), Some(&stack(DIRT, 64)));
+    }
+
+    #[test]
+    fn a_saved_inventory_never_holds_an_empty_or_overfull_stack() {
+        let mut hotbar: [Option<ItemStack>; HOTBAR_SLOTS] = Default::default();
+        hotbar[0] = Some(stack(DIRT, 0));
+        hotbar[1] = Some(stack(DIRT, 1000));
+        let inventory = Inventory::from_slots(hotbar, Default::default(), 42);
+        assert_eq!(inventory.get(Slot::Hotbar(0)), None);
+        assert_eq!(inventory.get(Slot::Hotbar(1)), Some(&stack(DIRT, 64)));
+        assert_eq!(inventory.selected(), 0);
+    }
+
+    #[test]
+    fn q_takes_one_item_from_the_slot_in_hand() {
+        // game-mechanics/MISC.md: one press of Q drops 1 item.
+        let mut inventory = Inventory::default();
+        inventory.add(&stack(DIRT, 5));
+        assert_eq!(inventory.take_selected(false), Some(stack(DIRT, 1)));
+        assert_eq!(inventory.get(Slot::Hotbar(0)), Some(&stack(DIRT, 4)));
+    }
+
+    #[test]
+    fn control_and_q_take_the_whole_stack_in_hand() {
+        // game-mechanics/MISC.md: Control and Q drop the whole stack.
+        let mut inventory = Inventory::default();
+        inventory.add(&stack(DIRT, 5));
+        assert_eq!(inventory.take_selected(true), Some(stack(DIRT, 5)));
+        assert_eq!(inventory.get(Slot::Hotbar(0)), None);
+    }
+
+    #[test]
+    fn the_last_item_taken_empties_the_slot() {
+        let mut inventory = Inventory::default();
+        inventory.add(&stack(DIRT, 1));
+        assert_eq!(inventory.take_selected(false), Some(stack(DIRT, 1)));
+        assert_eq!(inventory.get(Slot::Hotbar(0)), None);
+        assert_eq!(inventory.take_selected(false), None, "nothing is left");
+    }
+
+    #[test]
+    fn q_takes_only_from_the_slot_in_hand() {
+        let mut inventory = Inventory::default();
+        inventory.add(&stack(DIRT, 64 + 3));
+        inventory.select(1);
+        assert_eq!(inventory.take_selected(true), Some(stack(DIRT, 3)));
+        inventory.select(2);
+        assert_eq!(inventory.take_selected(true), None, "slot 3 is empty");
+        assert_eq!(inventory.get(Slot::Hotbar(0)), Some(&stack(DIRT, 64)));
+    }
+
+    /// A test app in a world with the inventory plugin and the overlay state.
+    fn app_in_the_world() -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_state::<AppState>()
+            .add_sub_state::<crate::app_state::PauseState>()
+            .add_sub_state::<InGameOverlay>()
+            .add_plugins(InventoryPlugin);
+        app.update();
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::InGame);
+        app.update();
+        app
+    }
+
+    fn tap(app: &mut App, key: KeyCode) {
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(key);
+        app.update();
+        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        keys.release(key);
+        keys.clear();
+        app.update();
+    }
+
+    fn overlay(app: &App) -> InGameOverlay {
+        *app.world().resource::<State<InGameOverlay>>().get()
+    }
+
+    #[test]
+    fn the_keys_1_to_9_choose_the_hotbar_slot() {
+        let mut app = app_in_the_world();
+        for (slot, key) in HOTBAR_KEYS.into_iter().enumerate().rev() {
+            tap(&mut app, key);
+            assert_eq!(app.world().resource::<Inventory>().selected(), slot);
+        }
+    }
+
+    #[test]
+    fn e_opens_the_inventory_screen_and_closes_it_again() {
+        // specification/CONTROLS.md: E opens the inventory.
+        let mut app = app_in_the_world();
+        assert_eq!(overlay(&app), InGameOverlay::None);
+        tap(&mut app, INVENTORY_KEY);
+        assert_eq!(overlay(&app), InGameOverlay::Inventory);
+        tap(&mut app, INVENTORY_KEY);
+        assert_eq!(overlay(&app), InGameOverlay::None);
+    }
+
+    #[test]
+    fn a_new_world_starts_with_an_empty_inventory() {
+        let app = app_in_the_world();
+        assert_eq!(
+            app.world().get_resource::<Inventory>(),
+            Some(&Inventory::default())
+        );
+    }
+}

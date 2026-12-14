@@ -16,6 +16,7 @@ use bevy::prelude::*;
 
 use crate::app_state::AppState;
 use crate::difficulty::Difficulty;
+use crate::inventory::Inventory;
 use crate::modes::GameMode;
 use crate::player::movement::Body;
 use crate::storage::{DataFolder, StorageError, WorldId, write_replacing};
@@ -155,6 +156,7 @@ pub struct WorldSaver<'w, 's> {
     world: Option<Res<'w, MadeWorld>>,
     store: Option<ResMut<'w, ChunkStore>>,
     mode: Option<Res<'w, GameMode>>,
+    inventory: Option<Res<'w, Inventory>>,
     players: Query<'w, 's, &'static Body>,
 }
 
@@ -224,6 +226,7 @@ impl WorldSaver<'_, '_> {
                 .map(|place| chunk_of_feet(place.feet))
                 .unwrap_or_default(),
             player,
+            inventory: self.inventory.as_deref().cloned(),
         };
         let chunks = match self.store.as_deref_mut() {
             Some(store) => store.chunks_for_save(world),
@@ -309,6 +312,7 @@ mod tests {
             game_mode: GameMode::Survival,
             player_chunk: chunk,
             player: None,
+            inventory: None,
         }
     }
 

@@ -29,8 +29,8 @@ This file states how the main menu and the other menus look and behave, as goal 
 
 ## The in-game menu
 
-- During play, Escape opens the in-game menu (the pause menu, a submenu) (`CONTROLS.md`). It offers **Resume**, **Save**, **Save and quit** and **Settings**.
-- **Resume** closes the menu and returns to play. **Save** saves the world (`WORLD.md`). **Save and quit** saves the world, leaves it and returns to the main menu. **Settings** opens the settings submenu.
+- During play, Escape opens the in-game menu (the pause menu, a submenu) (`CONTROLS.md`). It offers **Resume**, **Save**, **Save and Quit** and **Settings**.
+- **Resume** closes the menu and returns to play. **Save** saves the world (`WORLD.md`). **Save and Quit** saves the world, leaves it and returns to the main menu. **Settings** opens the settings submenu.
 - The pause menu does not open the world list, for now.
 - When the game cannot write its data folder, the pause menu shows a red error text at its bottom, so the player knows the world cannot be saved (`WORLD.md`, Saves). The player can still resume and play.
 
@@ -42,7 +42,7 @@ This file states how the main menu and the other menus look and behave, as goal 
 - The player can set the game to save the world automatically every few minutes, and choose how many (`WORLD.md`). The choices and the starting value are data in `game-mechanics/SAVING.md`.
 - The player can set the simulation distance in the settings: how far from the player the world keeps working while the player is away, as a burning furnace does (`BLOCKS.md`). It is a performance setting. The choices and the starting value are in `game-mechanics/WORLD.md` (Simulation distance).
 - The player can set the view distance in the settings: how far from the player the world is shown. It is a performance setting. It offers the same choices as the simulation distance, in `game-mechanics/WORLD.md` (Simulation distance), and its starting value is set there too.
-- The player can turn auto-save off in the settings. With auto-save off, the world is saved only when the player chooses **Save** or **Save and quit**.
+- The player can turn auto-save off in the settings. With auto-save off, the world is saved only when the player chooses **Save** or **Save and Quit**.
 
 ## The world list
 
@@ -57,7 +57,7 @@ This file states how the main menu and the other menus look and behave, as goal 
 
 - **New world**, in the main menu or in the world list, opens the new world screen, a submenu. There the player chooses a name, a seed (or leaves the seed random), the game mode (`GAME-MODES.md`) and the difficulty (`DIFFICULTY.md`), and then starts the world. The name field starts with a random default name, which the player can keep or change; its form is data in `game-mechanics/MISC.md` (World names). The name can be changed later (see The world list).
 - **Continue** opens the last played world, where the player left it.
-- **Save and quit**, in the in-game menu, returns to the main menu (see The in-game menu).
+- **Save and Quit**, in the in-game menu, returns to the main menu (see The in-game menu).
 - **Quit** closes the game after a short confirmation, so a click by mistake does not lose the player's place.
 - Closing the window works the same way as **Quit**.
 
