@@ -201,6 +201,10 @@ impl DrawnWorld for MadeWorld {
         MadeWorld::chunk_block_stamp(self, chunk)
     }
 
+    fn changed_since(&self, chunk: IVec2, stamp: u64) -> Option<Vec<IVec3>> {
+        MadeWorld::changed_since(self, chunk, stamp)
+    }
+
     fn chunk_highest(&self, chunk: IVec2) -> i32 {
         self.chunk_top(chunk)
     }
@@ -215,6 +219,48 @@ mod tests {
 
     fn world() -> MadeWorld {
         MadeWorld::new_world(WorldSeed::chosen(31))
+    }
+
+    // Issue #499: a fluid step tells drawing the places it changed, so that
+    // only the blocks around them are drawn again, not whole chunks.
+    #[test]
+    fn a_fluid_change_tells_drawing_only_the_places_it_changed() {
+        let mut world = world();
+        let feet = world.start_feet().floor().as_ivec3();
+        let pos = feet + IVec3::new(0, 3, 0);
+        let chunk = crate::world::block_world::BlockWorld::chunk_of(pos);
+        let before = DrawnWorld::chunk_stamp(&world, chunk);
+        assert!(FluidWorld::replace(
+            &mut world,
+            pos,
+            Some(WATER_ID),
+            Some(1)
+        ));
+        let mut places = DrawnWorld::changed_since(&world, chunk, before);
+        if let Some(places) = &mut places {
+            places.dedup();
+        }
+        assert_eq!(places, Some(vec![pos]), "only the changed place");
+        let now = DrawnWorld::chunk_stamp(&world, chunk);
+        assert_eq!(
+            DrawnWorld::changed_since(&world, chunk, now),
+            Some(Vec::new()),
+            "nothing changed since"
+        );
+        // A chunk made beside a drawn one changes the faces along their
+        // border: the drawn one is drawn again as a whole.
+        let beside = chunk + IVec2::X;
+        let stamp = DrawnWorld::chunk_stamp(&world, beside);
+        world.make_chunk(beside + IVec2::X);
+        assert_eq!(DrawnWorld::changed_since(&world, beside, stamp), None);
+        // A chunk that changed more often than the world keeps track of
+        // between two drawings is drawn again as a whole.
+        let stamp = DrawnWorld::chunk_stamp(&world, chunk);
+        for step in 0..1000u32 {
+            let level = u8::try_from(1 + step % 7).ok();
+            assert!(FluidWorld::replace(&mut world, pos, Some(WATER_ID), level));
+        }
+        assert_eq!(DrawnWorld::changed_since(&world, chunk, stamp), None);
     }
 
     // Issue #491: what the player breaks and places changes the made world,

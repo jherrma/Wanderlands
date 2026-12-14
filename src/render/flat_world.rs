@@ -2,7 +2,7 @@
 //! (`specification/BLOCKS.md`, Rules for every block: breaking and placing
 //! change the world for the player at once).
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::marker::PhantomData;
 use std::time::Duration;
 
@@ -82,6 +82,15 @@ pub trait DrawnWorld: Resource {
     /// [`DrawnWorld::chunk_stamp`], so every change is drawn at once.
     fn chunk_block_stamp(&self, chunk: IVec2) -> u64 {
         self.chunk_stamp(chunk)
+    }
+    /// The places whose changes gave `chunk` a new stamp after `stamp`: its
+    /// own changed blocks and its neighbours' beside its edge, so that only
+    /// the blocks around them are drawn again (issue #499). `None` when the
+    /// world does not know them all, as after the chunk was made or a
+    /// neighbour came or went: then the whole chunk is drawn again. By
+    /// default the world never knows them.
+    fn changed_since(&self, _chunk: IVec2, _stamp: u64) -> Option<Vec<IVec3>> {
+        None
     }
     /// A level at or above the highest block of `chunk`. By default the
     /// highest level of the whole world.
@@ -194,11 +203,14 @@ struct DrawnChunks<W: Resource> {
     world: PhantomData<fn() -> W>,
 }
 
-/// A drawn chunk: the stamps it was drawn at, and its meshes.
+/// A drawn chunk: the stamps it was drawn at, its meshes, and the faces
+/// they were made from, kept so that a small change draws again only the
+/// faces around it (issue #499).
 struct Drawn {
     stamp: u64,
     block_stamp: u64,
     meshes: Vec<Entity>,
+    faces: BTreeMap<Look, Faces>,
 }
 
 /// The tint of still water, which has no texture of its own yet.
@@ -439,17 +451,19 @@ fn draw_chunks<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, budget: Option<
 
 /// Draws one chunk of `shown` again, in place of its old meshes.
 fn draw_chunk<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, chunk: IVec2) {
-    if let Some(Drawn { meshes, .. }) = drawer.drawn.chunks.remove(&chunk) {
-        for mesh in meshes {
+    let old = drawer.drawn.chunks.remove(&chunk).map(|old| {
+        for mesh in old.meshes {
             drawer.commands.entity(mesh).try_despawn();
         }
-    }
+        (old.stamp, old.faces)
+    });
+    let faces = redrawn_faces(shown, chunk, old);
     let mut meshes = Vec::new();
-    for (look, faces) in chunk_faces(shown, chunk) {
+    for (look, kind) in &faces {
         let material = drawer
             .looks
-            .material(&look, &mut drawer.stores, &drawer.lookup);
-        match faces.mesh() {
+            .material(look, &mut drawer.stores, &drawer.lookup);
+        match kind.clone().mesh() {
             Ok(mesh) => {
                 let entity = drawer
                     .commands
@@ -474,8 +488,82 @@ fn draw_chunk<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, chunk: IVec2) {
             stamp: shown.chunk_stamp(chunk),
             block_stamp: shown.chunk_block_stamp(chunk),
             meshes,
+            faces,
         },
     );
+}
+
+/// The faces of `chunk` now, given the stamp it was last drawn at and the
+/// faces it was drawn with, if it was drawn before. When the world tells
+/// which places changed since, only the blocks next to them are drawn
+/// again, so a fluid step that changes a few blocks costs a few blocks, not
+/// whole chunks (issue #499); otherwise the whole chunk is.
+fn redrawn_faces<W: DrawnWorld>(
+    shown: &W,
+    chunk: IVec2,
+    old: Option<(u64, BTreeMap<Look, Faces>)>,
+) -> BTreeMap<Look, Faces> {
+    let Some((stamp, mut faces)) = old else {
+        return chunk_faces(shown, chunk);
+    };
+    let Some(places) = shown.changed_since(chunk, stamp) else {
+        return chunk_faces(shown, chunk);
+    };
+    let Some(low) = chunk.checked_mul(IVec2::splat(CHUNK_SIDE)) else {
+        return chunk_faces(shown, chunk);
+    };
+    // The blocks a drawing of the whole chunk would draw.
+    let highest = shown.chunk_highest(chunk);
+    let inside = |pos: IVec3| {
+        let at = pos.xz() - low;
+        at.cmpge(IVec2::ZERO).all()
+            && at.cmplt(IVec2::splat(CHUNK_SIDE)).all()
+            && (0..=highest).contains(&pos.y)
+    };
+    // Each changed place once, in a fixed order.
+    let places: BTreeSet<(i32, i32, i32)> = places.into_iter().map(Into::into).collect();
+    let changed: HashSet<IVec3> = places
+        .iter()
+        .flat_map(|&place| around(IVec3::from(place)))
+        .filter(|pos| inside(*pos))
+        .collect();
+    if changed.is_empty() {
+        return faces;
+    }
+    for kind in faces.values_mut() {
+        kind.retain_blocks(|block| !changed.contains(&block));
+    }
+    let mut drawn = HashSet::new();
+    for place in places {
+        let place = IVec3::from(place);
+        let blocks: Vec<IVec3> = around(place)
+            .filter(|pos| changed.contains(pos) && drawn.insert(*pos))
+            .collect();
+        if blocks.is_empty() {
+            continue;
+        }
+        // What the faces of the blocks around the place look at: one block
+        // more on every side.
+        let snapshot = Snapshot::of(
+            shown,
+            place.saturating_sub(IVec3::splat(2)),
+            place.saturating_add(IVec3::splat(2)),
+        );
+        for pos in blocks {
+            add_block_faces(&mut faces, &snapshot, pos);
+        }
+    }
+    faces.retain(|_, kind| !kind.positions.is_empty());
+    faces
+}
+
+/// The blocks whose faces a change at `pos` can change: `pos` and the 26
+/// blocks around it, whose faces and water corners look at it.
+fn around(pos: IVec3) -> impl Iterator<Item = IVec3> {
+    (-1..=1).flat_map(move |dy| {
+        (-1..=1)
+            .flat_map(move |dz| (-1..=1).map(move |dx| pos.saturating_add(IVec3::new(dx, dy, dz))))
+    })
 }
 
 /// The light of the world, while the player is in it.
@@ -549,15 +637,47 @@ pub(super) fn face_uvs(corners: [[f32; 3]; 4], along: Option<IVec3>) -> [[f32; 2
 }
 
 /// The faces of one block kind, ready to become a mesh.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub(super) struct Faces {
     pub(super) positions: Vec<[f32; 3]>,
     pub(super) normals: Vec<[f32; 3]>,
     pub(super) uvs: Vec<[f32; 2]>,
     pub(super) indices: Vec<u32>,
+    /// The block each face belongs to, one per face, where the faces of
+    /// the drawn world note it, so that the faces of a few blocks can be
+    /// drawn again (issue #499).
+    blocks: Vec<IVec3>,
 }
 
 impl Faces {
+    /// Keeps only the faces of the blocks `keep` accepts.
+    fn retain_blocks(&mut self, keep: impl Fn(IVec3) -> bool) {
+        let mut kept = 0;
+        for quad in 0..self.blocks.len() {
+            if !keep(self.blocks[quad]) {
+                continue;
+            }
+            self.blocks[kept] = self.blocks[quad];
+            for (to, from) in (kept * 4..kept * 4 + 4).zip(quad * 4..quad * 4 + 4) {
+                self.positions[to] = self.positions[from];
+                self.normals[to] = self.normals[from];
+                self.uvs[to] = self.uvs[from];
+            }
+            kept += 1;
+        }
+        self.blocks.truncate(kept);
+        self.positions.truncate(kept * 4);
+        self.normals.truncate(kept * 4);
+        self.uvs.truncate(kept * 4);
+        self.indices.clear();
+        for first in (0..self.positions.len()).step_by(4) {
+            let Ok(first) = u32::try_from(first) else {
+                break;
+            };
+            self.indices.extend([0, 1, 2, 0, 2, 3].map(|i| first + i));
+        }
+    }
+
     pub(super) fn mesh(self) -> Result<Mesh, impl std::fmt::Display> {
         Mesh::new(
             PrimitiveTopology::TriangleList,
@@ -766,67 +886,74 @@ fn faces_in(
     for x in xs {
         for z in zs.clone() {
             for y in 0..=highest {
-                let pos = IVec3::new(x, y, z);
-                let cell = shown.cell(pos);
-                if !cell.solid {
-                    continue;
-                }
-                let Some(id) = cell.id else {
-                    continue;
-                };
-                let level = cell.level;
-                let water = id == WATER_ID;
-                let falling = water && level == Some(FALLING_WATER_LEVEL);
-                let flowing = !falling && level.is_some_and(|level| level > 0);
-                // The top corners of water, lowered to the height of the
-                // water there.
-                let tops = water.then(|| {
-                    [[0, 0], [0, 1], [1, 0], [1, 1]]
-                        .map(|[cx, cz]| water_corner(shown, pos, cx, cz))
-                });
-                for (normal, corners) in CUBE_FACES {
-                    // Between two water blocks, one above the other, the
-                    // surface stays, so deeper water looks darker
-                    // (`specification/FLUIDS.md`, Water and the world).
-                    let water_layer = water && normal == IVec3::Y && is_water(shown, pos + normal);
-                    if shown.hidden(pos, pos + normal) && !water_layer {
-                        continue;
-                    }
-                    let (texture, along) = world.face_look(pos, normal);
-                    let faces = kinds
-                        .entry(Look {
-                            id: id.to_owned(),
-                            texture,
-                            flowing,
-                            falling,
-                        })
-                        .or_default();
-                    let Ok(first) = u32::try_from(faces.positions.len()) else {
-                        continue;
-                    };
-                    for corner in corners {
-                        let height = match tops {
-                            Some(tops) if corner[1] == 1.0 => {
-                                let index = usize::from(corner[0] == 1.0) * 2
-                                    + usize::from(corner[2] == 1.0);
-                                tops[index]
-                            }
-                            _ => corner[1],
-                        };
-                        faces.positions.push([
-                            corner[0] + x as f32,
-                            height + y as f32,
-                            corner[2] + z as f32,
-                        ]);
-                        faces.normals.push(normal.as_vec3().to_array());
-                    }
-                    faces.uvs.extend(face_uvs(corners, along));
-                    faces.indices.extend([0, 1, 2, 0, 2, 3].map(|i| first + i));
-                }
+                add_block_faces(&mut kinds, shown, IVec3::new(x, y, z));
             }
         }
     }
     kinds
+}
+
+/// Adds the faces of the block at `pos` to `kinds`, by look: a face only
+/// where the block borders air or a block it can be seen through.
+fn add_block_faces<W: DrawnWorld>(
+    kinds: &mut BTreeMap<Look, Faces>,
+    shown: &Snapshot<W>,
+    pos: IVec3,
+) {
+    let cell = shown.cell(pos);
+    if !cell.solid {
+        return;
+    }
+    let Some(id) = cell.id else {
+        return;
+    };
+    let level = cell.level;
+    let water = id == WATER_ID;
+    let falling = water && level == Some(FALLING_WATER_LEVEL);
+    let flowing = !falling && level.is_some_and(|level| level > 0);
+    // The top corners of water, lowered to the height of the
+    // water there.
+    let tops = water
+        .then(|| [[0, 0], [0, 1], [1, 0], [1, 1]].map(|[cx, cz]| water_corner(shown, pos, cx, cz)));
+    for (normal, corners) in CUBE_FACES {
+        // Between two water blocks, one above the other, the
+        // surface stays, so deeper water looks darker
+        // (`specification/FLUIDS.md`, Water and the world).
+        let water_layer = water && normal == IVec3::Y && is_water(shown, pos + normal);
+        if shown.hidden(pos, pos + normal) && !water_layer {
+            continue;
+        }
+        let (texture, along) = shown.world.face_look(pos, normal);
+        let faces = kinds
+            .entry(Look {
+                id: id.to_owned(),
+                texture,
+                flowing,
+                falling,
+            })
+            .or_default();
+        let Ok(first) = u32::try_from(faces.positions.len()) else {
+            continue;
+        };
+        for corner in corners {
+            let height = match tops {
+                Some(tops) if corner[1] == 1.0 => {
+                    let index = usize::from(corner[0] == 1.0) * 2 + usize::from(corner[2] == 1.0);
+                    tops[index]
+                }
+                _ => corner[1],
+            };
+            faces.positions.push([
+                corner[0] + pos.x as f32,
+                height + pos.y as f32,
+                corner[2] + pos.z as f32,
+            ]);
+            faces.normals.push(normal.as_vec3().to_array());
+        }
+        faces.uvs.extend(face_uvs(corners, along));
+        faces.indices.extend([0, 1, 2, 0, 2, 3].map(|i| first + i));
+        faces.blocks.push(pos);
+    }
 }
 
 #[cfg(test)]
@@ -1257,30 +1384,52 @@ mod tests {
     /// A drawn world of a floor of stone, levels 0 to 2, over a square of
     /// two by two chunks, with the places the tests took a block away. Like
     /// the played world, a change gives a new stamp to its chunk and to the
-    /// chunk across a border it sits on.
+    /// chunk across a border it sits on, and the world knows which places
+    /// changed. It counts the blocks drawing asks it about.
     #[derive(Resource, Default)]
     struct Floor {
         removed: HashSet<IVec3>,
         stamps: HashMap<IVec2, u64>,
         changes: u64,
+        /// Each change with the stamp it gave.
+        log: Vec<(u64, IVec3)>,
+        /// How many times drawing asked whether a block is solid.
+        reads: std::sync::atomic::AtomicUsize,
     }
 
     impl Floor {
-        fn remove(&mut self, pos: IVec3) {
-            self.removed.insert(pos);
-            self.changes += 1;
+        /// The chunks whose faces a change at `pos` touches.
+        fn touched_chunks(pos: IVec3) -> BTreeSet<(i32, i32)> {
+            let mut chunks = BTreeSet::new();
             for dx in -1..=1 {
                 for dz in -1..=1 {
                     let chunk =
                         IVec2::new(pos.x + dx, pos.z + dz).div_euclid(IVec2::splat(CHUNK_SIDE));
-                    self.stamps.insert(chunk, self.changes);
+                    chunks.insert((chunk.x, chunk.y));
                 }
             }
+            chunks
+        }
+
+        fn remove(&mut self, pos: IVec3) {
+            self.removed.insert(pos);
+            self.changes += 1;
+            self.log.push((self.changes, pos));
+            for (x, z) in Self::touched_chunks(pos) {
+                self.stamps.insert(IVec2::new(x, z), self.changes);
+            }
+        }
+
+        /// How many blocks drawing asked about since the last call.
+        fn take_reads(&self) -> usize {
+            self.reads.swap(0, std::sync::atomic::Ordering::Relaxed)
         }
     }
 
     impl DrawnWorld for Floor {
         fn is_solid(&self, pos: IVec3) -> bool {
+            self.reads
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             self.block_id(pos).is_some()
         }
 
@@ -1301,6 +1450,18 @@ mod tests {
 
         fn chunk_stamp(&self, chunk: IVec2) -> u64 {
             self.stamps.get(&chunk).copied().unwrap_or(0)
+        }
+
+        fn changed_since(&self, chunk: IVec2, stamp: u64) -> Option<Vec<IVec3>> {
+            Some(
+                self.log
+                    .iter()
+                    .filter(|(at, pos)| {
+                        *at > stamp && Self::touched_chunks(*pos).contains(&(chunk.x, chunk.y))
+                    })
+                    .map(|(_, pos)| *pos)
+                    .collect(),
+            )
         }
     }
 
@@ -1601,4 +1762,179 @@ mod tests {
         let first = drawn_in_next_frame(&mut app);
         assert!(first.contains(&(0, 0)), "drawn at once: {first:?}");
     }
+
+    /// The faces of each look, each face as the bits of its corners, normals
+    /// and texture coordinates, in a fixed order, so that two drawings of the
+    /// same blocks compare equal whatever order they made their faces in.
+    fn face_set(faces: &BTreeMap<Look, Faces>) -> BTreeMap<Look, Vec<Vec<u32>>> {
+        faces
+            .iter()
+            .filter(|(_, faces)| !faces.positions.is_empty())
+            .map(|(look, faces)| {
+                let mut quads: Vec<Vec<u32>> = (0..faces.positions.len() / 4)
+                    .map(|quad| {
+                        (quad * 4..quad * 4 + 4)
+                            .flat_map(|i| {
+                                faces.positions[i]
+                                    .iter()
+                                    .chain(&faces.normals[i])
+                                    .chain(&faces.uvs[i])
+                                    .map(|f| f.to_bits())
+                                    .collect::<Vec<_>>()
+                            })
+                            .collect()
+                    })
+                    .collect();
+                quads.sort();
+                (look.clone(), quads)
+            })
+            .collect()
+    }
+
+    /// The blocks of a cube of 5 by 5 by 5 blocks: what drawing the faces
+    /// of the blocks next to one changed block needs to look at.
+    const AROUND_ONE_BLOCK: usize = 5 * 5 * 5;
+
+    #[test]
+    fn a_small_change_draws_again_only_the_blocks_around_it() {
+        // Issue #499: the cost of drawing a change grows with the blocks
+        // that changed, not with the chunks they lie in. A whole chunk of
+        // the floor is 18 * 18 * 6 blocks to look at.
+        let mut app = floor_app();
+        let cases: [&[IVec3]; 3] = [
+            &[IVec3::new(5, 2, 6)],
+            // On a chunk border: both chunks draw only their side.
+            &[IVec3::new(CHUNK_SIDE - 1, 2, 6)],
+            // Several steps of a flow in one frame.
+            &[
+                IVec3::new(5, 1, 9),
+                IVec3::new(6, 1, 9),
+                IVec3::new(7, 1, 9),
+            ],
+        ];
+        for changes in cases {
+            app.world().resource::<Floor>().take_reads();
+            for pos in changes {
+                app.world_mut().resource_mut::<Floor>().remove(*pos);
+            }
+            app.update();
+            let reads = app.world().resource::<Floor>().take_reads();
+            // Each change once in each chunk whose faces it touches.
+            let touched: usize = changes
+                .iter()
+                .map(|pos| Floor::touched_chunks(*pos).len())
+                .sum();
+            let budget = AROUND_ONE_BLOCK * touched;
+            assert!(
+                reads <= budget,
+                "{changes:?}: drawing looked at {reads} blocks, more than {budget}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_chunk_drawn_again_in_part_looks_as_if_drawn_anew() {
+        // Issue #499: drawing only the faces around a change gives the same
+        // faces as drawing the whole chunk again.
+        let mut app = floor_app();
+        let last = CHUNK_SIDE - 1;
+        let steps: [&[IVec3]; 5] = [
+            &[IVec3::new(5, 2, 6)],
+            &[IVec3::new(last, 2, 6), IVec3::new(last, 1, 6)],
+            &[
+                IVec3::new(last, 2, last),
+                IVec3::new(CHUNK_SIDE, 2, CHUNK_SIDE),
+            ],
+            &[
+                IVec3::new(5, 1, 6),
+                IVec3::new(5, 0, 6),
+                IVec3::new(6, 2, 6),
+            ],
+            &[IVec3::new(0, 2, 0), IVec3::new(20, 2, 3)],
+        ];
+        for changes in steps {
+            for pos in changes {
+                app.world_mut().resource_mut::<Floor>().remove(*pos);
+            }
+            app.update();
+            let floor = app.world().resource::<Floor>();
+            let drawn = app.world().resource::<DrawnChunks<Floor>>();
+            for chunk in floor.drawn_chunks() {
+                let kept = &drawn.chunks[&chunk].faces;
+                assert_eq!(
+                    face_set(kept),
+                    face_set(&chunk_faces(floor, chunk)),
+                    "chunk {chunk} after {changes:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn flowing_water_drawn_step_by_step_looks_as_if_drawn_anew() {
+        // Issue #499: water spreading from a source across a chunk corner,
+        // each step drawn as it comes, ends up drawn as a fresh drawing of
+        // the world would draw it.
+        use crate::fluids::lava::{Lava, LavaRules};
+        use crate::fluids::water::Water;
+        use crate::fluids::{FluidWorld, tick};
+        use crate::world::streaming::MadeWorld;
+        use crate::worldgen::WorldSeed;
+
+        let mut world = MadeWorld::new_world(WorldSeed::chosen(31));
+        let feet = world.start_feet().floor().as_ivec3();
+        let chunk = feet.xz().div_euclid(IVec2::splat(CHUNK_SIDE));
+        // Over the corner of the start chunk, high in the air.
+        let corner = chunk * CHUNK_SIDE;
+        let top = (-1..=0)
+            .flat_map(|dx| (-1..=0).map(move |dz| IVec2::new(dx, dz)))
+            .map(|d| DrawnWorld::chunk_highest(&world, chunk + d))
+            .max()
+            .unwrap_or(HIGHEST_TEST_LEVEL);
+        let source = IVec3::new(corner.x, top + 2, corner.y);
+        assert!(FluidWorld::replace(
+            &mut world,
+            source,
+            Some(WATER_ID),
+            None
+        ));
+        let mut drawn: HashMap<IVec2, (u64, BTreeMap<Look, Faces>)> = world
+            .drawn_chunks()
+            .into_iter()
+            .map(|chunk| {
+                (
+                    chunk,
+                    (world.chunk_stamp(chunk), chunk_faces(&world, chunk)),
+                )
+            })
+            .collect();
+        let (mut lava, mut water) = (Lava::default(), Water::default());
+        for step in 1..=160 {
+            tick(&mut world, &mut lava, &mut water, LavaRules::SURFACE);
+            for chunk in world.drawn_chunks() {
+                let stamp = world.chunk_stamp(chunk);
+                let Some((at, faces)) = drawn.remove(&chunk) else {
+                    continue;
+                };
+                let faces = if at == stamp {
+                    faces
+                } else {
+                    redrawn_faces(&world, chunk, Some((at, faces)))
+                };
+                drawn.insert(chunk, (stamp, faces));
+            }
+            if step % 40 == 0 {
+                for (chunk, (_, faces)) in &drawn {
+                    assert_eq!(
+                        face_set(faces),
+                        face_set(&chunk_faces(&world, *chunk)),
+                        "chunk {chunk} after {step} ticks"
+                    );
+                }
+            }
+        }
+    }
+
+    /// Where the water starts if no chunk tells its highest block.
+    const HIGHEST_TEST_LEVEL: i32 = 120;
 }
