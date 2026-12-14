@@ -34,9 +34,20 @@ use crate::player::movement::Body;
 use crate::save::ChunkStore;
 use crate::worldgen::{SEA_LEVEL, WorldSeed, generate, spawn_column};
 
-use super::block_world::{BlockWorld, HIGHEST_LEVEL, LOWEST_LEVEL, OutsideWorld};
-use super::registry::{AIR, BlockRegistry, RegistryError};
+use super::block_world::{
+    BlockWorld, CHUNK_AREA, CHUNK_WIDTH, HIGHEST_LEVEL, LOWEST_LEVEL, OutsideWorld, WrongChunkSize,
+};
+use super::registry::{AIR, BlockKind, BlockRegistry, RegistryError};
 use super::simulation::DistanceSettings;
+
+#[cfg(test)]
+thread_local! {
+    /// How many chunks this thread made from the seed: lets a test see that
+    /// a chunk put back as a save held it is not first made from the seed
+    /// (issue #500).
+    pub(crate) static CHUNKS_MADE_FROM_SEED: std::cell::Cell<usize> =
+        const { std::cell::Cell::new(0) };
+}
 
 /// The stored blocks of one made chunk ([`MadeWorld::chunk_blocks`]).
 pub struct ChunkBlocks<'a> {
@@ -217,6 +228,67 @@ impl MadeWorld {
         }
         self.changed.insert(chunk);
         self.restamp(chunk, Some(pos));
+        Ok(())
+    }
+
+    /// The kind the world gives the block with full id `id`; an id not
+    /// known yet is added, as [`MadeWorld::set_block`] adds it.
+    pub fn kind_of(&mut self, id: &str) -> Result<BlockKind, SetBlockError> {
+        match self.registry.kind(id) {
+            Some(kind) => Ok(kind),
+            None => self.registry.register(id).map_err(SetBlockError::Kind),
+        }
+    }
+
+    /// Puts a whole chunk a save held into the made world at once, made or
+    /// not, replacing what it held (issue #500): the kind of each place and
+    /// the states of the places that have any, indexed as
+    /// [`BlockWorld::chunk_blocks`] gives them, and the fluid level of each
+    /// place that holds one, by the same index. The chunk is not made from
+    /// the seed first. As [`MadeWorld::load_block`] does for one place, the
+    /// chunk counts as changed, so it is kept again when it is unloaded, and
+    /// it wakes neither falling nor the fluids. Its neighbours are drawn
+    /// again as for a chunk just made.
+    pub fn load_chunk(
+        &mut self,
+        chunk: IVec2,
+        blocks: Box<[BlockKind]>,
+        states: std::collections::BTreeMap<usize, BlockStates>,
+        levels: &[(usize, u8)],
+    ) -> Result<(), SetBlockError> {
+        let Some(corner) = BlockWorld::chunk_corner(chunk) else {
+            return Err(SetBlockError::NotMade(chunk));
+        };
+        let top = blocks
+            .iter()
+            .rposition(|&kind| kind != AIR)
+            .map_or(LOWEST_LEVEL, |index| {
+                LOWEST_LEVEL + (index / CHUNK_AREA) as i32
+            });
+        self.blocks
+            .put_chunk(chunk, blocks, states)
+            .map_err(SetBlockError::ChunkSize)?;
+        if self.made.contains(&chunk) {
+            self.levels
+                .retain(|&pos, _| BlockWorld::chunk_of(pos) != chunk);
+        }
+        let width = CHUNK_WIDTH as usize;
+        for &(index, level) in levels {
+            // Each part is in range for an index inside the chunk; an index
+            // beyond it would lie above the world and is left out.
+            let y = LOWEST_LEVEL + (index / CHUNK_AREA) as i32;
+            if y > HIGHEST_LEVEL {
+                continue;
+            }
+            let z = ((index / width) % width) as i32;
+            let x = (index % width) as i32;
+            self.levels
+                .insert(IVec3::new(corner.x + x, y, corner.y + z), level);
+        }
+        self.made.insert(chunk);
+        self.changed.insert(chunk);
+        self.tops.insert(chunk, top);
+        self.restamp(chunk, None);
         Ok(())
     }
 
@@ -417,6 +489,8 @@ impl MadeWorld {
         let Some(columns) = BlockWorld::chunk_columns(chunk) else {
             return;
         };
+        #[cfg(test)]
+        CHUNKS_MADE_FROM_SEED.with(|count| count.set(count.get() + 1));
         let registry = &mut self.registry;
         let blocks = &mut self.blocks;
         let mut top = LOWEST_LEVEL;
@@ -494,6 +568,8 @@ pub enum SetBlockError {
     Outside(OutsideWorld),
     /// The block kind cannot be added.
     Kind(RegistryError),
+    /// A whole chunk was given with a wrong number of places.
+    ChunkSize(WrongChunkSize),
 }
 
 impl fmt::Display for SetBlockError {
@@ -502,6 +578,9 @@ impl fmt::Display for SetBlockError {
             SetBlockError::NotMade(chunk) => write!(f, "chunk {chunk} is not made"),
             SetBlockError::Outside(error) => write!(f, "{error}"),
             SetBlockError::Kind(error) => write!(f, "{error}"),
+            SetBlockError::ChunkSize(WrongChunkSize(places)) => {
+                write!(f, "a chunk of {places} places is not a whole chunk")
+            }
         }
     }
 }

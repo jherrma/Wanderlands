@@ -130,18 +130,23 @@ impl ChunkStore {
                 self.kept.insert(chunk, save);
             }
         }
-        let before = world.made_chunks().clone();
-        world.follow(wanted);
-        let mut new: Vec<IVec2> = world.made_chunks().difference(&before).copied().collect();
+        let mut new: Vec<IVec2> = wanted.difference(world.made_chunks()).copied().collect();
         new.sort_by_key(|chunk| (chunk.y, chunk.x));
+        // Unload first, then put back the chunks the store holds, whole and
+        // without making them from the seed (issue #500); only the others
+        // are made from the seed.
+        let staying: HashSet<IVec2> = world.made_chunks().intersection(wanted).copied().collect();
+        world.follow(&staying);
         for chunk in new {
             self.restore(world, chunk);
         }
+        world.follow(wanted);
     }
 
     /// Puts a chunk the store holds back into the made world: a kept chunk,
     /// or the chunk as the save holds it, read and checked now. A chunk the
-    /// store does not hold stays as the seed made it.
+    /// store does not hold, or one that cannot be put back, is left to be
+    /// made from the seed.
     fn restore(&mut self, world: &mut MadeWorld, chunk: IVec2) {
         let (saved, extras_whole) = if let Some(kept) = self.kept.remove(&chunk) {
             (kept, true)
@@ -608,6 +613,72 @@ mod tests {
         walk_to(&mut app, IVec2::ZERO);
         assert_eq!(block(&app, pos).as_deref(), Some("wanderlands:log"));
         assert_eq!(states(&app), Some(lying), "kept in the save");
+    }
+
+    // Issue #500, acceptance: changed chunks that leave the range and come
+    // back hold exactly the blocks, states and fluid levels they had; they
+    // are put back as they were kept, without first being made from the
+    // seed, and wake neither falling nor the fluids.
+    #[test]
+    fn a_kept_chunk_comes_back_exactly_as_it_left() {
+        use crate::save::made_world::tests::changed_world;
+        use crate::world::streaming::CHUNKS_MADE_FROM_SEED;
+
+        let (mut world, chunks) = changed_world();
+        let mut store = ChunkStore::default();
+        let here: HashSet<IVec2> = chunks.iter().copied().collect();
+        store.follow(&mut world, &here);
+        let snapshot = |world: &MadeWorld| -> Vec<_> {
+            chunks
+                .iter()
+                .flat_map(|&chunk| {
+                    let corner = corner(chunk);
+                    places().map(move |place| place.in_world(corner))
+                })
+                .map(|pos| {
+                    (
+                        world.block_id(pos).map(str::to_owned),
+                        world.block_states(pos).clone(),
+                        world.fluid_level(pos),
+                    )
+                })
+                .collect()
+        };
+        let before = snapshot(&world);
+        // Only the changed chunks are kept; the others are made from the
+        // seed again.
+        let unchanged = chunks.iter().filter(|&&c| !world.is_changed(c)).count();
+        assert!(unchanged < chunks.len(), "some chunk is changed");
+        let _ = world.take_touched();
+        let _ = world.take_fluid_touched();
+
+        let away: HashSet<IVec2> = chunks.iter().map(|&c| c + IVec2::new(40, 40)).collect();
+        store.follow(&mut world, &away);
+        assert!(
+            chunks.iter().all(|c| !world.made_chunks().contains(c)),
+            "the chunks are unloaded"
+        );
+        CHUNKS_MADE_FROM_SEED.with(|count| count.set(0));
+        store.follow(&mut world, &here);
+        assert_eq!(
+            CHUNKS_MADE_FROM_SEED.with(std::cell::Cell::get),
+            unchanged,
+            "a kept chunk is not made from the seed"
+        );
+        let after = snapshot(&world);
+        let first_difference = before.iter().zip(&after).position(|(a, b)| a != b);
+        assert_eq!(first_difference, None, "every place is as it was");
+        assert_eq!(before.len(), after.len());
+        assert!(!world.has_touched(), "falling is not woken");
+        assert!(
+            world.take_fluid_touched().is_empty(),
+            "the fluids are not woken"
+        );
+
+        // And once more, so a chunk put back is kept again when it leaves.
+        store.follow(&mut world, &away);
+        store.follow(&mut world, &here);
+        assert!(snapshot(&world) == before, "kept and put back twice");
     }
 
     /// Writes a save of seed [`SEED`] holding `chunks` into the folder, as
