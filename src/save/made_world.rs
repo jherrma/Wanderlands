@@ -8,15 +8,20 @@ use bevy::math::IVec2;
 
 use crate::blocks::kinds::air::AIR_ID;
 use crate::blocks::kinds::placeholder::PLACEHOLDER_ID;
-use crate::blocks::state::{BlockStates, NO_STATES};
+use crate::blocks::state::BlockStates;
 use crate::ids::is_valid_id;
-use crate::world::block_world::{BlockWorld, CHUNK_WIDTH, HIGHEST_LEVEL, LOWEST_LEVEL};
+use crate::world::block_world::{
+    BlockWorld, CHUNK_PLACES, CHUNK_WIDTH, HIGHEST_LEVEL, LOWEST_LEVEL,
+};
 use crate::world::registry::{AIR, BlockKind, BlockRegistry};
 use crate::world::streaming::{MadeWorld, SetBlockError};
 
-use super::chunk::{BAND_PLACES, BANDS, ChunkSave, HIGHEST_FLUID_LEVEL, LocalPlace};
+#[cfg(test)]
+use super::chunk::LocalPlace;
+use super::chunk::{BAND_PLACES, BANDS, BandBlocks, ChunkSave, HIGHEST_FLUID_LEVEL};
 
 /// Every place of a chunk, as places inside it.
+#[cfg(test)]
 fn places() -> impl Iterator<Item = LocalPlace> {
     let width = CHUNK_WIDTH as u8;
     (LOWEST_LEVEL as u16..=HIGHEST_LEVEL as u16).flat_map(move |y| {
@@ -201,26 +206,63 @@ fn put_band<'a>(
     let _ = save.put_band(band, copy.palette, copy.indices, fluids);
 }
 
-/// Puts a saved chunk's blocks into the made world, every place of it. A
-/// band damaged in the save is filled with the placeholder block
-/// (`specification/WORLD.md`, Saves: the damaged parts are shown as
-/// placeholders), never with what the seed makes.
+/// Puts a saved chunk's blocks into the made world, every place of it, made
+/// or not, replacing what it held. A band damaged in the save is filled with
+/// the placeholder block (`specification/WORLD.md`, Saves: the damaged parts
+/// are shown as placeholders), never with what the seed makes.
+///
+/// The chunk is built band by band from the save's palettes and put into
+/// the world whole (issue #500): each palette entry is looked up once, no
+/// place is looked up or written by itself, a band of air costs nothing
+/// more, and the chunk is not first made from the seed. When the chunk
+/// cannot be put back, the world is left as it was.
 pub fn restore_chunk(world: &mut MadeWorld, saved: &ChunkSave) -> Result<(), SetBlockError> {
     let chunk = saved.chunk();
-    let Some(corner) = BlockWorld::chunk_corner(chunk) else {
+    if BlockWorld::chunk_corner(chunk).is_none() {
         return Err(SetBlockError::NotMade(chunk));
-    };
-    world.make_chunk(chunk);
-    for place in places() {
-        // Every place of `places` lies inside the chunk, so `None` means the
-        // place's band was damaged in the save.
-        let (id, states) = match (saved.block(place), saved.block_states(place)) {
-            (Some(id), Some(states)) => (id, states),
-            _ => (PLACEHOLDER_ID, &NO_STATES),
-        };
-        world.load_block(place.in_world(corner), id, states, saved.fluid_level(place))?;
     }
-    Ok(())
+    let mut kinds = vec![AIR; CHUNK_PLACES].into_boxed_slice();
+    let mut states = BTreeMap::new();
+    let mut levels = Vec::new();
+    for band in 0..BANDS {
+        let start = usize::from(band) * BAND_PLACES;
+        let Some(slots) = kinds.get_mut(start..start + BAND_PLACES) else {
+            continue;
+        };
+        match saved.band_blocks(band) {
+            BandBlocks::Air => {}
+            BandBlocks::Damaged => slots.fill(world.kind_of(PLACEHOLDER_ID)?),
+            BandBlocks::Blocks {
+                palette,
+                indices,
+                fluids,
+            } => {
+                let entries = palette
+                    .iter()
+                    .map(|(id, _)| world.kind_of(id))
+                    .collect::<Result<Vec<_>, _>>()?;
+                for (offset, (slot, &entry)) in slots.iter_mut().zip(indices).enumerate() {
+                    let entry = usize::from(entry);
+                    // A save's indices always name an entry; were one not,
+                    // the place is air.
+                    let kind = entries.get(entry).copied().unwrap_or(AIR);
+                    *slot = kind;
+                    if let Some((_, own)) = palette.get(entry)
+                        && kind != AIR
+                        && !own.is_empty()
+                    {
+                        states.insert(start + offset, own.clone());
+                    }
+                }
+                levels.extend(
+                    fluids
+                        .iter()
+                        .map(|(&index, &level)| (start + usize::from(index), level)),
+                );
+            }
+        }
+    }
+    world.load_chunk(chunk, kinds, states, &levels)
 }
 
 #[cfg(test)]
@@ -231,6 +273,7 @@ pub(crate) mod tests {
 
     use super::*;
     use crate::blocks::kinds::air::AIR_ID;
+    use crate::blocks::state::NO_STATES;
     use crate::difficulty::Difficulty;
     use crate::modes::GameMode;
     use crate::save::file::{open_world, write_world};
@@ -651,6 +694,66 @@ pub(crate) mod tests {
             PLACE_LOOKUPS.with(std::cell::Cell::get),
             0,
             "places looked up"
+        );
+    }
+
+    // Issue #500: a saved chunk is put back band by band, all at once; no
+    // place is looked up or written by itself, and the chunk is not first
+    // made from the seed.
+    #[test]
+    fn a_restore_does_not_look_up_or_write_every_place() {
+        use crate::world::block_world::PLACE_LOOKUPS;
+        use crate::world::streaming::CHUNKS_MADE_FROM_SEED;
+
+        let (world, chunks) = changed_world();
+        let saved: Vec<ChunkSave> = chunks
+            .iter()
+            .filter_map(|&chunk| capture_chunk(&world, chunk))
+            .collect();
+        assert_eq!(saved.len(), chunks.len(), "every chunk is captured");
+        let mut reloaded = MadeWorld::new(world.seed());
+        PLACE_LOOKUPS.with(|count| count.set(0));
+        CHUNKS_MADE_FROM_SEED.with(|count| count.set(0));
+        for save in &saved {
+            assert_eq!(restore_chunk(&mut reloaded, save), Ok(()));
+        }
+        assert_eq!(
+            PLACE_LOOKUPS.with(std::cell::Cell::get),
+            0,
+            "places looked up or written"
+        );
+        assert_eq!(
+            CHUNKS_MADE_FROM_SEED.with(std::cell::Cell::get),
+            0,
+            "chunks made from the seed"
+        );
+    }
+
+    // Issue #500: a chunk put back holds exactly what it held when it was
+    // captured: every block, state and fluid level, damaged bands aside.
+    #[test]
+    fn a_restored_chunk_is_the_same_place_by_place() {
+        let (world, chunks) = changed_world();
+        let mut reloaded = MadeWorld::new(world.seed());
+        for &chunk in &chunks {
+            let saved = capture_chunk(&world, chunk);
+            assert!(saved.is_some(), "{chunk} is captured");
+            if let Some(saved) = &saved {
+                assert_eq!(restore_chunk(&mut reloaded, saved), Ok(()));
+            }
+            let corner = BlockWorld::chunk_corner(chunk).unwrap_or_default();
+            let differs = places().map(|place| place.in_world(corner)).find(|&pos| {
+                world.block_id(pos) != reloaded.block_id(pos)
+                    || world.block_states(pos) != reloaded.block_states(pos)
+                    || world.fluid_level(pos) != reloaded.fluid_level(pos)
+            });
+            assert_eq!(differs, None, "{chunk} differs");
+            assert!(reloaded.is_changed(chunk), "{chunk} is kept again");
+        }
+        assert!(!reloaded.has_touched(), "falling is not woken");
+        assert!(
+            reloaded.take_fluid_touched().is_empty(),
+            "the fluids are not woken"
         );
     }
 

@@ -243,6 +243,24 @@ enum BandSlot {
     Damaged,
 }
 
+/// One band of a saved chunk, read whole ([`ChunkSave::band_blocks`]).
+#[derive(Debug, Clone, Copy)]
+pub enum BandBlocks<'a> {
+    /// No place of the band was set: air only, with no fluid level.
+    Air,
+    /// The blocks the band uses, as ids with their states (air has none),
+    /// the palette index of each of its [`BAND_PLACES`] places, level by
+    /// level, row by row, and the fluid level of each place that holds one,
+    /// by the same index.
+    Blocks {
+        palette: &'a [(String, BlockStates)],
+        indices: &'a [u16],
+        fluids: &'a BTreeMap<u16, u8>,
+    },
+    /// The band was damaged in the save; what it held is lost.
+    Damaged,
+}
+
 /// An item lying in the world.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GroundItem {
@@ -453,6 +471,21 @@ impl ChunkSave {
             }),
         );
         Ok(())
+    }
+
+    /// One band as the save holds it, read whole: for putting a chunk back
+    /// band by band instead of place by place (issue #500). A band number
+    /// beyond the chunk reads as air.
+    pub fn band_blocks(&self, band: u8) -> BandBlocks<'_> {
+        match self.bands.get(&band) {
+            None => BandBlocks::Air,
+            Some(BandSlot::Damaged) => BandBlocks::Damaged,
+            Some(BandSlot::Blocks(blocks)) => BandBlocks::Blocks {
+                palette: &blocks.palette,
+                indices: &blocks.indices,
+                fluids: &blocks.fluids,
+            },
+        }
     }
 
     /// The bands that were damaged in the save, from the lowest.

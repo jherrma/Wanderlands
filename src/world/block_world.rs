@@ -30,7 +30,14 @@ pub const CHUNK_WIDTH: i32 = 16;
 
 /// Levels in one chunk column, from the lowest to the highest level.
 const HEIGHT: usize = (HIGHEST_LEVEL - LOWEST_LEVEL + 1) as usize;
-const CHUNK_AREA: usize = (CHUNK_WIDTH * CHUNK_WIDTH) as usize;
+pub const CHUNK_AREA: usize = (CHUNK_WIDTH * CHUNK_WIDTH) as usize;
+/// Places in one chunk, from the lowest level to the highest.
+pub const CHUNK_PLACES: usize = CHUNK_AREA * HEIGHT;
+
+/// A whole chunk given with a number of places other than
+/// [`CHUNK_PLACES`] ([`BlockWorld::put_chunk`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WrongChunkSize(pub usize);
 
 /// A place that is not part of the world.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,7 +64,7 @@ struct Chunk {
 impl Chunk {
     fn empty() -> Self {
         Chunk {
-            blocks: vec![AIR; CHUNK_AREA * HEIGHT].into_boxed_slice(),
+            blocks: vec![AIR; CHUNK_PLACES].into_boxed_slice(),
             states: BTreeMap::new(),
         }
     }
@@ -91,9 +98,11 @@ impl Eq for BlockWorld {}
 
 #[cfg(test)]
 thread_local! {
-    /// How many places this thread looked up one by one, with
-    /// [`BlockWorld::get`] or [`BlockWorld::states`]: lets a test see that a
-    /// whole-chunk copy reads no place by itself (issue #501).
+    /// How many places this thread looked up or wrote one by one, with
+    /// [`BlockWorld::get`], [`BlockWorld::states`] or [`BlockWorld::set`]:
+    /// lets a test see that a whole-chunk copy reads no place by itself
+    /// (issue #501), and that putting a chunk back writes none by itself
+    /// (issue #500).
     pub(crate) static PLACE_LOOKUPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
@@ -137,6 +146,7 @@ impl BlockWorld {
 
     /// Puts `kind` at a place, replacing the block that was there.
     pub fn set(&mut self, pos: IVec3, kind: BlockKind) -> Result<(), OutsideWorld> {
+        count_place_lookup();
         let (chunk, index) = locate(pos)?;
         if kind == AIR && !self.chunks.contains_key(&chunk) {
             return Ok(());
@@ -193,6 +203,27 @@ impl BlockWorld {
         self.chunks
             .get(&chunk)
             .map(|chunk| (&chunk.blocks[..], &chunk.states))
+    }
+
+    /// Puts a whole chunk at once, replacing what it held: the kind of each
+    /// of its [`CHUNK_PLACES`] places and the states of the places that have
+    /// any, indexed as [`BlockWorld::chunk_blocks`] gives them. States of a
+    /// place of air are dropped, as [`BlockWorld::set_with_states`] does.
+    /// Refused, changing nothing, when `blocks` is not one per place.
+    pub fn put_chunk(
+        &mut self,
+        chunk: IVec2,
+        blocks: Box<[BlockKind]>,
+        mut states: BTreeMap<usize, BlockStates>,
+    ) -> Result<(), WrongChunkSize> {
+        if blocks.len() != CHUNK_PLACES {
+            return Err(WrongChunkSize(blocks.len()));
+        }
+        states.retain(|&index, found| {
+            !found.is_empty() && blocks.get(index).is_some_and(|&kind| kind != AIR)
+        });
+        self.chunks.insert(chunk, Chunk { blocks, states });
+        Ok(())
     }
 
     /// Which chunk holds a place: its column, counted in chunks.
