@@ -89,6 +89,20 @@ impl PartialEq for BlockWorld {
 
 impl Eq for BlockWorld {}
 
+#[cfg(test)]
+thread_local! {
+    /// How many places this thread looked up one by one, with
+    /// [`BlockWorld::get`] or [`BlockWorld::states`]: lets a test see that a
+    /// whole-chunk copy reads no place by itself (issue #501).
+    pub(crate) static PLACE_LOOKUPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Counts one place looked up by itself, in tests only.
+fn count_place_lookup() {
+    #[cfg(test)]
+    PLACE_LOOKUPS.with(|count| count.set(count.get() + 1));
+}
+
 /// The chunk that holds a place and the place's index inside it, or an error
 /// if the place is outside the world height.
 fn locate(pos: IVec3) -> Result<(IVec2, usize), OutsideWorld> {
@@ -111,6 +125,7 @@ impl BlockWorld {
 
     /// The block at a place. A place never set is air.
     pub fn get(&self, pos: IVec3) -> Result<BlockKind, OutsideWorld> {
+        count_place_lookup();
         let (chunk, index) = locate(pos)?;
         Ok(self
             .chunks
@@ -157,12 +172,27 @@ impl BlockWorld {
     /// The states of the block at a place: none for a block that has none
     /// and for a place never set.
     pub fn states(&self, pos: IVec3) -> Result<&BlockStates, OutsideWorld> {
+        count_place_lookup();
         let (chunk, index) = locate(pos)?;
         Ok(self
             .chunks
             .get(&chunk)
             .and_then(|chunk| chunk.states.get(&index))
             .unwrap_or(&NO_STATES))
+    }
+
+    /// The blocks of a chunk as stored, for copying a whole chunk at once:
+    /// the kind of each place, indexed level by level, row by row (y, then
+    /// z, then x, as a save's bands are), and the states of each place that
+    /// has any, by the same index. `None` for a chunk that holds only air
+    /// because no block of it was ever set.
+    pub fn chunk_blocks(
+        &self,
+        chunk: IVec2,
+    ) -> Option<(&[BlockKind], &BTreeMap<usize, BlockStates>)> {
+        self.chunks
+            .get(&chunk)
+            .map(|chunk| (&chunk.blocks[..], &chunk.states))
     }
 
     /// Which chunk holds a place: its column, counted in chunks.

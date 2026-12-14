@@ -122,13 +122,17 @@ pub fn save_world_to(
     settings: &WorldSettings,
     world: &MadeWorld,
 ) -> Result<(), SaveWorldError> {
+    save_chunks_to(file, settings, &made_chunks(world))
+}
+
+/// Every made chunk of `world`, copied for a save.
+fn made_chunks(world: &MadeWorld) -> Vec<ChunkSave> {
     let mut places: Vec<IVec2> = world.made_chunks().iter().copied().collect();
     places.sort_by_key(|chunk| (chunk.y, chunk.x));
-    let chunks: Vec<_> = places
+    places
         .into_iter()
         .filter_map(|chunk| capture_chunk(world, chunk))
-        .collect();
-    save_chunks_to(file, settings, &chunks)
+        .collect()
 }
 
 /// Saves `chunks` with `settings` to `file`, replacing the file only when
@@ -154,14 +158,46 @@ pub struct WorldSaver<'w, 's> {
     players: Query<'w, 's, &'static Body>,
 }
 
+/// A save of the open world, copied out of the world and ready to be packed
+/// and written ([`WorldSaver::snapshot`]). It owns everything it writes, so
+/// it can be written while the game goes on: what the world does meanwhile
+/// does not change it.
+#[derive(Debug)]
+pub struct SaveJob {
+    /// Where the save goes and what it holds; `None` when there is nothing
+    /// to write (the browser's storage).
+    target: Option<(PathBuf, WorldSettings, Vec<ChunkSave>)>,
+}
+
+impl SaveJob {
+    /// Packs the save and writes it to the world's file, replacing the file
+    /// only when all of it is written.
+    pub fn write(self) -> Result<Saved, SaveWorldError> {
+        match self.target {
+            Some((file, settings, chunks)) => {
+                save_chunks_to(&file, &settings, &chunks)?;
+                Ok(Saved::File(file))
+            }
+            None => Ok(Saved::NotInBrowserStorageYet),
+        }
+    }
+}
+
 impl WorldSaver<'_, '_> {
     /// Saves the open world to its file in the data folder: every chunk of
     /// it, also those the chunk store keeps or has not read from the save
     /// yet.
     pub fn save(&mut self) -> Result<Saved, SaveWorldError> {
+        self.snapshot()?.write()
+    }
+
+    /// Copies everything a save of the open world holds out of the world,
+    /// to be written by [`SaveJob::write`], also on another thread. The
+    /// copy is quick (issue #501); packing and writing is the slow part.
+    pub fn snapshot(&mut self) -> Result<SaveJob, SaveWorldError> {
         let folder = self.folder.as_deref().ok_or(SaveWorldError::NoFolder)?;
         if *folder == DataFolder::BrowserStorage {
-            return Ok(Saved::NotInBrowserStorageYet);
+            return Ok(SaveJob { target: None });
         }
         if !folder.can_save() {
             return Err(SaveWorldError::NoFolder);
@@ -189,11 +225,13 @@ impl WorldSaver<'_, '_> {
                 .unwrap_or_default(),
             player,
         };
-        match self.store.as_deref_mut() {
-            Some(store) => save_chunks_to(&file, &settings, &store.chunks_for_save(world))?,
-            None => save_world_to(&file, &settings, world)?,
-        }
-        Ok(Saved::File(file))
+        let chunks = match self.store.as_deref_mut() {
+            Some(store) => store.chunks_for_save(world),
+            None => made_chunks(world),
+        };
+        Ok(SaveJob {
+            target: Some((file, settings, chunks)),
+        })
     }
 }
 
@@ -286,6 +324,30 @@ mod tests {
             .ok()
             .and_then(|bytes| open_world(Cursor::new(bytes)).ok());
         assert_eq!(opened.map(|opened| opened.chunks()), Some(vec![chunk]));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    // Issue #501: the quicker capture leaves the save file as it was, byte
+    // for byte: the same as the file of a place-by-place copy.
+    #[test]
+    fn the_saved_file_is_the_same_as_before_the_quick_capture() {
+        use crate::save::made_world::tests::{capture_place_by_place, changed_world};
+
+        let root = scratch("same-file");
+        let quick = root.join("quick.wlworld");
+        let slow = root.join("slow.wlworld");
+        let (world, mut chunks) = changed_world();
+        chunks.sort_by_key(|chunk| (chunk.y, chunk.x));
+        let place_by_place: Vec<_> = chunks
+            .iter()
+            .filter_map(|&chunk| capture_place_by_place(&world, chunk))
+            .collect();
+        let settings = settings(IVec2::new(1, 0));
+        assert!(save_world_to(&quick, &settings, &world).is_ok());
+        assert!(save_chunks_to(&slow, &settings, &place_by_place).is_ok());
+        let quick = fs::read(&quick).ok();
+        assert!(quick.is_some(), "the file is written");
+        assert!(quick == fs::read(&slow).ok(), "the files are the same");
         let _ = fs::remove_dir_all(root);
     }
 
