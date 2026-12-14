@@ -2,13 +2,15 @@
 //! (`specification/BLOCKS.md`, Rules for every block: breaking and placing
 //! change the world for the player at once).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::marker::PhantomData;
+use std::time::Duration;
 
 use bevy::{
     asset::RenderAssetUsages,
     ecs::system::SystemParam,
     mesh::{Indices, PrimitiveTopology},
+    platform::time::Instant,
     prelude::*,
 };
 
@@ -72,6 +74,15 @@ pub trait DrawnWorld: Resource {
     fn chunk_stamp(&self, _chunk: IVec2) -> u64 {
         0
     }
+    /// A number that changes whenever a block of `chunk`, or a block across
+    /// its edge, is changed, but not when a neighbouring chunk is only made
+    /// or unloaded. A drawn chunk whose stamp changed while this did not
+    /// only gained or lost a neighbour: it is drawn again after the new
+    /// chunks, within the budget (issue #498). By default the same as
+    /// [`DrawnWorld::chunk_stamp`], so every change is drawn at once.
+    fn chunk_block_stamp(&self, chunk: IVec2) -> u64 {
+        self.chunk_stamp(chunk)
+    }
     /// A level at or above the highest block of `chunk`. By default the
     /// highest level of the whole world.
     fn chunk_highest(&self, _chunk: IVec2) -> i32 {
@@ -88,6 +99,30 @@ pub trait DrawnWorld: Resource {
 /// The side of a chunk in blocks (`game-mechanics/WORLD.md`, Chunks): the
 /// world is drawn one chunk at a time.
 const CHUNK_SIDE: i32 = 16;
+
+/// How many chunks one frame draws beyond the ones whose blocks changed
+/// (issue #498): new chunks, nearest first, and then chunks that only
+/// gained or lost a neighbour. A frame stops when it drew `chunks` of them
+/// or spent `time`, whichever comes first, but always draws at least one,
+/// so the drawing goes on even on a slow machine.
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChunkDrawBudget {
+    /// The most chunks one frame draws.
+    pub chunks: usize,
+    /// The time after which a frame draws no further chunk.
+    pub time: Duration,
+}
+
+impl Default for ChunkDrawBudget {
+    /// Two chunks or 4 ms, so a frame at 60 frames a second keeps most of
+    /// its time for the rest of the game.
+    fn default() -> Self {
+        Self {
+            chunks: 2,
+            time: Duration::from_millis(4),
+        }
+    }
+}
 
 /// Draws the world `W` while the game is in one state: when the state is
 /// entered, and again whenever the world's blocks change. The world area adds
@@ -118,12 +153,14 @@ impl<W> Default for FlatWorldPlugin<W> {
 impl<W: DrawnWorld> Plugin for FlatWorldPlugin<W> {
     fn build(&self, app: &mut App) {
         app.init_resource::<BlockLooks>()
+            .init_resource::<ChunkDrawBudget>()
             .insert_resource(DrawnIn::<W> {
                 state: self.state,
                 world: PhantomData,
             })
             .insert_resource(DrawnChunks::<W> {
                 chunks: HashMap::new(),
+                waiting: false,
                 world: PhantomData,
             })
             .add_systems(OnEnter(self.state), draw_world_anew::<W>)
@@ -132,7 +169,7 @@ impl<W: DrawnWorld> Plugin for FlatWorldPlugin<W> {
                 draw_flat_world::<W>
                     .run_if(in_state(self.state))
                     .run_if(resource_exists::<W>)
-                    .run_if(resource_changed::<W>),
+                    .run_if(resource_changed::<W>.or_else(chunks_wait::<W>)),
             );
     }
 }
@@ -148,12 +185,20 @@ struct DrawnIn<W: Resource> {
 #[derive(Component)]
 struct WorldMesh<W: Resource>(PhantomData<fn() -> W>);
 
-/// The chunks of the world `W` that are drawn, each with the stamp it was
-/// drawn at and its meshes.
+/// The chunks of the world `W` that are drawn, and whether chunks wait to
+/// be drawn in a later frame.
 #[derive(Resource)]
 struct DrawnChunks<W: Resource> {
-    chunks: HashMap<IVec2, (u64, Vec<Entity>)>,
+    chunks: HashMap<IVec2, Drawn>,
+    waiting: bool,
     world: PhantomData<fn() -> W>,
+}
+
+/// A drawn chunk: the stamps it was drawn at, and its meshes.
+struct Drawn {
+    stamp: u64,
+    block_stamp: u64,
+    meshes: Vec<Entity>,
 }
 
 /// The tint of still water, which has no texture of its own yet.
@@ -291,85 +336,146 @@ impl BlockLooks {
     }
 }
 
+/// What drawing the chunks of the world `W` changes: the meshes and their
+/// looks, and the record of the drawn chunks.
+#[derive(SystemParam)]
+struct Drawer<'w, 's, W: DrawnWorld> {
+    commands: Commands<'w, 's>,
+    stores: DrawStores<'w>,
+    looks: ResMut<'w, BlockLooks>,
+    drawn: ResMut<'w, DrawnChunks<W>>,
+    drawn_in: Res<'w, DrawnIn<W>>,
+    lookup: Res<'w, AssetLookup>,
+}
+
 /// Draws every chunk of the world `W` anew, as the state it is drawn in is
-/// entered: the meshes of an earlier stay are gone.
-fn draw_world_anew<W: DrawnWorld>(
-    commands: Commands,
-    stores: DrawStores,
-    looks: ResMut<BlockLooks>,
-    mut drawn: ResMut<DrawnChunks<W>>,
-    shown: Option<Res<W>>,
-    drawn_in: Res<DrawnIn<W>>,
-    lookup: Res<AssetLookup>,
-) {
-    drawn.chunks.clear();
+/// entered: the meshes of an earlier stay are gone. Every chunk is drawn in
+/// this one frame, without the budget.
+fn draw_world_anew<W: DrawnWorld>(mut drawer: Drawer<W>, shown: Option<Res<W>>) {
+    drawer.drawn.chunks.clear();
+    drawer.drawn.waiting = false;
     if let Some(shown) = shown {
-        draw_flat_world(commands, stores, looks, drawn, shown, drawn_in, lookup);
+        draw_chunks(&mut drawer, &*shown, None);
     }
 }
 
+/// Whether chunks of the world `W` wait to be drawn in a later frame.
+fn chunks_wait<W: DrawnWorld>(drawn: Res<DrawnChunks<W>>) -> bool {
+    drawn.waiting
+}
+
 /// Draws the chunks of the world `W` that are new or whose stamp changed,
-/// and takes away the meshes of the chunks that are no longer drawn.
+/// within the budget, and takes away the meshes of the chunks that are no
+/// longer drawn.
 fn draw_flat_world<W: DrawnWorld>(
-    mut commands: Commands,
-    mut stores: DrawStores,
-    mut looks: ResMut<BlockLooks>,
-    mut drawn: ResMut<DrawnChunks<W>>,
+    mut drawer: Drawer<W>,
     shown: Res<W>,
-    drawn_in: Res<DrawnIn<W>>,
-    lookup: Res<AssetLookup>,
+    budget: Res<ChunkDrawBudget>,
 ) {
+    draw_chunks(&mut drawer, &*shown, Some(*budget));
+}
+
+/// Draws the chunks of `shown` that need it (issue #498):
+///
+/// - a chunk whose blocks changed, at once, however many chunks wait, so
+///   breaking and placing show in the frame they happen;
+/// - then the new chunks, in the order the world lists them;
+/// - then, once no new chunk waits, the chunks that only gained or lost a
+///   neighbour, so they are never drawn in the same frame as new chunks.
+///
+/// With a budget, a frame draws new and neighbour chunks until the budget
+/// is spent, and the rest wait for the next frames; without one, all.
+fn draw_chunks<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, budget: Option<ChunkDrawBudget>) {
+    let start = Instant::now();
     let wanted = shown.drawn_chunks();
-    let gone: Vec<IVec2> = drawn
+    let kept: HashSet<IVec2> = wanted.iter().copied().collect();
+    let gone: Vec<IVec2> = drawer
+        .drawn
         .chunks
         .keys()
-        .filter(|chunk| !wanted.contains(chunk))
+        .filter(|chunk| !kept.contains(chunk))
         .copied()
         .collect();
     for chunk in gone {
-        if let Some((_, meshes)) = drawn.chunks.remove(&chunk) {
+        if let Some(Drawn { meshes, .. }) = drawer.drawn.chunks.remove(&chunk) {
             for mesh in meshes {
-                commands.entity(mesh).try_despawn();
+                drawer.commands.entity(mesh).try_despawn();
             }
         }
     }
+    let (mut changed, mut new, mut beside) = (Vec::new(), Vec::new(), Vec::new());
     for chunk in wanted {
-        let stamp = shown.chunk_stamp(chunk);
-        if drawn
-            .chunks
-            .get(&chunk)
-            .is_some_and(|(drawn_at, _)| *drawn_at == stamp)
-        {
-            continue;
-        }
-        if let Some((_, meshes)) = drawn.chunks.remove(&chunk) {
-            for mesh in meshes {
-                commands.entity(mesh).try_despawn();
+        match drawer.drawn.chunks.get(&chunk) {
+            None => new.push(chunk),
+            Some(drawn) if drawn.block_stamp != shown.chunk_block_stamp(chunk) => {
+                changed.push(chunk);
             }
+            Some(drawn) if drawn.stamp != shown.chunk_stamp(chunk) => beside.push(chunk),
+            Some(_) => {}
         }
-        let mut meshes = Vec::new();
-        for (look, faces) in chunk_faces(&*shown, chunk) {
-            let material = looks.material(&look, &mut stores, &lookup);
-            match faces.mesh() {
-                Ok(mesh) => {
-                    let entity = commands
-                        .spawn((
-                            WorldMesh::<W>(PhantomData),
-                            DespawnOnExit(drawn_in.state),
-                            Mesh3d(stores.meshes.add(mesh)),
-                            MeshMaterial3d(material),
-                        ))
-                        .id();
-                    meshes.push(entity);
-                }
-                Err(error) => error!(
-                    "the mesh of {} in the drawn world could not be built: {error}",
-                    look.id
-                ),
-            }
-        }
-        drawn.chunks.insert(chunk, (stamp, meshes));
     }
+    for chunk in changed {
+        draw_chunk(drawer, shown, chunk);
+    }
+    // With a budget, the neighbours wait until every new chunk is drawn.
+    let (later, held) = match budget {
+        None => (new.into_iter().chain(beside).collect(), false),
+        Some(_) if new.is_empty() => (beside, false),
+        Some(_) => (new, !beside.is_empty()),
+    };
+    let mut done = 0;
+    for &chunk in &later {
+        if let Some(budget) = budget
+            && done > 0
+            && (done >= budget.chunks || start.elapsed() >= budget.time)
+        {
+            break;
+        }
+        draw_chunk(drawer, shown, chunk);
+        done += 1;
+    }
+    drawer.drawn.waiting = held || done < later.len();
+}
+
+/// Draws one chunk of `shown` again, in place of its old meshes.
+fn draw_chunk<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, chunk: IVec2) {
+    if let Some(Drawn { meshes, .. }) = drawer.drawn.chunks.remove(&chunk) {
+        for mesh in meshes {
+            drawer.commands.entity(mesh).try_despawn();
+        }
+    }
+    let mut meshes = Vec::new();
+    for (look, faces) in chunk_faces(shown, chunk) {
+        let material = drawer
+            .looks
+            .material(&look, &mut drawer.stores, &drawer.lookup);
+        match faces.mesh() {
+            Ok(mesh) => {
+                let entity = drawer
+                    .commands
+                    .spawn((
+                        WorldMesh::<W>(PhantomData),
+                        DespawnOnExit(drawer.drawn_in.state),
+                        Mesh3d(drawer.stores.meshes.add(mesh)),
+                        MeshMaterial3d(material),
+                    ))
+                    .id();
+                meshes.push(entity);
+            }
+            Err(error) => error!(
+                "the mesh of {} in the drawn world could not be built: {error}",
+                look.id
+            ),
+        }
+    }
+    drawer.drawn.chunks.insert(
+        chunk,
+        Drawn {
+            stamp: shown.chunk_stamp(chunk),
+            block_stamp: shown.chunk_block_stamp(chunk),
+            meshes,
+        },
+    );
 }
 
 /// The light of the world, while the player is in it.
@@ -1317,5 +1423,182 @@ mod tests {
             assert!(now_materials.is_subset(&materials), "materials");
             assert!(now_textures.is_subset(&textures), "textures");
         }
+    }
+
+    /// A drawn world of fields: chunks with a floor of stone, levels 0 to
+    /// 2, drawn in the order they are listed. Like the played world, a new
+    /// chunk gives its made neighbours a new stamp but not a new block
+    /// stamp, and a block change gives its chunk both.
+    #[derive(Resource, Default)]
+    struct Fields {
+        chunks: Vec<IVec2>,
+        stamps: HashMap<IVec2, u64>,
+        block_stamps: HashMap<IVec2, u64>,
+        changes: u64,
+    }
+
+    impl Fields {
+        fn add(&mut self, chunk: IVec2) {
+            self.changes += 1;
+            for side in [IVec2::X, IVec2::NEG_X, IVec2::Y, IVec2::NEG_Y] {
+                if self.chunks.contains(&(chunk + side)) {
+                    self.stamps.insert(chunk + side, self.changes);
+                }
+            }
+            self.chunks.push(chunk);
+            self.stamps.insert(chunk, self.changes);
+            self.block_stamps.insert(chunk, self.changes);
+        }
+
+        fn change_a_block_in(&mut self, chunk: IVec2) {
+            self.changes += 1;
+            self.stamps.insert(chunk, self.changes);
+            self.block_stamps.insert(chunk, self.changes);
+        }
+    }
+
+    impl DrawnWorld for Fields {
+        fn is_solid(&self, pos: IVec3) -> bool {
+            self.block_id(pos).is_some()
+        }
+
+        fn width(&self) -> i32 {
+            0
+        }
+
+        fn highest_level(&self) -> i32 {
+            2
+        }
+
+        fn block_id(&self, pos: IVec3) -> Option<&str> {
+            let chunk = IVec2::new(pos.x, pos.z).div_euclid(IVec2::splat(CHUNK_SIDE));
+            ((0..=2).contains(&pos.y) && self.chunks.contains(&chunk))
+                .then_some("wanderlands:stone")
+        }
+
+        fn drawn_chunks(&self) -> Vec<IVec2> {
+            self.chunks.clone()
+        }
+
+        fn chunk_stamp(&self, chunk: IVec2) -> u64 {
+            self.stamps.get(&chunk).copied().unwrap_or(0)
+        }
+
+        fn chunk_block_stamp(&self, chunk: IVec2) -> u64 {
+            self.block_stamps.get(&chunk).copied().unwrap_or(0)
+        }
+    }
+
+    /// An app that draws a row of three [`Fields`] chunks on the main menu,
+    /// drawing at most two more chunks a frame, after its first draw.
+    fn fields_app() -> App {
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            bevy::state::app::StatesPlugin,
+            AssetPlugin::default(),
+        ))
+        .init_asset::<Mesh>()
+        .init_asset::<StandardMaterial>()
+        .init_asset::<Image>()
+        .init_resource::<AssetLookup>()
+        .init_state::<AppState>()
+        .insert_resource(ChunkDrawBudget {
+            chunks: 2,
+            time: Duration::MAX,
+        })
+        .init_resource::<Fields>()
+        .add_plugins(FlatWorldPlugin::<Fields>::shown_in(AppState::MainMenu));
+        {
+            let mut fields = app.world_mut().resource_mut::<Fields>();
+            for x in 0..3 {
+                fields.add(IVec2::new(x, 0));
+            }
+        }
+        app.update();
+        app.update();
+        app
+    }
+
+    /// The meshes of each drawn chunk of the fields app.
+    fn fields_drawn(app: &App) -> HashMap<IVec2, Vec<Entity>> {
+        app.world()
+            .resource::<DrawnChunks<Fields>>()
+            .chunks
+            .iter()
+            .map(|(chunk, drawn)| (*chunk, drawn.meshes.clone()))
+            .collect()
+    }
+
+    /// The chunks one more update of the fields app draws, new or again.
+    fn drawn_in_next_frame(app: &mut App) -> BTreeSet<(i32, i32)> {
+        let before = fields_drawn(app);
+        app.update();
+        fields_drawn(app)
+            .into_iter()
+            .filter(|(chunk, meshes)| before.get(chunk) != Some(meshes))
+            .map(|(chunk, _)| (chunk.x, chunk.y))
+            .collect()
+    }
+
+    #[test]
+    fn the_fields_start_drawn() {
+        let app = fields_app();
+        assert_eq!(fields_drawn(&app).len(), 3);
+    }
+
+    // Issue #498, acceptance: new chunks are drawn over several frames,
+    // never more than the budget in one, in the order the world lists
+    // them; the chunk that only gained a neighbour is drawn after them.
+    #[test]
+    fn new_chunks_are_drawn_over_several_frames_within_the_budget() {
+        let mut app = fields_app();
+        {
+            let mut fields = app.world_mut().resource_mut::<Fields>();
+            for x in 3..8 {
+                fields.add(IVec2::new(x, 0));
+            }
+        }
+        let frames: Vec<BTreeSet<(i32, i32)>> =
+            (0..5).map(|_| drawn_in_next_frame(&mut app)).collect();
+        assert_eq!(
+            frames,
+            vec![
+                BTreeSet::from([(3, 0), (4, 0)]),
+                BTreeSet::from([(5, 0), (6, 0)]),
+                BTreeSet::from([(7, 0)]),
+                BTreeSet::from([(2, 0)]),
+                BTreeSet::new(),
+            ]
+        );
+    }
+
+    // Issue #498, acceptance: a chunk that only gained a neighbour is not
+    // drawn again in the same frame as the new chunk, even with budget to
+    // spare.
+    #[test]
+    fn a_chunk_that_only_gained_a_neighbour_waits_for_the_new_chunks() {
+        let mut app = fields_app();
+        app.world_mut()
+            .resource_mut::<Fields>()
+            .add(IVec2::new(3, 0));
+        assert_eq!(drawn_in_next_frame(&mut app), BTreeSet::from([(3, 0)]));
+        assert_eq!(drawn_in_next_frame(&mut app), BTreeSet::from([(2, 0)]));
+    }
+
+    // Issue #498: a block change is drawn in the frame it happens, however
+    // many new chunks wait (issue #492, breaking and placing show at once).
+    #[test]
+    fn a_block_change_is_drawn_at_once_while_new_chunks_wait() {
+        let mut app = fields_app();
+        {
+            let mut fields = app.world_mut().resource_mut::<Fields>();
+            for x in 3..8 {
+                fields.add(IVec2::new(x, 0));
+            }
+            fields.change_a_block_in(IVec2::ZERO);
+        }
+        let first = drawn_in_next_frame(&mut app);
+        assert!(first.contains(&(0, 0)), "drawn at once: {first:?}");
     }
 }

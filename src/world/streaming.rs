@@ -22,7 +22,9 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
+use std::time::Duration;
 
+use bevy::platform::time::Instant;
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
@@ -58,8 +60,13 @@ pub struct MadeWorld {
     /// For each made chunk, a number that changes whenever a block its mesh
     /// shows changes: its own blocks, or a neighbour's beside its edge.
     stamps: HashMap<IVec2, u64>,
+    /// For each made chunk, a number that changes whenever a block its mesh
+    /// shows changes, but not when a neighbour is only made or unloaded.
+    block_stamps: HashMap<IVec2, u64>,
     /// The next stamp to give.
     next_stamp: u64,
+    /// The chunks the players stand in, nearest of which is drawn first.
+    focus: Vec<IVec2>,
     /// For each made chunk, a level at or above its highest block.
     tops: HashMap<IVec2, i32>,
 }
@@ -78,7 +85,9 @@ impl MadeWorld {
             fluid_touched: BTreeSet::new(),
             items: Vec::new(),
             stamps: HashMap::new(),
+            block_stamps: HashMap::new(),
             next_stamp: 1,
+            focus: Vec::new(),
             tops: HashMap::new(),
         }
     }
@@ -211,6 +220,27 @@ impl MadeWorld {
         self.stamps.get(&chunk).copied().unwrap_or(0)
     }
 
+    /// The block stamp of a made chunk: it changes whenever a block of the
+    /// chunk, or one across its edge, changes, but not when a neighbouring
+    /// chunk is only made or unloaded. 0 for a chunk that is not made.
+    pub fn chunk_block_stamp(&self, chunk: IVec2) -> u64 {
+        self.block_stamps.get(&chunk).copied().unwrap_or(0)
+    }
+
+    /// The chunks the players stand in, from the last time they were
+    /// followed.
+    pub fn focus(&self) -> &[IVec2] {
+        &self.focus
+    }
+
+    /// The made chunks, nearest to a player first (issue #498), so the
+    /// land around the player is drawn before the land far away.
+    pub fn chunks_nearest_first(&self) -> Vec<IVec2> {
+        let mut chunks: Vec<IVec2> = self.made.iter().copied().collect();
+        chunks.sort_by_key(|&chunk| (nearness(chunk, &self.focus), chunk.y, chunk.x));
+        chunks
+    }
+
     /// A level at or above the highest block of a made chunk.
     pub fn chunk_top(&self, chunk: IVec2) -> i32 {
         self.tops.get(&chunk).copied().unwrap_or(LOWEST_LEVEL)
@@ -218,7 +248,10 @@ impl MadeWorld {
 
     /// Gives `chunk` a new stamp, and so do its made neighbours that touch
     /// `pos` (every made neighbour when `pos` is `None`), whose meshes show
-    /// the faces beside it.
+    /// the faces beside it. A block change (`pos` given) also gives them a
+    /// new block stamp; a chunk made or unloaded (`pos` is `None`) gives one
+    /// only to itself, so its neighbours, which only gained or lost a
+    /// neighbour, are drawn again later than new chunks (issue #498).
     fn restamp(&mut self, chunk: IVec2, pos: Option<IVec3>) {
         let mut chunks = vec![chunk];
         for side in [IVec2::X, IVec2::NEG_X, IVec2::Y, IVec2::NEG_Y] {
@@ -230,9 +263,12 @@ impl MadeWorld {
                 chunks.push(chunk + side);
             }
         }
-        for chunk in chunks {
-            if self.made.contains(&chunk) {
-                self.stamps.insert(chunk, self.next_stamp);
+        for (index, beside) in chunks.into_iter().enumerate() {
+            if self.made.contains(&beside) {
+                self.stamps.insert(beside, self.next_stamp);
+                if pos.is_some() || index == 0 {
+                    self.block_stamps.insert(beside, self.next_stamp);
+                }
                 self.next_stamp += 1;
             }
         }
@@ -293,6 +329,7 @@ impl MadeWorld {
             self.made.remove(&chunk);
             self.changed.remove(&chunk);
             self.stamps.remove(&chunk);
+            self.block_stamps.remove(&chunk);
             self.tops.remove(&chunk);
             let inside = |pos: &IVec3| BlockWorld::chunk_of(*pos) == chunk;
             self.levels.retain(|pos, _| !inside(pos));
@@ -400,6 +437,48 @@ pub fn chunks_around(centre: IVec2, settings: DistanceSettings) -> Vec<IVec2> {
         .collect()
 }
 
+/// How many chunks one frame makes beyond the chunks the players need at
+/// once (issue #498). The chunk each player stands in and the eight around
+/// it are always made at once, so no player stands or walks in a chunk that
+/// is not made; the rest of the view, nearest first, is made over the next
+/// frames. A frame stops when it made `chunks` of them or spent `time`,
+/// whichever comes first, but always makes at least one.
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MakeBudget {
+    /// The most chunks one frame makes beyond the needed ones.
+    pub chunks: usize,
+    /// The time after which a frame makes no further chunk.
+    pub time: Duration,
+}
+
+impl Default for MakeBudget {
+    /// Four chunks or 4 ms: making one chunk takes about 6 ms in the dev
+    /// build and well under that in the release build.
+    fn default() -> Self {
+        Self {
+            chunks: 4,
+            time: Duration::from_millis(4),
+        }
+    }
+}
+
+/// How near `chunk` is to the nearest of the chunks `centres`: first the
+/// ring it lies on (the larger of the distances along x and z), then the
+/// square of the straight distance, so the sides of a ring come before its
+/// corners. Computed in 64 bits, so chunks at the ends of the coordinates
+/// do not overflow.
+pub fn nearness(chunk: IVec2, centres: &[IVec2]) -> (i64, i64) {
+    centres
+        .iter()
+        .map(|centre| {
+            let dx = (i64::from(chunk.x) - i64::from(centre.x)).abs();
+            let dz = (i64::from(chunk.y) - i64::from(centre.y)).abs();
+            (dx.max(dz), dx * dx + dz * dz)
+        })
+        .min()
+        .unwrap_or((0, 0))
+}
+
 /// Makes and unloads the chunks of the made world around the players while
 /// the player is in the world. The world area adds it.
 pub struct ChunkStreamingPlugin;
@@ -407,6 +486,7 @@ pub struct ChunkStreamingPlugin;
 impl Plugin for ChunkStreamingPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<DistanceSettings>()
+            .init_resource::<MakeBudget>()
             // Before play starts, so that the world is there when the
             // player is put into it.
             .add_systems(OnExit(AppState::MainMenu), start_made_world)
@@ -444,26 +524,69 @@ fn forget_made_world(mut commands: Commands) {
 /// Makes the chunks around every player and unloads the chunks no player
 /// needs any more. While saving runs, the chunk store keeps the changed
 /// chunks that are unloaded and puts saved chunks back as they are made.
+///
+/// Chunks no player needs are unloaded at once, and the chunk each player
+/// stands in and the eight around it are made at once; the other chunks are
+/// made nearest first within the [`MakeBudget`], over as many frames as it
+/// takes (issue #498). While they wait, the land that is made is shown and
+/// the player walks on it; a player cannot reach a chunk that is not made,
+/// since walking leaves a chunk only into one of the eight around it.
 fn follow_players(
     players: Query<&Body>,
     settings: Res<DistanceSettings>,
+    budget: Res<MakeBudget>,
     mut world: ResMut<MadeWorld>,
-    store: Option<ResMut<ChunkStore>>,
+    mut store: Option<ResMut<ChunkStore>>,
 ) {
     // A world with no player in it yet keeps the chunks it has: those of a
     // new world's start are made before its player is put in.
     if players.is_empty() {
         return;
     }
-    let wanted: HashSet<IVec2> = players
+    let mut centres: Vec<IVec2> = players
         .iter()
-        .flat_map(|body| chunks_around(chunk_of_feet(body.feet), *settings))
+        .map(|body| chunk_of_feet(body.feet))
         .collect();
-    if wanted != *world.made_chunks() {
-        match store {
-            Some(mut store) => store.follow(&mut world, &wanted),
-            None => world.follow(&wanted),
+    centres.sort_by_key(|chunk| (chunk.y, chunk.x));
+    centres.dedup();
+    if world.focus() != centres.as_slice() {
+        world.focus = centres.clone();
+    }
+    let wanted: HashSet<IVec2> = centres
+        .iter()
+        .flat_map(|&centre| chunks_around(centre, *settings))
+        .collect();
+    if wanted == *world.made_chunks() {
+        return;
+    }
+    let mut follow = |world: &mut MadeWorld, step: &HashSet<IVec2>| match store.as_deref_mut() {
+        Some(store) => store.follow(world, step),
+        None => world.follow(step),
+    };
+    // First: unload what no player needs and make what the players need at
+    // once.
+    let mut step: HashSet<IVec2> = world
+        .made_chunks()
+        .intersection(&wanted)
+        .copied()
+        .chain(
+            wanted
+                .iter()
+                .copied()
+                .filter(|&chunk| nearness(chunk, &centres).0 <= 1),
+        )
+        .collect();
+    follow(&mut world, &step);
+    // Then the rest, nearest first, one chunk at a time within the budget.
+    let mut waiting: Vec<IVec2> = wanted.difference(&step).copied().collect();
+    waiting.sort_by_key(|&chunk| (nearness(chunk, &centres), chunk.y, chunk.x));
+    let start = Instant::now();
+    for (made, chunk) in waiting.into_iter().enumerate() {
+        if made > 0 && (made >= budget.chunks || start.elapsed() >= budget.time) {
+            break;
         }
+        step.insert(chunk);
+        follow(&mut world, &step);
     }
 }
 
@@ -693,6 +816,22 @@ mod tests {
         app
     }
 
+    /// Runs frames until the made world holds every chunk the players
+    /// need, as it does a few frames after each move (issue #498).
+    fn settle(app: &mut App) {
+        for _ in 0..200 {
+            app.update();
+        }
+    }
+
+    /// Moves every player to `feet`.
+    fn move_players(app: &mut App, feet: Vec3) {
+        let mut bodies = app.world_mut().query::<&mut Body>();
+        for mut body in bodies.iter_mut(app.world_mut()) {
+            body.feet = feet;
+        }
+    }
+
     fn made(app: &App) -> HashSet<IVec2> {
         app.world()
             .get_resource::<MadeWorld>()
@@ -704,6 +843,7 @@ mod tests {
     #[test]
     fn in_the_game_the_chunks_follow_the_player() {
         let mut app = streaming_app(Vec3::new(8.0, 70.0, 8.0));
+        settle(&mut app);
         let settings = DistanceSettings::default();
         assert_eq!(
             made(&app),
@@ -711,11 +851,8 @@ mod tests {
             "made on entering"
         );
 
-        let mut bodies = app.world_mut().query::<&mut Body>();
-        for mut body in bodies.iter_mut(app.world_mut()) {
-            body.feet = Vec3::new(-40.0, 70.0, 100.0);
-        }
-        app.update();
+        move_players(&mut app, Vec3::new(-40.0, 70.0, 100.0));
+        settle(&mut app);
         assert_eq!(
             made(&app),
             around(IVec2::new(-3, 6), settings),
@@ -727,8 +864,125 @@ mod tests {
     fn a_wider_view_distance_makes_more_chunks_in_the_game() {
         let mut app = streaming_app(Vec3::new(8.0, 70.0, 8.0));
         app.world_mut().resource_mut::<DistanceSettings>().view = ChunkDistance::Chunks81;
-        app.update();
+        settle(&mut app);
         assert_eq!(made(&app).len(), 81);
+    }
+
+    /// The chunk a player stands in and the eight around it.
+    fn needed_at_once(centre: IVec2) -> HashSet<IVec2> {
+        (-1..=1)
+            .flat_map(|dz| (-1..=1).map(move |dx| centre + IVec2::new(dx, dz)))
+            .collect()
+    }
+
+    // Issue #498, acceptance: one border crossing does not make more chunks
+    // in one frame than the budget; the rest are made over the next frames.
+    #[test]
+    fn a_border_crossing_makes_no_more_chunks_in_one_frame_than_the_budget() {
+        let mut app = streaming_app(Vec3::new(8.0, 70.0, 8.0));
+        settle(&mut app);
+        app.insert_resource(MakeBudget {
+            chunks: 2,
+            time: Duration::MAX,
+        });
+        let before = made(&app);
+        move_players(&mut app, Vec3::new(24.0, 70.0, 8.0));
+        app.update();
+        let new = made(&app).difference(&before).count();
+        assert!(new <= 2, "{new} chunks made in one frame");
+        assert!(new > 0, "the making starts at once");
+        settle(&mut app);
+        assert_eq!(
+            made(&app),
+            around(IVec2::X, DistanceSettings::default()),
+            "the whole row is made over the next frames"
+        );
+    }
+
+    // Issue #498, acceptance: while the rest waits, the chunk the player
+    // stands in and the eight around it are made, so the player is never
+    // left in a world that is not made; the waiting chunks are made nearest
+    // first.
+    #[test]
+    fn the_player_stands_in_made_chunks_while_the_rest_waits() {
+        let mut app = streaming_app(Vec3::new(8.0, 70.0, 8.0));
+        settle(&mut app);
+        app.insert_resource(MakeBudget {
+            chunks: 1,
+            time: Duration::MAX,
+        });
+        let far = IVec2::new(-3, 6);
+        move_players(&mut app, Vec3::new(-40.0, 70.0, 100.0));
+        app.update();
+        let first = made(&app);
+        assert!(
+            first.is_superset(&needed_at_once(far)),
+            "the player's chunk and its neighbours are made at once"
+        );
+        assert_eq!(first.len(), 10, "and one more within the budget");
+        let extra: Vec<IVec2> = first.difference(&needed_at_once(far)).copied().collect();
+        for chunk in extra {
+            let apart = (chunk - far).abs();
+            assert_eq!(apart.x.min(apart.y), 0, "{chunk}: nearest first");
+        }
+    }
+
+    // Issue #498: the made world is drawn nearest first, from the chunk the
+    // player stands in outwards.
+    #[test]
+    #[expect(
+        clippy::panic,
+        reason = "a test fails by panicking; rule 28 covers non-test code"
+    )]
+    fn the_made_world_is_drawn_nearest_first() {
+        use crate::render::flat_world::DrawnWorld;
+        let mut app = streaming_app(Vec3::new(40.0, 70.0, -8.0));
+        settle(&mut app);
+        let centre = IVec2::new(2, -1);
+        let Some(world) = app.world().get_resource::<MadeWorld>() else {
+            panic!("the made world is there");
+        };
+        let order = DrawnWorld::drawn_chunks(world);
+        assert_eq!(order.first(), Some(&centre), "the player's chunk first");
+        let rings: Vec<i32> = order
+            .iter()
+            .map(|chunk| {
+                let apart = (*chunk - centre).abs();
+                apart.x.max(apart.y)
+            })
+            .collect();
+        assert!(rings.is_sorted(), "ring by ring outwards: {rings:?}");
+    }
+
+    // Issue #498: a chunk that only gains or loses a neighbour gets a new
+    // stamp, so its edge is drawn again, but not a new block stamp, so it
+    // is not drawn again with the new chunks; a block change gives both.
+    #[test]
+    fn a_new_neighbour_changes_the_stamp_but_not_the_block_stamp() {
+        let mut world = MadeWorld::new(seed());
+        world.make_chunk(IVec2::ZERO);
+        let (stamp, block_stamp) = (
+            world.chunk_stamp(IVec2::ZERO),
+            world.chunk_block_stamp(IVec2::ZERO),
+        );
+        world.make_chunk(IVec2::X);
+        assert_ne!(world.chunk_stamp(IVec2::ZERO), stamp, "its edge changed");
+        assert_eq!(
+            world.chunk_block_stamp(IVec2::ZERO),
+            block_stamp,
+            "its blocks did not"
+        );
+        world.follow(&HashSet::from([IVec2::ZERO]));
+        assert_eq!(
+            world.chunk_block_stamp(IVec2::ZERO),
+            block_stamp,
+            "unloaded"
+        );
+        assert_eq!(
+            world.set_block(IVec3::new(15, 200, 3), "wanderlands:stone"),
+            Ok(())
+        );
+        assert_ne!(world.chunk_block_stamp(IVec2::ZERO), block_stamp, "a block");
     }
 
     /// Whether the made world was there when play started.
