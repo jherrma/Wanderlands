@@ -187,14 +187,18 @@ impl DrawnWorld for MadeWorld {
         self.is_water(pos)
     }
 
+    /// Nearest to a player first, so the land around the player is drawn
+    /// first (issue #498).
     fn drawn_chunks(&self) -> Vec<IVec2> {
-        let mut chunks: Vec<IVec2> = self.made_chunks().iter().copied().collect();
-        chunks.sort_by_key(|chunk| (chunk.y, chunk.x));
-        chunks
+        self.chunks_nearest_first()
     }
 
     fn chunk_stamp(&self, chunk: IVec2) -> u64 {
         MadeWorld::chunk_stamp(self, chunk)
+    }
+
+    fn chunk_block_stamp(&self, chunk: IVec2) -> u64 {
+        MadeWorld::chunk_block_stamp(self, chunk)
     }
 
     fn chunk_highest(&self, chunk: IVec2) -> i32 {
