@@ -372,6 +372,30 @@ mod tests {
     }
 
     #[test]
+    fn a_broken_block_leaves_its_drop_lying_in_the_world() {
+        // specification/ITEMS.md, Inventory and stacking: breaking a block
+        // makes its drop appear as an item in the world; GAME-MODES.md: by the
+        // same rule in survival and creative. A grass block gives one dirt by
+        // hand (game-mechanics/BLOCKS.md, Blocks: drops and tools).
+        for mode in [GameMode::Survival, GameMode::Creative] {
+            let world = ShownWorld::default();
+            let grass = IVec3::new(3, world.world.surface, 5);
+            let mut app = app_breaking_in(mode, world);
+            let mut ticks = 0;
+            while shown(&app).block_id(grass).is_some() && ticks < 100 {
+                hold_break_on(&mut app, grass);
+                ticks += 1;
+            }
+            assert_eq!(shown(&app).block_id(grass), None, "{mode:?}: broken");
+            assert_eq!(
+                shown(&app).items(),
+                [(grass, "wanderlands:dirt".to_owned(), 1)],
+                "{mode:?}: one dirt lies where the grass block was"
+            );
+        }
+    }
+
+    #[test]
     fn a_falling_block_cannot_be_broken() {
         // specification/FALLING-BLOCKS.md, Breaking falling blocks. In
         // creative mode a block breaks at once, so a falling block that could

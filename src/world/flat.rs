@@ -84,7 +84,8 @@ pub struct ShownWorld {
     /// that fluids move only where something changed.
     fluid_touched: BTreeSet<(i32, i32, i32)>,
     /// The items lying in the square, each with its place and count: what
-    /// water swept away dropped. They are not drawn yet.
+    /// water swept away and the blocks the player broke dropped. They are
+    /// not drawn yet.
     items: Vec<(IVec3, String, u32)>,
     /// How many changes the square has had.
     revision: u64,
@@ -291,6 +292,10 @@ impl BlockEditor for ShownWorld {
 
     fn put_block(&mut self, pos: IVec3, id: &str) -> bool {
         ShownWorld::put_block(self, pos, id)
+    }
+
+    fn drop_item(&mut self, pos: IVec3, item: &str, count: u32) {
+        self.items.push((pos, item.to_owned(), count));
     }
 }
 

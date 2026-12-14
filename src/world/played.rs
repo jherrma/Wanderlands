@@ -90,6 +90,10 @@ impl BlockEditor for MadeWorld {
     fn put_block(&mut self, pos: IVec3, id: &str) -> bool {
         self.put_into_space(pos, id)
     }
+
+    fn drop_item(&mut self, pos: IVec3, item: &str, count: u32) {
+        MadeWorld::drop_item(self, pos, item, count);
+    }
 }
 
 /// Sand and gravel fall in the made world.

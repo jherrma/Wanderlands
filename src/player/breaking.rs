@@ -123,6 +123,12 @@ pub(super) fn break_pointed<G: BlockEditor>(
         && world.remove_block(pos)
     {
         let drop = breaking::drop(&id, tool);
+        // A broken block leaves its drop for the player to pick up
+        // (`specification/PLAYER.md`, `ITEMS.md`), in every game mode
+        // (`GAME-MODES.md`).
+        if let Some((item, count)) = drop {
+            world.drop_item(pos, item, count);
+        }
         broken.write(BlockBroken { pos, id, drop });
     }
 }

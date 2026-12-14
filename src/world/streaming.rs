@@ -80,7 +80,8 @@ pub struct MadeWorld {
     /// The places changed since the fluids last looked, as (x, y, z).
     fluid_touched: BTreeSet<(i32, i32, i32)>,
     /// The items lying in the world, each with its place and count: what
-    /// water swept away dropped. They are not drawn or saved yet.
+    /// water swept away and the blocks the player broke dropped. They are
+    /// not drawn or saved yet.
     items: Vec<(IVec3, String, u32)>,
     /// For each made chunk, a number that changes whenever a block its mesh
     /// shows changes: its own blocks, or a neighbour's beside its edge.
