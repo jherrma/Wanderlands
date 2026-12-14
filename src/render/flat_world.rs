@@ -116,6 +116,12 @@ pub trait DrawnWorld: Resource {
     fn looks_follow_ids(&self) -> bool {
         false
     }
+    /// Where [`DrawnWorld::looks_follow_ids`] holds, the ids whose look
+    /// depends on the block's state as well, such as a log or leaves of a
+    /// tree type: drawing asks their look for every block. By default none.
+    fn look_follows_states(&self, _id: &str) -> bool {
+        false
+    }
     /// What drawing needs of the block at `pos`, all at once. By default
     /// each part is asked of the methods above; a world can answer with one
     /// look-up, since drawing a chunk reads every block of it (issue #492).
@@ -903,6 +909,9 @@ impl<'a, W: DrawnWorld> Snapshot<'a, W> {
         let Some(looks) = &self.looks else {
             return self.world.face_look(pos, normal);
         };
+        if self.world.look_follows_states(id) {
+            return self.world.face_look(pos, normal);
+        }
         if let Some((_, _, look)) = looks
             .borrow()
             .iter()
@@ -2101,7 +2110,11 @@ mod tests {
         }
 
         fn see_through(&self, pos: IVec3) -> bool {
-            self.0.block_id(pos) == Some(WATER_ID)
+            DrawnWorld::see_through(&self.0, pos)
+        }
+
+        fn face_look(&self, pos: IVec3, normal: IVec3) -> (Option<String>, Option<IVec3>) {
+            DrawnWorld::face_look(&self.0, pos, normal)
         }
 
         fn fluid_level(&self, pos: IVec3) -> Option<u8> {

@@ -1,11 +1,18 @@
-//! Making the blocks of a world from its seed, one step after another.
+//! Making the blocks of a world from its seed, one step after another
+//! (`game-mechanics/WORLD-GENERATION.md`, Generation steps, Feature order):
+//! the land with its biomes, seas and surface blocks, then the caves and
+//! ravines carved out of it, then the trees, and last the floor.
 //!
 //! The floor is the last step, and no step runs after it, so no step can
-//! remove the bedrock floor: caves and ravines, once they are made, run
-//! before it (`specification/WORLD.md`, Bedrock, Caves and ravines).
+//! remove the bedrock floor: caves and ravines run before it
+//! (`specification/WORLD.md`, Bedrock, Caves and ravines).
 
 use bevy::math::{IVec2, IVec3};
 
+use crate::blocks::tree_type::TreeType;
+
+use super::caves::write_caves;
+use super::features::trees::write_trees;
 use super::floor::write_floor;
 use super::seed::WorldSeed;
 use super::terrain::write_terrain;
@@ -13,34 +20,70 @@ use super::terrain::write_terrain;
 /// One step of making the blocks of a world.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Step {
-    /// The land, the sea and rivers up to sea level, and the surface blocks.
+    /// The land, the sea and rivers up to sea level, and the surface blocks
+    /// of each biome.
     Terrain,
+    /// Caves and ravines carved out of the land, with lava at the bottom.
+    Caves,
+    /// Trees on the grass, by biome.
+    Trees,
     /// Bedrock at the lowest level of every column.
     Floor,
 }
 
 /// The steps, in the order they run. The floor stays last.
-const STEPS: [Step; 2] = [Step::Terrain, Step::Floor];
+const STEPS: [Step; 4] = [Step::Terrain, Step::Caves, Step::Trees, Step::Floor];
+
+/// One block that world generation makes: its id, and for a log or leaves
+/// its tree type, which is a state of the block.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Generated {
+    pub id: &'static str,
+    pub tree: Option<TreeType>,
+}
 
 /// Makes the blocks of the given columns of a world, step by step, and hands
 /// each block to `put` as its place and block id. A later block at the same
 /// place replaces an earlier one. A column is (x, z) in blocks;
 /// `lowest_level` is the world's lowest level. A place that is not handed to
-/// `put` is left as it is.
+/// `put` is left as it is. The tree type of logs and leaves is left out; see
+/// [`generate_blocks`].
 pub fn generate(
     seed: WorldSeed,
     columns: &[IVec2],
     lowest_level: i32,
     mut put: impl FnMut(IVec3, &'static str),
 ) {
+    generate_blocks(seed, columns, lowest_level, |pos, block| put(pos, block.id));
+}
+
+/// Makes the blocks of the given columns of a world as [`generate`] does,
+/// with the tree type of every log and leaves block. Only places in the
+/// given columns are handed to `put`.
+pub fn generate_blocks(
+    seed: WorldSeed,
+    columns: &[IVec2],
+    lowest_level: i32,
+    mut put: impl FnMut(IVec3, Generated),
+) {
+    let plain = |id| Generated { id, tree: None };
     for step in STEPS {
         match step {
-            Step::Terrain => write_terrain(seed, columns, &mut put),
-            Step::Floor => write_floor(seed, columns, lowest_level, &mut put),
+            Step::Terrain => write_terrain(seed, columns, |pos, id| put(pos, plain(id))),
+            Step::Caves => write_caves(seed, columns, |pos, id| put(pos, plain(id))),
+            Step::Trees => write_trees(seed, columns, |pos, id, tree| {
+                put(
+                    pos,
+                    Generated {
+                        id,
+                        tree: Some(tree),
+                    },
+                );
+            }),
+            Step::Floor => write_floor(seed, columns, lowest_level, |pos, id| put(pos, plain(id))),
         }
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -59,6 +102,45 @@ mod tests {
         (-16..0)
             .flat_map(|x| (32..48).map(move |z| IVec2::new(x, z)))
             .collect()
+    }
+
+    // AGENTS.md rule 27: the same seed gives the same blocks, the trees and
+    // caves among them, whether chunks are made one after another or on
+    // several threads at once.
+    #[test]
+    #[cfg_attr(
+        target_arch = "wasm32",
+        ignore = "starts threads, which the web version cannot start"
+    )]
+    fn the_same_seed_gives_the_same_blocks_on_any_number_of_threads() {
+        let seed = WorldSeed::chosen(0x5eed);
+        let chunks: Vec<IVec2> = (0..4).map(|i| IVec2::new(i * 5 - 9, 3 - 2 * i)).collect();
+        let make = |chunk: IVec2| {
+            let columns: Vec<IVec2> = (0..16)
+                .flat_map(|z| (0..16).map(move |x| chunk * 16 + IVec2::new(x, z)))
+                .collect();
+            let mut blocks = std::collections::BTreeMap::new();
+            generate_blocks(seed, &columns, LEVEL_0, |pos, block| {
+                blocks.insert((pos.x, pos.y, pos.z), block);
+            });
+            blocks
+        };
+        let alone: Vec<_> = chunks.iter().map(|&c| make(c)).collect();
+        for threads in [2, 4] {
+            let made: Vec<_> = std::thread::scope(|scope| {
+                let handles: Vec<_> = chunks
+                    .chunks(chunks.len() / threads)
+                    .map(|part| {
+                        scope.spawn(move || part.iter().map(|&c| make(c)).collect::<Vec<_>>())
+                    })
+                    .collect();
+                handles
+                    .into_iter()
+                    .flat_map(|h| h.join().unwrap_or_default())
+                    .collect()
+            });
+            assert!(made == alone, "{threads} threads");
+        }
     }
 
     // Acceptance: caves and ravines never remove the bedrock floor. They are

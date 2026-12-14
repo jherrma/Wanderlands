@@ -29,12 +29,15 @@ use bevy::prelude::*;
 
 use crate::app_state::{AppState, playing};
 use crate::blocks::kinds::air::AIR_ID;
+use crate::blocks::kinds::wood::{LogAxis, WoodKind};
 use crate::blocks::state::{BlockStates, NO_STATES};
+use crate::blocks::state::{ORIENTATION, TREE_TYPE};
+use crate::blocks::tree_type::TreeType;
 use crate::inventory::drops::LyingItem;
 use crate::items::stack::ItemStack;
 use crate::player::movement::Body;
 use crate::save::ChunkStore;
-use crate::worldgen::{SEA_LEVEL, WorldSeed, generate, spawn_column};
+use crate::worldgen::{Generated, SEA_LEVEL, WorldSeed, generate_blocks, spawn_column};
 
 use super::block_world::{
     BlockWorld, CHUNK_AREA, CHUNK_PLACES, CHUNK_WIDTH, HIGHEST_LEVEL, LOWEST_LEVEL, OutsideWorld,
@@ -617,9 +620,9 @@ impl MadeWorld {
     /// into the world as a whole chunk at the end, the way a saved chunk is
     /// put back: putting each of the chunk's thousands of blocks into the
     /// world by itself looked its chunk up again for every block, and that
-    /// made making a chunk cost several milliseconds of the frame. World
-    /// generation names no states yet, so every block it makes has none,
-    /// as a placed or loaded block without states has.
+    /// made making a chunk cost several milliseconds of the frame. Of the
+    /// states, world generation names only the tree type of logs and leaves;
+    /// the logs of its trees stand upright.
     fn make(&mut self, chunk: IVec2) {
         let Some(columns) = BlockWorld::chunk_columns(chunk) else {
             return;
@@ -635,7 +638,9 @@ impl MadeWorld {
         // of one block, and the same id is mostly the same text in memory.
         let mut last: Option<(&'static str, BlockKind)> = None;
         let mut top = LOWEST_LEVEL;
-        generate(self.seed, &columns, LOWEST_LEVEL, |pos, id| {
+        let mut states: BTreeMap<usize, BlockStates> = BTreeMap::new();
+        generate_blocks(self.seed, &columns, LOWEST_LEVEL, |pos, block| {
+            let Generated { id, tree } = block;
             if BlockWorld::chunk_of(pos) != chunk {
                 return;
             }
@@ -665,8 +670,20 @@ impl MadeWorld {
             if let Some(place) = places.get_mut(index) {
                 *place = kind;
             }
+            match tree.map(|tree| generated_states(id, tree)) {
+                Some(Ok(found)) => {
+                    states.insert(index, found);
+                }
+                Some(Err(error)) => {
+                    warn!("chunk {chunk}: block {id} at {pos} has no tree type: {error}");
+                    states.remove(&index);
+                }
+                None => {
+                    states.remove(&index);
+                }
+            }
         });
-        if let Err(error) = self.blocks.put_chunk(chunk, places, BTreeMap::new()) {
+        if let Err(error) = self.blocks.put_chunk(chunk, places, states) {
             warn!("chunk {chunk} is not made: a chunk of {} places", error.0);
             return;
         }
@@ -719,6 +736,21 @@ fn put(
     blocks
         .set_with_states(pos, kind, states.clone())
         .map_err(SetBlockError::Outside)
+}
+
+/// The states of a log or leaves block that world generation made with the
+/// tree type `tree`: the tree type, and for a log the upright orientation of
+/// a grown tree (`specification/BLOCKS.md`, Trees, Log orientation).
+fn generated_states(
+    id: &str,
+    tree: TreeType,
+) -> Result<BlockStates, crate::blocks::state::StateError> {
+    let states = BlockStates::new().with(TREE_TYPE, tree.state_value())?;
+    if id == WoodKind::Log.id() {
+        states.with(ORIENTATION, LogAxis::Y.state_value())
+    } else {
+        Ok(states)
+    }
 }
 
 /// The kind `registry` gives the block `id`; an id not known yet is added.
@@ -1124,8 +1156,13 @@ mod tests {
         let chunk = IVec2::new(-3, 4);
         let columns = BlockWorld::chunk_columns(chunk).unwrap_or_default();
         let mut named: HashMap<IVec3, &str> = HashMap::new();
-        generate(seed(), &columns, LOWEST_LEVEL, |pos, id| {
-            named.insert(pos, id);
+        let mut trees: HashMap<IVec3, TreeType> = HashMap::new();
+        generate_blocks(seed(), &columns, LOWEST_LEVEL, |pos, block| {
+            named.insert(pos, block.id);
+            match block.tree {
+                Some(tree) => trees.insert(pos, tree),
+                None => trees.remove(&pos),
+            };
         });
         assert!(!named.is_empty(), "world generation names blocks");
         let mut world = MadeWorld::new(seed());
@@ -1141,7 +1178,12 @@ mod tests {
                 let pos = IVec3::new(column.x, y, column.y);
                 let id = named.get(&pos).copied().filter(|&id| id != AIR_ID);
                 assert_eq!(world.block_id(pos), id, "block at {pos}");
-                assert_eq!(world.block_states(pos), &NO_STATES, "states at {pos}");
+                let tree = world.block_states(pos).get(TREE_TYPE);
+                let expected = trees.get(&pos).map(|tree| tree.state_value());
+                assert_eq!(tree, expected, "tree type at {pos}");
+                if !trees.contains_key(&pos) {
+                    assert_eq!(world.block_states(pos), &NO_STATES, "states at {pos}");
+                }
             }
         }
         let highest = named.keys().map(|pos| pos.y).max();

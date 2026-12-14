@@ -12,7 +12,7 @@
 //! multiply, divide, rounding down and comparison, on `f64`), so a column has
 //! the same noise value on every target.
 
-use bevy::math::IVec2;
+use bevy::math::{IVec2, IVec3};
 
 use super::seed::WorldSeed;
 
@@ -61,6 +61,71 @@ impl Noise {
         }
         (sum / total * CONTRAST).clamp(-1.0, 1.0)
     }
+}
+
+/// A noise value in three dimensions, for the caves: for each place a
+/// number from -1 to 1 that changes slowly through the ground. It is value
+/// noise like [`Noise`], over a grid of boxes `cell_xz` blocks wide and
+/// `cell_y` blocks high, with one finer grid of half the size, half as
+/// strong.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Noise3 {
+    key: u64,
+    cell_xz: u32,
+    cell_y: u32,
+}
+
+impl Noise3 {
+    /// The noise value `name` of a world, with boxes of `cell_xz` by
+    /// `cell_y` blocks. Each name gives a noise of its own.
+    pub fn new(seed: WorldSeed, name: &str, cell_xz: u32, cell_y: u32) -> Self {
+        Self {
+            key: seed.stream(name).next_u64(),
+            cell_xz: cell_xz.max(1),
+            cell_y: cell_y.max(1),
+        }
+    }
+
+    /// The value at a place, from -1 to 1.
+    pub fn at(&self, pos: IVec3) -> f64 {
+        let coarse = box_value(
+            self.key,
+            f64::from(self.cell_xz),
+            f64::from(self.cell_y),
+            pos,
+        );
+        let fine = box_value(
+            self.key.wrapping_add(1),
+            (f64::from(self.cell_xz) * 0.5).max(1.0),
+            (f64::from(self.cell_y) * 0.5).max(1.0),
+            pos,
+        );
+        (coarse + 0.5 * fine) / 1.5
+    }
+}
+
+/// The value of one three-dimensional grid at a place: the blend of the
+/// random numbers at the eight corners of the box that holds the place.
+fn box_value(key: u64, cell_xz: f64, cell_y: f64, pos: IVec3) -> f64 {
+    let x = f64::from(pos.x) / cell_xz;
+    let y = f64::from(pos.y) / cell_y;
+    let z = f64::from(pos.z) / cell_xz;
+    let (x0, y0, z0) = (x.floor(), y.floor(), z.floor());
+    let (tx, ty, tz) = (smooth(x - x0), smooth(y - y0), smooth(z - z0));
+    let (ix, iy, iz) = (x0 as i64, y0 as i64, z0 as i64);
+    let layer = |iy: i64| {
+        let key = mix(key ^ (iy as u64).wrapping_mul(0xd6e8_feb8_6659_fd93));
+        let a = corner(key, ix, iz);
+        let b = corner(key, ix + 1, iz);
+        let c = corner(key, ix, iz + 1);
+        let d = corner(key, ix + 1, iz + 1);
+        let top = a + (b - a) * tx;
+        let bottom = c + (d - c) * tx;
+        top + (bottom - top) * tz
+    };
+    let low = layer(iy);
+    let high = layer(iy + 1);
+    low + (high - low) * ty
 }
 
 /// The value of one grid at a column: the blend of the random numbers at the
@@ -137,6 +202,21 @@ mod tests {
             let here = noise.at(IVec2::new(x, 7));
             let next = noise.at(IVec2::new(x + 1, 7));
             assert!((here - next).abs() < 0.1, "{x}: {here} then {next}");
+        }
+    }
+
+    // The cave noise is a number from -1 to 1 everywhere and changes
+    // slowly between neighbouring places.
+    #[test]
+    fn the_three_dimensional_noise_lies_from_minus_1_to_1_and_is_smooth() {
+        let noise = Noise3::new(WorldSeed::chosen(5), "test", 32, 16);
+        for y in 0..64 {
+            for x in -40..40 {
+                let here = noise.at(IVec3::new(x, y, 3));
+                let next = noise.at(IVec3::new(x + 1, y, 3));
+                assert!((-1.0..=1.0).contains(&here), "{x} {y}: {here}");
+                assert!((here - next).abs() < 0.3, "{x} {y}: {here} then {next}");
+            }
         }
     }
 

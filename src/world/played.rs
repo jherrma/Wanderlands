@@ -9,18 +9,28 @@ use bevy::prelude::*;
 
 use crate::blocks::breaking::WATER_ID;
 use crate::blocks::kinds::air::AIR_ID;
+use crate::blocks::kinds::leaves::{self, Leaves};
+use crate::blocks::kinds::wood::{Log, LogAxis, WoodKind};
 use crate::blocks::state::NO_STATES;
+use crate::blocks::state::{ORIENTATION, TREE_TYPE};
+use crate::blocks::tree_type::TreeType;
 use crate::falling::FallingWorld;
 use crate::fluids::FluidWorld;
 use crate::inventory::drops::{ItemWorld, LyingItem};
 use crate::items::stack::ItemStack;
 use crate::player::ground::{BlockEditor, Collision, Ground};
 use crate::player::pointing::Sight;
-use crate::render::flat_world::{Cell, DrawnWorld};
+use crate::render::flat_world::{Cell, DrawnWorld, face_of};
 
 use super::block_kinds::collision_of;
 use super::block_world::HIGHEST_LEVEL;
 use super::streaming::MadeWorld;
+
+/// Whether the faces behind a block of the kind `id` stay visible: behind
+/// water and behind leaves.
+fn seen_through(id: &str) -> bool {
+    id == WATER_ID || id == leaves::ID
+}
 
 impl MadeWorld {
     /// Whether the block at a place is water, still or flowing.
@@ -209,7 +219,31 @@ impl DrawnWorld for MadeWorld {
     }
 
     fn see_through(&self, pos: IVec3) -> bool {
-        self.is_water(pos)
+        self.block_id(pos).is_some_and(seen_through)
+    }
+
+    /// Logs and leaves show the texture of their tree type, a state of the
+    /// block; a log shows its rings at its ends and its bark along it.
+    fn face_look(&self, pos: IVec3, normal: IVec3) -> (Option<String>, Option<IVec3>) {
+        let id = self.block_id(pos);
+        let states = self.block_states(pos);
+        let tree = states.get(TREE_TYPE).and_then(TreeType::from_state_value);
+        match (id, tree) {
+            (Some(id), Some(tree)) if id == WoodKind::Log.id() => {
+                let axis = states
+                    .get(ORIENTATION)
+                    .and_then(LogAxis::from_state_value)
+                    .unwrap_or(LogAxis::Y);
+                let log = Log { tree, axis };
+                (Some(log.face_texture(normal).to_owned()), log.grain(normal))
+            }
+            (Some(leaves::ID), Some(tree)) => (Some(Leaves { tree }.texture().to_owned()), None),
+            _ => (self.texture(pos, face_of(normal)), None),
+        }
+    }
+
+    fn look_follows_states(&self, id: &str) -> bool {
+        id == WoodKind::Log.id() || id == leaves::ID
     }
 
     /// Nearest to a player first, so the land around the player is drawn
@@ -234,8 +268,9 @@ impl DrawnWorld for MadeWorld {
         self.chunk_top(chunk)
     }
 
-    /// The made world draws a face by its block's id alone: it keeps the
-    /// default [`DrawnWorld::texture`] and [`DrawnWorld::face_look`].
+    /// The made world draws a face by its block's id alone, apart from logs
+    /// and leaves, whose look follows their tree type
+    /// ([`DrawnWorld::look_follows_states`]).
     fn looks_follow_ids(&self) -> bool {
         true
     }
@@ -249,7 +284,7 @@ impl DrawnWorld for MadeWorld {
             Some(id) => Cell {
                 solid: true,
                 id: Some(id),
-                see_through: id == WATER_ID,
+                see_through: seen_through(id),
                 level: MadeWorld::fluid_level(self, pos),
             },
         }
@@ -264,7 +299,7 @@ impl DrawnWorld for MadeWorld {
                 Some(id) => Cell {
                     solid: true,
                     id: Some(id),
-                    see_through: id == WATER_ID,
+                    see_through: seen_through(id),
                     level,
                 },
             });
@@ -328,6 +363,44 @@ mod tests {
 
     // Issue #491: what the player breaks and places changes the made world,
     // which the save stores (`specification/WORLD.md`, Saves).
+    // specification/BIOMES.md, Tree types: each tree type looks different.
+    // A log and leaves in the made world show the texture of their tree type,
+    // and the logs of a grown tree stand upright; the faces behind leaves
+    // stay visible.
+    #[test]
+    fn logs_and_leaves_show_the_texture_of_their_tree_type() {
+        use crate::blocks::state::BlockStates;
+
+        let mut world = world();
+        let at = world.start_feet().floor().as_ivec3() + IVec3::new(0, 4, 0);
+        for (i, tree) in TreeType::ALL.into_iter().enumerate() {
+            let log = at + IVec3::new(i as i32, 0, 0);
+            let leaf = log + IVec3::Y;
+            let Ok(states) = BlockStates::new().with(TREE_TYPE, tree.state_value()) else {
+                return;
+            };
+            assert!(
+                world
+                    .set_block_with_states(log, WoodKind::Log.id(), &states)
+                    .is_ok()
+            );
+            assert!(
+                world
+                    .set_block_with_states(leaf, leaves::ID, &states)
+                    .is_ok()
+            );
+            let (top, _) = DrawnWorld::face_look(&world, log, IVec3::Y);
+            let (side, along) = DrawnWorld::face_look(&world, log, IVec3::X);
+            assert_eq!(top.as_deref(), Some(Log::top_texture(tree)), "{tree:?}");
+            assert_eq!(side.as_deref(), Some(Log::side_texture(tree)), "{tree:?}");
+            assert_eq!(along, Some(IVec3::Y), "{tree:?}: the bark runs up");
+            let (leaf_look, _) = DrawnWorld::face_look(&world, leaf, IVec3::Y);
+            assert_eq!(leaf_look.as_deref(), Some(Leaves { tree }.texture()));
+            assert!(DrawnWorld::see_through(&world, leaf), "{tree:?} leaves");
+            assert!(world.look_follows_states(leaves::ID));
+        }
+    }
+
     #[test]
     fn breaking_and_placing_change_the_made_world() {
         let mut world = world();
