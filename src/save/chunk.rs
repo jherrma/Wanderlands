@@ -51,7 +51,7 @@ pub const BAND_HEIGHT: i32 = 16;
 /// Bands in one chunk, from the lowest level to the highest.
 pub const BANDS: u8 = ((HIGHEST_LEVEL - LOWEST_LEVEL + 1) / BAND_HEIGHT) as u8;
 /// Places in one band.
-const BAND_PLACES: usize = (CHUNK_WIDTH * CHUNK_WIDTH * BAND_HEIGHT) as usize;
+pub const BAND_PLACES: usize = (CHUNK_WIDTH * CHUNK_WIDTH * BAND_HEIGHT) as usize;
 /// The highest fluid level: water that falls straight down
 /// (`game-mechanics/FLUIDS.md`, Water).
 pub const HIGHEST_FLUID_LEVEL: u8 = 8;
@@ -399,6 +399,59 @@ impl ChunkSave {
                 None => blocks.fluids.remove(&index),
             };
         }
+        Ok(())
+    }
+
+    /// Puts a whole band at once, replacing what it held: its blocks as a
+    /// palette of ids with their states and the palette index of each of
+    /// its [`BAND_PLACES`] places (level by level, row by row, as
+    /// [`LocalPlace`] orders them), and the fluid level of each place that
+    /// holds one, by the same index. Quicker than setting the band place by
+    /// place, and the same afterwards. Refused, leaving the chunk as it was,
+    /// when the band is not part of a chunk or was damaged in the save, an
+    /// index has no palette entry, an id is not valid or a level is above
+    /// the highest.
+    pub fn put_band(
+        &mut self,
+        band: u8,
+        mut palette: Vec<(String, BlockStates)>,
+        indices: Box<[u16]>,
+        fluids: BTreeMap<u16, u8>,
+    ) -> Result<(), ChunkError> {
+        let outside = ChunkError::Outside(LocalPlace::new(0, u16::from(band) * 16, 0));
+        if band >= BANDS || indices.len() != BAND_PLACES {
+            return Err(outside);
+        }
+        if let Some(BandSlot::Damaged) = self.bands.get(&band) {
+            return Err(ChunkError::Damaged(band));
+        }
+        if indices.iter().any(|&i| usize::from(i) >= palette.len())
+            || fluids
+                .keys()
+                .any(|&place| usize::from(place) >= BAND_PLACES)
+        {
+            return Err(outside);
+        }
+        if let Some((id, _)) = palette.iter().find(|(id, _)| !is_valid_id(id)) {
+            return Err(ChunkError::InvalidId(id.clone()));
+        }
+        if let Some(&level) = fluids.values().find(|&&level| level > HIGHEST_FLUID_LEVEL) {
+            return Err(ChunkError::FluidLevel(level));
+        }
+        for (id, states) in &mut palette {
+            // Air has no states.
+            if id == AIR_ID {
+                *states = BlockStates::new();
+            }
+        }
+        self.bands.insert(
+            band,
+            BandSlot::Blocks(Band {
+                palette,
+                indices,
+                fluids,
+            }),
+        );
         Ok(())
     }
 
@@ -1049,6 +1102,62 @@ pub(crate) mod tests {
 
     // Issue #418, acceptance: saving and reading a chunk back gives the same
     // blocks, states included.
+    // Issue #501: a whole band put at once is refused when it is not
+    // valid, and the chunk stays as it was: an index with no palette entry,
+    // an id that breaks the id rules, a level above the highest, a band
+    // beyond the chunk or a band of the wrong size.
+    #[test]
+    fn a_band_that_is_not_valid_is_refused_and_changes_nothing() {
+        let air = || (AIR_ID.to_owned(), BlockStates::new());
+        let stone = || ("wanderlands:stone".to_owned(), BlockStates::new());
+        let indices = |at: u16| {
+            let mut indices = vec![0u16; BAND_PLACES];
+            indices[5] = at;
+            indices.into_boxed_slice()
+        };
+        let mut chunk = ChunkSave::new(IVec2::new(1, 1));
+        assert_eq!(
+            chunk.set_block(LocalPlace::new(5, 0, 0), "wanderlands:dirt"),
+            Ok(())
+        );
+        let before = chunk.clone();
+        let high = BTreeMap::from([(5u16, HIGHEST_FLUID_LEVEL + 1)]);
+        let outside = BTreeMap::from([(BAND_PLACES as u16, 1u8)]);
+        let tries = [
+            (0, vec![air(), stone()], indices(2), BTreeMap::new()),
+            (
+                0,
+                vec![air(), ("Not An Id".to_owned(), BlockStates::new())],
+                indices(1),
+                BTreeMap::new(),
+            ),
+            (0, vec![air(), stone()], indices(1), high),
+            (0, vec![air(), stone()], indices(1), outside),
+            (BANDS, vec![air(), stone()], indices(1), BTreeMap::new()),
+            (
+                0,
+                vec![air()],
+                vec![0u16; 3].into_boxed_slice(),
+                BTreeMap::new(),
+            ),
+        ];
+        for (band, palette, indices, fluids) in tries {
+            assert!(
+                chunk.put_band(band, palette, indices, fluids).is_err(),
+                "band {band} refused"
+            );
+            assert!(chunk == before, "the chunk is as it was");
+        }
+        assert_eq!(
+            chunk.put_band(0, vec![air(), stone()], indices(1), BTreeMap::new()),
+            Ok(())
+        );
+        assert_eq!(
+            chunk.block(LocalPlace::new(5, 0, 0)),
+            Some("wanderlands:stone")
+        );
+    }
+
     #[test]
     fn block_states_read_back_identical() {
         let chunk = IVec2::new(3, -9);

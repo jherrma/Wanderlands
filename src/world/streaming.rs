@@ -38,6 +38,19 @@ use super::block_world::{BlockWorld, HIGHEST_LEVEL, LOWEST_LEVEL, OutsideWorld};
 use super::registry::{AIR, BlockRegistry, RegistryError};
 use super::simulation::DistanceSettings;
 
+/// The stored blocks of one made chunk ([`MadeWorld::chunk_blocks`]).
+pub struct ChunkBlocks<'a> {
+    /// Names the kinds of `stored`.
+    pub registry: &'a BlockRegistry,
+    /// The kind of each place and the states of the places that have any,
+    /// as [`BlockWorld::chunk_blocks`] gives them; `None` when the chunk is
+    /// air only.
+    pub stored: Option<(
+        &'a [super::registry::BlockKind],
+        &'a std::collections::BTreeMap<usize, BlockStates>,
+    )>,
+}
+
 /// The chunks made around the players of one world, and their blocks.
 #[derive(Resource, Debug, Clone)]
 pub struct MadeWorld {
@@ -206,6 +219,23 @@ impl MadeWorld {
     /// level; `None` also for still water that world generation made.
     pub fn fluid_level(&self, pos: IVec3) -> Option<u8> {
         self.levels.get(&pos).copied()
+    }
+
+    /// The blocks of a made chunk as stored, with the registry that names
+    /// their kinds, for copying the whole chunk at once (a save). `None` for
+    /// a chunk that is not made; a made chunk of air only has no stored
+    /// blocks.
+    pub fn chunk_blocks(&self, chunk: IVec2) -> Option<ChunkBlocks<'_>> {
+        self.made.contains(&chunk).then(|| ChunkBlocks {
+            registry: &self.registry,
+            stored: self.blocks.chunk_blocks(chunk),
+        })
+    }
+
+    /// Each place that holds a fluid with a level, with its level, in no
+    /// particular order.
+    pub fn fluid_levels(&self) -> impl Iterator<Item = (IVec3, u8)> + '_ {
+        self.levels.iter().map(|(&pos, &level)| (pos, level))
     }
 
     /// Whether a place lies in a made chunk and inside the world height.

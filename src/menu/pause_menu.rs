@@ -11,14 +11,21 @@
 //!
 //! While the menu is open the world is paused: it stays exactly as it was
 //! when the menu opened and goes on from there when the menu closes.
+//!
+//! Save and Exit copies the world at once and then packs and writes the save
+//! on another thread (issue #501): the game keeps drawing and answering,
+//! the menu shows that the world is being saved and takes no other choice,
+//! and the main menu opens only once the file is completely written. A save
+//! that fails shows the red error text, as before.
 
+use bevy::tasks::{AsyncComputeTaskPool, Task, futures::check_ready};
 use bevy::{picking::hover::Hovered, prelude::*, ui::Pressed, ui_widgets::Activate};
 
 use super::main_menu::{button_colour, menu_button};
 use super::settings_page::SETTINGS_LABEL;
 use super::submenu::{BACK_KEY, submenu_screen};
 use crate::app_state::{AppState, PauseState, playing};
-use crate::save::{Saved, WorldSaver};
+use crate::save::{SaveWorldError, Saved, WorldSaver};
 use crate::storage::DataFolder;
 use crate::text::font::interface_text;
 
@@ -35,9 +42,22 @@ pub const CANNOT_SAVE_TEXT: &str = "The world cannot be saved: the data folder c
 /// The colour of an error text.
 pub const ERROR_RED: Color = Color::srgb(0.9, 0.15, 0.15);
 
+/// The text at the bottom of the menu while the world is being saved.
+pub const SAVING_TEXT: &str = "Saving the world...";
+
 /// The error text at the bottom of the menu.
 #[derive(Component)]
 pub struct CannotSaveText;
+
+/// The text that shows the world is being saved.
+#[derive(Component)]
+pub struct SavingText;
+
+/// A save of the world being packed and written while the game runs on.
+/// When it is done, the world is left for the main menu, or the error text
+/// shows if the save failed.
+#[derive(Resource)]
+pub struct SaveInProgress(pub Task<Result<Saved, SaveWorldError>>);
 
 /// What a button of the in-game menu does when the player activates it.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,10 +127,26 @@ impl Plugin for PauseMenuPlugin {
             .add_systems(OnExit(PauseState::Paused), run_game_time)
             .add_systems(
                 Update,
-                (select_hovered, navigate_with_keys, show_button_state)
+                (
+                    select_hovered,
+                    // While the world is being saved the menu takes no
+                    // other choice, the back key included.
+                    navigate_with_keys.run_if(not(resource_exists::<SaveInProgress>)),
+                    show_button_state,
+                )
                     .chain()
                     .run_if(in_state(PauseScreen::Menu)),
             )
+            .add_systems(
+                Update,
+                (
+                    finish_save.run_if(resource_exists::<SaveInProgress>),
+                    show_saving,
+                )
+                    .chain()
+                    .run_if(in_state(PauseState::Paused)),
+            )
+            .add_systems(OnExit(AppState::InGame), forget_save)
             .add_observer(on_pause_action);
     }
 }
@@ -176,6 +212,100 @@ fn cannot_save_text() -> impl Bundle {
         interface_text(1.0),
         TextColor(ERROR_RED),
     )
+}
+
+/// The text that shows the world is being saved, at the bottom of the menu
+/// where the error text goes.
+fn saving_text() -> impl Bundle {
+    (
+        SavingText,
+        Node {
+            position_type: PositionType::Absolute,
+            bottom: px(24),
+            ..default()
+        },
+        Text::new(SAVING_TEXT),
+        interface_text(1.0),
+    )
+}
+
+/// Shows the saving text exactly while a save is being written.
+fn show_saving(
+    mut commands: Commands,
+    saving: Option<Res<SaveInProgress>>,
+    menus: Query<Entity, With<PauseMenu>>,
+    shown: Query<Entity, With<SavingText>>,
+    errors: Query<Entity, With<CannotSaveText>>,
+) {
+    match (saving.is_some(), shown.is_empty()) {
+        (true, true) => {
+            // A new try is under way: the error of the last one goes, and
+            // the saving text takes its place.
+            for error in &errors {
+                commands.entity(error).despawn();
+            }
+            for menu in &menus {
+                commands.entity(menu).with_child(saving_text());
+            }
+        }
+        (false, false) => {
+            for text in &shown {
+                commands.entity(text).despawn();
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Once the save is written, leaves the world for the main menu; a save
+/// that failed keeps the world open and shows the error text.
+fn finish_save(
+    mut commands: Commands,
+    mut saving: ResMut<SaveInProgress>,
+    mut next_state: ResMut<NextState<AppState>>,
+    menus: Query<Entity, With<PauseMenu>>,
+    shown_errors: Query<(), With<CannotSaveText>>,
+) {
+    let Some(saved) = check_ready(&mut saving.0) else {
+        return;
+    };
+    commands.remove_resource::<SaveInProgress>();
+    match saved {
+        Ok(saved) => left_saved(saved, &mut next_state),
+        Err(error) => show_save_error(&mut commands, &error, &menus, &shown_errors),
+    }
+}
+
+/// A save is never carried over into another world.
+fn forget_save(mut commands: Commands) {
+    commands.remove_resource::<SaveInProgress>();
+}
+
+/// Reports where the save went and leaves the world for the main menu.
+fn left_saved(saved: Saved, next_state: &mut NextState<AppState>) {
+    match saved {
+        Saved::File(file) => info!("the world is saved to {}", file.display()),
+        Saved::NotInBrowserStorageYet => {
+            warn!("the world is not saved: the browser's storage is not written yet")
+        }
+    }
+    next_state.set(AppState::MainMenu);
+}
+
+/// The world stays open and the last good save as it was; the player is
+/// told and can resume or try again.
+fn show_save_error(
+    commands: &mut Commands,
+    error: &SaveWorldError,
+    menus: &Query<Entity, With<PauseMenu>>,
+    shown_errors: &Query<(), With<CannotSaveText>>,
+) {
+    error!("the world is not saved: {error}");
+    if shown_errors.is_empty() {
+        for menu in menus {
+            commands.entity(menu).with_child(cannot_save_text());
+        }
+    }
 }
 
 /// Pointing at a button selects it, so the mouse and the keyboard always
@@ -249,40 +379,36 @@ fn on_pause_action(
     mut next_screen: ResMut<NextState<PauseScreen>>,
     mut next_state: ResMut<NextState<AppState>>,
     mut saver: WorldSaver,
+    saving: Option<Res<SaveInProgress>>,
     menus: Query<Entity, With<PauseMenu>>,
     shown_errors: Query<(), With<CannotSaveText>>,
 ) {
     let Ok(action) = actions.get(activate.entity) else {
         return;
     };
-    // A button of the menu under the settings page cannot be pressed.
-    if screen.is_none_or(|screen| *screen.get() != PauseScreen::Menu) {
+    // A button of the menu under the settings page cannot be pressed, and
+    // while the world is being saved the menu takes no other choice.
+    if saving.is_some() || screen.is_none_or(|screen| *screen.get() != PauseScreen::Menu) {
         return;
     }
     selection.0 = *action;
     match action {
         PauseAction::Resume => next_pause.set(PauseState::Playing),
         PauseAction::Settings => next_screen.set(PauseScreen::Settings),
-        PauseAction::SaveAndExit => match saver.save() {
-            Ok(saved) => {
-                match saved {
-                    Saved::File(file) => info!("the world is saved to {}", file.display()),
-                    Saved::NotInBrowserStorageYet => {
-                        warn!("the world is not saved: the browser's storage is not written yet")
-                    }
+        // The world is copied now, quickly; it is packed and written on
+        // another thread, and the main menu opens once that is done.
+        PauseAction::SaveAndExit => match saver.snapshot() {
+            Ok(job) => match AsyncComputeTaskPool::try_get() {
+                Some(pool) => {
+                    commands.insert_resource(SaveInProgress(pool.spawn(async move { job.write() })))
                 }
-                next_state.set(AppState::MainMenu);
-            }
-            // The world stays open and the last good save as it was; the
-            // player is told and can resume or try again.
-            Err(error) => {
-                error!("the world is not saved: {error}");
-                if shown_errors.is_empty() {
-                    for menu in &menus {
-                        commands.entity(menu).with_child(cannot_save_text());
-                    }
-                }
-            }
+                // Without a pool to write on, the save is written here.
+                None => match job.write() {
+                    Ok(saved) => left_saved(saved, &mut next_state),
+                    Err(error) => show_save_error(&mut commands, &error, &menus, &shown_errors),
+                },
+            },
+            Err(error) => show_save_error(&mut commands, &error, &menus, &shown_errors),
         },
     }
 }
@@ -408,14 +534,44 @@ mod tests {
             .map(|(entity, _)| entity)
     }
 
-    /// Activates a button, as a click does.
-    fn activate(app: &mut App, action: PauseAction) {
+    /// Activates a button, as a click does, without waiting for a save it
+    /// starts.
+    fn press(app: &mut App, action: PauseAction) {
         let entity = button(app, action);
         assert!(entity.is_some(), "the menu shows {action:?}");
         if let Some(entity) = entity {
             app.world_mut().trigger(Activate { entity });
         }
         app.update();
+    }
+
+    /// Whether a save is being written.
+    fn saving(app: &App) -> bool {
+        app.world().contains_resource::<SaveInProgress>()
+    }
+
+    /// Runs frames until the save being written is done, and one more for
+    /// the state it leaves the world in to take effect (the save may also
+    /// have finished in the frame that started it).
+    fn finish_saving(app: &mut App) {
+        // A bound only so that a broken save fails the test instead of
+        // hanging it; a save of a test world is done long before.
+        for _ in 0..1_000_000 {
+            if !saving(app) {
+                break;
+            }
+            std::thread::yield_now();
+            app.update();
+        }
+        assert!(!saving(app), "the save is done");
+        app.update();
+    }
+
+    /// Activates a button, as a click does, and lets a save it starts
+    /// finish.
+    fn activate(app: &mut App, action: PauseAction) {
+        press(app, action);
+        finish_saving(app);
     }
 
     fn state(app: &App) -> AppState {
@@ -592,6 +748,7 @@ mod tests {
             PauseAction::SaveAndExit
         );
         tap(&mut app, KeyCode::Enter);
+        finish_saving(&mut app);
         assert_eq!(state(&app), AppState::MainMenu);
     }
 
@@ -875,6 +1032,102 @@ mod tests {
             std::fs::read(&file).ok(),
             Some(b"last good save".to_vec()),
             "the last good save is as it was"
+        );
+    }
+
+    /// A save that is not done until `release` is set: it stands for a
+    /// world that takes long to write.
+    fn held_save(release: &std::sync::Arc<std::sync::atomic::AtomicBool>) -> SaveInProgress {
+        let release = release.clone();
+        SaveInProgress(AsyncComputeTaskPool::get().spawn(async move {
+            while !release.load(std::sync::atomic::Ordering::SeqCst) {
+                bevy::tasks::futures_lite::future::yield_now().await;
+            }
+            Ok(Saved::NotInBrowserStorageYet)
+        }))
+    }
+
+    // Issue #501: while the world is written the game keeps running its
+    // frames, the menu shows that it is saving and stays open, and the
+    // world is left only once the save is done.
+    #[test]
+    fn the_game_keeps_running_while_the_world_is_written() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let mut app = app_with_the_menu_open();
+        let release = Arc::new(AtomicBool::new(false));
+        app.insert_resource(held_save(&release));
+        for _ in 0..5 {
+            app.update();
+        }
+        assert!(
+            texts(&mut app).contains(&SAVING_TEXT.to_owned()),
+            "the menu says it is saving"
+        );
+        assert_eq!(
+            state(&app),
+            AppState::InGame,
+            "the world stays open while it is written"
+        );
+        assert!(
+            menu_open(&mut app),
+            "the menu stays open while the world is written"
+        );
+
+        release.store(true, Ordering::SeqCst);
+        finish_saving(&mut app);
+        assert_eq!(
+            state(&app),
+            AppState::MainMenu,
+            "the world is left once it is saved"
+        );
+    }
+
+    // Issue #501: while the world is written the menu takes no other
+    // choice: neither Resume nor the back key returns to play.
+    #[test]
+    fn the_menu_takes_no_other_choice_while_the_world_is_written() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let mut app = app_with_the_menu_open();
+        let release = Arc::new(AtomicBool::new(false));
+        app.insert_resource(held_save(&release));
+        app.update();
+        press(&mut app, PauseAction::Resume);
+        tap(&mut app, BACK_KEY);
+        assert!(menu_open(&mut app), "the menu stays open");
+        release.store(true, Ordering::SeqCst);
+        finish_saving(&mut app);
+    }
+
+    // Issue #501: Save and Exit opens the main menu only once the world's
+    // file is completely written: at the first frame of the main menu the
+    // file opens as this world.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn the_main_menu_opens_only_once_the_file_is_written() {
+        let mut app = app_with_the_menu_open();
+        let (id, folder) = id_and_folder(&app);
+        let file = id.and_then(|id| folder.world_file(&id)).unwrap_or_default();
+        let name = app.world().resource::<OpenWorld>().name.clone();
+        press(&mut app, PauseAction::SaveAndExit);
+        for _ in 0..1_000_000 {
+            if state(&app) == AppState::MainMenu {
+                break;
+            }
+            std::thread::yield_now();
+            app.update();
+        }
+        assert_eq!(state(&app), AppState::MainMenu, "the world is left");
+        let opened = std::fs::read(&file)
+            .ok()
+            .and_then(|bytes| crate::save::open_world(std::io::Cursor::new(bytes)).ok());
+        assert_eq!(
+            opened.map(|opened| opened.metadata().settings.name.clone()),
+            Some(name),
+            "the whole file is there when the main menu opens"
         );
     }
 }
