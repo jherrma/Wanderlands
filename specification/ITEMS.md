@@ -22,9 +22,14 @@ This file states what items are for and which items the MVP has. It is part of t
 - When the inventory has room for only part of a stack lying in the world, the player picks up the part that fits, and the rest stays on the ground.
 - Items lying in the world do not join into one stack, even items of the same kind and the same state lying side by side: each dropped item stays an item of its own.
 - Items lying in the world may overlap: they do not push each other apart.
+- An item lying in the world does not rest on the block below: it hovers above it, bobs up and down and spins. This is only how it looks: where the item lies for pickup and collision does not change.
+- The bob is a sine wave with a period of pi seconds. The item's bottom moves between 0.0625 and 0.2625 blocks above the block below, around a hover height of 0.1625 blocks. These are chosen values.
+- The item spins about its upright axis at 1 radian per second. This is a chosen value.
+- Each item starts its bob and its spin at a phase of its own, so items do not move in step.
+- Items lying in one spot are drawn overlapping, inside one another, each at its own place. They are not drawn side by side and not drawn as one.
 - Picking up an item makes a sound. A pickup that does not happen gives no sound and no other sign.
 - A full inventory accepts no new item from any source: not one picked up from the ground, not a caught fish, not wool taken with scissors, not the output of a recipe, and not one that comes in any other way. An item that does not fit stays where it is: in the world, or in the crafting grid (`RECIPES.md`).
-- The player can drop items from the selected hotbar slot, one at a time or the whole stack at once (`CONTROLS.md`). A dropped item falls straight down from where the player stands to the ground below; it is not thrown away from the player. It lies on the ground, and the player can pick it up again.
+- The player can drop items from the selected hotbar slot, one at a time or the whole stack at once (`CONTROLS.md`). A dropped item falls straight down from where the player stands to the ground below; it is not thrown away from the player. It comes to lie above the ground, and the player can pick it up again.
 - When the player dies, they drop all their items where they died (`PLAYER.md`).
 - An item lying in the world that nobody picks up disappears after some time. Its time runs only while the chunk it lies in is loaded, and waits while that chunk is unloaded. The time is data in `game-mechanics/MISC.md` (Items on the ground). Arrows that the archer shot have a time of their own, and are removed at once when their chunk is unloaded (`MOBS.md`, Arrows).
 - Fire and lava destroy an item lying in the world (`FIRE.md`, `FLUIDS.md`).
