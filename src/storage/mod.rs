@@ -103,6 +103,16 @@ impl DataFolder {
             .map(|worlds| world_file_in(&worlds, id))
     }
 
+    /// The ids of the saved worlds: every world file in the folder of
+    /// worlds whose name is an id. Empty when there is no folder of worlds
+    /// or it holds none.
+    pub fn saved_world_ids(&self) -> Result<Vec<WorldId>, StorageError> {
+        match self.worlds_folder() {
+            Some(worlds) => saved_world_ids(&worlds),
+            None => Ok(Vec::new()),
+        }
+    }
+
     /// The id and the file of a world being made, with an id that no
     /// saved world has. Nothing is written yet.
     pub fn new_world(&self) -> Result<NewWorld, StorageError> {

@@ -20,7 +20,7 @@
 //! (`crate::save::ChunkStore`); without it, unloading a chunk forgets its
 //! changes.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::time::Duration;
 
@@ -35,7 +35,8 @@ use crate::save::ChunkStore;
 use crate::worldgen::{SEA_LEVEL, WorldSeed, generate, spawn_column};
 
 use super::block_world::{
-    BlockWorld, CHUNK_AREA, CHUNK_WIDTH, HIGHEST_LEVEL, LOWEST_LEVEL, OutsideWorld, WrongChunkSize,
+    BlockWorld, CHUNK_AREA, CHUNK_PLACES, CHUNK_WIDTH, HIGHEST_LEVEL, LOWEST_LEVEL, OutsideWorld,
+    WrongChunkSize,
 };
 use super::registry::{AIR, BlockKind, BlockRegistry, RegistryError};
 use super::simulation::DistanceSettings;
@@ -79,7 +80,8 @@ pub struct MadeWorld {
     /// The places changed since the fluids last looked, as (x, y, z).
     fluid_touched: BTreeSet<(i32, i32, i32)>,
     /// The items lying in the world, each with its place and count: what
-    /// water swept away dropped. They are not drawn or saved yet.
+    /// water swept away and the blocks the player broke dropped. They are
+    /// not drawn or saved yet.
     items: Vec<(IVec3, String, u32)>,
     /// For each made chunk, a number that changes whenever a block its mesh
     /// shows changes: its own blocks, or a neighbour's beside its edge.
@@ -173,6 +175,74 @@ impl MadeWorld {
         (kind != AIR).then(|| self.registry.id(kind)).flatten()
     }
 
+    /// Hands `each` the full id and the fluid level of every place of the
+    /// box from `min` to `max`, both included, x fastest, then z, then y:
+    /// what [`MadeWorld::block_id`] and [`MadeWorld::fluid_level`] tell of
+    /// it, the level only for a place that holds a block. The blocks are
+    /// read a chunk at a time, so a box of thousands of places looks up
+    /// each chunk it touches once, not once for each place.
+    pub fn read_box<'a>(
+        &'a self,
+        min: IVec3,
+        max: IVec3,
+        mut each: impl FnMut(Option<&'a str>, Option<u8>),
+    ) {
+        if min.x > max.x || min.y > max.y || min.z > max.z {
+            return;
+        }
+        let (first, last) = (BlockWorld::chunk_of(min), BlockWorld::chunk_of(max));
+        // The stored places of each chunk the box touches, row by row; `None`
+        // for a chunk that is not made or never held a block.
+        let chunks: Vec<Option<&[BlockKind]>> = (first.y..=last.y)
+            .flat_map(|z| (first.x..=last.x).map(move |x| IVec2::new(x, z)))
+            .map(|chunk| {
+                self.made
+                    .contains(&chunk)
+                    .then(|| self.blocks.chunk_blocks(chunk))
+                    .flatten()
+                    .map(|(kinds, _)| kinds)
+            })
+            .collect();
+        let across = chunks.len() / (first.y..=last.y).count().max(1);
+        let width = CHUNK_WIDTH as usize;
+        // For each x and each z of the box: the coordinate, the chunk's
+        // place in the row or column of chunks, and the place in the chunk.
+        let split =
+            |coords: std::ops::RangeInclusive<i32>, first: i32| -> Vec<(i32, usize, usize)> {
+                coords
+                    .map(|c| {
+                        let chunk = c.div_euclid(CHUNK_WIDTH).abs_diff(first) as usize;
+                        (c, chunk, c.rem_euclid(CHUNK_WIDTH) as usize)
+                    })
+                    .collect()
+            };
+        let xs = split(min.x..=max.x, first.x);
+        let zs = split(min.z..=max.z, first.y);
+        for y in min.y..=max.y {
+            let level = (LOWEST_LEVEL..=HIGHEST_LEVEL)
+                .contains(&y)
+                .then(|| (y - LOWEST_LEVEL) as usize * CHUNK_AREA);
+            for &(z, chunk_z, in_z) in &zs {
+                for &(x, chunk_x, in_x) in &xs {
+                    let id = level
+                        .and_then(|level| {
+                            let kinds = chunks.get(chunk_z * across + chunk_x).copied()??;
+                            kinds.get(level + in_z * width + in_x).copied()
+                        })
+                        .filter(|&kind| kind != AIR)
+                        .and_then(|kind| self.registry.id(kind));
+                    let fluid = match id {
+                        Some(_) if !self.levels.is_empty() => {
+                            self.levels.get(&IVec3::new(x, y, z)).copied()
+                        }
+                        _ => None,
+                    };
+                    each(id, fluid);
+                }
+            }
+        }
+    }
+
     /// Puts the block with full id `id` at a place of a made chunk. An id
     /// the world does not know yet is added, so a kind that is not present
     /// is kept (`specification/WORLD.md`, Saves).
@@ -234,10 +304,7 @@ impl MadeWorld {
     /// The kind the world gives the block with full id `id`; an id not
     /// known yet is added, as [`MadeWorld::set_block`] adds it.
     pub fn kind_of(&mut self, id: &str) -> Result<BlockKind, SetBlockError> {
-        match self.registry.kind(id) {
-            Some(kind) => Ok(kind),
-            None => self.registry.register(id).map_err(SetBlockError::Kind),
-        }
+        kind_in(&mut self.registry, id)
     }
 
     /// Puts a whole chunk a save held into the made world at once, made or
@@ -485,6 +552,14 @@ impl MadeWorld {
 
     /// Makes one chunk from the seed. Only places inside the chunk are
     /// written, so no chunk changes another.
+    ///
+    /// The blocks are gathered into the chunk's own list of places and put
+    /// into the world as a whole chunk at the end, the way a saved chunk is
+    /// put back: putting each of the chunk's thousands of blocks into the
+    /// world by itself looked its chunk up again for every block, and that
+    /// made making a chunk cost several milliseconds of the frame. World
+    /// generation names no states yet, so every block it makes has none,
+    /// as a placed or loaded block without states has.
     fn make(&mut self, chunk: IVec2) {
         let Some(columns) = BlockWorld::chunk_columns(chunk) else {
             return;
@@ -492,19 +567,49 @@ impl MadeWorld {
         #[cfg(test)]
         CHUNKS_MADE_FROM_SEED.with(|count| count.set(count.get() + 1));
         let registry = &mut self.registry;
-        let blocks = &mut self.blocks;
+        let mut places = vec![AIR; CHUNK_PLACES].into_boxed_slice();
+        // The kind of each id world generation named so far: it names only
+        // a few, each for thousands of places.
+        let mut kinds: Vec<(&'static str, BlockKind)> = Vec::new();
+        // The id and kind of the block before: a column is mostly long runs
+        // of one block, and the same id is mostly the same text in memory.
+        let mut last: Option<(&'static str, BlockKind)> = None;
         let mut top = LOWEST_LEVEL;
         generate(self.seed, &columns, LOWEST_LEVEL, |pos, id| {
             if BlockWorld::chunk_of(pos) != chunk {
                 return;
             }
             top = top.max(pos.y);
-            // World generation names no states yet: each block it makes is
-            // put in with none, the same way a placed or loaded block is.
-            if let Err(error) = put(registry, blocks, pos, id, &NO_STATES) {
+            let Some(index) = BlockWorld::place_index(pos) else {
+                let error = SetBlockError::Outside(OutsideWorld(pos));
                 warn!("chunk {chunk}: block {id} at {pos} is not made: {error}");
+                return;
+            };
+            let kind = match last {
+                Some((known, kind)) if std::ptr::eq(known, id) => kind,
+                _ => match kinds.iter().find(|(known, _)| *known == id) {
+                    Some(&(_, kind)) => kind,
+                    None => match kind_in(registry, id) {
+                        Ok(kind) => {
+                            kinds.push((id, kind));
+                            kind
+                        }
+                        Err(error) => {
+                            warn!("chunk {chunk}: block {id} at {pos} is not made: {error}");
+                            return;
+                        }
+                    },
+                },
+            };
+            last = Some((id, kind));
+            if let Some(place) = places.get_mut(index) {
+                *place = kind;
             }
         });
+        if let Err(error) = self.blocks.put_chunk(chunk, places, BTreeMap::new()) {
+            warn!("chunk {chunk} is not made: a chunk of {} places", error.0);
+            return;
+        }
         self.made.insert(chunk);
         self.tops.insert(chunk, top);
         self.restamp(chunk, None);
@@ -550,13 +655,18 @@ fn put(
     id: &str,
     states: &BlockStates,
 ) -> Result<(), SetBlockError> {
-    let kind = match registry.kind(id) {
-        Some(kind) => kind,
-        None => registry.register(id).map_err(SetBlockError::Kind)?,
-    };
+    let kind = kind_in(registry, id)?;
     blocks
         .set_with_states(pos, kind, states.clone())
         .map_err(SetBlockError::Outside)
+}
+
+/// The kind `registry` gives the block `id`; an id not known yet is added.
+fn kind_in(registry: &mut BlockRegistry, id: &str) -> Result<BlockKind, SetBlockError> {
+    match registry.kind(id) {
+        Some(kind) => Ok(kind),
+        None => registry.register(id).map_err(SetBlockError::Kind),
+    }
 }
 
 /// Why a block could not be put into the made world.
@@ -624,7 +734,7 @@ pub struct MakeBudget {
 }
 
 impl Default for MakeBudget {
-    /// Four chunks or 4 ms: making one chunk takes about 6 ms in the dev
+    /// Four chunks or 4 ms: making one chunk takes about 2 ms in the dev
     /// build and well under that in the release build.
     fn default() -> Self {
         Self {
@@ -920,6 +1030,41 @@ mod tests {
         for (how, world) in &worlds {
             assert!(chunk_blocks(world, target) == reference, "made {how}");
         }
+    }
+
+    // A made chunk holds at each place the last block world generation
+    // names for it, and air where it names none. It is put into the world
+    // as a whole chunk, without one look-up for each of its places, which
+    // made making a chunk cost several milliseconds of a frame.
+    #[test]
+    fn a_made_chunk_holds_what_world_generation_names() {
+        use crate::world::block_world::PLACE_LOOKUPS;
+
+        let chunk = IVec2::new(-3, 4);
+        let columns = BlockWorld::chunk_columns(chunk).unwrap_or_default();
+        let mut named: HashMap<IVec3, &str> = HashMap::new();
+        generate(seed(), &columns, LOWEST_LEVEL, |pos, id| {
+            named.insert(pos, id);
+        });
+        assert!(!named.is_empty(), "world generation names blocks");
+        let mut world = MadeWorld::new(seed());
+        PLACE_LOOKUPS.with(|count| count.set(0));
+        world.make_chunk(chunk);
+        assert_eq!(
+            PLACE_LOOKUPS.with(std::cell::Cell::get),
+            0,
+            "places looked up one by one while making the chunk"
+        );
+        for column in &columns {
+            for y in LOWEST_LEVEL..=HIGHEST_LEVEL {
+                let pos = IVec3::new(column.x, y, column.y);
+                let id = named.get(&pos).copied().filter(|&id| id != AIR_ID);
+                assert_eq!(world.block_id(pos), id, "block at {pos}");
+                assert_eq!(world.block_states(pos), &NO_STATES, "states at {pos}");
+            }
+        }
+        let highest = named.keys().map(|pos| pos.y).max();
+        assert_eq!(Some(world.chunk_top(chunk)), highest, "highest block");
     }
 
     // Acceptance: a chunk made on another thread is the same.

@@ -164,6 +164,9 @@ fn forget_progress(mut progress: ResMut<BreakProgress>) {
 #[derive(Resource, Debug, Clone, Copy, PartialEq)]
 pub struct EnterAt(pub Body);
 
+/// The clear blue of the sky behind the world.
+const DAY_SKY: Color = Color::srgb(0.53, 0.74, 0.96);
+
 fn spawn_player<G: Ground>(mut commands: Commands, shown: Res<G>, enter_at: Option<Res<EnterAt>>) {
     let body = match enter_at {
         Some(at) => {
@@ -175,6 +178,10 @@ fn spawn_player<G: Ground>(mut commands: Commands, shown: Res<G>, enter_at: Opti
     commands.spawn((
         DespawnOnExit(AppState::InGame),
         Camera3d::default(),
+        Camera {
+            clear_color: ClearColorConfig::Custom(DAY_SKY),
+            ..default()
+        },
         body,
         health::PlayerHealth::default(),
         hunger::PlayerHunger::default(),
@@ -1225,6 +1232,10 @@ mod tests {
             self.set(pos, Some(id));
             true
         }
+
+        /// The yard keeps no items; the broken blocks' drops are seen
+        /// through `BlockBroken`.
+        fn drop_item(&mut self, _pos: IVec3, _item: &str, _count: u32) {}
     }
 
     /// The block under the player's feet at the start of `Yard`.

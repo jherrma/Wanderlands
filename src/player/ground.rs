@@ -82,4 +82,7 @@ pub trait BlockEditor: Ground + Resource<Mutability = Mutable> {
     /// world with water, which the block replaces) and part of the world.
     /// Returns whether it was put there.
     fn put_block(&mut self, pos: IVec3, id: &str) -> bool;
+    /// Leaves `count` of the item `item` lying in the world at `pos`: the
+    /// drop of a block the player broke (`specification/ITEMS.md`).
+    fn drop_item(&mut self, pos: IVec3, item: &str, count: u32);
 }
