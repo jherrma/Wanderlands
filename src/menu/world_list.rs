@@ -136,6 +136,11 @@ pub struct WorldList {
     pub problem: Option<String>,
     /// Counts the changes that need the rows to be laid out anew.
     layout: u64,
+    /// The list scrolls the row of the selected button into view at the
+    /// next chance: the keys moved the selection, or a rename or a delete
+    /// put it on another row. Pointing at a row does not, so the mouse
+    /// wheel and the pointer never pull the list two ways.
+    reveal: bool,
 }
 
 impl Default for WorldList {
@@ -146,6 +151,7 @@ impl Default for WorldList {
             selection: WorldListAction::Back,
             problem: None,
             layout: 0,
+            reveal: false,
         }
     }
 }
@@ -322,6 +328,8 @@ impl WorldList {
                 if self.world(id).is_some() {
                     self.selection = WorldListAction::Open(id);
                 }
+                // The new name may sort the world far up or down the list.
+                self.reveal = true;
             }
             Err(problem) => self.problem = Some(problem),
         }
@@ -349,6 +357,7 @@ impl WorldList {
         if let Some(next) = next {
             self.selection = WorldListAction::Open(next.id);
         }
+        self.reveal = true;
         self.problem = result.err();
     }
 }
@@ -700,6 +709,7 @@ fn navigate_with_keys(
     buttons: Query<(Entity, &WorldListAction)>,
     mut next: ResMut<NextState<MenuScreen>>,
 ) {
+    let before = list.selection;
     let renaming = matches!(list.mode, RowMode::Renaming { .. });
     if renaming {
         for input in typed.read() {
@@ -757,6 +767,9 @@ fn navigate_with_keys(
         if keys.just_pressed(KeyCode::ArrowLeft) {
             list.move_selection(0, -1);
         }
+    }
+    if list.selection != before {
+        list.reveal = true;
     }
     let confirm = if renaming {
         keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter])
@@ -833,12 +846,34 @@ fn show_typed_name(list: Res<WorldList>, mut fields: Query<&mut Text, With<NameF
     }
 }
 
+/// Where the list scrolls to, in logical pixels from its top: `scroll`
+/// moved by `turned` pixels of the mouse wheel (positive turns up, towards
+/// the first row), then, if `reveal` names a row, just far enough that the
+/// whole row is in view, and kept between the first row at the top and the
+/// last row at the bottom. A list of `rows` rows that fits its view of
+/// `view` pixels does not scroll.
+fn scroll_offset(scroll: f32, turned: f32, reveal: Option<usize>, rows: usize, view: f32) -> f32 {
+    let content = (rows as f32 * WHEEL_STEP - ROW_GAP).max(0.0);
+    let furthest = (content - view).max(0.0);
+    let mut wanted = scroll - turned;
+    if let Some(row) = reveal {
+        let top = row as f32 * WHEEL_STEP;
+        // Down far enough to show the row's foot, then up far enough to
+        // show its head, which wins in a view lower than a row.
+        wanted = wanted.max(top + ROW_HEIGHT - view).min(top);
+    }
+    if wanted.is_finite() {
+        wanted.clamp(0.0, furthest)
+    } else {
+        0.0
+    }
+}
+
 /// Scrolls the list with the mouse wheel, and keeps the row of the
 /// selected button in view when the keys move the selection.
 fn scroll_list(
     mut wheel: MessageReader<MouseWheel>,
-    list: Res<WorldList>,
-    mut last_row: Local<Option<usize>>,
+    mut list: ResMut<WorldList>,
     mut containers: Query<(&mut ScrollPosition, &ComputedNode), With<WorldRows>>,
 ) {
     let turned: f32 = wheel
@@ -848,28 +883,27 @@ fn scroll_list(
             MouseScrollUnit::Pixel => turn.y,
         })
         .sum();
-    let row = list.selected_row();
-    let moved_to = (row != *last_row).then_some(row).flatten();
-    *last_row = row;
+    let reveal = if list.reveal {
+        list.selected_row()
+    } else {
+        None
+    };
+    let mut laid_out = false;
     for (mut scroll, node) in &mut containers {
-        let height = node.size().y * node.inverse_scale_factor();
-        let content = list.worlds.len() as f32 * (ROW_HEIGHT + ROW_GAP) - ROW_GAP;
-        let furthest = (content - height).max(0.0);
-        let mut wanted = scroll.y - turned;
-        if let Some(row) = moved_to
-            && height > 0.0
-        {
-            let top = row as f32 * (ROW_HEIGHT + ROW_GAP);
-            wanted = wanted.min(top).max(top + ROW_HEIGHT - height);
+        let view = node.size().y * node.inverse_scale_factor();
+        // Before the first layout the list has no height to scroll in.
+        if view <= 0.0 {
+            continue;
         }
-        let wanted = if height > 0.0 {
-            wanted.clamp(0.0, furthest)
-        } else {
-            wanted.max(0.0)
-        };
-        if wanted.is_finite() && scroll.y != wanted {
+        laid_out = true;
+        let wanted = scroll_offset(scroll.y, turned, reveal, list.worlds.len(), view);
+        if scroll.y != wanted {
             scroll.y = wanted;
         }
+    }
+    // A row to reveal waits for the list to be laid out.
+    if list.reveal && laid_out {
+        list.reveal = false;
     }
 }
 
@@ -1054,6 +1088,129 @@ mod tests {
 
     fn quits(app: &App) -> bool {
         !app.world().resource::<Messages<AppExit>>().is_empty()
+    }
+
+    /// One row's height and the gap below it.
+    const STEP: f32 = ROW_HEIGHT + ROW_GAP;
+
+    #[test]
+    fn a_list_that_fits_its_view_does_not_scroll() {
+        assert_eq!(scroll_offset(0.0, -3.0 * STEP, None, 2, 10.0 * STEP), 0.0);
+        assert_eq!(scroll_offset(0.0, 0.0, Some(1), 2, 10.0 * STEP), 0.0);
+        assert_eq!(scroll_offset(0.0, -STEP, None, 0, 10.0 * STEP), 0.0);
+    }
+
+    #[test]
+    fn the_wheel_scrolls_and_stops_at_the_first_and_the_last_row() {
+        let view = 3.0 * STEP;
+        // 10 rows: the last row's foot is at 10 steps less one gap.
+        let furthest = 10.0 * STEP - ROW_GAP - view;
+        assert_eq!(scroll_offset(0.0, -STEP, None, 10, view), STEP);
+        assert_eq!(scroll_offset(STEP, STEP, None, 10, view), 0.0);
+        assert_eq!(scroll_offset(0.0, STEP, None, 10, view), 0.0, "top");
+        assert_eq!(
+            scroll_offset(0.0, -100.0 * STEP, None, 10, view),
+            furthest,
+            "bottom"
+        );
+    }
+
+    #[test]
+    fn a_row_below_the_view_scrolls_up_just_until_its_foot_shows() {
+        let view = 3.0 * STEP;
+        let row = 5;
+        let wanted = row as f32 * STEP + ROW_HEIGHT - view;
+        assert_eq!(scroll_offset(0.0, 0.0, Some(row), 10, view), wanted);
+    }
+
+    #[test]
+    fn a_row_above_the_view_scrolls_down_until_its_head_shows() {
+        let view = 3.0 * STEP;
+        assert_eq!(
+            scroll_offset(6.0 * STEP, 0.0, Some(2), 10, view),
+            2.0 * STEP
+        );
+        assert_eq!(scroll_offset(6.0 * STEP, 0.0, Some(0), 10, view), 0.0);
+    }
+
+    #[test]
+    fn a_row_already_in_view_does_not_move_the_list() {
+        let view = 3.0 * STEP;
+        assert_eq!(scroll_offset(STEP, 0.0, Some(2), 10, view), STEP);
+        assert_eq!(scroll_offset(STEP, 0.0, Some(1), 10, view), STEP);
+    }
+
+    #[test]
+    fn the_last_row_scrolls_into_view_without_going_past_the_end() {
+        let view = 3.0 * STEP;
+        let furthest = 10.0 * STEP - ROW_GAP - view;
+        assert_eq!(scroll_offset(0.0, 0.0, Some(9), 10, view), furthest);
+    }
+
+    /// A list of `count` worlds, without a data folder.
+    fn list_of(count: usize) -> WorldList {
+        let worlds: Vec<ListedWorld> = ["aaaaaaaa", "bbbbbbbb", "cccccccc"]
+            .into_iter()
+            .take(count)
+            .filter_map(WorldId::parse)
+            .map(|id| ListedWorld {
+                id,
+                name: String::new(),
+            })
+            .collect();
+        let selection = worlds
+            .first()
+            .map_or(WorldListAction::Back, |w| WorldListAction::Open(w.id));
+        WorldList {
+            worlds,
+            selection,
+            ..WorldList::default()
+        }
+    }
+
+    #[test]
+    fn the_selection_wraps_round_at_both_ends_of_the_list() {
+        let mut list = list_of(3);
+        let ids: Vec<WorldId> = list.worlds.iter().map(|w| w.id).collect();
+        assert_eq!(ids.len(), 3);
+        list.move_selection(-1, 0);
+        assert_eq!(list.selection, WorldListAction::Back, "up from the top");
+        list.move_selection(1, 0);
+        assert_eq!(
+            list.selection,
+            WorldListAction::Open(ids[0]),
+            "down from Back"
+        );
+        list.move_selection(0, -1);
+        assert_eq!(
+            list.selection,
+            WorldListAction::Delete(ids[0]),
+            "left wraps"
+        );
+        list.move_selection(0, 1);
+        assert_eq!(list.selection, WorldListAction::Open(ids[0]), "right wraps");
+    }
+
+    #[test]
+    fn moving_down_keeps_the_column_and_back_takes_the_first() {
+        let mut list = list_of(2);
+        let ids: Vec<WorldId> = list.worlds.iter().map(|w| w.id).collect();
+        assert_eq!(ids.len(), 2);
+        list.move_selection(0, 2);
+        list.move_selection(1, 0);
+        assert_eq!(list.selection, WorldListAction::Delete(ids[1]));
+        assert_eq!(list.selected_row(), Some(1));
+        list.move_selection(1, 0);
+        assert_eq!(list.selection, WorldListAction::Back);
+        assert_eq!(list.selected_row(), None, "Back is not in the list");
+    }
+
+    #[test]
+    fn an_empty_list_keeps_back_selected() {
+        let mut list = list_of(0);
+        list.move_selection(1, 0);
+        list.move_selection(0, 1);
+        assert_eq!(list.selection, WorldListAction::Back);
     }
 
     #[test]
@@ -1804,6 +1961,79 @@ mod tests {
             assert_eq!(
                 open.map(|o| (o.id, o.name.as_str())),
                 Some((id, "Green Hills"))
+            );
+        }
+
+        #[test]
+        fn enter_opens_the_world_the_keys_moved_to() {
+            let (folder, _guard) = scratch();
+            let first = save_world(&folder, "aaaaaaaa", "First");
+            let second = save_world(&folder, "bbbbbbbb", "Second");
+            let mut app = app_with_folder(&folder);
+            assert!(first.is_some());
+            tap(&mut app, KeyCode::ArrowDown);
+            assert_eq!(second.map(WorldListAction::Open), Some(selection(&app)));
+            tap(&mut app, KeyCode::Enter);
+            app.update();
+            assert_eq!(state(&app), AppState::InGame);
+            let open = app.world().get_resource::<crate::save::OpenWorld>();
+            assert_eq!(open.map(|o| o.id), Some(second));
+        }
+
+        #[test]
+        fn tab_reaches_edit_and_delete_of_every_row_and_then_back() {
+            let (folder, _guard) = scratch();
+            let first = save_world(&folder, "aaaaaaaa", "First");
+            let second = save_world(&folder, "bbbbbbbb", "Second");
+            let mut app = app_with_folder(&folder);
+            let (Some(first), Some(second)) = (first, second) else {
+                return;
+            };
+            let mut visited = vec![selection(&app)];
+            for _ in 0..6 {
+                tap(&mut app, KeyCode::Tab);
+                visited.push(selection(&app));
+            }
+            assert_eq!(
+                visited,
+                vec![
+                    WorldListAction::Open(first),
+                    WorldListAction::Edit(first),
+                    WorldListAction::Delete(first),
+                    WorldListAction::Open(second),
+                    WorldListAction::Edit(second),
+                    WorldListAction::Delete(second),
+                    WorldListAction::Back,
+                ]
+            );
+        }
+
+        #[test]
+        fn moving_with_the_keys_asks_the_list_to_show_the_selected_row() {
+            let (folder, _guard) = scratch();
+            assert!(save_world(&folder, "aaaaaaaa", "First").is_some());
+            assert!(save_world(&folder, "bbbbbbbb", "Second").is_some());
+            let mut app = app_with_folder(&folder);
+            assert!(!app.world().resource::<WorldList>().reveal);
+            tap(&mut app, KeyCode::ArrowDown);
+            // No layout runs in the test, so the request waits for one.
+            assert!(app.world().resource::<WorldList>().reveal);
+        }
+
+        #[test]
+        fn the_list_scrolls_inside_its_panel_and_never_grows_past_it() {
+            let (folder, _guard) = scratch();
+            let mut app = app_with_folder(&folder);
+            let mut lists = app
+                .world_mut()
+                .query_filtered::<(&Node, Has<ScrollPosition>), With<WorldRows>>();
+            let found: Vec<(Overflow, Val, bool)> = lists
+                .iter(app.world())
+                .map(|(node, scrolls)| (node.overflow, node.max_height, scrolls))
+                .collect();
+            assert_eq!(
+                found,
+                vec![(Overflow::scroll_y(), percent(LIST_HEIGHT_PERCENT), true)]
             );
         }
     }
