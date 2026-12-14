@@ -15,7 +15,7 @@ use bevy::{
     prelude::*,
     ui::Pressed,
     ui_widgets::{
-        Activate, Button, Slider, SliderPrecision, SliderRange, SliderStep, SliderThumb,
+        Activate, Button, Slider, SliderDragState, SliderRange, SliderStep, SliderThumb,
         SliderValue, TrackClick, ValueChange,
     },
 };
@@ -106,6 +106,15 @@ fn stop_of(chunks: u32) -> usize {
 /// The last stop of a slider.
 const LAST_STOP: usize = DISTANCE_CHOICES.len() - 1;
 
+/// The last stop the slider of `distance` can be set to: the simulation
+/// distance goes no further than the view distance.
+fn limit_stop(distance: Distance, settings: &Settings) -> usize {
+    match distance {
+        Distance::View => LAST_STOP,
+        Distance::Simulation => stop_of(settings.view_distance),
+    }
+}
+
 /// What a row or a button of the settings page does when the player
 /// activates it.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -188,6 +197,10 @@ struct DistanceValue(Distance);
 struct DistanceFill(Distance);
 #[derive(Component)]
 struct DistanceThumb(Distance);
+/// The part of a slider's track that lies beyond its last stop that can be
+/// set: for the simulation distance, the stops above the view distance.
+#[derive(Component)]
+struct DistanceLimit(Distance);
 
 /// The sizes of the switch and of the slider, in logical pixels.
 const SWITCH_WIDTH: f32 = 64.0;
@@ -338,17 +351,25 @@ fn knob_left(on: bool) -> f32 {
     }
 }
 
-/// How far along its travel the thumb of a slider at `stop` sits, in
-/// percent.
-fn thumb_percent(stop: usize) -> f32 {
-    100.0 * stop as f32 / LAST_STOP.max(1) as f32
+/// How far along its travel the thumb of a slider sits whose value is
+/// `value`, counted in stops, in percent. Between two stops while the
+/// pointer drags the thumb.
+fn thumb_percent(value: f32) -> f32 {
+    (100.0 * value / LAST_STOP.max(1) as f32).clamp(0.0, 100.0)
+}
+
+/// How much of the track lies beyond `limit`, the last stop that can be
+/// set, in percent of the thumb's travel.
+fn beyond_percent(limit: usize) -> f32 {
+    100.0 - thumb_percent(limit as f32)
 }
 
 /// A slider row: the distance's name and value, and under them the slider
 /// with one stop for each choice.
 fn slider_row(distance: Distance, settings: &Settings) -> impl Bundle {
     let chunks = distance.of(settings);
-    let stop = stop_of(chunks);
+    let stop = stop_of(chunks) as f32;
+    let limit = limit_stop(distance, settings);
     (
         row_frame(
             distance.action(),
@@ -383,8 +404,10 @@ fn slider_row(distance: Distance, settings: &Settings) -> impl Bundle {
                 },
                 SliderRange::new(0.0, LAST_STOP as f32),
                 SliderStep(1.0),
-                SliderPrecision(0),
-                SliderValue(stop as f32),
+                // No rounding by the slider itself: while the pointer drags
+                // the thumb, the value lies between two stops and the thumb
+                // follows the pointer. The setting is the nearest stop.
+                SliderValue(stop),
                 Node {
                     height: px(THUMB_SIZE),
                     align_items: AlignItems::Center,
@@ -414,6 +437,18 @@ fn slider_row(distance: Distance, settings: &Settings) -> impl Bundle {
                             ..default()
                         },
                         children![
+                            (
+                                DistanceLimit(distance),
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    right: px(-THUMB_SIZE),
+                                    width: percent(beyond_percent(limit)),
+                                    height: px(TRACK_HEIGHT),
+                                    border_radius: corners(),
+                                    ..default()
+                                },
+                                BackgroundColor(EDGE),
+                            ),
                             (
                                 DistanceFill(distance),
                                 Node {
@@ -614,20 +649,34 @@ fn show_vsync(
     }
 }
 
+/// The parts of a slider that are sized or placed by its value: the filled
+/// part, the thumb and the part beyond its limit.
+type SliderPart = (
+    Option<&'static DistanceFill>,
+    Option<&'static DistanceThumb>,
+    Option<&'static DistanceLimit>,
+    &'static mut Node,
+);
+
 /// Each slider shows its distance: in its value text, in where its thumb
-/// sits and in how much of its track is filled.
+/// sits and in how much of its track is filled. While the pointer drags a
+/// thumb, the thumb and the filled part follow the pointer between the
+/// stops; otherwise they sit at the stop of the setting.
 fn show_distances(
     mut commands: Commands,
     settings: Res<Settings>,
-    sliders: Query<(Entity, &DistanceSlider, &SliderValue)>,
+    sliders: Query<(Entity, &DistanceSlider, &SliderValue, &SliderDragState)>,
     mut values: Query<(&DistanceValue, &mut Text)>,
-    mut fills: Query<(&DistanceFill, &mut Node), Without<DistanceThumb>>,
-    mut thumbs: Query<(&DistanceThumb, &mut Node), Without<DistanceFill>>,
+    mut parts: Query<SliderPart>,
 ) {
-    for (entity, slider, value) in &sliders {
-        let stop = stop_of(slider.0.of(&settings)) as f32;
-        if value.0 != stop {
-            commands.entity(entity).insert(SliderValue(stop));
+    let stop = |distance: Distance| stop_of(distance.of(&settings)) as f32;
+    let mut shown = [stop(Distance::View), stop(Distance::Simulation)];
+    let place = |distance: Distance| usize::from(distance == Distance::Simulation);
+    for (entity, slider, value, drag) in &sliders {
+        if drag.dragging {
+            shown[place(slider.0)] = value.0;
+        } else if value.0 != stop(slider.0) {
+            commands.entity(entity).insert(SliderValue(stop(slider.0)));
         }
     }
     for (value, mut text) in &mut values {
@@ -636,23 +685,36 @@ fn show_distances(
             text.0 = wanted;
         }
     }
-    for (fill, mut node) in &mut fills {
-        let wanted = percent(thumb_percent(stop_of(fill.0.of(&settings))));
-        if node.width != wanted {
-            node.width = wanted;
+    for (fill, thumb, limit, mut node) in &mut parts {
+        if let Some(fill) = fill {
+            let wanted = percent(thumb_percent(shown[place(fill.0)]));
+            if node.width != wanted {
+                node.width = wanted;
+            }
         }
-    }
-    for (thumb, mut node) in &mut thumbs {
-        let wanted = percent(thumb_percent(stop_of(thumb.0.of(&settings))));
-        if node.left != wanted {
-            node.left = wanted;
+        if let Some(thumb) = thumb {
+            let wanted = percent(thumb_percent(shown[place(thumb.0)]));
+            if node.left != wanted {
+                node.left = wanted;
+            }
+        }
+        if let Some(limit) = limit {
+            let wanted = percent(beyond_percent(limit_stop(limit.0, &settings)));
+            if node.width != wanted {
+                node.width = wanted;
+            }
         }
     }
 }
 
-/// A slider that the pointer moved sets its distance to the nearest stop.
+/// A slider that the pointer moved sets its distance to the nearest stop:
+/// a click on the track, and every movement of a drag, so the setting and
+/// its text change while the thumb is dragged. The thumb itself is put
+/// where the pointer is, between the stops, but no further than the last
+/// stop that can be set; it settles on the stop when the drag ends.
 fn on_slider_change(
     change: On<ValueChange<f32>>,
+    mut commands: Commands,
     sliders: Query<&DistanceSlider>,
     mut selection: ResMut<SettingsSelection>,
     mut settings: ResMut<Settings>,
@@ -665,7 +727,10 @@ fn on_slider_change(
         return;
     }
     selection.0 = slider.0.action();
-    let stop = change.value.round().clamp(0.0, LAST_STOP as f32) as usize;
+    let limit = limit_stop(slider.0, &settings) as f32;
+    let value = change.value.clamp(0.0, limit);
+    commands.entity(change.source).insert(SliderValue(value));
+    let stop = value.round() as usize;
     // Only a real change marks the settings as changed.
     let mut changed = *settings;
     set_distance(slider.0, stop, &mut changed, data_folder.as_deref());
@@ -982,6 +1047,231 @@ mod tests {
             DISTANCE_CHOICES[3],
             "a value beyond the last stop is the last stop"
         );
+    }
+
+    /// The settings page with the engine's slider at work, so that pointer
+    /// events on a slider go the way they go in the game: from the thumb
+    /// up to the slider, through the slider's own handling, to the page.
+    /// A test app lays nothing out, so the slider's track counts as one
+    /// pixel long: a drag of a third of a pixel is one stop.
+    fn app_with_sliders_at_work() -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<UiScale>()
+            .init_resource::<bevy::picking::hover::PointerCaptureMap>()
+            .init_state::<AppState>()
+            .insert_resource(no_folder())
+            .add_plugins((
+                bevy::ui_widgets::SliderPlugin,
+                MainMenuPlugin,
+                SettingsPagePlugin,
+            ));
+        // A pointer event goes from a layer up to its parents and then to
+        // its window: the engine reads both of every layer on the way, so
+        // it must know what a window is, though the test app has none.
+        app.world_mut().register_component::<Window>();
+        app.update();
+        activate(&mut app, MenuAction::Settings);
+        app.update();
+        app
+    }
+
+    /// One stop of a slider as a drag distance in a test app.
+    const STOP: f32 = 1.0 / 3.0;
+
+    fn thumb(app: &mut App, distance: Distance) -> Entity {
+        let mut thumbs = app.world_mut().query::<(Entity, &DistanceThumb)>();
+        let found = thumbs
+            .iter(app.world())
+            .find(|(_, thumb)| thumb.0 == distance)
+            .map(|(entity, _)| entity);
+        assert!(found.is_some(), "the {distance:?} slider has a thumb");
+        found.unwrap_or(Entity::PLACEHOLDER)
+    }
+
+    fn mouse() -> bevy::picking::events::Pointer {
+        use bevy::picking::pointer::{Location, PointerId};
+        bevy::picking::events::Pointer::new(
+            PointerId::Mouse,
+            Location {
+                target: bevy::camera::NormalizedRenderTarget::None {
+                    width: 1280,
+                    height: 720,
+                },
+                position: Vec2::ZERO,
+            },
+        )
+    }
+
+    /// Presses the pointer on the thumb of `distance` and starts to drag.
+    fn start_drag(app: &mut App, distance: Distance) -> Entity {
+        use bevy::picking::{backend::HitData, events::PointerDragStart, pointer::PointerButton};
+        let entity = thumb(app, distance);
+        app.world_mut().trigger(PointerDragStart {
+            entity,
+            pointer: mouse(),
+            button: PointerButton::Primary,
+            hit: HitData::new(Entity::PLACEHOLDER, 0.0, None, None),
+        });
+        app.update();
+        entity
+    }
+
+    /// Moves the dragged thumb to `stops` stops right of where the drag
+    /// started (left when negative).
+    fn drag_to(app: &mut App, entity: Entity, stops: f32) {
+        use bevy::picking::{events::PointerDrag, pointer::PointerButton};
+        app.world_mut().trigger(PointerDrag {
+            entity,
+            pointer: mouse(),
+            button: PointerButton::Primary,
+            distance: Vec2::new(stops * STOP, 0.0),
+            delta: Vec2::ZERO,
+        });
+        app.update();
+    }
+
+    /// Lets the dragged thumb go `stops` stops from where the drag started.
+    fn end_drag(app: &mut App, entity: Entity, stops: f32) {
+        use bevy::picking::{events::PointerDragEnd, pointer::PointerButton};
+        app.world_mut().trigger(PointerDragEnd {
+            entity,
+            pointer: mouse(),
+            button: PointerButton::Primary,
+            distance: Vec2::new(stops * STOP, 0.0),
+        });
+        app.update();
+    }
+
+    /// Where the thumb of `distance` sits, in percent of its travel.
+    fn thumb_at(app: &mut App, distance: Distance) -> f32 {
+        let entity = thumb(app, distance);
+        match app.world().get::<Node>(entity).map(|node| node.left) {
+            Some(Val::Percent(percent)) => percent,
+            other => {
+                assert!(other.is_none(), "the thumb is placed in percent: {other:?}");
+                f32::NAN
+            }
+        }
+    }
+
+    #[test]
+    fn dragging_the_view_thumb_with_the_pointer_changes_the_view_distance() {
+        let mut app = app_with_sliders_at_work();
+        let before = app.world().resource::<Settings>().view_distance;
+        let dragged = start_drag(&mut app, Distance::View);
+        drag_to(&mut app, dragged, 1.0);
+        let during = app.world().resource::<Settings>().view_distance;
+        assert!(
+            during > before,
+            "it changes while dragged: {before} to {during}"
+        );
+        end_drag(&mut app, dragged, 2.0);
+        assert_eq!(
+            app.world().resource::<Settings>().view_distance,
+            DISTANCE_CHOICES[stop_of(before) + 2]
+        );
+        let texts = texts(&mut app);
+        let wanted = distance_text(DISTANCE_CHOICES[stop_of(before) + 2]);
+        assert!(texts.contains(&wanted), "the page shows it: {texts:?}");
+    }
+
+    #[test]
+    fn dragging_the_simulation_thumb_with_the_pointer_changes_the_simulation_distance() {
+        // A new player's simulation distance is at the view distance, so
+        // the pointer can only drag it down.
+        let mut app = app_with_sliders_at_work();
+        let before = app.world().resource::<Settings>().simulation_distance;
+        let dragged = start_drag(&mut app, Distance::Simulation);
+        drag_to(&mut app, dragged, -1.0);
+        end_drag(&mut app, dragged, -1.0);
+        let after = app.world().resource::<Settings>().simulation_distance;
+        assert_eq!(after, DISTANCE_CHOICES[stop_of(before) - 1]);
+        assert_eq!(
+            app.world().resource::<Settings>().view_distance,
+            Settings::default().view_distance,
+            "the view distance stays"
+        );
+    }
+
+    #[test]
+    fn a_dragged_thumb_follows_the_pointer_between_the_stops() {
+        // The player sees the thumb move at once, before the pointer is
+        // near enough to the next stop for the setting to change.
+        let mut app = app_with_sliders_at_work();
+        let before = app.world().resource::<Settings>().view_distance;
+        let rest = thumb_at(&mut app, Distance::View);
+        let dragged = start_drag(&mut app, Distance::View);
+        drag_to(&mut app, dragged, 0.25);
+        let moved = thumb_at(&mut app, Distance::View);
+        assert!(moved > rest, "the thumb moved from {rest} to {moved}");
+        assert_eq!(
+            app.world().resource::<Settings>().view_distance,
+            before,
+            "a quarter of the way to the next stop is still this stop"
+        );
+        drag_to(&mut app, dragged, 0.75);
+        assert!(
+            app.world().resource::<Settings>().view_distance > before,
+            "nearer to the next stop, the setting is the next stop"
+        );
+    }
+
+    #[test]
+    fn a_thumb_let_go_between_two_stops_settles_on_the_nearer_one() {
+        let mut app = app_with_sliders_at_work();
+        let rest = thumb_at(&mut app, Distance::View);
+        let dragged = start_drag(&mut app, Distance::View);
+        drag_to(&mut app, dragged, 0.25);
+        end_drag(&mut app, dragged, 0.25);
+        app.update();
+        assert_eq!(thumb_at(&mut app, Distance::View), rest, "back on its stop");
+        let dragged = start_drag(&mut app, Distance::View);
+        end_drag(&mut app, dragged, 0.75);
+        app.update();
+        let settled = thumb_at(&mut app, Distance::View);
+        assert_eq!(
+            settled,
+            thumb_percent(stop_of(Settings::default().view_distance) as f32 + 1.0)
+        );
+    }
+
+    #[test]
+    fn the_simulation_thumb_cannot_be_dragged_past_the_view_distance() {
+        let mut app = app_with_sliders_at_work();
+        let (view, _) = distances(&app);
+        let dragged = start_drag(&mut app, Distance::Simulation);
+        drag_to(&mut app, dragged, 1.5);
+        assert_eq!(
+            thumb_at(&mut app, Distance::Simulation),
+            thumb_percent(stop_of(view) as f32),
+            "the thumb stops where the view distance is"
+        );
+        end_drag(&mut app, dragged, 1.5);
+        assert_eq!(distances(&app), (view, view));
+    }
+
+    #[test]
+    fn the_track_beyond_the_view_distance_is_marked_on_the_simulation_slider() {
+        // The player sees why the simulation slider goes no further.
+        let mut app = app_with_the_page_open(no_folder());
+        let beyond = |app: &mut App, distance: Distance| {
+            let mut limits = app.world_mut().query::<(&DistanceLimit, &Node)>();
+            limits
+                .iter(app.world())
+                .find(|(limit, _)| limit.0 == distance)
+                .map(|(_, node)| node.width)
+        };
+        assert_eq!(beyond(&mut app, Distance::View), Some(percent(0)));
+        let marked = beyond(&mut app, Distance::Simulation);
+        assert!(
+            matches!(marked, Some(Val::Percent(share)) if share > 0.0),
+            "at the default view distance part of the track is beyond it: {marked:?}"
+        );
+        slide(&mut app, Distance::View, LAST_STOP as f32);
+        app.update();
+        assert_eq!(beyond(&mut app, Distance::Simulation), Some(percent(0)));
     }
 
     #[test]
