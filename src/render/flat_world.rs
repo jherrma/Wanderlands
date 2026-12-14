@@ -178,7 +178,7 @@ impl<W: DrawnWorld> Plugin for FlatWorldPlugin<W> {
                 draw_flat_world::<W>
                     .run_if(in_state(self.state))
                     .run_if(resource_exists::<W>)
-                    .run_if(resource_changed::<W>.or_else(chunks_wait::<W>)),
+                    .run_if(world_changed::<W>.or_else(chunks_wait::<W>)),
             );
     }
 }
@@ -374,6 +374,13 @@ fn draw_world_anew<W: DrawnWorld>(mut drawer: Drawer<W>, shown: Option<Res<W>>) 
 /// Whether chunks of the world `W` wait to be drawn in a later frame.
 fn chunks_wait<W: DrawnWorld>(drawn: Res<DrawnChunks<W>>) -> bool {
     drawn.waiting
+}
+
+/// Whether the world `W` was added or changed since the last frame. The
+/// world is optional here: it is removed when the player leaves the game,
+/// while this system is still scheduled, so a missing world is not a change.
+fn world_changed<W: DrawnWorld>(shown: Option<Res<W>>) -> bool {
+    shown.is_some_and(|world| world.is_changed())
 }
 
 /// Draws the chunks of the world `W` that are new or whose stamp changed,
