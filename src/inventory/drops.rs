@@ -1,0 +1,530 @@
+//! Items lying in the world: dropping them from the hotbar, their fall to
+//! the ground, and picking them up again (`specification/ITEMS.md`,
+//! Inventory and stacking; `game-mechanics/MISC.md`, Stacking and inventory,
+//! Picking up).
+//!
+//! Every dropped item is a lying item of its own: items of one kind lying
+//! near each other do not join into one stack, and they may overlap. Q drops
+//! one item from the hotbar slot in hand and Control and Q the whole stack;
+//! the item starts at the player's feet and falls straight down. A broken
+//! block's drop lies where the block was. An item within 0.5 blocks of the
+//! player's body is picked up at once, as much of it as fits into the
+//! inventory; the rest stays on the ground.
+//!
+//! An item the player drops starts right at the player's body, so it would
+//! be picked up again at once. It is therefore picked up only after the
+//! player has once been further from it than the pickup distance.
+//!
+//! The world area keeps the lying items with the world's blocks, so they are
+//! saved and unloaded with their chunk, and implements [`ItemWorld`] for it.
+
+use std::marker::PhantomData;
+
+use bevy::ecs::component::Mutable;
+use bevy::prelude::*;
+
+use crate::app_state::{AppState, playing};
+use crate::falling::{DRAG, GRAVITY, TERMINAL_SPEED};
+use crate::items::stack::ItemStack;
+use crate::player::ground::{Collision, Ground};
+use crate::player::movement::{Body, DUCK_HEIGHT, HEIGHT, WIDTH};
+
+use super::Inventory;
+
+/// The distance from the player's body within which an item is picked up,
+/// in blocks (`game-mechanics/MISC.md`, Picking up).
+pub const PICKUP_DISTANCE: f32 = 0.5;
+
+/// The key that drops from the hotbar slot in hand: one item, or with
+/// Control the whole stack (`specification/CONTROLS.md`).
+pub const DROP_KEY: KeyCode = KeyCode::KeyQ;
+
+/// How far above a block's top an item still counts as lying on it, in
+/// blocks: what is left of rounding.
+const RESTING: f32 = 1.0e-4;
+
+/// One item lying in the world: a stack of its own, never joined with
+/// another lying item.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LyingItem {
+    /// The world's number for this item, given when it was put down; no
+    /// other lying item has it while it lies.
+    pub key: u64,
+    /// The chunk the item belongs to: it is saved and unloaded with it.
+    pub chunk: IVec2,
+    pub stack: ItemStack,
+    /// The centre of the item's bottom, in blocks.
+    pub position: Vec3,
+    /// How fast it moves, in blocks per tick; negative y while falling.
+    pub velocity: Vec3,
+    /// How many ticks it has lain while its chunk was loaded
+    /// (`game-mechanics/MISC.md`, Items on the ground).
+    pub ticks_lying: u32,
+    /// Whether the player can pick it up now. False for an item the player
+    /// just dropped, until the player is once out of the pickup distance.
+    pub can_pick_up: bool,
+}
+
+/// What dropping and picking up need of the world the items lie in. The
+/// world area implements it for the world it shows.
+pub trait ItemWorld: Ground + Resource<Mutability = Mutable> {
+    /// The items lying in the loaded part of the world.
+    fn lying_items(&self) -> &[LyingItem];
+    /// The items lying in the loaded part of the world, to change.
+    fn lying_items_mut(&mut self) -> &mut Vec<LyingItem>;
+    /// Puts `stack` down as a new lying item of its own with its bottom at
+    /// `position`, belonging to the chunk of that place.
+    fn put_item(&mut self, position: Vec3, stack: ItemStack, can_pick_up: bool);
+    /// Whether the place lies in a loaded part of the world.
+    fn holds(&self, pos: IVec3) -> bool;
+}
+
+/// The distance from `point` to the player's box, 0 inside it.
+pub fn distance_to_body(point: Vec3, body: &Body) -> f32 {
+    let half = WIDTH / 2.0;
+    let height = if body.ducking { DUCK_HEIGHT } else { HEIGHT };
+    let low = body.feet - Vec3::new(half, 0.0, half);
+    let high = body.feet + Vec3::new(half, height, half);
+    point.distance(point.clamp(low, high))
+}
+
+/// Picks up every item of `items` that lies within the pickup distance of
+/// `body` and can be picked up, as much of each as fits into `inventory`;
+/// the rest stays on the ground. An item out of reach can be picked up from
+/// then on. Returns how many items were picked up.
+pub fn pick_up(inventory: &mut Inventory, items: &mut Vec<LyingItem>, body: &Body) -> u32 {
+    let mut picked = 0;
+    for item in items.iter_mut() {
+        if distance_to_body(item.position, body) > PICKUP_DISTANCE {
+            item.can_pick_up = true;
+            continue;
+        }
+        if !item.can_pick_up {
+            continue;
+        }
+        let taken = inventory.add(&item.stack);
+        item.stack.count -= taken;
+        picked += taken;
+    }
+    items.retain(|item| item.stack.count > 0);
+    picked
+}
+
+/// Takes one item, or the whole stack, from the hotbar slot in hand and puts
+/// it down at `feet` as a lying item of its own. Returns whether anything
+/// was dropped.
+pub fn drop_from_selected(
+    inventory: &mut Inventory,
+    world: &mut impl ItemWorld,
+    feet: Vec3,
+    whole_stack: bool,
+) -> bool {
+    match inventory.take_selected(whole_stack) {
+        Some(stack) => {
+            world.put_item(feet, stack, false);
+            true
+        }
+        None => false,
+    }
+}
+
+/// The top of what a block's collision fills, if it fills anything.
+fn top_of(collision: Collision, level: i32) -> Option<f32> {
+    match collision {
+        Collision::Passable => None,
+        Collision::Box { height } => Some(level as f32 + height),
+        Collision::Stairs => Some(level as f32 + 1.0),
+    }
+}
+
+/// One tick of an item's fall: straight down, sped up by gravity and slowed
+/// by drag as a falling block is (`game-mechanics/FALLING-BLOCKS.md`, Fall
+/// speed), until it lands on the top of a block. An item in a part of the
+/// world that is not loaded waits.
+pub fn fall(
+    item: &mut LyingItem,
+    collision: impl Fn(IVec3) -> Collision,
+    holds: impl Fn(IVec3) -> bool,
+) {
+    let (x, y, z) = (
+        item.position.x.floor() as i32,
+        item.position.y,
+        item.position.z.floor() as i32,
+    );
+    if !holds(IVec3::new(x, y.floor() as i32, z)) {
+        return;
+    }
+    let speed = ((item.velocity.y - GRAVITY) * DRAG).max(-TERMINAL_SPEED);
+    let below = y + speed;
+    let mut level = y.floor() as i32;
+    while level as f32 + 1.0 > below - RESTING && level >= below.floor() as i32 {
+        if let Some(top) = top_of(collision(IVec3::new(x, level, z)), level)
+            && top <= y + RESTING
+            && top >= below
+        {
+            item.position.y = top;
+            item.velocity.y = 0.0;
+            return;
+        }
+        level -= 1;
+    }
+    item.position.y = below;
+    item.velocity.y = speed;
+}
+
+/// Dropping, falling and pickup of the items lying in the world `W`. The
+/// world area adds it for the world it shows.
+pub struct DroppedItemsPlugin<W>(PhantomData<fn() -> W>);
+
+impl<W> Default for DroppedItemsPlugin<W> {
+    fn default() -> Self {
+        Self(PhantomData)
+    }
+}
+
+impl<W: ItemWorld> Plugin for DroppedItemsPlugin<W> {
+    fn build(&self, app: &mut App) {
+        app.add_systems(
+            Update,
+            drop_with_q::<W>
+                .run_if(playing)
+                .run_if(in_state(AppState::InGame)),
+        )
+        .add_systems(
+            FixedUpdate,
+            tick_items::<W>
+                .run_if(playing)
+                .run_if(in_state(AppState::InGame)),
+        );
+    }
+}
+
+/// Q drops one item from the hotbar slot in hand, Control and Q the whole
+/// stack, during play and on the inventory screen alike.
+fn drop_with_q<W: ItemWorld>(
+    keys: Res<ButtonInput<KeyCode>>,
+    inventory: Option<ResMut<Inventory>>,
+    world: Option<ResMut<W>>,
+    players: Query<&Body>,
+) {
+    if !keys.just_pressed(DROP_KEY) {
+        return;
+    }
+    let (Some(mut inventory), Some(mut world), Some(body)) =
+        (inventory, world, players.iter().next())
+    else {
+        return;
+    };
+    let whole = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
+    // Lying items are not blocks: the world is not marked changed, so its
+    // chunks are not looked at again for drawing.
+    drop_from_selected(
+        &mut inventory,
+        world.bypass_change_detection(),
+        body.feet,
+        whole,
+    );
+}
+
+/// One tick of the lying items: each falls, then each player picks up what
+/// lies within reach.
+fn tick_items<W: ItemWorld>(
+    world: Option<ResMut<W>>,
+    inventory: Option<ResMut<Inventory>>,
+    players: Query<&Body>,
+) {
+    let Some(mut world) = world else {
+        return;
+    };
+    let world = world.bypass_change_detection();
+    let mut items = std::mem::take(world.lying_items_mut());
+    for item in &mut items {
+        fall(item, |pos| world.collision(pos), |pos| world.holds(pos));
+    }
+    if let Some(mut inventory) = inventory {
+        for body in &players {
+            if pick_up(inventory.bypass_change_detection(), &mut items, body) > 0 {
+                inventory.set_changed();
+            }
+        }
+    }
+    *world.lying_items_mut() = items;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::inventory::{STACK_LIMIT, Slot};
+    #[cfg(target_arch = "wasm32")]
+    use wasm_bindgen_test::wasm_bindgen_test as test;
+
+    const DIRT: &str = "wanderlands:dirt";
+    const SAND: &str = "wanderlands:sand";
+    /// The top of the ground of the test world.
+    const GROUND: i32 = 64;
+
+    /// A test world: solid at level 64 and below, everywhere, every place
+    /// loaded.
+    #[derive(Resource, Default)]
+    struct Floor {
+        items: Vec<LyingItem>,
+        next: u64,
+    }
+
+    impl Ground for Floor {
+        fn is_solid(&self, pos: IVec3) -> bool {
+            pos.y <= GROUND
+        }
+
+        fn start_feet(&self) -> Vec3 {
+            Vec3::new(0.5, GROUND as f32 + 1.0, 0.5)
+        }
+    }
+
+    impl ItemWorld for Floor {
+        fn lying_items(&self) -> &[LyingItem] {
+            &self.items
+        }
+
+        fn lying_items_mut(&mut self) -> &mut Vec<LyingItem> {
+            &mut self.items
+        }
+
+        fn put_item(&mut self, position: Vec3, stack: ItemStack, can_pick_up: bool) {
+            self.next += 1;
+            self.items.push(LyingItem {
+                key: self.next,
+                chunk: IVec2::ZERO,
+                stack,
+                position,
+                velocity: Vec3::ZERO,
+                ticks_lying: 0,
+                can_pick_up,
+            });
+        }
+
+        fn holds(&self, _pos: IVec3) -> bool {
+            true
+        }
+    }
+
+    fn lying(stack: ItemStack, position: Vec3) -> LyingItem {
+        LyingItem {
+            key: 1,
+            chunk: IVec2::ZERO,
+            stack,
+            position,
+            velocity: Vec3::ZERO,
+            ticks_lying: 0,
+            can_pick_up: true,
+        }
+    }
+
+    fn standing() -> Body {
+        Body::at(Vec3::new(0.5, GROUND as f32 + 1.0, 0.5), 0.0)
+    }
+
+    /// The ground at the player's feet, `away` blocks along x from the
+    /// side of the player's box.
+    fn beside_body(away: f32) -> Vec3 {
+        standing().feet + Vec3::new(WIDTH / 2.0 + away, 0.0, 0.0)
+    }
+
+    fn holding(id: &str, count: u32) -> Inventory {
+        let mut inventory = Inventory::default();
+        inventory.add(&ItemStack::new(id, count));
+        inventory
+    }
+
+    #[test]
+    fn q_drops_one_item_as_a_lying_item() {
+        let mut inventory = holding(DIRT, 5);
+        let mut world = Floor::default();
+        let feet = standing().feet;
+        assert!(drop_from_selected(&mut inventory, &mut world, feet, false));
+        assert_eq!(world.items.len(), 1);
+        assert_eq!(world.items[0].stack, ItemStack::new(DIRT, 1));
+        assert_eq!(world.items[0].position, feet, "it starts at the feet");
+        assert_eq!(
+            inventory.get(Slot::Hotbar(0)),
+            Some(&ItemStack::new(DIRT, 4))
+        );
+    }
+
+    #[test]
+    fn control_and_q_drop_the_whole_stack_as_one_lying_item() {
+        let mut inventory = holding(DIRT, 5);
+        let mut world = Floor::default();
+        assert!(drop_from_selected(
+            &mut inventory,
+            &mut world,
+            standing().feet,
+            true
+        ));
+        assert_eq!(world.items.len(), 1);
+        assert_eq!(world.items[0].stack, ItemStack::new(DIRT, 5));
+        assert_eq!(inventory.get(Slot::Hotbar(0)), None);
+    }
+
+    #[test]
+    fn q_with_an_empty_slot_in_hand_drops_nothing() {
+        let mut inventory = Inventory::default();
+        let mut world = Floor::default();
+        assert!(!drop_from_selected(
+            &mut inventory,
+            &mut world,
+            standing().feet,
+            false
+        ));
+        assert!(world.items.is_empty());
+    }
+
+    #[test]
+    fn dropped_items_of_one_kind_stay_separate() {
+        // The user's decision: items on the ground do not join into one
+        // stack, even of the same kind and in the same place.
+        let mut inventory = holding(DIRT, 3);
+        let mut world = Floor::default();
+        for _ in 0..3 {
+            drop_from_selected(&mut inventory, &mut world, standing().feet, false);
+        }
+        assert_eq!(world.items.len(), 3, "three lying items");
+        assert!(
+            world
+                .items
+                .iter()
+                .all(|i| i.stack == ItemStack::new(DIRT, 1))
+        );
+        let mut keys: Vec<u64> = world.items.iter().map(|i| i.key).collect();
+        keys.dedup();
+        assert_eq!(keys.len(), 3, "each is an item of its own");
+        // A tick does not join them either.
+        let mut far = standing();
+        far.feet.x += 10.0;
+        pick_up(&mut Inventory::default(), &mut world.items, &far);
+        assert_eq!(world.items.len(), 3);
+    }
+
+    #[test]
+    fn an_item_within_half_a_block_is_picked_up() {
+        // game-mechanics/MISC.md, Picking up: within 0.5 blocks.
+        let mut inventory = Inventory::default();
+        let mut items = vec![lying(ItemStack::new(DIRT, 2), beside_body(0.49))];
+        assert_eq!(pick_up(&mut inventory, &mut items, &standing()), 2);
+        assert!(items.is_empty(), "nothing is left on the ground");
+        assert_eq!(
+            inventory.get(Slot::Hotbar(0)),
+            Some(&ItemStack::new(DIRT, 2))
+        );
+    }
+
+    #[test]
+    fn an_item_further_than_half_a_block_stays() {
+        let mut inventory = Inventory::default();
+        let mut items = vec![lying(ItemStack::new(DIRT, 2), beside_body(0.51))];
+        assert_eq!(pick_up(&mut inventory, &mut items, &standing()), 0);
+        assert_eq!(items.len(), 1);
+        assert_eq!(inventory, Inventory::default());
+    }
+
+    #[test]
+    fn an_item_above_the_head_within_half_a_block_is_picked_up() {
+        let mut items = vec![lying(
+            ItemStack::new(DIRT, 1),
+            standing().feet + Vec3::new(0.0, HEIGHT + 0.4, 0.0),
+        )];
+        assert_eq!(
+            pick_up(&mut Inventory::default(), &mut items, &standing()),
+            1
+        );
+    }
+
+    #[test]
+    fn only_the_part_that_fits_is_picked_up() {
+        // specification/ITEMS.md: the part that fits is picked up and the
+        // rest stays on the ground.
+        let full = || Some(ItemStack::new(SAND, STACK_LIMIT));
+        let mut hotbar: [Option<ItemStack>; 9] = std::array::from_fn(|_| full());
+        hotbar[3] = Some(ItemStack::new(DIRT, 60));
+        let mut inventory = Inventory::from_slots(hotbar, std::array::from_fn(|_| full()), 0);
+        let mut items = vec![lying(ItemStack::new(DIRT, 10), beside_body(0.0))];
+        assert_eq!(pick_up(&mut inventory, &mut items, &standing()), 4);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].stack, ItemStack::new(DIRT, 6), "6 stay");
+        assert_eq!(
+            inventory.get(Slot::Hotbar(3)),
+            Some(&ItemStack::new(DIRT, 64))
+        );
+    }
+
+    #[test]
+    fn a_full_inventory_leaves_the_item_on_the_ground() {
+        let full = || Some(ItemStack::new(SAND, STACK_LIMIT));
+        let mut inventory = Inventory::from_slots(
+            std::array::from_fn(|_| full()),
+            std::array::from_fn(|_| full()),
+            0,
+        );
+        let before = inventory.clone();
+        let item = lying(ItemStack::new(DIRT, 3), beside_body(0.0));
+        let mut items = vec![item.clone()];
+        assert_eq!(pick_up(&mut inventory, &mut items, &standing()), 0);
+        assert_eq!(items, vec![item], "the item stays as it was");
+        assert_eq!(inventory, before);
+    }
+
+    #[test]
+    fn a_dropped_item_is_picked_up_only_after_the_player_left_it() {
+        let mut inventory = holding(DIRT, 1);
+        let mut world = Floor::default();
+        let body = standing();
+        drop_from_selected(&mut inventory, &mut world, body.feet, false);
+        assert_eq!(pick_up(&mut inventory, &mut world.items, &body), 0);
+        assert_eq!(world.items.len(), 1, "not picked up at once");
+        let mut away = body;
+        away.feet.x += 2.0;
+        pick_up(&mut inventory, &mut world.items, &away);
+        assert_eq!(pick_up(&mut inventory, &mut world.items, &body), 1);
+        assert!(world.items.is_empty(), "picked up on coming back");
+    }
+
+    fn floor_collision(pos: IVec3) -> Collision {
+        if pos.y <= GROUND {
+            Collision::FULL
+        } else {
+            Collision::Passable
+        }
+    }
+
+    #[test]
+    fn a_dropped_item_falls_straight_down_to_the_ground() {
+        // specification/ITEMS.md: it falls straight down to the ground below.
+        let start = Vec3::new(3.25, GROUND as f32 + 10.0, -2.75);
+        let mut item = lying(ItemStack::new(DIRT, 1), start);
+        for _ in 0..100 {
+            fall(&mut item, floor_collision, |_| true);
+        }
+        assert_eq!(
+            item.position,
+            Vec3::new(start.x, GROUND as f32 + 1.0, start.z),
+            "on top of the ground, in the same column"
+        );
+        assert_eq!(item.velocity, Vec3::ZERO);
+    }
+
+    #[test]
+    fn an_item_on_the_ground_stays_there() {
+        let at = Vec3::new(0.5, GROUND as f32 + 1.0, 0.5);
+        let mut item = lying(ItemStack::new(DIRT, 1), at);
+        fall(&mut item, floor_collision, |_| true);
+        assert_eq!(item.position, at);
+    }
+
+    #[test]
+    fn an_item_in_a_part_of_the_world_not_loaded_waits() {
+        let at = Vec3::new(0.5, GROUND as f32 + 10.0, 0.5);
+        let mut item = lying(ItemStack::new(DIRT, 1), at);
+        fall(&mut item, floor_collision, |_| false);
+        assert_eq!(item.position, at);
+    }
+}

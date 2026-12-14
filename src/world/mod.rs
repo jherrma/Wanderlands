@@ -21,8 +21,10 @@ use crate::creatures::kinds::PLACEHOLDER_CUBE;
 use crate::falling::FallingPlugin;
 use crate::fluids::FluidsPlugin;
 use crate::hud::block_highlight::BlockHighlightPlugin;
+use crate::inventory::drops::DroppedItemsPlugin;
 use crate::player::{BlockEditingPlugin, GroundPlugin};
 use crate::render::cracks::CracksPlugin;
+use crate::render::dropped::DroppedLooksPlugin;
 use crate::render::example_view::ExampleViewPlugin;
 use crate::render::flat_world::FlatWorldPlugin;
 use example::ExampleWorld;
@@ -38,8 +40,9 @@ const TEST_CREATURE_FROM_START: Vec3 = Vec3::new(0.0, 0.0, -3.0);
 /// areas that read it: its chunks are made from the world's seed and
 /// unloaded around the player, the player stands in it and breaks and
 /// places its blocks, the highlight and the cracks of a break are drawn in
-/// it, its blocks are drawn, its sand falls, its water and lava flow and one
-/// placeholder creature stands on it. Also the example world behind the
+/// it, its blocks are drawn, its sand falls, its water and lava flow, items
+/// lie in it, fall and are picked up, and one placeholder creature stands on
+/// it. Also the example world behind the
 /// main menu, which is only drawn and looked at.
 pub struct WorldPlugin;
 
@@ -56,6 +59,8 @@ impl Plugin for WorldPlugin {
                 BlockEditingPlugin::<MadeWorld>::default(),
                 FallingPlugin::<MadeWorld>::default(),
                 FluidsPlugin::<MadeWorld>::default(),
+                DroppedItemsPlugin::<MadeWorld>::default(),
+                DroppedLooksPlugin::<MadeWorld>::default(),
                 ChunkStreamingPlugin,
             ))
             .add_systems(OnEnter(AppState::InGame), spawn_test_creature);

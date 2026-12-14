@@ -15,6 +15,7 @@ pub mod fire;
 pub mod fluids;
 pub mod hud;
 pub mod ids;
+pub mod inventory;
 pub mod items;
 pub mod menu;
 pub mod modes;

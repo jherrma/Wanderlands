@@ -23,12 +23,49 @@ pub enum PauseState {
     Paused,
 }
 
+/// Which in-game overlay is open over the running world: a screen such as
+/// the inventory that, unlike the pause menu, does not pause the world. It
+/// exists only while the player is in a world, and every world starts with
+/// none open.
+///
+/// [`playing`] does not read this state, so an open overlay never pauses
+/// the world: only [`PauseState::Paused`] does. Escape is not handled by an
+/// overlay: the in-game menu's Escape handler closes whatever overlay is
+/// open and opens the in-game menu in its place.
+#[derive(SubStates, Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[source(AppState = AppState::InGame)]
+pub enum InGameOverlay {
+    #[default]
+    None,
+    /// The inventory screen (`crate::inventory`, `crate::hud`).
+    Inventory,
+}
+
 /// True while the player is in a world and the in-game menu is closed: the
 /// time in which the world moves on and the player's input moves, turns and
 /// acts in it. While the menu is open the world is paused. An app that has
-/// no [`PauseState`] never pauses.
+/// no [`PauseState`] never pauses. An open [`InGameOverlay`] does not pause
+/// the world.
 pub fn playing(app: Option<Res<State<AppState>>>, pause: Option<Res<State<PauseState>>>) -> bool {
     app.is_some_and(|app| *app.get() == AppState::InGame) && !is_paused(pause.as_deref())
+}
+
+/// True during play ([`playing`]) while no in-game overlay is open: the time
+/// in which the player's own input looks around, walks, breaks and places.
+/// While the inventory is open the world keeps running, but the player's
+/// view, walking, breaking and placing wait until it closes. An app that has
+/// no [`InGameOverlay`] never has one open.
+pub fn player_controls(
+    app: Option<Res<State<AppState>>>,
+    pause: Option<Res<State<PauseState>>>,
+    overlay: Option<Res<State<InGameOverlay>>>,
+) -> bool {
+    playing(app, pause) && !overlay_open(overlay.as_deref())
+}
+
+/// True while an in-game overlay such as the inventory is open.
+pub fn overlay_open(overlay: Option<&State<InGameOverlay>>) -> bool {
+    overlay.is_some_and(|overlay| *overlay.get() != InGameOverlay::None)
 }
 
 /// True while the in-game menu is open.
@@ -43,8 +80,101 @@ mod tests {
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
+    use bevy::state::app::StatesPlugin;
+
     #[test]
     fn the_game_starts_on_the_main_menu() {
         assert_eq!(AppState::default(), AppState::MainMenu);
+    }
+
+    /// Whether `playing` holds in `app` now.
+    fn is_playing(app: &mut App) -> bool {
+        app.world_mut()
+            .run_system_cached(playing)
+            .unwrap_or_default()
+    }
+
+    /// A test app in a world, with the pause state and the overlay state.
+    fn app_in_the_world() -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_state::<AppState>()
+            .add_sub_state::<PauseState>()
+            .add_sub_state::<InGameOverlay>();
+        app.update();
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::InGame);
+        app.update();
+        app
+    }
+
+    fn set<S: bevy::state::state::FreelyMutableState>(app: &mut App, state: S) {
+        app.world_mut().resource_mut::<NextState<S>>().set(state);
+        app.update();
+    }
+
+    #[test]
+    fn the_main_menu_is_not_play() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_state::<AppState>()
+            .add_sub_state::<PauseState>();
+        app.update();
+        assert!(!is_playing(&mut app));
+    }
+
+    #[test]
+    fn a_world_with_the_menu_closed_is_play() {
+        let mut app = app_in_the_world();
+        assert!(is_playing(&mut app));
+    }
+
+    #[test]
+    fn the_pause_menu_pauses_the_world() {
+        let mut app = app_in_the_world();
+        set(&mut app, PauseState::Paused);
+        assert!(!is_playing(&mut app));
+        set(&mut app, PauseState::Playing);
+        assert!(is_playing(&mut app));
+    }
+
+    #[test]
+    fn an_open_inventory_does_not_pause_the_world() {
+        // The user's decision: the world keeps running while the inventory
+        // is open; only the pause menu pauses it.
+        let mut app = app_in_the_world();
+        set(&mut app, InGameOverlay::Inventory);
+        assert!(is_playing(&mut app));
+        assert_eq!(
+            *app.world().resource::<State<PauseState>>().get(),
+            PauseState::Playing
+        );
+    }
+
+    #[test]
+    fn an_open_inventory_freezes_the_players_own_controls() {
+        // The world runs on, but the player's view, walking, breaking and
+        // placing wait while the inventory is open.
+        let mut app = app_in_the_world();
+        let controls = |app: &mut App| {
+            app.world_mut()
+                .run_system_cached(player_controls)
+                .unwrap_or_default()
+        };
+        assert!(controls(&mut app));
+        set(&mut app, InGameOverlay::Inventory);
+        assert!(!controls(&mut app));
+        set(&mut app, InGameOverlay::None);
+        assert!(controls(&mut app));
+    }
+
+    #[test]
+    fn every_world_starts_with_no_overlay_open() {
+        let app = app_in_the_world();
+        assert_eq!(
+            *app.world().resource::<State<InGameOverlay>>().get(),
+            InGameOverlay::None
+        );
     }
 }

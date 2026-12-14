@@ -34,7 +34,7 @@ This file states the controls of the player and the block highlight, as goals. T
 - Q drops one item from the selected hotbar slot (`ITEMS.md`); each press drops one more. Control and Q together drop the whole stack in that slot. The items fall straight down from the player to the ground.
 - Q works on every screen: while playing, on the inventory screen and on every other screen. On each of them it drops from the selected hotbar slot (`ITEMS.md`, The inventory screen).
 - On the inventory screen and every other screen with slots, the mouse takes items onto the pointer and places them in slots: the left mouse button takes or puts a whole stack, the right mouse button takes half a stack or puts one item, and placing on a slot that holds another item swaps the two (`ITEMS.md`, The inventory screen). A right click outside the screen's panels drops the whole stack on the pointer into the world (`ITEMS.md`, The inventory screen).
-- Escape opens the in-game menu (the pause menu), with Resume, Save, Save and quit, and Settings (`MENUS.md`). Save and quit returns to the main menu.
+- Escape opens the in-game menu (the pause menu), with Resume, Save, Save and Quit, and Settings (`MENUS.md`). Save and Quit returns to the main menu.
 - F3 shows and hides the debug overlay during play (see Debug overlay).
 
 ## Controller

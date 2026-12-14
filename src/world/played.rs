@@ -12,6 +12,8 @@ use crate::blocks::kinds::air::AIR_ID;
 use crate::blocks::state::NO_STATES;
 use crate::falling::FallingWorld;
 use crate::fluids::FluidWorld;
+use crate::inventory::drops::{ItemWorld, LyingItem};
+use crate::items::stack::ItemStack;
 use crate::player::ground::{BlockEditor, Collision, Ground};
 use crate::player::pointing::Sight;
 use crate::render::flat_world::{Cell, DrawnWorld};
@@ -93,6 +95,25 @@ impl BlockEditor for MadeWorld {
 
     fn drop_item(&mut self, pos: IVec3, item: &str, count: u32) {
         MadeWorld::drop_item(self, pos, item, count);
+    }
+}
+
+/// Items lie, fall and are picked up in the made world.
+impl ItemWorld for MadeWorld {
+    fn lying_items(&self) -> &[LyingItem] {
+        self.items()
+    }
+
+    fn lying_items_mut(&mut self) -> &mut Vec<LyingItem> {
+        self.items_mut()
+    }
+
+    fn put_item(&mut self, position: Vec3, stack: ItemStack, can_pick_up: bool) {
+        MadeWorld::put_item(self, position, stack, can_pick_up);
+    }
+
+    fn holds(&self, pos: IVec3) -> bool {
+        MadeWorld::holds(self, pos)
     }
 }
 

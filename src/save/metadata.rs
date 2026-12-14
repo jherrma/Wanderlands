@@ -12,6 +12,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::day_night::DAY_LENGTH_TICKS;
 use crate::difficulty::Difficulty;
+use crate::ids::is_valid_id;
+use crate::inventory::Inventory;
+use crate::items::stack::ItemStack;
 use crate::modes::GameMode;
 use crate::worldgen::WorldSeed;
 
@@ -45,6 +48,9 @@ pub struct WorldSettings {
     /// Where the player stood; `None` for a save made with no player in the
     /// world, or by a game that did not record it.
     pub player: Option<PlayerPlace>,
+    /// What the player's inventory held; `None` for a save made by a game
+    /// that did not record it, which opens with an empty inventory.
+    pub inventory: Option<Inventory>,
 }
 
 /// What the metadata entry of a save holds.
@@ -129,6 +135,57 @@ impl PlayerJson {
     }
 }
 
+/// The JSON form of one inventory slot's stack.
+#[derive(Serialize, Deserialize)]
+struct StackJson {
+    id: String,
+    count: u32,
+}
+
+/// The JSON form of [`Inventory`]: the hotbar slots from key 1 to key 9, the
+/// grid slots row by row, `null` for an empty slot, and the hotbar slot in
+/// hand.
+#[derive(Serialize, Deserialize)]
+struct InventoryJson {
+    selected: usize,
+    hotbar: Vec<Option<StackJson>>,
+    grid: Vec<Option<StackJson>>,
+}
+
+impl InventoryJson {
+    fn of(inventory: &Inventory) -> Self {
+        let json = |slot: &Option<ItemStack>| {
+            slot.as_ref().map(|stack| StackJson {
+                id: stack.id.clone(),
+                count: stack.count,
+            })
+        };
+        Self {
+            selected: inventory.selected(),
+            hotbar: inventory.hotbar().iter().map(json).collect(),
+            grid: inventory.grid().iter().map(json).collect(),
+        }
+    }
+
+    /// The inventory. A damaged slot never stops the world from opening: a
+    /// slot whose id breaks the id rules, and a slot beyond the inventory's,
+    /// is left out, and the inventory's own rules fix the counts and the
+    /// slot in hand ([`Inventory::from_slots`]). An id that is valid but not
+    /// present is kept (`AGENTS.md`, Block and item ids).
+    fn inventory(self) -> Inventory {
+        fn slots<const N: usize>(json: Vec<Option<StackJson>>) -> [Option<ItemStack>; N] {
+            let mut slots: [Option<ItemStack>; N] = std::array::from_fn(|_| None);
+            for (slot, json) in slots.iter_mut().zip(json) {
+                *slot = json
+                    .filter(|json| is_valid_id(&json.id))
+                    .map(|json| ItemStack::new(&json.id, json.count));
+            }
+            slots
+        }
+        Inventory::from_slots(slots(self.hotbar), slots(self.grid), self.selected)
+    }
+}
+
 /// The JSON form. Fields a later format adds are ignored when read.
 #[derive(Serialize, Deserialize)]
 struct MetadataJson {
@@ -143,6 +200,9 @@ struct MetadataJson {
     /// Missing in a save made with no player in the world.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     player: Option<PlayerJson>,
+    /// Missing in a save made before the inventory was saved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    inventory: Option<InventoryJson>,
 }
 
 impl Metadata {
@@ -173,6 +233,7 @@ impl Metadata {
             },
             player_chunk: [s.player_chunk.x, s.player_chunk.y],
             player: s.player.as_ref().map(PlayerJson::of),
+            inventory: s.inventory.as_ref().map(InventoryJson::of),
         };
         // A place that would not read back is refused, as on reading.
         if let Some(player) = &json.player {
@@ -215,6 +276,7 @@ impl Metadata {
                 },
                 player_chunk: IVec2::new(json.player_chunk[0], json.player_chunk[1]),
                 player,
+                inventory: json.inventory.map(InventoryJson::inventory),
             },
         })
     }
@@ -242,6 +304,7 @@ mod tests {
                     yaw: 1.3,
                     pitch: -0.5,
                 }),
+                inventory: None,
             },
             last_saved_with: Version::new(0, 1, 0),
             save_format: Version::new(1, 0, 0),
@@ -336,6 +399,89 @@ mod tests {
         let text = String::from_utf8(json.clone()).unwrap_or_default();
         assert!(!text.contains("\"player\""), "{text}");
         assert_eq!(Metadata::from_json(&json), Ok(without));
+    }
+
+    /// An inventory with items in the hotbar and the grid, an unknown kind
+    /// among them, and a slot other than the first in hand.
+    fn some_inventory() -> Inventory {
+        use crate::inventory::{GRID_SLOTS, HOTBAR_SLOTS};
+        let mut hotbar: [Option<ItemStack>; HOTBAR_SLOTS] = Default::default();
+        let mut grid: [Option<ItemStack>; GRID_SLOTS] = Default::default();
+        hotbar[0] = Some(ItemStack::new("wanderlands:dirt", 64));
+        hotbar[8] = Some(ItemStack::new("gone_pack:gem", 3));
+        grid[26] = Some(ItemStack::new("wanderlands:sand", 1));
+        Inventory::from_slots(hotbar, grid, 5)
+    }
+
+    // Not stated by the user, but kept: the inventory is saved with the
+    // world, or the player's items would be lost on reload. A kind that is
+    // not present is kept (AGENTS.md, Block and item ids).
+    #[test]
+    fn the_inventory_reads_back_identical() {
+        let mut metadata = metadata();
+        metadata.settings.inventory = Some(some_inventory());
+        let json = metadata.to_json().unwrap_or_default();
+        assert_eq!(
+            Metadata::from_json(&json).map(|m| m.settings.inventory),
+            Ok(Some(some_inventory()))
+        );
+    }
+
+    // A save made before the inventory was saved has no "inventory" field;
+    // it still opens, with no inventory recorded. This is such a save's
+    // metadata, as the game wrote it before.
+    #[test]
+    fn a_save_from_before_the_inventory_opens_without_one() {
+        let old = r#"{
+          "last_saved_with": "0.1.0",
+          "save_format": "2.0.0",
+          "name": "Old world",
+          "seed": 12345,
+          "time_of_day": 600,
+          "difficulty": "easy",
+          "game_mode": "survival",
+          "player_chunk": [0, -1],
+          "player": { "feet": [8.5, 70.0, -7.5], "yaw": 0.0, "pitch": 0.0 }
+        }"#;
+        let read = Metadata::from_json(old.as_bytes());
+        assert!(read.is_ok(), "{read:?}");
+        assert_eq!(read.ok().map(|m| m.settings.inventory), Some(None));
+    }
+
+    // Damaged slots never stop a world from opening: a slot with an id that
+    // breaks the id rules is left empty, a count beyond the limit is cut to
+    // it, extra slots are left out and missing ones are empty.
+    #[test]
+    fn damaged_inventory_slots_are_left_out_not_a_failure() {
+        let mut metadata = metadata();
+        metadata.settings.inventory = Some(Inventory::default());
+        let mut json: serde_json::Value =
+            serde_json::from_slice(&metadata.to_json().unwrap_or_default()).unwrap_or_default();
+        json["inventory"] = serde_json::json!({
+            "selected": 99,
+            "hotbar": [
+                {"id": "Not An Id", "count": 5},
+                {"id": "wanderlands:dirt", "count": 1000},
+                null, null, null, null, null, null, null,
+                {"id": "wanderlands:dirt", "count": 1}
+            ],
+            "grid": [{"id": "wanderlands:sand", "count": 0}]
+        });
+        let read = Metadata::from_json(json.to_string().as_bytes()).map(|m| m.settings.inventory);
+        assert!(
+            matches!(read, Ok(Some(_))),
+            "it reads, with an inventory: {read:?}"
+        );
+        let read = read.ok().flatten().unwrap_or_default();
+        use crate::inventory::Slot;
+        assert_eq!(read.get(Slot::Hotbar(0)), None, "the bad id is left out");
+        assert_eq!(
+            read.get(Slot::Hotbar(1)),
+            Some(&ItemStack::new("wanderlands:dirt", 64))
+        );
+        assert_eq!(read.get(Slot::Grid(0)), None, "no stack of 0 items");
+        assert_eq!(read.selected(), 0);
+        assert_eq!(read.hotbar().iter().flatten().count(), 1, "no tenth slot");
     }
 
     // A place that would not read back is refused when saving.

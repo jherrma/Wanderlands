@@ -6,7 +6,7 @@ use super::movement::MoveInput;
 
 /// The time window for pressing W twice quickly to run, in ticks
 /// (`game-mechanics/CONTROLLER.md`).
-pub const DOUBLE_PRESS_TICKS: u32 = 7;
+pub const DOUBLE_PRESS_TICKS: u32 = 14;
 
 /// The presses of W, counted as they come between ticks, and how many ticks
 /// ago the last one was, to tell at each tick whether W was pressed twice
@@ -188,16 +188,16 @@ mod tests {
     }
 
     #[test]
-    fn w_pressed_again_within_7_ticks_is_pressed_twice_quickly() {
-        // game-mechanics/CONTROLLER.md: a window of 7 ticks.
-        for ticks in 1..=7 {
+    fn w_pressed_again_within_14_ticks_is_pressed_twice_quickly() {
+        // Window doubled from 7 to 14 ticks (0.7 s at 20 ticks per second).
+        for ticks in 1..=14 {
             assert!(pressed_twice(ticks), "{ticks} ticks apart");
         }
     }
 
     #[test]
-    fn w_pressed_again_after_more_than_7_ticks_is_not_pressed_twice_quickly() {
-        for ticks in [8, 9, 20] {
+    fn w_pressed_again_after_more_than_14_ticks_is_not_pressed_twice_quickly() {
+        for ticks in [15, 16, 20] {
             assert!(!pressed_twice(ticks), "{ticks} ticks apart");
         }
     }

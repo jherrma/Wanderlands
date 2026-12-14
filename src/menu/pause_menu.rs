@@ -3,16 +3,20 @@
 //!
 //! A first step towards it (issue #32): it offers **Resume**, which closes
 //! it and returns to play, **Settings**, which opens the settings page
-//! (issue #497), and **Save and Exit**, which saves the world, leaves it and
+//! (issue #497), and **Save and Quit**, which saves the world, leaves it and
 //! returns to the main menu. When the save fails, the
 //! world stays open, the red error text shows at the bottom of the menu, and
 //! the player can resume or try again. Escape also closes the menu, as it
 //! closes every submenu.
 //!
+//! Escape opens the menu also while an in-game overlay such as the inventory
+//! is open: the overlay closes and the menu opens in its place. An overlay
+//! itself does not pause the world ([`InGameOverlay`]).
+//!
 //! While the menu is open the world is paused: it stays exactly as it was
 //! when the menu opened and goes on from there when the menu closes.
 //!
-//! Save and Exit copies the world at once and then packs and writes the save
+//! Save and Quit copies the world at once and then packs and writes the save
 //! on another thread (issue #501): the game keeps drawing and answering,
 //! the menu shows that the world is being saved and takes no other choice,
 //! and the main menu opens only once the file is completely written. A save
@@ -24,7 +28,7 @@ use bevy::{picking::hover::Hovered, prelude::*, ui::Pressed, ui_widgets::Activat
 use super::main_menu::{button_colour, menu_button};
 use super::settings_page::SETTINGS_LABEL;
 use super::submenu::{BACK_KEY, submenu_screen};
-use crate::app_state::{AppState, PauseState, playing};
+use crate::app_state::{AppState, InGameOverlay, PauseState, playing};
 use crate::save::{SaveWorldError, Saved, WorldSaver};
 use crate::storage::DataFolder;
 use crate::text::font::interface_text;
@@ -33,7 +37,7 @@ use crate::text::font::interface_text;
 pub const RESUME_LABEL: &str = "Resume";
 /// The label of the button that saves the world and leaves it for the main
 /// menu.
-pub const SAVE_AND_EXIT_LABEL: &str = "Save and Exit";
+pub const SAVE_AND_QUIT_LABEL: &str = "Save and Quit";
 
 /// The red error text at the bottom of the menu when the data folder cannot
 /// be written or a save failed (`specification/MENUS.md`, The in-game menu;
@@ -64,14 +68,14 @@ pub struct SaveInProgress(pub Task<Result<Saved, SaveWorldError>>);
 pub enum PauseAction {
     Resume,
     Settings,
-    SaveAndExit,
+    SaveAndQuit,
 }
 
 /// The buttons, in the order the selection moves through them.
 const PAUSE_BUTTONS: [PauseAction; 3] = [
     PauseAction::Resume,
     PauseAction::Settings,
-    PauseAction::SaveAndExit,
+    PauseAction::SaveAndQuit,
 ];
 
 /// Which screen of the in-game menu is open: the menu itself, or the
@@ -117,6 +121,7 @@ impl Plugin for PauseMenuPlugin {
     fn build(&self, app: &mut App) {
         app.add_sub_state::<PauseState>()
             .add_sub_state::<PauseScreen>()
+            .add_sub_state::<InGameOverlay>()
             .init_resource::<PauseSelection>()
             .add_systems(Update, open_on_escape.run_if(playing))
             .add_systems(
@@ -151,9 +156,17 @@ impl Plugin for PauseMenuPlugin {
     }
 }
 
-/// Escape during play opens the in-game menu (`specification/CONTROLS.md`).
-fn open_on_escape(keys: Res<ButtonInput<KeyCode>>, mut next: ResMut<NextState<PauseState>>) {
+/// Escape during play opens the in-game menu (`specification/CONTROLS.md`),
+/// whatever in-game overlay is open: the overlay closes and the menu opens
+/// in its place. This is the one Escape handler during play; an overlay
+/// such as the inventory leaves Escape to it.
+fn open_on_escape(
+    keys: Res<ButtonInput<KeyCode>>,
+    mut next: ResMut<NextState<PauseState>>,
+    mut overlay: ResMut<NextState<InGameOverlay>>,
+) {
     if keys.just_pressed(KeyCode::Escape) {
+        overlay.set(InGameOverlay::None);
         next.set(PauseState::Paused);
     }
 }
@@ -189,7 +202,7 @@ fn spawn_pause_menu(
         children![
             menu_button(PauseAction::Resume, RESUME_LABEL),
             menu_button(PauseAction::Settings, SETTINGS_LABEL),
-            menu_button(PauseAction::SaveAndExit, SAVE_AND_EXIT_LABEL),
+            menu_button(PauseAction::SaveAndQuit, SAVE_AND_QUIT_LABEL),
         ],
     ));
     let menu = menu.id();
@@ -397,7 +410,7 @@ fn on_pause_action(
         PauseAction::Settings => next_screen.set(PauseScreen::Settings),
         // The world is copied now, quickly; it is packed and written on
         // another thread, and the main menu opens once that is done.
-        PauseAction::SaveAndExit => match saver.snapshot() {
+        PauseAction::SaveAndQuit => match saver.snapshot() {
             Ok(job) => match AsyncComputeTaskPool::try_get() {
                 Some(pool) => {
                     commands.insert_resource(SaveInProgress(pool.spawn(async move { job.write() })))
@@ -619,14 +632,15 @@ mod tests {
     }
 
     #[test]
-    fn the_menu_offers_resume_settings_and_save_and_exit_in_that_order() {
+    fn the_menu_offers_resume_settings_and_save_and_quit_in_that_order() {
         // The operator's scope for this first step of issue #32: Resume
         // (the spec's name, `specification/MENUS.md`) and Exit only; issue
-        // #410 renames Exit to "Save and Exit", because it now saves.
+        // #410 renames Exit to "Save and Exit", because it now saves; the
+        // user later renamed it to "Save and Quit".
         // Issue #497 adds Settings (`specification/MENUS.md`, The in-game
         // menu), before the button that leaves the world.
         let mut app = app_with_the_menu_open();
-        assert_eq!(texts(&mut app), vec!["Resume", "Settings", "Save and Exit"]);
+        assert_eq!(texts(&mut app), vec!["Resume", "Settings", "Save and Quit"]);
     }
 
     #[test]
@@ -676,6 +690,43 @@ mod tests {
         assert_eq!(state(&app), AppState::InGame);
     }
 
+    fn overlay(app: &App) -> Option<InGameOverlay> {
+        app.world()
+            .get_resource::<State<InGameOverlay>>()
+            .map(|overlay| *overlay.get())
+    }
+
+    /// A test app in a world with the inventory open.
+    fn app_with_the_inventory_open() -> App {
+        let mut app = app_in_the_world();
+        app.world_mut()
+            .resource_mut::<NextState<InGameOverlay>>()
+            .set(InGameOverlay::Inventory);
+        app.update();
+        app
+    }
+
+    #[test]
+    fn the_world_keeps_running_while_the_inventory_is_open() {
+        // The user's decision: only the pause menu pauses the world.
+        let mut app = app_with_the_inventory_open();
+        assert_eq!(overlay(&app), Some(InGameOverlay::Inventory));
+        assert!(!menu_open(&mut app));
+        assert!(!app.world().resource::<Time<Virtual>>().is_paused());
+        assert!(ticks_during(&mut app, 10) > 0, "the tick runs");
+    }
+
+    #[test]
+    fn escape_with_the_inventory_open_closes_it_and_opens_the_menu() {
+        // The user's decision: Escape opens the pause menu whatever in-game
+        // menu is open, and closes that menu.
+        let mut app = app_with_the_inventory_open();
+        tap(&mut app, KeyCode::Escape);
+        assert!(menu_open(&mut app));
+        assert_eq!(overlay(&app), Some(InGameOverlay::None));
+        assert_eq!(ticks_during(&mut app, 10), 0, "the world is paused");
+    }
+
     #[test]
     fn escape_closes_the_menu_and_returns_to_play() {
         let mut app = app_with_the_menu_open();
@@ -693,9 +744,9 @@ mod tests {
     }
 
     #[test]
-    fn a_successful_save_and_exit_leaves_the_world_for_the_main_menu() {
+    fn a_successful_save_and_quit_leaves_the_world_for_the_main_menu() {
         let mut app = app_with_the_menu_open();
-        activate(&mut app, PauseAction::SaveAndExit);
+        activate(&mut app, PauseAction::SaveAndQuit);
         assert_eq!(state(&app), AppState::MainMenu);
         assert!(!menu_open(&mut app), "the in-game menu is gone");
     }
@@ -725,11 +776,11 @@ mod tests {
     }
 
     #[test]
-    fn game_time_runs_again_after_save_and_exit() {
+    fn game_time_runs_again_after_save_and_quit() {
         // The main menu's example world moves with game time
         // (`specification/MENUS.md`, The main menu).
         let mut app = app_with_the_menu_open();
-        activate(&mut app, PauseAction::SaveAndExit);
+        activate(&mut app, PauseAction::SaveAndQuit);
         assert_eq!(state(&app), AppState::MainMenu);
         assert!(
             !app.world().resource::<Time<Virtual>>().is_paused(),
@@ -739,13 +790,13 @@ mod tests {
     }
 
     #[test]
-    fn the_keyboard_alone_can_save_and_exit() {
+    fn the_keyboard_alone_can_save_and_quit() {
         let mut app = app_with_the_menu_open();
         tap(&mut app, KeyCode::ArrowDown);
         tap(&mut app, KeyCode::ArrowDown);
         assert_eq!(
             app.world().resource::<PauseSelection>().0,
-            PauseAction::SaveAndExit
+            PauseAction::SaveAndQuit
         );
         tap(&mut app, KeyCode::Enter);
         finish_saving(&mut app);
@@ -847,7 +898,7 @@ mod tests {
             .collect();
         let selected = button_colour(true, false, false);
         assert!(
-            colours.contains(&(PauseAction::SaveAndExit, selected)),
+            colours.contains(&(PauseAction::SaveAndQuit, selected)),
             "{colours:?}"
         );
         assert!(
@@ -857,9 +908,9 @@ mod tests {
     }
 
     #[test]
-    fn save_and_exit_with_an_unwritable_folder_does_not_exit() {
+    fn save_and_quit_with_an_unwritable_folder_does_not_exit() {
         let mut app = app_with_the_menu_open_and(unusable());
-        activate(&mut app, PauseAction::SaveAndExit);
+        activate(&mut app, PauseAction::SaveAndQuit);
         assert_eq!(state(&app), AppState::InGame, "the world stays open");
         assert!(menu_open(&mut app), "the menu stays open");
         assert_eq!(error_texts(&mut app).len(), 1, "the error text, once");
@@ -957,13 +1008,13 @@ mod tests {
 
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
-    fn save_and_exit_writes_the_world_file_and_leaves_no_partial_file() {
+    fn save_and_quit_writes_the_world_file_and_leaves_no_partial_file() {
         let mut app = app_with_the_menu_open();
         let (id, folder) = id_and_folder(&app);
         assert!(id.is_some(), "the made world has an id");
         let name = app.world().resource::<OpenWorld>().name.clone();
         let file = id.and_then(|id| folder.world_file(&id));
-        activate(&mut app, PauseAction::SaveAndExit);
+        activate(&mut app, PauseAction::SaveAndQuit);
         let opened = file
             .as_ref()
             .and_then(|file| std::fs::read(file).ok())
@@ -994,7 +1045,7 @@ mod tests {
         // written into it, whoever runs the test.
         let _ = std::fs::remove_dir_all(&worlds);
         assert!(std::fs::write(&worlds, b"").is_ok());
-        activate(&mut app, PauseAction::SaveAndExit);
+        activate(&mut app, PauseAction::SaveAndQuit);
         assert_eq!(state(&app), AppState::InGame, "the world stays open");
         assert!(menu_open(&mut app), "the menu stays open");
         let found = error_texts(&mut app);
@@ -1004,7 +1055,7 @@ mod tests {
         // The player tries again once the folder can be written: the same
         // world is saved under the same id.
         assert!(std::fs::remove_file(&worlds).is_ok());
-        activate(&mut app, PauseAction::SaveAndExit);
+        activate(&mut app, PauseAction::SaveAndQuit);
         assert_eq!(state(&app), AppState::MainMenu);
         let file = id.and_then(|id| folder.world_file(&id));
         assert!(
@@ -1026,7 +1077,7 @@ mod tests {
         partial.push(".partial");
         let partial = std::path::PathBuf::from(partial);
         assert!(std::fs::create_dir_all(partial.join("in-the-way")).is_ok());
-        activate(&mut app, PauseAction::SaveAndExit);
+        activate(&mut app, PauseAction::SaveAndQuit);
         assert_eq!(state(&app), AppState::InGame, "the world stays open");
         assert_eq!(
             std::fs::read(&file).ok(),
@@ -1102,7 +1153,7 @@ mod tests {
         finish_saving(&mut app);
     }
 
-    // Issue #501: Save and Exit opens the main menu only once the world's
+    // Issue #501: Save and Quit opens the main menu only once the world's
     // file is completely written: at the first frame of the main menu the
     // file opens as this world.
     #[cfg(not(target_arch = "wasm32"))]
@@ -1112,7 +1163,7 @@ mod tests {
         let (id, folder) = id_and_folder(&app);
         let file = id.and_then(|id| folder.world_file(&id)).unwrap_or_default();
         let name = app.world().resource::<OpenWorld>().name.clone();
-        press(&mut app, PauseAction::SaveAndExit);
+        press(&mut app, PauseAction::SaveAndQuit);
         for _ in 0..1_000_000 {
             if state(&app) == AppState::MainMenu {
                 break;

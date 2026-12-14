@@ -13,13 +13,14 @@ This file states what items are for and which items the MVP has. It is part of t
 
 ## Inventory and stacking
 
-- In survival mode the player has an inventory with a limited number of slots (creative mode is the exception: `GAME-MODES.md`). It is a hotbar of the items the player uses most, and a grid of further slots.
+- In survival mode the player has an inventory with a limited number of slots (creative mode is the exception: `GAME-MODES.md`). It is a hotbar of the items the player uses most, and a grid of further slots. The sizes of both are data in `game-mechanics/MISC.md` (Stacking and inventory).
 - The hotbar is always on screen during play.
 - The player chooses which hotbar slot is in hand, with the number keys or the mouse wheel (`CONTROLS.md`).
 - Items of the same kind and the same state join into one stack in the inventory and share one slot, up to the stack limit; only the items beyond the limit take another slot. Every item stacks up to the same limit; the limit is data in `game-mechanics/MISC.md` (Stacking and inventory).
 - Breaking a block makes its drop appear as an item the player can pick up by walking to it.
 - The player picks up an item lying in the world by coming close to it. The distance is data in `game-mechanics/MISC.md` (Picking up). Pickup happens at once: there is no wait once the player is close enough.
 - When the inventory has room for only part of a stack lying in the world, the player picks up the part that fits, and the rest stays on the ground.
+- Items lying in the world do not join into one stack, even items of the same kind and the same state lying side by side: each dropped item stays an item of its own.
 - Items lying in the world may overlap: they do not push each other apart.
 - Picking up an item makes a sound. A pickup that does not happen gives no sound and no other sign.
 - A full inventory accepts no new item from any source: not one picked up from the ground, not a caught fish, not wool taken with scissors, not the output of a recipe, and not one that comes in any other way. An item that does not fit stays where it is: in the world, or in the crafting grid (`RECIPES.md`).
@@ -159,4 +160,3 @@ Armour is in `proposals/ARMOUR.md`. Station cooking, cooked dishes, crops beyond
 
 - Can the player do anything with picked-up arrows in the MVP, which has no bow?
 - Can the player throw a snowball, and does it do anything when it hits?
-- Do items of the same kind and the same state lying on the ground near each other join into one stack, or does each stay separate? Joining in the inventory is decided above; joining on the ground is not.
