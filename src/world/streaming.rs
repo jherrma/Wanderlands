@@ -80,6 +80,10 @@ pub struct MadeWorld {
     next_stamp: u64,
     /// The chunks the players stand in, nearest of which is drawn first.
     focus: Vec<IVec2>,
+    /// For each made chunk, the places whose changes gave it its latest
+    /// stamps, so that drawing draws again only the blocks around them
+    /// (issue #499).
+    edits: HashMap<IVec2, Edits>,
     /// For each made chunk, a level at or above its highest block.
     tops: HashMap<IVec2, i32>,
 }
@@ -101,6 +105,7 @@ impl MadeWorld {
             block_stamps: HashMap::new(),
             next_stamp: 1,
             focus: Vec::new(),
+            edits: HashMap::new(),
             tops: HashMap::new(),
         }
     }
@@ -271,6 +276,20 @@ impl MadeWorld {
         chunks
     }
 
+    /// The places whose changes gave `chunk` a new stamp after `stamp`, if
+    /// the world still knows them all (`DrawnWorld::changed_since`).
+    pub fn changed_since(&self, chunk: IVec2, stamp: u64) -> Option<Vec<IVec3>> {
+        let edits = self.edits.get(&chunk)?;
+        (stamp >= edits.whole).then(|| {
+            edits
+                .places
+                .iter()
+                .filter(|(at, _)| *at > stamp)
+                .map(|(_, pos)| *pos)
+                .collect()
+        })
+    }
+
     /// A level at or above the highest block of a made chunk.
     pub fn chunk_top(&self, chunk: IVec2) -> i32 {
         self.tops.get(&chunk).copied().unwrap_or(LOWEST_LEVEL)
@@ -295,11 +314,25 @@ impl MadeWorld {
         }
         for (index, beside) in chunks.into_iter().enumerate() {
             if self.made.contains(&beside) {
-                self.stamps.insert(beside, self.next_stamp);
+                let stamp = self.next_stamp;
+                self.stamps.insert(beside, stamp);
                 if pos.is_some() || index == 0 {
-                    self.block_stamps.insert(beside, self.next_stamp);
+                    self.block_stamps.insert(beside, stamp);
                 }
                 self.next_stamp += 1;
+                let edits = self.edits.entry(beside).or_insert(Edits {
+                    whole: stamp,
+                    places: Vec::new(),
+                });
+                match pos {
+                    Some(pos) => edits.add(stamp, pos),
+                    None => {
+                        *edits = Edits {
+                            whole: stamp,
+                            places: Vec::new(),
+                        }
+                    }
+                }
             }
         }
     }
@@ -360,6 +393,7 @@ impl MadeWorld {
             self.changed.remove(&chunk);
             self.stamps.remove(&chunk);
             self.block_stamps.remove(&chunk);
+            self.edits.remove(&chunk);
             self.tops.remove(&chunk);
             let inside = |pos: &IVec3| BlockWorld::chunk_of(*pos) == chunk;
             self.levels.retain(|pos, _| !inside(pos));
@@ -400,6 +434,35 @@ impl MadeWorld {
         self.made.insert(chunk);
         self.tops.insert(chunk, top);
         self.restamp(chunk, None);
+    }
+}
+
+/// How many changed places a chunk keeps for drawing. Drawing looks at them
+/// every frame, so only a world that changes very fast within one frame
+/// runs over it; then the chunk is drawn again as a whole.
+const MOST_EDITS: usize = 256;
+
+/// The changes that gave a chunk its stamps since it was last given one as
+/// a whole: when it was made, or a neighbour came or went.
+#[derive(Debug, Clone)]
+struct Edits {
+    /// The stamp from which on every change is known: drawing at an older
+    /// stamp must draw the whole chunk again.
+    whole: u64,
+    /// Each change after `whole`, with the stamp it gave.
+    places: Vec<(u64, IVec3)>,
+}
+
+impl Edits {
+    /// Notes the change at `pos` that gave the chunk the stamp `stamp`,
+    /// forgetting the older half when too many are kept.
+    fn add(&mut self, stamp: u64, pos: IVec3) {
+        self.places.push((stamp, pos));
+        if self.places.len() > MOST_EDITS {
+            let forgotten = self.places.len() / 2;
+            self.whole = self.places[forgotten - 1].0;
+            self.places.drain(..forgotten);
+        }
     }
 }
 
