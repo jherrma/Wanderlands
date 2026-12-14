@@ -4,7 +4,9 @@ use bevy::app::PluginGroupBuilder;
 use bevy::prelude::*;
 
 use crate::app_state::{AppState, WINDOW_TITLE};
-use crate::{assets, creatures, day_night, hud, menu, player, render, save, storage, text, world};
+use crate::{
+    assets, creatures, day_night, hud, menu, player, render, save, settings, storage, text, world,
+};
 
 /// Starts the game: opens the window and adds one plugin per area.
 pub fn run() {
@@ -28,6 +30,8 @@ impl PluginGroup for GamePlugins {
     fn build(self) -> PluginGroupBuilder {
         PluginGroupBuilder::start::<Self>()
             .add(storage::StoragePlugin)
+            // After the storage: the settings are read from its data folder.
+            .add(settings::SettingsPlugin)
             .add(save::SavePlugin)
             .add(assets::AssetLookupPlugin)
             .add(text::InterfaceFontPlugin)
@@ -63,6 +67,11 @@ mod tests {
     #[test]
     fn the_window_is_titled_wanderlands() {
         assert_eq!(primary_window().title, "Wanderlands");
+    }
+
+    #[test]
+    fn the_game_reads_the_players_settings() {
+        assert!(GamePlugins.build().contains::<settings::SettingsPlugin>());
     }
 
     #[test]

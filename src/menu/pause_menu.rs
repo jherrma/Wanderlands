@@ -1,9 +1,10 @@
 //! The in-game menu, also called the pause menu (`specification/MENUS.md`,
 //! The in-game menu): Escape opens it during play, on a solid background.
 //!
-//! A first step towards it (issue #32): it offers only **Resume**, which
-//! closes it and returns to play, and **Save and Exit**, which saves the
-//! world, leaves it and returns to the main menu. When the save fails, the
+//! A first step towards it (issue #32): it offers **Resume**, which closes
+//! it and returns to play, **Settings**, which opens the settings page
+//! (issue #497), and **Save and Exit**, which saves the world, leaves it and
+//! returns to the main menu. When the save fails, the
 //! world stays open, the red error text shows at the bottom of the menu, and
 //! the player can resume or try again. Escape also closes the menu, as it
 //! closes every submenu.
@@ -14,6 +15,7 @@
 use bevy::{picking::hover::Hovered, prelude::*, ui::Pressed, ui_widgets::Activate};
 
 use super::main_menu::{button_colour, menu_button};
+use super::settings_page::SETTINGS_LABEL;
 use super::submenu::{BACK_KEY, submenu_screen};
 use crate::app_state::{AppState, PauseState, playing};
 use crate::save::{Saved, WorldSaver};
@@ -41,11 +43,26 @@ pub struct CannotSaveText;
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PauseAction {
     Resume,
+    Settings,
     SaveAndExit,
 }
 
 /// The buttons, in the order the selection moves through them.
-const PAUSE_BUTTONS: [PauseAction; 2] = [PauseAction::Resume, PauseAction::SaveAndExit];
+const PAUSE_BUTTONS: [PauseAction; 3] = [
+    PauseAction::Resume,
+    PauseAction::Settings,
+    PauseAction::SaveAndExit,
+];
+
+/// Which screen of the in-game menu is open: the menu itself, or the
+/// settings page on top of it. The world stays paused behind both.
+#[derive(SubStates, Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[source(PauseState = PauseState::Paused)]
+pub enum PauseScreen {
+    #[default]
+    Menu,
+    Settings,
+}
 
 /// The selected button of the in-game menu: the one a confirm key presses.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,6 +96,7 @@ pub struct PauseMenuPlugin;
 impl Plugin for PauseMenuPlugin {
     fn build(&self, app: &mut App) {
         app.add_sub_state::<PauseState>()
+            .add_sub_state::<PauseScreen>()
             .init_resource::<PauseSelection>()
             .add_systems(Update, open_on_escape.run_if(playing))
             .add_systems(
@@ -91,7 +109,7 @@ impl Plugin for PauseMenuPlugin {
                 Update,
                 (select_hovered, navigate_with_keys, show_button_state)
                     .chain()
-                    .run_if(in_state(PauseState::Paused)),
+                    .run_if(in_state(PauseScreen::Menu)),
             )
             .add_observer(on_pause_action);
     }
@@ -134,6 +152,7 @@ fn spawn_pause_menu(
         submenu_screen(),
         children![
             menu_button(PauseAction::Resume, RESUME_LABEL),
+            menu_button(PauseAction::Settings, SETTINGS_LABEL),
             menu_button(PauseAction::SaveAndExit, SAVE_AND_EXIT_LABEL),
         ],
     ));
@@ -226,6 +245,8 @@ fn on_pause_action(
     actions: Query<&PauseAction>,
     mut selection: ResMut<PauseSelection>,
     mut next_pause: ResMut<NextState<PauseState>>,
+    screen: Option<Res<State<PauseScreen>>>,
+    mut next_screen: ResMut<NextState<PauseScreen>>,
     mut next_state: ResMut<NextState<AppState>>,
     mut saver: WorldSaver,
     menus: Query<Entity, With<PauseMenu>>,
@@ -234,9 +255,14 @@ fn on_pause_action(
     let Ok(action) = actions.get(activate.entity) else {
         return;
     };
+    // A button of the menu under the settings page cannot be pressed.
+    if screen.is_none_or(|screen| *screen.get() != PauseScreen::Menu) {
+        return;
+    }
     selection.0 = *action;
     match action {
         PauseAction::Resume => next_pause.set(PauseState::Playing),
+        PauseAction::Settings => next_screen.set(PauseScreen::Settings),
         PauseAction::SaveAndExit => match saver.save() {
             Ok(saved) => {
                 match saved {
@@ -270,6 +296,7 @@ mod tests {
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
+    use crate::menu::settings_page::{SettingsAction, SettingsPage, SettingsPagePlugin};
     use crate::menu::submenu::{SUBMENU_BACKGROUND, Submenu};
     #[cfg(not(target_arch = "wasm32"))]
     use crate::save::OpenWorld;
@@ -344,7 +371,7 @@ mod tests {
             .init_state::<AppState>()
             .insert_resource(folder)
             .insert_resource(MadeWorld::new(WorldSeed::chosen(1)))
-            .add_plugins((PauseMenuPlugin, SavePlugin))
+            .add_plugins((PauseMenuPlugin, SettingsPagePlugin, SavePlugin))
             .add_systems(FixedUpdate, count_tick);
         app.update();
         app.world_mut()
@@ -436,12 +463,14 @@ mod tests {
     }
 
     #[test]
-    fn the_menu_offers_resume_and_save_and_exit_in_that_order() {
+    fn the_menu_offers_resume_settings_and_save_and_exit_in_that_order() {
         // The operator's scope for this first step of issue #32: Resume
         // (the spec's name, `specification/MENUS.md`) and Exit only; issue
         // #410 renames Exit to "Save and Exit", because it now saves.
+        // Issue #497 adds Settings (`specification/MENUS.md`, The in-game
+        // menu), before the button that leaves the world.
         let mut app = app_with_the_menu_open();
-        assert_eq!(texts(&mut app), vec!["Resume", "Save and Exit"]);
+        assert_eq!(texts(&mut app), vec!["Resume", "Settings", "Save and Exit"]);
     }
 
     #[test]
@@ -557,6 +586,7 @@ mod tests {
     fn the_keyboard_alone_can_save_and_exit() {
         let mut app = app_with_the_menu_open();
         tap(&mut app, KeyCode::ArrowDown);
+        tap(&mut app, KeyCode::ArrowDown);
         assert_eq!(
             app.world().resource::<PauseSelection>().0,
             PauseAction::SaveAndExit
@@ -652,7 +682,7 @@ mod tests {
     #[test]
     fn the_selected_button_has_the_selected_colour() {
         let mut app = app_with_the_menu_open();
-        tap(&mut app, KeyCode::ArrowDown);
+        tap(&mut app, KeyCode::ArrowUp);
         let mut buttons = app.world_mut().query::<(&PauseAction, &BackgroundColor)>();
         let colours: Vec<(PauseAction, Color)> = buttons
             .iter(app.world())
@@ -676,6 +706,73 @@ mod tests {
         assert_eq!(state(&app), AppState::InGame, "the world stays open");
         assert!(menu_open(&mut app), "the menu stays open");
         assert_eq!(error_texts(&mut app).len(), 1, "the error text, once");
+    }
+
+    fn pause_screen(app: &App) -> Option<PauseScreen> {
+        app.world()
+            .get_resource::<State<PauseScreen>>()
+            .map(|screen| *screen.get())
+    }
+
+    fn settings_pages(app: &mut App) -> usize {
+        let mut pages = app.world_mut().query_filtered::<(), With<SettingsPage>>();
+        pages.iter(app.world()).count()
+    }
+
+    /// A test app in a world, with the settings page opened from the
+    /// in-game menu.
+    fn app_with_the_settings_open() -> App {
+        let mut app = app_with_the_menu_open();
+        activate(&mut app, PauseAction::Settings);
+        app
+    }
+
+    #[test]
+    fn settings_opens_the_settings_page_over_the_menu() {
+        let mut app = app_with_the_settings_open();
+        assert_eq!(pause_screen(&app), Some(PauseScreen::Settings));
+        assert_eq!(settings_pages(&mut app), 1, "the page is shown");
+        assert!(menu_open(&mut app), "the world stays paused behind it");
+    }
+
+    #[test]
+    fn the_world_stays_paused_while_the_settings_page_is_open() {
+        let mut app = app_with_the_settings_open();
+        assert_eq!(ticks_during(&mut app, 10), 0, "no tick behind the page");
+    }
+
+    #[test]
+    fn the_back_key_on_the_settings_page_goes_back_to_the_menu() {
+        // One step only (`specification/MENUS.md`, Submenus).
+        let mut app = app_with_the_settings_open();
+        tap(&mut app, BACK_KEY);
+        assert_eq!(pause_screen(&app), Some(PauseScreen::Menu));
+        assert_eq!(settings_pages(&mut app), 0, "the page is gone");
+        assert!(menu_open(&mut app), "the in-game menu is still open");
+    }
+
+    #[test]
+    fn back_on_the_settings_page_goes_back_to_the_menu() {
+        let mut app = app_with_the_settings_open();
+        let mut buttons = app.world_mut().query::<(Entity, &SettingsAction)>();
+        let back = buttons
+            .iter(app.world())
+            .find(|(_, action)| **action == SettingsAction::Back)
+            .map(|(entity, _)| entity);
+        assert!(back.is_some(), "the page shows Back");
+        if let Some(entity) = back {
+            app.world_mut().trigger(Activate { entity });
+        }
+        app.update();
+        assert_eq!(pause_screen(&app), Some(PauseScreen::Menu));
+        assert!(menu_open(&mut app));
+    }
+
+    #[test]
+    fn the_menu_buttons_cannot_be_pressed_under_the_settings_page() {
+        let mut app = app_with_the_settings_open();
+        activate(&mut app, PauseAction::Resume);
+        assert!(menu_open(&mut app), "Resume was not pressed");
     }
 
     /// The world's id and the data folder of a test app in a world.
