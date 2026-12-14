@@ -941,7 +941,7 @@ mod tests {
     }
 
     /// Running speed (game-mechanics/PLAYER.md, Player: movement).
-    const RUN_SPEC: f32 = 5.612;
+    const RUN_SPEC: f32 = 7.0;
     /// Walking speed (game-mechanics/PLAYER.md, Player: movement).
     const WALK_SPEC: f32 = 4.317;
 

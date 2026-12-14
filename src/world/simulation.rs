@@ -5,6 +5,7 @@ use bevy::math::IVec3;
 use bevy::prelude::Resource;
 
 use super::block_world::BlockWorld;
+use crate::settings::Settings;
 
 /// The distances the player can choose, both for the simulation distance and
 /// for the view distance: 9, 25, 49 and 81 chunks, the squares of 3 by 3 to
@@ -28,6 +29,23 @@ impl ChunkDistance {
             ChunkDistance::Chunks49 => 7,
             ChunkDistance::Chunks81 => 9,
         }
+    }
+
+    /// Every distance, nearest first.
+    pub const ALL: [ChunkDistance; 4] = [
+        ChunkDistance::Chunks9,
+        ChunkDistance::Chunks25,
+        ChunkDistance::Chunks49,
+        ChunkDistance::Chunks81,
+    ];
+
+    /// The distance of `chunks` chunks as the settings hold it
+    /// (`crate::settings::DISTANCE_CHOICES`), or the nearest one.
+    pub fn of_chunks(chunks: u32) -> Self {
+        Self::ALL
+            .into_iter()
+            .min_by_key(|distance| distance.chunks().unsigned_abs().abs_diff(chunks))
+            .unwrap_or_default()
     }
 
     /// How many chunks the square holds.
@@ -54,6 +72,19 @@ pub struct DistanceSettings {
     pub view: ChunkDistance,
 }
 
+impl DistanceSettings {
+    /// The two distances the player's settings hold. The simulation
+    /// distance is never the larger one: the settings keep it at or below
+    /// the view distance, and so does this.
+    pub fn of(settings: &Settings) -> Self {
+        let settings = settings.checked();
+        Self {
+            simulation: ChunkDistance::of_chunks(settings.simulation_distance),
+            view: ChunkDistance::of_chunks(settings.view_distance),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
@@ -74,6 +105,44 @@ mod tests {
         ];
         assert_eq!(all.map(ChunkDistance::chunks), [9, 25, 49, 81]);
         assert_eq!(ChunkDistance::default().chunks(), 25);
+    }
+
+    #[test]
+    fn every_distance_of_the_settings_is_a_distance_of_the_world() {
+        use crate::settings::DISTANCE_CHOICES;
+        let of_settings = DISTANCE_CHOICES.map(|chunks| ChunkDistance::of_chunks(chunks).chunks());
+        assert_eq!(of_settings.map(|chunks| chunks as u32), DISTANCE_CHOICES);
+        assert_eq!(
+            ChunkDistance::ALL.map(|distance| distance.chunks() as u32),
+            DISTANCE_CHOICES
+        );
+    }
+
+    #[test]
+    fn the_distances_follow_the_settings() {
+        let mut settings = Settings::default();
+        settings.set_view_distance(81);
+        settings.set_simulation_distance(9);
+        assert_eq!(
+            DistanceSettings::of(&settings),
+            DistanceSettings {
+                simulation: ChunkDistance::Chunks9,
+                view: ChunkDistance::Chunks81,
+            }
+        );
+    }
+
+    #[test]
+    fn settings_with_a_simulation_distance_above_the_view_distance_are_clamped() {
+        // A settings resource put together by hand, past its setters.
+        let settings = Settings {
+            view_distance: 9,
+            simulation_distance: 81,
+            ..Settings::default()
+        };
+        let distances = DistanceSettings::of(&settings);
+        assert_eq!(distances.view, ChunkDistance::Chunks9);
+        assert_eq!(distances.simulation, ChunkDistance::Chunks9);
     }
 
     #[test]

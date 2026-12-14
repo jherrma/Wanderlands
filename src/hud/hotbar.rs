@@ -9,10 +9,20 @@ use crate::app_state::AppState;
 use crate::inventory::{HOTBAR_SLOTS, Slot};
 
 use super::slots::{ItemIcons, SLOT_GAP, show_slots, slot_view};
+use crate::theme::{EDGE_WIDTH, corners, framed};
 
 /// The space between the hotbar and the bottom of the screen, in logical
 /// pixels. Placeholder: no spec gives it.
-const BOTTOM_MARGIN: f32 = 8.0;
+const BOTTOM_MARGIN: f32 = 12.0;
+/// The space between the hotbar's panel and its slots.
+const PANEL_PADDING: f32 = 4.0;
+/// The panel behind the hotbar's slots, which keeps them readable over any
+/// part of the world. Placeholder art.
+const PANEL_BACKGROUND: Color = Color::srgba(0.1, 0.1, 0.12, 0.7);
+
+/// The panel behind the slots of the hotbar of the heads-up display.
+#[derive(Component, Debug)]
+pub struct HotbarPanel;
 
 /// The row of hotbar slots on the heads-up display.
 #[derive(Component, Debug)]
@@ -55,10 +65,23 @@ fn spawn_hotbar(mut commands: Commands) {
             },
         ))
         .with_children(|bar| {
-            bar.spawn(hotbar_row()).with_children(|row| {
-                for slot in 0..HOTBAR_SLOTS {
-                    row.spawn(slot_view(Slot::Hotbar(slot)));
-                }
+            bar.spawn((
+                HotbarPanel,
+                Node {
+                    padding: UiRect::all(px(PANEL_PADDING)),
+                    border: UiRect::all(px(EDGE_WIDTH)),
+                    border_radius: corners(),
+                    ..default()
+                },
+                framed(),
+                BackgroundColor(PANEL_BACKGROUND),
+            ))
+            .with_children(|panel| {
+                panel.spawn(hotbar_row()).with_children(|row| {
+                    for slot in 0..HOTBAR_SLOTS {
+                        row.spawn(slot_view(Slot::Hotbar(slot)));
+                    }
+                });
             });
         });
 }
@@ -98,6 +121,26 @@ mod tests {
             Slot::Hotbar(i) | Slot::Grid(i) => *i,
         });
         assert_eq!(slots, (0..9).map(Slot::Hotbar).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn the_hotbar_sits_at_the_bottom_middle_in_one_panel() {
+        let mut app = app_in_the_world();
+        let mut bars = app.world_mut().query_filtered::<&Node, With<HudHotbar>>();
+        let bar: Vec<Node> = bars.iter(app.world()).cloned().collect();
+        assert_eq!(bar.len(), 1, "one hotbar");
+        assert_eq!(bar[0].position_type, PositionType::Absolute);
+        assert!(bar[0].bottom != Val::Auto, "it is pinned to the bottom");
+        assert_eq!(bar[0].justify_content, JustifyContent::Center);
+        let mut panels = app
+            .world_mut()
+            .query_filtered::<&BackgroundColor, With<HotbarPanel>>();
+        let panel: Vec<f32> = panels.iter(app.world()).map(|c| c.0.alpha()).collect();
+        assert_eq!(panel.len(), 1, "one panel behind the slots");
+        assert!(
+            panel[0] > 0.0 && panel[0] < 1.0,
+            "the world shows through it"
+        );
     }
 
     #[test]

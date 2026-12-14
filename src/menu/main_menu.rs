@@ -8,18 +8,19 @@
 //! menu is open; this file holds only the interface on top of it.
 
 use bevy::{
-    picking::hover::Hovered,
-    prelude::*,
-    ui::Pressed,
-    ui_widgets::{Activate, Button},
+    picking::hover::Hovered, prelude::*, ui::Pressed, ui_widgets::Activate,
     window::WindowCloseRequested,
 };
 
+pub(super) use super::buttons::{button_colour, menu_button};
 use super::settings_page::SETTINGS_LABEL;
 use super::submenu::BACK_KEY;
 use crate::app_state::{AppState, WINDOW_TITLE};
 
 use crate::text::font::interface_text;
+use crate::theme::{
+    BACKGROUND, EDGE_WIDTH, SPACE_BUTTONS, SPACE_GROUPS, SPACE_SMALL, TEXT_QUIET, corners, framed,
+};
 
 /// The line under the game's name that describes the game, restated from
 /// `specification/PRODUCT.md` (What Wanderlands is).
@@ -40,20 +41,18 @@ pub fn version_text() -> String {
     format!("Version {}", env!("CARGO_PKG_VERSION"))
 }
 
-/// Button colours. Placeholder art: no spec or asset sets them. The selected
-/// button has the strongest colour (`specification/MENUS.md`).
-const BUTTON_IDLE: Color = Color::srgba(0.1, 0.1, 0.12, 0.8);
-const BUTTON_HOVERED: Color = Color::srgba(0.24, 0.24, 0.28, 0.9);
-pub(super) const BUTTON_SELECTED: Color = Color::srgb(0.8, 0.52, 0.12);
-const BUTTON_PRESSED: Color = Color::srgb(0.55, 0.34, 0.06);
+/// The colour of the selected button, the strongest of the menu
+/// (`specification/MENUS.md`). The colours are those of `crate::theme`.
+#[cfg(test)]
+const BUTTON_SELECTED: Color = crate::theme::ACCENT;
 /// The soft dark fade behind the column: dark at the left edge, gone at the
 /// column's right edge.
 const FADE_DARK: Color = Color::srgba(0.0, 0.0, 0.0, 0.72);
 const FADE_CLEAR: Color = Color::srgba(0.0, 0.0, 0.0, 0.0);
 /// The quiet colour of the description and of the version number.
-const QUIET_TEXT: Color = Color::srgb(0.82, 0.82, 0.82);
+const QUIET_TEXT: Color = TEXT_QUIET;
 /// The panel of the quit confirmation, and the dimming around it.
-const DIALOG_PANEL: Color = Color::srgb(0.1, 0.1, 0.12);
+const DIALOG_PANEL: Color = BACKGROUND;
 const DIALOG_DIM: Color = Color::srgba(0.0, 0.0, 0.0, 0.5);
 
 /// What a main menu button does when the player activates it.
@@ -201,7 +200,7 @@ fn spawn_main_menu(mut commands: Commands, mut selection: ResMut<MenuSelection>)
                     flex_direction: FlexDirection::Column,
                     justify_content: JustifyContent::Center,
                     padding: UiRect::left(px(64)),
-                    row_gap: px(16),
+                    row_gap: px(SPACE_BUTTONS),
                     ..default()
                 },
                 BackgroundGradient::from(LinearGradient::to_right(vec![
@@ -216,7 +215,7 @@ fn spawn_main_menu(mut commands: Commands, mut selection: ResMut<MenuSelection>)
                         interface_text(1.0),
                         TextColor(QUIET_TEXT),
                         Node {
-                            margin: UiRect::bottom(px(24)),
+                            margin: UiRect::bottom(px(SPACE_GROUPS)),
                             ..default()
                         },
                     ),
@@ -240,25 +239,6 @@ fn spawn_main_menu(mut commands: Commands, mut selection: ResMut<MenuSelection>)
             ),
         ],
     ));
-}
-
-/// A menu button that does `action` when activated. The in-game menu uses
-/// the same buttons.
-pub(super) fn menu_button(action: impl Component, label: &str) -> impl Bundle {
-    (
-        action,
-        Button,
-        Hovered::default(),
-        Node {
-            width: px(240),
-            height: px(48),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            ..default()
-        },
-        BackgroundColor(BUTTON_IDLE),
-        children![(Text::new(label), interface_text(2.0))],
-    )
 }
 
 /// Shows the quit confirmation, with **Back** selected, so that a key held
@@ -288,17 +268,20 @@ fn open_quit_dialog(commands: &mut Commands, selection: &mut MenuSelection) {
             Node {
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
-                padding: UiRect::all(px(24)),
-                row_gap: px(24),
+                padding: UiRect::all(px(SPACE_GROUPS)),
+                row_gap: px(SPACE_GROUPS),
+                border: UiRect::all(px(EDGE_WIDTH)),
+                border_radius: corners(),
                 ..default()
             },
+            framed(),
             BackgroundColor(DIALOG_PANEL),
             children![
                 (Text::new(QUIT_QUESTION), interface_text(2.0)),
                 (
                     Node {
                         flex_direction: FlexDirection::Row,
-                        column_gap: px(16),
+                        column_gap: px(SPACE_SMALL),
                         ..default()
                     },
                     children![
@@ -387,20 +370,6 @@ fn show_button_state(
             open && pressed,
         );
         colour.set_if_neq(BackgroundColor(wanted));
-    }
-}
-
-/// The colour of a menu button that can be pressed. The in-game menu uses
-/// the same colours.
-pub(super) fn button_colour(selected: bool, hovered: bool, pressed: bool) -> Color {
-    if pressed {
-        BUTTON_PRESSED
-    } else if selected {
-        BUTTON_SELECTED
-    } else if hovered {
-        BUTTON_HOVERED
-    } else {
-        BUTTON_IDLE
     }
 }
 

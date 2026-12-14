@@ -1,39 +1,143 @@
 //! The settings page (`specification/MENUS.md`, Settings), a submenu that
 //! **Settings** opens from the main menu's column and from the in-game
-//! menu. So far it offers one setting, vertical sync, on or off (issue
-//! #497); the other settings come with issue #33.
+//! menu. It offers vertical sync, on or off (issue #497), and two sliders:
+//! the view distance and the simulation distance, in chunks. The other
+//! settings come with issue #33.
 //!
 //! A change applies at once, without a restart, and is written to the
 //! settings file straight away, so the next start reads it again.
+//!
+//! The layout is the one of `assets-src/ui/interface.figcraft`: a column of
+//! rows under the page's name, each row a setting, and **Back** below.
 
-use bevy::{picking::hover::Hovered, prelude::*, ui::Pressed, ui_widgets::Activate};
+use bevy::{
+    picking::hover::Hovered,
+    prelude::*,
+    ui::Pressed,
+    ui_widgets::{
+        Activate, Button, Slider, SliderPrecision, SliderRange, SliderStep, SliderThumb,
+        SliderValue, TrackClick, ValueChange,
+    },
+};
 
+use super::buttons::MenuButton;
 use super::main_menu::{MenuScreen, button_colour, menu_button};
 use super::pause_menu::PauseScreen;
-use super::submenu::{BACK_KEY, BACK_LABEL, submenu_screen};
-use crate::settings::{Settings, store_settings};
+use super::submenu::{BACK_KEY, BACK_LABEL, submenu_footer, submenu_header, submenu_screen};
+use crate::settings::{DISTANCE_CHOICES, Settings, store_settings};
 use crate::storage::DataFolder;
 use crate::text::font::interface_text;
+use crate::theme::{
+    ACCENT_EDGE, BACKGROUND, CONTENT_WIDTH, EDGE, EDGE_WIDTH, ROW_HEIGHT, SPACE_INSIDE, SURFACE,
+    TEXT, corners, framed,
+};
 
 /// The name of the settings page, and the label of the buttons that open
 /// it.
 pub const SETTINGS_LABEL: &str = "Settings";
+/// The line under the page's name.
+pub const SETTINGS_HINT: &str = "Changes apply at once and are saved.";
+/// The labels of the two sliders. Both names are recorded in
+/// `FEATURE-NAMES.md`.
+pub const VIEW_DISTANCE_LABEL: &str = "View distance";
+pub const SIMULATION_DISTANCE_LABEL: &str = "Simulation distance";
 
 /// The label of the vertical sync button for the setting's value.
 pub fn vsync_label(vsync: bool) -> String {
     format!("Vertical sync: {}", if vsync { "On" } else { "Off" })
 }
 
-/// What a button of the settings page does when the player activates it.
+/// The text beside a distance slider: the chunks and the square they form
+/// around the player.
+pub fn distance_text(chunks: u32) -> String {
+    let side = chunks.isqrt();
+    format!("{chunks} chunks ({side} x {side})")
+}
+
+/// One of the two distances of the settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Distance {
+    View,
+    Simulation,
+}
+
+impl Distance {
+    /// The distance in `settings`, in chunks.
+    pub fn of(self, settings: &Settings) -> u32 {
+        match self {
+            Distance::View => settings.view_distance,
+            Distance::Simulation => settings.simulation_distance,
+        }
+    }
+
+    /// Sets the distance in `settings`. The settings keep the simulation
+    /// distance at or below the view distance.
+    fn set(self, settings: &mut Settings, chunks: u32) {
+        match self {
+            Distance::View => settings.set_view_distance(chunks),
+            Distance::Simulation => settings.set_simulation_distance(chunks),
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Distance::View => VIEW_DISTANCE_LABEL,
+            Distance::Simulation => SIMULATION_DISTANCE_LABEL,
+        }
+    }
+
+    fn action(self) -> SettingsAction {
+        match self {
+            Distance::View => SettingsAction::ViewDistance,
+            Distance::Simulation => SettingsAction::SimulationDistance,
+        }
+    }
+}
+
+/// The stop of a slider that stands for `chunks`: its place in
+/// [`DISTANCE_CHOICES`].
+fn stop_of(chunks: u32) -> usize {
+    DISTANCE_CHOICES
+        .iter()
+        .position(|choice| *choice == chunks)
+        .unwrap_or(0)
+}
+
+/// The last stop of a slider.
+const LAST_STOP: usize = DISTANCE_CHOICES.len() - 1;
+
+/// What a row or a button of the settings page does when the player
+/// activates it.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SettingsAction {
     /// Turns vertical sync on or off.
     Vsync,
+    /// The row of the view distance slider. The left and right keys move
+    /// the slider while it is selected.
+    ViewDistance,
+    /// The row of the simulation distance slider.
+    SimulationDistance,
     Back,
 }
 
-/// The buttons, in the order the selection moves through them.
-const SETTINGS_BUTTONS: [SettingsAction; 2] = [SettingsAction::Vsync, SettingsAction::Back];
+impl SettingsAction {
+    /// The distance the row's slider sets, if it is a slider row.
+    fn distance(self) -> Option<Distance> {
+        match self {
+            SettingsAction::ViewDistance => Some(Distance::View),
+            SettingsAction::SimulationDistance => Some(Distance::Simulation),
+            SettingsAction::Vsync | SettingsAction::Back => None,
+        }
+    }
+}
+
+/// The rows and buttons, in the order the selection moves through them.
+const SETTINGS_BUTTONS: [SettingsAction; 4] = [
+    SettingsAction::Vsync,
+    SettingsAction::ViewDistance,
+    SettingsAction::SimulationDistance,
+    SettingsAction::Back,
+];
 
 /// The selected button of the settings page: the one a confirm key presses.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,6 +170,34 @@ pub struct SettingsPage;
 #[derive(Component)]
 struct VsyncLabel;
 
+/// The switch of the vertical sync row, and its knob.
+#[derive(Component)]
+struct VsyncSwitch;
+#[derive(Component)]
+struct VsyncKnob;
+
+/// The slider of a distance.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DistanceSlider(pub Distance);
+
+/// The text that shows a distance's value, the filled part of its slider
+/// and the slider's thumb.
+#[derive(Component)]
+struct DistanceValue(Distance);
+#[derive(Component)]
+struct DistanceFill(Distance);
+#[derive(Component)]
+struct DistanceThumb(Distance);
+
+/// The sizes of the switch and of the slider, in logical pixels.
+const SWITCH_WIDTH: f32 = 64.0;
+const SWITCH_HEIGHT: f32 = 28.0;
+const KNOB_SIZE: f32 = 24.0;
+const THUMB_SIZE: f32 = 24.0;
+const TRACK_HEIGHT: f32 = 8.0;
+/// The height of a slider row: its label, its slider and the space around.
+const SLIDER_ROW_HEIGHT: f32 = 104.0;
+
 pub struct SettingsPagePlugin;
 
 impl Plugin for SettingsPagePlugin {
@@ -87,11 +219,13 @@ impl Plugin for SettingsPagePlugin {
                     navigate_with_keys,
                     show_button_state,
                     show_vsync,
+                    show_distances,
                 )
                     .chain()
                     .run_if(page_open),
             )
-            .add_observer(on_settings_action);
+            .add_observer(on_settings_action)
+            .add_observer(on_slider_change);
     }
 }
 
@@ -113,12 +247,11 @@ fn spawn_page<S: States + Copy>(
                 DespawnOnExit(screen),
                 submenu_screen(),
                 children![
-                    (Text::new(SETTINGS_LABEL), interface_text(2.0)),
-                    (
-                        SettingsAction::Vsync,
-                        menu_button_with_label(vsync_label(settings.vsync)),
-                    ),
-                    menu_button(SettingsAction::Back, BACK_LABEL),
+                    submenu_header(SETTINGS_LABEL, SETTINGS_HINT),
+                    vsync_row(settings.vsync),
+                    slider_row(Distance::View, &settings),
+                    slider_row(Distance::Simulation, &settings),
+                    submenu_footer(menu_button(SettingsAction::Back, BACK_LABEL)),
                 ],
             ))
             // Above the menu it was opened from, which is a submenu too.
@@ -126,20 +259,193 @@ fn spawn_page<S: States + Copy>(
     }
 }
 
-/// A menu button whose label can change: its text carries [`VsyncLabel`].
-fn menu_button_with_label(label: String) -> impl Bundle {
+/// The frame of a row of the page: as wide as the content column, with the
+/// shared edge, and a button, so that pointing at it selects it.
+fn row_frame(action: SettingsAction, node: Node) -> impl Bundle {
     (
-        bevy::ui_widgets::Button,
+        action,
+        MenuButton,
+        Button,
         Hovered::default(),
         Node {
-            width: px(360),
-            height: px(48),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            ..default()
+            width: px(CONTENT_WIDTH),
+            border: UiRect::all(px(EDGE_WIDTH)),
+            border_radius: corners(),
+            padding: UiRect::axes(px(SPACE_INSIDE), px(0)),
+            ..node
         },
-        BackgroundColor(button_colour(false, false, false)),
-        children![(VsyncLabel, Text::new(label), interface_text(2.0))],
+        framed(),
+        BackgroundColor(SURFACE),
+    )
+}
+
+/// The vertical sync row: its label, which shows the value, and a switch.
+fn vsync_row(vsync: bool) -> impl Bundle {
+    (
+        row_frame(
+            SettingsAction::Vsync,
+            Node {
+                height: px(ROW_HEIGHT),
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+        ),
+        children![
+            (
+                VsyncLabel,
+                Text::new(vsync_label(vsync)),
+                interface_text(2.0)
+            ),
+            (
+                VsyncSwitch,
+                Node {
+                    width: px(SWITCH_WIDTH),
+                    height: px(SWITCH_HEIGHT),
+                    border_radius: corners(),
+                    ..default()
+                },
+                BackgroundColor(switch_colour(vsync)),
+                children![(
+                    VsyncKnob,
+                    Node {
+                        position_type: PositionType::Absolute,
+                        top: px((SWITCH_HEIGHT - KNOB_SIZE) / 2.0),
+                        left: px(knob_left(vsync)),
+                        width: px(KNOB_SIZE),
+                        height: px(KNOB_SIZE),
+                        border_radius: corners(),
+                        ..default()
+                    },
+                    BackgroundColor(TEXT),
+                )],
+            ),
+        ],
+    )
+}
+
+fn switch_colour(on: bool) -> Color {
+    if on { ACCENT_EDGE } else { EDGE }
+}
+
+/// Where the knob of the switch sits: at the right when on.
+fn knob_left(on: bool) -> f32 {
+    let inset = (SWITCH_HEIGHT - KNOB_SIZE) / 2.0;
+    if on {
+        SWITCH_WIDTH - KNOB_SIZE - inset
+    } else {
+        inset
+    }
+}
+
+/// How far along its travel the thumb of a slider at `stop` sits, in
+/// percent.
+fn thumb_percent(stop: usize) -> f32 {
+    100.0 * stop as f32 / LAST_STOP.max(1) as f32
+}
+
+/// A slider row: the distance's name and value, and under them the slider
+/// with one stop for each choice.
+fn slider_row(distance: Distance, settings: &Settings) -> impl Bundle {
+    let chunks = distance.of(settings);
+    let stop = stop_of(chunks);
+    (
+        row_frame(
+            distance.action(),
+            Node {
+                height: px(SLIDER_ROW_HEIGHT),
+                flex_direction: FlexDirection::Column,
+                justify_content: JustifyContent::Center,
+                row_gap: px(SPACE_INSIDE),
+                ..default()
+            },
+        ),
+        children![
+            (
+                Node {
+                    justify_content: JustifyContent::SpaceBetween,
+                    ..default()
+                },
+                children![
+                    (Text::new(distance.label()), interface_text(2.0)),
+                    (
+                        DistanceValue(distance),
+                        Text::new(distance_text(chunks)),
+                        interface_text(2.0)
+                    ),
+                ],
+            ),
+            (
+                DistanceSlider(distance),
+                Slider {
+                    track_click: TrackClick::Snap,
+                    ..default()
+                },
+                SliderRange::new(0.0, LAST_STOP as f32),
+                SliderStep(1.0),
+                SliderPrecision(0),
+                SliderValue(stop as f32),
+                Node {
+                    height: px(THUMB_SIZE),
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                children![
+                    (
+                        Node {
+                            width: percent(100),
+                            height: px(TRACK_HEIGHT),
+                            border: UiRect::all(px(1)),
+                            border_radius: corners(),
+                            ..default()
+                        },
+                        BorderColor::all(EDGE),
+                        BackgroundColor(BACKGROUND),
+                    ),
+                    // The thumb travels the track less its own width, so it
+                    // never hangs over either end.
+                    (
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: px(0),
+                            right: px(THUMB_SIZE),
+                            height: percent(100),
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
+                        children![
+                            (
+                                DistanceFill(distance),
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    left: px(0),
+                                    width: percent(thumb_percent(stop)),
+                                    height: px(TRACK_HEIGHT),
+                                    border_radius: corners(),
+                                    ..default()
+                                },
+                                BackgroundColor(ACCENT_EDGE),
+                            ),
+                            (
+                                DistanceThumb(distance),
+                                SliderThumb,
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    left: percent(thumb_percent(stop)),
+                                    width: px(THUMB_SIZE),
+                                    height: px(THUMB_SIZE),
+                                    border: UiRect::all(px(EDGE_WIDTH)),
+                                    border_radius: corners(),
+                                    ..default()
+                                },
+                                BorderColor::all(ACCENT_EDGE),
+                                BackgroundColor(TEXT),
+                            ),
+                        ],
+                    ),
+                ],
+            ),
+        ],
     )
 }
 
@@ -177,12 +483,49 @@ fn select_hovered(
     }
 }
 
-/// The arrow keys and Tab move the selection; Enter and Space press the
-/// selected button; the back key goes back one step.
+/// Sets `distance` one stop up or down from where it is, and writes the
+/// settings when that changed them.
+fn step_distance(
+    distance: Distance,
+    step: isize,
+    settings: &mut Settings,
+    data_folder: Option<&DataFolder>,
+) {
+    let stop = stop_of(distance.of(settings)) as isize + step;
+    let stop = stop.clamp(0, LAST_STOP as isize) as usize;
+    set_distance(distance, stop, settings, data_folder);
+}
+
+/// Sets `distance` to the choice at `stop`, and writes the settings when
+/// that changed them.
+fn set_distance(
+    distance: Distance,
+    stop: usize,
+    settings: &mut Settings,
+    data_folder: Option<&DataFolder>,
+) {
+    let Some(chunks) = DISTANCE_CHOICES.get(stop.min(LAST_STOP)) else {
+        return;
+    };
+    let mut changed = *settings;
+    distance.set(&mut changed, *chunks);
+    if changed != *settings {
+        *settings = changed;
+        store_settings(data_folder, settings);
+    }
+}
+
+/// The up and down keys and Tab move the selection; on a slider row the
+/// left and right keys move the slider, elsewhere they move the selection
+/// too; Enter and Space press the selected button; the back key goes back
+/// one step.
+#[allow(clippy::too_many_arguments)]
 fn navigate_with_keys(
     mut commands: Commands,
     keys: Res<ButtonInput<KeyCode>>,
     mut selection: ResMut<SettingsSelection>,
+    mut settings: ResMut<Settings>,
+    data_folder: Option<Res<DataFolder>>,
     buttons: Query<(Entity, &SettingsAction)>,
     menu_state: Option<Res<State<MenuScreen>>>,
     menu: Option<ResMut<NextState<MenuScreen>>>,
@@ -193,14 +536,27 @@ fn navigate_with_keys(
         return;
     }
     let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
-    if keys.any_just_pressed([KeyCode::ArrowDown, KeyCode::ArrowRight])
-        || (keys.just_pressed(KeyCode::Tab) && !shift)
+    let (mut right, mut left) = (
+        keys.just_pressed(KeyCode::ArrowRight),
+        keys.just_pressed(KeyCode::ArrowLeft),
+    );
+    if let Some(distance) = selection.0.distance() {
+        let step = isize::from(right) - isize::from(left);
+        if step != 0 {
+            // Only a real change marks the settings as changed.
+            let mut changed = *settings;
+            step_distance(distance, step, &mut changed, data_folder.as_deref());
+            if changed != *settings {
+                *settings = changed;
+            }
+        }
+        (right, left) = (false, false);
+    }
+    if keys.just_pressed(KeyCode::ArrowDown) || right || (keys.just_pressed(KeyCode::Tab) && !shift)
     {
         *selection = selection.moved(1);
     }
-    if keys.any_just_pressed([KeyCode::ArrowUp, KeyCode::ArrowLeft])
-        || (keys.just_pressed(KeyCode::Tab) && shift)
-    {
+    if keys.just_pressed(KeyCode::ArrowUp) || left || (keys.just_pressed(KeyCode::Tab) && shift) {
         *selection = selection.moved(-1);
     }
     if keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space]) {
@@ -226,18 +582,95 @@ fn show_button_state(
     )>,
 ) {
     for (action, hovered, pressed, mut colour) in &mut buttons {
+        // A slider row is not pressed: the press belongs to its slider.
+        let pressed = pressed && action.distance().is_none();
         let wanted = button_colour(selection.0 == *action, hovered.get(), pressed);
         colour.set_if_neq(BackgroundColor(wanted));
     }
 }
 
-/// The vertical sync button shows the setting's value.
-fn show_vsync(settings: Res<Settings>, mut labels: Query<&mut Text, With<VsyncLabel>>) {
+/// The vertical sync row shows the setting's value, in its label and in
+/// its switch.
+fn show_vsync(
+    settings: Res<Settings>,
+    mut labels: Query<&mut Text, With<VsyncLabel>>,
+    mut switches: Query<&mut BackgroundColor, With<VsyncSwitch>>,
+    mut knobs: Query<&mut Node, With<VsyncKnob>>,
+) {
     let wanted = vsync_label(settings.vsync);
     for mut text in &mut labels {
         if text.0 != wanted {
             text.0.clone_from(&wanted);
         }
+    }
+    for mut colour in &mut switches {
+        colour.set_if_neq(BackgroundColor(switch_colour(settings.vsync)));
+    }
+    let left = px(knob_left(settings.vsync));
+    for mut knob in &mut knobs {
+        if knob.left != left {
+            knob.left = left;
+        }
+    }
+}
+
+/// Each slider shows its distance: in its value text, in where its thumb
+/// sits and in how much of its track is filled.
+fn show_distances(
+    mut commands: Commands,
+    settings: Res<Settings>,
+    sliders: Query<(Entity, &DistanceSlider, &SliderValue)>,
+    mut values: Query<(&DistanceValue, &mut Text)>,
+    mut fills: Query<(&DistanceFill, &mut Node), Without<DistanceThumb>>,
+    mut thumbs: Query<(&DistanceThumb, &mut Node), Without<DistanceFill>>,
+) {
+    for (entity, slider, value) in &sliders {
+        let stop = stop_of(slider.0.of(&settings)) as f32;
+        if value.0 != stop {
+            commands.entity(entity).insert(SliderValue(stop));
+        }
+    }
+    for (value, mut text) in &mut values {
+        let wanted = distance_text(value.0.of(&settings));
+        if text.0 != wanted {
+            text.0 = wanted;
+        }
+    }
+    for (fill, mut node) in &mut fills {
+        let wanted = percent(thumb_percent(stop_of(fill.0.of(&settings))));
+        if node.width != wanted {
+            node.width = wanted;
+        }
+    }
+    for (thumb, mut node) in &mut thumbs {
+        let wanted = percent(thumb_percent(stop_of(thumb.0.of(&settings))));
+        if node.left != wanted {
+            node.left = wanted;
+        }
+    }
+}
+
+/// A slider that the pointer moved sets its distance to the nearest stop.
+fn on_slider_change(
+    change: On<ValueChange<f32>>,
+    sliders: Query<&DistanceSlider>,
+    mut selection: ResMut<SettingsSelection>,
+    mut settings: ResMut<Settings>,
+    data_folder: Option<Res<DataFolder>>,
+) {
+    let Ok(slider) = sliders.get(change.source) else {
+        return;
+    };
+    if !change.value.is_finite() {
+        return;
+    }
+    selection.0 = slider.0.action();
+    let stop = change.value.round().clamp(0.0, LAST_STOP as f32) as usize;
+    // Only a real change marks the settings as changed.
+    let mut changed = *settings;
+    set_distance(slider.0, stop, &mut changed, data_folder.as_deref());
+    if changed != *settings {
+        *settings = changed;
     }
 }
 
@@ -261,6 +694,9 @@ fn on_settings_action(
             settings.vsync = !settings.vsync;
             store_settings(data_folder.as_deref(), &settings);
         }
+        // A slider row only takes the selection; its slider and the left
+        // and right keys set the distance.
+        SettingsAction::ViewDistance | SettingsAction::SimulationDistance => {}
         SettingsAction::Back => {
             go_back(menu, pause, opened_from_main_menu(menu_state.as_deref()));
         }
@@ -399,10 +835,214 @@ mod tests {
 
     #[test]
     fn the_keyboard_alone_can_go_back() {
+        // Back is the last of the page's rows and buttons: down from the
+        // first row, past the two sliders.
         let mut app = app_with_the_page_open(no_folder());
-        tap(&mut app, KeyCode::ArrowDown);
+        for _ in 1..SETTINGS_BUTTONS.len() {
+            tap(&mut app, KeyCode::ArrowDown);
+        }
+        assert_eq!(
+            app.world().resource::<SettingsSelection>().0,
+            SettingsAction::Back
+        );
         tap(&mut app, KeyCode::Enter);
         assert_eq!(screen(&app), Some(MenuScreen::Column));
+    }
+
+    fn distances(app: &App) -> (u32, u32) {
+        let settings = app.world().resource::<Settings>();
+        (settings.view_distance, settings.simulation_distance)
+    }
+
+    /// Moves the slider of `distance` to `stop`, as the pointer does.
+    fn slide(app: &mut App, distance: Distance, stop: f32) {
+        let mut sliders = app.world_mut().query::<(Entity, &DistanceSlider)>();
+        let slider = sliders
+            .iter(app.world())
+            .find(|(_, slider)| slider.0 == distance)
+            .map(|(entity, _)| entity);
+        assert!(slider.is_some(), "the page shows the {distance:?} slider");
+        if let Some(source) = slider {
+            app.world_mut().trigger(ValueChange {
+                source,
+                value: stop,
+                is_final: true,
+            });
+        }
+        app.update();
+    }
+
+    #[test]
+    fn the_page_shows_a_slider_for_each_distance_with_its_value_in_chunks() {
+        let mut app = app_with_the_page_open(no_folder());
+        let mut sliders = app.world_mut().query::<&DistanceSlider>();
+        let mut shown: Vec<Distance> = sliders.iter(app.world()).map(|s| s.0).collect();
+        shown.sort_by_key(|distance| *distance == Distance::Simulation);
+        assert_eq!(shown, vec![Distance::View, Distance::Simulation]);
+        let texts = texts(&mut app);
+        for wanted in [VIEW_DISTANCE_LABEL, SIMULATION_DISTANCE_LABEL] {
+            assert!(
+                texts.iter().any(|text| text == wanted),
+                "{wanted}: {texts:?}"
+            );
+        }
+        let (view, simulation) = distances(&app);
+        for chunks in [view, simulation] {
+            assert!(
+                texts
+                    .iter()
+                    .any(|text| text.contains(&format!("{chunks} chunks"))),
+                "{chunks} chunks: {texts:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_distance_text_names_the_chunks() {
+        for chunks in DISTANCE_CHOICES {
+            let text = distance_text(chunks);
+            assert!(text.starts_with(&format!("{chunks} chunks")), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_slider_has_one_stop_for_each_choice() {
+        let mut app = app_with_the_page_open(no_folder());
+        let mut sliders = app
+            .world_mut()
+            .query_filtered::<(&SliderRange, &SliderStep), With<DistanceSlider>>();
+        for (range, step) in sliders.iter(app.world()) {
+            assert_eq!(range.start(), 0.0);
+            assert_eq!(range.end(), (DISTANCE_CHOICES.len() - 1) as f32);
+            assert_eq!(step.0, 1.0, "one stop at a time");
+        }
+    }
+
+    #[test]
+    fn moving_the_view_slider_sets_the_view_distance() {
+        let mut app = app_with_the_page_open(no_folder());
+        for (stop, chunks) in DISTANCE_CHOICES.into_iter().enumerate() {
+            slide(&mut app, Distance::View, stop as f32);
+            assert_eq!(app.world().resource::<Settings>().view_distance, chunks);
+        }
+    }
+
+    #[test]
+    fn moving_the_simulation_slider_sets_the_simulation_distance() {
+        let mut app = app_with_the_page_open(no_folder());
+        slide(&mut app, Distance::View, 3.0);
+        for (stop, chunks) in DISTANCE_CHOICES.into_iter().enumerate() {
+            slide(&mut app, Distance::Simulation, stop as f32);
+            assert_eq!(
+                app.world().resource::<Settings>().simulation_distance,
+                chunks
+            );
+        }
+    }
+
+    #[test]
+    fn the_simulation_slider_stops_at_the_view_distance() {
+        let mut app = app_with_the_page_open(no_folder());
+        slide(&mut app, Distance::View, 1.0);
+        slide(&mut app, Distance::Simulation, 3.0);
+        let (view, simulation) = distances(&app);
+        assert_eq!(simulation, view, "no further than the view distance");
+    }
+
+    #[test]
+    fn lowering_the_view_slider_takes_the_simulation_slider_down_with_it() {
+        let mut app = app_with_the_page_open(no_folder());
+        slide(&mut app, Distance::View, 3.0);
+        slide(&mut app, Distance::Simulation, 3.0);
+        slide(&mut app, Distance::View, 0.0);
+        assert_eq!(distances(&app), (DISTANCE_CHOICES[0], DISTANCE_CHOICES[0]));
+        // Both sliders and both texts show it.
+        app.update();
+        let mut sliders = app.world_mut().query::<(&DistanceSlider, &SliderValue)>();
+        for (slider, value) in sliders.iter(app.world()) {
+            assert_eq!(value.0, 0.0, "{:?} shows the lowest stop", slider.0);
+        }
+        let texts = texts(&mut app);
+        let wanted = distance_text(DISTANCE_CHOICES[0]);
+        assert_eq!(texts.iter().filter(|text| **text == wanted).count(), 2);
+    }
+
+    #[test]
+    fn a_slider_between_two_stops_takes_the_nearer_one() {
+        let mut app = app_with_the_page_open(no_folder());
+        slide(&mut app, Distance::View, 2.4);
+        assert_eq!(
+            app.world().resource::<Settings>().view_distance,
+            DISTANCE_CHOICES[2]
+        );
+        slide(&mut app, Distance::View, f32::NAN);
+        slide(&mut app, Distance::View, 99.0);
+        assert_eq!(
+            app.world().resource::<Settings>().view_distance,
+            DISTANCE_CHOICES[3],
+            "a value beyond the last stop is the last stop"
+        );
+    }
+
+    #[test]
+    fn the_left_and_right_keys_move_the_selected_slider() {
+        let mut app = app_with_the_page_open(no_folder());
+        tap(&mut app, KeyCode::ArrowDown);
+        assert_eq!(
+            app.world().resource::<SettingsSelection>().0,
+            SettingsAction::ViewDistance
+        );
+        let before = app.world().resource::<Settings>().view_distance;
+        tap(&mut app, KeyCode::ArrowRight);
+        let raised = app.world().resource::<Settings>().view_distance;
+        assert!(raised > before, "right raises it: {before} to {raised}");
+        tap(&mut app, KeyCode::ArrowLeft);
+        assert_eq!(app.world().resource::<Settings>().view_distance, before);
+        assert_eq!(
+            app.world().resource::<SettingsSelection>().0,
+            SettingsAction::ViewDistance,
+            "the slider stays selected"
+        );
+    }
+
+    #[test]
+    fn the_keys_cannot_move_a_slider_past_its_ends() {
+        let mut app = app_with_the_page_open(no_folder());
+        tap(&mut app, KeyCode::ArrowDown);
+        for _ in 0..2 * DISTANCE_CHOICES.len() {
+            tap(&mut app, KeyCode::ArrowRight);
+        }
+        assert_eq!(
+            app.world().resource::<Settings>().view_distance,
+            DISTANCE_CHOICES[DISTANCE_CHOICES.len() - 1]
+        );
+        for _ in 0..2 * DISTANCE_CHOICES.len() {
+            tap(&mut app, KeyCode::ArrowLeft);
+        }
+        assert_eq!(
+            app.world().resource::<Settings>().view_distance,
+            DISTANCE_CHOICES[0]
+        );
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn a_moved_slider_is_written_to_the_settings_file_for_the_next_start() {
+        use crate::settings::{load_settings, settings_file};
+        let root = std::env::temp_dir().join(format!(
+            "wanderlands-settings-page-sliders-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let mut app = app_with_the_page_open(DataFolder::open_folder(root.clone()));
+        slide(&mut app, Distance::View, 3.0);
+        slide(&mut app, Distance::Simulation, 2.0);
+        let read = load_settings(&settings_file(&root));
+        assert_eq!(
+            (read.view_distance, read.simulation_distance),
+            (DISTANCE_CHOICES[3], DISTANCE_CHOICES[2])
+        );
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

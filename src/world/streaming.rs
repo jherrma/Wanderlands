@@ -42,6 +42,7 @@ use super::block_world::{
 };
 use super::registry::{AIR, BlockKind, BlockRegistry, RegistryError};
 use super::simulation::DistanceSettings;
+use crate::settings::Settings;
 
 #[cfg(test)]
 thread_local! {
@@ -833,6 +834,14 @@ impl Plugin for ChunkStreamingPlugin {
             .add_systems(OnExit(AppState::MainMenu), start_made_world)
             // While the in-game menu pauses the world, no chunk is made or
             // unloaded; streaming goes on where it stood when play resumes.
+            // The two distances are the player's settings, at start and
+            // whenever the settings page changes them.
+            .add_systems(
+                Update,
+                follow_settings
+                    .run_if(resource_exists_and_changed::<Settings>)
+                    .before(follow_players),
+            )
             .add_systems(
                 Update,
                 follow_players
@@ -862,6 +871,17 @@ fn start_made_world(mut commands: Commands, existing: Option<Res<MadeWorld>>) {
 /// The made world does not outlast the player's stay in it.
 fn forget_made_world(mut commands: Commands) {
     commands.remove_resource::<MadeWorld>();
+}
+
+/// Takes the view distance and the simulation distance from the player's
+/// settings. The chunks around the players then follow the new distances:
+/// a lower view distance unloads the chunks beyond it, which are then no
+/// longer drawn, and a higher one makes and draws more.
+fn follow_settings(settings: Res<Settings>, mut distances: ResMut<DistanceSettings>) {
+    let wanted = DistanceSettings::of(&settings);
+    if *distances != wanted {
+        *distances = wanted;
+    }
 }
 
 /// Makes the chunks around every player and unloads the chunks no player
@@ -1273,6 +1293,50 @@ mod tests {
         app.world_mut().resource_mut::<DistanceSettings>().view = ChunkDistance::Chunks81;
         settle(&mut app);
         assert_eq!(made(&app).len(), 81);
+    }
+
+    #[test]
+    fn the_chunks_in_the_game_follow_the_distances_of_the_settings() {
+        // specification/MENUS.md, Settings: the view distance is how far
+        // the world is shown. 81 chunks, then 9 after the player lowers it.
+        let mut app = streaming_app(Vec3::new(8.0, 70.0, 8.0));
+        let mut settings = Settings::default();
+        settings.set_view_distance(81);
+        app.insert_resource(settings);
+        settle(&mut app);
+        assert_eq!(made(&app).len(), 81);
+        app.world_mut()
+            .resource_mut::<Settings>()
+            .set_view_distance(9);
+        settle(&mut app);
+        assert_eq!(
+            made(&app),
+            around(
+                IVec2::ZERO,
+                DistanceSettings::of(&{
+                    let mut lowest = Settings::default();
+                    lowest.set_view_distance(9);
+                    lowest
+                })
+            )
+        );
+        assert_eq!(
+            made(&app).len(),
+            9,
+            "the chunks beyond the view are unloaded"
+        );
+    }
+
+    #[test]
+    fn a_simulation_distance_of_the_settings_never_makes_chunks_beyond_the_view() {
+        let mut app = streaming_app(Vec3::new(8.0, 70.0, 8.0));
+        app.insert_resource(Settings {
+            view_distance: 9,
+            simulation_distance: 81,
+            ..Settings::default()
+        });
+        settle(&mut app);
+        assert_eq!(made(&app).len(), 9);
     }
 
     /// The chunk a player stands in and the eight around it.

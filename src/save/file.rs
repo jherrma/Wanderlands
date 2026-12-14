@@ -144,6 +144,99 @@ pub fn write_world(
     Ok(())
 }
 
+/// Why a save's name could not be changed. The save is left as it was.
+#[derive(Debug)]
+pub enum RenameError {
+    /// Reading or packing the save failed.
+    Io(io::Error),
+    /// The save could not be opened at all.
+    Open(OpenError),
+    /// The save is damaged: its container or its index cannot be read
+    /// whole. Writing it anew could lose what a later repair might recover.
+    Damaged,
+    /// The save was written in a newer save format than this game knows.
+    NewerFormat,
+    /// The metadata with the new name cannot be written.
+    Metadata(BadMetadata),
+}
+
+impl fmt::Display for RenameError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            RenameError::Io(error) => write!(f, "the save could not be rewritten: {error}"),
+            RenameError::Open(error) => write!(f, "{error}"),
+            RenameError::Damaged => write!(f, "the save is damaged and is left as it is"),
+            RenameError::NewerFormat => {
+                write!(f, "the save was written by a newer version of the game")
+            }
+            RenameError::Metadata(error) => write!(f, "{error}"),
+        }
+    }
+}
+
+impl std::error::Error for RenameError {}
+
+/// The save `bytes` with the world's name changed to `name`. Only the
+/// metadata entry and the index line that describes it change: every other
+/// entry is copied as its stored bytes, unread, and the metadata keeps the
+/// versions the save was written with. A damaged save, or one of a newer
+/// save format, is refused.
+pub fn rename_world(bytes: &[u8], name: &str) -> Result<Vec<u8>, RenameError> {
+    let mut input = io::Cursor::new(bytes);
+    let scan = tar::scan(&mut input).map_err(RenameError::Io)?;
+    if !scan.bad_headers.is_empty() || scan.cut_off {
+        return Err(RenameError::Damaged);
+    }
+    let mut index = read_index(&mut input, &scan).ok_or(RenameError::Damaged)?;
+    let metadata_entry = scan
+        .entries
+        .iter()
+        .find(|e| e.name == METADATA_ENTRY)
+        .ok_or(RenameError::Open(OpenError::NoMetadata))?;
+    let stored = tar::read_data(&mut input, metadata_entry).map_err(RenameError::Io)?;
+    let unpacked = decompress(&stored);
+    if !unpacked.whole {
+        return Err(RenameError::Damaged);
+    }
+    let mut metadata = Metadata::from_json(&unpacked.bytes)
+        .map_err(|error| RenameError::Open(OpenError::Metadata(error)))?;
+    if format_notice(metadata.save_format, SAVE_FORMAT).is_some() {
+        return Err(RenameError::NewerFormat);
+    }
+    metadata.settings.name = name.to_owned();
+    let renamed = metadata.to_json().map_err(RenameError::Metadata)?;
+    let renamed = compress(&renamed).map_err(RenameError::Io)?;
+    for listed in &mut index.entries {
+        if listed.name == METADATA_ENTRY {
+            listed.size = renamed.len() as u64;
+            listed.crc32 = checksum(&renamed);
+        }
+    }
+
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut metadata_written = false;
+    for entry in &scan.entries {
+        if entry.name == INDEX_ENTRY {
+            continue;
+        }
+        if entry.name == METADATA_ENTRY {
+            // A second metadata entry is never read; it is not kept.
+            if !metadata_written {
+                tar::write_entry(&mut out, METADATA_ENTRY, &renamed).map_err(RenameError::Io)?;
+                metadata_written = true;
+            }
+            continue;
+        }
+        let data = tar::read_data(&mut input, entry).map_err(RenameError::Io)?;
+        tar::write_entry(&mut out, &entry.name, &data).map_err(RenameError::Io)?;
+    }
+    let index = serde_json::to_vec(&index).map_err(|error| RenameError::Io(error.into()))?;
+    let index = compress(&index).map_err(RenameError::Io)?;
+    tar::write_entry(&mut out, INDEX_ENTRY, &index).map_err(RenameError::Io)?;
+    tar::write_end(&mut out).map_err(RenameError::Io)?;
+    Ok(out)
+}
+
 /// A part of a save that was found damaged.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Damage {

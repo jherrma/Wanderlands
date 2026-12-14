@@ -2,7 +2,8 @@
 //! file at the top level of the data folder (`game-mechanics/SAVING.md`,
 //! Save locations).
 //!
-//! So far the settings hold only vertical sync (issue #497). The file is
+//! The settings hold vertical sync (issue #497) and the two distances, the
+//! view distance and the simulation distance. The file is
 //! read once at start; a missing file is a new player and gives the
 //! defaults, and a file that cannot be read or understood is reported in
 //! the log and also gives the defaults, never a crash (rule 28). The
@@ -28,6 +29,26 @@ pub const SETTINGS_FILE: &str = "settings.json";
 /// every other setting starts at its default.
 pub const SETTINGS_VERSION: u32 = 1;
 
+/// The distances the player can choose, in chunks, both for the view
+/// distance and for the simulation distance (`game-mechanics/WORLD.md`,
+/// Simulation distance): the squares of 3 by 3 to 9 by 9 chunks around the
+/// player.
+pub const DISTANCE_CHOICES: [u32; 4] = [9, 25, 49, 81];
+
+/// The distance a new player starts with, for both distances
+/// (`game-mechanics/WORLD.md`, Simulation distance).
+pub const STARTING_DISTANCE: u32 = 25;
+
+/// The choice of [`DISTANCE_CHOICES`] nearest to `chunks`, the smaller one
+/// when two are equally near. A settings file changed by hand, or written
+/// by a game with other choices, so still gives a distance the game has.
+pub fn nearest_distance(chunks: u32) -> u32 {
+    DISTANCE_CHOICES
+        .into_iter()
+        .min_by_key(|choice| choice.abs_diff(chunks))
+        .unwrap_or(STARTING_DISTANCE)
+}
+
 /// The player's settings.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -39,6 +60,15 @@ pub struct Settings {
     /// new player sees no tearing and the game draws no more pictures than
     /// the screen shows.
     pub vsync: bool,
+    /// The view distance: how far from the player the world is shown, in
+    /// chunks, one of [`DISTANCE_CHOICES`] (`specification/MENUS.md`,
+    /// Settings).
+    pub view_distance: u32,
+    /// The simulation distance: how far from the player the world keeps
+    /// working, in chunks, one of [`DISTANCE_CHOICES`] and never more than
+    /// the view distance. That limit is the operator's decision; no spec
+    /// states it yet.
+    pub simulation_distance: u32,
 }
 
 impl Default for Settings {
@@ -46,7 +76,38 @@ impl Default for Settings {
         Self {
             version: SETTINGS_VERSION,
             vsync: true,
+            view_distance: STARTING_DISTANCE,
+            simulation_distance: STARTING_DISTANCE,
         }
+    }
+}
+
+impl Settings {
+    /// The settings with both distances made valid: each is the nearest
+    /// choice, and the simulation distance is no more than the view
+    /// distance.
+    pub fn checked(self) -> Self {
+        let view_distance = nearest_distance(self.view_distance);
+        Self {
+            view_distance,
+            simulation_distance: nearest_distance(self.simulation_distance).min(view_distance),
+            ..self
+        }
+    }
+
+    /// Sets the view distance to the choice nearest to `chunks`. A
+    /// simulation distance that would then be the larger one is lowered to
+    /// it.
+    pub fn set_view_distance(&mut self, chunks: u32) {
+        self.view_distance = chunks;
+        *self = self.checked();
+    }
+
+    /// Sets the simulation distance to the choice nearest to `chunks`, but
+    /// to no more than the view distance.
+    pub fn set_simulation_distance(&mut self, chunks: u32) {
+        self.simulation_distance = chunks;
+        *self = self.checked();
     }
 }
 
@@ -83,7 +144,9 @@ pub fn read_settings(file: &Path) -> Result<Settings, SettingsError> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Settings::default()),
         Err(error) => return Err(SettingsError::Read(error)),
     };
-    serde_json::from_slice(&bytes).map_err(SettingsError::Format)
+    serde_json::from_slice::<Settings>(&bytes)
+        .map(Settings::checked)
+        .map_err(SettingsError::Format)
 }
 
 /// The settings in `file`, or the defaults when it cannot be used. What
@@ -103,7 +166,7 @@ pub fn load_settings(file: &Path) -> Settings {
 pub fn write_settings(file: &Path, settings: &Settings) -> io::Result<()> {
     let written = Settings {
         version: SETTINGS_VERSION,
-        ..*settings
+        ..settings.checked()
     };
     let bytes = serde_json::to_vec_pretty(&written).map_err(io::Error::other)?;
     write_replacing(file, |out| out.write_all(&bytes))
@@ -185,6 +248,102 @@ mod tests {
     #[test]
     fn vsync_off_does_not_wait_for_the_screen() {
         assert_eq!(present_mode(false), PresentMode::AutoNoVsync);
+    }
+
+    #[test]
+    fn a_new_player_starts_with_25_chunks_for_both_distances() {
+        // game-mechanics/WORLD.md, Simulation distance.
+        let settings = Settings::default();
+        assert_eq!(settings.view_distance, 25);
+        assert_eq!(settings.simulation_distance, 25);
+    }
+
+    #[test]
+    fn the_distances_to_choose_from_are_9_25_49_and_81_chunks() {
+        // game-mechanics/WORLD.md, Simulation distance.
+        assert_eq!(DISTANCE_CHOICES, [9, 25, 49, 81]);
+    }
+
+    #[test]
+    fn lowering_the_view_distance_lowers_a_larger_simulation_distance_to_it() {
+        let mut settings = Settings::default();
+        settings.set_view_distance(81);
+        settings.set_simulation_distance(81);
+        assert_eq!(settings.simulation_distance, 81);
+        settings.set_view_distance(25);
+        assert_eq!(
+            (settings.view_distance, settings.simulation_distance),
+            (25, 25)
+        );
+    }
+
+    #[test]
+    fn lowering_the_view_distance_leaves_a_smaller_simulation_distance_alone() {
+        let mut settings = Settings::default();
+        settings.set_view_distance(81);
+        settings.set_simulation_distance(9);
+        settings.set_view_distance(49);
+        assert_eq!(
+            (settings.view_distance, settings.simulation_distance),
+            (49, 9)
+        );
+    }
+
+    #[test]
+    fn the_simulation_distance_cannot_be_set_above_the_view_distance() {
+        let mut settings = Settings::default();
+        settings.set_view_distance(25);
+        settings.set_simulation_distance(81);
+        assert_eq!(settings.simulation_distance, 25);
+    }
+
+    #[test]
+    fn raising_the_view_distance_does_not_raise_the_simulation_distance() {
+        let mut settings = Settings::default();
+        settings.set_view_distance(9);
+        settings.set_view_distance(81);
+        assert_eq!(
+            settings.simulation_distance, 9,
+            "it stays where the clamp put it"
+        );
+    }
+
+    #[test]
+    fn the_simulation_distance_never_exceeds_the_view_distance_whatever_is_set() {
+        // Every order of setting either distance to any number of chunks.
+        let numbers = [0, 1, 9, 10, 24, 25, 37, 49, 64, 81, 82, 5_000, u32::MAX];
+        for first in numbers {
+            for second in numbers {
+                for view_first in [true, false] {
+                    let mut settings = Settings::default();
+                    if view_first {
+                        settings.set_view_distance(first);
+                        settings.set_simulation_distance(second);
+                    } else {
+                        settings.set_simulation_distance(first);
+                        settings.set_view_distance(second);
+                    }
+                    assert!(
+                        settings.simulation_distance <= settings.view_distance,
+                        "{settings:?}"
+                    );
+                    for distance in [settings.view_distance, settings.simulation_distance] {
+                        assert!(DISTANCE_CHOICES.contains(&distance), "{settings:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_distance_that_is_no_choice_becomes_the_nearest_choice() {
+        assert_eq!(nearest_distance(0), 9);
+        assert_eq!(nearest_distance(30), 25);
+        assert_eq!(nearest_distance(48), 49);
+        assert_eq!(nearest_distance(u32::MAX), 81);
+        for choice in DISTANCE_CHOICES {
+            assert_eq!(nearest_distance(choice), choice);
+        }
     }
 
     #[test]
@@ -284,6 +443,64 @@ mod file_tests {
             assert!(write_settings(&file, &settings).is_ok());
             assert_eq!(read_settings(&file).ok(), Some(settings));
         }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn the_distances_read_back_as_they_were_written() {
+        let root = scratch("round-trip-distances");
+        let file = settings_file(&root);
+        for view_distance in DISTANCE_CHOICES {
+            for simulation_distance in DISTANCE_CHOICES {
+                if simulation_distance > view_distance {
+                    continue;
+                }
+                let settings = Settings {
+                    vsync: false,
+                    view_distance,
+                    simulation_distance,
+                    ..default()
+                };
+                assert!(write_settings(&file, &settings).is_ok());
+                assert_eq!(read_settings(&file).ok(), Some(settings));
+            }
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_file_with_a_simulation_distance_above_the_view_distance_is_clamped() {
+        let root = scratch("clamped");
+        let file = settings_file(&root);
+        let json = br#"{"version": 1, "view_distance": 25, "simulation_distance": 81}"#;
+        assert!(std::fs::write(&file, json).is_ok());
+        let read = load_settings(&file);
+        assert_eq!((read.view_distance, read.simulation_distance), (25, 25));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_file_with_distances_the_game_does_not_offer_gives_the_nearest_choices() {
+        let root = scratch("no-choice");
+        let file = settings_file(&root);
+        let json = br#"{"version": 1, "view_distance": 4000000000, "simulation_distance": 0}"#;
+        assert!(std::fs::write(&file, json).is_ok());
+        let read = load_settings(&file);
+        assert_eq!((read.view_distance, read.simulation_distance), (81, 9));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_file_of_before_the_distances_starts_them_at_their_defaults() {
+        let root = scratch("before-distances");
+        let file = settings_file(&root);
+        assert!(std::fs::write(&file, br#"{"version": 1, "vsync": false}"#).is_ok());
+        let read = load_settings(&file);
+        assert!(!read.vsync, "what the file holds is taken");
+        assert_eq!(
+            (read.view_distance, read.simulation_distance),
+            (STARTING_DISTANCE, STARTING_DISTANCE)
+        );
         let _ = std::fs::remove_dir_all(root);
     }
 

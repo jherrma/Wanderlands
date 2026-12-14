@@ -15,19 +15,26 @@ use crate::blocks::breaking::face_texture;
 use crate::blocks::def::Face;
 use crate::inventory::{Inventory, Slot};
 use crate::text::font::interface_text;
+use crate::theme::{ACCENT_EDGE, EDGE, corners};
 
-/// The edge of a slot, in logical pixels. Placeholder: no spec gives it.
-pub const SLOT_SIZE: f32 = 40.0;
+/// The edge of a slot, in logical pixels. Placeholder: no spec gives it;
+/// the design is `assets-src/ui/interface.figcraft`.
+pub const SLOT_SIZE: f32 = 48.0;
 /// The gap between two slots, in logical pixels. Placeholder.
 pub const SLOT_GAP: f32 = 4.0;
+/// The edge of an item's picture: twice a block texture's 16 pixels, so
+/// each of its pixels is a whole number of screen pixels.
+pub const ICON_SIZE: f32 = 32.0;
 /// The background of a slot. Placeholder: no spec or asset sets it.
 const SLOT_BACKGROUND: Color = Color::srgba(0.1, 0.1, 0.12, 0.75);
-/// The edge of a slot that is not in hand. Placeholder.
-const SLOT_EDGE: Color = Color::srgb(0.35, 0.35, 0.4);
-/// The edge of the hotbar slot in hand. Placeholder.
-const SELECTED_EDGE: Color = Color::WHITE;
-/// The width of a slot's edge, in logical pixels.
+/// The edge of a slot that is not in hand.
+const SLOT_EDGE: Color = EDGE;
+/// The edge of the hotbar slot in hand, and the outline around it.
+const SELECTED_EDGE: Color = ACCENT_EDGE;
+/// The width of a slot's edge, in logical pixels, and of the outline that
+/// the slot in hand has around its edge.
 const EDGE_WIDTH: f32 = 2.0;
+const IN_HAND_OUTLINE: f32 = 1.0;
 
 /// A slot on screen and which inventory slot it shows.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,18 +72,26 @@ impl ItemIcons {
 }
 
 /// A slot on screen that shows `slot`, empty until the inventory is shown.
+/// The item's picture sits in the middle and its count in the corner at
+/// the bottom right.
 pub fn slot_view(slot: Slot) -> impl Bundle {
+    let inside = SLOT_SIZE - 2.0 * EDGE_WIDTH;
+    let inset = (inside - ICON_SIZE) / 2.0;
     (
         SlotView(slot),
         Node {
             width: px(SLOT_SIZE),
             height: px(SLOT_SIZE),
+            flex_shrink: 0.0,
             border: UiRect::all(px(EDGE_WIDTH)),
+            border_radius: corners(),
+            padding: UiRect::right(px(3)),
             justify_content: JustifyContent::FlexEnd,
             align_items: AlignItems::FlexEnd,
             ..default()
         },
         BorderColor::all(SLOT_EDGE),
+        in_hand_outline(false),
         BackgroundColor(SLOT_BACKGROUND),
         children![
             (
@@ -85,15 +100,27 @@ pub fn slot_view(slot: Slot) -> impl Bundle {
                 Visibility::Hidden,
                 Node {
                     position_type: PositionType::Absolute,
-                    left: px(4),
-                    top: px(4),
-                    width: px(SLOT_SIZE - 2.0 * EDGE_WIDTH - 8.0),
-                    height: px(SLOT_SIZE - 2.0 * EDGE_WIDTH - 8.0),
+                    left: px(inset),
+                    top: px(inset),
+                    width: px(ICON_SIZE),
+                    height: px(ICON_SIZE),
                     ..default()
                 },
             ),
             (SlotLabel, Text::new(""), interface_text(1.0)),
         ],
+    )
+}
+
+/// The outline around a slot: in the colour of the selected edge for the
+/// slot in hand, which so has the widest and brightest edge of the row, and
+/// clear for every other slot. It lies outside the slot, in the gap, so the
+/// slot in hand is no larger than the others and nothing moves.
+fn in_hand_outline(in_hand: bool) -> Outline {
+    Outline::new(
+        px(IN_HAND_OUTLINE),
+        px(0),
+        if in_hand { SELECTED_EDGE } else { Color::NONE },
     )
 }
 
@@ -126,7 +153,7 @@ pub fn show_slots(
     mut images: Option<ResMut<Assets<Image>>>,
     lookup: Option<Res<AssetLookup>>,
     new_views: Query<(), Added<SlotView>>,
-    mut views: Query<(&SlotView, &Children, &mut BorderColor)>,
+    mut views: Query<(&SlotView, &Children, &mut BorderColor, &mut Outline)>,
     mut pictures: Query<(&mut ImageNode, &mut Visibility), With<SlotIcon>>,
     mut labels: Query<&mut Text, With<SlotLabel>>,
 ) {
@@ -136,9 +163,10 @@ pub fn show_slots(
     if !inventory.is_changed() && new_views.is_empty() {
         return;
     }
-    for (view, children, mut edge) in &mut views {
+    for (view, children, mut edge, mut outline) in &mut views {
         let in_hand = view.0 == Slot::Hotbar(inventory.selected());
         *edge = BorderColor::all(if in_hand { SELECTED_EDGE } else { SLOT_EDGE });
+        *outline = in_hand_outline(in_hand);
         let stack = inventory.get(view.0);
         let icon =
             stack.and_then(|stack| icons.icon(&stack.id, images.as_deref_mut(), lookup.as_deref()));
@@ -171,6 +199,56 @@ mod tests {
     fn a_slot_shows_its_count_but_not_for_a_single_item() {
         assert_eq!(slot_label("wanderlands:dirt", 12, true), "12");
         assert_eq!(slot_label("wanderlands:dirt", 1, true), "");
+    }
+
+    #[test]
+    fn the_picture_of_an_item_fits_inside_its_slot() {
+        const { assert!(ICON_SIZE + 2.0 * EDGE_WIDTH <= SLOT_SIZE) };
+        assert_eq!(
+            ICON_SIZE % 16.0,
+            0.0,
+            "whole screen pixels for a texture pixel"
+        );
+    }
+
+    /// The edge and the outline of every slot on screen after `inventory`
+    /// was shown.
+    fn shown_edges(inventory: Inventory) -> Vec<(Slot, Color, Color)> {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<ItemIcons>()
+            .insert_resource(inventory)
+            .add_systems(Update, show_slots);
+        for slot in 0..crate::inventory::HOTBAR_SLOTS {
+            app.world_mut().spawn(slot_view(Slot::Hotbar(slot)));
+        }
+        app.world_mut().spawn(slot_view(Slot::Grid(0)));
+        app.update();
+        let mut views = app
+            .world_mut()
+            .query::<(&SlotView, &BorderColor, &Outline)>();
+        views
+            .iter(app.world())
+            .map(|(view, edge, outline)| (view.0, edge.top, outline.color))
+            .collect()
+    }
+
+    #[test]
+    fn only_the_slot_in_hand_is_outlined() {
+        // specification/ITEMS.md: the slot in hand is marked.
+        let mut inventory = Inventory::default();
+        inventory.select(3);
+        let edges = shown_edges(inventory);
+        assert_eq!(edges.len(), crate::inventory::HOTBAR_SLOTS + 1);
+        for (slot, edge, outline) in edges {
+            if slot == Slot::Hotbar(3) {
+                assert_eq!(edge, SELECTED_EDGE, "{slot:?}");
+                assert_eq!(outline, SELECTED_EDGE, "{slot:?}");
+            } else {
+                assert_eq!(edge, SLOT_EDGE, "{slot:?}");
+                assert_eq!(outline.alpha(), 0.0, "{slot:?} has no outline");
+            }
+        }
     }
 
     #[test]
