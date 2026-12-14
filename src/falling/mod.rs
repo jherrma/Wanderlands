@@ -49,6 +49,10 @@ pub trait FallingWorld {
     /// Puts the block `id` at `pos` if the place is air and part of the
     /// world. Returns whether it was put there.
     fn put_block(&mut self, pos: IVec3, id: &str) -> bool;
+    /// Leaves `count` of the item `item` lying at `pos`: the drop of a
+    /// falling block that broke instead of landing
+    /// (`specification/FALLING-BLOCKS.md`, How a block lands).
+    fn drop_item(&mut self, pos: IVec3, item: &str, count: u32);
     /// Whether a place changed since the last [`FallingWorld::take_changed`].
     fn has_changed(&self) -> bool;
     /// The places that changed since the last call, each once, and forgets
@@ -233,17 +237,23 @@ fn pass(world: &mut (impl FallingWorld + ?Sized), pos: IVec3) {
 /// Ends the fall of `block` at `level` of its column, the free place above
 /// the first block it cannot pass. If that block is passable, such as a
 /// sapling, the falling block breaks into its drop and the sapling stays.
+/// Its drop is left lying there as an item.
 /// Otherwise it is put back in the grid there, removing the water or
 /// replaceable block that was there.
 fn land(world: &mut (impl FallingWorld + ?Sized), block: &FallingBlock, level: i32) -> Ending {
     let place = block.place(level);
     let below = world.block_id(block.place(level - 1));
     if below.is_some_and(|id| is_passable_plant(&id)) {
-        // As if the player had broken it by hand (`BLOCKS.md`).
+        // As if the player had broken it by hand (`BLOCKS.md`): its drop
+        // lies where it broke.
+        let drop = drop(&block.id, None);
+        if let Some((item, count)) = drop {
+            world.drop_item(place, item, count);
+        }
         return Ending::Broke {
             place,
             id: block.id.clone(),
-            drop: drop(&block.id, None),
+            drop,
         };
     }
     if world.block_id(place).is_some() {
@@ -385,6 +395,8 @@ pub(super) mod tests {
     pub(crate) struct TestWorld {
         blocks: HashMap<IVec3, String>,
         changed: BTreeSet<(i32, i32, i32)>,
+        /// The items left lying in the world: place, full id and count.
+        pub(crate) items: Vec<(IVec3, String, u32)>,
     }
 
     impl TestWorld {
@@ -398,6 +410,7 @@ pub(super) mod tests {
             Self {
                 blocks,
                 changed: BTreeSet::new(),
+                items: Vec::new(),
             }
         }
 
@@ -430,6 +443,10 @@ pub(super) mod tests {
                 self.changed.insert(pos.into());
             }
             removed
+        }
+
+        fn drop_item(&mut self, pos: IVec3, item: &str, count: u32) {
+            self.items.push((pos, item.to_owned(), count));
         }
 
         fn put_block(&mut self, pos: IVec3, id: &str) -> bool {
@@ -787,6 +804,36 @@ pub(super) mod tests {
             "it broke above the sapling into the drop breaking gives"
         );
         assert_eq!(drop(SAND, None), Some((SAND, 1)), "sand drops itself");
+    }
+
+    #[test]
+    fn gravel_falling_onto_a_sapling_leaves_its_drop_lying_as_an_item() {
+        // specification/FALLING-BLOCKS.md, How a block lands: it breaks and
+        // leaves its drop as an item, as if the player had broken it.
+        let mut blocks = ground(3);
+        let sapling = IVec3::new(0, 4, 0);
+        blocks.push((sapling, SAPLING));
+        let (world, _) = drop_onto(&blocks, GRAVEL, 20);
+        assert_eq!(world.count(GRAVEL), 0, "no gravel block anywhere");
+        assert_eq!(
+            world.items,
+            vec![(sapling + IVec3::Y, GRAVEL.to_owned(), 1)],
+            "one gravel lies where it broke, above the sapling"
+        );
+    }
+
+    #[test]
+    fn a_block_settled_over_a_sapling_leaves_its_drop_lying_as_an_item() {
+        let mut blocks = ground(3);
+        blocks.push((IVec3::new(0, 4, 0), SAPLING));
+        blocks.push((IVec3::new(0, 50, 0), SAND));
+        let mut world = TestWorld::made(&blocks);
+        let mut falling = FallingBlocks::default();
+        assert!(world.put_block(IVec3::new(0, 49, 0), STONE));
+        assert!(world.remove_block(IVec3::new(0, 49, 0)));
+        tick(&mut world, &mut falling);
+        settle_all(&mut world, &mut falling);
+        assert_eq!(world.items, vec![(IVec3::new(0, 5, 0), SAND.to_owned(), 1)]);
     }
 
     #[test]

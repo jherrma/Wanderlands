@@ -317,6 +317,10 @@ impl FallingWorld for ShownWorld {
         ShownWorld::put_block(self, pos, id)
     }
 
+    fn drop_item(&mut self, pos: IVec3, item: &str, count: u32) {
+        self.items.push((pos, item.to_owned(), count));
+    }
+
     fn has_changed(&self) -> bool {
         !self.touched.is_empty()
     }
