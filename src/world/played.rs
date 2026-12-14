@@ -145,6 +145,10 @@ impl FallingWorld for MadeWorld {
         self.put_into_space(pos, id)
     }
 
+    fn drop_item(&mut self, pos: IVec3, item: &str, count: u32) {
+        MadeWorld::drop_item(self, pos, item, count);
+    }
+
     fn has_changed(&self) -> bool {
         self.has_touched()
     }
