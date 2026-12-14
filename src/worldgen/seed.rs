@@ -43,6 +43,17 @@ impl WorldSeed {
     pub fn stream(self, name: &str) -> SeedStream {
         SeedStream::new(stream_key(self.0, name))
     }
+
+    /// The random stream with this name for one place of the world, given
+    /// by two whole numbers (a column, or a chunk). It depends only on the
+    /// seed, the name and the place, so whichever chunk asks for the stream
+    /// of a place gets the same numbers.
+    pub fn stream_at(self, name: &str, x: i32, z: i32) -> SeedStream {
+        let place = u64::from(x as u32) | (u64::from(z as u32) << 32);
+        SeedStream::new(splitmix_finalise(
+            stream_key(self.0, name) ^ splitmix_finalise(place),
+        ))
+    }
 }
 
 /// The operating system could not give a random seed.
@@ -217,6 +228,20 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_place_stream_depends_on_the_seed_the_name_and_the_place() {
+        let seed = WorldSeed::chosen(7);
+        let at = |name: &str, x, z| first_numbers(seed.stream_at(name, x, z), 4);
+        assert_eq!(at("trees", 3, -5), at("trees", 3, -5));
+        assert_ne!(at("trees", 3, -5), at("trees", -5, 3), "x and z apart");
+        assert_ne!(at("trees", 3, -5), at("trees", 4, -5));
+        assert_ne!(at("trees", 3, -5), at("caves", 3, -5));
+        assert_ne!(
+            at("trees", 3, -5),
+            first_numbers(WorldSeed::chosen(8).stream_at("trees", 3, -5), 4)
+        );
     }
 
     #[test]

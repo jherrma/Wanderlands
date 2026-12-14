@@ -4,8 +4,10 @@
 //! Noise scales; `game-mechanics/BIOMES.md`, Terrain parameters).
 //!
 //! The land is a height map: each column has one surface level, solid
-//! below and open above, so it has no overhangs. Biomes, caves, ravines, ore
-//! and plants are steps of their own and are not made here.
+//! below and open above, so it has no overhangs. Each column also gets its
+//! biome here, from the same noise values (`biome.rs`), because the biome
+//! decides the surface blocks and caps the desert's height. Caves, ravines,
+//! ore and plants are steps of their own and are not made here.
 
 use bevy::math::{IVec2, IVec3};
 
@@ -13,6 +15,7 @@ use crate::blocks::breaking::WATER_ID;
 use crate::blocks::def::GRASS_BLOCK_ID;
 use crate::blocks::kinds::stone::STONE_ID;
 
+use super::biome::{self, Biome, Climate};
 use super::noise::Noise;
 use super::seed::WorldSeed;
 
@@ -30,6 +33,28 @@ pub const SEA_LEVEL: i32 = 62;
 /// The highest surface the land can have (`game-mechanics/WORLD.md`,
 /// Terrain height).
 pub const HIGHEST_LAND: i32 = 192;
+
+/// The highest surface of the land outside the mountains, and so the
+/// highest surface of the desert (`game-mechanics/WORLD.md`, Terrain height:
+/// Desert).
+pub const HIGHEST_OUTSIDE_MOUNTAINS: i32 = 116;
+
+/// In the mountains, the level from which the surface is bare stone instead
+/// of grass block, before its jitter. Default chosen: the game spec leaves
+/// it open and only says the tree line of level 112 assumes grass below it
+/// (`game-mechanics/BIOMES.md`, Open questions), so the grass reaches up to
+/// the tree line and the stone starts there.
+pub const MOUNTAIN_STONE_LINE: i32 = 112;
+/// How far the stone line moves up or down from place to place, so its
+/// edge is ragged, not flat. Default chosen.
+const STONE_LINE_JITTER: f64 = 6.0;
+/// Blocks per cycle of the noise that moves the stone line. Default chosen.
+const STONE_LINE_CYCLE: u32 = 64;
+/// Blocks per cycle of the noise that puts gravel on the bare stone of the
+/// mountains ("gravel in places"), and the value above which it does.
+/// Defaults chosen.
+const MOUNTAIN_GRAVEL_CYCLE: u32 = 16;
+const MOUNTAIN_GRAVEL: f64 = 0.45;
 
 /// The coast band's inland edge: in the coast band a column whose surface
 /// lies at this level or lower is sand (`game-mechanics/WORLD.md`, Terrain
@@ -49,6 +74,8 @@ const RIVER_BED: i32 = 58;
 const CONTINENTALNESS_CYCLE: u32 = 2048;
 const EROSION_CYCLE: u32 = 1024;
 const WEIRDNESS_CYCLE: u32 = 1024;
+const TEMPERATURE_CYCLE: u32 = 2048;
+const HUMIDITY_CYCLE: u32 = 1024;
 /// Blocks per cycle of the noise that picks gravel, dirt or sand on the sea
 /// floor. Default chosen for the first terrain generator: the spec says only
 /// "sand and gravel, dirt in places".
@@ -61,9 +88,9 @@ const SEA_FLOOR_DIRT: f64 = 0.6;
 
 /// Continentalness below which a place is sea (`game-mechanics/BIOMES.md`,
 /// Bands: the ocean is where C is below -0.19).
-const SEA_EDGE: f64 = -0.19;
+const SEA_EDGE: f64 = biome::OCEAN_BELOW_C;
 /// Continentalness at which the coast band ends inland.
-const COAST_EDGE: f64 = -0.11;
+const COAST_EDGE: f64 = biome::MOUNTAINS_FROM_C;
 
 /// Base height from continentalness (`game-mechanics/WORLD.md`, Terrain
 /// height), as (C, level).
@@ -108,6 +135,8 @@ pub struct Column {
     pub surface: i32,
     /// Where the column lies.
     pub band: Band,
+    /// The column's biome.
+    pub biome: Biome,
 }
 
 impl Column {
@@ -123,7 +152,11 @@ pub struct Terrain {
     continentalness: Noise,
     erosion: Noise,
     weirdness: Noise,
+    temperature: Noise,
+    humidity: Noise,
     sea_floor: Noise,
+    stone_line: Noise,
+    mountain_gravel: Noise,
 }
 
 impl Terrain {
@@ -133,21 +166,47 @@ impl Terrain {
             continentalness: Noise::new(seed, "terrain/continentalness", CONTINENTALNESS_CYCLE),
             erosion: Noise::new(seed, "terrain/erosion", EROSION_CYCLE),
             weirdness: Noise::new(seed, "terrain/weirdness", WEIRDNESS_CYCLE),
+            temperature: Noise::new(seed, "biomes/temperature", TEMPERATURE_CYCLE),
+            humidity: Noise::new(seed, "biomes/humidity", HUMIDITY_CYCLE),
             sea_floor: Noise::new(seed, "terrain/sea_floor", SEA_FLOOR_CYCLE),
+            stone_line: Noise::new(seed, "terrain/stone_line", STONE_LINE_CYCLE),
+            mountain_gravel: Noise::new(seed, "terrain/mountain_gravel", MOUNTAIN_GRAVEL_CYCLE),
         }
+    }
+
+    /// The five noise values of a column (`game-mechanics/BIOMES.md`, Noise
+    /// values).
+    pub fn climate(&self, column: IVec2) -> Climate {
+        let w = self.weirdness.at(column);
+        Climate {
+            c: self.continentalness.at(column),
+            e: self.erosion.at(column),
+            // game-mechanics/BIOMES.md, Noise values: peaks and valleys.
+            pv: 1.0 - (3.0 * w.abs() - 2.0).abs(),
+            t: self.temperature.at(column),
+            h: self.humidity.at(column),
+        }
+    }
+
+    /// The biome of a column.
+    pub fn biome(&self, column: IVec2) -> Biome {
+        biome::choose(self.climate(column))
     }
 
     /// The land at a column (x, z).
     pub fn column(&self, column: IVec2) -> Column {
-        let c = self.continentalness.at(column);
-        let e = self.erosion.at(column);
-        let w = self.weirdness.at(column);
-        // game-mechanics/BIOMES.md, Noise values: peaks and valleys.
-        let pv = 1.0 - (3.0 * w.abs() - 2.0).abs();
+        let climate = self.climate(column);
+        let Climate { c, e, pv, .. } = climate;
+        let biome = biome::choose(climate);
         let inland_share = ((c - SEA_EDGE) / (0.03 - SEA_EDGE)).clamp(0.0, 1.0);
         let peak_share = ((pv + 0.2) / 1.2).clamp(0.0, 1.0);
         let height = along(&BASE_HEIGHT, c) + inland_share * along(&RELIEF, e) * peak_share;
-        let mut surface = (height.floor() as i32).min(HIGHEST_LAND);
+        let highest = if biome == Biome::Desert {
+            HIGHEST_OUTSIDE_MOUNTAINS
+        } else {
+            HIGHEST_LAND
+        };
+        let mut surface = (height.floor() as i32).min(highest);
         let band = if c < SEA_EDGE {
             Band::Sea
         } else if c < COAST_EDGE {
@@ -162,14 +221,44 @@ impl Terrain {
             let river = f64::from(RIVER_BED) + bank * f64::from(surface - RIVER_BED);
             surface = surface.min(river.floor() as i32);
         }
-        Column { surface, band }
+        Column {
+            surface,
+            band,
+            biome,
+        }
+    }
+
+    /// The level from which the surface of a mountain column is bare stone.
+    fn stone_line(&self, column: IVec2) -> i32 {
+        let jitter = (self.stone_line.at(column) * STONE_LINE_JITTER).floor() as i32;
+        MOUNTAIN_STONE_LINE + jitter
     }
 
     /// The blocks of a column, from level 1 up, each as its level and id: the
     /// land, then the water above it up to sea level. Level 0 is the floor's.
     fn write_column(&self, column: IVec2, mut put: impl FnMut(IVec3, &'static str)) {
         let land = self.column(column);
-        let (top, filler) = match land.band {
+        let (top, filler) = self.surface_blocks(column, land);
+        let at = |y: i32| IVec3::new(column.x, y, column.y);
+        for y in 1..=land.surface {
+            let id = if y == land.surface {
+                top
+            } else if y >= land.surface - FILLER_DEPTH {
+                filler
+            } else {
+                STONE_ID
+            };
+            put(at(y), id);
+        }
+        for y in land.surface + 1..=SEA_LEVEL {
+            put(at(y), WATER_ID);
+        }
+    }
+
+    /// The top block of a column and the filler under it, for the land
+    /// `land` of that column: the surface blocks of its biome.
+    pub fn surface_blocks(&self, column: IVec2, land: Column) -> (&'static str, &'static str) {
+        match land.band {
             Band::Sea => {
                 let pick = self.sea_floor.at(column);
                 let id = if pick > SEA_FLOOR_GRAVEL {
@@ -185,21 +274,17 @@ impl Terrain {
             // A river bed under water: sand. Default chosen; the spec names
             // no block for it.
             _ if land.surface < SEA_LEVEL => (SAND_ID, SAND_ID),
+            // specification/BIOMES.md: the desert is sand over more sand.
+            _ if land.biome == Biome::Desert => (SAND_ID, SAND_ID),
+            // The upper land of the mountains is bare stone, gravel in places.
+            _ if land.biome == Biome::Mountains && land.surface >= self.stone_line(column) => {
+                if self.mountain_gravel.at(column) > MOUNTAIN_GRAVEL {
+                    (GRAVEL_ID, STONE_ID)
+                } else {
+                    (STONE_ID, STONE_ID)
+                }
+            }
             _ => (GRASS_BLOCK_ID, DIRT_ID),
-        };
-        let at = |y: i32| IVec3::new(column.x, y, column.y);
-        for y in 1..=land.surface {
-            let id = if y == land.surface {
-                top
-            } else if y >= land.surface - FILLER_DEPTH {
-                filler
-            } else {
-                STONE_ID
-            };
-            put(at(y), id);
-        }
-        for y in land.surface + 1..=SEA_LEVEL {
-            put(at(y), WATER_ID);
         }
     }
 }
@@ -409,14 +494,60 @@ mod tests {
                 Band::Coast if land.surface <= SHORE_TOP => {
                     assert_eq!(top, Some(SAND_ID), "{column}: shore");
                 }
-                Band::Inland if land.surface >= SEA_LEVEL => {
-                    assert_eq!(top, Some(GRASS_BLOCK_ID), "{column}: inland");
-                    seen_grass = true;
-                }
+                Band::Inland if land.surface >= SEA_LEVEL => match land.biome {
+                    // specification/BIOMES.md: the desert is sand over sand.
+                    Biome::Desert => assert_eq!(top, Some(SAND_ID), "{column}: desert"),
+                    // The upper land of the mountains is bare stone or gravel.
+                    Biome::Mountains if land.surface >= MOUNTAIN_STONE_LINE + 6 => {
+                        assert!(
+                            matches!(top, Some(STONE_ID | GRAVEL_ID)),
+                            "{column}: high mountain {top:?}"
+                        );
+                    }
+                    Biome::Mountains => {}
+                    _ => {
+                        assert_eq!(top, Some(GRASS_BLOCK_ID), "{column}: inland");
+                        seen_grass = true;
+                    }
+                },
                 _ => {}
             }
         }
         assert!(seen_grass, "some inland dry land among the columns");
+    }
+
+    // game-mechanics/WORLD.md, Terrain height: Desert. The desert has no
+    // mountains: its ground never rises above level 116.
+    #[test]
+    fn desert_ground_never_rises_above_level_116() {
+        let mut deserts = 0;
+        for seed in [1, 7, 2024] {
+            let terrain = Terrain::new(WorldSeed::chosen(seed));
+            for column in wide_columns() {
+                let land = terrain.column(column);
+                if land.biome == Biome::Desert {
+                    deserts += 1;
+                    assert!(land.surface <= HIGHEST_OUTSIDE_MOUNTAINS, "{column}");
+                }
+            }
+        }
+        assert!(deserts > 0, "some desert among the sample columns");
+    }
+
+    // specification/BIOMES.md, How biomes are placed: every place has
+    // exactly one biome, the one the noise values give it, and the same
+    // seed gives the same biome at the same place.
+    #[test]
+    fn a_column_has_the_biome_its_noise_values_give() {
+        let terrain = Terrain::new(WorldSeed::chosen(31));
+        for column in wide_columns() {
+            let land = terrain.column(column);
+            assert_eq!(land.biome, biome::choose(terrain.climate(column)));
+            assert_eq!(
+                Terrain::new(WorldSeed::chosen(31)).biome(column),
+                land.biome
+            );
+        }
     }
 
     // The table lookup against a plain reference (rule 53): at each row the
