@@ -174,7 +174,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Player size | [CREATURES.md](CREATURES.md) | Width and height standing, ducking and swimming. |
 | Poisoning | [FOOD.md](FOOD.md) | Duration, damage, cannot kill; chances open. |
 | Reach (heading) | [PLAYER.md](PLAYER.md) | Reach for blocks and for hitting creatures. |
-| Recipes: grids (heading) | [RECIPES.md](RECIPES.md) | Inventory and workbench grid sizes and placement rules; grid items with no room are dropped. |
+| Recipes: grids (heading) | [RECIPES.md](RECIPES.md) | Inventory and workbench grid sizes and placement rules; a grid with an extra item beside a recipe's inputs makes nothing; one craft uses one item from each slot the pattern uses; any mouse button on the output slot takes the output into the inventory, stacks first; with room for only part of the output the rest stays in the output slot, which shows it until it is taken; output left in the output slot when the screen closes is treated like grid items; grid items with no room are dropped. |
 | Recipes: grids and counts (heading) | [RECIPES.md](RECIPES.md) | Table of every crafting recipe, tool materials. |
 | Recipes: planks (heading) | [RECIPES.md](RECIPES.md) | Planks from logs. |
 | Rivers | [WORLD.md](WORLD.md), [BIOMES.md](BIOMES.md) | Cut where the land's valleys are; width and depth: starting values in Rivers (open, issue #27). |
@@ -191,7 +191,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Sleeping (heading) | [MISC.md](MISC.md) | The sleep fade takes 10 seconds. |
 | Smelting time | [FURNACE.md](FURNACE.md) | Every furnace recipe takes 10 seconds. |
 | Snow line | [BIOMES.md](BIOMES.md) | Mountains: about level 120 (operator); the climate rule that sets it. |
-| Stacking and inventory (heading) | [MISC.md](MISC.md) | Every item stacks to 64; items of one kind join into one stack in the inventory (on the ground: open); merging stacks on the inventory screen; the pointer's stack dropped when any screen closes or on a right click outside it; Q drops 1 item, Control and Q the stack; Q works on any screen; take half, put one, put all and swap as in the reference game. |
+| Stacking and inventory (heading) | [MISC.md](MISC.md) | Every item stacks to 64; items of one kind join into one stack in the inventory (on the ground: open); merging stacks on the inventory screen; the pointer's stack dropped when any screen closes or on a right click outside it; Q drops 1 item, Control and Q the stack; Q works on any screen; take half, put one, put all and swap as in the reference game, except on the crafting output slot, which takes nothing and gives its output to the inventory on any mouse button. |
 | Starving | [PLAYER.md](PLAYER.md) | Starving damage and where it stops by difficulty. |
 | Status of values (heading) | [CONVENTIONS.md](CONVENTIONS.md) | Legend of `operator`, `template`, `reference`, `open`. |
 | Taming (wolf) | [CREATURES.md](CREATURES.md) | Open: bones needed to tame a wolf. |
