@@ -29,6 +29,11 @@ pub const DESCRIPTION: &str = "Explore, gather, build and craft in a world made 
 pub const NEW_WORLD_LABEL: &str = "New world";
 /// The label of the button that opens the world list.
 pub const SAVED_WORLDS_LABEL: &str = "Saved worlds";
+/// The label of the button of debug builds that makes a world for tuning
+/// world generation (`specification/MENUS.md`, Debug world generation),
+/// recorded in `FEATURE-NAMES.md`.
+#[cfg(debug_assertions)]
+pub const DEBUG_WORLDGEN_LABEL: &str = "Debug Worldgeneration";
 /// The label of the button that closes the game.
 pub const QUIT_LABEL: &str = "Quit";
 /// The question of the quit confirmation and its two answers.
@@ -62,6 +67,9 @@ pub enum MenuAction {
     SavedWorlds,
     Settings,
     Quit,
+    /// Debug builds only: makes a world for tuning world generation.
+    #[cfg(debug_assertions)]
+    DebugWorldGen,
     ConfirmQuit,
     KeepPlaying,
 }
@@ -74,17 +82,30 @@ impl MenuAction {
             | MenuAction::SavedWorlds
             | MenuAction::Settings
             | MenuAction::Quit => MenuLayer::Main,
+            #[cfg(debug_assertions)]
+            MenuAction::DebugWorldGen => MenuLayer::Main,
             MenuAction::ConfirmQuit | MenuAction::KeepPlaying => MenuLayer::QuitDialog,
         }
     }
 }
 
 /// The buttons of each group, in the order the selection moves through them.
+#[cfg(not(debug_assertions))]
 const MAIN_BUTTONS: [MenuAction; 4] = [
     MenuAction::NewWorld,
     MenuAction::SavedWorlds,
     MenuAction::Settings,
     MenuAction::Quit,
+];
+/// In a debug build the column ends with the debug world generation
+/// button, under Quit.
+#[cfg(debug_assertions)]
+const MAIN_BUTTONS: [MenuAction; 5] = [
+    MenuAction::NewWorld,
+    MenuAction::SavedWorlds,
+    MenuAction::Settings,
+    MenuAction::Quit,
+    MenuAction::DebugWorldGen,
 ];
 const DIALOG_BUTTONS: [MenuAction; 2] = [MenuAction::ConfirmQuit, MenuAction::KeepPlaying];
 
@@ -186,7 +207,7 @@ impl Plugin for MainMenuPlugin {
 
 fn spawn_main_menu(mut commands: Commands, mut selection: ResMut<MenuSelection>) {
     *selection = MenuSelection::default();
-    commands.spawn((
+    let root = commands.spawn((
         DespawnOnExit(AppState::MainMenu),
         Node {
             width: percent(100),
@@ -241,6 +262,24 @@ fn spawn_main_menu(mut commands: Commands, mut selection: ResMut<MenuSelection>)
             ),
         ],
     ));
+    #[cfg(debug_assertions)]
+    {
+        // The debug button goes last into the column, under Quit.
+        let root = root.id();
+        commands.queue(move |world: &mut World| {
+            let column = world
+                .entity(root)
+                .get::<Children>()
+                .and_then(|children| children.first().copied());
+            if let Some(column) = column {
+                world
+                    .entity_mut(column)
+                    .with_child(menu_button(MenuAction::DebugWorldGen, DEBUG_WORLDGEN_LABEL));
+            }
+        });
+    }
+    #[cfg(not(debug_assertions))]
+    let _ = root;
 }
 
 /// Shows the quit confirmation, with **Back** selected, so that a key held
@@ -437,6 +476,19 @@ fn on_menu_action(
         MenuAction::SavedWorlds => next_screen.set(MenuScreen::WorldList),
         MenuAction::Settings => next_screen.set(MenuScreen::Settings),
         MenuAction::Quit => open_quit_dialog(&mut commands, &mut selection),
+        // A world in creative mode that is never saved, made at once
+        // without the new world screen; the debug world generation tool
+        // takes it over (`crate::debug_worldgen`).
+        #[cfg(debug_assertions)]
+        MenuAction::DebugWorldGen => {
+            commands.insert_resource(crate::save::open_world::NewWorldSettings {
+                game_mode: crate::modes::GameMode::Creative,
+                ..default()
+            });
+            commands.insert_resource(crate::save::open_world::UnsavedWorld);
+            commands.insert_resource(crate::debug_worldgen::DebugWorldGen);
+            commands.set_state(AppState::InGame);
+        }
         MenuAction::ConfirmQuit => {
             exit.write(AppExit::Success);
         }
@@ -811,6 +863,18 @@ mod tests {
     fn the_keyboard_alone_can_quit_after_confirming() {
         let mut app = menu_app();
         tap(&mut app, KeyCode::ArrowUp);
+        // In a debug build the debug world generation button is the last
+        // of the column, under Quit (`specification/MENUS.md`, Debug world
+        // generation).
+        #[cfg(debug_assertions)]
+        {
+            assert_eq!(
+                selected(&app),
+                MenuAction::DebugWorldGen,
+                "the selection wraps round"
+            );
+            tap(&mut app, KeyCode::ArrowUp);
+        }
         assert_eq!(
             selected(&app),
             MenuAction::Quit,

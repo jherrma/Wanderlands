@@ -61,7 +61,7 @@ fn sized_button<A: Component>(action: A, label: &str, width: f32) -> impl Bundle
 }
 
 /// The colour of a menu button that can be pressed.
-pub(super) fn button_colour(selected: bool, hovered: bool, pressed: bool) -> Color {
+pub(crate) fn button_colour(selected: bool, hovered: bool, pressed: bool) -> Color {
     button_fill(selected, hovered, pressed)
 }
 

@@ -11,11 +11,12 @@ use bevy::math::{IVec2, IVec3};
 
 use crate::blocks::tree_type::TreeType;
 
-use super::caves::write_caves;
-use super::features::trees::write_trees;
+use super::caves::write_caves_tuned;
+use super::features::trees::write_trees_tuned;
 use super::floor::write_floor;
 use super::seed::WorldSeed;
-use super::terrain::write_terrain;
+use super::terrain::write_terrain_tuned;
+use super::tuning::Tuning;
 
 /// One step of making the blocks of a world.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,14 +65,30 @@ pub fn generate_blocks(
     seed: WorldSeed,
     columns: &[IVec2],
     lowest_level: i32,
+    put: impl FnMut(IVec3, Generated),
+) {
+    generate_tuned(seed, &Tuning::default(), columns, lowest_level, put);
+}
+
+/// Makes the blocks of the given columns as [`generate_blocks`] does, with
+/// the inputs of world generation set by `tuning`. The default tuning makes
+/// the world of the game spec.
+pub fn generate_tuned(
+    seed: WorldSeed,
+    tuning: &Tuning,
+    columns: &[IVec2],
+    lowest_level: i32,
     mut put: impl FnMut(IVec3, Generated),
 ) {
+    let tuning = *tuning;
     let plain = |id| Generated { id, tree: None };
     for step in STEPS {
         match step {
-            Step::Terrain => write_terrain(seed, columns, |pos, id| put(pos, plain(id))),
-            Step::Caves => write_caves(seed, columns, |pos, id| put(pos, plain(id))),
-            Step::Trees => write_trees(seed, columns, |pos, id, tree| {
+            Step::Terrain => {
+                write_terrain_tuned(seed, tuning, columns, |pos, id| put(pos, plain(id)));
+            }
+            Step::Caves => write_caves_tuned(seed, tuning, columns, |pos, id| put(pos, plain(id))),
+            Step::Trees => write_trees_tuned(seed, tuning, columns, |pos, id, tree| {
                 put(
                     pos,
                     Generated {

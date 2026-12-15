@@ -11,10 +11,12 @@ pub mod generate;
 pub mod noise;
 pub mod seed;
 pub mod terrain;
+pub mod tuning;
 
 pub use biome::Biome;
 pub use example::{EXAMPLE_BOTTOM_LEVEL, EXAMPLE_WIDTH, ExampleBlock, example_world};
 pub use floor::{floor_block, write_floor};
-pub use generate::{Generated, generate, generate_blocks};
+pub use generate::{Generated, generate, generate_blocks, generate_tuned};
 pub use seed::{RandomSeedError, SeedStream, WorldSeed};
-pub use terrain::{SEA_LEVEL, spawn_column};
+pub use terrain::{SEA_LEVEL, spawn_column, spawn_column_tuned};
+pub use tuning::{Knob, Tuning};

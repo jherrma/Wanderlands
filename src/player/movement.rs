@@ -71,6 +71,21 @@ pub const GRAVITY: f32 = 0.08;
 /// The fastest fall, in blocks per tick (78.4 blocks per second).
 pub const FASTEST_FALL: f32 = 3.92;
 
+/// Flying speed in creative mode, in blocks per second
+/// (`game-mechanics/PLAYER.md`, Player: movement).
+pub const FLY_SPEED: f32 = 10.92;
+/// Running speed while flying, in blocks per second.
+pub const FLY_RUN_SPEED: f32 = 21.6;
+/// Rising and sinking speed while flying, in blocks per second.
+pub const RISE_SPEED: f32 = 7.49;
+
+/// Flying distance in one tick.
+const FLY_PER_TICK: f32 = FLY_SPEED / TICKS_PER_SECOND as f32;
+/// Running distance in one tick while flying.
+const FLY_RUN_PER_TICK: f32 = FLY_RUN_SPEED / TICKS_PER_SECOND as f32;
+/// Rising or sinking distance in one tick while flying.
+const RISE_PER_TICK: f32 = RISE_SPEED / TICKS_PER_SECOND as f32;
+
 /// Half the width: the distance from the centre of the feet to each side.
 const HALF_WIDTH: f32 = WIDTH / 2.0;
 /// Walking distance in one tick.
@@ -128,6 +143,8 @@ pub struct Body {
     pub ducking: bool,
     /// Whether the player runs.
     pub running: bool,
+    /// Whether the player flies (`specification/GAME-MODES.md`).
+    pub flying: bool,
 }
 
 impl Body {
@@ -141,6 +158,7 @@ impl Body {
             pitch: 0.0,
             ducking: false,
             running: false,
+            flying: false,
         }
     }
 
@@ -178,6 +196,10 @@ impl Body {
 /// Running starts when W was pressed twice quickly and ends when W is let go,
 /// when the player ducks or when the player is too hungry to run.
 pub fn tick(body: &mut Body, input: MoveInput, collision: impl Fn(IVec3) -> Collision) {
+    if body.flying {
+        fly(body, input, collision);
+        return;
+    }
     let solid = |pos: IVec3| collision(pos) != Collision::Passable;
     if input.duck {
         body.ducking = true;
@@ -234,6 +256,43 @@ pub fn tick(body: &mut Body, input: MoveInput, collision: impl Fn(IVec3) -> Coll
         {
             body.feet = lifted;
         }
+    }
+}
+
+/// Advances a flying `body` by one tick (`specification/GAME-MODES.md`):
+/// no gravity; space rises and control sinks instead of jumping and
+/// ducking; the movement keys move at the flying speed, or at the flying
+/// run speed after W was pressed twice quickly. Blocks still stop the body,
+/// so it lands on any block it sinks onto.
+fn fly(body: &mut Body, input: MoveInput, collision: impl Fn(IVec3) -> Collision) {
+    if body.ducking && room_to_stand(body.feet, &collision) {
+        body.ducking = false;
+    }
+    if !input.forward {
+        body.running = false;
+    } else if input.start_running {
+        body.running = true;
+    }
+    body.vertical_speed = 0.0;
+    let height = body.height();
+    let rise = f32::from(u8::from(input.jump)) - f32::from(u8::from(input.duck));
+    if rise != 0.0 {
+        move_along(
+            &mut body.feet,
+            Axis::Y,
+            rise * RISE_PER_TICK,
+            height,
+            &collision,
+        );
+    }
+    let speed = if body.running {
+        FLY_RUN_PER_TICK
+    } else {
+        FLY_PER_TICK
+    };
+    let walk = walk_step(body.yaw, input, speed);
+    for (axis, distance) in [(Axis::X, walk.x), (Axis::Z, walk.z)] {
+        move_along(&mut body.feet, axis, distance, height, &collision);
     }
 }
 
@@ -703,6 +762,89 @@ mod tests {
             walked_one_second(0.0, keys(true, true, true, true)),
             Vec3::ZERO
         );
+    }
+
+    /// A flying body in the air, high above the ground.
+    fn flying_body() -> Body {
+        Body {
+            flying: true,
+            ..Body::at(Vec3::new(0.5, GROUND + 20.0, 0.5), 0.0)
+        }
+    }
+
+    /// How far a flying body moves in one second with `input` held.
+    fn flown_one_second(input: MoveInput) -> Vec3 {
+        let mut body = flying_body();
+        let start = body.feet;
+        run(&mut body, input, 20, ground);
+        body.feet - start
+    }
+
+    // specification/GAME-MODES.md: a flying player moves freely in the air;
+    // with no key held it stays where it is and does not fall.
+    #[test]
+    fn a_flying_player_does_not_fall() {
+        assert_eq!(flown_one_second(MoveInput::default()), Vec3::ZERO);
+    }
+
+    // game-mechanics/PLAYER.md, Player: movement: flying is about 10.92
+    // blocks per second.
+    #[test]
+    fn a_flying_player_moves_at_the_flying_speed() {
+        assert_near(
+            flown_one_second(W),
+            Vec3::new(0.0, 0.0, -10.92),
+            "flying forward",
+        );
+    }
+
+    // game-mechanics/PLAYER.md, Player: movement: running while flying is
+    // 21.6 blocks per second.
+    #[test]
+    fn a_running_flying_player_moves_at_the_flying_run_speed() {
+        let mut body = flying_body();
+        body.running = true;
+        let start = body.feet;
+        run(&mut body, W, 20, ground);
+        assert_near(
+            body.feet - start,
+            Vec3::new(0.0, 0.0, -21.6),
+            "running in the air",
+        );
+    }
+
+    // specification/CONTROLS.md: while flying, space rises and control
+    // sinks, at 7.49 blocks per second (game-mechanics/PLAYER.md).
+    #[test]
+    fn space_rises_and_control_sinks_while_flying() {
+        let up = MoveInput {
+            jump: true,
+            ..MoveInput::default()
+        };
+        let down = MoveInput {
+            duck: true,
+            ..MoveInput::default()
+        };
+        assert_near(flown_one_second(up), Vec3::new(0.0, 7.49, 0.0), "space");
+        assert_near(
+            flown_one_second(down),
+            Vec3::new(0.0, -7.49, 0.0),
+            "control",
+        );
+    }
+
+    // specification/GAME-MODES.md: a flying player lands on any block; the
+    // ground still stops the player from sinking through it.
+    #[test]
+    fn a_flying_player_cannot_sink_through_the_ground() {
+        let mut body = flying_body();
+        let down = MoveInput {
+            duck: true,
+            ..MoveInput::default()
+        };
+        run(&mut body, down, 100, ground);
+        assert_eq!(body.feet.y, GROUND, "stopped on the top face");
+        assert!(!body.ducking, "control sinks instead of ducking");
     }
 
     #[test]

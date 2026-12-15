@@ -39,6 +39,9 @@ pub enum InGameOverlay {
     None,
     /// The inventory screen (`crate::inventory`, `crate::hud`).
     Inventory,
+    /// The side panel of the debug world generation tool, in debug builds
+    /// only (`specification/MENUS.md`, Debug world generation).
+    WorldGenPanel,
 }
 
 /// True while the player is in a world and the in-game menu is closed: the

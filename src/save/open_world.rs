@@ -95,6 +95,13 @@ impl Default for NewWorldSettings {
     }
 }
 
+/// Marks the world about to be made, and then the world the player is in,
+/// as one that is never saved: it gets no id, so it never reaches the world
+/// list, and leaving it does not save it. The debug world generation tool
+/// makes such worlds (`specification/MENUS.md`, Debug world generation).
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct UnsavedWorld;
+
 /// A new world's default name: 8 random characters from `a` to `z`, `A` to
 /// `Z` and `0` to `9` (`game-mechanics/MISC.md`, World names). That is the
 /// form of a world id, so the id maker makes it. A world that has an id is
@@ -290,10 +297,12 @@ fn open_new_world(
     existing: Option<Res<OpenWorld>>,
     folder: Option<Res<DataFolder>>,
     chosen: Option<Res<NewWorldSettings>>,
+    unsaved: Option<Res<UnsavedWorld>>,
 ) {
     if existing.is_some() {
         return;
     }
+    let folder = folder.filter(|_| unsaved.is_none());
     let mut world = match folder.as_deref().map(OpenWorld::new) {
         Some(Ok(world)) => world,
         Some(Err(error)) => {
@@ -320,6 +329,7 @@ fn start_chunk_store(mut commands: Commands, existing: Option<Res<ChunkStore>>) 
 
 fn forget_open_world(mut commands: Commands) {
     commands.remove_resource::<OpenWorld>();
+    commands.remove_resource::<UnsavedWorld>();
     commands.remove_resource::<ChunkStore>();
 }
 
@@ -474,6 +484,34 @@ mod tests {
                 difficulty: Difficulty::Easy,
             }
         );
+    }
+
+    // specification/MENUS.md, Debug world generation: the debug world is
+    // never saved, so it gets no id even where the data folder can be
+    // written, and the mark does not outlast it.
+    #[test]
+    fn an_unsaved_world_gets_no_id_and_its_mark_ends_with_it() {
+        use bevy::state::app::StatesPlugin;
+        let root = scratch("unsaved");
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_state::<AppState>()
+            .insert_resource(DataFolder::open_folder(root.clone()))
+            .insert_resource(UnsavedWorld)
+            .add_plugins(SavePlugin);
+        app.update();
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::InGame);
+        app.update();
+        let id = app.world().get_resource::<OpenWorld>().map(|o| o.id);
+        assert_eq!(id, Some(None), "an open world with no id");
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::MainMenu);
+        app.update();
+        assert!(app.world().get_resource::<UnsavedWorld>().is_none());
+        let _ = fs::remove_dir_all(root);
     }
 
     #[test]
