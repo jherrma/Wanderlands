@@ -23,14 +23,14 @@ This file states the controls of the player and the block highlight, as goals. T
 
 - The left mouse button breaks the block the player points at (`PLAYER.md`).
 - The left mouse button on a creature hits it. Every click is a hit (`TOOLS-AND-WEAPONS.md`).
-- The right mouse button places a block against the block the player points at (`PLAYER.md`).
+- The right mouse button places a block against the block the player points at (`PLAYER.md`). When the player points at a usable block (`BLOCKS.md`), the right mouse button uses that block and places nothing, even with a placeable block in hand. To place a block, the player points at another block or face.
 - The right mouse button is also the one action for using things. There is no separate use button. With the right mouse button the player places blocks, eats the food in hand (`FOOD-AND-HUNGER.md`), uses a block such as the workbench, the furnace, the bed or a fence gate (`BLOCKS.md`), applies bonemeal to a sapling or a crop (`ITEMS.md`), casts the line of the fishing rod, anywhere (`ITEMS.md`), and, pointing at a creature, feeds it wheat or wheat seeds, gives a wolf bones, makes a tamed wolf sit, makes a sitting wolf stand up again, or takes a sheep's wool with scissors (`MOBS.md`).
 - While the line of the fishing rod is cast, the left mouse button pulls it back in (`ITEMS.md`).
 
 ## Inventory and menu
 
 - The keys 1 to 9 each choose one slot of the hotbar to be in hand (`ITEMS.md`). The mouse wheel also changes the slot in hand: it moves the selection to the previous or the next hotbar slot. The hotbar is always on screen during play.
-- E opens the inventory. Next to it, a panel lists every item of the game (`ITEMS.md`). In survival mode the list is read-only; in creative mode the player picks items from it into the inventory (`GAME-MODES.md`).
+- E opens the inventory. Next to it, a panel lists every item of the game (`ITEMS.md`). In survival mode the list is read-only; in creative mode the player picks items from it into the inventory (`GAME-MODES.md`). E also closes the inventory screen, and it closes the workbench screen while that is open. Closing a screen with E is like any other close of it: the items left in the crafting grid and on the pointer are treated as `RECIPES.md` and `ITEMS.md` say.
 - Q drops one item from the selected hotbar slot (`ITEMS.md`); each press drops one more. Control and Q together drop the whole stack in that slot. The items fall straight down from the player to the ground.
 - Q works on every screen: while playing, on the inventory screen and on every other screen. On each of them it drops from the selected hotbar slot (`ITEMS.md`, The inventory screen).
 - On the inventory screen and every other screen with slots, the mouse takes items onto the pointer and places them in slots: the left mouse button takes or puts a whole stack, the right mouse button takes half a stack or puts one item, and placing on a slot that holds another item swaps the two (`ITEMS.md`, The inventory screen). The crafting output slot is the exception: a click of any mouse button on it takes the output into the inventory, not onto the pointer (`RECIPES.md`). A right click outside the screen's panels drops the whole stack on the pointer into the world (`ITEMS.md`, The inventory screen).
