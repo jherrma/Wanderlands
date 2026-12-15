@@ -41,7 +41,7 @@ Values carry a status word. The full legend, and the separate legend of the reci
 | [FISHING.md](FISHING.md) | When does a fish bite, and how long is there to catch it? |
 | [CONTROLLER.md](CONTROLLER.md) | What numbers does the game controller use? |
 | [SAVING.md](SAVING.md) | How often does the game save, which versions does a save record, what is the save file, and where are saves, settings and key bindings kept on each platform? |
-| [MISC.md](MISC.md) | Small definitions: stacking, the hotbar, picking up, items on the ground, trees, world names, sleeping, the main menu's time of day. |
+| [MISC.md](MISC.md) | Small definitions: stacking, the hotbar, picking up, items on the ground, trees, world names, the new world's starting choices, sleeping, the main menu's time of day. |
 
 ## Dictionary
 
@@ -162,6 +162,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Obsidian (heading) | [OBSIDIAN.md](OBSIDIAN.md) | Hardness, blast resistance, light, mining, flammability. |
 | Obsidian: forming (heading) | [OBSIDIAN.md](OBSIDIAN.md) | Water touching or flowing into still lava makes obsidian; world generation places none. |
 | Neighbouring biomes (heading) | [BIOMES.md](BIOMES.md) | No neighbour rule in the MVP. |
+| New world: starting choices (heading) | [MISC.md](MISC.md) | The new world screen starts on survival and easy. |
 | Ore (heading) | [WORLD.md](WORLD.md) | Levels and largest vein of each ore; vein size, tries per chunk and spread; pockets of dirt, gravel and other stone. |
 | Other damage rules: open (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Sweep, knockback, short protection, armour, damage reduction, damage types and creature rules: all open. |
 | Picking up (heading) | [MISC.md](MISC.md) | Pickup within 0.5 blocks, at once; the part of a stack that fits is taken; items on the ground may overlap. |

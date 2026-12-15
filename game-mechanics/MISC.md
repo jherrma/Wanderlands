@@ -57,6 +57,10 @@ Open numbers, not yet decided (`specification/BLOCKS.md`):
 
 - A new world's default name is a random string of 8 characters (2 to the power of 3). Each character is one of a to z, A to Z or 0 to 9. The player can keep it or change it.
 
+## New world: starting choices
+
+- The new world screen opens with survival selected as the game mode (`specification/GAME-MODES.md`) and easy selected as the difficulty (`specification/DIFFICULTY.md`). The player can keep them or change them before the world is made. Status: template, to confirm.
+
 ## Sleeping
 
 - The sleep fade takes 10 seconds from start to finish: from the moment the screen starts to fade to black to the moment it is back in colour (`specification/PLAYER.md`). Not a power of two, because the operator chose it.

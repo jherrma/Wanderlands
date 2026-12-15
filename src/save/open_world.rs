@@ -64,12 +64,33 @@ impl OpenWorld {
         Self {
             id: None,
             name: default_name(),
-            // Placeholders: no world has a difficulty or a time of day yet,
-            // and no spec gives a new world's starting values. The first
-            // level and the first tick of the day are kept until the new
-            // world screen and the world's clock exist.
-            difficulty: Difficulty::ALL[0],
+            // A world entered without the new world screen has its
+            // starting difficulty. Placeholder: no spec gives a new world's
+            // time of day; the first tick of the day is kept until the
+            // world's clock exists.
+            difficulty: NewWorldSettings::default().difficulty,
             time_of_day: 0,
+        }
+    }
+}
+
+/// The game mode and the difficulty the player chose on the new world
+/// screen for the world about to be made (`specification/MENUS.md`,
+/// Starting and leaving play). Put in before play starts, it is used for
+/// the next new world and then taken away.
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NewWorldSettings {
+    pub game_mode: GameMode,
+    pub difficulty: Difficulty,
+}
+
+/// The starting choices of the new world screen: survival and easy
+/// (`game-mechanics/MISC.md`, New world: starting choices).
+impl Default for NewWorldSettings {
+    fn default() -> Self {
+        Self {
+            game_mode: GameMode::Survival,
+            difficulty: Difficulty::Easy,
         }
     }
 }
@@ -261,15 +282,19 @@ impl Plugin for SavePlugin {
 
 /// A world entered without a saved one is a new world: it gets an id that
 /// no saved world has. A world a test or a loader put in first keeps its id.
+///
+/// A world made from the new world screen takes the game mode and the
+/// difficulty chosen there; the choice is then used up.
 fn open_new_world(
     mut commands: Commands,
     existing: Option<Res<OpenWorld>>,
     folder: Option<Res<DataFolder>>,
+    chosen: Option<Res<NewWorldSettings>>,
 ) {
     if existing.is_some() {
         return;
     }
-    let world = match folder.as_deref().map(OpenWorld::new) {
+    let mut world = match folder.as_deref().map(OpenWorld::new) {
         Some(Ok(world)) => world,
         Some(Err(error)) => {
             warn!("the new world has no id and cannot be saved: {error}");
@@ -277,6 +302,11 @@ fn open_new_world(
         }
         None => OpenWorld::without_id(),
     };
+    if let Some(chosen) = chosen {
+        world.difficulty = chosen.difficulty;
+        commands.insert_resource(chosen.game_mode);
+        commands.remove_resource::<NewWorldSettings>();
+    }
     commands.insert_resource(world);
 }
 
@@ -375,5 +405,85 @@ mod tests {
         assert!(save_world_to(&file, &bad, &world).is_err());
         assert_eq!(fs::read(&file).ok(), Some(b"last good save".to_vec()));
         let _ = fs::remove_dir_all(root);
+    }
+
+    /// An app that enters a new world, with the save area and no data
+    /// folder, so the world gets no id and nothing is written.
+    fn app_entering_a_world(chosen: Option<NewWorldSettings>, mode_before: GameMode) -> App {
+        use bevy::state::app::StatesPlugin;
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_state::<AppState>()
+            .insert_resource(mode_before)
+            .add_plugins(SavePlugin);
+        if let Some(chosen) = chosen {
+            app.insert_resource(chosen);
+        }
+        app.update();
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::InGame);
+        app.update();
+        app
+    }
+
+    // `specification/MENUS.md`, Starting and leaving play: the world is
+    // made in the mode and at the difficulty the player chose.
+    #[test]
+    fn a_new_world_is_made_in_the_mode_and_at_the_difficulty_chosen_for_it() {
+        for game_mode in [GameMode::Survival, GameMode::Creative] {
+            for difficulty in Difficulty::ALL {
+                let chosen = NewWorldSettings {
+                    game_mode,
+                    difficulty,
+                };
+                // The mode of the world played before does not carry over.
+                let before = match game_mode {
+                    GameMode::Survival => GameMode::Creative,
+                    GameMode::Creative => GameMode::Survival,
+                };
+                let app = app_entering_a_world(Some(chosen), before);
+                assert_eq!(
+                    app.world()
+                        .get_resource::<OpenWorld>()
+                        .map(|o| o.difficulty),
+                    Some(difficulty)
+                );
+                assert_eq!(app.world().get_resource::<GameMode>(), Some(&game_mode));
+            }
+        }
+    }
+
+    #[test]
+    fn a_choice_is_used_for_one_world_only() {
+        let chosen = NewWorldSettings {
+            game_mode: GameMode::Creative,
+            difficulty: Difficulty::Hard,
+        };
+        let app = app_entering_a_world(Some(chosen), GameMode::Survival);
+        assert!(app.world().get_resource::<NewWorldSettings>().is_none());
+    }
+
+    // `game-mechanics/MISC.md`, New world: starting choices.
+    #[test]
+    fn the_new_world_screen_starts_on_survival_and_easy() {
+        assert_eq!(
+            NewWorldSettings::default(),
+            NewWorldSettings {
+                game_mode: GameMode::Survival,
+                difficulty: Difficulty::Easy,
+            }
+        );
+    }
+
+    #[test]
+    fn a_world_entered_without_a_choice_has_the_starting_difficulty() {
+        let app = app_entering_a_world(None, GameMode::Survival);
+        assert_eq!(
+            app.world()
+                .get_resource::<OpenWorld>()
+                .map(|o| o.difficulty),
+            Some(NewWorldSettings::default().difficulty)
+        );
     }
 }
