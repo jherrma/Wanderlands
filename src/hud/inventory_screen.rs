@@ -1,6 +1,8 @@
 //! The inventory screen: the grid of 3 rows of 9 slots with the 9 hotbar
 //! slots below it, in a panel in the middle of the screen
-//! (`specification/ITEMS.md`, The inventory screen). E opens and closes it
+//! (`specification/ITEMS.md`, The inventory screen), and above them the 2 by
+//! 2 crafting grid with its output slot (`specification/RECIPES.md`,
+//! Crafting). E opens and closes it
 //! (`crate::inventory`); Escape closes it and opens the in-game menu
 //! (`crate::menu::pause_menu`).
 //!
@@ -8,8 +10,9 @@
 //! around the panel ([`InGameOverlay`]).
 //!
 //! While it is open the mouse pointer is free and visible. The mouse moves
-//! items between the slots ([`crate::inventory::pointer`]); the stack on the
-//! pointer is drawn where the pointer is. A right click outside the panel
+//! items between the slots ([`crate::inventory::pointer`]), and a click of
+//! any button on the output slot takes the output; the stack on the pointer
+//! is drawn where the pointer is. A right click outside the panel
 //! drops that stack into the world, and so does closing the screen
 //! ([`crate::inventory::drops`]).
 
@@ -20,7 +23,7 @@ use bevy::window::PrimaryWindow;
 use crate::app_state::InGameOverlay;
 use crate::assets::lookup::AssetLookup;
 use crate::inventory::pointer::{DropHeldStack, HeldStack};
-use crate::inventory::{GRID_COLUMNS, GRID_ROWS, HOTBAR_SLOTS, Inventory, Slot};
+use crate::inventory::{CRAFTING_SIZE, GRID_COLUMNS, GRID_ROWS, HOTBAR_SLOTS, Inventory, Slot};
 use crate::player::cursor::{hold_cursor_in_play, release_cursor};
 use crate::text::font::interface_text;
 use crate::theme::{EDGE_WIDTH, SPACE_BUTTONS, SPACE_INSIDE, TEXT_MUTED, corners, framed};
@@ -40,6 +43,8 @@ const PANEL_BACKGROUND: Color = Color::srgba(0.15, 0.15, 0.175, 0.94);
 const WORLD_DIM: Color = Color::srgba(0.0, 0.0, 0.0, 0.35);
 /// The space between the grid and the hotbar's label.
 const GROUP_GAP: f32 = 16.0;
+/// The sign between the crafting grid and its output slot. Placeholder art.
+const CRAFTING_ARROW: &str = "->";
 
 /// The panel of the inventory screen.
 #[derive(Component, Debug)]
@@ -117,14 +122,20 @@ fn spawn_inventory_screen(mut commands: Commands) {
                     BackgroundColor(PANEL_BACKGROUND),
                 ))
                 .with_children(|panel| {
-                    panel.spawn((
-                        Text::new(INVENTORY_TITLE),
-                        interface_text(2.0),
-                        Node {
+                    // The title on the left, the crafting grid and its
+                    // output slot on the right. Placeholder layout: no spec
+                    // places them.
+                    panel
+                        .spawn(Node {
+                            justify_content: JustifyContent::SpaceBetween,
+                            align_items: AlignItems::Center,
                             margin: UiRect::bottom(px(SPACE_BUTTONS)),
                             ..default()
-                        },
-                    ));
+                        })
+                        .with_children(|header| {
+                            header.spawn((Text::new(INVENTORY_TITLE), interface_text(2.0)));
+                            header.spawn(crafting_area()).with_children(spawn_crafting);
+                        });
                     for row in 0..GRID_ROWS {
                         panel.spawn(hotbar_row()).with_children(|cells| {
                             for column in 0..GRID_COLUMNS {
@@ -190,9 +201,46 @@ fn spawn_inventory_screen(mut commands: Commands) {
         });
 }
 
-/// A click of the left or the right mouse button on a slot of the screen
-/// moves items between that slot and the pointer. A right click outside the
-/// panel while the pointer carries a stack asks for the stack to be dropped.
+/// The part of the panel that holds the crafting grid and its output slot.
+fn crafting_area() -> impl Bundle {
+    Node {
+        align_items: AlignItems::Center,
+        column_gap: px(SPACE_BUTTONS),
+        ..default()
+    }
+}
+
+/// Spawns the crafting grid, row by row, and its output slot to the right.
+fn spawn_crafting(area: &mut ChildSpawnerCommands) {
+    area.spawn(Node {
+        flex_direction: FlexDirection::Column,
+        row_gap: px(SLOT_GAP),
+        ..default()
+    })
+    .with_children(|grid| {
+        for row in 0..CRAFTING_SIZE {
+            grid.spawn(hotbar_row()).with_children(|cells| {
+                for column in 0..CRAFTING_SIZE {
+                    cells.spawn((
+                        slot_view(Slot::Craft(row * CRAFTING_SIZE + column)),
+                        RelativeCursorPosition::default(),
+                    ));
+                }
+            });
+        }
+    });
+    area.spawn((
+        Text::new(CRAFTING_ARROW),
+        interface_text(2.0),
+        TextColor(TEXT_MUTED),
+    ));
+    area.spawn((slot_view(Slot::Output), RelativeCursorPosition::default()));
+}
+
+/// A click on a slot of the screen: the left or the right mouse button moves
+/// items between that slot and the pointer, and any button takes what the
+/// output slot holds. A right click outside the panel while the pointer
+/// carries a stack asks for the stack to be dropped.
 fn click_slots(
     mouse: Res<ButtonInput<MouseButton>>,
     inventory: Option<ResMut<Inventory>>,
@@ -204,10 +252,17 @@ fn click_slots(
     let (Some(mut inventory), Some(mut held)) = (inventory, held) else {
         return;
     };
-    for button in [MouseButton::Left, MouseButton::Right] {
-        if !mouse.just_pressed(button) {
-            continue;
-        }
+    // The left button before the right one, then the others, so that two
+    // buttons pressed in one frame always act in the same order.
+    let others = mouse
+        .get_just_pressed()
+        .copied()
+        .filter(|button| !matches!(button, MouseButton::Left | MouseButton::Right));
+    let pressed = [MouseButton::Left, MouseButton::Right]
+        .into_iter()
+        .filter(|&button| mouse.just_pressed(button))
+        .chain(others);
+    for button in pressed {
         if let Some((view, _)) = slots.iter().find(|(_, cursor)| cursor.cursor_over()) {
             inventory.click(view.0, &mut held.0, button);
         } else if button == MouseButton::Right
@@ -334,6 +389,25 @@ mod tests {
         for i in 0..27 {
             assert!(slots.contains(&Slot::Grid(i)), "grid slot {i}");
         }
+    }
+
+    #[test]
+    fn the_inventory_screen_shows_the_2_by_2_crafting_grid_and_its_output_slot() {
+        // specification/RECIPES.md, Crafting: the inventory screen has a 2
+        // by 2 crafting grid and an output slot.
+        let mut app = app_in_the_world();
+        set_overlay(&mut app, InGameOverlay::Inventory);
+        let slots = shown_slots(&mut app);
+        let mut crafting: Vec<Slot> = slots
+            .into_iter()
+            .filter(|s| matches!(s, Slot::Craft(_) | Slot::Output))
+            .collect();
+        crafting.sort_by_key(|slot| match slot {
+            Slot::Craft(i) => *i,
+            _ => usize::MAX,
+        });
+        let expected: Vec<Slot> = (0..4).map(Slot::Craft).chain([Slot::Output]).collect();
+        assert_eq!(crafting, expected);
     }
 
     #[test]
@@ -622,5 +696,24 @@ mod tests {
             .world_mut()
             .query_filtered::<&Visibility, With<HeldStackView>>();
         assert_eq!(views.single(app.world()).ok(), Some(&Visibility::Hidden));
+    }
+
+    #[test]
+    fn a_middle_click_on_the_output_slot_takes_the_output() {
+        // game-mechanics/RECIPES.md, Recipes: grids: any mouse button takes
+        // the output. Planks in the left column make 4 sticks.
+        const PLANKS: &str = "wanderlands:planks";
+        let mut inventory = Inventory::default();
+        for slot in [0, 2] {
+            let mut planks = Some(ItemStack::new(PLANKS, 1));
+            inventory.click(Slot::Craft(slot), &mut planks, MouseButton::Left);
+        }
+        let output = inventory.get(Slot::Output).cloned();
+        assert!(output.is_some(), "the grid makes something");
+        let mut app = screen_open(inventory, None);
+        point_at(&mut app, Some(Slot::Output), true);
+        click(&mut app, MouseButton::Middle);
+        let inventory = app.world().resource::<Inventory>();
+        assert_eq!(inventory.get(Slot::Hotbar(0)).cloned(), output);
     }
 }

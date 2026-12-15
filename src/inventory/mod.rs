@@ -11,6 +11,15 @@
 //! closes ([`crate::app_state::player_controls`]). Escape closes it and opens
 //! the in-game menu (`crate::menu::pause_menu`).
 //!
+//! The inventory also has its own 2 by 2 crafting grid and the grid's
+//! output slot, which the inventory screen shows (`specification/RECIPES.md`,
+//! Crafting). A click of any mouse button on the output slot takes the
+//! output into the inventory: when there is no room for any of it, nothing
+//! is made; when there is room for part of it, the craft is made and the
+//! rest stays in the output slot. When the screen closes, the items in the
+//! grid and output left in the output slot go back into the inventory, and
+//! what does not fit is dropped into the world ([`drops`]).
+//!
 //! Moving items with the mouse on the inventory screen is in [`pointer`],
 //! dropping items and picking them up again in [`drops`].
 
@@ -20,6 +29,7 @@ pub mod pointer;
 use bevy::prelude::*;
 
 use crate::app_state::{AppState, InGameOverlay, playing};
+use crate::crafting::grid::CraftingGrid;
 use crate::items::stack::ItemStack;
 
 use pointer::{DropHeldStack, HeldStack};
@@ -35,6 +45,9 @@ pub const GRID_SLOTS: usize = GRID_ROWS * GRID_COLUMNS;
 /// The most items one slot holds, the same for every kind
 /// (`game-mechanics/MISC.md`, Stacking and inventory).
 pub const STACK_LIMIT: u32 = 64;
+/// The width and the height of the inventory's own crafting grid, in slots
+/// (`specification/RECIPES.md`, Crafting).
+pub const CRAFTING_SIZE: usize = 2;
 
 /// The key that opens and closes the inventory screen
 /// (`specification/CONTROLS.md`, Inventory and menu).
@@ -60,15 +73,28 @@ pub enum Slot {
     Hotbar(usize),
     /// A grid slot, row by row from the top left, from 0 to 26.
     Grid(usize),
+    /// A slot of the crafting grid, row by row from the top left.
+    Craft(usize),
+    /// The output slot of the crafting grid.
+    Output,
 }
 
 /// The player's inventory: what each slot holds and which hotbar slot is in
 /// hand. A slot holds no stack of 0 items and no stack above the limit.
-#[derive(Resource, Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Resource, Debug, Clone, PartialEq, Eq)]
 pub struct Inventory {
     hotbar: [Option<ItemStack>; HOTBAR_SLOTS],
     grid: [Option<ItemStack>; GRID_SLOTS],
     selected: usize,
+    /// The inventory's own crafting grid, 2 by 2. Closing the inventory
+    /// screen empties it ([`drops`]).
+    crafting: CraftingGrid,
+}
+
+impl Default for Inventory {
+    fn default() -> Self {
+        Self::from_slots(Default::default(), Default::default(), 0)
+    }
 }
 
 impl Inventory {
@@ -90,6 +116,7 @@ impl Inventory {
             hotbar: hotbar.map(fit),
             grid: grid.map(fit),
             selected: if selected < HOTBAR_SLOTS { selected } else { 0 },
+            crafting: CraftingGrid::new(CRAFTING_SIZE, CRAFTING_SIZE),
         }
     }
 
@@ -121,10 +148,11 @@ impl Inventory {
     /// last.
     pub fn get(&self, slot: Slot) -> Option<&ItemStack> {
         match slot {
-            Slot::Hotbar(i) => self.hotbar.get(i),
-            Slot::Grid(i) => self.grid.get(i),
+            Slot::Hotbar(i) => self.hotbar.get(i).and_then(Option::as_ref),
+            Slot::Grid(i) => self.grid.get(i).and_then(Option::as_ref),
+            Slot::Craft(i) => self.crafting.get(i),
+            Slot::Output => self.crafting.output(),
         }
-        .and_then(Option::as_ref)
     }
 
     /// Every slot, the hotbar first, then the grid.
@@ -172,6 +200,40 @@ impl Inventory {
             }
         }
         stack.count - left
+    }
+
+    /// Empties the crafting grid when its screen closes: the items in it
+    /// and output left in the output slot go into the inventory as far as
+    /// there is room. Returns what did not fit, to be dropped into the
+    /// world.
+    pub fn close_crafting(&mut self) -> Vec<ItemStack> {
+        let mut rest = Vec::new();
+        for stack in self.crafting.empty() {
+            let taken = self.add(&stack);
+            if taken < stack.count {
+                rest.push(ItemStack::new(&stack.id, stack.count - taken));
+            }
+        }
+        rest
+    }
+
+    /// Takes what the output slot holds into the inventory. Output left in
+    /// the slot is taken as far as there is room, and nothing is crafted.
+    /// Otherwise one craft is made when the inventory has room for any of
+    /// its output, and what does not fit stays in the output slot.
+    fn take_output(&mut self) {
+        let Some(output) = self.crafting.output().cloned() else {
+            return;
+        };
+        if !self.crafting.is_left_over() {
+            if self.room_for(&output.id) == 0 {
+                return;
+            }
+            self.crafting.use_inputs();
+        }
+        let taken = self.add(&output);
+        let rest = (taken < output.count).then(|| ItemStack::new(&output.id, output.count - taken));
+        self.crafting.leave(rest);
     }
 
     /// Takes items out of the hotbar slot in hand: one item, or the whole

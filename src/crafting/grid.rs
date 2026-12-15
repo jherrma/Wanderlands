@@ -1,0 +1,188 @@
+//! The crafting grid of an open screen and its output slot
+//! (`specification/RECIPES.md`, Crafting; `game-mechanics/RECIPES.md`,
+//! Recipes: grids).
+//!
+//! The output slot shows what the items in the grid make, except while output
+//! is left in it: output that did not all fit into the inventory stays in
+//! the slot, whatever the player changes in the grid, until it is all
+//! taken. Taking the output and closing the grid go through the inventory
+//! (`crate::inventory`), which the output goes into.
+
+use crate::items::stack::ItemStack;
+
+use super::recipes::{Grid, craft};
+
+/// A crafting grid and its output slot.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CraftingGrid {
+    width: usize,
+    height: usize,
+    slots: Vec<Option<ItemStack>>,
+    output: Option<ItemStack>,
+    /// Whether the output slot holds output left from a craft rather than
+    /// what the grid makes.
+    left_over: bool,
+}
+
+impl CraftingGrid {
+    /// An empty grid `width` slots wide and `height` high.
+    pub fn new(width: usize, height: usize) -> CraftingGrid {
+        CraftingGrid {
+            width,
+            height,
+            slots: vec![None; width * height],
+            output: None,
+            left_over: false,
+        }
+    }
+
+    /// What the grid slot `slot` holds, row by row from the top left; `None`
+    /// for an empty slot and a slot beyond the last.
+    pub fn get(&self, slot: usize) -> Option<&ItemStack> {
+        self.slots.get(slot).and_then(Option::as_ref)
+    }
+
+    /// What the grid slot `slot` holds, to change; `None` for a slot beyond
+    /// the last. The output follows the change at [`CraftingGrid::refresh`].
+    pub fn slot_mut(&mut self, slot: usize) -> Option<&mut Option<ItemStack>> {
+        self.slots.get_mut(slot)
+    }
+
+    /// What the output slot shows.
+    pub fn output(&self) -> Option<&ItemStack> {
+        self.output.as_ref()
+    }
+
+    /// Whether the output slot holds output left from a craft.
+    pub fn is_left_over(&self) -> bool {
+        self.left_over
+    }
+
+    /// Shows in the output slot what the items in the grid make, unless
+    /// output is left in it.
+    pub fn refresh(&mut self) {
+        if !self.left_over {
+            let grid = Grid::of_stacks(self.width, self.height, &self.slots);
+            self.output = craft(&grid).map(|(item, count)| ItemStack::new(item.id, count));
+        }
+    }
+
+    /// Uses the inputs of one craft: one item from each slot that holds
+    /// any. A grid that makes something holds nothing but the recipe's
+    /// inputs, so every such slot is one the recipe uses.
+    pub fn use_inputs(&mut self) {
+        for slot in &mut self.slots {
+            if let Some(stack) = slot {
+                stack.count -= 1;
+                if stack.count == 0 {
+                    *slot = None;
+                }
+            }
+        }
+    }
+
+    /// Leaves `rest` in the output slot after a take: output left over when
+    /// there is any, otherwise what the grid makes.
+    pub fn leave(&mut self, rest: Option<ItemStack>) {
+        self.left_over = rest.is_some();
+        self.output = rest;
+        self.refresh();
+    }
+
+    /// Empties the grid and the output slot, keeping the grid's size, and
+    /// returns what they held:
+    /// the items in the grid, then output left in the output slot. The
+    /// output the grid only shows is not made.
+    pub fn empty(&mut self) -> Vec<ItemStack> {
+        let left_over = self.left_over;
+        let taken = std::mem::replace(self, CraftingGrid::new(self.width, self.height));
+        let mut items: Vec<ItemStack> = taken.slots.into_iter().flatten().collect();
+        if left_over {
+            items.extend(taken.output);
+        }
+        items
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::crafting::recipes::STICK_ID;
+    #[cfg(target_arch = "wasm32")]
+    use wasm_bindgen_test::wasm_bindgen_test as test;
+
+    const PLANKS: &str = "wanderlands:planks";
+    const DIRT: &str = "wanderlands:dirt";
+
+    /// The inventory's grid, 2 by 2, holding `stacks` row by row.
+    fn grid(stacks: [Option<(&str, u32)>; 4]) -> CraftingGrid {
+        let mut grid = CraftingGrid::new(2, 2);
+        for (i, stack) in stacks.into_iter().enumerate() {
+            if let Some(slot) = grid.slot_mut(i) {
+                *slot = stack.map(|(id, count)| ItemStack::new(id, count));
+            }
+        }
+        grid.refresh();
+        grid
+    }
+
+    #[test]
+    fn the_output_slot_shows_what_the_grid_makes_before_anything_is_taken() {
+        // game-mechanics/RECIPES.md, Recipes: grids and counts: Sticks, P / P, 4.
+        let grid = grid([Some((PLANKS, 1)), None, Some((PLANKS, 1)), None]);
+        assert_eq!(grid.output(), Some(&ItemStack::new(STICK_ID, 4)));
+    }
+
+    #[test]
+    fn a_pattern_with_another_item_beside_it_shows_no_output() {
+        // specification/RECIPES.md, Crafting: the grid makes nothing.
+        let grid = grid([Some((PLANKS, 1)), Some((DIRT, 1)), Some((PLANKS, 1)), None]);
+        assert_eq!(grid.output(), None);
+    }
+
+    #[test]
+    fn one_craft_uses_one_item_from_each_used_slot() {
+        // game-mechanics/RECIPES.md, Recipes: grids: one item from each slot
+        // the pattern uses; the rest of a stack stays in the grid.
+        let mut grid = grid([Some((PLANKS, 5)), None, Some((PLANKS, 1)), None]);
+        grid.use_inputs();
+        assert_eq!(grid.get(0), Some(&ItemStack::new(PLANKS, 4)));
+        assert_eq!(grid.get(2), None, "the last plank of its slot is used");
+    }
+
+    #[test]
+    fn left_over_output_stays_shown_whatever_the_grid_holds() {
+        // game-mechanics/RECIPES.md, Recipes: grids: the slot keeps showing
+        // output left in it until all of it is taken.
+        let mut grid = grid([Some((PLANKS, 1)), None, Some((PLANKS, 1)), None]);
+        grid.leave(Some(ItemStack::new(STICK_ID, 3)));
+        if let Some(slot) = grid.slot_mut(2) {
+            *slot = None;
+        }
+        grid.refresh();
+        assert_eq!(grid.output(), Some(&ItemStack::new(STICK_ID, 3)));
+    }
+
+    #[test]
+    fn once_the_left_over_output_is_taken_the_slot_shows_the_grid_again() {
+        let mut grid = grid([Some((PLANKS, 2)), None, Some((PLANKS, 2)), None]);
+        grid.leave(Some(ItemStack::new(STICK_ID, 3)));
+        grid.leave(None);
+        assert_eq!(grid.output(), Some(&ItemStack::new(STICK_ID, 4)));
+        assert!(!grid.is_left_over());
+    }
+
+    #[test]
+    fn emptying_gives_the_grid_items_and_the_left_over_output_but_not_the_shown_output() {
+        // game-mechanics/RECIPES.md, Recipes: grids: on close the grid items
+        // and output left in the output slot go back; shown output is not made.
+        let mut shown = grid([Some((PLANKS, 1)), None, Some((PLANKS, 1)), None]);
+        assert_eq!(shown.empty(), vec![ItemStack::new(PLANKS, 1); 2]);
+        let mut left = grid([Some((DIRT, 1)), None, None, None]);
+        left.leave(Some(ItemStack::new(STICK_ID, 3)));
+        let items = left.empty();
+        assert!(items.contains(&ItemStack::new(STICK_ID, 3)), "{items:?}");
+        assert!(items.contains(&ItemStack::new(DIRT, 1)), "{items:?}");
+        assert_eq!(left, CraftingGrid::new(2, 2), "empty, the same size");
+    }
+}

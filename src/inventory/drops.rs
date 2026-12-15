@@ -13,7 +13,9 @@
 //!
 //! The stack on the pointer is dropped the same way when the inventory
 //! screen closes, and when the player clicks the right mouse button outside
-//! the screen's panels ([`super::pointer`]).
+//! the screen's panels ([`super::pointer`]). So are the items of the
+//! crafting grid that do not fit back into the inventory when the screen
+//! closes.
 //!
 //! An item the player drops starts right at the player's body, so it would
 //! be picked up again at once. It is therefore picked up only after the
@@ -205,7 +207,10 @@ impl<W: ItemWorld> Plugin for DroppedItemsPlugin<W> {
                     .run_if(on_message::<DropHeldStack>)
                     .run_if(in_state(AppState::InGame)),
             )
-            .add_systems(OnExit(InGameOverlay::Inventory), drop_held_stack::<W>)
+            .add_systems(
+                OnExit(InGameOverlay::Inventory),
+                (drop_held_stack::<W>, empty_crafting_grid::<W>),
+            )
             .add_systems(
                 FixedUpdate,
                 tick_items::<W>
@@ -256,6 +261,27 @@ fn drop_held_stack<W: ItemWorld>(
         return;
     };
     if let Some(stack) = held.0.take() {
+        world
+            .bypass_change_detection()
+            .put_item(body.feet, stack, false);
+    }
+}
+
+/// Empties the crafting grid when the inventory screen closes, also into
+/// the in-game menu: its items go back into the inventory, and what does
+/// not fit is dropped at the player's feet, as items the player drops.
+/// Without a world or a player the items stay in the grid.
+fn empty_crafting_grid<W: ItemWorld>(
+    inventory: Option<ResMut<Inventory>>,
+    world: Option<ResMut<W>>,
+    players: Query<&Body>,
+) {
+    let (Some(mut inventory), Some(mut world), Some(body)) =
+        (inventory, world, players.iter().next())
+    else {
+        return;
+    };
+    for stack in inventory.close_crafting() {
         world
             .bypass_change_detection()
             .put_item(body.feet, stack, false);
@@ -639,6 +665,58 @@ mod tests {
         app.world_mut().write_message(DropHeldStack);
         app.update();
         assert_eq!(lying_and_held(&app), (vec![ItemStack::new(DIRT, 7)], None));
+    }
+
+    /// `inventory` with `stack` put into its crafting grid slot `slot`.
+    fn with_in_grid(mut inventory: Inventory, slot: usize, stack: ItemStack) -> Inventory {
+        let mut held = Some(stack);
+        inventory.click(Slot::Craft(slot), &mut held, MouseButton::Left);
+        inventory
+    }
+
+    /// How many items of the kind `id` the hotbar and the grid hold.
+    fn items_of(inventory: &Inventory, id: &str) -> u32 {
+        let slots = inventory.hotbar().iter().chain(inventory.grid().iter());
+        slots
+            .flatten()
+            .filter(|s| s.id == id)
+            .map(|s| s.count)
+            .sum()
+    }
+
+    #[test]
+    fn closing_the_inventory_puts_the_items_of_the_crafting_grid_back() {
+        // game-mechanics/RECIPES.md, Recipes: grids: items left in the grid
+        // when the screen closes go back into the inventory.
+        let mut app = screen_open_holding(None);
+        let inventory = with_in_grid(Inventory::default(), 0, ItemStack::new(DIRT, 3));
+        app.insert_resource(with_in_grid(inventory, 3, ItemStack::new(SAND, 2)));
+        set_overlay(&mut app, InGameOverlay::None);
+        let inventory = app.world().resource::<Inventory>();
+        assert_eq!(
+            (items_of(inventory, DIRT), items_of(inventory, SAND)),
+            (3, 2)
+        );
+        assert_eq!(inventory.get(Slot::Craft(0)), None, "taken out of the grid");
+        assert_eq!(lying_and_held(&app), (vec![], None), "nothing dropped");
+    }
+
+    #[test]
+    fn items_of_the_crafting_grid_with_no_room_are_dropped_when_the_inventory_closes() {
+        // game-mechanics/RECIPES.md, Recipes: grids: items with no room in
+        // the inventory are dropped into the world.
+        let mut app = screen_open_holding(None);
+        let full = holding(SAND, STACK_LIMIT * 36);
+        app.insert_resource(with_in_grid(full, 2, ItemStack::new(DIRT, 3)));
+        set_overlay(&mut app, InGameOverlay::None);
+        assert_eq!(lying_and_held(&app), (vec![ItemStack::new(DIRT, 3)], None));
+        let item = &app.world().resource::<Floor>().items[0];
+        assert_eq!(item.position, standing().feet, "at the player's feet");
+        assert_eq!(
+            app.world().resource::<Inventory>().get(Slot::Craft(2)),
+            None,
+            "taken out of the grid"
+        );
     }
 
     #[test]

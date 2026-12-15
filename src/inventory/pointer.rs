@@ -38,15 +38,22 @@ impl Inventory {
         match slot {
             Slot::Hotbar(i) => self.hotbar.get_mut(i),
             Slot::Grid(i) => self.grid.get_mut(i),
+            Slot::Craft(i) => self.crafting.slot_mut(i),
+            Slot::Output => None,
         }
     }
 
     /// A click of `button` on the slot `slot`, with `held` on the pointer.
-    /// Other buttons than the left and the right one, and a slot beyond the
-    /// last, change nothing.
+    /// A click of any button on the output slot takes the output into the
+    /// inventory, and the pointer keeps what it carries. On every other
+    /// slot, other buttons than the left and the right one, and a slot
+    /// beyond the last, change nothing.
     pub fn click(&mut self, slot: Slot, held: &mut Option<ItemStack>, button: MouseButton) {
-        if let Some(slot) = self.slot_mut(slot) {
+        if slot == Slot::Output {
+            self.take_output();
+        } else if let Some(slot) = self.slot_mut(slot) {
             click_slot(slot, held, button);
+            self.crafting.refresh();
         }
     }
 }
@@ -103,6 +110,7 @@ fn click_slot(slot: &mut Option<ItemStack>, held: &mut Option<ItemStack>, button
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::crafting::recipes::STICK_ID;
     use crate::inventory::{GRID_SLOTS, HOTBAR_SLOTS};
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -307,5 +315,142 @@ mod tests {
             after(stack(DIRT, 3), stack(SAND, 5), MouseButton::Middle),
             (stack(DIRT, 3), stack(SAND, 5))
         );
+    }
+
+    const PLANKS: &str = "wanderlands:planks";
+
+    /// `inventory` with planks in the left column of its crafting grid,
+    /// `count` in each of the two slots: the pattern of sticks
+    /// (`game-mechanics/RECIPES.md`, Recipes: grids and counts: P / P, 4).
+    fn with_sticks_pattern(mut inventory: Inventory, count: u32) -> Inventory {
+        for slot in [0, 2] {
+            inventory.click(Slot::Craft(slot), &mut stack(PLANKS, count), LEFT);
+        }
+        inventory
+    }
+
+    /// An inventory whose every slot holds a full stack of sand, but for the
+    /// hotbar slot 0, which holds `first`.
+    fn full_but_first(first: Option<ItemStack>) -> Inventory {
+        let mut hotbar: [Option<ItemStack>; HOTBAR_SLOTS] =
+            std::array::from_fn(|_| stack(SAND, STACK_LIMIT));
+        hotbar[0] = first;
+        let grid = std::array::from_fn(|_| stack(SAND, STACK_LIMIT));
+        Inventory::from_slots(hotbar, grid, 0)
+    }
+
+    /// How many items of the kind `id` the hotbar and the grid hold.
+    fn items_of(inventory: &Inventory, id: &str) -> u32 {
+        let slots = inventory.hotbar().iter().chain(inventory.grid().iter());
+        slots
+            .flatten()
+            .filter(|s| s.id == id)
+            .map(|s| s.count)
+            .sum()
+    }
+
+    /// What the two slots of the sticks pattern hold.
+    fn pattern_slots(inventory: &Inventory) -> (Option<&ItemStack>, Option<&ItemStack>) {
+        (inventory.get(Slot::Craft(0)), inventory.get(Slot::Craft(2)))
+    }
+
+    #[test]
+    fn taking_the_output_puts_it_into_the_inventory_and_uses_one_item_of_each_input() {
+        // game-mechanics/RECIPES.md, Recipes: grids: each craft uses one item
+        // from each grid slot the recipe uses.
+        let mut inventory = with_sticks_pattern(Inventory::default(), 3);
+        inventory.click(Slot::Output, &mut None, LEFT);
+        assert_eq!(items_of(&inventory, STICK_ID), 4);
+        let left = stack(PLANKS, 2);
+        assert_eq!(pattern_slots(&inventory), (left.as_ref(), left.as_ref()));
+    }
+
+    #[test]
+    fn with_no_room_for_any_of_the_output_nothing_is_made() {
+        // game-mechanics/RECIPES.md, Recipes: grids.
+        let mut inventory = with_sticks_pattern(full_but_first(stack(SAND, STACK_LIMIT)), 1);
+        inventory.click(Slot::Output, &mut None, LEFT);
+        assert_eq!(items_of(&inventory, STICK_ID), 0);
+        let left = stack(PLANKS, 1);
+        assert_eq!(
+            pattern_slots(&inventory),
+            (left.as_ref(), left.as_ref()),
+            "the inputs stay"
+        );
+    }
+
+    #[test]
+    fn with_room_for_part_of_the_output_the_craft_is_made_and_the_rest_stays_in_the_output_slot() {
+        // game-mechanics/RECIPES.md, Recipes: grids. Room for 2 of the 4.
+        let first = stack(STICK_ID, STACK_LIMIT - 2);
+        let mut inventory = with_sticks_pattern(full_but_first(first), 2);
+        inventory.click(Slot::Output, &mut None, LEFT);
+        assert_eq!(items_of(&inventory, STICK_ID), STACK_LIMIT);
+        assert_eq!(inventory.get(Slot::Output), stack(STICK_ID, 2).as_ref());
+        let left = stack(PLANKS, 1);
+        assert_eq!(pattern_slots(&inventory), (left.as_ref(), left.as_ref()));
+    }
+
+    #[test]
+    fn a_click_on_left_over_output_only_takes_it_and_crafts_nothing() {
+        // game-mechanics/RECIPES.md, Recipes: grids.
+        let first = stack(STICK_ID, STACK_LIMIT - 2);
+        let mut inventory = with_sticks_pattern(full_but_first(first), 2);
+        inventory.click(Slot::Output, &mut None, LEFT);
+        // Room again: the full stack of sticks goes onto the pointer.
+        let mut held = None;
+        inventory.click(Slot::Hotbar(0), &mut held, LEFT);
+        inventory.click(Slot::Output, &mut None, LEFT);
+        assert_eq!(items_of(&inventory, STICK_ID), 2, "the 2 left over");
+        let left = stack(PLANKS, 1);
+        assert_eq!(pattern_slots(&inventory), (left.as_ref(), left.as_ref()));
+    }
+
+    #[test]
+    fn a_click_on_the_output_leaves_the_stack_on_the_pointer() {
+        // specification/ITEMS.md, The inventory screen: the pointer keeps
+        // its stack.
+        let mut inventory = with_sticks_pattern(Inventory::default(), 1);
+        let mut held = stack(DIRT, 5);
+        inventory.click(Slot::Output, &mut held, RIGHT);
+        assert_eq!(held, stack(DIRT, 5));
+        assert_eq!(items_of(&inventory, STICK_ID), 4, "the output was taken");
+    }
+
+    #[test]
+    fn any_mouse_button_takes_the_output() {
+        // game-mechanics/RECIPES.md, Recipes: grids.
+        let mut inventory = with_sticks_pattern(Inventory::default(), 1);
+        inventory.click(Slot::Output, &mut None, MouseButton::Middle);
+        assert_eq!(items_of(&inventory, STICK_ID), 4);
+    }
+
+    #[test]
+    fn a_crafted_stack_never_goes_above_the_stack_limit() {
+        // game-mechanics/MISC.md, Stacking and inventory: 64.
+        let first = stack(STICK_ID, STACK_LIMIT - 2);
+        let mut inventory = with_sticks_pattern(full_but_first(first), 1);
+        // Room for the output in an emptied slot beside the near-full stack.
+        inventory.click(Slot::Grid(0), &mut None, LEFT);
+        inventory.click(Slot::Output, &mut None, LEFT);
+        let stacks = inventory.hotbar().iter().chain(inventory.grid().iter());
+        let sticks: Vec<u32> = stacks
+            .flatten()
+            .filter(|s| s.id == STICK_ID)
+            .map(|s| s.count)
+            .collect();
+        assert_eq!(sticks.iter().sum::<u32>(), STACK_LIMIT + 2);
+        assert!(
+            sticks.iter().all(|&count| count <= STACK_LIMIT),
+            "{sticks:?}"
+        );
+    }
+
+    #[test]
+    fn putting_items_into_the_crafting_grid_shows_what_they_make() {
+        // specification/RECIPES.md, Crafting: the output slot shows what the
+        // grid makes before the player takes it.
+        let inventory = with_sticks_pattern(Inventory::default(), 1);
+        assert_eq!(inventory.get(Slot::Output), stack(STICK_ID, 4).as_ref());
     }
 }
