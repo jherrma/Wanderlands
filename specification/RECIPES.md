@@ -165,3 +165,4 @@ Station cooking, hand-mixed dishes beyond dough, preserving, compost and soil re
 - How long does the fishing rod burn as fuel? It is burnable, but `game-mechanics/FURNACE.md` (Furnace) gives it no burn time yet.
 - Resolved: the torch does not burn as fuel, as in the reference game's fuel table, which has no torch row. The wood bucket is not in that table either; whether it burns is still open.
 - Ores drop raw metal (`BLOCKS.md`), so the copper, iron and gold ore blocks reach the furnace only from the creative item list. Is there any way to get an ore block as an item in survival mode?
+- The dough recipe leaves the bucket empty on the input side of the grid, but the bucket slot can hold a stack of several water buckets. After one craft, where does the empty bucket go: into the player's inventory (and what if it has no room), or into a free slot of the grid? Or is dough not made while that slot holds more than one water bucket?
