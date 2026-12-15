@@ -105,6 +105,16 @@ impl DropDraws {
     }
 }
 
+/// How long breaking leaves takes, the same for every tree type: the hand
+/// time of their hardness, for the hand and for every tool. In creative mode
+/// every block breaks at once.
+pub fn break_time(_tool: Option<Tool>, mode: GameMode) -> Duration {
+    if mode == GameMode::Creative {
+        return Duration::ZERO;
+    }
+    times::HARDNESS_0_2.hand_time(true)
+}
+
 /// One leaves block, or its item: the tree-type state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Leaves {
@@ -171,11 +181,8 @@ impl Leaves {
 
     /// How long breaking it takes: the hand time of its hardness, for the
     /// hand and for every tool. In creative mode every block breaks at once.
-    pub fn break_time(self, _tool: Option<Tool>, mode: GameMode) -> Duration {
-        if mode == GameMode::Creative {
-            return Duration::ZERO;
-        }
-        times::HARDNESS_0_2.hand_time(true)
+    pub fn break_time(self, tool: Option<Tool>, mode: GameMode) -> Duration {
+        break_time(tool, mode)
     }
 
     /// What breaking it gives. Leaves give their drop only to the scissors

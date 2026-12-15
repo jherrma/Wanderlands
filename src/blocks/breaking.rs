@@ -4,8 +4,11 @@
 //! the block's own table (`def`, `kinds`); nothing here states a time, a drop
 //! or a property of its own.
 //!
-//! Kinds whose rules need a state the world does not keep yet (the tree type
-//! of logs, planks, leaves, saplings and wooden stairs, the facing of stairs,
+//! Logs, planks and leaves break by their id alone: their tree type changes
+//! only their look, not their breaking time or what they give (issue #522).
+//! A broken log or planks block gives the item of its kind; the item does not
+//! carry the tree type yet (issue #152). Kinds whose rules need a state the
+//! world does not keep yet (saplings, wooden stairs, the facing of stairs,
 //! the growth of plants) are not answered here yet: they never break and
 //! cannot be placed until the world holds their state.
 
@@ -16,7 +19,9 @@ use crate::blocks::kinds::bed::{self, BED};
 use crate::blocks::kinds::bedrock::BEDROCK;
 use crate::blocks::kinds::fence;
 use crate::blocks::kinds::furnace::{self, FURNACE_ID};
+use crate::blocks::kinds::leaves;
 use crate::blocks::kinds::stone;
+use crate::blocks::kinds::wood::WoodKind;
 use crate::blocks::kinds::workbench::WORKBENCH;
 use crate::items::tools::Tool;
 use crate::modes::GameMode;
@@ -60,6 +65,12 @@ pub fn break_time(id: &str, tool: Option<Tool>, mode: GameMode) -> Option<Durati
     if id == BED.id {
         return Some(bed::break_time(tool, mode));
     }
+    if let Some(wood) = WoodKind::from_id(id) {
+        return Some(wood.break_time(tool, mode));
+    }
+    if id == leaves::ID {
+        return Some(leaves::break_time(tool, mode));
+    }
     None
 }
 
@@ -80,6 +91,13 @@ pub fn drop(id: &str, tool: Option<Tool>) -> Option<(&'static str, u32)> {
     }
     if id == BED.id {
         return Some(bed::drops(tool));
+    }
+    // Logs and planks give one of themselves to the hand and every tool
+    // (`WoodBlock::drops`). Leaves give nothing but to the scissors
+    // (`Leaves::drops`), whose chance drops are not drawn here yet: no
+    // scissors can be held in the game so far.
+    if let Some(wood) = WoodKind::from_id(id) {
+        return Some((wood.id(), 1));
     }
     None
 }
@@ -169,6 +187,75 @@ mod tests {
         // specification/GAME-MODES.md, Creative.
         for id in [DIRT, STONE_ID, "wanderlands:iron_ore", FURNACE_ID, BED.id] {
             for tool in [None, WOODEN_PICKAXE] {
+                assert_eq!(
+                    break_time(id, tool, GameMode::Creative),
+                    Some(Duration::ZERO),
+                    "{id} with {tool:?}"
+                );
+            }
+        }
+    }
+
+    const LOG: &str = "wanderlands:log";
+    const PLANKS: &str = "wanderlands:planks";
+    const LEAVES: &str = "wanderlands:leaves";
+    const IRON_AXE: Option<Tool> = Some(Tool {
+        class: ToolClass::Axe,
+        material: Material::Iron,
+    });
+    const IRON_SCISSORS: Option<Tool> = Some(Tool {
+        class: ToolClass::Scissors,
+        material: Material::Iron,
+    });
+
+    #[test]
+    fn a_log_breaks_by_hand_in_3_s_and_gives_a_log() {
+        // Issue #522. game-mechanics/BREAKING-TIMES.md, row "Log, planks,
+        // wooden stairs", Hand: 3; game-mechanics/BLOCKS.md: a log gives
+        // itself to the hand and every tool.
+        assert_eq!(break_time(LOG, None, GameMode::Survival), ms(3000));
+        assert_eq!(drop(LOG, None), Some((LOG, 1)));
+    }
+
+    #[test]
+    fn the_axe_is_faster_on_logs_and_planks() {
+        // Row "Log, planks, wooden stairs", Iron: 0.5; Wood: 1.5.
+        for id in [LOG, PLANKS] {
+            assert_eq!(
+                break_time(id, IRON_AXE, GameMode::Survival),
+                ms(500),
+                "{id}"
+            );
+            assert_eq!(
+                break_time(id, WOODEN_PICKAXE, GameMode::Survival),
+                ms(3000),
+                "{id}: a pickaxe counts as the hand"
+            );
+            assert_eq!(drop(id, IRON_AXE), Some((id, 1)), "{id}");
+        }
+    }
+
+    #[test]
+    fn leaves_break_in_0_3_s_with_anything_and_give_nothing_by_hand() {
+        // Issue #522. Row "Leaves (every tree type)": 0.3 for the hand and
+        // every tool; specification/BLOCKS.md, Breaking rules: only the
+        // scissors get a drop from leaves.
+        for tool in [None, IRON_AXE, WOODEN_PICKAXE, IRON_SCISSORS] {
+            assert_eq!(
+                break_time(LEAVES, tool, GameMode::Survival),
+                ms(300),
+                "{tool:?}"
+            );
+        }
+        assert_eq!(drop(LEAVES, None), None);
+        assert_eq!(drop(LEAVES, IRON_AXE), None);
+    }
+
+    #[test]
+    fn logs_planks_and_leaves_break_at_once_in_creative() {
+        // specification/GAME-MODES.md, Creative.
+        for id in [LOG, PLANKS, LEAVES] {
+            for tool in [None, IRON_AXE] {
                 assert_eq!(
                     break_time(id, tool, GameMode::Creative),
                     Some(Duration::ZERO),
