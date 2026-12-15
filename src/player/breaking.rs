@@ -18,6 +18,7 @@ use std::time::Duration;
 use bevy::prelude::*;
 
 use crate::blocks::{breaking, times};
+use crate::items::stack::ItemStack;
 use crate::items::tools::Tool;
 use crate::modes::GameMode;
 use crate::player::ground::BlockEditor;
@@ -88,13 +89,13 @@ impl BreakProgress {
     }
 }
 
-/// A block the player broke: where it was, its full id, and what it gave
-/// (the item's full id and the count), or `None` when it gave nothing.
+/// A block the player broke: where it was, its full id, and what it gave,
+/// or `None` when it gave nothing.
 #[derive(Message, Debug, Clone, PartialEq, Eq)]
 pub struct BlockBroken {
     pub pos: IVec3,
     pub id: String,
-    pub drop: Option<(&'static str, u32)>,
+    pub drop: Option<ItemStack>,
 }
 
 /// One tick of breaking in the world `G`.
@@ -119,15 +120,17 @@ pub(super) fn break_pointed<G: BlockEditor>(
         id.as_deref()
             .and_then(|id| breaking::break_time(id, tool, mode))
     });
-    if let (Some(pos), Some(id)) = (done, id)
-        && world.remove_block(pos)
-    {
-        let drop = breaking::drop(&id, tool);
+    let Some((pos, id)) = done.zip(id) else {
+        return;
+    };
+    let states = world.block_states(pos);
+    if world.remove_block(pos) {
+        let drop = breaking::drop_stack(&id, &states, tool);
         // A broken block leaves its drop for the player to pick up
         // (`specification/PLAYER.md`, `ITEMS.md`), in every game mode
         // (`GAME-MODES.md`).
-        if let Some((item, count)) = drop {
-            world.drop_item(pos, item, count);
+        if let Some(stack) = &drop {
+            world.drop_item(pos, stack.clone());
         }
         broken.write(BlockBroken { pos, id, drop });
     }

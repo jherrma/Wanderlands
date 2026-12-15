@@ -3,7 +3,8 @@
 //! Inventory and stacking; `game-mechanics/MISC.md`, Stacking and
 //! inventory).
 //!
-//! Items of one kind join into one stack up to the stack limit, 64. The keys
+//! Items of one kind in one state join into one stack up to the stack
+//! limit, 64. The keys
 //! 1 to 9 choose the hotbar slot in hand, and E opens and closes the
 //! inventory screen (`specification/CONTROLS.md`, Inventory and menu). The
 //! screen is an in-game overlay: the world keeps running while it is open,
@@ -160,14 +161,15 @@ impl Inventory {
         self.hotbar.iter_mut().chain(self.grid.iter_mut())
     }
 
-    /// How many items of the kind `id` the inventory has room for.
-    pub fn room_for(&self, id: &str) -> u32 {
+    /// How many items of `stack`'s kind and state the inventory has room
+    /// for.
+    pub fn room_for(&self, stack: &ItemStack) -> u32 {
         self.hotbar
             .iter()
             .chain(self.grid.iter())
             .map(|slot| match slot {
                 None => STACK_LIMIT,
-                Some(stack) if stack.id == id => STACK_LIMIT.saturating_sub(stack.count),
+                Some(held) if held.stacks_with(stack) => STACK_LIMIT.saturating_sub(held.count),
                 Some(_) => 0,
             })
             .sum()
@@ -175,7 +177,7 @@ impl Inventory {
 
     /// Puts as many items of `stack` into the inventory as fit, and returns
     /// how many it took; the rest is left over. They first fill the stacks
-    /// of the same kind that are not full, then the empty slots, each in
+    /// of the same kind and state that are not full, then the empty slots, each in
     /// slot order: the hotbar first, then the grid.
     pub fn add(&mut self, stack: &ItemStack) -> u32 {
         let mut left = stack.count;
@@ -183,7 +185,7 @@ impl Inventory {
             if left == 0 {
                 break;
             }
-            if held.id == stack.id && held.count < STACK_LIMIT {
+            if held.stacks_with(stack) && held.count < STACK_LIMIT {
                 let moved = left.min(STACK_LIMIT - held.count);
                 held.count += moved;
                 left -= moved;
@@ -195,7 +197,7 @@ impl Inventory {
             }
             if slot.is_none() {
                 let moved = left.min(STACK_LIMIT);
-                *slot = Some(ItemStack::new(&stack.id, moved));
+                *slot = Some(stack.of_count(moved));
                 left -= moved;
             }
         }
@@ -211,7 +213,7 @@ impl Inventory {
         for stack in self.crafting.empty() {
             let taken = self.add(&stack);
             if taken < stack.count {
-                rest.push(ItemStack::new(&stack.id, stack.count - taken));
+                rest.push(stack.of_count(stack.count - taken));
             }
         }
         rest
@@ -226,13 +228,13 @@ impl Inventory {
             return;
         };
         if !self.crafting.is_left_over() {
-            if self.room_for(&output.id) == 0 {
+            if self.room_for(&output) == 0 {
                 return;
             }
             self.crafting.use_inputs();
         }
         let taken = self.add(&output);
-        let rest = (taken < output.count).then(|| ItemStack::new(&output.id, output.count - taken));
+        let rest = (taken < output.count).then(|| output.of_count(output.count - taken));
         self.crafting.leave(rest);
     }
 
@@ -245,7 +247,7 @@ impl Inventory {
             return slot.take();
         }
         held.count -= 1;
-        Some(ItemStack::new(&held.id, 1))
+        Some(held.of_count(1))
     }
 }
 
@@ -329,6 +331,45 @@ mod tests {
         ItemStack::new(id, count)
     }
 
+    /// `count` planks of the tree type `tree`.
+    fn planks(tree: &str, count: u32) -> ItemStack {
+        let states = crate::blocks::state::tree_states(tree);
+        ItemStack::new("wanderlands:planks", count).with_states(states)
+    }
+
+    // specification/ITEMS.md, Wood and planks: planks of different tree
+    // types do not stack together.
+    #[test]
+    fn planks_of_two_tree_types_take_two_slots() {
+        let mut inventory = Inventory::default();
+        assert_eq!(inventory.add(&planks("oak", 10)), 10);
+        assert_eq!(inventory.add(&planks("birch", 10)), 10);
+        assert_eq!(inventory.get(Slot::Hotbar(0)), Some(&planks("oak", 10)));
+        assert_eq!(inventory.get(Slot::Hotbar(1)), Some(&planks("birch", 10)));
+    }
+
+    // specification/ITEMS.md, Wood and planks: a stack of oak planks has no
+    // room for birch planks.
+    #[test]
+    fn a_stack_of_one_tree_type_has_no_room_for_another() {
+        let oak = || Some(planks("oak", 60));
+        let inventory = Inventory::from_slots(
+            std::array::from_fn(|_| oak()),
+            std::array::from_fn(|_| oak()),
+            0,
+        );
+        assert_eq!(inventory.room_for(&planks("birch", 1)), 0);
+    }
+
+    // specification/ITEMS.md, What an item is: one item dropped from a
+    // stack is of the stack's tree type.
+    #[test]
+    fn one_item_taken_from_the_hand_keeps_its_tree_type() {
+        let mut inventory = Inventory::default();
+        inventory.add(&planks("beech", 5));
+        assert_eq!(inventory.take_selected(false), Some(planks("beech", 1)));
+    }
+
     /// An inventory whose every slot holds a full stack of sand.
     fn full_of_sand() -> Inventory {
         let full = || Some(stack(SAND, STACK_LIMIT));
@@ -407,7 +448,7 @@ mod tests {
     fn a_full_inventory_takes_nothing() {
         // specification/ITEMS.md: a full inventory accepts no new item.
         let mut inventory = full_of_sand();
-        assert_eq!(inventory.room_for(DIRT), 0);
+        assert_eq!(inventory.room_for(&stack(DIRT, 1)), 0);
         assert_eq!(inventory.add(&stack(DIRT, 1)), 0);
         assert_eq!(inventory, full_of_sand(), "nothing changed");
     }
@@ -418,7 +459,7 @@ mod tests {
         let mut hotbar = inventory.hotbar().clone();
         hotbar[4] = Some(stack(DIRT, 60));
         inventory = Inventory::from_slots(hotbar, inventory.grid().clone(), 0);
-        assert_eq!(inventory.room_for(DIRT), 4);
+        assert_eq!(inventory.room_for(&stack(DIRT, 1)), 4);
         assert_eq!(inventory.add(&stack(DIRT, 10)), 4, "4 of the 10 fit");
         assert_eq!(inventory.get(Slot::Hotbar(4)), Some(&stack(DIRT, 64)));
     }

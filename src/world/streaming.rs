@@ -548,8 +548,15 @@ impl MadeWorld {
     /// of its own at the middle of the bottom of the place, from where it
     /// falls to the ground: the drop of a block broken there.
     pub fn drop_item(&mut self, pos: IVec3, item: &str, count: u32) {
+        self.drop_stack(pos, ItemStack::new(item, count));
+    }
+
+    /// Puts `stack` down at a place, as one lying item of its own at the
+    /// middle of the bottom of the place, from where it falls to the ground:
+    /// the drop of a block broken there, in the item's states.
+    pub fn drop_stack(&mut self, pos: IVec3, stack: ItemStack) {
         let bottom = Vec3::new(pos.x as f32 + 0.5, pos.y as f32, pos.z as f32 + 0.5);
-        self.put_item(bottom, ItemStack::new(item, count), true);
+        self.put_item(bottom, stack, true);
     }
 
     /// Puts `stack` down as a lying item of its own with its bottom at

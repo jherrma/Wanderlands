@@ -45,6 +45,7 @@ use crate::items::stack::ItemStack;
 use crate::world::block_world::{CHUNK_WIDTH, HIGHEST_LEVEL, LOWEST_LEVEL};
 
 use super::compress::checksum;
+use super::stack::StackJson;
 
 /// Levels in one band.
 pub const BAND_HEIGHT: i32 = 16;
@@ -639,12 +640,6 @@ struct Extras {
     spreading: Vec<SpreadingJson>,
 }
 
-#[derive(Serialize, Deserialize)]
-struct StackJson {
-    id: String,
-    count: u32,
-}
-
 /// Positions and speeds are kept as the bits of their numbers, so they read
 /// back exactly.
 #[derive(Serialize, Deserialize)]
@@ -670,13 +665,6 @@ struct SpreadingJson {
     ticks_left: u32,
 }
 
-fn stack_json(stack: &ItemStack) -> StackJson {
-    StackJson {
-        id: stack.id.clone(),
-        count: stack.count,
-    }
-}
-
 fn bits(v: Vec3) -> [u32; 3] {
     [v.x.to_bits(), v.y.to_bits(), v.z.to_bits()]
 }
@@ -687,7 +675,7 @@ fn encode_extras(chunk: &ChunkSave) -> Vec<u8> {
             .ground_items
             .iter()
             .map(|item| GroundItemJson {
-                item: stack_json(&item.stack),
+                item: StackJson::of(&item.stack),
                 position: bits(item.position),
                 velocity: bits(item.velocity),
                 ticks_lying: item.ticks_lying,
@@ -698,9 +686,9 @@ fn encode_extras(chunk: &ChunkSave) -> Vec<u8> {
             .iter()
             .map(|f| FurnaceJson {
                 place: f.place,
-                input: f.furnace.slots.input.as_ref().map(stack_json),
-                fuel: f.furnace.slots.fuel.as_ref().map(stack_json),
-                output: f.furnace.slots.output.as_ref().map(stack_json),
+                input: f.furnace.slots.input.as_ref().map(StackJson::of),
+                fuel: f.furnace.slots.fuel.as_ref().map(StackJson::of),
+                output: f.furnace.slots.output.as_ref().map(StackJson::of),
                 burning: f.furnace.burning,
             })
             .collect(),
@@ -969,8 +957,7 @@ fn read_extras(input: &mut Bytes) -> Option<ReadExtras> {
         return None;
     }
     let extras: Extras = serde_json::from_slice(bytes).ok()?;
-    let stack =
-        |json: StackJson| is_valid_id(&json.id).then(|| ItemStack::new(&json.id, json.count));
+    let stack = StackJson::stack;
     let slot = |json: Option<StackJson>| match json {
         Some(json) => stack(json).map(Some),
         None => Some(None),
@@ -1322,6 +1309,27 @@ pub(crate) mod tests {
         );
         assert_eq!(LocalPlace::new(16, 0, 0).band_and_index(), None);
         assert_eq!(LocalPlace::new(0, 256, 0).band_and_index(), None);
+    }
+
+    // specification/ITEMS.md, What an item is: an item lying on the ground
+    // keeps its tree type when the world is saved and opened again.
+    #[test]
+    fn a_lying_item_keeps_its_states() {
+        let beech = crate::blocks::state::tree_states("beech");
+        let chunk = IVec2::new(1, 0);
+        let mut save = ChunkSave::new(chunk);
+        let stack = ItemStack::new("wanderlands:log", 2).with_states(beech);
+        save.ground_items.push(GroundItem {
+            stack: stack.clone(),
+            position: Vec3::new(16.5, 70.0, 0.5),
+            velocity: Vec3::ZERO,
+            ticks_lying: 0,
+        });
+        let read = decode(&encode(&save), chunk).map(|(read, _)| read.ground_items);
+        assert_eq!(
+            read.map(|items| items.into_iter().map(|item| item.stack).collect()),
+            Some(vec![stack])
+        );
     }
 
     // A damaged band costs only that band: the others read back.

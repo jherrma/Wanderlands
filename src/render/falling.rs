@@ -8,7 +8,11 @@ use bevy::prelude::*;
 
 use crate::app_state::AppState;
 use crate::assets::lookup::AssetLookup;
+use crate::blocks::breaking::item_face_texture;
+use crate::blocks::def::Face;
+use crate::blocks::state::BlockStates;
 use crate::falling::{FallingBlock, FallingBlocks};
+use crate::items::stack::ItemStack;
 
 use super::flat_world::{BlockLooks, DrawStores, DrawnWorld, Faces, Look, block_faces};
 
@@ -16,10 +20,10 @@ use super::flat_world::{BlockLooks, DrawStores, DrawnWorld, Faces, Look, block_f
 #[derive(Component)]
 pub(super) struct FallingLook(u64);
 
-/// A drawn world of one block of a kind, standing alone at the origin: a
-/// placed block of that kind with nothing touching it.
+/// A drawn world of one block of a kind in a state, standing alone at the
+/// origin: a placed block of that kind with nothing touching it.
 #[derive(Resource)]
-struct Alone(String);
+struct Alone(String, BlockStates);
 
 impl DrawnWorld for Alone {
     fn is_solid(&self, pos: IVec3) -> bool {
@@ -37,13 +41,25 @@ impl DrawnWorld for Alone {
     fn block_id(&self, pos: IVec3) -> Option<&str> {
         (pos == IVec3::ZERO).then_some(self.0.as_str())
     }
+
+    fn texture(&self, pos: IVec3, face: Face) -> Option<String> {
+        self.block_id(pos)
+            .and_then(|id| item_face_texture(id, &self.1, face))
+    }
 }
 
 /// The faces of a falling block of kind `id`, from its bottom corner: the
 /// same faces, textures and texture coordinates as a placed block of that
 /// kind that nothing touches.
 pub(super) fn falling_faces(id: &str) -> BTreeMap<Look, Faces> {
-    block_faces(&Alone(id.to_owned()))
+    block_faces(&Alone(id.to_owned(), BlockStates::new()))
+}
+
+/// The faces of an item of `stack`'s kind and state lying on the ground,
+/// from its bottom corner: a block of that kind whose faces show the
+/// item's look, as logs and planks show their tree type.
+pub(super) fn item_faces(stack: &ItemStack) -> BTreeMap<Look, Faces> {
+    block_faces(&Alone(stack.id.clone(), stack.states.clone()))
 }
 
 /// Where the bottom corner of a falling block is drawn, `fraction` of the
@@ -171,6 +187,32 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// The textures the faces of a lying item of `stack` show.
+    fn item_textures(stack: &ItemStack) -> std::collections::BTreeSet<Option<String>> {
+        item_faces(stack)
+            .into_keys()
+            .map(|look| look.texture)
+            .collect()
+    }
+
+    // specification/ITEMS.md, What an item is: items of one kind in
+    // different states look different, also lying on the ground.
+    #[test]
+    fn lying_planks_show_the_look_of_their_tree_type() {
+        use crate::blocks::state::tree_states;
+        let planks =
+            |tree: &str| ItemStack::new("wanderlands:planks", 1).with_states(tree_states(tree));
+        let (oak, birch) = (
+            item_textures(&planks("oak")),
+            item_textures(&planks("birch")),
+        );
+        assert!(
+            !oak.contains(&None) && !birch.contains(&None),
+            "a look of their own"
+        );
+        assert_ne!(oak, birch);
     }
 
     #[test]

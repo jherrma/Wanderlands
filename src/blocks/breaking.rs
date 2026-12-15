@@ -6,8 +6,8 @@
 //!
 //! Logs, planks and leaves break by their id alone: their tree type changes
 //! only their look, not their breaking time or what they give (issue #522).
-//! A broken log or planks block gives the item of its kind; the item does not
-//! carry the tree type yet (issue #152). Kinds whose rules need a state the
+//! A broken log or planks block gives the item of its kind in the block's
+//! tree type ([`drop_stack`]). Kinds whose rules need a state the
 //! world does not keep yet (saplings, wooden stairs, the facing of stairs,
 //! the growth of plants) are not answered here yet: they never break and
 //! cannot be placed until the world holds their state.
@@ -21,8 +21,10 @@ use crate::blocks::kinds::fence;
 use crate::blocks::kinds::furnace::{self, FURNACE_ID};
 use crate::blocks::kinds::leaves;
 use crate::blocks::kinds::stone;
-use crate::blocks::kinds::wood::WoodKind;
+use crate::blocks::kinds::wood::{Log, WoodBlock, WoodKind};
 use crate::blocks::kinds::workbench::WORKBENCH;
+use crate::blocks::state::{BlockStates, TREE_TYPE};
+use crate::items::stack::ItemStack;
 use crate::items::tools::Tool;
 use crate::modes::GameMode;
 
@@ -102,6 +104,21 @@ pub fn drop(id: &str, tool: Option<Tool>) -> Option<(&'static str, u32)> {
     None
 }
 
+/// What breaking the block `id` in the states `states` with `tool` gives,
+/// as a stack, or `None` when it gives nothing. A log or planks block gives
+/// the item of its own tree type (`specification/ITEMS.md`, Wood and
+/// planks); its orientation is a state of the placed block only. Every
+/// other item has no state.
+pub fn drop_stack(id: &str, states: &BlockStates, tool: Option<Tool>) -> Option<ItemStack> {
+    let (item, count) = drop(id, tool)?;
+    let stack = ItemStack::new(item, count);
+    let tree = WoodKind::from_id(id).and_then(|_| states.get(TREE_TYPE));
+    match tree.map(|tree| BlockStates::new().with(TREE_TYPE, tree)) {
+        Some(Ok(item_states)) => Some(stack.with_states(item_states)),
+        _ => Some(stack),
+    }
+}
+
 /// Whether the player can place the block `id`, by the placeable flag of its
 /// table. A kind whose flag is open in the game spec is not placeable.
 pub fn is_placeable(id: &str) -> bool {
@@ -140,11 +157,32 @@ pub fn face_texture(id: &str, face: Face) -> Option<String> {
     stone::stone_block(id).map(|block| block.id.replacen(':', ":block/", 1))
 }
 
+/// The logical name of the texture `face` of an item of the kind `id` in
+/// the states `states` shows, if it has one. Logs and planks show the
+/// texture of their tree type, so the four tree types each look different
+/// (`specification/ITEMS.md`, What an item is): a log its rings on the top
+/// and the bottom and its bark on the sides. Every other kind shows the
+/// texture of its kind.
+pub fn item_face_texture(id: &str, states: &BlockStates, face: Face) -> Option<String> {
+    let wood = states
+        .get(TREE_TYPE)
+        .and_then(|tree| WoodBlock::from_stored(id, tree));
+    match wood {
+        Some(WoodBlock {
+            kind: WoodKind::Log,
+            tree,
+        }) if face != Face::Side => Some(Log::top_texture(tree).to_owned()),
+        Some(wood) => Some(wood.texture().to_owned()),
+        None => face_texture(id, face),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
     use crate::blocks::kinds::stone::{COBBLESTONE_ID, STONE_ID};
+    use crate::blocks::state::tree_states;
     use crate::items::tools::{Material, ToolClass};
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -215,6 +253,81 @@ mod tests {
         // itself to the hand and every tool.
         assert_eq!(break_time(LOG, None, GameMode::Survival), ms(3000));
         assert_eq!(drop(LOG, None), Some((LOG, 1)));
+    }
+
+    // specification/ITEMS.md, Wood and planks: the planks of every tree
+    // type are one item kind with a tree-type state, and a broken planks
+    // block gives planks of its own tree type.
+    #[test]
+    fn broken_planks_give_planks_of_their_tree_type() {
+        for tree in ["oak", "birch", "beech", "pine"] {
+            let states = tree_states(tree);
+            assert_eq!(
+                drop_stack(PLANKS, &states, None),
+                Some(ItemStack::new(PLANKS, 1).with_states(states.clone())),
+                "{tree}"
+            );
+        }
+    }
+
+    // specification/BLOCKS.md, Trees: the woods of the tree types each look
+    // like their tree, so the player tells them apart in the inventory.
+    #[test]
+    fn the_wood_items_of_each_tree_type_look_different() {
+        for kind in [LOG, PLANKS] {
+            let looks: std::collections::HashSet<_> = ["oak", "birch", "beech", "pine"]
+                .into_iter()
+                .map(|tree| item_face_texture(kind, &tree_states(tree), Face::Side))
+                .collect();
+            assert_eq!(looks.len(), 4, "{kind}: four looks");
+            assert!(!looks.contains(&None), "{kind}: every one has a look");
+        }
+    }
+
+    // specification/BLOCKS.md, Log orientation: a log shows rings on its
+    // ends and bark along it; an item lies upright, rings on top.
+    #[test]
+    fn a_log_item_shows_rings_on_top_and_bark_on_its_sides() {
+        for tree in crate::blocks::tree_type::TreeType::ALL {
+            let states = tree_states(tree.state_value());
+            let rings = Some(Log::top_texture(tree).to_owned());
+            let bark = Some(Log::side_texture(tree).to_owned());
+            assert_eq!(
+                item_face_texture(LOG, &states, Face::Top),
+                rings,
+                "{tree:?} top"
+            );
+            assert_eq!(
+                item_face_texture(LOG, &states, Face::Bottom),
+                rings,
+                "{tree:?} bottom"
+            );
+            assert_eq!(
+                item_face_texture(LOG, &states, Face::Side),
+                bark,
+                "{tree:?} side"
+            );
+        }
+    }
+
+    // specification/ITEMS.md, Block items: an item of a kind without a tree
+    // type looks like its block.
+    #[test]
+    fn an_item_without_a_tree_type_looks_like_its_block() {
+        assert_eq!(
+            item_face_texture(DIRT, &BlockStates::new(), Face::Side),
+            face_texture(DIRT, Face::Side)
+        );
+    }
+
+    // specification/ITEMS.md, What an item is: only a kind with states has
+    // them; a block of another kind gives its item with none.
+    #[test]
+    fn a_block_of_a_kind_without_a_tree_type_gives_an_item_with_no_state() {
+        assert_eq!(
+            drop_stack(DIRT, &tree_states("oak"), None),
+            Some(ItemStack::new(DIRT, 1))
+        );
     }
 
     #[test]

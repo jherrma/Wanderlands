@@ -14,6 +14,7 @@ pub mod made_world;
 pub mod manage;
 pub mod metadata;
 pub mod open_world;
+mod stack;
 pub mod tar;
 pub mod version;
 

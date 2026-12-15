@@ -20,7 +20,7 @@ use crate::app_state::AppState;
 use crate::assets::lookup::AssetLookup;
 use crate::inventory::drops::{ItemWorld, LyingItem};
 
-use super::falling::falling_faces;
+use super::falling::item_faces;
 use super::flat_world::{BlockLooks, DrawStores};
 
 /// The edge of the small block a lying item is drawn as, in blocks.
@@ -160,7 +160,7 @@ fn draw_dropped<W: ItemWorld>(
         let Some(((stores, block_looks), lookup)) = looks.as_mut() else {
             continue;
         };
-        for (look, faces) in falling_faces(&item.stack.id) {
+        for (look, faces) in item_faces(&item.stack) {
             match faces.mesh() {
                 Ok(mesh) => {
                     let material = block_looks.material(&look, stores, lookup);

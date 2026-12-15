@@ -136,6 +136,19 @@ impl BlockStates {
     }
 }
 
+/// The tree-type state `tree`, for tests.
+#[cfg(test)]
+#[expect(
+    clippy::panic,
+    reason = "a test fails by panicking; rule 28 covers non-test code"
+)]
+pub(crate) fn tree_states(tree: &str) -> BlockStates {
+    match BlockStates::new().with(TREE_TYPE, tree) {
+        Ok(states) => states,
+        Err(error) => panic!("{tree} is not a valid tree type: {error}"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).

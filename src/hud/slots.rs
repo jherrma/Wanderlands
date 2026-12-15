@@ -2,7 +2,8 @@
 //! display and the inventory screen: a square that shows the item it holds
 //! and how many, and a lighter edge around the hotbar slot in hand.
 //!
-//! An item kind that is a block shows the side texture of that block. An
+//! An item kind that is a block shows the side texture of that block, in
+//! the item's state: logs and planks show the wood of their tree type. An
 //! item with no texture of its own yet shows its name instead. Every slot on
 //! screen follows the inventory whenever it changes.
 
@@ -11,9 +12,10 @@ use std::collections::HashMap;
 use bevy::prelude::*;
 
 use crate::assets::lookup::AssetLookup;
-use crate::blocks::breaking::face_texture;
+use crate::blocks::breaking::item_face_texture;
 use crate::blocks::def::Face;
 use crate::inventory::{Inventory, Slot};
+use crate::items::stack::ItemStack;
 use crate::text::font::interface_text;
 use crate::theme::{ACCENT_EDGE, EDGE, corners};
 
@@ -49,25 +51,27 @@ pub struct SlotIcon;
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SlotLabel;
 
-/// The pictures of item kinds, each made once.
+/// The pictures of items, one for each texture, each made once.
 #[derive(Resource, Default)]
-pub struct ItemIcons(HashMap<String, Option<Handle<Image>>>);
+pub struct ItemIcons(HashMap<String, Handle<Image>>);
 
 impl ItemIcons {
-    /// The picture of the item kind `id`, if it has one.
+    /// The picture of the items of `stack`'s kind and state, if they have
+    /// one.
     pub(super) fn icon(
         &mut self,
-        id: &str,
+        stack: &ItemStack,
         images: Option<&mut Assets<Image>>,
         lookup: Option<&AssetLookup>,
     ) -> Option<Handle<Image>> {
-        if let Some(known) = self.0.get(id) {
-            return known.clone();
+        let name = item_face_texture(&stack.id, &stack.states, Face::Side)?;
+        if let Some(known) = self.0.get(&name) {
+            return Some(known.clone());
         }
         let (images, lookup) = (images?, lookup?);
-        let icon = face_texture(id, Face::Side).map(|name| images.add(lookup.texture(&name)));
-        self.0.insert(id.to_owned(), icon.clone());
-        icon
+        let icon = images.add(lookup.texture(&name));
+        self.0.insert(name, icon.clone());
+        Some(icon)
     }
 }
 
@@ -169,7 +173,7 @@ pub fn show_slots(
         *outline = in_hand_outline(in_hand);
         let stack = inventory.get(view.0);
         let icon =
-            stack.and_then(|stack| icons.icon(&stack.id, images.as_deref_mut(), lookup.as_deref()));
+            stack.and_then(|stack| icons.icon(stack, images.as_deref_mut(), lookup.as_deref()));
         for child in children.iter() {
             if let Ok((mut picture, mut visibility)) = pictures.get_mut(child) {
                 match &icon {
@@ -249,6 +253,22 @@ mod tests {
                 assert_eq!(outline.alpha(), 0.0, "{slot:?} has no outline");
             }
         }
+    }
+
+    // specification/ITEMS.md, What an item is: items of one kind in
+    // different states look different in a slot.
+    #[test]
+    fn planks_of_two_tree_types_show_two_pictures() {
+        use crate::blocks::state::tree_states;
+        let planks =
+            |tree: &str| ItemStack::new("wanderlands:planks", 1).with_states(tree_states(tree));
+        let mut icons = ItemIcons::default();
+        let mut images = Assets::<Image>::default();
+        let lookup = AssetLookup::default();
+        let mut icon = |stack| icons.icon(&stack, Some(&mut images), Some(&lookup));
+        let (oak, birch) = (icon(planks("oak")), icon(planks("birch")));
+        assert!(oak.is_some() && birch.is_some(), "each has a picture");
+        assert_ne!(oak, birch);
     }
 
     #[test]

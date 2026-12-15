@@ -6,8 +6,9 @@
 //! another slot. The left mouse button takes or puts a whole stack, the
 //! right mouse button takes half a stack, the pointer getting the larger
 //! half, or puts one item. Placing the stack on the pointer on a slot of
-//! another kind swaps the two; placing it on a slot of the same kind merges
-//! them up to the stack limit, and what does not fit stays on the pointer.
+//! another kind or state swaps the two; placing it on a slot of the same
+//! kind and state merges them up to the stack limit, and what does not fit
+//! stays on the pointer.
 //! No move makes or loses an item.
 //!
 //! A stack still on the pointer when the screen closes, or after a right
@@ -64,8 +65,8 @@ fn click_slot(slot: &mut Option<ItemStack>, held: &mut Option<ItemStack>, button
     match button {
         MouseButton::Left => match (slot.as_mut(), held.as_mut()) {
             // Taking a whole stack, putting a whole stack into an empty
-            // slot, and swapping two stacks of different kinds.
-            (Some(lying), Some(carried)) if lying.id == carried.id => {
+            // slot, and swapping two stacks of different kinds or states.
+            (Some(lying), Some(carried)) if lying.stacks_with(carried) => {
                 let moved = carried.count.min(STACK_LIMIT.saturating_sub(lying.count));
                 lying.count += moved;
                 carried.count -= moved;
@@ -79,28 +80,33 @@ fn click_slot(slot: &mut Option<ItemStack>, held: &mut Option<ItemStack>, button
             (Some(lying), None) => {
                 let taken = lying.count.div_ceil(2);
                 lying.count -= taken;
-                *held = Some(ItemStack::new(&lying.id, taken));
+                *held = Some(lying.of_count(taken));
                 if lying.count == 0 {
                     *slot = None;
                 }
             }
             (None, Some(carried)) => {
-                *slot = Some(ItemStack::new(&carried.id, 1));
+                *slot = Some(carried.of_count(1));
                 carried.count -= 1;
                 if carried.count == 0 {
                     *held = None;
                 }
             }
-            (Some(lying), Some(carried)) if lying.id == carried.id && lying.count < STACK_LIMIT => {
+            (Some(lying), Some(carried))
+                if lying.stacks_with(carried) && lying.count < STACK_LIMIT =>
+            {
                 lying.count += 1;
                 carried.count -= 1;
                 if carried.count == 0 {
                     *held = None;
                 }
             }
-            // Another kind: the two swap, as with the left button.
-            (Some(lying), Some(carried)) if lying.id != carried.id => std::mem::swap(slot, held),
-            // A full stack of the same kind takes no more.
+            // Another kind, or the same kind in another state: the two
+            // swap, as with the left button.
+            (Some(lying), Some(carried)) if !lying.stacks_with(carried) => {
+                std::mem::swap(slot, held)
+            }
+            // A full stack of the same kind and state takes no more.
             _ => {}
         },
         _ => {}
@@ -122,6 +128,48 @@ mod tests {
 
     fn stack(id: &str, count: u32) -> Option<ItemStack> {
         Some(ItemStack::new(id, count))
+    }
+
+    /// `count` planks of the tree type `tree`.
+    fn planks(tree: &str, count: u32) -> Option<ItemStack> {
+        let states = crate::blocks::state::tree_states(tree);
+        Some(ItemStack::new("wanderlands:planks", count).with_states(states))
+    }
+
+    // specification/ITEMS.md, Wood and planks: planks of different tree
+    // types do not stack together, so placing one on the other swaps them.
+    #[test]
+    fn placing_planks_on_planks_of_another_tree_type_swaps_the_two() {
+        assert_eq!(
+            after(planks("oak", 3), planks("birch", 5), LEFT),
+            (planks("birch", 5), planks("oak", 3))
+        );
+    }
+
+    #[test]
+    fn the_right_button_swaps_planks_with_planks_of_another_tree_type() {
+        assert_eq!(
+            after(planks("oak", 3), planks("birch", 5), RIGHT),
+            (planks("birch", 5), planks("oak", 3))
+        );
+    }
+
+    // specification/ITEMS.md, What an item is: a part of a stack is of the
+    // stack's tree type.
+    #[test]
+    fn half_a_stack_taken_keeps_its_tree_type() {
+        assert_eq!(
+            after(planks("pine", 10), None, RIGHT),
+            (planks("pine", 5), planks("pine", 5))
+        );
+    }
+
+    #[test]
+    fn one_item_put_down_keeps_its_tree_type() {
+        assert_eq!(
+            after(None, planks("pine", 5), RIGHT),
+            (planks("pine", 1), planks("pine", 4))
+        );
     }
 
     /// A click on a slot that holds `slot` with `held` on the pointer: what

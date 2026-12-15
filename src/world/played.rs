@@ -11,7 +11,7 @@ use crate::blocks::breaking::WATER_ID;
 use crate::blocks::kinds::air::AIR_ID;
 use crate::blocks::kinds::leaves::{self, Leaves};
 use crate::blocks::kinds::wood::{Log, LogAxis, WoodKind};
-use crate::blocks::state::NO_STATES;
+use crate::blocks::state::{BlockStates, NO_STATES};
 use crate::blocks::state::{ORIENTATION, TREE_TYPE};
 use crate::blocks::tree_type::TreeType;
 use crate::falling::FallingWorld;
@@ -103,8 +103,12 @@ impl BlockEditor for MadeWorld {
         self.put_into_space(pos, id)
     }
 
-    fn drop_item(&mut self, pos: IVec3, item: &str, count: u32) {
-        MadeWorld::drop_item(self, pos, item, count);
+    fn block_states(&self, pos: IVec3) -> BlockStates {
+        MadeWorld::block_states(self, pos).clone()
+    }
+
+    fn drop_item(&mut self, pos: IVec3, stack: ItemStack) {
+        MadeWorld::drop_stack(self, pos, stack);
     }
 }
 
@@ -363,6 +367,38 @@ mod tests {
             assert!(FluidWorld::replace(&mut world, pos, Some(WATER_ID), level));
         }
         assert_eq!(DrawnWorld::changed_since(&world, chunk, stamp), None);
+    }
+
+    // specification/ITEMS.md, What an item is: breaking a log gives the item
+    // of its tree type, so the made world tells breaking the log's states.
+    #[test]
+    fn the_made_world_gives_the_states_of_a_block() {
+        let mut world = world();
+        let at = world.start_feet().floor().as_ivec3() + IVec3::new(0, 4, 0);
+        let states = crate::blocks::state::tree_states("birch");
+        assert!(
+            world
+                .set_block_with_states(at, WoodKind::Log.id(), &states)
+                .is_ok()
+        );
+        assert_eq!(BlockEditor::block_states(&world, at), states);
+    }
+
+    // specification/ITEMS.md, What an item is: the item a broken log drops
+    // keeps its tree type while it lies on the ground.
+    #[test]
+    fn an_item_dropped_in_the_made_world_keeps_its_states() {
+        let mut world = world();
+        let at = world.start_feet().floor().as_ivec3() + IVec3::new(0, 4, 0);
+        let states = crate::blocks::state::tree_states("pine");
+        let stack = ItemStack::new(WoodKind::Log.id(), 1).with_states(states);
+        BlockEditor::drop_item(&mut world, at, stack.clone());
+        let lying: Vec<_> = world
+            .lying_items()
+            .iter()
+            .map(|item| item.stack.clone())
+            .collect();
+        assert_eq!(lying, vec![stack]);
     }
 
     // Issue #491: what the player breaks and places changes the made world,

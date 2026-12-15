@@ -71,6 +71,7 @@ mod tests {
     use super::*;
     use crate::blocks::breaking::{LAVA_ID, WATER_ID};
     use crate::falling::{FallingBlocks, FallingWorld};
+    use crate::items::stack::ItemStack;
     use crate::modes::GameMode;
     use crate::player::PlayerPlugin;
     use crate::player::breaking::{BlockBroken, BreakProgress, InHand};
@@ -348,7 +349,11 @@ mod tests {
             .collect();
         assert_eq!(shown(&app).block_id(landed), None, "broken");
         assert_eq!(broken.len(), 1, "one block broke");
-        assert_eq!(broken[0].drop, Some((SAND, 1)), "sand drops itself");
+        assert_eq!(
+            broken[0].drop,
+            Some(ItemStack::new(SAND, 1)),
+            "sand drops itself"
+        );
     }
 
     #[test]
