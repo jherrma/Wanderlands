@@ -63,7 +63,7 @@ impl CraftingGrid {
     pub fn refresh(&mut self) {
         if !self.left_over {
             let grid = Grid::of_stacks(self.width, self.height, &self.slots);
-            self.output = craft(&grid).map(|(item, count)| ItemStack::new(item.id, count));
+            self.output = craft(&grid).map(|(item, count)| item.stack(count));
         }
     }
 
@@ -107,12 +107,33 @@ impl CraftingGrid {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::crafting::recipes::STICK_ID;
+    use crate::blocks::kinds::workbench::WORKBENCH_ID;
+    use crate::blocks::state::tree_states;
+    use crate::blocks::tree_type::TreeType;
+    use crate::crafting::recipes::{STICK_ID, WOODEN_STAIRS_ID};
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
     const PLANKS: &str = "wanderlands:planks";
+    const LOG: &str = "wanderlands:log";
     const DIRT: &str = "wanderlands:dirt";
+
+    /// One item of the kind `id` of the tree type `tree`.
+    fn wood(id: &str, tree: &str) -> Option<ItemStack> {
+        Some(ItemStack::new(id, 1).with_states(tree_states(tree)))
+    }
+
+    /// A grid `width` slots wide holding `stacks` row by row.
+    fn grid_of(width: usize, stacks: Vec<Option<ItemStack>>) -> CraftingGrid {
+        let mut grid = CraftingGrid::new(width, stacks.len() / width);
+        for (i, stack) in stacks.into_iter().enumerate() {
+            if let Some(slot) = grid.slot_mut(i) {
+                *slot = stack;
+            }
+        }
+        grid.refresh();
+        grid
+    }
 
     /// The inventory's grid, 2 by 2, holding `stacks` row by row.
     fn grid(stacks: [Option<(&str, u32)>; 4]) -> CraftingGrid {
@@ -131,6 +152,62 @@ mod tests {
         // game-mechanics/RECIPES.md, Recipes: grids and counts: Sticks, P / P, 4.
         let grid = grid([Some((PLANKS, 1)), None, Some((PLANKS, 1)), None]);
         assert_eq!(grid.output(), Some(&ItemStack::new(STICK_ID, 4)));
+    }
+
+    #[test]
+    fn a_log_shows_four_planks_of_its_tree_type() {
+        // specification/RECIPES.md: a log always gives planks of its own tree
+        // type; game-mechanics/RECIPES.md: Planks, gives 4.
+        for tree in TreeType::ALL {
+            let value = tree.state_value();
+            let grid = grid_of(2, vec![None, None, wood(LOG, value), None]);
+            let planks = ItemStack::new(PLANKS, 4).with_states(tree_states(value));
+            assert_eq!(grid.output(), Some(&planks), "{value}");
+        }
+    }
+
+    #[test]
+    fn sticks_from_birch_planks_and_from_pine_planks_are_one_item() {
+        // specification/RECIPES.md: the sticks are the same item whatever
+        // the planks were.
+        let birch = grid_of(
+            2,
+            vec![wood(PLANKS, "birch"), None, wood(PLANKS, "birch"), None],
+        );
+        let pine = grid_of(
+            2,
+            vec![wood(PLANKS, "pine"), None, wood(PLANKS, "pine"), None],
+        );
+        // Stacks of one kind in one state share a slot.
+        let sticks = ItemStack::new(STICK_ID, 4);
+        assert_eq!(birch.output(), Some(&sticks), "from birch planks");
+        assert_eq!(pine.output(), Some(&sticks), "from pine planks");
+    }
+
+    #[test]
+    fn four_planks_of_mixed_tree_types_show_one_workbench() {
+        // specification/RECIPES.md: a workbench from planks of any tree
+        // type, mixed; game-mechanics/RECIPES.md: Workbench, PP / PP, gives 1.
+        let grid = grid_of(
+            2,
+            vec![
+                wood(PLANKS, "oak"),
+                wood(PLANKS, "birch"),
+                wood(PLANKS, "beech"),
+                wood(PLANKS, "pine"),
+            ],
+        );
+        assert_eq!(grid.output(), Some(&ItemStack::new(WORKBENCH_ID, 1)));
+    }
+
+    #[test]
+    fn wooden_stairs_keep_the_tree_type_of_their_planks() {
+        // specification/RECIPES.md, Stairs; game-mechanics/RECIPES.md:
+        // Wooden stairs, P.. / PP. / PPP, gives 4.
+        let p = || wood(PLANKS, "beech");
+        let grid = grid_of(3, vec![p(), None, None, p(), p(), None, p(), p(), p()]);
+        let stairs = ItemStack::new(WOODEN_STAIRS_ID, 4).with_states(tree_states("beech"));
+        assert_eq!(grid.output(), Some(&stairs));
     }
 
     #[test]
