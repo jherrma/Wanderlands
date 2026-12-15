@@ -636,6 +636,56 @@ mod tests {
     }
 
     #[test]
+    fn the_stack_on_the_pointer_is_drawn_at_the_pointer_at_any_interface_scale() {
+        // The interface scale multiplies every size and position of the
+        // interface; the window gives the pointer unscaled.
+        let mut app = screen_open(Inventory::default(), Some(ItemStack::new(DIRT, 7)));
+        app.insert_resource(UiScale(0.5));
+        let mut window = Window::default();
+        window.set_cursor_position(Some(Vec2::new(300.0, 200.0)));
+        app.world_mut().spawn((window, PrimaryWindow));
+        app.update();
+        let mut views = app
+            .world_mut()
+            .query_filtered::<&Node, With<HeldStackView>>();
+        let at: Vec<(Val, Val)> = views
+            .iter(app.world())
+            .map(|node| (node.left, node.top))
+            .collect();
+        let half = ICON_SIZE / 2.0;
+        assert_eq!(at, vec![(px(600.0 - half), px(400.0 - half))]);
+    }
+
+    /// The text shown with the stack on the pointer.
+    fn held_label(app: &mut App) -> Vec<String> {
+        let mut labels = app
+            .world_mut()
+            .query_filtered::<&Text, With<HeldStackLabel>>();
+        labels
+            .iter(app.world())
+            .map(|text| text.0.clone())
+            .collect()
+    }
+
+    #[test]
+    fn the_stack_on_the_pointer_shows_its_count_as_a_slot_does() {
+        // No spec says how the stack on the pointer looks; this checks the
+        // screen's own choice, the look of a slot, and that it follows the
+        // stack.
+        let mut app = screen_open(Inventory::default(), Some(ItemStack::new(DIRT, 7)));
+        app.update();
+        assert_eq!(held_label(&mut app), vec![slot_label(DIRT, 7, false)]);
+        point_at(&mut app, Some(Slot::Grid(0)), true);
+        click(&mut app, MouseButton::Right);
+        app.update();
+        assert_eq!(
+            held_label(&mut app),
+            vec![slot_label(DIRT, 6, false)],
+            "one item put down"
+        );
+    }
+
+    #[test]
     fn nothing_is_drawn_at_an_empty_pointer() {
         let mut app = screen_open(Inventory::default(), None);
         let mut window = Window::default();

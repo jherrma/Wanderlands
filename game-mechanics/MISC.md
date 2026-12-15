@@ -8,7 +8,7 @@ Small definitions that need no file of their own: stacking, the hotbar, moving i
 - One inventory slot holds up to 64 items of one kind. When a slot holds 64 items it is full, and the next item of that kind needs another slot.
 - Items of one kind (the same kind and the same state) join into one stack in the inventory, up to 64. Status: operator.
 - Items of one kind lying on the ground do not join into one stack: each dropped item stays an item of its own. Status: operator.
-- Merging on the inventory screen (`specification/ITEMS.md`, The inventory screen): a stack placed from the pointer on a slot of the same kind and state fills that slot up to 64; the items left over stay on the pointer. Status: operator.
+- Merging on the inventory screen (`specification/ITEMS.md`, The inventory screen): a stack placed from the pointer on a slot of the same kind and state fills that slot up to 64; the items left over stay on the pointer. The crafting output slot is the exception: nothing can be put into it (`specification/ITEMS.md`, The inventory screen). Status: operator.
 - An item still held on the pointer when any screen with slots closes (the inventory, the workbench, the furnace or any other) is dropped into the world (`specification/ITEMS.md`, The inventory screen). Status: operator.
 - On any screen with slots, a right click outside the screen's panels while the pointer carries a stack drops the whole stack into the world. Status: operator.
 - Dropping from the selected hotbar slot (`specification/CONTROLS.md`): one press of Q drops 1 item; Control and Q together drop the whole stack in that slot. Status: operator.
@@ -17,7 +17,7 @@ Small definitions that need no file of their own: stacking, the hotbar, moving i
 - The hotbar is always visible during play. Status: operator.
 - The keys 1 to 9 choose the hotbar slot. Status: operator.
 - The mouse wheel moves the selection to the previous or the next hotbar slot. Status: operator.
-- Take half, put one, put all and swap on the inventory screen behave as in the reference game (Minecraft) (`specification/ITEMS.md`, The inventory screen). Status: operator.
+- Take half, put one, put all and swap on the inventory screen behave as in the reference game (Minecraft) (`specification/ITEMS.md`, The inventory screen), except on the crafting output slot, where any mouse button takes the output into the inventory (`game-mechanics/RECIPES.md`, Recipes: grids). Status: operator.
 
 ## Picking up
 
