@@ -3,11 +3,26 @@
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 
+use crate::app_state::{AppState, PauseState, playing};
+
 /// Hides the mouse pointer and holds it in the window while the player plays.
 pub(crate) fn hold_cursor(mut cursors: Query<&mut CursorOptions, With<PrimaryWindow>>) {
     for mut cursor in &mut cursors {
         cursor.grab_mode = CursorGrabMode::Locked;
         cursor.visible = false;
+    }
+}
+
+/// Holds the pointer again when an in-game overlay that freed it closes
+/// during play; leaving for the in-game menu or the main menu leaves it
+/// free.
+pub(crate) fn hold_cursor_in_play(
+    app: Option<Res<State<AppState>>>,
+    pause: Option<Res<State<PauseState>>>,
+    cursors: Query<&mut CursorOptions, With<PrimaryWindow>>,
+) {
+    if playing(app, pause) {
+        hold_cursor(cursors);
     }
 }
 
