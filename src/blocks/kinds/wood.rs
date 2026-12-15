@@ -49,6 +49,23 @@ impl WoodKind {
     pub fn from_id(id: &str) -> Option<WoodKind> {
         WoodKind::ALL.into_iter().find(|kind| kind.id() == id)
     }
+
+    /// How long breaking a log or planks block takes, by hand (`None`) or
+    /// with a tool, the same for every tree type, which differ only in their
+    /// look. The axe is faster; a tool of another class works like the hand.
+    /// In creative mode every block breaks at once.
+    pub fn break_time(self, tool: Option<Tool>, mode: GameMode) -> Duration {
+        if mode == GameMode::Creative {
+            return Duration::ZERO;
+        }
+        match tool {
+            Some(Tool {
+                class: ToolClass::Axe,
+                material,
+            }) => times::HARDNESS_2_0.tool_time(material, true),
+            _ => times::HARDNESS_2_0.hand_time(true),
+        }
+    }
 }
 
 /// One log or planks block, or its item: a kind and its tree-type state.
@@ -109,16 +126,7 @@ impl WoodBlock {
     /// The axe is faster; a tool of another class works like the hand. In
     /// creative mode every block breaks at once.
     pub fn break_time(self, tool: Option<Tool>, mode: GameMode) -> Duration {
-        if mode == GameMode::Creative {
-            return Duration::ZERO;
-        }
-        match tool {
-            Some(Tool {
-                class: ToolClass::Axe,
-                material,
-            }) => times::HARDNESS_2_0.tool_time(material, true),
-            _ => times::HARDNESS_2_0.hand_time(true),
-        }
+        self.kind.break_time(tool, mode)
     }
 
     /// Whether two items share one inventory slot.
