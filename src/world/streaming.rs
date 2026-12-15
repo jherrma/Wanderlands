@@ -37,6 +37,7 @@ use crate::inventory::drops::LyingItem;
 use crate::items::stack::ItemStack;
 use crate::player::movement::Body;
 use crate::save::ChunkStore;
+use crate::worldgen::features::trees::clear_of_trees;
 use crate::worldgen::{Generated, SEA_LEVEL, WorldSeed, generate_blocks, spawn_column};
 
 use super::block_world::{
@@ -147,10 +148,13 @@ impl MadeWorld {
     }
 
     /// Where a new player of this world first stands: on top of the land at
-    /// the start column world generation picks for the seed. It does not
+    /// the start column world generation picks for the seed, moved to the
+    /// nearest column clear of trees so the player never starts inside a
+    /// trunk or a crown (issue #521). It does not
     /// need the chunk to be made.
     pub fn start_feet(&self) -> Vec3 {
-        let (column, land) = spawn_column(self.seed);
+        let (column, _) = spawn_column(self.seed);
+        let (column, land) = clear_of_trees(self.seed, column);
         let ground = land.surface.max(SEA_LEVEL);
         Vec3::new(
             column.x as f32 + 0.5,
