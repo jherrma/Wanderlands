@@ -92,7 +92,8 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 
 - main menu: the first screen, shown over a live example world.
 - example world: the fixed, unchanging terrain behind the main menu.
-- new world: the submenu where a player names a world and sets its seed.
+- new world: the submenu where a player names a world, sets its seed and chooses its game mode and difficulty.
+- Create world: the button of the new world screen that makes the world and starts play in it (origin: original).
 - submenu: a screen opened from another menu, with a solid background.
 - Continue, New world, Saved worlds, Quit: the main menu buttons. Continue continues the last played world; New world takes its place when no world has been played or the last played world was deleted; Saved worlds opens the world list (the label is the spec writer's choice).
 - in-game menu (also called the pause menu): the menu that Escape opens during play.

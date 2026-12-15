@@ -28,5 +28,7 @@ pub use manage::{
     delete_saved_world, rename_saved_world,
 };
 pub use metadata::{Metadata, PlayerPlace, WorldSettings};
-pub use open_world::{OpenWorld, SaveJob, SavePlugin, SaveWorldError, Saved, WorldSaver};
+pub use open_world::{
+    NewWorldSettings, OpenWorld, SaveJob, SavePlugin, SaveWorldError, Saved, WorldSaver,
+};
 pub use version::{FormatNotice, SAVE_FORMAT, Version, game_version};

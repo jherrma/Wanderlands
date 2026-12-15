@@ -2,6 +2,7 @@
 
 pub mod buttons;
 pub mod main_menu;
+pub mod new_world;
 pub mod pause_menu;
 pub mod settings_page;
 pub mod submenu;
@@ -17,6 +18,7 @@ impl Plugin for MenuPlugin {
         app.add_plugins((
             buttons::MenuButtonsPlugin,
             main_menu::MainMenuPlugin,
+            new_world::NewWorldPlugin,
             world_list::WorldListPlugin,
             pause_menu::PauseMenuPlugin,
             settings_page::SettingsPagePlugin,

@@ -149,6 +149,8 @@ pub enum MenuScreen {
     Column,
     WorldList,
     Settings,
+    /// The new world screen (`super::new_world`).
+    NewWorld,
 }
 
 /// The root of the quit confirmation.
@@ -410,7 +412,6 @@ fn on_menu_action(
     mut selection: ResMut<MenuSelection>,
     screen: Option<Res<State<MenuScreen>>>,
     mut next_screen: ResMut<NextState<MenuScreen>>,
-    mut next_state: ResMut<NextState<AppState>>,
     mut exit: MessageWriter<AppExit>,
 ) {
     let Ok(action) = actions.get(activate.entity) else {
@@ -429,10 +430,10 @@ fn on_menu_action(
     selection.action = *action;
     match action {
         // Until saved worlds exist there is never a last played world, so
-        // the column offers New world (issue #81). Until the new world screen
-        // exists (issue #72), New world starts a new world with a random
-        // seed, made by world generation (issue #491).
-        MenuAction::NewWorld => next_state.set(AppState::InGame),
+        // the column offers New world (issue #81). It opens the new world
+        // screen, where the player chooses the game mode and the difficulty
+        // (issue #524) and starts the world.
+        MenuAction::NewWorld => next_screen.set(MenuScreen::NewWorld),
         MenuAction::SavedWorlds => next_screen.set(MenuScreen::WorldList),
         MenuAction::Settings => next_screen.set(MenuScreen::Settings),
         MenuAction::Quit => open_quit_dialog(&mut commands, &mut selection),
@@ -734,7 +735,11 @@ mod tests {
     fn enter_presses_the_selected_button() {
         let mut app = menu_app();
         tap(&mut app, KeyCode::Enter);
-        assert_eq!(state(&app), AppState::InGame, "New world was pressed");
+        assert_eq!(
+            screen(&app),
+            Some(MenuScreen::NewWorld),
+            "New world was pressed"
+        );
     }
 
     #[test]
@@ -747,16 +752,22 @@ mod tests {
     }
 
     #[test]
-    fn activating_new_world_opens_a_world() {
+    fn activating_new_world_opens_the_new_world_screen() {
+        // `specification/MENUS.md`, Starting and leaving play: the world
+        // starts from the new world screen, not at once.
         let mut app = menu_app();
         activate(&mut app, MenuAction::NewWorld);
-        assert_eq!(state(&app), AppState::InGame);
+        assert_eq!(screen(&app), Some(MenuScreen::NewWorld));
+        assert_eq!(state(&app), AppState::MainMenu);
     }
 
     #[test]
     fn leaving_the_main_menu_removes_its_buttons() {
         let mut app = menu_app();
-        activate(&mut app, MenuAction::NewWorld);
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::InGame);
+        app.update();
         assert!(button(&mut app, MenuAction::NewWorld).is_none());
     }
 
@@ -818,7 +829,7 @@ mod tests {
         let mut app = menu_app();
         activate(&mut app, MenuAction::Quit);
         activate(&mut app, MenuAction::NewWorld);
-        assert_eq!(state(&app), AppState::MainMenu);
+        assert_eq!(screen(&app), Some(MenuScreen::Column));
     }
 
     #[test]
@@ -868,7 +879,11 @@ mod tests {
         let mut app = menu_app();
         open_screen(&mut app, MenuScreen::WorldList);
         tap(&mut app, KeyCode::Enter);
-        assert_eq!(state(&app), AppState::MainMenu, "New world was not pressed");
+        assert_eq!(
+            screen(&app),
+            Some(MenuScreen::WorldList),
+            "New world was not pressed"
+        );
     }
 
     #[test]
@@ -876,7 +891,7 @@ mod tests {
         let mut app = menu_app();
         open_screen(&mut app, MenuScreen::WorldList);
         activate(&mut app, MenuAction::NewWorld);
-        assert_eq!(state(&app), AppState::MainMenu);
+        assert_eq!(screen(&app), Some(MenuScreen::WorldList));
     }
 
     #[test]
