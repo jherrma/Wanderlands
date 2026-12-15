@@ -30,7 +30,7 @@ use crate::blocks::tree_type::TreeType;
 use super::super::biome::Biome;
 use super::super::caves::Caves;
 use super::super::seed::WorldSeed;
-use super::super::terrain::{SEA_LEVEL, Terrain};
+use super::super::terrain::{Column, SEA_LEVEL, Terrain};
 
 /// The dirt id (`game-mechanics/BLOCKS.md`, Ids).
 const DIRT_ID: &str = "wanderlands:dirt";
@@ -81,27 +81,55 @@ enum Crown {
 }
 
 /// One shape of a tree type: the height of its trunk and the radius of its
-/// crown, both in blocks.
+/// crown, both in blocks, and whether its trunk is two logs wide and two
+/// deep.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Shape {
     pub trunk: i32,
     pub crown: i32,
+    pub thick: bool,
 }
 
 const fn shape(trunk: i32, crown: i32) -> Shape {
-    Shape { trunk, crown }
+    Shape {
+        trunk,
+        crown,
+        thick: false,
+    }
+}
+
+const fn thick(trunk: i32, crown: i32) -> Shape {
+    Shape {
+        trunk,
+        crown,
+        thick: true,
+    }
 }
 
 /// The four shapes of each tree type, from small to large (issue #67: four
-/// shapes per tree type that vary in trunk height and crown size). Defaults
-/// chosen: the game spec gives no sizes.
+/// shapes per tree type that vary in trunk height and crown size; issue
+/// #521: fuller crowns, and a trunk two by two for the largest oak, beech
+/// and pine). Starting values from `game-mechanics/BIOMES.md`, Tree shapes.
 pub fn shapes(tree: TreeType) -> [Shape; 4] {
     match tree {
-        TreeType::Oak => [shape(4, 2), shape(5, 2), shape(6, 3), shape(7, 3)],
-        TreeType::Birch => [shape(5, 1), shape(6, 1), shape(7, 2), shape(8, 2)],
-        TreeType::Beech => [shape(4, 2), shape(5, 3), shape(6, 3), shape(7, 4)],
-        TreeType::Pine => [shape(6, 2), shape(7, 2), shape(9, 3), shape(11, 3)],
+        TreeType::Oak => [shape(5, 2), shape(6, 3), shape(7, 3), thick(9, 4)],
+        TreeType::Birch => [shape(6, 2), shape(7, 2), shape(8, 3), shape(9, 3)],
+        TreeType::Beech => [shape(5, 3), shape(6, 3), shape(7, 4), thick(8, 4)],
+        TreeType::Pine => [shape(7, 2), shape(9, 3), shape(11, 3), thick(13, 4)],
     }
+}
+
+/// The columns of a shape's trunk, relative to the column of its foot: one,
+/// or two by two towards +x and +z.
+pub fn trunk_columns(shape: Shape) -> &'static [IVec2] {
+    const ONE: [IVec2; 1] = [IVec2::ZERO];
+    const FOUR: [IVec2; 4] = [
+        IVec2::new(0, 0),
+        IVec2::new(1, 0),
+        IVec2::new(0, 1),
+        IVec2::new(1, 1),
+    ];
+    if shape.thick { &FOUR } else { &ONE }
 }
 
 fn crown_of(tree: TreeType) -> Crown {
@@ -113,81 +141,104 @@ fn crown_of(tree: TreeType) -> Crown {
     }
 }
 
-/// The widest crown radius of any shape: how far a tree reaches from its
-/// trunk, and so how far around a chunk its trees are looked for.
+/// How far the widest crown of any shape reaches from the column of its
+/// foot, and so how far around a chunk its trees are looked for.
 pub fn widest_crown() -> i32 {
     TreeType::ALL
         .iter()
         .flat_map(|&tree| shapes(tree))
-        .map(|shape| shape.crown)
+        .map(|shape| shape.crown + i32::from(shape.thick))
         .max()
         .unwrap_or(0)
 }
 
 /// The blocks of one tree, each with its place relative to the trunk's
-/// lowest log, which stands at (0, 0, 0) on the ground. The leaves come
-/// first and the logs last, and a log takes the place of a leaf.
+/// lowest log, which stands at (0, 0, 0) on the ground; a trunk two by two
+/// reaches towards +x and +z, and its crown is centred on it. The trunk runs
+/// up into the crown. The leaves come first and the logs last, and a log
+/// takes the place of a leaf.
 pub fn tree_blocks(tree: TreeType, shape: Shape) -> Vec<(IVec3, Part)> {
-    let Shape { trunk, crown: r } = shape;
+    let Shape {
+        trunk, crown: r, ..
+    } = shape;
+    let t = i32::from(shape.thick);
     let top = trunk - 1;
     let mut leaves: Vec<IVec3> = Vec::new();
-    let mut disc = |y: i32, inside: &dyn Fn(i32, i32) -> bool| {
-        for dz in -r..=r {
-            for dx in -r..=r {
-                if inside(dx, dz) {
+    // A layer of leaves at level `y`: `inside` gets four times the squared
+    // horizontal distance from the trunk's axis, so that the axis of a trunk
+    // two by two, between four columns, has whole coordinates. A trunk two by
+    // two always keeps the four columns around its axis.
+    let mut disc = |y: i32, inside: &dyn Fn(i32) -> bool| {
+        for dz in -r..=r + t {
+            for dx in -r..=r + t {
+                let (ex, ez) = (2 * dx - t, 2 * dz - t);
+                let d4 = ex * ex + ez * ez;
+                if inside(d4) || d4 <= 2 * t {
                     leaves.push(IVec3::new(dx, y, dz));
                 }
             }
         }
     };
+    // Four times the squared distance from the axis that a layer of radius
+    // `radius` reaches; around a trunk two by two, half a block more, so
+    // that the layer reaches `radius` out from the trunk on every side.
+    let full = |radius: i32| 4 * (radius * radius + radius) + t * (4 * radius + 3);
     match crown_of(tree) {
         Crown::Round => {
-            // A ball around the top of the trunk, its lowest layer cut off.
+            // A ball around the upper trunk, its lowest layer cut off.
+            let centre = if r <= 2 { top } else { top - 1 };
             for dy in (1 - r)..=r {
-                disc(top + dy, &|dx, dz| dx * dx + dz * dz + dy * dy <= r * r + 1);
+                disc(centre + dy, &|d4| d4 + 4 * dy * dy <= full(r));
             }
         }
         Crown::Narrow => {
             // Taller than wide: r across, r + 2 up and down.
             let up = r + 2;
-            for dy in (1 - up)..=1 {
-                disc(top + dy, &|dx, dz| {
-                    (dx * dx + dz * dz) * up * up + dy * dy * r * r <= r * r * up * up + r
+            let centre = top - 1;
+            for dy in (3 - up)..=2 {
+                disc(centre + dy, &|d4| {
+                    d4 * up * up + 4 * dy * dy * r * r <= 4 * (r * r * up * up + r * up)
                 });
             }
         }
         Crown::Broad => {
-            // A flat dome: two layers at full width, narrower above.
-            for dy in -1..=2 {
-                let radius = if dy <= 0 { r } else { r - dy };
-                disc(top + dy, &|dx, dz| {
-                    dx * dx + dz * dz <= radius * radius + radius / 2
-                });
+            // A wide, flat dome: two layers at full width, narrower below
+            // and above.
+            for dy in -2..=2 {
+                let radius = match dy {
+                    -1 | 0 => r,
+                    -2 | 1 => r - 1,
+                    _ => (r - 2).max(1),
+                };
+                disc(top + dy, &|d4| d4 <= full(radius));
             }
         }
         Crown::Cone => {
-            // Rings from a tip above the trunk down to near the ground,
-            // wider downwards, every third ring set back.
-            let lowest = (trunk - 2 * r - 4).max(2);
-            for (depth, y) in (lowest..=trunk).rev().enumerate() {
+            // Rings from a tip above the trunk down low on the trunk, wider
+            // downwards, every third ring set back.
+            let lowest = (trunk - 3 * r).max(2);
+            for (depth, y) in (lowest..=trunk + 1).rev().enumerate() {
                 let depth = depth as i32;
                 let mut radius = ((depth + 1) / 2).min(r);
                 if depth >= 3 && depth % 3 == 0 {
                     radius -= 1;
                 }
-                disc(y, &|dx, dz| {
-                    dx * dx + dz * dz <= radius * radius + radius / 2
-                });
+                disc(y, &|d4| d4 <= full(radius));
             }
         }
     }
-    let logs = (0..trunk).map(|y| IVec3::new(0, y, 0));
+    let columns = trunk_columns(shape);
+    let in_trunk = |pos: IVec3| pos.y < trunk && columns.contains(&IVec2::new(pos.x, pos.z));
     let mut blocks: Vec<(IVec3, Part)> = leaves
         .into_iter()
-        .filter(|pos| !(pos.x == 0 && pos.z == 0 && pos.y < trunk))
+        .filter(|&pos| !in_trunk(pos))
         .map(|pos| (pos, Part::Leaves))
         .collect();
-    blocks.extend(logs.map(|pos| (pos, Part::Log)));
+    blocks.extend(
+        (0..trunk)
+            .flat_map(|y| columns.iter().map(move |c| IVec3::new(c.x, y, c.y)))
+            .map(|pos| (pos, Part::Log)),
+    );
     blocks
 }
 
@@ -237,22 +288,22 @@ pub fn biome_trees(biome: Biome) -> BiomeTrees {
     };
     match biome {
         Biome::Plains => BiomeTrees {
-            quarters_per_chunk: 1,
+            quarters_per_chunk: 4,
             eighths: [4, 2, 2, 0],
             ..NONE
         },
         Biome::Forest => BiomeTrees {
-            quarters_per_chunk: 32,
+            quarters_per_chunk: 48,
             eighths: [3, 2, 3, 0],
             ..NONE
         },
         Biome::ConiferForest => BiomeTrees {
-            quarters_per_chunk: 32,
+            quarters_per_chunk: 48,
             eighths: [0, 0, 0, 8],
             ..NONE
         },
         Biome::Mountains => BiomeTrees {
-            quarters_per_chunk: 4,
+            quarters_per_chunk: 8,
             eighths: [0, 0, 0, 8],
             tree_line: Some(MOUNTAIN_TREE_LINE),
             thin_from: Some(MOUNTAIN_THIN_FROM),
@@ -341,6 +392,29 @@ impl<'a> Grove<'a> {
         (column, self.terrain.column(column).biome)
     }
 
+    /// Whether a trunk two by two with its foot column at `column` fits in
+    /// `cell`: its far columns stay inside the spots of the cell, and each of
+    /// its other three columns is dry ground of grass block or dirt at the
+    /// same level, `surface`, not opened by a cave.
+    fn room_for_thick_trunk(&mut self, cell: IVec2, column: IVec2, surface: i32) -> bool {
+        let offset = column - cell * CELL;
+        if offset.x + 1 >= SPOTS || offset.y + 1 >= SPOTS {
+            return false;
+        }
+        trunk_columns(thick(1, 0))
+            .iter()
+            .filter(|&&step| step != IVec2::ZERO)
+            .all(|&step| {
+                let at = column + step;
+                let land = self.terrain.column(at);
+                let (top, _) = self.terrain.surface_blocks(at, land);
+                land.surface == surface
+                    && land.is_dry()
+                    && GROUND_IDS.contains(&top)
+                    && !self.caves.carves(IVec3::new(at.x, surface, at.y), land)
+            })
+    }
+
     /// The tree that grows in a cell, if one does.
     pub fn tree_in(&mut self, cell: IVec2) -> Option<PlacedTree> {
         let (column, [chance, kind, form]) = self.draws(cell);
@@ -369,7 +443,13 @@ impl<'a> Grove<'a> {
                 }
             })?;
         let all = shapes(tree);
-        let shape = all[(form % all.len() as u64) as usize];
+        let mut shape = all[(form % all.len() as u64) as usize];
+        // A trunk two by two needs the same ground under all four columns,
+        // and room in its cell, so that one column stays free between it and
+        // the next trunk; otherwise the largest one-log shape grows.
+        if shape.thick && !self.room_for_thick_trunk(cell, column, land.surface) {
+            shape = *all.iter().rev().find(|s| !s.thick)?;
+        }
         let foot = IVec3::new(column.x, land.surface + 1, column.y);
         let tallest = tree_blocks(tree, shape)
             .iter()
@@ -454,6 +534,36 @@ pub fn write_trees(
     for (pos, tree) in logs {
         put(pos, Part::Log.id(), tree);
     }
+}
+
+/// How far from the start column a column clear of trees is looked for.
+const CLEAR_START_REACH: i32 = 8;
+
+/// Where a new world's player first stands, clear of trees: the column
+/// nearest `column`, out to [`CLEAR_START_REACH`] columns, that is dry land
+/// with no log or leaves anywhere above it, so the player never starts
+/// inside a trunk or a crown; `column` itself when none is found. Default
+/// chosen: the spec does not say where a new world's player starts.
+pub fn clear_of_trees(seed: WorldSeed, column: IVec2) -> (IVec2, Column) {
+    let terrain = Terrain::new(seed);
+    let reach = CLEAR_START_REACH;
+    let around: Vec<IVec2> = (-reach..=reach)
+        .flat_map(|dz| (-reach..=reach).map(move |dx| column + IVec2::new(dx, dz)))
+        .collect();
+    let mut wooded = HashSet::new();
+    write_trees(seed, &around, |pos, _, _| {
+        wooded.insert(IVec2::new(pos.x, pos.z));
+    });
+    around
+        .into_iter()
+        .filter(|c| !wooded.contains(c))
+        .map(|c| (c, terrain.column(c)))
+        .filter(|(_, land)| land.is_dry())
+        .min_by_key(|(c, _)| {
+            let d = *c - column;
+            (d.x * d.x + d.y * d.y, d.y, d.x)
+        })
+        .unwrap_or_else(|| (column, terrain.column(column)))
 }
 
 #[cfg(test)]

@@ -136,14 +136,27 @@ Trees per chunk is the average number of trees that generation places in one chu
 
 | Biome | Trees per chunk | Oak | Beech | Birch | Pine | Where | Status |
 |---|---|---|---|---|---|---|---|
-| Plains | 0.25 (one chunk in four has a tree) | 3/4 | none | 1/4 | none | anywhere on grass | open, starting value, subject to calibration |
-| Forest | 8 | 3/8 | 3/8 | 1/4 | none | anywhere on grass | open, starting value, subject to calibration |
+| Plains | 1 | 3/4 | none | 1/4 | none | anywhere on grass | open, starting value, subject to calibration |
+| Forest | 12 | 3/8 | 3/8 | 1/4 | none | anywhere on grass | open, starting value, subject to calibration |
 | Desert | 0 | none | none | none | none | none | open, starting value, subject to calibration |
 | Ocean | 0 | none | none | none | none | none | open, starting value, subject to calibration |
-| Mountains | 1 | none | none | none | all | on grass below level 112 only: the low slopes, below the snow line | open, starting value, subject to calibration |
-| Conifer forest | 8 | none | none | none | all | anywhere on grass | open, starting value, subject to calibration |
+| Mountains | 2 | none | none | none | all | on grass below level 112 only: the low slopes, below the snow line | open, starting value, subject to calibration |
+| Conifer forest | 12 | none | none | none | all | anywhere on grass | open, starting value, subject to calibration |
 
-The mix follows the tree lists in `specification/BIOMES.md` (Tree types): oak and birch in the plains; oak, beech and birch in the forest; pine in the conifer forest and on the low slopes of the mountains; no trees in the desert and the ocean. Not a power of two: the plains' 0.25 is 1/4, and the tree line of level 112 lies 8 blocks below the mountains' snow line.
+The mix follows the tree lists in `specification/BIOMES.md` (Tree types): oak and birch in the plains; oak, beech and birch in the forest; pine in the conifer forest and on the low slopes of the mountains; no trees in the desert and the ocean. The tree line of level 112 lies 8 blocks below the mountains' snow line.
+
+- Forest canopy: seen from above, leaves cover at least three quarters of the forest's ground (`specification/BIOMES.md`: the sky is partly hidden by leaves). Status: open, starting value, subject to calibration.
+
+### Tree shapes
+
+Each tree type has four shapes, from small to large, that differ in trunk height and crown size. The trunk height is the number of logs one above the other; the crown size is how far the leaves reach out from the trunk, in blocks, counted from the nearest log of the trunk. The trunk runs up into the crown, and leaves lie on top of it. Every crown reaches at least two blocks out from its trunk, and every leaves block of a grown tree lies within the connection distance of a log of its tree ([Misc](MISC.md), Connection distance), so a tree that has just grown loses no leaves. The largest shape of the oak, the beech and the pine stands on a trunk two logs wide and two logs deep, with its crown centred on that trunk; world generation grows it only where the four columns of the trunk have the same ground of grass block or dirt, and otherwise grows the third shape in its place. The birch stays one log wide, as a slim tree (`specification/BLOCKS.md`). Status: open, starting value, subject to calibration.
+
+| Tree type | Crown | Shape 1 (trunk, crown) | Shape 2 | Shape 3 | Shape 4 | Status |
+|---|---|---|---|---|---|---|
+| Oak | round, a ball around the upper trunk | 5, 2 | 6, 3 | 7, 3 | 9, 4, trunk two by two | open, starting value, subject to calibration |
+| Birch | narrow, taller than wide | 6, 2 | 7, 2 | 8, 3 | 9, 3 | open, starting value, subject to calibration |
+| Beech | broad, a wide flat dome | 5, 3 | 6, 3 | 7, 4 | 8, 4, trunk two by two | open, starting value, subject to calibration |
+| Pine | a pointed cone of rings, wider downwards, reaching low on the trunk | 7, 2 | 9, 3 | 11, 3 | 13, 4, trunk two by two | open, starting value, subject to calibration |
 
 ### Check table
 
@@ -182,4 +195,5 @@ All six biomes occur. Snow lies only on the mountains above about level 120; the
 - The MVP has no river biome. Does the water of a river belong to the biome around it?
 - Is the ground of the conifer forest grass block over dirt, as in the forest?
 - How many trees grow in each biome? Starting values in [Terrain parameters](#terrain-parameters), still to be calibrated.
+- The four shapes of each tree type, the trunk two by two of the largest shapes, and the forest canopy cover: starting values in [Tree shapes](#tree-shapes) and [Trees per biome](#trees-per-biome), still to be calibrated against the operator's reference picture.
 - The grass block of the mountains gives way to bare stone at a height that is not yet set; the tree line of level 112 assumes grass below it.

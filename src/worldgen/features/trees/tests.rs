@@ -99,11 +99,22 @@ fn each_tree_type_has_four_shapes_of_different_trunk_and_crown() {
         for shape in all {
             let blocks = tree_blocks(tree, shape);
             let logs = blocks.iter().filter(|(_, p)| *p == Part::Log).count();
-            assert_eq!(logs as i32, shape.trunk, "{tree:?} {shape:?}: trunk height");
+            assert_eq!(
+                logs as i32,
+                shape.trunk * trunk_columns(shape).len() as i32,
+                "{tree:?} {shape:?}: trunk height"
+            );
+            // How far the leaves reach out from the nearest trunk column.
             let reach = blocks
                 .iter()
                 .filter(|(_, p)| *p == Part::Leaves)
-                .map(|(pos, _)| pos.x.abs().max(pos.z.abs()))
+                .map(|(pos, _)| {
+                    trunk_columns(shape)
+                        .iter()
+                        .map(|c| (pos.x - c.x).abs().max((pos.z - c.y).abs()))
+                        .min()
+                        .unwrap_or(0)
+                })
                 .max();
             assert_eq!(reach, Some(shape.crown), "{tree:?} {shape:?}: crown size");
         }
@@ -122,7 +133,13 @@ fn a_tree_is_a_trunk_from_the_ground_up_under_its_crown() {
                 .filter(|(_, p)| *p == Part::Log)
                 .map(|(pos, _)| *pos)
                 .collect();
-            let expected: Vec<IVec3> = (0..shape.trunk).map(|y| IVec3::new(0, y, 0)).collect();
+            let expected: Vec<IVec3> = (0..shape.trunk)
+                .flat_map(|y| {
+                    trunk_columns(shape)
+                        .iter()
+                        .map(move |c| IVec3::new(c.x, y, c.y))
+                })
+                .collect();
             assert_eq!(logs, expected, "{tree:?} {shape:?}");
             let places: std::collections::HashSet<IVec3> =
                 blocks.iter().map(|(pos, _)| *pos).collect();
@@ -592,4 +609,108 @@ fn tree_counts_per_biome() {
     {
         assert!(forest > plains, "forest {forest}, plains {plains}");
     }
+}
+
+// Issue #521 and game-mechanics/BIOMES.md, Tree shapes: no crown is a thin
+// column; every crown reaches at least two blocks out from its trunk.
+#[test]
+fn every_crown_reaches_at_least_two_blocks_out_from_its_trunk() {
+    for tree in TreeType::ALL {
+        for shape in shapes(tree) {
+            assert!(shape.crown >= 2, "{tree:?} {shape:?}: crown too thin");
+        }
+    }
+}
+
+// Issue #521 and game-mechanics/BIOMES.md, Tree shapes: the largest shape of
+// the oak, the beech and the pine stands on a trunk two logs wide and two
+// deep; the birch, a slim tree (specification/BLOCKS.md), stays one log wide.
+#[test]
+fn the_largest_oak_beech_and_pine_have_a_trunk_two_by_two() {
+    for tree in TreeType::ALL {
+        let all = shapes(tree);
+        for (i, shape) in all.iter().enumerate() {
+            let thick = i == all.len() - 1 && tree != TreeType::Birch;
+            let columns: std::collections::BTreeSet<(i32, i32)> = tree_blocks(tree, *shape)
+                .iter()
+                .filter(|(_, p)| *p == Part::Log)
+                .map(|(pos, _)| (pos.x, pos.z))
+                .collect();
+            let expected: std::collections::BTreeSet<(i32, i32)> = if thick {
+                [(0, 0), (1, 0), (0, 1), (1, 1)].into()
+            } else {
+                [(0, 0)].into()
+            };
+            assert_eq!(columns, expected, "{tree:?} shape {i}");
+        }
+    }
+}
+
+// specification/BLOCKS.md, Leaves, with game-mechanics/MISC.md, Connection
+// distance: a grown tree keeps all its leaves, so every leaves block of every
+// shape is connected to a log of its own tree.
+#[test]
+fn every_leaves_block_of_a_tree_is_connected_to_its_trunk() {
+    for tree in TreeType::ALL {
+        for shape in shapes(tree) {
+            let blocks: HashMap<IVec3, Part> = tree_blocks(tree, shape).into_iter().collect();
+            let at = |pos: IVec3| match blocks.get(&pos) {
+                Some(Part::Log) => leaves::Holds::Log,
+                Some(Part::Leaves) => leaves::Holds::Leaves,
+                None => leaves::Holds::Other,
+            };
+            for (pos, part) in &blocks {
+                if *part == Part::Leaves {
+                    assert!(
+                        leaves::connected_to_log(*pos, leaves::CONNECTION_DISTANCE, at),
+                        "{tree:?} {shape:?}: leaves at {pos} would decay"
+                    );
+                }
+            }
+        }
+    }
+}
+
+// specification/BIOMES.md, Forest: many trees close together, so the sky is
+// partly hidden by leaves; game-mechanics/BIOMES.md, Trees per biome, sets
+// the goal that leaves cover at least three quarters of the forest's ground.
+#[test]
+fn leaves_cover_at_least_three_quarters_of_the_forest_ground() {
+    let seed = WorldSeed::chosen(2024);
+    let corner = area_of(seed, Biome::Forest);
+    assert!(corner.is_some(), "a forest near the origin");
+    let Some(corner) = corner else {
+        return;
+    };
+    let columns: Vec<IVec2> = (0..64)
+        .flat_map(|z| (0..64).map(move |x| corner + IVec2::new(x, z)))
+        .collect();
+    let blocks = generated(seed, &columns);
+    let terrain = Terrain::new(seed);
+    let covered: std::collections::HashSet<IVec2> = blocks
+        .iter()
+        .filter(|(_, block)| block.id == Part::Leaves.id())
+        .map(|(pos, _)| IVec2::new(pos.x, pos.z))
+        .collect();
+    let ground: Vec<IVec2> = columns
+        .iter()
+        .copied()
+        .filter(|&c| {
+            let land = terrain.column(c);
+            land.biome == Biome::Forest
+                && land.is_dry()
+                && GROUND_IDS.contains(&terrain.surface_blocks(c, land).0)
+        })
+        .collect();
+    assert!(
+        ground.len() > 1000,
+        "enough forest ground: {}",
+        ground.len()
+    );
+    let under = ground.iter().filter(|c| covered.contains(c)).count();
+    assert!(
+        under * 4 >= ground.len() * 3,
+        "leaves over {under} of {} forest ground columns",
+        ground.len()
+    );
 }
