@@ -15,7 +15,11 @@ Crafting grids, recipe patterns and counts. Part of `game-mechanics/`: the index
 - A recipe whose pattern is smaller than the grid may be placed anywhere in the grid where it fits; only where its inputs lie relative to each other counts. Status: reference.
 - Items left in a crafting grid when its screen closes go back into the player's inventory if there is room. Status: reference.
 - Items for which the inventory has no room are dropped into the world. Status: operator.
-- A recipe output that the inventory has no room for is not made; its inputs stay in the grid. Status: operator.
+- A grid that holds a recipe's inputs and any other item as well makes nothing: the output slot stays empty. Only the empty slots around a pattern do not matter. This holds for the inventory grid and the workbench grid alike. Status: operator.
+- One craft uses exactly the inputs the recipe names, with the counts in Recipes: grids and counts below: one item from each slot the pattern uses. With 5 logs in one slot, one craft uses 1 log, 4 stay in the grid, and the output is shown again. Status: operator.
+- The player takes the output with a click of any mouse button on the output slot. The output goes into the player's inventory, onto stacks of the same item kind in the same state first, then into empty slots. Each take is one craft: the player can take again and again while the inputs last. Status: operator.
+- When the inventory has room for only part of the output, the craft is made and its inputs are used. The part that fits goes into the inventory (stacks first, as above), and the rest stays in the output slot. A further click takes what is left there first, before anything new is crafted. Status: operator.
+- A recipe output that the inventory has no room for at all is not made; its inputs stay in the grid. Status: operator.
 
 ## Recipes: grids and counts
 

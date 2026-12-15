@@ -17,8 +17,12 @@ This file states what recipes are and how the player finds and uses them, in the
 - A recipe made for the small grid also works in the workbench's larger grid. The inventory grid cannot make a recipe that needs the larger grid.
 - A recipe with a fixed arrangement may be placed anywhere in the grid where it fits: what counts is where the inputs lie relative to each other, not in which slots. The empty slots around it do not matter. Its mirrored arrangement is accepted in the same way (see What a recipe is).
 - When the inputs match a recipe, the player sees the output before taking it. Taking the output uses up the inputs, except where a recipe below says that an input is left behind.
+- In every crafting grid, the inventory grid and the workbench grid alike, a grid that holds a recipe's inputs and any other item as well makes nothing: the output slot stays empty. Only the empty slots around a recipe's pattern do not matter.
+- One craft uses exactly the inputs the recipe names, in the counts of `game-mechanics/RECIPES.md` (Recipes: grids and counts): one item from each slot the pattern uses. The rest of a stack in a slot stays in the grid, and the output is shown again while the inputs still match. For example, with 5 logs in one slot, one craft of planks uses 1 log, 4 logs stay in the grid, and the output is shown again.
+- The player takes the output with a click of any mouse button on the output slot. The output goes into the player's inventory, onto stacks of the same item kind in the same state first, then into empty slots. Each take is one craft: the player can take again and again while the inputs last.
 - When the player closes the inventory or the workbench screen, the items left in its crafting grid go back into the player's inventory, if there is room for them. Items for which there is no room are dropped into the world.
-- The output of a recipe that has no room to go to is not made: a full inventory takes no crafted item (`ITEMS.md`), and the inputs stay in the crafting grid, unused.
+- When the inventory has room for only part of the output, the craft is made and its inputs are used. The part that fits goes into the inventory, onto stacks first as described above, and the rest stays in the output slot. A further click takes what is left there first, before anything new is crafted.
+- When the inventory has no room at all for the output, nothing is made: a full inventory takes no crafted item (`ITEMS.md`), and the inputs stay in the crafting grid, unused.
 
 ## The MVP recipes
 
