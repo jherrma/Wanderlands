@@ -6,16 +6,27 @@
 //!
 //! It is an in-game overlay: the world goes on behind it and stays visible
 //! around the panel ([`InGameOverlay`]).
+//!
+//! While it is open the mouse pointer is free and visible. The mouse moves
+//! items between the slots ([`crate::inventory::pointer`]); the stack on the
+//! pointer is drawn where the pointer is. A right click outside the panel
+//! drops that stack into the world, and so does closing the screen
+//! ([`crate::inventory::drops`]).
 
 use bevy::prelude::*;
+use bevy::ui::RelativeCursorPosition;
+use bevy::window::PrimaryWindow;
 
 use crate::app_state::InGameOverlay;
-use crate::inventory::{GRID_COLUMNS, GRID_ROWS, HOTBAR_SLOTS, Slot};
+use crate::assets::lookup::AssetLookup;
+use crate::inventory::pointer::{DropHeldStack, HeldStack};
+use crate::inventory::{GRID_COLUMNS, GRID_ROWS, HOTBAR_SLOTS, Inventory, Slot};
+use crate::player::cursor::{hold_cursor_in_play, release_cursor};
 use crate::text::font::interface_text;
 use crate::theme::{EDGE_WIDTH, SPACE_BUTTONS, SPACE_INSIDE, TEXT_MUTED, corners, framed};
 
 use super::hotbar::hotbar_row;
-use super::slots::{SLOT_GAP, slot_view};
+use super::slots::{ICON_SIZE, ItemIcons, SLOT_GAP, SlotView, slot_label, slot_view};
 
 /// The title of the inventory screen.
 pub const INVENTORY_TITLE: &str = "Inventory";
@@ -38,13 +49,38 @@ pub struct InventoryPanel;
 #[derive(Component, Debug)]
 pub struct InventoryScreen;
 
-/// Spawns the inventory screen when the inventory opens; it goes when it
-/// closes.
+/// The stack on the pointer, drawn where the pointer is.
+#[derive(Component, Debug)]
+pub struct HeldStackView;
+
+/// The picture of the item on the pointer.
+#[derive(Component, Debug)]
+struct HeldStackIcon;
+
+/// The text of the stack on the pointer, as a slot shows it.
+#[derive(Component, Debug)]
+struct HeldStackLabel;
+
+/// Spawns the inventory screen when the inventory opens, and frees the
+/// mouse pointer for it; the screen goes when it closes, and the pointer is
+/// held again for play.
 pub struct InventoryScreenPlugin;
 
 impl Plugin for InventoryScreenPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(OnEnter(InGameOverlay::Inventory), spawn_inventory_screen);
+        app.add_message::<DropHeldStack>()
+            .init_resource::<ItemIcons>()
+            .add_systems(
+                OnEnter(InGameOverlay::Inventory),
+                (spawn_inventory_screen, release_cursor),
+            )
+            .add_systems(OnExit(InGameOverlay::Inventory), hold_cursor_in_play)
+            .add_systems(
+                Update,
+                (click_slots, follow_pointer, show_held_stack)
+                    .chain()
+                    .run_if(in_state(InGameOverlay::Inventory)),
+            );
     }
 }
 
@@ -68,6 +104,7 @@ fn spawn_inventory_screen(mut commands: Commands) {
             screen
                 .spawn((
                     InventoryPanel,
+                    RelativeCursorPosition::default(),
                     Node {
                         flex_direction: FlexDirection::Column,
                         row_gap: px(SLOT_GAP),
@@ -91,7 +128,10 @@ fn spawn_inventory_screen(mut commands: Commands) {
                     for row in 0..GRID_ROWS {
                         panel.spawn(hotbar_row()).with_children(|cells| {
                             for column in 0..GRID_COLUMNS {
-                                cells.spawn(slot_view(Slot::Grid(row * GRID_COLUMNS + column)));
+                                cells.spawn((
+                                    slot_view(Slot::Grid(row * GRID_COLUMNS + column)),
+                                    RelativeCursorPosition::default(),
+                                ));
                             }
                         });
                     }
@@ -113,19 +153,141 @@ fn spawn_inventory_screen(mut commands: Commands) {
                     ));
                     panel.spawn(hotbar_row()).with_children(|cells| {
                         for slot in 0..HOTBAR_SLOTS {
-                            cells.spawn(slot_view(Slot::Hotbar(slot)));
+                            cells.spawn((
+                                slot_view(Slot::Hotbar(slot)),
+                                RelativeCursorPosition::default(),
+                            ));
                         }
                     });
                 });
+            // Last, so that it is drawn over the panel.
+            screen.spawn((
+                HeldStackView,
+                Visibility::Hidden,
+                Node {
+                    position_type: PositionType::Absolute,
+                    width: px(ICON_SIZE),
+                    height: px(ICON_SIZE),
+                    justify_content: JustifyContent::FlexEnd,
+                    align_items: AlignItems::FlexEnd,
+                    ..default()
+                },
+                children![
+                    (
+                        HeldStackIcon,
+                        ImageNode::default(),
+                        Visibility::Hidden,
+                        Node {
+                            position_type: PositionType::Absolute,
+                            width: px(ICON_SIZE),
+                            height: px(ICON_SIZE),
+                            ..default()
+                        },
+                    ),
+                    (HeldStackLabel, Text::new(""), interface_text(1.0)),
+                ],
+            ));
         });
+}
+
+/// A click of the left or the right mouse button on a slot of the screen
+/// moves items between that slot and the pointer. A right click outside the
+/// panel while the pointer carries a stack asks for the stack to be dropped.
+fn click_slots(
+    mouse: Res<ButtonInput<MouseButton>>,
+    inventory: Option<ResMut<Inventory>>,
+    held: Option<ResMut<HeldStack>>,
+    slots: Query<(&SlotView, &RelativeCursorPosition)>,
+    panels: Query<&RelativeCursorPosition, With<InventoryPanel>>,
+    mut drops: MessageWriter<DropHeldStack>,
+) {
+    let (Some(mut inventory), Some(mut held)) = (inventory, held) else {
+        return;
+    };
+    for button in [MouseButton::Left, MouseButton::Right] {
+        if !mouse.just_pressed(button) {
+            continue;
+        }
+        if let Some((view, _)) = slots.iter().find(|(_, cursor)| cursor.cursor_over()) {
+            inventory.click(view.0, &mut held.0, button);
+        } else if button == MouseButton::Right
+            && held.0.is_some()
+            && !panels.iter().any(RelativeCursorPosition::cursor_over)
+        {
+            drops.write(DropHeldStack);
+        }
+    }
+}
+
+/// Puts the stack on the pointer where the pointer is, its picture centred
+/// on it, and shows it while the pointer carries a stack and is in the
+/// window.
+fn follow_pointer(
+    held: Option<Res<HeldStack>>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    scale: Option<Res<UiScale>>,
+    mut views: Query<(&mut Node, &mut Visibility), With<HeldStackView>>,
+) {
+    let carries = held.is_some_and(|held| held.0.is_some());
+    let pointer = windows.iter().find_map(Window::cursor_position);
+    let scale = scale.map_or(1.0, |scale| scale.0);
+    for (mut node, mut visibility) in &mut views {
+        let shown = match pointer {
+            Some(pointer) if carries => {
+                let at = pointer / scale - Vec2::splat(ICON_SIZE / 2.0);
+                node.left = px(at.x);
+                node.top = px(at.y);
+                Visibility::Inherited
+            }
+            _ => Visibility::Hidden,
+        };
+        visibility.set_if_neq(shown);
+    }
+}
+
+/// Shows what the pointer carries: the item's picture and the count, as a
+/// slot shows them.
+fn show_held_stack(
+    held: Option<Res<HeldStack>>,
+    mut icons: ResMut<ItemIcons>,
+    mut images: Option<ResMut<Assets<Image>>>,
+    lookup: Option<Res<AssetLookup>>,
+    new_views: Query<(), Added<HeldStackView>>,
+    mut pictures: Query<(&mut ImageNode, &mut Visibility), With<HeldStackIcon>>,
+    mut labels: Query<&mut Text, With<HeldStackLabel>>,
+) {
+    let Some(held) = held else {
+        return;
+    };
+    if !held.is_changed() && new_views.is_empty() {
+        return;
+    }
+    let stack = held.0.as_ref();
+    let icon =
+        stack.and_then(|stack| icons.icon(&stack.id, images.as_deref_mut(), lookup.as_deref()));
+    for (mut picture, mut visibility) in &mut pictures {
+        match &icon {
+            Some(icon) => {
+                picture.image = icon.clone();
+                *visibility = Visibility::Inherited;
+            }
+            None => *visibility = Visibility::Hidden,
+        }
+    }
+    for mut text in &mut labels {
+        text.0 = stack.map_or_else(String::new, |stack| {
+            slot_label(&stack.id, stack.count, icon.is_some())
+        });
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::app_state::{AppState, PauseState};
-    use crate::hud::slots::SlotView;
+    use crate::items::stack::ItemStack;
     use bevy::state::app::StatesPlugin;
+    use bevy::window::{CursorGrabMode, CursorOptions};
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -135,6 +297,7 @@ mod tests {
             .init_state::<AppState>()
             .add_sub_state::<PauseState>()
             .add_sub_state::<InGameOverlay>()
+            .init_resource::<ButtonInput<MouseButton>>()
             .add_plugins(InventoryScreenPlugin);
         app.update();
         app.world_mut()
@@ -228,5 +391,186 @@ mod tests {
         set_overlay(&mut app, InGameOverlay::Inventory);
         set_overlay(&mut app, InGameOverlay::None);
         assert!(shown_slots(&mut app).is_empty());
+    }
+
+    const DIRT: &str = "wanderlands:dirt";
+
+    /// The world app with the inventory screen open, `inventory` in it and
+    /// `held` on the pointer.
+    fn screen_open(inventory: Inventory, held: Option<ItemStack>) -> App {
+        let mut app = app_in_the_world();
+        app.insert_resource(inventory)
+            .insert_resource(HeldStack(held));
+        set_overlay(&mut app, InGameOverlay::Inventory);
+        app
+    }
+
+    /// Puts the mouse pointer over the slot `slot` of the screen, if one is
+    /// given; otherwise over the panel between the slots when `panel` is
+    /// set, and outside the panel when it is not.
+    fn point_at(app: &mut App, slot: Option<Slot>, panel: bool) {
+        let mut views = app
+            .world_mut()
+            .query::<(&SlotView, &mut RelativeCursorPosition)>();
+        for (view, mut cursor) in views.iter_mut(app.world_mut()) {
+            cursor.cursor_over = Some(view.0) == slot;
+        }
+        let mut panels = app
+            .world_mut()
+            .query_filtered::<&mut RelativeCursorPosition, With<InventoryPanel>>();
+        for mut cursor in panels.iter_mut(app.world_mut()) {
+            cursor.cursor_over = panel || slot.is_some();
+        }
+    }
+
+    fn click(app: &mut App, button: MouseButton) {
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .press(button);
+        app.update();
+        let mut mouse = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
+        mouse.release(button);
+        mouse.clear();
+    }
+
+    fn held(app: &App) -> Option<ItemStack> {
+        app.world().resource::<HeldStack>().0.clone()
+    }
+
+    fn drop_requests(app: &mut App) -> usize {
+        app.world_mut()
+            .resource_mut::<Messages<DropHeldStack>>()
+            .drain()
+            .count()
+    }
+
+    #[test]
+    fn a_left_click_on_a_slot_takes_its_stack_onto_the_pointer() {
+        let mut inventory = Inventory::default();
+        inventory.add(&ItemStack::new(DIRT, 7));
+        let mut app = screen_open(inventory, None);
+        point_at(&mut app, Some(Slot::Hotbar(0)), true);
+        click(&mut app, MouseButton::Left);
+        assert_eq!(held(&app), Some(ItemStack::new(DIRT, 7)));
+        assert_eq!(
+            app.world().resource::<Inventory>().get(Slot::Hotbar(0)),
+            None
+        );
+    }
+
+    #[test]
+    fn a_right_click_on_a_slot_of_the_grid_puts_one_item_there() {
+        let mut app = screen_open(Inventory::default(), Some(ItemStack::new(DIRT, 7)));
+        point_at(&mut app, Some(Slot::Grid(13)), true);
+        click(&mut app, MouseButton::Right);
+        assert_eq!(held(&app), Some(ItemStack::new(DIRT, 6)));
+        assert_eq!(
+            app.world().resource::<Inventory>().get(Slot::Grid(13)),
+            Some(&ItemStack::new(DIRT, 1))
+        );
+    }
+
+    #[test]
+    fn a_right_click_outside_the_panel_asks_to_drop_the_stack() {
+        // specification/ITEMS.md, The inventory screen.
+        let mut app = screen_open(Inventory::default(), Some(ItemStack::new(DIRT, 7)));
+        drop_requests(&mut app);
+        point_at(&mut app, None, false);
+        click(&mut app, MouseButton::Right);
+        assert_eq!(drop_requests(&mut app), 1);
+    }
+
+    #[test]
+    fn a_right_click_on_the_panel_between_the_slots_drops_nothing() {
+        let mut app = screen_open(Inventory::default(), Some(ItemStack::new(DIRT, 7)));
+        drop_requests(&mut app);
+        point_at(&mut app, None, true);
+        click(&mut app, MouseButton::Right);
+        assert_eq!(drop_requests(&mut app), 0);
+        assert_eq!(held(&app), Some(ItemStack::new(DIRT, 7)), "still held");
+    }
+
+    #[test]
+    fn a_left_click_outside_the_panel_drops_nothing() {
+        let mut app = screen_open(Inventory::default(), Some(ItemStack::new(DIRT, 7)));
+        drop_requests(&mut app);
+        point_at(&mut app, None, false);
+        click(&mut app, MouseButton::Left);
+        assert_eq!(drop_requests(&mut app), 0);
+    }
+
+    /// Whether the primary window's pointer is free and visible.
+    fn pointer_free(app: &mut App) -> bool {
+        let mut cursors = app
+            .world_mut()
+            .query_filtered::<&CursorOptions, With<PrimaryWindow>>();
+        let cursor = cursors.single(app.world());
+        cursor.is_ok_and(|c| c.grab_mode == CursorGrabMode::None && c.visible)
+    }
+
+    fn with_held_pointer(app: &mut App) {
+        app.world_mut().spawn((
+            Window::default(),
+            PrimaryWindow,
+            CursorOptions {
+                grab_mode: CursorGrabMode::Locked,
+                visible: false,
+                ..default()
+            },
+        ));
+    }
+
+    #[test]
+    fn the_pointer_is_free_while_the_inventory_is_open() {
+        // specification/ITEMS.md: the player moves items with the mouse
+        // pointer on the inventory screen.
+        let mut app = app_in_the_world();
+        with_held_pointer(&mut app);
+        set_overlay(&mut app, InGameOverlay::Inventory);
+        assert!(pointer_free(&mut app));
+    }
+
+    #[test]
+    fn closing_the_inventory_holds_the_pointer_for_play_again() {
+        let mut app = app_in_the_world();
+        with_held_pointer(&mut app);
+        set_overlay(&mut app, InGameOverlay::Inventory);
+        set_overlay(&mut app, InGameOverlay::None);
+        assert!(!pointer_free(&mut app));
+    }
+
+    #[test]
+    fn the_stack_on_the_pointer_is_drawn_at_the_pointer() {
+        let mut app = screen_open(Inventory::default(), Some(ItemStack::new(DIRT, 7)));
+        let mut window = Window::default();
+        window.set_cursor_position(Some(Vec2::new(300.0, 200.0)));
+        app.world_mut().spawn((window, PrimaryWindow));
+        app.update();
+        let mut views = app
+            .world_mut()
+            .query_filtered::<(&Node, &Visibility), With<HeldStackView>>();
+        let shown: Vec<(Val, Val, Visibility)> = views
+            .iter(app.world())
+            .map(|(node, visibility)| (node.left, node.top, *visibility))
+            .collect();
+        let half = ICON_SIZE / 2.0;
+        assert_eq!(
+            shown,
+            vec![(px(300.0 - half), px(200.0 - half), Visibility::Inherited)],
+            "shown, its picture centred on the pointer"
+        );
+    }
+
+    #[test]
+    fn nothing_is_drawn_at_an_empty_pointer() {
+        let mut app = screen_open(Inventory::default(), None);
+        let mut window = Window::default();
+        window.set_cursor_position(Some(Vec2::new(300.0, 200.0)));
+        app.world_mut().spawn((window, PrimaryWindow));
+        app.update();
+        let mut views = app
+            .world_mut()
+            .query_filtered::<&Visibility, With<HeldStackView>>();
+        assert_eq!(views.single(app.world()).ok(), Some(&Visibility::Hidden));
     }
 }

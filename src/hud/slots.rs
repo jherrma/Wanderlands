@@ -55,7 +55,7 @@ pub struct ItemIcons(HashMap<String, Option<Handle<Image>>>);
 
 impl ItemIcons {
     /// The picture of the item kind `id`, if it has one.
-    fn icon(
+    pub(super) fn icon(
         &mut self,
         id: &str,
         images: Option<&mut Assets<Image>>,
