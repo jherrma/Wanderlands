@@ -102,6 +102,8 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - auto-save: the setting that saves the world every few minutes.
 - simulation distance: the setting for how far from the player the world keeps working, such as a burning furnace.
 - view distance: the setting for how far from the player the world is shown.
+- Debug Worldgeneration: the main menu button of debug builds only that makes a world for tuning world generation, in creative mode, with a side panel of sliders; never in a release build (`specification/MENUS.md`, Debug world generation; origin: original).
+- Sea level, Land height, Hills, Biome size, Trees, Caves, Reset: the sliders and the button of the debug world generation panel (plain words; origin: original).
 - Load world: a main menu button of the development sample that opens a flat test world. It is not part of the MVP main menu, which uses Continue, New world and Saved worlds (origin: original).
 
 ## Packs and ids (plain words)

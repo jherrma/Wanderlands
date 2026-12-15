@@ -18,6 +18,7 @@ use crate::blocks::kinds::stone::STONE_ID;
 use super::biome::{self, Biome, Climate};
 use super::noise::Noise;
 use super::seed::WorldSeed;
+use super::tuning::Tuning;
 
 /// The dirt id (`game-mechanics/BLOCKS.md`, Ids).
 const DIRT_ID: &str = "wanderlands:dirt";
@@ -137,12 +138,14 @@ pub struct Column {
     pub band: Band,
     /// The column's biome.
     pub biome: Biome,
+    /// The sea level of the world the column belongs to.
+    pub sea_level: i32,
 }
 
 impl Column {
     /// Whether the column's top is dry land: not sea, and not under water.
     pub fn is_dry(&self) -> bool {
-        self.band != Band::Sea && self.surface >= SEA_LEVEL
+        self.band != Band::Sea && self.surface >= self.sea_level
     }
 }
 
@@ -157,21 +160,41 @@ pub struct Terrain {
     sea_floor: Noise,
     stone_line: Noise,
     mountain_gravel: Noise,
+    tuning: Tuning,
 }
 
 impl Terrain {
-    /// The land of the world with seed `seed`.
+    /// The land of the world with seed `seed`, as the game spec makes it.
     pub fn new(seed: WorldSeed) -> Self {
+        Self::tuned(seed, Tuning::default())
+    }
+
+    /// The land of the world with seed `seed`, made with `tuning`. The
+    /// biome size scales the broad noise values; the fine ones of the
+    /// surface blocks keep their own size.
+    pub fn tuned(seed: WorldSeed, tuning: Tuning) -> Self {
+        let broad = |name: &str, cycle: u32| Noise::new(seed, name, tuning.cycle(cycle));
         Self {
-            continentalness: Noise::new(seed, "terrain/continentalness", CONTINENTALNESS_CYCLE),
-            erosion: Noise::new(seed, "terrain/erosion", EROSION_CYCLE),
-            weirdness: Noise::new(seed, "terrain/weirdness", WEIRDNESS_CYCLE),
-            temperature: Noise::new(seed, "biomes/temperature", TEMPERATURE_CYCLE),
-            humidity: Noise::new(seed, "biomes/humidity", HUMIDITY_CYCLE),
+            continentalness: broad("terrain/continentalness", CONTINENTALNESS_CYCLE),
+            erosion: broad("terrain/erosion", EROSION_CYCLE),
+            weirdness: broad("terrain/weirdness", WEIRDNESS_CYCLE),
+            temperature: broad("biomes/temperature", TEMPERATURE_CYCLE),
+            humidity: broad("biomes/humidity", HUMIDITY_CYCLE),
             sea_floor: Noise::new(seed, "terrain/sea_floor", SEA_FLOOR_CYCLE),
             stone_line: Noise::new(seed, "terrain/stone_line", STONE_LINE_CYCLE),
             mountain_gravel: Noise::new(seed, "terrain/mountain_gravel", MOUNTAIN_GRAVEL_CYCLE),
+            tuning,
         }
+    }
+
+    /// The tuning the land is made with.
+    pub fn tuning(&self) -> Tuning {
+        self.tuning
+    }
+
+    /// The sea level of the land.
+    pub fn sea_level(&self) -> i32 {
+        self.tuning.sea_level
     }
 
     /// The five noise values of a column (`game-mechanics/BIOMES.md`, Noise
@@ -200,13 +223,21 @@ impl Terrain {
         let biome = biome::choose(climate);
         let inland_share = ((c - SEA_EDGE) / (0.03 - SEA_EDGE)).clamp(0.0, 1.0);
         let peak_share = ((pv + 0.2) / 1.2).clamp(0.0, 1.0);
-        let height = along(&BASE_HEIGHT, c) + inland_share * along(&RELIEF, e) * peak_share;
+        let tuning = &self.tuning;
+        let mut relief = along(&RELIEF, e);
+        if tuning.hills != super::tuning::AS_SPEC {
+            relief *= tuning.hills_factor();
+        }
+        let mut height = along(&BASE_HEIGHT, c) + inland_share * relief * peak_share;
+        if tuning.land_height != 0 {
+            height += f64::from(tuning.land_height);
+        }
         let highest = if biome == Biome::Desert {
             HIGHEST_OUTSIDE_MOUNTAINS
         } else {
             HIGHEST_LAND
         };
-        let mut surface = (height.floor() as i32).min(highest);
+        let mut surface = (height.floor() as i32).min(highest).max(1);
         let band = if c < SEA_EDGE {
             Band::Sea
         } else if c < COAST_EDGE {
@@ -216,15 +247,17 @@ impl Terrain {
         };
         // game-mechanics/WORLD.md, Rivers: cut in the valleys, outside the
         // sea, and only ever lowering the land.
-        if band != Band::Sea && pv < -0.85 && surface > RIVER_BED {
+        let river_bed = RIVER_BED + tuning.sea_shift();
+        if band != Band::Sea && pv < -0.85 && surface > river_bed {
             let bank = ((pv + 0.925) / 0.075).clamp(0.0, 1.0);
-            let river = f64::from(RIVER_BED) + bank * f64::from(surface - RIVER_BED);
+            let river = f64::from(river_bed) + bank * f64::from(surface - river_bed);
             surface = surface.min(river.floor() as i32);
         }
         Column {
             surface,
             band,
             biome,
+            sea_level: tuning.sea_level,
         }
     }
 
@@ -250,7 +283,7 @@ impl Terrain {
             };
             put(at(y), id);
         }
-        for y in land.surface + 1..=SEA_LEVEL {
+        for y in land.surface + 1..=land.sea_level {
             put(at(y), WATER_ID);
         }
     }
@@ -270,10 +303,12 @@ impl Terrain {
                 };
                 (id, id)
             }
-            Band::Coast if land.surface <= SHORE_TOP => (SAND_ID, SAND_ID),
+            Band::Coast if land.surface <= SHORE_TOP + land.sea_level - SEA_LEVEL => {
+                (SAND_ID, SAND_ID)
+            }
             // A river bed under water: sand. Default chosen; the spec names
             // no block for it.
-            _ if land.surface < SEA_LEVEL => (SAND_ID, SAND_ID),
+            _ if land.surface < land.sea_level => (SAND_ID, SAND_ID),
             // specification/BIOMES.md: the desert is sand over more sand.
             _ if land.biome == Biome::Desert => (SAND_ID, SAND_ID),
             // The upper land of the mountains is bare stone, gravel in places.
@@ -308,8 +343,18 @@ fn along(rows: &[(f64, f64)], input: f64) -> f64 {
 /// Writes the land of the given columns of a world: the blocks from level 1
 /// up to the surface and the water above it up to sea level. Places above
 /// are left as air.
-pub fn write_terrain(seed: WorldSeed, columns: &[IVec2], mut put: impl FnMut(IVec3, &'static str)) {
-    let terrain = Terrain::new(seed);
+pub fn write_terrain(seed: WorldSeed, columns: &[IVec2], put: impl FnMut(IVec3, &'static str)) {
+    write_terrain_tuned(seed, Tuning::default(), columns, put);
+}
+
+/// Writes the land as [`write_terrain`] does, made with `tuning`.
+pub fn write_terrain_tuned(
+    seed: WorldSeed,
+    tuning: Tuning,
+    columns: &[IVec2],
+    mut put: impl FnMut(IVec3, &'static str),
+) {
+    let terrain = Terrain::tuned(seed, tuning);
     for &column in columns {
         terrain.write_column(column, &mut put);
     }
@@ -320,7 +365,13 @@ pub fn write_terrain(seed: WorldSeed, columns: &[IVec2], mut put: impl FnMut(IVe
 /// [`SPAWN_SEARCH_CHUNKS`] chunks; the origin when none is found. Default
 /// chosen: the spec does not say where a new world's player starts.
 pub fn spawn_column(seed: WorldSeed) -> (IVec2, Column) {
-    let terrain = Terrain::new(seed);
+    spawn_column_tuned(seed, Tuning::default())
+}
+
+/// Where a new player first stands, as [`spawn_column`] finds it, in the
+/// land made with `tuning`.
+pub fn spawn_column_tuned(seed: WorldSeed, tuning: Tuning) -> (IVec2, Column) {
+    let terrain = Terrain::tuned(seed, tuning);
     let middle = |chunk: IVec2| chunk * 16 + IVec2::splat(8);
     for ring in 0..=SPAWN_SEARCH_CHUNKS {
         for chunk in ring_of(ring) {

@@ -4,7 +4,7 @@ use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 
 /// Hides the mouse pointer and holds it in the window while the player plays.
-pub(super) fn hold_cursor(mut cursors: Query<&mut CursorOptions, With<PrimaryWindow>>) {
+pub(crate) fn hold_cursor(mut cursors: Query<&mut CursorOptions, With<PrimaryWindow>>) {
     for mut cursor in &mut cursors {
         cursor.grab_mode = CursorGrabMode::Locked;
         cursor.visible = false;
@@ -29,7 +29,7 @@ pub(super) fn hold_cursor_again(
 }
 
 /// Gives the mouse pointer back when the player leaves the world.
-pub(super) fn release_cursor(mut cursors: Query<&mut CursorOptions, With<PrimaryWindow>>) {
+pub(crate) fn release_cursor(mut cursors: Query<&mut CursorOptions, With<PrimaryWindow>>) {
     for mut cursor in &mut cursors {
         cursor.grab_mode = CursorGrabMode::None;
         cursor.visible = true;

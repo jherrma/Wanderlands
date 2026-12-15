@@ -37,8 +37,8 @@ use crate::inventory::drops::LyingItem;
 use crate::items::stack::ItemStack;
 use crate::player::movement::Body;
 use crate::save::ChunkStore;
-use crate::worldgen::features::trees::clear_of_trees;
-use crate::worldgen::{Generated, SEA_LEVEL, WorldSeed, generate_blocks, spawn_column};
+use crate::worldgen::features::trees::clear_of_trees_tuned;
+use crate::worldgen::{Generated, Tuning, WorldSeed, generate_tuned, spawn_column_tuned};
 
 use super::block_world::{
     BlockWorld, CHUNK_AREA, CHUNK_PLACES, CHUNK_WIDTH, HIGHEST_LEVEL, LOWEST_LEVEL, OutsideWorld,
@@ -74,6 +74,9 @@ pub struct ChunkBlocks<'a> {
 #[derive(Resource, Debug, Clone)]
 pub struct MadeWorld {
     seed: WorldSeed,
+    /// The inputs of world generation; the game spec's own unless the
+    /// debug world generation tool changed them.
+    tuning: Tuning,
     registry: BlockRegistry,
     blocks: BlockWorld,
     made: HashSet<IVec2>,
@@ -115,6 +118,7 @@ impl MadeWorld {
     pub fn new(seed: WorldSeed) -> Self {
         Self {
             seed,
+            tuning: Tuning::default(),
             registry: BlockRegistry::new(),
             blocks: BlockWorld::new(),
             made: HashSet::new(),
@@ -137,7 +141,14 @@ impl MadeWorld {
     /// player starts already made, so the player stands on ground from the
     /// first moment.
     pub fn new_world(seed: WorldSeed) -> Self {
+        Self::new_tuned_world(seed, Tuning::default())
+    }
+
+    /// A new world as [`MadeWorld::new_world`] makes it, with the inputs of
+    /// world generation set by `tuning`.
+    pub fn new_tuned_world(seed: WorldSeed, tuning: Tuning) -> Self {
         let mut world = Self::new(seed);
+        world.tuning = tuning;
         let start = chunk_of_feet(world.start_feet());
         for dz in -1..=1 {
             for dx in -1..=1 {
@@ -153,9 +164,9 @@ impl MadeWorld {
     /// trunk or a crown (issue #521). It does not
     /// need the chunk to be made.
     pub fn start_feet(&self) -> Vec3 {
-        let (column, _) = spawn_column(self.seed);
-        let (column, land) = clear_of_trees(self.seed, column);
-        let ground = land.surface.max(SEA_LEVEL);
+        let (column, _) = spawn_column_tuned(self.seed, self.tuning);
+        let (column, land) = clear_of_trees_tuned(self.seed, self.tuning, column);
+        let ground = land.surface.max(land.sea_level);
         Vec3::new(
             column.x as f32 + 0.5,
             (ground + 1) as f32,
@@ -166,6 +177,22 @@ impl MadeWorld {
     /// The seed the chunks are made from.
     pub fn seed(&self) -> WorldSeed {
         self.seed
+    }
+
+    /// The inputs of world generation the chunks are made with.
+    pub fn tuning(&self) -> Tuning {
+        self.tuning
+    }
+
+    /// Makes the world again with the inputs of world generation set by
+    /// `tuning`: every made chunk is unloaded and made again from the seed
+    /// with the new inputs, and every chunk made later uses them too.
+    /// Changes made to the world, and the items lying in it, are lost.
+    pub fn retune(&mut self, tuning: Tuning) {
+        self.tuning = tuning;
+        let made = self.made.clone();
+        self.follow(&HashSet::new());
+        self.follow(&made);
     }
 
     /// The chunks that are made now.
@@ -643,50 +670,56 @@ impl MadeWorld {
         let mut last: Option<(&'static str, BlockKind)> = None;
         let mut top = LOWEST_LEVEL;
         let mut states: BTreeMap<usize, BlockStates> = BTreeMap::new();
-        generate_blocks(self.seed, &columns, LOWEST_LEVEL, |pos, block| {
-            let Generated { id, tree } = block;
-            if BlockWorld::chunk_of(pos) != chunk {
-                return;
-            }
-            top = top.max(pos.y);
-            let Some(index) = BlockWorld::place_index(pos) else {
-                let error = SetBlockError::Outside(OutsideWorld(pos));
-                warn!("chunk {chunk}: block {id} at {pos} is not made: {error}");
-                return;
-            };
-            let kind = match last {
-                Some((known, kind)) if std::ptr::eq(known, id) => kind,
-                _ => match kinds.iter().find(|(known, _)| *known == id) {
-                    Some(&(_, kind)) => kind,
-                    None => match kind_in(registry, id) {
-                        Ok(kind) => {
-                            kinds.push((id, kind));
-                            kind
-                        }
-                        Err(error) => {
-                            warn!("chunk {chunk}: block {id} at {pos} is not made: {error}");
-                            return;
-                        }
+        generate_tuned(
+            self.seed,
+            &self.tuning,
+            &columns,
+            LOWEST_LEVEL,
+            |pos, block| {
+                let Generated { id, tree } = block;
+                if BlockWorld::chunk_of(pos) != chunk {
+                    return;
+                }
+                top = top.max(pos.y);
+                let Some(index) = BlockWorld::place_index(pos) else {
+                    let error = SetBlockError::Outside(OutsideWorld(pos));
+                    warn!("chunk {chunk}: block {id} at {pos} is not made: {error}");
+                    return;
+                };
+                let kind = match last {
+                    Some((known, kind)) if std::ptr::eq(known, id) => kind,
+                    _ => match kinds.iter().find(|(known, _)| *known == id) {
+                        Some(&(_, kind)) => kind,
+                        None => match kind_in(registry, id) {
+                            Ok(kind) => {
+                                kinds.push((id, kind));
+                                kind
+                            }
+                            Err(error) => {
+                                warn!("chunk {chunk}: block {id} at {pos} is not made: {error}");
+                                return;
+                            }
+                        },
                     },
-                },
-            };
-            last = Some((id, kind));
-            if let Some(place) = places.get_mut(index) {
-                *place = kind;
-            }
-            match tree.map(|tree| generated_states(id, tree)) {
-                Some(Ok(found)) => {
-                    states.insert(index, found);
+                };
+                last = Some((id, kind));
+                if let Some(place) = places.get_mut(index) {
+                    *place = kind;
                 }
-                Some(Err(error)) => {
-                    warn!("chunk {chunk}: block {id} at {pos} has no tree type: {error}");
-                    states.remove(&index);
+                match tree.map(|tree| generated_states(id, tree)) {
+                    Some(Ok(found)) => {
+                        states.insert(index, found);
+                    }
+                    Some(Err(error)) => {
+                        warn!("chunk {chunk}: block {id} at {pos} has no tree type: {error}");
+                        states.remove(&index);
+                    }
+                    None => {
+                        states.remove(&index);
+                    }
                 }
-                None => {
-                    states.remove(&index);
-                }
-            }
-        });
+            },
+        );
         if let Err(error) = self.blocks.put_chunk(chunk, places, states) {
             warn!("chunk {chunk} is not made: a chunk of {} places", error.0);
             return;
@@ -999,6 +1032,7 @@ mod tests {
     use super::*;
     use crate::world::block_world::{CHUNK_WIDTH, HIGHEST_LEVEL};
     use crate::world::simulation::ChunkDistance;
+    use crate::worldgen::generate_blocks;
 
     /// The bedrock id (`game-mechanics/BLOCKS.md`, Ids).
     const BEDROCK_ID: &str = "wanderlands:bedrock";
@@ -1147,6 +1181,42 @@ mod tests {
         for (how, world) in &worlds {
             assert!(chunk_blocks(world, target) == reference, "made {how}");
         }
+    }
+
+    // specification/MENUS.md, Debug world generation: when a value changes,
+    // the chunks that were already made are made again with the new values,
+    // and chunks made later use them too.
+    #[test]
+    fn a_retuned_world_makes_its_made_chunks_again_with_the_new_inputs() {
+        let tuning = Tuning {
+            sea_level: 110,
+            ..Tuning::default()
+        };
+        let made_chunk = IVec2::new(1, 1);
+        let later_chunk = IVec2::new(-4, 2);
+        let mut world = MadeWorld::new(seed());
+        world.make_chunk(made_chunk);
+        world
+            .set_block(IVec3::new(17, 200, 17), "wanderlands:stone")
+            .ok();
+        world.retune(tuning);
+        assert_eq!(world.tuning(), tuning);
+        assert!(world.made_chunks().contains(&made_chunk), "still made");
+        world.make_chunk(later_chunk);
+        let mut fresh = MadeWorld::new_tuned_world(seed(), tuning);
+        fresh.make_chunk(made_chunk);
+        fresh.make_chunk(later_chunk);
+        for chunk in [made_chunk, later_chunk] {
+            assert!(
+                chunk_blocks(&world, chunk) == chunk_blocks(&fresh, chunk),
+                "chunk {chunk} as a world made with the new inputs has it"
+            );
+        }
+        assert_eq!(
+            world.block_id(IVec3::new(17, 110, 17)),
+            Some(crate::blocks::breaking::WATER_ID),
+            "water up to the new sea level"
+        );
     }
 
     // A made chunk holds at each place the last block world generation

@@ -61,6 +61,20 @@ This file states how the main menu and the other menus look and behave, as goal 
 - **Quit** closes the game after a short confirmation, so a click by mistake does not lose the player's place.
 - Closing the window works the same way as **Quit**.
 
+## Debug world generation
+
+Origin: original. A tool for tuning world generation. It exists only in debug builds; a release build does not show it or offer it in any way.
+
+- In a debug build the main menu's column shows one more button, **Debug Worldgeneration**, at the bottom, under **Quit**. The keyboard reaches it like the other buttons.
+- **Debug Worldgeneration** makes a new world with a random seed, in creative mode, and starts play in it at once, without the new world screen.
+- In this world the player flies from the first moment, and keeps flying: space rises, control sinks, and the movement keys move the player through the air at the flying speed (`PLAYER.md`, `GAME-MODES.md`).
+- G opens and closes a side panel at the right edge of the screen. While it is open, the mouse pointer is free and the player does not move or look around; the world keeps running.
+- The panel has one slider for each input of world generation: the sea level, the height of the land, the height of hills and mountains, the size of biomes, how many trees grow, and how many caves are carved. Each slider shows its name and its value. The value is a level or a count of blocks, or a share of the game spec's own value. Each slider starts on the game spec's own value.
+- A slider can be dragged or clicked with the mouse. With the keyboard, the up and down keys choose a slider and the left and right keys move its value one step.
+- When a value changes, the whole world is made again with the new values: the chunks that were already made are made again, and every chunk made later uses the new values too. Changes made to the world before are lost. A player who would end up inside the new land is lifted on top of it.
+- **Reset** sets every slider back to the game spec's value, and the world is made again.
+- This world is never saved. **Save and Quit** in the in-game menu returns to the main menu without saving it, and it does not appear in the world list.
+
 ## Open questions
 
 - Which controller buttons are confirm and cancel in the menus?

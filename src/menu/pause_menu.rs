@@ -29,6 +29,7 @@ use super::main_menu::{button_colour, menu_button};
 use super::settings_page::SETTINGS_LABEL;
 use super::submenu::{BACK_KEY, submenu_screen};
 use crate::app_state::{AppState, InGameOverlay, PauseState, playing};
+use crate::save::open_world::UnsavedWorld;
 use crate::save::{SaveWorldError, Saved, WorldSaver};
 use crate::storage::DataFolder;
 use crate::text::font::interface_text;
@@ -395,6 +396,7 @@ fn on_pause_action(
     saving: Option<Res<SaveInProgress>>,
     menus: Query<Entity, With<PauseMenu>>,
     shown_errors: Query<(), With<CannotSaveText>>,
+    unsaved: Option<Res<UnsavedWorld>>,
 ) {
     let Ok(action) = actions.get(activate.entity) else {
         return;
@@ -410,6 +412,9 @@ fn on_pause_action(
         PauseAction::Settings => next_screen.set(PauseScreen::Settings),
         // The world is copied now, quickly; it is packed and written on
         // another thread, and the main menu opens once that is done.
+        // A world that is never saved is left without saving it
+        // (`specification/MENUS.md`, Debug world generation).
+        PauseAction::SaveAndQuit if unsaved.is_some() => next_state.set(AppState::MainMenu),
         PauseAction::SaveAndQuit => match saver.snapshot() {
             Ok(job) => match AsyncComputeTaskPool::try_get() {
                 Some(pool) => {
@@ -741,6 +746,40 @@ mod tests {
         activate(&mut app, PauseAction::Resume);
         tap(&mut app, KeyCode::Escape);
         assert!(menu_open(&mut app));
+    }
+
+    // specification/MENUS.md, Debug world generation: Save and Quit leaves
+    // a world that is never saved for the main menu, and writes nothing.
+    #[test]
+    #[cfg(not(target_arch = "wasm32"))]
+    fn save_and_quit_leaves_an_unsaved_world_without_saving_it() {
+        let (folder, scratch) = writable_folder();
+        let worlds = folder.worlds_folder();
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(TICK))
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<Ticks>()
+            .init_state::<AppState>()
+            .insert_resource(folder)
+            .insert_resource(UnsavedWorld)
+            .insert_resource(MadeWorld::new(WorldSeed::chosen(1)))
+            .add_plugins((PauseMenuPlugin, SettingsPagePlugin, SavePlugin));
+        if let Some(scratch) = scratch {
+            app.insert_resource(scratch);
+        }
+        app.update();
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::InGame);
+        app.update();
+        tap(&mut app, KeyCode::Escape);
+        activate(&mut app, PauseAction::SaveAndQuit);
+        assert_eq!(state(&app), AppState::MainMenu);
+        let written = worlds
+            .and_then(|worlds| std::fs::read_dir(worlds).ok())
+            .map_or(0, |files| files.count());
+        assert_eq!(written, 0, "no world file is written");
     }
 
     #[test]

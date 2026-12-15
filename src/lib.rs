@@ -8,6 +8,8 @@ pub mod blocks;
 pub mod crafting;
 pub mod creatures;
 pub mod day_night;
+#[cfg(debug_assertions)]
+pub mod debug_worldgen;
 pub mod difficulty;
 pub mod faces;
 pub mod falling;

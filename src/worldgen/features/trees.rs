@@ -30,7 +30,8 @@ use crate::blocks::tree_type::TreeType;
 use super::super::biome::Biome;
 use super::super::caves::Caves;
 use super::super::seed::WorldSeed;
-use super::super::terrain::{Column, SEA_LEVEL, Terrain};
+use super::super::terrain::{Column, Terrain};
+use super::super::tuning::{AS_SPEC, Tuning};
 
 /// The dirt id (`game-mechanics/BLOCKS.md`, Ids).
 const DIRT_ID: &str = "wanderlands:dirt";
@@ -371,7 +372,7 @@ impl<'a> Grove<'a> {
         Self {
             seed,
             terrain,
-            caves: Caves::new(seed, &spots),
+            caves: Caves::tuned(seed, terrain.tuning(), &spots),
         }
     }
 
@@ -420,6 +421,14 @@ impl<'a> Grove<'a> {
         let (column, [chance, kind, form]) = self.draws(cell);
         let land = self.terrain.column(column);
         let (numerator, denominator) = cell_chance(land.biome, land.surface);
+        // The tree share scales the chance, at most to a tree in every
+        // cell; the spec's share leaves it as it is.
+        let quarters = self.terrain.tuning().trees;
+        let numerator = if quarters == AS_SPEC {
+            numerator
+        } else {
+            (numerator.saturating_mul(u64::from(quarters)) / u64::from(AS_SPEC)).min(denominator)
+        };
         if numerator == 0 || chance % denominator >= numerator {
             return None;
         }
@@ -478,6 +487,17 @@ impl<'a> Grove<'a> {
 pub fn write_trees(
     seed: WorldSeed,
     columns: &[IVec2],
+    put: impl FnMut(IVec3, &'static str, TreeType),
+) {
+    write_trees_tuned(seed, Tuning::default(), columns, put);
+}
+
+/// Writes the trees as [`write_trees`] does, in the world made with
+/// `tuning`.
+pub fn write_trees_tuned(
+    seed: WorldSeed,
+    tuning: Tuning,
+    columns: &[IVec2],
     mut put: impl FnMut(IVec3, &'static str, TreeType),
 ) {
     let (Some(min), Some(max)) = (
@@ -492,7 +512,7 @@ pub fn write_trees(
     let cells: Vec<IVec2> = (first.y..=last.y)
         .flat_map(|z| (first.x..=last.x).map(move |x| IVec2::new(x, z)))
         .collect();
-    let terrain = Terrain::new(seed);
+    let terrain = Terrain::tuned(seed, tuning);
     let mut grove = Grove::new(seed, &terrain, &cells);
     let wanted: HashSet<IVec2> = columns.iter().copied().collect();
     let mut surfaces: HashMap<IVec2, i32> = HashMap::new();
@@ -519,7 +539,7 @@ pub fn write_trees(
             let surface = *surfaces
                 .entry(column)
                 .or_insert_with(|| terrain.column(column).surface);
-            if pos.y <= surface || pos.y <= SEA_LEVEL || pos.y > HIGHEST_LEVEL {
+            if pos.y <= surface || pos.y <= terrain.sea_level() || pos.y > HIGHEST_LEVEL {
                 continue;
             }
             match part {
@@ -545,13 +565,19 @@ const CLEAR_START_REACH: i32 = 8;
 /// inside a trunk or a crown; `column` itself when none is found. Default
 /// chosen: the spec does not say where a new world's player starts.
 pub fn clear_of_trees(seed: WorldSeed, column: IVec2) -> (IVec2, Column) {
-    let terrain = Terrain::new(seed);
+    clear_of_trees_tuned(seed, Tuning::default(), column)
+}
+
+/// The column nearest `column` that is clear of trees, as
+/// [`clear_of_trees`] finds it, in the world made with `tuning`.
+pub fn clear_of_trees_tuned(seed: WorldSeed, tuning: Tuning, column: IVec2) -> (IVec2, Column) {
+    let terrain = Terrain::tuned(seed, tuning);
     let reach = CLEAR_START_REACH;
     let around: Vec<IVec2> = (-reach..=reach)
         .flat_map(|dz| (-reach..=reach).map(move |dx| column + IVec2::new(dx, dz)))
         .collect();
     let mut wooded = HashSet::new();
-    write_trees(seed, &around, |pos, _, _| {
+    write_trees_tuned(seed, tuning, &around, |pos, _, _| {
         wooded.insert(IVec2::new(pos.x, pos.z));
     });
     around

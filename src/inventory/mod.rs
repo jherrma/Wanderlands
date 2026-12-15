@@ -240,6 +240,9 @@ fn toggle_inventory_screen(
     next.set(match overlay.get() {
         InGameOverlay::None => InGameOverlay::Inventory,
         InGameOverlay::Inventory => InGameOverlay::None,
+        // The inventory does not open over the debug world generation
+        // panel.
+        InGameOverlay::WorldGenPanel => InGameOverlay::WorldGenPanel,
     });
 }
 

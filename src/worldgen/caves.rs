@@ -37,7 +37,8 @@ use crate::blocks::kinds::air::AIR_ID;
 
 use super::noise::Noise3;
 use super::seed::{SeedStream, WorldSeed};
-use super::terrain::{Column, SEA_LEVEL, Terrain};
+use super::terrain::{Column, Terrain};
+use super::tuning::{AS_SPEC, Tuning};
 
 /// The width of a chunk in blocks (`game-mechanics/WORLD.md`, Chunks).
 const CHUNK: i32 = 16;
@@ -173,10 +174,20 @@ fn taper(step: u64, length: u64) -> f64 {
     1.0 - (2.0 * t - 1.0).abs()
 }
 
+/// Whether a tunnel or ravine starts, for one draw: one chunk in `one_in`,
+/// times `quarters` quarters. The spec's share is exactly a draw that is a
+/// multiple of `one_in`.
+fn starts(draw: u64, one_in: u64, quarters: u32) -> bool {
+    if quarters == AS_SPEC {
+        return draw.is_multiple_of(one_in);
+    }
+    u128::from(draw % one_in) * u128::from(AS_SPEC) < u128::from(quarters)
+}
+
 /// The blobs of the tunnel that starts in `chunk`, if one does.
-fn tunnel(seed: WorldSeed, chunk: IVec2) -> Vec<Blob> {
+fn tunnel(seed: WorldSeed, chunk: IVec2, quarters: u32) -> Vec<Blob> {
     let mut stream = seed.stream_at("caves/tunnel", chunk.x, chunk.y);
-    if !stream.next_u64().is_multiple_of(TUNNEL_ONE_IN_CHUNKS) {
+    if !starts(stream.next_u64(), TUNNEL_ONE_IN_CHUNKS, quarters) {
         return Vec::new();
     }
     let x = f64::from(chunk.x) * f64::from(CHUNK) + (stream.next_u64() % 16) as f64 + 0.5;
@@ -225,9 +236,9 @@ fn tunnel(seed: WorldSeed, chunk: IVec2) -> Vec<Blob> {
 }
 
 /// The blobs of the ravine that starts in `chunk`, if one does.
-fn ravine(seed: WorldSeed, chunk: IVec2) -> Vec<Blob> {
+fn ravine(seed: WorldSeed, chunk: IVec2, quarters: u32) -> Vec<Blob> {
     let mut stream = seed.stream_at("caves/ravine", chunk.x, chunk.y);
-    if !stream.next_u64().is_multiple_of(RAVINE_ONE_IN_CHUNKS) {
+    if !starts(stream.next_u64(), RAVINE_ONE_IN_CHUNKS, quarters) {
         return Vec::new();
     }
     let x = f64::from(chunk.x) * f64::from(CHUNK) + (stream.next_u64() % 16) as f64 + 0.5;
@@ -317,11 +328,20 @@ pub struct Caves {
     /// The noise at every [`LATTICE`]-th level of a lattice column, by the
     /// column's (x, z), worked out once.
     lattice: HashMap<IVec2, Vec<CaveNoise>>,
+    /// The cavern noise above which a cavern opens.
+    cavern_from: f64,
+    /// How far from zero both thin noise values may be in a thin cave.
+    thin_width: f64,
 }
 
 impl Caves {
     /// The caves that can reach the given columns.
     pub fn new(seed: WorldSeed, columns: &[IVec2]) -> Self {
+        Self::tuned(seed, Tuning::default(), columns)
+    }
+
+    /// The caves that can reach the given columns, made with `tuning`.
+    pub fn tuned(seed: WorldSeed, tuning: Tuning, columns: &[IVec2]) -> Self {
         let mut blobs = Vec::new();
         if let (Some(min), Some(max)) = (
             columns.iter().copied().reduce(IVec2::min),
@@ -332,7 +352,8 @@ impl Caves {
             for cz in first.y..=last.y {
                 for cx in first.x..=last.x {
                     let chunk = IVec2::new(cx, cz);
-                    for blob in tunnel(seed, chunk).into_iter().chain(ravine(seed, chunk)) {
+                    let tunnel = tunnel(seed, chunk, tuning.caves);
+                    for blob in tunnel.into_iter().chain(ravine(seed, chunk, tuning.caves)) {
                         if blob.reaches_box(min, max) {
                             blobs.push(blob);
                         }
@@ -357,6 +378,19 @@ impl Caves {
             thin_a: Noise3::new(seed, "caves/thin_a", THIN_CELL.0, THIN_CELL.1),
             thin_b: Noise3::new(seed, "caves/thin_b", THIN_CELL.0, THIN_CELL.1),
             lattice: HashMap::new(),
+            // At the spec's share both are the spec's own values; fewer
+            // caves raise the cavern threshold towards the top of the noise
+            // and narrow the thin caves, and none leave no cave at all.
+            cavern_from: if tuning.caves == AS_SPEC {
+                CAVERN_FROM
+            } else {
+                CAVERN_FROM + (1.0 - CAVERN_FROM) * (1.0 - tuning.caves_factor())
+            },
+            thin_width: if tuning.caves == AS_SPEC {
+                THIN_WIDTH
+            } else {
+                THIN_WIDTH * tuning.caves_factor()
+            },
         }
     }
 
@@ -404,7 +438,7 @@ impl Caves {
     /// The levels of a column that are carved, from the lowest up, for the
     /// land `land` of that column.
     pub fn carved_levels(&mut self, column: IVec2, land: Column) -> Vec<i32> {
-        let top = if land.surface <= SEA_LEVEL {
+        let top = if land.surface <= land.sea_level {
             land.surface - WET_ROOF
         } else {
             land.surface
@@ -443,10 +477,10 @@ impl Caves {
                 let [cavern, thin_a, thin_b] = at_level(y);
                 let in_cavern = (CAVERN_LEVELS.0..=CAVERN_LEVELS.1).contains(&y)
                     && y <= land.surface - CAVERN_ROOF
-                    && cavern > CAVERN_FROM;
+                    && cavern > self.cavern_from;
                 let in_thin = (THIN_LEVELS.0..=THIN_LEVELS.1).contains(&y)
-                    && thin_a.abs() < THIN_WIDTH
-                    && thin_b.abs() < THIN_WIDTH;
+                    && thin_a.abs() < self.thin_width
+                    && thin_b.abs() < self.thin_width;
                 in_cavern || in_thin
             })
             .collect()
@@ -468,9 +502,20 @@ pub fn cave_block(y: i32) -> &'static str {
 
 /// Carves the caves and ravines of the given columns out of the land: hands
 /// `put` every carved place with air, or lava at level 10 and below.
-pub fn write_caves(seed: WorldSeed, columns: &[IVec2], mut put: impl FnMut(IVec3, &'static str)) {
-    let terrain = Terrain::new(seed);
-    let mut caves = Caves::new(seed, columns);
+pub fn write_caves(seed: WorldSeed, columns: &[IVec2], put: impl FnMut(IVec3, &'static str)) {
+    write_caves_tuned(seed, Tuning::default(), columns, put);
+}
+
+/// Carves the caves and ravines as [`write_caves`] does, made with
+/// `tuning`.
+pub fn write_caves_tuned(
+    seed: WorldSeed,
+    tuning: Tuning,
+    columns: &[IVec2],
+    mut put: impl FnMut(IVec3, &'static str),
+) {
+    let terrain = Terrain::tuned(seed, tuning);
+    let mut caves = Caves::tuned(seed, tuning, columns);
     for &column in columns {
         let land = terrain.column(column);
         for y in caves.carved_levels(column, land) {
@@ -507,7 +552,7 @@ mod tests {
         (0..64).find_map(|r| {
             (-r..=r)
                 .flat_map(|x| (-r..=r).map(move |z| IVec2::new(x, z)))
-                .find(|&chunk| !tunnel(seed, chunk).is_empty())
+                .find(|&chunk| !tunnel(seed, chunk, AS_SPEC).is_empty())
         })
     }
 
@@ -558,8 +603,8 @@ mod tests {
         for x in 0..side {
             for z in 0..side {
                 let chunk = IVec2::new(x, z);
-                tunnels += usize::from(!tunnel(seed, chunk).is_empty());
-                ravines += usize::from(!ravine(seed, chunk).is_empty());
+                tunnels += usize::from(!tunnel(seed, chunk, AS_SPEC).is_empty());
+                ravines += usize::from(!ravine(seed, chunk, AS_SPEC).is_empty());
             }
         }
         // 4096 chunks: 16 expected of each; a wide margin for chance.
@@ -596,7 +641,7 @@ mod tests {
         for (pos, _) in carved(21, &columns) {
             let land = terrain.column(IVec2::new(pos.x, pos.z));
             assert!(pos.y <= land.surface, "{pos} above {}", land.surface);
-            if land.surface <= SEA_LEVEL {
+            if land.surface <= land.sea_level {
                 assert!(pos.y <= land.surface - WET_ROOF, "{pos} under water");
             }
         }

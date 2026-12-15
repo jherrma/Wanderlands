@@ -29,7 +29,7 @@ struct GamePlugins;
 
 impl PluginGroup for GamePlugins {
     fn build(self) -> PluginGroupBuilder {
-        PluginGroupBuilder::start::<Self>()
+        let group = PluginGroupBuilder::start::<Self>()
             .add(storage::StoragePlugin)
             // After the storage: the settings are read from its data folder.
             .add(settings::SettingsPlugin)
@@ -43,8 +43,21 @@ impl PluginGroup for GamePlugins {
             .add(inventory::InventoryPlugin)
             .add_group(player::PlayerPlugins)
             .add(creatures::CreaturesPlugin)
-            .add(world::WorldPlugin)
+            .add(world::WorldPlugin);
+        with_debug_tools(group)
     }
+}
+
+/// The debug world generation tool, in debug builds only.
+#[cfg(debug_assertions)]
+fn with_debug_tools(group: PluginGroupBuilder) -> PluginGroupBuilder {
+    group.add(crate::debug_worldgen::DebugWorldGenPlugin)
+}
+
+/// A release build has no debug tools.
+#[cfg(not(debug_assertions))]
+fn with_debug_tools(group: PluginGroupBuilder) -> PluginGroupBuilder {
+    group
 }
 
 /// The primary window. On the web it draws into the page's `#wanderlands`
