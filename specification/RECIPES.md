@@ -22,6 +22,8 @@ This file states what recipes are and how the player finds and uses them, in the
 - The player takes the output with a click of any mouse button on the output slot. The output goes into the player's inventory, onto stacks of the same item kind in the same state first, then into empty slots. Each take is one craft: the player can take again and again while the inputs last.
 - When the player closes the inventory or the workbench screen, the items left in its crafting grid go back into the player's inventory, if there is room for them. Items for which there is no room are dropped into the world.
 - When the inventory has room for only part of the output, the craft is made and its inputs are used. The part that fits goes into the inventory, onto stacks first as described above, and the rest stays in the output slot. A further click takes what is left there first, before anything new is crafted.
+- While output is left in the output slot, the slot keeps showing it until the player has taken all of it, whatever the player changes in the grid. Only then does the slot show the output of what lies in the grid.
+- When the player closes the inventory or the workbench screen, output left in the output slot is treated like the items left in the crafting grid: it goes into the player's inventory if there is room, and what does not fit is dropped into the world.
 - When the inventory has no room at all for the output, nothing is made: a full inventory takes no crafted item (`ITEMS.md`), and the inputs stay in the crafting grid, unused.
 
 ## The MVP recipes
