@@ -192,10 +192,17 @@ impl<W: ItemWorld> Plugin for DroppedItemsPlugin<W> {
         app.add_message::<DropHeldStack>()
             .add_systems(
                 Update,
-                (
-                    drop_with_q::<W>.run_if(playing),
-                    drop_held_stack::<W>.run_if(on_message::<DropHeldStack>),
-                )
+                drop_with_q::<W>
+                    .run_if(playing)
+                    .run_if(in_state(AppState::InGame)),
+            )
+            // After the frame's clicks, so that a request drops the stack it
+            // was made for, in the same frame, before a later click changes
+            // what the pointer carries.
+            .add_systems(
+                PostUpdate,
+                drop_held_stack::<W>
+                    .run_if(on_message::<DropHeldStack>)
                     .run_if(in_state(AppState::InGame)),
             )
             .add_systems(OnExit(InGameOverlay::Inventory), drop_held_stack::<W>)
@@ -560,6 +567,11 @@ mod tests {
     /// A world app with the player standing on the floor and `held` on the
     /// pointer, the inventory screen open.
     fn screen_open_holding(held: Option<ItemStack>) -> App {
+        screen_open_with(held, |_| {})
+    }
+
+    /// [`screen_open_holding`], with `add` adding more to the app first.
+    fn screen_open_with(held: Option<ItemStack>, add: impl FnOnce(&mut App)) -> App {
         use crate::app_state::PauseState;
         use bevy::state::app::StatesPlugin;
         let mut app = App::new();
@@ -571,6 +583,7 @@ mod tests {
             .init_resource::<ButtonInput<KeyCode>>()
             .insert_resource(HeldStack(held))
             .add_plugins(DroppedItemsPlugin::<Floor>::default());
+        add(&mut app);
         app.world_mut().spawn(standing());
         app.update();
         app.world_mut()
@@ -624,6 +637,24 @@ mod tests {
         // drops the whole stack on the pointer into the world.
         let mut app = screen_open_holding(Some(ItemStack::new(DIRT, 7)));
         app.world_mut().write_message(DropHeldStack);
+        app.update();
+        assert_eq!(lying_and_held(&app), (vec![ItemStack::new(DIRT, 7)], None));
+    }
+
+    #[test]
+    fn a_right_click_outside_the_panel_drops_the_stack_in_the_same_frame() {
+        // specification/ITEMS.md, The inventory screen: a right click outside
+        // the screen's panels drops the stack on the pointer. Dropped at
+        // once, a click in the next frame cannot change which stack drops.
+        use crate::hud::inventory_screen::InventoryScreenPlugin;
+        let mut app = screen_open_with(Some(ItemStack::new(DIRT, 7)), |app| {
+            app.insert_resource(Inventory::default())
+                .init_resource::<ButtonInput<MouseButton>>()
+                .add_plugins(InventoryScreenPlugin);
+        });
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .press(MouseButton::Right);
         app.update();
         assert_eq!(lying_and_held(&app), (vec![ItemStack::new(DIRT, 7)], None));
     }
