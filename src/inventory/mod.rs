@@ -11,8 +11,8 @@
 //! closes ([`crate::app_state::player_controls`]). Escape closes it and opens
 //! the in-game menu (`crate::menu::pause_menu`).
 //!
-//! While the inventory screen is open, the inventory also has its 2 by 2
-//! crafting grid and the grid's output slot (`specification/RECIPES.md`,
+//! The inventory also has its own 2 by 2 crafting grid and the grid's
+//! output slot, which the inventory screen shows (`specification/RECIPES.md`,
 //! Crafting). A click of any mouse button on the output slot takes the
 //! output into the inventory: when there is no room for any of it, nothing
 //! is made; when there is room for part of it, the craft is made and the
@@ -86,8 +86,8 @@ pub struct Inventory {
     hotbar: [Option<ItemStack>; HOTBAR_SLOTS],
     grid: [Option<ItemStack>; GRID_SLOTS],
     selected: usize,
-    /// The inventory's own crafting grid, 2 by 2. It holds items only while
-    /// the inventory screen is open.
+    /// The inventory's own crafting grid, 2 by 2. Closing the inventory
+    /// screen empties it ([`drops`]).
     crafting: CraftingGrid,
 }
 

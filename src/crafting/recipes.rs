@@ -187,8 +187,7 @@ enum Input {
 impl Input {
     /// The input a pattern letter stands for (`game-mechanics/RECIPES.md`:
     /// P planks, S stick, C cobblestone, W wool, I iron ingot); `None` for
-    /// "." or an
-    /// unknown letter.
+    /// "." or an unknown letter.
     fn from_letter(letter: u8) -> Option<Input> {
         match letter {
             b'P' => Some(Input::Planks),
