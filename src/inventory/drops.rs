@@ -11,6 +11,10 @@
 //! player's body is picked up at once, as much of it as fits into the
 //! inventory; the rest stays on the ground.
 //!
+//! The stack on the pointer is dropped the same way when the inventory
+//! screen closes, and when the player clicks the right mouse button outside
+//! the screen's panels ([`super::pointer`]).
+//!
 //! An item the player drops starts right at the player's body, so it would
 //! be picked up again at once. It is therefore picked up only after the
 //! player has once been further from it than the pickup distance.
@@ -23,13 +27,14 @@ use std::marker::PhantomData;
 use bevy::ecs::component::Mutable;
 use bevy::prelude::*;
 
-use crate::app_state::{AppState, playing};
+use crate::app_state::{AppState, InGameOverlay, playing};
 use crate::falling::{DRAG, GRAVITY, TERMINAL_SPEED};
 use crate::items::stack::ItemStack;
 use crate::player::ground::{Collision, Ground};
 use crate::player::movement::{Body, DUCK_HEIGHT, HEIGHT, WIDTH};
 
 use super::Inventory;
+use super::pointer::{DropHeldStack, HeldStack};
 
 /// The distance from the player's body within which an item is picked up,
 /// in blocks (`game-mechanics/MISC.md`, Picking up).
@@ -184,18 +189,22 @@ impl<W> Default for DroppedItemsPlugin<W> {
 
 impl<W: ItemWorld> Plugin for DroppedItemsPlugin<W> {
     fn build(&self, app: &mut App) {
-        app.add_systems(
-            Update,
-            drop_with_q::<W>
-                .run_if(playing)
-                .run_if(in_state(AppState::InGame)),
-        )
-        .add_systems(
-            FixedUpdate,
-            tick_items::<W>
-                .run_if(playing)
-                .run_if(in_state(AppState::InGame)),
-        );
+        app.add_message::<DropHeldStack>()
+            .add_systems(
+                Update,
+                (
+                    drop_with_q::<W>.run_if(playing),
+                    drop_held_stack::<W>.run_if(on_message::<DropHeldStack>),
+                )
+                    .run_if(in_state(AppState::InGame)),
+            )
+            .add_systems(OnExit(InGameOverlay::Inventory), drop_held_stack::<W>)
+            .add_systems(
+                FixedUpdate,
+                tick_items::<W>
+                    .run_if(playing)
+                    .run_if(in_state(AppState::InGame)),
+            );
     }
 }
 
@@ -224,6 +233,26 @@ fn drop_with_q<W: ItemWorld>(
         body.feet,
         whole,
     );
+}
+
+/// Drops the whole stack on the pointer at the player's feet, as items the
+/// player drops: when the inventory screen closes, also into the in-game
+/// menu, and when the player asks for it with a right click outside the
+/// screen's panels. Without a world or a player the stack stays on the
+/// pointer.
+fn drop_held_stack<W: ItemWorld>(
+    held: Option<ResMut<HeldStack>>,
+    world: Option<ResMut<W>>,
+    players: Query<&Body>,
+) {
+    let (Some(mut held), Some(mut world), Some(body)) = (held, world, players.iter().next()) else {
+        return;
+    };
+    if let Some(stack) = held.0.take() {
+        world
+            .bypass_change_detection()
+            .put_item(body.feet, stack, false);
+    }
 }
 
 /// One tick of the lying items: each falls, then each player picks up what
@@ -526,5 +555,76 @@ mod tests {
         let mut item = lying(ItemStack::new(DIRT, 1), at);
         fall(&mut item, floor_collision, |_| false);
         assert_eq!(item.position, at);
+    }
+
+    /// A world app with the player standing on the floor and `held` on the
+    /// pointer, the inventory screen open.
+    fn screen_open_holding(held: Option<ItemStack>) -> App {
+        use crate::app_state::PauseState;
+        use bevy::state::app::StatesPlugin;
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_state::<AppState>()
+            .add_sub_state::<PauseState>()
+            .add_sub_state::<InGameOverlay>()
+            .init_resource::<Floor>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .insert_resource(HeldStack(held))
+            .add_plugins(DroppedItemsPlugin::<Floor>::default());
+        app.world_mut().spawn(standing());
+        app.update();
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::InGame);
+        app.update();
+        set_overlay(&mut app, InGameOverlay::Inventory);
+        app
+    }
+
+    fn set_overlay(app: &mut App, overlay: InGameOverlay) {
+        app.world_mut()
+            .resource_mut::<NextState<InGameOverlay>>()
+            .set(overlay);
+        app.update();
+    }
+
+    /// The stacks lying in the world and the stack on the pointer.
+    fn lying_and_held(app: &App) -> (Vec<ItemStack>, Option<ItemStack>) {
+        let lying = app.world().resource::<Floor>().items.iter();
+        (
+            lying.map(|item| item.stack.clone()).collect(),
+            app.world().resource::<HeldStack>().0.clone(),
+        )
+    }
+
+    #[test]
+    fn the_stack_on_the_pointer_stays_while_the_inventory_is_open() {
+        let app = screen_open_holding(Some(ItemStack::new(DIRT, 7)));
+        assert_eq!(
+            lying_and_held(&app),
+            (vec![], Some(ItemStack::new(DIRT, 7)))
+        );
+    }
+
+    #[test]
+    fn the_stack_on_the_pointer_is_dropped_when_the_inventory_closes() {
+        // specification/ITEMS.md, The inventory screen: an item still held
+        // on the pointer when the screen closes is dropped into the world.
+        let mut app = screen_open_holding(Some(ItemStack::new(DIRT, 7)));
+        set_overlay(&mut app, InGameOverlay::None);
+        assert_eq!(lying_and_held(&app), (vec![ItemStack::new(DIRT, 7)], None));
+        let item = &app.world().resource::<Floor>().items[0];
+        assert_eq!(item.position, standing().feet, "at the player's feet");
+        assert!(!item.can_pick_up, "as an item the player drops");
+    }
+
+    #[test]
+    fn a_request_drops_the_whole_stack_on_the_pointer() {
+        // specification/ITEMS.md: a right click outside the screen's panels
+        // drops the whole stack on the pointer into the world.
+        let mut app = screen_open_holding(Some(ItemStack::new(DIRT, 7)));
+        app.world_mut().write_message(DropHeldStack);
+        app.update();
+        assert_eq!(lying_and_held(&app), (vec![ItemStack::new(DIRT, 7)], None));
     }
 }
