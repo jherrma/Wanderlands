@@ -3,7 +3,8 @@
 //! Inventory and stacking; `game-mechanics/MISC.md`, Stacking and
 //! inventory).
 //!
-//! Items of one kind join into one stack up to the stack limit, 64. The keys
+//! Items of one kind in one state join into one stack up to the stack
+//! limit, 64. The keys
 //! 1 to 9 choose the hotbar slot in hand, and E opens and closes the
 //! inventory screen (`specification/CONTROLS.md`, Inventory and menu). The
 //! screen is an in-game overlay: the world keeps running while it is open,

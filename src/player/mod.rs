@@ -1242,6 +1242,8 @@ mod tests {
         fn remove_block(&mut self, pos: IVec3) -> bool {
             let had = self.at(pos).is_some();
             self.set(pos, None);
+            // A removed block takes its states with it, as in the made world.
+            self.states.remove(&pos);
             had
         }
 

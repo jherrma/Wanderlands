@@ -288,11 +288,26 @@ mod tests {
     // ends and bark along it; an item lies upright, rings on top.
     #[test]
     fn a_log_item_shows_rings_on_top_and_bark_on_its_sides() {
-        let oak = tree_states("oak");
-        assert_ne!(
-            item_face_texture(LOG, &oak, Face::Top),
-            item_face_texture(LOG, &oak, Face::Side)
-        );
+        for tree in crate::blocks::tree_type::TreeType::ALL {
+            let states = tree_states(tree.state_value());
+            let rings = Some(Log::top_texture(tree).to_owned());
+            let bark = Some(Log::side_texture(tree).to_owned());
+            assert_eq!(
+                item_face_texture(LOG, &states, Face::Top),
+                rings,
+                "{tree:?} top"
+            );
+            assert_eq!(
+                item_face_texture(LOG, &states, Face::Bottom),
+                rings,
+                "{tree:?} bottom"
+            );
+            assert_eq!(
+                item_face_texture(LOG, &states, Face::Side),
+                bark,
+                "{tree:?} side"
+            );
+        }
     }
 
     // specification/ITEMS.md, Block items: an item of a kind without a tree
