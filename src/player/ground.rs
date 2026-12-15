@@ -7,6 +7,8 @@
 use bevy::ecs::component::Mutable;
 use bevy::prelude::*;
 
+use crate::blocks::state::BlockStates;
+use crate::items::stack::ItemStack;
 use crate::player::pointing::Sight;
 
 /// What the square of one block holds for the player's body to bump into
@@ -75,6 +77,11 @@ pub trait BlockEditor: Ground + Resource<Mutability = Mutable> {
     /// The full id of the block at `pos`; `None` for air and for a place
     /// outside the world.
     fn block_id(&self, pos: IVec3) -> Option<String>;
+    /// The states of the block at `pos`, such as a log's tree type; none
+    /// for air, a place outside the world and a world that keeps no states.
+    fn block_states(&self, _pos: IVec3) -> BlockStates {
+        BlockStates::new()
+    }
     /// Takes the block at `pos` away, leaving air. Returns whether a block
     /// was taken away.
     fn remove_block(&mut self, pos: IVec3) -> bool;
@@ -82,7 +89,7 @@ pub trait BlockEditor: Ground + Resource<Mutability = Mutable> {
     /// world with water, which the block replaces) and part of the world.
     /// Returns whether it was put there.
     fn put_block(&mut self, pos: IVec3, id: &str) -> bool;
-    /// Leaves `count` of the item `item` lying in the world at `pos`: the
-    /// drop of a block the player broke (`specification/ITEMS.md`).
-    fn drop_item(&mut self, pos: IVec3, item: &str, count: u32);
+    /// Leaves `stack` lying in the world at `pos`: the drop of a block the
+    /// player broke (`specification/ITEMS.md`).
+    fn drop_item(&mut self, pos: IVec3, stack: ItemStack);
 }

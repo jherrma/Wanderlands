@@ -12,12 +12,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::day_night::DAY_LENGTH_TICKS;
 use crate::difficulty::Difficulty;
-use crate::ids::is_valid_id;
 use crate::inventory::Inventory;
 use crate::items::stack::ItemStack;
 use crate::modes::GameMode;
 use crate::worldgen::WorldSeed;
 
+use super::stack::StackJson;
 use super::version::Version;
 
 /// Where the player stood and which way they looked when the save was made.
@@ -135,13 +135,6 @@ impl PlayerJson {
     }
 }
 
-/// The JSON form of one inventory slot's stack.
-#[derive(Serialize, Deserialize)]
-struct StackJson {
-    id: String,
-    count: u32,
-}
-
 /// The JSON form of [`Inventory`]: the hotbar slots from key 1 to key 9, the
 /// grid slots row by row, `null` for an empty slot, and the hotbar slot in
 /// hand.
@@ -154,12 +147,7 @@ struct InventoryJson {
 
 impl InventoryJson {
     fn of(inventory: &Inventory) -> Self {
-        let json = |slot: &Option<ItemStack>| {
-            slot.as_ref().map(|stack| StackJson {
-                id: stack.id.clone(),
-                count: stack.count,
-            })
-        };
+        let json = |slot: &Option<ItemStack>| slot.as_ref().map(StackJson::of);
         Self {
             selected: inventory.selected(),
             hotbar: inventory.hotbar().iter().map(json).collect(),
@@ -168,17 +156,16 @@ impl InventoryJson {
     }
 
     /// The inventory. A damaged slot never stops the world from opening: a
-    /// slot whose id breaks the id rules, and a slot beyond the inventory's,
-    /// is left out, and the inventory's own rules fix the counts and the
-    /// slot in hand ([`Inventory::from_slots`]). An id that is valid but not
-    /// present is kept (`AGENTS.md`, Block and item ids).
+    /// slot whose id or one of whose states breaks the rules, and a slot
+    /// beyond the inventory's, is left out, and the inventory's own rules
+    /// fix the counts and the slot in hand ([`Inventory::from_slots`]). An
+    /// id that is valid but not present is kept (`AGENTS.md`, Block and item
+    /// ids).
     fn inventory(self) -> Inventory {
         fn slots<const N: usize>(json: Vec<Option<StackJson>>) -> [Option<ItemStack>; N] {
             let mut slots: [Option<ItemStack>; N] = std::array::from_fn(|_| None);
             for (slot, json) in slots.iter_mut().zip(json) {
-                *slot = json
-                    .filter(|json| is_valid_id(&json.id))
-                    .map(|json| ItemStack::new(&json.id, json.count));
+                *slot = json.and_then(StackJson::stack);
             }
             slots
         }
@@ -424,6 +411,24 @@ mod tests {
         assert_eq!(
             Metadata::from_json(&json).map(|m| m.settings.inventory),
             Ok(Some(some_inventory()))
+        );
+    }
+
+    // specification/ITEMS.md, What an item is: planks keep their tree type
+    // in the inventory when the world is saved and opened again.
+    #[test]
+    fn items_in_the_inventory_keep_their_states() {
+        use crate::inventory::HOTBAR_SLOTS;
+        let pine = crate::blocks::state::tree_states("pine");
+        let mut hotbar: [Option<ItemStack>; HOTBAR_SLOTS] = Default::default();
+        hotbar[2] = Some(ItemStack::new("wanderlands:planks", 4).with_states(pine));
+        let inventory = Inventory::from_slots(hotbar, Default::default(), 0);
+        let mut metadata = metadata();
+        metadata.settings.inventory = Some(inventory.clone());
+        let json = metadata.to_json().unwrap_or_default();
+        assert_eq!(
+            Metadata::from_json(&json).map(|m| m.settings.inventory),
+            Ok(Some(inventory))
         );
     }
 

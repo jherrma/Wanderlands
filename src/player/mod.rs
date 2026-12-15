@@ -254,6 +254,8 @@ mod tests {
 
     use super::view::look;
     use super::*;
+    use crate::blocks::state::{BlockStates, ORIENTATION};
+    use crate::items::stack::ItemStack;
 
     /// A test world: solid at level 64 and below, everywhere.
     #[derive(Resource, Default)]
@@ -1196,10 +1198,12 @@ mod tests {
     }
 
     /// A test world the player can change: dirt at level 64 and below,
-    /// everywhere, with the changed places in `changed` (`None` is air).
+    /// everywhere, with the changed places in `changed` (`None` is air) and
+    /// the states of their blocks in `states`.
     #[derive(Resource, Default)]
     struct Yard {
         changed: std::collections::HashMap<IVec3, Option<String>>,
+        states: std::collections::HashMap<IVec3, BlockStates>,
     }
 
     impl Yard {
@@ -1231,6 +1235,10 @@ mod tests {
             self.at(pos)
         }
 
+        fn block_states(&self, pos: IVec3) -> BlockStates {
+            self.states.get(&pos).cloned().unwrap_or_default()
+        }
+
         fn remove_block(&mut self, pos: IVec3) -> bool {
             let had = self.at(pos).is_some();
             self.set(pos, None);
@@ -1247,7 +1255,7 @@ mod tests {
 
         /// The yard keeps no items; the broken blocks' drops are seen
         /// through `BlockBroken`.
-        fn drop_item(&mut self, _pos: IVec3, _item: &str, _count: u32) {}
+        fn drop_item(&mut self, _pos: IVec3, _stack: ItemStack) {}
     }
 
     /// The block under the player's feet at the start of `Yard`.
@@ -1372,7 +1380,26 @@ mod tests {
         breaks_after(&mut app, 750);
         let broken = broken(&app);
         assert_eq!(broken.len(), 1, "one block broken");
-        assert_eq!(broken[0].drop, Some(("wanderlands:dirt", 1)));
+        assert_eq!(broken[0].drop, Some(ItemStack::new("wanderlands:dirt", 1)));
+    }
+
+    #[test]
+    fn a_broken_log_gives_the_item_of_its_tree_type() {
+        // specification/ITEMS.md, Wood and planks: a birch log gives birch
+        // wood, one item kind with a tree-type state; the orientation is a
+        // state of the placed block only.
+        let log = crate::blocks::kinds::wood::WoodKind::Log.id();
+        let item = crate::blocks::state::tree_states("birch");
+        let placed = item.clone().with(ORIENTATION, "x");
+        assert!(placed.is_ok(), "x is a valid orientation");
+        let placed = placed.unwrap_or_default();
+        let mut yard = yard_with(UNDER_FEET, log);
+        yard.states.insert(UNDER_FEET, placed);
+        let mut app = app_in_the_yard(GameMode::Creative, yard);
+        look_down(&mut app);
+        hold_left(&mut app, 1);
+        let wood = ItemStack::new(log, 1).with_states(item);
+        assert_eq!(broken(&app)[0].drop, Some(wood));
     }
 
     #[test]
@@ -1398,7 +1425,7 @@ mod tests {
         breaks_after(&mut app, 1150);
         assert_eq!(
             broken(&app)[0].drop,
-            Some(("wanderlands:cobblestone", 1)),
+            Some(ItemStack::new("wanderlands:cobblestone", 1)),
             "a pickaxe collects stone"
         );
     }

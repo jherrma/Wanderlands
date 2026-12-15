@@ -15,6 +15,7 @@ use crate::blocks::breaking::WATER_ID;
 use crate::blocks::def::GRASS_BLOCK_ID;
 use crate::falling::FallingWorld;
 use crate::fluids::FluidWorld;
+use crate::items::stack::ItemStack;
 use crate::player::ground::{BlockEditor, Collision, Ground};
 use crate::player::pointing::Sight;
 use crate::render::flat_world::DrawnWorld;
@@ -294,8 +295,8 @@ impl BlockEditor for ShownWorld {
         ShownWorld::put_block(self, pos, id)
     }
 
-    fn drop_item(&mut self, pos: IVec3, item: &str, count: u32) {
-        self.items.push((pos, item.to_owned(), count));
+    fn drop_item(&mut self, pos: IVec3, stack: ItemStack) {
+        self.items.push((pos, stack.id, stack.count));
     }
 }
 

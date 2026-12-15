@@ -318,8 +318,7 @@ fn show_held_stack(
         return;
     }
     let stack = held.0.as_ref();
-    let icon =
-        stack.and_then(|stack| icons.icon(&stack.id, images.as_deref_mut(), lookup.as_deref()));
+    let icon = stack.and_then(|stack| icons.icon(stack, images.as_deref_mut(), lookup.as_deref()));
     for (mut picture, mut visibility) in &mut pictures {
         match &icon {
             Some(icon) => {
