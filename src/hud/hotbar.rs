@@ -118,7 +118,8 @@ mod tests {
         let mut views = app.world_mut().query::<&SlotView>();
         let mut slots: Vec<Slot> = views.iter(app.world()).map(|v| v.0).collect();
         slots.sort_by_key(|slot| match slot {
-            Slot::Hotbar(i) | Slot::Grid(i) => *i,
+            Slot::Hotbar(i) | Slot::Grid(i) | Slot::Craft(i) => *i,
+            Slot::Output => 0,
         });
         assert_eq!(slots, (0..9).map(Slot::Hotbar).collect::<Vec<_>>());
     }
