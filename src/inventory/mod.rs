@@ -11,14 +11,18 @@
 //! closes ([`crate::app_state::player_controls`]). Escape closes it and opens
 //! the in-game menu (`crate::menu::pause_menu`).
 //!
-//! Dropping items and picking them up again is in [`drops`].
+//! Moving items with the mouse on the inventory screen is in [`pointer`],
+//! dropping items and picking them up again in [`drops`].
 
 pub mod drops;
+pub mod pointer;
 
 use bevy::prelude::*;
 
 use crate::app_state::{AppState, InGameOverlay, playing};
 use crate::items::stack::ItemStack;
+
+use pointer::{DropHeldStack, HeldStack};
 
 /// Slots in the hotbar (`game-mechanics/MISC.md`, Stacking and inventory).
 pub const HOTBAR_SLOTS: usize = 9;
@@ -190,7 +194,8 @@ pub struct InventoryPlugin;
 
 impl Plugin for InventoryPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(OnEnter(AppState::InGame), start_inventory)
+        app.add_message::<DropHeldStack>()
+            .add_systems(OnEnter(AppState::InGame), start_inventory)
             .add_systems(OnExit(AppState::InGame), forget_inventory)
             .add_systems(
                 Update,
@@ -202,16 +207,18 @@ impl Plugin for InventoryPlugin {
 }
 
 /// A new world starts with an empty inventory; a world opened from its save
-/// keeps the inventory the save put in.
+/// keeps the inventory the save put in. The pointer starts empty.
 fn start_inventory(mut commands: Commands, existing: Option<Res<Inventory>>) {
     if existing.is_none() {
         commands.insert_resource(Inventory::default());
     }
+    commands.insert_resource(HeldStack::default());
 }
 
-/// The inventory does not outlast the world it belongs to.
+/// The inventory and the pointer do not outlast the world they belong to.
 fn forget_inventory(mut commands: Commands) {
     commands.remove_resource::<Inventory>();
+    commands.remove_resource::<HeldStack>();
 }
 
 /// The keys 1 to 9 choose the hotbar slot in hand, also on the inventory

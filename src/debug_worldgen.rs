@@ -13,9 +13,9 @@
 use bevy::prelude::*;
 use bevy::ui::RelativeCursorPosition;
 
-use crate::app_state::{AppState, InGameOverlay, PauseState, playing};
+use crate::app_state::{AppState, InGameOverlay, playing};
 use crate::menu::buttons::button_colour;
-use crate::player::cursor::{hold_cursor, release_cursor};
+use crate::player::cursor::{hold_cursor_in_play, release_cursor};
 use crate::player::movement::Body;
 use crate::save::ChunkStore;
 use crate::text::font::interface_text;
@@ -140,18 +140,6 @@ fn toggle_panel(
         InGameOverlay::None => next.set(InGameOverlay::WorldGenPanel),
         InGameOverlay::WorldGenPanel => next.set(InGameOverlay::None),
         InGameOverlay::Inventory => {}
-    }
-}
-
-/// Closing the panel during play holds the pointer again; leaving for the
-/// in-game menu or the main menu leaves it free.
-fn hold_cursor_in_play(
-    app: Option<Res<State<AppState>>>,
-    pause: Option<Res<State<PauseState>>>,
-    cursors: Query<&mut bevy::window::CursorOptions, With<bevy::window::PrimaryWindow>>,
-) {
-    if playing(app, pause) {
-        hold_cursor(cursors);
     }
 }
 
@@ -431,6 +419,7 @@ mod tests {
     use bevy::ui_widgets::Activate;
 
     use super::*;
+    use crate::app_state::PauseState;
     use crate::menu::main_menu::{MainMenuPlugin, MenuAction};
     use crate::modes::GameMode;
     use crate::save::{OpenWorld, SavePlugin};
