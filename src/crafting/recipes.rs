@@ -1,5 +1,5 @@
-//! Crafting recipes: the sticks and the scissors of the inventory grid
-//! (#158), and the blocks of issues #133, #135, #136 and #137: the
+//! Crafting recipes: planks from a log, the sticks and the scissors of the
+//! inventory grid, and the blocks of issues #133, #135, #136 and #137: the
 //! workbench, wooden and stone stairs, the fence, the fence gate and the bed.
 //!
 //! A recipe is data: a fixed arrangement of inputs, written row by row, and an
@@ -25,6 +25,7 @@ use crate::blocks::kinds::stone::COBBLESTONE_ID;
 use crate::blocks::kinds::wood::WoodKind;
 use crate::blocks::kinds::workbench::WORKBENCH_ID;
 
+use crate::blocks::state::{BlockStates, TREE_TYPE};
 use crate::blocks::tree_type::TreeType;
 use crate::items::stack::ItemStack;
 
@@ -64,11 +65,31 @@ impl Item {
         }
     }
 
+    /// A log of one tree type.
+    pub fn log(tree: TreeType) -> Item {
+        Item {
+            id: WoodKind::Log.id(),
+            tree: Some(tree),
+        }
+    }
+
     /// Wooden stairs of one tree type.
     pub const fn wooden_stairs(tree: TreeType) -> Item {
         Item {
             id: WOODEN_STAIRS_ID,
             tree: Some(tree),
+        }
+    }
+
+    /// A stack of `count` of this item, with its tree type as a state.
+    pub fn stack(self, count: u32) -> ItemStack {
+        let stack = ItemStack::new(self.id, count);
+        let states = self
+            .tree
+            .map(|tree| BlockStates::new().with(TREE_TYPE, tree.state_value()));
+        match states {
+            Some(Ok(states)) => stack.with_states(states),
+            _ => stack,
         }
     }
 }
@@ -122,15 +143,19 @@ impl Grid {
     }
 
     /// A grid `width` slots wide and `height` high that holds the item
-    /// kinds of `stacks`, row by row from the top left. A kind that no
-    /// recipe takes still fills its slot, so that a grid holding it makes
-    /// nothing (`specification/RECIPES.md`, Crafting).
+    /// kinds of `stacks`, with their tree types, row by row from the top
+    /// left. A kind that no recipe takes still fills its slot, so that a
+    /// grid holding it makes nothing (`specification/RECIPES.md`, Crafting).
     pub fn of_stacks(width: usize, height: usize, stacks: &[Option<ItemStack>]) -> Grid {
         let mut grid = Grid::empty(width, height);
         for (slot, stack) in grid.slots.iter_mut().zip(stacks) {
-            *slot = stack
-                .as_ref()
-                .map(|stack| Item::plain(recipe_id(&stack.id)));
+            *slot = stack.as_ref().map(|stack| Item {
+                id: recipe_id(&stack.id),
+                tree: stack
+                    .states
+                    .get(TREE_TYPE)
+                    .and_then(TreeType::from_state_value),
+            });
         }
         grid
     }
@@ -162,6 +187,7 @@ impl Grid {
 /// id, which no recipe takes, for every other kind.
 fn recipe_id(id: &str) -> &'static str {
     [
+        WoodKind::Log.id(),
         WoodKind::Planks.id(),
         STICK_ID,
         WOOL_ID,
@@ -176,6 +202,8 @@ fn recipe_id(id: &str) -> &'static str {
 /// One letter of a pattern: what the slot must hold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Input {
+    /// A log of any tree type.
+    Log,
     /// Planks of any tree type.
     Planks,
     Stick,
@@ -186,10 +214,12 @@ enum Input {
 
 impl Input {
     /// The input a pattern letter stands for (`game-mechanics/RECIPES.md`:
-    /// P planks, S stick, C cobblestone, W wool, I iron ingot); `None` for
-    /// "." or an unknown letter.
+    /// P planks, S stick, C cobblestone, W wool, I iron ingot; L, a log,
+    /// is this module's own, as that table writes the planks recipe in
+    /// words); `None` for "." or an unknown letter.
     fn from_letter(letter: u8) -> Option<Input> {
         match letter {
+            b'L' => Some(Input::Log),
             b'P' => Some(Input::Planks),
             b'S' => Some(Input::Stick),
             b'W' => Some(Input::Wool),
@@ -201,6 +231,7 @@ impl Input {
 
     fn accepts(self, item: Item) -> bool {
         match self {
+            Input::Log => item.id == WoodKind::Log.id(),
             Input::Planks => item.id == WoodKind::Planks.id(),
             Input::Stick => item.id == STICK_ID,
             Input::Wool => item.id == WOOL_ID,
@@ -215,6 +246,9 @@ impl Input {
 enum Output {
     /// Always the same item.
     Fixed(&'static str),
+    /// Planks of the tree type of the log (`specification/RECIPES.md`,
+    /// Planks from a log).
+    PlanksOfTheLog,
     /// Wooden stairs of the tree type of the planks, which must all be of one
     /// tree type (`specification/RECIPES.md`, Stairs).
     WoodenStairs,
@@ -233,6 +267,11 @@ struct Recipe {
 /// and counts). The bed's empty top row ("... / WWW / PPP") is left out: empty
 /// slots around a pattern do not matter.
 const RECIPES: &[Recipe] = &[
+    Recipe {
+        pattern: &["L"],
+        output: Output::PlanksOfTheLog,
+        count: 4,
+    },
     Recipe {
         pattern: &["P", "P"],
         output: Output::Fixed(STICK_ID),
@@ -312,6 +351,7 @@ fn make(recipe: &Recipe, grid: &Grid) -> Option<(Item, u32)> {
     }
     let item = match recipe.output {
         Output::Fixed(id) => Item::plain(id),
+        Output::PlanksOfTheLog => Item::planks(one_tree_type(grid)?),
         Output::WoodenStairs => Item::wooden_stairs(one_tree_type(grid)?),
     };
     Some((item, recipe.count))
@@ -364,6 +404,35 @@ mod tests {
     }
 
     #[test]
+    fn one_log_gives_four_planks_of_its_tree_type_from_every_slot() {
+        // game-mechanics/RECIPES.md: Planks, 2 by 2, 1 log of one tree type
+        // in any slot, gives 4 planks of that tree type.
+        for tree in TreeType::ALL {
+            for (column, row) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                let mut grid = Grid::inventory();
+                assert!(grid.put(column, row, Some(Item::log(tree))));
+                assert_eq!(
+                    craft(&grid),
+                    Some((Item::planks(tree), 4)),
+                    "{tree:?} at {column}, {row}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn two_planks_of_different_tree_types_one_above_the_other_give_four_sticks() {
+        // specification/RECIPES.md: sticks from planks of any tree type,
+        // which one recipe may mix.
+        let made = craft(&grid(
+            Grid::inventory(),
+            &["P.", "P."],
+            &[TreeType::Oak, TreeType::Beech],
+        ));
+        assert_eq!(made, Some((STICK, 4)));
+    }
+
+    #[test]
     fn two_planks_one_above_the_other_give_four_sticks_in_either_column() {
         // game-mechanics/RECIPES.md: Sticks, 2 by 2, P / P, gives 4.
         for rows in [&["P.", "P."], &[".P", ".P"]] {
@@ -397,8 +466,8 @@ mod tests {
 
     #[test]
     fn planks_from_the_inventory_give_sticks() {
-        // specification/RECIPES.md: sticks from planks of any tree type;
-        // planks in the inventory carry none.
+        // specification/RECIPES.md: sticks from planks of any tree type,
+        // here planks that carry none.
         let stacks = [
             Some(ItemStack::new(WoodKind::Planks.id(), 5)),
             None,
