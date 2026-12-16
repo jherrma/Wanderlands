@@ -266,8 +266,10 @@ impl<W: DrawnWorld> Plugin for FlatWorldPlugin<W> {
             // (`game-mechanics/WORLD.md`, Distance fog).
             .add_systems(
                 PostUpdate,
-                super::view_fog::follow_the_edge::<W>
-                    .after(draw_flat_world::<W>)
+                (
+                    super::view_fog::dress_the_sky,
+                    super::view_fog::follow_the_edge::<W>.after(draw_flat_world::<W>),
+                )
                     .run_if(in_state(self.state)),
             );
     }

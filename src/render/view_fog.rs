@@ -11,6 +11,7 @@
 //! The main menu's view keeps its own haze (`super::example_view`); this
 //! fog touches only the camera that carries [`EdgeFog`].
 
+use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 
 use super::flat_world::{CHUNK_SIDE, DrawnChunks, DrawnWorld};
@@ -44,6 +45,48 @@ pub fn edge_fog(sky: Color) -> (EdgeFog, DistanceFog) {
             ..default()
         },
     )
+}
+
+/// How far from the camera the sky of play is drawn, in blocks: beyond the
+/// farthest the fog can end ([`RINGS_LOOKED_AT`]), so the sky is always
+/// wholly in the fog, and within the distance the camera draws.
+const SKY_RADIUS: f32 = 900.0;
+
+/// The sky of play, a ball around the camera `SkyDome(radius)` blocks wide
+/// that is always wholly in the fog. The colour of the sky would otherwise
+/// be the camera's clear colour, which the screen shows as it is, while the
+/// land and its fog are tone mapped: whole fog would then not look like the
+/// sky. Drawn as the land is, the sky looks exactly as whole fog.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct SkyDome(pub f32);
+
+/// Gives each new camera of play its sky.
+pub(super) fn dress_the_sky(
+    mut commands: Commands,
+    cameras: Query<(Entity, &DistanceFog), Added<EdgeFog>>,
+    meshes: Option<ResMut<Assets<Mesh>>>,
+    materials: Option<ResMut<Assets<StandardMaterial>>>,
+) {
+    let (Some(mut meshes), Some(mut materials)) = (meshes, materials) else {
+        return;
+    };
+    for (camera, fog) in &cameras {
+        let dome = commands
+            .spawn((
+                SkyDome(SKY_RADIUS),
+                NotShadowCaster,
+                Mesh3d(meshes.add(Sphere::new(SKY_RADIUS).mesh().uv(32, 16))),
+                MeshMaterial3d(materials.add(StandardMaterial {
+                    base_color: fog.color,
+                    unlit: true,
+                    cull_mode: None,
+                    ..default()
+                })),
+                Transform::default(),
+            ))
+            .id();
+        commands.entity(camera).add_child(dome);
+    }
 }
 
 /// The fog for an edge `edge` blocks away: whole at the edge, beginning at
@@ -350,6 +393,33 @@ mod tests {
             }
         }
         assert!(frames > 1, "the chunks were drawn over several frames");
+    }
+
+    #[test]
+    fn the_sky_of_play_lies_beyond_the_farthest_fog_and_casts_no_shadow() {
+        // The sky is drawn as the land is, so where the fog is whole the land
+        // looks exactly as the sky (game-mechanics/WORLD.md, Distance fog).
+        let mut app = play_app(Patch::square(2), 1000, Vec2::ZERO);
+        enter_play(&mut app);
+        app.update();
+        let mut domes = app
+            .world_mut()
+            .query_filtered::<(&ChildOf, &SkyDome, Has<NotShadowCaster>), Without<EdgeFog>>();
+        let found: Vec<_> = domes
+            .iter(app.world())
+            .map(|(parent, dome, no_shadow)| (parent.parent(), dome.0, no_shadow))
+            .collect();
+        let mut cameras = app.world_mut().query_filtered::<Entity, With<EdgeFog>>();
+        let camera = cameras.iter(app.world()).next();
+        assert_eq!(found.len(), 1, "one sky for the camera of play");
+        let (parent, radius, no_shadow) = found[0];
+        assert_eq!(Some(parent), camera, "the sky goes with the camera");
+        let farthest_fog = (RINGS_LOOKED_AT + 1) as f32 * CHUNK_WIDTH;
+        assert!(
+            radius > farthest_fog,
+            "the sky at {radius} blocks lies beyond the fog"
+        );
+        assert!(no_shadow, "the sky casts no shadow");
     }
 
     #[test]
