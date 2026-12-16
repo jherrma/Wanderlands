@@ -699,8 +699,9 @@ mod tests {
 
     #[test]
     fn a_middle_click_on_the_output_slot_takes_the_output() {
-        // game-mechanics/RECIPES.md, Recipes: grids: any mouse button takes
-        // the output. Planks in the left column make 4 sticks.
+        // game-mechanics/RECIPES.md, Recipes: grids: any mouse button but
+        // the left one takes the output into the inventory. Planks in the
+        // left column make 4 sticks.
         const PLANKS: &str = "wanderlands:planks";
         let mut inventory = Inventory::default();
         for slot in [0, 2] {
@@ -714,5 +715,29 @@ mod tests {
         click(&mut app, MouseButton::Middle);
         let inventory = app.world().resource::<Inventory>();
         assert_eq!(inventory.get(Slot::Hotbar(0)).cloned(), output);
+    }
+
+    #[test]
+    fn a_left_click_on_the_output_slot_puts_the_output_on_the_pointer() {
+        // specification/ITEMS.md, The inventory screen: a left click on the
+        // output slot takes the whole output onto the pointer.
+        const PLANKS: &str = "wanderlands:planks";
+        let mut inventory = Inventory::default();
+        for slot in [0, 2] {
+            let mut planks = Some(ItemStack::new(PLANKS, 1));
+            inventory.click(Slot::Craft(slot), &mut planks, MouseButton::Left);
+        }
+        let output = inventory.get(Slot::Output).cloned();
+        assert!(output.is_some(), "the grid makes something");
+        let mut app = screen_open(inventory, None);
+        point_at(&mut app, Some(Slot::Output), true);
+        click(&mut app, MouseButton::Left);
+        assert_eq!(held(&app), output);
+        let inventory = app.world().resource::<Inventory>();
+        assert_eq!(
+            inventory.get(Slot::Hotbar(0)),
+            None,
+            "not into the inventory"
+        );
     }
 }
