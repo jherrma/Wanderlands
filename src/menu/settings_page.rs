@@ -971,6 +971,21 @@ mod tests {
     }
 
     #[test]
+    fn the_last_stop_of_a_slider_is_25_by_25_chunks() {
+        // game-mechanics/WORLD.md, Simulation distance: the largest choice
+        // is the square of 25 by 25 chunks.
+        let mut app = app_with_the_page_open(no_folder());
+        slide(&mut app, Distance::View, LAST_STOP as f32);
+        slide(&mut app, Distance::Simulation, LAST_STOP as f32);
+        assert_eq!(distances(&app), (625, 625));
+        app.update();
+        let texts = texts(&mut app);
+        let wanted = distance_text(625);
+        assert!(wanted.contains("25 x 25"), "{wanted}");
+        assert_eq!(texts.iter().filter(|text| **text == wanted).count(), 2);
+    }
+
+    #[test]
     fn a_slider_has_one_stop_for_each_choice() {
         let mut app = app_with_the_page_open(no_folder());
         let mut sliders = app
@@ -995,7 +1010,7 @@ mod tests {
     #[test]
     fn moving_the_simulation_slider_sets_the_simulation_distance() {
         let mut app = app_with_the_page_open(no_folder());
-        slide(&mut app, Distance::View, 3.0);
+        slide(&mut app, Distance::View, LAST_STOP as f32);
         for (stop, chunks) in DISTANCE_CHOICES.into_iter().enumerate() {
             slide(&mut app, Distance::Simulation, stop as f32);
             assert_eq!(
@@ -1044,7 +1059,7 @@ mod tests {
         slide(&mut app, Distance::View, 99.0);
         assert_eq!(
             app.world().resource::<Settings>().view_distance,
-            DISTANCE_CHOICES[3],
+            DISTANCE_CHOICES[LAST_STOP],
             "a value beyond the last stop is the last stop"
         );
     }
@@ -1053,7 +1068,8 @@ mod tests {
     /// events on a slider go the way they go in the game: from the thumb
     /// up to the slider, through the slider's own handling, to the page.
     /// A test app lays nothing out, so the slider's track counts as one
-    /// pixel long: a drag of a third of a pixel is one stop.
+    /// pixel long: a drag of one pixel divided by the number of gaps
+    /// between the stops is one stop.
     fn app_with_sliders_at_work() -> App {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin))
@@ -1078,7 +1094,7 @@ mod tests {
     }
 
     /// One stop of a slider as a drag distance in a test app.
-    const STOP: f32 = 1.0 / 3.0;
+    const STOP: f32 = 1.0 / LAST_STOP as f32;
 
     fn thumb(app: &mut App, distance: Distance) -> Entity {
         let mut thumbs = app.world_mut().query::<(Entity, &DistanceThumb)>();

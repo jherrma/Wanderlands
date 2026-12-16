@@ -1091,14 +1091,9 @@ mod tests {
     /// The bedrock id (`game-mechanics/BLOCKS.md`, Ids).
     const BEDROCK_ID: &str = "wanderlands:bedrock";
 
-    /// The four choices of each distance (`game-mechanics/WORLD.md`,
+    /// Every choice of each distance (`game-mechanics/WORLD.md`,
     /// Simulation distance).
-    const CHOICES: [ChunkDistance; 4] = [
-        ChunkDistance::Chunks9,
-        ChunkDistance::Chunks25,
-        ChunkDistance::Chunks49,
-        ChunkDistance::Chunks81,
-    ];
+    const CHOICES: [ChunkDistance; 12] = ChunkDistance::ALL;
 
     fn seed() -> WorldSeed {
         WorldSeed::chosen(0x5eed)
@@ -1157,8 +1152,8 @@ mod tests {
             for simulation in CHOICES {
                 let settings = DistanceSettings { simulation, view };
                 let made = around(centre, settings);
-                for x in -6..=6 {
-                    for z in -6..=6 {
+                for x in -14..=14 {
+                    for z in -14..=14 {
                         let chunk = centre + IVec2::new(x, z);
                         let place = IVec3::new(chunk.x * CHUNK_WIDTH, 0, chunk.y * CHUNK_WIDTH);
                         let needed =
