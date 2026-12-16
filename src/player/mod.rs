@@ -169,12 +169,9 @@ fn forget_progress(mut progress: ResMut<BreakProgress>) {
 #[derive(Resource, Debug, Clone, Copy, PartialEq)]
 pub struct EnterAt(pub Body);
 
-/// The clear blue of the sky behind the world, and of the fog that hides its
-/// edge. The sky is drawn as the land is, through the engine's tone mapping
-/// (`crate::render::view_fog::SkyDome`), so this is the colour before it:
-/// on screen it shows as the clear blue the sky always had, about
-/// sRGB (0.53, 0.74, 0.96), matched by eye on screenshots. Placeholder art.
-const DAY_SKY: Color = Color::linear_rgb(0.2, 0.9, 3.0);
+/// The sky the camera of play starts with, and its fog: the day's blue. The
+/// sky then follows the time of day (`crate::render::sky`).
+const DAY_SKY: Color = crate::render::sky::DAY_SKY;
 
 fn spawn_player<G: Ground>(mut commands: Commands, shown: Res<G>, enter_at: Option<Res<EnterAt>>) {
     let body = match enter_at {

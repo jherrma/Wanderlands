@@ -22,6 +22,7 @@ use crate::fluids::FluidsPlugin;
 use crate::hud::block_highlight::BlockHighlightPlugin;
 use crate::inventory::drops::DroppedItemsPlugin;
 use crate::player::{BlockEditingPlugin, GroundPlugin};
+use crate::render::clouds::CloudsPlugin;
 use crate::render::cracks::CracksPlugin;
 use crate::render::dropped::DroppedLooksPlugin;
 use crate::render::example_view::ExampleViewPlugin;
@@ -34,8 +35,8 @@ use streaming::{ChunkStreamingPlugin, MadeWorld};
 /// unloaded around the player, the player stands in it and breaks and
 /// places its blocks, the highlight and the cracks of a break are drawn in
 /// it, its blocks are drawn, its sand falls, its water and lava flow, items
-/// lie in it, fall and are picked up, and one placeholder creature stands on
-/// it. Also the example world behind the
+/// lie in it, fall and are picked up, clouds drift over it, and one
+/// placeholder creature stands on it. Also the example world behind the
 /// main menu, which is only drawn and looked at.
 pub struct WorldPlugin;
 
@@ -54,6 +55,7 @@ impl Plugin for WorldPlugin {
             LeafDecayPlugin::<MadeWorld>::default(),
             DroppedItemsPlugin::<MadeWorld>::default(),
             DroppedLooksPlugin::<MadeWorld>::default(),
+            CloudsPlugin::<MadeWorld>::default(),
             ChunkStreamingPlugin,
         ));
     }

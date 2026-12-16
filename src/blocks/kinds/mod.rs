@@ -3,6 +3,7 @@
 pub mod air;
 pub mod bed;
 pub mod bedrock;
+pub mod cloud;
 pub mod fence;
 pub mod furnace;
 pub mod ground;

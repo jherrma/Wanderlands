@@ -1,0 +1,730 @@
+//! The clouds of play (`specification/WORLD.md`, Sky and clouds;
+//! `game-mechanics/WORLD.md`, Sky and clouds): one layer of white clouds
+//! above the highest land, made of cloud blocks. Their shapes are random
+//! from the world's seed, so a world shows the same clouds after a save and
+//! a load, and they drift slowly westward with the game's ticks.
+//!
+//! The clouds are not among the world's blocks: nothing stands on them,
+//! bumps into them or breaks them. They are drawn around the camera up to a
+//! distance of their own, whatever the view distance, and fade into the sky
+//! towards it. Neither the distance fog nor the view under water hides
+//! them, so they take no fog; they fade into the sky by themselves.
+//!
+//! The layer is a grid of squares; each square is cloud or open sky. A
+//! cloud square is a box of cloud blocks the square's width and the layer's
+//! height, and neighbouring cloud squares join into one formation.
+
+use std::marker::PhantomData;
+
+use bevy::asset::RenderAssetUsages;
+use bevy::light::{NotShadowCaster, NotShadowReceiver};
+use bevy::mesh::{Indices, PrimitiveTopology};
+use bevy::prelude::*;
+use bevy::transform::TransformSystems;
+
+use super::sky::sky_colour;
+use super::sun::daylight;
+use super::view_fog::EdgeFog;
+use crate::app_state::AppState;
+use crate::assets::lookup::AssetLookup;
+use crate::blocks::kinds::cloud::CLOUD;
+use crate::day_night::PlayTime;
+use crate::worldgen::WorldSeed;
+use crate::worldgen::noise::Noise;
+
+/// The lowest level of the cloud layer (`game-mechanics/WORLD.md`, Sky and
+/// clouds).
+pub const CLOUD_BOTTOM: i32 = 208;
+
+/// How many blocks high the cloud layer is (`game-mechanics/WORLD.md`, Sky
+/// and clouds).
+pub const CLOUD_HEIGHT: i32 = 4;
+
+/// The side of one square of the cloud layer, in blocks: each square is
+/// cloud or open sky (`game-mechanics/WORLD.md`, Sky and clouds).
+pub const CLOUD_SQUARE: i32 = 8;
+
+/// How far from the camera, measured level, clouds are drawn, in blocks
+/// (`game-mechanics/WORLD.md`, Sky and clouds).
+pub const CLOUD_REACH: f32 = 512.0;
+
+/// From how far from the camera, measured level, the clouds fade into the
+/// sky, in blocks; at [`CLOUD_REACH`] they have its colour
+/// (`game-mechanics/WORLD.md`, Sky and clouds).
+pub const CLOUD_FADE_FROM: f32 = 256.0;
+
+/// How many game ticks the clouds take to drift one block westward
+/// (`game-mechanics/WORLD.md`, Sky and clouds: one block a second).
+pub const TICKS_PER_BLOCK: u64 = 20;
+
+/// How many squares one cycle of the noise that shapes the clouds spans:
+/// about the size of the largest formations. Placeholder art: no spec sets
+/// it.
+const FORMATION_CYCLE: u32 = 16;
+
+/// The noise value above which a square is cloud: chosen by eye so that
+/// clouds cover about a third of the layer (`game-mechanics/WORLD.md`, Sky
+/// and clouds).
+const CLOUD_ABOVE: f64 = 0.15;
+
+/// How bright each face of a cloud is drawn, as a share of its colour: the
+/// top brightest, the bottom darkest (`game-mechanics/WORLD.md`, Sky and
+/// clouds).
+const TOP_SHADE: f32 = 1.0;
+const SIDE_SHADE: f32 = 0.85;
+const BOTTOM_SHADE: f32 = 0.7;
+
+/// The white of the clouds by day, before the engine's tone mapping, which
+/// dims a white of 1. Placeholder art, matched by eye on screenshots.
+const DAY_CLOUD: f32 = 6.0;
+
+/// How bright the clouds are by night, as a share of their white by day,
+/// before tone mapping: a dark grey, a little brighter than the night sky
+/// (`game-mechanics/WORLD.md`, Sky and clouds). Placeholder art, matched by
+/// eye on screenshots.
+const NIGHT_CLOUD_SHARE: f32 = 0.02;
+
+/// The world the clouds are drawn over: its seed shapes them.
+pub trait CloudWorld: Resource {
+    /// The world's seed.
+    fn seed(&self) -> WorldSeed;
+}
+
+/// Which squares of the cloud layer of a world are cloud.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CloudField {
+    noise: Noise,
+}
+
+impl CloudField {
+    /// The cloud layer of the world with the seed `seed`.
+    pub fn new(seed: WorldSeed) -> Self {
+        Self {
+            noise: Noise::new(seed, "clouds", FORMATION_CYCLE),
+        }
+    }
+
+    /// Whether the square `square` of the layer, counted in squares as the
+    /// clouds stood when the world's time began, is cloud.
+    pub fn is_cloud(&self, square: IVec2) -> bool {
+        self.noise.at(square) > CLOUD_ABOVE
+    }
+}
+
+/// How far the clouds have drifted westward, in blocks, after `ticks` game
+/// ticks of the world's time.
+pub fn drift(ticks: u64) -> f64 {
+    ticks as f64 / TICKS_PER_BLOCK as f64
+}
+
+/// The world's time the clouds follow: the time of day of play, counted on
+/// from the time of day the world was saved at, so the clouds stand the same
+/// after a save and a load at the same time of day.
+fn world_ticks(time: Option<&PlayTime>) -> u64 {
+    time.map_or(0, |time| u64::from(time.start).saturating_add(time.ticks))
+}
+
+/// The square of the layer, counted as the clouds stood when the world's
+/// time began, above the level place `at` after a drift of `drift` blocks.
+pub fn square_above(at: Vec2, drift: f64) -> IVec2 {
+    let x = (f64::from(at.x) + drift) / f64::from(CLOUD_SQUARE);
+    let z = f64::from(at.y) / f64::from(CLOUD_SQUARE);
+    IVec2::new(x.floor() as i32, z.floor() as i32)
+}
+
+/// The mesh data of the cloud squares around one square, the anchor, and for
+/// each corner how it is shaded and how far it has faded into the sky, so it
+/// can be coloured again as the time of day changes.
+#[derive(Debug, Clone, Default)]
+pub struct CloudShapes {
+    positions: Vec<[f32; 3]>,
+    normals: Vec<[f32; 3]>,
+    uvs: Vec<[f32; 2]>,
+    indices: Vec<u32>,
+    /// How bright each corner's face is, as a share of the cloud colour.
+    shades: Vec<f32>,
+    /// How far each corner has faded into the sky, from 0 to 1.
+    fades: Vec<f32>,
+}
+
+/// The four corners of each face of a box from (0, 0, 0) to (1, 1, 1), in
+/// the order that turns the face towards its outside, and the face's normal.
+const FACES: [([[f32; 3]; 4], [f32; 3]); 6] = [
+    // Top.
+    (
+        [[0., 1., 0.], [0., 1., 1.], [1., 1., 1.], [1., 1., 0.]],
+        [0., 1., 0.],
+    ),
+    // Bottom.
+    (
+        [[0., 0., 0.], [1., 0., 0.], [1., 0., 1.], [0., 0., 1.]],
+        [0., -1., 0.],
+    ),
+    // East, positive x.
+    (
+        [[1., 0., 0.], [1., 1., 0.], [1., 1., 1.], [1., 0., 1.]],
+        [1., 0., 0.],
+    ),
+    // West, negative x.
+    (
+        [[0., 0., 0.], [0., 0., 1.], [0., 1., 1.], [0., 1., 0.]],
+        [-1., 0., 0.],
+    ),
+    // South, positive z.
+    (
+        [[0., 0., 1.], [1., 0., 1.], [1., 1., 1.], [0., 1., 1.]],
+        [0., 0., 1.],
+    ),
+    // North, negative z.
+    (
+        [[0., 0., 0.], [0., 1., 0.], [1., 1., 0.], [1., 0., 0.]],
+        [0., 0., -1.],
+    ),
+];
+
+impl CloudShapes {
+    /// The cloud squares of `field` whose middle lies within
+    /// [`CLOUD_REACH`] of the middle of the square `anchor`, placed from the
+    /// anchor's lowest corner: the anchor's square starts at (0, 0, 0).
+    /// Faces between two cloud squares are left out.
+    pub fn around(field: &CloudField, anchor: IVec2) -> Self {
+        let mut shapes = Self::default();
+        let side = CLOUD_SQUARE as f32;
+        let reach = (CLOUD_REACH / side).ceil() as i32;
+        let middle = Vec2::splat(side / 2.0);
+        let size = Vec3::new(side, CLOUD_HEIGHT as f32, side);
+        for dz in -reach..=reach {
+            for dx in -reach..=reach {
+                let offset = IVec2::new(dx, dz);
+                if (offset.as_vec2() * side).length() > CLOUD_REACH {
+                    continue;
+                }
+                let square = anchor.saturating_add(offset);
+                if !field.is_cloud(square) {
+                    continue;
+                }
+                let corner = Vec3::new(offset.x as f32 * side, 0.0, offset.y as f32 * side);
+                for (index, (corners, normal)) in FACES.iter().enumerate() {
+                    let beside = match index {
+                        2 => Some(IVec2::X),
+                        3 => Some(IVec2::NEG_X),
+                        4 => Some(IVec2::Y),
+                        5 => Some(IVec2::NEG_Y),
+                        _ => None,
+                    };
+                    if beside.is_some_and(|beside| field.is_cloud(square.saturating_add(beside))) {
+                        continue;
+                    }
+                    let shade = match index {
+                        0 => TOP_SHADE,
+                        1 => BOTTOM_SHADE,
+                        _ => SIDE_SHADE,
+                    };
+                    let first = shapes.positions.len() as u32;
+                    for (n, unit) in corners.iter().enumerate() {
+                        let at = corner + Vec3::from_array(*unit) * size;
+                        let level = (at.xz() - middle).length();
+                        let fade = ((level - CLOUD_FADE_FROM) / (CLOUD_REACH - CLOUD_FADE_FROM))
+                            .clamp(0.0, 1.0);
+                        shapes.positions.push(at.to_array());
+                        shapes.normals.push(*normal);
+                        shapes.uvs.push([[0., 0.], [1., 0.], [1., 1.], [0., 1.]][n]);
+                        shapes.shades.push(shade);
+                        shapes.fades.push(fade);
+                    }
+                    shapes
+                        .indices
+                        .extend([0, 1, 2, 0, 2, 3].map(|corner| first + corner));
+                }
+            }
+        }
+        shapes
+    }
+
+    /// Whether there is no cloud to draw.
+    pub fn is_empty(&self) -> bool {
+        self.positions.is_empty()
+    }
+
+    /// The colour of each corner with clouds of the colour `cloud` in a sky
+    /// of the colour `sky`.
+    pub fn colours(&self, cloud: LinearRgba, sky: LinearRgba) -> Vec<[f32; 4]> {
+        self.shades
+            .iter()
+            .zip(&self.fades)
+            .map(|(&shade, &fade)| {
+                let lit = cloud * shade;
+                let colour = lit.mix(&sky, fade);
+                [colour.red, colour.green, colour.blue, 1.0]
+            })
+            .collect()
+    }
+
+    /// The mesh of the clouds, coloured for clouds of the colour `cloud` in
+    /// a sky of the colour `sky`.
+    fn mesh(&self, cloud: LinearRgba, sky: LinearRgba) -> Result<Mesh, impl std::fmt::Display> {
+        Mesh::new(
+            PrimitiveTopology::TriangleList,
+            RenderAssetUsages::RENDER_WORLD,
+        )
+        .try_with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.positions.clone())
+        .and_then(|mesh| {
+            mesh.try_with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals.clone())
+        })
+        .and_then(|mesh| mesh.try_with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, self.uvs.clone()))
+        .and_then(|mesh| {
+            mesh.try_with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colours(cloud, sky))
+        })
+        .and_then(|mesh| mesh.try_with_inserted_indices(Indices::U32(self.indices.clone())))
+    }
+}
+
+/// The colour of the clouds at the tick of the day `tick`, before their
+/// faces are shaded: white by day, dimmed by night as the sky around.
+pub fn cloud_colour(tick: u32) -> LinearRgba {
+    let share = NIGHT_CLOUD_SHARE + (1.0 - NIGHT_CLOUD_SHARE) * daylight(tick);
+    let white = DAY_CLOUD * share;
+    LinearRgba::rgb(white, white, white)
+}
+
+/// The cloud layer of play, drawn around the square `anchor`, with the
+/// shapes it holds and the colours they were last drawn in.
+#[derive(Component, Debug)]
+pub struct CloudLayer {
+    field: CloudField,
+    anchor: IVec2,
+    shapes: CloudShapes,
+    coloured: (LinearRgba, LinearRgba),
+}
+
+/// The clouds over the world `W` in play.
+pub struct CloudsPlugin<W>(PhantomData<fn() -> W>);
+
+impl<W> Default for CloudsPlugin<W> {
+    fn default() -> Self {
+        Self(PhantomData)
+    }
+}
+
+impl<W: CloudWorld> Plugin for CloudsPlugin<W> {
+    fn build(&self, app: &mut App) {
+        app.add_systems(
+            PostUpdate,
+            draw_clouds::<W>
+                .before(TransformSystems::Propagate)
+                .run_if(in_state(AppState::InGame)),
+        );
+    }
+}
+
+/// Whether two colours differ by enough to colour the clouds again: a step
+/// too small to see is left, so the clouds are not drawn again every frame
+/// at dawn and dusk.
+fn differ(a: LinearRgba, b: LinearRgba) -> bool {
+    let apart = (a.red - b.red)
+        .abs()
+        .max((a.green - b.green).abs())
+        .max((a.blue - b.blue).abs());
+    apart > 1.0 / 512.0
+}
+
+/// Draws the clouds around the camera of play, where the drift has moved
+/// them, in the colours of the time of day.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a system names every resource it uses"
+)]
+fn draw_clouds<W: CloudWorld>(
+    mut commands: Commands,
+    world: Option<Res<W>>,
+    time: Option<Res<PlayTime>>,
+    lookup: Option<Res<AssetLookup>>,
+    cameras: Query<&Transform, (With<EdgeFog>, Without<CloudLayer>)>,
+    mut layers: Query<(
+        &mut CloudLayer,
+        &mut Transform,
+        &mut Mesh3d,
+        &mut Visibility,
+    )>,
+    mut meshes: Option<ResMut<Assets<Mesh>>>,
+    materials: Option<ResMut<Assets<StandardMaterial>>>,
+    images: Option<ResMut<Assets<Image>>>,
+) {
+    let (Some(world), Some(meshes)) = (world, meshes.as_deref_mut()) else {
+        return;
+    };
+    let Some(camera) = cameras.iter().next() else {
+        return;
+    };
+    let ticks = world_ticks(time.as_deref());
+    let tick = time.as_deref().map_or(0, PlayTime::time_of_day);
+    let drift = drift(ticks);
+    let anchor = square_above(camera.translation.xz(), drift);
+    let colours = (cloud_colour(tick), sky_colour(tick).to_linear());
+    let side = f64::from(CLOUD_SQUARE);
+    let place = Vec3::new(
+        (f64::from(anchor.x) * side - drift) as f32,
+        CLOUD_BOTTOM as f32,
+        (f64::from(anchor.y) * side) as f32,
+    );
+
+    let Ok((mut layer, mut transform, mut mesh, mut visibility)) = layers.single_mut() else {
+        let field = CloudField::new(world.seed());
+        let shapes = CloudShapes::around(&field, anchor);
+        let Some(handle) = cloud_mesh(&shapes, colours, meshes) else {
+            return;
+        };
+        let (Some(mut materials), Some(mut images)) = (materials, images) else {
+            return;
+        };
+        let texture = lookup.map(|lookup| images.add(lookup.texture(CLOUD.texture)));
+        let material = materials.add(StandardMaterial {
+            base_color_texture: texture,
+            unlit: true,
+            fog_enabled: false,
+            ..default()
+        });
+        commands.spawn((
+            DespawnOnExit(AppState::InGame),
+            CloudLayer {
+                field,
+                anchor,
+                shapes: shapes.clone(),
+                coloured: colours,
+            },
+            Mesh3d(handle),
+            MeshMaterial3d(material),
+            NotShadowCaster,
+            NotShadowReceiver,
+            Transform::from_translation(place),
+            if shapes.is_empty() {
+                Visibility::Hidden
+            } else {
+                Visibility::Inherited
+            },
+        ));
+        return;
+    };
+
+    transform.translation = place;
+    let moved = layer.anchor != anchor;
+    if moved {
+        layer.anchor = anchor;
+        layer.shapes = CloudShapes::around(&layer.field, anchor);
+    }
+    let recolour = differ(layer.coloured.0, colours.0) || differ(layer.coloured.1, colours.1);
+    if !moved && !recolour {
+        return;
+    }
+    layer.coloured = colours;
+    let empty = layer.shapes.is_empty();
+    visibility.set_if_neq(if empty {
+        Visibility::Hidden
+    } else {
+        Visibility::Inherited
+    });
+    if empty {
+        return;
+    }
+    if let Some(handle) = cloud_mesh(&layer.shapes, colours, meshes) {
+        mesh.0 = handle;
+    }
+}
+
+/// The mesh of `shapes` in the colours `(cloud, sky)`, added to `meshes`.
+/// An empty layer still gets a mesh, with no corners, so the layer has one
+/// to hold until clouds come into reach.
+fn cloud_mesh(
+    shapes: &CloudShapes,
+    (cloud, sky): (LinearRgba, LinearRgba),
+    meshes: &mut Assets<Mesh>,
+) -> Option<Handle<Mesh>> {
+    match shapes.mesh(cloud, sky) {
+        Ok(mesh) => Some(meshes.add(mesh)),
+        Err(error) => {
+            error!("the mesh of the clouds could not be built: {error}");
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::render::sky::DAY_SKY;
+    use crate::render::view_fog::edge_fog;
+    #[cfg(target_arch = "wasm32")]
+    use wasm_bindgen_test::wasm_bindgen_test as test;
+
+    /// The highest level the land reaches, and the highest level of the
+    /// world (`game-mechanics/WORLD.md`, World height, Terrain height).
+    const HIGHEST_LAND: i32 = 192;
+    const HIGHEST_LEVEL: i32 = 255;
+
+    /// Noon and midnight (`game-mechanics/LIGHT.md`, Sky light and time of
+    /// day).
+    const NOON: u32 = 6_000;
+    const MIDNIGHT: u32 = 18_000;
+
+    /// The cloud squares of a box of squares `-reach..reach` on both sides.
+    fn squares(field: &CloudField, reach: i32) -> Vec<IVec2> {
+        (-reach..reach)
+            .flat_map(|z| (-reach..reach).map(move |x| IVec2::new(x, z)))
+            .filter(|&square| field.is_cloud(square))
+            .collect()
+    }
+
+    #[test]
+    fn the_cloud_layer_lies_above_the_highest_land_and_in_the_world() {
+        const { assert!(CLOUD_BOTTOM > HIGHEST_LAND) };
+        const { assert!(CLOUD_BOTTOM + CLOUD_HEIGHT - 1 <= HIGHEST_LEVEL) };
+    }
+
+    #[test]
+    fn the_same_seed_gives_the_same_clouds() {
+        // specification/WORLD.md, Sky and clouds: the shapes come from the
+        // seed, so a world shows the same clouds after a save and a load.
+        let seed = WorldSeed::chosen(42);
+        assert_eq!(
+            squares(&CloudField::new(seed), 64),
+            squares(&CloudField::new(seed), 64)
+        );
+    }
+
+    #[test]
+    fn another_seed_gives_other_clouds() {
+        let a = squares(&CloudField::new(WorldSeed::chosen(1)), 64);
+        let b = squares(&CloudField::new(WorldSeed::chosen(2)), 64);
+        assert_ne!(a, b);
+    }
+
+    #[test]
+    fn clouds_cover_part_of_the_sky_and_leave_the_rest_open() {
+        // game-mechanics/WORLD.md, Sky and clouds: about a third of the layer.
+        for seed in 0..8 {
+            let field = CloudField::new(WorldSeed::chosen(seed));
+            let share = squares(&field, 64).len() as f32 / (128.0 * 128.0);
+            assert!((0.2..0.5).contains(&share), "seed {seed}: {share}");
+        }
+    }
+
+    #[test]
+    fn clouds_are_formations_of_several_squares() {
+        // Clouds are formations, not scattered single squares: most cloud
+        // squares have a cloud square beside them.
+        let field = CloudField::new(WorldSeed::chosen(7));
+        let clouds = squares(&field, 64);
+        let joined = clouds
+            .iter()
+            .filter(|&&square| {
+                [IVec2::X, IVec2::NEG_X, IVec2::Y, IVec2::NEG_Y]
+                    .iter()
+                    .any(|&beside| field.is_cloud(square + beside))
+            })
+            .count();
+        assert!(
+            joined * 10 >= clouds.len() * 9,
+            "{joined} of {}",
+            clouds.len()
+        );
+    }
+
+    #[test]
+    fn the_clouds_drift_westward_with_the_ticks() {
+        // East is positive x (game-mechanics/WORLD.md); the clouds move west.
+        let at = Vec2::new(100.0, 40.0);
+        let before = square_above(at, drift(0));
+        let after = square_above(at, drift(TICKS_PER_BLOCK * 64));
+        assert!(
+            after.x > before.x && after.y == before.y,
+            "the sky above {at} moves from square {before} to {after}, so the clouds went west"
+        );
+    }
+
+    #[test]
+    fn the_clouds_drift_slowly() {
+        // game-mechanics/WORLD.md, Sky and clouds: one block a second, 20
+        // ticks.
+        assert_eq!(drift(20), 1.0);
+    }
+
+    #[test]
+    fn clouds_are_drawn_within_their_reach_and_fade_into_the_sky_towards_it() {
+        let field = CloudField::new(WorldSeed::chosen(3));
+        let shapes = CloudShapes::around(&field, IVec2::ZERO);
+        assert!(!shapes.is_empty(), "some clouds in reach");
+        let middle = Vec2::splat(CLOUD_SQUARE as f32 / 2.0);
+        let side = CLOUD_SQUARE as f32;
+        let sky = LinearRgba::rgb(0.1, 0.2, 0.9);
+        let cloud = LinearRgba::rgb(3.0, 3.0, 3.0);
+        let colours = shapes.colours(cloud, sky);
+        for (at, colour) in shapes.positions.iter().zip(&colours) {
+            let level = (Vec3::from_array(*at).xz() - middle).length();
+            // A corner lies at most half a square's diagonal beyond the
+            // middle of a square within reach.
+            assert!(level <= CLOUD_REACH + side, "{at:?}");
+            if level <= CLOUD_FADE_FROM {
+                assert!(colour[0] > sky.red, "a near cloud is not faded: {colour:?}");
+            }
+            if level >= CLOUD_REACH {
+                assert_eq!(colour[..3], [sky.red, sky.green, sky.blue], "{at:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn no_face_is_drawn_between_two_cloud_squares() {
+        let field = CloudField::new(WorldSeed::chosen(5));
+        let shapes = CloudShapes::around(&field, IVec2::ZERO);
+        let side = CLOUD_SQUARE as f32;
+        // Every side face lies on the edge of a cloud square towards open sky.
+        for (quad, normal) in shapes.normals.chunks(4).map(|n| n[0]).enumerate() {
+            if normal[1] != 0.0 {
+                continue;
+            }
+            let corner = Vec3::from_array(shapes.positions[quad * 4]);
+            let outward = Vec3::from_array(normal);
+            let outside =
+                corner + outward * 0.5 + Vec3::new(0.25, 0.0, 0.25) * (Vec3::ONE - outward.abs());
+            let beyond = (outside.xz() / side).floor().as_ivec2();
+            assert!(
+                !field.is_cloud(beyond),
+                "a face towards the cloud square {beyond}"
+            );
+        }
+    }
+
+    #[test]
+    fn clouds_are_white_by_day_and_dimmer_by_night() {
+        let day = cloud_colour(NOON);
+        let night = cloud_colour(MIDNIGHT);
+        assert!(
+            day.red == day.green && day.green == day.blue,
+            "white: {day:?}"
+        );
+        assert!(night.red < day.red, "{night:?} by night, {day:?} by day");
+        assert!(night.red > 0.0, "still seen by night");
+    }
+
+    /// The world of the clouds in the tests.
+    #[derive(Resource)]
+    struct Sky(WorldSeed);
+
+    impl CloudWorld for Sky {
+        fn seed(&self) -> WorldSeed {
+            self.0
+        }
+    }
+
+    /// A test app in play, with a camera of play at `at` and the clouds of
+    /// the seed 11.
+    fn app_with_clouds(at: Vec3) -> App {
+        use bevy::state::app::StatesPlugin;
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin, AssetPlugin::default()))
+            .init_asset::<Mesh>()
+            .init_asset::<StandardMaterial>()
+            .init_asset::<Image>()
+            .init_state::<AppState>()
+            .insert_resource(Sky(WorldSeed::chosen(11)))
+            .insert_resource(PlayTime::default())
+            .add_plugins(CloudsPlugin::<Sky>::default());
+        app.update();
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::InGame);
+        app.world_mut()
+            .spawn((Transform::from_translation(at), edge_fog(DAY_SKY)));
+        app.update();
+        app
+    }
+
+    /// The cloud layer's square, place and material of the one layer.
+    fn layer(app: &mut App) -> (IVec2, Vec3, StandardMaterial) {
+        let mut layers =
+            app.world_mut()
+                .query::<(&CloudLayer, &Transform, &MeshMaterial3d<StandardMaterial>)>();
+        let found: Vec<_> = layers
+            .iter(app.world())
+            .map(|(layer, transform, material)| {
+                (layer.anchor, transform.translation, material.0.clone())
+            })
+            .collect();
+        assert_eq!(found.len(), 1, "one cloud layer");
+        let (anchor, place, material) = found[0].clone();
+        let material = app
+            .world()
+            .resource::<Assets<StandardMaterial>>()
+            .get(&material)
+            .cloned();
+        (anchor, place, material.unwrap_or_default())
+    }
+
+    #[test]
+    fn the_clouds_are_drawn_in_the_cloud_layer_over_the_player() {
+        let mut app = app_with_clouds(Vec3::new(30.0, 70.0, -20.0));
+        let (_, place, _) = layer(&mut app);
+        assert_eq!(place.y, CLOUD_BOTTOM as f32);
+        assert!(
+            (place.xz() - Vec2::new(30.0, -20.0)).length() <= CLOUD_SQUARE as f32 * 2.0,
+            "the layer is drawn around the player, at {place}"
+        );
+    }
+
+    #[test]
+    fn the_clouds_take_no_fog_and_cast_no_shadow() {
+        // specification/FLUIDS.md: the view under water does not hide the
+        // clouds; specification/WORLD.md, Sky and clouds: nor does the
+        // distance fog.
+        let mut app = app_with_clouds(Vec3::ZERO);
+        let (_, _, material) = layer(&mut app);
+        assert!(!material.fog_enabled);
+        let mut casters = app
+            .world_mut()
+            .query_filtered::<(), (With<CloudLayer>, With<NotShadowCaster>)>();
+        assert_eq!(casters.iter(app.world()).count(), 1);
+    }
+
+    #[test]
+    fn the_clouds_go_with_the_player() {
+        let mut app = app_with_clouds(Vec3::ZERO);
+        let (start, _, _) = layer(&mut app);
+        let far = Vec3::new(2_000.0, 70.0, 0.0);
+        let mut cameras = app
+            .world_mut()
+            .query_filtered::<&mut Transform, With<EdgeFog>>();
+        for mut transform in cameras.iter_mut(app.world_mut()) {
+            transform.translation = far;
+        }
+        app.update();
+        let (moved, place, _) = layer(&mut app);
+        assert_ne!(start, moved);
+        assert!(
+            (place.xz() - far.xz()).length() <= CLOUD_SQUARE as f32 * 2.0,
+            "{place}"
+        );
+        let mut layers = app.world_mut().query::<&CloudLayer>();
+        let drawn: Vec<_> = layers
+            .iter(app.world())
+            .map(|layer| layer.shapes.positions.clone())
+            .collect();
+        let field = CloudField::new(WorldSeed::chosen(11));
+        assert_eq!(
+            drawn,
+            vec![CloudShapes::around(&field, moved).positions],
+            "the clouds drawn are those around the player's new place"
+        );
+    }
+
+    #[test]
+    fn the_clouds_move_west_as_the_game_ticks() {
+        let mut app = app_with_clouds(Vec3::ZERO);
+        let (_, before, _) = layer(&mut app);
+        // Less than a square, so the layer keeps its square and only moves.
+        app.world_mut().resource_mut::<PlayTime>().ticks = TICKS_PER_BLOCK * 2;
+        app.update();
+        let (_, after, _) = layer(&mut app);
+        assert!(after.x < before.x, "{before} then {after}");
+        assert_eq!(after.z, before.z);
+    }
+}

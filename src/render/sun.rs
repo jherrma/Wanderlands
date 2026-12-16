@@ -66,7 +66,7 @@ pub fn towards_sun(tick: u32) -> Vec3 {
 
 /// How much of the day's light there is at the tick of the day `tick`,
 /// from 0, by night, to 1, while the sun stands high enough.
-fn daylight(tick: u32) -> f32 {
+pub fn daylight(tick: u32) -> f32 {
     (towards_sun(tick).y / FULL_SUN_FROM).clamp(0.0, 1.0)
 }
 

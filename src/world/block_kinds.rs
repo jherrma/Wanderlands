@@ -4,6 +4,7 @@
 use bevy::math::IVec3;
 
 use crate::blocks::breaking::{LAVA_ID, WATER_ID};
+use crate::blocks::kinds::cloud::CLOUD;
 use crate::blocks::kinds::fence::{COLLISION_HEIGHT, FENCE_GATE_ID, FENCE_ID, GateState};
 use crate::blocks::kinds::plants::is_passable_plant;
 use crate::blocks::kinds::sapling::TreeSite;
@@ -32,11 +33,12 @@ impl TreeSite for BlockWorld {
 /// reach 1.5 blocks high, stairs are walked up, and every other block fills
 /// its square. The world holds no open state for a gate yet, so a gate is
 /// closed, as a placed gate starts. Water, lava, fire and the small plants
-/// (grass, high grass, flowers, saplings) are passable
+/// (grass, high grass, flowers, saplings) and the cloud are passable
 /// (`game-mechanics/BLOCKS.md`, Blocks: properties).
 pub fn collision_of(id: &str) -> Collision {
     match id {
         WATER_ID | LAVA_ID | FIRE_ID => Collision::Passable,
+        _ if id == CLOUD.id && !CLOUD.solid => Collision::Passable,
         _ if is_passable_plant(id) => Collision::Passable,
         FENCE_ID => Collision::of_height(COLLISION_HEIGHT),
         FENCE_GATE_ID => Collision::of_height(GateState::default().collision_height()),
@@ -271,6 +273,13 @@ mod tests {
             assert_eq!(collision_of(plant.id()), Collision::Passable, "{plant:?}");
         }
         assert_eq!(collision_of(SAPLING_ID), Collision::Passable, "sapling");
+    }
+
+    #[test]
+    fn clouds_stop_nobody() {
+        // specification/WORLD.md, Sky and clouds: players and creatures pass
+        // through clouds; game-mechanics/BLOCKS.md, Blocks: properties.
+        assert_eq!(collision_of(CLOUD.id), Collision::Passable);
     }
 
     #[test]

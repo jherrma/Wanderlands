@@ -19,6 +19,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - bedrock
 - water
 - sun, moon, day, night (plain words; the sky and the day and night cycle)
+- sky, cloud, clouds (plain words; the sky's colour and its layer of clouds; the cloud block the clouds are made of; origin: reference)
 - coal ore
 - copper ore
 - iron ore

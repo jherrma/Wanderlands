@@ -22,6 +22,7 @@ use crate::inventory::drops::{ItemWorld, LyingItem};
 use crate::items::stack::ItemStack;
 use crate::player::ground::{BlockEditor, Collision, Ground};
 use crate::player::pointing::Sight;
+use crate::render::clouds::CloudWorld;
 use crate::render::flat_world::{Cell, DrawnWorld, face_of};
 use crate::worldgen::WorldSeed;
 
@@ -214,6 +215,13 @@ impl FluidWorld for MadeWorld {
 
     fn drop_item(&mut self, pos: IVec3, item: &str, count: u32) {
         MadeWorld::drop_item(self, pos, item, count);
+    }
+}
+
+/// The clouds over the made world take their shapes from its seed.
+impl CloudWorld for MadeWorld {
+    fn seed(&self) -> WorldSeed {
+        MadeWorld::seed(self)
     }
 }
 

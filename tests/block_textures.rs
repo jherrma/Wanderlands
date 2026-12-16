@@ -10,6 +10,7 @@ use wanderlands::assets::lookup::{AssetLookup, AssetSource};
 use wanderlands::blocks::breaking::face_texture;
 use wanderlands::blocks::def::{BLOCKS, Face};
 use wanderlands::blocks::kinds::bedrock::BEDROCK;
+use wanderlands::blocks::kinds::cloud::CLOUD;
 use wanderlands::blocks::kinds::furnace::Furnace;
 use wanderlands::blocks::kinds::leaves::Leaves;
 use wanderlands::blocks::kinds::plants::Plant;
@@ -60,6 +61,27 @@ fn every_bedrock_face_has_a_16_by_16_texture() {
         let name = face_texture(BEDROCK.id, face).unwrap_or_default();
         assert_16_by_16(&name);
     }
+}
+
+#[test]
+fn every_cloud_face_has_a_16_by_16_texture() {
+    for face in [Face::Top, Face::Bottom, Face::Side] {
+        let name = face_texture(CLOUD.id, face).unwrap_or_default();
+        assert_16_by_16(&name);
+    }
+}
+
+#[test]
+fn the_cloud_is_plain_white() {
+    // specification/BLOCKS.md, Sky: a plain white block.
+    let lookup = AssetLookup::new(Vec::new());
+    let image = lookup.texture(CLOUD.texture);
+    let pixels = image.data.unwrap_or_default();
+    assert!(!pixels.is_empty(), "the cloud texture has pixels");
+    assert!(
+        pixels.iter().all(|&channel| channel == u8::MAX),
+        "every pixel of the cloud is opaque white"
+    );
 }
 
 #[test]
