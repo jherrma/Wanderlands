@@ -242,11 +242,17 @@ mod tests {
     }
 
     /// The colour of the camera's fog and how far away it is whole.
+    #[expect(
+        clippy::panic,
+        reason = "a test fails by panicking; rule 28 covers non-test code"
+    )]
     fn fog(app: &mut App) -> (Color, f32) {
         let mut fogs = app
             .world_mut()
             .query_filtered::<&DistanceFog, With<EdgeFog>>();
-        let fog = fogs.iter(app.world()).next().expect("a camera of play");
+        let Some(fog) = fogs.iter(app.world()).next() else {
+            panic!("a camera of play");
+        };
         let end = match fog.falloff {
             FogFalloff::Linear { end, .. } => end,
             _ => f32::NAN,
@@ -320,7 +326,10 @@ mod tests {
             run_ticks(&mut app, 50);
             app.update();
             let end = fog(&mut app).1;
-            assert!(end > last, "the fog clears with every tick: {last} then {end}");
+            assert!(
+                end > last,
+                "the fog clears with every tick: {last} then {end}"
+            );
             last = end;
         }
         assert!(
@@ -378,13 +387,19 @@ mod tests {
     #[test]
     fn the_eye_is_under_water_below_the_surface_only() {
         assert!(eye_in_water(&Pool, UNDER));
-        assert!(eye_in_water(&Pool, Vec3::new(MIDDLE, SURFACE - 0.01, MIDDLE)));
+        assert!(eye_in_water(
+            &Pool,
+            Vec3::new(MIDDLE, SURFACE - 0.01, MIDDLE)
+        ));
         assert!(
             !eye_in_water(&Pool, Vec3::new(MIDDLE, SURFACE + 0.01, MIDDLE)),
             "just above the surface"
         );
         assert!(!eye_in_water(&Pool, ABOVE), "standing at the surface");
-        assert!(!eye_in_water(&Pool, Vec3::new(-0.5, 2.5, MIDDLE)), "beside the pool");
+        assert!(
+            !eye_in_water(&Pool, Vec3::new(-0.5, 2.5, MIDDLE)),
+            "beside the pool"
+        );
         assert!(!eye_in_water(&Pool, Vec3::NAN), "no place");
     }
 }

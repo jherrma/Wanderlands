@@ -23,11 +23,11 @@ use crate::blocks::kinds::leaves;
 use crate::fire::FIRE_ID;
 use crate::settings::Settings;
 
-use super::underwater::WaterLayer;
 use super::shading::{
     OPEN_CORNER, Shading, corner_brightness, corner_level, face_brightness, grass_tint, grass_turn,
     quad_order, turned_uvs,
 };
+use super::underwater::WaterLayer;
 
 /// What drawing needs of a flat world: which blocks are solid, the square
 /// and the height that hold them, and the kind of each block. The render
@@ -910,8 +910,7 @@ pub fn eye_in_water(shown: &impl DrawnWorld, eye: Vec3) -> bool {
         return false;
     }
     let pos = eye.floor().as_ivec3();
-    water_height_of(|at| shown.cell(at), pos)
-        .is_some_and(|height| eye.y - pos.y as f32 <= height)
+    water_height_of(|at| shown.cell(at), pos).is_some_and(|height| eye.y - pos.y as f32 <= height)
 }
 
 /// [`water_height`], with each block read by `cell`.
