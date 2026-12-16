@@ -360,10 +360,13 @@ pub fn write_terrain_tuned(
     }
 }
 
-/// Where a new world's player first stands: the middle column of the chunk
-/// nearest the origin whose middle is dry land, searched ring by ring out to
-/// [`SPAWN_SEARCH_CHUNKS`] chunks; the origin when none is found. Default
-/// chosen: the spec does not say where a new world's player starts.
+/// Where a new world's player first stands (`specification/PLAYER.md`, Spawn
+/// point): the middle column of the chunk nearest the origin whose middle is
+/// dry grass land in the plains, searched ring by ring out to
+/// [`SPAWN_SEARCH_CHUNKS`] chunks. Only where the player starts is chosen;
+/// the biomes of the world stay as the noise values give them. Should no
+/// such chunk lie within the search, the nearest chunk whose middle is dry
+/// land of any biome is taken, and the origin when there is none either.
 pub fn spawn_column(seed: WorldSeed) -> (IVec2, Column) {
     spawn_column_tuned(seed, Tuning::default())
 }
@@ -373,17 +376,26 @@ pub fn spawn_column(seed: WorldSeed) -> (IVec2, Column) {
 pub fn spawn_column_tuned(seed: WorldSeed, tuning: Tuning) -> (IVec2, Column) {
     let terrain = Terrain::tuned(seed, tuning);
     let middle = |chunk: IVec2| chunk * 16 + IVec2::splat(8);
+    let mut first_dry = None;
     for ring in 0..=SPAWN_SEARCH_CHUNKS {
         for chunk in ring_of(ring) {
             let column = middle(chunk);
             let land = terrain.column(column);
-            if land.is_dry() {
+            if !land.is_dry() {
+                continue;
+            }
+            if land.biome == Biome::Plains
+                && terrain.surface_blocks(column, land).0 == GRASS_BLOCK_ID
+            {
                 return (column, land);
             }
+            first_dry.get_or_insert((column, land));
         }
     }
-    let column = middle(IVec2::ZERO);
-    (column, terrain.column(column))
+    first_dry.unwrap_or_else(|| {
+        let column = middle(IVec2::ZERO);
+        (column, terrain.column(column))
+    })
 }
 
 /// How many chunks out from the origin the start of a new world is searched.
@@ -626,6 +638,36 @@ mod tests {
                 Terrain::new(WorldSeed::chosen(seed)).column(column),
                 land,
                 "seed {seed}: the start is that column's land"
+            );
+        }
+    }
+
+    // specification/PLAYER.md, Spawn point: a new world places the player
+    // on dry grass land in the plains. The last seed started on a beach of
+    // another biome before (seen in a real window).
+    #[test]
+    fn a_new_world_starts_on_dry_grass_in_the_plains() {
+        for seed in [
+            0,
+            1,
+            2,
+            3,
+            7,
+            42,
+            1234,
+            15_801_663_922_195_724_746,
+            u64::MAX,
+        ] {
+            let world = WorldSeed::chosen(seed);
+            let (column, land) = spawn_column(world);
+            assert_eq!(land.biome, Biome::Plains, "seed {seed}: {column} {land:?}");
+            assert!(land.is_dry(), "seed {seed}: {column} {land:?}");
+            let terrain = Terrain::new(world);
+            assert_eq!(terrain.column(column), land, "seed {seed}");
+            assert_eq!(
+                terrain.surface_blocks(column, land).0,
+                GRASS_BLOCK_ID,
+                "seed {seed}: the start is on grass"
             );
         }
     }
