@@ -708,4 +708,138 @@ mod tests {
         assert!(left.is_empty(), "unconnected leaves left: {left:?}");
         assert_eq!(leaves_left(&loaded, &still), still, "connected leaves stay");
     }
+
+    /// A tree of `tree` type put into `world` high above every block near
+    /// the place the player starts, so no other tree touches it: a trunk
+    /// and a block of leaves around its upper part, every leaves block
+    /// within the connection distance of the trunk. Returns its logs and
+    /// leaves.
+    fn tree_in_the_air(
+        world: &mut MadeWorld,
+        tree: crate::blocks::tree_type::TreeType,
+    ) -> (Vec<IVec3>, Vec<IVec3>) {
+        use crate::blocks::state::{BlockStates, TREE_TYPE};
+        let states = BlockStates::new()
+            .with(TREE_TYPE, tree.state_value())
+            .unwrap_or_default();
+        let start = world.start_feet().floor().as_ivec3();
+        let highest = (-4..=4)
+            .flat_map(|dx| (-4..=4).map(move |dz| IVec3::new(dx, 0, dz)))
+            .map(|d| world.on_top((start + d).as_vec3()).y as i32)
+            .max()
+            .unwrap_or(start.y);
+        let foot = IVec3::new(start.x, highest + 8, start.z);
+        let logs: Vec<IVec3> = (0..6).map(|y| foot + IVec3::Y * y).collect();
+        let mut crown = Vec::new();
+        for y in 2..7 {
+            for x in -3..=3 {
+                for z in -3..=3 {
+                    let pos = foot + IVec3::new(x, y, z);
+                    if !logs.contains(&pos) {
+                        crown.push(pos);
+                    }
+                }
+            }
+        }
+        for &log in &logs {
+            assert_eq!(
+                world.set_block_with_states(log, WoodKind::Log.id(), &states),
+                Ok(())
+            );
+        }
+        for &leaf in &crown {
+            assert_eq!(
+                world.set_block_with_states(leaf, leaves::ID, &states),
+                Ok(())
+            );
+        }
+        (logs, crown)
+    }
+
+    /// A test app in game in `world`, where leaves decay and items lie and
+    /// fall at one game tick per update, as in the running game.
+    fn app_decaying_with_items_in(world: MadeWorld) -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(TICK))
+            .insert_resource(Time::<Fixed>::from_hz(TICKS_PER_SECOND))
+            .init_state::<AppState>()
+            .add_sub_state::<crate::app_state::InGameOverlay>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .insert_resource(crate::inventory::pointer::HeldStack(None))
+            .insert_resource(world)
+            .add_plugins((
+                LeafDecayPlugin::<MadeWorld>::default(),
+                DroppedItemsPlugin::<MadeWorld>::default(),
+            ));
+        app.update();
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::InGame);
+        app.update();
+        app
+    }
+
+    // Issue #559: the player breaks every log of a tree; its leaves decay
+    // and leave the drops of decayed leaves lying on what lies below the
+    // crown (game-mechanics/MISC.md, Drops of decayed leaves: a sapling of
+    // their own tree type with a chance of 1 in 20, and 1 or 2 sticks with
+    // a chance of 1 in 50).
+    #[test]
+    fn a_decayed_crown_leaves_its_drops_lying_on_the_ground_below() {
+        use crate::blocks::kinds::sapling::SAPLING_ID;
+        use crate::blocks::state::{BlockStates, TREE_TYPE};
+        use crate::blocks::tree_type::TreeType;
+        use crate::crafting::recipes::STICK_ID;
+
+        let mut world = MadeWorld::new_world(WorldSeed::chosen(559));
+        let tree = TreeType::Beech;
+        let (logs, crown) = tree_in_the_air(&mut world, tree);
+        for &log in &logs {
+            assert!(BlockEditor::remove_block(&mut world, log), "log at {log}");
+        }
+        let mut app = app_decaying_with_items_in(world);
+        let holds_leaves = |app: &App| {
+            let world = app.world().resource::<MadeWorld>();
+            crown.iter().any(|&p| world.block_id(p) == Some(leaves::ID))
+        };
+        // 3 in 4096 at each tick: one leaves block outlives 30 000 ticks
+        // with a chance of about e^-22 (game-mechanics/MISC.md, Decay).
+        let mut ticks = 0;
+        while ticks < 30_000 && holds_leaves(&app) {
+            for _ in 0..100 {
+                app.update();
+            }
+            ticks += 100;
+        }
+        assert!(!holds_leaves(&app), "the whole crown decayed");
+        // Time for the last drops to fall to the ground.
+        for _ in 0..200 {
+            app.update();
+        }
+        let world = app.world().resource::<MadeWorld>();
+        // Each leaves block drops something with a chance of more than 1
+        // in 20, so a crown of this size leaves none with a chance below
+        // one in a million.
+        assert!(
+            !world.items().is_empty(),
+            "the {} decayed leaves left no drop",
+            crown.len()
+        );
+        let sapling_states = BlockStates::new()
+            .with(TREE_TYPE, tree.state_value())
+            .unwrap_or_default();
+        for item in world.items() {
+            let stack = &item.stack;
+            let sapling =
+                stack.id == SAPLING_ID && stack.count == 1 && stack.states == sapling_states;
+            let sticks = stack.id == STICK_ID && (1..=2).contains(&stack.count);
+            assert!(sapling || sticks, "a drop of decayed leaves: {stack:?}");
+            let ground = world.on_top(item.position);
+            assert_eq!(
+                item.position, ground,
+                "{stack:?} lies on the highest block of its column, not in the air"
+            );
+        }
+    }
 }
