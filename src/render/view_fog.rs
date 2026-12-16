@@ -15,6 +15,7 @@ use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 
 use super::flat_world::{CHUNK_SIDE, DrawnChunks, DrawnWorld};
+use super::underwater::{Immersion, WATER_FOG, water_fog_end};
 
 /// Where the fog begins, as a share of the distance to the edge
 /// (`game-mechanics/WORLD.md`, Distance fog: 3/5).
@@ -30,15 +31,21 @@ const NEAREST_END: f32 = 1.0;
 /// be drawn, the edge is taken to lie just beyond them.
 const RINGS_LOOKED_AT: i32 = 32;
 
-/// The camera of play, whose fog follows the edge of the drawn land.
+/// The camera of play, whose fog follows the edge of the drawn land, in the
+/// colour of the sky `sky`, and closes in under water
+/// ([`super::underwater`]).
 #[derive(Component, Debug, Clone, Copy, Default)]
-pub struct EdgeFog;
+#[require(Immersion)]
+pub struct EdgeFog {
+    /// The colour of the sky, which the fog takes above water.
+    pub sky: Color,
+}
 
 /// The fog of the camera of play, in the colour of the sky `sky`. Until the
 /// first frame finds the edge it hides everything, as nothing is drawn yet.
 pub fn edge_fog(sky: Color) -> (EdgeFog, DistanceFog) {
     (
-        EdgeFog,
+        EdgeFog { sky },
         DistanceFog {
             color: sky,
             falloff: falloff(0.0),
@@ -134,15 +141,30 @@ fn ring_around(centre: IVec2, ring: i32) -> impl Iterator<Item = IVec2> {
         .map(move |offset| centre.saturating_add(offset))
 }
 
+/// The fog under water after `ticks` game ticks under it, with the edge of
+/// the drawn land `edge` blocks away: in the colour of water, thickening
+/// from the eye on and whole where [`water_fog_end`] says, or at the edge
+/// if that is nearer, so the edge stays hidden.
+fn water_falloff(ticks: u32, edge: f32) -> FogFalloff {
+    FogFalloff::Linear {
+        start: 0.0,
+        end: water_fog_end(ticks).min(edge.max(NEAREST_END)),
+    }
+}
+
 /// Sets the fog of the camera of play by the edge of the drawn chunks of
-/// the world `W`. The flat world plugin adds it after its drawing.
+/// the world `W`, and by whether its eye is under water. The flat world
+/// plugin adds it after its drawing.
 pub(super) fn follow_the_edge<W: DrawnWorld>(
     drawn: Res<DrawnChunks<W>>,
-    mut cameras: Query<(&Transform, &mut DistanceFog), With<EdgeFog>>,
+    mut cameras: Query<(&Transform, &EdgeFog, &Immersion, &mut DistanceFog)>,
 ) {
-    for (transform, mut fog) in &mut cameras {
+    for (transform, edge_fog, immersion, mut fog) in &mut cameras {
         let edge = distance_to_edge(transform.translation.xz(), |chunk| drawn.holds(chunk));
-        let wanted = falloff(edge);
+        let (colour, wanted) = match immersion.ticks_under() {
+            Some(ticks) => (WATER_FOG, water_falloff(ticks, edge)),
+            None => (edge_fog.sky, falloff(edge)),
+        };
         let same = matches!(
             (&fog.falloff, &wanted),
             (FogFalloff::Linear { start: a, end: b }, FogFalloff::Linear { start: c, end: d })
@@ -150,6 +172,9 @@ pub(super) fn follow_the_edge<W: DrawnWorld>(
         );
         if !same {
             fog.falloff = wanted;
+        }
+        if fog.color != colour {
+            fog.color = colour;
         }
     }
 }

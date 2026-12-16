@@ -22,6 +22,17 @@ What water does to other blocks (`specification/FLUIDS.md`, How water spreads):
 - A passable block that is not solid (a torch, a sapling, grass, high grass, a flower and the like) is swept away by flowing water and drops as an item; the drop is the same as when the player breaks it by hand. Status: operator.
 - When a glass pane that holds water is broken, the water stays in its place as still water. Status: operator.
 
+## View under water
+
+`specification/FLUIDS.md` (The player and water). Times are in seconds and in ticks; one tick lasts 0.05 second ([Breaking times](BREAKING-TIMES.md)). Distances are in blocks from the eyes; the view fades evenly from the eyes to where it is whole.
+
+- The view changes when the eyes are under the water's surface; the feet do not count. Status: reference.
+- Colour of the view under water: dark blue, sRGB #050533, in every biome for now. Status: reference for the colour; open for colours by biome.
+- Right after the eyes go under, the view is whole at 6 blocks. Status: open, starting value.
+- Clear view under water: whole at 48 blocks, or at the edge of the shown land if that is nearer ([World: distance fog](WORLD.md)). Status: open, starting value.
+- The view clears with time while the eyes stay under: 60 % of the way from thick to clear after 5 seconds (100 ticks), wholly clear after 30 seconds (600 ticks), and evenly between. Each new dive starts thick again. Status: reference for the times; the even steps between them: open.
+- No dimming with depth: how deep the eyes are does not change the view. Status: reference.
+
 ## Lava
 
 `specification/FLUIDS.md` (Lava), `specification/FIRE.md`. Health is counted in points; the player has 20 ([Player: health and healing](PLAYER.md)). Not powers of two, because they follow the reference game one to one.

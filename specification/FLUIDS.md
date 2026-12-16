@@ -52,7 +52,11 @@ This file states which fluids the MVP has, how they spread and stop, how the pla
 - Flowing water pushes the player, and items lying in it, in the direction it flows.
 - At the edge of water, the player can climb out onto a block one step above the water by swimming against it, in the same way as climbing a one-block step on land.
 - A fall that ends in water deep enough hurts the player less than a fall onto solid ground, or not at all. How deep the water must be is data in `game-mechanics/PLAYER.md`.
-- Under water the player's view is tinted and does not reach as far as in the open.
+- Under water the player's view is tinted and does not reach as far as in the open. What counts is the player's eyes, not their feet: the view changes when the eyes go under the surface and goes back to the open view as soon as they come out.
+- With the eyes under water, the player sees the water around them from inside: the surface is seen from below, and no surfaces show inside the water around them. Seen from above, deep water still looks darker than shallow water.
+- The view under water is tinted a dark blue and fades into that colour with distance. Right after the eyes go under, it reaches only a few blocks. While the eyes stay under, it clears with time, not with depth, until it reaches its full distance under water. Every new dive starts thick again. The time passes with the game: while the game is paused it holds. The numbers and the colour are data in `game-mechanics/FLUIDS.md` (View under water).
+- The colour may differ by biome later; until then every biome has the same.
+- The sky's sun, moon, stars and clouds, when the game draws them, are not hidden by the view under water.
 
 ## Air under water
 
