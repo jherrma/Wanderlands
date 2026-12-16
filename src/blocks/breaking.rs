@@ -134,6 +134,10 @@ pub fn is_placeable(id: &str) -> bool {
     if id == FURNACE_ID {
         return furnace::properties().placeable;
     }
+    if let Some(kind) = WoodKind::from_id(id) {
+        // Logs and planks of every tree type are placed alike.
+        return WoodBlock::all().any(|wood| wood.kind == kind && wood.is_placeable());
+    }
     id == BEDROCK.id && BEDROCK.placeable
 }
 
@@ -403,6 +407,9 @@ mod tests {
         assert!(is_placeable(STONE_ID), "stone is placeable");
         assert!(is_placeable(DIRT), "dirt is placeable");
         assert!(!is_placeable(BEDROCK.id), "bedrock is not placeable");
+        for wood in WoodKind::ALL {
+            assert!(is_placeable(wood.id()), "{wood:?} is placeable");
+        }
         assert!(
             !is_placeable("wanderlands:coal_ore"),
             "an ore's flag is open, so it is not placed"

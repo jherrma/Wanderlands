@@ -10,7 +10,7 @@ use bevy::prelude::*;
 use crate::blocks::breaking::WATER_ID;
 use crate::blocks::kinds::air::AIR_ID;
 use crate::blocks::kinds::leaves::{self, Leaves};
-use crate::blocks::kinds::wood::{Log, LogAxis, WoodKind};
+use crate::blocks::kinds::wood::{Log, LogAxis, WoodBlock, WoodKind};
 use crate::blocks::leaf_decay::LeafWorld;
 use crate::blocks::state::{BlockStates, NO_STATES};
 use crate::blocks::state::{ORIENTATION, TREE_TYPE};
@@ -51,10 +51,15 @@ impl MadeWorld {
     /// (`specification/FLUIDS.md`, The player and water). Returns whether it
     /// was put there.
     fn put_into_space(&mut self, pos: IVec3, id: &str) -> bool {
+        self.put_into_space_with_states(pos, id, &BlockStates::new())
+    }
+
+    /// [`MadeWorld::put_into_space`] with the states `states`.
+    fn put_into_space_with_states(&mut self, pos: IVec3, id: &str, states: &BlockStates) -> bool {
         if !self.holds(pos) || (self.block_id(pos).is_some() && !self.is_water(pos)) {
             return false;
         }
-        self.set_block(pos, id).is_ok()
+        self.set_block_with_states(pos, id, states).is_ok()
     }
 
     /// The feet of something standing on the highest block of the column of
@@ -103,6 +108,10 @@ impl BlockEditor for MadeWorld {
 
     fn put_block(&mut self, pos: IVec3, id: &str) -> bool {
         self.put_into_space(pos, id)
+    }
+
+    fn put_block_with_states(&mut self, pos: IVec3, id: &str, states: &BlockStates) -> bool {
+        self.put_into_space_with_states(pos, id, states)
     }
 
     fn block_states(&self, pos: IVec3) -> BlockStates {
@@ -267,8 +276,8 @@ impl DrawnWorld for MadeWorld {
         self.block_id(pos).is_some_and(seen_through)
     }
 
-    /// Logs and leaves show the texture of their tree type, a state of the
-    /// block; a log shows its rings at its ends and its bark along it.
+    /// Logs, planks and leaves show the texture of their tree type, a state
+    /// of the block; a log shows its rings at its ends and its bark along it.
     fn face_look(&self, pos: IVec3, normal: IVec3) -> (Option<String>, Option<IVec3>) {
         let id = self.block_id(pos);
         let states = self.block_states(pos);
@@ -282,13 +291,20 @@ impl DrawnWorld for MadeWorld {
                 let log = Log { tree, axis };
                 (Some(log.face_texture(normal).to_owned()), log.grain(normal))
             }
+            (Some(id), Some(tree)) if id == WoodKind::Planks.id() => {
+                let planks = WoodBlock {
+                    kind: WoodKind::Planks,
+                    tree,
+                };
+                (Some(planks.texture().to_owned()), None)
+            }
             (Some(leaves::ID), Some(tree)) => (Some(Leaves { tree }.texture().to_owned()), None),
             _ => (self.texture(pos, face_of(normal)), None),
         }
     }
 
     fn look_follows_states(&self, id: &str) -> bool {
-        id == WoodKind::Log.id() || id == leaves::ID
+        id == WoodKind::Log.id() || id == WoodKind::Planks.id() || id == leaves::ID
     }
 
     /// Nearest to a player first, so the land around the player is drawn
@@ -476,6 +492,55 @@ mod tests {
             assert!(DrawnWorld::see_through(&world, leaf), "{tree:?} leaves");
             assert!(world.look_follows_states(leaves::ID));
         }
+    }
+
+    #[test]
+    fn placed_planks_show_the_texture_of_their_tree_type() {
+        // specification/ITEMS.md: planks of each tree type look different;
+        // a placed planks block keeps its item's tree type.
+        use crate::blocks::state::BlockStates;
+
+        let mut world = world();
+        let at = world.start_feet().floor().as_ivec3() + IVec3::new(0, 4, 0);
+        for (i, tree) in TreeType::ALL.into_iter().enumerate() {
+            let place = at + IVec3::new(i as i32, 0, 0);
+            let Ok(states) = BlockStates::new().with(TREE_TYPE, tree.state_value()) else {
+                return;
+            };
+            assert!(
+                world
+                    .set_block_with_states(place, WoodKind::Planks.id(), &states)
+                    .is_ok()
+            );
+            let planks = WoodBlock {
+                kind: WoodKind::Planks,
+                tree,
+            };
+            for normal in [IVec3::Y, IVec3::X, IVec3::NEG_Y] {
+                let (look, _) = DrawnWorld::face_look(&world, place, normal);
+                assert_eq!(look.as_deref(), Some(planks.texture()), "{tree:?} {normal}");
+            }
+        }
+        assert!(world.look_follows_states(WoodKind::Planks.id()));
+    }
+
+    #[test]
+    fn a_block_placed_with_states_keeps_them() {
+        use crate::blocks::state::BlockStates;
+
+        let mut world = world();
+        // The place of the player's head at the start is air.
+        let air = world.start_feet().floor().as_ivec3() + IVec3::Y;
+        let Ok(states) = BlockStates::new().with(TREE_TYPE, "birch") else {
+            return;
+        };
+        assert!(BlockEditor::put_block_with_states(
+            &mut world,
+            air,
+            WoodKind::Planks.id(),
+            &states
+        ));
+        assert_eq!(BlockEditor::block_states(&world, air), states);
     }
 
     #[test]

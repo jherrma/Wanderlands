@@ -3,11 +3,13 @@
 //! player or a creature stands (`specification/PLAYER.md`, Breaking and
 //! placing blocks; `specification/BLOCKS.md`, Placeable).
 //!
-//! The block placed is the block in hand. There is no inventory yet, so the
-//! block in hand is a placeholder ([`PLACEHOLDER_BLOCK`]), and placing works
-//! only in creative mode, where it uses up no item
-//! (`specification/GAME-MODES.md`). In survival mode placing uses up one item
-//! of the block, so it waits for the inventory.
+//! The block placed is the block in hand: the item in the selected hotbar
+//! slot (`specification/ITEMS.md`), in that item's states, so planks keep
+//! their tree type; a placed log takes its orientation from where it is
+//! placed (`specification/BLOCKS.md`, Log orientation). An empty hand or an
+//! item that is not a placeable block places nothing. In survival mode
+//! placing uses up one item of the block; in creative mode it uses up none
+//! (`specification/GAME-MODES.md`).
 //!
 //! A right click on a usable block uses it instead, in every game mode, and
 //! places nothing, whatever is in hand (`specification/CONTROLS.md`). Of the
@@ -17,17 +19,15 @@ use bevy::prelude::*;
 
 use crate::app_state::InGameOverlay;
 use crate::blocks::breaking;
-use crate::blocks::kinds::stone::STONE_ID;
+use crate::blocks::kinds::wood::{LogAxis, WoodKind};
 use crate::blocks::kinds::workbench;
+use crate::blocks::state::{BlockStates, ORIENTATION};
 use crate::creatures::body::{CreatureBody, CreatureBox};
+use crate::inventory::Inventory;
 use crate::modes::GameMode;
 use crate::player::ground::BlockEditor;
 use crate::player::movement::{Body, WIDTH};
 use crate::player::pointing::{Pointed, PointedAt, entered_face, eye_and_view};
-
-/// The block in hand. Placeholder until the inventory exists: stone, a
-/// placeable block (`game-mechanics/BLOCKS.md`, Blocks: properties).
-pub const PLACEHOLDER_BLOCK: &str = STONE_ID;
 
 /// The box the player's body fills.
 fn body_box(body: &Body) -> CreatureBox {
@@ -62,8 +62,29 @@ pub fn place_target(
     free.then_some(target)
 }
 
+/// The states a block placed at `target` by the player with `body` takes
+/// from its item's states `item`: a log also takes its orientation from
+/// where it is placed. `None` if the states cannot be made.
+pub fn placed_states(
+    id: &str,
+    item: &BlockStates,
+    body: &Body,
+    target: IVec3,
+) -> Option<BlockStates> {
+    if WoodKind::from_id(id) != Some(WoodKind::Log) {
+        return Some(item.clone());
+    }
+    let feet = body.feet.floor().as_ivec3();
+    let axis = LogAxis::placed(feet, target);
+    item.clone().with(ORIENTATION, axis.state_value()).ok()
+}
+
 /// When the right mouse button is pressed, uses the pointed block if it is
 /// usable, and otherwise places the block in hand, in the world `G`.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a system takes each resource it reads as its own argument"
+)]
 pub(super) fn place_pointed<G: BlockEditor>(
     mouse: Res<ButtonInput<MouseButton>>,
     pointed: Res<PointedAt>,
@@ -71,6 +92,7 @@ pub(super) fn place_pointed<G: BlockEditor>(
     players: Query<&Body>,
     creatures: Query<&CreatureBody>,
     overlay: Option<ResMut<NextState<InGameOverlay>>>,
+    inventory: Option<ResMut<Inventory>>,
     mut world: ResMut<G>,
 ) {
     if !mouse.just_pressed(MouseButton::Right) {
@@ -89,15 +111,25 @@ pub(super) fn place_pointed<G: BlockEditor>(
         }
         return;
     }
-    // Survival placing uses up an item, and there are no items yet.
-    if mode.map_or_else(GameMode::default, |mode| *mode) != GameMode::Creative {
+    let Some(mut inventory) = inventory else {
+        return;
+    };
+    let Some(held) = inventory.hotbar()[inventory.selected()].clone() else {
+        return;
+    };
+    if !breaking::is_placeable(&held.id) {
         return;
     }
-    if !breaking::is_placeable(PLACEHOLDER_BLOCK) {
+    let Some(target) = place_target(body, block, creatures.iter().map(|c| c.creature_box())) else {
         return;
-    }
-    if let Some(target) = place_target(body, block, creatures.iter().map(|c| c.creature_box())) {
-        world.put_block(target, PLACEHOLDER_BLOCK);
+    };
+    let Some(states) = placed_states(&held.id, &held.states, body, target) else {
+        return;
+    };
+    if world.put_block_with_states(target, &held.id, &states)
+        && mode.map_or_else(GameMode::default, |mode| *mode) != GameMode::Creative
+    {
+        inventory.take_selected(false);
     }
 }
 
@@ -107,11 +139,6 @@ mod tests {
     use super::*;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
-
-    #[test]
-    fn the_placeholder_block_is_placeable() {
-        assert!(breaking::is_placeable(PLACEHOLDER_BLOCK));
-    }
 
     /// A player standing on top of the block below their feet, looking
     /// straight down at it.
