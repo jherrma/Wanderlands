@@ -2,8 +2,9 @@
 //! file at the top level of the data folder (`game-mechanics/SAVING.md`,
 //! Save locations).
 //!
-//! The settings hold vertical sync (issue #497) and the two distances, the
-//! view distance and the simulation distance. The file is
+//! The settings hold vertical sync (issue #497), the two distances, the
+//! view distance and the simulation distance, and corner shading
+//! (issue #566). The file is
 //! read once at start; a missing file is a new player and gives the
 //! defaults, and a file that cannot be read or understood is reported in
 //! the log and also gives the defaults, never a crash (rule 28). The
@@ -69,6 +70,10 @@ pub struct Settings {
     /// the view distance. That limit is the operator's decision; no spec
     /// states it yet.
     pub simulation_distance: u32,
+    /// Whether the corners of block faces are shaded darker where blocks
+    /// crowd around them (`specification/MENUS.md`, Settings;
+    /// `game-mechanics/LIGHT.md`, Face shading). On at the start.
+    pub corner_shading: bool,
 }
 
 impl Default for Settings {
@@ -78,6 +83,7 @@ impl Default for Settings {
             vsync: true,
             view_distance: STARTING_DISTANCE,
             simulation_distance: STARTING_DISTANCE,
+            corner_shading: true,
         }
     }
 }
@@ -444,6 +450,39 @@ mod file_tests {
             assert!(write_settings(&file, &settings).is_ok());
             assert_eq!(read_settings(&file).ok(), Some(settings));
         }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn corner_shading_is_on_for_a_new_player() {
+        // specification/MENUS.md, Settings: corner shading starts on.
+        assert!(Settings::default().corner_shading);
+    }
+
+    #[test]
+    fn corner_shading_reads_back_as_it_was_written() {
+        let root = scratch("round-trip-corner-shading");
+        let file = settings_file(&root);
+        for corner_shading in [false, true] {
+            let settings = Settings {
+                corner_shading,
+                ..default()
+            };
+            assert!(write_settings(&file, &settings).is_ok());
+            assert_eq!(read_settings(&file).ok(), Some(settings));
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_file_of_before_corner_shading_starts_it_on() {
+        let root = scratch("before-corner-shading");
+        let file = settings_file(&root);
+        let old = b"{\"version\": 1, \"vsync\": false, \"view_distance\": 49, \"simulation_distance\": 25}";
+        assert!(std::fs::write(&file, old).is_ok());
+        let settings = load_settings(&file);
+        assert!(settings.corner_shading);
+        assert!(!settings.vsync, "the settings the file holds are kept");
         let _ = std::fs::remove_dir_all(root);
     }
 

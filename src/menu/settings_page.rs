@@ -1,8 +1,8 @@
 //! The settings page (`specification/MENUS.md`, Settings), a submenu that
 //! **Settings** opens from the main menu's column and from the in-game
-//! menu. It offers vertical sync, on or off (issue #497), and two sliders:
-//! the view distance and the simulation distance, in chunks. The other
-//! settings come with issue #33.
+//! menu. It offers vertical sync, on or off (issue #497), two sliders, the
+//! view distance and the simulation distance, in chunks, and corner
+//! shading, on or off (issue #566). The other settings come with issue #33.
 //!
 //! A change applies at once, without a restart, and is written to the
 //! settings file straight away, so the next start reads it again.
@@ -42,9 +42,56 @@ pub const SETTINGS_HINT: &str = "Changes apply at once and are saved.";
 pub const VIEW_DISTANCE_LABEL: &str = "View distance";
 pub const SIMULATION_DISTANCE_LABEL: &str = "Simulation distance";
 
+/// A setting that is on or off, shown as a row with a switch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Switch {
+    /// Vertical sync (issue #497).
+    Vsync,
+    /// Corner shading (issue #566). The name is recorded in
+    /// `FEATURE-NAMES.md`.
+    CornerShading,
+}
+
+impl Switch {
+    /// Whether the setting is on in `settings`.
+    pub fn of(self, settings: &Settings) -> bool {
+        match self {
+            Switch::Vsync => settings.vsync,
+            Switch::CornerShading => settings.corner_shading,
+        }
+    }
+
+    /// Turns the setting over in `settings`.
+    fn flip(self, settings: &mut Settings) {
+        match self {
+            Switch::Vsync => settings.vsync = !settings.vsync,
+            Switch::CornerShading => settings.corner_shading = !settings.corner_shading,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Switch::Vsync => "Vertical sync",
+            Switch::CornerShading => "Corner shading",
+        }
+    }
+
+    fn action(self) -> SettingsAction {
+        match self {
+            Switch::Vsync => SettingsAction::Vsync,
+            Switch::CornerShading => SettingsAction::CornerShading,
+        }
+    }
+}
+
+/// The label of the row of `switch` for the setting's value.
+pub fn switch_label(switch: Switch, on: bool) -> String {
+    format!("{}: {}", switch.name(), if on { "On" } else { "Off" })
+}
+
 /// The label of the vertical sync button for the setting's value.
 pub fn vsync_label(vsync: bool) -> String {
-    format!("Vertical sync: {}", if vsync { "On" } else { "Off" })
+    switch_label(Switch::Vsync, vsync)
 }
 
 /// The text beside a distance slider: the chunks and the square they form
@@ -126,6 +173,8 @@ pub enum SettingsAction {
     ViewDistance,
     /// The row of the simulation distance slider.
     SimulationDistance,
+    /// Turns corner shading on or off.
+    CornerShading,
     Back,
 }
 
@@ -135,16 +184,26 @@ impl SettingsAction {
         match self {
             SettingsAction::ViewDistance => Some(Distance::View),
             SettingsAction::SimulationDistance => Some(Distance::Simulation),
-            SettingsAction::Vsync | SettingsAction::Back => None,
+            SettingsAction::Vsync | SettingsAction::CornerShading | SettingsAction::Back => None,
+        }
+    }
+
+    /// The switch the row turns over, if it is a switch row.
+    fn switch(self) -> Option<Switch> {
+        match self {
+            SettingsAction::Vsync => Some(Switch::Vsync),
+            SettingsAction::CornerShading => Some(Switch::CornerShading),
+            _ => None,
         }
     }
 }
 
 /// The rows and buttons, in the order the selection moves through them.
-const SETTINGS_BUTTONS: [SettingsAction; 4] = [
+const SETTINGS_BUTTONS: [SettingsAction; 5] = [
     SettingsAction::Vsync,
     SettingsAction::ViewDistance,
     SettingsAction::SimulationDistance,
+    SettingsAction::CornerShading,
     SettingsAction::Back,
 ];
 
@@ -175,15 +234,15 @@ impl SettingsSelection {
 #[derive(Component)]
 pub struct SettingsPage;
 
-/// The text of the vertical sync button, which shows the setting's value.
+/// The text of a switch row, which shows the setting's value.
 #[derive(Component)]
-struct VsyncLabel;
+struct SwitchLabel(Switch);
 
-/// The switch of the vertical sync row, and its knob.
+/// The switch of a switch row, and its knob.
 #[derive(Component)]
-struct VsyncSwitch;
+struct SwitchTrack(Switch);
 #[derive(Component)]
-struct VsyncKnob;
+struct SwitchKnob(Switch);
 
 /// The slider of a distance.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -231,7 +290,7 @@ impl Plugin for SettingsPagePlugin {
                     select_hovered,
                     navigate_with_keys,
                     show_button_state,
-                    show_vsync,
+                    show_switches,
                     show_distances,
                 )
                     .chain()
@@ -261,9 +320,10 @@ fn spawn_page<S: States + Copy>(
                 submenu_screen(),
                 children![
                     submenu_header(SETTINGS_LABEL, SETTINGS_HINT),
-                    vsync_row(settings.vsync),
+                    switch_row(Switch::Vsync, &settings),
                     slider_row(Distance::View, &settings),
                     slider_row(Distance::Simulation, &settings),
+                    switch_row(Switch::CornerShading, &settings),
                     submenu_footer(menu_button(SettingsAction::Back, BACK_LABEL)),
                 ],
             ))
@@ -292,11 +352,12 @@ fn row_frame(action: SettingsAction, node: Node) -> impl Bundle {
     )
 }
 
-/// The vertical sync row: its label, which shows the value, and a switch.
-fn vsync_row(vsync: bool) -> impl Bundle {
+/// The row of a switch: its label, which shows the value, and a switch.
+fn switch_row(switch: Switch, settings: &Settings) -> impl Bundle {
+    let on = switch.of(settings);
     (
         row_frame(
-            SettingsAction::Vsync,
+            switch.action(),
             Node {
                 height: px(ROW_HEIGHT),
                 justify_content: JustifyContent::SpaceBetween,
@@ -306,25 +367,25 @@ fn vsync_row(vsync: bool) -> impl Bundle {
         ),
         children![
             (
-                VsyncLabel,
-                Text::new(vsync_label(vsync)),
+                SwitchLabel(switch),
+                Text::new(switch_label(switch, on)),
                 interface_text(2.0)
             ),
             (
-                VsyncSwitch,
+                SwitchTrack(switch),
                 Node {
                     width: px(SWITCH_WIDTH),
                     height: px(SWITCH_HEIGHT),
                     border_radius: corners(),
                     ..default()
                 },
-                BackgroundColor(switch_colour(vsync)),
+                BackgroundColor(switch_colour(on)),
                 children![(
-                    VsyncKnob,
+                    SwitchKnob(switch),
                     Node {
                         position_type: PositionType::Absolute,
                         top: px((SWITCH_HEIGHT - KNOB_SIZE) / 2.0),
-                        left: px(knob_left(vsync)),
+                        left: px(knob_left(on)),
                         width: px(KNOB_SIZE),
                         height: px(KNOB_SIZE),
                         border_radius: corners(),
@@ -624,27 +685,27 @@ fn show_button_state(
     }
 }
 
-/// The vertical sync row shows the setting's value, in its label and in
-/// its switch.
-fn show_vsync(
+/// Each switch row shows its setting's value, in its label and in its
+/// switch.
+fn show_switches(
     settings: Res<Settings>,
-    mut labels: Query<&mut Text, With<VsyncLabel>>,
-    mut switches: Query<&mut BackgroundColor, With<VsyncSwitch>>,
-    mut knobs: Query<&mut Node, With<VsyncKnob>>,
+    mut labels: Query<(&SwitchLabel, &mut Text)>,
+    mut switches: Query<(&SwitchTrack, &mut BackgroundColor)>,
+    mut knobs: Query<(&SwitchKnob, &mut Node)>,
 ) {
-    let wanted = vsync_label(settings.vsync);
-    for mut text in &mut labels {
+    for (label, mut text) in &mut labels {
+        let wanted = switch_label(label.0, label.0.of(&settings));
         if text.0 != wanted {
-            text.0.clone_from(&wanted);
+            text.0 = wanted;
         }
     }
-    for mut colour in &mut switches {
-        colour.set_if_neq(BackgroundColor(switch_colour(settings.vsync)));
+    for (track, mut colour) in &mut switches {
+        colour.set_if_neq(BackgroundColor(switch_colour(track.0.of(&settings))));
     }
-    let left = px(knob_left(settings.vsync));
-    for mut knob in &mut knobs {
-        if knob.left != left {
-            knob.left = left;
+    for (knob, mut node) in &mut knobs {
+        let left = px(knob_left(knob.0.of(&settings)));
+        if node.left != left {
+            node.left = left;
         }
     }
 }
@@ -754,11 +815,13 @@ fn on_settings_action(
         return;
     };
     selection.0 = *action;
+    if let Some(switch) = action.switch() {
+        switch.flip(&mut settings);
+        store_settings(data_folder.as_deref(), &settings);
+        return;
+    }
     match action {
-        SettingsAction::Vsync => {
-            settings.vsync = !settings.vsync;
-            store_settings(data_folder.as_deref(), &settings);
-        }
+        SettingsAction::Vsync | SettingsAction::CornerShading => {}
         // A slider row only takes the selection; its slider and the left
         // and right keys set the distance.
         SettingsAction::ViewDistance | SettingsAction::SimulationDistance => {}
@@ -882,6 +945,49 @@ mod tests {
         let now = vsync(&app);
         assert!(texts(&mut app).contains(&vsync_label(now)));
         assert!(!texts(&mut app).contains(&vsync_label(!now)));
+    }
+
+    fn corner_shading(app: &App) -> bool {
+        app.world().resource::<Settings>().corner_shading
+    }
+
+    #[test]
+    fn the_page_shows_corner_shading_on_for_a_new_player() {
+        // Issue #566: corner shading is a setting, on at the start.
+        let mut app = app_with_the_page_open(no_folder());
+        assert!(texts(&mut app).contains(&switch_label(Switch::CornerShading, true)));
+    }
+
+    #[test]
+    fn the_corner_shading_button_turns_it_off_and_on_and_shows_it() {
+        let mut app = app_with_the_page_open(no_folder());
+        let before = corner_shading(&app);
+        activate(&mut app, SettingsAction::CornerShading);
+        assert_eq!(corner_shading(&app), !before);
+        assert!(texts(&mut app).contains(&switch_label(Switch::CornerShading, !before)));
+        assert_eq!(
+            vsync(&app),
+            Settings::default().vsync,
+            "vsync is left alone"
+        );
+        activate(&mut app, SettingsAction::CornerShading);
+        assert_eq!(corner_shading(&app), before);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn corner_shading_is_written_to_the_settings_file_for_the_next_start() {
+        use crate::settings::{load_settings, settings_file};
+        let root = std::env::temp_dir().join(format!(
+            "wanderlands-settings-page-corners-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let mut app = app_with_the_page_open(DataFolder::open_folder(root.clone()));
+        activate(&mut app, SettingsAction::CornerShading);
+        let read = load_settings(&settings_file(&root));
+        assert!(!read.corner_shading);
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

@@ -6,6 +6,7 @@ pub mod dropped;
 pub mod example_view;
 pub mod falling;
 pub mod flat_world;
+pub mod shading;
 
 use bevy::prelude::*;
 

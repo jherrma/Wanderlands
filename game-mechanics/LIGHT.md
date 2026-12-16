@@ -1,6 +1,6 @@
 # Light
 
-Light levels, the blocks that give light, and sky light through the day. Part of `game-mechanics/`: the index is [README.md](README.md), the status words are in [CONVENTIONS.md](CONVENTIONS.md).
+Light levels, the blocks that give light, how bright block faces are drawn, and sky light through the day. Part of `game-mechanics/`: the index is [README.md](README.md), the status words are in [CONVENTIONS.md](CONVENTIONS.md).
 
 ## Light
 
@@ -22,6 +22,29 @@ The blocks that give light, and their light level. They are all the light source
 
 - Block light drops by 1 for each block of distance from its source, in every direction. The distance is counted along the three axes and added up (taxicab distance), not in a straight line. Status: reference.
 - Reach is the farthest taxicab distance at which a source still gives block light above 0: its light level minus 1. A torch gives light 14 in its own place, 13 one block away, and 1 at 13 blocks away; from 14 blocks away it gives none. Reach follows from the light level and the rule above, so it has the same status. Every other block gives light level 0 ([Blocks: properties](BLOCKS.md)).
+
+## Face shading
+
+`specification/WORLD.md` (Shading of blocks). How bright each face of a block is drawn in play. A brightness of 1 shows the face as its texture and light show it; lower values darken it. Not powers of two: they are fractions of the full brightness.
+
+| Face | Brightness | Status |
+|---|---|---|
+| Top | 1.0 | operator |
+| North and south (towards negative and positive z) | 0.8 | operator |
+| East and west (towards positive and negative x) | 0.6 | operator |
+| Bottom | 0.5 | operator |
+
+Corner shading darkens each corner of a face by the blocks around that corner in front of the face: the two blocks beside the corner and the one diagonally across it. Water, lava and fire do not count. The corner's brightness multiplies the face's brightness.
+
+| Blocks around the corner | Corner brightness | Status |
+|---|---|---|
+| None | 1.0 | open |
+| One | 0.8 | open |
+| Two, not both beside the corner | 0.65 | open |
+| Three, or both blocks beside the corner | 0.5 | open |
+
+- A face is cut into two triangles along the diagonal whose two corners are brighter together, so one dark corner darkens only its own corner of the face. Status: open.
+- Corner shading is on for a new player (`specification/MENUS.md`, Settings). Status: operator.
 
 ## Sky light and time of day
 
