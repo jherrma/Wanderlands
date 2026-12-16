@@ -20,7 +20,8 @@ use crate::player::movement::Body;
 use crate::save::ChunkStore;
 use crate::text::font::interface_text;
 use crate::theme::{
-    EDGE_WIDTH, SPACE_INSIDE, SPACE_SMALL, SPACE_TINY, SURFACE, TEXT_QUIET, corners, framed,
+    ACCENT_EDGE, BACKGROUND, EDGE, EDGE_WIDTH, SPACE_INSIDE, SPACE_SMALL, SPACE_TINY, SURFACE,
+    TEXT, TEXT_QUIET, corners, framed,
 };
 use crate::world::block_world::HIGHEST_LEVEL;
 use crate::world::streaming::MadeWorld;
@@ -33,12 +34,15 @@ pub const PANEL_KEY: KeyCode = KeyCode::KeyG;
 pub const PANEL_TITLE: &str = "World generation";
 pub const RESET_LABEL: &str = "Reset";
 
-/// The panel's width and a slider's track height, in logical pixels.
-/// Defaults chosen.
+/// The panel's width, a slider's track height and the size of its handle,
+/// in logical pixels. Defaults chosen.
 const PANEL_WIDTH: f32 = 360.0;
-const TRACK_HEIGHT: f32 = 16.0;
-/// The colour of a slider's filled part.
-const FILL: Color = crate::theme::ACCENT;
+const TRACK_HEIGHT: f32 = 8.0;
+const THUMB_SIZE: f32 = 16.0;
+/// The colour of a slider's filled part: the one the settings page's
+/// sliders use, which stands out from the highlight of the selected row
+/// (issue #543).
+const FILL: Color = ACCENT_EDGE;
 
 /// Marks the world the player is in as the debug world generation world.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -67,6 +71,9 @@ struct KnobTrack(Knob);
 /// The filled part of a slider's track, as wide as its value.
 #[derive(Component, Debug, Clone, Copy)]
 struct KnobFill(Knob);
+/// The handle of a slider, which sits at its value.
+#[derive(Component, Debug, Clone, Copy)]
+struct KnobThumb(Knob);
 /// The text that shows a slider's value.
 #[derive(Component, Debug, Clone, Copy)]
 struct KnobValue(Knob);
@@ -200,7 +207,9 @@ fn open_panel(
 }
 
 /// One slider: its name and value over a track whose filled part is as
-/// wide as the value.
+/// wide as the value, with a handle at the value. The handle travels the
+/// track less its own width, so it never hangs over either end; a press on
+/// the track is read along the same travel ([`along_travel`]).
 fn slider_row(row: usize, knob: Knob, tuning: &Tuning) -> impl Bundle {
     (
         PanelRowNode(row),
@@ -232,22 +241,61 @@ fn slider_row(row: usize, knob: Knob, tuning: &Tuning) -> impl Bundle {
                 KnobTrack(knob),
                 RelativeCursorPosition::default(),
                 Node {
-                    height: px(TRACK_HEIGHT),
-                    border: UiRect::all(px(EDGE_WIDTH)),
-                    border_radius: corners(),
+                    height: px(THUMB_SIZE),
+                    align_items: AlignItems::Center,
                     ..default()
                 },
-                framed(),
-                BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)),
-                children![(
-                    KnobFill(knob),
-                    Node {
-                        width: percent(knob.fraction(tuning) * 100.0),
-                        height: percent(100),
-                        ..default()
-                    },
-                    BackgroundColor(FILL),
-                )],
+                children![
+                    (
+                        Node {
+                            width: percent(100),
+                            height: px(TRACK_HEIGHT),
+                            border: UiRect::all(px(1)),
+                            border_radius: corners(),
+                            ..default()
+                        },
+                        BorderColor::all(EDGE),
+                        BackgroundColor(BACKGROUND),
+                    ),
+                    (
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: px(0),
+                            right: px(THUMB_SIZE),
+                            height: percent(100),
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
+                        children![
+                            (
+                                KnobFill(knob),
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    left: px(0),
+                                    width: percent(knob.fraction(tuning) * 100.0),
+                                    height: px(TRACK_HEIGHT),
+                                    border_radius: corners(),
+                                    ..default()
+                                },
+                                BackgroundColor(FILL),
+                            ),
+                            (
+                                KnobThumb(knob),
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    left: percent(knob.fraction(tuning) * 100.0),
+                                    width: px(THUMB_SIZE),
+                                    height: px(THUMB_SIZE),
+                                    border: UiRect::all(px(EDGE_WIDTH)),
+                                    border_radius: corners(),
+                                    ..default()
+                                },
+                                BorderColor::all(ACCENT_EDGE),
+                                BackgroundColor(TEXT),
+                            ),
+                        ],
+                    ),
+                ],
             ),
         ],
     )
@@ -288,14 +336,14 @@ fn keys_move_sliders(
 /// game spec's value.
 fn mouse_moves_sliders(
     mouse: Res<ButtonInput<MouseButton>>,
-    tracks: Query<(&KnobTrack, &RelativeCursorPosition)>,
+    tracks: Query<(&KnobTrack, &RelativeCursorPosition, &ComputedNode)>,
     resets: Query<&RelativeCursorPosition, With<ResetButton>>,
     mut dragging: ResMut<Dragging>,
     mut row: ResMut<PanelRow>,
     mut panel: ResMut<PanelTuning>,
 ) {
     if mouse.just_pressed(MouseButton::Left) {
-        if let Some((track, _)) = tracks.iter().find(|(_, at)| at.cursor_over()) {
+        if let Some((track, _, _)) = tracks.iter().find(|(_, at, _)| at.cursor_over()) {
             dragging.0 = Some(track.0);
             row.0 = Knob::ALL.iter().position(|k| *k == track.0).unwrap_or(0);
         }
@@ -313,13 +361,30 @@ fn mouse_moves_sliders(
     };
     let along = tracks
         .iter()
-        .find(|(track, _)| track.0 == knob)
-        .and_then(|(_, at)| at.normalized);
-    if let Some(at) = along {
-        // The pointer's place runs from -0.5 at the left edge to 0.5 at
-        // the right edge of the track.
-        knob.set(&mut panel.0, knob.value_at(at.x + 0.5));
+        .find(|(track, _, _)| track.0 == knob)
+        .and_then(|(_, at, node)| {
+            let width = node.size().x * node.inverse_scale_factor();
+            at.normalized.map(|at| along_travel(at.x, width))
+        });
+    if let Some(fraction) = along {
+        knob.set(&mut panel.0, knob.value_at(fraction));
     }
+}
+
+/// How far along a slider's handle travel the pointer is, from 0 to 1,
+/// given its place across the track (from -0.5 at the left edge to 0.5 at
+/// the right edge) and the track's width in logical pixels. The handle's
+/// centre travels from half its width in from the left edge to half its
+/// width in from the right edge. A track too narrow for its handle is read
+/// edge to edge.
+fn along_travel(normalized: f32, width: f32) -> f32 {
+    let travel = width - THUMB_SIZE;
+    let fraction = if travel > 0.0 {
+        ((normalized + 0.5) * width - THUMB_SIZE / 2.0) / travel
+    } else {
+        normalized + 0.5
+    };
+    fraction.clamp(0.0, 1.0)
 }
 
 /// Once no slider is dragged, a changed value makes the whole world again
@@ -373,13 +438,14 @@ fn lifted_feet(world: &MadeWorld, body: &Body) -> Option<f32> {
     Some((top + 1) as f32)
 }
 
-/// Each slider shows its value in its text and in its filled part; the
-/// selected row has the strongest colour.
+/// Each slider shows its value in its text, in its filled part and by the
+/// place of its handle; the selected row has the strongest colour.
 fn show_panel(
     panel: Res<PanelTuning>,
     row: Res<PanelRow>,
     mut values: Query<(&KnobValue, &mut Text)>,
-    mut fills: Query<(&KnobFill, &mut Node)>,
+    mut fills: Query<(&KnobFill, &mut Node), Without<KnobThumb>>,
+    mut thumbs: Query<(&KnobThumb, &mut Node), Without<KnobFill>>,
     mut rows: Query<(&PanelRowNode, &mut BackgroundColor)>,
 ) {
     for (value, mut text) in &mut values {
@@ -392,6 +458,12 @@ fn show_panel(
         let wanted = percent(fill.0.fraction(&panel.0) * 100.0);
         if node.width != wanted {
             node.width = wanted;
+        }
+    }
+    for (thumb, mut node) in &mut thumbs {
+        let wanted = percent(thumb.0.fraction(&panel.0) * 100.0);
+        if node.left != wanted {
+            node.left = wanted;
         }
     }
     for (place, mut colour) in &mut rows {
@@ -648,6 +720,160 @@ mod tests {
             feet.iter().all(|f| f.y > deep.y),
             "lifted out of the ground: {feet:?}"
         );
+    }
+
+    /// The colour of the row of `place` and of the filled part of `knob`.
+    fn row_and_fill(app: &mut App, place: usize, knob: Knob) -> (Option<Color>, Option<Color>) {
+        let mut rows = app.world_mut().query::<(&PanelRowNode, &BackgroundColor)>();
+        let row = rows
+            .iter(app.world())
+            .find(|(row, _)| row.0 == place)
+            .map(|(_, colour)| colour.0);
+        let mut fills = app.world_mut().query::<(&KnobFill, &BackgroundColor)>();
+        let fill = fills
+            .iter(app.world())
+            .find(|(fill, _)| fill.0 == knob)
+            .map(|(_, colour)| colour.0);
+        (row, fill)
+    }
+
+    // Issue #543: the filled part of the selected slider does not vanish
+    // into the highlight of its row.
+    #[test]
+    fn the_selected_slider_keeps_its_filled_part_visible() {
+        let mut app = debug_world_app();
+        tap(&mut app, PANEL_KEY);
+        assert_eq!(app.world().resource::<PanelRow>().0, 0, "the first row");
+        let (row, fill) = row_and_fill(&mut app, 0, Knob::ALL[0]);
+        assert!(
+            row.is_some() && fill.is_some(),
+            "the row and its fill are shown"
+        );
+        assert_ne!(row, fill, "the fill differs from the selected row");
+        tap(&mut app, KeyCode::ArrowDown);
+        let (row, fill) = row_and_fill(&mut app, 1, Knob::ALL[1]);
+        assert!(row.is_some() && fill.is_some(), "the next row and its fill");
+        assert_ne!(row, fill, "and so does the next one once selected");
+    }
+
+    /// Where the handle of `knob` sits along its track.
+    fn thumb_at(app: &mut App, knob: Knob) -> Vec<Val> {
+        let mut thumbs = app.world_mut().query::<(&KnobThumb, &Node)>();
+        thumbs
+            .iter(app.world())
+            .filter(|(thumb, _)| thumb.0 == knob)
+            .map(|(_, node)| node.left)
+            .collect()
+    }
+
+    // Issue #543: each slider shows a handle at its value, which moves with
+    // the value.
+    #[test]
+    fn each_slider_has_a_handle_that_follows_its_value() {
+        let mut app = debug_world_app();
+        tap(&mut app, PANEL_KEY);
+        for knob in Knob::ALL {
+            assert_eq!(thumb_at(&mut app, knob).len(), 1, "{knob:?} has a handle");
+        }
+        let before = thumb_at(&mut app, Knob::SeaLevel);
+        tap(&mut app, KeyCode::ArrowRight);
+        let after = thumb_at(&mut app, Knob::SeaLevel);
+        let percent = |at: &[Val]| match at.first() {
+            Some(Val::Percent(p)) => Some(*p),
+            _ => None,
+        };
+        assert!(
+            percent(&after).is_some() && percent(&before).is_some(),
+            "the handle is placed along the track: {before:?}, {after:?}"
+        );
+        assert!(
+            percent(&after) > percent(&before),
+            "a higher value moves the handle right: {before:?} to {after:?}"
+        );
+    }
+
+    /// Puts the pointer over the track of `knob` at `fraction` of the way
+    /// along it, or off every track when `knob` is `None`.
+    fn point_at_track(app: &mut App, knob: Option<Knob>, fraction: f32) {
+        let mut tracks = app
+            .world_mut()
+            .query::<(&KnobTrack, &mut RelativeCursorPosition)>();
+        for (track, mut cursor) in tracks.iter_mut(app.world_mut()) {
+            cursor.cursor_over = Some(track.0) == knob;
+            cursor.normalized = Some(Vec2::new(fraction - 0.5, 0.0));
+        }
+    }
+
+    fn mouse(app: &mut App, down: bool) {
+        let mut buttons = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
+        if down {
+            buttons.press(MouseButton::Left);
+        } else {
+            buttons.release(MouseButton::Left);
+        }
+        app.update();
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .clear();
+    }
+
+    // specification/MENUS.md, Debug world generation: a slider can be
+    // clicked with the mouse.
+    #[test]
+    fn a_click_on_a_track_sets_the_value_under_the_pointer() {
+        let mut app = debug_world_app();
+        tap(&mut app, PANEL_KEY);
+        point_at_track(&mut app, Some(Knob::Trees), 1.0);
+        mouse(&mut app, true);
+        mouse(&mut app, false);
+        let (_, high) = Knob::Trees.range();
+        assert_eq!(Knob::Trees.get(&tuning(&app)), high, "the right end");
+        point_at_track(&mut app, Some(Knob::Trees), 0.0);
+        mouse(&mut app, true);
+        mouse(&mut app, false);
+        let (low, _) = Knob::Trees.range();
+        assert_eq!(Knob::Trees.get(&tuning(&app)), low, "the left end");
+    }
+
+    // specification/MENUS.md, Debug world generation: a slider can be
+    // dragged, and the world is made again once the drag ends.
+    #[test]
+    fn dragging_a_track_moves_its_value_and_the_world_follows_on_release() {
+        let mut app = debug_world_app();
+        tap(&mut app, PANEL_KEY);
+        point_at_track(&mut app, Some(Knob::Caves), 0.0);
+        mouse(&mut app, true);
+        // The pointer leaves the track while the button is held: the drag
+        // goes on.
+        point_at_track(&mut app, None, 1.0);
+        app.update();
+        let (_, high) = Knob::Caves.range();
+        let shown = Knob::Caves.get(&app.world().resource::<PanelTuning>().0);
+        assert_eq!(shown, high, "the slider follows the pointer");
+        assert_eq!(tuning(&app), Tuning::default(), "the world waits");
+        mouse(&mut app, false);
+        assert_eq!(Knob::Caves.get(&tuning(&app)), high, "made again");
+    }
+
+    // A press on a track reads the value under the centre of the handle:
+    // the pointer at the handle's centre for a value gives that value back,
+    // and the pointer beyond either end of the travel gives that end.
+    #[test]
+    fn the_pointer_is_read_along_the_handle_travel() {
+        for width in [THUMB_SIZE + 1.0, 100.0, 320.0] {
+            for step in 0..=10 {
+                let fraction = step as f32 / 10.0;
+                let centre = THUMB_SIZE / 2.0 + fraction * (width - THUMB_SIZE);
+                let read = along_travel(centre / width - 0.5, width);
+                assert!(
+                    (read - fraction).abs() < 1e-4,
+                    "width {width}: {fraction} read as {read}"
+                );
+            }
+            assert_eq!(along_travel(-0.5, width), 0.0, "the left edge");
+            assert_eq!(along_travel(0.5, width), 1.0, "the right edge");
+        }
+        assert_eq!(along_travel(0.0, 0.0), 0.5, "a track not laid out yet");
     }
 
     #[test]
