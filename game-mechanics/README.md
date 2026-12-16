@@ -106,6 +106,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Day length | [LIGHT.md](LIGHT.md) | A full day lasts 24,000 ticks (1,200 seconds). |
 | Despawning, fading | [CREATURES.md](CREATURES.md), [MISC.md](MISC.md) | When hostile creatures vanish or fade; when items and arrows on the ground disappear. |
 | Difficulty values | [PLAYER.md](PLAYER.md), [CREATURES.md](CREATURES.md), [FIRE.md](FIRE.md) | Starving by difficulty; no hostile creatures on peaceful; fire is the same on every level (the reference game's difficulty effect is open). |
+| Distance fog (heading) | [WORLD.md](WORLD.md) | In play the land fades into the sky colour before the edge of the shown world; where the fog begins and where it is whole. |
 | Drowning | [PLAYER.md](PLAYER.md) | Damage once air runs out. |
 | Egg, boiled egg | [FURNACE.md](FURNACE.md), [FOOD.md](FOOD.md), [CREATURES.md](CREATURES.md) | Boiling an egg; hunger points (open); laying rate (open). |
 | Exhaustion, saturation | [PLAYER.md](PLAYER.md) | Cost of healing in exhaustion and saturation. |

@@ -169,8 +169,12 @@ fn forget_progress(mut progress: ResMut<BreakProgress>) {
 #[derive(Resource, Debug, Clone, Copy, PartialEq)]
 pub struct EnterAt(pub Body);
 
-/// The clear blue of the sky behind the world.
-const DAY_SKY: Color = Color::srgb(0.53, 0.74, 0.96);
+/// The clear blue of the sky behind the world, and of the fog that hides its
+/// edge. The sky is drawn as the land is, through the engine's tone mapping
+/// (`crate::render::view_fog::SkyDome`), so this is the colour before it:
+/// on screen it shows as the clear blue the sky always had, about
+/// sRGB (0.53, 0.74, 0.96), matched by eye on screenshots. Placeholder art.
+const DAY_SKY: Color = Color::linear_rgb(0.2, 0.9, 3.0);
 
 fn spawn_player<G: Ground>(mut commands: Commands, shown: Res<G>, enter_at: Option<Res<EnterAt>>) {
     let body = match enter_at {
@@ -187,6 +191,9 @@ fn spawn_player<G: Ground>(mut commands: Commands, shown: Res<G>, enter_at: Opti
             clear_color: ClearColorConfig::Custom(DAY_SKY),
             ..default()
         },
+        // The land fades into the sky before the edge of the shown world
+        // (`game-mechanics/WORLD.md`, Distance fog).
+        crate::render::view_fog::edge_fog(DAY_SKY),
         body,
         health::PlayerHealth::default(),
         hunger::PlayerHunger::default(),
@@ -333,6 +340,27 @@ mod tests {
         // 1.62 blocks above the feet while standing (game-mechanics/PLAYER.md,
         // Player: movement).
         assert_eq!(transform.translation, body.feet + Vec3::new(0.0, 1.62, 0.0));
+    }
+
+    #[test]
+    fn the_fog_of_play_has_the_colour_of_the_sky() {
+        // game-mechanics/WORLD.md, Distance fog: the fog is always the colour
+        // of the sky, so the land fades into the sky.
+        let mut app = app_in_the_world();
+        let mut cameras = app.world_mut().query_filtered::<(&Camera, &DistanceFog), (
+            With<Body>,
+            With<crate::render::view_fog::EdgeFog>,
+        )>();
+        let found: Vec<_> = cameras
+            .iter(app.world())
+            .map(|(camera, fog)| (camera.clear_color, fog.color))
+            .collect();
+        assert_eq!(found.len(), 1, "the player's camera has the fog of play");
+        let (sky, fog) = found[0];
+        assert!(
+            matches!(sky, ClearColorConfig::Custom(sky) if sky == fog),
+            "the fog {fog:?} is not the sky {sky:?}"
+        );
     }
 
     #[test]
