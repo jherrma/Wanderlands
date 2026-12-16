@@ -7,7 +7,7 @@ This file states what the player hears in the MVP: which events make a sound, ho
 - Every sound is our own, made for this game (`ORIGINALITY.md`), or permissively licensed and credited (`PRODUCT.md`).
 - A sound in the world sounds like the real thing it belongs to: stone sounds like stone, wood like wood, grass like grass, water like water. No sound in the world is a plain tone or a beep. Interface sounds are short, soft and plain.
 - Every block sounds like its material. Steps, breaking and placing use the sounds of the block's material. Which block has which material is data in `game-mechanics/SOUND.md`.
-- Each group of sounds has a fixed loudness relative to the others, so that no group drowns the rest. Hits and breaking are the loudest sounds of play; steps and interface sounds are among the quietest.
+- Each group of sounds has a fixed loudness relative to the others, so that no group drowns the rest. A hit that lands is the loudest sound of play; steps and interface sounds are among the quietest.
 - A sound that is heard often does not sound like one recording played again and again. Each such sound has several variants, and each time it plays it varies a little in pitch and loudness.
 - A sound in the world comes from where it happens. The player hears it from its direction and quieter the farther away it is, and does not hear it beyond the reach of its group.
 - Interface sounds, the pickup, eating and the player being hurt are heard as the player's own: at the same loudness wherever the player looks.
