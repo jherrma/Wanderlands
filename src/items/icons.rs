@@ -60,6 +60,8 @@ mod tests {
         recipes::COAL_ID,
         recipes::CHARCOAL_ID,
         recipes::TORCH_ID,
+        recipes::BONE_ID,
+        recipes::BONEMEAL_ID,
         crate::blocks::kinds::fence::FENCE_ID,
         crate::blocks::kinds::fence::FENCE_GATE_ID,
         // The furnace block has its faces, but its item does not show them

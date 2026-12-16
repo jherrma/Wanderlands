@@ -261,6 +261,7 @@ impl Input {
             Input::Cobblestone => vec![COBBLESTONE_ID],
             Input::IronIngot => vec![IRON_INGOT_ID],
             Input::Fuel => vec![COAL_ID, CHARCOAL_ID],
+            Input::Bone => vec![BONE_ID],
         }
     }
 
