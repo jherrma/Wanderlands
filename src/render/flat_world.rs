@@ -814,11 +814,22 @@ fn water_corner(
     if count > 0.0 { sum / count } else { 1.0 }
 }
 
+/// Whether a block of the kind `id` that can be seen through hides the
+/// faces of a block of its own kind that touches it. Water does: two water
+/// blocks show one surface. Leaves do not: through the gaps of one leaves
+/// block the player sees the leaves behind it, so a crown is not hollow.
+fn hides_its_own_kind(id: Option<&str>) -> bool {
+    id != Some(leaves::ID)
+}
+
 /// Whether the face of the block at `pos` that touches `beside` is hidden: a
 /// block hides it, unless that block can be seen through and is of another
-/// kind (water does not hide the ground under it, but does hide water).
+/// kind (water does not hide the ground under it, but does hide water), or
+/// of a kind that does not hide its own (leaves do not hide leaves).
 pub(super) fn hidden(shown: &impl DrawnWorld, pos: IVec3, beside: IVec3) -> bool {
-    shown.is_solid(beside) && (!shown.see_through(beside) || shown.same_kind(beside, pos))
+    shown.is_solid(beside)
+        && (!shown.see_through(beside)
+            || (shown.same_kind(beside, pos) && hides_its_own_kind(shown.block_id(beside))))
 }
 
 /// The faces of the shown square, by look, with a face only where a block
@@ -997,7 +1008,9 @@ impl<'a, W: DrawnWorld> Snapshot<'a, W> {
     /// Whether the face of a block of `id` that touches `beside` is hidden,
     /// as [`hidden`] tells.
     fn hidden(&self, id: Option<&str>, beside: IVec3) -> bool {
-        let covers = |other: &Cell| other.solid && (!other.see_through || other.id == id);
+        let covers = |other: &Cell| {
+            other.solid && (!other.see_through || (other.id == id && hides_its_own_kind(id)))
+        };
         match self.held(beside) {
             Some(other) => covers(other),
             None => covers(&Self::read(self.world, beside)),
@@ -1225,6 +1238,96 @@ mod tests {
             faces(WATER_ID),
             8,
             "water, without the face between the two"
+        );
+    }
+
+    /// A drawn world of a row along x at level 0: leaves at x = 0 and 1,
+    /// dirt at x = 2 and 3.
+    #[derive(Resource)]
+    struct Hedge;
+
+    impl DrawnWorld for Hedge {
+        fn is_solid(&self, pos: IVec3) -> bool {
+            self.block_id(pos).is_some()
+        }
+
+        fn width(&self) -> i32 {
+            4
+        }
+
+        fn highest_level(&self) -> i32 {
+            0
+        }
+
+        fn block_id(&self, pos: IVec3) -> Option<&str> {
+            match (pos.x, pos.y, pos.z) {
+                (0..=1, 0, 0) => Some(leaves::ID),
+                (2..=3, 0, 0) => Some("wanderlands:dirt"),
+                _ => None,
+            }
+        }
+
+        fn see_through(&self, pos: IVec3) -> bool {
+            self.block_id(pos) == Some(leaves::ID)
+        }
+    }
+
+    /// The faces of the looks of block `id` in `world`, each as its
+    /// outward direction and the corner of its block (its smallest corner).
+    fn faces_of(world: &impl DrawnWorld, id: &str) -> Vec<(IVec3, IVec3)> {
+        block_faces(world)
+            .into_iter()
+            .filter(|(look, _)| look.id == id)
+            .flat_map(|(_, faces)| {
+                (0..faces.positions.len() / 4)
+                    .map(|i| {
+                        let normal = Vec3::from_array(faces.normals[i * 4]).round().as_ivec3();
+                        let corner = (0..4)
+                            .map(|c| Vec3::from_array(faces.positions[i * 4 + c]))
+                            .fold(Vec3::splat(f32::MAX), Vec3::min);
+                        // The corner of the block the face belongs to.
+                        let block = corner - normal.max(IVec3::ZERO).as_vec3();
+                        (normal, block.round().as_ivec3())
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn through_the_gaps_of_leaves_the_leaves_behind_them_show() {
+        // Issue #562; specification/BLOCKS.md: sight passes through leaves
+        // in part. The faces between two leaves blocks are seen through the
+        // gaps of the other, so both are drawn.
+        let leaves = faces_of(&Hedge, leaves::ID);
+        assert!(
+            leaves.contains(&(IVec3::X, IVec3::new(0, 0, 0))),
+            "the first leaves block shows its face to the second: {leaves:?}"
+        );
+        assert!(
+            leaves.contains(&(IVec3::NEG_X, IVec3::new(1, 0, 0))),
+            "the second leaves block shows its face to the first: {leaves:?}"
+        );
+    }
+
+    #[test]
+    fn beside_leaves_a_solid_block_shows_its_face_and_hides_the_leaves_face() {
+        // A block that cannot be seen through hides the face behind it, also
+        // a face of leaves; through leaves its own face is seen.
+        let leaves = faces_of(&Hedge, leaves::ID);
+        let dirt = faces_of(&Hedge, "wanderlands:dirt");
+        assert!(
+            dirt.contains(&(IVec3::NEG_X, IVec3::new(2, 0, 0))),
+            "the dirt shows its face to the leaves: {dirt:?}"
+        );
+        assert!(
+            !leaves.contains(&(IVec3::X, IVec3::new(1, 0, 0))),
+            "the leaves face against the dirt is hidden: {leaves:?}"
+        );
+        assert!(
+            !dirt.contains(&(IVec3::X, IVec3::new(2, 0, 0)))
+                && !dirt.contains(&(IVec3::NEG_X, IVec3::new(3, 0, 0))),
+            "no face between the two dirt blocks: {dirt:?}"
         );
     }
 
