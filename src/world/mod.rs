@@ -27,13 +27,14 @@ use crate::render::cracks::CracksPlugin;
 use crate::render::dropped::DroppedLooksPlugin;
 use crate::render::example_view::ExampleViewPlugin;
 use crate::render::flat_world::FlatWorldPlugin;
+use crate::sound::BlockSoundsPlugin;
 use example::ExampleWorld;
 use streaming::{ChunkStreamingPlugin, MadeWorld};
 
 /// The world the player plays in, the made world, and the systems of other
 /// areas that read it: its chunks are made from the world's seed and
 /// unloaded around the player, the player stands in it and breaks and
-/// places its blocks, the highlight and the cracks of a break are drawn in
+/// places its blocks, which sound like their material, the highlight and the cracks of a break are drawn in
 /// it, its blocks are drawn, its sand falls, its water and lava flow, items
 /// lie in it, fall and are picked up, clouds drift over it, and one
 /// placeholder creature stands on it. Also the example world behind the
@@ -50,6 +51,7 @@ impl Plugin for WorldPlugin {
             CracksPlugin::<MadeWorld>::default(),
             GroundPlugin::<MadeWorld>::default(),
             BlockEditingPlugin::<MadeWorld>::default(),
+            BlockSoundsPlugin::<MadeWorld>::default(),
             FallingPlugin::<MadeWorld>::default(),
             FluidsPlugin::<MadeWorld>::default(),
             LeafDecayPlugin::<MadeWorld>::default(),

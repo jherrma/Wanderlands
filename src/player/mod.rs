@@ -144,17 +144,18 @@ impl<G> Default for BlockEditingPlugin<G> {
 
 impl<G: BlockEditor> Plugin for BlockEditingPlugin<G> {
     fn build(&self, app: &mut App) {
-        app.add_systems(
-            FixedUpdate,
-            breaking::break_pointed::<G>.run_if(player_controls),
-        )
-        .add_systems(
-            Update,
-            placing::place_pointed::<G>
-                .after(pointing::update_pointed::<G>)
-                .in_set(OpensOverlay)
-                .run_if(player_controls),
-        );
+        app.add_message::<placing::BlockPlaced>()
+            .add_systems(
+                FixedUpdate,
+                breaking::break_pointed::<G>.run_if(player_controls),
+            )
+            .add_systems(
+                Update,
+                placing::place_pointed::<G>
+                    .after(pointing::update_pointed::<G>)
+                    .in_set(OpensOverlay)
+                    .run_if(player_controls),
+            );
     }
 }
 

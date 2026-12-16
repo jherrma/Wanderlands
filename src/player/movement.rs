@@ -323,7 +323,11 @@ fn walk_up_stairs(
 
 /// Whether the player's feet at `feet`, in a body `height` blocks high, rest
 /// on the collision of some block.
-fn stands_on_something(feet: Vec3, height: f32, collision: impl Fn(IVec3) -> Collision) -> bool {
+pub(crate) fn stands_on_something(
+    feet: Vec3,
+    height: f32,
+    collision: impl Fn(IVec3) -> Collision,
+) -> bool {
     let mut probe = feet;
     move_along(&mut probe, Axis::Y, -CONTACT, height, collision).is_some()
 }

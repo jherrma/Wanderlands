@@ -26,6 +26,7 @@ pub mod player;
 pub mod render;
 pub mod save;
 pub mod settings;
+pub mod sound;
 pub mod storage;
 pub mod text;
 pub mod theme;

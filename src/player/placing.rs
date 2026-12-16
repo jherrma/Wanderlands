@@ -81,6 +81,13 @@ pub fn placed_states(
     item.clone().with(ORIENTATION, axis.state_value()).ok()
 }
 
+/// A block the player placed: where, and its full id.
+#[derive(Message, Debug, Clone, PartialEq, Eq)]
+pub struct BlockPlaced {
+    pub pos: IVec3,
+    pub id: String,
+}
+
 /// When the right mouse button is pressed, uses the pointed block if it is
 /// usable, and otherwise places the block in hand, in the world `G`.
 #[allow(
@@ -96,6 +103,7 @@ pub(super) fn place_pointed<G: BlockEditor>(
     overlay: Option<ResMut<NextState<InGameOverlay>>>,
     inventory: Option<ResMut<Inventory>>,
     mut world: ResMut<G>,
+    mut placed: MessageWriter<BlockPlaced>,
 ) {
     if !mouse.just_pressed(MouseButton::Right) {
         return;
@@ -137,9 +145,14 @@ pub(super) fn place_pointed<G: BlockEditor>(
     let Some(states) = placed_states(&held.id, &held.states, body, target) else {
         return;
     };
-    if world.put_block_with_states(target, &held.id, &states)
-        && mode.map_or_else(GameMode::default, |mode| *mode) != GameMode::Creative
-    {
+    if !world.put_block_with_states(target, &held.id, &states) {
+        return;
+    }
+    placed.write(BlockPlaced {
+        pos: target,
+        id: held.id.clone(),
+    });
+    if mode.map_or_else(GameMode::default, |mode| *mode) != GameMode::Creative {
         inventory.take_selected(false);
     }
 }

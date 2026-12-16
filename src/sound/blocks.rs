@@ -1,0 +1,501 @@
+//! When blocks make their material's sounds: the player's steps and
+//! landings, the taps while a block is being broken, a block breaking and a
+//! block being placed (`specification/SOUND.md`, Blocks and Steps;
+//! `game-mechanics/SOUND.md`, Reach and timing).
+
+use std::marker::PhantomData;
+
+use bevy::prelude::*;
+
+use super::material::{Material, material};
+use super::play::{BlockEvent, BlockSound};
+use crate::app_state::{player_controls, playing};
+use crate::player::breaking::{BlockBroken, BreakProgress, break_pointed};
+use crate::player::ground::{BlockEditor, Collision};
+use crate::player::movement::{Body, HEIGHT, WIDTH, stands_on_something};
+use crate::player::placing::BlockPlaced;
+
+/// How far the player walks on the ground between two steps, in blocks
+/// (`game-mechanics/SOUND.md`, Reach and timing).
+pub const STEP_DISTANCE: f32 = 1.6;
+
+/// How far the player has to fall for landing to make a sound, in blocks
+/// (`game-mechanics/SOUND.md`, Reach and timing).
+pub const LANDING_FALL: f32 = 1.0;
+
+/// Every how many ticks of breaking a dig tap plays
+/// (`game-mechanics/SOUND.md`, Reach and timing).
+pub const DIG_TAP_TICKS: u32 = 4;
+
+/// How far below the feet the block stood on is looked for, so that the
+/// block whose top the feet rest on is found and not the one above it.
+const UNDER_FEET: f32 = 0.01;
+
+/// The blocks of the world `G` make sounds when the player walks on them,
+/// lands on them, breaks them and places them. The world area adds it for
+/// the world it shows.
+pub struct BlockSoundsPlugin<G>(PhantomData<fn() -> G>);
+
+impl<G> Default for BlockSoundsPlugin<G> {
+    fn default() -> Self {
+        Self(PhantomData)
+    }
+}
+
+impl<G: BlockEditor> Plugin for BlockSoundsPlugin<G> {
+    fn build(&self, app: &mut App) {
+        app.add_message::<BlockSound>()
+            .add_message::<BlockBroken>()
+            .add_message::<BlockPlaced>()
+            .add_systems(
+                FixedUpdate,
+                (
+                    give_footing,
+                    steps_and_landings::<G>.run_if(playing),
+                    dig_taps::<G>
+                        .after(break_pointed::<G>)
+                        .run_if(player_controls),
+                ),
+            )
+            .add_systems(Update, (breaks, placings).run_if(playing));
+    }
+}
+
+/// What the player's feet did since the last tick: how far they walked on
+/// the ground since the last step, where they were, and, while off the
+/// ground, the highest they came.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Default)]
+pub struct Footing {
+    walked: f32,
+    last: Option<Vec3>,
+    top: Option<f32>,
+}
+
+impl Footing {
+    /// One tick, with the feet at `feet` and `on_ground` saying whether they
+    /// stand on the ground, not flying. Returns the sound the feet make in
+    /// this tick, if any: a landing after a fall of at least `LANDING_FALL`,
+    /// otherwise a step for every `STEP_DISTANCE` walked on the ground.
+    pub fn tick(&mut self, feet: Vec3, on_ground: bool, flying: bool) -> Option<BlockEvent> {
+        let last = self.last.replace(feet);
+        if flying {
+            // A fall counts from where flying ends.
+            self.top = None;
+            return None;
+        }
+        if !on_ground {
+            self.top = Some(self.top.map_or(feet.y, |top| top.max(feet.y)));
+            return None;
+        }
+        if let Some(top) = self.top.take()
+            && top - feet.y >= LANDING_FALL
+        {
+            self.walked = 0.0;
+            return Some(BlockEvent::Land);
+        }
+        if let Some(last) = last {
+            self.walked += Vec2::new(feet.x - last.x, feet.z - last.z).length();
+        }
+        if self.walked >= STEP_DISTANCE {
+            self.walked -= STEP_DISTANCE;
+            return Some(BlockEvent::Step);
+        }
+        None
+    }
+}
+
+/// The material of the block the feet at `feet` stand on, if it makes a
+/// sound: the block under the middle of the feet, or else under one of the
+/// corners of the player's box, whose collision the feet rest on. A block
+/// taller than one block, such as a fence, is found one block lower.
+pub fn ground_material<G: BlockEditor>(world: &G, feet: Vec3) -> Option<Material> {
+    let half = WIDTH / 2.0;
+    let spots = [
+        Vec2::ZERO,
+        Vec2::new(-half, -half),
+        Vec2::new(half, -half),
+        Vec2::new(-half, half),
+        Vec2::new(half, half),
+    ];
+    let level = (feet.y - UNDER_FEET).floor() as i32;
+    spots.iter().find_map(|spot| {
+        let x = (feet.x + spot.x).floor() as i32;
+        let z = (feet.z + spot.y).floor() as i32;
+        [level, level - 1].into_iter().find_map(|y| {
+            let pos = IVec3::new(x, y, z);
+            let only_this = |at: IVec3| {
+                if at == pos {
+                    world.collision(at)
+                } else {
+                    Collision::Passable
+                }
+            };
+            if !stands_on_something(feet, HEIGHT, only_this) {
+                return None;
+            }
+            world.block_id(pos).as_deref().and_then(material)
+        })
+    })
+}
+
+/// Gives the player a footing to count steps with.
+fn give_footing(mut commands: Commands, players: Query<Entity, (With<Body>, Without<Footing>)>) {
+    for player in &players {
+        commands.entity(player).insert(Footing::default());
+    }
+}
+
+/// One tick of the player's feet: a step or a landing makes the sound of
+/// the block stood on, under the feet.
+fn steps_and_landings<G: BlockEditor>(
+    world: Res<G>,
+    mut players: Query<(&Body, &mut Footing)>,
+    mut sounds: MessageWriter<BlockSound>,
+) {
+    for (body, mut footing) in &mut players {
+        let on_ground =
+            !body.flying && stands_on_something(body.feet, HEIGHT, |pos| world.collision(pos));
+        let Some(event) = footing.tick(body.feet, on_ground, body.flying) else {
+            continue;
+        };
+        if let Some(material) = ground_material(&*world, body.feet) {
+            sounds.write(BlockSound {
+                material,
+                event,
+                at: body.feet,
+            });
+        }
+    }
+}
+
+/// While a block is being broken, a tap of its material every
+/// `DIG_TAP_TICKS` ticks, the first on the tick breaking starts.
+fn dig_taps<G: BlockEditor>(
+    world: Res<G>,
+    progress: Res<BreakProgress>,
+    mut sounds: MessageWriter<BlockSound>,
+) {
+    let Some((pos, tick)) = progress.digging() else {
+        return;
+    };
+    if !tick.is_multiple_of(DIG_TAP_TICKS) {
+        return;
+    }
+    if let Some(material) = world.block_id(pos).as_deref().and_then(material) {
+        sounds.write(BlockSound {
+            material,
+            event: BlockEvent::Dig,
+            at: centre(pos),
+        });
+    }
+}
+
+/// A block broken makes its material's break sound.
+fn breaks(mut broken: MessageReader<BlockBroken>, mut sounds: MessageWriter<BlockSound>) {
+    for block in broken.read() {
+        if let Some(material) = material(&block.id) {
+            sounds.write(BlockSound {
+                material,
+                event: BlockEvent::Break,
+                at: centre(block.pos),
+            });
+        }
+    }
+}
+
+/// A block placed makes its material's place sound.
+fn placings(mut placed: MessageReader<BlockPlaced>, mut sounds: MessageWriter<BlockSound>) {
+    for block in placed.read() {
+        if let Some(material) = material(&block.id) {
+            sounds.write(BlockSound {
+                material,
+                event: BlockEvent::Place,
+                at: centre(block.pos),
+            });
+        }
+    }
+}
+
+/// The middle of the block at `pos`.
+fn centre(pos: IVec3) -> Vec3 {
+    pos.as_vec3() + Vec3::splat(0.5)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+    use std::time::Duration;
+
+    use bevy::ecs::system::RunSystemOnce;
+    #[cfg(target_arch = "wasm32")]
+    use wasm_bindgen_test::wasm_bindgen_test as test;
+
+    use super::*;
+    use crate::items::stack::ItemStack;
+    use crate::player::ground::Ground;
+    use crate::world::block_kinds::collision_of;
+
+    /// A few blocks in the air, with the collision the made world gives them.
+    #[derive(Resource, Default)]
+    struct Patch(HashMap<IVec3, &'static str>);
+
+    impl Patch {
+        fn with(mut self, pos: IVec3, id: &'static str) -> Self {
+            self.0.insert(pos, id);
+            self
+        }
+    }
+
+    impl Ground for Patch {
+        fn is_solid(&self, pos: IVec3) -> bool {
+            self.collision(pos) != Collision::Passable
+        }
+
+        fn collision(&self, pos: IVec3) -> Collision {
+            self.0
+                .get(&pos)
+                .map_or(Collision::Passable, |id| collision_of(id))
+        }
+
+        fn start_feet(&self) -> Vec3 {
+            Vec3::new(0.5, 1.0, 0.5)
+        }
+    }
+
+    impl BlockEditor for Patch {
+        fn block_id(&self, pos: IVec3) -> Option<String> {
+            self.0.get(&pos).map(|id| (*id).to_owned())
+        }
+
+        fn remove_block(&mut self, pos: IVec3) -> bool {
+            self.0.remove(&pos).is_some()
+        }
+
+        fn put_block(&mut self, _pos: IVec3, _id: &str) -> bool {
+            false
+        }
+
+        fn drop_item(&mut self, _pos: IVec3, _stack: ItemStack) {}
+    }
+
+    /// The sounds the feet make walking `ticks` ticks on the ground,
+    /// `per_tick` blocks each tick.
+    fn walk(footing: &mut Footing, ticks: u32, per_tick: f32) -> Vec<BlockEvent> {
+        let start = footing.last.unwrap_or(Vec3::ZERO);
+        (1..=ticks)
+            .filter_map(|tick| {
+                let feet = start + Vec3::new(per_tick * tick as f32, 0.0, 0.0);
+                footing.tick(feet, true, false)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_step_plays_once_per_one_point_six_blocks_walked() {
+        // game-mechanics/SOUND.md, Reach and timing: 16.5 blocks walked are
+        // 10 steps of 1.6 blocks, and the walk to the next one has begun.
+        let mut footing = Footing::default();
+        footing.tick(Vec3::ZERO, true, false);
+        let steps = walk(&mut footing, 165, 0.1);
+        assert_eq!(steps.len(), 10, "{steps:?}");
+        assert!(steps.iter().all(|event| *event == BlockEvent::Step));
+    }
+
+    #[test]
+    fn running_takes_the_same_distance_per_step() {
+        // game-mechanics/SOUND.md, Reach and timing: the same distance, so
+        // steps come faster.
+        let mut footing = Footing::default();
+        footing.tick(Vec3::ZERO, true, false);
+        assert_eq!(walk(&mut footing, 83, 0.2).len(), 10);
+    }
+
+    #[test]
+    fn standing_still_makes_no_step() {
+        let mut footing = Footing::default();
+        assert_eq!(walk(&mut footing, 100, 0.0), vec![]);
+    }
+
+    #[test]
+    fn moving_off_the_ground_makes_no_step() {
+        // game-mechanics/SOUND.md, Reach and timing: walked on the ground.
+        let mut footing = Footing::default();
+        let sounds: Vec<_> = (0..100)
+            .filter_map(|tick| footing.tick(Vec3::new(tick as f32 * 0.2, 5.0, 0.0), false, false))
+            .collect();
+        assert_eq!(sounds, vec![]);
+    }
+
+    /// The sound of a fall from `height` blocks onto the ground at 0.
+    fn fall(height: f32, flying: bool) -> Option<BlockEvent> {
+        let mut footing = Footing::default();
+        footing.tick(Vec3::new(0.0, 0.0, 0.0), true, false);
+        // A jump up to `height`, then down again.
+        let mut sounds = Vec::new();
+        for tenth in (1..=10).chain((0..10).rev()) {
+            let feet = Vec3::new(0.0, height * tenth as f32 / 10.0, 0.0);
+            sounds.extend(footing.tick(feet, tenth == 0, flying && tenth > 0));
+        }
+        assert!(sounds.len() <= 1, "{sounds:?}");
+        sounds.pop()
+    }
+
+    #[test]
+    fn landing_after_a_fall_of_one_block_makes_a_sound() {
+        // game-mechanics/SOUND.md, Reach and timing: at least 1 block.
+        assert_eq!(fall(1.0, false), Some(BlockEvent::Land));
+        assert_eq!(fall(5.0, false), Some(BlockEvent::Land));
+    }
+
+    #[test]
+    fn landing_after_a_fall_of_less_than_one_block_makes_no_sound() {
+        assert_eq!(fall(0.9, false), None);
+    }
+
+    #[test]
+    fn coming_down_while_flying_is_no_fall() {
+        assert_eq!(fall(5.0, true), None);
+    }
+
+    #[test]
+    fn steps_sound_like_the_block_stood_on() {
+        // game-mechanics/SOUND.md, Block materials.
+        let world = Patch::default().with(IVec3::ZERO, "wanderlands:gravel");
+        assert_eq!(
+            ground_material(&world, Vec3::new(0.5, 1.0, 0.5)),
+            Some(Material::Gravel)
+        );
+    }
+
+    #[test]
+    fn a_plant_at_the_feet_does_not_take_the_place_of_the_ground() {
+        let world = Patch::default()
+            .with(IVec3::ZERO, "wanderlands:grass_block")
+            .with(IVec3::Y, "wanderlands:grass");
+        assert_eq!(
+            ground_material(&world, Vec3::new(0.5, 1.0, 0.5)),
+            Some(Material::Grass)
+        );
+    }
+
+    #[test]
+    fn standing_on_the_edge_of_a_block_sounds_like_that_block() {
+        // The middle of the feet is over air, one corner over stone.
+        let world = Patch::default().with(IVec3::ZERO, "wanderlands:stone");
+        assert_eq!(
+            ground_material(&world, Vec3::new(1.2, 1.0, 0.5)),
+            Some(Material::Stone)
+        );
+    }
+
+    #[test]
+    fn standing_on_a_fence_sounds_like_wood() {
+        // A fence reaches 1.5 blocks high (game-mechanics/BLOCKS.md).
+        let world = Patch::default().with(IVec3::ZERO, "wanderlands:fence");
+        assert_eq!(
+            ground_material(&world, Vec3::new(0.5, 1.5, 0.5)),
+            Some(Material::Wood)
+        );
+    }
+
+    /// The dig taps of `ticks` ticks of breaking a block that takes long to
+    /// break.
+    fn dig(ticks: u32) -> Vec<BlockSound> {
+        let pos = IVec3::new(2, 0, 0);
+        let mut world = World::new();
+        world.insert_resource(Patch::default().with(pos, "wanderlands:planks"));
+        world.init_resource::<Messages<BlockSound>>();
+        world.init_resource::<BreakProgress>();
+        for _ in 0..ticks {
+            world
+                .resource_mut::<BreakProgress>()
+                .tick(true, Some(pos), |_| Some(Duration::from_secs(10)));
+            let _ = world.run_system_once(dig_taps::<Patch>);
+        }
+        let messages = world.resource::<Messages<BlockSound>>();
+        messages.iter_current_update_messages().copied().collect()
+    }
+
+    #[test]
+    fn a_dig_tap_plays_every_four_ticks_from_the_first() {
+        // game-mechanics/SOUND.md, Reach and timing: ticks 0, 4 and 8 of 12.
+        let taps = dig(12);
+        assert_eq!(taps.len(), 3, "{taps:?}");
+        assert!(taps.iter().all(|tap| tap.event == BlockEvent::Dig
+            && tap.material == Material::Wood
+            && tap.at == Vec3::new(2.5, 0.5, 0.5)));
+    }
+
+    fn sounds_of(broken: Option<BlockBroken>, placed: Option<BlockPlaced>) -> Vec<BlockSound> {
+        let mut world = World::new();
+        world.init_resource::<Messages<BlockSound>>();
+        world.init_resource::<Messages<BlockBroken>>();
+        world.init_resource::<Messages<BlockPlaced>>();
+        if let Some(broken) = broken {
+            world.write_message(broken);
+        }
+        if let Some(placed) = placed {
+            world.write_message(placed);
+        }
+        let _ = world.run_system_once(breaks);
+        let _ = world.run_system_once(placings);
+        let messages = world.resource::<Messages<BlockSound>>();
+        messages.iter_current_update_messages().copied().collect()
+    }
+
+    #[test]
+    fn a_broken_block_sounds_like_its_material_where_it_was() {
+        let sounds = sounds_of(
+            Some(BlockBroken {
+                pos: IVec3::new(0, 3, 0),
+                id: "wanderlands:glass".into(),
+                drops: vec![],
+            }),
+            None,
+        );
+        assert_eq!(
+            sounds,
+            vec![BlockSound {
+                material: Material::Glass,
+                event: BlockEvent::Break,
+                at: Vec3::new(0.5, 3.5, 0.5),
+            }]
+        );
+    }
+
+    #[test]
+    fn a_placed_block_sounds_like_its_material_where_it_is() {
+        let sounds = sounds_of(
+            None,
+            Some(BlockPlaced {
+                pos: IVec3::new(-1, 0, 4),
+                id: "wanderlands:sand".into(),
+            }),
+        );
+        assert_eq!(
+            sounds,
+            vec![BlockSound {
+                material: Material::Sand,
+                event: BlockEvent::Place,
+                at: Vec3::new(-0.5, 0.5, 4.5),
+            }]
+        );
+    }
+
+    #[test]
+    fn a_block_of_the_material_none_makes_no_sound() {
+        // game-mechanics/SOUND.md, Block materials.
+        let sounds = sounds_of(
+            Some(BlockBroken {
+                pos: IVec3::ZERO,
+                id: "wanderlands:fire".into(),
+                drops: vec![],
+            }),
+            Some(BlockPlaced {
+                pos: IVec3::ZERO,
+                id: "wanderlands:cloud".into(),
+            }),
+        );
+        assert_eq!(sounds, vec![]);
+    }
+}

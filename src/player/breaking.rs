@@ -77,6 +77,14 @@ impl BreakProgress {
         None
     }
 
+    /// The block being broken and the tick of the break the last tick was,
+    /// counting the tick breaking started as tick 0, if any: none when
+    /// nothing is being broken, and none on a block that is never broken.
+    pub fn digging(&self) -> Option<(IVec3, u32)> {
+        self.breaking_ticks?;
+        Some((self.block?, self.tick))
+    }
+
     /// The block being broken and the crack stage it shows, 1 to
     /// `BREAK_STAGES` (`blocks::times`), if any: none when nothing is being
     /// broken, and none on a block that is never broken.
@@ -96,7 +104,7 @@ pub struct BlockBroken {
 }
 
 /// One tick of breaking in the world `G`.
-pub(super) fn break_pointed<G: BlockEditor>(
+pub(crate) fn break_pointed<G: BlockEditor>(
     mouse: Res<ButtonInput<MouseButton>>,
     pointed: Res<PointedAt>,
     mode: Option<Res<GameMode>>,

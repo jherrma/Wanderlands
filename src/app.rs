@@ -5,8 +5,8 @@ use bevy::prelude::*;
 
 use crate::app_state::{AppState, WINDOW_TITLE};
 use crate::{
-    assets, creatures, day_night, hud, inventory, menu, player, render, save, settings, storage,
-    text, world,
+    assets, creatures, day_night, hud, inventory, menu, player, render, save, settings, sound,
+    storage, text, world,
 };
 
 /// Starts the game: opens the window and adds one plugin per area.
@@ -43,6 +43,7 @@ impl PluginGroup for GamePlugins {
             .add(inventory::InventoryPlugin)
             .add_group(player::PlayerPlugins)
             .add(creatures::CreaturesPlugin)
+            .add(sound::SoundPlugin)
             .add(world::WorldPlugin);
         with_debug_tools(group)
     }
