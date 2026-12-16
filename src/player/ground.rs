@@ -89,6 +89,13 @@ pub trait BlockEditor: Ground + Resource<Mutability = Mutable> {
     /// world with water, which the block replaces) and part of the world.
     /// Returns whether it was put there.
     fn put_block(&mut self, pos: IVec3, id: &str) -> bool;
+    /// Puts the block `id` in the states `states` at `pos`, as
+    /// [`BlockEditor::put_block`] does: a placed block keeps the states of
+    /// its item, such as planks their tree type. A world that keeps no
+    /// states puts the block without them.
+    fn put_block_with_states(&mut self, pos: IVec3, id: &str, _states: &BlockStates) -> bool {
+        self.put_block(pos, id)
+    }
     /// Leaves `stack` lying in the world at `pos`: the drop of a block the
     /// player broke (`specification/ITEMS.md`).
     fn drop_item(&mut self, pos: IVec3, stack: ItemStack);

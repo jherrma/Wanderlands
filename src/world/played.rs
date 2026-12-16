@@ -51,10 +51,15 @@ impl MadeWorld {
     /// (`specification/FLUIDS.md`, The player and water). Returns whether it
     /// was put there.
     fn put_into_space(&mut self, pos: IVec3, id: &str) -> bool {
+        self.put_into_space_with_states(pos, id, &BlockStates::new())
+    }
+
+    /// [`MadeWorld::put_into_space`] with the states `states`.
+    fn put_into_space_with_states(&mut self, pos: IVec3, id: &str, states: &BlockStates) -> bool {
         if !self.holds(pos) || (self.block_id(pos).is_some() && !self.is_water(pos)) {
             return false;
         }
-        self.set_block(pos, id).is_ok()
+        self.set_block_with_states(pos, id, states).is_ok()
     }
 
     /// The feet of something standing on the highest block of the column of
@@ -103,6 +108,10 @@ impl BlockEditor for MadeWorld {
 
     fn put_block(&mut self, pos: IVec3, id: &str) -> bool {
         self.put_into_space(pos, id)
+    }
+
+    fn put_block_with_states(&mut self, pos: IVec3, id: &str, states: &BlockStates) -> bool {
+        self.put_into_space_with_states(pos, id, states)
     }
 
     fn block_states(&self, pos: IVec3) -> BlockStates {
