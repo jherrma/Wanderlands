@@ -11,6 +11,7 @@ use crate::blocks::breaking::WATER_ID;
 use crate::blocks::kinds::air::AIR_ID;
 use crate::blocks::kinds::leaves::{self, Leaves};
 use crate::blocks::kinds::wood::{Log, LogAxis, WoodKind};
+use crate::blocks::leaf_decay::LeafWorld;
 use crate::blocks::state::{BlockStates, NO_STATES};
 use crate::blocks::state::{ORIENTATION, TREE_TYPE};
 use crate::blocks::tree_type::TreeType;
@@ -21,9 +22,10 @@ use crate::items::stack::ItemStack;
 use crate::player::ground::{BlockEditor, Collision, Ground};
 use crate::player::pointing::Sight;
 use crate::render::flat_world::{Cell, DrawnWorld, face_of};
+use crate::worldgen::WorldSeed;
 
 use super::block_kinds::collision_of;
-use super::block_world::HIGHEST_LEVEL;
+use super::block_world::{BlockWorld, HIGHEST_LEVEL};
 use super::streaming::MadeWorld;
 
 /// Whether the faces behind a block of the kind `id` stay visible: behind
@@ -199,6 +201,41 @@ impl FluidWorld for MadeWorld {
 
     fn drop_item(&mut self, pos: IVec3, item: &str, count: u32) {
         MadeWorld::drop_item(self, pos, item, count);
+    }
+}
+
+/// Leaves that lost their log decay in the made world.
+impl LeafWorld for MadeWorld {
+    fn seed(&self) -> WorldSeed {
+        MadeWorld::seed(self)
+    }
+
+    fn block_id(&self, pos: IVec3) -> Option<&str> {
+        MadeWorld::block_id(self, pos)
+    }
+
+    fn known(&self, pos: IVec3) -> bool {
+        self.made_chunks().contains(&BlockWorld::chunk_of(pos))
+    }
+
+    fn block_states(&self, pos: IVec3) -> BlockStates {
+        MadeWorld::block_states(self, pos).clone()
+    }
+
+    fn remove_block(&mut self, pos: IVec3) -> bool {
+        self.take_away(pos)
+    }
+
+    fn drop_stack(&mut self, pos: IVec3, stack: ItemStack) {
+        MadeWorld::drop_stack(self, pos, stack);
+    }
+
+    fn take_leaf_changes(&mut self) -> Vec<IVec3> {
+        self.take_leaf_touched()
+    }
+
+    fn take_loaded_leaves(&mut self) -> Vec<IVec3> {
+        MadeWorld::take_loaded_leaves(self)
     }
 }
 

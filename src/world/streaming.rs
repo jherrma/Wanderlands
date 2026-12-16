@@ -29,6 +29,7 @@ use bevy::prelude::*;
 
 use crate::app_state::{AppState, playing};
 use crate::blocks::kinds::air::AIR_ID;
+use crate::blocks::kinds::leaves;
 use crate::blocks::kinds::wood::{LogAxis, WoodKind};
 use crate::blocks::state::{BlockStates, NO_STATES};
 use crate::blocks::state::{ORIENTATION, TREE_TYPE};
@@ -89,6 +90,11 @@ pub struct MadeWorld {
     touched: BTreeSet<(i32, i32, i32)>,
     /// The places changed since the fluids last looked, as (x, y, z).
     fluid_touched: BTreeSet<(i32, i32, i32)>,
+    /// The places changed since leaf decay last looked, as (x, y, z).
+    leaf_touched: BTreeSet<(i32, i32, i32)>,
+    /// The leaves a save put back since leaf decay last looked, as
+    /// (x, y, z): they may have lost their log before the save was made.
+    loaded_leaves: BTreeSet<(i32, i32, i32)>,
     /// The items lying in the made chunks, each an item of its own: what
     /// water swept away, the blocks the player broke dropped, what the
     /// player dropped and what a save put back.
@@ -126,6 +132,8 @@ impl MadeWorld {
             levels: HashMap::new(),
             touched: BTreeSet::new(),
             fluid_touched: BTreeSet::new(),
+            leaf_touched: BTreeSet::new(),
+            loaded_leaves: BTreeSet::new(),
             items: Vec::new(),
             next_item: 1,
             stamps: HashMap::new(),
@@ -310,6 +318,7 @@ impl MadeWorld {
         self.load_block(pos, id, states, None)?;
         self.touched.insert(pos.into());
         self.fluid_touched.insert(pos.into());
+        self.leaf_touched.insert(pos.into());
         Ok(())
     }
 
@@ -354,8 +363,9 @@ impl MadeWorld {
     /// place that holds one, by the same index. The chunk is not made from
     /// the seed first. As [`MadeWorld::load_block`] does for one place, the
     /// chunk counts as changed, so it is kept again when it is unloaded, and
-    /// it wakes neither falling nor the fluids. Its neighbours are drawn
-    /// again as for a chunk just made.
+    /// it wakes neither falling nor the fluids. Its leaves are handed to leaf
+    /// decay, as they may have lost their log before the save was made. Its
+    /// neighbours are drawn again as for a chunk just made.
     pub fn load_chunk(
         &mut self,
         chunk: IVec2,
@@ -366,6 +376,24 @@ impl MadeWorld {
         let Some(corner) = BlockWorld::chunk_corner(chunk) else {
             return Err(SetBlockError::NotMade(chunk));
         };
+        let leaves = self.registry.kind(leaves::ID);
+        let width = CHUNK_WIDTH as usize;
+        let place_of = |index: usize| {
+            let y = LOWEST_LEVEL + (index / CHUNK_AREA) as i32;
+            let z = ((index / width) % width) as i32;
+            let x = (index % width) as i32;
+            IVec3::new(corner.x + x, y, corner.y + z)
+        };
+        let loaded_leaves: Vec<IVec3> = leaves
+            .map(|leaves| {
+                blocks
+                    .iter()
+                    .enumerate()
+                    .filter(|&(_, &kind)| kind == leaves)
+                    .map(|(index, _)| place_of(index))
+                    .collect()
+            })
+            .unwrap_or_default();
         let top = blocks
             .iter()
             .rposition(|&kind| kind != AIR)
@@ -379,7 +407,6 @@ impl MadeWorld {
             self.levels
                 .retain(|&pos, _| BlockWorld::chunk_of(pos) != chunk);
         }
-        let width = CHUNK_WIDTH as usize;
         for &(index, level) in levels {
             // Each part is in range for an index inside the chunk; an index
             // beyond it would lie above the world and is left out.
@@ -395,6 +422,8 @@ impl MadeWorld {
         self.made.insert(chunk);
         self.changed.insert(chunk);
         self.tops.insert(chunk, top);
+        self.loaded_leaves
+            .extend(loaded_leaves.into_iter().map(<(i32, i32, i32)>::from));
         self.restamp(chunk, None);
         Ok(())
     }
@@ -537,6 +566,22 @@ impl MadeWorld {
             .collect()
     }
 
+    /// Takes the places changed since leaf decay last looked.
+    pub fn take_leaf_touched(&mut self) -> Vec<IVec3> {
+        std::mem::take(&mut self.leaf_touched)
+            .into_iter()
+            .map(IVec3::from)
+            .collect()
+    }
+
+    /// Takes the leaves a save put back since leaf decay last looked.
+    pub fn take_loaded_leaves(&mut self) -> Vec<IVec3> {
+        std::mem::take(&mut self.loaded_leaves)
+            .into_iter()
+            .map(IVec3::from)
+            .collect()
+    }
+
     /// The places that hold a fluid with a level.
     pub fn fluid_places(&self) -> Vec<IVec3> {
         let mut places: Vec<IVec3> = self.levels.keys().copied().collect();
@@ -639,6 +684,8 @@ impl MadeWorld {
             self.levels.retain(|pos, _| !inside(pos));
             self.touched.retain(|&pos| !inside(&IVec3::from(pos)));
             self.fluid_touched.retain(|&pos| !inside(&IVec3::from(pos)));
+            self.leaf_touched.retain(|&pos| !inside(&IVec3::from(pos)));
+            self.loaded_leaves.retain(|&pos| !inside(&IVec3::from(pos)));
             self.items.retain(|item| item.chunk != chunk);
             self.restamp(chunk, None);
         }

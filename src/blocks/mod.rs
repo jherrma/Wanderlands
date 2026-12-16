@@ -3,6 +3,7 @@
 pub mod breaking;
 pub mod def;
 pub mod kinds;
+pub mod leaf_decay;
 pub mod state;
 pub mod times;
 pub mod tree_type;
