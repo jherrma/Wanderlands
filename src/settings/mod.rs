@@ -3,8 +3,8 @@
 //! Save locations).
 //!
 //! The settings hold vertical sync (issue #497), the two distances, the
-//! view distance and the simulation distance, and corner shading
-//! (issue #566). The file is
+//! view distance and the simulation distance, corner shading (issue #566)
+//! and shadows (issue #569). The file is
 //! read once at start; a missing file is a new player and gives the
 //! defaults, and a file that cannot be read or understood is reported in
 //! the log and also gives the defaults, never a crash (rule 28). The
@@ -74,6 +74,11 @@ pub struct Settings {
     /// crowd around them (`specification/MENUS.md`, Settings;
     /// `game-mechanics/LIGHT.md`, Face shading). On at the start.
     pub corner_shading: bool,
+    /// Whether blocks cast shadows from the sun (`specification/MENUS.md`,
+    /// Settings). Off at the start, and offered only where
+    /// [`shadows_offered`] says; elsewhere the game draws no shadows,
+    /// whatever the file says.
+    pub shadows: bool,
 }
 
 impl Default for Settings {
@@ -84,6 +89,7 @@ impl Default for Settings {
             view_distance: STARTING_DISTANCE,
             simulation_distance: STARTING_DISTANCE,
             corner_shading: true,
+            shadows: false,
         }
     }
 }
@@ -101,6 +107,12 @@ impl Settings {
         }
     }
 
+    /// Whether the game draws shadows: the player asked for them, and the
+    /// game offers them here.
+    pub fn draws_shadows(&self) -> bool {
+        self.shadows && shadows_offered()
+    }
+
     /// Sets the view distance to the choice nearest to `chunks`. A
     /// simulation distance that would then be the larger one is lowered to
     /// it.
@@ -115,6 +127,13 @@ impl Settings {
         self.simulation_distance = chunks;
         *self = self.checked();
     }
+}
+
+/// Whether the game offers shadows: in the desktop versions only, not in
+/// the web version (`specification/PLATFORMS.md`), where drawing them is too
+/// slow for many browsers.
+pub const fn shadows_offered() -> bool {
+    !cfg!(target_arch = "wasm32")
 }
 
 /// The settings file in the data folder `folder`.
@@ -460,6 +479,43 @@ mod file_tests {
     }
 
     #[test]
+    fn shadows_are_off_for_a_new_player() {
+        // specification/MENUS.md, Settings: shadows start off.
+        assert!(!Settings::default().shadows);
+        assert!(!Settings::default().draws_shadows());
+    }
+
+    #[test]
+    fn shadows_are_drawn_only_where_they_are_offered() {
+        let asked = Settings {
+            shadows: true,
+            ..default()
+        };
+        assert_eq!(asked.draws_shadows(), shadows_offered());
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn the_desktop_versions_offer_shadows() {
+        assert!(shadows_offered());
+    }
+
+    #[test]
+    fn shadows_read_back_as_they_were_written() {
+        let root = scratch("round-trip-shadows");
+        let file = settings_file(&root);
+        for shadows in [false, true] {
+            let settings = Settings {
+                shadows,
+                ..default()
+            };
+            assert!(write_settings(&file, &settings).is_ok());
+            assert_eq!(read_settings(&file).ok(), Some(settings));
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn corner_shading_reads_back_as_it_was_written() {
         let root = scratch("round-trip-corner-shading");
         let file = settings_file(&root);
@@ -482,6 +538,7 @@ mod file_tests {
         assert!(std::fs::write(&file, old).is_ok());
         let settings = load_settings(&file);
         assert!(settings.corner_shading);
+        assert!(!settings.shadows, "shadows start off");
         assert!(!settings.vsync, "the settings the file holds are kept");
         let _ = std::fs::remove_dir_all(root);
     }

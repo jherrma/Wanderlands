@@ -1,6 +1,6 @@
 # Light
 
-Light levels, the blocks that give light, how bright block faces are drawn, and sky light through the day. Part of `game-mechanics/`: the index is [README.md](README.md), the status words are in [CONVENTIONS.md](CONVENTIONS.md).
+Light levels, the blocks that give light, how bright block faces are drawn, where the sunlight comes from, and sky light through the day. Part of `game-mechanics/`: the index is [README.md](README.md), the status words are in [CONVENTIONS.md](CONVENTIONS.md).
 
 ## Light
 
@@ -45,6 +45,18 @@ Corner shading darkens each corner of a face by the blocks around that corner in
 
 - A face is cut into two triangles along the diagonal whose two corners are brighter together, so one dark corner darkens only its own corner of the face. Status: open.
 - Corner shading is on for a new player (`specification/MENUS.md`, Settings). Status: operator.
+
+## Sunlight and shadows
+
+`specification/WORLD.md` (Day and night), `specification/MENUS.md` (Settings). Where the light of the world comes from in play, and how strong it is.
+
+- The sun stands on the eastern horizon at the first tick of the day (06:00), highest at noon (6,000) and on the western horizon at sunset (12,000); it goes round evenly through the day. Status: open.
+- The sun's path leans a little to the south: at noon it stands south of straight up, about a fifth of the way from straight up to the horizon. Status: open.
+- By night the light comes from the moon, which stands across the sky from the sun. Status: open.
+- The sunlight is full while the sun stands higher than about a fifth of the way from the horizon to straight up, and fades from there to moonlight at the horizon. Moonlight is a tenth of the full sunlight. Status: open.
+- Besides the sun and the moon, the light of the sky around lights every face alike, so faces the sun does not reach are darker than sunlit ones but never black. By night it is a fifth of its strength by day, and it changes with the sunlight between them. Status: open.
+- Shadows are off for a new player. Status: operator.
+- The web version offers no shadows. Status: operator.
 
 ## Sky light and time of day
 
