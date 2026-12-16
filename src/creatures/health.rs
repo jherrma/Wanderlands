@@ -3,21 +3,22 @@
 
 use bevy::prelude::*;
 
-/// A creature's health, in points.
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+/// A creature's health, in points. A point can be split: a hit may take
+/// half a point (`game-mechanics/TOOLS-AND-WEAPONS.md`, Hitting creatures).
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub struct Health {
-    pub points: u32,
+    pub points: f32,
 }
 
 impl Health {
     /// Takes `damage` points away; health does not go below zero.
-    pub fn hurt(&mut self, damage: u32) {
-        self.points = self.points.saturating_sub(damage);
+    pub fn hurt(&mut self, damage: f32) {
+        self.points = (self.points - damage).max(0.0);
     }
 
     /// Whether no health is left.
     pub fn is_gone(&self) -> bool {
-        self.points == 0
+        self.points <= 0.0
     }
 }
 
@@ -40,25 +41,34 @@ mod tests {
 
     #[test]
     fn a_hit_takes_its_damage_from_the_health() {
-        let mut health = Health { points: 5 };
-        health.hurt(2);
-        assert_eq!(health.points, 3);
+        let mut health = Health { points: 5.0 };
+        health.hurt(2.0);
+        assert_eq!(health.points, 3.0);
         assert!(!health.is_gone());
     }
 
     #[test]
+    fn a_hit_can_take_half_a_point() {
+        // game-mechanics/TOOLS-AND-WEAPONS.md, Hitting creatures: a wood
+        // shovel deals 2.5 HP.
+        let mut health = Health { points: 5.0 };
+        health.hurt(2.5);
+        assert_eq!(health.points, 2.5);
+    }
+
+    #[test]
     fn health_does_not_go_below_zero() {
-        let mut health = Health { points: 1 };
-        health.hurt(4);
-        assert_eq!(health.points, 0);
+        let mut health = Health { points: 1.0 };
+        health.hurt(4.0);
+        assert_eq!(health.points, 0.0);
         assert!(health.is_gone());
     }
 
     #[test]
     fn a_creature_whose_health_is_gone_is_removed_and_others_stay() {
         let mut world = World::new();
-        let gone = world.spawn(Health { points: 0 }).id();
-        let alive = world.spawn(Health { points: 1 }).id();
+        let gone = world.spawn(Health { points: 0.0 }).id();
+        let alive = world.spawn(Health { points: 1.0 }).id();
         let _ = world.run_system_once(remove_dead);
         assert!(world.get_entity(gone).is_err(), "the creature is removed");
         assert!(

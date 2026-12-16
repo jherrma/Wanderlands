@@ -40,6 +40,7 @@ use crate::app_state::{AppState, InGameOverlay, OpensOverlay, overlay_open, play
 use crate::blocks::kinds::workbench::{GRID_HEIGHT, GRID_WIDTH};
 use crate::crafting::grid::CraftingGrid;
 use crate::items::stack::ItemStack;
+use crate::items::tools::Tool;
 
 use pointer::{DropHeldStack, HeldStack};
 
@@ -143,6 +144,18 @@ impl Inventory {
     /// The hotbar slot in hand, from 0 (key 1) to 8 (key 9).
     pub fn selected(&self) -> usize {
         self.selected
+    }
+
+    /// The stack in hand, from the selected hotbar slot; `None` for an empty
+    /// hand.
+    pub fn item_in_hand(&self) -> Option<&ItemStack> {
+        self.get(Slot::Hotbar(self.selected))
+    }
+
+    /// The tool or sword in hand, from the selected hotbar slot; `None` for
+    /// an empty hand and for an item that is no tool.
+    pub fn tool_in_hand(&self) -> Option<Tool> {
+        self.item_in_hand().and_then(|held| Tool::from_id(&held.id))
     }
 
     /// Puts the hotbar slot `slot` in hand. Returns false, and changes
