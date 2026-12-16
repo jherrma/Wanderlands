@@ -1387,6 +1387,26 @@ mod tests {
         assert_ne!(flowing[0], water, "flowing lava and water");
     }
 
+    #[test]
+    fn leaves_are_drawn_cut_out_at_the_gaps_of_their_texture() {
+        // specification/BLOCKS.md: sight passes through leaves in part,
+        // through the clear gaps of their texture; the rest of the face is
+        // drawn whole, never half see-through.
+        let look = Look {
+            id: leaves::ID.to_owned(),
+            texture: Some("wanderlands:block/oak_leaves".to_owned()),
+            flowing: false,
+            falling: false,
+        };
+        let material = block_material(&look, |_| Handle::default());
+        assert!(
+            matches!(material.alpha_mode, AlphaMode::Mask(_)),
+            "leaves are cut out, not blended: {:?}",
+            material.alpha_mode
+        );
+        assert!(material.base_color_texture.is_some(), "with their texture");
+    }
+
     /// A drawn world of a dirt floor at level 0 and water above it: each
     /// water block with its level (`None` for water world generation made).
     #[derive(Resource)]
