@@ -109,7 +109,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Drowning | [PLAYER.md](PLAYER.md) | Damage once air runs out. |
 | Egg, boiled egg | [FURNACE.md](FURNACE.md), [FOOD.md](FOOD.md), [CREATURES.md](CREATURES.md) | Boiling an egg; hunger points (open); laying rate (open). |
 | Exhaustion, saturation | [PLAYER.md](PLAYER.md) | Cost of healing in exhaustion and saturation. |
-| Face shading (heading), corner shading | [LIGHT.md](LIGHT.md) | Brightness of each face direction (top 1.0, north and south 0.8, east and west 0.6, bottom 0.5); corner brightness by the blocks around a corner; corner shading starts on. |
+| Face shading (heading), corner shading, grass tops | [LIGHT.md](LIGHT.md) | Brightness of each face direction (top 1.0, north and south 0.8, east and west 0.6, bottom 0.5); corner brightness by the blocks around a corner; corner shading starts on; grass tops turned in one of 8 ways and up to a tenth darker, by place. |
 | Fall damage | [PLAYER.md](PLAYER.md), [FLUIDS.md](FLUIDS.md) | Safe fall height and damage per block; lava reduces fall distance. |
 | Fence, fence gate | [BLOCKS.md](BLOCKS.md), [RECIPES.md](RECIPES.md) | Ids, states, collision; recipes. |
 | Fire (heading) | [FIRE.md](FIRE.md) | Spread, age, going out, water and rain, flammability, items destroyed by fire. |
