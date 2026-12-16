@@ -167,7 +167,7 @@ pub trait DrawnWorld: Resource {
 
 /// The side of a chunk in blocks (`game-mechanics/WORLD.md`, Chunks): the
 /// world is drawn one chunk at a time.
-const CHUNK_SIDE: i32 = 16;
+pub(super) const CHUNK_SIDE: i32 = 16;
 
 /// How many chunks one frame draws beyond the ones whose blocks changed
 /// (issue #498): new chunks, nearest first, and then chunks that only
@@ -261,6 +261,14 @@ impl<W: DrawnWorld> Plugin for FlatWorldPlugin<W> {
                 )
                     .chain()
                     .run_if(in_state(self.state)),
+            )
+            // The fog of play follows the chunks as they are drawn
+            // (`game-mechanics/WORLD.md`, Distance fog).
+            .add_systems(
+                PostUpdate,
+                super::view_fog::follow_the_edge::<W>
+                    .after(draw_flat_world::<W>)
+                    .run_if(in_state(self.state)),
             );
     }
 }
@@ -281,11 +289,24 @@ struct WorldMesh<W: Resource>(PhantomData<fn() -> W>);
 /// The chunks of the world `W` that are drawn, whether chunks wait to be
 /// drawn in a later frame, and the shading chunks are drawn with now.
 #[derive(Resource)]
-struct DrawnChunks<W: Resource> {
+pub(super) struct DrawnChunks<W: Resource> {
     chunks: HashMap<IVec2, Drawn>,
     waiting: bool,
     shading: Shading,
     world: PhantomData<fn() -> W>,
+}
+
+impl<W: Resource> DrawnChunks<W> {
+    /// Whether `chunk` is drawn.
+    pub(super) fn holds(&self, chunk: IVec2) -> bool {
+        self.chunks.contains_key(&chunk)
+    }
+
+    /// Every drawn chunk.
+    #[cfg(test)]
+    pub(super) fn chunks(&self) -> impl Iterator<Item = IVec2> + '_ {
+        self.chunks.keys().copied()
+    }
 }
 
 /// A drawn chunk: the stamps it was drawn at, its meshes, the faces they

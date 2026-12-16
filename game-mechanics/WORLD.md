@@ -1,6 +1,6 @@
 # World
 
-World height, land shape, terrain height, rivers, noise scales, chunks, simulation and view distance, ore, and caves and ravines. Part of `game-mechanics/`: the index is [README.md](README.md), the status words are in [CONVENTIONS.md](CONVENTIONS.md). Which flowers grow where is in [FLOWERS.md](FLOWERS.md); the order of the generation steps is in [WORLD-GENERATION.md](WORLD-GENERATION.md); biomes are in [BIOMES.md](BIOMES.md).
+World height, land shape, terrain height, rivers, noise scales, chunks, simulation and view distance, distance fog, ore, and caves and ravines. Part of `game-mechanics/`: the index is [README.md](README.md), the status words are in [CONVENTIONS.md](CONVENTIONS.md). Which flowers grow where is in [FLOWERS.md](FLOWERS.md); the order of the generation steps is in [WORLD-GENERATION.md](WORLD-GENERATION.md); biomes are in [BIOMES.md](BIOMES.md).
 
 The keys in square brackets name the source of each value; the pull request that added a value explains its key.
 
@@ -138,6 +138,16 @@ The simulation distance is the distance from the player within which a furnace k
 - The view distances the player can choose are the same: 9, 25, 49, 81, 121, 169, 225, 289, 361, 441, 529 and 625 chunks, from 3 by 3 to 25 by 25 chunks.
 - A new player starts with a view distance of 25 chunks. Status: operator.
 - New chunks are generated as soon as the player needs them within the simulation distance (`specification/WORLD.md`, Seeds and generation). Status: operator.
+
+## Distance fog
+
+In play the land fades into the colour of the sky before the edge of the shown world, so the edge is never seen as a line: at every view distance, and while chunks are still being made and drawn. The main menu's view has its own haze and is not changed by this.
+
+- The edge is the nearest place, measured level from the player's eyes, where no chunk is shown: beyond the view distance, or a chunk within it that is not drawn yet. Status: open, starting value.
+- The fog is whole at the edge: there the land has wholly taken the colour of the sky. Status: open, starting value.
+- The fog begins at 60 % of the distance to the edge (3/5; a share, not a power of two). Nearer land is clear, and between the two the fog thickens evenly. Status: open, starting value.
+- The fog is always the colour of the sky, so both change together. The sky in play does not follow the time of day yet. Status: open.
+- The shown area stays a square of chunks; the fog hides its corners. Status: open.
 
 ## Ore
 
