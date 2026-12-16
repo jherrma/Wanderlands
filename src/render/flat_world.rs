@@ -2029,10 +2029,16 @@ mod tests {
         use crate::world::streaming::MadeWorld;
         use crate::worldgen::WorldSeed;
 
-        let mut world = MadeWorld::new_world(WorldSeed::chosen(31));
-        let feet = world.start_feet().floor().as_ivec3();
-        let chunk = feet.xz().div_euclid(IVec2::splat(CHUNK_SIDE));
-        // Over the corner of the start chunk, high in the air.
+        // The chunk where this seed's player started before the start moved
+        // to the plains (issue #555), and the chunks around it, as a new
+        // world made them: the test keeps the same land.
+        let chunk = IVec2::new(24, -13).div_euclid(IVec2::splat(CHUNK_SIDE));
+        let mut world = MadeWorld::new(WorldSeed::chosen(31));
+        let around = (-1..=1)
+            .flat_map(|dz| (-1..=1).map(move |dx| chunk + IVec2::new(dx, dz)))
+            .collect();
+        world.follow(&around);
+        // Over the corner of that chunk, high in the air.
         let corner = chunk * CHUNK_SIDE;
         let top = (-1..=0)
             .flat_map(|dx| (-1..=0).map(move |dz| IVec2::new(dx, dz)))

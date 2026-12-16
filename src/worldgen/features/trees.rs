@@ -580,11 +580,20 @@ pub fn clear_of_trees_tuned(seed: WorldSeed, tuning: Tuning, column: IVec2) -> (
     write_trees_tuned(seed, tuning, &around, |pos, _, _| {
         wooded.insert(IVec2::new(pos.x, pos.z));
     });
+    // The step aside stays on the kind of land the start was chosen for:
+    // the same biome and the same top block (`specification/PLAYER.md`,
+    // Spawn point).
+    let start = terrain.column(column);
+    let start_top = terrain.surface_blocks(column, start).0;
     around
         .into_iter()
         .filter(|c| !wooded.contains(c))
         .map(|c| (c, terrain.column(c)))
-        .filter(|(_, land)| land.is_dry())
+        .filter(|(c, land)| {
+            land.is_dry()
+                && land.biome == start.biome
+                && terrain.surface_blocks(*c, *land).0 == start_top
+        })
         .min_by_key(|(c, _)| {
             let d = *c - column;
             (d.x * d.x + d.y * d.y, d.y, d.x)

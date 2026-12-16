@@ -1694,6 +1694,30 @@ mod tests {
         }
     }
 
+    // specification/PLAYER.md, Spawn point: the player of a new world
+    // stands on grass in the plains, also after stepping aside from trees.
+    #[test]
+    fn a_new_worlds_player_stands_on_grass_in_the_plains() {
+        use crate::blocks::def::GRASS_BLOCK_ID;
+        use crate::worldgen::biome::Biome;
+        use crate::worldgen::terrain::Terrain;
+        for value in [0, 9, 31, 42, 15_801_663_922_195_724_746, u64::MAX] {
+            let seed = WorldSeed::chosen(value);
+            let world = MadeWorld::new_world(seed);
+            let feet = world.start_feet().floor().as_ivec3();
+            assert_eq!(
+                Terrain::new(seed).biome(feet.xz()),
+                Biome::Plains,
+                "seed {value}: {feet}"
+            );
+            assert_eq!(
+                world.block_id(feet - IVec3::Y),
+                Some(GRASS_BLOCK_ID),
+                "seed {value}: {feet}"
+            );
+        }
+    }
+
     // A change at the edge of a chunk is drawn again in the neighbour that
     // shows the faces beside it; a change inside the chunk only in the
     // chunk.
