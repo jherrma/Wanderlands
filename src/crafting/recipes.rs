@@ -1,6 +1,7 @@
 //! Crafting recipes: planks from a log, the sticks and the scissors of the
 //! inventory grid, and the blocks of issues #133, #135, #136 and #137: the
-//! workbench, wooden and stone stairs, the fence, the fence gate and the bed.
+//! workbench, wooden and stone stairs, the fence, the fence gate, the bed and
+//! the furnace.
 //!
 //! A recipe is data: a fixed arrangement of inputs, written row by row, and an
 //! output (`specification/RECIPES.md`, What a recipe is). Every pattern and
@@ -21,6 +22,7 @@
 )]
 
 use crate::blocks::kinds::fence::{FENCE_GATE_ID, FENCE_ID};
+use crate::blocks::kinds::furnace::FURNACE_ID;
 use crate::blocks::kinds::stone::COBBLESTONE_ID;
 use crate::blocks::kinds::wood::WoodKind;
 use crate::blocks::kinds::workbench::WORKBENCH_ID;
@@ -285,6 +287,11 @@ const RECIPES: &[Recipe] = &[
     Recipe {
         pattern: &["PP", "PP"],
         output: Output::Fixed(WORKBENCH_ID),
+        count: 1,
+    },
+    Recipe {
+        pattern: &["CCC", "C.C", "CCC"],
+        output: Output::Fixed(FURNACE_ID),
         count: 1,
     },
     Recipe {
@@ -577,6 +584,25 @@ mod tests {
                 "{rows:?}"
             );
         }
+    }
+
+    #[test]
+    fn eight_cobblestone_round_an_empty_centre_give_one_furnace() {
+        // game-mechanics/RECIPES.md: Furnace, 3 by 3, CCC / C.C / CCC, gives 1.
+        assert_eq!(
+            bench(&["CCC", "C.C", "CCC"], &[]),
+            Some((Item::plain(FURNACE_ID), 1))
+        );
+        assert_eq!(
+            bench(&["CCC", "CCC", "CCC"], &[]),
+            None,
+            "a filled centre is no furnace"
+        );
+        assert_eq!(
+            craft(&grid(Grid::inventory(), &["CC", "CC"], &[])),
+            None,
+            "the inventory grid is too small for it"
+        );
     }
 
     #[test]
