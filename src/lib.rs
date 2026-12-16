@@ -5,6 +5,7 @@ pub mod app;
 pub mod app_state;
 pub mod assets;
 pub mod blocks;
+pub mod combat;
 pub mod crafting;
 pub mod creatures;
 pub mod day_night;

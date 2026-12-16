@@ -1142,7 +1142,7 @@ mod tests {
         app.world().resource::<pointing::PointedAt>().0
     }
 
-    fn health(app: &App, creature: Entity) -> Option<u32> {
+    fn health(app: &App, creature: Entity) -> Option<f32> {
         app.world()
             .get::<crate::creatures::health::Health>(creature)
             .map(|health| health.points)
@@ -1178,19 +1178,57 @@ mod tests {
         assert_eq!(pointed(&app), pointing::Pointed::Nothing);
     }
 
+    /// Gives `creature` `points` of health, more than any one hit takes.
+    fn set_health(app: &mut App, creature: Entity, points: f32) {
+        app.world_mut()
+            .entity_mut(creature)
+            .insert(crate::creatures::health::Health { points });
+    }
+
     #[test]
-    fn a_click_on_the_pointed_creature_takes_health() {
+    fn a_click_by_hand_on_the_pointed_creature_takes_one_point() {
+        // game-mechanics/TOOLS-AND-WEAPONS.md, Hitting creatures: the bare
+        // hand deals 1 HP.
         let mut app = app_in_the_world();
         let creature = creature_ahead(&mut app, 2.0);
+        set_health(&mut app, creature, 20.0);
         app.update();
-        let before = health(&app, creature).unwrap_or_default();
         click(&mut app);
-        // The damage of a hit is still open (game-mechanics/TOOLS-AND-WEAPONS.md);
-        // one hit takes the placeholder damage.
-        assert_eq!(
-            health(&app, creature),
-            Some(before - hitting::PLACEHOLDER_HIT_DAMAGE)
+        assert_eq!(health(&app, creature), Some(19.0));
+    }
+
+    #[test]
+    fn a_click_with_an_iron_sword_in_hand_takes_six_points() {
+        // game-mechanics/TOOLS-AND-WEAPONS.md, Hitting creatures, Sword
+        // damage: iron 6.
+        let mut app = app_in_the_world();
+        holding(
+            &mut app,
+            &[(0, ItemStack::new("wanderlands:iron_sword", 1))],
+            0,
         );
+        let creature = creature_ahead(&mut app, 2.0);
+        set_health(&mut app, creature, 20.0);
+        app.update();
+        click(&mut app);
+        assert_eq!(health(&app, creature), Some(14.0));
+    }
+
+    #[test]
+    fn a_sword_in_a_hotbar_slot_not_in_hand_leaves_the_hit_to_the_hand() {
+        // specification/TOOLS-AND-WEAPONS.md: tools and weapons are used from
+        // the hotbar slot in hand; the bare hand deals 1 HP.
+        let mut app = app_in_the_world();
+        holding(
+            &mut app,
+            &[(0, ItemStack::new("wanderlands:iron_sword", 1))],
+            1,
+        );
+        let creature = creature_ahead(&mut app, 2.0);
+        set_health(&mut app, creature, 20.0);
+        app.update();
+        click(&mut app);
+        assert_eq!(health(&app, creature), Some(19.0));
     }
 
     #[test]
@@ -1208,9 +1246,8 @@ mod tests {
         let mut app = app_in_the_world_with((PlayerPlugin, crate::creatures::CreaturesPlugin));
         let creature = creature_ahead(&mut app, 2.0);
         app.update();
-        let hits = crate::creatures::kinds::PLACEHOLDER_CUBE
-            .health
-            .div_ceil(hitting::PLACEHOLDER_HIT_DAMAGE);
+        // Hits by hand, 1 HP each (game-mechanics/TOOLS-AND-WEAPONS.md).
+        let hits = crate::creatures::kinds::PLACEHOLDER_CUBE.health.ceil() as usize;
         for _ in 1..hits {
             click(&mut app);
         }

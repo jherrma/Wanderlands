@@ -1,5 +1,6 @@
 //! Tools: the tool classes, the tool materials, a tool in the hand and the
-//! ids of the tool items (`specification/ITEMS.md`, Basic tools).
+//! ids of the tool and sword items (`specification/ITEMS.md`, Basic tools;
+//! `specification/TOOLS-AND-WEAPONS.md`, Sword).
 
 /// A tool class (`specification/ITEMS.md`, Tools).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,10 +54,10 @@ pub struct Tool {
     pub material: Material,
 }
 
-/// The ids of the tool items of each class, one per material in the column
-/// order of [`Material::column`]: material plus tool, as in "copper pickaxe"
-/// (`FEATURE-NAMES.md`).
-const TOOL_IDS: [(ToolClass, [&str; 6]); 3] = [
+/// The ids of the tool and sword items of each class, one per material in
+/// the column order of [`Material::column`]: material plus tool, as in
+/// "copper pickaxe" or "iron sword" (`FEATURE-NAMES.md`).
+const TOOL_IDS: [(ToolClass, [&str; 6]); 4] = [
     (
         ToolClass::Pickaxe,
         [
@@ -90,6 +91,17 @@ const TOOL_IDS: [(ToolClass, [&str; 6]); 3] = [
             "wanderlands:diamond_shovel",
         ],
     ),
+    (
+        ToolClass::Sword,
+        [
+            "wanderlands:wood_sword",
+            "wanderlands:stone_sword",
+            "wanderlands:copper_sword",
+            "wanderlands:iron_sword",
+            "wanderlands:gold_sword",
+            "wanderlands:diamond_sword",
+        ],
+    ),
 ];
 
 impl Tool {
@@ -120,24 +132,30 @@ mod tests {
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
-    /// The eighteen tools of issue #205: the pickaxe, the axe and the shovel
-    /// in each material.
-    fn eighteen_tools() -> impl Iterator<Item = Tool> {
-        [ToolClass::Pickaxe, ToolClass::Axe, ToolClass::Shovel]
-            .into_iter()
-            .flat_map(|class| {
-                Material::ALL
-                    .into_iter()
-                    .map(move |material| Tool { class, material })
-            })
+    /// The tools and swords that are items: the pickaxe, the axe, the shovel
+    /// (issue #205) and the sword (issue #181), each in every material.
+    fn tools_and_swords() -> impl Iterator<Item = Tool> {
+        [
+            ToolClass::Pickaxe,
+            ToolClass::Axe,
+            ToolClass::Shovel,
+            ToolClass::Sword,
+        ]
+        .into_iter()
+        .flat_map(|class| {
+            Material::ALL
+                .into_iter()
+                .map(move |material| Tool { class, material })
+        })
     }
 
     #[test]
-    fn each_of_the_eighteen_tools_is_an_item_of_its_own() {
+    fn each_tool_and_sword_is_an_item_of_its_own() {
         // specification/ITEMS.md, Basic tools: the pickaxe, the shovel and
-        // the axe, each in six materials.
+        // the axe, each in six materials; specification/TOOLS-AND-WEAPONS.md,
+        // Sword: six swords, one per material.
         let mut ids = Vec::new();
-        for tool in eighteen_tools() {
+        for tool in tools_and_swords() {
             let id = tool.id();
             assert!(
                 id.is_some_and(|id| is_valid_id(id) && id.starts_with(BASE_NAMESPACE)),
@@ -150,7 +168,7 @@ mod tests {
 
     #[test]
     fn the_item_of_each_tool_is_that_tool() {
-        for tool in eighteen_tools() {
+        for tool in tools_and_swords() {
             assert_eq!(tool.id().and_then(Tool::from_id), Some(tool));
         }
     }

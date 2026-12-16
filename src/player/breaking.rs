@@ -108,10 +108,7 @@ pub(super) fn break_pointed<G: BlockEditor>(
     let mode = mode.map_or_else(GameMode::default, |mode| *mode);
     // The tool in hand; `None` is the bare hand, also when the item in hand
     // is no tool.
-    let tool = inventory.and_then(|inventory| {
-        let held = inventory.hotbar().get(inventory.selected())?.as_ref()?;
-        Tool::from_id(&held.id)
-    });
+    let tool = inventory.and_then(|inventory| inventory.tool_in_hand());
     let block = match pointed.0 {
         Pointed::Block(block) => Some(block),
         _ => None,

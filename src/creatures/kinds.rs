@@ -14,7 +14,7 @@ pub struct CreatureKind {
     /// The height of its box, in blocks.
     pub height: f32,
     /// Its health when it appears, in points.
-    pub health: u32,
+    pub health: f32,
     /// The logical name of its texture, for the asset lookup.
     pub texture: &'static str,
 }
@@ -27,7 +27,7 @@ pub const PLACEHOLDER_CUBE: CreatureKind = CreatureKind {
     id: "wanderlands:placeholder_cube",
     width: 1.0,
     height: 1.0,
-    health: 3,
+    health: 3.0,
     texture: "wanderlands:creature/placeholder_cube",
 };
 
