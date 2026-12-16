@@ -1,8 +1,9 @@
 //! The settings page (`specification/MENUS.md`, Settings), a submenu that
 //! **Settings** opens from the main menu's column and from the in-game
 //! menu. It offers vertical sync, on or off (issue #497), two sliders, the
-//! view distance and the simulation distance, in chunks, and corner
-//! shading, on or off (issue #566). The other settings come with issue #33.
+//! view distance and the simulation distance, in chunks, corner shading,
+//! on or off (issue #566), and, in the desktop versions only, shadows, on or
+//! off (issue #569). The other settings come with issue #33.
 //!
 //! A change applies at once, without a restart, and is written to the
 //! settings file straight away, so the next start reads it again.
@@ -24,7 +25,7 @@ use super::buttons::MenuButton;
 use super::main_menu::{MenuScreen, button_colour, menu_button};
 use super::pause_menu::PauseScreen;
 use super::submenu::{BACK_KEY, BACK_LABEL, submenu_footer, submenu_header, submenu_screen};
-use crate::settings::{DISTANCE_CHOICES, Settings, store_settings};
+use crate::settings::{DISTANCE_CHOICES, Settings, shadows_offered, store_settings};
 use crate::storage::DataFolder;
 use crate::text::font::interface_text;
 use crate::theme::{
@@ -50,6 +51,8 @@ pub enum Switch {
     /// Corner shading (issue #566). The name is recorded in
     /// `FEATURE-NAMES.md`.
     CornerShading,
+    /// Shadows (issue #569), offered only where [`shadows_offered`] says.
+    Shadows,
 }
 
 impl Switch {
@@ -58,6 +61,7 @@ impl Switch {
         match self {
             Switch::Vsync => settings.vsync,
             Switch::CornerShading => settings.corner_shading,
+            Switch::Shadows => settings.shadows,
         }
     }
 
@@ -66,6 +70,7 @@ impl Switch {
         match self {
             Switch::Vsync => settings.vsync = !settings.vsync,
             Switch::CornerShading => settings.corner_shading = !settings.corner_shading,
+            Switch::Shadows => settings.shadows = !settings.shadows,
         }
     }
 
@@ -73,6 +78,7 @@ impl Switch {
         match self {
             Switch::Vsync => "Vertical sync",
             Switch::CornerShading => "Corner shading",
+            Switch::Shadows => "Shadows",
         }
     }
 
@@ -80,6 +86,7 @@ impl Switch {
         match self {
             Switch::Vsync => SettingsAction::Vsync,
             Switch::CornerShading => SettingsAction::CornerShading,
+            Switch::Shadows => SettingsAction::Shadows,
         }
     }
 }
@@ -175,6 +182,8 @@ pub enum SettingsAction {
     SimulationDistance,
     /// Turns corner shading on or off.
     CornerShading,
+    /// Turns shadows on or off; only where the game offers them.
+    Shadows,
     Back,
 }
 
@@ -184,7 +193,10 @@ impl SettingsAction {
         match self {
             SettingsAction::ViewDistance => Some(Distance::View),
             SettingsAction::SimulationDistance => Some(Distance::Simulation),
-            SettingsAction::Vsync | SettingsAction::CornerShading | SettingsAction::Back => None,
+            SettingsAction::Vsync
+            | SettingsAction::CornerShading
+            | SettingsAction::Shadows
+            | SettingsAction::Back => None,
         }
     }
 
@@ -193,12 +205,24 @@ impl SettingsAction {
         match self {
             SettingsAction::Vsync => Some(Switch::Vsync),
             SettingsAction::CornerShading => Some(Switch::CornerShading),
+            SettingsAction::Shadows => Some(Switch::Shadows),
             _ => None,
         }
     }
 }
 
 /// The rows and buttons, in the order the selection moves through them.
+/// The shadows row is left out where the game does not offer shadows.
+#[cfg(not(target_arch = "wasm32"))]
+const SETTINGS_BUTTONS: [SettingsAction; 6] = [
+    SettingsAction::Vsync,
+    SettingsAction::ViewDistance,
+    SettingsAction::SimulationDistance,
+    SettingsAction::CornerShading,
+    SettingsAction::Shadows,
+    SettingsAction::Back,
+];
+#[cfg(target_arch = "wasm32")]
 const SETTINGS_BUTTONS: [SettingsAction; 5] = [
     SettingsAction::Vsync,
     SettingsAction::ViewDistance,
@@ -313,22 +337,30 @@ fn spawn_page<S: States + Copy>(
 ) -> impl Fn(Commands, ResMut<SettingsSelection>, Res<Settings>) {
     move |mut commands, mut selection, settings| {
         *selection = SettingsSelection::default();
-        commands
-            .spawn((
-                SettingsPage,
-                DespawnOnExit(screen),
-                submenu_screen(),
-                children![
-                    submenu_header(SETTINGS_LABEL, SETTINGS_HINT),
-                    switch_row(Switch::Vsync, &settings),
-                    slider_row(Distance::View, &settings),
-                    slider_row(Distance::Simulation, &settings),
-                    switch_row(Switch::CornerShading, &settings),
-                    submenu_footer(menu_button(SettingsAction::Back, BACK_LABEL)),
-                ],
-            ))
-            // Above the menu it was opened from, which is a submenu too.
-            .insert(GlobalZIndex(20));
+        let mut page = commands.spawn((
+            SettingsPage,
+            DespawnOnExit(screen),
+            submenu_screen(),
+            children![
+                submenu_header(SETTINGS_LABEL, SETTINGS_HINT),
+                switch_row(Switch::Vsync, &settings),
+                slider_row(Distance::View, &settings),
+                slider_row(Distance::Simulation, &settings),
+                switch_row(Switch::CornerShading, &settings),
+            ],
+        ));
+        // Above the menu it was opened from, which is a submenu too.
+        page.insert(GlobalZIndex(20));
+        page.with_children(|rows| {
+            // The web version offers no shadows, so it shows no row for them.
+            if shadows_offered() {
+                rows.spawn(switch_row(Switch::Shadows, &settings));
+            }
+            rows.spawn(submenu_footer(menu_button(
+                SettingsAction::Back,
+                BACK_LABEL,
+            )));
+        });
     }
 }
 
@@ -815,13 +847,15 @@ fn on_settings_action(
         return;
     };
     selection.0 = *action;
-    if let Some(switch) = action.switch() {
+    if let Some(switch) = action.switch()
+        && (switch != Switch::Shadows || shadows_offered())
+    {
         switch.flip(&mut settings);
         store_settings(data_folder.as_deref(), &settings);
         return;
     }
     match action {
-        SettingsAction::Vsync | SettingsAction::CornerShading => {}
+        SettingsAction::Vsync | SettingsAction::CornerShading | SettingsAction::Shadows => {}
         // A slider row only takes the selection; its slider and the left
         // and right keys set the distance.
         SettingsAction::ViewDistance | SettingsAction::SimulationDistance => {}
@@ -987,6 +1021,54 @@ mod tests {
         activate(&mut app, SettingsAction::CornerShading);
         let read = load_settings(&settings_file(&root));
         assert!(!read.corner_shading);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    fn shadows(app: &App) -> bool {
+        app.world().resource::<Settings>().shadows
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn the_desktop_page_shows_shadows_off_for_a_new_player() {
+        // Issue #569: shadows are a desktop setting, off at the start.
+        let mut app = app_with_the_page_open(no_folder());
+        assert!(texts(&mut app).contains(&switch_label(Switch::Shadows, false)));
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    #[test]
+    fn the_web_page_does_not_offer_shadows() {
+        let mut app = app_with_the_page_open(no_folder());
+        for on in [false, true] {
+            assert!(!texts(&mut app).contains(&switch_label(Switch::Shadows, on)));
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn the_shadows_button_turns_them_on_and_off_and_shows_it() {
+        let mut app = app_with_the_page_open(no_folder());
+        activate(&mut app, SettingsAction::Shadows);
+        assert!(shadows(&app));
+        assert!(texts(&mut app).contains(&switch_label(Switch::Shadows, true)));
+        assert!(corner_shading(&app), "corner shading is left alone");
+        activate(&mut app, SettingsAction::Shadows);
+        assert!(!shadows(&app));
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn shadows_are_written_to_the_settings_file_for_the_next_start() {
+        use crate::settings::{load_settings, settings_file};
+        let root = std::env::temp_dir().join(format!(
+            "wanderlands-settings-page-shadows-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let mut app = app_with_the_page_open(DataFolder::open_folder(root.clone()));
+        activate(&mut app, SettingsAction::Shadows);
+        assert!(load_settings(&settings_file(&root)).shadows);
         let _ = std::fs::remove_dir_all(root);
     }
 

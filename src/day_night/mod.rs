@@ -1,13 +1,16 @@
-//! The time of day. For now only the main menu's example world has one: it
-//! follows the player's own clock (`specification/MENUS.md`, The main menu;
-//! `game-mechanics/MISC.md`, Main menu: time of day).
+//! The time of day. The main menu's example world follows the player's own
+//! clock (`specification/MENUS.md`, The main menu; `game-mechanics/MISC.md`,
+//! Main menu: time of day). In play, the time of day the sun follows starts
+//! at the world's saved time and moves on with the game's ticks
+//! ([`PlayTime`]), until the world's own day clock exists (issue #187).
 
 use std::time::Duration;
 
 use bevy::prelude::*;
 use bevy::time::common_conditions::on_real_timer;
 
-use crate::app_state::AppState;
+use crate::app_state::{AppState, playing};
+use crate::save::OpenWorld;
 
 /// Ticks in one day of a world (`game-mechanics/LIGHT.md`, Sky light and
 /// time of day). A world's time of day is a tick of the day, from 0 to one
@@ -95,6 +98,9 @@ pub struct DayNightPlugin;
 impl Plugin for DayNightPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<MenuTimeOfDay>()
+            .init_resource::<PlayTime>()
+            .add_systems(OnEnter(AppState::InGame), start_play_time)
+            .add_systems(FixedUpdate, count_play_tick.run_if(playing))
             .add_systems(OnEnter(AppState::MainMenu), read_clock)
             .add_systems(
                 Update,
@@ -103,6 +109,43 @@ impl Plugin for DayNightPlugin {
                     .run_if(on_real_timer(CLOCK_READ_EVERY)),
             );
     }
+}
+
+/// The time of day in play, as the sun follows it (issue #569): the world's
+/// saved time of day when play started, and the game ticks run since. The
+/// ticks stop while the game is paused, as every tick does. The world's own
+/// day clock (issue #187) will take its place; until then the time is not
+/// written back to the save.
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PlayTime {
+    /// The tick of the day at which play started.
+    pub start: u32,
+    /// The game ticks run since play started.
+    pub ticks: u64,
+}
+
+impl PlayTime {
+    /// The tick of the day now, from 0 to one less than a day.
+    pub fn time_of_day(&self) -> u32 {
+        let day = u64::from(DAY_LENGTH_TICKS);
+        let now = (u64::from(self.start) + self.ticks % day) % day;
+        // Below a day, so it fits.
+        now as u32
+    }
+}
+
+/// Starts the time of day of play at the time the world was saved at, or at
+/// the first tick of the day for a world with none.
+fn start_play_time(mut time: ResMut<PlayTime>, world: Option<Res<OpenWorld>>) {
+    *time = PlayTime {
+        start: world.map_or(0, |world| world.time_of_day % DAY_LENGTH_TICKS),
+        ticks: 0,
+    };
+}
+
+/// One game tick moves the time of day of play on by one tick.
+fn count_play_tick(mut time: ResMut<PlayTime>) {
+    time.ticks = time.ticks.saturating_add(1);
 }
 
 /// The player's local clock time, in minutes after midnight.
@@ -187,6 +230,105 @@ mod tests {
             }
             last = time;
         }
+    }
+
+    #[test]
+    fn play_time_moves_on_from_where_it_started() {
+        let time = PlayTime {
+            start: 1_000,
+            ticks: 250,
+        };
+        assert_eq!(time.time_of_day(), 1_250);
+    }
+
+    #[test]
+    fn play_time_wraps_around_after_a_day() {
+        // game-mechanics/LIGHT.md: a day lasts 24,000 ticks.
+        let start = PlayTime {
+            start: 23_000,
+            ticks: 0,
+        };
+        let a_day_later = PlayTime {
+            ticks: u64::from(DAY_LENGTH_TICKS),
+            ..start
+        };
+        assert_eq!(a_day_later.time_of_day(), start.time_of_day());
+        let past_midnight = PlayTime {
+            ticks: 1_500,
+            ..start
+        };
+        assert_eq!(past_midnight.time_of_day(), 500);
+        let far_on = PlayTime {
+            start: DAY_LENGTH_TICKS - 1,
+            ticks: u64::MAX,
+        };
+        assert!(far_on.time_of_day() < DAY_LENGTH_TICKS);
+    }
+
+    /// A test app that enters play in a world saved at `saved`, with one
+    /// game tick per update and the pause state of the in-game menu.
+    fn app_in_play(saved: u32) -> App {
+        use bevy::state::app::StatesPlugin;
+        use bevy::time::TimeUpdateStrategy;
+
+        use crate::app_state::PauseState;
+        use crate::tick::TICK;
+
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(TICK))
+            .init_state::<AppState>()
+            .add_sub_state::<PauseState>()
+            .add_plugins(DayNightPlugin);
+        app.update();
+        app.insert_resource(OpenWorld {
+            id: None,
+            name: "test".into(),
+            difficulty: crate::difficulty::Difficulty::Easy,
+            time_of_day: saved,
+        });
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::InGame);
+        app.update();
+        app
+    }
+
+    fn time_of_day(app: &App) -> u32 {
+        app.world().resource::<PlayTime>().time_of_day()
+    }
+
+    #[test]
+    fn play_starts_at_the_time_of_day_the_world_was_saved_at() {
+        let app = app_in_play(13_000);
+        let now = time_of_day(&app);
+        assert!((13_000..13_010).contains(&now), "{now}");
+    }
+
+    #[test]
+    fn the_time_of_day_moves_on_with_the_game_ticks() {
+        let mut app = app_in_play(13_000);
+        let before = time_of_day(&app);
+        for _ in 0..20 {
+            app.update();
+        }
+        let after = time_of_day(&app);
+        assert!(after > before, "{before} then {after}");
+    }
+
+    #[test]
+    fn the_time_of_day_stands_still_while_the_game_is_paused() {
+        use crate::app_state::PauseState;
+        let mut app = app_in_play(13_000);
+        app.world_mut()
+            .resource_mut::<NextState<PauseState>>()
+            .set(PauseState::Paused);
+        app.update();
+        let before = time_of_day(&app);
+        for _ in 0..20 {
+            app.update();
+        }
+        assert_eq!(time_of_day(&app), before);
     }
 
     #[test]

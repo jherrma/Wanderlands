@@ -43,6 +43,7 @@ This file states how the main menu and the other menus look and behave, as goal 
 - The player can set the simulation distance in the settings: how far from the player the world keeps working while the player is away, as a burning furnace does (`BLOCKS.md`). It is a performance setting. The choices and the starting value are in `game-mechanics/WORLD.md` (Simulation distance).
 - The player can set the view distance in the settings: how far from the player the world is shown. It is a performance setting. It offers the same choices as the simulation distance, in `game-mechanics/WORLD.md` (Simulation distance), and its starting value is set there too.
 - The player can turn corner shading on and off in the settings: the soft darkening of face corners where blocks meet (`WORLD.md`, Shading of blocks). It is on for a new player. A change applies at once, without leaving the world.
+- The player can turn shadows on and off in the settings: blocks then shade the land behind them from the sun and the moon (`WORLD.md`, Day and night). They are off for a new player. A change applies at once, without leaving the world. The desktop versions offer the setting; the web version does not show it and draws no shadows (`PLATFORMS.md`).
 - The player can turn auto-save off in the settings. With auto-save off, the world is saved only when the player chooses **Save** or **Save and Quit**.
 
 ## The world list

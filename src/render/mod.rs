@@ -7,27 +7,29 @@ pub mod example_view;
 pub mod falling;
 pub mod flat_world;
 pub mod shading;
+pub mod sun;
 
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
 
-/// Adds the light of the world, the look of creatures and of falling blocks. The blocks need
-/// the world they are drawn from, so the world area adds them
+/// Adds the light of the world, which follows the time of day, and the
+/// look of creatures and of falling blocks. The blocks need the world they
+/// are drawn from, so the world area adds them
 /// (`flat_world::FlatWorldPlugin`).
 pub struct RenderPlugin;
 
 impl Plugin for RenderPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<flat_world::BlockLooks>()
-            .add_systems(OnEnter(AppState::InGame), flat_world::spawn_light)
+            .add_systems(OnEnter(AppState::InGame), sun::spawn_world_light)
             .add_systems(
                 PostUpdate,
                 creatures::dress_creatures.run_if(in_state(AppState::InGame)),
             )
             .add_systems(
                 Update,
-                falling::draw_falling.run_if(in_state(AppState::InGame)),
+                (falling::draw_falling, sun::follow_the_sun).run_if(in_state(AppState::InGame)),
             );
     }
 }

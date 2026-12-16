@@ -102,6 +102,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - auto-save: the setting that saves the world every few minutes.
 - simulation distance: the setting for how far from the player the world keeps working, such as a burning furnace.
 - view distance: the setting for how far from the player the world is shown.
+- shadows (plain word): the setting that lets blocks cast shadows from the sun and the moon; desktop versions only (`specification/MENUS.md`, Settings).
 - corner shading: the setting that darkens the corners of block faces where blocks meet (`specification/WORLD.md`, Shading of blocks; origin: original name for a reference mechanic).
 - Debug Worldgeneration: the main menu button of debug builds only that makes a world for tuning world generation, in creative mode, with a side panel of sliders; never in a release build (`specification/MENUS.md`, Debug world generation; origin: original).
 - Sea level, Land height, Hills, Biome size, Trees, Caves, Reset: the sliders and the button of the debug world generation panel (plain words; origin: original).

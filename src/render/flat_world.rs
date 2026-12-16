@@ -688,18 +688,6 @@ fn around(pos: IVec3) -> impl Iterator<Item = IVec3> {
     })
 }
 
-/// The light of the world, while the player is in it.
-pub(super) fn spawn_light(mut commands: Commands) {
-    commands.spawn((
-        DespawnOnExit(AppState::InGame),
-        DirectionalLight {
-            shadow_maps_enabled: false,
-            ..default()
-        },
-        Transform::from_xyz(0.0, 0.0, 0.0).looking_to(Vec3::new(-0.4, -1.0, 0.3), Vec3::Y),
-    ));
-}
-
 /// The six faces of a unit cube for the mesh: normal, then four corners in
 /// counter-clockwise order seen from outside.
 pub(super) const CUBE_FACES: [(IVec3, [[f32; 3]; 4]); 6] = [
