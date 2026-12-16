@@ -359,6 +359,25 @@ mod tests {
     use crate::sound::SoundPlugin;
 
     #[test]
+    fn the_game_ships_every_variant_of_every_block_sound() {
+        // game-mechanics/SOUND.md: every material makes each block sound,
+        // in as many variants as it lists, so none is silent in the base
+        // game.
+        let bank = SoundBank::load(&AssetLookup::default(), &mut Assets::default());
+        for material in Material::ALL {
+            for event in BlockEvent::ALL {
+                for variant in 1..=event.variants() {
+                    assert!(
+                        bank.block(material, event, variant).is_some(),
+                        "{} is missing",
+                        block_sound_name(material, event, variant),
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn a_sound_up_to_two_blocks_away_is_heard_at_full_loudness() {
         // game-mechanics/SOUND.md, Reach and timing: full loudness up to 2
         // blocks.

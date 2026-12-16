@@ -20,8 +20,9 @@ its sound:
 The materials and their block kinds, and the number of variants of each
 sound, are those of game-mechanics/SOUND.md. Each variant is drawn from a
 random generator seeded with the sound's name, so the same script always
-makes the same sounds. Every take is levelled to the same loudness (the
-loudest 50 ms at -18 dBFS RMS, peaks at most -1 dBFS); the game sets the
+makes the same sounds. Every take is levelled towards the same loudness
+(the loudest 50 ms at -18 dBFS RMS), but its peaks stay at most -1 dBFS,
+so a take with sharp peaks ends up a little quieter; the game sets the
 relative loudness of each group.
 
 The takes are written as 24 bit, 44.1 kHz mono WAV files to a temporary

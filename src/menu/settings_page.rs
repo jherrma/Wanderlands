@@ -1079,8 +1079,8 @@ mod tests {
     fn the_page_fits_the_window_the_game_starts_with() {
         // Bevy's default window is 1280 by 720 logical pixels: at every
         // display scaling the game supports, the title and the Back button
-        // lie inside it, so the page can be left by the mouse, and no row
-        // is squeezed.
+        // lie inside it, so the page can be left by the mouse. Where the
+        // window holds 720 interface pixels or more, no row is squeezed.
         for scale in [1.0, 1.25, 1.5, 1.75, 2.0, 2.5] {
             let mut app = laid_out_page(scale);
             let window_height = (720.0 * scale).round();

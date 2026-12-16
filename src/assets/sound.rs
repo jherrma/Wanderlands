@@ -19,6 +19,9 @@ const BITS: u16 = 16;
 const CHANNELS: std::ops::RangeInclusive<u16> = 1..=2;
 /// Sample rates from telephone quality to studio quality.
 const RATES: std::ops::RangeInclusive<u32> = 8_000..=192_000;
+/// The most sample bytes a file can hold: the RIFF size field counts them
+/// plus the 36 bytes of the header after it.
+const MAX_DATA: u32 = u32::MAX - 36;
 
 /// The format of a sound: what the `fmt ` chunk says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,6 +64,9 @@ fn read_wave(bytes: &[u8]) -> Result<(Format, &[u8]), &'static str> {
                 if body.is_empty() || !body.len().is_multiple_of(frame) {
                     return Err("the samples do not fill whole frames");
                 }
+                if u32::try_from(body.len()).map_or(true, |len| len > MAX_DATA) {
+                    return Err("too many samples for one file");
+                }
                 return Ok((format, body));
             }
             _ => {}
@@ -92,8 +98,10 @@ fn read_format(body: &[u8]) -> Result<Format, &'static str> {
 /// A plain RIFF WAVE file: a `fmt ` chunk and a `data` chunk, nothing else.
 fn write_wave(format: Format, samples: &[u8]) -> Vec<u8> {
     let block = format.channels * (BITS / 8);
-    // `read_wave` took the samples from a chunk whose size fit in 32 bits.
-    let data_len = u32::try_from(samples.len()).unwrap_or(u32::MAX);
+    // `read_wave` took at most `MAX_DATA` bytes of samples.
+    let data_len = u32::try_from(samples.len())
+        .unwrap_or(MAX_DATA)
+        .min(MAX_DATA);
     let mut out = Vec::with_capacity(44 + samples.len());
     out.extend_from_slice(b"RIFF");
     out.extend_from_slice(&(36 + data_len).to_le_bytes());

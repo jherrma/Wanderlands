@@ -17,8 +17,12 @@ pub struct SoundPlugin;
 
 impl Plugin for SoundPlugin {
     fn build(&self, app: &mut App) {
-        app.init_asset::<AudioSource>()
-            .init_resource::<GlobalVolume>()
+        // Bevy's audio plugin registers the sound store too; registering it
+        // twice would replace the store and add its systems again.
+        if !app.world().contains_resource::<Assets<AudioSource>>() {
+            app.init_asset::<AudioSource>();
+        }
+        app.init_resource::<GlobalVolume>()
             .init_resource::<play::Variety>()
             .add_message::<play::BlockSound>()
             .add_systems(Startup, play::load_bank)
