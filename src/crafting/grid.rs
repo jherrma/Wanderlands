@@ -110,7 +110,7 @@ mod tests {
     use crate::blocks::kinds::workbench::WORKBENCH_ID;
     use crate::blocks::state::tree_states;
     use crate::blocks::tree_type::TreeType;
-    use crate::crafting::recipes::{STICK_ID, WOODEN_STAIRS_ID};
+    use crate::crafting::recipes::{BONE_ID, BONEMEAL_ID, STICK_ID, WOODEN_STAIRS_ID};
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -225,6 +225,26 @@ mod tests {
         grid.use_inputs();
         assert_eq!(grid.get(0), Some(&ItemStack::new(PLANKS, 4)));
         assert_eq!(grid.get(2), None, "the last plank of its slot is used");
+    }
+
+    #[test]
+    fn ten_crafts_use_ten_bones_and_give_ten_bonemeal() {
+        // game-mechanics/RECIPES.md: Bonemeal, 1 bone gives 1 bonemeal; one
+        // craft uses one item from each used slot.
+        let mut grid = grid([None, None, Some((BONE_ID, 10)), None]);
+        let mut made = 0;
+        for _ in 0..10 {
+            assert_eq!(
+                grid.output().map(|stack| stack.id.as_str()),
+                Some(BONEMEAL_ID)
+            );
+            made += grid.output().map_or(0, |stack| stack.count);
+            grid.use_inputs();
+            grid.refresh();
+        }
+        assert_eq!(made, 10);
+        assert_eq!(grid.get(2), None, "all ten bones are used");
+        assert_eq!(grid.output(), None, "nothing is left to craft");
     }
 
     #[test]
