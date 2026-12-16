@@ -159,9 +159,8 @@ fn break_block<G: BlockEditor>(
 }
 
 /// The random bits for a drop that goes by chance, as that of high grass or
-/// of leaves broken with the scissors: a
-/// number mixed from the place alone (splitmix64), the same on every
-/// platform, with no clock.
+/// of leaves broken with the scissors: a number mixed from the place alone
+/// (splitmix64), the same on every platform, with no clock.
 fn drop_roll(pos: IVec3) -> u64 {
     let place = (u64::from(pos.x as u32) << 32 | u64::from(pos.z as u32))
         ^ u64::from(pos.y as u32).rotate_left(21);
