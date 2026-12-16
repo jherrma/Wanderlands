@@ -1,7 +1,7 @@
 //! Crafting recipes: planks from a log, the sticks and the scissors of the
 //! inventory grid, and the blocks of issues #133, #135, #136 and #137: the
-//! workbench, wooden and stone stairs, the fence, the fence gate, the bed and
-//! the furnace.
+//! workbench, wooden and stone stairs, the fence, the fence gate, the bed, the
+//! furnace and the torch.
 //!
 //! A recipe is data: a fixed arrangement of inputs, written row by row, and an
 //! output (`specification/RECIPES.md`, What a recipe is). Every pattern and
@@ -45,6 +45,12 @@ pub const BED_ID: &str = "wanderlands:bed";
 pub const IRON_INGOT_ID: &str = "wanderlands:iron_ingot";
 /// The id of the scissors.
 pub const SCISSORS_ID: &str = "wanderlands:scissors";
+/// The id of coal, the drop of coal ore.
+pub const COAL_ID: &str = "wanderlands:coal";
+/// The id of charcoal, which a furnace makes from a log.
+pub const CHARCOAL_ID: &str = "wanderlands:charcoal";
+/// The id of the torch item.
+pub const TORCH_ID: &str = "wanderlands:torch";
 
 /// An item in a slot: its kind and, for the tree-type kinds, its tree type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -195,6 +201,8 @@ fn recipe_id(id: &str) -> &'static str {
         WOOL_ID,
         COBBLESTONE_ID,
         IRON_INGOT_ID,
+        COAL_ID,
+        CHARCOAL_ID,
     ]
     .into_iter()
     .find(|known| *known == id)
@@ -212,13 +220,15 @@ enum Input {
     Wool,
     Cobblestone,
     IronIngot,
+    /// Coal or charcoal, which make the same torch.
+    Fuel,
 }
 
 impl Input {
     /// The input a pattern letter stands for (`game-mechanics/RECIPES.md`:
-    /// P planks, S stick, C cobblestone, W wool, I iron ingot; L, a log,
-    /// is this module's own, as that table writes the planks recipe in
-    /// words); `None` for "." or an unknown letter.
+    /// P planks, S stick, C cobblestone, W wool, I iron ingot, K coal or
+    /// charcoal; L, a log, is this module's own, as that table writes the
+    /// planks recipe in words); `None` for "." or an unknown letter.
     fn from_letter(letter: u8) -> Option<Input> {
         match letter {
             b'L' => Some(Input::Log),
@@ -227,6 +237,7 @@ impl Input {
             b'W' => Some(Input::Wool),
             b'C' => Some(Input::Cobblestone),
             b'I' => Some(Input::IronIngot),
+            b'K' => Some(Input::Fuel),
             _ => None,
         }
     }
@@ -239,6 +250,7 @@ impl Input {
             Input::Wool => item.id == WOOL_ID,
             Input::Cobblestone => item.id == COBBLESTONE_ID,
             Input::IronIngot => item.id == IRON_INGOT_ID,
+            Input::Fuel => item.id == COAL_ID || item.id == CHARCOAL_ID,
         }
     }
 }
@@ -283,6 +295,11 @@ const RECIPES: &[Recipe] = &[
         pattern: &[".I", "I."],
         output: Output::Fixed(SCISSORS_ID),
         count: 1,
+    },
+    Recipe {
+        pattern: &["K", "S"],
+        output: Output::Fixed(TORCH_ID),
+        count: 4,
     },
     Recipe {
         pattern: &["PP", "PP"],
@@ -603,6 +620,46 @@ mod tests {
             None,
             "the inventory grid is too small for it"
         );
+    }
+
+    /// A grid of the given size with `top` above a stick in the given column.
+    fn above_a_stick(mut grid: Grid, column: usize, top: Item) -> Grid {
+        assert!(grid.put(column, 0, Some(top)));
+        assert!(grid.put(column, 1, Some(STICK)));
+        grid
+    }
+
+    #[test]
+    fn coal_above_a_stick_gives_four_torches_in_either_grid() {
+        // game-mechanics/RECIPES.md: Torch, 2 by 2, K / S, gives 4 torches.
+        for grid in [Grid::inventory(), Grid::workbench()] {
+            for column in [0, 1] {
+                let grid = above_a_stick(grid.clone(), column, Item::plain(COAL_ID));
+                assert_eq!(craft(&grid), Some((Item::plain(TORCH_ID), 4)));
+            }
+        }
+    }
+
+    #[test]
+    fn charcoal_above_a_stick_gives_the_same_four_torches_as_coal() {
+        // game-mechanics/RECIPES.md: Torch, K is coal or charcoal, "4 torches,
+        // from coal and from charcoal alike": the same item, so they share a
+        // slot.
+        for grid in [Grid::inventory(), Grid::workbench()] {
+            let from_coal = above_a_stick(grid.clone(), 0, Item::plain(COAL_ID));
+            let from_charcoal = above_a_stick(grid, 0, Item::plain(CHARCOAL_ID));
+            assert_eq!(craft(&from_charcoal), Some((Item::plain(TORCH_ID), 4)));
+            assert_eq!(craft(&from_charcoal), craft(&from_coal));
+        }
+    }
+
+    #[test]
+    fn a_stick_above_coal_gives_nothing() {
+        // game-mechanics/RECIPES.md: Torch, K / S, the coal above the stick.
+        let mut grid = Grid::workbench();
+        assert!(grid.put(0, 0, Some(STICK)));
+        assert!(grid.put(0, 1, Some(Item::plain(COAL_ID))));
+        assert_eq!(craft(&grid), None, "the coal goes above the stick");
     }
 
     #[test]
