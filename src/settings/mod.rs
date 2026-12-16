@@ -3,8 +3,8 @@
 //! Save locations).
 //!
 //! The settings hold vertical sync (issue #497), the two distances, the
-//! view distance and the simulation distance, corner shading (issue #566)
-//! and shadows (issue #569). The file is
+//! view distance and the simulation distance, corner shading (issue #566),
+//! shadows (issue #569) and the volume of all sounds. The file is
 //! read once at start; a missing file is a new player and gives the
 //! defaults, and a file that cannot be read or understood is reported in
 //! the log and also gives the defaults, never a crash (rule 28). The
@@ -50,6 +50,32 @@ pub fn nearest_distance(chunks: u32) -> u32 {
         .unwrap_or(STARTING_DISTANCE)
 }
 
+/// The step of the volume setting, in percent (`game-mechanics/SOUND.md`,
+/// Volume setting).
+pub const VOLUME_STEP: u32 = 5;
+
+/// The loudest volume, full, in percent (`game-mechanics/SOUND.md`, Volume
+/// setting). The quietest is 0, silent.
+pub const MAX_VOLUME: u32 = 100;
+
+/// The volume a new player starts with, in percent
+/// (`game-mechanics/SOUND.md`, Volume setting).
+pub const STARTING_VOLUME: u32 = 80;
+
+/// The volume nearest to `percent` that the setting offers: a multiple of
+/// [`VOLUME_STEP`], at most [`MAX_VOLUME`]. The lower one when two are
+/// equally near. A settings file changed by hand, or written by a game with
+/// other steps, so still gives a volume the game has.
+pub fn nearest_volume(percent: u32) -> u32 {
+    let percent = percent.min(MAX_VOLUME);
+    let below = percent / VOLUME_STEP * VOLUME_STEP;
+    if percent - below > VOLUME_STEP / 2 {
+        below + VOLUME_STEP
+    } else {
+        below
+    }
+}
+
 /// The player's settings.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -79,6 +105,11 @@ pub struct Settings {
     /// [`shadows_offered`] says; elsewhere the game draws no shadows,
     /// whatever the file says.
     pub shadows: bool,
+    /// The loudness of all sounds, in percent: 0 (silent) to
+    /// [`MAX_VOLUME`] (full), in steps of [`VOLUME_STEP`]
+    /// (`specification/MENUS.md`, Settings; `game-mechanics/SOUND.md`,
+    /// Volume setting).
+    pub volume: u32,
 }
 
 impl Default for Settings {
@@ -90,19 +121,21 @@ impl Default for Settings {
             simulation_distance: STARTING_DISTANCE,
             corner_shading: true,
             shadows: false,
+            volume: STARTING_VOLUME,
         }
     }
 }
 
 impl Settings {
-    /// The settings with both distances made valid: each is the nearest
-    /// choice, and the simulation distance is no more than the view
-    /// distance.
+    /// The settings with both distances and the volume made valid: each is
+    /// the nearest choice, and the simulation distance is no more than the
+    /// view distance.
     pub fn checked(self) -> Self {
         let view_distance = nearest_distance(self.view_distance);
         Self {
             view_distance,
             simulation_distance: nearest_distance(self.simulation_distance).min(view_distance),
+            volume: nearest_volume(self.volume),
             ..self
         }
     }
@@ -125,6 +158,13 @@ impl Settings {
     /// to no more than the view distance.
     pub fn set_simulation_distance(&mut self, chunks: u32) {
         self.simulation_distance = chunks;
+        *self = self.checked();
+    }
+
+    /// Sets the volume to the step nearest to `percent`, but to no more than
+    /// [`MAX_VOLUME`].
+    pub fn set_volume(&mut self, percent: u32) {
+        self.volume = percent;
         *self = self.checked();
     }
 }
@@ -373,6 +413,31 @@ mod tests {
     }
 
     #[test]
+    fn the_volume_cannot_be_set_below_silent_or_above_full() {
+        // game-mechanics/SOUND.md, Volume setting: 0% (silent) to 100% (full).
+        let mut settings = Settings::default();
+        settings.set_volume(0);
+        assert_eq!(settings.volume, 0);
+        settings.set_volume(100);
+        assert_eq!(settings.volume, 100);
+        settings.set_volume(105);
+        assert_eq!(settings.volume, 100, "no louder than full");
+        settings.set_volume(u32::MAX);
+        assert_eq!(settings.volume, 100, "no louder than full");
+    }
+
+    #[test]
+    fn a_volume_that_is_off_the_steps_becomes_the_nearest_step() {
+        assert_eq!(nearest_volume(2), 0);
+        assert_eq!(nearest_volume(3), 5);
+        assert_eq!(nearest_volume(82), 80);
+        assert_eq!(nearest_volume(83), 85);
+        for step in 0..=20 {
+            assert_eq!(nearest_volume(step * 5), step * 5);
+        }
+    }
+
+    #[test]
     fn the_settings_carry_the_current_version() {
         assert_eq!(Settings::default().version, SETTINGS_VERSION);
     }
@@ -598,6 +663,53 @@ mod file_tests {
             (read.view_distance, read.simulation_distance),
             (STARTING_DISTANCE, STARTING_DISTANCE)
         );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_new_player_starts_at_80_percent_volume() {
+        // game-mechanics/SOUND.md, Volume setting: the starting value is 80%.
+        assert_eq!(Settings::default().volume, 80);
+    }
+
+    #[test]
+    fn the_volume_reads_back_as_it_was_written() {
+        // game-mechanics/SOUND.md, Volume setting: 0% to 100% in steps of 5%.
+        let root = scratch("round-trip-volume");
+        let file = settings_file(&root);
+        for volume in (0..=100).step_by(5) {
+            let settings = Settings {
+                volume,
+                ..default()
+            };
+            assert!(write_settings(&file, &settings).is_ok());
+            assert_eq!(read_settings(&file).ok(), Some(settings));
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_file_without_a_volume_starts_it_at_80_percent() {
+        let root = scratch("before-volume");
+        let file = settings_file(&root);
+        assert!(std::fs::write(&file, br#"{"version": 1, "vsync": false}"#).is_ok());
+        let read = load_settings(&file);
+        assert_eq!(read.volume, 80, "game-mechanics/SOUND.md, Volume setting");
+        assert!(!read.vsync, "what the file holds is taken");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_file_with_a_volume_the_game_does_not_offer_gives_a_valid_one() {
+        // Steps of 5% up to 100%: off the steps the nearest step (the lower
+        // one when two are equally near), above 100% full.
+        let root = scratch("no-step-volume");
+        let file = settings_file(&root);
+        for (written, wanted) in [(42, 40), (43, 45), (1, 0), (101, 100), (4000000000u32, 100)] {
+            let json = format!("{{\"version\": 1, \"volume\": {written}}}");
+            assert!(std::fs::write(&file, json).is_ok());
+            assert_eq!(load_settings(&file).volume, wanted, "{written}%");
+        }
         let _ = std::fs::remove_dir_all(root);
     }
 

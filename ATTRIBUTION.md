@@ -103,6 +103,14 @@ Menu and interface art, the logo, HUD and item icons, and fonts (lane ICO).
 
 Sound effects and music (lane SND).
 
+### Made by us
+
+| Asset | Author | Licence | Notes |
+|---|---|---|---|
+| `assets/sounds/blocks/*.wav` (160 files: step, landing, dig tap, break and place, for each of the ten block materials) | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-16: synthesised from noise and decaying sine waves by our own script `scripts/make_block_sounds.py` (no recording and no sample from others) and converted to 16-bit WAV with SoundCraft (`soundcraft-cli convert`, TOOLS.md). |
+
+### From others
+
 None yet.
 
 ## Models
