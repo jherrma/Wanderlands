@@ -22,7 +22,7 @@ use bevy::app::PluginGroupBuilder;
 use bevy::prelude::*;
 
 use crate::app_state::{
-    AppState, InGameOverlay, PauseState, overlay_open, player_controls, playing,
+    AppState, InGameOverlay, OpensOverlay, PauseState, overlay_open, player_controls, playing,
 };
 use crate::modes::GameMode;
 use crate::tick::TICKS_PER_SECOND;
@@ -153,6 +153,7 @@ impl<G: BlockEditor> Plugin for BlockEditingPlugin<G> {
             Update,
             placing::place_pointed::<G>
                 .after(pointing::update_pointed::<G>)
+                .in_set(OpensOverlay)
                 .run_if(player_controls),
         );
     }
@@ -1306,6 +1307,12 @@ mod tests {
     /// A test app with the player in `Yard`, in `mode`; each update runs one
     /// tick.
     fn app_in_the_yard(mode: GameMode, yard: Yard) -> App {
+        app_in_the_yard_with(mode, yard, ())
+    }
+
+    /// [`app_in_the_yard`] with the further plugins `extra`, added before
+    /// the player enters the world.
+    fn app_in_the_yard_with<M>(mode: GameMode, yard: Yard, extra: impl Plugins<M>) -> App {
         let mut app = App::new();
         app.init_resource::<AccumulatedMouseMotion>()
             .init_resource::<ButtonInput<MouseButton>>()
@@ -1322,6 +1329,7 @@ mod tests {
                 GroundPlugin::<Yard>::default(),
                 BlockEditingPlugin::<Yard>::default(),
             ))
+            .add_plugins(extra)
             .add_systems(FixedUpdate, see.after(breaking::break_pointed::<Yard>));
         app.world_mut().spawn((Window::default(), PrimaryWindow));
         app.update();
@@ -1579,6 +1587,54 @@ mod tests {
         right_click(&mut app);
         let overlay = app.world().resource::<State<InGameOverlay>>();
         assert_eq!(*overlay.get(), InGameOverlay::Workbench);
+    }
+
+    #[test]
+    fn a_right_click_on_a_workbench_with_escape_leaves_no_screen_open_after_resume() {
+        // specification/CONTROLS.md: Escape opens the in-game menu during
+        // play and closes whatever screen is open. Issue #583: a right click
+        // on a workbench in the same frame left its screen open behind the
+        // menu.
+        let mut app = app_in_the_yard_with(
+            GameMode::Survival,
+            yard_with(AHEAD, WORKBENCH),
+            crate::menu::pause_menu::PauseMenuPlugin,
+        );
+        look_east(&mut app);
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .press(MouseButton::Right);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Escape);
+        app.update();
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .release(MouseButton::Right);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .release(KeyCode::Escape);
+        app.update();
+        assert_eq!(
+            *app.world().resource::<State<PauseState>>().get(),
+            PauseState::Paused,
+            "Escape opened the menu"
+        );
+        assert_eq!(
+            *app.world().resource::<State<InGameOverlay>>().get(),
+            InGameOverlay::None,
+            "no screen open behind the menu"
+        );
+        app.world_mut()
+            .resource_mut::<NextState<PauseState>>()
+            .set(PauseState::Playing);
+        app.update();
+        app.update();
+        assert_eq!(
+            *app.world().resource::<State<InGameOverlay>>().get(),
+            InGameOverlay::None,
+            "no screen open after Resume"
+        );
     }
 
     #[test]

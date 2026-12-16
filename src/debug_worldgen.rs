@@ -13,7 +13,7 @@
 use bevy::prelude::*;
 use bevy::ui::RelativeCursorPosition;
 
-use crate::app_state::{AppState, InGameOverlay, playing};
+use crate::app_state::{AppState, InGameOverlay, OpensOverlay, playing};
 use crate::menu::buttons::button_colour;
 use crate::player::cursor::{hold_cursor_in_play, release_cursor};
 use crate::player::movement::Body;
@@ -96,7 +96,10 @@ impl Plugin for DebugWorldGenPlugin {
             .init_resource::<Dragging>()
             .add_systems(
                 Update,
-                (keep_flying, toggle_panel.run_if(playing))
+                (
+                    keep_flying,
+                    toggle_panel.in_set(OpensOverlay).run_if(playing),
+                )
                     .run_if(resource_exists::<DebugWorldGen>)
                     .run_if(in_state(AppState::InGame)),
             )
