@@ -34,7 +34,7 @@ pub mod pointer;
 
 use bevy::prelude::*;
 
-use crate::app_state::{AppState, InGameOverlay, playing};
+use crate::app_state::{AppState, InGameOverlay, OpensOverlay, playing};
 use crate::blocks::kinds::workbench::{GRID_HEIGHT, GRID_WIDTH};
 use crate::crafting::grid::CraftingGrid;
 use crate::items::stack::ItemStack;
@@ -282,7 +282,10 @@ impl Plugin for InventoryPlugin {
             .add_systems(OnExit(AppState::InGame), forget_inventory)
             .add_systems(
                 Update,
-                (select_with_number_keys, toggle_inventory_screen)
+                (
+                    select_with_number_keys,
+                    toggle_inventory_screen.in_set(OpensOverlay),
+                )
                     .run_if(playing)
                     .run_if(resource_exists::<Inventory>),
             );

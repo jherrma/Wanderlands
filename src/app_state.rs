@@ -57,6 +57,14 @@ pub fn playing(app: Option<Res<State<AppState>>>, pause: Option<Res<State<PauseS
     app.is_some_and(|app| *app.get() == AppState::InGame) && !is_paused(pause.as_deref())
 }
 
+/// The systems that open an in-game overlay from the player's input, such
+/// as the inventory key and a right click on a workbench. The in-game
+/// menu's Escape handler runs after them, so Escape pressed in the same
+/// frame always wins: the menu opens and no overlay stays open behind it
+/// (issue #583).
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct OpensOverlay;
+
 /// True during play ([`playing`]) while no in-game overlay is open: the time
 /// in which the player's own input looks around, walks, breaks and places.
 /// While the inventory is open the world keeps running, but the player's

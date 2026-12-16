@@ -28,7 +28,7 @@ use bevy::{picking::hover::Hovered, prelude::*, ui::Pressed, ui_widgets::Activat
 use super::main_menu::{button_colour, menu_button};
 use super::settings_page::SETTINGS_LABEL;
 use super::submenu::{BACK_KEY, submenu_screen};
-use crate::app_state::{AppState, InGameOverlay, PauseState, playing};
+use crate::app_state::{AppState, InGameOverlay, OpensOverlay, PauseState, playing};
 use crate::save::open_world::UnsavedWorld;
 use crate::save::{SaveWorldError, Saved, WorldSaver};
 use crate::storage::DataFolder;
@@ -124,7 +124,7 @@ impl Plugin for PauseMenuPlugin {
             .add_sub_state::<PauseScreen>()
             .add_sub_state::<InGameOverlay>()
             .init_resource::<PauseSelection>()
-            .add_systems(Update, open_on_escape.run_if(playing))
+            .add_systems(Update, open_on_escape.after(OpensOverlay).run_if(playing))
             .add_systems(
                 OnEnter(PauseState::Paused),
                 (spawn_pause_menu, stop_game_time),
