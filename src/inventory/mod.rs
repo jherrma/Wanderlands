@@ -5,7 +5,8 @@
 //!
 //! Items of one kind in one state join into one stack up to the stack
 //! limit, 64. The keys
-//! 1 to 9 choose the hotbar slot in hand, and E opens and closes the
+//! 1 to 9 choose the hotbar slot in hand, the mouse wheel moves it to the
+//! previous or the next slot during play, and E opens and closes the
 //! inventory screen (`specification/CONTROLS.md`, Inventory and menu). The
 //! screen is an in-game overlay: the world keeps running while it is open,
 //! but the player's own looking, walking, breaking and placing wait until it
@@ -32,9 +33,10 @@
 pub mod drops;
 pub mod pointer;
 
+use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
 
-use crate::app_state::{AppState, InGameOverlay, OpensOverlay, playing};
+use crate::app_state::{AppState, InGameOverlay, OpensOverlay, overlay_open, playing};
 use crate::blocks::kinds::workbench::{GRID_HEIGHT, GRID_WIDTH};
 use crate::crafting::grid::CraftingGrid;
 use crate::items::stack::ItemStack;
@@ -278,12 +280,15 @@ pub struct InventoryPlugin;
 impl Plugin for InventoryPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<DropHeldStack>()
+            // The input plugin adds it in the game; a test app may not have it.
+            .add_message::<MouseWheel>()
             .add_systems(OnEnter(AppState::InGame), start_inventory)
             .add_systems(OnExit(AppState::InGame), forget_inventory)
             .add_systems(
                 Update,
                 (
                     select_with_number_keys,
+                    select_with_wheel,
                     toggle_inventory_screen.in_set(OpensOverlay),
                 )
                     .run_if(playing)
@@ -307,12 +312,67 @@ fn forget_inventory(mut commands: Commands) {
     commands.remove_resource::<HeldStack>();
 }
 
+/// How far a scroll reported in pixels, as a touchpad or a smooth wheel
+/// reports it, goes for one step of the wheel. A technical choice, not a
+/// rule of the game.
+const PIXELS_PER_WHEEL_STEP: f32 = 40.0;
+
 /// The keys 1 to 9 choose the hotbar slot in hand, also on the inventory
 /// screen.
 fn select_with_number_keys(keys: Res<ButtonInput<KeyCode>>, mut inventory: ResMut<Inventory>) {
     if let Some(slot) = HOTBAR_KEYS.iter().position(|&key| keys.just_pressed(key))
         && inventory.selected() != slot
     {
+        inventory.select(slot);
+    }
+}
+
+/// The hotbar slot `steps` slots after `selected`: a negative count goes
+/// back. The selection wraps around at both ends of the hotbar
+/// (`specification/CONTROLS.md`, Inventory and menu).
+pub fn stepped_slot(selected: usize, steps: i32) -> usize {
+    // Whole numbers that cannot overflow: a slot below 9 and any step count.
+    let slots = HOTBAR_SLOTS as i64;
+    let slot = (selected as i64 % slots + i64::from(steps)).rem_euclid(slots);
+    usize::try_from(slot).unwrap_or(0)
+}
+
+/// The steps of the wheel not yet used, as a fraction of one step: what a
+/// touchpad scrolled that does not yet make a whole step.
+#[derive(Default)]
+struct WheelLeft(f32);
+
+/// The mouse wheel moves the hotbar slot in hand during play while no
+/// screen is open: down to the next slot, up to the previous one, one slot
+/// per step, wrapping around at both ends (`specification/CONTROLS.md`,
+/// Inventory and menu). On a screen the wheel is left to that screen, and
+/// what was scrolled there is not saved up for later.
+fn select_with_wheel(
+    mut wheel: MessageReader<MouseWheel>,
+    overlay: Option<Res<State<InGameOverlay>>>,
+    mut left: Local<WheelLeft>,
+    mut inventory: ResMut<Inventory>,
+) {
+    let turned: f32 = wheel
+        .read()
+        .map(|turn| match turn.unit {
+            MouseScrollUnit::Line => turn.y,
+            MouseScrollUnit::Pixel => turn.y / PIXELS_PER_WHEEL_STEP,
+        })
+        .filter(|steps| steps.is_finite())
+        .sum();
+    if overlay_open(overlay.as_deref()) {
+        left.0 = 0.0;
+        return;
+    }
+    // Up (a positive turn) goes back to the previous slot.
+    let total = left.0 - turned;
+    let whole = total.trunc();
+    left.0 = total - whole;
+    // A turn of more steps than the hotbar has slots wraps around anyway.
+    let steps = (whole % HOTBAR_SLOTS as f32) as i32;
+    if steps != 0 {
+        let slot = stepped_slot(inventory.selected(), steps);
         inventory.select(slot);
     }
 }
@@ -666,6 +726,128 @@ mod tests {
         app.update();
         tap(&mut app, INVENTORY_KEY);
         assert_eq!(overlay(&app), InGameOverlay::None);
+    }
+
+    /// Turns the mouse wheel by `lines` lines in one message: a positive
+    /// count turns it up, away from the player.
+    fn turn_wheel(app: &mut App, unit: MouseScrollUnit, y: f32) {
+        app.world_mut().write_message(MouseWheel {
+            unit,
+            x: 0.0,
+            y,
+            window: Entity::PLACEHOLDER,
+            phase: bevy::input::touch::TouchPhase::Moved,
+        });
+        app.update();
+    }
+
+    fn selected(app: &App) -> usize {
+        app.world().resource::<Inventory>().selected()
+    }
+
+    fn select(app: &mut App, slot: usize) {
+        app.world_mut().resource_mut::<Inventory>().select(slot);
+    }
+
+    #[test]
+    fn turning_the_wheel_down_one_step_selects_the_next_slot() {
+        // specification/CONTROLS.md: down moves to the next slot, to the right.
+        let mut app = app_in_the_world();
+        select(&mut app, 3);
+        turn_wheel(&mut app, MouseScrollUnit::Line, -1.0);
+        assert_eq!(selected(&app), 4);
+    }
+
+    #[test]
+    fn turning_the_wheel_up_one_step_selects_the_previous_slot() {
+        let mut app = app_in_the_world();
+        select(&mut app, 3);
+        turn_wheel(&mut app, MouseScrollUnit::Line, 1.0);
+        assert_eq!(selected(&app), 2);
+    }
+
+    #[test]
+    fn the_wheel_wraps_around_at_both_ends_of_the_hotbar() {
+        let mut app = app_in_the_world();
+        select(&mut app, HOTBAR_SLOTS - 1);
+        turn_wheel(&mut app, MouseScrollUnit::Line, -1.0);
+        assert_eq!(selected(&app), 0, "from the last slot down to the first");
+        turn_wheel(&mut app, MouseScrollUnit::Line, 1.0);
+        assert_eq!(
+            selected(&app),
+            HOTBAR_SLOTS - 1,
+            "from the first slot up to the last"
+        );
+    }
+
+    #[test]
+    fn turning_the_wheel_by_several_steps_moves_as_many_slots() {
+        let mut app = app_in_the_world();
+        turn_wheel(&mut app, MouseScrollUnit::Line, -3.0);
+        assert_eq!(selected(&app), 3, "three steps down in one turn");
+        for _ in 0..2 {
+            turn_wheel(&mut app, MouseScrollUnit::Line, 1.0);
+        }
+        assert_eq!(selected(&app), 1, "two single steps up");
+    }
+
+    #[test]
+    fn small_smooth_scrolls_add_up_to_one_step() {
+        // A touchpad reports scrolling in pixels, a little at a time: the
+        // pieces add up, and only a whole step moves the selection.
+        let mut app = app_in_the_world();
+        let piece = PIXELS_PER_WHEEL_STEP / 4.0;
+        for _ in 0..3 {
+            turn_wheel(&mut app, MouseScrollUnit::Pixel, -piece);
+            assert_eq!(selected(&app), 0, "less than one step");
+        }
+        turn_wheel(&mut app, MouseScrollUnit::Pixel, -piece);
+        assert_eq!(selected(&app), 1, "one whole step");
+    }
+
+    #[test]
+    fn the_wheel_does_not_change_the_slot_while_a_screen_is_open() {
+        // specification/CONTROLS.md: on a screen the wheel is left to it.
+        let mut app = app_in_the_world();
+        tap(&mut app, INVENTORY_KEY);
+        turn_wheel(&mut app, MouseScrollUnit::Line, -1.0);
+        assert_eq!(selected(&app), 0);
+        tap(&mut app, INVENTORY_KEY);
+        app.update();
+        assert_eq!(selected(&app), 0, "no scroll saved up for after");
+    }
+
+    #[test]
+    fn stepped_slot_matches_stepping_one_slot_at_a_time() {
+        // Differential test (AGENTS.md rule 53) against the simplest
+        // reading of the spec: one slot per step, wrapping at the ends.
+        fn reference(mut slot: usize, steps: i32) -> usize {
+            for _ in 0..steps.unsigned_abs() {
+                slot = if steps > 0 {
+                    if slot + 1 == HOTBAR_SLOTS {
+                        0
+                    } else {
+                        slot + 1
+                    }
+                } else if slot == 0 {
+                    HOTBAR_SLOTS - 1
+                } else {
+                    slot - 1
+                };
+            }
+            slot
+        }
+        for selected in 0..HOTBAR_SLOTS {
+            for steps in -40..=40 {
+                assert_eq!(
+                    stepped_slot(selected, steps),
+                    reference(selected, steps),
+                    "{selected} by {steps}"
+                );
+            }
+        }
+        assert!(stepped_slot(4, i32::MAX) < HOTBAR_SLOTS, "no overflow");
+        assert!(stepped_slot(4, i32::MIN) < HOTBAR_SLOTS, "no overflow");
     }
 
     #[test]
