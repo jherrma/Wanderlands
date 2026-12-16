@@ -18,13 +18,14 @@ use bevy::{
 use crate::app_state::AppState;
 use crate::assets::lookup::AssetLookup;
 use crate::blocks::breaking::{LAVA_ID, WATER_ID, face_texture};
-use crate::blocks::def::Face;
+use crate::blocks::def::{Face, GRASS_BLOCK_ID};
 use crate::blocks::kinds::leaves;
 use crate::fire::FIRE_ID;
 use crate::settings::Settings;
 
 use super::shading::{
-    OPEN_CORNER, Shading, corner_brightness, corner_level, face_brightness, quad_order,
+    OPEN_CORNER, Shading, corner_brightness, corner_level, face_brightness, grass_tint, grass_turn,
+    quad_order, turned_uvs,
 };
 
 /// What drawing needs of a flat world: which blocks are solid, the square
@@ -1253,12 +1254,22 @@ fn add_block_faces<W: DrawnWorld>(
             ]);
             faces.normals.push(normal.as_vec3().to_array());
         }
-        faces.uvs.extend(face_uvs(corners, along));
+        // In play, each grass top is turned and shaded its own way, chosen
+        // from its place (issue #574).
+        let grass_top = shaded && id == GRASS_BLOCK_ID && normal == IVec3::Y;
+        let uvs = face_uvs(corners, along);
+        faces.uvs.extend(if grass_top {
+            turned_uvs(uvs, grass_turn(pos))
+        } else {
+            uvs
+        });
         if shaded {
             let face = face_brightness(normal);
+            let tint = if grass_top { grass_tint(pos) } else { [1.0; 3] };
             faces.colors.extend(levels.map(|level| {
                 let brightness = face * corner_brightness(level);
-                [brightness, brightness, brightness, 1.0]
+                let [r, g, b] = tint.map(|channel| channel * brightness);
+                [r, g, b, 1.0]
             }));
         }
         faces.indices.extend(quad_order(levels).map(|i| first + i));
@@ -2734,5 +2745,115 @@ mod tests {
             app.update();
         }
         assert_eq!(floor_colours(&mut app), on, "and back");
+    }
+
+    /// A drawn world of a meadow: grass blocks at level 0 from 0 to 7 in x
+    /// and z, with one stone block among them at (3, 0, 3).
+    #[derive(Resource)]
+    struct Meadow;
+
+    impl DrawnWorld for Meadow {
+        fn is_solid(&self, pos: IVec3) -> bool {
+            self.block_id(pos).is_some()
+        }
+
+        fn width(&self) -> i32 {
+            CHUNK_SIDE
+        }
+
+        fn highest_level(&self) -> i32 {
+            0
+        }
+
+        fn block_id(&self, pos: IVec3) -> Option<&str> {
+            match (pos.x, pos.y, pos.z) {
+                (3, 0, 3) => Some("wanderlands:stone"),
+                (0..=7, 0, 0..=7) => Some(GRASS_BLOCK_ID),
+                _ => None,
+            }
+        }
+    }
+
+    /// One drawn face: its block, the texture coordinates and the colours
+    /// of its corners, if it has colours.
+    type DrawnFace = (IVec3, [[f32; 2]; 4], Option<[[f32; 4]; 4]>);
+
+    /// The faces of block `id` in the meadow drawn with `shading` whose
+    /// outward direction is `normal`.
+    fn meadow_faces(shading: Shading, id: &str, normal: IVec3) -> Vec<DrawnFace> {
+        let kinds = shaded_chunk_faces(&Meadow, IVec2::ZERO, shading);
+        kinds
+            .iter()
+            .filter(|(look, _)| look.id == id)
+            .flat_map(|(_, faces)| {
+                (0..faces.blocks.len())
+                    .filter(|&quad| {
+                        Vec3::from_array(faces.normals[quad * 4]).round().as_ivec3() == normal
+                    })
+                    .map(|quad| {
+                        let uvs = std::array::from_fn(|c| faces.uvs[quad * 4 + c]);
+                        let colours = (!faces.colors.is_empty())
+                            .then(|| std::array::from_fn(|c| faces.colors[quad * 4 + c]));
+                        (faces.blocks[quad], uvs, colours)
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn in_play_neighbouring_grass_tops_are_turned_and_shaded_differently() {
+        // Issue #574: no repeating grid of the grass picture in a meadow.
+        let tops = meadow_faces(Shading::in_play(false), GRASS_BLOCK_ID, IVec3::Y);
+        assert!(tops.len() > 32, "the meadow is drawn");
+        let turns: BTreeSet<Vec<u32>> = tops
+            .iter()
+            .map(|(_, uvs, _)| uvs.iter().flatten().map(|f| f.to_bits()).collect())
+            .collect();
+        assert!(turns.len() > 1, "the tops are turned in more than one way");
+        let shades: BTreeSet<u32> = tops
+            .iter()
+            .filter_map(|(_, _, colours)| colours.map(|c| c[0][0].to_bits()))
+            .collect();
+        assert!(shades.len() > 1, "the tops have more than one shade");
+    }
+
+    #[test]
+    fn grass_tops_follow_their_place_alone() {
+        // Issue #574: the same place always looks the same.
+        let first = meadow_faces(Shading::in_play(true), GRASS_BLOCK_ID, IVec3::Y);
+        let again = meadow_faces(Shading::in_play(true), GRASS_BLOCK_ID, IVec3::Y);
+        assert_eq!(first, again);
+        for (pos, uvs, _) in &first {
+            let unturned = face_uvs(CUBE_FACES[2].1, None);
+            assert_eq!(*uvs, turned_uvs(unturned, grass_turn(*pos)), "{pos}");
+        }
+    }
+
+    #[test]
+    fn grass_sides_and_other_blocks_keep_their_look() {
+        // Issue #574: only grass tops vary.
+        let shading = Shading::in_play(false);
+        for side in [IVec3::X, IVec3::NEG_X, IVec3::Z, IVec3::NEG_Z] {
+            for (pos, uvs, colours) in meadow_faces(shading, GRASS_BLOCK_ID, side) {
+                let corners = CUBE_FACES.iter().find(|(n, _)| *n == side).map(|f| f.1);
+                assert_eq!(Some(uvs), corners.map(|c| face_uvs(c, None)), "{pos}");
+                let plain = face_brightness(side);
+                assert_eq!(colours, Some([[plain, plain, plain, 1.0]; 4]), "{pos}");
+            }
+        }
+        let stone = meadow_faces(shading, "wanderlands:stone", IVec3::Y);
+        assert_eq!(stone.len(), 1);
+        assert_eq!(stone[0].1, FACE_UVS);
+        assert_eq!(stone[0].2, Some([[1.0; 4]; 4]));
+    }
+
+    #[test]
+    fn grass_tops_of_a_world_that_is_not_shaded_do_not_vary() {
+        // Issue #574: the main menu view does not change.
+        for (pos, uvs, colours) in meadow_faces(Shading::NONE, GRASS_BLOCK_ID, IVec3::Y) {
+            assert_eq!(uvs, FACE_UVS, "{pos}");
+            assert_eq!(colours, None, "{pos}");
+        }
     }
 }

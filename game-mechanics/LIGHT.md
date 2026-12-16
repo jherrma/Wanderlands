@@ -45,6 +45,8 @@ Corner shading darkens each corner of a face by the blocks around that corner in
 
 - A face is cut into two triangles along the diagonal whose two corners are brighter together, so one dark corner darkens only its own corner of the face. Status: open.
 - Corner shading is on for a new player (`specification/MENUS.md`, Settings). Status: operator.
+- Grass tops in play are turned or mirrored in one of 8 ways: the four quarter turns, each as it is or mirrored. Each grass top takes one of them, chosen from its place. Status: operator; the number of ways: open.
+- Grass tops in play are shaded up to a tenth darker, chosen from their place; green darkens half as much as red and blue, so a darker top is a deeper green. Status: open.
 
 ## Sunlight and shadows
 
