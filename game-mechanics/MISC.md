@@ -17,6 +17,7 @@ Small definitions that need no file of their own: stacking, the hotbar, moving i
 - The hotbar is always visible during play. Status: operator.
 - The keys 1 to 9 choose the hotbar slot. Status: operator.
 - The mouse wheel moves the selection to the previous or the next hotbar slot. Status: operator.
+- Turning the wheel up moves the selection one slot to the left (the previous slot), turning it down one slot to the right (the next slot), one slot per step of the wheel. The selection wraps around at both ends of the hotbar. The wheel changes the slot only during play with no screen open. Status: operator.
 - Take half, put one, put all and swap on the inventory screen behave as in the reference game (Minecraft) (`specification/ITEMS.md`, The inventory screen), except on the crafting output slot, where a left click takes the whole output onto the pointer and any other mouse button takes it into the inventory (`game-mechanics/RECIPES.md`, Recipes: grids). Status: operator.
 
 ## Picking up
