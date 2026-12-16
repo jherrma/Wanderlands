@@ -78,7 +78,7 @@ mod tests {
     use crate::items::stack::ItemStack;
     use crate::modes::GameMode;
     use crate::player::PlayerPlugin;
-    use crate::player::breaking::{BlockBroken, BreakProgress, InHand};
+    use crate::player::breaking::{BlockBroken, BreakProgress};
     use crate::player::ground::BlockEditor;
     use crate::player::movement::Body;
     use crate::player::pointing::{Pointed, PointedAt};
@@ -260,7 +260,6 @@ mod tests {
             .init_state::<AppState>()
             .insert_resource(mode)
             .insert_resource(shown)
-            .init_resource::<InHand>()
             .init_resource::<BreakProgress>()
             .insert_resource(PointedAt(Pointed::Nothing))
             .add_message::<BlockBroken>()
