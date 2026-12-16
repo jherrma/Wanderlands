@@ -11,7 +11,7 @@ publish = false
 # Pinned exactly: the engine version is set in AGENTS.md and changes only by a reviewed upgrade.
 # `libm`: the engine's sine, cosine and other float functions use the same software routines on
 # every target, so the same input gives the same movement everywhere (specification/PLAYER.md).
-bevy = { version = "=0.20.1", features = ["libm"] }
+bevy = { version = "=0.20.1", features = ["libm", "wav"] }
 # The operating system's random source, for a new world's random seed only.
 getrandom = "0.4"
 # The engine's glyph renderer, which the asset lookup uses to check that an interface font draws

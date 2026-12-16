@@ -107,7 +107,11 @@ to 22.
 - **Formats:** session file `.scraft`; reads WAV, AIFF, FLAC, MP3, AAC, Ogg Vorbis, Opus and
   MIDI; writes WAV (PCM or float) and FLAC, and Standard MIDI Files. It does **not** write OGG.
 - **Our layout:** `assets/sounds/<group>/<name>.wav` until OGG is settled (then `.ogg`);
-  `assets/music/<track>.wav`; sessions in `assets-src/sounds/<name>.scraft`.
+  `assets/music/<track>.wav`; sessions in `assets-src/sounds/<name>.scraft`. The block sounds
+  (`assets/sounds/blocks/<material>_<event>_<n>.wav`) have no session: our script
+  `scripts/make_block_sounds.py` synthesises them with numpy and scipy, and `soundcraft-cli convert`
+  turns each take into the finished 16-bit WAV. Run it from the repository root:
+  `python3 scripts/make_block_sounds.py [material ...]`.
 - **Limits:** pre-alpha. Recordings we import MUST be made by us (or allowed licence, recorded).
 
 ## Blender

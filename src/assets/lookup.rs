@@ -1,10 +1,11 @@
 //! The asset lookup: its sources, its problem reports and the decoding of
-//! textures and fonts.
+//! textures, fonts and sounds.
 
 use std::fmt;
 
 use bevy::{
     asset::RenderAssetUsages,
+    audio::AudioSource,
     image::{CompressedImageFormats, ImageSampler, ImageType, TextureError},
     prelude::*,
     text::{FontCx, FontSmoothing, get_outlined_glyph_texture},
@@ -13,6 +14,7 @@ use swash::{FontRef, scale::ScaleContext, tag_from_bytes};
 
 use super::built_in::BuiltIn;
 use super::placeholder::placeholder_texture;
+use super::sound::decode_sound;
 
 /// Where the lookup finds assets: the built-in assets, or later an asset pack.
 pub trait AssetSource: Send + Sync + 'static {
@@ -45,6 +47,8 @@ pub enum AssetProblem {
     Placeholder { name: String },
     /// No source has a usable font; the engine's built-in font is kept.
     BuiltInFontKept { name: String },
+    /// No source has a usable sound; nothing is heard where it would play.
+    Silent { name: String },
 }
 
 impl fmt::Display for AssetProblem {
@@ -66,6 +70,9 @@ impl fmt::Display for AssetProblem {
                 f,
                 "no source has a usable font {name}; keeping the engine's built-in font"
             ),
+            AssetProblem::Silent { name } => {
+                write!(f, "no source has a usable sound {name}; it stays silent")
+            }
         }
     }
 }
@@ -134,6 +141,29 @@ impl AssetLookup {
             });
         }
         (font, problems)
+    }
+
+    /// The sound with this logical name, or `None` when no source has a
+    /// usable one, in which case nothing is heard where it would play. Every
+    /// problem met on the way is logged as a warning that names the asset.
+    pub fn sound(&self, name: &str) -> Option<AudioSource> {
+        let (sound, problems) = self.find_sound(name);
+        for problem in &problems {
+            warn!("{problem}");
+        }
+        sound
+    }
+
+    /// The sound with this logical name, if a source has a usable one, and
+    /// the problems met on the way.
+    fn find_sound(&self, name: &str) -> (Option<AudioSource>, Vec<AssetProblem>) {
+        let (sound, mut problems) = self.find(name, decode_sound);
+        if sound.is_none() {
+            problems.push(AssetProblem::Silent {
+                name: name.to_owned(),
+            });
+        }
+        (sound, problems)
     }
 
     /// The first asset with this logical name that `decode` accepts, asking
@@ -355,7 +385,7 @@ pub(super) fn decode_texture(bytes: &[u8]) -> Result<Image, TextureError> {
 #[cfg(test)]
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
-    use super::super::built_in::{BUILT_IN, BUILT_IN_FONTS};
+    use super::super::built_in::{BUILT_IN, BUILT_IN_FONTS, BUILT_IN_SOUNDS};
     use super::*;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -388,6 +418,7 @@ mod tests {
         BUILT_IN
             .iter()
             .chain(BUILT_IN_FONTS)
+            .chain(BUILT_IN_SOUNDS)
             .find(|(entry, _)| *entry == name)
             .map(|(_, bytes)| *bytes)
             .unwrap_or_default()
@@ -1163,5 +1194,59 @@ mod tests {
             "the next source's font is used"
         );
         assert!(reported_broken_in_the_pack(&problems), "got {problems:?}");
+    }
+
+    const STONE_STEP: &str = "wanderlands:sound/block/stone_step_1";
+    const WOOD_STEP: &str = "wanderlands:sound/block/wood_step_1";
+    const NOT_A_SOUND: &[u8] = b"these bytes are not a sound";
+
+    fn sound_bytes(sound: &Option<AudioSource>) -> Option<Vec<u8>> {
+        sound.as_ref().map(|sound| sound.bytes.to_vec())
+    }
+
+    #[test]
+    fn every_built_in_sound_is_usable() {
+        let lookup = AssetLookup::default();
+        for (name, _) in BUILT_IN_SOUNDS {
+            let (sound, problems) = lookup.find_sound(name);
+            assert!(sound.is_some(), "{name}: {problems:?}");
+        }
+    }
+
+    #[test]
+    fn a_pack_replaces_a_built_in_sound() {
+        let lookup = AssetLookup::new(vec![pack("pack", vec![(STONE_STEP, built_in(WOOD_STEP))])]);
+        assert_eq!(
+            sound_bytes(&lookup.sound(STONE_STEP)),
+            sound_bytes(&AssetLookup::default().sound(WOOD_STEP))
+        );
+    }
+
+    #[test]
+    fn a_broken_sound_falls_back_to_the_built_in_one_and_is_reported() {
+        let lookup = AssetLookup::new(vec![pack("pack", vec![(STONE_STEP, NOT_A_SOUND)])]);
+        let (sound, problems) = lookup.find_sound(STONE_STEP);
+        assert_eq!(
+            sound_bytes(&sound),
+            sound_bytes(&AssetLookup::default().sound(STONE_STEP))
+        );
+        assert!(
+            matches!(&problems[..], [AssetProblem::Broken { name, source, .. }]
+                if name == STONE_STEP && source == "pack"),
+            "got {problems:?}"
+        );
+    }
+
+    #[test]
+    fn a_missing_sound_stays_silent_and_is_reported_by_name() {
+        let lookup = AssetLookup::new(vec![pack("pack", vec![("test:sound/x", NOT_A_SOUND)])]);
+        let (sound, problems) = lookup.find_sound("test:sound/x");
+        assert!(sound.is_none());
+        assert_eq!(
+            problems.last(),
+            Some(&AssetProblem::Silent {
+                name: "test:sound/x".to_owned()
+            })
+        );
     }
 }
