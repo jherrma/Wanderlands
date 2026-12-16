@@ -8,6 +8,7 @@ pub mod falling;
 pub mod flat_world;
 pub mod shading;
 pub mod sun;
+pub mod underwater;
 pub mod view_fog;
 
 use bevy::prelude::*;

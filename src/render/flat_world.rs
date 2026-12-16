@@ -15,7 +15,7 @@ use bevy::{
     prelude::*,
 };
 
-use crate::app_state::AppState;
+use crate::app_state::{AppState, playing};
 use crate::assets::lookup::AssetLookup;
 use crate::blocks::breaking::{LAVA_ID, WATER_ID, face_texture};
 use crate::blocks::def::{Face, GRASS_BLOCK_ID};
@@ -23,6 +23,7 @@ use crate::blocks::kinds::leaves;
 use crate::fire::FIRE_ID;
 use crate::settings::Settings;
 
+use super::underwater::WaterLayer;
 use super::shading::{
     OPEN_CORNER, Shading, corner_brightness, corner_level, face_brightness, grass_tint, grass_turn,
     quad_order, turned_uvs,
@@ -263,14 +264,31 @@ impl<W: DrawnWorld> Plugin for FlatWorldPlugin<W> {
                     .run_if(in_state(self.state)),
             )
             // The fog of play follows the chunks as they are drawn
-            // (`game-mechanics/WORLD.md`, Distance fog).
+            // (`game-mechanics/WORLD.md`, Distance fog), and closes in while
+            // the eye is under water (`game-mechanics/FLUIDS.md`, View under
+            // water).
             .add_systems(
                 PostUpdate,
                 (
                     super::view_fog::dress_the_sky,
-                    super::view_fog::follow_the_edge::<W>.after(draw_flat_world::<W>),
+                    (
+                        super::underwater::follow_the_eye::<W>,
+                        super::underwater::hide_layers_under_water,
+                        super::view_fog::follow_the_edge::<W>,
+                    )
+                        .chain()
+                        .after(draw_flat_world::<W>)
+                        .before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate),
                 )
                     .run_if(in_state(self.state)),
+            )
+            // The fog under water clears with the game's ticks, which stop
+            // while the game is paused.
+            .add_systems(
+                FixedUpdate,
+                super::underwater::count_ticks_under
+                    .run_if(in_state(self.state))
+                    .run_if(playing),
             );
     }
 }
@@ -368,10 +386,23 @@ pub(super) fn block_material(
             (false, true) => FLOWING_WATER_TINT,
             (false, false) => WATER_TINT,
         };
+        // The faces where water meets air or a block seen through it are
+        // seen from both sides, so an eye under water sees the surface
+        // above it and the water's edges from inside (issue #584). The
+        // layers inside the water are seen from above only: they darken
+        // deep water seen from above it, and are hidden while the eye is
+        // under water (`super::underwater`).
+        let (cull_mode, double_sided) = if look.layer {
+            (Some(bevy::render::render_resource::Face::Back), false)
+        } else {
+            (None, true)
+        };
         return StandardMaterial {
             base_color: tint,
             alpha_mode: AlphaMode::Blend,
             perceptual_roughness: 0.3,
+            cull_mode,
+            double_sided,
             ..default()
         };
     }
@@ -609,15 +640,16 @@ fn draw_chunk<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, chunk: IVec2) {
             .material(look, &mut drawer.stores, &drawer.lookup);
         match kind.clone().mesh() {
             Ok(mesh) => {
-                let entity = drawer
-                    .commands
-                    .spawn((
-                        WorldMesh::<W>(PhantomData),
-                        DespawnOnExit(drawer.drawn_in.state),
-                        Mesh3d(drawer.stores.meshes.add(mesh)),
-                        MeshMaterial3d(material),
-                    ))
-                    .id();
+                let mut entity = drawer.commands.spawn((
+                    WorldMesh::<W>(PhantomData),
+                    DespawnOnExit(drawer.drawn_in.state),
+                    Mesh3d(drawer.stores.meshes.add(mesh)),
+                    MeshMaterial3d(material),
+                ));
+                if look.layer {
+                    entity.insert((WaterLayer, Visibility::Inherited));
+                }
+                let entity = entity.id();
                 meshes.push(entity);
             }
             Err(error) => error!(
@@ -845,14 +877,16 @@ impl Faces {
 }
 
 /// How a block face looks: its kind's full id, the texture it shows,
-/// whether it is a flowing fluid rather than a still one, and whether it is
-/// water that falls straight down.
+/// whether it is a flowing fluid rather than a still one, whether it is
+/// water that falls straight down, and whether it is a layer inside water:
+/// the top of a water block with water above it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(super) struct Look {
     pub(super) id: String,
     pub(super) texture: Option<String>,
     pub(super) flowing: bool,
     pub(super) falling: bool,
+    pub(super) layer: bool,
 }
 
 /// Whether the block at `pos` is water.
@@ -865,13 +899,31 @@ fn is_water(shown: &Snapshot<impl DrawnWorld>, pos: IVec3) -> bool {
 /// under water fill their block; flowing water is shallower the higher its
 /// level, the farther it is from its still water.
 fn water_height(shown: &Snapshot<impl DrawnWorld>, pos: IVec3) -> Option<f32> {
-    if !is_water(shown, pos) {
+    water_height_of(|at| shown.cell(at), pos)
+}
+
+/// Whether the eye at `eye` is under water: inside a water block and below
+/// the height its water reaches there (`specification/FLUIDS.md`, The
+/// player and water). Feet in water with the eye above it are not.
+pub fn eye_in_water(shown: &impl DrawnWorld, eye: Vec3) -> bool {
+    if !eye.is_finite() {
+        return false;
+    }
+    let pos = eye.floor().as_ivec3();
+    water_height_of(|at| shown.cell(at), pos)
+        .is_some_and(|height| eye.y - pos.y as f32 <= height)
+}
+
+/// [`water_height`], with each block read by `cell`.
+fn water_height_of<'a>(cell: impl Fn(IVec3) -> Cell<'a>, pos: IVec3) -> Option<f32> {
+    let water = |at: IVec3| cell(at).id == Some(WATER_ID);
+    if !water(pos) {
         return None;
     }
-    if is_water(shown, pos + IVec3::Y) {
+    if water(pos.saturating_add(IVec3::Y)) {
         return Some(1.0);
     }
-    Some(match shown.cell(pos).level {
+    Some(match cell(pos).level {
         Some(level) if (1..=LAST_FLOWING_WATER_LEVEL).contains(&level) => {
             f32::from(LAST_FLOWING_WATER_LEVEL + 1 - level)
                 / f32::from(LAST_FLOWING_WATER_LEVEL + 1)
@@ -1257,6 +1309,7 @@ fn add_block_faces<W: DrawnWorld>(
                 texture,
                 flowing,
                 falling,
+                layer: water_layer,
             })
             .or_default();
         let Ok(first) = u32::try_from(faces.positions.len()) else {
@@ -1666,6 +1719,7 @@ mod tests {
             texture: None,
             flowing: false,
             falling: false,
+            layer: false,
         };
         let water = colour(&water);
         assert_ne!(still[0], flowing[0], "still and flowing lava");
@@ -1683,6 +1737,7 @@ mod tests {
             texture: Some("wanderlands:block/oak_leaves".to_owned()),
             flowing: false,
             falling: false,
+            layer: false,
         };
         let material = block_material(&look, |_| Handle::default());
         assert!(
@@ -1731,6 +1786,57 @@ mod tests {
         fn fluid_level(&self, pos: IVec3) -> Option<u8> {
             self.0.get(&pos).copied().flatten()
         }
+    }
+
+    #[test]
+    fn from_under_water_the_faces_where_the_water_meets_the_air_are_seen() {
+        // Issue #584: an eye under water sees the water around it from
+        // inside: the surface above it and the column's sides, not only
+        // the water below it.
+        let column = [1, 2, 3].map(|y| (IVec3::new(1, y, 1), None));
+        let world = Waters::of(&column);
+        let eye = Vec3::new(1.5, 2.5, 1.5);
+        let mut surfaces = 0;
+        let mut unseen = Vec::new();
+        for (look, faces) in block_faces(&world) {
+            if look.id != WATER_ID || look.layer {
+                continue;
+            }
+            let material = block_material(&look, |_| Handle::default());
+            for i in 0..faces.positions.len() / 4 {
+                let normal = Vec3::from_array(faces.normals[i * 4]);
+                let middle = (0..4)
+                    .map(|c| Vec3::from_array(faces.positions[i * 4 + c]))
+                    .sum::<Vec3>()
+                    / 4.0;
+                if normal == Vec3::Y && middle.y == 4.0 {
+                    surfaces += 1;
+                }
+                let facing_the_eye = normal.dot(eye - middle) > 0.0;
+                if !facing_the_eye && material.cull_mode.is_some() {
+                    unseen.push((normal, middle));
+                }
+            }
+        }
+        assert_eq!(surfaces, 1, "the column has one surface, above the eye");
+        assert!(
+            unseen.is_empty(),
+            "faces of the water hidden from the eye inside it: {unseen:?}"
+        );
+    }
+
+    #[test]
+    fn the_layers_inside_water_are_apart_from_its_surface() {
+        // So they can be hidden while the eye is under water (issue #584),
+        // and still darken deep water seen from above it.
+        let column = [1, 2, 3].map(|y| (IVec3::new(1, y, 1), None));
+        let mut layers: Vec<f32> = block_faces(&Waters::of(&column))
+            .into_iter()
+            .filter(|(look, _)| look.id == WATER_ID && look.layer)
+            .flat_map(|(_, faces)| faces.positions.into_iter().map(|corner| corner[1]))
+            .collect();
+        layers.dedup();
+        assert_eq!(layers, vec![2.0, 3.0], "the tops of the two lower blocks");
     }
 
     /// The upward water faces of `world`, each as its four corners.

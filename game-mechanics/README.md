@@ -211,6 +211,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Tree types (heading) | [BIOMES.md](BIOMES.md) | Which tree type grows in which MVP biome: oak, birch, beech and pine. |
 | View distance | [WORLD.md](WORLD.md) | View distances the player can choose. |
 | New still water | [FLUIDS.md](FLUIDS.md) | Flowing water with 2 or more still water blocks beside it, over a block water cannot flow into, turns into still water. |
+| View under water (heading) | [FLUIDS.md](FLUIDS.md) | Dark blue view under water, thick at first and clearing with time; the eyes count, not the feet. |
 | Water (heading) | [FLUIDS.md](FLUIDS.md) | Water spread (7 blocks, one block every 5 ticks, evenly, unlimited fall), levels, new still water between two still water blocks, blocks swept away by water. |
 | Wear (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Hoe uses by material; open: uses of the other tools and the swords. |
 | Wild patches (heading) | [CROPS.md](CROPS.md) | Size of the wild patches of potatoes and carrots, how often a chunk holds one, and in which biomes. |
