@@ -133,9 +133,9 @@ How the reference game's heights map onto this world's levels.
 
 The simulation distance is the distance from the player within which a furnace keeps working while the player is away (`specification/BLOCKS.md`). The view distance is how far from the player the world is shown. The player sets both in the settings; they are performance settings (`specification/MENUS.md`).
 
-- The simulation distances the player can choose: 9, 25, 49 and 81 chunks (see Chunks). Not powers of two: they are the odd squares from 3 by 3 to 9 by 9 chunks.
+- The simulation distances the player can choose: 9, 25, 49, 81, 121, 169, 225, 289, 361, 441, 529 and 625 chunks (see Chunks). Not powers of two: they are the odd squares from 3 by 3 to 25 by 25 chunks.
 - A new player starts with a simulation distance of 25 chunks.
-- The view distances the player can choose are the same: 9, 25, 49 and 81 chunks.
+- The view distances the player can choose are the same: 9, 25, 49, 81, 121, 169, 225, 289, 361, 441, 529 and 625 chunks, from 3 by 3 to 25 by 25 chunks.
 - A new player starts with a view distance of 25 chunks. Status: operator.
 - New chunks are generated as soon as the player needs them within the simulation distance (`specification/WORLD.md`, Seeds and generation). Status: operator.
 

@@ -8,8 +8,8 @@ use super::block_world::BlockWorld;
 use crate::settings::Settings;
 
 /// The distances the player can choose, both for the simulation distance and
-/// for the view distance: 9, 25, 49 and 81 chunks, the squares of 3 by 3 to
-/// 9 by 9 chunks (`game-mechanics/WORLD.md`, Simulation distance). A new
+/// for the view distance: the odd squares of 3 by 3 to 25 by 25 chunks, from
+/// 9 to 625 chunks (`game-mechanics/WORLD.md`, Simulation distance). A new
 /// player starts with 25 for both.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ChunkDistance {
@@ -18,6 +18,14 @@ pub enum ChunkDistance {
     Chunks25,
     Chunks49,
     Chunks81,
+    Chunks121,
+    Chunks169,
+    Chunks225,
+    Chunks289,
+    Chunks361,
+    Chunks441,
+    Chunks529,
+    Chunks625,
 }
 
 impl ChunkDistance {
@@ -28,15 +36,31 @@ impl ChunkDistance {
             ChunkDistance::Chunks25 => 5,
             ChunkDistance::Chunks49 => 7,
             ChunkDistance::Chunks81 => 9,
+            ChunkDistance::Chunks121 => 11,
+            ChunkDistance::Chunks169 => 13,
+            ChunkDistance::Chunks225 => 15,
+            ChunkDistance::Chunks289 => 17,
+            ChunkDistance::Chunks361 => 19,
+            ChunkDistance::Chunks441 => 21,
+            ChunkDistance::Chunks529 => 23,
+            ChunkDistance::Chunks625 => 25,
         }
     }
 
     /// Every distance, nearest first.
-    pub const ALL: [ChunkDistance; 4] = [
+    pub const ALL: [ChunkDistance; 12] = [
         ChunkDistance::Chunks9,
         ChunkDistance::Chunks25,
         ChunkDistance::Chunks49,
         ChunkDistance::Chunks81,
+        ChunkDistance::Chunks121,
+        ChunkDistance::Chunks169,
+        ChunkDistance::Chunks225,
+        ChunkDistance::Chunks289,
+        ChunkDistance::Chunks361,
+        ChunkDistance::Chunks441,
+        ChunkDistance::Chunks529,
+        ChunkDistance::Chunks625,
     ];
 
     /// The distance of `chunks` chunks as the settings hold it
@@ -96,14 +120,13 @@ mod tests {
 
     #[test]
     fn simulation_distances_are_the_odd_squares_and_25_to_start() {
-        // game-mechanics/WORLD.md, Simulation distance.
-        let all = [
-            ChunkDistance::Chunks9,
-            ChunkDistance::Chunks25,
-            ChunkDistance::Chunks49,
-            ChunkDistance::Chunks81,
-        ];
-        assert_eq!(all.map(ChunkDistance::chunks), [9, 25, 49, 81]);
+        // game-mechanics/WORLD.md, Simulation distance: the odd squares from
+        // 3 by 3 to 25 by 25 chunks.
+        let sides: Vec<i32> = ChunkDistance::ALL.iter().map(|d| d.side()).collect();
+        assert_eq!(sides, (3..=25).step_by(2).collect::<Vec<i32>>());
+        for distance in ChunkDistance::ALL {
+            assert_eq!(distance.chunks(), distance.side() * distance.side());
+        }
         assert_eq!(ChunkDistance::default().chunks(), 25);
     }
 

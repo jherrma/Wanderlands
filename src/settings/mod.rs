@@ -31,9 +31,9 @@ pub const SETTINGS_VERSION: u32 = 1;
 
 /// The distances the player can choose, in chunks, both for the view
 /// distance and for the simulation distance (`game-mechanics/WORLD.md`,
-/// Simulation distance): the squares of 3 by 3 to 9 by 9 chunks around the
-/// player.
-pub const DISTANCE_CHOICES: [u32; 4] = [9, 25, 49, 81];
+/// Simulation distance): the odd squares of 3 by 3 to 25 by 25 chunks around
+/// the player.
+pub const DISTANCE_CHOICES: [u32; 12] = [9, 25, 49, 81, 121, 169, 225, 289, 361, 441, 529, 625];
 
 /// The distance a new player starts with, for both distances
 /// (`game-mechanics/WORLD.md`, Simulation distance).
@@ -259,9 +259,10 @@ mod tests {
     }
 
     #[test]
-    fn the_distances_to_choose_from_are_9_25_49_and_81_chunks() {
+    fn the_distances_to_choose_from_are_the_odd_squares_from_3_by_3_to_25_by_25_chunks() {
         // game-mechanics/WORLD.md, Simulation distance.
-        assert_eq!(DISTANCE_CHOICES, [9, 25, 49, 81]);
+        let odd_squares: Vec<u32> = (3..=25).step_by(2).map(|side| side * side).collect();
+        assert_eq!(DISTANCE_CHOICES.to_vec(), odd_squares);
     }
 
     #[test]
@@ -340,7 +341,7 @@ mod tests {
         assert_eq!(nearest_distance(0), 9);
         assert_eq!(nearest_distance(30), 25);
         assert_eq!(nearest_distance(48), 49);
-        assert_eq!(nearest_distance(u32::MAX), 81);
+        assert_eq!(nearest_distance(u32::MAX), 625, "25 by 25, the largest");
         for choice in DISTANCE_CHOICES {
             assert_eq!(nearest_distance(choice), choice);
         }
@@ -486,7 +487,7 @@ mod file_tests {
         let json = br#"{"version": 1, "view_distance": 4000000000, "simulation_distance": 0}"#;
         assert!(std::fs::write(&file, json).is_ok());
         let read = load_settings(&file);
-        assert_eq!((read.view_distance, read.simulation_distance), (81, 9));
+        assert_eq!((read.view_distance, read.simulation_distance), (625, 9));
         let _ = std::fs::remove_dir_all(root);
     }
 
