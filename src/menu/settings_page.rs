@@ -352,7 +352,7 @@ const KNOB_SIZE: f32 = 24.0;
 const THUMB_SIZE: f32 = 24.0;
 const TRACK_HEIGHT: f32 = 8.0;
 /// The height of a slider row: its label, its slider and the space around.
-const SLIDER_ROW_HEIGHT: f32 = 104.0;
+const SLIDER_ROW_HEIGHT: f32 = 80.0;
 
 pub struct SettingsPagePlugin;
 
@@ -1018,6 +1018,113 @@ mod tests {
             BACK_LABEL.to_string(),
         ] {
             assert!(shown.contains(&wanted), "{wanted} in {shown:?}");
+        }
+    }
+
+    /// The page opened in a window of 1280 by 720 pixels, laid out by the
+    /// engine's own layout, as in the window the game starts with.
+    fn laid_out_page() -> App {
+        use crate::assets::lookup::AssetLookup;
+        use crate::text::font::InterfaceFontPlugin;
+        use bevy::{
+            input::InputPlugin,
+            picking::DefaultPickingPlugins,
+            render::{camera::CameraPlugin, texture::ManualTextureViews},
+            text::TextPlugin,
+            ui::UiPlugin,
+            window::{PrimaryWindow, WindowResolution},
+        };
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            StatesPlugin,
+            AssetPlugin::default(),
+            WindowPlugin {
+                primary_window: None,
+                ..default()
+            },
+            ImagePlugin::default(),
+            CameraPlugin,
+            TransformPlugin,
+            InputPlugin,
+            DefaultPickingPlugins,
+            TextPlugin,
+            UiPlugin,
+        ))
+        .init_resource::<AssetLookup>()
+        .init_asset::<bevy::image::TextureAtlasLayout>()
+        .init_resource::<ManualTextureViews>()
+        .init_state::<AppState>()
+        .insert_resource(no_folder())
+        .add_plugins((InterfaceFontPlugin, MainMenuPlugin, SettingsPagePlugin));
+        app.world_mut().spawn((
+            Window {
+                resolution: WindowResolution::new(1280, 720).with_scale_factor_override(1.0),
+                ..default()
+            },
+            PrimaryWindow,
+        ));
+        app.world_mut().spawn(Camera2d);
+        app.update();
+        activate(&mut app, MenuAction::Settings);
+        for _ in 0..3 {
+            app.update();
+        }
+        app
+    }
+
+    #[test]
+    fn the_page_fits_the_window_the_game_starts_with() {
+        // Bevy's default window is 1280 by 720 pixels: the title and the
+        // Back button lie inside it, so the page can be left by the mouse,
+        // and no row is squeezed.
+        let mut app = laid_out_page();
+        let mut nodes = app
+            .world_mut()
+            .query::<(&Text, &TextFont, &ComputedNode, &UiGlobalTransform)>();
+        // The title is the large "Settings"; the main menu's button under
+        // the page has the same text, smaller.
+        let title_size = interface_text(3.0).font_size;
+        let title = nodes
+            .iter(app.world())
+            .find(|(text, font, ..)| text.0 == SETTINGS_LABEL && font.font_size == title_size)
+            .map(|(.., node, transform)| (node.size, transform.translation));
+        let mut buttons = app
+            .world_mut()
+            .query::<(&SettingsAction, &ComputedNode, &UiGlobalTransform)>();
+        let back = buttons
+            .iter(app.world())
+            .find(|(action, ..)| **action == SettingsAction::Back)
+            .map(|(_, node, transform)| (node.size, transform.translation));
+        // The column does not squeeze a row below its height to fit: the
+        // rows would then hold their text and slider too tightly.
+        let mut rows = app.world_mut().query::<(&SettingsAction, &ComputedNode)>();
+        for (action, node) in rows.iter(app.world()) {
+            let height = match action {
+                SettingsAction::Back => continue,
+                SettingsAction::ViewDistance
+                | SettingsAction::SimulationDistance
+                | SettingsAction::Volume => SLIDER_ROW_HEIGHT,
+                _ => ROW_HEIGHT,
+            };
+            assert!(
+                (node.size.y - height).abs() < 0.5,
+                "the {action:?} row is {} pixels high, not {height}: the page is squeezed",
+                node.size.y
+            );
+        }
+        for (name, shown) in [("title", title), ("Back button", back)] {
+            assert!(shown.is_some(), "the page shows the {name}");
+            let Some((size, centre)) = shown else {
+                continue;
+            };
+            assert!(size.y > 0.0, "the {name} was laid out");
+            assert!(
+                centre.y - size.y / 2.0 >= 0.0 && centre.y + size.y / 2.0 <= 720.0,
+                "the {name} spans {} to {}, outside a window 720 pixels high",
+                centre.y - size.y / 2.0,
+                centre.y + size.y / 2.0
+            );
         }
     }
 

@@ -269,15 +269,19 @@ pub(super) fn load_bank(
     commands.insert_resource(SoundBank::load(&lookup, &mut sources));
 }
 
-/// Gives the player ears where the view is.
+/// Gives the player ears where the view is. The engine's own panning gives
+/// the ear nearer to a sound the lower volume (rodio 0.22 `Spatial`), so the
+/// ears are named the other way round: its "left" ear lies on the player's
+/// right, and a sound on the player's left is heard louder on the left.
 pub(super) fn add_ears(
     mut commands: Commands,
     players: Query<Entity, (With<Body>, Without<SpatialListener>)>,
 ) {
     for player in &players {
-        commands
-            .entity(player)
-            .insert(SpatialListener::new(EAR_GAP));
+        commands.entity(player).insert(SpatialListener {
+            left_ear_offset: Vec3::X * EAR_GAP / 2.0,
+            right_ear_offset: Vec3::X * EAR_GAP / -2.0,
+        });
     }
 }
 
@@ -506,6 +510,26 @@ mod tests {
             event: BlockEvent::Place,
             at,
         });
+    }
+
+    #[test]
+    fn a_sound_on_the_players_left_is_heard_louder_in_the_left_ear() {
+        // specification/SOUND.md, Goals: the player hears it from its
+        // direction. The engine gives the ear nearer to a sound the lower
+        // volume, so the ear it calls left must lie on the player's right.
+        let mut app = app_in_a_world();
+        let mut ears = app.world_mut().query::<&SpatialListener>();
+        let ears: Vec<_> = ears
+            .iter(app.world())
+            .map(|ears| (ears.left_ear_offset, ears.right_ear_offset))
+            .collect();
+        // The player's right is local +X.
+        assert_eq!(ears.len(), 1, "the player has ears");
+        assert!(
+            ears.iter()
+                .all(|(left, right)| left.x > 0.0 && right.x < 0.0),
+            "{ears:?}"
+        );
     }
 
     #[test]
