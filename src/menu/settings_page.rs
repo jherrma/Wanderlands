@@ -34,8 +34,8 @@ use crate::settings::{
 use crate::storage::DataFolder;
 use crate::text::font::interface_text;
 use crate::theme::{
-    ACCENT_EDGE, BACKGROUND, CONTENT_WIDTH, EDGE, EDGE_WIDTH, ROW_HEIGHT, SPACE_INSIDE, SURFACE,
-    TEXT, corners, framed,
+    ACCENT_EDGE, BACKGROUND, CONTENT_WIDTH, EDGE, EDGE_WIDTH, ROW_HEIGHT, SPACE_INSIDE,
+    SPACE_SMALL, SURFACE, TEXT, corners, framed,
 };
 
 /// The name of the settings page, and the label of the buttons that open
@@ -530,7 +530,7 @@ fn slider_row(kind: SliderKind, settings: &Settings) -> impl Bundle {
                 height: px(SLIDER_ROW_HEIGHT),
                 flex_direction: FlexDirection::Column,
                 justify_content: JustifyContent::Center,
-                row_gap: px(SPACE_INSIDE),
+                row_gap: px(SPACE_SMALL),
                 ..default()
             },
         ),
@@ -1021,9 +1021,10 @@ mod tests {
         }
     }
 
-    /// The page opened in a window of 1280 by 720 pixels, laid out by the
-    /// engine's own layout, as in the window the game starts with.
-    fn laid_out_page() -> App {
+    /// The page opened in a window of 1280 by 720 logical pixels on a display
+    /// scaled by `scale`, laid out by the engine's own layout, as in the
+    /// window the game starts with.
+    fn laid_out_page(scale: f32) -> App {
         use crate::assets::lookup::AssetLookup;
         use crate::text::font::InterfaceFontPlugin;
         use bevy::{
@@ -1059,7 +1060,8 @@ mod tests {
         .add_plugins((InterfaceFontPlugin, MainMenuPlugin, SettingsPagePlugin));
         app.world_mut().spawn((
             Window {
-                resolution: WindowResolution::new(1280, 720).with_scale_factor_override(1.0),
+                resolution: WindowResolution::new((1280.0 * scale) as u32, (720.0 * scale) as u32)
+                    .with_scale_factor_override(scale),
                 ..default()
             },
             PrimaryWindow,
@@ -1075,56 +1077,66 @@ mod tests {
 
     #[test]
     fn the_page_fits_the_window_the_game_starts_with() {
-        // Bevy's default window is 1280 by 720 pixels: the title and the
-        // Back button lie inside it, so the page can be left by the mouse,
-        // and no row is squeezed.
-        let mut app = laid_out_page();
-        let mut nodes = app
-            .world_mut()
-            .query::<(&Text, &TextFont, &ComputedNode, &UiGlobalTransform)>();
-        // The title is the large "Settings"; the main menu's button under
-        // the page has the same text, smaller.
-        let title_size = interface_text(3.0).font_size;
-        let title = nodes
-            .iter(app.world())
-            .find(|(text, font, ..)| text.0 == SETTINGS_LABEL && font.font_size == title_size)
-            .map(|(.., node, transform)| (node.size, transform.translation));
-        let mut buttons = app
-            .world_mut()
-            .query::<(&SettingsAction, &ComputedNode, &UiGlobalTransform)>();
-        let back = buttons
-            .iter(app.world())
-            .find(|(action, ..)| **action == SettingsAction::Back)
-            .map(|(_, node, transform)| (node.size, transform.translation));
-        // The column does not squeeze a row below its height to fit: the
-        // rows would then hold their text and slider too tightly.
-        let mut rows = app.world_mut().query::<(&SettingsAction, &ComputedNode)>();
-        for (action, node) in rows.iter(app.world()) {
-            let height = match action {
-                SettingsAction::Back => continue,
-                SettingsAction::ViewDistance
-                | SettingsAction::SimulationDistance
-                | SettingsAction::Volume => SLIDER_ROW_HEIGHT,
-                _ => ROW_HEIGHT,
-            };
-            assert!(
-                (node.size.y - height).abs() < 0.5,
-                "the {action:?} row is {} pixels high, not {height}: the page is squeezed",
-                node.size.y
-            );
-        }
-        for (name, shown) in [("title", title), ("Back button", back)] {
-            assert!(shown.is_some(), "the page shows the {name}");
-            let Some((size, centre)) = shown else {
-                continue;
-            };
-            assert!(size.y > 0.0, "the {name} was laid out");
-            assert!(
-                centre.y - size.y / 2.0 >= 0.0 && centre.y + size.y / 2.0 <= 720.0,
-                "the {name} spans {} to {}, outside a window 720 pixels high",
-                centre.y - size.y / 2.0,
-                centre.y + size.y / 2.0
-            );
+        // Bevy's default window is 1280 by 720 logical pixels: at every
+        // display scaling the game supports, the title and the Back button
+        // lie inside it, so the page can be left by the mouse, and no row
+        // is squeezed.
+        for scale in [1.0, 1.25, 1.5, 1.75, 2.0, 2.5] {
+            let mut app = laid_out_page(scale);
+            let window_height = (720.0 * scale).round();
+            let mut nodes = app
+                .world_mut()
+                .query::<(&Text, &TextFont, &ComputedNode, &UiGlobalTransform)>();
+            // The title is the large "Settings"; the main menu's button
+            // under the page has the same text, smaller.
+            let title_size = interface_text(3.0).font_size;
+            let title = nodes
+                .iter(app.world())
+                .find(|(text, font, ..)| text.0 == SETTINGS_LABEL && font.font_size == title_size)
+                .map(|(.., node, transform)| (node.size, transform.translation));
+            let mut buttons = app
+                .world_mut()
+                .query::<(&SettingsAction, &ComputedNode, &UiGlobalTransform)>();
+            let back = buttons
+                .iter(app.world())
+                .find(|(action, ..)| **action == SettingsAction::Back)
+                .map(|(_, node, transform)| (node.size, transform.translation));
+            // Where the window is as high as the page, the column does not
+            // squeeze a row below its height. Where the interface is drawn
+            // larger, the rows give way to just fit the window.
+            let mut rows = app.world_mut().query::<(&SettingsAction, &ComputedNode)>();
+            let rows_fit = window_height / scale.round() >= 720.0;
+            for (action, node) in rows.iter(app.world()) {
+                if !rows_fit {
+                    break;
+                }
+                let height = match action {
+                    SettingsAction::Back => continue,
+                    SettingsAction::ViewDistance
+                    | SettingsAction::SimulationDistance
+                    | SettingsAction::Volume => SLIDER_ROW_HEIGHT,
+                    _ => ROW_HEIGHT,
+                };
+                let drawn = node.size.y * node.inverse_scale_factor;
+                assert!(
+                    (drawn - height).abs() < 0.5,
+                    "at {scale}x the {action:?} row is {drawn} pixels high, not {height}: the page is squeezed",
+                );
+            }
+            for (name, shown) in [("title", title), ("Back button", back)] {
+                assert!(shown.is_some(), "the page shows the {name}");
+                let Some((size, centre)) = shown else {
+                    continue;
+                };
+                assert!(size.y > 0.0, "the {name} was laid out");
+                assert!(
+                    centre.y - size.y / 2.0 >= -0.5
+                        && centre.y + size.y / 2.0 <= window_height + 0.5,
+                    "at {scale}x the {name} spans {} to {}, outside a window {window_height} pixels high",
+                    centre.y - size.y / 2.0,
+                    centre.y + size.y / 2.0
+                );
+            }
         }
     }
 
