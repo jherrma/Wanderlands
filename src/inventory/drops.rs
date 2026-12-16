@@ -17,7 +17,8 @@
 //! screen closes, and when the player clicks the right mouse button outside
 //! the screen's panels ([`super::pointer`]). So are the items of the
 //! crafting grid that do not fit back into the inventory when the screen
-//! closes.
+//! closes. All of this holds for the workbench screen as for the inventory
+//! screen.
 //!
 //! An item the player drops starts right at the player's body, so it would
 //! be picked up again at once. It is therefore picked up only after the
@@ -229,6 +230,11 @@ impl<W: ItemWorld> Plugin for DroppedItemsPlugin<W> {
                 OnExit(InGameOverlay::Inventory),
                 (drop_held_stack::<W>, empty_crafting_grid::<W>),
             )
+            .add_systems(OnEnter(InGameOverlay::Workbench), open_workbench_grid::<W>)
+            .add_systems(
+                OnExit(InGameOverlay::Workbench),
+                (drop_held_stack::<W>, empty_crafting_grid::<W>),
+            )
             .add_systems(
                 FixedUpdate,
                 tick_items::<W>
@@ -285,21 +291,43 @@ fn drop_held_stack<W: ItemWorld>(
     }
 }
 
-/// Empties the crafting grid when the inventory screen closes, also into
-/// the in-game menu: its items go back into the inventory, and what does
-/// not fit is dropped at the player's feet, as items the player drops.
-/// Without a world or a player the items stay in the grid.
+/// Empties the crafting grid when the inventory or the workbench screen
+/// closes, also into the in-game menu: its items go back into the
+/// inventory, and what does not fit is dropped at the player's feet, as
+/// items the player drops. Without a world or a player the items stay in
+/// the grid.
 fn empty_crafting_grid<W: ItemWorld>(
     inventory: Option<ResMut<Inventory>>,
     world: Option<ResMut<W>>,
     players: Query<&Body>,
+) {
+    with_grid_rest::<W>(inventory, world, players, Inventory::close_crafting);
+}
+
+/// Gives the workbench screen its empty 3 by 3 grid when it opens. Without
+/// a world or a player the crafting grid stays as it is.
+fn open_workbench_grid<W: ItemWorld>(
+    inventory: Option<ResMut<Inventory>>,
+    world: Option<ResMut<W>>,
+    players: Query<&Body>,
+) {
+    with_grid_rest::<W>(inventory, world, players, Inventory::open_workbench);
+}
+
+/// Changes the crafting grid with `change`, and drops the items it gives
+/// back that did not fit into the inventory at the player's feet.
+fn with_grid_rest<W: ItemWorld>(
+    inventory: Option<ResMut<Inventory>>,
+    world: Option<ResMut<W>>,
+    players: Query<&Body>,
+    change: fn(&mut Inventory) -> Vec<ItemStack>,
 ) {
     let (Some(mut inventory), Some(mut world), Some(body)) =
         (inventory, world, players.iter().next())
     else {
         return;
     };
-    for stack in inventory.close_crafting() {
+    for stack in change(&mut inventory) {
         world
             .bypass_change_detection()
             .put_item(body.feet, stack, false);
@@ -737,6 +765,67 @@ mod tests {
             None,
             "taken out of the grid"
         );
+    }
+
+    /// A world with an empty inventory and the workbench screen open, the
+    /// pointer carrying `held`.
+    fn workbench_open_holding(held: Option<ItemStack>) -> App {
+        let mut app = screen_open_holding(None);
+        app.insert_resource(Inventory::default());
+        set_overlay(&mut app, InGameOverlay::None);
+        set_overlay(&mut app, InGameOverlay::Workbench);
+        app.world_mut().resource_mut::<HeldStack>().0 = held;
+        app
+    }
+
+    #[test]
+    fn the_workbench_screen_opens_with_a_3_by_3_grid() {
+        // game-mechanics/RECIPES.md, Recipes: grids: the workbench grid is 3
+        // by 3 slots, so its ninth slot takes a stack.
+        let mut app = workbench_open_holding(None);
+        let mut held = Some(ItemStack::new(DIRT, 3));
+        let mut inventory = app.world_mut().resource_mut::<Inventory>();
+        inventory.click(Slot::Craft(8), &mut held, MouseButton::Left);
+        assert_eq!(held, None, "the ninth slot took the stack");
+    }
+
+    #[test]
+    fn closing_the_workbench_puts_the_items_of_its_grid_back() {
+        // specification/RECIPES.md, Crafting: when the workbench screen
+        // closes, the items left in its grid go back into the inventory.
+        let mut app = workbench_open_holding(None);
+        let inventory = app.world().resource::<Inventory>().clone();
+        app.insert_resource(with_in_grid(inventory, 8, ItemStack::new(DIRT, 3)));
+        set_overlay(&mut app, InGameOverlay::None);
+        let inventory = app.world().resource::<Inventory>();
+        assert_eq!(items_of(inventory, DIRT), 3);
+        assert_eq!(lying_and_held(&app), (vec![], None), "nothing dropped");
+    }
+
+    #[test]
+    fn reopening_the_workbench_shows_an_empty_grid() {
+        // specification/RECIPES.md, Crafting: closing the workbench screen
+        // takes every item out of its grid, into the inventory or the world,
+        // so the grid is empty when the screen opens again (issue #159).
+        let mut app = workbench_open_holding(None);
+        let inventory = app.world().resource::<Inventory>().clone();
+        app.insert_resource(with_in_grid(inventory, 0, ItemStack::new(DIRT, 3)));
+        set_overlay(&mut app, InGameOverlay::None);
+        set_overlay(&mut app, InGameOverlay::Workbench);
+        let inventory = app.world().resource::<Inventory>();
+        let left: Vec<_> = (0..9)
+            .filter_map(|slot| inventory.get(Slot::Craft(slot)))
+            .collect();
+        assert_eq!(left, Vec::<&ItemStack>::new(), "no item in the grid");
+    }
+
+    #[test]
+    fn the_stack_on_the_pointer_is_dropped_when_the_workbench_closes() {
+        // specification/ITEMS.md, The inventory screen: an item still held
+        // on the pointer when the screen closes is dropped into the world.
+        let mut app = workbench_open_holding(Some(ItemStack::new(DIRT, 7)));
+        set_overlay(&mut app, InGameOverlay::None);
+        assert_eq!(lying_and_held(&app), (vec![ItemStack::new(DIRT, 7)], None));
     }
 
     #[test]

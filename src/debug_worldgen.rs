@@ -146,7 +146,7 @@ fn toggle_panel(
     match overlay.get() {
         InGameOverlay::None => next.set(InGameOverlay::WorldGenPanel),
         InGameOverlay::WorldGenPanel => next.set(InGameOverlay::None),
-        InGameOverlay::Inventory => {}
+        InGameOverlay::Inventory | InGameOverlay::Workbench => {}
     }
 }
 

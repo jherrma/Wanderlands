@@ -8,11 +8,17 @@
 //! only in creative mode, where it uses up no item
 //! (`specification/GAME-MODES.md`). In survival mode placing uses up one item
 //! of the block, so it waits for the inventory.
+//!
+//! A right click on a usable block uses it instead, in every game mode, and
+//! places nothing, whatever is in hand (`specification/CONTROLS.md`). Of the
+//! usable blocks, only the workbench is written yet: it opens its screen.
 
 use bevy::prelude::*;
 
+use crate::app_state::InGameOverlay;
 use crate::blocks::breaking;
 use crate::blocks::kinds::stone::STONE_ID;
+use crate::blocks::kinds::workbench;
 use crate::creatures::body::{CreatureBody, CreatureBox};
 use crate::modes::GameMode;
 use crate::player::ground::BlockEditor;
@@ -56,17 +62,31 @@ pub fn place_target(
     free.then_some(target)
 }
 
-/// Places the block in hand when the right mouse button is pressed, in the
-/// world `G`.
+/// When the right mouse button is pressed, uses the pointed block if it is
+/// usable, and otherwise places the block in hand, in the world `G`.
 pub(super) fn place_pointed<G: BlockEditor>(
     mouse: Res<ButtonInput<MouseButton>>,
     pointed: Res<PointedAt>,
     mode: Option<Res<GameMode>>,
     players: Query<&Body>,
     creatures: Query<&CreatureBody>,
+    overlay: Option<ResMut<NextState<InGameOverlay>>>,
     mut world: ResMut<G>,
 ) {
     if !mouse.just_pressed(MouseButton::Right) {
+        return;
+    }
+    let (Pointed::Block(block), Some(body)) = (pointed.0, players.iter().next()) else {
+        return;
+    };
+    if let Some(screen) = world
+        .block_id(block)
+        .as_deref()
+        .and_then(workbench::use_block)
+    {
+        if let Some(mut overlay) = overlay {
+            overlay.set(screen);
+        }
         return;
     }
     // Survival placing uses up an item, and there are no items yet.
@@ -76,9 +96,6 @@ pub(super) fn place_pointed<G: BlockEditor>(
     if !breaking::is_placeable(PLACEHOLDER_BLOCK) {
         return;
     }
-    let (Pointed::Block(block), Some(body)) = (pointed.0, players.iter().next()) else {
-        return;
-    };
     if let Some(target) = place_target(body, block, creatures.iter().map(|c| c.creature_box())) {
         world.put_block(target, PLACEHOLDER_BLOCK);
     }

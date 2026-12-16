@@ -8,16 +8,15 @@
 //! properties, drops and tools), `game-mechanics/BREAKING-TIMES.md` (Breaking
 //! times) and `game-mechanics/RECIPES.md` (Recipes: grids).
 //!
-//! Right-click use (issue #48) and the crafting itself (issue #159) are not
-//! written yet; this file gives them the screen a used workbench opens.
+//! Using it with the right mouse button opens the workbench screen
+//! (`crate::player::placing`); its grid is the crafting grid of the
+//! inventory (`crate::inventory`) while the screen is open.
 
-#![allow(
-    dead_code,
-    reason = "breaking, placing, right-click use and crafting are not written yet"
-)]
+#![allow(dead_code, reason = "the furnace that burns it is not written yet")]
 
 use std::time::Duration;
 
+use crate::app_state::InGameOverlay;
 use crate::blocks::def::BlockDef;
 
 use crate::items::tools::ToolClass;
@@ -59,59 +58,13 @@ pub const GRID_WIDTH: usize = 3;
 /// See [`GRID_WIDTH`].
 pub const GRID_HEIGHT: usize = 3;
 
-/// An item stack in a slot: the item's full id and the count.
-pub type Stack = (&'static str, u32);
-
-/// The screen a used workbench opens: its 3 by 3 crafting grid. The grid
-/// belongs to the open screen, not to the block: the workbench keeps no
-/// items of its own (`game-mechanics/BLOCKS.md`, Blocks: properties, Holds items).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WorkbenchScreen {
-    grid: [Option<Stack>; GRID_WIDTH * GRID_HEIGHT],
-}
-
-impl WorkbenchScreen {
-    /// A newly opened screen: its grid is always empty.
-    fn open() -> Self {
-        WorkbenchScreen {
-            grid: [None; GRID_WIDTH * GRID_HEIGHT],
-        }
-    }
-
-    /// The grid's width and height, in slots.
-    pub fn size(&self) -> (usize, usize) {
-        (GRID_WIDTH, GRID_HEIGHT)
-    }
-
-    /// The slot in `column` and `row`, counted from the top left; `None`
-    /// outside the grid.
-    pub fn slot(&self, column: usize, row: usize) -> Option<&Option<Stack>> {
-        self.grid.get(Self::index(column, row)?)
-    }
-
-    /// The slot in `column` and `row`, to put items in or take them out;
-    /// `None` outside the grid.
-    pub fn slot_mut(&mut self, column: usize, row: usize) -> Option<&mut Option<Stack>> {
-        self.grid.get_mut(Self::index(column, row)?)
-    }
-
-    /// Closes the screen. Returns the items left in the grid, which go back
-    /// to the player (`specification/RECIPES.md`, Crafting); the workbench
-    /// keeps none of them.
-    pub fn close(self) -> Vec<Stack> {
-        self.grid.into_iter().flatten().collect()
-    }
-
-    fn index(column: usize, row: usize) -> Option<usize> {
-        (column < GRID_WIDTH && row < GRID_HEIGHT).then_some(row * GRID_WIDTH + column)
-    }
-}
-
 /// Using a placed block with the right mouse button: a workbench opens its
-/// crafting grid (`specification/BLOCKS.md`, Workbench). `None` for every
-/// other block id.
-pub fn use_block(id: &str) -> Option<WorkbenchScreen> {
-    (id == WORKBENCH_ID).then(WorkbenchScreen::open)
+/// screen, with its 3 by 3 crafting grid (`specification/BLOCKS.md`,
+/// Workbench). The grid belongs to the open screen, not to the block: the
+/// workbench keeps no items of its own (`game-mechanics/BLOCKS.md`, Blocks:
+/// properties, Holds items). `None` for every other block id.
+pub fn use_block(id: &str) -> Option<InGameOverlay> {
+    (id == WORKBENCH_ID).then_some(InGameOverlay::Workbench)
 }
 
 #[cfg(test)]
@@ -146,17 +99,6 @@ mod tests {
             class: ToolClass::Axe,
             material,
         })
-    }
-
-    #[expect(
-        clippy::panic,
-        reason = "a test fails by panicking; rule 28 covers non-test code"
-    )]
-    fn opened() -> WorkbenchScreen {
-        match use_block(WORKBENCH_ID) {
-            Some(screen) => screen,
-            None => panic!("using a workbench opens no screen"),
-        }
     }
 
     #[test]
@@ -229,21 +171,10 @@ mod tests {
     }
 
     #[test]
-    fn using_the_workbench_opens_a_3_by_3_grid() {
-        // game-mechanics/RECIPES.md, Recipes: grids.
-        let screen = opened();
-        assert_eq!(screen.size(), (3, 3));
-        for row in 0..3 {
-            for column in 0..3 {
-                assert_eq!(
-                    screen.slot(column, row),
-                    Some(&None),
-                    "slot {column}, {row}"
-                );
-            }
-        }
-        assert_eq!(screen.slot(3, 0), None, "no fourth column");
-        assert_eq!(screen.slot(0, 3), None, "no fourth row");
+    fn using_the_workbench_opens_the_workbench_screen() {
+        // specification/BLOCKS.md, Workbench: using it opens the larger
+        // crafting grid.
+        assert_eq!(use_block(WORKBENCH_ID), Some(InGameOverlay::Workbench));
     }
 
     #[test]
@@ -251,38 +182,5 @@ mod tests {
         for id in ["wanderlands:dirt", "wanderlands:planks", "", "workbench"] {
             assert_eq!(use_block(id), None, "{id:?} is not a workbench");
         }
-    }
-
-    #[test]
-    fn closing_gives_back_the_items_left_in_the_grid() {
-        // specification/RECIPES.md: items left in the grid go back to the player.
-        let mut screen = opened();
-        for (column, row, stack) in [
-            (0, 0, ("wanderlands:planks", 3)),
-            (2, 2, ("wanderlands:stick", 2)),
-        ] {
-            if let Some(slot) = screen.slot_mut(column, row) {
-                *slot = Some(stack);
-            }
-        }
-        let mut back = screen.close();
-        back.sort_unstable();
-        assert_eq!(
-            back,
-            vec![("wanderlands:planks", 3), ("wanderlands:stick", 2)]
-        );
-    }
-
-    #[test]
-    fn after_closing_the_workbench_holds_no_items() {
-        let mut screen = opened();
-        if let Some(slot) = screen.slot_mut(1, 1) {
-            *slot = Some(("wanderlands:planks", 4));
-        }
-        let _ = screen.close();
-        assert!(
-            opened().close().is_empty(),
-            "a reopened workbench shows an empty grid"
-        );
     }
 }

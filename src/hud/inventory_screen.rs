@@ -9,6 +9,11 @@
 //! It is an in-game overlay: the world goes on behind it and stays visible
 //! around the panel ([`InGameOverlay`]).
 //!
+//! The workbench screen is the same screen with the workbench's 3 by 3
+//! crafting grid in place of the inventory's 2 by 2 one. Using a workbench
+//! opens it (`crate::player::placing`), and E or Escape closes it as they
+//! close the inventory screen.
+//!
 //! While it is open the mouse pointer is free and visible. The mouse moves
 //! items between the slots ([`crate::inventory::pointer`]), and a click of
 //! any button on the output slot takes the output; the stack on the pointer
@@ -22,6 +27,7 @@ use bevy::window::PrimaryWindow;
 
 use crate::app_state::InGameOverlay;
 use crate::assets::lookup::AssetLookup;
+use crate::blocks::kinds::workbench::{GRID_HEIGHT, GRID_WIDTH};
 use crate::inventory::pointer::{DropHeldStack, HeldStack};
 use crate::inventory::{CRAFTING_SIZE, GRID_COLUMNS, GRID_ROWS, HOTBAR_SLOTS, Inventory, Slot};
 use crate::player::cursor::{hold_cursor_in_play, release_cursor};
@@ -33,6 +39,8 @@ use super::slots::{ICON_SIZE, ItemIcons, SLOT_GAP, SlotView, slot_label, slot_vi
 
 /// The title of the inventory screen.
 pub const INVENTORY_TITLE: &str = "Inventory";
+/// The title of the workbench screen.
+pub const WORKBENCH_TITLE: &str = "Workbench";
 /// The small label over the hotbar row of the screen.
 pub const HOTBAR_LABEL: &str = "Hotbar";
 /// The background of the panel. Placeholder: no spec or asset sets it; it
@@ -66,9 +74,9 @@ struct HeldStackIcon;
 #[derive(Component, Debug)]
 struct HeldStackLabel;
 
-/// Spawns the inventory screen when the inventory opens, and frees the
-/// mouse pointer for it; the screen goes when it closes, and the pointer is
-/// held again for play.
+/// Spawns the inventory screen when the inventory opens, and the workbench
+/// screen when a workbench is used, and frees the mouse pointer for it; the
+/// screen goes when it closes, and the pointer is held again for play.
 pub struct InventoryScreenPlugin;
 
 impl Plugin for InventoryScreenPlugin {
@@ -81,19 +89,54 @@ impl Plugin for InventoryScreenPlugin {
             )
             .add_systems(OnExit(InGameOverlay::Inventory), hold_cursor_in_play)
             .add_systems(
+                OnEnter(InGameOverlay::Workbench),
+                (spawn_workbench_screen, release_cursor),
+            )
+            .add_systems(OnExit(InGameOverlay::Workbench), hold_cursor_in_play)
+            .add_systems(
                 Update,
                 (click_slots, follow_pointer, show_held_stack)
                     .chain()
-                    .run_if(in_state(InGameOverlay::Inventory)),
+                    .run_if(slots_shown),
             );
     }
 }
 
-fn spawn_inventory_screen(mut commands: Commands) {
+/// True while the inventory screen or the workbench screen is open.
+fn slots_shown(overlay: Option<Res<State<InGameOverlay>>>) -> bool {
+    overlay.is_some_and(|overlay| {
+        matches!(
+            overlay.get(),
+            InGameOverlay::Inventory | InGameOverlay::Workbench
+        )
+    })
+}
+
+fn spawn_inventory_screen(commands: Commands) {
+    spawn_screen(
+        commands,
+        InGameOverlay::Inventory,
+        INVENTORY_TITLE,
+        (CRAFTING_SIZE, CRAFTING_SIZE),
+    );
+}
+
+fn spawn_workbench_screen(commands: Commands) {
+    spawn_screen(
+        commands,
+        InGameOverlay::Workbench,
+        WORKBENCH_TITLE,
+        (GRID_WIDTH, GRID_HEIGHT),
+    );
+}
+
+/// Spawns the screen of `overlay`: its title and a crafting grid `grid`
+/// slots wide and high above the inventory's grid and hotbar.
+fn spawn_screen(mut commands: Commands, overlay: InGameOverlay, title: &str, grid: (usize, usize)) {
     commands
         .spawn((
             InventoryScreen,
-            DespawnOnExit(InGameOverlay::Inventory),
+            DespawnOnExit(overlay),
             GlobalZIndex(5),
             Node {
                 position_type: PositionType::Absolute,
@@ -133,8 +176,10 @@ fn spawn_inventory_screen(mut commands: Commands) {
                             ..default()
                         })
                         .with_children(|header| {
-                            header.spawn((Text::new(INVENTORY_TITLE), interface_text(2.0)));
-                            header.spawn(crafting_area()).with_children(spawn_crafting);
+                            header.spawn((Text::new(title), interface_text(2.0)));
+                            header
+                                .spawn(crafting_area())
+                                .with_children(|area| spawn_crafting(area, grid));
                         });
                     for row in 0..GRID_ROWS {
                         panel.spawn(hotbar_row()).with_children(|cells| {
@@ -210,19 +255,20 @@ fn crafting_area() -> impl Bundle {
     }
 }
 
-/// Spawns the crafting grid, row by row, and its output slot to the right.
-fn spawn_crafting(area: &mut ChildSpawnerCommands) {
+/// Spawns the crafting grid, `width` slots wide and `height` high, row by
+/// row, and its output slot to the right.
+fn spawn_crafting(area: &mut ChildSpawnerCommands, (width, height): (usize, usize)) {
     area.spawn(Node {
         flex_direction: FlexDirection::Column,
         row_gap: px(SLOT_GAP),
         ..default()
     })
     .with_children(|grid| {
-        for row in 0..CRAFTING_SIZE {
+        for row in 0..height {
             grid.spawn(hotbar_row()).with_children(|cells| {
-                for column in 0..CRAFTING_SIZE {
+                for column in 0..width {
                     cells.spawn((
-                        slot_view(Slot::Craft(row * CRAFTING_SIZE + column)),
+                        slot_view(Slot::Craft(row * width + column)),
                         RelativeCursorPosition::default(),
                     ));
                 }
@@ -410,6 +456,49 @@ mod tests {
     }
 
     #[test]
+    fn the_workbench_screen_shows_the_3_by_3_crafting_grid_and_its_output_slot() {
+        // game-mechanics/RECIPES.md, Recipes: grids: the workbench grid is 3
+        // by 3 slots.
+        let mut app = app_in_the_world();
+        set_overlay(&mut app, InGameOverlay::Workbench);
+        let slots = shown_slots(&mut app);
+        let mut crafting: Vec<Slot> = slots
+            .into_iter()
+            .filter(|s| matches!(s, Slot::Craft(_) | Slot::Output))
+            .collect();
+        crafting.sort_by_key(|slot| match slot {
+            Slot::Craft(i) => *i,
+            _ => usize::MAX,
+        });
+        let expected: Vec<Slot> = (0..9).map(Slot::Craft).chain([Slot::Output]).collect();
+        assert_eq!(crafting, expected);
+    }
+
+    #[test]
+    fn the_workbench_screen_shows_the_grid_and_the_hotbar() {
+        // No spec states this: the player fills the workbench grid from
+        // their own slots, so the screen shows them as the inventory screen
+        // does.
+        let mut app = app_in_the_world();
+        set_overlay(&mut app, InGameOverlay::Workbench);
+        let slots = shown_slots(&mut app);
+        let grid = slots.iter().filter(|s| matches!(s, Slot::Grid(_))).count();
+        let hotbar = slots
+            .iter()
+            .filter(|s| matches!(s, Slot::Hotbar(_)))
+            .count();
+        assert_eq!((grid, hotbar), (27, 9), "no spec states this; see above");
+    }
+
+    #[test]
+    fn closing_the_workbench_takes_the_screen_away() {
+        let mut app = app_in_the_world();
+        set_overlay(&mut app, InGameOverlay::Workbench);
+        set_overlay(&mut app, InGameOverlay::None);
+        assert!(shown_slots(&mut app).is_empty());
+    }
+
+    #[test]
     fn the_grid_is_3_rows_of_9_above_the_hotbar_row() {
         // specification/ITEMS.md, The inventory screen. The rows of the
         // panel from top to bottom: three of the grid, then the hotbar.
@@ -532,6 +621,22 @@ mod tests {
     }
 
     #[test]
+    fn a_left_click_on_the_workbench_screen_puts_the_stack_into_a_slot() {
+        // specification/ITEMS.md: the left button puts the whole stack on the
+        // pointer into a slot, on every screen with slots.
+        let mut app = app_in_the_world();
+        app.insert_resource(Inventory::default())
+            .insert_resource(HeldStack(Some(ItemStack::new(DIRT, 7))));
+        set_overlay(&mut app, InGameOverlay::Workbench);
+        point_at(&mut app, Some(Slot::Hotbar(0)), true);
+        click(&mut app, MouseButton::Left);
+        assert_eq!(
+            app.world().resource::<Inventory>().get(Slot::Hotbar(0)),
+            Some(&ItemStack::new(DIRT, 7))
+        );
+    }
+
+    #[test]
     fn a_right_click_on_a_slot_of_the_grid_puts_one_item_there() {
         let mut app = screen_open(Inventory::default(), Some(ItemStack::new(DIRT, 7)));
         point_at(&mut app, Some(Slot::Grid(13)), true);
@@ -601,6 +706,25 @@ mod tests {
         with_held_pointer(&mut app);
         set_overlay(&mut app, InGameOverlay::Inventory);
         assert!(pointer_free(&mut app));
+    }
+
+    #[test]
+    fn the_pointer_is_free_while_the_workbench_is_open() {
+        // specification/ITEMS.md: the player moves items with the pointer,
+        // and holds items on it on every screen with slots.
+        let mut app = app_in_the_world();
+        with_held_pointer(&mut app);
+        set_overlay(&mut app, InGameOverlay::Workbench);
+        assert!(pointer_free(&mut app));
+    }
+
+    #[test]
+    fn closing_the_workbench_holds_the_pointer_for_play_again() {
+        let mut app = app_in_the_world();
+        with_held_pointer(&mut app);
+        set_overlay(&mut app, InGameOverlay::Workbench);
+        set_overlay(&mut app, InGameOverlay::None);
+        assert!(!pointer_free(&mut app));
     }
 
     #[test]
