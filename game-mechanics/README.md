@@ -27,7 +27,7 @@ Values carry a status word. The full legend, and the separate legend of the reci
 | [FURNACE.md](FURNACE.md) | What does the furnace smelt, how long does it take, and how long does each fuel burn? |
 | [BREAKING-TIMES.md](BREAKING-TIMES.md) | How hard is each block, how long does it take to break, and how does a break show its progress? |
 | [ART-STYLE.md](ART-STYLE.md) | How large are textures, and how are models built? |
-| [LIGHT.md](LIGHT.md) | Which blocks give light, and how much, and how does sky light follow the time of day? |
+| [LIGHT.md](LIGHT.md) | Which blocks give light, and how much, how bright is each block face drawn, and how does sky light follow the time of day? |
 | [FIRE.md](FIRE.md) | How does fire start, spread, burn, go out and hurt? |
 | [FLUIDS.md](FLUIDS.md) | How do water and lava spread, what does lava do to the player, and where is lava found? |
 | [FALLING-BLOCKS.md](FALLING-BLOCKS.md) | The fall speed of sand and gravel, and the damage of a falling block that lands on the player. |
@@ -109,6 +109,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Drowning | [PLAYER.md](PLAYER.md) | Damage once air runs out. |
 | Egg, boiled egg | [FURNACE.md](FURNACE.md), [FOOD.md](FOOD.md), [CREATURES.md](CREATURES.md) | Boiling an egg; hunger points (open); laying rate (open). |
 | Exhaustion, saturation | [PLAYER.md](PLAYER.md) | Cost of healing in exhaustion and saturation. |
+| Face shading (heading), corner shading | [LIGHT.md](LIGHT.md) | Brightness of each face direction (top 1.0, north and south 0.8, east and west 0.6, bottom 0.5); corner brightness by the blocks around a corner; corner shading starts on. |
 | Fall damage | [PLAYER.md](PLAYER.md), [FLUIDS.md](FLUIDS.md) | Safe fall height and damage per block; lava reduces fall distance. |
 | Fence, fence gate | [BLOCKS.md](BLOCKS.md), [RECIPES.md](RECIPES.md) | Ids, states, collision; recipes. |
 | Fire (heading) | [FIRE.md](FIRE.md) | Spread, age, going out, water and rain, flammability, items destroyed by fire. |

@@ -21,6 +21,11 @@ use crate::blocks::breaking::{LAVA_ID, WATER_ID, face_texture};
 use crate::blocks::def::Face;
 use crate::blocks::kinds::leaves;
 use crate::fire::FIRE_ID;
+use crate::settings::Settings;
+
+use super::shading::{
+    OPEN_CORNER, Shading, corner_brightness, corner_level, face_brightness, quad_order,
+};
 
 /// What drawing needs of a flat world: which blocks are solid, the square
 /// and the height that hold them, and the kind of each block. The render
@@ -193,23 +198,36 @@ impl Default for ChunkDrawBudget {
 /// behind the main menu.
 pub struct FlatWorldPlugin<W> {
     state: AppState,
+    shaded: bool,
     world: PhantomData<fn() -> W>,
 }
 
 impl<W> FlatWorldPlugin<W> {
-    /// Draws `W` while the game is in `state`.
+    /// Draws `W` while the game is in `state`, without shading its faces.
     pub fn shown_in(state: AppState) -> Self {
         Self {
             state,
+            shaded: false,
             world: PhantomData,
+        }
+    }
+
+    /// Shades the faces of `W` as in play (`specification/WORLD.md`,
+    /// Shading of blocks): by their direction, and their corners as the
+    /// player's corner shading setting says.
+    pub fn shaded(self) -> Self {
+        Self {
+            shaded: true,
+            ..self
         }
     }
 }
 
-/// The player's world, drawn during play.
+/// The player's world, drawn and shaded during play. The example world
+/// behind the main menu is not shaded, so its view stays as it was.
 impl<W> Default for FlatWorldPlugin<W> {
     fn default() -> Self {
-        Self::shown_in(AppState::InGame)
+        Self::shown_in(AppState::InGame).shaded()
     }
 }
 
@@ -219,20 +237,29 @@ impl<W: DrawnWorld> Plugin for FlatWorldPlugin<W> {
             .init_resource::<ChunkDrawBudget>()
             .insert_resource(DrawnIn::<W> {
                 state: self.state,
+                shaded: self.shaded,
                 world: PhantomData,
             })
             .insert_resource(DrawnChunks::<W> {
                 chunks: HashMap::new(),
                 waiting: false,
+                shading: Shading::NONE,
                 world: PhantomData,
             })
-            .add_systems(OnEnter(self.state), draw_world_anew::<W>)
+            .add_systems(
+                OnEnter(self.state),
+                (follow_shading::<W>, draw_world_anew::<W>).chain(),
+            )
             .add_systems(
                 PostUpdate,
-                draw_flat_world::<W>
-                    .run_if(in_state(self.state))
-                    .run_if(resource_exists::<W>)
-                    .run_if(world_changed::<W>.or_else(chunks_wait::<W>)),
+                (
+                    follow_shading::<W>.run_if(shading_setting_changed),
+                    draw_flat_world::<W>
+                        .run_if(resource_exists::<W>)
+                        .run_if(world_changed::<W>.or_else(chunks_wait::<W>)),
+                )
+                    .chain()
+                    .run_if(in_state(self.state)),
             );
     }
 }
@@ -241,6 +268,8 @@ impl<W: DrawnWorld> Plugin for FlatWorldPlugin<W> {
 #[derive(Resource)]
 struct DrawnIn<W: Resource> {
     state: AppState,
+    /// Whether the faces are shaded as in play.
+    shaded: bool,
     world: PhantomData<fn() -> W>,
 }
 
@@ -248,23 +277,25 @@ struct DrawnIn<W: Resource> {
 #[derive(Component)]
 struct WorldMesh<W: Resource>(PhantomData<fn() -> W>);
 
-/// The chunks of the world `W` that are drawn, and whether chunks wait to
-/// be drawn in a later frame.
+/// The chunks of the world `W` that are drawn, whether chunks wait to be
+/// drawn in a later frame, and the shading chunks are drawn with now.
 #[derive(Resource)]
 struct DrawnChunks<W: Resource> {
     chunks: HashMap<IVec2, Drawn>,
     waiting: bool,
+    shading: Shading,
     world: PhantomData<fn() -> W>,
 }
 
-/// A drawn chunk: the stamps it was drawn at, its meshes, and the faces
-/// they were made from, kept so that a small change draws again only the
-/// faces around it (issue #499).
+/// A drawn chunk: the stamps it was drawn at, its meshes, the faces they
+/// were made from, kept so that a small change draws again only the faces
+/// around it (issue #499), and the shading they were drawn with.
 struct Drawn {
     stamp: u64,
     block_stamp: u64,
     meshes: Vec<Entity>,
     faces: BTreeMap<Look, Faces>,
+    shading: Shading,
 }
 
 /// The tint of still water, which has no texture of its own yet.
@@ -425,6 +456,31 @@ fn draw_world_anew<W: DrawnWorld>(mut drawer: Drawer<W>, shown: Option<Res<W>>) 
     }
 }
 
+/// Whether the player's settings changed, so that the shading may have.
+fn shading_setting_changed(settings: Option<Res<Settings>>) -> bool {
+    settings.is_some_and(|settings| settings.is_changed())
+}
+
+/// Takes the shading the world `W` is drawn with from where it is drawn and
+/// from the player's settings. When it changed, every chunk is drawn again
+/// with it, within the budget, each in place of its old meshes, so the
+/// world never shows a hole while it is drawn again.
+fn follow_shading<W: DrawnWorld>(
+    drawn_in: Res<DrawnIn<W>>,
+    settings: Option<Res<Settings>>,
+    mut drawn: ResMut<DrawnChunks<W>>,
+) {
+    let shading = if drawn_in.shaded {
+        Shading::in_play(settings.is_none_or(|settings| settings.corner_shading))
+    } else {
+        Shading::NONE
+    };
+    if drawn.shading != shading {
+        drawn.shading = shading;
+        drawn.waiting = !drawn.chunks.is_empty();
+    }
+}
+
 /// Whether chunks of the world `W` wait to be drawn in a later frame.
 fn chunks_wait<W: DrawnWorld>(drawn: Res<DrawnChunks<W>>) -> bool {
     drawn.waiting
@@ -484,6 +540,7 @@ fn draw_chunks<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, budget: Option<
                 changed.push(chunk);
             }
             Some(drawn) if drawn.stamp != shown.chunk_stamp(chunk) => beside.push(chunk),
+            Some(drawn) if drawn.shading != drawer.drawn.shading => beside.push(chunk),
             Some(_) => {}
         }
     }
@@ -512,13 +569,15 @@ fn draw_chunks<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, budget: Option<
 
 /// Draws one chunk of `shown` again, in place of its old meshes.
 fn draw_chunk<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, chunk: IVec2) {
-    let old = drawer.drawn.chunks.remove(&chunk).map(|old| {
+    let shading = drawer.drawn.shading;
+    let old = drawer.drawn.chunks.remove(&chunk).and_then(|old| {
         for mesh in old.meshes {
             drawer.commands.entity(mesh).try_despawn();
         }
-        (old.stamp, old.faces)
+        // Faces of another shading are of no use: the chunk is drawn anew.
+        (old.shading == shading).then_some((old.stamp, old.faces))
     });
-    let faces = redrawn_faces(shown, chunk, old);
+    let faces = redrawn_faces(shown, chunk, old, shading);
     let mut meshes = Vec::new();
     for (look, kind) in &faces {
         let material = drawer
@@ -550,6 +609,7 @@ fn draw_chunk<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, chunk: IVec2) {
             block_stamp: shown.chunk_block_stamp(chunk),
             meshes,
             faces,
+            shading,
         },
     );
 }
@@ -563,15 +623,16 @@ fn redrawn_faces<W: DrawnWorld>(
     shown: &W,
     chunk: IVec2,
     old: Option<(u64, BTreeMap<Look, Faces>)>,
+    shading: Shading,
 ) -> BTreeMap<Look, Faces> {
     let Some((stamp, mut faces)) = old else {
-        return chunk_faces(shown, chunk);
+        return shaded_chunk_faces(shown, chunk, shading);
     };
     let Some(places) = shown.changed_since(chunk, stamp) else {
-        return chunk_faces(shown, chunk);
+        return shaded_chunk_faces(shown, chunk, shading);
     };
     let Some(low) = chunk.checked_mul(IVec2::splat(CHUNK_SIDE)) else {
-        return chunk_faces(shown, chunk);
+        return shaded_chunk_faces(shown, chunk, shading);
     };
     // The blocks a drawing of the whole chunk would draw.
     let highest = shown.chunk_highest(chunk);
@@ -611,7 +672,7 @@ fn redrawn_faces<W: DrawnWorld>(
             place.saturating_add(IVec3::splat(2)),
         );
         for pos in blocks {
-            add_block_faces(&mut faces, &snapshot, pos);
+            add_block_faces(&mut faces, &snapshot, pos, shading);
         }
     }
     faces.retain(|_, kind| !kind.positions.is_empty());
@@ -703,6 +764,9 @@ pub(super) struct Faces {
     pub(super) positions: Vec<[f32; 3]>,
     pub(super) normals: Vec<[f32; 3]>,
     pub(super) uvs: Vec<[f32; 2]>,
+    /// The brightness of each corner as a colour, where the faces are
+    /// shaded ([`Shading`]); empty where they are not.
+    pub(super) colors: Vec<[f32; 4]>,
     pub(super) indices: Vec<u32>,
     /// The block each face belongs to, one per face, where the faces of
     /// the drawn world note it, so that the faces of a few blocks can be
@@ -723,6 +787,21 @@ impl Faces {
                 self.positions[to] = self.positions[from];
                 self.normals[to] = self.normals[from];
                 self.uvs[to] = self.uvs[from];
+                if let Some(colour) = self.colors.get(from).copied() {
+                    self.colors[to] = colour;
+                }
+            }
+            // The two triangles keep the cut of their face (`quad_order`).
+            let (Ok(old_first), Ok(new_first)) = (u32::try_from(quad * 4), u32::try_from(kept * 4))
+            else {
+                break;
+            };
+            for (to, from) in (kept * 6..kept * 6 + 6).zip(quad * 6..quad * 6 + 6) {
+                let corner = self
+                    .indices
+                    .get(from)
+                    .map_or(0, |i| i.saturating_sub(old_first));
+                self.indices[to] = new_first + corner;
             }
             kept += 1;
         }
@@ -730,13 +809,8 @@ impl Faces {
         self.positions.truncate(kept * 4);
         self.normals.truncate(kept * 4);
         self.uvs.truncate(kept * 4);
-        self.indices.clear();
-        for first in (0..self.positions.len()).step_by(4) {
-            let Ok(first) = u32::try_from(first) else {
-                break;
-            };
-            self.indices.extend([0, 1, 2, 0, 2, 3].map(|i| first + i));
-        }
+        self.colors.truncate(kept * 4);
+        self.indices.truncate(kept * 6);
     }
 
     pub(super) fn mesh(self) -> Result<Mesh, impl std::fmt::Display> {
@@ -747,6 +821,13 @@ impl Faces {
         .try_with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.positions)
         .and_then(|mesh| mesh.try_with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals))
         .and_then(|mesh| mesh.try_with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, self.uvs))
+        .and_then(|mesh| {
+            if self.colors.is_empty() {
+                Ok(mesh)
+            } else {
+                mesh.try_with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colors)
+            }
+        })
         .and_then(|mesh| mesh.try_with_inserted_indices(Indices::U32(self.indices)))
     }
 }
@@ -836,12 +917,28 @@ pub(super) fn hidden(shown: &impl DrawnWorld, pos: IVec3, beside: IVec3) -> bool
 /// borders air, the edge of the square or a block it can be seen through.
 pub(super) fn block_faces(shown: &impl DrawnWorld) -> BTreeMap<Look, Faces> {
     let width = shown.width();
-    faces_in(shown, 0..width, 0..width, shown.highest_level())
+    faces_in(
+        shown,
+        0..width,
+        0..width,
+        shown.highest_level(),
+        Shading::NONE,
+    )
 }
 
 /// The faces of the blocks of one chunk, by look, as [`block_faces`] gives
-/// them.
+/// them, unshaded.
+#[cfg(test)]
 pub(super) fn chunk_faces(shown: &impl DrawnWorld, chunk: IVec2) -> BTreeMap<Look, Faces> {
+    shaded_chunk_faces(shown, chunk, Shading::NONE)
+}
+
+/// The faces of the blocks of one chunk, by look, shaded as `shading` says.
+fn shaded_chunk_faces(
+    shown: &impl DrawnWorld,
+    chunk: IVec2,
+    shading: Shading,
+) -> BTreeMap<Look, Faces> {
     let Some(corner) = chunk
         .x
         .checked_mul(CHUNK_SIDE)
@@ -851,7 +948,7 @@ pub(super) fn chunk_faces(shown: &impl DrawnWorld, chunk: IVec2) -> BTreeMap<Loo
     };
     let xs = corner.0..corner.0.saturating_add(CHUNK_SIDE);
     let zs = corner.1..corner.1.saturating_add(CHUNK_SIDE);
-    faces_in(shown, xs, zs, shown.chunk_highest(chunk))
+    faces_in(shown, xs, zs, shown.chunk_highest(chunk), shading)
 }
 
 /// What drawing needs of one block: whether it is drawn, its id, whether it
@@ -1023,6 +1120,7 @@ fn faces_in(
     xs: std::ops::Range<i32>,
     zs: std::ops::Range<i32>,
     highest: i32,
+    shading: Shading,
 ) -> BTreeMap<Look, Faces> {
     let mut kinds: BTreeMap<Look, Faces> = BTreeMap::new();
     if xs.is_empty() || zs.is_empty() || highest < 0 {
@@ -1046,12 +1144,55 @@ fn faces_in(
                 // Most blocks of a chunk lie deep in the ground, where every
                 // face is hidden: they are passed over at once.
                 if !shown.enclosed(pos) {
-                    add_block_faces(&mut kinds, shown, pos);
+                    add_block_faces(&mut kinds, shown, pos, shading);
                 }
             }
         }
     }
     kinds
+}
+
+/// Whether the faces of blocks of `id` keep their own look and are never
+/// shaded: water, lava and fire.
+fn keeps_its_look(id: &str) -> bool {
+    id == WATER_ID || id == LAVA_ID || id == FIRE_ID
+}
+
+/// Whether the block at `pos` darkens the face corners next to it: every
+/// drawn block but water, lava and fire.
+fn darkens_corners(shown: &Snapshot<impl DrawnWorld>, pos: IVec3) -> bool {
+    let cell = shown.cell(pos);
+    cell.solid && !cell.id.is_some_and(keeps_its_look)
+}
+
+/// How bright the corner `corner` (as in [`CUBE_FACES`]) of the face of the
+/// block at `pos` whose outward direction is `normal` is, as
+/// [`corner_level`] tells from the three blocks around it in front of the
+/// face.
+fn corner_level_at(
+    shown: &Snapshot<impl DrawnWorld>,
+    pos: IVec3,
+    normal: IVec3,
+    corner: [f32; 3],
+) -> u8 {
+    let front = pos.saturating_add(normal);
+    // Towards the corner along each of the two directions across the face.
+    let towards = |axis: usize| {
+        let mut step = IVec3::ZERO;
+        step[axis] = if corner[axis] > 0.5 { 1 } else { -1 };
+        step
+    };
+    // The two axes across the face: the ones the normal does not run along.
+    let (a, b) = match (normal.x, normal.y) {
+        (0, 0) => (towards(0), towards(1)),
+        (0, _) => (towards(0), towards(2)),
+        _ => (towards(1), towards(2)),
+    };
+    corner_level(
+        darkens_corners(shown, front.saturating_add(a)),
+        darkens_corners(shown, front.saturating_add(b)),
+        darkens_corners(shown, front.saturating_add(a).saturating_add(b)),
+    )
 }
 
 /// Adds the faces of the block at `pos` to `kinds`, by look: a face only
@@ -1060,6 +1201,7 @@ fn add_block_faces<W: DrawnWorld>(
     kinds: &mut BTreeMap<Look, Faces>,
     shown: &Snapshot<W>,
     pos: IVec3,
+    shading: Shading,
 ) {
     let cell = shown.cell(pos);
     if !cell.solid {
@@ -1070,6 +1212,10 @@ fn add_block_faces<W: DrawnWorld>(
     };
     let level = cell.level;
     let water = id == WATER_ID;
+    // Water, lava and fire keep their own look (`specification/WORLD.md`,
+    // Shading of blocks).
+    let shaded = shading.faces && !keeps_its_look(id);
+    let shading = if shaded { shading } else { Shading::NONE };
     let falling = water && level == Some(FALLING_WATER_LEVEL);
     let flowing = !falling && level.is_some_and(|level| level > 0);
     // The top corners of water, lowered to the height of the
@@ -1085,6 +1231,14 @@ fn add_block_faces<W: DrawnWorld>(
             continue;
         }
         let (texture, along) = shown.face_look(pos, id, normal);
+        // How bright each corner of the face is, where it is shaded.
+        let levels = corners.map(|corner| {
+            if shading.corners {
+                corner_level_at(shown, pos, normal, corner)
+            } else {
+                OPEN_CORNER
+            }
+        });
         let faces = kinds
             .entry(Look {
                 id: id.to_owned(),
@@ -1112,7 +1266,14 @@ fn add_block_faces<W: DrawnWorld>(
             faces.normals.push(normal.as_vec3().to_array());
         }
         faces.uvs.extend(face_uvs(corners, along));
-        faces.indices.extend([0, 1, 2, 0, 2, 3].map(|i| first + i));
+        if shaded {
+            let face = face_brightness(normal);
+            faces.colors.extend(levels.map(|level| {
+                let brightness = face * corner_brightness(level);
+                [brightness, brightness, brightness, 1.0]
+            }));
+        }
+        faces.indices.extend(quad_order(levels).map(|i| first + i));
         faces.blocks.push(pos);
     }
 }
@@ -1739,6 +1900,11 @@ mod tests {
     /// An app that draws the [`Floor`] on the main menu, after its first
     /// draw.
     fn floor_app() -> App {
+        floor_app_drawn(FlatWorldPlugin::<Floor>::shown_in(AppState::MainMenu))
+    }
+
+    /// An app that draws the [`Floor`] with `plugin`, after its first draw.
+    fn floor_app_drawn(plugin: FlatWorldPlugin<Floor>) -> App {
         let mut app = App::new();
         app.add_plugins((
             MinimalPlugins,
@@ -1751,7 +1917,7 @@ mod tests {
         .init_resource::<AssetLookup>()
         .init_state::<AppState>()
         .init_resource::<Floor>()
-        .add_plugins(FlatWorldPlugin::<Floor>::shown_in(AppState::MainMenu));
+        .add_plugins(plugin);
         app.update();
         app.update();
         app
@@ -2044,16 +2210,25 @@ mod tests {
             .map(|(look, faces)| {
                 let mut quads: Vec<Vec<u32>> = (0..faces.positions.len() / 4)
                     .map(|quad| {
-                        (quad * 4..quad * 4 + 4)
+                        let mut quad_bits: Vec<u32> = (quad * 4..quad * 4 + 4)
                             .flat_map(|i| {
                                 faces.positions[i]
                                     .iter()
                                     .chain(&faces.normals[i])
                                     .chain(&faces.uvs[i])
+                                    .chain(faces.colors.get(i).into_iter().flatten())
                                     .map(|f| f.to_bits())
                                     .collect::<Vec<_>>()
                             })
-                            .collect()
+                            .collect();
+                        // The cut of the face into its two triangles.
+                        let first = quad as u32 * 4;
+                        quad_bits.extend(
+                            faces.indices[quad * 6..quad * 6 + 6]
+                                .iter()
+                                .map(|i| i.wrapping_sub(first)),
+                        );
+                        quad_bits
                     })
                     .collect();
                 quads.sort();
@@ -2107,7 +2282,24 @@ mod tests {
     fn a_chunk_drawn_again_in_part_looks_as_if_drawn_anew() {
         // Issue #499: drawing only the faces around a change gives the same
         // faces as drawing the whole chunk again.
-        let mut app = floor_app();
+        drawn_again_in_part_looks_as_if_drawn_anew(floor_app(), Shading::NONE);
+    }
+
+    #[test]
+    fn a_shaded_chunk_drawn_again_in_part_looks_as_if_drawn_anew() {
+        // Issue #566: the shaded corners around a change follow it at once,
+        // as a drawing of the whole chunk shows them.
+        let mut app =
+            floor_app_drawn(FlatWorldPlugin::<Floor>::shown_in(AppState::MainMenu).shaded());
+        app.insert_resource(Settings::default());
+        app.update();
+        drawn_again_in_part_looks_as_if_drawn_anew(app, Shading::in_play(true));
+    }
+
+    /// Takes blocks out of the floor of `app`, drawn with `shading`, step by
+    /// step, and checks after each step that every chunk shows the faces a
+    /// drawing of the whole chunk would show.
+    fn drawn_again_in_part_looks_as_if_drawn_anew(mut app: App, shading: Shading) {
         let last = CHUNK_SIDE - 1;
         let steps: [&[IVec3]; 5] = [
             &[IVec3::new(5, 2, 6)],
@@ -2134,7 +2326,7 @@ mod tests {
                 let kept = &drawn.chunks[&chunk].faces;
                 assert_eq!(
                     face_set(kept),
-                    face_set(&chunk_faces(floor, chunk)),
+                    face_set(&shaded_chunk_faces(floor, chunk, shading)),
                     "chunk {chunk} after {changes:?}"
                 );
             }
@@ -2196,7 +2388,7 @@ mod tests {
                 let faces = if at == stamp {
                     faces
                 } else {
-                    redrawn_faces(&world, chunk, Some((at, faces)))
+                    redrawn_faces(&world, chunk, Some((at, faces)), Shading::NONE)
                 };
                 drawn.insert(chunk, (stamp, faces));
             }
@@ -2296,7 +2488,7 @@ mod tests {
         for x in corner.x..corner.x + CHUNK_SIDE {
             for z in corner.y..corner.y + CHUNK_SIDE {
                 for y in 0..=highest {
-                    add_block_faces(&mut slow, &snapshot, IVec3::new(x, y, z));
+                    add_block_faces(&mut slow, &snapshot, IVec3::new(x, y, z), Shading::NONE);
                 }
             }
         }
@@ -2317,5 +2509,242 @@ mod tests {
             assert_eq!(fast.indices, faces.indices, "{look:?}");
             assert_eq!(fast.blocks, faces.blocks, "{look:?}");
         }
+    }
+
+    /// A drawn world for shading: a floor of stone at level 0 from 0 to 4
+    /// in x and z, one stone block on it at (2, 1, 2), one stone block
+    /// floating alone at (8, 3, 8), and water on the floor at (0, 1, 0).
+    #[derive(Resource)]
+    struct Yard;
+
+    impl DrawnWorld for Yard {
+        fn is_solid(&self, pos: IVec3) -> bool {
+            self.block_id(pos).is_some()
+        }
+
+        fn width(&self) -> i32 {
+            CHUNK_SIDE
+        }
+
+        fn highest_level(&self) -> i32 {
+            3
+        }
+
+        fn block_id(&self, pos: IVec3) -> Option<&str> {
+            match (pos.x, pos.y, pos.z) {
+                (0..=4, 0, 0..=4) | (2, 1, 2) | (8, 3, 8) => Some("wanderlands:stone"),
+                (0, 1, 0) => Some(WATER_ID),
+                _ => None,
+            }
+        }
+
+        fn see_through(&self, pos: IVec3) -> bool {
+            self.block_id(pos) == Some(WATER_ID)
+        }
+    }
+
+    /// The face of the stone block at `block` whose outward direction is
+    /// `normal`, drawn with `shading`: its corners and their colours.
+    fn yard_face(block: IVec3, normal: IVec3, shading: Shading) -> Option<Vec<(Vec3, [f32; 4])>> {
+        let kinds = shaded_chunk_faces(&Yard, IVec2::ZERO, shading);
+        kinds
+            .iter()
+            .filter(|(look, _)| look.id == "wanderlands:stone")
+            .find_map(|(_, faces)| {
+                (0..faces.blocks.len()).find_map(|quad| {
+                    let facing = Vec3::from_array(faces.normals[quad * 4]).round().as_ivec3();
+                    (faces.blocks[quad] == block && facing == normal).then(|| {
+                        (quad * 4..quad * 4 + 4)
+                            .map(|i| {
+                                let colour = faces.colors.get(i).copied().unwrap_or([1.0; 4]);
+                                (Vec3::from_array(faces.positions[i]), colour)
+                            })
+                            .collect()
+                    })
+                })
+            })
+    }
+
+    const ALL_DIRECTIONS: [IVec3; 6] = [
+        IVec3::Y,
+        IVec3::NEG_Y,
+        IVec3::X,
+        IVec3::NEG_X,
+        IVec3::Z,
+        IVec3::NEG_Z,
+    ];
+
+    #[test]
+    fn in_play_each_face_has_the_brightness_of_its_direction() {
+        // Issue #566: the faces of a block in the open show the brightness
+        // of the direction they face (game-mechanics/LIGHT.md, Face
+        // shading), the same at every corner.
+        let alone = IVec3::new(8, 3, 8);
+        for corners in [false, true] {
+            for normal in ALL_DIRECTIONS {
+                let face = yard_face(alone, normal, Shading::in_play(corners));
+                let face = face.unwrap_or_default();
+                assert_eq!(face.len(), 4, "the {normal} face is drawn");
+                for (_, colour) in face {
+                    let wanted = face_brightness(normal);
+                    assert_eq!(colour, [wanted, wanted, wanted, 1.0], "{normal}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_face_beside_a_block_is_darker_at_the_corners_towards_it() {
+        // Issue #566: the top of the floor beside the block on it is darker
+        // at the corners next to that block, and only there.
+        let floor = IVec3::new(3, 0, 2);
+        let face = yard_face(floor, IVec3::Y, Shading::in_play(true)).unwrap_or_default();
+        assert_eq!(face.len(), 4);
+        for (corner, colour) in face {
+            let towards_the_block = corner.x == 3.0;
+            if towards_the_block {
+                assert!(colour[0] < face_brightness(IVec3::Y), "{corner} darker");
+            } else {
+                assert_eq!(colour[0], face_brightness(IVec3::Y), "{corner} open");
+            }
+        }
+    }
+
+    #[test]
+    fn without_corner_shading_a_face_beside_a_block_has_one_brightness() {
+        // Issue #566: with the setting off, faces show only their
+        // direction's brightness.
+        let floor = IVec3::new(3, 0, 2);
+        let face = yard_face(floor, IVec3::Y, Shading::in_play(false)).unwrap_or_default();
+        assert_eq!(face.len(), 4);
+        for (corner, colour) in face {
+            assert_eq!(colour[0], face_brightness(IVec3::Y), "{corner}");
+        }
+    }
+
+    #[test]
+    fn a_face_cut_beside_a_dark_corner_keeps_the_dark_in_that_corner() {
+        // Issue #566: a face with one dark corner is cut so the dark does
+        // not reach across the face. The floor at (3, 0, 3) touches the
+        // block at (2, 1, 2) only at its corner (3, 1, 3).
+        let kinds = shaded_chunk_faces(&Yard, IVec2::ZERO, Shading::in_play(true));
+        let stone = kinds
+            .iter()
+            .find(|(look, _)| look.id == "wanderlands:stone")
+            .map(|(_, faces)| faces);
+        assert!(stone.is_some(), "the stone is drawn");
+        let Some(faces) = stone else {
+            return;
+        };
+        let quad = (0..faces.blocks.len()).find(|&quad| {
+            faces.blocks[quad] == IVec3::new(3, 0, 3) && faces.normals[quad * 4] == [0., 1., 0.]
+        });
+        assert!(quad.is_some(), "the floor top is drawn");
+        let Some(quad) = quad else {
+            return;
+        };
+        let first = quad as u32 * 4;
+        let dark = (0..4u32)
+            .find(|c| faces.positions[(first + c) as usize] == [3., 1., 3.])
+            .map(|c| first + c);
+        let triangles = &faces.indices[quad * 6..quad * 6 + 6];
+        let in_both = dark
+            .is_some_and(|dark| triangles[..3].contains(&dark) && triangles[3..].contains(&dark));
+        assert!(dark.is_some() && !in_both, "{triangles:?}, dark {dark:?}");
+    }
+
+    #[test]
+    fn water_is_not_shaded() {
+        // Issue #566: water, lava and fire keep their look.
+        let kinds = shaded_chunk_faces(&Yard, IVec2::ZERO, Shading::in_play(true));
+        let water: Vec<&Faces> = kinds
+            .iter()
+            .filter(|(look, _)| look.id == WATER_ID)
+            .map(|(_, faces)| faces)
+            .collect();
+        assert!(!water.is_empty(), "the water is drawn");
+        assert!(water.iter().all(|faces| faces.colors.is_empty()));
+    }
+
+    /// Whether every world mesh of the floor app has corner colours.
+    fn floor_meshes_have_colours(app: &mut App) -> Vec<bool> {
+        let handles: Vec<Handle<Mesh>> = floor_meshes(app).into_iter().map(|(_, m)| m).collect();
+        let meshes = app.world().resource::<Assets<Mesh>>();
+        handles
+            .iter()
+            .filter_map(|handle| meshes.get(handle))
+            .map(|mesh| mesh.attribute(Mesh::ATTRIBUTE_COLOR).is_some())
+            .collect()
+    }
+
+    #[test]
+    fn the_world_of_play_is_shaded_and_a_world_shown_elsewhere_is_not() {
+        // Issue #566: faces are shaded in play; the example world behind
+        // the main menu keeps its view.
+        assert!(FlatWorldPlugin::<Floor>::default().shaded, "play");
+        assert!(!FlatWorldPlugin::<Floor>::shown_in(AppState::MainMenu).shaded);
+    }
+
+    #[test]
+    fn a_world_that_is_not_shaded_is_drawn_without_colours() {
+        // Issue #566: the view behind the main menu does not change.
+        let mut app = floor_app();
+        let colours = floor_meshes_have_colours(&mut app);
+        assert!(!colours.is_empty() && colours.iter().all(|has| !has));
+    }
+
+    /// The corner colours of all the floor app's meshes, each with the
+    /// place of its corner, in a fixed order, so that two drawings compare
+    /// equal whatever order they made their faces in.
+    fn floor_colours(app: &mut App) -> Vec<[u32; 7]> {
+        let handles: Vec<Handle<Mesh>> = floor_meshes(app).into_iter().map(|(_, m)| m).collect();
+        let meshes = app.world().resource::<Assets<Mesh>>();
+        let mut all = Vec::new();
+        for mesh in handles.iter().filter_map(|handle| meshes.get(handle)) {
+            let places = mesh
+                .attribute(Mesh::ATTRIBUTE_POSITION)
+                .and_then(|a| a.as_float3())
+                .unwrap_or_default();
+            let Some(bevy::mesh::VertexAttributeValues::Float32x4(colours)) =
+                mesh.attribute(Mesh::ATTRIBUTE_COLOR)
+            else {
+                continue;
+            };
+            for (place, colour) in places.iter().zip(colours) {
+                let [x, y, z] = place.map(f32::to_bits);
+                let [r, g, b, a] = colour.map(f32::to_bits);
+                all.push([x, y, z, r, g, b, a]);
+            }
+        }
+        all.sort_unstable();
+        all
+    }
+
+    #[test]
+    fn turning_corner_shading_over_draws_the_world_again_with_it() {
+        // Issue #566: the setting applies at once, without leaving the
+        // world. Taking a block out of the floor makes corners to shade.
+        let mut app =
+            floor_app_drawn(FlatWorldPlugin::<Floor>::shown_in(AppState::MainMenu).shaded());
+        app.insert_resource(Settings::default());
+        app.world_mut()
+            .resource_mut::<Floor>()
+            .remove(IVec3::new(5, 2, 6));
+        for _ in 0..4 {
+            app.update();
+        }
+        let on = floor_colours(&mut app);
+        app.world_mut().resource_mut::<Settings>().corner_shading = false;
+        for _ in 0..4 {
+            app.update();
+        }
+        let off = floor_colours(&mut app);
+        assert!(floor_meshes_have_colours(&mut app).iter().all(|has| *has));
+        assert_ne!(on, off, "the corners changed");
+        app.world_mut().resource_mut::<Settings>().corner_shading = true;
+        for _ in 0..4 {
+            app.update();
+        }
+        assert_eq!(floor_colours(&mut app), on, "and back");
     }
 }

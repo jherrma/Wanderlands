@@ -94,3 +94,13 @@ Day and night are part of the MVP.
 - Light in the open world follows the time of day: bright sunlight by day, dim moonlight by night (`BLOCKS.md`). The light of the moon is dim enough that hostile creatures appear in the open at night, where the light level falls low enough (`MOBS.md`).
 - Sleeping in a bed is possible only at night, and skips to the next day (`PLAYER.md`). By day, a bed gives no sleep.
 - How long a day lasts is data in `game-mechanics/README.md`.
+
+## Shading of blocks
+
+Origin: reference.
+
+- In play, each face of a block is drawn with a brightness that depends on the direction it faces: the top is the brightest, the bottom the darkest, and the four sides lie between. The faces towards north and south are brighter than the faces towards east and west, so the edges of hills, steps and walls stand out. The brightness of each direction is data in `game-mechanics/LIGHT.md` (Face shading).
+- With corner shading on, the corners of a face are darker where blocks crowd around them, softly, fading across the face, as in the corner of a room. A face corner with more blocks around it is darker. Placing or breaking a block updates the shading of the faces around it at once. The steps of darkness are data in `game-mechanics/LIGHT.md` (Face shading).
+- Corner shading is a setting (`MENUS.md`, Settings). With it off, each face shows only the brightness of its direction.
+- Water, lava and fire are not shaded: they keep their own look.
+- The example world behind the main menu is not shaded, so its view does not change with the settings (`MENUS.md`, The main menu).
