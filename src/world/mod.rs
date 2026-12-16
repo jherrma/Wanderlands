@@ -16,6 +16,7 @@ pub mod streaming;
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
+use crate::blocks::leaf_decay::LeafDecayPlugin;
 use crate::falling::FallingPlugin;
 use crate::fluids::FluidsPlugin;
 use crate::hud::block_highlight::BlockHighlightPlugin;
@@ -50,6 +51,7 @@ impl Plugin for WorldPlugin {
             BlockEditingPlugin::<MadeWorld>::default(),
             FallingPlugin::<MadeWorld>::default(),
             FluidsPlugin::<MadeWorld>::default(),
+            LeafDecayPlugin::<MadeWorld>::default(),
             DroppedItemsPlugin::<MadeWorld>::default(),
             DroppedLooksPlugin::<MadeWorld>::default(),
             ChunkStreamingPlugin,
@@ -70,15 +72,20 @@ mod tests {
 
     use super::*;
     use crate::blocks::breaking::{LAVA_ID, WATER_ID};
+    use crate::blocks::kinds::leaves;
+    use crate::blocks::kinds::wood::WoodKind;
     use crate::falling::{FallingBlocks, FallingWorld};
     use crate::items::stack::ItemStack;
     use crate::modes::GameMode;
     use crate::player::PlayerPlugin;
     use crate::player::breaking::{BlockBroken, BreakProgress, InHand};
+    use crate::player::ground::BlockEditor;
     use crate::player::movement::Body;
     use crate::player::pointing::{Pointed, PointedAt};
     use crate::tick::{TICK, TICKS_PER_SECOND};
+    use crate::world::block_world::{BlockWorld, CHUNK_WIDTH};
     use crate::world::flat::ShownWorld;
+    use crate::worldgen::WorldSeed;
 
     /// How much game time each update of a test app lets pass, so that no test
     /// depends on how long it takes to run.
@@ -488,5 +495,217 @@ mod tests {
         assert_eq!(shown(&app).block_id(beside), Some(WATER_ID), "it spread");
         assert!(updates >= 5, "not before 5 ticks: {updates} updates");
         assert_eq!(shown(&app).fluid_level(beside), Some(1), "flowing water");
+    }
+
+    /// A test app in game in `world`, where leaves decay at one game tick
+    /// per update.
+    fn app_decaying_in(world: MadeWorld) -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(TICK))
+            .insert_resource(Time::<Fixed>::from_hz(TICKS_PER_SECOND))
+            .init_state::<AppState>()
+            .insert_resource(world)
+            .add_plugins(LeafDecayPlugin::<MadeWorld>::default());
+        app.update();
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::InGame);
+        app.update();
+        app
+    }
+
+    /// The logs joined face to face to the log at `start`: the trunk of
+    /// one tree.
+    fn trunk_of(world: &MadeWorld, start: IVec3) -> Vec<IVec3> {
+        let log = WoodKind::Log.id();
+        let mut trunk = vec![start];
+        let mut seen = std::collections::HashSet::from([start]);
+        let mut next = 0;
+        while let Some(&pos) = trunk.get(next) {
+            next += 1;
+            for face in crate::faces::FACES {
+                let beside = pos + face;
+                if world.block_id(beside) == Some(log) && seen.insert(beside) {
+                    trunk.push(beside);
+                }
+            }
+        }
+        trunk
+    }
+
+    /// The leaves within the connection distance, through leaves, of the
+    /// logs of `trunk`: the crown the trunk holds.
+    fn crown_of(world: &MadeWorld, trunk: &[IVec3]) -> Vec<IVec3> {
+        let mut crown = Vec::new();
+        let mut seen: std::collections::HashSet<IVec3> = trunk.iter().copied().collect();
+        let mut queue: std::collections::VecDeque<(IVec3, u32)> =
+            trunk.iter().map(|&pos| (pos, 0)).collect();
+        while let Some((pos, steps)) = queue.pop_front() {
+            if steps >= leaves::CONNECTION_DISTANCE {
+                continue;
+            }
+            for face in crate::faces::FACES {
+                let beside = pos + face;
+                if world.block_id(beside) == Some(leaves::ID) && seen.insert(beside) {
+                    crown.push(beside);
+                    queue.push_back((beside, steps + 1));
+                }
+            }
+        }
+        crown
+    }
+
+    /// Whether the leaves at `pos` are connected to a log in `world`, by
+    /// the game spec's rule (`game-mechanics/MISC.md`, Connection distance).
+    fn connected(world: &MadeWorld, pos: IVec3) -> bool {
+        leaves::connected_to_log(pos, leaves::CONNECTION_DISTANCE, |at| {
+            match world.block_id(at) {
+                Some(id) if id == WoodKind::Log.id() => leaves::Holds::Log,
+                Some(leaves::ID) => leaves::Holds::Leaves,
+                _ => leaves::Holds::Other,
+            }
+        })
+    }
+
+    /// A world made from a seed, and the trunk of a tree world generation
+    /// grew in it, far enough inside the made chunks that its crown and
+    /// every leaves block near it are made, and holding leaves that no
+    /// other tree's log holds.
+    #[expect(
+        clippy::panic,
+        reason = "a test fails by panicking; rule 28 covers non-test code"
+    )]
+    fn world_with_a_tree() -> (MadeWorld, Vec<IVec3>) {
+        let log = WoodKind::Log.id();
+        for seed in 0..64 {
+            let world = MadeWorld::new_world(WorldSeed::chosen(seed));
+            let made = world.made_chunks().clone();
+            let inside = |pos: IVec3| {
+                (-16..=16).step_by(16).all(|dx| {
+                    (-16..=16)
+                        .step_by(16)
+                        .all(|dz| made.contains(&BlockWorld::chunk_of(pos + IVec3::new(dx, 0, dz))))
+                })
+            };
+            for &chunk in &made {
+                let corner = IVec3::new(chunk.x * CHUNK_WIDTH, 0, chunk.y * CHUNK_WIDTH);
+                for x in 0..CHUNK_WIDTH {
+                    for z in 0..CHUNK_WIDTH {
+                        for y in (0..=world.chunk_top(chunk)).rev() {
+                            let pos = corner + IVec3::new(x, y, z);
+                            if world.block_id(pos) != Some(log) || !inside(pos) {
+                                continue;
+                            }
+                            let trunk = trunk_of(&world, pos);
+                            let crown = crown_of(&world, &trunk);
+                            if crown.len() < 8 || !crown.iter().all(|&p| inside(p)) {
+                                continue;
+                            }
+                            // In a dense forest a crown may touch the
+                            // crowns around it closely enough that every
+                            // leaves block stays connected; such a tree
+                            // shows nothing.
+                            let mut cut = world.clone();
+                            for &log in &trunk {
+                                BlockEditor::remove_block(&mut cut, log);
+                            }
+                            if crown.iter().filter(|&&p| !connected(&cut, p)).count() >= 4 {
+                                return (world, trunk);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        panic!("no seed of the first 64 grew a tree inside its first chunks");
+    }
+
+    /// Breaks every log of `trunk` as the player does, and parts the
+    /// leaves of its crown into those no log holds any more and those
+    /// another tree's log still holds.
+    fn break_trunk(world: &mut MadeWorld, trunk: &[IVec3]) -> (Vec<IVec3>, Vec<IVec3>) {
+        let crown = crown_of(world, trunk);
+        for &log in trunk {
+            assert!(
+                BlockEditor::remove_block(world, log),
+                "the player breaks the log at {log}"
+            );
+        }
+        let (unconnected, still): (Vec<IVec3>, Vec<IVec3>) =
+            crown.iter().partition(|&&pos| !connected(world, pos));
+        assert!(!unconnected.is_empty(), "the trunk held leaves of its own");
+        (unconnected, still)
+    }
+
+    /// Lets leaves decay in `world` until none of `places` holds leaves, for
+    /// at most 30 000 ticks: with a chance of 3 in 4096 at each tick, one
+    /// leaves block outlives them with a chance of about e^-22. Returns the
+    /// world and the ticks that passed.
+    fn decay_until_gone(world: MadeWorld, places: &[IVec3]) -> (MadeWorld, u32) {
+        let mut app = app_decaying_in(world);
+        let holds_leaves = |app: &App, p: IVec3| {
+            app.world().resource::<MadeWorld>().block_id(p) == Some(leaves::ID)
+        };
+        let mut ticks = 0;
+        while ticks < 30_000 && places.iter().any(|&p| holds_leaves(&app, p)) {
+            for _ in 0..100 {
+                app.update();
+            }
+            ticks += 100;
+        }
+        (app.world().resource::<MadeWorld>().clone(), ticks)
+    }
+
+    /// The places of `places` that still hold leaves in `world`.
+    fn leaves_left(world: &MadeWorld, places: &[IVec3]) -> Vec<IVec3> {
+        places
+            .iter()
+            .copied()
+            .filter(|&p| world.block_id(p) == Some(leaves::ID))
+            .collect()
+    }
+
+    // Issue #542: the player breaks every log of a tree that world
+    // generation grew; the leaves it held decay one after another until none
+    // is left, and leaves still connected to another tree's log stay
+    // (game-mechanics/MISC.md, Trees: leaves and saplings).
+    #[test]
+    fn the_crown_of_a_generated_tree_decays_after_its_trunk_is_broken() {
+        let (mut world, trunk) = world_with_a_tree();
+        let (unconnected, still) = break_trunk(&mut world, &trunk);
+        let (world, ticks) = decay_until_gone(world, &unconnected);
+        let left = leaves_left(&world, &unconnected);
+        assert!(left.is_empty(), "unconnected leaves left: {left:?}");
+        assert!(ticks > 100, "they did not all go at once");
+        assert_eq!(leaves_left(&world, &still), still, "connected leaves stay");
+    }
+
+    // Issue #542: a world saved after the trunk was broken, before its
+    // leaves decayed, and loaded again: the leaves still decay.
+    #[test]
+    fn unconnected_leaves_of_a_loaded_save_decay() {
+        let (mut world, trunk) = world_with_a_tree();
+        let (unconnected, still) = break_trunk(&mut world, &trunk);
+        let mut loaded = MadeWorld::new(world.seed());
+        for &chunk in world.made_chunks() {
+            let saved = crate::save::made_world::capture_chunk(&world, chunk);
+            if let Some(saved) = &saved {
+                assert_eq!(
+                    crate::save::made_world::restore_chunk(&mut loaded, saved),
+                    Ok(()),
+                    "chunk {chunk} loads"
+                );
+            }
+        }
+        assert_eq!(
+            leaves_left(&loaded, &unconnected),
+            unconnected,
+            "the save held the unconnected leaves"
+        );
+        let (loaded, _) = decay_until_gone(loaded, &unconnected);
+        let left = leaves_left(&loaded, &unconnected);
+        assert!(left.is_empty(), "unconnected leaves left: {left:?}");
+        assert_eq!(leaves_left(&loaded, &still), still, "connected leaves stay");
     }
 }
