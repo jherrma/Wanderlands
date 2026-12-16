@@ -3,7 +3,8 @@
 //! (`specification/PLAYER.md`, Breaking and placing blocks;
 //! `specification/CONTROLS.md`, Breaking, placing, hitting and using). The
 //! time comes from the block's rules (`blocks::breaking`), for the tool in
-//! hand and the game mode; a block that is never broken (bedrock, water)
+//! hand (the item in the selected hotbar slot, when it is a tool) and the
+//! game mode; a block that is never broken (bedrock, water)
 //! stays however long it is held. Only a block within the reach for blocks
 //! can be pointed at (`pointing`).
 //!
@@ -18,17 +19,12 @@ use std::time::Duration;
 use bevy::prelude::*;
 
 use crate::blocks::{breaking, times};
+use crate::inventory::Inventory;
 use crate::items::stack::ItemStack;
 use crate::items::tools::Tool;
 use crate::modes::GameMode;
 use crate::player::ground::BlockEditor;
 use crate::player::pointing::{Pointed, PointedAt};
-
-/// The tool in the player's hand; `None` is the bare hand. Placeholder until
-/// the inventory exists: the player starts with the bare hand and nothing in
-/// the game changes it yet.
-#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct InHand(pub Option<Tool>);
 
 /// How far the player has come in breaking one block.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -103,13 +99,18 @@ pub(super) fn break_pointed<G: BlockEditor>(
     mouse: Res<ButtonInput<MouseButton>>,
     pointed: Res<PointedAt>,
     mode: Option<Res<GameMode>>,
-    hand: Option<Res<InHand>>,
+    inventory: Option<Res<Inventory>>,
     mut progress: ResMut<BreakProgress>,
     mut world: ResMut<G>,
     mut broken: MessageWriter<BlockBroken>,
 ) {
     let mode = mode.map_or_else(GameMode::default, |mode| *mode);
-    let tool = hand.and_then(|hand| hand.0);
+    // The tool in hand; `None` is the bare hand, also when the item in hand
+    // is no tool.
+    let tool = inventory.and_then(|inventory| {
+        let held = inventory.hotbar().get(inventory.selected())?.as_ref()?;
+        Tool::from_id(&held.id)
+    });
     let block = match pointed.0 {
         Pointed::Block(block) => Some(block),
         _ => None,

@@ -26,7 +26,7 @@ use crate::app_state::{
 };
 use crate::modes::GameMode;
 use crate::tick::TICKS_PER_SECOND;
-use breaking::{BlockBroken, BreakProgress, InHand};
+use breaking::{BlockBroken, BreakProgress};
 use cursor::{hold_cursor, hold_cursor_again, release_cursor};
 use ground::{BlockEditor, Ground};
 use input::{ForwardPresses, move_input};
@@ -72,7 +72,6 @@ impl Plugin for PlayerPlugin {
             .init_resource::<PointerHeld>()
             .init_resource::<MouseCounts>()
             .init_resource::<GameMode>()
-            .init_resource::<InHand>()
             .init_resource::<BreakProgress>()
             .add_message::<BlockBroken>()
             .add_systems(OnEnter(AppState::InGame), hold_cursor)
@@ -1467,16 +1466,32 @@ mod tests {
         // game-mechanics/BREAKING-TIMES.md, row "Stone", Wood: 1.15.
         let yard = yard_with(UNDER_FEET, "wanderlands:stone");
         let mut app = app_in_the_yard(GameMode::Survival, yard);
-        app.insert_resource(breaking::InHand(Some(crate::items::tools::Tool {
-            class: crate::items::tools::ToolClass::Pickaxe,
-            material: crate::items::tools::Material::Wood,
-        })));
+        holding(
+            &mut app,
+            &[(0, ItemStack::new("wanderlands:wood_pickaxe", 1))],
+            0,
+        );
         breaks_after(&mut app, 1150);
         assert_eq!(
             broken(&app)[0].drop,
             Some(ItemStack::new("wanderlands:cobblestone", 1)),
             "a pickaxe collects stone"
         );
+    }
+
+    #[test]
+    fn a_pickaxe_in_a_hotbar_slot_not_in_hand_leaves_stone_to_the_hand() {
+        // specification/ITEMS.md, Tools: the tool in hand breaks faster;
+        // game-mechanics/BREAKING-TIMES.md, row "Stone", Hand: 7.5, no drop.
+        let yard = yard_with(UNDER_FEET, "wanderlands:stone");
+        let mut app = app_in_the_yard(GameMode::Survival, yard);
+        holding(
+            &mut app,
+            &[(0, ItemStack::new("wanderlands:wood_pickaxe", 1))],
+            1,
+        );
+        breaks_after(&mut app, 7500);
+        assert_eq!(broken(&app)[0].drop, None, "stone by hand gives nothing");
     }
 
     #[test]
