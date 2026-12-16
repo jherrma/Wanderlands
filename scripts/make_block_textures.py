@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the dirt, grass block, sand, gravel and bedrock face textures with
+"""Builds the dirt, grass block, sand, gravel, bedrock and cloud face textures with
 MaterialCraft.
 
 Original work for Wanderlands, GPL-3.0 (see ATTRIBUTION.md). For each block
@@ -21,7 +21,9 @@ the same script always draws the same picture. The faces:
 - gravel: rounded pebbles of mixed grey and brown tones, each 4 by 4 pixels
   in rows shifted by their own amounts, with dark gaps between them;
 - bedrock: dark rock in coarse 2 by 2 blotches of strongly different tones,
-  with black seams, so it reads as harder and darker than stone.
+  with black seams, so it reads as harder and darker than stone;
+- cloud: plain white, every pixel the same, for the cloud block of the
+  sky's clouds.
 Needs `materialcraft-cli` (TOOLS.md, MaterialCraft). Run it from the
 repository root, naming the textures to build, or none to build them all:
 
@@ -47,6 +49,8 @@ OUT = Path("assets/textures/blocks")
 BLOCKS = {
     "dirt": ("#5a3b24", "#8a6141", (12.9898, 78.233)),
     "grass_block": ("#3d6b28", "#6ea044", (39.3468, 11.1353)),
+    # Plain white: both colours are the same, so every shade is white.
+    "cloud": ("#ffffff", "#ffffff", (17.137, 52.661)),
 }
 
 

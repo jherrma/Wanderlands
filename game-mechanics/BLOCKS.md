@@ -60,6 +60,7 @@ The block kinds of the MVP (`specification/BLOCKS.md`). The name part of each id
 | Glass pane | `wanderlands:glass_pane` | open: whether holding water is a state; it joins to the blocks next to it | open: proposed, to confirm |
 | Snow | `wanderlands:snow` | layers: 1 to 8 ([Blocks: snow](#blocks-snow)) | id open; one kind with a layers state of 1 to 8: operator |
 | Snow block | `wanderlands:snow_block` | none | open |
+| Cloud | `wanderlands:cloud` | none | open: proposed, to confirm |
 
 Items with a state (`specification/ITEMS.md`): the log, leaves, sapling, planks and wooden stairs items are each one item kind with a tree-type state. Status: operator. Every other MVP item has no state. Every item id ends in `_item` (see Ids); the rest of each item id is open.
 
@@ -114,6 +115,7 @@ How to read the table:
 | Glass pane | yes | yes; it can share its place with water | solid where its sheet is; the open part of its square is passable | a thin upright post that joins sideways to panes, glass blocks and full solid blocks | yes | no | no | no | 0 | original |
 | Snow | yes | yes, on a solid block; placed on snow, it adds one layer, up to 8 | open | a layer as high as its number of layers, in eighths of a block; 8 layers as high as a full block ([Blocks: snow](#blocks-snow)) | open | open | no | no | 0 | reference |
 | Snow block | yes | yes | solid | full | no | no | no | no | 0 | reference |
+| Cloud | no | no | passable | full for its look; no collision: it lies only in the cloud layer of the sky ([Sky and clouds](WORLD.md)) | no | no | no | no | 0 | reference |
 
 Open questions:
 - Can the player place a grass block, an ore block, grass or high grass? The goal states name no item of a grass block, grass or high grass. An ore block is a furnace input (`specification/RECIPES.md`), so an item of it exists, but no goal state says how a player in survival mode gets one, since a broken ore gives its ore item, not the block.

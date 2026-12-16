@@ -97,6 +97,19 @@ Day and night are part of the MVP.
 - Sleeping in a bed is possible only at night, and skips to the next day (`PLAYER.md`). By day, a bed gives no sleep.
 - How long a day lasts is data in `game-mechanics/README.md`.
 
+## Sky and clouds
+
+Origin: reference.
+
+- In play the colour of the sky follows the time of day: a clear blue by day and a dark blue by night. It changes from one to the other as the sunlight weakens towards sunset and grows after sunrise, together with the sunlight. The distance fog always has the colour of the sky, so the land fades into the sky at every time of day (`game-mechanics/WORLD.md`, Distance fog).
+- The overworld has one layer of clouds, at a fixed height above the highest land. The clouds are white formations of different shapes and sizes, with open sky between them. Each formation is made of cloud blocks (`BLOCKS.md`, Sky).
+- The shapes and places of the clouds come from the world's seed, so the same world shows the same clouds after a save and a load.
+- The clouds drift slowly westward as the game's ticks pass. While the game is paused they stand still.
+- The clouds are seen from the ground below them and from above them. They are drawn around the player up to a distance of their own, whatever the view distance, and fade into the sky towards it. Neither the distance fog nor the view under water hides them (`FLUIDS.md`).
+- The clouds are white by day and dim by night, changing together with the sky. The tops of the clouds are the brightest and their bottoms the darkest.
+- Players and creatures pass through clouds. The player cannot break, place or point at clouds.
+- The height of the layer, the size of the formations, how much of the sky they cover, how fast they drift and how far they are drawn are data in `game-mechanics/WORLD.md` (Sky and clouds).
+
 ## Shading of blocks
 
 Origin: reference.

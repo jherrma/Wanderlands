@@ -76,6 +76,10 @@ pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/textures/blocks/obsidian.png"),
     ),
     (
+        "wanderlands:block/cloud",
+        include_bytes!("../../assets/textures/blocks/cloud.png"),
+    ),
+    (
         "wanderlands:block/oak_log_top",
         include_bytes!("../../assets/textures/blocks/oak_log_top.png"),
     ),

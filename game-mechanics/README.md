@@ -87,6 +87,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Caves and ravines (heading) | [WORLD.md](WORLD.md) | How often caves and ravines occur; sizes and levels of ravines, cave tunnels and main rooms; the noise-made cave kinds. |
 | Charcoal | [FURNACE.md](FURNACE.md) | One log smelts into one charcoal; charcoal as fuel. |
 | Chunks (heading) | [WORLD.md](WORLD.md) | A chunk is 16 by 16 blocks, the full world height of 256 blocks. |
+| Cloud, clouds | [BLOCKS.md](BLOCKS.md), [WORLD.md](WORLD.md) | The cloud block's id and properties; the cloud layer's height, squares, cover, drift and reach. |
 | Climate and snow (heading) | [BIOMES.md](BIOMES.md) | Snow below temperature 0.15; temperature falls 0.00125 per block above level 80; snow line jittered by up to 8 blocks (reference); mountain snow line about level 120; conifer forest green for now; no rule forbids snow in the desert, but with the starting values desert ground (at most level 116) stays below its snow line; base temperatures in Terrain parameters (open). |
 | Collision height | [BLOCKS.md](BLOCKS.md) | Fence, fence gate and bed collision heights. |
 | Conventions and status words (title) | [CONVENTIONS.md](CONVENTIONS.md) | Powers of two and the status legend. |
@@ -191,6 +192,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Snow, snow block, snowball | [BLOCKS.md](BLOCKS.md), [BREAKING-TIMES.md](BREAKING-TIMES.md), [RECIPES.md](RECIPES.md) | Ids, layers, drops, hardness and times; the snow block recipe from 9 snowballs in a 3 by 3 grid. |
 | Sea level | [WORLD.md](WORLD.md), [BIOMES.md](BIOMES.md), [FLUIDS.md](FLUIDS.md) | Level 62. |
 | Sharpness (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | A level-based flat bonus on the weapon, added after the critical multiplier; values per level open. |
+| Sky and clouds (heading) | [WORLD.md](WORLD.md) | The sky's colour by day and by night; the cloud layer from level 208, 4 blocks high, squares of 8 by 8 blocks, about a third covered, drifting west at 1 block a second, drawn to 512 blocks. |
 | Sky light and time of day (heading) | [LIGHT.md](LIGHT.md) | Sky light 15 by day and 4 at midnight; day length and times of day; moonlight (open). |
 | Simulation distance (heading) | [WORLD.md](WORLD.md) | Simulation and view distances the player can choose. |
 | Sleeping (heading) | [MISC.md](MISC.md) | The sleep fade takes 10 seconds. |

@@ -1,5 +1,6 @@
 //! Drawing the world.
 
+pub mod clouds;
 pub mod cracks;
 pub mod creatures;
 pub mod dropped;
@@ -7,6 +8,7 @@ pub mod example_view;
 pub mod falling;
 pub mod flat_world;
 pub mod shading;
+pub mod sky;
 pub mod sun;
 pub mod underwater;
 pub mod view_fog;
@@ -15,7 +17,8 @@ use bevy::prelude::*;
 
 use crate::app_state::AppState;
 
-/// Adds the light of the world, which follows the time of day, and the
+/// Adds the light of the world and the colour of the sky, which follow the
+/// time of day, and the
 /// look of creatures and of falling blocks. The blocks need the world they
 /// are drawn from, so the world area adds them
 /// (`flat_world::FlatWorldPlugin`).
@@ -31,7 +34,12 @@ impl Plugin for RenderPlugin {
             )
             .add_systems(
                 Update,
-                (falling::draw_falling, sun::follow_the_sun).run_if(in_state(AppState::InGame)),
+                (
+                    falling::draw_falling,
+                    sun::follow_the_sun,
+                    sky::follow_the_time_of_day,
+                )
+                    .run_if(in_state(AppState::InGame)),
             );
     }
 }

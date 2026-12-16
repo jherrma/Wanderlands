@@ -17,6 +17,7 @@ use std::time::Duration;
 use crate::blocks::def::{self, BlockDef, Face};
 use crate::blocks::kinds::bed::{self, BED};
 use crate::blocks::kinds::bedrock::BEDROCK;
+use crate::blocks::kinds::cloud::CLOUD;
 use crate::blocks::kinds::fence;
 use crate::blocks::kinds::furnace::{self, FURNACE_ID};
 use crate::blocks::kinds::leaves;
@@ -38,7 +39,10 @@ pub const LAVA_ID: &str = "wanderlands:fluid_lava";
 /// (`game-mechanics/BREAKING-TIMES.md`, row "Bedrock, water, lava";
 /// `specification/GAME-MODES.md`, Creative).
 fn never_broken(id: &str) -> bool {
-    (id == BEDROCK.id && !BEDROCK.breakable) || id == WATER_ID || id == LAVA_ID
+    (id == BEDROCK.id && !BEDROCK.breakable)
+        || (id == CLOUD.id && !CLOUD.breakable)
+        || id == WATER_ID
+        || id == LAVA_ID
 }
 
 /// The kinds of the block table (`def::BLOCKS`) and the workbench, which
@@ -182,6 +186,9 @@ pub fn face_texture(id: &str, face: Face) -> Option<String> {
     }
     if id == BEDROCK.id {
         return Some(BEDROCK.texture.to_owned());
+    }
+    if id == CLOUD.id {
+        return Some(CLOUD.texture.to_owned());
     }
     if let Some(plant) = Plant::from_id(id) {
         return Some(plant.texture().to_owned());
