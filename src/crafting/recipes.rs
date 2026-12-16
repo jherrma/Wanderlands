@@ -1,7 +1,7 @@
 //! Crafting recipes: planks from a log, the sticks and the scissors of the
 //! inventory grid, and the blocks of issues #133, #135, #136 and #137: the
 //! workbench, wooden and stone stairs, the fence, the fence gate, the bed, the
-//! furnace and the torch.
+//! furnace and the torch; and bonemeal from a bone (issue #166).
 //!
 //! A recipe is data: a fixed arrangement of inputs, written row by row, and an
 //! output (`specification/RECIPES.md`, What a recipe is). Every pattern and
@@ -51,6 +51,10 @@ pub const COAL_ID: &str = "wanderlands:coal";
 pub const CHARCOAL_ID: &str = "wanderlands:charcoal";
 /// The id of the torch item.
 pub const TORCH_ID: &str = "wanderlands:torch";
+/// The id of the bone, which wolves and hostile creatures drop.
+pub const BONE_ID: &str = "wanderlands:bone";
+/// The id of bonemeal, which a bone is crafted into.
+pub const BONEMEAL_ID: &str = "wanderlands:bonemeal";
 
 /// An item in a slot: its kind and, for the tree-type kinds, its tree type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -203,6 +207,7 @@ fn recipe_id(id: &str) -> &'static str {
         IRON_INGOT_ID,
         COAL_ID,
         CHARCOAL_ID,
+        BONE_ID,
     ]
     .into_iter()
     .find(|known| *known == id)
@@ -222,13 +227,15 @@ enum Input {
     IronIngot,
     /// Coal or charcoal, which make the same torch.
     Fuel,
+    Bone,
 }
 
 impl Input {
     /// The input a pattern letter stands for (`game-mechanics/RECIPES.md`:
     /// P planks, S stick, C cobblestone, W wool, I iron ingot, K coal or
-    /// charcoal; L, a log, is this module's own, as that table writes the
-    /// planks recipe in words); `None` for "." or an unknown letter.
+    /// charcoal; L, a log, and B, a bone, are this module's own, as that
+    /// table writes those recipes in words); `None` for "." or an unknown
+    /// letter.
     fn from_letter(letter: u8) -> Option<Input> {
         match letter {
             b'L' => Some(Input::Log),
@@ -238,6 +245,7 @@ impl Input {
             b'C' => Some(Input::Cobblestone),
             b'I' => Some(Input::IronIngot),
             b'K' => Some(Input::Fuel),
+            b'B' => Some(Input::Bone),
             _ => None,
         }
     }
@@ -251,6 +259,7 @@ impl Input {
             Input::Cobblestone => item.id == COBBLESTONE_ID,
             Input::IronIngot => item.id == IRON_INGOT_ID,
             Input::Fuel => item.id == COAL_ID || item.id == CHARCOAL_ID,
+            Input::Bone => item.id == BONE_ID,
         }
     }
 }
@@ -334,6 +343,11 @@ const RECIPES: &[Recipe] = &[
     Recipe {
         pattern: &["WWW", "PPP"],
         output: Output::Fixed(BED_ID),
+        count: 1,
+    },
+    Recipe {
+        pattern: &["B"],
+        output: Output::Fixed(BONEMEAL_ID),
         count: 1,
     },
 ];
@@ -698,6 +712,50 @@ mod tests {
     #[test]
     fn planks_above_wool_make_no_bed() {
         assert_eq!(bench(&["...", "PPP", "WWW"], &[TreeType::Oak]), None);
+    }
+
+    /// What `grid` makes with one bone in each of the slots `at`.
+    fn with_bones(mut grid: Grid, at: &[(usize, usize)]) -> Option<(Item, u32)> {
+        for &(column, row) in at {
+            assert!(grid.put(column, row, Some(Item::plain(BONE_ID))));
+        }
+        craft(&grid)
+    }
+
+    #[test]
+    fn one_bone_in_any_slot_of_the_inventory_grid_gives_one_bonemeal() {
+        // game-mechanics/RECIPES.md: Bonemeal, any grid, 1 bone in any slot,
+        // gives 1 bonemeal.
+        for column in 0..2 {
+            for row in 0..2 {
+                assert_eq!(
+                    with_bones(Grid::inventory(), &[(column, row)]),
+                    Some((Item::plain(BONEMEAL_ID), 1)),
+                    "the bone at {column}, {row}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn one_bone_in_any_slot_of_the_workbench_grid_gives_one_bonemeal() {
+        // game-mechanics/RECIPES.md: Bonemeal, any grid, 1 bone in any slot,
+        // gives 1 bonemeal.
+        for column in 0..3 {
+            for row in 0..3 {
+                assert_eq!(
+                    with_bones(Grid::workbench(), &[(column, row)]),
+                    Some((Item::plain(BONEMEAL_ID), 1)),
+                    "the bone at {column}, {row}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn two_bones_in_two_slots_give_nothing() {
+        // specification/RECIPES.md, Bonemeal: a single bone placed alone.
+        assert_eq!(with_bones(Grid::workbench(), &[(0, 0), (1, 0)]), None);
     }
 
     #[test]
