@@ -259,6 +259,26 @@ impl Plant {
     }
 }
 
+/// The blocks a flower stands on: the soil of the MVP
+/// (`game-mechanics/FLOWERS.md`, Ground).
+pub const SOIL_IDS: [&str; 3] = [
+    "wanderlands:grass_block",
+    "wanderlands:dirt",
+    "wanderlands:tilled_dirt",
+];
+
+impl Plant {
+    /// Whether it can stand on the block `ground`: on soil only
+    /// (`specification/BLOCKS.md`, Plants: a flower stands only on soil;
+    /// grass grows on a grass block).
+    pub fn stands_on(self, ground: &str) -> bool {
+        match self {
+            Plant::Flower(_) => SOIL_IDS.contains(&ground),
+            Plant::Grass | Plant::HighGrass => ground == "wanderlands:grass_block",
+        }
+    }
+}
+
 /// Whether a block placed at a place holding the block `id` goes there: true
 /// for air and for a replaceable plant, which the placed block removes. Any
 /// other id, an unknown one included, keeps its place.
@@ -377,6 +397,27 @@ mod tests {
             let plant = Plant::Flower(flower);
             assert!(!plant.is_replaceable(), "{plant:?} keeps its place");
             assert!(!placing_replaces(plant.id()), "{plant:?} keeps its place");
+        }
+    }
+
+    #[test]
+    fn a_flower_stands_only_on_soil() {
+        // specification/BLOCKS.md, Plants; game-mechanics/FLOWERS.md, Ground:
+        // grass block, dirt and tilled dirt.
+        for flower in Flower::ALL {
+            let plant = Plant::Flower(flower);
+            for ground in SOIL_IDS {
+                assert!(plant.stands_on(ground), "{plant:?} on {ground}");
+            }
+            for ground in [
+                "wanderlands:stone",
+                "wanderlands:sand",
+                AIR_ID,
+                plant.id(),
+                "",
+            ] {
+                assert!(!plant.stands_on(ground), "{plant:?} on {ground:?}");
+            }
         }
     }
 
