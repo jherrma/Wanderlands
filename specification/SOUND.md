@@ -24,11 +24,11 @@ These are the events of the MVP that make a sound, by group. A creature's sounds
 - **Steps.** The player's and the creatures' steps on a block, by the material of the block under their feet. Landing on a block after a fall or a jump.
 - **Blocks.** Hitting a block while it is being broken, by its material, again and again until it breaks. A block breaking, by its material; glass shatters. A block being placed, by its material. A fence gate opening and closing.
 - **Items.** Picking up an item (`ITEMS.md`). A tool or a sword wearing out and breaking (`TOOLS-AND-WEAPONS.md`). Eating, bite by bite, while it lasts (`FOOD-AND-HUNGER.md`). Filling and emptying a bucket.
-- **Hits.** A hit that lands on the player or on a creature (`TOOLS-AND-WEAPONS.md`). The player being hurt, by a hit, a fall, fire, lava or drowning. An arrow being shot, and an arrow hitting.
+- **Hits.** A hit that lands on the player or on a creature (`TOOLS-AND-WEAPONS.md`). The player being hurt, by any source of damage (`TOOLS-AND-WEAPONS.md`, the damage rule). An arrow being shot, and an arrow hitting.
 - **Water.** The player or a creature falling into water. Swimming. The player's eyes going under the water's surface, and coming back out (`FLUIDS.md`).
 - **Fire and lava.** A fire crackling while it burns (`FIRE.md`). Lava bubbling now and then. Lava and water meeting and hardening, with a hiss (`FLUIDS.md`).
 - **Fishing.** Casting the line, the hook landing in water, and a fish biting (`ITEMS.md`).
-- **Creatures.** Each kind of creature has its own sounds: a sound it makes now and then, a sound when it is hurt and a sound when it dies (`MOBS.md`).
+- **Creatures.** Each kind of creature has its own sounds: a sound it makes now and then, a sound when it is hurt and a sound when it dies (`MOBS.md`). A creature that attacks up close makes a sound as it strikes, before the hit lands (`MOBS.md`, Attacking); the archer's is the arrow being shot. The murkling's sound while it hunts is its chitter, which it makes besides its sound now and then.
 
 ## Open questions
 

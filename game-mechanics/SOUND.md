@@ -40,6 +40,8 @@ Loudness is relative: 0 dB is the loudest sound of play, and every other group i
 | Creatures | Sound now and then | -8 dB | 0.3 to 1.2 s | 3 per kind |
 | Creatures | Hurt | -4 dB | 0.2 to 0.5 s | 2 per kind |
 | Creatures | Death | -4 dB | 0.4 to 1.0 s | 1 per kind |
+| Creatures | Strike, before the hit; not the archer | -6 dB | 0.2 to 0.4 s | 2 per kind |
+| Creatures | Murkling chitter while hunting | -8 dB | 0.2 to 0.5 s | 3 |
 
 - All loudness values, lengths and variant counts above: Status: open, starting value.
 
@@ -56,9 +58,12 @@ Loudness is relative: 0 dB is the loudest sound of play, and every other group i
 - Landing plays its sound after a fall of at least 1 block. Status: open, starting value.
 - While a block is being broken, a dig tap plays every 4 ticks. Status: open, starting value.
 - A swimming stroke plays once per 2 blocks swum. Status: open, starting value.
+- While the player eats, a bite plays every 4 ticks. Status: open, starting value.
 - A burning fire crackles at random, on average once every 1.5 seconds. Status: open, starting value.
 - Lava pops at random, each lava source block on average once every 20 seconds. Status: open, starting value.
 - A creature makes its sound now and then at random, on average once every 8 seconds. Status: open, starting value.
+- A creature plays its strike sound once per strike, when the strike begins. Status: open, starting value.
+- A hunting murkling chitters at random, on average once every 1.5 seconds, for as long as it hunts. Status: open, starting value.
 
 ## Volume setting
 
@@ -78,10 +83,10 @@ Every block kind of [BLOCKS.md](BLOCKS.md) has one material, which gives its ste
 | Snow | snow, snow_block |
 | Stone | stone, cobblestone, bedrock, coal_ore, copper_ore, iron_ore, gold_ore, diamond_ore, obsidian, stone_stairs, furnace |
 | Wood | log, planks, wooden_stairs, workbench, fence, fence_gate, torch |
-| Plant | leaves, sapling, grass, high_grass, potato_crop, carrot_crop, wheat_crop |
+| Plant | leaves, sapling, grass, high_grass, every flower kind ([FLOWERS.md](FLOWERS.md)), potato_crop, carrot_crop, wheat_crop |
 | Glass | glass, glass_pane |
 | Cloth | bed |
-| None | fire, fluid_water, fluid_lava, cloud |
+| None | air, fire, fluid_water, fluid_lava, cloud |
 
 - A block of the material None makes no step, landing, dig, break or place sound. Water and lava have their own sounds above.
 - The material of every block kind: Status: open, starting value.
