@@ -41,6 +41,7 @@ Values carry a status word. The full legend, and the separate legend of the reci
 | [FISHING.md](FISHING.md) | When does a fish bite, and how long is there to catch it? |
 | [CONTROLLER.md](CONTROLLER.md) | What numbers does the game controller use? |
 | [SAVING.md](SAVING.md) | How often does the game save, which versions does a save record, what is the save file, and where are saves, settings and key bindings kept on each platform? |
+| [SOUND.md](SOUND.md) | How loud, how long, how far and how varied is each group of sounds, how often do repeating sounds play, what range does the volume setting have, and which material does each block sound like? |
 | [MISC.md](MISC.md) | Small definitions: stacking, the hotbar, picking up, items on the ground, trees, world names, the new world's starting choices, sleeping, the main menu's time of day. |
 
 ## Dictionary
@@ -199,6 +200,11 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Smelting time | [FURNACE.md](FURNACE.md) | Every furnace recipe takes 10 seconds. |
 | Snow line | [BIOMES.md](BIOMES.md) | Mountains: about level 120 (operator); the climate rule that sets it. |
 | Stacking and inventory (heading) | [MISC.md](MISC.md) | Every item stacks to 64; items of one kind join into one stack in the inventory (on the ground: open); merging stacks on the inventory screen; the pointer's stack dropped when any screen closes or on a right click outside it; Q drops 1 item, Control and Q the stack; Q works on any screen; take half, put one, put all and swap as in the reference game, except on the crafting output slot, which takes nothing and gives its output to the pointer on a left click and to the inventory on any other mouse button. |
+| Sound (title) | [SOUND.md](SOUND.md) | Loudness, length and variants of every sound, variation, reach and timing, the volume setting, block materials (all open, starting values). |
+| Sound: block materials (heading) | [SOUND.md](SOUND.md) | Which material (earth, grass, sand, gravel, snow, stone, wood, plant, glass, cloth or none) each block kind sounds like. |
+| Sound: loudness and length (heading) | [SOUND.md](SOUND.md) | Relative loudness in dB (hits 0 dB, steps -18 dB), length and number of variants of every sound. |
+| Sound: reach and timing (heading) | [SOUND.md](SOUND.md) | Full loudness to 2 blocks, silent from 16; a step every 1.6 blocks; a dig tap every 4 ticks; how often fire, lava and creatures sound. |
+| Sound: variation (heading) | [SOUND.md](SOUND.md) | Pitch up to 5% and loudness up to 2 dB up or down; no variant twice in a row. |
 | Starving | [PLAYER.md](PLAYER.md) | Starving damage and where it stops by difficulty. |
 | Status of values (heading) | [CONVENTIONS.md](CONVENTIONS.md) | Legend of `operator`, `template`, `reference`, `open`. |
 | Sunlight, moonlight, shadows | [LIGHT.md](LIGHT.md) | Where the light of the world comes from through the day (east at 06:00, highest at noon, west at sunset, the moon across from the sun by night); shadows start off and are desktop only. |
@@ -214,6 +220,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Torch | [RECIPES.md](RECIPES.md), [LIGHT.md](LIGHT.md) | Recipe; light level 14. |
 | Trees: leaves and saplings (heading) | [MISC.md](MISC.md) | Open numbers for leaves and saplings. |
 | Tree types (heading) | [BIOMES.md](BIOMES.md) | Which tree type grows in which MVP biome: oak, birch, beech and pine. |
+| Volume setting (heading) | [SOUND.md](SOUND.md) | 0% to 100% in steps of 5%, starting at 80%. |
 | View distance | [WORLD.md](WORLD.md) | View distances the player can choose. |
 | New still water | [FLUIDS.md](FLUIDS.md) | Flowing water with 2 or more still water blocks beside it, over a block water cannot flow into, turns into still water. |
 | View under water (heading) | [FLUIDS.md](FLUIDS.md) | Dark blue view under water, thick at first and clearing with time; the eyes count, not the feet. |

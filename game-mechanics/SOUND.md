@@ -1,0 +1,91 @@
+# Sound
+
+How loud, how long, how far and how varied each group of sounds is, and which block sounds like which material. Origin: original (`specification/SOUND.md`). Part of `game-mechanics/`: the index is [README.md](README.md), the status words are in [CONVENTIONS.md](CONVENTIONS.md).
+
+## Loudness and length
+
+Loudness is relative: 0 dB is the loudest sound of play, and every other group is that many decibels quieter. Length is the length of one variant, from its start until it can no longer be heard. Variants is the number of different recordings of the sound; each time it plays, one of them is picked.
+
+| Group | Sound | Loudness | Length | Variants |
+|---|---|---|---|---|
+| Interface | Button pressed | -12 dB | 0.03 to 0.08 s | 2 |
+| Interface | Inventory, workbench or furnace opened | -14 dB | 0.1 to 0.25 s | 1 |
+| Interface | Inventory, workbench or furnace closed | -14 dB | 0.1 to 0.25 s | 1 |
+| Steps | One step, by material | -18 dB | 0.08 to 0.2 s | 4 per material |
+| Steps | Landing, by material | -12 dB | 0.1 to 0.25 s | 2 per material |
+| Blocks | Dig tap, by material | -16 dB | 0.05 to 0.15 s | 4 per material |
+| Blocks | Block breaks, by material | -6 dB | 0.3 to 0.6 s | 3 per material |
+| Blocks | Glass shatters | -4 dB | 0.6 to 1.0 s | 3 |
+| Blocks | Block placed, by material | -8 dB | 0.1 to 0.3 s | 3 per material |
+| Blocks | Fence gate opens or closes | -10 dB | 0.2 to 0.4 s | 2 each |
+| Items | Pickup | -12 dB | 0.05 to 0.12 s | 1 |
+| Items | Tool or sword breaks | -4 dB | 0.3 to 0.6 s | 1 |
+| Items | Eating bite | -10 dB | 0.1 to 0.2 s | 3 |
+| Items | Bucket filled | -8 dB | 0.3 to 0.6 s | 2 |
+| Items | Bucket emptied | -8 dB | 0.3 to 0.6 s | 2 |
+| Hits | Hit lands | 0 dB | 0.1 to 0.25 s | 4 |
+| Hits | Player hurt | -2 dB | 0.15 to 0.3 s | 3 |
+| Hits | Arrow shot | -6 dB | 0.15 to 0.3 s | 2 |
+| Hits | Arrow hits | -8 dB | 0.1 to 0.2 s | 3 |
+| Water | Falling into water | -6 dB | 0.4 to 0.8 s | 3 |
+| Water | Swimming stroke | -14 dB | 0.3 to 0.6 s | 4 |
+| Water | Eyes go under | -12 dB | 0.3 to 0.5 s | 1 |
+| Water | Eyes come out | -12 dB | 0.3 to 0.5 s | 1 |
+| Fire and lava | Fire crackle | -14 dB | 0.5 to 1.5 s | 3 |
+| Fire and lava | Lava pop | -12 dB | 0.15 to 0.4 s | 3 |
+| Fire and lava | Lava and water hiss | -6 dB | 0.8 to 1.5 s | 2 |
+| Fishing | Cast | -12 dB | 0.2 to 0.4 s | 1 |
+| Fishing | Hook lands in water | -12 dB | 0.2 to 0.4 s | 2 |
+| Fishing | Fish bites | -8 dB | 0.2 to 0.4 s | 1 |
+| Creatures | Sound now and then | -8 dB | 0.3 to 1.2 s | 3 per kind |
+| Creatures | Hurt | -4 dB | 0.2 to 0.5 s | 2 per kind |
+| Creatures | Death | -4 dB | 0.4 to 1.0 s | 1 per kind |
+
+- All loudness values, lengths and variant counts above: Status: open, starting value.
+
+## Variation
+
+- Each time a sound plays, its pitch is changed by a random amount of up to 5% up or down. Status: open, starting value.
+- Each time a sound plays, its loudness is changed by a random amount of up to 2 dB up or down. Status: open, starting value.
+- The same variant does not play twice in a row when the sound has more than one. Status: open, starting value.
+
+## Reach and timing
+
+- A sound in the world is heard at full loudness up to 2 blocks from where it happens, fades evenly with distance beyond that, and is silent from 16 blocks on. Status: open, starting value.
+- A step sound plays once per 1.6 blocks walked on the ground; sprinting uses the same distance, so steps come faster. Status: open, starting value.
+- Landing plays its sound after a fall of at least 1 block. Status: open, starting value.
+- While a block is being broken, a dig tap plays every 4 ticks. Status: open, starting value.
+- A swimming stroke plays once per 2 blocks swum. Status: open, starting value.
+- A burning fire crackles at random, on average once every 1.5 seconds. Status: open, starting value.
+- Lava pops at random, each lava source block on average once every 20 seconds. Status: open, starting value.
+- A creature makes its sound now and then at random, on average once every 8 seconds. Status: open, starting value.
+
+## Volume setting
+
+- The volume setting runs from 0% (silent) to 100% (full), in steps of 5%. Status: open, starting value.
+- The starting value is 80%. Status: open, starting value.
+
+## Block materials
+
+Every block kind of [BLOCKS.md](BLOCKS.md) has one material, which gives its step, landing, dig, break and place sounds.
+
+| Material | Block kinds |
+|---|---|
+| Earth | dirt, tilled_dirt |
+| Grass | grass_block |
+| Sand | sand |
+| Gravel | gravel |
+| Snow | snow, snow_block |
+| Stone | stone, cobblestone, bedrock, coal_ore, copper_ore, iron_ore, gold_ore, diamond_ore, obsidian, stone_stairs, furnace |
+| Wood | log, planks, wooden_stairs, workbench, fence, fence_gate, torch |
+| Plant | leaves, sapling, grass, high_grass, potato_crop, carrot_crop, wheat_crop |
+| Glass | glass, glass_pane |
+| Cloth | bed |
+| None | fire, fluid_water, fluid_lava, cloud |
+
+- A block of the material None makes no step, landing, dig, break or place sound. Water and lava have their own sounds above.
+- The material of every block kind: Status: open, starting value.
+
+## Open questions
+
+- None.
