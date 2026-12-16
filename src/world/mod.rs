@@ -806,10 +806,21 @@ mod tests {
         // 3 in 4096 at each tick: one leaves block outlives 30 000 ticks
         // with a chance of about e^-22 (game-mechanics/MISC.md, Decay).
         let mut ticks = 0;
+        // The crown may take longer to decay than an item lies on the ground
+        // (game-mechanics/MISC.md, Items on the ground); this test is about
+        // the drops, not their time, so the drops' time is set back to
+        // nothing as the crown decays and the early drops stay.
+        let keep_drops = |app: &mut App| {
+            let mut world = app.world_mut().resource_mut::<MadeWorld>();
+            for item in world.items_mut() {
+                item.ticks_lying = 0;
+            }
+        };
         while ticks < 30_000 && holds_leaves(&app) {
             for _ in 0..100 {
                 app.update();
             }
+            keep_drops(&mut app);
             ticks += 100;
         }
         assert!(!holds_leaves(&app), "the whole crown decayed");

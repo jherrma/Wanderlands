@@ -34,8 +34,10 @@ How long an item lying in the world stays before it disappears, if nobody picks 
 
 | Item | Disappears after | Counted | Status |
 |---|---|---|---|
-| Any item on the ground (dropped by the player, dropped on death, dropped by a broken block or a creature) | 5 minutes (6000 ticks) | only while its chunk is loaded; the count waits while the chunk is unloaded | operator |
+| Any item on the ground (dropped by the player, dropped on death, dropped by a broken block or a creature) | 5 minutes (6000 ticks) | only while its chunk is loaded; the count waits while the chunk is unloaded, and a saved item keeps the ticks it has already lain | operator |
 | Arrow that the archer shot | 2 minutes (2400 ticks) | from the moment it comes to rest, while its chunk is loaded; an arrow whose chunk is unloaded is removed at once and does not wait | operator |
+
+An item disappears at the tick its count reaches its time, after it could be picked up at that tick. An item picked up before then goes into the inventory as usual.
 
 The times are not powers of two, because the operator chose them.
 

@@ -376,6 +376,64 @@ pub(crate) mod tests {
         );
     }
 
+    // game-mechanics/MISC.md, Items on the ground: the time an item has lain
+    // counts only while its chunk is loaded, and a saved item keeps it, so
+    // after a reload it lies only for the time it had left.
+    #[test]
+    fn an_item_lies_only_its_time_left_after_a_reload() {
+        use crate::inventory::drops::{LYING_TICKS, age};
+        use crate::items::stack::ItemStack;
+        use bevy::math::Vec3;
+
+        let seed = WorldSeed::chosen(79);
+        let chunk = IVec2::new(1, 1);
+        let mut world = MadeWorld::new(seed);
+        world.make_chunk(chunk);
+        let corner = BlockWorld::chunk_corner(chunk).unwrap_or_default();
+        let here = Vec3::new(corner.x as f32 + 4.5, 70.0, corner.y as f32 + 4.5);
+        world.put_item(here, ItemStack::new("wanderlands:dirt", 1), true);
+        let lain = LYING_TICKS / 2;
+        for _ in 0..lain {
+            age(world.items_mut());
+        }
+
+        let settings = WorldSettings {
+            name: "Aging".to_owned(),
+            seed,
+            time_of_day: 0,
+            difficulty: Difficulty::Peaceful,
+            game_mode: GameMode::Survival,
+            player_chunk: chunk,
+            player: None,
+            inventory: None,
+        };
+        let mut bytes = Vec::new();
+        let saved = capture_chunk(&world, chunk).into_iter().collect::<Vec<_>>();
+        assert!(write_world(&mut bytes, &settings, &saved).is_ok());
+        let loaded = open_world(Cursor::new(&bytes[..]))
+            .ok()
+            .and_then(|mut opened| opened.load_chunk(chunk));
+        let mut reloaded = MadeWorld::new(seed);
+        if let Some(loaded) = loaded {
+            assert_eq!(restore_chunk(&mut reloaded, &loaded.chunk), Ok(()));
+        }
+        assert_eq!(reloaded.items_in(chunk).count(), 1, "the item reloads");
+        for _ in 1..LYING_TICKS - lain {
+            age(reloaded.items_mut());
+        }
+        assert_eq!(
+            reloaded.items_in(chunk).count(),
+            1,
+            "still there one tick before the time it had left is over"
+        );
+        age(reloaded.items_mut());
+        assert_eq!(
+            reloaded.items_in(chunk).count(),
+            0,
+            "gone once the time it had left is over"
+        );
+    }
+
     // Acceptance: a changed chunk reloads identical into a world of the same
     // seed, through a save file.
     #[test]

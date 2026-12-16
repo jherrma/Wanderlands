@@ -9,7 +9,9 @@
 //! the item starts at the player's feet and falls straight down. A broken
 //! block's drop lies where the block was. An item within 1 block of the
 //! player's body is picked up at once, as much of it as fits into the
-//! inventory; the rest stays on the ground.
+//! inventory; the rest stays on the ground. An item that nobody picks up
+//! disappears once it has lain for its time, counted in ticks while its
+//! chunk is loaded (`game-mechanics/MISC.md`, Items on the ground).
 //!
 //! The stack on the pointer is dropped the same way when the inventory
 //! screen closes, and when the player clicks the right mouse button outside
@@ -45,6 +47,11 @@ pub const PICKUP_DISTANCE: f32 = 1.0;
 /// The key that drops from the hotbar slot in hand: one item, or with
 /// Control the whole stack (`specification/CONTROLS.md`).
 pub const DROP_KEY: KeyCode = KeyCode::KeyQ;
+
+/// How many ticks an item lies on the ground before it disappears, if
+/// nobody picks it up: 5 minutes of 20 ticks a second
+/// (`game-mechanics/MISC.md`, Items on the ground).
+pub const LYING_TICKS: u32 = 6000;
 
 /// How far above a block's top an item still counts as lying on it, in
 /// blocks: what is left of rounding.
@@ -115,6 +122,17 @@ pub fn pick_up(inventory: &mut Inventory, items: &mut Vec<LyingItem>, body: &Bod
     }
     items.retain(|item| item.stack.count > 0);
     picked
+}
+
+/// One tick of the time `items` have lain: each counts one tick more, and
+/// an item whose count reaches [`LYING_TICKS`] disappears. The world keeps
+/// only the items of loaded chunks, so the time counts only while an item's
+/// chunk is loaded; a saved item keeps its count.
+pub fn age(items: &mut Vec<LyingItem>) {
+    for item in items.iter_mut() {
+        item.ticks_lying = item.ticks_lying.saturating_add(1);
+    }
+    items.retain(|item| item.ticks_lying < LYING_TICKS);
 }
 
 /// Takes one item, or the whole stack, from the hotbar slot in hand and puts
@@ -289,7 +307,7 @@ fn empty_crafting_grid<W: ItemWorld>(
 }
 
 /// One tick of the lying items: each falls, then each player picks up what
-/// lies within reach.
+/// lies within reach, then each item that has lain its time disappears.
 fn tick_items<W: ItemWorld>(
     world: Option<ResMut<W>>,
     inventory: Option<ResMut<Inventory>>,
@@ -310,6 +328,7 @@ fn tick_items<W: ItemWorld>(
             }
         }
     }
+    age(&mut items);
     *world.lying_items_mut() = items;
 }
 
@@ -736,5 +755,46 @@ mod tests {
             .press(MouseButton::Right);
         app.update();
         assert_eq!(lying_and_held(&app), (vec![ItemStack::new(DIRT, 7)], None));
+    }
+
+    #[test]
+    fn an_item_disappears_once_it_has_lain_its_time() {
+        // game-mechanics/MISC.md, Items on the ground: an item nobody picks
+        // up disappears after its time, counted in ticks.
+        let mut items = vec![lying(ItemStack::new(DIRT, 1), beside_body(5.0))];
+        for _ in 1..LYING_TICKS {
+            age(&mut items);
+        }
+        assert_eq!(items.len(), 1, "still there one tick before its time");
+        age(&mut items);
+        assert!(items.is_empty(), "gone once it has lain its time");
+    }
+
+    #[test]
+    fn an_item_keeps_the_time_it_had_already_lain() {
+        // game-mechanics/MISC.md, Items on the ground: a saved item keeps the
+        // ticks it has already lain, so it lies only for the time left.
+        let mut item = lying(ItemStack::new(DIRT, 1), beside_body(5.0));
+        item.ticks_lying = LYING_TICKS - 2;
+        let mut items = vec![item];
+        age(&mut items);
+        assert_eq!(items.len(), 1, "one tick left");
+        age(&mut items);
+        assert!(items.is_empty(), "gone after the time it had left");
+    }
+
+    #[test]
+    fn items_on_the_ground_disappear_in_the_game_tick() {
+        // game-mechanics/MISC.md, Items on the ground: the time counts in the
+        // game tick, so the items of the world disappear there.
+        use bevy::ecs::system::RunSystemOnce;
+        let mut app = App::new();
+        let mut world = Floor::default();
+        world.put_item(beside_body(5.0), ItemStack::new(DIRT, 1), true);
+        world.items[0].ticks_lying = LYING_TICKS - 1;
+        app.insert_resource(world);
+        app.world_mut().spawn(standing());
+        assert!(app.world_mut().run_system_once(tick_items::<Floor>).is_ok());
+        assert!(app.world().resource::<Floor>().items.is_empty());
     }
 }
