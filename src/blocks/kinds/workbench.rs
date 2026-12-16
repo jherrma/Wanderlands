@@ -17,7 +17,7 @@
 use std::time::Duration;
 
 use crate::app_state::InGameOverlay;
-use crate::blocks::def::BlockDef;
+use crate::blocks::def::{BlockDef, SideAndBottom};
 
 use crate::items::tools::ToolClass;
 
@@ -43,8 +43,13 @@ pub const WORKBENCH: BlockDef = BlockDef {
     drop: WORKBENCH_ID,
     faster_with: ToolClass::Axe,
     hardness: times::HARDNESS_2_5,
-    texture: None,
-    faces: None,
+    // Its own faces (issue #595): a work surface on top, a bench with a
+    // hammer on the sides, plain oak planks below.
+    texture: Some("wanderlands:block/workbench_top"),
+    faces: Some(SideAndBottom {
+        side: "wanderlands:block/workbench_side",
+        bottom: "wanderlands:block/oak_planks",
+    }),
 };
 
 /// How long one workbench burns as fuel in the furnace: 15 s, as long as a

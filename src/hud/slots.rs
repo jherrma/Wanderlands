@@ -4,7 +4,9 @@
 //!
 //! An item kind that is a block shows the side texture of that block, in
 //! the item's state: logs and planks show the wood of their tree type. An
-//! item with no texture of its own yet shows its name instead. Every slot on
+//! item that is not a block, such as the stick, shows a texture of its own
+//! ([`crate::items::icons`]). An item with no texture yet shows its name
+//! instead. Every slot on
 //! screen follows the inventory whenever it changes.
 
 use std::collections::HashMap;
@@ -12,9 +14,8 @@ use std::collections::HashMap;
 use bevy::prelude::*;
 
 use crate::assets::lookup::AssetLookup;
-use crate::blocks::breaking::item_face_texture;
-use crate::blocks::def::Face;
 use crate::inventory::{Inventory, Slot};
+use crate::items::icons::icon_texture;
 use crate::items::stack::ItemStack;
 use crate::text::font::interface_text;
 use crate::theme::{ACCENT_EDGE, EDGE, corners};
@@ -64,7 +65,7 @@ impl ItemIcons {
         images: Option<&mut Assets<Image>>,
         lookup: Option<&AssetLookup>,
     ) -> Option<Handle<Image>> {
-        let name = item_face_texture(&stack.id, &stack.states, Face::Side)?;
+        let name = icon_texture(&stack.id, &stack.states)?;
         if let Some(known) = self.0.get(&name) {
             return Some(known.clone());
         }
