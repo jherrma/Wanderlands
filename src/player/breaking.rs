@@ -86,13 +86,13 @@ impl BreakProgress {
     }
 }
 
-/// A block the player broke: where it was, its full id, and what it gave,
-/// or `None` when it gave nothing.
+/// A block the player broke: where it was, its full id, and every stack it
+/// gave, none when it gave nothing.
 #[derive(Message, Debug, Clone, PartialEq, Eq)]
 pub struct BlockBroken {
     pub pos: IVec3,
     pub id: String,
-    pub drop: Option<ItemStack>,
+    pub drops: Vec<ItemStack>,
 }
 
 /// One tick of breaking in the world `G`.
@@ -151,16 +151,16 @@ fn break_block<G: BlockEditor>(
     if !world.remove_block(pos) {
         return None;
     }
-    let drop = breaking::drop_stack(&id, &states, tool, drop_roll(pos));
-    if let Some(stack) = &drop {
+    let drops = breaking::drop_stacks(&id, &states, tool, drop_roll(pos));
+    for stack in &drops {
         world.drop_item(pos, stack.clone());
     }
-    Some(BlockBroken { pos, id, drop })
+    Some(BlockBroken { pos, id, drops })
 }
 
-/// The random bits for a drop that goes by chance, as that of high grass: a
-/// number mixed from the place alone (splitmix64), the same on every
-/// platform, with no clock.
+/// The random bits for a drop that goes by chance, as that of high grass or
+/// of leaves broken with the scissors: a number mixed from the place alone
+/// (splitmix64), the same on every platform, with no clock.
 fn drop_roll(pos: IVec3) -> u64 {
     let place = (u64::from(pos.x as u32) << 32 | u64::from(pos.z as u32))
         ^ u64::from(pos.y as u32).rotate_left(21);

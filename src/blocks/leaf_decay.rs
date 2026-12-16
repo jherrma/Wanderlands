@@ -35,13 +35,10 @@ use bevy::prelude::*;
 
 use crate::app_state::{AppState, playing};
 use crate::blocks::kinds::leaves::{
-    self, CONNECTION_DISTANCE, DropDraws, Holds, LeafDrops, Leaves, connected_to_log, decay_tick,
+    self, CONNECTION_DISTANCE, DropDraws, Holds, connected_to_log, decay_tick,
 };
-use crate::blocks::kinds::sapling::SAPLING_ID;
 use crate::blocks::kinds::wood::WoodKind;
-use crate::blocks::state::{BlockStates, TREE_TYPE};
-use crate::blocks::tree_type::TreeType;
-use crate::crafting::recipes::STICK_ID;
+use crate::blocks::state::BlockStates;
 use crate::faces::FACES;
 use crate::items::stack::ItemStack;
 use crate::worldgen::{SeedStream, WorldSeed};
@@ -144,31 +141,6 @@ fn leaves_near(world: &(impl LeafWorld + ?Sized), changed: IVec3) -> Vec<IVec3> 
     found
 }
 
-/// What one decayed leaves block at `pos` leaves lying there: a sapling of
-/// its tree type, sticks, both or nothing (`game-mechanics/MISC.md`, Drops
-/// of decayed leaves). Leaves with no known tree type give no sapling.
-fn decay_drops(states: &BlockStates, draws: DropDraws) -> Vec<ItemStack> {
-    let tree = states.get(TREE_TYPE).and_then(TreeType::from_state_value);
-    let LeafDrops { sapling, sticks } = Leaves {
-        tree: tree.unwrap_or(TreeType::Oak),
-    }
-    .decay_drops(draws);
-    let mut stacks = Vec::new();
-    if let (Some(tree), Some(_)) = (tree, sapling) {
-        let stack = ItemStack::new(SAPLING_ID, 1);
-        stacks.push(
-            match BlockStates::new().with(TREE_TYPE, tree.state_value()) {
-                Ok(states) => stack.with_states(states),
-                Err(_) => stack,
-            },
-        );
-    }
-    if sticks > 0 {
-        stacks.push(ItemStack::new(STICK_ID, sticks));
-    }
-    stacks
-}
-
 /// One tick of leaf decay in `world`: the leaves near the places that
 /// changed, and the leaves a save put back, wait for a check; a few of them
 /// are checked; and every unconnected leaves block draws its decay chance.
@@ -215,7 +187,9 @@ pub fn tick(world: &mut (impl LeafWorld + ?Sized), decay: &mut LeafDecay) -> boo
             continue;
         }
         changed = true;
-        for stack in decay_drops(&states, DropDraws::take(|| draws.next_u64())) {
+        let draws = DropDraws::take(|| draws.next_u64());
+        // game-mechanics/MISC.md, Drops of decayed leaves.
+        for stack in leaves::drop_stacks(&states, |leaves| leaves.decay_drops(draws)) {
             world.drop_stack(pos, stack);
         }
     }
@@ -266,6 +240,10 @@ mod tests {
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use super::*;
+    use crate::blocks::kinds::sapling::SAPLING_ID;
+    use crate::blocks::state::TREE_TYPE;
+    use crate::blocks::tree_type::TreeType;
+    use crate::crafting::recipes::STICK_ID;
 
     const LOG: &str = "wanderlands:log";
 

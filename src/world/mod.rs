@@ -358,8 +358,8 @@ mod tests {
         assert_eq!(shown(&app).block_id(landed), None, "broken");
         assert_eq!(broken.len(), 1, "one block broke");
         assert_eq!(
-            broken[0].drop,
-            Some(ItemStack::new(SAND, 1)),
+            broken[0].drops,
+            vec![ItemStack::new(SAND, 1)],
             "sand drops itself"
         );
     }

@@ -1481,7 +1481,7 @@ mod tests {
         breaks_after(&mut app, 750);
         let broken = broken(&app);
         assert_eq!(broken.len(), 1, "one block broken");
-        assert_eq!(broken[0].drop, Some(ItemStack::new("wanderlands:dirt", 1)));
+        assert_eq!(broken[0].drops, vec![ItemStack::new("wanderlands:dirt", 1)]);
     }
 
     #[test]
@@ -1500,7 +1500,54 @@ mod tests {
         look_down(&mut app);
         hold_left(&mut app, 1);
         let wood = ItemStack::new(log, 1).with_states(item);
-        assert_eq!(broken(&app)[0].drop, Some(wood));
+        assert_eq!(broken(&app)[0].drops, vec![wood]);
+    }
+
+    /// A place where the drop roll of `breaking` gives a sapling to leaves
+    /// broken with the scissors.
+    const SAPLING_PLACE: IVec3 = IVec3::new(2, 66, 1);
+
+    /// Turns the player to look at the middle of the block at `pos`, from
+    /// the eyes of the player standing at the start of `Yard`.
+    fn look_at(app: &mut App, pos: IVec3) {
+        let eyes = Vec3::new(0.5, 66.62, 0.5);
+        let to = pos.as_vec3() + Vec3::splat(0.5) - eyes;
+        face(app, (-to.x).atan2(-to.z), to.y.atan2(to.x.hypot(to.z)));
+    }
+
+    /// What breaking birch leaves at `SAPLING_PLACE` in the player's hand
+    /// gives, with `stacks` in the hotbar and the first slot in hand.
+    fn leaves_broken_holding(stacks: &[(usize, ItemStack)]) -> Vec<ItemStack> {
+        let mut yard = yard_with(SAPLING_PLACE, crate::blocks::kinds::leaves::ID);
+        yard.states
+            .insert(SAPLING_PLACE, crate::blocks::state::tree_states("birch"));
+        let mut app = app_in_the_yard(GameMode::Creative, yard);
+        holding(&mut app, stacks, 0);
+        look_at(&mut app, SAPLING_PLACE);
+        hold_left(&mut app, 1);
+        let broken = broken(&app);
+        assert_eq!(broken.len(), 1, "the leaves are broken");
+        broken[0].drops.clone()
+    }
+
+    #[test]
+    fn leaves_broken_with_the_scissors_in_hand_give_their_drop() {
+        // Issue #608. specification/BLOCKS.md, Breaking rules: leaves give
+        // their drop to the scissors; game-mechanics/MISC.md, Trees: leaves
+        // and saplings. At this place the roll gives a sapling.
+        let birch = crate::blocks::state::tree_states("birch");
+        let drops = leaves_broken_holding(&[(0, ItemStack::new("wanderlands:scissors", 1))]);
+        assert_eq!(
+            drops,
+            vec![ItemStack::new("wanderlands:sapling", 1).with_states(birch)]
+        );
+    }
+
+    #[test]
+    fn leaves_broken_by_hand_give_nothing() {
+        // specification/BLOCKS.md, Breaking rules: the hand gets no drop
+        // from leaves, at the place where the scissors get a sapling.
+        assert_eq!(leaves_broken_holding(&[]), vec![]);
     }
 
     #[test]
@@ -1511,7 +1558,7 @@ mod tests {
         breaks_after(&mut app, 7500);
         let broken = broken(&app);
         assert_eq!(broken.len(), 1, "one block broken");
-        assert_eq!(broken[0].drop, None, "stone by hand gives nothing");
+        assert_eq!(broken[0].drops, vec![], "stone by hand gives nothing");
     }
 
     #[test]
@@ -1526,8 +1573,8 @@ mod tests {
         );
         breaks_after(&mut app, 1150);
         assert_eq!(
-            broken(&app)[0].drop,
-            Some(ItemStack::new("wanderlands:cobblestone", 1)),
+            broken(&app)[0].drops,
+            vec![ItemStack::new("wanderlands:cobblestone", 1)],
             "a pickaxe collects stone"
         );
     }
@@ -1544,7 +1591,7 @@ mod tests {
             1,
         );
         breaks_after(&mut app, 7500);
-        assert_eq!(broken(&app)[0].drop, None, "stone by hand gives nothing");
+        assert_eq!(broken(&app)[0].drops, vec![], "stone by hand gives nothing");
     }
 
     #[test]
