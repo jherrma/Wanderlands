@@ -23,7 +23,7 @@ Small definitions that need no file of their own: stacking, the hotbar, moving i
 
 How an item lying in the world goes into the inventory (`specification/ITEMS.md`, Inventory and stacking).
 
-- An item is picked up when it lies within 0.5 blocks of the player. Status: operator.
+- An item is picked up when it lies within 1 block of the player's body. Status: operator.
 - Pickup is immediate: there is no delay once the item is within that distance. Status: operator.
 - Every item that fits into the inventory is picked up; when only part of a stack fits, that part is picked up and the rest stays on the ground. A full inventory picks up nothing that does not fit. Status: operator.
 - Items on the ground may overlap (clip into each other); they do not push each other apart. Status: operator.

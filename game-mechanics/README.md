@@ -165,7 +165,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | New world: starting choices (heading) | [MISC.md](MISC.md) | The new world screen starts on survival and easy. |
 | Ore (heading) | [WORLD.md](WORLD.md) | Levels and largest vein of each ore; vein size, tries per chunk and spread; pockets of dirt, gravel and other stone. |
 | Other damage rules: open (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Sweep, knockback, short protection, armour, damage reduction, damage types and creature rules: all open. |
-| Picking up (heading) | [MISC.md](MISC.md) | Pickup within 0.5 blocks, at once; the part of a stack that fits is taken; items on the ground may overlap. |
+| Picking up (heading) | [MISC.md](MISC.md) | Pickup within 1 block of the player's body, at once; the part of a stack that fits is taken; items on the ground may overlap. |
 | Planks | [RECIPES.md](RECIPES.md) | One log gives 4 planks of its tree type. |
 | Player: falls, air and drowning (heading) | [PLAYER.md](PLAYER.md) | Fall damage, air and drowning. |
 | Player: health and healing (heading) | [PLAYER.md](PLAYER.md) | Maximum health, healing, starving by difficulty. |
