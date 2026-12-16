@@ -20,6 +20,7 @@ use crate::blocks::kinds::bedrock::BEDROCK;
 use crate::blocks::kinds::fence;
 use crate::blocks::kinds::furnace::{self, FURNACE_ID};
 use crate::blocks::kinds::leaves;
+use crate::blocks::kinds::plants::{Plant, PlantDrop};
 use crate::blocks::kinds::stone;
 use crate::blocks::kinds::wood::{Log, WoodBlock, WoodKind};
 use crate::blocks::kinds::workbench::WORKBENCH;
@@ -73,6 +74,9 @@ pub fn break_time(id: &str, tool: Option<Tool>, mode: GameMode) -> Option<Durati
     if id == leaves::ID {
         return Some(leaves::break_time(tool, mode));
     }
+    if let Some(plant) = Plant::from_id(id) {
+        return plant.break_time(tool, mode);
+    }
     None
 }
 
@@ -101,15 +105,33 @@ pub fn drop(id: &str, tool: Option<Tool>) -> Option<(&'static str, u32)> {
     if let Some(wood) = WoodKind::from_id(id) {
         return Some((wood.id(), 1));
     }
+    // A flower gives itself. The drop of high grass goes by chance and is
+    // given only by [`drop_stack`], which is handed the roll; grass gives
+    // nothing.
+    if let Some(Plant::Flower(flower)) = Plant::from_id(id) {
+        return Some((Plant::Flower(flower).id(), 1));
+    }
     None
 }
 
 /// What breaking the block `id` in the states `states` with `tool` gives,
-/// as a stack, or `None` when it gives nothing. A log or planks block gives
-/// the item of its own tree type (`specification/ITEMS.md`, Wood and
-/// planks); its orientation is a state of the placed block only. Every
-/// other item has no state.
-pub fn drop_stack(id: &str, states: &BlockStates, tool: Option<Tool>) -> Option<ItemStack> {
+/// as a stack, or `None` when it gives nothing. `roll` is 64 random bits
+/// for a drop that goes by chance, as that of high grass. A log or planks
+/// block gives the item of its own tree type (`specification/ITEMS.md`,
+/// Wood and planks); its orientation is a state of the placed block only.
+/// Every other item has no state.
+pub fn drop_stack(
+    id: &str,
+    states: &BlockStates,
+    tool: Option<Tool>,
+    roll: u64,
+) -> Option<ItemStack> {
+    if let Some(plant) = Plant::from_id(id) {
+        return match plant.drops(tool, roll) {
+            PlantDrop::Item(item, count) => Some(ItemStack::new(item, count)),
+            PlantDrop::Nothing => None,
+        };
+    }
     let (item, count) = drop(id, tool)?;
     let stack = ItemStack::new(item, count);
     let tree = WoodKind::from_id(id).and_then(|_| states.get(TREE_TYPE));
@@ -138,6 +160,9 @@ pub fn is_placeable(id: &str) -> bool {
         // Logs and planks of every tree type are placed alike.
         return WoodBlock::all().any(|wood| wood.kind == kind && wood.is_placeable());
     }
+    if let Some(plant) = Plant::from_id(id) {
+        return plant.is_placeable() == Some(true);
+    }
     id == BEDROCK.id && BEDROCK.placeable
 }
 
@@ -157,6 +182,9 @@ pub fn face_texture(id: &str, face: Face) -> Option<String> {
     }
     if id == BEDROCK.id {
         return Some(BEDROCK.texture.to_owned());
+    }
+    if let Some(plant) = Plant::from_id(id) {
+        return Some(plant.texture().to_owned());
     }
     stone::stone_block(id).map(|block| block.id.replacen(':', ":block/", 1))
 }
@@ -185,6 +213,7 @@ pub fn item_face_texture(id: &str, states: &BlockStates, face: Face) -> Option<S
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
+    use crate::blocks::kinds::plants::{Flower, Plant, WHEAT_SEEDS_ID};
     use crate::blocks::kinds::stone::{COBBLESTONE_ID, STONE_ID};
     use crate::blocks::state::tree_states;
     use crate::items::tools::{Material, ToolClass};
@@ -267,7 +296,7 @@ mod tests {
         for tree in ["oak", "birch", "beech", "pine"] {
             let states = tree_states(tree);
             assert_eq!(
-                drop_stack(PLANKS, &states, None),
+                drop_stack(PLANKS, &states, None, 0),
                 Some(ItemStack::new(PLANKS, 1).with_states(states.clone())),
                 "{tree}"
             );
@@ -329,7 +358,7 @@ mod tests {
     #[test]
     fn a_block_of_a_kind_without_a_tree_type_gives_an_item_with_no_state() {
         assert_eq!(
-            drop_stack(DIRT, &tree_states("oak"), None),
+            drop_stack(DIRT, &tree_states("oak"), None, 0),
             Some(ItemStack::new(DIRT, 1))
         );
     }
@@ -443,6 +472,91 @@ mod tests {
     fn dirt_shows_the_same_texture_on_every_face() {
         for face in [Face::Top, Face::Bottom, Face::Side] {
             assert_eq!(face_texture(DIRT, face), texture(DIRT), "{face:?}");
+        }
+    }
+
+    /// Every breaker: the hand and a tool of every class.
+    fn every_breaker() -> Vec<Option<Tool>> {
+        [
+            ToolClass::Pickaxe,
+            ToolClass::Axe,
+            ToolClass::Shovel,
+            ToolClass::Hoe,
+            ToolClass::Sword,
+            ToolClass::Scissors,
+        ]
+        .into_iter()
+        .map(|class| {
+            Some(Tool {
+                class,
+                material: Material::Iron,
+            })
+        })
+        .chain([None])
+        .collect()
+    }
+
+    #[test]
+    fn grass_high_grass_and_flowers_break_at_once_in_both_modes() {
+        // game-mechanics/BREAKING-TIMES.md, rows "Grass, sapling, torch" and
+        // "High grass, flowers": at once, with anything.
+        for plant in Plant::ALL {
+            for tool in every_breaker() {
+                for mode in [GameMode::Survival, GameMode::Creative] {
+                    assert_eq!(
+                        break_time(plant.id(), tool, mode),
+                        Some(Duration::ZERO),
+                        "{plant:?} with {tool:?} in {mode:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_broken_flower_gives_itself_and_grass_gives_nothing() {
+        // specification/BLOCKS.md, Plants; game-mechanics/BLOCKS.md, Blocks:
+        // drops and tools.
+        for flower in Flower::ALL {
+            let id = Plant::Flower(flower).id();
+            for tool in every_breaker() {
+                assert_eq!(
+                    drop_stack(id, &BlockStates::new(), tool, u64::MAX),
+                    Some(ItemStack::new(id, 1)),
+                    "{id} with {tool:?}"
+                );
+            }
+        }
+        for roll in [0, u64::MAX] {
+            assert_eq!(
+                drop_stack(Plant::Grass.id(), &BlockStates::new(), None, roll),
+                None
+            );
+        }
+    }
+
+    #[test]
+    fn broken_high_grass_gives_wheat_seeds_by_its_roll() {
+        // game-mechanics/BLOCKS.md, Blocks: drops and tools: 1 wheat seeds
+        // with a chance of 50 percent, otherwise nothing.
+        let id = Plant::HighGrass.id();
+        assert_eq!(
+            drop_stack(id, &BlockStates::new(), None, 0),
+            Some(ItemStack::new(WHEAT_SEEDS_ID, 1))
+        );
+        assert_eq!(drop_stack(id, &BlockStates::new(), None, u64::MAX), None);
+    }
+
+    #[test]
+    fn every_plant_shows_its_own_picture_on_every_face() {
+        for plant in Plant::ALL {
+            for face in [Face::Top, Face::Bottom, Face::Side] {
+                assert_eq!(
+                    face_texture(plant.id(), face).as_deref(),
+                    Some(plant.texture()),
+                    "{plant:?} {face:?}"
+                );
+            }
         }
     }
 }

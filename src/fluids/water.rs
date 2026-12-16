@@ -226,13 +226,12 @@ fn drop_roll(now: u64, pos: IVec3) -> u64 {
 
 /// What the block `id` drops when water sweeps it away: the same as when
 /// the player breaks it by hand (`specification/FLUIDS.md`). `roll` decides
-/// a drop that goes by chance. A drop the game spec has not decided, such
-/// as that of grass, is nothing for now.
+/// a drop that goes by chance.
 pub fn swept_drop(id: &str, roll: u64) -> Option<(&'static str, u32)> {
     if let Some(plant) = Plant::from_id(id) {
         return match plant.drops(None, roll) {
             PlantDrop::Item(item, count) => Some((item, count)),
-            PlantDrop::Nothing | PlantDrop::Undecided => None,
+            PlantDrop::Nothing => None,
         };
     }
     if id == SAPLING_ID {

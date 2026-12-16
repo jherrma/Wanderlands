@@ -13,6 +13,7 @@ use bevy::prelude::*;
 
 use crate::blocks::breaking::WATER_ID;
 use crate::blocks::def::GRASS_BLOCK_ID;
+use crate::blocks::kinds::plants::{Plant, placing_replaces};
 use crate::falling::FallingWorld;
 use crate::fluids::FluidWorld;
 use crate::items::stack::ItemStack;
@@ -173,12 +174,16 @@ impl ShownWorld {
         self.block_id(pos) == Some(WATER_ID)
     }
 
-    /// Puts the block `id` at a place inside the square that holds air or
-    /// water; the block takes the place of the water
-    /// (`specification/FLUIDS.md`, The player and water). Returns whether it
-    /// was put there.
+    /// Puts the block `id` at a place inside the square that holds air,
+    /// water or a replaceable plant; the block takes the place of the water
+    /// (`specification/FLUIDS.md`, The player and water) or of the plant
+    /// (`game-mechanics/BLOCKS.md`, Blocks: plants). Returns whether it was
+    /// put there.
     pub fn put_block(&mut self, pos: IVec3, id: &str) -> bool {
-        if !self.holds(pos) || (self.kind_at(pos) != AIR && !self.is_water(pos)) {
+        let free = self.kind_at(pos) == AIR
+            || self.is_water(pos)
+            || self.block_id(pos).is_some_and(placing_replaces);
+        if !self.holds(pos) || !free {
             return false;
         }
         let Some(kind) = self.kind_of(id) else {
@@ -390,8 +395,10 @@ impl DrawnWorld for ShownWorld {
         ShownWorld::fluid_level(self, pos)
     }
 
+    /// Water and plants (`game-mechanics/BLOCKS.md`, Blocks: plants).
     fn see_through(&self, pos: IVec3) -> bool {
         self.is_water(pos)
+            || ShownWorld::block_id(self, pos).is_some_and(|id| Plant::from_id(id).is_some())
     }
 
     /// A chunk is drawn again after a change that touched it.
@@ -620,5 +627,28 @@ mod tests {
             !shown.is_solid(below + IVec3::Y) && !shown.is_solid(below + IVec3::Y * 2),
             "the player's body is in the air"
         );
+    }
+
+    #[test]
+    fn a_placed_block_takes_the_place_of_high_grass_but_not_of_a_flower() {
+        // game-mechanics/BLOCKS.md, Blocks: properties and Blocks: plants:
+        // grass and high grass are replaceable, flowers are not.
+        let mut shown = ShownWorld::default();
+        let top = shown.world.surface + 1;
+        let (grass, flower) = (IVec3::new(2, top, 2), IVec3::new(4, top, 2));
+        assert!(shown.put_block(grass, "wanderlands:high_grass"));
+        assert!(shown.put_block(flower, "wanderlands:cornflower"));
+        assert!(BlockEditor::put_block(
+            &mut shown,
+            grass,
+            "wanderlands:stone"
+        ));
+        assert_eq!(shown.block_id(grass), Some("wanderlands:stone"));
+        assert!(!BlockEditor::put_block(
+            &mut shown,
+            flower,
+            "wanderlands:stone"
+        ));
+        assert_eq!(shown.block_id(flower), Some("wanderlands:cornflower"));
     }
 }

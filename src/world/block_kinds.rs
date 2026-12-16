@@ -5,6 +5,7 @@ use bevy::math::IVec3;
 
 use crate::blocks::breaking::{LAVA_ID, WATER_ID};
 use crate::blocks::kinds::fence::{COLLISION_HEIGHT, FENCE_GATE_ID, FENCE_ID, GateState};
+use crate::blocks::kinds::plants::is_passable_plant;
 use crate::blocks::kinds::sapling::TreeSite;
 use crate::blocks::kinds::stairs::Stairs;
 use crate::fire::FIRE_ID;
@@ -30,11 +31,13 @@ impl TreeSite for BlockWorld {
 /// (`game-mechanics/BLOCKS.md`, Blocks: shapes): the fence and the fence gate
 /// reach 1.5 blocks high, stairs are walked up, and every other block fills
 /// its square. The world holds no open state for a gate yet, so a gate is
-/// closed, as a placed gate starts. Water, lava and fire are passable
+/// closed, as a placed gate starts. Water, lava, fire and the small plants
+/// (grass, high grass, flowers, saplings) are passable
 /// (`game-mechanics/BLOCKS.md`, Blocks: properties).
 pub fn collision_of(id: &str) -> Collision {
     match id {
         WATER_ID | LAVA_ID | FIRE_ID => Collision::Passable,
+        _ if is_passable_plant(id) => Collision::Passable,
         FENCE_ID => Collision::of_height(COLLISION_HEIGHT),
         FENCE_GATE_ID => Collision::of_height(GateState::default().collision_height()),
         Stairs::WOODEN_ID | Stairs::STONE_ID => Collision::Stairs,
@@ -205,7 +208,12 @@ mod tests {
         let Some(stone) = registry.kind(STONE_ID) else {
             unreachable!("the bootstrap registry holds stone");
         };
-        for (i, plant) in Plant::ALL.into_iter().enumerate() {
+        // Grass and high grass are replaceable; flowers are not
+        // (game-mechanics/BLOCKS.md, Blocks: plants).
+        let replaceable = Plant::ALL
+            .into_iter()
+            .filter(|plant| plant.is_replaceable());
+        for (i, plant) in replaceable.enumerate() {
             let pos = IVec3::new(i32::try_from(i).unwrap_or_default(), 64, 0);
             let Ok(kind) = registry.register(plant.id()) else {
                 unreachable!("{} is a new, valid id", plant.id());
@@ -252,6 +260,17 @@ mod tests {
     fn water_stops_nobody() {
         // specification/BLOCKS.md and issue #197: water is passable.
         assert_eq!(collision_of(WATER_ID), Collision::Passable);
+    }
+
+    #[test]
+    fn grass_high_grass_flowers_and_saplings_stop_nobody() {
+        // specification/BLOCKS.md, Solid or passable: grass and high grass can
+        // be walked through; Plants: flowers are passable plants;
+        // game-mechanics/BLOCKS.md, Blocks: properties: the sapling too.
+        for plant in Plant::ALL {
+            assert_eq!(collision_of(plant.id()), Collision::Passable, "{plant:?}");
+        }
+        assert_eq!(collision_of(SAPLING_ID), Collision::Passable, "sapling");
     }
 
     #[test]

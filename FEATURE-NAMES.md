@@ -9,6 +9,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - grass
 - high grass (a taller plant like grass)
 - flowers (small plants of some kinds; the kinds' names are to be recorded here when chosen)
+  - dandelion, poppy, azure bluet, red tulip, orange tulip, white tulip, pink tulip, oxeye daisy, cornflower (real flower names, the small flowers of the plains, `game-mechanics/FLOWERS.md`; draft, for the operator to confirm)
 - tilled dirt (dirt or a grass block worked with a hoe; crops are planted on it)
 - potatoes, carrots, wheat (plain words; the MVP crops; origin: reference)
 - wheat seeds (plain words; planted to grow wheat; fed to fish to breed them; origin: reference)

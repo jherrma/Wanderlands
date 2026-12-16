@@ -32,6 +32,7 @@ use super::super::caves::Caves;
 use super::super::seed::WorldSeed;
 use super::super::terrain::{Column, Terrain};
 use super::super::tuning::{AS_SPEC, Tuning};
+use super::plants::write_plants_tuned;
 
 /// The dirt id (`game-mechanics/BLOCKS.md`, Ids).
 const DIRT_ID: &str = "wanderlands:dirt";
@@ -562,8 +563,9 @@ const CLEAR_START_REACH: i32 = 8;
 /// Where a new world's player first stands, clear of trees: the column
 /// nearest `column`, out to [`CLEAR_START_REACH`] columns, that is dry land
 /// with no log or leaves anywhere above it, so the player never starts
-/// inside a trunk or a crown; `column` itself when none is found. Default
-/// chosen: the spec does not say where a new world's player starts.
+/// inside a trunk or a crown, and no plant on it, so the player starts in
+/// the open air; `column` itself when none is found. Default chosen: the
+/// spec does not say where a new world's player starts.
 pub fn clear_of_trees(seed: WorldSeed, column: IVec2) -> (IVec2, Column) {
     clear_of_trees_tuned(seed, Tuning::default(), column)
 }
@@ -578,6 +580,9 @@ pub fn clear_of_trees_tuned(seed: WorldSeed, tuning: Tuning, column: IVec2) -> (
         .collect();
     let mut wooded = HashSet::new();
     write_trees_tuned(seed, tuning, &around, |pos, _, _| {
+        wooded.insert(IVec2::new(pos.x, pos.z));
+    });
+    write_plants_tuned(seed, tuning, &around, |pos, _| {
         wooded.insert(IVec2::new(pos.x, pos.z));
     });
     // The step aside stays on the kind of land the start was chosen for:

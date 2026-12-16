@@ -147,6 +147,21 @@ The mix follows the tree lists in `specification/BIOMES.md` (Tree types): oak an
 
 - Forest canopy: seen from above, leaves cover at least three quarters of the forest's ground (`specification/BIOMES.md`: the sky is partly hidden by leaves). Status: open, starting value, subject to calibration.
 
+### Grass per biome
+
+How much of the ground world generation covers with grass and high grass (`specification/BIOMES.md`, The MVP biomes). The share is of the places that can hold a plant: the top of a grass block on dry land, with air above it, that no cave has opened. Each such place is drawn on its own. Status of every line: open, starting value, subject to calibration (a draft by the implementer of issue #512, for the operator to confirm or change).
+
+| Biome | Grass | High grass |
+|---|---|---|
+| Plains | 1/4 of the places | 1/8 of the places |
+| Forest | 1/8 of the places | none |
+| Desert, ocean, mountains, conifer forest | none | none |
+
+- A plant stands one level above the grass block it grows on, never under water and never on sand, dirt or stone.
+- A tree takes the place of a plant where its trunk or leaves reach: trees are placed after the plants.
+- Flowers are placed after grass and high grass and take their place ([Flowers](FLOWERS.md), Where flowers grow).
+- Whether the conifer forest and the low slopes of the mountains grow grass stays open, with the ground of the conifer forest (see Open questions).
+
 ### Tree shapes
 
 Each tree type has four shapes, from small to large, that differ in trunk height and crown size. The trunk height is the number of logs one above the other; the crown size is how far the leaves reach out from the trunk, in blocks, counted from the nearest log of the trunk. The trunk runs up into the crown, and leaves lie on top of it. Every crown reaches at least two blocks out from its trunk, and every leaves block of a grown tree lies within the connection distance of a log of its tree ([Misc](MISC.md), Connection distance), so a tree that has just grown loses no leaves. The largest shape of the oak, the beech and the pine stands on a trunk two logs wide and two logs deep, with its crown centred on that trunk; world generation grows it only where the four columns of the trunk have the same ground of grass block or dirt, and otherwise grows the third shape in its place. The birch stays one log wide, as a slim tree (`specification/BLOCKS.md`). Status: open, starting value, subject to calibration.

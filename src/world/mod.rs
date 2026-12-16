@@ -387,6 +387,54 @@ mod tests {
         }
     }
 
+    const POPPY: &str = "wanderlands:poppy";
+
+    #[test]
+    fn a_flower_breaks_in_one_tick_of_survival_and_lies_as_its_own_item() {
+        // game-mechanics/BREAKING-TIMES.md, row "High grass, flowers": at
+        // once; specification/BLOCKS.md, Plants: a flower drops itself.
+        let mut world = ShownWorld::default();
+        let flower = IVec3::new(3, world.world.surface + 1, 5);
+        assert!(world.put_block(flower, POPPY));
+        let mut app = app_breaking_in(GameMode::Survival, world);
+        hold_break_on(&mut app, flower);
+        assert_eq!(shown(&app).block_id(flower), None, "broken in one tick");
+        assert_eq!(
+            shown(&app).items(),
+            [(flower, POPPY.to_owned(), 1)],
+            "the poppy lies where it stood"
+        );
+    }
+
+    #[test]
+    fn breaking_the_ground_under_a_plant_breaks_the_plant_too() {
+        // game-mechanics/BLOCKS.md, Blocks: plants: a plant needs the block
+        // under it; it breaks with it and gives its drop.
+        for mode in [GameMode::Survival, GameMode::Creative] {
+            let mut world = ShownWorld::default();
+            let ground = IVec3::new(3, world.world.surface, 5);
+            let flower = ground + IVec3::Y;
+            assert!(world.put_block(flower, POPPY));
+            let mut app = app_breaking_in(mode, world);
+            let mut ticks = 0;
+            while shown(&app).block_id(ground).is_some() && ticks < 100 {
+                hold_break_on(&mut app, ground);
+                ticks += 1;
+            }
+            assert_eq!(shown(&app).block_id(ground), None, "{mode:?}: broken");
+            assert_eq!(
+                shown(&app).block_id(flower),
+                None,
+                "{mode:?}: the flower broke with its ground"
+            );
+            let items = shown(&app).items();
+            assert!(
+                items.contains(&(flower, POPPY.to_owned(), 1)),
+                "{mode:?}: the poppy lies where it stood: {items:?}"
+            );
+        }
+    }
+
     #[test]
     fn a_falling_block_cannot_be_broken() {
         // specification/FALLING-BLOCKS.md, Breaking falling blocks. In

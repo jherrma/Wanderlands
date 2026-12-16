@@ -86,7 +86,8 @@ pub trait BlockEditor: Ground + Resource<Mutability = Mutable> {
     /// was taken away.
     fn remove_block(&mut self, pos: IVec3) -> bool;
     /// Puts the block `id` at `pos` if the place is air (or water, in a
-    /// world with water, which the block replaces) and part of the world.
+    /// world with water, or a replaceable plant, which the block replaces)
+    /// and part of the world.
     /// Returns whether it was put there.
     fn put_block(&mut self, pos: IVec3, id: &str) -> bool;
     /// Puts the block `id` in the states `states` at `pos`, as

@@ -94,9 +94,9 @@ How to read the table:
 | Leaves (every tree type) | yes | yes | open | open | in part | open | no | no | 0 | reference |
 | Sapling (every tree type) | yes | yes, on a grass block or dirt | passable | a small plant | open | no | no | no | 0 | reference |
 | Planks (every tree type) | yes | yes | solid | full | no | no | no | no | 0 | reference |
-| Grass | yes | open | passable | a small plant | open | yes | no | no | 0 | reference |
-| High grass | yes | open | passable | a taller plant | open | yes | no | no | 0 | reference |
-| Flowers (each kind) | yes | yes | passable | a small plant; a tall flower is two blocks high ([Flowers](FLOWERS.md)) | open | open | no | no | 0 | reference |
+| Grass | yes | open | passable | a small plant ([Blocks: plants](#blocks-plants)) | yes ([Blocks: plants](#blocks-plants)) | yes | no | no | 0 | reference |
+| High grass | yes | open | passable | a taller plant ([Blocks: plants](#blocks-plants)) | yes ([Blocks: plants](#blocks-plants)) | yes | no | no | 0 | reference |
+| Flowers (each kind) | yes | yes | passable | a small plant; a tall flower is two blocks high ([Flowers](FLOWERS.md)) | yes ([Blocks: plants](#blocks-plants)) | no ([Blocks: plants](#blocks-plants)) | no | no | 0 | reference |
 | Potato crop, carrot crop, wheat crop | yes | yes: planted on tilled dirt from a potato, a carrot or wheat seeds | open | open; it shows its growth stage | open | open | no | no | 0 | reference |
 | Water | no | open | passable; the player swims | a fluid with a level ([Water](FLUIDS.md)) | in part | yes | no | no | 0 | reference |
 | Lava | no | open | passable | a fluid with a level ([Lava](FLUIDS.md)) | open | open | no | no | 15 | reference |
@@ -122,10 +122,9 @@ Open questions:
 - Are leaves solid, are they full, and are they replaceable? `specification/FLUIDS.md` says leaves stop water; no goal state says whether the player stands on them or walks through them.
 - The shape of tilled dirt, and whether it lets light through.
 - Are crops passable and replaceable, and what shape do they have at each growth stage?
-- Are flowers replaceable, as high grass is?
 - Is lava replaceable, so that placing a block in still or flowing lava removes it?
 - Is snow solid or passable, how high is its collision at each number of layers, and is a single layer replaceable (`specification/BLOCKS.md`, Open questions)?
-- Which of these let light and sight pass: snow, lava, grass, high grass, flowers, saplings, crops, fire, the bed, the fence, the fence gate and both stairs? Tilled dirt is listed above.
+- Which of these let light and sight pass: snow, lava, saplings, crops, fire, the bed, the fence, the fence gate and both stairs? Tilled dirt is listed above.
 
 ## Blocks: drops and tools
 
@@ -152,7 +151,7 @@ What each block kind drops, which tool it needs to drop anything, which tool cla
 | Leaves (every tree type) | with the scissors only: by chance a sapling of its tree type, sticks, both or nothing; by hand or any other tool, nothing ([Trees: leaves and saplings](MISC.md)) | the scissors for the drop; no tool for the time: every breaker takes the hand time | none | 0.2 | 0.3 |
 | Sapling (every tree type) | open: itself, to confirm | nothing | none | 0 | at once |
 | Planks (every tree type) | open: itself, to confirm | nothing | axe | 2 | 3 |
-| Grass | open | nothing | none | 0 | at once |
+| Grass | nothing ([Blocks: plants](#blocks-plants)) | nothing | none | 0 | at once |
 | High grass | 1 wheat seeds with a chance of 50 percent, otherwise nothing ([Crops](CROPS.md)) | nothing | none | 0 | at once |
 | Flowers (each kind) | itself | nothing | none | 0 | at once |
 | Potato crop | grown: 3 to 4 potatoes ([Crops](CROPS.md)); not grown: open | nothing | none | 0 | at once |
@@ -178,7 +177,6 @@ What each block kind drops, which tool it needs to drop anything, which tool cla
 
 Open questions:
 - Do planks and saplings drop themselves? The goal states call them soft blocks that give their drop by hand, but do not name the drop.
-- What does grass drop, if anything?
 - How many items does each ore drop? The goal states name the item, not the count.
 - How does a player get a leaves block as an item? `specification/ITEMS.md` lists leaves among the block items, but broken leaves give only a sapling or sticks.
 - Resolved: the axe breaks wooden stairs, the fence and the fence gate faster, as it does logs and planks. Status: operator.
@@ -202,6 +200,18 @@ Open questions:
 - The fence's collision is 1.5 blocks high; its model is 1 block high. Status: reference.
 - A closed fence gate's collision is 1.5 blocks high, like the fence's.
 - The bed's footprint is 2 by 1 squares; its model is 0.5 blocks high, and its collision fills the full block height of 1.
+
+## Blocks: plants
+
+Grass, high grass and the small flowers (`specification/BLOCKS.md`, Plants). Status of every line: open, starting value, subject to calibration (a draft by the implementer of issue #512, for the operator to confirm or change).
+
+- Look: a plant is drawn as two upright pictures that cross in the middle of its square, so it looks the same from every side; it is not a cube. Grass is a low tuft in the lower half of its square; high grass fills its square up to the top; a small flower is a stem with a bloom. The pictures have clear parts, through which the blocks behind show.
+- Grass and high grass take the colour of the grass block under them where that colour varies from place to place.
+- Light and sight pass through grass, high grass and flowers: they do not hide the faces of the blocks beside them and do not darken the corners of the ground they stand on.
+- A plant has no collision: the player, creatures and lying items pass through it. The player can still point at it, so it can be broken; it stops the line of pointing like a block.
+- Flowers are not replaceable: placing a block where a flower stands is refused, as for a sapling. Grass and high grass are replaceable.
+- Grass drops nothing.
+- A plant needs the block under it: when that block is broken, the plant on top of it breaks with it and gives its drop, as if the player had broken it.
 
 ## Blocks: snow
 

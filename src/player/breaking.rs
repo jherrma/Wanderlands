@@ -17,6 +17,7 @@ use std::time::Duration;
 
 use bevy::prelude::*;
 
+use crate::blocks::kinds::plants::Plant;
 use crate::blocks::{breaking, times};
 use crate::items::stack::ItemStack;
 use crate::items::tools::Tool;
@@ -123,17 +124,52 @@ pub(super) fn break_pointed<G: BlockEditor>(
     let Some((pos, id)) = done.zip(id) else {
         return;
     };
-    let states = world.block_states(pos);
-    if world.remove_block(pos) {
-        let drop = breaking::drop_stack(&id, &states, tool);
-        // A broken block leaves its drop for the player to pick up
-        // (`specification/PLAYER.md`, `ITEMS.md`), in every game mode
-        // (`GAME-MODES.md`).
-        if let Some(stack) = &drop {
-            world.drop_item(pos, stack.clone());
+    if let Some(done) = break_block(&mut *world, pos, id, tool) {
+        broken.write(done);
+        // A plant needs the block under it: it breaks with it and gives its
+        // drop, as if the player had broken it (`game-mechanics/BLOCKS.md`,
+        // Blocks: plants).
+        let above = pos + IVec3::Y;
+        if let Some(plant) = world
+            .block_id(above)
+            .filter(|id| Plant::from_id(id).is_some())
+            && let Some(done) = break_block(&mut *world, above, plant, tool)
+        {
+            broken.write(done);
         }
-        broken.write(BlockBroken { pos, id, drop });
     }
+}
+
+/// Takes the block `id` at `pos` away and leaves its drop for `tool` lying
+/// there for the player to pick up (`specification/PLAYER.md`, `ITEMS.md`),
+/// in every game mode (`GAME-MODES.md`). `None` if nothing was taken away.
+fn break_block<G: BlockEditor>(
+    world: &mut G,
+    pos: IVec3,
+    id: String,
+    tool: Option<Tool>,
+) -> Option<BlockBroken> {
+    let states = world.block_states(pos);
+    if !world.remove_block(pos) {
+        return None;
+    }
+    let drop = breaking::drop_stack(&id, &states, tool, drop_roll(pos));
+    if let Some(stack) = &drop {
+        world.drop_item(pos, stack.clone());
+    }
+    Some(BlockBroken { pos, id, drop })
+}
+
+/// The random bits for a drop that goes by chance, as that of high grass: a
+/// number mixed from the place alone (splitmix64), the same on every
+/// platform, with no clock.
+fn drop_roll(pos: IVec3) -> u64 {
+    let place = (u64::from(pos.x as u32) << 32 | u64::from(pos.z as u32))
+        ^ u64::from(pos.y as u32).rotate_left(21);
+    let mut z = place.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
 }
 
 #[cfg(test)]

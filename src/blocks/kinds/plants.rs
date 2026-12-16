@@ -1,24 +1,21 @@
-//! Grass and high grass (issue #130): small passable plants. Their ids, names,
-//! properties, drops and breaking times.
+//! Grass, high grass (issue #130) and the small flowers of the plains (issue
+//! #512): small passable plants. Their ids, names, properties, drops,
+//! breaking times and textures.
 //!
 //! The block registry (issue #14) is not on `main` yet, so these kinds are a
 //! small table here, beside the tables of `blocks`, `stone` and `wood`, whose
 //! tool types they share. Every value comes from the game spec:
 //! `specification/BLOCKS.md` (Plants), `game-mechanics/BLOCKS.md` (Ids,
-//! properties, drops and tools), `game-mechanics/BREAKING-TIMES.md` and
-//! `game-mechanics/CROPS.md` (Crops).
+//! properties, drops and tools, Blocks: plants), `game-mechanics/FLOWERS.md`,
+//! `game-mechanics/BREAKING-TIMES.md` and `game-mechanics/CROPS.md` (Crops).
 //!
-//! Flowers are not here yet: the game spec has not confirmed their kinds and
-//! their names are not in `FEATURE-NAMES.md` (`game-mechanics/WORLD.md`,
-//! Flowers), so no flower id or name can be given.
-//!
-//! Values the game spec leaves open are `None` or [`PlantDrop::Undecided`]
-//! here, never a guess: whether grass and high grass can be placed, what grass
-//! drops, and how long high grass takes to break in survival mode.
+//! The tall flowers are not here yet: how their two halves are kept and
+//! broken is open (`specification/BLOCKS.md`, Open questions). Whether grass
+//! and high grass can be placed is open too, so it is `None` here.
 
 #![allow(
     dead_code,
-    reason = "breaking, placing, drops and world generation are not written yet"
+    reason = "placing plants from the inventory is not written yet"
 )]
 
 use std::time::Duration;
@@ -33,11 +30,90 @@ use crate::modes::GameMode;
 /// (`game-mechanics/BLOCKS.md`, Blocks: drops and tools); this one is proposed.
 pub const WHEAT_SEEDS_ID: &str = "wanderlands:wheat_seeds";
 
+/// The small flower kinds of the plains (`game-mechanics/FLOWERS.md`, Flower
+/// kinds, Ids).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Flower {
+    Dandelion,
+    Poppy,
+    AzureBluet,
+    RedTulip,
+    OrangeTulip,
+    WhiteTulip,
+    PinkTulip,
+    OxeyeDaisy,
+    Cornflower,
+}
+
+impl Flower {
+    /// Every small flower kind.
+    pub const ALL: [Flower; 9] = [
+        Flower::Dandelion,
+        Flower::Poppy,
+        Flower::AzureBluet,
+        Flower::RedTulip,
+        Flower::OrangeTulip,
+        Flower::WhiteTulip,
+        Flower::PinkTulip,
+        Flower::OxeyeDaisy,
+        Flower::Cornflower,
+    ];
+
+    /// The flowers that grow in the common patches of the plains: every
+    /// kind but the tulips (`game-mechanics/FLOWERS.md`, Where flowers grow).
+    pub const COMMON: [Flower; 5] = [
+        Flower::Dandelion,
+        Flower::Poppy,
+        Flower::AzureBluet,
+        Flower::OxeyeDaisy,
+        Flower::Cornflower,
+    ];
+
+    /// The tulips, which grow only in rare patches.
+    pub const TULIPS: [Flower; 4] = [
+        Flower::RedTulip,
+        Flower::OrangeTulip,
+        Flower::WhiteTulip,
+        Flower::PinkTulip,
+    ];
+
+    /// The name part of its id, which is also the name of its texture.
+    fn key(self) -> &'static str {
+        match self {
+            Flower::Dandelion => "dandelion",
+            Flower::Poppy => "poppy",
+            Flower::AzureBluet => "azure_bluet",
+            Flower::RedTulip => "red_tulip",
+            Flower::OrangeTulip => "orange_tulip",
+            Flower::WhiteTulip => "white_tulip",
+            Flower::PinkTulip => "pink_tulip",
+            Flower::OxeyeDaisy => "oxeye_daisy",
+            Flower::Cornflower => "cornflower",
+        }
+    }
+
+    /// The name the player sees (English; `FEATURE-NAMES.md`).
+    pub fn name(self) -> &'static str {
+        match self {
+            Flower::Dandelion => "dandelion",
+            Flower::Poppy => "poppy",
+            Flower::AzureBluet => "azure bluet",
+            Flower::RedTulip => "red tulip",
+            Flower::OrangeTulip => "orange tulip",
+            Flower::WhiteTulip => "white tulip",
+            Flower::PinkTulip => "pink tulip",
+            Flower::OxeyeDaisy => "oxeye daisy",
+            Flower::Cornflower => "cornflower",
+        }
+    }
+}
+
 /// The plant block kinds of this module.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Plant {
     Grass,
     HighGrass,
+    Flower(Flower),
 }
 
 /// What breaking a plant gives.
@@ -47,24 +123,49 @@ pub enum PlantDrop {
     Nothing,
     /// `count` of the item with this full id.
     Item(&'static str, u32),
-    /// The game spec has not decided the drop yet.
-    Undecided,
 }
 
 impl Plant {
-    pub const ALL: [Plant; 2] = [Plant::Grass, Plant::HighGrass];
+    /// Every plant kind: grass, high grass and every small flower.
+    pub const ALL: [Plant; 11] = [
+        Plant::Grass,
+        Plant::HighGrass,
+        Plant::Flower(Flower::Dandelion),
+        Plant::Flower(Flower::Poppy),
+        Plant::Flower(Flower::AzureBluet),
+        Plant::Flower(Flower::RedTulip),
+        Plant::Flower(Flower::OrangeTulip),
+        Plant::Flower(Flower::WhiteTulip),
+        Plant::Flower(Flower::PinkTulip),
+        Plant::Flower(Flower::OxeyeDaisy),
+        Plant::Flower(Flower::Cornflower),
+    ];
 
     /// The full id, `namespace:name` (`game-mechanics/BLOCKS.md`, Blocks: ids
-    /// and states). Neither plant has a state.
+    /// and states; `game-mechanics/FLOWERS.md`, Ids). No plant has a state.
     pub fn id(self) -> &'static str {
         match self {
             Plant::Grass => "wanderlands:grass",
             Plant::HighGrass => "wanderlands:high_grass",
+            Plant::Flower(Flower::Dandelion) => "wanderlands:dandelion",
+            Plant::Flower(Flower::Poppy) => "wanderlands:poppy",
+            Plant::Flower(Flower::AzureBluet) => "wanderlands:azure_bluet",
+            Plant::Flower(Flower::RedTulip) => "wanderlands:red_tulip",
+            Plant::Flower(Flower::OrangeTulip) => "wanderlands:orange_tulip",
+            Plant::Flower(Flower::WhiteTulip) => "wanderlands:white_tulip",
+            Plant::Flower(Flower::PinkTulip) => "wanderlands:pink_tulip",
+            Plant::Flower(Flower::OxeyeDaisy) => "wanderlands:oxeye_daisy",
+            Plant::Flower(Flower::Cornflower) => "wanderlands:cornflower",
         }
     }
 
     /// The plant for a full id; `None` for any other id.
     pub fn from_id(id: &str) -> Option<Plant> {
+        // Drawing asks this of many blocks: every plant id starts the same
+        // way, and most other ids are of another length.
+        if !id.starts_with("wanderlands:") {
+            return None;
+        }
         Plant::ALL.into_iter().find(|plant| plant.id() == id)
     }
 
@@ -73,7 +174,34 @@ impl Plant {
         match self {
             Plant::Grass => "grass",
             Plant::HighGrass => "high grass",
+            Plant::Flower(flower) => flower.name(),
         }
+    }
+
+    /// The logical name of its texture, for the asset lookup: the picture
+    /// drawn on both of its crossed faces (`game-mechanics/BLOCKS.md`,
+    /// Blocks: plants).
+    pub fn texture(self) -> &'static str {
+        match self {
+            Plant::Grass => "wanderlands:block/grass",
+            Plant::HighGrass => "wanderlands:block/high_grass",
+            Plant::Flower(Flower::Dandelion) => "wanderlands:block/dandelion",
+            Plant::Flower(Flower::Poppy) => "wanderlands:block/poppy",
+            Plant::Flower(Flower::AzureBluet) => "wanderlands:block/azure_bluet",
+            Plant::Flower(Flower::RedTulip) => "wanderlands:block/red_tulip",
+            Plant::Flower(Flower::OrangeTulip) => "wanderlands:block/orange_tulip",
+            Plant::Flower(Flower::WhiteTulip) => "wanderlands:block/white_tulip",
+            Plant::Flower(Flower::PinkTulip) => "wanderlands:block/pink_tulip",
+            Plant::Flower(Flower::OxeyeDaisy) => "wanderlands:block/oxeye_daisy",
+            Plant::Flower(Flower::Cornflower) => "wanderlands:block/cornflower",
+        }
+    }
+
+    /// Whether it takes the colour of the grass block under it where that
+    /// colour varies (`game-mechanics/BLOCKS.md`, Blocks: plants): grass and
+    /// high grass do, flowers keep their own colours.
+    pub fn takes_grass_colour(self) -> bool {
+        matches!(self, Plant::Grass | Plant::HighGrass)
     }
 
     /// Plants are passable: the player and creatures walk through them
@@ -82,17 +210,22 @@ impl Plant {
         false
     }
 
-    /// Placing a block in a plant's place removes the plant
-    /// (`game-mechanics/BLOCKS.md`, Blocks: properties).
+    /// Placing a block in the place of grass or high grass removes the
+    /// plant; a flower keeps its place (`game-mechanics/BLOCKS.md`, Blocks:
+    /// properties, Blocks: plants).
     pub fn is_replaceable(self) -> bool {
-        true
+        !matches!(self, Plant::Flower(_))
     }
 
-    /// Whether the player can place it; `None` because the game spec leaves it
-    /// open for grass and high grass (`game-mechanics/BLOCKS.md`, Blocks:
+    /// Whether the player can place it: a flower can be placed
+    /// (`specification/BLOCKS.md`, Plants); for grass and high grass the game
+    /// spec leaves it open, so `None` (`game-mechanics/BLOCKS.md`, Blocks:
     /// properties).
     pub fn is_placeable(self) -> Option<bool> {
-        None
+        match self {
+            Plant::Flower(_) => Some(true),
+            Plant::Grass | Plant::HighGrass => None,
+        }
     }
 
     /// The light level it gives (`game-mechanics/BLOCKS.md`, Blocks: properties).
@@ -100,32 +233,28 @@ impl Plant {
         0
     }
 
-    /// How long breaking it takes, by hand (`None`) or with a tool. Grass has
-    /// hardness 0 and breaks at once; no tool class is faster on either plant.
-    /// In creative mode every block breaks at once. `None` where the game spec
-    /// has not decided the time yet (high grass in survival mode).
+    /// How long breaking it takes, by hand (`None`) or with a tool. Every
+    /// plant has hardness 0 and breaks at once, with the hand and with every
+    /// tool, in both game modes (`game-mechanics/BREAKING-TIMES.md`, rows
+    /// "Grass, sapling, torch" and "High grass, flowers").
     pub fn break_time(self, tool: Option<Tool>, mode: GameMode) -> Option<Duration> {
-        let _ = tool;
-        if mode == GameMode::Creative {
-            return Some(Duration::ZERO);
-        }
-        match self {
-            Plant::Grass => Some(Duration::ZERO),
-            Plant::HighGrass => None,
-        }
+        let _ = (tool, mode);
+        Some(Duration::ZERO)
     }
 
     /// What breaking it gives, by hand (`None`) or with a tool; the hand and
-    /// every tool give the same. `roll` is 64 random bits from a named, seeded
-    /// random stream: high grass drops one wheat seeds when its top bit is
-    /// clear, so with a chance of exactly one half, and nothing otherwise
-    /// (`game-mechanics/CROPS.md`, Crops).
+    /// every tool give the same. `roll` is 64 random bits: high grass drops
+    /// one wheat seeds when its top bit is clear, so with a chance of exactly
+    /// one half, and nothing otherwise (`game-mechanics/CROPS.md`, Crops).
+    /// Grass drops nothing (`game-mechanics/BLOCKS.md`, Blocks: plants); a
+    /// flower drops itself (`specification/BLOCKS.md`, Plants).
     pub fn drops(self, tool: Option<Tool>, roll: u64) -> PlantDrop {
         let _ = tool;
         match self {
-            Plant::Grass => PlantDrop::Undecided,
+            Plant::Grass => PlantDrop::Nothing,
             Plant::HighGrass if roll >> 63 == 0 => PlantDrop::Item(WHEAT_SEEDS_ID, 1),
             Plant::HighGrass => PlantDrop::Nothing,
+            Plant::Flower(_) => PlantDrop::Item(self.id(), 1),
         }
     }
 }
@@ -137,9 +266,9 @@ pub fn placing_replaces(id: &str) -> bool {
     id == AIR_ID || Plant::from_id(id).is_some_and(Plant::is_replaceable)
 }
 
-/// Whether the block `id` is a small passable plant: grass, high grass or a
-/// sapling (`game-mechanics/BLOCKS.md`, Blocks: properties, Solid or
-/// passable). Any other id, an unknown one included, is not.
+/// Whether the block `id` is a small passable plant: grass, high grass, a
+/// flower or a sapling (`game-mechanics/BLOCKS.md`, Blocks: properties,
+/// Solid or passable). Any other id, an unknown one included, is not.
 pub fn is_passable_plant(id: &str) -> bool {
     match Plant::from_id(id) {
         Some(plant) => !plant.is_solid(),
@@ -206,6 +335,11 @@ mod tests {
         for id in ["wanderlands:grass", "wanderlands:high_grass", SAPLING_ID] {
             assert!(is_passable_plant(id), "{id} is passable");
         }
+        // game-mechanics/BLOCKS.md, Blocks: properties: flowers are passable.
+        for flower in Flower::ALL {
+            let id = Plant::Flower(flower).id();
+            assert!(is_passable_plant(id), "{id} is passable");
+        }
         for id in ["wanderlands:stone", "wanderlands:sand", AIR_ID, ""] {
             assert!(!is_passable_plant(id), "{id:?} is no passable plant");
         }
@@ -226,12 +360,31 @@ mod tests {
     }
 
     #[test]
-    fn plants_are_passable_replaceable_and_dark() {
+    fn plants_are_passable_and_dark() {
         // specification/BLOCKS.md, Plants; game-mechanics/BLOCKS.md, Blocks: properties.
         for plant in Plant::ALL {
             assert!(!plant.is_solid(), "{plant:?} can be walked through");
-            assert!(plant.is_replaceable(), "{plant:?} is replaceable");
             assert_eq!(plant.light(), 0, "{plant:?} gives no light");
+        }
+    }
+
+    #[test]
+    fn grass_and_high_grass_are_replaceable_and_flowers_are_not() {
+        // game-mechanics/BLOCKS.md, Blocks: properties, Blocks: plants.
+        assert!(Plant::Grass.is_replaceable());
+        assert!(Plant::HighGrass.is_replaceable());
+        for flower in Flower::ALL {
+            let plant = Plant::Flower(flower);
+            assert!(!plant.is_replaceable(), "{plant:?} keeps its place");
+            assert!(!placing_replaces(plant.id()), "{plant:?} keeps its place");
+        }
+    }
+
+    #[test]
+    fn a_flower_can_be_placed() {
+        // specification/BLOCKS.md, Plants: a flower can be placed.
+        for flower in Flower::ALL {
+            assert_eq!(Plant::Flower(flower).is_placeable(), Some(true));
         }
     }
 
@@ -248,14 +401,16 @@ mod tests {
     }
 
     #[test]
-    fn high_grass_has_no_survival_time_until_the_spec_decides_it() {
-        // game-mechanics/BREAKING-TIMES.md, row "High grass, flowers": open.
-        for tool in breakers() {
-            assert_eq!(
-                Plant::HighGrass.break_time(tool, GameMode::Survival),
-                None,
-                "high grass with {tool:?}"
-            );
+    fn high_grass_and_flowers_break_at_once_by_hand_and_with_every_tool() {
+        // game-mechanics/BREAKING-TIMES.md, row "High grass, flowers": at once.
+        for plant in Plant::ALL.into_iter().filter(|&p| p != Plant::Grass) {
+            for tool in breakers() {
+                assert_eq!(
+                    plant.break_time(tool, GameMode::Survival),
+                    Some(Duration::ZERO),
+                    "{plant:?} with {tool:?}"
+                );
+            }
         }
     }
 
@@ -291,11 +446,59 @@ mod tests {
     }
 
     #[test]
-    fn the_grass_drop_stays_undecided() {
-        // game-mechanics/BLOCKS.md, Blocks: drops and tools: grass drop open.
+    fn grass_drops_nothing() {
+        // game-mechanics/BLOCKS.md, Blocks: drops and tools; Blocks: plants.
         for tool in breakers() {
-            assert_eq!(Plant::Grass.drops(tool, 0), PlantDrop::Undecided);
+            for roll in [0, u64::MAX] {
+                assert_eq!(Plant::Grass.drops(tool, roll), PlantDrop::Nothing);
+            }
         }
+    }
+
+    #[test]
+    fn a_flower_drops_itself_whatever_breaks_it() {
+        // specification/BLOCKS.md, Plants: broken, a flower drops itself.
+        for flower in Flower::ALL {
+            let plant = Plant::Flower(flower);
+            for tool in breakers() {
+                for roll in [0, 1 << 63, u64::MAX] {
+                    assert_eq!(
+                        plant.drops(tool, roll),
+                        PlantDrop::Item(plant.id(), 1),
+                        "{plant:?} with {tool:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_plant_has_its_own_id_name_and_texture() {
+        // game-mechanics/FLOWERS.md, Ids: one id per flower kind; each kind
+        // has its own look (specification/BLOCKS.md, Plants).
+        let ids: std::collections::HashSet<_> = Plant::ALL.map(Plant::id).into();
+        let names: std::collections::HashSet<_> = Plant::ALL.map(Plant::name).into();
+        let textures: std::collections::HashSet<_> = Plant::ALL.map(Plant::texture).into();
+        assert_eq!(ids.len(), Plant::ALL.len());
+        assert_eq!(names.len(), Plant::ALL.len());
+        assert_eq!(textures.len(), Plant::ALL.len());
+        for plant in Plant::ALL {
+            assert!(
+                plant.texture().starts_with("wanderlands:block/"),
+                "{plant:?}: a block texture of the base game"
+            );
+        }
+    }
+
+    #[test]
+    fn the_flower_groups_split_the_flowers_of_the_plains() {
+        // game-mechanics/FLOWERS.md, Where flowers grow: tulips and the five
+        // other plains flowers.
+        let mut both: Vec<Flower> = Flower::COMMON.into_iter().chain(Flower::TULIPS).collect();
+        both.sort();
+        let mut all = Flower::ALL.to_vec();
+        all.sort();
+        assert_eq!(both, all);
     }
 
     #[test]
