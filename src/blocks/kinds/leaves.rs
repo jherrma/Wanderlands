@@ -29,10 +29,14 @@ use std::time::Duration;
 
 use bevy::math::IVec3;
 
+use crate::items::stack::ItemStack;
 use crate::items::tools::{Tool, ToolClass};
 
+use crate::blocks::kinds::sapling::SAPLING_ID;
+use crate::blocks::state::{BlockStates, TREE_TYPE};
 use crate::blocks::times;
 use crate::blocks::tree_type::TreeType;
+use crate::crafting::recipes::STICK_ID;
 use crate::faces::FACES;
 use crate::modes::GameMode;
 
@@ -103,6 +107,48 @@ impl DropDraws {
             stick_count: next(),
         }
     }
+
+    /// Three draws made from one roll of 64 random bits: the next three
+    /// numbers of a SplitMix64 sequence (Steele, Lea and Flood, OOPSLA
+    /// 2014) that starts at `roll`.
+    pub fn from_roll(roll: u64) -> DropDraws {
+        let mut state = roll;
+        DropDraws::take(|| {
+            state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+            let mut z = state;
+            z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+            z ^ (z >> 31)
+        })
+    }
+}
+
+/// The stacks a leaves block in the states `states` leaves lying, from what
+/// `drops` gives for leaves of its tree type: a sapling of that tree type,
+/// sticks, both or nothing (`game-mechanics/MISC.md`, Trees: leaves and
+/// saplings). Leaves with no known tree type give no sapling.
+pub fn drop_stacks(
+    states: &BlockStates,
+    drops: impl FnOnce(Leaves) -> LeafDrops,
+) -> Vec<ItemStack> {
+    let tree = states.get(TREE_TYPE).and_then(TreeType::from_state_value);
+    let LeafDrops { sapling, sticks } = drops(Leaves {
+        tree: tree.unwrap_or(TreeType::Oak),
+    });
+    let mut stacks = Vec::new();
+    if let (Some(tree), Some(_)) = (tree, sapling) {
+        let stack = ItemStack::new(SAPLING_ID, 1);
+        stacks.push(
+            match BlockStates::new().with(TREE_TYPE, tree.state_value()) {
+                Ok(states) => stack.with_states(states),
+                Err(_) => stack,
+            },
+        );
+    }
+    if sticks > 0 {
+        stacks.push(ItemStack::new(STICK_ID, sticks));
+    }
+    stacks
 }
 
 /// How long breaking leaves takes, the same for every tree type: the hand

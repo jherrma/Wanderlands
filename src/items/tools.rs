@@ -2,6 +2,8 @@
 //! ids of the tool and sword items (`specification/ITEMS.md`, Basic tools;
 //! `specification/TOOLS-AND-WEAPONS.md`, Sword).
 
+use crate::crafting::recipes::SCISSORS_ID;
+
 /// A tool class (`specification/ITEMS.md`, Tools).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToolClass {
@@ -104,9 +106,18 @@ const TOOL_IDS: [(ToolClass, [&str; 6]); 4] = [
     ),
 ];
 
+/// The scissors, made in iron only (`specification/ITEMS.md`, Scissors).
+const SCISSORS: Tool = Tool {
+    class: ToolClass::Scissors,
+    material: Material::Iron,
+};
+
 impl Tool {
     /// The id of this tool's item, or `None` for a tool that has no item yet.
     pub fn id(self) -> Option<&'static str> {
+        if self == SCISSORS {
+            return Some(SCISSORS_ID);
+        }
         TOOL_IDS
             .iter()
             .find(|(class, _)| *class == self.class)
@@ -116,6 +127,9 @@ impl Tool {
     /// The tool whose item has the id `id`, or `None` for an item that is
     /// not a tool.
     pub fn from_id(id: &str) -> Option<Tool> {
+        if id == SCISSORS_ID {
+            return Some(SCISSORS);
+        }
         TOOL_IDS.iter().find_map(|&(class, ids)| {
             Material::ALL
                 .into_iter()
@@ -171,6 +185,28 @@ mod tests {
         for tool in tools_and_swords() {
             assert_eq!(tool.id().and_then(Tool::from_id), Some(tool));
         }
+    }
+
+    #[test]
+    fn the_scissors_item_is_the_iron_scissors() {
+        // specification/ITEMS.md, Scissors: made in iron only. Issue #608:
+        // held, the scissors count as the scissors, not as the hand.
+        assert_eq!(
+            Tool::from_id(SCISSORS_ID),
+            Some(Tool {
+                class: ToolClass::Scissors,
+                material: Material::Iron,
+            })
+        );
+    }
+
+    #[test]
+    fn the_iron_scissors_have_the_scissors_item() {
+        let scissors = Tool {
+            class: ToolClass::Scissors,
+            material: Material::Iron,
+        };
+        assert_eq!(scissors.id(), Some(SCISSORS_ID));
     }
 
     #[test]

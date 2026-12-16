@@ -20,7 +20,7 @@ use crate::blocks::kinds::bedrock::BEDROCK;
 use crate::blocks::kinds::cloud::CLOUD;
 use crate::blocks::kinds::fence;
 use crate::blocks::kinds::furnace::{self, FURNACE_ID};
-use crate::blocks::kinds::leaves;
+use crate::blocks::kinds::leaves::{self, DropDraws};
 use crate::blocks::kinds::plants::{Plant, PlantDrop};
 use crate::blocks::kinds::stone;
 use crate::blocks::kinds::wood::{Log, WoodBlock, WoodKind};
@@ -103,9 +103,8 @@ pub fn drop(id: &str, tool: Option<Tool>) -> Option<(&'static str, u32)> {
         return Some(bed::drops(tool));
     }
     // Logs and planks give one of themselves to the hand and every tool
-    // (`WoodBlock::drops`). Leaves give nothing but to the scissors
-    // (`Leaves::drops`), whose chance drops are not drawn here yet: no
-    // scissors can be held in the game so far.
+    // (`WoodBlock::drops`). Leaves give nothing here: what the scissors get
+    // from them goes by chance and is given only by [`drop_stacks`].
     if let Some(wood) = WoodKind::from_id(id) {
         return Some((wood.id(), 1));
     }
@@ -143,6 +142,25 @@ pub fn drop_stack(
         Some(Ok(item_states)) => Some(stack.with_states(item_states)),
         _ => Some(stack),
     }
+}
+
+/// Every stack breaking the block `id` in the states `states` with `tool`
+/// gives, as [`drop_stack`] does, with `roll` as its 64 random bits. Leaves
+/// broken with the scissors give, by chance, a sapling of their tree type,
+/// sticks, both or nothing (`game-mechanics/MISC.md`, Trees: leaves and
+/// saplings); the hand and every other tool get nothing from them
+/// (`specification/BLOCKS.md`, Breaking rules).
+pub fn drop_stacks(
+    id: &str,
+    states: &BlockStates,
+    tool: Option<Tool>,
+    roll: u64,
+) -> Vec<ItemStack> {
+    if id == leaves::ID {
+        let draws = DropDraws::from_roll(roll);
+        return leaves::drop_stacks(states, |leaves| leaves.drops(tool, draws));
+    }
+    drop_stack(id, states, tool, roll).into_iter().collect()
 }
 
 /// Whether the player can place the block `id`, by the placeable flag of its
@@ -221,8 +239,10 @@ mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
     use crate::blocks::kinds::plants::{Flower, Plant, WHEAT_SEEDS_ID};
+    use crate::blocks::kinds::sapling::SAPLING_ID;
     use crate::blocks::kinds::stone::{COBBLESTONE_ID, STONE_ID};
     use crate::blocks::state::tree_states;
+    use crate::crafting::recipes::STICK_ID;
     use crate::items::tools::{Material, ToolClass};
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -402,6 +422,60 @@ mod tests {
         }
         assert_eq!(drop(LEAVES, None), None);
         assert_eq!(drop(LEAVES, IRON_AXE), None);
+    }
+
+    /// How many of `rolls` broken leaves blocks, broken with `tool`, give a
+    /// sapling, sticks, and both.
+    fn leaf_drop_counts(tool: Option<Tool>, rolls: u64) -> (u64, u64, u64) {
+        let (mut saplings, mut sticks, mut both) = (0, 0, 0);
+        for roll in 0..rolls {
+            let stacks = drop_stacks(LEAVES, &tree_states("birch"), tool, roll);
+            let sapling = stacks.iter().any(|stack| stack.id == SAPLING_ID);
+            let stick = stacks.iter().any(|stack| stack.id == STICK_ID);
+            saplings += u64::from(sapling);
+            sticks += u64::from(stick);
+            both += u64::from(sapling && stick);
+        }
+        (saplings, sticks, both)
+    }
+
+    #[test]
+    fn leaves_broken_with_the_scissors_give_a_sapling_1_in_20_and_sticks_1_in_50_drawn_apart() {
+        // Issue #608; game-mechanics/MISC.md, Drops of broken leaves: a
+        // sapling 1 in 20 and sticks 1 in 50, drawn apart. Of 20000 blocks
+        // about 1000 give a sapling, 400 sticks and 20 both.
+        let (saplings, sticks, both) = leaf_drop_counts(IRON_SCISSORS, 20_000);
+        assert!((900..=1100).contains(&saplings), "saplings: {saplings}");
+        assert!((340..=460).contains(&sticks), "sticks: {sticks}");
+        assert!((8..=32).contains(&both), "both: {both}");
+    }
+
+    #[test]
+    fn leaves_broken_with_the_scissors_give_a_sapling_of_their_tree_type_and_1_or_2_sticks() {
+        // game-mechanics/MISC.md, Drops of broken leaves: a sapling of their
+        // own tree type; specification/ITEMS.md, Saplings: the tree type is
+        // a state of the sapling item. Sticks come 1 or 2 at a time
+        // (game-mechanics/MISC.md, Trees: leaves and saplings).
+        let birch = tree_states("birch");
+        for roll in 0..2_000 {
+            for stack in drop_stacks(LEAVES, &birch, IRON_SCISSORS, roll) {
+                let sapling = stack.id == SAPLING_ID && stack.count == 1 && stack.states == birch;
+                let sticks = stack.id == STICK_ID && (1..=2).contains(&stack.count);
+                assert!(sapling || sticks, "{stack:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn leaves_broken_by_hand_or_with_another_tool_give_nothing_whatever_the_roll() {
+        // Issue #608; specification/BLOCKS.md, Breaking rules: only the
+        // scissors get a drop from leaves.
+        for tool in every_breaker()
+            .into_iter()
+            .filter(|tool| tool.is_none_or(|tool| tool.class != ToolClass::Scissors))
+        {
+            assert_eq!(leaf_drop_counts(tool, 2_000), (0, 0, 0), "{tool:?}");
+        }
     }
 
     #[test]

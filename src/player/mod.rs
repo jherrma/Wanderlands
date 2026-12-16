@@ -1481,7 +1481,7 @@ mod tests {
         breaks_after(&mut app, 750);
         let broken = broken(&app);
         assert_eq!(broken.len(), 1, "one block broken");
-        assert_eq!(broken[0].drop, Some(ItemStack::new("wanderlands:dirt", 1)));
+        assert_eq!(broken[0].drops, vec![ItemStack::new("wanderlands:dirt", 1)]);
     }
 
     #[test]
@@ -1500,7 +1500,7 @@ mod tests {
         look_down(&mut app);
         hold_left(&mut app, 1);
         let wood = ItemStack::new(log, 1).with_states(item);
-        assert_eq!(broken(&app)[0].drop, Some(wood));
+        assert_eq!(broken(&app)[0].drops, vec![wood]);
     }
 
     #[test]
@@ -1511,7 +1511,7 @@ mod tests {
         breaks_after(&mut app, 7500);
         let broken = broken(&app);
         assert_eq!(broken.len(), 1, "one block broken");
-        assert_eq!(broken[0].drop, None, "stone by hand gives nothing");
+        assert_eq!(broken[0].drops, vec![], "stone by hand gives nothing");
     }
 
     #[test]
@@ -1526,8 +1526,8 @@ mod tests {
         );
         breaks_after(&mut app, 1150);
         assert_eq!(
-            broken(&app)[0].drop,
-            Some(ItemStack::new("wanderlands:cobblestone", 1)),
+            broken(&app)[0].drops,
+            vec![ItemStack::new("wanderlands:cobblestone", 1)],
             "a pickaxe collects stone"
         );
     }
@@ -1544,7 +1544,7 @@ mod tests {
             1,
         );
         breaks_after(&mut app, 7500);
-        assert_eq!(broken(&app)[0].drop, None, "stone by hand gives nothing");
+        assert_eq!(broken(&app)[0].drops, vec![], "stone by hand gives nothing");
     }
 
     #[test]
