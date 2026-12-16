@@ -242,6 +242,20 @@ impl Input {
         }
     }
 
+    /// The full ids of the items the input takes.
+    #[cfg(test)]
+    fn ids(self) -> Vec<&'static str> {
+        match self {
+            Input::Log => vec![WoodKind::Log.id()],
+            Input::Planks => vec![WoodKind::Planks.id()],
+            Input::Stick => vec![STICK_ID],
+            Input::Wool => vec![WOOL_ID],
+            Input::Cobblestone => vec![COBBLESTONE_ID],
+            Input::IronIngot => vec![IRON_INGOT_ID],
+            Input::Fuel => vec![COAL_ID, CHARCOAL_ID],
+        }
+    }
+
     fn accepts(self, item: Item) -> bool {
         match self {
             Input::Log => item.id == WoodKind::Log.id(),
@@ -337,6 +351,27 @@ const RECIPES: &[Recipe] = &[
         count: 1,
     },
 ];
+
+/// The full ids of the item kinds the recipes make; planks and wooden
+/// stairs stand for every tree type.
+#[cfg(test)]
+pub(crate) fn output_ids() -> impl Iterator<Item = &'static str> {
+    RECIPES.iter().map(|recipe| match recipe.output {
+        Output::Fixed(id) => id,
+        Output::PlanksOfTheLog => WoodKind::Planks.id(),
+        Output::WoodenStairs => WOODEN_STAIRS_ID,
+    })
+}
+
+/// The full ids of the item kinds the recipes take.
+#[cfg(test)]
+pub(crate) fn input_ids() -> impl Iterator<Item = &'static str> {
+    RECIPES
+        .iter()
+        .flat_map(|recipe| recipe.pattern.iter().flat_map(|line| line.bytes()))
+        .filter_map(Input::from_letter)
+        .flat_map(Input::ids)
+}
 
 /// What the grid makes: the output item and how many, or `None` when the
 /// items in it match no recipe.
