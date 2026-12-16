@@ -7,7 +7,7 @@
 //! near each other do not join into one stack, and they may overlap. Q drops
 //! one item from the hotbar slot in hand and Control and Q the whole stack;
 //! the item starts at the player's feet and falls straight down. A broken
-//! block's drop lies where the block was. An item within 0.5 blocks of the
+//! block's drop lies where the block was. An item within 1 block of the
 //! player's body is picked up at once, as much of it as fits into the
 //! inventory; the rest stays on the ground.
 //!
@@ -40,7 +40,7 @@ use super::pointer::{DropHeldStack, HeldStack};
 
 /// The distance from the player's body within which an item is picked up,
 /// in blocks (`game-mechanics/MISC.md`, Picking up).
-pub const PICKUP_DISTANCE: f32 = 0.5;
+pub const PICKUP_DISTANCE: f32 = 1.0;
 
 /// The key that drops from the hotbar slot in hand: one item, or with
 /// Control the whole stack (`specification/CONTROLS.md`).
@@ -468,10 +468,10 @@ mod tests {
     }
 
     #[test]
-    fn an_item_within_half_a_block_is_picked_up() {
-        // game-mechanics/MISC.md, Picking up: within 0.5 blocks.
+    fn an_item_within_one_block_is_picked_up() {
+        // game-mechanics/MISC.md, Picking up: within 1 block.
         let mut inventory = Inventory::default();
-        let mut items = vec![lying(ItemStack::new(DIRT, 2), beside_body(0.49))];
+        let mut items = vec![lying(ItemStack::new(DIRT, 2), beside_body(0.99))];
         assert_eq!(pick_up(&mut inventory, &mut items, &standing()), 2);
         assert!(items.is_empty(), "nothing is left on the ground");
         assert_eq!(
@@ -481,19 +481,20 @@ mod tests {
     }
 
     #[test]
-    fn an_item_further_than_half_a_block_stays() {
+    fn an_item_further_than_one_block_stays() {
+        // game-mechanics/MISC.md, Picking up: within 1 block.
         let mut inventory = Inventory::default();
-        let mut items = vec![lying(ItemStack::new(DIRT, 2), beside_body(0.51))];
+        let mut items = vec![lying(ItemStack::new(DIRT, 2), beside_body(1.01))];
         assert_eq!(pick_up(&mut inventory, &mut items, &standing()), 0);
         assert_eq!(items.len(), 1);
         assert_eq!(inventory, Inventory::default());
     }
 
     #[test]
-    fn an_item_above_the_head_within_half_a_block_is_picked_up() {
+    fn an_item_above_the_head_within_one_block_is_picked_up() {
         let mut items = vec![lying(
             ItemStack::new(DIRT, 1),
-            standing().feet + Vec3::new(0.0, HEIGHT + 0.4, 0.0),
+            standing().feet + Vec3::new(0.0, HEIGHT + 0.9, 0.0),
         )];
         assert_eq!(
             pick_up(&mut Inventory::default(), &mut items, &standing()),
