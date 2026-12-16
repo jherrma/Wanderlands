@@ -2,30 +2,43 @@
 //! light, look, the items it holds and what it drops, and where it keeps
 //! working while the player is away.
 //!
-//! Its screen, its fuel and its cooking are separate issues; this module only
-//! keeps the three slots and the burning state they will change. The block
-//! registry (issue #14) is not on `main` yet, so the furnace is described here,
-//! beside the tables of `blocks`, `stone` and `wood`, whose tool and id types
-//! it shares. Every value comes from the game spec: `specification/BLOCKS.md`
-//! (Furnace, Breaking rules, Light), `game-mechanics/BLOCKS.md` (properties,
-//! drops and tools), `game-mechanics/BREAKING-TIMES.md` (Breaking times),
-//! `game-mechanics/LIGHT.md` (Light sources) and `game-mechanics/WORLD.md`
-//! (Chunks, Simulation distance).
+//! It also holds the furnace's work (issue #173): what each slot takes from
+//! the pointer, which items burn and for how long, which inputs it turns into
+//! which outputs, and one tick of burning and smelting. The block registry
+//! (issue #14) is not on `main` yet, so the furnace is described here, beside
+//! the tables of `blocks`, `stone` and `wood`, whose tool and id types it
+//! shares. Every value comes from the game spec: `specification/BLOCKS.md`
+//! (Furnace, Breaking rules, Light), `specification/RECIPES.md` (The furnace),
+//! `game-mechanics/BLOCKS.md` (properties, drops and tools),
+//! `game-mechanics/BREAKING-TIMES.md` (Breaking times),
+//! `game-mechanics/FURNACE.md` (Furnace), `game-mechanics/LIGHT.md` (Light
+//! sources) and `game-mechanics/WORLD.md` (Chunks, Simulation distance).
 
 #![allow(
     dead_code,
-    reason = "placing, breaking, the furnace screen and cooking are not written yet"
+    reason = "the furnace's light and lit look are not shown yet"
 )]
 
 use std::collections::HashMap;
 use std::time::Duration;
 
+use bevy::input::mouse::MouseButton;
 use bevy::math::IVec3;
 
-use crate::items::tools::{Tool, ToolClass};
-
-use crate::blocks::times;
+use crate::blocks::kinds::fence::{FENCE_GATE_ID, FENCE_ID};
+use crate::blocks::kinds::sapling::SAPLING_ID;
+use crate::blocks::kinds::stone::{COBBLESTONE_ID, STONE_ID};
+use crate::blocks::kinds::wood::WoodKind;
+use crate::blocks::kinds::workbench::WORKBENCH_ID;
+use crate::blocks::times::{self, WOODEN_BLOCK_BURN_TICKS};
+use crate::crafting::recipes::{
+    CHARCOAL_ID, COAL_ID, COPPER_INGOT_ID, GOLD_INGOT_ID, IRON_INGOT_ID, STICK_ID,
+    WOODEN_STAIRS_ID, WOOL_ID,
+};
+use crate::inventory::STACK_LIMIT;
+use crate::inventory::pointer::click_slot;
 use crate::items::stack::ItemStack;
+use crate::items::tools::{Material, Tool, ToolClass};
 use crate::modes::GameMode;
 
 /// The furnace's full id (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
@@ -99,25 +112,35 @@ impl FurnaceSlots {
     }
 }
 
-/// One placed furnace: what it holds and whether it burns. Whether burning is
-/// a block state is open in the game spec (`game-mechanics/BLOCKS.md`, Blocks:
-/// ids and states), so it is kept with the slots, not in the block's id.
+/// One placed furnace: what it holds, how long its fuel still burns and how
+/// far the item in its input slot has got. Whether burning is a block state
+/// is open in the game spec (`game-mechanics/BLOCKS.md`, Blocks: ids and
+/// states), so it is kept with the slots, not in the block's id.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Furnace {
     pub slots: FurnaceSlots,
-    pub burning: bool,
+    /// The ticks the fuel item that is burning still burns; 0 when it is cold.
+    pub burn_left: u32,
+    /// The ticks the item in the input slot has been worked, up to
+    /// [`SMELT_TICKS`].
+    pub progress: u32,
 }
 
 impl Furnace {
+    /// Whether a fuel item is burning in it.
+    pub fn burning(&self) -> bool {
+        self.burn_left > 0
+    }
+
     /// The light level it gives: 13 while it burns, 0 when it is cold.
     pub fn light(&self) -> u8 {
-        if self.burning { BURNING_LIGHT } else { 0 }
+        if self.burning() { BURNING_LIGHT } else { 0 }
     }
 
     /// The logical name of its front face texture, for the asset lookup
     /// (`src/assets.rs`): it looks lit while it burns.
     pub fn front_texture(&self) -> &'static str {
-        if self.burning {
+        if self.burning() {
             "wanderlands:block/furnace_front_lit"
         } else {
             "wanderlands:block/furnace_front"
@@ -135,6 +158,195 @@ impl Furnace {
         let mut drops = vec![ItemStack::new(FURNACE_ID, 1)];
         drops.extend(self.slots.stacks().cloned());
         drops
+    }
+}
+
+/// How long the furnace works one input into its output: 10 s, the same for
+/// every recipe (`game-mechanics/FURNACE.md`, Furnace: Speed).
+pub const SMELT_TICKS: u32 = 200;
+
+/// How long coal and charcoal burn (`game-mechanics/FURNACE.md`, Fuel).
+const COAL_BURN_TICKS: u32 = 1600;
+/// How long a wood tool or sword burns, worn or new.
+const WOOD_TOOL_BURN_TICKS: u32 = 200;
+/// How long a stick, a sapling or wool burns.
+const SMALL_FUEL_BURN_TICKS: u32 = 100;
+
+/// How many ticks one item of `id` burns as fuel, or `None` for an item that
+/// is not fuel (`game-mechanics/FURNACE.md`, Fuel). The fishing rod's burn
+/// time is open in the game spec, so it is not fuel yet.
+pub fn burn_ticks(id: &str) -> Option<u32> {
+    match id {
+        COAL_ID | CHARCOAL_ID => Some(COAL_BURN_TICKS),
+        STICK_ID | SAPLING_ID | WOOL_ID => Some(SMALL_FUEL_BURN_TICKS),
+        WOODEN_STAIRS_ID | FENCE_ID | FENCE_GATE_ID | WORKBENCH_ID => Some(WOODEN_BLOCK_BURN_TICKS),
+        _ if WoodKind::from_id(id).is_some() => Some(WOODEN_BLOCK_BURN_TICKS),
+        _ => Tool::from_id(id)
+            .filter(|tool| tool.material == Material::Wood)
+            .map(|_| WOOD_TOOL_BURN_TICKS),
+    }
+}
+
+/// The furnace recipes for the items there are so far: each input id and
+/// the id of its output (`game-mechanics/FURNACE.md`, Furnace recipes). A
+/// log of any tree type gives the one charcoal.
+const RECIPES: [(&str, &str); 8] = [
+    ("wanderlands:raw_iron", IRON_INGOT_ID),
+    ("wanderlands:raw_gold", GOLD_INGOT_ID),
+    ("wanderlands:raw_copper", COPPER_INGOT_ID),
+    ("wanderlands:iron_ore", IRON_INGOT_ID),
+    ("wanderlands:gold_ore", GOLD_INGOT_ID),
+    ("wanderlands:copper_ore", COPPER_INGOT_ID),
+    (COBBLESTONE_ID, STONE_ID),
+    ("wanderlands:log", CHARCOAL_ID),
+];
+
+/// What the furnace turns one item of `input` into, or `None` for an input
+/// that has no furnace recipe.
+pub fn smelted(input: &ItemStack) -> Option<ItemStack> {
+    RECIPES
+        .iter()
+        .find(|(from, _)| *from == input.id)
+        .map(|(_, to)| ItemStack::new(to, 1))
+}
+
+/// The three slots of the furnace screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FurnaceSlot {
+    Input,
+    Fuel,
+    Output,
+}
+
+impl Furnace {
+    /// The output the item in the input slot will give, when the output slot
+    /// has room for it: empty, or a stack of the same kind below the stack
+    /// limit. `None` when the furnace has nothing to work or must wait.
+    fn next_result(&self) -> Option<ItemStack> {
+        let input = self.slots.input.as_ref().filter(|input| input.count > 0)?;
+        let result = smelted(input)?;
+        match &self.slots.output {
+            None => Some(result),
+            Some(output) if output.stacks_with(&result) && output.count < STACK_LIMIT => {
+                Some(result)
+            }
+            Some(_) => None,
+        }
+    }
+
+    /// One game tick of the furnace (`specification/RECIPES.md`, The
+    /// furnace). A cold furnace with something to work starts the next fuel
+    /// item, which leaves the fuel slot at once. A fuel item burns its whole
+    /// time, even while the furnace waits. While it burns and the input can
+    /// be worked, the input moves one tick towards its output; after
+    /// [`SMELT_TICKS`] the input becomes its output in the output slot. When
+    /// the fuel runs out, the input and its progress stay.
+    pub fn tick(&mut self) {
+        let result = self.next_result();
+        if !self.burning() && result.is_some() {
+            self.start_fuel();
+        }
+        if !self.burning() {
+            return;
+        }
+        self.burn_left -= 1;
+        let Some(result) = result else {
+            return;
+        };
+        self.progress += 1;
+        if self.progress < SMELT_TICKS {
+            return;
+        }
+        self.progress = 0;
+        self.slots.input = None;
+        match self.slots.output.as_mut() {
+            Some(output) => output.count += result.count,
+            None => self.slots.output = Some(result),
+        }
+    }
+
+    /// Takes one fuel item out of the fuel slot and burns it.
+    fn start_fuel(&mut self) {
+        let Some(fuel) = self.slots.fuel.as_mut() else {
+            return;
+        };
+        let Some(ticks) = burn_ticks(&fuel.id).filter(|_| fuel.count > 0) else {
+            return;
+        };
+        fuel.count -= 1;
+        if fuel.count == 0 {
+            self.slots.fuel = None;
+        }
+        self.burn_left = ticks;
+    }
+
+    /// How far the item in the input slot has got towards its output, from
+    /// 0 (not started) to 1 (done).
+    pub fn progress_fraction(&self) -> f32 {
+        self.progress.min(SMELT_TICKS) as f32 / SMELT_TICKS as f32
+    }
+
+    /// A click of `button` on the slot `slot` of the furnace screen, with
+    /// `held` on the pointer (`specification/RECIPES.md`, The furnace;
+    /// `game-mechanics/MISC.md`, Stacking and inventory).
+    ///
+    /// - The input slot holds one item: a click with a stack on the pointer
+    ///   puts one item into an empty input slot, a click with an empty
+    ///   pointer takes the input, and a click with one item of another kind
+    ///   swaps the two. Taking the input out discards its progress.
+    /// - The fuel slot takes whole stacks, as an inventory slot does, but
+    ///   only of fuel.
+    /// - The output slot takes nothing from the pointer: a click with an
+    ///   empty pointer takes from it as from an inventory slot, and a left
+    ///   click with the same kind on the pointer takes as much as fits.
+    pub fn click(&mut self, slot: FurnaceSlot, held: &mut Option<ItemStack>, button: MouseButton) {
+        if !matches!(button, MouseButton::Left | MouseButton::Right) {
+            return;
+        }
+        match slot {
+            FurnaceSlot::Input => self.click_input(held),
+            FurnaceSlot::Fuel => {
+                if held
+                    .as_ref()
+                    .is_none_or(|carried| burn_ticks(&carried.id).is_some())
+                {
+                    click_slot(&mut self.slots.fuel, held, button);
+                }
+            }
+            FurnaceSlot::Output => match (self.slots.output.as_mut(), held.as_mut()) {
+                (_, None) => click_slot(&mut self.slots.output, held, button),
+                (Some(lying), Some(carried))
+                    if button == MouseButton::Left && lying.stacks_with(carried) =>
+                {
+                    let moved = lying.count.min(STACK_LIMIT.saturating_sub(carried.count));
+                    carried.count += moved;
+                    lying.count -= moved;
+                    if lying.count == 0 {
+                        self.slots.output = None;
+                    }
+                }
+                _ => {}
+            },
+        }
+    }
+
+    /// A click on the input slot, which holds one item.
+    fn click_input(&mut self, held: &mut Option<ItemStack>) {
+        match (self.slots.input.as_ref(), held.as_mut()) {
+            (Some(_), None) => *held = self.slots.input.take(),
+            (None, Some(carried)) => {
+                self.slots.input = Some(carried.of_count(1));
+                carried.count -= 1;
+                if carried.count == 0 {
+                    *held = None;
+                }
+            }
+            (Some(lying), Some(carried)) if carried.count == 1 && !lying.stacks_with(carried) => {
+                std::mem::swap(&mut self.slots.input, held);
+            }
+            _ => return,
+        }
+        self.progress = 0;
     }
 }
 
@@ -229,8 +441,295 @@ mod tests {
                 fuel: Some(ItemStack::new("wanderlands:coal", 5)),
                 output: Some(ItemStack::new("wanderlands:iron_ingot", 3)),
             },
-            burning: true,
+            burn_left: 1,
+            progress: 0,
         }
+    }
+
+    const RAW_IRON: &str = "wanderlands:raw_iron";
+
+    fn stack(id: &str, count: u32) -> Option<ItemStack> {
+        Some(ItemStack::new(id, count))
+    }
+
+    /// A cold furnace holding `input`, `fuel` and `output`.
+    fn furnace_with(
+        input: Option<ItemStack>,
+        fuel: Option<ItemStack>,
+        output: Option<ItemStack>,
+    ) -> Furnace {
+        Furnace {
+            slots: FurnaceSlots {
+                input,
+                fuel,
+                output,
+            },
+            ..Furnace::default()
+        }
+    }
+
+    fn run(furnace: &mut Furnace, ticks: u32) {
+        for _ in 0..ticks {
+            furnace.tick();
+        }
+    }
+
+    #[test]
+    fn coal_and_charcoal_burn_1600_ticks() {
+        // game-mechanics/FURNACE.md, Fuel.
+        assert_eq!(burn_ticks(COAL_ID), Some(1600));
+        assert_eq!(burn_ticks(CHARCOAL_ID), Some(1600));
+    }
+
+    #[test]
+    fn wooden_blocks_burn_300_ticks() {
+        // game-mechanics/FURNACE.md, Fuel: logs, planks, wooden stairs,
+        // fence, fence gate and workbench.
+        for id in [
+            WoodKind::Log.id(),
+            WoodKind::Planks.id(),
+            WOODEN_STAIRS_ID,
+            FENCE_ID,
+            FENCE_GATE_ID,
+            WORKBENCH_ID,
+        ] {
+            assert_eq!(burn_ticks(id), Some(300), "{id}");
+        }
+    }
+
+    #[test]
+    fn wood_tools_and_the_wood_sword_burn_200_ticks() {
+        // game-mechanics/FURNACE.md, Fuel. The hoe has no item yet.
+        for class in [
+            ToolClass::Pickaxe,
+            ToolClass::Shovel,
+            ToolClass::Axe,
+            ToolClass::Sword,
+        ] {
+            let tool = Tool {
+                class,
+                material: Material::Wood,
+            };
+            let id = tool.id();
+            assert!(id.is_some(), "the {tool:?} has an item");
+            let Some(id) = id else { return };
+            assert_eq!(burn_ticks(id), Some(200), "{id}");
+        }
+    }
+
+    #[test]
+    fn sticks_saplings_and_wool_burn_100_ticks() {
+        // game-mechanics/FURNACE.md, Fuel.
+        for id in [STICK_ID, SAPLING_ID, WOOL_ID] {
+            assert_eq!(burn_ticks(id), Some(100), "{id}");
+        }
+    }
+
+    #[test]
+    fn stone_ingots_the_bed_and_other_tools_are_not_fuel() {
+        // specification/RECIPES.md, The furnace: Fuel; game-mechanics/FURNACE.md:
+        // tools of other materials and the bed are not fuel.
+        for id in [
+            STONE_ID,
+            COBBLESTONE_ID,
+            IRON_INGOT_ID,
+            crate::crafting::recipes::BED_ID,
+        ] {
+            assert_eq!(burn_ticks(id), None, "{id}");
+        }
+        for material in MATERIALS.into_iter().filter(|m| *m != Material::Wood) {
+            for class in [ToolClass::Pickaxe, ToolClass::Sword] {
+                if let Some(id) = (Tool { class, material }).id() {
+                    assert_eq!(burn_ticks(id), None, "{id}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_furnace_recipe_gives_one_item_of_its_output() {
+        // game-mechanics/FURNACE.md, Furnace recipes.
+        for (input, output) in [
+            (RAW_IRON, IRON_INGOT_ID),
+            ("wanderlands:raw_gold", GOLD_INGOT_ID),
+            ("wanderlands:raw_copper", COPPER_INGOT_ID),
+            ("wanderlands:iron_ore", IRON_INGOT_ID),
+            ("wanderlands:gold_ore", GOLD_INGOT_ID),
+            ("wanderlands:copper_ore", COPPER_INGOT_ID),
+            (COBBLESTONE_ID, STONE_ID),
+            (WoodKind::Log.id(), CHARCOAL_ID),
+        ] {
+            assert_eq!(
+                smelted(&ItemStack::new(input, 1)),
+                Some(ItemStack::new(output, 1)),
+                "{input}"
+            );
+        }
+    }
+
+    #[test]
+    fn planks_and_sticks_give_no_charcoal() {
+        // specification/RECIPES.md, The furnace recipes.
+        assert_eq!(smelted(&ItemStack::new(WoodKind::Planks.id(), 1)), None);
+        assert_eq!(smelted(&ItemStack::new(STICK_ID, 1)), None);
+    }
+
+    #[test]
+    fn the_input_becomes_its_output_after_200_ticks() {
+        // game-mechanics/FURNACE.md, Speed: 10 s, 200 ticks.
+        let mut furnace = furnace_with(stack(RAW_IRON, 1), stack(COAL_ID, 1), None);
+        run(&mut furnace, 199);
+        assert_eq!(furnace.slots.output, None, "not done after 199 ticks");
+        assert!(furnace.progress_fraction() < 1.0);
+        run(&mut furnace, 1);
+        assert_eq!(furnace.slots.output, stack(IRON_INGOT_ID, 1));
+        assert_eq!(furnace.slots.input, None, "the input is used up");
+    }
+
+    #[test]
+    fn progress_is_empty_before_work_and_grows_to_full() {
+        // specification/RECIPES.md, The furnace: the progress indicator.
+        let mut furnace = furnace_with(stack(RAW_IRON, 1), stack(COAL_ID, 1), None);
+        assert_eq!(furnace.progress_fraction(), 0.0);
+        run(&mut furnace, SMELT_TICKS / 2);
+        assert_eq!(furnace.progress_fraction(), 0.5);
+    }
+
+    #[test]
+    fn a_fuel_item_leaves_the_slot_when_it_starts_to_burn() {
+        // specification/RECIPES.md, The furnace: Fuel.
+        let mut furnace = furnace_with(stack(RAW_IRON, 1), stack(COAL_ID, 3), None);
+        run(&mut furnace, 1);
+        assert_eq!(furnace.slots.fuel, stack(COAL_ID, 2));
+        assert!(furnace.burning());
+    }
+
+    #[test]
+    fn an_input_without_a_recipe_does_not_start_the_furnace() {
+        // specification/RECIPES.md, The furnace: Rules.
+        let mut furnace = furnace_with(stack(STONE_ID, 1), stack(COAL_ID, 3), None);
+        run(&mut furnace, 10);
+        assert_eq!(furnace.slots.fuel, stack(COAL_ID, 3), "no fuel was used");
+        assert!(!furnace.burning());
+    }
+
+    #[test]
+    fn a_fuel_item_burns_its_whole_time_with_nothing_left_to_smelt() {
+        // specification/RECIPES.md, The furnace: Fuel.
+        let mut furnace = furnace_with(stack(RAW_IRON, 1), stack(COAL_ID, 1), None);
+        run(&mut furnace, SMELT_TICKS + 1);
+        assert_eq!(furnace.slots.input, None, "nothing is left to smelt");
+        run(&mut furnace, 1600 - SMELT_TICKS - 2);
+        assert!(
+            furnace.burning(),
+            "the coal still burns in its last tick with nothing to smelt"
+        );
+        run(&mut furnace, 1);
+        assert!(!furnace.burning(), "the coal is out after 1600 ticks");
+    }
+
+    #[test]
+    fn when_the_fuel_runs_out_the_input_and_its_progress_stay() {
+        // specification/RECIPES.md, The furnace: Fuel. A stick burns 100 ticks.
+        let mut furnace = furnace_with(stack(RAW_IRON, 1), stack(STICK_ID, 1), None);
+        run(&mut furnace, 150);
+        assert!(!furnace.burning());
+        assert_eq!(furnace.slots.input, stack(RAW_IRON, 1));
+        assert_eq!(furnace.progress_fraction(), 0.5, "100 of 200 ticks worked");
+    }
+
+    #[test]
+    fn results_of_the_same_kind_join_the_output_stack() {
+        // specification/RECIPES.md, The furnace: Rules.
+        let mut furnace = furnace_with(
+            stack(RAW_IRON, 1),
+            stack(COAL_ID, 1),
+            stack(IRON_INGOT_ID, 3),
+        );
+        run(&mut furnace, SMELT_TICKS);
+        assert_eq!(furnace.slots.output, stack(IRON_INGOT_ID, 4));
+    }
+
+    #[test]
+    fn the_furnace_waits_while_the_output_holds_another_kind_or_a_full_stack() {
+        // specification/RECIPES.md, The furnace: Rules.
+        for output in [stack(STONE_ID, 1), stack(IRON_INGOT_ID, 64)] {
+            let mut furnace = furnace_with(stack(RAW_IRON, 1), stack(COAL_ID, 1), output.clone());
+            run(&mut furnace, SMELT_TICKS);
+            assert_eq!(furnace.slots.output, output, "the output is unchanged");
+            assert_eq!(furnace.slots.input, stack(RAW_IRON, 1), "the input waits");
+            assert_eq!(furnace.progress, 0, "{output:?}");
+        }
+    }
+
+    #[test]
+    fn a_stack_put_into_the_input_slot_puts_one_item() {
+        // specification/RECIPES.md, The furnace: the input slot holds one item.
+        let mut furnace = Furnace::default();
+        let mut held = stack(RAW_IRON, 5);
+        furnace.click(FurnaceSlot::Input, &mut held, MouseButton::Left);
+        assert_eq!(furnace.slots.input, stack(RAW_IRON, 1));
+        assert_eq!(held, stack(RAW_IRON, 4));
+    }
+
+    #[test]
+    fn the_fuel_slot_takes_a_whole_stack_of_fuel() {
+        // specification/RECIPES.md, The furnace: Fuel.
+        let mut furnace = Furnace::default();
+        let mut held = stack(COAL_ID, 12);
+        furnace.click(FurnaceSlot::Fuel, &mut held, MouseButton::Left);
+        assert_eq!(furnace.slots.fuel, stack(COAL_ID, 12));
+        assert_eq!(held, None);
+    }
+
+    #[test]
+    fn the_fuel_slot_refuses_items_that_do_not_burn() {
+        // specification/RECIPES.md, The furnace: Fuel.
+        for id in [STONE_ID, IRON_INGOT_ID] {
+            let mut furnace = Furnace::default();
+            let mut held = stack(id, 2);
+            for button in [MouseButton::Left, MouseButton::Right] {
+                furnace.click(FurnaceSlot::Fuel, &mut held, button);
+            }
+            assert_eq!(furnace.slots.fuel, None, "{id}");
+            assert_eq!(held, stack(id, 2), "{id}");
+        }
+    }
+
+    #[test]
+    fn the_output_slot_refuses_items_from_the_pointer() {
+        // specification/RECIPES.md, The furnace: the player takes the output.
+        for output in [None, stack(IRON_INGOT_ID, 2)] {
+            let mut furnace = furnace_with(None, None, output.clone());
+            let mut held = stack(STONE_ID, 3);
+            for button in [MouseButton::Left, MouseButton::Right] {
+                furnace.click(FurnaceSlot::Output, &mut held, button);
+            }
+            assert_eq!(furnace.slots.output, output);
+            assert_eq!(held, stack(STONE_ID, 3));
+        }
+    }
+
+    #[test]
+    fn the_player_takes_the_output() {
+        // specification/RECIPES.md, The furnace.
+        let mut furnace = furnace_with(None, None, stack(IRON_INGOT_ID, 4));
+        let mut held = None;
+        furnace.click(FurnaceSlot::Output, &mut held, MouseButton::Left);
+        assert_eq!(held, stack(IRON_INGOT_ID, 4));
+        assert_eq!(furnace.slots.output, None);
+    }
+
+    #[test]
+    fn taking_the_input_out_discards_its_progress() {
+        // specification/RECIPES.md, The furnace.
+        let mut furnace = furnace_with(stack(RAW_IRON, 1), stack(COAL_ID, 1), None);
+        run(&mut furnace, 50);
+        let mut held = None;
+        furnace.click(FurnaceSlot::Input, &mut held, MouseButton::Left);
+        assert_eq!(held, stack(RAW_IRON, 1));
+        furnace.click(FurnaceSlot::Input, &mut held, MouseButton::Left);
+        assert_eq!(furnace.progress_fraction(), 0.0, "the progress starts over");
     }
 
     #[test]
@@ -290,7 +789,7 @@ mod tests {
         // game-mechanics/LIGHT.md, Light sources.
         let mut furnace = Furnace::default();
         assert_eq!(furnace.light(), 0, "a cold furnace gives no light");
-        furnace.burning = true;
+        furnace.burn_left = 1;
         assert_eq!(furnace.light(), 13, "a burning furnace gives light 13");
     }
 
@@ -298,7 +797,7 @@ mod tests {
     fn a_burning_furnace_looks_different_from_a_cold_one() {
         let cold = Furnace::default();
         let burning = Furnace {
-            burning: true,
+            burn_left: 1,
             ..Furnace::default()
         };
         // That the two names give two different pictures is checked with

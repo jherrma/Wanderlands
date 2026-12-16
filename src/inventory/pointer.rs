@@ -97,7 +97,11 @@ impl Inventory {
 
 /// A click of `button` on a slot that holds `slot`, with `held` on the
 /// pointer.
-fn click_slot(slot: &mut Option<ItemStack>, held: &mut Option<ItemStack>, button: MouseButton) {
+pub(crate) fn click_slot(
+    slot: &mut Option<ItemStack>,
+    held: &mut Option<ItemStack>,
+    button: MouseButton,
+) {
     match button {
         MouseButton::Left => match (slot.as_mut(), held.as_mut()) {
             // Taking a whole stack, putting a whole stack into an empty

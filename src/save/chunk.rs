@@ -656,7 +656,14 @@ struct FurnaceJson {
     input: Option<StackJson>,
     fuel: Option<StackJson>,
     output: Option<StackJson>,
+    /// Whether it burns; written for older games, which read only this.
+    /// The burn time and the progress below say it in full.
+    #[serde(default)]
     burning: bool,
+    #[serde(default)]
+    burn_left: u32,
+    #[serde(default)]
+    progress: u32,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -689,7 +696,9 @@ fn encode_extras(chunk: &ChunkSave) -> Vec<u8> {
                 input: f.furnace.slots.input.as_ref().map(StackJson::of),
                 fuel: f.furnace.slots.fuel.as_ref().map(StackJson::of),
                 output: f.furnace.slots.output.as_ref().map(StackJson::of),
-                burning: f.furnace.burning,
+                burning: f.furnace.burning(),
+                burn_left: f.furnace.burn_left,
+                progress: f.furnace.progress,
             })
             .collect(),
         spreading: chunk
@@ -994,7 +1003,8 @@ fn read_extras(input: &mut Bytes) -> Option<ReadExtras> {
                         fuel: slot(f.fuel)?,
                         output: slot(f.output)?,
                     },
-                    burning: f.burning,
+                    burn_left: f.burn_left,
+                    progress: f.progress,
                 },
             })
         })
@@ -1067,7 +1077,8 @@ pub(crate) mod tests {
                     fuel: Some(ItemStack::new("wanderlands:coal", 1)),
                     output: None,
                 },
-                burning: true,
+                burn_left: 1234,
+                progress: 57,
             },
         });
         save.spreading.push(SpreadingFluid {
