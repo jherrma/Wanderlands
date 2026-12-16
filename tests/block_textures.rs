@@ -184,6 +184,34 @@ fn the_leaves_of_each_tree_type_are_their_own_16_by_16_picture() {
     }
 }
 
+/// The alpha of every pixel of a texture, as the game decodes it (RGBA, 8
+/// bits a channel).
+fn alpha_of(name: &str) -> Vec<u8> {
+    let image = AssetLookup::default().texture(name);
+    let data = image.data.unwrap_or_default();
+    assert_eq!(data.len(), 16 * 16 * 4, "{name} decodes to 16 by 16 RGBA");
+    data.chunks(4).map(|pixel| pixel[3]).collect()
+}
+
+#[test]
+fn the_leaves_of_each_tree_type_have_gaps_the_view_passes_through() {
+    // specification/BLOCKS.md: leaves are transparent in part, so sight
+    // passes through them in part (Block properties, Transparent). The
+    // gaps are fully clear and the leaf pixels fully covered, so the block
+    // is drawn cut out, and most of the face is leaf.
+    for leaves in Leaves::all() {
+        let name = leaves.texture();
+        let alpha = alpha_of(name);
+        let clear = alpha.iter().filter(|&&a| a == 0).count();
+        assert!(clear > 0, "{name} has gaps");
+        assert!(clear < alpha.len() / 2, "{name} is mostly leaf");
+        assert!(
+            alpha.iter().all(|&a| a == 0 || a == 255),
+            "{name}: every pixel is either a gap or leaf, none half clear"
+        );
+    }
+}
+
 #[test]
 fn the_planks_texture_of_wooden_stairs_is_a_built_in_asset() {
     for tree in TreeType::ALL {
