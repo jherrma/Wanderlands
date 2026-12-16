@@ -9,8 +9,8 @@ Loudness is relative: 0 dB is the loudest sound of play, and every other group i
 | Group | Sound | Loudness | Length | Variants |
 |---|---|---|---|---|
 | Interface | Button pressed | -12 dB | 0.03 to 0.08 s | 2 |
-| Interface | Inventory, workbench or furnace opened | -14 dB | 0.1 to 0.25 s | 1 |
-| Interface | Inventory, workbench or furnace closed | -14 dB | 0.1 to 0.25 s | 1 |
+| Interface | Inventory, workbench or furnace opened | -14 dB | 0.1 to 0.25 s | 2 |
+| Interface | Inventory, workbench or furnace closed | -14 dB | 0.1 to 0.25 s | 2 |
 | Steps | One step, by material | -18 dB | 0.08 to 0.2 s | 4 per material |
 | Steps | Landing, by material | -12 dB | 0.1 to 0.25 s | 2 per material |
 | Blocks | Dig tap, by material | -16 dB | 0.05 to 0.15 s | 4 per material |
@@ -18,7 +18,7 @@ Loudness is relative: 0 dB is the loudest sound of play, and every other group i
 | Blocks | Glass shatters | -4 dB | 0.6 to 1.0 s | 3 |
 | Blocks | Block placed, by material | -8 dB | 0.1 to 0.3 s | 3 per material |
 | Blocks | Fence gate opens or closes | -10 dB | 0.2 to 0.4 s | 2 each |
-| Items | Pickup | -12 dB | 0.05 to 0.12 s | 1 |
+| Items | Pickup | -12 dB | 0.05 to 0.12 s | 3 |
 | Items | Tool or sword breaks | -4 dB | 0.3 to 0.6 s | 1 |
 | Items | Eating bite | -10 dB | 0.1 to 0.2 s | 3 |
 | Items | Bucket filled | -8 dB | 0.3 to 0.6 s | 2 |
@@ -56,11 +56,12 @@ Loudness is relative: 0 dB is the loudest sound of play, and every other group i
 - A sound in the world is heard at full loudness up to 2 blocks from where it happens, fades evenly with distance beyond that, and is silent from 16 blocks on. Status: open, starting value.
 - A step sound plays once per 1.6 blocks walked on the ground; sprinting uses the same distance, so steps come faster. Status: open, starting value.
 - Landing plays its sound after a fall of at least 1 block. Status: open, starting value.
+- Falling into water plays its sound after a fall of at least 1 block into the water; entering water while swimming or walking makes no splash. Status: open, starting value.
 - While a block is being broken, a dig tap plays every 4 ticks. Status: open, starting value.
 - A swimming stroke plays once per 2 blocks swum. Status: open, starting value.
 - While the player eats, a bite plays every 4 ticks. Status: open, starting value.
 - A burning fire crackles at random, on average once every 1.5 seconds. Status: open, starting value.
-- Lava pops at random, each lava source block on average once every 20 seconds. Status: open, starting value.
+- Lava pops at random, each still lava block with air above it on average once every 20 seconds. Status: open, starting value.
 - A creature makes its sound now and then at random, on average once every 8 seconds. Status: open, starting value.
 - A creature plays its strike sound once per strike, when the strike begins. Status: open, starting value.
 - A hunting murkling chitters at random, on average once every 1.5 seconds, for as long as it hunts. Status: open, starting value.
