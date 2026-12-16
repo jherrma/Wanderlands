@@ -14,7 +14,8 @@
 //!
 //! The inventory also has its own 2 by 2 crafting grid and the grid's
 //! output slot, which the inventory screen shows (`specification/RECIPES.md`,
-//! Crafting). A click of any mouse button on the output slot takes the
+//! Crafting). A left click on the output slot takes the whole output onto
+//! the pointer ([`pointer`]). A click of any other mouse button takes the
 //! output into the inventory: when there is no room for any of it, nothing
 //! is made; when there is room for part of it, the craft is made and the
 //! rest stays in the output slot. When the screen closes, the items in the
