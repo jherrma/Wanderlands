@@ -1,7 +1,9 @@
 //! Crafting recipes: planks from a log, the sticks and the scissors of the
 //! inventory grid, and the blocks of issues #133, #135, #136 and #137: the
 //! workbench, wooden and stone stairs, the fence, the fence gate, the bed, the
-//! furnace and the torch; and bonemeal from a bone (issue #166).
+//! furnace and the torch; bonemeal from a bone (issue #166); and the
+//! pickaxe, the axe, the shovel and the sword in each tool material (issues
+//! #206 and #163).
 //!
 //! A recipe is data: a fixed arrangement of inputs, written row by row, and an
 //! output (`specification/RECIPES.md`, What a recipe is). Every pattern and
@@ -30,6 +32,7 @@ use crate::blocks::kinds::workbench::WORKBENCH_ID;
 use crate::blocks::state::{BlockStates, TREE_TYPE};
 use crate::blocks::tree_type::TreeType;
 use crate::items::stack::ItemStack;
+use crate::items::tools::{Material, Tool, ToolClass};
 
 /// The id of sticks, one item for every tree type (`specification/ITEMS.md`).
 pub const STICK_ID: &str = "wanderlands:stick";
@@ -55,6 +58,12 @@ pub const TORCH_ID: &str = "wanderlands:torch";
 pub const BONE_ID: &str = "wanderlands:bone";
 /// The id of bonemeal, which a bone is crafted into.
 pub const BONEMEAL_ID: &str = "wanderlands:bonemeal";
+/// The id of the copper ingot.
+pub const COPPER_INGOT_ID: &str = "wanderlands:copper_ingot";
+/// The id of the gold ingot.
+pub const GOLD_INGOT_ID: &str = "wanderlands:gold_ingot";
+/// The id of the diamond, the drop of diamond ore.
+pub const DIAMOND_ID: &str = "wanderlands:diamond";
 
 /// An item in a slot: its kind and, for the tree-type kinds, its tree type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -208,6 +217,9 @@ fn recipe_id(id: &str) -> &'static str {
         COAL_ID,
         CHARCOAL_ID,
         BONE_ID,
+        COPPER_INGOT_ID,
+        GOLD_INGOT_ID,
+        DIAMOND_ID,
     ]
     .into_iter()
     .find(|known| *known == id)
@@ -228,14 +240,17 @@ enum Input {
     /// Coal or charcoal, which make the same torch.
     Fuel,
     Bone,
+    /// A tool material: planks of any tree type, cobblestone, a copper, iron
+    /// or gold ingot, or a diamond. One recipe takes one material.
+    ToolMaterial,
 }
 
 impl Input {
     /// The input a pattern letter stands for (`game-mechanics/RECIPES.md`:
     /// P planks, S stick, C cobblestone, W wool, I iron ingot, K coal or
-    /// charcoal; L, a log, and B, a bone, are this module's own, as that
-    /// table writes those recipes in words); `None` for "." or an unknown
-    /// letter.
+    /// charcoal, M the tool material; L, a log, and B, a bone, are this
+    /// module's own, as that table writes those recipes in words); `None`
+    /// for "." or an unknown letter.
     fn from_letter(letter: u8) -> Option<Input> {
         match letter {
             b'L' => Some(Input::Log),
@@ -246,6 +261,7 @@ impl Input {
             b'I' => Some(Input::IronIngot),
             b'K' => Some(Input::Fuel),
             b'B' => Some(Input::Bone),
+            b'M' => Some(Input::ToolMaterial),
             _ => None,
         }
     }
@@ -262,6 +278,14 @@ impl Input {
             Input::IronIngot => vec![IRON_INGOT_ID],
             Input::Fuel => vec![COAL_ID, CHARCOAL_ID],
             Input::Bone => vec![BONE_ID],
+            Input::ToolMaterial => vec![
+                WoodKind::Planks.id(),
+                COBBLESTONE_ID,
+                COPPER_INGOT_ID,
+                IRON_INGOT_ID,
+                GOLD_INGOT_ID,
+                DIAMOND_ID,
+            ],
         }
     }
 
@@ -275,6 +299,7 @@ impl Input {
             Input::IronIngot => item.id == IRON_INGOT_ID,
             Input::Fuel => item.id == COAL_ID || item.id == CHARCOAL_ID,
             Input::Bone => item.id == BONE_ID,
+            Input::ToolMaterial => tool_material(item).is_some(),
         }
     }
 }
@@ -290,6 +315,9 @@ enum Output {
     /// Wooden stairs of the tree type of the planks, which must all be of one
     /// tree type (`specification/RECIPES.md`, Stairs).
     WoodenStairs,
+    /// The tool or sword of this class in the material of the grid, which
+    /// must be one material (`game-mechanics/RECIPES.md`, Tool materials).
+    Tool(ToolClass),
 }
 
 /// One recipe: its pattern, row by row from the top, "." for an empty slot,
@@ -365,16 +393,41 @@ const RECIPES: &[Recipe] = &[
         output: Output::Fixed(BONEMEAL_ID),
         count: 1,
     },
+    Recipe {
+        pattern: &["MMM", ".S.", ".S."],
+        output: Output::Tool(ToolClass::Pickaxe),
+        count: 1,
+    },
+    Recipe {
+        pattern: &["MM", "MS", ".S"],
+        output: Output::Tool(ToolClass::Axe),
+        count: 1,
+    },
+    Recipe {
+        pattern: &["M", "S", "S"],
+        output: Output::Tool(ToolClass::Shovel),
+        count: 1,
+    },
+    Recipe {
+        pattern: &["M", "M", "S"],
+        output: Output::Tool(ToolClass::Sword),
+        count: 1,
+    },
 ];
 
 /// The full ids of the item kinds the recipes make; planks and wooden
-/// stairs stand for every tree type.
+/// stairs stand for every tree type, and a tool recipe makes its tool in
+/// every material.
 #[cfg(test)]
 pub(crate) fn output_ids() -> impl Iterator<Item = &'static str> {
-    RECIPES.iter().map(|recipe| match recipe.output {
-        Output::Fixed(id) => id,
-        Output::PlanksOfTheLog => WoodKind::Planks.id(),
-        Output::WoodenStairs => WOODEN_STAIRS_ID,
+    RECIPES.iter().flat_map(|recipe| match recipe.output {
+        Output::Fixed(id) => vec![id],
+        Output::PlanksOfTheLog => vec![WoodKind::Planks.id()],
+        Output::WoodenStairs => vec![WOODEN_STAIRS_ID],
+        Output::Tool(class) => Material::ALL
+            .into_iter()
+            .filter_map(|material| Tool { class, material }.id())
+            .collect(),
     })
 }
 
@@ -427,8 +480,42 @@ fn make(recipe: &Recipe, grid: &Grid) -> Option<(Item, u32)> {
         Output::Fixed(id) => Item::plain(id),
         Output::PlanksOfTheLog => Item::planks(one_tree_type(grid)?),
         Output::WoodenStairs => Item::wooden_stairs(one_tree_type(grid)?),
+        Output::Tool(class) => Item::plain(
+            Tool {
+                class,
+                material: one_material(grid)?,
+            }
+            .id()?,
+        ),
     };
     Some((item, recipe.count))
+}
+
+/// The tool material an item is, if it is one (`game-mechanics/RECIPES.md`,
+/// Tool materials): planks of any tree type are wood, cobblestone is stone.
+fn tool_material(item: Item) -> Option<Material> {
+    [
+        (WoodKind::Planks.id(), Material::Wood),
+        (COBBLESTONE_ID, Material::Stone),
+        (COPPER_INGOT_ID, Material::Copper),
+        (IRON_INGOT_ID, Material::Iron),
+        (GOLD_INGOT_ID, Material::Gold),
+        (DIAMOND_ID, Material::Diamond),
+    ]
+    .into_iter()
+    .find_map(|(id, material)| (id == item.id).then_some(material))
+}
+
+/// The tool material of every item in the grid that is one, if they are
+/// all the same material.
+fn one_material(grid: &Grid) -> Option<Material> {
+    let mut materials = grid
+        .slots
+        .iter()
+        .flatten()
+        .filter_map(|&item| tool_material(item));
+    let first = materials.next()?;
+    materials.all(|material| material == first).then_some(first)
 }
 
 /// The tree type of every item with one in the grid, if they all share it.
@@ -475,6 +562,141 @@ mod tests {
 
     fn bench(rows: &[&str], trees: &[TreeType]) -> Option<(Item, u32)> {
         craft(&grid(Grid::workbench(), rows, trees))
+    }
+
+    /// What the workbench makes from rows of letters: M the items of
+    /// `materials`, one after another, S stick, "." empty.
+    fn tool_bench(rows: &[&str], materials: &[Item]) -> Option<(Item, u32)> {
+        let mut next_material = materials.iter().copied().cycle();
+        let mut grid = Grid::workbench();
+        for (row, line) in rows.iter().enumerate() {
+            for (column, letter) in line.bytes().enumerate() {
+                let item = match letter {
+                    b'M' => next_material.next(),
+                    b'S' => Some(STICK),
+                    _ => None,
+                };
+                assert!(
+                    grid.put(column, row, item),
+                    "{column}, {row} is in the grid"
+                );
+            }
+        }
+        craft(&grid)
+    }
+
+    /// The item of each tool material (`game-mechanics/RECIPES.md`, Tool
+    /// materials), wood as oak planks.
+    fn material_item(material: Material) -> Item {
+        match material {
+            Material::Wood => Item::planks(TreeType::Oak),
+            Material::Stone => COBBLE,
+            Material::Copper => Item::plain(COPPER_INGOT_ID),
+            Material::Iron => Item::plain(IRON_INGOT_ID),
+            Material::Gold => Item::plain(GOLD_INGOT_ID),
+            Material::Diamond => Item::plain(DIAMOND_ID),
+        }
+    }
+
+    /// One of the item of `class` in `material`.
+    fn one_tool(class: ToolClass, material: Material) -> Option<(Item, u32)> {
+        Tool { class, material }.id().map(|id| (Item::plain(id), 1))
+    }
+
+    const PICKAXE: [&str; 3] = ["MMM", ".S.", ".S."];
+    const AXE: [&str; 3] = ["MM.", "MS.", ".S."];
+    const SHOVEL: [&str; 3] = [".M.", ".S.", ".S."];
+    const SWORD: [&str; 3] = [".M.", ".M.", ".S."];
+
+    #[test]
+    fn each_tool_comes_from_its_pattern_in_each_material() {
+        // game-mechanics/RECIPES.md: Pickaxe MMM / .S. / .S., Axe MM. / MS. /
+        // .S., Shovel .M. / .S. / .S., each gives 1, in every tool material.
+        for (class, rows) in [
+            (ToolClass::Pickaxe, PICKAXE),
+            (ToolClass::Axe, AXE),
+            (ToolClass::Shovel, SHOVEL),
+        ] {
+            for material in Material::ALL {
+                let made = tool_bench(&rows, &[material_item(material)]);
+                assert_eq!(made, one_tool(class, material), "{class:?} {material:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn each_sword_comes_from_its_pattern_in_each_material() {
+        // game-mechanics/RECIPES.md: Sword .M. / .M. / .S., gives 1, in every
+        // tool material.
+        for material in Material::ALL {
+            let made = tool_bench(&SWORD, &[material_item(material)]);
+            assert_eq!(made, one_tool(ToolClass::Sword, material), "{material:?}");
+        }
+    }
+
+    #[test]
+    fn a_wood_tool_from_planks_of_mixed_tree_types_is_the_wood_tool() {
+        // game-mechanics/RECIPES.md, Tool materials: wood is planks of any
+        // tree type, which may be mixed.
+        let mixed = [TreeType::Oak, TreeType::Beech, TreeType::Birch].map(Item::planks);
+        let made = tool_bench(&PICKAXE, &mixed);
+        assert_eq!(made, one_tool(ToolClass::Pickaxe, Material::Wood));
+    }
+
+    #[test]
+    fn the_axe_also_comes_from_its_mirror_image() {
+        // game-mechanics/RECIPES.md: every pattern also works mirrored left
+        // to right; the axe with the material on the right.
+        let made = tool_bench(&[".MM", ".SM", ".S."], &[material_item(Material::Iron)]);
+        assert_eq!(made, one_tool(ToolClass::Axe, Material::Iron));
+    }
+
+    #[test]
+    fn a_tool_or_sword_of_two_materials_gives_nothing() {
+        // Issue #206, acceptance: a pattern mixing two materials gives
+        // nothing. game-mechanics/RECIPES.md, Tool materials: copper ingots
+        // stand in place of iron ingots.
+        let iron_and_copper = [Material::Iron, Material::Copper].map(material_item);
+        for rows in [PICKAXE, AXE, SWORD] {
+            assert_eq!(tool_bench(&rows, &iron_and_copper), None, "{rows:?}");
+        }
+    }
+
+    #[test]
+    fn stone_gives_no_stone_tool() {
+        // game-mechanics/RECIPES.md, Tool materials: stone is cobblestone.
+        let stone = Item::plain(crate::blocks::kinds::stone::STONE_ID);
+        assert_eq!(tool_bench(&PICKAXE, &[stone]), None);
+    }
+
+    #[test]
+    fn ingots_and_diamonds_from_the_inventory_give_their_swords() {
+        // game-mechanics/RECIPES.md: Sword .M. / .M. / .S., gives 1, with
+        // copper ingot, gold ingot and diamond as tool materials; here as
+        // the item stacks the inventory holds.
+        for (id, material) in [
+            (COPPER_INGOT_ID, Material::Copper),
+            (GOLD_INGOT_ID, Material::Gold),
+            (DIAMOND_ID, Material::Diamond),
+        ] {
+            let mut stacks = [const { None }; 9];
+            stacks[1] = Some(ItemStack::new(id, 3));
+            stacks[4] = Some(ItemStack::new(id, 1));
+            stacks[7] = Some(ItemStack::new(STICK_ID, 2));
+            let made = craft(&Grid::of_stacks(3, 3, &stacks));
+            assert_eq!(made, one_tool(ToolClass::Sword, material), "{id}");
+        }
+    }
+
+    #[test]
+    fn every_tool_and_sword_pattern_is_taller_than_the_inventory_grid() {
+        // game-mechanics/RECIPES.md: the tool and sword recipes are 3 by 3,
+        // so they are made only at the workbench.
+        for recipe in RECIPES {
+            if let Output::Tool(class) = recipe.output {
+                assert_eq!(recipe.pattern.len(), 3, "{class:?}");
+            }
+        }
     }
 
     #[test]
