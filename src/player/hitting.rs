@@ -12,7 +12,7 @@ use crate::inventory::Inventory;
 use crate::player::pointing::{Pointed, PointedAt};
 
 /// Hurts the pointed creature when the left mouse button is pressed, by the
-/// damage of the tool or sword in hand, or of the bare hand.
+/// damage of the item in hand, or of the bare hand.
 pub(super) fn hit_pointed(
     mouse: Res<ButtonInput<MouseButton>>,
     pointed: Res<PointedAt>,
@@ -25,7 +25,9 @@ pub(super) fn hit_pointed(
     if let Pointed::Creature(creature) = pointed.0
         && let Ok(mut health) = creatures.get_mut(creature)
     {
-        let tool = inventory.and_then(|inventory| inventory.tool_in_hand());
-        health.hurt(hit_damage(tool));
+        let held = inventory
+            .as_deref()
+            .and_then(|inventory| inventory.item_in_hand());
+        health.hurt(hit_damage(held.map(|stack| stack.id.as_str())));
     }
 }

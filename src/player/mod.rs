@@ -1215,6 +1215,25 @@ mod tests {
     }
 
     #[test]
+    fn a_click_with_the_scissors_or_an_item_that_is_no_tool_takes_the_placeholder_damage() {
+        // game-mechanics/TOOLS-AND-WEAPONS.md, Hitting creatures: open for
+        // the scissors and for any other item.
+        for id in [crate::crafting::recipes::SCISSORS_ID, "wanderlands:dirt"] {
+            let mut app = app_in_the_world();
+            holding(&mut app, &[(0, ItemStack::new(id, 1))], 0);
+            let creature = creature_ahead(&mut app, 2.0);
+            set_health(&mut app, creature, 20.0);
+            app.update();
+            click(&mut app);
+            assert_eq!(
+                health(&app, creature),
+                Some(20.0 - crate::combat::PLACEHOLDER_OTHER_ITEM_DAMAGE),
+                "{id}"
+            );
+        }
+    }
+
+    #[test]
     fn a_sword_in_a_hotbar_slot_not_in_hand_leaves_the_hit_to_the_hand() {
         // specification/TOOLS-AND-WEAPONS.md: tools and weapons are used from
         // the hotbar slot in hand; the bare hand deals 1 HP.

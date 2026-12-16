@@ -11,12 +11,19 @@ pub const HAND_DAMAGE: f32 = 1.0;
 /// creatures), so such a hit deals the hand's damage until it is set.
 pub const PLACEHOLDER_OTHER_ITEM_DAMAGE: f32 = HAND_DAMAGE;
 
-/// The damage of one hit, in health points, with `tool` in hand, or with the
-/// bare hand or an item that is no tool when `tool` is `None`.
-pub fn hit_damage(tool: Option<Tool>) -> f32 {
-    let Some(Tool { class, material }) = tool else {
-        return HAND_DAMAGE;
-    };
+/// The damage of one hit, in health points, with the item `held` in hand:
+/// `None` is the bare hand, a tool or sword deals the damage of its kind and
+/// material, and any other item, the scissors included, deals the placeholder
+/// damage.
+pub fn hit_damage(held: Option<&str>) -> f32 {
+    match held {
+        None => HAND_DAMAGE,
+        Some(id) => Tool::from_id(id).map_or(PLACEHOLDER_OTHER_ITEM_DAMAGE, tool_damage),
+    }
+}
+
+/// The damage of one hit with `tool`, in health points.
+fn tool_damage(Tool { class, material }: Tool) -> f32 {
     match class {
         ToolClass::Sword => match material {
             Material::Wood | Material::Gold => 4.0,
@@ -53,13 +60,27 @@ mod tests {
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
     fn damage(class: ToolClass, material: Material) -> f32 {
-        hit_damage(Some(Tool { class, material }))
+        tool_damage(Tool { class, material })
     }
 
     #[test]
     fn the_bare_hand_deals_one_point() {
         // game-mechanics/TOOLS-AND-WEAPONS.md, Hitting creatures.
         assert_eq!(hit_damage(None), 1.0);
+    }
+
+    #[test]
+    fn a_sword_item_in_hand_deals_the_damage_of_its_material() {
+        assert_eq!(hit_damage(Some("wanderlands:diamond_sword")), 7.0);
+    }
+
+    #[test]
+    fn the_scissors_and_an_item_that_is_no_tool_deal_the_placeholder_damage() {
+        // game-mechanics/TOOLS-AND-WEAPONS.md, Hitting creatures: open for
+        // the scissors and for any other item.
+        for id in [crate::crafting::recipes::SCISSORS_ID, "wanderlands:dirt"] {
+            assert_eq!(hit_damage(Some(id)), PLACEHOLDER_OTHER_ITEM_DAMAGE, "{id}");
+        }
     }
 
     #[test]
@@ -174,7 +195,7 @@ mod tests {
         for class in classes {
             for material in Material::ALL {
                 assert!(
-                    damage(class, material) >= hit_damage(None),
+                    damage(class, material) >= HAND_DAMAGE,
                     "{class:?} {material:?}"
                 );
             }
