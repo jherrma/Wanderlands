@@ -10,6 +10,7 @@ use bevy::prelude::*;
 use crate::blocks::breaking::WATER_ID;
 use crate::blocks::kinds::air::AIR_ID;
 use crate::blocks::kinds::leaves::{self, Leaves};
+use crate::blocks::kinds::plants::{Plant, placing_replaces};
 use crate::blocks::kinds::wood::{Log, LogAxis, WoodBlock, WoodKind};
 use crate::blocks::leaf_decay::LeafWorld;
 use crate::blocks::state::{BlockStates, NO_STATES};
@@ -29,46 +30,49 @@ use super::block_world::{BlockWorld, HIGHEST_LEVEL};
 use super::streaming::MadeWorld;
 
 /// Whether the faces behind a block of the kind `id` stay visible: behind
-/// water and behind leaves.
+/// water, leaves and plants (`game-mechanics/BLOCKS.md`, Blocks: plants).
 fn seen_through(id: &str) -> bool {
-    id == WATER_ID || id == leaves::ID
+    id == WATER_ID || id == leaves::ID || Plant::from_id(id).is_some()
 }
 
 impl MadeWorld {
-    /// Whether the block at a place is water, still or flowing.
-    fn is_water(&self, pos: IVec3) -> bool {
-        self.block_id(pos) == Some(WATER_ID)
-    }
-
     /// Takes the block at a place of a made chunk away, leaving air.
     /// Returns whether there was a block.
     fn take_away(&mut self, pos: IVec3) -> bool {
         self.block_id(pos).is_some() && self.set_block(pos, AIR_ID).is_ok()
     }
 
-    /// Puts the block `id` at a place of a made chunk that holds air or
-    /// water; the block takes the place of the water
-    /// (`specification/FLUIDS.md`, The player and water). Returns whether it
-    /// was put there.
+    /// Puts the block `id` at a place of a made chunk that holds air, water
+    /// or a replaceable plant; the block takes the place of the water
+    /// (`specification/FLUIDS.md`, The player and water) or of the plant
+    /// (`game-mechanics/BLOCKS.md`, Blocks: plants). Returns whether it was
+    /// put there.
     fn put_into_space(&mut self, pos: IVec3, id: &str) -> bool {
         self.put_into_space_with_states(pos, id, &BlockStates::new())
     }
 
     /// [`MadeWorld::put_into_space`] with the states `states`.
     fn put_into_space_with_states(&mut self, pos: IVec3, id: &str, states: &BlockStates) -> bool {
-        if !self.holds(pos) || (self.block_id(pos).is_some() && !self.is_water(pos)) {
+        let free = self
+            .block_id(pos)
+            .is_none_or(|here| here == WATER_ID || placing_replaces(here));
+        if !self.holds(pos) || !free {
             return false;
         }
         self.set_block_with_states(pos, id, states).is_ok()
     }
 
     /// The feet of something standing on the highest block of the column of
-    /// `feet`, or `feet` itself where that column is not made.
+    /// `feet`, or `feet` itself where that column is not made. A plant is
+    /// passed through, so something stands on the ground under it.
     pub fn on_top(&self, feet: Vec3) -> Vec3 {
         let (x, z) = (feet.x.floor() as i32, feet.z.floor() as i32);
         (0..=HIGHEST_LEVEL)
             .rev()
-            .find(|&y| self.block_id(IVec3::new(x, y, z)).is_some())
+            .find(|&y| {
+                self.block_id(IVec3::new(x, y, z))
+                    .is_some_and(|id| Plant::from_id(id).is_none())
+            })
             .map_or(feet, |y| Vec3::new(feet.x, (y + 1) as f32, feet.z))
     }
 }
@@ -452,6 +456,22 @@ mod tests {
             .map(|item| item.stack.clone())
             .collect();
         assert_eq!(lying, vec![stack]);
+    }
+
+    #[test]
+    fn plants_in_the_made_world_hide_nothing_behind_them_and_show_their_picture() {
+        // game-mechanics/BLOCKS.md, Blocks: plants: sight passes through
+        // grass, high grass and flowers; each shows its own picture.
+        let mut world = world();
+        let at = world.start_feet().floor().as_ivec3() + IVec3::new(0, 4, 0);
+        for (i, plant) in Plant::ALL.into_iter().enumerate() {
+            let pos = at + IVec3::new(i as i32, 0, 0);
+            assert!(world.set_block(pos, plant.id()).is_ok(), "{plant:?}");
+            assert!(DrawnWorld::see_through(&world, pos), "{plant:?}");
+            assert!(DrawnWorld::cell(&world, pos).see_through, "{plant:?}");
+            let (look, _) = DrawnWorld::face_look(&world, pos, IVec3::X);
+            assert_eq!(look.as_deref(), Some(plant.texture()), "{plant:?}");
+        }
     }
 
     // Issue #491: what the player breaks and places changes the made world,

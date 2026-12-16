@@ -67,6 +67,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Blast resistance | [OBSIDIAN.md](OBSIDIAN.md) | Obsidian's blast resistance. |
 | Block ids and states | [BLOCKS.md](BLOCKS.md) | Every MVP block kind with its id, states and status. |
 | Block properties, drops, origin | [BLOCKS.md](BLOCKS.md) | Properties, light, origin, drops and the tool each block kind needs. |
+| Blocks: plants (heading) | [BLOCKS.md](BLOCKS.md) | The look of grass, high grass and flowers, light through them, no collision, replacing, the grass drop, and breaking with their ground (draft, open). |
 | Block light, sky light | [LIGHT.md](LIGHT.md) | The two kinds of light; block light drops 1 per block of taxicab distance. |
 | Block size | [BLOCKS.md](BLOCKS.md) | A block is 1 by 1 by 1 metre. |
 | Blocks: ids and states (heading) | [BLOCKS.md](BLOCKS.md) | Table of block ids and states; item states. |
@@ -123,6 +124,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Feature order (heading) | [WORLD-GENERATION.md](WORLD-GENERATION.md) | The eleven groups in which features are placed. |
 | Flower kinds (heading) | [FLOWERS.md](FLOWERS.md) | The small and tall flowers of the MVP and their biomes. |
 | Flower pots (heading) | [FLOWERS.md](FLOWERS.md) | Tall flowers cannot be potted in the reference game; no pot in the MVP. |
+| Ids, Where flowers grow (headings) | [FLOWERS.md](FLOWERS.md) | The id of each small flower; flower patches in the plains, rare tulip patches (draft, open). |
 | Flowers (title) | [FLOWERS.md](FLOWERS.md) | Flower kinds, biomes, ground and bonemeal. |
 | Flowers not in the MVP (heading) | [FLOWERS.md](FLOWERS.md) | The reference game's other flowers, listed only as open questions. |
 | Flying speed | [PLAYER.md](PLAYER.md) | Flying, running while flying, rising and sinking in creative mode. |
@@ -130,6 +132,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Fuel | [FURNACE.md](FURNACE.md) | Burn time and items smelted for each fuel. |
 | Generation steps (heading) | [WORLD-GENERATION.md](WORLD-GENERATION.md) | The ten steps that make a chunk, in order. |
 | Ground (heading) | [FLOWERS.md](FLOWERS.md) | The blocks a flower stands on. |
+| Grass per biome (heading) | [BIOMES.md](BIOMES.md) | The share of grass and high grass on the grass blocks of each biome (draft, open). |
 | Furnace (heading) | [FURNACE.md](FURNACE.md) | Smelting speed, furnace recipes and fuel table. |
 | Furnace (block) | [BLOCKS.md](BLOCKS.md), [RECIPES.md](RECIPES.md), [LIGHT.md](LIGHT.md) | Id and states; recipe; light level 13 while burning. |
 | Glass (heading) | [GLASS.md](GLASS.md) | Glass block and pane: making, breaking, light. |

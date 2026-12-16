@@ -20,12 +20,13 @@ use crate::assets::lookup::AssetLookup;
 use crate::blocks::breaking::{LAVA_ID, WATER_ID, face_texture};
 use crate::blocks::def::{Face, GRASS_BLOCK_ID};
 use crate::blocks::kinds::leaves;
+use crate::blocks::kinds::plants::Plant;
 use crate::fire::FIRE_ID;
 use crate::settings::Settings;
 
 use super::shading::{
     OPEN_CORNER, Shading, corner_brightness, corner_level, face_brightness, grass_tint, grass_turn,
-    quad_order, turned_uvs,
+    place_hash, quad_order, turned_uvs,
 };
 use super::underwater::WaterLayer;
 
@@ -426,14 +427,26 @@ pub(super) fn block_material(
     }
     // A kind without a texture shows the placeholder.
     let name = look.texture.as_deref().unwrap_or_default();
+    // A plant's two crossed faces are seen from both sides
+    // (`game-mechanics/BLOCKS.md`, Blocks: plants).
+    let plant = Plant::from_id(&look.id).is_some();
     StandardMaterial {
         base_color_texture: Some(image(name)),
         perceptual_roughness: 1.0,
-        alpha_mode: if look.id == leaves::ID {
+        alpha_mode: if look.id == leaves::ID || plant {
             AlphaMode::Mask(0.5)
         } else {
             AlphaMode::Opaque
         },
+        cull_mode: if plant {
+            None
+        } else {
+            Some(bevy::render::render_resource::Face::Back)
+        },
+        double_sided: plant,
+        // A plant's faces are lit as if they faced up; seen from the side,
+        // that would make them shine white at the edge of the view.
+        reflectance: if plant { 0.0 } else { 0.5 },
         ..default()
     }
 }
@@ -1222,10 +1235,89 @@ fn keeps_its_look(id: &str) -> bool {
 }
 
 /// Whether the block at `pos` darkens the face corners next to it: every
-/// drawn block but water, lava and fire.
+/// drawn block but water, lava, fire and plants, which light passes
+/// (`game-mechanics/BLOCKS.md`, Blocks: plants).
 fn darkens_corners(shown: &Snapshot<impl DrawnWorld>, pos: IVec3) -> bool {
     let cell = shown.cell(pos);
-    cell.solid && !cell.id.is_some_and(keeps_its_look)
+    cell.solid
+        && !cell.id.is_some_and(|id| {
+            keeps_its_look(id) || (cell.see_through && Plant::from_id(id).is_some())
+        })
+}
+
+/// How far in from the edges of its square a plant's crossed faces stand.
+const PLANT_INSET: f32 = 0.15;
+
+/// How far a plant may be moved off the middle of its square along x and
+/// along z, chosen from its place, so a meadow does not stand in rows.
+const PLANT_SHIFT: f32 = 0.1;
+
+/// Adds the faces of the plant `plant` at `pos` to `kinds`: two upright
+/// faces that cross in the middle of its square, each showing the plant's
+/// whole picture, seen from both sides (`game-mechanics/BLOCKS.md`, Blocks:
+/// plants). In play, grass and high grass take the colour of the grass top
+/// under them.
+fn add_plant_faces<'a, W: DrawnWorld>(
+    kinds: &mut BTreeMap<Look, Faces>,
+    shown: &Snapshot<'a, W>,
+    pos: IVec3,
+    id: &'a str,
+    plant: Plant,
+    shading: Shading,
+) {
+    let (texture, _) = shown.face_look(pos, id, IVec3::Y);
+    let faces = kinds
+        .entry(Look {
+            id: id.to_owned(),
+            texture,
+            flowing: false,
+            falling: false,
+            layer: false,
+        })
+        .or_default();
+    let hash = place_hash(pos);
+    let shift = |bits: u32| (f32::from((bits & 0xF) as u8) / 15.0 - 0.5) * 2.0 * PLANT_SHIFT;
+    let (dx, dz) = (shift(hash), shift(hash >> 4));
+    let (low, high) = (PLANT_INSET, 1.0 - PLANT_INSET);
+    let base = pos.as_vec3() + Vec3::new(dx, 0.0, dz);
+    let colour = shading.faces.then(|| {
+        let brightness = face_brightness(IVec3::Z);
+        let tint = if plant.takes_grass_colour() {
+            grass_tint(pos - IVec3::Y)
+        } else {
+            [1.0; 3]
+        };
+        let [r, g, b] = tint.map(|channel| channel * brightness);
+        [r, g, b, 1.0]
+    });
+    // Each face from one foot corner to the opposite one, in the order of
+    // [`CUBE_FACES`], so it takes the texture as [`FACE_UVS`] lays it.
+    for (from, to) in [((low, low), (high, high)), ((low, high), (high, low))] {
+        let Ok(first) = u32::try_from(faces.positions.len()) else {
+            return;
+        };
+        let corners = [
+            [to.0, 0.0, to.1],
+            [to.0, 1.0, to.1],
+            [from.0, 1.0, from.1],
+            [from.0, 0.0, from.1],
+        ];
+        for corner in corners {
+            faces
+                .positions
+                .push((base + Vec3::from_array(corner)).to_array());
+            // Lit as from above, the same on both sides and both faces.
+            faces.normals.push([0.0, 1.0, 0.0]);
+        }
+        faces.uvs.extend(FACE_UVS);
+        if let Some(colour) = colour {
+            faces.colors.extend([colour; 4]);
+        }
+        faces
+            .indices
+            .extend(quad_order([OPEN_CORNER; 4]).map(|i| first + i));
+        faces.blocks.push(pos);
+    }
 }
 
 /// How bright the corner `corner` (as in [`CUBE_FACES`]) of the face of the
@@ -1273,6 +1365,10 @@ fn add_block_faces<W: DrawnWorld>(
     let Some(id) = cell.id else {
         return;
     };
+    if let Some(plant) = Plant::from_id(id) {
+        add_plant_faces(kinds, shown, pos, id, plant, shading);
+        return;
+    }
     let level = cell.level;
     let water = id == WATER_ID;
     // Water, lava and fire keep their own look (`specification/WORLD.md`,
@@ -2983,5 +3079,124 @@ mod tests {
             assert_eq!(uvs, FACE_UVS, "{pos}");
             assert_eq!(colours, None, "{pos}");
         }
+    }
+
+    /// A drawn world of one dirt block at (1, 0, 1) with a poppy on top of
+    /// it, and stone beside the poppy at (2, 1, 1). The poppy can be seen
+    /// through, as the made world says of plants.
+    #[derive(Resource)]
+    struct Bloom;
+
+    const POPPY: &str = "wanderlands:poppy";
+
+    impl DrawnWorld for Bloom {
+        fn is_solid(&self, pos: IVec3) -> bool {
+            self.block_id(pos).is_some()
+        }
+
+        fn width(&self) -> i32 {
+            4
+        }
+
+        fn highest_level(&self) -> i32 {
+            1
+        }
+
+        fn block_id(&self, pos: IVec3) -> Option<&str> {
+            match (pos.x, pos.y, pos.z) {
+                (1, 0, 1) => Some("wanderlands:dirt"),
+                (1, 1, 1) => Some(POPPY),
+                (2, 1, 1) => Some("wanderlands:stone"),
+                _ => None,
+            }
+        }
+
+        fn see_through(&self, pos: IVec3) -> bool {
+            self.block_id(pos) == Some(POPPY)
+        }
+    }
+
+    /// The faces of `id` in the bloom world, drawn with `shading`.
+    fn bloom_faces(shading: Shading, id: &str) -> Vec<(Look, Faces)> {
+        shaded_chunk_faces(&Bloom, IVec2::ZERO, shading)
+            .into_iter()
+            .filter(|(look, _)| look.id == id)
+            .collect()
+    }
+
+    #[test]
+    fn a_plant_is_two_crossed_faces_inside_its_square_showing_its_picture() {
+        // game-mechanics/BLOCKS.md, Blocks: plants: two upright pictures that
+        // cross in the middle of the square; not a cube.
+        let looks = bloom_faces(Shading::NONE, POPPY);
+        assert_eq!(looks.len(), 1, "one look");
+        let (look, faces) = &looks[0];
+        assert_eq!(look.texture.as_deref(), Some("wanderlands:block/poppy"));
+        assert_eq!(faces.blocks.len(), 2, "two faces");
+        for [x, y, z] in &faces.positions {
+            assert!(
+                (1.0..=2.0).contains(x) && (1.0..=2.0).contains(z),
+                "{x} {z}"
+            );
+            assert!((1.0..=2.0).contains(y), "{y}");
+        }
+        // Each face runs from one foot corner to the opposite one: across
+        // the square, not along a side.
+        for quad in faces.positions.chunks(4) {
+            let (a, b) = (Vec3::from_array(quad[0]), Vec3::from_array(quad[3]));
+            assert!(
+                (a.x - b.x).abs() > 0.5 && (a.z - b.z).abs() > 0.5,
+                "{quad:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_plant_does_not_darken_the_corners_of_the_ground_beside_it() {
+        // game-mechanics/BLOCKS.md, Blocks: plants: light passes through
+        // plants, so they do not darken the corners of the ground. Two dirt
+        // blocks side by side; a poppy on one leaves the corners of the
+        // other's top as bright as with no poppy at all.
+        #[derive(Resource)]
+        struct Field(bool);
+        impl DrawnWorld for Field {
+            fn is_solid(&self, pos: IVec3) -> bool {
+                self.block_id(pos).is_some()
+            }
+            fn width(&self) -> i32 {
+                4
+            }
+            fn highest_level(&self) -> i32 {
+                1
+            }
+            fn block_id(&self, pos: IVec3) -> Option<&str> {
+                match (pos.x, pos.y, pos.z) {
+                    (1..=2, 0, 1) => Some("wanderlands:dirt"),
+                    (2, 1, 1) if self.0 => Some(POPPY),
+                    _ => None,
+                }
+            }
+            fn see_through(&self, pos: IVec3) -> bool {
+                self.block_id(pos) == Some(POPPY)
+            }
+        }
+        let top_colours = |world: &Field| {
+            shaded_chunk_faces(world, IVec2::ZERO, Shading::in_play(true))
+                .into_iter()
+                .filter(|(look, _)| look.id == "wanderlands:dirt")
+                .flat_map(|(_, faces)| {
+                    (0..faces.blocks.len())
+                        .filter(|&q| {
+                            faces.blocks[q] == IVec3::new(1, 0, 1)
+                                && faces.normals[q * 4] == [0.0, 1.0, 0.0]
+                        })
+                        .flat_map(|q| faces.colors[q * 4..q * 4 + 4].to_vec())
+                        .collect::<Vec<_>>()
+                })
+                .collect::<Vec<_>>()
+        };
+        let bare = top_colours(&Field(false));
+        assert_eq!(bare.len(), 4, "the top of the dirt beside the poppy");
+        assert_eq!(top_colours(&Field(true)), bare);
     }
 }

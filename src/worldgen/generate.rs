@@ -1,7 +1,9 @@
 //! Making the blocks of a world from its seed, one step after another
 //! (`game-mechanics/WORLD-GENERATION.md`, Generation steps, Feature order):
 //! the land with its biomes, seas and surface blocks, then the caves and
-//! ravines carved out of it, then the trees, and last the floor.
+//! ravines carved out of it, then the grass, high grass and flowers, then
+//! the trees, which take the place of a plant where they reach, and last
+//! the floor.
 //!
 //! The floor is the last step, and no step runs after it, so no step can
 //! remove the bedrock floor: caves and ravines run before it
@@ -12,6 +14,7 @@ use bevy::math::{IVec2, IVec3};
 use crate::blocks::tree_type::TreeType;
 
 use super::caves::write_caves_tuned;
+use super::features::plants::write_plants_tuned;
 use super::features::trees::write_trees_tuned;
 use super::floor::write_floor;
 use super::seed::WorldSeed;
@@ -26,6 +29,8 @@ enum Step {
     Terrain,
     /// Caves and ravines carved out of the land, with lava at the bottom.
     Caves,
+    /// Grass, high grass and flowers on the grass blocks, by biome.
+    Plants,
     /// Trees on the grass, by biome.
     Trees,
     /// Bedrock at the lowest level of every column.
@@ -33,7 +38,13 @@ enum Step {
 }
 
 /// The steps, in the order they run. The floor stays last.
-const STEPS: [Step; 4] = [Step::Terrain, Step::Caves, Step::Trees, Step::Floor];
+const STEPS: [Step; 5] = [
+    Step::Terrain,
+    Step::Caves,
+    Step::Plants,
+    Step::Trees,
+    Step::Floor,
+];
 
 /// One block that world generation makes: its id, and for a log or leaves
 /// its tree type, which is a state of the block.
@@ -88,6 +99,9 @@ pub fn generate_tuned(
                 write_terrain_tuned(seed, tuning, columns, |pos, id| put(pos, plain(id)));
             }
             Step::Caves => write_caves_tuned(seed, tuning, columns, |pos, id| put(pos, plain(id))),
+            Step::Plants => {
+                write_plants_tuned(seed, tuning, columns, |pos, id| put(pos, plain(id)));
+            }
             Step::Trees => write_trees_tuned(seed, tuning, columns, |pos, id, tree| {
                 put(
                     pos,

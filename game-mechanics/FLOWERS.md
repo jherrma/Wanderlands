@@ -34,6 +34,20 @@ The MVP takes the reference game's small and tall flowers [F][TF]. Status: templ
 
 Flowers grow only in the plains (`specification/BIOMES.md`). Status: operator. The "MVP biomes" column maps the reference plains and the reference forests onto the plains. The forest, the desert, the ocean, the mountains and the conifer forest have no flowers.
 
+## Ids
+
+One id per small flower kind (`BLOCKS.md`, Blocks: ids and states): `wanderlands:dandelion`, `wanderlands:poppy`, `wanderlands:azure_bluet`, `wanderlands:red_tulip`, `wanderlands:orange_tulip`, `wanderlands:white_tulip`, `wanderlands:pink_tulip`, `wanderlands:oxeye_daisy` and `wanderlands:cornflower`. Each tulip colour is a kind of its own, as in the table above. Status: open, proposed (a draft by the implementer of issue #512).
+
+## Where flowers grow
+
+How world generation places the small flowers of the plains. Status of every line: open, starting value, subject to calibration (a draft by the implementer of issue #512, for the operator to confirm or change).
+
+- Flowers grow in patches. The land is split into squares of 8 by 8 columns, and each square holds at most one patch; half of the squares hold one.
+- A patch is one flower kind. One patch in 8 is of tulips, of one colour picked at random from the four; every other patch is of one of the five other plains flowers (dandelion, poppy, azure bluet, oxeye daisy, cornflower), each as likely as the others. So tulips grow only in rare patches.
+- A patch is round: every column within 3 columns of its middle, which lies inside its square so that the patch stays in the square. A flower stands on 1 in 4 of the places of the patch that could hold a plant ([Grass per biome](BIOMES.md)) and lie in the plains.
+- A flower takes the place of grass or high grass there.
+- The tall flowers (lilac, rose bush, peony) are not placed yet: how their two halves are kept and broken is open (`specification/BLOCKS.md`, Open questions).
+
 ## Ground
 
 - A flower stands on one of these blocks in the reference game [F]: grass block, dirt, coarse dirt, rooted dirt, tilled dirt, podzol, a fungus-grown soil, moss, pale moss, mud and muddy mangrove roots. Status: template.

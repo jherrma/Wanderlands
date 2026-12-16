@@ -9,7 +9,8 @@
 //! placed (`specification/BLOCKS.md`, Log orientation). An empty hand or an
 //! item that is not a placeable block places nothing. In survival mode
 //! placing uses up one item of the block; in creative mode it uses up none
-//! (`specification/GAME-MODES.md`).
+//! (`specification/GAME-MODES.md`). A flower is placed only on soil
+//! (`specification/BLOCKS.md`, Plants).
 //!
 //! A right click on a usable block uses it instead, in every game mode, and
 //! places nothing, whatever is in hand (`specification/CONTROLS.md`). Of the
@@ -19,6 +20,7 @@ use bevy::prelude::*;
 
 use crate::app_state::InGameOverlay;
 use crate::blocks::breaking;
+use crate::blocks::kinds::plants::Plant;
 use crate::blocks::kinds::wood::{LogAxis, WoodKind};
 use crate::blocks::kinds::workbench;
 use crate::blocks::state::{BlockStates, ORIENTATION};
@@ -123,6 +125,15 @@ pub(super) fn place_pointed<G: BlockEditor>(
     let Some(target) = place_target(body, block, creatures.iter().map(|c| c.creature_box())) else {
         return;
     };
+    // A plant is placed only on the ground it stands on: a flower on soil
+    // (`specification/BLOCKS.md`, Plants).
+    if let Some(plant) = Plant::from_id(&held.id)
+        && !world
+            .block_id(target - IVec3::Y)
+            .is_some_and(|ground| plant.stands_on(&ground))
+    {
+        return;
+    }
     let Some(states) = placed_states(&held.id, &held.states, body, target) else {
         return;
     };

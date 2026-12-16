@@ -152,6 +152,50 @@ pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/textures/blocks/furnace_front_lit.png"),
     ),
     (
+        "wanderlands:block/grass",
+        include_bytes!("../../assets/textures/blocks/grass.png"),
+    ),
+    (
+        "wanderlands:block/high_grass",
+        include_bytes!("../../assets/textures/blocks/high_grass.png"),
+    ),
+    (
+        "wanderlands:block/dandelion",
+        include_bytes!("../../assets/textures/blocks/dandelion.png"),
+    ),
+    (
+        "wanderlands:block/poppy",
+        include_bytes!("../../assets/textures/blocks/poppy.png"),
+    ),
+    (
+        "wanderlands:block/azure_bluet",
+        include_bytes!("../../assets/textures/blocks/azure_bluet.png"),
+    ),
+    (
+        "wanderlands:block/red_tulip",
+        include_bytes!("../../assets/textures/blocks/red_tulip.png"),
+    ),
+    (
+        "wanderlands:block/orange_tulip",
+        include_bytes!("../../assets/textures/blocks/orange_tulip.png"),
+    ),
+    (
+        "wanderlands:block/white_tulip",
+        include_bytes!("../../assets/textures/blocks/white_tulip.png"),
+    ),
+    (
+        "wanderlands:block/pink_tulip",
+        include_bytes!("../../assets/textures/blocks/pink_tulip.png"),
+    ),
+    (
+        "wanderlands:block/oxeye_daisy",
+        include_bytes!("../../assets/textures/blocks/oxeye_daisy.png"),
+    ),
+    (
+        "wanderlands:block/cornflower",
+        include_bytes!("../../assets/textures/blocks/cornflower.png"),
+    ),
+    (
         "wanderlands:env/crack_1",
         include_bytes!("../../assets/textures/env/crack_1.png"),
     ),

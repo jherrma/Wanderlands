@@ -12,6 +12,7 @@ use wanderlands::blocks::def::{BLOCKS, Face};
 use wanderlands::blocks::kinds::bedrock::BEDROCK;
 use wanderlands::blocks::kinds::furnace::Furnace;
 use wanderlands::blocks::kinds::leaves::Leaves;
+use wanderlands::blocks::kinds::plants::Plant;
 use wanderlands::blocks::kinds::stairs::Stairs;
 use wanderlands::blocks::kinds::stone::STONE_BLOCKS;
 use wanderlands::blocks::kinds::wood::{Log, WoodBlock, WoodKind};
@@ -208,6 +209,30 @@ fn the_leaves_of_each_tree_type_have_gaps_the_view_passes_through() {
         assert!(
             alpha.iter().all(|&a| a == 0 || a == 255),
             "{name}: every pixel is either a gap or leaf, none half clear"
+        );
+    }
+}
+
+#[test]
+fn every_plant_is_its_own_16_by_16_picture_drawn_cut_out() {
+    // game-mechanics/BLOCKS.md, Blocks: plants: two crossed pictures with
+    // clear parts, through which the blocks behind show; each kind its own
+    // look (specification/BLOCKS.md, Plants).
+    let mut pictures = HashSet::new();
+    for plant in Plant::ALL {
+        let name = plant.texture();
+        assert_16_by_16(name);
+        let alpha = alpha_of(name);
+        let clear = alpha.iter().filter(|&&a| a == 0).count();
+        assert!(clear > alpha.len() / 4, "{name} is mostly clear");
+        assert!(clear < alpha.len(), "{name} shows a plant");
+        assert!(
+            alpha.iter().all(|&a| a == 0 || a == 255),
+            "{name}: every pixel is clear or covered, none half clear"
+        );
+        assert!(
+            pictures.insert(BuiltIn.bytes(name).unwrap_or_default()),
+            "{name} is a picture of its own"
         );
     }
 }
