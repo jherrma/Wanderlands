@@ -21,7 +21,7 @@
 
 #![allow(
     dead_code,
-    reason = "breaking, the world tick and the inventory do not call these rules yet"
+    reason = "breaking and the inventory do not call all of these rules yet"
 )]
 
 use std::collections::{HashSet, VecDeque};
@@ -297,8 +297,11 @@ pub fn decay_tick(
         .iter()
         .copied()
         .filter(|&place| {
+            // The connection is searched only when the draw would decay
+            // unconnected leaves: the outcome is the same, and most draws
+            // spare the search.
             let draw = next();
-            decays(connected_to_log(place, CONNECTION_DISTANCE, &at), draw)
+            decays(false, draw) && decays(connected_to_log(place, CONNECTION_DISTANCE, &at), draw)
         })
         .collect()
 }
