@@ -444,6 +444,9 @@ pub(super) fn block_material(
             Some(bevy::render::render_resource::Face::Back)
         },
         double_sided: plant,
+        // A plant's faces are lit as if they faced up; seen from the side,
+        // that would make them shine white at the edge of the view.
+        reflectance: if plant { 0.0 } else { 0.5 },
         ..default()
     }
 }
