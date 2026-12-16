@@ -1313,6 +1313,7 @@ mod tests {
             .add_plugins((MinimalPlugins, StatesPlugin))
             .insert_resource(TimeUpdateStrategy::ManualDuration(crate::tick::TICK))
             .init_state::<AppState>()
+            .add_sub_state::<InGameOverlay>()
             .insert_resource(yard)
             .insert_resource(mode)
             .init_resource::<Seen>()
@@ -1563,6 +1564,29 @@ mod tests {
         ));
         look_east(&mut app);
         assert_eq!(pointed(&app), pointing::Pointed::Block(AHEAD));
+        right_click(&mut app);
+        assert_eq!(block(&app, BEFORE_AHEAD), None);
+    }
+
+    const WORKBENCH: &str = crate::blocks::kinds::workbench::WORKBENCH_ID;
+
+    #[test]
+    fn a_right_click_on_a_workbench_opens_the_workbench_screen() {
+        // specification/BLOCKS.md, Workbench: using it opens the larger
+        // crafting grid; the player uses a block with the right button.
+        let mut app = app_in_the_yard(GameMode::Survival, yard_with(AHEAD, WORKBENCH));
+        look_east(&mut app);
+        right_click(&mut app);
+        let overlay = app.world().resource::<State<InGameOverlay>>();
+        assert_eq!(*overlay.get(), InGameOverlay::Workbench);
+    }
+
+    #[test]
+    fn in_creative_a_right_click_on_a_workbench_places_nothing() {
+        // specification/CONTROLS.md: pointing at a usable block, the right
+        // button uses it and places nothing, whatever is in hand.
+        let mut app = app_in_the_yard(GameMode::Creative, yard_with(AHEAD, WORKBENCH));
+        look_east(&mut app);
         right_click(&mut app);
         assert_eq!(block(&app, BEFORE_AHEAD), None);
     }

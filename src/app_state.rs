@@ -39,6 +39,10 @@ pub enum InGameOverlay {
     None,
     /// The inventory screen (`crate::inventory`, `crate::hud`).
     Inventory,
+    /// The screen of a used workbench: the inventory screen with the
+    /// workbench's 3 by 3 crafting grid in place of the inventory's own
+    /// (`crate::blocks::kinds::workbench`, `crate::hud`).
+    Workbench,
     /// The side panel of the debug world generation tool, in debug builds
     /// only (`specification/MENUS.md`, Debug world generation).
     WorldGenPanel,

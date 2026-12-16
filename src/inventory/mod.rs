@@ -22,6 +22,10 @@
 //! grid and output left in the output slot go back into the inventory, and
 //! what does not fit is dropped into the world ([`drops`]).
 //!
+//! While the workbench screen is open, its 3 by 3 grid takes the place of
+//! the inventory's own grid, with the same output slot and the same rules;
+//! E closes it as it closes the inventory screen.
+//!
 //! Moving items with the mouse on the inventory screen is in [`pointer`],
 //! dropping items and picking them up again in [`drops`].
 
@@ -31,6 +35,7 @@ pub mod pointer;
 use bevy::prelude::*;
 
 use crate::app_state::{AppState, InGameOverlay, playing};
+use crate::blocks::kinds::workbench::{GRID_HEIGHT, GRID_WIDTH};
 use crate::crafting::grid::CraftingGrid;
 use crate::items::stack::ItemStack;
 
@@ -88,8 +93,9 @@ pub struct Inventory {
     hotbar: [Option<ItemStack>; HOTBAR_SLOTS],
     grid: [Option<ItemStack>; GRID_SLOTS],
     selected: usize,
-    /// The inventory's own crafting grid, 2 by 2. Closing the inventory
-    /// screen empties it ([`drops`]).
+    /// The crafting grid of the open screen: the inventory's own, 2 by 2,
+    /// or the workbench's, 3 by 3, while the workbench screen is open.
+    /// Closing either screen empties it ([`drops`]).
     crafting: CraftingGrid,
 }
 
@@ -208,7 +214,7 @@ impl Inventory {
     /// Empties the crafting grid when its screen closes: the items in it
     /// and output left in the output slot go into the inventory as far as
     /// there is room. Returns what did not fit, to be dropped into the
-    /// world.
+    /// world. The inventory's own 2 by 2 grid is the crafting grid again.
     pub fn close_crafting(&mut self) -> Vec<ItemStack> {
         let mut rest = Vec::new();
         for stack in self.crafting.empty() {
@@ -217,6 +223,18 @@ impl Inventory {
                 rest.push(stack.of_count(stack.count - taken));
             }
         }
+        self.crafting = CraftingGrid::new(CRAFTING_SIZE, CRAFTING_SIZE);
+        rest
+    }
+
+    /// Makes the workbench's empty 3 by 3 grid the crafting grid when its
+    /// screen opens (`game-mechanics/RECIPES.md`, Recipes: grids). The
+    /// workbench keeps no items, so the grid always opens empty. What the
+    /// grid held before is put back as on closing; returns what did not
+    /// fit, to be dropped into the world.
+    pub fn open_workbench(&mut self) -> Vec<ItemStack> {
+        let rest = self.close_crafting();
+        self.crafting = CraftingGrid::new(GRID_WIDTH, GRID_HEIGHT);
         rest
     }
 
@@ -297,7 +315,8 @@ fn select_with_number_keys(keys: Res<ButtonInput<KeyCode>>, mut inventory: ResMu
 }
 
 /// The inventory key opens the inventory screen during play and closes it
-/// again. The in-game menu is not open meanwhile ([`playing`]).
+/// again; it also closes the workbench screen. The in-game menu is not open
+/// meanwhile ([`playing`]).
 fn toggle_inventory_screen(
     keys: Res<ButtonInput<KeyCode>>,
     overlay: Option<Res<State<InGameOverlay>>>,
@@ -311,7 +330,8 @@ fn toggle_inventory_screen(
     };
     next.set(match overlay.get() {
         InGameOverlay::None => InGameOverlay::Inventory,
-        InGameOverlay::Inventory => InGameOverlay::None,
+        // E also closes the workbench screen (`specification/CONTROLS.md`).
+        InGameOverlay::Inventory | InGameOverlay::Workbench => InGameOverlay::None,
         // The inventory does not open over the debug world generation
         // panel.
         InGameOverlay::WorldGenPanel => InGameOverlay::WorldGenPanel,
@@ -369,6 +389,73 @@ mod tests {
         let mut inventory = Inventory::default();
         inventory.add(&planks("beech", 5));
         assert_eq!(inventory.take_selected(false), Some(planks("beech", 1)));
+    }
+
+    const STICK: &str = crate::crafting::recipes::STICK_ID;
+    const FENCE: &str = crate::blocks::kinds::fence::FENCE_ID;
+
+    /// An inventory with the workbench's grid open and each of `stacks` put
+    /// into its grid slot, numbered row by row from the top left.
+    fn workbench_holding(stacks: &[(usize, ItemStack)]) -> Inventory {
+        let mut inventory = Inventory::default();
+        assert!(inventory.open_workbench().is_empty(), "the grid was empty");
+        for (slot, stack) in stacks {
+            let mut held = Some(stack.clone());
+            inventory.click(Slot::Craft(*slot), &mut held, MouseButton::Left);
+        }
+        inventory
+    }
+
+    /// The fence pattern, PSP / PSP, in the rows `top` and `top + 1` of the
+    /// workbench grid.
+    fn fence_from_row(top: usize) -> Inventory {
+        let first = top * GRID_WIDTH;
+        let plank = || planks("oak", 1);
+        let stick = || stack(STICK, 1);
+        workbench_holding(&[
+            (first, plank()),
+            (first + 1, stick()),
+            (first + 2, plank()),
+            (first + GRID_WIDTH, plank()),
+            (first + GRID_WIDTH + 1, stick()),
+            (first + GRID_WIDTH + 2, plank()),
+        ])
+    }
+
+    // game-mechanics/RECIPES.md, Recipes: grids and counts: Fence, PSP /
+    // PSP, 3 by 3, gives 3 fences.
+    #[test]
+    fn the_workbench_grid_makes_a_fence_in_its_top_two_rows() {
+        let inventory = fence_from_row(0);
+        assert_eq!(inventory.get(Slot::Output), Some(&stack(FENCE, 3)));
+    }
+
+    // specification/RECIPES.md, Crafting: a recipe may be placed anywhere
+    // in the grid where it fits.
+    #[test]
+    fn the_workbench_grid_makes_a_fence_in_its_bottom_two_rows() {
+        let inventory = fence_from_row(1);
+        assert_eq!(inventory.get(Slot::Output), Some(&stack(FENCE, 3)));
+    }
+
+    // specification/RECIPES.md, Crafting: a recipe made for the small grid
+    // also works in the workbench's larger grid. Sticks, P / P, here in the
+    // right column of the bottom two rows.
+    #[test]
+    fn a_recipe_of_the_small_grid_works_in_a_corner_of_the_workbench_grid() {
+        let inventory = workbench_holding(&[(5, planks("oak", 1)), (8, planks("oak", 1))]);
+        assert_eq!(inventory.get(Slot::Output), Some(&stack(STICK, 4)));
+    }
+
+    // game-mechanics/RECIPES.md, Recipes: grids: the inventory grid is 2 by
+    // 2 slots, so it has no fifth slot.
+    #[test]
+    fn closing_the_workbench_gives_the_inventory_its_2_by_2_grid_again() {
+        let mut inventory = workbench_holding(&[]);
+        assert!(inventory.close_crafting().is_empty(), "the grid was empty");
+        let mut held = Some(stack(DIRT, 1));
+        inventory.click(Slot::Craft(4), &mut held, MouseButton::Left);
+        assert_eq!(held, Some(stack(DIRT, 1)), "the fifth slot took the stack");
     }
 
     /// An inventory whose every slot holds a full stack of sand.
@@ -562,6 +649,18 @@ mod tests {
         assert_eq!(overlay(&app), InGameOverlay::None);
         tap(&mut app, INVENTORY_KEY);
         assert_eq!(overlay(&app), InGameOverlay::Inventory);
+        tap(&mut app, INVENTORY_KEY);
+        assert_eq!(overlay(&app), InGameOverlay::None);
+    }
+
+    #[test]
+    fn e_closes_the_workbench_screen() {
+        // specification/CONTROLS.md: E closes the workbench screen.
+        let mut app = app_in_the_world();
+        app.world_mut()
+            .resource_mut::<NextState<InGameOverlay>>()
+            .set(InGameOverlay::Workbench);
+        app.update();
         tap(&mut app, INVENTORY_KEY);
         assert_eq!(overlay(&app), InGameOverlay::None);
     }
