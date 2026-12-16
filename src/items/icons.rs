@@ -190,6 +190,15 @@ mod tests {
     }
 
     #[test]
+    fn bones_and_bonemeal_are_known_item_kinds() {
+        // Issue #605: the bonemeal recipe takes a bone and makes bonemeal
+        // (game-mechanics/RECIPES.md, Bonemeal).
+        let kinds = known_item_kinds();
+        assert!(kinds.contains(recipes::BONE_ID), "bone missing: {kinds:?}");
+        assert!(kinds.contains(recipes::BONEMEAL_ID));
+    }
+
+    #[test]
     fn the_workbench_shows_its_side_and_the_stick_its_own_texture() {
         assert_eq!(
             icon_texture(WORKBENCH_ID, &BlockStates::new()).as_deref(),
