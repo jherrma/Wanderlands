@@ -57,16 +57,18 @@ impl Fall {
     }
 }
 
-/// After a tick of the body, a player who landed in it takes the damage of
-/// their fall.
+/// After a tick of the body, a player who landed in it, at the feet level
+/// `landed` that the tick gave, takes the damage of their fall. The fall ends
+/// at that level, not where a walk of the same tick left the feet.
 pub(super) fn hurt_by_fall(
     fall: &mut Fall,
     health: &mut Health,
     mode: GameMode,
     body: &Body,
-    landed: bool,
+    landed: Option<f32>,
 ) {
-    let amount = fall_damage(fall.follow(body.feet.y, landed, body.flying));
+    let feet_y = landed.unwrap_or(body.feet.y);
+    let amount = fall_damage(fall.follow(feet_y, landed.is_some(), body.flying));
     if amount > 0.0 {
         health.take(
             Target::Player(mode),
@@ -117,7 +119,8 @@ mod tests {
                     reached_the_pillar = true;
                     walked_off += i32::from(!stands_on_something(body.feet, body.height(), blocks));
                 }
-                damage += fall_damage(fall.follow(body.feet.y, landed, body.flying));
+                let feet_y = landed.unwrap_or(body.feet.y);
+                damage += fall_damage(fall.follow(feet_y, landed.is_some(), body.flying));
             }
             if reached_the_pillar {
                 assert_eq!(damage, 6.0, "from z {start} hundredths: 3 blocks, then 9");
@@ -126,6 +129,47 @@ mod tests {
         assert!(
             walked_off > 0,
             "some landing was walked off in its own tick"
+        );
+    }
+
+    #[test]
+    fn a_landing_counts_though_the_walk_lifts_the_feet_onto_a_stair() {
+        // game-mechanics/PLAYER.md: 4 blocks give 1 point. Ground with its
+        // top at level 1, a stair with its top at level 2 in the column ahead;
+        // the player falls 4 blocks from level 5, walking at the stair.
+        let blocks = |pos: IVec3| {
+            if pos.y < 1 {
+                Collision::FULL
+            } else if pos.y == 1 && pos.z == -1 {
+                Collision::Stairs
+            } else {
+                Collision::Passable
+            }
+        };
+        let walking = MoveInput {
+            forward: true,
+            ..MoveInput::default()
+        };
+        let mut lifted_starts = 0;
+        for start in 0..300 {
+            let mut body = Body::at(Vec3::new(0.5, 5.0, 3.0 - start as f32 * 0.005), 0.0);
+            let mut fall = Fall::at(body.feet.y);
+            let mut damage = 0.0;
+            let mut lifted = false;
+            for _ in 0..40 {
+                let landed = tick(&mut body, walking, blocks);
+                lifted |= landed.is_some_and(|level| body.feet.y > level);
+                let feet_y = landed.unwrap_or(body.feet.y);
+                damage += fall_damage(fall.follow(feet_y, landed.is_some(), body.flying));
+            }
+            if lifted {
+                lifted_starts += 1;
+                assert_eq!(damage, 1.0, "from z {start} two-hundredths: 4 blocks");
+            }
+        }
+        assert!(
+            lifted_starts > 0,
+            "some landing was lifted onto the stair in its own tick"
         );
     }
 

@@ -196,13 +196,17 @@ impl Body {
 /// Running starts when W was pressed twice quickly and ends when W is let go,
 /// when the player ducks or when the player is too hungry to run.
 ///
-/// Gives whether the body landed in this tick: the move down stopped at a
-/// block, before the walk that may take the body off it again. A flying body
-/// does not land.
-pub fn tick(body: &mut Body, input: MoveInput, collision: impl Fn(IVec3) -> Collision) -> bool {
+/// Gives the level of the feet where the body landed in this tick: the move
+/// down stopped at a block, before the walk that may take the body off it or
+/// up a stair. A body that did not land, and a flying body, give `None`.
+pub fn tick(
+    body: &mut Body,
+    input: MoveInput,
+    collision: impl Fn(IVec3) -> Collision,
+) -> Option<f32> {
     if body.flying {
         fly(body, input, collision);
-        return false;
+        return None;
     }
     let solid = |pos: IVec3| collision(pos) != Collision::Passable;
     if input.duck {
@@ -241,6 +245,7 @@ pub fn tick(body: &mut Body, input: MoveInput, collision: impl Fn(IVec3) -> Coll
         body.vertical_speed = 0.0;
     }
     let on_ground = downward && stopped;
+    let landing = body.feet.y;
     let keep_footing = input.keep_footing && on_ground;
     for (axis, distance) in [(Axis::X, walk.x), (Axis::Z, walk.z)] {
         let distance = if keep_footing {
@@ -261,7 +266,7 @@ pub fn tick(body: &mut Body, input: MoveInput, collision: impl Fn(IVec3) -> Coll
             body.feet = lifted;
         }
     }
-    on_ground
+    on_ground.then_some(landing)
 }
 
 /// Advances a flying `body` by one tick (`specification/GAME-MODES.md`):
