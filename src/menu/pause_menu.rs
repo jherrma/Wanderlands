@@ -160,13 +160,17 @@ impl Plugin for PauseMenuPlugin {
 /// Escape during play opens the in-game menu (`specification/CONTROLS.md`),
 /// whatever in-game overlay is open: the overlay closes and the menu opens
 /// in its place. This is the one Escape handler during play; an overlay
-/// such as the inventory leaves Escape to it.
+/// such as the inventory leaves Escape to it. The death screen is the one
+/// exception: only returning to the world closes it, so Escape does
+/// nothing while it is open.
 fn open_on_escape(
     keys: Res<ButtonInput<KeyCode>>,
+    shown: Option<Res<State<InGameOverlay>>>,
     mut next: ResMut<NextState<PauseState>>,
     mut overlay: ResMut<NextState<InGameOverlay>>,
 ) {
-    if keys.just_pressed(KeyCode::Escape) {
+    let dead = shown.is_some_and(|shown| *shown.get() == InGameOverlay::Death);
+    if keys.just_pressed(KeyCode::Escape) && !dead {
         overlay.set(InGameOverlay::None);
         next.set(PauseState::Paused);
     }
@@ -730,6 +734,21 @@ mod tests {
         assert!(menu_open(&mut app));
         assert_eq!(overlay(&app), Some(InGameOverlay::None));
         assert_eq!(ticks_during(&mut app, 10), 0, "the world is paused");
+    }
+
+    #[test]
+    fn escape_leaves_the_death_screen_open_and_opens_no_menu() {
+        // specification/PLAYER.md, Death and return: the dead player returns
+        // to the world. No spec states what Escape does on the death
+        // screen; it does nothing, so the player cannot play on while dead.
+        let mut app = app_in_the_world();
+        app.world_mut()
+            .resource_mut::<NextState<InGameOverlay>>()
+            .set(InGameOverlay::Death);
+        app.update();
+        tap(&mut app, KeyCode::Escape);
+        assert!(!menu_open(&mut app), "no spec states this");
+        assert_eq!(overlay(&app), Some(InGameOverlay::Death));
     }
 
     #[test]

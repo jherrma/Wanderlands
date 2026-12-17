@@ -1,0 +1,248 @@
+//! The player's death and return (`specification/PLAYER.md`, Death and
+//! return). When the player's health runs out, the death screen opens
+//! (`crate::menu::death_screen`) and the player's items are dropped where
+//! they died (`crate::inventory::drops`). Returning puts the player at the
+//! spawn point with full health and a full hunger bar.
+
+use bevy::prelude::*;
+
+use crate::app_state::InGameOverlay;
+use crate::combat::damage::Health;
+
+use super::fall::Fall;
+use super::ground::Ground;
+use super::health::full_health;
+use super::hunger::PlayerHunger;
+use super::input::ForwardPresses;
+use super::movement::Body;
+use super::view::PreviousFeet;
+
+/// The dead player asks to return to the world: the death screen's button
+/// or key sends it.
+#[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReturnToWorld;
+
+/// The player whose health ran out dies: the death screen opens.
+pub(super) fn die(
+    players: Query<&Health, With<Body>>,
+    shown: Option<Res<State<InGameOverlay>>>,
+    next: Option<ResMut<NextState<InGameOverlay>>>,
+) {
+    let (Some(shown), Some(mut next)) = (shown, next) else {
+        return;
+    };
+    if *shown.get() != InGameOverlay::Death && players.iter().any(Health::is_gone) {
+        next.set(InGameOverlay::Death);
+    }
+}
+
+/// Puts the dead player who asked to return at the spawn point of the world
+/// `G`, with full health and a full hunger bar, and closes the death screen.
+pub(super) fn return_to_world<G: Ground>(
+    mut asked: MessageReader<ReturnToWorld>,
+    shown: Res<G>,
+    mut players: Query<ReturningPlayer>,
+    next: Option<ResMut<NextState<InGameOverlay>>>,
+) {
+    if asked.read().count() == 0 {
+        return;
+    }
+    let body = Body::at(shown.start_feet(), 0.0);
+    for (mut at, mut health, mut fall, hunger, mut previous, mut presses) in &mut players {
+        *at = body;
+        *health = full_health();
+        *fall = Fall::at(body.feet.y);
+        if let Some(mut hunger) = hunger {
+            *hunger = PlayerHunger::default();
+        }
+        previous.0 = body.feet;
+        *presses = ForwardPresses::default();
+    }
+    if let Some(mut next) = next {
+        next.set(InGameOverlay::None);
+    }
+}
+
+/// What returning to the world resets on the player.
+type ReturningPlayer = (
+    &'static mut Body,
+    &'static mut Health,
+    &'static mut Fall,
+    Option<&'static mut PlayerHunger>,
+    &'static mut PreviousFeet,
+    &'static mut ForwardPresses,
+);
+
+#[cfg(test)]
+mod tests {
+    use bevy::input::mouse::AccumulatedMouseMotion;
+    use bevy::state::app::StatesPlugin;
+    use bevy::time::TimeUpdateStrategy;
+    use bevy::window::PrimaryWindow;
+    use std::time::Duration;
+    #[cfg(target_arch = "wasm32")]
+    use wasm_bindgen_test::wasm_bindgen_test as test;
+
+    use super::*;
+    use crate::app_state::{AppState, PauseState};
+    use crate::player::{GroundPlugin, PlayerPlugin};
+
+    /// A test world: solid at level 64 and below, everywhere.
+    #[derive(Resource, Default)]
+    struct Floor;
+
+    impl Ground for Floor {
+        fn is_solid(&self, pos: IVec3) -> bool {
+            pos.y <= 64
+        }
+
+        fn start_feet(&self) -> Vec3 {
+            Vec3::new(0.5, 65.0, 0.5)
+        }
+    }
+
+    /// Where the player died in the tests: away from the spawn point.
+    const DIED_AT: Vec3 = Vec3::new(20.5, 65.0, -7.5);
+
+    /// A test app in the world, the player standing on the ground.
+    fn app_in_the_world() -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+                50,
+            )))
+            .init_resource::<AccumulatedMouseMotion>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_state::<AppState>()
+            .add_sub_state::<PauseState>()
+            .add_sub_state::<InGameOverlay>()
+            .init_resource::<Floor>()
+            .add_plugins((PlayerPlugin, GroundPlugin::<Floor>::default()));
+        app.world_mut().spawn((Window::default(), PrimaryWindow));
+        app.update();
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::InGame);
+        app.update();
+        app
+    }
+
+    fn overlay(app: &App) -> InGameOverlay {
+        *app.world().resource::<State<InGameOverlay>>().get()
+    }
+
+    fn player(app: &mut App) -> (Body, Health, Option<PlayerHunger>) {
+        let mut players = app
+            .world_mut()
+            .query::<(&Body, &Health, Option<&PlayerHunger>)>();
+        let found: Vec<_> = players
+            .iter(app.world())
+            .map(|(body, health, hunger)| (*body, *health, hunger.copied()))
+            .collect();
+        assert_eq!(found.len(), 1, "one player");
+        found[0]
+    }
+
+    /// Hurts the player to `points` of health, standing at [`DIED_AT`] with
+    /// a hunger bar of 3, and lets two updates pass.
+    fn hurt_to(app: &mut App, points: f32) {
+        let mut players = app.world_mut().query::<(
+            &mut Body,
+            &mut Health,
+            &mut PlayerHunger,
+            &mut Fall,
+            &mut PreviousFeet,
+        )>();
+        for (mut body, mut health, mut hunger, mut fall, mut previous) in
+            players.iter_mut(app.world_mut())
+        {
+            *body = Body::at(DIED_AT, 1.0);
+            health.points = points;
+            hunger.points = 3;
+            *fall = Fall::at(DIED_AT.y);
+            previous.0 = DIED_AT;
+        }
+        app.update();
+        app.update();
+    }
+
+    /// A test app whose player has died.
+    fn app_with_a_dead_player() -> App {
+        let mut app = app_in_the_world();
+        hurt_to(&mut app, 0.0);
+        app
+    }
+
+    fn return_to_the_world(app: &mut App) {
+        app.world_mut().write_message(ReturnToWorld);
+        app.update();
+        app.update();
+    }
+
+    #[test]
+    fn a_player_whose_health_runs_out_sees_the_death_screen() {
+        // specification/PLAYER.md, Health: when health runs out, the player
+        // dies; Death and return: they see that they died.
+        let app = app_with_a_dead_player();
+        assert_eq!(overlay(&app), InGameOverlay::Death);
+    }
+
+    #[test]
+    fn a_player_with_health_left_lives_on() {
+        // specification/PLAYER.md, Health: the player dies only when health
+        // runs out.
+        let mut app = app_in_the_world();
+        hurt_to(&mut app, 0.5);
+        assert_eq!(overlay(&app), InGameOverlay::None);
+    }
+
+    #[test]
+    fn returning_puts_the_player_at_the_spawn_point() {
+        // specification/PLAYER.md, Death and return: the player returns at
+        // their spawn point.
+        let mut app = app_with_a_dead_player();
+        return_to_the_world(&mut app);
+        let (body, _, _) = player(&mut app);
+        assert_eq!(body.feet, Floor.start_feet());
+    }
+
+    #[test]
+    fn returning_gives_full_health() {
+        // specification/PLAYER.md, Death and return.
+        let mut app = app_with_a_dead_player();
+        return_to_the_world(&mut app);
+        let (_, health, _) = player(&mut app);
+        assert_eq!(health, full_health());
+    }
+
+    #[test]
+    fn returning_gives_a_full_hunger_bar() {
+        // specification/PLAYER.md, Death and return;
+        // specification/FOOD-AND-HUNGER.md.
+        let mut app = app_with_a_dead_player();
+        return_to_the_world(&mut app);
+        let (_, _, hunger) = player(&mut app);
+        assert_eq!(hunger, Some(PlayerHunger::default()));
+    }
+
+    #[test]
+    fn returning_closes_the_death_screen() {
+        // specification/PLAYER.md, Death and return: the player can return
+        // to the world.
+        let mut app = app_with_a_dead_player();
+        return_to_the_world(&mut app);
+        assert_eq!(overlay(&app), InGameOverlay::None);
+    }
+
+    #[test]
+    fn a_living_player_is_not_sent_back_to_the_spawn_point() {
+        // specification/PLAYER.md, Death and return: only a dead player
+        // returns.
+        let mut app = app_in_the_world();
+        hurt_to(&mut app, 5.0);
+        return_to_the_world(&mut app);
+        let (body, health, _) = player(&mut app);
+        assert_eq!((body.feet, health.points), (DIED_AT, 5.0));
+    }
+}

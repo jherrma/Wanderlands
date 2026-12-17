@@ -51,6 +51,11 @@ pub enum InGameOverlay {
     /// The side panel of the debug world generation tool, in debug builds
     /// only (`specification/MENUS.md`, Debug world generation).
     WorldGenPanel,
+    /// The death screen, from the player's death until they return to the
+    /// world (`specification/PLAYER.md`, Death and return;
+    /// `crate::player::death`, `crate::menu::death_screen`). Only returning
+    /// closes it: Escape, the inventory key and the panel key leave it open.
+    Death,
 }
 
 /// The place of the block whose screen is open, such as the furnace whose

@@ -272,6 +272,20 @@ impl Inventory {
         self.crafting.leave(rest);
     }
 
+    /// Takes every item out of the inventory, the crafting grid included,
+    /// and returns them, each slot's stack as it was: when the player dies,
+    /// they drop all their items (`specification/ITEMS.md`).
+    pub fn take_all(&mut self) -> Vec<ItemStack> {
+        let mut all: Vec<ItemStack> = self
+            .hotbar
+            .iter_mut()
+            .chain(self.grid.iter_mut())
+            .filter_map(Option::take)
+            .collect();
+        all.extend(self.crafting.empty());
+        all
+    }
+
     /// Takes items out of the hotbar slot in hand: one item, or the whole
     /// stack when `whole_stack` is set. `None` when the slot is empty.
     pub fn take_selected(&mut self, whole_stack: bool) -> Option<ItemStack> {
@@ -414,6 +428,8 @@ fn toggle_inventory_screen(
         // The inventory does not open over the debug world generation
         // panel.
         InGameOverlay::WorldGenPanel => InGameOverlay::WorldGenPanel,
+        // Only returning to the world closes the death screen.
+        InGameOverlay::Death => InGameOverlay::Death,
     });
 }
 
@@ -760,6 +776,20 @@ mod tests {
             InGameOverlay::None,
             "no spec states this; see above"
         );
+    }
+
+    #[test]
+    fn e_leaves_the_death_screen_open() {
+        // specification/PLAYER.md, Death and return: the dead player returns
+        // to the world. No spec states what E does on the death screen; it
+        // does not close it, so the player cannot play on while dead.
+        let mut app = app_in_the_world();
+        app.world_mut()
+            .resource_mut::<NextState<InGameOverlay>>()
+            .set(InGameOverlay::Death);
+        app.update();
+        tap(&mut app, INVENTORY_KEY);
+        assert_eq!(overlay(&app), InGameOverlay::Death, "no spec states this");
     }
 
     /// Turns the mouse wheel by `lines` lines in one message: a positive

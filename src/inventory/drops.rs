@@ -236,6 +236,10 @@ impl<W: ItemWorld> Plugin for DroppedItemsPlugin<W> {
                 (drop_held_stack::<W>, empty_crafting_grid::<W>),
             )
             .add_systems(OnExit(InGameOverlay::Furnace), drop_held_stack::<W>)
+            // A screen with slots that was open closes first: the stack on
+            // the pointer is dropped and the crafting grid emptied before
+            // everything the player carries is dropped.
+            .add_systems(OnEnter(InGameOverlay::Death), drop_everything::<W>)
             .add_systems(
                 FixedUpdate,
                 tick_items::<W>
@@ -292,6 +296,26 @@ fn drop_held_stack<W: ItemWorld>(
     }
 }
 
+/// When the player dies, drops every item they carry where they died, each
+/// stack as a lying item of its own (`specification/ITEMS.md`). The dead
+/// player picks nothing up ([`tick_items`]); once they return, the items can
+/// be picked up at once.
+fn drop_everything<W: ItemWorld>(
+    inventory: Option<ResMut<Inventory>>,
+    world: Option<ResMut<W>>,
+    players: Query<&Body>,
+) {
+    let (Some(mut inventory), Some(mut world), Some(body)) =
+        (inventory, world, players.iter().next())
+    else {
+        return;
+    };
+    let world = world.bypass_change_detection();
+    for stack in inventory.take_all() {
+        world.put_item(body.feet, stack, true);
+    }
+}
+
 /// Empties the crafting grid when the inventory or the workbench screen
 /// closes, also into the in-game menu: its items go back into the
 /// inventory, and what does not fit is dropped at the player's feet, as
@@ -340,6 +364,7 @@ fn with_grid_rest<W: ItemWorld>(
 fn tick_items<W: ItemWorld>(
     world: Option<ResMut<W>>,
     inventory: Option<ResMut<Inventory>>,
+    overlay: Option<Res<State<InGameOverlay>>>,
     players: Query<&Body>,
 ) {
     let Some(mut world) = world else {
@@ -350,7 +375,9 @@ fn tick_items<W: ItemWorld>(
     for item in &mut items {
         fall(item, |pos| world.collision(pos), |pos| world.holds(pos));
     }
-    if let Some(mut inventory) = inventory {
+    // A dead player picks nothing up until they return to the world.
+    let dead = overlay.is_some_and(|overlay| *overlay.get() == InGameOverlay::Death);
+    if let Some(mut inventory) = inventory.filter(|_| !dead) {
         for body in &players {
             if pick_up(inventory.bypass_change_detection(), &mut items, body) > 0 {
                 inventory.set_changed();
@@ -899,5 +926,121 @@ mod tests {
         app.world_mut().spawn(standing());
         assert!(app.world_mut().run_system_once(tick_items::<Floor>).is_ok());
         assert!(app.world().resource::<Floor>().items.is_empty());
+    }
+
+    /// A world in play with the inventory `inventory`, the player standing
+    /// on the ground, no screen open.
+    fn playing_with(inventory: Inventory) -> App {
+        let mut app = screen_open_holding(None);
+        set_overlay(&mut app, InGameOverlay::None);
+        app.insert_resource(inventory);
+        app
+    }
+
+    #[test]
+    fn dying_drops_every_item_of_the_hotbar_and_the_inventory() {
+        // specification/PLAYER.md, Death and return: when the player dies,
+        // they drop all their items.
+        let mut inventory = holding(DIRT, STACK_LIMIT * 10);
+        inventory.add(&ItemStack::new(SAND, 5));
+        let mut app = playing_with(inventory);
+        set_overlay(&mut app, InGameOverlay::Death);
+        let lying = app.world().resource::<Floor>().items.iter();
+        let dirt: u32 = lying
+            .filter(|i| i.stack.id == DIRT)
+            .map(|i| i.stack.count)
+            .sum();
+        assert_eq!(dirt, STACK_LIMIT * 10, "every dirt item, grid included");
+        let inventory = app.world().resource::<Inventory>();
+        assert_eq!(
+            (items_of(inventory, DIRT), items_of(inventory, SAND)),
+            (0, 0),
+            "nothing is left in the inventory"
+        );
+    }
+
+    #[test]
+    fn dying_drops_each_stack_where_the_player_died() {
+        // specification/ITEMS.md: the player drops their items where they
+        // died.
+        let mut app = playing_with(holding(DIRT, 3));
+        set_overlay(&mut app, InGameOverlay::Death);
+        let items = &app.world().resource::<Floor>().items;
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].position, standing().feet);
+    }
+
+    #[test]
+    fn dying_with_a_screen_open_also_drops_the_crafting_grid_and_the_pointer() {
+        // specification/PLAYER.md, Death and return: all their items, also
+        // those in the crafting grid and on the pointer.
+        let mut app = screen_open_holding(Some(ItemStack::new(SAND, 4)));
+        let inventory = with_in_grid(holding(DIRT, 2), 1, ItemStack::new(DIRT, 6));
+        app.insert_resource(inventory);
+        set_overlay(&mut app, InGameOverlay::Death);
+        let (lying, held) = lying_and_held(&app);
+        let dirt: u32 = lying.iter().filter(|s| s.id == DIRT).map(|s| s.count).sum();
+        let sand: u32 = lying.iter().filter(|s| s.id == SAND).map(|s| s.count).sum();
+        assert_eq!((dirt, sand, held), (8, 4, None));
+        let inventory = app.world().resource::<Inventory>();
+        assert_eq!(inventory.get(Slot::Craft(1)), None, "the grid is empty");
+    }
+
+    #[test]
+    fn the_dead_player_picks_nothing_up() {
+        // specification/PLAYER.md, Death and return: the items are dropped
+        // where the player died, so the dead player does not take them back.
+        use bevy::ecs::system::RunSystemOnce;
+        let mut app = playing_with(holding(DIRT, 3));
+        set_overlay(&mut app, InGameOverlay::Death);
+        assert!(app.world_mut().run_system_once(tick_items::<Floor>).is_ok());
+        let (lying, _) = lying_and_held(&app);
+        assert_eq!(lying, vec![ItemStack::new(DIRT, 3)]);
+    }
+
+    #[test]
+    fn items_dropped_on_death_can_be_picked_up_at_once_after_returning() {
+        // specification/ITEMS.md: the player can pick up items lying in the
+        // world. No spec states a wait for items dropped on death; the
+        // player returning right where they died picks them up at once.
+        use bevy::ecs::system::RunSystemOnce;
+        let mut app = playing_with(holding(DIRT, 3));
+        set_overlay(&mut app, InGameOverlay::Death);
+        set_overlay(&mut app, InGameOverlay::None);
+        assert!(app.world_mut().run_system_once(tick_items::<Floor>).is_ok());
+        let inventory = app.world().resource::<Inventory>();
+        assert_eq!(items_of(inventory, DIRT), 3);
+    }
+
+    #[test]
+    fn taking_all_takes_every_item_and_leaves_none() {
+        // specification/PLAYER.md, Death and return: all their items. A
+        // property over inventories with up to 40 stacks added and up to
+        // four stacks in the crafting grid.
+        for stacks in 0..=40u32 {
+            for in_grid in 0..=4usize {
+                let mut inventory = Inventory::default();
+                for n in 0..stacks {
+                    inventory.add(&ItemStack::new(DIRT, 1 + n % STACK_LIMIT));
+                }
+                for slot in 0..in_grid {
+                    let stack = ItemStack::new(SAND, 1 + slot as u32);
+                    inventory = with_in_grid(inventory, slot, stack);
+                }
+                let before = (
+                    items_of(&inventory, DIRT),
+                    (1..=in_grid as u32).sum::<u32>(),
+                );
+                let taken = inventory.take_all();
+                let dirt: u32 = taken.iter().filter(|s| s.id == DIRT).map(|s| s.count).sum();
+                let sand: u32 = taken.iter().filter(|s| s.id == SAND).map(|s| s.count).sum();
+                assert_eq!(
+                    (dirt, sand),
+                    before,
+                    "{stacks} stacks, {in_grid} in the grid"
+                );
+                assert_eq!(inventory.take_all(), vec![], "nothing is left");
+            }
+        }
     }
 }
