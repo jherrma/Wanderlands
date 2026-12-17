@@ -32,6 +32,9 @@ pub enum Source {
     /// A falling block that landed on the player, and staying inside it
     /// (`specification/FALLING-BLOCKS.md`, The player and falling blocks).
     LandedBlock,
+    /// A fall from a height (`specification/TOOLS-AND-WEAPONS.md`, Sources
+    /// of damage).
+    Fall,
 }
 
 /// One damage: where it comes from and how many points it takes.
@@ -73,7 +76,7 @@ mod tests {
 
     use super::*;
 
-    const SOURCES: [Source; 2] = [Source::Hit, Source::LandedBlock];
+    const SOURCES: [Source; 3] = [Source::Hit, Source::LandedBlock, Source::Fall];
 
     fn damage(amount: f32) -> Damage {
         Damage {
