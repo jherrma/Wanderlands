@@ -1,0 +1,565 @@
+//! The health bar and the hunger bar of the heads-up display: two rows of
+//! 10 icons just above the hotbar, health over its left half and hunger over
+//! its right half. An icon stands for 2 points and is full, half (1 point)
+//! or empty. In creative mode there is no hunger, so the hunger bar is not
+//! shown; the health bar is (`specification/PLAYER.md`, Health and Hunger;
+//! `specification/GAME-MODES.md`; `game-mechanics/PLAYER.md` and
+//! `game-mechanics/FOOD.md` for the 20 points of each bar).
+//!
+//! Our own choices, which no spec states: that a hunger icon stands for 2
+//! points like a heart, and that health is rounded up to the next whole
+//! point before it is shown, so a living player never sees an empty bar.
+
+use std::collections::HashMap;
+
+use bevy::prelude::*;
+
+use crate::app_state::AppState;
+use crate::assets::lookup::AssetLookup;
+use crate::combat::damage::Health;
+use crate::modes::GameMode;
+use crate::player::health::MAX_HEALTH;
+use crate::player::hunger::PlayerHunger;
+use crate::player::movement::Body;
+
+use super::hotbar::{HOTBAR_TOP, HOTBAR_WIDTH};
+
+/// How many points one icon stands for, and how many icons a bar has.
+const POINTS_PER_ICON: u32 = 2;
+const ICONS: usize = (MAX_HEALTH as u32 / POINTS_PER_ICON) as usize;
+/// The edge of an icon on screen, in logical pixels: one logical pixel for
+/// each of its 16 pixels.
+const ICON_SIZE: f32 = 16.0;
+/// The gap between two icons, and the gap between the bars and the hotbar.
+/// Placeholders: no spec gives them.
+const ICON_GAP: f32 = 1.0;
+const ABOVE_HOTBAR: f32 = 4.0;
+
+/// Which bar an icon belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Vital {
+    Health,
+    Hunger,
+}
+
+/// How much of an icon is filled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fill {
+    Full,
+    Half,
+    Empty,
+}
+
+impl Fill {
+    /// How much of the icon at `index` (counted from the left) is filled
+    /// when the bar holds `points`.
+    fn of_icon(index: usize, points: u32) -> Self {
+        let left = points.saturating_sub(index as u32 * POINTS_PER_ICON);
+        match left {
+            0 => Self::Empty,
+            1 => Self::Half,
+            _ => Self::Full,
+        }
+    }
+}
+
+impl Vital {
+    /// The logical name of the picture of an icon of this bar.
+    fn texture(self, fill: Fill) -> &'static str {
+        match (self, fill) {
+            (Self::Health, Fill::Full) => "wanderlands:ui/heart_full",
+            (Self::Health, Fill::Half) => "wanderlands:ui/heart_half",
+            (Self::Health, Fill::Empty) => "wanderlands:ui/heart_empty",
+            (Self::Hunger, Fill::Full) => "wanderlands:ui/hunger_full",
+            (Self::Hunger, Fill::Half) => "wanderlands:ui/hunger_half",
+            (Self::Hunger, Fill::Empty) => "wanderlands:ui/hunger_empty",
+        }
+    }
+}
+
+/// The row of icons of one bar.
+#[derive(Component, Debug)]
+pub struct VitalBar(pub Vital);
+
+/// One icon of a bar: the place it has in its row, and what it shows now
+/// (`None` until the first time).
+#[derive(Component, Debug)]
+pub struct VitalIcon {
+    pub vital: Vital,
+    pub index: usize,
+    pub shown: Option<Fill>,
+}
+
+/// The pictures of the icons, each made once.
+#[derive(Resource, Default)]
+struct VitalPictures(HashMap<&'static str, Handle<Image>>);
+
+impl VitalPictures {
+    fn picture(
+        &mut self,
+        name: &'static str,
+        images: Option<&mut Assets<Image>>,
+        lookup: Option<&AssetLookup>,
+    ) -> Option<Handle<Image>> {
+        if let Some(known) = self.0.get(name) {
+            return Some(known.clone());
+        }
+        let (images, lookup) = (images?, lookup?);
+        let picture = images.add(lookup.texture(name));
+        self.0.insert(name, picture.clone());
+        Some(picture)
+    }
+}
+
+/// The health bar and the hunger bar of the heads-up display.
+pub struct VitalsPlugin;
+
+impl Plugin for VitalsPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<VitalPictures>()
+            .add_systems(OnEnter(AppState::InGame), spawn_vitals)
+            .add_systems(Update, show_vitals.run_if(in_state(AppState::InGame)));
+    }
+}
+
+/// Spawns the two bars above the hotbar: a row as wide as the hotbar with
+/// the health bar at its left end and the hunger bar at its right end. They
+/// go when the player leaves the world.
+fn spawn_vitals(mut commands: Commands) {
+    commands
+        .spawn((
+            DespawnOnExit(AppState::InGame),
+            Node {
+                position_type: PositionType::Absolute,
+                bottom: px(HOTBAR_TOP + ABOVE_HOTBAR),
+                width: percent(100),
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+        ))
+        .with_children(|root| {
+            root.spawn(Node {
+                width: px(HOTBAR_WIDTH),
+                justify_content: JustifyContent::SpaceBetween,
+                ..default()
+            })
+            .with_children(|row| {
+                for vital in [Vital::Health, Vital::Hunger] {
+                    row.spawn((
+                        VitalBar(vital),
+                        Node {
+                            column_gap: px(ICON_GAP),
+                            ..default()
+                        },
+                    ))
+                    .with_children(|bar| {
+                        for index in 0..ICONS {
+                            bar.spawn((
+                                VitalIcon {
+                                    vital,
+                                    index,
+                                    shown: None,
+                                },
+                                ImageNode::default(),
+                                Node {
+                                    width: px(ICON_SIZE),
+                                    height: px(ICON_SIZE),
+                                    flex_shrink: 0.0,
+                                    ..default()
+                                },
+                            ));
+                        }
+                    });
+                }
+            });
+        });
+}
+
+/// Shows the player's health and hunger on the two bars, and hides the
+/// hunger bar in creative mode. A picture changes only when what its icon
+/// shows changes. With no game mode the player is in survival.
+fn show_vitals(
+    players: Query<(&Health, Option<&PlayerHunger>), With<Body>>,
+    mode: Option<Res<GameMode>>,
+    mut pictures: ResMut<VitalPictures>,
+    mut images: Option<ResMut<Assets<Image>>>,
+    lookup: Option<Res<AssetLookup>>,
+    mut bars: Query<(&VitalBar, &mut Visibility)>,
+    mut icons: Query<(&mut VitalIcon, &mut ImageNode)>,
+) {
+    let creative = mode.is_some_and(|mode| *mode == GameMode::Creative);
+    for (bar, mut visibility) in &mut bars {
+        let wanted = if creative && bar.0 == Vital::Hunger {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        };
+        if *visibility != wanted {
+            *visibility = wanted;
+        }
+    }
+    let Some((health, hunger)) = players.iter().next() else {
+        return;
+    };
+    // Health can be part of a point. Our choice: round it up to the next
+    // whole point, so that the bar is empty only when health is gone.
+    let health_points = health.points.ceil().max(0.0) as u32;
+    let hunger_points = hunger.map(|hunger| hunger.points);
+    for (mut icon, mut node) in &mut icons {
+        let points = match icon.vital {
+            Vital::Health => Some(health_points),
+            Vital::Hunger => hunger_points,
+        };
+        let Some(points) = points else {
+            continue;
+        };
+        let fill = Fill::of_icon(icon.index, points);
+        if icon.shown == Some(fill) {
+            continue;
+        }
+        icon.shown = Some(fill);
+        if let Some(picture) = pictures.picture(
+            icon.vital.texture(fill),
+            images.as_deref_mut(),
+            lookup.as_deref(),
+        ) {
+            node.image = picture;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::state::app::StatesPlugin;
+    #[cfg(target_arch = "wasm32")]
+    use wasm_bindgen_test::wasm_bindgen_test as test;
+
+    /// The note for every hunger test: no spec states how the hunger bar
+    /// shows its points.
+    const HUNGER_LAYOUT: &str = "no spec states the hunger icon layout; 2 points an icon, half for 1, is our placeholder choice";
+
+    fn app_in_the_world() -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_state::<AppState>()
+            .insert_resource(Assets::<Image>::default())
+            .init_resource::<AssetLookup>()
+            .add_plugins(VitalsPlugin);
+        app.world_mut().spawn((
+            Body::at(Vec3::ZERO, 0.0),
+            Health { points: MAX_HEALTH },
+            PlayerHunger::default(),
+        ));
+        app.update();
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::InGame);
+        app.update();
+        app.update();
+        app
+    }
+
+    fn set_health(app: &mut App, points: f32) {
+        let mut health = app.world_mut().query::<&mut Health>();
+        for mut health in health.iter_mut(app.world_mut()) {
+            health.points = points;
+        }
+        app.update();
+    }
+
+    fn set_hunger(app: &mut App, points: u32) {
+        let mut hunger = app.world_mut().query::<&mut PlayerHunger>();
+        for mut hunger in hunger.iter_mut(app.world_mut()) {
+            hunger.points = points;
+        }
+        app.update();
+    }
+
+    fn set_mode(app: &mut App, mode: GameMode) {
+        app.insert_resource(mode);
+        app.update();
+    }
+
+    /// What the icons of a bar show, from the left.
+    fn shown(app: &mut App, vital: Vital) -> Vec<Option<Fill>> {
+        let mut icons = app.world_mut().query::<&VitalIcon>();
+        let mut found: Vec<(usize, Option<Fill>)> = icons
+            .iter(app.world())
+            .filter(|icon| icon.vital == vital)
+            .map(|icon| (icon.index, icon.shown))
+            .collect();
+        found.sort_by_key(|(index, _)| *index);
+        found.into_iter().map(|(_, fill)| fill).collect()
+    }
+
+    /// A bar of 10 icons with `full` full ones, then `half` half ones (0 or
+    /// 1), then empty ones.
+    fn bar(full: usize, half: usize) -> Vec<Option<Fill>> {
+        (0..10)
+            .map(|index| {
+                Some(if index < full {
+                    Fill::Full
+                } else if index < full + half {
+                    Fill::Half
+                } else {
+                    Fill::Empty
+                })
+            })
+            .collect()
+    }
+
+    fn visibility_of(app: &mut App, vital: Vital) -> Vec<Visibility> {
+        let mut bars = app.world_mut().query::<(&VitalBar, &Visibility)>();
+        bars.iter(app.world())
+            .filter(|(bar, _)| bar.0 == vital)
+            .map(|(_, visibility)| *visibility)
+            .collect()
+    }
+
+    #[test]
+    fn full_health_shows_10_full_hearts() {
+        // game-mechanics/PLAYER.md: the maximum is 20 points (10 hearts);
+        // specification/PLAYER.md: a heart is 2 points.
+        let mut app = app_in_the_world();
+        assert_eq!(shown(&mut app, Vital::Health), bar(10, 0));
+    }
+
+    #[test]
+    fn an_odd_health_shows_one_half_heart() {
+        // specification/PLAYER.md: half a heart is 1 point. 7 points: 3
+        // hearts and a half.
+        let mut app = app_in_the_world();
+        set_health(&mut app, 7.0);
+        assert_eq!(shown(&mut app, Vital::Health), bar(3, 1));
+    }
+
+    #[test]
+    fn lost_health_shows_empty_hearts() {
+        // specification/PLAYER.md: a heart is 2 points. 6 points: 3 hearts.
+        let mut app = app_in_the_world();
+        set_health(&mut app, 6.0);
+        assert_eq!(shown(&mut app, Vital::Health), bar(3, 0));
+    }
+
+    #[test]
+    fn a_part_of_a_point_of_health_counts_as_the_whole_point() {
+        // Our choice, no spec covers it: health is rounded up, so a living
+        // player never sees an empty bar. 6.5 points shows as 7.
+        let mut app = app_in_the_world();
+        set_health(&mut app, 6.5);
+        assert_eq!(shown(&mut app, Vital::Health), bar(3, 1));
+    }
+
+    #[test]
+    fn health_of_zero_shows_only_empty_hearts() {
+        // specification/PLAYER.md: when health runs out, the player dies;
+        // an empty bar is health 0.
+        let mut app = app_in_the_world();
+        set_health(&mut app, 0.0);
+        assert_eq!(shown(&mut app, Vital::Health), bar(0, 0));
+    }
+
+    #[test]
+    fn a_full_hunger_bar_shows_10_full_icons() {
+        // game-mechanics/FOOD.md: the hunger bar holds 20 points.
+        let mut app = app_in_the_world();
+        assert_eq!(
+            shown(&mut app, Vital::Hunger),
+            bar(10, 0),
+            "{HUNGER_LAYOUT}"
+        );
+    }
+
+    #[test]
+    fn an_odd_hunger_shows_one_half_icon() {
+        let mut app = app_in_the_world();
+        set_hunger(&mut app, 9);
+        assert_eq!(shown(&mut app, Vital::Hunger), bar(4, 1), "{HUNGER_LAYOUT}");
+    }
+
+    #[test]
+    fn lost_hunger_shows_empty_icons() {
+        let mut app = app_in_the_world();
+        set_hunger(&mut app, 8);
+        assert_eq!(shown(&mut app, Vital::Hunger), bar(4, 0), "{HUNGER_LAYOUT}");
+    }
+
+    #[test]
+    fn the_health_bar_follows_a_change_of_health_at_once() {
+        // specification/PLAYER.md: the bars are on screen during play and
+        // show the current values.
+        let mut app = app_in_the_world();
+        set_health(&mut app, 20.0);
+        set_health(&mut app, 5.0);
+        assert_eq!(shown(&mut app, Vital::Health), bar(2, 1));
+        set_health(&mut app, 12.0);
+        assert_eq!(shown(&mut app, Vital::Health), bar(6, 0));
+    }
+
+    #[test]
+    fn the_hunger_bar_follows_a_change_of_hunger_at_once() {
+        let mut app = app_in_the_world();
+        set_hunger(&mut app, 5);
+        assert_eq!(shown(&mut app, Vital::Hunger), bar(2, 1), "{HUNGER_LAYOUT}");
+        set_hunger(&mut app, 12);
+        assert_eq!(shown(&mut app, Vital::Hunger), bar(6, 0), "{HUNGER_LAYOUT}");
+    }
+
+    #[test]
+    fn a_change_of_health_leaves_the_hunger_bar_as_it_was() {
+        let mut app = app_in_the_world();
+        set_hunger(&mut app, 9);
+        set_health(&mut app, 4.0);
+        assert_eq!(shown(&mut app, Vital::Hunger), bar(4, 1), "{HUNGER_LAYOUT}");
+    }
+
+    #[test]
+    fn icons_with_the_same_fill_share_a_picture_and_others_differ() {
+        let mut app = app_in_the_world();
+        set_health(&mut app, 7.0);
+        let mut icons = app.world_mut().query::<(&VitalIcon, &ImageNode)>();
+        let hearts: Vec<(Option<Fill>, Handle<Image>)> = icons
+            .iter(app.world())
+            .filter(|(icon, _)| icon.vital == Vital::Health)
+            .map(|(icon, node)| (icon.shown, node.image.clone()))
+            .collect();
+        let picture_of = |fill: Fill| {
+            hearts
+                .iter()
+                .filter(|(shown, _)| *shown == Some(fill))
+                .map(|(_, image)| image.clone())
+                .collect::<Vec<_>>()
+        };
+        let (full, half, empty) = (
+            picture_of(Fill::Full),
+            picture_of(Fill::Half),
+            picture_of(Fill::Empty),
+        );
+        assert!(full.windows(2).all(|pair| pair[0] == pair[1]));
+        assert!(full[0] != half[0], "a half heart looks unlike a full one");
+        assert!(
+            half[0] != empty[0],
+            "an empty heart looks unlike a half one"
+        );
+        assert!(full[0] != empty[0]);
+    }
+
+    #[test]
+    fn both_bars_are_shown_in_survival() {
+        let mut app = app_in_the_world();
+        set_mode(&mut app, GameMode::Survival);
+        assert_eq!(
+            visibility_of(&mut app, Vital::Health),
+            [Visibility::Inherited]
+        );
+        assert_eq!(
+            visibility_of(&mut app, Vital::Hunger),
+            [Visibility::Inherited]
+        );
+    }
+
+    #[test]
+    fn with_no_game_mode_the_hunger_bar_is_shown() {
+        let mut app = app_in_the_world();
+        assert_eq!(
+            visibility_of(&mut app, Vital::Hunger),
+            [Visibility::Inherited]
+        );
+    }
+
+    #[test]
+    fn in_creative_the_hunger_bar_is_not_shown() {
+        // specification/GAME-MODES.md: the hunger bar is not shown.
+        let mut app = app_in_the_world();
+        set_mode(&mut app, GameMode::Creative);
+        assert_eq!(visibility_of(&mut app, Vital::Hunger), [Visibility::Hidden]);
+    }
+
+    #[test]
+    fn in_creative_the_health_bar_is_shown_as_in_survival() {
+        // specification/GAME-MODES.md: the health bar is shown, as in
+        // survival.
+        let mut app = app_in_the_world();
+        set_mode(&mut app, GameMode::Creative);
+        assert_eq!(
+            visibility_of(&mut app, Vital::Health),
+            [Visibility::Inherited]
+        );
+        assert_eq!(shown(&mut app, Vital::Health), bar(10, 0));
+    }
+
+    #[test]
+    fn the_hunger_bar_comes_back_when_the_game_mode_is_survival_again() {
+        let mut app = app_in_the_world();
+        set_mode(&mut app, GameMode::Creative);
+        set_mode(&mut app, GameMode::Survival);
+        assert_eq!(
+            visibility_of(&mut app, Vital::Hunger),
+            [Visibility::Inherited]
+        );
+    }
+
+    #[test]
+    fn the_bars_sit_above_the_hotbar() {
+        // specification/PLAYER.md: just above the hotbar.
+        let mut app = app_in_the_world();
+        let mut roots = app
+            .world_mut()
+            .query_filtered::<&Node, (With<Children>, Without<ChildOf>)>();
+        let bottoms: Vec<Val> = roots.iter(app.world()).map(|node| node.bottom).collect();
+        assert_eq!(bottoms.len(), 1, "one root for the bars");
+        let Val::Px(bottom) = bottoms[0] else {
+            return;
+        };
+        assert!(bottom >= HOTBAR_TOP, "the bars start above the hotbar");
+        assert!(
+            bottom < HOTBAR_TOP + ICON_SIZE,
+            "just above it, less than an icon's height away"
+        );
+    }
+
+    #[test]
+    fn health_is_over_the_left_half_of_the_hotbar_and_hunger_over_the_right_half() {
+        // specification/PLAYER.md: health over the left half, hunger over
+        // the right half, next to each other.
+        let mut app = app_in_the_world();
+        let mut rows = app
+            .world_mut()
+            .query_filtered::<(&Node, &Children), Without<VitalBar>>();
+        let ends: Vec<(Val, Vec<Entity>)> = rows
+            .iter(app.world())
+            .filter(|(node, _)| node.justify_content == JustifyContent::SpaceBetween)
+            .map(|(node, children)| (node.width, children.iter().collect()))
+            .collect();
+        assert_eq!(ends.len(), 1, "one row holds the two bars");
+        assert_eq!(ends[0].0, px(HOTBAR_WIDTH), "as wide as the hotbar");
+        let order: Vec<Vital> = ends[0]
+            .1
+            .iter()
+            .filter_map(|bar| app.world().get::<VitalBar>(*bar).map(|bar| bar.0))
+            .collect();
+        assert_eq!(
+            order,
+            [Vital::Health, Vital::Hunger],
+            "health left of hunger"
+        );
+        assert!(
+            2.0 * (ICONS as f32 * ICON_SIZE + (ICONS - 1) as f32 * ICON_GAP) <= HOTBAR_WIDTH,
+            "each bar fits in its half of the hotbar"
+        );
+    }
+
+    #[test]
+    fn the_bars_go_when_the_player_leaves_the_world() {
+        let mut app = app_in_the_world();
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::MainMenu);
+        app.update();
+        let mut icons = app.world_mut().query::<&VitalIcon>();
+        assert_eq!(icons.iter(app.world()).count(), 0);
+        let mut bars = app.world_mut().query::<&VitalBar>();
+        assert_eq!(bars.iter(app.world()).count(), 0);
+    }
+}

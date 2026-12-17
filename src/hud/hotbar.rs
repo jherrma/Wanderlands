@@ -8,7 +8,7 @@ use bevy::prelude::*;
 use crate::app_state::AppState;
 use crate::inventory::{HOTBAR_SLOTS, Slot};
 
-use super::slots::{ItemIcons, SLOT_GAP, show_slots, slot_view};
+use super::slots::{ItemIcons, SLOT_GAP, SLOT_SIZE, show_slots, slot_view};
 use crate::theme::{EDGE_WIDTH, corners, framed};
 
 /// The space between the hotbar and the bottom of the screen, in logical
@@ -16,6 +16,14 @@ use crate::theme::{EDGE_WIDTH, corners, framed};
 const BOTTOM_MARGIN: f32 = 12.0;
 /// The space between the hotbar's panel and its slots.
 const PANEL_PADDING: f32 = 4.0;
+/// The width of the hotbar's panel: its slots, the gaps between them, the
+/// padding and the edge.
+pub const HOTBAR_WIDTH: f32 = HOTBAR_SLOTS as f32 * SLOT_SIZE
+    + (HOTBAR_SLOTS - 1) as f32 * SLOT_GAP
+    + 2.0 * (PANEL_PADDING + EDGE_WIDTH);
+/// How far the top of the hotbar's panel is above the bottom of the screen:
+/// what the bars that sit just above the hotbar count from.
+pub const HOTBAR_TOP: f32 = BOTTOM_MARGIN + SLOT_SIZE + 2.0 * (PANEL_PADDING + EDGE_WIDTH);
 /// The panel behind the hotbar's slots, which keeps them readable over any
 /// part of the world. Placeholder art.
 const PANEL_BACKGROUND: Color = Color::srgba(0.1, 0.1, 0.12, 0.7);

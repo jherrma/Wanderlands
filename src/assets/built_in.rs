@@ -263,6 +263,30 @@ pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
         "wanderlands:creature/placeholder_cube",
         include_bytes!("../../assets/textures/mobs/placeholder_cube/skin.png"),
     ),
+    (
+        "wanderlands:ui/heart_full",
+        include_bytes!("../../assets/ui/icons/heart_full@16.png"),
+    ),
+    (
+        "wanderlands:ui/heart_half",
+        include_bytes!("../../assets/ui/icons/heart_half@16.png"),
+    ),
+    (
+        "wanderlands:ui/heart_empty",
+        include_bytes!("../../assets/ui/icons/heart_empty@16.png"),
+    ),
+    (
+        "wanderlands:ui/hunger_full",
+        include_bytes!("../../assets/ui/icons/hunger_full@16.png"),
+    ),
+    (
+        "wanderlands:ui/hunger_half",
+        include_bytes!("../../assets/ui/icons/hunger_half@16.png"),
+    ),
+    (
+        "wanderlands:ui/hunger_empty",
+        include_bytes!("../../assets/ui/icons/hunger_empty@16.png"),
+    ),
 ];
 
 /// The fonts built into the program, one per script (`TOOLS.md`, Fonts). Like
