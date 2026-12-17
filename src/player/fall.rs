@@ -1,0 +1,153 @@
+//! Falls from a height hurt the player (`specification/TOOLS-AND-WEAPONS.md`,
+//! The damage rule; `game-mechanics/PLAYER.md`, Player: falls, air and
+//! drowning). A fall counts from the highest point since the player last
+//! stood on something or flew, down to where they land, and it hurts by the
+//! damage rule: the same on every difficulty, and not at all in creative
+//! mode.
+//!
+//! Not here yet: a fall into deep enough water hurts less or not at all
+//! (`specification/FLUIDS.md`, The player and water), but how deep is open
+//! (`game-mechanics/PLAYER.md`, Player: swimming); a tick in lava halves the
+//! fall (`game-mechanics/FLUIDS.md`, Lava), but the player does not move in
+//! water or lava yet. Creatures do not move yet, so they cannot fall.
+
+use bevy::prelude::*;
+
+use crate::combat::damage::{Damage, Health, Source, Target};
+use crate::modes::GameMode;
+
+use super::ground::Ground;
+use super::movement::{Body, stands_on_something};
+
+/// The highest fall that does no damage, in blocks (`game-mechanics/PLAYER.md`,
+/// Player: falls, air and drowning).
+pub const SAFE_FALL: f32 = 3.0;
+
+/// The damage of a fall of `fallen` blocks: 1 point for each block beyond
+/// [`SAFE_FALL`], rounded down, and none for a shorter fall
+/// (`game-mechanics/PLAYER.md`, Player: falls, air and drowning).
+pub fn fall_damage(fallen: f32) -> f32 {
+    (fallen - SAFE_FALL).floor().max(0.0)
+}
+
+/// How high a fall began: the highest level the player's feet reached since
+/// the player last stood on something or flew.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct Fall {
+    top: f32,
+}
+
+impl Fall {
+    /// No fall yet, with the feet at the level `feet_y`.
+    pub fn at(feet_y: f32) -> Self {
+        Self { top: feet_y }
+    }
+
+    /// Follows the feet, now at the level `feet_y`, through one tick, and
+    /// gives how many blocks the player fell if they stand on something now
+    /// without flying, else 0. Standing or flying starts the next fall where
+    /// the feet are.
+    pub fn follow(&mut self, feet_y: f32, standing: bool, flying: bool) -> f32 {
+        if !(standing || flying) {
+            self.top = self.top.max(feet_y);
+            return 0.0;
+        }
+        let fallen = if flying { 0.0 } else { self.top - feet_y };
+        self.top = feet_y;
+        fallen
+    }
+}
+
+/// After each tick of the body, a player who lands takes the damage of their
+/// fall.
+pub(super) fn hurt_by_falls<G: Ground>(
+    shown: Res<G>,
+    mode: Res<GameMode>,
+    mut players: Query<(&Body, &mut Fall, &mut Health)>,
+) {
+    for (body, mut fall, mut health) in &mut players {
+        let standing = stands_on_something(body.feet, body.height(), |pos| shown.collision(pos));
+        let amount = fall_damage(fall.follow(body.feet.y, standing, body.flying));
+        if amount > 0.0 {
+            health.take(
+                Target::Player(*mode),
+                Damage {
+                    source: Source::Fall,
+                    amount,
+                },
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
+    #[cfg(target_arch = "wasm32")]
+    use wasm_bindgen_test::wasm_bindgen_test as test;
+
+    use super::*;
+
+    #[test]
+    fn a_fall_of_up_to_three_blocks_does_no_damage() {
+        // game-mechanics/PLAYER.md: a fall of up to 3 blocks does no damage.
+        for fallen in [0.0, 1.0, 2.0, 2.5, 3.0] {
+            assert_eq!(fall_damage(fallen), 0.0, "a fall of {fallen} blocks");
+        }
+    }
+
+    #[test]
+    fn each_block_fallen_beyond_three_takes_one_point() {
+        // Issue #55: 4 blocks give 1 point, 10 blocks give 7.
+        assert_eq!(fall_damage(4.0), 1.0);
+        assert_eq!(fall_damage(10.0), 7.0);
+    }
+
+    #[test]
+    fn part_of_a_block_beyond_three_is_rounded_down() {
+        // game-mechanics/PLAYER.md: 1 point for each block beyond 3, rounded
+        // down.
+        assert_eq!(fall_damage(4.5), 1.0);
+        assert_eq!(fall_damage(3.5), 0.0);
+    }
+
+    #[test]
+    fn a_fall_counts_from_the_highest_point_since_standing() {
+        let mut fall = Fall::at(65.0);
+        assert_eq!(fall.follow(65.0, true, false), 0.0);
+        for feet_y in [66.0, 70.0, 68.0, 63.0] {
+            assert_eq!(fall.follow(feet_y, false, false), 0.0, "in the air");
+        }
+        assert_eq!(fall.follow(60.0, true, false), 10.0, "70 down to 60");
+    }
+
+    #[test]
+    fn standing_starts_the_next_fall_where_the_feet_are() {
+        let mut fall = Fall::at(80.0);
+        fall.follow(70.0, true, false);
+        fall.follow(68.0, false, false);
+        assert_eq!(fall.follow(66.0, true, false), 4.0, "70 down to 66");
+    }
+
+    #[test]
+    fn landing_while_flying_is_no_fall() {
+        let mut fall = Fall::at(80.0);
+        assert_eq!(
+            fall.follow(65.0, true, true),
+            0.0,
+            "No spec states this: a flight is no fall"
+        );
+    }
+
+    #[test]
+    fn a_fall_after_flying_counts_from_where_the_flight_ended() {
+        let mut fall = Fall::at(90.0);
+        fall.follow(80.0, false, true);
+        fall.follow(75.0, false, false);
+        assert_eq!(
+            fall.follow(65.0, true, false),
+            15.0,
+            "80 down to 65. No spec states this: a fall after flying starts where the flight ended"
+        );
+    }
+}

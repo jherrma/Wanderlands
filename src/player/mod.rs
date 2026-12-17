@@ -3,6 +3,7 @@
 
 pub mod breaking;
 pub mod cursor;
+pub mod fall;
 pub mod ground;
 pub mod health;
 pub mod hitting;
@@ -112,7 +113,9 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
                 FixedUpdate,
                 // The world, the player's body included, is paused while the
                 // in-game menu is open.
-                move_player::<G>.run_if(playing),
+                (move_player::<G>, fall::hurt_by_falls::<G>)
+                    .chain()
+                    .run_if(playing),
             )
             .add_systems(
                 Update,
@@ -194,6 +197,7 @@ fn spawn_player<G: Ground>(mut commands: Commands, shown: Res<G>, enter_at: Opti
         crate::render::view_fog::edge_fog(DAY_SKY),
         body,
         health::full_health(),
+        fall::Fall::at(body.feet.y),
         hunger::PlayerHunger::default(),
         ForwardPresses::default(),
         PreviousFeet(body.feet),
@@ -1181,6 +1185,54 @@ mod tests {
         app.world_mut()
             .entity_mut(creature)
             .insert(crate::combat::damage::Health { points });
+    }
+
+    /// Puts the player `blocks` above the floor of the test world, where a
+    /// fall starts, and lets them fall until they stand on it again.
+    fn fall_onto_the_floor(app: &mut App, blocks: f32) {
+        let mut bodies = app
+            .world_mut()
+            .query_filtered::<(&mut Body, &mut fall::Fall), With<Camera3d>>();
+        for (mut body, mut fall) in bodies.iter_mut(app.world_mut()) {
+            body.feet.y = 65.0 + blocks;
+            body.vertical_speed = 0.0;
+            *fall = fall::Fall::at(body.feet.y);
+        }
+        for _ in 0..100 {
+            app.update();
+            if player_body(app).feet.y == 65.0 {
+                break;
+            }
+        }
+        assert_eq!(player_body(app).feet.y, 65.0, "the player landed");
+        app.update();
+    }
+
+    fn player_health(app: &mut App) -> f32 {
+        let mut healths = app
+            .world_mut()
+            .query_filtered::<&crate::combat::damage::Health, With<Camera3d>>();
+        let found: Vec<_> = healths.iter(app.world()).map(|h| h.points).collect();
+        assert_eq!(found.len(), 1, "one player in the world");
+        found[0]
+    }
+
+    #[test]
+    fn a_fall_of_ten_blocks_onto_the_ground_takes_seven_points() {
+        // Issue #55: a fall of 10 blocks gives 7 points; the player starts
+        // with 20 (game-mechanics/PLAYER.md).
+        let mut app = app_in_the_world();
+        fall_onto_the_floor(&mut app, 10.0);
+        assert_eq!(player_health(&mut app), 13.0);
+    }
+
+    #[test]
+    fn in_creative_a_fall_takes_no_health() {
+        // specification/TOOLS-AND-WEAPONS.md, Creative mode: no fall damage.
+        let mut app = app_in_the_world();
+        app.insert_resource(GameMode::Creative);
+        fall_onto_the_floor(&mut app, 10.0);
+        assert_eq!(player_health(&mut app), 20.0);
     }
 
     #[test]
