@@ -41,6 +41,7 @@ Origin: original.
 - When the player dies, a screen shows the text "You died" and one button, **Return to the world** (`PLAYER.md`, Death and return).
 - Pressing **Return to the world** closes the screen and returns the player to the world. The mouse and Enter press the button. Space does not press it, and a Space held or pressed at the moment of death does not close the screen.
 - Escape and E do nothing on the death screen. Only **Return to the world** closes it, so the player cannot open the in-game menu or the inventory while dead.
+- With a controller, the confirm button presses **Return to the world**. The cancel button does nothing on the death screen, as Escape does not. Only **Return to the world** closes it.
 
 ## Settings
 
@@ -89,4 +90,5 @@ Origin: original. A tool for tuning world generation. It exists only in debug bu
 ## Open questions
 
 - Which controller buttons are confirm and cancel in the menus?
+- On the death screen, does a controller button held or pressed at the moment of death close the screen, as Space does not on the keyboard?
 - Which settings, besides the difficulty, the keys and controller buttons, the controller turn speed, the auto-save, the simulation distance and the view distance, does the settings submenu offer in the MVP? Graphics settings are a proposal (`proposals/GRAPHICS.md`).
