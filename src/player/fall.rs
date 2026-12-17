@@ -88,6 +88,7 @@ mod tests {
 
     use super::*;
     use crate::player::ground::Collision;
+    use crate::player::health::{MAX_HEALTH, full_health};
     use crate::player::movement::{MoveInput, WIDTH, stands_on_something, tick};
 
     #[test]
@@ -111,7 +112,7 @@ mod tests {
         for start in 0..200 {
             let mut body = Body::at(Vec3::new(0.5, 13.0, start as f32 * 0.01), 0.0);
             let mut fall = Fall::at(body.feet.y);
-            let mut damage = 0.0;
+            let mut health = full_health();
             let mut reached_the_pillar = false;
             for _ in 0..60 {
                 let landed = tick(&mut body, walking, blocks);
@@ -119,11 +120,14 @@ mod tests {
                     reached_the_pillar = true;
                     walked_off += i32::from(!stands_on_something(body.feet, body.height(), blocks));
                 }
-                let feet_y = landed.unwrap_or(body.feet.y);
-                damage += fall_damage(fall.follow(feet_y, landed.is_some(), body.flying));
+                hurt_by_fall(&mut fall, &mut health, GameMode::Survival, &body, landed);
             }
             if reached_the_pillar {
-                assert_eq!(damage, 6.0, "from z {start} hundredths: 3 blocks, then 9");
+                assert_eq!(
+                    MAX_HEALTH - health.points,
+                    6.0,
+                    "from z {start} hundredths: 3 blocks, then 9"
+                );
             }
         }
         assert!(
@@ -157,7 +161,7 @@ mod tests {
         for start in 0..300 {
             let mut body = Body::at(Vec3::new(0.5, 5.0, 3.0 - start as f32 * 0.005), 0.0);
             let mut fall = Fall::at(body.feet.y);
-            let mut damage = 0.0;
+            let mut health = full_health();
             let mut on_the_ground_first = None;
             for _ in 0..40 {
                 let clear = clear_of_the_stair(&body);
@@ -166,11 +170,14 @@ mod tests {
                     on_the_ground_first = Some(clear);
                     lifted_starts += i32::from(clear && body.feet.y > 1.0);
                 }
-                let feet_y = landed.unwrap_or(body.feet.y);
-                damage += fall_damage(fall.follow(feet_y, landed.is_some(), body.flying));
+                hurt_by_fall(&mut fall, &mut health, GameMode::Survival, &body, landed);
             }
             if on_the_ground_first == Some(true) {
-                assert_eq!(damage, 1.0, "from z {start} two-hundredths: 4 blocks");
+                assert_eq!(
+                    MAX_HEALTH - health.points,
+                    1.0,
+                    "from z {start} two-hundredths: 4 blocks"
+                );
             }
         }
         assert!(
@@ -195,6 +202,21 @@ mod tests {
     }
 
     #[test]
+    fn the_damage_of_every_fall_matches_whole_blocks_beyond_three() {
+        // game-mechanics/PLAYER.md: 1 point for each whole block fallen
+        // beyond 3. Every tenth of a block up to 300 blocks, against a count
+        // in whole tenths.
+        for tenths in 0..=3000_u32 {
+            let whole_blocks_beyond_three = tenths.saturating_sub(30) / 10;
+            assert_eq!(
+                fall_damage(tenths as f32 / 10.0),
+                whole_blocks_beyond_three as f32,
+                "a fall of {tenths} tenths of a block"
+            );
+        }
+    }
+
+    #[test]
     fn part_of_a_block_beyond_three_is_rounded_down() {
         // game-mechanics/PLAYER.md: 1 point for each block beyond 3, rounded
         // down.
@@ -209,7 +231,11 @@ mod tests {
         for feet_y in [66.0, 70.0, 68.0, 63.0] {
             assert_eq!(fall.follow(feet_y, false, false), 0.0, "in the air");
         }
-        assert_eq!(fall.follow(60.0, true, false), 10.0, "70 down to 60");
+        assert_eq!(
+            fall.follow(60.0, true, false),
+            10.0,
+            "70 down to 60. No spec states where a fall starts: from the highest point since the last landing"
+        );
     }
 
     #[test]
@@ -217,7 +243,11 @@ mod tests {
         let mut fall = Fall::at(80.0);
         fall.follow(70.0, true, false);
         fall.follow(68.0, false, false);
-        assert_eq!(fall.follow(66.0, true, false), 4.0, "70 down to 66");
+        assert_eq!(
+            fall.follow(66.0, true, false),
+            4.0,
+            "70 down to 66. No spec states where a fall starts: from where the last landing was"
+        );
     }
 
     #[test]
