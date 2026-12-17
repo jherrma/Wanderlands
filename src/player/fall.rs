@@ -1,7 +1,7 @@
 //! Falls from a height hurt the player (`specification/TOOLS-AND-WEAPONS.md`,
 //! The damage rule; `game-mechanics/PLAYER.md`, Player: falls, air and
 //! drowning). A fall counts from the highest point since the player last
-//! stood on something or flew, down to where they land, and it hurts by the
+//! landed or flew, down to where they land, and it hurts by the
 //! damage rule: the same on every difficulty, and not at all in creative
 //! mode.
 //!
@@ -16,8 +16,7 @@ use bevy::prelude::*;
 use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::modes::GameMode;
 
-use super::ground::Ground;
-use super::movement::{Body, stands_on_something};
+use super::movement::Body;
 
 /// The highest fall that does no damage, in blocks (`game-mechanics/PLAYER.md`,
 /// Player: falls, air and drowning).
@@ -31,7 +30,7 @@ pub fn fall_damage(fallen: f32) -> f32 {
 }
 
 /// How high a fall began: the highest level the player's feet reached since
-/// the player last stood on something or flew.
+/// the player last landed or flew.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub struct Fall {
     top: f32,
@@ -44,11 +43,11 @@ impl Fall {
     }
 
     /// Follows the feet, now at the level `feet_y`, through one tick, and
-    /// gives how many blocks the player fell if they stand on something now
-    /// without flying, else 0. Standing or flying starts the next fall where
+    /// gives how many blocks the player fell if they landed in this tick
+    /// without flying, else 0. Landing or flying starts the next fall where
     /// the feet are.
-    pub fn follow(&mut self, feet_y: f32, standing: bool, flying: bool) -> f32 {
-        if !(standing || flying) {
+    pub fn follow(&mut self, feet_y: f32, landed: bool, flying: bool) -> f32 {
+        if !(landed || flying) {
             self.top = self.top.max(feet_y);
             return 0.0;
         }
@@ -58,25 +57,24 @@ impl Fall {
     }
 }
 
-/// After each tick of the body, a player who lands takes the damage of their
-/// fall.
-pub(super) fn hurt_by_falls<G: Ground>(
-    shown: Res<G>,
-    mode: Res<GameMode>,
-    mut players: Query<(&Body, &mut Fall, &mut Health)>,
+/// After a tick of the body, a player who landed in it takes the damage of
+/// their fall.
+pub(super) fn hurt_by_fall(
+    fall: &mut Fall,
+    health: &mut Health,
+    mode: GameMode,
+    body: &Body,
+    landed: bool,
 ) {
-    for (body, mut fall, mut health) in &mut players {
-        let standing = stands_on_something(body.feet, body.height(), |pos| shown.collision(pos));
-        let amount = fall_damage(fall.follow(body.feet.y, standing, body.flying));
-        if amount > 0.0 {
-            health.take(
-                Target::Player(*mode),
-                Damage {
-                    source: Source::Fall,
-                    amount,
-                },
-            );
-        }
+    let amount = fall_damage(fall.follow(body.feet.y, landed, body.flying));
+    if amount > 0.0 {
+        health.take(
+            Target::Player(mode),
+            Damage {
+                source: Source::Fall,
+                amount,
+            },
+        );
     }
 }
 
@@ -87,6 +85,46 @@ mod tests {
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use super::*;
+    use crate::player::ground::Collision;
+    use crate::player::movement::{MoveInput, stands_on_something, tick};
+
+    #[test]
+    fn a_landing_on_the_edge_of_a_block_counts_though_the_walk_leaves_it() {
+        // No spec states this: the landing is the tick's own, so a walk of
+        // the same tick off the block it landed on does not hide it. A pillar
+        // with its top at level 10 over ground with its top at level 1; the
+        // player walks over it from level 13, so falls 3 blocks, then 9.
+        let blocks = |pos: IVec3| {
+            if pos.y < 1 || (pos.y == 9 && pos.x == 0 && pos.z == 0) {
+                Collision::FULL
+            } else {
+                Collision::Passable
+            }
+        };
+        let walking = MoveInput {
+            forward: true,
+            ..MoveInput::default()
+        };
+        let mut walked_off = 0;
+        for start in 0..200 {
+            let mut body = Body::at(Vec3::new(0.5, 13.0, start as f32 * 0.01), 0.0);
+            let mut fall = Fall::at(body.feet.y);
+            let mut damage = 0.0;
+            let mut landed_on_the_pillar = false;
+            for _ in 0..60 {
+                let landed = tick(&mut body, walking, blocks);
+                if landed && body.feet.y == 10.0 {
+                    landed_on_the_pillar = true;
+                    walked_off += i32::from(!stands_on_something(body.feet, body.height(), blocks));
+                }
+                damage += fall_damage(fall.follow(body.feet.y, landed, body.flying));
+            }
+            if landed_on_the_pillar {
+                assert_eq!(damage, 6.0, "from z {start} hundredths: 3 blocks, then 9");
+            }
+        }
+        assert!(walked_off > 0, "some landing was walked off in its own tick");
+    }
 
     #[test]
     fn a_fall_of_up_to_three_blocks_does_no_damage() {
@@ -112,7 +150,7 @@ mod tests {
     }
 
     #[test]
-    fn a_fall_counts_from_the_highest_point_since_standing() {
+    fn a_fall_counts_from_the_highest_point_since_landing() {
         let mut fall = Fall::at(65.0);
         assert_eq!(fall.follow(65.0, true, false), 0.0);
         for feet_y in [66.0, 70.0, 68.0, 63.0] {
@@ -122,7 +160,7 @@ mod tests {
     }
 
     #[test]
-    fn standing_starts_the_next_fall_where_the_feet_are() {
+    fn landing_starts_the_next_fall_where_the_feet_are() {
         let mut fall = Fall::at(80.0);
         fall.follow(70.0, true, false);
         fall.follow(68.0, false, false);

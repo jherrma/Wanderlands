@@ -113,9 +113,7 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
                 FixedUpdate,
                 // The world, the player's body included, is paused while the
                 // in-game menu is open.
-                (move_player::<G>, fall::hurt_by_falls::<G>)
-                    .chain()
-                    .run_if(playing),
+                move_player::<G>.run_if(playing),
             )
             .add_systems(
                 Update,
@@ -226,6 +224,8 @@ fn move_player<G: Ground>(
         &mut PreviousFeet,
         &mut ForwardPresses,
         Option<&hunger::PlayerHunger>,
+        &mut fall::Fall,
+        &mut crate::combat::damage::Health,
     )>,
 ) {
     // While an overlay such as the inventory is open, the body still falls
@@ -235,14 +235,15 @@ fn move_player<G: Ground>(
     } else {
         move_input(&keys)
     };
-    for (mut body, mut previous, mut presses, hunger) in &mut players {
+    for (mut body, mut previous, mut presses, hunger, mut fall, mut health) in &mut players {
         let input = movement::MoveInput {
             start_running: presses.double_pressed(),
             too_hungry_to_run: hunger.is_some_and(|hunger| hunger.too_low_to_run(*mode)),
             ..keys_held
         };
         previous.0 = body.feet;
-        tick(&mut body, input, |pos| shown.collision(pos));
+        let landed = tick(&mut body, input, |pos| shown.collision(pos));
+        fall::hurt_by_fall(&mut fall, &mut health, *mode, &body, landed);
     }
 }
 
