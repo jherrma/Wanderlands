@@ -34,6 +34,14 @@ This file states how the main menu and the other menus look and behave, as goal 
 - The pause menu does not open the world list, for now.
 - When the game cannot write its data folder, the pause menu shows a red error text at its bottom, so the player knows the world cannot be saved (`WORLD.md`, Saves). The player can still resume and play.
 
+## The death screen
+
+Origin: original.
+
+- When the player dies, a screen shows the text "You died" and one button, **Return to the world** (`PLAYER.md`, Death and return).
+- Pressing **Return to the world** closes the screen and returns the player to the world. The mouse and Enter press the button. Space does not press it, and a Space held or pressed at the moment of death does not close the screen.
+- Escape and E do nothing on the death screen. Only **Return to the world** closes it, so the player cannot open the in-game menu or the inventory while dead.
+
 ## Settings
 
 - The player can change the world's difficulty in the settings at any time (`DIFFICULTY.md`).
