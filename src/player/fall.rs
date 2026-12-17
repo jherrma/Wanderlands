@@ -88,7 +88,7 @@ mod tests {
 
     use super::*;
     use crate::player::ground::Collision;
-    use crate::player::movement::{MoveInput, stands_on_something, tick};
+    use crate::player::movement::{MoveInput, WIDTH, stands_on_something, tick};
 
     #[test]
     fn a_landing_on_the_edge_of_a_block_counts_though_the_walk_leaves_it() {
@@ -150,20 +150,26 @@ mod tests {
             forward: true,
             ..MoveInput::default()
         };
+        // A body whose footprint is clear of the stair's column when its
+        // move down first stops can only have stopped on the ground.
+        let clear_of_the_stair = |body: &Body| body.feet.z - WIDTH / 2.0 >= 0.0;
         let mut lifted_starts = 0;
         for start in 0..300 {
             let mut body = Body::at(Vec3::new(0.5, 5.0, 3.0 - start as f32 * 0.005), 0.0);
             let mut fall = Fall::at(body.feet.y);
             let mut damage = 0.0;
-            let mut lifted = false;
+            let mut on_the_ground_first = None;
             for _ in 0..40 {
+                let clear = clear_of_the_stair(&body);
                 let landed = tick(&mut body, walking, blocks);
-                lifted |= landed.is_some_and(|level| body.feet.y > level);
+                if on_the_ground_first.is_none() && body.vertical_speed == 0.0 {
+                    on_the_ground_first = Some(clear);
+                    lifted_starts += i32::from(clear && body.feet.y > 1.0);
+                }
                 let feet_y = landed.unwrap_or(body.feet.y);
                 damage += fall_damage(fall.follow(feet_y, landed.is_some(), body.flying));
             }
-            if lifted {
-                lifted_starts += 1;
+            if on_the_ground_first == Some(true) {
                 assert_eq!(damage, 1.0, "from z {start} two-hundredths: 4 blocks");
             }
         }
