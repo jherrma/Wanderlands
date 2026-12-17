@@ -1,14 +1,14 @@
 //! The health bar and the hunger bar of the heads-up display: two rows of
 //! 10 icons just above the hotbar, health over its left half and hunger over
 //! its right half. An icon stands for 2 points and is full, half (1 point)
-//! or empty. In creative mode there is no hunger, so the hunger bar is not
-//! shown; the health bar is (`specification/PLAYER.md`, Health and Hunger;
+//! or empty. Both bars are shown in every game mode, creative included
+//! (`specification/PLAYER.md`, Health and Hunger;
 //! `specification/GAME-MODES.md`; `game-mechanics/PLAYER.md` and
 //! `game-mechanics/FOOD.md` for the 20 points of each bar).
 //!
-//! Our own choices, which no spec states: that a hunger icon stands for 2
-//! points like a heart, and that health is rounded up to the next whole
-//! point before it is shown, so a living player never sees an empty bar.
+//! Our own choice, which no spec states: health is rounded up to the next
+//! whole point before it is shown, so a living player never sees an empty
+//! bar.
 
 use std::collections::HashMap;
 
@@ -17,7 +17,6 @@ use bevy::prelude::*;
 use crate::app_state::AppState;
 use crate::assets::lookup::AssetLookup;
 use crate::combat::damage::Health;
-use crate::modes::GameMode;
 use crate::player::health::MAX_HEALTH;
 use crate::player::hunger::PlayerHunger;
 use crate::player::movement::Body;
@@ -175,29 +174,15 @@ fn spawn_vitals(mut commands: Commands) {
         });
 }
 
-/// Shows the player's health and hunger on the two bars, and hides the
-/// hunger bar in creative mode. A picture changes only when what its icon
-/// shows changes. With no game mode the player is in survival.
+/// Shows the player's health and hunger on the two bars. A picture changes
+/// only when what its icon shows changes.
 fn show_vitals(
     players: Query<(&Health, Option<&PlayerHunger>), With<Body>>,
-    mode: Option<Res<GameMode>>,
     mut pictures: ResMut<VitalPictures>,
     mut images: Option<ResMut<Assets<Image>>>,
     lookup: Option<Res<AssetLookup>>,
-    mut bars: Query<(&VitalBar, &mut Visibility)>,
     mut icons: Query<(&mut VitalIcon, &mut ImageNode)>,
 ) {
-    let creative = mode.is_some_and(|mode| *mode == GameMode::Creative);
-    for (bar, mut visibility) in &mut bars {
-        let wanted = if creative && bar.0 == Vital::Hunger {
-            Visibility::Hidden
-        } else {
-            Visibility::Inherited
-        };
-        if *visibility != wanted {
-            *visibility = wanted;
-        }
-    }
     let Some((health, hunger)) = players.iter().next() else {
         return;
     };
@@ -231,13 +216,14 @@ fn show_vitals(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::modes::GameMode;
     use bevy::state::app::StatesPlugin;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
-    /// The note for every hunger test: no spec states how the hunger bar
-    /// shows its points.
-    const HUNGER_LAYOUT: &str = "no spec states the hunger icon layout; 2 points an icon, half for 1, is our placeholder choice";
+    /// The note for every hunger test: where the spec states how the hunger
+    /// bar shows its points.
+    const HUNGER_LAYOUT: &str = "specification/PLAYER.md, Hunger: each icon stands for 2 points of hunger, half an icon for 1 point";
 
     fn app_in_the_world() -> App {
         let mut app = App::new();
@@ -460,20 +446,20 @@ mod tests {
     }
 
     #[test]
-    fn with_no_game_mode_the_hunger_bar_is_shown() {
+    fn in_creative_the_hunger_bar_is_shown_as_in_survival() {
+        // specification/GAME-MODES.md: the hunger bar and the health bar are
+        // both shown, as in survival.
         let mut app = app_in_the_world();
+        set_mode(&mut app, GameMode::Creative);
         assert_eq!(
             visibility_of(&mut app, Vital::Hunger),
             [Visibility::Inherited]
         );
-    }
-
-    #[test]
-    fn in_creative_the_hunger_bar_is_not_shown() {
-        // specification/GAME-MODES.md: the hunger bar is not shown.
-        let mut app = app_in_the_world();
-        set_mode(&mut app, GameMode::Creative);
-        assert_eq!(visibility_of(&mut app, Vital::Hunger), [Visibility::Hidden]);
+        assert_eq!(
+            shown(&mut app, Vital::Hunger),
+            bar(10, 0),
+            "{HUNGER_LAYOUT}"
+        );
     }
 
     #[test]
@@ -487,17 +473,6 @@ mod tests {
             [Visibility::Inherited]
         );
         assert_eq!(shown(&mut app, Vital::Health), bar(10, 0));
-    }
-
-    #[test]
-    fn the_hunger_bar_comes_back_when_the_game_mode_is_survival_again() {
-        let mut app = app_in_the_world();
-        set_mode(&mut app, GameMode::Creative);
-        set_mode(&mut app, GameMode::Survival);
-        assert_eq!(
-            visibility_of(&mut app, Vital::Hunger),
-            [Visibility::Inherited]
-        );
     }
 
     #[test]

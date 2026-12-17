@@ -1,8 +1,8 @@
 //! The player's hunger bar, as far as running needs it: a player whose
 //! hunger bar is low cannot run (`specification/FOOD-AND-HUNGER.md`, When
 //! hunger is low or empty; `specification/PLAYER.md`, Movement). In creative
-//! mode there is no hunger (`specification/GAME-MODES.md`), so it never stops
-//! running. How the bar falls and eating are not here yet (issue #52); the
+//! mode hunger has no effect (`specification/GAME-MODES.md`), so it never
+//! stops running. How the bar falls and eating are not here yet (issue #52); the
 //! bar on screen is [`crate::hud::vitals`].
 
 use bevy::prelude::*;
@@ -65,7 +65,7 @@ mod tests {
 
     #[test]
     fn in_creative_hunger_never_stops_running() {
-        // specification/GAME-MODES.md: no hunger in creative mode.
+        // specification/GAME-MODES.md: in creative mode hunger has no effect.
         for points in 0..=MAX_HUNGER {
             assert!(
                 !PlayerHunger { points }.too_low_to_run(GameMode::Creative),
