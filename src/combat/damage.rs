@@ -6,8 +6,8 @@
 //! in both modes.
 //!
 //! Not here yet: the short protection after damage and the push back of a
-//! hit, whose lengths are open (`game-mechanics/TOOLS-AND-WEAPONS.md`,
-//! Hitting creatures), and how a hit looks and sounds (issue #238).
+//! hit, whose lengths are open (`game-mechanics/TOOLS-AND-WEAPONS.md`, Other
+//! damage rules: open), and how a hit looks and sounds (issue #238).
 //! Difficulty changes only hostile and starving damage, and the game has
 //! neither source yet.
 

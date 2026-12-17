@@ -1184,6 +1184,19 @@ mod tests {
     }
 
     #[test]
+    fn in_creative_a_click_on_the_pointed_creature_still_hurts_it() {
+        // specification/TOOLS-AND-WEAPONS.md, Creative mode: creatures
+        // follow the damage rule in both modes; the bare hand deals 1 HP.
+        let mut app = app_in_the_world();
+        app.insert_resource(GameMode::Creative);
+        let creature = creature_ahead(&mut app, 2.0);
+        set_health(&mut app, creature, 20.0);
+        app.update();
+        click(&mut app);
+        assert_eq!(health(&app, creature), Some(19.0));
+    }
+
+    #[test]
     fn a_click_by_hand_on_the_pointed_creature_takes_one_point() {
         // game-mechanics/TOOLS-AND-WEAPONS.md, Hitting creatures: the bare
         // hand deals 1 HP.
