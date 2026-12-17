@@ -207,6 +207,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Sound: variation (heading) | [SOUND.md](SOUND.md) | Pitch up to 5% and loudness up to 2 dB up or down; no variant twice in a row. |
 | Starving | [PLAYER.md](PLAYER.md) | Starving damage and where it stops by difficulty. |
 | Status of values (heading) | [CONVENTIONS.md](CONVENTIONS.md) | Legend of `operator`, `template`, `reference`, `open`. |
+| Sun and moon (heading) | [LIGHT.md](LIGHT.md) | The sun and the moon drawn as squares where their light comes from; the sun about 6 degrees wide, the moon about 5; shown only above the horizon. |
 | Sunlight, moonlight, shadows | [LIGHT.md](LIGHT.md) | Where the light of the world comes from through the day (east at 06:00, highest at noon, west at sunset, the moon across from the sun by night); shadows start off and are desktop only. |
 | Taming (wolf) | [CREATURES.md](CREATURES.md) | Open: bones needed to tame a wolf. |
 | Terrain parameters (heading) | [BIOMES.md](BIOMES.md) | Starting values, open, subject to calibration (issue #27): the five noise values and peaks and valleys (Noise values), their bands (Bands), the ordered rule that gives each place one biome (Biome choice), each biome's base temperature and bands (Biome bands), trees per chunk and tree mix (Trees per biome), and sample places with their biome and snow (Check table). |

@@ -1,6 +1,6 @@
 # Light
 
-Light levels, the blocks that give light, how bright block faces are drawn, where the sunlight comes from, and sky light through the day. Part of `game-mechanics/`: the index is [README.md](README.md), the status words are in [CONVENTIONS.md](CONVENTIONS.md).
+Light levels, the blocks that give light, how bright block faces are drawn, where the sunlight comes from, how the sun and the moon look, and sky light through the day. Part of `game-mechanics/`: the index is [README.md](README.md), the status words are in [CONVENTIONS.md](CONVENTIONS.md).
 
 ## Light
 
@@ -59,6 +59,16 @@ Corner shading darkens each corner of a face by the blocks around that corner in
 - Besides the sun and the moon, the light of the sky around lights every face alike, so faces the sun does not reach are darker than sunlit ones but never black. By night it is a fifth of its strength by day, and it changes with the sunlight between them. Status: open.
 - Shadows are off for a new player. Status: operator.
 - The web version offers no shadows. Status: operator.
+
+## Sun and moon
+
+`specification/WORLD.md` (Day and night). How the sun and the moon look in the sky of play. Origin: reference; every value here is our own starting value.
+
+- The sun is a square that stands where the sunlight comes from ([Sunlight and shadows](#sunlight-and-shadows)); the moon is a square that stands across the sky from the sun, where the moonlight comes from. Status: open.
+- The sun spans about 6 degrees of the sky; the moon a little less, about 5 degrees. Status: open, starting value.
+- The sun is a bright pale yellow white; the moon a pale grey. Status: open.
+- Each square keeps its edges to the directions of the sky, so it does not turn as the player turns. Status: open.
+- Each shows while any part of it stands above the horizon, and is hidden once it has wholly set. Status: open.
 
 ## Sky light and time of day
 
