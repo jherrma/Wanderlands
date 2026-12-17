@@ -18,7 +18,7 @@ The specification is limited to a Minecraft-like MVP. The MVP contains exactly:
 - Day and night: a sun and a moon, and a day and night cycle (`WORLD.md`).
 - Biomes: the small set the terrain needs: plains, forest, desert, ocean, mountains with snow on their tops, and conifer forest (`BIOMES.md`).
 - The player and the basic player mechanics: movement, breaking and placing blocks, health.
-- Game modes: survival and creative (flight, an unlimited inventory, no damage, no hunger, instant breaking).
+- Game modes: survival and creative (flight, an unlimited inventory, no damage, hunger that does not fall, instant breaking).
 - Difficulty: peaceful, easy, medium and hard, changeable in the settings.
 - Fluids and falling blocks: water that flows and spreads, lava that makes cobblestone or stone where it flows into water, turns into obsidian where water touches still lava, and starts fires, and sand and gravel that fall.
 - Fire: a block that burns wooden blocks, spreads to them, hurts the player and creatures and goes out (`FIRE.md`).
