@@ -47,7 +47,7 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 
 ## Hunger
 
-- The player has a hunger bar. The bar is on screen during play, just above the hotbar, over its right half, next to the health bar (`ITEMS.md`). It falls over time and with hard work, and eating food fills it (`FOOD-AND-HUNGER.md`). On peaceful it does not fall (`DIFFICULTY.md`). In creative mode there is no hunger and the hunger bar is not shown (`GAME-MODES.md`).
+- The player has a hunger bar. The bar is on screen during play, just above the hotbar, over its right half, next to the health bar (`ITEMS.md`). The bar shows hunger the same way as the health bar shows health: each icon stands for 2 points of hunger and half an icon for 1 point. It falls over time and with hard work, and eating food fills it (`FOOD-AND-HUNGER.md`). On peaceful it does not fall (`DIFFICULTY.md`). In creative mode hunger does not fall and has no effect, and the hunger bar is shown as in survival (`GAME-MODES.md`).
 - A new player starts with a full hunger bar.
 
 ## Death and return
