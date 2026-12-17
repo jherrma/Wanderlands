@@ -77,13 +77,17 @@ impl ItemIcons {
 }
 
 /// A slot on screen that shows `slot`, empty until the inventory is shown.
-/// The item's picture sits in the middle and its count in the corner at
-/// the bottom right.
 pub fn slot_view(slot: Slot) -> impl Bundle {
+    (SlotView(slot), slot_frame())
+}
+
+/// The look of a slot on screen, empty: the item's picture sits in the
+/// middle and its count in the corner at the bottom right. Slots that are
+/// not the inventory's, such as the furnace's, look the same.
+pub fn slot_frame() -> impl Bundle {
     let inside = SLOT_SIZE - 2.0 * EDGE_WIDTH;
     let inset = (inside - ICON_SIZE) / 2.0;
     (
-        SlotView(slot),
         Node {
             width: px(SLOT_SIZE),
             height: px(SLOT_SIZE),
@@ -159,8 +163,8 @@ pub fn show_slots(
     lookup: Option<Res<AssetLookup>>,
     new_views: Query<(), Added<SlotView>>,
     mut views: Query<(&SlotView, &Children, &mut BorderColor, &mut Outline)>,
-    mut pictures: Query<(&mut ImageNode, &mut Visibility), With<SlotIcon>>,
-    mut labels: Query<&mut Text, With<SlotLabel>>,
+    mut pictures: SlotPictures,
+    mut labels: SlotLabels,
 ) {
     let Some(inventory) = inventory else {
         return;
@@ -175,21 +179,39 @@ pub fn show_slots(
         let stack = inventory.get(view.0);
         let icon =
             stack.and_then(|stack| icons.icon(stack, images.as_deref_mut(), lookup.as_deref()));
-        for child in children.iter() {
-            if let Ok((mut picture, mut visibility)) = pictures.get_mut(child) {
-                match &icon {
-                    Some(icon) => {
-                        picture.image = icon.clone();
-                        *visibility = Visibility::Inherited;
-                    }
-                    None => *visibility = Visibility::Hidden,
+        show_stack(stack, icon, children, &mut pictures, &mut labels);
+    }
+}
+
+/// The picture of the items of a slot on screen.
+pub type SlotPictures<'w, 's> =
+    Query<'w, 's, (&'static mut ImageNode, &'static mut Visibility), With<SlotIcon>>;
+/// The text of a slot on screen.
+pub type SlotLabels<'w, 's> = Query<'w, 's, &'static mut Text, With<SlotLabel>>;
+
+/// Shows `stack`, with its picture `icon` if it has one, in the slot on
+/// screen whose children are `children`; an empty slot for `None`.
+pub fn show_stack(
+    stack: Option<&ItemStack>,
+    icon: Option<Handle<Image>>,
+    children: &Children,
+    pictures: &mut SlotPictures,
+    labels: &mut SlotLabels,
+) {
+    for child in children.iter() {
+        if let Ok((mut picture, mut visibility)) = pictures.get_mut(child) {
+            match &icon {
+                Some(icon) => {
+                    picture.image = icon.clone();
+                    *visibility = Visibility::Inherited;
                 }
+                None => *visibility = Visibility::Hidden,
             }
-            if let Ok(mut text) = labels.get_mut(child) {
-                text.0 = stack.map_or_else(String::new, |stack| {
-                    slot_label(&stack.id, stack.count, icon.is_some())
-                });
-            }
+        }
+        if let Ok(mut text) = labels.get_mut(child) {
+            text.0 = stack.map_or_else(String::new, |stack| {
+                slot_label(&stack.id, stack.count, icon.is_some())
+            });
         }
     }
 }

@@ -16,6 +16,7 @@ pub mod streaming;
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
+use crate::blocks::furnace_work::FurnaceWorkPlugin;
 use crate::blocks::leaf_decay::LeafDecayPlugin;
 use crate::falling::FallingPlugin;
 use crate::fluids::FluidsPlugin;
@@ -43,23 +44,25 @@ pub struct WorldPlugin;
 
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<ExampleWorld>().add_plugins((
-            FlatWorldPlugin::<ExampleWorld>::shown_in(AppState::MainMenu),
-            ExampleViewPlugin::<ExampleWorld>::default(),
-            FlatWorldPlugin::<MadeWorld>::default(),
-            BlockHighlightPlugin::<MadeWorld>::default(),
-            CracksPlugin::<MadeWorld>::default(),
-            GroundPlugin::<MadeWorld>::default(),
-            BlockEditingPlugin::<MadeWorld>::default(),
-            BlockSoundsPlugin::<MadeWorld>::default(),
-            FallingPlugin::<MadeWorld>::default(),
-            FluidsPlugin::<MadeWorld>::default(),
-            LeafDecayPlugin::<MadeWorld>::default(),
-            DroppedItemsPlugin::<MadeWorld>::default(),
-            DroppedLooksPlugin::<MadeWorld>::default(),
-            CloudsPlugin::<MadeWorld>::default(),
-            ChunkStreamingPlugin,
-        ));
+        app.init_resource::<ExampleWorld>()
+            .add_plugins((
+                FlatWorldPlugin::<ExampleWorld>::shown_in(AppState::MainMenu),
+                ExampleViewPlugin::<ExampleWorld>::default(),
+                FlatWorldPlugin::<MadeWorld>::default(),
+                BlockHighlightPlugin::<MadeWorld>::default(),
+                CracksPlugin::<MadeWorld>::default(),
+                GroundPlugin::<MadeWorld>::default(),
+                BlockEditingPlugin::<MadeWorld>::default(),
+                BlockSoundsPlugin::<MadeWorld>::default(),
+                FallingPlugin::<MadeWorld>::default(),
+                FluidsPlugin::<MadeWorld>::default(),
+                LeafDecayPlugin::<MadeWorld>::default(),
+                DroppedItemsPlugin::<MadeWorld>::default(),
+                DroppedLooksPlugin::<MadeWorld>::default(),
+                CloudsPlugin::<MadeWorld>::default(),
+                ChunkStreamingPlugin,
+            ))
+            .add_plugins(FurnaceWorkPlugin::<MadeWorld>::default());
     }
 }
 

@@ -235,6 +235,7 @@ impl<W: ItemWorld> Plugin for DroppedItemsPlugin<W> {
                 OnExit(InGameOverlay::Workbench),
                 (drop_held_stack::<W>, empty_crafting_grid::<W>),
             )
+            .add_systems(OnExit(InGameOverlay::Furnace), drop_held_stack::<W>)
             .add_systems(
                 FixedUpdate,
                 tick_items::<W>
@@ -272,7 +273,7 @@ fn drop_with_q<W: ItemWorld>(
 }
 
 /// Drops the whole stack on the pointer at the player's feet, as items the
-/// player drops: when the inventory screen closes, also into the in-game
+/// player drops: when a screen with slots closes, also into the in-game
 /// menu, and when the player asks for it with a right click outside the
 /// screen's panels. Without a world or a player the stack stays on the
 /// pointer.
@@ -824,6 +825,19 @@ mod tests {
         // specification/ITEMS.md, The inventory screen: an item still held
         // on the pointer when the screen closes is dropped into the world.
         let mut app = workbench_open_holding(Some(ItemStack::new(DIRT, 7)));
+        set_overlay(&mut app, InGameOverlay::None);
+        assert_eq!(lying_and_held(&app), (vec![ItemStack::new(DIRT, 7)], None));
+    }
+
+    #[test]
+    fn the_stack_on_the_pointer_is_dropped_when_the_furnace_screen_closes() {
+        // specification/ITEMS.md, The inventory screen: an item still held
+        // on the pointer when the furnace screen closes is dropped into the
+        // world.
+        let mut app = screen_open_holding(None);
+        set_overlay(&mut app, InGameOverlay::None);
+        set_overlay(&mut app, InGameOverlay::Furnace);
+        app.world_mut().resource_mut::<HeldStack>().0 = Some(ItemStack::new(DIRT, 7));
         set_overlay(&mut app, InGameOverlay::None);
         assert_eq!(lying_and_held(&app), (vec![ItemStack::new(DIRT, 7)], None));
     }

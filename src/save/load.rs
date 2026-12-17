@@ -23,17 +23,17 @@ use std::io::{self, Cursor};
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
+use crate::blocks::kinds::furnace::Furnace;
 use crate::player::EnterAt;
 use crate::player::movement::Body;
 use crate::storage::{DataFolder, WorldId};
+use crate::world::block_world::BlockWorld;
 #[cfg(test)]
 use crate::world::block_world::{CHUNK_WIDTH, HIGHEST_LEVEL, LOWEST_LEVEL};
 use crate::world::streaming::MadeWorld;
 use crate::worldgen::WorldSeed;
 
-#[cfg(test)]
-use super::chunk::LocalPlace;
-use super::chunk::{ChunkSave, PlacedFurnace, SpreadingFluid};
+use super::chunk::{ChunkSave, LocalPlace, PlacedFurnace, SpreadingFluid};
 use super::file::{Damage, LoadedChunk, OpenError, OpenedWorld, open_world};
 use super::made_world::{capture_chunk, restore_chunk};
 use super::metadata::Metadata;
@@ -84,6 +84,19 @@ impl ChunkExtras {
     }
 }
 
+/// The chunk that holds `place`, and the place inside it; `None` for a
+/// place outside the world's height.
+fn local_place(place: IVec3) -> Option<(IVec2, LocalPlace)> {
+    let chunk = BlockWorld::chunk_of(place);
+    let corner = BlockWorld::chunk_corner(chunk)?;
+    let local = LocalPlace::new(
+        u8::try_from(place.x - corner.x).ok()?,
+        u16::try_from(place.y).ok()?,
+        u8::try_from(place.z - corner.y).ok()?,
+    );
+    local.is_inside().then_some((chunk, local))
+}
+
 /// The chunks of the world the player is in that the made world does not
 /// hold, and what every chunk holds beside its blocks.
 #[derive(Resource, Debug, Default)]
@@ -109,6 +122,55 @@ impl ChunkStore {
     /// world opened, and what was found as its chunks were read.
     pub fn damage(&self) -> &[Damage] {
         &self.damage
+    }
+
+    /// The furnace at `place` in a made chunk, if the store holds one.
+    pub fn furnace(&self, place: IVec3) -> Option<&Furnace> {
+        let (chunk, local) = local_place(place)?;
+        self.extras
+            .get(&chunk)?
+            .furnaces
+            .iter()
+            .find(|placed| placed.place == local)
+            .map(|placed| &placed.furnace)
+    }
+
+    /// The furnace at `place` in a made chunk, to change; an empty, cold
+    /// one when the store holds none there yet. `None` for a place outside
+    /// the world's height.
+    pub fn furnace_mut(&mut self, place: IVec3) -> Option<&mut Furnace> {
+        let (chunk, local) = local_place(place)?;
+        let furnaces = &mut self.extras.entry(chunk).or_default().furnaces;
+        let index = match furnaces.iter().position(|placed| placed.place == local) {
+            Some(index) => index,
+            None => {
+                furnaces.push(PlacedFurnace {
+                    place: local,
+                    furnace: Furnace::default(),
+                });
+                furnaces.len() - 1
+            }
+        };
+        furnaces.get_mut(index).map(|placed| &mut placed.furnace)
+    }
+
+    /// Takes the furnace at `place` out of the store: the furnace block
+    /// there is gone.
+    pub fn take_furnace(&mut self, place: IVec3) -> Option<Furnace> {
+        let (chunk, local) = local_place(place)?;
+        let furnaces = &mut self.extras.get_mut(&chunk)?.furnaces;
+        let index = furnaces.iter().position(|placed| placed.place == local)?;
+        Some(furnaces.remove(index).furnace)
+    }
+
+    /// Every furnace in the made chunks, with its place in the world.
+    pub fn furnaces_mut(&mut self) -> impl Iterator<Item = (IVec3, &mut Furnace)> {
+        self.extras.iter_mut().flat_map(|(&chunk, extras)| {
+            let corner = BlockWorld::chunk_corner(chunk);
+            extras.furnaces.iter_mut().filter_map(move |placed| {
+                Some((placed.place.in_world(corner?), &mut placed.furnace))
+            })
+        })
     }
 
     /// Makes every chunk of `wanted` that is not made yet and unloads every

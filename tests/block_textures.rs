@@ -107,7 +107,7 @@ fn sand_gravel_bedrock_and_obsidian_are_each_their_own_picture() {
 fn every_furnace_face_has_a_16_by_16_texture() {
     let cold = Furnace::default();
     let burning = Furnace {
-        burning: true,
+        burn_left: 1,
         ..Furnace::default()
     };
     for name in [
@@ -123,7 +123,7 @@ fn every_furnace_face_has_a_16_by_16_texture() {
 fn a_burning_furnace_front_is_its_own_picture() {
     let cold = Furnace::default();
     let burning = Furnace {
-        burning: true,
+        burn_left: 1,
         ..Furnace::default()
     };
     assert_ne!(

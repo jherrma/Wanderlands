@@ -14,9 +14,18 @@
 //! opens it (`crate::player::placing`), and E or Escape closes it as they
 //! close the inventory screen.
 //!
+//! The furnace screen is the same screen with the used furnace's three
+//! slots, input, fuel and output, in place of a crafting grid, and a bar
+//! between them that fills as the item in the input slot is worked
+//! (`specification/RECIPES.md`, The furnace). Using a furnace opens it, and
+//! E or Escape closes it. The furnace keeps its slots and goes on working
+//! after the screen closes (`crate::blocks::furnace_work`).
+//!
 //! While it is open the mouse pointer is free and visible. The mouse moves
 //! items between the slots ([`crate::inventory::pointer`]), and a click of
-//! any button on the output slot takes the output; the stack on the pointer
+//! any button on the crafting output slot takes the output; the furnace's
+//! output slot gives its items to the left and the right button only
+//! ([`crate::blocks::kinds::furnace`]). The stack on the pointer
 //! is drawn where the pointer is. A right click outside the panel
 //! drops that stack into the world, and so does closing the screen
 //! ([`crate::inventory::drops`]).
@@ -25,22 +34,31 @@ use bevy::prelude::*;
 use bevy::ui::RelativeCursorPosition;
 use bevy::window::PrimaryWindow;
 
-use crate::app_state::InGameOverlay;
+use crate::app_state::{InGameOverlay, UsedBlock};
 use crate::assets::lookup::AssetLookup;
+use crate::blocks::kinds::furnace::{Furnace, FurnaceSlot};
 use crate::blocks::kinds::workbench::{GRID_HEIGHT, GRID_WIDTH};
 use crate::inventory::pointer::{DropHeldStack, HeldStack};
 use crate::inventory::{CRAFTING_SIZE, GRID_COLUMNS, GRID_ROWS, HOTBAR_SLOTS, Inventory, Slot};
 use crate::player::cursor::{hold_cursor_in_play, release_cursor};
+use crate::save::load::ChunkStore;
 use crate::text::font::interface_text;
-use crate::theme::{EDGE_WIDTH, SPACE_BUTTONS, SPACE_INSIDE, TEXT_MUTED, corners, framed};
+use crate::theme::{
+    ACCENT, EDGE, EDGE_WIDTH, SPACE_BUTTONS, SPACE_INSIDE, TEXT_MUTED, corners, framed,
+};
 
 use super::hotbar::hotbar_row;
-use super::slots::{ICON_SIZE, ItemIcons, SLOT_GAP, SlotView, slot_label, slot_view};
+use super::slots::{
+    ICON_SIZE, ItemIcons, SLOT_GAP, SLOT_SIZE, SlotLabels, SlotPictures, SlotView, show_stack,
+    slot_frame, slot_label, slot_view,
+};
 
 /// The title of the inventory screen.
 pub const INVENTORY_TITLE: &str = "Inventory";
 /// The title of the workbench screen.
 pub const WORKBENCH_TITLE: &str = "Workbench";
+/// The title of the furnace screen (`FEATURE-NAMES.md`).
+pub const FURNACE_TITLE: &str = "Furnace";
 /// The small label over the hotbar row of the screen.
 pub const HOTBAR_LABEL: &str = "Hotbar";
 /// The background of the panel. Placeholder: no spec or asset sets it; it
@@ -53,6 +71,8 @@ const WORLD_DIM: Color = Color::srgba(0.0, 0.0, 0.0, 0.35);
 const GROUP_GAP: f32 = 16.0;
 /// The sign between the crafting grid and its output slot. Placeholder art.
 const CRAFTING_ARROW: &str = "->";
+/// The height of the furnace's progress bar. Placeholder art.
+const PROGRESS_HEIGHT: f32 = 8.0;
 
 /// The panel of the inventory screen.
 #[derive(Component, Debug)]
@@ -74,6 +94,15 @@ struct HeldStackIcon;
 #[derive(Component, Debug)]
 struct HeldStackLabel;
 
+/// A slot of the furnace screen and which of the used furnace's slots it
+/// shows.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FurnaceSlotView(pub FurnaceSlot);
+
+/// The filled part of the furnace screen's progress bar.
+#[derive(Component, Debug)]
+pub struct FurnaceProgress;
+
 /// Spawns the inventory screen when the inventory opens, and the workbench
 /// screen when a workbench is used, and frees the mouse pointer for it; the
 /// screen goes when it closes, and the pointer is held again for play.
@@ -94,22 +123,36 @@ impl Plugin for InventoryScreenPlugin {
             )
             .add_systems(OnExit(InGameOverlay::Workbench), hold_cursor_in_play)
             .add_systems(
+                OnEnter(InGameOverlay::Furnace),
+                (spawn_furnace_screen, release_cursor),
+            )
+            .add_systems(OnExit(InGameOverlay::Furnace), hold_cursor_in_play)
+            .add_systems(
                 Update,
-                (click_slots, follow_pointer, show_held_stack)
-                    .chain()
-                    .run_if(slots_shown),
+                (
+                    (click_slots, follow_pointer, show_held_stack)
+                        .chain()
+                        .run_if(slots_shown),
+                    show_furnace.after(click_slots).run_if(furnace_shown),
+                ),
             );
     }
 }
 
-/// True while the inventory screen or the workbench screen is open.
+/// True while a screen with slots is open: the inventory screen, the
+/// workbench screen or the furnace screen.
 fn slots_shown(overlay: Option<Res<State<InGameOverlay>>>) -> bool {
     overlay.is_some_and(|overlay| {
         matches!(
             overlay.get(),
-            InGameOverlay::Inventory | InGameOverlay::Workbench
+            InGameOverlay::Inventory | InGameOverlay::Workbench | InGameOverlay::Furnace
         )
     })
+}
+
+/// True while the furnace screen is open.
+fn furnace_shown(overlay: Option<Res<State<InGameOverlay>>>) -> bool {
+    overlay.is_some_and(|overlay| *overlay.get() == InGameOverlay::Furnace)
 }
 
 fn spawn_inventory_screen(commands: Commands) {
@@ -117,7 +160,9 @@ fn spawn_inventory_screen(commands: Commands) {
         commands,
         InGameOverlay::Inventory,
         INVENTORY_TITLE,
-        (CRAFTING_SIZE, CRAFTING_SIZE),
+        |area| {
+            spawn_crafting(area, (CRAFTING_SIZE, CRAFTING_SIZE));
+        },
     );
 }
 
@@ -126,13 +171,29 @@ fn spawn_workbench_screen(commands: Commands) {
         commands,
         InGameOverlay::Workbench,
         WORKBENCH_TITLE,
-        (GRID_WIDTH, GRID_HEIGHT),
+        |area| {
+            spawn_crafting(area, (GRID_WIDTH, GRID_HEIGHT));
+        },
     );
 }
 
-/// Spawns the screen of `overlay`: its title and a crafting grid `grid`
-/// slots wide and high above the inventory's grid and hotbar.
-fn spawn_screen(mut commands: Commands, overlay: InGameOverlay, title: &str, grid: (usize, usize)) {
+fn spawn_furnace_screen(commands: Commands) {
+    spawn_screen(
+        commands,
+        InGameOverlay::Furnace,
+        FURNACE_TITLE,
+        spawn_furnace_slots,
+    );
+}
+
+/// Spawns the screen of `overlay`: its title and what `station` spawns,
+/// such as a crafting grid, above the inventory's grid and hotbar.
+fn spawn_screen(
+    mut commands: Commands,
+    overlay: InGameOverlay,
+    title: &str,
+    station: impl FnOnce(&mut ChildSpawnerCommands),
+) {
     commands
         .spawn((
             InventoryScreen,
@@ -177,9 +238,7 @@ fn spawn_screen(mut commands: Commands, overlay: InGameOverlay, title: &str, gri
                         })
                         .with_children(|header| {
                             header.spawn((Text::new(title), interface_text(2.0)));
-                            header
-                                .spawn(crafting_area())
-                                .with_children(|area| spawn_crafting(area, grid));
+                            header.spawn(crafting_area()).with_children(station);
                         });
                     for row in 0..GRID_ROWS {
                         panel.spawn(hotbar_row()).with_children(|cells| {
@@ -283,15 +342,77 @@ fn spawn_crafting(area: &mut ChildSpawnerCommands, (width, height): (usize, usiz
     area.spawn((slot_view(Slot::Output), RelativeCursorPosition::default()));
 }
 
+/// Spawns the furnace's slots: the input slot above the fuel slot, then the
+/// progress bar under an arrow, then the output slot. Placeholder layout:
+/// no spec places them.
+fn spawn_furnace_slots(area: &mut ChildSpawnerCommands) {
+    let furnace_slot = |slot| {
+        (
+            FurnaceSlotView(slot),
+            slot_frame(),
+            RelativeCursorPosition::default(),
+        )
+    };
+    area.spawn(Node {
+        flex_direction: FlexDirection::Column,
+        row_gap: px(SLOT_GAP),
+        ..default()
+    })
+    .with_children(|column| {
+        column.spawn(furnace_slot(FurnaceSlot::Input));
+        column.spawn(furnace_slot(FurnaceSlot::Fuel));
+    });
+    area.spawn(Node {
+        flex_direction: FlexDirection::Column,
+        align_items: AlignItems::Center,
+        row_gap: px(SLOT_GAP),
+        ..default()
+    })
+    .with_children(|column| {
+        column.spawn((
+            Text::new(CRAFTING_ARROW),
+            interface_text(2.0),
+            TextColor(TEXT_MUTED),
+        ));
+        column.spawn((
+            Node {
+                width: px(SLOT_SIZE),
+                height: px(PROGRESS_HEIGHT),
+                ..default()
+            },
+            BackgroundColor(EDGE),
+            children![(
+                FurnaceProgress,
+                Node {
+                    width: percent(0),
+                    height: percent(100),
+                    ..default()
+                },
+                BackgroundColor(ACCENT),
+            )],
+        ));
+    });
+    area.spawn(furnace_slot(FurnaceSlot::Output));
+}
+
 /// A click on a slot of the screen: the left or the right mouse button moves
 /// items between that slot and the pointer, and any button takes what the
-/// output slot holds. A right click outside the panel while the pointer
-/// carries a stack asks for the stack to be dropped.
+/// output slot holds. A click on a slot of the furnace screen goes to the
+/// used furnace, which decides what its slots take. A right click outside
+/// the panel while the pointer carries a stack asks for the stack to be
+/// dropped.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a system: each argument is one thing it reads"
+)]
 fn click_slots(
     mouse: Res<ButtonInput<MouseButton>>,
     inventory: Option<ResMut<Inventory>>,
     held: Option<ResMut<HeldStack>>,
     slots: Query<(&SlotView, &RelativeCursorPosition)>,
+    furnace_slots: Query<(&FurnaceSlotView, &RelativeCursorPosition)>,
+    mut store: Option<ResMut<ChunkStore>>,
+    used: Option<Res<UsedBlock>>,
     panels: Query<&RelativeCursorPosition, With<InventoryPanel>>,
     mut drops: MessageWriter<DropHeldStack>,
 ) {
@@ -311,6 +432,17 @@ fn click_slots(
     for button in pressed {
         if let Some((view, _)) = slots.iter().find(|(_, cursor)| cursor.cursor_over()) {
             inventory.click(view.0, &mut held.0, button);
+        } else if let Some((view, _)) = furnace_slots
+            .iter()
+            .find(|(_, cursor)| cursor.cursor_over())
+        {
+            let furnace = store
+                .as_deref_mut()
+                .zip(used.as_deref())
+                .and_then(|(store, used)| store.furnace_mut(used.0));
+            if let Some(furnace) = furnace {
+                furnace.click(view.0, &mut held.0, button);
+            }
         } else if button == MouseButton::Right
             && held.0.is_some()
             && !panels.iter().any(RelativeCursorPosition::cursor_over)
@@ -343,6 +475,55 @@ fn follow_pointer(
             _ => Visibility::Hidden,
         };
         visibility.set_if_neq(shown);
+    }
+}
+
+/// Shows what the used furnace holds in each slot of the furnace screen, and
+/// how far its input has got on the progress bar, whenever the furnaces or
+/// the screen changed. A furnace with nothing stored yet is empty and cold.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a system: each argument is one thing it reads or shows"
+)]
+fn show_furnace(
+    used: Option<Res<UsedBlock>>,
+    store: Option<Res<ChunkStore>>,
+    mut icons: ResMut<ItemIcons>,
+    mut images: Option<ResMut<Assets<Image>>>,
+    lookup: Option<Res<AssetLookup>>,
+    new_views: Query<(), Added<FurnaceSlotView>>,
+    views: Query<(&FurnaceSlotView, &Children)>,
+    mut pictures: SlotPictures,
+    mut labels: SlotLabels,
+    mut bars: Query<&mut Node, With<FurnaceProgress>>,
+) {
+    let changed = store.as_ref().is_some_and(DetectChanges::is_changed)
+        || used.as_ref().is_some_and(DetectChanges::is_changed);
+    if !changed && new_views.is_empty() {
+        return;
+    }
+    let cold = Furnace::default();
+    let furnace = store
+        .as_deref()
+        .zip(used.as_deref())
+        .and_then(|(store, used)| store.furnace(used.0))
+        .unwrap_or(&cold);
+    for (view, children) in &views {
+        let stack = match view.0 {
+            FurnaceSlot::Input => furnace.slots.input.as_ref(),
+            FurnaceSlot::Fuel => furnace.slots.fuel.as_ref(),
+            FurnaceSlot::Output => furnace.slots.output.as_ref(),
+        }
+        .filter(|stack| stack.count > 0);
+        let icon =
+            stack.and_then(|stack| icons.icon(stack, images.as_deref_mut(), lookup.as_deref()));
+        show_stack(stack, icon, children, &mut pictures, &mut labels);
+    }
+    let filled = percent(furnace.progress_fraction() * 100.0);
+    for mut bar in &mut bars {
+        if bar.width != filled {
+            bar.width = filled;
+        }
     }
 }
 
@@ -863,5 +1044,242 @@ mod tests {
             None,
             "not into the inventory"
         );
+    }
+
+    use crate::hud::slots::SlotLabel;
+
+    const RAW_IRON: &str = "wanderlands:raw_iron";
+    const COAL: &str = "wanderlands:coal";
+    /// Where the used furnace stands in the furnace tests.
+    const FURNACE_PLACE: IVec3 = IVec3::new(3, 20, 5);
+
+    /// The world app with the furnace screen of `furnace` open, an empty
+    /// inventory and `held` on the pointer.
+    fn furnace_open(furnace: Furnace, held: Option<ItemStack>) -> App {
+        let mut store = ChunkStore::default();
+        if let Some(placed) = store.furnace_mut(FURNACE_PLACE) {
+            *placed = furnace;
+        }
+        let mut app = app_in_the_world();
+        app.insert_resource(Inventory::default())
+            .insert_resource(HeldStack(held))
+            .insert_resource(store)
+            .insert_resource(UsedBlock(FURNACE_PLACE));
+        set_overlay(&mut app, InGameOverlay::Furnace);
+        app
+    }
+
+    fn shown_furnace_slots(app: &mut App) -> Vec<FurnaceSlot> {
+        let mut views = app.world_mut().query::<&FurnaceSlotView>();
+        views.iter(app.world()).map(|v| v.0).collect()
+    }
+
+    /// The used furnace as the store holds it.
+    fn used_furnace(app: &App) -> Option<Furnace> {
+        let store = app.world().resource::<ChunkStore>();
+        store.furnace(FURNACE_PLACE).cloned()
+    }
+
+    /// The width of the filled part of the progress bar, one for each bar.
+    fn progress_shown(app: &mut App) -> Vec<Val> {
+        let mut bars = app
+            .world_mut()
+            .query_filtered::<&Node, With<FurnaceProgress>>();
+        bars.iter(app.world()).map(|node| node.width).collect()
+    }
+
+    /// Puts the mouse pointer over the furnace slot `slot` and nowhere
+    /// else.
+    fn point_at_furnace(app: &mut App, slot: FurnaceSlot) {
+        point_at(app, None, true);
+        let mut views = app
+            .world_mut()
+            .query::<(&FurnaceSlotView, &mut RelativeCursorPosition)>();
+        for (view, mut cursor) in views.iter_mut(app.world_mut()) {
+            cursor.cursor_over = view.0 == slot;
+        }
+    }
+
+    #[test]
+    fn the_furnace_screen_shows_exactly_three_furnace_slots() {
+        // specification/RECIPES.md, The furnace: exactly one input slot, one
+        // fuel slot and one output slot.
+        let mut app = furnace_open(Furnace::default(), None);
+        let mut slots = shown_furnace_slots(&mut app);
+        slots.sort_by_key(|slot| *slot as u8);
+        assert_eq!(
+            slots,
+            vec![FurnaceSlot::Input, FurnaceSlot::Fuel, FurnaceSlot::Output]
+        );
+        let crafting = shown_slots(&mut app)
+            .into_iter()
+            .filter(|s| matches!(s, Slot::Craft(_) | Slot::Output))
+            .count();
+        assert_eq!(crafting, 0, "no crafting grid on the furnace screen");
+    }
+
+    #[test]
+    fn the_furnace_screen_shows_the_grid_and_the_hotbar() {
+        // No spec states this: the player fills the furnace from their own
+        // slots, so the screen shows them as the workbench screen does.
+        let mut app = furnace_open(Furnace::default(), None);
+        let slots = shown_slots(&mut app);
+        let grid = slots.iter().filter(|s| matches!(s, Slot::Grid(_))).count();
+        let hotbar = slots
+            .iter()
+            .filter(|s| matches!(s, Slot::Hotbar(_)))
+            .count();
+        assert_eq!((grid, hotbar), (27, 9), "no spec states this; see above");
+    }
+
+    #[test]
+    fn closing_the_furnace_screen_takes_it_away() {
+        let mut app = furnace_open(Furnace::default(), None);
+        set_overlay(&mut app, InGameOverlay::None);
+        assert!(shown_furnace_slots(&mut app).is_empty());
+        assert!(shown_slots(&mut app).is_empty());
+    }
+
+    #[test]
+    fn the_progress_bar_is_empty_while_the_furnace_is_idle() {
+        // specification/RECIPES.md, The furnace: the indicator shows the
+        // progress of the item in the input slot, and an empty furnace has
+        // none (issue #173: empty when idle).
+        let mut app = furnace_open(Furnace::default(), None);
+        app.update();
+        assert_eq!(progress_shown(&mut app), vec![percent(0)]);
+    }
+
+    #[test]
+    fn the_progress_bar_is_half_full_after_half_the_cooking_time() {
+        // specification/RECIPES.md, The furnace: the indicator fills from
+        // empty to full over the cooking time; game-mechanics/FURNACE.md:
+        // 200 ticks, 10 s.
+        let mut furnace = Furnace::default();
+        furnace.slots.input = Some(ItemStack::new(RAW_IRON, 1));
+        furnace.slots.fuel = Some(ItemStack::new(COAL, 1));
+        for _ in 0..100 {
+            furnace.tick();
+        }
+        let mut app = furnace_open(furnace, None);
+        app.update();
+        assert_eq!(progress_shown(&mut app), vec![percent(50)]);
+    }
+
+    #[test]
+    fn the_progress_bar_follows_the_furnace_while_the_screen_is_open() {
+        // specification/RECIPES.md, The furnace: the furnace works while its
+        // screen is open, and the indicator shows it.
+        let mut furnace = Furnace::default();
+        furnace.slots.input = Some(ItemStack::new(RAW_IRON, 1));
+        furnace.slots.fuel = Some(ItemStack::new(COAL, 1));
+        let mut app = furnace_open(furnace, None);
+        app.update();
+        assert_eq!(progress_shown(&mut app), vec![percent(0)], "not started");
+        if let Some(furnace) = app
+            .world_mut()
+            .resource_mut::<ChunkStore>()
+            .furnace_mut(FURNACE_PLACE)
+        {
+            for _ in 0..50 {
+                furnace.tick();
+            }
+        }
+        app.update();
+        assert_eq!(progress_shown(&mut app), vec![percent(25)]);
+    }
+
+    #[test]
+    fn a_left_click_puts_one_item_of_the_stack_into_the_input_slot() {
+        // specification/RECIPES.md, The furnace: the input slot holds one
+        // item.
+        let mut app = furnace_open(Furnace::default(), Some(ItemStack::new(RAW_IRON, 5)));
+        point_at_furnace(&mut app, FurnaceSlot::Input);
+        click(&mut app, MouseButton::Left);
+        let input = used_furnace(&app).and_then(|furnace| furnace.slots.input);
+        assert_eq!(input, Some(ItemStack::new(RAW_IRON, 1)));
+        assert_eq!(held(&app), Some(ItemStack::new(RAW_IRON, 4)));
+    }
+
+    #[test]
+    fn a_click_on_the_inventory_on_the_furnace_screen_reaches_the_inventory() {
+        // specification/ITEMS.md: the left button puts the whole stack on the
+        // pointer into a slot, on every screen with slots.
+        let mut app = furnace_open(Furnace::default(), Some(ItemStack::new(DIRT, 7)));
+        point_at(&mut app, Some(Slot::Hotbar(0)), true);
+        click(&mut app, MouseButton::Left);
+        assert_eq!(
+            app.world().resource::<Inventory>().get(Slot::Hotbar(0)),
+            Some(&ItemStack::new(DIRT, 7))
+        );
+        assert_eq!(
+            used_furnace(&app).map(|f| f.slots),
+            Some(Default::default())
+        );
+    }
+
+    /// The text of the furnace slot `slot` on screen.
+    fn furnace_slot_label(app: &mut App, slot: FurnaceSlot) -> Vec<String> {
+        let mut views = app.world_mut().query::<(&FurnaceSlotView, &Children)>();
+        let children: Vec<Entity> = views
+            .iter(app.world())
+            .filter(|(view, _)| view.0 == slot)
+            .flat_map(|(_, children)| children.iter())
+            .collect();
+        children
+            .into_iter()
+            .filter(|&child| app.world().get::<SlotLabel>(child).is_some())
+            .filter_map(|child| app.world().get::<Text>(child).map(|text| text.0.clone()))
+            .collect()
+    }
+
+    #[test]
+    fn a_furnace_slot_shows_what_the_furnace_holds() {
+        // specification/RECIPES.md, The furnace: the screen shows the
+        // furnace's slots; a slot shows its items as every slot does.
+        let mut furnace = Furnace::default();
+        furnace.slots.fuel = Some(ItemStack::new(COAL, 12));
+        let mut app = furnace_open(furnace, None);
+        app.update();
+        assert_eq!(
+            furnace_slot_label(&mut app, FurnaceSlot::Fuel),
+            vec![slot_label(COAL, 12, false)]
+        );
+        assert_eq!(
+            furnace_slot_label(&mut app, FurnaceSlot::Input),
+            vec![String::new()],
+            "empty"
+        );
+    }
+
+    #[test]
+    fn the_furnace_keeps_its_slots_after_its_screen_closes() {
+        // specification/RECIPES.md, The furnace: the furnace keeps its items
+        // when its screen closes.
+        let mut app = furnace_open(Furnace::default(), Some(ItemStack::new(COAL, 3)));
+        point_at_furnace(&mut app, FurnaceSlot::Fuel);
+        click(&mut app, MouseButton::Left);
+        set_overlay(&mut app, InGameOverlay::None);
+        let fuel = used_furnace(&app).and_then(|furnace| furnace.slots.fuel);
+        assert_eq!(fuel, Some(ItemStack::new(COAL, 3)));
+    }
+
+    #[test]
+    fn the_pointer_is_free_while_the_furnace_screen_is_open() {
+        // specification/ITEMS.md: the player moves items with the pointer on
+        // every screen with slots.
+        let mut app = app_in_the_world();
+        with_held_pointer(&mut app);
+        set_overlay(&mut app, InGameOverlay::Furnace);
+        assert!(pointer_free(&mut app));
+    }
+
+    #[test]
+    fn closing_the_furnace_screen_holds_the_pointer_for_play_again() {
+        let mut app = app_in_the_world();
+        with_held_pointer(&mut app);
+        set_overlay(&mut app, InGameOverlay::Furnace);
+        set_overlay(&mut app, InGameOverlay::None);
+        assert!(!pointer_free(&mut app));
     }
 }
