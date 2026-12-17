@@ -2,8 +2,8 @@
 //! hunger bar is low cannot run (`specification/FOOD-AND-HUNGER.md`, When
 //! hunger is low or empty; `specification/PLAYER.md`, Movement). In creative
 //! mode there is no hunger (`specification/GAME-MODES.md`), so it never stops
-//! running. How the bar falls, eating and the bar on screen are not here yet
-//! (issue #52).
+//! running. How the bar falls and eating are not here yet (issue #52); the
+//! bar on screen is [`crate::hud::vitals`].
 
 use bevy::prelude::*;
 

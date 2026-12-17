@@ -27,8 +27,8 @@ use super::hotbar::{HOTBAR_TOP, HOTBAR_WIDTH};
 /// How many points one icon stands for, and how many icons a bar has.
 const POINTS_PER_ICON: u32 = 2;
 const ICONS: usize = (MAX_HEALTH as u32 / POINTS_PER_ICON) as usize;
-/// The edge of an icon on screen, in logical pixels: its 16 pixels, each one
-/// pixel of the screen.
+/// The edge of an icon on screen, in logical pixels: one logical pixel for
+/// each of its 16 pixels.
 const ICON_SIZE: f32 = 16.0;
 /// The gap between two icons, and the gap between the bars and the hotbar.
 /// Placeholders: no spec gives them.
