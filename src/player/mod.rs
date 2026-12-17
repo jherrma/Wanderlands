@@ -1031,7 +1031,7 @@ mod tests {
 
     #[test]
     fn in_creative_an_empty_hunger_bar_does_not_stop_running() {
-        // specification/GAME-MODES.md: no hunger in creative mode.
+        // specification/GAME-MODES.md: in creative mode hunger has no effect.
         let mut app = app_in_the_world();
         app.insert_resource(GameMode::Creative);
         set_hunger(&mut app, 0);
