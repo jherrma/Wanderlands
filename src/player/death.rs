@@ -8,6 +8,7 @@ use bevy::prelude::*;
 
 use crate::app_state::InGameOverlay;
 use crate::combat::damage::Health;
+use crate::sound::blocks::Footing;
 
 use super::fall::Fall;
 use super::ground::Ground;
@@ -53,7 +54,7 @@ pub(super) fn return_to_world<G: Ground>(
         return;
     }
     let body = Body::at(shown.start_feet(), 0.0);
-    for (mut at, mut health, mut fall, hunger, mut previous, mut presses) in &mut players {
+    for (mut at, mut health, mut fall, hunger, mut previous, mut presses, footing) in &mut players {
         *at = body;
         *health = full_health();
         *fall = Fall::at(body.feet.y);
@@ -62,6 +63,10 @@ pub(super) fn return_to_world<G: Ground>(
         }
         previous.0 = body.feet;
         *presses = ForwardPresses::default();
+        if let Some(mut footing) = footing {
+            // The walk from the death site is no walk: no steps for it.
+            *footing = Footing::default();
+        }
     }
     if let Some(mut next) = next {
         next.set(InGameOverlay::None);
@@ -76,6 +81,7 @@ type ReturningPlayer = (
     Option<&'static mut PlayerHunger>,
     &'static mut PreviousFeet,
     &'static mut ForwardPresses,
+    Option<&'static mut Footing>,
 );
 
 #[cfg(test)]
@@ -315,6 +321,26 @@ mod tests {
         let mut bodies = app.world_mut().query::<&Body>();
         let feet: Vec<Vec3> = bodies.iter(app.world()).map(|body| body.feet).collect();
         assert_eq!(feet, vec![spawn], "standing on the surface, not sunk in it");
+    }
+
+    #[test]
+    fn returning_from_far_away_makes_no_footsteps() {
+        // game-mechanics/SOUND.md, Reach and timing: a step sounds for the
+        // distance walked; returning to the spawn point is no walk.
+        let mut app = app_with_a_dead_player();
+        let mut footing = Footing::default();
+        footing.tick(DIED_AT, true, false);
+        let mut players = app.world_mut().query_filtered::<Entity, With<Body>>();
+        let found: Vec<Entity> = players.iter(app.world()).collect();
+        assert_eq!(found.len(), 1, "one player");
+        app.world_mut().entity_mut(found[0]).insert(footing);
+        return_to_the_world(&mut app);
+        let mut feet = app.world_mut().query::<&mut Footing>();
+        let mut steps = Vec::new();
+        for mut footing in feet.iter_mut(app.world_mut()) {
+            steps.extend((0..3).filter_map(|_| footing.tick(Floor.start_feet(), true, false)));
+        }
+        assert!(steps.is_empty(), "{steps:?}");
     }
 
     #[test]

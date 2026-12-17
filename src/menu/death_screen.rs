@@ -1,8 +1,9 @@
 //! The death screen (`specification/PLAYER.md`, Death and return): when the
 //! player dies they see that they died and can return to the world. It
 //! shows "You died" and one button, **Return to the world**, which the
-//! mouse, Enter and Space press (`specification/MENUS.md`). Only returning
-//! closes it; the player's death and return themselves are in
+//! mouse and Enter press (`specification/MENUS.md`). Space, the jump key,
+//! does not: a tap in play must not skip the screen. Only returning closes
+//! it; the player's death and return themselves are in
 //! `crate::player::death`.
 
 use bevy::{picking::hover::Hovered, prelude::*, ui::Pressed, ui_widgets::Activate};
@@ -59,9 +60,10 @@ fn spawn_death_screen(mut commands: Commands) {
     ));
 }
 
-/// Enter and Space press the one button, which is always the selected one.
+/// Enter presses the one button, which is always the selected one. Space
+/// does not: it is the jump key, tapped in play when the screen opens.
 fn return_with_keys(keys: Res<ButtonInput<KeyCode>>, mut asked: MessageWriter<ReturnToWorld>) {
-    if keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space]) {
+    if keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]) {
         asked.write(ReturnToWorld);
     }
 }
@@ -177,6 +179,15 @@ mod tests {
         let mut app = app_with_the_death_screen_open();
         tap(&mut app, KeyCode::Enter);
         assert_eq!(asked(&app), 1);
+    }
+
+    #[test]
+    fn space_does_not_return_the_player() {
+        // specification/CONTROLS.md: Space is the jump key, tapped in play
+        // when the screen opens; it must not skip the screen.
+        let mut app = app_with_the_death_screen_open();
+        tap(&mut app, KeyCode::Space);
+        assert_eq!(asked(&app), 0);
     }
 
     #[test]
