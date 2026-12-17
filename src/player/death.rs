@@ -86,6 +86,9 @@ mod tests {
     use super::*;
     use crate::app_state::{AppState, PauseState};
     use crate::player::{GroundPlugin, PlayerPlugin};
+    use crate::world::simulation::{ChunkDistance, DistanceSettings};
+    use crate::world::streaming::{ChunkStreamingPlugin, MadeWorld, chunk_of_feet};
+    use crate::worldgen::WorldSeed;
 
     /// A test world: solid at level 64 and below, everywhere.
     #[derive(Resource, Default)]
@@ -99,6 +102,39 @@ mod tests {
         fn start_feet(&self) -> Vec3 {
             Vec3::new(0.5, 65.0, 0.5)
         }
+    }
+
+    /// A test app in the made world, with chunk streaming, the player
+    /// standing at its spawn point.
+    fn app_in_the_made_world() -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+                50,
+            )))
+            .init_resource::<AccumulatedMouseMotion>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_state::<AppState>()
+            .add_sub_state::<PauseState>()
+            .add_sub_state::<InGameOverlay>()
+            .insert_resource(DistanceSettings {
+                simulation: ChunkDistance::Chunks9,
+                view: ChunkDistance::Chunks9,
+            })
+            .insert_resource(MadeWorld::new_world(WorldSeed::chosen(9)))
+            .add_plugins((
+                PlayerPlugin,
+                GroundPlugin::<MadeWorld>::default(),
+                ChunkStreamingPlugin,
+            ));
+        app.world_mut().spawn((Window::default(), PrimaryWindow));
+        app.update();
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::InGame);
+        app.update();
+        app
     }
 
     /// Where the player died in the tests: away from the spawn point.
@@ -233,6 +269,47 @@ mod tests {
         let mut app = app_with_a_dead_player();
         return_to_the_world(&mut app);
         assert_eq!(overlay(&app), InGameOverlay::None);
+    }
+
+    #[test]
+    fn returning_from_far_away_stands_on_ground_that_is_made() {
+        // specification/PLAYER.md, Death and return: the player returns at
+        // their spawn point, which is where the player stands on the ground,
+        // also when the chunks there were unloaded while the player was far
+        // away.
+        let mut app = app_in_the_made_world();
+        let spawn = app.world().resource::<MadeWorld>().start_feet();
+        let far = Vec3::new(4000.5, 120.0, 4000.5);
+        let mut players = app.world_mut().query::<(&mut Body, &mut Health)>();
+        for (mut body, mut health) in players.iter_mut(app.world_mut()) {
+            *body = Body::at(far, 0.0);
+            health.points = 0.0;
+        }
+        app.update();
+        app.update();
+        let spawn_chunk = chunk_of_feet(spawn);
+        assert!(
+            !app.world()
+                .resource::<MadeWorld>()
+                .made_chunks()
+                .contains(&spawn_chunk),
+            "the spawn chunk is unloaded while the player is far away"
+        );
+        app.world_mut().write_message(ReturnToWorld);
+        app.update();
+        assert!(
+            app.world()
+                .resource::<MadeWorld>()
+                .made_chunks()
+                .contains(&spawn_chunk),
+            "the spawn chunk is made in the frame of the return"
+        );
+        for _ in 0..5 {
+            app.update();
+        }
+        let mut bodies = app.world_mut().query::<&Body>();
+        let feet: Vec<Vec3> = bodies.iter(app.world()).map(|body| body.feet).collect();
+        assert_eq!(feet, vec![spawn], "standing on the surface, not sunk in it");
     }
 
     #[test]

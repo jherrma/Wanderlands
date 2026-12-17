@@ -123,7 +123,9 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
                 Update,
                 (
                     death::die.run_if(playing),
-                    death::return_to_world::<G>.run_if(in_state(InGameOverlay::Death)),
+                    death::return_to_world::<G>
+                        .in_set(death::ReturnsToWorld)
+                        .run_if(in_state(InGameOverlay::Death)),
                 )
                     .run_if(in_state(AppState::InGame)),
             )

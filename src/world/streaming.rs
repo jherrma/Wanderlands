@@ -968,6 +968,9 @@ impl Plugin for ChunkStreamingPlugin {
             .add_systems(
                 Update,
                 follow_players
+                    // A player put back at the spawn point is followed in
+                    // the same frame, before the next tick walks them.
+                    .after(crate::player::death::ReturnsToWorld)
                     .run_if(playing)
                     .run_if(resource_exists::<MadeWorld>),
             )
@@ -1016,7 +1019,9 @@ fn follow_settings(settings: Res<Settings>, mut distances: ResMut<DistanceSettin
 /// made nearest first within the [`MakeBudget`], over as many frames as it
 /// takes (issue #498). While they wait, the land that is made is shown and
 /// the player walks on it; a player cannot reach a chunk that is not made,
-/// since walking leaves a chunk only into one of the eight around it.
+/// since walking leaves a chunk only into one of the eight around it, and the
+/// one move that jumps, the return to the spawn point after death, runs
+/// before this system (`ReturnsToWorld`).
 fn follow_players(
     players: Query<&Body>,
     settings: Res<DistanceSettings>,
