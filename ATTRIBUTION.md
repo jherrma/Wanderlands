@@ -93,6 +93,12 @@ None yet.
 
 Menu and interface art, the logo, HUD and item icons, and fonts (lane ICO).
 
+### Made by us
+
+| Asset | Author | Licence | Notes |
+|---|---|---|---|
+| `assets/ui/icons/heart_full@16.png`, `heart_half@16.png`, `heart_empty@16.png`, `hunger_full@16.png`, `hunger_half@16.png`, `hunger_empty@16.png` | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-17: the 16 by 16 pixel icons of the health bar (a heart) and the hunger bar (a loaf of bread), full, half and empty, drawn in code and written as PNG files by our own script `scripts/make_hud_icons.py` (standard library only). |
+
 ### From others
 
 | Asset | Author | Version | Source | Licence |
