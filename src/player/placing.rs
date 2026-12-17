@@ -14,15 +14,17 @@
 //!
 //! A right click on a usable block uses it instead, in every game mode, and
 //! places nothing, whatever is in hand (`specification/CONTROLS.md`). Of the
-//! usable blocks, only the workbench is written yet: it opens its screen.
+//! usable blocks, the workbench and the furnace are written yet: each opens
+//! its screen, and the place of the used block is kept for the screen
+//! ([`UsedBlock`]).
 
 use bevy::prelude::*;
 
-use crate::app_state::InGameOverlay;
+use crate::app_state::{InGameOverlay, UsedBlock};
 use crate::blocks::breaking;
 use crate::blocks::kinds::plants::Plant;
 use crate::blocks::kinds::wood::{LogAxis, WoodKind};
-use crate::blocks::kinds::workbench;
+use crate::blocks::kinds::{furnace, workbench};
 use crate::blocks::state::{BlockStates, ORIENTATION};
 use crate::creatures::body::{CreatureBody, CreatureBox};
 use crate::inventory::Inventory;
@@ -104,6 +106,7 @@ pub(super) fn place_pointed<G: BlockEditor>(
     inventory: Option<ResMut<Inventory>>,
     mut world: ResMut<G>,
     mut placed: MessageWriter<BlockPlaced>,
+    mut commands: Commands,
 ) {
     if !mouse.just_pressed(MouseButton::Right) {
         return;
@@ -114,10 +117,11 @@ pub(super) fn place_pointed<G: BlockEditor>(
     if let Some(screen) = world
         .block_id(block)
         .as_deref()
-        .and_then(workbench::use_block)
+        .and_then(|id| workbench::use_block(id).or_else(|| furnace::use_block(id)))
     {
         if let Some(mut overlay) = overlay {
             overlay.set(screen);
+            commands.insert_resource(UsedBlock(block));
         }
         return;
     }

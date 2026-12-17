@@ -43,10 +43,20 @@ pub enum InGameOverlay {
     /// workbench's 3 by 3 crafting grid in place of the inventory's own
     /// (`crate::blocks::kinds::workbench`, `crate::hud`).
     Workbench,
+    /// The screen of a used furnace: its input, fuel and output slots and
+    /// its progress indicator over the player's own slots
+    /// (`crate::blocks::kinds::furnace`, `crate::hud`). [`UsedBlock`] holds
+    /// the furnace's place.
+    Furnace,
     /// The side panel of the debug world generation tool, in debug builds
     /// only (`specification/MENUS.md`, Debug world generation).
     WorldGenPanel,
 }
+
+/// The place of the block whose screen is open, such as the furnace whose
+/// slots the furnace screen shows. Set when the player uses the block.
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UsedBlock(pub IVec3);
 
 /// True while the player is in a world and the in-game menu is closed: the
 /// time in which the world moves on and the player's input moves, turns and

@@ -406,8 +406,11 @@ fn toggle_inventory_screen(
     };
     next.set(match overlay.get() {
         InGameOverlay::None => InGameOverlay::Inventory,
-        // E also closes the workbench screen (`specification/CONTROLS.md`).
-        InGameOverlay::Inventory | InGameOverlay::Workbench => InGameOverlay::None,
+        // E also closes the workbench and furnace screens
+        // (`specification/CONTROLS.md`).
+        InGameOverlay::Inventory | InGameOverlay::Workbench | InGameOverlay::Furnace => {
+            InGameOverlay::None
+        }
         // The inventory does not open over the debug world generation
         // panel.
         InGameOverlay::WorldGenPanel => InGameOverlay::WorldGenPanel,
@@ -739,6 +742,24 @@ mod tests {
         app.update();
         tap(&mut app, INVENTORY_KEY);
         assert_eq!(overlay(&app), InGameOverlay::None);
+    }
+
+    #[test]
+    fn e_closes_the_furnace_screen() {
+        // No spec states this: specification/CONTROLS.md names E for the
+        // inventory and workbench screens only, and the furnace screen
+        // follows them.
+        let mut app = app_in_the_world();
+        app.world_mut()
+            .resource_mut::<NextState<InGameOverlay>>()
+            .set(InGameOverlay::Furnace);
+        app.update();
+        tap(&mut app, INVENTORY_KEY);
+        assert_eq!(
+            overlay(&app),
+            InGameOverlay::None,
+            "no spec states this; see above"
+        );
     }
 
     /// Turns the mouse wheel by `lines` lines in one message: a positive

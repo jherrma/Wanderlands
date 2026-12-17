@@ -1835,6 +1835,23 @@ mod tests {
     }
 
     #[test]
+    fn a_right_click_on_a_furnace_opens_the_screen_of_that_furnace() {
+        // specification/BLOCKS.md, Furnace: using it opens its screen; the
+        // player uses a block with the right button. The screen shows the
+        // slots of the furnace used.
+        let furnace = crate::blocks::kinds::furnace::FURNACE_ID;
+        let mut app = app_in_the_yard(GameMode::Survival, yard_with(AHEAD, furnace));
+        look_east(&mut app);
+        right_click(&mut app);
+        let overlay = app.world().resource::<State<InGameOverlay>>();
+        assert_eq!(*overlay.get(), InGameOverlay::Furnace);
+        assert_eq!(
+            app.world().get_resource::<crate::app_state::UsedBlock>(),
+            Some(&crate::app_state::UsedBlock(AHEAD))
+        );
+    }
+
+    #[test]
     fn a_right_click_on_a_workbench_with_escape_leaves_no_screen_open_after_resume() {
         // specification/CONTROLS.md: Escape opens the in-game menu during
         // play and closes whatever screen is open. Issue #583: a right click

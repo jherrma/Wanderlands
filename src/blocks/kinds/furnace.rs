@@ -25,6 +25,8 @@ use std::time::Duration;
 use bevy::input::mouse::MouseButton;
 use bevy::math::IVec3;
 
+use crate::app_state::InGameOverlay;
+
 use crate::blocks::kinds::fence::{FENCE_GATE_ID, FENCE_ID};
 use crate::blocks::kinds::sapling::SAPLING_ID;
 use crate::blocks::kinds::stone::{COBBLESTONE_ID, STONE_ID};
@@ -208,6 +210,13 @@ pub fn smelted(input: &ItemStack) -> Option<ItemStack> {
         .iter()
         .find(|(from, _)| *from == input.id)
         .map(|(_, to)| ItemStack::new(to, 1))
+}
+
+/// Using a placed block with the right mouse button: a furnace opens its
+/// screen (`specification/BLOCKS.md`, Furnace; `specification/RECIPES.md`,
+/// The furnace). `None` for every other block id.
+pub fn use_block(id: &str) -> Option<InGameOverlay> {
+    (id == FURNACE_ID).then_some(InGameOverlay::Furnace)
 }
 
 /// The three slots of the furnace screen.
@@ -730,6 +739,19 @@ mod tests {
         assert_eq!(held, stack(RAW_IRON, 1));
         furnace.click(FurnaceSlot::Input, &mut held, MouseButton::Left);
         assert_eq!(furnace.progress_fraction(), 0.0, "the progress starts over");
+    }
+
+    #[test]
+    fn using_the_furnace_opens_the_furnace_screen() {
+        // specification/BLOCKS.md, Furnace: using it opens its screen.
+        assert_eq!(use_block(FURNACE_ID), Some(InGameOverlay::Furnace));
+    }
+
+    #[test]
+    fn using_another_block_opens_no_furnace_screen() {
+        for id in [WORKBENCH_ID, COBBLESTONE_ID, STONE_ID, "wanderlands:dirt"] {
+            assert_eq!(use_block(id), None, "{id:?} is not a furnace");
+        }
     }
 
     #[test]
