@@ -26,7 +26,7 @@ In creative mode the player cannot lose health or food. Everything else is as in
 - The player can fly. They start flying by pressing space twice quickly, and stop flying by pressing it twice quickly again (`CONTROLS.md`). While flying they rise with space, sink with control, move freely in the air, and land on any block. Entering water does not stop flying (`FLUIDS.md`).
 - The player has an unlimited inventory: they can take any item of the game, in any amount, at any time, by picking it from the item list next to the inventory (`ITEMS.md`). This is the one exception to the limited inventory and the stack limits in `ITEMS.md`.
 - The player cannot be hurt at all: no fall damage, no damage from running out of air under water, so the player cannot drown (`FLUIDS.md`), and no damage from creatures (`TOOLS-AND-WEAPONS.md`).
-- There is no hunger: the hunger bar does not apply (`FOOD-AND-HUNGER.md`).
+- There is no hunger: the hunger bar does not apply and is not shown (`FOOD-AND-HUNGER.md`). The health bar is shown, as in survival (`PLAYER.md`, Health).
 - Breaking a block is instant: every breakable block breaks at once, whatever is in hand (`BLOCKS.md`). Bedrock and water still cannot be broken. A broken block drops its item into the world, by the same rule as in survival (`BLOCKS.md`, `ITEMS.md`).
 - Placing a block does not use up the item.
 - Difficulty applies to creatures: hostile creatures appear as the difficulty allows, as in survival (`DIFFICULTY.md`, `MOBS.md`), but they cannot hurt the player.
