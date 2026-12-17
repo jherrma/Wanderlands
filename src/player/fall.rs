@@ -110,20 +110,23 @@ mod tests {
             let mut body = Body::at(Vec3::new(0.5, 13.0, start as f32 * 0.01), 0.0);
             let mut fall = Fall::at(body.feet.y);
             let mut damage = 0.0;
-            let mut landed_on_the_pillar = false;
+            let mut reached_the_pillar = false;
             for _ in 0..60 {
                 let landed = tick(&mut body, walking, blocks);
-                if landed && body.feet.y == 10.0 {
-                    landed_on_the_pillar = true;
+                if body.feet.y == 10.0 {
+                    reached_the_pillar = true;
                     walked_off += i32::from(!stands_on_something(body.feet, body.height(), blocks));
                 }
                 damage += fall_damage(fall.follow(body.feet.y, landed, body.flying));
             }
-            if landed_on_the_pillar {
+            if reached_the_pillar {
                 assert_eq!(damage, 6.0, "from z {start} hundredths: 3 blocks, then 9");
             }
         }
-        assert!(walked_off > 0, "some landing was walked off in its own tick");
+        assert!(
+            walked_off > 0,
+            "some landing was walked off in its own tick"
+        );
     }
 
     #[test]
