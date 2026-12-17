@@ -22,6 +22,11 @@ use super::view::PreviousFeet;
 #[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReturnToWorld;
 
+/// The return to the world, so that chunk streaming can follow the player to
+/// the spawn point in the same frame.
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ReturnsToWorld;
+
 /// The player whose health ran out dies: the death screen opens.
 pub(super) fn die(
     players: Query<&Health, With<Body>>,
