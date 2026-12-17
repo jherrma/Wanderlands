@@ -9,6 +9,7 @@ pub mod falling;
 pub mod flat_world;
 pub mod shading;
 pub mod sky;
+pub mod sky_bodies;
 pub mod sun;
 pub mod underwater;
 pub mod view_fog;
@@ -17,8 +18,8 @@ use bevy::prelude::*;
 
 use crate::app_state::AppState;
 
-/// Adds the light of the world and the colour of the sky, which follow the
-/// time of day, and the
+/// Adds the light of the world, the colour of the sky and the sun and the
+/// moon, which follow the time of day, and the
 /// look of creatures and of falling blocks. The blocks need the world they
 /// are drawn from, so the world area adds them
 /// (`flat_world::FlatWorldPlugin`).
@@ -27,6 +28,7 @@ pub struct RenderPlugin;
 impl Plugin for RenderPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<flat_world::BlockLooks>()
+            .add_plugins(sky_bodies::SkyBodiesPlugin)
             .add_systems(OnEnter(AppState::InGame), sun::spawn_world_light)
             .add_systems(
                 PostUpdate,

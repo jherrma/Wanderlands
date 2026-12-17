@@ -57,7 +57,7 @@ pub fn edge_fog(sky: Color) -> (EdgeFog, DistanceFog) {
 /// How far from the camera the sky of play is drawn, in blocks: beyond the
 /// farthest the fog can end ([`RINGS_LOOKED_AT`]), so the sky is always
 /// wholly in the fog, and within the distance the camera draws.
-const SKY_RADIUS: f32 = 900.0;
+pub const SKY_RADIUS: f32 = 900.0;
 
 /// The sky of play, a ball around the camera `SkyDome(radius)` blocks wide
 /// that is always wholly in the fog. The colour of the sky would otherwise
