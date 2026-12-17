@@ -51,7 +51,7 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 
 ## Death and return
 
-- When the player dies, they see that they died and can return to the world.
+- When the player dies, they see that they died and can return to the world, as the death screen offers (`MENUS.md`, The death screen).
 - When the player dies, they drop all their items where they died (`ITEMS.md`).
 - The player returns at their spawn point, with full health and a full hunger bar.
 
