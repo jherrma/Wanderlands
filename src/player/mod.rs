@@ -214,19 +214,22 @@ fn note_forward_presses(keys: Res<ButtonInput<KeyCode>>, mut players: Query<&mut
     }
 }
 
+/// What a tick of the body reads and changes on the player.
+type MovingPlayer<'a> = (
+    &'a mut Body,
+    &'a mut PreviousFeet,
+    &'a mut ForwardPresses,
+    Option<&'a hunger::PlayerHunger>,
+    &'a mut fall::Fall,
+    &'a mut crate::combat::damage::Health,
+);
+
 fn move_player<G: Ground>(
     keys: Res<ButtonInput<KeyCode>>,
     shown: Res<G>,
     mode: Res<GameMode>,
     overlay: Option<Res<State<InGameOverlay>>>,
-    mut players: Query<(
-        &mut Body,
-        &mut PreviousFeet,
-        &mut ForwardPresses,
-        Option<&hunger::PlayerHunger>,
-        &mut fall::Fall,
-        &mut crate::combat::damage::Health,
-    )>,
+    mut players: Query<MovingPlayer>,
 ) {
     // While an overlay such as the inventory is open, the body still falls
     // and slows down, but the keys do not move it.
