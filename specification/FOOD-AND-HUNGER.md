@@ -7,7 +7,7 @@ This file states the player's hunger, the food of the MVP, how eating works, and
 - The player has hunger, shown as a hunger bar next to health (`PLAYER.md`). A full bar means the player is well fed; an empty bar means the player is starving.
 - A new player in a new world starts with a full hunger bar. A player who returns after death starts with a full hunger bar, as with full health.
 - Hunger is part of the player and is saved with the world (`WORLD.md`).
-- Hunger applies in survival mode. In creative mode there is no hunger: the hunger bar does not apply (`GAME-MODES.md`).
+- Hunger applies in survival mode. In creative mode there is no hunger: the hunger bar does not apply and is not shown (`GAME-MODES.md`).
 - On peaceful, hunger does not fall: the hunger bar stays full (`DIFFICULTY.md`).
 
 ## How hunger falls
