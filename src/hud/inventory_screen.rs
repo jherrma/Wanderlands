@@ -23,7 +23,9 @@
 //!
 //! While it is open the mouse pointer is free and visible. The mouse moves
 //! items between the slots ([`crate::inventory::pointer`]), and a click of
-//! any button on the output slot takes the output; the stack on the pointer
+//! any button on the crafting output slot takes the output; the furnace's
+//! output slot gives its items to the left and the right button only
+//! ([`crate::blocks::kinds::furnace`]). The stack on the pointer
 //! is drawn where the pointer is. A right click outside the panel
 //! drops that stack into the world, and so does closing the screen
 //! ([`crate::inventory::drops`]).

@@ -92,8 +92,8 @@ pub fn break_time(tool: Option<Tool>, mode: GameMode) -> Duration {
     }
 }
 
-/// The furnace's three slots (`specification/BLOCKS.md`, Furnace). How much
-/// each slot takes is decided by the furnace screen; here they only hold.
+/// The furnace's three slots (`specification/BLOCKS.md`, Furnace). What
+/// each slot takes is decided by [`Furnace::click`]; here they only hold.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FurnaceSlots {
     /// The thing to be heated.
@@ -262,7 +262,9 @@ impl Furnace {
         let Some(result) = result else {
             return;
         };
-        self.progress += 1;
+        // A progress read from a save is not checked, so it may be at the
+        // top of its range (AGENTS.md rule 28).
+        self.progress = self.progress.saturating_add(1);
         if self.progress < SMELT_TICKS {
             return;
         }
@@ -596,6 +598,37 @@ mod tests {
     }
 
     #[test]
+    fn the_next_input_takes_the_whole_time_again() {
+        // game-mechanics/FURNACE.md, Speed: each item takes 200 ticks.
+        let mut furnace = furnace_with(stack(RAW_IRON, 1), stack(COAL_ID, 1), None);
+        run(&mut furnace, SMELT_TICKS);
+        furnace.slots.input = stack(RAW_IRON, 1);
+        run(&mut furnace, SMELT_TICKS - 1);
+        assert_eq!(furnace.slots.output, stack(IRON_INGOT_ID, 1));
+        run(&mut furnace, 1);
+        assert_eq!(furnace.slots.output, stack(IRON_INGOT_ID, 2));
+    }
+
+    #[test]
+    fn progress_is_empty_again_once_the_output_appears() {
+        // specification/RECIPES.md, The furnace: the progress indicator shows
+        // the progress of the item in the input slot, and none is left.
+        let mut furnace = furnace_with(stack(RAW_IRON, 1), stack(COAL_ID, 1), None);
+        run(&mut furnace, SMELT_TICKS);
+        assert_eq!(furnace.progress_fraction(), 0.0);
+    }
+
+    #[test]
+    fn a_progress_at_the_top_of_its_range_finishes_the_input() {
+        // AGENTS.md rule 28: a damaged save must not crash the game. No spec
+        // states what such a furnace does; it finishes the input.
+        let mut furnace = furnace_with(stack(RAW_IRON, 1), stack(COAL_ID, 1), None);
+        furnace.progress = u32::MAX;
+        run(&mut furnace, 1);
+        assert_eq!(furnace.slots.output, stack(IRON_INGOT_ID, 1));
+    }
+
+    #[test]
     fn progress_is_empty_before_work_and_grows_to_full() {
         // specification/RECIPES.md, The furnace: the progress indicator.
         let mut furnace = furnace_with(stack(RAW_IRON, 1), stack(COAL_ID, 1), None);
@@ -750,7 +783,12 @@ mod tests {
     #[test]
     fn using_another_block_opens_no_furnace_screen() {
         for id in [WORKBENCH_ID, COBBLESTONE_ID, STONE_ID, "wanderlands:dirt"] {
-            assert_eq!(use_block(id), None, "{id:?} is not a furnace");
+            // No spec states this: only the furnace names a furnace screen.
+            assert_eq!(
+                use_block(id),
+                None,
+                "no spec states this: {id:?} is not a furnace"
+            );
         }
     }
 

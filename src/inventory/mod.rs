@@ -406,8 +406,8 @@ fn toggle_inventory_screen(
     };
     next.set(match overlay.get() {
         InGameOverlay::None => InGameOverlay::Inventory,
-        // E also closes the workbench and furnace screens
-        // (`specification/CONTROLS.md`).
+        // E also closes the workbench screen (`specification/CONTROLS.md`)
+        // and the furnace screen, which no spec names yet.
         InGameOverlay::Inventory | InGameOverlay::Workbench | InGameOverlay::Furnace => {
             InGameOverlay::None
         }

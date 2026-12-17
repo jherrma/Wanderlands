@@ -144,6 +144,7 @@ mod tests {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin))
             .insert_resource(TimeUpdateStrategy::ManualDuration(crate::tick::TICK))
+            .insert_resource(Time::<Fixed>::from_hz(crate::tick::TICKS_PER_SECOND))
             .init_state::<AppState>()
             .init_resource::<Field>()
             .init_resource::<ChunkStore>()
@@ -195,7 +196,9 @@ mod tests {
         let place = IVec3::new(CHUNK_WIDTH + 3, 64, -CHUNK_WIDTH + 3);
         let mut app = app_with_player_at(Vec3::new(8.0, 64.0, 8.0));
         furnace_at(&mut app, place, iron_with_coal());
-        run_ticks(&mut app, SMELT_TICKS);
+        run_ticks(&mut app, SMELT_TICKS - 1);
+        assert_eq!(output_at(&app, place), None, "not done before 200 ticks");
+        run_ticks(&mut app, 1);
         assert_eq!(
             output_at(&app, place),
             Some(ItemStack::new(IRON_INGOT_ID, 1))
@@ -257,6 +260,9 @@ mod tests {
         app.update();
         assert!(app.world().resource::<Field>().dropped.is_empty());
         let store = app.world().resource::<ChunkStore>();
-        assert!(store.furnace(place).is_some());
+        assert!(
+            store.furnace(place).is_some(),
+            "no spec states this: only a broken furnace drops what it holds"
+        );
     }
 }
