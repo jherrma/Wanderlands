@@ -1,6 +1,7 @@
 //! The menus.
 
 pub mod buttons;
+pub mod death_screen;
 pub mod main_menu;
 pub mod new_world;
 pub mod pause_menu;
@@ -22,6 +23,7 @@ impl Plugin for MenuPlugin {
             world_list::WorldListPlugin,
             pause_menu::PauseMenuPlugin,
             settings_page::SettingsPagePlugin,
+            death_screen::DeathScreenPlugin,
         ));
     }
 }

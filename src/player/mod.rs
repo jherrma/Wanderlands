@@ -3,6 +3,7 @@
 
 pub mod breaking;
 pub mod cursor;
+pub mod death;
 pub mod fall;
 pub mod ground;
 pub mod health;
@@ -114,6 +115,19 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
                 // The world, the player's body included, is paused while the
                 // in-game menu is open.
                 move_player::<G>.run_if(playing),
+            )
+            // The player dies when their health runs out, and returns to the
+            // world from the death screen (`specification/PLAYER.md`).
+            .add_message::<death::ReturnToWorld>()
+            .add_systems(
+                Update,
+                (
+                    death::die.run_if(playing),
+                    death::return_to_world::<G>
+                        .in_set(death::ReturnsToWorld)
+                        .run_if(in_state(InGameOverlay::Death)),
+                )
+                    .run_if(in_state(AppState::InGame)),
             )
             .add_systems(
                 Update,
