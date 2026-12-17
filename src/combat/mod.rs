@@ -1,6 +1,8 @@
 //! Combat: how much a hit hurts, by the item in hand
 //! (`game-mechanics/TOOLS-AND-WEAPONS.md`, Hitting creatures).
 
+pub mod damage;
+
 use crate::items::tools::{Material, Tool, ToolClass};
 
 /// The damage of a hit by the bare hand, in health points.

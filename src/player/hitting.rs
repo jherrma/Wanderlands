@@ -6,8 +6,8 @@
 
 use bevy::prelude::*;
 
+use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::combat::hit_damage;
-use crate::creatures::health::Health;
 use crate::inventory::Inventory;
 use crate::player::pointing::{Pointed, PointedAt};
 
@@ -28,6 +28,12 @@ pub(super) fn hit_pointed(
         let held = inventory
             .as_deref()
             .and_then(|inventory| inventory.item_in_hand());
-        health.hurt(hit_damage(held.map(|stack| stack.id.as_str())));
+        health.take(
+            Target::Creature,
+            Damage {
+                source: Source::Hit,
+                amount: hit_damage(held.map(|stack| stack.id.as_str())),
+            },
+        );
     }
 }

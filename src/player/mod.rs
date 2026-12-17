@@ -193,7 +193,7 @@ fn spawn_player<G: Ground>(mut commands: Commands, shown: Res<G>, enter_at: Opti
         // (`game-mechanics/WORLD.md`, Distance fog).
         crate::render::view_fog::edge_fog(DAY_SKY),
         body,
-        health::PlayerHealth::default(),
+        health::full_health(),
         hunger::PlayerHunger::default(),
         ForwardPresses::default(),
         PreviousFeet(body.feet),
@@ -367,9 +367,9 @@ mod tests {
         let mut app = app_in_the_world();
         let mut players = app
             .world_mut()
-            .query_filtered::<&health::PlayerHealth, With<Body>>();
+            .query_filtered::<&crate::combat::damage::Health, With<Body>>();
         let found: Vec<_> = players.iter(app.world()).copied().collect();
-        assert_eq!(found, vec![health::PlayerHealth { points: 20 }]);
+        assert_eq!(found, vec![crate::combat::damage::Health { points: 20.0 }]);
     }
 
     #[test]
@@ -1142,7 +1142,7 @@ mod tests {
 
     fn health(app: &App, creature: Entity) -> Option<f32> {
         app.world()
-            .get::<crate::creatures::health::Health>(creature)
+            .get::<crate::combat::damage::Health>(creature)
             .map(|health| health.points)
     }
 
@@ -1180,7 +1180,20 @@ mod tests {
     fn set_health(app: &mut App, creature: Entity, points: f32) {
         app.world_mut()
             .entity_mut(creature)
-            .insert(crate::creatures::health::Health { points });
+            .insert(crate::combat::damage::Health { points });
+    }
+
+    #[test]
+    fn in_creative_a_click_on_the_pointed_creature_still_hurts_it() {
+        // specification/TOOLS-AND-WEAPONS.md, Creative mode: creatures
+        // follow the damage rule in both modes; the bare hand deals 1 HP.
+        let mut app = app_in_the_world();
+        app.insert_resource(GameMode::Creative);
+        let creature = creature_ahead(&mut app, 2.0);
+        set_health(&mut app, creature, 20.0);
+        app.update();
+        click(&mut app);
+        assert_eq!(health(&app, creature), Some(19.0));
     }
 
     #[test]

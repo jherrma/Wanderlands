@@ -3,14 +3,14 @@
 //! when it lands, and then a little more every few ticks while the player
 //! stays inside it. The block and the player overlap; the player is not
 //! pushed out. The numbers are those of `game-mechanics/FALLING-BLOCKS.md`,
-//! Landing damage. In creative mode the player cannot be hurt
-//! (`PlayerHealth::hurt`).
+//! Landing damage. The player is hurt by the damage rule
+//! ([`crate::combat::damage`]), so in creative mode not at all.
 
 use bevy::prelude::*;
 
 use super::{Ending, FallEnded, FallingWorld};
+use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::modes::GameMode;
-use crate::player::health::PlayerHealth;
 use crate::player::movement::{Body, WIDTH};
 
 /// The landing hit for each place fallen, in health points: 1 heart
@@ -83,6 +83,14 @@ impl Buried {
     }
 }
 
+/// A landed block's damage of `points` health points.
+fn landed_block(points: u32) -> Damage {
+    Damage {
+        source: Source::LandedBlock,
+        amount: points as f32,
+    }
+}
+
 /// Hurts the player for every block that landed on them in this tick, and
 /// for staying inside landed blocks.
 pub(super) fn hurt_player<W: FallingWorld + Resource>(
@@ -90,7 +98,7 @@ pub(super) fn hurt_player<W: FallingWorld + Resource>(
     world: Res<W>,
     mode: Option<Res<GameMode>>,
     mut ended: MessageReader<FallEnded>,
-    mut players: Query<(Entity, &Body, &mut PlayerHealth, Option<&mut Buried>)>,
+    mut players: Query<(Entity, &Body, &mut Health, Option<&mut Buried>)>,
 ) {
     let mode = mode.as_deref().copied().unwrap_or_default();
     let landings: Vec<(IVec3, u32)> = ended
@@ -103,7 +111,7 @@ pub(super) fn hurt_player<W: FallingWorld + Resource>(
     for (player, body, mut health, mut buried) in &mut players {
         if let Some(buried) = buried.as_deref_mut() {
             let damage = buried.tick(body, |place| world.block_id(place).is_some());
-            health.hurt(damage, mode);
+            health.take(Target::Player(mode), landed_block(damage));
         }
         let hits: Vec<(IVec3, u32)> = landings
             .iter()
@@ -119,7 +127,7 @@ pub(super) fn hurt_player<W: FallingWorld + Resource>(
             None => &mut added,
         };
         for (place, fallen) in hits {
-            health.hurt(landing_damage(fallen), mode);
+            health.take(Target::Player(mode), landed_block(landing_damage(fallen)));
             buried.add(place);
         }
         if added != Buried::default() {
@@ -222,7 +230,7 @@ mod tests {
             .add_plugins(FallingPlugin::<TestWorld>::default());
         app.world_mut().spawn((
             Body::at(Vec3::new(0.5, 4.0, 0.5), 0.0),
-            PlayerHealth::default(),
+            crate::player::health::full_health(),
         ));
         app.update();
         app.world_mut()
@@ -232,11 +240,11 @@ mod tests {
         app
     }
 
-    fn health(app: &mut App) -> u32 {
-        let mut players = app.world_mut().query::<&PlayerHealth>();
+    fn health(app: &mut App) -> f32 {
+        let mut players = app.world_mut().query::<&Health>();
         players
             .single(app.world())
-            .map_or(0, |health| health.points)
+            .map_or(0.0, |health| health.points)
     }
 
     /// Places sand at `place` and runs until it has landed.
@@ -266,7 +274,7 @@ mod tests {
         // from level 10 to level 4.
         let mut app = app_with_player(GameMode::Survival);
         drop_sand(&mut app, IVec3::new(0, 10, 0), IVec3::new(0, 4, 0));
-        assert_eq!(health(&mut app), MAX_HEALTH - 12);
+        assert_eq!(health(&mut app), MAX_HEALTH - 12.0);
     }
 
     #[test]
@@ -277,7 +285,7 @@ mod tests {
         for _ in 0..20 {
             app.update();
         }
-        assert_eq!(health(&mut app), landed - 2, "1 HP every 10 ticks");
+        assert_eq!(health(&mut app), landed - 2.0, "1 HP every 10 ticks");
         let mut bodies = app.world_mut().query::<&mut Body>();
         for mut body in bodies.iter_mut(app.world_mut()) {
             body.feet.y = 5.0;

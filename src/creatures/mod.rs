@@ -11,8 +11,9 @@ pub mod kinds;
 use bevy::prelude::*;
 
 use crate::app_state::playing;
+use crate::combat::damage::Health;
 use body::CreatureBody;
-use health::{Health, remove_dead};
+use health::remove_dead;
 use kinds::CreatureKind;
 
 /// A creature, of the kind with this full id.
@@ -79,6 +80,11 @@ mod tests {
         app.update();
     }
 
+    fn spawn_creature_with_no_health(app: &mut App) {
+        let (kind, body, _) = creature(&kinds::PLACEHOLDER_CUBE, Vec3::ZERO);
+        app.world_mut().spawn((kind, body, Health { points: 0.0 }));
+    }
+
     fn creatures(app: &mut App) -> usize {
         let mut creatures = app.world_mut().query::<&Health>();
         creatures.iter(app.world()).count()
@@ -89,7 +95,7 @@ mod tests {
         // The operator's decision for this step of issue #32: the world is
         // exactly as it was while the menu is open.
         let mut app = app_with_the_menu_open();
-        app.world_mut().spawn(Health { points: 0.0 });
+        spawn_creature_with_no_health(&mut app);
         app.update();
         app.update();
         assert_eq!(creatures(&mut app), 1, "nothing is removed behind the menu");
@@ -98,7 +104,7 @@ mod tests {
     #[test]
     fn a_creature_with_no_health_is_removed_after_the_in_game_menu_closes() {
         let mut app = app_with_the_menu_open();
-        app.world_mut().spawn(Health { points: 0.0 });
+        spawn_creature_with_no_health(&mut app);
         app.update();
         set_pause(&mut app, PauseState::Playing);
         app.update();
