@@ -25,7 +25,7 @@ This file states the player's hunger, the food of the MVP, how eating works, how
 - Hunger falls slowly over time while game time passes, also while the player stands still. It does not fall while the game is paused.
 - It falls faster while the player works hard: running, jumping, swimming, breaking blocks and hitting creatures (`TOOLS-AND-WEAPONS.md`). Standing still or walking costs the least.
 - Time and work both add exhaustion. Exhaustion uses up saturation first, and the hunger bar only once saturation is empty (see Saturation above).
-- Healing uses up hunger: while the player's health comes back, the hunger bar falls by an amount for each step of health regained (see Hunger and health below). How much is data in `game-mechanics/PLAYER.md`.
+- Healing uses up food: each step of health regained adds exhaustion, which uses up saturation first and then the hunger bar (see Hunger and health below). How much is data in `game-mechanics/PLAYER.md`.
 - Hunger never falls below empty.
 - How fast hunger falls, and how much each activity adds, are data in `game-mechanics/FOOD.md` (Food: exhaustion and falling hunger). A harder difficulty never makes hunger fall more slowly than an easier one (`DIFFICULTY.md`).
 

@@ -35,7 +35,7 @@ Values carry a status word. The full legend, and the separate legend of the reci
 | [OBSIDIAN.md](OBSIDIAN.md) | How does obsidian form, how hard is it, and what mines it? |
 | [PLAYER.md](PLAYER.md) | How much health does the player have, how fast does the player move, and how far can the player reach? |
 | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | How much do hits hurt, how is a hit's damage worked out, how fast does an item recover after a hit, and how long do tools last? |
-| [FOOD.md](FOOD.md) | How much does each food fill the hunger bar, and how does poisoning work? |
+| [FOOD.md](FOOD.md) | How much does each food fill the hunger bar, how do saturation and exhaustion work, how long does eating take, and how does poisoning work? |
 | [CREATURES.md](CREATURES.md) | How much health do creatures have, where do they appear and vanish, and how large are they? |
 | [CROPS.md](CROPS.md) | How do crops grow, and what do they give, with the reference game's crop numbers for comparison? |
 | [FISHING.md](FISHING.md) | When does a fish bite, and how long is there to catch it? |
@@ -108,7 +108,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Dawn, noon, dusk, night | [MISC.md](MISC.md), [LIGHT.md](LIGHT.md) | Clock times of the main menu's example world; sunrise, noon, sunset and midnight in ticks. |
 | Day length | [LIGHT.md](LIGHT.md) | A full day lasts 24,000 ticks (1,200 seconds). |
 | Despawning, fading | [CREATURES.md](CREATURES.md), [MISC.md](MISC.md) | When hostile creatures vanish or fade; when items and arrows on the ground disappear. |
-| Difficulty values | [PLAYER.md](PLAYER.md), [CREATURES.md](CREATURES.md), [FIRE.md](FIRE.md) | Starving by difficulty; no hostile creatures on peaceful; fire is the same on every level (the reference game's difficulty effect is open). |
+| Difficulty values | [PLAYER.md](PLAYER.md), [CREATURES.md](CREATURES.md), [FIRE.md](FIRE.md) | Starving by difficulty; peaceful heals 2 points per second, easy, medium and hard heal alike; no hostile creatures on peaceful; fire is the same on every level (the reference game's difficulty effect is open). |
 | Distance fog (heading) | [WORLD.md](WORLD.md) | In play the land fades into the sky colour before the edge of the shown world; where the fog begins and where it is whole. |
 | Drowning | [PLAYER.md](PLAYER.md) | Damage once air runs out. |
 | Egg, boiled egg | [FURNACE.md](FURNACE.md), [FOOD.md](FOOD.md), [CREATURES.md](CREATURES.md) | Boiling an egg; hunger points (4); laying rate (open). |
@@ -130,7 +130,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Flowers (title) | [FLOWERS.md](FLOWERS.md) | Flower kinds, biomes, ground and bonemeal. |
 | Flowers not in the MVP (heading) | [FLOWERS.md](FLOWERS.md) | The reference game's other flowers, listed only as open questions. |
 | Flying speed | [PLAYER.md](PLAYER.md) | Flying, running while flying, rising and sinking in creative mode. |
-| Food (heading) | [FOOD.md](FOOD.md) | Hunger bar size, running limit, eating time, hunger points per food, poisoning. |
+| Food (heading) | [FOOD.md](FOOD.md) | Hunger bar size, running limit, eating time; healing cost is in [PLAYER.md](PLAYER.md). |
 | Food: saturation (heading) | [FOOD.md](FOOD.md) | Saturation size, how it is used up and filled, its start value and its display. |
 | Food: exhaustion and falling hunger (heading) | [FOOD.md](FOOD.md) | Exhaustion per saturation and hunger point, the steady rate over time, exhaustion per activity. |
 | Food: values (heading) | [FOOD.md](FOOD.md) | Hunger points per food, and poisoning. |

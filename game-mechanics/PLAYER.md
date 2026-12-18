@@ -16,7 +16,6 @@ Player health and healing, movement, falls, air and drowning, and reach. Part of
   - Medium: starving stops at 1 health. Status: template.
   - Hard: starving never stops, and can kill. Status: template.
 
-Open numbers, not yet decided:
 ## Player: movement
 
 - Walking: 4.317 blocks per second. Status: template.
