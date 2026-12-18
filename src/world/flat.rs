@@ -1,6 +1,7 @@
-//! A flat, predefined test world made of one block kind. It is no longer
-//! played: a new world is made by world generation (`streaming.rs`,
-//! `played.rs`); the tests of the player, falling and fluids still stand in it.
+//! A flat, predefined test world made of one block kind, built for the tests
+//! only. It is no longer played: a new world is made by world generation
+//! (`streaming.rs`, `played.rs`); the tests of the player, falling and fluids
+//! still stand in it until they move to the played world.
 //!
 //! One block is a cube of 1 m (`specification/WORLD.md`, Scale); block
 //! positions are integer levels, with level 0 at the bottom of the world
