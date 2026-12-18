@@ -10,7 +10,8 @@ use crate::combat::damage::Health;
 /// Player: health and healing).
 pub const MAX_HEALTH: f32 = 20.0;
 
-/// Full health: a player enters the world with it.
+/// Full health: a new player enters the world with it, as does a player
+/// returning from the death screen.
 pub fn full_health() -> Health {
     Health { points: MAX_HEALTH }
 }

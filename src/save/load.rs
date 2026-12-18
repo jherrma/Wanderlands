@@ -1256,9 +1256,23 @@ mod tests {
         assert_eq!(the_vitals(&mut app), vec![(health, hunger)]);
     }
 
+    /// A new player's health and hunger (specification/FOOD-AND-HUNGER.md:
+    /// full health, a full hunger bar, empty saturation).
+    fn a_new_players_vitals() -> (Health, PlayerHunger) {
+        (
+            Health {
+                points: crate::player::health::MAX_HEALTH,
+            },
+            PlayerHunger {
+                points: crate::player::hunger::MAX_HUNGER,
+                saturation: 0,
+                ..PlayerHunger::default()
+            },
+        )
+    }
+
     // A save made before health and hunger were saved opens with a new
-    // player's (specification/FOOD-AND-HUNGER.md: full health, a full hunger
-    // bar, empty saturation), without failing.
+    // player's, without failing.
     #[test]
     fn a_save_without_health_and_hunger_opens_with_a_new_players() {
         let (folder, _scratch) = scratch();
@@ -1268,19 +1282,38 @@ mod tests {
         opening(&folder, Some(id)).enter(app.world_mut());
         app.update();
         app.update();
+        assert_eq!(the_vitals(&mut app), vec![a_new_players_vitals()]);
+    }
+
+    // The saved health and hunger belong to the saved world only: after
+    // leaving a reopened hurt and hungry world, a newly made world starts
+    // with a new player's (specification/FOOD-AND-HUNGER.md).
+    #[test]
+    fn a_new_world_after_a_saved_one_starts_with_a_new_players_health_and_hunger() {
+        let (folder, _scratch) = scratch();
+        let mut app = app_with_player(&folder);
+        app.insert_resource(MadeWorld::new(WorldSeed::chosen(SEED)));
+        set_state(&mut app, AppState::InGame);
+        let hurt = Health { points: 4.0 };
+        {
+            let mut players = app.world_mut().query::<(&mut Health, &mut PlayerHunger)>();
+            for (mut health, mut hunger) in players.iter_mut(app.world_mut()) {
+                *health = hurt;
+                hunger.points = 5;
+            }
+        }
+        save(&mut app);
+        leave_and_reopen(&mut app, &folder);
         assert_eq!(
-            the_vitals(&mut app),
-            vec![(
-                Health {
-                    points: crate::player::health::MAX_HEALTH
-                },
-                PlayerHunger {
-                    points: crate::player::hunger::MAX_HUNGER,
-                    saturation: 0,
-                    ..PlayerHunger::default()
-                }
-            )]
+            the_vitals(&mut app).first().map(|(health, _)| *health),
+            Some(hurt),
+            "the saved world reopens hurt"
         );
+
+        set_state(&mut app, AppState::MainMenu);
+        app.insert_resource(MadeWorld::new(WorldSeed::chosen(SEED + 1)));
+        set_state(&mut app, AppState::InGame);
+        assert_eq!(the_vitals(&mut app), vec![a_new_players_vitals()]);
     }
 
     // specification/WORLD.md, Saves: when the player opens a save, the chunk

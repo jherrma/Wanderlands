@@ -10,9 +10,9 @@
 //! or empty; `game-mechanics/PLAYER.md`, Player: health and healing).
 //! A fed player heals over time, and each point healed costs exhaustion
 //! (`specification/FOOD-AND-HUNGER.md`, Hunger and health;
-//! `specification/DIFFICULTY.md`, Health regeneration). Eating and saving
-//! hunger are not here yet (issue #52); the bar on screen is
-//! [`crate::hud::vitals`].
+//! `specification/DIFFICULTY.md`, Health regeneration). Eating is not here
+//! yet (issue #53). Hunger is saved with the world, with the player
+//! ([`crate::save::metadata`]); the bar on screen is [`crate::hud::vitals`].
 //!
 //! Exhaustion is kept in whole units so that a tick sums no inexact floats:
 //! one unit is 1/3000 of exhaustion, so every number of the game spec below is
@@ -81,8 +81,9 @@ const FAST_HEALING_TICKS: u32 = TICKS_PER_SECOND as u32 / 2;
 const HEALING_UNITS: u32 = 6 * UNITS_PER_EXHAUSTION;
 
 /// The player's hunger bar and saturation, in points, and the exhaustion that
-/// is on its way to using them up. A player enters the world with a full bar
-/// and no saturation.
+/// is on its way to using them up. A new player enters the world with a full
+/// bar and no saturation; a saved world puts the player back with the hunger
+/// it saved.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PlayerHunger {
     pub points: u32,
