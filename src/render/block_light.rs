@@ -167,6 +167,9 @@ fn fragment_grass(at: VertexOutput, @builtin(front_facing) is_front: bool) -> Fr
 /// The entry of the lighting step for the tops of grass blocks in play.
 const GRASS_TOP_ENTRY: &str = "fragment_grass";
 
+/// The entry of the lighting step for every other block face.
+const BLOCK_ENTRY: &str = "fragment";
+
 /// Whether a block material shows the tops of grass blocks in play, which
 /// vary by their place where they are drawn (issue #724): it picks the
 /// pipeline of the material.
@@ -183,13 +186,17 @@ pub fn light_grass_tops(
     descriptor: &mut RenderPipelineDescriptor,
     tops: GrassTops,
 ) -> Result<(), SpecializedMeshPipelineError> {
-    // The depth and shadow passes run their own fragment step, if any,
-    // which has no entry for grass tops.
-    if tops.varied
-        && let Some(fragment) = descriptor.fragment.as_mut()
+    // The lighting step has two entries, so each pipeline names its own.
+    // The depth and shadow passes run their own fragment step, if any.
+    if let Some(fragment) = descriptor.fragment.as_mut()
         && fragment.shader == BLOCK_LIGHT
     {
-        fragment.entry_point = Some(GRASS_TOP_ENTRY.into());
+        let entry = if tops.varied {
+            GRASS_TOP_ENTRY
+        } else {
+            BLOCK_ENTRY
+        };
+        fragment.entry_point = Some(entry.into());
     }
     Ok(())
 }
