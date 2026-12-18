@@ -177,13 +177,17 @@ pub struct GrassTops {
 }
 
 /// Points the lighting step of `descriptor` at the entry for grass tops
-/// where `tops` says the material shows them.
+/// where `tops` says the material shows them; a pipeline of another
+/// fragment step stays as it is.
 pub fn light_grass_tops(
     descriptor: &mut RenderPipelineDescriptor,
     tops: GrassTops,
 ) -> Result<(), SpecializedMeshPipelineError> {
+    // The depth and shadow passes run their own fragment step, if any,
+    // which has no entry for grass tops.
     if tops.varied
         && let Some(fragment) = descriptor.fragment.as_mut()
+        && fragment.shader == BLOCK_LIGHT
     {
         fragment.entry_point = Some(GRASS_TOP_ENTRY.into());
     }
