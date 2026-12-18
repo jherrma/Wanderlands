@@ -12,7 +12,9 @@ use crate::blocks::kinds::crops::WHEAT_ID;
 use crate::blocks::kinds::fence::{FENCE_GATE_ID, FENCE_ID};
 use crate::blocks::kinds::furnace::FURNACE_ID;
 use crate::blocks::kinds::plants::WHEAT_SEEDS_ID;
-use crate::blocks::state::BlockStates;
+use crate::blocks::kinds::sapling::SAPLING_ID;
+use crate::blocks::state::{BlockStates, TREE_TYPE};
+use crate::blocks::tree_type::TreeType;
 use crate::crafting::recipes::{
     BED_ID, BONE_ID, BONEMEAL_ID, CHARCOAL_ID, COAL_ID, COPPER_INGOT_ID, DIAMOND_ID,
     FISHING_ROD_ID, GLASS_PANE_ID, GOLD_INGOT_ID, IRON_INGOT_ID, STICK_ID, STONE_STAIRS_ID,
@@ -61,7 +63,20 @@ const OWN_PICTURES: &[&str] = &[
 /// The logical name of the texture an item of the kind `id` in the states
 /// `states` shows in a slot, if it has one.
 pub fn icon_texture(id: &str, states: &BlockStates) -> Option<String> {
-    item_texture(id).or_else(|| item_face_texture(id, states, Face::Side))
+    item_texture(id)
+        .or_else(|| sapling_texture(id, states))
+        .or_else(|| item_face_texture(id, states, Face::Side))
+}
+
+/// The picture of a sapling item: one of its own for each tree type, named
+/// `namespace:item/<tree>_sapling` (issue #717). `None` for any other item
+/// and for a sapling without a known tree type.
+fn sapling_texture(id: &str, states: &BlockStates) -> Option<String> {
+    if id != SAPLING_ID {
+        return None;
+    }
+    let tree = states.get(TREE_TYPE).and_then(TreeType::from_state_value)?;
+    Some(format!("wanderlands:item/{}_sapling", tree.state_value()))
 }
 
 /// The texture of an item that shows a picture of its own, if it does.
@@ -272,6 +287,22 @@ mod tests {
             icon_texture(SNOW_ID, &BlockStates::new()),
             icon_texture(SNOW_BLOCK_ID, &BlockStates::new())
         );
+    }
+
+    #[test]
+    fn the_sapling_of_every_tree_type_has_a_picture_of_its_own() {
+        // Issue #717; specification/ITEMS.md, What an item is: items of one
+        // kind with different states look different.
+        let mut seen = BTreeSet::new();
+        for tree in TreeType::ALL {
+            let states = tree_states(tree.state_value());
+            let texture = icon_texture(SAPLING_ID, &states);
+            let shown = texture
+                .as_deref()
+                .is_some_and(|name| BuiltIn::find(name).is_some());
+            assert!(shown, "the {tree:?} sapling has no picture: {texture:?}");
+            assert!(seen.insert(texture), "{tree:?} shares its picture");
+        }
     }
 
     #[test]

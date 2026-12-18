@@ -344,6 +344,22 @@ pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/textures/items/fishing_rod.png"),
     ),
     (
+        "wanderlands:item/oak_sapling",
+        include_bytes!("../../assets/textures/items/oak_sapling.png"),
+    ),
+    (
+        "wanderlands:item/birch_sapling",
+        include_bytes!("../../assets/textures/items/birch_sapling.png"),
+    ),
+    (
+        "wanderlands:item/beech_sapling",
+        include_bytes!("../../assets/textures/items/beech_sapling.png"),
+    ),
+    (
+        "wanderlands:item/pine_sapling",
+        include_bytes!("../../assets/textures/items/pine_sapling.png"),
+    ),
+    (
         "wanderlands:block/sand",
         include_bytes!("../../assets/textures/blocks/sand.png"),
     ),
