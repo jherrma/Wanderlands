@@ -31,11 +31,30 @@ pub const SETTINGS_FILE: &str = "settings.json";
 /// every other setting starts at its default.
 pub const SETTINGS_VERSION: u32 = 1;
 
+/// The side of the smallest and of the largest square of chunks the player
+/// can choose as the view distance (`game-mechanics/WORLD.md`, Simulation
+/// distance).
+const SMALLEST_SIDE: u32 = 3;
+const LARGEST_SIDE: u32 = 25;
+
+/// How many view distances the player can choose: one for each odd side
+/// from the smallest to the largest.
+pub const DISTANCE_COUNT: usize = ((LARGEST_SIDE - SMALLEST_SIDE) / 2 + 1) as usize;
+
 /// The view distances the player can choose, in chunks, which are the
 /// simulation distances too (`game-mechanics/WORLD.md`, Simulation
 /// distance): the odd squares of 3 by 3 to 25 by 25 chunks around the
-/// player.
-pub const DISTANCE_CHOICES: [u32; 12] = [9, 25, 49, 81, 121, 169, 225, 289, 361, 441, 529, 625];
+/// player, smallest first.
+pub const DISTANCE_CHOICES: [u32; DISTANCE_COUNT] = {
+    let mut choices = [0; DISTANCE_COUNT];
+    let mut i = 0;
+    while i < DISTANCE_COUNT {
+        let side = SMALLEST_SIDE + 2 * i as u32;
+        choices[i] = side * side;
+        i += 1;
+    }
+    choices
+};
 
 /// The distance a new player starts with, for both distances
 /// (`game-mechanics/WORLD.md`, Simulation distance).
@@ -44,11 +63,17 @@ pub const STARTING_DISTANCE: u32 = 25;
 /// The choice of [`DISTANCE_CHOICES`] nearest to `chunks`, the smaller one
 /// when two are equally near. A settings file changed by hand, or written
 /// by a game with other choices, so still gives a distance the game has.
-pub fn nearest_distance(chunks: u32) -> u32 {
-    DISTANCE_CHOICES
-        .into_iter()
-        .min_by_key(|choice| choice.abs_diff(chunks))
-        .unwrap_or(STARTING_DISTANCE)
+pub const fn nearest_distance(chunks: u32) -> u32 {
+    let mut nearest = DISTANCE_CHOICES[0];
+    let mut i = 1;
+    while i < DISTANCE_COUNT {
+        let choice = DISTANCE_CHOICES[i];
+        if choice.abs_diff(chunks) < nearest.abs_diff(chunks) {
+            nearest = choice;
+        }
+        i += 1;
+    }
+    nearest
 }
 
 /// The step of the volume setting, in percent (`game-mechanics/SOUND.md`,

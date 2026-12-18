@@ -156,8 +156,8 @@ mod tests {
             .init_resource::<Field>()
             .init_resource::<ChunkStore>()
             .insert_resource(DistanceSettings {
-                simulation: ChunkDistance::Chunks9,
-                view: ChunkDistance::Chunks9,
+                simulation: ChunkDistance::of_chunks(9),
+                view: ChunkDistance::of_chunks(9),
             })
             .add_plugins(FurnaceWorkPlugin::<Field>::default());
         app.world_mut().spawn(Body::at(player, 0.0));
