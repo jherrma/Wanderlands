@@ -190,7 +190,7 @@ pub(super) fn apply_anti_aliasing(
     cameras: Query<CameraSmoothing, With<Camera3d>>,
     mut commands: Commands,
 ) {
-    let quality = settings.map_or(Quality::Off, |settings| settings.anti_aliasing);
+    let quality = settings.map_or(Quality::Off, |settings| settings.anti_aliasing.drawn());
     let wanted = edge_smoothing(quality);
     for (camera, msaa, fxaa, smaa) in &cameras {
         let mut camera = commands.entity(camera);
@@ -221,6 +221,7 @@ pub(super) fn apply_anti_aliasing(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings::QualitySetting;
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -370,7 +371,9 @@ mod tests {
             .into_iter()
             .chain(Quality::ALL.into_iter().rev())
         {
-            set(&mut app, |settings| settings.anti_aliasing = quality);
+            set(&mut app, |settings| {
+                settings.anti_aliasing = QualitySetting::at(quality, Quality::Low)
+            });
             let wanted = edge_smoothing(quality);
             assert_eq!(camera::<Msaa>(&mut app), Some(wanted.msaa), "{quality:?}");
             assert_eq!(
@@ -402,7 +405,9 @@ mod tests {
             .into_iter()
             .chain(Quality::ALL.into_iter().rev())
         {
-            set(&mut app, |settings| settings.shadows = quality);
+            set(&mut app, |settings| {
+                settings.shadows = QualitySetting::at(quality, Quality::Low)
+            });
             let drawn = app.world().resource::<Settings>().drawn_shadows();
             let look = look_or_lowest(drawn);
             assert_eq!(
@@ -428,11 +433,36 @@ mod tests {
     fn turning_shadows_up_on_the_desktop_draws_them() {
         let mut app = app_with(Settings::default());
         assert!(!light(&mut app).0, "off for a new player");
-        set(&mut app, |settings| settings.shadows = Quality::Low);
+        set(&mut app, |settings| {
+            settings.shadows = QualitySetting::at(Quality::Low, Quality::Low)
+        });
         assert_eq!(light(&mut app), (true, 1));
-        set(&mut app, |settings| settings.shadows = Quality::High);
+        set(&mut app, |settings| {
+            settings.shadows = QualitySetting::at(Quality::High, Quality::Low)
+        });
         assert_eq!(light(&mut app), (true, 4));
-        set(&mut app, |settings| settings.shadows = Quality::Off);
+        set(&mut app, |settings| {
+            settings.shadows = QualitySetting::at(Quality::Off, Quality::Low)
+        });
         assert!(!light(&mut app).0);
+    }
+
+    #[test]
+    fn a_setting_switched_off_draws_nothing_whatever_its_step() {
+        // Issue #679: off is the lowest behaviour, for every step kept.
+        for step in Quality::STEPS {
+            let off = QualitySetting { on: false, step };
+            let mut app = app_with(Settings {
+                shadows: off,
+                anti_aliasing: off,
+                ..default()
+            });
+            app.update();
+            assert!(!light(&mut app).0, "no shadows at {step:?}");
+            let none = edge_smoothing(Quality::Off);
+            assert_eq!(camera::<Msaa>(&mut app), Some(none.msaa), "{step:?}");
+            assert!(camera::<Fxaa>(&mut app).is_none(), "{step:?}");
+            assert!(camera::<Smaa>(&mut app).is_none(), "{step:?}");
+        }
     }
 }

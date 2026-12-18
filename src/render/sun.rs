@@ -305,7 +305,7 @@ mod tests {
             let mut app = lit_app(
                 NOON,
                 Settings {
-                    shadows,
+                    shadows: crate::settings::QualitySetting::at(shadows, Quality::Low),
                     ..default()
                 },
             );
