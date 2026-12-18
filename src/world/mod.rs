@@ -634,7 +634,9 @@ mod tests {
         let log = WoodKind::Log.id();
         for seed in 0..64 {
             let world = MadeWorld::new_world(WorldSeed::chosen(seed));
-            let made = world.made_chunks().clone();
+            let made = world
+                .made_chunks()
+                .collect::<std::collections::HashSet<IVec2>>();
             let inside = |pos: IVec3| {
                 (-16..=16).step_by(16).all(|dx| {
                     (-16..=16)
@@ -742,7 +744,7 @@ mod tests {
         let (mut world, trunk) = world_with_a_tree();
         let (unconnected, still) = break_trunk(&mut world, &trunk);
         let mut loaded = MadeWorld::new(world.seed());
-        for &chunk in world.made_chunks() {
+        for chunk in world.made_chunks() {
             let saved = crate::save::made_world::capture_chunk(&world, chunk);
             if let Some(saved) = &saved {
                 assert_eq!(

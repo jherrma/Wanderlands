@@ -178,7 +178,10 @@ impl ChunkStore {
     /// changed chunk is kept when it is unloaded, and a chunk the store
     /// holds is put back as it was when it is made again.
     pub fn follow(&mut self, world: &mut MadeWorld, wanted: &HashSet<IVec2>) {
-        let mut gone: Vec<IVec2> = world.made_chunks().difference(wanted).copied().collect();
+        let mut gone: Vec<IVec2> = world
+            .made_chunks()
+            .filter(|chunk| !wanted.contains(chunk))
+            .collect();
         gone.sort_by_key(|chunk| (chunk.y, chunk.x));
         for chunk in gone {
             let extras = self.extras.remove(&chunk).unwrap_or_default();
@@ -190,12 +193,19 @@ impl ChunkStore {
                 self.kept.insert(chunk, save);
             }
         }
-        let mut new: Vec<IVec2> = wanted.difference(world.made_chunks()).copied().collect();
+        let mut new: Vec<IVec2> = wanted
+            .iter()
+            .copied()
+            .filter(|&chunk| !world.is_made(chunk))
+            .collect();
         new.sort_by_key(|chunk| (chunk.y, chunk.x));
         // Unload first, then put back the chunks the store holds, whole and
         // without making them from the seed (issue #500); only the others
         // are made from the seed.
-        let staying: HashSet<IVec2> = world.made_chunks().intersection(wanted).copied().collect();
+        let staying: HashSet<IVec2> = world
+            .made_chunks()
+            .filter(|chunk| wanted.contains(chunk))
+            .collect();
         world.follow(&staying);
         for chunk in new {
             self.restore(world, chunk);
@@ -261,10 +271,9 @@ impl ChunkStore {
                 self.kept.insert(chunk, settled);
             }
         }
-        let made = world.made_chunks();
-        let mut chunks: Vec<ChunkSave> = made
-            .iter()
-            .filter_map(|&chunk| {
+        let mut chunks: Vec<ChunkSave> = world
+            .made_chunks()
+            .filter_map(|chunk| {
                 let mut save = capture_chunk(world, chunk)?;
                 if let Some(extras) = self.extras.get(&chunk) {
                     extras.add_to(&mut save);
@@ -275,7 +284,7 @@ impl ChunkStore {
         chunks.extend(
             self.kept
                 .iter()
-                .filter(|(chunk, _)| !made.contains(chunk))
+                .filter(|(chunk, _)| !world.is_made(**chunk))
                 .map(|(_, save)| save.clone()),
         );
         chunks
@@ -814,7 +823,7 @@ mod tests {
         let away: HashSet<IVec2> = chunks.iter().map(|&c| c + IVec2::new(40, 40)).collect();
         store.follow(&mut world, &away);
         assert!(
-            chunks.iter().all(|c| !world.made_chunks().contains(c)),
+            chunks.iter().all(|&c| !world.is_made(c)),
             "the chunks are unloaded"
         );
         CHUNKS_MADE_FROM_SEED.with(|count| count.set(0));
@@ -1211,7 +1220,7 @@ mod tests {
         opening(&folder, Some(id)).enter(&mut world);
         let made = world
             .get_resource::<MadeWorld>()
-            .map(|w| w.made_chunks().clone())
+            .map(|w| w.made_chunks().collect::<HashSet<IVec2>>())
             .unwrap_or_default();
         assert_eq!(made, HashSet::from([here]), "only the player's chunk");
         let corner = corner(here);
