@@ -2,8 +2,8 @@
 //! inventory grid, and the blocks of issues #133, #135, #136 and #137: the
 //! workbench, wooden and stone stairs, the fence, the fence gate, the bed, the
 //! furnace and the torch; bonemeal from a bone (issue #166); and the
-//! pickaxe, the axe, the shovel and the sword in each tool material (issues
-//! #206 and #163).
+//! pickaxe, the axe, the shovel, the hoe and the sword in each tool material
+//! (issues #206, #163 and #645).
 //!
 //! A recipe is data: a fixed arrangement of inputs, written row by row, and an
 //! output (`specification/RECIPES.md`, What a recipe is). Every pattern and
@@ -409,6 +409,11 @@ const RECIPES: &[Recipe] = &[
         count: 1,
     },
     Recipe {
+        pattern: &["MM", ".S", ".S"],
+        output: Output::Tool(ToolClass::Hoe),
+        count: 1,
+    },
+    Recipe {
         pattern: &["M", "M", "S"],
         output: Output::Tool(ToolClass::Sword),
         count: 1,
@@ -607,15 +612,18 @@ mod tests {
     const AXE: [&str; 3] = ["MM.", "MS.", ".S."];
     const SHOVEL: [&str; 3] = [".M.", ".S.", ".S."];
     const SWORD: [&str; 3] = [".M.", ".M.", ".S."];
+    const HOE: [&str; 3] = ["MM.", ".S.", ".S."];
 
     #[test]
     fn each_tool_comes_from_its_pattern_in_each_material() {
         // game-mechanics/RECIPES.md: Pickaxe MMM / .S. / .S., Axe MM. / MS. /
-        // .S., Shovel .M. / .S. / .S., each gives 1, in every tool material.
+        // .S., Shovel .M. / .S. / .S., Hoe MM. / .S. / .S., each gives 1, in
+        // every tool material.
         for (class, rows) in [
             (ToolClass::Pickaxe, PICKAXE),
             (ToolClass::Axe, AXE),
             (ToolClass::Shovel, SHOVEL),
+            (ToolClass::Hoe, HOE),
         ] {
             for material in Material::ALL {
                 let made = tool_bench(&rows, &[material_item(material)]);
@@ -652,12 +660,42 @@ mod tests {
     }
 
     #[test]
+    fn the_hoe_also_comes_from_its_mirror_image() {
+        // game-mechanics/RECIPES.md: the hoe with the material on the right.
+        for material in Material::ALL {
+            let made = tool_bench(&[".MM", ".S.", ".S."], &[material_item(material)]);
+            assert_eq!(made, one_tool(ToolClass::Hoe, material), "{material:?}");
+        }
+    }
+
+    #[test]
+    fn every_tool_kind_in_every_material_has_a_recipe() {
+        // Issue #645: the pickaxe, the shovel, the axe, the hoe and the sword
+        // are made at the workbench in every tool material
+        // (specification/RECIPES.md, Tools and weapons).
+        let made: Vec<&str> = output_ids().collect();
+        for class in [
+            ToolClass::Pickaxe,
+            ToolClass::Shovel,
+            ToolClass::Axe,
+            ToolClass::Hoe,
+            ToolClass::Sword,
+        ] {
+            for material in Material::ALL {
+                let tool = Tool { class, material };
+                let id = tool.id();
+                assert!(id.is_some_and(|id| made.contains(&id)), "{tool:?}: {id:?}");
+            }
+        }
+    }
+
+    #[test]
     fn a_tool_or_sword_of_two_materials_gives_nothing() {
         // Issue #206, acceptance: a pattern mixing two materials gives
         // nothing. game-mechanics/RECIPES.md, Tool materials: copper ingots
         // stand in place of iron ingots.
         let iron_and_copper = [Material::Iron, Material::Copper].map(material_item);
-        for rows in [PICKAXE, AXE, SWORD] {
+        for rows in [PICKAXE, AXE, SWORD, HOE] {
             assert_eq!(tool_bench(&rows, &iron_and_copper), None, "{rows:?}");
         }
     }

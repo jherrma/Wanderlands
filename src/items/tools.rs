@@ -59,7 +59,7 @@ pub struct Tool {
 /// The ids of the tool and sword items of each class, one per material in
 /// the column order of [`Material::column`]: material plus tool, as in
 /// "copper pickaxe" or "iron sword" (`FEATURE-NAMES.md`).
-const TOOL_IDS: [(ToolClass, [&str; 6]); 4] = [
+const TOOL_IDS: [(ToolClass, [&str; 6]); 5] = [
     (
         ToolClass::Pickaxe,
         [
@@ -91,6 +91,17 @@ const TOOL_IDS: [(ToolClass, [&str; 6]); 4] = [
             "wanderlands:iron_shovel",
             "wanderlands:gold_shovel",
             "wanderlands:diamond_shovel",
+        ],
+    ),
+    (
+        ToolClass::Hoe,
+        [
+            "wanderlands:wood_hoe",
+            "wanderlands:stone_hoe",
+            "wanderlands:copper_hoe",
+            "wanderlands:iron_hoe",
+            "wanderlands:gold_hoe",
+            "wanderlands:diamond_hoe",
         ],
     ),
     (
@@ -147,12 +158,14 @@ mod tests {
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// The tools and swords that are items: the pickaxe, the axe, the shovel
-    /// (issue #205) and the sword (issue #181), each in every material.
+    /// (issue #205), the hoe (issue #645) and the sword (issue #181), each in
+    /// every material.
     fn tools_and_swords() -> impl Iterator<Item = Tool> {
         [
             ToolClass::Pickaxe,
             ToolClass::Axe,
             ToolClass::Shovel,
+            ToolClass::Hoe,
             ToolClass::Sword,
         ]
         .into_iter()
@@ -165,8 +178,8 @@ mod tests {
 
     #[test]
     fn each_tool_and_sword_is_an_item_of_its_own() {
-        // specification/ITEMS.md, Basic tools: the pickaxe, the shovel and
-        // the axe, each in six materials; specification/TOOLS-AND-WEAPONS.md,
+        // specification/ITEMS.md, Basic tools: the pickaxe, the shovel, the
+        // axe and the hoe, each in six materials; specification/TOOLS-AND-WEAPONS.md,
         // Sword: six swords, one per material.
         let mut ids = Vec::new();
         for tool in tools_and_swords() {
