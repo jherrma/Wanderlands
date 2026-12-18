@@ -36,7 +36,7 @@ Exhaustion is what makes saturation and hunger fall (`specification/FOOD-AND-HUN
 | Breaking a block | 0.005 for each block broken | template |
 | Hitting | 0.1 for each hit | template |
 
-- Healing adds exhaustion too: 6.0 for each health point healed ([Player: health and healing](PLAYER.md)). Status: template.
+- Healing adds exhaustion too: 6.0 for each health point healed ([Player: health and healing](PLAYER.md)). Status: operator.
 - On peaceful and in creative mode neither hunger nor saturation falls (`specification/DIFFICULTY.md`, `specification/GAME-MODES.md`). Status: operator.
 
 ## Food: values
