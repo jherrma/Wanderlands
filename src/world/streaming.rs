@@ -47,15 +47,6 @@ use super::registry::{AIR, BlockKind, BlockRegistry, RegistryError};
 use super::simulation::DistanceSettings;
 use crate::settings::Settings;
 
-#[cfg(test)]
-thread_local! {
-    /// How many chunks this thread made from the seed: lets a test see that
-    /// a chunk put back as a save held it is not first made from the seed
-    /// (issue #500).
-    pub(crate) static CHUNKS_MADE_FROM_SEED: std::cell::Cell<usize> =
-        const { std::cell::Cell::new(0) };
-}
-
 /// The stored blocks of one made chunk ([`MadeWorld::chunk_blocks`]).
 pub struct ChunkBlocks<'a> {
     /// Names the kinds of `stored`.
@@ -101,6 +92,12 @@ pub struct MadeWorld {
     next_stamp: u64,
     /// The chunks the players stand in, nearest of which is drawn first.
     focus: Vec<IVec2>,
+    /// How many chunks this world made from the seed: lets a test see that a
+    /// chunk put back as a save held it is not first made from the seed
+    /// (issue #500). Counted by the world, not by the thread: making chunks
+    /// side by side lets a thread run other work while it waits.
+    #[cfg(test)]
+    made_from_seed: usize,
 }
 
 /// What the world keeps about one made chunk besides its blocks.
@@ -158,6 +155,8 @@ impl MadeWorld {
             next_item: 1,
             next_stamp: 1,
             focus: Vec::new(),
+            #[cfg(test)]
+            made_from_seed: 0,
         }
     }
 
@@ -490,6 +489,12 @@ impl MadeWorld {
         chunks
     }
 
+    /// How many chunks this world made from the seed so far.
+    #[cfg(test)]
+    pub(crate) fn made_from_seed(&self) -> usize {
+        self.made_from_seed
+    }
+
     /// The made chunks whose eight neighbours are made too, nearest to a
     /// player first: the chunks that are drawn (issue #675). A chunk is
     /// drawn once all the blocks its faces look at are there, so it is
@@ -771,7 +776,9 @@ impl MadeWorld {
     /// milliseconds of the frame.
     fn put_seed_chunk(&mut self, chunk: IVec2, made: SeedChunk) {
         #[cfg(test)]
-        CHUNKS_MADE_FROM_SEED.with(|count| count.set(count.get() + 1));
+        {
+            self.made_from_seed += 1;
+        }
         let SeedChunk {
             ids,
             places,

@@ -849,7 +849,6 @@ pub(crate) mod tests {
     #[test]
     fn a_restore_does_not_look_up_or_write_every_place() {
         use crate::world::block_world::PLACE_LOOKUPS;
-        use crate::world::streaming::CHUNKS_MADE_FROM_SEED;
 
         let (world, chunks) = changed_world();
         let saved: Vec<ChunkSave> = chunks
@@ -859,7 +858,6 @@ pub(crate) mod tests {
         assert_eq!(saved.len(), chunks.len(), "every chunk is captured");
         let mut reloaded = MadeWorld::new(world.seed());
         PLACE_LOOKUPS.with(|count| count.set(0));
-        CHUNKS_MADE_FROM_SEED.with(|count| count.set(0));
         for save in &saved {
             assert_eq!(restore_chunk(&mut reloaded, save), Ok(()));
         }
@@ -868,11 +866,7 @@ pub(crate) mod tests {
             0,
             "places looked up or written"
         );
-        assert_eq!(
-            CHUNKS_MADE_FROM_SEED.with(std::cell::Cell::get),
-            0,
-            "chunks made from the seed"
-        );
+        assert_eq!(reloaded.made_from_seed(), 0, "chunks made from the seed");
     }
 
     // Issue #500: a chunk put back holds exactly what it held when it was
