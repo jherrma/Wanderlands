@@ -76,6 +76,9 @@ impl Plugin for PlayerPlugin {
             .init_resource::<GameMode>()
             .init_resource::<BreakProgress>()
             .add_message::<BlockBroken>()
+            // Time makes hunger fall, in the ticks of the world, which the
+            // in-game menu pauses.
+            .add_systems(FixedUpdate, hunger::exhaust.run_if(playing))
             .add_systems(OnEnter(AppState::InGame), hold_cursor)
             .add_systems(OnExit(AppState::InGame), (release_cursor, forget_progress))
             // The in-game menu gives the pointer back for its buttons, and
@@ -233,7 +236,7 @@ type MovingPlayer<'a> = (
     &'a mut Body,
     &'a mut PreviousFeet,
     &'a mut ForwardPresses,
-    Option<&'a hunger::PlayerHunger>,
+    Option<&'a mut hunger::PlayerHunger>,
     &'a mut fall::Fall,
     &'a mut crate::combat::damage::Health,
 );
@@ -252,14 +255,19 @@ fn move_player<G: Ground>(
     } else {
         move_input(&keys)
     };
-    for (mut body, mut previous, mut presses, hunger, mut fall, mut health) in &mut players {
+    for (mut body, mut previous, mut presses, mut hunger, mut fall, mut health) in &mut players {
         let input = movement::MoveInput {
             start_running: presses.double_pressed(),
-            too_hungry_to_run: hunger.is_some_and(|hunger| hunger.too_low_to_run(*mode)),
+            too_hungry_to_run: hunger
+                .as_deref()
+                .is_some_and(|hunger| hunger.too_low_to_run(*mode)),
             ..keys_held
         };
         previous.0 = body.feet;
         let landed = tick(&mut body, input, |pos| shown.collision(pos));
+        if let Some(hunger) = hunger.as_deref_mut() {
+            hunger.note_movement(&body, previous.0);
+        }
         fall::hurt_by_fall(&mut fall, &mut health, *mode, &body, landed);
     }
 }
@@ -931,6 +939,30 @@ mod tests {
             .resource_mut::<NextState<PauseState>>()
             .set(pause);
         app.update();
+    }
+
+    #[test]
+    fn time_in_the_world_makes_hunger_fall() {
+        // game-mechanics/FOOD.md, Food: exhaustion and falling hunger: time
+        // adds exhaustion, also standing still.
+        let mut app = app_in_the_world_that_can_pause();
+        let before = units(&mut app);
+        for _ in 0..20 {
+            app.update();
+        }
+        assert!(units(&mut app) > before);
+    }
+
+    #[test]
+    fn hunger_does_not_fall_while_the_in_game_menu_is_open() {
+        // specification/FOOD-AND-HUNGER.md, How hunger falls: not while paused.
+        let mut app = app_in_the_world_that_can_pause();
+        set_pause(&mut app, PauseState::Paused);
+        let before = units(&mut app);
+        for _ in 0..20 {
+            app.update();
+        }
+        assert_eq!(units(&mut app), before);
     }
 
     #[test]
@@ -1630,6 +1662,99 @@ mod tests {
         assert_eq!(block(app, UNDER_FEET), before, "not yet broken");
         hold_left(app, 1);
         assert_eq!(block(app, UNDER_FEET), None, "broken after {millis} ms");
+    }
+
+    /// The exhaustion the player has taken on and not yet spent, in units.
+    fn units(app: &mut App) -> u32 {
+        let mut hungers = app.world_mut().query::<&hunger::PlayerHunger>();
+        let found: Vec<_> = hungers.iter(app.world()).copied().collect();
+        assert_eq!(found.len(), 1, "one player");
+        found[0].exhaustion + found[0].work
+    }
+
+    /// The exhaustion taken on since `before` (a [`units`] and the ticks run
+    /// then), time's steady 10 units a tick left out. Only for spans in which
+    /// no saturation point is used up and the bar stays full.
+    fn work_since(app: &mut App, before: (u32, u32)) -> u32 {
+        let ticks = app.world().resource::<Seen>().ticks - before.1;
+        units(app) - before.0 - 10 * ticks
+    }
+
+    fn now(app: &mut App) -> (u32, u32) {
+        (units(app), app.world().resource::<Seen>().ticks)
+    }
+
+    #[test]
+    fn breaking_a_block_by_hand_adds_0_005_exhaustion() {
+        // game-mechanics/FOOD.md, Food: exhaustion and falling hunger: break
+        // a block 0.005, which is 15 units of 1/3000.
+        let mut app = app_in_the_yard(GameMode::Survival, Yard::default());
+        look_down(&mut app);
+        let before = now(&mut app);
+        hold_left(&mut app, ticks_of(750));
+        release_left(&mut app);
+        assert_eq!(block(&app, UNDER_FEET), None, "the block broke");
+        assert_eq!(work_since(&mut app, before), 15);
+    }
+
+    #[test]
+    fn a_click_on_a_creature_adds_0_1_exhaustion() {
+        // game-mechanics/FOOD.md, Food: exhaustion and falling hunger: hit
+        // 0.1, which is 300 units.
+        let mut app = app_in_the_yard(GameMode::Survival, Yard::default());
+        let creature = creature_ahead(&mut app, 2.0);
+        set_health(&mut app, creature, 20.0);
+        app.update();
+        let before = now(&mut app);
+        click(&mut app);
+        assert_eq!(health(&app, creature), Some(19.0), "the hit landed");
+        assert_eq!(work_since(&mut app, before), 300);
+    }
+
+    #[test]
+    fn a_jump_adds_0_05_exhaustion() {
+        // game-mechanics/FOOD.md, Food: exhaustion and falling hunger: jump
+        // 0.05, which is 150 units.
+        let mut app = app_in_the_yard(GameMode::Survival, Yard::default());
+        let before = now(&mut app);
+        keys(&mut app).press(KeyCode::Space);
+        app.update();
+        keys(&mut app).release(KeyCode::Space);
+        for _ in 0..40 {
+            app.update();
+        }
+        assert_eq!(work_since(&mut app, before), 150);
+    }
+
+    #[test]
+    fn running_adds_0_1_exhaustion_per_block_run() {
+        // game-mechanics/FOOD.md, Food: exhaustion and falling hunger:
+        // running 0.1 per block, which is 300 units.
+        let mut app = app_in_the_yard(GameMode::Survival, Yard::default());
+        look_east(&mut app);
+        press_for_a_frame(&mut app, KeyCode::KeyW);
+        keys(&mut app).release(KeyCode::KeyW);
+        app.update();
+        press_for_a_frame(&mut app, KeyCode::KeyW);
+        // Running now; the run is measured from here.
+        for _ in 0..3 {
+            app.update();
+        }
+        let ticks = 10;
+        let from = player_body(&mut app).feet;
+        let before = now(&mut app);
+        for _ in 0..ticks {
+            app.update();
+        }
+        let body = player_body(&mut app);
+        assert!(body.running, "the player runs");
+        let blocks = Vec2::new(body.feet.x - from.x, body.feet.z - from.z).length();
+        let work = work_since(&mut app, before) as f32;
+        // Each tick's run is rounded to a whole unit.
+        assert!(
+            (work - blocks * 300.0).abs() <= ticks as f32 / 2.0 + 1.0,
+            "{work} units for {blocks} blocks"
+        );
     }
 
     #[test]
