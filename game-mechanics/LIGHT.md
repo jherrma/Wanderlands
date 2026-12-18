@@ -60,6 +60,19 @@ Corner shading darkens each corner of a face by the blocks around that corner in
 - Shadows are off for a new player. Status: operator.
 - The web version offers no shadows. Status: operator.
 
+## Shadow quality
+
+`specification/MENUS.md` (Settings). What each step of the shadows setting draws. The view is split into bands by distance; each band has a shadow map of its own, and each band draws the land near the player once more, so more bands cost the most. The map size is in texels per side, a power of two. Reach is how far from the player shadows are drawn, in blocks; the first, sharpest band ends 12 blocks from the player. Edges are filtered by the graphics chip alone (hard) or blurred a little (soft), which costs more. Status: open (draft, issue #647).
+
+| Step | Bands | Map size | Edges | Reach |
+|---|---|---|---|---|
+| Off | none | none | none | none |
+| Low | 1 | 1024 | hard | 48 |
+| Medium | 2 | 2048 | soft | 64 |
+| High | 4 | 2048 | soft | 96 |
+
+- **High** is the shadows the game drew while shadows were on or off; a settings file from then with shadows on reads as **High**. Status: open.
+
 ## Sun and moon
 
 `specification/WORLD.md` (Day and night). How the sun and the moon look in the sky of play. Origin: reference; every value here is our own starting value.

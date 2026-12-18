@@ -105,7 +105,9 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - auto-save: the setting that saves the world every few minutes.
 - simulation distance: how far from the player the world keeps working, such as a burning furnace; not a setting of its own, it follows the view distance.
 - view distance: the setting for how far from the player the world is shown; it sets the simulation distance too.
-- shadows (plain word): the setting that lets blocks cast shadows from the sun and the moon; desktop versions only (`specification/MENUS.md`, Settings).
+- shadows (plain word): the setting for how blocks cast shadows from the sun and the moon, from Off to High; desktop versions only (`specification/MENUS.md`, Settings).
+- anti-aliasing (common game term): the setting for how the jagged edges of blocks are smoothed, from Off to High (`specification/MENUS.md`, Settings).
+- Off, Low, Medium, High (plain words): the steps of a graphics setting's ladder (`specification/MENUS.md`, Settings).
 - corner shading: the setting that darkens the corners of block faces where blocks meet (`specification/WORLD.md`, Shading of blocks; origin: original name for a reference mechanic).
 - volume (plain word): the setting for the loudness of all sounds, from silent to full (`specification/MENUS.md`, Settings; `game-mechanics/SOUND.md`, Volume setting).
 - mouse sensitivity (plain words): the setting for how far the view turns for one movement of the mouse (`specification/MENUS.md`, Settings).

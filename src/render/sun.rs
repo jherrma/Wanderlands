@@ -2,8 +2,9 @@
 //! night; `game-mechanics/LIGHT.md`, Sunlight and shadows): the sun crosses
 //! the sky with the time of day, from the east through high in the south at
 //! noon to the west, and the dim light of the moon comes from the opposite
-//! side by night. With the shadows setting on, where the game offers it,
-//! blocks cast shadows from that light.
+//! side by night. With the shadows setting above off, where the game offers
+//! it, blocks cast shadows from that light, drawn as the setting's step says
+//! (`super::graphics`).
 //!
 //! The time of day is the one of play ([`PlayTime`]): the world's saved time
 //! moved on by the game's ticks, until the world's own day clock exists
@@ -11,12 +12,13 @@
 
 use std::f32::consts::TAU;
 
-use bevy::light::CascadeShadowConfigBuilder;
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
 use crate::day_night::{DAY_LENGTH_TICKS, PlayTime};
-use crate::settings::Settings;
+use crate::settings::{Quality, Settings};
+
+use super::graphics::light_shadows;
 
 /// The tick of the day at which the sun stands on the eastern horizon: the
 /// first tick, a quarter of a day before noon (`game-mechanics/LIGHT.md`,
@@ -46,12 +48,6 @@ const NIGHT_SKY_LIGHT: f32 = 200.0;
 /// which the sunlight is full; below it, it fades to moonlight at the
 /// horizon. Placeholder art.
 const FULL_SUN_FROM: f32 = 0.3;
-
-/// The farthest distance from the camera at which shadows are drawn, in
-/// blocks, and the end of the first, sharpest band of them. Placeholder:
-/// within the view of the starting view distance.
-const SHADOW_DISTANCE: f32 = 96.0;
-const SHARP_SHADOW_DISTANCE: f32 = 12.0;
 
 /// The direction towards the sun at the tick of the day `tick`, a unit
 /// vector: from the east (positive x) at sunrise, highest at noon, to the
@@ -107,29 +103,26 @@ pub(super) fn spawn_world_light(
     if let Some(mut around) = around {
         around.brightness = light_around(tick);
     }
+    let shadows = settings.map_or(Quality::Off, |settings| settings.drawn_shadows());
+    let (shadow_maps_enabled, cascades, applied) = light_shadows(shadows);
     commands.spawn((
         DespawnOnExit(AppState::InGame),
         WorldLight,
         DirectionalLight {
             illuminance: strength,
-            shadow_maps_enabled: settings.is_some_and(|settings| settings.draws_shadows()),
+            shadow_maps_enabled,
             ..default()
         },
-        CascadeShadowConfigBuilder {
-            first_cascade_far_bound: SHARP_SHADOW_DISTANCE,
-            maximum_distance: SHADOW_DISTANCE,
-            ..default()
-        }
-        .build(),
+        cascades,
+        applied,
         Transform::default().looking_to(-towards, Vec3::Y),
     ));
 }
 
-/// Keeps the light of the world at the time of day of play, and its
-/// shadows as the settings say.
+/// Keeps the light of the world at the time of day of play. Its shadows
+/// follow the settings in `super::graphics`.
 pub(super) fn follow_the_sun(
     time: Option<Res<PlayTime>>,
-    settings: Option<Res<Settings>>,
     mut lights: Query<(&mut DirectionalLight, &mut Transform), With<WorldLight>>,
     around: Option<ResMut<GlobalAmbientLight>>,
 ) {
@@ -141,14 +134,10 @@ pub(super) fn follow_the_sun(
             around.brightness = wanted;
         }
     }
-    let shadows = settings.is_some_and(|settings| settings.draws_shadows());
     let wanted = Transform::default().looking_to(-towards, Vec3::Y);
     for (mut light, mut transform) in &mut lights {
         if light.illuminance != strength {
             light.illuminance = strength;
-        }
-        if light.shadow_maps_enabled != shadows {
-            light.shadow_maps_enabled = shadows;
         }
         transform.set_if_neq(wanted);
     }
@@ -309,14 +298,19 @@ mod tests {
     }
 
     #[test]
-    fn shadows_follow_the_setting() {
+    fn the_light_starts_with_the_shadows_of_the_setting() {
         let mut app = lit_app(NOON, Settings::default());
         assert!(!light(&mut app).1, "off for a new player");
-        app.world_mut().resource_mut::<Settings>().shadows = true;
-        app.update();
-        assert_eq!(light(&mut app).1, crate::settings::shadows_offered());
-        app.world_mut().resource_mut::<Settings>().shadows = false;
-        app.update();
-        assert!(!light(&mut app).1);
+        for shadows in Quality::ALL {
+            let mut app = lit_app(
+                NOON,
+                Settings {
+                    shadows,
+                    ..default()
+                },
+            );
+            let drawn = app.world().resource::<Settings>().drawn_shadows();
+            assert_eq!(light(&mut app).1, drawn != Quality::Off, "{shadows:?}");
+        }
     }
 }
