@@ -300,19 +300,13 @@ mod tests {
         app.update();
         let spawn_chunk = chunk_of_feet(spawn);
         assert!(
-            !app.world()
-                .resource::<MadeWorld>()
-                .made_chunks()
-                .contains(&spawn_chunk),
+            !app.world().resource::<MadeWorld>().is_made(spawn_chunk),
             "the spawn chunk is unloaded while the player is far away"
         );
         app.world_mut().write_message(ReturnToWorld);
         app.update();
         assert!(
-            app.world()
-                .resource::<MadeWorld>()
-                .made_chunks()
-                .contains(&spawn_chunk),
+            app.world().resource::<MadeWorld>().is_made(spawn_chunk),
             "the spawn chunk is made in the frame of the return"
         );
         for _ in 0..5 {

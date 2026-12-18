@@ -236,7 +236,7 @@ impl LeafWorld for MadeWorld {
     }
 
     fn known(&self, pos: IVec3) -> bool {
-        self.made_chunks().contains(&BlockWorld::chunk_of(pos))
+        self.is_made(BlockWorld::chunk_of(pos))
     }
 
     fn block_states(&self, pos: IVec3) -> BlockStates {
@@ -637,7 +637,7 @@ mod tests {
     fn every_made_chunk_is_drawn() {
         let world = world();
         let mut drawn = DrawnWorld::drawn_chunks(&world);
-        let mut made: Vec<IVec2> = world.made_chunks().iter().copied().collect();
+        let mut made: Vec<IVec2> = world.made_chunks().collect();
         drawn.sort_by_key(|c| (c.x, c.y));
         made.sort_by_key(|c| (c.x, c.y));
         assert_eq!(drawn, made);
@@ -720,7 +720,9 @@ mod tests {
             Some(WATER_ID),
             Some(3)
         ));
-        let made = world.made_chunks().clone();
+        let made = world
+            .made_chunks()
+            .collect::<std::collections::HashSet<IVec2>>();
         let mut cases = vec![(feet - IVec3::new(20, 5, 20), feet + IVec3::new(20, 5, 20))];
         // A box that reaches past the made chunks on one side and past both
         // ends of the world height.

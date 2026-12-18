@@ -666,10 +666,7 @@ mod tests {
         tap(&mut app, KeyCode::ArrowLeft);
         assert_eq!(tuning(&app).land_height, -1, "the next slider");
         assert!(
-            app.world()
-                .resource::<MadeWorld>()
-                .made_chunks()
-                .contains(&IVec2::ZERO),
+            app.world().resource::<MadeWorld>().is_made(IVec2::ZERO),
             "the made chunk is made again"
         );
     }

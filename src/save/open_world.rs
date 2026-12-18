@@ -163,7 +163,7 @@ pub fn save_world_to(
 
 /// Every made chunk of `world`, copied for a save.
 fn made_chunks(world: &MadeWorld) -> Vec<ChunkSave> {
-    let mut places: Vec<IVec2> = world.made_chunks().iter().copied().collect();
+    let mut places: Vec<IVec2> = world.made_chunks().collect();
     places.sort_by_key(|chunk| (chunk.y, chunk.x));
     places
         .into_iter()

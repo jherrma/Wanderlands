@@ -80,11 +80,9 @@ pub struct MadeWorld {
     tuning: Tuning,
     registry: BlockRegistry,
     blocks: BlockWorld,
-    made: HashSet<IVec2>,
-    /// The made chunks whose blocks were changed since they were made.
-    changed: HashSet<IVec2>,
-    /// The fluid level of each place that holds a fluid with a level.
-    levels: HashMap<IVec3, u8>,
+    /// What the world keeps about each made chunk besides its blocks; a
+    /// chunk is made while it has an entry here.
+    chunks: HashMap<IVec2, MadeChunk>,
     /// The places changed since falling last looked, as (x, y, z), so that
     /// falling blocks start only where something changed.
     touched: BTreeSet<(i32, i32, i32)>,
@@ -101,22 +99,48 @@ pub struct MadeWorld {
     items: Vec<LyingItem>,
     /// The key of the next item put down.
     next_item: u64,
-    /// For each made chunk, a number that changes whenever a block its mesh
-    /// shows changes: its own blocks, or a neighbour's beside its edge.
-    stamps: HashMap<IVec2, u64>,
-    /// For each made chunk, a number that changes whenever a block its mesh
-    /// shows changes, but not when a neighbour is only made or unloaded.
-    block_stamps: HashMap<IVec2, u64>,
     /// The next stamp to give.
     next_stamp: u64,
     /// The chunks the players stand in, nearest of which is drawn first.
     focus: Vec<IVec2>,
-    /// For each made chunk, the places whose changes gave it its latest
-    /// stamps, so that drawing draws again only the blocks around them
-    /// (issue #499).
-    edits: HashMap<IVec2, Edits>,
-    /// For each made chunk, a level at or above its highest block.
-    tops: HashMap<IVec2, i32>,
+}
+
+/// What the world keeps about one made chunk besides its blocks.
+#[derive(Debug, Clone)]
+struct MadeChunk {
+    /// Its blocks were changed since it was made.
+    changed: bool,
+    /// A number that changes whenever a block its mesh shows changes: its
+    /// own blocks, or a neighbour's beside its edge.
+    stamp: u64,
+    /// A number that changes whenever a block its mesh shows changes, but
+    /// not when a neighbour is only made or unloaded.
+    block_stamp: u64,
+    /// The places whose changes gave it its latest stamps, so that drawing
+    /// draws again only the blocks around them (issue #499).
+    edits: Edits,
+    /// A level at or above its highest block.
+    top: i32,
+    /// The fluid level of each of its places that holds a fluid with a level.
+    levels: HashMap<IVec3, u8>,
+}
+
+impl MadeChunk {
+    /// A chunk just made or put back, with `top` at or above its highest
+    /// block; [`MadeWorld::restamp`] gives it its stamps.
+    fn new(changed: bool, top: i32) -> Self {
+        Self {
+            changed,
+            stamp: 0,
+            block_stamp: 0,
+            edits: Edits {
+                whole: 0,
+                places: Vec::new(),
+            },
+            top,
+            levels: HashMap::new(),
+        }
+    }
 }
 
 impl MadeWorld {
@@ -127,21 +151,15 @@ impl MadeWorld {
             tuning: Tuning::default(),
             registry: BlockRegistry::new(),
             blocks: BlockWorld::new(),
-            made: HashSet::new(),
-            changed: HashSet::new(),
-            levels: HashMap::new(),
+            chunks: HashMap::new(),
             touched: BTreeSet::new(),
             fluid_touched: BTreeSet::new(),
             leaf_touched: BTreeSet::new(),
             loaded_leaves: BTreeSet::new(),
             items: Vec::new(),
             next_item: 1,
-            stamps: HashMap::new(),
-            block_stamps: HashMap::new(),
             next_stamp: 1,
             focus: Vec::new(),
-            edits: HashMap::new(),
-            tops: HashMap::new(),
         }
     }
 
@@ -198,25 +216,30 @@ impl MadeWorld {
     /// Changes made to the world, and the items lying in it, are lost.
     pub fn retune(&mut self, tuning: Tuning) {
         self.tuning = tuning;
-        let made = self.made.clone();
+        let made: HashSet<IVec2> = self.made_chunks().collect();
         self.follow(&HashSet::new());
         self.follow(&made);
     }
 
-    /// The chunks that are made now.
-    pub fn made_chunks(&self) -> &HashSet<IVec2> {
-        &self.made
+    /// The chunks that are made now, in no particular order.
+    pub fn made_chunks(&self) -> impl ExactSizeIterator<Item = IVec2> + '_ {
+        self.chunks.keys().copied()
+    }
+
+    /// Whether `chunk` is made now.
+    pub fn is_made(&self, chunk: IVec2) -> bool {
+        self.chunks.contains_key(&chunk)
     }
 
     /// Whether a made chunk's blocks were changed since it was made.
     pub fn is_changed(&self, chunk: IVec2) -> bool {
-        self.changed.contains(&chunk)
+        self.chunks.get(&chunk).is_some_and(|made| made.changed)
     }
 
     /// The full id of the block at a place; `None` for air, for a place
     /// outside the world height and for a place in a chunk that is not made.
     pub fn block_id(&self, pos: IVec3) -> Option<&str> {
-        if !self.made.contains(&BlockWorld::chunk_of(pos)) {
+        if !self.is_made(BlockWorld::chunk_of(pos)) {
             return None;
         }
         let kind = self.blocks.get(pos).ok()?;
@@ -239,16 +262,16 @@ impl MadeWorld {
             return;
         }
         let (first, last) = (BlockWorld::chunk_of(min), BlockWorld::chunk_of(max));
-        // The stored places of each chunk the box touches, row by row; `None`
-        // for a chunk that is not made or never held a block.
-        let chunks: Vec<Option<&[BlockKind]>> = (first.y..=last.y)
+        // The stored places and the fluid levels of each chunk the box
+        // touches, row by row; `None` for a chunk that is not made or never
+        // held a block.
+        type Stored<'b> = (&'b [BlockKind], &'b HashMap<IVec3, u8>);
+        let chunks: Vec<Option<Stored<'_>>> = (first.y..=last.y)
             .flat_map(|z| (first.x..=last.x).map(move |x| IVec2::new(x, z)))
             .map(|chunk| {
-                self.made
-                    .contains(&chunk)
-                    .then(|| self.blocks.chunk_blocks(chunk))
-                    .flatten()
-                    .map(|(kinds, _)| kinds)
+                let made = self.chunks.get(&chunk)?;
+                let (kinds, _) = self.blocks.chunk_blocks(chunk)?;
+                Some((kinds, &made.levels))
             })
             .collect();
         let across = chunks.len() / (first.y..=last.y).count().max(1);
@@ -272,20 +295,19 @@ impl MadeWorld {
                 .then(|| (y - LOWEST_LEVEL) as usize * CHUNK_AREA);
             for &(z, chunk_z, in_z) in &zs {
                 for &(x, chunk_x, in_x) in &xs {
-                    let id = level
-                        .and_then(|level| {
-                            let kinds = chunks.get(chunk_z * across + chunk_x).copied()??;
-                            kinds.get(level + in_z * width + in_x).copied()
-                        })
-                        .filter(|&kind| kind != AIR)
-                        .and_then(|kind| self.registry.id(kind));
-                    let fluid = match id {
-                        Some(_) if !self.levels.is_empty() => {
-                            self.levels.get(&IVec3::new(x, y, z)).copied()
+                    let found = level.and_then(|level| {
+                        let (kinds, levels) = chunks.get(chunk_z * across + chunk_x).copied()??;
+                        let kind = kinds.get(level + in_z * width + in_x).copied()?;
+                        let id = (kind != AIR).then(|| self.registry.id(kind)).flatten()?;
+                        Some((id, levels))
+                    });
+                    let fluid = match found {
+                        Some((_, levels)) if !levels.is_empty() => {
+                            levels.get(&IVec3::new(x, y, z)).copied()
                         }
                         _ => None,
                     };
-                    each(id, fluid);
+                    each(found.map(|(id, _)| id), fluid);
                 }
             }
         }
@@ -301,7 +323,7 @@ impl MadeWorld {
     /// The states of the block at a place: none for air, for a block that
     /// has none, outside the world height and in a chunk that is not made.
     pub fn block_states(&self, pos: IVec3) -> &BlockStates {
-        if !self.made.contains(&BlockWorld::chunk_of(pos)) {
+        if !self.is_made(BlockWorld::chunk_of(pos)) {
             return &NO_STATES;
         }
         self.blocks.states(pos).unwrap_or(&NO_STATES)
@@ -333,19 +355,20 @@ impl MadeWorld {
         level: Option<u8>,
     ) -> Result<(), SetBlockError> {
         let chunk = BlockWorld::chunk_of(pos);
-        if !self.made.contains(&chunk) {
+        if !self.is_made(chunk) {
             return Err(SetBlockError::NotMade(chunk));
         }
         put(&mut self.registry, &mut self.blocks, pos, id, states)?;
-        match level {
-            Some(level) => self.levels.insert(pos, level),
-            None => self.levels.remove(&pos),
-        };
-        if id != AIR_ID {
-            let top = self.tops.entry(chunk).or_insert(pos.y);
-            *top = (*top).max(pos.y);
+        if let Some(made) = self.chunks.get_mut(&chunk) {
+            match level {
+                Some(level) => made.levels.insert(pos, level),
+                None => made.levels.remove(&pos),
+            };
+            if id != AIR_ID {
+                made.top = made.top.max(pos.y);
+            }
+            made.changed = true;
         }
-        self.changed.insert(chunk);
         self.restamp(chunk, Some(pos));
         Ok(())
     }
@@ -377,13 +400,7 @@ impl MadeWorld {
             return Err(SetBlockError::NotMade(chunk));
         };
         let leaves = self.registry.kind(leaves::ID);
-        let width = CHUNK_WIDTH as usize;
-        let place_of = |index: usize| {
-            let y = LOWEST_LEVEL + (index / CHUNK_AREA) as i32;
-            let z = ((index / width) % width) as i32;
-            let x = (index % width) as i32;
-            IVec3::new(corner.x + x, y, corner.y + z)
-        };
+        let place_of = |index: usize| place_in_chunk(corner, index);
         let loaded_leaves: Vec<IVec3> = leaves
             .map(|leaves| {
                 blocks
@@ -403,25 +420,14 @@ impl MadeWorld {
         self.blocks
             .put_chunk(chunk, blocks, states)
             .map_err(SetBlockError::ChunkSize)?;
-        if self.made.contains(&chunk) {
-            self.levels
-                .retain(|&pos, _| BlockWorld::chunk_of(pos) != chunk);
-        }
-        for &(index, level) in levels {
-            // Each part is in range for an index inside the chunk; an index
-            // beyond it would lie above the world and is left out.
-            let y = LOWEST_LEVEL + (index / CHUNK_AREA) as i32;
-            if y > HIGHEST_LEVEL {
-                continue;
-            }
-            let z = ((index / width) % width) as i32;
-            let x = (index % width) as i32;
-            self.levels
-                .insert(IVec3::new(corner.x + x, y, corner.y + z), level);
-        }
-        self.made.insert(chunk);
-        self.changed.insert(chunk);
-        self.tops.insert(chunk, top);
+        let mut made = MadeChunk::new(true, top);
+        // An index beyond the chunk would lie above the world and is left out.
+        made.levels = levels
+            .iter()
+            .map(|&(index, level)| (place_of(index), level))
+            .filter(|(pos, _)| pos.y <= HIGHEST_LEVEL)
+            .collect();
+        self.chunks.insert(chunk, made);
         self.loaded_leaves
             .extend(loaded_leaves.into_iter().map(<(i32, i32, i32)>::from));
         self.restamp(chunk, None);
@@ -431,7 +437,8 @@ impl MadeWorld {
     /// The fluid level of the block at a place, if it holds a fluid with a
     /// level; `None` also for still water that world generation made.
     pub fn fluid_level(&self, pos: IVec3) -> Option<u8> {
-        self.levels.get(&pos).copied()
+        let made = self.chunks.get(&BlockWorld::chunk_of(pos))?;
+        made.levels.get(&pos).copied()
     }
 
     /// The blocks of a made chunk as stored, with the registry that names
@@ -439,7 +446,7 @@ impl MadeWorld {
     /// a chunk that is not made; a made chunk of air only has no stored
     /// blocks.
     pub fn chunk_blocks(&self, chunk: IVec2) -> Option<ChunkBlocks<'_>> {
-        self.made.contains(&chunk).then(|| ChunkBlocks {
+        self.is_made(chunk).then(|| ChunkBlocks {
             registry: &self.registry,
             stored: self.blocks.chunk_blocks(chunk),
         })
@@ -448,26 +455,27 @@ impl MadeWorld {
     /// Each place that holds a fluid with a level, with its level, in no
     /// particular order.
     pub fn fluid_levels(&self) -> impl Iterator<Item = (IVec3, u8)> + '_ {
-        self.levels.iter().map(|(&pos, &level)| (pos, level))
+        self.chunks
+            .values()
+            .flat_map(|made| made.levels.iter().map(|(&pos, &level)| (pos, level)))
     }
 
     /// Whether a place lies in a made chunk and inside the world height.
     pub fn holds(&self, pos: IVec3) -> bool {
-        self.made.contains(&BlockWorld::chunk_of(pos))
-            && (LOWEST_LEVEL..=HIGHEST_LEVEL).contains(&pos.y)
+        self.is_made(BlockWorld::chunk_of(pos)) && (LOWEST_LEVEL..=HIGHEST_LEVEL).contains(&pos.y)
     }
 
     /// The stamp of a made chunk: it changes whenever a block the chunk's
     /// mesh shows changes. 0 for a chunk that is not made.
     pub fn chunk_stamp(&self, chunk: IVec2) -> u64 {
-        self.stamps.get(&chunk).copied().unwrap_or(0)
+        self.chunks.get(&chunk).map_or(0, |made| made.stamp)
     }
 
     /// The block stamp of a made chunk: it changes whenever a block of the
     /// chunk, or one across its edge, changes, but not when a neighbouring
     /// chunk is only made or unloaded. 0 for a chunk that is not made.
     pub fn chunk_block_stamp(&self, chunk: IVec2) -> u64 {
-        self.block_stamps.get(&chunk).copied().unwrap_or(0)
+        self.chunks.get(&chunk).map_or(0, |made| made.block_stamp)
     }
 
     /// The chunks the players stand in, from the last time they were
@@ -479,7 +487,7 @@ impl MadeWorld {
     /// The made chunks, nearest to a player first (issue #498), so the
     /// land around the player is drawn before the land far away.
     pub fn chunks_nearest_first(&self) -> Vec<IVec2> {
-        let mut chunks: Vec<IVec2> = self.made.iter().copied().collect();
+        let mut chunks: Vec<IVec2> = self.made_chunks().collect();
         chunks.sort_by_key(|&chunk| (nearness(chunk, &self.focus), chunk.y, chunk.x));
         chunks
     }
@@ -487,7 +495,7 @@ impl MadeWorld {
     /// The places whose changes gave `chunk` a new stamp after `stamp`, if
     /// the world still knows them all (`DrawnWorld::changed_since`).
     pub fn changed_since(&self, chunk: IVec2, stamp: u64) -> Option<Vec<IVec3>> {
-        let edits = self.edits.get(&chunk)?;
+        let edits = &self.chunks.get(&chunk)?.edits;
         (stamp >= edits.whole).then(|| {
             edits
                 .places
@@ -500,7 +508,9 @@ impl MadeWorld {
 
     /// A level at or above the highest block of a made chunk.
     pub fn chunk_top(&self, chunk: IVec2) -> i32 {
-        self.tops.get(&chunk).copied().unwrap_or(LOWEST_LEVEL)
+        self.chunks
+            .get(&chunk)
+            .map_or(LOWEST_LEVEL, |made| made.top)
     }
 
     /// Gives `chunk` a new stamp, and so do its made neighbours that touch
@@ -521,21 +531,17 @@ impl MadeWorld {
             }
         }
         for (index, beside) in chunks.into_iter().enumerate() {
-            if self.made.contains(&beside) {
+            if let Some(made) = self.chunks.get_mut(&beside) {
                 let stamp = self.next_stamp;
-                self.stamps.insert(beside, stamp);
+                made.stamp = stamp;
                 if pos.is_some() || index == 0 {
-                    self.block_stamps.insert(beside, stamp);
+                    made.block_stamp = stamp;
                 }
                 self.next_stamp += 1;
-                let edits = self.edits.entry(beside).or_insert(Edits {
-                    whole: stamp,
-                    places: Vec::new(),
-                });
                 match pos {
-                    Some(pos) => edits.add(stamp, pos),
+                    Some(pos) => made.edits.add(stamp, pos),
                     None => {
-                        *edits = Edits {
+                        made.edits = Edits {
                             whole: stamp,
                             places: Vec::new(),
                         }
@@ -584,7 +590,7 @@ impl MadeWorld {
 
     /// The places that hold a fluid with a level.
     pub fn fluid_places(&self) -> Vec<IVec3> {
-        let mut places: Vec<IVec3> = self.levels.keys().copied().collect();
+        let mut places: Vec<IVec3> = self.fluid_levels().map(|(pos, _)| pos).collect();
         places.sort_by_key(|pos| (pos.y, pos.z, pos.x));
         places
     }
@@ -662,7 +668,7 @@ impl MadeWorld {
 
     /// Makes one chunk from the seed if it is not made yet.
     pub fn make_chunk(&mut self, chunk: IVec2) {
-        if !self.made.contains(&chunk) {
+        if !self.is_made(chunk) {
             self.make(chunk);
         }
     }
@@ -671,30 +677,41 @@ impl MadeWorld {
     /// made chunk that is not in `wanted`. A chunk beyond the range of block
     /// coordinates is not part of the world and is never made.
     pub fn follow(&mut self, wanted: &HashSet<IVec2>) {
-        let gone: Vec<IVec2> = self.made.difference(wanted).copied().collect();
+        let gone: Vec<IVec2> = self
+            .made_chunks()
+            .filter(|chunk| !wanted.contains(chunk))
+            .collect();
         for chunk in gone {
             self.blocks.remove_chunk(chunk);
-            self.made.remove(&chunk);
-            self.changed.remove(&chunk);
-            self.stamps.remove(&chunk);
-            self.block_stamps.remove(&chunk);
-            self.edits.remove(&chunk);
-            self.tops.remove(&chunk);
-            let inside = |pos: &IVec3| BlockWorld::chunk_of(*pos) == chunk;
-            self.levels.retain(|pos, _| !inside(pos));
-            self.touched.retain(|&pos| !inside(&IVec3::from(pos)));
-            self.fluid_touched.retain(|&pos| !inside(&IVec3::from(pos)));
-            self.leaf_touched.retain(|&pos| !inside(&IVec3::from(pos)));
-            self.loaded_leaves.retain(|&pos| !inside(&IVec3::from(pos)));
+            self.chunks.remove(&chunk);
+            self.forget_places_in(chunk);
             self.items.retain(|item| item.chunk != chunk);
             self.restamp(chunk, None);
         }
-        let mut missing: Vec<IVec2> = wanted.difference(&self.made).copied().collect();
+        let mut missing: Vec<IVec2> = wanted
+            .iter()
+            .copied()
+            .filter(|&chunk| !self.is_made(chunk))
+            .collect();
         // The order does not change any chunk; a fixed one keeps the work the
         // same from run to run.
         missing.sort_by_key(|chunk| (chunk.y, chunk.x));
         for chunk in missing {
             self.make(chunk);
+        }
+    }
+
+    /// Forgets the places of `chunk` that falling, the fluids and leaf decay
+    /// have still to look at: the chunk is unloaded.
+    fn forget_places_in(&mut self, chunk: IVec2) {
+        let outside = |&pos: &(i32, i32, i32)| BlockWorld::chunk_of(IVec3::from(pos)) != chunk;
+        for places in [
+            &mut self.touched,
+            &mut self.fluid_touched,
+            &mut self.leaf_touched,
+            &mut self.loaded_leaves,
+        ] {
+            places.retain(outside);
         }
     }
 
@@ -778,10 +795,19 @@ impl MadeWorld {
             warn!("chunk {chunk} is not made: a chunk of {} places", error.0);
             return;
         }
-        self.made.insert(chunk);
-        self.tops.insert(chunk, top);
+        self.chunks.insert(chunk, MadeChunk::new(false, top));
         self.restamp(chunk, None);
     }
+}
+
+/// The place of the index `index` of a chunk whose corner is `corner`, the
+/// index as [`BlockWorld::chunk_blocks`] gives it: x fastest, then z, then y.
+fn place_in_chunk(corner: IVec2, index: usize) -> IVec3 {
+    let width = CHUNK_WIDTH as usize;
+    let y = LOWEST_LEVEL + (index / CHUNK_AREA) as i32;
+    let z = ((index / width) % width) as i32;
+    let x = (index % width) as i32;
+    IVec3::new(corner.x + x, y, corner.y + z)
 }
 
 /// How many changed places a chunk keeps for drawing. Drawing looks at them
@@ -1047,7 +1073,7 @@ fn follow_players(
         .iter()
         .flat_map(|&centre| chunks_around(centre, *settings))
         .collect();
-    if wanted == *world.made_chunks() {
+    if wanted.len() == world.made_chunks().len() && wanted.iter().all(|&c| world.is_made(c)) {
         return;
     }
     let mut follow = |world: &mut MadeWorld, step: &HashSet<IVec2>| match store.as_deref_mut() {
@@ -1058,8 +1084,7 @@ fn follow_players(
     // once.
     let mut step: HashSet<IVec2> = world
         .made_chunks()
-        .intersection(&wanted)
-        .copied()
+        .filter(|chunk| wanted.contains(chunk))
         .chain(
             wanted
                 .iter()
@@ -1135,7 +1160,7 @@ mod tests {
         let centre = IVec2::new(3, -2);
         let world = walked(&[centre], DistanceSettings::default());
         assert_eq!(world.made_chunks().len(), 25, "25 chunks to start");
-        for &chunk in world.made_chunks() {
+        for chunk in world.made_chunks() {
             let apart = (chunk - centre).abs();
             assert!(apart.x <= 2 && apart.y <= 2, "{chunk} is around {centre}");
             for column in BlockWorld::chunk_columns(chunk).unwrap_or_default() {
@@ -1182,12 +1207,12 @@ mod tests {
         let start = IVec2::ZERO;
         let later = IVec2::new(3, 0);
         let world = walked(&[start, later], settings);
-        assert_eq!(*world.made_chunks(), around(later, settings));
-        let left = IVec2::new(-2, 0);
-        assert!(
-            !world.made_chunks().contains(&left),
-            "{left} was left behind"
+        assert_eq!(
+            world.made_chunks().collect::<HashSet<_>>(),
+            around(later, settings)
         );
+        let left = IVec2::new(-2, 0);
+        assert!(!world.is_made(left), "{left} was left behind");
         let floor = IVec3::new(left.x * CHUNK_WIDTH, LOWEST_LEVEL, 0);
         assert_eq!(
             world.block_id(floor),
@@ -1255,7 +1280,7 @@ mod tests {
             .ok();
         world.retune(tuning);
         assert_eq!(world.tuning(), tuning);
-        assert!(world.made_chunks().contains(&made_chunk), "still made");
+        assert!(world.is_made(made_chunk), "still made");
         world.make_chunk(later_chunk);
         let mut fresh = MadeWorld::new_tuned_world(seed(), tuning);
         fresh.make_chunk(made_chunk);
@@ -1355,10 +1380,10 @@ mod tests {
             let centre = chunk_of_feet(feet);
             let world = walked(&[centre], settings);
             assert!(
-                !world.made_chunks().is_empty(),
+                world.made_chunks().next().is_some(),
                 "feet {feet}: chunks are made"
             );
-            for &chunk in world.made_chunks() {
+            for chunk in world.made_chunks() {
                 assert!(
                     BlockWorld::chunk_columns(chunk).is_some(),
                     "feet {feet}: chunk {chunk} lies inside the coordinates"
@@ -1404,7 +1429,7 @@ mod tests {
     fn made(app: &App) -> HashSet<IVec2> {
         app.world()
             .get_resource::<MadeWorld>()
-            .map(|world| world.made_chunks().clone())
+            .map(|world| world.made_chunks().collect::<HashSet<IVec2>>())
             .unwrap_or_default()
     }
 
@@ -1658,9 +1683,7 @@ mod tests {
         );
         let world = app.world().get_resource::<MadeWorld>();
         assert!(
-            world.is_some_and(|world| world
-                .made_chunks()
-                .contains(&chunk_of_feet(world.start_feet()))),
+            world.is_some_and(|world| world.is_made(chunk_of_feet(world.start_feet()))),
             "the chunk where the player starts is made"
         );
     }
@@ -1777,5 +1800,100 @@ mod tests {
             .set(AppState::MainMenu);
         app.update();
         assert!(app.world().get_resource::<MadeWorld>().is_none());
+    }
+
+    /// A world with one changed chunk next to the player's: a block with a
+    /// fluid level put there in play, so it was changed, restamped, raised its
+    /// top and woke falling, the fluids and leaf decay.
+    fn changed_neighbour() -> (MadeWorld, IVec2, IVec3) {
+        let mut world = MadeWorld::new(seed());
+        let settings = DistanceSettings::default();
+        world.follow(&around(IVec2::ZERO, settings));
+        let chunk = IVec2::new(1, 0);
+        let pos = IVec3::new(CHUNK_WIDTH + 3, HIGHEST_LEVEL, 3);
+        assert_eq!(world.set_block(pos, "wanderlands:stone"), Ok(()));
+        assert_eq!(
+            world.load_block(
+                pos + IVec3::NEG_Y,
+                "wanderlands:fluid_water",
+                &NO_STATES,
+                Some(3)
+            ),
+            Ok(())
+        );
+        assert!(world.is_changed(chunk) && world.fluid_level(pos + IVec3::NEG_Y) == Some(3));
+        (world, chunk, pos)
+    }
+
+    // The module's description: without the store, unloading a chunk
+    // forgets it; nothing of it stays behind once it is unloaded.
+    #[test]
+    fn an_unloaded_chunk_leaves_nothing_of_itself_behind() {
+        let (mut world, chunk, pos) = changed_neighbour();
+        let wanted: HashSet<IVec2> = world.made_chunks().filter(|&c| c != chunk).collect();
+        world.follow(&wanted);
+        assert!(!world.is_made(chunk));
+        assert!(!world.is_changed(chunk), "no longer changed");
+        assert_eq!(world.chunk_stamp(chunk), 0, "a chunk not made has stamp 0");
+        assert_eq!(world.chunk_block_stamp(chunk), 0, "nor a block stamp");
+        assert_eq!(world.chunk_top(chunk), LOWEST_LEVEL, "nor a top");
+        assert_eq!(
+            world.changed_since(chunk, 0),
+            None,
+            "nor changes for drawing"
+        );
+        assert_eq!(world.fluid_level(pos + IVec3::NEG_Y), None);
+        assert_eq!(world.fluid_levels().count(), 0, "no fluid level is kept");
+        let inside = |places: Vec<IVec3>| {
+            places
+                .into_iter()
+                .any(|place| BlockWorld::chunk_of(place) == chunk)
+        };
+        assert!(!inside(world.take_touched()), "falling forgets it");
+        assert!(!inside(world.take_fluid_touched()), "the fluids forget it");
+        assert!(!inside(world.take_leaf_touched()), "leaf decay forgets it");
+    }
+
+    // Making an unloaded chunk again makes it from the seed alone: what was
+    // changed in it before is gone (the module's description).
+    #[test]
+    fn a_chunk_made_again_is_made_afresh() {
+        let (mut world, chunk, pos) = changed_neighbour();
+        let all: HashSet<IVec2> = world.made_chunks().collect();
+        let without: HashSet<IVec2> = all.iter().copied().filter(|&c| c != chunk).collect();
+        world.follow(&without);
+        world.follow(&all);
+        assert!(world.is_made(chunk));
+        assert!(!world.is_changed(chunk), "made from the seed, not changed");
+        assert_eq!(world.block_id(pos), None, "the placed block is gone");
+        assert_eq!(world.fluid_level(pos + IVec3::NEG_Y), None, "and its water");
+    }
+
+    // A chunk a save puts back over a made one holds the save's fluid levels
+    // only (`MadeWorld::load_chunk` replaces what it held).
+    #[test]
+    fn a_chunk_put_back_over_a_made_one_holds_only_the_saved_levels() {
+        let (mut world, chunk, pos) = changed_neighbour();
+        let blocks = vec![AIR; CHUNK_PLACES].into_boxed_slice();
+        assert_eq!(
+            world.load_chunk(chunk, blocks, BTreeMap::new(), &[(0, 5)]),
+            Ok(())
+        );
+        assert_eq!(
+            world.fluid_level(pos + IVec3::NEG_Y),
+            None,
+            "the old level is gone"
+        );
+        let corner = BlockWorld::chunk_corner(chunk).unwrap_or_default();
+        let first = IVec3::new(corner.x, LOWEST_LEVEL, corner.y);
+        assert_eq!(
+            world.fluid_level(first),
+            Some(5),
+            "index 0 is the corner's lowest place"
+        );
+        assert!(
+            world.is_changed(chunk),
+            "a chunk a save held counts as changed"
+        );
     }
 }

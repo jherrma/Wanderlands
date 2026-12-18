@@ -692,7 +692,7 @@ pub(crate) mod tests {
     /// The capture as it was before issue #501: every place of the chunk
     /// looked up one by one. The quick capture must give the same save.
     pub(crate) fn capture_place_by_place(world: &MadeWorld, chunk: IVec2) -> Option<ChunkSave> {
-        if !world.made_chunks().contains(&chunk) {
+        if !world.is_made(chunk) {
             return None;
         }
         let corner = BlockWorld::chunk_corner(chunk)?;
