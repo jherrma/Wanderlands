@@ -178,14 +178,13 @@ pub(super) fn exhaust(
 
 /// How far starving may lower the health of a player on `difficulty`, as
 /// the health it stops at (`game-mechanics/PLAYER.md`, Player: health and
-/// healing, Starving): easy 10, medium 1, hard 0 so that it can kill.
+/// healing, Starving): easy 10; medium and hard 0, so that it can kill.
 /// Peaceful has none: hunger never hurts there (`specification/DIFFICULTY.md`).
 fn starving_floor(difficulty: Difficulty) -> Option<f32> {
     match difficulty {
         Difficulty::Peaceful => None,
         Difficulty::Easy => Some(10.0),
-        Difficulty::Medium => Some(1.0),
-        Difficulty::Hard => Some(0.0),
+        Difficulty::Medium | Difficulty::Hard => Some(0.0),
     }
 }
 
@@ -468,12 +467,13 @@ mod tests {
     }
 
     #[test]
-    fn on_medium_starving_stops_at_1_health() {
-        // game-mechanics/PLAYER.md, Player: health and healing, Starving: medium stops at
-        // 1 health.
+    fn on_medium_starving_can_kill() {
+        // game-mechanics/PLAYER.md, Player: health and healing, Starving: medium never
+        // stops and can kill; specification/TOOLS-AND-WEAPONS.md, The damage rule: no
+        // health left is dead.
         let mut app = starving_on(Difficulty::Medium);
         run_ticks(&mut app, 80 * 25);
-        assert_eq!(health_of(&mut app), 1.0);
+        assert_eq!(health_of(&mut app), 0.0);
     }
 
     #[test]
