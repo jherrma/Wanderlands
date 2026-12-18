@@ -3141,17 +3141,19 @@ mod tests {
         // material and texture the redrawn meshes show is one the first
         // drawing made.
         let mut app = floor_app();
+        // The floor is far from any camera of play, so its blocks have the
+        // material that stays out of the depth pass (issue #720).
         let used = |app: &mut App| {
-            let materials: BTreeSet<AssetId<StandardMaterial>> = app
+            let materials: BTreeSet<AssetId<OutOfDepthMaterial>> = app
                 .world_mut()
-                .query_filtered::<&MeshMaterial3d<StandardMaterial>, With<WorldMesh<Floor>>>()
+                .query_filtered::<&MeshMaterial3d<OutOfDepthMaterial>, With<WorldMesh<Floor>>>()
                 .iter(app.world())
                 .map(|material| material.0.id())
                 .collect();
-            let stored = app.world().resource::<Assets<StandardMaterial>>();
+            let stored = app.world().resource::<Assets<OutOfDepthMaterial>>();
             let textures: BTreeSet<AssetId<Image>> = materials
                 .iter()
-                .filter_map(|id| stored.get(*id)?.base_color_texture.as_ref())
+                .filter_map(|id| stored.get(*id)?.base.base_color_texture.as_ref())
                 .map(Handle::id)
                 .collect();
             (materials, textures)

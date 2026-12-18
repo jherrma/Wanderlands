@@ -233,7 +233,9 @@ mod tests {
     #[test]
     fn the_game_leaves_far_land_out_of_its_shadow_maps() {
         let mut app = App::new();
-        app.add_plugins(crate::render::RenderPlugin);
+        // The block materials the render plugin adds need the asset store.
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .add_plugins(crate::render::RenderPlugin);
         assert!(app.is_plugin_added::<ShadowReachPlugin>());
     }
 
