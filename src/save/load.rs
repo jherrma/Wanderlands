@@ -24,8 +24,8 @@ use bevy::prelude::*;
 
 use crate::app_state::AppState;
 use crate::blocks::kinds::furnace::Furnace;
-use crate::player::EnterAt;
 use crate::player::movement::Body;
+use crate::player::{EnterAt, EnterWith};
 use crate::storage::{DataFolder, WorldId};
 use crate::world::block_world::BlockWorld;
 #[cfg(test)]
@@ -405,6 +405,11 @@ impl OpeningWorld {
                 ..Body::at(place.feet, place.yaw)
             }));
         }
+        // A save made before health and hunger were saved opens with a new
+        // player's.
+        if let Some(vitals) = settings.vitals {
+            world.insert_resource(EnterWith(vitals));
+        }
         // A save made before the inventory was saved opens with an empty
         // one.
         world.insert_resource(settings.inventory.clone().unwrap_or_default());
@@ -434,8 +439,10 @@ mod tests {
     use bevy::state::app::StatesPlugin;
 
     use super::*;
+    use crate::combat::damage::Health;
     use crate::difficulty::Difficulty;
     use crate::modes::GameMode;
+    use crate::player::hunger::PlayerHunger;
     use crate::player::movement::Body;
     use crate::save::chunk::tests::sample_chunk;
     use crate::save::compress::compress;
@@ -860,6 +867,7 @@ mod tests {
             player_chunk: IVec2::ZERO,
             player: None,
             inventory: None,
+            vitals: None,
         };
         let mut bytes = Vec::new();
         assert!(write_world(&mut bytes, &settings, chunks).is_ok());
@@ -960,6 +968,7 @@ mod tests {
                 player_chunk: IVec2::ZERO,
                 player: None,
                 inventory: None,
+                vitals: None,
             },
             last_saved_with: Version::new(0, 0, 1),
             save_format: SAVE_FORMAT,
@@ -999,6 +1008,7 @@ mod tests {
                 player_chunk: IVec2::ZERO,
                 player: None,
                 inventory: None,
+                vitals: None,
             },
             last_saved_with,
             save_format,
@@ -1205,6 +1215,107 @@ mod tests {
         assert_eq!((bodies[0].yaw, bodies[0].pitch), (place.yaw, place.pitch));
     }
 
+    /// The health and hunger of every player in the world.
+    fn the_vitals(app: &mut App) -> Vec<(Health, PlayerHunger)> {
+        let mut players = app.world_mut().query::<(&Health, &PlayerHunger)>();
+        players
+            .iter(app.world())
+            .map(|(health, hunger)| (*health, *hunger))
+            .collect()
+    }
+
+    // specification/WORLD.md, Saves (saved worlds load back exactly as they
+    // were saved, the player included) and specification/FOOD-AND-HUNGER.md
+    // (hunger and saturation are saved with the player): the player comes
+    // back as hurt and as hungry as they were, not as a new player.
+    #[test]
+    fn a_saved_world_reopens_with_the_players_health_and_hunger() {
+        let (folder, _scratch) = scratch();
+        let mut app = app_with_player(&folder);
+        app.insert_resource(MadeWorld::new(WorldSeed::chosen(SEED)));
+        set_state(&mut app, AppState::InGame);
+        let health = Health { points: 6.5 };
+        let hunger = PlayerHunger {
+            points: 9,
+            saturation: 2,
+            exhaustion: 1234,
+            work: 0,
+            starving: 0,
+            healing: 0,
+        };
+        {
+            let mut players = app.world_mut().query::<(&mut Health, &mut PlayerHunger)>();
+            for (mut at, mut with) in players.iter_mut(app.world_mut()) {
+                *at = health;
+                *with = hunger;
+            }
+        }
+        save(&mut app);
+
+        leave_and_reopen(&mut app, &folder);
+        assert_eq!(the_vitals(&mut app), vec![(health, hunger)]);
+    }
+
+    /// A new player's health and hunger (specification/FOOD-AND-HUNGER.md:
+    /// full health, a full hunger bar, empty saturation).
+    fn a_new_players_vitals() -> (Health, PlayerHunger) {
+        (
+            Health {
+                points: crate::player::health::MAX_HEALTH,
+            },
+            PlayerHunger {
+                points: crate::player::hunger::MAX_HUNGER,
+                saturation: 0,
+                ..PlayerHunger::default()
+            },
+        )
+    }
+
+    // A save made before health and hunger were saved opens with a new
+    // player's, without failing.
+    #[test]
+    fn a_save_without_health_and_hunger_opens_with_a_new_players() {
+        let (folder, _scratch) = scratch();
+        let id = test_id();
+        write_metadata_only(&folder, id, &with_versions(game_version(), SAVE_FORMAT));
+        let mut app = app_with_player(&folder);
+        opening(&folder, Some(id)).enter(app.world_mut());
+        app.update();
+        app.update();
+        assert_eq!(the_vitals(&mut app), vec![a_new_players_vitals()]);
+    }
+
+    // The saved health and hunger belong to the saved world only: after
+    // leaving a reopened hurt and hungry world, a newly made world starts
+    // with a new player's (specification/FOOD-AND-HUNGER.md).
+    #[test]
+    fn a_new_world_after_a_saved_one_starts_with_a_new_players_health_and_hunger() {
+        let (folder, _scratch) = scratch();
+        let mut app = app_with_player(&folder);
+        app.insert_resource(MadeWorld::new(WorldSeed::chosen(SEED)));
+        set_state(&mut app, AppState::InGame);
+        let hurt = Health { points: 4.0 };
+        {
+            let mut players = app.world_mut().query::<(&mut Health, &mut PlayerHunger)>();
+            for (mut health, mut hunger) in players.iter_mut(app.world_mut()) {
+                *health = hurt;
+                hunger.points = 5;
+            }
+        }
+        save(&mut app);
+        leave_and_reopen(&mut app, &folder);
+        assert_eq!(
+            the_vitals(&mut app).first().map(|(health, _)| *health),
+            Some(hurt),
+            "the saved world reopens hurt"
+        );
+
+        set_state(&mut app, AppState::MainMenu);
+        app.insert_resource(MadeWorld::new(WorldSeed::chosen(SEED + 1)));
+        set_state(&mut app, AppState::InGame);
+        assert_eq!(the_vitals(&mut app), vec![a_new_players_vitals()]);
+    }
+
     // specification/WORLD.md, Saves: when the player opens a save, the chunk
     // the player was in loads first: it is in the world, as the save holds
     // it, before any other chunk is made.
@@ -1253,6 +1364,7 @@ mod tests {
                 player_chunk,
                 player,
                 inventory: None,
+                vitals: None,
             },
             last_saved_with: game_version(),
             save_format: SAVE_FORMAT,

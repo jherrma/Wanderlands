@@ -195,17 +195,49 @@ fn forget_progress(mut progress: ResMut<BreakProgress>) {
 #[derive(Resource, Debug, Clone, Copy, PartialEq)]
 pub struct EnterAt(pub Body);
 
+/// The player's health and hunger: what a saved world keeps of the player
+/// besides the body (`specification/WORLD.md`, Saves;
+/// `specification/FOOD-AND-HUNGER.md`, Hunger and Saturation).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Vitals {
+    pub health: crate::combat::damage::Health,
+    pub hunger: hunger::PlayerHunger,
+}
+
+/// The health and hunger a saved world puts the player back in; without it
+/// the player enters as a new player. It is used once, when the player
+/// enters.
+#[derive(Resource, Debug, Clone, Copy, PartialEq)]
+pub struct EnterWith(pub Vitals);
+
 /// The sky the camera of play starts with, and its fog: the day's blue. The
 /// sky then follows the time of day (`crate::render::sky`).
 const DAY_SKY: Color = crate::render::sky::DAY_SKY;
 
-fn spawn_player<G: Ground>(mut commands: Commands, shown: Res<G>, enter_at: Option<Res<EnterAt>>) {
+fn spawn_player<G: Ground>(
+    mut commands: Commands,
+    shown: Res<G>,
+    enter_at: Option<Res<EnterAt>>,
+    enter_with: Option<Res<EnterWith>>,
+) {
     let body = match enter_at {
         Some(at) => {
             commands.remove_resource::<EnterAt>();
             at.0
         }
         None => Body::at(shown.start_feet(), 0.0),
+    };
+    // A new player has full health, a full hunger bar and no saturation
+    // (`specification/FOOD-AND-HUNGER.md`).
+    let vitals = match enter_with {
+        Some(with) => {
+            commands.remove_resource::<EnterWith>();
+            with.0
+        }
+        None => Vitals {
+            health: health::full_health(),
+            hunger: hunger::PlayerHunger::default(),
+        },
     };
     commands.spawn((
         DespawnOnExit(AppState::InGame),
@@ -218,9 +250,9 @@ fn spawn_player<G: Ground>(mut commands: Commands, shown: Res<G>, enter_at: Opti
         // (`game-mechanics/WORLD.md`, Distance fog).
         crate::render::view_fog::edge_fog(DAY_SKY),
         body,
-        health::full_health(),
+        vitals.health,
         fall::Fall::at(body.feet.y),
-        hunger::PlayerHunger::default(),
+        vitals.hunger,
         ForwardPresses::default(),
         PreviousFeet(body.feet),
         camera_transform(&body, body.feet, 0.0),
