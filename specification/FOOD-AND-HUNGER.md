@@ -57,7 +57,7 @@ This file states the player's hunger, the food of the MVP, how eating works, how
 - Eating takes a short moment, which the player can see and hear. The time is data in `game-mechanics/FOOD.md`. When it ends, one food item is used up and the hunger bar fills by that food's amount, and saturation grows by the same amount.
 - While the player eats, the food being eaten is shown at the bottom of the view, moving up and down, with crumbs flying from it. A progress ring shows how far the eating has come.
 - When one food item has been eaten and the player still holds the use action and the hunger bar is not full, eating starts again at once with the next item of the stack. It goes on until the player lets go of the use action, the hunger bar is full, or the stack runs out.
-- A potato or a carrot in hand is planted, not eaten, when the player points at tilled dirt where it can be planted. This holds also when the hunger bar is not full. Pointing anywhere else, the use action eats it (`CONTROLS.md`, `BLOCKS.md`).
+- A potato or a carrot in hand is planted, not eaten, when the player points at tilled dirt where it can be planted. This holds also when the hunger bar is not full. Pointing at anything else, it is food like any other and is used as this section says (`CONTROLS.md`, `BLOCKS.md`).
 - The player can stop eating before it ends, by letting go of the use action or changing the item in hand. Nothing is used up and the bar does not change.
 - A player whose hunger bar is full cannot start eating.
 - Food that would fill the bar beyond full fills it to full; the rest of the hunger points is lost. Saturation grows by the food's full amount, up to the most it can hold.
