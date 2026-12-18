@@ -148,7 +148,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Hitting creatures (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Hit damage of the hand, the swords and the tools by material; open: other items, the scissors, protection after damage, and the hoe's damage to confirm. |
 | Hotbar | [MISC.md](MISC.md) | 9 slots, plus a grid of 3 rows of 9; always visible during play; keys 1 to 9 choose the slot; the mouse wheel moves to the previous (up) or next (down) slot and wraps around at the ends. |
 | Hunger bar | [FOOD.md](FOOD.md) | 20 points; no running at 6 or below. |
-| Ids (heading) | [BLOCKS.md](BLOCKS.md) | The `wanderlands` namespace; fluid ids carry the `fluid_` prefix (`wanderlands:fluid_water`, `wanderlands:fluid_lava`); states are not separate ids; the state names `tree_type`, `orientation`, `facing`, `growth_stage`, `wet`, `open`, `layers`; a block item has its own id; every item id ends in `_item`. |
+| Ids (heading) | [BLOCKS.md](BLOCKS.md) | The `wanderlands` namespace; fluid ids carry the `fluid_` prefix (`wanderlands:fluid_water`, `wanderlands:fluid_lava`); states are not separate ids; the state names `tree_type`, `orientation`, `facing`, `growth_stage`, `wet`, `open`, `layers`; a block and the item of the same kind share one id; no item id carries an `_item` suffix. |
 | Item states | [BLOCKS.md](BLOCKS.md) | Which items carry a tree-type state. |
 | Items on the ground (heading) | [MISC.md](MISC.md) | Items disappear after 5 minutes in a loaded chunk; landed arrows after 2 minutes, or at once when their chunk is unloaded. |
 | Jump height, step height | [PLAYER.md](PLAYER.md) | Jump and step heights. |
