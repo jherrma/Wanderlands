@@ -9,6 +9,7 @@
 //! [`FluidsPlugin`] for it.
 
 pub mod lava;
+mod schedule;
 pub mod water;
 
 use crate::blocks::access::BlockAccess;

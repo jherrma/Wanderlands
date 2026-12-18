@@ -17,8 +17,6 @@
 //! pace, never fills a space at once, and a freshly made world, where no
 //! place changed, stays at rest.
 
-use std::collections::BTreeMap;
-
 use bevy::math::IVec3;
 use bevy::prelude::Resource;
 
@@ -28,7 +26,8 @@ use crate::blocks::kinds::plants::placing_replaces;
 use crate::blocks::kinds::stone::{COBBLESTONE_ID, STONE_ID};
 use crate::fire::{FIRE_ID, is_flammable};
 
-use super::FluidWorld;
+use super::schedule::{Schedule, near};
+use super::{FluidWorld, NEIGHBOURS, SIDES};
 
 /// The level of still lava (`game-mechanics/FLUIDS.md`, Lava).
 pub const STILL: u8 = 0;
@@ -92,81 +91,22 @@ impl LavaRules {
 /// numbers); one try per pace of surface lava.
 pub const FIRE_TRY_TICKS: u64 = 30;
 
-/// The four places beside a place, in a fixed order.
-const SIDES: [IVec3; 4] = [IVec3::X, IVec3::NEG_X, IVec3::Z, IVec3::NEG_Z];
-
-/// The six places next to a place.
-const NEIGHBOURS: [IVec3; 6] = [
-    IVec3::X,
-    IVec3::NEG_X,
-    IVec3::Y,
-    IVec3::NEG_Y,
-    IVec3::Z,
-    IVec3::NEG_Z,
-];
-
-/// How many rounds of reacting to changes one tick allows at most, so that a
-/// world that keeps changing cannot hold up a tick.
-const MOST_ROUNDS: usize = 64;
-
 /// The lava that waits to spread, and the game tick it waits for.
 #[derive(Resource, Debug, Clone, Default, PartialEq, Eq)]
-pub struct Lava {
-    /// The ticks counted so far.
-    now: u64,
-    /// Each lava place that is due to update, with the tick it is due at.
-    due: BTreeMap<(i32, i32, i32), u64>,
-}
+pub struct Lava(Schedule);
 
 impl Lava {
     /// Each place whose lava is still spreading, with the ticks left until
     /// it spreads, for a save (`specification/FLUIDS.md`, Water and the
     /// world: what is still spreading goes on after loading).
     pub fn spreading(&self) -> Vec<(IVec3, u32)> {
-        self.due
-            .iter()
-            .map(|(&pos, &at)| {
-                let left = at.saturating_sub(self.now);
-                (IVec3::from(pos), u32::try_from(left).unwrap_or(u32::MAX))
-            })
-            .collect()
+        self.0.waiting()
     }
 
     /// Lava that goes on spreading where a save left it: each place spreads
     /// once its ticks left are over.
     pub fn resume(spreading: &[(IVec3, u32)]) -> Self {
-        Self {
-            now: 0,
-            due: spreading
-                .iter()
-                .map(|&(pos, left)| (pos.into(), u64::from(left)))
-                .collect(),
-        }
-    }
-
-    /// Wakes the lava at `pos`: it updates `pace` ticks from now, or earlier
-    /// if it already waits for an earlier tick.
-    fn wake(&mut self, pos: IVec3, pace: u32) {
-        let at = self.now + u64::from(pace);
-        self.due
-            .entry(pos.into())
-            .and_modify(|due| *due = (*due).min(at))
-            .or_insert(at);
-    }
-
-    /// Reacts to the places that changed until no change is left: lava at
-    /// or next to one meets the water next to it at once, and is woken to
-    /// spread. Returns whether a block changed.
-    fn notice(&mut self, world: &mut (impl FluidWorld + ?Sized), rules: LavaRules) -> bool {
-        let mut changed = false;
-        for _ in 0..MOST_ROUNDS {
-            let changes = world.take_fluid_changes();
-            if changes.is_empty() {
-                break;
-            }
-            changed |= self.react(world, &changes, rules);
-        }
-        changed
+        Self(Schedule::resume(spreading))
     }
 
     /// Reacts to the places in `changes`: lava at or next to one meets the
@@ -179,21 +119,14 @@ impl Lava {
         rules: LavaRules,
     ) -> bool {
         let mut changed = false;
-        let mut near = std::collections::BTreeSet::new();
-        for &pos in changes {
-            near.insert(<(i32, i32, i32)>::from(pos));
-            for offset in NEIGHBOURS {
-                near.insert((pos + offset).into());
-            }
-        }
-        for pos in near.into_iter().map(IVec3::from) {
+        for pos in near(changes) {
             if !is_lava(world, pos) {
                 continue;
             }
             if meet_water(world, pos) {
                 changed = true;
             } else {
-                self.wake(pos, rules.ticks_per_block);
+                self.0.wake(pos, rules.ticks_per_block);
             }
         }
         changed
@@ -201,7 +134,7 @@ impl Lava {
 
     /// Counts one more game tick.
     pub(super) fn advance(&mut self) {
-        self.now += 1;
+        self.0.advance();
     }
 
     /// Updates the lava due this tick. Returns whether a block changed.
@@ -210,16 +143,8 @@ impl Lava {
         world: &mut (impl FluidWorld + ?Sized),
         rules: LavaRules,
     ) -> bool {
-        let now = self.now;
-        let due: Vec<IVec3> = self
-            .due
-            .iter()
-            .filter(|&(_, &at)| at <= now)
-            .map(|(&pos, _)| IVec3::from(pos))
-            .collect();
         let mut changed = false;
-        for pos in due {
-            self.due.remove(&pos.into());
+        for pos in self.0.take_due() {
             changed |= update(world, pos, rules);
         }
         changed
@@ -228,7 +153,8 @@ impl Lava {
     /// Lets every lava block try to start a fire, when this tick is one of
     /// its tries. Returns whether a fire started.
     pub(super) fn try_fires(&self, world: &mut (impl FluidWorld + ?Sized)) -> bool {
-        self.now.is_multiple_of(FIRE_TRY_TICKS) && start_fires(world, self.now)
+        let now = self.0.now();
+        now.is_multiple_of(FIRE_TRY_TICKS) && start_fires(world, now)
     }
 }
 
@@ -411,24 +337,6 @@ fn start_fires(world: &mut (impl FluidWorld + ?Sized), now: u64) -> bool {
     started
 }
 
-/// One game tick of lava in `world`: lava next to changed places meets water
-/// and wakes, the lava due this tick updates, and every lava block tries to
-/// start a fire at its interval. Returns whether a block changed.
-/// The game runs lava together with water (`super::tick`).
-pub fn tick(world: &mut (impl FluidWorld + ?Sized), lava: &mut Lava, rules: LavaRules) -> bool {
-    lava.advance();
-    let mut changed = lava.notice(world, rules);
-    changed |= lava.run_due(world, rules);
-    // What changed this tick wakes its lava now, so the next block follows
-    // one pace after this one.
-    changed |= lava.notice(world, rules);
-    if lava.try_fires(world) {
-        changed = true;
-        lava.notice(world, rules);
-    }
-    changed
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::{BTreeSet, HashMap};
@@ -438,6 +346,40 @@ mod tests {
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use super::*;
+    use crate::fluids::MOST_ROUNDS;
+
+    /// Reacts to the places that changed until no change is left: lava at
+    /// or next to one meets the water next to it at once, and is woken to
+    /// spread. Returns whether a block changed.
+    fn notice(world: &mut (impl FluidWorld + ?Sized), lava: &mut Lava, rules: LavaRules) -> bool {
+        let mut changed = false;
+        for _ in 0..MOST_ROUNDS {
+            let changes = world.take_fluid_changes();
+            if changes.is_empty() {
+                break;
+            }
+            changed |= lava.react(world, &changes, rules);
+        }
+        changed
+    }
+
+    /// One game tick of lava alone in `world`: lava next to changed places
+    /// meets water and wakes, the lava due this tick updates, and every lava
+    /// block tries to start a fire at its interval. Returns whether a block
+    /// changed. The game runs lava together with water (`crate::fluids::tick`).
+    fn tick(world: &mut (impl FluidWorld + ?Sized), lava: &mut Lava, rules: LavaRules) -> bool {
+        lava.advance();
+        let mut changed = notice(world, lava, rules);
+        changed |= lava.run_due(world, rules);
+        // What changed this tick wakes its lava now, so the next block
+        // follows one pace after this one.
+        changed |= notice(world, lava, rules);
+        if lava.try_fires(world) {
+            changed = true;
+            notice(world, lava, rules);
+        }
+        changed
+    }
     use crate::blocks::access::BlockAccess;
     use crate::items::stack::ItemStack;
 
