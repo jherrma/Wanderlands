@@ -1,0 +1,157 @@
+//! The family a block kind belongs to, found once from its full id.
+//!
+//! Every question the game asks of a block kind (how long it takes to
+//! break, what it gives, whether it can be placed, which texture a face
+//! shows, how the body collides with it, whether it burns) is answered by a
+//! match over its family, so a new family is added to the lookup here and
+//! then to each match, which the compiler points out.
+
+use crate::blocks::breaking::{LAVA_ID, WATER_ID};
+use crate::blocks::def::{self, BlockDef};
+use crate::blocks::kinds::air::AIR_ID;
+use crate::blocks::kinds::bed::BED;
+use crate::blocks::kinds::bedrock::BEDROCK;
+use crate::blocks::kinds::cloud::CLOUD;
+use crate::blocks::kinds::fence::{self, FenceDef};
+use crate::blocks::kinds::furnace::FURNACE_ID;
+use crate::blocks::kinds::leaves;
+use crate::blocks::kinds::plants::Plant;
+use crate::blocks::kinds::sapling::SAPLING_ID;
+use crate::blocks::kinds::stairs::Stairs;
+use crate::blocks::kinds::stone::{self, StoneDef};
+use crate::blocks::kinds::wood::WoodKind;
+use crate::blocks::kinds::workbench::WORKBENCH;
+use crate::fire::FIRE_ID;
+
+/// The family of a block kind, with the family's own definition where it
+/// has one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Family {
+    /// A kind of the block table: dirt, the grass block, sand, gravel, and
+    /// the workbench, which shares its shape.
+    Table(&'static BlockDef),
+    /// Stone, cobblestone, the ores and obsidian.
+    Stone(&'static StoneDef),
+    /// The fence and the fence gate.
+    Fence(&'static FenceDef),
+    Furnace,
+    Bed,
+    /// Logs and planks; the tree type is a state.
+    Wood(WoodKind),
+    Leaves,
+    /// Grass, high grass and the flowers.
+    Plant(Plant),
+    Sapling,
+    WoodenStairs,
+    StoneStairs,
+    Bedrock,
+    Cloud,
+    Water,
+    Lava,
+    Fire,
+    Air,
+    /// An id of none of the families above, an unknown one included.
+    Other,
+}
+
+/// The family of the block kind `id`. The families hold disjoint ids, so
+/// the order of the checks changes no answer; the most common kinds come
+/// first because drawing asks this for every face.
+pub fn family(id: &str) -> Family {
+    if let Some(block) = def::block(id) {
+        return Family::Table(block);
+    }
+    if let Some(block) = stone::stone_block(id) {
+        return Family::Stone(block);
+    }
+    if id == WORKBENCH.id {
+        return Family::Table(&WORKBENCH);
+    }
+    if let Some(wood) = WoodKind::from_id(id) {
+        return Family::Wood(wood);
+    }
+    if let Some(plant) = Plant::from_id(id) {
+        return Family::Plant(plant);
+    }
+    if let Some(block) = fence::fence(id) {
+        return Family::Fence(block);
+    }
+    match id {
+        AIR_ID => Family::Air,
+        WATER_ID => Family::Water,
+        LAVA_ID => Family::Lava,
+        FIRE_ID => Family::Fire,
+        leaves::ID => Family::Leaves,
+        SAPLING_ID => Family::Sapling,
+        FURNACE_ID => Family::Furnace,
+        Stairs::WOODEN_ID => Family::WoodenStairs,
+        Stairs::STONE_ID => Family::StoneStairs,
+        _ if id == BED.id => Family::Bed,
+        _ if id == BEDROCK.id => Family::Bedrock,
+        _ if id == CLOUD.id => Family::Cloud,
+        _ => Family::Other,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
+    use super::*;
+    use crate::blocks::kinds::fence::FENCES;
+    use crate::blocks::kinds::stone::STONE_BLOCKS;
+    #[cfg(target_arch = "wasm32")]
+    use wasm_bindgen_test::wasm_bindgen_test as test;
+
+    /// Every id of a known family, with the family it must resolve to, read
+    /// from each family's own table.
+    fn known() -> Vec<(&'static str, Family)> {
+        let mut ids: Vec<(&'static str, Family)> = def::BLOCKS
+            .iter()
+            .map(|block| (block.id, Family::Table(block)))
+            .collect();
+        ids.push((WORKBENCH.id, Family::Table(&WORKBENCH)));
+        ids.extend(STONE_BLOCKS.iter().map(|b| (b.id, Family::Stone(b))));
+        ids.extend(FENCES.iter().map(|b| (b.id, Family::Fence(b))));
+        ids.extend(WoodKind::ALL.map(|w| (w.id(), Family::Wood(w))));
+        ids.extend(Plant::ALL.map(|p| (p.id(), Family::Plant(p))));
+        ids.extend([
+            (FURNACE_ID, Family::Furnace),
+            (BED.id, Family::Bed),
+            (leaves::ID, Family::Leaves),
+            (SAPLING_ID, Family::Sapling),
+            (Stairs::WOODEN_ID, Family::WoodenStairs),
+            (Stairs::STONE_ID, Family::StoneStairs),
+            (BEDROCK.id, Family::Bedrock),
+            (CLOUD.id, Family::Cloud),
+            (WATER_ID, Family::Water),
+            (LAVA_ID, Family::Lava),
+            (FIRE_ID, Family::Fire),
+            (AIR_ID, Family::Air),
+        ]);
+        ids
+    }
+
+    #[test]
+    fn every_known_id_resolves_to_its_own_family() {
+        for (id, expected) in known() {
+            assert_eq!(family(id), expected, "{id}");
+        }
+    }
+
+    #[test]
+    fn no_id_belongs_to_two_families() {
+        // The lookup's order is free only while the families hold disjoint ids.
+        let mut ids: Vec<_> = known().into_iter().map(|(id, _)| id).collect();
+        let all = ids.len();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), all, "an id is listed by two families");
+    }
+
+    #[test]
+    fn an_unknown_id_is_of_no_family() {
+        for id in ["somepack:stone", "stone", "wanderlands:no_such_block", ""] {
+            assert_eq!(family(id), Family::Other, "{id}");
+        }
+    }
+}

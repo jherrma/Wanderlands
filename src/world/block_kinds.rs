@@ -3,13 +3,10 @@
 
 use bevy::math::IVec3;
 
-use crate::blocks::breaking::{LAVA_ID, WATER_ID};
+use crate::blocks::family::{Family, family};
 use crate::blocks::kinds::cloud::CLOUD;
-use crate::blocks::kinds::fence::{COLLISION_HEIGHT, FENCE_GATE_ID, FENCE_ID, GateState};
-use crate::blocks::kinds::plants::is_passable_plant;
+use crate::blocks::kinds::fence::{COLLISION_HEIGHT, FENCE_ID, GateState};
 use crate::blocks::kinds::sapling::TreeSite;
-use crate::blocks::kinds::stairs::Stairs;
-use crate::fire::FIRE_ID;
 use crate::player::ground::Collision;
 
 use super::block_world::BlockWorld;
@@ -36,13 +33,13 @@ impl TreeSite for BlockWorld {
 /// (grass, high grass, flowers, saplings) and the cloud are passable
 /// (`game-mechanics/BLOCKS.md`, Blocks: properties).
 pub fn collision_of(id: &str) -> Collision {
-    match id {
-        WATER_ID | LAVA_ID | FIRE_ID => Collision::Passable,
-        _ if id == CLOUD.id && !CLOUD.solid => Collision::Passable,
-        _ if is_passable_plant(id) => Collision::Passable,
-        FENCE_ID => Collision::of_height(COLLISION_HEIGHT),
-        FENCE_GATE_ID => Collision::of_height(GateState::default().collision_height()),
-        Stairs::WOODEN_ID | Stairs::STONE_ID => Collision::Stairs,
+    match family(id) {
+        Family::Water | Family::Lava | Family::Fire | Family::Sapling => Collision::Passable,
+        Family::Cloud if !CLOUD.solid => Collision::Passable,
+        Family::Plant(plant) if !plant.is_solid() => Collision::Passable,
+        Family::Fence(fence) if fence.id == FENCE_ID => Collision::of_height(COLLISION_HEIGHT),
+        Family::Fence(_) => Collision::of_height(GateState::default().collision_height()),
+        Family::WoodenStairs | Family::StoneStairs => Collision::Stairs,
         _ => Collision::FULL,
     }
 }
@@ -50,10 +47,14 @@ pub fn collision_of(id: &str) -> Collision {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::blocks::breaking::{LAVA_ID, WATER_ID};
+    use crate::blocks::kinds::fence::FENCE_GATE_ID;
     use crate::blocks::kinds::leaves;
     use crate::blocks::kinds::plants::{Plant, placing_replaces};
     use crate::blocks::kinds::sapling::{SAPLING_ID, grow_tree, is_replaceable_id};
+    use crate::blocks::kinds::stairs::Stairs;
     use crate::blocks::kinds::stone::STONE_ID;
+    use crate::fire::FIRE_ID;
     use crate::world::block_world::HIGHEST_LEVEL;
     use crate::world::registry::{AIR, BlockRegistry};
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).

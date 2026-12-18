@@ -2,6 +2,7 @@
 
 pub mod breaking;
 pub mod def;
+pub mod family;
 pub mod furnace_work;
 pub mod kinds;
 pub mod leaf_decay;

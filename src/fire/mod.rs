@@ -6,12 +6,7 @@
 //! out (issues #224 and #225) is not written yet, so a fire that lava starts
 //! stays where it is.
 
-use crate::blocks::kinds::bed::BED;
-use crate::blocks::kinds::fence::{FENCE_GATE_ID, FENCE_ID};
-use crate::blocks::kinds::leaves;
-use crate::blocks::kinds::sapling::SAPLING_ID;
-use crate::blocks::kinds::stairs::Stairs;
-use crate::blocks::kinds::wood::WoodKind;
+use crate::blocks::family::{Family, family};
 use crate::blocks::kinds::workbench::WORKBENCH_ID;
 
 /// The id of fire (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
@@ -21,26 +16,30 @@ pub const FIRE_ID: &str = "wanderlands:fire";
 /// nothing else (`specification/FIRE.md`, Which blocks burn). The tree type
 /// is a state of these kinds, so one id covers every tree type.
 pub fn is_flammable(id: &str) -> bool {
-    WoodKind::from_id(id).is_some()
-        || [
-            leaves::ID,
-            SAPLING_ID,
-            Stairs::WOODEN_ID,
-            FENCE_ID,
-            FENCE_GATE_ID,
-            WORKBENCH_ID,
-            BED.id,
-        ]
-        .contains(&id)
+    match family(id) {
+        Family::Table(block) => block.id == WORKBENCH_ID,
+        Family::Wood(_)
+        | Family::Leaves
+        | Family::Sapling
+        | Family::WoodenStairs
+        | Family::Fence(_)
+        | Family::Bed => true,
+        _ => false,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
+    use crate::blocks::kinds::bed::BED;
     use crate::blocks::kinds::bedrock::BEDROCK;
+    use crate::blocks::kinds::fence::{FENCE_GATE_ID, FENCE_ID};
     use crate::blocks::kinds::furnace::FURNACE_ID;
+    use crate::blocks::kinds::leaves;
     use crate::blocks::kinds::obsidian::OBSIDIAN_ID;
+    use crate::blocks::kinds::sapling::SAPLING_ID;
+    use crate::blocks::kinds::stairs::Stairs;
     use crate::blocks::kinds::stone::{COBBLESTONE_ID, STONE_ID};
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;

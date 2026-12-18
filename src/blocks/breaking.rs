@@ -14,17 +14,17 @@
 
 use std::time::Duration;
 
-use crate::blocks::def::{self, BlockDef, Face};
-use crate::blocks::kinds::bed::{self, BED};
+use crate::blocks::def::{self, Face};
+use crate::blocks::family::{Family, family};
+use crate::blocks::kinds::bed;
 use crate::blocks::kinds::bedrock::BEDROCK;
 use crate::blocks::kinds::cloud::CLOUD;
 use crate::blocks::kinds::fence;
-use crate::blocks::kinds::furnace::{self, FURNACE_ID};
+use crate::blocks::kinds::furnace;
 use crate::blocks::kinds::leaves::{self, DropDraws};
 use crate::blocks::kinds::plants::{Plant, PlantDrop};
 use crate::blocks::kinds::stone;
 use crate::blocks::kinds::wood::{Log, WoodBlock, WoodKind};
-use crate::blocks::kinds::workbench::WORKBENCH;
 use crate::blocks::state::{BlockStates, TREE_TYPE};
 use crate::items::stack::ItemStack;
 use crate::items::tools::Tool;
@@ -35,86 +35,66 @@ pub const WATER_ID: &str = "wanderlands:fluid_water";
 /// The id of lava (`game-mechanics/BLOCKS.md`, Ids).
 pub const LAVA_ID: &str = "wanderlands:fluid_lava";
 
-/// Kinds that are never broken, whatever breaks them and in every game mode
+/// How long breaking the block `id` takes with `tool` (`None` is the hand)
+/// in `mode`, or `None` if it is never broken. Bedrock, the cloud, water
+/// and lava are never broken, whatever breaks them and in every game mode
 /// (`game-mechanics/BREAKING-TIMES.md`, row "Bedrock, water, lava";
 /// `specification/GAME-MODES.md`, Creative).
-fn never_broken(id: &str) -> bool {
-    (id == BEDROCK.id && !BEDROCK.breakable)
-        || (id == CLOUD.id && !CLOUD.breakable)
-        || id == WATER_ID
-        || id == LAVA_ID
-}
-
-/// The kinds of the block table (`def::BLOCKS`) and the workbench, which
-/// shares its shape.
-fn table_block(id: &str) -> Option<&'static BlockDef> {
-    def::block(id).or((id == WORKBENCH.id).then_some(&WORKBENCH))
-}
-
-/// How long breaking the block `id` takes with `tool` (`None` is the hand)
-/// in `mode`, or `None` if it is never broken.
 pub fn break_time(id: &str, tool: Option<Tool>, mode: GameMode) -> Option<Duration> {
-    if never_broken(id) {
-        return None;
+    match family(id) {
+        Family::Table(block) => Some(def::break_time(block, tool, mode)),
+        Family::Stone(block) => Some(stone::break_time(block, tool, mode)),
+        Family::Fence(block) => Some(fence::break_time(block, tool, mode)),
+        Family::Furnace => Some(furnace::break_time(tool, mode)),
+        Family::Bed => Some(bed::break_time(tool, mode)),
+        Family::Wood(wood) => Some(wood.break_time(tool, mode)),
+        Family::Leaves => Some(leaves::break_time(tool, mode)),
+        Family::Plant(plant) => plant.break_time(tool, mode),
+        Family::Sapling
+        | Family::WoodenStairs
+        | Family::StoneStairs
+        | Family::Bedrock
+        | Family::Cloud
+        | Family::Water
+        | Family::Lava
+        | Family::Fire
+        | Family::Air
+        | Family::Other => None,
     }
-    if let Some(block) = table_block(id) {
-        return Some(def::break_time(block, tool, mode));
-    }
-    if let Some(block) = stone::stone_block(id) {
-        return Some(stone::break_time(block, tool, mode));
-    }
-    if let Some(block) = fence::fence(id) {
-        return Some(fence::break_time(block, tool, mode));
-    }
-    if id == FURNACE_ID {
-        return Some(furnace::break_time(tool, mode));
-    }
-    if id == BED.id {
-        return Some(bed::break_time(tool, mode));
-    }
-    if let Some(wood) = WoodKind::from_id(id) {
-        return Some(wood.break_time(tool, mode));
-    }
-    if id == leaves::ID {
-        return Some(leaves::break_time(tool, mode));
-    }
-    if let Some(plant) = Plant::from_id(id) {
-        return plant.break_time(tool, mode);
-    }
-    None
 }
 
 /// What breaking the block `id` with `tool` gives: the item's full id and
 /// the count, or `None` when it gives nothing.
 pub fn drop(id: &str, tool: Option<Tool>) -> Option<(&'static str, u32)> {
-    if never_broken(id) {
-        return None;
+    match family(id) {
+        Family::Table(block) => Some(def::drops(block, tool)),
+        Family::Stone(block) => stone::drops(block, tool),
+        Family::Fence(block) => Some(fence::drops(block, tool)),
+        Family::Bed => Some(bed::drops(tool)),
+        // Logs and planks give one of themselves to the hand and every tool
+        // (`WoodBlock::drops`).
+        Family::Wood(wood) => Some((wood.id(), 1)),
+        // A flower gives itself. The drop of high grass goes by chance and
+        // is given only by [`drop_stack`], which is handed the roll; grass
+        // gives nothing.
+        Family::Plant(Plant::Flower(flower)) => Some((Plant::Flower(flower).id(), 1)),
+        // What the scissors get from leaves goes by chance and is given only
+        // by [`drop_stacks`]. A broken furnace gives itself and its contents,
+        // which the furnace's own store hands out.
+        Family::Plant(_)
+        | Family::Leaves
+        | Family::Furnace
+        | Family::Sapling
+        | Family::WoodenStairs
+        | Family::StoneStairs
+        | Family::Bedrock
+        | Family::Cloud
+        | Family::Water
+        | Family::Lava
+        | Family::Fire
+        | Family::Air
+        | Family::Other => None,
     }
-    if let Some(block) = table_block(id) {
-        return Some(def::drops(block, tool));
-    }
-    if let Some(block) = stone::stone_block(id) {
-        return stone::drops(block, tool);
-    }
-    if let Some(block) = fence::fence(id) {
-        return Some(fence::drops(block, tool));
-    }
-    if id == BED.id {
-        return Some(bed::drops(tool));
-    }
-    // Logs and planks give one of themselves to the hand and every tool
-    // (`WoodBlock::drops`). Leaves give nothing here: what the scissors get
-    // from them goes by chance and is given only by [`drop_stacks`].
-    if let Some(wood) = WoodKind::from_id(id) {
-        return Some((wood.id(), 1));
-    }
-    // A flower gives itself. The drop of high grass goes by chance and is
-    // given only by [`drop_stack`], which is handed the roll; grass gives
-    // nothing.
-    if let Some(Plant::Flower(flower)) = Plant::from_id(id) {
-        return Some((Plant::Flower(flower).id(), 1));
-    }
-    None
 }
 
 /// What breaking the block `id` in the states `states` with `tool` gives,
@@ -156,7 +136,7 @@ pub fn drop_stacks(
     tool: Option<Tool>,
     roll: u64,
 ) -> Vec<ItemStack> {
-    if id == leaves::ID {
+    if family(id) == Family::Leaves {
         let draws = DropDraws::from_roll(roll);
         return leaves::drop_stacks(states, |leaves| leaves.drops(tool, draws));
     }
@@ -164,28 +144,30 @@ pub fn drop_stacks(
 }
 
 /// Whether the player can place the block `id`, by the placeable flag of its
-/// table. A kind whose flag is open in the game spec is not placeable.
+/// table. A kind whose flag is open in the game spec is not placeable, and
+/// so is a kind whose placing is not answered here yet, such as the bed.
 pub fn is_placeable(id: &str) -> bool {
-    if let Some(block) = table_block(id) {
-        return block.placeable;
-    }
-    if let Some(block) = stone::stone_block(id) {
-        return block.placeable == Some(true);
-    }
-    if let Some(block) = fence::fence(id) {
-        return block.placeable;
-    }
-    if id == FURNACE_ID {
-        return furnace::properties().placeable;
-    }
-    if let Some(kind) = WoodKind::from_id(id) {
+    match family(id) {
+        Family::Table(block) => block.placeable,
+        Family::Stone(block) => block.placeable == Some(true),
+        Family::Fence(block) => block.placeable,
+        Family::Furnace => furnace::properties().placeable,
         // Logs and planks of every tree type are placed alike.
-        return WoodBlock::all().any(|wood| wood.kind == kind && wood.is_placeable());
+        Family::Wood(kind) => WoodBlock::all().any(|wood| wood.kind == kind && wood.is_placeable()),
+        Family::Plant(plant) => plant.is_placeable() == Some(true),
+        Family::Bedrock => BEDROCK.placeable,
+        Family::Bed
+        | Family::Leaves
+        | Family::Sapling
+        | Family::WoodenStairs
+        | Family::StoneStairs
+        | Family::Cloud
+        | Family::Water
+        | Family::Lava
+        | Family::Fire
+        | Family::Air
+        | Family::Other => false,
     }
-    if let Some(plant) = Plant::from_id(id) {
-        return plant.is_placeable() == Some(true);
-    }
-    id == BEDROCK.id && BEDROCK.placeable
 }
 
 /// The logical name of the face texture of the block `id`, if it has one: the
@@ -199,19 +181,26 @@ pub fn texture(id: &str) -> Option<String> {
 /// one. Only kinds of the block tables have faces that differ; every other
 /// kind shows the same texture on every face.
 pub fn face_texture(id: &str, face: Face) -> Option<String> {
-    if let Some(block) = table_block(id) {
-        return block.face_texture(face).map(str::to_owned);
+    match family(id) {
+        Family::Table(block) => block.face_texture(face).map(str::to_owned),
+        Family::Stone(block) => Some(block.id.replacen(':', ":block/", 1)),
+        Family::Plant(plant) => Some(plant.texture().to_owned()),
+        Family::Bedrock => Some(BEDROCK.texture.to_owned()),
+        Family::Cloud => Some(CLOUD.texture.to_owned()),
+        Family::Fence(_)
+        | Family::Furnace
+        | Family::Bed
+        | Family::Wood(_)
+        | Family::Leaves
+        | Family::Sapling
+        | Family::WoodenStairs
+        | Family::StoneStairs
+        | Family::Water
+        | Family::Lava
+        | Family::Fire
+        | Family::Air
+        | Family::Other => None,
     }
-    if id == BEDROCK.id {
-        return Some(BEDROCK.texture.to_owned());
-    }
-    if id == CLOUD.id {
-        return Some(CLOUD.texture.to_owned());
-    }
-    if let Some(plant) = Plant::from_id(id) {
-        return Some(plant.texture().to_owned());
-    }
-    stone::stone_block(id).map(|block| block.id.replacen(':', ":block/", 1))
 }
 
 /// The logical name of the texture `face` of an item of the kind `id` in
@@ -238,6 +227,8 @@ pub fn item_face_texture(id: &str, states: &BlockStates, face: Face) -> Option<S
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
+    use crate::blocks::kinds::bed::BED;
+    use crate::blocks::kinds::furnace::FURNACE_ID;
     use crate::blocks::kinds::plants::{Flower, Plant, WHEAT_SEEDS_ID};
     use crate::blocks::kinds::sapling::SAPLING_ID;
     use crate::blocks::kinds::stone::{COBBLESTONE_ID, STONE_ID};
