@@ -490,8 +490,8 @@ mod tests {
             .init_state::<AppState>()
             .insert_resource(folder.clone())
             .insert_resource(DistanceSettings {
-                simulation: ChunkDistance::Chunks9,
-                view: ChunkDistance::Chunks9,
+                simulation: ChunkDistance::of_chunks(9),
+                view: ChunkDistance::of_chunks(9),
             })
             .init_resource::<GameMode>()
             .add_plugins((ChunkStreamingPlugin, SavePlugin));
@@ -1154,8 +1154,8 @@ mod tests {
             .init_resource::<StartGround>()
             .insert_resource(folder.clone())
             .insert_resource(DistanceSettings {
-                simulation: ChunkDistance::Chunks9,
-                view: ChunkDistance::Chunks9,
+                simulation: ChunkDistance::of_chunks(9),
+                view: ChunkDistance::of_chunks(9),
             })
             .add_plugins((
                 crate::player::PlayerPlugin,

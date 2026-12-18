@@ -5,71 +5,51 @@ use bevy::math::IVec3;
 use bevy::prelude::Resource;
 
 use super::block_world::BlockWorld;
-use crate::settings::Settings;
+use crate::settings::{
+    DISTANCE_CHOICES, DISTANCE_COUNT, STARTING_DISTANCE, Settings, nearest_distance,
+};
 
 /// The distances the player can choose, both for the simulation distance and
 /// for the view distance: the odd squares of 3 by 3 to 25 by 25 chunks, from
 /// 9 to 625 chunks (`game-mechanics/WORLD.md`, Simulation distance). A new
 /// player starts with 25 for both.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum ChunkDistance {
-    Chunks9,
-    #[default]
-    Chunks25,
-    Chunks49,
-    Chunks81,
-    Chunks121,
-    Chunks169,
-    Chunks225,
-    Chunks289,
-    Chunks361,
-    Chunks441,
-    Chunks529,
-    Chunks625,
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChunkDistance {
+    /// The side of the square, in chunks: an odd number, so the square is
+    /// centred on the player's chunk.
+    side: i32,
+}
+
+impl Default for ChunkDistance {
+    fn default() -> Self {
+        Self::of_chunks(STARTING_DISTANCE)
+    }
 }
 
 impl ChunkDistance {
     /// The side of the square, in chunks.
     pub const fn side(self) -> i32 {
-        match self {
-            ChunkDistance::Chunks9 => 3,
-            ChunkDistance::Chunks25 => 5,
-            ChunkDistance::Chunks49 => 7,
-            ChunkDistance::Chunks81 => 9,
-            ChunkDistance::Chunks121 => 11,
-            ChunkDistance::Chunks169 => 13,
-            ChunkDistance::Chunks225 => 15,
-            ChunkDistance::Chunks289 => 17,
-            ChunkDistance::Chunks361 => 19,
-            ChunkDistance::Chunks441 => 21,
-            ChunkDistance::Chunks529 => 23,
-            ChunkDistance::Chunks625 => 25,
-        }
+        self.side
     }
 
-    /// Every distance, nearest first.
-    pub const ALL: [ChunkDistance; 12] = [
-        ChunkDistance::Chunks9,
-        ChunkDistance::Chunks25,
-        ChunkDistance::Chunks49,
-        ChunkDistance::Chunks81,
-        ChunkDistance::Chunks121,
-        ChunkDistance::Chunks169,
-        ChunkDistance::Chunks225,
-        ChunkDistance::Chunks289,
-        ChunkDistance::Chunks361,
-        ChunkDistance::Chunks441,
-        ChunkDistance::Chunks529,
-        ChunkDistance::Chunks625,
-    ];
+    /// Every distance, nearest first: one for each of the settings'
+    /// choices.
+    pub const ALL: [ChunkDistance; DISTANCE_COUNT] = {
+        let mut all = [ChunkDistance { side: 0 }; DISTANCE_COUNT];
+        let mut i = 0;
+        while i < DISTANCE_COUNT {
+            all[i] = ChunkDistance::of_chunks(DISTANCE_CHOICES[i]);
+            i += 1;
+        }
+        all
+    };
 
     /// The distance of `chunks` chunks as the settings hold it
-    /// (`crate::settings::DISTANCE_CHOICES`), or the nearest one.
-    pub fn of_chunks(chunks: u32) -> Self {
-        Self::ALL
-            .into_iter()
-            .min_by_key(|distance| distance.chunks().unsigned_abs().abs_diff(chunks))
-            .unwrap_or_default()
+    /// ([`DISTANCE_CHOICES`]), or the nearest one.
+    pub const fn of_chunks(chunks: u32) -> Self {
+        Self {
+            side: nearest_distance(chunks).isqrt() as i32,
+        }
     }
 
     /// How many chunks the square holds.
@@ -171,8 +151,8 @@ mod tests {
     fn a_wider_simulation_distance_reaches_further() {
         let player = IVec3::new(0, 64, 0);
         let place = IVec3::new(4 * CHUNK_WIDTH, 64, -4 * CHUNK_WIDTH);
-        assert!(!ChunkDistance::Chunks49.reaches(player, place));
-        assert!(ChunkDistance::Chunks81.reaches(player, place));
+        assert!(!ChunkDistance::of_chunks(49).reaches(player, place));
+        assert!(ChunkDistance::of_chunks(81).reaches(player, place));
     }
 
     #[test]
@@ -180,8 +160,8 @@ mod tests {
         // A place at -1 lies in chunk -1, not chunk 0.
         let player = IVec3::new(-1, 64, 0);
         let place = IVec3::new(CHUNK_WIDTH, 64, 0);
-        assert!(!ChunkDistance::Chunks9.reaches(player, place));
-        assert!(ChunkDistance::Chunks9.reaches(IVec3::ZERO, place));
+        assert!(!ChunkDistance::of_chunks(9).reaches(player, place));
+        assert!(ChunkDistance::of_chunks(9).reaches(IVec3::ZERO, place));
     }
 
     #[test]
@@ -196,7 +176,7 @@ mod tests {
         furnaces.place(far);
         let working: Vec<IVec3> = furnaces
             .working(&player, |player, place| {
-                ChunkDistance::Chunks25.reaches(player, place)
+                ChunkDistance::of_chunks(25).reaches(player, place)
             })
             .collect();
         assert_eq!(working, vec![near]);
@@ -208,7 +188,7 @@ mod tests {
         furnaces.place(IVec3::ZERO);
         assert_eq!(
             furnaces
-                .working(&[], |player, place| ChunkDistance::Chunks81
+                .working(&[], |player, place| ChunkDistance::of_chunks(81)
                     .reaches(player, place))
                 .count(),
             0

@@ -130,8 +130,8 @@ mod tests {
             .add_sub_state::<PauseState>()
             .add_sub_state::<InGameOverlay>()
             .insert_resource(DistanceSettings {
-                simulation: ChunkDistance::Chunks9,
-                view: ChunkDistance::Chunks9,
+                simulation: ChunkDistance::of_chunks(9),
+                view: ChunkDistance::of_chunks(9),
             })
             .insert_resource(MadeWorld::new_world(WorldSeed::chosen(9)))
             .add_plugins((

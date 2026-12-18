@@ -206,8 +206,8 @@ mod tests {
         app.add_plugins((MinimalPlugins, StatesPlugin))
             .insert_resource(TimeUpdateStrategy::ManualDuration(UPDATE_STEP))
             .insert_resource(crate::world::simulation::DistanceSettings {
-                simulation: crate::world::simulation::ChunkDistance::Chunks9,
-                view: crate::world::simulation::ChunkDistance::Chunks9,
+                simulation: crate::world::simulation::ChunkDistance::of_chunks(9),
+                view: crate::world::simulation::ChunkDistance::of_chunks(9),
             })
             .init_resource::<AccumulatedMouseMotion>()
             .init_resource::<ButtonInput<MouseButton>>()

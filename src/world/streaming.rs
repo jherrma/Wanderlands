@@ -1251,8 +1251,8 @@ mod tests {
                 walked(
                     &[target],
                     DistanceSettings {
-                        simulation: ChunkDistance::Chunks81,
-                        view: ChunkDistance::Chunks81,
+                        simulation: ChunkDistance::of_chunks(81),
+                        view: ChunkDistance::of_chunks(81),
                     },
                 ),
             ),
@@ -1485,7 +1485,7 @@ mod tests {
     #[test]
     fn a_wider_view_distance_makes_more_chunks_in_the_game() {
         let mut app = streaming_app(Vec3::new(8.0, 70.0, 8.0));
-        app.world_mut().resource_mut::<DistanceSettings>().view = ChunkDistance::Chunks81;
+        app.world_mut().resource_mut::<DistanceSettings>().view = ChunkDistance::of_chunks(81);
         settle(&mut app);
         assert_eq!(made(&app).len(), 81);
     }
