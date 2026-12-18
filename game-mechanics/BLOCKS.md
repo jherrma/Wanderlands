@@ -10,8 +10,8 @@ Block and item ids, block states, block properties, drops and tools, block shape
 - A fluid's id carries the prefix `fluid_` in its name part: water is `wanderlands:fluid_water` and lava is `wanderlands:fluid_lava`. Still and flowing are levels of one fluid kind, never separate ids. Other blocks, obsidian included, have a regular block id with no prefix. Status: operator.
 - Tree type, facing, growth stage, wet tilled dirt and an open fence gate are states of one kind, never separate ids. Status: operator.
 - State names, as the save stores them (`SAVING.md`, Save file): `tree_type`, `orientation` (log), `facing` (stairs), `growth_stage` (crops), `wet` (tilled dirt), `open` (fence gate) and `layers` (snow). Status: operator.
-- A block and the item of the same kind have different ids: a block item has its own id, not its block's id. Status: operator.
-- Every item id ends in the suffix `_item`, not only the id of a block's item: items that have no block of the same kind, such as tools, food and materials, end in `_item` too. So the id of an item differs from the id of the block of the same kind and shows which of the two it names; for example the block `wanderlands:dirt` and its item `wanderlands:dirt_item`. The suffix uses an underscore, because the id rule (`AGENTS.md`, Block and item ids) allows no hyphen. Status: operator.
+- A block and the item of the same kind share one id: the dirt block and the dirt item are both `wanderlands:dirt`. Whether an id names the block or the item follows from where it is used: a block in the world, an item in a slot or dropped. Status: operator.
+- No item id carries an `_item` suffix, for any item: tools, food, materials and block items alike. Status: operator.
 
 ## Blocks: ids and states
 
@@ -62,10 +62,7 @@ The block kinds of the MVP (`specification/BLOCKS.md`). The name part of each id
 | Snow block | `wanderlands:snow_block` | none | open |
 | Cloud | `wanderlands:cloud` | none | open: proposed, to confirm |
 
-Items with a state (`specification/ITEMS.md`): the log, leaves, sapling, planks and wooden stairs items are each one item kind with a tree-type state. Status: operator. Every other MVP item has no state. Every item id ends in `_item` (see Ids); the rest of each item id is open.
-
-Open questions:
-- Does the item of a placeable block share the block's id, or have an id of its own?
+Items with a state (`specification/ITEMS.md`): the log, leaves, sapling, planks and wooden stairs items are each one item kind with a tree-type state. Status: operator. Every other MVP item has no state. A block item's id is its block's id (see Ids); the id of every other item is open.
 
 ## Blocks: properties
 
@@ -132,7 +129,7 @@ Open questions:
 
 `specification/BLOCKS.md` (Breaking rules, The MVP block kinds), `specification/ITEMS.md` (Tools, Tool tiers), [Breaking times](BREAKING-TIMES.md).
 
-What each block kind drops, which tool it needs to drop anything, which tool class breaks it faster, its hardness and its time by hand. The time with each tool of each material is in the table of [Breaking times](BREAKING-TIMES.md), which also states the rule that makes each time from the hardness and the tool's speed. Times are in seconds and are not powers of two ([Breaking times](BREAKING-TIMES.md) says why). Items are named by their plain names; their ids end in `_item` (see Ids) and are otherwise open; they belong to the item list (`specification/ITEMS.md`). "Itself" means the item of the same block kind and, for the tree-type blocks, of the same tree type. A drop is one item unless the row gives a count. In creative mode every breakable block breaks at once (`specification/GAME-MODES.md`).
+What each block kind drops, which tool it needs to drop anything, which tool class breaks it faster, its hardness and its time by hand. The time with each tool of each material is in the table of [Breaking times](BREAKING-TIMES.md), which also states the rule that makes each time from the hardness and the tool's speed. Times are in seconds and are not powers of two ([Breaking times](BREAKING-TIMES.md) says why). Items are named by their plain names; the id of a block item is its block's id (see Ids) and the id of every other item is open; they belong to the item list (`specification/ITEMS.md`). "Itself" means the item of the same block kind and, for the tree-type blocks, of the same tree type. A drop is one item unless the row gives a count. In creative mode every breakable block breaks at once (`specification/GAME-MODES.md`).
 
 | Block | Drop | Needs, to give its drop | Faster with | Hardness | Time by hand |
 |---|---|---|---|---|---|
