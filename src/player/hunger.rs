@@ -8,8 +8,11 @@
 //! player whose bar is empty is starving and is hurt over time, as far as the
 //! difficulty allows (`specification/FOOD-AND-HUNGER.md`, When hunger is low
 //! or empty; `game-mechanics/PLAYER.md`, Player: health and healing).
-//! Eating, healing and saving hunger are not here yet (issue #52); the bar on
-//! screen is [`crate::hud::vitals`].
+//! A fed player heals over time, and each point healed costs exhaustion
+//! (`specification/FOOD-AND-HUNGER.md`, Hunger and health;
+//! `specification/DIFFICULTY.md`, Health regeneration). Eating and saving
+//! hunger are not here yet (issue #52); the bar on screen is
+//! [`crate::hud::vitals`].
 //!
 //! Exhaustion is kept in whole units so that a tick sums no inexact floats:
 //! one unit is 1/3000 of exhaustion, so every number of the game spec below is
@@ -17,6 +20,7 @@
 
 use bevy::prelude::*;
 
+use super::health::MAX_HEALTH;
 use super::movement::Body;
 use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::difficulty::Difficulty;
@@ -62,6 +66,20 @@ pub const HIT_UNITS: u32 = UNITS_PER_EXHAUSTION / 10;
 /// (`game-mechanics/PLAYER.md`, Player: health and healing, Starving).
 const STARVING_TICKS: u32 = 4 * TICKS_PER_SECOND as u32;
 
+/// The hunger bar level from which a player heals: 18 points
+/// (`game-mechanics/PLAYER.md`, Player: health and healing, Healing while fed).
+const HEALING_LEVEL: u32 = 18;
+/// How long a fed player takes to heal 1 point: 4 seconds (`game-mechanics/PLAYER.md`,
+/// Player: health and healing, Healing while fed).
+const FED_HEALING_TICKS: u32 = 4 * TICKS_PER_SECOND as u32;
+/// How long fast healing, and healing on peaceful, take to heal 1 point: 0.5
+/// seconds, which is 2 points a second (`game-mechanics/PLAYER.md`, Player:
+/// health and healing, Fast healing and Peaceful).
+const FAST_HEALING_TICKS: u32 = TICKS_PER_SECOND as u32 / 2;
+/// Each point healed adds 6.0 exhaustion (`game-mechanics/PLAYER.md`, Player:
+/// health and healing).
+const HEALING_UNITS: u32 = 6 * UNITS_PER_EXHAUSTION;
+
 /// The player's hunger bar and saturation, in points, and the exhaustion that
 /// is on its way to using them up. A player enters the world with a full bar
 /// and no saturation.
@@ -75,13 +93,16 @@ pub struct PlayerHunger {
     /// point.
     pub exhaustion: u32,
     /// Exhaustion of work the player did since the last tick, in units. The
-    /// body, breaking and hitting add it as it happens; the next tick of
+    /// body, breaking, hitting and healing add it as it happens; the next tick of
     /// [`exhaust`] adds it to the store or, in creative mode and on peaceful,
     /// drops it, so no work ever makes hunger fall there.
     pub work: u32,
     /// Ticks the bar has been empty, counting toward the next hurt from
     /// starving. It is 0 whenever the bar is above 0.
     pub starving: u32,
+    /// Ticks the player has been allowed to heal, counting toward the next
+    /// point. It is 0 whenever healing is not allowed.
+    pub healing: u32,
 }
 
 impl Default for PlayerHunger {
@@ -92,6 +113,7 @@ impl Default for PlayerHunger {
             exhaustion: 0,
             work: 0,
             starving: 0,
+            healing: 0,
         }
     }
 }
@@ -200,6 +222,51 @@ pub(super) fn starve(
     }
 }
 
+/// How many ticks the player waits for each point of health, or `None` where
+/// no health comes back (`game-mechanics/PLAYER.md`, Player: health and
+/// healing). Peaceful heals fast with or without food; on the other
+/// difficulties a full bar with saturation left heals fast and a bar of 18 or
+/// more heals at the fed rate. Without a world there is no difficulty to read,
+/// so nothing heals.
+fn healing_period(difficulty: Option<Difficulty>, hunger: &PlayerHunger) -> Option<u32> {
+    let fast = difficulty? == Difficulty::Peaceful
+        || (hunger.points == MAX_HUNGER && hunger.saturation > 0);
+    if fast {
+        Some(FAST_HEALING_TICKS)
+    } else if hunger.points >= HEALING_LEVEL {
+        Some(FED_HEALING_TICKS)
+    } else {
+        None
+    }
+}
+
+/// One tick of healing: when the player has been allowed to heal for the
+/// period that applies, 1 health point comes back, never above the maximum,
+/// and it adds 6.0 exhaustion for the next tick of [`exhaust`] (which drops it
+/// on peaceful and in creative mode). A player at full health is not healing,
+/// and one whose health is gone is left to the death flow.
+pub(super) fn heal(
+    world: Option<Res<OpenWorld>>,
+    mut players: Query<(&mut PlayerHunger, &mut Health)>,
+) {
+    let difficulty = world.map(|world| world.difficulty);
+    for (mut hunger, mut health) in &mut players {
+        let period = healing_period(difficulty, &hunger)
+            .filter(|_| !health.is_gone() && health.points < MAX_HEALTH);
+        let Some(period) = period else {
+            hunger.healing = 0;
+            continue;
+        };
+        hunger.healing += 1;
+        if hunger.healing < period {
+            continue;
+        }
+        hunger.healing = 0;
+        health.points = (health.points + 1.0).min(MAX_HEALTH);
+        hunger.work += HEALING_UNITS;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
@@ -280,7 +347,9 @@ mod tests {
                 FixedUpdate,
                 (
                     count_tick,
-                    (exhaust, starve).chain().run_if(crate::app_state::playing),
+                    (exhaust, starve, heal)
+                        .chain()
+                        .run_if(crate::app_state::playing),
                 ),
             );
         app.world_mut().spawn((hunger, full_health()));
@@ -474,6 +543,233 @@ mod tests {
             difficulty,
             time_of_day: 0,
         });
+    }
+
+    /// An app with a hurt player (10 health) whose bar holds `points` and
+    /// `saturation`, in a world on `difficulty`.
+    fn hurt_on(difficulty: Difficulty, points: u32, saturation: u32) -> App {
+        let mut app = app_in_play(PlayerHunger {
+            points,
+            saturation,
+            ..PlayerHunger::default()
+        });
+        in_world_on(&mut app, difficulty);
+        set_health(&mut app, 10.0);
+        app
+    }
+
+    #[test]
+    fn a_fed_player_heals_1_point_every_80_ticks() {
+        // game-mechanics/PLAYER.md, Player: health and healing, Healing while fed:
+        // 1 point every 4 seconds (20 ticks a second) while the bar is at 18 or
+        // more; easy, medium and hard heal by the same rules.
+        for difficulty in [Difficulty::Easy, Difficulty::Medium, Difficulty::Hard] {
+            let mut app = hurt_on(difficulty, 18, 0);
+            run_ticks(&mut app, 79);
+            assert_eq!(
+                health_of(&mut app),
+                10.0,
+                "{difficulty:?}: not a tick early"
+            );
+            run_ticks(&mut app, 1);
+            assert_eq!(health_of(&mut app), 11.0, "{difficulty:?}");
+        }
+    }
+
+    #[test]
+    fn a_fed_player_heals_on_every_further_80_ticks() {
+        // game-mechanics/PLAYER.md, Player: health and healing, Healing while fed:
+        // 1 point every 4 seconds. The first point's exhaustion takes the bar
+        // from 20 to 19, still above 18.
+        let mut app = hurt_on(Difficulty::Hard, 20, 0);
+        run_ticks(&mut app, 159);
+        assert_eq!(health_of(&mut app), 11.0, "not a tick early");
+        run_ticks(&mut app, 1);
+        assert_eq!(health_of(&mut app), 12.0);
+    }
+
+    #[test]
+    fn a_bar_below_18_does_not_heal() {
+        // game-mechanics/PLAYER.md, Player: health and healing, Healing while fed:
+        // only while the hunger bar is at 18 or more;
+        // specification/FOOD-AND-HUNGER.md, Hunger and health: below that level
+        // health stops coming back.
+        let mut app = hurt_on(Difficulty::Easy, 17, 0);
+        run_ticks(&mut app, 200);
+        assert_eq!(health_of(&mut app), 10.0);
+    }
+
+    #[test]
+    fn a_bar_that_falls_below_18_starts_the_wait_for_the_next_point_anew() {
+        // specification/FOOD-AND-HUNGER.md, Hunger and health: health stops coming
+        // back below the level and starts again once the player has eaten enough;
+        // game-mechanics/PLAYER.md, Player: health and healing, Healing while fed:
+        // 1 point every 4 seconds of a bar at 18 or more.
+        let mut app = hurt_on(Difficulty::Easy, 18, 0);
+        run_ticks(&mut app, 79);
+        set_points(&mut app, 17);
+        run_ticks(&mut app, 1);
+        set_points(&mut app, 18);
+        run_ticks(&mut app, 79);
+        assert_eq!(health_of(&mut app), 10.0, "79 ticks after the bar rose");
+        run_ticks(&mut app, 1);
+        assert_eq!(health_of(&mut app), 11.0);
+    }
+
+    #[test]
+    fn a_full_bar_with_saturation_heals_1_point_every_10_ticks() {
+        // game-mechanics/PLAYER.md, Player: health and healing, Fast healing: 1
+        // point every 0.5 seconds while the bar is full and saturation is left.
+        let mut app = hurt_on(Difficulty::Hard, 20, 10);
+        run_ticks(&mut app, 9);
+        assert_eq!(health_of(&mut app), 10.0, "not a tick early");
+        run_ticks(&mut app, 1);
+        assert_eq!(health_of(&mut app), 11.0);
+    }
+
+    #[test]
+    fn a_full_bar_without_saturation_heals_at_the_fed_rate() {
+        // game-mechanics/PLAYER.md, Player: health and healing, Fast healing: fast
+        // only while saturation is left; otherwise Healing while fed, 1 point
+        // every 4 seconds.
+        let mut app = hurt_on(Difficulty::Hard, 20, 0);
+        run_ticks(&mut app, 79);
+        assert_eq!(health_of(&mut app), 10.0);
+        run_ticks(&mut app, 1);
+        assert_eq!(health_of(&mut app), 11.0);
+    }
+
+    #[test]
+    fn a_bar_of_19_with_saturation_heals_at_the_fed_rate() {
+        // game-mechanics/PLAYER.md, Player: health and healing, Fast healing: fast
+        // only while the bar is full.
+        let mut app = hurt_on(Difficulty::Hard, 19, 10);
+        run_ticks(&mut app, 79);
+        assert_eq!(health_of(&mut app), 10.0);
+        run_ticks(&mut app, 1);
+        assert_eq!(health_of(&mut app), 11.0);
+    }
+
+    #[test]
+    fn easy_medium_and_hard_heal_at_the_same_speed() {
+        // specification/DIFFICULTY.md, Health regeneration: easy, medium and hard
+        // heal by the same rules and at the same speed; game-mechanics/PLAYER.md,
+        // Player: health and healing, Fast healing: 1 point every 0.5 seconds.
+        for difficulty in [Difficulty::Easy, Difficulty::Medium, Difficulty::Hard] {
+            let mut app = hurt_on(difficulty, 20, 10);
+            run_ticks(&mut app, 10);
+            assert_eq!(health_of(&mut app), 11.0, "{difficulty:?}");
+        }
+    }
+
+    #[test]
+    fn each_point_healed_uses_up_3_saturation_points() {
+        // game-mechanics/PLAYER.md, Player: health and healing: each point healed
+        // costs 6.0 exhaustion, which is 3 saturation points (2.0 each). The
+        // point comes at tick 10 and its exhaustion is spent at tick 11; time's
+        // 11 ticks add only 0.11 of exhaustion, too little for a saturation point.
+        let mut app = hurt_on(Difficulty::Hard, 20, 10);
+        run_ticks(&mut app, 11);
+        let hunger = hunger_of(&mut app);
+        assert_eq!((hunger.points, hunger.saturation), (20, 7));
+    }
+
+    #[test]
+    fn a_player_at_full_health_uses_up_no_saturation_on_healing() {
+        // specification/FOOD-AND-HUNGER.md, Hunger and health: healing costs food
+        // for each step of health regained, so none at full health. Time's 11
+        // ticks add too little exhaustion for a saturation point.
+        let mut app = hurt_on(Difficulty::Hard, 20, 10);
+        set_health(&mut app, 20.0);
+        run_ticks(&mut app, 11);
+        assert_eq!(hunger_of(&mut app).saturation, 10);
+    }
+
+    #[test]
+    fn with_no_saturation_each_point_healed_uses_up_1_5_hunger_points() {
+        // game-mechanics/PLAYER.md, Player: health and healing: 6.0 exhaustion
+        // per point, which is 1.5 hunger points (4.0 each) once saturation is
+        // empty. The point comes at tick 80 and its exhaustion is spent at tick 81
+        // together with the exhaustion of time, 4.0 a minute, of 81 ticks (0.27):
+        // 6.27 is one hunger point (4.0) and 2.27 over (3000 units to 1.0).
+        let mut app = hurt_on(Difficulty::Hard, 20, 0);
+        run_ticks(&mut app, 81);
+        let hunger = hunger_of(&mut app);
+        assert_eq!((hunger.points, hunger.exhaustion), (19, 6000 + 810));
+    }
+
+    #[test]
+    fn a_part_of_a_point_healed_costs_as_much_as_a_whole_one() {
+        // No spec states the cost of a part of a point; the step that heals 19.5
+        // to 20 costs the same 6.0 as any other (3 saturation points,
+        // game-mechanics/PLAYER.md, Player: health and healing).
+        let mut app = hurt_on(Difficulty::Hard, 20, 10);
+        set_health(&mut app, 19.5);
+        run_ticks(&mut app, 11);
+        assert_eq!(hunger_of(&mut app).saturation, 7);
+    }
+
+    #[test]
+    fn healing_never_takes_health_above_the_maximum() {
+        // game-mechanics/PLAYER.md, Player: health and healing: the maximum is 20
+        // points, so 19.5 heals to 20.0 and stays there.
+        let mut app = hurt_on(Difficulty::Hard, 20, 10);
+        set_health(&mut app, 19.5);
+        run_ticks(&mut app, 10);
+        assert_eq!(health_of(&mut app), 20.0);
+        run_ticks(&mut app, 100);
+        assert_eq!(health_of(&mut app), 20.0, "stays at the maximum");
+    }
+
+    #[test]
+    fn on_peaceful_health_comes_back_at_2_points_a_second_without_food() {
+        // game-mechanics/PLAYER.md, Player: health and healing, Peaceful: 2 points
+        // per second with or without food (20 ticks a second); the bar is empty.
+        let mut app = hurt_on(Difficulty::Peaceful, 0, 0);
+        run_ticks(&mut app, 19);
+        assert_eq!(health_of(&mut app), 11.0, "1 point after 10 ticks");
+        run_ticks(&mut app, 1);
+        assert_eq!(health_of(&mut app), 12.0, "2 points after 20 ticks");
+    }
+
+    #[test]
+    fn healing_on_peaceful_leaves_the_hunger_bar_full() {
+        // specification/FOOD-AND-HUNGER.md, Hunger and health: because hunger does
+        // not fall on peaceful, healing there leaves the hunger bar full (and
+        // saturation as it was). 200 ticks heal all of the 19 missing points.
+        let mut app = hurt_on(Difficulty::Peaceful, 20, 5);
+        set_health(&mut app, 1.0);
+        run_ticks(&mut app, 200);
+        assert_eq!(health_of(&mut app), 20.0, "healed");
+        let hunger = hunger_of(&mut app);
+        assert_eq!(
+            (hunger.points, hunger.saturation, hunger.exhaustion),
+            (20, 5, 0)
+        );
+    }
+
+    #[test]
+    fn a_player_without_health_is_not_healed() {
+        // specification/TOOLS-AND-WEAPONS.md, The damage rule: no health left is
+        // dead; a dead player does not heal back (the death screen decides what
+        // comes next). Fast healing would give a point by tick 10.
+        let mut app = hurt_on(Difficulty::Hard, 20, 10);
+        set_health(&mut app, 0.0);
+        run_ticks(&mut app, 200);
+        assert_eq!(health_of(&mut app), 0.0);
+    }
+
+    #[test]
+    fn without_a_world_there_is_no_difficulty_and_nothing_heals() {
+        // No spec states this: the difficulty is read from the world, so with
+        // none there is nothing that allows healing.
+        let mut app = app_in_play(PlayerHunger {
+            saturation: 10,
+            ..PlayerHunger::default()
+        });
+        set_health(&mut app, 10.0);
+        run_ticks(&mut app, 200);
+        assert_eq!(health_of(&mut app), 10.0);
     }
 
     #[test]

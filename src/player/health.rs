@@ -1,7 +1,8 @@
 //! The player's health (`specification/PLAYER.md`, Health). The player is
 //! hurt by the damage rule ([`crate::combat::damage`]), like every creature.
 //! Dying is in [`super::death`]; the health bar on screen is
-//! [`crate::hud::vitals`]; healing is not here yet.
+//! [`crate::hud::vitals`]; healing is [`super::hunger::heal`], as it costs
+//! food.
 
 use crate::combat::damage::Health;
 
