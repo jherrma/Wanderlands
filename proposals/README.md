@@ -19,6 +19,7 @@ The MVP is in `specification/SPECIFICATION.md`: world generation, biomes, the pl
 - `GRAPHICS.md`: graphics settings and ray tracing.
 - `LAN.md`: opening a world to the local network.
 - `LANGUAGE.md`: languages beyond English.
+- `MODDING.md`: mods written in Lua, which add content and rules to the game.
 - `MULTIPLAYER.md`: joining a server and server authority.
 - `PACKS.md`: asset packs (texture, icon and music packs), which never change gameplay.
 - `SERVER.md`: the dedicated server.
