@@ -175,23 +175,32 @@ fn spawn_vitals(mut commands: Commands) {
                     ))
                     .with_children(|bar| {
                         for index in 0..ICONS {
-                            bar.spawn((
-                                VitalIcon {
-                                    vital,
-                                    index,
-                                    shown: None,
-                                },
-                                ImageNode::default(),
-                                Node {
-                                    width: px(ICON_SIZE),
-                                    height: px(ICON_SIZE),
-                                    flex_shrink: 0.0,
-                                    // The glow follows a round edge, not
-                                    // the square of the picture.
-                                    border_radius: BorderRadius::MAX,
-                                    ..default()
-                                },
-                            ));
+                            // The slot has the round edge that the glow
+                            // follows and holds the picture, which stays
+                            // square: a radius on the picture's own node
+                            // would clip its corners.
+                            bar.spawn(Node {
+                                width: px(ICON_SIZE),
+                                height: px(ICON_SIZE),
+                                flex_shrink: 0.0,
+                                border_radius: BorderRadius::MAX,
+                                ..default()
+                            })
+                            .with_children(|slot| {
+                                slot.spawn((
+                                    VitalIcon {
+                                        vital,
+                                        index,
+                                        shown: None,
+                                    },
+                                    ImageNode::default(),
+                                    Node {
+                                        width: percent(100),
+                                        height: percent(100),
+                                        ..default()
+                                    },
+                                ));
+                            });
                         }
                     });
                 }
@@ -206,7 +215,7 @@ fn show_vitals(
     mut pictures: ResMut<VitalPictures>,
     mut images: Option<ResMut<Assets<Image>>>,
     lookup: Option<Res<AssetLookup>>,
-    mut icons: Query<(Entity, &mut VitalIcon, &mut ImageNode)>,
+    mut icons: Query<(&ChildOf, &mut VitalIcon, &mut ImageNode)>,
     mut commands: Commands,
 ) {
     let Some((health, hunger)) = players.iter().next() else {
@@ -217,7 +226,7 @@ fn show_vitals(
     let health_points = health.points.ceil().max(0.0) as u32;
     let hunger_points = hunger.map(|hunger| hunger.points);
     let saturation = hunger.map_or(0, |hunger| hunger.saturation);
-    for (entity, mut icon, mut node) in &mut icons {
+    for (slot, mut icon, mut node) in &mut icons {
         let (points, saturated) = match icon.vital {
             Vital::Health => (Some(health_points), false),
             // Saturation is counted like hunger, so an icon that would be
@@ -239,7 +248,7 @@ fn show_vitals(
         }
         icon.shown = Some(look);
         if look.saturated {
-            commands.entity(entity).insert(BoxShadow::new(
+            commands.entity(slot.parent()).insert(BoxShadow::new(
                 GLOW_COLOR,
                 Val::ZERO,
                 Val::ZERO,
@@ -247,7 +256,7 @@ fn show_vitals(
                 px(GLOW_BLUR),
             ));
         } else {
-            commands.entity(entity).remove::<BoxShadow>();
+            commands.entity(slot.parent()).remove::<BoxShadow>();
         }
         if let Some(picture) = pictures.picture(
             icon.vital.texture(look),
@@ -347,11 +356,16 @@ mod tests {
 
     /// Which icons of a bar glow, from the left.
     fn glowing(app: &mut App, vital: Vital) -> Vec<bool> {
-        let mut icons = app.world_mut().query::<(&VitalIcon, Has<BoxShadow>)>();
+        let mut icons = app.world_mut().query::<(&VitalIcon, &ChildOf)>();
         let mut found: Vec<(usize, bool)> = icons
             .iter(app.world())
             .filter(|(icon, _)| icon.vital == vital)
-            .map(|(icon, glows)| (icon.index, glows))
+            .map(|(icon, slot)| {
+                (
+                    icon.index,
+                    app.world().get::<BoxShadow>(slot.parent()).is_some(),
+                )
+            })
             .collect();
         found.sort_by_key(|(index, _)| *index);
         found.into_iter().map(|(_, glows)| glows).collect()
