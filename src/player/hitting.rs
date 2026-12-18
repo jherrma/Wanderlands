@@ -9,6 +9,7 @@ use bevy::prelude::*;
 use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::combat::hit_damage;
 use crate::inventory::Inventory;
+use crate::player::hunger::{HIT_UNITS, PlayerHunger};
 use crate::player::pointing::{Pointed, PointedAt};
 
 /// Hurts the pointed creature when the left mouse button is pressed, by the
@@ -18,6 +19,7 @@ pub(super) fn hit_pointed(
     pointed: Res<PointedAt>,
     inventory: Option<Res<Inventory>>,
     mut creatures: Query<&mut Health>,
+    mut players: Query<&mut PlayerHunger>,
 ) {
     if !mouse.just_pressed(MouseButton::Left) {
         return;
@@ -35,5 +37,10 @@ pub(super) fn hit_pointed(
                 amount: hit_damage(held.map(|stack| stack.id.as_str())),
             },
         );
+        // A hit is work for the player (`game-mechanics/FOOD.md`, Food:
+        // exhaustion and falling hunger).
+        for mut hunger in &mut players {
+            hunger.work += HIT_UNITS;
+        }
     }
 }

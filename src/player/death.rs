@@ -192,7 +192,8 @@ mod tests {
     }
 
     /// Hurts the player to `points` of health, standing at [`DIED_AT`] with
-    /// a hunger bar of 3, and lets two updates pass.
+    /// a hunger bar of 3, 5 saturation and 100 units of exhaustion, and lets
+    /// two updates pass.
     fn hurt_to(app: &mut App, points: f32) {
         let mut players = app.world_mut().query::<(
             &mut Body,
@@ -207,6 +208,8 @@ mod tests {
             *body = Body::at(DIED_AT, 1.0);
             health.points = points;
             hunger.points = 3;
+            hunger.saturation = 5;
+            hunger.exhaustion = 100;
             *fall = Fall::at(DIED_AT.y);
             previous.0 = DIED_AT;
         }
@@ -270,7 +273,27 @@ mod tests {
         let mut app = app_with_a_dead_player();
         return_to_the_world(&mut app);
         let (_, _, hunger) = player(&mut app);
-        assert_eq!(hunger, Some(PlayerHunger::default()));
+        assert_eq!(hunger.map(|hunger| hunger.points), Some(20));
+    }
+
+    #[test]
+    fn returning_gives_saturation_0() {
+        // game-mechanics/FOOD.md, Food: saturation: a player returning after
+        // death starts with saturation 0.
+        let mut app = app_with_a_dead_player();
+        return_to_the_world(&mut app);
+        let (_, _, hunger) = player(&mut app);
+        assert_eq!(hunger.map(|hunger| hunger.saturation), Some(0));
+    }
+
+    #[test]
+    fn returning_keeps_no_exhaustion() {
+        // The exhaustion of the life before is not carried over: only the
+        // tick of time since the return (10 units) can be in the store.
+        let mut app = app_with_a_dead_player();
+        return_to_the_world(&mut app);
+        let (_, _, hunger) = player(&mut app);
+        assert!(hunger.is_some_and(|hunger| hunger.exhaustion < 100));
     }
 
     #[test]

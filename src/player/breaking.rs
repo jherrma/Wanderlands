@@ -25,6 +25,7 @@ use crate::items::stack::ItemStack;
 use crate::items::tools::Tool;
 use crate::modes::GameMode;
 use crate::player::ground::BlockEditor;
+use crate::player::hunger::{BREAK_UNITS, PlayerHunger};
 use crate::player::pointing::{Pointed, PointedAt};
 
 /// How far the player has come in breaking one block.
@@ -104,6 +105,7 @@ pub struct BlockBroken {
 }
 
 /// One tick of breaking in the world `G`.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn break_pointed<G: BlockEditor>(
     mouse: Res<ButtonInput<MouseButton>>,
     pointed: Res<PointedAt>,
@@ -112,6 +114,7 @@ pub(crate) fn break_pointed<G: BlockEditor>(
     mut progress: ResMut<BreakProgress>,
     mut world: ResMut<G>,
     mut broken: MessageWriter<BlockBroken>,
+    mut players: Query<&mut PlayerHunger>,
 ) {
     let mode = mode.map_or_else(GameMode::default, |mode| *mode);
     // The tool in hand; `None` is the bare hand, also when the item in hand
@@ -132,6 +135,7 @@ pub(crate) fn break_pointed<G: BlockEditor>(
     };
     if let Some(done) = break_block(&mut *world, pos, id, tool) {
         broken.write(done);
+        tire(&mut players);
         // A plant needs the block under it: it breaks with it and gives its
         // drop, as if the player had broken it (`game-mechanics/BLOCKS.md`,
         // Blocks: plants).
@@ -143,7 +147,16 @@ pub(crate) fn break_pointed<G: BlockEditor>(
             && let Some(done) = break_block(&mut *world, above, plant, tool)
         {
             broken.write(done);
+            tire(&mut players);
         }
+    }
+}
+
+/// A block broken by the player is work for them (`game-mechanics/FOOD.md`,
+/// Food: exhaustion and falling hunger).
+fn tire(players: &mut Query<&mut PlayerHunger>) {
+    for mut hunger in players {
+        hunger.work += BREAK_UNITS;
     }
 }
 

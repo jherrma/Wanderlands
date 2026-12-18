@@ -145,6 +145,9 @@ pub struct Body {
     pub running: bool,
     /// Whether the player flies (`specification/GAME-MODES.md`).
     pub flying: bool,
+    /// Whether the last tick started a jump; hunger counts it
+    /// (`player::hunger`).
+    pub jumped: bool,
 }
 
 impl Body {
@@ -159,6 +162,7 @@ impl Body {
             ducking: false,
             running: false,
             flying: false,
+            jumped: false,
         }
     }
 
@@ -204,6 +208,7 @@ pub fn tick(
     input: MoveInput,
     collision: impl Fn(IVec3) -> Collision,
 ) -> Option<f32> {
+    body.jumped = false;
     if body.flying {
         fly(body, input, collision);
         return None;
@@ -222,6 +227,7 @@ pub fn tick(
     let height = body.height();
     if input.jump && stands_on_something(body.feet, height, &collision) {
         body.vertical_speed = JUMP_SPEED;
+        body.jumped = true;
     }
     body.vertical_speed = (body.vertical_speed - GRAVITY).max(-FASTEST_FALL);
     let speed = if body.ducking {
@@ -1014,6 +1020,22 @@ mod tests {
             "the jump reached {height} blocks; game-mechanics/PLAYER.md says about 1.25"
         );
         assert_eq!(body.feet.y, GROUND, "the player came back down");
+    }
+
+    #[test]
+    fn a_tick_that_starts_a_jump_says_so() {
+        let mut body = Body::at(Vec3::new(0.5, GROUND, 0.5), 0.0);
+        tick(&mut body, jumping(MoveInput::default()), full(ground));
+        assert!(body.jumped, "space on the ground starts a jump");
+        tick(&mut body, MoveInput::default(), full(ground));
+        assert!(!body.jumped, "the next tick starts none");
+    }
+
+    #[test]
+    fn space_in_the_air_starts_no_jump() {
+        let mut body = Body::at(Vec3::new(0.5, GROUND + 5.0, 0.5), 0.0);
+        tick(&mut body, jumping(MoveInput::default()), full(ground));
+        assert!(!body.jumped);
     }
 
     #[test]
