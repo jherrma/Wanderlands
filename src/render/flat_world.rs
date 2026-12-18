@@ -964,19 +964,17 @@ struct Drawer<'w, 's, W: DrawnWorld> {
 /// Draws every chunk of the world `W` anew, as the state it is drawn in is
 /// entered: the meshes of an earlier stay are gone. Every chunk is drawn in
 /// this one frame, without the budget, unless the world is drawn over
-/// several frames (issue #725): then this frame draws as many as the
-/// budget allows, and the next frames the rest.
-fn draw_world_anew<W: DrawnWorld>(
-    mut drawer: Drawer<W>,
-    shown: Option<Res<W>>,
-    budget: Res<ChunkDrawBudget>,
-) {
+/// several frames (issue #725): then its chunks wait, and the drawing of
+/// each frame, this one first, draws as many as the budget allows.
+fn draw_world_anew<W: DrawnWorld>(mut drawer: Drawer<W>, shown: Option<Res<W>>) {
     drawer.drawn.chunks.clear();
-    drawer.drawn.waiting = false;
     drawer.drawn.shown = None;
-    let budget = drawer.drawn_in.spread.then_some(*budget);
+    drawer.drawn.waiting = drawer.drawn_in.spread;
+    if drawer.drawn_in.spread {
+        return;
+    }
     if let Some(shown) = shown {
-        draw_chunks(&mut drawer, &*shown, budget);
+        draw_chunks(&mut drawer, &*shown, None);
     }
 }
 
