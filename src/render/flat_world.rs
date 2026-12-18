@@ -47,6 +47,13 @@ pub trait DrawnWorld: Resource {
     fn lowest_level(&self) -> i32 {
         0
     }
+    /// Whether nothing lies below [`DrawnWorld::lowest_level`] and no eye
+    /// ever looks up from there, as below the bottom of the world: then
+    /// the space below it hides the faces that point down into it, as a
+    /// block would (issue #678). By default it does not.
+    fn closed_below(&self) -> bool {
+        false
+    }
     /// The full id of the block at `pos`; `None` for air.
     fn block_id(&self, pos: IVec3) -> Option<&str>;
     /// The logical name of the texture `face` of the block at `pos` shows. By
@@ -1159,9 +1166,18 @@ fn covered_by<'a>(
     hides_its_own_kind(id) || inner_leaves(cell, at)
 }
 
+/// Whether `pos` lies below the bottom of `shown`, where no eye looks up
+/// from (issue #678).
+fn below_the_world(shown: &impl DrawnWorld, pos: IVec3) -> bool {
+    shown.closed_below() && pos.y < shown.lowest_level()
+}
+
 /// Whether the face of the block at `pos` that touches `beside` is hidden,
 /// as [`covered_by`] tells.
 pub(super) fn hidden(shown: &impl DrawnWorld, pos: IVec3, beside: IVec3) -> bool {
+    if below_the_world(shown, beside) {
+        return true;
+    }
     covered_by(&shown.cell(beside), beside, shown.block_id(pos), |at| {
         shown.cell(at)
     })
@@ -1359,6 +1375,9 @@ impl<'a, W: DrawnWorld> Snapshot<'a, W> {
     /// Whether the face of a block of `id` that touches `beside` is hidden,
     /// as [`hidden`] tells.
     fn hidden(&self, id: Option<&str>, beside: IVec3) -> bool {
+        if below_the_world(self.world, beside) {
+            return true;
+        }
         covered_by(&self.cell(beside), beside, id, |at| self.cell(at))
     }
 }
@@ -3179,6 +3198,49 @@ mod tests {
         fn chunk_highest(&self, chunk: IVec2) -> i32 {
             self.0.chunk_top(chunk)
         }
+
+        fn closed_below(&self) -> bool {
+            DrawnWorld::closed_below(&self.0)
+        }
+    }
+
+    /// The made world, drawn as a world that is open below its lowest
+    /// level, as every world was before issue #678.
+    #[derive(Resource)]
+    struct OpenBelow(PlaceByPlace);
+
+    impl DrawnWorld for OpenBelow {
+        fn is_solid(&self, pos: IVec3) -> bool {
+            self.0.is_solid(pos)
+        }
+
+        fn width(&self) -> i32 {
+            self.0.width()
+        }
+
+        fn highest_level(&self) -> i32 {
+            self.0.highest_level()
+        }
+
+        fn block_id(&self, pos: IVec3) -> Option<&str> {
+            self.0.block_id(pos)
+        }
+
+        fn see_through(&self, pos: IVec3) -> bool {
+            self.0.see_through(pos)
+        }
+
+        fn face_look(&self, pos: IVec3, normal: IVec3) -> (Option<String>, Option<IVec3>) {
+            self.0.face_look(pos, normal)
+        }
+
+        fn fluid_level(&self, pos: IVec3) -> Option<u8> {
+            self.0.fluid_level(pos)
+        }
+
+        fn chunk_highest(&self, chunk: IVec2) -> i32 {
+            self.0.chunk_highest(chunk)
+        }
     }
 
     /// Each face of `faces` cut into the squares of single blocks it
@@ -3305,6 +3367,49 @@ mod tests {
             })
             .sum();
         assert_eq!(tops, 1, "the top of the floor of one chunk");
+    }
+
+    /// The faces of `faces` that point down from the lowest level, `low`,
+    /// and the rest, each as the bits of its corners and normal.
+    fn split_at_the_bottom(faces: &BTreeMap<Look, Faces>, low: f32) -> (usize, BTreeSet<Vec<u32>>) {
+        let mut bottom = 0;
+        let mut rest = BTreeSet::new();
+        for (look, kind) in faces {
+            for quad in 0..kind.positions.len() / 4 {
+                let corners = &kind.positions[quad * 4..quad * 4 + 4];
+                let normal = kind.normals[quad * 4];
+                if normal == [0.0, -1.0, 0.0] && corners.iter().all(|c| c[1] == low) {
+                    bottom += 1;
+                    continue;
+                }
+                let mut bits: Vec<u32> = look.id.bytes().map(u32::from).collect();
+                bits.extend(corners.iter().flatten().chain(&normal).map(|f| f.to_bits()));
+                rest.insert(bits);
+            }
+        }
+        (bottom, rest)
+    }
+
+    #[test]
+    fn no_face_points_down_out_of_the_bottom_of_the_world_and_the_rest_stays() {
+        // Issue #678: no player looks up from below the lowest level.
+        use crate::world::streaming::MadeWorld;
+        use crate::worldgen::WorldSeed;
+
+        let world = MadeWorld::new_world(WorldSeed::chosen(31));
+        let feet = world.start_feet().floor().as_ivec3();
+        let chunk = IVec2::new(feet.x.div_euclid(CHUNK_SIDE), feet.z.div_euclid(CHUNK_SIDE));
+        let low = DrawnWorld::lowest_level(&world) as f32;
+        let (bottom, kept) = split_at_the_bottom(&chunk_faces(&world, chunk), low);
+        assert_eq!(bottom, 0, "faces under the world");
+        // A world that is open below draws them, and the same faces besides.
+        let open = OpenBelow(PlaceByPlace(world.clone()));
+        let (open_bottom, open_kept) = split_at_the_bottom(&chunk_faces(&open, chunk), low);
+        assert!(
+            open_bottom > 0,
+            "the lowest level is filled: its bottom shows when open"
+        );
+        assert_eq!(kept, open_kept, "every other face stays");
     }
 
     // Drawing a chunk of the made world reads its blocks a chunk at a time,

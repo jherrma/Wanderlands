@@ -298,6 +298,12 @@ impl DrawnWorld for MadeWorld {
         self.chunk_top(chunk)
     }
 
+    /// Nothing lies below the lowest level of the world, and no player gets
+    /// there (issue #678).
+    fn closed_below(&self) -> bool {
+        true
+    }
+
     /// The made world draws a face by its block's id alone, apart from logs
     /// and leaves, whose look follows their tree type
     /// ([`DrawnWorld::look_follows_states`]).
