@@ -64,9 +64,6 @@ The block kinds of the MVP (`specification/BLOCKS.md`). The name part of each id
 
 Items with a state (`specification/ITEMS.md`): the log, leaves, sapling, planks and wooden stairs items are each one item kind with a tree-type state. Status: operator. Every other MVP item has no state. A block item's id is its block's id (see Ids); the id of every other item is open.
 
-Open questions:
-- Does the item of a placeable block share the block's id, or have an id of its own?
-
 ## Blocks: properties
 
 `specification/BLOCKS.md` (Properties a block can have, The MVP block kinds, Light), `specification/FIRE.md`, `specification/FLUIDS.md`, `specification/FALLING-BLOCKS.md`, `specification/ITEMS.md`.
