@@ -34,6 +34,7 @@ use crate::storage::{DataFolder, WorldId};
 
 use super::buttons::{MenuButton, row_button};
 use super::main_menu::{MenuScreen, SAVED_WORLDS_LABEL, button_colour, menu_button};
+use super::navigation::{CONFIRM_KEYS, press_selected, shift_held};
 use super::submenu::{
     BACK_KEY, BACK_LABEL, SubmenuHint, submenu_footer, submenu_header, submenu_screen,
 };
@@ -737,7 +738,7 @@ fn navigate_with_keys(
         }
         return;
     }
-    let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    let shift = shift_held(&keys);
     let tab = keys.just_pressed(KeyCode::Tab);
     if tab && list.mode != RowMode::Idle {
         list.move_selection(0, if shift { -1 } else { 1 });
@@ -771,19 +772,14 @@ fn navigate_with_keys(
     if list.selection != before {
         list.reveal = true;
     }
+    // Space types a space into a name being typed, so it presses nothing.
     let confirm = if renaming {
         keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter])
     } else {
-        keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space])
+        keys.any_just_pressed(CONFIRM_KEYS)
     };
     if confirm {
-        let selected = buttons
-            .iter()
-            .find(|(_, action)| **action == list.selection)
-            .map(|(entity, _)| entity);
-        if let Some(entity) = selected {
-            commands.trigger(Activate { entity });
-        }
+        press_selected(&mut commands, &buttons, &list.selection);
     }
 }
 

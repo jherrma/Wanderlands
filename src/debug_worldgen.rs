@@ -15,6 +15,7 @@ use bevy::ui::RelativeCursorPosition;
 
 use crate::app_state::{AppState, InGameOverlay, OpensOverlay, playing};
 use crate::menu::buttons::button_colour;
+use crate::menu::navigation::CONFIRM_KEYS;
 use crate::player::cursor::{hold_cursor_in_play, release_cursor};
 use crate::player::movement::Body;
 use crate::save::ChunkStore;
@@ -330,9 +331,7 @@ fn keys_move_sliders(
         let value = knob.get(&panel.0) + step;
         knob.set(&mut panel.0, value);
     }
-    if row.0 == RESET_ROW
-        && keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space])
-    {
+    if row.0 == RESET_ROW && keys.any_just_pressed(CONFIRM_KEYS) {
         panel.0 = Tuning::default();
     }
 }

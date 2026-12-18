@@ -7,12 +7,12 @@
 //! The example world behind it is shown by the world area while the main
 //! menu is open; this file holds only the interface on top of it.
 
-use bevy::{
-    picking::hover::Hovered, prelude::*, ui::Pressed, ui_widgets::Activate,
-    window::WindowCloseRequested,
-};
+use bevy::{prelude::*, ui_widgets::Activate, window::WindowCloseRequested};
 
 pub(super) use super::buttons::{button_colour, menu_button};
+use super::navigation::{
+    self, press_selected_on_confirm, select_hovered, selection_step, show_button_state, stepped,
+};
 use super::settings_page::SETTINGS_LABEL;
 use super::submenu::BACK_KEY;
 use crate::app_state::{AppState, WINDOW_TITLE};
@@ -146,17 +146,28 @@ impl Default for MenuSelection {
 impl MenuSelection {
     /// The selection moved `step` buttons on within its group, wrapping round.
     fn moved(self, step: isize) -> Self {
-        let buttons = self.layer.buttons();
-        let count = buttons.len() as isize;
-        let here = buttons
-            .iter()
-            .position(|action| *action == self.action)
-            .unwrap_or(0) as isize;
-        let next = (here + step).rem_euclid(count.max(1)) as usize;
         Self {
-            action: buttons.get(next).copied().unwrap_or(self.action),
+            action: stepped(self.layer.buttons(), self.action, step),
             ..self
         }
+    }
+}
+
+impl navigation::MenuSelection for MenuSelection {
+    type Action = MenuAction;
+
+    fn selected(&self) -> MenuAction {
+        self.action
+    }
+
+    fn select(&mut self, action: MenuAction) {
+        self.action = action;
+    }
+
+    /// Only the buttons of the group the player is choosing from: the
+    /// column, or the quit confirmation on top of it.
+    fn is_open(&self, action: &MenuAction) -> bool {
+        action.layer() == self.layer
     }
 }
 
@@ -196,7 +207,11 @@ impl Plugin for MainMenuPlugin {
             .add_systems(OnEnter(AppState::MainMenu), spawn_main_menu)
             .add_systems(
                 Update,
-                (select_hovered, navigate_with_keys, show_button_state)
+                (
+                    select_hovered::<MenuSelection>,
+                    navigate_with_keys,
+                    show_button_state::<MenuSelection>,
+                )
                     .chain()
                     .run_if(in_state(MenuScreen::Column)),
             )
@@ -349,19 +364,6 @@ fn close_quit_dialog(
     };
 }
 
-/// Pointing at a button of the open group selects it, so the mouse and the
-/// keyboard always agree on the selected button.
-fn select_hovered(
-    buttons: Query<(&MenuAction, &Hovered), Changed<Hovered>>,
-    mut selection: ResMut<MenuSelection>,
-) {
-    for (action, hovered) in &buttons {
-        if hovered.get() && action.layer() == selection.layer && selection.action != *action {
-            selection.action = *action;
-        }
-    }
-}
-
 /// The arrow keys and Tab move the selection; Enter and Space press the
 /// selected button; the back key closes the quit confirmation.
 fn navigate_with_keys(
@@ -371,47 +373,15 @@ fn navigate_with_keys(
     buttons: Query<(Entity, &MenuAction)>,
     dialogs: Query<Entity, With<QuitDialog>>,
 ) {
-    let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
-    if keys.any_just_pressed([KeyCode::ArrowDown, KeyCode::ArrowRight])
-        || (keys.just_pressed(KeyCode::Tab) && !shift)
-    {
-        *selection = selection.moved(1);
-    }
-    if keys.any_just_pressed([KeyCode::ArrowUp, KeyCode::ArrowLeft])
-        || (keys.just_pressed(KeyCode::Tab) && shift)
-    {
-        *selection = selection.moved(-1);
+    let step = selection_step(&keys, true);
+    if step != 0 {
+        *selection = selection.moved(step);
     }
     if keys.just_pressed(BACK_KEY) && selection.layer == MenuLayer::QuitDialog {
         close_quit_dialog(&mut commands, &mut selection, &dialogs);
         return;
     }
-    if keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space]) {
-        let selected = buttons
-            .iter()
-            .find(|(_, action)| **action == selection.action)
-            .map(|(entity, _)| entity);
-        if let Some(entity) = selected {
-            commands.trigger(Activate { entity });
-        }
-    }
-}
-
-/// The selected button has the strongest colour; hovering and pressing a
-/// button give visible feedback (`specification/MENUS.md`).
-fn show_button_state(
-    selection: Res<MenuSelection>,
-    mut buttons: Query<(&MenuAction, &Hovered, Has<Pressed>, &mut BackgroundColor)>,
-) {
-    for (action, hovered, pressed, mut colour) in &mut buttons {
-        let open = action.layer() == selection.layer;
-        let wanted = button_colour(
-            open && selection.action == *action,
-            open && hovered.get(),
-            open && pressed,
-        );
-        colour.set_if_neq(BackgroundColor(wanted));
-    }
+    press_selected_on_confirm(&mut commands, &keys, &buttons, &selection.action);
 }
 
 /// Closing the window on the main menu asks first, as **Quit** does. During
@@ -499,6 +469,7 @@ fn on_menu_action(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::{picking::hover::Hovered, ui::Pressed};
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use bevy::ecs::message::Messages;
     use bevy::state::app::StatesPlugin;
@@ -974,5 +945,46 @@ mod tests {
             Some(MenuScreen::Column),
             "the confirmation is not hidden under the submenu"
         );
+    }
+
+    /// Taps `key` while Shift is held.
+    fn tap_with_shift(app: &mut App, key: KeyCode) {
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::ShiftLeft);
+        tap(app, key);
+        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        keys.release(KeyCode::ShiftLeft);
+        keys.clear();
+    }
+
+    // Documented keys of the menu (`navigate_with_keys`): Tab and the right
+    // arrow move the selection on, Shift+Tab and the left arrow move it back.
+    #[test]
+    fn tab_and_the_side_arrows_move_the_selection_too() {
+        let mut app = menu_app();
+        tap(&mut app, KeyCode::Tab);
+        assert_eq!(selected(&app), MenuAction::SavedWorlds, "Tab moves on");
+        tap(&mut app, KeyCode::ArrowRight);
+        assert_eq!(selected(&app), MenuAction::Settings, "right moves on");
+        tap_with_shift(&mut app, KeyCode::Tab);
+        assert_eq!(
+            selected(&app),
+            MenuAction::SavedWorlds,
+            "Shift+Tab moves back"
+        );
+        tap(&mut app, KeyCode::ArrowLeft);
+        assert_eq!(selected(&app), MenuAction::NewWorld, "left moves back");
+    }
+
+    // Documented keys of the menu: Space and the keypad's Enter press the
+    // selected button, as Enter does.
+    #[test]
+    fn space_and_the_keypad_enter_press_the_selected_button() {
+        for key in [KeyCode::Space, KeyCode::NumpadEnter] {
+            let mut app = menu_app();
+            tap(&mut app, key);
+            assert_eq!(screen(&app), Some(MenuScreen::NewWorld), "{key:?}");
+        }
     }
 }

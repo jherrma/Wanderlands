@@ -26,7 +26,6 @@
 use bevy::{
     picking::hover::Hovered,
     prelude::*,
-    ui::Pressed,
     ui_widgets::{
         Activate, Button, Slider, SliderDragState, SliderRange, SliderStep, SliderThumb,
         SliderValue, TrackClick, ValueChange,
@@ -34,7 +33,11 @@ use bevy::{
 };
 
 use super::buttons::MenuButton;
-use super::main_menu::{MenuScreen, button_colour, menu_button};
+use super::main_menu::{MenuScreen, menu_button};
+use super::navigation::{
+    MenuSelection, press_selected_on_confirm, select_hovered, selection_step, show_button_state,
+    stepped,
+};
 use super::pause_menu::PauseScreen;
 use super::submenu::{BACK_KEY, BACK_LABEL, submenu_footer, submenu_header, submenu_screen};
 use crate::settings::{
@@ -460,14 +463,24 @@ impl SettingsSelection {
     /// The selection moved `step` buttons on while `section` is open,
     /// wrapping round.
     fn moved(self, step: isize, section: SettingsSection) -> Self {
-        let order = selection_order(section);
-        let count = order.len() as isize;
-        let here = order
-            .iter()
-            .position(|action| *action == self.0)
-            .unwrap_or(0) as isize;
-        let next = (here + step).rem_euclid(count.max(1)) as usize;
-        Self(order.get(next).copied().unwrap_or(self.0))
+        Self(stepped(&selection_order(section), self.0, step))
+    }
+}
+
+impl MenuSelection for SettingsSelection {
+    type Action = SettingsAction;
+
+    fn selected(&self) -> SettingsAction {
+        self.0
+    }
+
+    fn select(&mut self, action: SettingsAction) {
+        self.0 = action;
+    }
+
+    /// A slider row is not pressed: the press belongs to its slider.
+    fn shows_press(&self, action: &SettingsAction) -> bool {
+        action.slider().is_none()
     }
 }
 
@@ -553,9 +566,9 @@ impl Plugin for SettingsPagePlugin {
             .add_systems(
                 Update,
                 (
-                    select_hovered,
+                    select_hovered::<SettingsSelection>,
                     navigate_with_keys,
-                    show_button_state,
+                    show_button_state::<SettingsSelection>,
                     show_sections,
                     show_switches,
                     show_ladders,
@@ -1002,19 +1015,6 @@ fn opened_from_main_menu(menu: Option<&State<MenuScreen>>) -> bool {
     menu.is_some_and(|menu| *menu.get() == MenuScreen::Settings)
 }
 
-/// Pointing at a button selects it, so the mouse and the keyboard always
-/// agree on the selected button.
-fn select_hovered(
-    buttons: Query<(&SettingsAction, &Hovered), Changed<Hovered>>,
-    mut selection: ResMut<SettingsSelection>,
-) {
-    for (action, hovered) in &buttons {
-        if hovered.get() && selection.0 != *action {
-            selection.0 = *action;
-        }
-    }
-}
-
 /// Sets the `kind` slider's setting one stop up or down from where it is,
 /// and writes the settings when that changed them.
 fn step_slider(
@@ -1065,12 +1065,9 @@ fn navigate_with_keys(
         go_back(menu, pause, opened_from_main_menu(menu_state.as_deref()));
         return;
     }
-    let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
-    let (mut right, mut left) = (
-        keys.just_pressed(KeyCode::ArrowRight),
-        keys.just_pressed(KeyCode::ArrowLeft),
-    );
-    let step = isize::from(right) - isize::from(left);
+    let step = isize::from(keys.just_pressed(KeyCode::ArrowRight))
+        - isize::from(keys.just_pressed(KeyCode::ArrowLeft));
+    let mut sides = true;
     if let Some(kind) = selection.0.slider() {
         if step != 0 {
             // Only a real change marks the settings as changed.
@@ -1080,50 +1077,20 @@ fn navigate_with_keys(
                 *settings = changed;
             }
         }
-        (right, left) = (false, false);
+        sides = false;
     } else if let Some(ladder) = selection.0.ladder() {
         let quality = ladder.stepped(&settings, step);
         if step != 0 && quality != ladder.of(&settings).step {
             ladder.set_step(&mut settings, quality);
             store_settings(data_folder.as_deref(), &settings);
         }
-        (right, left) = (false, false);
+        sides = false;
     }
-    if keys.just_pressed(KeyCode::ArrowDown) || right || (keys.just_pressed(KeyCode::Tab) && !shift)
-    {
-        *selection = selection.moved(1, open.0);
+    let moved = selection_step(&keys, sides);
+    if moved != 0 {
+        *selection = selection.moved(moved, open.0);
     }
-    if keys.just_pressed(KeyCode::ArrowUp) || left || (keys.just_pressed(KeyCode::Tab) && shift) {
-        *selection = selection.moved(-1, open.0);
-    }
-    if keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space]) {
-        let selected = buttons
-            .iter()
-            .find(|(_, action)| **action == selection.0)
-            .map(|(entity, _)| entity);
-        if let Some(entity) = selected {
-            commands.trigger(Activate { entity });
-        }
-    }
-}
-
-/// The selected button has the strongest colour; hovering and pressing a
-/// button give visible feedback, as on the main menu.
-fn show_button_state(
-    selection: Res<SettingsSelection>,
-    mut buttons: Query<(
-        &SettingsAction,
-        &Hovered,
-        Has<Pressed>,
-        &mut BackgroundColor,
-    )>,
-) {
-    for (action, hovered, pressed, mut colour) in &mut buttons {
-        // A slider row is not pressed: the press belongs to its slider.
-        let pressed = pressed && action.slider().is_none();
-        let wanted = button_colour(selection.0 == *action, hovered.get(), pressed);
-        colour.set_if_neq(BackgroundColor(wanted));
-    }
+    press_selected_on_confirm(&mut commands, &keys, &buttons, &selection.0);
 }
 
 /// Only the rows of the open section are shown, and its name is marked.
@@ -2638,5 +2605,54 @@ mod tests {
             changed
         );
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// Taps `key` while Shift is held.
+    fn tap_with_shift(app: &mut App, key: KeyCode) {
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::ShiftLeft);
+        tap(app, key);
+        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        keys.release(KeyCode::ShiftLeft);
+        keys.clear();
+    }
+
+    fn page_selected(app: &App) -> SettingsAction {
+        app.world().resource::<SettingsSelection>().0
+    }
+
+    // Documented keys of the page (`navigate_with_keys`): Tab and, off a
+    // slider or quality row, the right arrow move the selection on;
+    // Shift+Tab and the left arrow move it back.
+    #[test]
+    fn tab_and_the_side_arrows_move_the_selection_between_the_sections() {
+        let mut app = app_with_the_page_open(no_folder());
+        let [first, second, third] = SettingsSection::ALL.map(SettingsAction::Section);
+        assert_eq!(page_selected(&app), first, "the first section is selected");
+        tap(&mut app, KeyCode::Tab);
+        assert_eq!(page_selected(&app), second, "Tab moves on");
+        tap(&mut app, KeyCode::ArrowRight);
+        assert_eq!(page_selected(&app), third, "right moves on");
+        tap_with_shift(&mut app, KeyCode::Tab);
+        assert_eq!(page_selected(&app), second, "Shift+Tab moves back");
+        tap(&mut app, KeyCode::ArrowLeft);
+        assert_eq!(page_selected(&app), first, "left moves back");
+    }
+
+    // Documented keys of the page: Space and the keypad's Enter press the
+    // selected button, here the tab of the second section, which opens it.
+    #[test]
+    fn space_and_the_keypad_enter_press_the_selected_button() {
+        for key in [KeyCode::Space, KeyCode::NumpadEnter] {
+            let mut app = app_with_the_page_open(no_folder());
+            tap(&mut app, KeyCode::Tab);
+            tap(&mut app, key);
+            assert_eq!(
+                app.world().resource::<OpenSection>().0,
+                SettingsSection::ALL[1],
+                "{key:?} opened the second section"
+            );
+        }
     }
 }

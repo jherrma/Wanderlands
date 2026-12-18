@@ -3,6 +3,7 @@
 pub mod buttons;
 pub mod death_screen;
 pub mod main_menu;
+pub mod navigation;
 pub mod new_world;
 pub mod pause_menu;
 pub mod settings_page;
