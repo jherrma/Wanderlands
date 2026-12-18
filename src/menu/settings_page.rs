@@ -1,7 +1,8 @@
 //! The settings page (`specification/MENUS.md`, Settings), a submenu that
 //! **Settings** opens from the main menu's column and from the in-game
-//! menu. It offers vertical sync, on or off (issue #497), two sliders, the
-//! view distance and the simulation distance, in chunks, corner shading,
+//! menu. It offers vertical sync, on or off (issue #497), a slider for the
+//! view distance, in chunks, which sets the simulation distance too (issue
+//! #644), corner shading,
 //! on or off (issue #566), in the desktop versions only, shadows, on or
 //! off (issue #569), and a slider for the volume of all sounds, in percent
 //! (`specification/MENUS.md`, Settings; `game-mechanics/SOUND.md`, Volume
@@ -43,10 +44,9 @@ use crate::theme::{
 pub const SETTINGS_LABEL: &str = "Settings";
 /// The line under the page's name.
 pub const SETTINGS_HINT: &str = "Changes apply at once and are saved.";
-/// The labels of the three sliders. The names are recorded in
+/// The labels of the two sliders. The names are recorded in
 /// `FEATURE-NAMES.md`.
 pub const VIEW_DISTANCE_LABEL: &str = "View distance";
-pub const SIMULATION_DISTANCE_LABEL: &str = "Simulation distance";
 pub const VOLUME_LABEL: &str = "Volume";
 
 /// A setting that is on or off, shown as a row with a switch.
@@ -123,12 +123,12 @@ pub fn volume_text(percent: u32) -> String {
 /// for each value the setting offers, from the lowest at stop 0.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SliderKind {
+    /// The view distance, which sets the simulation distance too.
     ViewDistance,
-    SimulationDistance,
     Volume,
 }
 
-/// The last stop of a distance slider: one stop for each of
+/// The last stop of the view distance slider: one stop for each of
 /// [`DISTANCE_CHOICES`].
 const DISTANCE_LAST_STOP: usize = DISTANCE_CHOICES.len() - 1;
 
@@ -136,7 +136,7 @@ const DISTANCE_LAST_STOP: usize = DISTANCE_CHOICES.len() - 1;
 /// [`MAX_VOLUME`].
 const VOLUME_LAST_STOP: usize = (MAX_VOLUME / VOLUME_STEP) as usize;
 
-/// The stop of a distance slider that stands for `chunks`: its place in
+/// The stop of the view distance slider that stands for `chunks`: its place in
 /// [`DISTANCE_CHOICES`].
 fn distance_stop(chunks: u32) -> usize {
     DISTANCE_CHOICES
@@ -147,16 +147,12 @@ fn distance_stop(chunks: u32) -> usize {
 
 impl SliderKind {
     /// Every kind, in the order of the page.
-    const ALL: [SliderKind; 3] = [
-        SliderKind::ViewDistance,
-        SliderKind::SimulationDistance,
-        SliderKind::Volume,
-    ];
+    const ALL: [SliderKind; 2] = [SliderKind::ViewDistance, SliderKind::Volume];
 
     /// The last stop of the slider.
     fn last_stop(self) -> usize {
         match self {
-            SliderKind::ViewDistance | SliderKind::SimulationDistance => DISTANCE_LAST_STOP,
+            SliderKind::ViewDistance => DISTANCE_LAST_STOP,
             SliderKind::Volume => VOLUME_LAST_STOP,
         }
     }
@@ -165,36 +161,21 @@ impl SliderKind {
     fn stop(self, settings: &Settings) -> usize {
         match self {
             SliderKind::ViewDistance => distance_stop(settings.view_distance),
-            SliderKind::SimulationDistance => distance_stop(settings.simulation_distance),
             SliderKind::Volume => (nearest_volume(settings.volume) / VOLUME_STEP) as usize,
         }
     }
 
-    /// Sets the setting in `settings` to the value of `stop`. The settings
-    /// keep the simulation distance at or below the view distance.
+    /// Sets the setting in `settings` to the value of `stop`. The view
+    /// distance sets the simulation distance too.
     fn set_stop(self, settings: &mut Settings, stop: usize) {
         let stop = stop.min(self.last_stop());
         match self {
-            SliderKind::ViewDistance | SliderKind::SimulationDistance => {
-                let Some(chunks) = DISTANCE_CHOICES.get(stop) else {
-                    return;
-                };
-                if self == SliderKind::ViewDistance {
+            SliderKind::ViewDistance => {
+                if let Some(chunks) = DISTANCE_CHOICES.get(stop) {
                     settings.set_view_distance(*chunks);
-                } else {
-                    settings.set_simulation_distance(*chunks);
                 }
             }
             SliderKind::Volume => settings.set_volume(stop as u32 * VOLUME_STEP),
-        }
-    }
-
-    /// The last stop the slider can be set to: the simulation distance goes
-    /// no further than the view distance, the others to their last stop.
-    fn limit_stop(self, settings: &Settings) -> usize {
-        match self {
-            SliderKind::SimulationDistance => distance_stop(settings.view_distance),
-            SliderKind::ViewDistance | SliderKind::Volume => self.last_stop(),
         }
     }
 
@@ -202,7 +183,6 @@ impl SliderKind {
     fn text(self, settings: &Settings) -> String {
         match self {
             SliderKind::ViewDistance => distance_text(settings.view_distance),
-            SliderKind::SimulationDistance => distance_text(settings.simulation_distance),
             SliderKind::Volume => volume_text(settings.volume),
         }
     }
@@ -210,7 +190,6 @@ impl SliderKind {
     fn label(self) -> &'static str {
         match self {
             SliderKind::ViewDistance => VIEW_DISTANCE_LABEL,
-            SliderKind::SimulationDistance => SIMULATION_DISTANCE_LABEL,
             SliderKind::Volume => VOLUME_LABEL,
         }
     }
@@ -218,7 +197,6 @@ impl SliderKind {
     fn action(self) -> SettingsAction {
         match self {
             SliderKind::ViewDistance => SettingsAction::ViewDistance,
-            SliderKind::SimulationDistance => SettingsAction::SimulationDistance,
             SliderKind::Volume => SettingsAction::Volume,
         }
     }
@@ -233,8 +211,6 @@ pub enum SettingsAction {
     /// The row of the view distance slider. The left and right keys move
     /// the slider while it is selected.
     ViewDistance,
-    /// The row of the simulation distance slider.
-    SimulationDistance,
     /// The row of the volume slider.
     Volume,
     /// Turns corner shading on or off.
@@ -249,7 +225,6 @@ impl SettingsAction {
     fn slider(self) -> Option<SliderKind> {
         match self {
             SettingsAction::ViewDistance => Some(SliderKind::ViewDistance),
-            SettingsAction::SimulationDistance => Some(SliderKind::SimulationDistance),
             SettingsAction::Volume => Some(SliderKind::Volume),
             SettingsAction::Vsync
             | SettingsAction::CornerShading
@@ -272,20 +247,18 @@ impl SettingsAction {
 /// The rows and buttons, in the order the selection moves through them.
 /// The shadows row is left out where the game does not offer shadows.
 #[cfg(not(target_arch = "wasm32"))]
-const SETTINGS_BUTTONS: [SettingsAction; 7] = [
+const SETTINGS_BUTTONS: [SettingsAction; 6] = [
     SettingsAction::Vsync,
     SettingsAction::ViewDistance,
-    SettingsAction::SimulationDistance,
     SettingsAction::CornerShading,
     SettingsAction::Shadows,
     SettingsAction::Volume,
     SettingsAction::Back,
 ];
 #[cfg(target_arch = "wasm32")]
-const SETTINGS_BUTTONS: [SettingsAction; 6] = [
+const SETTINGS_BUTTONS: [SettingsAction; 5] = [
     SettingsAction::Vsync,
     SettingsAction::ViewDistance,
-    SettingsAction::SimulationDistance,
     SettingsAction::CornerShading,
     SettingsAction::Volume,
     SettingsAction::Back,
@@ -340,10 +313,6 @@ struct SliderText(SliderKind);
 struct SliderFill(SliderKind);
 #[derive(Component)]
 struct SliderHandle(SliderKind);
-/// The part of a slider's track that lies beyond its last stop that can be
-/// set: for the simulation distance, the stops above the view distance.
-#[derive(Component)]
-struct SliderLimit(SliderKind);
 
 /// The sizes of the switch and of the slider, in logical pixels.
 const SWITCH_WIDTH: f32 = 64.0;
@@ -405,7 +374,6 @@ fn spawn_page<S: States + Copy>(
                 submenu_header(SETTINGS_LABEL, SETTINGS_HINT),
                 switch_row(Switch::Vsync, &settings),
                 slider_row(SliderKind::ViewDistance, &settings),
-                slider_row(SliderKind::SimulationDistance, &settings),
                 switch_row(Switch::CornerShading, &settings),
             ],
         ));
@@ -512,17 +480,10 @@ fn thumb_percent(kind: SliderKind, value: f32) -> f32 {
     (100.0 * value / kind.last_stop().max(1) as f32).clamp(0.0, 100.0)
 }
 
-/// How much of the track of a `kind` slider lies beyond `limit`, the last
-/// stop that can be set, in percent of the thumb's travel.
-fn beyond_percent(kind: SliderKind, limit: usize) -> f32 {
-    100.0 - thumb_percent(kind, limit as f32)
-}
-
 /// A slider row: the setting's name and value, and under them the slider
 /// with one stop for each value.
 fn slider_row(kind: SliderKind, settings: &Settings) -> impl Bundle {
     let stop = kind.stop(settings) as f32;
-    let limit = kind.limit_stop(settings);
     (
         row_frame(
             kind.action(),
@@ -590,18 +551,6 @@ fn slider_row(kind: SliderKind, settings: &Settings) -> impl Bundle {
                             ..default()
                         },
                         children![
-                            (
-                                SliderLimit(kind),
-                                Node {
-                                    position_type: PositionType::Absolute,
-                                    right: px(-THUMB_SIZE),
-                                    width: percent(beyond_percent(kind, limit)),
-                                    height: px(TRACK_HEIGHT),
-                                    border_radius: corners(),
-                                    ..default()
-                                },
-                                BackgroundColor(EDGE),
-                            ),
                             (
                                 SliderFill(kind),
                                 Node {
@@ -800,11 +749,10 @@ fn show_switches(
 }
 
 /// The parts of a slider that are sized or placed by its value: the filled
-/// part, the thumb and the part beyond its limit.
+/// part and the thumb.
 type SliderPart = (
     Option<&'static SliderFill>,
     Option<&'static SliderHandle>,
-    Option<&'static SliderLimit>,
     &'static mut Node,
 );
 
@@ -835,7 +783,7 @@ fn show_sliders(
             text.0 = wanted;
         }
     }
-    for (fill, thumb, limit, mut node) in &mut parts {
+    for (fill, thumb, mut node) in &mut parts {
         if let Some(fill) = fill {
             let wanted = percent(thumb_percent(fill.0, shown[place(fill.0)]));
             if node.width != wanted {
@@ -848,20 +796,14 @@ fn show_sliders(
                 node.left = wanted;
             }
         }
-        if let Some(limit) = limit {
-            let wanted = percent(beyond_percent(limit.0, limit.0.limit_stop(&settings)));
-            if node.width != wanted {
-                node.width = wanted;
-            }
-        }
     }
 }
 
 /// A slider that the pointer moved sets its setting to the nearest stop:
 /// a click on the track, and every movement of a drag, so the setting and
 /// its text change while the thumb is dragged. The thumb itself is put
-/// where the pointer is, between the stops, but no further than the last
-/// stop that can be set; it settles on the stop when the drag ends.
+/// where the pointer is, between the stops; it settles on the stop when the
+/// drag ends.
 fn on_slider_change(
     change: On<ValueChange<f32>>,
     mut commands: Commands,
@@ -877,8 +819,7 @@ fn on_slider_change(
         return;
     }
     selection.0 = slider.0.action();
-    let limit = slider.0.limit_stop(&settings) as f32;
-    let value = change.value.clamp(0.0, limit);
+    let value = change.value.clamp(0.0, slider.0.last_stop() as f32);
     commands.entity(change.source).insert(SliderValue(value));
     let stop = value.round() as usize;
     // Only a real change marks the settings as changed.
@@ -915,9 +856,7 @@ fn on_settings_action(
         SettingsAction::Vsync | SettingsAction::CornerShading | SettingsAction::Shadows => {}
         // A slider row only takes the selection; its slider and the left
         // and right keys set the value.
-        SettingsAction::ViewDistance
-        | SettingsAction::SimulationDistance
-        | SettingsAction::Volume => {}
+        SettingsAction::ViewDistance | SettingsAction::Volume => {}
         SettingsAction::Back => {
             go_back(menu, pause, opened_from_main_menu(menu_state.as_deref()));
         }
@@ -1112,9 +1051,7 @@ mod tests {
                 }
                 let height = match action {
                     SettingsAction::Back => continue,
-                    SettingsAction::ViewDistance
-                    | SettingsAction::SimulationDistance
-                    | SettingsAction::Volume => SLIDER_ROW_HEIGHT,
+                    SettingsAction::ViewDistance | SettingsAction::Volume => SLIDER_ROW_HEIGHT,
                     _ => ROW_HEIGHT,
                 };
                 let drawn = node.size.y * node.inverse_scale_factor;
@@ -1282,7 +1219,7 @@ mod tests {
 
     fn distances(app: &App) -> (u32, u32) {
         let settings = app.world().resource::<Settings>();
-        (settings.view_distance, settings.simulation_distance)
+        (settings.view_distance, settings.simulation_distance())
     }
 
     /// Moves the slider of `distance` to `stop`, as the pointer does.
@@ -1304,35 +1241,35 @@ mod tests {
     }
 
     #[test]
-    fn the_page_shows_a_slider_for_each_distance_with_its_value_in_chunks() {
+    fn the_page_shows_one_distance_slider_the_view_distance_with_its_value_in_chunks() {
+        // specification/MENUS.md, Settings: the view distance is the only
+        // distance the player sets; the simulation distance follows it.
         let mut app = app_with_the_page_open(no_folder());
         let mut sliders = app.world_mut().query::<&SettingsSlider>();
-        let mut shown: Vec<SliderKind> = sliders
+        let shown: Vec<SliderKind> = sliders
             .iter(app.world())
             .map(|s| s.0)
             .filter(|kind| *kind != SliderKind::Volume)
             .collect();
-        shown.sort_by_key(|distance| *distance == SliderKind::SimulationDistance);
-        assert_eq!(
-            shown,
-            vec![SliderKind::ViewDistance, SliderKind::SimulationDistance]
-        );
+        assert_eq!(shown, vec![SliderKind::ViewDistance]);
         let texts = texts(&mut app);
-        for wanted in [VIEW_DISTANCE_LABEL, SIMULATION_DISTANCE_LABEL] {
-            assert!(
-                texts.iter().any(|text| text == wanted),
-                "{wanted}: {texts:?}"
-            );
-        }
-        let (view, simulation) = distances(&app);
-        for chunks in [view, simulation] {
-            assert!(
-                texts
-                    .iter()
-                    .any(|text| text.contains(&format!("{chunks} chunks"))),
-                "{chunks} chunks: {texts:?}"
-            );
-        }
+        assert!(
+            texts.iter().any(|text| text == VIEW_DISTANCE_LABEL),
+            "{texts:?}"
+        );
+        assert!(
+            !texts
+                .iter()
+                .any(|text| text.to_lowercase().contains("simulation")),
+            "no simulation distance slider: {texts:?}"
+        );
+        let (view, _) = distances(&app);
+        let wanted = distance_text(view);
+        assert_eq!(
+            texts.iter().filter(|text| **text == wanted).count(),
+            1,
+            "{texts:?}"
+        );
     }
 
     #[test]
@@ -1344,7 +1281,7 @@ mod tests {
     }
 
     #[test]
-    fn the_last_stop_of_a_slider_is_25_by_25_chunks() {
+    fn the_last_stop_of_the_view_slider_is_25_by_25_chunks() {
         // game-mechanics/WORLD.md, Simulation distance: the largest choice
         // is the square of 25 by 25 chunks.
         let mut app = app_with_the_page_open(no_folder());
@@ -1353,17 +1290,12 @@ mod tests {
             SliderKind::ViewDistance,
             DISTANCE_LAST_STOP as f32,
         );
-        slide(
-            &mut app,
-            SliderKind::SimulationDistance,
-            DISTANCE_LAST_STOP as f32,
-        );
         assert_eq!(distances(&app), (625, 625));
         app.update();
         let texts = texts(&mut app);
         let wanted = distance_text(625);
         assert!(wanted.contains("25 x 25"), "{wanted}");
-        assert_eq!(texts.iter().filter(|text| **text == wanted).count(), 2);
+        assert_eq!(texts.iter().filter(|text| **text == wanted).count(), 1);
     }
 
     #[test]
@@ -1392,50 +1324,16 @@ mod tests {
     }
 
     #[test]
-    fn moving_the_simulation_slider_sets_the_simulation_distance() {
+    fn moving_the_view_slider_sets_the_simulation_distance_too() {
         let mut app = app_with_the_page_open(no_folder());
-        slide(
-            &mut app,
-            SliderKind::ViewDistance,
-            DISTANCE_LAST_STOP as f32,
-        );
-        for (stop, chunks) in DISTANCE_CHOICES.into_iter().enumerate() {
-            slide(&mut app, SliderKind::SimulationDistance, stop as f32);
-            assert_eq!(
-                app.world().resource::<Settings>().simulation_distance,
-                chunks
-            );
-        }
-    }
-
-    #[test]
-    fn the_simulation_slider_stops_at_the_view_distance() {
-        let mut app = app_with_the_page_open(no_folder());
-        slide(&mut app, SliderKind::ViewDistance, 1.0);
-        slide(&mut app, SliderKind::SimulationDistance, 3.0);
-        let (view, simulation) = distances(&app);
-        assert_eq!(simulation, view, "no further than the view distance");
-    }
-
-    #[test]
-    fn lowering_the_view_slider_takes_the_simulation_slider_down_with_it() {
-        let mut app = app_with_the_page_open(no_folder());
-        slide(&mut app, SliderKind::ViewDistance, 3.0);
-        slide(&mut app, SliderKind::SimulationDistance, 3.0);
-        slide(&mut app, SliderKind::ViewDistance, 0.0);
-        assert_eq!(distances(&app), (DISTANCE_CHOICES[0], DISTANCE_CHOICES[0]));
-        // Both sliders and both texts show it.
-        app.update();
-        let mut sliders = app.world_mut().query::<(&SettingsSlider, &SliderValue)>();
-        for (slider, value) in sliders
-            .iter(app.world())
-            .filter(|(slider, _)| slider.0 != SliderKind::Volume)
+        for (stop, chunks) in DISTANCE_CHOICES
+            .into_iter()
+            .enumerate()
+            .chain(DISTANCE_CHOICES.into_iter().enumerate().rev())
         {
-            assert_eq!(value.0, 0.0, "{:?} shows the lowest stop", slider.0);
+            slide(&mut app, SliderKind::ViewDistance, stop as f32);
+            assert_eq!(distances(&app), (chunks, chunks));
         }
-        let texts = texts(&mut app);
-        let wanted = distance_text(DISTANCE_CHOICES[0]);
-        assert_eq!(texts.iter().filter(|text| **text == wanted).count(), 2);
     }
 
     #[test]
@@ -1585,24 +1483,6 @@ mod tests {
     }
 
     #[test]
-    fn dragging_the_simulation_thumb_with_the_pointer_changes_the_simulation_distance() {
-        // A new player's simulation distance is at the view distance, so
-        // the pointer can only drag it down.
-        let mut app = app_with_sliders_at_work();
-        let before = app.world().resource::<Settings>().simulation_distance;
-        let dragged = start_drag(&mut app, SliderKind::SimulationDistance);
-        drag_to(&mut app, dragged, -1.0);
-        end_drag(&mut app, dragged, -1.0);
-        let after = app.world().resource::<Settings>().simulation_distance;
-        assert_eq!(after, DISTANCE_CHOICES[distance_stop(before) - 1]);
-        assert_eq!(
-            app.world().resource::<Settings>().view_distance,
-            Settings::default().view_distance,
-            "the view distance stays"
-        );
-    }
-
-    #[test]
     fn a_dragged_thumb_follows_the_pointer_between_the_stops() {
         // The player sees the thumb move at once, before the pointer is
         // near enough to the next stop for the setting to change.
@@ -1652,47 +1532,19 @@ mod tests {
     }
 
     #[test]
-    fn the_simulation_thumb_cannot_be_dragged_past_the_view_distance() {
+    fn the_view_thumb_can_be_dragged_to_the_last_stop() {
+        // No other setting holds the view slider back.
         let mut app = app_with_sliders_at_work();
-        let (view, _) = distances(&app);
-        let dragged = start_drag(&mut app, SliderKind::SimulationDistance);
-        drag_to(&mut app, dragged, 1.5);
-        assert_eq!(
-            thumb_at(&mut app, SliderKind::SimulationDistance),
-            thumb_percent(SliderKind::SimulationDistance, distance_stop(view) as f32),
-            "the thumb stops where the view distance is"
-        );
-        end_drag(&mut app, dragged, 1.5);
-        assert_eq!(distances(&app), (view, view));
-    }
-
-    #[test]
-    fn the_track_beyond_the_view_distance_is_marked_on_the_simulation_slider() {
-        // The player sees why the simulation slider goes no further.
-        let mut app = app_with_the_page_open(no_folder());
-        let beyond = |app: &mut App, distance: SliderKind| {
-            let mut limits = app.world_mut().query::<(&SliderLimit, &Node)>();
-            limits
-                .iter(app.world())
-                .find(|(limit, _)| limit.0 == distance)
-                .map(|(_, node)| node.width)
-        };
-        assert_eq!(beyond(&mut app, SliderKind::ViewDistance), Some(percent(0)));
-        let marked = beyond(&mut app, SliderKind::SimulationDistance);
-        assert!(
-            matches!(marked, Some(Val::Percent(share)) if share > 0.0),
-            "at the default view distance part of the track is beyond it: {marked:?}"
-        );
-        slide(
-            &mut app,
-            SliderKind::ViewDistance,
-            DISTANCE_LAST_STOP as f32,
-        );
+        let dragged = start_drag(&mut app, SliderKind::ViewDistance);
+        drag_to(&mut app, dragged, DISTANCE_LAST_STOP as f32);
+        end_drag(&mut app, dragged, DISTANCE_LAST_STOP as f32);
         app.update();
         assert_eq!(
-            beyond(&mut app, SliderKind::SimulationDistance),
-            Some(percent(0))
+            thumb_at(&mut app, SliderKind::ViewDistance),
+            thumb_percent(SliderKind::ViewDistance, DISTANCE_LAST_STOP as f32)
         );
+        let last = DISTANCE_CHOICES[DISTANCE_LAST_STOP];
+        assert_eq!(distances(&app), (last, last));
     }
 
     #[test]
@@ -1747,11 +1599,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         let mut app = app_with_the_page_open(DataFolder::open_folder(root.clone()));
         slide(&mut app, SliderKind::ViewDistance, 3.0);
-        slide(&mut app, SliderKind::SimulationDistance, 2.0);
         let read = load_settings(&settings_file(&root));
         assert_eq!(
-            (read.view_distance, read.simulation_distance),
-            (DISTANCE_CHOICES[3], DISTANCE_CHOICES[2])
+            (read.view_distance, read.simulation_distance()),
+            (DISTANCE_CHOICES[3], DISTANCE_CHOICES[3])
         );
         let _ = std::fs::remove_dir_all(root);
     }
@@ -1835,7 +1686,7 @@ mod tests {
             distances(&app),
             (
                 Settings::default().view_distance,
-                Settings::default().simulation_distance
+                Settings::default().simulation_distance()
             ),
             "the distances are left alone"
         );

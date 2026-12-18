@@ -49,8 +49,8 @@ Origin: original.
 - The player can change the keys and the controller buttons in the settings, on one screen (`CONTROLS.md`).
 - The player can set how fast the right stick of a controller turns the view (`CONTROLS.md`). The range and the starting value are data in `game-mechanics/CONTROLLER.md`.
 - The player can set the game to save the world automatically every few minutes, and choose how many (`WORLD.md`). The choices and the starting value are data in `game-mechanics/SAVING.md`.
-- The player can set the simulation distance in the settings: how far from the player the world keeps working while the player is away, as a burning furnace does (`BLOCKS.md`). It is a performance setting. The choices and the starting value are in `game-mechanics/WORLD.md` (Simulation distance).
-- The player can set the view distance in the settings: how far from the player the world is shown. It is a performance setting. It offers the same choices as the simulation distance, in `game-mechanics/WORLD.md` (Simulation distance), and its starting value is set there too.
+- The player can set the view distance in the settings: how far from the player the world is shown. It is a performance setting, and the only distance the player sets: the settings show one distance slider. The choices and the starting value are in `game-mechanics/WORLD.md` (Simulation distance).
+- The simulation distance, how far from the player the world keeps working while the player is away, as a burning furnace does (`BLOCKS.md`), is not a setting of its own: it follows the view distance (`game-mechanics/WORLD.md`, Simulation distance).
 - The player can turn corner shading on and off in the settings: the soft darkening of face corners where blocks meet (`WORLD.md`, Shading of blocks). It is on for a new player. A change applies at once, without leaving the world.
 - The player can turn shadows on and off in the settings: blocks then shade the land behind them from the sun and the moon (`WORLD.md`, Day and night). They are off for a new player. A change applies at once, without leaving the world. The desktop versions offer the setting; the web version does not show it and draws no shadows (`PLATFORMS.md`).
 - The player can set the loudness of all sounds in the settings, from silent to full (`SOUND.md`). The range and the starting value are data in `game-mechanics/SOUND.md`. A change applies at once, without leaving the world.
@@ -91,4 +91,4 @@ Origin: original. A tool for tuning world generation. It exists only in debug bu
 
 - Which controller buttons are confirm and cancel in the menus?
 - On the death screen, does a controller button held or pressed at the moment of death close the screen, as Space does not on the keyboard?
-- Which settings, besides the difficulty, the keys and controller buttons, the controller turn speed, the auto-save, the simulation distance and the view distance, does the settings submenu offer in the MVP? Graphics settings are a proposal (`proposals/GRAPHICS.md`).
+- Which settings, besides the difficulty, the keys and controller buttons, the controller turn speed, the auto-save and the view distance, does the settings submenu offer in the MVP? Graphics settings are a proposal (`proposals/GRAPHICS.md`).

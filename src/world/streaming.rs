@@ -999,10 +999,10 @@ fn forget_made_world(mut commands: Commands) {
     commands.remove_resource::<MadeWorld>();
 }
 
-/// Takes the view distance and the simulation distance from the player's
-/// settings. The chunks around the players then follow the new distances:
-/// a lower view distance unloads the chunks beyond it, which are then no
-/// longer drawn, and a higher one makes and draws more.
+/// Takes the view distance, and the simulation distance that follows it,
+/// from the player's settings. The chunks around the players then follow
+/// the new distances: a lower view distance unloads the chunks beyond it,
+/// which are then no longer drawn, and a higher one makes and draws more.
 fn follow_settings(settings: Res<Settings>, mut distances: ResMut<DistanceSettings>) {
     let wanted = DistanceSettings::of(&settings);
     if *distances != wanted {
@@ -1498,11 +1498,12 @@ mod tests {
     }
 
     #[test]
-    fn a_simulation_distance_of_the_settings_never_makes_chunks_beyond_the_view() {
+    fn the_simulation_distance_makes_no_chunks_beyond_the_view() {
+        // The simulation distance follows the view distance, so the
+        // smallest view distance makes its 9 chunks and no more.
         let mut app = streaming_app(Vec3::new(8.0, 70.0, 8.0));
         app.insert_resource(Settings {
             view_distance: 9,
-            simulation_distance: 81,
             ..Settings::default()
         });
         settle(&mut app);
