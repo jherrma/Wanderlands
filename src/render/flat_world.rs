@@ -10,6 +10,7 @@ use std::time::Duration;
 use bevy::{
     asset::RenderAssetUsages,
     ecs::system::SystemParam,
+    image::{ImageAddressMode, ImageSampler, ImageSamplerDescriptor},
     mesh::{Indices, PrimitiveTopology},
     platform::time::Instant,
     prelude::*,
@@ -496,6 +497,18 @@ pub(super) fn block_material(
     }
 }
 
+/// `sampler` with the texture repeated beyond its edges, so a face larger
+/// than one block shows it once per block; nothing else changes.
+fn repeating(sampler: ImageSampler) -> ImageSampler {
+    let mut descriptor = match sampler {
+        ImageSampler::Descriptor(descriptor) => descriptor,
+        ImageSampler::Default => ImageSamplerDescriptor::default(),
+    };
+    descriptor.address_mode_u = ImageAddressMode::Repeat;
+    descriptor.address_mode_v = ImageAddressMode::Repeat;
+    ImageSampler::Descriptor(descriptor)
+}
+
 /// Where the meshes, materials and pictures of the drawn world are kept.
 #[derive(SystemParam)]
 pub(super) struct DrawStores<'w> {
@@ -524,7 +537,10 @@ impl BlockLooks {
         if let Some(handle) = self.images.get(name) {
             return handle.clone();
         }
-        let handle = images.add(lookup.texture(name));
+        let mut image = lookup.texture(name);
+        // A joined face repeats its texture once per block (issue #672).
+        image.sampler = repeating(image.sampler);
+        let handle = images.add(image);
         self.images.insert(name.to_owned(), handle.clone());
         handle
     }
@@ -696,7 +712,8 @@ fn draw_chunk<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, chunk: IVec2) {
         let material = drawer
             .looks
             .material(look, &mut drawer.stores, &drawer.lookup);
-        match kind.clone().mesh() {
+        // Neighbouring faces of one look are joined (issue #672).
+        match kind.joined().mesh() {
             Ok(mesh) => {
                 let mut entity = drawer.commands.spawn((
                     WorldMesh::<W>(PhantomData),
@@ -3162,6 +3179,132 @@ mod tests {
         fn chunk_highest(&self, chunk: IVec2) -> i32 {
             self.0.chunk_top(chunk)
         }
+    }
+
+    /// Each face of `faces` cut into the squares of single blocks it
+    /// covers, each square as its look, its corners with the texture
+    /// coordinates there (moved by whole textures to start at 0) and their
+    /// colours, as bits. A face that is no square in an axis plane is kept
+    /// whole.
+    fn unit_squares(faces: &BTreeMap<Look, Faces>) -> Vec<(Look, Vec<u32>)> {
+        let mut out = Vec::new();
+        for (look, kind) in faces {
+            for quad in 0..kind.positions.len() / 4 {
+                let at = |c: usize| Vec3::from_array(kind.positions[quad * 4 + c]);
+                let uv = |c: usize| Vec2::from_array(kind.uvs[quad * 4 + c]);
+                let colour = |c: usize| kind.colors.get(quad * 4 + c).copied().unwrap_or([1.0; 4]);
+                let low = (0..4).map(at).fold(Vec3::splat(f32::MAX), Vec3::min);
+                let high = (0..4).map(at).fold(Vec3::splat(f32::MIN), Vec3::max);
+                let size = high - low;
+                let flat = size.to_array().iter().filter(|s| **s == 0.0).count() == 1;
+                let whole = low.fract() == Vec3::ZERO && size.fract() == Vec3::ZERO;
+                if !flat || !whole {
+                    let mut bits = Vec::new();
+                    for c in 0..4 {
+                        bits.extend(at(c).to_array().map(f32::to_bits));
+                        bits.extend(uv(c).to_array().map(f32::to_bits));
+                        bits.extend(colour(c).map(f32::to_bits));
+                    }
+                    out.push((look.clone(), bits));
+                    continue;
+                }
+                // The texture coordinates as an affine map of the place.
+                let place_uv = |p: Vec3| {
+                    // Barycentric on the rectangle: corners 0, 1 and 3 span it.
+                    let (o, e1, e2) = (at(0), at(1) - at(0), at(3) - at(0));
+                    let s = (p - o).dot(e1) / e1.length_squared();
+                    let t = (p - o).dot(e2) / e2.length_squared();
+                    // Texture coordinates of the squares are whole or half
+                    // numbers; rounding takes away the error of the sums.
+                    ((uv(0) + (uv(1) - uv(0)) * s + (uv(3) - uv(0)) * t) * 64.0).round() / 64.0
+                };
+                let steps = size.max(Vec3::ONE).as_ivec3();
+                let axes: Vec<usize> = (0..3).filter(|k| size[*k] != 0.0).collect();
+                for i in 0..steps[axes[0]] {
+                    for j in 0..steps[axes[1]] {
+                        let mut offset = Vec3::ZERO;
+                        offset[axes[0]] = i as f32;
+                        offset[axes[1]] = j as f32;
+                        // The square's corners in the order of the face's own.
+                        let corners: Vec<Vec3> = (0..4)
+                            .map(|c| {
+                                let mut p = low + offset;
+                                for k in &axes {
+                                    if at(c)[*k] > low[*k] {
+                                        p[*k] += 1.0;
+                                    }
+                                }
+                                p
+                            })
+                            .collect();
+                        let uvs: Vec<Vec2> = corners.iter().map(|p| place_uv(*p)).collect();
+                        let shift = uvs
+                            .iter()
+                            .copied()
+                            .fold(Vec2::splat(f32::MAX), Vec2::min)
+                            .floor();
+                        let mut bits = Vec::new();
+                        for c in 0..4 {
+                            bits.extend(corners[c].to_array().map(f32::to_bits));
+                            bits.extend((uvs[c] - shift).to_array().map(f32::to_bits));
+                            bits.extend(colour(c).map(f32::to_bits));
+                        }
+                        out.push((look.clone(), bits));
+                    }
+                }
+            }
+        }
+        out.sort();
+        out
+    }
+
+    #[test]
+    fn joined_faces_cover_the_same_squares_with_the_same_look() {
+        // Issue #672: the land looks the same up close, with fewer faces.
+        use crate::world::streaming::MadeWorld;
+        use crate::worldgen::WorldSeed;
+
+        let world = MadeWorld::new_world(WorldSeed::chosen(31));
+        let feet = world.start_feet().floor().as_ivec3();
+        let chunk = IVec2::new(feet.x.div_euclid(CHUNK_SIDE), feet.z.div_euclid(CHUNK_SIDE));
+        for shading in [
+            Shading::NONE,
+            Shading::in_play(true),
+            Shading::in_play(false),
+        ] {
+            let faces = shaded_chunk_faces(&world, chunk, shading);
+            let joined: BTreeMap<Look, Faces> = faces
+                .iter()
+                .map(|(look, kind)| (look.clone(), kind.joined()))
+                .collect();
+            assert_eq!(unit_squares(&joined), unit_squares(&faces), "{shading:?}");
+            let count = |faces: &BTreeMap<Look, Faces>| -> usize {
+                faces.values().map(|kind| kind.positions.len()).sum()
+            };
+            assert!(
+                count(&joined) < count(&faces),
+                "{shading:?}: {} corners joined from {}",
+                count(&joined),
+                count(&faces)
+            );
+        }
+    }
+
+    #[test]
+    fn a_flat_field_of_one_look_becomes_one_face() {
+        // Issue #672: large flat areas of one look need few faces.
+        let floor = Floor::default();
+        let faces = chunk_faces(&floor, IVec2::ZERO);
+        let tops: usize = faces
+            .values()
+            .map(|kind| {
+                let joined = kind.joined();
+                (0..joined.positions.len() / 4)
+                    .filter(|&q| joined.normals[q * 4] == [0.0, 1.0, 0.0])
+                    .count()
+            })
+            .sum();
+        assert_eq!(tops, 1, "the top of the floor of one chunk");
     }
 
     // Drawing a chunk of the made world reads its blocks a chunk at a time,
