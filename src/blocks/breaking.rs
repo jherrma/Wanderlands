@@ -19,6 +19,7 @@ use crate::blocks::family::{Family, family};
 use crate::blocks::kinds::bed;
 use crate::blocks::kinds::bedrock::BEDROCK;
 use crate::blocks::kinds::cloud::CLOUD;
+use crate::blocks::kinds::crops::{self, Crop};
 use crate::blocks::kinds::fence;
 use crate::blocks::kinds::furnace;
 use crate::blocks::kinds::glass;
@@ -147,6 +148,10 @@ pub fn drop_stacks(
     if family(id) == Family::Leaves {
         let draws = DropDraws::from_roll(roll);
         return leaves::drop_stacks(states, |leaves| leaves.drops(tool, draws));
+    }
+    // A crop gives what its growth stage gives (`game-mechanics/CROPS.md`).
+    if let Some(crop) = Crop::from_id(id) {
+        return crop.drops(crops::stage(states), roll);
     }
     drop_stack(id, states, tool, roll).into_iter().collect()
 }
@@ -629,6 +634,41 @@ mod tests {
             Some(ItemStack::new(WHEAT_SEEDS_ID, 1))
         );
         assert_eq!(drop_stack(id, &BlockStates::new(), None, u64::MAX), None);
+    }
+
+    #[test]
+    fn a_grown_wheat_crop_gives_wheat_and_a_planted_one_one_seeds() {
+        // game-mechanics/BLOCKS.md, Blocks: drops and tools, row "Wheat crop".
+        let wheat = Crop::Wheat.id();
+        let grown = drop_stacks(wheat, &crops::stage_states(crops::GROWN_STAGE), None, 0);
+        assert!(
+            grown.iter().any(|stack| stack.id == crops::WHEAT_ID),
+            "{grown:?}"
+        );
+        let planted = drop_stacks(wheat, &crops::stage_states(0), None, 0);
+        assert_eq!(planted, vec![ItemStack::new(WHEAT_SEEDS_ID, 1)]);
+    }
+
+    #[test]
+    fn tilled_dirt_breaks_like_dirt_gives_dirt_and_is_not_placed() {
+        // game-mechanics/BLOCKS.md and BREAKING-TIMES.md, rows "Tilled dirt".
+        let tilled = crops::TILLED_DIRT_ID;
+        for tool in every_breaker() {
+            assert_eq!(
+                break_time(tilled, tool, GameMode::Survival),
+                break_time("wanderlands:dirt", tool, GameMode::Survival),
+                "{tool:?}"
+            );
+            assert_eq!(
+                drop(tilled, tool),
+                Some(("wanderlands:dirt", 1)),
+                "{tool:?}"
+            );
+        }
+        assert!(!is_placeable(tilled), "made only with a hoe");
+        for crop in Crop::ALL {
+            assert!(!is_placeable(crop.id()), "{crop:?} is planted, not placed");
+        }
     }
 
     #[test]

@@ -17,6 +17,7 @@ pub mod streaming;
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
+use crate::blocks::crop_growth::CropGrowthPlugin;
 use crate::blocks::furnace_work::FurnaceWorkPlugin;
 use crate::blocks::leaf_decay::LeafDecayPlugin;
 use crate::falling::FallingPlugin;
@@ -63,7 +64,8 @@ impl Plugin for WorldPlugin {
                 CloudsPlugin::<MadeWorld>::default(),
                 ChunkStreamingPlugin,
             ))
-            .add_plugins(FurnaceWorkPlugin::<MadeWorld>::default());
+            .add_plugins(FurnaceWorkPlugin::<MadeWorld>::default())
+            .add_plugins(CropGrowthPlugin::<MadeWorld>::default());
     }
 }
 

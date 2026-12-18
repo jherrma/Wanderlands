@@ -300,6 +300,14 @@ pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/textures/items/dough.png"),
     ),
     (
+        "wanderlands:item/wheat",
+        include_bytes!("../../assets/textures/items/wheat.png"),
+    ),
+    (
+        "wanderlands:item/wheat_seeds",
+        include_bytes!("../../assets/textures/items/wheat_seeds.png"),
+    ),
+    (
         "wanderlands:block/sand",
         include_bytes!("../../assets/textures/blocks/sand.png"),
     ),
@@ -474,6 +482,58 @@ pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
     (
         "wanderlands:block/cornflower",
         include_bytes!("../../assets/textures/blocks/cornflower.png"),
+    ),
+    (
+        "wanderlands:block/tilled_dirt",
+        include_bytes!("../../assets/textures/blocks/tilled_dirt.png"),
+    ),
+    (
+        "wanderlands:block/potato_crop_0",
+        include_bytes!("../../assets/textures/blocks/potato_crop_0.png"),
+    ),
+    (
+        "wanderlands:block/potato_crop_1",
+        include_bytes!("../../assets/textures/blocks/potato_crop_1.png"),
+    ),
+    (
+        "wanderlands:block/potato_crop_2",
+        include_bytes!("../../assets/textures/blocks/potato_crop_2.png"),
+    ),
+    (
+        "wanderlands:block/potato_crop_3",
+        include_bytes!("../../assets/textures/blocks/potato_crop_3.png"),
+    ),
+    (
+        "wanderlands:block/carrot_crop_0",
+        include_bytes!("../../assets/textures/blocks/carrot_crop_0.png"),
+    ),
+    (
+        "wanderlands:block/carrot_crop_1",
+        include_bytes!("../../assets/textures/blocks/carrot_crop_1.png"),
+    ),
+    (
+        "wanderlands:block/carrot_crop_2",
+        include_bytes!("../../assets/textures/blocks/carrot_crop_2.png"),
+    ),
+    (
+        "wanderlands:block/carrot_crop_3",
+        include_bytes!("../../assets/textures/blocks/carrot_crop_3.png"),
+    ),
+    (
+        "wanderlands:block/wheat_crop_0",
+        include_bytes!("../../assets/textures/blocks/wheat_crop_0.png"),
+    ),
+    (
+        "wanderlands:block/wheat_crop_1",
+        include_bytes!("../../assets/textures/blocks/wheat_crop_1.png"),
+    ),
+    (
+        "wanderlands:block/wheat_crop_2",
+        include_bytes!("../../assets/textures/blocks/wheat_crop_2.png"),
+    ),
+    (
+        "wanderlands:block/wheat_crop_3",
+        include_bytes!("../../assets/textures/blocks/wheat_crop_3.png"),
     ),
     (
         "wanderlands:env/crack_1",

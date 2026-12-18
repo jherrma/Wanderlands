@@ -27,6 +27,7 @@ use bevy::prelude::*;
 
 use crate::app_state::{AppState, playing};
 use crate::blocks::kinds::air::AIR_ID;
+use crate::blocks::kinds::crops::Crop;
 use crate::blocks::kinds::leaves;
 use crate::blocks::kinds::wood::{LogAxis, WoodKind};
 use crate::blocks::state::{BlockStates, NO_STATES};
@@ -82,6 +83,8 @@ pub struct MadeWorld {
     /// The leaves a save put back since leaf decay last looked, as
     /// (x, y, z): they may have lost their log before the save was made.
     loaded_leaves: BTreeSet<(i32, i32, i32)>,
+    /// The crops in the made chunks, as (x, y, z), for crop growth.
+    crops: BTreeSet<(i32, i32, i32)>,
     /// The items lying in the made chunks, each an item of its own: what
     /// water swept away, the blocks the player broke dropped, what the
     /// player dropped and what a save put back.
@@ -169,6 +172,7 @@ impl MadeWorld {
             fluid_touched: BTreeSet::new(),
             leaf_touched: BTreeSet::new(),
             loaded_leaves: BTreeSet::new(),
+            crops: BTreeSet::new(),
             items: Vec::new(),
             next_item: 1,
             next_stamp: 1,
@@ -377,6 +381,11 @@ impl MadeWorld {
             return Err(SetBlockError::NotMade(chunk));
         }
         put(&mut self.registry, &mut self.blocks, pos, id, states)?;
+        if Crop::from_id(id).is_some() {
+            self.crops.insert(pos.into());
+        } else {
+            self.crops.remove(&pos.into());
+        }
         if let Some(made) = self.chunks.get_mut(&chunk) {
             match level {
                 Some(level) => made.levels.insert(pos, level),
@@ -429,6 +438,16 @@ impl MadeWorld {
                     .collect()
             })
             .unwrap_or_default();
+        let crop_kinds: Vec<BlockKind> = Crop::ALL
+            .iter()
+            .filter_map(|crop| self.registry.kind(crop.id()))
+            .collect();
+        let loaded_crops: Vec<IVec3> = blocks
+            .iter()
+            .enumerate()
+            .filter(|(_, kind)| crop_kinds.contains(kind))
+            .map(|(index, _)| place_of(index))
+            .collect();
         let top = blocks
             .iter()
             .rposition(|&kind| kind != AIR)
@@ -448,6 +467,10 @@ impl MadeWorld {
         self.chunks.insert(chunk, made);
         self.loaded_leaves
             .extend(loaded_leaves.into_iter().map(<(i32, i32, i32)>::from));
+        self.crops
+            .retain(|&pos| BlockWorld::chunk_of(IVec3::from(pos)) != chunk);
+        self.crops
+            .extend(loaded_crops.into_iter().map(<(i32, i32, i32)>::from));
         self.restamp(chunk, None);
         Ok(())
     }
@@ -674,6 +697,11 @@ impl MadeWorld {
             .collect()
     }
 
+    /// Every crop in the made chunks, in a fixed order.
+    pub fn crop_places(&self) -> Vec<IVec3> {
+        self.crops.iter().copied().map(IVec3::from).collect()
+    }
+
     /// Takes the leaves a save put back since leaf decay last looked.
     pub fn take_loaded_leaves(&mut self) -> Vec<IVec3> {
         std::mem::take(&mut self.loaded_leaves)
@@ -802,6 +830,7 @@ impl MadeWorld {
             &mut self.fluid_touched,
             &mut self.leaf_touched,
             &mut self.loaded_leaves,
+            &mut self.crops,
         ] {
             places.retain(outside);
         }
