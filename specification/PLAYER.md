@@ -42,19 +42,23 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 - The player has health. It goes down when the player is hurt, for example by a fall from a height, by running out of air under water (`FLUIDS.md`), by starving (`FOOD-AND-HUNGER.md`) or by a hostile creature (`MOBS.md`). Every kind of damage follows the damage rule in `TOOLS-AND-WEAPONS.md`.
 - When health runs out, the player dies.
 - The health bar shows health as a row of hearts, each heart standing for 2 points of health and half a heart for 1 point. The maximum is data in `game-mechanics/PLAYER.md`. The bar is on screen during play, just above the hotbar, over its left half (`ITEMS.md`).
-- Health comes back slowly over time while the player is fed well enough; on peaceful it comes back even without food (`FOOD-AND-HUNGER.md`). Healing uses up hunger (`FOOD-AND-HUNGER.md`). How fast depends on the difficulty (`DIFFICULTY.md`).
+- Health comes back slowly over time while the player is fed well enough; on peaceful it comes back even without food (`FOOD-AND-HUNGER.md`). Healing uses up hunger (`FOOD-AND-HUNGER.md`). How fast is data in `game-mechanics/PLAYER.md`; peaceful heals at least as fast as the other levels, and also without food, and easy, medium and hard heal alike (`DIFFICULTY.md`).
 - In creative mode the player cannot be hurt at all, and so cannot die (`GAME-MODES.md`).
 
 ## Hunger
 
-- The player has a hunger bar. The bar is on screen during play, just above the hotbar, over its right half, next to the health bar (`ITEMS.md`). The bar shows hunger the same way as the health bar shows health: each icon stands for 2 points of hunger and half an icon for 1 point. It falls over time and with hard work, and eating food fills it (`FOOD-AND-HUNGER.md`). On peaceful it does not fall (`DIFFICULTY.md`). In creative mode hunger does not fall and has no effect, and the hunger bar is shown as in survival (`GAME-MODES.md`).
-- A new player starts with a full hunger bar.
+- The player has a hunger bar. The bar is on screen during play, just above the hotbar, over its right half, next to the health bar (`ITEMS.md`). The bar shows hunger the same way as the health bar shows health: each icon stands for 2 points of hunger and half an icon for 1 point. It falls over time and with hard work, and eating food fills it (`FOOD-AND-HUNGER.md`). Saturation, the store of food on top of the hunger bar, is shown on the same icons: an icon that has saturation on it gets a thicker yellow-brown border. Saturation is counted like hunger: each icon stands for 2 points of saturation, counted from the same end the hunger bar fills from, and an icon with only 1 point of saturation on it gets the border too. On peaceful neither the hunger bar nor saturation falls (`DIFFICULTY.md`). In creative mode hunger does not fall and has no effect, and the hunger bar is shown as in survival (`GAME-MODES.md`).
+- A new player starts with a full hunger bar and empty saturation.
+
+## Air
+
+- The player's air is shown as a row of bubble icons, just above the hunger bar (`FLUIDS.md`, Air under water). How many icons the row has is data in `game-mechanics/PLAYER.md` (Player: falls, air and drowning).
 
 ## Death and return
 
 - When the player dies, they see that they died and can return to the world, as the death screen offers (`MENUS.md`, The death screen).
 - When the player dies, they drop all their items where they died (`ITEMS.md`).
-- The player returns at their spawn point, with full health and a full hunger bar.
+- The player returns at their spawn point, with full health, a full hunger bar, empty saturation and full air.
 
 ## Spawn point
 
