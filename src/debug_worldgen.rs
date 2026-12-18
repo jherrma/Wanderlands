@@ -16,13 +16,13 @@ use bevy::ui::RelativeCursorPosition;
 use crate::app_state::{AppState, InGameOverlay, OpensOverlay, playing};
 use crate::menu::buttons::button_colour;
 use crate::menu::navigation::CONFIRM_KEYS;
+use crate::menu::slider::{place_fill, place_thumb, slider_track};
 use crate::player::cursor::{hold_cursor_in_play, release_cursor};
 use crate::player::movement::Body;
 use crate::save::ChunkStore;
 use crate::text::font::interface_text;
 use crate::theme::{
-    ACCENT_EDGE, BACKGROUND, EDGE, EDGE_WIDTH, SPACE_INSIDE, SPACE_SMALL, SPACE_TINY, SURFACE,
-    TEXT, TEXT_QUIET, corners, framed,
+    EDGE_WIDTH, SPACE_INSIDE, SPACE_SMALL, SPACE_TINY, SURFACE, TEXT_QUIET, corners, framed,
 };
 use crate::world::block_world::HIGHEST_LEVEL;
 use crate::world::streaming::MadeWorld;
@@ -35,15 +35,12 @@ pub const PANEL_KEY: KeyCode = KeyCode::KeyG;
 pub const PANEL_TITLE: &str = "World generation";
 pub const RESET_LABEL: &str = "Reset";
 
-/// The panel's width, a slider's track height and the size of its handle,
-/// in logical pixels. Defaults chosen.
+/// The panel's width and the size of a slider's handle, in logical pixels.
+/// Defaults chosen. The slider's track and its colours are the settings
+/// page's ([`crate::menu::slider`]), whose filled part stands out from the
+/// highlight of the selected row (issue #543).
 const PANEL_WIDTH: f32 = 360.0;
-const TRACK_HEIGHT: f32 = 8.0;
 const THUMB_SIZE: f32 = 16.0;
-/// The colour of a slider's filled part: the one the settings page's
-/// sliders use, which stands out from the highlight of the selected row
-/// (issue #543).
-const FILL: Color = ACCENT_EDGE;
 
 /// Marks the world the player is in as the debug world generation world.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -247,62 +244,12 @@ fn slider_row(row: usize, knob: Knob, tuning: &Tuning) -> impl Bundle {
             (
                 KnobTrack(knob),
                 RelativeCursorPosition::default(),
-                Node {
-                    height: px(THUMB_SIZE),
-                    align_items: AlignItems::Center,
-                    ..default()
-                },
-                children![
-                    (
-                        Node {
-                            width: percent(100),
-                            height: px(TRACK_HEIGHT),
-                            border: UiRect::all(px(1)),
-                            border_radius: corners(),
-                            ..default()
-                        },
-                        BorderColor::all(EDGE),
-                        BackgroundColor(BACKGROUND),
-                    ),
-                    (
-                        Node {
-                            position_type: PositionType::Absolute,
-                            left: px(0),
-                            right: px(THUMB_SIZE),
-                            height: percent(100),
-                            align_items: AlignItems::Center,
-                            ..default()
-                        },
-                        children![
-                            (
-                                KnobFill(knob),
-                                Node {
-                                    position_type: PositionType::Absolute,
-                                    left: px(0),
-                                    width: percent(knob.fraction(tuning) * 100.0),
-                                    height: px(TRACK_HEIGHT),
-                                    border_radius: corners(),
-                                    ..default()
-                                },
-                                BackgroundColor(FILL),
-                            ),
-                            (
-                                KnobThumb(knob),
-                                Node {
-                                    position_type: PositionType::Absolute,
-                                    left: percent(knob.fraction(tuning) * 100.0),
-                                    width: px(THUMB_SIZE),
-                                    height: px(THUMB_SIZE),
-                                    border: UiRect::all(px(EDGE_WIDTH)),
-                                    border_radius: corners(),
-                                    ..default()
-                                },
-                                BorderColor::all(ACCENT_EDGE),
-                                BackgroundColor(TEXT),
-                            ),
-                        ],
-                    ),
-                ],
+                slider_track(
+                    THUMB_SIZE,
+                    knob.fraction(tuning) * 100.0,
+                    KnobFill(knob),
+                    KnobThumb(knob),
+                ),
             ),
         ],
     )
@@ -460,16 +407,10 @@ fn show_panel(
         }
     }
     for (fill, mut node) in &mut fills {
-        let wanted = percent(fill.0.fraction(&panel.0) * 100.0);
-        if node.width != wanted {
-            node.width = wanted;
-        }
+        place_fill(&mut node, fill.0.fraction(&panel.0) * 100.0);
     }
     for (thumb, mut node) in &mut thumbs {
-        let wanted = percent(thumb.0.fraction(&panel.0) * 100.0);
-        if node.left != wanted {
-            node.left = wanted;
-        }
+        place_thumb(&mut node, thumb.0.fraction(&panel.0) * 100.0);
     }
     for (place, mut colour) in &mut rows {
         let wanted = button_colour(place.0 == row.0, false, false);
