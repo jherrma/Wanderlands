@@ -9,11 +9,14 @@ use std::time::Duration;
 
 use bevy::{
     asset::RenderAssetUsages,
+    core_pipeline::prepass::DepthPrepass,
     ecs::system::SystemParam,
     image::{ImageAddressMode, ImageSampler, ImageSamplerDescriptor},
     mesh::{Indices, PrimitiveTopology},
+    pbr::{ExtendedMaterial, MaterialExtension},
     platform::time::Instant,
     prelude::*,
+    render::render_resource::AsBindGroup,
 };
 
 use crate::app_state::{AppState, playing};
@@ -263,6 +266,7 @@ impl<W: DrawnWorld> Plugin for FlatWorldPlugin<W> {
     fn build(&self, app: &mut App) {
         app.init_resource::<BlockLooks>()
             .init_resource::<ChunkDrawBudget>()
+            .init_resource::<DepthPassReach>()
             .insert_resource(DrawnIn::<W> {
                 state: self.state,
                 shaded: self.shaded,
@@ -272,6 +276,7 @@ impl<W: DrawnWorld> Plugin for FlatWorldPlugin<W> {
                 chunks: HashMap::new(),
                 waiting: false,
                 shading: Shading::NONE,
+                depth_centre: None,
                 world: PhantomData,
             })
             .add_systems(
@@ -282,6 +287,7 @@ impl<W: DrawnWorld> Plugin for FlatWorldPlugin<W> {
                 PostUpdate,
                 (
                     follow_shading::<W>.run_if(shading_setting_changed),
+                    follow_the_eye_with_depth::<W>,
                     draw_flat_world::<W>
                         .run_if(resource_exists::<W>)
                         .run_if(world_changed::<W>.or_else(chunks_wait::<W>)),
@@ -297,6 +303,7 @@ impl<W: DrawnWorld> Plugin for FlatWorldPlugin<W> {
                 PostUpdate,
                 (
                     super::view_fog::dress_the_sky,
+                    lay_depth_first,
                     (
                         super::underwater::follow_the_eye::<W>,
                         super::underwater::hide_layers_under_water,
@@ -339,6 +346,8 @@ pub(super) struct DrawnChunks<W: Resource> {
     chunks: HashMap<IVec2, Drawn>,
     waiting: bool,
     shading: Shading,
+    /// The chunk of the camera of play the depth pass follows (issue #720).
+    depth_centre: Option<IVec2>,
     world: PhantomData<fn() -> W>,
 }
 
@@ -362,7 +371,9 @@ impl<W: Resource> DrawnChunks<W> {
 struct Drawn {
     stamp: u64,
     block_stamp: u64,
-    meshes: Vec<Entity>,
+    meshes: Vec<(Entity, LookMaterial)>,
+    /// Whether its solid blocks are in the depth pass (issue #720).
+    near: bool,
     faces: Option<BTreeMap<Look, Faces>>,
     shading: Shading,
 }
@@ -522,6 +533,134 @@ pub(super) fn block_material(
     }
 }
 
+/// What keeps a material out of the depth pass (issue #720): cut-out faces,
+/// leaves and plants, everywhere, and solid blocks beyond the reach of the
+/// depth pass. A cut-out face must be shaded to know where its gaps are, so
+/// laying its depth down first would shade it twice. Far solid blocks are
+/// many small faces that cover little of the screen: laying down their
+/// depth costs about what it saves.
+#[derive(Asset, AsBindGroup, TypePath, Debug, Clone, Default)]
+pub struct OutOfDepthPass {}
+
+impl MaterialExtension for OutOfDepthPass {
+    fn enable_prepass() -> bool {
+        false
+    }
+}
+
+/// The block material, left out of the depth pass.
+pub type OutOfDepthMaterial = ExtendedMaterial<StandardMaterial, OutOfDepthPass>;
+
+/// How many chunks from the chunk of the camera of play, counted along x
+/// and z, the depth of solid blocks is laid down before the land is shaded
+/// (issue #720). The near land hides the most and is few faces. Placeholder
+/// number, measured on an integrated graphics chip at the largest view
+/// distance; no spec sets it.
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DepthPassReach(pub i32);
+
+impl Default for DepthPassReach {
+    fn default() -> Self {
+        Self(2)
+    }
+}
+
+/// The material of a look, as it is kept: solid textured blocks have one
+/// for near chunks, in the depth pass, and one for far chunks, out of it;
+/// cut-out looks are always out of it; water, lava and fire keep theirs.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum LookMaterial {
+    Whole(Handle<StandardMaterial>),
+    Solid {
+        near: Handle<StandardMaterial>,
+        far: Handle<OutOfDepthMaterial>,
+    },
+    CutOut(Handle<OutOfDepthMaterial>),
+}
+
+impl LookMaterial {
+    /// Gives `entity` this material, as a mesh of a near chunk or a far one.
+    pub(super) fn put_on(&self, entity: &mut EntityCommands, near: bool) {
+        match self {
+            LookMaterial::Whole(material) => {
+                entity.insert(MeshMaterial3d(material.clone()));
+            }
+            LookMaterial::Solid { near: material, .. } if near => {
+                entity
+                    .remove::<MeshMaterial3d<OutOfDepthMaterial>>()
+                    .insert(MeshMaterial3d(material.clone()));
+            }
+            LookMaterial::Solid { far: material, .. } | LookMaterial::CutOut(material) => {
+                entity
+                    .remove::<MeshMaterial3d<StandardMaterial>>()
+                    .insert(MeshMaterial3d(material.clone()));
+            }
+        }
+    }
+
+    /// Whether the material differs between near and far chunks.
+    fn follows_distance(&self) -> bool {
+        matches!(self, LookMaterial::Solid { .. })
+    }
+}
+
+/// Whether `chunk` is near enough to `centre`, the chunk of the camera of
+/// play, for its solid blocks to be laid into the depth pass.
+fn in_depth_reach(chunk: IVec2, centre: Option<IVec2>, reach: DepthPassReach) -> bool {
+    centre.is_some_and(|centre| {
+        let apart = chunk.as_i64vec2() - centre.as_i64vec2();
+        apart.abs().max_element() <= i64::from(reach.0)
+    })
+}
+
+/// Follows the camera of play with the depth pass (issue #720): when it
+/// enters another chunk, the solid blocks of the chunks that came within
+/// the reach of the depth pass are laid into it, and those of the chunks
+/// that left it are taken out.
+fn follow_the_eye_with_depth<W: DrawnWorld>(
+    mut commands: Commands,
+    cameras: Query<&Transform, With<super::view_fog::EdgeFog>>,
+    reach: Res<DepthPassReach>,
+    mut drawn: ResMut<DrawnChunks<W>>,
+) {
+    let centre = cameras.iter().next().map(|camera| {
+        let at = camera.translation.xz().floor();
+        IVec2::new(at.x as i32, at.y as i32).div_euclid(IVec2::splat(CHUNK_SIDE))
+    });
+    if drawn.depth_centre == centre && !reach.is_changed() {
+        return;
+    }
+    drawn.depth_centre = centre;
+    for (&chunk, drawn) in &mut drawn.chunks {
+        let near = in_depth_reach(chunk, centre, *reach);
+        if drawn.near == near {
+            continue;
+        }
+        drawn.near = near;
+        for (mesh, material) in &drawn.meshes {
+            if material.follows_distance()
+                && let Ok(mut entity) = commands.get_entity(*mesh)
+            {
+                material.put_on(&mut entity, near);
+            }
+        }
+    }
+}
+
+/// Lays down the depth of the land before it is shaded, for each new camera
+/// of play (issue #720): the pieces of the land reach the graphics chip in
+/// no order of distance, so without it a pixel would be shaded for every
+/// piece that covers it, near or far. With the depth known, only the
+/// nearest face of each pixel is shaded.
+pub(super) fn lay_depth_first(
+    mut commands: Commands,
+    cameras: Query<Entity, (Added<super::view_fog::EdgeFog>, Without<DepthPrepass>)>,
+) {
+    for camera in &cameras {
+        commands.entity(camera).insert(DepthPrepass);
+    }
+}
+
 /// `sampler` with the texture repeated beyond its edges, so a face larger
 /// than one block shows it once per block; nothing else changes.
 fn repeating(sampler: ImageSampler) -> ImageSampler {
@@ -539,6 +678,7 @@ fn repeating(sampler: ImageSampler) -> ImageSampler {
 pub(super) struct DrawStores<'w> {
     pub(super) meshes: ResMut<'w, Assets<Mesh>>,
     pub(super) materials: ResMut<'w, Assets<StandardMaterial>>,
+    pub(super) out_of_depth: ResMut<'w, Assets<OutOfDepthMaterial>>,
     pub(super) images: ResMut<'w, Assets<Image>>,
 }
 
@@ -547,7 +687,7 @@ pub(super) struct DrawStores<'w> {
 #[derive(Resource, Default)]
 pub(super) struct BlockLooks {
     images: HashMap<String, Handle<Image>>,
-    materials: HashMap<Look, Handle<StandardMaterial>>,
+    materials: HashMap<Look, LookMaterial>,
 }
 
 impl BlockLooks {
@@ -576,14 +716,29 @@ impl BlockLooks {
         look: &Look,
         stores: &mut DrawStores,
         lookup: &AssetLookup,
-    ) -> Handle<StandardMaterial> {
-        if let Some(handle) = self.materials.get(look) {
-            return handle.clone();
+    ) -> LookMaterial {
+        if let Some(material) = self.materials.get(look) {
+            return material.clone();
         }
-        let material = block_material(look, |name| self.image(name, &mut stores.images, lookup));
-        let handle = stores.materials.add(material);
-        self.materials.insert(look.clone(), handle.clone());
-        handle
+        let base = block_material(look, |name| self.image(name, &mut stores.images, lookup));
+        let material = match base.alpha_mode {
+            AlphaMode::Mask(_) => {
+                LookMaterial::CutOut(stores.out_of_depth.add(OutOfDepthMaterial {
+                    base,
+                    extension: OutOfDepthPass {},
+                }))
+            }
+            AlphaMode::Opaque if base.base_color_texture.is_some() => LookMaterial::Solid {
+                far: stores.out_of_depth.add(OutOfDepthMaterial {
+                    base: base.clone(),
+                    extension: OutOfDepthPass {},
+                }),
+                near: stores.materials.add(base),
+            },
+            _ => LookMaterial::Whole(stores.materials.add(base)),
+        };
+        self.materials.insert(look.clone(), material.clone());
+        material
     }
 }
 
@@ -597,6 +752,7 @@ struct Drawer<'w, 's, W: DrawnWorld> {
     drawn: ResMut<'w, DrawnChunks<W>>,
     drawn_in: Res<'w, DrawnIn<W>>,
     lookup: Res<'w, AssetLookup>,
+    depth_reach: Res<'w, DepthPassReach>,
 }
 
 /// Draws every chunk of the world `W` anew, as the state it is drawn in is
@@ -681,7 +837,7 @@ fn draw_chunks<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, budget: Option<
         .collect();
     for chunk in gone {
         if let Some(Drawn { meshes, .. }) = drawer.drawn.chunks.remove(&chunk) {
-            for mesh in meshes {
+            for (mesh, _) in meshes {
                 drawer.commands.entity(mesh).try_despawn();
             }
         }
@@ -732,7 +888,7 @@ fn draw_chunks<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, budget: Option<
 fn draw_chunk<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, chunk: IVec2) {
     let shading = drawer.drawn.shading;
     let old = drawer.drawn.chunks.remove(&chunk).and_then(|old| {
-        for mesh in old.meshes {
+        for (mesh, _) in old.meshes {
             drawer.commands.entity(mesh).try_despawn();
         }
         // Faces of another shading are of no use, and a chunk whose faces
@@ -741,6 +897,7 @@ fn draw_chunk<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, chunk: IVec2) {
         faces.map(|faces| (old.stamp, faces))
     });
     let faces = redrawn_faces(shown, chunk, old, shading);
+    let near = in_depth_reach(chunk, drawer.drawn.depth_centre, *drawer.depth_reach);
     let mut meshes = Vec::new();
     for (look, kind) in &faces {
         let material = drawer
@@ -753,13 +910,13 @@ fn draw_chunk<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, chunk: IVec2) {
                     WorldMesh::<W>(PhantomData),
                     DespawnOnExit(drawer.drawn_in.state),
                     Mesh3d(drawer.stores.meshes.add(mesh)),
-                    MeshMaterial3d(material),
                 ));
+                material.put_on(&mut entity, near);
                 if look.seen == Seen::Above {
                     entity.insert((WaterLayer, Visibility::Inherited));
                 }
                 let entity = entity.id();
-                meshes.push(entity);
+                meshes.push((entity, material));
             }
             Err(error) => error!(
                 "the mesh of {} in the drawn world could not be built: {error}",
@@ -773,6 +930,7 @@ fn draw_chunk<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, chunk: IVec2) {
             stamp: shown.chunk_stamp(chunk),
             block_stamp: shown.chunk_block_stamp(chunk),
             meshes,
+            near,
             faces: shown.keeps_faces(chunk).then_some(faces),
             shading,
         },
@@ -1719,6 +1877,7 @@ mod tests {
     use std::collections::{BTreeSet, HashSet};
 
     use super::*;
+    use bevy::ecs::system::RunSystemOnce;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -2301,6 +2460,145 @@ mod tests {
         assert!(material.base_color_texture.is_some(), "with its texture");
     }
 
+    /// The look `id` with the texture `texture`, seen from both sides.
+    fn plain_look(id: &str, texture: &str) -> Look {
+        Look {
+            id: id.to_owned(),
+            texture: Some(texture.to_owned()),
+            flowing: false,
+            falling: false,
+            seen: Seen::Both,
+        }
+    }
+
+    /// Whether the faces of `look` in a near chunk, or a far one, are laid
+    /// into the depth of the view before the land is shaded; `None` if its
+    /// material could not be made.
+    fn in_depth_pass(look: &Look, near: bool) -> Option<bool> {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Mesh>()
+            .init_asset::<Image>()
+            .init_asset::<StandardMaterial>()
+            .init_asset::<OutOfDepthMaterial>()
+            .init_resource::<AssetLookup>()
+            .init_resource::<BlockLooks>();
+        let look = look.clone();
+        let material = app
+            .world_mut()
+            .run_system_once(
+                move |mut stores: DrawStores,
+                      mut looks: ResMut<BlockLooks>,
+                      lookup: Res<AssetLookup>| {
+                    looks.material(&look, &mut stores, &lookup)
+                },
+            )
+            .ok()?;
+        Some(match material {
+            LookMaterial::Whole(_) => <StandardMaterial as Material>::enable_prepass(),
+            LookMaterial::Solid { .. } if near => <StandardMaterial as Material>::enable_prepass(),
+            LookMaterial::Solid { .. } | LookMaterial::CutOut(_) => {
+                <OutOfDepthMaterial as Material>::enable_prepass()
+            }
+        })
+    }
+
+    #[test]
+    fn solid_blocks_lay_down_the_depth_of_the_land_before_it_is_shaded() {
+        // Issue #720: the depth of the solid land is laid down first, so
+        // that each pixel of it is shaded once, whatever order the pieces
+        // of the land are drawn in.
+        let stone = plain_look("wanderlands:stone", "wanderlands:block/stone");
+        assert_eq!(in_depth_pass(&stone, true), Some(true), "solid blocks");
+    }
+
+    #[test]
+    fn far_solid_blocks_stay_out_of_the_depth_pass() {
+        // Issue #720: far blocks are many small faces on little of the
+        // screen; laying down their depth costs about what it saves.
+        let stone = plain_look("wanderlands:stone", "wanderlands:block/stone");
+        assert_eq!(in_depth_pass(&stone, false), Some(false));
+    }
+
+    #[test]
+    fn cut_out_faces_stay_out_of_the_depth_pass() {
+        // Issue #720: a cut-out face must be shaded to know where its gaps
+        // are, so laying it into the depth first would shade it twice.
+        let leaves = plain_look(leaves::ID, "wanderlands:block/oak_leaves");
+        let grass = plain_look("wanderlands:grass", "wanderlands:block/grass");
+        assert_eq!(in_depth_pass(&leaves, true), Some(false), "leaves");
+        assert_eq!(in_depth_pass(&grass, true), Some(false), "plants");
+    }
+
+    /// The chunks of the floor whose meshes are in the depth pass.
+    fn chunks_in_depth_pass(app: &mut App) -> BTreeSet<(i32, i32)> {
+        let mut meshes = app.world_mut().query_filtered::<(
+            &Mesh3d,
+            Has<MeshMaterial3d<StandardMaterial>>,
+            Has<MeshMaterial3d<OutOfDepthMaterial>>,
+        ), With<WorldMesh<Floor>>>();
+        let found: Vec<(Handle<Mesh>, bool, bool)> = meshes
+            .iter(app.world())
+            .map(|(mesh, near, far)| (mesh.0.clone(), near, far))
+            .collect();
+        let stored = app.world().resource::<Assets<Mesh>>();
+        let mut chunks = BTreeSet::new();
+        for (mesh, near, far) in found {
+            assert!(near != far, "each mesh has one material");
+            let positions = stored
+                .get(&mesh)
+                .and_then(|mesh| mesh.attribute(Mesh::ATTRIBUTE_POSITION))
+                .and_then(|positions| positions.as_float3())
+                .unwrap_or_default();
+            if near && !positions.is_empty() {
+                // The middle of a chunk's mesh lies inside the chunk.
+                let middle = positions.iter().map(|p| Vec3::from_array(*p)).sum::<Vec3>()
+                    / positions.len() as f32;
+                let at = middle.xz().floor().as_ivec2();
+                chunks.insert(<(i32, i32)>::from(at.div_euclid(IVec2::splat(CHUNK_SIDE))));
+            }
+        }
+        chunks
+    }
+
+    #[test]
+    fn the_depth_pass_follows_the_camera_of_play_from_chunk_to_chunk() {
+        // Issue #720: the depth of the solid blocks near the camera is
+        // laid down first; the near chunks change as the camera moves.
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            bevy::state::app::StatesPlugin,
+            AssetPlugin::default(),
+        ))
+        .init_asset::<Mesh>()
+        .init_asset::<StandardMaterial>()
+        .init_asset::<OutOfDepthMaterial>()
+        .init_asset::<Image>()
+        .init_resource::<AssetLookup>()
+        .init_state::<AppState>()
+        .init_resource::<Floor>()
+        .insert_resource(DepthPassReach(0))
+        .add_plugins(FlatWorldPlugin::<Floor>::shown_in(AppState::MainMenu));
+        let camera = app
+            .world_mut()
+            .spawn((
+                super::super::view_fog::edge_fog(Color::WHITE),
+                Transform::from_xyz(4.0, 3.0, 4.0),
+            ))
+            .id();
+        app.update();
+        app.update();
+        assert_eq!(chunks_in_depth_pass(&mut app), BTreeSet::from([(0, 0)]));
+        let far_corner = Vec3::new(1.5, 0.1, 1.5) * CHUNK_SIDE as f32;
+        app.world_mut()
+            .entity_mut(camera)
+            .insert(Transform::from_translation(far_corner));
+        app.update();
+        app.update();
+        assert_eq!(chunks_in_depth_pass(&mut app), BTreeSet::from([(1, 1)]));
+    }
+
     /// A drawn world of a dirt floor at level 0 and water above it: each
     /// water block with its level (`None` for water world generation made).
     #[derive(Resource)]
@@ -2758,6 +3056,7 @@ mod tests {
         ))
         .init_asset::<Mesh>()
         .init_asset::<StandardMaterial>()
+        .init_asset::<OutOfDepthMaterial>()
         .init_asset::<Image>()
         .init_resource::<AssetLookup>()
         .init_state::<AppState>()
@@ -2943,6 +3242,7 @@ mod tests {
         ))
         .init_asset::<Mesh>()
         .init_asset::<StandardMaterial>()
+        .init_asset::<OutOfDepthMaterial>()
         .init_asset::<Image>()
         .init_resource::<AssetLookup>()
         .init_state::<AppState>()
@@ -2969,7 +3269,7 @@ mod tests {
             .resource::<DrawnChunks<Fields>>()
             .chunks
             .iter()
-            .map(|(chunk, drawn)| (*chunk, drawn.meshes.clone()))
+            .map(|(chunk, drawn)| (*chunk, drawn.meshes.iter().map(|(mesh, _)| *mesh).collect()))
             .collect()
     }
 
@@ -3130,7 +3430,7 @@ mod tests {
         drawn.chunks[&chunk]
             .meshes
             .iter()
-            .filter_map(|entity| app.world().get::<Mesh3d>(*entity))
+            .filter_map(|(entity, _)| app.world().get::<Mesh3d>(*entity))
             .filter_map(|mesh| meshes.get(&mesh.0))
             .map(Mesh::count_vertices)
             .sum()

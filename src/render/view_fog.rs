@@ -317,6 +317,7 @@ mod tests {
         app.add_plugins((MinimalPlugins, StatesPlugin, AssetPlugin::default()))
             .init_asset::<Mesh>()
             .init_asset::<StandardMaterial>()
+            .init_asset::<crate::render::flat_world::OutOfDepthMaterial>()
             .init_asset::<Image>()
             .init_resource::<AssetLookup>()
             .init_state::<AppState>()
@@ -445,6 +446,20 @@ mod tests {
             "the sky at {radius} blocks lies beyond the fog"
         );
         assert!(no_shadow, "the sky casts no shadow");
+    }
+
+    #[test]
+    fn the_camera_of_play_lays_down_the_depth_of_the_land_before_shading_it() {
+        // Issue #720: without the depth laid down first, a pixel of the
+        // land is shaded for every piece of the land that covers it.
+        let mut app = play_app(Patch::square(2), 1000, Vec2::ZERO);
+        enter_play(&mut app);
+        app.update();
+        let mut cameras = app
+            .world_mut()
+            .query_filtered::<Has<bevy::core_pipeline::prepass::DepthPrepass>, With<EdgeFog>>();
+        let found: Vec<bool> = cameras.iter(app.world()).collect();
+        assert_eq!(found, [true], "the one camera of play has a depth pass");
     }
 
     #[test]

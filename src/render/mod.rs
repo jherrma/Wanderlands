@@ -32,6 +32,7 @@ pub struct RenderPlugin;
 impl Plugin for RenderPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<flat_world::BlockLooks>()
+            .add_plugins(MaterialPlugin::<flat_world::OutOfDepthMaterial>::default())
             .add_plugins((sky_bodies::SkyBodiesPlugin, shadow_reach::ShadowReachPlugin))
             .add_systems(OnEnter(AppState::InGame), sun::spawn_world_light)
             .add_systems(
