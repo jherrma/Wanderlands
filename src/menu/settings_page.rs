@@ -39,6 +39,7 @@ use super::navigation::{
     stepped,
 };
 use super::pause_menu::PauseScreen;
+use super::slider::{place_fill, place_thumb, slider_track};
 use super::submenu::{BACK_KEY, BACK_LABEL, submenu_footer, submenu_header, submenu_screen};
 use crate::settings::{
     DISTANCE_CHOICES, MAX_SENSITIVITY, MAX_VOLUME, MIN_SENSITIVITY, Quality, QualitySetting,
@@ -48,9 +49,8 @@ use crate::settings::{
 use crate::storage::DataFolder;
 use crate::text::font::interface_text;
 use crate::theme::{
-    ACCENT_EDGE, BACKGROUND, BUTTON_HEIGHT, CONTENT_WIDTH, EDGE, EDGE_WIDTH, ROW_HEIGHT,
-    SPACE_BUTTONS, SPACE_INSIDE, SPACE_SMALL, SPACE_TINY, SURFACE, TEXT, TEXT_MUTED, corners,
-    framed,
+    ACCENT_EDGE, BUTTON_HEIGHT, CONTENT_WIDTH, EDGE, EDGE_WIDTH, ROW_HEIGHT, SPACE_BUTTONS,
+    SPACE_INSIDE, SPACE_SMALL, SPACE_TINY, SURFACE, TEXT, TEXT_MUTED, corners, framed,
 };
 
 /// The name of the settings page, and the label of the buttons that open
@@ -518,7 +518,6 @@ const SWITCH_WIDTH: f32 = 64.0;
 const SWITCH_HEIGHT: f32 = 28.0;
 const KNOB_SIZE: f32 = 24.0;
 const THUMB_SIZE: f32 = 24.0;
-const TRACK_HEIGHT: f32 = 8.0;
 /// The height of a slider row: its label, its slider and the space around.
 const SLIDER_ROW_HEIGHT: f32 = 80.0;
 /// The height of the name of a section at the top of the page.
@@ -914,65 +913,12 @@ fn slider_row(kind: SliderKind, settings: &Settings) -> impl Bundle {
                 // the thumb, the value lies between two stops and the thumb
                 // follows the pointer. The setting is the nearest stop.
                 SliderValue(stop),
-                Node {
-                    height: px(THUMB_SIZE),
-                    align_items: AlignItems::Center,
-                    ..default()
-                },
-                children![
-                    (
-                        Node {
-                            width: percent(100),
-                            height: px(TRACK_HEIGHT),
-                            border: UiRect::all(px(1)),
-                            border_radius: corners(),
-                            ..default()
-                        },
-                        BorderColor::all(EDGE),
-                        BackgroundColor(BACKGROUND),
-                    ),
-                    // The thumb travels the track less its own width, so it
-                    // never hangs over either end.
-                    (
-                        Node {
-                            position_type: PositionType::Absolute,
-                            left: px(0),
-                            right: px(THUMB_SIZE),
-                            height: percent(100),
-                            align_items: AlignItems::Center,
-                            ..default()
-                        },
-                        children![
-                            (
-                                SliderFill(kind),
-                                Node {
-                                    position_type: PositionType::Absolute,
-                                    left: px(0),
-                                    width: percent(thumb_percent(kind, stop)),
-                                    height: px(TRACK_HEIGHT),
-                                    border_radius: corners(),
-                                    ..default()
-                                },
-                                BackgroundColor(ACCENT_EDGE),
-                            ),
-                            (
-                                SliderHandle(kind),
-                                SliderThumb,
-                                Node {
-                                    position_type: PositionType::Absolute,
-                                    left: percent(thumb_percent(kind, stop)),
-                                    width: px(THUMB_SIZE),
-                                    height: px(THUMB_SIZE),
-                                    border: UiRect::all(px(EDGE_WIDTH)),
-                                    border_radius: corners(),
-                                    ..default()
-                                },
-                                BorderColor::all(ACCENT_EDGE),
-                                BackgroundColor(TEXT),
-                            ),
-                        ],
-                    ),
-                ],
+                slider_track(
+                    THUMB_SIZE,
+                    thumb_percent(kind, stop),
+                    SliderFill(kind),
+                    (SliderHandle(kind), SliderThumb),
+                ),
             ),
         ],
     )
@@ -1182,16 +1128,10 @@ fn show_sliders(
     }
     for (fill, thumb, mut node) in &mut parts {
         if let Some(fill) = fill {
-            let wanted = percent(thumb_percent(fill.0, shown[place(fill.0)]));
-            if node.width != wanted {
-                node.width = wanted;
-            }
+            place_fill(&mut node, thumb_percent(fill.0, shown[place(fill.0)]));
         }
         if let Some(thumb) = thumb {
-            let wanted = percent(thumb_percent(thumb.0, shown[place(thumb.0)]));
-            if node.left != wanted {
-                node.left = wanted;
-            }
+            place_thumb(&mut node, thumb_percent(thumb.0, shown[place(thumb.0)]));
         }
     }
 }

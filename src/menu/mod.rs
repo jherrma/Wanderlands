@@ -7,6 +7,7 @@ pub mod navigation;
 pub mod new_world;
 pub mod pause_menu;
 pub mod settings_page;
+pub mod slider;
 pub mod submenu;
 pub mod world_list;
 
