@@ -2,6 +2,7 @@
 
 pub mod access;
 pub mod breaking;
+pub mod crop_growth;
 pub mod def;
 pub mod family;
 pub mod furnace_work;

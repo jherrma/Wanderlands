@@ -18,6 +18,7 @@ use crate::blocks::kinds::glass;
 use crate::blocks::kinds::leaves;
 use crate::blocks::kinds::plants::Plant;
 use crate::blocks::kinds::sapling::SAPLING_ID;
+use crate::blocks::kinds::snow;
 use crate::blocks::kinds::stairs::Stairs;
 use crate::blocks::kinds::stone::{self, StoneDef};
 use crate::blocks::kinds::torch;
@@ -39,6 +40,9 @@ pub enum Family {
     Furnace,
     Bed,
     Glass,
+    /// Snow, one to eight layers.
+    Snow,
+    SnowBlock,
     /// Logs and planks; the tree type is a state.
     Wood(WoodKind),
     Leaves,
@@ -88,6 +92,8 @@ pub fn family(id: &str) -> Family {
         FIRE_ID => Family::Fire,
         leaves::ID => Family::Leaves,
         glass::ID => Family::Glass,
+        snow::SNOW_ID => Family::Snow,
+        snow::SNOW_BLOCK_ID => Family::SnowBlock,
         SAPLING_ID => Family::Sapling,
         torch::ID => Family::Torch,
         FURNACE_ID => Family::Furnace,
@@ -109,6 +115,7 @@ pub fn is_see_through(id: &str) -> bool {
     id == WATER_ID
         || id == leaves::ID
         || id == glass::ID
+        || id == snow::SNOW_ID
         || id == torch::ID
         || Plant::from_id(id).is_some()
 }
@@ -138,6 +145,8 @@ mod tests {
             (FURNACE_ID, Family::Furnace),
             (BED.id, Family::Bed),
             (glass::ID, Family::Glass),
+            (snow::SNOW_ID, Family::Snow),
+            (snow::SNOW_BLOCK_ID, Family::SnowBlock),
             (leaves::ID, Family::Leaves),
             (SAPLING_ID, Family::Sapling),
             (torch::ID, Family::Torch),
@@ -184,7 +193,12 @@ mod tests {
         for (id, family) in known() {
             let expected = matches!(
                 family,
-                Family::Water | Family::Leaves | Family::Plant(_) | Family::Glass | Family::Torch
+                Family::Water
+                    | Family::Leaves
+                    | Family::Plant(_)
+                    | Family::Glass
+                    | Family::Torch
+                    | Family::Snow
             );
             assert_eq!(is_see_through(id), expected, "{id}");
         }

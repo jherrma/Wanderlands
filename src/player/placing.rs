@@ -15,6 +15,9 @@
 //! set on as a state; a torch put into water is destroyed into a torch item
 //! (`specification/BLOCKS.md`, Torch).
 //!
+//! A hoe used on dirt or a grass block tills it, and a potato, a carrot or
+//! wheat seeds used on tilled dirt are planted on it ([`farm`]).
+//!
 //! A right click on a usable block uses it instead, in every game mode, and
 //! places nothing, whatever is in hand (`specification/CONTROLS.md`). Of the
 //! usable blocks, the workbench and the furnace are written yet: each opens
@@ -25,7 +28,9 @@ use bevy::prelude::*;
 
 use crate::app_state::{InGameOverlay, UsedBlock};
 use crate::blocks::breaking;
+use crate::blocks::kinds::crops::{self, Crop, TILLED_DIRT_ID};
 use crate::blocks::kinds::plants::Plant;
+use crate::blocks::kinds::snow;
 use crate::blocks::kinds::torch::{self, Mount};
 use crate::blocks::kinds::wood::{LogAxis, WoodKind};
 use crate::blocks::kinds::{furnace, workbench};
@@ -33,6 +38,7 @@ use crate::blocks::state::{BlockStates, FACING, ORIENTATION};
 use crate::creatures::body::{CreatureBody, CreatureBox};
 use crate::inventory::Inventory;
 use crate::items::stack::ItemStack;
+use crate::items::tools::Tool;
 use crate::modes::GameMode;
 use crate::player::ground::{BlockEditor, Collision};
 use crate::player::movement::{Body, WIDTH};
@@ -87,12 +93,58 @@ pub fn placed_states(
         let mount = Mount::from_face(target - against)?;
         return item.clone().with(FACING, mount.state_value()).ok();
     }
+    if id == snow::SNOW_ID {
+        return Some(snow::layer_states(1));
+    }
     if WoodKind::from_id(id) != Some(WoodKind::Log) {
         return Some(item.clone());
     }
     let feet = body.feet.floor().as_ivec3();
     let axis = LogAxis::placed(feet, target);
     item.clone().with(ORIENTATION, axis.state_value()).ok()
+}
+
+/// Adds one layer to the snow at `pointed`, when it has fewer than eight
+/// (`specification/BLOCKS.md`, Snow: placing snow on snow adds one layer).
+/// Returns the place changed, or `None` when the pointed block is not snow
+/// or is snow of eight layers, so the click goes on to place a block.
+fn add_snow_layer<G: BlockEditor>(world: &mut G, pointed: IVec3) -> Option<IVec3> {
+    if world.block_id(pointed) != Some(snow::SNOW_ID) {
+        return None;
+    }
+    let layers = snow::with_one_more_layer(snow::layers(&world.block_states(pointed)))?;
+    let thicker = world.remove_block(pointed)
+        && world.put_block_with_states(pointed, snow::SNOW_ID, &snow::layer_states(layers));
+    thicker.then_some(pointed)
+}
+
+/// Uses the item `held` on the pointed block `pointed` to farm
+/// (`specification/ITEMS.md`, Hoe; `specification/BLOCKS.md`, Crops): a hoe
+/// turns dirt or a grass block into tilled dirt, and a potato, a carrot or
+/// wheat seeds used on tilled dirt with air above it are planted there, as
+/// the crop at its first growth stage. Returns the place changed, the block
+/// put there and whether one item is used up (a planted one is; the hoe is
+/// not), or `None` when the item does neither, so the click goes on to
+/// place a block.
+fn farm<G: BlockEditor>(
+    world: &mut G,
+    pointed: IVec3,
+    held: &ItemStack,
+) -> Option<(IVec3, String, bool)> {
+    let ground = world.block_id(pointed)?.to_owned();
+    if crops::hoe_tills(Tool::from_id(&held.id), &ground) {
+        let tilled = world.remove_block(pointed)
+            && world.put_block_with_states(pointed, TILLED_DIRT_ID, &BlockStates::new());
+        return tilled.then(|| (pointed, TILLED_DIRT_ID.to_owned(), false));
+    }
+    let crop = Crop::planted_from(&held.id)?;
+    let above = pointed + IVec3::Y;
+    if !crop.stands_on(&ground) || world.block_id(above).is_some() {
+        return None;
+    }
+    world
+        .put_block_with_states(above, crop.id(), &crops::stage_states(0))
+        .then(|| (above, crop.id().to_owned(), true))
 }
 
 /// A block the player placed: where, and its full id.
@@ -142,6 +194,25 @@ pub(super) fn place_pointed<G: BlockEditor>(
     let Some(held) = inventory.hotbar()[inventory.selected()].clone() else {
         return;
     };
+    if held.id == snow::SNOW_ID
+        && let Some(pos) = add_snow_layer(&mut *world, block)
+    {
+        placed.write(BlockPlaced {
+            pos,
+            id: held.id.clone(),
+        });
+        if mode.map_or_else(GameMode::default, |mode| *mode) != GameMode::Creative {
+            inventory.take_selected(false);
+        }
+        return;
+    }
+    if let Some((pos, id, used_up)) = farm(&mut *world, block, &held) {
+        placed.write(BlockPlaced { pos, id });
+        if used_up && mode.map_or_else(GameMode::default, |mode| *mode) != GameMode::Creative {
+            inventory.take_selected(false);
+        }
+        return;
+    }
     if !breaking::is_placeable(&held.id) {
         return;
     }
@@ -155,6 +226,11 @@ pub(super) fn place_pointed<G: BlockEditor>(
             .block_id(target - IVec3::Y)
             .is_some_and(|ground| plant.stands_on(ground))
     {
+        return;
+    }
+    // Snow lies only on a block that stops the player
+    // (`specification/BLOCKS.md`, Snow).
+    if held.id == snow::SNOW_ID && world.collision(target - IVec3::Y) == Collision::Passable {
         return;
     }
     // A torch is set only against a block that stops the player
