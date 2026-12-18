@@ -111,6 +111,76 @@ impl CloudField {
     }
 }
 
+/// Which squares of the layer around one square are cloud, each worked out
+/// from the noise once (issue #677): the squares whose middle can lie within
+/// [`CLOUD_REACH`] of the anchor's, and one more on every side, whose cloud
+/// hides a face. When the layer moves on, the squares already known are
+/// kept and only those that came into reach are worked out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CloudGrid {
+    /// The lowest square of the grid.
+    low: IVec2,
+    /// How many squares the grid has along each side.
+    side: i32,
+    /// Whether each square is cloud, x fastest.
+    cells: Vec<bool>,
+    /// How many of the squares were worked out from the noise when the
+    /// grid was made; the others were known.
+    worked_out: usize,
+}
+
+impl CloudGrid {
+    /// How many squares the grid reaches from its anchor on each side.
+    fn span() -> i32 {
+        (CLOUD_REACH / CLOUD_SQUARE as f32).ceil() as i32 + 1
+    }
+
+    /// The squares of `field` around `anchor`, taken from `known` where it
+    /// holds them and worked out from the noise otherwise.
+    pub fn around(field: &CloudField, anchor: IVec2, known: Option<&CloudGrid>) -> Self {
+        let span = Self::span();
+        let low = anchor.saturating_sub(IVec2::splat(span));
+        let side = 2 * span + 1;
+        let mut cells = Vec::with_capacity((side * side) as usize);
+        let mut worked_out = 0;
+        for z in 0..side {
+            for x in 0..side {
+                let square = low.saturating_add(IVec2::new(x, z));
+                let cloud = known
+                    .and_then(|known| known.get(square))
+                    .unwrap_or_else(|| {
+                        worked_out += 1;
+                        field.is_cloud(square)
+                    });
+                cells.push(cloud);
+            }
+        }
+        Self {
+            low,
+            side,
+            cells,
+            worked_out,
+        }
+    }
+
+    /// Whether `square` is cloud, if the grid holds it.
+    fn get(&self, square: IVec2) -> Option<bool> {
+        let at = square.as_i64vec2() - self.low.as_i64vec2();
+        let side = i64::from(self.side);
+        if at.x < 0 || at.y < 0 || at.x >= side || at.y >= side {
+            return None;
+        }
+        usize::try_from(at.y * side + at.x)
+            .ok()
+            .and_then(|index| self.cells.get(index).copied())
+    }
+
+    /// Whether `square` is cloud: from the grid, or from `field` beyond it.
+    fn is_cloud(&self, field: &CloudField, square: IVec2) -> bool {
+        self.get(square).unwrap_or_else(|| field.is_cloud(square))
+    }
+}
+
 /// How far the clouds have drifted westward, in blocks, after `ticks` game
 /// ticks of the world's time.
 pub fn drift(ticks: u64) -> f64 {
@@ -188,6 +258,12 @@ impl CloudShapes {
     /// anchor's lowest corner: the anchor's square starts at (0, 0, 0).
     /// Faces between two cloud squares are left out.
     pub fn around(field: &CloudField, anchor: IVec2) -> Self {
+        Self::of_grid(field, &CloudGrid::around(field, anchor, None), anchor)
+    }
+
+    /// The cloud squares around the square `anchor`, as [`CloudShapes::around`]
+    /// gives them, read from `grid`, which holds the squares around `anchor`.
+    pub fn of_grid(field: &CloudField, grid: &CloudGrid, anchor: IVec2) -> Self {
         let mut shapes = Self::default();
         let side = CLOUD_SQUARE as f32;
         let reach = (CLOUD_REACH / side).ceil() as i32;
@@ -200,7 +276,7 @@ impl CloudShapes {
                     continue;
                 }
                 let square = anchor.saturating_add(offset);
-                if !field.is_cloud(square) {
+                if !grid.is_cloud(field, square) {
                     continue;
                 }
                 let corner = Vec3::new(offset.x as f32 * side, 0.0, offset.y as f32 * side);
@@ -212,7 +288,9 @@ impl CloudShapes {
                         5 => Some(IVec2::NEG_Y),
                         _ => None,
                     };
-                    if beside.is_some_and(|beside| field.is_cloud(square.saturating_add(beside))) {
+                    if beside
+                        .is_some_and(|beside| grid.is_cloud(field, square.saturating_add(beside)))
+                    {
                         continue;
                     }
                     let shade = match index {
@@ -293,6 +371,9 @@ pub fn cloud_colour(tick: u32) -> LinearRgba {
 pub struct CloudLayer {
     field: CloudField,
     anchor: IVec2,
+    /// The squares around the anchor, kept so that a move works out only
+    /// the squares that came into reach (issue #677).
+    grid: CloudGrid,
     shapes: CloudShapes,
     coloured: (LinearRgba, LinearRgba),
 }
@@ -370,7 +451,8 @@ fn draw_clouds<W: CloudWorld>(
 
     let Ok((mut layer, mut transform, mut mesh, mut visibility)) = layers.single_mut() else {
         let field = CloudField::new(world.seed());
-        let shapes = CloudShapes::around(&field, anchor);
+        let grid = CloudGrid::around(&field, anchor, None);
+        let shapes = CloudShapes::of_grid(&field, &grid, anchor);
         let Some(handle) = cloud_mesh(&shapes, colours, meshes) else {
             return;
         };
@@ -389,6 +471,7 @@ fn draw_clouds<W: CloudWorld>(
             CloudLayer {
                 field,
                 anchor,
+                grid,
                 shapes: shapes.clone(),
                 coloured: colours,
             },
@@ -410,7 +493,9 @@ fn draw_clouds<W: CloudWorld>(
     let moved = layer.anchor != anchor;
     if moved {
         layer.anchor = anchor;
-        layer.shapes = CloudShapes::around(&layer.field, anchor);
+        let grid = CloudGrid::around(&layer.field, anchor, Some(&layer.grid));
+        layer.shapes = CloudShapes::of_grid(&layer.field, &grid, anchor);
+        layer.grid = grid;
     }
     let recolour = differ(layer.coloured.0, colours.0) || differ(layer.coloured.1, colours.1);
     if !moved && !recolour {
@@ -726,5 +811,49 @@ mod tests {
         let (_, after, _) = layer(&mut app);
         assert!(after.x < before.x, "{before} then {after}");
         assert_eq!(after.z, before.z);
+    }
+
+    #[test]
+    fn a_layer_moved_by_one_square_works_out_only_the_squares_that_came_into_reach() {
+        // Issue #677: drifting one square rebuilt the whole layer from the
+        // noise, a short stutter every few seconds.
+        let mut app = app_with_clouds(Vec3::ZERO);
+        let (start, _, _) = layer(&mut app);
+        let side = (2 * CloudGrid::span() + 1) as usize;
+        app.world_mut().resource_mut::<PlayTime>().ticks = TICKS_PER_BLOCK * CLOUD_SQUARE as u64;
+        app.update();
+        let (moved, _, _) = layer(&mut app);
+        assert_eq!(moved, start + IVec2::X, "the layer moved one square");
+        let mut layers = app.world_mut().query::<&CloudLayer>();
+        let worked = layers
+            .iter(app.world())
+            .map(|layer| layer.grid.worked_out)
+            .sum::<usize>();
+        assert!(
+            worked <= side,
+            "{worked} squares worked out, a row is {side}"
+        );
+    }
+
+    #[test]
+    fn a_moved_layer_shows_the_clouds_a_new_layer_would_show() {
+        let field = CloudField::new(WorldSeed::chosen(11));
+        let mut grid = CloudGrid::around(&field, IVec2::ZERO, None);
+        for anchor in [
+            IVec2::X,
+            IVec2::new(2, 1),
+            IVec2::new(-5, 3),
+            IVec2::new(200, 0),
+        ] {
+            grid = CloudGrid::around(&field, anchor, Some(&grid));
+            let fresh = CloudGrid::around(&field, anchor, None);
+            assert_eq!(grid.cells, fresh.cells, "{anchor}");
+            assert_eq!((grid.low, grid.side), (fresh.low, fresh.side), "{anchor}");
+            assert_eq!(
+                CloudShapes::of_grid(&field, &grid, anchor).positions,
+                CloudShapes::around(&field, anchor).positions,
+                "{anchor}"
+            );
+        }
     }
 }
