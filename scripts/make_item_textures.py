@@ -25,7 +25,7 @@ The items:
   fence gate, the bed, and the raw foods: raw beef, raw pork, raw chicken,
   raw mutton, the fish, the egg, the potato and the carrot; the cooked
   foods, drawn like their raw forms in cooked colours, the boiled egg, bread
-  and dough.
+  and dough; string, the snowball and the arrow.
 A pixel map is 16 rows of 16 letters, one letter per pixel; "." is clear
 and every other letter is a colour of the item's palette. The graph paints
 each run of one letter in a row with that letter's colour. Colours were
@@ -603,6 +603,60 @@ ITEM_SHAPES = {
         "...oooooooooo...",
         "................",
     ],
+    "string": [
+        "................",
+        "................",
+        ".....mmmm.......",
+        "....m....m......",
+        "...m..ll..m.....",
+        "...m.l..l.m.....",
+        "...m.l..l.m.....",
+        "....m.ll.m......",
+        ".....mmmm.......",
+        "........m.......",
+        ".........m......",
+        "..........m.....",
+        "...........m....",
+        "............l...",
+        "................",
+        "................",
+    ],
+    "snowball": [
+        "................",
+        "................",
+        "................",
+        "................",
+        "......oooo......",
+        ".....ollllo.....",
+        "....ollllmmo....",
+        "....olllmmmo....",
+        "....ollmmmdo....",
+        "....ommmmddo....",
+        ".....odddddo....",
+        "......oooo......",
+        "................",
+        "................",
+        "................",
+        "................",
+    ],
+    "arrow": [
+        "................",
+        "...........ooo..",
+        "..........ollo..",
+        ".........olmmo..",
+        "..........hmo...",
+        ".........hH.....",
+        "........hH......",
+        ".......hH.......",
+        "......hH........",
+        ".....hH.........",
+        "..f.hH..........",
+        "..ffH...........",
+        "..Fff...........",
+        ".FFfff..........",
+        "..F.............",
+        "................",
+    ],
 }
 
 HANDLE = {"h": "#b48a55", "H": "#684a2a"}
@@ -683,6 +737,9 @@ ITEMS = {
     "baked_potato": ("potato", {**tones("#4a2a0e", "#9a6020", "#c88a38", "#e8b45a"), "e": "#5a3410"}),
     "bread": ("bread", tones("#5a3410", "#a86a28", "#d09040", "#ecbc6a")),
     "dough": ("dough", tones("#9a8a68", "#d8ccb0", "#ece4d0", "#faf6ec")),
+    "string": ("string", {"l": "#f4f2ec", "m": "#cfcbc0"}),
+    "snowball": ("snowball", tones("#8a98a8", "#c8d4e0", "#e8eef4", "#fbfdff")),
+    "arrow": ("arrow", {**tones("#3a3a40", "#6a6a72", "#a4a4ac", "#d8d8e0"), **HANDLE, "f": "#f4f2ec", "F": "#b8b4a8"}),
 }
 
 

@@ -18,6 +18,7 @@ use crate::crafting::recipes::{
     GOLD_INGOT_ID, IRON_INGOT_ID, STICK_ID, STONE_STAIRS_ID, TORCH_ID, WOODEN_STAIRS_ID, WOOL_ID,
 };
 use crate::food;
+use crate::items::materials;
 use crate::items::tools::Tool;
 
 /// The logical name of the stick's texture.
@@ -28,7 +29,8 @@ const FURNACE_ICON: &str = "wanderlands:block/furnace_front";
 
 /// The item kinds, other than the tools, that show a texture of their own,
 /// named after the kind: `wanderlands:iron_ingot` shows
-/// `wanderlands:item/iron_ingot`. Every tool and every food shows one too.
+/// `wanderlands:item/iron_ingot`. Every tool, every food and every material of
+/// [`materials`] shows one too.
 const OWN_PICTURES: &[&str] = &[
     STICK_ID,
     WOOL_ID,
@@ -68,6 +70,7 @@ fn item_texture(id: &str) -> Option<String> {
     let own = OWN_PICTURES.contains(&id)
         || Tool::from_id(id).is_some()
         || food::kind(id).is_some()
+        || materials::MATERIALS.contains(&id)
         || id == food::DOUGH_ID;
     own.then(|| id.replacen(':', ":item/", 1))
 }
@@ -125,6 +128,7 @@ mod tests {
         let mut kinds: BTreeSet<&'static str> = recipes::output_ids().collect();
         kinds.extend(recipes::input_ids());
         kinds.extend(food::kinds().map(|food| food.id));
+        kinds.extend(materials::MATERIALS);
         kinds.extend(food::COOKING.iter().flat_map(|(from, to)| [*from, *to]));
         let blocks = BLOCKS
             .iter()
@@ -224,6 +228,20 @@ mod tests {
             icon_texture(WHEAT_ID, &BlockStates::new()),
             icon_texture(WHEAT_SEEDS_ID, &BlockStates::new())
         );
+    }
+
+    #[test]
+    fn string_the_snowball_and_the_arrow_have_pictures_of_their_own() {
+        // Issue #713: each has its own icon.
+        let mut seen = BTreeSet::new();
+        for id in [
+            materials::STRING_ID,
+            materials::SNOWBALL_ID,
+            materials::ARROW_ID,
+        ] {
+            assert!(has_picture(id), "{id} has no picture");
+            assert!(seen.insert(icon_texture(id, &BlockStates::new())), "{id}");
+        }
     }
 
     #[test]
