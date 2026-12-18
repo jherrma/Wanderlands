@@ -572,28 +572,68 @@ mod tests {
         app.world().contains_resource::<SaveInProgress>()
     }
 
+    /// A test that waits for a save. In the web version the save runs in the
+    /// browser's task queue, which runs only while the test waits, so there
+    /// the test is async; natively its body runs to the end at once.
+    macro_rules! save_test {
+        ($(#[$attr:meta])* fn $name:ident() $body:block) => {
+            $(#[$attr])*
+            #[cfg(not(target_arch = "wasm32"))]
+            #[test]
+            fn $name() {
+                bevy::tasks::block_on(async $body)
+            }
+
+            $(#[$attr])*
+            #[cfg(target_arch = "wasm32")]
+            #[test]
+            async fn $name() $body
+        };
+    }
+
+    /// Gives the save being written its turn before the next frame: natively
+    /// it runs on another thread, in the web version in the browser's task
+    /// queue, whose waiting tasks run before this wait ends.
+    async fn wait_for_the_save() {
+        #[cfg(not(target_arch = "wasm32"))]
+        std::thread::yield_now();
+        #[cfg(target_arch = "wasm32")]
+        {
+            let turn =
+                web_sys::js_sys::Promise::resolve(&web_sys::wasm_bindgen::JsValue::UNDEFINED);
+            let _ = wasm_bindgen_futures::JsFuture::from(turn).await;
+        }
+    }
+
     /// Runs frames until the save being written is done, and one more for
     /// the state it leaves the world in to take effect (the save may also
     /// have finished in the frame that started it).
-    fn finish_saving(app: &mut App) {
+    async fn finish_saving(app: &mut App) {
         // A bound only so that a broken save fails the test instead of
         // hanging it; a save of a test world is done long before.
         for _ in 0..1_000_000 {
             if !saving(app) {
                 break;
             }
-            std::thread::yield_now();
+            wait_for_the_save().await;
             app.update();
         }
         assert!(!saving(app), "the save is done");
         app.update();
     }
 
-    /// Activates a button, as a click does, and lets a save it starts
-    /// finish.
+    /// Activates a button that starts no save, as a click does.
     fn activate(app: &mut App, action: PauseAction) {
         press(app, action);
-        finish_saving(app);
+        assert!(!saving(app), "{action:?} starts no save");
+        app.update();
+    }
+
+    /// Activates Save and Quit, as a click does, and lets the save it starts
+    /// finish.
+    async fn save_and_quit(app: &mut App) {
+        press(app, PauseAction::SaveAndQuit);
+        finish_saving(app).await;
     }
 
     fn state(app: &App) -> AppState {
@@ -769,44 +809,46 @@ mod tests {
 
     // specification/MENUS.md, Debug world generation: Save and Quit leaves
     // a world that is never saved for the main menu, and writes nothing.
-    #[test]
-    #[cfg(not(target_arch = "wasm32"))]
-    fn save_and_quit_leaves_an_unsaved_world_without_saving_it() {
-        let (folder, scratch) = writable_folder();
-        let worlds = folder.worlds_folder();
-        let mut app = App::new();
-        app.add_plugins((MinimalPlugins, StatesPlugin))
-            .insert_resource(TimeUpdateStrategy::ManualDuration(TICK))
-            .init_resource::<ButtonInput<KeyCode>>()
-            .init_resource::<Ticks>()
-            .init_state::<AppState>()
-            .insert_resource(folder)
-            .insert_resource(UnsavedWorld)
-            .insert_resource(MadeWorld::new(WorldSeed::chosen(1)))
-            .add_plugins((PauseMenuPlugin, SettingsPagePlugin, SavePlugin));
-        if let Some(scratch) = scratch {
-            app.insert_resource(scratch);
+    save_test! {
+        #[cfg(not(target_arch = "wasm32"))]
+        fn save_and_quit_leaves_an_unsaved_world_without_saving_it() {
+            let (folder, scratch) = writable_folder();
+            let worlds = folder.worlds_folder();
+            let mut app = App::new();
+            app.add_plugins((MinimalPlugins, StatesPlugin))
+                .insert_resource(TimeUpdateStrategy::ManualDuration(TICK))
+                .init_resource::<ButtonInput<KeyCode>>()
+                .init_resource::<Ticks>()
+                .init_state::<AppState>()
+                .insert_resource(folder)
+                .insert_resource(UnsavedWorld)
+                .insert_resource(MadeWorld::new(WorldSeed::chosen(1)))
+                .add_plugins((PauseMenuPlugin, SettingsPagePlugin, SavePlugin));
+            if let Some(scratch) = scratch {
+                app.insert_resource(scratch);
+            }
+            app.update();
+            app.world_mut()
+                .resource_mut::<NextState<AppState>>()
+                .set(AppState::InGame);
+            app.update();
+            tap(&mut app, KeyCode::Escape);
+            save_and_quit(&mut app).await;
+            assert_eq!(state(&app), AppState::MainMenu);
+            let written = worlds
+                .and_then(|worlds| std::fs::read_dir(worlds).ok())
+                .map_or(0, |files| files.count());
+            assert_eq!(written, 0, "no world file is written");
         }
-        app.update();
-        app.world_mut()
-            .resource_mut::<NextState<AppState>>()
-            .set(AppState::InGame);
-        app.update();
-        tap(&mut app, KeyCode::Escape);
-        activate(&mut app, PauseAction::SaveAndQuit);
-        assert_eq!(state(&app), AppState::MainMenu);
-        let written = worlds
-            .and_then(|worlds| std::fs::read_dir(worlds).ok())
-            .map_or(0, |files| files.count());
-        assert_eq!(written, 0, "no world file is written");
     }
 
-    #[test]
-    fn a_successful_save_and_quit_leaves_the_world_for_the_main_menu() {
-        let mut app = app_with_the_menu_open();
-        activate(&mut app, PauseAction::SaveAndQuit);
-        assert_eq!(state(&app), AppState::MainMenu);
-        assert!(!menu_open(&mut app), "the in-game menu is gone");
+    save_test! {
+        fn a_successful_save_and_quit_leaves_the_world_for_the_main_menu() {
+            let mut app = app_with_the_menu_open();
+            save_and_quit(&mut app).await;
+            assert_eq!(state(&app), AppState::MainMenu);
+            assert!(!menu_open(&mut app), "the in-game menu is gone");
+        }
     }
 
     #[test]
@@ -833,32 +875,34 @@ mod tests {
         assert!(ticks_during(&mut app, 10) > 0, "the world goes on");
     }
 
-    #[test]
-    fn game_time_runs_again_after_save_and_quit() {
-        // The main menu's example world moves with game time
-        // (`specification/MENUS.md`, The main menu).
-        let mut app = app_with_the_menu_open();
-        activate(&mut app, PauseAction::SaveAndQuit);
-        assert_eq!(state(&app), AppState::MainMenu);
-        assert!(
-            !app.world().resource::<Time<Virtual>>().is_paused(),
-            "game time is not left paused"
-        );
-        assert!(ticks_during(&mut app, 10) > 0);
+    save_test! {
+        fn game_time_runs_again_after_save_and_quit() {
+            // The main menu's example world moves with game time
+            // (`specification/MENUS.md`, The main menu).
+            let mut app = app_with_the_menu_open();
+            save_and_quit(&mut app).await;
+            assert_eq!(state(&app), AppState::MainMenu);
+            assert!(
+                !app.world().resource::<Time<Virtual>>().is_paused(),
+                "game time is not left paused"
+            );
+            assert!(ticks_during(&mut app, 10) > 0);
+        }
     }
 
-    #[test]
-    fn the_keyboard_alone_can_save_and_quit() {
-        let mut app = app_with_the_menu_open();
-        tap(&mut app, KeyCode::ArrowDown);
-        tap(&mut app, KeyCode::ArrowDown);
-        assert_eq!(
-            app.world().resource::<PauseSelection>().0,
-            PauseAction::SaveAndQuit
-        );
-        tap(&mut app, KeyCode::Enter);
-        finish_saving(&mut app);
-        assert_eq!(state(&app), AppState::MainMenu);
+    save_test! {
+        fn the_keyboard_alone_can_save_and_quit() {
+            let mut app = app_with_the_menu_open();
+            tap(&mut app, KeyCode::ArrowDown);
+            tap(&mut app, KeyCode::ArrowDown);
+            assert_eq!(
+                app.world().resource::<PauseSelection>().0,
+                PauseAction::SaveAndQuit
+            );
+            tap(&mut app, KeyCode::Enter);
+            finish_saving(&mut app).await;
+            assert_eq!(state(&app), AppState::MainMenu);
+        }
     }
 
     #[test]
@@ -965,13 +1009,14 @@ mod tests {
         );
     }
 
-    #[test]
-    fn save_and_quit_with_an_unwritable_folder_does_not_exit() {
-        let mut app = app_with_the_menu_open_and(unusable());
-        activate(&mut app, PauseAction::SaveAndQuit);
-        assert_eq!(state(&app), AppState::InGame, "the world stays open");
-        assert!(menu_open(&mut app), "the menu stays open");
-        assert_eq!(error_texts(&mut app).len(), 1, "the error text, once");
+    save_test! {
+        fn save_and_quit_with_an_unwritable_folder_does_not_exit() {
+            let mut app = app_with_the_menu_open_and(unusable());
+            save_and_quit(&mut app).await;
+            assert_eq!(state(&app), AppState::InGame, "the world stays open");
+            assert!(menu_open(&mut app), "the menu stays open");
+            assert_eq!(error_texts(&mut app).len(), 1, "the error text, once");
+        }
     }
 
     fn pause_screen(app: &App) -> Option<PauseScreen> {
@@ -1064,84 +1109,87 @@ mod tests {
         names
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
-    #[test]
-    fn save_and_quit_writes_the_world_file_and_leaves_no_partial_file() {
-        let mut app = app_with_the_menu_open();
-        let (id, folder) = id_and_folder(&app);
-        assert!(id.is_some(), "the made world has an id");
-        let name = app.world().resource::<OpenWorld>().name.clone();
-        let file = id.and_then(|id| folder.world_file(&id));
-        activate(&mut app, PauseAction::SaveAndQuit);
-        let opened = file
-            .as_ref()
-            .and_then(|file| std::fs::read(file).ok())
-            .and_then(|bytes| crate::save::open_world(std::io::Cursor::new(bytes)).ok());
-        assert_eq!(
-            opened.map(|opened| opened.metadata().settings.name.clone()),
-            Some(name),
-            "the world's file, named after its id, opens as this world"
-        );
-        let file_name = file
-            .as_ref()
-            .and_then(|file| file.file_name())
-            .map(|name| name.to_string_lossy().into_owned());
-        assert_eq!(
-            folder.worlds_folder().map(|worlds| file_names(&worlds)),
-            file_name.map(|name| vec![name]),
-            "only the world's file, no partial file"
-        );
+    save_test! {
+        #[cfg(not(target_arch = "wasm32"))]
+        fn save_and_quit_writes_the_world_file_and_leaves_no_partial_file() {
+            let mut app = app_with_the_menu_open();
+            let (id, folder) = id_and_folder(&app);
+            assert!(id.is_some(), "the made world has an id");
+            let name = app.world().resource::<OpenWorld>().name.clone();
+            let file = id.and_then(|id| folder.world_file(&id));
+            save_and_quit(&mut app).await;
+            let opened = file
+                .as_ref()
+                .and_then(|file| std::fs::read(file).ok())
+                .and_then(|bytes| crate::save::open_world(std::io::Cursor::new(bytes)).ok());
+            assert_eq!(
+                opened.map(|opened| opened.metadata().settings.name.clone()),
+                Some(name),
+                "the world's file, named after its id, opens as this world"
+            );
+            let file_name = file
+                .as_ref()
+                .and_then(|file| file.file_name())
+                .map(|name| name.to_string_lossy().into_owned());
+            assert_eq!(
+                folder.worlds_folder().map(|worlds| file_names(&worlds)),
+                file_name.map(|name| vec![name]),
+                "only the world's file, no partial file"
+            );
+        }
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
-    #[test]
-    fn a_failed_write_shows_the_red_error_text_and_the_world_stays_open() {
-        let mut app = app_with_the_menu_open();
-        let (id, folder) = id_and_folder(&app);
-        let worlds = folder.worlds_folder().unwrap_or_default();
-        // A file where the folder of worlds should be: nothing can be
-        // written into it, whoever runs the test.
-        let _ = std::fs::remove_dir_all(&worlds);
-        assert!(std::fs::write(&worlds, b"").is_ok());
-        activate(&mut app, PauseAction::SaveAndQuit);
-        assert_eq!(state(&app), AppState::InGame, "the world stays open");
-        assert!(menu_open(&mut app), "the menu stays open");
-        let found = error_texts(&mut app);
-        assert_eq!(found.len(), 1, "one error text");
-        assert_eq!(found[0].0, CANNOT_SAVE_TEXT);
+    save_test! {
+        #[cfg(not(target_arch = "wasm32"))]
+        fn a_failed_write_shows_the_red_error_text_and_the_world_stays_open() {
+            let mut app = app_with_the_menu_open();
+            let (id, folder) = id_and_folder(&app);
+            let worlds = folder.worlds_folder().unwrap_or_default();
+            // A file where the folder of worlds should be: nothing can be
+            // written into it, whoever runs the test.
+            let _ = std::fs::remove_dir_all(&worlds);
+            assert!(std::fs::write(&worlds, b"").is_ok());
+            save_and_quit(&mut app).await;
+            assert_eq!(state(&app), AppState::InGame, "the world stays open");
+            assert!(menu_open(&mut app), "the menu stays open");
+            let found = error_texts(&mut app);
+            assert_eq!(found.len(), 1, "one error text");
+            assert_eq!(found[0].0, CANNOT_SAVE_TEXT);
 
-        // The player tries again once the folder can be written: the same
-        // world is saved under the same id.
-        assert!(std::fs::remove_file(&worlds).is_ok());
-        activate(&mut app, PauseAction::SaveAndQuit);
-        assert_eq!(state(&app), AppState::MainMenu);
-        let file = id.and_then(|id| folder.world_file(&id));
-        assert!(
-            file.is_some_and(|file| file.is_file()),
-            "saved under its id"
-        );
+            // The player tries again once the folder can be written: the same
+            // world is saved under the same id.
+            assert!(std::fs::remove_file(&worlds).is_ok());
+            save_and_quit(&mut app).await;
+            assert_eq!(state(&app), AppState::MainMenu);
+            let file = id.and_then(|id| folder.world_file(&id));
+            assert!(
+                file.is_some_and(|file| file.is_file()),
+                "saved under its id"
+            );
+        }
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
-    #[test]
-    fn a_failed_save_leaves_the_last_good_save_untouched() {
-        let mut app = app_with_the_menu_open();
-        let (id, folder) = id_and_folder(&app);
-        let file = id.and_then(|id| folder.world_file(&id)).unwrap_or_default();
-        assert!(std::fs::write(&file, b"last good save").is_ok());
-        // A folder with a file in it where the save puts its new contents
-        // first: the new contents cannot be written.
-        let mut partial = file.clone().into_os_string();
-        partial.push(".partial");
-        let partial = std::path::PathBuf::from(partial);
-        assert!(std::fs::create_dir_all(partial.join("in-the-way")).is_ok());
-        activate(&mut app, PauseAction::SaveAndQuit);
-        assert_eq!(state(&app), AppState::InGame, "the world stays open");
-        assert_eq!(
-            std::fs::read(&file).ok(),
-            Some(b"last good save".to_vec()),
-            "the last good save is as it was"
-        );
+    save_test! {
+        #[cfg(not(target_arch = "wasm32"))]
+        fn a_failed_save_leaves_the_last_good_save_untouched() {
+            let mut app = app_with_the_menu_open();
+            let (id, folder) = id_and_folder(&app);
+            let file = id.and_then(|id| folder.world_file(&id)).unwrap_or_default();
+            assert!(std::fs::write(&file, b"last good save").is_ok());
+            // A folder with a file in it where the save puts its new contents
+            // first: the new contents cannot be written.
+            let mut partial = file.clone().into_os_string();
+            partial.push(".partial");
+            let partial = std::path::PathBuf::from(partial);
+            assert!(std::fs::create_dir_all(partial.join("in-the-way")).is_ok());
+            save_and_quit(&mut app).await;
+            assert_eq!(state(&app), AppState::InGame, "the world stays open");
+            assert_eq!(
+                std::fs::read(&file).ok(),
+                Some(b"last good save".to_vec()),
+                "the last good save is as it was"
+            );
+        }
     }
 
     /// A save that is not done until `release` is set: it stands for a
@@ -1159,56 +1207,58 @@ mod tests {
     // Issue #501: while the world is written the game keeps running its
     // frames, the menu shows that it is saving and stays open, and the
     // world is left only once the save is done.
-    #[test]
-    fn the_game_keeps_running_while_the_world_is_written() {
-        use std::sync::Arc;
-        use std::sync::atomic::{AtomicBool, Ordering};
+    save_test! {
+        fn the_game_keeps_running_while_the_world_is_written() {
+            use std::sync::Arc;
+            use std::sync::atomic::{AtomicBool, Ordering};
 
-        let mut app = app_with_the_menu_open();
-        let release = Arc::new(AtomicBool::new(false));
-        app.insert_resource(held_save(&release));
-        for _ in 0..5 {
-            app.update();
+            let mut app = app_with_the_menu_open();
+            let release = Arc::new(AtomicBool::new(false));
+            app.insert_resource(held_save(&release));
+            for _ in 0..5 {
+                app.update();
+            }
+            assert!(
+                texts(&mut app).contains(&SAVING_TEXT.to_owned()),
+                "the menu says it is saving"
+            );
+            assert_eq!(
+                state(&app),
+                AppState::InGame,
+                "the world stays open while it is written"
+            );
+            assert!(
+                menu_open(&mut app),
+                "the menu stays open while the world is written"
+            );
+
+            release.store(true, Ordering::SeqCst);
+            finish_saving(&mut app).await;
+            assert_eq!(
+                state(&app),
+                AppState::MainMenu,
+                "the world is left once it is saved"
+            );
         }
-        assert!(
-            texts(&mut app).contains(&SAVING_TEXT.to_owned()),
-            "the menu says it is saving"
-        );
-        assert_eq!(
-            state(&app),
-            AppState::InGame,
-            "the world stays open while it is written"
-        );
-        assert!(
-            menu_open(&mut app),
-            "the menu stays open while the world is written"
-        );
-
-        release.store(true, Ordering::SeqCst);
-        finish_saving(&mut app);
-        assert_eq!(
-            state(&app),
-            AppState::MainMenu,
-            "the world is left once it is saved"
-        );
     }
 
     // Issue #501: while the world is written the menu takes no other
     // choice: neither Resume nor the back key returns to play.
-    #[test]
-    fn the_menu_takes_no_other_choice_while_the_world_is_written() {
-        use std::sync::Arc;
-        use std::sync::atomic::{AtomicBool, Ordering};
+    save_test! {
+        fn the_menu_takes_no_other_choice_while_the_world_is_written() {
+            use std::sync::Arc;
+            use std::sync::atomic::{AtomicBool, Ordering};
 
-        let mut app = app_with_the_menu_open();
-        let release = Arc::new(AtomicBool::new(false));
-        app.insert_resource(held_save(&release));
-        app.update();
-        press(&mut app, PauseAction::Resume);
-        tap(&mut app, BACK_KEY);
-        assert!(menu_open(&mut app), "the menu stays open");
-        release.store(true, Ordering::SeqCst);
-        finish_saving(&mut app);
+            let mut app = app_with_the_menu_open();
+            let release = Arc::new(AtomicBool::new(false));
+            app.insert_resource(held_save(&release));
+            app.update();
+            press(&mut app, PauseAction::Resume);
+            tap(&mut app, BACK_KEY);
+            assert!(menu_open(&mut app), "the menu stays open");
+            release.store(true, Ordering::SeqCst);
+            finish_saving(&mut app).await;
+        }
     }
 
     // Issue #501: Save and Quit opens the main menu only once the world's

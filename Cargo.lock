@@ -5567,6 +5567,7 @@ dependencies = [
  "serde",
  "serde_json",
  "swash",
+ "wasm-bindgen-futures",
  "wasm-bindgen-test",
  "web-sys",
  "zstd",
