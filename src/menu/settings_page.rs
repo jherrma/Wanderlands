@@ -1,18 +1,25 @@
 //! The settings page (`specification/MENUS.md`, Settings), a submenu that
 //! **Settings** opens from the main menu's column and from the in-game
-//! menu. It offers vertical sync, on or off (issue #497), a slider for the
-//! view distance, in chunks, which sets the simulation distance too (issue
-//! #644), corner shading,
-//! on or off (issue #566), in the desktop versions only, shadows, on or
-//! off (issue #569), and a slider for the volume of all sounds, in percent
-//! (`specification/MENUS.md`, Settings; `game-mechanics/SOUND.md`, Volume
-//! setting). The other settings come with issue #33.
+//! menu. Its settings are split into sections by topic (issue #646), in this
+//! order:
+//!
+//! - Input: a slider for the mouse sensitivity, in percent.
+//! - Sound: a slider for the volume of all sounds, in percent
+//!   (`game-mechanics/SOUND.md`, Volume setting).
+//! - Graphics: vertical sync, on or off (issue #497), a slider for the view
+//!   distance, in chunks, which sets the simulation distance too (issue
+//!   #644), corner shading, on or off (issue #566), and, in the desktop
+//!   versions only, shadows, on or off (issue #569).
+//!
+//! The other settings come with issue #33.
 //!
 //! A change applies at once, without a restart, and is written to the
 //! settings file straight away, so the next start reads it again.
 //!
-//! The layout is the one of `assets-src/ui/interface.figcraft`: a column of
-//! rows under the page's name, each row a setting, and **Back** below.
+//! The layout follows `assets-src/ui/interface.figcraft`: under the page's
+//! name a row with the names of the sections, then the rows of the open
+//! section, one row a setting, and **Back** below. The page opens on the
+//! first section; choosing a section's name shows its rows instead.
 
 use bevy::{
     picking::hover::Hovered,
@@ -29,14 +36,14 @@ use super::main_menu::{MenuScreen, button_colour, menu_button};
 use super::pause_menu::PauseScreen;
 use super::submenu::{BACK_KEY, BACK_LABEL, submenu_footer, submenu_header, submenu_screen};
 use crate::settings::{
-    DISTANCE_CHOICES, MAX_VOLUME, Settings, VOLUME_STEP, nearest_volume, shadows_offered,
-    store_settings,
+    DISTANCE_CHOICES, MAX_SENSITIVITY, MAX_VOLUME, MIN_SENSITIVITY, SENSITIVITY_STEP, Settings,
+    VOLUME_STEP, nearest_sensitivity, nearest_volume, shadows_offered, store_settings,
 };
 use crate::storage::DataFolder;
 use crate::text::font::interface_text;
 use crate::theme::{
-    ACCENT_EDGE, BACKGROUND, CONTENT_WIDTH, EDGE, EDGE_WIDTH, ROW_HEIGHT, SPACE_INSIDE,
-    SPACE_SMALL, SURFACE, TEXT, corners, framed,
+    ACCENT_EDGE, BACKGROUND, BUTTON_HEIGHT, CONTENT_WIDTH, EDGE, EDGE_WIDTH, ROW_HEIGHT,
+    SPACE_BUTTONS, SPACE_INSIDE, SPACE_SMALL, SURFACE, TEXT, TEXT_MUTED, corners, framed,
 };
 
 /// The name of the settings page, and the label of the buttons that open
@@ -44,10 +51,60 @@ use crate::theme::{
 pub const SETTINGS_LABEL: &str = "Settings";
 /// The line under the page's name.
 pub const SETTINGS_HINT: &str = "Changes apply at once and are saved.";
-/// The labels of the two sliders. The names are recorded in
+/// The labels of the sliders. The names are recorded in
 /// `FEATURE-NAMES.md`.
 pub const VIEW_DISTANCE_LABEL: &str = "View distance";
 pub const VOLUME_LABEL: &str = "Volume";
+pub const MOUSE_SENSITIVITY_LABEL: &str = "Mouse sensitivity";
+/// The names of the sections (plain words).
+pub const INPUT_LABEL: &str = "Input";
+pub const SOUND_LABEL: &str = "Sound";
+pub const GRAPHICS_LABEL: &str = "Graphics";
+
+/// A section of the page: the settings of one topic (issue #646).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum SettingsSection {
+    Input,
+    Sound,
+    Graphics,
+}
+
+impl SettingsSection {
+    /// Every section, in the order of the page.
+    pub const ALL: [SettingsSection; 3] = [
+        SettingsSection::Input,
+        SettingsSection::Sound,
+        SettingsSection::Graphics,
+    ];
+
+    fn label(self) -> &'static str {
+        match self {
+            SettingsSection::Input => INPUT_LABEL,
+            SettingsSection::Sound => SOUND_LABEL,
+            SettingsSection::Graphics => GRAPHICS_LABEL,
+        }
+    }
+
+    /// The rows of the section, in the order of the page. The shadows row
+    /// is left out where the game does not offer shadows.
+    fn rows(self) -> Vec<SettingsAction> {
+        match self {
+            SettingsSection::Input => vec![SettingsAction::MouseSensitivity],
+            SettingsSection::Sound => vec![SettingsAction::Volume],
+            SettingsSection::Graphics => {
+                let mut rows = vec![
+                    SettingsAction::Vsync,
+                    SettingsAction::ViewDistance,
+                    SettingsAction::CornerShading,
+                ];
+                if shadows_offered() {
+                    rows.push(SettingsAction::Shadows);
+                }
+                rows
+            }
+        }
+    }
+}
 
 /// A setting that is on or off, shown as a row with a switch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -119,6 +176,11 @@ pub fn volume_text(percent: u32) -> String {
     format!("{percent}%")
 }
 
+/// The text beside the mouse sensitivity slider, in percent.
+pub fn sensitivity_text(percent: u32) -> String {
+    format!("{percent}%")
+}
+
 /// What a slider of the page sets. Each kind has its own number of stops, one
 /// for each value the setting offers, from the lowest at stop 0.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -126,6 +188,7 @@ pub enum SliderKind {
     /// The view distance, which sets the simulation distance too.
     ViewDistance,
     Volume,
+    MouseSensitivity,
 }
 
 /// The last stop of the view distance slider: one stop for each of
@@ -135,6 +198,11 @@ const DISTANCE_LAST_STOP: usize = DISTANCE_CHOICES.len() - 1;
 /// The last stop of the volume slider: one stop for each step from 0% to
 /// [`MAX_VOLUME`].
 const VOLUME_LAST_STOP: usize = (MAX_VOLUME / VOLUME_STEP) as usize;
+
+/// The last stop of the mouse sensitivity slider: one stop for each step
+/// from [`MIN_SENSITIVITY`] to [`MAX_SENSITIVITY`].
+const SENSITIVITY_LAST_STOP: usize =
+    ((MAX_SENSITIVITY - MIN_SENSITIVITY) / SENSITIVITY_STEP) as usize;
 
 /// The stop of the view distance slider that stands for `chunks`: its place in
 /// [`DISTANCE_CHOICES`].
@@ -146,14 +214,19 @@ fn distance_stop(chunks: u32) -> usize {
 }
 
 impl SliderKind {
-    /// Every kind, in the order of the page.
-    const ALL: [SliderKind; 2] = [SliderKind::ViewDistance, SliderKind::Volume];
+    /// Every kind, in the order of their declaration.
+    const ALL: [SliderKind; 3] = [
+        SliderKind::ViewDistance,
+        SliderKind::Volume,
+        SliderKind::MouseSensitivity,
+    ];
 
     /// The last stop of the slider.
     fn last_stop(self) -> usize {
         match self {
             SliderKind::ViewDistance => DISTANCE_LAST_STOP,
             SliderKind::Volume => VOLUME_LAST_STOP,
+            SliderKind::MouseSensitivity => SENSITIVITY_LAST_STOP,
         }
     }
 
@@ -162,6 +235,10 @@ impl SliderKind {
         match self {
             SliderKind::ViewDistance => distance_stop(settings.view_distance),
             SliderKind::Volume => (nearest_volume(settings.volume) / VOLUME_STEP) as usize,
+            SliderKind::MouseSensitivity => {
+                ((nearest_sensitivity(settings.mouse_sensitivity) - MIN_SENSITIVITY)
+                    / SENSITIVITY_STEP) as usize
+            }
         }
     }
 
@@ -176,6 +253,9 @@ impl SliderKind {
                 }
             }
             SliderKind::Volume => settings.set_volume(stop as u32 * VOLUME_STEP),
+            SliderKind::MouseSensitivity => {
+                settings.set_mouse_sensitivity(MIN_SENSITIVITY + stop as u32 * SENSITIVITY_STEP)
+            }
         }
     }
 
@@ -184,6 +264,7 @@ impl SliderKind {
         match self {
             SliderKind::ViewDistance => distance_text(settings.view_distance),
             SliderKind::Volume => volume_text(settings.volume),
+            SliderKind::MouseSensitivity => sensitivity_text(settings.mouse_sensitivity),
         }
     }
 
@@ -191,6 +272,7 @@ impl SliderKind {
         match self {
             SliderKind::ViewDistance => VIEW_DISTANCE_LABEL,
             SliderKind::Volume => VOLUME_LABEL,
+            SliderKind::MouseSensitivity => MOUSE_SENSITIVITY_LABEL,
         }
     }
 
@@ -198,6 +280,7 @@ impl SliderKind {
         match self {
             SliderKind::ViewDistance => SettingsAction::ViewDistance,
             SliderKind::Volume => SettingsAction::Volume,
+            SliderKind::MouseSensitivity => SettingsAction::MouseSensitivity,
         }
     }
 }
@@ -206,6 +289,10 @@ impl SliderKind {
 /// activates it.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SettingsAction {
+    /// The name of a section at the top of the page: opens the section.
+    Section(SettingsSection),
+    /// The row of the mouse sensitivity slider.
+    MouseSensitivity,
     /// Turns vertical sync on or off.
     Vsync,
     /// The row of the view distance slider. The left and right keys move
@@ -226,7 +313,9 @@ impl SettingsAction {
         match self {
             SettingsAction::ViewDistance => Some(SliderKind::ViewDistance),
             SettingsAction::Volume => Some(SliderKind::Volume),
-            SettingsAction::Vsync
+            SettingsAction::MouseSensitivity => Some(SliderKind::MouseSensitivity),
+            SettingsAction::Section(_)
+            | SettingsAction::Vsync
             | SettingsAction::CornerShading
             | SettingsAction::Shadows
             | SettingsAction::Back => None,
@@ -244,25 +333,27 @@ impl SettingsAction {
     }
 }
 
-/// The rows and buttons, in the order the selection moves through them.
-/// The shadows row is left out where the game does not offer shadows.
-#[cfg(not(target_arch = "wasm32"))]
-const SETTINGS_BUTTONS: [SettingsAction; 6] = [
-    SettingsAction::Vsync,
-    SettingsAction::ViewDistance,
-    SettingsAction::CornerShading,
-    SettingsAction::Shadows,
-    SettingsAction::Volume,
-    SettingsAction::Back,
-];
-#[cfg(target_arch = "wasm32")]
-const SETTINGS_BUTTONS: [SettingsAction; 5] = [
-    SettingsAction::Vsync,
-    SettingsAction::ViewDistance,
-    SettingsAction::CornerShading,
-    SettingsAction::Volume,
-    SettingsAction::Back,
-];
+/// The rows and buttons the selection moves through while `section` is
+/// open, in order: the names of the sections, the rows of the open section,
+/// and **Back**.
+fn selection_order(section: SettingsSection) -> Vec<SettingsAction> {
+    SettingsSection::ALL
+        .map(SettingsAction::Section)
+        .into_iter()
+        .chain(section.rows())
+        .chain([SettingsAction::Back])
+        .collect()
+}
+
+/// The section whose rows the page shows.
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OpenSection(pub SettingsSection);
+
+impl Default for OpenSection {
+    fn default() -> Self {
+        Self(SettingsSection::ALL[0])
+    }
+}
 
 /// The selected button of the settings page: the one a confirm key presses.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
@@ -270,26 +361,39 @@ pub struct SettingsSelection(pub SettingsAction);
 
 impl Default for SettingsSelection {
     fn default() -> Self {
-        Self(SettingsAction::Vsync)
+        Self(SettingsAction::Section(OpenSection::default().0))
     }
 }
 
 impl SettingsSelection {
-    /// The selection moved `step` buttons on, wrapping round.
-    fn moved(self, step: isize) -> Self {
-        let count = SETTINGS_BUTTONS.len() as isize;
-        let here = SETTINGS_BUTTONS
+    /// The selection moved `step` buttons on while `section` is open,
+    /// wrapping round.
+    fn moved(self, step: isize, section: SettingsSection) -> Self {
+        let order = selection_order(section);
+        let count = order.len() as isize;
+        let here = order
             .iter()
             .position(|action| *action == self.0)
             .unwrap_or(0) as isize;
         let next = (here + step).rem_euclid(count.max(1)) as usize;
-        Self(SETTINGS_BUTTONS.get(next).copied().unwrap_or(self.0))
+        Self(order.get(next).copied().unwrap_or(self.0))
     }
 }
 
 /// The root of the settings page.
 #[derive(Component)]
 pub struct SettingsPage;
+
+/// The place of a section's rows; shown only while the section is open.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SectionRows(pub SettingsSection);
+
+/// The name of a section at the top of the page, and the mark under the
+/// name of the open section.
+#[derive(Component)]
+struct SectionName(SettingsSection);
+#[derive(Component)]
+struct SectionMark(SettingsSection);
 
 /// The text of a switch row, which shows the setting's value.
 #[derive(Component)]
@@ -322,6 +426,13 @@ const THUMB_SIZE: f32 = 24.0;
 const TRACK_HEIGHT: f32 = 8.0;
 /// The height of a slider row: its label, its slider and the space around.
 const SLIDER_ROW_HEIGHT: f32 = 80.0;
+/// The height of the name of a section at the top of the page.
+const TAB_HEIGHT: f32 = BUTTON_HEIGHT;
+/// The height of the mark under the name of the open section.
+const MARK_HEIGHT: f32 = 4.0;
+/// The room the rows of a section take: that of the graphics section, the
+/// largest, so that **Back** stays in place when another section opens.
+const SECTION_HEIGHT: f32 = SLIDER_ROW_HEIGHT + 3.0 * ROW_HEIGHT + 3.0 * SPACE_BUTTONS;
 
 pub struct SettingsPagePlugin;
 
@@ -329,6 +440,7 @@ impl Plugin for SettingsPagePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Settings>()
             .init_resource::<SettingsSelection>()
+            .init_resource::<OpenSection>()
             .add_systems(
                 OnEnter(MenuScreen::Settings),
                 spawn_page(MenuScreen::Settings),
@@ -343,6 +455,7 @@ impl Plugin for SettingsPagePlugin {
                     select_hovered,
                     navigate_with_keys,
                     show_button_state,
+                    show_sections,
                     show_switches,
                     show_sliders,
                 )
@@ -363,33 +476,138 @@ fn page_open(menu: Option<Res<State<MenuScreen>>>, pause: Option<Res<State<Pause
 /// Spawns the page, removed again when `screen` is left.
 fn spawn_page<S: States + Copy>(
     screen: S,
-) -> impl Fn(Commands, ResMut<SettingsSelection>, Res<Settings>) {
-    move |mut commands, mut selection, settings| {
+) -> impl Fn(Commands, ResMut<SettingsSelection>, ResMut<OpenSection>, Res<Settings>) {
+    move |mut commands, mut selection, mut open, settings| {
         *selection = SettingsSelection::default();
+        *open = OpenSection::default();
         let mut page = commands.spawn((
             SettingsPage,
             DespawnOnExit(screen),
             submenu_screen(),
             children![
                 submenu_header(SETTINGS_LABEL, SETTINGS_HINT),
-                switch_row(Switch::Vsync, &settings),
-                slider_row(SliderKind::ViewDistance, &settings),
-                switch_row(Switch::CornerShading, &settings),
+                section_names(open.0),
             ],
         ));
         // Above the menu it was opened from, which is a submenu too.
         page.insert(GlobalZIndex(20));
-        page.with_children(|rows| {
-            // The web version offers no shadows, so it shows no row for them.
-            if shadows_offered() {
-                rows.spawn(switch_row(Switch::Shadows, &settings));
+        page.with_children(|page| {
+            for section in SettingsSection::ALL {
+                page.spawn(section_rows(section, open.0))
+                    .with_children(|rows| {
+                        for row in section.rows() {
+                            if let Some(kind) = row.slider() {
+                                rows.spawn(slider_row(kind, &settings));
+                            } else if let Some(switch) = row.switch() {
+                                rows.spawn(switch_row(switch, &settings));
+                            }
+                        }
+                    });
             }
-            rows.spawn(slider_row(SliderKind::Volume, &settings));
-            rows.spawn(submenu_footer(menu_button(
+            page.spawn(submenu_footer(menu_button(
                 SettingsAction::Back,
                 BACK_LABEL,
             )));
         });
+    }
+}
+
+/// How the place of a section's rows is shown: in the column while the
+/// section is open, not at all otherwise.
+fn section_display(section: SettingsSection, open: SettingsSection) -> Display {
+    if section == open {
+        Display::Flex
+    } else {
+        Display::None
+    }
+}
+
+/// The place of the rows of `section`, a column as wide as the content.
+fn section_rows(section: SettingsSection, open: SettingsSection) -> impl Bundle {
+    (
+        SectionRows(section),
+        Node {
+            display: section_display(section, open),
+            width: px(CONTENT_WIDTH),
+            // As high as the largest section, but giving way, as the rows do,
+            // where the interface is drawn larger than the window holds.
+            height: px(SECTION_HEIGHT),
+            min_height: px(0),
+            flex_direction: FlexDirection::Column,
+            row_gap: px(SPACE_BUTTONS),
+            ..default()
+        },
+    )
+}
+
+/// The row of the names of the sections, each a button that opens its
+/// section; a mark under the name of the open one.
+fn section_names(open: SettingsSection) -> impl Bundle {
+    let width = (CONTENT_WIDTH - 2.0 * SPACE_BUTTONS) / SettingsSection::ALL.len() as f32;
+    let name = move |section: SettingsSection| {
+        let opened = section == open;
+        (
+            SettingsAction::Section(section),
+            MenuButton,
+            Button,
+            Hovered::default(),
+            Node {
+                width: px(width),
+                height: px(TAB_HEIGHT),
+                flex_shrink: 0.0,
+                border: UiRect::all(px(EDGE_WIDTH)),
+                border_radius: corners(),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            framed(),
+            BackgroundColor(SURFACE),
+            children![
+                (
+                    SectionName(section),
+                    Text::new(section.label()),
+                    interface_text(2.0),
+                    TextColor(section_name_colour(opened)),
+                ),
+                (
+                    SectionMark(section),
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: px(SPACE_INSIDE),
+                        right: px(SPACE_INSIDE),
+                        bottom: px(SPACE_SMALL / 2.0),
+                        height: px(MARK_HEIGHT),
+                        border_radius: corners(),
+                        ..default()
+                    },
+                    BackgroundColor(ACCENT_EDGE),
+                    section_mark_visibility(opened),
+                ),
+            ],
+        )
+    };
+    let [input, sound, graphics] = SettingsSection::ALL.map(name);
+    (
+        Node {
+            width: px(CONTENT_WIDTH),
+            column_gap: px(SPACE_BUTTONS),
+            ..default()
+        },
+        children![input, sound, graphics],
+    )
+}
+
+/// The name of the open section is in the text colour, the others muted.
+fn section_name_colour(open: bool) -> Color {
+    if open { TEXT } else { TEXT_MUTED }
+}
+
+fn section_mark_visibility(open: bool) -> Visibility {
+    if open {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
     }
 }
 
@@ -660,6 +878,7 @@ fn navigate_with_keys(
     mut selection: ResMut<SettingsSelection>,
     mut settings: ResMut<Settings>,
     data_folder: Option<Res<DataFolder>>,
+    open: Res<OpenSection>,
     buttons: Query<(Entity, &SettingsAction)>,
     menu_state: Option<Res<State<MenuScreen>>>,
     menu: Option<ResMut<NextState<MenuScreen>>>,
@@ -688,10 +907,10 @@ fn navigate_with_keys(
     }
     if keys.just_pressed(KeyCode::ArrowDown) || right || (keys.just_pressed(KeyCode::Tab) && !shift)
     {
-        *selection = selection.moved(1);
+        *selection = selection.moved(1, open.0);
     }
     if keys.just_pressed(KeyCode::ArrowUp) || left || (keys.just_pressed(KeyCode::Tab) && shift) {
-        *selection = selection.moved(-1);
+        *selection = selection.moved(-1, open.0);
     }
     if keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space]) {
         let selected = buttons
@@ -720,6 +939,30 @@ fn show_button_state(
         let pressed = pressed && action.slider().is_none();
         let wanted = button_colour(selection.0 == *action, hovered.get(), pressed);
         colour.set_if_neq(BackgroundColor(wanted));
+    }
+}
+
+/// Only the rows of the open section are shown, and its name is marked.
+fn show_sections(
+    open: Res<OpenSection>,
+    mut rows: Query<(&SectionRows, &mut Node)>,
+    mut names: Query<(&SectionName, &mut TextColor)>,
+    mut marks: Query<(&SectionMark, &mut Visibility)>,
+) {
+    if !open.is_changed() {
+        return;
+    }
+    for (section, mut node) in &mut rows {
+        let wanted = section_display(section.0, open.0);
+        if node.display != wanted {
+            node.display = wanted;
+        }
+    }
+    for (name, mut colour) in &mut names {
+        colour.set_if_neq(TextColor(section_name_colour(name.0 == open.0)));
+    }
+    for (mark, mut visibility) in &mut marks {
+        visibility.set_if_neq(section_mark_visibility(mark.0 == open.0));
     }
 }
 
@@ -835,6 +1078,7 @@ fn on_settings_action(
     activate: On<Activate>,
     actions: Query<&SettingsAction>,
     mut selection: ResMut<SettingsSelection>,
+    mut open: ResMut<OpenSection>,
     mut settings: ResMut<Settings>,
     data_folder: Option<Res<DataFolder>>,
     menu_state: Option<Res<State<MenuScreen>>>,
@@ -853,10 +1097,15 @@ fn on_settings_action(
         return;
     }
     match action {
+        SettingsAction::Section(section) => {
+            open.set_if_neq(OpenSection(*section));
+        }
         SettingsAction::Vsync | SettingsAction::CornerShading | SettingsAction::Shadows => {}
         // A slider row only takes the selection; its slider and the left
         // and right keys set the value.
-        SettingsAction::ViewDistance | SettingsAction::Volume => {}
+        SettingsAction::ViewDistance
+        | SettingsAction::Volume
+        | SettingsAction::MouseSensitivity => {}
         SettingsAction::Back => {
             go_back(menu, pause, opened_from_main_menu(menu_state.as_deref()));
         }
@@ -1020,8 +1269,16 @@ mod tests {
         // display scaling the game supports, the title and the Back button
         // lie inside it, so the page can be left by the mouse. Where the
         // window holds 720 interface pixels or more, no row is squeezed.
-        for scale in [1.0, 1.25, 1.5, 1.75, 2.0, 2.5] {
+        for (scale, section) in [1.0, 1.25, 1.5, 1.75, 2.0, 2.5]
+            .into_iter()
+            .flat_map(|scale| SettingsSection::ALL.map(|section| (scale, section)))
+        {
             let mut app = laid_out_page(scale);
+            activate(&mut app, SettingsAction::Section(section));
+            for _ in 0..2 {
+                app.update();
+            }
+            let shown = selection_order(section);
             let window_height = (720.0 * scale).round();
             let mut nodes = app
                 .world_mut()
@@ -1051,13 +1308,16 @@ mod tests {
                 }
                 let height = match action {
                     SettingsAction::Back => continue,
-                    SettingsAction::ViewDistance | SettingsAction::Volume => SLIDER_ROW_HEIGHT,
+                    // The rows of the other sections are hidden.
+                    _ if !shown.contains(action) => continue,
+                    SettingsAction::Section(_) => TAB_HEIGHT,
+                    _ if action.slider().is_some() => SLIDER_ROW_HEIGHT,
                     _ => ROW_HEIGHT,
                 };
                 let drawn = node.size.y * node.inverse_scale_factor;
                 assert!(
                     (drawn - height).abs() < 0.5,
-                    "at {scale}x the {action:?} row is {drawn} pixels high, not {height}: the page is squeezed",
+                    "at {scale}x in the {section:?} section the {action:?} row is {drawn} pixels high, not {height}: the page is squeezed",
                 );
             }
             for (name, shown) in [("title", title), ("Back button", back)] {
@@ -1193,10 +1453,13 @@ mod tests {
     }
 
     #[test]
-    fn enter_on_the_opened_page_turns_vsync_over() {
-        // The vertical sync button is selected when the page opens.
+    fn the_keyboard_alone_can_open_the_graphics_section_and_turn_vsync_over() {
         let mut app = app_with_the_page_open(no_folder());
         let before = vsync(&app);
+        select(&mut app, SettingsAction::Section(SettingsSection::Graphics));
+        tap(&mut app, KeyCode::Enter);
+        assert_eq!(open_section(&app), SettingsSection::Graphics);
+        select(&mut app, SettingsAction::Vsync);
         tap(&mut app, KeyCode::Enter);
         assert_eq!(vsync(&app), !before);
     }
@@ -1204,9 +1467,9 @@ mod tests {
     #[test]
     fn the_keyboard_alone_can_go_back() {
         // Back is the last of the page's rows and buttons: down from the
-        // first row, past the two sliders.
+        // first section, past the open section's rows.
         let mut app = app_with_the_page_open(no_folder());
-        for _ in 1..SETTINGS_BUTTONS.len() {
+        for _ in 1..selection_order(SettingsSection::Input).len() {
             tap(&mut app, KeyCode::ArrowDown);
         }
         assert_eq!(
@@ -1249,7 +1512,7 @@ mod tests {
         let shown: Vec<SliderKind> = sliders
             .iter(app.world())
             .map(|s| s.0)
-            .filter(|kind| *kind != SliderKind::Volume)
+            .filter(|kind| !matches!(kind, SliderKind::Volume | SliderKind::MouseSensitivity))
             .collect();
         assert_eq!(shown, vec![SliderKind::ViewDistance]);
         let texts = texts(&mut app);
@@ -1306,7 +1569,7 @@ mod tests {
             .query::<(&SettingsSlider, &SliderRange, &SliderStep)>();
         for (_, range, step) in sliders
             .iter(app.world())
-            .filter(|(slider, _, _)| slider.0 != SliderKind::Volume)
+            .filter(|(slider, _, _)| slider.0 == SliderKind::ViewDistance)
         {
             assert_eq!(range.start(), 0.0);
             assert_eq!(range.end(), (DISTANCE_CHOICES.len() - 1) as f32);
@@ -1550,11 +1813,8 @@ mod tests {
     #[test]
     fn the_left_and_right_keys_move_the_selected_slider() {
         let mut app = app_with_the_page_open(no_folder());
-        tap(&mut app, KeyCode::ArrowDown);
-        assert_eq!(
-            app.world().resource::<SettingsSelection>().0,
-            SettingsAction::ViewDistance
-        );
+        open(&mut app, SettingsSection::Graphics);
+        select(&mut app, SettingsAction::ViewDistance);
         let before = app.world().resource::<Settings>().view_distance;
         tap(&mut app, KeyCode::ArrowRight);
         let raised = app.world().resource::<Settings>().view_distance;
@@ -1571,7 +1831,8 @@ mod tests {
     #[test]
     fn the_keys_cannot_move_a_slider_past_its_ends() {
         let mut app = app_with_the_page_open(no_folder());
-        tap(&mut app, KeyCode::ArrowDown);
+        open(&mut app, SettingsSection::Graphics);
+        select(&mut app, SettingsAction::ViewDistance);
         for _ in 0..2 * DISTANCE_CHOICES.len() {
             tap(&mut app, KeyCode::ArrowRight);
         }
@@ -1611,14 +1872,10 @@ mod tests {
         app.world().resource::<Settings>().volume
     }
 
-    /// Selects the volume row, the last one before **Back**, with the keys.
+    /// Opens the sound section and selects the volume row with the keys.
     fn select_volume(app: &mut App) {
-        tap(app, KeyCode::ArrowUp);
-        tap(app, KeyCode::ArrowUp);
-        assert_eq!(
-            app.world().resource::<SettingsSelection>().0,
-            SettingsAction::Volume
-        );
+        open(app, SettingsSection::Sound);
+        select(app, SettingsAction::Volume);
     }
 
     #[test]
@@ -1770,6 +2027,263 @@ mod tests {
         activate(&mut app, SettingsAction::Vsync);
         let now = vsync(&app);
         assert_eq!(load_settings(&settings_file(&root)).vsync, now);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    fn open_section(app: &App) -> SettingsSection {
+        app.world().resource::<OpenSection>().0
+    }
+
+    /// Opens `section` by its name at the top of the page, as a click does.
+    fn open(app: &mut App, section: SettingsSection) {
+        activate(app, SettingsAction::Section(section));
+        assert_eq!(open_section(app), section);
+    }
+
+    /// Moves the selection down with the keys until `wanted` is selected.
+    fn select(app: &mut App, wanted: SettingsAction) {
+        for _ in 0..SettingsSection::ALL.len() + 10 {
+            if app.world().resource::<SettingsSelection>().0 == wanted {
+                return;
+            }
+            tap(app, KeyCode::ArrowDown);
+        }
+        assert_eq!(app.world().resource::<SettingsSelection>().0, wanted);
+    }
+
+    /// The section each row of the page lies in, in the order of the page.
+    fn rows_by_section(app: &mut App) -> Vec<(SettingsSection, SettingsAction)> {
+        let mut sections = app.world_mut().query::<(&SectionRows, &Children)>();
+        let mut found = Vec::new();
+        for (section, rows) in sections.iter(app.world()) {
+            for row in rows.iter() {
+                if let Some(action) = app.world().get::<SettingsAction>(row) {
+                    found.push((section.0, *action));
+                }
+            }
+        }
+        found.sort_by_key(|(section, _)| *section as usize);
+        found
+    }
+
+    /// Whether the rows of `section` are shown.
+    fn section_shown(app: &mut App, section: SettingsSection) -> bool {
+        let mut sections = app.world_mut().query::<(&SectionRows, &Node)>();
+        let found: Vec<bool> = sections
+            .iter(app.world())
+            .filter(|(rows, _)| rows.0 == section)
+            .map(|(_, node)| node.display != Display::None)
+            .collect();
+        assert_eq!(found.len(), 1, "one place for the {section:?} rows");
+        found.first().copied().unwrap_or(false)
+    }
+
+    #[test]
+    fn the_page_shows_the_sections_input_sound_and_graphics_in_that_order() {
+        // Issue #646: the settings are split into sections by topic, in this
+        // order.
+        let mut app = app_with_the_page_open(no_folder());
+        let mut tabs = app.world_mut().query::<(&SettingsAction, &ChildOf)>();
+        let parents: Vec<Entity> = tabs
+            .iter(app.world())
+            .filter(|(action, _)| matches!(action, SettingsAction::Section(_)))
+            .map(|(_, parent)| parent.parent())
+            .collect();
+        assert_eq!(parents.len(), 3, "one name for each section");
+        assert!(
+            parents.windows(2).all(|pair| pair[0] == pair[1]),
+            "in one row"
+        );
+        let in_order: Vec<SettingsAction> = app
+            .world()
+            .get::<Children>(parents[0])
+            .map(|children| {
+                children
+                    .iter()
+                    .filter_map(|child| app.world().get::<SettingsAction>(child).copied())
+                    .collect()
+            })
+            .unwrap_or_default();
+        assert_eq!(
+            in_order,
+            vec![
+                SettingsAction::Section(SettingsSection::Input),
+                SettingsAction::Section(SettingsSection::Sound),
+                SettingsAction::Section(SettingsSection::Graphics),
+            ]
+        );
+        let shown = texts(&mut app);
+        for name in [INPUT_LABEL, SOUND_LABEL, GRAPHICS_LABEL] {
+            assert!(shown.iter().any(|text| text == name), "{name} in {shown:?}");
+        }
+    }
+
+    #[test]
+    fn each_section_holds_its_settings() {
+        let mut app = app_with_the_page_open(no_folder());
+        let mut graphics = vec![
+            SettingsAction::Vsync,
+            SettingsAction::ViewDistance,
+            SettingsAction::CornerShading,
+        ];
+        if shadows_offered() {
+            graphics.push(SettingsAction::Shadows);
+        }
+        let wanted: Vec<(SettingsSection, SettingsAction)> = [
+            (SettingsSection::Input, SettingsAction::MouseSensitivity),
+            (SettingsSection::Sound, SettingsAction::Volume),
+        ]
+        .into_iter()
+        .chain(
+            graphics
+                .into_iter()
+                .map(|row| (SettingsSection::Graphics, row)),
+        )
+        .collect();
+        assert_eq!(rows_by_section(&mut app), wanted);
+    }
+
+    #[test]
+    fn the_page_opens_on_the_input_section_and_shows_only_its_settings() {
+        let mut app = app_with_the_page_open(no_folder());
+        assert_eq!(open_section(&app), SettingsSection::Input);
+        assert!(section_shown(&mut app, SettingsSection::Input));
+        assert!(!section_shown(&mut app, SettingsSection::Sound));
+        assert!(!section_shown(&mut app, SettingsSection::Graphics));
+    }
+
+    #[test]
+    fn choosing_a_section_shows_its_settings_and_hides_the_others() {
+        let mut app = app_with_the_page_open(no_folder());
+        for section in [
+            SettingsSection::Graphics,
+            SettingsSection::Sound,
+            SettingsSection::Input,
+        ] {
+            open(&mut app, section);
+            for other in SettingsSection::ALL {
+                assert_eq!(
+                    section_shown(&mut app, other),
+                    other == section,
+                    "{other:?} with {section:?} open"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_reopened_page_starts_on_the_input_section_again() {
+        let mut app = app_with_the_page_open(no_folder());
+        open(&mut app, SettingsSection::Graphics);
+        tap(&mut app, BACK_KEY);
+        activate(&mut app, MenuAction::Settings);
+        app.update();
+        assert_eq!(open_section(&app), SettingsSection::Input);
+        assert!(section_shown(&mut app, SettingsSection::Input));
+    }
+
+    #[test]
+    fn the_keys_move_through_the_sections_then_the_open_sections_rows_then_back() {
+        let mut app = app_with_the_page_open(no_folder());
+        open(&mut app, SettingsSection::Sound);
+        let mut visited = vec![app.world().resource::<SettingsSelection>().0];
+        for _ in 0..5 {
+            tap(&mut app, KeyCode::ArrowDown);
+            visited.push(app.world().resource::<SettingsSelection>().0);
+        }
+        // The Sound name was activated last, so it is selected; down goes on
+        // to Graphics, the open section's only row, Back, and round again.
+        assert_eq!(
+            visited,
+            vec![
+                SettingsAction::Section(SettingsSection::Sound),
+                SettingsAction::Section(SettingsSection::Graphics),
+                SettingsAction::Volume,
+                SettingsAction::Back,
+                SettingsAction::Section(SettingsSection::Input),
+                SettingsAction::Section(SettingsSection::Sound),
+            ]
+        );
+    }
+
+    fn sensitivity(app: &App) -> u32 {
+        app.world().resource::<Settings>().mouse_sensitivity
+    }
+
+    #[test]
+    fn the_input_section_shows_a_mouse_sensitivity_slider_at_its_starting_value() {
+        use crate::settings::STARTING_SENSITIVITY;
+        let mut app = app_with_the_page_open(no_folder());
+        let shown = texts(&mut app);
+        assert!(
+            shown.iter().any(|text| text == MOUSE_SENSITIVITY_LABEL),
+            "{shown:?}"
+        );
+        assert!(
+            shown.contains(&sensitivity_text(STARTING_SENSITIVITY)),
+            "{shown:?}"
+        );
+    }
+
+    #[test]
+    fn the_keys_change_the_mouse_sensitivity_one_step_at_a_time_within_its_range() {
+        use crate::settings::{MAX_SENSITIVITY, MIN_SENSITIVITY, SENSITIVITY_STEP};
+        let mut app = app_with_the_page_open(no_folder());
+        select(&mut app, SettingsAction::MouseSensitivity);
+        let before = sensitivity(&app);
+        tap(&mut app, KeyCode::ArrowRight);
+        assert_eq!(sensitivity(&app), before + SENSITIVITY_STEP);
+        assert!(texts(&mut app).contains(&sensitivity_text(before + SENSITIVITY_STEP)));
+        tap(&mut app, KeyCode::ArrowLeft);
+        assert_eq!(sensitivity(&app), before);
+        for _ in 0..2 * MAX_SENSITIVITY / SENSITIVITY_STEP {
+            tap(&mut app, KeyCode::ArrowRight);
+        }
+        assert_eq!(sensitivity(&app), MAX_SENSITIVITY);
+        for _ in 0..2 * MAX_SENSITIVITY / SENSITIVITY_STEP {
+            tap(&mut app, KeyCode::ArrowLeft);
+        }
+        assert_eq!(sensitivity(&app), MIN_SENSITIVITY);
+        assert_eq!(
+            app.world().resource::<SettingsSelection>().0,
+            SettingsAction::MouseSensitivity,
+            "the slider stays selected"
+        );
+    }
+
+    #[test]
+    fn moving_the_mouse_sensitivity_slider_sets_it_and_nothing_else() {
+        use crate::settings::{MIN_SENSITIVITY, SENSITIVITY_STEP};
+        let mut app = app_with_the_page_open(no_folder());
+        slide(&mut app, SliderKind::MouseSensitivity, 3.0);
+        assert_eq!(sensitivity(&app), MIN_SENSITIVITY + 3 * SENSITIVITY_STEP);
+        assert_eq!(
+            Settings {
+                mouse_sensitivity: Settings::default().mouse_sensitivity,
+                ..*app.world().resource::<Settings>()
+            },
+            Settings::default(),
+            "the other settings are left alone"
+        );
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn a_changed_mouse_sensitivity_is_written_to_the_settings_file_for_the_next_start() {
+        use crate::settings::{load_settings, settings_file};
+        let root = std::env::temp_dir().join(format!(
+            "wanderlands-settings-page-sensitivity-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let mut app = app_with_the_page_open(DataFolder::open_folder(root.clone()));
+        slide(&mut app, SliderKind::MouseSensitivity, 0.0);
+        let changed = sensitivity(&app);
+        assert_ne!(changed, Settings::default().mouse_sensitivity);
+        assert_eq!(
+            load_settings(&settings_file(&root)).mouse_sensitivity,
+            changed
+        );
         let _ = std::fs::remove_dir_all(root);
     }
 }

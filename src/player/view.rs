@@ -29,10 +29,12 @@ use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 #[cfg(any(test, all(target_arch = "wasm32", target_os = "unknown")))]
 use super::cursor::hold_cursor_again;
 use super::movement::Body;
+use crate::settings::Settings;
 
-/// How far the view turns for each count the mouse reports, in radians. The
-/// spec leaves the look speed open (`specification/CONTROLS.md`, open
-/// questions); this is our own pick until the settings offer one.
+/// How far the view turns for each count the mouse reports, in radians, at
+/// the starting mouse sensitivity. The spec leaves the look speed open
+/// (`specification/CONTROLS.md`, open questions); this is our own pick. The
+/// player scales it with the mouse sensitivity setting (issue #646).
 pub const MOUSE_TURN_PER_COUNT: f32 = 0.003;
 
 /// Where the feet were before the last tick, to draw the camera between ticks.
@@ -312,8 +314,8 @@ fn ask_for_unaccelerated_movement(holder: &web_sys::Element) {
     }
 }
 
-/// Turns the view by the mouse movement of the frame while the pointer is
-/// held: the mouse's own counts where they are read apart from the window
+/// Turns the view by the mouse movement of the frame, scaled by the mouse
+/// sensitivity, while the pointer is held: the mouse's own counts where they are read apart from the window
 /// ([`MouseCounts`]), otherwise the window's mouse movement. Not in the frame
 /// in which the hold begins: the movement of a frame is summed, and the part
 /// of it made before the browser began the hold was made with the free
@@ -322,12 +324,16 @@ pub(super) fn look_around(
     motion: Res<AccumulatedMouseMotion>,
     counts: Res<MouseCounts>,
     held: Res<PointerHeld>,
+    settings: Option<Res<Settings>>,
     mut players: Query<&mut Body>,
 ) {
     let delta = counts.0.unwrap_or(motion.delta);
     if !held.0 || held.is_changed() || delta == Vec2::ZERO {
         return;
     }
+    // The mouse sensitivity scales the turn; without settings, as at the
+    // start.
+    let delta = delta * settings.map_or(1.0, |settings| settings.mouse_turn_factor());
     for mut body in &mut players {
         look(&mut body, delta);
     }

@@ -45,6 +45,9 @@ Origin: original.
 
 ## Settings
 
+- The settings are split into sections by topic, in this order: **Input**, **Sound** and **Graphics**. The names of the sections stand in a row at the top of the settings; the settings show the open section's settings only. They open on the first section, and choosing another section's name opens that section. With the keyboard, the selection moves through the names of the sections, then the open section's settings, then **Back**.
+- **Input** holds the mouse sensitivity. **Sound** holds the loudness of all sounds. **Graphics** holds the view distance, corner shading, shadows and vertical sync. Settings added later go into the section of their topic.
+- The player can set the mouse sensitivity in the settings: how far the view turns for one movement of the mouse. A higher sensitivity turns the view further for the same movement, in proportion; the lowest still turns it. A new player starts at the turn the view had before the setting existed. A change applies at once, without leaving the world. The range and the starting value are open (see Open questions).
 - The player can change the world's difficulty in the settings at any time (`DIFFICULTY.md`).
 - The player can change the keys and the controller buttons in the settings, on one screen (`CONTROLS.md`).
 - The player can set how fast the right stick of a controller turns the view (`CONTROLS.md`). The range and the starting value are data in `game-mechanics/CONTROLLER.md`.
@@ -89,6 +92,7 @@ Origin: original. A tool for tuning world generation. It exists only in debug bu
 
 ## Open questions
 
+- What range, steps and starting value does the mouse sensitivity have? They are to become data in the game spec (issue #653).
 - Which controller buttons are confirm and cancel in the menus?
 - On the death screen, does a controller button held or pressed at the moment of death close the screen, as Space does not on the keyboard?
 - Which settings, besides the difficulty, the keys and controller buttons, the controller turn speed, the auto-save and the view distance, does the settings submenu offer in the MVP? Graphics settings are a proposal (`proposals/GRAPHICS.md`).
