@@ -1,12 +1,13 @@
-//! The world: its blocks, the block registry, the flat test world, the
-//! simulation and view distances and the chunks made around the player. It is the top layer: it puts the other areas
-//! together, and no other area uses it. Where another area needs the world,
+//! The world: its blocks, the block registry, the flat test world (built for
+//! the tests only), the simulation and view distances and the chunks made
+//! around the player. It is the top layer: it puts the other areas together, and no other area uses it. Where another area needs the world,
 //! that area states what it needs as a trait, and this area implements it
 //! and adds that area's systems for the world it shows.
 
 pub mod block_kinds;
 pub mod block_world;
 pub mod example;
+#[cfg(test)]
 pub mod flat;
 pub mod played;
 pub mod registry;
