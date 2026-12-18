@@ -1026,8 +1026,8 @@ mod tests {
     #[test]
     fn a_fed_player_in_the_world_heals() {
         // game-mechanics/PLAYER.md, Player: health and healing, Healing while fed:
-        // 1 point every 4 seconds while the bar is at 18 or more; 200 ticks are
-        // 2 points.
+        // 1 point every 4 seconds while the bar is at 18 or more; 200 updates of
+        // 75 ms are 300 ticks, and the bar falls below 18 after the second point.
         let mut app = app_in_the_world_that_can_pause();
         hurt_on_hard(&mut app);
         for _ in 0..200 {

@@ -93,7 +93,7 @@ pub struct PlayerHunger {
     /// point.
     pub exhaustion: u32,
     /// Exhaustion of work the player did since the last tick, in units. The
-    /// body, breaking and hitting add it as it happens; the next tick of
+    /// body, breaking, hitting and healing add it as it happens; the next tick of
     /// [`exhaust`] adds it to the store or, in creative mode and on peaceful,
     /// drops it, so no work ever makes hunger fall there.
     pub work: u32,
