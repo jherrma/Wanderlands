@@ -79,8 +79,6 @@ pub fn drop(id: &str, tool: Option<Tool>) -> Option<(&'static str, u32)> {
         Family::Stone(block) => stone::drops(block, tool),
         Family::Fence(block) => Some(fence::drops(block, tool)),
         Family::Bed => Some(bed::drops(tool)),
-        // Glass gives itself, whatever breaks it.
-        Family::Glass => Some(glass::drops()),
         // Snow of one layer; [`drop_stacks`] reads the layers.
         Family::Snow => snow::snow_drops(1, tool),
         Family::SnowBlock => snow::block_drops(tool),
@@ -95,8 +93,10 @@ pub fn drop(id: &str, tool: Option<Tool>) -> Option<(&'static str, u32)> {
         Family::Plant(Plant::Flower(flower)) => Some((Plant::Flower(flower).id(), 1)),
         // What the scissors get from leaves goes by chance and is given only
         // by [`drop_stacks`]. A broken furnace gives itself and its contents,
-        // which the furnace's own store hands out.
+        // which the furnace's own store hands out. Broken glass gives
+        // nothing, whatever breaks it.
         Family::Plant(_)
+        | Family::Glass
         | Family::Leaves
         | Family::Furnace
         | Family::Sapling
