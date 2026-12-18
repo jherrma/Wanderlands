@@ -6,6 +6,7 @@
 use bevy::prelude::*;
 
 use crate::blocks::def::Face;
+use crate::blocks::family::is_see_through;
 use crate::blocks::kinds::leaves::Leaves;
 use crate::blocks::kinds::wood::{Log, LogAxis};
 use crate::blocks::tree_type::TreeType;
@@ -135,7 +136,8 @@ impl DrawnWorld for ExampleWorld {
     }
 
     fn see_through(&self, pos: IVec3) -> bool {
-        self.block(pos).is_some_and(is_see_through)
+        self.block(pos)
+            .is_some_and(|block| is_see_through(block.id()))
     }
 
     /// One look-up for all that drawing needs of a block: drawing the
@@ -146,16 +148,11 @@ impl DrawnWorld for ExampleWorld {
             Some(block) => Cell {
                 solid: true,
                 id: Some(block.id()),
-                see_through: is_see_through(block),
+                see_through: is_see_through(block.id()),
                 level: None,
             },
         }
     }
-}
-
-/// Whether the faces behind `block` stay visible.
-fn is_see_through(block: ExampleBlock) -> bool {
-    matches!(block, ExampleBlock::Water | ExampleBlock::Leaves(_))
 }
 
 /// A log of a grown tree, which stands upright (`specification/BLOCKS.md`,
