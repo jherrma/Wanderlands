@@ -291,6 +291,27 @@ impl DrawnWorld for MadeWorld {
         id == WoodKind::Log.id() || id == WoodKind::Planks.id() || id == leaves::ID
     }
 
+    /// The tree type and the orientation of the block, the states its look
+    /// follows ([`DrawnWorld::face_look`]), each as its place in the list
+    /// of its values, with 0 where the block has none.
+    fn look_state(&self, pos: IVec3) -> u32 {
+        let states = self.block_states(pos);
+        let place = |found: Option<usize>| found.map_or(0, |at| at as u32 + 1);
+        let tree = place(
+            states
+                .get(TREE_TYPE)
+                .and_then(TreeType::from_state_value)
+                .and_then(|tree| TreeType::ALL.iter().position(|known| *known == tree)),
+        );
+        let axis = place(
+            states
+                .get(ORIENTATION)
+                .and_then(LogAxis::from_state_value)
+                .and_then(|axis| LogAxis::ALL.iter().position(|known| *known == axis)),
+        );
+        tree * 4 + axis
+    }
+
     /// The chunks whose eight neighbours are made too, nearest to a player
     /// first, so the land around the player is drawn first and each chunk
     /// once (issues #498 and #675).
@@ -351,20 +372,33 @@ impl DrawnWorld for MadeWorld {
     }
 
     /// The blocks read a chunk at a time ([`MadeWorld::read_box`]).
-    fn cells(&self, min: IVec3, max: IVec3) -> Vec<Cell<'_>> {
-        let mut cells = Vec::new();
+    fn each_cell<'s>(&'s self, min: IVec3, max: IVec3, mut each: impl FnMut(Cell<'s>)) {
+        // Whether the id met last can be seen through: neighbouring blocks
+        // are mostly of one kind, and the same id is the same text in
+        // memory, so its text is compared only where the kind changes
+        // (issue #722).
+        let mut last: Option<(&str, bool)> = None;
         self.read_box(min, max, |id, level| {
-            cells.push(match id {
+            each(match id {
                 None => Cell::default(),
-                Some(id) => Cell {
-                    solid: true,
-                    id: Some(id),
-                    see_through: is_see_through(id),
-                    level,
-                },
+                Some(id) => {
+                    let see_through = match last {
+                        Some((known, see_through)) if std::ptr::eq(known, id) => see_through,
+                        _ => {
+                            let see_through = is_see_through(id);
+                            last = Some((id, see_through));
+                            see_through
+                        }
+                    };
+                    Cell {
+                        solid: true,
+                        id: Some(id),
+                        see_through,
+                        level,
+                    }
+                }
             });
         });
-        cells
     }
 }
 
@@ -776,7 +810,8 @@ mod tests {
             IVec3::new(feet.x + 1, HIGHEST_LEVEL + 2, feet.z + 1),
         ));
         for (min, max) in cases {
-            let cells = DrawnWorld::cells(&world, min, max);
+            let mut cells = Vec::new();
+            DrawnWorld::each_cell(&world, min, max, |cell| cells.push(cell));
             let mut places = Vec::new();
             for y in min.y..=max.y {
                 for z in min.z..=max.z {
@@ -794,7 +829,8 @@ mod tests {
                 assert_eq!(cell.level, alone.level, "level at {pos}");
             }
         }
-        let at_water = DrawnWorld::cells(&world, water, water);
+        let mut at_water = Vec::new();
+        DrawnWorld::each_cell(&world, water, water, |cell| at_water.push(cell));
         assert_eq!(at_water.first().and_then(|cell| cell.level), Some(3));
     }
 }

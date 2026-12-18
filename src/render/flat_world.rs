@@ -2,9 +2,11 @@
 //! (`specification/BLOCKS.md`, Rules for every block: breaking and placing
 //! change the world for the player at once).
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::marker::PhantomData;
+use std::rc::Rc;
 use std::time::Duration;
 
 use bevy::{
@@ -155,6 +157,15 @@ pub trait DrawnWorld: Resource {
     fn look_follows_states(&self, _id: &str) -> bool {
         false
     }
+    /// Where [`DrawnWorld::look_follows_states`] holds for the block at
+    /// `pos`, a number for the states its look depends on: two blocks of
+    /// one id and one number look the same in every direction, so drawing
+    /// asks [`DrawnWorld::face_look`] once for each id, number and
+    /// direction (issue #722). By default 0, as for a world whose looks
+    /// follow no states.
+    fn look_state(&self, _pos: IVec3) -> u32 {
+        0
+    }
     /// What drawing needs of the block at `pos`, all at once. By default
     /// each part is asked of the methods above; a world can answer with one
     /// look-up, since drawing a chunk reads every block of it (issue #492).
@@ -169,26 +180,20 @@ pub trait DrawnWorld: Resource {
             level: self.fluid_level(pos),
         }
     }
-    /// What drawing needs of every block of the box from `min` to `max`,
-    /// both included, x fastest, then z, then y: for each block what
-    /// [`DrawnWorld::cell`] tells of it. By default each block is asked of
-    /// [`DrawnWorld::cell`]; a world can read the blocks a chunk at a time,
-    /// since drawing a chunk reads every block of it and of a rim around it.
-    fn cells(&self, min: IVec3, max: IVec3) -> Vec<Cell<'_>> {
-        let side = |low: i32, high: i32| usize::try_from(i64::from(high) - i64::from(low) + 1);
-        let count = [(min.x, max.x), (min.y, max.y), (min.z, max.z)]
-            .into_iter()
-            .map(|(low, high)| side(low, high).unwrap_or(0))
-            .fold(1, usize::saturating_mul);
-        let mut cells = Vec::with_capacity(count);
+    /// Gives `each` what drawing needs of every block of the box from `min`
+    /// to `max`, both included, x fastest, then z, then y: for each block
+    /// what [`DrawnWorld::cell`] tells of it. By default each block is asked
+    /// of [`DrawnWorld::cell`]; a world can read the blocks a chunk at a
+    /// time, since drawing a chunk reads every block of it and of a rim
+    /// around it.
+    fn each_cell<'s>(&'s self, min: IVec3, max: IVec3, mut each: impl FnMut(Cell<'s>)) {
         for y in min.y..=max.y {
             for z in min.z..=max.z {
                 for x in min.x..=max.x {
-                    cells.push(self.cell(IVec3::new(x, y, z)));
+                    each(self.cell(IVec3::new(x, y, z)));
                 }
             }
         }
-        cells
     }
 }
 
@@ -808,7 +813,9 @@ fn redrawn_faces<W: DrawnWorld>(
             && (0..=highest).contains(&pos.y)
     };
     // Each changed place once, in a fixed order, with what the faces of the
-    // blocks around it look at: one block more on every side.
+    // blocks around it look at: one block more on every side. The blocks
+    // of all places are numbered alike, so their faces join the same looks.
+    let palette = Rc::new(RefCell::new(Palette::new()));
     let places: Vec<(IVec3, Snapshot<W>)> = places
         .into_iter()
         .map(<(i32, i32, i32)>::from)
@@ -816,10 +823,11 @@ fn redrawn_faces<W: DrawnWorld>(
         .into_iter()
         .map(|place| {
             let place = IVec3::from(place);
-            let snapshot = Snapshot::of(
+            let snapshot = Snapshot::sharing(
                 shown,
                 place.saturating_sub(IVec3::splat(2)),
                 place.saturating_add(IVec3::splat(2)),
+                Rc::clone(&palette),
             );
             (place, snapshot)
         })
@@ -841,14 +849,16 @@ fn redrawn_faces<W: DrawnWorld>(
     for kind in faces.values_mut() {
         kind.retain_blocks(|block| !changed.contains(&block));
     }
+    let mut groups = Groups::of(faces, shown, &palette);
     let mut drawn = HashSet::new();
     for (place, snapshot) in &places {
         for pos in touched(*place, snapshot) {
             if changed.contains(&pos) && drawn.insert(pos) {
-                add_block_faces(&mut faces, snapshot, pos, shading);
+                add_block_faces(&mut groups, snapshot, pos, shading);
             }
         }
     }
+    let mut faces = groups.into_looks(&palette);
     faces.retain(|_, kind| !kind.positions.is_empty());
     faces
 }
@@ -858,7 +868,7 @@ fn redrawn_faces<W: DrawnWorld>(
 /// `place`, and with it whether the face of the leaves beyond that touches
 /// them is drawn (issue #671).
 fn leaves_beyond(shown: &Snapshot<impl DrawnWorld>, place: IVec3) -> Vec<IVec3> {
-    let is_leaves = |at: IVec3| shown.cell(at).id == Some(leaves::ID);
+    let is_leaves = |at: IVec3| shown.kind(shown.block(at).kind).leaves;
     CUBE_FACES
         .iter()
         .map(|(normal, _)| *normal)
@@ -1076,7 +1086,7 @@ pub(super) enum Seen {
 
 /// Whether the block at `pos` is water.
 fn is_water(shown: &Snapshot<impl DrawnWorld>, pos: IVec3) -> bool {
-    shown.cell(pos).id == Some(WATER_ID)
+    shown.kind(shown.block(pos).kind).water
 }
 
 /// How high the water at `pos` reaches within its block, from 0 to 1, or
@@ -1084,7 +1094,13 @@ fn is_water(shown: &Snapshot<impl DrawnWorld>, pos: IVec3) -> bool {
 /// under water fill their block; flowing water is shallower the higher its
 /// level, the farther it is from its still water.
 fn water_height(shown: &Snapshot<impl DrawnWorld>, pos: IVec3) -> Option<f32> {
-    water_height_of(|at| shown.cell(at), pos)
+    water_height_of(
+        |at| {
+            let block = shown.block(at);
+            shown.kind(block.kind).water.then_some(block.level)
+        },
+        pos,
+    )
 }
 
 /// Whether the eye at `eye` is under water: inside a water block and below
@@ -1095,19 +1111,24 @@ pub fn eye_in_water(shown: &impl DrawnWorld, eye: Vec3) -> bool {
         return false;
     }
     let pos = eye.floor().as_ivec3();
-    water_height_of(|at| shown.cell(at), pos).is_some_and(|height| eye.y - pos.y as f32 <= height)
+    water_height_of(
+        |at| {
+            let cell = shown.cell(at);
+            (cell.id == Some(WATER_ID)).then_some(cell.level)
+        },
+        pos,
+    )
+    .is_some_and(|height| eye.y - pos.y as f32 <= height)
 }
 
-/// [`water_height`], with each block read by `cell`.
-fn water_height_of<'a>(cell: impl Fn(IVec3) -> Cell<'a>, pos: IVec3) -> Option<f32> {
-    let water = |at: IVec3| cell(at).id == Some(WATER_ID);
-    if !water(pos) {
-        return None;
-    }
-    if water(pos.saturating_add(IVec3::Y)) {
+/// [`water_height`], with the water of each block told by `water`: `None`
+/// where a block holds no water, otherwise the water's fluid level.
+fn water_height_of(water: impl Fn(IVec3) -> Option<Option<u8>>, pos: IVec3) -> Option<f32> {
+    let level = water(pos)?;
+    if water(pos.saturating_add(IVec3::Y)).is_some() {
         return Some(1.0);
     }
-    Some(match cell(pos).level {
+    Some(match level {
         Some(level) if (1..=LAST_FLOWING_WATER_LEVEL).contains(&level) => {
             f32::from(LAST_FLOWING_WATER_LEVEL + 1 - level)
                 / f32::from(LAST_FLOWING_WATER_LEVEL + 1)
@@ -1143,71 +1164,64 @@ fn water_corner(
     if count > 0.0 { sum / count } else { 1.0 }
 }
 
-/// Whether a block of the kind `id` that can be seen through hides the
+/// Whether a block of the kind `kind` that can be seen through hides the
 /// faces of a block of its own kind that touches it. Water does: two water
 /// blocks show one surface. Leaves do not always: through the gaps of a
 /// leaves block on the outside of a crown the player sees the leaves behind
 /// it, so a crown is not hollow (see [`inner_leaves`]).
-fn hides_its_own_kind(id: Option<&str>) -> bool {
-    id != Some(leaves::ID)
+fn hides_its_own_kind(kind: &KindInfo) -> bool {
+    !kind.leaves
 }
 
-/// Whether the block `cell` stops sight into a crown of leaves: a block
+/// Whether the block at `pos` stops sight into a crown of leaves: a block
 /// that cannot be seen through, or leaves.
-fn closes_a_crown(cell: &Cell) -> bool {
-    cell.solid && (!cell.see_through || cell.id == Some(leaves::ID))
+fn closes_a_crown(shown: &Snapshot<impl DrawnWorld>, pos: IVec3) -> bool {
+    let block = shown.block(pos);
+    block.solid() && (!block.see_through() || shown.kind(block.kind).leaves)
 }
 
 /// Whether the leaves block at `pos` lies inside a crown, with leaves or
-/// blocks that cannot be seen through on all six sides, as `cell` tells.
-/// No eye looks into it, so the faces of the leaves beside it that touch it
-/// are hidden (issue #671); the faces that touch a leaves block on the
-/// outside of the crown stay, so its gaps show the leaves behind it.
-fn inner_leaves<'a>(cell: impl Fn(IVec3) -> Cell<'a>, pos: IVec3) -> bool {
+/// blocks that cannot be seen through on all six sides, as `closes` tells
+/// ([`closes_a_crown`]). No eye looks into it, so the faces of the leaves
+/// beside it that touch it are hidden (issue #671); the faces that touch a
+/// leaves block on the outside of the crown stay, so its gaps show the
+/// leaves behind it.
+fn inner_leaves(closes: impl Fn(IVec3) -> bool, pos: IVec3) -> bool {
     CUBE_FACES
         .iter()
-        .all(|(normal, _)| closes_a_crown(&cell(pos.saturating_add(*normal))))
+        .all(|(normal, _)| closes(pos.saturating_add(*normal)))
 }
 
-/// Whether the face of a block of the kind `id` that touches the block
-/// `beside`, at `at`, is hidden: a block hides it, unless that block can be
-/// seen through and is of another kind (water does not hide the ground under
-/// it, but does hide water), or of a kind that does not hide its own: leaves
-/// hide leaves only inside a crown ([`inner_leaves`]). `cell` tells the
-/// blocks around `at`.
-fn covered_by<'a>(
-    beside: &Cell,
-    at: IVec3,
-    id: Option<&str>,
-    cell: impl Fn(IVec3) -> Cell<'a>,
-) -> bool {
-    if !beside.solid {
+/// Whether the face of a block of the kind `kind` that touches the block at
+/// `beside` is hidden: a block hides it, unless that block can be seen
+/// through and is of another kind (water does not hide the ground under
+/// it, but does hide water), or of a kind that does not hide its own:
+/// leaves hide leaves only inside a crown ([`inner_leaves`]).
+fn covered_by(shown: &Snapshot<impl DrawnWorld>, beside: IVec3, kind: u32) -> bool {
+    let block = shown.block(beside);
+    if !block.solid() {
         return false;
     }
-    if !beside.see_through {
+    if !block.see_through() {
         return true;
     }
-    if beside.id != id {
+    if block.kind != kind {
         return false;
     }
-    hides_its_own_kind(id) || inner_leaves(cell, at)
-}
-
-/// Whether `pos` lies below the bottom of `shown`, where no eye looks up
-/// from (issue #678).
-fn below_the_world(shown: &impl DrawnWorld, pos: IVec3) -> bool {
-    shown.closed_below() && pos.y < shown.lowest_level()
+    hides_its_own_kind(&shown.kind(kind)) || inner_leaves(|at| closes_a_crown(shown, at), beside)
 }
 
 /// Whether the face of the block at `pos` that touches `beside` is hidden,
 /// as [`covered_by`] tells.
 pub(super) fn hidden(shown: &impl DrawnWorld, pos: IVec3, beside: IVec3) -> bool {
-    if below_the_world(shown, beside) {
-        return true;
-    }
-    covered_by(&shown.cell(beside), beside, shown.block_id(pos), |at| {
-        shown.cell(at)
-    })
+    // The block beside and the six around it, which tell whether it lies
+    // inside a crown of leaves; `pos` is one of them.
+    let around = Snapshot::of(
+        shown,
+        beside.saturating_sub(IVec3::ONE),
+        beside.saturating_add(IVec3::ONE),
+    );
+    around.hidden(around.block(pos).kind, beside)
 }
 
 /// The faces of the shown square, by look, with a face only where a block
@@ -1262,10 +1276,210 @@ pub struct Cell<'a> {
     pub level: Option<u8>,
 }
 
-/// The blocks of a box of the world, each read from the world once, so that
-/// drawing the faces of a chunk, which looks at every block and its six
-/// neighbours, asks the world for each block only once (issue #492). A
-/// place outside the box is read from the world.
+/// What drawing asks of one kind of block, worked out once for each kind a
+/// drawing meets, so that drawing a chunk compares numbers instead of ids
+/// (issue #722).
+#[derive(Clone, Copy, Default)]
+struct KindInfo {
+    water: bool,
+    leaves: bool,
+    plant: Option<Plant>,
+    /// Water, lava and fire keep their own look and are never shaded.
+    keeps_its_look: bool,
+    grass_block: bool,
+    torch: bool,
+    /// Whether the look of its faces follows the block's states as well
+    /// as its id ([`DrawnWorld::look_follows_states`]).
+    follows_states: bool,
+}
+
+impl KindInfo {
+    /// What drawing asks of the kind `id`; `follows_states` as the world
+    /// tells.
+    fn of(id: &str, follows_states: bool) -> Self {
+        Self {
+            water: id == WATER_ID,
+            leaves: id == leaves::ID,
+            plant: Plant::from_id(id),
+            keeps_its_look: keeps_its_look(id),
+            grass_block: id == GRASS_BLOCK_ID,
+            torch: id == torch::ID,
+            follows_states,
+        }
+    }
+}
+
+/// A block as drawing keeps it: the number of its kind in the drawing's
+/// [`Palette`] (0 for a block without an id), what it is ([`Block::SOLID`]
+/// and the other bits) and its fluid level.
+#[derive(Clone, Copy, Default)]
+struct Block {
+    kind: u32,
+    bits: u8,
+    level: Option<u8>,
+}
+
+impl Block {
+    /// The block is drawn; air is not.
+    const SOLID: u8 = 1;
+    /// The faces behind the block stay visible.
+    const SEE_THROUGH: u8 = 2;
+    /// The block darkens the face corners next to it ([`corner_level`]).
+    const DARKENS: u8 = 4;
+
+    fn solid(self) -> bool {
+        self.bits & Self::SOLID != 0
+    }
+
+    fn see_through(self) -> bool {
+        self.bits & Self::SEE_THROUGH != 0
+    }
+
+    /// Drawn and cannot be seen through.
+    fn opaque(self) -> bool {
+        self.bits & (Self::SOLID | Self::SEE_THROUGH) == Self::SOLID
+    }
+
+    fn darkens(self) -> bool {
+        self.bits & Self::DARKENS != 0
+    }
+}
+
+/// The texture a face shows, as the number of its name in the drawing's
+/// [`Palette`], and the direction its up-down must run along
+/// ([`DrawnWorld::face_look`]).
+type FaceLook = (u32, Option<IVec3>);
+
+/// The kinds of block and the textures one drawing meets, each numbered the
+/// first time it is met, with what drawing asks of each kind and the look of
+/// its faces (issue #722).
+struct Palette<'a> {
+    /// The id of each kind; the first, 0, stands for a block without one.
+    names: Vec<Cow<'a, str>>,
+    kinds: Vec<KindInfo>,
+    /// Each id as the world gave it, by where its text lies, with its
+    /// number: the same id is found again without comparing its text.
+    met: Vec<(usize, usize, u32)>,
+    /// The id met last, as in `met`: neighbouring blocks are mostly of one
+    /// kind.
+    last: (usize, usize, u32),
+    /// The block made last by [`Palette::block`], with where the text of
+    /// its id lies, (0, 0) for none, and whether it is solid and can be
+    /// seen through.
+    last_block: ((usize, usize), bool, bool, Block),
+    /// The texture names; the first, 0, stands for none.
+    textures: Vec<Option<String>>,
+    /// For each kind, the looks of its faces asked of the world so far: by
+    /// the number for the states they follow ([`DrawnWorld::look_state`]),
+    /// for each direction of [`CUBE_FACES`].
+    looks: Vec<Vec<(u32, [Option<FaceLook>; 6])>>,
+}
+
+impl<'a> Palette<'a> {
+    fn new() -> Self {
+        Self {
+            names: vec![Cow::Borrowed("")],
+            kinds: vec![KindInfo::default()],
+            met: Vec::new(),
+            last: (0, 0, 0),
+            last_block: ((0, 0), false, false, Block::default()),
+            textures: vec![None],
+            looks: vec![Vec::new()],
+        }
+    }
+
+    /// The number of the kind `id`, as the world gave it.
+    fn kind_of(&mut self, id: &'a str, follows_states: impl Fn(&str) -> bool) -> u32 {
+        let at = (id.as_ptr() as usize, id.len());
+        if (self.last.0, self.last.1) == at {
+            return self.last.2;
+        }
+        let kind = match self.met.iter().find(|met| (met.0, met.1) == at) {
+            Some(met) => met.2,
+            None => {
+                let kind = self.named(Cow::Borrowed(id), follows_states);
+                self.met.push((at.0, at.1, kind));
+                kind
+            }
+        };
+        self.last = (at.0, at.1, kind);
+        kind
+    }
+
+    /// The number of the kind `id`, compared by its text.
+    fn named(&mut self, id: Cow<'a, str>, follows_states: impl Fn(&str) -> bool) -> u32 {
+        if let Some(kind) = self.names.iter().skip(1).position(|name| *name == id) {
+            return kind as u32 + 1;
+        }
+        self.kinds.push(KindInfo::of(&id, follows_states(&id)));
+        self.names.push(id);
+        self.looks.push(Vec::new());
+        (self.names.len() - 1) as u32
+    }
+
+    /// The number of the texture `name`.
+    fn texture(&mut self, name: Option<String>) -> u32 {
+        match self.textures.iter().position(|known| *known == name) {
+            Some(texture) => texture as u32,
+            None => {
+                self.textures.push(name);
+                (self.textures.len() - 1) as u32
+            }
+        }
+    }
+
+    /// `cell` as drawing keeps it.
+    fn block(&mut self, cell: Cell<'a>, follows_states: impl Fn(&str) -> bool) -> Block {
+        // Neighbouring blocks are mostly of one kind: a block like the one
+        // before is that block, with its own fluid level.
+        let at = cell
+            .id
+            .map_or((0, 0), |id| (id.as_ptr() as usize, id.len()));
+        let (known, solid, see_through, block) = self.last_block;
+        if known == at && solid == cell.solid && see_through == cell.see_through {
+            return Block {
+                level: cell.level,
+                ..block
+            };
+        }
+        let block = self.new_block(cell, follows_states);
+        self.last_block = (at, cell.solid, cell.see_through, block);
+        block
+    }
+
+    /// [`Palette::block`] for a block unlike the one before.
+    fn new_block(&mut self, cell: Cell<'a>, follows_states: impl Fn(&str) -> bool) -> Block {
+        let kind = cell.id.map_or(0, |id| self.kind_of(id, follows_states));
+        let info = self.kinds[kind as usize];
+        let mut bits = 0;
+        if cell.solid {
+            bits |= Block::SOLID;
+            // Water, lava, fire, plants and the torch let the light pass
+            // (`game-mechanics/BLOCKS.md`, Blocks: plants; Blocks:
+            // properties).
+            let passes_light = kind != 0
+                && (info.keeps_its_look
+                    || (cell.see_through && (info.plant.is_some() || info.torch)));
+            if !passes_light {
+                bits |= Block::DARKENS;
+            }
+        }
+        if cell.see_through {
+            bits |= Block::SEE_THROUGH;
+        }
+        Block {
+            kind,
+            bits,
+            level: cell.level,
+        }
+    }
+}
+
+/// The blocks of a box of the world, each read from the world once and
+/// kept as numbers, so that drawing the faces of a chunk, which looks at
+/// every block and its six neighbours, asks the world for each block only
+/// once (issue #492) and compares no ids (issue #722). A place outside the
+/// box is read from the world.
 struct Snapshot<'a, W> {
     world: &'a W,
     /// The lowest corner of the box.
@@ -1273,79 +1487,84 @@ struct Snapshot<'a, W> {
     /// The size of the box.
     size: IVec3,
     /// The blocks of the box, x fastest, then z, then y.
-    cells: Vec<Cell<'a>>,
-    /// The face looks asked of the world so far, by block id and the face's
-    /// outward direction, where the world's looks follow the ids alone
-    /// ([`DrawnWorld::looks_follow_ids`]); `None` where they do not.
-    looks: Option<RefCell<Vec<FaceLook<'a>>>>,
-    /// For each block of the box, in the order of `cells`, whether it is
-    /// drawn and cannot be seen through.
-    opaque: Vec<bool>,
+    blocks: Vec<Block>,
+    /// The numbers of the kinds and textures met, which snapshots of one
+    /// drawing share.
+    palette: Rc<RefCell<Palette<'a>>>,
+    /// Whether the world's looks follow the ids
+    /// ([`DrawnWorld::looks_follow_ids`]), so that the looks of faces are
+    /// asked of it once for each kind, states and direction.
+    looks_follow_ids: bool,
+    /// Where nothing lies below the world's lowest level and no eye looks
+    /// up from there, that level: the space below it hides the faces that
+    /// point down into it, as a block would (issue #678).
+    floor: Option<i32>,
 }
-
-/// The look of the faces of one block id in one direction: the id, the
-/// face's outward direction, and what [`DrawnWorld::face_look`] tells.
-type FaceLook<'a> = (&'a str, IVec3, (Option<String>, Option<IVec3>));
 
 impl<'a, W: DrawnWorld> Snapshot<'a, W> {
     /// The blocks of `world` from `min` to `max`, both included.
     fn of(world: &'a W, min: IVec3, max: IVec3) -> Self {
+        Self::sharing(world, min, max, Rc::new(RefCell::new(Palette::new())))
+    }
+
+    /// [`Snapshot::of`], with the kinds and textures numbered in `palette`.
+    fn sharing(world: &'a W, min: IVec3, max: IVec3, palette: Rc<RefCell<Palette<'a>>>) -> Self {
         let size = (max - min + IVec3::ONE).max(IVec3::ZERO);
-        let cells = world.cells(min, max);
-        let opaque = cells
-            .iter()
-            .map(|cell| cell.solid && !cell.see_through)
-            .collect();
+        let count = size
+            .to_array()
+            .into_iter()
+            .map(|side| usize::try_from(side).unwrap_or(0))
+            .fold(1, usize::saturating_mul);
+        let mut blocks = Vec::with_capacity(count);
+        {
+            let mut palette = palette.borrow_mut();
+            let follows = |id: &str| world.looks_follow_ids() && world.look_follows_states(id);
+            world.each_cell(min, max, |cell| blocks.push(palette.block(cell, follows)));
+        }
+        // A world that gave too few or too many blocks is read block by
+        // block.
+        let (size, blocks) = if blocks.len() == count {
+            (size, blocks)
+        } else {
+            (IVec3::ZERO, Vec::new())
+        };
         Self {
             world,
             min,
             size,
-            cells,
-            opaque,
-            looks: world.looks_follow_ids().then(|| RefCell::new(Vec::new())),
+            blocks,
+            palette,
+            looks_follow_ids: world.looks_follow_ids(),
+            floor: world.closed_below().then(|| world.lowest_level()),
         }
     }
 
-    /// The texture of the face of the block `id` at `pos` whose outward
-    /// direction is `normal`, as [`DrawnWorld::face_look`] tells, asked of
-    /// the world once for each id and direction where the looks follow the
-    /// ids alone: a chunk shows thousands of faces of a handful of kinds.
-    fn face_look(&self, pos: IVec3, id: &'a str, normal: IVec3) -> (Option<String>, Option<IVec3>) {
-        let Some(looks) = &self.looks else {
-            return self.world.face_look(pos, normal);
-        };
-        if self.world.look_follows_states(id) {
-            return self.world.face_look(pos, normal);
-        }
-        if let Some((_, _, look)) = looks
+    /// What drawing asks of the kind numbered `kind`.
+    fn kind(&self, kind: u32) -> KindInfo {
+        self.palette
             .borrow()
-            .iter()
-            .find(|(known, towards, _)| *towards == normal && *known == id)
-        {
-            return look.clone();
-        }
-        let look = self.world.face_look(pos, normal);
-        looks.borrow_mut().push((id, normal, look.clone()));
-        look
-    }
-
-    /// The block at `pos`, asked of the world.
-    fn read(world: &'a W, pos: IVec3) -> Cell<'a> {
-        world.cell(pos)
+            .kinds
+            .get(kind as usize)
+            .copied()
+            .unwrap_or_default()
     }
 
     /// The block at `pos`.
-    fn cell(&self, pos: IVec3) -> Cell<'a> {
+    fn block(&self, pos: IVec3) -> Block {
         match self.held(pos) {
-            Some(cell) => *cell,
-            None => Self::read(self.world, pos),
+            Some(block) => *block,
+            None => {
+                let world = self.world;
+                let follows = |id: &str| world.looks_follow_ids() && world.look_follows_states(id);
+                self.palette.borrow_mut().block(world.cell(pos), follows)
+            }
         }
     }
 
     /// The block at `pos` if it lies in the box. Drawing a chunk asks this
     /// about a hundred thousand times, so it is plain arithmetic on the
     /// coordinates and copies nothing.
-    fn held(&self, pos: IVec3) -> Option<&Cell<'a>> {
+    fn held(&self, pos: IVec3) -> Option<&Block> {
         let x = i64::from(pos.x) - i64::from(self.min.x);
         let y = i64::from(pos.y) - i64::from(self.min.y);
         let z = i64::from(pos.z) - i64::from(self.min.z);
@@ -1359,53 +1578,161 @@ impl<'a, W: DrawnWorld> Snapshot<'a, W> {
         }
         usize::try_from((y * sz + z) * sx + x)
             .ok()
-            .and_then(|index| self.cells.get(index))
+            .and_then(|index| self.blocks.get(index))
     }
 
-    /// Whether the block at `pos` and the six blocks beside it all lie in
-    /// the box and none can be seen through, so that every face of the
-    /// block is hidden and it shows none.
-    fn enclosed(&self, pos: IVec3) -> bool {
-        // Plain arithmetic and slice indexing: drawing a chunk asks this of
-        // every block of it, tens of thousands of times.
-        let opaque: &[bool] = &self.opaque;
-        let at = |p: i32, min: i32, size: i32| {
-            let at = i64::from(p) - i64::from(min);
-            (1..i64::from(size) - 1)
-                .contains(&at)
-                .then_some(at as usize)
-        };
-        let (Some(x), Some(y), Some(z)) = (
-            at(pos.x, self.min.x, self.size.x),
-            at(pos.y, self.min.y, self.size.y),
-            at(pos.z, self.min.z, self.size.z),
-        ) else {
-            return false;
-        };
-        // Each size is at least 3 here, and the list holds one entry per
-        // block of the box, so every index below lies inside it.
-        let (sx, sz) = (self.size.x as usize, self.size.z as usize);
-        let layer = sx.saturating_mul(sz);
-        if opaque.len() != layer.saturating_mul(self.size.y as usize) {
-            return false;
+    /// The texture of the face of the block of the kind `kind` at `pos`
+    /// whose outward direction is `CUBE_FACES[face]`, as
+    /// [`DrawnWorld::face_look`] tells. Where the looks follow the ids, it
+    /// is asked of the world once for each kind, number for its states
+    /// (`state`, [`DrawnWorld::look_state`]) and direction: a chunk shows
+    /// thousands of faces of a handful of kinds.
+    fn face_look(&self, pos: IVec3, kind: u32, state: u32, face: usize) -> FaceLook {
+        let normal = CUBE_FACES[face].0;
+        if !self.looks_follow_ids {
+            let (texture, along) = self.world.face_look(pos, normal);
+            return (self.palette.borrow_mut().texture(texture), along);
         }
-        let i = (y * sz + z) * sx + x;
-        opaque[i]
-            && opaque[i - 1]
-            && opaque[i + 1]
-            && opaque[i - sx]
-            && opaque[i + sx]
-            && opaque[i - layer]
-            && opaque[i + layer]
+        let known = self
+            .palette
+            .borrow()
+            .looks
+            .get(kind as usize)
+            .and_then(|looks| looks.iter().find(|(known, _)| *known == state))
+            .and_then(|(_, faces)| faces[face]);
+        if let Some(look) = known {
+            return look;
+        }
+        let (texture, along) = self.world.face_look(pos, normal);
+        let mut palette = self.palette.borrow_mut();
+        let look = (palette.texture(texture), along);
+        if let Some(looks) = palette.looks.get_mut(kind as usize) {
+            match looks.iter_mut().find(|(known, _)| *known == state) {
+                Some((_, faces)) => faces[face] = Some(look),
+                None => {
+                    let mut faces = [None; 6];
+                    faces[face] = Some(look);
+                    looks.push((state, faces));
+                }
+            }
+        }
+        look
     }
 
-    /// Whether the face of a block of `id` that touches `beside` is hidden,
-    /// as [`hidden`] tells.
-    fn hidden(&self, id: Option<&str>, beside: IVec3) -> bool {
-        if below_the_world(self.world, beside) {
+    /// The looks of the faces of the kind `kind` with the number `state`
+    /// for its states, by direction, as far as they are known: each is
+    /// asked of the world through [`Snapshot::face_look`] the first time.
+    /// None are known where the looks do not follow the ids.
+    fn known_looks(&self, kind: u32, state: u32) -> [Option<FaceLook>; 6] {
+        if !self.looks_follow_ids {
+            return [None; 6];
+        }
+        self.palette
+            .borrow()
+            .looks
+            .get(kind as usize)
+            .and_then(|looks| looks.iter().find(|(known, _)| *known == state))
+            .map_or([None; 6], |(_, faces)| *faces)
+    }
+
+    /// The number for the states the look of the block of the kind `kind`
+    /// at `pos` follows; 0 where it follows none.
+    fn look_state(&self, pos: IVec3, kind: u32) -> u32 {
+        if self.looks_follow_ids && self.kind(kind).follows_states {
+            self.world.look_state(pos)
+        } else {
+            0
+        }
+    }
+
+    /// Whether the face of a block of the kind `kind` that touches `beside`
+    /// is hidden, as [`hidden`] tells.
+    fn hidden(&self, kind: u32, beside: IVec3) -> bool {
+        if self.floor.is_some_and(|floor| beside.y < floor) {
             return true;
         }
-        covered_by(&self.cell(beside), beside, id, |at| self.cell(at))
+        covered_by(self, beside, kind)
+    }
+}
+
+/// The faces of one drawing, by look: each look as the numbers of its kind
+/// and texture in the drawing's [`Palette`], so that finding the faces a
+/// face joins copies and compares no text (issue #722).
+#[derive(Default)]
+struct Groups {
+    keys: Vec<GroupKey>,
+    faces: Vec<Faces>,
+    /// The group found last: the faces of one block mostly go together.
+    last: usize,
+}
+
+/// A [`Look`] by the numbers of its kind and texture.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct GroupKey {
+    kind: u32,
+    texture: u32,
+    flowing: bool,
+    falling: bool,
+    seen: Seen,
+}
+
+impl Groups {
+    /// The faces `faces` of an earlier drawing of `world`, numbered in
+    /// `palette`.
+    fn of<'a>(
+        faces: BTreeMap<Look, Faces>,
+        world: &impl DrawnWorld,
+        palette: &RefCell<Palette<'a>>,
+    ) -> Self {
+        let mut groups = Self::default();
+        let follows = |id: &str| world.looks_follow_ids() && world.look_follows_states(id);
+        let mut palette = palette.borrow_mut();
+        for (look, faces) in faces {
+            groups.keys.push(GroupKey {
+                kind: palette.named(Cow::Owned(look.id), follows),
+                texture: palette.texture(look.texture),
+                flowing: look.flowing,
+                falling: look.falling,
+                seen: look.seen,
+            });
+            groups.faces.push(faces);
+        }
+        groups
+    }
+
+    /// The faces of the look `key`.
+    fn entry(&mut self, key: GroupKey) -> &mut Faces {
+        if self.keys.get(self.last) != Some(&key) {
+            self.last = match self.keys.iter().position(|known| *known == key) {
+                Some(found) => found,
+                None => {
+                    self.keys.push(key);
+                    self.faces.push(Faces::default());
+                    self.keys.len() - 1
+                }
+            };
+        }
+        &mut self.faces[self.last]
+    }
+
+    /// The faces by look, with the names of their kinds and textures from
+    /// `palette`.
+    fn into_looks(self, palette: &RefCell<Palette>) -> BTreeMap<Look, Faces> {
+        let palette = palette.borrow();
+        self.keys
+            .into_iter()
+            .zip(self.faces)
+            .map(|(key, faces)| {
+                let look = Look {
+                    id: palette.names[key.kind as usize].to_string(),
+                    texture: palette.textures[key.texture as usize].clone(),
+                    flowing: key.flowing,
+                    falling: key.falling,
+                    seen: key.seen,
+                };
+                (look, faces)
+            })
+            .collect()
     }
 }
 
@@ -1416,9 +1743,8 @@ fn faces_in(
     highest: i32,
     shading: Shading,
 ) -> BTreeMap<Look, Faces> {
-    let mut kinds: BTreeMap<Look, Faces> = BTreeMap::new();
     if xs.is_empty() || zs.is_empty() || highest < 0 {
-        return kinds;
+        return BTreeMap::new();
     }
     // The faces of a block depend on the blocks beside it and on the water
     // around and above them: one block more on every side.
@@ -1430,20 +1756,47 @@ fn faces_in(
         IVec3::new(xs.start - 1, lowest - 1, zs.start - 1),
         IVec3::new(xs.end, highest.saturating_add(2), zs.end),
     );
-
+    let mut groups = Groups::default();
+    // Most blocks of a chunk are air or lie deep in the ground, where every
+    // face is hidden: they are passed over at once, by plain indexing into
+    // the box, which holds every block below and one more on every side
+    // (issue #722).
+    let (sx, sz) = (shown.size.x as usize, shown.size.z as usize);
+    let layer = sx * sz;
+    let blocks: &[Block] = &shown.blocks;
+    if blocks.len() != layer * shown.size.y as usize {
+        // A world that gave too few or too many blocks: each is asked of it.
+        for x in xs {
+            for z in zs.clone() {
+                for y in lowest..=highest {
+                    add_block_faces(&mut groups, shown, IVec3::new(x, y, z), shading);
+                }
+            }
+        }
+        return groups.into_looks(&shown.palette);
+    }
+    let enclosed = |i: usize| {
+        blocks[i].opaque()
+            && blocks[i - 1].opaque()
+            && blocks[i + 1].opaque()
+            && blocks[i - sx].opaque()
+            && blocks[i + sx].opaque()
+            && blocks[i - layer].opaque()
+            && blocks[i + layer].opaque()
+    };
     for x in xs {
         for z in zs.clone() {
+            // The box starts one block before the first x, z and level.
+            let column = (z - shown.min.z) as usize * sx + (x - shown.min.x) as usize;
             for y in lowest..=highest {
-                let pos = IVec3::new(x, y, z);
-                // Most blocks of a chunk lie deep in the ground, where every
-                // face is hidden: they are passed over at once.
-                if !shown.enclosed(pos) {
-                    add_block_faces(&mut kinds, shown, pos, shading);
+                let i = (y - shown.min.y) as usize * layer + column;
+                if blocks[i].solid() && !enclosed(i) {
+                    add_block_faces(&mut groups, shown, IVec3::new(x, y, z), shading);
                 }
             }
         }
     }
-    kinds
+    groups.into_looks(&shown.palette)
 }
 
 /// Whether the faces of blocks of `id` keep their own look and are never
@@ -1456,12 +1809,7 @@ fn keeps_its_look(id: &str) -> bool {
 /// drawn block but water, lava, fire, plants and the torch, which light
 /// passes (`game-mechanics/BLOCKS.md`, Blocks: plants; Blocks: properties).
 fn darkens_corners(shown: &Snapshot<impl DrawnWorld>, pos: IVec3) -> bool {
-    let cell = shown.cell(pos);
-    cell.solid
-        && !cell.id.is_some_and(|id| {
-            keeps_its_look(id)
-                || (cell.see_through && (Plant::from_id(id).is_some() || id == torch::ID))
-        })
+    shown.block(pos).darkens()
 }
 
 /// How far in from the edges of its square a plant's crossed faces stand.
@@ -1475,14 +1823,18 @@ const PLANT_SHIFT: f32 = 0.1;
 /// drawn from the middle of its square.
 const TORCH_LEAN: f32 = 0.3;
 
-/// Adds the faces of the plant `plant` at `pos` to `kinds`: moved a little
-/// off the middle of its square, and in play, grass and high grass take the
-/// colour of the grass top under them. See [`add_crossed_faces`].
-fn add_plant_faces<'a, W: DrawnWorld>(
-    kinds: &mut BTreeMap<Look, Faces>,
-    shown: &Snapshot<'a, W>,
+/// The place of the upward direction in [`CUBE_FACES`].
+const UP: usize = 2;
+
+/// Adds the faces of the plant `plant` of the kind `kind` at `pos` to
+/// `groups`: moved a little off the middle of its square, and in play,
+/// grass and high grass take the colour of the grass top under them. See
+/// [`add_crossed_faces`].
+fn add_plant_faces<W: DrawnWorld>(
+    groups: &mut Groups,
+    shown: &Snapshot<W>,
     pos: IVec3,
-    id: &'a str,
+    kind: u32,
     plant: Plant,
     shading: Shading,
 ) {
@@ -1494,47 +1846,47 @@ fn add_plant_faces<'a, W: DrawnWorld>(
         [1.0; 3]
     };
     let offset = Vec3::new(shift(hash), 0.0, shift(hash >> 4));
-    add_crossed_faces(kinds, shown, pos, id, offset, tint, shading);
+    add_crossed_faces(groups, shown, pos, kind, offset, tint, shading);
 }
 
-/// Adds the faces of the torch at `pos` to `kinds`: in the middle of its
-/// square, or nearer the block it is set against when that is a side of it
-/// (`game-mechanics/BLOCKS.md`, Blocks: properties). See [`add_crossed_faces`].
-fn add_torch_faces<'a, W: DrawnWorld>(
-    kinds: &mut BTreeMap<Look, Faces>,
-    shown: &Snapshot<'a, W>,
+/// Adds the faces of the torch of the kind `kind` at `pos` to `groups`: in
+/// the middle of its square, or nearer the block it is set against when
+/// that is a side of it (`game-mechanics/BLOCKS.md`, Blocks: properties).
+/// See [`add_crossed_faces`].
+fn add_torch_faces<W: DrawnWorld>(
+    groups: &mut Groups,
+    shown: &Snapshot<W>,
     pos: IVec3,
-    id: &'a str,
+    kind: u32,
     shading: Shading,
 ) {
     let side = shown.world.support_side(pos);
     let offset = Vec3::new(side.x as f32, 0.0, side.z as f32) * TORCH_LEAN;
-    add_crossed_faces(kinds, shown, pos, id, offset, [1.0; 3], shading);
+    add_crossed_faces(groups, shown, pos, kind, offset, [1.0; 3], shading);
 }
 
 /// Adds two upright faces that cross in the middle of the square of `pos`,
-/// moved by `offset`, to `kinds`, each showing the whole picture of `id`,
-/// seen from both sides (`game-mechanics/BLOCKS.md`, Blocks: plants). In
-/// play the faces are lit as from above and take the colour `tint`.
-fn add_crossed_faces<'a, W: DrawnWorld>(
-    kinds: &mut BTreeMap<Look, Faces>,
-    shown: &Snapshot<'a, W>,
+/// moved by `offset`, to `groups`, each showing the whole picture of the
+/// kind `kind`, seen from both sides (`game-mechanics/BLOCKS.md`, Blocks:
+/// plants). In play the faces are lit as from above and take the colour
+/// `tint`.
+fn add_crossed_faces<W: DrawnWorld>(
+    groups: &mut Groups,
+    shown: &Snapshot<W>,
     pos: IVec3,
-    id: &'a str,
+    kind: u32,
     offset: Vec3,
     tint: [f32; 3],
     shading: Shading,
 ) {
-    let (texture, _) = shown.face_look(pos, id, IVec3::Y);
-    let faces = kinds
-        .entry(Look {
-            id: id.to_owned(),
-            texture,
-            flowing: false,
-            falling: false,
-            seen: Seen::Both,
-        })
-        .or_default();
+    let (texture, _) = shown.face_look(pos, kind, shown.look_state(pos, kind), UP);
+    let faces = groups.entry(GroupKey {
+        kind,
+        texture,
+        flowing: false,
+        falling: false,
+        seen: Seen::Both,
+    });
     let (low, high) = (PLANT_INSET, 1.0 - PLANT_INSET);
     let base = pos.as_vec3() + offset;
     let colour = shading.faces.then(|| {
@@ -1602,34 +1954,33 @@ fn corner_level_at(
     )
 }
 
-/// Adds the faces of the block at `pos` to `kinds`, by look: a face only
+/// Adds the faces of the block at `pos` to `groups`, by look: a face only
 /// where the block borders air or a block it can be seen through.
 fn add_block_faces<W: DrawnWorld>(
-    kinds: &mut BTreeMap<Look, Faces>,
+    groups: &mut Groups,
     shown: &Snapshot<W>,
     pos: IVec3,
     shading: Shading,
 ) {
-    let cell = shown.cell(pos);
-    if !cell.solid {
+    let block = shown.block(pos);
+    if !block.solid() || block.kind == 0 {
         return;
     }
-    let Some(id) = cell.id else {
-        return;
-    };
-    if let Some(plant) = Plant::from_id(id) {
-        add_plant_faces(kinds, shown, pos, id, plant, shading);
-        return;
-    }
-    if id == torch::ID {
-        add_torch_faces(kinds, shown, pos, id, shading);
+    let kind = block.kind;
+    let info = shown.kind(kind);
+    if let Some(plant) = info.plant {
+        add_plant_faces(groups, shown, pos, kind, plant, shading);
         return;
     }
-    let level = cell.level;
-    let water = id == WATER_ID;
+    if info.torch {
+        add_torch_faces(groups, shown, pos, kind, shading);
+        return;
+    }
+    let level = block.level;
+    let water = info.water;
     // Water, lava and fire keep their own look (`specification/WORLD.md`,
     // Shading of blocks).
-    let shaded = shading.faces && !keeps_its_look(id);
+    let shaded = shading.faces && !info.keeps_its_look;
     let shading = if shaded { shading } else { Shading::NONE };
     let falling = water && level == Some(FALLING_WATER_LEVEL);
     let flowing = !falling && level.is_some_and(|level| level > 0);
@@ -1637,11 +1988,22 @@ fn add_block_faces<W: DrawnWorld>(
     // water there.
     let tops = water
         .then(|| [[0, 0], [0, 1], [1, 0], [1, 1]].map(|[cx, cz]| water_corner(shown, pos, cx, cz)));
-    for (normal, corners) in CUBE_FACES {
-        if shown.hidden(cell.id, pos + normal) {
+    // The number for the states the block's look follows, asked of the
+    // world once, at its first drawn face.
+    // The looks of its faces known so far, taken once for the block.
+    let mut looks: Option<(u32, [Option<FaceLook>; 6])> = None;
+    for (face, (normal, corners)) in CUBE_FACES.into_iter().enumerate() {
+        if shown.hidden(kind, pos + normal) {
             continue;
         }
-        let (texture, along) = shown.face_look(pos, id, normal);
+        let (state, known) = *looks.get_or_insert_with(|| {
+            let state = shown.look_state(pos, kind);
+            (state, shown.known_looks(kind, state))
+        });
+        let (texture, along) = match known[face] {
+            Some(look) => look,
+            None => shown.face_look(pos, kind, state, face),
+        };
         // How bright each corner of the face is, where it is shaded.
         let levels = corners.map(|corner| {
             if shading.corners {
@@ -1664,9 +2026,9 @@ fn add_block_faces<W: DrawnWorld>(
                 corner[2] + pos.z as f32,
             ]
         });
-        let look = |seen| Look {
-            id: id.to_owned(),
-            texture: texture.clone(),
+        let look = |seen| GroupKey {
+            kind,
+            texture,
             flowing,
             falling,
             seen,
@@ -1681,19 +2043,19 @@ fn add_block_faces<W: DrawnWorld>(
             // face for each block of depth; seen from below, it has the
             // water's own tint.
             let colour = surface_colour(water_tint(falling, flowing), water_depth(shown, pos));
-            let above = kinds.entry(look(Seen::Above)).or_default();
+            let above = groups.entry(look(Seen::Above));
             above.push_face(pos, at, normal, uvs, Some([colour; 4]), order);
             let mut under = at;
             under.reverse();
             let mut under_uvs = uvs;
             under_uvs.reverse();
-            let below = kinds.entry(look(Seen::Below)).or_default();
+            let below = groups.entry(look(Seen::Below));
             below.push_face(pos, under, -normal, under_uvs, None, order);
             continue;
         }
         // In play, each grass top is turned and shaded its own way, chosen
         // from its place (issue #574).
-        let grass_top = shaded && id == GRASS_BLOCK_ID && normal == IVec3::Y;
+        let grass_top = shaded && info.grass_block && normal == IVec3::Y;
         let uvs = if grass_top {
             turned_uvs(uvs, grass_turn(pos))
         } else {
@@ -1708,7 +2070,7 @@ fn add_block_faces<W: DrawnWorld>(
                 [r, g, b, 1.0]
             })
         });
-        let faces = kinds.entry(look(Seen::Both)).or_default();
+        let faces = groups.entry(look(Seen::Both));
         faces.push_face(pos, at, normal, uvs, colours, order);
     }
 }
@@ -3599,7 +3961,7 @@ mod tests {
             IVec3::new(corner.x - 1, -1, corner.y - 1),
             IVec3::new(corner.x + CHUNK_SIDE, highest + 2, corner.y + CHUNK_SIDE),
         );
-        let mut slow = BTreeMap::new();
+        let mut slow = Groups::default();
         for x in corner.x..corner.x + CHUNK_SIDE {
             for z in corner.y..corner.y + CHUNK_SIDE {
                 for y in 0..=highest {
@@ -3607,6 +3969,7 @@ mod tests {
                 }
             }
         }
+        let slow = slow.into_looks(&snapshot.palette);
         assert!(
             slow.keys().any(|look| look.id == WATER_ID),
             "the chunk shows water"
@@ -4233,5 +4596,133 @@ mod tests {
         let bare = top_colours(&Field(false));
         assert_eq!(bare.len(), 4, "the top of the dirt beside the torch");
         assert_eq!(top_colours(&Field(true)), bare);
+    }
+
+    /// A grove for counting what drawing asks of the world: leaves in a
+    /// checker pattern, so that most of their faces are drawn, of two tree
+    /// types by the column, on a floor of stone, with the look of every
+    /// face told by the id, the tree type and the direction.
+    #[derive(Resource, Default)]
+    struct Grove {
+        /// How many times drawing asked the look of a face.
+        looks_asked: std::sync::atomic::AtomicUsize,
+        /// How many times drawing asked whether a kind's look follows its
+        /// states.
+        kinds_asked: std::sync::atomic::AtomicUsize,
+    }
+
+    impl Grove {
+        const SIDE: i32 = CHUNK_SIDE;
+
+        /// The tree type of the leaves at `pos`, 1 or 2.
+        fn tree(pos: IVec3) -> u32 {
+            1 + (pos.x.rem_euclid(2) as u32)
+        }
+    }
+
+    impl DrawnWorld for Grove {
+        fn is_solid(&self, pos: IVec3) -> bool {
+            self.block_id(pos).is_some()
+        }
+
+        fn width(&self) -> i32 {
+            Self::SIDE
+        }
+
+        fn highest_level(&self) -> i32 {
+            4
+        }
+
+        fn block_id(&self, pos: IVec3) -> Option<&str> {
+            let inside = (0..Self::SIDE).contains(&pos.x) && (0..Self::SIDE).contains(&pos.z);
+            match pos.y {
+                0 if inside => Some("wanderlands:stone"),
+                1..=4 if inside && (pos.x + pos.y + pos.z) % 2 == 0 => Some(leaves::ID),
+                _ => None,
+            }
+        }
+
+        fn see_through(&self, pos: IVec3) -> bool {
+            self.block_id(pos) == Some(leaves::ID)
+        }
+
+        fn face_look(&self, pos: IVec3, normal: IVec3) -> (Option<String>, Option<IVec3>) {
+            self.looks_asked
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let texture = match self.block_id(pos) {
+                Some(id) if id == leaves::ID => format!("leaves {} {normal}", Self::tree(pos)),
+                Some(id) => format!("{id} {normal}"),
+                None => return (None, None),
+            };
+            (Some(texture), None)
+        }
+
+        fn looks_follow_ids(&self) -> bool {
+            true
+        }
+
+        fn look_follows_states(&self, id: &str) -> bool {
+            self.kinds_asked
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            id == leaves::ID
+        }
+
+        fn look_state(&self, pos: IVec3) -> u32 {
+            if self.block_id(pos) == Some(leaves::ID) {
+                Self::tree(pos)
+            } else {
+                0
+            }
+        }
+    }
+
+    #[test]
+    fn the_look_of_a_face_is_asked_once_for_each_kind_states_and_direction() {
+        // Issue #722: drawing a chunk asks the look of each kind, number
+        // for its states and direction once, not again for every face.
+        let grove = Grove::default();
+        let faces = chunk_faces(&grove, IVec2::ZERO);
+        let drawn: usize = faces.values().map(|kind| kind.blocks.len()).sum();
+        let asked = grove.looks_asked.into_inner();
+        // Stone, and leaves of two tree types, in six directions.
+        let looks = (1 + 2) * 6;
+        assert!(drawn > 10 * looks, "the grove draws many faces: {drawn}");
+        assert!(
+            asked <= looks,
+            "the looks were asked {asked} times for {drawn} faces"
+        );
+    }
+
+    #[test]
+    fn every_face_shows_the_look_of_its_own_block() {
+        // Issue #722: the looks asked once stand for every block of the
+        // same kind and states, and for no other.
+        let grove = Grove::default();
+        let faces = chunk_faces(&grove, IVec2::ZERO);
+        let mut checked = 0;
+        for (look, kind) in &faces {
+            for (quad, block) in kind.blocks.iter().enumerate() {
+                let normal = Vec3::from_array(kind.normals[quad * 4]).as_ivec3();
+                let (texture, _) = Grove::default().face_look(*block, normal);
+                assert_eq!(
+                    look.texture, texture,
+                    "the face of {block} towards {normal}"
+                );
+                checked += 1;
+            }
+        }
+        assert!(checked > 0, "faces were drawn");
+    }
+
+    #[test]
+    fn what_drawing_asks_of_a_kind_is_worked_out_once() {
+        // Issue #722: a drawing works out what it needs of each kind of
+        // block once, not for every block or face.
+        let grove = Grove::default();
+        let faces = chunk_faces(&grove, IVec2::ZERO);
+        assert!(!faces.is_empty(), "faces were drawn");
+        let asked = grove.kinds_asked.into_inner();
+        // Stone and leaves.
+        assert!(asked <= 2, "asked {asked} times about 2 kinds");
     }
 }
