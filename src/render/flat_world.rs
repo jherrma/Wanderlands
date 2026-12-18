@@ -29,6 +29,7 @@ use crate::blocks::def::{Face, GRASS_BLOCK_ID};
 use crate::blocks::kinds::glass;
 use crate::blocks::kinds::leaves;
 use crate::blocks::kinds::plants::Plant;
+use crate::blocks::kinds::snow::SNOW_ID;
 use crate::blocks::kinds::torch;
 use crate::fire::FIRE_ID;
 use crate::settings::Settings;
@@ -96,6 +97,11 @@ pub trait DrawnWorld: Resource {
     /// default `IVec3::ZERO`: a torch stands in the middle of its square.
     fn support_side(&self, _pos: IVec3) -> IVec3 {
         IVec3::ZERO
+    }
+    /// How high the top of the block at `pos` is, in blocks, for snow,
+    /// which is as high as its layers. By default a full block high.
+    fn top_height(&self, _pos: IVec3) -> f32 {
+        1.0
     }
     /// The chunks that are drawn, each by its (x, z) in chunks. By default
     /// the chunks that cover the square of [`DrawnWorld::width`].
@@ -1824,6 +1830,8 @@ struct KindInfo {
     keeps_its_look: bool,
     grass_block: bool,
     torch: bool,
+    /// Snow, drawn as high as its layers.
+    snow: bool,
     /// Whether the look of its faces follows the block's states as well
     /// as its id ([`DrawnWorld::look_follows_states`]).
     follows_states: bool,
@@ -1839,6 +1847,7 @@ impl KindInfo {
             plant: Plant::from_id(id),
             keeps_its_look: keeps_its_look(id),
             grass_block: id == GRASS_BLOCK_ID,
+            snow: id == SNOW_ID,
             torch: id == torch::ID,
             follows_states,
         }
@@ -2597,7 +2606,8 @@ fn add_block_faces<W: DrawnWorld>(
     // The top corners of water, lowered to the height of the
     // water there.
     let tops = water
-        .then(|| [[0, 0], [0, 1], [1, 0], [1, 1]].map(|[cx, cz]| water_corner(shown, pos, cx, cz)));
+        .then(|| [[0, 0], [0, 1], [1, 0], [1, 1]].map(|[cx, cz]| water_corner(shown, pos, cx, cz)))
+        .or_else(|| info.snow.then(|| [shown.world.top_height(pos); 4]));
     // The number for the states the block's look follows, asked of the
     // world once, at its first drawn face.
     // The looks of its faces known so far, taken once for the block.

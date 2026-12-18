@@ -2001,6 +2001,63 @@ mod tests {
         );
     }
 
+    const SNOW: &str = "wanderlands:snow";
+
+    fn layers_at(app: &App, pos: IVec3) -> Option<&'static str> {
+        let states = app.world().resource::<Yard>().block_states(pos);
+        ["1", "2", "3", "4", "5", "6", "7", "8"]
+            .into_iter()
+            .find(|n| states.get(crate::blocks::state::LAYERS) == Some(*n))
+    }
+
+    #[test]
+    fn snow_placed_on_a_block_lies_there_as_one_layer() {
+        // specification/BLOCKS.md, Snow.
+        let mut yard = yard_with(AHEAD, "wanderlands:dirt");
+        let placed = BEFORE_AHEAD;
+        yard.changed
+            .insert(placed - IVec3::Y, Some("wanderlands:dirt".to_owned()));
+        let mut app = app_in_the_yard(GameMode::Survival, yard);
+        holding(&mut app, &[(0, ItemStack::new(SNOW, 4))], 0);
+        look_east(&mut app);
+        right_click(&mut app);
+        assert_eq!(block(&app, placed).as_deref(), Some(SNOW));
+        assert_eq!(layers_at(&app, placed), Some("1"));
+        assert_eq!(hotbar_slot(&app, 0), Some(ItemStack::new(SNOW, 3)));
+    }
+
+    #[test]
+    fn snow_is_not_placed_over_air() {
+        // specification/BLOCKS.md, Snow: it lies on a solid block.
+        let mut app = app_in_the_yard(GameMode::Survival, yard_with(AHEAD, "wanderlands:dirt"));
+        holding(&mut app, &[(0, ItemStack::new(SNOW, 4))], 0);
+        look_east(&mut app);
+        right_click(&mut app);
+        assert_eq!(block(&app, BEFORE_AHEAD), None);
+        assert_eq!(hotbar_slot(&app, 0), Some(ItemStack::new(SNOW, 4)));
+    }
+
+    #[test]
+    fn snow_used_on_snow_adds_a_layer_and_eight_is_the_most() {
+        // game-mechanics/BLOCKS.md, Blocks: snow: up to 8 layers.
+        let mut yard = yard_with(AHEAD, SNOW);
+        yard.states
+            .insert(AHEAD, crate::blocks::kinds::snow::layer_states(7));
+        let mut app = app_in_the_yard(GameMode::Survival, yard);
+        holding(&mut app, &[(0, ItemStack::new(SNOW, 4))], 0);
+        look_east(&mut app);
+        right_click(&mut app);
+        assert_eq!(layers_at(&app, AHEAD), Some("8"));
+        assert_eq!(hotbar_slot(&app, 0), Some(ItemStack::new(SNOW, 3)));
+        right_click(&mut app);
+        assert_eq!(layers_at(&app, AHEAD), Some("8"), "no ninth layer");
+        assert_eq!(
+            block(&app, BEFORE_AHEAD),
+            None,
+            "nothing in the air beside it"
+        );
+    }
+
     #[test]
     fn with_an_empty_hand_a_right_click_places_nothing() {
         for mode in [GameMode::Survival, GameMode::Creative] {
