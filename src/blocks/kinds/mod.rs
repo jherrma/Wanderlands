@@ -6,6 +6,7 @@ pub mod bedrock;
 pub mod cloud;
 pub mod fence;
 pub mod furnace;
+pub mod glass;
 pub mod ground;
 pub mod leaves;
 pub mod obsidian;

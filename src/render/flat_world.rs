@@ -20,6 +20,7 @@ use crate::app_state::{AppState, playing};
 use crate::assets::lookup::AssetLookup;
 use crate::blocks::breaking::{LAVA_ID, WATER_ID, face_texture};
 use crate::blocks::def::{Face, GRASS_BLOCK_ID};
+use crate::blocks::kinds::glass;
 use crate::blocks::kinds::leaves;
 use crate::blocks::kinds::plants::Plant;
 use crate::fire::FIRE_ID;
@@ -496,7 +497,7 @@ pub(super) fn block_material(
     StandardMaterial {
         base_color_texture: Some(image(name)),
         perceptual_roughness: 1.0,
-        alpha_mode: if look.id == leaves::ID || plant {
+        alpha_mode: if look.id == leaves::ID || look.id == glass::ID || plant {
             AlphaMode::Mask(0.5)
         } else {
             AlphaMode::Opaque
@@ -2232,6 +2233,27 @@ mod tests {
             material.alpha_mode
         );
         assert!(material.base_color_texture.is_some(), "with their texture");
+    }
+
+    #[test]
+    fn glass_is_drawn_cut_out_so_its_clear_inside_shows_what_is_behind() {
+        // specification/BLOCKS.md, Glass block: a clear block, with a visible
+        // edge (issue #147). The clear pixels of its texture are fully clear
+        // and the edge fully covered, so the face is cut out, not blended.
+        let look = Look {
+            id: glass::ID.to_owned(),
+            texture: Some(glass::TEXTURE.to_owned()),
+            flowing: false,
+            falling: false,
+            seen: Seen::Both,
+        };
+        let material = block_material(&look, |_| Handle::default());
+        assert!(
+            matches!(material.alpha_mode, AlphaMode::Mask(_)),
+            "glass is cut out, not opaque: {:?}",
+            material.alpha_mode
+        );
+        assert!(material.base_color_texture.is_some(), "with its texture");
     }
 
     /// A drawn world of a dirt floor at level 0 and water above it: each

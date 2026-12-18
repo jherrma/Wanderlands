@@ -12,6 +12,7 @@ use wanderlands::blocks::def::{BLOCKS, Face};
 use wanderlands::blocks::kinds::bedrock::BEDROCK;
 use wanderlands::blocks::kinds::cloud::CLOUD;
 use wanderlands::blocks::kinds::furnace::Furnace;
+use wanderlands::blocks::kinds::glass;
 use wanderlands::blocks::kinds::leaves::Leaves;
 use wanderlands::blocks::kinds::plants::Plant;
 use wanderlands::blocks::kinds::stairs::Stairs;
@@ -232,6 +233,42 @@ fn the_leaves_of_each_tree_type_have_gaps_the_view_passes_through() {
             alpha.iter().all(|&a| a == 0 || a == 255),
             "{name}: every pixel is either a gap or leaf, none half clear"
         );
+    }
+}
+
+#[test]
+fn every_glass_face_has_a_16_by_16_texture() {
+    for face in [Face::Top, Face::Bottom, Face::Side] {
+        let name = face_texture(glass::ID, face).unwrap_or_default();
+        assert_16_by_16(&name);
+    }
+}
+
+#[test]
+fn the_glass_is_clear_inside_so_the_view_passes_through() {
+    // specification/BLOCKS.md, Glass block: transparent, light and sight
+    // pass through it. The inside is fully clear and drawn cut out, so
+    // there are no half clear pixels.
+    let alpha = alpha_of(glass::TEXTURE);
+    let inside = |x: usize, y: usize| alpha[y * 16 + x];
+    assert_eq!(inside(8, 8), 0, "the middle of the glass is clear");
+    let clear = alpha.iter().filter(|&&a| a == 0).count();
+    assert!(clear > alpha.len() / 2, "the glass is mostly clear");
+    assert!(
+        alpha.iter().all(|&a| a == 0 || a == 255),
+        "every pixel is either clear or covered, none half clear"
+    );
+}
+
+#[test]
+fn the_glass_has_a_visible_edge_all_around() {
+    // Issue #147: a glass block is clear inside, but its edge shows, so it
+    // can be seen in the world. The one pixel border is fully covered.
+    let alpha = alpha_of(glass::TEXTURE);
+    for i in 0..16 {
+        for (x, y) in [(i, 0), (i, 15), (0, i), (15, i)] {
+            assert_eq!(alpha[y * 16 + x], 255, "edge pixel ({x}, {y}) is visible");
+        }
     }
 }
 

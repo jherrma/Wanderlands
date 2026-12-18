@@ -21,6 +21,8 @@ pub struct Hardness(u32);
 /// Hardness 0.2: leaves of every tree type (row "Leaves") and the bed (row
 /// "Bed").
 pub const HARDNESS_0_2: Hardness = Hardness(2);
+/// Hardness 0.3: the glass block (row "Glass block, glass pane").
+pub const HARDNESS_0_3: Hardness = Hardness(3);
 /// Hardness 0.5: dirt and sand (row "Dirt, sand").
 pub const HARDNESS_0_5: Hardness = Hardness(5);
 /// Hardness 0.6: the grass block and gravel (row "Grass block, gravel").
