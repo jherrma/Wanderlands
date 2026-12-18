@@ -8,9 +8,10 @@
 //!   (`game-mechanics/SOUND.md`, Volume setting).
 //! - Graphics: vertical sync, on or off (issue #497), a slider for the view
 //!   distance, in chunks, which sets the simulation distance too (issue
-//!   #644), anti-aliasing and, in the desktop versions only, shadows, each a
-//!   ladder from off through low and medium to high (issues #569 and #647),
-//!   and corner shading, on or off (issue #566).
+//!   #644), anti-aliasing and, in the desktop versions only, shadows, each
+//!   with a switch, on or off, and a step from low through medium to high
+//!   (issues #569, #647 and #679), and corner shading, on or off (issue
+//!   #566).
 //!
 //! The other settings come with issue #33.
 //!
@@ -37,8 +38,9 @@ use super::main_menu::{MenuScreen, button_colour, menu_button};
 use super::pause_menu::PauseScreen;
 use super::submenu::{BACK_KEY, BACK_LABEL, submenu_footer, submenu_header, submenu_screen};
 use crate::settings::{
-    DISTANCE_CHOICES, MAX_SENSITIVITY, MAX_VOLUME, MIN_SENSITIVITY, Quality, SENSITIVITY_STEP,
-    Settings, VOLUME_STEP, nearest_sensitivity, nearest_volume, shadows_offered, store_settings,
+    DISTANCE_CHOICES, MAX_SENSITIVITY, MAX_VOLUME, MIN_SENSITIVITY, Quality, QualitySetting,
+    SENSITIVITY_STEP, Settings, VOLUME_STEP, nearest_sensitivity, nearest_volume, shadows_offered,
+    store_settings,
 };
 use crate::storage::DataFolder;
 use crate::text::font::interface_text;
@@ -102,7 +104,8 @@ impl SettingsSection {
     }
 }
 
-/// A setting that is on or off, shown as a row with a switch.
+/// A setting that is on or off, shown with a switch: a row of its own, or
+/// the switch of a ladder row (issue #679).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Switch {
     /// Vertical sync (issue #497).
@@ -110,6 +113,8 @@ pub enum Switch {
     /// Corner shading (issue #566). The name is recorded in
     /// `FEATURE-NAMES.md`.
     CornerShading,
+    /// Whether a setting with quality steps is on.
+    Ladder(Ladder),
 }
 
 impl Switch {
@@ -118,14 +123,20 @@ impl Switch {
         match self {
             Switch::Vsync => settings.vsync,
             Switch::CornerShading => settings.corner_shading,
+            Switch::Ladder(ladder) => ladder.of(settings).on,
         }
     }
 
-    /// Turns the setting over in `settings`.
+    /// Turns the setting over in `settings`, and nothing else; a ladder
+    /// keeps its step.
     fn flip(self, settings: &mut Settings) {
         match self {
             Switch::Vsync => settings.vsync = !settings.vsync,
             Switch::CornerShading => settings.corner_shading = !settings.corner_shading,
+            Switch::Ladder(ladder) => {
+                let setting = ladder.setting(settings);
+                setting.on = !setting.on;
+            }
         }
     }
 
@@ -133,6 +144,7 @@ impl Switch {
         match self {
             Switch::Vsync => "Vertical sync",
             Switch::CornerShading => "Corner shading",
+            Switch::Ladder(ladder) => ladder.name(),
         }
     }
 
@@ -140,13 +152,14 @@ impl Switch {
         match self {
             Switch::Vsync => SettingsAction::Vsync,
             Switch::CornerShading => SettingsAction::CornerShading,
+            Switch::Ladder(ladder) => ladder.action(),
         }
     }
 }
 
-/// A graphics setting with a ladder of quality steps, from off to high
-/// (issue #647), shown as a row with its step and a bar of the steps above
-/// off.
+/// A graphics setting with a switch and a ladder of quality steps, from low
+/// to high (issues #647 and #679), shown as a row with its value, a bar for
+/// each step and its switch. Off is the switch's, not a step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ladder {
     /// How the edges of what is drawn are smoothed.
@@ -164,33 +177,40 @@ impl Ladder {
             .filter(|ladder| *ladder != Ladder::Shadows || shadows_offered())
     }
 
-    /// The step of the setting in `settings`.
-    pub fn of(self, settings: &Settings) -> Quality {
+    /// The setting in `settings`: whether it is on, and its step.
+    pub fn of(self, settings: &Settings) -> QualitySetting {
         match self {
             Ladder::AntiAliasing => settings.anti_aliasing,
             Ladder::Shadows => settings.shadows,
         }
     }
 
-    /// Sets the setting in `settings` to `quality`.
-    pub fn set(self, settings: &mut Settings, quality: Quality) {
+    /// The setting in `settings`, to change.
+    fn setting(self, settings: &mut Settings) -> &mut QualitySetting {
         match self {
-            Ladder::AntiAliasing => settings.anti_aliasing = quality,
-            Ladder::Shadows => settings.shadows = quality,
+            Ladder::AntiAliasing => &mut settings.anti_aliasing,
+            Ladder::Shadows => &mut settings.shadows,
+        }
+    }
+
+    /// Sets the step of the setting in `settings` to `step`, one of
+    /// [`Quality::STEPS`]; whether it is on is kept.
+    pub fn set_step(self, settings: &mut Settings, step: Quality) {
+        if Quality::STEPS.contains(&step) {
+            self.setting(settings).step = step;
         }
     }
 
     /// The step `step` steps up the ladder from that in `settings`, down
-    /// when negative, held between off and high.
+    /// when negative, held between low and high.
     fn stepped(self, settings: &Settings, step: isize) -> Quality {
-        let last = Quality::ALL.len() as isize - 1;
-        let at = (self.of(settings).step() as isize + step).clamp(0, last);
-        Quality::at_step(at as usize)
-    }
-
-    /// The step after that in `settings`, and from high back to off.
-    fn next(self, settings: &Settings) -> Quality {
-        Quality::at_step((self.of(settings).step() + 1) % Quality::ALL.len())
+        let steps = Quality::STEPS;
+        let here = steps
+            .iter()
+            .position(|quality| *quality == self.of(settings).step)
+            .unwrap_or(0) as isize;
+        let at = (here + step).clamp(0, steps.len() as isize - 1) as usize;
+        steps[at]
     }
 
     fn name(self) -> &'static str {
@@ -208,9 +228,10 @@ impl Ladder {
     }
 }
 
-/// The label of the row of `ladder` at `quality`.
-pub fn ladder_label(ladder: Ladder, quality: Quality) -> String {
-    format!("{}: {}", ladder.name(), quality.name())
+/// The label of the row of `ladder` for the setting `setting`: its step
+/// while on, off while off.
+pub fn ladder_label(ladder: Ladder, setting: QualitySetting) -> String {
+    format!("{}: {}", ladder.name(), setting.drawn().name())
 }
 
 /// The label of the row of `switch` for the setting's value.
@@ -361,11 +382,12 @@ pub enum SettingsAction {
     Volume,
     /// Turns corner shading on or off.
     CornerShading,
-    /// Steps the anti-aliasing up its ladder. The left and right keys step
-    /// it down and up while it is selected.
+    /// Turns the anti-aliasing on or off, keeping its step. The left and
+    /// right keys step it down and up while it is selected, and a bar of
+    /// the row chooses its step.
     AntiAliasing,
-    /// Steps the shadows up their ladder, as anti-aliasing; only where the
-    /// game offers shadows.
+    /// Turns the shadows on or off, as anti-aliasing; only where the game
+    /// offers shadows.
     Shadows,
     Back,
 }
@@ -386,12 +408,13 @@ impl SettingsAction {
         }
     }
 
-    /// The switch the row turns over, if it is a switch row.
+    /// The switch the row turns over, if it is a switch row or a ladder
+    /// row offered here.
     fn switch(self) -> Option<Switch> {
         match self {
             SettingsAction::Vsync => Some(Switch::Vsync),
             SettingsAction::CornerShading => Some(Switch::CornerShading),
-            _ => None,
+            _ => self.ladder().map(Switch::Ladder),
         }
     }
 
@@ -473,12 +496,12 @@ struct SwitchTrack(Switch);
 #[derive(Component)]
 struct SwitchKnob(Switch);
 
-/// The text of a ladder row, which shows the step, and the bar of a step
-/// above off, filled up to the setting's step.
+/// The text of a ladder row, which shows the value, and the bar of a step,
+/// filled up to the setting's step; choosing a bar chooses its step.
 #[derive(Component)]
 struct LadderLabel(Ladder);
-#[derive(Component)]
-struct LadderStep(Ladder, Quality);
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LadderStep(pub Ladder, pub Quality);
 
 /// A slider of the page.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -542,6 +565,7 @@ impl Plugin for SettingsPagePlugin {
                     .run_if(page_open),
             )
             .add_observer(on_settings_action)
+            .add_observer(on_step_chosen)
             .add_observer(on_slider_change);
     }
 }
@@ -577,10 +601,10 @@ fn spawn_page<S: States + Copy>(
                         for row in section.rows() {
                             if let Some(kind) = row.slider() {
                                 rows.spawn(slider_row(kind, &settings));
-                            } else if let Some(switch) = row.switch() {
-                                rows.spawn(switch_row(switch, &settings));
                             } else if let Some(ladder) = row.ladder() {
                                 rows.spawn(ladder_row(ladder, &settings));
+                            } else if let Some(switch) = row.switch() {
+                                rows.spawn(switch_row(switch, &settings));
                             }
                         }
                     });
@@ -731,47 +755,55 @@ fn switch_row(switch: Switch, settings: &Settings) -> impl Bundle {
                 Text::new(switch_label(switch, on)),
                 interface_text(2.0)
             ),
-            (
-                SwitchTrack(switch),
-                Node {
-                    width: px(SWITCH_WIDTH),
-                    height: px(SWITCH_HEIGHT),
-                    border_radius: corners(),
-                    ..default()
-                },
-                BackgroundColor(switch_colour(on)),
-                children![(
-                    SwitchKnob(switch),
-                    Node {
-                        position_type: PositionType::Absolute,
-                        top: px((SWITCH_HEIGHT - KNOB_SIZE) / 2.0),
-                        left: px(knob_left(on)),
-                        width: px(KNOB_SIZE),
-                        height: px(KNOB_SIZE),
-                        border_radius: corners(),
-                        ..default()
-                    },
-                    BackgroundColor(TEXT),
-                )],
-            ),
+            switch_widget(switch, on),
         ],
     )
 }
 
-/// The row of a ladder: its label, which shows the step, and a bar for each
-/// step above off, filled up to the setting's step.
+/// The switch of `switch`: a track with a knob, at the right when on.
+fn switch_widget(switch: Switch, on: bool) -> impl Bundle {
+    (
+        SwitchTrack(switch),
+        Node {
+            width: px(SWITCH_WIDTH),
+            height: px(SWITCH_HEIGHT),
+            flex_shrink: 0.0,
+            border_radius: corners(),
+            ..default()
+        },
+        BackgroundColor(switch_colour(on)),
+        children![(
+            SwitchKnob(switch),
+            Node {
+                position_type: PositionType::Absolute,
+                top: px((SWITCH_HEIGHT - KNOB_SIZE) / 2.0),
+                left: px(knob_left(on)),
+                width: px(KNOB_SIZE),
+                height: px(KNOB_SIZE),
+                border_radius: corners(),
+                ..default()
+            },
+            BackgroundColor(TEXT),
+        )],
+    )
+}
+
+/// The row of a ladder: its label, which shows the value, a bar for each
+/// step, filled up to the setting's step, and the setting's switch. Each bar
+/// is a button that chooses its step.
 fn ladder_row(ladder: Ladder, settings: &Settings) -> impl Bundle {
-    let quality = ladder.of(settings);
+    let setting = ladder.of(settings);
     let bar = move |step: Quality| {
         (
             LadderStep(ladder, step),
+            Button,
             Node {
                 width: px(STEP_WIDTH),
                 height: px(STEP_HEIGHT),
                 border_radius: corners(),
                 ..default()
             },
-            BackgroundColor(switch_colour(step <= quality)),
+            BackgroundColor(step_colour(step, setting)),
         )
     };
     (
@@ -787,18 +819,39 @@ fn ladder_row(ladder: Ladder, settings: &Settings) -> impl Bundle {
         children![
             (
                 LadderLabel(ladder),
-                Text::new(ladder_label(ladder, quality)),
+                Text::new(ladder_label(ladder, setting)),
                 interface_text(2.0)
             ),
             (
                 Node {
-                    column_gap: px(SPACE_TINY),
+                    column_gap: px(SPACE_INSIDE),
+                    align_items: AlignItems::Center,
                     ..default()
                 },
-                children![bar(Quality::Low), bar(Quality::Medium), bar(Quality::High)],
+                children![
+                    (
+                        Node {
+                            column_gap: px(SPACE_TINY),
+                            ..default()
+                        },
+                        children![bar(Quality::Low), bar(Quality::Medium), bar(Quality::High)],
+                    ),
+                    switch_widget(Switch::Ladder(ladder), setting.on),
+                ],
             ),
         ],
     )
+}
+
+/// The colour of the bar of `step` for `setting`: filled up to its step,
+/// in the accent colour while on and muted while off, so the step that
+/// turning it on draws stays visible.
+fn step_colour(step: Quality, setting: QualitySetting) -> Color {
+    match (step <= setting.step, setting.on) {
+        (false, _) => EDGE,
+        (true, true) => ACCENT_EDGE,
+        (true, false) => TEXT_MUTED,
+    }
 }
 
 fn switch_colour(on: bool) -> Color {
@@ -1030,8 +1083,8 @@ fn navigate_with_keys(
         (right, left) = (false, false);
     } else if let Some(ladder) = selection.0.ladder() {
         let quality = ladder.stepped(&settings, step);
-        if step != 0 && quality != ladder.of(&settings) {
-            ladder.set(&mut settings, quality);
+        if step != 0 && quality != ladder.of(&settings).step {
+            ladder.set_step(&mut settings, quality);
             store_settings(data_folder.as_deref(), &settings);
         }
         (right, left) = (false, false);
@@ -1122,7 +1175,8 @@ fn show_switches(
     }
 }
 
-/// Each ladder row shows its setting's step, in its label and in its bars.
+/// Each ladder row shows its setting's value, in its label and in its
+/// bars; its switch is shown with the other switches.
 fn show_ladders(
     settings: Res<Settings>,
     mut labels: Query<(&LadderLabel, &mut Text)>,
@@ -1135,8 +1189,8 @@ fn show_ladders(
         }
     }
     for (step, mut colour) in &mut steps {
-        let filled = step.1 <= step.0.of(&settings);
-        colour.set_if_neq(BackgroundColor(switch_colour(filled)));
+        let wanted = step_colour(step.1, step.0.of(&settings));
+        colour.set_if_neq(BackgroundColor(wanted));
     }
 }
 
@@ -1222,6 +1276,25 @@ fn on_slider_change(
     }
 }
 
+/// A bar of a ladder row that the player chose sets the setting's step and
+/// selects the row; whether the setting is on is kept.
+fn on_step_chosen(
+    activate: On<Activate>,
+    bars: Query<&LadderStep>,
+    mut selection: ResMut<SettingsSelection>,
+    mut settings: ResMut<Settings>,
+    data_folder: Option<Res<DataFolder>>,
+) {
+    let Ok(LadderStep(ladder, step)) = bars.get(activate.entity) else {
+        return;
+    };
+    selection.0 = ladder.action();
+    if ladder.of(&settings).step != *step {
+        ladder.set_step(&mut settings, *step);
+        store_settings(data_folder.as_deref(), &settings);
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn on_settings_action(
     activate: On<Activate>,
@@ -1240,12 +1313,6 @@ fn on_settings_action(
     selection.0 = *action;
     if let Some(switch) = action.switch() {
         switch.flip(&mut settings);
-        store_settings(data_folder.as_deref(), &settings);
-        return;
-    }
-    if let Some(ladder) = action.ladder() {
-        let next = ladder.next(&settings);
-        ladder.set(&mut settings, next);
         store_settings(data_folder.as_deref(), &settings);
         return;
     }
@@ -1555,7 +1622,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
-    fn quality(app: &App, ladder: Ladder) -> Quality {
+    fn setting(app: &App, ladder: Ladder) -> QualitySetting {
         ladder.of(app.world().resource::<Settings>())
     }
 
@@ -1566,11 +1633,11 @@ mod tests {
         // #647: anti-aliasing starts low, for an integrated graphics chip.
         let mut app = app_with_the_page_open(no_folder());
         let shown = texts(&mut app);
-        for wanted in [
-            ladder_label(Ladder::Shadows, Quality::Off),
-            ladder_label(Ladder::AntiAliasing, Quality::Low),
-        ] {
-            assert!(shown.contains(&wanted), "{wanted} in {shown:?}");
+        for wanted in ["Shadows: Off", "Anti-aliasing: Low"] {
+            assert!(
+                shown.iter().any(|text| text == wanted),
+                "{wanted} in {shown:?}"
+            );
         }
     }
 
@@ -1578,71 +1645,144 @@ mod tests {
     #[test]
     fn the_web_page_does_not_offer_shadows() {
         let mut app = app_with_the_page_open(no_folder());
-        for quality in Quality::ALL {
-            assert!(!texts(&mut app).contains(&ladder_label(Ladder::Shadows, quality)));
-        }
+        assert!(
+            !texts(&mut app)
+                .iter()
+                .any(|text| text.starts_with("Shadows"))
+        );
     }
 
     #[test]
-    fn a_ladder_row_steps_up_its_ladder_and_from_high_back_to_off() {
+    fn a_ladder_row_switches_its_setting_off_and_on_again_at_the_step_last_chosen() {
+        // Issue #679: off draws nothing; on again draws the step last chosen.
         for ladder in Ladder::offered() {
-            let mut app = app_with_the_page_open(no_folder());
-            let start = quality(&app, ladder);
-            let mut seen = Vec::new();
-            for _ in Quality::ALL {
+            for step in Quality::STEPS {
+                let mut app = app_with_the_page_open(no_folder());
+                activate(&mut app, LadderStep(ladder, step));
+                let start = setting(&app, ladder);
                 activate(&mut app, ladder.action());
-                let now = quality(&app, ladder);
+                let once = setting(&app, ladder);
+                assert_eq!(once.on, !start.on, "{ladder:?} {step:?} turned over");
+                assert_eq!(once.step, step, "{ladder:?}: the step is kept");
                 assert!(
-                    texts(&mut app).contains(&ladder_label(ladder, now)),
-                    "the row shows {now:?}"
+                    texts(&mut app).contains(&ladder_label(ladder, once)),
+                    "the row shows {once:?}"
                 );
-                seen.push(now);
+                activate(&mut app, ladder.action());
+                assert_eq!(setting(&app, ladder), start, "{ladder:?} {step:?} back");
             }
-            assert_eq!(seen.last(), Some(&start), "round to where it began");
-            let mut sorted = seen.clone();
-            sorted.sort();
-            assert_eq!(sorted, Quality::ALL.to_vec(), "{ladder:?}: {seen:?}");
         }
     }
 
     #[test]
-    fn a_ladder_row_changes_only_its_own_setting() {
+    fn a_ladder_row_shows_off_while_off_and_its_step_while_on() {
+        for ladder in Ladder::offered() {
+            for step in Quality::STEPS {
+                let on = QualitySetting { on: true, step };
+                let off = QualitySetting { on: false, step };
+                assert!(ladder_label(ladder, on).ends_with(step.name()), "{on:?}");
+                assert!(ladder_label(ladder, off).ends_with("Off"), "{off:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn switching_a_ladder_changes_no_other_setting() {
         for ladder in Ladder::offered() {
             let mut app = app_with_the_page_open(no_folder());
             activate(&mut app, ladder.action());
             let mut wanted = Settings::default();
-            ladder.set(&mut wanted, ladder.of(app.world().resource::<Settings>()));
+            Switch::Ladder(ladder).flip(&mut wanted);
             assert_eq!(*app.world().resource::<Settings>(), wanted, "{ladder:?}");
         }
     }
 
     #[test]
-    fn the_keys_step_a_selected_ladder_down_and_up_without_wrapping() {
+    fn a_bar_of_a_ladder_row_chooses_its_step_and_keeps_the_switch() {
+        for ladder in Ladder::offered() {
+            for on in [false, true] {
+                let mut app = app_with_the_page_open(no_folder());
+                if setting(&app, ladder).on != on {
+                    activate(&mut app, ladder.action());
+                }
+                for step in Quality::STEPS.into_iter().rev() {
+                    activate(&mut app, LadderStep(ladder, step));
+                    assert_eq!(
+                        setting(&app, ladder),
+                        QualitySetting { on, step },
+                        "{ladder:?}"
+                    );
+                    let mut wanted = Settings::default();
+                    *ladder.setting(&mut wanted) = QualitySetting { on, step };
+                    assert_eq!(*app.world().resource::<Settings>(), wanted, "nothing else");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_keys_step_a_selected_ladder_down_and_up_without_wrapping_or_switching() {
+        for ladder in Ladder::offered() {
+            for on in [false, true] {
+                let mut app = app_with_the_page_open(no_folder());
+                if setting(&app, ladder).on != on {
+                    activate(&mut app, ladder.action());
+                }
+                open(&mut app, SettingsSection::Graphics);
+                select(&mut app, ladder.action());
+                for _ in Quality::ALL {
+                    tap(&mut app, KeyCode::ArrowLeft);
+                }
+                assert_eq!(
+                    setting(&app, ladder),
+                    QualitySetting {
+                        on,
+                        step: Quality::Low
+                    }
+                );
+                tap(&mut app, KeyCode::ArrowRight);
+                assert_eq!(setting(&app, ladder).step, Quality::Medium, "{ladder:?}");
+                for _ in Quality::ALL {
+                    tap(&mut app, KeyCode::ArrowRight);
+                }
+                assert_eq!(
+                    setting(&app, ladder),
+                    QualitySetting {
+                        on,
+                        step: Quality::High
+                    }
+                );
+                assert_eq!(
+                    app.world().resource::<SettingsSelection>().0,
+                    ladder.action(),
+                    "the row stays selected"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_enter_key_switches_a_selected_ladder() {
         for ladder in Ladder::offered() {
             let mut app = app_with_the_page_open(no_folder());
+            let before = setting(&app, ladder);
             open(&mut app, SettingsSection::Graphics);
             select(&mut app, ladder.action());
-            for _ in Quality::ALL {
-                tap(&mut app, KeyCode::ArrowLeft);
-            }
-            assert_eq!(quality(&app, ladder), Quality::Off, "{ladder:?}");
-            tap(&mut app, KeyCode::ArrowRight);
-            assert_eq!(quality(&app, ladder), Quality::Low, "{ladder:?}");
-            for _ in Quality::ALL {
-                tap(&mut app, KeyCode::ArrowRight);
-            }
-            assert_eq!(quality(&app, ladder), Quality::High, "{ladder:?}");
+            tap(&mut app, KeyCode::Enter);
             assert_eq!(
-                app.world().resource::<SettingsSelection>().0,
-                ladder.action(),
-                "the row stays selected"
+                setting(&app, ladder),
+                QualitySetting {
+                    on: !before.on,
+                    ..before
+                },
+                "{ladder:?}"
             );
         }
     }
 
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
-    fn the_ladders_are_written_to_the_settings_file_for_the_next_start() {
+    fn the_switches_and_steps_are_written_to_the_settings_file_for_the_next_start() {
         use crate::settings::{load_settings, settings_file};
         let root = std::env::temp_dir().join(format!(
             "wanderlands-settings-page-ladders-{}",
@@ -1651,8 +1791,9 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         let mut app = app_with_the_page_open(DataFolder::open_folder(root.clone()));
         for ladder in Ladder::offered() {
+            activate(&mut app, LadderStep(ladder, Quality::Medium));
             activate(&mut app, ladder.action());
-            let changed = quality(&app, ladder);
+            let changed = setting(&app, ladder);
             assert_eq!(ladder.of(&load_settings(&settings_file(&root))), changed);
         }
         let _ = std::fs::remove_dir_all(root);
