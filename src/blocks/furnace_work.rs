@@ -223,6 +223,24 @@ mod tests {
     }
 
     #[test]
+    fn a_larger_view_distance_lets_a_farther_furnace_work() {
+        // game-mechanics/WORLD.md, Simulation distance: the simulation
+        // distance follows the view distance. Two chunks away lies beyond
+        // 9 chunks but within 25.
+        let place = IVec3::new(2 * CHUNK_WIDTH + 3, 64, 3);
+        let mut app = app_with_player_at(Vec3::new(8.0, 64.0, 8.0));
+        let mut settings = crate::settings::Settings::default();
+        settings.set_view_distance(25);
+        app.insert_resource(DistanceSettings::of(&settings));
+        furnace_at(&mut app, place, iron_with_coal());
+        run_ticks(&mut app, SMELT_TICKS);
+        assert_eq!(
+            output_at(&app, place),
+            Some(ItemStack::new(IRON_INGOT_ID, 1))
+        );
+    }
+
+    #[test]
     fn a_broken_furnace_drops_the_items_it_holds() {
         // specification/RECIPES.md, The furnace: when the furnace is broken,
         // the items in it are dropped.

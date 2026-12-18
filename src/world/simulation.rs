@@ -86,8 +86,9 @@ impl ChunkDistance {
     }
 }
 
-/// The player's two distance settings (`specification/MENUS.md`, Settings).
-/// Both are performance settings and both start at 25 chunks.
+/// The two distances of the player's settings (`specification/MENUS.md`,
+/// Settings). The player sets the view distance only; the simulation
+/// distance follows it. Both start at 25 chunks.
 #[derive(Resource, Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct DistanceSettings {
     /// How far from the player the world keeps working.
@@ -97,13 +98,12 @@ pub struct DistanceSettings {
 }
 
 impl DistanceSettings {
-    /// The two distances the player's settings hold. The simulation
-    /// distance is never the larger one: the settings keep it at or below
-    /// the view distance, and so does this.
+    /// The two distances of the player's settings: the view distance, and
+    /// the simulation distance that follows it.
     pub fn of(settings: &Settings) -> Self {
         let settings = settings.checked();
         Self {
-            simulation: ChunkDistance::of_chunks(settings.simulation_distance),
+            simulation: ChunkDistance::of_chunks(settings.simulation_distance()),
             view: ChunkDistance::of_chunks(settings.view_distance),
         }
     }
@@ -142,30 +142,21 @@ mod tests {
     }
 
     #[test]
-    fn the_distances_follow_the_settings() {
-        let mut settings = Settings::default();
-        settings.set_view_distance(81);
-        settings.set_simulation_distance(9);
-        assert_eq!(
-            DistanceSettings::of(&settings),
-            DistanceSettings {
-                simulation: ChunkDistance::Chunks9,
-                view: ChunkDistance::Chunks81,
-            }
-        );
-    }
-
-    #[test]
-    fn settings_with_a_simulation_distance_above_the_view_distance_are_clamped() {
-        // A settings resource put together by hand, past its setters.
-        let settings = Settings {
-            view_distance: 9,
-            simulation_distance: 81,
-            ..Settings::default()
-        };
-        let distances = DistanceSettings::of(&settings);
-        assert_eq!(distances.view, ChunkDistance::Chunks9);
-        assert_eq!(distances.simulation, ChunkDistance::Chunks9);
+    fn the_simulation_distance_follows_the_view_distance_of_the_settings() {
+        // game-mechanics/WORLD.md, Simulation distance: the view distance is
+        // the player's only choice, and the world keeps working as far as it
+        // is shown.
+        for distance in ChunkDistance::ALL {
+            let mut settings = Settings::default();
+            settings.set_view_distance(distance.chunks() as u32);
+            assert_eq!(
+                DistanceSettings::of(&settings),
+                DistanceSettings {
+                    simulation: distance,
+                    view: distance,
+                }
+            );
+        }
     }
 
     #[test]
