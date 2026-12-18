@@ -5,13 +5,17 @@ Original work for Wanderlands, GPL-3.0 (see ATTRIBUTION.md). The icons are
 drawn in code and written as 16 by 16 pixel PNG files (8 bit sRGB with alpha,
 fully clear around the shape) to `assets/ui/icons/<name>@16.png`, using only
 the standard library. Each bar has three icons: full, half (the left half of
-the shape full, the rest empty) and empty (the outline alone).
+the shape full, the rest empty) and empty (the outline alone). The hunger bar
+has the same three again with the saturation border.
 
 The icons:
 - heart_*: a heart with a dark red edge, red fill and a little
   shine on the upper left.
 - hunger_*: a loaf of bread seen from the side, with a brown edge, a tan
   crust and three light cuts across the top.
+- hunger_*_saturated: the same loaf with a thicker yellow-brown edge, two
+  pixels wide, for an icon of the hunger bar that has saturation on it
+  (`specification/PLAYER.md`, Hunger).
 Colours were picked by hand.
 
 Run it from the repository root:
@@ -85,15 +89,21 @@ LOAF = {
         (x + step, 8 - step): CUT for x in (4, 7, 10) for step in range(3)
     },
 }
+SATURATED_LOAF = {**LOAF, "edge": (222, 168, 24, 255), "edge_width": 2}
 
 
 def inside(shape: list[str], x: int, y: int) -> bool:
     return 0 <= x < SIZE and 0 <= y < SIZE and shape[y][x] == "X"
 
 
-def is_edge(shape: list[str], x: int, y: int) -> bool:
-    """A pixel of the shape with a pixel next to it (not diagonal) outside it."""
-    return any(not inside(shape, x + dx, y + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+def is_edge(shape: list[str], x: int, y: int, width: int) -> bool:
+    """A pixel of the shape with a pixel outside it at most `width` steps away
+    in a straight line (not diagonal)."""
+    return any(
+        not inside(shape, x + dx * step, y + dy * step)
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))
+        for step in range(1, width + 1)
+    )
 
 
 def icon(shape: list[str], look: dict, amount: str) -> list[list[Pixel]]:
@@ -105,7 +115,7 @@ def icon(shape: list[str], look: dict, amount: str) -> list[list[Pixel]]:
             if not inside(shape, x, y):
                 row.append(CLEAR)
                 continue
-            if is_edge(shape, x, y):
+            if is_edge(shape, x, y, look.get("edge_width", 1)):
                 row.append(look["edge"])
                 continue
             filled = amount == "full" or (amount == "half" and x <= HALF_LAST_COLUMN)
@@ -136,9 +146,13 @@ def png(rows: list[list[Pixel]]) -> bytes:
 
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    for name, shape, look in (("heart", HEART_SHAPE, HEART), ("hunger", LOAF_SHAPE, LOAF)):
+    for name, shape, look, kind in (
+        ("heart", HEART_SHAPE, HEART, ""),
+        ("hunger", LOAF_SHAPE, LOAF, ""),
+        ("hunger", LOAF_SHAPE, SATURATED_LOAF, "_saturated"),
+    ):
         for amount in ("full", "half", "empty"):
-            path = OUT / f"{name}_{amount}@{SIZE}.png"
+            path = OUT / f"{name}_{amount}{kind}@{SIZE}.png"
             path.write_bytes(png(icon(shape, look, amount)))
             print(f"wrote {path}")
 
