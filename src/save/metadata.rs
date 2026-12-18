@@ -1,7 +1,7 @@
 //! The metadata entry of a save: a JSON file with the world's name, seed,
 //! time of day, difficulty, game mode, the two versions, the chunk the
-//! player was in and where the player stood (`specification/WORLD.md`,
-//! Saves).
+//! player was in, where the player stood, the inventory and the player's
+//! health and hunger (`specification/WORLD.md`, Saves).
 
 use std::fmt;
 
@@ -10,11 +10,15 @@ use std::f32::consts::FRAC_PI_2;
 use bevy::math::{IVec2, Vec3};
 use serde::{Deserialize, Serialize};
 
+use crate::combat::damage::Health;
 use crate::day_night::DAY_LENGTH_TICKS;
 use crate::difficulty::Difficulty;
 use crate::inventory::Inventory;
 use crate::items::stack::ItemStack;
 use crate::modes::GameMode;
+use crate::player::Vitals;
+use crate::player::health::MAX_HEALTH;
+use crate::player::hunger::PlayerHunger;
 use crate::worldgen::WorldSeed;
 
 use super::stack::StackJson;
@@ -51,6 +55,10 @@ pub struct WorldSettings {
     /// What the player's inventory held; `None` for a save made by a game
     /// that did not record it, which opens with an empty inventory.
     pub inventory: Option<Inventory>,
+    /// The player's health and hunger; `None` for a save made with no player
+    /// in the world, or by a game that did not record them, which opens with
+    /// a new player's: full health, a full hunger bar and no saturation.
+    pub vitals: Option<Vitals>,
 }
 
 /// What the metadata entry of a save holds.
@@ -173,6 +181,65 @@ impl InventoryJson {
     }
 }
 
+/// The JSON form of [`Vitals`]: the health, written as `f64`, which holds
+/// every `f32` exactly, and the hunger's numbers as the game counts them
+/// ([`PlayerHunger`]).
+#[derive(Serialize, Deserialize)]
+struct VitalsJson {
+    health: f64,
+    hunger: u32,
+    saturation: u32,
+    /// Exhaustion not yet spent, in the game's units of exhaustion.
+    exhaustion: u32,
+    /// Exhaustion of work since the last tick, not yet added to the store.
+    work: u32,
+    /// Ticks toward the next hurt from starving.
+    starving: u32,
+    /// Ticks toward the next point of healing.
+    healing: u32,
+}
+
+impl VitalsJson {
+    fn of(vitals: &Vitals) -> Self {
+        let hunger = &vitals.hunger;
+        Self {
+            health: f64::from(vitals.health.points),
+            hunger: hunger.points,
+            saturation: hunger.saturation,
+            exhaustion: hunger.exhaustion,
+            work: hunger.work,
+            starving: hunger.starving,
+            healing: hunger.healing,
+        }
+    }
+
+    /// The vitals. Damaged numbers never stop the world from opening: health
+    /// that is not a number is full, health is kept between 0 and the
+    /// maximum, and the hunger's numbers within what play can reach
+    /// ([`PlayerHunger::within_limits`]).
+    fn vitals(&self) -> Vitals {
+        // `as` turns a value beyond the range of f32 into infinity.
+        let health = self.health as f32;
+        let health = if health.is_finite() {
+            health.clamp(0.0, MAX_HEALTH)
+        } else {
+            MAX_HEALTH
+        };
+        Vitals {
+            health: Health { points: health },
+            hunger: PlayerHunger {
+                points: self.hunger,
+                saturation: self.saturation,
+                exhaustion: self.exhaustion,
+                work: self.work,
+                starving: self.starving,
+                healing: self.healing,
+            }
+            .within_limits(),
+        }
+    }
+}
+
 /// The JSON form. Fields a later format adds are ignored when read.
 #[derive(Serialize, Deserialize)]
 struct MetadataJson {
@@ -190,6 +257,10 @@ struct MetadataJson {
     /// Missing in a save made before the inventory was saved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     inventory: Option<InventoryJson>,
+    /// Missing in a save made with no player in the world, or before health
+    /// and hunger were saved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    vitals: Option<VitalsJson>,
 }
 
 impl Metadata {
@@ -221,6 +292,7 @@ impl Metadata {
             player_chunk: [s.player_chunk.x, s.player_chunk.y],
             player: s.player.as_ref().map(PlayerJson::of),
             inventory: s.inventory.as_ref().map(InventoryJson::of),
+            vitals: s.vitals.as_ref().map(VitalsJson::of),
         };
         // A place that would not read back is refused, as on reading.
         if let Some(player) = &json.player {
@@ -264,6 +336,7 @@ impl Metadata {
                 player_chunk: IVec2::new(json.player_chunk[0], json.player_chunk[1]),
                 player,
                 inventory: json.inventory.map(InventoryJson::inventory),
+                vitals: json.vitals.as_ref().map(VitalsJson::vitals),
             },
         })
     }
@@ -292,9 +365,26 @@ mod tests {
                     pitch: -0.5,
                 }),
                 inventory: None,
+                vitals: Some(some_vitals()),
             },
             last_saved_with: Version::new(0, 1, 0),
             save_format: Version::new(1, 0, 0),
+        }
+    }
+
+    /// Health and hunger in the middle of play: hurt by a split point, a bar
+    /// below full, saturation left and every counter running.
+    fn some_vitals() -> Vitals {
+        Vitals {
+            health: Health { points: 13.5 },
+            hunger: PlayerHunger {
+                points: 17,
+                saturation: 3,
+                exhaustion: 4321,
+                work: 150,
+                starving: 0,
+                healing: 23,
+            },
         }
     }
 
@@ -320,6 +410,7 @@ mod tests {
             "game_mode",
             "player_chunk",
             "player",
+            "vitals",
         ] {
             assert!(text.contains(&format!("\"{field}\"")), "{field} in {text}");
         }
@@ -451,6 +542,74 @@ mod tests {
         let read = Metadata::from_json(old.as_bytes());
         assert!(read.is_ok(), "{read:?}");
         assert_eq!(read.ok().map(|m| m.settings.inventory), Some(None));
+    }
+
+    // specification/WORLD.md, Saves, and specification/FOOD-AND-HUNGER.md:
+    // health, hunger and saturation are saved with the player and read back
+    // as they were, to the bit; so is the exhaustion on its way.
+    #[test]
+    fn the_players_health_and_hunger_read_back_identical() {
+        let mut metadata = metadata();
+        for health in [0.1, 0.5, 20.0, 0.0] {
+            let vitals = Vitals {
+                health: Health { points: health },
+                ..some_vitals()
+            };
+            metadata.settings.vitals = Some(vitals);
+            let json = metadata.to_json().unwrap_or_default();
+            let read = Metadata::from_json(&json).map(|m| m.settings.vitals);
+            assert_eq!(read, Ok(Some(vitals)));
+        }
+    }
+
+    // A save made before health and hunger were saved has no "vitals" field;
+    // it still opens, with none recorded. This is such a save's metadata,
+    // as the game wrote it before.
+    #[test]
+    fn a_save_from_before_health_and_hunger_opens_without_them() {
+        let old = r#"{
+          "last_saved_with": "0.1.0",
+          "save_format": "2.0.0",
+          "name": "Old world",
+          "seed": 12345,
+          "time_of_day": 600,
+          "difficulty": "easy",
+          "game_mode": "survival",
+          "player_chunk": [0, -1],
+          "player": { "feet": [8.5, 70.0, -7.5], "yaw": 0.0, "pitch": 0.0 },
+          "inventory": { "selected": 0, "hotbar": [], "grid": [] }
+        }"#;
+        let read = Metadata::from_json(old.as_bytes());
+        assert!(read.is_ok(), "{read:?}");
+        assert_eq!(read.ok().map(|m| m.settings.vitals), Some(None));
+    }
+
+    // AGENTS.md rule 28: damaged health and hunger never stop a world from
+    // opening. Health that is not a number is full and health is kept
+    // between none and the most (game-mechanics/PLAYER.md, 20); the bar
+    // and saturation are at most full (game-mechanics/FOOD.md, 20 and 10).
+    #[test]
+    fn damaged_health_and_hunger_are_kept_within_limits_not_a_failure() {
+        use crate::player::hunger::{MAX_HUNGER, MAX_SATURATION};
+        let mut metadata = metadata();
+        metadata.settings.vitals = Some(some_vitals());
+        let good: serde_json::Value =
+            serde_json::from_slice(&metadata.to_json().unwrap_or_default()).unwrap_or_default();
+        for (health, expected) in [(-3.0, 0.0), (25.0, MAX_HEALTH), (1e39, MAX_HEALTH)] {
+            let mut json = good.clone();
+            json["vitals"]["health"] = serde_json::json!(health);
+            json["vitals"]["hunger"] = serde_json::json!(u32::MAX);
+            json["vitals"]["saturation"] = serde_json::json!(u32::MAX);
+            let read = Metadata::from_json(json.to_string().as_bytes())
+                .map(|m| m.settings.vitals.map(|v| (v.health.points, v.hunger)));
+            assert!(matches!(read, Ok(Some(_))), "it reads: {read:?}");
+            let (points, hunger) = read.ok().flatten().unwrap_or_default();
+            assert_eq!(points, expected, "health {health}");
+            assert_eq!(
+                (hunger.points, hunger.saturation),
+                (MAX_HUNGER, MAX_SATURATION)
+            );
+        }
     }
 
     // Damaged slots never stop a world from opening: a slot with an id that

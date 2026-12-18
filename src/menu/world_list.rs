@@ -1372,6 +1372,7 @@ mod tests {
                 player_chunk: IVec2::ZERO,
                 player: None,
                 inventory: None,
+                vitals: None,
             };
             let mut bytes = Vec::new();
             write_world(&mut bytes, &settings, &[]).ok()?;

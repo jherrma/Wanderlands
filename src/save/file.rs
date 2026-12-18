@@ -478,6 +478,7 @@ mod tests {
             player_chunk: IVec2::new(1, -1),
             player: None,
             inventory: None,
+            vitals: None,
         }
     }
 

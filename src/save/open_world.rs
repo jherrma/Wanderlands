@@ -15,9 +15,12 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
+use crate::combat::damage::Health;
 use crate::difficulty::Difficulty;
 use crate::inventory::Inventory;
 use crate::modes::GameMode;
+use crate::player::Vitals;
+use crate::player::hunger::PlayerHunger;
 use crate::player::movement::Body;
 use crate::storage::{DataFolder, StorageError, WorldId, write_replacing};
 use crate::world::streaming::{MadeWorld, chunk_of_feet};
@@ -192,8 +195,16 @@ pub struct WorldSaver<'w, 's> {
     store: Option<ResMut<'w, ChunkStore>>,
     mode: Option<Res<'w, GameMode>>,
     inventory: Option<Res<'w, Inventory>>,
-    players: Query<'w, 's, &'static Body>,
+    players: Query<'w, 's, SavedPlayer>,
 }
+
+/// What a save reads of the player: the body, and the health and hunger
+/// that a player in play always has.
+type SavedPlayer = (
+    &'static Body,
+    Option<&'static Health>,
+    Option<&'static PlayerHunger>,
+);
 
 /// A save of the open world, copied out of the world and ready to be packed
 /// and written ([`WorldSaver::snapshot`]). It owns everything it writes, so
@@ -244,10 +255,17 @@ impl WorldSaver<'_, '_> {
         };
         let id = open.id.as_ref().ok_or(SaveWorldError::NoWorld)?;
         let file = folder.world_file(id).ok_or(SaveWorldError::NoFolder)?;
-        let player = self.players.iter().next().map(|body| PlayerPlace {
+        let saved = self.players.iter().next();
+        let player = saved.map(|(body, _, _)| PlayerPlace {
             feet: body.feet,
             yaw: body.yaw,
             pitch: body.pitch,
+        });
+        let vitals = saved.and_then(|(_, health, hunger)| {
+            Some(Vitals {
+                health: *health?,
+                hunger: *hunger?,
+            })
         });
         let settings = WorldSettings {
             name: open.name.clone(),
@@ -262,6 +280,7 @@ impl WorldSaver<'_, '_> {
                 .unwrap_or_default(),
             player,
             inventory: self.inventory.as_deref().cloned(),
+            vitals,
         };
         let chunks = match self.store.as_deref_mut() {
             Some(store) => store.chunks_for_save(world),
@@ -360,6 +379,7 @@ mod tests {
             player_chunk: chunk,
             player: None,
             inventory: None,
+            vitals: None,
         }
     }
 

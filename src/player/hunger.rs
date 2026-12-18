@@ -119,6 +119,25 @@ impl Default for PlayerHunger {
 }
 
 impl PlayerHunger {
+    /// The hunger with every number brought within what play can reach, for
+    /// hunger read from outside the game, such as a damaged save (`AGENTS.md`
+    /// rule 28): the bar and saturation at most full, the store below the
+    /// cost of a hunger point, the work at most what empties a full bar and
+    /// full saturation (more could take nothing more), and each counter at
+    /// most its longest wait.
+    pub fn within_limits(self) -> Self {
+        Self {
+            points: self.points.min(MAX_HUNGER),
+            saturation: self.saturation.min(MAX_SATURATION),
+            exhaustion: self.exhaustion.min(UNITS_PER_HUNGER_POINT - 1),
+            work: self.work.min(
+                MAX_HUNGER * UNITS_PER_HUNGER_POINT + MAX_SATURATION * UNITS_PER_SATURATION_POINT,
+            ),
+            starving: self.starving.min(STARVING_TICKS),
+            healing: self.healing.min(FED_HEALING_TICKS.max(FAST_HEALING_TICKS)),
+        }
+    }
+
     /// Whether the bar is too low to run in the game mode `mode`.
     pub fn too_low_to_run(&self, mode: GameMode) -> bool {
         mode != GameMode::Creative && self.points <= RUN_LIMIT
@@ -274,6 +293,45 @@ mod tests {
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use super::*;
+
+    // AGENTS.md rule 28: hunger read from a damaged save is brought within
+    // what play can reach (the bar at most game-mechanics/FOOD.md's 20,
+    // saturation at most its 10), so that a tick never overflows a count.
+    #[test]
+    fn hunger_from_outside_is_brought_within_limits() {
+        let damaged = PlayerHunger {
+            points: u32::MAX,
+            saturation: u32::MAX,
+            exhaustion: u32::MAX,
+            work: u32::MAX,
+            starving: u32::MAX,
+            healing: u32::MAX,
+        };
+        let mut hunger = damaged.within_limits();
+        assert_eq!(
+            (hunger.points, hunger.saturation),
+            (MAX_HUNGER, MAX_SATURATION)
+        );
+        let work = std::mem::take(&mut hunger.work);
+        hunger.add_exhaustion(STEADY_UNITS_PER_TICK + work);
+        hunger.starving += 1;
+        hunger.healing += 1;
+        assert_eq!(hunger.points, 0, "the most work empties the bar");
+    }
+
+    // Hunger that play can reach is kept as it is.
+    #[test]
+    fn hunger_within_limits_is_kept() {
+        let hunger = PlayerHunger {
+            points: 3,
+            saturation: 1,
+            exhaustion: UNITS_PER_HUNGER_POINT - 1,
+            work: HEALING_UNITS + RUNNING_JUMP_UNITS,
+            starving: STARVING_TICKS - 1,
+            healing: FED_HEALING_TICKS - 1,
+        };
+        assert_eq!(hunger.within_limits(), hunger);
+    }
 
     #[test]
     fn a_full_hunger_bar_lets_the_player_run() {
