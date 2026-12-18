@@ -22,9 +22,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
-use std::time::Duration;
 
-use bevy::platform::time::Instant;
 use bevy::prelude::*;
 
 use crate::app_state::{AppState, playing};
@@ -696,9 +694,7 @@ impl MadeWorld {
         // The order does not change any chunk; a fixed one keeps the work the
         // same from run to run.
         missing.sort_by_key(|chunk| (chunk.y, chunk.x));
-        for chunk in missing {
-            self.make(chunk);
-        }
+        self.make_all(&missing);
     }
 
     /// Forgets the places of `chunk` that falling, the fluids and leaf decay
@@ -715,88 +711,144 @@ impl MadeWorld {
         }
     }
 
-    /// Makes one chunk from the seed. Only places inside the chunk are
-    /// written, so no chunk changes another.
-    ///
-    /// The blocks are gathered into the chunk's own list of places and put
-    /// into the world as a whole chunk at the end, the way a saved chunk is
-    /// put back: putting each of the chunk's thousands of blocks into the
-    /// world by itself looked its chunk up again for every block, and that
-    /// made making a chunk cost several milliseconds of the frame. Of the
-    /// states, world generation names only the tree type of logs and leaves;
-    /// the logs of its trees stand upright.
-    fn make(&mut self, chunk: IVec2) {
-        let Some(columns) = BlockWorld::chunk_columns(chunk) else {
-            return;
+    /// Makes the chunks `chunks` from the seed, each on a core of its own
+    /// where the processor has several (issue #674): making a chunk reads
+    /// only the seed and the tuning, so the chunks are made apart and then
+    /// put into the world one after another, in the order given. The
+    /// chunks are the same whichever core made them.
+    fn make_all(&mut self, chunks: &[IVec2]) {
+        let (seed, tuning) = (self.seed, self.tuning);
+        let made: Vec<Option<SeedChunk>> = match bevy::tasks::ComputeTaskPool::try_get() {
+            Some(pool) if chunks.len() > 1 => pool.scope(|scope| {
+                for &chunk in chunks {
+                    scope.spawn(async move { SeedChunk::make(seed, &tuning, chunk) });
+                }
+            }),
+            _ => chunks
+                .iter()
+                .map(|&chunk| SeedChunk::make(seed, &tuning, chunk))
+                .collect(),
         };
+        for (&chunk, made) in chunks.iter().zip(made) {
+            if let Some(made) = made {
+                self.put_seed_chunk(chunk, made);
+            }
+        }
+    }
+
+    /// Makes one chunk from the seed.
+    fn make(&mut self, chunk: IVec2) {
+        self.make_all(&[chunk]);
+    }
+
+    /// Puts the chunk `made`, made from the seed, into the world as a whole
+    /// chunk, the way a saved chunk is put back: putting each of the
+    /// chunk's thousands of blocks into the world by itself looked its chunk
+    /// up again for every block, and that made making a chunk cost several
+    /// milliseconds of the frame.
+    fn put_seed_chunk(&mut self, chunk: IVec2, made: SeedChunk) {
         #[cfg(test)]
         CHUNKS_MADE_FROM_SEED.with(|count| count.set(count.get() + 1));
-        let registry = &mut self.registry;
-        let mut places = vec![AIR; CHUNK_PLACES].into_boxed_slice();
-        // The kind of each id world generation named so far: it names only
-        // a few, each for thousands of places.
-        let mut kinds: Vec<(&'static str, BlockKind)> = Vec::new();
-        // The id and kind of the block before: a column is mostly long runs
-        // of one block, and the same id is mostly the same text in memory.
-        let mut last: Option<(&'static str, BlockKind)> = None;
-        let mut top = LOWEST_LEVEL;
-        let mut states: BTreeMap<usize, BlockStates> = BTreeMap::new();
-        generate_tuned(
-            self.seed,
-            &self.tuning,
-            &columns,
-            LOWEST_LEVEL,
-            |pos, block| {
-                let Generated { id, tree } = block;
-                if BlockWorld::chunk_of(pos) != chunk {
-                    return;
-                }
-                top = top.max(pos.y);
-                let Some(index) = BlockWorld::place_index(pos) else {
-                    let error = SetBlockError::Outside(OutsideWorld(pos));
-                    warn!("chunk {chunk}: block {id} at {pos} is not made: {error}");
-                    return;
-                };
-                let kind = match last {
-                    Some((known, kind)) if std::ptr::eq(known, id) => kind,
-                    _ => match kinds.iter().find(|(known, _)| *known == id) {
-                        Some(&(_, kind)) => kind,
-                        None => match kind_in(registry, id) {
-                            Ok(kind) => {
-                                kinds.push((id, kind));
-                                kind
-                            }
-                            Err(error) => {
-                                warn!("chunk {chunk}: block {id} at {pos} is not made: {error}");
-                                return;
-                            }
-                        },
-                    },
-                };
-                last = Some((id, kind));
-                if let Some(place) = places.get_mut(index) {
-                    *place = kind;
-                }
-                match tree.map(|tree| generated_states(id, tree)) {
-                    Some(Ok(found)) => {
-                        states.insert(index, found);
-                    }
-                    Some(Err(error)) => {
-                        warn!("chunk {chunk}: block {id} at {pos} has no tree type: {error}");
-                        states.remove(&index);
-                    }
-                    None => {
-                        states.remove(&index);
-                    }
-                }
-            },
-        );
+        let SeedChunk {
+            ids,
+            places,
+            states,
+            top,
+        } = made;
+        // The kind of each id world generation named: it names only a few,
+        // each for thousands of places. An id that cannot be added stays
+        // air, with a warning.
+        let kinds: Vec<BlockKind> = ids
+            .iter()
+            .map(|id| {
+                kind_in(&mut self.registry, id).unwrap_or_else(|error| {
+                    warn!("chunk {chunk}: block {id} is not made: {error}");
+                    AIR
+                })
+            })
+            .collect();
+        let places: Box<[BlockKind]> = places
+            .iter()
+            .map(|&id| match id {
+                0 => AIR,
+                id => kinds.get(usize::from(id) - 1).copied().unwrap_or(AIR),
+            })
+            .collect();
         if let Err(error) = self.blocks.put_chunk(chunk, places, states) {
             warn!("chunk {chunk} is not made: a chunk of {} places", error.0);
             return;
         }
         self.chunks.insert(chunk, MadeChunk::new(false, top));
         self.restamp(chunk, None);
+    }
+}
+
+/// A chunk made from the seed and not yet put into the world: for each
+/// place, 0 for air or one more than the index in `ids` of the block world
+/// generation put there, the states of the logs and leaves it put (their
+/// tree type; the logs of its trees stand upright), and a level at or above
+/// its highest block. Only places inside the chunk are written, so no chunk
+/// changes another.
+struct SeedChunk {
+    ids: Vec<&'static str>,
+    places: Vec<u16>,
+    states: BTreeMap<usize, BlockStates>,
+    top: i32,
+}
+
+impl SeedChunk {
+    /// The chunk `chunk` of the world of `seed`, made with `tuning`. `None`
+    /// for a chunk beyond the range of block coordinates.
+    fn make(seed: WorldSeed, tuning: &Tuning, chunk: IVec2) -> Option<Self> {
+        let columns = BlockWorld::chunk_columns(chunk)?;
+        let mut made = Self {
+            ids: Vec::new(),
+            places: vec![0; CHUNK_PLACES],
+            states: BTreeMap::new(),
+            top: LOWEST_LEVEL,
+        };
+        // The id before: a column is mostly long runs of one block, and the
+        // same id is mostly the same text in memory.
+        let mut last: Option<(&'static str, u16)> = None;
+        generate_tuned(seed, tuning, &columns, LOWEST_LEVEL, |pos, block| {
+            let Generated { id, tree } = block;
+            if BlockWorld::chunk_of(pos) != chunk {
+                return;
+            }
+            made.top = made.top.max(pos.y);
+            let Some(index) = BlockWorld::place_index(pos) else {
+                let error = SetBlockError::Outside(OutsideWorld(pos));
+                warn!("chunk {chunk}: block {id} at {pos} is not made: {error}");
+                return;
+            };
+            let number = match last {
+                Some((known, number)) if std::ptr::eq(known, id) => number,
+                _ => match made.ids.iter().position(|known| *known == id) {
+                    Some(at) => u16::try_from(at + 1).unwrap_or(0),
+                    None => {
+                        made.ids.push(id);
+                        u16::try_from(made.ids.len()).unwrap_or(0)
+                    }
+                },
+            };
+            last = Some((id, number));
+            if let Some(place) = made.places.get_mut(index) {
+                *place = number;
+            }
+            match tree.map(|tree| generated_states(id, tree)) {
+                Some(Ok(found)) => {
+                    made.states.insert(index, found);
+                }
+                Some(Err(error)) => {
+                    warn!("chunk {chunk}: block {id} at {pos} has no tree type: {error}");
+                    made.states.remove(&index);
+                }
+                None => {
+                    made.states.remove(&index);
+                }
+            }
+        });
+        Some(made)
     }
 }
 
@@ -929,27 +981,23 @@ pub fn chunks_around(centre: IVec2, settings: DistanceSettings) -> Vec<IVec2> {
 }
 
 /// How many chunks one frame makes beyond the chunks the players need at
-/// once (issue #498). The chunk each player stands in and the eight around
-/// it are always made at once, so no player stands or walks in a chunk that
-/// is not made; the rest of the view, nearest first, is made over the next
-/// frames. A frame stops when it made `chunks` of them or spent `time`,
-/// whichever comes first, but always makes at least one.
+/// once (issues #498 and #674). The chunk each player stands in and the
+/// eight around it are always made at once, so no player stands or walks in
+/// a chunk that is not made; the rest of the view, nearest first, is made
+/// over the next frames, up to `chunks` in a frame, all at once on the
+/// processor's cores.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MakeBudget {
     /// The most chunks one frame makes beyond the needed ones.
     pub chunks: usize,
-    /// The time after which a frame makes no further chunk.
-    pub time: Duration,
 }
 
 impl Default for MakeBudget {
-    /// Four chunks or 4 ms: making one chunk takes about 2 ms in the dev
-    /// build and well under that in the release build.
+    /// Four chunks: made side by side, they take about as long as making
+    /// one, about 2 ms in the release build on a processor with four cores
+    /// or more.
     fn default() -> Self {
-        Self {
-            chunks: 4,
-            time: Duration::from_millis(4),
-        }
+        Self { chunks: 4 }
     }
 }
 
@@ -1093,17 +1141,15 @@ fn follow_players(
         )
         .collect();
     follow(&mut world, &step);
-    // Then the rest, nearest first, one chunk at a time within the budget.
+    // Then the rest, nearest first, as many as the budget allows, made
+    // side by side.
     let mut waiting: Vec<IVec2> = wanted.difference(&step).copied().collect();
-    waiting.sort_by_key(|&chunk| (nearness(chunk, &centres), chunk.y, chunk.x));
-    let start = Instant::now();
-    for (made, chunk) in waiting.into_iter().enumerate() {
-        if made > 0 && (made >= budget.chunks || start.elapsed() >= budget.time) {
-            break;
-        }
-        step.insert(chunk);
-        follow(&mut world, &step);
+    if waiting.is_empty() {
+        return;
     }
+    waiting.sort_by_key(|&chunk| (nearness(chunk, &centres), chunk.y, chunk.x));
+    step.extend(waiting.into_iter().take(budget.chunks.max(1)));
+    follow(&mut world, &step);
 }
 
 #[cfg(test)]
@@ -1151,6 +1197,46 @@ mod tests {
             .flat_map(|c| (LOWEST_LEVEL..=HIGHEST_LEVEL).map(move |y| IVec3::new(c.x, y, c.y)))
             .map(|pos| world.block_id(pos).map(str::to_owned))
             .collect()
+    }
+
+    // Issue #674: the chunks a frame makes are made side by side on the
+    // processor's cores; they are the very chunks made one after another,
+    // with the same blocks, states and tops, whatever core made each.
+    #[test]
+    fn chunks_made_side_by_side_are_the_chunks_made_one_by_one() {
+        bevy::tasks::ComputeTaskPool::get_or_init(bevy::tasks::TaskPool::default);
+        let chunks: HashSet<IVec2> = (-2..=2)
+            .flat_map(|z| (-1..=1).map(move |x| IVec2::new(x, z)))
+            .collect();
+        let mut together = MadeWorld::new(seed());
+        together.follow(&chunks);
+        let mut alone = MadeWorld::new(seed());
+        let mut order: Vec<IVec2> = chunks.iter().copied().collect();
+        order.sort_by_key(|chunk| (std::cmp::Reverse(chunk.x), chunk.y));
+        for chunk in order {
+            alone.make_chunk(chunk);
+        }
+        for &chunk in &chunks {
+            assert_eq!(
+                chunk_blocks(&together, chunk),
+                chunk_blocks(&alone, chunk),
+                "blocks of {chunk}"
+            );
+            assert_eq!(together.chunk_top(chunk), alone.chunk_top(chunk), "{chunk}");
+            let corner = BlockWorld::chunk_corner(chunk).unwrap_or_default();
+            for x in 0..CHUNK_WIDTH {
+                for z in 0..CHUNK_WIDTH {
+                    for y in LOWEST_LEVEL..=together.chunk_top(chunk) {
+                        let pos = IVec3::new(corner.x + x, y, corner.y + z);
+                        assert_eq!(
+                            together.block_states(pos),
+                            alone.block_states(pos),
+                            "states at {pos}"
+                        );
+                    }
+                }
+            }
+        }
     }
 
     // Acceptance: chunks are made around the player, and each made chunk is
@@ -1548,10 +1634,7 @@ mod tests {
     fn a_border_crossing_makes_no_more_chunks_in_one_frame_than_the_budget() {
         let mut app = streaming_app(Vec3::new(8.0, 70.0, 8.0));
         settle(&mut app);
-        app.insert_resource(MakeBudget {
-            chunks: 2,
-            time: Duration::MAX,
-        });
+        app.insert_resource(MakeBudget { chunks: 2 });
         let before = made(&app);
         move_players(&mut app, Vec3::new(24.0, 70.0, 8.0));
         app.update();
@@ -1574,10 +1657,7 @@ mod tests {
     fn the_player_stands_in_made_chunks_while_the_rest_waits() {
         let mut app = streaming_app(Vec3::new(8.0, 70.0, 8.0));
         settle(&mut app);
-        app.insert_resource(MakeBudget {
-            chunks: 1,
-            time: Duration::MAX,
-        });
+        app.insert_resource(MakeBudget { chunks: 1 });
         let far = IVec2::new(-3, 6);
         move_players(&mut app, Vec3::new(-40.0, 70.0, 100.0));
         app.update();
