@@ -510,11 +510,13 @@ mod tests {
 
     #[test]
     fn wood_tools_and_the_wood_sword_burn_200_ticks() {
-        // game-mechanics/FURNACE.md, Fuel. The hoe has no item yet.
+        // game-mechanics/FURNACE.md, Fuel: the wood pickaxe, shovel, axe,
+        // hoe and sword.
         for class in [
             ToolClass::Pickaxe,
             ToolClass::Shovel,
             ToolClass::Axe,
+            ToolClass::Hoe,
             ToolClass::Sword,
         ] {
             let tool = Tool {

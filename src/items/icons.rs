@@ -1,29 +1,66 @@
 //! The picture an item shows in a slot (`specification/ITEMS.md`, What an
-//! item is; issue #235). An item kind that is a block shows the side texture
-//! of that block in the item's state; an item that is not a block shows a
-//! texture of its own, named `namespace:item/name`. An item with neither
-//! shows its name instead.
+//! item is; issues #235 and #645). An item that is not a block, and a
+//! block item whose block looks unlike a flat icon (stairs, the fence, the
+//! fence gate, the bed, the torch), shows a texture of its own, named
+//! `namespace:item/name`; the furnace shows its front. Every other block item
+//! shows the side texture of its block in the item's state. An item with
+//! neither shows its name instead.
 
 use crate::blocks::breaking::item_face_texture;
 use crate::blocks::def::Face;
+use crate::blocks::kinds::fence::{FENCE_GATE_ID, FENCE_ID};
+use crate::blocks::kinds::furnace::FURNACE_ID;
 use crate::blocks::state::BlockStates;
-use crate::crafting::recipes::STICK_ID;
+use crate::crafting::recipes::{
+    BED_ID, BONE_ID, BONEMEAL_ID, CHARCOAL_ID, COAL_ID, COPPER_INGOT_ID, DIAMOND_ID, GOLD_INGOT_ID,
+    IRON_INGOT_ID, STICK_ID, STONE_STAIRS_ID, TORCH_ID, WOODEN_STAIRS_ID, WOOL_ID,
+};
+use crate::items::tools::Tool;
 
 /// The logical name of the stick's texture.
 pub const STICK_TEXTURE: &str = "wanderlands:item/stick";
 
+/// The texture the furnace's item shows: the front of the furnace.
+const FURNACE_ICON: &str = "wanderlands:block/furnace_front";
+
+/// The item kinds, other than the tools, that show a texture of their own,
+/// named after the kind: `wanderlands:iron_ingot` shows
+/// `wanderlands:item/iron_ingot`. Every tool shows one too.
+const OWN_PICTURES: &[&str] = &[
+    STICK_ID,
+    WOOL_ID,
+    WOODEN_STAIRS_ID,
+    STONE_STAIRS_ID,
+    BED_ID,
+    IRON_INGOT_ID,
+    COPPER_INGOT_ID,
+    GOLD_INGOT_ID,
+    "wanderlands:raw_iron",
+    "wanderlands:raw_copper",
+    "wanderlands:raw_gold",
+    DIAMOND_ID,
+    COAL_ID,
+    CHARCOAL_ID,
+    TORCH_ID,
+    BONE_ID,
+    BONEMEAL_ID,
+    FENCE_ID,
+    FENCE_GATE_ID,
+];
+
 /// The logical name of the texture an item of the kind `id` in the states
 /// `states` shows in a slot, if it has one.
 pub fn icon_texture(id: &str, states: &BlockStates) -> Option<String> {
-    item_face_texture(id, states, Face::Side).or_else(|| item_texture(id).map(str::to_owned))
+    item_texture(id).or_else(|| item_face_texture(id, states, Face::Side))
 }
 
-/// The texture of an item that is not a block, if it has one.
-fn item_texture(id: &str) -> Option<&'static str> {
-    match id {
-        STICK_ID => Some(STICK_TEXTURE),
-        _ => None,
+/// The texture of an item that shows a picture of its own, if it does.
+fn item_texture(id: &str) -> Option<String> {
+    if id == FURNACE_ID {
+        return Some(FURNACE_ICON.to_owned());
     }
+    let own = OWN_PICTURES.contains(&id) || Tool::from_id(id).is_some();
+    own.then(|| id.replacen(':', ":item/", 1))
 }
 
 #[cfg(test)]
@@ -37,7 +74,6 @@ mod tests {
     use crate::blocks::def::BLOCKS;
     use crate::blocks::kinds::bed::BED;
     use crate::blocks::kinds::fence::FENCES;
-    use crate::blocks::kinds::furnace::FURNACE_ID;
     use crate::blocks::kinds::leaves;
     use crate::blocks::kinds::stone::STONE_BLOCKS;
     use crate::blocks::kinds::wood::WoodKind;
@@ -47,58 +83,6 @@ mod tests {
     use crate::items::tools::{Material, Tool, ToolClass};
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
-
-    /// Item kinds that have no picture of their own yet (issue #235 and its
-    /// follow-ups). A kind leaves this list in the change that draws it.
-    const WAITING_FOR_A_PICTURE: &[&str] = &[
-        recipes::WOOL_ID,
-        recipes::WOODEN_STAIRS_ID,
-        recipes::STONE_STAIRS_ID,
-        recipes::BED_ID,
-        recipes::IRON_INGOT_ID,
-        recipes::SCISSORS_ID,
-        recipes::COAL_ID,
-        recipes::CHARCOAL_ID,
-        recipes::TORCH_ID,
-        recipes::BONE_ID,
-        recipes::BONEMEAL_ID,
-        crate::blocks::kinds::fence::FENCE_ID,
-        crate::blocks::kinds::fence::FENCE_GATE_ID,
-        // The furnace block has its faces, but its item does not show them
-        // yet.
-        crate::blocks::kinds::furnace::FURNACE_ID,
-        "wanderlands:raw_copper",
-        "wanderlands:raw_iron",
-        "wanderlands:raw_gold",
-        "wanderlands:diamond",
-        recipes::COPPER_INGOT_ID,
-        recipes::GOLD_INGOT_ID,
-        // The tools and swords the workbench makes.
-        "wanderlands:wood_pickaxe",
-        "wanderlands:wood_axe",
-        "wanderlands:wood_shovel",
-        "wanderlands:wood_sword",
-        "wanderlands:stone_pickaxe",
-        "wanderlands:stone_axe",
-        "wanderlands:stone_shovel",
-        "wanderlands:stone_sword",
-        "wanderlands:copper_pickaxe",
-        "wanderlands:copper_axe",
-        "wanderlands:copper_shovel",
-        "wanderlands:copper_sword",
-        "wanderlands:iron_pickaxe",
-        "wanderlands:iron_axe",
-        "wanderlands:iron_shovel",
-        "wanderlands:iron_sword",
-        "wanderlands:gold_pickaxe",
-        "wanderlands:gold_axe",
-        "wanderlands:gold_shovel",
-        "wanderlands:gold_sword",
-        "wanderlands:diamond_pickaxe",
-        "wanderlands:diamond_axe",
-        "wanderlands:diamond_shovel",
-        "wanderlands:diamond_sword",
-    ];
 
     /// Every tool, and the hand.
     fn every_tool() -> Vec<Option<Tool>> {
@@ -164,20 +148,26 @@ mod tests {
 
     #[test]
     fn every_known_item_kind_has_a_picture() {
-        // Issue #235: every item shows its own icon.
+        // Issues #235 and #645: every item shows its own icon.
         let missing: Vec<&str> = known_item_kinds()
             .into_iter()
-            .filter(|id| !WAITING_FOR_A_PICTURE.contains(id) && !has_picture(id))
+            .filter(|id| !has_picture(id))
             .collect();
         assert!(missing.is_empty(), "no picture: {missing:?}");
     }
 
     #[test]
-    fn the_kinds_waiting_for_a_picture_still_have_none() {
-        // So the list shrinks as pictures are drawn and never hides one.
-        for id in WAITING_FOR_A_PICTURE {
-            assert!(!has_picture(id), "{id} has a picture: take it off the list");
+    fn every_tool_and_sword_has_a_picture_of_its_own() {
+        // Issue #645: the pickaxe, the shovel, the axe, the hoe and the sword
+        // in every material, and the scissors; no two look the same.
+        let mut seen = BTreeSet::new();
+        for tool in every_tool().into_iter().flatten() {
+            let Some(id) = tool.id() else { continue };
+            assert!(has_picture(id), "{id} has no picture");
+            let texture = icon_texture(id, &BlockStates::new());
+            assert!(seen.insert(texture.clone()), "{id} shares {texture:?}");
         }
+        assert_eq!(seen.len(), 31, "thirty tools and swords and the scissors");
     }
 
     #[test]

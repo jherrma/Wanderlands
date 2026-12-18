@@ -15,7 +15,19 @@ The items:
 - stick: a thin stick lying from the lower left to the upper right, two
   pixels thick, lit along its upper edge and shaded along its lower one,
   with a knot near the middle.
-Colours were picked by hand, in the range of the oak wood. Needs
+- the pickaxe, the axe, the shovel, the hoe and the sword in each tool
+  material (wood, stone, copper, iron, gold and diamond): one pixel map per
+  kind, with the handle lying like the stick and the head in the colours of
+  the material, outlined in its darkest tone;
+- the other items that are not blocks drawn as a pixel map each: the
+  ingots, the raw metals, the diamond, coal, charcoal, the bone, bonemeal,
+  the torch, wool, the scissors, the wooden and stone stairs, the fence, the
+  fence gate and the bed.
+A pixel map is 16 rows of 16 letters, one letter per pixel; "." is clear
+and every other letter is a colour of the item's palette. The graph paints
+each run of one letter in a row with that letter's colour. Colours were
+picked by hand: the wood in the range of the oak wood, the metals and the
+diamond near the specks of their ores, the stone near the cobblestone. Needs
 `materialcraft-cli` (TOOLS.md, MaterialCraft). Run it from the repository
 root, naming the items to build, or none to build them all:
 
@@ -39,6 +51,456 @@ OUT = Path("assets/textures/items")
 def clear(fn: Function) -> int:
     """No colour at all: the background around the item."""
     return fn.node("const_float4", value={"t": "float4", "v": [0.0, 0.0, 0.0, 0.0]})
+
+
+# The pixel maps of the tools: o is the head's outline, m its body and l its
+# lit edge; h and H are the lit and the shaded side of the handle.
+TOOL_SHAPES = {
+    "pickaxe": [
+        "................",
+        ".....ooommo.....",
+        "...ooolllllmoo..",
+        "..olmo....ollmo.",
+        "..olo......holmo",
+        "..oo......hH.olo",
+        ".........hH...oo",
+        "........hH.....o",
+        ".......hH.......",
+        "......hH........",
+        ".....hH.........",
+        "....hH..........",
+        "...hH...........",
+        "..hH............",
+        "..H.............",
+        "................",
+    ],
+    "axe": [
+        "................",
+        "........ooo.....",
+        ".......ollmo.hH.",
+        "......ollmmohHo.",
+        "......olmmmoHo..",
+        "......ollmoH....",
+        ".......oooH.....",
+        "........hH......",
+        ".......hH.......",
+        "......hH........",
+        ".....hH.........",
+        "....hH..........",
+        "...hH...........",
+        "..hH............",
+        "..H.............",
+        "................",
+    ],
+    "shovel": [
+        "................",
+        "............ooo.",
+        "...........ollmo",
+        "..........ollmmo",
+        "..........olmmmo",
+        "..........ommmo.",
+        ".........hHooo..",
+        "........hH......",
+        ".......hH.......",
+        "......hH........",
+        ".....hH.........",
+        "....hH..........",
+        "...hH...........",
+        "..hH............",
+        "..H.............",
+        "................",
+    ],
+    "hoe": [
+        "................",
+        ".........oooo...",
+        "........ollmmoH.",
+        "........ooo.ho..",
+        "...........hH...",
+        "..........hH....",
+        ".........hH.....",
+        "........hH......",
+        ".......hH.......",
+        "......hH........",
+        ".....hH.........",
+        "....hH..........",
+        "...hH...........",
+        "..hH............",
+        "..H.............",
+        "................",
+    ],
+    "sword": [
+        "................",
+        ".............oo.",
+        "............olo.",
+        "...........olmo.",
+        "..........olmo..",
+        ".........olmo...",
+        "........olmo....",
+        "...oo..olmo.....",
+        "...omoolmo......",
+        "....omlmo.......",
+        ".....omo........",
+        "....hHoom.......",
+        "...hH...om......",
+        "..hH............",
+        "..H.............",
+        "................",
+    ],
+}
+
+# The pixel maps of the other items; each item's palette names its letters.
+ITEM_SHAPES = {
+    "ingot": [
+        "................",
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....ooooooo....",
+        "....olllllllo...",
+        "...olllllllllo..",
+        "...ommmmmmmmmo..",
+        "...ommmmmmmmmo..",
+        "...odddddddddo..",
+        "...ooooooooooo..",
+        "................",
+        "................",
+        "................",
+        "................",
+    ],
+    "raw": [
+        "................",
+        "................",
+        "................",
+        "................",
+        "......oooooo....",
+        ".....olmmmmmo...",
+        "....odmdmmmmo...",
+        "....ommdmmdmo...",
+        "...oddmmmdmmo...",
+        "...odmmmmmmdo...",
+        "...ommmmmddo....",
+        "...ommmmmdo.....",
+        "....oooooo......",
+        "................",
+        "................",
+        "................",
+    ],
+    "diamond": [
+        "................",
+        "................",
+        "................",
+        ".....oooooo.....",
+        "....olmmmmmo....",
+        "...olmmmmmmmo...",
+        "..oloooooooodo..",
+        "...ommmmmmmdo...",
+        "....ommmdddo....",
+        ".....ommddo.....",
+        "......omdo......",
+        ".......oo.......",
+        "................",
+        "................",
+        "................",
+        "................",
+    ],
+    "coal": [
+        "................",
+        "................",
+        "................",
+        "......ooooo.....",
+        ".....olmlmlo....",
+        "....olmlmmmlo...",
+        "...olmmmmmmmo...",
+        "...olmmmmlmmo...",
+        "...ommlmmllmo...",
+        "...ommmmmlmmo...",
+        "....ommlmmldo...",
+        ".....ollmmdo....",
+        "......ooooo.....",
+        "................",
+        "................",
+        "................",
+    ],
+    "charcoal": [
+        "................",
+        "................",
+        "................",
+        "................",
+        "....ooooooooo...",
+        "...oldmmmmdmmo..",
+        "..odmmmmdmmmmo..",
+        "..ommmdmmmmdmo..",
+        "..omdmmmmdmmmo..",
+        "..ommmmdmmmmdo..",
+        "...omdmmmmdmdo..",
+        "....ommmdmmdo...",
+        ".....ooooooo....",
+        "................",
+        "................",
+        "................",
+    ],
+    "bone": [
+        "................",
+        "...........ooo..",
+        "...........omo..",
+        "..........olmmo.",
+        ".........olmmmo.",
+        "........olmdooo.",
+        ".......olmdo....",
+        "......olmdo.....",
+        ".....olmdo......",
+        "....olmdo.......",
+        ".ooolmdo........",
+        ".ommmdo.........",
+        ".ommdo..........",
+        "..omo...........",
+        "..ooo...........",
+        "................",
+    ],
+    "bonemeal": [
+        "................",
+        "................",
+        "................",
+        "................",
+        "................",
+        "................",
+        "................",
+        "......oooo......",
+        "....oolmmloo....",
+        "...olmmdmdmlo...",
+        "..olllmmmldmdo..",
+        "..odmdmmmmmmmo..",
+        "..omllllmllmlo..",
+        "..oooooooooooo..",
+        "................",
+        "................",
+    ],
+    "torch": [
+        "................",
+        ".......f........",
+        ".......FF.......",
+        "......fFFf......",
+        ".......ff.......",
+        ".......kK.......",
+        ".......kK.......",
+        ".......hH.......",
+        ".......hH.......",
+        ".......hH.......",
+        ".......hH.......",
+        ".......hH.......",
+        ".......hH.......",
+        ".......hH.......",
+        ".......hH.......",
+        "................",
+    ],
+    "wool": [
+        "................",
+        "................",
+        "................",
+        "....oooooooo....",
+        "...oldlmmmmmo...",
+        "..ollmmmdmmldo..",
+        "...odmmmmlmdo...",
+        "..olmmmdmmmmmo..",
+        "..odmlmmmmdmlo..",
+        "..olmmdmmmlmdo..",
+        "...ommmmldmmo...",
+        "...omdlmmmmdo...",
+        "....ommmdmdo....",
+        ".....oooooo.....",
+        "................",
+        "................",
+    ],
+    "stairs": [
+        "................",
+        "................",
+        "..........oooo..",
+        "..........ommo..",
+        "..........ommo..",
+        "..........ommo..",
+        "......oooolmmo..",
+        "......ommmmmmo..",
+        "......ommmmmmo..",
+        "......ommmmmmo..",
+        "..oooolmmmmmmo..",
+        "..ommmmmmmmmmo..",
+        "..ommmmmmmmmmo..",
+        "..oooooooooooo..",
+        "................",
+        "................",
+    ],
+    "fence": [
+        "................",
+        "...ooo....ooo...",
+        "...omo....omo...",
+        "...omo....omo...",
+        "...ommoooolmo...",
+        "...ommoooommo...",
+        "...omo....omo...",
+        "...omo....omo...",
+        "...omo....omo...",
+        "...ommoooolmo...",
+        "...ommoooommo...",
+        "...omo....omo...",
+        "...omo....omo...",
+        "...omo....omo...",
+        "...ooo....ooo...",
+        "................",
+    ],
+    "fence_gate": [
+        "................",
+        "................",
+        ".oo..........oo.",
+        ".omoooooooooolo.",
+        ".omoooommoooomo.",
+        ".oo....oo....oo.",
+        ".oo....oo....oo.",
+        ".oo....oo....oo.",
+        ".oo....oo....oo.",
+        ".oo....oo....oo.",
+        ".omoooolmoooolo.",
+        ".omoooooooooomo.",
+        ".oo..........oo.",
+        ".oo..........oo.",
+        ".oo..........oo.",
+        "................",
+    ],
+    "bed": [
+        "................",
+        "................",
+        "................",
+        "................",
+        ".P............P.",
+        ".P............P.",
+        ".PwwwRRRRRRRRRP.",
+        ".PwwwrrrrrrrrrP.",
+        ".PWWWsssssssssP.",
+        ".PPPPPPPPPPPPPP.",
+        ".PPPPPPPPPPPPPP.",
+        ".QQQQQQQQQQQQQQ.",
+        ".PP..........PP.",
+        ".PP..........PP.",
+        "................",
+        "................",
+    ],
+    "scissors": [
+        "................",
+        "................",
+        ".............l..",
+        "............l...",
+        "...........l.mm.",
+        "..........l.mm..",
+        ".........l.mm...",
+        "........l.mm....",
+        ".......odmm.....",
+        "...oooo.om......",
+        "..oo.oo.o.......",
+        "..o...oooo......",
+        "..oo.ooo.oo.....",
+        "...oooo...o.....",
+        "......oo.oo.....",
+        ".......ooo......",
+    ],
+}
+
+HANDLE = {"h": "#b48a55", "H": "#684a2a"}
+
+# The head colours of each tool material: outline, body, lit edge.
+MATERIALS = {
+    "wood": {"o": "#4e3620", "m": "#a7804b", "l": "#d0ac72"},
+    "stone": {"o": "#36363a", "m": "#828286", "l": "#acacb0"},
+    "copper": {"o": "#5a2c12", "m": "#c06a34", "l": "#eea066"},
+    "iron": {"o": "#4a4a50", "m": "#c4c4cc", "l": "#ececf2"},
+    "gold": {"o": "#6a4e06", "m": "#e8c02c", "l": "#fff08a"},
+    "diamond": {"o": "#1c5a58", "m": "#4cd0c8", "l": "#bcf8f2"},
+}
+
+def tones(o: str, d: str, m: str, light: str) -> dict:
+    """A palette of four tones: outline, shade, body and lit."""
+    return {"o": o, "d": d, "m": m, "l": light}
+
+
+OAK = tones("#5a3e22", "#8a6438", "#b08250", "#c9a46a")
+WOOL = tones("#a8a8a4", "#d0d0cc", "#e6e6e2", "#f8f8f6")
+
+# Each item: its pixel map and its palette.
+ITEMS = {
+    "iron_ingot": ("ingot", tones("#4a4a50", "#8c8c94", "#c4c4cc", "#ececf2")),
+    "copper_ingot": ("ingot", tones("#5a2c12", "#9a4e22", "#c87038", "#eea066")),
+    "gold_ingot": ("ingot", tones("#6a4e06", "#b48a14", "#e8c02c", "#fff08a")),
+    "raw_iron": ("raw", tones("#4a3e34", "#8a7462", "#b8a28c", "#dccab4")),
+    "raw_copper": ("raw", tones("#5a2c12", "#8a4a22", "#b8683a", "#d89060")),
+    "raw_gold": ("raw", tones("#6a4e06", "#a07c14", "#d4ac2c", "#f4d850")),
+    "diamond": ("diamond", tones("#1c5a58", "#3ca8a4", "#5cd4cc", "#bcf8f2")),
+    "coal": ("coal", tones("#101012", "#1c1c1e", "#2a2a2e", "#48484e")),
+    "charcoal": ("charcoal", tones("#1a120c", "#2a1e14", "#3e2e22", "#5a4636")),
+    "bone": ("bone", tones("#8a8676", "#c4bfa8", "#e2dcc8", "#f6f2e4")),
+    "bonemeal": ("bonemeal", tones("#9a9688", "#c8c4b4", "#ece8dc", "#fbfaf4")),
+    "torch": (
+        "torch",
+        {"h": "#c49a62", "H": "#5e4226", "k": "#1c1c1e", "K": "#38383c", "f": "#f09a28", "F": "#ffe27a"},
+    ),
+    "wool": ("wool", WOOL),
+    "scissors": ("scissors", tones("#3a3a40", "#6a6a72", "#b4b4bc", "#e4e4ea")),
+    "wooden_stairs": ("stairs", OAK),
+    "stone_stairs": ("stairs", tones("#36363a", "#6a6a6e", "#8e8e92", "#aaaaae")),
+    "fence": ("fence", OAK),
+    "fence_gate": ("fence_gate", OAK),
+    "bed": (
+        "bed",
+        {
+            "P": "#a07a48",
+            "Q": "#6e5030",
+            "r": "#e6e6e2",
+            "R": "#f8f8f6",
+            "s": "#c8c8c4",
+            "w": "#fbfbf9",
+            "W": "#d6d6d2",
+        },
+    ),
+}
+
+
+def sprite_function(rows: list[str], palette: dict) -> dict:
+    """The picture of a pixel map: every run of one letter in a row is a
+    rectangle one pixel high, painted in that letter's colour over the clear
+    background."""
+    fn = Function()
+    _pixel, x, y = coords(fn)
+    row_masks: dict[int, int] = {}
+    column_masks: dict[tuple[int, int], int] = {}
+    masks: dict[str, int] = {}
+    for row, line in enumerate(rows):
+        column = 0
+        while column < len(line):
+            letter = line[column]
+            end = column
+            while end + 1 < len(line) and line[end + 1] == letter:
+                end += 1
+            if letter != ".":
+                if row not in row_masks:
+                    row_masks[row] = between(fn, y, row, row)
+                if (column, end) not in column_masks:
+                    column_masks[(column, end)] = between(fn, x, column, end)
+                run = fn.mul(row_masks[row], column_masks[(column, end)])
+                masks[letter] = fn.add(masks[letter], run) if letter in masks else run
+            column = end + 1
+    picture = clear(fn)
+    for letter, mask in masks.items():
+        picture = fn.lerp(picture, fn.colour(palette[letter]), mask)
+    return fn.result(picture)
+
+
+def functions() -> dict:
+    """The graph function of every item texture, by name."""
+    made = {"stick": stick_function()}
+    for material, colours in MATERIALS.items():
+        for kind, rows in TOOL_SHAPES.items():
+            made[f"{material}_{kind}"] = sprite_function(rows, {**HANDLE, **colours})
+    for name, (shape, palette) in ITEMS.items():
+        made[name] = sprite_function(ITEM_SHAPES[shape], palette)
+    return made
 
 
 def stick_function() -> dict:
@@ -67,11 +529,11 @@ if __name__ == "__main__":
     make_stone_textures.OUT = OUT
     SRC.mkdir(parents=True, exist_ok=True)
     OUT.mkdir(parents=True, exist_ok=True)
-    functions = {"stick": stick_function()}
-    wanted = sys.argv[1:] or list(functions)
-    unknown = [name for name in wanted if name not in functions]
+    made = functions()
+    wanted = sys.argv[1:] or list(made)
+    unknown = [name for name in wanted if name not in made]
     if unknown:
         sys.exit(f"unknown texture: {', '.join(unknown)}")
     with tempfile.TemporaryDirectory() as tmp:
         for name in wanted:
-            build(name, functions[name], Path(tmp))
+            build(name, made[name], Path(tmp))
