@@ -48,7 +48,9 @@ impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<ExampleWorld>()
             .add_plugins((
-                FlatWorldPlugin::<ExampleWorld>::shown_in(AppState::MainMenu),
+                // Drawn over several frames, so opening the main menu does
+                // not freeze while it is drawn (issue #725).
+                FlatWorldPlugin::<ExampleWorld>::shown_in(AppState::MainMenu).drawn_over_frames(),
                 ExampleViewPlugin::<ExampleWorld>::default(),
                 FlatWorldPlugin::<MadeWorld>::default(),
                 BlockHighlightPlugin::<MadeWorld>::default(),

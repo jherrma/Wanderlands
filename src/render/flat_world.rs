@@ -265,6 +265,7 @@ impl Default for ChunkDrawBudget {
 pub struct FlatWorldPlugin<W> {
     state: AppState,
     shaded: bool,
+    spread: bool,
     world: PhantomData<fn() -> W>,
 }
 
@@ -274,6 +275,7 @@ impl<W> FlatWorldPlugin<W> {
         Self {
             state,
             shaded: false,
+            spread: false,
             world: PhantomData,
         }
     }
@@ -284,6 +286,16 @@ impl<W> FlatWorldPlugin<W> {
     pub fn shaded(self) -> Self {
         Self {
             shaded: true,
+            ..self
+        }
+    }
+
+    /// Draws `W` over several frames as the state is entered, within the
+    /// budget, in the order the world lists its chunks, rather than all in
+    /// the frame the state is entered (issue #725).
+    pub fn drawn_over_frames(self) -> Self {
+        Self {
+            spread: true,
             ..self
         }
     }
@@ -307,6 +319,7 @@ impl<W: DrawnWorld> Plugin for FlatWorldPlugin<W> {
             .insert_resource(DrawnIn::<W> {
                 state: self.state,
                 shaded: self.shaded,
+                spread: self.spread,
                 world: PhantomData,
             })
             .insert_resource(DrawnChunks::<W> {
@@ -371,6 +384,9 @@ struct DrawnIn<W: Resource> {
     state: AppState,
     /// Whether the faces are shaded as in play.
     shaded: bool,
+    /// Whether the world is drawn over several frames as the state is
+    /// entered (issue #725).
+    spread: bool,
     world: PhantomData<fn() -> W>,
 }
 
@@ -947,13 +963,20 @@ struct Drawer<'w, 's, W: DrawnWorld> {
 
 /// Draws every chunk of the world `W` anew, as the state it is drawn in is
 /// entered: the meshes of an earlier stay are gone. Every chunk is drawn in
-/// this one frame, without the budget.
-fn draw_world_anew<W: DrawnWorld>(mut drawer: Drawer<W>, shown: Option<Res<W>>) {
+/// this one frame, without the budget, unless the world is drawn over
+/// several frames (issue #725): then this frame draws as many as the
+/// budget allows, and the next frames the rest.
+fn draw_world_anew<W: DrawnWorld>(
+    mut drawer: Drawer<W>,
+    shown: Option<Res<W>>,
+    budget: Res<ChunkDrawBudget>,
+) {
     drawer.drawn.chunks.clear();
     drawer.drawn.waiting = false;
     drawer.drawn.shown = None;
+    let budget = drawer.drawn_in.spread.then_some(*budget);
     if let Some(shown) = shown {
-        draw_chunks(&mut drawer, &*shown, None);
+        draw_chunks(&mut drawer, &*shown, budget);
     }
 }
 
@@ -4108,6 +4131,38 @@ mod tests {
         app.update();
         app.update();
         app
+    }
+
+    #[test]
+    fn a_world_drawn_over_frames_draws_no_more_chunks_in_a_frame_than_the_budget() {
+        // Issue #725: the example world behind the main menu was drawn
+        // whole in the frame the menu opened, a short freeze.
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            bevy::state::app::StatesPlugin,
+            AssetPlugin::default(),
+        ))
+        .init_asset::<Mesh>()
+        .init_asset::<StandardMaterial>()
+        .init_asset::<BlockMaterial>()
+        .init_asset::<OutOfDepthMaterial>()
+        .init_asset::<Image>()
+        .init_resource::<AssetLookup>()
+        .init_state::<AppState>()
+        .init_resource::<Floor>()
+        .insert_resource(ChunkDrawBudget {
+            chunks: 1,
+            time: Duration::MAX,
+        })
+        .add_plugins(FlatWorldPlugin::<Floor>::shown_in(AppState::MainMenu).drawn_over_frames());
+        let drawn = |app: &App| app.world().resource::<DrawnChunks<Floor>>().chunks.len();
+        app.update();
+        assert_eq!(drawn(&app), 1, "the frame the state is entered");
+        for _ in 0..3 {
+            app.update();
+        }
+        assert_eq!(drawn(&app), 4, "the rest over the next frames");
     }
 
     /// The world meshes of the floor app.
