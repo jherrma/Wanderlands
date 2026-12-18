@@ -96,13 +96,16 @@ impl SettingsSection {
     /// is left out where the game does not offer shadows.
     fn rows(self) -> Vec<SettingsAction> {
         match self {
-            SettingsSection::Input => vec![SettingsAction::MouseSensitivity],
-            SettingsSection::Sound => vec![SettingsAction::Volume],
-            SettingsSection::Graphics => [SettingsAction::Vsync, SettingsAction::ViewDistance]
-                .into_iter()
-                .chain(Ladder::offered().map(Ladder::action))
-                .chain([SettingsAction::CornerShading])
-                .collect(),
+            SettingsSection::Input => vec![SettingsAction::Slider(SliderKind::MouseSensitivity)],
+            SettingsSection::Sound => vec![SettingsAction::Slider(SliderKind::Volume)],
+            SettingsSection::Graphics => [
+                SettingsAction::Switch(Switch::Vsync),
+                SettingsAction::Slider(SliderKind::ViewDistance),
+            ]
+            .into_iter()
+            .chain(Ladder::offered().map(Ladder::action))
+            .chain([SettingsAction::Switch(Switch::CornerShading)])
+            .collect(),
         }
     }
 }
@@ -153,9 +156,8 @@ impl Switch {
 
     fn action(self) -> SettingsAction {
         match self {
-            Switch::Vsync => SettingsAction::Vsync,
-            Switch::CornerShading => SettingsAction::CornerShading,
             Switch::Ladder(ladder) => ladder.action(),
+            switch => SettingsAction::Switch(switch),
         }
     }
 }
@@ -224,10 +226,7 @@ impl Ladder {
     }
 
     pub fn action(self) -> SettingsAction {
-        match self {
-            Ladder::AntiAliasing => SettingsAction::AntiAliasing,
-            Ladder::Shadows => SettingsAction::Shadows,
-        }
+        SettingsAction::Ladder(self)
     }
 }
 
@@ -360,38 +359,28 @@ impl SliderKind {
     }
 
     fn action(self) -> SettingsAction {
-        match self {
-            SliderKind::ViewDistance => SettingsAction::ViewDistance,
-            SliderKind::Volume => SettingsAction::Volume,
-            SliderKind::MouseSensitivity => SettingsAction::MouseSensitivity,
-        }
+        SettingsAction::Slider(self)
     }
 }
 
 /// What a row or a button of the settings page does when the player
-/// activates it.
+/// activates it. A setting is added once, to its kind of row and to its
+/// section's rows.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SettingsAction {
     /// The name of a section at the top of the page: opens the section.
     Section(SettingsSection),
-    /// The row of the mouse sensitivity slider.
-    MouseSensitivity,
-    /// Turns vertical sync on or off.
-    Vsync,
-    /// The row of the view distance slider. The left and right keys move
-    /// the slider while it is selected.
-    ViewDistance,
-    /// The row of the volume slider.
-    Volume,
-    /// Turns corner shading on or off.
-    CornerShading,
-    /// Turns the anti-aliasing on or off, keeping its step. The left and
-    /// right keys step it down and up while it is selected, and a bar of
-    /// the row chooses its step.
-    AntiAliasing,
-    /// Turns the shadows on or off, as anti-aliasing; only where the game
-    /// offers shadows.
-    Shadows,
+    /// The row of a slider. The left and right keys move the slider while
+    /// it is selected.
+    Slider(SliderKind),
+    /// A row that turns its setting on or off. It is never the switch of a
+    /// ladder, whose row is a [`SettingsAction::Ladder`].
+    Switch(Switch),
+    /// The row of a setting with quality steps: activating it turns the
+    /// setting on or off, keeping its step. The left and right keys step it
+    /// down and up while it is selected, and a bar of the row chooses its
+    /// step. Shadows are a row only where the game offers them.
+    Ladder(Ladder),
     Back,
 }
 
@@ -399,15 +388,8 @@ impl SettingsAction {
     /// The slider of the row, if it is a slider row.
     fn slider(self) -> Option<SliderKind> {
         match self {
-            SettingsAction::ViewDistance => Some(SliderKind::ViewDistance),
-            SettingsAction::Volume => Some(SliderKind::Volume),
-            SettingsAction::MouseSensitivity => Some(SliderKind::MouseSensitivity),
-            SettingsAction::Section(_)
-            | SettingsAction::Vsync
-            | SettingsAction::CornerShading
-            | SettingsAction::AntiAliasing
-            | SettingsAction::Shadows
-            | SettingsAction::Back => None,
+            SettingsAction::Slider(kind) => Some(kind),
+            _ => None,
         }
     }
 
@@ -415,15 +397,17 @@ impl SettingsAction {
     /// row offered here.
     fn switch(self) -> Option<Switch> {
         match self {
-            SettingsAction::Vsync => Some(Switch::Vsync),
-            SettingsAction::CornerShading => Some(Switch::CornerShading),
+            SettingsAction::Switch(switch) => Some(switch),
             _ => self.ladder().map(Switch::Ladder),
         }
     }
 
     /// The ladder the row steps, if it is a ladder row offered here.
     fn ladder(self) -> Option<Ladder> {
-        Ladder::offered().find(|ladder| ladder.action() == self)
+        match self {
+            SettingsAction::Ladder(ladder) => Ladder::offered().find(|offered| *offered == ladder),
+            _ => None,
+        }
     }
 }
 
@@ -1287,15 +1271,11 @@ fn on_settings_action(
         SettingsAction::Section(section) => {
             open.set_if_neq(OpenSection(*section));
         }
-        SettingsAction::Vsync
-        | SettingsAction::CornerShading
-        | SettingsAction::AntiAliasing
-        | SettingsAction::Shadows => {}
+        // A ladder that is not offered here does nothing.
+        SettingsAction::Switch(_) | SettingsAction::Ladder(_) => {}
         // A slider row only takes the selection; its slider and the left
         // and right keys set the value.
-        SettingsAction::ViewDistance
-        | SettingsAction::Volume
-        | SettingsAction::MouseSensitivity => {}
+        SettingsAction::Slider(_) => {}
         SettingsAction::Back => {
             go_back(menu, pause, opened_from_main_menu(menu_state.as_deref()));
         }
@@ -1531,16 +1511,16 @@ mod tests {
     fn the_vsync_button_turns_vsync_off_and_on() {
         let mut app = app_with_the_page_open(no_folder());
         let before = vsync(&app);
-        activate(&mut app, SettingsAction::Vsync);
+        activate(&mut app, SettingsAction::Switch(Switch::Vsync));
         assert_eq!(vsync(&app), !before);
-        activate(&mut app, SettingsAction::Vsync);
+        activate(&mut app, SettingsAction::Switch(Switch::Vsync));
         assert_eq!(vsync(&app), before);
     }
 
     #[test]
     fn the_vsync_button_shows_the_setting() {
         let mut app = app_with_the_page_open(no_folder());
-        activate(&mut app, SettingsAction::Vsync);
+        activate(&mut app, SettingsAction::Switch(Switch::Vsync));
         let now = vsync(&app);
         assert!(texts(&mut app).contains(&vsync_label(now)));
         assert!(!texts(&mut app).contains(&vsync_label(!now)));
@@ -1561,7 +1541,7 @@ mod tests {
     fn the_corner_shading_button_turns_it_off_and_on_and_shows_it() {
         let mut app = app_with_the_page_open(no_folder());
         let before = corner_shading(&app);
-        activate(&mut app, SettingsAction::CornerShading);
+        activate(&mut app, SettingsAction::Switch(Switch::CornerShading));
         assert_eq!(corner_shading(&app), !before);
         assert!(texts(&mut app).contains(&switch_label(Switch::CornerShading, !before)));
         assert_eq!(
@@ -1569,7 +1549,7 @@ mod tests {
             Settings::default().vsync,
             "vsync is left alone"
         );
-        activate(&mut app, SettingsAction::CornerShading);
+        activate(&mut app, SettingsAction::Switch(Switch::CornerShading));
         assert_eq!(corner_shading(&app), before);
     }
 
@@ -1583,7 +1563,7 @@ mod tests {
         ));
         let _ = std::fs::remove_dir_all(&root);
         let mut app = app_with_the_page_open(DataFolder::open_folder(root.clone()));
-        activate(&mut app, SettingsAction::CornerShading);
+        activate(&mut app, SettingsAction::Switch(Switch::CornerShading));
         let read = load_settings(&settings_file(&root));
         assert!(!read.corner_shading);
         let _ = std::fs::remove_dir_all(root);
@@ -1778,7 +1758,7 @@ mod tests {
         select(&mut app, SettingsAction::Section(SettingsSection::Graphics));
         tap(&mut app, KeyCode::Enter);
         assert_eq!(open_section(&app), SettingsSection::Graphics);
-        select(&mut app, SettingsAction::Vsync);
+        select(&mut app, SettingsAction::Switch(Switch::Vsync));
         tap(&mut app, KeyCode::Enter);
         assert_eq!(vsync(&app), !before);
     }
@@ -2133,7 +2113,7 @@ mod tests {
     fn the_left_and_right_keys_move_the_selected_slider() {
         let mut app = app_with_the_page_open(no_folder());
         open(&mut app, SettingsSection::Graphics);
-        select(&mut app, SettingsAction::ViewDistance);
+        select(&mut app, SettingsAction::Slider(SliderKind::ViewDistance));
         let before = app.world().resource::<Settings>().view_distance;
         tap(&mut app, KeyCode::ArrowRight);
         let raised = app.world().resource::<Settings>().view_distance;
@@ -2142,7 +2122,7 @@ mod tests {
         assert_eq!(app.world().resource::<Settings>().view_distance, before);
         assert_eq!(
             app.world().resource::<SettingsSelection>().0,
-            SettingsAction::ViewDistance,
+            SettingsAction::Slider(SliderKind::ViewDistance),
             "the slider stays selected"
         );
     }
@@ -2151,7 +2131,7 @@ mod tests {
     fn the_keys_cannot_move_a_slider_past_its_ends() {
         let mut app = app_with_the_page_open(no_folder());
         open(&mut app, SettingsSection::Graphics);
-        select(&mut app, SettingsAction::ViewDistance);
+        select(&mut app, SettingsAction::Slider(SliderKind::ViewDistance));
         for _ in 0..2 * DISTANCE_CHOICES.len() {
             tap(&mut app, KeyCode::ArrowRight);
         }
@@ -2194,7 +2174,7 @@ mod tests {
     /// Opens the sound section and selects the volume row with the keys.
     fn select_volume(app: &mut App) {
         open(app, SettingsSection::Sound);
-        select(app, SettingsAction::Volume);
+        select(app, SettingsAction::Slider(SliderKind::Volume));
     }
 
     #[test]
@@ -2244,7 +2224,7 @@ mod tests {
         assert_eq!(volume(&app), 75);
         assert_eq!(
             app.world().resource::<SettingsSelection>().0,
-            SettingsAction::Volume,
+            SettingsAction::Slider(SliderKind::Volume),
             "the slider stays selected"
         );
     }
@@ -2343,7 +2323,7 @@ mod tests {
             std::env::temp_dir().join(format!("wanderlands-settings-page-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let mut app = app_with_the_page_open(DataFolder::open_folder(root.clone()));
-        activate(&mut app, SettingsAction::Vsync);
+        activate(&mut app, SettingsAction::Switch(Switch::Vsync));
         let now = vsync(&app);
         assert_eq!(load_settings(&settings_file(&root)).vsync, now);
         let _ = std::fs::remove_dir_all(root);
@@ -2441,17 +2421,23 @@ mod tests {
     fn each_section_holds_its_settings() {
         let mut app = app_with_the_page_open(no_folder());
         let mut graphics = vec![
-            SettingsAction::Vsync,
-            SettingsAction::ViewDistance,
-            SettingsAction::AntiAliasing,
+            SettingsAction::Switch(Switch::Vsync),
+            SettingsAction::Slider(SliderKind::ViewDistance),
+            SettingsAction::Ladder(Ladder::AntiAliasing),
         ];
         if shadows_offered() {
-            graphics.push(SettingsAction::Shadows);
+            graphics.push(SettingsAction::Ladder(Ladder::Shadows));
         }
-        graphics.push(SettingsAction::CornerShading);
+        graphics.push(SettingsAction::Switch(Switch::CornerShading));
         let wanted: Vec<(SettingsSection, SettingsAction)> = [
-            (SettingsSection::Input, SettingsAction::MouseSensitivity),
-            (SettingsSection::Sound, SettingsAction::Volume),
+            (
+                SettingsSection::Input,
+                SettingsAction::Slider(SliderKind::MouseSensitivity),
+            ),
+            (
+                SettingsSection::Sound,
+                SettingsAction::Slider(SliderKind::Volume),
+            ),
         ]
         .into_iter()
         .chain(
@@ -2518,7 +2504,7 @@ mod tests {
             vec![
                 SettingsAction::Section(SettingsSection::Sound),
                 SettingsAction::Section(SettingsSection::Graphics),
-                SettingsAction::Volume,
+                SettingsAction::Slider(SliderKind::Volume),
                 SettingsAction::Back,
                 SettingsAction::Section(SettingsSection::Input),
                 SettingsAction::Section(SettingsSection::Sound),
@@ -2549,7 +2535,10 @@ mod tests {
     fn the_keys_change_the_mouse_sensitivity_one_step_at_a_time_within_its_range() {
         use crate::settings::{MAX_SENSITIVITY, MIN_SENSITIVITY, SENSITIVITY_STEP};
         let mut app = app_with_the_page_open(no_folder());
-        select(&mut app, SettingsAction::MouseSensitivity);
+        select(
+            &mut app,
+            SettingsAction::Slider(SliderKind::MouseSensitivity),
+        );
         let before = sensitivity(&app);
         tap(&mut app, KeyCode::ArrowRight);
         assert_eq!(sensitivity(&app), before + SENSITIVITY_STEP);
@@ -2566,7 +2555,7 @@ mod tests {
         assert_eq!(sensitivity(&app), MIN_SENSITIVITY);
         assert_eq!(
             app.world().resource::<SettingsSelection>().0,
-            SettingsAction::MouseSensitivity,
+            SettingsAction::Slider(SliderKind::MouseSensitivity),
             "the slider stays selected"
         );
     }
