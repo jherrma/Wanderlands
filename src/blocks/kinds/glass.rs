@@ -1,6 +1,6 @@
-//! The glass block (issue #270): a clear, solid, full block. Light and sight
-//! pass through it. By hand and with every tool it breaks in 0.45 s and gives
-//! itself, and creative mode breaks it at once. The player places it like any
+//! The glass block: a clear, solid, full block. Light and sight pass through
+//! it. By hand and with every tool it breaks in 0.45 s and gives nothing, and
+//! creative mode breaks it at once. The player places it like any
 //! block. It does not burn, and no world generates it.
 //!
 //! Glass needs no tool and has no tool that is faster on it, so it is not a
@@ -10,9 +10,10 @@
 //! `specification/BLOCKS.md` (Glass block), `game-mechanics/BLOCKS.md` (Ids,
 //! properties, drops and tools) and `game-mechanics/BREAKING-TIMES.md`
 //! (Breaking times, row "Glass block, glass pane"). Water and lava never
-//! enter it (`specification/FLUIDS.md`); the glass pane is issue #217. The
-//! furnace turns sand into the block (`specification/RECIPES.md`, The
-//! furnace).
+//! enter it (`specification/FLUIDS.md`); the glass pane block is issue #217.
+//! A broken glass block gives nothing, so in survival the furnace, which
+//! turns sand into it, is where the player gets it (`specification/RECIPES.md`,
+//! The furnace).
 
 use std::time::Duration;
 
@@ -40,12 +41,6 @@ pub fn break_time(_tool: Option<Tool>, mode: GameMode) -> Duration {
         return Duration::ZERO;
     }
     times::HARDNESS_0_3.hand_time(true)
-}
-
-/// What breaking glass gives, whatever breaks it: one glass block
-/// (`game-mechanics/BLOCKS.md`, Blocks: drops and tools).
-pub fn drops() -> (&'static str, u32) {
-    (ID, 1)
 }
 
 #[cfg(test)]
@@ -136,17 +131,17 @@ mod tests {
     }
 
     #[test]
-    fn glass_gives_itself_by_hand() {
-        // game-mechanics/BLOCKS.md, Blocks: drops and tools: glass gives
-        // itself whatever breaks it, the hand included.
-        assert_eq!(drop(ID, None), Some((ID, 1)));
+    fn glass_gives_nothing_by_hand() {
+        // game-mechanics/BLOCKS.md, Blocks: drops and tools: a broken glass
+        // block gives nothing, whatever breaks it, the hand included.
+        assert_eq!(drop(ID, None), None);
     }
 
     #[test]
-    fn glass_gives_itself_with_every_tool() {
+    fn glass_gives_nothing_with_every_tool() {
         // game-mechanics/BLOCKS.md, Blocks: drops and tools.
         for tool in every_breaker() {
-            assert_eq!(drop(ID, tool), Some((ID, 1)), "{tool:?}");
+            assert_eq!(drop(ID, tool), None, "{tool:?}");
         }
     }
 
