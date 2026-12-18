@@ -47,6 +47,9 @@ objc2-game-controller = { version = "0.3.2", default-features = false, features 
 # follows the wasm-bindgen version in Cargo.lock.
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]
 wasm-bindgen-test = "0.3.80"
+# Lets a web test wait for the browser's task queue, where a save runs
+# (src/menu/pause_menu.rs, issue 536). Its version follows wasm-bindgen-test's.
+wasm-bindgen-futures = "0.4.80"
 
 # Unsafe code is denied everywhere except the module that reads the mouse on
 # macOS (src/player/mac_mouse.rs), whose system calls are all unsafe in Rust.
