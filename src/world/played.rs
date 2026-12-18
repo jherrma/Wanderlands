@@ -15,6 +15,7 @@ use crate::blocks::kinds::air::AIR_ID;
 use crate::blocks::kinds::crops::{self, Crop};
 use crate::blocks::kinds::leaves::{self, Leaves};
 use crate::blocks::kinds::plants::{Plant, placing_replaces};
+use crate::blocks::kinds::snow;
 use crate::blocks::kinds::torch::Mount;
 use crate::blocks::kinds::wood::{Log, LogAxis, WoodBlock, WoodKind};
 use crate::blocks::leaf_decay::LeafWorld;
@@ -276,6 +277,15 @@ impl DrawnWorld for MadeWorld {
             .and_then(Mount::from_state_value)
             .filter(|mount| matches!(mount, Mount::Side(_)))
             .map_or(IVec3::ZERO, |mount| -mount.face())
+    }
+
+    /// Snow is as high as its layers, a state of the block.
+    fn top_height(&self, pos: IVec3) -> f32 {
+        if self.block_id(pos) == Some(snow::SNOW_ID) {
+            snow::height(snow::layers(self.block_states(pos)))
+        } else {
+            1.0
+        }
     }
 
     /// Logs, planks and leaves show the texture of their tree type, a state

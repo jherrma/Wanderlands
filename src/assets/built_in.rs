@@ -520,6 +520,14 @@ pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/textures/blocks/cornflower.png"),
     ),
     (
+        "wanderlands:block/snow",
+        include_bytes!("../../assets/textures/blocks/snow.png"),
+    ),
+    (
+        "wanderlands:block/snow_block",
+        include_bytes!("../../assets/textures/blocks/snow_block.png"),
+    ),
+    (
         "wanderlands:block/tilled_dirt",
         include_bytes!("../../assets/textures/blocks/tilled_dirt.png"),
     ),

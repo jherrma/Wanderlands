@@ -32,13 +32,14 @@ use crate::blocks::kinds::wood::WoodKind;
 use crate::blocks::kinds::workbench::WORKBENCH_ID;
 
 use crate::blocks::kinds::crops::WHEAT_ID;
+use crate::blocks::kinds::snow::SNOW_BLOCK_ID;
 use crate::blocks::state::{BlockStates, TREE_TYPE};
 use crate::blocks::tree_type::TreeType;
 use crate::food::DOUGH_ID;
 use crate::items::buckets::{
     self, IRON_BUCKET_ID, IRON_WATER_BUCKET_ID, WOOD_BUCKET_ID, WOOD_WATER_BUCKET_ID,
 };
-use crate::items::materials::STRING_ID;
+use crate::items::materials::{SNOWBALL_ID, STRING_ID};
 use crate::items::stack::ItemStack;
 use crate::items::tools::{Material, Tool, ToolClass};
 
@@ -234,6 +235,7 @@ fn recipe_id(id: &str) -> &'static str {
         DIAMOND_ID,
         glass::ID,
         STRING_ID,
+        SNOWBALL_ID,
         WHEAT_ID,
         WOOD_WATER_BUCKET_ID,
         IRON_WATER_BUCKET_ID,
@@ -260,6 +262,7 @@ enum Input {
     /// A glass block.
     Glass,
     String,
+    Snowball,
     /// A tool material: planks of any tree type, cobblestone, a copper, iron
     /// or gold ingot, or a diamond. One recipe takes one material.
     ToolMaterial,
@@ -282,6 +285,7 @@ impl Input {
             b'K' => Some(Input::Fuel),
             b'B' => Some(Input::Bone),
             b'T' => Some(Input::String),
+            b'N' => Some(Input::Snowball),
             b'G' => Some(Input::Glass),
             b'M' => Some(Input::ToolMaterial),
             _ => None,
@@ -301,6 +305,7 @@ impl Input {
             Input::Fuel => vec![COAL_ID, CHARCOAL_ID],
             Input::Bone => vec![BONE_ID],
             Input::String => vec![STRING_ID],
+            Input::Snowball => vec![SNOWBALL_ID],
             Input::Glass => vec![glass::ID],
             Input::ToolMaterial => vec![
                 WoodKind::Planks.id(),
@@ -324,6 +329,7 @@ impl Input {
             Input::Fuel => item.id == COAL_ID || item.id == CHARCOAL_ID,
             Input::Bone => item.id == BONE_ID,
             Input::String => item.id == STRING_ID,
+            Input::Snowball => item.id == SNOWBALL_ID,
             Input::Glass => item.id == glass::ID,
             Input::ToolMaterial => tool_material(item).is_some(),
         }
@@ -437,6 +443,11 @@ const RECIPES: &[Recipe] = &[
     Recipe {
         pattern: &["P.P", ".P."],
         output: Output::Fixed(WOOD_BUCKET_ID),
+        count: 1,
+    },
+    Recipe {
+        pattern: &["NNN", "NNN", "NNN"],
+        output: Output::Fixed(SNOW_BLOCK_ID),
         count: 1,
     },
     Recipe {
@@ -942,6 +953,14 @@ mod tests {
     const W: Option<&str> = Some(WHEAT_ID);
     const WB: Option<&str> = Some(WOOD_WATER_BUCKET_ID);
     const IB: Option<&str> = Some(IRON_WATER_BUCKET_ID);
+
+    #[test]
+    fn nine_snowballs_give_one_snow_block_and_eight_give_nothing() {
+        // game-mechanics/RECIPES.md, Snow block: NNN / NNN / NNN.
+        let n = Some(SNOWBALL_ID);
+        assert_eq!(bench_of([n; 9]), Some((Item::plain(SNOW_BLOCK_ID), 1)));
+        assert_eq!(bench_of([n, n, n, n, None, n, n, n, n]), None);
+    }
 
     #[test]
     fn three_sticks_and_two_string_give_a_fishing_rod() {

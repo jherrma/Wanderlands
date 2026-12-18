@@ -14,6 +14,7 @@ pub mod obsidian;
 pub mod placeholder;
 pub mod plants;
 pub mod sapling;
+pub mod snow;
 pub mod stairs;
 pub mod stone;
 pub mod torch;

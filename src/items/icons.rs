@@ -263,6 +263,18 @@ mod tests {
     }
 
     #[test]
+    fn snow_and_the_snow_block_have_pictures_that_differ() {
+        // Issue #715: each has its own icon.
+        use crate::blocks::kinds::snow::{SNOW_BLOCK_ID, SNOW_ID};
+        assert!(has_picture(SNOW_ID));
+        assert!(has_picture(SNOW_BLOCK_ID));
+        assert_ne!(
+            icon_texture(SNOW_ID, &BlockStates::new()),
+            icon_texture(SNOW_BLOCK_ID, &BlockStates::new())
+        );
+    }
+
+    #[test]
     fn bones_and_bonemeal_are_known_item_kinds() {
         // Issue #605: the bonemeal recipe takes a bone and makes bonemeal
         // (game-mechanics/RECIPES.md, Bonemeal).

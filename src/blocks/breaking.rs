@@ -25,6 +25,7 @@ use crate::blocks::kinds::furnace;
 use crate::blocks::kinds::glass;
 use crate::blocks::kinds::leaves::{self, DropDraws};
 use crate::blocks::kinds::plants::{Plant, PlantDrop};
+use crate::blocks::kinds::snow;
 use crate::blocks::kinds::stone;
 use crate::blocks::kinds::torch;
 use crate::blocks::kinds::wood::{Log, WoodBlock, WoodKind};
@@ -51,6 +52,8 @@ pub fn break_time(id: &str, tool: Option<Tool>, mode: GameMode) -> Option<Durati
         Family::Furnace => Some(furnace::break_time(tool, mode)),
         Family::Bed => Some(bed::break_time(tool, mode)),
         Family::Glass => Some(glass::break_time(tool, mode)),
+        Family::Snow => Some(snow::snow_break_time(tool, mode)),
+        Family::SnowBlock => Some(snow::block_break_time(tool, mode)),
         Family::Wood(wood) => Some(wood.break_time(tool, mode)),
         Family::Leaves => Some(leaves::break_time(tool, mode)),
         Family::Plant(plant) => plant.break_time(tool, mode),
@@ -78,6 +81,9 @@ pub fn drop(id: &str, tool: Option<Tool>) -> Option<(&'static str, u32)> {
         Family::Bed => Some(bed::drops(tool)),
         // Glass gives itself, whatever breaks it.
         Family::Glass => Some(glass::drops()),
+        // Snow of one layer; [`drop_stacks`] reads the layers.
+        Family::Snow => snow::snow_drops(1, tool),
+        Family::SnowBlock => snow::block_drops(tool),
         // A torch gives itself, whatever breaks it.
         Family::Torch => Some(torch::drops()),
         // Logs and planks give one of themselves to the hand and every tool
@@ -145,6 +151,14 @@ pub fn drop_stacks(
     tool: Option<Tool>,
     roll: u64,
 ) -> Vec<ItemStack> {
+    // Snow gives a snowball for each of its layers, to a shovel.
+    if family(id) == Family::Snow {
+        let layers = snow::layers(states);
+        return snow::snow_drops(layers, tool)
+            .map(|(item, count)| ItemStack::new(item, count))
+            .into_iter()
+            .collect();
+    }
     if family(id) == Family::Leaves {
         let draws = DropDraws::from_roll(roll);
         return leaves::drop_stacks(states, |leaves| leaves.drops(tool, draws));
@@ -169,7 +183,7 @@ pub fn is_placeable(id: &str) -> bool {
         Family::Wood(kind) => WoodBlock::all().any(|wood| wood.kind == kind && wood.is_placeable()),
         Family::Plant(plant) => plant.is_placeable() == Some(true),
         Family::Bedrock => BEDROCK.placeable,
-        Family::Glass => true,
+        Family::Glass | Family::Snow | Family::SnowBlock => true,
         Family::Torch => torch::PLACEABLE,
         Family::Bed
         | Family::Leaves
@@ -203,6 +217,8 @@ pub fn face_texture(id: &str, face: Face) -> Option<String> {
         Family::Bedrock => Some(BEDROCK.texture.to_owned()),
         Family::Cloud => Some(CLOUD.texture.to_owned()),
         Family::Glass => Some(glass::TEXTURE.to_owned()),
+        Family::Snow => Some(snow::TEXTURE.to_owned()),
+        Family::SnowBlock => Some(snow::BLOCK_TEXTURE.to_owned()),
         Family::Torch => Some(torch::TEXTURE.to_owned()),
         Family::Fence(_)
         | Family::Furnace
@@ -669,6 +685,40 @@ mod tests {
         for crop in Crop::ALL {
             assert!(!is_placeable(crop.id()), "{crop:?} is planted, not placed");
         }
+    }
+
+    #[test]
+    fn snow_gives_a_snowball_for_each_layer_to_a_shovel_only() {
+        // game-mechanics/BLOCKS.md, Blocks: snow.
+        let shovel = Some(Tool {
+            class: ToolClass::Shovel,
+            material: Material::Stone,
+        });
+        let three = snow::layer_states(3);
+        assert_eq!(
+            drop_stacks(snow::SNOW_ID, &three, shovel, 0),
+            vec![ItemStack::new(crate::items::materials::SNOWBALL_ID, 3)]
+        );
+        assert_eq!(drop_stacks(snow::SNOW_ID, &three, None, 0), Vec::new());
+        assert_eq!(
+            drop_stacks(snow::SNOW_BLOCK_ID, &BlockStates::new(), shovel, 0),
+            vec![ItemStack::new(crate::items::materials::SNOWBALL_ID, 9)]
+        );
+        assert_eq!(
+            drop_stacks(snow::SNOW_BLOCK_ID, &BlockStates::new(), None, 0),
+            Vec::new()
+        );
+    }
+
+    #[test]
+    fn snow_and_the_snow_block_are_placed_and_only_snow_is_passable() {
+        // specification/ITEMS.md, Block items: snow and the snow block.
+        assert!(is_placeable(snow::SNOW_ID));
+        assert!(is_placeable(snow::SNOW_BLOCK_ID));
+        use crate::player::ground::Collision;
+        use crate::world::block_kinds::collision_of;
+        assert_eq!(collision_of(snow::SNOW_ID), Collision::Passable);
+        assert_eq!(collision_of(snow::SNOW_BLOCK_ID), Collision::FULL);
     }
 
     #[test]

@@ -34,9 +34,14 @@ impl TreeSite for BlockWorld {
 /// (`game-mechanics/BLOCKS.md`, Blocks: properties).
 pub fn collision_of(id: &str) -> Collision {
     match family(id) {
-        Family::Water | Family::Lava | Family::Fire | Family::Sapling | Family::Torch => {
-            Collision::Passable
-        }
+        // Whether snow stops the player is open in the game spec; it is
+        // passable at every number of layers for now.
+        Family::Water
+        | Family::Lava
+        | Family::Fire
+        | Family::Sapling
+        | Family::Torch
+        | Family::Snow => Collision::Passable,
         Family::Cloud if !CLOUD.solid => Collision::Passable,
         Family::Plant(plant) if !plant.is_solid() => Collision::Passable,
         Family::Fence(fence) if fence.id == FENCE_ID => Collision::of_height(COLLISION_HEIGHT),
