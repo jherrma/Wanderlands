@@ -480,21 +480,12 @@ impl<'a> Grove<'a> {
     }
 }
 
-/// Writes the trees that reach the given columns: hands `put` each log and
-/// leaves block that falls in one of the columns and in air there (above
-/// the land and above the water), with its tree type. All leaves come before
-/// all logs, and the trees in a fixed order of their cells, so where two
-/// trees meet the result is the same whichever chunk writes it.
-pub fn write_trees(
-    seed: WorldSeed,
-    columns: &[IVec2],
-    put: impl FnMut(IVec3, &'static str, TreeType),
-) {
-    write_trees_tuned(seed, Tuning::default(), columns, put);
-}
-
-/// Writes the trees as [`write_trees`] does, in the world made with
-/// `tuning`.
+/// Writes the trees that reach the given columns, in the world made with
+/// `tuning`: hands `put` each log and leaves block that falls in one of the
+/// columns and in air there (above the land and above the water), with its
+/// tree type. All leaves come before all logs, and the trees in a fixed
+/// order of their cells, so where two trees meet the result is the same
+/// whichever chunk writes it.
 pub fn write_trees_tuned(
     seed: WorldSeed,
     tuning: Tuning,
@@ -564,14 +555,9 @@ const CLEAR_START_REACH: i32 = 8;
 /// nearest `column`, out to [`CLEAR_START_REACH`] columns, that is dry land
 /// with no log or leaves anywhere above it, so the player never starts
 /// inside a trunk or a crown, and no plant on it, so the player starts in
-/// the open air; `column` itself when none is found. Default chosen: the
-/// spec does not say where a new world's player starts.
-pub fn clear_of_trees(seed: WorldSeed, column: IVec2) -> (IVec2, Column) {
-    clear_of_trees_tuned(seed, Tuning::default(), column)
-}
-
-/// The column nearest `column` that is clear of trees, as
-/// [`clear_of_trees`] finds it, in the world made with `tuning`.
+/// the open air, in the world made with `tuning`; `column` itself when none
+/// is found. Default chosen: the spec does not say where a new world's
+/// player starts.
 pub fn clear_of_trees_tuned(seed: WorldSeed, tuning: Tuning, column: IVec2) -> (IVec2, Column) {
     let terrain = Terrain::tuned(seed, tuning);
     let reach = CLEAR_START_REACH;

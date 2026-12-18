@@ -54,24 +54,9 @@ pub struct Generated {
     pub tree: Option<TreeType>,
 }
 
-/// Makes the blocks of the given columns of a world, step by step, and hands
-/// each block to `put` as its place and block id. A later block at the same
-/// place replaces an earlier one. A column is (x, z) in blocks;
-/// `lowest_level` is the world's lowest level. A place that is not handed to
-/// `put` is left as it is. The tree type of logs and leaves is left out; see
-/// [`generate_blocks`].
-pub fn generate(
-    seed: WorldSeed,
-    columns: &[IVec2],
-    lowest_level: i32,
-    mut put: impl FnMut(IVec3, &'static str),
-) {
-    generate_blocks(seed, columns, lowest_level, |pos, block| put(pos, block.id));
-}
-
-/// Makes the blocks of the given columns of a world as [`generate`] does,
-/// with the tree type of every log and leaves block. Only places in the
-/// given columns are handed to `put`.
+/// The blocks [`generate_tuned`] makes with the default tuning, the world of
+/// the game spec: what the tests of world generation look at.
+#[cfg(test)]
 pub fn generate_blocks(
     seed: WorldSeed,
     columns: &[IVec2],
@@ -81,9 +66,14 @@ pub fn generate_blocks(
     generate_tuned(seed, &Tuning::default(), columns, lowest_level, put);
 }
 
-/// Makes the blocks of the given columns as [`generate_blocks`] does, with
-/// the inputs of world generation set by `tuning`. The default tuning makes
-/// the world of the game spec.
+/// Makes the blocks of the given columns of a world, step by step, with the
+/// inputs of world generation set by `tuning`, and hands each block to `put`
+/// as its place and its block, with the tree type of every log and leaves
+/// block. A later block at the same place replaces an earlier one. A column
+/// is (x, z) in blocks; `lowest_level` is the world's lowest level. Only
+/// places in the given columns are handed to `put`, and a place that is not
+/// handed to it is left as it is. The default tuning makes the world of the
+/// game spec.
 pub fn generate_tuned(
     seed: WorldSeed,
     tuning: &Tuning,
@@ -188,8 +178,8 @@ mod tests {
         let columns = chunk_columns();
         for value in [0, 7, u64::MAX] {
             let mut written: Vec<(IVec3, &str)> = Vec::new();
-            generate(WorldSeed::chosen(value), &columns, LEVEL_0, |pos, id| {
-                written.push((pos, id));
+            generate_blocks(WorldSeed::chosen(value), &columns, LEVEL_0, |pos, block| {
+                written.push((pos, block.id));
             });
             for column in &columns {
                 let floor = IVec3::new(column.x, LEVEL_0, column.y);

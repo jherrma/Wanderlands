@@ -340,14 +340,9 @@ fn along(rows: &[(f64, f64)], input: f64) -> f64 {
     previous.map_or(0.0, |(_, y)| y)
 }
 
-/// Writes the land of the given columns of a world: the blocks from level 1
-/// up to the surface and the water above it up to sea level. Places above
-/// are left as air.
-pub fn write_terrain(seed: WorldSeed, columns: &[IVec2], put: impl FnMut(IVec3, &'static str)) {
-    write_terrain_tuned(seed, Tuning::default(), columns, put);
-}
-
-/// Writes the land as [`write_terrain`] does, made with `tuning`.
+/// Writes the land of the given columns of a world, made with `tuning`: the
+/// blocks from level 1 up to the surface and the water above it up to sea
+/// level. Places above are left as air.
 pub fn write_terrain_tuned(
     seed: WorldSeed,
     tuning: Tuning,
@@ -361,18 +356,13 @@ pub fn write_terrain_tuned(
 }
 
 /// Where a new world's player first stands (`specification/PLAYER.md`, Spawn
-/// point): the middle column of the chunk nearest the origin whose middle is
+/// point): in the land made with `tuning`, the
+/// middle column of the chunk nearest the origin whose middle is
 /// dry grass land in the plains, searched ring by ring out to
 /// [`SPAWN_SEARCH_CHUNKS`] chunks. Only where the player starts is chosen;
 /// the biomes of the world stay as the noise values give them. Should no
 /// such chunk lie within the search, the nearest chunk whose middle is dry
 /// land of any biome is taken, and the origin when there is none either.
-pub fn spawn_column(seed: WorldSeed) -> (IVec2, Column) {
-    spawn_column_tuned(seed, Tuning::default())
-}
-
-/// Where a new player first stands, as [`spawn_column`] finds it, in the
-/// land made with `tuning`.
 pub fn spawn_column_tuned(seed: WorldSeed, tuning: Tuning) -> (IVec2, Column) {
     let terrain = Terrain::tuned(seed, tuning);
     let middle = |chunk: IVec2| chunk * 16 + IVec2::splat(8);
@@ -439,9 +429,14 @@ mod tests {
 
     fn blocks(seed: u64, columns: &[IVec2]) -> HashMap<IVec3, &'static str> {
         let mut blocks = HashMap::new();
-        write_terrain(WorldSeed::chosen(seed), columns, |pos, id| {
-            blocks.insert(pos, id);
-        });
+        write_terrain_tuned(
+            WorldSeed::chosen(seed),
+            Tuning::default(),
+            columns,
+            |pos, id| {
+                blocks.insert(pos, id);
+            },
+        );
         blocks
     }
 
@@ -632,7 +627,7 @@ mod tests {
     #[test]
     fn a_new_world_starts_on_dry_land() {
         for seed in [0, 1, 42, u64::MAX] {
-            let (column, land) = spawn_column(WorldSeed::chosen(seed));
+            let (column, land) = spawn_column_tuned(WorldSeed::chosen(seed), Tuning::default());
             assert!(land.is_dry(), "seed {seed}: {column} {land:?}");
             assert_eq!(
                 Terrain::new(WorldSeed::chosen(seed)).column(column),
@@ -659,7 +654,7 @@ mod tests {
             u64::MAX,
         ] {
             let world = WorldSeed::chosen(seed);
-            let (column, land) = spawn_column(world);
+            let (column, land) = spawn_column_tuned(world, Tuning::default());
             assert_eq!(land.biome, Biome::Plains, "seed {seed}: {column} {land:?}");
             assert!(land.is_dry(), "seed {seed}: {column} {land:?}");
             let terrain = Terrain::new(world);
