@@ -4,9 +4,12 @@
 //! Food: exhaustion and falling hunger). A player whose hunger bar is low
 //! cannot run (`specification/FOOD-AND-HUNGER.md`, When hunger is low or
 //! empty; `specification/PLAYER.md`, Movement). In creative mode hunger has no
-//! effect (`specification/GAME-MODES.md`), so it never stops running.
-//! Starving, eating, healing and saving hunger are not here yet (issue #52);
-//! the bar on screen is [`crate::hud::vitals`].
+//! effect (`specification/GAME-MODES.md`), so it never stops running. A
+//! player whose bar is empty is starving and is hurt over time, as far as the
+//! difficulty allows (`specification/FOOD-AND-HUNGER.md`, When hunger is low
+//! or empty; `game-mechanics/PLAYER.md`, Player: health and healing).
+//! Eating, healing and saving hunger are not here yet (issue #52); the bar on
+//! screen is [`crate::hud::vitals`].
 //!
 //! Exhaustion is kept in whole units so that a tick sums no inexact floats:
 //! one unit is 1/3000 of exhaustion, so every number of the game spec below is
@@ -15,6 +18,7 @@
 use bevy::prelude::*;
 
 use super::movement::Body;
+use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::difficulty::Difficulty;
 use crate::modes::GameMode;
 use crate::save::open_world::OpenWorld;
@@ -54,6 +58,10 @@ pub const BREAK_UNITS: u32 = UNITS_PER_EXHAUSTION / 200;
 /// A hit adds 0.1.
 pub const HIT_UNITS: u32 = UNITS_PER_EXHAUSTION / 10;
 
+/// How long an empty bar takes to hurt the player once: 4 seconds
+/// (`game-mechanics/PLAYER.md`, Player: health and healing, Starving).
+const STARVING_TICKS: u32 = 4 * TICKS_PER_SECOND as u32;
+
 /// The player's hunger bar and saturation, in points, and the exhaustion that
 /// is on its way to using them up. A player enters the world with a full bar
 /// and no saturation.
@@ -71,6 +79,9 @@ pub struct PlayerHunger {
     /// [`exhaust`] adds it to the store or, in creative mode and on peaceful,
     /// drops it, so no work ever makes hunger fall there.
     pub work: u32,
+    /// Ticks the bar has been empty, counting toward the next hurt from
+    /// starving. It is 0 whenever the bar is above 0.
+    pub starving: u32,
 }
 
 impl Default for PlayerHunger {
@@ -80,6 +91,7 @@ impl Default for PlayerHunger {
             saturation: 0,
             exhaustion: 0,
             work: 0,
+            starving: 0,
         }
     }
 }
@@ -142,6 +154,52 @@ pub(super) fn exhaust(
     }
 }
 
+/// How far starving may lower the health of a player on `difficulty`, as
+/// the health it stops at (`game-mechanics/PLAYER.md`, Player: health and
+/// healing, Starving): easy 10; medium and hard 0, so that it can kill.
+/// Peaceful has none: hunger never hurts there (`specification/DIFFICULTY.md`).
+fn starving_floor(difficulty: Difficulty) -> Option<f32> {
+    match difficulty {
+        Difficulty::Peaceful => None,
+        Difficulty::Easy => Some(10.0),
+        Difficulty::Medium | Difficulty::Hard => Some(0.0),
+    }
+}
+
+/// One tick of an empty bar: every 4 seconds it takes 1 health point, as far
+/// as the world's difficulty allows (`game-mechanics/PLAYER.md`, Player:
+/// health and healing, Starving). The damage rule keeps creative mode safe
+/// (`specification/TOOLS-AND-WEAPONS.md`, The damage rule). Without a world
+/// there is no difficulty to read, so nothing hurts.
+pub(super) fn starve(
+    mode: Res<GameMode>,
+    world: Option<Res<OpenWorld>>,
+    mut players: Query<(&mut PlayerHunger, &mut Health)>,
+) {
+    let floor = world.and_then(|world| starving_floor(world.difficulty));
+    for (mut hunger, mut health) in &mut players {
+        if hunger.points > 0 {
+            hunger.starving = 0;
+            continue;
+        }
+        hunger.starving += 1;
+        if hunger.starving < STARVING_TICKS {
+            continue;
+        }
+        hunger.starving = 0;
+        let amount = floor.map_or(0.0, |floor| (health.points - floor).clamp(0.0, 1.0));
+        if amount > 0.0 {
+            health.take(
+                Target::Player(*mode),
+                Damage {
+                    source: Source::Starving,
+                    amount,
+                },
+            );
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
@@ -197,6 +255,7 @@ mod tests {
     use bevy::time::TimeUpdateStrategy;
 
     use crate::app_state::{AppState, PauseState};
+    use crate::player::health::full_health;
     use crate::tick::TICK;
 
     /// Game ticks that have run, whatever the state.
@@ -219,9 +278,12 @@ mod tests {
             .init_resource::<Ticks>()
             .add_systems(
                 FixedUpdate,
-                (count_tick, exhaust.run_if(crate::app_state::playing)),
+                (
+                    count_tick,
+                    (exhaust, starve).chain().run_if(crate::app_state::playing),
+                ),
             );
-        app.world_mut().spawn(hunger);
+        app.world_mut().spawn((hunger, full_health()));
         app.world_mut()
             .resource_mut::<NextState<AppState>>()
             .set(AppState::InGame);
@@ -242,6 +304,167 @@ mod tests {
         let found: Vec<_> = players.iter(app.world()).copied().collect();
         assert_eq!(found.len(), 1, "one player");
         found[0]
+    }
+
+    fn health_of(app: &mut App) -> f32 {
+        let mut players = app.world_mut().query::<&Health>();
+        let found: Vec<_> = players.iter(app.world()).map(|h| h.points).collect();
+        assert_eq!(found.len(), 1, "one player");
+        found[0]
+    }
+
+    fn set_health(app: &mut App, points: f32) {
+        let mut players = app.world_mut().query::<&mut Health>();
+        for mut health in players.iter_mut(app.world_mut()) {
+            health.points = points;
+        }
+    }
+
+    fn set_points(app: &mut App, points: u32) {
+        let mut players = app.world_mut().query::<&mut PlayerHunger>();
+        for mut hunger in players.iter_mut(app.world_mut()) {
+            hunger.points = points;
+        }
+    }
+
+    /// An app with a player whose bar is empty, in a world on `difficulty`.
+    fn starving_on(difficulty: Difficulty) -> App {
+        let mut app = app_in_play(PlayerHunger {
+            points: 0,
+            ..PlayerHunger::default()
+        });
+        in_world_on(&mut app, difficulty);
+        app
+    }
+
+    #[test]
+    fn with_an_empty_bar_80_ticks_take_1_health_point() {
+        // game-mechanics/PLAYER.md, Player: health and healing, Starving: 1
+        // point every 4 seconds (20 ticks a second), on hard where nothing
+        // stops it.
+        let mut app = starving_on(Difficulty::Hard);
+        run_ticks(&mut app, 79);
+        assert_eq!(health_of(&mut app), 20.0, "not a tick early");
+        run_ticks(&mut app, 1);
+        assert_eq!(health_of(&mut app), 19.0);
+    }
+
+    #[test]
+    fn with_an_empty_bar_every_further_80_ticks_take_another_point() {
+        // game-mechanics/PLAYER.md, Player: health and healing, Starving: 1 point every 4
+        // seconds.
+        let mut app = starving_on(Difficulty::Hard);
+        run_ticks(&mut app, 80 * 3);
+        assert_eq!(health_of(&mut app), 17.0);
+    }
+
+    #[test]
+    fn a_bar_above_0_does_not_hurt() {
+        // specification/FOOD-AND-HUNGER.md, When hunger is low or empty: only
+        // an empty bar is starving.
+        let mut app = app_in_play(PlayerHunger {
+            points: 1,
+            ..PlayerHunger::default()
+        });
+        in_world_on(&mut app, Difficulty::Hard);
+        run_ticks(&mut app, 80 * 3);
+        assert_eq!(health_of(&mut app), 20.0);
+    }
+
+    #[test]
+    fn a_bar_filled_again_starts_the_wait_for_the_next_hurt_anew() {
+        // specification/FOOD-AND-HUNGER.md, When hunger is low or empty: eating ends
+        // starving at once; game-mechanics/PLAYER.md, Player: health and healing,
+        // Starving: 1 point every 4 seconds of an empty bar, so the 4 seconds start again
+        // when the bar is empty again.
+        let mut app = starving_on(Difficulty::Hard);
+        run_ticks(&mut app, 79);
+        set_points(&mut app, 1);
+        run_ticks(&mut app, 1);
+        set_points(&mut app, 0);
+        run_ticks(&mut app, 79);
+        assert_eq!(health_of(&mut app), 20.0, "79 ticks after the bar emptied");
+        run_ticks(&mut app, 1);
+        assert_eq!(health_of(&mut app), 19.0);
+    }
+
+    #[test]
+    fn on_easy_starving_stops_at_10_health() {
+        // game-mechanics/PLAYER.md, Player: health and healing, Starving: easy stops at 10
+        // health.
+        let mut app = starving_on(Difficulty::Easy);
+        run_ticks(&mut app, 80 * 15);
+        assert_eq!(health_of(&mut app), 10.0);
+    }
+
+    #[test]
+    fn on_medium_starving_can_kill() {
+        // game-mechanics/PLAYER.md, Player: health and healing, Starving: medium never
+        // stops and can kill; specification/TOOLS-AND-WEAPONS.md, The damage rule: no
+        // health left is dead.
+        let mut app = starving_on(Difficulty::Medium);
+        run_ticks(&mut app, 80 * 25);
+        assert_eq!(health_of(&mut app), 0.0);
+    }
+
+    #[test]
+    fn on_hard_starving_can_kill() {
+        // game-mechanics/PLAYER.md, Player: health and healing, Starving: hard never stops
+        // and can kill; specification/TOOLS-AND-WEAPONS.md, The damage rule: no health left is dead.
+        let mut app = starving_on(Difficulty::Hard);
+        run_ticks(&mut app, 80 * 25);
+        assert_eq!(health_of(&mut app), 0.0);
+    }
+
+    #[test]
+    fn starving_takes_only_what_is_left_above_its_floor() {
+        // game-mechanics/PLAYER.md, Player: health and healing, Starving: easy stops at 10
+        // health, so from 10.5 a hurt takes the half point and no more.
+        let mut app = starving_on(Difficulty::Easy);
+        set_health(&mut app, 10.5);
+        run_ticks(&mut app, 80);
+        assert_eq!(health_of(&mut app), 10.0);
+    }
+
+    #[test]
+    fn a_player_below_the_floor_is_not_hurt_by_starving() {
+        // game-mechanics/PLAYER.md, Player: health and healing, Starving: easy stops at 10
+        // health, so a player already below 10 is not hurt.
+        let mut app = starving_on(Difficulty::Easy);
+        set_health(&mut app, 4.0);
+        run_ticks(&mut app, 160);
+        assert_eq!(health_of(&mut app), 4.0);
+    }
+
+    #[test]
+    fn on_peaceful_starving_never_hurts() {
+        // game-mechanics/PLAYER.md, Player: health and healing, Starving, peaceful: no
+        // starving; specification/DIFFICULTY.md: hunger never harms the player there.
+        let mut app = starving_on(Difficulty::Peaceful);
+        run_ticks(&mut app, 80 * 3);
+        assert_eq!(health_of(&mut app), 20.0);
+    }
+
+    #[test]
+    fn in_creative_starving_never_hurts() {
+        // specification/TOOLS-AND-WEAPONS.md, The damage rule: in creative
+        // mode the player takes no damage.
+        let mut app = starving_on(Difficulty::Hard);
+        *app.world_mut().resource_mut::<GameMode>() = GameMode::Creative;
+        run_ticks(&mut app, 80 * 3);
+        assert_eq!(health_of(&mut app), 20.0);
+    }
+
+    #[test]
+    fn without_a_world_there_is_no_difficulty_and_starving_does_not_hurt() {
+        // No spec states this: the difficulty is read from the world, so with
+        // none there is nothing that allows starving.
+        let mut app = app_in_play(PlayerHunger {
+            points: 0,
+            ..PlayerHunger::default()
+        });
+        run_ticks(&mut app, 80 * 3);
+        assert_eq!(health_of(&mut app), 20.0);
     }
 
     fn in_world_on(app: &mut App, difficulty: Difficulty) {

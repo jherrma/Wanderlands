@@ -8,8 +8,9 @@
 //! Not here yet: the short protection after damage and the push back of a
 //! hit, whose lengths are open (`game-mechanics/TOOLS-AND-WEAPONS.md`, Other
 //! damage rules: open), and how a hit looks and sounds (issue #238).
-//! Difficulty changes only hostile and starving damage, and the game has
-//! neither source yet.
+//! Difficulty changes only hostile and starving damage; the game has no
+//! hostile source yet, and how starving follows the difficulty is in
+//! [`crate::player::hunger`].
 
 use bevy::prelude::*;
 
@@ -35,6 +36,10 @@ pub enum Source {
     /// A fall from a height (`specification/TOOLS-AND-WEAPONS.md`, Sources
     /// of damage).
     Fall,
+    /// Starving, for the player only: the hunger bar is empty
+    /// (`specification/TOOLS-AND-WEAPONS.md`, Sources of damage;
+    /// `specification/FOOD-AND-HUNGER.md`, When hunger is low or empty).
+    Starving,
 }
 
 /// One damage: where it comes from and how many points it takes.
@@ -76,7 +81,12 @@ mod tests {
 
     use super::*;
 
-    const SOURCES: [Source; 3] = [Source::Hit, Source::LandedBlock, Source::Fall];
+    const SOURCES: [Source; 4] = [
+        Source::Hit,
+        Source::LandedBlock,
+        Source::Fall,
+        Source::Starving,
+    ];
 
     fn damage(amount: f32) -> Damage {
         Damage {
