@@ -375,6 +375,55 @@ const FLOWING_LAVA: Color = Color::srgb(1.0, 0.6, 0.1);
 /// Placeholder art.
 const FIRE_TINT: Color = Color::srgba(1.0, 0.75, 0.2, 0.8);
 
+/// The tint of water that is falling or flowing, or neither.
+fn water_tint(falling: bool, flowing: bool) -> Color {
+    match (falling, flowing) {
+        (true, _) => FALLING_WATER_TINT,
+        (false, true) => FLOWING_WATER_TINT,
+        (false, false) => WATER_TINT,
+    }
+}
+
+/// How opaque a stack of `depth` water layers of the tint `tint` is, seen
+/// straight through: each layer lets through what the one before let
+/// through, less its own share.
+fn stacked_opacity(tint: Color, depth: u32) -> f32 {
+    let clear = 1.0 - tint.alpha();
+    1.0 - (0..depth).fold(1.0, |through, _| through * clear)
+}
+
+/// The colour of each corner of the surface of a column of water `depth`
+/// blocks deep, seen from above (issue #670): white, so the tint keeps its
+/// colour, and as opaque as a layer of the tint at the top of each block of
+/// the column would make it, so deeper water looks darker. The material's
+/// tint is multiplied by it, so the opacity is given as a share of the
+/// tint's.
+fn surface_colour(tint: Color, depth: u32) -> [f32; 4] {
+    let alpha = tint.alpha();
+    let share = if alpha > 0.0 {
+        stacked_opacity(tint, depth) / alpha
+    } else {
+        1.0
+    };
+    [1.0, 1.0, 1.0, share]
+}
+
+/// The most water blocks the surface of water counts below it: deeper water
+/// looks no different, as so many layers let nothing through.
+const DEEPEST_COUNTED_WATER: u32 = 64;
+
+/// How many water blocks stand one on another from `pos` downwards, `pos`
+/// included, up to [`DEEPEST_COUNTED_WATER`].
+fn water_depth(shown: &Snapshot<impl DrawnWorld>, pos: IVec3) -> u32 {
+    let mut depth = 0;
+    let mut at = pos;
+    while depth < DEEPEST_COUNTED_WATER && is_water(shown, at) {
+        depth += 1;
+        at = at.saturating_sub(IVec3::Y);
+    }
+    depth
+}
+
 /// The material a block shows: water is a clear tint, leaves let the light
 /// through the gaps of their texture, every other block shows its texture.
 pub(super) fn block_material(
@@ -382,21 +431,17 @@ pub(super) fn block_material(
     image: impl FnOnce(&str) -> Handle<Image>,
 ) -> StandardMaterial {
     if look.id == WATER_ID {
-        let tint = match (look.falling, look.flowing) {
-            (true, _) => FALLING_WATER_TINT,
-            (false, true) => FLOWING_WATER_TINT,
-            (false, false) => WATER_TINT,
-        };
-        // The faces where water meets air or a block seen through it are
-        // seen from both sides, so an eye under water sees the surface
-        // above it and the water's edges from inside (issue #584). The
-        // layers inside the water are seen from above only: they darken
-        // deep water seen from above it, and are hidden while the eye is
-        // under water (`super::underwater`).
-        let (cull_mode, double_sided) = if look.layer {
-            (Some(bevy::render::render_resource::Face::Back), false)
-        } else {
-            (None, true)
+        let tint = water_tint(look.falling, look.flowing);
+        // The faces where water meets a block seen through it, or air at
+        // its sides, are seen from both sides, so an eye under water sees
+        // the water's edges from inside (issue #584). The surface is two
+        // faces (issue #670): the one seen from above is as opaque as the
+        // depth of the water under it, and is hidden while the eye is under
+        // water (`super::underwater`); the one seen from below has the
+        // water's own tint.
+        let (cull_mode, double_sided) = match look.seen {
+            Seen::Both => (None, true),
+            Seen::Above | Seen::Below => (Some(bevy::render::render_resource::Face::Back), false),
         };
         return StandardMaterial {
             base_color: tint,
@@ -659,7 +704,7 @@ fn draw_chunk<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, chunk: IVec2) {
                     Mesh3d(drawer.stores.meshes.add(mesh)),
                     MeshMaterial3d(material),
                 ));
-                if look.layer {
+                if look.seen == Seen::Above {
                     entity.insert((WaterLayer, Visibility::Inherited));
                 }
                 let entity = entity.id();
@@ -711,11 +756,31 @@ fn redrawn_faces<W: DrawnWorld>(
             && at.cmplt(IVec2::splat(CHUNK_SIDE)).all()
             && (0..=highest).contains(&pos.y)
     };
-    // Each changed place once, in a fixed order.
-    let places: BTreeSet<(i32, i32, i32)> = places.into_iter().map(Into::into).collect();
+    // Each changed place once, in a fixed order, with what the faces of the
+    // blocks around it look at: one block more on every side.
+    let places: Vec<(IVec3, Snapshot<W>)> = places
+        .into_iter()
+        .map(<(i32, i32, i32)>::from)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .map(|place| {
+            let place = IVec3::from(place);
+            let snapshot = Snapshot::of(
+                shown,
+                place.saturating_sub(IVec3::splat(2)),
+                place.saturating_add(IVec3::splat(2)),
+            );
+            (place, snapshot)
+        })
+        .collect();
+    let touched = |place: IVec3, snapshot: &Snapshot<W>| {
+        let mut blocks: Vec<IVec3> = around(place).collect();
+        blocks.extend(water_above(snapshot, place, highest));
+        blocks
+    };
     let changed: HashSet<IVec3> = places
         .iter()
-        .flat_map(|&place| around(IVec3::from(place)))
+        .flat_map(|(place, snapshot)| touched(*place, snapshot))
         .filter(|pos| inside(*pos))
         .collect();
     if changed.is_empty() {
@@ -725,27 +790,27 @@ fn redrawn_faces<W: DrawnWorld>(
         kind.retain_blocks(|block| !changed.contains(&block));
     }
     let mut drawn = HashSet::new();
-    for place in places {
-        let place = IVec3::from(place);
-        let blocks: Vec<IVec3> = around(place)
-            .filter(|pos| changed.contains(pos) && drawn.insert(*pos))
-            .collect();
-        if blocks.is_empty() {
-            continue;
-        }
-        // What the faces of the blocks around the place look at: one block
-        // more on every side.
-        let snapshot = Snapshot::of(
-            shown,
-            place.saturating_sub(IVec3::splat(2)),
-            place.saturating_add(IVec3::splat(2)),
-        );
-        for pos in blocks {
-            add_block_faces(&mut faces, &snapshot, pos, shading);
+    for (place, snapshot) in &places {
+        for pos in touched(*place, snapshot) {
+            if changed.contains(&pos) && drawn.insert(pos) {
+                add_block_faces(&mut faces, snapshot, pos, shading);
+            }
         }
     }
     faces.retain(|_, kind| !kind.positions.is_empty());
     faces
+}
+
+/// The water above `place`, up to `highest`, whose surface counts the
+/// water below it, so a change at `place` can change it (issue #670).
+fn water_above(shown: &Snapshot<impl DrawnWorld>, place: IVec3, highest: i32) -> Vec<IVec3> {
+    let mut blocks = Vec::new();
+    let mut at = place.saturating_add(IVec3::Y);
+    while at.y <= highest && is_water(shown, at) {
+        blocks.push(at);
+        at = at.saturating_add(IVec3::Y);
+    }
+    blocks
 }
 
 /// The blocks whose faces a change at `pos` can change: `pos` and the 26
@@ -832,6 +897,33 @@ pub(super) struct Faces {
 }
 
 impl Faces {
+    /// Adds the face of the block at `block` with the corners `corners`, in
+    /// counter-clockwise order seen from the side it faces, its outward
+    /// direction `normal`, the texture coordinates `uvs` of its corners, their
+    /// colours, where the faces are coloured, and its cut into two
+    /// triangles, `order`, as [`quad_order`] gives it.
+    fn push_face(
+        &mut self,
+        block: IVec3,
+        corners: [[f32; 3]; 4],
+        normal: IVec3,
+        uvs: [[f32; 2]; 4],
+        colours: Option<[[f32; 4]; 4]>,
+        order: [u32; 6],
+    ) {
+        let Ok(first) = u32::try_from(self.positions.len()) else {
+            return;
+        };
+        self.positions.extend(corners);
+        self.normals.extend([normal.as_vec3().to_array(); 4]);
+        self.uvs.extend(uvs);
+        if let Some(colours) = colours {
+            self.colors.extend(colours);
+        }
+        self.indices.extend(order.map(|i| first + i));
+        self.blocks.push(block);
+    }
+
     /// Keeps only the faces of the blocks `keep` accepts.
     fn retain_blocks(&mut self, keep: impl Fn(IVec3) -> bool) {
         let mut kept = 0;
@@ -891,15 +983,28 @@ impl Faces {
 
 /// How a block face looks: its kind's full id, the texture it shows,
 /// whether it is a flowing fluid rather than a still one, whether it is
-/// water that falls straight down, and whether it is a layer inside water:
-/// the top of a water block with water above it.
+/// water that falls straight down, and from which side it is seen.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(super) struct Look {
     pub(super) id: String,
     pub(super) texture: Option<String>,
     pub(super) flowing: bool,
     pub(super) falling: bool,
-    pub(super) layer: bool,
+    pub(super) seen: Seen,
+}
+
+/// From which side a face is seen. Every face but the surface of water is
+/// seen from its outside, or from both sides where its material says so;
+/// the surface of water is two faces, one for each side (issue #670).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub(super) enum Seen {
+    /// As every face: as its material says.
+    #[default]
+    Both,
+    /// The surface of water seen from above.
+    Above,
+    /// The surface of water seen from below.
+    Below,
 }
 
 /// Whether the block at `pos` is water.
@@ -1272,7 +1377,7 @@ fn add_plant_faces<'a, W: DrawnWorld>(
             texture,
             flowing: false,
             falling: false,
-            layer: false,
+            seen: Seen::Both,
         })
         .or_default();
     let hash = place_hash(pos);
@@ -1382,11 +1487,7 @@ fn add_block_faces<W: DrawnWorld>(
     let tops = water
         .then(|| [[0, 0], [0, 1], [1, 0], [1, 1]].map(|[cx, cz]| water_corner(shown, pos, cx, cz)));
     for (normal, corners) in CUBE_FACES {
-        // Between two water blocks, one above the other, the
-        // surface stays, so deeper water looks darker
-        // (`specification/FLUIDS.md`, Water and the world).
-        let water_layer = water && normal == IVec3::Y && is_water(shown, pos + normal);
-        if shown.hidden(cell.id, pos + normal) && !water_layer {
+        if shown.hidden(cell.id, pos + normal) {
             continue;
         }
         let (texture, along) = shown.face_look(pos, id, normal);
@@ -1398,19 +1499,7 @@ fn add_block_faces<W: DrawnWorld>(
                 OPEN_CORNER
             }
         });
-        let faces = kinds
-            .entry(Look {
-                id: id.to_owned(),
-                texture,
-                flowing,
-                falling,
-                layer: water_layer,
-            })
-            .or_default();
-        let Ok(first) = u32::try_from(faces.positions.len()) else {
-            continue;
-        };
-        for corner in corners {
+        let at = corners.map(|corner| {
             let height = match tops {
                 Some(tops) if corner[1] == 1.0 => {
                     let index = usize::from(corner[0] == 1.0) * 2 + usize::from(corner[2] == 1.0);
@@ -1418,33 +1507,58 @@ fn add_block_faces<W: DrawnWorld>(
                 }
                 _ => corner[1],
             };
-            faces.positions.push([
+            [
                 corner[0] + pos.x as f32,
                 height + pos.y as f32,
                 corner[2] + pos.z as f32,
-            ]);
-            faces.normals.push(normal.as_vec3().to_array());
+            ]
+        });
+        let look = |seen| Look {
+            id: id.to_owned(),
+            texture: texture.clone(),
+            flowing,
+            falling,
+            seen,
+        };
+        let uvs = face_uvs(corners, along);
+        let order = quad_order(levels);
+        if water && normal == IVec3::Y {
+            // The surface of water is drawn once for each side (issue
+            // #670). Seen from above, it is as opaque as the water under
+            // it is deep, so deeper water looks darker
+            // (`specification/FLUIDS.md`, Water and the world) without a
+            // face for each block of depth; seen from below, it has the
+            // water's own tint.
+            let colour = surface_colour(water_tint(falling, flowing), water_depth(shown, pos));
+            let above = kinds.entry(look(Seen::Above)).or_default();
+            above.push_face(pos, at, normal, uvs, Some([colour; 4]), order);
+            let mut under = at;
+            under.reverse();
+            let mut under_uvs = uvs;
+            under_uvs.reverse();
+            let below = kinds.entry(look(Seen::Below)).or_default();
+            below.push_face(pos, under, -normal, under_uvs, None, order);
+            continue;
         }
         // In play, each grass top is turned and shaded its own way, chosen
         // from its place (issue #574).
         let grass_top = shaded && id == GRASS_BLOCK_ID && normal == IVec3::Y;
-        let uvs = face_uvs(corners, along);
-        faces.uvs.extend(if grass_top {
+        let uvs = if grass_top {
             turned_uvs(uvs, grass_turn(pos))
         } else {
             uvs
-        });
-        if shaded {
+        };
+        let colours = shaded.then(|| {
             let face = face_brightness(normal);
             let tint = if grass_top { grass_tint(pos) } else { [1.0; 3] };
-            faces.colors.extend(levels.map(|level| {
+            levels.map(|level| {
                 let brightness = face * corner_brightness(level);
                 let [r, g, b] = tint.map(|channel| channel * brightness);
                 [r, g, b, 1.0]
-            }));
-        }
-        faces.indices.extend(quad_order(levels).map(|i| first + i));
-        faces.blocks.push(pos);
+            })
+        });
+        let faces = kinds.entry(look(Seen::Both)).or_default();
+        faces.push_face(pos, at, normal, uvs, colours, order);
     }
 }
 
@@ -1551,10 +1665,11 @@ mod tests {
     #[test]
     fn the_ground_shows_through_water_but_water_hides_water() {
         let kinds = block_faces(&Pond);
+        // The surface seen from below doubles the surface seen from above.
         let faces = |id: &str| {
             kinds
                 .iter()
-                .filter(|(look, _)| look.id == id)
+                .filter(|(look, _)| look.id == id && look.seen != Seen::Below)
                 .map(|(_, faces)| faces.positions.len() / 4)
                 .sum::<usize>()
         };
@@ -1814,7 +1929,7 @@ mod tests {
             texture: None,
             flowing: false,
             falling: false,
-            layer: false,
+            seen: Seen::Both,
         };
         let water = colour(&water);
         assert_ne!(still[0], flowing[0], "still and flowing lava");
@@ -1832,7 +1947,7 @@ mod tests {
             texture: Some("wanderlands:block/oak_leaves".to_owned()),
             flowing: false,
             falling: false,
-            layer: false,
+            seen: Seen::Both,
         };
         let material = block_material(&look, |_| Handle::default());
         assert!(
@@ -1894,7 +2009,9 @@ mod tests {
         let mut surfaces = 0;
         let mut unseen = Vec::new();
         for (look, faces) in block_faces(&world) {
-            if look.id != WATER_ID || look.layer {
+            // The surface seen from above is hidden while the eye is under
+            // water (`super::underwater`).
+            if look.id != WATER_ID || look.seen == Seen::Above {
                 continue;
             }
             let material = block_material(&look, |_| Handle::default());
@@ -1904,7 +2021,7 @@ mod tests {
                     .map(|c| Vec3::from_array(faces.positions[i * 4 + c]))
                     .sum::<Vec3>()
                     / 4.0;
-                if normal == Vec3::Y && middle.y == 4.0 {
+                if normal.y != 0.0 && middle.y == 4.0 {
                     surfaces += 1;
                 }
                 let facing_the_eye = normal.dot(eye - middle) > 0.0;
@@ -1921,17 +2038,189 @@ mod tests {
     }
 
     #[test]
-    fn the_layers_inside_water_are_apart_from_its_surface() {
-        // So they can be hidden while the eye is under water (issue #584),
-        // and still darken deep water seen from above it.
-        let column = [1, 2, 3].map(|y| (IVec3::new(1, y, 1), None));
-        let mut layers: Vec<f32> = block_faces(&Waters::of(&column))
+    fn deep_water_shows_no_faces_inside_it() {
+        // Issue #670: a face for each block of depth made deep sea slow.
+        let column = [1, 2, 3, 4, 5].map(|y| (IVec3::new(1, y, 1), None));
+        let inside: Vec<f32> = block_faces(&Waters::of(&column))
             .into_iter()
-            .filter(|(look, _)| look.id == WATER_ID && look.layer)
-            .flat_map(|(_, faces)| faces.positions.into_iter().map(|corner| corner[1]))
+            .filter(|(look, _)| look.id == WATER_ID)
+            .flat_map(|(_, faces)| {
+                (0..faces.positions.len() / 4)
+                    .filter(|&i| faces.normals[i * 4][1] != 0.0)
+                    .map(|i| faces.positions[i * 4][1])
+                    .collect::<Vec<_>>()
+            })
+            .filter(|&y| y > 1.0 && y < 6.0)
             .collect();
-        layers.dedup();
-        assert_eq!(layers, vec![2.0, 3.0], "the tops of the two lower blocks");
+        assert!(
+            inside.is_empty(),
+            "level faces inside the water: {inside:?}"
+        );
+    }
+
+    /// Columns of still water on the dirt, the column at x `d` `d` blocks
+    /// deep, for `d` from 1 to 5.
+    fn water_columns() -> Waters {
+        let water: Vec<(IVec3, Option<u8>)> = (1..=5)
+            .flat_map(|depth| (1..=depth).map(move |y| (IVec3::new(depth, y, 1), None)))
+            .collect();
+        Waters::of(&water)
+    }
+
+    /// The faces of the surface of the column at `x` seen from `seen`, each
+    /// as its normal and the opacity of its four corners: the tint's times
+    /// the corner's colour, where the corners are coloured.
+    fn surfaces(world: &impl DrawnWorld, x: i32, seen: Seen) -> Vec<(Vec3, [f32; 4])> {
+        block_faces(world)
+            .into_iter()
+            .filter(|(look, _)| look.id == WATER_ID && look.seen == seen)
+            .flat_map(|(look, faces)| {
+                let alpha = block_material(&look, |_| Handle::default())
+                    .base_color
+                    .alpha();
+                (0..faces.positions.len() / 4)
+                    .filter(|&i| {
+                        let west = (0..4)
+                            .map(|c| faces.positions[i * 4 + c][0])
+                            .fold(f32::MAX, f32::min);
+                        west.floor() as i32 == x
+                    })
+                    .map(|i| {
+                        let share = |c: usize| faces.colors.get(i * 4 + c).map_or(1.0, |c| c[3]);
+                        let normal = Vec3::from_array(faces.normals[i * 4]);
+                        (normal, [0, 1, 2, 3].map(|c| alpha * share(c)))
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_surface_of_water_is_one_face_seen_from_above_and_one_seen_from_below() {
+        let world = water_columns();
+        for depth in 1..=5 {
+            let above = surfaces(&world, depth, Seen::Above);
+            let below = surfaces(&world, depth, Seen::Below);
+            assert_eq!(above.len(), 1, "{depth} deep");
+            assert_eq!(below.len(), 1, "{depth} deep");
+            assert_eq!(above[0].0, Vec3::Y, "faces up");
+            assert_eq!(below[0].0, Vec3::NEG_Y, "faces down");
+            let material = |seen| {
+                let look = Look {
+                    id: WATER_ID.to_owned(),
+                    texture: None,
+                    flowing: false,
+                    falling: false,
+                    seen,
+                };
+                block_material(&look, |_| Handle::default())
+            };
+            for seen in [Seen::Above, Seen::Below] {
+                assert!(
+                    material(seen).cull_mode.is_some(),
+                    "{seen:?}: seen from its own side only, so the two never show together"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn from_above_the_surface_is_as_opaque_as_a_layer_at_the_top_of_each_water_block() {
+        // Issue #670: deep water keeps the look it had while each water
+        // block under another showed a layer of the water's tint: seen
+        // straight down, the light passes each of them in turn.
+        let world = water_columns();
+        let tint = water_tint(false, false).alpha();
+        for depth in 1..=5 {
+            let mut through = 1.0;
+            for _ in 0..depth {
+                through *= 1.0 - tint;
+            }
+            for corner in surfaces(&world, depth, Seen::Above)[0].1 {
+                assert!(
+                    (corner - (1.0 - through)).abs() < 1e-5,
+                    "{depth} deep: {corner} against {}",
+                    1.0 - through
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn from_below_the_surface_has_the_tint_of_water() {
+        let world = water_columns();
+        let tint = water_tint(false, false).alpha();
+        for depth in 1..=5 {
+            for corner in surfaces(&world, depth, Seen::Below)[0].1 {
+                assert_eq!(corner, tint, "{depth} deep");
+            }
+        }
+    }
+
+    #[test]
+    fn deeper_water_looks_darker_from_above() {
+        // specification/FLUIDS.md, Water and the world: the deeper the
+        // player looks into water, the darker it gets.
+        let world = water_columns();
+        let opacity = |depth| surfaces(&world, depth, Seen::Above)[0].1[0];
+        for depth in 2..=5 {
+            assert!(opacity(depth) > opacity(depth - 1), "{depth} deep");
+        }
+        assert!(opacity(5) <= 1.0, "never more than opaque");
+    }
+
+    #[test]
+    fn deep_water_changed_block_by_block_looks_as_if_drawn_anew() {
+        // Issue #670: the layer of a column counts the water under it, so a
+        // change deep down or at the top draws the layer again too.
+        use crate::fluids::FluidWorld;
+        use crate::world::streaming::MadeWorld;
+        use crate::worldgen::WorldSeed;
+
+        let chunk = IVec2::new(1, -1);
+        let mut world = MadeWorld::new(WorldSeed::chosen(31));
+        let around = (-1..=1)
+            .flat_map(|dz| (-1..=1).map(move |dx| chunk + IVec2::new(dx, dz)))
+            .collect();
+        world.follow(&around);
+        let corner = chunk * CHUNK_SIDE;
+        let top = DrawnWorld::chunk_highest(&world, chunk);
+        let column = |y: i32| IVec3::new(corner.x + 3, top + 2 + y, corner.y + 3);
+        // A pillar of stone under the water, so it stands.
+        assert!(FluidWorld::replace(
+            &mut world,
+            column(0),
+            Some("wanderlands:stone"),
+            None
+        ));
+        for y in 1..=6 {
+            assert!(FluidWorld::replace(
+                &mut world,
+                column(y),
+                Some(WATER_ID),
+                None
+            ));
+        }
+        let mut stamp = world.chunk_stamp(chunk);
+        let mut faces = chunk_faces(&world, chunk);
+        let steps: [(i32, Option<&str>); 6] = [
+            (1, None),
+            (1, Some(WATER_ID)),
+            (3, Some("wanderlands:stone")),
+            (6, None),
+            (7, Some(WATER_ID)),
+            (8, Some(WATER_ID)),
+        ];
+        for (y, block) in steps {
+            assert!(FluidWorld::replace(&mut world, column(y), block, None));
+            faces = redrawn_faces(&world, chunk, Some((stamp, faces)), Shading::NONE);
+            stamp = world.chunk_stamp(chunk);
+            assert_eq!(
+                face_set(&faces),
+                face_set(&chunk_faces(&world, chunk)),
+                "after {block:?} at {y}"
+            );
+        }
     }
 
     /// The upward water faces of `world`, each as its four corners.
@@ -1975,7 +2264,7 @@ mod tests {
         ]);
         let colours: Vec<Color> = block_faces(&world)
             .into_keys()
-            .filter(|look| look.id == WATER_ID)
+            .filter(|look| look.id == WATER_ID && look.seen == Seen::Both)
             .map(|look| block_material(&look, |_| Handle::default()).base_color)
             .collect();
         assert_eq!(colours.len(), 3, "one look per form: {colours:?}");
@@ -2018,22 +2307,6 @@ mod tests {
         let near: f32 = corners.iter().filter(|c| c.x == 2.0).map(|c| c.y).sum();
         let far: f32 = corners.iter().filter(|c| c.x == 3.0).map(|c| c.y).sum();
         assert!(near > far, "higher toward the still water: {corners:?}");
-    }
-
-    #[test]
-    fn looking_down_deep_water_crosses_more_water_than_shallow_water() {
-        // specification/FLUIDS.md, Water and the world: the deeper the player
-        // looks into water, the darker it gets. Each water surface the view
-        // crosses darkens it.
-        let world = Waters::of(&[
-            (IVec3::new(0, 1, 0), None),
-            (IVec3::new(0, 2, 0), None),
-            (IVec3::new(0, 3, 0), None),
-            (IVec3::new(4, 1, 0), None),
-        ]);
-        let deep = tops_over(&world, 0, 0).len();
-        let shallow = tops_over(&world, 4, 0).len();
-        assert!(deep > shallow, "deep {deep}, shallow {shallow}");
     }
 
     /// A drawn world of a floor of stone, levels 0 to 2, over a square of
@@ -2886,7 +3159,14 @@ mod tests {
             .map(|(_, faces)| faces)
             .collect();
         assert!(!water.is_empty(), "the water is drawn");
-        assert!(water.iter().all(|faces| faces.colors.is_empty()));
+        // Only the surface seen from above has colours: white, so its tint
+        // keeps its colour, with the opacity of its depth (issue #670).
+        assert!(water.iter().all(|faces| {
+            faces
+                .colors
+                .iter()
+                .all(|colour| colour[..3] == [1.0, 1.0, 1.0])
+        }));
     }
 
     /// Whether every world mesh of the floor app has corner colours.
