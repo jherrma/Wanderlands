@@ -116,7 +116,6 @@ pub(super) fn place_pointed<G: BlockEditor>(
     };
     if let Some(screen) = world
         .block_id(block)
-        .as_deref()
         .and_then(|id| workbench::use_block(id).or_else(|| furnace::use_block(id)))
     {
         if let Some(mut overlay) = overlay {
@@ -142,7 +141,7 @@ pub(super) fn place_pointed<G: BlockEditor>(
     if let Some(plant) = Plant::from_id(&held.id)
         && !world
             .block_id(target - IVec3::Y)
-            .is_some_and(|ground| plant.stands_on(&ground))
+            .is_some_and(|ground| plant.stands_on(ground))
     {
         return;
     }

@@ -7,6 +7,7 @@
 
 use bevy::prelude::*;
 
+use crate::blocks::access::BlockAccess;
 use crate::blocks::breaking::WATER_ID;
 use crate::blocks::kinds::air::AIR_ID;
 use crate::blocks::kinds::leaves::{self, Leaves};
@@ -101,10 +102,19 @@ impl Ground for MadeWorld {
     }
 }
 
-/// The player breaks and places the blocks of the made world.
-impl BlockEditor for MadeWorld {
-    fn block_id(&self, pos: IVec3) -> Option<String> {
-        MadeWorld::block_id(self, pos).map(str::to_owned)
+/// Every area that works in the made world reads, takes away and puts its
+/// blocks the same way.
+impl BlockAccess for MadeWorld {
+    fn block_id(&self, pos: IVec3) -> Option<&str> {
+        MadeWorld::block_id(self, pos)
+    }
+
+    fn block_states(&self, pos: IVec3) -> BlockStates {
+        MadeWorld::block_states(self, pos).clone()
+    }
+
+    fn holds(&self, pos: IVec3) -> bool {
+        MadeWorld::holds(self, pos)
     }
 
     fn remove_block(&mut self, pos: IVec3) -> bool {
@@ -115,16 +125,15 @@ impl BlockEditor for MadeWorld {
         self.put_into_space(pos, id)
     }
 
-    fn put_block_with_states(&mut self, pos: IVec3, id: &str, states: &BlockStates) -> bool {
-        self.put_into_space_with_states(pos, id, states)
-    }
-
-    fn block_states(&self, pos: IVec3) -> BlockStates {
-        MadeWorld::block_states(self, pos).clone()
-    }
-
     fn drop_item(&mut self, pos: IVec3, stack: ItemStack) {
         MadeWorld::drop_stack(self, pos, stack);
+    }
+}
+
+/// The player breaks and places the blocks of the made world.
+impl BlockEditor for MadeWorld {
+    fn put_block_with_states(&mut self, pos: IVec3, id: &str, states: &BlockStates) -> bool {
+        self.put_into_space_with_states(pos, id, states)
     }
 }
 
@@ -149,26 +158,6 @@ impl ItemWorld for MadeWorld {
 
 /// Sand and gravel fall in the made world.
 impl FallingWorld for MadeWorld {
-    fn block_id(&self, pos: IVec3) -> Option<String> {
-        MadeWorld::block_id(self, pos).map(str::to_owned)
-    }
-
-    fn holds(&self, pos: IVec3) -> bool {
-        MadeWorld::holds(self, pos)
-    }
-
-    fn remove_block(&mut self, pos: IVec3) -> bool {
-        self.take_away(pos)
-    }
-
-    fn put_block(&mut self, pos: IVec3, id: &str) -> bool {
-        self.put_into_space(pos, id)
-    }
-
-    fn drop_item(&mut self, pos: IVec3, item: &str, count: u32) {
-        MadeWorld::drop_item(self, pos, item, count);
-    }
-
     fn has_changed(&self) -> bool {
         self.has_touched()
     }
@@ -180,14 +169,6 @@ impl FallingWorld for MadeWorld {
 
 /// Water and lava flow in the made world.
 impl FluidWorld for MadeWorld {
-    fn block_id(&self, pos: IVec3) -> Option<String> {
-        MadeWorld::block_id(self, pos).map(str::to_owned)
-    }
-
-    fn holds(&self, pos: IVec3) -> bool {
-        MadeWorld::holds(self, pos)
-    }
-
     fn fluid_level(&self, pos: IVec3) -> Option<u8> {
         MadeWorld::fluid_level(self, pos)
     }
@@ -212,10 +193,6 @@ impl FluidWorld for MadeWorld {
     fn take_fluid_changes(&mut self) -> Vec<IVec3> {
         self.take_fluid_touched()
     }
-
-    fn drop_item(&mut self, pos: IVec3, item: &str, count: u32) {
-        MadeWorld::drop_item(self, pos, item, count);
-    }
 }
 
 /// The clouds over the made world take their shapes from its seed.
@@ -231,24 +208,8 @@ impl LeafWorld for MadeWorld {
         MadeWorld::seed(self)
     }
 
-    fn block_id(&self, pos: IVec3) -> Option<&str> {
-        MadeWorld::block_id(self, pos)
-    }
-
     fn known(&self, pos: IVec3) -> bool {
         self.is_made(BlockWorld::chunk_of(pos))
-    }
-
-    fn block_states(&self, pos: IVec3) -> BlockStates {
-        MadeWorld::block_states(self, pos).clone()
-    }
-
-    fn remove_block(&mut self, pos: IVec3) -> bool {
-        self.take_away(pos)
-    }
-
-    fn drop_stack(&mut self, pos: IVec3, stack: ItemStack) {
-        MadeWorld::drop_stack(self, pos, stack);
     }
 
     fn take_leaf_changes(&mut self) -> Vec<IVec3> {
@@ -446,7 +407,7 @@ mod tests {
                 .set_block_with_states(at, WoodKind::Log.id(), &states)
                 .is_ok()
         );
-        assert_eq!(BlockEditor::block_states(&world, at), states);
+        assert_eq!(BlockAccess::block_states(&world, at), states);
     }
 
     // specification/ITEMS.md, What an item is: the item a broken log drops
@@ -457,7 +418,7 @@ mod tests {
         let at = world.start_feet().floor().as_ivec3() + IVec3::new(0, 4, 0);
         let states = crate::blocks::state::tree_states("pine");
         let stack = ItemStack::new(WoodKind::Log.id(), 1).with_states(states);
-        BlockEditor::drop_item(&mut world, at, stack.clone());
+        BlockAccess::drop_item(&mut world, at, stack.clone());
         let lying: Vec<_> = world
             .lying_items()
             .iter()
@@ -568,7 +529,7 @@ mod tests {
             WoodKind::Planks.id(),
             &states
         ));
-        assert_eq!(BlockEditor::block_states(&world, air), states);
+        assert_eq!(BlockAccess::block_states(&world, air), states);
     }
 
     #[test]
@@ -578,10 +539,10 @@ mod tests {
         let ground = feet - IVec3::Y;
         let chunk = crate::world::block_world::BlockWorld::chunk_of(ground);
         assert!(!world.is_changed(chunk), "a made chunk starts unchanged");
-        assert!(BlockEditor::remove_block(&mut world, ground));
+        assert!(BlockAccess::remove_block(&mut world, ground));
         assert_eq!(MadeWorld::block_id(&world, ground), None, "broken");
         assert!(world.is_changed(chunk), "the save holds the change");
-        assert!(BlockEditor::put_block(
+        assert!(BlockAccess::put_block(
             &mut world,
             ground,
             "wanderlands:furnace"
@@ -591,7 +552,7 @@ mod tests {
             Some("wanderlands:furnace")
         );
         assert!(
-            !BlockEditor::put_block(&mut world, ground, "wanderlands:stone"),
+            !BlockAccess::put_block(&mut world, ground, "wanderlands:stone"),
             "a block is not placed into another"
         );
     }
@@ -601,7 +562,7 @@ mod tests {
     fn nothing_changes_outside_the_made_chunks() {
         let mut world = world();
         let far = IVec3::new(1_000_000, 70, 1_000_000);
-        assert!(!BlockEditor::put_block(
+        assert!(!BlockAccess::put_block(
             &mut world,
             far,
             "wanderlands:stone"

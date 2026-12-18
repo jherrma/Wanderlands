@@ -27,6 +27,7 @@ use crate::blocks::breaking::{LAVA_ID, WATER_ID, drop};
 use crate::blocks::kinds::plants::{Plant, PlantDrop, is_passable_plant, placing_replaces};
 use crate::blocks::kinds::sapling::SAPLING_ID;
 use crate::fire::FIRE_ID;
+use crate::items::stack::ItemStack;
 
 use super::{FluidWorld, MOST_ROUNDS, NEIGHBOURS, SIDES};
 
@@ -132,7 +133,7 @@ impl Water {
 
 /// Whether the block at `pos` is water, still or flowing.
 fn is_water(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> bool {
-    world.block_id(pos).as_deref() == Some(WATER_ID)
+    world.block_id(pos) == Some(WATER_ID)
 }
 
 /// The level of the water at `pos`; water with no level is still.
@@ -157,7 +158,7 @@ pub fn is_swept_away(id: &str) -> bool {
 /// or a block water sweeps away (`specification/FLUIDS.md`, How water
 /// spreads).
 fn is_open(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> bool {
-    world.holds(pos) && world.block_id(pos).is_none_or(|id| is_swept_away(&id))
+    world.holds(pos) && world.block_id(pos).is_none_or(is_swept_away)
 }
 
 /// Whether the water at `pos` flows down: the place below it is open, or
@@ -248,9 +249,9 @@ pub fn swept_drop(id: &str, roll: u64) -> Option<(&'static str, u32)> {
 fn flow_into(world: &mut (impl FluidWorld + ?Sized), pos: IVec3, level: u8, now: u64) -> bool {
     if let Some(id) = world.block_id(pos)
         && id != WATER_ID
-        && let Some((item, count)) = swept_drop(&id, drop_roll(now, pos))
+        && let Some((item, count)) = swept_drop(id, drop_roll(now, pos))
     {
-        world.drop_item(pos, item, count);
+        world.drop_item(pos, ItemStack::new(item, count));
     }
     world.replace(pos, Some(WATER_ID), Some(level))
 }
@@ -349,6 +350,7 @@ mod tests {
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use super::*;
+    use crate::blocks::access::BlockAccess;
     use crate::blocks::kinds::leaves;
 
     const STONE: &str = "wanderlands:stone";
@@ -406,15 +408,29 @@ mod tests {
         }
     }
 
-    impl FluidWorld for TestWorld {
-        fn block_id(&self, pos: IVec3) -> Option<String> {
-            self.blocks.get(&pos).cloned()
+    impl BlockAccess for TestWorld {
+        fn block_id(&self, pos: IVec3) -> Option<&str> {
+            self.blocks.get(&pos).map(String::as_str)
         }
 
         fn holds(&self, pos: IVec3) -> bool {
             (0..64).contains(&pos.y) && pos.x.abs() <= 20 && pos.z.abs() <= 20
         }
 
+        fn remove_block(&mut self, pos: IVec3) -> bool {
+            self.replace(pos, None, None)
+        }
+
+        fn put_block(&mut self, pos: IVec3, id: &str) -> bool {
+            !self.blocks.contains_key(&pos) && self.replace(pos, Some(id), None)
+        }
+
+        fn drop_item(&mut self, pos: IVec3, stack: ItemStack) {
+            self.items.push((pos, stack.id, stack.count));
+        }
+    }
+
+    impl FluidWorld for TestWorld {
         fn fluid_level(&self, pos: IVec3) -> Option<u8> {
             self.levels.get(&pos).copied()
         }
@@ -444,10 +460,6 @@ mod tests {
                 .into_iter()
                 .map(IVec3::from)
                 .collect()
-        }
-
-        fn drop_item(&mut self, pos: IVec3, item: &str, count: u32) {
-            self.items.push((pos, item.to_owned(), count));
         }
     }
 

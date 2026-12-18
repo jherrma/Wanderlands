@@ -27,6 +27,7 @@
 //! implements [`LeafWorld`] for the world it shows and adds
 //! [`LeafDecayPlugin`] for it.
 
+use crate::blocks::access::BlockAccess;
 use std::collections::{BTreeSet, HashSet, VecDeque};
 use std::marker::PhantomData;
 
@@ -38,9 +39,7 @@ use crate::blocks::kinds::leaves::{
     self, CONNECTION_DISTANCE, DropDraws, Holds, connected_to_log, decay_tick,
 };
 use crate::blocks::kinds::wood::WoodKind;
-use crate::blocks::state::BlockStates;
 use crate::faces::FACES;
-use crate::items::stack::ItemStack;
 use crate::worldgen::{SeedStream, WorldSeed};
 
 /// The name of the seeded stream the decay draws come from (`AGENTS.md`
@@ -53,22 +52,12 @@ const CHECKS_PER_TICK: usize = 128;
 
 /// What leaf decay needs of the world it works in. The world area
 /// implements it for the world it shows.
-pub trait LeafWorld {
+pub trait LeafWorld: BlockAccess {
     /// The seed of the world, for the stream of decay draws.
     fn seed(&self) -> WorldSeed;
-    /// The full id of the block at `pos`; `None` for air and for a place
-    /// whose block is not known.
-    fn block_id(&self, pos: IVec3) -> Option<&str>;
     /// Whether the block at `pos` is known: false for a place in a chunk
     /// that is not made, which could hold a log.
     fn known(&self, pos: IVec3) -> bool;
-    /// The states of the block at `pos`.
-    fn block_states(&self, pos: IVec3) -> BlockStates;
-    /// Takes the block at `pos` away, leaving air. Returns whether a block
-    /// was taken away.
-    fn remove_block(&mut self, pos: IVec3) -> bool;
-    /// Leaves `stack` lying at `pos`.
-    fn drop_stack(&mut self, pos: IVec3, stack: ItemStack);
     /// The places whose block changed in play since the last call, each
     /// once, and forgets them. A freshly made world has none.
     fn take_leaf_changes(&mut self) -> Vec<IVec3>;
@@ -190,7 +179,7 @@ pub fn tick(world: &mut (impl LeafWorld + ?Sized), decay: &mut LeafDecay) -> boo
         let draws = DropDraws::take(|| draws.next_u64());
         // game-mechanics/MISC.md, Drops of decayed leaves.
         for stack in leaves::drop_stacks(&states, |leaves| leaves.decay_drops(draws)) {
-            world.drop_stack(pos, stack);
+            world.drop_item(pos, stack);
         }
     }
     changed
@@ -241,9 +230,11 @@ mod tests {
 
     use super::*;
     use crate::blocks::kinds::sapling::SAPLING_ID;
+    use crate::blocks::state::BlockStates;
     use crate::blocks::state::TREE_TYPE;
     use crate::blocks::tree_type::TreeType;
     use crate::crafting::recipes::STICK_ID;
+    use crate::items::stack::ItemStack;
 
     const LOG: &str = "wanderlands:log";
 
@@ -272,27 +263,42 @@ mod tests {
         }
     }
 
-    impl LeafWorld for TestWorld {
-        fn seed(&self) -> WorldSeed {
-            WorldSeed::chosen(542)
-        }
+    impl BlockAccess for TestWorld {
         fn block_id(&self, pos: IVec3) -> Option<&str> {
             self.blocks.get(&pos).map(|(id, _)| *id)
         }
-        fn known(&self, pos: IVec3) -> bool {
-            !self.unknown.contains(&pos)
-        }
+
         fn block_states(&self, pos: IVec3) -> BlockStates {
             self.blocks
                 .get(&pos)
                 .map(|(_, states)| states.clone())
                 .unwrap_or_default()
         }
+
+        fn holds(&self, pos: IVec3) -> bool {
+            !self.unknown.contains(&pos)
+        }
+
         fn remove_block(&mut self, pos: IVec3) -> bool {
             self.blocks.remove(&pos).is_some()
         }
-        fn drop_stack(&mut self, pos: IVec3, stack: ItemStack) {
+
+        /// Leaf decay never puts a block.
+        fn put_block(&mut self, _pos: IVec3, _id: &str) -> bool {
+            false
+        }
+
+        fn drop_item(&mut self, pos: IVec3, stack: ItemStack) {
             self.items.push((pos, stack));
+        }
+    }
+
+    impl LeafWorld for TestWorld {
+        fn seed(&self) -> WorldSeed {
+            WorldSeed::chosen(542)
+        }
+        fn known(&self, pos: IVec3) -> bool {
+            !self.unknown.contains(&pos)
         }
         fn take_leaf_changes(&mut self) -> Vec<IVec3> {
             std::mem::take(&mut self.changes)

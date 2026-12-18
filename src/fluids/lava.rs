@@ -234,12 +234,12 @@ impl Lava {
 
 /// Whether the block at `pos` is lava.
 fn is_lava(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> bool {
-    world.block_id(pos).as_deref() == Some(LAVA_ID)
+    world.block_id(pos) == Some(LAVA_ID)
 }
 
 /// Whether the block at `pos` is water, still or flowing.
 fn is_water(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> bool {
-    world.block_id(pos).as_deref() == Some(WATER_ID)
+    world.block_id(pos) == Some(WATER_ID)
 }
 
 /// The level of the lava at `pos`; lava with no level is still.
@@ -251,7 +251,7 @@ fn level_at(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> u8 {
 /// or a replaceable block (`specification/FLUIDS.md`, How lava spreads).
 /// Glass, panes, obsidian and every other block stop it.
 fn is_open(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> bool {
-    world.holds(pos) && world.block_id(pos).is_none_or(|id| placing_replaces(&id))
+    world.holds(pos) && world.block_id(pos).is_none_or(placing_replaces)
 }
 
 /// Whether the lava at `pos` flows down: the place below it is open, or holds
@@ -387,7 +387,7 @@ fn can_catch_fire(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> bool {
         && world.block_id(pos).is_none()
         && NEIGHBOURS
             .iter()
-            .any(|&n| world.block_id(pos + n).is_some_and(|id| is_flammable(&id)))
+            .any(|&n| world.block_id(pos + n).is_some_and(is_flammable))
 }
 
 /// Each lava block, still or flowing, tries to start a fire: it picks one
@@ -438,6 +438,8 @@ mod tests {
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use super::*;
+    use crate::blocks::access::BlockAccess;
+    use crate::items::stack::ItemStack;
 
     const STONE: &str = "wanderlands:stone";
     const GLASS: &str = "wanderlands:glass";
@@ -497,15 +499,28 @@ mod tests {
         }
     }
 
-    impl FluidWorld for TestWorld {
-        fn block_id(&self, pos: IVec3) -> Option<String> {
-            self.blocks.get(&pos).cloned()
+    impl BlockAccess for TestWorld {
+        fn block_id(&self, pos: IVec3) -> Option<&str> {
+            self.blocks.get(&pos).map(String::as_str)
         }
 
         fn holds(&self, pos: IVec3) -> bool {
             (0..64).contains(&pos.y) && pos.x.abs() <= 20 && pos.z.abs() <= 20
         }
 
+        fn remove_block(&mut self, pos: IVec3) -> bool {
+            self.replace(pos, None, None)
+        }
+
+        fn put_block(&mut self, pos: IVec3, id: &str) -> bool {
+            !self.blocks.contains_key(&pos) && self.replace(pos, Some(id), None)
+        }
+
+        /// Lava sweeps nothing away, so nothing is dropped here.
+        fn drop_item(&mut self, _pos: IVec3, _stack: ItemStack) {}
+    }
+
+    impl FluidWorld for TestWorld {
         fn fluid_level(&self, pos: IVec3) -> Option<u8> {
             self.levels.get(&pos).copied()
         }
@@ -536,9 +551,6 @@ mod tests {
                 .map(IVec3::from)
                 .collect()
         }
-
-        /// Lava sweeps nothing away, so nothing is dropped here.
-        fn drop_item(&mut self, _pos: IVec3, _item: &str, _count: u32) {}
     }
 
     /// Runs `ticks` ticks of lava.
