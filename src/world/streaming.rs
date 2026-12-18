@@ -1417,7 +1417,7 @@ fn follow_players(
         return;
     }
     waiting.sort_by_key(|&chunk| (nearness(chunk, &centres), chunk.y, chunk.x));
-    let Some(pool) = AsyncComputeTaskPool::try_get() else {
+    let Some(pool) = background_pool() else {
         step.extend(waiting.into_iter().take(budget.chunks.max(1)));
         follow(&mut world, &step);
         return;
@@ -1432,6 +1432,18 @@ fn follow_players(
         follow(&mut world, &step);
     }
     under_way.start(pool, &world, &waiting, budget.chunks.max(1));
+}
+
+/// The pool of other cores that makes chunks, or `None` in the web version:
+/// it has no other cores, and a task handed to the pool there runs only when
+/// the browser gets control back, so a frame makes the chunks itself, up to
+/// the budget (issue #702).
+fn background_pool() -> Option<&'static AsyncComputeTaskPool> {
+    if cfg!(target_arch = "wasm32") {
+        None
+    } else {
+        AsyncComputeTaskPool::try_get()
+    }
 }
 
 #[cfg(test)]
@@ -2064,6 +2076,10 @@ mod tests {
     // on other cores, no more than the budget at a time, over the next
     // frames.
     #[test]
+    #[cfg_attr(
+        target_arch = "wasm32",
+        ignore = "the web version has no other cores: a frame there makes the chunks itself"
+    )]
     fn a_border_crossing_makes_the_rest_of_the_view_on_other_cores() {
         let mut app = streaming_app(Vec3::new(8.0, 70.0, 8.0));
         settle(&mut app);
