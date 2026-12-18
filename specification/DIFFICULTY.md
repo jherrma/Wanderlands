@@ -23,15 +23,15 @@ A harder level is never kinder to the player than an easier one, in every point 
 - The player's health comes back over time on every level (`PLAYER.md`, `FOOD-AND-HUNGER.md`).
 - On peaceful, health comes back even without food. On easy, medium and hard, it comes back only while the player is fed well enough.
 - On peaceful it comes back at least as fast as on any other level. A harder level never regenerates health faster than an easier one.
-- Whether the levels differ in speed at all, and by how much, is a number in `game-mechanics/PLAYER.md`.
+- Easy, medium and hard heal by the same rules and at the same speed. Peaceful heals at least as fast as they do, and also without food. The speeds are numbers in `game-mechanics/PLAYER.md`.
 
 ### Hunger
 
 Hunger is part of the MVP (`FOOD-AND-HUNGER.md`).
 
-- On peaceful, hunger does not fall: the hunger bar stays full, and hunger never harms the player.
-- On easy and medium, an empty hunger bar hurts the player, but never kills them.
-- On hard, an empty hunger bar can kill the player.
+- On peaceful, hunger does not fall: the hunger bar stays full, saturation does not fall either, and hunger never harms the player.
+- On easy, an empty hunger bar hurts the player, but never kills them.
+- On medium and hard, an empty hunger bar can kill the player.
 - A harder level never makes hunger fall more slowly than an easier one, and never makes starvation hurt less.
 
 ### Hostile creatures

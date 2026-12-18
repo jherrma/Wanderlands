@@ -265,7 +265,9 @@ impl Inventory {
             if self.room_for(&output) == 0 {
                 return;
             }
-            self.crafting.use_inputs();
+            for empty in self.crafting.use_inputs() {
+                self.add(&empty);
+            }
         }
         let taken = self.add(&output);
         let rest = (taken < output.count).then(|| output.of_count(output.count - taken));

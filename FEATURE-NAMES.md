@@ -142,7 +142,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - lava (plain word; the second MVP fluid; it gives light, turns into cobblestone where flowing lava meets water, turns water into stone where it flows down onto it, turns into obsidian where water touches still lava, starts fires and destroys items; origin: reference)
 - obsidian (plain word for the real volcanic glass; a solid block that forms where water touches still lava; only the diamond pickaxe gives its drop; allowed as a plain word under rule 20; origin: reference)
 - still lava, flowing lava (plain words, as for water)
-- air (the player's air under water, shown as a bar while it is not full)
+- air (the player's air under water, shown as a row of bubble icons while it is not full)
 - falling block (a description of sand or gravel while it falls, not a name shown to the player)
 
 ## Fire (MVP, plain words; `specification/FIRE.md`)

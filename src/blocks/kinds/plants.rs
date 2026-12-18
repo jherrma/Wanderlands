@@ -23,6 +23,7 @@ use std::time::Duration;
 use crate::items::tools::Tool;
 
 use super::air::AIR_ID;
+use super::crops::Crop;
 use super::sapling::SAPLING_ID;
 use crate::modes::GameMode;
 
@@ -114,6 +115,9 @@ pub enum Plant {
     Grass,
     HighGrass,
     Flower(Flower),
+    /// A potato, carrot or wheat crop; its growth stage is a state
+    /// ([`super::crops`]).
+    Crop(Crop),
 }
 
 /// What breaking a plant gives.
@@ -126,8 +130,9 @@ pub enum PlantDrop {
 }
 
 impl Plant {
-    /// Every plant kind: grass, high grass and every small flower.
-    pub const ALL: [Plant; 11] = [
+    /// Every plant kind: grass, high grass, every small flower and the
+    /// crops.
+    pub const ALL: [Plant; 14] = [
         Plant::Grass,
         Plant::HighGrass,
         Plant::Flower(Flower::Dandelion),
@@ -139,6 +144,9 @@ impl Plant {
         Plant::Flower(Flower::PinkTulip),
         Plant::Flower(Flower::OxeyeDaisy),
         Plant::Flower(Flower::Cornflower),
+        Plant::Crop(Crop::Potato),
+        Plant::Crop(Crop::Carrot),
+        Plant::Crop(Crop::Wheat),
     ];
 
     /// The full id, `namespace:name` (`game-mechanics/BLOCKS.md`, Blocks: ids
@@ -156,6 +164,7 @@ impl Plant {
             Plant::Flower(Flower::PinkTulip) => "wanderlands:pink_tulip",
             Plant::Flower(Flower::OxeyeDaisy) => "wanderlands:oxeye_daisy",
             Plant::Flower(Flower::Cornflower) => "wanderlands:cornflower",
+            Plant::Crop(crop) => crop.id(),
         }
     }
 
@@ -175,6 +184,7 @@ impl Plant {
             Plant::Grass => "grass",
             Plant::HighGrass => "high grass",
             Plant::Flower(flower) => flower.name(),
+            Plant::Crop(crop) => crop.name(),
         }
     }
 
@@ -194,6 +204,9 @@ impl Plant {
             Plant::Flower(Flower::PinkTulip) => "wanderlands:block/pink_tulip",
             Plant::Flower(Flower::OxeyeDaisy) => "wanderlands:block/oxeye_daisy",
             Plant::Flower(Flower::Cornflower) => "wanderlands:block/cornflower",
+            // A crop's look follows its growth stage; with none, it is
+            // just planted.
+            Plant::Crop(crop) => crop.texture(0),
         }
     }
 
@@ -212,9 +225,11 @@ impl Plant {
 
     /// Placing a block in the place of grass or high grass removes the
     /// plant; a flower keeps its place (`game-mechanics/BLOCKS.md`, Blocks:
-    /// properties, Blocks: plants).
+    /// properties, Blocks: plants). Whether a crop is replaceable is open
+    /// there, so a crop keeps its place, and a misplaced block does not
+    /// destroy a field.
     pub fn is_replaceable(self) -> bool {
-        !matches!(self, Plant::Flower(_))
+        !matches!(self, Plant::Flower(_) | Plant::Crop(_))
     }
 
     /// Whether the player can place it: a flower can be placed
@@ -225,6 +240,9 @@ impl Plant {
         match self {
             Plant::Flower(_) => Some(true),
             Plant::Grass | Plant::HighGrass => None,
+            // A crop is planted from its produce or seeds, never placed as
+            // a block item (`specification/BLOCKS.md`, Crops).
+            Plant::Crop(_) => Some(false),
         }
     }
 
@@ -255,6 +273,10 @@ impl Plant {
             Plant::HighGrass if roll >> 63 == 0 => PlantDrop::Item(WHEAT_SEEDS_ID, 1),
             Plant::HighGrass => PlantDrop::Nothing,
             Plant::Flower(_) => PlantDrop::Item(self.id(), 1),
+            // Without its growth stage a crop counts as just planted; the
+            // player's breaking reads the stage ([`super::crops::Crop::drops`]).
+            Plant::Crop(Crop::Wheat) => PlantDrop::Item(WHEAT_SEEDS_ID, 1),
+            Plant::Crop(_) => PlantDrop::Nothing,
         }
     }
 }
@@ -275,6 +297,7 @@ impl Plant {
         match self {
             Plant::Flower(_) => SOIL_IDS.contains(&ground),
             Plant::Grass | Plant::HighGrass => ground == "wanderlands:grass_block",
+            Plant::Crop(crop) => crop.stands_on(ground),
         }
     }
 }

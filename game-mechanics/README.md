@@ -35,7 +35,7 @@ Values carry a status word. The full legend, and the separate legend of the reci
 | [OBSIDIAN.md](OBSIDIAN.md) | How does obsidian form, how hard is it, and what mines it? |
 | [PLAYER.md](PLAYER.md) | How much health does the player have, how fast does the player move, and how far can the player reach? |
 | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | How much do hits hurt, how is a hit's damage worked out, how fast does an item recover after a hit, and how long do tools last? |
-| [FOOD.md](FOOD.md) | How much does each food fill the hunger bar, and how does poisoning work? |
+| [FOOD.md](FOOD.md) | How much does each food fill the hunger bar, how do saturation and exhaustion work, how long does eating take, and how does poisoning work? |
 | [CREATURES.md](CREATURES.md) | How much health do creatures have, where do they appear and vanish, and how large are they? |
 | [CROPS.md](CROPS.md) | How do crops grow, and what do they give, with the reference game's crop numbers for comparison? |
 | [FISHING.md](FISHING.md) | When does a fish bite, and how long is there to catch it? |
@@ -51,7 +51,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Term or topic | File | Summary |
 |---|---|---|
 | Air (block) | [BLOCKS.md](BLOCKS.md) | Block id and states of air. |
-| Air under water | [PLAYER.md](PLAYER.md) | How long air lasts under water, and drowning damage. |
+| Air under water | [PLAYER.md](PLAYER.md) | How long air lasts under water, when it runs down (eyes under water; not in creative mode), how fast it comes back above water (empty to full in 4 seconds), full air after dying, the row of 10 bubble icons, and drowning damage with the first hit at the moment air runs out. |
 | Archer | [CREATURES.md](CREATURES.md) | Health, size and open numbers of the archer. |
 | Arrows on the ground | [MISC.md](MISC.md) | A landed arrow disappears after 2 minutes in a loaded chunk, and at once when its chunk is unloaded. |
 | Art style (heading) | [ART-STYLE.md](ART-STYLE.md) | Pixels per block, texture sizes, box models. |
@@ -108,11 +108,11 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Dawn, noon, dusk, night | [MISC.md](MISC.md), [LIGHT.md](LIGHT.md) | Clock times of the main menu's example world; sunrise, noon, sunset and midnight in ticks. |
 | Day length | [LIGHT.md](LIGHT.md) | A full day lasts 24,000 ticks (1,200 seconds). |
 | Despawning, fading | [CREATURES.md](CREATURES.md), [MISC.md](MISC.md) | When hostile creatures vanish or fade; when items and arrows on the ground disappear. |
-| Difficulty values | [PLAYER.md](PLAYER.md), [CREATURES.md](CREATURES.md), [FIRE.md](FIRE.md) | Starving by difficulty; no hostile creatures on peaceful; fire is the same on every level (the reference game's difficulty effect is open). |
+| Difficulty values | [PLAYER.md](PLAYER.md), [CREATURES.md](CREATURES.md), [FIRE.md](FIRE.md) | Starving by difficulty; peaceful heals 2 points per second, easy, medium and hard heal alike; no hostile creatures on peaceful; fire is the same on every level (the reference game's difficulty effect is open). |
 | Distance fog (heading) | [WORLD.md](WORLD.md) | In play the land fades into the sky colour before the edge of the shown world; where the fog begins and where it is whole. |
 | Drowning | [PLAYER.md](PLAYER.md) | Damage once air runs out. |
-| Egg, boiled egg | [FURNACE.md](FURNACE.md), [FOOD.md](FOOD.md), [CREATURES.md](CREATURES.md) | Boiling an egg; hunger points (open); laying rate (open). |
-| Exhaustion, saturation | [PLAYER.md](PLAYER.md) | Cost of healing in exhaustion and saturation. |
+| Egg, boiled egg | [FURNACE.md](FURNACE.md), [FOOD.md](FOOD.md), [CREATURES.md](CREATURES.md) | Boiling an egg; hunger points (4); laying rate (open). |
+| Exhaustion | [FOOD.md](FOOD.md), [PLAYER.md](PLAYER.md) | Exhaustion that removes saturation and hunger, the steady rate over time, exhaustion per activity; cost of healing. |
 | Face shading (heading), corner shading, grass tops | [LIGHT.md](LIGHT.md) | Brightness of each face direction (top 1.0, north and south 0.8, east and west 0.6, bottom 0.5); corner brightness by the blocks around a corner; corner shading starts on; grass tops turned in one of 8 ways and up to a tenth darker, by place. |
 | Fall damage | [PLAYER.md](PLAYER.md), [FLUIDS.md](FLUIDS.md) | Safe fall height and damage per block; lava reduces fall distance. |
 | Fence, fence gate | [BLOCKS.md](BLOCKS.md), [RECIPES.md](RECIPES.md) | Ids, states, collision; recipes. |
@@ -130,7 +130,10 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Flowers (title) | [FLOWERS.md](FLOWERS.md) | Flower kinds, biomes, ground and bonemeal. |
 | Flowers not in the MVP (heading) | [FLOWERS.md](FLOWERS.md) | The reference game's other flowers, listed only as open questions. |
 | Flying speed | [PLAYER.md](PLAYER.md) | Flying, running while flying, rising and sinking in creative mode. |
-| Food (heading) | [FOOD.md](FOOD.md) | Hunger bar size, running limit, hunger points per food, poisoning. |
+| Food (heading) | [FOOD.md](FOOD.md) | Hunger bar size, running limit, eating time; healing cost is in [PLAYER.md](PLAYER.md). |
+| Food: saturation (heading) | [FOOD.md](FOOD.md) | Saturation size, how it is used up and filled, its start value and its display. |
+| Food: exhaustion and falling hunger (heading) | [FOOD.md](FOOD.md) | Exhaustion per saturation and hunger point, the steady rate over time, exhaustion per activity. |
+| Food: values (heading) | [FOOD.md](FOOD.md) | Hunger points per food, and poisoning. |
 | Fuel | [FURNACE.md](FURNACE.md) | Burn time and items smelted for each fuel. |
 | Generation steps (heading) | [WORLD-GENERATION.md](WORLD-GENERATION.md) | The ten steps that make a chunk, in order. |
 | Ground (heading) | [FLOWERS.md](FLOWERS.md) | The blocks a flower stands on. |
@@ -142,12 +145,12 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Ignition odds | [FIRE.md](FIRE.md) | Unverified values from a summary; open. |
 | Hardness | [BREAKING-TIMES.md](BREAKING-TIMES.md), [BLOCKS.md](BLOCKS.md) | Hardness of every block with a decided value; per block kind in Blocks: drops and tools. |
 | Hardness and tool speed (heading) | [BREAKING-TIMES.md](BREAKING-TIMES.md) | The one rule that makes every breaking time: hardness, the 1.5 and 5 multipliers, tool speed per material, rounding up to a tick. |
-| Healing | [PLAYER.md](PLAYER.md) | Healing while fed, fast healing and its cost. |
+| Healing | [PLAYER.md](PLAYER.md) | Healing while fed, fast healing and its cost; peaceful 2 points per second; easy, medium and hard heal alike. |
 | Health (player) | [PLAYER.md](PLAYER.md) | Maximum health of 20 points. |
 | High grass | [CROPS.md](CROPS.md), [BLOCKS.md](BLOCKS.md) | Wheat seeds from high grass; block id. |
 | Hitting creatures (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Hit damage of the hand, the swords and the tools by material; open: other items, the scissors, protection after damage, and the hoe's damage to confirm. |
 | Hotbar | [MISC.md](MISC.md) | 9 slots, plus a grid of 3 rows of 9; always visible during play; keys 1 to 9 choose the slot; the mouse wheel moves to the previous (up) or next (down) slot and wraps around at the ends. |
-| Hunger bar | [FOOD.md](FOOD.md) | 20 points; no running at 6 or below. |
+| Hunger bar | [FOOD.md](FOOD.md) | 20 points; no running at 6 or below; falls 1 point every 60 seconds with saturation empty. |
 | Ids (heading) | [BLOCKS.md](BLOCKS.md) | The `wanderlands` namespace; fluid ids carry the `fluid_` prefix (`wanderlands:fluid_water`, `wanderlands:fluid_lava`); states are not separate ids; the state names `tree_type`, `orientation`, `facing`, `growth_stage`, `wet`, `open`, `layers`; a block and the item of the same kind share one id; no item id carries an `_item` suffix. |
 | Item states | [BLOCKS.md](BLOCKS.md) | Which items carry a tree-type state. |
 | Items on the ground (heading) | [MISC.md](MISC.md) | Items disappear after 5 minutes in a loaded chunk; landed arrows after 2 minutes, or at once when their chunk is unloaded. |
@@ -175,7 +178,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Picking up (heading) | [MISC.md](MISC.md) | Pickup within 1 block of the player's body, at once; the part of a stack that fits is taken; items on the ground may overlap. |
 | Planks | [RECIPES.md](RECIPES.md) | One log gives 4 planks of its tree type. |
 | Player: falls, air and drowning (heading) | [PLAYER.md](PLAYER.md) | Fall damage, air and drowning. |
-| Player: health and healing (heading) | [PLAYER.md](PLAYER.md) | Maximum health, healing, starving by difficulty. |
+| Player: health and healing (heading) | [PLAYER.md](PLAYER.md) | Maximum health, healing (peaceful 2 points per second), starving by difficulty. |
 | Player: movement (heading) | [PLAYER.md](PLAYER.md) | Walking, running, ducking, jumping, flying. |
 | Player: swimming (heading) | [PLAYER.md](PLAYER.md) | Swimming speeds and sinking; running in water is faster (its speed is open). |
 | Player size | [CREATURES.md](CREATURES.md) | Width and height standing, ducking and swimming. |
@@ -185,6 +188,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Recipes: grids and counts (heading) | [RECIPES.md](RECIPES.md) | Table of every crafting recipe, tool materials. |
 | Recipes: planks (heading) | [RECIPES.md](RECIPES.md) | Planks from logs. |
 | Rivers | [WORLD.md](WORLD.md), [BIOMES.md](BIOMES.md) | Cut where the land's valleys are; width and depth: starting values in Rivers (open, issue #27). |
+| Saturation | [FOOD.md](FOOD.md), [CROPS.md](CROPS.md) | Up to 10 points; empties twice as fast as hunger; eating adds the food's hunger points; starts at 0; shown as a border and a glow on the hunger icons. |
 | Save file (heading) | [SAVING.md](SAVING.md) | One `.wlworld` file per save, a tar container with entries compressed one by one with zstd and an index as its last entry; metadata first, the player's chunk second; chunk entries marked `WLCS` with block states, `WLCK` chunks still load with no states; integrity checks and recovery. |
 | Save locations (heading) | [SAVING.md](SAVING.md) | The data folder per platform (Linux: `$XDG_DATA_HOME/wanderlands`, else `~/.local/share/wanderlands`; macOS: `~/Library/Application Support/Wanderlands`; Windows: `%LOCALAPPDATA%\Wanderlands`), holding the settings and key bindings at its top level beside `worlds/`; debug builds' `dev-data/` beside the executable, a debug build's setting to use the release folder instead; the web build's browser storage with export, import and a warning; the override `WANDERLANDS_DATA_DIR` or a command-line flag; world ids of 8 characters from `a`-`z`, `A`-`Z`, `0`-`9`; the dedicated server follows the same rules; an unwritable folder shows a red error text in the pause menu. |
 | Save versions (heading) | [SAVING.md](SAVING.md) | Every save records `last_saved_with` and `save_format`, in semantic versioning; a newer game opens every older save; a save newer than the game opens only after the player agrees; the current game and world version is `0.1.0`; the current `save_format` is `2.0.0` (chunk layout `WLCS`, with block states), after `1.0.0` (`WLCK`, no states). |
@@ -206,7 +210,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Sound: loudness and length (heading) | [SOUND.md](SOUND.md) | Relative loudness in dB (hits 0 dB, steps -18 dB), length and number of variants of every sound. |
 | Sound: reach and timing (heading) | [SOUND.md](SOUND.md) | Full loudness to 2 blocks, silent from 16; a step every 1.6 blocks; a dig tap every 4 ticks; how often fire, lava and creatures sound. |
 | Sound: variation (heading) | [SOUND.md](SOUND.md) | Pitch up to 5% and loudness up to 2 dB up or down; no variant twice in a row. |
-| Starving | [PLAYER.md](PLAYER.md) | Starving damage and where it stops by difficulty. |
+| Starving | [PLAYER.md](PLAYER.md) | Starving damage; it stops at 10 health on easy only. |
 | Status of values (heading) | [CONVENTIONS.md](CONVENTIONS.md) | Legend of `operator`, `template`, `reference`, `open`. |
 | Sun and moon (heading) | [LIGHT.md](LIGHT.md) | The sun and the moon drawn as squares where their light comes from; the sun about 6 degrees wide, the moon about 5; shown only above the horizon. |
 | Sunlight, moonlight, shadows | [LIGHT.md](LIGHT.md) | Where the light of the world comes from through the day (east at 06:00, highest at noon, west at sunset, the moon across from the sun by night); shadows start off and are desktop only. |
@@ -219,7 +223,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Tick | [FURNACE.md](FURNACE.md), [BREAKING-TIMES.md](BREAKING-TIMES.md) | One tick lasts 0.05 second; 20 ticks make 1 second. |
 | Tilled dirt | [BLOCKS.md](BLOCKS.md), [CROPS.md](CROPS.md), [RECIPES.md](RECIPES.md) | Wet state; wetting range; made with a hoe, no recipe. |
 | Tool materials and tiers | [RECIPES.md](RECIPES.md), [BREAKING-TIMES.md](BREAKING-TIMES.md) | Tool recipes by material; tool speeds by material. |
-| Torch | [RECIPES.md](RECIPES.md), [LIGHT.md](LIGHT.md) | Recipe; light level 14. |
+| Torch | [RECIPES.md](RECIPES.md), [LIGHT.md](LIGHT.md), [BLOCKS.md](BLOCKS.md) | Recipe; light level 14; the state `facing` (`up`, `north`, `south`, `east`, `west`). |
 | Trees: leaves and saplings (heading) | [MISC.md](MISC.md) | Open numbers for leaves and saplings. |
 | Tree types (heading) | [BIOMES.md](BIOMES.md) | Which tree type grows in which MVP biome: oak, birch, beech and pine. |
 | Volume setting (heading) | [SOUND.md](SOUND.md) | 0% to 100% in steps of 5%, starting at 80%. |

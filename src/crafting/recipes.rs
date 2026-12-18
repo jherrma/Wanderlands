@@ -31,8 +31,15 @@ use crate::blocks::kinds::torch;
 use crate::blocks::kinds::wood::WoodKind;
 use crate::blocks::kinds::workbench::WORKBENCH_ID;
 
+use crate::blocks::kinds::crops::WHEAT_ID;
+use crate::blocks::kinds::snow::SNOW_BLOCK_ID;
 use crate::blocks::state::{BlockStates, TREE_TYPE};
 use crate::blocks::tree_type::TreeType;
+use crate::food::DOUGH_ID;
+use crate::items::buckets::{
+    self, IRON_BUCKET_ID, IRON_WATER_BUCKET_ID, WOOD_BUCKET_ID, WOOD_WATER_BUCKET_ID,
+};
+use crate::items::materials::{SNOWBALL_ID, STRING_ID};
 use crate::items::stack::ItemStack;
 use crate::items::tools::{Material, Tool, ToolClass};
 
@@ -68,6 +75,8 @@ pub const COPPER_INGOT_ID: &str = "wanderlands:copper_ingot";
 pub const GOLD_INGOT_ID: &str = "wanderlands:gold_ingot";
 /// The id of the diamond, the drop of diamond ore.
 pub const DIAMOND_ID: &str = "wanderlands:diamond";
+/// The id of the fishing rod (`specification/ITEMS.md`, Fishing rod).
+pub const FISHING_ROD_ID: &str = "wanderlands:fishing_rod";
 
 /// An item in a slot: its kind and, for the tree-type kinds, its tree type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -225,6 +234,11 @@ fn recipe_id(id: &str) -> &'static str {
         GOLD_INGOT_ID,
         DIAMOND_ID,
         glass::ID,
+        STRING_ID,
+        SNOWBALL_ID,
+        WHEAT_ID,
+        WOOD_WATER_BUCKET_ID,
+        IRON_WATER_BUCKET_ID,
     ]
     .into_iter()
     .find(|known| *known == id)
@@ -247,6 +261,8 @@ enum Input {
     Bone,
     /// A glass block.
     Glass,
+    String,
+    Snowball,
     /// A tool material: planks of any tree type, cobblestone, a copper, iron
     /// or gold ingot, or a diamond. One recipe takes one material.
     ToolMaterial,
@@ -268,6 +284,8 @@ impl Input {
             b'I' => Some(Input::IronIngot),
             b'K' => Some(Input::Fuel),
             b'B' => Some(Input::Bone),
+            b'T' => Some(Input::String),
+            b'N' => Some(Input::Snowball),
             b'G' => Some(Input::Glass),
             b'M' => Some(Input::ToolMaterial),
             _ => None,
@@ -286,6 +304,8 @@ impl Input {
             Input::IronIngot => vec![IRON_INGOT_ID],
             Input::Fuel => vec![COAL_ID, CHARCOAL_ID],
             Input::Bone => vec![BONE_ID],
+            Input::String => vec![STRING_ID],
+            Input::Snowball => vec![SNOWBALL_ID],
             Input::Glass => vec![glass::ID],
             Input::ToolMaterial => vec![
                 WoodKind::Planks.id(),
@@ -308,6 +328,8 @@ impl Input {
             Input::IronIngot => item.id == IRON_INGOT_ID,
             Input::Fuel => item.id == COAL_ID || item.id == CHARCOAL_ID,
             Input::Bone => item.id == BONE_ID,
+            Input::String => item.id == STRING_ID,
+            Input::Snowball => item.id == SNOWBALL_ID,
             Input::Glass => item.id == glass::ID,
             Input::ToolMaterial => tool_material(item).is_some(),
         }
@@ -409,6 +431,26 @@ const RECIPES: &[Recipe] = &[
         count: 16,
     },
     Recipe {
+        pattern: &["..S", ".ST", "S.T"],
+        output: Output::Fixed(FISHING_ROD_ID),
+        count: 1,
+    },
+    Recipe {
+        pattern: &["I.I", ".I."],
+        output: Output::Fixed(IRON_BUCKET_ID),
+        count: 1,
+    },
+    Recipe {
+        pattern: &["P.P", ".P."],
+        output: Output::Fixed(WOOD_BUCKET_ID),
+        count: 1,
+    },
+    Recipe {
+        pattern: &["NNN", "NNN", "NNN"],
+        output: Output::Fixed(SNOW_BLOCK_ID),
+        count: 1,
+    },
+    Recipe {
         pattern: &["MMM", ".S.", ".S."],
         output: Output::Tool(ToolClass::Pickaxe),
         count: 1,
@@ -440,15 +482,18 @@ const RECIPES: &[Recipe] = &[
 /// every material.
 #[cfg(test)]
 pub(crate) fn output_ids() -> impl Iterator<Item = &'static str> {
-    RECIPES.iter().flat_map(|recipe| match recipe.output {
-        Output::Fixed(id) => vec![id],
-        Output::PlanksOfTheLog => vec![WoodKind::Planks.id()],
-        Output::WoodenStairs => vec![WOODEN_STAIRS_ID],
-        Output::Tool(class) => Material::ALL
-            .into_iter()
-            .filter_map(|material| Tool { class, material }.id())
-            .collect(),
-    })
+    let dough = std::iter::once(DOUGH_ID);
+    dough.chain(RECIPES.iter().flat_map(|recipe| {
+        match recipe.output {
+            Output::Fixed(id) => vec![id],
+            Output::PlanksOfTheLog => vec![WoodKind::Planks.id()],
+            Output::WoodenStairs => vec![WOODEN_STAIRS_ID],
+            Output::Tool(class) => Material::ALL
+                .into_iter()
+                .filter_map(|material| Tool { class, material }.id())
+                .collect(),
+        }
+    }))
 }
 
 /// The full ids of the item kinds the recipes take.
@@ -459,12 +504,33 @@ pub(crate) fn input_ids() -> impl Iterator<Item = &'static str> {
         .flat_map(|recipe| recipe.pattern.iter().flat_map(|line| line.bytes()))
         .filter_map(Input::from_letter)
         .flat_map(Input::ids)
+        .chain([WHEAT_ID, WOOD_WATER_BUCKET_ID, IRON_WATER_BUCKET_ID])
 }
 
 /// What the grid makes: the output item and how many, or `None` when the
 /// items in it match no recipe.
 pub fn craft(grid: &Grid) -> Option<(Item, u32)> {
-    RECIPES.iter().find_map(|recipe| make(recipe, grid))
+    dough(grid).or_else(|| RECIPES.iter().find_map(|recipe| make(recipe, grid)))
+}
+
+/// The dough recipe (`game-mechanics/RECIPES.md`, Dough): three wheat side
+/// by side in one row of the workbench grid and one bucket of water, wood or
+/// iron, in any other slot, and nothing else, give three dough. Only the
+/// 3 by 3 grid has a row of three. The bucket is left empty in its slot when
+/// the dough is taken ([`super::grid::CraftingGrid::use_inputs`]).
+fn dough(grid: &Grid) -> Option<(Item, u32)> {
+    if grid.width != 3 || grid.height != 3 {
+        return None;
+    }
+    let items: Vec<Item> = grid.slots.iter().flatten().copied().collect();
+    let buckets = items
+        .iter()
+        .filter(|item| buckets::left_after_recipe(item.id).is_some())
+        .count();
+    let wheat_row = (0..grid.height).any(|row| {
+        (0..grid.width).all(|column| grid.get(column, row).is_some_and(|i| i.id == WHEAT_ID))
+    });
+    (items.len() == 4 && buckets == 1 && wheat_row).then_some((Item::plain(DOUGH_ID), 3))
 }
 
 /// The output of `recipe` for `grid`, if the grid holds its pattern, as it
@@ -875,6 +941,88 @@ mod tests {
         );
     }
 
+    /// A workbench grid holding `items` row by row ("None" for empty).
+    fn bench_of(items: [Option<&'static str>; 9]) -> Option<(Item, u32)> {
+        let mut grid = Grid::workbench();
+        for (i, id) in items.into_iter().enumerate() {
+            grid.put(i % 3, i / 3, id.map(Item::plain));
+        }
+        craft(&grid)
+    }
+
+    const W: Option<&str> = Some(WHEAT_ID);
+    const WB: Option<&str> = Some(WOOD_WATER_BUCKET_ID);
+    const IB: Option<&str> = Some(IRON_WATER_BUCKET_ID);
+
+    #[test]
+    fn nine_snowballs_give_one_snow_block_and_eight_give_nothing() {
+        // game-mechanics/RECIPES.md, Snow block: NNN / NNN / NNN.
+        let n = Some(SNOWBALL_ID);
+        assert_eq!(bench_of([n; 9]), Some((Item::plain(SNOW_BLOCK_ID), 1)));
+        assert_eq!(bench_of([n, n, n, n, None, n, n, n, n]), None);
+    }
+
+    #[test]
+    fn three_sticks_and_two_string_give_a_fishing_rod() {
+        // game-mechanics/RECIPES.md, Fishing rod: ..S / .ST / S.T.
+        let s = Some(STICK_ID);
+        let t = Some(STRING_ID);
+        let rod = bench_of([None, None, s, None, s, t, s, None, t]);
+        assert_eq!(rod, Some((Item::plain(FISHING_ROD_ID), 1)));
+        let mirrored = bench_of([s, None, None, t, s, None, t, None, s]);
+        assert_eq!(mirrored, rod, "the mirror image too");
+        assert_eq!(bench_of([None, None, s, None, s, None, s, None, t]), None);
+    }
+
+    #[test]
+    fn three_iron_ingots_or_planks_in_a_vee_give_a_bucket_in_either_two_rows() {
+        // game-mechanics/RECIPES.md: I.I / .I. and P.P / .P.; issue #172.
+        let i = Some(IRON_INGOT_ID);
+        let iron = Some((Item::plain(IRON_BUCKET_ID), 1));
+        assert_eq!(
+            bench_of([i, None, i, None, i, None, None, None, None]),
+            iron
+        );
+        assert_eq!(
+            bench_of([None, None, None, i, None, i, None, i, None]),
+            iron
+        );
+        let wood = Some((Item::plain(WOOD_BUCKET_ID), 1));
+        let made = bench(
+            &["P.P", ".P."],
+            &[TreeType::Oak, TreeType::Pine, TreeType::Birch],
+        );
+        assert_eq!(made, wood, "mixed planks give the one wood bucket");
+        assert_eq!(bench(&["...", "P.P", ".P."], &[TreeType::Oak]), wood);
+    }
+
+    #[test]
+    fn three_wheat_in_a_row_and_a_bucket_of_water_give_three_dough() {
+        // game-mechanics/RECIPES.md, Dough; issue #209: any row, the bucket
+        // in any other slot, wood or iron.
+        let dough = Some((Item::plain(DOUGH_ID), 3));
+        assert_eq!(bench_of([W, W, W, WB, None, None, None, None, None]), dough);
+        assert_eq!(bench_of([None, IB, None, W, W, W, None, None, None]), dough);
+        assert_eq!(bench_of([None, None, None, None, None, WB, W, W, W]), dough);
+        assert_eq!(bench_of([IB, None, None, None, None, None, W, W, W]), dough);
+    }
+
+    #[test]
+    fn wheat_without_water_or_not_in_one_row_gives_no_dough() {
+        assert_eq!(
+            bench_of([W, W, W, None, None, None, None, None, None]),
+            None
+        );
+        assert_eq!(bench_of([W, W, None, W, WB, None, None, None, None]), None);
+        let empty = Some(WOOD_BUCKET_ID);
+        assert_eq!(
+            bench_of([W, W, W, empty, None, None, None, None, None]),
+            None
+        );
+        assert_eq!(bench_of([W, W, W, WB, IB, None, None, None, None]), None);
+        assert_eq!(bench_of([W, W, W, WB, W, None, None, None, None]), None);
+    }
+
     #[test]
     fn six_glass_blocks_in_the_top_two_rows_give_sixteen_glass_panes() {
         // game-mechanics/RECIPES.md: Glass pane, GGG / GGG, gives 16.
@@ -890,6 +1038,20 @@ mod tests {
         // placed anywhere in the grid where it fits.
         assert_eq!(
             bench(&["...", "GGG", "GGG"], &[]),
+            Some((Item::plain(GLASS_PANE_ID), 16))
+        );
+    }
+
+    #[test]
+    fn glass_blocks_from_the_inventory_give_glass_panes() {
+        // game-mechanics/RECIPES.md: Glass pane, GGG / GGG, gives 16; here
+        // as the item stacks the inventory holds.
+        let mut stacks = [const { None }; 9];
+        for slot in &mut stacks[..6] {
+            *slot = Some(ItemStack::new(glass::ID, 1));
+        }
+        assert_eq!(
+            craft(&Grid::of_stacks(3, 3, &stacks)),
             Some((Item::plain(GLASS_PANE_ID), 16))
         );
     }

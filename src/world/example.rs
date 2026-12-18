@@ -13,6 +13,8 @@ use crate::blocks::tree_type::TreeType;
 use crate::render::flat_world::{Cell, DrawnWorld, face_of};
 use crate::worldgen::{EXAMPLE_BOTTOM_LEVEL, EXAMPLE_WIDTH, ExampleBlock, example_world};
 
+use super::block_world::CHUNK_WIDTH;
+
 /// The blocks of the example world, made once from its fixed seed. They
 /// are kept level by level in one list, so that drawing the many chunks of
 /// the example reads each block with one look-up.
@@ -104,6 +106,22 @@ impl DrawnWorld for ExampleWorld {
         self.highest
     }
 
+    /// Nearest the middle first, which the camera circles: drawn over
+    /// several frames as the main menu opens, the land the camera looks at
+    /// shows first (issue #725).
+    fn drawn_chunks(&self) -> Vec<IVec2> {
+        let side = (EXAMPLE_WIDTH.max(0) + CHUNK_WIDTH - 1) / CHUNK_WIDTH;
+        let mut chunks: Vec<IVec2> = (0..side)
+            .flat_map(|z| (0..side).map(move |x| IVec2::new(x, z)))
+            .collect();
+        // Twice the distance from the middle, in whole numbers.
+        chunks.sort_by_key(|chunk| {
+            let apart = *chunk * 2 - IVec2::splat(side - 1);
+            (apart.length_squared(), chunk.y, chunk.x)
+        });
+        chunks
+    }
+
     fn block_id(&self, pos: IVec3) -> Option<&str> {
         self.block(pos).map(|block| block.id())
     }
@@ -171,6 +189,22 @@ mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
+
+    #[test]
+    fn the_example_world_is_drawn_from_its_middle_outwards() {
+        // Issue #725: drawn over several frames, the land the camera
+        // circles shows first.
+        let world = ExampleWorld::default();
+        let chunks = world.drawn_chunks();
+        let side = (EXAMPLE_WIDTH + CHUNK_WIDTH - 1) / CHUNK_WIDTH;
+        assert_eq!(chunks.len(), (side * side) as usize, "every chunk once");
+        let middle = Vec2::splat(EXAMPLE_WIDTH as f32 / 2.0);
+        let apart: Vec<f32> = chunks
+            .iter()
+            .map(|chunk| ((chunk.as_vec2() + 0.5) * CHUNK_WIDTH as f32 - middle).length())
+            .collect();
+        assert!(apart.is_sorted(), "nearest the middle first: {apart:?}");
+    }
 
     #[test]
     fn the_logs_of_the_example_world_stand_upright() {
