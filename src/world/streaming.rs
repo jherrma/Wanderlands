@@ -24,6 +24,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 
 use bevy::prelude::*;
+use bevy::tasks::{AsyncComputeTaskPool, Task};
 
 use crate::app_state::{AppState, playing};
 use crate::blocks::kinds::air::AIR_ID;
@@ -85,6 +86,9 @@ pub struct MadeWorld {
     loaded_leaves: BTreeSet<(i32, i32, i32)>,
     /// The crops in the made chunks, as (x, y, z), for crop growth.
     crops: BTreeSet<(i32, i32, i32)>,
+    /// Chunks made from the seed on other cores and not put into the world
+    /// yet (issue #702), each with the seed and tuning it was made with.
+    ready: HashMap<IVec2, (WorldSeed, Tuning, SeedChunk)>,
     /// The items lying in the made chunks, each an item of its own: what
     /// water swept away, the blocks the player broke dropped, what the
     /// player dropped and what a save put back.
@@ -173,6 +177,7 @@ impl MadeWorld {
             leaf_touched: BTreeSet::new(),
             loaded_leaves: BTreeSet::new(),
             crops: BTreeSet::new(),
+            ready: HashMap::new(),
             items: Vec::new(),
             next_item: 1,
             next_stamp: 1,
@@ -843,22 +848,67 @@ impl MadeWorld {
     /// chunks are the same whichever core made them.
     fn make_all(&mut self, chunks: &[IVec2]) {
         let (seed, tuning) = (self.seed, self.tuning);
+        // The chunks already made on other cores are put in as they are
+        // (issue #702); the rest are made now.
+        let mut ready = Vec::new();
+        let mut missing = Vec::new();
+        for &chunk in chunks {
+            match self.ready.remove(&chunk) {
+                Some((by, with, made)) if by == seed && with == tuning => ready.push((chunk, made)),
+                _ => missing.push(chunk),
+            }
+        }
         let made: Vec<Option<SeedChunk>> = match bevy::tasks::ComputeTaskPool::try_get() {
-            Some(pool) if chunks.len() > 1 => pool.scope(|scope| {
-                for &chunk in chunks {
+            Some(pool) if missing.len() > 1 => pool.scope(|scope| {
+                for &chunk in &missing {
                     scope.spawn(async move { SeedChunk::make(seed, &tuning, chunk) });
                 }
             }),
-            _ => chunks
+            _ => missing
                 .iter()
                 .map(|&chunk| SeedChunk::make(seed, &tuning, chunk))
                 .collect(),
         };
-        for (&chunk, made) in chunks.iter().zip(made) {
-            if let Some(made) = made {
-                self.put_seed_chunk(chunk, made);
-            }
+        let made = missing
+            .iter()
+            .copied()
+            .zip(made)
+            .filter_map(|(chunk, made)| made.map(|made| (chunk, made)));
+        let mut all: Vec<(IVec2, SeedChunk)> = ready.into_iter().chain(made).collect();
+        // In the order given, whichever way each was made.
+        all.sort_by_key(|(chunk, _)| chunks.iter().position(|c| c == chunk));
+        for (chunk, made) in all {
+            self.put_seed_chunk(chunk, made);
         }
+    }
+
+    /// Takes the chunk `made`, made from the seed `seed` with `tuning` on
+    /// another core, to put into the world when it is wanted (issue
+    /// #702). A chunk made already, or one made with another seed or
+    /// tuning, is dropped.
+    pub(crate) fn offer(&mut self, chunk: IVec2, seed: WorldSeed, tuning: Tuning, made: SeedChunk) {
+        if !self.is_made(chunk) && seed == self.seed && tuning == self.tuning {
+            self.ready.insert(chunk, (seed, tuning, made));
+        }
+    }
+
+    /// Whether the chunk `chunk` is made on another core and waits to be
+    /// put into the world.
+    pub(crate) fn is_ready(&self, chunk: IVec2) -> bool {
+        self.ready.contains_key(&chunk)
+    }
+
+    /// Lets go of the chunks made on other cores that are no longer
+    /// wanted, or were put into the world another way, as from a save.
+    fn drop_ready_except(&mut self, wanted: &HashSet<IVec2>) {
+        let made: HashSet<IVec2> = self.chunks.keys().copied().collect();
+        self.ready
+            .retain(|chunk, _| wanted.contains(chunk) && !made.contains(chunk));
+    }
+
+    /// The seed and tuning the chunks of this world are made with.
+    pub(crate) fn making(&self) -> (WorldSeed, Tuning) {
+        (self.seed, self.tuning)
     }
 
     /// Makes one chunk from the seed.
@@ -916,7 +966,8 @@ impl MadeWorld {
 /// tree type; the logs of its trees stand upright), and a level at or above
 /// its highest block. Only places inside the chunk are written, so no chunk
 /// changes another.
-struct SeedChunk {
+#[derive(Debug, Clone)]
+pub(crate) struct SeedChunk {
     ids: Vec<&'static str>,
     places: Vec<u16>,
     states: BTreeMap<usize, BlockStates>,
@@ -1110,24 +1161,99 @@ pub fn chunks_around(centre: IVec2, settings: DistanceSettings) -> Vec<IVec2> {
         .collect()
 }
 
-/// How many chunks one frame makes beyond the chunks the players need at
-/// once (issues #498 and #674). The chunk each player stands in and the
-/// eight around it are always made at once, so no player stands or walks in
-/// a chunk that is not made; the rest of the view, nearest first, is made
-/// over the next frames, up to `chunks` in a frame, all at once on the
-/// processor's cores.
+/// How many chunks are made at once beyond the chunks the players need at
+/// once (issues #498, #674 and #702). The chunk each player stands in and
+/// the eight around it are always made in the frame, so no player stands or
+/// walks in a chunk that is not made; the rest of the view, nearest first,
+/// is made on other cores, across frames, up to `chunks` at a time, and
+/// each finished chunk is put into the world in the frame after it is
+/// done. Where there are no other cores to make them on, a frame makes up
+/// to `chunks` of them itself.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MakeBudget {
-    /// The most chunks one frame makes beyond the needed ones.
+    /// The most chunks under way at once beyond the needed ones.
     pub chunks: usize,
 }
 
 impl Default for MakeBudget {
-    /// Four chunks: made side by side, they take about as long as making
-    /// one, about 2 ms in the release build on a processor with four cores
-    /// or more.
+    /// Eight chunks: enough to keep the cores the engine gives to work in
+    /// the background busy, few enough that the chunks made for a view
+    /// left behind are not many. Placeholder number; no spec sets it.
     fn default() -> Self {
-        Self { chunks: 4 }
+        Self { chunks: 8 }
+    }
+}
+
+/// The chunks being made from the seed on other cores, across frames
+/// (issue #702), each with the seed and tuning it is made with.
+#[derive(Resource, Default)]
+pub struct ChunksUnderWay {
+    tasks: HashMap<IVec2, (WorldSeed, Tuning, Task<Option<SeedChunk>>)>,
+}
+
+impl ChunksUnderWay {
+    /// Whether `chunk` is being made.
+    pub fn holds(&self, chunk: IVec2) -> bool {
+        self.tasks.contains_key(&chunk)
+    }
+
+    /// How many chunks are being made.
+    pub fn len(&self) -> usize {
+        self.tasks.len()
+    }
+
+    /// Whether no chunk is being made.
+    pub fn is_empty(&self) -> bool {
+        self.tasks.is_empty()
+    }
+
+    /// Hands the chunks that are done to `world`, which puts them in when
+    /// they are wanted.
+    fn collect(&mut self, world: &mut MadeWorld) {
+        let done: Vec<IVec2> = self
+            .tasks
+            .iter()
+            .filter(|(_, (_, _, task))| task.is_finished())
+            .map(|(chunk, _)| *chunk)
+            .collect();
+        for chunk in done {
+            if let Some((seed, tuning, task)) = self.tasks.remove(&chunk)
+                && let Some(made) = bevy::tasks::block_on(task)
+            {
+                world.offer(chunk, seed, tuning, made);
+            }
+        }
+    }
+
+    /// Starts making `chunks` of `world` on other cores, in their order,
+    /// while fewer than `most` are under way.
+    fn start(
+        &mut self,
+        pool: &AsyncComputeTaskPool,
+        world: &MadeWorld,
+        chunks: &[IVec2],
+        most: usize,
+    ) {
+        let (seed, tuning) = world.making();
+        for &chunk in chunks {
+            if self.tasks.len() >= most {
+                break;
+            }
+            if self.holds(chunk) || world.is_made(chunk) || world.is_ready(chunk) {
+                continue;
+            }
+            let task = pool.spawn(async move { SeedChunk::make(seed, &tuning, chunk) });
+            self.tasks.insert(chunk, (seed, tuning, task));
+        }
+    }
+
+    /// Stops making the chunks that are not in `wanted`, or that are made
+    /// with another seed or tuning than `world`'s.
+    fn keep_only(&mut self, wanted: &HashSet<IVec2>, world: &MadeWorld) {
+        let making = world.making();
+        self.tasks.retain(|chunk, (seed, tuning, _)| {
+            wanted.contains(chunk) && (*seed, *tuning) == making
+        });
     }
 }
 
@@ -1156,6 +1282,7 @@ impl Plugin for ChunkStreamingPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<DistanceSettings>()
             .init_resource::<MakeBudget>()
+            .init_resource::<ChunksUnderWay>()
             // Before play starts, so that the world is there when the
             // player is put into it.
             .add_systems(OnExit(AppState::MainMenu), start_made_world)
@@ -1220,8 +1347,9 @@ fn follow_settings(settings: Res<Settings>, mut distances: ResMut<DistanceSettin
 ///
 /// Chunks no player needs are unloaded at once, and the chunk each player
 /// stands in and the eight around it are made at once; the other chunks are
-/// made nearest first within the [`MakeBudget`], over as many frames as it
-/// takes (issue #498). While they wait, the land that is made is shown and
+/// made nearest first on other cores, across frames, within the
+/// [`MakeBudget`], and put in as they are done (issues #498 and #702), so
+/// neither the frames nor the frame rate hold them up. While they wait, the land that is made is shown and
 /// the player walks on it; a player cannot reach a chunk that is not made,
 /// since walking leaves a chunk only into one of the eight around it, and the
 /// one move that jumps, the return to the spawn point after death, runs
@@ -1230,6 +1358,7 @@ fn follow_players(
     players: Query<&Body>,
     settings: Res<DistanceSettings>,
     budget: Res<MakeBudget>,
+    mut under_way: ResMut<ChunksUnderWay>,
     mut world: ResMut<MadeWorld>,
     mut store: Option<ResMut<ChunkStore>>,
 ) {
@@ -1252,8 +1381,14 @@ fn follow_players(
         .flat_map(|&centre| chunks_around(centre, *settings))
         .collect();
     if wanted.len() == world.made_chunks().len() && wanted.iter().all(|&c| world.is_made(c)) {
+        if !under_way.is_empty() {
+            under_way.keep_only(&wanted, &world);
+        }
         return;
     }
+    // The chunks done on other cores since the last frame; handing them
+    // over changes nothing that is drawn.
+    under_way.collect(world.bypass_change_detection());
     let mut follow = |world: &mut MadeWorld, step: &HashSet<IVec2>| match store.as_deref_mut() {
         Some(store) => store.follow(world, step),
         None => world.follow(step),
@@ -1271,15 +1406,32 @@ fn follow_players(
         )
         .collect();
     follow(&mut world, &step);
-    // Then the rest, nearest first, as many as the budget allows, made
-    // side by side.
+    // Then the rest, nearest first: those done on other cores are put in
+    // now, and the next are started there (issue #702). Without other
+    // cores, as many as the budget allows are made in this frame, side by
+    // side.
+    under_way.keep_only(&wanted, &world);
+    world.bypass_change_detection().drop_ready_except(&wanted);
     let mut waiting: Vec<IVec2> = wanted.difference(&step).copied().collect();
     if waiting.is_empty() {
         return;
     }
     waiting.sort_by_key(|&chunk| (nearness(chunk, &centres), chunk.y, chunk.x));
-    step.extend(waiting.into_iter().take(budget.chunks.max(1)));
-    follow(&mut world, &step);
+    let Some(pool) = AsyncComputeTaskPool::try_get() else {
+        step.extend(waiting.into_iter().take(budget.chunks.max(1)));
+        follow(&mut world, &step);
+        return;
+    };
+    let ready: Vec<IVec2> = waiting
+        .iter()
+        .copied()
+        .filter(|&chunk| world.is_ready(chunk))
+        .collect();
+    if !ready.is_empty() {
+        step.extend(ready);
+        follow(&mut world, &step);
+    }
+    under_way.start(pool, &world, &waiting, budget.chunks.max(1));
 }
 
 #[cfg(test)]
@@ -1723,9 +1875,21 @@ mod tests {
     }
 
     /// Runs frames until the made world holds every chunk the players
-    /// need, as it does a few frames after each move (issue #498).
+    /// need, as it does a few frames after each move (issue #498), and no
+    /// chunk is under way on other cores any more (issue #702). The chunks
+    /// made there are done after some frames; how many is not fixed, so
+    /// frames run until they are, up to a bound far above what they take.
     fn settle(app: &mut App) {
         for _ in 0..200 {
+            app.update();
+        }
+        for _ in 0..1_000_000 {
+            if app.world().resource::<ChunksUnderWay>().is_empty() {
+                break;
+            }
+            app.update();
+        }
+        for _ in 0..10 {
             app.update();
         }
     }
@@ -1864,10 +2028,43 @@ mod tests {
             .collect()
     }
 
-    // Issue #498, acceptance: one border crossing does not make more chunks
-    // in one frame than the budget; the rest are made over the next frames.
+    // Issue #702: the chunks made on other cores, across frames, are the
+    // very chunks made in the frame.
     #[test]
-    fn a_border_crossing_makes_no_more_chunks_in_one_frame_than_the_budget() {
+    #[expect(
+        clippy::panic,
+        reason = "a test fails by panicking; rule 28 covers non-test code"
+    )]
+    fn chunks_made_on_other_cores_are_the_chunks_made_in_the_frame() {
+        let mut app = streaming_app(Vec3::new(8.0, 70.0, 8.0));
+        settle(&mut app);
+        let Some(world) = app.world().get_resource::<MadeWorld>() else {
+            panic!("the made world is there");
+        };
+        let far: Vec<IVec2> = world
+            .made_chunks()
+            .filter(|chunk| chunk.abs().max_element() >= 2)
+            .take(4)
+            .collect();
+        assert!(!far.is_empty(), "chunks beyond the needed ones are made");
+        for chunk in far {
+            let mut alone = MadeWorld::new(seed());
+            alone.make_chunk(chunk);
+            assert_eq!(
+                chunk_blocks(world, chunk),
+                chunk_blocks(&alone, chunk),
+                "{chunk}"
+            );
+            assert_eq!(world.chunk_top(chunk), alone.chunk_top(chunk), "{chunk}");
+        }
+    }
+
+    // Issues #498 and #702, acceptance: one border crossing makes no chunk
+    // in its frame beyond those the player needs at once; the rest are made
+    // on other cores, no more than the budget at a time, over the next
+    // frames.
+    #[test]
+    fn a_border_crossing_makes_the_rest_of_the_view_on_other_cores() {
         let mut app = streaming_app(Vec3::new(8.0, 70.0, 8.0));
         settle(&mut app);
         app.insert_resource(MakeBudget { chunks: 2 });
@@ -1875,8 +2072,12 @@ mod tests {
         move_players(&mut app, Vec3::new(24.0, 70.0, 8.0));
         app.update();
         let new = made(&app).difference(&before).count();
-        assert!(new <= 2, "{new} chunks made in one frame");
-        assert!(new > 0, "the making starts at once");
+        assert_eq!(new, 0, "{new} chunks made in the frame of the crossing");
+        let under_way = app.world().resource::<ChunksUnderWay>().len();
+        assert!(
+            (1..=2).contains(&under_way),
+            "{under_way} chunks under way, the making starts at once"
+        );
         settle(&mut app);
         assert_eq!(
             made(&app),
@@ -1902,10 +2103,16 @@ mod tests {
             first.is_superset(&needed_at_once(far)),
             "the player's chunk and its neighbours are made at once"
         );
-        assert_eq!(first.len(), 10, "and one more within the budget");
-        let extra: Vec<IVec2> = first.difference(&needed_at_once(far)).copied().collect();
-        for chunk in extra {
+        assert_eq!(first.len(), 9, "and no more in this frame (issue #702)");
+        // The rest is started on other cores, nearest first.
+        let under_way: Vec<IVec2> = (-3..=3)
+            .flat_map(|dz| (-3..=3).map(move |dx| far + IVec2::new(dx, dz)))
+            .filter(|&chunk| app.world().resource::<ChunksUnderWay>().holds(chunk))
+            .collect();
+        assert_eq!(under_way.len(), 1, "one within the budget: {under_way:?}");
+        for chunk in under_way {
             let apart = (chunk - far).abs();
+            assert_eq!(apart.x.max(apart.y), 2, "{chunk}: the next ring");
             assert_eq!(apart.x.min(apart.y), 0, "{chunk}: nearest first");
         }
     }
