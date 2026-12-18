@@ -117,14 +117,9 @@ pub fn plant_at(seed: WorldSeed, column: IVec2, biome: Biome) -> Option<Plant> {
     }
 }
 
-/// Writes the plants of the given columns: hands `put` each plant's place,
-/// one level above the grass block it stands on, and its id.
-pub fn write_plants(seed: WorldSeed, columns: &[IVec2], put: impl FnMut(IVec3, &'static str)) {
-    write_plants_tuned(seed, Tuning::default(), columns, put);
-}
-
-/// Writes the plants as [`write_plants`] does, in the world made with
-/// `tuning`.
+/// Writes the plants of the given columns, in the world made with `tuning`:
+/// hands `put` each plant's place, one level above the grass block it stands
+/// on, and its id.
 pub fn write_plants_tuned(
     seed: WorldSeed,
     tuning: Tuning,
@@ -157,7 +152,7 @@ mod tests {
     use std::collections::{BTreeMap, HashMap};
 
     use super::*;
-    use crate::worldgen::generate::generate;
+    use crate::worldgen::generate::generate_blocks;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -168,8 +163,8 @@ mod tests {
     /// block at each place winning.
     fn generated(seed: WorldSeed, columns: &[IVec2]) -> HashMap<IVec3, &'static str> {
         let mut blocks = HashMap::new();
-        generate(seed, columns, LEVEL_0, |pos, id| {
-            blocks.insert(pos, id);
+        generate_blocks(seed, columns, LEVEL_0, |pos, block| {
+            blocks.insert(pos, block.id);
         });
         blocks
     }
