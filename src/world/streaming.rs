@@ -1349,11 +1349,13 @@ fn follow_settings(settings: Res<Settings>, mut distances: ResMut<DistanceSettin
 /// stands in and the eight around it are made at once; the other chunks are
 /// made nearest first on other cores, across frames, within the
 /// [`MakeBudget`], and put in as they are done (issues #498 and #702), so
-/// neither the frames nor the frame rate hold them up. While they wait, the land that is made is shown and
-/// the player walks on it; a player cannot reach a chunk that is not made,
-/// since walking leaves a chunk only into one of the eight around it, and the
-/// one move that jumps, the return to the spawn point after death, runs
-/// before this system (`ReturnsToWorld`).
+/// neither the frames nor the frame rate hold them up. The web version has no
+/// other cores: there each frame makes up to the budget of them itself. While
+/// they wait, the land that is made is shown and the player walks on it; a
+/// player cannot reach a chunk that is not made, since walking leaves a chunk
+/// only into one of the eight around it, and the one move that jumps, the
+/// return to the spawn point after death, runs before this system
+/// (`ReturnsToWorld`).
 fn follow_players(
     players: Query<&Body>,
     settings: Res<DistanceSettings>,
@@ -1417,7 +1419,7 @@ fn follow_players(
         return;
     }
     waiting.sort_by_key(|&chunk| (nearness(chunk, &centres), chunk.y, chunk.x));
-    let Some(pool) = AsyncComputeTaskPool::try_get() else {
+    let Some(pool) = background_pool() else {
         step.extend(waiting.into_iter().take(budget.chunks.max(1)));
         follow(&mut world, &step);
         return;
@@ -1432,6 +1434,18 @@ fn follow_players(
         follow(&mut world, &step);
     }
     under_way.start(pool, &world, &waiting, budget.chunks.max(1));
+}
+
+/// The pool of other cores that makes chunks, or `None` in the web version:
+/// it has no other cores, and a task handed to the pool there runs only when
+/// the browser gets control back, so a frame makes the chunks itself, up to
+/// the budget (issue #702).
+fn background_pool() -> Option<&'static AsyncComputeTaskPool> {
+    if cfg!(target_arch = "wasm32") {
+        None
+    } else {
+        AsyncComputeTaskPool::try_get()
+    }
 }
 
 #[cfg(test)]
@@ -2064,6 +2078,10 @@ mod tests {
     // on other cores, no more than the budget at a time, over the next
     // frames.
     #[test]
+    #[cfg_attr(
+        target_arch = "wasm32",
+        ignore = "the web version has no other cores: a frame there makes the chunks itself"
+    )]
     fn a_border_crossing_makes_the_rest_of_the_view_on_other_cores() {
         let mut app = streaming_app(Vec3::new(8.0, 70.0, 8.0));
         settle(&mut app);
@@ -2086,11 +2104,46 @@ mod tests {
         );
     }
 
+    // Issues #498 and #702, in the web version, which has no other cores:
+    // the frame of a long move makes the chunk the player stands in, the
+    // eight around it and, as before #702, the budget of the waiting chunks
+    // besides, nearest first. Nothing is handed to other cores.
+    #[cfg(target_arch = "wasm32")]
+    #[test]
+    fn in_the_web_version_the_frame_makes_the_budget_besides() {
+        let mut app = streaming_app(Vec3::new(8.0, 70.0, 8.0));
+        settle(&mut app);
+        app.insert_resource(MakeBudget { chunks: 1 });
+        let far = IVec2::new(-7, 12);
+        move_players(&mut app, Vec3::new(-104.0, 70.0, 196.0));
+        app.update();
+        let first = made(&app);
+        assert!(
+            first.is_superset(&needed_at_once(far)),
+            "the player's chunk and its neighbours are made at once"
+        );
+        let besides: Vec<IVec2> = first.difference(&needed_at_once(far)).copied().collect();
+        assert_eq!(besides.len(), 1, "the budget of 1 besides: {besides:?}");
+        for chunk in besides {
+            let apart = (chunk - far).abs();
+            assert_eq!(apart.x.max(apart.y), 2, "{chunk}: the next ring");
+            assert_eq!(apart.x.min(apart.y), 0, "{chunk}: nearest first");
+        }
+        assert!(
+            app.world().resource::<ChunksUnderWay>().is_empty(),
+            "nothing is handed to other cores"
+        );
+    }
+
     // Issue #498, acceptance: while the rest waits, the chunk the player
     // stands in and the eight around it are made, so the player is never
     // left in a world that is not made; the waiting chunks are made nearest
     // first.
     #[test]
+    #[cfg_attr(
+        target_arch = "wasm32",
+        ignore = "the web version has no other cores: a frame there makes the chunks itself"
+    )]
     fn the_player_stands_in_made_chunks_while_the_rest_waits() {
         let mut app = streaming_app(Vec3::new(8.0, 70.0, 8.0));
         settle(&mut app);
