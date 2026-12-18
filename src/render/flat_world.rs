@@ -23,6 +23,7 @@ use crate::blocks::def::{Face, GRASS_BLOCK_ID};
 use crate::blocks::kinds::glass;
 use crate::blocks::kinds::leaves;
 use crate::blocks::kinds::plants::Plant;
+use crate::blocks::kinds::torch;
 use crate::fire::FIRE_ID;
 use crate::settings::Settings;
 
@@ -81,6 +82,12 @@ pub trait DrawnWorld: Resource {
     /// block has one.
     fn fluid_level(&self, _pos: IVec3) -> Option<u8> {
         None
+    }
+    /// The direction from the torch at `pos` to the block it is set against,
+    /// when that is a side of the block: the torch is drawn nearer to it. By
+    /// default `IVec3::ZERO`: a torch stands in the middle of its square.
+    fn support_side(&self, _pos: IVec3) -> IVec3 {
+        IVec3::ZERO
     }
     /// The chunks that are drawn, each by its (x, z) in chunks. By default
     /// the chunks that cover the square of [`DrawnWorld::width`].
@@ -491,9 +498,9 @@ pub(super) fn block_material(
     }
     // A kind without a texture shows the placeholder.
     let name = look.texture.as_deref().unwrap_or_default();
-    // A plant's two crossed faces are seen from both sides
+    // A plant's and a torch's two crossed faces are seen from both sides
     // (`game-mechanics/BLOCKS.md`, Blocks: plants).
-    let plant = Plant::from_id(&look.id).is_some();
+    let plant = Plant::from_id(&look.id).is_some() || look.id == torch::ID;
     StandardMaterial {
         base_color_texture: Some(image(name)),
         perceptual_roughness: 1.0,
@@ -1446,13 +1453,14 @@ fn keeps_its_look(id: &str) -> bool {
 }
 
 /// Whether the block at `pos` darkens the face corners next to it: every
-/// drawn block but water, lava, fire and plants, which light passes
-/// (`game-mechanics/BLOCKS.md`, Blocks: plants).
+/// drawn block but water, lava, fire, plants and the torch, which light
+/// passes (`game-mechanics/BLOCKS.md`, Blocks: plants; Blocks: properties).
 fn darkens_corners(shown: &Snapshot<impl DrawnWorld>, pos: IVec3) -> bool {
     let cell = shown.cell(pos);
     cell.solid
         && !cell.id.is_some_and(|id| {
-            keeps_its_look(id) || (cell.see_through && Plant::from_id(id).is_some())
+            keeps_its_look(id)
+                || (cell.see_through && (Plant::from_id(id).is_some() || id == torch::ID))
         })
 }
 
@@ -1463,17 +1471,58 @@ const PLANT_INSET: f32 = 0.15;
 /// along z, chosen from its place, so a meadow does not stand in rows.
 const PLANT_SHIFT: f32 = 0.1;
 
-/// Adds the faces of the plant `plant` at `pos` to `kinds`: two upright
-/// faces that cross in the middle of its square, each showing the plant's
-/// whole picture, seen from both sides (`game-mechanics/BLOCKS.md`, Blocks:
-/// plants). In play, grass and high grass take the colour of the grass top
-/// under them.
+/// How far towards its support a torch set against the side of a block is
+/// drawn from the middle of its square.
+const TORCH_LEAN: f32 = 0.3;
+
+/// Adds the faces of the plant `plant` at `pos` to `kinds`: moved a little
+/// off the middle of its square, and in play, grass and high grass take the
+/// colour of the grass top under them. See [`add_crossed_faces`].
 fn add_plant_faces<'a, W: DrawnWorld>(
     kinds: &mut BTreeMap<Look, Faces>,
     shown: &Snapshot<'a, W>,
     pos: IVec3,
     id: &'a str,
     plant: Plant,
+    shading: Shading,
+) {
+    let hash = place_hash(pos);
+    let shift = |bits: u32| (f32::from((bits & 0xF) as u8) / 15.0 - 0.5) * 2.0 * PLANT_SHIFT;
+    let tint = if plant.takes_grass_colour() {
+        grass_tint(pos - IVec3::Y)
+    } else {
+        [1.0; 3]
+    };
+    let offset = Vec3::new(shift(hash), 0.0, shift(hash >> 4));
+    add_crossed_faces(kinds, shown, pos, id, offset, tint, shading);
+}
+
+/// Adds the faces of the torch at `pos` to `kinds`: in the middle of its
+/// square, or nearer the block it is set against when that is a side of it
+/// (`game-mechanics/BLOCKS.md`, Blocks: properties). See [`add_crossed_faces`].
+fn add_torch_faces<'a, W: DrawnWorld>(
+    kinds: &mut BTreeMap<Look, Faces>,
+    shown: &Snapshot<'a, W>,
+    pos: IVec3,
+    id: &'a str,
+    shading: Shading,
+) {
+    let side = shown.world.support_side(pos);
+    let offset = Vec3::new(side.x as f32, 0.0, side.z as f32) * TORCH_LEAN;
+    add_crossed_faces(kinds, shown, pos, id, offset, [1.0; 3], shading);
+}
+
+/// Adds two upright faces that cross in the middle of the square of `pos`,
+/// moved by `offset`, to `kinds`, each showing the whole picture of `id`,
+/// seen from both sides (`game-mechanics/BLOCKS.md`, Blocks: plants). In
+/// play the faces are lit as from above and take the colour `tint`.
+fn add_crossed_faces<'a, W: DrawnWorld>(
+    kinds: &mut BTreeMap<Look, Faces>,
+    shown: &Snapshot<'a, W>,
+    pos: IVec3,
+    id: &'a str,
+    offset: Vec3,
+    tint: [f32; 3],
     shading: Shading,
 ) {
     let (texture, _) = shown.face_look(pos, id, IVec3::Y);
@@ -1486,18 +1535,10 @@ fn add_plant_faces<'a, W: DrawnWorld>(
             seen: Seen::Both,
         })
         .or_default();
-    let hash = place_hash(pos);
-    let shift = |bits: u32| (f32::from((bits & 0xF) as u8) / 15.0 - 0.5) * 2.0 * PLANT_SHIFT;
-    let (dx, dz) = (shift(hash), shift(hash >> 4));
     let (low, high) = (PLANT_INSET, 1.0 - PLANT_INSET);
-    let base = pos.as_vec3() + Vec3::new(dx, 0.0, dz);
+    let base = pos.as_vec3() + offset;
     let colour = shading.faces.then(|| {
         let brightness = face_brightness(IVec3::Z);
-        let tint = if plant.takes_grass_colour() {
-            grass_tint(pos - IVec3::Y)
-        } else {
-            [1.0; 3]
-        };
         let [r, g, b] = tint.map(|channel| channel * brightness);
         [r, g, b, 1.0]
     });
@@ -1578,6 +1619,10 @@ fn add_block_faces<W: DrawnWorld>(
     };
     if let Some(plant) = Plant::from_id(id) {
         add_plant_faces(kinds, shown, pos, id, plant, shading);
+        return;
+    }
+    if id == torch::ID {
+        add_torch_faces(kinds, shown, pos, id, shading);
         return;
     }
     let level = cell.level;
@@ -4051,6 +4096,142 @@ mod tests {
         };
         let bare = top_colours(&Field(false));
         assert_eq!(bare.len(), 4, "the top of the dirt beside the poppy");
+        assert_eq!(top_colours(&Field(true)), bare);
+    }
+
+    /// A drawn world of one dirt block at (1, 0, 1) with a torch at
+    /// (1, 1, 1) that is set against the block at `.0` from it (zero: stands
+    /// on top of it). The torch can be seen through, as the made world says.
+    #[derive(Resource)]
+    struct Lamp(IVec3);
+
+    impl DrawnWorld for Lamp {
+        fn is_solid(&self, pos: IVec3) -> bool {
+            self.block_id(pos).is_some()
+        }
+
+        fn width(&self) -> i32 {
+            4
+        }
+
+        fn highest_level(&self) -> i32 {
+            1
+        }
+
+        fn block_id(&self, pos: IVec3) -> Option<&str> {
+            match (pos.x, pos.y, pos.z) {
+                (1, 0, 1) => Some("wanderlands:dirt"),
+                (1, 1, 1) => Some(torch::ID),
+                _ => None,
+            }
+        }
+
+        fn see_through(&self, pos: IVec3) -> bool {
+            self.block_id(pos) == Some(torch::ID)
+        }
+
+        fn support_side(&self, _pos: IVec3) -> IVec3 {
+            self.0
+        }
+    }
+
+    /// The faces of the torch in the lamp world.
+    fn lamp_faces(world: &Lamp) -> Vec<(Look, Faces)> {
+        shaded_chunk_faces(world, IVec2::ZERO, Shading::NONE)
+            .into_iter()
+            .filter(|(look, _)| look.id == torch::ID)
+            .collect()
+    }
+
+    #[test]
+    fn a_torch_is_two_crossed_faces_inside_its_square_showing_its_picture() {
+        // game-mechanics/BLOCKS.md, Blocks: the torch is a small block, not a
+        // cube; it is drawn as two upright pictures that cross.
+        let looks = lamp_faces(&Lamp(IVec3::ZERO));
+        assert_eq!(looks.len(), 1, "one look");
+        let (look, faces) = &looks[0];
+        assert_eq!(look.texture.as_deref(), Some(torch::TEXTURE));
+        assert_eq!(faces.blocks.len(), 2, "two faces");
+        for [x, y, z] in &faces.positions {
+            assert!(
+                (1.0..=2.0).contains(x) && (1.0..=2.0).contains(z),
+                "{x} {z}"
+            );
+            assert!((1.0..=2.0).contains(y), "{y}");
+        }
+        for quad in faces.positions.chunks(4) {
+            let (a, b) = (Vec3::from_array(quad[0]), Vec3::from_array(quad[3]));
+            assert!(
+                (a.x - b.x).abs() > 0.5 && (a.z - b.z).abs() > 0.5,
+                "{quad:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_torch_on_a_side_is_drawn_nearer_the_block_it_is_set_against() {
+        // game-mechanics/BLOCKS.md, Blocks: the side it is set on is a state
+        // of the torch; the picture leans that way. The support lies at
+        // lower x of the torch here, so the torch is drawn nearer low x, and
+        // its picture stays centred inside its square.
+        let middle = |world: &Lamp| {
+            let looks = lamp_faces(world);
+            let positions = &looks[0].1.positions;
+            let sum: f32 = positions.iter().map(|[x, _, _]| x).sum();
+            sum / positions.len() as f32
+        };
+        let upright = middle(&Lamp(IVec3::ZERO));
+        let leaning = middle(&Lamp(IVec3::NEG_X));
+        assert!(leaning < upright - 0.1, "{leaning} against {upright}");
+        assert!(leaning > 1.0, "inside its square");
+    }
+
+    #[test]
+    fn a_torch_does_not_darken_the_corners_of_the_ground_beside_it() {
+        // game-mechanics/BLOCKS.md, Blocks: the torch is transparent, so
+        // light passes it, as it passes plants. Two dirt blocks side by
+        // side; a torch on one leaves the corners of the other's top as
+        // bright as with no torch at all.
+        #[derive(Resource)]
+        struct Field(bool);
+        impl DrawnWorld for Field {
+            fn is_solid(&self, pos: IVec3) -> bool {
+                self.block_id(pos).is_some()
+            }
+            fn width(&self) -> i32 {
+                4
+            }
+            fn highest_level(&self) -> i32 {
+                1
+            }
+            fn block_id(&self, pos: IVec3) -> Option<&str> {
+                match (pos.x, pos.y, pos.z) {
+                    (1..=2, 0, 1) => Some("wanderlands:dirt"),
+                    (2, 1, 1) if self.0 => Some(torch::ID),
+                    _ => None,
+                }
+            }
+            fn see_through(&self, pos: IVec3) -> bool {
+                self.block_id(pos) == Some(torch::ID)
+            }
+        }
+        let top_colours = |world: &Field| {
+            shaded_chunk_faces(world, IVec2::ZERO, Shading::in_play(true))
+                .into_iter()
+                .filter(|(look, _)| look.id == "wanderlands:dirt")
+                .flat_map(|(_, faces)| {
+                    (0..faces.blocks.len())
+                        .filter(|&q| {
+                            faces.blocks[q] == IVec3::new(1, 0, 1)
+                                && faces.normals[q * 4] == [0.0, 1.0, 0.0]
+                        })
+                        .flat_map(|q| faces.colors[q * 4..q * 4 + 4].to_vec())
+                        .collect::<Vec<_>>()
+                })
+                .collect::<Vec<_>>()
+        };
+        let bare = top_colours(&Field(false));
+        assert_eq!(bare.len(), 4, "the top of the dirt beside the torch");
         assert_eq!(top_colours(&Field(true)), bare);
     }
 }

@@ -284,6 +284,7 @@ mod tests {
     use crate::blocks::access::BlockAccess;
     use crate::blocks::state::{BlockStates, ORIENTATION};
     use crate::items::stack::ItemStack;
+    use crate::player::ground::Collision;
 
     /// A test world: solid at level 64 and below, everywhere.
     #[derive(Resource, Default)]
@@ -1427,6 +1428,8 @@ mod tests {
     struct Yard {
         changed: std::collections::HashMap<IVec3, Option<String>>,
         states: std::collections::HashMap<IVec3, BlockStates>,
+        /// The items dropped so far, with the place each was dropped at.
+        dropped: Vec<(IVec3, ItemStack)>,
     }
 
     impl Yard {
@@ -1446,6 +1449,11 @@ mod tests {
         fn is_solid(&self, pos: IVec3) -> bool {
             self.at(pos)
                 .is_some_and(|id| id != crate::blocks::breaking::WATER_ID)
+        }
+
+        fn collision(&self, pos: IVec3) -> Collision {
+            self.at(pos)
+                .map_or(Collision::Passable, crate::world::block_kinds::collision_of)
         }
 
         fn start_feet(&self) -> Vec3 {
@@ -1482,9 +1490,11 @@ mod tests {
             true
         }
 
-        /// The yard keeps no items; the broken blocks' drops are seen
-        /// through `BlockBroken`.
-        fn drop_item(&mut self, _pos: IVec3, _stack: ItemStack) {}
+        /// The yard keeps the items dropped in `dropped`; the broken blocks'
+        /// drops are also seen through `BlockBroken`.
+        fn drop_item(&mut self, pos: IVec3, stack: ItemStack) {
+            self.dropped.push((pos, stack));
+        }
     }
 
     impl BlockEditor for Yard {
@@ -2055,5 +2065,118 @@ mod tests {
         look_east(&mut app);
         right_click(&mut app);
         assert_eq!(block(&app, BEFORE_AHEAD), None);
+    }
+
+    const TORCH: &str = crate::blocks::kinds::torch::ID;
+
+    /// The torch states of the block at `pos` read back: its `facing`.
+    fn facing_at(app: &App, pos: IVec3) -> Option<String> {
+        let yard = app.world().resource::<Yard>();
+        yard.block_states(pos)
+            .get(crate::blocks::state::FACING)
+            .map(str::to_owned)
+    }
+
+    /// An app in survival with a torch in hand and the player looking at
+    /// `pos`, which `yard` makes of dirt.
+    fn torch_in_hand_looking_at(yard: Yard, pos: IVec3) -> App {
+        let mut app = app_in_the_yard(GameMode::Survival, yard);
+        holding(&mut app, &[(0, ItemStack::new(TORCH, 3))], 0);
+        look_at(&mut app, pos);
+        app
+    }
+
+    #[test]
+    fn a_torch_is_placed_on_the_top_of_a_block() {
+        // game-mechanics/BLOCKS.md, Blocks: ids and states: the side the torch
+        // is set on is a state; specification/BLOCKS.md, Torch: it can be placed on
+        // the top of a solid block.
+        let below = IVec3::new(1, 64, 0);
+        let mut app = torch_in_hand_looking_at(Yard::default(), below);
+        right_click(&mut app);
+        assert_eq!(block(&app, below + IVec3::Y).as_deref(), Some(TORCH));
+        assert_eq!(facing_at(&app, below + IVec3::Y).as_deref(), Some("up"));
+    }
+
+    #[test]
+    fn a_torch_is_placed_on_a_side_of_a_block_facing_away_from_it() {
+        // game-mechanics/BLOCKS.md, Blocks: ids and states: the side the torch
+        // is set on is a state. The torch east of nothing: it stands west of the
+        // block it is set on, so its state names west.
+        let mut app = torch_in_hand_looking_at(yard_with(AHEAD, "wanderlands:dirt"), AHEAD);
+        look_east(&mut app);
+        right_click(&mut app);
+        assert_eq!(block(&app, BEFORE_AHEAD).as_deref(), Some(TORCH));
+        assert_eq!(facing_at(&app, BEFORE_AHEAD).as_deref(), Some("west"));
+    }
+
+    #[test]
+    fn in_survival_placing_a_torch_uses_up_one_torch() {
+        // specification/GAME-MODES.md, Survival: placing a block uses up one
+        // item of it.
+        let mut app = torch_in_hand_looking_at(yard_with(AHEAD, "wanderlands:dirt"), AHEAD);
+        look_east(&mut app);
+        right_click(&mut app);
+        assert_eq!(hotbar_slot(&app, 0), Some(ItemStack::new(TORCH, 2)));
+    }
+
+    #[test]
+    fn a_torch_is_not_placed_under_a_block() {
+        // specification/BLOCKS.md, Torch: set on the top or a side of a
+        // block, never under one.
+        let above = IVec3::new(1, 68, 0);
+        let mut app = torch_in_hand_looking_at(yard_with(above, "wanderlands:dirt"), above);
+        assert_eq!(pointed(&app), pointing::Pointed::Block(above));
+        right_click(&mut app);
+        assert_eq!(block(&app, above - IVec3::Y), None, "no torch under it");
+        assert_eq!(hotbar_slot(&app, 0), Some(ItemStack::new(TORCH, 3)));
+    }
+
+    #[test]
+    fn a_torch_is_not_set_against_a_block_that_can_be_walked_through() {
+        // specification/BLOCKS.md, Torch: set on a solid block;
+        // game-mechanics/BLOCKS.md, Blocks: properties: a sapling and a torch
+        // are passable.
+        for passable in ["wanderlands:sapling", TORCH] {
+            let mut app = torch_in_hand_looking_at(yard_with(AHEAD, passable), AHEAD);
+            look_east(&mut app);
+            assert_eq!(pointed(&app), pointing::Pointed::Block(AHEAD), "{passable}");
+            right_click(&mut app);
+            assert_eq!(block(&app, BEFORE_AHEAD), None, "{passable}");
+            assert_eq!(hotbar_slot(&app, 0), Some(ItemStack::new(TORCH, 3)));
+        }
+    }
+
+    #[test]
+    fn a_torch_put_into_water_is_destroyed_into_a_torch_item() {
+        // specification/BLOCKS.md, Torch: a torch placed in water is destroyed
+        // and the water drops it as an item. No block is put there.
+        let mut yard = yard_with(AHEAD, "wanderlands:dirt");
+        yard.set(BEFORE_AHEAD, Some(crate::blocks::breaking::WATER_ID));
+        let mut app = torch_in_hand_looking_at(yard, AHEAD);
+        look_east(&mut app);
+        right_click(&mut app);
+        assert_eq!(
+            block(&app, BEFORE_AHEAD).as_deref(),
+            Some(crate::blocks::breaking::WATER_ID),
+            "the water stays and no torch is there"
+        );
+        let dropped = app.world().resource::<Yard>().dropped.clone();
+        assert_eq!(dropped, vec![(BEFORE_AHEAD, ItemStack::new(TORCH, 1))]);
+        assert_eq!(hotbar_slot(&app, 0), Some(ItemStack::new(TORCH, 2)));
+    }
+
+    #[test]
+    fn a_torch_breaks_at_once_by_hand_in_survival_and_drops_one_torch() {
+        // game-mechanics/BREAKING-TIMES.md, row "Grass, sapling, torch": at
+        // once; game-mechanics/BLOCKS.md, Blocks: drops and tools: a torch
+        // drops itself.
+        let mut app = app_in_the_yard(GameMode::Survival, yard_with(AHEAD, TORCH));
+        look_east(&mut app);
+        hold_left(&mut app, 1);
+        assert_eq!(block(&app, AHEAD), None, "broken on the first tick");
+        let broken = broken(&app);
+        assert_eq!(broken.len(), 1, "one block broken");
+        assert_eq!(broken[0].drops, vec![ItemStack::new(TORCH, 1)]);
     }
 }

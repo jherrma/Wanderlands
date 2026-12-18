@@ -10,7 +10,10 @@
 //! item that is not a placeable block places nothing. In survival mode
 //! placing uses up one item of the block; in creative mode it uses up none
 //! (`specification/GAME-MODES.md`). A flower is placed only on soil
-//! (`specification/BLOCKS.md`, Plants).
+//! (`specification/BLOCKS.md`, Plants). A torch is set on the top or a side
+//! of a block that stops the player, never under one, and takes the side it is
+//! set on as a state; a torch put into water is destroyed into a torch item
+//! (`specification/BLOCKS.md`, Torch).
 //!
 //! A right click on a usable block uses it instead, in every game mode, and
 //! places nothing, whatever is in hand (`specification/CONTROLS.md`). Of the
@@ -23,13 +26,15 @@ use bevy::prelude::*;
 use crate::app_state::{InGameOverlay, UsedBlock};
 use crate::blocks::breaking;
 use crate::blocks::kinds::plants::Plant;
+use crate::blocks::kinds::torch::{self, Mount};
 use crate::blocks::kinds::wood::{LogAxis, WoodKind};
 use crate::blocks::kinds::{furnace, workbench};
-use crate::blocks::state::{BlockStates, ORIENTATION};
+use crate::blocks::state::{BlockStates, FACING, ORIENTATION};
 use crate::creatures::body::{CreatureBody, CreatureBox};
 use crate::inventory::Inventory;
+use crate::items::stack::ItemStack;
 use crate::modes::GameMode;
-use crate::player::ground::BlockEditor;
+use crate::player::ground::{BlockEditor, Collision};
 use crate::player::movement::{Body, WIDTH};
 use crate::player::pointing::{Pointed, PointedAt, entered_face, eye_and_view};
 
@@ -66,15 +71,22 @@ pub fn place_target(
     free.then_some(target)
 }
 
-/// The states a block placed at `target` by the player with `body` takes
-/// from its item's states `item`: a log also takes its orientation from
-/// where it is placed. `None` if the states cannot be made.
+/// The states a block placed at `target` against the block `against` by the
+/// player with `body` takes from its item's states `item`: a log also takes
+/// its orientation from where it is placed, and a torch the side it is set on.
+/// `None` if the states cannot be made, or if the block cannot be placed
+/// against that side: a torch is never set under a block.
 pub fn placed_states(
     id: &str,
     item: &BlockStates,
     body: &Body,
     target: IVec3,
+    against: IVec3,
 ) -> Option<BlockStates> {
+    if id == torch::ID {
+        let mount = Mount::from_face(target - against)?;
+        return item.clone().with(FACING, mount.state_value()).ok();
+    }
     if WoodKind::from_id(id) != Some(WoodKind::Log) {
         return Some(item.clone());
     }
@@ -145,16 +157,26 @@ pub(super) fn place_pointed<G: BlockEditor>(
     {
         return;
     }
-    let Some(states) = placed_states(&held.id, &held.states, body, target) else {
-        return;
-    };
-    if !world.put_block_with_states(target, &held.id, &states) {
+    // A torch is set only against a block that stops the player
+    // (`specification/BLOCKS.md`, Torch).
+    if held.id == torch::ID && world.collision(block) == Collision::Passable {
         return;
     }
-    placed.write(BlockPlaced {
-        pos: target,
-        id: held.id.clone(),
-    });
+    let Some(states) = placed_states(&held.id, &held.states, body, target, block) else {
+        return;
+    };
+    if held.id == torch::ID && world.block_id(target) == Some(breaking::WATER_ID) {
+        // Water destroys the torch into a torch item
+        // (`specification/BLOCKS.md`, Torch); no block is put there.
+        world.drop_item(target, ItemStack::new(torch::ID, 1));
+    } else if world.put_block_with_states(target, &held.id, &states) {
+        placed.write(BlockPlaced {
+            pos: target,
+            id: held.id.clone(),
+        });
+    } else {
+        return;
+    }
     if mode.map_or_else(GameMode::default, |mode| *mode) != GameMode::Creative {
         inventory.take_selected(false);
     }

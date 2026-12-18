@@ -20,6 +20,7 @@ use crate::blocks::kinds::plants::Plant;
 use crate::blocks::kinds::sapling::SAPLING_ID;
 use crate::blocks::kinds::stairs::Stairs;
 use crate::blocks::kinds::stone::{self, StoneDef};
+use crate::blocks::kinds::torch;
 use crate::blocks::kinds::wood::WoodKind;
 use crate::blocks::kinds::workbench::WORKBENCH;
 use crate::fire::FIRE_ID;
@@ -44,6 +45,8 @@ pub enum Family {
     /// Grass, high grass and the flowers.
     Plant(Plant),
     Sapling,
+    /// The torch, set on the top or a side of a block.
+    Torch,
     WoodenStairs,
     StoneStairs,
     Bedrock,
@@ -86,6 +89,7 @@ pub fn family(id: &str) -> Family {
         leaves::ID => Family::Leaves,
         glass::ID => Family::Glass,
         SAPLING_ID => Family::Sapling,
+        torch::ID => Family::Torch,
         FURNACE_ID => Family::Furnace,
         Stairs::WOODEN_ID => Family::WoodenStairs,
         Stairs::STONE_ID => Family::StoneStairs,
@@ -97,12 +101,16 @@ pub fn family(id: &str) -> Family {
 }
 
 /// Whether the faces behind a block of the kind `id` stay visible: behind
-/// water, leaves, plants and glass (`game-mechanics/BLOCKS.md`, Blocks: plants
-/// and properties). Drawing asks this of every block, so it checks the ids
+/// water, leaves, plants, glass and the torch (`game-mechanics/BLOCKS.md`,
+/// Blocks: plants and properties). Drawing asks this of every block, so it checks the ids
 /// directly rather than through [`family`]; a test holds the two to the same
 /// answer.
 pub fn is_see_through(id: &str) -> bool {
-    id == WATER_ID || id == leaves::ID || id == glass::ID || Plant::from_id(id).is_some()
+    id == WATER_ID
+        || id == leaves::ID
+        || id == glass::ID
+        || id == torch::ID
+        || Plant::from_id(id).is_some()
 }
 
 #[cfg(test)]
@@ -132,6 +140,7 @@ mod tests {
             (glass::ID, Family::Glass),
             (leaves::ID, Family::Leaves),
             (SAPLING_ID, Family::Sapling),
+            (torch::ID, Family::Torch),
             (Stairs::WOODEN_ID, Family::WoodenStairs),
             (Stairs::STONE_ID, Family::StoneStairs),
             (BEDROCK.id, Family::Bedrock),
@@ -169,13 +178,13 @@ mod tests {
     }
 
     #[test]
-    fn water_leaves_plants_and_glass_are_the_see_through_families() {
-        // game-mechanics/BLOCKS.md, Blocks: plants; water, leaves and glass
-        // show what is behind them.
+    fn water_leaves_plants_glass_and_the_torch_are_the_see_through_families() {
+        // game-mechanics/BLOCKS.md, Blocks: plants and properties (the torch
+        // is transparent); water, leaves and glass show what is behind them.
         for (id, family) in known() {
             let expected = matches!(
                 family,
-                Family::Water | Family::Leaves | Family::Plant(_) | Family::Glass
+                Family::Water | Family::Leaves | Family::Plant(_) | Family::Glass | Family::Torch
             );
             assert_eq!(is_see_through(id), expected, "{id}");
         }

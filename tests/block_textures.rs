@@ -17,6 +17,7 @@ use wanderlands::blocks::kinds::leaves::Leaves;
 use wanderlands::blocks::kinds::plants::Plant;
 use wanderlands::blocks::kinds::stairs::Stairs;
 use wanderlands::blocks::kinds::stone::STONE_BLOCKS;
+use wanderlands::blocks::kinds::torch;
 use wanderlands::blocks::kinds::wood::{Log, WoodBlock, WoodKind};
 use wanderlands::blocks::times::BREAK_STAGES;
 use wanderlands::blocks::tree_type::TreeType;
@@ -294,6 +295,23 @@ fn every_plant_is_its_own_16_by_16_picture_drawn_cut_out() {
             "{name} is a picture of its own"
         );
     }
+}
+
+#[test]
+fn the_torch_is_a_16_by_16_picture_drawn_cut_out() {
+    // game-mechanics/BLOCKS.md, Blocks: the torch is a small block and
+    // transparent: a picture with clear parts, through which the blocks
+    // behind show.
+    let name = torch::TEXTURE;
+    assert_16_by_16(name);
+    let alpha = alpha_of(name);
+    let clear = alpha.iter().filter(|&&a| a == 0).count();
+    assert!(clear > alpha.len() / 4, "{name} is mostly clear");
+    assert!(clear < alpha.len(), "{name} shows a torch");
+    assert!(
+        alpha.iter().all(|&a| a == 0 || a == 255),
+        "{name}: every pixel is clear or covered, none half clear"
+    );
 }
 
 #[test]

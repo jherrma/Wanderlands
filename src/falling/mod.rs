@@ -24,6 +24,7 @@ use crate::blocks::access::BlockAccess;
 use crate::blocks::breaking::{WATER_ID, drop};
 use crate::blocks::def::falls;
 use crate::blocks::kinds::plants::{is_passable_plant, placing_replaces};
+use crate::blocks::kinds::torch;
 use crate::items::stack::ItemStack;
 
 /// Gravity on a falling block, in blocks per tick squared
@@ -179,7 +180,7 @@ pub enum Ending {
         id: String,
         fallen: u32,
     },
-    /// The first block it could not pass was passable, such as a sapling:
+    /// The first block it could not pass was passable, such as a sapling or a torch:
     /// it did not land but broke at `place`, leaving `drop` as an item
     /// (`specification/FALLING-BLOCKS.md`, How a block lands).
     Broke {
@@ -229,14 +230,14 @@ fn pass(world: &mut (impl FallingWorld + ?Sized), pos: IVec3) {
 
 /// Ends the fall of `block` at `level` of its column, the free place above
 /// the first block it cannot pass. If that block is passable, such as a
-/// sapling, the falling block breaks into its drop and the sapling stays.
-/// Its drop is left lying there as an item.
+/// sapling or a torch, the falling block breaks into its drop and that block
+/// stays. Its drop is left lying there as an item.
 /// Otherwise it is put back in the grid there, removing the water or
 /// replaceable block that was there.
 fn land(world: &mut (impl FallingWorld + ?Sized), block: &FallingBlock, level: i32) -> Ending {
     let place = block.place(level);
     let below = world.block_id(block.place(level - 1));
-    if below.is_some_and(is_passable_plant) {
+    if below.is_some_and(|id| is_passable_plant(id) || id == torch::ID) {
         // As if the player had broken it by hand (`BLOCKS.md`): its drop
         // lies where it broke.
         let drop = drop(&block.id, None);
@@ -799,6 +800,33 @@ pub(super) mod tests {
             "it broke above the sapling into the drop breaking gives"
         );
         assert_eq!(drop(SAND, None), Some((SAND, 1)), "sand drops itself");
+    }
+
+    #[test]
+    fn sand_falling_onto_a_torch_breaks_into_its_drop_and_the_torch_stays() {
+        // specification/FALLING-BLOCKS.md, How a block lands: a torch is
+        // passable (game-mechanics/BLOCKS.md, Blocks: properties), so the
+        // block breaks as if the player had broken it and the torch stays.
+        let mut blocks = ground(3);
+        let torch = IVec3::new(0, 4, 0);
+        blocks.push((torch, torch::ID));
+        let (world, endings) = drop_onto(&blocks, SAND, 20);
+        assert_eq!(world.at(torch), Some(torch::ID), "the torch stays");
+        assert_eq!(world.count(SAND), 0, "no sand block anywhere");
+        assert_eq!(
+            endings,
+            vec![Ending::Broke {
+                place: torch + IVec3::Y,
+                id: SAND.to_owned(),
+                drop: Some((SAND, 1)),
+            }],
+            "it broke above the torch into one sand"
+        );
+        assert_eq!(
+            world.items,
+            vec![(torch + IVec3::Y, SAND.to_owned(), 1)],
+            "the sand lies where it broke"
+        );
     }
 
     #[test]

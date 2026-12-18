@@ -27,6 +27,7 @@ use crate::blocks::kinds::fence::{FENCE_GATE_ID, FENCE_ID};
 use crate::blocks::kinds::furnace::FURNACE_ID;
 use crate::blocks::kinds::glass;
 use crate::blocks::kinds::stone::COBBLESTONE_ID;
+use crate::blocks::kinds::torch;
 use crate::blocks::kinds::wood::WoodKind;
 use crate::blocks::kinds::workbench::WORKBENCH_ID;
 
@@ -56,7 +57,7 @@ pub const COAL_ID: &str = "wanderlands:coal";
 /// The id of charcoal, which a furnace makes from a log.
 pub const CHARCOAL_ID: &str = "wanderlands:charcoal";
 /// The id of the torch item.
-pub const TORCH_ID: &str = "wanderlands:torch";
+pub const TORCH_ID: &str = torch::ID;
 /// The id of the bone, which wolves and hostile creatures drop.
 pub const BONE_ID: &str = "wanderlands:bone";
 /// The id of bonemeal, which a bone is crafted into.
