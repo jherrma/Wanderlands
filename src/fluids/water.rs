@@ -18,8 +18,6 @@
 //! water moves one block per pace, never fills a space at once, and a
 //! freshly made world, where no place changed, stays at rest.
 
-use std::collections::{BTreeMap, BTreeSet};
-
 use bevy::math::IVec3;
 use bevy::prelude::Resource;
 
@@ -29,7 +27,8 @@ use crate::blocks::kinds::sapling::SAPLING_ID;
 use crate::fire::FIRE_ID;
 use crate::items::stack::ItemStack;
 
-use super::{FluidWorld, MOST_ROUNDS, NEIGHBOURS, SIDES};
+use super::schedule::{Schedule, near};
+use super::{FluidWorld, SIDES};
 
 /// The level of still water (`game-mechanics/FLUIDS.md`, Water).
 pub const STILL: u8 = 0;
@@ -49,82 +48,42 @@ pub const TICKS_PER_BLOCK: u32 = 5;
 
 /// The water that waits to update, and the game tick it waits for.
 #[derive(Resource, Debug, Clone, Default, PartialEq, Eq)]
-pub struct Water {
-    /// The ticks counted so far.
-    now: u64,
-    /// Each water place that is due to update, with the tick it is due at.
-    due: BTreeMap<(i32, i32, i32), u64>,
-}
+pub struct Water(Schedule);
 
 impl Water {
     /// Each place whose water is still spreading or drying, with the ticks
     /// left until it updates, for a save (`specification/FLUIDS.md`, Water
     /// and the world: what is still spreading goes on after loading).
     pub fn spreading(&self) -> Vec<(IVec3, u32)> {
-        self.due
-            .iter()
-            .map(|(&pos, &at)| {
-                let left = at.saturating_sub(self.now);
-                (IVec3::from(pos), u32::try_from(left).unwrap_or(u32::MAX))
-            })
-            .collect()
+        self.0.waiting()
     }
 
     /// Water that goes on spreading where a save left it: each place updates
     /// once its ticks left are over.
     pub fn resume(spreading: &[(IVec3, u32)]) -> Self {
-        Self {
-            now: 0,
-            due: spreading
-                .iter()
-                .map(|&(pos, left)| (pos.into(), u64::from(left)))
-                .collect(),
-        }
+        Self(Schedule::resume(spreading))
     }
 
     /// Counts one more game tick.
     pub(super) fn advance(&mut self) {
-        self.now += 1;
+        self.0.advance();
     }
 
-    /// Wakes the water at `pos`: it updates one pace from now, or earlier if
-    /// it already waits for an earlier tick.
-    fn wake(&mut self, pos: IVec3) {
-        let at = self.now + u64::from(TICKS_PER_BLOCK);
-        self.due
-            .entry(pos.into())
-            .and_modify(|due| *due = (*due).min(at))
-            .or_insert(at);
-    }
-
-    /// Reacts to the places in `changes`: water at or next to one is woken.
+    /// Reacts to the places in `changes`: water at or next to one is woken,
+    /// to update one pace from now.
     pub(super) fn react(&mut self, world: &(impl FluidWorld + ?Sized), changes: &[IVec3]) {
-        let mut near = BTreeSet::new();
-        for &pos in changes {
-            near.insert(<(i32, i32, i32)>::from(pos));
-            for offset in NEIGHBOURS {
-                near.insert((pos + offset).into());
-            }
-        }
-        for pos in near.into_iter().map(IVec3::from) {
+        for pos in near(changes) {
             if is_water(world, pos) {
-                self.wake(pos);
+                self.0.wake(pos, TICKS_PER_BLOCK);
             }
         }
     }
 
     /// Updates the water due this tick. Returns whether a block changed.
     pub(super) fn run_due(&mut self, world: &mut (impl FluidWorld + ?Sized)) -> bool {
-        let now = self.now;
-        let due: Vec<IVec3> = self
-            .due
-            .iter()
-            .filter(|&(_, &at)| at <= now)
-            .map(|(&pos, _)| IVec3::from(pos))
-            .collect();
+        let now = self.0.now();
         let mut changed = false;
-        for pos in due {
-            self.due.remove(&pos.into());
+        for pos in self.0.take_due() {
             changed |= update(world, pos, now);
         }
         changed
@@ -316,34 +275,9 @@ fn spread(world: &mut (impl FluidWorld + ?Sized), pos: IVec3, level: u8, now: u6
     changed
 }
 
-/// Wakes the water next to every changed place, until no place is left
-/// unseen.
-fn notice(world: &mut (impl FluidWorld + ?Sized), water: &mut Water) {
-    for _ in 0..MOST_ROUNDS {
-        let changes = world.take_fluid_changes();
-        if changes.is_empty() {
-            break;
-        }
-        water.react(world, &changes);
-    }
-}
-
-/// One game tick of water alone in `world`: water next to changed places
-/// wakes, and the water due this tick updates. Returns whether a block
-/// changed. The game runs water together with lava (`super::tick`).
-pub fn tick(world: &mut (impl FluidWorld + ?Sized), water: &mut Water) -> bool {
-    water.advance();
-    notice(world, water);
-    let changed = water.run_due(world);
-    // What changed this tick wakes its water now, so the next block follows
-    // one pace after this one.
-    notice(world, water);
-    changed
-}
-
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
+    use std::collections::{BTreeSet, HashMap};
 
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     #[cfg(target_arch = "wasm32")]
@@ -352,6 +286,32 @@ mod tests {
     use super::*;
     use crate::blocks::access::BlockAccess;
     use crate::blocks::kinds::leaves;
+    use crate::fluids::MOST_ROUNDS;
+
+    /// Wakes the water next to every changed place, until no place is left
+    /// unseen.
+    fn notice(world: &mut (impl FluidWorld + ?Sized), water: &mut Water) {
+        for _ in 0..MOST_ROUNDS {
+            let changes = world.take_fluid_changes();
+            if changes.is_empty() {
+                break;
+            }
+            water.react(world, &changes);
+        }
+    }
+
+    /// One game tick of water alone in `world`: water next to changed places
+    /// wakes, and the water due this tick updates. Returns whether a block
+    /// changed. The game runs water together with lava (`crate::fluids::tick`).
+    fn tick(world: &mut (impl FluidWorld + ?Sized), water: &mut Water) -> bool {
+        water.advance();
+        notice(world, water);
+        let changed = water.run_due(world);
+        // What changed this tick wakes its water now, so the next block
+        // follows one pace after this one.
+        notice(world, water);
+        changed
+    }
 
     const STONE: &str = "wanderlands:stone";
     const GLASS: &str = "wanderlands:glass";
