@@ -1,6 +1,6 @@
 # Food and hunger
 
-This file states the player's hunger, the food of the MVP, how eating works, and how hunger and health depend on each other. It is part of the MVP (`SPECIFICATION.md`). Numbers, such as how fast hunger falls and how much a food fills, are data in `game-mechanics/FOOD.md`, which the operator writes.
+This file states the player's hunger, the food of the MVP, how eating works, how saturation works, and how hunger and health depend on each other. It is part of the MVP (`SPECIFICATION.md`). Numbers, such as how fast hunger falls and how much a food fills, are data in `game-mechanics/FOOD.md`, which the operator writes.
 
 ## Hunger
 
@@ -10,18 +10,29 @@ This file states the player's hunger, the food of the MVP, how eating works, and
 - Hunger applies in survival mode. In creative mode hunger does not fall and has no effect, and the hunger bar is shown as in survival (`GAME-MODES.md`).
 - On peaceful, hunger does not fall: the hunger bar stays full (`DIFFICULTY.md`).
 
+## Saturation
+
+- Saturation is a store of food on top of the hunger bar. It is used up before the hunger bar falls: while saturation is left, the hunger bar stays where it is.
+- Saturation is at most half the size of the hunger bar. Its size and the numbers below are data in `game-mechanics/FOOD.md`.
+- Saturation empties twice as fast as hunger: work that would cost 1 hunger point costs 2 saturation points.
+- Eating a food adds saturation equal to the food's hunger points, up to the most saturation can hold. Saturation is saved with the world, with the player.
+- A new player in a new world starts with empty saturation. A player who returns after death starts with empty saturation.
+- Saturation is shown on the hunger bar (`PLAYER.md`, Hunger).
+- Saturation does not fall in creative mode or on peaceful, as hunger does not.
+
 ## How hunger falls
 
-- Hunger falls slowly over time while game time passes. It does not fall while the game is paused.
+- Hunger falls slowly over time while game time passes, also while the player stands still. It does not fall while the game is paused.
 - It falls faster while the player works hard: running, jumping, swimming, breaking blocks and hitting creatures (`TOOLS-AND-WEAPONS.md`). Standing still or walking costs the least.
-- Healing uses up hunger: while the player's health comes back, the hunger bar falls by an amount for each step of health regained (see Hunger and health below). How much is data in `game-mechanics/PLAYER.md`.
+- Time and work both add exhaustion. Exhaustion uses up saturation first, and the hunger bar only once saturation is empty (see Saturation above).
+- Healing uses up food: each step of health regained adds exhaustion, which uses up saturation first and then the hunger bar (see Hunger and health below). How much is data in `game-mechanics/PLAYER.md`.
 - Hunger never falls below empty.
-- How fast hunger falls, and how much each activity adds, are data in `game-mechanics/FOOD.md`. A harder difficulty never makes hunger fall more slowly than an easier one (`DIFFICULTY.md`).
+- How fast hunger falls, and how much each activity adds, are data in `game-mechanics/FOOD.md` (Food: exhaustion and falling hunger). A harder difficulty never makes hunger fall more slowly than an easier one (`DIFFICULTY.md`).
 
 ## Food
 
 - Food is an item the player can eat (`ITEMS.md`). Eating it fills the hunger bar.
-- Each kind of food fills the bar by its own amount. The amounts are data in `game-mechanics/FOOD.md`.
+- Each kind of food fills the bar by its own amount, and adds the same amount of saturation. The amounts are data in `game-mechanics/FOOD.md`.
 - The foods of the MVP are raw and cooked beef, raw and cooked pork, raw and cooked chicken, raw and cooked mutton, fish and cooked fish, the boiled egg, potatoes, baked potatoes, carrots and bread.
 - **Meat** comes from four animals, each as a raw and a cooked item.
   - **Raw beef, raw pork, raw chicken and raw mutton** are dropped by the cow, the pig, the chicken and the sheep when they die (`MOBS.md`). Mutton is the sheep's meat. The player can eat them as they are, but each fills the hunger bar far less than its cooked form.
@@ -43,10 +54,10 @@ This file states the player's hunger, the food of the MVP, how eating works, and
 ## Eating
 
 - The player eats by holding food in hand and using it with the right mouse button (`CONTROLS.md`).
-- Eating takes a short moment, which the player can see and hear. When it ends, one food item is used up and the hunger bar fills by that food's amount.
+- Eating takes a short moment, which the player can see and hear. The time is data in `game-mechanics/FOOD.md`. When it ends, one food item is used up and the hunger bar fills by that food's amount, and saturation grows by the same amount.
 - The player can stop eating before it ends, by letting go of the use action or changing the item in hand. Nothing is used up and the bar does not change.
 - A player whose hunger bar is full cannot start eating.
-- Food that would fill the bar beyond full fills it to full; the rest is lost.
+- Food that would fill the bar beyond full fills it to full; the rest of the hunger points is lost. Saturation grows by the food's full amount, up to the most it can hold.
 
 ## When hunger is low or empty
 
@@ -54,17 +65,17 @@ This file states the player's hunger, the food of the MVP, how eating works, and
 - When the hunger bar is low, the player cannot run (`PLAYER.md`). This warns the player before starving. The level is data in `game-mechanics/FOOD.md`.
 - When the hunger bar is empty, the player is starving and is hurt over time, as far as the difficulty allows (`DIFFICULTY.md`). Starving hurts by the damage rule in `TOOLS-AND-WEAPONS.md`:
   - on peaceful, hunger never hurts the player;
-  - on easy and medium, starving hurts the player but never kills them;
-  - on hard, starving can kill the player.
+  - on easy, starving hurts the player but never kills them;
+  - on medium and hard, starving can kill the player.
 - Eating ends starving at once.
 
 ## Hunger and health
 
-- The player's health comes back over time while the player is fed well enough: while the hunger bar is above a level stated in `game-mechanics/PLAYER.md`.
+- The player's health comes back over time while the player is fed well enough: while the hunger bar is above a level stated in `game-mechanics/PLAYER.md`. When the hunger bar is full and saturation is left, it comes back faster.
 - When the hunger bar falls below that level, health stops coming back. It starts again as soon as the player has eaten enough.
-- Health that comes back uses up hunger (see How hunger falls above), so healing costs food.
+- Health that comes back uses up hunger (see How hunger falls above), so healing costs food: it adds exhaustion for each step of health regained, which uses up saturation first.
 - On peaceful, health comes back even when the player has not eaten (`DIFFICULTY.md`). Because hunger does not fall on peaceful, healing there leaves the hunger bar full.
-- How fast health comes back, and how much hunger it uses, are data in `game-mechanics/PLAYER.md`. A harder difficulty never makes it faster than an easier one.
+- How fast health comes back, and how much hunger it uses, are data in `game-mechanics/PLAYER.md`. A harder difficulty never makes it faster than an easier one. Easy, medium and hard heal by the same rules.
 
 ## Not in the MVP
 

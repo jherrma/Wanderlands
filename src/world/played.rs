@@ -9,10 +9,13 @@ use bevy::prelude::*;
 
 use crate::blocks::access::BlockAccess;
 use crate::blocks::breaking::WATER_ID;
+use crate::blocks::crop_growth::CropWorld;
 use crate::blocks::family::is_see_through;
 use crate::blocks::kinds::air::AIR_ID;
+use crate::blocks::kinds::crops::{self, Crop};
 use crate::blocks::kinds::leaves::{self, Leaves};
 use crate::blocks::kinds::plants::{Plant, placing_replaces};
+use crate::blocks::kinds::snow;
 use crate::blocks::kinds::torch::Mount;
 use crate::blocks::kinds::wood::{Log, LogAxis, WoodBlock, WoodKind};
 use crate::blocks::leaf_decay::LeafWorld;
@@ -198,6 +201,22 @@ impl CloudWorld for MadeWorld {
     }
 }
 
+/// Crops grow in the made world.
+impl CropWorld for MadeWorld {
+    fn seed(&self) -> WorldSeed {
+        MadeWorld::seed(self)
+    }
+
+    fn crop_places(&self) -> Vec<IVec3> {
+        MadeWorld::crop_places(self)
+    }
+
+    fn set_stage(&mut self, pos: IVec3, id: &str, stage: u8) -> bool {
+        self.set_block_with_states(pos, id, &crops::stage_states(stage))
+            .is_ok()
+    }
+}
+
 /// Leaves that lost their log decay in the made world.
 impl LeafWorld for MadeWorld {
     fn seed(&self) -> WorldSeed {
@@ -260,6 +279,15 @@ impl DrawnWorld for MadeWorld {
             .map_or(IVec3::ZERO, |mount| -mount.face())
     }
 
+    /// Snow is as high as its layers, a state of the block.
+    fn top_height(&self, pos: IVec3) -> f32 {
+        if self.block_id(pos) == Some(snow::SNOW_ID) {
+            snow::height(snow::layers(self.block_states(pos)))
+        } else {
+            1.0
+        }
+    }
+
     /// Logs, planks and leaves show the texture of their tree type, a state
     /// of the block; a log shows its rings at its ends and its bark along it.
     fn face_look(&self, pos: IVec3, normal: IVec3) -> (Option<String>, Option<IVec3>) {
@@ -283,12 +311,19 @@ impl DrawnWorld for MadeWorld {
                 (Some(planks.texture().to_owned()), None)
             }
             (Some(leaves::ID), Some(tree)) => (Some(Leaves { tree }.texture().to_owned()), None),
+            (Some(id), None) if Crop::from_id(id).is_some() => {
+                let look = Crop::from_id(id).map(|crop| crop.texture(crops::stage(states)));
+                (look.map(str::to_owned), None)
+            }
             _ => (self.texture(pos, face_of(normal)), None),
         }
     }
 
     fn look_follows_states(&self, id: &str) -> bool {
-        id == WoodKind::Log.id() || id == WoodKind::Planks.id() || id == leaves::ID
+        id == WoodKind::Log.id()
+            || id == WoodKind::Planks.id()
+            || id == leaves::ID
+            || Crop::from_id(id).is_some()
     }
 
     /// The tree type and the orientation of the block, the states its look
@@ -309,7 +344,11 @@ impl DrawnWorld for MadeWorld {
                 .and_then(LogAxis::from_state_value)
                 .and_then(|axis| LogAxis::ALL.iter().position(|known| *known == axis)),
         );
-        tree * 4 + axis
+        // A crop's growth stage: its own states, which no tree type or
+        // orientation shares.
+        let stage = Crop::from_id(self.block_id(pos).unwrap_or_default())
+            .map_or(0, |_| u32::from(crops::stage(states)));
+        tree * 4 + axis + stage * 64
     }
 
     /// The chunks whose eight neighbours are made too, nearest to a player
@@ -333,6 +372,24 @@ impl DrawnWorld for MadeWorld {
 
     fn chunk_highest(&self, chunk: IVec2) -> i32 {
         self.chunk_top(chunk)
+    }
+
+    /// The caves under the land are many faces that no eye on the surface
+    /// sees (issue #719).
+    fn hides_caves(&self) -> bool {
+        true
+    }
+
+    fn drawn_layout(&self) -> Option<u64> {
+        Some(self.layout())
+    }
+
+    fn latest_stamp(&self) -> Option<u64> {
+        Some(MadeWorld::latest_stamp(self))
+    }
+
+    fn restamped_since(&self, stamp: u64) -> Option<Vec<IVec2>> {
+        MadeWorld::restamped_since(self, stamp)
     }
 
     /// Only the chunks near a player keep their faces once drawn (issue
