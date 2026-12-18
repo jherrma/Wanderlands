@@ -23,7 +23,9 @@ The items:
   ingots, the raw metals, the diamond, coal, charcoal, the bone, bonemeal,
   the torch, wool, the scissors, the wooden and stone stairs, the fence, the
   fence gate, the bed, and the raw foods: raw beef, raw pork, raw chicken,
-  raw mutton, the fish, the egg, the potato and the carrot.
+  raw mutton, the fish, the egg, the potato and the carrot; the cooked
+  foods, drawn like their raw forms in cooked colours, the boiled egg, bread
+  and dough.
 A pixel map is 16 rows of 16 letters, one letter per pixel; "." is clear
 and every other letter is a colour of the item's palette. The graph paints
 each run of one letter in a row with that letter's colour. Colours were
@@ -547,6 +549,60 @@ ITEM_SHAPES = {
         "..ooo...........",
         "................",
     ],
+    "boiled_egg": [
+        "................",
+        "................",
+        "................",
+        "................",
+        ".....oooooo.....",
+        "...oollllllloo..",
+        "..ollllyyyllllo.",
+        "..olllyYYyyllmo.",
+        "..ollyYyyyyymmo.",
+        "..ollyyyyyyymmo.",
+        "..olllyyyyymmmo.",
+        "...odmmmmmmmdo..",
+        "....oodddddoo...",
+        "......ooooo.....",
+        "................",
+        "................",
+    ],
+    "bread": [
+        "................",
+        "................",
+        "................",
+        "................",
+        "......ooooo.....",
+        "....oollllloo...",
+        "...ollldllldlo..",
+        "..ollmdlmmdlmmo.",
+        "..olmdlmmdlmmdo.",
+        ".olmmmmmmmmmmdo.",
+        ".ommmmmmmmmmddo.",
+        ".odmmmmmmmmdddo.",
+        "..oddddddddddo..",
+        "...oooooooooo...",
+        "................",
+        "................",
+    ],
+    "dough": [
+        "................",
+        "................",
+        "................",
+        "................",
+        "................",
+        "......oooo......",
+        "....oollllooo...",
+        "...ollllmmmllo..",
+        "..ollmmmmmmmmlo.",
+        "..olmmmmmmmmmmo.",
+        ".olmmmmmmmmmmdo.",
+        ".ommmmmmmmmmddo.",
+        ".oddmmmmmmddddo.",
+        "..oddddddddddo..",
+        "...oooooooooo...",
+        "................",
+    ],
 }
 
 HANDLE = {"h": "#b48a55", "H": "#684a2a"}
@@ -573,6 +629,7 @@ WOOL = tones("#a8a8a4", "#d0d0cc", "#e6e6e2", "#f8f8f6")
 FAT = {"f": "#f0e0d0", "F": "#c8b4a0"}
 BONE = {"b": "#f2eee0", "B": "#c4bea8"}
 MEAT_RAW = tones("#4a1416", "#9a2a2c", "#c43c3e", "#e86a68")
+FAT_COOKED = {"f": "#d8b890", "F": "#a88660"}
 
 # Each item: its pixel map and its palette.
 ITEMS = {
@@ -617,6 +674,15 @@ ITEMS = {
     "egg": ("egg", tones("#8a7458", "#d8c4a4", "#f0e2c8", "#fcf6ea")),
     "potato": ("potato", {**tones("#5a3e1e", "#a07a40", "#c8a060", "#e2c486"), "e": "#6a4a24"}),
     "carrot": ("carrot", {**tones("#7a3a0a", "#d06818", "#f08a2a", "#ffb860"), "g": "#5ab03a", "G": "#2e7a22"}),
+    "cooked_beef": ("steak", {**tones("#2e1408", "#5a2c14", "#7a4222", "#a0623a"), **FAT_COOKED}),
+    "cooked_pork": ("chop", {**tones("#3a1e10", "#8a5a3a", "#b07a52", "#d0a074"), **FAT_COOKED, **BONE}),
+    "cooked_chicken": ("drumstick", {**tones("#4a2a10", "#a8642a", "#c88440", "#e8b068"), **BONE}),
+    "cooked_mutton": ("leg", {**tones("#2e1810", "#603620", "#80502e", "#a87048"), **FAT_COOKED, **BONE}),
+    "cooked_fish": ("fish", {**tones("#3a2412", "#9a6a3a", "#c89458", "#e8c080"), "e": "#101014", "t": "#8a5a30"}),
+    "boiled_egg": ("boiled_egg", {**tones("#8a7458", "#d8ccb4", "#eee6d6", "#fcfaf4"), "y": "#f0b828", "Y": "#ffd860"}),
+    "baked_potato": ("potato", {**tones("#4a2a0e", "#9a6020", "#c88a38", "#e8b45a"), "e": "#5a3410"}),
+    "bread": ("bread", tones("#5a3410", "#a86a28", "#d09040", "#ecbc6a")),
+    "dough": ("dough", tones("#9a8a68", "#d8ccb0", "#ece4d0", "#faf6ec")),
 }
 
 

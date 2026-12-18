@@ -3,7 +3,8 @@
 //! `game-mechanics/FOOD.md`).
 //!
 //! So far only the food kinds are here: their ids, how much each fills the
-//! hunger bar and whether it can poison. Eating, the hunger bar falling and
+//! hunger bar and whether it can poison, and which food the furnace cooks
+//! into which. Eating, the hunger bar falling and
 //! poisoning itself are not written yet.
 
 /// What eating a food does to the hunger bar.
@@ -39,23 +40,34 @@ pub const FISH_ID: &str = "wanderlands:fish";
 pub const EGG_ID: &str = "wanderlands:egg";
 pub const POTATO_ID: &str = "wanderlands:potato";
 pub const CARROT_ID: &str = "wanderlands:carrot";
+pub const COOKED_BEEF_ID: &str = "wanderlands:cooked_beef";
+pub const COOKED_PORK_ID: &str = "wanderlands:cooked_pork";
+pub const COOKED_CHICKEN_ID: &str = "wanderlands:cooked_chicken";
+pub const COOKED_MUTTON_ID: &str = "wanderlands:cooked_mutton";
+pub const COOKED_FISH_ID: &str = "wanderlands:cooked_fish";
+pub const BOILED_EGG_ID: &str = "wanderlands:boiled_egg";
+pub const BAKED_POTATO_ID: &str = "wanderlands:baked_potato";
+pub const BREAD_ID: &str = "wanderlands:bread";
+/// Dough: not a food, but the material the furnace bakes into bread
+/// (`specification/ITEMS.md`, Materials).
+pub const DOUGH_ID: &str = "wanderlands:dough";
 
 /// The raw foods: the meats the farm animals drop, the fish, the egg a
 /// chicken lays, and the potato and the carrot harvested from their crops
 /// (`specification/ITEMS.md`, Food). None of them is crafted.
 pub const RAW_FOODS: &[FoodKind] = &[
-    raw(RAW_BEEF_ID, Hunger::Fills(3), false),
-    raw(RAW_PORK_ID, Hunger::Fills(3), true),
-    raw(RAW_CHICKEN_ID, Hunger::Fills(2), true),
-    raw(RAW_MUTTON_ID, Hunger::Fills(2), true),
-    raw(FISH_ID, Hunger::Open, true),
-    raw(EGG_ID, Hunger::NotEdible, false),
-    raw(POTATO_ID, Hunger::Fills(1), false),
-    raw(CARROT_ID, Hunger::Fills(3), false),
+    food(RAW_BEEF_ID, Hunger::Fills(3), false),
+    food(RAW_PORK_ID, Hunger::Fills(3), true),
+    food(RAW_CHICKEN_ID, Hunger::Fills(2), true),
+    food(RAW_MUTTON_ID, Hunger::Fills(2), true),
+    food(FISH_ID, Hunger::Open, true),
+    food(EGG_ID, Hunger::NotEdible, false),
+    food(POTATO_ID, Hunger::Fills(1), false),
+    food(CARROT_ID, Hunger::Fills(3), false),
 ];
 
 /// A food kind; the hunger points are from `game-mechanics/FOOD.md`.
-const fn raw(id: &'static str, hunger: Hunger, can_poison: bool) -> FoodKind {
+const fn food(id: &'static str, hunger: Hunger, can_poison: bool) -> FoodKind {
     FoodKind {
         id,
         hunger,
@@ -63,9 +75,44 @@ const fn raw(id: &'static str, hunger: Hunger, can_poison: bool) -> FoodKind {
     }
 }
 
+/// The cooked foods: what the furnace makes of the raw meats, the fish, the
+/// egg, the potato and the dough (`specification/ITEMS.md`, Food). Cooked
+/// food never poisons (`specification/FOOD-AND-HUNGER.md`, Poisoning).
+pub const COOKED_FOODS: &[FoodKind] = &[
+    food(COOKED_BEEF_ID, Hunger::Fills(8), false),
+    food(COOKED_PORK_ID, Hunger::Fills(8), false),
+    food(COOKED_CHICKEN_ID, Hunger::Fills(6), false),
+    food(COOKED_MUTTON_ID, Hunger::Fills(6), false),
+    food(COOKED_FISH_ID, Hunger::Fills(5), false),
+    food(BOILED_EGG_ID, Hunger::Open, false),
+    food(BAKED_POTATO_ID, Hunger::Fills(5), false),
+    food(BREAD_ID, Hunger::Fills(5), false),
+];
+
+/// What the furnace cooks each input into (`game-mechanics/RECIPES.md`,
+/// furnace rows; `specification/RECIPES.md`): the input id and the output id.
+pub const COOKING: &[(&str, &str)] = &[
+    (RAW_BEEF_ID, COOKED_BEEF_ID),
+    (RAW_PORK_ID, COOKED_PORK_ID),
+    (RAW_CHICKEN_ID, COOKED_CHICKEN_ID),
+    (RAW_MUTTON_ID, COOKED_MUTTON_ID),
+    (FISH_ID, COOKED_FISH_ID),
+    (EGG_ID, BOILED_EGG_ID),
+    (POTATO_ID, BAKED_POTATO_ID),
+    (DOUGH_ID, BREAD_ID),
+];
+
 /// Every food kind of the base game.
 pub fn kinds() -> impl Iterator<Item = &'static FoodKind> {
-    RAW_FOODS.iter()
+    RAW_FOODS.iter().chain(COOKED_FOODS)
+}
+
+/// What the furnace cooks one `input` into, if it is a cooking input.
+pub fn cooked(input: &str) -> Option<&'static str> {
+    COOKING
+        .iter()
+        .find(|(from, _)| *from == input)
+        .map(|(_, to)| *to)
 }
 
 /// The food kind with this full id, if it is a food.
@@ -97,6 +144,69 @@ mod tests {
     fn every_raw_food_of_the_spec_is_a_food_kind() {
         for id in SPEC_RAW_FOODS {
             assert!(kind(id).is_some(), "{id} is not a food kind");
+        }
+    }
+
+    /// The cooked foods the spec names, each beside the input it is cooked
+    /// from (`specification/ITEMS.md`, Food; `game-mechanics/RECIPES.md`).
+    const SPEC_COOKING: [(&str, &str); 8] = [
+        (RAW_BEEF_ID, COOKED_BEEF_ID),
+        (RAW_PORK_ID, COOKED_PORK_ID),
+        (RAW_CHICKEN_ID, COOKED_CHICKEN_ID),
+        (RAW_MUTTON_ID, COOKED_MUTTON_ID),
+        (FISH_ID, COOKED_FISH_ID),
+        (EGG_ID, BOILED_EGG_ID),
+        (POTATO_ID, BAKED_POTATO_ID),
+        (DOUGH_ID, BREAD_ID),
+    ];
+
+    #[test]
+    fn every_cooked_food_of_the_spec_is_a_food_kind() {
+        for (_, id) in SPEC_COOKING {
+            assert!(kind(id).is_some(), "{id} is not a food kind");
+        }
+    }
+
+    #[test]
+    fn the_furnace_cooks_each_input_into_its_cooked_food() {
+        for (input, output) in SPEC_COOKING {
+            assert_eq!(cooked(input), Some(output), "{input}");
+        }
+    }
+
+    #[test]
+    fn dough_is_not_a_food_and_cooked_food_does_not_cook_again() {
+        // specification/ITEMS.md: dough is a material, baked into bread.
+        assert_eq!(kind(DOUGH_ID), None);
+        for (_, output) in SPEC_COOKING {
+            assert_eq!(cooked(output), None, "{output}");
+        }
+    }
+
+    #[test]
+    fn cooked_food_never_poisons_and_can_be_eaten() {
+        // specification/FOOD-AND-HUNGER.md, Poisoning and Boiled egg.
+        for (_, id) in SPEC_COOKING {
+            let food = kind(id);
+            assert!(food.is_some_and(|food| !food.can_poison), "{id}");
+            assert!(
+                food.is_some_and(|food| food.hunger != Hunger::NotEdible),
+                "{id}"
+            );
+        }
+    }
+
+    #[test]
+    fn each_cooked_meat_fills_more_than_its_raw_form() {
+        // specification/FOOD-AND-HUNGER.md, Meat: each cooked meat fills the
+        // bar far more than its raw form.
+        for (raw, cooked) in &SPEC_COOKING[..4] {
+            let points = |id| match kind(id).map(|food| food.hunger) {
+                Some(Hunger::Fills(points)) => Some(points),
+                _ => None,
+            };
+            assert!(points(raw).is_some(), "{raw} has hunger points");
+            assert!(points(cooked) > points(raw), "{cooked} against {raw}");
         }
     }
 
