@@ -320,6 +320,30 @@ pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/textures/items/arrow.png"),
     ),
     (
+        "wanderlands:item/wood_bucket",
+        include_bytes!("../../assets/textures/items/wood_bucket.png"),
+    ),
+    (
+        "wanderlands:item/wood_water_bucket",
+        include_bytes!("../../assets/textures/items/wood_water_bucket.png"),
+    ),
+    (
+        "wanderlands:item/iron_bucket",
+        include_bytes!("../../assets/textures/items/iron_bucket.png"),
+    ),
+    (
+        "wanderlands:item/iron_water_bucket",
+        include_bytes!("../../assets/textures/items/iron_water_bucket.png"),
+    ),
+    (
+        "wanderlands:item/iron_lava_bucket",
+        include_bytes!("../../assets/textures/items/iron_lava_bucket.png"),
+    ),
+    (
+        "wanderlands:item/fishing_rod",
+        include_bytes!("../../assets/textures/items/fishing_rod.png"),
+    ),
+    (
         "wanderlands:block/sand",
         include_bytes!("../../assets/textures/blocks/sand.png"),
     ),

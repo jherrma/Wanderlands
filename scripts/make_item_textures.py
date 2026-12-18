@@ -25,7 +25,8 @@ The items:
   fence gate, the bed, and the raw foods: raw beef, raw pork, raw chicken,
   raw mutton, the fish, the egg, the potato and the carrot; the cooked
   foods, drawn like their raw forms in cooked colours, the boiled egg, bread
-  and dough; string, the snowball and the arrow.
+  and dough; string, the snowball and the arrow; the wood and iron
+  buckets, empty, with water and (iron only) with lava; the fishing rod.
 A pixel map is 16 rows of 16 letters, one letter per pixel; "." is clear
 and every other letter is a colour of the item's palette. The graph paints
 each run of one letter in a row with that letter's colour. Colours were
@@ -657,6 +658,42 @@ ITEM_SHAPES = {
         "..F.............",
         "................",
     ],
+    "bucket": [
+        "................",
+        "................",
+        "................",
+        "...oooooooooo...",
+        "..oHhhhhhhhhHo..",
+        "..ooFFFFFFFFoo..",
+        "..olmmmmmmmmdo..",
+        "...olmmmmmmdo...",
+        "...oBBBBBBBBo...",
+        "...olmmmmmmdo...",
+        "...olmmmmmmdo...",
+        "....olmmmmdo....",
+        "....oBBBBBBo....",
+        "....oooooooo....",
+        "................",
+        "................",
+    ],
+    "fishing_rod": [
+        "................",
+        "............hH..",
+        "...........hHt..",
+        "..........hH.t..",
+        ".........hH..t..",
+        "........hH...t..",
+        ".......hH....t..",
+        "......hH.....t..",
+        ".....hH......t..",
+        "....hH.......t..",
+        "...hH........t..",
+        "..hH........kt..",
+        "..H.........kk..",
+        "................",
+        "................",
+        "................",
+    ],
 }
 
 HANDLE = {"h": "#b48a55", "H": "#684a2a"}
@@ -684,6 +721,12 @@ FAT = {"f": "#f0e0d0", "F": "#c8b4a0"}
 BONE = {"b": "#f2eee0", "B": "#c4bea8"}
 MEAT_RAW = tones("#4a1416", "#9a2a2c", "#c43c3e", "#e86a68")
 FAT_COOKED = {"f": "#d8b890", "F": "#a88660"}
+
+# The buckets: the wood one with iron bands, the iron one plain; the
+# letter F is what shows inside: dark when empty, water or lava.
+WOOD_BUCKET = {**tones("#4e3620", "#8a6438", "#b08250", "#c9a46a"), "h": "#c9a46a", "H": "#5a3e22", "B": "#6a6a72"}
+IRON_BUCKET = {**tones("#4a4a50", "#8c8c94", "#c4c4cc", "#ececf2"), "h": "#ececf2", "H": "#6a6a72", "B": "#8c8c94"}
+WATER = "#3a6ad0"
 
 # Each item: its pixel map and its palette.
 ITEMS = {
@@ -740,6 +783,12 @@ ITEMS = {
     "string": ("string", {"l": "#f4f2ec", "m": "#cfcbc0"}),
     "snowball": ("snowball", tones("#8a98a8", "#c8d4e0", "#e8eef4", "#fbfdff")),
     "arrow": ("arrow", {**tones("#3a3a40", "#6a6a72", "#a4a4ac", "#d8d8e0"), **HANDLE, "f": "#f4f2ec", "F": "#b8b4a8"}),
+    "wood_bucket": ("bucket", {**WOOD_BUCKET, "F": "#3a2816"}),
+    "wood_water_bucket": ("bucket", {**WOOD_BUCKET, "F": WATER}),
+    "iron_bucket": ("bucket", {**IRON_BUCKET, "F": "#2a2a2e"}),
+    "iron_water_bucket": ("bucket", {**IRON_BUCKET, "F": WATER}),
+    "iron_lava_bucket": ("bucket", {**IRON_BUCKET, "F": "#f07a1a"}),
+    "fishing_rod": ("fishing_rod", {**HANDLE, "t": "#e8e8e8", "k": "#6a6a72"}),
 }
 
 
