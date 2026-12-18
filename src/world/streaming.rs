@@ -1344,6 +1344,25 @@ mod tests {
         assert_eq!(world.made_chunks().len(), (view.side() as usize + 2).pow(2));
     }
 
+    // Issue #676: the chunks near a player keep their faces once drawn,
+    // where blocks change most; the chunks farther out do not.
+    #[test]
+    fn only_the_chunks_near_a_player_keep_their_faces() {
+        use crate::render::flat_world::DrawnWorld;
+        let mut world = MadeWorld::new(seed());
+        world.focus = vec![IVec2::new(4, -1)];
+        for (chunk, kept) in [
+            (IVec2::new(4, -1), true),
+            (IVec2::new(6, -3), true),
+            (IVec2::new(2, 1), true),
+            (IVec2::new(7, -1), false),
+            (IVec2::new(4, 2), false),
+            (IVec2::new(-10, 9), false),
+        ] {
+            assert_eq!(DrawnWorld::keeps_faces(&world, chunk), kept, "{chunk}");
+        }
+    }
+
     // Acceptance: chunks are made around the player, and each made chunk is
     // whole: every one of its 16 by 16 columns has the bedrock floor. The
     // 25 chunks of the view and the ring around them are made (issue #675).

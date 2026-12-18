@@ -218,6 +218,11 @@ impl LeafWorld for MadeWorld {
 
 /// The made world is drawn chunk by chunk: every made chunk, each drawn
 /// again when its stamp changes.
+/// How many rings of chunks around the chunk a player stands in keep their
+/// faces once drawn (issue #676): five by five chunks, the reach of a
+/// player's hands and more.
+const KEPT_FACES_RING: i64 = 2;
+
 impl DrawnWorld for MadeWorld {
     fn is_solid(&self, pos: IVec3) -> bool {
         self.block_id(pos).is_some()
@@ -296,6 +301,14 @@ impl DrawnWorld for MadeWorld {
 
     fn chunk_highest(&self, chunk: IVec2) -> i32 {
         self.chunk_top(chunk)
+    }
+
+    /// Only the chunks near a player keep their faces once drawn (issue
+    /// #676): there the player breaks and places blocks and water flows,
+    /// and a change draws again only the faces around it. A change farther
+    /// out draws its chunk whole.
+    fn keeps_faces(&self, chunk: IVec2) -> bool {
+        super::streaming::nearness(chunk, self.focus()).0 <= KEPT_FACES_RING
     }
 
     /// Nothing lies below the lowest level of the world, and no player gets
