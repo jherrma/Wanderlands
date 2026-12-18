@@ -1349,11 +1349,13 @@ fn follow_settings(settings: Res<Settings>, mut distances: ResMut<DistanceSettin
 /// stands in and the eight around it are made at once; the other chunks are
 /// made nearest first on other cores, across frames, within the
 /// [`MakeBudget`], and put in as they are done (issues #498 and #702), so
-/// neither the frames nor the frame rate hold them up. While they wait, the land that is made is shown and
-/// the player walks on it; a player cannot reach a chunk that is not made,
-/// since walking leaves a chunk only into one of the eight around it, and the
-/// one move that jumps, the return to the spawn point after death, runs
-/// before this system (`ReturnsToWorld`).
+/// neither the frames nor the frame rate hold them up. The web version has no
+/// other cores: there each frame makes up to the budget of them itself. While
+/// they wait, the land that is made is shown and the player walks on it; a
+/// player cannot reach a chunk that is not made, since walking leaves a chunk
+/// only into one of the eight around it, and the one move that jumps, the
+/// return to the spawn point after death, runs before this system
+/// (`ReturnsToWorld`).
 fn follow_players(
     players: Query<&Body>,
     settings: Res<DistanceSettings>,
