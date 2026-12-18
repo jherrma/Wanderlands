@@ -34,6 +34,7 @@ use crate::fire::FIRE_ID;
 use crate::settings::Settings;
 
 use super::block_light::{BlockLight, BlockMaterial};
+use super::caves::{CaveLayer, CavesShown, SkyReach};
 use super::shading::{
     OPEN_CORNER, Shading, corner_brightness, corner_level, face_brightness, grass_tint, grass_turn,
     place_hash, quad_order, turned_uvs,
@@ -149,6 +150,12 @@ pub trait DrawnWorld: Resource {
     /// default.
     fn restamped_since(&self, _stamp: u64) -> Option<Vec<IVec2>> {
         None
+    }
+    /// Whether the faces of caves closed to the sky are drawn as pieces of
+    /// their own, hidden while the eye of the camera of play stands in the
+    /// open (issue #719). By default they are not.
+    fn hides_caves(&self) -> bool {
+        false
     }
     /// A level at or above the highest block of `chunk`. By default the
     /// highest level of the whole world.
@@ -296,6 +303,7 @@ impl<W: DrawnWorld> Plugin for FlatWorldPlugin<W> {
             .init_resource::<ChunkDrawBudget>()
             .init_resource::<DepthPassReach>()
             .init_resource::<LeafGapReach>()
+            .init_resource::<CavesShown>()
             .insert_resource(DrawnIn::<W> {
                 state: self.state,
                 shaded: self.shaded,
@@ -337,6 +345,7 @@ impl<W: DrawnWorld> Plugin for FlatWorldPlugin<W> {
                     (
                         super::underwater::follow_the_eye::<W>,
                         super::underwater::hide_layers_under_water,
+                        super::caves::hide_caves_in_the_open::<W>,
                         super::view_fog::follow_the_edge::<W>,
                     )
                         .chain()
@@ -424,6 +433,9 @@ struct Drawn {
     meshes: BTreeMap<Look, (Entity, LookMaterial)>,
     /// Whether its solid blocks are in the depth pass (issue #720).
     near: bool,
+    /// Which of its places sight from the sky reaches, as
+    /// [`SkyReach::mark`] tells, where the world hides closed caves.
+    caves: Option<u64>,
     faces: Option<BTreeMap<Look, Faces>>,
     shading: Shading,
 }
@@ -872,6 +884,18 @@ impl BlockLooks {
         stores: &mut DrawStores,
         lookup: &AssetLookup,
     ) -> LookMaterial {
+        // The faces of a cave closed to the sky look as any other (issue
+        // #719): they share the material.
+        let shared;
+        let look = if look.deep {
+            shared = Look {
+                deep: false,
+                ..look.clone()
+            };
+            &shared
+        } else {
+            look
+        };
         if let Some(material) = self.materials.get(look) {
             return material.clone();
         }
@@ -918,6 +942,7 @@ struct Drawer<'w, 's, W: DrawnWorld> {
     lookup: Res<'w, AssetLookup>,
     depth_reach: Res<'w, DepthPassReach>,
     gap_reach: Res<'w, LeafGapReach>,
+    caves_shown: Res<'w, CavesShown>,
 }
 
 /// Draws every chunk of the world `W` anew, as the state it is drawn in is
@@ -1124,16 +1149,26 @@ fn draw_chunk<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, chunk: IVec2) {
         drawer.drawn.depth_centre,
         *drawer.gap_reach,
     );
+    // Which places sight from the sky reaches (issue #719). Where that
+    // changed since the chunk was drawn, a change opened or closed a cave:
+    // the chunk is drawn whole, and so are the chunks around it, whose
+    // caves it may reach.
+    let sky = closed_caves(shown, chunk);
+    let caves = sky.as_ref().map(|sky| sky.mark(chunk));
     let (mut old_meshes, old) = match drawer.drawn.chunks.remove(&chunk) {
         // Faces of another shading are of no use, and a chunk whose faces
         // were not kept is drawn anew too.
         Some(old) => {
-            let faces = old.faces.filter(|_| old.shading == shading);
+            let same_caves = old.caves == caves;
+            if !same_caves {
+                draw_whole_again(&mut drawer.drawn, chunk);
+            }
+            let faces = old.faces.filter(|_| old.shading == shading && same_caves);
             (old.meshes, faces.map(|faces| (old.stamp, faces)))
         }
         None => (BTreeMap::new(), None),
     };
-    let (faces, changed) = redrawn_faces(shown, chunk, old, shading);
+    let (faces, changed) = redrawn_faces(shown, chunk, old, shading, sky);
     let near = in_depth_reach(chunk, drawer.drawn.depth_centre, *drawer.depth_reach);
     let mut meshes = BTreeMap::new();
     for (look, kind) in &faces {
@@ -1162,6 +1197,14 @@ fn draw_chunk<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, chunk: IVec2) {
                 if look.seen == Seen::Above {
                     entity.insert((WaterLayer, Visibility::Inherited));
                 }
+                if look.deep {
+                    let visibility = if drawer.caves_shown.0 {
+                        Visibility::Inherited
+                    } else {
+                        Visibility::Hidden
+                    };
+                    entity.insert((CaveLayer, visibility));
+                }
                 meshes.insert(look.clone(), (entity.id(), material));
             }
             Err(error) => error!(
@@ -1180,10 +1223,36 @@ fn draw_chunk<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, chunk: IVec2) {
             block_stamp: shown.chunk_block_stamp(chunk),
             meshes,
             near,
+            caves,
             faces: shown.keeps_faces(chunk).then_some(faces),
             shading,
         },
     );
+}
+
+/// Has the drawn chunks around `chunk` drawn whole again in the next frame:
+/// a change in `chunk` opened or closed a cave they may reach (issue #719).
+fn draw_whole_again<W: Resource>(drawn: &mut DrawnChunks<W>, chunk: IVec2) {
+    for dz in -1..=1 {
+        for dx in -1..=1 {
+            let Some(beside) = chunk.checked_add(IVec2::new(dx, dz)) else {
+                continue;
+            };
+            if beside == chunk {
+                continue;
+            }
+            if let Some(other) = drawn.chunks.get_mut(&beside) {
+                // No world gives this stamp, so the chunk counts as changed,
+                // and without its faces it is drawn whole.
+                other.block_stamp = u64::MAX;
+                other.faces = None;
+                drawn.waiting = true;
+                if let Some(known) = &mut drawn.shown {
+                    known.waiting.push(beside);
+                }
+            }
+        }
+    }
 }
 
 /// The faces of `chunk` now, given the stamp it was last drawn at and the
@@ -1198,8 +1267,9 @@ fn redrawn_faces<W: DrawnWorld>(
     chunk: IVec2,
     old: Option<(u64, BTreeMap<Look, Faces>)>,
     shading: Shading,
+    sky: Option<Rc<SkyReach>>,
 ) -> (BTreeMap<Look, Faces>, Option<BTreeSet<Look>>) {
-    let whole = || (shaded_chunk_faces(shown, chunk, shading), None);
+    let whole = || (chunk_faces_with(shown, chunk, shading, sky.clone()), None);
     let Some((stamp, mut faces)) = old else {
         return whole();
     };
@@ -1235,6 +1305,7 @@ fn redrawn_faces<W: DrawnWorld>(
                 Rc::clone(&palette),
             );
             snapshot.solid_leaves = shading.solid_leaves;
+            snapshot.sky = sky.clone();
             (place, snapshot)
         })
         .collect();
@@ -1485,6 +1556,8 @@ pub(super) struct Look {
     /// Whether a cut-out look is drawn whole, without the gaps of its
     /// texture: leaves of a crown drawn solid (issue #721).
     pub(super) whole: bool,
+    /// Whether the faces look into a cave closed to the sky (issue #719).
+    pub(super) deep: bool,
 }
 
 /// From which side a face is seen. Every face but the surface of water is
@@ -1653,6 +1726,7 @@ pub(super) fn block_faces(shown: &impl DrawnWorld) -> BTreeMap<Look, Faces> {
         0..width,
         shown.highest_level(),
         Shading::NONE,
+        None,
     )
 }
 
@@ -1664,10 +1738,32 @@ pub(super) fn chunk_faces(shown: &impl DrawnWorld, chunk: IVec2) -> BTreeMap<Loo
 }
 
 /// The faces of the blocks of one chunk, by look, shaded as `shading` says.
+#[cfg(test)]
 fn shaded_chunk_faces(
     shown: &impl DrawnWorld,
     chunk: IVec2,
     shading: Shading,
+) -> BTreeMap<Look, Faces> {
+    let sky = closed_caves(shown, chunk);
+    chunk_faces_with(shown, chunk, shading, sky)
+}
+
+/// Where `shown` hides caves closed to the sky (issue #719), which places
+/// of `chunk` and around it sight from the sky reaches.
+fn closed_caves(shown: &impl DrawnWorld, chunk: IVec2) -> Option<Rc<SkyReach>> {
+    if !shown.hides_caves() {
+        return None;
+    }
+    SkyReach::of(shown, chunk).map(Rc::new)
+}
+
+/// [`shaded_chunk_faces`], with the faces that look into a place `sky`
+/// does not reach in looks of their own.
+fn chunk_faces_with(
+    shown: &impl DrawnWorld,
+    chunk: IVec2,
+    shading: Shading,
+    sky: Option<Rc<SkyReach>>,
 ) -> BTreeMap<Look, Faces> {
     let Some(corner) = chunk
         .x
@@ -1678,7 +1774,7 @@ fn shaded_chunk_faces(
     };
     let xs = corner.0..corner.0.saturating_add(CHUNK_SIDE);
     let zs = corner.1..corner.1.saturating_add(CHUNK_SIDE);
-    faces_in(shown, xs, zs, shown.chunk_highest(chunk), shading)
+    faces_in(shown, xs, zs, shown.chunk_highest(chunk), shading, sky)
 }
 
 /// What drawing needs of one block: whether it is drawn, its id, whether it
@@ -1914,6 +2010,9 @@ struct Snapshot<'a, W> {
     /// ([`DrawnWorld::looks_follow_ids`]), so that the looks of faces are
     /// asked of it once for each kind, states and direction.
     looks_follow_ids: bool,
+    /// Which places sight from the open sky reaches, where the world hides
+    /// caves closed to the sky (issue #719).
+    sky: Option<Rc<SkyReach>>,
     /// Where nothing lies below the world's lowest level and no eye looks
     /// up from there, that level: the space below it hides the faces that
     /// point down into it, as a block would (issue #678).
@@ -1956,10 +2055,17 @@ impl<'a, W: DrawnWorld> Snapshot<'a, W> {
             size,
             blocks,
             palette,
+            sky: None,
             looks_follow_ids: world.looks_follow_ids(),
             floor: world.closed_below().then(|| world.lowest_level()),
             solid_leaves: false,
         }
+    }
+
+    /// Whether `pos` lies in a cave closed to the sky, where the world hides
+    /// such caves (issue #719).
+    fn in_closed_cave(&self, pos: IVec3) -> bool {
+        self.sky.as_ref().is_some_and(|sky| !sky.reaches(pos))
     }
 
     /// What drawing asks of the kind numbered `kind`.
@@ -2099,6 +2205,7 @@ struct GroupKey {
     flowing: bool,
     falling: bool,
     seen: Seen,
+    deep: bool,
 }
 
 impl Groups {
@@ -2119,6 +2226,7 @@ impl Groups {
                 flowing: look.flowing,
                 falling: look.falling,
                 seen: look.seen,
+                deep: look.deep,
             });
             groups.faces.push(faces);
             groups.gained.push(false);
@@ -2165,6 +2273,7 @@ impl Groups {
                 falling: key.falling,
                 seen: key.seen,
                 whole: false,
+                deep: key.deep,
             };
             if grew {
                 gained.push(look.clone());
@@ -2181,8 +2290,12 @@ fn faces_in(
     zs: std::ops::Range<i32>,
     highest: i32,
     shading: Shading,
+    sky: Option<Rc<SkyReach>>,
 ) -> BTreeMap<Look, Faces> {
-    with_whole_leaves(faces_of_blocks_in(world, xs, zs, highest, shading), shading)
+    with_whole_leaves(
+        faces_of_blocks_in(world, xs, zs, highest, shading, sky),
+        shading,
+    )
 }
 
 /// `look` as `shading` draws it: the leaves of a crown drawn solid show
@@ -2212,6 +2325,7 @@ fn faces_of_blocks_in(
     zs: std::ops::Range<i32>,
     highest: i32,
     shading: Shading,
+    sky: Option<Rc<SkyReach>>,
 ) -> BTreeMap<Look, Faces> {
     if xs.is_empty() || zs.is_empty() || highest < 0 {
         return BTreeMap::new();
@@ -2227,6 +2341,7 @@ fn faces_of_blocks_in(
         IVec3::new(xs.end, highest.saturating_add(2), zs.end),
     );
     snapshot.solid_leaves = shading.solid_leaves;
+    snapshot.sky = sky;
     let shown = &snapshot;
     let mut groups = Groups::default();
     // Most blocks of a chunk are air or lie deep in the ground, where every
@@ -2358,6 +2473,8 @@ fn add_crossed_faces<W: DrawnWorld>(
         flowing: false,
         falling: false,
         seen: Seen::Both,
+        // Seen from the place the plant stands in.
+        deep: shown.in_closed_cave(pos),
     });
     let (low, high) = (PLANT_INSET, 1.0 - PLANT_INSET);
     let base = pos.as_vec3() + offset;
@@ -2498,12 +2615,17 @@ fn add_block_faces<W: DrawnWorld>(
                 corner[2] + pos.z as f32,
             ]
         });
+        // A face is seen from the place in front of it. The surface of
+        // water seen from above is hidden under water already
+        // (`super::underwater`), so it is never a cave's.
+        let deep = shown.in_closed_cave(pos + normal);
         let look = |seen| GroupKey {
             kind,
             texture,
             flowing,
             falling,
             seen,
+            deep: deep && seen != Seen::Above,
         };
         let uvs = face_uvs(corners, along);
         let order = quad_order(levels);
@@ -2710,11 +2832,18 @@ mod tests {
     /// `shading`.
     fn faces_of_shaded(world: &impl DrawnWorld, shading: Shading) -> Vec<IVec3> {
         let width = world.width();
-        faces_in(world, 0..width, 0..width, world.highest_level(), shading)
-            .into_iter()
-            .filter(|(look, _)| look.id == leaves::ID)
-            .flat_map(|(_, faces)| faces.blocks.clone())
-            .collect()
+        faces_in(
+            world,
+            0..width,
+            0..width,
+            world.highest_level(),
+            shading,
+            None,
+        )
+        .into_iter()
+        .filter(|(look, _)| look.id == leaves::ID)
+        .flat_map(|(_, faces)| faces.blocks.clone())
+        .collect()
     }
 
     /// Whether the material of `look` is cut out, and whether its texture
@@ -2929,7 +3058,7 @@ mod tests {
         let crown = Crown::default();
         let side = (Crown::HIGH - Crown::LOW + 1) as usize;
         let solid = Shading::NONE.with_solid_leaves(true);
-        let faces = faces_in(&crown, 0..crown.width(), 0..crown.width(), 7, solid);
+        let faces = faces_in(&crown, 0..crown.width(), 0..crown.width(), 7, solid, None);
         let count: usize = faces
             .iter()
             .filter(|(look, _)| look.id == leaves::ID)
@@ -2960,6 +3089,7 @@ mod tests {
                 0..crown.width(),
                 7,
                 Shading::NONE.with_solid_leaves(solid),
+                None,
             )
             .into_keys()
             .filter(|look| look.id == leaves::ID)
@@ -3065,7 +3195,7 @@ mod tests {
         ];
         for (at, block) in steps {
             assert!(FluidWorld::replace(&mut world, base + at, block, None));
-            faces = redrawn_faces(&world, chunk, Some((stamp, faces)), Shading::NONE).0;
+            faces = redrawn_faces(&world, chunk, Some((stamp, faces)), Shading::NONE, None).0;
             stamp = world.chunk_stamp(chunk);
             assert_eq!(
                 face_set(&faces),
@@ -3250,6 +3380,7 @@ mod tests {
             falling: false,
             seen: Seen::Both,
             whole: false,
+            deep: false,
         };
         let water = colour(&water);
         assert_ne!(still[0], flowing[0], "still and flowing lava");
@@ -3269,6 +3400,7 @@ mod tests {
             falling: false,
             seen: Seen::Both,
             whole: false,
+            deep: false,
         };
         let material = block_material(&look, |_| Handle::default());
         assert!(
@@ -3291,6 +3423,7 @@ mod tests {
             falling: false,
             seen: Seen::Both,
             whole: false,
+            deep: false,
         };
         let material = block_material(&look, |_| Handle::default());
         assert!(
@@ -3310,6 +3443,7 @@ mod tests {
             falling: false,
             seen: Seen::Both,
             whole: false,
+            deep: false,
         }
     }
 
@@ -3598,6 +3732,7 @@ mod tests {
                     falling: false,
                     seen,
                     whole: false,
+                    deep: false,
                 };
                 block_material(&look, |_| Handle::default())
             };
@@ -3699,7 +3834,7 @@ mod tests {
         ];
         for (y, block) in steps {
             assert!(FluidWorld::replace(&mut world, column(y), block, None));
-            faces = redrawn_faces(&world, chunk, Some((stamp, faces)), Shading::NONE).0;
+            faces = redrawn_faces(&world, chunk, Some((stamp, faces)), Shading::NONE, None).0;
             stamp = world.chunk_stamp(chunk);
             assert_eq!(
                 face_set(&faces),
@@ -3805,6 +3940,8 @@ mod tests {
     #[derive(Resource, Default)]
     struct Floor {
         dirt: bool,
+        /// Whether it hides caves closed to the sky.
+        caves: bool,
         /// How many times drawing asked a chunk's block stamp.
         stamps_asked: std::sync::atomic::AtomicUsize,
         /// How many times drawing asked for the drawn chunks.
@@ -3907,6 +4044,10 @@ mod tests {
 
         fn latest_stamp(&self) -> Option<u64> {
             Some(self.changes)
+        }
+
+        fn hides_caves(&self) -> bool {
+            self.caves
         }
 
         fn restamped_since(&self, stamp: u64) -> Option<Vec<IVec2>> {
@@ -4422,6 +4563,42 @@ mod tests {
     }
 
     #[test]
+    fn a_change_that_opens_a_cave_draws_its_faces_as_open() {
+        // Issue #719: breaking into a closed cave shows its faces from the
+        // open at once.
+        let mut app = App::new();
+        app.insert_resource(Floor {
+            caves: true,
+            ..default()
+        });
+        let mut app = floor_app_in(app, FlatWorldPlugin::<Floor>::shown_in(AppState::MainMenu));
+        let deep_looks = |app: &App| -> usize {
+            app.world().resource::<DrawnChunks<Floor>>().chunks[&IVec2::ZERO]
+                .meshes
+                .keys()
+                .filter(|look| look.deep)
+                .count()
+        };
+        assert_eq!(deep_looks(&app), 0, "no cave yet");
+        // A tunnel under the top, longer than the blocks around one change.
+        for x in 5..=10 {
+            app.world_mut()
+                .resource_mut::<Floor>()
+                .remove(IVec3::new(x, 1, 6));
+        }
+        app.update();
+        assert!(
+            deep_looks(&app) > 0,
+            "a tunnel under the top is a closed cave"
+        );
+        app.world_mut()
+            .resource_mut::<Floor>()
+            .remove(IVec3::new(5, 2, 6));
+        app.update();
+        assert_eq!(deep_looks(&app), 0, "the tunnel is open to the sky");
+    }
+
+    #[test]
     fn only_the_chunks_the_world_asks_for_keep_their_faces() {
         // Issue #676: the kept faces are a second copy of all a chunk
         // shows; far from where changes are likely they are let go.
@@ -4576,7 +4753,7 @@ mod tests {
                 let faces = if at == stamp {
                     faces
                 } else {
-                    redrawn_faces(&world, chunk, Some((at, faces)), Shading::NONE).0
+                    redrawn_faces(&world, chunk, Some((at, faces)), Shading::NONE, None).0
                 };
                 drawn.insert(chunk, (stamp, faces));
             }
@@ -4879,11 +5056,13 @@ mod tests {
         let slow_world = PlaceByPlace(world.clone());
         let corner = chunk * CHUNK_SIDE;
         let highest = slow_world.chunk_highest(chunk);
-        let snapshot = Snapshot::of(
+        let mut snapshot = Snapshot::of(
             &slow_world,
             IVec3::new(corner.x - 1, -1, corner.y - 1),
             IVec3::new(corner.x + CHUNK_SIDE, highest + 2, corner.y + CHUNK_SIDE),
         );
+        // The same caves closed to the sky (issue #719).
+        snapshot.sky = closed_caves(&world, chunk);
         let mut slow = Groups::default();
         for x in corner.x..corner.x + CHUNK_SIDE {
             for z in corner.y..corner.y + CHUNK_SIDE {
