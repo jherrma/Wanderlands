@@ -16,10 +16,13 @@
 
 use std::marker::PhantomData;
 
-use bevy::asset::RenderAssetUsages;
+use bevy::asset::{RenderAssetUsages, uuid_handle};
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::mesh::{Indices, PrimitiveTopology};
+use bevy::pbr::{ExtendedMaterial, MaterialExtension};
 use bevy::prelude::*;
+use bevy::render::render_resource::{AsBindGroup, ShaderType};
+use bevy::shader::ShaderRef;
 use bevy::transform::TransformSystems;
 
 use super::sky::sky_colour;
@@ -324,8 +327,16 @@ impl CloudShapes {
         self.positions.is_empty()
     }
 
+    /// The shade of each corner's face and how far the corner has faded
+    /// into the sky, in the order of the corners.
+    pub fn corners(&self) -> impl Iterator<Item = (f32, f32)> + '_ {
+        self.shades.iter().copied().zip(self.fades.iter().copied())
+    }
+
     /// The colour of each corner with clouds of the colour `cloud` in a sky
-    /// of the colour `sky`.
+    /// of the colour `sky`: what the look of the clouds draws from the
+    /// shade and the fade of each corner ([`CloudColours`]).
+    #[cfg(test)]
     pub fn colours(&self, cloud: LinearRgba, sky: LinearRgba) -> Vec<[f32; 4]> {
         self.shades
             .iter()
@@ -338,9 +349,12 @@ impl CloudShapes {
             .collect()
     }
 
-    /// The mesh of the clouds, coloured for clouds of the colour `cloud` in
-    /// a sky of the colour `sky`.
-    fn mesh(&self, cloud: LinearRgba, sky: LinearRgba) -> Result<Mesh, impl std::fmt::Display> {
+    /// The mesh of the clouds: each corner carries the shade of its face
+    /// and how far it has faded into the sky, and the look of the clouds
+    /// colours it from them (issue #704), so a change of colour leaves the
+    /// mesh as it is.
+    fn mesh(&self) -> Result<Mesh, impl std::fmt::Display> {
+        let corners: Vec<[f32; 2]> = self.corners().map(|(shade, fade)| [shade, fade]).collect();
         Mesh::new(
             PrimitiveTopology::TriangleList,
             RenderAssetUsages::RENDER_WORLD,
@@ -350,10 +364,92 @@ impl CloudShapes {
             mesh.try_with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals.clone())
         })
         .and_then(|mesh| mesh.try_with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, self.uvs.clone()))
-        .and_then(|mesh| {
-            mesh.try_with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colours(cloud, sky))
-        })
+        .and_then(|mesh| mesh.try_with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, corners))
         .and_then(|mesh| mesh.try_with_inserted_indices(Indices::U32(self.indices.clone())))
+    }
+}
+
+/// The colours the look of the clouds draws them in: each corner shows the
+/// cloud colour times the shade of its face, mixed into the sky colour by
+/// how far it has faded (issue #704).
+#[derive(Debug, Clone, Copy, PartialEq, Default, ShaderType)]
+pub struct CloudColours {
+    pub cloud: Vec4,
+    pub sky: Vec4,
+}
+
+impl CloudColours {
+    /// Clouds of the colour `cloud` in a sky of the colour `sky`.
+    pub fn of(cloud: LinearRgba, sky: LinearRgba) -> Self {
+        Self {
+            cloud: cloud.to_vec4(),
+            sky: sky.to_vec4(),
+        }
+    }
+}
+
+/// The look of the clouds: their texture, not lit and not fogged, in the
+/// colours of the time of day, which are values of the look rather than of
+/// the corners (issue #704).
+#[derive(Asset, AsBindGroup, TypePath, Debug, Clone, Default)]
+pub struct CloudLook {
+    #[uniform(100)]
+    pub colours: CloudColours,
+}
+
+impl MaterialExtension for CloudLook {
+    fn fragment_shader() -> ShaderRef {
+        ShaderRef::Handle(CLOUD_LOOK)
+    }
+}
+
+/// The material of the clouds.
+pub type CloudMaterial = ExtendedMaterial<StandardMaterial, CloudLook>;
+
+/// The shader of the look of the clouds, in the engine's shader language.
+const CLOUD_LOOK_SOURCE: &str = r#"
+import bevy_pbr::render::{
+    forward_io::{VertexOutput, FragmentOutput},
+    pbr_fragment::pbr_input_from_standard_material,
+    pbr_functions::main_pass_post_lighting_processing,
+};
+
+struct CloudColours {
+    cloud: vec4<f32>,
+    sky: vec4<f32>,
+}
+
+@group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> colours: CloudColours;
+
+// The shade of a corner's face and how far it has faded into the sky.
+@fragment
+fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
+    let input = pbr_input_from_standard_material(in, is_front);
+    let shade = in.uv_b.x;
+    let fade = in.uv_b.y;
+    let colour = mix(colours.cloud.rgb * shade, colours.sky.rgb, fade);
+    let texture = input.material.base_color;
+    var out: FragmentOutput;
+    out.color = main_pass_post_lighting_processing(input, vec4<f32>(texture.rgb * colour, texture.a));
+    return out;
+}
+"#;
+
+/// The handle the shader of the look of the clouds is kept under.
+const CLOUD_LOOK: Handle<Shader> = uuid_handle!("0c6f2a7e-3b9d-4e15-8a42-7d1c5e9f3b60");
+
+/// Adds the look of the clouds. The render area adds it.
+pub struct CloudLookPlugin;
+
+impl Plugin for CloudLookPlugin {
+    fn build(&self, app: &mut App) {
+        if let Some(mut shaders) = app.world_mut().get_resource_mut::<Assets<Shader>>() {
+            let shader = Shader::from_wesl(CLOUD_LOOK_SOURCE, "wanderlands/render/cloud_look");
+            if let Err(error) = shaders.insert(&CLOUD_LOOK, shader) {
+                error!("the look of the clouds could not be kept: {error}");
+            }
+        }
+        app.add_plugins(MaterialPlugin::<CloudMaterial>::default());
     }
 }
 
@@ -422,14 +518,16 @@ fn draw_clouds<W: CloudWorld>(
     lookup: Option<Res<AssetLookup>>,
     cameras: Query<&Transform, (With<EdgeFog>, Without<CloudLayer>)>,
     mut layers: Query<(
+        Entity,
         &mut CloudLayer,
         &mut Transform,
         &mut Mesh3d,
         &mut Visibility,
     )>,
     mut meshes: Option<ResMut<Assets<Mesh>>>,
-    materials: Option<ResMut<Assets<StandardMaterial>>>,
+    materials: Option<ResMut<Assets<CloudMaterial>>>,
     images: Option<ResMut<Assets<Image>>>,
+    looks: Query<&MeshMaterial3d<CloudMaterial>, With<CloudLayer>>,
 ) {
     let (Some(world), Some(meshes)) = (world, meshes.as_deref_mut()) else {
         return;
@@ -449,22 +547,29 @@ fn draw_clouds<W: CloudWorld>(
         (f64::from(anchor.y) * side) as f32,
     );
 
-    let Ok((mut layer, mut transform, mut mesh, mut visibility)) = layers.single_mut() else {
+    let Ok((layer_entity, mut layer, mut transform, mut mesh, mut visibility)) =
+        layers.single_mut()
+    else {
         let field = CloudField::new(world.seed());
         let grid = CloudGrid::around(&field, anchor, None);
         let shapes = CloudShapes::of_grid(&field, &grid, anchor);
-        let Some(handle) = cloud_mesh(&shapes, colours, meshes) else {
+        let Some(handle) = cloud_mesh(&shapes, meshes) else {
             return;
         };
         let (Some(mut materials), Some(mut images)) = (materials, images) else {
             return;
         };
         let texture = lookup.map(|lookup| images.add(lookup.texture(CLOUD.texture)));
-        let material = materials.add(StandardMaterial {
-            base_color_texture: texture,
-            unlit: true,
-            fog_enabled: false,
-            ..default()
+        let material = materials.add(CloudMaterial {
+            base: StandardMaterial {
+                base_color_texture: texture,
+                unlit: true,
+                fog_enabled: false,
+                ..default()
+            },
+            extension: CloudLook {
+                colours: CloudColours::of(colours.0, colours.1),
+            },
         });
         commands.spawn((
             DespawnOnExit(AppState::InGame),
@@ -490,18 +595,25 @@ fn draw_clouds<W: CloudWorld>(
     };
 
     transform.translation = place;
-    let moved = layer.anchor != anchor;
-    if moved {
-        layer.anchor = anchor;
-        let grid = CloudGrid::around(&layer.field, anchor, Some(&layer.grid));
-        layer.shapes = CloudShapes::of_grid(&layer.field, &grid, anchor);
-        layer.grid = grid;
-    }
+    // A change of colour changes the look, not the mesh (issue #704).
     let recolour = differ(layer.coloured.0, colours.0) || differ(layer.coloured.1, colours.1);
-    if !moved && !recolour {
+    if recolour
+        && let Some(mut materials) = materials
+        && let Some(mut look) = looks
+            .get(layer_entity)
+            .ok()
+            .and_then(|look| materials.get_mut(&look.0))
+    {
+        layer.coloured = colours;
+        look.extension.colours = CloudColours::of(colours.0, colours.1);
+    }
+    if layer.anchor == anchor {
         return;
     }
-    layer.coloured = colours;
+    layer.anchor = anchor;
+    let grid = CloudGrid::around(&layer.field, anchor, Some(&layer.grid));
+    layer.shapes = CloudShapes::of_grid(&layer.field, &grid, anchor);
+    layer.grid = grid;
     let empty = layer.shapes.is_empty();
     visibility.set_if_neq(if empty {
         Visibility::Hidden
@@ -511,20 +623,16 @@ fn draw_clouds<W: CloudWorld>(
     if empty {
         return;
     }
-    if let Some(handle) = cloud_mesh(&layer.shapes, colours, meshes) {
+    if let Some(handle) = cloud_mesh(&layer.shapes, meshes) {
         mesh.0 = handle;
     }
 }
 
-/// The mesh of `shapes` in the colours `(cloud, sky)`, added to `meshes`.
-/// An empty layer still gets a mesh, with no corners, so the layer has one
-/// to hold until clouds come into reach.
-fn cloud_mesh(
-    shapes: &CloudShapes,
-    (cloud, sky): (LinearRgba, LinearRgba),
-    meshes: &mut Assets<Mesh>,
-) -> Option<Handle<Mesh>> {
-    match shapes.mesh(cloud, sky) {
+/// The mesh of `shapes`, added to `meshes`. An empty layer still gets a
+/// mesh, with no corners, so the layer has one to hold until clouds come
+/// into reach.
+fn cloud_mesh(shapes: &CloudShapes, meshes: &mut Assets<Mesh>) -> Option<Handle<Mesh>> {
+    match shapes.mesh() {
         Ok(mesh) => Some(meshes.add(mesh)),
         Err(error) => {
             error!("the mesh of the clouds could not be built: {error}");
@@ -708,7 +816,7 @@ mod tests {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin, AssetPlugin::default()))
             .init_asset::<Mesh>()
-            .init_asset::<StandardMaterial>()
+            .init_asset::<CloudMaterial>()
             .init_asset::<Image>()
             .init_state::<AppState>()
             .insert_resource(Sky(WorldSeed::chosen(11)))
@@ -725,10 +833,10 @@ mod tests {
     }
 
     /// The cloud layer's square, place and material of the one layer.
-    fn layer(app: &mut App) -> (IVec2, Vec3, StandardMaterial) {
-        let mut layers =
-            app.world_mut()
-                .query::<(&CloudLayer, &Transform, &MeshMaterial3d<StandardMaterial>)>();
+    fn layer(app: &mut App) -> (IVec2, Vec3, CloudMaterial) {
+        let mut layers = app
+            .world_mut()
+            .query::<(&CloudLayer, &Transform, &MeshMaterial3d<CloudMaterial>)>();
         let found: Vec<_> = layers
             .iter(app.world())
             .map(|(layer, transform, material)| {
@@ -739,10 +847,61 @@ mod tests {
         let (anchor, place, material) = found[0].clone();
         let material = app
             .world()
-            .resource::<Assets<StandardMaterial>>()
+            .resource::<Assets<CloudMaterial>>()
             .get(&material)
             .cloned();
         (anchor, place, material.unwrap_or_default())
+    }
+
+    /// The mesh of the one cloud layer.
+    fn layer_mesh(app: &mut App) -> Option<Handle<Mesh>> {
+        let mut layers = app
+            .world_mut()
+            .query_filtered::<&Mesh3d, With<CloudLayer>>();
+        layers.iter(app.world()).next().map(|mesh| mesh.0.clone())
+    }
+
+    #[test]
+    fn at_dawn_the_clouds_change_colour_without_being_built_again() {
+        // Issue #704: a change of the colours of the clouds and the sky
+        // built the whole cloud layer again; a new world starts at dawn, so
+        // it was built again every tick for about the first minute.
+        let mut app = app_with_clouds(Vec3::ZERO);
+        let mesh = layer_mesh(&mut app);
+        let (_, _, before) = layer(&mut app);
+        // Dawn, the first ticks of a new world; less than a square of
+        // drift, so the layer keeps its square.
+        for ticks in [50, 100, 150] {
+            app.world_mut().resource_mut::<PlayTime>().ticks = ticks;
+            app.update();
+        }
+        let (_, _, after) = layer(&mut app);
+        assert_ne!(
+            before.extension.colours, after.extension.colours,
+            "the clouds changed colour"
+        );
+        assert_eq!(layer_mesh(&mut app), mesh, "with the same mesh");
+    }
+
+    #[test]
+    fn the_clouds_are_coloured_as_their_faces_and_fade_say() {
+        // Each corner shows the cloud colour times the shade of its face,
+        // mixed into the sky by how far it has faded; the look draws that
+        // from the colours of its material and the shade and fade of each
+        // corner.
+        let field = CloudField::new(WorldSeed::chosen(3));
+        let shapes = CloudShapes::around(&field, IVec2::ZERO);
+        let colours = CloudColours::of(LinearRgba::rgb(3.0, 3.0, 3.0), DAY_SKY.to_linear());
+        for ((shade, fade), expected) in shapes
+            .corners()
+            .zip(shapes.colours(LinearRgba::rgb(3.0, 3.0, 3.0), DAY_SKY.to_linear()))
+        {
+            let drawn = colours.cloud * shade;
+            let drawn = drawn.lerp(colours.sky, fade);
+            for (a, b) in drawn.to_array()[..3].iter().zip(&expected[..3]) {
+                assert!((a - b).abs() < 1e-5, "{drawn} and {expected:?}");
+            }
+        }
     }
 
     #[test]
@@ -763,7 +922,7 @@ mod tests {
         // distance fog.
         let mut app = app_with_clouds(Vec3::ZERO);
         let (_, _, material) = layer(&mut app);
-        assert!(!material.fog_enabled);
+        assert!(!material.base.fog_enabled);
         let mut casters = app
             .world_mut()
             .query_filtered::<(), (With<CloudLayer>, With<NotShadowCaster>)>();

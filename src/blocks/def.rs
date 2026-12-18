@@ -91,7 +91,7 @@ pub fn drops(def: &BlockDef, tool: Option<Tool>) -> (&'static str, u32) {
 /// The id of the grass block (`game-mechanics/BLOCKS.md`, Ids).
 pub const GRASS_BLOCK_ID: &str = "wanderlands:grass_block";
 
-/// Dirt and the grass block (issue #125).
+/// Dirt and the grass block (issue #125), tilled dirt, sand and gravel.
 pub const BLOCKS: &[BlockDef] = &[
     BlockDef {
         id: "wanderlands:dirt",
@@ -122,6 +122,28 @@ pub const BLOCKS: &[BlockDef] = &[
         texture: Some("wanderlands:block/grass_block"),
         faces: Some(SideAndBottom {
             side: "wanderlands:block/grass_block_side",
+            bottom: "wanderlands:block/dirt",
+        }),
+    },
+    // Tilled dirt (issue #712): made only with a hoe, so it is not placed
+    // from an item; broken, it gives dirt (game-mechanics/BLOCKS.md, Blocks:
+    // drops and tools); it has the hardness of dirt
+    // (game-mechanics/BREAKING-TIMES.md). Its furrows show on top; the
+    // sides and the bottom are dirt. Its shape is open in the game spec, so
+    // it is a full block.
+    BlockDef {
+        id: "wanderlands:tilled_dirt",
+        solid: true,
+        opaque: true,
+        placeable: false,
+        light: 0,
+        falls: false,
+        drop: "wanderlands:dirt",
+        faster_with: ToolClass::Shovel,
+        hardness: times::HARDNESS_0_5,
+        texture: Some("wanderlands:block/tilled_dirt"),
+        faces: Some(SideAndBottom {
+            side: "wanderlands:block/dirt",
             bottom: "wanderlands:block/dirt",
         }),
     },

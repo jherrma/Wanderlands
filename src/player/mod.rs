@@ -2135,6 +2135,138 @@ mod tests {
         assert_eq!(states.get(ORIENTATION), Some("x"));
     }
 
+    const TILLED_DIRT: &str = "wanderlands:tilled_dirt";
+
+    fn iron_hoe() -> ItemStack {
+        ItemStack::new("wanderlands:iron_hoe", 1)
+    }
+
+    #[test]
+    fn a_hoe_turns_dirt_into_tilled_dirt_and_is_kept() {
+        // specification/ITEMS.md, Hoe; issue #712.
+        let mut app = app_in_the_yard(GameMode::Survival, yard_with(AHEAD, "wanderlands:dirt"));
+        holding(&mut app, &[(0, iron_hoe())], 0);
+        look_east(&mut app);
+        right_click(&mut app);
+        assert_eq!(block(&app, AHEAD).as_deref(), Some(TILLED_DIRT));
+        assert_eq!(block(&app, BEFORE_AHEAD), None, "nothing is placed");
+        assert_eq!(hotbar_slot(&app, 0), Some(iron_hoe()));
+    }
+
+    #[test]
+    fn a_hoe_turns_a_grass_block_into_tilled_dirt_and_leaves_stone() {
+        let mut app = app_in_the_yard(
+            GameMode::Survival,
+            yard_with(AHEAD, "wanderlands:grass_block"),
+        );
+        holding(&mut app, &[(0, iron_hoe())], 0);
+        look_east(&mut app);
+        right_click(&mut app);
+        assert_eq!(block(&app, AHEAD).as_deref(), Some(TILLED_DIRT));
+        let mut app = app_in_the_yard(GameMode::Survival, yard_with(AHEAD, COBBLESTONE));
+        holding(&mut app, &[(0, iron_hoe())], 0);
+        look_east(&mut app);
+        right_click(&mut app);
+        assert_eq!(block(&app, AHEAD).as_deref(), Some(COBBLESTONE));
+    }
+
+    #[test]
+    fn wheat_seeds_used_on_tilled_dirt_grow_into_a_planted_wheat_crop() {
+        // specification/BLOCKS.md, Crops: wheat is planted from wheat seeds
+        // on tilled dirt; planting uses up one seeds in survival.
+        let mut app = app_in_the_yard(GameMode::Survival, yard_with(AHEAD, TILLED_DIRT));
+        holding(
+            &mut app,
+            &[(0, ItemStack::new("wanderlands:wheat_seeds", 3))],
+            0,
+        );
+        look_east(&mut app);
+        right_click(&mut app);
+        let above = AHEAD + IVec3::Y;
+        assert_eq!(
+            block(&app, above).as_deref(),
+            Some("wanderlands:wheat_crop")
+        );
+        let states = app.world().resource::<Yard>().block_states(above);
+        assert_eq!(states.get(crate::blocks::state::GROWTH_STAGE), Some("0"));
+        assert_eq!(
+            hotbar_slot(&app, 0),
+            Some(ItemStack::new("wanderlands:wheat_seeds", 2))
+        );
+    }
+
+    #[test]
+    fn a_potato_is_not_planted_on_plain_dirt() {
+        // specification/BLOCKS.md, Crops: only on tilled dirt.
+        let mut app = app_in_the_yard(GameMode::Survival, yard_with(AHEAD, "wanderlands:dirt"));
+        holding(&mut app, &[(0, ItemStack::new("wanderlands:potato", 3))], 0);
+        look_east(&mut app);
+        right_click(&mut app);
+        assert_eq!(block(&app, AHEAD + IVec3::Y), None);
+        assert_eq!(block(&app, BEFORE_AHEAD), None);
+        assert_eq!(
+            hotbar_slot(&app, 0),
+            Some(ItemStack::new("wanderlands:potato", 3))
+        );
+    }
+
+    const SNOW: &str = "wanderlands:snow";
+
+    fn layers_at(app: &App, pos: IVec3) -> Option<&'static str> {
+        let states = app.world().resource::<Yard>().block_states(pos);
+        ["1", "2", "3", "4", "5", "6", "7", "8"]
+            .into_iter()
+            .find(|n| states.get(crate::blocks::state::LAYERS) == Some(*n))
+    }
+
+    #[test]
+    fn snow_placed_on_a_block_lies_there_as_one_layer() {
+        // specification/BLOCKS.md, Snow.
+        let mut yard = yard_with(AHEAD, "wanderlands:dirt");
+        let placed = BEFORE_AHEAD;
+        yard.changed
+            .insert(placed - IVec3::Y, Some("wanderlands:dirt".to_owned()));
+        let mut app = app_in_the_yard(GameMode::Survival, yard);
+        holding(&mut app, &[(0, ItemStack::new(SNOW, 4))], 0);
+        look_east(&mut app);
+        right_click(&mut app);
+        assert_eq!(block(&app, placed).as_deref(), Some(SNOW));
+        assert_eq!(layers_at(&app, placed), Some("1"));
+        assert_eq!(hotbar_slot(&app, 0), Some(ItemStack::new(SNOW, 3)));
+    }
+
+    #[test]
+    fn snow_is_not_placed_over_air() {
+        // specification/BLOCKS.md, Snow: it lies on a solid block.
+        let mut app = app_in_the_yard(GameMode::Survival, yard_with(AHEAD, "wanderlands:dirt"));
+        holding(&mut app, &[(0, ItemStack::new(SNOW, 4))], 0);
+        look_east(&mut app);
+        right_click(&mut app);
+        assert_eq!(block(&app, BEFORE_AHEAD), None);
+        assert_eq!(hotbar_slot(&app, 0), Some(ItemStack::new(SNOW, 4)));
+    }
+
+    #[test]
+    fn snow_used_on_snow_adds_a_layer_and_eight_is_the_most() {
+        // game-mechanics/BLOCKS.md, Blocks: snow: up to 8 layers.
+        let mut yard = yard_with(AHEAD, SNOW);
+        yard.states
+            .insert(AHEAD, crate::blocks::kinds::snow::layer_states(7));
+        let mut app = app_in_the_yard(GameMode::Survival, yard);
+        holding(&mut app, &[(0, ItemStack::new(SNOW, 4))], 0);
+        look_east(&mut app);
+        right_click(&mut app);
+        assert_eq!(layers_at(&app, AHEAD), Some("8"));
+        assert_eq!(hotbar_slot(&app, 0), Some(ItemStack::new(SNOW, 3)));
+        right_click(&mut app);
+        assert_eq!(layers_at(&app, AHEAD), Some("8"), "no ninth layer");
+        assert_eq!(
+            block(&app, BEFORE_AHEAD),
+            None,
+            "nothing in the air beside it"
+        );
+    }
+
     #[test]
     fn with_an_empty_hand_a_right_click_places_nothing() {
         for mode in [GameMode::Survival, GameMode::Creative] {

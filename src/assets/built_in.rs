@@ -300,6 +300,66 @@ pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/textures/items/dough.png"),
     ),
     (
+        "wanderlands:item/wheat",
+        include_bytes!("../../assets/textures/items/wheat.png"),
+    ),
+    (
+        "wanderlands:item/wheat_seeds",
+        include_bytes!("../../assets/textures/items/wheat_seeds.png"),
+    ),
+    (
+        "wanderlands:item/string",
+        include_bytes!("../../assets/textures/items/string.png"),
+    ),
+    (
+        "wanderlands:item/snowball",
+        include_bytes!("../../assets/textures/items/snowball.png"),
+    ),
+    (
+        "wanderlands:item/arrow",
+        include_bytes!("../../assets/textures/items/arrow.png"),
+    ),
+    (
+        "wanderlands:item/wood_bucket",
+        include_bytes!("../../assets/textures/items/wood_bucket.png"),
+    ),
+    (
+        "wanderlands:item/wood_water_bucket",
+        include_bytes!("../../assets/textures/items/wood_water_bucket.png"),
+    ),
+    (
+        "wanderlands:item/iron_bucket",
+        include_bytes!("../../assets/textures/items/iron_bucket.png"),
+    ),
+    (
+        "wanderlands:item/iron_water_bucket",
+        include_bytes!("../../assets/textures/items/iron_water_bucket.png"),
+    ),
+    (
+        "wanderlands:item/iron_lava_bucket",
+        include_bytes!("../../assets/textures/items/iron_lava_bucket.png"),
+    ),
+    (
+        "wanderlands:item/fishing_rod",
+        include_bytes!("../../assets/textures/items/fishing_rod.png"),
+    ),
+    (
+        "wanderlands:item/oak_sapling",
+        include_bytes!("../../assets/textures/items/oak_sapling.png"),
+    ),
+    (
+        "wanderlands:item/birch_sapling",
+        include_bytes!("../../assets/textures/items/birch_sapling.png"),
+    ),
+    (
+        "wanderlands:item/beech_sapling",
+        include_bytes!("../../assets/textures/items/beech_sapling.png"),
+    ),
+    (
+        "wanderlands:item/pine_sapling",
+        include_bytes!("../../assets/textures/items/pine_sapling.png"),
+    ),
+    (
         "wanderlands:block/sand",
         include_bytes!("../../assets/textures/blocks/sand.png"),
     ),
@@ -474,6 +534,66 @@ pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
     (
         "wanderlands:block/cornflower",
         include_bytes!("../../assets/textures/blocks/cornflower.png"),
+    ),
+    (
+        "wanderlands:block/snow",
+        include_bytes!("../../assets/textures/blocks/snow.png"),
+    ),
+    (
+        "wanderlands:block/snow_block",
+        include_bytes!("../../assets/textures/blocks/snow_block.png"),
+    ),
+    (
+        "wanderlands:block/tilled_dirt",
+        include_bytes!("../../assets/textures/blocks/tilled_dirt.png"),
+    ),
+    (
+        "wanderlands:block/potato_crop_0",
+        include_bytes!("../../assets/textures/blocks/potato_crop_0.png"),
+    ),
+    (
+        "wanderlands:block/potato_crop_1",
+        include_bytes!("../../assets/textures/blocks/potato_crop_1.png"),
+    ),
+    (
+        "wanderlands:block/potato_crop_2",
+        include_bytes!("../../assets/textures/blocks/potato_crop_2.png"),
+    ),
+    (
+        "wanderlands:block/potato_crop_3",
+        include_bytes!("../../assets/textures/blocks/potato_crop_3.png"),
+    ),
+    (
+        "wanderlands:block/carrot_crop_0",
+        include_bytes!("../../assets/textures/blocks/carrot_crop_0.png"),
+    ),
+    (
+        "wanderlands:block/carrot_crop_1",
+        include_bytes!("../../assets/textures/blocks/carrot_crop_1.png"),
+    ),
+    (
+        "wanderlands:block/carrot_crop_2",
+        include_bytes!("../../assets/textures/blocks/carrot_crop_2.png"),
+    ),
+    (
+        "wanderlands:block/carrot_crop_3",
+        include_bytes!("../../assets/textures/blocks/carrot_crop_3.png"),
+    ),
+    (
+        "wanderlands:block/wheat_crop_0",
+        include_bytes!("../../assets/textures/blocks/wheat_crop_0.png"),
+    ),
+    (
+        "wanderlands:block/wheat_crop_1",
+        include_bytes!("../../assets/textures/blocks/wheat_crop_1.png"),
+    ),
+    (
+        "wanderlands:block/wheat_crop_2",
+        include_bytes!("../../assets/textures/blocks/wheat_crop_2.png"),
+    ),
+    (
+        "wanderlands:block/wheat_crop_3",
+        include_bytes!("../../assets/textures/blocks/wheat_crop_3.png"),
     ),
     (
         "wanderlands:env/crack_1",

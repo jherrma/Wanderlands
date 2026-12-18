@@ -54,7 +54,7 @@ Read the files in this order. Each file builds on the ones before it.
 12. `FLUIDS.md`: water and lava, how water spreads, where lava meets water, and how the player swims and runs out of air.
 13. `FIRE.md`: fire, which blocks burn, how fire starts, spreads and goes out, and how it hurts.
 14. `FALLING-BLOCKS.md`: sand and gravel that fall, land and stack.
-15. `FOOD-AND-HUNGER.md`: the hunger bar, food, eating, and how hunger and health depend on each other.
+15. `FOOD-AND-HUNGER.md`: the hunger bar, saturation, food, eating, and how hunger and health depend on each other.
 16. `MOBS.md`: friendly, neutral and hostile creatures, where they appear, what they do and what they drop, breeding and taming.
 17. `GAME-MODES.md`: survival and creative.
 18. `DIFFICULTY.md`: peaceful, easy, medium and hard.
