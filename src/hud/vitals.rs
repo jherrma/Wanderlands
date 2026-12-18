@@ -646,6 +646,23 @@ mod tests {
     }
 
     #[test]
+    fn the_glow_leaves_the_icon_pictures_square() {
+        // specification/PLAYER.md, Hunger: the glow goes around the icon, and
+        // the icon still shows its whole picture, the thicker border in its
+        // corners included; a round edge on the picture would cut them off.
+        let mut app = app_in_the_world();
+        set_saturation(&mut app, 10);
+        let mut icons = app.world_mut().query::<(&VitalIcon, &Node)>();
+        let rounded: Vec<(Vital, usize)> = icons
+            .iter(app.world())
+            .filter(|(_, node)| node.border_radius != BorderRadius::DEFAULT)
+            .map(|(icon, _)| (icon.vital, icon.index))
+            .collect();
+        assert_eq!(icons.iter(app.world()).count(), 2 * ICONS);
+        assert_eq!(rounded, Vec::new(), "{GLOW}: these pictures are rounded");
+    }
+
+    #[test]
     fn saturation_makes_no_heart_glow() {
         let mut app = app_in_the_world();
         set_saturation(&mut app, 10);
