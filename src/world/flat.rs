@@ -11,6 +11,7 @@ use std::collections::BTreeSet;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 
+use crate::blocks::access::BlockAccess;
 use crate::blocks::breaking::WATER_ID;
 use crate::blocks::def::GRASS_BLOCK_ID;
 use crate::blocks::kinds::plants::{Plant, placing_replaces};
@@ -286,10 +287,15 @@ impl Ground for ShownWorld {
     }
 }
 
-/// The player breaks and places the blocks of the shown square.
-impl BlockEditor for ShownWorld {
-    fn block_id(&self, pos: IVec3) -> Option<String> {
-        ShownWorld::block_id(self, pos).map(str::to_owned)
+/// Every area that works in the shown square reads, takes away and puts its
+/// blocks the same way.
+impl BlockAccess for ShownWorld {
+    fn block_id(&self, pos: IVec3) -> Option<&str> {
+        ShownWorld::block_id(self, pos)
+    }
+
+    fn holds(&self, pos: IVec3) -> bool {
+        ShownWorld::holds(self, pos)
     }
 
     fn remove_block(&mut self, pos: IVec3) -> bool {
@@ -305,28 +311,11 @@ impl BlockEditor for ShownWorld {
     }
 }
 
+/// The player breaks and places the blocks of the shown square.
+impl BlockEditor for ShownWorld {}
+
 /// Sand and gravel fall in the shown square.
 impl FallingWorld for ShownWorld {
-    fn block_id(&self, pos: IVec3) -> Option<String> {
-        ShownWorld::block_id(self, pos).map(str::to_owned)
-    }
-
-    fn holds(&self, pos: IVec3) -> bool {
-        ShownWorld::holds(self, pos)
-    }
-
-    fn remove_block(&mut self, pos: IVec3) -> bool {
-        ShownWorld::remove_block(self, pos)
-    }
-
-    fn put_block(&mut self, pos: IVec3, id: &str) -> bool {
-        ShownWorld::put_block(self, pos, id)
-    }
-
-    fn drop_item(&mut self, pos: IVec3, item: &str, count: u32) {
-        self.items.push((pos, item.to_owned(), count));
-    }
-
     fn has_changed(&self) -> bool {
         !self.touched.is_empty()
     }
@@ -341,14 +330,6 @@ impl FallingWorld for ShownWorld {
 
 /// Water and lava flow in the shown square.
 impl FluidWorld for ShownWorld {
-    fn block_id(&self, pos: IVec3) -> Option<String> {
-        ShownWorld::block_id(self, pos).map(str::to_owned)
-    }
-
-    fn holds(&self, pos: IVec3) -> bool {
-        ShownWorld::holds(self, pos)
-    }
-
     fn fluid_level(&self, pos: IVec3) -> Option<u8> {
         ShownWorld::fluid_level(self, pos)
     }
@@ -366,10 +347,6 @@ impl FluidWorld for ShownWorld {
             .into_iter()
             .map(IVec3::from)
             .collect()
-    }
-
-    fn drop_item(&mut self, pos: IVec3, item: &str, count: u32) {
-        self.items.push((pos, item.to_owned(), count));
     }
 }
 
@@ -546,7 +523,7 @@ mod tests {
         let mut shown = ShownWorld::default();
         let pos = IVec3::new(3, shown.world.surface + 1, 5);
         assert!(shown.replace(pos, Some(WATER_ID), Some(3)));
-        assert!(BlockEditor::put_block(&mut shown, pos, "wanderlands:stone"));
+        assert!(BlockAccess::put_block(&mut shown, pos, "wanderlands:stone"));
         assert_eq!(shown.block_id(pos), Some("wanderlands:stone"));
         assert_eq!(shown.fluid_level(pos), None, "no water level is left");
     }
@@ -638,13 +615,13 @@ mod tests {
         let (grass, flower) = (IVec3::new(2, top, 2), IVec3::new(4, top, 2));
         assert!(shown.put_block(grass, "wanderlands:high_grass"));
         assert!(shown.put_block(flower, "wanderlands:cornflower"));
-        assert!(BlockEditor::put_block(
+        assert!(BlockAccess::put_block(
             &mut shown,
             grass,
             "wanderlands:stone"
         ));
         assert_eq!(shown.block_id(grass), Some("wanderlands:stone"));
-        assert!(!BlockEditor::put_block(
+        assert!(!BlockAccess::put_block(
             &mut shown,
             flower,
             "wanderlands:stone"

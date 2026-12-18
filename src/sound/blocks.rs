@@ -133,7 +133,7 @@ pub fn ground_material<G: BlockEditor>(world: &G, feet: Vec3) -> Option<Material
             if !stands_on_something(feet, HEIGHT, only_this) {
                 return None;
             }
-            world.block_id(pos).as_deref().and_then(material)
+            world.block_id(pos).and_then(material)
         })
     })
 }
@@ -181,7 +181,7 @@ fn dig_taps<G: BlockEditor>(
     if !tick.is_multiple_of(DIG_TAP_TICKS) {
         return;
     }
-    if let Some(material) = world.block_id(pos).as_deref().and_then(material) {
+    if let Some(material) = world.block_id(pos).and_then(material) {
         sounds.write(BlockSound {
             material,
             event: BlockEvent::Dig,
@@ -231,6 +231,7 @@ mod tests {
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use super::*;
+    use crate::blocks::access::BlockAccess;
     use crate::items::stack::ItemStack;
     use crate::player::ground::Ground;
     use crate::world::block_kinds::collision_of;
@@ -262,9 +263,13 @@ mod tests {
         }
     }
 
-    impl BlockEditor for Patch {
-        fn block_id(&self, pos: IVec3) -> Option<String> {
-            self.0.get(&pos).map(|id| (*id).to_owned())
+    impl BlockAccess for Patch {
+        fn block_id(&self, pos: IVec3) -> Option<&str> {
+            self.0.get(&pos).copied()
+        }
+
+        fn holds(&self, _pos: IVec3) -> bool {
+            true
         }
 
         fn remove_block(&mut self, pos: IVec3) -> bool {
@@ -277,6 +282,8 @@ mod tests {
 
         fn drop_item(&mut self, _pos: IVec3, _stack: ItemStack) {}
     }
+
+    impl BlockEditor for Patch {}
 
     /// The sounds the feet make walking `ticks` ticks on the ground,
     /// `per_tick` blocks each tick.

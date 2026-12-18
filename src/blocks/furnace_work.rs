@@ -89,6 +89,7 @@ fn drop_broken_furnaces<W: BlockEditor>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::blocks::access::BlockAccess;
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
 
@@ -120,9 +121,13 @@ mod tests {
         }
     }
 
-    impl BlockEditor for Field {
-        fn block_id(&self, _pos: IVec3) -> Option<String> {
+    impl BlockAccess for Field {
+        fn block_id(&self, _pos: IVec3) -> Option<&str> {
             None
+        }
+
+        fn holds(&self, _pos: IVec3) -> bool {
+            true
         }
 
         fn remove_block(&mut self, _pos: IVec3) -> bool {
@@ -137,6 +142,8 @@ mod tests {
             self.dropped.push((pos, stack));
         }
     }
+
+    impl BlockEditor for Field {}
 
     /// An app in a world with a player at `player`, a simulation distance of
     /// 9 chunks, and an empty store; each update runs one tick.

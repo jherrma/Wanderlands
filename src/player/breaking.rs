@@ -121,7 +121,7 @@ pub(crate) fn break_pointed<G: BlockEditor>(
         Pointed::Block(block) => Some(block),
         _ => None,
     };
-    let id = block.and_then(|block| world.block_id(block));
+    let id = block.and_then(|block| world.block_id(block).map(str::to_owned));
     let held = mouse.pressed(MouseButton::Left) && id.is_some();
     let done = progress.tick(held, block, |_| {
         id.as_deref()
@@ -139,6 +139,7 @@ pub(crate) fn break_pointed<G: BlockEditor>(
         if let Some(plant) = world
             .block_id(above)
             .filter(|id| Plant::from_id(id).is_some())
+            .map(str::to_owned)
             && let Some(done) = break_block(&mut *world, above, plant, tool)
         {
             broken.write(done);

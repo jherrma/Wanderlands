@@ -20,9 +20,11 @@ use bevy::ecs::component::Mutable;
 use bevy::prelude::*;
 
 use crate::app_state::{AppState, playing};
+use crate::blocks::access::BlockAccess;
 use crate::blocks::breaking::{WATER_ID, drop};
 use crate::blocks::def::falls;
 use crate::blocks::kinds::plants::{is_passable_plant, placing_replaces};
+use crate::items::stack::ItemStack;
 
 /// Gravity on a falling block, in blocks per tick squared
 /// (`game-mechanics/FALLING-BLOCKS.md`, Fall speed).
@@ -37,22 +39,9 @@ pub const TERMINAL_SPEED: f32 = 1.96;
 
 /// What falling needs of the world it works in. The world area implements it
 /// for the world it shows.
-pub trait FallingWorld {
-    /// The full id of the block at `pos`; `None` for air.
-    fn block_id(&self, pos: IVec3) -> Option<String>;
-    /// Whether `pos` is part of the world. A place outside it holds a block
-    /// up, as bedrock does at the bottom.
-    fn holds(&self, pos: IVec3) -> bool;
-    /// Takes the block at `pos` away, leaving air. Returns whether a block
-    /// was taken away.
-    fn remove_block(&mut self, pos: IVec3) -> bool;
-    /// Puts the block `id` at `pos` if the place is air and part of the
-    /// world. Returns whether it was put there.
-    fn put_block(&mut self, pos: IVec3, id: &str) -> bool;
-    /// Leaves `count` of the item `item` lying at `pos`: the drop of a
-    /// falling block that broke instead of landing
-    /// (`specification/FALLING-BLOCKS.md`, How a block lands).
-    fn drop_item(&mut self, pos: IVec3, item: &str, count: u32);
+/// A place the world does not hold holds a block up, as bedrock does at the
+/// bottom.
+pub trait FallingWorld: BlockAccess {
     /// Whether a place changed since the last [`FallingWorld::take_changed`].
     fn has_changed(&self) -> bool;
     /// The places that changed since the last call, each once, and forgets
@@ -128,7 +117,7 @@ pub fn lets_fall(world: &(impl FallingWorld + ?Sized), pos: IVec3) -> bool {
     world.holds(pos)
         && world
             .block_id(pos)
-            .is_none_or(|id| id == WATER_ID || placing_replaces(&id))
+            .is_none_or(|id| id == WATER_ID || placing_replaces(id))
 }
 
 /// The six places next to a place.
@@ -156,12 +145,16 @@ impl FallingBlocks {
         }
         let mut started = false;
         for pos in near.into_iter().map(IVec3::from) {
-            let falls_here = world.block_id(pos).is_some_and(|id| falls(&id));
+            let falls_here = world.block_id(pos).is_some_and(falls);
             if !falls_here || !lets_fall(world, pos - IVec3::Y) {
                 continue;
             }
             let mut place = pos;
-            while let Some(id) = world.block_id(place).filter(|id| falls(id)) {
+            while let Some(id) = world
+                .block_id(place)
+                .filter(|id| falls(id))
+                .map(str::to_owned)
+            {
                 if !world.remove_block(place) {
                     break;
                 }
@@ -243,12 +236,12 @@ fn pass(world: &mut (impl FallingWorld + ?Sized), pos: IVec3) {
 fn land(world: &mut (impl FallingWorld + ?Sized), block: &FallingBlock, level: i32) -> Ending {
     let place = block.place(level);
     let below = world.block_id(block.place(level - 1));
-    if below.is_some_and(|id| is_passable_plant(&id)) {
+    if below.is_some_and(is_passable_plant) {
         // As if the player had broken it by hand (`BLOCKS.md`): its drop
         // lies where it broke.
         let drop = drop(&block.id, None);
         if let Some((item, count)) = drop {
-            world.drop_item(place, item, count);
+            world.drop_item(place, ItemStack::new(item, count));
         }
         return Ending::Broke {
             place,
@@ -428,9 +421,9 @@ pub(super) mod tests {
         }
     }
 
-    impl FallingWorld for TestWorld {
-        fn block_id(&self, pos: IVec3) -> Option<String> {
-            self.blocks.get(&pos).cloned()
+    impl BlockAccess for TestWorld {
+        fn block_id(&self, pos: IVec3) -> Option<&str> {
+            self.blocks.get(&pos).map(String::as_str)
         }
 
         fn holds(&self, pos: IVec3) -> bool {
@@ -445,8 +438,8 @@ pub(super) mod tests {
             removed
         }
 
-        fn drop_item(&mut self, pos: IVec3, item: &str, count: u32) {
-            self.items.push((pos, item.to_owned(), count));
+        fn drop_item(&mut self, pos: IVec3, stack: ItemStack) {
+            self.items.push((pos, stack.id, stack.count));
         }
 
         fn put_block(&mut self, pos: IVec3, id: &str) -> bool {
@@ -457,7 +450,9 @@ pub(super) mod tests {
             self.changed.insert(pos.into());
             true
         }
+    }
 
+    impl FallingWorld for TestWorld {
         fn has_changed(&self) -> bool {
             !self.changed.is_empty()
         }

@@ -281,6 +281,7 @@ mod tests {
 
     use super::view::look;
     use super::*;
+    use crate::blocks::access::BlockAccess;
     use crate::blocks::state::{BlockStates, ORIENTATION};
     use crate::items::stack::ItemStack;
 
@@ -1429,10 +1430,10 @@ mod tests {
     }
 
     impl Yard {
-        fn at(&self, pos: IVec3) -> Option<String> {
+        fn at(&self, pos: IVec3) -> Option<&str> {
             match self.changed.get(&pos) {
-                Some(block) => block.clone(),
-                None => (pos.y <= 64).then(|| "wanderlands:dirt".to_owned()),
+                Some(block) => block.as_deref(),
+                None => (pos.y <= 64).then_some("wanderlands:dirt"),
             }
         }
 
@@ -1452,13 +1453,17 @@ mod tests {
         }
     }
 
-    impl BlockEditor for Yard {
-        fn block_id(&self, pos: IVec3) -> Option<String> {
+    impl BlockAccess for Yard {
+        fn block_id(&self, pos: IVec3) -> Option<&str> {
             self.at(pos)
         }
 
         fn block_states(&self, pos: IVec3) -> BlockStates {
             self.states.get(&pos).cloned().unwrap_or_default()
+        }
+
+        fn holds(&self, _pos: IVec3) -> bool {
+            true
         }
 
         fn remove_block(&mut self, pos: IVec3) -> bool {
@@ -1477,6 +1482,12 @@ mod tests {
             true
         }
 
+        /// The yard keeps no items; the broken blocks' drops are seen
+        /// through `BlockBroken`.
+        fn drop_item(&mut self, _pos: IVec3, _stack: ItemStack) {}
+    }
+
+    impl BlockEditor for Yard {
         fn put_block_with_states(&mut self, pos: IVec3, id: &str, states: &BlockStates) -> bool {
             if !self.put_block(pos, id) {
                 return false;
@@ -1486,10 +1497,6 @@ mod tests {
             }
             true
         }
-
-        /// The yard keeps no items; the broken blocks' drops are seen
-        /// through `BlockBroken`.
-        fn drop_item(&mut self, _pos: IVec3, _stack: ItemStack) {}
     }
 
     /// The block under the player's feet at the start of `Yard`.
@@ -1581,7 +1588,7 @@ mod tests {
     }
 
     fn block(app: &App, pos: IVec3) -> Option<String> {
-        app.world().resource::<Yard>().at(pos)
+        app.world().resource::<Yard>().at(pos).map(str::to_owned)
     }
 
     fn broken(app: &App) -> Vec<breaking::BlockBroken> {

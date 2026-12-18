@@ -78,6 +78,7 @@ mod tests {
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use super::*;
+    use crate::blocks::access::BlockAccess;
     use crate::blocks::breaking::{LAVA_ID, WATER_ID};
     use crate::blocks::kinds::leaves;
     use crate::blocks::kinds::wood::WoodKind;
@@ -86,7 +87,6 @@ mod tests {
     use crate::modes::GameMode;
     use crate::player::PlayerPlugin;
     use crate::player::breaking::{BlockBroken, BreakProgress};
-    use crate::player::ground::BlockEditor;
     use crate::player::movement::Body;
     use crate::player::pointing::{Pointed, PointedAt};
     use crate::tick::{TICK, TICKS_PER_SECOND};
@@ -664,7 +664,7 @@ mod tests {
                             // shows nothing.
                             let mut cut = world.clone();
                             for &log in &trunk {
-                                BlockEditor::remove_block(&mut cut, log);
+                                BlockAccess::remove_block(&mut cut, log);
                             }
                             if crown.iter().filter(|&&p| !connected(&cut, p)).count() >= 4 {
                                 return (world, trunk);
@@ -684,7 +684,7 @@ mod tests {
         let crown = crown_of(world, trunk);
         for &log in trunk {
             assert!(
-                BlockEditor::remove_block(world, log),
+                BlockAccess::remove_block(world, log),
                 "the player breaks the log at {log}"
             );
         }
@@ -852,7 +852,7 @@ mod tests {
         let tree = TreeType::Beech;
         let (logs, crown) = tree_in_the_air(&mut world, tree);
         for &log in &logs {
-            assert!(BlockEditor::remove_block(&mut world, log), "log at {log}");
+            assert!(BlockAccess::remove_block(&mut world, log), "log at {log}");
         }
         let mut app = app_decaying_with_items_in(world);
         let holds_leaves = |app: &App| {

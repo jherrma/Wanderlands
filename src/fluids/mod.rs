@@ -11,6 +11,7 @@
 pub mod lava;
 pub mod water;
 
+use crate::blocks::access::BlockAccess;
 use std::marker::PhantomData;
 
 use bevy::ecs::component::Mutable;
@@ -39,12 +40,8 @@ const MOST_ROUNDS: usize = 64;
 
 /// What the fluids need of the world they work in. The world area
 /// implements it for the world it shows.
-pub trait FluidWorld {
-    /// The full id of the block at `pos`; `None` for air.
-    fn block_id(&self, pos: IVec3) -> Option<String>;
-    /// Whether `pos` is part of the world. Nothing flows to a place outside
-    /// it.
-    fn holds(&self, pos: IVec3) -> bool;
+/// Nothing flows to a place the world does not hold.
+pub trait FluidWorld: BlockAccess {
     /// The fluid level of the block at `pos`, if it holds a fluid with a
     /// level. A fluid with no level is still.
     fn fluid_level(&self, pos: IVec3) -> Option<u8>;
@@ -58,10 +55,6 @@ pub trait FluidWorld {
     /// each once, and forgets them. A freshly made world has no changed
     /// places, so its fluids stay at rest.
     fn take_fluid_changes(&mut self) -> Vec<IVec3>;
-    /// Leaves `count` of the item `item` lying at `pos`, as a block that
-    /// water swept away drops it (`specification/FLUIDS.md`, Water sweeps
-    /// small blocks away).
-    fn drop_item(&mut self, pos: IVec3, item: &str, count: u32);
 }
 
 /// Water and lava in the world `W`. The world area adds it for the world it

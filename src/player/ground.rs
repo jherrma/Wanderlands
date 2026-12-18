@@ -4,11 +4,11 @@
 //! `BlockEditingPlugin`). [`Collision`] is the shape of a block as the
 //! player's body meets it.
 
+use crate::blocks::access::BlockAccess;
 use bevy::ecs::component::Mutable;
 use bevy::prelude::*;
 
 use crate::blocks::state::BlockStates;
-use crate::items::stack::ItemStack;
 use crate::player::pointing::Sight;
 
 /// What the square of one block holds for the player's body to bump into
@@ -73,31 +73,12 @@ pub trait Ground: Resource {
 /// The world as the player changes it, by breaking and placing blocks. The
 /// rules of breaking and placing are the player's; the world only holds the
 /// blocks.
-pub trait BlockEditor: Ground + Resource<Mutability = Mutable> {
-    /// The full id of the block at `pos`; `None` for air and for a place
-    /// outside the world.
-    fn block_id(&self, pos: IVec3) -> Option<String>;
-    /// The states of the block at `pos`, such as a log's tree type; none
-    /// for air, a place outside the world and a world that keeps no states.
-    fn block_states(&self, _pos: IVec3) -> BlockStates {
-        BlockStates::new()
-    }
-    /// Takes the block at `pos` away, leaving air. Returns whether a block
-    /// was taken away.
-    fn remove_block(&mut self, pos: IVec3) -> bool;
-    /// Puts the block `id` at `pos` if the place is air (or water, in a
-    /// world with water, or a replaceable plant, which the block replaces)
-    /// and part of the world.
-    /// Returns whether it was put there.
-    fn put_block(&mut self, pos: IVec3, id: &str) -> bool;
+pub trait BlockEditor: Ground + BlockAccess + Resource<Mutability = Mutable> {
     /// Puts the block `id` in the states `states` at `pos`, as
-    /// [`BlockEditor::put_block`] does: a placed block keeps the states of
+    /// [`BlockAccess::put_block`] does: a placed block keeps the states of
     /// its item, such as planks their tree type. A world that keeps no
     /// states puts the block without them.
     fn put_block_with_states(&mut self, pos: IVec3, id: &str, _states: &BlockStates) -> bool {
         self.put_block(pos, id)
     }
-    /// Leaves `stack` lying in the world at `pos`: the drop of a block the
-    /// player broke (`specification/ITEMS.md`).
-    fn drop_item(&mut self, pos: IVec3, stack: ItemStack);
 }

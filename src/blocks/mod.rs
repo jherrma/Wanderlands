@@ -1,5 +1,6 @@
 //! Block kinds.
 
+pub mod access;
 pub mod breaking;
 pub mod def;
 pub mod family;

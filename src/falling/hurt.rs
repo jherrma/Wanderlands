@@ -148,6 +148,7 @@ mod tests {
 
     use super::*;
     use crate::app_state::AppState;
+    use crate::blocks::access::BlockAccess;
     use crate::falling::FallingPlugin;
     use crate::falling::tests::{TestWorld, ground};
     use crate::player::health::MAX_HEALTH;
