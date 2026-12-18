@@ -10,9 +10,10 @@
 //! `specification/BLOCKS.md` (Glass block), `game-mechanics/BLOCKS.md` (Ids,
 //! properties, drops and tools) and `game-mechanics/BREAKING-TIMES.md`
 //! (Breaking times, row "Glass block, glass pane"). Water and lava never
-//! enter it (`specification/FLUIDS.md`). The player gets the block only from
-//! the furnace, which turns sand into it (`specification/RECIPES.md`, The
-//! furnace).
+//! enter it (`specification/FLUIDS.md`); the glass pane block is issue #217.
+//! A broken glass block gives nothing, so in survival the furnace, which
+//! turns sand into it, is where the player gets it (`specification/RECIPES.md`,
+//! The furnace).
 
 use std::time::Duration;
 
