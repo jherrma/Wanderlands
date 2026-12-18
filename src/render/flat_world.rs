@@ -295,6 +295,7 @@ impl<W: DrawnWorld> Plugin for FlatWorldPlugin<W> {
         app.init_resource::<BlockLooks>()
             .init_resource::<ChunkDrawBudget>()
             .init_resource::<DepthPassReach>()
+            .init_resource::<LeafGapReach>()
             .insert_resource(DrawnIn::<W> {
                 state: self.state,
                 shaded: self.shaded,
@@ -618,6 +619,39 @@ impl Default for DepthPassReach {
     }
 }
 
+/// How many chunks from the chunk of the camera of play, counted along x
+/// and z, crowns of leaves are drawn with the gaps of their texture and the
+/// leaves behind them (issue #721). Farther out a gap is smaller than a
+/// pixel, and a crown is drawn as solid faces: only its outer faces, with
+/// no gaps, so it hides what lies behind it. Placeholder number: from this
+/// distance on one texel of a leaf is about a pixel at full HD; no spec
+/// sets it.
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LeafGapReach(pub i32);
+
+impl Default for LeafGapReach {
+    fn default() -> Self {
+        Self(4)
+    }
+}
+
+/// The shading `chunk` is drawn with: the world's, with its crowns drawn
+/// solid where the chunk lies beyond the reach of the gaps of leaves from
+/// `centre`, the chunk of the camera of play (issue #721). Without a camera
+/// of play, as behind the main menu, crowns keep their gaps.
+fn chunk_shading(
+    shading: Shading,
+    chunk: IVec2,
+    centre: Option<IVec2>,
+    gaps: LeafGapReach,
+) -> Shading {
+    let far = centre.is_some_and(|centre| {
+        let apart = chunk.as_i64vec2() - centre.as_i64vec2();
+        apart.abs().max_element() > i64::from(gaps.0)
+    });
+    shading.with_solid_leaves(far)
+}
+
 /// The material of a look, as it is kept: solid textured blocks have one
 /// for near chunks, in the depth pass, and one for far chunks, out of it;
 /// cut-out looks are always out of it; water, lava and fire keep theirs.
@@ -674,16 +708,22 @@ fn follow_the_eye_with_depth<W: DrawnWorld>(
     mut commands: Commands,
     cameras: Query<&Transform, With<super::view_fog::EdgeFog>>,
     reach: Res<DepthPassReach>,
+    gaps: Res<LeafGapReach>,
     mut drawn: ResMut<DrawnChunks<W>>,
 ) {
     let centre = cameras.iter().next().map(|camera| {
         let at = camera.translation.xz().floor();
         IVec2::new(at.x as i32, at.y as i32).div_euclid(IVec2::splat(CHUNK_SIDE))
     });
-    if drawn.depth_centre == centre && !reach.is_changed() {
+    if drawn.depth_centre == centre && !reach.is_changed() && !gaps.is_changed() {
         return;
     }
     drawn.depth_centre = centre;
+    // The chunks that crossed the reach of the gaps of leaves are drawn
+    // again with their crowns solid or open, within the budget (issue
+    // #721): every drawn chunk is looked at once more.
+    drawn.shown = None;
+    drawn.waiting = true;
     for (&chunk, drawn) in &mut drawn.chunks {
         let near = in_depth_reach(chunk, centre, *reach);
         if drawn.near == near {
@@ -711,6 +751,47 @@ pub(super) fn lay_depth_first(
 ) {
     for camera in &cameras {
         commands.entity(camera).insert(DepthPrepass);
+    }
+}
+
+/// How dark the gaps of leaves drawn solid are, as a share of the mean
+/// colour of their leaves: the inside of a crown is in its own shade.
+/// Placeholder art, matched by eye; no spec sets it.
+const GAP_SHADE: f32 = 0.55;
+
+/// Fills the gaps of a cut-out texture of 8-bit colour with four channels
+/// (issue #721): every pixel becomes whole, the clear ones in the mean
+/// colour of the others, darkened by [`GAP_SHADE`]. A texture of another
+/// kind is left as it is.
+fn fill_gaps(image: &mut Image) {
+    if image.texture_descriptor.format.block_copy_size(None) != Some(4) {
+        return;
+    }
+    let Some(data) = image.data.as_mut() else {
+        return;
+    };
+    let covered = |pixel: &[u8; 4]| pixel[3] >= 128;
+    let (mut sum, mut count) = ([0u64; 3], 0u64);
+    for pixel in data
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|pixel| covered(pixel))
+    {
+        for (total, channel) in sum.iter_mut().zip(pixel) {
+            *total += u64::from(*channel);
+        }
+        count += 1;
+    }
+    let fill = sum.map(|total| {
+        let mean = total.checked_div(count).unwrap_or(0) as f32;
+        (mean * GAP_SHADE).round().clamp(0.0, 255.0) as u8
+    });
+    for pixel in data.as_chunks_mut::<4>().0 {
+        if !covered(pixel) {
+            pixel[..3].copy_from_slice(&fill);
+        }
+        pixel[3] = u8::MAX;
     }
 }
 
@@ -764,6 +845,26 @@ impl BlockLooks {
         handle
     }
 
+    /// The texture with this logical name with its gaps filled, for crowns
+    /// drawn solid (issue #721), made the first time it is asked for.
+    fn solid_image(
+        &mut self,
+        name: &str,
+        images: &mut Assets<Image>,
+        lookup: &AssetLookup,
+    ) -> Handle<Image> {
+        let key = format!("{name} without gaps");
+        if let Some(handle) = self.images.get(&key) {
+            return handle.clone();
+        }
+        let mut image = lookup.texture(name);
+        image.sampler = repeating(image.sampler);
+        fill_gaps(&mut image);
+        let handle = images.add(image);
+        self.images.insert(key, handle.clone());
+        handle
+    }
+
     /// The material of `look`, made the first time it is asked for.
     pub(super) fn material(
         &mut self,
@@ -774,7 +875,13 @@ impl BlockLooks {
         if let Some(material) = self.materials.get(look) {
             return material.clone();
         }
-        let base = block_material(look, |name| self.image(name, &mut stores.images, lookup));
+        let mut base = block_material(look, |name| self.image(name, &mut stores.images, lookup));
+        if look.whole {
+            // A crown drawn solid: its leaves without gaps (issue #721).
+            let name = look.texture.as_deref().unwrap_or_default();
+            base.alpha_mode = AlphaMode::Opaque;
+            base.base_color_texture = Some(self.solid_image(name, &mut stores.images, lookup));
+        }
         let material = match base.alpha_mode {
             AlphaMode::Mask(_) => {
                 LookMaterial::CutOut(stores.out_of_depth.add(OutOfDepthMaterial {
@@ -810,6 +917,7 @@ struct Drawer<'w, 's, W: DrawnWorld> {
     drawn_in: Res<'w, DrawnIn<W>>,
     lookup: Res<'w, AssetLookup>,
     depth_reach: Res<'w, DepthPassReach>,
+    gap_reach: Res<'w, LeafGapReach>,
 }
 
 /// Draws every chunk of the world `W` anew, as the state it is drawn in is
@@ -898,7 +1006,17 @@ fn draw_chunks<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, budget: Option<
                 changed.push(chunk);
             }
             Some(drawn) if drawn.stamp != shown.chunk_stamp(chunk) => beside.push(chunk),
-            Some(drawn) if drawn.shading != drawer.drawn.shading => beside.push(chunk),
+            Some(drawn)
+                if drawn.shading
+                    != chunk_shading(
+                        drawer.drawn.shading,
+                        chunk,
+                        drawer.drawn.depth_centre,
+                        *drawer.gap_reach,
+                    ) =>
+            {
+                beside.push(chunk);
+            }
             Some(_) => {}
         }
     }
@@ -1000,7 +1118,12 @@ fn all_chunks<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W) -> Vec<IVec2> {
 /// the faces around a change were drawn again, the meshes of the looks
 /// whose faces did not change stay as they are (issue #723).
 fn draw_chunk<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, chunk: IVec2) {
-    let shading = drawer.drawn.shading;
+    let shading = chunk_shading(
+        drawer.drawn.shading,
+        chunk,
+        drawer.drawn.depth_centre,
+        *drawer.gap_reach,
+    );
     let (mut old_meshes, old) = match drawer.drawn.chunks.remove(&chunk) {
         // Faces of another shading are of no use, and a chunk whose faces
         // were not kept is drawn anew too.
@@ -1105,12 +1228,13 @@ fn redrawn_faces<W: DrawnWorld>(
         .into_iter()
         .map(|place| {
             let place = IVec3::from(place);
-            let snapshot = Snapshot::sharing(
+            let mut snapshot = Snapshot::sharing(
                 shown,
                 place.saturating_sub(IVec3::splat(2)),
                 place.saturating_add(IVec3::splat(2)),
                 Rc::clone(&palette),
             );
+            snapshot.solid_leaves = shading.solid_leaves;
             (place, snapshot)
         })
         .collect();
@@ -1146,8 +1270,9 @@ fn redrawn_faces<W: DrawnWorld>(
             }
         }
     }
-    let (mut faces, gained) = groups.into_looks_and_gained(&palette);
-    looks.extend(gained);
+    let (faces, gained) = groups.into_looks_and_gained(&palette);
+    looks.extend(gained.into_iter().map(|look| shaded_look(look, shading)));
+    let mut faces = with_whole_leaves(faces, shading);
     faces.retain(|_, kind| !kind.positions.is_empty());
     (faces, Some(looks))
 }
@@ -1350,13 +1475,16 @@ impl Faces {
 /// How a block face looks: its kind's full id, the texture it shows,
 /// whether it is a flowing fluid rather than a still one, whether it is
 /// water that falls straight down, and from which side it is seen.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(super) struct Look {
     pub(super) id: String,
     pub(super) texture: Option<String>,
     pub(super) flowing: bool,
     pub(super) falling: bool,
     pub(super) seen: Seen,
+    /// Whether a cut-out look is drawn whole, without the gaps of its
+    /// texture: leaves of a crown drawn solid (issue #721).
+    pub(super) whole: bool,
 }
 
 /// From which side a face is seen. Every face but the surface of water is
@@ -1497,7 +1625,9 @@ fn covered_by(shown: &Snapshot<impl DrawnWorld>, beside: IVec3, kind: u32) -> bo
     if block.kind != kind {
         return false;
     }
-    hides_its_own_kind(&shown.kind(kind)) || inner_leaves(|at| closes_a_crown(shown, at), beside)
+    hides_its_own_kind(&shown.kind(kind))
+        || shown.solid_leaves
+        || inner_leaves(|at| closes_a_crown(shown, at), beside)
 }
 
 /// Whether the face of the block at `pos` that touches `beside` is hidden,
@@ -1788,6 +1918,9 @@ struct Snapshot<'a, W> {
     /// up from there, that level: the space below it hides the faces that
     /// point down into it, as a block would (issue #678).
     floor: Option<i32>,
+    /// Whether crowns of leaves are drawn solid: leaves then hide the
+    /// leaves beside them (issue #721).
+    solid_leaves: bool,
 }
 
 impl<'a, W: DrawnWorld> Snapshot<'a, W> {
@@ -1825,6 +1958,7 @@ impl<'a, W: DrawnWorld> Snapshot<'a, W> {
             palette,
             looks_follow_ids: world.looks_follow_ids(),
             floor: world.closed_below().then(|| world.lowest_level()),
+            solid_leaves: false,
         }
     }
 
@@ -2030,6 +2164,7 @@ impl Groups {
                 flowing: key.flowing,
                 falling: key.falling,
                 seen: key.seen,
+                whole: false,
             };
             if grew {
                 gained.push(look.clone());
@@ -2047,6 +2182,37 @@ fn faces_in(
     highest: i32,
     shading: Shading,
 ) -> BTreeMap<Look, Faces> {
+    with_whole_leaves(faces_of_blocks_in(world, xs, zs, highest, shading), shading)
+}
+
+/// `look` as `shading` draws it: the leaves of a crown drawn solid show
+/// whole (issue #721).
+fn shaded_look(look: Look, shading: Shading) -> Look {
+    let whole = shading.solid_leaves && look.id == leaves::ID;
+    Look { whole, ..look }
+}
+
+/// `faces` by their looks as `shading` draws them ([`shaded_look`]).
+fn with_whole_leaves(faces: BTreeMap<Look, Faces>, shading: Shading) -> BTreeMap<Look, Faces> {
+    if !shading.solid_leaves {
+        return faces;
+    }
+    faces
+        .into_iter()
+        .map(|(look, faces)| (shaded_look(look, shading), faces))
+        .collect()
+}
+
+/// The faces of the blocks in the box of `xs`, `zs` and the levels up to
+/// `highest`, by look, as [`faces_in`] gives them, before crowns drawn
+/// solid get their whole look.
+fn faces_of_blocks_in(
+    world: &impl DrawnWorld,
+    xs: std::ops::Range<i32>,
+    zs: std::ops::Range<i32>,
+    highest: i32,
+    shading: Shading,
+) -> BTreeMap<Look, Faces> {
     if xs.is_empty() || zs.is_empty() || highest < 0 {
         return BTreeMap::new();
     }
@@ -2055,11 +2221,13 @@ fn faces_in(
     // Nothing lies below the world's lowest level, so nothing below it is
     // read.
     let lowest = world.lowest_level().max(0);
-    let shown = &Snapshot::of(
+    let mut snapshot = Snapshot::of(
         world,
         IVec3::new(xs.start - 1, lowest - 1, zs.start - 1),
         IVec3::new(xs.end, highest.saturating_add(2), zs.end),
     );
+    snapshot.solid_leaves = shading.solid_leaves;
+    let shown = &snapshot;
     let mut groups = Groups::default();
     // Most blocks of a chunk are air or lie deep in the ground, where every
     // face is hidden: they are passed over at once, by plain indexing into
@@ -2538,6 +2706,64 @@ mod tests {
 
     /// The faces of the looks of block `id` in `world`, each as its
     /// outward direction and the corner of its block (its smallest corner).
+    /// The block of each face of the leaves of `world`, drawn with
+    /// `shading`.
+    fn faces_of_shaded(world: &impl DrawnWorld, shading: Shading) -> Vec<IVec3> {
+        let width = world.width();
+        faces_in(world, 0..width, 0..width, world.highest_level(), shading)
+            .into_iter()
+            .filter(|(look, _)| look.id == leaves::ID)
+            .flat_map(|(_, faces)| faces.blocks.clone())
+            .collect()
+    }
+
+    /// Whether the material of `look` is cut out, and whether its texture
+    /// has a clear pixel; `None` if it could not be made.
+    fn look_cut_and_clear(look: &Look) -> Option<(bool, bool)> {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Mesh>()
+            .init_asset::<Image>()
+            .init_asset::<StandardMaterial>()
+            .init_asset::<BlockMaterial>()
+            .init_asset::<OutOfDepthMaterial>()
+            .init_resource::<AssetLookup>()
+            .init_resource::<BlockLooks>();
+        let look = look.clone();
+        let material = app
+            .world_mut()
+            .run_system_once(
+                move |mut stores: DrawStores,
+                      mut looks: ResMut<BlockLooks>,
+                      lookup: Res<AssetLookup>| {
+                    looks.material(&look, &mut stores, &lookup)
+                },
+            )
+            .ok()?;
+        let base = match material {
+            LookMaterial::Whole(handle) => app
+                .world()
+                .resource::<Assets<StandardMaterial>>()
+                .get(&handle)?
+                .clone(),
+            LookMaterial::Solid { far, .. } | LookMaterial::CutOut(far) => app
+                .world()
+                .resource::<Assets<OutOfDepthMaterial>>()
+                .get(&far)?
+                .base
+                .clone(),
+        };
+        let image = app
+            .world()
+            .resource::<Assets<Image>>()
+            .get(base.base_color_texture.as_ref()?)?;
+        let data = image.data.as_ref()?;
+        Some((
+            matches!(base.alpha_mode, AlphaMode::Mask(_)),
+            data.as_chunks::<4>().0.iter().any(|pixel| pixel[3] < 128),
+        ))
+    }
+
     fn faces_of(world: &impl DrawnWorld, id: &str) -> Vec<(IVec3, IVec3)> {
         block_faces(world)
             .into_iter()
@@ -2694,6 +2920,110 @@ mod tests {
             "against {} before",
             outside + 2 * pairs
         );
+    }
+
+    #[test]
+    fn a_far_crown_is_drawn_as_its_outer_faces_only() {
+        // Issue #721: far away a gap of a leaf is smaller than a pixel, so a
+        // crown is drawn as solid faces: only those on its outside.
+        let crown = Crown::default();
+        let side = (Crown::HIGH - Crown::LOW + 1) as usize;
+        let solid = Shading::NONE.with_solid_leaves(true);
+        let faces = faces_in(&crown, 0..crown.width(), 0..crown.width(), 7, solid);
+        let count: usize = faces
+            .iter()
+            .filter(|(look, _)| look.id == leaves::ID)
+            .map(|(_, faces)| faces.blocks.len())
+            .sum();
+        // Each face of a block is one block's worth of a joined face.
+        let open: usize = block_faces(&crown)
+            .iter()
+            .filter(|(look, _)| look.id == leaves::ID)
+            .map(|(_, faces)| faces.blocks.len())
+            .sum();
+        assert!(count < open, "{count} faces drawn solid, {open} with gaps");
+        assert_eq!(
+            faces_of_shaded(&crown, solid).len(),
+            6 * side * side,
+            "the outer faces of the crown"
+        );
+    }
+
+    #[test]
+    fn a_far_crown_shows_its_leaves_whole() {
+        // Issue #721: no gaps far away; up close the crown keeps its look.
+        let crown = Crown::default();
+        let drawn = |solid| {
+            faces_in(
+                &crown,
+                0..crown.width(),
+                0..crown.width(),
+                7,
+                Shading::NONE.with_solid_leaves(solid),
+            )
+            .into_keys()
+            .filter(|look| look.id == leaves::ID)
+            .map(|look| look.whole)
+            .collect::<BTreeSet<bool>>()
+        };
+        assert_eq!(drawn(true), BTreeSet::from([true]), "far");
+        assert_eq!(drawn(false), BTreeSet::from([false]), "near");
+    }
+
+    #[test]
+    fn leaves_shown_whole_have_no_gaps() {
+        // Issue #721: the look of a crown drawn solid is not cut out, and
+        // its texture has no clear pixel.
+        let whole = Look {
+            whole: true,
+            ..plain_look(leaves::ID, "wanderlands:block/oak_leaves")
+        };
+        let open = plain_look(leaves::ID, "wanderlands:block/oak_leaves");
+        assert_eq!(look_cut_and_clear(&whole), Some((false, false)), "whole");
+        assert_eq!(look_cut_and_clear(&open), Some((true, true)), "with gaps");
+    }
+
+    #[test]
+    fn filling_the_gaps_makes_every_pixel_whole_and_keeps_the_leaves() {
+        // Issue #721: a far crown has no gaps; its leaves keep their colour,
+        // and its gaps are in the shade of the crown.
+        let leaf = [40, 120, 30, 255];
+        let gap = [0, 0, 0, 0];
+        let mut image = Image::new(
+            bevy::render::render_resource::Extent3d {
+                width: 2,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+            bevy::render::render_resource::TextureDimension::D2,
+            [leaf, gap].concat(),
+            bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb,
+            RenderAssetUsages::default(),
+        );
+        fill_gaps(&mut image);
+        let data = image.data.unwrap_or_default();
+        assert_eq!(data[..4], leaf, "a leaf pixel is kept");
+        assert_eq!(data[7], u8::MAX, "the gap is whole");
+        assert!(
+            data[4..7]
+                .iter()
+                .zip(&leaf)
+                .all(|(filled, leaf)| filled <= leaf),
+            "the gap is in the crown's shade: {:?}",
+            &data[4..8]
+        );
+    }
+
+    #[test]
+    fn crowns_far_from_the_camera_of_play_are_drawn_solid() {
+        // Issue #721: up close a crown keeps its gaps; beyond the reach of
+        // the gaps it is solid; behind the main menu, with no camera of
+        // play, every crown keeps its gaps.
+        let reach = LeafGapReach(4);
+        let at = |chunk, centre| chunk_shading(Shading::NONE, chunk, centre, reach).solid_leaves;
+        assert!(!at(IVec2::new(4, -4), Some(IVec2::ZERO)), "at the reach");
+        assert!(at(IVec2::new(5, 0), Some(IVec2::ZERO)), "beyond it");
+        assert!(!at(IVec2::new(40, 0), None), "with no camera of play");
     }
 
     #[test]
@@ -2919,6 +3249,7 @@ mod tests {
             flowing: false,
             falling: false,
             seen: Seen::Both,
+            whole: false,
         };
         let water = colour(&water);
         assert_ne!(still[0], flowing[0], "still and flowing lava");
@@ -2937,6 +3268,7 @@ mod tests {
             flowing: false,
             falling: false,
             seen: Seen::Both,
+            whole: false,
         };
         let material = block_material(&look, |_| Handle::default());
         assert!(
@@ -2958,6 +3290,7 @@ mod tests {
             flowing: false,
             falling: false,
             seen: Seen::Both,
+            whole: false,
         };
         let material = block_material(&look, |_| Handle::default());
         assert!(
@@ -2976,6 +3309,7 @@ mod tests {
             flowing: false,
             falling: false,
             seen: Seen::Both,
+            whole: false,
         }
     }
 
@@ -3263,6 +3597,7 @@ mod tests {
                     flowing: false,
                     falling: false,
                     seen,
+                    whole: false,
                 };
                 block_material(&look, |_| Handle::default())
             };
