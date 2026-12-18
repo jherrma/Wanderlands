@@ -496,6 +496,63 @@ mod tests {
         );
     }
 
+    /// How far the view turns, left and up, in an app whose mouse sensitivity
+    /// is `percent`, for one mouse movement of `delta`.
+    fn turn_with_sensitivity(percent: u32, delta: Vec2) -> (f32, f32) {
+        let mut app = app_in_the_world();
+        let mut settings = crate::settings::Settings::default();
+        settings.set_mouse_sensitivity(percent);
+        app.insert_resource(settings);
+        let before = player_body(&mut app);
+        move_the_mouse(&mut app, delta);
+        let after = player_body(&mut app);
+        (after.yaw - before.yaw, after.pitch - before.pitch)
+    }
+
+    #[test]
+    fn the_mouse_sensitivity_sets_how_far_one_mouse_movement_turns_the_view() {
+        use crate::settings::{MAX_SENSITIVITY, MIN_SENSITIVITY, STARTING_SENSITIVITY};
+        // Issue #646: the same movement turns the view further at a higher
+        // sensitivity, in proportion, sideways and up and down alike.
+        let delta = Vec2::new(-20.0, -10.0);
+        let (low, start, high) = (
+            turn_with_sensitivity(MIN_SENSITIVITY, delta),
+            turn_with_sensitivity(STARTING_SENSITIVITY, delta),
+            turn_with_sensitivity(MAX_SENSITIVITY, delta),
+        );
+        assert!(
+            low.0 > 0.0 && low.1 > 0.0,
+            "the lowest still turns: {low:?}"
+        );
+        assert!(
+            low.0 < start.0 && start.0 < high.0,
+            "{low:?} {start:?} {high:?}"
+        );
+        assert!(
+            low.1 < start.1 && start.1 < high.1,
+            "{low:?} {start:?} {high:?}"
+        );
+        let ratio = MAX_SENSITIVITY as f32 / STARTING_SENSITIVITY as f32;
+        assert!(
+            (high.0 / start.0 - ratio).abs() < 1e-3,
+            "{start:?} {high:?}"
+        );
+        assert!(
+            (high.1 / start.1 - ratio).abs() < 1e-3,
+            "{start:?} {high:?}"
+        );
+        // At the starting sensitivity the view turns as the turning rule
+        // (`look`) turns it, as before the setting existed.
+        let mut expected = player_body(&mut app_in_the_world());
+        let (yaw, pitch) = (expected.yaw, expected.pitch);
+        look(&mut expected, delta);
+        assert!((start.0 - (expected.yaw - yaw)).abs() < 1e-6, "{start:?}");
+        assert!(
+            (start.1 - (expected.pitch - pitch)).abs() < 1e-6,
+            "{start:?}"
+        );
+    }
+
     #[test]
     fn the_view_does_not_turn_while_the_pointer_is_not_held() {
         let mut app = app_in_the_world();

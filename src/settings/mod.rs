@@ -4,7 +4,8 @@
 //!
 //! The settings hold vertical sync (issue #497), the view distance, which
 //! sets the simulation distance too (issue #644), corner shading (issue #566),
-//! shadows (issue #569) and the volume of all sounds. The file is
+//! shadows (issue #569), the volume of all sounds and the mouse sensitivity
+//! (issue #646). The file is
 //! read once at start; a missing file is a new player and gives the
 //! defaults, and a file that cannot be read or understood is reported in
 //! the log and also gives the defaults, never a crash (rule 28). The
@@ -76,6 +77,37 @@ pub fn nearest_volume(percent: u32) -> u32 {
     }
 }
 
+/// The step of the mouse sensitivity, in percent of the turn per mouse
+/// movement the game had before the setting existed. No spec sets the
+/// sensitivity's numbers yet; the range, the step and the starting value
+/// are our own pick (issue #646) until the game spec sets them (issue #653).
+pub const SENSITIVITY_STEP: u32 = 10;
+
+/// The lowest mouse sensitivity, in percent. Above zero, so the mouse always
+/// turns the view.
+pub const MIN_SENSITIVITY: u32 = 10;
+
+/// The highest mouse sensitivity, in percent.
+pub const MAX_SENSITIVITY: u32 = 300;
+
+/// The mouse sensitivity a new player starts with, in percent: the turn per
+/// mouse movement the game had before the setting existed.
+pub const STARTING_SENSITIVITY: u32 = 100;
+
+/// The mouse sensitivity nearest to `percent` that the setting offers: a
+/// multiple of [`SENSITIVITY_STEP`] from [`MIN_SENSITIVITY`] to
+/// [`MAX_SENSITIVITY`], the lower one when two are equally near.
+pub fn nearest_sensitivity(percent: u32) -> u32 {
+    let percent = percent.clamp(MIN_SENSITIVITY, MAX_SENSITIVITY);
+    let below = percent / SENSITIVITY_STEP * SENSITIVITY_STEP;
+    let nearest = if percent - below > SENSITIVITY_STEP / 2 {
+        below + SENSITIVITY_STEP
+    } else {
+        below
+    };
+    nearest.clamp(MIN_SENSITIVITY, MAX_SENSITIVITY)
+}
+
 /// The player's settings.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -108,6 +140,12 @@ pub struct Settings {
     /// (`specification/MENUS.md`, Settings; `game-mechanics/SOUND.md`,
     /// Volume setting).
     pub volume: u32,
+    /// How far the view turns for one movement of the mouse, in percent of
+    /// the turn the game had before the setting existed: [`MIN_SENSITIVITY`]
+    /// to [`MAX_SENSITIVITY`] in steps of [`SENSITIVITY_STEP`]
+    /// (`specification/MENUS.md`, Settings). A file written before the
+    /// setting existed starts it at [`STARTING_SENSITIVITY`].
+    pub mouse_sensitivity: u32,
 }
 
 impl Default for Settings {
@@ -119,17 +157,19 @@ impl Default for Settings {
             corner_shading: true,
             shadows: false,
             volume: STARTING_VOLUME,
+            mouse_sensitivity: STARTING_SENSITIVITY,
         }
     }
 }
 
 impl Settings {
-    /// The settings with the view distance and the volume made valid: each
-    /// is the nearest choice.
+    /// The settings with the view distance, the volume and the mouse
+    /// sensitivity made valid: each is the nearest choice.
     pub fn checked(self) -> Self {
         Self {
             view_distance: nearest_distance(self.view_distance),
             volume: nearest_volume(self.volume),
+            mouse_sensitivity: nearest_sensitivity(self.mouse_sensitivity),
             ..self
         }
     }
@@ -159,6 +199,19 @@ impl Settings {
     pub fn set_volume(&mut self, percent: u32) {
         self.volume = percent;
         *self = self.checked();
+    }
+
+    /// Sets the mouse sensitivity to the step nearest to `percent`, within
+    /// its range.
+    pub fn set_mouse_sensitivity(&mut self, percent: u32) {
+        self.mouse_sensitivity = percent;
+        *self = self.checked();
+    }
+
+    /// How many times as far one mouse movement turns the view as it did
+    /// before the setting existed.
+    pub fn mouse_turn_factor(&self) -> f32 {
+        nearest_sensitivity(self.mouse_sensitivity) as f32 / 100.0
     }
 }
 
@@ -385,6 +438,47 @@ mod tests {
         for step in 0..=20 {
             assert_eq!(nearest_volume(step * 5), step * 5);
         }
+    }
+
+    #[test]
+    fn a_new_player_turns_the_view_as_far_as_before_the_setting_existed() {
+        // Issue #646: the starting mouse sensitivity keeps the turn per mouse
+        // movement the game had, and lies inside the range offered.
+        let settings = Settings::default();
+        assert_eq!(settings.mouse_turn_factor(), 1.0);
+        assert!((MIN_SENSITIVITY..=MAX_SENSITIVITY).contains(&settings.mouse_sensitivity));
+    }
+
+    #[test]
+    fn a_higher_mouse_sensitivity_turns_the_view_further() {
+        let mut settings = Settings::default();
+        let mut factors = Vec::new();
+        for percent in (MIN_SENSITIVITY..=MAX_SENSITIVITY).step_by(SENSITIVITY_STEP as usize) {
+            settings.set_mouse_sensitivity(percent);
+            factors.push(settings.mouse_turn_factor());
+        }
+        assert!(factors.len() > 2, "more than two choices");
+        assert!(factors[0] > 0.0, "the lowest sensitivity still turns");
+        assert!(
+            factors.windows(2).all(|pair| pair[0] < pair[1]),
+            "{factors:?}"
+        );
+    }
+
+    #[test]
+    fn the_mouse_sensitivity_stays_within_its_range_and_on_its_steps() {
+        let mut settings = Settings::default();
+        settings.set_mouse_sensitivity(0);
+        assert_eq!(settings.mouse_sensitivity, MIN_SENSITIVITY, "never zero");
+        settings.set_mouse_sensitivity(u32::MAX);
+        assert_eq!(settings.mouse_sensitivity, MAX_SENSITIVITY);
+        settings.set_mouse_sensitivity(STARTING_SENSITIVITY + SENSITIVITY_STEP / 2 - 1);
+        assert_eq!(settings.mouse_sensitivity, STARTING_SENSITIVITY);
+        settings.set_mouse_sensitivity(STARTING_SENSITIVITY + SENSITIVITY_STEP / 2 + 1);
+        assert_eq!(
+            settings.mouse_sensitivity,
+            STARTING_SENSITIVITY + SENSITIVITY_STEP
+        );
     }
 
     #[test]
@@ -681,6 +775,62 @@ mod file_tests {
             let json = format!("{{\"version\": 1, \"volume\": {written}}}");
             assert!(std::fs::write(&file, json).is_ok());
             assert_eq!(load_settings(&file).volume, wanted, "{written}%");
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn the_mouse_sensitivity_reads_back_as_it_was_written() {
+        let root = scratch("round-trip-sensitivity");
+        let file = settings_file(&root);
+        for mouse_sensitivity in [MIN_SENSITIVITY, STARTING_SENSITIVITY, MAX_SENSITIVITY] {
+            let settings = Settings {
+                mouse_sensitivity,
+                ..default()
+            };
+            assert!(write_settings(&file, &settings).is_ok());
+            assert_eq!(read_settings(&file).ok(), Some(settings));
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_file_of_before_the_mouse_sensitivity_starts_it_at_its_default() {
+        // A settings file written before issue #646 still loads, with
+        // everything it holds.
+        let root = scratch("before-sensitivity");
+        let file = settings_file(&root);
+        let old = br#"{"version": 1, "vsync": false, "view_distance": 49, "corner_shading": false, "shadows": true, "volume": 40}"#;
+        assert!(std::fs::write(&file, old).is_ok());
+        let read = load_settings(&file);
+        assert_eq!(read.mouse_sensitivity, STARTING_SENSITIVITY);
+        assert_eq!(
+            (
+                read.vsync,
+                read.view_distance,
+                read.corner_shading,
+                read.shadows,
+                read.volume
+            ),
+            (false, 49, false, true, 40),
+            "what the file holds is taken"
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_file_with_a_mouse_sensitivity_the_game_does_not_offer_gives_a_valid_one() {
+        let root = scratch("no-step-sensitivity");
+        let file = settings_file(&root);
+        for written in [0, 1, MAX_SENSITIVITY + 1, u32::MAX] {
+            let json = format!("{{\"version\": 1, \"mouse_sensitivity\": {written}}}");
+            assert!(std::fs::write(&file, json).is_ok());
+            let read = load_settings(&file).mouse_sensitivity;
+            assert!(
+                (MIN_SENSITIVITY..=MAX_SENSITIVITY).contains(&read)
+                    && read.is_multiple_of(SENSITIVITY_STEP),
+                "{written}% read as {read}%"
+            );
         }
         let _ = std::fs::remove_dir_all(root);
     }
