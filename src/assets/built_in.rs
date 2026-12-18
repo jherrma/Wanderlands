@@ -308,6 +308,18 @@ pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/textures/items/wheat_seeds.png"),
     ),
     (
+        "wanderlands:item/string",
+        include_bytes!("../../assets/textures/items/string.png"),
+    ),
+    (
+        "wanderlands:item/snowball",
+        include_bytes!("../../assets/textures/items/snowball.png"),
+    ),
+    (
+        "wanderlands:item/arrow",
+        include_bytes!("../../assets/textures/items/arrow.png"),
+    ),
+    (
         "wanderlands:block/sand",
         include_bytes!("../../assets/textures/blocks/sand.png"),
     ),
