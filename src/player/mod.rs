@@ -2088,8 +2088,8 @@ mod tests {
 
     #[test]
     fn a_torch_is_placed_on_the_top_of_a_block() {
-        // game-mechanics/BLOCKS.md, Blocks: states: the side the torch is set
-        // on is a state; specification/BLOCKS.md, Torch: it can be placed on
+        // game-mechanics/BLOCKS.md, Blocks: ids and states: the side the torch
+        // is set on is a state; specification/BLOCKS.md, Torch: it can be placed on
         // the top of a solid block.
         let below = IVec3::new(1, 64, 0);
         let mut app = torch_in_hand_looking_at(Yard::default(), below);
@@ -2100,8 +2100,8 @@ mod tests {
 
     #[test]
     fn a_torch_is_placed_on_a_side_of_a_block_facing_away_from_it() {
-        // game-mechanics/BLOCKS.md, Blocks: states: the side the torch is set
-        // on is a state. The torch east of nothing: it stands west of the
+        // game-mechanics/BLOCKS.md, Blocks: ids and states: the side the torch
+        // is set on is a state. The torch east of nothing: it stands west of the
         // block it is set on, so its state names west.
         let mut app = torch_in_hand_looking_at(yard_with(AHEAD, "wanderlands:dirt"), AHEAD);
         look_east(&mut app);
@@ -2149,8 +2149,8 @@ mod tests {
 
     #[test]
     fn a_torch_put_into_water_is_destroyed_into_a_torch_item() {
-        // specification/FLUIDS.md and game-mechanics/FLUIDS.md: water
-        // destroys a torch into a torch item. No block is put there.
+        // specification/BLOCKS.md, Torch: a torch placed in water is destroyed
+        // and the water drops it as an item. No block is put there.
         let mut yard = yard_with(AHEAD, "wanderlands:dirt");
         yard.set(BEFORE_AHEAD, Some(crate::blocks::breaking::WATER_ID));
         let mut app = torch_in_hand_looking_at(yard, AHEAD);

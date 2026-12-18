@@ -8,7 +8,7 @@
 //! `game-mechanics/BLOCKS.md` (Ids, properties, drops and tools) and
 //! `game-mechanics/BREAKING-TIMES.md` (row "Grass, sapling, torch"). The side
 //! a torch is set on is a state of the block (`game-mechanics/BLOCKS.md`,
-//! Ids). What the torch lights is issue #219.
+//! Blocks: ids and states). What the torch lights is issue #219.
 
 use std::time::Duration;
 
@@ -19,7 +19,7 @@ use crate::items::tools::Tool;
 use crate::modes::GameMode;
 
 /// The id of the torch block and of the torch item, which share it
-/// (`game-mechanics/BLOCKS.md`, Ids).
+/// (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
 pub const ID: &str = "wanderlands:torch";
 
 /// The logical name of the torch block's picture, for the asset lookup.
@@ -144,7 +144,7 @@ mod tests {
 
     #[test]
     fn the_torch_has_a_valid_id_under_the_base_namespace() {
-        // game-mechanics/BLOCKS.md, Ids: torch, `torch`.
+        // game-mechanics/BLOCKS.md, Blocks: ids and states: torch, `torch`.
         assert_eq!(ID, "wanderlands:torch");
         assert!(is_valid_id(ID));
         assert!(ID.starts_with(&format!("{BASE_NAMESPACE}:")));

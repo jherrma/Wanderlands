@@ -13,7 +13,7 @@
 //! (`specification/BLOCKS.md`, Plants). A torch is set on the top or a side
 //! of a block that stops the player, never under one, and takes the side it is
 //! set on as a state; a torch put into water is destroyed into a torch item
-//! (`specification/BLOCKS.md`, Torch; `specification/FLUIDS.md`).
+//! (`specification/BLOCKS.md`, Torch).
 //!
 //! A right click on a usable block uses it instead, in every game mode, and
 //! places nothing, whatever is in hand (`specification/CONTROLS.md`). Of the
@@ -167,7 +167,7 @@ pub(super) fn place_pointed<G: BlockEditor>(
     };
     if held.id == torch::ID && world.block_id(target) == Some(breaking::WATER_ID) {
         // Water destroys the torch into a torch item
-        // (`specification/FLUIDS.md`); no block is put there.
+        // (`specification/BLOCKS.md`, Torch); no block is put there.
         world.drop_item(target, ItemStack::new(torch::ID, 1));
     } else if world.put_block_with_states(target, &held.id, &states) {
         placed.write(BlockPlaced {

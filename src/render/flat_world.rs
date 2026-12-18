@@ -1454,7 +1454,7 @@ fn keeps_its_look(id: &str) -> bool {
 
 /// Whether the block at `pos` darkens the face corners next to it: every
 /// drawn block but water, lava, fire, plants and the torch, which light
-/// passes (`game-mechanics/BLOCKS.md`, Blocks: plants and the torch).
+/// passes (`game-mechanics/BLOCKS.md`, Blocks: plants; Blocks: properties).
 fn darkens_corners(shown: &Snapshot<impl DrawnWorld>, pos: IVec3) -> bool {
     let cell = shown.cell(pos);
     cell.solid
@@ -1499,7 +1499,7 @@ fn add_plant_faces<'a, W: DrawnWorld>(
 
 /// Adds the faces of the torch at `pos` to `kinds`: in the middle of its
 /// square, or nearer the block it is set against when that is a side of it
-/// (`game-mechanics/BLOCKS.md`, the torch). See [`add_crossed_faces`].
+/// (`game-mechanics/BLOCKS.md`, Blocks: properties). See [`add_crossed_faces`].
 fn add_torch_faces<'a, W: DrawnWorld>(
     kinds: &mut BTreeMap<Look, Faces>,
     shown: &Snapshot<'a, W>,
