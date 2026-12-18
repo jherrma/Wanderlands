@@ -9,6 +9,7 @@ use bevy::prelude::*;
 
 use crate::blocks::access::BlockAccess;
 use crate::blocks::breaking::WATER_ID;
+use crate::blocks::family::is_see_through;
 use crate::blocks::kinds::air::AIR_ID;
 use crate::blocks::kinds::leaves::{self, Leaves};
 use crate::blocks::kinds::plants::{Plant, placing_replaces};
@@ -30,12 +31,6 @@ use crate::worldgen::WorldSeed;
 use super::block_kinds::collision_of;
 use super::block_world::{BlockWorld, HIGHEST_LEVEL};
 use super::streaming::MadeWorld;
-
-/// Whether the faces behind a block of the kind `id` stay visible: behind
-/// water, leaves and plants (`game-mechanics/BLOCKS.md`, Blocks: plants).
-fn seen_through(id: &str) -> bool {
-    id == WATER_ID || id == leaves::ID || Plant::from_id(id).is_some()
-}
 
 impl MadeWorld {
     /// Takes the block at a place of a made chunk away, leaving air.
@@ -246,7 +241,7 @@ impl DrawnWorld for MadeWorld {
     }
 
     fn see_through(&self, pos: IVec3) -> bool {
-        self.block_id(pos).is_some_and(seen_through)
+        self.block_id(pos).is_some_and(is_see_through)
     }
 
     /// Logs, planks and leaves show the texture of their tree type, a state
@@ -318,7 +313,7 @@ impl DrawnWorld for MadeWorld {
             Some(id) => Cell {
                 solid: true,
                 id: Some(id),
-                see_through: seen_through(id),
+                see_through: is_see_through(id),
                 level: MadeWorld::fluid_level(self, pos),
             },
         }
@@ -333,7 +328,7 @@ impl DrawnWorld for MadeWorld {
                 Some(id) => Cell {
                     solid: true,
                     id: Some(id),
-                    see_through: seen_through(id),
+                    see_through: is_see_through(id),
                     level,
                 },
             });

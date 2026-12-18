@@ -1118,23 +1118,36 @@ fn inner_leaves<'a>(cell: impl Fn(IVec3) -> Cell<'a>, pos: IVec3) -> bool {
         .all(|(normal, _)| closes_a_crown(&cell(pos.saturating_add(*normal))))
 }
 
-/// Whether the face of the block at `pos` that touches `beside` is hidden: a
-/// block hides it, unless that block can be seen through and is of another
-/// kind (water does not hide the ground under it, but does hide water), or
-/// of a kind that does not hide its own: leaves hide leaves only inside a
-/// crown ([`inner_leaves`]).
-pub(super) fn hidden(shown: &impl DrawnWorld, pos: IVec3, beside: IVec3) -> bool {
-    if !shown.is_solid(beside) {
+/// Whether the face of a block of the kind `id` that touches the block
+/// `beside`, at `at`, is hidden: a block hides it, unless that block can be
+/// seen through and is of another kind (water does not hide the ground under
+/// it, but does hide water), or of a kind that does not hide its own: leaves
+/// hide leaves only inside a crown ([`inner_leaves`]). `cell` tells the
+/// blocks around `at`.
+fn covered_by<'a>(
+    beside: &Cell,
+    at: IVec3,
+    id: Option<&str>,
+    cell: impl Fn(IVec3) -> Cell<'a>,
+) -> bool {
+    if !beside.solid {
         return false;
     }
-    if !shown.see_through(beside) {
+    if !beside.see_through {
         return true;
     }
-    let id = shown.block_id(beside);
-    if !shown.same_kind(beside, pos) {
+    if beside.id != id {
         return false;
     }
-    hides_its_own_kind(id) || inner_leaves(|at| shown.cell(at), beside)
+    hides_its_own_kind(id) || inner_leaves(cell, at)
+}
+
+/// Whether the face of the block at `pos` that touches `beside` is hidden,
+/// as [`covered_by`] tells.
+pub(super) fn hidden(shown: &impl DrawnWorld, pos: IVec3, beside: IVec3) -> bool {
+    covered_by(&shown.cell(beside), beside, shown.block_id(pos), |at| {
+        shown.cell(at)
+    })
 }
 
 /// The faces of the shown square, by look, with a face only where a block
@@ -1329,17 +1342,7 @@ impl<'a, W: DrawnWorld> Snapshot<'a, W> {
     /// Whether the face of a block of `id` that touches `beside` is hidden,
     /// as [`hidden`] tells.
     fn hidden(&self, id: Option<&str>, beside: IVec3) -> bool {
-        let other = self.cell(beside);
-        if !other.solid {
-            return false;
-        }
-        if !other.see_through {
-            return true;
-        }
-        if other.id != id {
-            return false;
-        }
-        hides_its_own_kind(id) || inner_leaves(|at| self.cell(at), beside)
+        covered_by(&self.cell(beside), beside, id, |at| self.cell(at))
     }
 }
 

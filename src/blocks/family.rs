@@ -93,6 +93,14 @@ pub fn family(id: &str) -> Family {
     }
 }
 
+/// Whether the faces behind a block of the kind `id` stay visible: behind
+/// water, leaves and plants (`game-mechanics/BLOCKS.md`, Blocks: plants).
+/// Drawing asks this of every block, so it checks the ids directly rather
+/// than through [`family`]; a test holds the two to the same answer.
+pub fn is_see_through(id: &str) -> bool {
+    id == WATER_ID || id == leaves::ID || Plant::from_id(id).is_some()
+}
+
 #[cfg(test)]
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
@@ -153,5 +161,16 @@ mod tests {
         for id in ["somepack:stone", "stone", "wanderlands:no_such_block", ""] {
             assert_eq!(family(id), Family::Other, "{id}");
         }
+    }
+
+    #[test]
+    fn water_leaves_and_plants_are_the_see_through_families() {
+        // game-mechanics/BLOCKS.md, Blocks: plants; water and leaves show
+        // what is behind them.
+        for (id, family) in known() {
+            let expected = matches!(family, Family::Water | Family::Leaves | Family::Plant(_));
+            assert_eq!(is_see_through(id), expected, "{id}");
+        }
+        assert!(!is_see_through("somepack:glass"), "an unknown id hides");
     }
 }
