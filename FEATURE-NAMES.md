@@ -103,8 +103,8 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - You died, Return to the world: the text and the one button of the death screen; the button returns the player to the world (`specification/MENUS.md`, The death screen; origin: original).
 - world list: the submenu that lists the saved worlds with their names and seeds; the player deletes worlds and starts a new world there.
 - auto-save: the setting that saves the world every few minutes.
-- simulation distance: the setting for how far from the player the world keeps working, such as a burning furnace.
-- view distance: the setting for how far from the player the world is shown.
+- simulation distance: how far from the player the world keeps working, such as a burning furnace; not a setting of its own, it follows the view distance.
+- view distance: the setting for how far from the player the world is shown; it sets the simulation distance too.
 - shadows (plain word): the setting that lets blocks cast shadows from the sun and the moon; desktop versions only (`specification/MENUS.md`, Settings).
 - corner shading: the setting that darkens the corners of block faces where blocks meet (`specification/WORLD.md`, Shading of blocks; origin: original name for a reference mechanic).
 - volume (plain word): the setting for the loudness of all sounds, from silent to full (`specification/MENUS.md`, Settings; `game-mechanics/SOUND.md`, Volume setting).

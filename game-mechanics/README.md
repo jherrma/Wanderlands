@@ -195,7 +195,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Sharpness (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | A level-based flat bonus on the weapon, added after the critical multiplier; values per level open. |
 | Sky and clouds (heading) | [WORLD.md](WORLD.md) | The sky's colour by day and by night; the cloud layer from level 208, 4 blocks high, squares of 8 by 8 blocks, about a third covered, drifting west at 1 block a second, drawn to 512 blocks. |
 | Sky light and time of day (heading) | [LIGHT.md](LIGHT.md) | Sky light 15 by day and 4 at midnight; day length and times of day; moonlight (open). |
-| Simulation distance (heading) | [WORLD.md](WORLD.md) | Simulation and view distances the player can choose. |
+| Simulation distance (heading) | [WORLD.md](WORLD.md) | View distances the player can choose; the simulation distance follows the view distance. |
 | Sleeping (heading) | [MISC.md](MISC.md) | The sleep fade takes 10 seconds. |
 | Smelting time | [FURNACE.md](FURNACE.md) | Every furnace recipe takes 10 seconds. |
 | Snow line | [BIOMES.md](BIOMES.md) | Mountains: about level 120 (operator); the climate rule that sets it. |
