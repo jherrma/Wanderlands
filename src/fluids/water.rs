@@ -24,6 +24,7 @@ use bevy::prelude::Resource;
 use crate::blocks::breaking::{LAVA_ID, WATER_ID, drop};
 use crate::blocks::kinds::plants::{Plant, PlantDrop, is_passable_plant, placing_replaces};
 use crate::blocks::kinds::sapling::SAPLING_ID;
+use crate::blocks::kinds::torch;
 use crate::fire::FIRE_ID;
 use crate::items::stack::ItemStack;
 
@@ -106,11 +107,11 @@ fn is_still_water(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> bool {
 }
 
 /// Whether flowing water sweeps the block `id` away: a passable block that
-/// is not solid, such as grass, high grass, a sapling or fire
+/// is not solid, such as grass, high grass, a sapling, a torch or fire
 /// (`specification/FLUIDS.md`, Water sweeps small blocks away; Water and
 /// fire). Leaves, glass, panes, lava and every other block stop water.
 pub fn is_swept_away(id: &str) -> bool {
-    placing_replaces(id) || is_passable_plant(id) || id == FIRE_ID
+    placing_replaces(id) || is_passable_plant(id) || id == torch::ID || id == FIRE_ID
 }
 
 /// Whether water can flow into `pos`: a place of the world that holds air
@@ -610,6 +611,20 @@ mod tests {
     }
 
     #[test]
+    fn a_torch_that_water_reaches_is_swept_away_and_lies_there_as_a_torch() {
+        // specification/FLUIDS.md, Water sweeps small blocks away: the torch
+        // gives one torch (game-mechanics/BLOCKS.md, Blocks: drops and tools).
+        let source = IVec3::new(0, 1, 0);
+        let mut world = poured(source);
+        let torch = source + IVec3::NEG_Z * 3;
+        world.made(torch, torch::ID, None);
+        let mut water = Water::default();
+        run(&mut world, &mut water, SETTLE);
+        assert_eq!(world.water(torch), Some(3));
+        assert_eq!(world.items, vec![(torch, torch::ID.to_owned(), 1)]);
+    }
+
+    #[test]
     fn water_that_reaches_a_fire_puts_it_out() {
         // specification/FLUIDS.md, Water and fire.
         let source = IVec3::new(0, 1, 0);
@@ -769,6 +784,7 @@ mod tests {
             "wanderlands:high_grass",
             SAPLING_ID,
             FIRE_ID,
+            torch::ID,
         ] {
             assert!(is_swept_away(id), "{id}");
         }

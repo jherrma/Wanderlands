@@ -25,6 +25,7 @@ use crate::blocks::kinds::glass;
 use crate::blocks::kinds::leaves::{self, DropDraws};
 use crate::blocks::kinds::plants::{Plant, PlantDrop};
 use crate::blocks::kinds::stone;
+use crate::blocks::kinds::torch;
 use crate::blocks::kinds::wood::{Log, WoodBlock, WoodKind};
 use crate::blocks::state::{BlockStates, TREE_TYPE};
 use crate::items::stack::ItemStack;
@@ -52,6 +53,7 @@ pub fn break_time(id: &str, tool: Option<Tool>, mode: GameMode) -> Option<Durati
         Family::Wood(wood) => Some(wood.break_time(tool, mode)),
         Family::Leaves => Some(leaves::break_time(tool, mode)),
         Family::Plant(plant) => plant.break_time(tool, mode),
+        Family::Torch => Some(torch::break_time(tool, mode)),
         Family::Sapling
         | Family::WoodenStairs
         | Family::StoneStairs
@@ -75,6 +77,8 @@ pub fn drop(id: &str, tool: Option<Tool>) -> Option<(&'static str, u32)> {
         Family::Bed => Some(bed::drops(tool)),
         // Glass gives itself, whatever breaks it.
         Family::Glass => Some(glass::drops()),
+        // A torch gives itself, whatever breaks it.
+        Family::Torch => Some(torch::drops()),
         // Logs and planks give one of themselves to the hand and every tool
         // (`WoodBlock::drops`).
         Family::Wood(wood) => Some((wood.id(), 1)),
@@ -161,6 +165,7 @@ pub fn is_placeable(id: &str) -> bool {
         Family::Plant(plant) => plant.is_placeable() == Some(true),
         Family::Bedrock => BEDROCK.placeable,
         Family::Glass => true,
+        Family::Torch => torch::PLACEABLE,
         Family::Bed
         | Family::Leaves
         | Family::Sapling
@@ -193,6 +198,7 @@ pub fn face_texture(id: &str, face: Face) -> Option<String> {
         Family::Bedrock => Some(BEDROCK.texture.to_owned()),
         Family::Cloud => Some(CLOUD.texture.to_owned()),
         Family::Glass => Some(glass::TEXTURE.to_owned()),
+        Family::Torch => Some(torch::TEXTURE.to_owned()),
         Family::Fence(_)
         | Family::Furnace
         | Family::Bed

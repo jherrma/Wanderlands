@@ -30,11 +30,13 @@ impl TreeSite for BlockWorld {
 /// reach 1.5 blocks high, stairs are walked up, and every other block fills
 /// its square. The world holds no open state for a gate yet, so a gate is
 /// closed, as a placed gate starts. Water, lava, fire and the small plants
-/// (grass, high grass, flowers, saplings) and the cloud are passable
+/// (grass, high grass, flowers, saplings), the torch and the cloud are passable
 /// (`game-mechanics/BLOCKS.md`, Blocks: properties).
 pub fn collision_of(id: &str) -> Collision {
     match family(id) {
-        Family::Water | Family::Lava | Family::Fire | Family::Sapling => Collision::Passable,
+        Family::Water | Family::Lava | Family::Fire | Family::Sapling | Family::Torch => {
+            Collision::Passable
+        }
         Family::Cloud if !CLOUD.solid => Collision::Passable,
         Family::Plant(plant) if !plant.is_solid() => Collision::Passable,
         Family::Fence(fence) if fence.id == FENCE_ID => Collision::of_height(COLLISION_HEIGHT),

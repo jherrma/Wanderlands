@@ -15,5 +15,6 @@ pub mod plants;
 pub mod sapling;
 pub mod stairs;
 pub mod stone;
+pub mod torch;
 pub mod wood;
 pub mod workbench;

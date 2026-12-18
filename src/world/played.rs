@@ -13,10 +13,11 @@ use crate::blocks::family::is_see_through;
 use crate::blocks::kinds::air::AIR_ID;
 use crate::blocks::kinds::leaves::{self, Leaves};
 use crate::blocks::kinds::plants::{Plant, placing_replaces};
+use crate::blocks::kinds::torch::Mount;
 use crate::blocks::kinds::wood::{Log, LogAxis, WoodBlock, WoodKind};
 use crate::blocks::leaf_decay::LeafWorld;
 use crate::blocks::state::{BlockStates, NO_STATES};
-use crate::blocks::state::{ORIENTATION, TREE_TYPE};
+use crate::blocks::state::{FACING, ORIENTATION, TREE_TYPE};
 use crate::blocks::tree_type::TreeType;
 use crate::falling::FallingWorld;
 use crate::fluids::FluidWorld;
@@ -249,6 +250,16 @@ impl DrawnWorld for MadeWorld {
         self.block_id(pos).is_some_and(is_see_through)
     }
 
+    /// A torch set on a side of a block, a state of the torch, leans towards
+    /// that block.
+    fn support_side(&self, pos: IVec3) -> IVec3 {
+        self.block_states(pos)
+            .get(FACING)
+            .and_then(Mount::from_state_value)
+            .filter(|mount| matches!(mount, Mount::Side(_)))
+            .map_or(IVec3::ZERO, |mount| -mount.face())
+    }
+
     /// Logs, planks and leaves show the texture of their tree type, a state
     /// of the block; a log shows its rings at its ends and its bark along it.
     fn face_look(&self, pos: IVec3, normal: IVec3) -> (Option<String>, Option<IVec3>) {
@@ -360,6 +371,7 @@ impl DrawnWorld for MadeWorld {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::blocks::kinds::torch::ID as TORCH_ID;
     use crate::worldgen::WorldSeed;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -545,6 +557,51 @@ mod tests {
             &states
         ));
         assert_eq!(BlockAccess::block_states(&world, air), states);
+    }
+
+    #[test]
+    fn a_block_is_not_put_where_a_torch_stands() {
+        // game-mechanics/BLOCKS.md, Blocks: properties: a torch is not
+        // replaceable, so a block put in its place is refused and it stays.
+        let mut world = world();
+        let air = world.start_feet().floor().as_ivec3() + IVec3::Y;
+        assert!(BlockAccess::put_block(&mut world, air, TORCH_ID));
+        assert!(
+            !BlockAccess::put_block(&mut world, air, "wanderlands:stone"),
+            "put_block"
+        );
+        assert!(
+            !BlockEditor::put_block_with_states(
+                &mut world,
+                air,
+                "wanderlands:stone",
+                &BlockStates::new()
+            ),
+            "put_block_with_states"
+        );
+        assert_eq!(MadeWorld::block_id(&world, air), Some(TORCH_ID));
+    }
+
+    #[test]
+    fn a_torch_on_a_side_is_drawn_towards_the_block_it_is_set_against() {
+        // game-mechanics/BLOCKS.md, Blocks: the side it is set on is a state
+        // of the torch. A torch that faces west is set on the block to its
+        // east; one that stands on top of a block leans no way.
+        let mut world = world();
+        let air = world.start_feet().floor().as_ivec3() + IVec3::Y;
+        let put = |world: &mut MadeWorld, facing: &str| {
+            let Ok(states) = BlockStates::new().with(FACING, facing) else {
+                return;
+            };
+            assert!(BlockEditor::put_block_with_states(
+                world, air, TORCH_ID, &states
+            ));
+        };
+        put(&mut world, "west");
+        assert_eq!(DrawnWorld::support_side(&world, air), IVec3::X);
+        BlockAccess::remove_block(&mut world, air);
+        put(&mut world, "up");
+        assert_eq!(DrawnWorld::support_side(&world, air), IVec3::ZERO);
     }
 
     #[test]

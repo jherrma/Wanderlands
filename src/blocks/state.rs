@@ -17,7 +17,8 @@ use std::fmt;
 pub const TREE_TYPE: &str = "tree_type";
 /// The name of a log's orientation state.
 pub const ORIENTATION: &str = "orientation";
-/// The name of the facing state of stairs.
+/// The name of the facing state of stairs, and of the side a torch is set
+/// on.
 pub const FACING: &str = "facing";
 /// The name of a crop's growth-stage state.
 pub const GROWTH_STAGE: &str = "growth_stage";
