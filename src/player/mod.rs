@@ -204,9 +204,9 @@ pub struct Vitals {
     pub hunger: hunger::PlayerHunger,
 }
 
-/// The health and hunger the player enters the world with when they are not
-/// a new player's: those a saved world puts the player back in. It is used
-/// once, when the player enters.
+/// The health and hunger a saved world puts the player back in; without it
+/// the player enters as a new player. It is used once, when the player
+/// enters.
 #[derive(Resource, Debug, Clone, Copy, PartialEq)]
 pub struct EnterWith(pub Vitals);
 
