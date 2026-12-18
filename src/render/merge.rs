@@ -7,8 +7,7 @@
 //! colour at every corner. The joined face repeats the texture once per
 //! block, as the faces it stands for did.
 
-use std::collections::{BTreeMap, HashMap};
-
+use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 
 use super::flat_world::Faces;
@@ -16,7 +15,7 @@ use super::flat_world::Faces;
 /// What faces must share to be joined: their outward direction, the level
 /// of their plane along it, the texture coordinates of their corners, the
 /// colour of their corners and the cut into two triangles, each as bits.
-#[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 struct Kin {
     normal: [i32; 3],
     plane: i32,
@@ -110,8 +109,72 @@ fn as_square(faces: &Faces, quad: usize) -> Option<(Kin, IVec2)> {
 
 /// The squares `cells` joined into rectangles, each as its lowest square and
 /// its size in squares: rows along the first axis first, then as many rows
-/// of the same span as follow along the second.
+/// of the same span as follow along the second. The squares are marked in
+/// a grid over the area they span, so finding a free neighbour is plain
+/// indexing (issue #722); squares spread so thinly that the grid would be
+/// much larger than their count are looked up by place instead.
 fn rectangles(cells: &mut Vec<IVec2>) -> Vec<(IVec2, IVec2)> {
+    let (Some(low), Some(high)) = (
+        cells.iter().copied().reduce(IVec2::min),
+        cells.iter().copied().reduce(IVec2::max),
+    ) else {
+        return Vec::new();
+    };
+    let span = |low: i32, high: i32| usize::try_from(i64::from(high) - i64::from(low) + 1).ok();
+    let area = span(low.x, high.x)
+        .zip(span(low.y, high.y))
+        .and_then(|(width, height)| Some((width, height, width.checked_mul(height)?)));
+    match area {
+        Some((width, height, area))
+            if area <= cells.len().saturating_mul(16).saturating_add(256) =>
+        {
+            rectangles_in_grid(cells, low, width, height)
+        }
+        _ => rectangles_by_place(cells),
+    }
+}
+
+/// [`rectangles`] for squares from `low` within `width` by `height`
+/// squares.
+fn rectangles_in_grid(
+    cells: &[IVec2],
+    low: IVec2,
+    width: usize,
+    height: usize,
+) -> Vec<(IVec2, IVec2)> {
+    let mut free = vec![false; width * height];
+    for cell in cells {
+        let at = cell - low;
+        free[at.y as usize * width + at.x as usize] = true;
+    }
+    let mut out = Vec::new();
+    for y in 0..height {
+        for x in 0..width {
+            if !free[y * width + x] {
+                continue;
+            }
+            let mut wide = 1;
+            while x + wide < width && free[y * width + x + wide] {
+                wide += 1;
+            }
+            let mut high = 1;
+            while y + high < height && free[(y + high) * width + x..][..wide].iter().all(|f| *f) {
+                high += 1;
+            }
+            for row in y..y + high {
+                free[row * width + x..][..wide].fill(false);
+            }
+            out.push((
+                low + IVec2::new(x as i32, y as i32),
+                IVec2::new(wide as i32, high as i32),
+            ));
+        }
+    }
+    out
+}
+
+/// [`rectangles`] for squares looked up by place.
+fn rectangles_by_place(cells: &mut Vec<IVec2>) -> Vec<(IVec2, IVec2)> {
     cells.sort_by_key(|c| (c.y, c.x));
     cells.dedup();
     let mut left: HashMap<IVec2, bool> = cells.iter().map(|c| (*c, true)).collect();
@@ -150,6 +213,11 @@ impl Faces {
     /// what the graphics chip draws: the faces' blocks are not kept.
     pub(super) fn joined(&self) -> Faces {
         let mut out = Faces::default();
+        out.positions.reserve(self.positions.len());
+        out.normals.reserve(self.normals.len());
+        out.uvs.reserve(self.uvs.len());
+        out.colors.reserve(self.colors.len());
+        out.indices.reserve(self.indices.len());
         let quads = self.positions.len() / 4;
         if self.normals.len() != quads * 4
             || self.uvs.len() != quads * 4
@@ -157,10 +225,19 @@ impl Faces {
         {
             return self.clone();
         }
-        let mut kins: BTreeMap<Kin, Vec<IVec2>> = BTreeMap::new();
+        // The squares of each kin, in the order the kins are met; found by
+        // a hash of the kin rather than by sorting all faces (issue #722).
+        let mut found: HashMap<Kin, usize> = HashMap::default();
+        let mut kins: Vec<(Kin, Vec<IVec2>)> = Vec::new();
         for quad in 0..quads {
             match as_square(self, quad) {
-                Some((kin, cell)) => kins.entry(kin).or_default().push(cell),
+                Some((kin, cell)) => match found.get(&kin) {
+                    Some(&at) => kins[at].1.push(cell),
+                    None => {
+                        found.insert(kin.clone(), kins.len());
+                        kins.push((kin, vec![cell]));
+                    }
+                },
                 None => out.copy_quad(self, quad),
             }
         }
@@ -259,5 +336,35 @@ mod tests {
         }
         assert_eq!(covered, wanted);
         assert!(rects.len() < wanted.len(), "squares were joined");
+    }
+
+    #[test]
+    fn a_grid_and_a_look_up_by_place_join_the_same_rectangles() {
+        // Issue #722: marking the squares in a grid is only faster; the
+        // rectangles are those the look-up by place finds.
+        let mut seed: u32 = 7;
+        let mut next = move || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            seed >> 8
+        };
+        for round in 0..200 {
+            let side = 1 + (next() % 12) as i32;
+            let low = IVec2::new((next() % 40) as i32 - 20, (next() % 40) as i32 - 20);
+            let mut cells: Vec<IVec2> = (0..side)
+                .flat_map(|x| (0..side).map(move |y| IVec2::new(x, y)))
+                .filter(|_| next() % 4 != 0)
+                .map(|c| c + low)
+                .collect();
+            let (Some(first), Some(last)) = (
+                cells.iter().copied().reduce(IVec2::min),
+                cells.iter().copied().reduce(IVec2::max),
+            ) else {
+                continue;
+            };
+            let span = last - first + 1;
+            let grid = rectangles_in_grid(&cells, first, span.x as usize, span.y as usize);
+            let by_place = rectangles_by_place(&mut cells);
+            assert_eq!(grid, by_place, "round {round}");
+        }
     }
 }
