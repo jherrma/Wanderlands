@@ -57,8 +57,9 @@ impl Immersion {
     }
 }
 
-/// A mesh of the layers inside water: the tops of water blocks with water
-/// above them, hidden while the eye is under water.
+/// A mesh of the surface of water seen from above, whose opacity shows the
+/// depth of the water under it (issue #670): hidden while the eye is under
+/// water, which sees the surface from below.
 #[derive(Component, Debug, Clone, Copy, Default)]
 pub struct WaterLayer;
 
