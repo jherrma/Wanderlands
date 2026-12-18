@@ -2102,11 +2102,46 @@ mod tests {
         );
     }
 
+    // Issues #498 and #702, in the web version, which has no other cores:
+    // the frame of a long move makes the chunk the player stands in, the
+    // eight around it and, as before #702, the budget of the waiting chunks
+    // besides, nearest first. Nothing is handed to other cores.
+    #[cfg(target_arch = "wasm32")]
+    #[test]
+    fn in_the_web_version_the_frame_makes_the_budget_besides() {
+        let mut app = streaming_app(Vec3::new(8.0, 70.0, 8.0));
+        settle(&mut app);
+        app.insert_resource(MakeBudget { chunks: 1 });
+        let far = IVec2::new(-7, 12);
+        move_players(&mut app, Vec3::new(-104.0, 70.0, 196.0));
+        app.update();
+        let first = made(&app);
+        assert!(
+            first.is_superset(&needed_at_once(far)),
+            "the player's chunk and its neighbours are made at once"
+        );
+        let besides: Vec<IVec2> = first.difference(&needed_at_once(far)).copied().collect();
+        assert_eq!(besides.len(), 1, "the budget of 1 besides: {besides:?}");
+        for chunk in besides {
+            let apart = (chunk - far).abs();
+            assert_eq!(apart.x.max(apart.y), 2, "{chunk}: the next ring");
+            assert_eq!(apart.x.min(apart.y), 0, "{chunk}: nearest first");
+        }
+        assert!(
+            app.world().resource::<ChunksUnderWay>().is_empty(),
+            "nothing is handed to other cores"
+        );
+    }
+
     // Issue #498, acceptance: while the rest waits, the chunk the player
     // stands in and the eight around it are made, so the player is never
     // left in a world that is not made; the waiting chunks are made nearest
     // first.
     #[test]
+    #[cfg_attr(
+        target_arch = "wasm32",
+        ignore = "the web version has no other cores: a frame there makes the chunks itself"
+    )]
     fn the_player_stands_in_made_chunks_while_the_rest_waits() {
         let mut app = streaming_app(Vec3::new(8.0, 70.0, 8.0));
         settle(&mut app);
