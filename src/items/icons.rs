@@ -8,14 +8,21 @@
 
 use crate::blocks::breaking::item_face_texture;
 use crate::blocks::def::Face;
+use crate::blocks::kinds::crops::WHEAT_ID;
 use crate::blocks::kinds::fence::{FENCE_GATE_ID, FENCE_ID};
 use crate::blocks::kinds::furnace::FURNACE_ID;
-use crate::blocks::state::BlockStates;
+use crate::blocks::kinds::plants::WHEAT_SEEDS_ID;
+use crate::blocks::kinds::sapling::SAPLING_ID;
+use crate::blocks::state::{BlockStates, TREE_TYPE};
+use crate::blocks::tree_type::TreeType;
 use crate::crafting::recipes::{
-    BED_ID, BONE_ID, BONEMEAL_ID, CHARCOAL_ID, COAL_ID, COPPER_INGOT_ID, DIAMOND_ID, GLASS_PANE_ID,
-    GOLD_INGOT_ID, IRON_INGOT_ID, STICK_ID, STONE_STAIRS_ID, TORCH_ID, WOODEN_STAIRS_ID, WOOL_ID,
+    BED_ID, BONE_ID, BONEMEAL_ID, CHARCOAL_ID, COAL_ID, COPPER_INGOT_ID, DIAMOND_ID,
+    FISHING_ROD_ID, GLASS_PANE_ID, GOLD_INGOT_ID, IRON_INGOT_ID, STICK_ID, STONE_STAIRS_ID,
+    TORCH_ID, WOODEN_STAIRS_ID, WOOL_ID,
 };
 use crate::food;
+use crate::items::buckets::Bucket;
+use crate::items::materials;
 use crate::items::tools::Tool;
 
 /// The logical name of the stick's texture.
@@ -26,7 +33,8 @@ const FURNACE_ICON: &str = "wanderlands:block/furnace_front";
 
 /// The item kinds, other than the tools, that show a texture of their own,
 /// named after the kind: `wanderlands:iron_ingot` shows
-/// `wanderlands:item/iron_ingot`. Every tool and every food shows one too.
+/// `wanderlands:item/iron_ingot`. Every tool, every food and every material of
+/// [`materials`] shows one too.
 const OWN_PICTURES: &[&str] = &[
     STICK_ID,
     WOOL_ID,
@@ -48,12 +56,27 @@ const OWN_PICTURES: &[&str] = &[
     FENCE_ID,
     FENCE_GATE_ID,
     GLASS_PANE_ID,
+    WHEAT_ID,
+    WHEAT_SEEDS_ID,
 ];
 
 /// The logical name of the texture an item of the kind `id` in the states
 /// `states` shows in a slot, if it has one.
 pub fn icon_texture(id: &str, states: &BlockStates) -> Option<String> {
-    item_texture(id).or_else(|| item_face_texture(id, states, Face::Side))
+    item_texture(id)
+        .or_else(|| sapling_texture(id, states))
+        .or_else(|| item_face_texture(id, states, Face::Side))
+}
+
+/// The picture of a sapling item: one of its own for each tree type, named
+/// `namespace:item/<tree>_sapling` (issue #717). `None` for any other item
+/// and for a sapling without a known tree type.
+fn sapling_texture(id: &str, states: &BlockStates) -> Option<String> {
+    if id != SAPLING_ID {
+        return None;
+    }
+    let tree = states.get(TREE_TYPE).and_then(TreeType::from_state_value)?;
+    Some(format!("wanderlands:item/{}_sapling", tree.state_value()))
 }
 
 /// The texture of an item that shows a picture of its own, if it does.
@@ -61,7 +84,13 @@ fn item_texture(id: &str) -> Option<String> {
     if id == FURNACE_ID {
         return Some(FURNACE_ICON.to_owned());
     }
-    let own = OWN_PICTURES.contains(&id) || Tool::from_id(id).is_some() || food::kind(id).is_some();
+    let own = OWN_PICTURES.contains(&id)
+        || Tool::from_id(id).is_some()
+        || food::kind(id).is_some()
+        || materials::MATERIALS.contains(&id)
+        || Bucket::from_id(id).is_some()
+        || id == FISHING_ROD_ID
+        || id == food::DOUGH_ID;
     own.then(|| id.replacen(':', ":item/", 1))
 }
 
@@ -118,6 +147,8 @@ mod tests {
         let mut kinds: BTreeSet<&'static str> = recipes::output_ids().collect();
         kinds.extend(recipes::input_ids());
         kinds.extend(food::kinds().map(|food| food.id));
+        kinds.extend(materials::MATERIALS);
+        kinds.extend(food::COOKING.iter().flat_map(|(from, to)| [*from, *to]));
         let blocks = BLOCKS
             .iter()
             .map(|block| block.id)
@@ -196,6 +227,81 @@ mod tests {
                 "{} shares {texture:?}",
                 food.id
             );
+        }
+    }
+
+    #[test]
+    fn dough_and_bread_are_known_item_kinds() {
+        // Issue #711: the furnace bakes dough into bread.
+        let kinds = known_item_kinds();
+        assert!(kinds.contains(food::DOUGH_ID), "dough missing: {kinds:?}");
+        assert!(kinds.contains(food::BREAD_ID));
+    }
+
+    #[test]
+    fn wheat_and_wheat_seeds_have_pictures_of_their_own() {
+        // Issue #712 (specification/ITEMS.md, Wheat, Wheat seeds).
+        assert!(has_picture(WHEAT_ID));
+        assert!(has_picture(WHEAT_SEEDS_ID));
+        assert_ne!(
+            icon_texture(WHEAT_ID, &BlockStates::new()),
+            icon_texture(WHEAT_SEEDS_ID, &BlockStates::new())
+        );
+    }
+
+    #[test]
+    fn string_the_snowball_and_the_arrow_have_pictures_of_their_own() {
+        // Issue #713: each has its own icon.
+        let mut seen = BTreeSet::new();
+        for id in [
+            materials::STRING_ID,
+            materials::SNOWBALL_ID,
+            materials::ARROW_ID,
+        ] {
+            assert!(has_picture(id), "{id} has no picture");
+            assert!(seen.insert(icon_texture(id, &BlockStates::new())), "{id}");
+        }
+    }
+
+    #[test]
+    fn every_bucket_and_the_fishing_rod_have_pictures_of_their_own() {
+        // Issue #714: each item has its own icon.
+        let ids = crate::items::buckets::Bucket::ALL
+            .map(|bucket| bucket.id())
+            .into_iter()
+            .chain([recipes::FISHING_ROD_ID]);
+        let mut seen = BTreeSet::new();
+        for id in ids {
+            assert!(has_picture(id), "{id} has no picture");
+            assert!(seen.insert(icon_texture(id, &BlockStates::new())), "{id}");
+        }
+    }
+
+    #[test]
+    fn snow_and_the_snow_block_have_pictures_that_differ() {
+        // Issue #715: each has its own icon.
+        use crate::blocks::kinds::snow::{SNOW_BLOCK_ID, SNOW_ID};
+        assert!(has_picture(SNOW_ID));
+        assert!(has_picture(SNOW_BLOCK_ID));
+        assert_ne!(
+            icon_texture(SNOW_ID, &BlockStates::new()),
+            icon_texture(SNOW_BLOCK_ID, &BlockStates::new())
+        );
+    }
+
+    #[test]
+    fn the_sapling_of_every_tree_type_has_a_picture_of_its_own() {
+        // Issue #717; specification/ITEMS.md, What an item is: items of one
+        // kind with different states look different.
+        let mut seen = BTreeSet::new();
+        for tree in TreeType::ALL {
+            let states = tree_states(tree.state_value());
+            let texture = icon_texture(SAPLING_ID, &states);
+            let shown = texture
+                .as_deref()
+                .is_some_and(|name| BuiltIn::find(name).is_some());
+            assert!(shown, "the {tree:?} sapling has no picture: {texture:?}");
+            assert!(seen.insert(texture), "{tree:?} shares its picture");
         }
     }
 

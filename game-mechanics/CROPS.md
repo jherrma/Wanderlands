@@ -46,12 +46,12 @@ The reference game's numbers for its potato, carrot and wheat crops, next to the
 | Bonemeal | raises the growth stage by a random 2 to 5 [CR] | as the potato [CR] | not stated [WH] | reference; the MVP uses it for every crop (Crops) |
 | Time from planting to grown | not stated | not stated | not stated | open for the reference game; the operator's 10 to 15 minutes stands |
 
-Food values of the produce [CR]. Status: template. The hunger points are also in [Food](FOOD.md).
+Food values of the produce. The hunger points are also in [Food](FOOD.md); their status is template [CR]. Saturation equals the hunger points ([Food: saturation](FOOD.md)). Status: operator.
 
 | Food | Hunger points | Saturation |
 |---|---|---|
-| Potato (raw) | 1 | 0.6 |
-| Carrot | 3 | 3.6 |
+| Potato (raw) | 1 | 1 |
+| Carrot | 3 | 3 |
 
 A baked potato is a potato smelted in the furnace [CR] ([Furnace](FURNACE.md)).
 

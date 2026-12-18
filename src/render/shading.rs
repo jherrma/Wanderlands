@@ -20,6 +20,10 @@ pub struct Shading {
     pub faces: bool,
     /// The corners of faces are darker where blocks crowd around them.
     pub corners: bool,
+    /// Crowns of leaves are drawn as solid faces: leaves hide the leaves
+    /// beside them, and their texture shows no gaps. Far from the player a
+    /// gap is smaller than a pixel (issue #721).
+    pub solid_leaves: bool,
 }
 
 impl Shading {
@@ -27,6 +31,7 @@ impl Shading {
     pub const NONE: Self = Self {
         faces: false,
         corners: false,
+        solid_leaves: false,
     };
 
     /// The shading of play: faces by direction, and the corners as the
@@ -35,6 +40,15 @@ impl Shading {
         Self {
             faces: true,
             corners,
+            solid_leaves: false,
+        }
+    }
+
+    /// This shading, with crowns of leaves drawn solid or not.
+    pub fn with_solid_leaves(self, solid_leaves: bool) -> Self {
+        Self {
+            solid_leaves,
+            ..self
         }
     }
 }

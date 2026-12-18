@@ -24,9 +24,11 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 
 use bevy::prelude::*;
+use bevy::tasks::{AsyncComputeTaskPool, Task};
 
 use crate::app_state::{AppState, playing};
 use crate::blocks::kinds::air::AIR_ID;
+use crate::blocks::kinds::crops::Crop;
 use crate::blocks::kinds::leaves;
 use crate::blocks::kinds::wood::{LogAxis, WoodKind};
 use crate::blocks::state::{BlockStates, NO_STATES};
@@ -82,6 +84,11 @@ pub struct MadeWorld {
     /// The leaves a save put back since leaf decay last looked, as
     /// (x, y, z): they may have lost their log before the save was made.
     loaded_leaves: BTreeSet<(i32, i32, i32)>,
+    /// The crops in the made chunks, as (x, y, z), for crop growth.
+    crops: BTreeSet<(i32, i32, i32)>,
+    /// Chunks made from the seed on other cores and not put into the world
+    /// yet (issue #702), each with the seed and tuning it was made with.
+    ready: HashMap<IVec2, (WorldSeed, Tuning, SeedChunk)>,
     /// The items lying in the made chunks, each an item of its own: what
     /// water swept away, the blocks the player broke dropped, what the
     /// player dropped and what a save put back.
@@ -92,6 +99,18 @@ pub struct MadeWorld {
     next_stamp: u64,
     /// The chunks the players stand in, nearest of which is drawn first.
     focus: Vec<IVec2>,
+    /// A number that changes whenever a chunk is made or unloaded or the
+    /// players move into other chunks: whenever the drawn chunks or their
+    /// order may change (issue #723).
+    layout: u64,
+    /// The chunks given a new stamp, each with that stamp, oldest first, so
+    /// that drawing finds the chunks a change touched without comparing
+    /// every drawn chunk (issue #723). The oldest are let go beyond
+    /// [`RESTAMPED_KEPT`].
+    restamped: std::collections::VecDeque<(u64, IVec2)>,
+    /// The stamp of the newest restamp let go from `restamped`: since
+    /// any older stamp the world no longer knows every restamped chunk.
+    restamped_from: u64,
     /// How many chunks this world made from the seed: lets a test see that a
     /// chunk put back as a save held it is not first made from the seed
     /// (issue #500). Counted by the world, not by the thread: making chunks
@@ -99,6 +118,12 @@ pub struct MadeWorld {
     #[cfg(test)]
     made_from_seed: usize,
 }
+
+/// How many restamps the made world keeps for drawing to find the chunks
+/// that changed since it last looked (issue #723); drawing looks every
+/// frame, so it falls back to comparing every drawn chunk only after a
+/// frame with more changes than these.
+const RESTAMPED_KEPT: usize = 4096;
 
 /// What the world keeps about one made chunk besides its blocks.
 #[derive(Debug, Clone)]
@@ -151,10 +176,15 @@ impl MadeWorld {
             fluid_touched: BTreeSet::new(),
             leaf_touched: BTreeSet::new(),
             loaded_leaves: BTreeSet::new(),
+            crops: BTreeSet::new(),
+            ready: HashMap::new(),
             items: Vec::new(),
             next_item: 1,
             next_stamp: 1,
             focus: Vec::new(),
+            layout: 0,
+            restamped: std::collections::VecDeque::new(),
+            restamped_from: 0,
             #[cfg(test)]
             made_from_seed: 0,
         }
@@ -356,6 +386,11 @@ impl MadeWorld {
             return Err(SetBlockError::NotMade(chunk));
         }
         put(&mut self.registry, &mut self.blocks, pos, id, states)?;
+        if Crop::from_id(id).is_some() {
+            self.crops.insert(pos.into());
+        } else {
+            self.crops.remove(&pos.into());
+        }
         if let Some(made) = self.chunks.get_mut(&chunk) {
             match level {
                 Some(level) => made.levels.insert(pos, level),
@@ -408,6 +443,16 @@ impl MadeWorld {
                     .collect()
             })
             .unwrap_or_default();
+        let crop_kinds: Vec<BlockKind> = Crop::ALL
+            .iter()
+            .filter_map(|crop| self.registry.kind(crop.id()))
+            .collect();
+        let loaded_crops: Vec<IVec3> = blocks
+            .iter()
+            .enumerate()
+            .filter(|(_, kind)| crop_kinds.contains(kind))
+            .map(|(index, _)| place_of(index))
+            .collect();
         let top = blocks
             .iter()
             .rposition(|&kind| kind != AIR)
@@ -427,6 +472,10 @@ impl MadeWorld {
         self.chunks.insert(chunk, made);
         self.loaded_leaves
             .extend(loaded_leaves.into_iter().map(<(i32, i32, i32)>::from));
+        self.crops
+            .retain(|&pos| BlockWorld::chunk_of(IVec3::from(pos)) != chunk);
+        self.crops
+            .extend(loaded_crops.into_iter().map(<(i32, i32, i32)>::from));
         self.restamp(chunk, None);
         Ok(())
     }
@@ -479,6 +528,44 @@ impl MadeWorld {
     /// followed.
     pub fn focus(&self) -> &[IVec2] {
         &self.focus
+    }
+
+    /// Sets the chunks the players stand in.
+    fn set_focus(&mut self, focus: Vec<IVec2>) {
+        if self.focus != focus {
+            self.focus = focus;
+            self.layout += 1;
+        }
+    }
+
+    /// A number that changes whenever the drawable chunks or their order
+    /// may change ([`MadeWorld::drawable_chunks`]): a chunk was made or
+    /// unloaded, or the players moved into other chunks.
+    pub fn layout(&self) -> u64 {
+        self.layout
+    }
+
+    /// The newest stamp given to a chunk; 0 before any.
+    pub fn latest_stamp(&self) -> u64 {
+        self.next_stamp - 1
+    }
+
+    /// The chunks given a new stamp after `stamp`, each once, if the world
+    /// still knows them all.
+    pub fn restamped_since(&self, stamp: u64) -> Option<Vec<IVec2>> {
+        if stamp < self.restamped_from {
+            return None;
+        }
+        let mut chunks: Vec<IVec2> = self
+            .restamped
+            .iter()
+            .rev()
+            .take_while(|(at, _)| *at > stamp)
+            .map(|(_, chunk)| *chunk)
+            .collect();
+        chunks.sort_by_key(|chunk| (chunk.y, chunk.x));
+        chunks.dedup();
+        Some(chunks)
     }
 
     /// The made chunks, nearest to a player first (issue #498), so the
@@ -556,9 +643,18 @@ impl MadeWorld {
                 chunks.push(chunk + side);
             }
         }
+        if pos.is_none() {
+            self.layout += 1;
+        }
         for (index, beside) in chunks.into_iter().enumerate() {
             if let Some(made) = self.chunks.get_mut(&beside) {
                 let stamp = self.next_stamp;
+                self.restamped.push_back((stamp, beside));
+                if self.restamped.len() > RESTAMPED_KEPT
+                    && let Some((gone, _)) = self.restamped.pop_front()
+                {
+                    self.restamped_from = gone;
+                }
                 made.stamp = stamp;
                 if pos.is_some() || index == 0 {
                     made.block_stamp = stamp;
@@ -604,6 +700,11 @@ impl MadeWorld {
             .into_iter()
             .map(IVec3::from)
             .collect()
+    }
+
+    /// Every crop in the made chunks, in a fixed order.
+    pub fn crop_places(&self) -> Vec<IVec3> {
+        self.crops.iter().copied().map(IVec3::from).collect()
     }
 
     /// Takes the leaves a save put back since leaf decay last looked.
@@ -734,6 +835,7 @@ impl MadeWorld {
             &mut self.fluid_touched,
             &mut self.leaf_touched,
             &mut self.loaded_leaves,
+            &mut self.crops,
         ] {
             places.retain(outside);
         }
@@ -746,22 +848,67 @@ impl MadeWorld {
     /// chunks are the same whichever core made them.
     fn make_all(&mut self, chunks: &[IVec2]) {
         let (seed, tuning) = (self.seed, self.tuning);
+        // The chunks already made on other cores are put in as they are
+        // (issue #702); the rest are made now.
+        let mut ready = Vec::new();
+        let mut missing = Vec::new();
+        for &chunk in chunks {
+            match self.ready.remove(&chunk) {
+                Some((by, with, made)) if by == seed && with == tuning => ready.push((chunk, made)),
+                _ => missing.push(chunk),
+            }
+        }
         let made: Vec<Option<SeedChunk>> = match bevy::tasks::ComputeTaskPool::try_get() {
-            Some(pool) if chunks.len() > 1 => pool.scope(|scope| {
-                for &chunk in chunks {
+            Some(pool) if missing.len() > 1 => pool.scope(|scope| {
+                for &chunk in &missing {
                     scope.spawn(async move { SeedChunk::make(seed, &tuning, chunk) });
                 }
             }),
-            _ => chunks
+            _ => missing
                 .iter()
                 .map(|&chunk| SeedChunk::make(seed, &tuning, chunk))
                 .collect(),
         };
-        for (&chunk, made) in chunks.iter().zip(made) {
-            if let Some(made) = made {
-                self.put_seed_chunk(chunk, made);
-            }
+        let made = missing
+            .iter()
+            .copied()
+            .zip(made)
+            .filter_map(|(chunk, made)| made.map(|made| (chunk, made)));
+        let mut all: Vec<(IVec2, SeedChunk)> = ready.into_iter().chain(made).collect();
+        // In the order given, whichever way each was made.
+        all.sort_by_key(|(chunk, _)| chunks.iter().position(|c| c == chunk));
+        for (chunk, made) in all {
+            self.put_seed_chunk(chunk, made);
         }
+    }
+
+    /// Takes the chunk `made`, made from the seed `seed` with `tuning` on
+    /// another core, to put into the world when it is wanted (issue
+    /// #702). A chunk made already, or one made with another seed or
+    /// tuning, is dropped.
+    pub(crate) fn offer(&mut self, chunk: IVec2, seed: WorldSeed, tuning: Tuning, made: SeedChunk) {
+        if !self.is_made(chunk) && seed == self.seed && tuning == self.tuning {
+            self.ready.insert(chunk, (seed, tuning, made));
+        }
+    }
+
+    /// Whether the chunk `chunk` is made on another core and waits to be
+    /// put into the world.
+    pub(crate) fn is_ready(&self, chunk: IVec2) -> bool {
+        self.ready.contains_key(&chunk)
+    }
+
+    /// Lets go of the chunks made on other cores that are no longer
+    /// wanted, or were put into the world another way, as from a save.
+    fn drop_ready_except(&mut self, wanted: &HashSet<IVec2>) {
+        let made: HashSet<IVec2> = self.chunks.keys().copied().collect();
+        self.ready
+            .retain(|chunk, _| wanted.contains(chunk) && !made.contains(chunk));
+    }
+
+    /// The seed and tuning the chunks of this world are made with.
+    pub(crate) fn making(&self) -> (WorldSeed, Tuning) {
+        (self.seed, self.tuning)
     }
 
     /// Makes one chunk from the seed.
@@ -819,7 +966,8 @@ impl MadeWorld {
 /// tree type; the logs of its trees stand upright), and a level at or above
 /// its highest block. Only places inside the chunk are written, so no chunk
 /// changes another.
-struct SeedChunk {
+#[derive(Debug, Clone)]
+pub(crate) struct SeedChunk {
     ids: Vec<&'static str>,
     places: Vec<u16>,
     states: BTreeMap<usize, BlockStates>,
@@ -1013,24 +1161,99 @@ pub fn chunks_around(centre: IVec2, settings: DistanceSettings) -> Vec<IVec2> {
         .collect()
 }
 
-/// How many chunks one frame makes beyond the chunks the players need at
-/// once (issues #498 and #674). The chunk each player stands in and the
-/// eight around it are always made at once, so no player stands or walks in
-/// a chunk that is not made; the rest of the view, nearest first, is made
-/// over the next frames, up to `chunks` in a frame, all at once on the
-/// processor's cores.
+/// How many chunks are made at once beyond the chunks the players need at
+/// once (issues #498, #674 and #702). The chunk each player stands in and
+/// the eight around it are always made in the frame, so no player stands or
+/// walks in a chunk that is not made; the rest of the view, nearest first,
+/// is made on other cores, across frames, up to `chunks` at a time, and
+/// each finished chunk is put into the world in the frame after it is
+/// done. Where there are no other cores to make them on, a frame makes up
+/// to `chunks` of them itself.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MakeBudget {
-    /// The most chunks one frame makes beyond the needed ones.
+    /// The most chunks under way at once beyond the needed ones.
     pub chunks: usize,
 }
 
 impl Default for MakeBudget {
-    /// Four chunks: made side by side, they take about as long as making
-    /// one, about 2 ms in the release build on a processor with four cores
-    /// or more.
+    /// Eight chunks: enough to keep the cores the engine gives to work in
+    /// the background busy, few enough that the chunks made for a view
+    /// left behind are not many. Placeholder number; no spec sets it.
     fn default() -> Self {
-        Self { chunks: 4 }
+        Self { chunks: 8 }
+    }
+}
+
+/// The chunks being made from the seed on other cores, across frames
+/// (issue #702), each with the seed and tuning it is made with.
+#[derive(Resource, Default)]
+pub struct ChunksUnderWay {
+    tasks: HashMap<IVec2, (WorldSeed, Tuning, Task<Option<SeedChunk>>)>,
+}
+
+impl ChunksUnderWay {
+    /// Whether `chunk` is being made.
+    pub fn holds(&self, chunk: IVec2) -> bool {
+        self.tasks.contains_key(&chunk)
+    }
+
+    /// How many chunks are being made.
+    pub fn len(&self) -> usize {
+        self.tasks.len()
+    }
+
+    /// Whether no chunk is being made.
+    pub fn is_empty(&self) -> bool {
+        self.tasks.is_empty()
+    }
+
+    /// Hands the chunks that are done to `world`, which puts them in when
+    /// they are wanted.
+    fn collect(&mut self, world: &mut MadeWorld) {
+        let done: Vec<IVec2> = self
+            .tasks
+            .iter()
+            .filter(|(_, (_, _, task))| task.is_finished())
+            .map(|(chunk, _)| *chunk)
+            .collect();
+        for chunk in done {
+            if let Some((seed, tuning, task)) = self.tasks.remove(&chunk)
+                && let Some(made) = bevy::tasks::block_on(task)
+            {
+                world.offer(chunk, seed, tuning, made);
+            }
+        }
+    }
+
+    /// Starts making `chunks` of `world` on other cores, in their order,
+    /// while fewer than `most` are under way.
+    fn start(
+        &mut self,
+        pool: &AsyncComputeTaskPool,
+        world: &MadeWorld,
+        chunks: &[IVec2],
+        most: usize,
+    ) {
+        let (seed, tuning) = world.making();
+        for &chunk in chunks {
+            if self.tasks.len() >= most {
+                break;
+            }
+            if self.holds(chunk) || world.is_made(chunk) || world.is_ready(chunk) {
+                continue;
+            }
+            let task = pool.spawn(async move { SeedChunk::make(seed, &tuning, chunk) });
+            self.tasks.insert(chunk, (seed, tuning, task));
+        }
+    }
+
+    /// Stops making the chunks that are not in `wanted`, or that are made
+    /// with another seed or tuning than `world`'s.
+    fn keep_only(&mut self, wanted: &HashSet<IVec2>, world: &MadeWorld) {
+        let making = world.making();
+        self.tasks.retain(|chunk, (seed, tuning, _)| {
+            wanted.contains(chunk) && (*seed, *tuning) == making
+        });
     }
 }
 
@@ -1059,6 +1282,7 @@ impl Plugin for ChunkStreamingPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<DistanceSettings>()
             .init_resource::<MakeBudget>()
+            .init_resource::<ChunksUnderWay>()
             // Before play starts, so that the world is there when the
             // player is put into it.
             .add_systems(OnExit(AppState::MainMenu), start_made_world)
@@ -1123,8 +1347,9 @@ fn follow_settings(settings: Res<Settings>, mut distances: ResMut<DistanceSettin
 ///
 /// Chunks no player needs are unloaded at once, and the chunk each player
 /// stands in and the eight around it are made at once; the other chunks are
-/// made nearest first within the [`MakeBudget`], over as many frames as it
-/// takes (issue #498). While they wait, the land that is made is shown and
+/// made nearest first on other cores, across frames, within the
+/// [`MakeBudget`], and put in as they are done (issues #498 and #702), so
+/// neither the frames nor the frame rate hold them up. While they wait, the land that is made is shown and
 /// the player walks on it; a player cannot reach a chunk that is not made,
 /// since walking leaves a chunk only into one of the eight around it, and the
 /// one move that jumps, the return to the spawn point after death, runs
@@ -1133,6 +1358,7 @@ fn follow_players(
     players: Query<&Body>,
     settings: Res<DistanceSettings>,
     budget: Res<MakeBudget>,
+    mut under_way: ResMut<ChunksUnderWay>,
     mut world: ResMut<MadeWorld>,
     mut store: Option<ResMut<ChunkStore>>,
 ) {
@@ -1148,15 +1374,21 @@ fn follow_players(
     centres.sort_by_key(|chunk| (chunk.y, chunk.x));
     centres.dedup();
     if world.focus() != centres.as_slice() {
-        world.focus = centres.clone();
+        world.set_focus(centres.clone());
     }
     let wanted: HashSet<IVec2> = centres
         .iter()
         .flat_map(|&centre| chunks_around(centre, *settings))
         .collect();
     if wanted.len() == world.made_chunks().len() && wanted.iter().all(|&c| world.is_made(c)) {
+        if !under_way.is_empty() {
+            under_way.keep_only(&wanted, &world);
+        }
         return;
     }
+    // The chunks done on other cores since the last frame; handing them
+    // over changes nothing that is drawn.
+    under_way.collect(world.bypass_change_detection());
     let mut follow = |world: &mut MadeWorld, step: &HashSet<IVec2>| match store.as_deref_mut() {
         Some(store) => store.follow(world, step),
         None => world.follow(step),
@@ -1174,15 +1406,32 @@ fn follow_players(
         )
         .collect();
     follow(&mut world, &step);
-    // Then the rest, nearest first, as many as the budget allows, made
-    // side by side.
+    // Then the rest, nearest first: those done on other cores are put in
+    // now, and the next are started there (issue #702). Without other
+    // cores, as many as the budget allows are made in this frame, side by
+    // side.
+    under_way.keep_only(&wanted, &world);
+    world.bypass_change_detection().drop_ready_except(&wanted);
     let mut waiting: Vec<IVec2> = wanted.difference(&step).copied().collect();
     if waiting.is_empty() {
         return;
     }
     waiting.sort_by_key(|&chunk| (nearness(chunk, &centres), chunk.y, chunk.x));
-    step.extend(waiting.into_iter().take(budget.chunks.max(1)));
-    follow(&mut world, &step);
+    let Some(pool) = AsyncComputeTaskPool::try_get() else {
+        step.extend(waiting.into_iter().take(budget.chunks.max(1)));
+        follow(&mut world, &step);
+        return;
+    };
+    let ready: Vec<IVec2> = waiting
+        .iter()
+        .copied()
+        .filter(|&chunk| world.is_ready(chunk))
+        .collect();
+    if !ready.is_empty() {
+        step.extend(ready);
+        follow(&mut world, &step);
+    }
+    under_way.start(pool, &world, &waiting, budget.chunks.max(1));
 }
 
 #[cfg(test)]
@@ -1302,7 +1551,7 @@ mod tests {
         };
         for step in 0..8 {
             let centre = IVec2::new(step, step / 2);
-            world.focus = vec![centre];
+            world.set_focus(vec![centre]);
             let wanted: HashSet<IVec2> = chunks_around(centre, settings).into_iter().collect();
             let mut made: HashSet<IVec2> = world
                 .made_chunks()
@@ -1333,7 +1582,7 @@ mod tests {
             view,
         };
         let mut world = MadeWorld::new(seed());
-        world.focus = vec![IVec2::ZERO];
+        world.set_focus(vec![IVec2::ZERO]);
         world.follow(&chunks_around(IVec2::ZERO, settings).into_iter().collect());
         let shown: HashSet<IVec2> = world.drawable_chunks().into_iter().collect();
         let half = view.side() / 2;
@@ -1350,7 +1599,7 @@ mod tests {
     fn only_the_chunks_near_a_player_keep_their_faces() {
         use crate::render::flat_world::DrawnWorld;
         let mut world = MadeWorld::new(seed());
-        world.focus = vec![IVec2::new(4, -1)];
+        world.set_focus(vec![IVec2::new(4, -1)]);
         for (chunk, kept) in [
             (IVec2::new(4, -1), true),
             (IVec2::new(6, -3), true),
@@ -1626,9 +1875,21 @@ mod tests {
     }
 
     /// Runs frames until the made world holds every chunk the players
-    /// need, as it does a few frames after each move (issue #498).
+    /// need, as it does a few frames after each move (issue #498), and no
+    /// chunk is under way on other cores any more (issue #702). The chunks
+    /// made there are done after some frames; how many is not fixed, so
+    /// frames run until they are, up to a bound far above what they take.
     fn settle(app: &mut App) {
         for _ in 0..200 {
+            app.update();
+        }
+        for _ in 0..1_000_000 {
+            if app.world().resource::<ChunksUnderWay>().is_empty() {
+                break;
+            }
+            app.update();
+        }
+        for _ in 0..10 {
             app.update();
         }
     }
@@ -1767,10 +2028,43 @@ mod tests {
             .collect()
     }
 
-    // Issue #498, acceptance: one border crossing does not make more chunks
-    // in one frame than the budget; the rest are made over the next frames.
+    // Issue #702: the chunks made on other cores, across frames, are the
+    // very chunks made in the frame.
     #[test]
-    fn a_border_crossing_makes_no_more_chunks_in_one_frame_than_the_budget() {
+    #[expect(
+        clippy::panic,
+        reason = "a test fails by panicking; rule 28 covers non-test code"
+    )]
+    fn chunks_made_on_other_cores_are_the_chunks_made_in_the_frame() {
+        let mut app = streaming_app(Vec3::new(8.0, 70.0, 8.0));
+        settle(&mut app);
+        let Some(world) = app.world().get_resource::<MadeWorld>() else {
+            panic!("the made world is there");
+        };
+        let far: Vec<IVec2> = world
+            .made_chunks()
+            .filter(|chunk| chunk.abs().max_element() >= 2)
+            .take(4)
+            .collect();
+        assert!(!far.is_empty(), "chunks beyond the needed ones are made");
+        for chunk in far {
+            let mut alone = MadeWorld::new(seed());
+            alone.make_chunk(chunk);
+            assert_eq!(
+                chunk_blocks(world, chunk),
+                chunk_blocks(&alone, chunk),
+                "{chunk}"
+            );
+            assert_eq!(world.chunk_top(chunk), alone.chunk_top(chunk), "{chunk}");
+        }
+    }
+
+    // Issues #498 and #702, acceptance: one border crossing makes no chunk
+    // in its frame beyond those the player needs at once; the rest are made
+    // on other cores, no more than the budget at a time, over the next
+    // frames.
+    #[test]
+    fn a_border_crossing_makes_the_rest_of_the_view_on_other_cores() {
         let mut app = streaming_app(Vec3::new(8.0, 70.0, 8.0));
         settle(&mut app);
         app.insert_resource(MakeBudget { chunks: 2 });
@@ -1778,8 +2072,12 @@ mod tests {
         move_players(&mut app, Vec3::new(24.0, 70.0, 8.0));
         app.update();
         let new = made(&app).difference(&before).count();
-        assert!(new <= 2, "{new} chunks made in one frame");
-        assert!(new > 0, "the making starts at once");
+        assert_eq!(new, 0, "{new} chunks made in the frame of the crossing");
+        let under_way = app.world().resource::<ChunksUnderWay>().len();
+        assert!(
+            (1..=2).contains(&under_way),
+            "{under_way} chunks under way, the making starts at once"
+        );
         settle(&mut app);
         assert_eq!(
             made(&app),
@@ -1805,10 +2103,16 @@ mod tests {
             first.is_superset(&needed_at_once(far)),
             "the player's chunk and its neighbours are made at once"
         );
-        assert_eq!(first.len(), 10, "and one more within the budget");
-        let extra: Vec<IVec2> = first.difference(&needed_at_once(far)).copied().collect();
-        for chunk in extra {
+        assert_eq!(first.len(), 9, "and no more in this frame (issue #702)");
+        // The rest is started on other cores, nearest first.
+        let under_way: Vec<IVec2> = (-3..=3)
+            .flat_map(|dz| (-3..=3).map(move |dx| far + IVec2::new(dx, dz)))
+            .filter(|&chunk| app.world().resource::<ChunksUnderWay>().holds(chunk))
+            .collect();
+        assert_eq!(under_way.len(), 1, "one within the budget: {under_way:?}");
+        for chunk in under_way {
             let apart = (chunk - far).abs();
+            assert_eq!(apart.x.max(apart.y), 2, "{chunk}: the next ring");
             assert_eq!(apart.x.min(apart.y), 0, "{chunk}: nearest first");
         }
     }
@@ -1991,6 +2295,46 @@ mod tests {
         assert_ne!(edge[0], inside[0]);
         assert_ne!(edge[1], inside[1], "the neighbour at -X is drawn again");
         assert_eq!(edge[2], inside[2], "the one at +X is not");
+    }
+
+    // Issue #723: a block change names the chunks it gave new stamps, so
+    // drawing need not compare every drawn chunk; only making or unloading
+    // a chunk or moving into another chunk changes which chunks are drawn.
+    #[test]
+    fn a_block_change_names_its_chunks_and_keeps_the_layout() {
+        let mut world = walked(&[IVec2::ZERO], DistanceSettings::default());
+        let (layout, stamp) = (world.layout(), world.latest_stamp());
+        assert_eq!(
+            world.set_block(IVec3::new(0, 200, 7), "wanderlands:stone"),
+            Ok(())
+        );
+        assert_eq!(world.layout(), layout, "the drawn chunks stay");
+        assert_eq!(
+            world.restamped_since(stamp),
+            Some(vec![IVec2::NEG_X, IVec2::ZERO]),
+            "the chunk and the neighbour the change touches"
+        );
+        assert_eq!(
+            world.restamped_since(world.latest_stamp()),
+            Some(Vec::new()),
+            "nothing since"
+        );
+        world.make_chunk(IVec2::new(40, 40));
+        assert_ne!(world.layout(), layout, "a new chunk is drawn");
+        let layout = world.layout();
+        world.set_focus(vec![IVec2::X]);
+        assert_ne!(world.layout(), layout, "the players moved");
+        // More changes than the world keeps: it no longer knows them all.
+        let stamp = world.latest_stamp();
+        for step in 0..=RESTAMPED_KEPT {
+            let id = if step % 2 == 0 {
+                "wanderlands:dirt"
+            } else {
+                "wanderlands:stone"
+            };
+            assert_eq!(world.set_block(IVec3::new(7, 200, 7), id), Ok(()));
+        }
+        assert_eq!(world.restamped_since(stamp), None);
     }
 
     // A block a save puts back does not wake falling or the fluids; a block

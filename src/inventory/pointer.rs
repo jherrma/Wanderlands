@@ -85,7 +85,9 @@ impl Inventory {
             return;
         }
         if !self.crafting.is_left_over() {
-            self.crafting.use_inputs();
+            for empty in self.crafting.use_inputs() {
+                self.add(&empty);
+            }
         }
         match held.as_mut() {
             Some(carried) => carried.count += output.count,

@@ -26,6 +26,7 @@ use bevy::input::mouse::MouseButton;
 use bevy::math::IVec3;
 
 use crate::app_state::InGameOverlay;
+use crate::food;
 
 use crate::blocks::kinds::fence::{FENCE_GATE_ID, FENCE_ID};
 use crate::blocks::kinds::glass;
@@ -209,12 +210,15 @@ const RECIPES: [(&str, &str); 9] = [
 const SAND_ID: &str = "wanderlands:sand";
 
 /// What the furnace turns one item of `input` into, or `None` for an input
-/// that has no furnace recipe.
+/// that has no furnace recipe. Cooking food and baking dough are the food
+/// area's recipes.
 pub fn smelted(input: &ItemStack) -> Option<ItemStack> {
     RECIPES
         .iter()
         .find(|(from, _)| *from == input.id)
-        .map(|(_, to)| ItemStack::new(to, 1))
+        .map(|(_, to)| *to)
+        .or_else(|| food::cooked(&input.id))
+        .map(|to| ItemStack::new(to, 1))
 }
 
 /// Using a placed block with the right mouse button: a furnace opens its
@@ -625,6 +629,29 @@ mod tests {
             stack(glass::ID, 8),
             "the coal is used up after eight"
         );
+    }
+
+    #[test]
+    fn the_furnace_cooks_food_and_bakes_dough_into_bread() {
+        // specification/RECIPES.md and game-mechanics/RECIPES.md, the furnace
+        // rows: raw meats, fish, the egg and the potato cook; dough bakes
+        // into bread. Issue #711.
+        for (input, output) in [
+            (food::RAW_BEEF_ID, food::COOKED_BEEF_ID),
+            (food::RAW_PORK_ID, food::COOKED_PORK_ID),
+            (food::RAW_CHICKEN_ID, food::COOKED_CHICKEN_ID),
+            (food::RAW_MUTTON_ID, food::COOKED_MUTTON_ID),
+            (food::FISH_ID, food::COOKED_FISH_ID),
+            (food::EGG_ID, food::BOILED_EGG_ID),
+            (food::POTATO_ID, food::BAKED_POTATO_ID),
+            (food::DOUGH_ID, food::BREAD_ID),
+        ] {
+            assert_eq!(
+                smelted(&ItemStack::new(input, 1)),
+                Some(ItemStack::new(output, 1)),
+                "{input}"
+            );
+        }
     }
 
     #[test]
