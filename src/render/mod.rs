@@ -7,6 +7,7 @@ pub mod dropped;
 pub mod example_view;
 pub mod falling;
 pub mod flat_world;
+pub mod graphics;
 pub mod shading;
 pub mod sky;
 pub mod sky_bodies;
@@ -20,7 +21,8 @@ use crate::app_state::AppState;
 
 /// Adds the light of the world, the colour of the sky and the sun and the
 /// moon, which follow the time of day, and the
-/// look of creatures and of falling blocks. The blocks need the world they
+/// look of creatures and of falling blocks, and applies the graphics
+/// settings to every 3D camera, in the menus too. The blocks need the world they
 /// are drawn from, so the world area adds them
 /// (`flat_world::FlatWorldPlugin`).
 pub struct RenderPlugin;
@@ -33,6 +35,10 @@ impl Plugin for RenderPlugin {
             .add_systems(
                 PostUpdate,
                 creatures::dress_creatures.run_if(in_state(AppState::InGame)),
+            )
+            .add_systems(
+                Update,
+                (graphics::apply_shadows, graphics::apply_anti_aliasing),
             )
             .add_systems(
                 Update,

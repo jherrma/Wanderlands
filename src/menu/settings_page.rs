@@ -8,8 +8,9 @@
 //!   (`game-mechanics/SOUND.md`, Volume setting).
 //! - Graphics: vertical sync, on or off (issue #497), a slider for the view
 //!   distance, in chunks, which sets the simulation distance too (issue
-//!   #644), corner shading, on or off (issue #566), and, in the desktop
-//!   versions only, shadows, on or off (issue #569).
+//!   #644), anti-aliasing and, in the desktop versions only, shadows, each a
+//!   ladder from off through low and medium to high (issues #569 and #647),
+//!   and corner shading, on or off (issue #566).
 //!
 //! The other settings come with issue #33.
 //!
@@ -36,14 +37,15 @@ use super::main_menu::{MenuScreen, button_colour, menu_button};
 use super::pause_menu::PauseScreen;
 use super::submenu::{BACK_KEY, BACK_LABEL, submenu_footer, submenu_header, submenu_screen};
 use crate::settings::{
-    DISTANCE_CHOICES, MAX_SENSITIVITY, MAX_VOLUME, MIN_SENSITIVITY, SENSITIVITY_STEP, Settings,
-    VOLUME_STEP, nearest_sensitivity, nearest_volume, shadows_offered, store_settings,
+    DISTANCE_CHOICES, MAX_SENSITIVITY, MAX_VOLUME, MIN_SENSITIVITY, Quality, SENSITIVITY_STEP,
+    Settings, VOLUME_STEP, nearest_sensitivity, nearest_volume, shadows_offered, store_settings,
 };
 use crate::storage::DataFolder;
 use crate::text::font::interface_text;
 use crate::theme::{
     ACCENT_EDGE, BACKGROUND, BUTTON_HEIGHT, CONTENT_WIDTH, EDGE, EDGE_WIDTH, ROW_HEIGHT,
-    SPACE_BUTTONS, SPACE_INSIDE, SPACE_SMALL, SURFACE, TEXT, TEXT_MUTED, corners, framed,
+    SPACE_BUTTONS, SPACE_INSIDE, SPACE_SMALL, SPACE_TINY, SURFACE, TEXT, TEXT_MUTED, corners,
+    framed,
 };
 
 /// The name of the settings page, and the label of the buttons that open
@@ -91,17 +93,11 @@ impl SettingsSection {
         match self {
             SettingsSection::Input => vec![SettingsAction::MouseSensitivity],
             SettingsSection::Sound => vec![SettingsAction::Volume],
-            SettingsSection::Graphics => {
-                let mut rows = vec![
-                    SettingsAction::Vsync,
-                    SettingsAction::ViewDistance,
-                    SettingsAction::CornerShading,
-                ];
-                if shadows_offered() {
-                    rows.push(SettingsAction::Shadows);
-                }
-                rows
-            }
+            SettingsSection::Graphics => [SettingsAction::Vsync, SettingsAction::ViewDistance]
+                .into_iter()
+                .chain(Ladder::offered().map(Ladder::action))
+                .chain([SettingsAction::CornerShading])
+                .collect(),
         }
     }
 }
@@ -114,8 +110,6 @@ pub enum Switch {
     /// Corner shading (issue #566). The name is recorded in
     /// `FEATURE-NAMES.md`.
     CornerShading,
-    /// Shadows (issue #569), offered only where [`shadows_offered`] says.
-    Shadows,
 }
 
 impl Switch {
@@ -124,7 +118,6 @@ impl Switch {
         match self {
             Switch::Vsync => settings.vsync,
             Switch::CornerShading => settings.corner_shading,
-            Switch::Shadows => settings.shadows,
         }
     }
 
@@ -133,7 +126,6 @@ impl Switch {
         match self {
             Switch::Vsync => settings.vsync = !settings.vsync,
             Switch::CornerShading => settings.corner_shading = !settings.corner_shading,
-            Switch::Shadows => settings.shadows = !settings.shadows,
         }
     }
 
@@ -141,7 +133,6 @@ impl Switch {
         match self {
             Switch::Vsync => "Vertical sync",
             Switch::CornerShading => "Corner shading",
-            Switch::Shadows => "Shadows",
         }
     }
 
@@ -149,9 +140,77 @@ impl Switch {
         match self {
             Switch::Vsync => SettingsAction::Vsync,
             Switch::CornerShading => SettingsAction::CornerShading,
-            Switch::Shadows => SettingsAction::Shadows,
         }
     }
+}
+
+/// A graphics setting with a ladder of quality steps, from off to high
+/// (issue #647), shown as a row with its step and a bar of the steps above
+/// off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ladder {
+    /// How the edges of what is drawn are smoothed.
+    AntiAliasing,
+    /// The sun's shadows (issue #569), offered only where
+    /// [`shadows_offered`] says.
+    Shadows,
+}
+
+impl Ladder {
+    /// The ladders the game offers here, in the order of the page.
+    pub fn offered() -> impl Iterator<Item = Ladder> {
+        [Ladder::AntiAliasing, Ladder::Shadows]
+            .into_iter()
+            .filter(|ladder| *ladder != Ladder::Shadows || shadows_offered())
+    }
+
+    /// The step of the setting in `settings`.
+    pub fn of(self, settings: &Settings) -> Quality {
+        match self {
+            Ladder::AntiAliasing => settings.anti_aliasing,
+            Ladder::Shadows => settings.shadows,
+        }
+    }
+
+    /// Sets the setting in `settings` to `quality`.
+    pub fn set(self, settings: &mut Settings, quality: Quality) {
+        match self {
+            Ladder::AntiAliasing => settings.anti_aliasing = quality,
+            Ladder::Shadows => settings.shadows = quality,
+        }
+    }
+
+    /// The step `step` steps up the ladder from that in `settings`, down
+    /// when negative, held between off and high.
+    fn stepped(self, settings: &Settings, step: isize) -> Quality {
+        let last = Quality::ALL.len() as isize - 1;
+        let at = (self.of(settings).step() as isize + step).clamp(0, last);
+        Quality::at_step(at as usize)
+    }
+
+    /// The step after that in `settings`, and from high back to off.
+    fn next(self, settings: &Settings) -> Quality {
+        Quality::at_step((self.of(settings).step() + 1) % Quality::ALL.len())
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Ladder::AntiAliasing => "Anti-aliasing",
+            Ladder::Shadows => "Shadows",
+        }
+    }
+
+    pub fn action(self) -> SettingsAction {
+        match self {
+            Ladder::AntiAliasing => SettingsAction::AntiAliasing,
+            Ladder::Shadows => SettingsAction::Shadows,
+        }
+    }
+}
+
+/// The label of the row of `ladder` at `quality`.
+pub fn ladder_label(ladder: Ladder, quality: Quality) -> String {
+    format!("{}: {}", ladder.name(), quality.name())
 }
 
 /// The label of the row of `switch` for the setting's value.
@@ -302,7 +361,11 @@ pub enum SettingsAction {
     Volume,
     /// Turns corner shading on or off.
     CornerShading,
-    /// Turns shadows on or off; only where the game offers them.
+    /// Steps the anti-aliasing up its ladder. The left and right keys step
+    /// it down and up while it is selected.
+    AntiAliasing,
+    /// Steps the shadows up their ladder, as anti-aliasing; only where the
+    /// game offers shadows.
     Shadows,
     Back,
 }
@@ -317,6 +380,7 @@ impl SettingsAction {
             SettingsAction::Section(_)
             | SettingsAction::Vsync
             | SettingsAction::CornerShading
+            | SettingsAction::AntiAliasing
             | SettingsAction::Shadows
             | SettingsAction::Back => None,
         }
@@ -327,9 +391,13 @@ impl SettingsAction {
         match self {
             SettingsAction::Vsync => Some(Switch::Vsync),
             SettingsAction::CornerShading => Some(Switch::CornerShading),
-            SettingsAction::Shadows => Some(Switch::Shadows),
             _ => None,
         }
+    }
+
+    /// The ladder the row steps, if it is a ladder row offered here.
+    fn ladder(self) -> Option<Ladder> {
+        Ladder::offered().find(|ladder| ladder.action() == self)
     }
 }
 
@@ -405,6 +473,13 @@ struct SwitchTrack(Switch);
 #[derive(Component)]
 struct SwitchKnob(Switch);
 
+/// The text of a ladder row, which shows the step, and the bar of a step
+/// above off, filled up to the setting's step.
+#[derive(Component)]
+struct LadderLabel(Ladder);
+#[derive(Component)]
+struct LadderStep(Ladder, Quality);
+
 /// A slider of the page.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SettingsSlider(pub SliderKind);
@@ -430,9 +505,12 @@ const SLIDER_ROW_HEIGHT: f32 = 80.0;
 const TAB_HEIGHT: f32 = BUTTON_HEIGHT;
 /// The height of the mark under the name of the open section.
 const MARK_HEIGHT: f32 = 4.0;
+/// The width and height of each bar of a ladder row.
+const STEP_WIDTH: f32 = 16.0;
+const STEP_HEIGHT: f32 = 24.0;
 /// The room the rows of a section take: that of the graphics section, the
 /// largest, so that **Back** stays in place when another section opens.
-const SECTION_HEIGHT: f32 = SLIDER_ROW_HEIGHT + 3.0 * ROW_HEIGHT + 3.0 * SPACE_BUTTONS;
+const SECTION_HEIGHT: f32 = SLIDER_ROW_HEIGHT + 4.0 * ROW_HEIGHT + 4.0 * SPACE_BUTTONS;
 
 pub struct SettingsPagePlugin;
 
@@ -457,6 +535,7 @@ impl Plugin for SettingsPagePlugin {
                     show_button_state,
                     show_sections,
                     show_switches,
+                    show_ladders,
                     show_sliders,
                 )
                     .chain()
@@ -500,6 +579,8 @@ fn spawn_page<S: States + Copy>(
                                 rows.spawn(slider_row(kind, &settings));
                             } else if let Some(switch) = row.switch() {
                                 rows.spawn(switch_row(switch, &settings));
+                            } else if let Some(ladder) = row.ladder() {
+                                rows.spawn(ladder_row(ladder, &settings));
                             }
                         }
                     });
@@ -672,6 +753,49 @@ fn switch_row(switch: Switch, settings: &Settings) -> impl Bundle {
                     },
                     BackgroundColor(TEXT),
                 )],
+            ),
+        ],
+    )
+}
+
+/// The row of a ladder: its label, which shows the step, and a bar for each
+/// step above off, filled up to the setting's step.
+fn ladder_row(ladder: Ladder, settings: &Settings) -> impl Bundle {
+    let quality = ladder.of(settings);
+    let bar = move |step: Quality| {
+        (
+            LadderStep(ladder, step),
+            Node {
+                width: px(STEP_WIDTH),
+                height: px(STEP_HEIGHT),
+                border_radius: corners(),
+                ..default()
+            },
+            BackgroundColor(switch_colour(step <= quality)),
+        )
+    };
+    (
+        row_frame(
+            ladder.action(),
+            Node {
+                height: px(ROW_HEIGHT),
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+        ),
+        children![
+            (
+                LadderLabel(ladder),
+                Text::new(ladder_label(ladder, quality)),
+                interface_text(2.0)
+            ),
+            (
+                Node {
+                    column_gap: px(SPACE_TINY),
+                    ..default()
+                },
+                children![bar(Quality::Low), bar(Quality::Medium), bar(Quality::High)],
             ),
         ],
     )
@@ -893,8 +1017,8 @@ fn navigate_with_keys(
         keys.just_pressed(KeyCode::ArrowRight),
         keys.just_pressed(KeyCode::ArrowLeft),
     );
+    let step = isize::from(right) - isize::from(left);
     if let Some(kind) = selection.0.slider() {
-        let step = isize::from(right) - isize::from(left);
         if step != 0 {
             // Only a real change marks the settings as changed.
             let mut changed = *settings;
@@ -902,6 +1026,13 @@ fn navigate_with_keys(
             if changed != *settings {
                 *settings = changed;
             }
+        }
+        (right, left) = (false, false);
+    } else if let Some(ladder) = selection.0.ladder() {
+        let quality = ladder.stepped(&settings, step);
+        if step != 0 && quality != ladder.of(&settings) {
+            ladder.set(&mut settings, quality);
+            store_settings(data_folder.as_deref(), &settings);
         }
         (right, left) = (false, false);
     }
@@ -988,6 +1119,24 @@ fn show_switches(
         if node.left != left {
             node.left = left;
         }
+    }
+}
+
+/// Each ladder row shows its setting's step, in its label and in its bars.
+fn show_ladders(
+    settings: Res<Settings>,
+    mut labels: Query<(&LadderLabel, &mut Text)>,
+    mut steps: Query<(&LadderStep, &mut BackgroundColor)>,
+) {
+    for (label, mut text) in &mut labels {
+        let wanted = ladder_label(label.0, label.0.of(&settings));
+        if text.0 != wanted {
+            text.0 = wanted;
+        }
+    }
+    for (step, mut colour) in &mut steps {
+        let filled = step.1 <= step.0.of(&settings);
+        colour.set_if_neq(BackgroundColor(switch_colour(filled)));
     }
 }
 
@@ -1089,10 +1238,14 @@ fn on_settings_action(
         return;
     };
     selection.0 = *action;
-    if let Some(switch) = action.switch()
-        && (switch != Switch::Shadows || shadows_offered())
-    {
+    if let Some(switch) = action.switch() {
         switch.flip(&mut settings);
+        store_settings(data_folder.as_deref(), &settings);
+        return;
+    }
+    if let Some(ladder) = action.ladder() {
+        let next = ladder.next(&settings);
+        ladder.set(&mut settings, next);
         store_settings(data_folder.as_deref(), &settings);
         return;
     }
@@ -1100,7 +1253,10 @@ fn on_settings_action(
         SettingsAction::Section(section) => {
             open.set_if_neq(OpenSection(*section));
         }
-        SettingsAction::Vsync | SettingsAction::CornerShading | SettingsAction::Shadows => {}
+        SettingsAction::Vsync
+        | SettingsAction::CornerShading
+        | SettingsAction::AntiAliasing
+        | SettingsAction::Shadows => {}
         // A slider row only takes the selection; its slider and the left
         // and right keys set the value.
         SettingsAction::ViewDistance
@@ -1399,51 +1555,106 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
-    fn shadows(app: &App) -> bool {
-        app.world().resource::<Settings>().shadows
+    fn quality(app: &App, ladder: Ladder) -> Quality {
+        ladder.of(app.world().resource::<Settings>())
     }
 
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
-    fn the_desktop_page_shows_shadows_off_for_a_new_player() {
-        // Issue #569: shadows are a desktop setting, off at the start.
+    fn the_desktop_page_shows_shadows_off_and_anti_aliasing_low_for_a_new_player() {
+        // Issue #569: shadows are a desktop setting, off at the start. Issue
+        // #647: anti-aliasing starts low, for an integrated graphics chip.
         let mut app = app_with_the_page_open(no_folder());
-        assert!(texts(&mut app).contains(&switch_label(Switch::Shadows, false)));
+        let shown = texts(&mut app);
+        for wanted in [
+            ladder_label(Ladder::Shadows, Quality::Off),
+            ladder_label(Ladder::AntiAliasing, Quality::Low),
+        ] {
+            assert!(shown.contains(&wanted), "{wanted} in {shown:?}");
+        }
     }
 
     #[cfg(target_arch = "wasm32")]
     #[test]
     fn the_web_page_does_not_offer_shadows() {
         let mut app = app_with_the_page_open(no_folder());
-        for on in [false, true] {
-            assert!(!texts(&mut app).contains(&switch_label(Switch::Shadows, on)));
+        for quality in Quality::ALL {
+            assert!(!texts(&mut app).contains(&ladder_label(Ladder::Shadows, quality)));
+        }
+    }
+
+    #[test]
+    fn a_ladder_row_steps_up_its_ladder_and_from_high_back_to_off() {
+        for ladder in Ladder::offered() {
+            let mut app = app_with_the_page_open(no_folder());
+            let start = quality(&app, ladder);
+            let mut seen = Vec::new();
+            for _ in Quality::ALL {
+                activate(&mut app, ladder.action());
+                let now = quality(&app, ladder);
+                assert!(
+                    texts(&mut app).contains(&ladder_label(ladder, now)),
+                    "the row shows {now:?}"
+                );
+                seen.push(now);
+            }
+            assert_eq!(seen.last(), Some(&start), "round to where it began");
+            let mut sorted = seen.clone();
+            sorted.sort();
+            assert_eq!(sorted, Quality::ALL.to_vec(), "{ladder:?}: {seen:?}");
+        }
+    }
+
+    #[test]
+    fn a_ladder_row_changes_only_its_own_setting() {
+        for ladder in Ladder::offered() {
+            let mut app = app_with_the_page_open(no_folder());
+            activate(&mut app, ladder.action());
+            let mut wanted = Settings::default();
+            ladder.set(&mut wanted, ladder.of(app.world().resource::<Settings>()));
+            assert_eq!(*app.world().resource::<Settings>(), wanted, "{ladder:?}");
+        }
+    }
+
+    #[test]
+    fn the_keys_step_a_selected_ladder_down_and_up_without_wrapping() {
+        for ladder in Ladder::offered() {
+            let mut app = app_with_the_page_open(no_folder());
+            open(&mut app, SettingsSection::Graphics);
+            select(&mut app, ladder.action());
+            for _ in Quality::ALL {
+                tap(&mut app, KeyCode::ArrowLeft);
+            }
+            assert_eq!(quality(&app, ladder), Quality::Off, "{ladder:?}");
+            tap(&mut app, KeyCode::ArrowRight);
+            assert_eq!(quality(&app, ladder), Quality::Low, "{ladder:?}");
+            for _ in Quality::ALL {
+                tap(&mut app, KeyCode::ArrowRight);
+            }
+            assert_eq!(quality(&app, ladder), Quality::High, "{ladder:?}");
+            assert_eq!(
+                app.world().resource::<SettingsSelection>().0,
+                ladder.action(),
+                "the row stays selected"
+            );
         }
     }
 
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
-    fn the_shadows_button_turns_them_on_and_off_and_shows_it() {
-        let mut app = app_with_the_page_open(no_folder());
-        activate(&mut app, SettingsAction::Shadows);
-        assert!(shadows(&app));
-        assert!(texts(&mut app).contains(&switch_label(Switch::Shadows, true)));
-        assert!(corner_shading(&app), "corner shading is left alone");
-        activate(&mut app, SettingsAction::Shadows);
-        assert!(!shadows(&app));
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    #[test]
-    fn shadows_are_written_to_the_settings_file_for_the_next_start() {
+    fn the_ladders_are_written_to_the_settings_file_for_the_next_start() {
         use crate::settings::{load_settings, settings_file};
         let root = std::env::temp_dir().join(format!(
-            "wanderlands-settings-page-shadows-{}",
+            "wanderlands-settings-page-ladders-{}",
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&root);
         let mut app = app_with_the_page_open(DataFolder::open_folder(root.clone()));
-        activate(&mut app, SettingsAction::Shadows);
-        assert!(load_settings(&settings_file(&root)).shadows);
+        for ladder in Ladder::offered() {
+            activate(&mut app, ladder.action());
+            let changed = quality(&app, ladder);
+            assert_eq!(ladder.of(&load_settings(&settings_file(&root))), changed);
+        }
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -2124,11 +2335,12 @@ mod tests {
         let mut graphics = vec![
             SettingsAction::Vsync,
             SettingsAction::ViewDistance,
-            SettingsAction::CornerShading,
+            SettingsAction::AntiAliasing,
         ];
         if shadows_offered() {
             graphics.push(SettingsAction::Shadows);
         }
+        graphics.push(SettingsAction::CornerShading);
         let wanted: Vec<(SettingsSection, SettingsAction)> = [
             (SettingsSection::Input, SettingsAction::MouseSensitivity),
             (SettingsSection::Sound, SettingsAction::Volume),

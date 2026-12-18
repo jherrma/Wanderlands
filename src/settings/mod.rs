@@ -4,8 +4,9 @@
 //!
 //! The settings hold vertical sync (issue #497), the view distance, which
 //! sets the simulation distance too (issue #644), corner shading (issue #566),
-//! shadows (issue #569), the volume of all sounds and the mouse sensitivity
-//! (issue #646). The file is
+//! the shadow quality (issues #569 and #647), the anti-aliasing quality
+//! (issue #647), the volume of all sounds and the mouse sensitivity (issue
+//! #646). The file is
 //! read once at start; a missing file is a new player and gives the
 //! defaults, and a file that cannot be read or understood is reported in
 //! the log and also gives the defaults, never a crash (rule 28). The
@@ -108,6 +109,90 @@ pub fn nearest_sensitivity(percent: u32) -> u32 {
     nearest.clamp(MIN_SENSITIVITY, MAX_SENSITIVITY)
 }
 
+/// A step of a graphics setting's quality ladder (issue #647), from off to
+/// the best the setting draws; each step costs the graphics chip more than
+/// the one before. What each step draws is the setting's own: see
+/// `crate::render::graphics`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Quality {
+    #[default]
+    Off,
+    Low,
+    Medium,
+    High,
+}
+
+impl Quality {
+    /// Every step, from the cheapest.
+    pub const ALL: [Quality; 4] = [Quality::Off, Quality::Low, Quality::Medium, Quality::High];
+
+    /// The step's name as the settings page shows it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Quality::Off => "Off",
+            Quality::Low => "Low",
+            Quality::Medium => "Medium",
+            Quality::High => "High",
+        }
+    }
+
+    /// The step's place on the ladder, from 0 for off.
+    pub fn step(self) -> usize {
+        self as usize
+    }
+
+    /// The step at place `step`, the highest beyond the last.
+    pub fn at_step(step: usize) -> Self {
+        Self::ALL[step.min(Self::ALL.len() - 1)]
+    }
+}
+
+/// The anti-aliasing a new player starts with: a light one, cheap on an
+/// integrated graphics chip (issue #647).
+pub const STARTING_ANTI_ALIASING: Quality = Quality::Low;
+
+/// A quality as a settings file holds it: a step's name, or on or off from
+/// before the ladders (issue #647). Anything else is no quality.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum WrittenQuality {
+    OnOff(bool),
+    Name(String),
+    Other(serde::de::IgnoredAny),
+}
+
+impl WrittenQuality {
+    /// The quality written, if it is one: on stands for `on`.
+    fn quality(self, on: Quality) -> Option<Quality> {
+        match self {
+            WrittenQuality::OnOff(true) => Some(on),
+            WrittenQuality::OnOff(false) => Some(Quality::Off),
+            WrittenQuality::Name(name) => Quality::ALL
+                .into_iter()
+                .find(|quality| quality.name().eq_ignore_ascii_case(&name)),
+            WrittenQuality::Other(_) => None,
+        }
+    }
+}
+
+/// The shadows a settings file holds. Shadows on, from before the ladder,
+/// are the shadows the game drew then, the highest step; a value that is no
+/// quality starts them off, and keeps the file's other settings.
+fn shadows_from_file<'de, D: serde::Deserializer<'de>>(file: D) -> Result<Quality, D::Error> {
+    Ok(WrittenQuality::deserialize(file)?
+        .quality(Quality::High)
+        .unwrap_or(Quality::Off))
+}
+
+/// The anti-aliasing a settings file holds; a value that is no quality
+/// starts it at [`STARTING_ANTI_ALIASING`].
+fn anti_aliasing_from_file<'de, D: serde::Deserializer<'de>>(file: D) -> Result<Quality, D::Error> {
+    Ok(WrittenQuality::deserialize(file)?
+        .quality(STARTING_ANTI_ALIASING)
+        .unwrap_or(STARTING_ANTI_ALIASING))
+}
+
 /// The player's settings.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -130,11 +215,19 @@ pub struct Settings {
     /// crowd around them (`specification/MENUS.md`, Settings;
     /// `game-mechanics/LIGHT.md`, Face shading). On at the start.
     pub corner_shading: bool,
-    /// Whether blocks cast shadows from the sun (`specification/MENUS.md`,
-    /// Settings). Off at the start, and offered only where
-    /// [`shadows_offered`] says; elsewhere the game draws no shadows,
-    /// whatever the file says.
-    pub shadows: bool,
+    /// How well blocks cast shadows from the sun, from none at all
+    /// (`specification/MENUS.md`, Settings). Off at the start, and offered
+    /// only where [`shadows_offered`] says; elsewhere the game draws no
+    /// shadows, whatever the file says. A file written while shadows were
+    /// on or off reads on as [`Quality::High`], the shadows the game drew
+    /// then.
+    #[serde(deserialize_with = "shadows_from_file")]
+    pub shadows: Quality,
+    /// How the edges of what is drawn are smoothed (`specification/MENUS.md`,
+    /// Settings). [`STARTING_ANTI_ALIASING`] at the start, a light one for
+    /// an integrated graphics chip.
+    #[serde(deserialize_with = "anti_aliasing_from_file")]
+    pub anti_aliasing: Quality,
     /// The loudness of all sounds, in percent: 0 (silent) to
     /// [`MAX_VOLUME`] (full), in steps of [`VOLUME_STEP`]
     /// (`specification/MENUS.md`, Settings; `game-mechanics/SOUND.md`,
@@ -155,7 +248,8 @@ impl Default for Settings {
             vsync: true,
             view_distance: STARTING_DISTANCE,
             corner_shading: true,
-            shadows: false,
+            shadows: Quality::Off,
+            anti_aliasing: STARTING_ANTI_ALIASING,
             volume: STARTING_VOLUME,
             mouse_sensitivity: STARTING_SENSITIVITY,
         }
@@ -174,10 +268,14 @@ impl Settings {
         }
     }
 
-    /// Whether the game draws shadows: the player asked for them, and the
-    /// game offers them here.
-    pub fn draws_shadows(&self) -> bool {
-        self.shadows && shadows_offered()
+    /// The shadows the game draws: those the player asked for where the
+    /// game offers shadows, none elsewhere.
+    pub fn drawn_shadows(&self) -> Quality {
+        if shadows_offered() {
+            self.shadows
+        } else {
+            Quality::Off
+        }
     }
 
     /// Sets the view distance, and with it the simulation distance, to the
@@ -590,17 +688,33 @@ mod file_tests {
     #[test]
     fn shadows_are_off_for_a_new_player() {
         // specification/MENUS.md, Settings: shadows start off.
-        assert!(!Settings::default().shadows);
-        assert!(!Settings::default().draws_shadows());
+        assert_eq!(Settings::default().shadows, Quality::Off);
+        assert_eq!(Settings::default().drawn_shadows(), Quality::Off);
+    }
+
+    #[test]
+    fn anti_aliasing_starts_low_for_an_integrated_graphics_chip() {
+        // Issue #647: the defaults suit an integrated graphics chip: some
+        // smoothing, but not the costliest.
+        let starting = Settings::default().anti_aliasing;
+        assert_eq!(starting, STARTING_ANTI_ALIASING);
+        assert!(Quality::Off < starting && starting < Quality::High);
     }
 
     #[test]
     fn shadows_are_drawn_only_where_they_are_offered() {
-        let asked = Settings {
-            shadows: true,
-            ..default()
-        };
-        assert_eq!(asked.draws_shadows(), shadows_offered());
+        for shadows in Quality::ALL {
+            let asked = Settings {
+                shadows,
+                ..default()
+            };
+            let wanted = if shadows_offered() {
+                shadows
+            } else {
+                Quality::Off
+            };
+            assert_eq!(asked.drawn_shadows(), wanted);
+        }
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -610,16 +724,96 @@ mod file_tests {
     }
 
     #[test]
-    fn shadows_read_back_as_they_were_written() {
-        let root = scratch("round-trip-shadows");
+    fn each_ladder_goes_from_off_to_high_in_four_steps() {
+        assert_eq!(
+            Quality::ALL.map(Quality::name),
+            ["Off", "Low", "Medium", "High"]
+        );
+        for (step, quality) in Quality::ALL.into_iter().enumerate() {
+            assert_eq!(quality.step(), step);
+            assert_eq!(Quality::at_step(step), quality);
+        }
+        assert_eq!(Quality::at_step(99), Quality::High);
+    }
+
+    #[test]
+    fn the_graphics_qualities_read_back_as_they_were_written() {
+        let root = scratch("round-trip-qualities");
         let file = settings_file(&root);
-        for shadows in [false, true] {
-            let settings = Settings {
-                shadows,
-                ..default()
-            };
-            assert!(write_settings(&file, &settings).is_ok());
-            assert_eq!(read_settings(&file).ok(), Some(settings));
+        for shadows in Quality::ALL {
+            for anti_aliasing in Quality::ALL {
+                let settings = Settings {
+                    shadows,
+                    anti_aliasing,
+                    ..default()
+                };
+                assert!(write_settings(&file, &settings).is_ok());
+                assert_eq!(read_settings(&file).ok(), Some(settings));
+            }
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn the_file_names_the_quality_steps_in_words() {
+        let root = scratch("quality-words");
+        let file = settings_file(&root);
+        let settings = Settings {
+            shadows: Quality::Medium,
+            anti_aliasing: Quality::High,
+            ..default()
+        };
+        assert!(write_settings(&file, &settings).is_ok());
+        let text = std::fs::read_to_string(&file).unwrap_or_default();
+        assert!(text.contains("\"shadows\": \"medium\""), "{text}");
+        assert!(text.contains("\"anti_aliasing\": \"high\""), "{text}");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_file_of_before_the_ladders_keeps_its_shadows_and_starts_anti_aliasing_low() {
+        // A file written while shadows were on or off (issue #569): on reads
+        // as the shadows the game drew then, the highest step; off stays off.
+        // Everything else the file holds is kept.
+        let root = scratch("before-ladders");
+        let file = settings_file(&root);
+        for (on, wanted) in [(true, Quality::High), (false, Quality::Off)] {
+            let old = format!(
+                "{{\"version\": 1, \"vsync\": false, \"view_distance\": 49, \"corner_shading\": false, \"shadows\": {on}, \"volume\": 40, \"mouse_sensitivity\": 150}}"
+            );
+            assert!(std::fs::write(&file, old).is_ok());
+            assert!(read_settings(&file).is_ok(), "the file is understood");
+            let read = load_settings(&file);
+            assert_eq!(read.shadows, wanted, "shadows {on}");
+            assert_eq!(read.anti_aliasing, STARTING_ANTI_ALIASING);
+            assert_eq!(
+                (
+                    read.vsync,
+                    read.view_distance,
+                    read.corner_shading,
+                    read.volume,
+                    read.mouse_sensitivity
+                ),
+                (false, 49, false, 40, 150)
+            );
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_quality_the_game_does_not_know_starts_at_its_default_and_keeps_the_rest() {
+        let root = scratch("unknown-quality");
+        let file = settings_file(&root);
+        for written in ["\"ultra\"", "7", "null", "[1]"] {
+            let json = format!(
+                "{{\"version\": 1, \"vsync\": false, \"shadows\": {written}, \"anti_aliasing\": {written}}}"
+            );
+            assert!(std::fs::write(&file, json).is_ok());
+            assert!(read_settings(&file).is_ok(), "{written} is not damage");
+            let read = load_settings(&file);
+            assert_eq!(read.shadows, Quality::Off, "{written}");
+            assert_eq!(read.anti_aliasing, STARTING_ANTI_ALIASING, "{written}");
+            assert!(!read.vsync, "the other settings are kept");
         }
         let _ = std::fs::remove_dir_all(root);
     }
@@ -647,7 +841,7 @@ mod file_tests {
         assert!(std::fs::write(&file, old).is_ok());
         let settings = load_settings(&file);
         assert!(settings.corner_shading);
-        assert!(!settings.shadows, "shadows start off");
+        assert_eq!(settings.shadows, Quality::Off, "shadows start off");
         assert!(!settings.vsync, "the settings the file holds are kept");
         let _ = std::fs::remove_dir_all(root);
     }
@@ -812,7 +1006,7 @@ mod file_tests {
                 read.shadows,
                 read.volume
             ),
-            (false, 49, false, true, 40),
+            (false, 49, false, Quality::High, 40),
             "what the file holds is taken"
         );
         let _ = std::fs::remove_dir_all(root);
