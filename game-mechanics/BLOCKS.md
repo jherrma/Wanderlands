@@ -9,7 +9,8 @@ Block and item ids, block states, block properties, drops and tools, block shape
 - The base game's namespace is `wanderlands`. Every block and item kind of the base game has an id of the form `wanderlands:name`. Status: operator.
 - A fluid's id carries the prefix `fluid_` in its name part: water is `wanderlands:fluid_water` and lava is `wanderlands:fluid_lava`. Still and flowing are levels of one fluid kind, never separate ids. Other blocks, obsidian included, have a regular block id with no prefix. Status: operator.
 - Tree type, facing, growth stage, wet tilled dirt and an open fence gate are states of one kind, never separate ids. Status: operator.
-- State names, as the save stores them (`SAVING.md`, Save file): `tree_type`, `orientation` (log), `facing` (stairs), `growth_stage` (crops), `wet` (tilled dirt), `open` (fence gate) and `layers` (snow). Status: operator.
+- The side a torch is set on is its state `facing`, the same state name as stairs use. Its values are `up` (the torch stands on top of a block) and `north`, `south`, `east` and `west` (the torch is on the side of a block). Status: operator.
+- State names, as the save stores them (`SAVING.md`, Save file): `tree_type`, `orientation` (log), `facing` (stairs and torch), `growth_stage` (crops), `wet` (tilled dirt), `open` (fence gate) and `layers` (snow). Status: operator.
 - A block and the item of the same kind share one id: the dirt block and the dirt item are both `wanderlands:dirt`. Whether an id names the block or the item follows from where it is used: a block in the world, an item in a slot or dropped. Status: operator.
 - No item id carries an `_item` suffix, for any item: tools, food, materials and block items alike. Status: operator.
 
@@ -50,7 +51,7 @@ The block kinds of the MVP (`specification/BLOCKS.md`). The name part of each id
 | Fire | `wanderlands:fire` | open: whether how long it has burned is a state | open |
 | Workbench | `wanderlands:workbench` | none | open |
 | Furnace | `wanderlands:furnace` | open: whether burning is a state | open |
-| Torch | `wanderlands:torch` | yes: the side it is set on is a state | open |
+| Torch | `wanderlands:torch` | facing: `up`, `north`, `south`, `east`, `west` | state: operator; id open |
 | Bed | `wanderlands:bed` | open: its direction and which of its two squares | open |
 | Fence | `wanderlands:fence` | none; it joins to the blocks next to it | open |
 | Fence gate | `wanderlands:fence_gate` | open: yes or no; its direction is open | id open; one kind with an open state: operator |
@@ -167,7 +168,7 @@ What each block kind drops, which tool it needs to drop anything, which tool cla
 | Fence gate | itself | nothing | axe | 2 | 3 |
 | Wooden stairs (every tree type) | itself | nothing | axe | 2 | 3 |
 | Stone stairs | itself with a pickaxe; nothing otherwise | a pickaxe of any material | pickaxe | 1.5 | 7.5, no drop |
-| Glass block | itself, whatever breaks it | itself | none | 0.3 | 0.45 |
+| Glass block | nothing, whatever breaks it | nothing | none | 0.3 | 0.45 |
 | Glass pane | nothing, whatever breaks it (Silk Touch is not in the MVP) | nothing | none | 0.3 | 0.45 |
 | Snow | 1 snowball for each layer, with a shovel only; nothing otherwise | a shovel of any material | shovel | 0.1 | instant, no drop |
 | Snow block | 9 snowballs, with a shovel only; nothing otherwise (Silk Touch is not in the MVP) | a shovel of any material | shovel | 0.2 | 1, no drop |

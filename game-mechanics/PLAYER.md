@@ -7,7 +7,9 @@ Player health and healing, movement, falls, air and drowning, and reach. Part of
 - The player's maximum health is 20 points (10 hearts). Status: template.
 - Healing while fed: 1 point every 4 seconds while the hunger bar is at 18 or more. Status: template.
 - Fast healing: 1 point every 0.5 seconds while the hunger bar is full and saturation is left. Status: template.
-- Each point healed costs 6.0 exhaustion. Every 4.0 exhaustion removes one saturation point, or one hunger point once saturation is empty: about 1.5 hunger points per health point. Status: template.
+- Each point healed costs 6.0 exhaustion. Exhaustion uses up saturation first, 2.0 for each saturation point, and then the hunger bar, 4.0 for each hunger point ([Food: exhaustion and falling hunger](FOOD.md)): 3 saturation points, or 1.5 hunger points once saturation is empty, per health point. Status: template.
+- Peaceful: health comes back at 2 points per second, with or without food. Status: operator.
+- Easy, medium and hard heal by the same rules: healing while fed and fast healing. Status: operator.
 - Starving: when the hunger bar is empty, the player loses 1 point every 4 seconds. Status: template.
   - Peaceful: no starving (`specification/DIFFICULTY.md`). Status: operator.
   - Easy: starving stops at 10 health. Status: template.
@@ -15,10 +17,6 @@ Player health and healing, movement, falls, air and drowning, and reach. Part of
   - Hard: starving never stops, and can kill. Status: template.
 
 Open numbers, not yet decided:
-- Saturation and exhaustion are template mechanics that `specification/FOOD-AND-HUNGER.md` does not yet state: the operator decides whether the game has them, or a simpler cost of hunger per point healed.
-- How fast health comes back on peaceful, where it comes back without food (`specification/DIFFICULTY.md`).
-- Whether the other levels differ in healing speed.
-
 ## Player: movement
 
 - Walking: 4.317 blocks per second. Status: template.
@@ -38,6 +36,7 @@ Open numbers, not yet decided:
 - A fall of up to 3 blocks does no damage. Status: template.
 - Fall damage: 1 point for each block fallen beyond 3, rounded down. Status: template; the formula is not verified.
 - Air lasts 15 seconds under water. Status: template.
+- Once the player's head is out of the water, air comes back at a steady rate: from empty to full in 4 seconds. Status: operator.
 - Once air runs out, drowning does 2 points of damage every second. Status: template.
 
 ## Player: swimming
