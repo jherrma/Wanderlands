@@ -19,6 +19,7 @@ use bevy::{
     platform::time::Instant,
     prelude::*,
     render::render_resource::AsBindGroup,
+    shader::ShaderRef,
 };
 
 use crate::app_state::{AppState, playing};
@@ -32,6 +33,7 @@ use crate::blocks::kinds::torch;
 use crate::fire::FIRE_ID;
 use crate::settings::Settings;
 
+use super::block_light::{BlockLight, BlockMaterial};
 use super::shading::{
     OPEN_CORNER, Shading, corner_brightness, corner_level, face_brightness, grass_tint, grass_turn,
     place_hash, quad_order, turned_uvs,
@@ -548,6 +550,10 @@ pub(super) fn block_material(
 pub struct OutOfDepthPass {}
 
 impl MaterialExtension for OutOfDepthPass {
+    fn fragment_shader() -> ShaderRef {
+        super::block_light::block_light_shader()
+    }
+
     fn enable_prepass() -> bool {
         false
     }
@@ -577,7 +583,7 @@ impl Default for DepthPassReach {
 pub(super) enum LookMaterial {
     Whole(Handle<StandardMaterial>),
     Solid {
-        near: Handle<StandardMaterial>,
+        near: Handle<BlockMaterial>,
         far: Handle<OutOfDepthMaterial>,
     },
     CutOut(Handle<OutOfDepthMaterial>),
@@ -597,7 +603,7 @@ impl LookMaterial {
             }
             LookMaterial::Solid { far: material, .. } | LookMaterial::CutOut(material) => {
                 entity
-                    .remove::<MeshMaterial3d<StandardMaterial>>()
+                    .remove::<MeshMaterial3d<BlockMaterial>>()
                     .insert(MeshMaterial3d(material.clone()));
             }
         }
@@ -683,6 +689,7 @@ fn repeating(sampler: ImageSampler) -> ImageSampler {
 pub(super) struct DrawStores<'w> {
     pub(super) meshes: ResMut<'w, Assets<Mesh>>,
     pub(super) materials: ResMut<'w, Assets<StandardMaterial>>,
+    pub(super) blocks: ResMut<'w, Assets<BlockMaterial>>,
     pub(super) out_of_depth: ResMut<'w, Assets<OutOfDepthMaterial>>,
     pub(super) images: ResMut<'w, Assets<Image>>,
 }
@@ -738,7 +745,10 @@ impl BlockLooks {
                     base: base.clone(),
                     extension: OutOfDepthPass {},
                 }),
-                near: stores.materials.add(base),
+                near: stores.blocks.add(BlockMaterial {
+                    base,
+                    extension: BlockLight {},
+                }),
             },
             _ => LookMaterial::Whole(stores.materials.add(base)),
         };
@@ -2842,6 +2852,7 @@ mod tests {
             .init_asset::<Mesh>()
             .init_asset::<Image>()
             .init_asset::<StandardMaterial>()
+            .init_asset::<BlockMaterial>()
             .init_asset::<OutOfDepthMaterial>()
             .init_resource::<AssetLookup>()
             .init_resource::<BlockLooks>();
@@ -2858,7 +2869,7 @@ mod tests {
             .ok()?;
         Some(match material {
             LookMaterial::Whole(_) => <StandardMaterial as Material>::enable_prepass(),
-            LookMaterial::Solid { .. } if near => <StandardMaterial as Material>::enable_prepass(),
+            LookMaterial::Solid { .. } if near => <BlockMaterial as Material>::enable_prepass(),
             LookMaterial::Solid { .. } | LookMaterial::CutOut(_) => {
                 <OutOfDepthMaterial as Material>::enable_prepass()
             }
@@ -2896,7 +2907,7 @@ mod tests {
     fn chunks_in_depth_pass(app: &mut App) -> BTreeSet<(i32, i32)> {
         let mut meshes = app.world_mut().query_filtered::<(
             &Mesh3d,
-            Has<MeshMaterial3d<StandardMaterial>>,
+            Has<MeshMaterial3d<BlockMaterial>>,
             Has<MeshMaterial3d<OutOfDepthMaterial>>,
         ), With<WorldMesh<Floor>>>();
         let found: Vec<(Handle<Mesh>, bool, bool)> = meshes
@@ -2935,6 +2946,7 @@ mod tests {
         ))
         .init_asset::<Mesh>()
         .init_asset::<StandardMaterial>()
+        .init_asset::<BlockMaterial>()
         .init_asset::<OutOfDepthMaterial>()
         .init_asset::<Image>()
         .init_resource::<AssetLookup>()
@@ -3418,6 +3430,7 @@ mod tests {
         ))
         .init_asset::<Mesh>()
         .init_asset::<StandardMaterial>()
+        .init_asset::<BlockMaterial>()
         .init_asset::<OutOfDepthMaterial>()
         .init_asset::<Image>()
         .init_resource::<AssetLookup>()
@@ -3606,6 +3619,7 @@ mod tests {
         ))
         .init_asset::<Mesh>()
         .init_asset::<StandardMaterial>()
+        .init_asset::<BlockMaterial>()
         .init_asset::<OutOfDepthMaterial>()
         .init_asset::<Image>()
         .init_resource::<AssetLookup>()
