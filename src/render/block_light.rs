@@ -12,14 +12,25 @@
 //!
 //! Water, lava and fire keep the engine's material: water is see-through,
 //! and lava and fire are not lit at all.
+//!
+//! The tops of grass blocks in play are turned and tinted here, pixel by
+//! pixel, from the place of the block each pixel lies on (issue #724), not
+//! by the corners of their faces: then neighbouring tops look the same at
+//! their corners and are joined into large faces (#672), and a meadow
+//! varies as before.
 
 use bevy::{
     asset::uuid_handle,
-    pbr::{ExtendedMaterial, MaterialExtension},
+    mesh::MeshVertexBufferLayoutRef,
+    pbr::{ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline},
     prelude::*,
-    render::render_resource::AsBindGroup,
+    render::render_resource::{
+        AsBindGroup, RenderPipelineDescriptor, SpecializedMeshPipelineError,
+    },
     shader::ShaderRef,
 };
+
+use super::shading::place_hash_shader;
 
 /// The lighting step of blocks, a fragment shader of the engine's shader
 /// language. It replaces only the lighting: the texture, the face shading
@@ -106,6 +117,79 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 }
 "#;
 
+/// The lighting step of the tops of grass blocks in play (issue #724): each
+/// pixel shows the texture turned and is tinted as the block it lies on
+/// says, the way its face's corners did before. The face lies on top of
+/// the block, its corners in the order of the drawing of blocks, whose
+/// texture coordinates are turned a quarter for each step of the turn, and
+/// mirrored for the second four.
+const GRASS_TOP_SOURCE: &str = r#"
+@fragment
+fn fragment_grass(at: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
+    var in = at;
+    let place = in.world_position.xyz;
+    let block = vec3<i32>(floor(vec3<f32>(place.x, place.y - 0.5, place.z)));
+    let local = place.xz - floor(place.xz);
+    let turn = grass_turn(block);
+    let quarter = turn % 4u;
+    var unturned = array<vec2<f32>, 4>(
+        vec2<f32>(1.0, 1.0),
+        vec2<f32>(1.0, 0.0),
+        vec2<f32>(0.0, 0.0),
+        vec2<f32>(0.0, 1.0),
+    );
+    // The corners lie at (x, z) = (0, 0), (0, 1), (1, 1), (1, 0).
+    let c0 = unturned[quarter];
+    let c1 = unturned[(1u + quarter) % 4u];
+    let c2 = unturned[(2u + quarter) % 4u];
+    let c3 = unturned[(3u + quarter) % 4u];
+    var uv = mix(mix(c0, c3, local.x), mix(c1, c2, local.x), local.y);
+    if (turn >= 4u) {
+        uv.x = 1.0 - uv.x;
+    }
+    in.uv = uv;
+    var input = pbr_input_from_standard_material(in, is_front);
+    input.material.base_color = vec4<f32>(
+        input.material.base_color.rgb * grass_tint(block),
+        input.material.base_color.a,
+    );
+    input.material.base_color = alpha_discard(
+        input.material.flags,
+        input.material.alpha_cutoff,
+        input.material.base_color,
+    );
+    var out: FragmentOutput;
+    out.color = main_pass_post_lighting_processing(input, block_light(input));
+    return out;
+}
+"#;
+
+/// The entry of the lighting step for the tops of grass blocks in play.
+const GRASS_TOP_ENTRY: &str = "fragment_grass";
+
+/// Whether a block material shows the tops of grass blocks in play, which
+/// vary by their place where they are drawn (issue #724): it picks the
+/// pipeline of the material.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct GrassTops {
+    pub varied: bool,
+}
+
+/// Points the lighting step of `descriptor` at the entry for grass tops
+/// where `tops` says the material shows them.
+pub fn light_grass_tops(
+    descriptor: &mut RenderPipelineDescriptor,
+    tops: GrassTops,
+) -> Result<(), SpecializedMeshPipelineError> {
+    if tops.varied
+        && let Some(fragment) = descriptor.fragment.as_mut()
+    {
+        fragment.entry_point = Some(GRASS_TOP_ENTRY.into());
+    }
+    Ok(())
+}
+
 /// The handle the lighting step of blocks is kept under.
 const BLOCK_LIGHT: Handle<Shader> = uuid_handle!("5b0e3c2e-8f4d-4f7a-9d61-2a7c0b1e4d93");
 
@@ -122,11 +206,32 @@ pub fn block_light_shader() -> ShaderRef {
 /// lit by the lighting step of blocks, and laid into the depth pass (issue
 /// #720).
 #[derive(Asset, AsBindGroup, TypePath, Debug, Clone, Default)]
-pub struct BlockLight {}
+#[bind_group_data(GrassTops)]
+pub struct BlockLight {
+    /// Whether it shows the tops of grass blocks in play (issue #724).
+    pub grass_tops: bool,
+}
+
+impl From<&BlockLight> for GrassTops {
+    fn from(light: &BlockLight) -> Self {
+        Self {
+            varied: light.grass_tops,
+        }
+    }
+}
 
 impl MaterialExtension for BlockLight {
     fn fragment_shader() -> ShaderRef {
         block_light_shader()
+    }
+
+    fn specialize(
+        _pipeline: &MaterialExtensionPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        _layout: &MeshVertexBufferLayoutRef,
+        key: MaterialExtensionKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        light_grass_tops(descriptor, key.bind_group_data)
     }
 }
 
@@ -140,7 +245,11 @@ pub struct BlockLightPlugin;
 impl Plugin for BlockLightPlugin {
     fn build(&self, app: &mut App) {
         if let Some(mut shaders) = app.world_mut().get_resource_mut::<Assets<Shader>>() {
-            let shader = Shader::from_wesl(BLOCK_LIGHT_SOURCE, BLOCK_LIGHT_PATH);
+            let source = format!(
+                "{BLOCK_LIGHT_SOURCE}{}{GRASS_TOP_SOURCE}",
+                place_hash_shader()
+            );
+            let shader = Shader::from_wesl(source, BLOCK_LIGHT_PATH);
             if let Err(error) = shaders.insert(&BLOCK_LIGHT, shader) {
                 error!("the lighting step of blocks could not be kept: {error}");
             }

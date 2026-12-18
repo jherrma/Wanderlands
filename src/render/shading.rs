@@ -118,17 +118,63 @@ pub fn quad_order(levels: [u8; 4]) -> [u32; 6] {
 /// A number mixed from a block's place, the same for the same place on
 /// every target: integer arithmetic only, no generator and no clock.
 pub fn place_hash(pos: IVec3) -> u32 {
-    let mut h = (pos.x as u32).wrapping_mul(0x8DA6_B343)
-        ^ (pos.y as u32).wrapping_mul(0xD816_3841)
-        ^ (pos.z as u32).wrapping_mul(0xCB1A_B31F);
+    let [x, y, z, first, second] = PLACE_MIX;
+    let mut h = (pos.x as u32).wrapping_mul(x)
+        ^ (pos.y as u32).wrapping_mul(y)
+        ^ (pos.z as u32).wrapping_mul(z);
     // Mix the bits (a common integer finaliser), so that neighbouring
     // places give unrelated numbers.
     h ^= h >> 16;
-    h = h.wrapping_mul(0x7FEB_352D);
+    h = h.wrapping_mul(first);
     h ^= h >> 15;
-    h = h.wrapping_mul(0x846C_A68B);
+    h = h.wrapping_mul(second);
     h ^= h >> 16;
     h
+}
+
+/// The numbers [`place_hash`] mixes a place with: one for each of x, y and
+/// z, then the two of the finaliser. The lighting step of blocks mixes a
+/// place with the same numbers ([`place_hash_shader`]).
+const PLACE_MIX: [u32; 5] = [
+    0x8DA6_B343,
+    0xD816_3841,
+    0xCB1A_B31F,
+    0x7FEB_352D,
+    0x846C_A68B,
+];
+
+/// [`place_hash`], [`grass_turn`] and [`grass_tint`] in the engine's shader
+/// language, made from the same numbers, so a grass top worked out where
+/// it is drawn (issue #724) varies exactly as it did when its corners
+/// carried its turn and tint: functions `place_hash`, `grass_turn` and
+/// `grass_tint` of a block's place.
+pub fn place_hash_shader() -> String {
+    let [x, y, z, first, second] = PLACE_MIX;
+    format!(
+        r#"
+fn place_hash(pos: vec3<i32>) -> u32 {{
+    var h = (bitcast<u32>(pos.x) * {x}u) ^ (bitcast<u32>(pos.y) * {y}u) ^ (bitcast<u32>(pos.z) * {z}u);
+    h = h ^ (h >> 16u);
+    h = h * {first}u;
+    h = h ^ (h >> 15u);
+    h = h * {second}u;
+    h = h ^ (h >> 16u);
+    return h;
+}}
+
+fn grass_turn(pos: vec3<i32>) -> u32 {{
+    return place_hash(pos) % {turns}u;
+}}
+
+fn grass_tint(pos: vec3<i32>) -> vec3<f32> {{
+    let share = f32((place_hash(pos) >> 8u) & 255u) / 255.0;
+    let darker = {shade:?} * share;
+    return vec3<f32>(1.0 - darker, 1.0 - darker / 2.0, 1.0 - darker);
+}}
+"#,
+        turns = GRASS_TURNS,
+        shade = GRASS_SHADE,
+    )
 }
 
 /// The number of ways a grass top can be turned: four quarter turns, each
@@ -176,6 +222,21 @@ mod tests {
 
     /// The texture coordinates of an unturned face.
     const UVS: [[f32; 2]; 4] = [[1., 1.], [1., 0.], [0., 0.], [0., 1.]];
+
+    #[test]
+    fn the_lighting_step_mixes_a_place_with_the_same_numbers() {
+        // Issue #724: grass tops are turned and tinted where they are
+        // drawn, by the same place hash as here, so a meadow keeps its look.
+        let source = place_hash_shader();
+        for number in PLACE_MIX {
+            assert!(source.contains(&format!("{number}u")), "{number}");
+        }
+        assert!(source.contains(&format!("% {GRASS_TURNS}u")), "the turns");
+        assert!(
+            source.contains(&format!("{GRASS_SHADE:?} * share")),
+            "the shade"
+        );
+    }
 
     #[test]
     fn every_way_of_turning_a_grass_top_is_different() {

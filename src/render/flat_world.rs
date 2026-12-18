@@ -14,11 +14,14 @@ use bevy::{
     core_pipeline::prepass::DepthPrepass,
     ecs::system::SystemParam,
     image::{ImageAddressMode, ImageSampler, ImageSamplerDescriptor},
+    mesh::MeshVertexBufferLayoutRef,
     mesh::{Indices, PrimitiveTopology},
-    pbr::{ExtendedMaterial, MaterialExtension},
+    pbr::{ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline},
     platform::time::Instant,
     prelude::*,
-    render::render_resource::AsBindGroup,
+    render::render_resource::{
+        AsBindGroup, RenderPipelineDescriptor, SpecializedMeshPipelineError,
+    },
     shader::ShaderRef,
 };
 
@@ -33,11 +36,11 @@ use crate::blocks::kinds::torch;
 use crate::fire::FIRE_ID;
 use crate::settings::Settings;
 
-use super::block_light::{BlockLight, BlockMaterial};
+use super::block_light::{BlockLight, BlockMaterial, GrassTops, light_grass_tops};
 use super::caves::{CaveLayer, CavesShown, SkyReach};
 use super::shading::{
-    OPEN_CORNER, Shading, corner_brightness, corner_level, face_brightness, grass_tint, grass_turn,
-    place_hash, quad_order, turned_uvs,
+    OPEN_CORNER, Shading, corner_brightness, corner_level, face_brightness, grass_tint, place_hash,
+    quad_order,
 };
 use super::underwater::WaterLayer;
 
@@ -602,11 +605,32 @@ pub(super) fn block_material(
 /// many small faces that cover little of the screen: laying down their
 /// depth costs about what it saves.
 #[derive(Asset, AsBindGroup, TypePath, Debug, Clone, Default)]
-pub struct OutOfDepthPass {}
+#[bind_group_data(GrassTops)]
+pub struct OutOfDepthPass {
+    /// Whether it shows the tops of grass blocks in play (issue #724).
+    pub grass_tops: bool,
+}
+
+impl From<&OutOfDepthPass> for GrassTops {
+    fn from(pass: &OutOfDepthPass) -> Self {
+        Self {
+            varied: pass.grass_tops,
+        }
+    }
+}
 
 impl MaterialExtension for OutOfDepthPass {
     fn fragment_shader() -> ShaderRef {
         super::block_light::block_light_shader()
+    }
+
+    fn specialize(
+        _pipeline: &MaterialExtensionPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        _layout: &MeshVertexBufferLayoutRef,
+        key: MaterialExtensionKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        light_grass_tops(descriptor, key.bind_group_data)
     }
 
     fn enable_prepass() -> bool {
@@ -910,17 +934,21 @@ impl BlockLooks {
             AlphaMode::Mask(_) => {
                 LookMaterial::CutOut(stores.out_of_depth.add(OutOfDepthMaterial {
                     base,
-                    extension: OutOfDepthPass {},
+                    extension: OutOfDepthPass::default(),
                 }))
             }
             AlphaMode::Opaque if base.base_color_texture.is_some() => LookMaterial::Solid {
                 far: stores.out_of_depth.add(OutOfDepthMaterial {
                     base: base.clone(),
-                    extension: OutOfDepthPass {},
+                    extension: OutOfDepthPass {
+                        grass_tops: look.varied,
+                    },
                 }),
                 near: stores.blocks.add(BlockMaterial {
                     base,
-                    extension: BlockLight {},
+                    extension: BlockLight {
+                        grass_tops: look.varied,
+                    },
                 }),
             },
             _ => LookMaterial::Whole(stores.materials.add(base)),
@@ -1558,6 +1586,9 @@ pub(super) struct Look {
     pub(super) whole: bool,
     /// Whether the faces look into a cave closed to the sky (issue #719).
     pub(super) deep: bool,
+    /// Whether the faces are tops of grass blocks in play, turned and
+    /// tinted by their place where they are drawn (issue #724).
+    pub(super) varied: bool,
 }
 
 /// From which side a face is seen. Every face but the surface of water is
@@ -2206,6 +2237,7 @@ struct GroupKey {
     falling: bool,
     seen: Seen,
     deep: bool,
+    varied: bool,
 }
 
 impl Groups {
@@ -2227,6 +2259,7 @@ impl Groups {
                 falling: look.falling,
                 seen: look.seen,
                 deep: look.deep,
+                varied: look.varied,
             });
             groups.faces.push(faces);
             groups.gained.push(false);
@@ -2274,6 +2307,7 @@ impl Groups {
                 seen: key.seen,
                 whole: false,
                 deep: key.deep,
+                varied: key.varied,
             };
             if grew {
                 gained.push(look.clone());
@@ -2475,6 +2509,7 @@ fn add_crossed_faces<W: DrawnWorld>(
         seen: Seen::Both,
         // Seen from the place the plant stands in.
         deep: shown.in_closed_cave(pos),
+        varied: false,
     });
     let (low, high) = (PLANT_INSET, 1.0 - PLANT_INSET);
     let base = pos.as_vec3() + offset;
@@ -2619,6 +2654,10 @@ fn add_block_faces<W: DrawnWorld>(
         // water seen from above is hidden under water already
         // (`super::underwater`), so it is never a cave's.
         let deep = shown.in_closed_cave(pos + normal);
+        // In play, each grass top is turned and tinted its own way, chosen
+        // from its place (issue #574), where it is drawn (issue #724): its
+        // corners carry neither, so neighbouring tops join.
+        let grass_top = shaded && info.grass_block && normal == IVec3::Y;
         let look = |seen| GroupKey {
             kind,
             texture,
@@ -2626,6 +2665,7 @@ fn add_block_faces<W: DrawnWorld>(
             falling,
             seen,
             deep: deep && seen != Seen::Above,
+            varied: grass_top,
         };
         let uvs = face_uvs(corners, along);
         let order = quad_order(levels);
@@ -2647,21 +2687,11 @@ fn add_block_faces<W: DrawnWorld>(
             below.push_face(pos, under, -normal, under_uvs, None, order);
             continue;
         }
-        // In play, each grass top is turned and shaded its own way, chosen
-        // from its place (issue #574).
-        let grass_top = shaded && info.grass_block && normal == IVec3::Y;
-        let uvs = if grass_top {
-            turned_uvs(uvs, grass_turn(pos))
-        } else {
-            uvs
-        };
         let colours = shaded.then(|| {
             let face = face_brightness(normal);
-            let tint = if grass_top { grass_tint(pos) } else { [1.0; 3] };
             levels.map(|level| {
                 let brightness = face * corner_brightness(level);
-                let [r, g, b] = tint.map(|channel| channel * brightness);
-                [r, g, b, 1.0]
+                [brightness, brightness, brightness, 1.0]
             })
         });
         let faces = groups.entry(look(Seen::Both));
@@ -3381,6 +3411,7 @@ mod tests {
             seen: Seen::Both,
             whole: false,
             deep: false,
+            varied: false,
         };
         let water = colour(&water);
         assert_ne!(still[0], flowing[0], "still and flowing lava");
@@ -3401,6 +3432,7 @@ mod tests {
             seen: Seen::Both,
             whole: false,
             deep: false,
+            varied: false,
         };
         let material = block_material(&look, |_| Handle::default());
         assert!(
@@ -3424,6 +3456,7 @@ mod tests {
             seen: Seen::Both,
             whole: false,
             deep: false,
+            varied: false,
         };
         let material = block_material(&look, |_| Handle::default());
         assert!(
@@ -3444,6 +3477,7 @@ mod tests {
             seen: Seen::Both,
             whole: false,
             deep: false,
+            varied: false,
         }
     }
 
@@ -3733,6 +3767,7 @@ mod tests {
                     seen,
                     whole: false,
                     deep: false,
+                    varied: false,
                 };
                 block_material(&look, |_| Handle::default())
             };
@@ -5390,20 +5425,80 @@ mod tests {
     }
 
     #[test]
-    fn in_play_neighbouring_grass_tops_are_turned_and_shaded_differently() {
-        // Issue #574: no repeating grid of the grass picture in a meadow.
-        let tops = meadow_faces(Shading::in_play(false), GRASS_BLOCK_ID, IVec3::Y);
-        assert!(tops.len() > 32, "the meadow is drawn");
-        let turns: BTreeSet<Vec<u32>> = tops
+    fn in_play_grass_tops_are_turned_and_tinted_where_they_are_drawn() {
+        // Issues #574 and #724: no repeating grid of the grass picture in a
+        // meadow; each top is turned and tinted by its place where it is
+        // drawn, so its corners carry neither.
+        let kinds = shaded_chunk_faces(&Meadow, IVec2::ZERO, Shading::in_play(false));
+        let tops: Vec<&Look> = kinds
             .iter()
-            .map(|(_, uvs, _)| uvs.iter().flatten().map(|f| f.to_bits()).collect())
+            .filter(|(look, faces)| {
+                look.id == GRASS_BLOCK_ID && faces.normals.contains(&[0.0, 1.0, 0.0])
+            })
+            .map(|(look, _)| look)
             .collect();
-        assert!(turns.len() > 1, "the tops are turned in more than one way");
-        let shades: BTreeSet<u32> = tops
+        assert!(!tops.is_empty(), "the meadow is drawn");
+        assert!(tops.iter().all(|look| look.varied), "{tops:?}");
+        let unturned = face_uvs(CUBE_FACES[2].1, None);
+        let plain = face_brightness(IVec3::Y);
+        for (pos, uvs, colours) in meadow_faces(Shading::in_play(false), GRASS_BLOCK_ID, IVec3::Y) {
+            assert_eq!(uvs, unturned, "{pos}");
+            assert_eq!(colours, Some([[plain, plain, plain, 1.0]; 4]), "{pos}");
+        }
+    }
+
+    #[test]
+    fn the_material_of_grass_tops_in_play_turns_and_tints_them() {
+        // Issue #724: the lighting step of grass tops, near and far.
+        let tops = Look {
+            varied: true,
+            ..plain_look(GRASS_BLOCK_ID, "wanderlands:block/grass_block_top")
+        };
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Mesh>()
+            .init_asset::<StandardMaterial>()
+            .init_asset::<BlockMaterial>()
+            .init_asset::<OutOfDepthMaterial>()
+            .init_asset::<Image>()
+            .init_resource::<AssetLookup>()
+            .init_resource::<BlockLooks>();
+        let varied = app.world_mut().run_system_once(
+            move |mut looks: ResMut<BlockLooks>,
+                  mut stores: DrawStores,
+                  lookup: Res<AssetLookup>| {
+                match looks.material(&tops, &mut stores, &lookup) {
+                    LookMaterial::Solid { near, far } => Some((
+                        stores.blocks.get(&near).map(|m| m.extension.grass_tops),
+                        stores
+                            .out_of_depth
+                            .get(&far)
+                            .map(|m| m.extension.grass_tops),
+                    )),
+                    _ => None,
+                }
+            },
+        );
+        assert_eq!(varied.ok().flatten(), Some((Some(true), Some(true))));
+    }
+
+    #[test]
+    fn a_flat_meadow_of_one_chunk_is_drawn_as_a_few_faces() {
+        // Issue #724: grass tops of one look join into large faces.
+        let kinds = shaded_chunk_faces(&Meadow, IVec2::ZERO, Shading::in_play(true));
+        let tops: usize = kinds
             .iter()
-            .filter_map(|(_, _, colours)| colours.map(|c| c[0][0].to_bits()))
-            .collect();
-        assert!(shades.len() > 1, "the tops have more than one shade");
+            .filter(|(look, _)| look.id == GRASS_BLOCK_ID)
+            .map(|(_, faces)| {
+                let joined = faces.joined();
+                (0..joined.positions.len() / 4)
+                    .filter(|&quad| joined.normals[quad * 4] == [0.0, 1.0, 0.0])
+                    .count()
+            })
+            .sum();
+        // Eight by eight tops around one stone: the open corners join, the
+        // tops shaded beside the stone stay apart.
+        assert!(tops <= 12, "{tops} faces for the tops of the meadow");
     }
 
     #[test]
@@ -5412,10 +5507,6 @@ mod tests {
         let first = meadow_faces(Shading::in_play(true), GRASS_BLOCK_ID, IVec3::Y);
         let again = meadow_faces(Shading::in_play(true), GRASS_BLOCK_ID, IVec3::Y);
         assert_eq!(first, again);
-        for (pos, uvs, _) in &first {
-            let unturned = face_uvs(CUBE_FACES[2].1, None);
-            assert_eq!(*uvs, turned_uvs(unturned, grass_turn(*pos)), "{pos}");
-        }
     }
 
     #[test]
