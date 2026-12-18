@@ -61,7 +61,10 @@ fn item_texture(id: &str) -> Option<String> {
     if id == FURNACE_ID {
         return Some(FURNACE_ICON.to_owned());
     }
-    let own = OWN_PICTURES.contains(&id) || Tool::from_id(id).is_some() || food::kind(id).is_some();
+    let own = OWN_PICTURES.contains(&id)
+        || Tool::from_id(id).is_some()
+        || food::kind(id).is_some()
+        || id == food::DOUGH_ID;
     own.then(|| id.replacen(':', ":item/", 1))
 }
 
@@ -118,6 +121,7 @@ mod tests {
         let mut kinds: BTreeSet<&'static str> = recipes::output_ids().collect();
         kinds.extend(recipes::input_ids());
         kinds.extend(food::kinds().map(|food| food.id));
+        kinds.extend(food::COOKING.iter().flat_map(|(from, to)| [*from, *to]));
         let blocks = BLOCKS
             .iter()
             .map(|block| block.id)
@@ -197,6 +201,14 @@ mod tests {
                 food.id
             );
         }
+    }
+
+    #[test]
+    fn dough_and_bread_are_known_item_kinds() {
+        // Issue #711: the furnace bakes dough into bread.
+        let kinds = known_item_kinds();
+        assert!(kinds.contains(food::DOUGH_ID), "dough missing: {kinds:?}");
+        assert!(kinds.contains(food::BREAD_ID));
     }
 
     #[test]

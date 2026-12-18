@@ -264,6 +264,42 @@ pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/textures/items/carrot.png"),
     ),
     (
+        "wanderlands:item/cooked_beef",
+        include_bytes!("../../assets/textures/items/cooked_beef.png"),
+    ),
+    (
+        "wanderlands:item/cooked_pork",
+        include_bytes!("../../assets/textures/items/cooked_pork.png"),
+    ),
+    (
+        "wanderlands:item/cooked_chicken",
+        include_bytes!("../../assets/textures/items/cooked_chicken.png"),
+    ),
+    (
+        "wanderlands:item/cooked_mutton",
+        include_bytes!("../../assets/textures/items/cooked_mutton.png"),
+    ),
+    (
+        "wanderlands:item/cooked_fish",
+        include_bytes!("../../assets/textures/items/cooked_fish.png"),
+    ),
+    (
+        "wanderlands:item/boiled_egg",
+        include_bytes!("../../assets/textures/items/boiled_egg.png"),
+    ),
+    (
+        "wanderlands:item/baked_potato",
+        include_bytes!("../../assets/textures/items/baked_potato.png"),
+    ),
+    (
+        "wanderlands:item/bread",
+        include_bytes!("../../assets/textures/items/bread.png"),
+    ),
+    (
+        "wanderlands:item/dough",
+        include_bytes!("../../assets/textures/items/dough.png"),
+    ),
+    (
         "wanderlands:block/sand",
         include_bytes!("../../assets/textures/blocks/sand.png"),
     ),
