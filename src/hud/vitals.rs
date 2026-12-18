@@ -1,7 +1,10 @@
 //! The health bar and the hunger bar of the heads-up display: two rows of
 //! 10 icons just above the hotbar, health over its left half and hunger over
 //! its right half. An icon stands for 2 points and is full, half (1 point)
-//! or empty. Both bars are shown in every game mode, creative included
+//! or empty. A hunger icon that has saturation on it gets a thicker
+//! yellow-brown border; saturation is counted like hunger, 2 points to an
+//! icon from the same end, and 1 point is enough for the border. Both bars
+//! are shown in every game mode, creative included
 //! (`specification/PLAYER.md`, Health and Hunger;
 //! `specification/GAME-MODES.md`; `game-mechanics/PLAYER.md` and
 //! `game-mechanics/FOOD.md` for the 20 points of each bar).
@@ -62,16 +65,27 @@ impl Fill {
     }
 }
 
+/// What an icon shows: how much of it is filled, and whether it has the
+/// saturation border (only hunger icons ever have it).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Look {
+    pub fill: Fill,
+    pub saturated: bool,
+}
+
 impl Vital {
     /// The logical name of the picture of an icon of this bar.
-    fn texture(self, fill: Fill) -> &'static str {
-        match (self, fill) {
-            (Self::Health, Fill::Full) => "wanderlands:ui/heart_full",
-            (Self::Health, Fill::Half) => "wanderlands:ui/heart_half",
-            (Self::Health, Fill::Empty) => "wanderlands:ui/heart_empty",
-            (Self::Hunger, Fill::Full) => "wanderlands:ui/hunger_full",
-            (Self::Hunger, Fill::Half) => "wanderlands:ui/hunger_half",
-            (Self::Hunger, Fill::Empty) => "wanderlands:ui/hunger_empty",
+    fn texture(self, look: Look) -> &'static str {
+        match (self, look.fill, look.saturated) {
+            (Self::Health, Fill::Full, _) => "wanderlands:ui/heart_full",
+            (Self::Health, Fill::Half, _) => "wanderlands:ui/heart_half",
+            (Self::Health, Fill::Empty, _) => "wanderlands:ui/heart_empty",
+            (Self::Hunger, Fill::Full, false) => "wanderlands:ui/hunger_full",
+            (Self::Hunger, Fill::Half, false) => "wanderlands:ui/hunger_half",
+            (Self::Hunger, Fill::Empty, false) => "wanderlands:ui/hunger_empty",
+            (Self::Hunger, Fill::Full, true) => "wanderlands:ui/hunger_full_saturated",
+            (Self::Hunger, Fill::Half, true) => "wanderlands:ui/hunger_half_saturated",
+            (Self::Hunger, Fill::Empty, true) => "wanderlands:ui/hunger_empty_saturated",
         }
     }
 }
@@ -86,7 +100,7 @@ pub struct VitalBar(pub Vital);
 pub struct VitalIcon {
     pub vital: Vital,
     pub index: usize,
-    pub shown: Option<Fill>,
+    pub shown: Option<Look>,
 }
 
 /// The pictures of the icons, each made once.
@@ -174,8 +188,8 @@ fn spawn_vitals(mut commands: Commands) {
         });
 }
 
-/// Shows the player's health and hunger on the two bars. A picture changes
-/// only when what its icon shows changes.
+/// Shows the player's health, hunger and saturation on the two bars. A
+/// picture changes only when what its icon shows changes.
 fn show_vitals(
     players: Query<(&Health, Option<&PlayerHunger>), With<Body>>,
     mut pictures: ResMut<VitalPictures>,
@@ -190,21 +204,30 @@ fn show_vitals(
     // whole point, so that the bar is empty only when health is gone.
     let health_points = health.points.ceil().max(0.0) as u32;
     let hunger_points = hunger.map(|hunger| hunger.points);
+    let saturation = hunger.map_or(0, |hunger| hunger.saturation);
     for (mut icon, mut node) in &mut icons {
-        let points = match icon.vital {
-            Vital::Health => Some(health_points),
-            Vital::Hunger => hunger_points,
+        let (points, saturated) = match icon.vital {
+            Vital::Health => (Some(health_points), false),
+            // Saturation is counted like hunger, so an icon that would be
+            // at least half full of saturation has it on it.
+            Vital::Hunger => (
+                hunger_points,
+                Fill::of_icon(icon.index, saturation) != Fill::Empty,
+            ),
         };
         let Some(points) = points else {
             continue;
         };
-        let fill = Fill::of_icon(icon.index, points);
-        if icon.shown == Some(fill) {
+        let look = Look {
+            fill: Fill::of_icon(icon.index, points),
+            saturated,
+        };
+        if icon.shown == Some(look) {
             continue;
         }
-        icon.shown = Some(fill);
+        icon.shown = Some(look);
         if let Some(picture) = pictures.picture(
-            icon.vital.texture(fill),
+            icon.vital.texture(look),
             images.as_deref_mut(),
             lookup.as_deref(),
         ) {
@@ -273,10 +296,47 @@ mod tests {
         let mut found: Vec<(usize, Option<Fill>)> = icons
             .iter(app.world())
             .filter(|icon| icon.vital == vital)
-            .map(|icon| (icon.index, icon.shown))
+            .map(|icon| (icon.index, icon.shown.map(|look| look.fill)))
             .collect();
         found.sort_by_key(|(index, _)| *index);
         found.into_iter().map(|(_, fill)| fill).collect()
+    }
+
+    fn set_saturation(app: &mut App, saturation: u32) {
+        let mut hunger = app.world_mut().query::<&mut PlayerHunger>();
+        for mut hunger in hunger.iter_mut(app.world_mut()) {
+            hunger.saturation = saturation;
+        }
+        app.update();
+    }
+
+    /// Which icons of a bar have the saturation border, from the left.
+    fn bordered(app: &mut App, vital: Vital) -> Vec<bool> {
+        let mut icons = app.world_mut().query::<&VitalIcon>();
+        let mut found: Vec<(usize, bool)> = icons
+            .iter(app.world())
+            .filter(|icon| icon.vital == vital)
+            .map(|icon| (icon.index, icon.shown.is_some_and(|look| look.saturated)))
+            .collect();
+        found.sort_by_key(|(index, _)| *index);
+        found.into_iter().map(|(_, saturated)| saturated).collect()
+    }
+
+    /// The picture each icon of a bar shows, from the left.
+    fn pictures_of(app: &mut App, vital: Vital) -> Vec<Handle<Image>> {
+        let mut icons = app.world_mut().query::<(&VitalIcon, &ImageNode)>();
+        let mut found: Vec<(usize, Handle<Image>)> = icons
+            .iter(app.world())
+            .filter(|(icon, _)| icon.vital == vital)
+            .map(|(icon, node)| (icon.index, node.image.clone()))
+            .collect();
+        found.sort_by_key(|(index, _)| *index);
+        found.into_iter().map(|(_, image)| image).collect()
+    }
+
+    /// The first `bordered` icons of 10 have the border, the rest not.
+    fn border(bordered: usize) -> Vec<bool> {
+        (0..10).map(|index| index < bordered).collect()
     }
 
     /// A bar of 10 icons with `full` full ones, then `half` half ones (0 or
@@ -408,7 +468,7 @@ mod tests {
         let hearts: Vec<(Option<Fill>, Handle<Image>)> = icons
             .iter(app.world())
             .filter(|(icon, _)| icon.vital == Vital::Health)
-            .map(|(icon, node)| (icon.shown, node.image.clone()))
+            .map(|(icon, node)| (icon.shown.map(|look| look.fill), node.image.clone()))
             .collect();
         let picture_of = |fill: Fill| {
             hearts
@@ -429,6 +489,94 @@ mod tests {
             "an empty heart looks unlike a half one"
         );
         assert!(full[0] != empty[0]);
+    }
+
+    /// The note for every saturation test: where the spec states how
+    /// saturation is shown.
+    const SATURATION_LAYOUT: &str = "specification/PLAYER.md, Hunger: an icon with saturation on it gets a thicker yellow-brown border, 2 points of saturation to an icon, counted from the same end as hunger, and 1 point is enough";
+
+    #[test]
+    fn without_saturation_no_hunger_icon_has_the_border() {
+        // game-mechanics/FOOD.md, Food: saturation: a new player starts with
+        // saturation 0.
+        let mut app = app_in_the_world();
+        assert_eq!(
+            bordered(&mut app, Vital::Hunger),
+            border(0),
+            "{SATURATION_LAYOUT}"
+        );
+    }
+
+    #[test]
+    fn each_2_points_of_saturation_give_one_hunger_icon_the_border() {
+        let mut app = app_in_the_world();
+        set_saturation(&mut app, 6);
+        assert_eq!(
+            bordered(&mut app, Vital::Hunger),
+            border(3),
+            "{SATURATION_LAYOUT}"
+        );
+    }
+
+    #[test]
+    fn an_icon_with_1_point_of_saturation_has_the_border_too() {
+        let mut app = app_in_the_world();
+        set_saturation(&mut app, 7);
+        assert_eq!(
+            bordered(&mut app, Vital::Hunger),
+            border(4),
+            "{SATURATION_LAYOUT}"
+        );
+    }
+
+    #[test]
+    fn full_saturation_gives_half_the_hunger_icons_the_border() {
+        // game-mechanics/FOOD.md, Food: saturation: at most 10 points, half
+        // the hunger bar.
+        let mut app = app_in_the_world();
+        set_saturation(&mut app, 10);
+        assert_eq!(
+            bordered(&mut app, Vital::Hunger),
+            border(5),
+            "{SATURATION_LAYOUT}"
+        );
+    }
+
+    #[test]
+    fn the_border_follows_a_change_of_saturation_at_once() {
+        // specification/PLAYER.md: the bars show the current values.
+        let mut app = app_in_the_world();
+        set_saturation(&mut app, 10);
+        set_saturation(&mut app, 2);
+        assert_eq!(
+            bordered(&mut app, Vital::Hunger),
+            border(1),
+            "{SATURATION_LAYOUT}"
+        );
+    }
+
+    #[test]
+    fn a_bordered_hunger_icon_looks_unlike_one_without_the_border() {
+        // Full hunger, saturation 2: the first icon is full with the border,
+        // the second full without it.
+        let mut app = app_in_the_world();
+        set_saturation(&mut app, 2);
+        let pictures = pictures_of(&mut app, Vital::Hunger);
+        assert!(
+            pictures[0] != pictures[1],
+            "{SATURATION_LAYOUT}: the border must show"
+        );
+    }
+
+    #[test]
+    fn saturation_gives_no_heart_the_border() {
+        let mut app = app_in_the_world();
+        set_saturation(&mut app, 10);
+        assert_eq!(
+            bordered(&mut app, Vital::Health),
+            border(0),
+            "{SATURATION_LAYOUT}"
+        );
     }
 
     #[test]

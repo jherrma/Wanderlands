@@ -563,6 +563,18 @@ pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
         "wanderlands:ui/hunger_empty",
         include_bytes!("../../assets/ui/icons/hunger_empty@16.png"),
     ),
+    (
+        "wanderlands:ui/hunger_full_saturated",
+        include_bytes!("../../assets/ui/icons/hunger_full_saturated@16.png"),
+    ),
+    (
+        "wanderlands:ui/hunger_half_saturated",
+        include_bytes!("../../assets/ui/icons/hunger_half_saturated@16.png"),
+    ),
+    (
+        "wanderlands:ui/hunger_empty_saturated",
+        include_bytes!("../../assets/ui/icons/hunger_empty_saturated@16.png"),
+    ),
 ];
 
 /// The fonts built into the program, one per script (`TOOLS.md`, Fonts). Like
