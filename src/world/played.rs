@@ -364,6 +364,12 @@ impl DrawnWorld for MadeWorld {
         self.chunk_top(chunk)
     }
 
+    /// The caves under the land are many faces that no eye on the surface
+    /// sees (issue #719).
+    fn hides_caves(&self) -> bool {
+        true
+    }
+
     fn drawn_layout(&self) -> Option<u64> {
         Some(self.layout())
     }
