@@ -275,10 +275,11 @@ impl DrawnWorld for MadeWorld {
         id == WoodKind::Log.id() || id == WoodKind::Planks.id() || id == leaves::ID
     }
 
-    /// Nearest to a player first, so the land around the player is drawn
-    /// first (issue #498).
+    /// The chunks whose eight neighbours are made too, nearest to a player
+    /// first, so the land around the player is drawn first and each chunk
+    /// once (issues #498 and #675).
     fn drawn_chunks(&self) -> Vec<IVec2> {
-        self.chunks_nearest_first()
+        self.drawable_chunks()
     }
 
     fn chunk_stamp(&self, chunk: IVec2) -> u64 {
@@ -588,15 +589,22 @@ mod tests {
         assert_eq!(MadeWorld::fluid_level(&world, above), None);
     }
 
-    // The made world is drawn chunk by chunk: every made chunk.
+    // The made world is drawn chunk by chunk: every made chunk whose eight
+    // neighbours are made too (issue #675).
     #[test]
-    fn every_made_chunk_is_drawn() {
+    fn every_made_chunk_with_its_neighbours_made_is_drawn() {
         let world = world();
         let mut drawn = DrawnWorld::drawn_chunks(&world);
-        let mut made: Vec<IVec2> = world.made_chunks().collect();
+        let mut wanted: Vec<IVec2> = world
+            .made_chunks()
+            .filter(|chunk| {
+                (-1..=1).all(|dz| (-1..=1).all(|dx| world.is_made(*chunk + IVec2::new(dx, dz))))
+            })
+            .collect();
         drawn.sort_by_key(|c| (c.x, c.y));
-        made.sort_by_key(|c| (c.x, c.y));
-        assert_eq!(drawn, made);
+        wanted.sort_by_key(|c| (c.x, c.y));
+        assert!(!wanted.is_empty(), "a new world shows land");
+        assert_eq!(drawn, wanted);
     }
 
     // Drawing a chunk reads every block of it and the blocks around it:

@@ -790,7 +790,6 @@ mod tests {
     #[test]
     fn a_kept_chunk_comes_back_exactly_as_it_left() {
         use crate::save::made_world::tests::changed_world;
-        use crate::world::streaming::CHUNKS_MADE_FROM_SEED;
 
         let (mut world, chunks) = changed_world();
         let mut store = ChunkStore::default();
@@ -826,10 +825,10 @@ mod tests {
             chunks.iter().all(|&c| !world.is_made(c)),
             "the chunks are unloaded"
         );
-        CHUNKS_MADE_FROM_SEED.with(|count| count.set(0));
+        let made_before = world.made_from_seed();
         store.follow(&mut world, &here);
         assert_eq!(
-            CHUNKS_MADE_FROM_SEED.with(std::cell::Cell::get),
+            world.made_from_seed() - made_before,
             unchanged,
             "a kept chunk is not made from the seed"
         );

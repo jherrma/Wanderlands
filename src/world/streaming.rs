@@ -47,15 +47,6 @@ use super::registry::{AIR, BlockKind, BlockRegistry, RegistryError};
 use super::simulation::DistanceSettings;
 use crate::settings::Settings;
 
-#[cfg(test)]
-thread_local! {
-    /// How many chunks this thread made from the seed: lets a test see that
-    /// a chunk put back as a save held it is not first made from the seed
-    /// (issue #500).
-    pub(crate) static CHUNKS_MADE_FROM_SEED: std::cell::Cell<usize> =
-        const { std::cell::Cell::new(0) };
-}
-
 /// The stored blocks of one made chunk ([`MadeWorld::chunk_blocks`]).
 pub struct ChunkBlocks<'a> {
     /// Names the kinds of `stored`.
@@ -101,6 +92,12 @@ pub struct MadeWorld {
     next_stamp: u64,
     /// The chunks the players stand in, nearest of which is drawn first.
     focus: Vec<IVec2>,
+    /// How many chunks this world made from the seed: lets a test see that a
+    /// chunk put back as a save held it is not first made from the seed
+    /// (issue #500). Counted by the world, not by the thread: making chunks
+    /// side by side lets a thread run other work while it waits.
+    #[cfg(test)]
+    made_from_seed: usize,
 }
 
 /// What the world keeps about one made chunk besides its blocks.
@@ -158,6 +155,8 @@ impl MadeWorld {
             next_item: 1,
             next_stamp: 1,
             focus: Vec::new(),
+            #[cfg(test)]
+            made_from_seed: 0,
         }
     }
 
@@ -490,6 +489,35 @@ impl MadeWorld {
         chunks
     }
 
+    /// How many chunks this world made from the seed so far.
+    #[cfg(test)]
+    pub(crate) fn made_from_seed(&self) -> usize {
+        self.made_from_seed
+    }
+
+    /// The made chunks whose eight neighbours are made too, nearest to a
+    /// player first: the chunks that are drawn (issue #675). A chunk is
+    /// drawn once all the blocks its faces look at are there, so it is
+    /// drawn once, not again as each neighbour comes; the ring of chunks
+    /// made around the view ([`chunks_around`]) gives the chunks at the edge
+    /// of the view their neighbours. A neighbour beyond the range of block
+    /// coordinates is never made and does not hold a chunk back.
+    pub fn drawable_chunks(&self) -> Vec<IVec2> {
+        let there = |chunk: IVec2| self.is_made(chunk) || BlockWorld::chunk_corner(chunk).is_none();
+        let mut chunks = self.chunks_nearest_first();
+        chunks.retain(|&chunk| {
+            (-1..=1).all(|dz| {
+                (-1..=1).all(
+                    |dx| match (chunk.x.checked_add(dx), chunk.y.checked_add(dz)) {
+                        (Some(x), Some(z)) => there(IVec2::new(x, z)),
+                        _ => true,
+                    },
+                )
+            })
+        });
+        chunks
+    }
+
     /// The places whose changes gave `chunk` a new stamp after `stamp`, if
     /// the world still knows them all (`DrawnWorld::changed_since`).
     pub fn changed_since(&self, chunk: IVec2, stamp: u64) -> Option<Vec<IVec3>> {
@@ -748,7 +776,9 @@ impl MadeWorld {
     /// milliseconds of the frame.
     fn put_seed_chunk(&mut self, chunk: IVec2, made: SeedChunk) {
         #[cfg(test)]
-        CHUNKS_MADE_FROM_SEED.with(|count| count.set(count.get() + 1));
+        {
+            self.made_from_seed += 1;
+        }
         let SeedChunk {
             ids,
             places,
@@ -965,9 +995,12 @@ pub fn chunk_of_feet(feet: Vec3) -> IVec2 {
 
 /// The chunks that are made for a player in chunk `centre`: the larger of
 /// the squares of the view distance and of the simulation distance, centred
-/// on `centre`. Chunks beyond the range of block coordinates are left out.
+/// on `centre`, and one ring of chunks around it. The ring is made but not
+/// drawn: it lets every shown chunk be drawn once, with all its neighbours
+/// there (issue #675; [`MadeWorld::drawable_chunks`]). Chunks beyond the
+/// range of block coordinates are left out.
 pub fn chunks_around(centre: IVec2, settings: DistanceSettings) -> Vec<IVec2> {
-    let half = settings.view.side().max(settings.simulation.side()) / 2;
+    let half = settings.view.side().max(settings.simulation.side()) / 2 + 1;
     (-half..=half)
         .flat_map(|dz| (-half..=half).map(move |dx| (dx, dz)))
         .filter_map(|(dx, dz)| {
@@ -1239,16 +1272,89 @@ mod tests {
         }
     }
 
+    // Issue #675: while the land loads and while the player walks, each
+    // shown chunk is drawn once. A drawing redraws a chunk when it is new to
+    // the drawn chunks or its stamp changed since it was drawn, as the
+    // drawing of the world does; the chunks are made one at a time, nearest
+    // first, as streaming makes them.
+    #[test]
+    fn walking_draws_each_shown_chunk_once() {
+        let view = ChunkDistance::of_chunks(81);
+        let settings = DistanceSettings {
+            simulation: view,
+            view,
+        };
+        let mut world = MadeWorld::new(seed());
+        let mut drawn: HashMap<IVec2, u64> = HashMap::new();
+        let mut ever: HashSet<IVec2> = HashSet::new();
+        let mut draws = 0;
+        let mut draw = |world: &MadeWorld| {
+            let shown = world.drawable_chunks();
+            drawn.retain(|chunk, _| shown.contains(chunk));
+            for chunk in shown {
+                let stamp = world.chunk_stamp(chunk);
+                if drawn.get(&chunk) != Some(&stamp) {
+                    draws += 1;
+                    ever.insert(chunk);
+                    drawn.insert(chunk, stamp);
+                }
+            }
+        };
+        for step in 0..8 {
+            let centre = IVec2::new(step, step / 2);
+            world.focus = vec![centre];
+            let wanted: HashSet<IVec2> = chunks_around(centre, settings).into_iter().collect();
+            let mut made: HashSet<IVec2> = world
+                .made_chunks()
+                .filter(|chunk| wanted.contains(chunk))
+                .collect();
+            world.follow(&made);
+            let mut waiting: Vec<IVec2> = wanted.difference(&made).copied().collect();
+            waiting.sort_by_key(|&chunk| (nearness(chunk, &[centre]), chunk.y, chunk.x));
+            for chunk in waiting {
+                made.insert(chunk);
+                world.follow(&made);
+                draw(&world);
+            }
+            draw(&world);
+        }
+        let shown = ever.len();
+        assert!(shown > 81, "the walk shows new chunks: {shown}");
+        assert_eq!(draws, shown, "{draws} drawings for {shown} chunks shown");
+    }
+
+    // Issue #675: the ring made around the view is not drawn; every chunk of
+    // the view is.
+    #[test]
+    fn the_view_is_drawn_and_the_ring_around_it_is_only_made() {
+        let view = ChunkDistance::of_chunks(81);
+        let settings = DistanceSettings {
+            simulation: view,
+            view,
+        };
+        let mut world = MadeWorld::new(seed());
+        world.focus = vec![IVec2::ZERO];
+        world.follow(&chunks_around(IVec2::ZERO, settings).into_iter().collect());
+        let shown: HashSet<IVec2> = world.drawable_chunks().into_iter().collect();
+        let half = view.side() / 2;
+        let in_view: HashSet<IVec2> = (-half..=half)
+            .flat_map(|z| (-half..=half).map(move |x| IVec2::new(x, z)))
+            .collect();
+        assert_eq!(shown, in_view);
+        assert_eq!(world.made_chunks().len(), (view.side() as usize + 2).pow(2));
+    }
+
     // Acceptance: chunks are made around the player, and each made chunk is
-    // whole: every one of its 16 by 16 columns has the bedrock floor.
+    // whole: every one of its 16 by 16 columns has the bedrock floor. The
+    // 25 chunks of the view and the ring around them are made (issue #675).
     #[test]
     fn the_chunks_around_the_player_are_made_with_every_column() {
         let centre = IVec2::new(3, -2);
         let world = walked(&[centre], DistanceSettings::default());
-        assert_eq!(world.made_chunks().len(), 25, "25 chunks to start");
+        assert_eq!(world.made_chunks().len(), 49, "7 by 7 chunks to start");
         for chunk in world.made_chunks() {
             let apart = (chunk - centre).abs();
-            assert!(apart.x <= 2 && apart.y <= 2, "{chunk} is around {centre}");
+            assert!(apart.x <= 3 && apart.y <= 3, "{chunk} is around {centre}");
             for column in BlockWorld::chunk_columns(chunk).unwrap_or_default() {
                 let floor = IVec3::new(column.x, LOWEST_LEVEL, column.y);
                 assert_eq!(world.block_id(floor), Some(BEDROCK_ID), "floor at {floor}");
@@ -1258,8 +1364,9 @@ mod tests {
 
     // Acceptance: the made area holds every chunk within the view distance
     // and every chunk within the simulation distance, for every choice of
-    // each, and no chunk beyond both. Checked against `reaches`, the rule of
-    // the simulation distance.
+    // each, and the ring of chunks around them (issue #675), and no chunk
+    // beyond. Checked against `reaches`, the rule of the simulation
+    // distance.
     #[test]
     fn the_made_area_covers_the_view_and_the_simulation_distance() {
         let centre = IVec2::new(-1, 4);
@@ -1268,12 +1375,15 @@ mod tests {
             for simulation in CHOICES {
                 let settings = DistanceSettings { simulation, view };
                 let made = around(centre, settings);
-                for x in -14..=14 {
-                    for z in -14..=14 {
+                for x in -15..=15 {
+                    for z in -15..=15 {
                         let chunk = centre + IVec2::new(x, z);
-                        let place = IVec3::new(chunk.x * CHUNK_WIDTH, 0, chunk.y * CHUNK_WIDTH);
-                        let needed =
-                            view.reaches(player, place) || simulation.reaches(player, place);
+                        let reached = |chunk: IVec2| {
+                            let place = IVec3::new(chunk.x * CHUNK_WIDTH, 0, chunk.y * CHUNK_WIDTH);
+                            view.reaches(player, place) || simulation.reaches(player, place)
+                        };
+                        let needed = (-1..=1)
+                            .any(|dz| (-1..=1).any(|dx| reached(chunk + IVec2::new(dx, dz))));
                         assert_eq!(
                             made.contains(&chunk),
                             needed,
@@ -1512,6 +1622,13 @@ mod tests {
         }
     }
 
+    fn shown(app: &App) -> HashSet<IVec2> {
+        app.world()
+            .get_resource::<MadeWorld>()
+            .map(|world| world.drawable_chunks().into_iter().collect())
+            .unwrap_or_default()
+    }
+
     fn made(app: &App) -> HashSet<IVec2> {
         app.world()
             .get_resource::<MadeWorld>()
@@ -1573,7 +1690,8 @@ mod tests {
         let mut app = streaming_app(Vec3::new(8.0, 70.0, 8.0));
         app.world_mut().resource_mut::<DistanceSettings>().view = ChunkDistance::of_chunks(81);
         settle(&mut app);
-        assert_eq!(made(&app).len(), 81);
+        assert_eq!(shown(&app).len(), 81);
+        assert_eq!(made(&app).len(), 121, "and the ring around them");
     }
 
     #[test]
@@ -1585,7 +1703,7 @@ mod tests {
         settings.set_view_distance(81);
         app.insert_resource(settings);
         settle(&mut app);
-        assert_eq!(made(&app).len(), 81);
+        assert_eq!(shown(&app).len(), 81);
         app.world_mut()
             .resource_mut::<Settings>()
             .set_view_distance(9);
@@ -1602,10 +1720,11 @@ mod tests {
             )
         );
         assert_eq!(
-            made(&app).len(),
+            shown(&app).len(),
             9,
-            "the chunks beyond the view are unloaded"
+            "the chunks beyond the view are no longer shown"
         );
+        assert_eq!(made(&app).len(), 25, "and beyond its ring unloaded");
     }
 
     #[test]
@@ -1618,7 +1737,8 @@ mod tests {
             ..Settings::default()
         });
         settle(&mut app);
-        assert_eq!(made(&app).len(), 9);
+        assert_eq!(shown(&app).len(), 9);
+        assert_eq!(made(&app).len(), 25, "the 9 and the ring around them");
     }
 
     /// The chunk a player stands in and the eight around it.
@@ -1658,8 +1778,8 @@ mod tests {
         let mut app = streaming_app(Vec3::new(8.0, 70.0, 8.0));
         settle(&mut app);
         app.insert_resource(MakeBudget { chunks: 1 });
-        let far = IVec2::new(-3, 6);
-        move_players(&mut app, Vec3::new(-40.0, 70.0, 100.0));
+        let far = IVec2::new(-7, 12);
+        move_players(&mut app, Vec3::new(-104.0, 70.0, 196.0));
         app.update();
         let first = made(&app);
         assert!(
