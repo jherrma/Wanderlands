@@ -26,7 +26,9 @@ The items:
   raw mutton, the fish, the egg, the potato and the carrot; the cooked
   foods, drawn like their raw forms in cooked colours, the boiled egg, bread
   and dough; string, the snowball and the arrow; the wood and iron
-  buckets, empty, with water and (iron only) with lava; the fishing rod.
+  buckets, empty, with water and (iron only) with lava; the fishing rod;
+  the sapling of each tree type, in the colours of its leaves (the pine a
+  small conifer).
 A pixel map is 16 rows of 16 letters, one letter per pixel; "." is clear
 and every other letter is a colour of the item's palette. The graph paints
 each run of one letter in a row with that letter's colour. Colours were
@@ -694,6 +696,42 @@ ITEM_SHAPES = {
         "................",
         "................",
     ],
+    "sapling": [
+        "................",
+        "................",
+        "......oo........",
+        ".....olmo.oo....",
+        "....olmmoolmo...",
+        "....ommdoomdo...",
+        ".....ood.lmmo...",
+        "...oo..hHoddo...",
+        "..olmo.hH.oo....",
+        "..ommdohH.......",
+        "...oddhH.oo.....",
+        "....oohH.olmo...",
+        "......hHoommdo..",
+        "......hH..odo...",
+        "......hH........",
+        ".....hHHH.......",
+    ],
+    "pine_sapling": [
+        "................",
+        ".......oo.......",
+        "......olmo......",
+        "......ommo......",
+        ".....olmmdo.....",
+        ".....ommmdo.....",
+        "....olmmmddo....",
+        "....oommmdoo....",
+        "....olmmmmdo....",
+        "...olmmmmmddo...",
+        "...ommmmmmddo...",
+        "...oooohHoooo...",
+        ".......hH.......",
+        ".......hH.......",
+        ".......hH.......",
+        "......hHHH......",
+    ],
 }
 
 HANDLE = {"h": "#b48a55", "H": "#684a2a"}
@@ -727,6 +765,9 @@ FAT_COOKED = {"f": "#d8b890", "F": "#a88660"}
 WOOD_BUCKET = {**tones("#4e3620", "#8a6438", "#b08250", "#c9a46a"), "h": "#c9a46a", "H": "#5a3e22", "B": "#6a6a72"}
 IRON_BUCKET = {**tones("#4a4a50", "#8c8c94", "#c4c4cc", "#ececf2"), "h": "#ececf2", "H": "#6a6a72", "B": "#8c8c94"}
 WATER = "#3a6ad0"
+
+# The stem of a sapling: lit and shaded bark.
+SAPLING_STEM = {"h": "#8a6438", "H": "#4e3620"}
 
 # Each item: its pixel map and its palette.
 ITEMS = {
@@ -789,6 +830,10 @@ ITEMS = {
     "iron_water_bucket": ("bucket", {**IRON_BUCKET, "F": WATER}),
     "iron_lava_bucket": ("bucket", {**IRON_BUCKET, "F": "#f07a1a"}),
     "fishing_rod": ("fishing_rod", {**HANDLE, "t": "#e8e8e8", "k": "#6a6a72"}),
+    "oak_sapling": ("sapling", {**tones("#1c3a12", "#2e5a1c", "#3e7025", "#5a9038"), **SAPLING_STEM}),
+    "birch_sapling": ("sapling", {**tones("#3c5c1a", "#6e9a36", "#8bb74a", "#b4d870"), "h": "#e8e4d8", "H": "#5a5a50"}),
+    "beech_sapling": ("sapling", {**tones("#1e3a14", "#4a7a2a", "#6aa040", "#9ccc64"), "h": "#a8a094", "H": "#5e5850"}),
+    "pine_sapling": ("pine_sapling", {**tones("#0e2218", "#163324", "#1f4a32", "#2e6446"), **SAPLING_STEM}),
 }
 
 
