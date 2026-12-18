@@ -8,6 +8,7 @@
 //! taken. Taking the output and closing the grid go through the inventory
 //! (`crate::inventory`), which the output goes into.
 
+use crate::items::buckets;
 use crate::items::stack::ItemStack;
 
 use super::recipes::{Grid, craft};
@@ -69,16 +70,25 @@ impl CraftingGrid {
 
     /// Uses the inputs of one craft: one item from each slot that holds
     /// any. A grid that makes something holds nothing but the recipe's
-    /// inputs, so every such slot is one the recipe uses.
-    pub fn use_inputs(&mut self) {
+    /// inputs, so every such slot is one the recipe uses. A bucket of water
+    /// leaves its empty bucket (`specification/ITEMS.md`, Containers): in
+    /// its slot when it was the last there, and otherwise among the
+    /// returned items, for the inventory to take.
+    pub fn use_inputs(&mut self) -> Vec<ItemStack> {
+        let mut left = Vec::new();
         for slot in &mut self.slots {
             if let Some(stack) = slot {
+                let empty = buckets::left_after_recipe(&stack.id).map(|id| ItemStack::new(id, 1));
                 stack.count -= 1;
-                if stack.count == 0 {
-                    *slot = None;
+                match (stack.count, empty) {
+                    (0, Some(empty)) => *slot = Some(empty),
+                    (0, None) => *slot = None,
+                    (_, Some(empty)) => left.push(empty),
+                    (_, None) => {}
                 }
             }
         }
+        left
     }
 
     /// Leaves `rest` in the output slot after a take: output left over when
@@ -215,6 +225,67 @@ mod tests {
         // specification/RECIPES.md, Crafting: the grid makes nothing.
         let grid = grid([Some((PLANKS, 1)), Some((DIRT, 1)), Some((PLANKS, 1)), None]);
         assert_eq!(grid.output(), None);
+    }
+
+    #[test]
+    fn taking_dough_leaves_the_empty_bucket_where_the_water_was() {
+        // Issue #209; specification/ITEMS.md, Containers: the dough recipe
+        // leaves the bucket empty.
+        let wheat = || Some(ItemStack::new(crate::blocks::kinds::crops::WHEAT_ID, 1));
+        let water = Some(ItemStack::new(buckets::IRON_WATER_BUCKET_ID, 1));
+        let mut grid = grid_of(
+            3,
+            vec![
+                None,
+                water,
+                None,
+                wheat(),
+                wheat(),
+                wheat(),
+                None,
+                None,
+                None,
+            ],
+        );
+        assert_eq!(
+            grid.output().map(|stack| stack.id.as_str()),
+            Some(crate::food::DOUGH_ID)
+        );
+        let left = grid.use_inputs();
+        assert!(left.is_empty(), "the bucket stays in the grid");
+        assert_eq!(
+            grid.get(1),
+            Some(&ItemStack::new(buckets::IRON_BUCKET_ID, 1))
+        );
+        for slot in 3..6 {
+            assert_eq!(grid.get(slot), None, "the wheat is used");
+        }
+    }
+
+    #[test]
+    fn of_two_buckets_of_water_one_stays_and_the_empty_one_is_handed_back() {
+        let wheat = || Some(ItemStack::new(crate::blocks::kinds::crops::WHEAT_ID, 1));
+        let water = Some(ItemStack::new(buckets::WOOD_WATER_BUCKET_ID, 2));
+        let mut grid = grid_of(
+            3,
+            vec![
+                wheat(),
+                wheat(),
+                wheat(),
+                water,
+                None,
+                None,
+                None,
+                None,
+                None,
+            ],
+        );
+        let left = grid.use_inputs();
+        assert_eq!(left, vec![ItemStack::new(buckets::WOOD_BUCKET_ID, 1)]);
+        assert_eq!(
+            grid.get(3),
+            Some(&ItemStack::new(buckets::WOOD_WATER_BUCKET_ID, 1))
+        );
     }
 
     #[test]

@@ -14,10 +14,12 @@ use crate::blocks::kinds::furnace::FURNACE_ID;
 use crate::blocks::kinds::plants::WHEAT_SEEDS_ID;
 use crate::blocks::state::BlockStates;
 use crate::crafting::recipes::{
-    BED_ID, BONE_ID, BONEMEAL_ID, CHARCOAL_ID, COAL_ID, COPPER_INGOT_ID, DIAMOND_ID, GLASS_PANE_ID,
-    GOLD_INGOT_ID, IRON_INGOT_ID, STICK_ID, STONE_STAIRS_ID, TORCH_ID, WOODEN_STAIRS_ID, WOOL_ID,
+    BED_ID, BONE_ID, BONEMEAL_ID, CHARCOAL_ID, COAL_ID, COPPER_INGOT_ID, DIAMOND_ID,
+    FISHING_ROD_ID, GLASS_PANE_ID, GOLD_INGOT_ID, IRON_INGOT_ID, STICK_ID, STONE_STAIRS_ID,
+    TORCH_ID, WOODEN_STAIRS_ID, WOOL_ID,
 };
 use crate::food;
+use crate::items::buckets::Bucket;
 use crate::items::materials;
 use crate::items::tools::Tool;
 
@@ -71,6 +73,8 @@ fn item_texture(id: &str) -> Option<String> {
         || Tool::from_id(id).is_some()
         || food::kind(id).is_some()
         || materials::MATERIALS.contains(&id)
+        || Bucket::from_id(id).is_some()
+        || id == FISHING_ROD_ID
         || id == food::DOUGH_ID;
     own.then(|| id.replacen(':', ":item/", 1))
 }
@@ -239,6 +243,20 @@ mod tests {
             materials::SNOWBALL_ID,
             materials::ARROW_ID,
         ] {
+            assert!(has_picture(id), "{id} has no picture");
+            assert!(seen.insert(icon_texture(id, &BlockStates::new())), "{id}");
+        }
+    }
+
+    #[test]
+    fn every_bucket_and_the_fishing_rod_have_pictures_of_their_own() {
+        // Issue #714: each item has its own icon.
+        let ids = crate::items::buckets::Bucket::ALL
+            .map(|bucket| bucket.id())
+            .into_iter()
+            .chain([recipes::FISHING_ROD_ID]);
+        let mut seen = BTreeSet::new();
+        for id in ids {
             assert!(has_picture(id), "{id} has no picture");
             assert!(seen.insert(icon_texture(id, &BlockStates::new())), "{id}");
         }
