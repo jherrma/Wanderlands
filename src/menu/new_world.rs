@@ -12,10 +12,14 @@
 //! or a confirm key, moves its value on to the next choice; while a row is
 //! selected the left and right keys move its value back and on.
 
-use bevy::{picking::hover::Hovered, prelude::*, ui::Pressed, ui_widgets::Activate};
+use bevy::{picking::hover::Hovered, prelude::*, ui_widgets::Activate};
 
 use super::buttons::MenuButton;
-use super::main_menu::{MenuScreen, NEW_WORLD_LABEL, button_colour, menu_button};
+use super::main_menu::{MenuScreen, NEW_WORLD_LABEL, menu_button};
+use super::navigation::{
+    MenuSelection, press_selected_on_confirm, select_hovered, selection_step, show_button_state,
+    stepped,
+};
 use super::submenu::{BACK_KEY, BACK_LABEL, submenu_header, submenu_screen};
 use crate::app_state::AppState;
 use crate::difficulty::Difficulty;
@@ -57,17 +61,6 @@ pub fn difficulty_name(difficulty: Difficulty) -> &'static str {
 
 /// The two game modes, in the order the mode row moves through them.
 const GAME_MODES: [GameMode; 2] = [GameMode::Survival, GameMode::Creative];
-
-/// The choice `step` places on from `current` in `choices`, wrapping round.
-fn stepped<T: Copy + PartialEq>(choices: &[T], current: T, step: isize) -> T {
-    let count = choices.len() as isize;
-    let here = choices
-        .iter()
-        .position(|choice| *choice == current)
-        .unwrap_or(0) as isize;
-    let next = (here + step).rem_euclid(count.max(1)) as usize;
-    choices.get(next).copied().unwrap_or(current)
-}
 
 /// What a row or a button of the new world screen does when the player
 /// activates it.
@@ -127,6 +120,18 @@ impl Default for NewWorldSelection {
     }
 }
 
+impl MenuSelection for NewWorldSelection {
+    type Action = NewWorldAction;
+
+    fn selected(&self) -> NewWorldAction {
+        self.0
+    }
+
+    fn select(&mut self, action: NewWorldAction) {
+        self.0 = action;
+    }
+}
+
 /// The root of the new world screen.
 #[derive(Component)]
 pub struct NewWorldScreen;
@@ -154,9 +159,9 @@ impl Plugin for NewWorldPlugin {
             .add_systems(
                 Update,
                 (
-                    select_hovered,
+                    select_hovered::<NewWorldSelection>,
                     navigate_with_keys,
-                    show_button_state,
+                    show_button_state::<NewWorldSelection>,
                     show_choices,
                 )
                     .chain()
@@ -230,19 +235,6 @@ fn choice_row(action: NewWorldAction, label: &str, choices: &NewWorldChoices) ->
     )
 }
 
-/// Pointing at a row or button selects it, so the mouse and the keyboard
-/// always agree on the selected one.
-fn select_hovered(
-    buttons: Query<(&NewWorldAction, &Hovered), Changed<Hovered>>,
-    mut selection: ResMut<NewWorldSelection>,
-) {
-    for (action, hovered) in &buttons {
-        if hovered.get() && selection.0 != *action {
-            selection.0 = *action;
-        }
-    }
-}
-
 /// The up and down keys and Tab move the selection; on a row of choices
 /// the left and right keys move its value, elsewhere they move the
 /// selection too; Enter and Space press the selected row or button; the
@@ -259,55 +251,19 @@ fn navigate_with_keys(
         next_screen.set(MenuScreen::Column);
         return;
     }
-    let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
-    let (mut right, mut left) = (
-        keys.just_pressed(KeyCode::ArrowRight),
-        keys.just_pressed(KeyCode::ArrowLeft),
-    );
-    if selection.0.is_choice() {
-        let step = isize::from(right) - isize::from(left);
+    let on_choice = selection.0.is_choice();
+    if on_choice {
+        let step = isize::from(keys.just_pressed(KeyCode::ArrowRight))
+            - isize::from(keys.just_pressed(KeyCode::ArrowLeft));
         if step != 0 {
             choices.step(selection.0, step);
         }
-        (right, left) = (false, false);
     }
-    let mut step = 0;
-    if keys.just_pressed(KeyCode::ArrowDown) || right || (keys.just_pressed(KeyCode::Tab) && !shift)
-    {
-        step += 1;
-    }
-    if keys.just_pressed(KeyCode::ArrowUp) || left || (keys.just_pressed(KeyCode::Tab) && shift) {
-        step -= 1;
-    }
+    let step = selection_step(&keys, !on_choice);
     if step != 0 {
         selection.0 = stepped(&NEW_WORLD_BUTTONS, selection.0, step);
     }
-    if keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space]) {
-        let selected = buttons
-            .iter()
-            .find(|(_, action)| **action == selection.0)
-            .map(|(entity, _)| entity);
-        if let Some(entity) = selected {
-            commands.trigger(Activate { entity });
-        }
-    }
-}
-
-/// The selected row or button has the strongest colour; hovering and
-/// pressing give visible feedback, as on the main menu.
-fn show_button_state(
-    selection: Res<NewWorldSelection>,
-    mut buttons: Query<(
-        &NewWorldAction,
-        &Hovered,
-        Has<Pressed>,
-        &mut BackgroundColor,
-    )>,
-) {
-    for (action, hovered, pressed, mut colour) in &mut buttons {
-        let wanted = button_colour(selection.0 == *action, hovered.get(), pressed);
-        colour.set_if_neq(BackgroundColor(wanted));
-    }
+    press_selected_on_confirm(&mut commands, &keys, &buttons, &selection.0);
 }
 
 /// Each row shows the value chosen for it.
@@ -631,5 +587,56 @@ mod tests {
             shown(&mut app, NewWorldAction::GameMode).as_deref(),
             Some(game_mode_name(GameMode::Survival))
         );
+    }
+
+    /// Taps `key` while Shift is held.
+    fn tap_with_shift(app: &mut App, key: KeyCode) {
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::ShiftLeft);
+        tap(app, key);
+        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        keys.release(KeyCode::ShiftLeft);
+        keys.clear();
+    }
+
+    // Documented keys of the screen (`navigate_with_keys`): Tab moves the
+    // selection on and Shift+Tab back; off the rows of choices the side
+    // arrows move it too.
+    #[test]
+    fn tab_moves_the_selection_and_the_side_arrows_do_off_the_rows() {
+        let mut app = app_with_the_screen_open();
+        tap(&mut app, KeyCode::Tab);
+        assert_eq!(selected(&app), NewWorldAction::Difficulty, "Tab moves on");
+        tap(&mut app, KeyCode::Tab);
+        tap(&mut app, KeyCode::ArrowRight);
+        assert_eq!(
+            selected(&app),
+            NewWorldAction::Back,
+            "right moves on off the rows"
+        );
+        tap(&mut app, KeyCode::ArrowRight);
+        assert_eq!(selected(&app), NewWorldAction::GameMode, "and wraps round");
+        tap_with_shift(&mut app, KeyCode::Tab);
+        assert_eq!(selected(&app), NewWorldAction::Back, "Shift+Tab moves back");
+        tap(&mut app, KeyCode::ArrowLeft);
+        assert_eq!(selected(&app), NewWorldAction::Create, "left moves back");
+    }
+
+    // Documented keys of the screen: Space and the keypad's Enter press the
+    // selected button, here Create world.
+    #[test]
+    fn space_and_the_keypad_enter_press_the_selected_button() {
+        for key in [KeyCode::Space, KeyCode::NumpadEnter] {
+            let mut app = app_with_the_screen_open();
+            tap(&mut app, KeyCode::ArrowDown);
+            tap(&mut app, KeyCode::ArrowDown);
+            tap(&mut app, key);
+            assert_eq!(
+                state(&app),
+                AppState::InGame,
+                "{key:?} pressed Create world"
+            );
+        }
     }
 }

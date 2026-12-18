@@ -23,9 +23,13 @@
 //! that fails shows the red error text, as before.
 
 use bevy::tasks::{AsyncComputeTaskPool, Task, futures::check_ready};
-use bevy::{picking::hover::Hovered, prelude::*, ui::Pressed, ui_widgets::Activate};
+use bevy::{prelude::*, ui_widgets::Activate};
 
-use super::main_menu::{button_colour, menu_button};
+use super::main_menu::menu_button;
+use super::navigation::{
+    MenuSelection, press_selected_on_confirm, select_hovered, selection_step, show_button_state,
+    stepped,
+};
 use super::settings_page::SETTINGS_LABEL;
 use super::submenu::{BACK_KEY, submenu_screen};
 use crate::app_state::{AppState, InGameOverlay, OpensOverlay, PauseState, playing};
@@ -102,13 +106,19 @@ impl Default for PauseSelection {
 impl PauseSelection {
     /// The selection moved `step` buttons on, wrapping round.
     fn moved(self, step: isize) -> Self {
-        let count = PAUSE_BUTTONS.len() as isize;
-        let here = PAUSE_BUTTONS
-            .iter()
-            .position(|action| *action == self.0)
-            .unwrap_or(0) as isize;
-        let next = (here + step).rem_euclid(count.max(1)) as usize;
-        Self(PAUSE_BUTTONS.get(next).copied().unwrap_or(self.0))
+        Self(stepped(&PAUSE_BUTTONS, self.0, step))
+    }
+}
+
+impl MenuSelection for PauseSelection {
+    type Action = PauseAction;
+
+    fn selected(&self) -> PauseAction {
+        self.0
+    }
+
+    fn select(&mut self, action: PauseAction) {
+        self.0 = action;
     }
 }
 
@@ -134,11 +144,11 @@ impl Plugin for PauseMenuPlugin {
             .add_systems(
                 Update,
                 (
-                    select_hovered,
+                    select_hovered::<PauseSelection>,
                     // While the world is being saved the menu takes no
                     // other choice, the back key included.
                     navigate_with_keys.run_if(not(resource_exists::<SaveInProgress>)),
-                    show_button_state,
+                    show_button_state::<PauseSelection>,
                 )
                     .chain()
                     .run_if(in_state(PauseScreen::Menu)),
@@ -326,19 +336,6 @@ fn show_save_error(
     }
 }
 
-/// Pointing at a button selects it, so the mouse and the keyboard always
-/// agree on the selected button.
-fn select_hovered(
-    buttons: Query<(&PauseAction, &Hovered), Changed<Hovered>>,
-    mut selection: ResMut<PauseSelection>,
-) {
-    for (action, hovered) in &buttons {
-        if hovered.get() && selection.0 != *action {
-            selection.0 = *action;
-        }
-    }
-}
-
 /// The arrow keys and Tab move the selection; Enter and Space press the
 /// selected button; the back key closes the menu, as Resume does.
 fn navigate_with_keys(
@@ -352,38 +349,11 @@ fn navigate_with_keys(
         next.set(PauseState::Playing);
         return;
     }
-    let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
-    if keys.any_just_pressed([KeyCode::ArrowDown, KeyCode::ArrowRight])
-        || (keys.just_pressed(KeyCode::Tab) && !shift)
-    {
-        *selection = selection.moved(1);
+    let step = selection_step(&keys, true);
+    if step != 0 {
+        *selection = selection.moved(step);
     }
-    if keys.any_just_pressed([KeyCode::ArrowUp, KeyCode::ArrowLeft])
-        || (keys.just_pressed(KeyCode::Tab) && shift)
-    {
-        *selection = selection.moved(-1);
-    }
-    if keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space]) {
-        let selected = buttons
-            .iter()
-            .find(|(_, action)| **action == selection.0)
-            .map(|(entity, _)| entity);
-        if let Some(entity) = selected {
-            commands.trigger(Activate { entity });
-        }
-    }
-}
-
-/// The selected button has the strongest colour; hovering and pressing a
-/// button give visible feedback, as on the main menu.
-fn show_button_state(
-    selection: Res<PauseSelection>,
-    mut buttons: Query<(&PauseAction, &Hovered, Has<Pressed>, &mut BackgroundColor)>,
-) {
-    for (action, hovered, pressed, mut colour) in &mut buttons {
-        let wanted = button_colour(selection.0 == *action, hovered.get(), pressed);
-        colour.set_if_neq(BackgroundColor(wanted));
-    }
+    press_selected_on_confirm(&mut commands, &keys, &buttons, &selection.0);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -438,6 +408,7 @@ fn on_pause_action(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::menu::buttons::button_colour;
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
@@ -1288,5 +1259,54 @@ mod tests {
             Some(name),
             "the whole file is there when the main menu opens"
         );
+    }
+
+    /// Taps `key` while Shift is held.
+    fn tap_with_shift(app: &mut App, key: KeyCode) {
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::ShiftLeft);
+        tap(app, key);
+        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        keys.release(KeyCode::ShiftLeft);
+        keys.clear();
+    }
+
+    fn pause_selected(app: &App) -> PauseAction {
+        app.world().resource::<PauseSelection>().0
+    }
+
+    // Documented keys of the menu (`navigate_with_keys`): Tab and the right
+    // arrow move the selection on, Shift+Tab and the left arrow move it back.
+    #[test]
+    fn tab_and_the_side_arrows_move_the_selection_too() {
+        let mut app = app_with_the_menu_open();
+        tap(&mut app, KeyCode::Tab);
+        assert_eq!(pause_selected(&app), PauseAction::Settings, "Tab moves on");
+        tap(&mut app, KeyCode::ArrowRight);
+        assert_eq!(
+            pause_selected(&app),
+            PauseAction::SaveAndQuit,
+            "right moves on"
+        );
+        tap_with_shift(&mut app, KeyCode::Tab);
+        assert_eq!(
+            pause_selected(&app),
+            PauseAction::Settings,
+            "Shift+Tab moves back"
+        );
+        tap(&mut app, KeyCode::ArrowLeft);
+        assert_eq!(pause_selected(&app), PauseAction::Resume, "left moves back");
+    }
+
+    // Documented keys of the menu: Space and the keypad's Enter press the
+    // selected button, here Resume, which closes the menu.
+    #[test]
+    fn space_and_the_keypad_enter_press_the_selected_button() {
+        for key in [KeyCode::Space, KeyCode::NumpadEnter] {
+            let mut app = app_with_the_menu_open();
+            tap(&mut app, key);
+            assert!(!menu_open(&mut app), "{key:?} pressed Resume");
+        }
     }
 }
