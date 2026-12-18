@@ -8,13 +8,15 @@
 //!   and how far from the player shadows reach.
 //! - Anti-aliasing: how the edges of what is drawn are smoothed, from the
 //!   cheapest pass after the picture is drawn to drawing every pixel four
-//!   times.
+//!   times. The passes after drawing are SMAA's: on an integrated graphics
+//!   chip SMAA's light pass takes about half the graphics time of FXAA's
+//!   for the same frame time, and it keeps the block textures crisp, which
+//!   FXAA blurred (issue #673).
 //!
 //! Only what the engine offers on every desktop platform is used: 4x
 //! multisampling is the only multisampling every graphics chip has.
 
-use bevy::anti_alias::fxaa::Fxaa;
-use bevy::anti_alias::smaa::Smaa;
+use bevy::anti_alias::smaa::{Smaa, SmaaPreset};
 use bevy::light::{
     CascadeShadowConfig, CascadeShadowConfigBuilder, DirectionalLightShadowMap,
     ShadowFilteringMethod,
@@ -100,26 +102,49 @@ fn look_or_lowest(quality: Quality) -> ShadowLook {
 pub struct EdgeSmoothing {
     /// How many samples the camera draws of each pixel.
     pub msaa: Msaa,
-    /// Whether a cheap pass over the finished picture smooths its edges
-    /// (FXAA).
-    pub fxaa: bool,
-    /// Whether a sharper pass of three steps does (SMAA).
-    pub smaa: bool,
+    /// How thoroughly a pass over the finished picture smooths its edges
+    /// (SMAA), if one does.
+    pub smaa: Option<SmaaPass>,
 }
 
-/// How a camera smooths edges at `quality`: off, a cheap pass (low), a
-/// sharper pass that also smooths the edges of leaves (medium), or every
-/// pixel drawn four times (high).
+/// The passes over the finished picture the ladder uses: two of SMAA's
+/// presets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SmaaPass {
+    /// Four search steps along each edge, no slanted edges or corners.
+    Light,
+    /// Sixteen search steps, slanted edges and corners: SMAA's default.
+    Sharp,
+}
+
+impl SmaaPass {
+    /// The engine's preset of this pass.
+    pub fn preset(self) -> SmaaPreset {
+        match self {
+            SmaaPass::Light => SmaaPreset::Low,
+            SmaaPass::Sharp => SmaaPreset::High,
+        }
+    }
+}
+
+/// How a camera smooths edges at `quality`: off, a light pass over the
+/// finished picture (low), a sharper pass that also follows slanted edges
+/// and corners (medium), or every pixel drawn four times (high).
 pub fn edge_smoothing(quality: Quality) -> EdgeSmoothing {
     let none = EdgeSmoothing {
         msaa: Msaa::Off,
-        fxaa: false,
-        smaa: false,
+        smaa: None,
     };
     match quality {
         Quality::Off => none,
-        Quality::Low => EdgeSmoothing { fxaa: true, ..none },
-        Quality::Medium => EdgeSmoothing { smaa: true, ..none },
+        Quality::Low => EdgeSmoothing {
+            smaa: Some(SmaaPass::Light),
+            ..none
+        },
+        Quality::Medium => EdgeSmoothing {
+            smaa: Some(SmaaPass::Sharp),
+            ..none
+        },
         Quality::High => EdgeSmoothing {
             msaa: Msaa::Sample4,
             ..none
@@ -181,7 +206,7 @@ pub(super) fn apply_shadows(
 }
 
 /// What a camera has of the ways to smooth edges.
-type CameraSmoothing = (Entity, Option<&'static Msaa>, Has<Fxaa>, Has<Smaa>);
+type CameraSmoothing = (Entity, Option<&'static Msaa>, Option<&'static Smaa>);
 
 /// Gives every 3D camera the anti-aliasing the settings ask for, whenever it
 /// differs.
@@ -192,25 +217,18 @@ pub(super) fn apply_anti_aliasing(
 ) {
     let quality = settings.map_or(Quality::Off, |settings| settings.anti_aliasing.drawn());
     let wanted = edge_smoothing(quality);
-    for (camera, msaa, fxaa, smaa) in &cameras {
+    for (camera, msaa, smaa) in &cameras {
         let mut camera = commands.entity(camera);
         if msaa != Some(&wanted.msaa) {
             camera.insert(wanted.msaa);
         }
-        match (fxaa, wanted.fxaa) {
-            (false, true) => {
-                camera.insert(Fxaa::default());
+        match (smaa.map(|smaa| smaa.preset), wanted.smaa) {
+            (had, Some(pass)) if had != Some(pass.preset()) => {
+                camera.insert(Smaa {
+                    preset: pass.preset(),
+                });
             }
-            (true, false) => {
-                camera.remove::<Fxaa>();
-            }
-            _ => {}
-        }
-        match (smaa, wanted.smaa) {
-            (false, true) => {
-                camera.insert(Smaa::default());
-            }
-            (true, false) => {
+            (Some(_), None) => {
                 camera.remove::<Smaa>();
             }
             _ => {}
@@ -222,6 +240,7 @@ pub(super) fn apply_anti_aliasing(
 mod tests {
     use super::*;
     use crate::settings::QualitySetting;
+    use bevy::anti_alias::fxaa::Fxaa;
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -295,21 +314,25 @@ mod tests {
             edge_smoothing(Quality::Off),
             EdgeSmoothing {
                 msaa: Msaa::Off,
-                fxaa: false,
-                smaa: false
+                smaa: None
             }
         );
         for quality in [Quality::Low, Quality::Medium, Quality::High] {
             let smoothing = edge_smoothing(quality);
-            let ways = [smoothing.msaa != Msaa::Off, smoothing.fxaa, smoothing.smaa];
+            let ways = [smoothing.msaa != Msaa::Off, smoothing.smaa.is_some()];
             assert_eq!(ways.iter().filter(|way| **way).count(), 1, "{quality:?}");
         }
     }
 
     #[test]
     fn the_anti_aliasing_ladder_goes_from_the_cheapest_pass_to_multisampling() {
-        assert!(edge_smoothing(Quality::Low).fxaa);
-        assert!(edge_smoothing(Quality::Medium).smaa);
+        // Issue #673: the light SMAA pass takes about half the graphics time
+        // of FXAA and keeps the block textures crisp, so the cheapest step
+        // is SMAA's lightest preset and Medium its sharper default one.
+        assert_eq!(edge_smoothing(Quality::Low).smaa, Some(SmaaPass::Light));
+        assert_eq!(edge_smoothing(Quality::Medium).smaa, Some(SmaaPass::Sharp));
+        assert!(SmaaPass::Light.preset() == SmaaPreset::Low);
+        assert!(SmaaPass::Sharp.preset() == SmaaPreset::default());
         // 4x is the only multisampling every graphics chip offers.
         assert_eq!(edge_smoothing(Quality::High).msaa, Msaa::Sample4);
     }
@@ -345,6 +368,16 @@ mod tests {
         found.into_iter().next().flatten()
     }
 
+    /// The SMAA pass of the one camera, if it smooths with one of the
+    /// ladder's SMAA presets.
+    fn smaa_preset(app: &mut App) -> Option<SmaaPass> {
+        camera::<Smaa>(app).and_then(|smaa| {
+            [SmaaPass::Light, SmaaPass::Sharp]
+                .into_iter()
+                .find(|pass| pass.preset() == smaa.preset)
+        })
+    }
+
     fn light(app: &mut App) -> (bool, usize) {
         let mut lights = app
             .world_mut()
@@ -376,16 +409,7 @@ mod tests {
             });
             let wanted = edge_smoothing(quality);
             assert_eq!(camera::<Msaa>(&mut app), Some(wanted.msaa), "{quality:?}");
-            assert_eq!(
-                camera::<Fxaa>(&mut app).is_some(),
-                wanted.fxaa,
-                "{quality:?}"
-            );
-            assert_eq!(
-                camera::<Smaa>(&mut app).is_some(),
-                wanted.smaa,
-                "{quality:?}"
-            );
+            assert_eq!(smaa_preset(&mut app), wanted.smaa, "{quality:?}");
         }
     }
 
@@ -395,7 +419,19 @@ mod tests {
         app.update();
         let wanted = edge_smoothing(crate::settings::STARTING_ANTI_ALIASING);
         assert_eq!(camera::<Msaa>(&mut app), Some(wanted.msaa));
-        assert_eq!(camera::<Fxaa>(&mut app).is_some(), wanted.fxaa);
+        assert_eq!(smaa_preset(&mut app), wanted.smaa);
+    }
+
+    #[test]
+    fn a_new_player_gets_the_cheap_smaa_pass_not_fxaa_or_multisampling() {
+        // Issue #673: 4x multisampling, the engine's default, costs a fifth
+        // to a third of the frame on an integrated graphics chip at the
+        // largest view, and FXAA blurs the block textures.
+        let mut app = app_with(Settings::default());
+        app.update();
+        assert_eq!(camera::<Msaa>(&mut app), Some(Msaa::Off));
+        assert_eq!(smaa_preset(&mut app), Some(SmaaPass::Light));
+        assert!(camera::<Fxaa>(&mut app).is_none());
     }
 
     #[test]
@@ -462,7 +498,7 @@ mod tests {
             let none = edge_smoothing(Quality::Off);
             assert_eq!(camera::<Msaa>(&mut app), Some(none.msaa), "{step:?}");
             assert!(camera::<Fxaa>(&mut app).is_none(), "{step:?}");
-            assert!(camera::<Smaa>(&mut app).is_none(), "{step:?}");
+            assert_eq!(smaa_preset(&mut app), None, "{step:?}");
         }
     }
 }
