@@ -119,6 +119,15 @@ pub trait DrawnWorld: Resource {
     fn chunk_highest(&self, _chunk: IVec2) -> i32 {
         self.highest_level()
     }
+    /// Whether the faces of `chunk` are kept once it is drawn, so that a
+    /// small change draws again only the faces around it (issue #499).
+    /// They are a second copy of everything the chunk shows, so a world
+    /// keeps them only where changes are likely (issue #676); a change in a
+    /// chunk without them draws the whole chunk again. By default every
+    /// chunk keeps them.
+    fn keeps_faces(&self, _chunk: IVec2) -> bool {
+        true
+    }
     /// Whether the blocks at `a` and `b` are of the same kind. By default
     /// their ids are compared; a world that numbers its kinds can compare
     /// the numbers.
@@ -339,13 +348,14 @@ impl<W: Resource> DrawnChunks<W> {
 }
 
 /// A drawn chunk: the stamps it was drawn at, its meshes, the faces they
-/// were made from, kept so that a small change draws again only the faces
-/// around it (issue #499), and the shading they were drawn with.
+/// were made from, kept where the world asks for them so that a small
+/// change draws again only the faces around it (issues #499 and #676), and
+/// the shading they were drawn with.
 struct Drawn {
     stamp: u64,
     block_stamp: u64,
     meshes: Vec<Entity>,
-    faces: BTreeMap<Look, Faces>,
+    faces: Option<BTreeMap<Look, Faces>>,
     shading: Shading,
 }
 
@@ -668,6 +678,13 @@ fn draw_chunks<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, budget: Option<
             }
         }
     }
+    // The faces of chunks the world no longer keeps them for are let go
+    // (issue #676).
+    for (chunk, drawn) in &mut drawer.drawn.chunks {
+        if drawn.faces.is_some() && !shown.keeps_faces(*chunk) {
+            drawn.faces = None;
+        }
+    }
     let (mut changed, mut new, mut beside) = (Vec::new(), Vec::new(), Vec::new());
     for chunk in wanted {
         match drawer.drawn.chunks.get(&chunk) {
@@ -710,8 +727,10 @@ fn draw_chunk<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, chunk: IVec2) {
         for mesh in old.meshes {
             drawer.commands.entity(mesh).try_despawn();
         }
-        // Faces of another shading are of no use: the chunk is drawn anew.
-        (old.shading == shading).then_some((old.stamp, old.faces))
+        // Faces of another shading are of no use, and a chunk whose faces
+        // were not kept is drawn anew too.
+        let faces = old.faces.filter(|_| old.shading == shading);
+        faces.map(|faces| (old.stamp, faces))
     });
     let faces = redrawn_faces(shown, chunk, old, shading);
     let mut meshes = Vec::new();
@@ -746,7 +765,7 @@ fn draw_chunk<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, chunk: IVec2) {
             stamp: shown.chunk_stamp(chunk),
             block_stamp: shown.chunk_block_stamp(chunk),
             meshes,
-            faces,
+            faces: shown.keeps_faces(chunk).then_some(faces),
             shading,
         },
     );
@@ -2580,6 +2599,8 @@ mod tests {
         log: Vec<(u64, IVec3)>,
         /// How many times drawing asked whether a block is solid.
         reads: std::sync::atomic::AtomicUsize,
+        /// The one chunk that keeps its faces, where only one does.
+        keep: Option<IVec2>,
     }
 
     impl Floor {
@@ -2635,6 +2656,10 @@ mod tests {
 
         fn chunk_stamp(&self, chunk: IVec2) -> u64 {
             self.stamps.get(&chunk).copied().unwrap_or(0)
+        }
+
+        fn keeps_faces(&self, chunk: IVec2) -> bool {
+            self.keep.is_none_or(|keep| keep == chunk)
         }
 
         fn changed_since(&self, chunk: IVec2, stamp: u64) -> Option<Vec<IVec3>> {
@@ -3031,6 +3056,64 @@ mod tests {
         }
     }
 
+    /// The corners of the meshes of `chunk` in the floor app.
+    fn floor_mesh_corners(app: &App, chunk: IVec2) -> usize {
+        let drawn = app.world().resource::<DrawnChunks<Floor>>();
+        let meshes = app.world().resource::<Assets<Mesh>>();
+        drawn.chunks[&chunk]
+            .meshes
+            .iter()
+            .filter_map(|entity| app.world().get::<Mesh3d>(*entity))
+            .filter_map(|mesh| meshes.get(&mesh.0))
+            .map(Mesh::count_vertices)
+            .sum()
+    }
+
+    #[test]
+    fn only_the_chunks_the_world_asks_for_keep_their_faces() {
+        // Issue #676: the kept faces are a second copy of all a chunk
+        // shows; far from where changes are likely they are let go.
+        let mut app = floor_app();
+        app.world_mut().resource_mut::<Floor>().keep = Some(IVec2::ZERO);
+        app.update();
+        let drawn = app.world().resource::<DrawnChunks<Floor>>();
+        for chunk in Floor::default().drawn_chunks() {
+            assert_eq!(
+                drawn.chunks[&chunk].faces.is_some(),
+                chunk == IVec2::ZERO,
+                "{chunk}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_change_in_a_chunk_without_its_faces_draws_it_whole_and_right() {
+        let mut app = floor_app();
+        app.world_mut().resource_mut::<Floor>().keep = Some(IVec2::ZERO);
+        app.update();
+        let far = IVec2::new(1, 1);
+        let pos = IVec3::new(CHUNK_SIDE + 5, 2, CHUNK_SIDE + 6);
+        app.world_mut().resource_mut::<Floor>().remove(pos);
+        app.update();
+        let floor = app.world().resource::<Floor>();
+        let fresh: usize = shaded_chunk_faces(floor, far, Shading::NONE)
+            .values()
+            .map(|kind| kind.joined().positions.len())
+            .sum();
+        assert!(fresh > 0, "the chunk shows faces");
+        assert_eq!(floor_mesh_corners(&app, far), fresh, "drawn as anew");
+        let drawn = app.world().resource::<DrawnChunks<Floor>>();
+        assert_eq!(
+            drawn.chunks[&far].block_stamp,
+            floor.chunk_block_stamp(far),
+            "drawn after the change"
+        );
+        assert!(
+            drawn.chunks[&far].faces.is_none(),
+            "still without its faces"
+        );
+    }
+
     #[test]
     fn a_chunk_drawn_again_in_part_looks_as_if_drawn_anew() {
         // Issue #499: drawing only the faces around a change gives the same
@@ -3076,9 +3159,9 @@ mod tests {
             let floor = app.world().resource::<Floor>();
             let drawn = app.world().resource::<DrawnChunks<Floor>>();
             for chunk in floor.drawn_chunks() {
-                let kept = &drawn.chunks[&chunk].faces;
+                let kept = drawn.chunks[&chunk].faces.clone().unwrap_or_default();
                 assert_eq!(
-                    face_set(kept),
+                    face_set(&kept),
                     face_set(&shaded_chunk_faces(floor, chunk, shading)),
                     "chunk {chunk} after {changes:?}"
                 );
