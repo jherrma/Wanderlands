@@ -76,12 +76,15 @@ impl Plugin for PlayerPlugin {
             .init_resource::<GameMode>()
             .init_resource::<BreakProgress>()
             .add_message::<BlockBroken>()
-            // Time makes hunger fall and an empty bar hurt, in the ticks of
-            // the world, which the in-game menu pauses. A bar emptied in a
-            // tick starts counting toward the hurt in that same tick.
+            // Time makes hunger fall, an empty bar hurt and a fed player heal,
+            // in the ticks of the world, which the in-game menu pauses. A bar
+            // emptied in a tick starts counting toward the hurt in that same
+            // tick, and a point healed is spent by the next tick's exhaust.
             .add_systems(
                 FixedUpdate,
-                (hunger::exhaust, hunger::starve).chain().run_if(playing),
+                (hunger::exhaust, hunger::starve, hunger::heal)
+                    .chain()
+                    .run_if(playing),
             )
             .add_systems(OnEnter(AppState::InGame), hold_cursor)
             .add_systems(OnExit(AppState::InGame), (release_cursor, forget_progress))
@@ -1002,6 +1005,48 @@ mod tests {
             app.update();
         }
         assert_eq!(player_health(&mut app), 20.0);
+    }
+
+    /// The world on hard, with the player at 10 health and a full bar.
+    fn hurt_on_hard(app: &mut App) {
+        app.insert_resource(crate::save::open_world::OpenWorld {
+            id: None,
+            name: "test".into(),
+            difficulty: crate::difficulty::Difficulty::Hard,
+            time_of_day: 0,
+        });
+        let mut healths = app
+            .world_mut()
+            .query_filtered::<&mut crate::combat::damage::Health, With<Camera3d>>();
+        for mut health in healths.iter_mut(app.world_mut()) {
+            health.points = 10.0;
+        }
+    }
+
+    #[test]
+    fn a_fed_player_in_the_world_heals() {
+        // game-mechanics/PLAYER.md, Player: health and healing, Healing while fed:
+        // 1 point every 4 seconds while the bar is at 18 or more; 200 ticks are
+        // 2 points.
+        let mut app = app_in_the_world_that_can_pause();
+        hurt_on_hard(&mut app);
+        for _ in 0..200 {
+            app.update();
+        }
+        assert!(player_health(&mut app) > 10.0);
+    }
+
+    #[test]
+    fn healing_does_not_happen_while_the_in_game_menu_is_open() {
+        // specification/FOOD-AND-HUNGER.md, How hunger falls: not while paused;
+        // the same ticks that stop hunger stop healing.
+        let mut app = app_in_the_world_that_can_pause();
+        hurt_on_hard(&mut app);
+        set_pause(&mut app, PauseState::Paused);
+        for _ in 0..200 {
+            app.update();
+        }
+        assert_eq!(player_health(&mut app), 10.0);
     }
 
     #[test]
