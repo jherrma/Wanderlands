@@ -21,6 +21,7 @@ use crate::blocks::kinds::bedrock::BEDROCK;
 use crate::blocks::kinds::cloud::CLOUD;
 use crate::blocks::kinds::fence;
 use crate::blocks::kinds::furnace;
+use crate::blocks::kinds::glass;
 use crate::blocks::kinds::leaves::{self, DropDraws};
 use crate::blocks::kinds::plants::{Plant, PlantDrop};
 use crate::blocks::kinds::stone;
@@ -47,6 +48,7 @@ pub fn break_time(id: &str, tool: Option<Tool>, mode: GameMode) -> Option<Durati
         Family::Fence(block) => Some(fence::break_time(block, tool, mode)),
         Family::Furnace => Some(furnace::break_time(tool, mode)),
         Family::Bed => Some(bed::break_time(tool, mode)),
+        Family::Glass => Some(glass::break_time(tool, mode)),
         Family::Wood(wood) => Some(wood.break_time(tool, mode)),
         Family::Leaves => Some(leaves::break_time(tool, mode)),
         Family::Plant(plant) => plant.break_time(tool, mode),
@@ -71,6 +73,8 @@ pub fn drop(id: &str, tool: Option<Tool>) -> Option<(&'static str, u32)> {
         Family::Stone(block) => stone::drops(block, tool),
         Family::Fence(block) => Some(fence::drops(block, tool)),
         Family::Bed => Some(bed::drops(tool)),
+        // Glass gives itself, whatever breaks it.
+        Family::Glass => Some(glass::drops()),
         // Logs and planks give one of themselves to the hand and every tool
         // (`WoodBlock::drops`).
         Family::Wood(wood) => Some((wood.id(), 1)),
@@ -156,6 +160,7 @@ pub fn is_placeable(id: &str) -> bool {
         Family::Wood(kind) => WoodBlock::all().any(|wood| wood.kind == kind && wood.is_placeable()),
         Family::Plant(plant) => plant.is_placeable() == Some(true),
         Family::Bedrock => BEDROCK.placeable,
+        Family::Glass => true,
         Family::Bed
         | Family::Leaves
         | Family::Sapling
@@ -187,6 +192,7 @@ pub fn face_texture(id: &str, face: Face) -> Option<String> {
         Family::Plant(plant) => Some(plant.texture().to_owned()),
         Family::Bedrock => Some(BEDROCK.texture.to_owned()),
         Family::Cloud => Some(CLOUD.texture.to_owned()),
+        Family::Glass => Some(glass::TEXTURE.to_owned()),
         Family::Fence(_)
         | Family::Furnace
         | Family::Bed

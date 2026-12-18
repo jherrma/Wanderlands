@@ -74,6 +74,7 @@ mod tests {
     use crate::blocks::def::BLOCKS;
     use crate::blocks::kinds::bed::BED;
     use crate::blocks::kinds::fence::FENCES;
+    use crate::blocks::kinds::glass;
     use crate::blocks::kinds::leaves;
     use crate::blocks::kinds::stone::STONE_BLOCKS;
     use crate::blocks::kinds::wood::WoodKind;
@@ -120,7 +121,7 @@ mod tests {
             .chain(STONE_BLOCKS.iter().map(|block| block.id))
             .chain(FENCES.iter().map(|fence| fence.id))
             .chain(WoodKind::ALL.map(WoodKind::id))
-            .chain([FURNACE_ID, BED.id, WORKBENCH_ID, leaves::ID]);
+            .chain([FURNACE_ID, BED.id, WORKBENCH_ID, leaves::ID, glass::ID]);
         for block in blocks {
             for tool in every_tool() {
                 if let Some((item, _)) = breaking::drop(block, tool) {
