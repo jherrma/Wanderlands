@@ -5,7 +5,8 @@ Original work for Wanderlands, GPL-3.0 (see ATTRIBUTION.md). The icons are
 drawn in code and written as 16 by 16 pixel PNG files (8 bit sRGB with alpha,
 fully clear around the shape) to `assets/ui/icons/<name>@16.png`, using only
 the standard library. Each bar has three icons: full, half (the left half of
-the shape full, the rest empty) and empty (the outline alone).
+the shape full, the rest empty) and empty (the outline alone). The hunger bar
+has the same three again with the saturation border.
 
 The icons:
 - heart_*: a heart with a dark red edge, red fill and a little
