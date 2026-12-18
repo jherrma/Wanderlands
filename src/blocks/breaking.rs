@@ -183,7 +183,8 @@ pub fn is_placeable(id: &str) -> bool {
         Family::Wood(kind) => WoodBlock::all().any(|wood| wood.kind == kind && wood.is_placeable()),
         Family::Plant(plant) => plant.is_placeable() == Some(true),
         Family::Bedrock => BEDROCK.placeable,
-        Family::Glass | Family::Snow | Family::SnowBlock => true,
+        Family::Glass => glass::PLACEABLE,
+        Family::Snow | Family::SnowBlock => true,
         Family::Torch => torch::PLACEABLE,
         Family::Bed
         | Family::Leaves

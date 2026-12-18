@@ -1043,6 +1043,20 @@ mod tests {
     }
 
     #[test]
+    fn glass_blocks_from_the_inventory_give_glass_panes() {
+        // game-mechanics/RECIPES.md: Glass pane, GGG / GGG, gives 16; here
+        // as the item stacks the inventory holds.
+        let mut stacks = [const { None }; 9];
+        for slot in &mut stacks[..6] {
+            *slot = Some(ItemStack::new(glass::ID, 1));
+        }
+        assert_eq!(
+            craft(&Grid::of_stacks(3, 3, &stacks)),
+            Some((Item::plain(GLASS_PANE_ID), 16))
+        );
+    }
+
+    #[test]
     fn five_glass_blocks_give_no_glass_panes() {
         // game-mechanics/RECIPES.md: the pattern takes six glass blocks.
         assert_eq!(bench(&["GGG", "GG.", "..."], &[]), None);

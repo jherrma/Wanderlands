@@ -10,8 +10,9 @@
 //! `specification/BLOCKS.md` (Glass block), `game-mechanics/BLOCKS.md` (Ids,
 //! properties, drops and tools) and `game-mechanics/BREAKING-TIMES.md`
 //! (Breaking times, row "Glass block, glass pane"). Water and lava never
-//! enter it (`specification/FLUIDS.md`). The player gets glass only by
-//! smelting sand (`specification/ITEMS.md`, Materials).
+//! enter it (`specification/FLUIDS.md`). The player gets the block only from
+//! the furnace, which turns sand into it (`specification/RECIPES.md`, The
+//! furnace).
 
 use std::time::Duration;
 
@@ -25,6 +26,10 @@ pub const ID: &str = "wanderlands:glass";
 /// The logical name of the glass block's face texture, the same on every
 /// face, for the asset lookup.
 pub const TEXTURE: &str = "wanderlands:block/glass";
+
+/// Whether the player can place glass (`game-mechanics/BLOCKS.md`,
+/// Blocks: properties, column Placeable).
+pub const PLACEABLE: bool = true;
 
 /// How long breaking glass takes: the hand time of its hardness, for the hand
 /// and for every tool, as no tool is faster on it
