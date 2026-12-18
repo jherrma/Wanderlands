@@ -130,27 +130,22 @@ fn fragment_grass(at: VertexOutput, @builtin(front_facing) is_front: bool) -> Fr
     let place = in.world_position.xyz;
     let block = vec3<i32>(floor(vec3<f32>(place.x, place.y - 0.5, place.z)));
     let local = place.xz - floor(place.xz);
-    let turn = grass_turn(block);
+    let hash = place_hash(block);
+    let turn = grass_turn_of(hash);
     let quarter = turn % 4u;
-    var unturned = array<vec2<f32>, 4>(
-        vec2<f32>(1.0, 1.0),
-        vec2<f32>(1.0, 0.0),
-        vec2<f32>(0.0, 0.0),
-        vec2<f32>(0.0, 1.0),
-    );
-    // The corners lie at (x, z) = (0, 0), (0, 1), (1, 1), (1, 0).
-    let c0 = unturned[quarter];
-    let c1 = unturned[(1u + quarter) % 4u];
-    let c2 = unturned[(2u + quarter) % 4u];
-    let c3 = unturned[(3u + quarter) % 4u];
-    var uv = mix(mix(c0, c3, local.x), mix(c1, c2, local.x), local.y);
+    // Turned a quarter for each step, as the corners of the face were:
+    // (x, z) of the place on the block gives the texture position.
+    var uv = vec2<f32>(1.0 - local.x, 1.0 - local.y);
+    uv = select(uv, vec2<f32>(1.0 - local.y, local.x), quarter == 1u);
+    uv = select(uv, vec2<f32>(local.x, local.y), quarter == 2u);
+    uv = select(uv, vec2<f32>(local.y, 1.0 - local.x), quarter == 3u);
     if (turn >= 4u) {
         uv.x = 1.0 - uv.x;
     }
     in.uv = uv;
     var input = pbr_input_from_standard_material(in, is_front);
     input.material.base_color = vec4<f32>(
-        input.material.base_color.rgb * grass_tint(block),
+        input.material.base_color.rgb * grass_tint_of(hash),
         input.material.base_color.a,
     );
     input.material.base_color = alpha_discard(

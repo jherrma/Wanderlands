@@ -146,8 +146,8 @@ const PLACE_MIX: [u32; 5] = [
 /// [`place_hash`], [`grass_turn`] and [`grass_tint`] in the engine's shader
 /// language, made from the same numbers, so a grass top worked out where
 /// it is drawn (issue #724) varies exactly as it did when its corners
-/// carried its turn and tint: functions `place_hash`, `grass_turn` and
-/// `grass_tint` of a block's place.
+/// carried its turn and tint: `place_hash` of a block's place, and
+/// `grass_turn_of` and `grass_tint_of` of that hash.
 pub fn place_hash_shader() -> String {
     let [x, y, z, first, second] = PLACE_MIX;
     format!(
@@ -162,12 +162,12 @@ fn place_hash(pos: vec3<i32>) -> u32 {{
     return h;
 }}
 
-fn grass_turn(pos: vec3<i32>) -> u32 {{
-    return place_hash(pos) % {turns}u;
+fn grass_turn_of(hash: u32) -> u32 {{
+    return hash % {turns}u;
 }}
 
-fn grass_tint(pos: vec3<i32>) -> vec3<f32> {{
-    let share = f32((place_hash(pos) >> 8u) & 255u) / 255.0;
+fn grass_tint_of(hash: u32) -> vec3<f32> {{
+    let share = f32((hash >> 8u) & 255u) / 255.0;
     let darker = {shade:?} * share;
     return vec3<f32>(1.0 - darker, 1.0 - darker / 2.0, 1.0 - darker);
 }}
