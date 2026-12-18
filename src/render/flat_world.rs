@@ -776,6 +776,7 @@ fn redrawn_faces<W: DrawnWorld>(
     let touched = |place: IVec3, snapshot: &Snapshot<W>| {
         let mut blocks: Vec<IVec3> = around(place).collect();
         blocks.extend(water_above(snapshot, place, highest));
+        blocks.extend(leaves_beyond(snapshot, place));
         blocks
     };
     let changed: HashSet<IVec3> = places
@@ -799,6 +800,21 @@ fn redrawn_faces<W: DrawnWorld>(
     }
     faces.retain(|_, kind| !kind.positions.is_empty());
     faces
+}
+
+/// The leaves two blocks from `place` straight along an axis, behind leaves
+/// next to it: whether the leaves next to it lie inside a crown follows
+/// `place`, and with it whether the face of the leaves beyond that touches
+/// them is drawn (issue #671).
+fn leaves_beyond(shown: &Snapshot<impl DrawnWorld>, place: IVec3) -> Vec<IVec3> {
+    let is_leaves = |at: IVec3| shown.cell(at).id == Some(leaves::ID);
+    CUBE_FACES
+        .iter()
+        .map(|(normal, _)| *normal)
+        .filter(|normal| is_leaves(place.saturating_add(*normal)))
+        .map(|normal| place.saturating_add(normal * 2))
+        .filter(|beyond| is_leaves(*beyond))
+        .collect()
 }
 
 /// The water above `place`, up to `highest`, whose surface counts the
@@ -1078,20 +1094,47 @@ fn water_corner(
 
 /// Whether a block of the kind `id` that can be seen through hides the
 /// faces of a block of its own kind that touches it. Water does: two water
-/// blocks show one surface. Leaves do not: through the gaps of one leaves
-/// block the player sees the leaves behind it, so a crown is not hollow.
+/// blocks show one surface. Leaves do not always: through the gaps of a
+/// leaves block on the outside of a crown the player sees the leaves behind
+/// it, so a crown is not hollow (see [`inner_leaves`]).
 fn hides_its_own_kind(id: Option<&str>) -> bool {
     id != Some(leaves::ID)
+}
+
+/// Whether the block `cell` stops sight into a crown of leaves: a block
+/// that cannot be seen through, or leaves.
+fn closes_a_crown(cell: &Cell) -> bool {
+    cell.solid && (!cell.see_through || cell.id == Some(leaves::ID))
+}
+
+/// Whether the leaves block at `pos` lies inside a crown, with leaves or
+/// blocks that cannot be seen through on all six sides, as `cell` tells.
+/// No eye looks into it, so the faces of the leaves beside it that touch it
+/// are hidden (issue #671); the faces that touch a leaves block on the
+/// outside of the crown stay, so its gaps show the leaves behind it.
+fn inner_leaves<'a>(cell: impl Fn(IVec3) -> Cell<'a>, pos: IVec3) -> bool {
+    CUBE_FACES
+        .iter()
+        .all(|(normal, _)| closes_a_crown(&cell(pos.saturating_add(*normal))))
 }
 
 /// Whether the face of the block at `pos` that touches `beside` is hidden: a
 /// block hides it, unless that block can be seen through and is of another
 /// kind (water does not hide the ground under it, but does hide water), or
-/// of a kind that does not hide its own (leaves do not hide leaves).
+/// of a kind that does not hide its own: leaves hide leaves only inside a
+/// crown ([`inner_leaves`]).
 pub(super) fn hidden(shown: &impl DrawnWorld, pos: IVec3, beside: IVec3) -> bool {
-    shown.is_solid(beside)
-        && (!shown.see_through(beside)
-            || (shown.same_kind(beside, pos) && hides_its_own_kind(shown.block_id(beside))))
+    if !shown.is_solid(beside) {
+        return false;
+    }
+    if !shown.see_through(beside) {
+        return true;
+    }
+    let id = shown.block_id(beside);
+    if !shown.same_kind(beside, pos) {
+        return false;
+    }
+    hides_its_own_kind(id) || inner_leaves(|at| shown.cell(at), beside)
 }
 
 /// The faces of the shown square, by look, with a face only where a block
@@ -1286,13 +1329,17 @@ impl<'a, W: DrawnWorld> Snapshot<'a, W> {
     /// Whether the face of a block of `id` that touches `beside` is hidden,
     /// as [`hidden`] tells.
     fn hidden(&self, id: Option<&str>, beside: IVec3) -> bool {
-        let covers = |other: &Cell| {
-            other.solid && (!other.see_through || (other.id == id && hides_its_own_kind(id)))
-        };
-        match self.held(beside) {
-            Some(other) => covers(other),
-            None => covers(&Self::read(self.world, beside)),
+        let other = self.cell(beside);
+        if !other.solid {
+            return false;
         }
+        if !other.see_through {
+            return true;
+        }
+        if other.id != id {
+            return false;
+        }
+        hides_its_own_kind(id) || inner_leaves(|at| self.cell(at), beside)
     }
 }
 
@@ -1754,6 +1801,177 @@ mod tests {
             leaves.contains(&(IVec3::NEG_X, IVec3::new(1, 0, 0))),
             "the second leaves block shows its face to the first: {leaves:?}"
         );
+    }
+
+    /// A drawn world of one crown: a cube of leaves, five blocks on each
+    /// side, from (1, 1, 1), with the blocks in `gone` taken out.
+    #[derive(Resource, Default)]
+    struct Crown {
+        gone: HashSet<IVec3>,
+    }
+
+    impl Crown {
+        const LOW: i32 = 1;
+        const HIGH: i32 = 5;
+
+        fn holds(pos: IVec3) -> bool {
+            [pos.x, pos.y, pos.z]
+                .iter()
+                .all(|c| (Self::LOW..=Self::HIGH).contains(c))
+        }
+    }
+
+    impl DrawnWorld for Crown {
+        fn is_solid(&self, pos: IVec3) -> bool {
+            self.block_id(pos).is_some()
+        }
+
+        fn width(&self) -> i32 {
+            8
+        }
+
+        fn highest_level(&self) -> i32 {
+            7
+        }
+
+        fn block_id(&self, pos: IVec3) -> Option<&str> {
+            (Self::holds(pos) && !self.gone.contains(&pos)).then_some(leaves::ID)
+        }
+
+        fn see_through(&self, pos: IVec3) -> bool {
+            self.block_id(pos).is_some()
+        }
+    }
+
+    #[test]
+    fn faces_of_leaves_that_touch_leaves_deep_inside_a_crown_are_hidden() {
+        // Issue #671: no eye looks into the middle of a crown, and the
+        // faces there made forests slow.
+        let crown = Crown::default();
+        let leaves = faces_of(&crown, leaves::ID);
+        // (3, 3, 3) has leaves on every side, and so do the blocks beside
+        // it: none of their faces that touch it, nor its own, are drawn.
+        let middle = IVec3::splat(3);
+        for (normal, _) in CUBE_FACES {
+            assert!(
+                !leaves.contains(&(normal, middle)),
+                "the middle shows no face {normal}"
+            );
+            assert!(
+                !leaves.contains(&(-normal, middle + normal)),
+                "no face of the leaves beside the middle touches it: {normal}"
+            );
+        }
+    }
+
+    /// Whether the leaves block at `pos` of `world` has a side that is not
+    /// leaves: it lies on the outside of its crown.
+    fn on_the_outside(world: &impl DrawnWorld, pos: IVec3) -> bool {
+        CUBE_FACES
+            .iter()
+            .any(|(normal, _)| world.block_id(pos + *normal) != Some(leaves::ID))
+    }
+
+    #[test]
+    fn through_the_gaps_of_the_outer_leaves_the_leaves_behind_them_show() {
+        // Issue #562 and #671: a crown does not look hollow up close. Every
+        // face of leaves that touches a leaves block on the outside of the
+        // crown is drawn, also after a block was taken out of the crown.
+        let mut crown = Crown::default();
+        for gone in [Vec::new(), vec![IVec3::new(3, 5, 3), IVec3::new(3, 4, 3)]] {
+            crown.gone = gone.into_iter().collect();
+            let leaves = faces_of(&crown, leaves::ID);
+            let mut checked = 0;
+            for x in Crown::LOW..=Crown::HIGH {
+                for y in Crown::LOW..=Crown::HIGH {
+                    for z in Crown::LOW..=Crown::HIGH {
+                        let outer = IVec3::new(x, y, z);
+                        if crown.block_id(outer).is_none() || !on_the_outside(&crown, outer) {
+                            continue;
+                        }
+                        for (normal, _) in CUBE_FACES {
+                            let behind = outer + normal;
+                            if crown.block_id(behind) == Some(leaves::ID) {
+                                checked += 1;
+                                assert!(
+                                    leaves.contains(&(-normal, behind)),
+                                    "{behind} shows its face to {outer}"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            assert!(checked > 0, "the crown has outer leaves with leaves behind");
+        }
+    }
+
+    #[test]
+    fn a_crown_of_leaves_draws_no_faces_that_touch_its_inner_blocks() {
+        // Issue #671: of a cube of 5 by 5 by 5 leaves, the faces between
+        // two leaves blocks were twice the number of touching pairs.
+        let crown = Crown::default();
+        let side = (Crown::HIGH - Crown::LOW + 1) as usize;
+        let outside = 6 * side * side;
+        let pairs = 3 * side * side * (side - 1);
+        let inner = (side - 2).pow(3);
+        let drawn = faces_of(&crown, leaves::ID).len();
+        // Each inner block hides its six faces and the six faces that touch it.
+        assert_eq!(
+            drawn,
+            outside + 2 * pairs - 6 * inner,
+            "against {} before",
+            outside + 2 * pairs
+        );
+    }
+
+    #[test]
+    fn leaves_changed_block_by_block_look_as_if_drawn_anew() {
+        // Issue #671: whether leaves lie inside a crown follows the blocks
+        // around them, so a change draws again the leaves two blocks away.
+        use crate::fluids::FluidWorld;
+        use crate::world::streaming::MadeWorld;
+        use crate::worldgen::WorldSeed;
+
+        let chunk = IVec2::new(1, -1);
+        let mut world = MadeWorld::new(WorldSeed::chosen(31));
+        let around = (-1..=1)
+            .flat_map(|dz| (-1..=1).map(move |dx| chunk + IVec2::new(dx, dz)))
+            .collect();
+        world.follow(&around);
+        let corner = chunk * CHUNK_SIDE;
+        let base = IVec3::new(
+            corner.x + 4,
+            DrawnWorld::chunk_highest(&world, chunk) + 3,
+            corner.y + 4,
+        );
+        for x in 0..5 {
+            for y in 0..5 {
+                for z in 0..5 {
+                    let pos = base + IVec3::new(x, y, z);
+                    assert!(FluidWorld::replace(&mut world, pos, Some(leaves::ID), None));
+                }
+            }
+        }
+        let mut stamp = world.chunk_stamp(chunk);
+        let mut faces = chunk_faces(&world, chunk);
+        let steps: [(IVec3, Option<&str>); 5] = [
+            (IVec3::new(2, 4, 2), None),
+            (IVec3::new(2, 3, 2), None),
+            (IVec3::new(2, 3, 2), Some(leaves::ID)),
+            (IVec3::new(0, 2, 2), None),
+            (IVec3::new(2, 4, 2), Some(leaves::ID)),
+        ];
+        for (at, block) in steps {
+            assert!(FluidWorld::replace(&mut world, base + at, block, None));
+            faces = redrawn_faces(&world, chunk, Some((stamp, faces)), Shading::NONE);
+            stamp = world.chunk_stamp(chunk);
+            assert_eq!(
+                face_set(&faces),
+                face_set(&chunk_faces(&world, chunk)),
+                "after {block:?} at {at}"
+            );
+        }
     }
 
     #[test]
