@@ -335,6 +335,18 @@ impl DrawnWorld for MadeWorld {
         self.chunk_top(chunk)
     }
 
+    fn drawn_layout(&self) -> Option<u64> {
+        Some(self.layout())
+    }
+
+    fn latest_stamp(&self) -> Option<u64> {
+        Some(MadeWorld::latest_stamp(self))
+    }
+
+    fn restamped_since(&self, stamp: u64) -> Option<Vec<IVec2>> {
+        MadeWorld::restamped_since(self, stamp)
+    }
+
     /// Only the chunks near a player keep their faces once drawn (issue
     /// #676): there the player breaks and places blocks and water flows,
     /// and a change draws again only the faces around it. A change farther

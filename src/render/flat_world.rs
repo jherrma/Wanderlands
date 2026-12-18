@@ -127,6 +127,27 @@ pub trait DrawnWorld: Resource {
     fn changed_since(&self, _chunk: IVec2, _stamp: u64) -> Option<Vec<IVec3>> {
         None
     }
+    /// A number that changes whenever [`DrawnWorld::drawn_chunks`] may give
+    /// other chunks or another order, so that drawing asks for them only
+    /// then (issue #723). `None` where the world does not tell, as by
+    /// default: then drawing asks for them whenever the world changed.
+    fn drawn_layout(&self) -> Option<u64> {
+        None
+    }
+    /// The newest stamp the world gave a chunk, where it tells which chunks
+    /// it gave new stamps ([`DrawnWorld::restamped_since`]). By default it
+    /// does not.
+    fn latest_stamp(&self) -> Option<u64> {
+        None
+    }
+    /// The chunks given a new stamp ([`DrawnWorld::chunk_stamp`]) after
+    /// `stamp`, as [`DrawnWorld::latest_stamp`] counts, so that a change
+    /// names its chunks and drawing does not compare every drawn chunk
+    /// (issue #723). `None` where the world does not know them all, as by
+    /// default.
+    fn restamped_since(&self, _stamp: u64) -> Option<Vec<IVec2>> {
+        None
+    }
     /// A level at or above the highest block of `chunk`. By default the
     /// highest level of the whole world.
     fn chunk_highest(&self, _chunk: IVec2) -> i32 {
@@ -282,6 +303,7 @@ impl<W: DrawnWorld> Plugin for FlatWorldPlugin<W> {
                 waiting: false,
                 shading: Shading::NONE,
                 depth_centre: None,
+                shown: None,
                 world: PhantomData,
             })
             .add_systems(
@@ -353,7 +375,25 @@ pub(super) struct DrawnChunks<W: Resource> {
     shading: Shading,
     /// The chunk of the camera of play the depth pass follows (issue #720).
     depth_centre: Option<IVec2>,
+    /// The chunks the world draws, from the last time it was asked, where
+    /// the world tells when they change; `None` when they must be asked
+    /// for again.
+    shown: Option<ShownChunks>,
     world: PhantomData<fn() -> W>,
+}
+
+/// The chunks a world draws, kept from frame to frame until a chunk is made
+/// or unloaded or the players move into other chunks (issue #723), so that
+/// a block change looks only at the chunks it gave new stamps.
+struct ShownChunks {
+    /// The world's [`DrawnWorld::drawn_layout`] when they were asked for.
+    layout: u64,
+    /// The newest stamp looked at ([`DrawnWorld::latest_stamp`]).
+    stamp: u64,
+    /// Each chunk with its place in the world's order.
+    order: HashMap<IVec2, usize>,
+    /// The chunks that wait for a later frame.
+    waiting: Vec<IVec2>,
 }
 
 impl<W: Resource> DrawnChunks<W> {
@@ -376,7 +416,9 @@ impl<W: Resource> DrawnChunks<W> {
 struct Drawn {
     stamp: u64,
     block_stamp: u64,
-    meshes: Vec<(Entity, LookMaterial)>,
+    /// The mesh of each look and its material (issue #723: a small change
+    /// draws again only the meshes of the looks whose faces changed).
+    meshes: BTreeMap<Look, (Entity, LookMaterial)>,
     /// Whether its solid blocks are in the depth pass (issue #720).
     near: bool,
     faces: Option<BTreeMap<Look, Faces>>,
@@ -642,7 +684,7 @@ fn follow_the_eye_with_depth<W: DrawnWorld>(
             continue;
         }
         drawn.near = near;
-        for (mesh, material) in &drawn.meshes {
+        for (mesh, material) in drawn.meshes.values() {
             if material.follows_distance()
                 && let Ok(mut entity) = commands.get_entity(*mesh)
             {
@@ -766,6 +808,7 @@ struct Drawer<'w, 's, W: DrawnWorld> {
 fn draw_world_anew<W: DrawnWorld>(mut drawer: Drawer<W>, shown: Option<Res<W>>) {
     drawer.drawn.chunks.clear();
     drawer.drawn.waiting = false;
+    drawer.drawn.shown = None;
     if let Some(shown) = shown {
         draw_chunks(&mut drawer, &*shown, None);
     }
@@ -793,6 +836,8 @@ fn follow_shading<W: DrawnWorld>(
     if drawn.shading != shading {
         drawn.shading = shading;
         drawn.waiting = !drawn.chunks.is_empty();
+        // Every drawn chunk waits to be drawn again.
+        drawn.shown = None;
     }
 }
 
@@ -831,29 +876,10 @@ fn draw_flat_world<W: DrawnWorld>(
 /// is spent, and the rest wait for the next frames; without one, all.
 fn draw_chunks<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, budget: Option<ChunkDrawBudget>) {
     let start = Instant::now();
-    let wanted = shown.drawn_chunks();
-    let kept: HashSet<IVec2> = wanted.iter().copied().collect();
-    let gone: Vec<IVec2> = drawer
-        .drawn
-        .chunks
-        .keys()
-        .filter(|chunk| !kept.contains(chunk))
-        .copied()
-        .collect();
-    for chunk in gone {
-        if let Some(Drawn { meshes, .. }) = drawer.drawn.chunks.remove(&chunk) {
-            for (mesh, _) in meshes {
-                drawer.commands.entity(mesh).try_despawn();
-            }
-        }
-    }
-    // The faces of chunks the world no longer keeps them for are let go
-    // (issue #676).
-    for (chunk, drawn) in &mut drawer.drawn.chunks {
-        if drawn.faces.is_some() && !shown.keeps_faces(*chunk) {
-            drawn.faces = None;
-        }
-    }
+    let wanted = match chunks_since(&mut drawer.drawn, shown) {
+        Some(chunks) => chunks,
+        None => all_chunks(drawer, shown),
+    };
     let (mut changed, mut new, mut beside) = (Vec::new(), Vec::new(), Vec::new());
     for chunk in wanted {
         match drawer.drawn.chunks.get(&chunk) {
@@ -871,9 +897,9 @@ fn draw_chunks<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, budget: Option<
     }
     // With a budget, the neighbours wait until every new chunk is drawn.
     let (later, held) = match budget {
-        None => (new.into_iter().chain(beside).collect(), false),
-        Some(_) if new.is_empty() => (beside, false),
-        Some(_) => (new, !beside.is_empty()),
+        None => (new.into_iter().chain(beside).collect(), Vec::new()),
+        Some(_) if new.is_empty() => (beside, Vec::new()),
+        Some(_) => (new, beside),
     };
     let mut done = 0;
     for &chunk in &later {
@@ -886,25 +912,108 @@ fn draw_chunks<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, budget: Option<
         draw_chunk(drawer, shown, chunk);
         done += 1;
     }
-    drawer.drawn.waiting = held || done < later.len();
+    let waiting: Vec<IVec2> = later[done..].iter().copied().chain(held).collect();
+    drawer.drawn.waiting = !waiting.is_empty();
+    if let Some(known) = &mut drawer.drawn.shown {
+        known.waiting = waiting;
+    }
 }
 
-/// Draws one chunk of `shown` again, in place of its old meshes.
+/// The chunks to look at when the drawn chunks are known from an earlier
+/// frame and the world tells which chunks it gave new stamps since (issue
+/// #723): those chunks and the ones that waited, in the world's order.
+/// `None` when the drawn chunks must be asked for again.
+fn chunks_since<W: Resource>(
+    drawn: &mut DrawnChunks<W>,
+    shown: &impl DrawnWorld,
+) -> Option<Vec<IVec2>> {
+    let known = drawn.shown.as_mut()?;
+    if shown.drawn_layout() != Some(known.layout) {
+        return None;
+    }
+    let latest = shown.latest_stamp()?;
+    let restamped = shown.restamped_since(known.stamp)?;
+    known.stamp = latest;
+    let mut chunks: Vec<(usize, IVec2)> = restamped
+        .into_iter()
+        .chain(std::mem::take(&mut known.waiting))
+        .filter_map(|chunk| known.order.get(&chunk).map(|place| (*place, chunk)))
+        .collect();
+    chunks.sort_unstable_by_key(|(place, _)| *place);
+    chunks.dedup();
+    Some(chunks.into_iter().map(|(_, chunk)| chunk).collect())
+}
+
+/// Every chunk the world draws, asked of it: the meshes of the chunks no
+/// longer drawn are taken away, and so are the faces of chunks the world
+/// no longer keeps them for (issue #676). Where the world tells when they
+/// change, they are kept for the next frames.
+fn all_chunks<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W) -> Vec<IVec2> {
+    let wanted = shown.drawn_chunks();
+    let kept: HashSet<IVec2> = wanted.iter().copied().collect();
+    let gone: Vec<IVec2> = drawer
+        .drawn
+        .chunks
+        .keys()
+        .filter(|chunk| !kept.contains(chunk))
+        .copied()
+        .collect();
+    for chunk in gone {
+        if let Some(Drawn { meshes, .. }) = drawer.drawn.chunks.remove(&chunk) {
+            for (mesh, _) in meshes.into_values() {
+                drawer.commands.entity(mesh).try_despawn();
+            }
+        }
+    }
+    for (chunk, drawn) in &mut drawer.drawn.chunks {
+        if drawn.faces.is_some() && !shown.keeps_faces(*chunk) {
+            drawn.faces = None;
+        }
+    }
+    drawer.drawn.shown = shown
+        .drawn_layout()
+        .zip(shown.latest_stamp())
+        .map(|(layout, stamp)| ShownChunks {
+            layout,
+            stamp,
+            order: wanted
+                .iter()
+                .enumerate()
+                .map(|(place, chunk)| (*chunk, place))
+                .collect(),
+            waiting: Vec::new(),
+        });
+    wanted
+}
+
+/// Draws one chunk of `shown` again, in place of its old meshes. Where only
+/// the faces around a change were drawn again, the meshes of the looks
+/// whose faces did not change stay as they are (issue #723).
 fn draw_chunk<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, chunk: IVec2) {
     let shading = drawer.drawn.shading;
-    let old = drawer.drawn.chunks.remove(&chunk).and_then(|old| {
-        for (mesh, _) in old.meshes {
-            drawer.commands.entity(mesh).try_despawn();
-        }
+    let (mut old_meshes, old) = match drawer.drawn.chunks.remove(&chunk) {
         // Faces of another shading are of no use, and a chunk whose faces
         // were not kept is drawn anew too.
-        let faces = old.faces.filter(|_| old.shading == shading);
-        faces.map(|faces| (old.stamp, faces))
-    });
-    let faces = redrawn_faces(shown, chunk, old, shading);
+        Some(old) => {
+            let faces = old.faces.filter(|_| old.shading == shading);
+            (old.meshes, faces.map(|faces| (old.stamp, faces)))
+        }
+        None => (BTreeMap::new(), None),
+    };
+    let (faces, changed) = redrawn_faces(shown, chunk, old, shading);
     let near = in_depth_reach(chunk, drawer.drawn.depth_centre, *drawer.depth_reach);
-    let mut meshes = Vec::new();
+    let mut meshes = BTreeMap::new();
     for (look, kind) in &faces {
+        let kept = changed
+            .as_ref()
+            .is_some_and(|changed| !changed.contains(look));
+        if let Some((entity, material)) = old_meshes.remove(look) {
+            if kept {
+                meshes.insert(look.clone(), (entity, material));
+                continue;
+            }
+            drawer.commands.entity(entity).try_despawn();
+        }
         let material = drawer
             .looks
             .material(look, &mut drawer.stores, &drawer.lookup);
@@ -920,14 +1029,16 @@ fn draw_chunk<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, chunk: IVec2) {
                 if look.seen == Seen::Above {
                     entity.insert((WaterLayer, Visibility::Inherited));
                 }
-                let entity = entity.id();
-                meshes.push((entity, material));
+                meshes.insert(look.clone(), (entity.id(), material));
             }
             Err(error) => error!(
                 "the mesh of {} in the drawn world could not be built: {error}",
                 look.id
             ),
         }
+    }
+    for (entity, _) in old_meshes.into_values() {
+        drawer.commands.entity(entity).try_despawn();
     }
     drawer.drawn.chunks.insert(
         chunk,
@@ -946,21 +1057,24 @@ fn draw_chunk<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, chunk: IVec2) {
 /// faces it was drawn with, if it was drawn before. When the world tells
 /// which places changed since, only the blocks next to them are drawn
 /// again, so a fluid step that changes a few blocks costs a few blocks, not
-/// whole chunks (issue #499); otherwise the whole chunk is.
+/// whole chunks (issue #499); otherwise the whole chunk is. With the
+/// faces, the looks whose faces changed, where only the faces around a
+/// change were drawn again; `None` where the whole chunk was.
 fn redrawn_faces<W: DrawnWorld>(
     shown: &W,
     chunk: IVec2,
     old: Option<(u64, BTreeMap<Look, Faces>)>,
     shading: Shading,
-) -> BTreeMap<Look, Faces> {
+) -> (BTreeMap<Look, Faces>, Option<BTreeSet<Look>>) {
+    let whole = || (shaded_chunk_faces(shown, chunk, shading), None);
     let Some((stamp, mut faces)) = old else {
-        return shaded_chunk_faces(shown, chunk, shading);
+        return whole();
     };
     let Some(places) = shown.changed_since(chunk, stamp) else {
-        return shaded_chunk_faces(shown, chunk, shading);
+        return whole();
     };
     let Some(low) = chunk.checked_mul(IVec2::splat(CHUNK_SIDE)) else {
-        return shaded_chunk_faces(shown, chunk, shading);
+        return whole();
     };
     // The blocks a drawing of the whole chunk would draw.
     let highest = shown.chunk_highest(chunk);
@@ -1002,10 +1116,16 @@ fn redrawn_faces<W: DrawnWorld>(
         .filter(|pos| inside(*pos))
         .collect();
     if changed.is_empty() {
-        return faces;
+        return (faces, Some(BTreeSet::new()));
     }
-    for kind in faces.values_mut() {
+    // The looks that lose faces, and below the ones that gain faces.
+    let mut looks = BTreeSet::new();
+    for (look, kind) in &mut faces {
+        let before = kind.blocks.len();
         kind.retain_blocks(|block| !changed.contains(&block));
+        if kind.blocks.len() != before {
+            looks.insert(look.clone());
+        }
     }
     let mut groups = Groups::of(faces, shown, &palette);
     let mut drawn = HashSet::new();
@@ -1016,9 +1136,10 @@ fn redrawn_faces<W: DrawnWorld>(
             }
         }
     }
-    let mut faces = groups.into_looks(&palette);
+    let (mut faces, gained) = groups.into_looks_and_gained(&palette);
+    looks.extend(gained);
     faces.retain(|_, kind| !kind.positions.is_empty());
-    faces
+    (faces, Some(looks))
 }
 
 /// The leaves two blocks from `place` straight along an axis, behind leaves
@@ -1820,6 +1941,8 @@ impl<'a, W: DrawnWorld> Snapshot<'a, W> {
 struct Groups {
     keys: Vec<GroupKey>,
     faces: Vec<Faces>,
+    /// Whether each group gained faces since it was made or taken over.
+    gained: Vec<bool>,
     /// The group found last: the faces of one block mostly go together.
     last: usize,
 }
@@ -1854,6 +1977,7 @@ impl Groups {
                 seen: look.seen,
             });
             groups.faces.push(faces);
+            groups.gained.push(false);
         }
         groups
     }
@@ -1866,31 +1990,43 @@ impl Groups {
                 None => {
                     self.keys.push(key);
                     self.faces.push(Faces::default());
+                    self.gained.push(false);
                     self.keys.len() - 1
                 }
             };
         }
+        self.gained[self.last] = true;
         &mut self.faces[self.last]
     }
 
     /// The faces by look, with the names of their kinds and textures from
     /// `palette`.
     fn into_looks(self, palette: &RefCell<Palette>) -> BTreeMap<Look, Faces> {
+        self.into_looks_and_gained(palette).0
+    }
+
+    /// [`Groups::into_looks`], and the looks that gained faces.
+    fn into_looks_and_gained(
+        self,
+        palette: &RefCell<Palette>,
+    ) -> (BTreeMap<Look, Faces>, Vec<Look>) {
         let palette = palette.borrow();
-        self.keys
-            .into_iter()
-            .zip(self.faces)
-            .map(|(key, faces)| {
-                let look = Look {
-                    id: palette.names[key.kind as usize].to_string(),
-                    texture: palette.textures[key.texture as usize].clone(),
-                    flowing: key.flowing,
-                    falling: key.falling,
-                    seen: key.seen,
-                };
-                (look, faces)
-            })
-            .collect()
+        let mut looks = BTreeMap::new();
+        let mut gained = Vec::new();
+        for ((key, faces), grew) in self.keys.into_iter().zip(self.faces).zip(self.gained) {
+            let look = Look {
+                id: palette.names[key.kind as usize].to_string(),
+                texture: palette.textures[key.texture as usize].clone(),
+                flowing: key.flowing,
+                falling: key.falling,
+                seen: key.seen,
+            };
+            if grew {
+                gained.push(look.clone());
+            }
+            looks.insert(look, faces);
+        }
+        (looks, gained)
     }
 }
 
@@ -2589,7 +2725,7 @@ mod tests {
         ];
         for (at, block) in steps {
             assert!(FluidWorld::replace(&mut world, base + at, block, None));
-            faces = redrawn_faces(&world, chunk, Some((stamp, faces)), Shading::NONE);
+            faces = redrawn_faces(&world, chunk, Some((stamp, faces)), Shading::NONE).0;
             stamp = world.chunk_stamp(chunk);
             assert_eq!(
                 face_set(&faces),
@@ -3216,7 +3352,7 @@ mod tests {
         ];
         for (y, block) in steps {
             assert!(FluidWorld::replace(&mut world, column(y), block, None));
-            faces = redrawn_faces(&world, chunk, Some((stamp, faces)), Shading::NONE);
+            faces = redrawn_faces(&world, chunk, Some((stamp, faces)), Shading::NONE).0;
             stamp = world.chunk_stamp(chunk);
             assert_eq!(
                 face_set(&faces),
@@ -3316,9 +3452,16 @@ mod tests {
     /// two by two chunks, with the places the tests took a block away. Like
     /// the played world, a change gives a new stamp to its chunk and to the
     /// chunk across a border it sits on, and the world knows which places
-    /// changed. It counts the blocks drawing asks it about.
+    /// changed, and which chunks it gave new stamps. It counts the blocks
+    /// drawing asks it about, the chunks whose stamps it asks and how often
+    /// it asks for the drawn chunks. With `dirt`, the lowest level is dirt.
     #[derive(Resource, Default)]
     struct Floor {
+        dirt: bool,
+        /// How many times drawing asked a chunk's block stamp.
+        stamps_asked: std::sync::atomic::AtomicUsize,
+        /// How many times drawing asked for the drawn chunks.
+        lists_asked: std::sync::atomic::AtomicUsize,
         removed: HashSet<IVec3>,
         stamps: HashMap<IVec2, u64>,
         changes: u64,
@@ -3378,11 +3521,56 @@ mod tests {
             let inside = (0..self.width()).contains(&pos.x)
                 && (0..self.width()).contains(&pos.z)
                 && (0..=2).contains(&pos.y);
-            (inside && !self.removed.contains(&pos)).then_some("wanderlands:stone")
+            if !inside || self.removed.contains(&pos) {
+                return None;
+            }
+            Some(if self.dirt && pos.y == 0 {
+                "wanderlands:dirt"
+            } else {
+                "wanderlands:stone"
+            })
         }
 
         fn chunk_stamp(&self, chunk: IVec2) -> u64 {
             self.stamps.get(&chunk).copied().unwrap_or(0)
+        }
+
+        fn chunk_block_stamp(&self, chunk: IVec2) -> u64 {
+            self.stamps_asked
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            self.chunk_stamp(chunk)
+        }
+
+        fn drawn_chunks(&self) -> Vec<IVec2> {
+            self.lists_asked
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let side = self.width() / CHUNK_SIDE;
+            (0..side)
+                .flat_map(|z| (0..side).map(move |x| IVec2::new(x, z)))
+                .collect()
+        }
+
+        /// Which chunks keep their faces is all that changes the drawn
+        /// chunks.
+        fn drawn_layout(&self) -> Option<u64> {
+            Some(self.keep.map_or(0, |keep| {
+                1 + (u64::from(keep.x as u32) << 32 | u64::from(keep.y as u32))
+            }))
+        }
+
+        fn latest_stamp(&self) -> Option<u64> {
+            Some(self.changes)
+        }
+
+        fn restamped_since(&self, stamp: u64) -> Option<Vec<IVec2>> {
+            Some(
+                self.log
+                    .iter()
+                    .filter(|(at, _)| *at > stamp)
+                    .flat_map(|(_, pos)| Self::touched_chunks(*pos))
+                    .map(|(x, z)| IVec2::new(x, z))
+                    .collect(),
+            )
         }
 
         fn keeps_faces(&self, chunk: IVec2) -> bool {
@@ -3410,7 +3598,11 @@ mod tests {
 
     /// An app that draws the [`Floor`] with `plugin`, after its first draw.
     fn floor_app_drawn(plugin: FlatWorldPlugin<Floor>) -> App {
-        let mut app = App::new();
+        floor_app_in(App::new(), plugin)
+    }
+
+    /// [`floor_app_drawn`], in `app`, which may hold its own [`Floor`].
+    fn floor_app_in(mut app: App, plugin: FlatWorldPlugin<Floor>) -> App {
         app.add_plugins((
             MinimalPlugins,
             bevy::state::app::StatesPlugin,
@@ -3633,7 +3825,12 @@ mod tests {
             .resource::<DrawnChunks<Fields>>()
             .chunks
             .iter()
-            .map(|(chunk, drawn)| (*chunk, drawn.meshes.iter().map(|(mesh, _)| *mesh).collect()))
+            .map(|(chunk, drawn)| {
+                (
+                    *chunk,
+                    drawn.meshes.values().map(|(mesh, _)| *mesh).collect(),
+                )
+            })
             .collect()
     }
 
@@ -3793,11 +3990,86 @@ mod tests {
         let meshes = app.world().resource::<Assets<Mesh>>();
         drawn.chunks[&chunk]
             .meshes
-            .iter()
+            .values()
             .filter_map(|(entity, _)| app.world().get::<Mesh3d>(*entity))
             .filter_map(|mesh| meshes.get(&mesh.0))
             .map(Mesh::count_vertices)
             .sum()
+    }
+
+    #[test]
+    fn a_block_change_looks_only_at_the_chunks_it_touched() {
+        // Issue #723: the drawn chunks are kept from frame to frame, and a
+        // change names its chunks; drawing does not ask for the drawn
+        // chunks again or compare all of them.
+        let mut app = floor_app();
+        let floor = app.world().resource::<Floor>();
+        floor
+            .stamps_asked
+            .swap(0, std::sync::atomic::Ordering::Relaxed);
+        floor
+            .lists_asked
+            .swap(0, std::sync::atomic::Ordering::Relaxed);
+        let pos = IVec3::new(5, 2, 6);
+        app.world_mut().resource_mut::<Floor>().remove(pos);
+        app.update();
+        let floor = app.world().resource::<Floor>();
+        let touched = Floor::touched_chunks(pos).len();
+        let asked = floor
+            .stamps_asked
+            .load(std::sync::atomic::Ordering::Relaxed);
+        let lists = floor.lists_asked.load(std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(lists, 0, "the drawn chunks were asked for again");
+        // Once to find the change, once as the chunk is drawn.
+        assert!(
+            asked <= 2 * touched,
+            "asked the stamps {asked} times for {touched} touched chunks"
+        );
+        let drawn = app.world().resource::<DrawnChunks<Floor>>();
+        assert_eq!(
+            drawn.chunks[&IVec2::ZERO].block_stamp,
+            floor.chunk_block_stamp(IVec2::ZERO),
+            "the change is drawn"
+        );
+    }
+
+    #[test]
+    fn a_small_change_draws_again_only_the_meshes_of_its_looks() {
+        // Issue #723: the meshes of the looks whose faces did not change
+        // stay as they are.
+        let mut app = App::new();
+        app.insert_resource(Floor {
+            dirt: true,
+            ..default()
+        });
+        let mut app = floor_app_in(app, FlatWorldPlugin::<Floor>::shown_in(AppState::MainMenu));
+        let meshes = |app: &App| -> BTreeMap<String, Entity> {
+            app.world().resource::<DrawnChunks<Floor>>().chunks[&IVec2::ZERO]
+                .meshes
+                .iter()
+                .map(|(look, (entity, _))| (look.id.clone(), *entity))
+                .collect()
+        };
+        let before = meshes(&app);
+        assert!(before.contains_key("wanderlands:dirt"), "{before:?}");
+        // The top of the stone, away from the dirt below it.
+        app.world_mut()
+            .resource_mut::<Floor>()
+            .remove(IVec3::new(5, 2, 6));
+        app.update();
+        let after = meshes(&app);
+        assert_eq!(
+            after["wanderlands:dirt"], before["wanderlands:dirt"],
+            "the dirt is not drawn again"
+        );
+        assert_ne!(
+            after["wanderlands:stone"], before["wanderlands:stone"],
+            "the stone is drawn again"
+        );
+        assert!(
+            app.world().get_entity(before["wanderlands:stone"]).is_err(),
+            "the old stone mesh is gone"
+        );
     }
 
     #[test]
@@ -3955,7 +4227,7 @@ mod tests {
                 let faces = if at == stamp {
                     faces
                 } else {
-                    redrawn_faces(&world, chunk, Some((at, faces)), Shading::NONE)
+                    redrawn_faces(&world, chunk, Some((at, faces)), Shading::NONE).0
                 };
                 drawn.insert(chunk, (stamp, faces));
             }

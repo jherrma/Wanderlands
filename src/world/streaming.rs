@@ -92,6 +92,18 @@ pub struct MadeWorld {
     next_stamp: u64,
     /// The chunks the players stand in, nearest of which is drawn first.
     focus: Vec<IVec2>,
+    /// A number that changes whenever a chunk is made or unloaded or the
+    /// players move into other chunks: whenever the drawn chunks or their
+    /// order may change (issue #723).
+    layout: u64,
+    /// The chunks given a new stamp, each with that stamp, oldest first, so
+    /// that drawing finds the chunks a change touched without comparing
+    /// every drawn chunk (issue #723). The oldest are let go beyond
+    /// [`RESTAMPED_KEPT`].
+    restamped: std::collections::VecDeque<(u64, IVec2)>,
+    /// The stamp of the newest restamp let go from `restamped`: since
+    /// any older stamp the world no longer knows every restamped chunk.
+    restamped_from: u64,
     /// How many chunks this world made from the seed: lets a test see that a
     /// chunk put back as a save held it is not first made from the seed
     /// (issue #500). Counted by the world, not by the thread: making chunks
@@ -99,6 +111,12 @@ pub struct MadeWorld {
     #[cfg(test)]
     made_from_seed: usize,
 }
+
+/// How many restamps the made world keeps for drawing to find the chunks
+/// that changed since it last looked (issue #723); drawing looks every
+/// frame, so it falls back to comparing every drawn chunk only after a
+/// frame with more changes than these.
+const RESTAMPED_KEPT: usize = 4096;
 
 /// What the world keeps about one made chunk besides its blocks.
 #[derive(Debug, Clone)]
@@ -155,6 +173,9 @@ impl MadeWorld {
             next_item: 1,
             next_stamp: 1,
             focus: Vec::new(),
+            layout: 0,
+            restamped: std::collections::VecDeque::new(),
+            restamped_from: 0,
             #[cfg(test)]
             made_from_seed: 0,
         }
@@ -481,6 +502,44 @@ impl MadeWorld {
         &self.focus
     }
 
+    /// Sets the chunks the players stand in.
+    fn set_focus(&mut self, focus: Vec<IVec2>) {
+        if self.focus != focus {
+            self.focus = focus;
+            self.layout += 1;
+        }
+    }
+
+    /// A number that changes whenever the drawable chunks or their order
+    /// may change ([`MadeWorld::drawable_chunks`]): a chunk was made or
+    /// unloaded, or the players moved into other chunks.
+    pub fn layout(&self) -> u64 {
+        self.layout
+    }
+
+    /// The newest stamp given to a chunk; 0 before any.
+    pub fn latest_stamp(&self) -> u64 {
+        self.next_stamp - 1
+    }
+
+    /// The chunks given a new stamp after `stamp`, each once, if the world
+    /// still knows them all.
+    pub fn restamped_since(&self, stamp: u64) -> Option<Vec<IVec2>> {
+        if stamp < self.restamped_from {
+            return None;
+        }
+        let mut chunks: Vec<IVec2> = self
+            .restamped
+            .iter()
+            .rev()
+            .take_while(|(at, _)| *at > stamp)
+            .map(|(_, chunk)| *chunk)
+            .collect();
+        chunks.sort_by_key(|chunk| (chunk.y, chunk.x));
+        chunks.dedup();
+        Some(chunks)
+    }
+
     /// The made chunks, nearest to a player first (issue #498), so the
     /// land around the player is drawn before the land far away.
     pub fn chunks_nearest_first(&self) -> Vec<IVec2> {
@@ -556,9 +615,18 @@ impl MadeWorld {
                 chunks.push(chunk + side);
             }
         }
+        if pos.is_none() {
+            self.layout += 1;
+        }
         for (index, beside) in chunks.into_iter().enumerate() {
             if let Some(made) = self.chunks.get_mut(&beside) {
                 let stamp = self.next_stamp;
+                self.restamped.push_back((stamp, beside));
+                if self.restamped.len() > RESTAMPED_KEPT
+                    && let Some((gone, _)) = self.restamped.pop_front()
+                {
+                    self.restamped_from = gone;
+                }
                 made.stamp = stamp;
                 if pos.is_some() || index == 0 {
                     made.block_stamp = stamp;
@@ -1148,7 +1216,7 @@ fn follow_players(
     centres.sort_by_key(|chunk| (chunk.y, chunk.x));
     centres.dedup();
     if world.focus() != centres.as_slice() {
-        world.focus = centres.clone();
+        world.set_focus(centres.clone());
     }
     let wanted: HashSet<IVec2> = centres
         .iter()
@@ -1302,7 +1370,7 @@ mod tests {
         };
         for step in 0..8 {
             let centre = IVec2::new(step, step / 2);
-            world.focus = vec![centre];
+            world.set_focus(vec![centre]);
             let wanted: HashSet<IVec2> = chunks_around(centre, settings).into_iter().collect();
             let mut made: HashSet<IVec2> = world
                 .made_chunks()
@@ -1333,7 +1401,7 @@ mod tests {
             view,
         };
         let mut world = MadeWorld::new(seed());
-        world.focus = vec![IVec2::ZERO];
+        world.set_focus(vec![IVec2::ZERO]);
         world.follow(&chunks_around(IVec2::ZERO, settings).into_iter().collect());
         let shown: HashSet<IVec2> = world.drawable_chunks().into_iter().collect();
         let half = view.side() / 2;
@@ -1350,7 +1418,7 @@ mod tests {
     fn only_the_chunks_near_a_player_keep_their_faces() {
         use crate::render::flat_world::DrawnWorld;
         let mut world = MadeWorld::new(seed());
-        world.focus = vec![IVec2::new(4, -1)];
+        world.set_focus(vec![IVec2::new(4, -1)]);
         for (chunk, kept) in [
             (IVec2::new(4, -1), true),
             (IVec2::new(6, -3), true),
@@ -1991,6 +2059,46 @@ mod tests {
         assert_ne!(edge[0], inside[0]);
         assert_ne!(edge[1], inside[1], "the neighbour at -X is drawn again");
         assert_eq!(edge[2], inside[2], "the one at +X is not");
+    }
+
+    // Issue #723: a block change names the chunks it gave new stamps, so
+    // drawing need not compare every drawn chunk; only making or unloading
+    // a chunk or moving into another chunk changes which chunks are drawn.
+    #[test]
+    fn a_block_change_names_its_chunks_and_keeps_the_layout() {
+        let mut world = walked(&[IVec2::ZERO], DistanceSettings::default());
+        let (layout, stamp) = (world.layout(), world.latest_stamp());
+        assert_eq!(
+            world.set_block(IVec3::new(0, 200, 7), "wanderlands:stone"),
+            Ok(())
+        );
+        assert_eq!(world.layout(), layout, "the drawn chunks stay");
+        assert_eq!(
+            world.restamped_since(stamp),
+            Some(vec![IVec2::NEG_X, IVec2::ZERO]),
+            "the chunk and the neighbour the change touches"
+        );
+        assert_eq!(
+            world.restamped_since(world.latest_stamp()),
+            Some(Vec::new()),
+            "nothing since"
+        );
+        world.make_chunk(IVec2::new(40, 40));
+        assert_ne!(world.layout(), layout, "a new chunk is drawn");
+        let layout = world.layout();
+        world.set_focus(vec![IVec2::X]);
+        assert_ne!(world.layout(), layout, "the players moved");
+        // More changes than the world keeps: it no longer knows them all.
+        let stamp = world.latest_stamp();
+        for step in 0..=RESTAMPED_KEPT {
+            let id = if step % 2 == 0 {
+                "wanderlands:dirt"
+            } else {
+                "wanderlands:stone"
+            };
+            assert_eq!(world.set_block(IVec3::new(7, 200, 7), id), Ok(()));
+        }
+        assert_eq!(world.restamped_since(stamp), None);
     }
 
     // A block a save puts back does not wake falling or the fluids; a block
