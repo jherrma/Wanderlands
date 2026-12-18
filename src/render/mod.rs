@@ -8,6 +8,7 @@ pub mod example_view;
 pub mod falling;
 pub mod flat_world;
 pub mod graphics;
+mod merge;
 pub mod shading;
 pub mod sky;
 pub mod sky_bodies;
