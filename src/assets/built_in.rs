@@ -232,6 +232,38 @@ pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/textures/items/bed.png"),
     ),
     (
+        "wanderlands:item/raw_beef",
+        include_bytes!("../../assets/textures/items/raw_beef.png"),
+    ),
+    (
+        "wanderlands:item/raw_pork",
+        include_bytes!("../../assets/textures/items/raw_pork.png"),
+    ),
+    (
+        "wanderlands:item/raw_chicken",
+        include_bytes!("../../assets/textures/items/raw_chicken.png"),
+    ),
+    (
+        "wanderlands:item/raw_mutton",
+        include_bytes!("../../assets/textures/items/raw_mutton.png"),
+    ),
+    (
+        "wanderlands:item/fish",
+        include_bytes!("../../assets/textures/items/fish.png"),
+    ),
+    (
+        "wanderlands:item/egg",
+        include_bytes!("../../assets/textures/items/egg.png"),
+    ),
+    (
+        "wanderlands:item/potato",
+        include_bytes!("../../assets/textures/items/potato.png"),
+    ),
+    (
+        "wanderlands:item/carrot",
+        include_bytes!("../../assets/textures/items/carrot.png"),
+    ),
+    (
         "wanderlands:block/sand",
         include_bytes!("../../assets/textures/blocks/sand.png"),
     ),
