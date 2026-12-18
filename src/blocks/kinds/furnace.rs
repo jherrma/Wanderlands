@@ -28,6 +28,7 @@ use bevy::math::IVec3;
 use crate::app_state::InGameOverlay;
 
 use crate::blocks::kinds::fence::{FENCE_GATE_ID, FENCE_ID};
+use crate::blocks::kinds::glass;
 use crate::blocks::kinds::sapling::SAPLING_ID;
 use crate::blocks::kinds::stone::{COBBLESTONE_ID, STONE_ID};
 use crate::blocks::kinds::wood::WoodKind;
@@ -192,7 +193,7 @@ pub fn burn_ticks(id: &str) -> Option<u32> {
 /// The furnace recipes for the items there are so far: each input id and
 /// the id of its output (`game-mechanics/FURNACE.md`, Furnace recipes). A
 /// log of any tree type gives the one charcoal.
-const RECIPES: [(&str, &str); 8] = [
+const RECIPES: [(&str, &str); 9] = [
     ("wanderlands:raw_iron", IRON_INGOT_ID),
     ("wanderlands:raw_gold", GOLD_INGOT_ID),
     ("wanderlands:raw_copper", COPPER_INGOT_ID),
@@ -201,7 +202,11 @@ const RECIPES: [(&str, &str); 8] = [
     ("wanderlands:copper_ore", COPPER_INGOT_ID),
     (COBBLESTONE_ID, STONE_ID),
     ("wanderlands:log", CHARCOAL_ID),
+    (SAND_ID, glass::ID),
 ];
+
+/// The id of sand, which the furnace turns into glass.
+const SAND_ID: &str = "wanderlands:sand";
 
 /// What the furnace turns one item of `input` into, or `None` for an input
 /// that has no furnace recipe.
@@ -411,6 +416,7 @@ mod tests {
     use super::*;
     use crate::blocks::def::BLOCKS;
     use crate::blocks::kinds::stone::STONE_BLOCKS;
+    use crate::crafting::recipes::GLASS_PANE_ID;
     use crate::ids::{BASE_NAMESPACE, is_valid_id};
     use crate::items::tools::Material;
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
@@ -571,6 +577,7 @@ mod tests {
             ("wanderlands:copper_ore", COPPER_INGOT_ID),
             (COBBLESTONE_ID, STONE_ID),
             (WoodKind::Log.id(), CHARCOAL_ID),
+            (SAND_ID, glass::ID),
         ] {
             assert_eq!(
                 smelted(&ItemStack::new(input, 1)),
@@ -578,6 +585,46 @@ mod tests {
                 "{input}"
             );
         }
+    }
+
+    #[test]
+    fn the_glass_block_and_the_glass_pane_are_not_fuel() {
+        // specification/ITEMS.md, Glass block and Glass pane: neither burns
+        // as fuel.
+        for id in [glass::ID, GLASS_PANE_ID] {
+            assert_eq!(burn_ticks(id), None, "{id}");
+        }
+    }
+
+    #[test]
+    fn sand_becomes_one_glass_block_after_200_ticks() {
+        // game-mechanics/FURNACE.md: sand gives a glass block in 10 s, 200
+        // ticks.
+        let mut furnace = furnace_with(stack(SAND_ID, 1), stack(COAL_ID, 1), None);
+        run(&mut furnace, SMELT_TICKS - 1);
+        assert_eq!(furnace.slots.output, None, "not done a tick early");
+        run(&mut furnace, 1);
+        assert_eq!(furnace.slots.output, stack(glass::ID, 1));
+    }
+
+    #[test]
+    fn one_coal_smelts_eight_sand_into_eight_glass_blocks() {
+        // game-mechanics/FURNACE.md, Fuel: coal smelts 8 items (issue #218).
+        // The input slot holds one item (specification/RECIPES.md, The
+        // furnace), so the sand goes in one at a time.
+        let mut furnace = furnace_with(None, stack(COAL_ID, 1), None);
+        for _ in 0..8 {
+            furnace.slots.input = stack(SAND_ID, 1);
+            run(&mut furnace, SMELT_TICKS);
+        }
+        assert_eq!(furnace.slots.output, stack(glass::ID, 8));
+        furnace.slots.input = stack(SAND_ID, 1);
+        run(&mut furnace, SMELT_TICKS);
+        assert_eq!(
+            furnace.slots.output,
+            stack(glass::ID, 8),
+            "the coal is used up after eight"
+        );
     }
 
     #[test]

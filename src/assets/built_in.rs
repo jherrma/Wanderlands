@@ -200,6 +200,10 @@ pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/textures/items/torch.png"),
     ),
     (
+        "wanderlands:item/glass_pane",
+        include_bytes!("../../assets/textures/items/glass_pane.png"),
+    ),
+    (
         "wanderlands:item/wool",
         include_bytes!("../../assets/textures/items/wool.png"),
     ),
@@ -226,6 +230,38 @@ pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
     (
         "wanderlands:item/bed",
         include_bytes!("../../assets/textures/items/bed.png"),
+    ),
+    (
+        "wanderlands:item/raw_beef",
+        include_bytes!("../../assets/textures/items/raw_beef.png"),
+    ),
+    (
+        "wanderlands:item/raw_pork",
+        include_bytes!("../../assets/textures/items/raw_pork.png"),
+    ),
+    (
+        "wanderlands:item/raw_chicken",
+        include_bytes!("../../assets/textures/items/raw_chicken.png"),
+    ),
+    (
+        "wanderlands:item/raw_mutton",
+        include_bytes!("../../assets/textures/items/raw_mutton.png"),
+    ),
+    (
+        "wanderlands:item/fish",
+        include_bytes!("../../assets/textures/items/fish.png"),
+    ),
+    (
+        "wanderlands:item/egg",
+        include_bytes!("../../assets/textures/items/egg.png"),
+    ),
+    (
+        "wanderlands:item/potato",
+        include_bytes!("../../assets/textures/items/potato.png"),
+    ),
+    (
+        "wanderlands:item/carrot",
+        include_bytes!("../../assets/textures/items/carrot.png"),
     ),
     (
         "wanderlands:block/sand",

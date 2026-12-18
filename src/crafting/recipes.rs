@@ -3,7 +3,7 @@
 //! workbench, wooden and stone stairs, the fence, the fence gate, the bed, the
 //! furnace and the torch; bonemeal from a bone (issue #166); and the
 //! pickaxe, the axe, the shovel, the hoe and the sword in each tool material
-//! (issues #206, #163 and #645).
+//! (issues #206, #163 and #645); glass panes from glass blocks (issue #218).
 //!
 //! A recipe is data: a fixed arrangement of inputs, written row by row, and an
 //! output (`specification/RECIPES.md`, What a recipe is). Every pattern and
@@ -25,6 +25,7 @@
 
 use crate::blocks::kinds::fence::{FENCE_GATE_ID, FENCE_ID};
 use crate::blocks::kinds::furnace::FURNACE_ID;
+use crate::blocks::kinds::glass;
 use crate::blocks::kinds::stone::COBBLESTONE_ID;
 use crate::blocks::kinds::torch;
 use crate::blocks::kinds::wood::WoodKind;
@@ -35,6 +36,8 @@ use crate::blocks::tree_type::TreeType;
 use crate::items::stack::ItemStack;
 use crate::items::tools::{Material, Tool, ToolClass};
 
+/// The id of the glass pane (`specification/ITEMS.md`, Glass pane).
+pub const GLASS_PANE_ID: &str = "wanderlands:glass_pane";
 /// The id of sticks, one item for every tree type (`specification/ITEMS.md`).
 pub const STICK_ID: &str = "wanderlands:stick";
 /// The id of wool, white only (`specification/ITEMS.md`).
@@ -221,6 +224,7 @@ fn recipe_id(id: &str) -> &'static str {
         COPPER_INGOT_ID,
         GOLD_INGOT_ID,
         DIAMOND_ID,
+        glass::ID,
     ]
     .into_iter()
     .find(|known| *known == id)
@@ -241,6 +245,8 @@ enum Input {
     /// Coal or charcoal, which make the same torch.
     Fuel,
     Bone,
+    /// A glass block.
+    Glass,
     /// A tool material: planks of any tree type, cobblestone, a copper, iron
     /// or gold ingot, or a diamond. One recipe takes one material.
     ToolMaterial,
@@ -249,9 +255,9 @@ enum Input {
 impl Input {
     /// The input a pattern letter stands for (`game-mechanics/RECIPES.md`:
     /// P planks, S stick, C cobblestone, W wool, I iron ingot, K coal or
-    /// charcoal, M the tool material; L, a log, and B, a bone, are this
-    /// module's own, as that table writes those recipes in words); `None`
-    /// for "." or an unknown letter.
+    /// charcoal, G glass block, M the tool material; L, a log, and B, a
+    /// bone, are this module's own, as that table writes those recipes in
+    /// words); `None` for "." or an unknown letter.
     fn from_letter(letter: u8) -> Option<Input> {
         match letter {
             b'L' => Some(Input::Log),
@@ -262,6 +268,7 @@ impl Input {
             b'I' => Some(Input::IronIngot),
             b'K' => Some(Input::Fuel),
             b'B' => Some(Input::Bone),
+            b'G' => Some(Input::Glass),
             b'M' => Some(Input::ToolMaterial),
             _ => None,
         }
@@ -279,6 +286,7 @@ impl Input {
             Input::IronIngot => vec![IRON_INGOT_ID],
             Input::Fuel => vec![COAL_ID, CHARCOAL_ID],
             Input::Bone => vec![BONE_ID],
+            Input::Glass => vec![glass::ID],
             Input::ToolMaterial => vec![
                 WoodKind::Planks.id(),
                 COBBLESTONE_ID,
@@ -300,6 +308,7 @@ impl Input {
             Input::IronIngot => item.id == IRON_INGOT_ID,
             Input::Fuel => item.id == COAL_ID || item.id == CHARCOAL_ID,
             Input::Bone => item.id == BONE_ID,
+            Input::Glass => item.id == glass::ID,
             Input::ToolMaterial => tool_material(item).is_some(),
         }
     }
@@ -393,6 +402,11 @@ const RECIPES: &[Recipe] = &[
         pattern: &["B"],
         output: Output::Fixed(BONEMEAL_ID),
         count: 1,
+    },
+    Recipe {
+        pattern: &["GGG", "GGG"],
+        output: Output::Fixed(GLASS_PANE_ID),
+        count: 16,
     },
     Recipe {
         pattern: &["MMM", ".S.", ".S."],
@@ -544,7 +558,7 @@ mod tests {
 
     /// A grid filled from rows of letters: P planks of the tree types in
     /// `trees`, one after another, S stick, W wool, C cobblestone, I iron
-    /// ingot, "." empty.
+    /// ingot, G glass block, "." empty.
     fn grid(mut grid: Grid, rows: &[&str], trees: &[TreeType]) -> Grid {
         let mut next_tree = trees.iter().copied().cycle();
         for (row, line) in rows.iter().enumerate() {
@@ -555,6 +569,7 @@ mod tests {
                     b'W' => Some(WOOL),
                     b'C' => Some(COBBLE),
                     b'I' => Some(Item::plain(IRON_INGOT_ID)),
+                    b'G' => Some(Item::plain(glass::ID)),
                     _ => None,
                 };
                 assert!(
@@ -858,6 +873,39 @@ mod tests {
             None,
             "an empty grid makes nothing"
         );
+    }
+
+    #[test]
+    fn six_glass_blocks_in_the_top_two_rows_give_sixteen_glass_panes() {
+        // game-mechanics/RECIPES.md: Glass pane, GGG / GGG, gives 16.
+        assert_eq!(
+            bench(&["GGG", "GGG", "..."], &[]),
+            Some((Item::plain(GLASS_PANE_ID), 16))
+        );
+    }
+
+    #[test]
+    fn six_glass_blocks_in_the_bottom_two_rows_give_sixteen_glass_panes() {
+        // specification/RECIPES.md, Crafting: a fixed arrangement may be
+        // placed anywhere in the grid where it fits.
+        assert_eq!(
+            bench(&["...", "GGG", "GGG"], &[]),
+            Some((Item::plain(GLASS_PANE_ID), 16))
+        );
+    }
+
+    #[test]
+    fn five_glass_blocks_give_no_glass_panes() {
+        // game-mechanics/RECIPES.md: the pattern takes six glass blocks.
+        assert_eq!(bench(&["GGG", "GG.", "..."], &[]), None);
+    }
+
+    #[test]
+    fn glass_blocks_in_the_inventory_grid_make_nothing() {
+        // specification/RECIPES.md: glass panes are made at the workbench;
+        // the inventory grid cannot make a recipe that needs the larger grid.
+        let full = grid(Grid::inventory(), &["GG", "GG"], &[]);
+        assert_eq!(craft(&full), None);
     }
 
     #[test]

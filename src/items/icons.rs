@@ -1,7 +1,7 @@
 //! The picture an item shows in a slot (`specification/ITEMS.md`, What an
 //! item is; issues #235 and #645). An item that is not a block, and a
 //! block item whose block looks unlike a flat icon (stairs, the fence, the
-//! fence gate, the bed, the torch), shows a texture of its own, named
+//! fence gate, the bed, the torch, the glass pane), shows a texture of its own, named
 //! `namespace:item/name`; the furnace shows its front. Every other block item
 //! shows the side texture of its block in the item's state. An item with
 //! neither shows its name instead.
@@ -12,9 +12,10 @@ use crate::blocks::kinds::fence::{FENCE_GATE_ID, FENCE_ID};
 use crate::blocks::kinds::furnace::FURNACE_ID;
 use crate::blocks::state::BlockStates;
 use crate::crafting::recipes::{
-    BED_ID, BONE_ID, BONEMEAL_ID, CHARCOAL_ID, COAL_ID, COPPER_INGOT_ID, DIAMOND_ID, GOLD_INGOT_ID,
-    IRON_INGOT_ID, STICK_ID, STONE_STAIRS_ID, TORCH_ID, WOODEN_STAIRS_ID, WOOL_ID,
+    BED_ID, BONE_ID, BONEMEAL_ID, CHARCOAL_ID, COAL_ID, COPPER_INGOT_ID, DIAMOND_ID, GLASS_PANE_ID,
+    GOLD_INGOT_ID, IRON_INGOT_ID, STICK_ID, STONE_STAIRS_ID, TORCH_ID, WOODEN_STAIRS_ID, WOOL_ID,
 };
+use crate::food;
 use crate::items::tools::Tool;
 
 /// The logical name of the stick's texture.
@@ -25,7 +26,7 @@ const FURNACE_ICON: &str = "wanderlands:block/furnace_front";
 
 /// The item kinds, other than the tools, that show a texture of their own,
 /// named after the kind: `wanderlands:iron_ingot` shows
-/// `wanderlands:item/iron_ingot`. Every tool shows one too.
+/// `wanderlands:item/iron_ingot`. Every tool and every food shows one too.
 const OWN_PICTURES: &[&str] = &[
     STICK_ID,
     WOOL_ID,
@@ -46,6 +47,7 @@ const OWN_PICTURES: &[&str] = &[
     BONEMEAL_ID,
     FENCE_ID,
     FENCE_GATE_ID,
+    GLASS_PANE_ID,
 ];
 
 /// The logical name of the texture an item of the kind `id` in the states
@@ -59,7 +61,7 @@ fn item_texture(id: &str) -> Option<String> {
     if id == FURNACE_ID {
         return Some(FURNACE_ICON.to_owned());
     }
-    let own = OWN_PICTURES.contains(&id) || Tool::from_id(id).is_some();
+    let own = OWN_PICTURES.contains(&id) || Tool::from_id(id).is_some() || food::kind(id).is_some();
     own.then(|| id.replacen(':', ":item/", 1))
 }
 
@@ -115,6 +117,7 @@ mod tests {
     fn known_item_kinds() -> BTreeSet<&'static str> {
         let mut kinds: BTreeSet<&'static str> = recipes::output_ids().collect();
         kinds.extend(recipes::input_ids());
+        kinds.extend(food::kinds().map(|food| food.id));
         let blocks = BLOCKS
             .iter()
             .map(|block| block.id)
@@ -181,6 +184,22 @@ mod tests {
     }
 
     #[test]
+    fn every_food_has_a_picture_of_its_own() {
+        // Issue #710 (specification/ITEMS.md, What an item is: every item has
+        // an icon): no two foods look the same.
+        let mut seen = BTreeSet::new();
+        for food in food::kinds() {
+            assert!(has_picture(food.id), "{} has no picture", food.id);
+            let texture = icon_texture(food.id, &BlockStates::new());
+            assert!(
+                seen.insert(texture.clone()),
+                "{} shares {texture:?}",
+                food.id
+            );
+        }
+    }
+
+    #[test]
     fn bones_and_bonemeal_are_known_item_kinds() {
         // Issue #605: the bonemeal recipe takes a bone and makes bonemeal
         // (game-mechanics/RECIPES.md, Bonemeal).
@@ -199,6 +218,16 @@ mod tests {
             icon_texture(STICK_ID, &BlockStates::new()).as_deref(),
             Some(STICK_TEXTURE)
         );
+    }
+
+    #[test]
+    fn the_glass_pane_looks_unlike_the_glass_block() {
+        // specification/BLOCKS.md: the pane is a thin upright sheet, the
+        // glass block a full block, so their items show different pictures.
+        assert!(has_picture(GLASS_PANE_ID), "the glass pane has a picture");
+        let pane = icon_texture(GLASS_PANE_ID, &BlockStates::new());
+        let block = icon_texture(glass::ID, &BlockStates::new());
+        assert_ne!(pane, block);
     }
 
     #[test]
