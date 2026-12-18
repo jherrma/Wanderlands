@@ -7,7 +7,7 @@ Player health and healing, movement, falls, air and drowning, and reach. Part of
 - The player's maximum health is 20 points (10 hearts). Status: template.
 - Healing while fed: 1 point every 4 seconds while the hunger bar is at 18 or more. Status: template.
 - Fast healing: 1 point every 0.5 seconds while the hunger bar is full and saturation is left. Status: template.
-- Each point healed costs 6.0 exhaustion. Exhaustion uses up saturation first, 2.0 for each saturation point, and then the hunger bar, 4.0 for each hunger point ([Food: exhaustion and falling hunger](FOOD.md)): 3 saturation points, or 1.5 hunger points once saturation is empty, per health point. Status: template.
+- Each point healed costs 6.0 exhaustion. Exhaustion uses up saturation first, 2.0 for each saturation point, and then the hunger bar, 4.0 for each hunger point ([Food: exhaustion and falling hunger](FOOD.md)): 3 saturation points, or 1.5 hunger points once saturation is empty, per health point. Status: 6.0 exhaustion per point healed template; the conversion to saturation and hunger operator.
 - Peaceful: health comes back at 2 points per second, with or without food. Status: operator.
 - Easy, medium and hard heal by the same rules: healing while fed and fast healing. Status: operator.
 - Starving: when the hunger bar is empty, the player loses 1 point every 4 seconds. Status: template.
