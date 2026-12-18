@@ -2,8 +2,9 @@
 //! 10 icons just above the hotbar, health over its left half and hunger over
 //! its right half. An icon stands for 2 points and is full, half (1 point)
 //! or empty. A hunger icon that has saturation on it gets a thicker
-//! yellow-brown border; saturation is counted like hunger, 2 points to an
-//! icon from the same end, and 1 point is enough for the border. Both bars
+//! yellow-brown border and a soft warm-yellow glow; saturation is counted
+//! like hunger, 2 points to an icon from the same end, and 1 point is enough
+//! for the border and the glow. Both bars
 //! are shown in every game mode, creative included
 //! (`specification/PLAYER.md`, Health and Hunger;
 //! `specification/GAME-MODES.md`; `game-mechanics/PLAYER.md` and
@@ -16,6 +17,7 @@
 use std::collections::HashMap;
 
 use bevy::prelude::*;
+use bevy::ui::BoxShadow;
 
 use crate::app_state::AppState;
 use crate::assets::lookup::AssetLookup;
@@ -36,6 +38,12 @@ const ICON_SIZE: f32 = 16.0;
 /// Placeholders: no spec gives them.
 const ICON_GAP: f32 = 1.0;
 const ABOVE_HOTBAR: f32 = 4.0;
+/// The glow around a hunger icon with saturation on it: its colour, how far
+/// it reaches past the icon and how soft its edge is, in logical pixels.
+/// Our choice within the spec's "soft warm-yellow glow"; no spec gives them.
+const GLOW_COLOR: Color = Color::srgba(1.0, 0.8, 0.2, 0.9);
+const GLOW_SPREAD: f32 = 1.0;
+const GLOW_BLUR: f32 = 6.0;
 
 /// Which bar an icon belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -178,6 +186,9 @@ fn spawn_vitals(mut commands: Commands) {
                                     width: px(ICON_SIZE),
                                     height: px(ICON_SIZE),
                                     flex_shrink: 0.0,
+                                    // The glow follows a round edge, not
+                                    // the square of the picture.
+                                    border_radius: BorderRadius::MAX,
                                     ..default()
                                 },
                             ));
@@ -189,13 +200,14 @@ fn spawn_vitals(mut commands: Commands) {
 }
 
 /// Shows the player's health, hunger and saturation on the two bars. A
-/// picture changes only when what its icon shows changes.
+/// picture and its glow change only when what its icon shows changes.
 fn show_vitals(
     players: Query<(&Health, Option<&PlayerHunger>), With<Body>>,
     mut pictures: ResMut<VitalPictures>,
     mut images: Option<ResMut<Assets<Image>>>,
     lookup: Option<Res<AssetLookup>>,
-    mut icons: Query<(&mut VitalIcon, &mut ImageNode)>,
+    mut icons: Query<(Entity, &mut VitalIcon, &mut ImageNode)>,
+    mut commands: Commands,
 ) {
     let Some((health, hunger)) = players.iter().next() else {
         return;
@@ -205,7 +217,7 @@ fn show_vitals(
     let health_points = health.points.ceil().max(0.0) as u32;
     let hunger_points = hunger.map(|hunger| hunger.points);
     let saturation = hunger.map_or(0, |hunger| hunger.saturation);
-    for (mut icon, mut node) in &mut icons {
+    for (entity, mut icon, mut node) in &mut icons {
         let (points, saturated) = match icon.vital {
             Vital::Health => (Some(health_points), false),
             // Saturation is counted like hunger, so an icon that would be
@@ -226,6 +238,17 @@ fn show_vitals(
             continue;
         }
         icon.shown = Some(look);
+        if look.saturated {
+            commands.entity(entity).insert(BoxShadow::new(
+                GLOW_COLOR,
+                Val::ZERO,
+                Val::ZERO,
+                px(GLOW_SPREAD),
+                px(GLOW_BLUR),
+            ));
+        } else {
+            commands.entity(entity).remove::<BoxShadow>();
+        }
         if let Some(picture) = pictures.picture(
             icon.vital.texture(look),
             images.as_deref_mut(),
@@ -320,6 +343,18 @@ mod tests {
             .collect();
         found.sort_by_key(|(index, _)| *index);
         found.into_iter().map(|(_, saturated)| saturated).collect()
+    }
+
+    /// Which icons of a bar glow, from the left.
+    fn glowing(app: &mut App, vital: Vital) -> Vec<bool> {
+        let mut icons = app.world_mut().query::<(&VitalIcon, Has<BoxShadow>)>();
+        let mut found: Vec<(usize, bool)> = icons
+            .iter(app.world())
+            .filter(|(icon, _)| icon.vital == vital)
+            .map(|(icon, glows)| (icon.index, glows))
+            .collect();
+        found.sort_by_key(|(index, _)| *index);
+        found.into_iter().map(|(_, glows)| glows).collect()
     }
 
     /// The picture each icon of a bar shows, from the left.
@@ -566,6 +601,41 @@ mod tests {
             pictures[0] != pictures[1],
             "{SATURATION_LAYOUT}: the border must show"
         );
+    }
+
+    /// The note for every glow test: where the spec states the glow.
+    const GLOW: &str = "specification/PLAYER.md, Hunger: an icon with saturation on it gets a soft warm-yellow glow, on exactly the icons that have the border, 1 point of saturation included";
+
+    #[test]
+    fn exactly_the_bordered_hunger_icons_glow() {
+        let mut app = app_in_the_world();
+        set_saturation(&mut app, 7);
+        assert_eq!(glowing(&mut app, Vital::Hunger), border(4), "{GLOW}");
+    }
+
+    #[test]
+    fn without_saturation_no_hunger_icon_glows() {
+        // game-mechanics/FOOD.md, Food: saturation: a new player starts with
+        // saturation 0.
+        let mut app = app_in_the_world();
+        assert_eq!(glowing(&mut app, Vital::Hunger), border(0), "{GLOW}");
+    }
+
+    #[test]
+    fn the_glow_follows_a_change_of_saturation_at_once() {
+        // specification/PLAYER.md: the bars show the current values, so an
+        // icon that loses its saturation loses its glow too.
+        let mut app = app_in_the_world();
+        set_saturation(&mut app, 10);
+        set_saturation(&mut app, 2);
+        assert_eq!(glowing(&mut app, Vital::Hunger), border(1), "{GLOW}");
+    }
+
+    #[test]
+    fn saturation_makes_no_heart_glow() {
+        let mut app = app_in_the_world();
+        set_saturation(&mut app, 10);
+        assert_eq!(glowing(&mut app, Vital::Health), border(0), "{GLOW}");
     }
 
     #[test]
