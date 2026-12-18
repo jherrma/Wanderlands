@@ -76,9 +76,13 @@ impl Plugin for PlayerPlugin {
             .init_resource::<GameMode>()
             .init_resource::<BreakProgress>()
             .add_message::<BlockBroken>()
-            // Time makes hunger fall, in the ticks of the world, which the
-            // in-game menu pauses.
-            .add_systems(FixedUpdate, hunger::exhaust.run_if(playing))
+            // Time makes hunger fall and an empty bar hurt, in the ticks of
+            // the world, which the in-game menu pauses. A bar emptied in a
+            // tick starts counting toward the hurt in that same tick.
+            .add_systems(
+                FixedUpdate,
+                (hunger::exhaust, hunger::starve).chain().run_if(playing),
+            )
             .add_systems(OnEnter(AppState::InGame), hold_cursor)
             .add_systems(OnExit(AppState::InGame), (release_cursor, forget_progress))
             // The in-game menu gives the pointer back for its buttons, and
@@ -963,6 +967,41 @@ mod tests {
             app.update();
         }
         assert_eq!(units(&mut app), before);
+    }
+
+    /// The world on hard, with the player's bar empty.
+    fn starve_on_hard(app: &mut App) {
+        app.insert_resource(crate::save::open_world::OpenWorld {
+            id: None,
+            name: "test".into(),
+            difficulty: crate::difficulty::Difficulty::Hard,
+            time_of_day: 0,
+        });
+        set_hunger(app, 0);
+    }
+
+    #[test]
+    fn an_empty_hunger_bar_in_the_world_hurts_the_player() {
+        // game-mechanics/PLAYER.md, Player: health and healing, Starving: 1
+        // point every 4 seconds on hard.
+        let mut app = app_in_the_world_that_can_pause();
+        starve_on_hard(&mut app);
+        for _ in 0..200 {
+            app.update();
+        }
+        assert!(player_health(&mut app) < 20.0);
+    }
+
+    #[test]
+    fn starving_does_not_hurt_while_the_in_game_menu_is_open() {
+        // specification/FOOD-AND-HUNGER.md, How hunger falls: not while paused.
+        let mut app = app_in_the_world_that_can_pause();
+        starve_on_hard(&mut app);
+        set_pause(&mut app, PauseState::Paused);
+        for _ in 0..200 {
+            app.update();
+        }
+        assert_eq!(player_health(&mut app), 20.0);
     }
 
     #[test]
