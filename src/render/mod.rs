@@ -10,6 +10,7 @@ pub mod flat_world;
 pub mod graphics;
 mod merge;
 pub mod shading;
+pub mod shadow_reach;
 pub mod sky;
 pub mod sky_bodies;
 pub mod sun;
@@ -31,7 +32,7 @@ pub struct RenderPlugin;
 impl Plugin for RenderPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<flat_world::BlockLooks>()
-            .add_plugins(sky_bodies::SkyBodiesPlugin)
+            .add_plugins((sky_bodies::SkyBodiesPlugin, shadow_reach::ShadowReachPlugin))
             .add_systems(OnEnter(AppState::InGame), sun::spawn_world_light)
             .add_systems(
                 PostUpdate,
