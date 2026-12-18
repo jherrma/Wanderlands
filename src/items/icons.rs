@@ -8,8 +8,10 @@
 
 use crate::blocks::breaking::item_face_texture;
 use crate::blocks::def::Face;
+use crate::blocks::kinds::crops::WHEAT_ID;
 use crate::blocks::kinds::fence::{FENCE_GATE_ID, FENCE_ID};
 use crate::blocks::kinds::furnace::FURNACE_ID;
+use crate::blocks::kinds::plants::WHEAT_SEEDS_ID;
 use crate::blocks::state::BlockStates;
 use crate::crafting::recipes::{
     BED_ID, BONE_ID, BONEMEAL_ID, CHARCOAL_ID, COAL_ID, COPPER_INGOT_ID, DIAMOND_ID, GLASS_PANE_ID,
@@ -48,6 +50,8 @@ const OWN_PICTURES: &[&str] = &[
     FENCE_ID,
     FENCE_GATE_ID,
     GLASS_PANE_ID,
+    WHEAT_ID,
+    WHEAT_SEEDS_ID,
 ];
 
 /// The logical name of the texture an item of the kind `id` in the states
@@ -209,6 +213,17 @@ mod tests {
         let kinds = known_item_kinds();
         assert!(kinds.contains(food::DOUGH_ID), "dough missing: {kinds:?}");
         assert!(kinds.contains(food::BREAD_ID));
+    }
+
+    #[test]
+    fn wheat_and_wheat_seeds_have_pictures_of_their_own() {
+        // Issue #712 (specification/ITEMS.md, Wheat, Wheat seeds).
+        assert!(has_picture(WHEAT_ID));
+        assert!(has_picture(WHEAT_SEEDS_ID));
+        assert_ne!(
+            icon_texture(WHEAT_ID, &BlockStates::new()),
+            icon_texture(WHEAT_SEEDS_ID, &BlockStates::new())
+        );
     }
 
     #[test]
