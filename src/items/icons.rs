@@ -15,6 +15,7 @@ use crate::crafting::recipes::{
     BED_ID, BONE_ID, BONEMEAL_ID, CHARCOAL_ID, COAL_ID, COPPER_INGOT_ID, DIAMOND_ID, GOLD_INGOT_ID,
     IRON_INGOT_ID, STICK_ID, STONE_STAIRS_ID, TORCH_ID, WOODEN_STAIRS_ID, WOOL_ID,
 };
+use crate::food;
 use crate::items::tools::Tool;
 
 /// The logical name of the stick's texture.
@@ -25,7 +26,7 @@ const FURNACE_ICON: &str = "wanderlands:block/furnace_front";
 
 /// The item kinds, other than the tools, that show a texture of their own,
 /// named after the kind: `wanderlands:iron_ingot` shows
-/// `wanderlands:item/iron_ingot`. Every tool shows one too.
+/// `wanderlands:item/iron_ingot`. Every tool and every food shows one too.
 const OWN_PICTURES: &[&str] = &[
     STICK_ID,
     WOOL_ID,
@@ -59,7 +60,7 @@ fn item_texture(id: &str) -> Option<String> {
     if id == FURNACE_ID {
         return Some(FURNACE_ICON.to_owned());
     }
-    let own = OWN_PICTURES.contains(&id) || Tool::from_id(id).is_some();
+    let own = OWN_PICTURES.contains(&id) || Tool::from_id(id).is_some() || food::kind(id).is_some();
     own.then(|| id.replacen(':', ":item/", 1))
 }
 
@@ -115,6 +116,7 @@ mod tests {
     fn known_item_kinds() -> BTreeSet<&'static str> {
         let mut kinds: BTreeSet<&'static str> = recipes::output_ids().collect();
         kinds.extend(recipes::input_ids());
+        kinds.extend(food::kinds().map(|food| food.id));
         let blocks = BLOCKS
             .iter()
             .map(|block| block.id)
@@ -178,6 +180,22 @@ mod tests {
         assert!(has_picture(STICK_ID));
         assert!(known_item_kinds().contains(WORKBENCH_ID));
         assert!(known_item_kinds().contains(STICK_ID));
+    }
+
+    #[test]
+    fn every_food_has_a_picture_of_its_own() {
+        // Issue #710 (specification/ITEMS.md, What an item is: every item has
+        // an icon): no two foods look the same.
+        let mut seen = BTreeSet::new();
+        for food in food::kinds() {
+            assert!(has_picture(food.id), "{} has no picture", food.id);
+            let texture = icon_texture(food.id, &BlockStates::new());
+            assert!(
+                seen.insert(texture.clone()),
+                "{} shares {texture:?}",
+                food.id
+            );
+        }
     }
 
     #[test]
