@@ -30,8 +30,8 @@ A harder level is never kinder to the player than an easier one, in every point 
 Hunger is part of the MVP (`FOOD-AND-HUNGER.md`).
 
 - On peaceful, hunger does not fall: the hunger bar stays full, saturation does not fall either, and hunger never harms the player.
-- On easy and medium, an empty hunger bar hurts the player, but never kills them.
-- On hard, an empty hunger bar can kill the player.
+- On easy, an empty hunger bar hurts the player, but never kills them.
+- On medium and hard, an empty hunger bar can kill the player.
 - A harder level never makes hunger fall more slowly than an easier one, and never makes starvation hurt less.
 
 ### Hostile creatures

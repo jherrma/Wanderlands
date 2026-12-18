@@ -12,9 +12,9 @@ Player health and healing, movement, falls, air and drowning, and reach. Part of
 - Easy, medium and hard heal by the same rules: healing while fed and fast healing. Status: operator.
 - Starving: when the hunger bar is empty, the player loses 1 point every 4 seconds. Status: template.
   - Peaceful: no starving (`specification/DIFFICULTY.md`). Status: operator.
-  - Easy: starving stops at 10 health. Status: template.
-  - Medium: starving stops at 1 health. Status: template.
-  - Hard: starving never stops, and can kill. Status: template.
+  - Easy: starving stops at 10 health. Status: operator.
+  - Medium: starving never stops, and can kill. Status: operator.
+  - Hard: starving never stops, and can kill. Status: operator.
 
 ## Player: movement
 
@@ -35,8 +35,12 @@ Player health and healing, movement, falls, air and drowning, and reach. Part of
 - A fall of up to 3 blocks does no damage. Status: template.
 - Fall damage: 1 point for each block fallen beyond 3, rounded down. Status: template; the formula is not verified.
 - Air lasts 15 seconds under water. Status: template.
-- Once the player's head is out of the water, air comes back at a steady rate: from empty to full in 4 seconds. Status: operator.
-- Once air runs out, drowning does 2 points of damage every second. Status: template.
+- Air runs down only while the player's eyes are under water; the eye level is the eye height of [Player: movement](#player-movement), standing or ducking. Status: operator.
+- Once the player's eyes are out of the water, air comes back at a steady rate: from empty to full in 4 seconds. Status: operator.
+- The first drowning hit comes at the moment air runs out. After it, drowning does 2 points of damage every second while air stays empty. Status: the 2 points every second template; the first hit at the moment air runs out operator.
+- Air does not run down in creative mode. Status: operator.
+- A player who returns after dying has full air. Status: operator.
+- Air is shown as a row of 10 bubble icons just above the hunger bar (`specification/PLAYER.md`, Air). Status: operator.
 
 ## Player: swimming
 

@@ -51,7 +51,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Term or topic | File | Summary |
 |---|---|---|
 | Air (block) | [BLOCKS.md](BLOCKS.md) | Block id and states of air. |
-| Air under water | [PLAYER.md](PLAYER.md) | How long air lasts under water, how fast it comes back above water (empty to full in 4 seconds), and drowning damage. |
+| Air under water | [PLAYER.md](PLAYER.md) | How long air lasts under water, when it runs down (eyes under water; not in creative mode), how fast it comes back above water (empty to full in 4 seconds), full air after dying, the row of 10 bubble icons, and drowning damage with the first hit at the moment air runs out. |
 | Archer | [CREATURES.md](CREATURES.md) | Health, size and open numbers of the archer. |
 | Arrows on the ground | [MISC.md](MISC.md) | A landed arrow disappears after 2 minutes in a loaded chunk, and at once when its chunk is unloaded. |
 | Art style (heading) | [ART-STYLE.md](ART-STYLE.md) | Pixels per block, texture sizes, box models. |
@@ -210,7 +210,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Sound: loudness and length (heading) | [SOUND.md](SOUND.md) | Relative loudness in dB (hits 0 dB, steps -18 dB), length and number of variants of every sound. |
 | Sound: reach and timing (heading) | [SOUND.md](SOUND.md) | Full loudness to 2 blocks, silent from 16; a step every 1.6 blocks; a dig tap every 4 ticks; how often fire, lava and creatures sound. |
 | Sound: variation (heading) | [SOUND.md](SOUND.md) | Pitch up to 5% and loudness up to 2 dB up or down; no variant twice in a row. |
-| Starving | [PLAYER.md](PLAYER.md) | Starving damage and where it stops by difficulty. |
+| Starving | [PLAYER.md](PLAYER.md) | Starving damage; it stops at 10 health on easy only. |
 | Status of values (heading) | [CONVENTIONS.md](CONVENTIONS.md) | Legend of `operator`, `template`, `reference`, `open`. |
 | Sun and moon (heading) | [LIGHT.md](LIGHT.md) | The sun and the moon drawn as squares where their light comes from; the sun about 6 degrees wide, the moon about 5; shown only above the horizon. |
 | Sunlight, moonlight, shadows | [LIGHT.md](LIGHT.md) | Where the light of the world comes from through the day (east at 06:00, highest at noon, west at sunset, the moon across from the sun by night); shadows start off and are desktop only. |

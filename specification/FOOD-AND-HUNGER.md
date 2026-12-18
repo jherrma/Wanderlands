@@ -65,8 +65,8 @@ This file states the player's hunger, the food of the MVP, how eating works, how
 - When the hunger bar is low, the player cannot run (`PLAYER.md`). This warns the player before starving. The level is data in `game-mechanics/FOOD.md`.
 - When the hunger bar is empty, the player is starving and is hurt over time, as far as the difficulty allows (`DIFFICULTY.md`). Starving hurts by the damage rule in `TOOLS-AND-WEAPONS.md`:
   - on peaceful, hunger never hurts the player;
-  - on easy and medium, starving hurts the player but never kills them;
-  - on hard, starving can kill the player.
+  - on easy, starving hurts the player but never kills them;
+  - on medium and hard, starving can kill the player.
 - Eating ends starving at once.
 
 ## Hunger and health

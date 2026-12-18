@@ -60,10 +60,10 @@ This file states which fluids the MVP has, how they spread and stop, how the pla
 
 ## Air under water
 
-- The player has air. It is shown only while it is not full.
-- While the player's head is under water, air runs down over time. When it is empty, the player is hurt over time until their head is out of the water, and can drown (`PLAYER.md`).
-- When the player's head is out of the water, air fills up again at a steady rate.
-- Drowning is part of survival mode on every difficulty level, peaceful included. Difficulty does not change how long air lasts or how much running out of it hurts (`DIFFICULTY.md`). In creative mode the player cannot drown (`GAME-MODES.md`).
+- The player has air. It is shown only while it is not full, as a row of bubble icons just above the hunger bar (`PLAYER.md`, Air).
+- Air runs down over time only while the player's eyes are under water: what counts is the eye level, not the feet. When it is empty, the player is hurt at that moment and then over time, until their eyes are out of the water, and can drown (`PLAYER.md`).
+- When the player's eyes are out of the water, air fills up again at a steady rate.
+- Drowning is part of survival mode on every difficulty level, peaceful included. Difficulty does not change how long air lasts or how much running out of it hurts (`DIFFICULTY.md`). In creative mode air does not run down and the player cannot drown (`GAME-MODES.md`).
 - How long air lasts, how fast it comes back and how much running out hurts are data in `game-mechanics/PLAYER.md`.
 - Creatures of the land also have air and can drown in the same way (`MOBS.md`).
 
