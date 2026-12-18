@@ -165,7 +165,10 @@ fn draw_dropped<W: ItemWorld>(
                 Ok(mesh) => {
                     let material = block_looks.material(&look, stores, lookup);
                     let mesh = stores.meshes.add(mesh);
-                    entity.with_child((Mesh3d(mesh), MeshMaterial3d(material), faces_offset()));
+                    let parent = entity.id();
+                    let mut child = entity.commands();
+                    let mut child = child.spawn((Mesh3d(mesh), faces_offset(), ChildOf(parent)));
+                    material.put_on(&mut child, false);
                 }
                 Err(error) => error!("the mesh of lying {} could not be built: {error}", look.id),
             }

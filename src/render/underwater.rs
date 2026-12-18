@@ -201,6 +201,7 @@ mod tests {
             .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::ZERO))
             .init_asset::<Mesh>()
             .init_asset::<StandardMaterial>()
+            .init_asset::<crate::render::flat_world::OutOfDepthMaterial>()
             .init_asset::<Image>()
             .init_resource::<AssetLookup>()
             .init_state::<AppState>()

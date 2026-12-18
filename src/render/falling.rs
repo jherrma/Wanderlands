@@ -119,7 +119,7 @@ pub(super) fn draw_falling(
             .with_children(|parent| {
                 for (look, mesh) in parts {
                     let material = block_looks.material(&look, &mut stores, &lookup);
-                    parent.spawn((Mesh3d(stores.meshes.add(mesh)), MeshMaterial3d(material)));
+                    material.put_on(&mut parent.spawn(Mesh3d(stores.meshes.add(mesh))), false);
                 }
             });
     }
