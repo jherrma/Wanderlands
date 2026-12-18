@@ -21,7 +21,7 @@ Player health and healing, movement, falls, air and drowning, and reach. Part of
 - Walking: 4.317 blocks per second. Status: template.
 - Running: 7.0 blocks per second. Status: template.
 - Ducking: 1.295 blocks per second. Status: template.
-- Eye height: 1.62 blocks standing, 1.27 blocks ducking. Status: template.
+- Eye height: 1.62 blocks standing, 1.27 blocks ducking, 0.54 blocks swimming (the 0.6-block pose in `CREATURES.md`, Creatures: sizes). Status: standing and ducking template; swimming operator.
 - Jump height: about 1.25 blocks. Status: template.
 - Step height: 0.6 blocks, kept as a reference only. The player does not step up a rise without stairs (`specification/PLAYER.md`). Status: template, reference only.
 - Flying in creative mode: about 10.92 blocks per second. Status: template. This replaces the earlier value of 10.79.
@@ -35,7 +35,7 @@ Player health and healing, movement, falls, air and drowning, and reach. Part of
 - A fall of up to 3 blocks does no damage. Status: template.
 - Fall damage: 1 point for each block fallen beyond 3, rounded down. Status: template; the formula is not verified.
 - Air lasts 15 seconds under water. Status: template.
-- Air runs down only while the player's eyes are under water; the eye level is the eye height of [Player: movement](#player-movement), standing or ducking. Status: operator.
+- Air runs down only while the player's eyes are under water; the eye level is the eye height of [Player: movement](#player-movement) for the player's current pose: standing, ducking or swimming. Status: operator.
 - Once the player's eyes are out of the water, air comes back at a steady rate: from empty to full in 4 seconds. Status: operator.
 - The first drowning hit comes at the moment air runs out. After it, drowning does 2 points of damage every second while air stays empty. Status: the 2 points every second template; the first hit at the moment air runs out operator.
 - Air does not run down in creative mode. Status: operator.
