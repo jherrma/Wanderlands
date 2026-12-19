@@ -52,7 +52,12 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 
 ## Air
 
-- The player's air is shown as a row of bubble icons, just above the hunger bar (`FLUIDS.md`, Air under water). How many icons the row has is data in `game-mechanics/PLAYER.md` (Player: falls, air and drowning).
+- The player's air is shown as a row of bubble icons, just above the hunger bar (`FLUIDS.md`, Air under water). How many icons the row has, and how long the pop and the growth below take, is data in `game-mechanics/PLAYER.md` (Player: falls, air and drowning).
+- The row shows air in whole bubbles, with no half bubbles. Each bubble stands for an equal part of full air. A bubble is shown for as long as any part of its share is left, so the last bubble goes at the moment air is empty.
+- The row fills from the left, as the health and hunger bars do, so the rightmost bubble that is left is the first to go.
+- A bubble that is used up shows a short burst picture and then is gone. It leaves a gap, and the bubbles that are left keep their places. The burst runs with the game, so it holds while the game is paused.
+- When air comes back above water, each returning bubble grows from small to full size.
+- The row is shown only while air is not full. Once air is full again, the row hides when the last returning bubble has finished growing.
 
 ## Death and return
 
