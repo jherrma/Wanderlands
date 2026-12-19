@@ -57,6 +57,8 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 - The row fills from the left, so the rightmost bubble that is left is the first to go.
 - A bubble that is used up shows a short burst picture and then is gone. It leaves a gap, and the bubbles that are left keep their places. The burst runs with the game, so it holds while the game is paused.
 - When air comes back above water, each returning bubble grows from small to full size.
+- A bubble that comes back while its burst is still showing ends the burst at once and grows like any returning bubble.
+- A bubble that is used up while it is still growing stops growing and bursts at once, like any used-up bubble.
 - The row is shown only while air is not full. Once air is full again, the row hides when the last returning bubble has finished growing.
 
 ## Death and return

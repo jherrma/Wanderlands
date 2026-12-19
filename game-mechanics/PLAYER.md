@@ -48,6 +48,8 @@ Player health and healing, movement, falls, air and drowning, and reach. Part of
 - Bubbles fill from the left, so the rightmost bubble that is left goes first. Status: operator.
 - A bubble that is used up shows a burst picture for 0.25 seconds and is then gone, leaving a gap; the bubbles that are left keep their places. The 0.25 seconds pass with the game: while the game is paused, the burst holds. Status: operator.
 - A bubble that returns when air comes back above water grows from small to full size over 0.25 seconds. Status: operator.
+- A bubble that comes back while its burst is still showing ends the burst at once and grows from small to full size, like any returning bubble. Status: operator.
+- A bubble that is used up while it is still growing stops growing and bursts at once, like any used-up bubble (burst, then a gap). Status: operator.
 - The row is shown only while air is not full. When air is full again, the row hides once the last bubble has finished growing. Status: operator.
 
 ## Player: swimming
