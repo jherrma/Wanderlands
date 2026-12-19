@@ -42,7 +42,7 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 - The player has health. It goes down when the player is hurt, for example by a fall from a height, by running out of air under water (`FLUIDS.md`), by starving (`FOOD-AND-HUNGER.md`) or by a hostile creature (`MOBS.md`). Every kind of damage follows the damage rule in `TOOLS-AND-WEAPONS.md`.
 - When health runs out, the player dies.
 - The health bar shows health as a row of hearts, each heart standing for 2 points of health and half a heart for 1 point. The maximum is data in `game-mechanics/PLAYER.md`. The bar is on screen during play, just above the hotbar, over its left half (`ITEMS.md`).
-- Health comes back slowly over time while the player is fed well enough; on peaceful it comes back even without food (`FOOD-AND-HUNGER.md`). Healing uses up hunger (`FOOD-AND-HUNGER.md`). How fast is data in `game-mechanics/PLAYER.md`; peaceful heals at least as fast as the other levels, and also without food, and easy, medium and hard heal alike (`DIFFICULTY.md`).
+- Health comes back slowly over time while the player is fed well enough; on peaceful it comes back even without food (`FOOD-AND-HUNGER.md`); it does not come back while the player's air is empty under water (`FLUIDS.md`, Air under water). Healing uses up hunger (`FOOD-AND-HUNGER.md`). How fast is data in `game-mechanics/PLAYER.md`; peaceful heals at least as fast as the other levels, and also without food, and easy, medium and hard heal alike (`DIFFICULTY.md`).
 - In creative mode the player cannot be hurt at all, and so cannot die (`GAME-MODES.md`).
 
 ## Hunger

@@ -76,6 +76,7 @@ This file states the player's hunger, the food of the MVP, how eating works, how
 
 - The player's health comes back over time while the player is fed well enough: while the hunger bar is above a level stated in `game-mechanics/PLAYER.md`. When the hunger bar is full and saturation is left, it comes back faster.
 - When the hunger bar falls below that level, health stops coming back. It starts again as soon as the player has eaten enough.
+- While the player's air is empty and their eyes are under water, health does not come back on any difficulty, whatever the hunger bar (`FLUIDS.md`, Air under water).
 - Health that comes back uses up hunger (see How hunger falls above), so healing costs food: it adds exhaustion for each step of health regained, which uses up saturation first.
 - On peaceful, health comes back even when the player has not eaten (`DIFFICULTY.md`). Because hunger does not fall on peaceful, healing there leaves the hunger bar full.
 - How fast health comes back, and how much hunger it uses, are data in `game-mechanics/PLAYER.md`. A harder difficulty never makes it faster than an easier one. Easy, medium and hard heal by the same rules.

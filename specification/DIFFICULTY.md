@@ -21,7 +21,7 @@ A harder level is never kinder to the player than an easier one, in every point 
 ### Health regeneration
 
 - The player's health comes back over time on every level (`PLAYER.md`, `FOOD-AND-HUNGER.md`).
-- On peaceful, health comes back even without food. On easy, medium and hard, it comes back only while the player is fed well enough.
+- On peaceful, health comes back even without food. On easy, medium and hard, it comes back only while the player is fed well enough. On every level it stops while the player's air is empty under water (`FLUIDS.md`, Air under water).
 - On peaceful it comes back at least as fast as on any other level. A harder level never regenerates health faster than an easier one.
 - Easy, medium and hard heal by the same rules and at the same speed. Peaceful heals at least as fast as they do, and also without food. The speeds are numbers in `game-mechanics/PLAYER.md`.
 
