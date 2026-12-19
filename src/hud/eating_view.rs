@@ -283,13 +283,15 @@ fn light_ring(eating: Query<&Eating>, mut segments: Query<(&RingSegment, &mut Ba
     }
 }
 
-/// Sends crumbs flying from the top of the food for every bite that sounded:
+/// Sends crumbs flying from the top of the food, where it is at that moment,
+/// for every bite that sounded:
 /// up and to the sides, in colours of the food's picture, or in a fixed
 /// colour when the picture is not there.
 fn spawn_crumbs(
     mut bites: MessageReader<PlayerSound>,
     eating: Query<&Eating>,
     icons: Res<ItemIcons>,
+    fixed: Res<Time<Fixed>>,
     mut luck: ResMut<CrumbLuck>,
     stage: Query<Entity, With<EatingStage>>,
     mut commands: Commands,
@@ -308,7 +310,10 @@ fn spawn_crumbs(
         return;
     };
     let colors = icons.colors(&ItemStack::new(&eating.id, 1));
-    let origin = Vec2::new(STAGE_SIZE / 2.0, FOOD_REST_TOP);
+    let origin = Vec2::new(
+        STAGE_SIZE / 2.0,
+        FOOD_REST_TOP - bob(eating.ticks, fixed.overstep_fraction()),
+    );
     for _ in 0..bites * CRUMBS_PER_BITE {
         let pick = (luck.unit() * colors.len() as f32) as usize;
         let color = colors.get(pick).copied().unwrap_or(CRUMB_COLOR);
@@ -369,6 +374,7 @@ mod tests {
     use super::*;
     use std::time::Duration;
 
+    use super::super::vitals::{ABOVE_HOTBAR, ICON_GAP, ICON_SIZE as BAR_ICON_SIZE};
     use crate::food::{BREAD_ID, CARROT_ID};
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
@@ -552,7 +558,7 @@ mod tests {
         let carrot = picture_of(&mut app, CARROT_ID);
         assert!(bread.is_some() && carrot.is_some(), "both have a picture");
         assert_ne!(bread, carrot);
-        let player = eat(&mut app, BREAD_ID, 0);
+        eat(&mut app, BREAD_ID, 0);
         let mut food = app
             .world_mut()
             .query_filtered::<(&ImageNode, &Visibility), With<EatingFood>>();
@@ -566,17 +572,34 @@ mod tests {
             "{SPEC}: the food being eaten is shown"
         );
         assert_eq!(visibility, Visibility::Inherited);
+    }
+
+    #[test]
+    fn the_food_shows_the_next_items_picture() {
+        let mut app = app_in_the_world(Duration::ZERO);
+        let bread = picture_of(&mut app, BREAD_ID);
+        let carrot = picture_of(&mut app, CARROT_ID);
+        assert!(bread.is_some() && carrot.is_some(), "both have a picture");
+        assert_ne!(bread, carrot);
+        let player = eat(&mut app, BREAD_ID, 0);
         app.world_mut().entity_mut(player).insert(Eating {
             slot: 0,
             id: CARROT_ID.to_owned(),
             ticks: 0,
         });
         app.update();
+        let mut food = app
+            .world_mut()
+            .query_filtered::<&ImageNode, With<EatingFood>>();
         let picture = food
             .single(app.world())
-            .map(|(p, _)| p.image.clone())
+            .map(|p| p.image.clone())
             .unwrap_or_default();
-        assert_eq!(Some(picture), carrot, "{SPEC}: the next item's picture");
+        assert_eq!(
+            Some(picture),
+            carrot,
+            "{SPEC}: the food being eaten is shown, also when the player goes on to the next item"
+        );
     }
 
     #[test]
@@ -595,15 +618,18 @@ mod tests {
     }
 
     #[test]
-    fn the_view_sits_at_the_bottom_middle_above_the_hotbar() {
+    fn the_view_sits_at_the_bottom_middle_above_the_bars_and_the_bubbles() {
         let mut app = app_in_the_world(Duration::ZERO);
         let mut views = app.world_mut().query_filtered::<&Node, With<EatingView>>();
         let view: Vec<Node> = views.iter(app.world()).cloned().collect();
         assert_eq!(view.len(), 1, "one view");
         assert_eq!(view[0].position_type, PositionType::Absolute);
+        // The health and hunger bars sit above the hotbar, and the row of air
+        // bubbles sits above the hunger bar; the view covers neither.
+        let bars_and_bubbles = HOTBAR_TOP + ABOVE_HOTBAR + 2.0 * (BAR_ICON_SIZE + ICON_GAP);
         assert!(
-            pixels(view[0].bottom) >= HOTBAR_TOP,
-            "{SPEC}: at the bottom of the view; it is pinned to the bottom, above the hotbar"
+            pixels(view[0].bottom) >= bars_and_bubbles,
+            "{SPEC}: at the bottom of the view; specification/PLAYER.md: the bubbles sit just above the hunger bar, and the view leaves them and the bars free"
         );
         assert_eq!(view[0].width, percent(100));
         assert_eq!(view[0].justify_content, JustifyContent::Center);
@@ -663,6 +689,21 @@ mod tests {
                 "{SPEC}: crumbs fly from the food; {NO_SPEC} for how far: {before} {after}"
             );
         }
+    }
+
+    #[test]
+    fn crumbs_start_at_the_top_of_the_food_where_it_is() {
+        let mut app = app_in_the_world(Duration::ZERO);
+        // Half a bite in, the food is at its highest.
+        eat(&mut app, BREAD_ID, BITE_TICKS / 2);
+        let top = food_top(&mut app);
+        bite(&mut app);
+        let middles = crumb_middles(&mut app);
+        assert!(!middles.is_empty(), "there are crumbs");
+        assert!(
+            middles.iter().all(|m| m.y == top),
+            "{SPEC}: crumbs fly from the food; they start at its top: {top} {middles:?}"
+        );
     }
 
     #[test]
@@ -762,7 +803,12 @@ mod tests {
             lit_segments(&mut app).is_empty(),
             "{SPEC}: the ring shows how far the eating has come; none at 0 ticks"
         );
-        // The next item starts from 0 again.
+    }
+
+    #[test]
+    fn the_ring_is_empty_again_for_the_next_item() {
+        let mut app = app_in_the_world(Duration::ZERO);
+        eat(&mut app, BREAD_ID, 0);
         set_ticks(&mut app, EATING_TICKS - 1);
         set_ticks(&mut app, 0);
         assert!(

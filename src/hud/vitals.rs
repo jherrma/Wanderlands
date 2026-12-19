@@ -33,11 +33,11 @@ const POINTS_PER_ICON: u32 = 2;
 const ICONS: usize = (MAX_HEALTH as u32 / POINTS_PER_ICON) as usize;
 /// The edge of an icon on screen, in logical pixels: one logical pixel for
 /// each of its 16 pixels.
-const ICON_SIZE: f32 = 16.0;
+pub(super) const ICON_SIZE: f32 = 16.0;
 /// The gap between two icons, and the gap between the bars and the hotbar.
 /// Placeholders: no spec gives them.
-const ICON_GAP: f32 = 1.0;
-const ABOVE_HOTBAR: f32 = 4.0;
+pub(super) const ICON_GAP: f32 = 1.0;
+pub(super) const ABOVE_HOTBAR: f32 = 4.0;
 /// The glow around a hunger icon with saturation on it: its colour, how far
 /// it reaches past the icon and how soft its edge is, in logical pixels.
 /// Our choice within the spec's "soft warm-yellow glow"; no spec gives them.
