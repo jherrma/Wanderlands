@@ -375,14 +375,15 @@ mod tests {
     fn a_bubble_goes_in_the_tick_the_air_runs_out() {
         // specification/PLAYER.md: the last bubble goes at the moment air is
         // empty. The air runs down in `FixedUpdate` (`player::air::breathe`),
-        // so the bubbles must read it after that, in the same tick.
+        // with no order to the bubbles, so they must read it after every
+        // system of that schedule: here the air runs out as late as it can.
         fn run_out(mut players: Query<&mut PlayerAir>) {
             for mut air in &mut players {
                 air.units = 0;
             }
         }
         let mut app = app_with_air(1);
-        app.add_systems(FixedUpdate, run_out);
+        app.add_systems(FixedUpdate, run_out.after(step_bubbles));
         tick(&mut app);
         assert_eq!(states(&mut app)[0], Some(Bubble::Burst(1)));
     }
