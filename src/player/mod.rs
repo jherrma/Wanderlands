@@ -132,8 +132,8 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
                 // in-game menu is open. Breathing reads where the body ended
                 // the tick, and healing comes after breathing, so that it
                 // stops in the tick the air runs out. Breathing comes after
-                // starving, so that two hits in one tick always land in the
-                // same order.
+                // starving, so that a drowning hit and a starving hit in one
+                // tick always land in the same order.
                 (
                     move_player::<G>,
                     air::breathe::<G>.after(hunger::starve).before(hunger::heal),
@@ -2366,6 +2366,55 @@ mod tests {
             .query_filtered::<&crate::combat::damage::Health, With<Camera3d>>();
         let found: Vec<f32> = healths.iter(app.world()).map(|h| h.points).collect();
         assert_eq!(found, vec![8.0], "the hit, and no point healed");
+    }
+
+    #[test]
+    fn a_starving_hit_lands_before_a_drowning_hit_in_the_same_tick() {
+        // No spec line orders two hits in one tick, so this pins the order
+        // the game chose (starving, then drowning), which keeps the result
+        // the same on every run. Starving on easy stops at 10 health and
+        // takes 1 point every 4 seconds (80 ticks); the first drowning hit
+        // takes 2 points in the tick air runs out (game-mechanics/PLAYER.md,
+        // Player: health and healing, Starving; Player: falls, air and
+        // drowning). This player is one tick short of a starving hit, with
+        // air for one last tick (15 seconds of air are 300 ticks,
+        // specification/FLUIDS.md, Air under water): 11, then 10, then 8.
+        let mut yard = Yard::default();
+        for level in 65..=67 {
+            yard.set(
+                IVec3::new(0, level, 0),
+                Some(crate::blocks::breaking::WATER_ID),
+            );
+        }
+        let mut app = app_in_the_yard(GameMode::Survival, yard);
+        app.insert_resource(crate::save::open_world::OpenWorld {
+            id: None,
+            name: "test".into(),
+            difficulty: crate::difficulty::Difficulty::Easy,
+            time_of_day: 0,
+        });
+        let mut players = app.world_mut().query_filtered::<(
+            &mut crate::combat::damage::Health,
+            &mut hunger::PlayerHunger,
+            &mut air::PlayerAir,
+        ), With<Camera3d>>();
+        for (mut health, mut hunger, mut air) in players.iter_mut(app.world_mut()) {
+            health.points = 11.0;
+            hunger.points = 0;
+            hunger.saturation = 0;
+            hunger.starving = 4 * 20 - 1;
+            air.units = air::FULL_AIR / 300;
+        }
+        app.update();
+        let mut healths = app
+            .world_mut()
+            .query_filtered::<&crate::combat::damage::Health, With<Camera3d>>();
+        let found: Vec<f32> = healths.iter(app.world()).map(|h| h.points).collect();
+        assert_eq!(
+            found,
+            vec![8.0],
+            "the starving point, then the drowning hit"
+        );
     }
 
     #[test]
