@@ -1,6 +1,7 @@
 //! The player: a body that walks and falls in the shown world, seen from its
 //! eyes. This file adds the systems of the files below to the game.
 
+pub mod air;
 pub mod breaking;
 pub mod cursor;
 pub mod death;
@@ -128,8 +129,11 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
             .add_systems(
                 FixedUpdate,
                 // The world, the player's body included, is paused while the
-                // in-game menu is open.
-                move_player::<G>.run_if(playing),
+                // in-game menu is open. Breathing reads where the body ended
+                // the tick.
+                (move_player::<G>, air::breathe::<G>)
+                    .chain()
+                    .run_if(playing),
             )
             // The player dies when their health runs out, and returns to the
             // world from the death screen (`specification/PLAYER.md`).
@@ -208,16 +212,18 @@ fn forget_progress(mut progress: ResMut<BreakProgress>) {
 #[derive(Resource, Debug, Clone, Copy, PartialEq)]
 pub struct EnterAt(pub Body);
 
-/// The player's health and hunger: what a saved world keeps of the player
-/// besides the body (`specification/WORLD.md`, Saves;
-/// `specification/FOOD-AND-HUNGER.md`, Hunger and Saturation).
+/// The player's health, hunger and air: what a saved world keeps of the
+/// player besides the body (`specification/WORLD.md`, Saves;
+/// `specification/FOOD-AND-HUNGER.md`, Hunger and Saturation;
+/// `specification/FLUIDS.md`, Air under water).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Vitals {
     pub health: crate::combat::damage::Health,
     pub hunger: hunger::PlayerHunger,
+    pub air: air::PlayerAir,
 }
 
-/// The health and hunger a saved world puts the player back in; without it
+/// The health, hunger and air a saved world puts the player back in; without it
 /// the player enters as a new player. It is used once, when the player
 /// enters.
 #[derive(Resource, Debug, Clone, Copy, PartialEq)]
@@ -240,8 +246,8 @@ fn spawn_player<G: Ground>(
         }
         None => Body::at(shown.start_feet(), 0.0),
     };
-    // A new player has full health, a full hunger bar and no saturation
-    // (`specification/FOOD-AND-HUNGER.md`).
+    // A new player has full health, a full hunger bar, no saturation
+    // (`specification/FOOD-AND-HUNGER.md`) and full air.
     let vitals = match enter_with {
         Some(with) => {
             commands.remove_resource::<EnterWith>();
@@ -250,6 +256,7 @@ fn spawn_player<G: Ground>(
         None => Vitals {
             health: health::full_health(),
             hunger: hunger::PlayerHunger::default(),
+            air: air::PlayerAir::default(),
         },
     };
     commands.spawn((
@@ -266,6 +273,7 @@ fn spawn_player<G: Ground>(
         vitals.health,
         fall::Fall::at(body.feet.y),
         vitals.hunger,
+        vitals.air,
         ForwardPresses::default(),
         PreviousFeet(body.feet),
         camera_transform(&body, body.feet, 0.0),
@@ -1617,6 +1625,10 @@ mod tests {
                 .map_or(Collision::Passable, crate::world::block_kinds::collision_of)
         }
 
+        fn eye_in_water(&self, eye: Vec3) -> bool {
+            self.at(eye.floor().as_ivec3()) == Some(crate::blocks::breaking::WATER_ID)
+        }
+
         fn start_feet(&self) -> Vec3 {
             Vec3::new(0.5, 65.0, 0.5)
         }
@@ -2280,6 +2292,40 @@ mod tests {
     fn is_eating(app: &mut App) -> bool {
         let mut eating = app.world_mut().query::<&eating::Eating>();
         eating.iter(app.world()).next().is_some()
+    }
+
+    fn air_units(app: &mut App) -> u32 {
+        let mut airs = app.world_mut().query::<&air::PlayerAir>();
+        let found: Vec<u32> = airs.iter(app.world()).map(|air| air.units).collect();
+        assert_eq!(found.len(), 1, "one player");
+        found[0]
+    }
+
+    #[test]
+    fn a_player_with_the_eyes_under_water_in_a_world_runs_out_of_air() {
+        // specification/FLUIDS.md, Air under water: air lasts 15 seconds, 300
+        // ticks, with the eyes under water; the player's air runs in the
+        // ticks of the world the player stands in.
+        let mut yard = Yard::default();
+        for level in 65..=67 {
+            yard.set(
+                IVec3::new(0, level, 0),
+                Some(crate::blocks::breaking::WATER_ID),
+            );
+        }
+        let mut app = app_in_the_yard(GameMode::Survival, yard);
+        for _ in 0..300 {
+            app.update();
+        }
+        assert_eq!(air_units(&mut app), 0);
+    }
+
+    #[test]
+    fn a_new_player_has_full_air() {
+        // specification/PLAYER.md, Air: a new player starts with a full
+        // supply.
+        let mut app = app_in_the_yard(GameMode::Survival, Yard::default());
+        assert_eq!(air_units(&mut app), air::FULL_AIR);
     }
 
     #[test]

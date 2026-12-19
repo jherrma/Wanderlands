@@ -40,6 +40,10 @@ pub enum Source {
     /// (`specification/TOOLS-AND-WEAPONS.md`, Sources of damage;
     /// `specification/FOOD-AND-HUNGER.md`, When hunger is low or empty).
     Starving,
+    /// Running out of air under water, for the player (`specification/
+    /// TOOLS-AND-WEAPONS.md`, Sources of damage; `specification/FLUIDS.md`,
+    /// Air under water).
+    Drowning,
 }
 
 /// One damage: where it comes from and how many points it takes.
@@ -81,11 +85,12 @@ mod tests {
 
     use super::*;
 
-    const SOURCES: [Source; 4] = [
+    const SOURCES: [Source; 5] = [
         Source::Hit,
         Source::LandedBlock,
         Source::Fall,
         Source::Starving,
+        Source::Drowning,
     ];
 
     fn damage(amount: f32) -> Damage {

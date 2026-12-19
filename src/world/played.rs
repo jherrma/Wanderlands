@@ -29,7 +29,7 @@ use crate::items::stack::ItemStack;
 use crate::player::ground::{BlockEditor, Collision, Ground};
 use crate::player::pointing::Sight;
 use crate::render::clouds::CloudWorld;
-use crate::render::flat_world::{Cell, DrawnWorld, face_of};
+use crate::render::flat_world::{Cell, DrawnWorld, eye_in_water, face_of};
 use crate::worldgen::WorldSeed;
 
 use super::block_kinds::collision_of;
@@ -94,6 +94,10 @@ impl Ground for MadeWorld {
             Some(_) => Sight::Block,
             None => Sight::Empty,
         }
+    }
+
+    fn eye_in_water(&self, eye: Vec3) -> bool {
+        eye_in_water(self, eye)
     }
 
     fn start_feet(&self) -> Vec3 {
@@ -794,6 +798,21 @@ mod tests {
             PLACE_LOOKUPS.with(std::cell::Cell::get),
             1,
             "look-ups of the block"
+        );
+    }
+
+    #[test]
+    fn the_eye_is_under_water_when_it_is_in_a_water_block() {
+        // specification/FLUIDS.md, Air under water: air runs down only
+        // while the eyes are under water.
+        let mut world = world();
+        let pos = world.start_feet().floor().as_ivec3() + IVec3::new(1, 3, 0);
+        assert!(FluidWorld::replace(&mut world, pos, Some(WATER_ID), None));
+        let inside = pos.as_vec3() + Vec3::splat(0.5);
+        assert!(Ground::eye_in_water(&world, inside), "eye inside the water");
+        assert!(
+            !Ground::eye_in_water(&world, inside + Vec3::Y * 3.0),
+            "eye in the air above it"
         );
     }
 

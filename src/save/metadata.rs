@@ -17,6 +17,7 @@ use crate::inventory::Inventory;
 use crate::items::stack::ItemStack;
 use crate::modes::GameMode;
 use crate::player::Vitals;
+use crate::player::air::{FULL_AIR, PlayerAir};
 use crate::player::health::MAX_HEALTH;
 use crate::player::hunger::PlayerHunger;
 use crate::worldgen::WorldSeed;
@@ -182,8 +183,8 @@ impl InventoryJson {
 }
 
 /// The JSON form of [`Vitals`]: the health, written as `f64`, which holds
-/// every `f32` exactly, and the hunger's numbers as the game counts them
-/// ([`PlayerHunger`]).
+/// every `f32` exactly, and the hunger's and the air's numbers as the game
+/// counts them ([`PlayerHunger`], [`PlayerAir`]).
 #[derive(Serialize, Deserialize)]
 struct VitalsJson {
     health: f64,
@@ -197,6 +198,17 @@ struct VitalsJson {
     starving: u32,
     /// Ticks toward the next point of healing.
     healing: u32,
+    /// The air left, in the game's units of air. Missing in a save made
+    /// before air was saved, which opens with full air.
+    #[serde(default = "full_air")]
+    air: u32,
+    /// Ticks toward the next hurt from drowning.
+    #[serde(default)]
+    drowning: u32,
+}
+
+fn full_air() -> u32 {
+    FULL_AIR
 }
 
 impl VitalsJson {
@@ -210,13 +222,15 @@ impl VitalsJson {
             work: hunger.work,
             starving: hunger.starving,
             healing: hunger.healing,
+            air: vitals.air.units,
+            drowning: vitals.air.drowning,
         }
     }
 
     /// The vitals. Damaged numbers never stop the world from opening: health
     /// that is not a number is full, health is kept between 0 and the
-    /// maximum, and the hunger's numbers within what play can reach
-    /// ([`PlayerHunger::within_limits`]).
+    /// maximum, and the hunger's and the air's numbers within what play can
+    /// reach ([`PlayerHunger::within_limits`], [`PlayerAir::within_limits`]).
     fn vitals(&self) -> Vitals {
         // `as` turns a value beyond the range of f32 into infinity.
         let health = self.health as f32;
@@ -234,6 +248,11 @@ impl VitalsJson {
                 work: self.work,
                 starving: self.starving,
                 healing: self.healing,
+            }
+            .within_limits(),
+            air: PlayerAir {
+                units: self.air,
+                drowning: self.drowning,
             }
             .within_limits(),
         }
@@ -384,6 +403,10 @@ mod tests {
                 work: 150,
                 starving: 0,
                 healing: 23,
+            },
+            air: PlayerAir {
+                units: 700,
+                drowning: 7,
             },
         }
     }
@@ -560,6 +583,67 @@ mod tests {
             let read = Metadata::from_json(&json).map(|m| m.settings.vitals);
             assert_eq!(read, Ok(Some(vitals)));
         }
+    }
+
+    // specification/WORLD.md, Saves: the air is saved with the player and
+    // reads back as it was, with the ticks toward the next drowning hit.
+    #[test]
+    fn the_players_air_reads_back_identical() {
+        let mut metadata = metadata();
+        for air in [
+            PlayerAir::default(),
+            PlayerAir {
+                units: 0,
+                drowning: 19,
+            },
+            some_vitals().air,
+        ] {
+            let vitals = Vitals {
+                air,
+                ..some_vitals()
+            };
+            metadata.settings.vitals = Some(vitals);
+            let json = metadata.to_json().unwrap_or_default();
+            let read = Metadata::from_json(&json).map(|m| m.settings.vitals);
+            assert_eq!(read, Ok(Some(vitals)));
+        }
+    }
+
+    // A save made before air was saved has "vitals" without air; it opens
+    // with full air (specification/PLAYER.md, Air).
+    #[test]
+    fn a_save_from_before_air_opens_with_full_air() {
+        let mut metadata = metadata();
+        metadata.settings.vitals = Some(some_vitals());
+        let mut json: serde_json::Value =
+            serde_json::from_slice(&metadata.to_json().unwrap_or_default()).unwrap_or_default();
+        if let Some(vitals) = json["vitals"].as_object_mut() {
+            vitals.remove("air");
+            vitals.remove("drowning");
+        }
+        let read = Metadata::from_json(json.to_string().as_bytes())
+            .map(|m| m.settings.vitals.map(|vitals| vitals.air));
+        assert_eq!(read, Ok(Some(PlayerAir::default())));
+    }
+
+    // AGENTS.md rule 28: damaged air never stops a world from opening; it is
+    // brought within what play can reach.
+    #[test]
+    fn damaged_air_is_kept_within_limits_not_a_failure() {
+        let mut metadata = metadata();
+        metadata.settings.vitals = Some(some_vitals());
+        let mut json: serde_json::Value =
+            serde_json::from_slice(&metadata.to_json().unwrap_or_default()).unwrap_or_default();
+        json["vitals"]["air"] = serde_json::json!(u32::MAX);
+        json["vitals"]["drowning"] = serde_json::json!(u32::MAX);
+        let read = Metadata::from_json(json.to_string().as_bytes())
+            .map(|m| m.settings.vitals.map(|vitals| vitals.air));
+        assert!(matches!(read, Ok(Some(_))), "it reads: {read:?}");
+        let air = read.ok().flatten().unwrap_or_default();
+        assert_eq!(air.units, FULL_AIR, "no more than a full supply");
+        // Hits come 20 ticks apart (game-mechanics/PLAYER.md, Player: falls,
+        // air and drowning), so no count beyond 20 can be reached.
+        assert!(air.drowning <= 20, "drowning {}", air.drowning);
     }
 
     // A save made before health and hunger were saved has no "vitals" field;
