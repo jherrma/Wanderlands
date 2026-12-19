@@ -2322,8 +2322,8 @@ mod tests {
 
     #[test]
     fn a_new_player_has_full_air() {
-        // specification/PLAYER.md, Air: a new player starts with a full
-        // supply.
+        // specification/FLUIDS.md, Air under water: air runs down only while
+        // the eyes are under water, so a player who never was has full air.
         let mut app = app_in_the_yard(GameMode::Survival, Yard::default());
         assert_eq!(air_units(&mut app), air::FULL_AIR);
     }

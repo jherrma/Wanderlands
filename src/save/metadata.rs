@@ -610,7 +610,8 @@ mod tests {
     }
 
     // A save made before air was saved has "vitals" without air; it opens
-    // with full air (specification/PLAYER.md, Air).
+    // with full air, as air runs down only while the eyes are under water
+    // (specification/FLUIDS.md, Air under water) and that game had none.
     #[test]
     fn a_save_from_before_air_opens_with_full_air() {
         let mut metadata = metadata();

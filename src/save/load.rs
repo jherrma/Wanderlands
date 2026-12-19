@@ -1288,8 +1288,9 @@ mod tests {
         assert_eq!(the_air(&mut app), vec![air]);
     }
 
-    // A save made before air was saved opens with full air
-    // (specification/PLAYER.md, Air), like a new player.
+    // A save made before air was saved opens with full air, like a new
+    // player: air runs down only while the eyes are under water
+    // (specification/FLUIDS.md, Air under water), and that game had none.
     #[test]
     fn a_save_without_vitals_opens_with_full_air() {
         let (folder, _scratch) = scratch();
