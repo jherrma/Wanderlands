@@ -10,9 +10,10 @@
 //! or empty; `game-mechanics/PLAYER.md`, Player: health and healing).
 //! A fed player heals over time, and each point healed costs exhaustion
 //! (`specification/FOOD-AND-HUNGER.md`, Hunger and health;
-//! `specification/DIFFICULTY.md`, Health regeneration). Eating is not here
-//! yet (issue #53). Hunger is saved with the world, with the player
-//! ([`crate::save::metadata`]); the bar on screen is [`crate::hud::vitals`].
+//! `specification/DIFFICULTY.md`, Health regeneration). Eating fills the bar
+//! and saturation ([`PlayerHunger::eat`], [`super::eating`]). Hunger is saved
+//! with the world, with the player ([`crate::save::metadata`]); the bar on
+//! screen is [`crate::hud::vitals`].
 //!
 //! Exhaustion is kept in whole units so that a tick sums no inexact floats:
 //! one unit is 1/3000 of exhaustion, so every number of the game spec below is
@@ -137,6 +138,16 @@ impl PlayerHunger {
             starving: self.starving.min(STARVING_TICKS),
             healing: self.healing.min(FED_HEALING_TICKS.max(FAST_HEALING_TICKS)),
         }
+    }
+
+    /// Eats a food of `food` hunger points (`specification/FOOD-AND-HUNGER.md`,
+    /// Eating; `game-mechanics/FOOD.md`, Food: saturation): the bar fills by
+    /// them up to full, the rest is lost, and saturation grows by all of them
+    /// up to [`MAX_SATURATION`]. An empty bar filled ends starving at once.
+    pub fn eat(&mut self, food: u32) {
+        self.points = (self.points + food).min(MAX_HUNGER);
+        self.saturation = (self.saturation + food).min(MAX_SATURATION);
+        self.starving = 0;
     }
 
     /// Whether the bar is too low to run in the game mode `mode`.

@@ -16,7 +16,11 @@
 //! (`specification/BLOCKS.md`, Torch).
 //!
 //! A hoe used on dirt or a grass block tills it, and a potato, a carrot or
-//! wheat seeds used on tilled dirt are planted on it ([`farm`]).
+//! wheat seeds used on tilled dirt are planted on it ([`farm`]), also when
+//! the potato or the carrot could be eaten (`specification/CONTROLS.md`).
+//!
+//! A right click that uses a block or plants takes the press away, so that
+//! it does not also start eating the food in hand ([`super::eating`]).
 //!
 //! A right click on a usable block uses it instead, in every game mode, and
 //! places nothing, whatever is in hand (`specification/CONTROLS.md`). Of the
@@ -161,7 +165,7 @@ pub struct BlockPlaced {
     reason = "a system takes each resource it reads as its own argument"
 )]
 pub(super) fn place_pointed<G: BlockEditor>(
-    mouse: Res<ButtonInput<MouseButton>>,
+    mut mouse: ResMut<ButtonInput<MouseButton>>,
     pointed: Res<PointedAt>,
     mode: Option<Res<GameMode>>,
     players: Query<&Body>,
@@ -182,6 +186,7 @@ pub(super) fn place_pointed<G: BlockEditor>(
         .block_id(block)
         .and_then(|id| workbench::use_block(id).or_else(|| furnace::use_block(id)))
     {
+        mouse.clear_just_pressed(MouseButton::Right);
         if let Some(mut overlay) = overlay {
             overlay.set(screen);
             commands.insert_resource(UsedBlock(block));
@@ -207,6 +212,7 @@ pub(super) fn place_pointed<G: BlockEditor>(
         return;
     }
     if let Some((pos, id, used_up)) = farm(&mut *world, block, &held) {
+        mouse.clear_just_pressed(MouseButton::Right);
         placed.write(BlockPlaced { pos, id });
         if used_up && mode.map_or_else(GameMode::default, |mode| *mode) != GameMode::Creative {
             inventory.take_selected(false);
