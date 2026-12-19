@@ -202,13 +202,18 @@ struct VitalsJson {
     /// before air was saved, which opens with full air.
     #[serde(default = "full_air")]
     air: u32,
-    /// Ticks toward the next hurt from drowning.
-    #[serde(default)]
-    drowning: u32,
+    /// Ticks since the last hurt from drowning. Missing in a save made before
+    /// air was saved, which opens with no recent hurt.
+    #[serde(default = "no_recent_drowning_hit")]
+    since_drowning_hit: u32,
 }
 
 fn full_air() -> u32 {
     FULL_AIR
+}
+
+fn no_recent_drowning_hit() -> u32 {
+    PlayerAir::default().since_hit
 }
 
 impl VitalsJson {
@@ -223,7 +228,7 @@ impl VitalsJson {
             starving: hunger.starving,
             healing: hunger.healing,
             air: vitals.air.units,
-            drowning: vitals.air.drowning,
+            since_drowning_hit: vitals.air.since_hit,
         }
     }
 
@@ -252,7 +257,7 @@ impl VitalsJson {
             .within_limits(),
             air: PlayerAir {
                 units: self.air,
-                drowning: self.drowning,
+                since_hit: self.since_drowning_hit,
             }
             .within_limits(),
         }
@@ -406,7 +411,7 @@ mod tests {
             },
             air: PlayerAir {
                 units: 700,
-                drowning: 7,
+                since_hit: 7,
             },
         }
     }
@@ -586,7 +591,7 @@ mod tests {
     }
 
     // specification/WORLD.md, Saves: the air is saved with the player and
-    // reads back as it was, with the ticks toward the next drowning hit.
+    // reads back as it was, with the ticks since the last drowning hit.
     #[test]
     fn the_players_air_reads_back_identical() {
         let mut metadata = metadata();
@@ -594,7 +599,7 @@ mod tests {
             PlayerAir::default(),
             PlayerAir {
                 units: 0,
-                drowning: 19,
+                since_hit: 19,
             },
             some_vitals().air,
         ] {
@@ -620,7 +625,7 @@ mod tests {
             serde_json::from_slice(&metadata.to_json().unwrap_or_default()).unwrap_or_default();
         if let Some(vitals) = json["vitals"].as_object_mut() {
             vitals.remove("air");
-            vitals.remove("drowning");
+            vitals.remove("since_drowning_hit");
         }
         let read = Metadata::from_json(json.to_string().as_bytes())
             .map(|m| m.settings.vitals.map(|vitals| vitals.air));
@@ -636,15 +641,16 @@ mod tests {
         let mut json: serde_json::Value =
             serde_json::from_slice(&metadata.to_json().unwrap_or_default()).unwrap_or_default();
         json["vitals"]["air"] = serde_json::json!(u32::MAX);
-        json["vitals"]["drowning"] = serde_json::json!(u32::MAX);
+        json["vitals"]["since_drowning_hit"] = serde_json::json!(u32::MAX);
         let read = Metadata::from_json(json.to_string().as_bytes())
             .map(|m| m.settings.vitals.map(|vitals| vitals.air));
         assert!(matches!(read, Ok(Some(_))), "it reads: {read:?}");
         let air = read.ok().flatten().unwrap_or_default();
         assert_eq!(air.units, FULL_AIR, "no more than a full supply");
-        // Hits come 20 ticks apart (game-mechanics/PLAYER.md, Player: falls,
-        // air and drowning), so no count beyond 20 can be reached.
-        assert!(air.drowning <= 20, "drowning {}", air.drowning);
+        // Hits are never closer than 20 ticks (game-mechanics/PLAYER.md,
+        // Player: falls, air and drowning), so counting beyond 20 ticks since
+        // the last one tells nothing more.
+        assert!(air.since_hit <= 20, "since the last hit {}", air.since_hit);
     }
 
     // A save made before health and hunger were saved has no "vitals" field;

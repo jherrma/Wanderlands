@@ -1265,7 +1265,7 @@ mod tests {
 
     // specification/WORLD.md, Saves (saved worlds load back exactly as they
     // were saved, the player included): the player comes back with as much
-    // air as they had, and the ticks toward the next drowning hit.
+    // air as they had, and the ticks since the last drowning hit.
     #[test]
     fn a_saved_world_reopens_with_the_players_air() {
         let (folder, _scratch) = scratch();
@@ -1274,7 +1274,7 @@ mod tests {
         set_state(&mut app, AppState::InGame);
         let air = PlayerAir {
             units: 0,
-            drowning: 11,
+            since_hit: 11,
         };
         {
             let mut players = app.world_mut().query::<&mut PlayerAir>();
@@ -1288,8 +1288,9 @@ mod tests {
         assert_eq!(the_air(&mut app), vec![air]);
     }
 
-    // A save made before air was saved opens with full air, like a new
-    // player: air runs down only while the eyes are under water
+    // A save made before health, hunger and air were saved (no vitals) opens
+    // with full air, like a new player: air runs down only while the eyes
+    // are under water
     // (specification/FLUIDS.md, Air under water), and that game had none.
     #[test]
     fn a_save_without_vitals_opens_with_full_air() {

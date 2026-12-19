@@ -15,7 +15,6 @@
 use bevy::prelude::*;
 
 use super::ground::Ground;
-use super::hunger::PlayerHunger;
 use super::movement::Body;
 use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::modes::GameMode;
@@ -39,8 +38,9 @@ const REFILL_PER_TICK: u32 = FULL_AIR / REFILL_TICKS;
 const _: () = assert!(RUN_DOWN_PER_TICK * AIR_TICKS == FULL_AIR);
 const _: () = assert!(REFILL_PER_TICK * REFILL_TICKS == FULL_AIR);
 
-/// How long an empty supply takes to hurt the player again: 20 ticks
-/// (`game-mechanics/PLAYER.md`, Player: falls, air and drowning).
+/// How long an empty supply takes to hurt the player again, and the least
+/// time between two drowning hits: 20 ticks (`game-mechanics/PLAYER.md`,
+/// Player: falls, air and drowning).
 const DROWNING_TICKS: u32 = 20;
 /// What a drowning hit takes: 2 health points (`game-mechanics/PLAYER.md`,
 /// Player: falls, air and drowning).
@@ -53,17 +53,16 @@ const DROWNING_DAMAGE: f32 = 2.0;
 pub struct PlayerAir {
     /// What is left, in units, from 0 to [`FULL_AIR`].
     pub units: u32,
-    /// Ticks the air has been empty under water, counting toward the next
-    /// drowning hit. It is 0 whenever there is air left or the eyes are out
-    /// of the water.
-    pub drowning: u32,
+    /// Ticks since the last drowning hit, counted in and out of the water, up
+    /// to [`DROWNING_TICKS`], which stands for no hit in the last second.
+    pub since_hit: u32,
 }
 
 impl Default for PlayerAir {
     fn default() -> Self {
         Self {
             units: FULL_AIR,
-            drowning: 0,
+            since_hit: DROWNING_TICKS,
         }
     }
 }
@@ -71,33 +70,40 @@ impl Default for PlayerAir {
 impl PlayerAir {
     /// The air with every number brought within what play can reach, for air
     /// read from outside the game, such as a damaged save (`AGENTS.md` rule
-    /// 28): at most a full supply, and the counter at most its longest wait.
+    /// 28): at most a full supply, and the count of ticks since the last hit
+    /// at most the value that stands for no recent hit.
     pub fn within_limits(self) -> Self {
         Self {
             units: self.units.min(FULL_AIR),
-            drowning: self.drowning.min(DROWNING_TICKS),
+            since_hit: self.since_hit.min(DROWNING_TICKS),
         }
     }
 
+    /// Whether the air is empty. After a tick of [`breathe`] that is only
+    /// while the eyes are under water, as a tick out of the water gives air
+    /// back; the player does not heal while it is
+    /// ([`super::hunger::heal`]).
+    pub fn is_empty(self) -> bool {
+        self.units == 0
+    }
+
     /// One tick of breathing, with the eyes under water or not. Returns
-    /// whether the player drowns a hit in this tick: the first comes in the
-    /// tick the air runs out, the next every 20 ticks the air stays empty.
+    /// whether the player drowns a hit in this tick: while the air is empty
+    /// under water, a hit comes as soon as the last one is 20 ticks back. So
+    /// the first comes in the tick the air runs out, the next every 20 ticks
+    /// the air stays empty, and a short breath that lets the air run out
+    /// again never brings a hit closer than 20 ticks to the one before.
     fn breathe(&mut self, under_water: bool) -> bool {
+        self.since_hit = (self.since_hit + 1).min(DROWNING_TICKS);
         if !under_water {
             self.units = (self.units + REFILL_PER_TICK).min(FULL_AIR);
-            self.drowning = 0;
             return false;
         }
-        if self.units > 0 {
-            self.units = self.units.saturating_sub(RUN_DOWN_PER_TICK);
-            self.drowning = 0;
-            return self.units == 0;
-        }
-        self.drowning += 1;
-        if self.drowning < DROWNING_TICKS {
+        self.units = self.units.saturating_sub(RUN_DOWN_PER_TICK);
+        if self.units > 0 || self.since_hit < DROWNING_TICKS {
             return false;
         }
-        self.drowning = 0;
+        self.since_hit = 0;
         true
     }
 }
@@ -108,18 +114,16 @@ impl PlayerAir {
 /// (`specification/TOOLS-AND-WEAPONS.md`, The damage rule). In creative mode
 /// the eyes never count as under water, so the air does not run down. The
 /// eyes are at the eye height of the body, which is lower while ducking
-/// (`game-mechanics/PLAYER.md`, Player: movement). While the air is empty
-/// under water the player does not heal on any difficulty
-/// (`game-mechanics/PLAYER.md`, Player: falls, air and drowning): the ticks
-/// toward the next healed point are cleared every tick, so that
-/// [`super::hunger::heal`] never reaches its period, whichever system runs
-/// first.
+/// (`game-mechanics/PLAYER.md`, Player: movement). It runs before
+/// [`super::hunger::heal`] in a tick, so that healing stops in the tick the
+/// air runs out under water and starts again in the tick the eyes come out
+/// ([`PlayerAir::is_empty`]).
 pub(super) fn breathe<G: Ground>(
     shown: Res<G>,
     mode: Res<GameMode>,
-    mut players: Query<(&Body, &mut PlayerAir, &mut Health, &mut PlayerHunger)>,
+    mut players: Query<(&Body, &mut PlayerAir, &mut Health)>,
 ) {
-    for (body, mut air, mut health, mut hunger) in &mut players {
+    for (body, mut air, mut health) in &mut players {
         let eye = body.feet + Vec3::Y * body.eye_height();
         let under_water = *mode != GameMode::Creative && shown.eye_in_water(eye);
         if air.breathe(under_water) {
@@ -130,9 +134,6 @@ pub(super) fn breathe<G: Ground>(
                     amount: DROWNING_DAMAGE,
                 },
             );
-        }
-        if under_water && air.units == 0 {
-            hunger.healing = 0;
         }
     }
 }
@@ -149,6 +150,7 @@ mod tests {
     use super::*;
     use crate::app_state::{AppState, PauseState, playing};
     use crate::player::health::full_health;
+    use crate::player::hunger::PlayerHunger;
     use crate::tick::TICK;
 
     /// The height of the water surface of [`Pool`].
@@ -244,10 +246,19 @@ mod tests {
         found[0]
     }
 
-    /// Air that has run out, with no ticks counted toward a hit.
+    /// Moves the player's feet to height `feet`, which puts the eyes in or
+    /// out of the water.
+    fn move_feet(app: &mut App, feet: f32) {
+        let mut players = app.world_mut().query::<&mut Body>();
+        for mut body in players.iter_mut(app.world_mut()) {
+            body.feet.y = feet;
+        }
+    }
+
+    /// Air that has run out, with no drowning hit in the last second.
     const EMPTY: PlayerAir = PlayerAir {
         units: 0,
-        drowning: 0,
+        since_hit: DROWNING_TICKS,
     };
 
     // AGENTS.md rule 28: air read from a damaged save is brought within what
@@ -256,10 +267,10 @@ mod tests {
     fn air_from_outside_is_brought_within_limits() {
         let damaged = PlayerAir {
             units: u32::MAX,
-            drowning: u32::MAX,
+            since_hit: u32::MAX,
         };
         let air = damaged.within_limits();
-        assert_eq!((air.units, air.drowning), (FULL_AIR, DROWNING_TICKS));
+        assert_eq!((air.units, air.since_hit), (FULL_AIR, DROWNING_TICKS));
     }
 
     // Air that play can reach is kept as it is.
@@ -267,7 +278,7 @@ mod tests {
     fn air_within_limits_is_kept() {
         let air = PlayerAir {
             units: FULL_AIR - 1,
-            drowning: DROWNING_TICKS - 1,
+            since_hit: DROWNING_TICKS - 1,
         };
         assert_eq!(air.within_limits(), air);
     }
@@ -335,7 +346,7 @@ mod tests {
         // every 20 ticks while the air stays empty.
         let mut app = app_under_water(PlayerAir {
             units: RUN_DOWN_PER_TICK,
-            drowning: 0,
+            since_hit: DROWNING_TICKS,
         });
         run_ticks(&mut app, 1);
         assert_eq!(health_of(&mut app), 18.0, "first hit as the air runs out");
@@ -347,6 +358,80 @@ mod tests {
         assert_eq!(health_of(&mut app), 16.0);
         run_ticks(&mut app, 1);
         assert_eq!(health_of(&mut app), 14.0, "and every 20 ticks after");
+    }
+
+    #[test]
+    fn a_short_breath_never_brings_the_next_hit_closer_than_20_ticks() {
+        // game-mechanics/PLAYER.md, Player: falls, air and drowning: a drowning
+        // hit never comes less than 1 second (20 ticks) after the one before,
+        // also when the air runs out again after a short breath.
+        let mut app = app_under_water(EMPTY);
+        run_ticks(&mut app, 1);
+        assert_eq!(health_of(&mut app), 18.0, "the first hit");
+        // One tick with the eyes out gives back 15 units, which four ticks
+        // under water use up again.
+        move_feet(&mut app, ABOVE);
+        run_ticks(&mut app, 1);
+        move_feet(&mut app, DEEP);
+        run_ticks(&mut app, 4);
+        assert_eq!(air_of(&mut app).units, 0, "the air has run out again");
+        assert_eq!(health_of(&mut app), 18.0, "no hit 5 ticks after the last");
+        run_ticks(&mut app, 14);
+        assert_eq!(health_of(&mut app), 18.0, "none 19 ticks after the last");
+        run_ticks(&mut app, 1);
+        assert_eq!(health_of(&mut app), 16.0, "the next 20 ticks after it");
+    }
+
+    #[test]
+    fn breathing_keeps_the_rules_of_air_and_drowning() {
+        // Property test (AGENTS.md rule 53) of one tick of breathing against
+        // the rules of FLUIDS.md, Air under water, and game-mechanics/PLAYER.md,
+        // Player: falls, air and drowning, over runs of ticks in and out of the
+        // water from many starting points. In every tick: the air stays within
+        // a full supply; it falls under water and rises out of it; a hit comes
+        // only with the air empty under water; two hits are never closer than
+        // 20 ticks; and air empty under water with no hit in the last 19
+        // ticks always hurts.
+        let mut seed: u32 = 0x2545_f491;
+        let mut coin = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            !seed.is_multiple_of(4)
+        };
+        let starts = [0, 3, 4, 15, 30, FULL_AIR - 1, FULL_AIR];
+        for units in starts {
+            for since_hit in [0, 1, 10, DROWNING_TICKS - 1, DROWNING_TICKS] {
+                for _ in 0..200 {
+                    let mut air = PlayerAir { units, since_hit };
+                    // The tick of the last hit, counted from this run's start.
+                    let mut last_hit =
+                        (since_hit < DROWNING_TICKS).then_some(-i64::from(since_hit));
+                    for tick in 1..=120_i64 {
+                        let under_water = coin();
+                        let before = air.units;
+                        let hit = air.breathe(under_water);
+                        assert!(air.units <= FULL_AIR, "within a full supply");
+                        if under_water {
+                            assert!(air.units < before || before == 0, "falls");
+                        } else {
+                            assert!(air.units > before || before == FULL_AIR, "rises");
+                        }
+                        let free = last_hit.is_none_or(|at| tick - at >= 20);
+                        if hit {
+                            assert!(under_water && air.is_empty(), "hit only when empty");
+                            assert!(free, "hit {tick} too close to {last_hit:?}");
+                            last_hit = Some(tick);
+                        } else {
+                            assert!(
+                                !(under_water && air.is_empty() && free),
+                                "a hit was due at {tick}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]

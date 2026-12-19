@@ -130,8 +130,9 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
                 FixedUpdate,
                 // The world, the player's body included, is paused while the
                 // in-game menu is open. Breathing reads where the body ended
-                // the tick.
-                (move_player::<G>, air::breathe::<G>)
+                // the tick, and healing comes after breathing, so that it
+                // stops in the tick the air runs out.
+                (move_player::<G>, air::breathe::<G>.before(hunger::heal))
                     .chain()
                     .run_if(playing),
             )
