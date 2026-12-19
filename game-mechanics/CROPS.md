@@ -18,7 +18,8 @@ Wetting tilled dirt, crop growth time, light, bonemeal and harvests, and the ref
 - Each crop has 8 growth stages, from stage 0 when planted to stage 7 when grown. This holds for potatoes, carrots and wheat. Status: operator.
 - A crop takes 10 to 15 minutes to grow from planting to grown. This holds for potatoes, carrots and wheat. Not a power of two, because the operator chose the range.
 - A potato, a carrot or wheat seeds can be planted only where the light level is 8 or more, and a crop grows only where the light level is 9 or more ([Light](LIGHT.md)). This holds for potatoes, carrots and wheat. Status: reference.
-- Bonemeal applied to a crop raises its growth stage by a random 2 to 5 stages, but never past grown, and one bonemeal is used up. This holds for potatoes, carrots and wheat. Status: reference.
+- Bonemeal applied to a crop that is not yet grown raises its growth stage by a random 2 to 5 stages, but never past grown, and one bonemeal is used up. This holds for potatoes, carrots and wheat. Status: reference.
+- Bonemeal applied to a grown crop does nothing and is not used up (`specification/ITEMS.md`, Bonemeal). This holds for potatoes, carrots and wheat. Status: operator.
 - A wheat crop broken before it is grown gives 1 wheat seeds. Status: reference.
 
 Open numbers, not yet decided (`specification/BLOCKS.md`, `specification/WORLD.md`):
@@ -37,7 +38,7 @@ Patches of potatoes and carrots that world generation makes (`specification/WORL
 
 ## Crops: reference values
 
-The reference game's numbers for its potato, carrot and wheat crops, next to the values above. The keys in square brackets name the source of each value; the pull request that added a value explains its key. The MVP crops take the reference rules for light, bonemeal and the unripe wheat drop (see Crops above). The operator's harvests and growth time stand; for those the reference value is kept here for comparison. Potatoes and carrots are crops like wheat: each is one block kind with a growth-stage state, planted from the potato, the carrot or wheat seeds (`specification/BLOCKS.md`, Plants); there is no potato block or carrot block of any other kind.
+The reference game's numbers for its potato, carrot and wheat crops, next to the values above. The keys in square brackets name the source of each value; the pull request that added a value explains its key. The MVP crops take the reference rules for light, bonemeal on a crop that is not yet grown and the unripe wheat drop (see Crops above). The operator's harvests and growth time stand; for those the reference value is kept here for comparison. Potatoes and carrots are crops like wheat: each is one block kind with a growth-stage state, planted from the potato, the carrot or wheat seeds (`specification/BLOCKS.md`, Plants); there is no potato block or carrot block of any other kind.
 
 | Rule | Potato crop | Carrot crop | Wheat crop | Status |
 |---|---|---|---|---|
@@ -48,7 +49,7 @@ The reference game's numbers for its potato, carrot and wheat crops, next to the
 | Grown harvest | 2 to 5 potatoes, 3 5/7 on average [CR] | 2 to 5 carrots, 3 5/7 on average [CR] | 1 wheat and 1 to 4 wheat seeds [WH] | differs from the operator's values above, which stand |
 | Harvest with the strongest luck enchantment (not in the MVP) | 5 3/7 on average [CR] | 5 3/7 on average [CR] | not given | reference, for the reference game |
 | Broken before it is grown | nothing | nothing | 1 wheat seeds [WH] | reference for wheat; operator for potato and carrot (Crops) |
-| Bonemeal | raises the growth stage by a random 2 to 5 [CR] | as the potato [CR] | not stated [WH] | reference; the MVP uses it for every crop (Crops) |
+| Bonemeal | raises the growth stage by a random 2 to 5 [CR] | as the potato [CR] | not stated [WH] | reference; the MVP uses it for every crop that is not yet grown, and on a grown crop it does nothing (Crops) |
 | Time from planting to grown | not stated | not stated | not stated | open for the reference game; the operator's 10 to 15 minutes stands |
 
 Food values of the produce. The hunger points are also in [Food](FOOD.md); their status is template [CR]. Saturation equals the hunger points ([Food: saturation](FOOD.md)). Status: operator.
