@@ -283,23 +283,13 @@ fn light_ring(eating: Query<&Eating>, mut segments: Query<(&RingSegment, &mut Ba
     }
 }
 
-/// The colours of the pixels of `image` that are not transparent.
-fn opaque_colors(image: &Image) -> Vec<Color> {
-    (0..image.height())
-        .flat_map(|y| (0..image.width()).map(move |x| (x, y)))
-        .filter_map(|(x, y)| image.get_color_at(x, y).ok())
-        .filter(|color| color.alpha() > 0.0)
-        .collect()
-}
-
 /// Sends crumbs flying from the top of the food for every bite that sounded:
 /// up and to the sides, in colours of the food's picture, or in a fixed
 /// colour when the picture is not there.
 fn spawn_crumbs(
     mut bites: MessageReader<PlayerSound>,
-    eating: Query<(), With<Eating>>,
-    food: Query<&ImageNode, With<EatingFood>>,
-    images: Option<Res<Assets<Image>>>,
+    eating: Query<&Eating>,
+    icons: Res<ItemIcons>,
     mut luck: ResMut<CrumbLuck>,
     stage: Query<Entity, With<EatingStage>>,
     mut commands: Commands,
@@ -308,18 +298,16 @@ fn spawn_crumbs(
         .read()
         .filter(|sound| **sound == PlayerSound::Bite)
         .count();
-    if bites == 0 || eating.is_empty() {
+    let Some(eating) = eating.iter().next() else {
+        return;
+    };
+    if bites == 0 {
         return;
     }
     let Ok(stage) = stage.single() else {
         return;
     };
-    let colors = food
-        .iter()
-        .next()
-        .and_then(|food| images.as_deref()?.get(&food.image))
-        .map(opaque_colors)
-        .unwrap_or_default();
+    let colors = icons.colors(&ItemStack::new(&eating.id, 1));
     let origin = Vec2::new(STAGE_SIZE / 2.0, FOOD_REST_TOP);
     for _ in 0..bites * CRUMBS_PER_BITE {
         let pick = (luck.unit() * colors.len() as f32) as usize;
@@ -382,8 +370,6 @@ mod tests {
     use std::time::Duration;
 
     use crate::food::{BREAD_ID, CARROT_ID};
-    use bevy::asset::RenderAssetUsages;
-    use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
     #[cfg(target_arch = "wasm32")]
@@ -739,11 +725,10 @@ mod tests {
     fn crumbs_take_the_colours_of_the_food_picture() {
         let mut app = app_in_the_world(FRAME);
         eat(&mut app, BREAD_ID, 0);
-        bite(&mut app);
         let picture = picture_of(&mut app, BREAD_ID).unwrap_or_default();
-        let images = app.world().resource::<Assets<Image>>();
+        let mut images = app.world_mut().resource_mut::<Assets<Image>>();
         let mut allowed = Vec::new();
-        if let Some(image) = images.get(&picture) {
+        if let Some(mut image) = images.get_mut(&picture) {
             for y in 0..image.height() {
                 for x in 0..image.width() {
                     if let Ok(color) = image.get_color_at(x, y)
@@ -753,8 +738,12 @@ mod tests {
                     }
                 }
             }
+            // Once the picture is on the graphics card, the main world's copy
+            // has no pixels any more.
+            image.data = None;
         }
         assert!(!allowed.is_empty(), "the picture has pixels to take");
+        bite(&mut app);
         let colors = crumb_colors(&mut app);
         assert!(!colors.is_empty(), "there are crumbs");
         assert!(
@@ -762,27 +751,6 @@ mod tests {
                 .iter()
                 .all(|c| allowed.contains(&c.to_srgba().with_alpha(1.0))),
             "{NO_SPEC}: the colours of crumbs come from the picture's visible pixels"
-        );
-    }
-
-    #[test]
-    fn crumb_colours_leave_out_transparent_pixels() {
-        // Two pixels: one red and solid, one green and see-through.
-        let image = Image::new(
-            Extent3d {
-                width: 2,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
-            TextureDimension::D2,
-            vec![255, 0, 0, 255, 0, 255, 0, 0],
-            TextureFormat::Rgba8UnormSrgb,
-            RenderAssetUsages::default(),
-        );
-        assert_eq!(
-            opaque_colors(&image),
-            vec![Color::srgba(1.0, 0.0, 0.0, 1.0)],
-            "{NO_SPEC}: only the visible pixels give a crumb its colour"
         );
     }
 

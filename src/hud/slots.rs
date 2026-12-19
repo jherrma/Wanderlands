@@ -52,9 +52,11 @@ pub struct SlotIcon;
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SlotLabel;
 
-/// The pictures of items, one for each texture, each made once.
+/// The pictures of items, one for each texture, each made once, with the
+/// colours of their visible pixels: the picture's own pixels are gone from
+/// the main world once it is on the graphics card, so they are kept here.
 #[derive(Resource, Default)]
-pub struct ItemIcons(HashMap<String, Handle<Image>>);
+pub struct ItemIcons(HashMap<String, (Handle<Image>, Vec<Color>)>);
 
 impl ItemIcons {
     /// The picture of the items of `stack`'s kind and state, if they have
@@ -66,14 +68,33 @@ impl ItemIcons {
         lookup: Option<&AssetLookup>,
     ) -> Option<Handle<Image>> {
         let name = icon_texture(&stack.id, &stack.states)?;
-        if let Some(known) = self.0.get(&name) {
+        if let Some((known, _)) = self.0.get(&name) {
             return Some(known.clone());
         }
         let (images, lookup) = (images?, lookup?);
-        let icon = images.add(lookup.texture(&name));
-        self.0.insert(name, icon.clone());
+        let picture = lookup.texture(&name);
+        let colors = opaque_colors(&picture);
+        let icon = images.add(picture);
+        self.0.insert(name, (icon.clone(), colors));
         Some(icon)
     }
+
+    /// The colours of the visible pixels of the picture of the items of
+    /// `stack`'s kind and state; none until [`Self::icon`] made the picture.
+    pub(super) fn colors(&self, stack: &ItemStack) -> &[Color] {
+        icon_texture(&stack.id, &stack.states)
+            .and_then(|name| self.0.get(&name))
+            .map_or(&[], |(_, colors)| colors)
+    }
+}
+
+/// The colours of the pixels of `image` that are not transparent.
+fn opaque_colors(image: &Image) -> Vec<Color> {
+    (0..image.height())
+        .flat_map(|y| (0..image.width()).map(move |x| (x, y)))
+        .filter_map(|(x, y)| image.get_color_at(x, y).ok())
+        .filter(|color| color.alpha() > 0.0)
+        .collect()
 }
 
 /// A slot on screen that shows `slot`, empty until the inventory is shown.
@@ -219,6 +240,8 @@ pub fn show_stack(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::asset::RenderAssetUsages;
+    use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -298,5 +321,26 @@ mod tests {
     fn an_item_without_a_picture_shows_its_name() {
         assert_eq!(slot_label("wanderlands:stick", 3, false), "stick 3");
         assert_eq!(slot_label("wanderlands:stick", 1, false), "stick");
+    }
+
+    #[test]
+    fn the_colours_of_a_picture_leave_out_transparent_pixels() {
+        // Two pixels: one red and solid, one green and see-through.
+        let image = Image::new(
+            Extent3d {
+                width: 2,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            vec![255, 0, 0, 255, 0, 255, 0, 0],
+            TextureFormat::Rgba8UnormSrgb,
+            RenderAssetUsages::default(),
+        );
+        assert_eq!(
+            opaque_colors(&image),
+            vec![Color::srgba(1.0, 0.0, 0.0, 1.0)],
+            "only the visible pixels give a crumb its colour (no spec gives this)"
+        );
     }
 }
