@@ -25,7 +25,7 @@ This file states which fluids the MVP has, how they spread and stop, how the pla
 - When the player places a block in the path of flowing water, the water behind it stops being fed and dries up.
 - Only solid blocks stop water. Water never flows into or through a solid block, a glass block included (`BLOCKS.md`).
 - Leaves stop water: water never flows into or through leaves of any tree type.
-- **Water sweeps small blocks away.** A passable block that is not solid, such as a torch, a sapling, grass, high grass or a flower, is swept away when flowing water reaches its place: the water takes the place, and the block drops as an item. Its drop is the same as when the player breaks it by hand (`BLOCKS.md`, `ITEMS.md`). A replaceable block, such as grass, is swept away in the same way.
+- **Water sweeps small blocks away.** A passable block that is not solid, such as a torch, a sapling, grass, high grass, a flower or a crop, is swept away when flowing water reaches its place: the water takes the place, and the block drops as an item. Its drop is the same as when the player breaks it by hand (`BLOCKS.md`, `ITEMS.md`). A replaceable block, such as grass, is swept away in the same way.
 - A glass pane can hold water. When the player places a pane in a place held by water, the pane and the water share that place, and the water stays. Water does not flow through a pane's place in any other way. When a pane that holds water is broken, the water stays in its place as still water.
 
 ## New still water

@@ -73,6 +73,7 @@ This rule holds for every living thing in the MVP: the player and every creature
 Tools and swords wear out with use. The fishing rod is the one exception: it is not worn out by use (`ITEMS.md`).
 
 - Every tool and sword wears a little with each use: a tool with each block it breaks, a hoe with each block it tills, scissors each time they take wool, a sword with each hit.
+- In creative mode no tool or sword wears (`GAME-MODES.md`).
 - The player can see how worn a tool or sword is.
 - A tool or sword made of a better material lasts longer. Gold is the exception: a gold hoe wears out sooner than a wood hoe. A hoe tills alike in every material; its material changes only how long it lasts. How long each lasts is data in `game-mechanics/TOOLS-AND-WEAPONS.md`.
 - When it is worn out, it breaks and is gone. The player sees and hears it break.
@@ -92,4 +93,3 @@ Armour and other protection that reduces damage are in `proposals/ARMOUR.md`. We
 - How does the recovery after a hit combine with the damage formula: which terms of the formula does the recovery part scale?
 - How does a weapon get its sharpness level, which weapons can have one, and what is the highest level? What name does the player see for it?
 - Which status effects that raise hit damage does the MVP have, if any?
-- Do tools and swords wear in creative mode?

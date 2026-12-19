@@ -68,7 +68,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - dough (made from wheat and a bucket of water)
 - bread (baked from dough in the furnace)
 - bones (plain word; dropped by wolves and hostile creatures; tames a wolf; origin: reference)
-- bonemeal (plain word for the real fertilizer made from ground bones; crafted from bones; grows a sapling or a crop at once; origin: reference; the reference game uses a near-identical name, which the operator chose; allowed as a plain word under rule 20)
+- bonemeal (plain word for the real fertilizer made from ground bones; crafted from bones; grows a sapling at once and moves a crop that is not yet grown forward by a few growth stages; origin: reference; the reference game uses a near-identical name, which the operator chose; allowed as a plain word under rule 20)
 - wool (plain word; from sheep; origin: reference)
 - scissors (plain word; the iron tool that takes wool from a sheep; origin: reference)
 - bed (plain word; a block that sets the player's spawn point; origin: reference)

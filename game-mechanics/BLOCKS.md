@@ -96,7 +96,7 @@ How to read the table:
 | Grass | yes | open | passable | a small plant ([Blocks: plants](#blocks-plants)) | yes ([Blocks: plants](#blocks-plants)) | yes | no | no | 0 | reference |
 | High grass | yes | open | passable | a taller plant ([Blocks: plants](#blocks-plants)) | yes ([Blocks: plants](#blocks-plants)) | yes | no | no | 0 | reference |
 | Flowers (each kind) | yes | yes | passable | a small plant; a tall flower is two blocks high ([Flowers](FLOWERS.md)) | yes ([Blocks: plants](#blocks-plants)) | no ([Blocks: plants](#blocks-plants)) | no | no | 0 | reference |
-| Potato crop, carrot crop, wheat crop | yes | yes: planted on tilled dirt from a potato, a carrot or wheat seeds | open | open; it shows its growth stage | open | open | no | no | 0 | reference |
+| Potato crop, carrot crop, wheat crop | yes | yes: planted on tilled dirt from a potato, a carrot or wheat seeds | passable: operator | open; it shows its growth stage | open | open | no | no | 0 | reference |
 | Water | no | open | passable; the player swims | a fluid with a level ([Water](FLUIDS.md)) | in part | yes | no | no | 0 | reference |
 | Lava | no | open | passable | a fluid with a level ([Lava](FLUIDS.md)) | open | open | no | no | 15 | reference |
 | Obsidian | yes | yes | solid | full | no | no | no | no | 0 | reference |
@@ -121,7 +121,7 @@ Open questions:
 - Can the player break fire, and place a block in its place (`specification/FIRE.md`, Open questions)? Can the player place fire at all (no tool lights fire yet)?
 - Are leaves solid, are they full, and are they replaceable? `specification/FLUIDS.md` says leaves stop water; no goal state says whether the player stands on them or walks through them.
 - The shape of tilled dirt, and whether it lets light through.
-- Are crops passable and replaceable, and what shape do they have at each growth stage?
+- Are crops replaceable, and what shape do they have at each growth stage?
 - Is lava replaceable, so that placing a block in still or flowing lava removes it?
 - Is snow solid or passable, how high is its collision at each number of layers, and is a single layer replaceable (`specification/BLOCKS.md`, Open questions)?
 - Which of these let light and sight pass: snow, lava, saplings, crops, fire, the bed, the fence, the fence gate and both stairs? Tilled dirt is listed above.
@@ -154,8 +154,8 @@ What each block kind drops, which tool it needs to drop anything, which tool cla
 | Grass | nothing ([Blocks: plants](#blocks-plants)) | nothing | none | 0 | at once |
 | High grass | 1 wheat seeds with a chance of 50 percent, otherwise nothing ([Crops](CROPS.md)) | nothing | none | 0 | at once |
 | Flowers (each kind) | itself | nothing | none | 0 | at once |
-| Potato crop | grown: 3 to 4 potatoes ([Crops](CROPS.md)); not grown: open | nothing | none | 0 | at once |
-| Carrot crop | grown: 3 to 4 carrots; not grown: open | nothing | none | 0 | at once |
+| Potato crop | grown: 3 to 4 potatoes ([Crops](CROPS.md)); not grown: nothing | nothing | none | 0 | at once |
+| Carrot crop | grown: 3 to 4 carrots; not grown: nothing | nothing | none | 0 | at once |
 | Wheat crop | grown: 2 to 3 wheat seeds and 2 to 3 wheat; not grown: 1 wheat seeds | nothing | none | 0 | at once |
 | Water, lava | cannot be broken | | | | |
 | Obsidian | itself ([Obsidian](OBSIDIAN.md)) | a diamond pickaxe | pickaxe | 50 | 250, no drop |

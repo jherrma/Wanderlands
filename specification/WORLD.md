@@ -32,7 +32,7 @@ This file states how worlds are made, saved and loaded, which terrain features t
 - The land has plains, hills, mountains and valleys. Its surface is covered by the blocks that suit its biome, such as grass over dirt (`BLOCKS.md`).
 - Below the surface the world is mostly stone. Dirt, sand and gravel lie in pockets and layers.
 - Trees grow on suitable ground, in numbers that suit the biome.
-- Patches of potatoes and carrots are made in some dirt, in every biome, so the player may find them in the world (`BLOCKS.md`). A patch is a small group of plants, and only some chunks hold one. The size of a patch and how often patches occur are data in `game-mechanics/CROPS.md` (Wild patches).
+- Patches of potatoes and carrots are made in some dirt, in every biome, so the player may find them in the world (`BLOCKS.md`). A patch is a small group of plants, and only some chunks hold one. The plants stand on dirt and are made already grown, at their last growth stage (`BLOCKS.md`). The size of a patch and how often patches occur are data in `game-mechanics/CROPS.md` (Wild patches).
 - Ore is hidden in the stone: coal, iron, copper, gold and diamond. Each kind lies at the depths and in the amounts where it is meant to be found, so the player must dig down to find the rarer ones. Where each kind lies is data in `game-mechanics/WORLD.md`.
 
 ### Caves

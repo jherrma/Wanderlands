@@ -34,7 +34,7 @@ Time in seconds, with the hand and with the matching tool class of each material
 | Stone stairs | 1.5 | pickaxe; needs any pickaxe | 7.5, no drop | 1.15 | 0.6 | 0.45 | 0.4 | 0.2 | 0.3 |
 | Tilled dirt | 0.5 | shovel; needs no tool | 0.75, gives its drop (dirt) | 0.4 | 0.2 | 0.15 | 0.15 | 0.1 | 0.1 |
 | High grass, flowers | 0 | no faster class; needs no tool | at once | at once | at once | at once | at once | at once | at once |
-| Potato crop, carrot crop, wheat crop | 0 | no faster class; needs no tool | at once, gives its drop when grown | at once | at once | at once | at once | at once | at once |
+| Potato crop, carrot crop, wheat crop | 0 | no faster class; needs no tool | at once, gives its drop ([Blocks: drops and tools](BLOCKS.md)); an unripe potato or carrot crop gives nothing | at once | at once | at once | at once | at once | at once |
 | Bed | 0.2 | no faster class; needs no tool | 0.3, gives its drop | 0.3 | 0.3 | 0.3 | 0.3 | 0.3 | 0.3 |
 | Fence gate | 2 | axe; needs no tool | 3, gives its drop | 1.5 | 0.75 | 0.6 | 0.5 | 0.25 | 0.4 |
 | Fence | 2 | axe; needs no tool | 3, gives its drop | 1.5 | 0.75 | 0.6 | 0.5 | 0.25 | 0.4 |
