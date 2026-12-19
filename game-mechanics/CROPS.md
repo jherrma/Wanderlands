@@ -4,8 +4,13 @@ Wetting tilled dirt, crop growth time, light, bonemeal and harvests, and the ref
 
 ## Crops
 
-- Water wets tilled dirt up to 4 blocks away, as in the reference game.
-- A crop on dry tilled dirt does not grow.
+- Water wets tilled dirt within 4 blocks, measured as a square: up to 4 blocks away in each of the two sideways directions, diagonals included, at the level of the tilled dirt, one level above it and one level below it. Status: operator.
+- Still water and flowing water both wet tilled dirt. Status: operator.
+- Wetting is not instant: it spreads outward from the water one block every 8 seconds (160 ticks), so tilled dirt 1 block away turns wet 8 seconds after water comes, and tilled dirt 4 blocks away after 32 seconds. Status: operator.
+- Drying goes at the same pace when the water goes: one block every 8 seconds, the tilled dirt nearest the former water first. Status: operator.
+- The distance for this pace is the larger of the two sideways distances, the same distance as for the wetting range. Status: operator.
+- A crop on dry tilled dirt does not grow. It keeps its growth stage and the time it has already grown, and goes on from there once the tilled dirt is wet again. Status: operator.
+- While the game is paused, crops do not grow and tilled dirt does not turn wet or dry. Status: operator.
 - A potato or carrot crop broken before it is ripe drops nothing. Status: operator.
 - High grass, when broken, drops 1 wheat seeds with a chance of 50 percent, and nothing otherwise.
 - A grown potato crop gives 3 to 4 potatoes, and a grown carrot crop 3 to 4 carrots. Not a power of two, because the operator chose the range.
@@ -20,7 +25,6 @@ Open numbers, not yet decided (`specification/BLOCKS.md`, `specification/WORLD.m
 - The chance that a potato or carrot harvest gives 3 and the chance that it gives 4.
 - The chances of each amount within the wheat harvest's ranges of wheat seeds and wheat.
 - How the growth time of each crop falls within its range of 10 to 15 minutes.
-- What a potato or carrot crop gives when broken before it is grown: the reference does not say.
 
 ## Wild patches
 
@@ -29,6 +33,7 @@ Patches of potatoes and carrots that world generation makes (`specification/WORL
 - A patch holds 2 to 8 plants.
 - A chunk holds a patch with a chance of 5 percent ([World: chunks](WORLD.md)). Not a power of two, because the operator chose the value.
 - Patches occur in every biome.
+- The crops of a patch stand on dirt, are made already grown, at stage 7, and do not grow.
 
 ## Crops: reference values
 
@@ -42,7 +47,7 @@ The reference game's numbers for its potato, carrot and wheat crops, next to the
 | Light needed to grow | 9 or more [CR] | 9 or more [CR] | not stated | reference; the MVP uses 9 for every crop (Crops) |
 | Grown harvest | 2 to 5 potatoes, 3 5/7 on average [CR] | 2 to 5 carrots, 3 5/7 on average [CR] | 1 wheat and 1 to 4 wheat seeds [WH] | differs from the operator's values above, which stand |
 | Harvest with the strongest luck enchantment (not in the MVP) | 5 3/7 on average [CR] | 5 3/7 on average [CR] | not given | reference, for the reference game |
-| Broken before it is grown | not stated [CR] | not stated [CR] | 1 wheat seeds [WH] | reference for wheat; open for potato and carrot |
+| Broken before it is grown | nothing | nothing | 1 wheat seeds [WH] | reference for wheat; operator for potato and carrot (Crops) |
 | Bonemeal | raises the growth stage by a random 2 to 5 [CR] | as the potato [CR] | not stated [WH] | reference; the MVP uses it for every crop (Crops) |
 | Time from planting to grown | not stated | not stated | not stated | open for the reference game; the operator's 10 to 15 minutes stands |
 
@@ -54,6 +59,3 @@ Food values of the produce. The hunger points are also in [Food](FOOD.md); their
 | Carrot | 3 | 3 |
 
 A baked potato is a potato smelted in the furnace [CR] ([Furnace](FURNACE.md)).
-
-Open questions from the reference values:
-- What does a potato or carrot crop give when broken before it is grown? Not stated.

@@ -100,7 +100,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Creatures: appearing and vanishing (heading) | [CREATURES.md](CREATURES.md) | Light, distance and block rules for hostile creatures appearing and vanishing. |
 | Creatures: health (heading) | [CREATURES.md](CREATURES.md) | Maximum health of each creature. |
 | Creatures: sizes (heading) | [CREATURES.md](CREATURES.md) | Width and height of each creature and of the player. |
-| Crops (heading) | [CROPS.md](CROPS.md) | Wetting range, harvests, growth time, light to plant and to grow, bonemeal, unripe drops, seeds from high grass. |
+| Crops (heading) | [CROPS.md](CROPS.md) | Wetting range and pace, harvests, growth time, light to plant and to grow, bonemeal, unripe drops, seeds from high grass. |
 | Crops: reference values (heading) | [CROPS.md](CROPS.md) | The reference game's growth stages, light, harvests, bonemeal and food values for potato, carrot and wheat. |
 | Damage from hits | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Hit damage: the hand 1; swords by material (wood and gold 4, stone and copper 5, iron 6, diamond 7); axe, pickaxe, shovel and hoe by material; open: other items and the scissors. |
 | Damage formula (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | (base damage + effects) × critical + sharpness; critical 1.5; effect values open. |
@@ -221,7 +221,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Noise scales (heading) | [WORLD.md](WORLD.md) | Starting values, open: blocks per cycle of continentalness, erosion, weirdness, temperature and humidity. |
 | Textures | [ART-STYLE.md](ART-STYLE.md) | Block, item and creature texture sizes. |
 | Tick | [FURNACE.md](FURNACE.md), [BREAKING-TIMES.md](BREAKING-TIMES.md) | One tick lasts 0.05 second; 20 ticks make 1 second. |
-| Tilled dirt | [BLOCKS.md](BLOCKS.md), [CROPS.md](CROPS.md), [RECIPES.md](RECIPES.md) | Wet state; wetting range; made with a hoe, no recipe. |
+| Tilled dirt | [BLOCKS.md](BLOCKS.md), [CROPS.md](CROPS.md), [RECIPES.md](RECIPES.md) | Wet state; wetting range and pace; made with a hoe, no recipe. |
 | Tool materials and tiers | [RECIPES.md](RECIPES.md), [BREAKING-TIMES.md](BREAKING-TIMES.md) | Tool recipes by material; tool speeds by material. |
 | Torch | [RECIPES.md](RECIPES.md), [LIGHT.md](LIGHT.md), [BLOCKS.md](BLOCKS.md) | Recipe; light level 14; the state `facing` (`up`, `north`, `south`, `east`, `west`). |
 | Trees: leaves and saplings (heading) | [MISC.md](MISC.md) | Open numbers for leaves and saplings. |
@@ -232,7 +232,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | View under water (heading) | [FLUIDS.md](FLUIDS.md) | Dark blue view under water, thick at first and clearing with time; the eyes count, not the feet. |
 | Water (heading) | [FLUIDS.md](FLUIDS.md) | Water spread (7 blocks, one block every 5 ticks, evenly, unlimited fall), levels, new still water between two still water blocks, blocks swept away by water. |
 | Wear (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Hoe uses by material; open: uses of the other tools and the swords. |
-| Wild patches (heading) | [CROPS.md](CROPS.md) | Size of the wild patches of potatoes and carrots, how often a chunk holds one, and in which biomes. |
+| Wild patches (heading) | [CROPS.md](CROPS.md) | Size of the wild patches of potatoes and carrots, how often a chunk holds one, in which biomes, and that its crops are grown and do not grow. |
 | Wolf | [CREATURES.md](CREATURES.md) | Health wild and tamed, size, bite (open). |
 | Workbench | [RECIPES.md](RECIPES.md) | Recipe; 3 by 3 grid. |
 | World height (heading) | [WORLD.md](WORLD.md) | 256 blocks tall: lowest level 0 (bedrock), highest level 255; surface at 64, sea level at 62; land up to level 192 on the highest mountains. |

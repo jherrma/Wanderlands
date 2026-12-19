@@ -55,7 +55,7 @@ How world generation places the small flowers of the plains. Status of every lin
 
 ## Bonemeal on flowers
 
-The reference game's rules [F][TF]. Status: template. Whether the MVP has them is open (`specification/BLOCKS.md`, Open questions).
+The reference game's rules [F][TF]. Status: template. The MVP does not have them: bonemeal used on any block that is neither a sapling nor a crop does nothing (`specification/ITEMS.md`, Bonemeal).
 
 - Bonemeal used on a grass block spreads small flowers around it.
 - Bonemeal used on a tall flower makes one more of the same flower.

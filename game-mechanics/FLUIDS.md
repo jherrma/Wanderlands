@@ -19,7 +19,7 @@ New still water (`specification/FLUIDS.md`, New still water):
 
 What water does to other blocks (`specification/FLUIDS.md`, How water spreads):
 - Only solid blocks stop water. Status: operator.
-- A passable block that is not solid (a torch, a sapling, grass, high grass, a flower and the like) is swept away by flowing water and drops as an item; the drop is the same as when the player breaks it by hand. Status: operator.
+- A passable block that is not solid (a torch, a sapling, grass, high grass, a flower, a crop and the like) is swept away by flowing water and drops as an item; the drop is the same as when the player breaks it by hand. Status: operator.
 - When a glass pane that holds water is broken, the water stays in its place as still water. Status: operator.
 
 ## View under water
