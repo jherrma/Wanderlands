@@ -53,7 +53,7 @@ This file states the player's hunger, the food of the MVP, how eating works, how
 
 ## Eating
 
-- The player eats by holding food in hand and using it with the right mouse button (`CONTROLS.md`).
+- The player eats by holding food in hand and using it with the right mouse button (`CONTROLS.md`). Pointing at a usable block, such as the workbench or the furnace, uses that block and eats nothing (`BLOCKS.md`).
 - Eating takes a short moment, which the player can see and hear. The time is data in `game-mechanics/FOOD.md`. When it ends, one food item is used up and the hunger bar fills by that food's amount, and saturation grows by the same amount.
 - While the player eats, the food being eaten is shown at the bottom of the view, moving up and down, with crumbs flying from it. A progress ring shows how far the eating has come.
 - When one food item has been eaten and the player still holds the use action and the hunger bar is not full, eating starts again at once with the next item of the stack. It goes on until the player lets go of the use action, the hunger bar is full, or the stack runs out.
