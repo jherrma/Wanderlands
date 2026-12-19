@@ -8,7 +8,9 @@
 //! next item of the stack. A right click that uses the pointed block or
 //! plants the food in hand eats nothing ([`super::placing`]).
 //!
-//! What the player sees and hears while eating is not here yet.
+//! While the player eats, a bite sounds every few ticks, as the player's own
+//! sound (`specification/SOUND.md`, Goals). What the player sees while eating
+//! is not here yet.
 
 use bevy::prelude::*;
 
@@ -16,11 +18,17 @@ use super::hunger::{MAX_HUNGER, PlayerHunger};
 use crate::app_state::{InGameOverlay, overlay_open};
 use crate::food::{self, Hunger};
 use crate::inventory::Inventory;
+use crate::sound::play::PlayerSound;
 use crate::tick::TICKS_PER_SECOND;
 
 /// The ticks eating one food item takes: 1.6 seconds
 /// (`game-mechanics/FOOD.md`, Food).
 pub const EATING_TICKS: u32 = 8 * TICKS_PER_SECOND as u32 / 5;
+
+/// The ticks between two bites while the player eats
+/// (`game-mechanics/SOUND.md`, Reach and timing). The first bite is on the
+/// first tick, as the first tap of digging is (`crate::sound::blocks`).
+pub const BITE_TICKS: u32 = 4;
 
 /// A player who is eating: the hotbar slot and the food being eaten, and
 /// the ticks eaten so far.
@@ -86,7 +94,9 @@ pub(super) fn start_eating(
 
 /// One tick of eating. Eating stops, with nothing used up, when the right
 /// mouse button is up, an in-game screen is open or the food is no longer in
-/// hand. On the last tick one item is used up and the bar and saturation fill;
+/// hand. A bite sounds on every `BITE_TICKS`th tick, counted from the eating
+/// ticks, so that none is lost when several ticks run in one frame. On the
+/// last tick one item is used up and the bar and saturation fill;
 /// while the button is still held, eating starts again at once with the next
 /// item, until the bar is full or the stack runs out.
 pub(super) fn eat(
@@ -94,6 +104,7 @@ pub(super) fn eat(
     overlay: Option<Res<State<InGameOverlay>>>,
     inventory: Option<ResMut<Inventory>>,
     mut players: Query<(Entity, &mut PlayerHunger, &mut Eating)>,
+    mut sounds: MessageWriter<PlayerSound>,
     mut commands: Commands,
 ) {
     let held = mouse.is_some_and(|mouse| mouse.pressed(MouseButton::Right))
@@ -107,6 +118,9 @@ pub(super) fn eat(
         if !eating.still_in_hand(inventory) {
             commands.entity(player).remove::<Eating>();
             continue;
+        }
+        if eating.ticks.is_multiple_of(BITE_TICKS) {
+            sounds.write(PlayerSound::Bite);
         }
         eating.ticks += 1;
         if eating.ticks < EATING_TICKS {
@@ -153,6 +167,18 @@ mod tests {
         ticks.0 += 1;
     }
 
+    /// The bites heard so far, counted the way the sound area reads them: once
+    /// a frame, from all the ticks of that frame.
+    #[derive(Resource, Default)]
+    struct Bites(u32);
+
+    fn count_bites(mut sounds: MessageReader<PlayerSound>, mut bites: ResMut<Bites>) {
+        bites.0 += sounds
+            .read()
+            .filter(|sound| **sound == PlayerSound::Bite)
+            .count() as u32;
+    }
+
     /// An app in play with one player whose bar holds `points` and
     /// saturation `saturation`, with `stack` in hotbar slot 0, in hand, and
     /// slot 1 empty. One update is one tick.
@@ -166,8 +192,13 @@ mod tests {
             .add_sub_state::<InGameOverlay>()
             .init_resource::<ButtonInput<MouseButton>>()
             .init_resource::<Ticks>()
+            .init_resource::<Bites>()
+            .add_message::<PlayerSound>()
             .add_systems(FixedUpdate, (count_tick, eat.run_if(playing)).chain())
-            .add_systems(Update, start_eating.run_if(player_controls));
+            .add_systems(
+                Update,
+                (start_eating.run_if(player_controls), count_bites).chain(),
+            );
         let mut hotbar: [Option<ItemStack>; HOTBAR_SLOTS] = Default::default();
         hotbar[0] = Some(stack);
         app.insert_resource(Inventory::from_slots(hotbar, Default::default(), 0));
@@ -224,8 +255,88 @@ mod tests {
             .map_or(0, |stack| stack.count)
     }
 
+    fn bites_of(app: &App) -> u32 {
+        app.world().resource::<Bites>().0
+    }
+
     fn select(app: &mut App, slot: usize) {
         assert!(app.world_mut().resource_mut::<Inventory>().select(slot));
+    }
+
+    #[test]
+    fn a_bite_sounds_every_4_ticks_from_the_first_tick_of_eating() {
+        // game-mechanics/SOUND.md, Reach and timing: while the player eats,
+        // a bite plays every 4 ticks, the first on the first tick, as the
+        // taps of digging do (12 ticks of digging give 3 taps). So one eat
+        // of 32 ticks has 8 bites, after 1, 5, 9, ... ticks.
+        let mut app = app_holding(10, 0, ItemStack::new(BREAD_ID, 3));
+        press_right(&mut app);
+        for tick in 1..=EATING_TICKS {
+            run_ticks(&mut app, 1);
+            assert_eq!(
+                bites_of(&app),
+                tick.div_ceil(4),
+                "after {tick} ticks of eating"
+            );
+        }
+        assert_eq!(bites_of(&app), 8, "one full eat");
+    }
+
+    #[test]
+    fn the_bites_go_on_every_4_ticks_into_the_next_item() {
+        // game-mechanics/SOUND.md, Reach and timing: a bite every 4 ticks
+        // while the player eats. specification/FOOD-AND-HUNGER.md, Eating:
+        // holding on eats the next item at once, so eating goes on and the
+        // bites keep their beat: the last bite of the first loaf is after 29
+        // ticks, the first of the second after 33.
+        let mut app = app_holding(10, 0, ItemStack::new(BREAD_ID, 3));
+        press_right(&mut app);
+        for tick in 1..=2 * EATING_TICKS {
+            run_ticks(&mut app, 1);
+            assert_eq!(
+                bites_of(&app),
+                tick.div_ceil(4),
+                "after {tick} ticks of eating"
+            );
+        }
+        assert_eq!(left_in_hand_slot(&app), 1, "two loaves eaten");
+    }
+
+    #[test]
+    fn no_bite_is_lost_when_several_ticks_run_in_one_frame() {
+        // game-mechanics/SOUND.md, Reach and timing: a bite every 4 ticks,
+        // however the ticks fall into frames. 8 ticks a frame hold two bites.
+        let mut app = app_holding(10, 0, ItemStack::new(BREAD_ID, 3));
+        press_right(&mut app);
+        app.world_mut()
+            .resource_mut::<Time<Virtual>>()
+            .set_max_delta(TICK * 8);
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(TICK * 8));
+        run_ticks(&mut app, EATING_TICKS);
+        assert_eq!(bites_of(&app), 8);
+    }
+
+    #[test]
+    fn no_bite_sounds_when_nothing_is_eaten() {
+        // specification/FOOD-AND-HUNGER.md, Eating: a player whose bar is
+        // full cannot eat, so there is nothing to bite.
+        let mut app = app_holding(MAX_HUNGER, 0, ItemStack::new(BREAD_ID, 3));
+        press_right(&mut app);
+        run_ticks(&mut app, EATING_TICKS);
+        assert_eq!(bites_of(&app), 0);
+    }
+
+    #[test]
+    fn no_bite_sounds_after_letting_go() {
+        // specification/FOOD-AND-HUNGER.md, Eating: letting go stops eating,
+        // and the bites stop with it.
+        let mut app = app_holding(10, 0, ItemStack::new(BREAD_ID, 3));
+        press_right(&mut app);
+        run_ticks(&mut app, 6);
+        assert_eq!(bites_of(&app), 2, "bites at the 1st and 5th tick");
+        release_right(&mut app);
+        run_ticks(&mut app, 20);
+        assert_eq!(bites_of(&app), 2);
     }
 
     #[test]

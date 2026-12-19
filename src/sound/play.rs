@@ -1,12 +1,12 @@
-//! Playing a sound in the world: its variant, its variation in pitch and
-//! loudness, how far it reaches and the volume setting
-//! (`game-mechanics/SOUND.md`; `specification/SOUND.md`, Goals).
+//! Playing a sound: in the world, or as the player's own. Its variant, its
+//! variation in pitch and loudness, how far it reaches and the volume
+//! setting (`game-mechanics/SOUND.md`; `specification/SOUND.md`, Goals).
 
 use std::collections::HashMap;
 
 use bevy::audio::{
-    AudioPlayer, AudioSinkPlayback, AudioSource, GlobalVolume, PlaybackMode, PlaybackSettings,
-    SpatialAudioSink, SpatialListener, SpatialScale, Volume,
+    AudioPlayer, AudioSink, AudioSinkPlayback, AudioSource, GlobalVolume, PlaybackMode,
+    PlaybackSettings, SpatialAudioSink, SpatialListener, SpatialScale, Volume,
 };
 use bevy::prelude::*;
 
@@ -95,6 +95,48 @@ pub struct BlockSound {
     pub at: Vec3,
 }
 
+/// A sound that is the player's own, heard at the same loudness wherever the
+/// player looks (`specification/SOUND.md`, Goals).
+#[derive(Message, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PlayerSound {
+    /// One bite while the player eats (`specification/SOUND.md`, Which events
+    /// make a sound, Items).
+    Bite,
+}
+
+impl PlayerSound {
+    /// Every sound of the player's own.
+    pub const ALL: [PlayerSound; 1] = [PlayerSound::Bite];
+
+    /// The name part of its sounds' names.
+    pub fn key(self) -> &'static str {
+        match self {
+            PlayerSound::Bite => "eating_bite",
+        }
+    }
+
+    /// How many variants it has (`game-mechanics/SOUND.md`, Loudness and
+    /// length).
+    pub fn variants(self) -> u32 {
+        match self {
+            PlayerSound::Bite => 3,
+        }
+    }
+
+    /// Its loudness in dB below the loudest sound of play
+    /// (`game-mechanics/SOUND.md`, Loudness and length).
+    pub fn loudness(self) -> f32 {
+        match self {
+            PlayerSound::Bite => -10.0,
+        }
+    }
+}
+
+/// The logical name of variant `variant` (from 1) of `sound`.
+pub fn player_sound_name(sound: PlayerSound, variant: u32) -> String {
+    format!("wanderlands:sound/item/{}_{variant}", sound.key())
+}
+
 /// Up to how far a sound is heard at full loudness, in blocks
 /// (`game-mechanics/SOUND.md`, Reach and timing).
 pub const FULL_REACH: f32 = 2.0;
@@ -130,7 +172,14 @@ pub const LOUDNESS_VARIATION: f32 = 2.0;
 #[derive(Resource, Debug, Clone)]
 pub struct Variety {
     state: u64,
-    last: HashMap<(Material, BlockEvent), u32>,
+    last: HashMap<Sound, u32>,
+}
+
+/// A sound whose last variant is remembered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Sound {
+    Block(Material, BlockEvent),
+    Player(PlayerSound),
 }
 
 impl Default for Variety {
@@ -167,8 +216,17 @@ impl Variety {
     /// The variant, from 1, of the sound `event` makes on `material` to play
     /// now: any of them, but not the one that played last.
     pub fn pick(&mut self, material: Material, event: BlockEvent) -> u32 {
-        let count = event.variants();
-        let last = self.last.get(&(material, event)).copied();
+        self.pick_of(Sound::Block(material, event), event.variants())
+    }
+
+    /// The variant, from 1, of `sound` to play now: any of them, but not the
+    /// one that played last.
+    pub fn pick_player(&mut self, sound: PlayerSound) -> u32 {
+        self.pick_of(Sound::Player(sound), sound.variants())
+    }
+
+    fn pick_of(&mut self, sound: Sound, count: u32) -> u32 {
+        let last = self.last.get(&sound).copied();
         let variant = match last {
             Some(last) if count > 1 => {
                 // One of the others: count the variants from 1, skipping the last.
@@ -177,7 +235,7 @@ impl Variety {
             }
             _ => (self.next() % u64::from(count)) as u32 + 1,
         };
-        self.last.insert((material, event), variant);
+        self.last.insert(sound, variant);
         variant
     }
 
@@ -194,15 +252,16 @@ impl Variety {
     }
 }
 
-/// The block sounds, each variant ready to play, or missing when no source
-/// gives a usable one; a missing variant stays silent.
+/// The sounds, each variant ready to play, or missing when no source gives a
+/// usable one; a missing variant stays silent.
 #[derive(Resource, Debug, Clone, Default)]
 pub struct SoundBank {
     blocks: HashMap<(Material, BlockEvent, u32), Handle<AudioSource>>,
+    players: HashMap<(PlayerSound, u32), Handle<AudioSource>>,
 }
 
 impl SoundBank {
-    /// The bank with every block sound the lookup gives, added to `sources`.
+    /// The bank with every sound the lookup gives, added to `sources`.
     pub fn load(lookup: &AssetLookup, sources: &mut Assets<AudioSource>) -> Self {
         let mut blocks = HashMap::new();
         for material in Material::ALL {
@@ -215,10 +274,18 @@ impl SoundBank {
                 }
             }
         }
-        Self { blocks }
+        let mut players = HashMap::new();
+        for sound in PlayerSound::ALL {
+            for variant in 1..=sound.variants() {
+                if let Some(source) = lookup.sound(&player_sound_name(sound, variant)) {
+                    players.insert((sound, variant), sources.add(source));
+                }
+            }
+        }
+        Self { blocks, players }
     }
 
-    /// The bank that plays `handle` for every block sound.
+    /// The bank that plays `handle` for every sound.
     pub fn all_the_same(handle: Handle<AudioSource>) -> Self {
         let mut blocks = HashMap::new();
         for material in Material::ALL {
@@ -228,7 +295,13 @@ impl SoundBank {
                 }
             }
         }
-        Self { blocks }
+        let mut players = HashMap::new();
+        for sound in PlayerSound::ALL {
+            for variant in 1..=sound.variants() {
+                players.insert((sound, variant), handle.clone());
+            }
+        }
+        Self { blocks, players }
     }
 
     /// Variant `variant` of the sound `event` makes on `material`, if any.
@@ -239,6 +312,11 @@ impl SoundBank {
         variant: u32,
     ) -> Option<&Handle<AudioSource>> {
         self.blocks.get(&(material, event, variant))
+    }
+
+    /// Variant `variant` of `sound`, if any.
+    pub fn player(&self, sound: PlayerSound, variant: u32) -> Option<&Handle<AudioSource>> {
+        self.players.get(&(sound, variant))
     }
 }
 
@@ -260,7 +338,7 @@ pub fn volume_share(settings: &Settings) -> f32 {
     settings.volume.min(MAX_VOLUME) as f32 / MAX_VOLUME as f32
 }
 
-/// Loads the block sounds at startup.
+/// Loads the sounds at startup.
 pub(super) fn load_bank(
     mut commands: Commands,
     lookup: Res<AssetLookup>,
@@ -328,12 +406,48 @@ pub(super) fn play_block_sounds(
     }
 }
 
+/// Starts each sound of the player's own written since the last update, at
+/// the same loudness wherever the player looks: it is not placed in the
+/// world, so it has no direction and does not fade. The engine multiplies
+/// its loudness by the volume setting when it starts.
+pub(super) fn play_player_sounds(
+    mut commands: Commands,
+    mut sounds: MessageReader<PlayerSound>,
+    bank: Option<Res<SoundBank>>,
+    mut variety: ResMut<Variety>,
+) {
+    let Some(bank) = bank else {
+        sounds.clear();
+        return;
+    };
+    for sound in sounds.read() {
+        let variant = variety.pick_player(*sound);
+        let Some(handle) = bank.player(*sound, variant) else {
+            continue;
+        };
+        let decibels = sound.loudness() + variety.loudness();
+        let base = Volume::Decibels(decibels).to_linear();
+        commands.spawn((
+            AudioPlayer(handle.clone()),
+            PlaybackSettings {
+                mode: PlaybackMode::Despawn,
+                volume: Volume::Linear(base),
+                speed: variety.pitch(),
+                spatial: false,
+                ..PlaybackSettings::ONCE
+            },
+            BaseVolume(base),
+        ));
+    }
+}
+
 /// Sets the loudness of all sounds to the volume setting, for sounds that
 /// start from now on and for those playing.
 pub(super) fn apply_volume(
     settings: Option<Res<Settings>>,
     mut volume: ResMut<GlobalVolume>,
-    mut playing: Query<(&mut SpatialAudioSink, &BaseVolume)>,
+    mut in_the_world: Query<(&mut SpatialAudioSink, &BaseVolume)>,
+    mut own: Query<(&mut AudioSink, &BaseVolume)>,
 ) {
     let Some(settings) = settings else {
         return;
@@ -343,7 +457,10 @@ pub(super) fn apply_volume(
     }
     let share = volume_share(&settings);
     volume.volume = Volume::Linear(share);
-    for (mut sink, base) in &mut playing {
+    for (mut sink, base) in &mut in_the_world {
+        sink.set_volume(Volume::Linear(base.0 * share));
+    }
+    for (mut sink, base) in &mut own {
         sink.set_volume(Volume::Linear(base.0 * share));
     }
 }
@@ -374,6 +491,20 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    #[test]
+    fn the_game_ships_every_variant_of_the_eating_bite() {
+        // game-mechanics/SOUND.md, Loudness and length: the eating bite has
+        // 3 variants.
+        let bank = SoundBank::load(&AssetLookup::default(), &mut Assets::default());
+        for variant in 1..=3 {
+            assert!(
+                bank.player(PlayerSound::Bite, variant).is_some(),
+                "{} is missing",
+                player_sound_name(PlayerSound::Bite, variant),
+            );
         }
     }
 
@@ -426,6 +557,29 @@ mod tests {
                 last = Some(variant);
             }
         }
+    }
+
+    #[test]
+    fn no_variant_of_the_bite_plays_twice_in_a_row() {
+        // game-mechanics/SOUND.md, Variation.
+        let mut variety = Variety::seeded(13);
+        let mut last = None;
+        for _ in 0..1000 {
+            let variant = variety.pick_player(PlayerSound::Bite);
+            assert_ne!(Some(variant), last, "the bite played {variant} twice");
+            last = Some(variant);
+        }
+    }
+
+    #[test]
+    fn every_variant_of_the_bite_gets_its_turn() {
+        // game-mechanics/SOUND.md, Loudness and length: 3 variants, and each
+        // time it plays, one of them is picked.
+        let mut variety = Variety::seeded(17);
+        let played: std::collections::BTreeSet<u32> = (0..200)
+            .map(|_| variety.pick_player(PlayerSound::Bite))
+            .collect();
+        assert_eq!(played, (1..=3).collect());
     }
 
     #[test]
@@ -598,5 +752,115 @@ mod tests {
             app.world().resource::<GlobalVolume>().volume.to_linear(),
             1.0
         );
+    }
+
+    /// The sounds of the player's own that were started, each with its
+    /// playback settings and whether it was placed in the world.
+    fn started_own(app: &mut App) -> Vec<(PlaybackSettings, BaseVolume, bool)> {
+        let mut sounds = app.world_mut().query_filtered::<(
+            &PlaybackSettings,
+            &BaseVolume,
+            Option<&Transform>,
+        ), With<AudioPlayer>>();
+        sounds
+            .iter(app.world())
+            .map(|(settings, base, at)| (*settings, *base, at.is_some()))
+            .collect()
+    }
+
+    fn write_bites(app: &mut App, count: usize) {
+        for _ in 0..count {
+            app.world_mut().write_message(PlayerSound::Bite);
+        }
+    }
+
+    #[test]
+    fn a_bite_is_heard_as_the_players_own_and_not_placed_in_the_world() {
+        // specification/SOUND.md, Goals: eating is heard as the player's own,
+        // at the same loudness wherever the player looks. It has no place
+        // in the world, so the engine neither pans it nor fades it.
+        let mut app = app_in_a_world();
+        write_bites(&mut app, 1);
+        app.update();
+        let started = started_own(&mut app);
+        assert_eq!(started.len(), 1, "one bite starts");
+        let (settings, _, placed) = started[0];
+        assert!(!settings.spatial, "the bite is not spatial");
+        assert!(!placed, "the bite has no place in the world");
+        assert!(matches!(settings.mode, PlaybackMode::Despawn));
+    }
+
+    #[test]
+    fn a_bite_is_ten_decibels_below_the_loudest_sound_within_the_variation() {
+        // game-mechanics/SOUND.md, Loudness and length: the eating bite is
+        // at -10 dB; Variation: its loudness changes by up to 2 dB.
+        let mut app = app_in_a_world();
+        write_bites(&mut app, 100);
+        app.update();
+        let started = started_own(&mut app);
+        assert_eq!(started.len(), 100);
+        let quietest = Volume::Decibels(-12.0).to_linear();
+        let loudest = Volume::Decibels(-8.0).to_linear();
+        for (settings, base, _) in started {
+            assert!(
+                (quietest..=loudest).contains(&base.0),
+                "the bite starts at {} dB",
+                Volume::Linear(base.0).to_decibels()
+            );
+            assert_eq!(settings.volume, Volume::Linear(base.0));
+        }
+    }
+
+    #[test]
+    fn a_bite_changes_in_pitch_by_up_to_five_percent() {
+        // game-mechanics/SOUND.md, Variation.
+        let mut app = app_in_a_world();
+        write_bites(&mut app, 100);
+        app.update();
+        for (settings, _, _) in started_own(&mut app) {
+            assert!(
+                (0.95..=1.05).contains(&settings.speed),
+                "{}",
+                settings.speed
+            );
+        }
+    }
+
+    #[test]
+    fn no_bite_starts_while_the_game_is_paused() {
+        // specification/SOUND.md, Goals: while the game is paused, no new
+        // sound starts in the world.
+        let mut app = app_in_a_world();
+        app.world_mut()
+            .resource_mut::<NextState<PauseState>>()
+            .set(PauseState::Paused);
+        app.update();
+        write_bites(&mut app, 1);
+        app.update();
+        assert!(started_own(&mut app).is_empty());
+    }
+
+    #[test]
+    fn the_volume_setting_applies_to_a_playing_sound_of_the_players_own() {
+        // specification/SOUND.md, Goals: the player sets the loudness of all
+        // sounds, and a change applies at once. A sound of the player's own
+        // plays on a sink that is not spatial.
+        let mut app = app_in_a_world();
+        let (player, _queue) = rodio::Player::new();
+        let sound = app
+            .world_mut()
+            .spawn((AudioSink::new(player), BaseVolume(0.5)))
+            .id();
+        app.world_mut().resource_mut::<Settings>().volume = 50;
+        app.update();
+        let volume = |app: &App| {
+            app.world()
+                .get::<AudioSink>(sound)
+                .map(|sink| sink.volume().to_linear())
+        };
+        assert_eq!(volume(&app), Some(0.25), "half of 0.5 at 50%");
+        app.world_mut().resource_mut::<Settings>().volume = 100;
+        app.update();
+        assert_eq!(volume(&app), Some(0.5), "all of 0.5 at 100%");
     }
 }

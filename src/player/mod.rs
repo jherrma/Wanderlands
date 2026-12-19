@@ -77,6 +77,9 @@ impl Plugin for PlayerPlugin {
             .init_resource::<GameMode>()
             .init_resource::<BreakProgress>()
             .add_message::<BlockBroken>()
+            // Eating asks for its bites to be heard (registered by the sound
+            // area too, which plays them).
+            .add_message::<crate::sound::play::PlayerSound>()
             // Eating fills the bar, and time makes hunger fall, an empty bar
             // hurt and a fed player heal, in the ticks of the world, which the
             // in-game menu pauses. A bar emptied in a tick starts counting

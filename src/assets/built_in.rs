@@ -704,21 +704,29 @@ pub(super) const BUILT_IN_FONTS: &[(&str, &[u8])] = &[(
     include_bytes!("../../assets/fonts/ark-pixel-12px/ark-pixel-12px-proportional-latin.otf"),
 )];
 
-/// The block sounds built into the program (`game-mechanics/SOUND.md`, Block
-/// materials), named `wanderlands:sound/block/<material>_<event>_<variant>`.
-/// Like `BUILT_IN`, this table names the files: each name here is the name of
-/// a file in `assets/sounds/blocks/`.
-macro_rules! block_sounds {
-    ($($name:literal,)*) => {
-        &[$((
-            concat!("wanderlands:sound/block/", $name),
-            include_bytes!(concat!("../../assets/sounds/blocks/", $name, ".wav")),
-        ),)*]
+/// The sounds built into the program: the block sounds (`game-mechanics/SOUND.md`,
+/// Block materials), named `wanderlands:sound/block/<material>_<event>_<variant>`,
+/// and the item sounds (`game-mechanics/SOUND.md`, Loudness and length), named
+/// `wanderlands:sound/item/<name>`. Like `BUILT_IN`, this table names the files:
+/// each block name here is the name of a file in `assets/sounds/blocks/`, each
+/// item name that of a file in `assets/sounds/items/`.
+macro_rules! sounds {
+    ($($block:literal,)* ; $($item:literal,)*) => {
+        &[
+            $((
+                concat!("wanderlands:sound/block/", $block),
+                include_bytes!(concat!("../../assets/sounds/blocks/", $block, ".wav")),
+            ),)*
+            $((
+                concat!("wanderlands:sound/item/", $item),
+                include_bytes!(concat!("../../assets/sounds/items/", $item, ".wav")),
+            ),)*
+        ]
     };
 }
 
 /// The sounds built into the program.
-pub(super) const BUILT_IN_SOUNDS: &[(&str, &[u8])] = block_sounds!(
+pub(super) const BUILT_IN_SOUNDS: &[(&str, &[u8])] = sounds!(
     "cloth_break_1",
     "cloth_break_2",
     "cloth_break_3",
@@ -879,6 +887,10 @@ pub(super) const BUILT_IN_SOUNDS: &[(&str, &[u8])] = block_sounds!(
     "wood_step_2",
     "wood_step_3",
     "wood_step_4",
+    ;
+    "eating_bite_1",
+    "eating_bite_2",
+    "eating_bite_3",
 );
 
 /// The built-in assets, the source the lookup always asks last.
