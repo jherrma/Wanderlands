@@ -4,6 +4,7 @@
 pub mod breaking;
 pub mod cursor;
 pub mod death;
+pub mod eating;
 pub mod fall;
 pub mod ground;
 pub mod health;
@@ -76,13 +77,14 @@ impl Plugin for PlayerPlugin {
             .init_resource::<GameMode>()
             .init_resource::<BreakProgress>()
             .add_message::<BlockBroken>()
-            // Time makes hunger fall, an empty bar hurt and a fed player heal,
-            // in the ticks of the world, which the in-game menu pauses. A bar
-            // emptied in a tick starts counting toward the hurt in that same
-            // tick, and a point healed is spent by the next tick's exhaust.
+            // Eating fills the bar, and time makes hunger fall, an empty bar
+            // hurt and a fed player heal, in the ticks of the world, which the
+            // in-game menu pauses. A bar emptied in a tick starts counting
+            // toward the hurt in that same tick, and a point healed is spent
+            // by the next tick's exhaust.
             .add_systems(
                 FixedUpdate,
-                (hunger::exhaust, hunger::starve, hunger::heal)
+                (eating::eat, hunger::exhaust, hunger::starve, hunger::heal)
                     .chain()
                     .run_if(playing),
             )
@@ -179,6 +181,14 @@ impl<G: BlockEditor> Plugin for BlockEditingPlugin<G> {
                 placing::place_pointed::<G>
                     .after(pointing::update_pointed::<G>)
                     .in_set(OpensOverlay)
+                    .run_if(player_controls),
+            )
+            // A right click that placing used, on a usable block or to
+            // plant, starts no eating.
+            .add_systems(
+                Update,
+                eating::start_eating
+                    .after(placing::place_pointed::<G>)
                     .run_if(player_controls),
             );
     }
@@ -2240,6 +2250,92 @@ mod tests {
             hotbar_slot(&app, 0),
             Some(ItemStack::new("wanderlands:potato", 3))
         );
+    }
+
+    /// Holds the right mouse button down over `updates` updates after the
+    /// update of the press.
+    fn hold_right(app: &mut App, updates: u32) {
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .press(MouseButton::Right);
+        app.update();
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .clear();
+        for _ in 0..updates {
+            app.update();
+        }
+    }
+
+    fn hunger_points(app: &mut App) -> u32 {
+        let mut hungers = app.world_mut().query::<&hunger::PlayerHunger>();
+        let found: Vec<u32> = hungers.iter(app.world()).map(|h| h.points).collect();
+        assert_eq!(found.len(), 1, "one player");
+        found[0]
+    }
+
+    fn is_eating(app: &mut App) -> bool {
+        let mut eating = app.world_mut().query::<&eating::Eating>();
+        eating.iter(app.world()).next().is_some()
+    }
+
+    #[test]
+    fn a_potato_on_tilled_dirt_is_planted_and_not_eaten() {
+        // specification/CONTROLS.md and FOOD-AND-HUNGER.md, Eating: pointing
+        // at tilled dirt where it can be planted, a potato is planted and
+        // nothing is eaten, also when the hunger bar is not full.
+        let mut app = app_in_the_yard(GameMode::Survival, yard_with(AHEAD, TILLED_DIRT));
+        set_hunger(&mut app, 10);
+        holding(&mut app, &[(0, ItemStack::new("wanderlands:potato", 3))], 0);
+        look_east(&mut app);
+        hold_right(&mut app, 4 * eating::EATING_TICKS);
+        assert_eq!(
+            block(&app, AHEAD + IVec3::Y).as_deref(),
+            Some("wanderlands:potato_crop"),
+            "planted"
+        );
+        assert_eq!(
+            hotbar_slot(&app, 0),
+            Some(ItemStack::new("wanderlands:potato", 2)),
+            "one potato planted, none eaten"
+        );
+        assert_eq!(hunger_points(&mut app), 10, "the bar did not fill");
+    }
+
+    #[test]
+    fn a_potato_pointing_at_plain_dirt_starts_eating() {
+        // specification/CONTROLS.md: pointing at anything else, a potato is
+        // food like any other (FOOD-AND-HUNGER.md, Eating).
+        let mut app = app_in_the_yard(GameMode::Survival, yard_with(AHEAD, "wanderlands:dirt"));
+        set_hunger(&mut app, 10);
+        holding(&mut app, &[(0, ItemStack::new("wanderlands:potato", 3))], 0);
+        look_east(&mut app);
+        hold_right(&mut app, 0);
+        assert!(is_eating(&mut app));
+    }
+
+    #[test]
+    fn bread_at_a_workbench_opens_it_and_starts_no_eating() {
+        // No source of truth decides between eating and using the pointed
+        // block: specification/CONTROLS.md says only that a usable block wins
+        // over placing. The choice made here: the pointed usable block wins,
+        // as it does over placing and as tilled dirt does over eating.
+        let mut app = app_in_the_yard(GameMode::Survival, yard_with(AHEAD, WORKBENCH));
+        set_hunger(&mut app, 10);
+        holding(
+            &mut app,
+            &[(0, ItemStack::new(crate::food::BREAD_ID, 3))],
+            0,
+        );
+        look_east(&mut app);
+        hold_right(&mut app, 0);
+        assert!(
+            !is_eating(&mut app),
+            "the click that opens it starts no eating"
+        );
+        app.update();
+        let overlay = app.world().resource::<State<InGameOverlay>>();
+        assert_eq!(*overlay.get(), InGameOverlay::Workbench);
     }
 
     const SNOW: &str = "wanderlands:snow";

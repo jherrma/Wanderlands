@@ -2,19 +2,15 @@
 //! (`specification/FOOD-AND-HUNGER.md`, `specification/ITEMS.md`, Food;
 //! `game-mechanics/FOOD.md`).
 //!
-//! So far only the food kinds are here: their ids, how much each fills the
-//! hunger bar and whether it can poison, and which food the furnace cooks
-//! into which. Eating, the hunger bar falling and
-//! poisoning itself are not written yet.
+//! Here are the food kinds: their ids, how much each fills the hunger bar
+//! and whether it can poison, and which food the furnace cooks into which.
+//! Eating is [`crate::player::eating`]; poisoning itself is not written yet.
 
 /// What eating a food does to the hunger bar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Hunger {
     /// It fills the bar by this many hunger points (`game-mechanics/FOOD.md`).
     Fills(u32),
-    /// It can be eaten, but how much it fills is not decided yet
-    /// (`game-mechanics/FOOD.md`, an open number).
-    Open,
     /// It cannot be eaten: the raw egg (`specification/FOOD-AND-HUNGER.md`,
     /// Boiled egg).
     NotEdible,
@@ -60,7 +56,7 @@ pub const RAW_FOODS: &[FoodKind] = &[
     food(RAW_PORK_ID, Hunger::Fills(3), true),
     food(RAW_CHICKEN_ID, Hunger::Fills(2), true),
     food(RAW_MUTTON_ID, Hunger::Fills(2), true),
-    food(FISH_ID, Hunger::Open, true),
+    food(FISH_ID, Hunger::Fills(2), true),
     food(EGG_ID, Hunger::NotEdible, false),
     food(POTATO_ID, Hunger::Fills(1), false),
     food(CARROT_ID, Hunger::Fills(3), false),
@@ -84,7 +80,7 @@ pub const COOKED_FOODS: &[FoodKind] = &[
     food(COOKED_CHICKEN_ID, Hunger::Fills(6), false),
     food(COOKED_MUTTON_ID, Hunger::Fills(6), false),
     food(COOKED_FISH_ID, Hunger::Fills(5), false),
-    food(BOILED_EGG_ID, Hunger::Open, false),
+    food(BOILED_EGG_ID, Hunger::Fills(4), false),
     food(BAKED_POTATO_ID, Hunger::Fills(5), false),
     food(BREAD_ID, Hunger::Fills(5), false),
 ];
@@ -241,6 +237,35 @@ mod tests {
             assert!(
                 hunger.is_some_and(|hunger| hunger != Hunger::NotEdible),
                 "{id} must be edible"
+            );
+        }
+    }
+
+    #[test]
+    fn each_food_fills_the_bar_by_its_hunger_points() {
+        // game-mechanics/FOOD.md, Food: values: the hunger points of each food.
+        let table = [
+            (COOKED_BEEF_ID, 8),
+            (COOKED_PORK_ID, 8),
+            (COOKED_CHICKEN_ID, 6),
+            (COOKED_MUTTON_ID, 6),
+            (RAW_BEEF_ID, 3),
+            (RAW_PORK_ID, 3),
+            (RAW_CHICKEN_ID, 2),
+            (RAW_MUTTON_ID, 2),
+            (BREAD_ID, 5),
+            (CARROT_ID, 3),
+            (COOKED_FISH_ID, 5),
+            (BAKED_POTATO_ID, 5),
+            (FISH_ID, 2),
+            (BOILED_EGG_ID, 4),
+            (POTATO_ID, 1),
+        ];
+        for (id, points) in table {
+            assert_eq!(
+                kind(id).map(|food| food.hunger),
+                Some(Hunger::Fills(points)),
+                "{id}"
             );
         }
     }
