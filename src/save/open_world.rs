@@ -20,6 +20,7 @@ use crate::difficulty::Difficulty;
 use crate::inventory::Inventory;
 use crate::modes::GameMode;
 use crate::player::Vitals;
+use crate::player::air::PlayerAir;
 use crate::player::hunger::PlayerHunger;
 use crate::player::movement::Body;
 use crate::storage::{DataFolder, StorageError, WorldId, write_replacing};
@@ -198,12 +199,13 @@ pub struct WorldSaver<'w, 's> {
     players: Query<'w, 's, SavedPlayer>,
 }
 
-/// What a save reads of the player: the body, and the health and hunger
+/// What a save reads of the player: the body, and the health, hunger and air
 /// that a player in play always has.
 type SavedPlayer = (
     &'static Body,
     Option<&'static Health>,
     Option<&'static PlayerHunger>,
+    Option<&'static PlayerAir>,
 );
 
 /// A save of the open world, copied out of the world and ready to be packed
@@ -256,15 +258,16 @@ impl WorldSaver<'_, '_> {
         let id = open.id.as_ref().ok_or(SaveWorldError::NoWorld)?;
         let file = folder.world_file(id).ok_or(SaveWorldError::NoFolder)?;
         let saved = self.players.iter().next();
-        let player = saved.map(|(body, _, _)| PlayerPlace {
+        let player = saved.map(|(body, ..)| PlayerPlace {
             feet: body.feet,
             yaw: body.yaw,
             pitch: body.pitch,
         });
-        let vitals = saved.and_then(|(_, health, hunger)| {
+        let vitals = saved.and_then(|(_, health, hunger, air)| {
             Some(Vitals {
                 health: *health?,
                 hunger: *hunger?,
+                air: *air?,
             })
         });
         let settings = WorldSettings {

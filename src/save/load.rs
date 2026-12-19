@@ -442,6 +442,7 @@ mod tests {
     use crate::combat::damage::Health;
     use crate::difficulty::Difficulty;
     use crate::modes::GameMode;
+    use crate::player::air::PlayerAir;
     use crate::player::hunger::PlayerHunger;
     use crate::player::movement::Body;
     use crate::save::chunk::tests::sample_chunk;
@@ -1215,6 +1216,12 @@ mod tests {
         assert_eq!((bodies[0].yaw, bodies[0].pitch), (place.yaw, place.pitch));
     }
 
+    /// The air of every player in the world.
+    fn the_air(app: &mut App) -> Vec<PlayerAir> {
+        let mut players = app.world_mut().query::<&PlayerAir>();
+        players.iter(app.world()).copied().collect()
+    }
+
     /// The health and hunger of every player in the world.
     fn the_vitals(app: &mut App) -> Vec<(Health, PlayerHunger)> {
         let mut players = app.world_mut().query::<(&Health, &PlayerHunger)>();
@@ -1254,6 +1261,47 @@ mod tests {
 
         leave_and_reopen(&mut app, &folder);
         assert_eq!(the_vitals(&mut app), vec![(health, hunger)]);
+    }
+
+    // specification/WORLD.md, Saves (saved worlds load back exactly as they
+    // were saved, the player included): the player comes back with as much
+    // air as they had, and the ticks since the last drowning hit.
+    #[test]
+    fn a_saved_world_reopens_with_the_players_air() {
+        let (folder, _scratch) = scratch();
+        let mut app = app_with_player(&folder);
+        app.insert_resource(MadeWorld::new(WorldSeed::chosen(SEED)));
+        set_state(&mut app, AppState::InGame);
+        let air = PlayerAir {
+            units: 0,
+            since_hit: 11,
+        };
+        {
+            let mut players = app.world_mut().query::<&mut PlayerAir>();
+            for mut at in players.iter_mut(app.world_mut()) {
+                *at = air;
+            }
+        }
+        save(&mut app);
+
+        leave_and_reopen(&mut app, &folder);
+        assert_eq!(the_air(&mut app), vec![air]);
+    }
+
+    // A save made before health, hunger and air were saved (no vitals) opens
+    // with full air, like a new player: air runs down only while the eyes
+    // are under water
+    // (specification/FLUIDS.md, Air under water), and that game had none.
+    #[test]
+    fn a_save_without_vitals_opens_with_full_air() {
+        let (folder, _scratch) = scratch();
+        let id = test_id();
+        write_metadata_only(&folder, id, &with_versions(game_version(), SAVE_FORMAT));
+        let mut app = app_with_player(&folder);
+        opening(&folder, Some(id)).enter(app.world_mut());
+        app.update();
+        app.update();
+        assert_eq!(the_air(&mut app), vec![PlayerAir::default()]);
     }
 
     /// A new player's health and hunger (specification/FOOD-AND-HUNGER.md:

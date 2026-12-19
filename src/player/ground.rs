@@ -66,6 +66,12 @@ pub trait Ground: Resource {
             Sight::Empty
         }
     }
+    /// Whether an eye at `eye` is under water (`specification/FLUIDS.md`,
+    /// Air under water). A world with no water has none, which is the
+    /// default.
+    fn eye_in_water(&self, _eye: Vec3) -> bool {
+        false
+    }
     /// Where the player's feet are when the player enters the world.
     fn start_feet(&self) -> Vec3;
 }

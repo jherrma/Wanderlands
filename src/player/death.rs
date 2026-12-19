@@ -2,7 +2,7 @@
 //! return). When the player's health runs out, the death screen opens
 //! (`crate::menu::death_screen`) and the player's items are dropped where
 //! they died (`crate::inventory::drops`). Returning puts the player at the
-//! spawn point with full health and a full hunger bar.
+//! spawn point with full health, a full hunger bar and full air.
 
 use bevy::prelude::*;
 
@@ -10,6 +10,7 @@ use crate::app_state::InGameOverlay;
 use crate::combat::damage::Health;
 use crate::sound::blocks::Footing;
 
+use super::air::PlayerAir;
 use super::fall::Fall;
 use super::ground::Ground;
 use super::health::full_health;
@@ -43,7 +44,8 @@ pub(super) fn die(
 }
 
 /// Puts the dead player who asked to return at the spawn point of the world
-/// `G`, with full health and a full hunger bar, and closes the death screen.
+/// `G`, with full health, a full hunger bar and full air, and closes the
+/// death screen.
 pub(super) fn return_to_world<G: Ground>(
     mut asked: MessageReader<ReturnToWorld>,
     shown: Res<G>,
@@ -54,12 +56,17 @@ pub(super) fn return_to_world<G: Ground>(
         return;
     }
     let body = Body::at(shown.start_feet(), 0.0);
-    for (mut at, mut health, mut fall, hunger, mut previous, mut presses, footing) in &mut players {
+    for (mut at, mut health, mut fall, hunger, air, mut previous, mut presses, footing) in
+        &mut players
+    {
         *at = body;
         *health = full_health();
         *fall = Fall::at(body.feet.y);
         if let Some(mut hunger) = hunger {
             *hunger = PlayerHunger::default();
+        }
+        if let Some(mut air) = air {
+            *air = PlayerAir::default();
         }
         previous.0 = body.feet;
         *presses = ForwardPresses::default();
@@ -79,6 +86,7 @@ type ReturningPlayer = (
     &'static mut Health,
     &'static mut Fall,
     Option<&'static mut PlayerHunger>,
+    Option<&'static mut PlayerAir>,
     &'static mut PreviousFeet,
     &'static mut ForwardPresses,
     Option<&'static mut Footing>,
@@ -192,8 +200,8 @@ mod tests {
     }
 
     /// Hurts the player to `points` of health, standing at [`DIED_AT`] with
-    /// a hunger bar of 3, 5 saturation and 100 units of exhaustion, and lets
-    /// two updates pass.
+    /// a hunger bar of 3, 5 saturation, 100 units of exhaustion and 40 units
+    /// of air, and lets two updates pass.
     fn hurt_to(app: &mut App, points: f32) {
         let mut players = app.world_mut().query::<(
             &mut Body,
@@ -201,8 +209,9 @@ mod tests {
             &mut PlayerHunger,
             &mut Fall,
             &mut PreviousFeet,
+            &mut PlayerAir,
         )>();
-        for (mut body, mut health, mut hunger, mut fall, mut previous) in
+        for (mut body, mut health, mut hunger, mut fall, mut previous, mut air) in
             players.iter_mut(app.world_mut())
         {
             *body = Body::at(DIED_AT, 1.0);
@@ -210,6 +219,7 @@ mod tests {
             hunger.points = 3;
             hunger.saturation = 5;
             hunger.exhaustion = 100;
+            air.units = 40;
             *fall = Fall::at(DIED_AT.y);
             previous.0 = DIED_AT;
         }
@@ -274,6 +284,17 @@ mod tests {
         return_to_the_world(&mut app);
         let (_, _, hunger) = player(&mut app);
         assert_eq!(hunger.map(|hunger| hunger.points), Some(20));
+    }
+
+    #[test]
+    fn returning_gives_full_air() {
+        // specification/PLAYER.md, Death and return: the player returns with
+        // full air.
+        let mut app = app_with_a_dead_player();
+        return_to_the_world(&mut app);
+        let mut airs = app.world_mut().query::<&PlayerAir>();
+        let found: Vec<_> = airs.iter(app.world()).copied().collect();
+        assert_eq!(found, [PlayerAir::default()]);
     }
 
     #[test]

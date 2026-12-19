@@ -21,7 +21,7 @@ use crate::fluids::FluidWorld;
 use crate::items::stack::ItemStack;
 use crate::player::ground::{BlockEditor, Collision, Ground};
 use crate::player::pointing::Sight;
-use crate::render::flat_world::DrawnWorld;
+use crate::render::flat_world::{DrawnWorld, eye_in_water};
 
 use super::block_kinds::collision_of;
 use super::block_world::{CHUNK_WIDTH, HIGHEST_LEVEL, LOWEST_LEVEL};
@@ -283,6 +283,10 @@ impl Ground for ShownWorld {
         }
     }
 
+    fn eye_in_water(&self, eye: Vec3) -> bool {
+        eye_in_water(self, eye)
+    }
+
     fn start_feet(&self) -> Vec3 {
         ShownWorld::start_feet(self)
     }
@@ -461,6 +465,21 @@ mod tests {
                 "({x}, {z}) is outside the drawn square, so nothing is there"
             );
         }
+    }
+
+    #[test]
+    fn the_eye_is_under_water_when_it_is_in_a_water_block() {
+        // specification/FLUIDS.md, Air under water: air runs down only
+        // while the eyes are under water.
+        let mut shown = ShownWorld::default();
+        let pos = IVec3::new(3, shown.world.surface + 3, 5);
+        assert!(FluidWorld::replace(&mut shown, pos, Some(WATER_ID), None));
+        let inside = pos.as_vec3() + Vec3::splat(0.5);
+        assert!(Ground::eye_in_water(&shown, inside), "eye inside the water");
+        assert!(
+            !Ground::eye_in_water(&shown, inside + Vec3::Y * 3.0),
+            "eye in the air above it"
+        );
     }
 
     #[test]

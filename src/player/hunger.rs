@@ -21,6 +21,7 @@
 
 use bevy::prelude::*;
 
+use super::air::PlayerAir;
 use super::health::MAX_HEALTH;
 use super::movement::Body;
 use crate::combat::damage::{Damage, Health, Source, Target};
@@ -275,15 +276,18 @@ fn healing_period(difficulty: Option<Difficulty>, hunger: &PlayerHunger) -> Opti
 /// period that applies, 1 health point comes back, never above the maximum,
 /// and it adds 6.0 exhaustion for the next tick of [`exhaust`] (which drops it
 /// on peaceful and in creative mode). A player at full health is not healing,
-/// and one whose health is gone is left to the death flow.
+/// and one whose health is gone is left to the death flow. While the air is
+/// empty under water nothing heals, on every difficulty
+/// (`game-mechanics/PLAYER.md`, Player: falls, air and drowning).
 pub(super) fn heal(
     world: Option<Res<OpenWorld>>,
-    mut players: Query<(&mut PlayerHunger, &mut Health)>,
+    mut players: Query<(&mut PlayerHunger, &mut Health, Option<&PlayerAir>)>,
 ) {
     let difficulty = world.map(|world| world.difficulty);
-    for (mut hunger, mut health) in &mut players {
+    for (mut hunger, mut health, air) in &mut players {
+        let drowning = air.is_some_and(|air| air.is_empty());
         let period = healing_period(difficulty, &hunger)
-            .filter(|_| !health.is_gone() && health.points < MAX_HEALTH);
+            .filter(|_| !drowning && !health.is_gone() && health.points < MAX_HEALTH);
         let Some(period) = period else {
             hunger.healing = 0;
             continue;
@@ -816,6 +820,57 @@ mod tests {
             (hunger.points, hunger.saturation, hunger.exhaustion),
             (20, 5, 0)
         );
+    }
+
+    #[test]
+    fn nothing_heals_while_the_air_is_empty_under_water() {
+        // game-mechanics/PLAYER.md, Player: falls, air and drowning: while air
+        // is empty and the eyes are under water the player does not heal on
+        // any difficulty, not on peaceful, not while fed and not by fast
+        // healing. Air is empty only under water (super::air::PlayerAir).
+        for (difficulty, points, saturation) in [
+            (Difficulty::Peaceful, 0, 0),
+            (Difficulty::Hard, 18, 0),
+            (Difficulty::Easy, 20, 10),
+        ] {
+            let mut app = hurt_on(difficulty, points, saturation);
+            let mut players = app
+                .world_mut()
+                .query_filtered::<Entity, With<PlayerHunger>>();
+            let players: Vec<_> = players.iter(app.world()).collect();
+            for player in players {
+                app.world_mut().entity_mut(player).insert(PlayerAir {
+                    units: 0,
+                    ..PlayerAir::default()
+                });
+            }
+            run_ticks(&mut app, 200);
+            assert_eq!(
+                health_of(&mut app),
+                10.0,
+                "{difficulty:?} {points}/{saturation}"
+            );
+        }
+    }
+
+    #[test]
+    fn healing_goes_on_with_air_left() {
+        // game-mechanics/PLAYER.md, Player: health and healing, Peaceful: 2
+        // points per second; only empty air stops it, so a player with air
+        // left heals as before.
+        let mut app = hurt_on(Difficulty::Peaceful, 0, 0);
+        let mut players = app
+            .world_mut()
+            .query_filtered::<Entity, With<PlayerHunger>>();
+        let players: Vec<_> = players.iter(app.world()).collect();
+        for player in players {
+            app.world_mut().entity_mut(player).insert(PlayerAir {
+                units: 4,
+                ..PlayerAir::default()
+            });
+        }
+        run_ticks(&mut app, 20);
+        assert_eq!(health_of(&mut app), 12.0);
     }
 
     #[test]
