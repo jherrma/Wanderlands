@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Builds the icons of the health bar and the hunger bar.
+"""Builds the icons of the health bar, the hunger bar and the row of air
+bubbles.
 
 Original work for Wanderlands, GPL-3.0 (see ATTRIBUTION.md). The icons are
 drawn in code and written as 16 by 16 pixel PNG files (8 bit sRGB with alpha,
@@ -16,6 +17,11 @@ The icons:
 - hunger_*_saturated: the same loaf with a thicker yellow-brown edge, two
   pixels wide, for an icon of the hunger bar that has saturation on it
   (`specification/PLAYER.md`, Hunger).
+- air_bubble: a round bubble with a blue edge, a pale see-through blue
+  fill and a little white shine on the upper left, for the row of air
+  bubbles (`specification/PLAYER.md`, Air). It has no half or empty form.
+- air_bubble_burst: eight small light-blue sparks in a ring, the picture of
+  a bubble that is used up.
 Colours were picked by hand.
 
 Run it from the repository root:
@@ -73,6 +79,45 @@ LOAF_SHAPE = [
     "................",
 ]
 
+BUBBLE_SHAPE = [
+    "................",
+    "................",
+    ".....XXXXXX.....",
+    "....XXXXXXXX....",
+    "...XXXXXXXXXX...",
+    "..XXXXXXXXXXXX..",
+    "..XXXXXXXXXXXX..",
+    "..XXXXXXXXXXXX..",
+    "..XXXXXXXXXXXX..",
+    "..XXXXXXXXXXXX..",
+    "..XXXXXXXXXXXX..",
+    "...XXXXXXXXXX...",
+    "....XXXXXXXX....",
+    ".....XXXXXX.....",
+    "................",
+    "................",
+]
+# Every pixel of the sparks is an edge pixel, so the burst is drawn in its
+# edge colour alone.
+BURST_SHAPE = [
+    "................",
+    ".......XX.......",
+    "..X....XX....X..",
+    "...X........X...",
+    "................",
+    "................",
+    "................",
+    ".XX..........XX.",
+    ".XX..........XX.",
+    "................",
+    "................",
+    "................",
+    "...X........X...",
+    "..X....XX....X..",
+    ".......XX.......",
+    "................",
+]
+
 SHINE = (255, 160, 170, 255)
 CUT = (240, 200, 130, 255)
 HEART = {
@@ -90,6 +135,14 @@ LOAF = {
     },
 }
 SATURATED_LOAF = {**LOAF, "edge": (222, 168, 24, 255), "edge_width": 2}
+BUBBLE_SHINE = (235, 248, 255, 255)
+BUBBLE = {
+    "edge": (38, 108, 186, 255),
+    "fill": (150, 205, 245, 200),
+    "empty": CLEAR,
+    "marks": {(5, 4): BUBBLE_SHINE, (4, 5): BUBBLE_SHINE, (4, 6): BUBBLE_SHINE},
+}
+BURST = {"edge": (170, 220, 250, 255), "fill": CLEAR, "empty": CLEAR, "marks": {}}
 
 
 def inside(shape: list[str], x: int, y: int) -> bool:
@@ -155,6 +208,13 @@ def main() -> None:
             path = OUT / f"{name}_{amount}{kind}@{SIZE}.png"
             path.write_bytes(png(icon(shape, look, amount)))
             print(f"wrote {path}")
+    for name, shape, look in (
+        ("air_bubble", BUBBLE_SHAPE, BUBBLE),
+        ("air_bubble_burst", BURST_SHAPE, BURST),
+    ):
+        path = OUT / f"{name}@{SIZE}.png"
+        path.write_bytes(png(icon(shape, look, "full")))
+        print(f"wrote {path}")
 
 
 if __name__ == "__main__":
