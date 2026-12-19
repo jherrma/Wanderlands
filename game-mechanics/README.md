@@ -51,7 +51,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Term or topic | File | Summary |
 |---|---|---|
 | Air (block) | [BLOCKS.md](BLOCKS.md) | Block id and states of air. |
-| Air under water | [PLAYER.md](PLAYER.md) | How long air lasts under water, when it runs down (eyes under water; not in creative mode), how fast it comes back above water (empty to full in 4 seconds), full air after dying, the row of 10 bubble icons, and drowning damage with the first hit at the moment air runs out. |
+| Air under water | [PLAYER.md](PLAYER.md) | How long air lasts under water, when it runs down (eyes under water; not in creative mode), how fast it comes back above water (empty to full in 4 seconds), full air after dying, the row of 10 bubble icons, drowning damage with the first hit at the moment air runs out, drowning hits at least 1 second apart, and no healing while drowning. |
 | Archer | [CREATURES.md](CREATURES.md) | Health, size and open numbers of the archer. |
 | Arrows on the ground | [MISC.md](MISC.md) | A landed arrow disappears after 2 minutes in a loaded chunk, and at once when its chunk is unloaded. |
 | Art style (heading) | [ART-STYLE.md](ART-STYLE.md) | Pixels per block, texture sizes, box models. |

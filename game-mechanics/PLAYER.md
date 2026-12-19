@@ -10,6 +10,7 @@ Player health and healing, movement, falls, air and drowning, and reach. Part of
 - Each point healed costs 6.0 exhaustion. Exhaustion uses up saturation first, 2.0 for each saturation point, and then the hunger bar, 4.0 for each hunger point ([Food: exhaustion and falling hunger](FOOD.md)): 3 saturation points, or 1.5 hunger points once saturation is empty, per health point. Status: operator.
 - Peaceful: health comes back at 2 points per second, with or without food. Status: operator.
 - Easy, medium and hard heal by the same rules: healing while fed and fast healing. Status: operator.
+- No healing while the player is drowning (see [Player: falls, air and drowning](#player-falls-air-and-drowning)).
 - Starving: when the hunger bar is empty, the player loses 1 point every 4 seconds. Status: template.
   - Peaceful: no starving (`specification/DIFFICULTY.md`). Status: operator.
   - Easy: starving stops at 10 health. Status: operator.
@@ -37,7 +38,9 @@ Player health and healing, movement, falls, air and drowning, and reach. Part of
 - Air lasts 15 seconds under water. Status: template.
 - Air runs down only while the player's eyes are under water; the eye level is the eye height of [Player: movement](#player-movement) for the player's current pose: standing, ducking or swimming. Status: operator.
 - Once the player's eyes are out of the water, air comes back at a steady rate: from empty to full in 4 seconds. Status: operator.
-- The first drowning hit comes at the moment air runs out. After it, drowning does 2 points of damage every second while air stays empty. Status: the 2 points every second template; the first hit at the moment air runs out operator.
+- The first drowning hit comes at the moment air runs out, except as the next bullet says. After it, drowning does 2 points of damage every second while air stays empty. Status: the 2 points every second template; the first hit at the moment air runs out operator.
+- A drowning hit never comes less than 1 second after the previous one, also when air runs out again after a short breath with the eyes out of the water for a moment. The first hit still comes at the moment air runs out when there was no drowning hit in the last second. Status: operator.
+- While air is empty and the eyes are under water, the player does not heal at all, on every difficulty: not on peaceful, not while fed, and not by fast healing. Status: operator.
 - Air does not run down in creative mode. Status: operator.
 - A player who returns after dying has full air. Status: operator.
 - Air is shown as a row of 10 bubble icons just above the hunger bar (`specification/PLAYER.md`, Air). Status: operator.
