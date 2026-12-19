@@ -84,11 +84,6 @@ impl Bubble {
         }
     }
 
-    /// Whether a burst or a growth is still showing.
-    fn is_changing(self) -> bool {
-        matches!(self, Self::Burst(_) | Self::Growing(_))
-    }
-
     /// The edge of the bubble as a share of a full bubble's edge. A growing
     /// bubble gets bigger with every tick and reaches full size the tick
     /// after its growth: 0.25 seconds after it came back.
@@ -127,7 +122,9 @@ impl Plugin for AirBubblesPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<BubblePictures>()
             .add_systems(OnEnter(AppState::InGame), spawn_row)
-            .add_systems(FixedUpdate, step_bubbles.run_if(playing))
+            // After `FixedUpdate`, where the air runs down and refills
+            // (`player::air::breathe`): the bubbles show this tick's air.
+            .add_systems(FixedPostUpdate, step_bubbles.run_if(playing))
             .add_systems(
                 Update,
                 (show_bubbles, show_row).run_if(in_state(AppState::InGame)),
@@ -251,8 +248,9 @@ fn show_bubbles(
     }
 }
 
-/// Shows the row while air is not full or a bubble still bursts or grows,
-/// and hides it otherwise.
+/// Shows the row while air is not full or a bubble is not yet shown full
+/// (it bursts, grows, or is a gap whose share of air is back and has not
+/// started to grow), and hides it otherwise.
 fn show_row(
     players: Query<&PlayerAir, With<Body>>,
     bubbles: Query<&AirBubble>,
@@ -262,10 +260,10 @@ fn show_row(
         .iter()
         .next()
         .is_some_and(|air| air.units < FULL_AIR);
-    let changing = bubbles
+    let unsettled = bubbles
         .iter()
-        .any(|bubble| bubble.state.is_some_and(Bubble::is_changing));
-    let wanted = if air_not_full || changing {
+        .any(|bubble| bubble.state.is_some_and(|state| state != Bubble::Full));
+    let wanted = if air_not_full || unsettled {
         Visibility::Inherited
     } else {
         Visibility::Hidden
@@ -279,6 +277,7 @@ fn show_row(
 mod tests {
     use super::*;
     use crate::app_state::PauseState;
+    use bevy::app::FixedMain;
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
     use std::time::Duration;
@@ -313,7 +312,7 @@ mod tests {
 
     /// One game tick, then a frame that shows it.
     fn tick(app: &mut App) {
-        app.world_mut().run_schedule(FixedUpdate);
+        app.world_mut().run_schedule(FixedMain);
         app.update();
     }
 
@@ -370,6 +369,22 @@ mod tests {
         (0..BUBBLES)
             .map(|index| Some(if index < full { Bubble::Full } else { rest }))
             .collect()
+    }
+
+    #[test]
+    fn a_bubble_goes_in_the_tick_the_air_runs_out() {
+        // specification/PLAYER.md: the last bubble goes at the moment air is
+        // empty. The air runs down in `FixedUpdate` (`player::air::breathe`),
+        // so the bubbles must read it after that, in the same tick.
+        fn run_out(mut players: Query<&mut PlayerAir>) {
+            for mut air in &mut players {
+                air.units = 0;
+            }
+        }
+        let mut app = app_with_air(1);
+        app.add_systems(FixedUpdate, run_out);
+        tick(&mut app);
+        assert_eq!(states(&mut app)[0], Some(Bubble::Burst(1)));
     }
 
     #[test]
@@ -591,6 +606,18 @@ mod tests {
         }
         tick(&mut app);
         assert_eq!(row_visibility(&mut app), [Visibility::Hidden], "grown");
+    }
+
+    #[test]
+    fn the_row_stays_while_the_returning_bubbles_have_not_grown() {
+        // specification/PLAYER.md: once air is full again, the row hides
+        // only when the last returning bubble has finished growing. Air that
+        // is set full between two ticks (the return from the death screen)
+        // leaves every bubble gone until the next tick.
+        let mut app = app_with_air(0);
+        set_air(&mut app, FULL_AIR);
+        app.update();
+        assert_eq!(row_visibility(&mut app), [Visibility::Inherited]);
     }
 
     #[test]
