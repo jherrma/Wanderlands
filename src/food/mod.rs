@@ -243,7 +243,7 @@ mod tests {
 
     #[test]
     fn each_food_fills_the_bar_by_its_hunger_points() {
-        // game-mechanics/FOOD.md, Food: the hunger points of each food.
+        // game-mechanics/FOOD.md, Food: values: the hunger points of each food.
         let table = [
             (COOKED_BEEF_ID, 8),
             (COOKED_PORK_ID, 8),

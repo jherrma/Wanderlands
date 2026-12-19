@@ -2303,7 +2303,7 @@ mod tests {
     }
 
     #[test]
-    fn a_potato_pointing_at_plain_dirt_is_eaten() {
+    fn a_potato_pointing_at_plain_dirt_starts_eating() {
         // specification/CONTROLS.md: pointing at anything else, a potato is
         // food like any other (FOOD-AND-HUNGER.md, Eating).
         let mut app = app_in_the_yard(GameMode::Survival, yard_with(AHEAD, "wanderlands:dirt"));

@@ -62,12 +62,13 @@ fn hunger_points(id: &str) -> Option<u32> {
 }
 
 /// Starts eating when the right mouse button is pressed with food in hand and
-/// the bar is not full. It runs after placing, which takes the press away when
-/// it uses the pointed block or plants the food.
+/// the bar is not full, from the beginning also when a release and this press
+/// both came since the last tick. It runs after placing, which takes the press
+/// away when it uses the pointed block or plants the food.
 pub(super) fn start_eating(
     mouse: Res<ButtonInput<MouseButton>>,
     inventory: Option<Res<Inventory>>,
-    players: Query<(Entity, &PlayerHunger), Without<Eating>>,
+    players: Query<(Entity, &PlayerHunger)>,
     mut commands: Commands,
 ) {
     let Some(inventory) = inventory else {
@@ -141,7 +142,7 @@ mod tests {
     use crate::items::stack::ItemStack;
     use crate::tick::TICK;
 
-    /// Bread fills the bar by 5 (`game-mechanics/FOOD.md`, Food).
+    /// Bread fills the bar by 5 (`game-mechanics/FOOD.md`, Food: values).
     const BREAD_POINTS: u32 = 5;
 
     /// Game ticks that have run.
@@ -272,6 +273,19 @@ mod tests {
         run_ticks(&mut app, EATING_TICKS - 1);
         assert_eq!(left_in_hand_slot(&app), 3);
         assert_eq!(hunger_of(&mut app).points, 10);
+    }
+
+    #[test]
+    fn letting_go_and_pressing_again_between_two_ticks_starts_anew() {
+        // specification/FOOD-AND-HUNGER.md, Eating: letting go stops eating
+        // with nothing used up, so a new press eats for the full time again.
+        let mut app = app_holding(10, 0, ItemStack::new(BREAD_ID, 3));
+        press_right(&mut app);
+        run_ticks(&mut app, EATING_TICKS / 2);
+        release_right(&mut app);
+        press_right(&mut app);
+        run_ticks(&mut app, EATING_TICKS - 1);
+        assert_eq!(left_in_hand_slot(&app), 3, "the old ticks do not count");
     }
 
     #[test]
