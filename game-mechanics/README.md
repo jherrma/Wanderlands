@@ -64,7 +64,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Biome list (heading) | [BIOMES.md](BIOMES.md) | The six MVP biomes (plains, forest, desert, ocean, mountains, conifer forest), their surface, trees, flowers and snow; the sandy shore is not a biome of its own. |
 | Biome placement (heading) | [BIOMES.md](BIOMES.md) | One biome per place, biome size; the terrain parameters that place biomes are starting values in Terrain parameters (open, issue #27). |
 | Biomes (title) | [BIOMES.md](BIOMES.md) | Biome placement, the biome list, climate and snow, tree types per biome, and the terrain parameters. |
-| Bonemeal on flowers (heading) | [FLOWERS.md](FLOWERS.md) | Spreading small flowers and copying tall flowers (template; whether the MVP has it is open). |
+| Bonemeal on flowers (heading) | [FLOWERS.md](FLOWERS.md) | Spreading small flowers and copying tall flowers (template; not in the MVP). |
 | Blast resistance | [OBSIDIAN.md](OBSIDIAN.md) | Obsidian's blast resistance. |
 | Block ids and states | [BLOCKS.md](BLOCKS.md) | Every MVP block kind with its id, states and status. |
 | Block properties, drops, origin | [BLOCKS.md](BLOCKS.md) | Properties, light, origin, drops and the tool each block kind needs. |

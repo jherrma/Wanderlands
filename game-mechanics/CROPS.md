@@ -48,7 +48,7 @@ The reference game's numbers for its potato, carrot and wheat crops, next to the
 | Light needed to grow | 9 or more [CR] | 9 or more [CR] | not stated | reference; the MVP uses 9 for every crop (Crops) |
 | Grown harvest | 2 to 5 potatoes, 3 5/7 on average [CR] | 2 to 5 carrots, 3 5/7 on average [CR] | 1 wheat and 1 to 4 wheat seeds [WH] | differs from the operator's values above, which stand |
 | Harvest with the strongest luck enchantment (not in the MVP) | 5 3/7 on average [CR] | 5 3/7 on average [CR] | not given | reference, for the reference game |
-| Broken before it is grown | nothing | nothing | 1 wheat seeds [WH] | reference for wheat; operator for potato and carrot (Crops) |
+| Broken before it is grown | not stated [CR] | not stated [CR] | 1 wheat seeds [WH] | reference for wheat; for potato and carrot the MVP value is nothing: operator (see Crops) |
 | Bonemeal | raises the growth stage by a random 2 to 5 [CR] | as the potato [CR] | not stated [WH] | reference; the MVP uses it for every crop that is not yet grown, and on a grown crop it does nothing (Crops) |
 | Time from planting to grown | not stated | not stated | not stated | open for the reference game; the operator's 10 to 15 minutes stands |
 
