@@ -2319,10 +2319,9 @@ mod tests {
 
     #[test]
     fn bread_at_a_workbench_opens_it_and_starts_no_eating() {
-        // No source of truth decides between eating and using the pointed
-        // block: specification/CONTROLS.md says only that a usable block wins
-        // over placing. The choice made here: the pointed usable block wins,
-        // as it does over placing and as tilled dirt does over eating.
+        // specification/CONTROLS.md, the right mouse button: pointing at a
+        // usable block, it uses that block and eats nothing with food in
+        // hand (specification/FOOD-AND-HUNGER.md, Eating).
         let mut app = app_in_the_yard(GameMode::Survival, yard_with(AHEAD, WORKBENCH));
         set_hunger(&mut app, 10);
         holding(
