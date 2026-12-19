@@ -43,6 +43,11 @@ block2 = "0.6.2"
 objc2 = "0.6.5"
 objc2-game-controller = { version = "0.3.2", default-features = false, features = ["std", "block2", "GCMouse", "GCMouseInput", "GCPhysicalInputProfile"] }
 
+# Builds the engine's audio sink in a test of the volume setting (src/sound/play.rs). It is
+# the version and the build of rodio that the engine itself uses.
+[dev-dependencies]
+rodio = { version = "0.22", default-features = false }
+
 # Runs the tests in the web version (scripts/test-web.sh, issue 230). Its version
 # follows the wasm-bindgen version in Cargo.lock.
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]

@@ -213,6 +213,7 @@ Sound effects and music (lane SND).
 | Asset | Author | Licence | Notes |
 |---|---|---|---|
 | `assets/sounds/blocks/*.wav` (160 files: step, landing, dig tap, break and place, for each of the ten block materials) | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-16: synthesised from noise and decaying sine waves by our own script `scripts/make_block_sounds.py` (no recording and no sample from others) and converted to 16-bit WAV with SoundCraft (`soundcraft-cli convert`, TOOLS.md). |
+| `assets/sounds/items/eating_bite_*.wav` (3 files: the eating bite) | Wanderlands contributors | GPL-3.0 | Original work, 2026-12-19: synthesised from filtered noise grains and a short low thump by our own script `scripts/make_item_sounds.py` (no recording and no sample from others) and converted to 16-bit WAV with SoundCraft (`soundcraft-cli convert`, TOOLS.md). |
 
 ### From others
 

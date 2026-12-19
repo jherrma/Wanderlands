@@ -111,7 +111,9 @@ to 22.
   (`assets/sounds/blocks/<material>_<event>_<n>.wav`) have no session: our script
   `scripts/make_block_sounds.py` synthesises them with numpy and scipy, and `soundcraft-cli convert`
   turns each take into the finished 16-bit WAV. Run it from the repository root:
-  `python3 scripts/make_block_sounds.py [material ...]`.
+  `python3 scripts/make_block_sounds.py [material ...]`. The item sounds
+  (`assets/sounds/items/<name>_<n>.wav`, the eating bite so far) come the same way from
+  `python3 scripts/make_item_sounds.py`.
 - **Limits:** pre-alpha. Recordings we import MUST be made by us (or allowed licence, recorded).
 
 ## Blender
