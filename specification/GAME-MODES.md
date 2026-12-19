@@ -29,7 +29,7 @@ In creative mode the player cannot lose health, food or air. Everything else is 
 - Air does not run down under water (`FLUIDS.md`).
 - Hunger and saturation do not fall, and have no effect. The hunger bar and the health bar are both shown, as in survival (`PLAYER.md`, Health and Hunger).
 - Breaking a block is instant: every breakable block breaks at once, whatever is in hand (`BLOCKS.md`). Bedrock and water still cannot be broken. A broken block drops its item into the world, by the same rule as in survival (`BLOCKS.md`, `ITEMS.md`).
-- Nothing is used up by placing a block, planting, applying bonemeal, eating or feeding a creature, and no tool or sword wears. Whether this also holds for the furnace, the crafting grid and the bucket is open (see Open questions).
+- Nothing is used up by placing a block, planting, applying bonemeal, eating, feeding a creature or giving bones to a wolf, and no tool or sword wears. Whether this also holds for the furnace, the crafting grid and the bucket is open (see Open questions).
 - Difficulty applies to creatures: hostile creatures appear as the difficulty allows, as in survival (`DIFFICULTY.md`, `MOBS.md`), but they cannot hurt the player.
 - Friendly creatures appear and behave as in survival (`MOBS.md`).
 
