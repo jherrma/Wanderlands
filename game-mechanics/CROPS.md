@@ -27,6 +27,9 @@ Open numbers, not yet decided (`specification/BLOCKS.md`, `specification/WORLD.m
 - The chances of each amount within the wheat harvest's ranges of wheat seeds and wheat.
 - How the growth time of each crop falls within its range of 10 to 15 minutes.
 
+Open question (`specification/BLOCKS.md`, Open questions):
+- When tilled dirt is made within 4 blocks of water that is already there, when does it turn wet: at once, after 8 seconds for each block of distance from the water, or 8 seconds after tilled dirt beside it is wet?
+
 ## Wild patches
 
 Patches of potatoes and carrots that world generation makes (`specification/WORLD.md`, Terrain). Status: operator.

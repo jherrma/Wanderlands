@@ -162,6 +162,7 @@ The blocks of station cooking, crops beyond potatoes, carrots and wheat, soil be
 - Which way does a placed log lie when its place is as far from the player in both horizontal directions?
 - Which tool class breaks tilled dirt faster?
 - Does a fall onto tilled dirt that is not a jump, such as stepping off a ledge, turn it back into dirt?
+- When tilled dirt is made within 4 blocks of water that is already there, when does it turn wet: at once, after 8 seconds for each block of distance from the water, or 8 seconds after tilled dirt beside it is wet (`game-mechanics/CROPS.md`, Crops)?
 - Does a glass pane join to a fence, a fence gate or stairs beside it?
 - Can creatures see the player through a glass block or a glass pane? (Hostile creatures never appear on top of glass, `MOBS.md`.)
 - What happens to a crop that stands on dirt, such as a wild crop, when the dirt under it is broken?
