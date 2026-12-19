@@ -10,7 +10,7 @@
 //!
 //! While the player eats, a bite sounds every few ticks, as the player's own
 //! sound (`specification/SOUND.md`, Goals). What the player sees while eating
-//! is not here yet.
+//! is in [`crate::hud::eating_view`].
 
 use bevy::prelude::*;
 
