@@ -10,7 +10,7 @@ Player health and healing, movement, falls, air and drowning, and reach. Part of
 - Each point healed costs 6.0 exhaustion. Exhaustion uses up saturation first, 2.0 for each saturation point, and then the hunger bar, 4.0 for each hunger point ([Food: exhaustion and falling hunger](FOOD.md)): 3 saturation points, or 1.5 hunger points once saturation is empty, per health point. Status: operator.
 - Peaceful: health comes back at 2 points per second, with or without food. Status: operator.
 - Easy, medium and hard heal by the same rules: healing while fed and fast healing. Status: operator.
-- No healing while the player is drowning (see [Player: falls, air and drowning](#player-falls-air-and-drowning)).
+- No healing while the player's air is empty and their eyes are under water (see [Player: falls, air and drowning](#player-falls-air-and-drowning)).
 - Starving: when the hunger bar is empty, the player loses 1 point every 4 seconds. Status: template.
   - Peaceful: no starving (`specification/DIFFICULTY.md`). Status: operator.
   - Easy: starving stops at 10 health. Status: operator.

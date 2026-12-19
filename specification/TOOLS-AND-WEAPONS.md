@@ -64,7 +64,7 @@ This rule holds for every living thing in the MVP: the player and every creature
 - **Being hit.** A living thing that is hit shows it at once, by sight and by sound, and is pushed back a little, away from what hit it. The push never moves it through a block.
 - **Short protection.** After a living thing takes damage, there is a short moment in which it takes no further damage. So many hits in quick succession do not add up faster than this moment allows. Its length is data in `game-mechanics/TOOLS-AND-WEAPONS.md`, the same for the player and for creatures. (Whether it limits the player's fast clicking on creatures is an open question below.)
 - **Death.** When health reaches zero, the living thing dies. The player dies and returns as stated in `PLAYER.md`. A creature dies and leaves its drops as stated in `MOBS.md`.
-- **Healing.** Health comes back only as its owner's file says: for the player, while fed well enough (`FOOD-AND-HUNGER.md`, `DIFFICULTY.md`) and never while drowning (`FLUIDS.md`); for creatures, slowly over time (`MOBS.md`).
+- **Healing.** Health comes back only as its owner's file says: for the player, while fed well enough (`FOOD-AND-HUNGER.md`, `DIFFICULTY.md`) and never while the player's air is empty under water (`FLUIDS.md`, Air under water); for creatures, slowly over time (`MOBS.md`).
 - **Same everywhere.** The same hit deals the same damage on every platform (`PLATFORMS.md`). In multiplayer the server decides every hit and every amount of damage (`MULTIPLAYER.md`).
 - **Creative mode.** The player cannot be hurt in creative mode: no source of damage lowers the player's health there, falls and running out of air included (`GAME-MODES.md`). Creatures follow this rule in both modes.
 
