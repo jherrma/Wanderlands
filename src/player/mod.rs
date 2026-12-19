@@ -131,8 +131,13 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
                 // The world, the player's body included, is paused while the
                 // in-game menu is open. Breathing reads where the body ended
                 // the tick, and healing comes after breathing, so that it
-                // stops in the tick the air runs out.
-                (move_player::<G>, air::breathe::<G>.before(hunger::heal))
+                // stops in the tick the air runs out. Breathing comes after
+                // starving, so that two hits in one tick always land in the
+                // same order.
+                (
+                    move_player::<G>,
+                    air::breathe::<G>.after(hunger::starve).before(hunger::heal),
+                )
                     .chain()
                     .run_if(playing),
             )
@@ -2319,6 +2324,48 @@ mod tests {
             app.update();
         }
         assert_eq!(air_units(&mut app), 0);
+    }
+
+    #[test]
+    fn no_point_heals_in_the_tick_the_air_runs_out() {
+        // game-mechanics/PLAYER.md, Player: falls, air and drowning: no
+        // healing while air is empty and the eyes are under water, and the
+        // first drowning hit of 2 points comes in the tick air runs out. On
+        // peaceful a point heals every 10 ticks (2 points a second, Player:
+        // health and healing); this player is one tick short of the next
+        // one, with air for one last tick (15 seconds of air are 300 ticks,
+        // specification/FLUIDS.md, Air under water).
+        let mut yard = Yard::default();
+        for level in 65..=67 {
+            yard.set(
+                IVec3::new(0, level, 0),
+                Some(crate::blocks::breaking::WATER_ID),
+            );
+        }
+        let mut app = app_in_the_yard(GameMode::Survival, yard);
+        app.insert_resource(crate::save::open_world::OpenWorld {
+            id: None,
+            name: "test".into(),
+            difficulty: crate::difficulty::Difficulty::Peaceful,
+            time_of_day: 0,
+        });
+        let mut players = app.world_mut().query_filtered::<(
+            &mut crate::combat::damage::Health,
+            &mut hunger::PlayerHunger,
+            &mut air::PlayerAir,
+        ), With<Camera3d>>();
+        for (mut health, mut hunger, mut air) in players.iter_mut(app.world_mut()) {
+            health.points = 10.0;
+            hunger.healing = 9;
+            air.units = air::FULL_AIR / 300;
+        }
+        app.update();
+        assert_eq!(air_units(&mut app), 0, "the air ran out in this tick");
+        let mut healths = app
+            .world_mut()
+            .query_filtered::<&crate::combat::damage::Health, With<Camera3d>>();
+        let found: Vec<f32> = healths.iter(app.world()).map(|h| h.points).collect();
+        assert_eq!(found, vec![8.0], "the hit, and no point healed");
     }
 
     #[test]
