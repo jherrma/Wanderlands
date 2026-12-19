@@ -15,6 +15,7 @@
 use bevy::prelude::*;
 
 use super::ground::Ground;
+use super::hunger::PlayerHunger;
 use super::movement::Body;
 use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::modes::GameMode;
@@ -107,13 +108,18 @@ impl PlayerAir {
 /// (`specification/TOOLS-AND-WEAPONS.md`, The damage rule). In creative mode
 /// the eyes never count as under water, so the air does not run down. The
 /// eyes are at the eye height of the body, which is lower while ducking
-/// (`game-mechanics/PLAYER.md`, Player: movement).
+/// (`game-mechanics/PLAYER.md`, Player: movement). While the air is empty
+/// under water the player does not heal on any difficulty
+/// (`game-mechanics/PLAYER.md`, Player: falls, air and drowning): the ticks
+/// toward the next healed point are cleared every tick, so that
+/// [`super::hunger::heal`] never reaches its period, whichever system runs
+/// first.
 pub(super) fn breathe<G: Ground>(
     shown: Res<G>,
     mode: Res<GameMode>,
-    mut players: Query<(&Body, &mut PlayerAir, &mut Health)>,
+    mut players: Query<(&Body, &mut PlayerAir, &mut Health, &mut PlayerHunger)>,
 ) {
-    for (body, mut air, mut health) in &mut players {
+    for (body, mut air, mut health, mut hunger) in &mut players {
         let eye = body.feet + Vec3::Y * body.eye_height();
         let under_water = *mode != GameMode::Creative && shown.eye_in_water(eye);
         if air.breathe(under_water) {
@@ -124,6 +130,9 @@ pub(super) fn breathe<G: Ground>(
                     amount: DROWNING_DAMAGE,
                 },
             );
+        }
+        if under_water && air.units == 0 {
+            hunger.healing = 0;
         }
     }
 }
@@ -200,7 +209,8 @@ mod tests {
             ducking,
             ..Body::at(Vec3::new(0.5, feet, 0.5), 0.0)
         };
-        app.world_mut().spawn((body, air, full_health()));
+        app.world_mut()
+            .spawn((body, air, full_health(), PlayerHunger::default()));
         app.world_mut()
             .resource_mut::<NextState<AppState>>()
             .set(AppState::InGame);
@@ -362,8 +372,12 @@ mod tests {
     #[test]
     fn peaceful_still_drowns() {
         // specification/DIFFICULTY.md: the difficulty changes nothing about
-        // air, so a player in a world on peaceful drowns like any other.
+        // air, so a player in a world on peaceful drowns like any other, and
+        // peaceful healing (2 points a second) does not save the player: it
+        // stops while the air is empty under water. The healing system runs
+        // with the breathing one, and the health runs out.
         let mut app = app_under_water(EMPTY);
+        app.add_systems(FixedUpdate, crate::player::hunger::heal.run_if(playing));
         app.insert_resource(crate::save::open_world::OpenWorld {
             id: None,
             name: "test".into(),
@@ -372,5 +386,7 @@ mod tests {
         });
         run_ticks(&mut app, DROWNING_TICKS);
         assert_eq!(health_of(&mut app), 18.0);
+        run_ticks(&mut app, 10 * DROWNING_TICKS);
+        assert_eq!(health_of(&mut app), 0.0);
     }
 }
