@@ -35,6 +35,6 @@ In creative mode the player cannot lose health, food or air. Everything else is 
 
 ## Open questions
 
-- Does the creative rule that nothing is used up reach every case, such as the fuel and the input burning in a furnace, the items of a recipe in the crafting grid, and a bucket that is emptied?
+- Does the creative rule that nothing is used up reach every case, such as the fuel and the input burning in a furnace, the items of a recipe in the crafting grid, and a bucket that is emptied, a bucket that is filled, or a wood bucket consumed on still lava?
 - Can the mode of an existing world be changed in the MVP, before admin commands exist? Who may change it?
 - Do hostile creatures notice, follow and strike at a player in creative mode, with no effect, or do they leave the player alone?
