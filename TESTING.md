@@ -13,7 +13,7 @@ A test build links the whole engine into every test program. The dev and test pr
    - `cargo check` for "does it compile".
    - `cargo test --lib <filter>` for the tests of the area you changed.
    - `cargo clippy --all-targets -- -D warnings` once before the pull request.
-   - `scripts/check` once before the pull request; it builds the engine several times (clippy, test, web test, release, web). The automatic check on the pull request runs it on every platform, so a pull request may leave the release and web builds to that run and say so (rule 42).
+   - `scripts/check` once before the pull request; it builds the engine several times (clippy, test, release). The automatic check on the pull request runs it on every platform, so a pull request may leave the release build to that run and say so (rule 42).
 5. **Keep jobs low:** `[build] jobs = 4` in `~/.cargo/config.toml` is enough. Do not add more parallel links.
 6. **New integration tests join `tests/specs/`** (one program) unless they must not link the engine. Do not add a new file at the top of `tests/` that uses the `wanderlands` crate: each such file is another link of the whole engine.
 7. To use a debugger, turn debug information on in an uncommitted `.cargo/config.toml` (`[profile.dev] debug = true`), and turn it off again after.

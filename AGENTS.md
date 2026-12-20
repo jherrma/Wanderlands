@@ -55,7 +55,7 @@ The game may share gameplay ideas with the reference game. Its code, art, sound,
 ## Engine and targets
 
 25. The game is built with Bevy, in Rust. The Bevy version is pinned. A Bevy upgrade is its own change, and its pull request follows the Bevy migration guide.
-26. The game MUST build for Windows, macOS, Linux and the web (WebAssembly or the engine's web export). A change that breaks one target SHOULD NOT merge.
+26. The game MUST build for Windows, macOS and Linux. A change that breaks one target SHOULD NOT merge.
 27. World generation MUST be deterministic from the world seed: the same seed and game version give the same terrain on every target, thread count, client and server. Randomness comes from a named, seeded generator, never from the clock or unseeded global state.
 28. Non-test code MUST NOT crash or panic on bad input from a save file, the network, a mod or a config file. Errors are returned and handled, and input-derived sizes and indices are checked.
 29. Player-facing text, settings labels and key names SHOULD go through translation keys with English as the fallback. A missing translation shows English and MUST NOT fail a test.
@@ -120,7 +120,7 @@ Rules 50 to 57 add to rules 39 to 41.
 
 ## This repository
 
-Pinned versions: each is set in one file. Rust: `rust-toolchain.toml`; edition and Bevy (exact): `Cargo.toml`; the wasm-bindgen CLI equals the `wasm-bindgen` crate in `Cargo.lock`; cargo-deny: `.github/workflows/check.yml`. Not yet in a file: networking lightyear 0.31.0 and bevy_replicon 0.45.11 (until NET-01 picks one). Web: `wasm32-unknown-unknown`, WebGL2 by default.
+Pinned versions: each is set in one file. Rust: `rust-toolchain.toml`; edition and Bevy (exact): `Cargo.toml`; cargo-deny: `.github/workflows/check.yml`. Not yet in a file: networking lightyear 0.31.0 and bevy_replicon 0.45.11 (until NET-01 picks one).
 
 Layout:
 - `specification/`: goal states; what its files hold is in `specification/SPECIFICATION.md`.
@@ -144,4 +144,4 @@ Checks, run from the repository root. `scripts/check` runs them all; how it repo
   - `cargo deny check licenses` (rule 22, `deny.toml`)
   - Build for each target, with the commands in README.md, Building.
 
-`.github/workflows/check.yml` runs `scripts/check` on Linux, Windows and macOS (web skipped with `CHECK_SKIP_WEB`) and the web build as a fourth job, for every pull request to and push to `main`. A pull request MAY report these runs for platforms it could not build locally (rule 42), naming them as such.
+`.github/workflows/check.yml` runs `scripts/check` on Linux, Windows and macOS, for every pull request to and push to `main`. A pull request MAY report these runs for platforms it could not build locally (rule 42), naming them as such.

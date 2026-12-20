@@ -42,7 +42,7 @@ Read the files in this order. Each file builds on the ones before it.
 
 1. `PRODUCT.md`: what Wanderlands is, the MVP, the originality goal and the licence goal.
 2. `ORIGINALITY.md`: where the originality goal is defined.
-3. `PLATFORMS.md`: the four platforms, and the same world playing the same on each.
+3. `PLATFORMS.md`: the three platforms, and the same world playing the same on each.
 4. `RELEASES.md`: what the MVP release contains.
 5. `WORLD.md`: scale, seeds, terrain, caves, ravines, bedrock, saves, and day and night with the sun and the moon.
 6. `BIOMES.md`: the small set of MVP biomes.
