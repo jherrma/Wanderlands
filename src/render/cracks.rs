@@ -16,7 +16,7 @@ use std::marker::PhantomData;
 
 use bevy::prelude::*;
 
-use super::flat_world::{CUBE_FACES, DrawStores, DrawnWorld, FACE_UVS, Faces, hidden};
+use super::flat_world::{CUBE_FACES, DrawStores, DrawnWorld, FACE_UVS, Faces, hidden, pack_normal};
 use crate::app_state::AppState;
 use crate::assets::lookup::AssetLookup;
 use crate::player::breaking::BreakProgress;
@@ -140,7 +140,7 @@ fn crack_faces(shown: &impl DrawnWorld, block: IVec3) -> Faces {
         for corner in corners {
             let position = block.as_vec3() + Vec3::from_array(corner) + out;
             faces.positions.push(position.to_array());
-            faces.normals.push(normal.as_vec3().to_array());
+            faces.normals.push(pack_normal(normal));
         }
         faces.uvs.extend(FACE_UVS);
         faces.indices.extend([0, 1, 2, 0, 2, 3].map(|i| first + i));
@@ -188,11 +188,9 @@ mod tests {
 
     /// The outward normal of each face of `faces`.
     fn normals(faces: &Faces) -> Vec<IVec3> {
-        faces
-            .normals
-            .iter()
+        (0..faces.normals.len())
             .step_by(4)
-            .map(|normal| Vec3::from_array(*normal).as_ivec3())
+            .map(|corner| faces.normal_at(corner))
             .collect()
     }
 
@@ -215,9 +213,9 @@ mod tests {
         let faces = crack_faces(&Pile, STONE);
         assert!(!faces.positions.is_empty(), "the stone shows faces");
         let centre = STONE.as_vec3() + Vec3::splat(0.5);
-        for (position, normal) in faces.positions.iter().zip(&faces.normals) {
+        for (corner, position) in faces.positions.iter().enumerate() {
             let from_centre = Vec3::from_array(*position) - centre;
-            let normal = Vec3::from_array(*normal);
+            let normal = faces.normal_at(corner).as_vec3();
             let out = from_centre.dot(normal);
             assert!(
                 (out - (0.5 + CRACK_GAP)).abs() < 1.0e-5,

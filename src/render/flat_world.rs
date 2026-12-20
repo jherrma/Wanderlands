@@ -14,7 +14,7 @@ use bevy::{
     core_pipeline::prepass::DepthPrepass,
     ecs::system::SystemParam,
     image::{ImageAddressMode, ImageSampler, ImageSamplerDescriptor},
-    mesh::{Indices, PrimitiveTopology},
+    mesh::{Indices, MeshVertexAttribute, PrimitiveTopology, VertexAttributeValues, VertexFormat},
     pbr::{ExtendedMaterial, MaterialExtension},
     platform::time::Instant,
     prelude::*,
@@ -575,17 +575,12 @@ fn stacked_opacity(tint: Color, depth: u32) -> f32 {
 /// The colour of each corner of the surface of a column of water `depth`
 /// blocks deep, seen from above (issue #670): white, so the tint keeps its
 /// colour, and as opaque as a layer of the tint at the top of each block of
-/// the column would make it, so deeper water looks darker. The material's
-/// tint is multiplied by it, so the opacity is given as a share of the
-/// tint's.
+/// the column would make it, so deeper water looks darker. The material of
+/// the surface seen from above is wholly opaque ([`block_material`]), so
+/// the corners give the opacity itself, which lies from 0 to 1 as a packed
+/// colour must (issue #707).
 fn surface_colour(tint: Color, depth: u32) -> [f32; 4] {
-    let alpha = tint.alpha();
-    let share = if alpha > 0.0 {
-        stacked_opacity(tint, depth) / alpha
-    } else {
-        1.0
-    };
-    [1.0, 1.0, 1.0, share]
+    [1.0, 1.0, 1.0, stacked_opacity(tint, depth)]
 }
 
 /// The most water blocks the surface of water counts below it: deeper water
@@ -618,13 +613,19 @@ pub(super) fn block_material(
         // faces (issue #670): the one seen from above is as opaque as the
         // depth of the water under it, and is hidden while the eye is under
         // water (`super::underwater`); the one seen from below has the
-        // water's own tint.
+        // water's own tint. The opacity of the one seen from above is
+        // given by its corners (`surface_colour`), so its own is whole.
         let (cull_mode, double_sided) = match look.seen {
             Seen::Both => (None, true),
             Seen::Above | Seen::Below => (Some(bevy::render::render_resource::Face::Back), false),
         };
+        let base_color = if look.seen == Seen::Above {
+            tint.with_alpha(1.0)
+        } else {
+            tint
+        };
         return StandardMaterial {
-            base_color: tint,
+            base_color,
             alpha_mode: AlphaMode::Blend,
             perceptual_roughness: 0.3,
             cull_mode,
@@ -1717,15 +1718,20 @@ pub(super) fn face_uvs(corners: [[f32; 3]; 4], along: Option<IVec3>) -> [[f32; 2
     [FACE_UVS[1], FACE_UVS[2], FACE_UVS[3], FACE_UVS[0]]
 }
 
-/// The faces of one block kind, ready to become a mesh.
+/// The faces of one block kind, ready to become a mesh. The direction and
+/// the colour of each corner are kept packed, as the graphics chip reads
+/// them (issue #707): a direction is one of a few, and a colour is shown in
+/// a few hundred steps, so a byte for each of their parts says all.
 #[derive(Default, Clone)]
 pub(super) struct Faces {
     pub(super) positions: Vec<[f32; 3]>,
-    pub(super) normals: Vec<[f32; 3]>,
+    /// The outward direction of each corner, as [`pack_normal`] keeps it.
+    pub(super) normals: Vec<[i8; 4]>,
     pub(super) uvs: Vec<[f32; 2]>,
     /// The brightness of each corner as a colour, where the faces are
-    /// shaded ([`Shading`]); empty where they are not.
-    pub(super) colors: Vec<[f32; 4]>,
+    /// shaded ([`Shading`]), as [`pack_colour`] keeps it; empty where they
+    /// are not.
+    pub(super) colors: Vec<[u8; 4]>,
     pub(super) indices: Vec<u32>,
     /// The block each face belongs to, one per face, where the faces of
     /// the drawn world note it, so that the faces of a few blocks can be
@@ -1752,10 +1758,10 @@ impl Faces {
             return;
         };
         self.positions.extend(corners);
-        self.normals.extend([normal.as_vec3().to_array(); 4]);
+        self.normals.extend([pack_normal(normal); 4]);
         self.uvs.extend(uvs);
         if let Some(colours) = colours {
-            self.colors.extend(colours);
+            self.colors.extend(colours.map(pack_colour));
         }
         self.indices.extend(order.map(|i| first + i));
         self.blocks.push(block);
@@ -1799,22 +1805,105 @@ impl Faces {
         self.indices.truncate(kept * 6);
     }
 
+    /// The mesh of the faces, for the graphics chip: the directions and
+    /// colours packed as they are kept (issue #707), and the corners
+    /// counted in two bytes where there are few enough of them.
     pub(super) fn mesh(self) -> Result<Mesh, impl std::fmt::Display> {
+        let indices = if self.positions.len() <= usize::from(u16::MAX) + 1 {
+            Indices::U16(
+                self.indices
+                    .iter()
+                    .map(|&i| u16::try_from(i).unwrap_or(u16::MAX))
+                    .collect(),
+            )
+        } else {
+            Indices::U32(self.indices)
+        };
         Mesh::new(
             PrimitiveTopology::TriangleList,
             RenderAssetUsages::RENDER_WORLD,
         )
         .try_with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.positions)
-        .and_then(|mesh| mesh.try_with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals))
+        .and_then(|mesh| {
+            mesh.try_with_inserted_attribute(
+                PACKED_NORMAL,
+                VertexAttributeValues::Snorm8x4(self.normals),
+            )
+        })
         .and_then(|mesh| mesh.try_with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, self.uvs))
         .and_then(|mesh| {
             if self.colors.is_empty() {
                 Ok(mesh)
             } else {
-                mesh.try_with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colors)
+                mesh.try_with_inserted_attribute(
+                    PACKED_COLOUR,
+                    VertexAttributeValues::Unorm8x4(self.colors),
+                )
             }
         })
-        .and_then(|mesh| mesh.try_with_inserted_indices(Indices::U32(self.indices)))
+        .and_then(|mesh| mesh.try_with_inserted_indices(indices))
+    }
+}
+
+/// The engine's direction of a corner, in four signed bytes, each part from
+/// -1 to 1 in steps of a 127th: the engine's shaders read it as they read
+/// its own (issue #707).
+pub(super) const PACKED_NORMAL: MeshVertexAttribute = MeshVertexAttribute {
+    format: VertexFormat::Snorm8x4,
+    ..Mesh::ATTRIBUTE_NORMAL
+};
+
+/// The engine's colour of a corner, in four bytes, each part from 0 to 1
+/// in steps of a 255th: the engine's shaders read it as they read its own
+/// (issue #707).
+pub(super) const PACKED_COLOUR: MeshVertexAttribute = MeshVertexAttribute {
+    format: VertexFormat::Unorm8x4,
+    ..Mesh::ATTRIBUTE_COLOR
+};
+
+/// The direction `normal`, whose parts are -1, 0 or 1, as [`PACKED_NORMAL`]
+/// keeps it: each part exactly.
+pub(super) fn pack_normal(normal: IVec3) -> [i8; 4] {
+    let part = |n: i32| match n.signum() {
+        1 => i8::MAX,
+        -1 => -i8::MAX,
+        _ => 0,
+    };
+    [part(normal.x), part(normal.y), part(normal.z), 0]
+}
+
+/// The direction [`pack_normal`] kept as `packed`.
+pub(super) fn unpack_normal(packed: [i8; 4]) -> IVec3 {
+    IVec3::new(
+        i32::from(packed[0].signum()),
+        i32::from(packed[1].signum()),
+        i32::from(packed[2].signum()),
+    )
+}
+
+/// The colour `colour`, whose parts lie from 0 to 1, as [`PACKED_COLOUR`]
+/// keeps it: each part to the nearest 255th.
+pub(super) fn pack_colour(colour: [f32; 4]) -> [u8; 4] {
+    colour.map(|part| (part.clamp(0.0, 1.0) * 255.0).round() as u8)
+}
+
+/// The colour [`pack_colour`] kept as `packed`, as the shaders read it.
+#[cfg(test)]
+pub(super) fn unpack_colour(packed: [u8; 4]) -> [f32; 4] {
+    packed.map(|part| f32::from(part) / 255.0)
+}
+
+#[cfg(test)]
+impl Faces {
+    /// The outward direction of the corner `corner`.
+    pub(super) fn normal_at(&self, corner: usize) -> IVec3 {
+        unpack_normal(self.normals[corner])
+    }
+
+    /// The colour of the corner `corner`, where the faces have colours, as
+    /// the shaders read it.
+    pub(super) fn colour_at(&self, corner: usize) -> Option<[f32; 4]> {
+        self.colors.get(corner).map(|colour| unpack_colour(*colour))
     }
 }
 
@@ -2778,11 +2867,11 @@ fn add_crossed_faces<W: DrawnWorld>(
                 .positions
                 .push((base + Vec3::from_array(corner)).to_array());
             // Lit as from above, the same on both sides and both faces.
-            faces.normals.push([0.0, 1.0, 0.0]);
+            faces.normals.push(pack_normal(IVec3::Y));
         }
         faces.uvs.extend(FACE_UVS);
         if let Some(colour) = colour {
-            faces.colors.extend([colour; 4]);
+            faces.colors.extend([pack_colour(colour); 4]);
         }
         faces
             .indices
@@ -3179,7 +3268,7 @@ mod tests {
             .flat_map(|(_, faces)| {
                 (0..faces.positions.len() / 4)
                     .map(|i| {
-                        let normal = Vec3::from_array(faces.normals[i * 4]).round().as_ivec3();
+                        let normal = faces.normal_at(i * 4);
                         let corner = (0..4)
                             .map(|c| Vec3::from_array(faces.positions[i * 4 + c]))
                             .fold(Vec3::splat(f32::MAX), Vec3::min);
@@ -3535,7 +3624,11 @@ mod tests {
             kinds
                 .iter()
                 .filter(|(look, _)| look.texture.as_deref() == Some(texture))
-                .flat_map(|(_, faces)| faces.normals.iter().step_by(4).copied())
+                .flat_map(|(_, faces)| {
+                    (0..faces.normals.len())
+                        .step_by(4)
+                        .map(|corner| faces.normal_at(corner).as_vec3().to_array())
+                })
                 .collect()
         };
         assert_eq!(
@@ -3914,7 +4007,7 @@ mod tests {
             }
             let material = block_material(&look, |_| Handle::default());
             for i in 0..faces.positions.len() / 4 {
-                let normal = Vec3::from_array(faces.normals[i * 4]);
+                let normal = faces.normal_at(i * 4).as_vec3();
                 let middle = (0..4)
                     .map(|c| Vec3::from_array(faces.positions[i * 4 + c]))
                     .sum::<Vec3>()
@@ -3944,7 +4037,7 @@ mod tests {
             .filter(|(look, _)| look.id == WATER_ID)
             .flat_map(|(_, faces)| {
                 (0..faces.positions.len() / 4)
-                    .filter(|&i| faces.normals[i * 4][1] != 0.0)
+                    .filter(|&i| faces.normal_at(i * 4).y != 0)
                     .map(|i| faces.positions[i * 4][1])
                     .collect::<Vec<_>>()
             })
@@ -3984,8 +4077,8 @@ mod tests {
                         west.floor() as i32 == x
                     })
                     .map(|i| {
-                        let share = |c: usize| faces.colors.get(i * 4 + c).map_or(1.0, |c| c[3]);
-                        let normal = Vec3::from_array(faces.normals[i * 4]);
+                        let share = |c: usize| faces.colour_at(i * 4 + c).map_or(1.0, |c| c[3]);
+                        let normal = faces.normal_at(i * 4).as_vec3();
                         (normal, [0, 1, 2, 3].map(|c| alpha * share(c)))
                     })
                     .collect::<Vec<_>>()
@@ -4037,8 +4130,9 @@ mod tests {
                 through *= 1.0 - tint;
             }
             for corner in surfaces(&world, depth, Seen::Above)[0].1 {
+                // Shown to the nearest 255th (issue #707).
                 assert!(
-                    (corner - (1.0 - through)).abs() < 1e-5,
+                    (corner - (1.0 - through)).abs() <= 0.5 / 255.0 + 1e-6,
                     "{depth} deep: {corner} against {}",
                     1.0 - through
                 );
@@ -4130,7 +4224,7 @@ mod tests {
             .filter(|(look, _)| look.id == WATER_ID)
             .flat_map(|(_, faces)| {
                 (0..faces.positions.len() / 4)
-                    .filter(|&i| faces.normals[i * 4] == [0., 1., 0.])
+                    .filter(|&i| faces.normal_at(i * 4) == IVec3::Y)
                     .map(|i| [0, 1, 2, 3].map(|c| Vec3::from_array(faces.positions[i * 4 + c])))
                     .collect::<Vec<_>>()
             })
@@ -4430,6 +4524,30 @@ mod tests {
             .collect()
     }
 
+    /// The direction of each corner of `mesh`, as the shaders read it: each
+    /// part of the packed direction a 127th of its byte.
+    fn mesh_normals(mesh: &Mesh) -> Vec<Vec3> {
+        match mesh.attribute(Mesh::ATTRIBUTE_NORMAL) {
+            Some(bevy::mesh::VertexAttributeValues::Snorm8x4(normals)) => normals
+                .iter()
+                .map(|n| Vec3::new(n[0].into(), n[1].into(), n[2].into()) / 127.0)
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The colour of each corner of `mesh`, as the shaders read it: each
+    /// part of the packed colour a 255th of its byte; `None` for a mesh
+    /// without colours.
+    fn mesh_colours(mesh: &Mesh) -> Option<Vec<[f32; 4]>> {
+        match mesh.attribute(Mesh::ATTRIBUTE_COLOR) {
+            Some(bevy::mesh::VertexAttributeValues::Unorm8x4(colours)) => {
+                Some(colours.iter().map(|c| unpack_colour(*c)).collect())
+            }
+            _ => None,
+        }
+    }
+
     /// The chunks, as (x, z) of chunk positions, whose blocks have faces in
     /// the meshes the update after `change` draws anew.
     fn chunks_drawn_after(change: impl FnOnce(&mut Floor)) -> BTreeSet<(i32, i32)> {
@@ -4452,14 +4570,11 @@ mod tests {
                 .attribute(Mesh::ATTRIBUTE_POSITION)
                 .and_then(|a| a.as_float3())
                 .unwrap_or_default();
-            let normals = mesh
-                .attribute(Mesh::ATTRIBUTE_NORMAL)
-                .and_then(|a| a.as_float3())
-                .unwrap_or_default();
+            let normals = mesh_normals(mesh);
             for (quad, normal) in positions.chunks(4).zip(normals.chunks(4)) {
                 // The middle of the block the face belongs to.
-                let middle = quad.iter().map(|c| Vec3::from_array(*c)).sum::<Vec3>() / 4.0
-                    - Vec3::from_array(normal[0]) * 0.5;
+                let middle =
+                    quad.iter().map(|c| Vec3::from_array(*c)).sum::<Vec3>() / 4.0 - normal[0] * 0.5;
                 chunks.insert((
                     (middle.x.floor() as i32).div_euclid(CHUNK_SIDE),
                     (middle.z.floor() as i32).div_euclid(CHUNK_SIDE),
@@ -4905,10 +5020,17 @@ mod tests {
                             .flat_map(|i| {
                                 faces.positions[i]
                                     .iter()
-                                    .chain(&faces.normals[i])
                                     .chain(&faces.uvs[i])
-                                    .chain(faces.colors.get(i).into_iter().flatten())
                                     .map(|f| f.to_bits())
+                                    .chain(faces.normals[i].iter().map(|&n| n as u32))
+                                    .chain(
+                                        faces
+                                            .colors
+                                            .get(i)
+                                            .into_iter()
+                                            .flatten()
+                                            .map(|&c| u32::from(c)),
+                                    )
                                     .collect::<Vec<_>>()
                             })
                             .collect();
@@ -5361,7 +5483,7 @@ mod tests {
             for quad in 0..kind.positions.len() / 4 {
                 let at = |c: usize| Vec3::from_array(kind.positions[quad * 4 + c]);
                 let uv = |c: usize| Vec2::from_array(kind.uvs[quad * 4 + c]);
-                let colour = |c: usize| kind.colors.get(quad * 4 + c).copied().unwrap_or([1.0; 4]);
+                let colour = |c: usize| kind.colour_at(quad * 4 + c).unwrap_or([1.0; 4]);
                 let low = (0..4).map(at).fold(Vec3::splat(f32::MAX), Vec3::min);
                 let high = (0..4).map(at).fold(Vec3::splat(f32::MIN), Vec3::max);
                 let size = high - low;
@@ -5469,7 +5591,7 @@ mod tests {
             .map(|kind| {
                 let joined = kind.joined();
                 (0..joined.positions.len() / 4)
-                    .filter(|&q| joined.normals[q * 4] == [0.0, 1.0, 0.0])
+                    .filter(|&q| joined.normal_at(q * 4) == IVec3::Y)
                     .count()
             })
             .sum();
@@ -5484,13 +5606,14 @@ mod tests {
         for (look, kind) in faces {
             for quad in 0..kind.positions.len() / 4 {
                 let corners = &kind.positions[quad * 4..quad * 4 + 4];
-                let normal = kind.normals[quad * 4];
-                if normal == [0.0, -1.0, 0.0] && corners.iter().all(|c| c[1] == low) {
+                let normal = kind.normal_at(quad * 4);
+                if normal == IVec3::NEG_Y && corners.iter().all(|c| c[1] == low) {
                     bottom += 1;
                     continue;
                 }
                 let mut bits: Vec<u32> = look.id.bytes().map(u32::from).collect();
-                bits.extend(corners.iter().flatten().chain(&normal).map(|f| f.to_bits()));
+                bits.extend(corners.iter().flatten().map(|f| f.to_bits()));
+                bits.extend(normal.to_array().map(|n| n as u32));
                 rest.insert(bits);
             }
         }
@@ -5627,11 +5750,11 @@ mod tests {
             .filter(|(look, _)| look.id == "wanderlands:stone")
             .find_map(|(_, faces)| {
                 (0..faces.blocks.len()).find_map(|quad| {
-                    let facing = Vec3::from_array(faces.normals[quad * 4]).round().as_ivec3();
+                    let facing = faces.normal_at(quad * 4);
                     (faces.blocks[quad] == block && facing == normal).then(|| {
                         (quad * 4..quad * 4 + 4)
                             .map(|i| {
-                                let colour = faces.colors.get(i).copied().unwrap_or([1.0; 4]);
+                                let colour = faces.colour_at(i).unwrap_or([1.0; 4]);
                                 (Vec3::from_array(faces.positions[i]), colour)
                             })
                             .collect()
@@ -5662,7 +5785,9 @@ mod tests {
                 assert_eq!(face.len(), 4, "the {normal} face is drawn");
                 for (_, colour) in face {
                     let wanted = face_brightness(normal);
-                    assert_eq!(colour, [wanted, wanted, wanted, 1.0], "{normal}");
+                    // Shown to the nearest 255th (issue #707).
+                    let shown = unpack_colour(pack_colour([wanted, wanted, wanted, 1.0]));
+                    assert_eq!(colour, shown, "{normal}");
                 }
             }
         }
@@ -5712,7 +5837,7 @@ mod tests {
             return;
         };
         let quad = (0..faces.blocks.len()).find(|&quad| {
-            faces.blocks[quad] == IVec3::new(3, 0, 3) && faces.normals[quad * 4] == [0., 1., 0.]
+            faces.blocks[quad] == IVec3::new(3, 0, 3) && faces.normal_at(quad * 4) == IVec3::Y
         });
         assert!(quad.is_some(), "the floor top is drawn");
         let Some(quad) = quad else {
@@ -5744,7 +5869,7 @@ mod tests {
             faces
                 .colors
                 .iter()
-                .all(|colour| colour[..3] == [1.0, 1.0, 1.0])
+                .all(|colour| colour[..3] == [u8::MAX; 3])
         }));
     }
 
@@ -5787,9 +5912,7 @@ mod tests {
                 .attribute(Mesh::ATTRIBUTE_POSITION)
                 .and_then(|a| a.as_float3())
                 .unwrap_or_default();
-            let Some(bevy::mesh::VertexAttributeValues::Float32x4(colours)) =
-                mesh.attribute(Mesh::ATTRIBUTE_COLOR)
-            else {
+            let Some(colours) = mesh_colours(mesh) else {
                 continue;
             };
             for (place, colour) in places.iter().zip(colours) {
@@ -5870,13 +5993,14 @@ mod tests {
             .filter(|(look, _)| look.id == id)
             .flat_map(|(_, faces)| {
                 (0..faces.blocks.len())
-                    .filter(|&quad| {
-                        Vec3::from_array(faces.normals[quad * 4]).round().as_ivec3() == normal
-                    })
+                    .filter(|&quad| faces.normal_at(quad * 4) == normal)
                     .map(|quad| {
                         let uvs = std::array::from_fn(|c| faces.uvs[quad * 4 + c]);
-                        let colours = (!faces.colors.is_empty())
-                            .then(|| std::array::from_fn(|c| faces.colors[quad * 4 + c]));
+                        let colours = (!faces.colors.is_empty()).then(|| {
+                            std::array::from_fn(|c| {
+                                faces.colour_at(quad * 4 + c).unwrap_or([1.0; 4])
+                            })
+                        });
                         (faces.blocks[quad], uvs, colours)
                     })
                     .collect::<Vec<_>>()
@@ -6047,7 +6171,7 @@ mod tests {
                     (0..faces.blocks.len())
                         .filter(|&q| {
                             faces.blocks[q] == IVec3::new(1, 0, 1)
-                                && faces.normals[q * 4] == [0.0, 1.0, 0.0]
+                                && faces.normal_at(q * 4) == IVec3::Y
                         })
                         .flat_map(|q| faces.colors[q * 4..q * 4 + 4].to_vec())
                         .collect::<Vec<_>>()
@@ -6183,7 +6307,7 @@ mod tests {
                     (0..faces.blocks.len())
                         .filter(|&q| {
                             faces.blocks[q] == IVec3::new(1, 0, 1)
-                                && faces.normals[q * 4] == [0.0, 1.0, 0.0]
+                                && faces.normal_at(q * 4) == IVec3::Y
                         })
                         .flat_map(|q| faces.colors[q * 4..q * 4 + 4].to_vec())
                         .collect::<Vec<_>>()
@@ -6299,7 +6423,7 @@ mod tests {
         let mut checked = 0;
         for (look, kind) in &faces {
             for (quad, block) in kind.blocks.iter().enumerate() {
-                let normal = Vec3::from_array(kind.normals[quad * 4]).as_ivec3();
+                let normal = kind.normal_at(quad * 4);
                 let (texture, _) = Grove::default().face_look(*block, normal);
                 assert_eq!(
                     look.texture, texture,
@@ -6321,5 +6445,79 @@ mod tests {
         let asked = grove.kinds_asked.into_inner();
         // Stone and leaves.
         assert!(asked <= 2, "asked {asked} times about 2 kinds");
+    }
+
+    // Issue #707: a direction kept packed reads back as the very same
+    // direction, and so does the direction the shaders read from it, a
+    // 127th of each byte; a colour reads back to the nearest 255th, the
+    // step in which a screen shows it.
+    #[test]
+    fn packed_directions_and_colours_read_back_as_they_were() {
+        for x in -1..=1 {
+            for y in -1..=1 {
+                for z in -1..=1 {
+                    let normal = IVec3::new(x, y, z);
+                    let packed = pack_normal(normal);
+                    assert_eq!(unpack_normal(packed), normal);
+                    let read =
+                        Vec3::new(packed[0].into(), packed[1].into(), packed[2].into()) / 127.0;
+                    assert_eq!(read, normal.as_vec3(), "as the shaders read it");
+                }
+            }
+        }
+        for step in 0..=1000 {
+            let part = step as f32 / 1000.0;
+            let colour = [part, 1.0 - part, part * part, 1.0];
+            let read = unpack_colour(pack_colour(colour));
+            for (got, wanted) in read.into_iter().zip(colour) {
+                assert!(
+                    (got - wanted).abs() <= 0.5 / 255.0 + 1e-6,
+                    "{wanted}: {got}"
+                );
+            }
+        }
+    }
+
+    // Issue #707, acceptance: what a shown chunk sends to the graphics chip
+    // takes clearly less memory than with full-precision numbers for the
+    // direction and the colour of every corner and four bytes for every
+    // corner of its triangles.
+    #[test]
+    fn a_shown_chunk_takes_clearly_less_memory_than_at_full_precision() {
+        use crate::world::block_world::BlockWorld;
+        use crate::world::streaming::MadeWorld;
+        use crate::worldgen::WorldSeed;
+
+        let world = MadeWorld::new_world(WorldSeed::chosen(31));
+        let chunk = BlockWorld::chunk_of(world.start_feet().floor().as_ivec3());
+        let full_corner = [
+            Mesh::ATTRIBUTE_POSITION,
+            Mesh::ATTRIBUTE_NORMAL,
+            Mesh::ATTRIBUTE_UV_0,
+            Mesh::ATTRIBUTE_COLOR,
+        ]
+        .map(|attribute| attribute.format.size())
+        .iter()
+        .sum::<u64>();
+        let full_index = std::mem::size_of::<u32>() as u64;
+        let (mut full, mut packed) = (0, 0);
+        for faces in shaded_chunk_faces(&world, chunk, Shading::in_play(true)).into_values() {
+            let mesh = faces.joined().mesh();
+            assert!(mesh.is_ok(), "the mesh is built");
+            let Ok(mesh) = mesh else { continue };
+            let corners = mesh.count_vertices() as u64;
+            let indices = mesh.indices().map_or(0, |i| i.len() as u64);
+            full += corners * full_corner + indices * full_index;
+            let index_size = match mesh.indices() {
+                Some(Indices::U16(_)) => 2,
+                _ => 4,
+            };
+            packed += mesh.get_vertex_size() * corners + indices * index_size;
+        }
+        assert!(full > 0, "the chunk shows faces");
+        assert!(
+            packed * 3 <= full * 2,
+            "{packed} bytes against {full} at full precision"
+        );
     }
 }

@@ -10,7 +10,7 @@
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 
-use super::flat_world::Faces;
+use super::flat_world::{Faces, pack_normal, unpack_normal};
 
 /// What faces must share to be joined: their outward direction, the level
 /// of their plane along it, the texture coordinates of their corners, the
@@ -20,7 +20,7 @@ struct Kin {
     normal: [i32; 3],
     plane: i32,
     uvs: [[u32; 2]; 4],
-    colour: Option<[u32; 4]>,
+    colour: Option<[u8; 4]>,
     order: [u32; 6],
     /// For each corner, whether it lies at the far end of the face along
     /// the first and the second axis across it.
@@ -44,12 +44,13 @@ fn across(axis: usize) -> (usize, usize) {
 fn as_square(faces: &Faces, quad: usize) -> Option<(Kin, IVec2)> {
     let first = quad * 4;
     let corners: [[f32; 3]; 4] = std::array::from_fn(|c| faces.positions[first + c]);
-    let normal = faces.normals[first];
-    if (1..4).any(|c| faces.normals[first + c] != normal) {
+    let packed = faces.normals[first];
+    if (1..4).any(|c| faces.normals[first + c] != packed) {
         return None;
     }
-    let axis = normal.iter().position(|n| n.abs() == 1.0)?;
-    if normal.iter().filter(|n| **n != 0.0).count() != 1 {
+    let normal = unpack_normal(packed).to_array();
+    let axis = normal.iter().position(|n| n.abs() == 1)?;
+    if normal.iter().filter(|n| **n != 0).count() != 1 {
         return None;
     }
     let plane = corners[0][axis];
@@ -84,7 +85,7 @@ fn as_square(faces: &Faces, quad: usize) -> Option<(Kin, IVec2)> {
             if colours.iter().any(|c| *c != colours[0]) {
                 return None;
             }
-            Some(colours[0].map(f32::to_bits))
+            Some(colours[0])
         }
         None if faces.colors.is_empty() => None,
         None => return None,
@@ -97,7 +98,7 @@ fn as_square(faces: &Faces, quad: usize) -> Option<(Kin, IVec2)> {
             .map_or(u32::MAX, |index| index.wrapping_sub(base))
     });
     let kin = Kin {
-        normal: normal.map(|n| n as i32),
+        normal,
         plane: plane as i32,
         uvs: std::array::from_fn(|c| faces.uvs[first + c].map(f32::to_bits)),
         colour,
@@ -300,11 +301,12 @@ impl Faces {
             corner[a] = (low.x + span[0]) as f32;
             corner[b] = (low.y + span[1]) as f32;
             self.positions.push(corner);
-            self.normals.push(kin.normal.map(|n| n as f32));
+            self.normals
+                .push(pack_normal(IVec3::from_array(kin.normal)));
             let uv = origin + along_a * span[0] as f32 + along_b * span[1] as f32;
             self.uvs.push(uv.to_array());
             if let Some(colour) = kin.colour {
-                self.colors.push(colour.map(f32::from_bits));
+                self.colors.push(colour);
             }
         }
         self.indices.extend(kin.order.map(|i| first + i));

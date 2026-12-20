@@ -336,7 +336,7 @@ mod tests {
         faces.iter().find_map(|(look, kind)| {
             (0..kind.positions.len() / 4)
                 .any(|quad| {
-                    kind.normals[quad * 4] == normal.as_vec3().to_array()
+                    kind.normal_at(quad * 4) == normal
                         && face_block(&kind.positions[quad * 4..quad * 4 + 4], normal) == block
                 })
                 .then_some(look.deep)
