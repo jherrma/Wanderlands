@@ -144,9 +144,10 @@ mod tests {
     /// The face with outward direction `normal` of the falling faces, with
     /// the look it shows: its corners and texture coordinates.
     fn face(faces: &BTreeMap<Look, Faces>, normal: IVec3) -> Option<DrawnFace<'_>> {
-        let normal = normal.as_vec3().to_array();
         faces.iter().find_map(|(look, faces)| {
-            let at = faces.normals.iter().step_by(4).position(|n| *n == normal)?;
+            let at = (0..faces.normals.len())
+                .step_by(4)
+                .position(|corner| faces.normal_at(corner) == normal)?;
             let corners = faces.positions[at * 4..at * 4 + 4].to_vec();
             let uvs = faces.uvs[at * 4..at * 4 + 4].to_vec();
             Some((look, corners, uvs))
