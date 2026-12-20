@@ -9,13 +9,12 @@ This file states how players play alone and together, and who decides what happe
 ## Joining a server
 
 - Players can join a world hosted on a server and play together.
-- Every platform, the web included, can join servers.
+- Every platform can join servers.
 
 ## Open to the local network
 
 - A player can open a single-player world to the local network, so other players on that network can join it.
 - A world opened to the local network is played as a multiplayer world, with the host's game as the server.
-- The web build does not offer the option to open a world to the local network. A player in the web build can join servers but cannot host a local network session.
 
 ## Server authority
 

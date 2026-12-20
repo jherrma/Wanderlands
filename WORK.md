@@ -40,15 +40,15 @@ Lanes are ranked so that work that unblocks the most other work comes first: the
 
 ## 1. ENG: engine foundation and build
 
-Sets up the Bevy project, the code layout, the four build targets (Windows, macOS, Linux, web), the command registry (rule 30) and config loading. Needs nothing from other lanes. Every code lane needs ENG-01. Goal states: `specification/PLATFORMS.md`, `specification/RELEASES.md`.
+Sets up the Bevy project, the code layout, the three build targets (Windows, macOS, Linux), the command registry (rule 30) and config loading. Needs nothing from other lanes. Every code lane needs ENG-01. Goal states: `specification/PLATFORMS.md`, `specification/RELEASES.md`.
 
 | ID | Title | Role | Depends on | Blocked by | Parallel with | Paths |
 | --- | --- | --- | --- | --- | --- | --- |
 | ENG-01 | Create the project with a pinned Bevy version, the code layout and app states; fill in code paths and checks in `## This repository`| implementer | none | none | SPC, LIC, TEX, ICO, SND, MDL | dependency list, `src/`, `AGENTS.md` (`## This repository`), `.gitignore` |
-| ENG-02 | Build for Windows, macOS, Linux and web, each as a check | implementer | ENG-01 | none | all but TST | `scripts/build/`, `web/` |
+| ENG-02 | Build for Windows, macOS and Linux, each as a check | implementer | ENG-01 | none | all but TST | `scripts/build/` |
 | ENG-03 | Command registry that UI, chat, tests and automation all call | implementer | ENG-01 | none | all | `src/commands/` |
 | ENG-04 | Settings and config files, read with checked input (rule 28) | implementer | ENG-01 | none | all | `src/config/` |
-| ENG-05 | Client release packages for the four targets, with licence files | implementer | ENG-02, LIC-01 | none | all but SRV | `scripts/release/` |
+| ENG-05 | Client release packages for the three targets, with licence files | implementer | ENG-02, LIC-01 | none | all but SRV | `scripts/release/` |
 | ENG-06 | Continuous integration: runs the build for each target and the licence check (LIC-02) on Linux; macOS builds need a macOS runner | implementer | ENG-02, TST-01, LIC-02 | none | all but ENG | `ci/` |
 
 ## 2. TST: test infrastructure
@@ -61,7 +61,6 @@ One check command, and the harnesses for seed determinism across targets and thr
 | TST-02 | Malformed-input harness for save, network, pack and config readers | implementer | TST-01 | none | all | `tests/malformed/` |
 | TST-03 | Seed-determinism test: same seed gives the same terrain on every target and thread count | implementer | TST-01, ENG-02, WLD-02 | none | all | `tests/determinism/` |
 | TST-04 | Save round-trip test: a world is unchanged after save and load | implementer | TST-01, SAV-02 | none | all | `tests/save/` |
-| TST-05 | Run the tests in the web build as well | implementer | TST-01, ENG-02 | none | all but ENG | `tests/web/`, `scripts/check` |
 
 ## 3. PAK: asset pack system
 
@@ -225,13 +224,12 @@ Chunk meshes, block textures through the lookup, crisp pixel sampling, light, sk
 
 ## 15. SAV: saving and loading worlds
 
-The save format, world and player saves on desktop and in the browser, versioning, and rejecting damaged saves without crashing (rule 28). Needs BLK-02; player saves need INV-03. Goal states: `specification/WORLD.md` (Saves).
+The save format, world and player saves, versioning, and rejecting damaged saves without crashing (rule 28). Needs BLK-02; player saves need INV-03. Goal states: `specification/WORLD.md` (Saves).
 
 | ID | Title | Role | Depends on | Blocked by | Parallel with | Paths |
 | --- | --- | --- | --- | --- | --- | --- |
 | SAV-01 | State the save format choice in `## This repository` (operator approves, rule 24) | implementer | ENG-01 | none | all but ENG, NET | `AGENTS.md` (`## This repository`) |
 | SAV-02 | Save and load chunks and world settings on desktop | implementer | SAV-01, BLK-02 | none | all but ENG | `src/save/` |
-| SAV-03 | Save and load in the web build | implementer | SAV-02, ENG-02 | none | all but ENG | `src/save/web/` |
 | SAV-04 | Save versions; damaged saves are rejected with a message | implementer | SAV-02, TST-02 | none | all but ENG | `src/save/`, `tests/malformed/save/` |
 | SAV-05 | Save and load player data (position, inventory) | implementer | SAV-02, INV-03 | game-mechanics/ | all but ENG | `src/save/player/` |
 
@@ -283,7 +281,7 @@ The network model, messages with checked size, type and rate, joining, world and
 
 | ID | Title | Role | Depends on | Blocked by | Parallel with | Paths |
 | --- | --- | --- | --- | --- | --- | --- |
-| NET-01 | State the network model in `## This repository` (operator approves, rule 24); the web client can join servers but cannot host a LAN session | implementer | ENG-01 | none | all but ENG, SAV | `AGENTS.md` (`## This repository`) |
+| NET-01 | State the network model in `## This repository` (operator approves, rule 24)| implementer | ENG-01 | none | all but ENG, SAV | `AGENTS.md` (`## This repository`) |
 | NET-02 | Messages with checked size, type and rate | implementer | NET-01, TST-02 | none | all but ENG | `src/net/protocol/`, `tests/malformed/net/` |
 | NET-03 | Connect, version check and join | implementer | NET-02 | none | all but ENG | `src/net/session/` |
 | NET-04 | Sync chunks and players; no pack data in the protocol | implementer | NET-03, WLD-05 | none | all but ENG | `src/net/sync/` |
@@ -315,13 +313,13 @@ Starting, saving and quitting a world on one's own machine, from a chosen or ran
 
 ## 22. LAN: open to the local network
 
-A single-player world opened to the local network, played as a multiplayer world with the host's game as the server. The web build does not offer it: the web client can join servers but cannot host a LAN session (`specification/MULTIPLAYER.md`). Needs SP-01 and NET-05.
+A single-player world opened to the local network, played as a multiplayer world with the host's game as the server. Needs SP-01 and NET-05.
 
 | ID | Title | Role | Depends on | Blocked by | Parallel with | Paths |
 | --- | --- | --- | --- | --- | --- | --- |
 | LAN-01 | Spec: opening a world to the network, what the host and guests see (reference) | spec writer | none | none | all | `specs/open-to-lan.md` |
-| LAN-02 | Open a single-player world to the local network; web builds do not offer it | implementer | LAN-01, SP-01, NET-05 | game-mechanics/ | all but ENG | `src/lan/` |
-| LAN-03 | Find worlds on the local network and list them on the join screen; web builds do not offer it | implementer | LAN-02, UI-06 | game-mechanics/ | all but ENG | `src/lan/discovery/` |
+| LAN-02 | Open a single-player world to the local network | implementer | LAN-01, SP-01, NET-05 | game-mechanics/ | all but ENG | `src/lan/` |
+| LAN-03 | Find worlds on the local network and list them on the join screen | implementer | LAN-02, UI-06 | game-mechanics/ | all but ENG | `src/lan/discovery/` |
 
 ## 23. INV: items and inventory
 

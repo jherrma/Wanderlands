@@ -13,7 +13,6 @@ This file states what the player hears in the MVP: which events make a sound, ho
 - Interface sounds, the pickup, eating and the player being hurt are heard as the player's own: at the same loudness wherever the player looks.
 - While the game is paused, no new sound starts in the world. Sounds of the interface still play.
 - The player can set the loudness of all sounds in the settings, from silent to full (`MENUS.md`). The starting value is in `game-mechanics/SOUND.md`. A change applies at once.
-- In the web version, the browser lets the game make sound only after the player has clicked or pressed a key on the page; the game's sounds begin from then on.
 - The MVP has no music and no background sound of wind, water or caves.
 
 ## Which events make a sound

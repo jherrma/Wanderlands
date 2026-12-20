@@ -58,7 +58,6 @@ Corner shading darkens each corner of a face by the blocks around that corner in
 - The sunlight is full while the sun stands higher than about a fifth of the way from the horizon to straight up, and fades from there to moonlight at the horizon. Moonlight is a tenth of the full sunlight. Status: open.
 - Besides the sun and the moon, the light of the sky around lights every face alike, so faces the sun does not reach are darker than sunlit ones but never black. By night it is a fifth of its strength by day, and it changes with the sunlight between them. Status: open.
 - Shadows are off for a new player. Status: operator.
-- The web version offers no shadows. Status: operator.
 
 ## Shadow quality
 

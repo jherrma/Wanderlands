@@ -11,12 +11,7 @@
 #
 # Builds follow README.md, Building: Linux, Windows and macOS each build on that
 # platform with `cargo build --release`, so only the host's build runs and the
-# other two are skipped; the web build `scripts/build/web.sh` runs on any of the
-# three. After `cargo test`, `scripts/test-web.sh` runs the same tests in the
-# web version and lists each test that does not run there, with its reason.
-# A missing tool (cargo-deny, the wasm-bindgen CLI) fails its check.
-# With CHECK_SKIP_WEB set to a non-empty value the web build and the web tests
-# are reported as skipped; CI sets it where the web build has its own job.
+# other two are skipped. A missing tool (cargo-deny) fails its check.
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
@@ -28,25 +23,21 @@ case "$(uname -s)" in
     *) host="" ;;
 esac
 
-# platform|command. An empty platform runs on every host; "web" runs on
-# Linux, Windows or macOS.
+# platform|command. An empty platform runs on every host.
 checks=(
     "|cargo fmt --check"
     "|cargo clippy --all-targets -- -D warnings"
     "|cargo test"
-    "web|scripts/test-web.sh"
     "|cargo deny check licenses"
     "Linux|cargo build --release"
     "Windows|cargo build --release"
     "macOS|cargo build --release"
-    "web|scripts/build/web.sh"
 )
 
 results=()
 failed=""
 
-# Checks append lines here that belong in the summary (scripts/test-web.sh lists
-# the tests that do not run in the web version, with the reason).
+# Checks may append lines here that belong in the summary.
 CHECK_NOTES=$(mktemp)
 export CHECK_NOTES
 trap 'rm -f "$CHECK_NOTES"' EXIT
@@ -65,15 +56,11 @@ for entry in "${checks[@]}"; do
         continue
     fi
 
-    if [ "$platform" = web ] && [ -n "${CHECK_SKIP_WEB:-}" ]; then
-        results+=("skipped  $name (CHECK_SKIP_WEB is set)")
-        continue
-    fi
     if [ -z "$host" ] && [ -n "$platform" ]; then
         results+=("skipped  $name (builds on Linux, Windows or macOS; this host is $(uname -s))")
         continue
     fi
-    if [ -n "$platform" ] && [ "$platform" != web ] && [ "$platform" != "$host" ]; then
+    if [ -n "$platform" ] && [ "$platform" != "$host" ]; then
         results+=("skipped  $name (builds only on $platform; this host is $host)")
         continue
     fi

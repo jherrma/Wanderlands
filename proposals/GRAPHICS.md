@@ -46,12 +46,11 @@ Each setting below says what it changes for the player. The set may grow, but ev
 ## Platforms
 
 - Every platform offers the lowest preset and plays the same world in the same way (`PLATFORMS.md`).
-- A platform may offer fewer of the highest settings when its hardware or browser cannot support them.
+- A platform may offer fewer of the highest settings when its hardware cannot support them.
 
 ## Open questions
 
 - Which old machine counts as the low-end reference, and what smallest frame rate counts as playable on it?
-- Which settings and tiers does the web build offer, and does it ever offer ray tracing?
 
 ## Sources
 
