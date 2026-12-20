@@ -14,6 +14,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
+use std::sync::Arc;
 
 use bevy::math::{IVec2, IVec3};
 
@@ -75,9 +76,11 @@ impl Chunk {
 }
 
 /// The blocks of a world, grouped into chunks. Every place never set is air.
+/// A chunk is shared with the copies made of it ([`BlockWorld::share_chunk`])
+/// until one of them changes it, so a copy costs no copying of blocks.
 #[derive(Debug, Clone, Default)]
 pub struct BlockWorld {
-    chunks: HashMap<IVec2, Chunk>,
+    chunks: HashMap<IVec2, Arc<Chunk>>,
 }
 
 /// Two worlds are equal when every place holds the same block; a chunk that
@@ -151,7 +154,11 @@ impl BlockWorld {
         if kind == AIR && !self.chunks.contains_key(&chunk) {
             return Ok(());
         }
-        let chunk = self.chunks.entry(chunk).or_insert_with(Chunk::empty);
+        let chunk = Arc::make_mut(
+            self.chunks
+                .entry(chunk)
+                .or_insert_with(|| Arc::new(Chunk::empty())),
+        );
         if let Some(slot) = chunk.blocks.get_mut(index) {
             *slot = kind;
         }
@@ -174,7 +181,7 @@ impl BlockWorld {
         }
         let (chunk, index) = locate(pos)?;
         if let Some(chunk) = self.chunks.get_mut(&chunk) {
-            chunk.states.insert(index, states);
+            Arc::make_mut(chunk).states.insert(index, states);
         }
         Ok(())
     }
@@ -222,7 +229,8 @@ impl BlockWorld {
         states.retain(|&index, found| {
             !found.is_empty() && blocks.get(index).is_some_and(|&kind| kind != AIR)
         });
-        self.chunks.insert(chunk, Chunk { blocks, states });
+        self.chunks
+            .insert(chunk, Arc::new(Chunk { blocks, states }));
         Ok(())
     }
 
@@ -256,6 +264,16 @@ impl BlockWorld {
                 .flat_map(|z| (0..CHUNK_WIDTH).map(move |x| IVec2::new(west + x, north + z)))
                 .collect(),
         )
+    }
+
+    /// Gives this world the blocks `other` holds in `chunk`, sharing them
+    /// with `other` until either changes them: a copy of a few chunks for
+    /// work on other cores costs no copying of blocks (issue #750).
+    pub fn share_chunk(&mut self, other: &BlockWorld, chunk: IVec2) {
+        match other.chunks.get(&chunk) {
+            Some(blocks) => self.chunks.insert(chunk, Arc::clone(blocks)),
+            None => self.chunks.remove(&chunk),
+        };
     }
 
     /// Forgets every block of a chunk: its places read as air again.
@@ -651,5 +669,30 @@ mod tests {
             }
         });
         assert!(build(&by_chunk) == in_order);
+    }
+
+    // Issue #750: a chunk shared with a copy of the world is the same in
+    // both, and a change to either after the sharing leaves the other as
+    // it was.
+    #[test]
+    fn a_shared_chunk_changes_only_in_the_world_that_changes_it() {
+        let (_, stone) = stone_world();
+        let mut world = BlockWorld::new();
+        let pos = IVec3::new(3, 5, 7);
+        let chunk = BlockWorld::chunk_of(pos);
+        assert!(world.set(pos, stone).is_ok());
+        let mut copy = BlockWorld::new();
+        copy.share_chunk(&world, chunk);
+        assert_eq!(copy.get(pos), Ok(stone), "the copy holds the block");
+        assert!(world.set(pos, AIR).is_ok());
+        assert_eq!(copy.get(pos), Ok(stone), "the copy keeps its block");
+        assert!(copy.set(pos + IVec3::Y, stone).is_ok());
+        assert_eq!(
+            world.get(pos + IVec3::Y),
+            Ok(AIR),
+            "the world keeps its air"
+        );
+        copy.share_chunk(&BlockWorld::new(), chunk);
+        assert_eq!(copy.get(pos), Ok(AIR), "a chunk the other lacks is let go");
     }
 }

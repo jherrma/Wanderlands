@@ -417,6 +417,14 @@ impl DrawnWorld for MadeWorld {
         true
     }
 
+    /// The chunk and the made chunks around it, which hold every block
+    /// drawing the chunk reads ([`MadeWorld::copy_around`]): the faces of
+    /// the chunks of the view are worked out from it on other cores (issue
+    /// #750).
+    fn copy_around(&self, chunk: IVec2) -> Option<Self> {
+        Some(MadeWorld::copy_around(self, chunk))
+    }
+
     /// One look-up of the block in place of one for each part, which
     /// [`DrawnWorld::is_solid`], [`DrawnWorld::block_id`] and
     /// [`DrawnWorld::see_through`] would each make again.

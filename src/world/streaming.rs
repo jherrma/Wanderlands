@@ -22,6 +22,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
+use std::sync::Arc;
 
 use bevy::prelude::*;
 use bevy::tasks::{AsyncComputeTaskPool, Task};
@@ -69,7 +70,9 @@ pub struct MadeWorld {
     /// The inputs of world generation; the game spec's own unless the
     /// debug world generation tool changed them.
     tuning: Tuning,
-    registry: BlockRegistry,
+    /// Shared with the copies drawing makes ([`MadeWorld::copy_around`])
+    /// until a new kind is added.
+    registry: Arc<BlockRegistry>,
     blocks: BlockWorld,
     /// What the world keeps about each made chunk besides its blocks; a
     /// chunk is made while it has an entry here.
@@ -169,7 +172,7 @@ impl MadeWorld {
         Self {
             seed,
             tuning: Tuning::default(),
-            registry: BlockRegistry::new(),
+            registry: Arc::new(BlockRegistry::new()),
             blocks: BlockWorld::new(),
             chunks: HashMap::new(),
             touched: BTreeSet::new(),
@@ -617,6 +620,33 @@ impl MadeWorld {
                 .map(|(_, pos)| *pos)
                 .collect()
         })
+    }
+
+    /// A world that holds only `chunk` and the made chunks around it, as
+    /// this world holds them now: their blocks, states, fluid levels, tops
+    /// and stamps, under the same ids, with the same players' chunks.
+    /// Everything drawing the faces of `chunk` reads lies there, so they can
+    /// be worked out from the copy on other cores while this world goes on
+    /// (issue #750). The blocks and the ids are shared with this world until
+    /// either changes them, so the copy costs little.
+    pub fn copy_around(&self, chunk: IVec2) -> MadeWorld {
+        let mut copy = MadeWorld::new(self.seed);
+        copy.tuning = self.tuning;
+        copy.registry = Arc::clone(&self.registry);
+        for dz in -1..=1 {
+            for dx in -1..=1 {
+                let (Some(x), Some(z)) = (chunk.x.checked_add(dx), chunk.y.checked_add(dz)) else {
+                    continue;
+                };
+                let near = IVec2::new(x, z);
+                if let Some(made) = self.chunks.get(&near) {
+                    copy.chunks.insert(near, made.clone());
+                    copy.blocks.share_chunk(&self.blocks, near);
+                }
+            }
+        }
+        copy.focus = self.focus.clone();
+        copy
     }
 
     /// A level at or above the highest block of a made chunk.
@@ -1073,7 +1103,7 @@ impl Edits {
 /// block gets into the made world, whether world generation made it, a
 /// player placed it or a save held it. An id not known yet is added.
 fn put(
-    registry: &mut BlockRegistry,
+    registry: &mut Arc<BlockRegistry>,
     blocks: &mut BlockWorld,
     pos: IVec3,
     id: &str,
@@ -1101,10 +1131,14 @@ fn generated_states(
 }
 
 /// The kind `registry` gives the block `id`; an id not known yet is added.
-fn kind_in(registry: &mut BlockRegistry, id: &str) -> Result<BlockKind, SetBlockError> {
+/// Only adding one changes the registry, so a registry shared with a copy
+/// of the world is copied only then.
+fn kind_in(registry: &mut Arc<BlockRegistry>, id: &str) -> Result<BlockKind, SetBlockError> {
     match registry.kind(id) {
         Some(kind) => Ok(kind),
-        None => registry.register(id).map_err(SetBlockError::Kind),
+        None => Arc::make_mut(registry)
+            .register(id)
+            .map_err(SetBlockError::Kind),
     }
 }
 
