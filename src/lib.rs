@@ -26,6 +26,8 @@ pub mod modes;
 pub mod player;
 pub mod render;
 pub mod save;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod scripting;
 pub mod settings;
 pub mod sound;
 pub mod storage;

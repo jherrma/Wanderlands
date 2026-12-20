@@ -243,6 +243,20 @@ to 22.
   tools suit pixel work; GIMP's batch mode; Krita 6's command-line options (the manual checked was
   for 5.3).
 
+## Scripting
+
+A spike (issue 777), not yet a mod API. Scripts are Luau, run through the `mlua` crate (Luau,
+vendored). Luau was chosen because scripts are untrusted input (AGENTS.md rule 35): it has a
+built-in sandbox and an interrupt hook that stops a script that never ends.
+
+- Luau accepts Lua 5.1 syntax but is not exactly Lua 5.1; it adds types and some functions and
+  drops others (no `io`, `os` or `debug` in the sandbox).
+- Building it needs a C++17 compiler (Linux: `gcc-c++` or `g++`; Windows: MSVC; macOS: Xcode tools).
+- Scripting is compiled out on `wasm32` for now (`cfg(not(target_arch = "wasm32"))`).
+- Each script has its own Lua state, a sandbox, a work budget and a memory limit. The budget and
+  the limit are first guesses; no spec sets them yet (`src/scripting/`).
+- API v1 is `craft(grid)` only: scripts may add recipes after the built-in ones, never replace them.
+
 ## Not allowed
 
 - Assets from other games MUST NOT be used, traced, sampled, re-coloured or used as a base. This

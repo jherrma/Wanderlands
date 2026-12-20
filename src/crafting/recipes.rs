@@ -148,6 +148,16 @@ impl Grid {
         Grid::empty(3, 3)
     }
 
+    /// How many slots wide the grid is.
+    pub fn width(&self) -> usize {
+        self.width
+    }
+
+    /// How many slots high the grid is.
+    pub fn height(&self) -> usize {
+        self.height
+    }
+
     fn empty(width: usize, height: usize) -> Grid {
         Grid {
             width,
