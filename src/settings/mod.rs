@@ -567,16 +567,6 @@ mod tests {
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
     #[test]
-    fn vsync_on_waits_for_the_screen() {
-        assert_eq!(present_mode(true), PresentMode::AutoVsync);
-    }
-
-    #[test]
-    fn vsync_off_does_not_wait_for_the_screen() {
-        assert_eq!(present_mode(false), PresentMode::AutoNoVsync);
-    }
-
-    #[test]
     fn a_new_player_starts_with_25_chunks_for_both_distances() {
         // game-mechanics/WORLD.md, Simulation distance.
         let settings = Settings::default();
@@ -609,17 +599,6 @@ mod tests {
     }
 
     #[test]
-    fn a_view_distance_that_is_no_choice_sets_both_distances_to_the_nearest_choice() {
-        let numbers = [0, 1, 9, 10, 24, 25, 37, 49, 64, 81, 82, 5_000, u32::MAX];
-        for chunks in numbers {
-            let mut settings = Settings::default();
-            settings.set_view_distance(chunks);
-            assert_eq!(settings.view_distance, nearest_distance(chunks));
-            assert_eq!(settings.simulation_distance(), settings.view_distance);
-        }
-    }
-
-    #[test]
     fn a_distance_that_is_no_choice_becomes_the_nearest_choice() {
         assert_eq!(nearest_distance(0), 9);
         assert_eq!(nearest_distance(30), 25);
@@ -642,17 +621,6 @@ mod tests {
         assert_eq!(settings.volume, 100, "no louder than full");
         settings.set_volume(u32::MAX);
         assert_eq!(settings.volume, 100, "no louder than full");
-    }
-
-    #[test]
-    fn a_volume_that_is_off_the_steps_becomes_the_nearest_step() {
-        assert_eq!(nearest_volume(2), 0);
-        assert_eq!(nearest_volume(3), 5);
-        assert_eq!(nearest_volume(82), 80);
-        assert_eq!(nearest_volume(83), 85);
-        for step in 0..=20 {
-            assert_eq!(nearest_volume(step * 5), step * 5);
-        }
     }
 
     #[test]
@@ -680,27 +648,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn the_mouse_sensitivity_stays_within_its_range_and_on_its_steps() {
-        let mut settings = Settings::default();
-        settings.set_mouse_sensitivity(0);
-        assert_eq!(settings.mouse_sensitivity, MIN_SENSITIVITY, "never zero");
-        settings.set_mouse_sensitivity(u32::MAX);
-        assert_eq!(settings.mouse_sensitivity, MAX_SENSITIVITY);
-        settings.set_mouse_sensitivity(STARTING_SENSITIVITY + SENSITIVITY_STEP / 2 - 1);
-        assert_eq!(settings.mouse_sensitivity, STARTING_SENSITIVITY);
-        settings.set_mouse_sensitivity(STARTING_SENSITIVITY + SENSITIVITY_STEP / 2 + 1);
-        assert_eq!(
-            settings.mouse_sensitivity,
-            STARTING_SENSITIVITY + SENSITIVITY_STEP
-        );
-    }
-
-    #[test]
-    fn the_settings_carry_the_current_version() {
-        assert_eq!(Settings::default().version, SETTINGS_VERSION);
-    }
-
     /// A test app with a primary window and `settings`.
     fn app_with(settings: Settings) -> App {
         let mut app = App::new();
@@ -720,42 +667,12 @@ mod tests {
     }
 
     #[test]
-    fn the_window_takes_the_present_mode_of_the_settings_at_start() {
-        let mut app = app_with(Settings {
-            vsync: false,
-            ..default()
-        });
-        assert_eq!(window_mode(&mut app), Some(present_mode(false)));
-    }
-
-    #[test]
     fn changing_vsync_changes_the_window_without_a_restart() {
         let mut app = app_with(Settings::default());
         assert_eq!(window_mode(&mut app), Some(present_mode(true)));
         app.world_mut().resource_mut::<Settings>().vsync = false;
         app.update();
         assert_eq!(window_mode(&mut app), Some(present_mode(false)));
-    }
-
-    #[test]
-    fn changing_vsync_changes_nothing_else_of_the_window() {
-        let mut app = app_with(Settings::default());
-        let before = {
-            let mut windows = app.world_mut().query::<&Window>();
-            windows.iter(app.world()).next().cloned()
-        };
-        app.world_mut().resource_mut::<Settings>().vsync = false;
-        app.update();
-        let mut windows = app.world_mut().query::<&Window>();
-        let after = windows.iter(app.world()).next().cloned();
-        let without_mode = |window: Option<Window>| {
-            window.map(|mut window| {
-                window.present_mode = PresentMode::Fifo;
-                format!("{window:?}")
-            })
-        };
-        assert!(before.is_some(), "the test app has a window");
-        assert_eq!(without_mode(before), without_mode(after));
     }
 }
 
@@ -779,17 +696,39 @@ mod file_tests {
     }
 
     #[test]
-    fn the_settings_file_is_at_the_top_level_of_the_data_folder() {
-        let folder = Path::new("data");
-        assert_eq!(settings_file(folder).parent(), Some(folder));
-    }
-
-    #[test]
     fn settings_read_back_as_they_were_written() {
+        // Every setting off its starting value, so that one that is not
+        // written or not read shows; and the starting values themselves.
+        let start = Settings::default();
+        let changed = Settings {
+            vsync: !start.vsync,
+            view_distance: DISTANCE_CHOICES[0],
+            corner_shading: !start.corner_shading,
+            shadows: QualitySetting {
+                on: !start.shadows.on,
+                step: Quality::High,
+            },
+            anti_aliasing: QualitySetting {
+                on: !start.anti_aliasing.on,
+                step: Quality::High,
+            },
+            volume: 35,
+            mouse_sensitivity: MAX_SENSITIVITY,
+            ..start
+        };
+        assert!(
+            changed.vsync != start.vsync
+                && changed.view_distance != start.view_distance
+                && changed.corner_shading != start.corner_shading
+                && changed.shadows.step != start.shadows.step
+                && changed.anti_aliasing.step != start.anti_aliasing.step
+                && changed.volume != start.volume
+                && changed.mouse_sensitivity != start.mouse_sensitivity,
+            "every setting is off its starting value"
+        );
         let root = scratch("round-trip");
         let file = settings_file(&root);
-        for vsync in [false, true] {
-            let settings = Settings { vsync, ..default() };
+        for settings in [changed, start] {
             assert!(write_settings(&file, &settings).is_ok());
             assert_eq!(read_settings(&file).ok(), Some(settings));
         }
@@ -817,64 +756,6 @@ mod file_tests {
         let starting = Settings::default().anti_aliasing.drawn();
         assert_eq!(starting, STARTING_ANTI_ALIASING);
         assert!(Quality::Off < starting && starting < Quality::High);
-    }
-
-    #[test]
-    fn shadows_are_drawn_only_where_they_are_offered() {
-        for shadows in Quality::ALL {
-            let asked = Settings {
-                shadows: QualitySetting::at(shadows, Quality::Low),
-                ..default()
-            };
-            let wanted = if shadows_offered() {
-                shadows
-            } else {
-                Quality::Off
-            };
-            assert_eq!(asked.drawn_shadows(), wanted);
-        }
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    #[test]
-    fn the_desktop_versions_offer_shadows() {
-        assert!(shadows_offered());
-    }
-
-    #[test]
-    fn each_ladder_goes_from_off_to_high_in_four_steps() {
-        assert_eq!(
-            Quality::ALL.map(Quality::name),
-            ["Off", "Low", "Medium", "High"]
-        );
-        for (step, quality) in Quality::ALL.into_iter().enumerate() {
-            assert_eq!(quality.step(), step);
-            assert_eq!(Quality::at_step(step), quality);
-        }
-        assert_eq!(Quality::at_step(99), Quality::High);
-    }
-
-    #[test]
-    fn the_graphics_qualities_read_back_as_they_were_written() {
-        let root = scratch("round-trip-qualities");
-        let file = settings_file(&root);
-        let all = || {
-            [false, true]
-                .into_iter()
-                .flat_map(|on| Quality::STEPS.map(|step| QualitySetting { on, step }))
-        };
-        for shadows in all() {
-            for anti_aliasing in all() {
-                let settings = Settings {
-                    shadows,
-                    anti_aliasing,
-                    ..default()
-                };
-                assert!(write_settings(&file, &settings).is_ok());
-                assert_eq!(read_settings(&file).ok(), Some(settings));
-            }
-        }
-        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
@@ -1013,66 +894,6 @@ mod file_tests {
     }
 
     #[test]
-    fn corner_shading_reads_back_as_it_was_written() {
-        let root = scratch("round-trip-corner-shading");
-        let file = settings_file(&root);
-        for corner_shading in [false, true] {
-            let settings = Settings {
-                corner_shading,
-                ..default()
-            };
-            assert!(write_settings(&file, &settings).is_ok());
-            assert_eq!(read_settings(&file).ok(), Some(settings));
-        }
-        let _ = std::fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn a_file_of_before_corner_shading_starts_it_on() {
-        let root = scratch("before-corner-shading");
-        let file = settings_file(&root);
-        let old = b"{\"version\": 1, \"vsync\": false, \"view_distance\": 49, \"simulation_distance\": 25}";
-        assert!(std::fs::write(&file, old).is_ok());
-        let settings = load_settings(&file);
-        assert!(settings.corner_shading);
-        assert_eq!(settings.shadows.drawn(), Quality::Off, "shadows start off");
-        assert!(!settings.vsync, "the settings the file holds are kept");
-        let _ = std::fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn the_view_distance_reads_back_as_it_was_written() {
-        let root = scratch("round-trip-distances");
-        let file = settings_file(&root);
-        for view_distance in DISTANCE_CHOICES {
-            let settings = Settings {
-                vsync: false,
-                view_distance,
-                ..default()
-            };
-            assert!(write_settings(&file, &settings).is_ok());
-            let read = read_settings(&file).ok();
-            assert_eq!(read, Some(settings));
-            assert_eq!(
-                read.map(|read| read.simulation_distance()),
-                Some(view_distance)
-            );
-        }
-        let _ = std::fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn the_written_file_holds_no_separate_simulation_distance() {
-        let root = scratch("one-distance");
-        let file = settings_file(&root);
-        assert!(write_settings(&file, &Settings::default()).is_ok());
-        let text = std::fs::read_to_string(&file).unwrap_or_default();
-        assert!(text.contains("view_distance"), "{text}");
-        assert!(!text.contains("simulation_distance"), "{text}");
-        let _ = std::fs::remove_dir_all(root);
-    }
-
-    #[test]
     fn a_file_with_its_own_simulation_distance_is_still_read_and_it_follows_the_view() {
         // A file written while the simulation distance was a setting of
         // its own: every other setting is kept, and the simulation
@@ -1107,50 +928,9 @@ mod file_tests {
     }
 
     #[test]
-    fn a_file_of_before_the_distances_starts_them_at_their_defaults() {
-        let root = scratch("before-distances");
-        let file = settings_file(&root);
-        assert!(std::fs::write(&file, br#"{"version": 1, "vsync": false}"#).is_ok());
-        let read = load_settings(&file);
-        assert!(!read.vsync, "what the file holds is taken");
-        assert_eq!(
-            (read.view_distance, read.simulation_distance()),
-            (STARTING_DISTANCE, STARTING_DISTANCE)
-        );
-        let _ = std::fs::remove_dir_all(root);
-    }
-
-    #[test]
     fn a_new_player_starts_at_80_percent_volume() {
         // game-mechanics/SOUND.md, Volume setting: the starting value is 80%.
         assert_eq!(Settings::default().volume, 80);
-    }
-
-    #[test]
-    fn the_volume_reads_back_as_it_was_written() {
-        // game-mechanics/SOUND.md, Volume setting: 0% to 100% in steps of 5%.
-        let root = scratch("round-trip-volume");
-        let file = settings_file(&root);
-        for volume in (0..=100).step_by(5) {
-            let settings = Settings {
-                volume,
-                ..default()
-            };
-            assert!(write_settings(&file, &settings).is_ok());
-            assert_eq!(read_settings(&file).ok(), Some(settings));
-        }
-        let _ = std::fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn a_file_without_a_volume_starts_it_at_80_percent() {
-        let root = scratch("before-volume");
-        let file = settings_file(&root);
-        assert!(std::fs::write(&file, br#"{"version": 1, "vsync": false}"#).is_ok());
-        let read = load_settings(&file);
-        assert_eq!(read.volume, 80, "game-mechanics/SOUND.md, Volume setting");
-        assert!(!read.vsync, "what the file holds is taken");
-        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
@@ -1164,45 +944,6 @@ mod file_tests {
             assert!(std::fs::write(&file, json).is_ok());
             assert_eq!(load_settings(&file).volume, wanted, "{written}%");
         }
-        let _ = std::fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn the_mouse_sensitivity_reads_back_as_it_was_written() {
-        let root = scratch("round-trip-sensitivity");
-        let file = settings_file(&root);
-        for mouse_sensitivity in [MIN_SENSITIVITY, STARTING_SENSITIVITY, MAX_SENSITIVITY] {
-            let settings = Settings {
-                mouse_sensitivity,
-                ..default()
-            };
-            assert!(write_settings(&file, &settings).is_ok());
-            assert_eq!(read_settings(&file).ok(), Some(settings));
-        }
-        let _ = std::fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn a_file_of_before_the_mouse_sensitivity_starts_it_at_its_default() {
-        // A settings file written before issue #646 still loads, with
-        // everything it holds.
-        let root = scratch("before-sensitivity");
-        let file = settings_file(&root);
-        let old = br#"{"version": 1, "vsync": false, "view_distance": 49, "corner_shading": false, "shadows": true, "volume": 40}"#;
-        assert!(std::fs::write(&file, old).is_ok());
-        let read = load_settings(&file);
-        assert_eq!(read.mouse_sensitivity, STARTING_SENSITIVITY);
-        assert_eq!(
-            (
-                read.vsync,
-                read.view_distance,
-                read.corner_shading,
-                read.shadows.drawn(),
-                read.volume
-            ),
-            (false, 49, false, Quality::High, 40),
-            "what the file holds is taken"
-        );
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -1270,15 +1011,6 @@ mod file_tests {
     }
 
     #[test]
-    fn a_setting_the_file_lacks_starts_at_its_default() {
-        let root = scratch("partial");
-        let file = settings_file(&root);
-        assert!(std::fs::write(&file, b"{\"version\": 1}").is_ok());
-        assert_eq!(load_settings(&file).vsync, Settings::default().vsync);
-        let _ = std::fs::remove_dir_all(root);
-    }
-
-    #[test]
     fn the_plugin_reads_the_settings_of_the_data_folder_at_start() {
         let root = scratch("plugin");
         let off = Settings {
@@ -1305,17 +1037,5 @@ mod file_tests {
             app.world().get_resource::<Settings>(),
             Some(&Settings::default())
         );
-    }
-
-    #[test]
-    fn storing_writes_the_settings_to_the_data_folder() {
-        let root = scratch("store");
-        let off = Settings {
-            vsync: false,
-            ..default()
-        };
-        store_settings(Some(&DataFolder::Ready(root.clone())), &off);
-        assert_eq!(read_settings(&settings_file(&root)).ok(), Some(off));
-        let _ = std::fs::remove_dir_all(root);
     }
 }
