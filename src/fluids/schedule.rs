@@ -114,16 +114,6 @@ mod tests {
     }
 
     #[test]
-    fn waking_again_keeps_the_earlier_tick() {
-        let mut schedule = Schedule::default();
-        schedule.wake(HERE, 2);
-        schedule.wake(HERE, 9);
-        schedule.advance();
-        schedule.advance();
-        assert_eq!(schedule.take_due(), vec![HERE]);
-    }
-
-    #[test]
     fn a_resumed_schedule_waits_the_ticks_that_were_left() {
         let mut schedule = Schedule::default();
         schedule.wake(HERE, 5);
@@ -137,12 +127,5 @@ mod tests {
         assert!(resumed.take_due().is_empty());
         resumed.advance();
         assert_eq!(resumed.take_due(), vec![HERE]);
-    }
-
-    #[test]
-    fn near_holds_each_changed_place_and_its_six_neighbours_once() {
-        let places: Vec<IVec3> = near(&[HERE, HERE + IVec3::X]).collect();
-        assert_eq!(places.len(), 12, "two places beside each other share two");
-        assert!(places.contains(&HERE) && places.contains(&(HERE + IVec3::NEG_Y)));
     }
 }

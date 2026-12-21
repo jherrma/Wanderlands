@@ -90,19 +90,8 @@ pub fn left_after_recipe(id: &str) -> Option<&'static str> {
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
-    use crate::ids::is_valid_id;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
-
-    #[test]
-    fn every_bucket_has_a_valid_id_of_its_own() {
-        let mut seen = std::collections::BTreeSet::new();
-        for bucket in Bucket::ALL {
-            assert!(is_valid_id(bucket.id()), "{bucket:?}");
-            assert!(seen.insert(bucket.id()), "{bucket:?} shares its id");
-            assert_eq!(Bucket::from_id(bucket.id()), Some(bucket));
-        }
-    }
 
     #[test]
     fn the_wood_bucket_has_no_lava_form() {

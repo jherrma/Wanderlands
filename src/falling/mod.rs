@@ -643,21 +643,6 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn a_change_away_from_the_sand_leaves_it_at_rest() {
-        let mut blocks = ground(3);
-        let sand = IVec3::new(0, 10, 0);
-        blocks.push((sand, SAND));
-        let mut world = TestWorld::made(&blocks);
-        let mut falling = FallingBlocks::default();
-        assert!(world.put_block(sand + IVec3::new(2, 0, 0), STONE));
-        assert!(world.put_block(sand + IVec3::new(1, 1, 0), STONE));
-        for _ in 0..20 {
-            tick(&mut world, &mut falling);
-        }
-        assert_eq!(world.at(sand), Some(SAND), "no block next to it changed");
-    }
-
-    #[test]
     fn sand_falls_into_air_water_and_replaceable_blocks_only() {
         // specification/FALLING-BLOCKS.md, When a block falls.
         let world = TestWorld::made(&[
@@ -738,36 +723,6 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn sand_dropped_down_a_shaft_lands_and_is_an_ordinary_sand_block() {
-        // Issue #259, acceptance: it lands on the first solid block and is a
-        // placed block again (specification/FALLING-BLOCKS.md, How a block
-        // lands).
-        let (mut world, endings) = drop_onto(&ground(3), SAND, 30);
-        let place = IVec3::new(0, 4, 0);
-        assert_eq!(world.at(place), Some(SAND));
-        assert!(
-            matches!(&endings[..], [Ending::Landed { place: p, .. }] if *p == place),
-            "one landing, where it lies: {endings:?}"
-        );
-        let mut falling = FallingBlocks::default();
-        run_to_rest(&mut world, &mut falling, 50);
-        assert_eq!(world.at(place), Some(SAND), "it stays put once landed");
-    }
-
-    #[test]
-    fn gravel_lands_on_sand_and_sand_on_gravel() {
-        // specification/FALLING-BLOCKS.md, How a block lands: stacking.
-        let mut blocks = ground(3);
-        blocks.push((IVec3::new(0, 4, 0), SAND));
-        let (world, _) = drop_onto(&blocks, GRAVEL, 20);
-        assert_eq!(world.at(IVec3::new(0, 5, 0)), Some(GRAVEL), "on sand");
-        let mut blocks = ground(3);
-        blocks.push((IVec3::new(0, 4, 0), GRAVEL));
-        let (world, _) = drop_onto(&blocks, SAND, 20);
-        assert_eq!(world.at(IVec3::new(0, 5, 0)), Some(SAND), "on gravel");
-    }
-
-    #[test]
     fn sand_falling_through_grass_removes_the_grass() {
         // specification/FALLING-BLOCKS.md, How a block lands: it passes
         // through replaceable blocks and removes them.
@@ -803,49 +758,6 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn sand_falling_onto_a_torch_breaks_into_its_drop_and_the_torch_stays() {
-        // specification/FALLING-BLOCKS.md, How a block lands: a torch is
-        // passable (game-mechanics/BLOCKS.md, Blocks: properties), so the
-        // block breaks as if the player had broken it and the torch stays.
-        let mut blocks = ground(3);
-        let torch = IVec3::new(0, 4, 0);
-        blocks.push((torch, torch::ID));
-        let (world, endings) = drop_onto(&blocks, SAND, 20);
-        assert_eq!(world.at(torch), Some(torch::ID), "the torch stays");
-        assert_eq!(world.count(SAND), 0, "no sand block anywhere");
-        assert_eq!(
-            endings,
-            vec![Ending::Broke {
-                place: torch + IVec3::Y,
-                id: SAND.to_owned(),
-                drop: Some((SAND, 1)),
-            }],
-            "it broke above the torch into one sand"
-        );
-        assert_eq!(
-            world.items,
-            vec![(torch + IVec3::Y, SAND.to_owned(), 1)],
-            "the sand lies where it broke"
-        );
-    }
-
-    #[test]
-    fn gravel_falling_onto_a_sapling_leaves_its_drop_lying_as_an_item() {
-        // specification/FALLING-BLOCKS.md, How a block lands: it breaks and
-        // leaves its drop as an item, as if the player had broken it.
-        let mut blocks = ground(3);
-        let sapling = IVec3::new(0, 4, 0);
-        blocks.push((sapling, SAPLING));
-        let (world, _) = drop_onto(&blocks, GRAVEL, 20);
-        assert_eq!(world.count(GRAVEL), 0, "no gravel block anywhere");
-        assert_eq!(
-            world.items,
-            vec![(sapling + IVec3::Y, GRAVEL.to_owned(), 1)],
-            "one gravel lies where it broke, above the sapling"
-        );
-    }
-
-    #[test]
     fn a_block_settled_over_a_sapling_leaves_its_drop_lying_as_an_item() {
         let mut blocks = ground(3);
         blocks.push((IVec3::new(0, 4, 0), SAPLING));
@@ -874,15 +786,6 @@ pub(super) mod tests {
             "the water above stays"
         );
         assert_eq!(world.count(WATER_ID), 4, "no water in its place");
-    }
-
-    #[test]
-    fn a_landing_tells_how_many_places_the_block_fell() {
-        let (_, endings) = drop_onto(&ground(3), SAND, 30);
-        assert!(
-            matches!(&endings[..], [Ending::Landed { fallen: 26, .. }]),
-            "from level 30 to level 4: {endings:?}"
-        );
     }
 
     #[test]

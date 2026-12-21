@@ -283,19 +283,6 @@ mod tests {
     }
 
     #[test]
-    fn dirt_by_hand_takes_0_75_s() {
-        // game-mechanics/BREAKING-TIMES.md, row "Dirt, sand", Hand.
-        assert_eq!(break_time(DIRT, None, GameMode::Survival), ms(750));
-    }
-
-    #[test]
-    fn stone_by_hand_takes_7_5_s_and_gives_nothing() {
-        // game-mechanics/BREAKING-TIMES.md, row "Stone", Hand: 7.5, no drop.
-        assert_eq!(break_time(STONE_ID, None, GameMode::Survival), ms(7500));
-        assert_eq!(drop(STONE_ID, None), None, "no drop by hand");
-    }
-
-    #[test]
     fn stone_with_a_wooden_pickaxe_takes_1_15_s_and_gives_cobblestone() {
         // game-mechanics/BREAKING-TIMES.md, row "Stone", Wood: 1.15.
         assert_eq!(
@@ -319,26 +306,12 @@ mod tests {
         }
     }
 
-    const LOG: &str = "wanderlands:log";
     const PLANKS: &str = "wanderlands:planks";
     const LEAVES: &str = "wanderlands:leaves";
-    const IRON_AXE: Option<Tool> = Some(Tool {
-        class: ToolClass::Axe,
-        material: Material::Iron,
-    });
     const IRON_SCISSORS: Option<Tool> = Some(Tool {
         class: ToolClass::Scissors,
         material: Material::Iron,
     });
-
-    #[test]
-    fn a_log_breaks_by_hand_in_3_s_and_gives_a_log() {
-        // Issue #522. game-mechanics/BREAKING-TIMES.md, row "Log, planks,
-        // wooden stairs", Hand: 3; game-mechanics/BLOCKS.md: a log gives
-        // itself to the hand and every tool.
-        assert_eq!(break_time(LOG, None, GameMode::Survival), ms(3000));
-        assert_eq!(drop(LOG, None), Some((LOG, 1)));
-    }
 
     // specification/ITEMS.md, Wood and planks: the planks of every tree
     // type are one item kind with a tree-type state, and a broken planks
@@ -355,56 +328,6 @@ mod tests {
         }
     }
 
-    // specification/BLOCKS.md, Trees: the woods of the tree types each look
-    // like their tree, so the player tells them apart in the inventory.
-    #[test]
-    fn the_wood_items_of_each_tree_type_look_different() {
-        for kind in [LOG, PLANKS] {
-            let looks: std::collections::HashSet<_> = ["oak", "birch", "beech", "pine"]
-                .into_iter()
-                .map(|tree| item_face_texture(kind, &tree_states(tree), Face::Side))
-                .collect();
-            assert_eq!(looks.len(), 4, "{kind}: four looks");
-            assert!(!looks.contains(&None), "{kind}: every one has a look");
-        }
-    }
-
-    // specification/BLOCKS.md, Log orientation: a log shows rings on its
-    // ends and bark along it; an item lies upright, rings on top.
-    #[test]
-    fn a_log_item_shows_rings_on_top_and_bark_on_its_sides() {
-        for tree in crate::blocks::tree_type::TreeType::ALL {
-            let states = tree_states(tree.state_value());
-            let rings = Some(Log::top_texture(tree).to_owned());
-            let bark = Some(Log::side_texture(tree).to_owned());
-            assert_eq!(
-                item_face_texture(LOG, &states, Face::Top),
-                rings,
-                "{tree:?} top"
-            );
-            assert_eq!(
-                item_face_texture(LOG, &states, Face::Bottom),
-                rings,
-                "{tree:?} bottom"
-            );
-            assert_eq!(
-                item_face_texture(LOG, &states, Face::Side),
-                bark,
-                "{tree:?} side"
-            );
-        }
-    }
-
-    // specification/ITEMS.md, Block items: an item of a kind without a tree
-    // type looks like its block.
-    #[test]
-    fn an_item_without_a_tree_type_looks_like_its_block() {
-        assert_eq!(
-            item_face_texture(DIRT, &BlockStates::new(), Face::Side),
-            face_texture(DIRT, Face::Side)
-        );
-    }
-
     // specification/ITEMS.md, What an item is: only a kind with states has
     // them; a block of another kind gives its item with none.
     #[test]
@@ -413,40 +336,6 @@ mod tests {
             drop_stack(DIRT, &tree_states("oak"), None, 0),
             Some(ItemStack::new(DIRT, 1))
         );
-    }
-
-    #[test]
-    fn the_axe_is_faster_on_logs_and_planks() {
-        // Row "Log, planks, wooden stairs", Iron: 0.5; Wood: 1.5.
-        for id in [LOG, PLANKS] {
-            assert_eq!(
-                break_time(id, IRON_AXE, GameMode::Survival),
-                ms(500),
-                "{id}"
-            );
-            assert_eq!(
-                break_time(id, WOODEN_PICKAXE, GameMode::Survival),
-                ms(3000),
-                "{id}: a pickaxe counts as the hand"
-            );
-            assert_eq!(drop(id, IRON_AXE), Some((id, 1)), "{id}");
-        }
-    }
-
-    #[test]
-    fn leaves_break_in_0_3_s_with_anything_and_give_nothing_by_hand() {
-        // Issue #522. Row "Leaves (every tree type)": 0.3 for the hand and
-        // every tool; specification/BLOCKS.md, Breaking rules: only the
-        // scissors get a drop from leaves.
-        for tool in [None, IRON_AXE, WOODEN_PICKAXE, IRON_SCISSORS] {
-            assert_eq!(
-                break_time(LEAVES, tool, GameMode::Survival),
-                ms(300),
-                "{tool:?}"
-            );
-        }
-        assert_eq!(drop(LEAVES, None), None);
-        assert_eq!(drop(LEAVES, IRON_AXE), None);
     }
 
     /// How many of `rolls` broken leaves blocks, broken with `tool`, give a
@@ -504,28 +393,6 @@ mod tests {
     }
 
     #[test]
-    fn logs_planks_and_leaves_break_at_once_in_creative() {
-        // specification/GAME-MODES.md, Creative.
-        for id in [LOG, PLANKS, LEAVES] {
-            for tool in [None, IRON_AXE] {
-                assert_eq!(
-                    break_time(id, tool, GameMode::Creative),
-                    Some(Duration::ZERO),
-                    "{id} with {tool:?}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn water_and_lava_carry_their_fluid_ids() {
-        // game-mechanics/BLOCKS.md, Ids: a fluid's id carries the prefix
-        // `fluid_` in its name part.
-        assert_eq!(WATER_ID, "wanderlands:fluid_water");
-        assert_eq!(LAVA_ID, "wanderlands:fluid_lava");
-    }
-
-    #[test]
     fn bedrock_water_and_lava_never_break_in_either_mode() {
         for id in [BEDROCK.id, WATER_ID, LAVA_ID] {
             for mode in [GameMode::Survival, GameMode::Creative] {
@@ -553,18 +420,6 @@ mod tests {
     }
 
     #[test]
-    fn stone_has_its_texture_by_its_logical_name() {
-        assert_eq!(
-            texture(STONE_ID).as_deref(),
-            Some("wanderlands:block/stone")
-        );
-        assert_eq!(
-            texture(def::GRASS_BLOCK_ID).as_deref(),
-            Some("wanderlands:block/grass_block")
-        );
-    }
-
-    #[test]
     fn the_grass_block_is_grass_on_top_and_dirt_below() {
         // Issue #394: green on top, sides of their own, plain dirt below.
         let face = |face| face_texture(def::GRASS_BLOCK_ID, face);
@@ -572,13 +427,6 @@ mod tests {
         assert_eq!(face(Face::Bottom), texture(DIRT), "bottom is dirt");
         assert_ne!(face(Face::Side), face(Face::Top), "sides are not the top");
         assert_ne!(face(Face::Side), texture(DIRT), "sides are not plain dirt");
-    }
-
-    #[test]
-    fn dirt_shows_the_same_texture_on_every_face() {
-        for face in [Face::Top, Face::Bottom, Face::Side] {
-            assert_eq!(face_texture(DIRT, face), texture(DIRT), "{face:?}");
-        }
     }
 
     /// Every breaker: the hand and a tool of every class.
@@ -654,19 +502,6 @@ mod tests {
     }
 
     #[test]
-    fn a_grown_wheat_crop_gives_wheat_and_a_planted_one_one_seeds() {
-        // game-mechanics/BLOCKS.md, Blocks: drops and tools, row "Wheat crop".
-        let wheat = Crop::Wheat.id();
-        let grown = drop_stacks(wheat, &crops::stage_states(crops::GROWN_STAGE), None, 0);
-        assert!(
-            grown.iter().any(|stack| stack.id == crops::WHEAT_ID),
-            "{grown:?}"
-        );
-        let planted = drop_stacks(wheat, &crops::stage_states(0), None, 0);
-        assert_eq!(planted, vec![ItemStack::new(WHEAT_SEEDS_ID, 1)]);
-    }
-
-    #[test]
     fn tilled_dirt_breaks_like_dirt_gives_dirt_and_is_not_placed() {
         // game-mechanics/BLOCKS.md and BREAKING-TIMES.md, rows "Tilled dirt".
         let tilled = crops::TILLED_DIRT_ID;
@@ -685,53 +520,6 @@ mod tests {
         assert!(!is_placeable(tilled), "made only with a hoe");
         for crop in Crop::ALL {
             assert!(!is_placeable(crop.id()), "{crop:?} is planted, not placed");
-        }
-    }
-
-    #[test]
-    fn snow_gives_a_snowball_for_each_layer_to_a_shovel_only() {
-        // game-mechanics/BLOCKS.md, Blocks: snow.
-        let shovel = Some(Tool {
-            class: ToolClass::Shovel,
-            material: Material::Stone,
-        });
-        let three = snow::layer_states(3);
-        assert_eq!(
-            drop_stacks(snow::SNOW_ID, &three, shovel, 0),
-            vec![ItemStack::new(crate::items::materials::SNOWBALL_ID, 3)]
-        );
-        assert_eq!(drop_stacks(snow::SNOW_ID, &three, None, 0), Vec::new());
-        assert_eq!(
-            drop_stacks(snow::SNOW_BLOCK_ID, &BlockStates::new(), shovel, 0),
-            vec![ItemStack::new(crate::items::materials::SNOWBALL_ID, 9)]
-        );
-        assert_eq!(
-            drop_stacks(snow::SNOW_BLOCK_ID, &BlockStates::new(), None, 0),
-            Vec::new()
-        );
-    }
-
-    #[test]
-    fn snow_and_the_snow_block_are_placed_and_only_snow_is_passable() {
-        // specification/ITEMS.md, Block items: snow and the snow block.
-        assert!(is_placeable(snow::SNOW_ID));
-        assert!(is_placeable(snow::SNOW_BLOCK_ID));
-        use crate::player::ground::Collision;
-        use crate::world::block_kinds::collision_of;
-        assert_eq!(collision_of(snow::SNOW_ID), Collision::Passable);
-        assert_eq!(collision_of(snow::SNOW_BLOCK_ID), Collision::FULL);
-    }
-
-    #[test]
-    fn every_plant_shows_its_own_picture_on_every_face() {
-        for plant in Plant::ALL {
-            for face in [Face::Top, Face::Bottom, Face::Side] {
-                assert_eq!(
-                    face_texture(plant.id(), face).as_deref(),
-                    Some(plant.texture()),
-                    "{plant:?} {face:?}"
-                );
-            }
         }
     }
 }

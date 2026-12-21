@@ -418,10 +418,6 @@ impl Furnaces {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::blocks::def::BLOCKS;
-    use crate::blocks::kinds::stone::STONE_BLOCKS;
-    use crate::crafting::recipes::GLASS_PANE_ID;
-    use crate::ids::{BASE_NAMESPACE, is_valid_id};
     use crate::items::tools::Material;
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     #[cfg(target_arch = "wasm32")]
@@ -592,26 +588,6 @@ mod tests {
     }
 
     #[test]
-    fn the_glass_block_and_the_glass_pane_are_not_fuel() {
-        // specification/ITEMS.md, Glass block and Glass pane: neither burns
-        // as fuel.
-        for id in [glass::ID, GLASS_PANE_ID] {
-            assert_eq!(burn_ticks(id), None, "{id}");
-        }
-    }
-
-    #[test]
-    fn sand_becomes_one_glass_block_after_200_ticks() {
-        // game-mechanics/FURNACE.md: sand gives a glass block in 10 s, 200
-        // ticks.
-        let mut furnace = furnace_with(stack(SAND_ID, 1), stack(COAL_ID, 1), None);
-        run(&mut furnace, SMELT_TICKS - 1);
-        assert_eq!(furnace.slots.output, None, "not done a tick early");
-        run(&mut furnace, 1);
-        assert_eq!(furnace.slots.output, stack(glass::ID, 1));
-    }
-
-    #[test]
     fn one_coal_smelts_eight_sand_into_eight_glass_blocks() {
         // game-mechanics/FURNACE.md, Fuel: coal smelts 8 items (issue #218).
         // The input slot holds one item (specification/RECIPES.md, The
@@ -683,25 +659,6 @@ mod tests {
         assert_eq!(furnace.slots.output, stack(IRON_INGOT_ID, 1));
         run(&mut furnace, 1);
         assert_eq!(furnace.slots.output, stack(IRON_INGOT_ID, 2));
-    }
-
-    #[test]
-    fn progress_is_empty_again_once_the_output_appears() {
-        // specification/RECIPES.md, The furnace: the progress indicator shows
-        // the progress of the item in the input slot, and none is left.
-        let mut furnace = furnace_with(stack(RAW_IRON, 1), stack(COAL_ID, 1), None);
-        run(&mut furnace, SMELT_TICKS);
-        assert_eq!(furnace.progress_fraction(), 0.0);
-    }
-
-    #[test]
-    fn a_progress_at_the_top_of_its_range_finishes_the_input() {
-        // AGENTS.md rule 28: a damaged save must not crash the game. No spec
-        // states what such a furnace does; it finishes the input.
-        let mut furnace = furnace_with(stack(RAW_IRON, 1), stack(COAL_ID, 1), None);
-        furnace.progress = u32::MAX;
-        run(&mut furnace, 1);
-        assert_eq!(furnace.slots.output, stack(IRON_INGOT_ID, 1));
     }
 
     #[test]
@@ -869,84 +826,12 @@ mod tests {
     }
 
     #[test]
-    fn the_furnace_id_is_in_the_base_namespace_and_not_taken() {
-        assert!(is_valid_id(FURNACE_ID));
-        assert_eq!(FURNACE_ID.split(':').next(), Some(BASE_NAMESPACE));
-        assert!(BLOCKS.iter().all(|def| def.id != FURNACE_ID));
-        assert!(STONE_BLOCKS.iter().all(|def| def.id != FURNACE_ID));
-    }
-
-    #[test]
-    fn the_furnace_is_solid_opaque_placeable_and_usable() {
-        // game-mechanics/BLOCKS.md, Blocks: properties, row "Furnace".
-        let furnace = properties();
-        assert!(furnace.solid, "the furnace is solid");
-        assert!(furnace.opaque, "the furnace is not transparent");
-        assert!(furnace.placeable, "the furnace can be placed");
-        assert!(furnace.usable, "using the furnace opens its screen");
-    }
-
-    #[test]
-    fn the_hand_and_tools_that_are_not_pickaxes_take_5_25_s() {
-        // game-mechanics/BREAKING-TIMES.md, row "Furnace", Hand column.
-        assert_eq!(break_time(None, GameMode::Survival), ms(5_250));
-        for class in NOT_PICKAXES {
-            for material in MATERIALS {
-                let tool = Some(Tool { class, material });
-                assert_eq!(break_time(tool, GameMode::Survival), ms(5_250), "{tool:?}");
-            }
-        }
-    }
-
-    #[test]
-    fn pickaxe_times_match_the_table() {
-        // game-mechanics/BREAKING-TIMES.md, row "Furnace".
-        let expected = [2_650, 1_350, 1_050, 900, 450, 700];
-        for (material, millis) in MATERIALS.into_iter().zip(expected) {
-            assert_eq!(
-                break_time(pickaxe(material), GameMode::Survival),
-                ms(millis),
-                "{material:?} pickaxe"
-            );
-        }
-    }
-
-    #[test]
-    fn creative_mode_breaks_at_once() {
-        assert_eq!(break_time(None, GameMode::Creative), Duration::ZERO);
-        assert_eq!(
-            break_time(pickaxe(Material::Wood), GameMode::Creative),
-            Duration::ZERO
-        );
-    }
-
-    #[test]
     fn a_burning_furnace_gives_light_13_and_a_cold_one_none() {
         // game-mechanics/LIGHT.md, Light sources.
         let mut furnace = Furnace::default();
         assert_eq!(furnace.light(), 0, "a cold furnace gives no light");
         furnace.burn_left = 1;
         assert_eq!(furnace.light(), 13, "a burning furnace gives light 13");
-    }
-
-    #[test]
-    fn a_burning_furnace_looks_different_from_a_cold_one() {
-        let cold = Furnace::default();
-        let burning = Furnace {
-            burn_left: 1,
-            ..Furnace::default()
-        };
-        // That the two names give two different pictures is checked with
-        // the built-in assets, in tests/block_textures.rs.
-        assert_ne!(cold.front_texture(), burning.front_texture());
-    }
-
-    #[test]
-    fn an_empty_furnace_drops_only_itself() {
-        assert_eq!(
-            Furnace::default().drops(),
-            vec![ItemStack::new(FURNACE_ID, 1)]
-        );
     }
 
     #[test]

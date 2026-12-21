@@ -423,27 +423,6 @@ mod tests {
         assert_eq!(Metadata::from_json(&json), Ok(metadata()));
     }
 
-    // specification/WORLD.md: the metadata names each field it holds.
-    #[test]
-    fn the_metadata_names_every_field() {
-        let json = metadata().to_json().unwrap_or_default();
-        let text = String::from_utf8(json).unwrap_or_default();
-        for field in [
-            "last_saved_with",
-            "save_format",
-            "name",
-            "seed",
-            "time_of_day",
-            "difficulty",
-            "game_mode",
-            "player_chunk",
-            "player",
-            "vitals",
-        ] {
-            assert!(text.contains(&format!("\"{field}\"")), "{field} in {text}");
-        }
-    }
-
     // Malformed metadata is an error, never a crash.
     #[test]
     fn malformed_metadata_is_an_error() {

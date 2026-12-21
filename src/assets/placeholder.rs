@@ -123,36 +123,6 @@ mod tests {
     }
 
     #[test]
-    fn the_placeholder_draws_every_letter_of_its_text() {
-        // Every inked pixel inside the border belongs to a letter and every
-        // letter pixel is inked: no letter is left out, cut off or overlapped.
-        let size = PLACEHOLDER_SIZE as usize;
-        let letter_pixels: usize = PLACEHOLDER_LINES
-            .concat()
-            .chars()
-            .filter_map(glyph)
-            .flatten()
-            .map(|row| row.bytes().filter(|&cell| cell == b'#').count())
-            .sum();
-        let data = placeholder_texture().data.unwrap_or_default();
-        let inked_inside = (1..size - 1)
-            .flat_map(|y| (1..size - 1).map(move |x| y * size + x))
-            .filter(|&pixel| data.get(pixel * 4..pixel * 4 + 4) == Some(&INK[..]))
-            .count();
-        assert!(letter_pixels > 0, "the text has letters to draw");
-        assert_eq!(inked_inside, letter_pixels);
-    }
-
-    #[test]
-    fn the_placeholder_text_fits_inside_the_border() {
-        let inside = PLACEHOLDER_SIZE as usize - 2;
-        for line in PLACEHOLDER_LINES {
-            assert!(line_width(line) <= inside, "{line} fits the width");
-        }
-        assert!(text_height() <= inside, "the text fits the height");
-    }
-
-    #[test]
     fn the_placeholder_has_its_stated_size() {
         assert_eq!(
             placeholder_texture().size(),

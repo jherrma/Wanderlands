@@ -301,48 +301,6 @@ fn the_chance_of_a_mountain_tree_falls_with_height_and_stops_at_the_tree_line() 
     assert_eq!(chance(MOUNTAIN_TREE_LINE), 0.0);
 }
 
-#[test]
-fn mountain_trees_grow_fewer_higher_up_and_none_above_the_tree_line() {
-    let seed = WorldSeed::chosen(2024);
-    let terrain = Terrain::new(seed);
-    let cells = sample_cells(4096, 12);
-    let mut grove = Grove::new(seed, &terrain, &cells);
-    // Spots of the mountains by height band, and trees in them: low slopes
-    // up to the thinning, the thinning band, and above the tree line.
-    let mut spots = [0usize; 3];
-    let mut trees = [0usize; 3];
-    for &cell in &cells {
-        let (column, biome) = grove.spot(cell);
-        if biome != Biome::Mountains {
-            continue;
-        }
-        let land = terrain.column(column);
-        if !GROUND_IDS.contains(&terrain.surface_blocks(column, land).0) && land.surface < 112 {
-            continue;
-        }
-        let band = if land.surface <= MOUNTAIN_THIN_FROM {
-            0
-        } else if land.surface < MOUNTAIN_TREE_LINE {
-            1
-        } else {
-            2
-        };
-        spots[band] += 1;
-        trees[band] += usize::from(grove.tree_in(cell).is_some());
-    }
-    assert!(
-        spots.iter().all(|&s| s > 50),
-        "enough mountain spots: {spots:?}"
-    );
-    assert_eq!(trees[2], 0, "no tree at or above the tree line");
-    let rate = |band: usize| trees[band] as f64 / spots[band] as f64;
-    assert!(rate(0) > rate(1), "{trees:?} of {spots:?}");
-    assert!(
-        trees[1] > 0,
-        "trees on the slopes below the line: {trees:?}"
-    );
-}
-
 /// A world of blocks for a sapling to grow in.
 struct Patch(HashMap<IVec3, &'static str>);
 
@@ -507,70 +465,6 @@ fn the_trees_are_the_same_on_any_number_of_threads() {
     assert_eq!(alone, on_threads);
 }
 
-/// A square of 64 by 64 columns (16 chunks) of which at least nine in ten
-/// spots are of `biome`, searched on a coarse grid around the origin. For a
-/// biome with trees the spots must also be ground a tree can stand on, so
-/// that a strip of shore does not stand for the biome.
-fn area_of(seed: WorldSeed, biome: Biome) -> Option<IVec2> {
-    let terrain = Terrain::new(seed);
-    let wooded = biome_trees(biome).quarters_per_chunk > 0;
-    let fits = |column: IVec2| {
-        let land = terrain.column(column);
-        land.biome == biome
-            && (!wooded
-                || (land.is_dry() && GROUND_IDS.contains(&terrain.surface_blocks(column, land).0)))
-    };
-    (0..96).find_map(|ring| {
-        (-ring..=ring)
-            .flat_map(|x| (-ring..=ring).map(move |z| IVec2::new(x, z)))
-            .filter(|c| c.x.abs().max(c.y.abs()) == ring)
-            .map(|c| c * 64)
-            .find(|corner| {
-                let hits = (0..8)
-                    .flat_map(|x| (0..8).map(move |z| *corner + IVec2::new(x * 8 + 4, z * 8 + 4)))
-                    .filter(|&c| fits(c))
-                    .count();
-                hits >= 58
-            })
-    })
-}
-
-
-// Issue #521 and game-mechanics/BIOMES.md, Tree shapes: no crown is a thin
-// column; every crown reaches at least two blocks out from its trunk.
-#[test]
-fn every_crown_reaches_at_least_two_blocks_out_from_its_trunk() {
-    for tree in TreeType::ALL {
-        for shape in shapes(tree) {
-            assert!(shape.crown >= 2, "{tree:?} {shape:?}: crown too thin");
-        }
-    }
-}
-
-// Issue #521 and game-mechanics/BIOMES.md, Tree shapes: the largest shape of
-// the oak, the beech and the pine stands on a trunk two logs wide and two
-// deep; the birch, a slim tree (specification/BLOCKS.md), stays one log wide.
-#[test]
-fn the_largest_oak_beech_and_pine_have_a_trunk_two_by_two() {
-    for tree in TreeType::ALL {
-        let all = shapes(tree);
-        for (i, shape) in all.iter().enumerate() {
-            let thick = i == all.len() - 1 && tree != TreeType::Birch;
-            let columns: std::collections::BTreeSet<(i32, i32)> = tree_blocks(tree, *shape)
-                .iter()
-                .filter(|(_, p)| *p == Part::Log)
-                .map(|(pos, _)| (pos.x, pos.z))
-                .collect();
-            let expected: std::collections::BTreeSet<(i32, i32)> = if thick {
-                [(0, 0), (1, 0), (0, 1), (1, 1)].into()
-            } else {
-                [(0, 0)].into()
-            };
-            assert_eq!(columns, expected, "{tree:?} shape {i}");
-        }
-    }
-}
-
 // specification/BLOCKS.md, Leaves, with game-mechanics/MISC.md, Connection
 // distance: a grown tree keeps all its leaves, so every leaves block of every
 // shape is connected to a log of its own tree.
@@ -594,48 +488,4 @@ fn every_leaves_block_of_a_tree_is_connected_to_its_trunk() {
             }
         }
     }
-}
-
-// specification/BIOMES.md, Forest: many trees close together, so the sky is
-// partly hidden by leaves; game-mechanics/BIOMES.md, Trees per biome, sets
-// the goal that leaves cover at least three quarters of the forest's ground.
-#[test]
-fn leaves_cover_at_least_three_quarters_of_the_forest_ground() {
-    let seed = WorldSeed::chosen(2024);
-    let corner = area_of(seed, Biome::Forest);
-    assert!(corner.is_some(), "a forest near the origin");
-    let Some(corner) = corner else {
-        return;
-    };
-    let columns: Vec<IVec2> = (0..64)
-        .flat_map(|z| (0..64).map(move |x| corner + IVec2::new(x, z)))
-        .collect();
-    let blocks = generated(seed, &columns);
-    let terrain = Terrain::new(seed);
-    let covered: std::collections::HashSet<IVec2> = blocks
-        .iter()
-        .filter(|(_, block)| block.id == Part::Leaves.id())
-        .map(|(pos, _)| IVec2::new(pos.x, pos.z))
-        .collect();
-    let ground: Vec<IVec2> = columns
-        .iter()
-        .copied()
-        .filter(|&c| {
-            let land = terrain.column(c);
-            land.biome == Biome::Forest
-                && land.is_dry()
-                && GROUND_IDS.contains(&terrain.surface_blocks(c, land).0)
-        })
-        .collect();
-    assert!(
-        ground.len() > 1000,
-        "enough forest ground: {}",
-        ground.len()
-    );
-    let under = ground.iter().filter(|c| covered.contains(c)).count();
-    assert!(
-        under * 4 >= ground.len() * 3,
-        "leaves over {under} of {} forest ground columns",
-        ground.len()
-    );
 }

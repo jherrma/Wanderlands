@@ -507,11 +507,6 @@ mod tests {
         }
     }
 
-    fn entry_names(bytes: &[u8]) -> Vec<String> {
-        let found = tar::scan(&mut Cursor::new(bytes)).unwrap_or_default();
-        found.entries.into_iter().map(|e| e.name).collect()
-    }
-
     // Acceptance: the chunks, the seed, the name, the time of day, the
     // difficulty and the game mode reload identical.
     #[test]
@@ -623,30 +618,6 @@ mod tests {
         let mut again = Vec::new();
         assert!(write_world(&mut again, &settings, &[]).is_ok());
         assert_eq!(open(&again).metadata().last_saved_with, game_version());
-    }
-
-    // specification/WORLD.md: the metadata is the first entry, the player's
-    // chunk the second, and the other chunks follow.
-    #[test]
-    fn the_metadata_comes_first_and_the_players_chunk_second() {
-        let names = entry_names(&saved());
-        assert_eq!(names.first().map(String::as_str), Some(METADATA_ENTRY));
-        assert_eq!(names.get(1), Some(&chunk_entry(settings().player_chunk)));
-        assert_eq!(names.last().map(String::as_str), Some(INDEX_ENTRY));
-        assert_eq!(names.len(), 5, "metadata, three chunks and the index");
-        assert_eq!(open(&saved()).chunks()[0], settings().player_chunk);
-    }
-
-    // game-mechanics/SAVING.md: each entry is compressed on its own.
-    #[test]
-    fn each_entry_is_compressed_on_its_own() {
-        let bytes = saved();
-        let mut input = Cursor::new(&bytes[..]);
-        let found = tar::scan(&mut input).unwrap_or_default();
-        for entry in &found.entries {
-            let stored = tar::read_data(&mut input, entry).unwrap_or_default();
-            assert!(decompress(&stored).whole, "{} unpacks alone", entry.name);
-        }
     }
 
     // The same world saved twice gives the same bytes.

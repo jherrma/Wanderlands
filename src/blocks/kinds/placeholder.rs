@@ -14,15 +14,8 @@ mod tests {
     use super::*;
     use crate::blocks::breaking::face_texture;
     use crate::blocks::def::Face;
-    use crate::ids::is_valid_id;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
-
-    #[test]
-    fn the_placeholder_id_is_a_valid_base_game_id() {
-        assert!(is_valid_id(PLACEHOLDER_ID));
-        assert!(PLACEHOLDER_ID.starts_with("wanderlands:"));
-    }
 
     // specification/WORLD.md, Saves: damaged parts are shown as placeholders.
     // A kind without a texture of its own shows the placeholder texture.

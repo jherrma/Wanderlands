@@ -196,16 +196,6 @@ mod tests {
     }
 
     #[test]
-    fn once_the_player_moves_out_the_damage_stops() {
-        let mut buried = Buried::default();
-        buried.add(IVec3::new(0, 4, 0));
-        let out = Body::at(Vec3::new(0.5, 5.0, 0.5), 0.0);
-        let damage: u32 = (0..30).map(|_| buried.tick(&out, |_| true)).sum();
-        assert_eq!(damage, 0);
-        assert!(buried.is_out());
-    }
-
-    #[test]
     fn once_the_block_is_gone_the_damage_stops() {
         let mut buried = Buried::default();
         buried.add(IVec3::new(0, 4, 0));

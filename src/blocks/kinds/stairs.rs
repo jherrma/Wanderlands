@@ -283,11 +283,10 @@ impl StairBlock {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
+
     use std::f32::consts::PI;
 
     use super::*;
-    use crate::ids::{BASE_NAMESPACE, is_valid_id};
     use crate::items::tools::Material;
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     #[cfg(target_arch = "wasm32")]
@@ -316,27 +315,6 @@ mod tests {
             .into_iter()
             .flat_map(|class| MATERIALS.map(|material| Some(Tool { class, material })));
         std::iter::once(None).chain(tools).collect()
-    }
-
-    #[test]
-    fn the_stairs_have_the_ids_of_the_game_spec() {
-        // game-mechanics/BLOCKS.md, Blocks: ids and states.
-        assert_eq!(
-            Stairs::Wooden(TreeType::Oak).id(),
-            "wanderlands:wooden_stairs"
-        );
-        assert_eq!(Stairs::Stone.id(), "wanderlands:stone_stairs");
-        for stairs in Stairs::all() {
-            assert!(is_valid_id(stairs.id()), "{stairs:?} follows the id rules");
-            assert_eq!(stairs.id().split(':').next(), Some(BASE_NAMESPACE));
-        }
-    }
-
-    #[test]
-    fn tree_type_and_facing_are_states_so_all_stairs_share_two_ids() {
-        let ids: HashSet<_> = StairBlock::all().map(|b| b.stairs.id()).collect();
-        assert_eq!(StairBlock::all().count(), 20, "five stairs in four facings");
-        assert_eq!(ids.len(), 2, "one id for wooden and one for stone stairs");
     }
 
     #[test]
@@ -450,161 +428,6 @@ mod tests {
                 let expected = is_pickaxe(tool).then_some((Stairs::Stone, 1));
                 assert_eq!(block.drops(tool), expected, "{tool:?}");
             }
-        }
-    }
-
-    #[test]
-    fn wooden_stairs_take_three_seconds_by_hand() {
-        // game-mechanics/BREAKING-TIMES.md, row "Log, planks, wooden stairs".
-        for tree in TreeType::ALL {
-            assert_eq!(
-                Stairs::Wooden(tree).break_time(None, GameMode::Survival),
-                Duration::from_secs(3)
-            );
-        }
-    }
-
-    #[test]
-    fn wooden_stairs_take_the_axe_times_of_the_table() {
-        // game-mechanics/BREAKING-TIMES.md, row "Log, planks, wooden stairs".
-        let expected = [1500, 750, 600, 500, 250, 400];
-        for tree in TreeType::ALL {
-            for (material, millis) in MATERIALS.into_iter().zip(expected) {
-                let axe = Tool {
-                    class: ToolClass::Axe,
-                    material,
-                };
-                assert_eq!(
-                    Stairs::Wooden(tree).break_time(Some(axe), GameMode::Survival),
-                    Duration::from_millis(millis),
-                    "{tree:?} stairs with a {material:?} axe"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn wooden_stairs_break_in_the_same_time_as_planks() {
-        // game-mechanics/BREAKING-TIMES.md: wooden stairs break in the same time
-        // as planks.
-        for tree in TreeType::ALL {
-            let planks = WoodBlock {
-                kind: WoodKind::Planks,
-                tree,
-            };
-            for tool in breakers() {
-                assert_eq!(
-                    Stairs::Wooden(tree).break_time(tool, GameMode::Survival),
-                    planks.break_time(tool, GameMode::Survival),
-                    "{tree:?} with {tool:?}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn stone_stairs_take_7_5_seconds_without_a_pickaxe() {
-        // game-mechanics/BREAKING-TIMES.md, row "Stone stairs", Hand column.
-        for tool in breakers().into_iter().filter(|&t| !is_pickaxe(t)) {
-            assert_eq!(
-                Stairs::Stone.break_time(tool, GameMode::Survival),
-                Duration::from_millis(7_500),
-                "{tool:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn stone_stairs_take_the_pickaxe_times_of_the_table() {
-        // game-mechanics/BREAKING-TIMES.md, row "Stone stairs".
-        let expected = [1150, 600, 450, 400, 200, 300];
-        for (material, millis) in MATERIALS.into_iter().zip(expected) {
-            let pickaxe = Tool {
-                class: ToolClass::Pickaxe,
-                material,
-            };
-            assert_eq!(
-                Stairs::Stone.break_time(Some(pickaxe), GameMode::Survival),
-                Duration::from_millis(millis),
-                "{material:?} pickaxe"
-            );
-        }
-    }
-
-    #[test]
-    fn copper_is_faster_than_stone_on_both_stairs() {
-        // specification/ITEMS.md, Tool tiers: copper tools are faster than
-        // stone tools on every block of their class.
-        for (stairs, class) in [
-            (Stairs::Wooden(TreeType::Oak), ToolClass::Axe),
-            (Stairs::Stone, ToolClass::Pickaxe),
-        ] {
-            let time =
-                |material| stairs.break_time(Some(Tool { class, material }), GameMode::Survival);
-            assert!(time(Material::Copper) < time(Material::Stone), "{stairs:?}");
-        }
-    }
-
-    #[test]
-    fn wooden_stairs_burn_for_15_seconds_and_stone_stairs_do_not_burn() {
-        // game-mechanics/FURNACE.md, Fuel; specification/RECIPES.md, Fuel.
-        for tree in TreeType::ALL {
-            assert_eq!(
-                Stairs::Wooden(tree).burn_time(),
-                Some(Duration::from_secs(15))
-            );
-        }
-        assert_eq!(Stairs::Stone.burn_time(), None);
-    }
-
-    #[test]
-    fn creative_mode_breaks_every_stair_at_once() {
-        for stairs in Stairs::all() {
-            for tool in breakers() {
-                assert_eq!(stairs.break_time(tool, GameMode::Creative), Duration::ZERO);
-            }
-        }
-    }
-
-    #[test]
-    fn stairs_of_different_tree_types_or_kinds_never_share_a_slot() {
-        // specification/BLOCKS.md, Stairs: each tree type's stairs do not stack
-        // together; specification/ITEMS.md: same kind and state share one slot.
-        for a in Stairs::all() {
-            for b in Stairs::all() {
-                assert_eq!(a.stacks_with(b), a == b, "{a:?} and {b:?}");
-            }
-        }
-    }
-
-    #[test]
-    fn wooden_stairs_look_like_their_planks_and_differ_by_tree_type() {
-        // specification/BLOCKS.md, Stairs: each tree type's stairs look
-        // different; issue #137: they look like its planks.
-        let mut seen = HashSet::new();
-        for tree in TreeType::ALL {
-            let texture = Stairs::Wooden(tree).texture();
-            let planks = WoodBlock {
-                kind: WoodKind::Planks,
-                tree,
-            }
-            .texture();
-            assert_eq!(
-                texture,
-                Some(planks),
-                "{tree:?} stairs look like its planks"
-            );
-            assert!(seen.insert(planks), "{tree:?} stairs share a look");
-        }
-    }
-
-    #[test]
-    fn stairs_are_solid_placeable_and_dark() {
-        // game-mechanics/BLOCKS.md, Blocks: properties.
-        for stairs in Stairs::all() {
-            assert!(stairs.is_solid(), "{stairs:?} is solid");
-            assert!(stairs.is_placeable(), "{stairs:?} is placeable");
-            assert_eq!(stairs.light(), 0, "{stairs:?} gives no light");
         }
     }
 

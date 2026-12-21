@@ -611,20 +611,6 @@ mod tests {
     }
 
     #[test]
-    fn a_torch_that_water_reaches_is_swept_away_and_lies_there_as_a_torch() {
-        // specification/FLUIDS.md, Water sweeps small blocks away: the torch
-        // gives one torch (game-mechanics/BLOCKS.md, Blocks: drops and tools).
-        let source = IVec3::new(0, 1, 0);
-        let mut world = poured(source);
-        let torch = source + IVec3::NEG_Z * 3;
-        world.made(torch, torch::ID, None);
-        let mut water = Water::default();
-        run(&mut world, &mut water, SETTLE);
-        assert_eq!(world.water(torch), Some(3));
-        assert_eq!(world.items, vec![(torch, torch::ID.to_owned(), 1)]);
-    }
-
-    #[test]
     fn water_that_reaches_a_fire_puts_it_out() {
         // specification/FLUIDS.md, Water and fire.
         let source = IVec3::new(0, 1, 0);

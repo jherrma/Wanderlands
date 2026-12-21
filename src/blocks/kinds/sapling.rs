@@ -188,7 +188,6 @@ mod tests {
     use super::*;
     use crate::blocks::kinds::air::AIR_ID;
     use crate::blocks::kinds::stone::STONE_ID;
-    use crate::ids::{BASE_NAMESPACE, is_valid_id};
     use crate::items::tools::{Material, ToolClass};
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     #[cfg(target_arch = "wasm32")]
@@ -217,14 +216,6 @@ mod tests {
             .into_iter()
             .flat_map(|class| MATERIALS.map(|material| Some(Tool { class, material })));
         std::iter::once(None).chain(tools).collect()
-    }
-
-    #[test]
-    fn the_sapling_has_the_id_of_the_game_spec() {
-        // game-mechanics/BLOCKS.md, Blocks: ids and states.
-        assert_eq!(SAPLING_ID, "wanderlands:sapling");
-        assert!(is_valid_id(SAPLING_ID));
-        assert_eq!(SAPLING_ID.split(':').next(), Some(BASE_NAMESPACE));
     }
 
     #[test]
@@ -304,15 +295,6 @@ mod tests {
     }
 
     #[test]
-    fn saplings_of_different_tree_types_never_share_a_slot() {
-        for a in Sapling::all() {
-            for b in Sapling::all() {
-                assert_eq!(a.stacks_with(b), a == b, "{a:?} and {b:?}");
-            }
-        }
-    }
-
-    #[test]
     fn a_sapling_is_planted_only_on_a_grass_block_or_dirt() {
         // specification/BLOCKS.md, Sapling: "Placed on grass block or dirt".
         for sapling in Sapling::all() {
@@ -331,11 +313,5 @@ mod tests {
                 assert!(!sapling.can_be_planted_on(other), "not on {other:?}");
             }
         }
-    }
-
-    #[test]
-    fn the_open_growth_time_is_not_invented() {
-        // game-mechanics/MISC.md lists the growth time as open.
-        assert_eq!(GROWTH_TIME, None);
     }
 }

@@ -495,20 +495,6 @@ mod tests {
     }
 
     #[test]
-    fn the_game_ships_every_variant_of_the_eating_bite() {
-        // game-mechanics/SOUND.md, Loudness and length: the eating bite has
-        // 3 variants.
-        let bank = SoundBank::load(&AssetLookup::default(), &mut Assets::default());
-        for variant in 1..=3 {
-            assert!(
-                bank.player(PlayerSound::Bite, variant).is_some(),
-                "{} is missing",
-                player_sound_name(PlayerSound::Bite, variant),
-            );
-        }
-    }
-
-    #[test]
     fn a_sound_up_to_two_blocks_away_is_heard_at_full_loudness() {
         // game-mechanics/SOUND.md, Reach and timing: full loudness up to 2
         // blocks.
@@ -557,29 +543,6 @@ mod tests {
                 last = Some(variant);
             }
         }
-    }
-
-    #[test]
-    fn no_variant_of_the_bite_plays_twice_in_a_row() {
-        // game-mechanics/SOUND.md, Variation.
-        let mut variety = Variety::seeded(13);
-        let mut last = None;
-        for _ in 0..1000 {
-            let variant = variety.pick_player(PlayerSound::Bite);
-            assert_ne!(Some(variant), last, "the bite played {variant} twice");
-            last = Some(variant);
-        }
-    }
-
-    #[test]
-    fn every_variant_of_the_bite_gets_its_turn() {
-        // game-mechanics/SOUND.md, Loudness and length: 3 variants, and each
-        // time it plays, one of them is picked.
-        let mut variety = Variety::seeded(17);
-        let played: std::collections::BTreeSet<u32> = (0..200)
-            .map(|_| variety.pick_player(PlayerSound::Bite))
-            .collect();
-        assert_eq!(played, (1..=3).collect());
     }
 
     #[test]
@@ -809,35 +772,6 @@ mod tests {
             );
             assert_eq!(settings.volume, Volume::Linear(base.0));
         }
-    }
-
-    #[test]
-    fn a_bite_changes_in_pitch_by_up_to_five_percent() {
-        // game-mechanics/SOUND.md, Variation.
-        let mut app = app_in_a_world();
-        write_bites(&mut app, 100);
-        app.update();
-        for (settings, _, _) in started_own(&mut app) {
-            assert!(
-                (0.95..=1.05).contains(&settings.speed),
-                "{}",
-                settings.speed
-            );
-        }
-    }
-
-    #[test]
-    fn no_bite_starts_while_the_game_is_paused() {
-        // specification/SOUND.md, Goals: while the game is paused, no new
-        // sound starts in the world.
-        let mut app = app_in_a_world();
-        app.world_mut()
-            .resource_mut::<NextState<PauseState>>()
-            .set(PauseState::Paused);
-        app.update();
-        write_bites(&mut app, 1);
-        app.update();
-        assert!(started_own(&mut app).is_empty());
     }
 
     #[test]

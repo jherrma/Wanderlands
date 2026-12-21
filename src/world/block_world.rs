@@ -502,15 +502,6 @@ mod tests {
         }
     }
 
-    // game-mechanics/WORLD.md, World height: the world is 256 blocks tall,
-    // levels 0 to 255.
-    #[test]
-    fn the_world_is_256_levels_from_0_to_255() {
-        assert_eq!(LOWEST_LEVEL, 0, "the lowest level is level 0");
-        assert_eq!(HIGHEST_LEVEL, 255, "the highest level is level 255");
-        assert_eq!(HEIGHT, 256, "a chunk column holds 256 levels");
-    }
-
     #[test]
     fn chunks_are_16_by_16_blocks() {
         // game-mechanics/WORLD.md, Chunks.

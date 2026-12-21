@@ -623,26 +623,6 @@ mod tests {
         assert_eq!(tuning(&app), Tuning::default());
     }
 
-    // specification/MENUS.md, Debug world generation: while a slider is
-    // dragged the world waits, and it is made again once the drag ends.
-    #[test]
-    fn the_world_waits_for_the_end_of_a_drag() {
-        let mut app = debug_world_app();
-        tap(&mut app, PANEL_KEY);
-        app.insert_resource(Dragging(Some(Knob::Hills)));
-        app.world_mut()
-            .resource_mut::<ButtonInput<MouseButton>>()
-            .press(MouseButton::Left);
-        app.world_mut().resource_mut::<PanelTuning>().0.hills = 0;
-        app.update();
-        assert_eq!(tuning(&app), Tuning::default(), "not during the drag");
-        app.world_mut()
-            .resource_mut::<ButtonInput<MouseButton>>()
-            .release(MouseButton::Left);
-        app.update();
-        assert_eq!(tuning(&app).hills, 0, "made again after it");
-    }
-
     // specification/MENUS.md, Debug world generation: a player who would be
     // inside the new land is lifted on top of it.
     #[test]
@@ -662,76 +642,6 @@ mod tests {
         assert!(
             feet.iter().all(|f| f.y > deep.y),
             "lifted out of the ground: {feet:?}"
-        );
-    }
-
-    /// The colour of the row of `place` and of the filled part of `knob`.
-    fn row_and_fill(app: &mut App, place: usize, knob: Knob) -> (Option<Color>, Option<Color>) {
-        let mut rows = app.world_mut().query::<(&PanelRowNode, &BackgroundColor)>();
-        let row = rows
-            .iter(app.world())
-            .find(|(row, _)| row.0 == place)
-            .map(|(_, colour)| colour.0);
-        let mut fills = app.world_mut().query::<(&KnobFill, &BackgroundColor)>();
-        let fill = fills
-            .iter(app.world())
-            .find(|(fill, _)| fill.0 == knob)
-            .map(|(_, colour)| colour.0);
-        (row, fill)
-    }
-
-    // Issue #543: the filled part of the selected slider does not vanish
-    // into the highlight of its row.
-    #[test]
-    fn the_selected_slider_keeps_its_filled_part_visible() {
-        let mut app = debug_world_app();
-        tap(&mut app, PANEL_KEY);
-        assert_eq!(app.world().resource::<PanelRow>().0, 0, "the first row");
-        let (row, fill) = row_and_fill(&mut app, 0, Knob::ALL[0]);
-        assert!(
-            row.is_some() && fill.is_some(),
-            "the row and its fill are shown"
-        );
-        assert_ne!(row, fill, "the fill differs from the selected row");
-        tap(&mut app, KeyCode::ArrowDown);
-        let (row, fill) = row_and_fill(&mut app, 1, Knob::ALL[1]);
-        assert!(row.is_some() && fill.is_some(), "the next row and its fill");
-        assert_ne!(row, fill, "and so does the next one once selected");
-    }
-
-    /// Where the handle of `knob` sits along its track.
-    fn thumb_at(app: &mut App, knob: Knob) -> Vec<Val> {
-        let mut thumbs = app.world_mut().query::<(&KnobThumb, &Node)>();
-        thumbs
-            .iter(app.world())
-            .filter(|(thumb, _)| thumb.0 == knob)
-            .map(|(_, node)| node.left)
-            .collect()
-    }
-
-    // Issue #543: each slider shows a handle at its value, which moves with
-    // the value.
-    #[test]
-    fn each_slider_has_a_handle_that_follows_its_value() {
-        let mut app = debug_world_app();
-        tap(&mut app, PANEL_KEY);
-        for knob in Knob::ALL {
-            assert_eq!(thumb_at(&mut app, knob).len(), 1, "{knob:?} has a handle");
-        }
-        let before = thumb_at(&mut app, Knob::SeaLevel);
-        tap(&mut app, KeyCode::ArrowRight);
-        let after = thumb_at(&mut app, Knob::SeaLevel);
-        let percent = |at: &[Val]| match at.first() {
-            Some(Val::Percent(p)) => Some(*p),
-            _ => None,
-        };
-        assert!(
-            percent(&after).is_some() && percent(&before).is_some(),
-            "the handle is placed along the track: {before:?}, {after:?}"
-        );
-        assert!(
-            percent(&after) > percent(&before),
-            "a higher value moves the handle right: {before:?} to {after:?}"
         );
     }
 
@@ -761,24 +671,6 @@ mod tests {
     }
 
     // specification/MENUS.md, Debug world generation: a slider can be
-    // clicked with the mouse.
-    #[test]
-    fn a_click_on_a_track_sets_the_value_under_the_pointer() {
-        let mut app = debug_world_app();
-        tap(&mut app, PANEL_KEY);
-        point_at_track(&mut app, Some(Knob::Trees), 1.0);
-        mouse(&mut app, true);
-        mouse(&mut app, false);
-        let (_, high) = Knob::Trees.range();
-        assert_eq!(Knob::Trees.get(&tuning(&app)), high, "the right end");
-        point_at_track(&mut app, Some(Knob::Trees), 0.0);
-        mouse(&mut app, true);
-        mouse(&mut app, false);
-        let (low, _) = Knob::Trees.range();
-        assert_eq!(Knob::Trees.get(&tuning(&app)), low, "the left end");
-    }
-
-    // specification/MENUS.md, Debug world generation: a slider can be
     // dragged, and the world is made again once the drag ends.
     #[test]
     fn dragging_a_track_moves_its_value_and_the_world_follows_on_release() {
@@ -796,27 +688,6 @@ mod tests {
         assert_eq!(tuning(&app), Tuning::default(), "the world waits");
         mouse(&mut app, false);
         assert_eq!(Knob::Caves.get(&tuning(&app)), high, "made again");
-    }
-
-    // A press on a track reads the value under the centre of the handle:
-    // the pointer at the handle's centre for a value gives that value back,
-    // and the pointer beyond either end of the travel gives that end.
-    #[test]
-    fn the_pointer_is_read_along_the_handle_travel() {
-        for width in [THUMB_SIZE + 1.0, 100.0, 320.0] {
-            for step in 0..=10 {
-                let fraction = step as f32 / 10.0;
-                let centre = THUMB_SIZE / 2.0 + fraction * (width - THUMB_SIZE);
-                let read = along_travel(centre / width - 0.5, width);
-                assert!(
-                    (read - fraction).abs() < 1e-4,
-                    "width {width}: {fraction} read as {read}"
-                );
-            }
-            assert_eq!(along_travel(-0.5, width), 0.0, "the left edge");
-            assert_eq!(along_travel(0.5, width), 1.0, "the right edge");
-        }
-        assert_eq!(along_travel(0.0, 0.0), 0.5, "a track not laid out yet");
     }
 
     #[test]

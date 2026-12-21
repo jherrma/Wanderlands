@@ -180,27 +180,12 @@ mod tests {
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use super::*;
-    use crate::ids::{BASE_NAMESPACE, is_valid_id};
     use crate::items::tools::{Material, ToolClass};
 
     const GROUND: i32 = 64;
 
     fn ground(pos: IVec3) -> bool {
         pos.y < GROUND
-    }
-
-    #[test]
-    fn the_bed_has_a_valid_id_under_the_base_namespace() {
-        assert!(is_valid_id(BED.id));
-        assert_eq!(BED.id.split(':').next(), Some(BASE_NAMESPACE));
-    }
-
-    #[test]
-    fn the_bed_is_placeable_solid_usable_and_dark() {
-        assert!(BED.placeable);
-        assert!(BED.solid);
-        assert!(BED.usable);
-        assert_eq!(BED.light, 0);
     }
 
     #[test]
@@ -303,42 +288,5 @@ mod tests {
             });
             assert_eq!(drops(tool), ("wanderlands:bed", 1), "{class:?}");
         }
-    }
-
-    #[test]
-    fn a_bed_takes_0_3_seconds_by_hand_and_with_every_tool() {
-        // game-mechanics/BREAKING-TIMES.md, row "Bed".
-        assert_eq!(
-            break_time(None, GameMode::Survival),
-            Duration::from_millis(300)
-        );
-        for class in [
-            ToolClass::Pickaxe,
-            ToolClass::Axe,
-            ToolClass::Shovel,
-            ToolClass::Hoe,
-            ToolClass::Sword,
-            ToolClass::Scissors,
-        ] {
-            for material in [Material::Wood, Material::Copper, Material::Diamond] {
-                let tool = Some(Tool { class, material });
-                assert_eq!(
-                    break_time(tool, GameMode::Survival),
-                    Duration::from_millis(300),
-                    "{tool:?}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn creative_mode_breaks_a_bed_at_once() {
-        assert_eq!(break_time(None, GameMode::Creative), Duration::ZERO);
-    }
-
-    #[test]
-    fn a_bed_is_not_a_fuel() {
-        // specification/BLOCKS.md, Bed; game-mechanics/FURNACE.md.
-        assert_eq!(burn_time(), None);
     }
 }

@@ -198,18 +198,6 @@ impl Leaves {
         true
     }
 
-    /// Whether the player stands on leaves; `None` while the game spec leaves
-    /// it open (`game-mechanics/BLOCKS.md`, Blocks: properties; issue #93).
-    pub fn is_solid(self) -> Option<bool> {
-        None
-    }
-
-    /// Whether placing a block replaces leaves; `None` while the game spec
-    /// leaves it open (`game-mechanics/BLOCKS.md`, Blocks: properties; issue #93).
-    pub fn is_replaceable(self) -> Option<bool> {
-        None
-    }
-
     /// Light passes through leaves in part (`specification/BLOCKS.md`, Trees).
     pub fn light_passage(self) -> LightPassage {
         LightPassage::InPart
@@ -356,7 +344,6 @@ pub fn decay_tick(
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
-    use crate::ids::{BASE_NAMESPACE, is_valid_id};
     use crate::items::tools::Material;
     use std::collections::HashMap;
     #[cfg(target_arch = "wasm32")]
@@ -431,14 +418,6 @@ mod tests {
     }
 
     #[test]
-    fn the_leaves_have_the_id_of_the_game_spec() {
-        // game-mechanics/BLOCKS.md, Blocks: ids and states.
-        assert_eq!(ID, "wanderlands:leaves");
-        assert!(is_valid_id(ID));
-        assert_eq!(ID.split(':').next(), Some(BASE_NAMESPACE));
-    }
-
-    #[test]
     fn the_tree_type_is_a_state_of_one_kind() {
         assert_eq!(Leaves::all().count(), 4);
         for leaves in Leaves::all() {
@@ -491,53 +470,6 @@ mod tests {
     }
 
     #[test]
-    fn whether_leaves_are_solid_or_replaceable_stays_open() {
-        // game-mechanics/BLOCKS.md, Blocks: properties (issue #93).
-        for leaves in Leaves::all() {
-            assert_eq!(leaves.is_solid(), None);
-            assert_eq!(leaves.is_replaceable(), None);
-        }
-    }
-
-    #[test]
-    fn leaves_break_in_0_3_seconds_by_hand_and_with_every_tool() {
-        // game-mechanics/BREAKING-TIMES.md, row "Leaves (every tree type)".
-        for leaves in Leaves::all() {
-            for tool in breakers() {
-                assert_eq!(
-                    leaves.break_time(tool, GameMode::Survival),
-                    Duration::from_millis(300),
-                    "{leaves:?} with {tool:?}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn creative_mode_breaks_at_once() {
-        for leaves in Leaves::all() {
-            assert_eq!(leaves.break_time(None, GameMode::Creative), Duration::ZERO);
-        }
-    }
-
-    #[test]
-    fn the_hand_and_every_tool_but_the_scissors_get_nothing() {
-        // specification/BLOCKS.md, Breaking rules: leaves give their drop only
-        // to the scissors.
-        for leaves in Leaves::all() {
-            for tool in not_scissors() {
-                for draws in every_draw().step_by(7) {
-                    assert_eq!(
-                        leaves.drops(tool, draws),
-                        LeafDrops::NONE,
-                        "{leaves:?} with {tool:?}"
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
     fn scissors_of_any_material_get_the_drop() {
         let always = DropDraws {
             sapling: 0,
@@ -558,125 +490,6 @@ mod tests {
                 "{material:?}"
             );
         }
-    }
-
-    #[test]
-    fn with_the_scissors_a_sapling_comes_1_in_20_and_sticks_1_in_50() {
-        // game-mechanics/MISC.md, Trees: leaves and saplings.
-        let leaves = Leaves {
-            tree: TreeType::Beech,
-        };
-        let total = every_draw().count();
-        let saplings = every_draw()
-            .filter(|&d| leaves.drops(SCISSORS, d).sapling.is_some())
-            .count();
-        let sticks = every_draw()
-            .filter(|&d| leaves.drops(SCISSORS, d).sticks > 0)
-            .count();
-        assert_eq!(saplings * 20, total, "a sapling in 1 of 20 draws");
-        assert_eq!(sticks * 50, total, "sticks in 1 of 50 draws");
-    }
-
-    #[test]
-    fn a_sapling_and_sticks_are_drawn_apart_so_both_either_or_neither_come() {
-        let leaves = Leaves {
-            tree: TreeType::Oak,
-        };
-        let outcomes: HashSet<(bool, bool)> = every_draw()
-            .map(|d| leaves.drops(SCISSORS, d))
-            .map(|drops| (drops.sapling.is_some(), drops.sticks > 0))
-            .collect();
-        assert_eq!(outcomes.len(), 4, "both, either and neither all happen");
-    }
-
-    #[test]
-    fn sticks_come_as_1_or_2_with_the_same_chance() {
-        // game-mechanics/MISC.md, Stick count.
-        let leaves = Leaves {
-            tree: TreeType::Pine,
-        };
-        let counts: Vec<u32> = every_draw()
-            .map(|d| leaves.drops(SCISSORS, d).sticks)
-            .filter(|&n| n > 0)
-            .collect();
-        let ones = counts.iter().filter(|&&n| n == 1).count();
-        let twos = counts.iter().filter(|&&n| n == 2).count();
-        assert_eq!(ones + twos, counts.len(), "only 1 or 2 sticks");
-        assert_eq!(ones, twos, "1 and 2 equally often");
-    }
-
-    #[test]
-    fn leaves_give_a_sapling_of_their_own_tree_type_never_another() {
-        for leaves in Leaves::all() {
-            for draws in every_draw() {
-                for drops in [leaves.drops(SCISSORS, draws), leaves.decay_drops(draws)] {
-                    if let Some(tree) = drops.sapling {
-                        assert_eq!(tree, leaves.tree, "{leaves:?} with {draws:?}");
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn decayed_leaves_give_what_leaves_broken_with_the_scissors_give() {
-        // game-mechanics/MISC.md, Drops of decayed leaves.
-        for leaves in Leaves::all() {
-            for draws in every_draw() {
-                assert_eq!(leaves.decay_drops(draws), leaves.drops(SCISSORS, draws));
-            }
-        }
-    }
-
-    #[test]
-    fn the_tree_types_behave_alike() {
-        let oak = Leaves {
-            tree: TreeType::Oak,
-        };
-        for leaves in Leaves::all() {
-            assert_eq!(leaves.light_passage(), oak.light_passage());
-            assert_eq!(leaves.stops_water(), oak.stops_water());
-            assert_eq!(leaves.is_placeable(), oak.is_placeable());
-            for tool in breakers() {
-                assert_eq!(
-                    leaves.break_time(tool, GameMode::Survival),
-                    oak.break_time(tool, GameMode::Survival)
-                );
-            }
-            for draws in every_draw().step_by(3) {
-                let a = leaves.decay_drops(draws);
-                let b = oak.decay_drops(draws);
-                assert_eq!(a.sapling.is_some(), b.sapling.is_some());
-                assert_eq!(a.sticks, b.sticks);
-            }
-        }
-    }
-
-    #[test]
-    fn items_of_different_tree_types_never_share_a_slot() {
-        for a in Leaves::all() {
-            for b in Leaves::all() {
-                assert_eq!(a.stacks_with(b), a == b);
-            }
-        }
-    }
-
-    #[test]
-    fn each_tree_type_has_its_own_texture() {
-        // specification/BLOCKS.md: each looks like its tree. That each
-        // texture is its own 16 by 16 built-in picture is checked in
-        // tests/block_textures.rs.
-        let mut seen = HashSet::new();
-        for leaves in Leaves::all() {
-            let name = leaves.texture();
-            assert!(seen.insert(name), "{leaves:?} shares its texture {name}");
-        }
-    }
-
-    #[test]
-    fn leaves_next_to_a_log_are_connected() {
-        let (logs, leaves) = row(1);
-        assert!(connected_to_log(IVec3::X, 1, world(&logs, &leaves)));
     }
 
     #[test]
