@@ -168,8 +168,8 @@ impl InventoryJson {
     /// slot whose id or one of whose states breaks the rules, and a slot
     /// beyond the inventory's, is left out, and the inventory's own rules
     /// fix the counts and the slot in hand ([`Inventory::from_slots`]). An
-    /// id that is valid but not present is kept (`AGENTS.md`, Block and item
-    /// ids).
+    /// id that is valid but not present is kept (`game-mechanics/BLOCKS.md`,
+    /// Ids).
     fn inventory(self) -> Inventory {
         fn slots<const N: usize>(json: Vec<Option<StackJson>>) -> [Option<ItemStack>; N] {
             let mut slots: [Option<ItemStack>; N] = std::array::from_fn(|_| None);
@@ -521,7 +521,7 @@ mod tests {
 
     // Not stated by the user, but kept: the inventory is saved with the
     // world, or the player's items would be lost on reload. A kind that is
-    // not present is kept (AGENTS.md, Block and item ids).
+    // not present is kept (game-mechanics/BLOCKS.md, Ids).
     #[test]
     fn the_inventory_reads_back_identical() {
         let mut metadata = metadata();

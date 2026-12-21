@@ -74,6 +74,7 @@ The game may share gameplay ideas with the reference game. Its code, art, sound,
 36. Before writing code, and again right before opening a pull request, search open and closed issues and pull requests for the same work. If it is already done, say so and stop.
 37. You SHOULD NOT start an issue that someone else is assigned to. Before writing code, assign yourself to the issue and set its status to **in progress**; that pair is the signal that someone is working on it. If you stop, unassign yourself and set the status back to **todo**.
 38. A pull request SHOULD cover one issue and change nothing the fix does not need. Open an issue (until the repository is on a forge, add an item to `WORK.md`) for other bugs you find. Moving code and changing behaviour SHOULD be separate pull requests.
+58. Issues describe only the state the game must reach and the outcome a player sees, plus the game mechanics it must have. An issue MUST NOT contain implementation details: no crate, library or engine names, no engine system, component or resource names, no file paths or file formats, no function or type names, no tool or command names beyond a required check, and no step-by-step coding instructions. Acceptance checks are phrased as observable outcomes. How a state is reached is the implementer's choice, within the specification in `specification/` and `game-mechanics/`.
 
 ## Tests
 
@@ -96,7 +97,7 @@ The game may share gameplay ideas with the reference game. Its code, art, sound,
 ## Packs
 
 48. Every asset is loaded through one lookup that checks the active asset packs in priority order and falls back to the asset of whatever defines the kind: the base game or a feature pack. No code refers to a built-in asset path directly.
-49. There are two kinds of pack, and both are data. An **asset pack** replaces assets only: its manifest names its id, version, name, author, licence and the asset paths it overrides, and it MUST NOT change gameplay. A **feature pack** adds game content as data, new block and item kinds included, under its own namespace: its manifest names its id (which is its namespace, see `## This repository`, Block and item ids), version, name, author, licence and the feature packs it depends on. A pack of either kind MUST NOT contain code that runs in the game. Code mods are deferred and are not part of either kind.
+49. There are two kinds of pack, and both are data. An **asset pack** replaces assets only: its manifest names its id, version, name, author, licence and the asset paths it overrides, and it MUST NOT change gameplay. A **feature pack** adds game content as data, new block and item kinds included, under its own namespace: its manifest names its id (which is its namespace, see `game-mechanics/BLOCKS.md`, Ids), version, name, author, licence and the feature packs it depends on. A pack of either kind MUST NOT contain code that runs in the game. Code mods are deferred and are not part of either kind.
 
 ## Testing in detail
 
@@ -110,7 +111,6 @@ Rules 50 to 57 add to rules 39 to 41.
 55. Test strength is judged by whether a test fails when the behaviour it covers is broken, not by line coverage. Hardening tests SHOULD be checked with mutation testing once the project has a mutation tool set up in `## This repository`.
 56. Recurring test mistakes are recorded in `## This repository` with their fix, so that the same mistake is not repeated.
 57. Tests are deterministic: no sleeps, no wall-clock time, no state shared between tests, no network. A golden file changes only with a reviewed baseline.
-58. Issues describe only the state the game must reach and the outcome a player sees, plus the game mechanics it must have. An issue MUST NOT contain implementation details: no crate, library or engine names, no engine system, component or resource names, no file paths or file formats, no function or type names, no tool or command names beyond a required check, and no step-by-step coding instructions. Acceptance checks are phrased as observable outcomes. How a state is reached is the implementer's choice, within the specification in `specification/` and `game-mechanics/`.
 
 ## Reviews and merging
 
@@ -119,7 +119,7 @@ Rules 50 to 57 add to rules 39 to 41.
 
 ## This repository
 
-Pinned versions (checked 2026-12-09): Rust 1.100.1, edition 2024 (`rust-toolchain.toml`); Bevy 0.20.1 (`Cargo.toml`, `=0.20.1`); web: `wasm32-unknown-unknown` with the wasm-bindgen CLI 0.2.130 (it must equal the `wasm-bindgen` version in `Cargo.lock`), WebGL2 by default; networking: lightyear 0.31.0 and bevy_replicon 0.45.11; cargo-deny 0.22.3; Blender 5.2 LTS (`TOOLS.md`). Not verified: the Blender glTF exporter version and the Rust 1.100.1 release date.
+Pinned versions (checked 2026-12-09): Rust 1.100.1, edition 2024 (`rust-toolchain.toml`); Bevy 0.20.1 (`Cargo.toml`, `=0.20.1`); web: `wasm32-unknown-unknown` with the wasm-bindgen CLI 0.2.130 (it must equal the `wasm-bindgen` version in `Cargo.lock`), WebGL2 by default; networking: lightyear 0.31.0 and bevy_replicon 0.45.11; cargo-deny 0.22.3; Blender 5.2 LTS (`TOOLS.md`).
 
 Layout:
 - `specification/` (entry `specification/SPECIFICATION.md`): goal states, one file per area, no numbers beyond those in `game-mechanics/`.
@@ -131,7 +131,7 @@ Layout:
 - Build and test speed, and which tests are wanted in the early stage: `TESTING.md`. Removing a test it lists under "Not wanted", in a pull request of its own that names each test and the reason, does not break rule 41.
 
 Conventions:
-- Block and item ids: every block and item kind has exactly one id, written `namespace:name`, which never changes. Saves, network messages and data files always store the full id, never a number or a name without its namespace. The namespace is `wanderlands` for the base game (`game-mechanics/BLOCKS.md`, Ids) and the manifest id for a feature pack; a feature pack MUST NOT use `wanderlands`. The namespace and the name each use only lower-case `a` to `z`, `0` to `9` and `_`, are at least one character long, and are joined by exactly one `:`. A whole id is at most 64 characters. A name is unique within its namespace; a block and the item of the same kind share one id. Variants of one kind (tree type, facing, growth stage, wet, open) are states of that kind, never separate ids. A save or message that names an id that is not present is kept and reported, never a crash and never a deletion (rule 28).
+- Block and item ids: the id format and its rules are in `game-mechanics/BLOCKS.md`, Ids.
 - Asset lookup (rule 48; `src/assets/`): code asks for every asset by its logical name, `namespace:kind/name` (for example `wanderlands:block/grass_block`, `wanderlands:sound/block/stone_step_1`, `wanderlands:font/latin`), never by file. Only the lookup's tables of built-in assets (textures, fonts, sounds) name files in `assets/`, so a new asset file gets a line there; `tests/no_built_in_asset_paths.rs` enforces this. A broken asset is reported by name and the next source is asked; a missing one never crashes (placeholder texture, silent sound, the engine's built-in font kept), and logs a warning that names it. The interface font takes the place of the engine's built-in font; a font of another script is accepted. Text sizes are whole multiples of the font's 12 pixel grid in physical pixels: use `interface_text`, and the interface scale makes the window's scale factor a whole number. Font files need their licence and attribution (`TOOLS.md`, Fonts; `tests/fonts_ship_with_their_licence.rs`). What counts as a broken sound or font is in the doc comments of `src/assets/` and `src/text/`.
 - Game tick and movement (`src/player/`): ticks of 0.05 s on Bevy's `FixedUpdate` (20 Hz); the camera is drawn between the last two ticks; the mouse turns the view every frame, outside the tick (platform details: `src/player/view.rs`). A tick MUST use only `f32` operations IEEE 754 defines to the bit (add, subtract, multiply, divide, square root, rounding, comparison, `next_up`, `next_down`) and sine and cosine from `bevy::math::ops` (made identical on every target by Bevy's `libm` feature). Never use the standard library's `sin`, `cos`, `powf` or other transcendental `f32` methods in a tick. A test replays a fixed input and compares the final position to the bit.
 - `unsafe` is denied in `Cargo.toml` except in the macOS mouse reader `src/player/mac_mouse.rs`; every unsafe call there carries a `SAFETY` comment.
@@ -141,6 +141,6 @@ Checks, run from the repository root. `scripts/check` runs them all, stops at th
   - `cargo clippy --all-targets -- -D warnings`
   - `cargo test`
   - `cargo deny check licenses` (rule 22, `deny.toml`)
-  - Build for each target: `cargo build --release` (Linux, Windows, macOS), `scripts/build/web.sh` (web). Seed-determinism and malformed-input checks: to be set by TST-03 and TST-02.
+  - Build for each target: `cargo build --release` (Linux, Windows, macOS), `scripts/build/web.sh` (web).
 
 `.github/workflows/check.yml` runs `scripts/check` on Linux, Windows and macOS (web skipped with `CHECK_SKIP_WEB`) and the web build as a fourth job, for every pull request to and push to `main`. A pull request MAY report these runs for platforms it could not build locally (rule 42), naming them as such.

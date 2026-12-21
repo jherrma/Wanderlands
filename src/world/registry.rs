@@ -20,7 +20,7 @@ pub const AIR: BlockKind = BlockKind(0);
 pub enum RegistryError {
     /// The id is already taken by another kind.
     Duplicate(String),
-    /// The id breaks the id rules (`AGENTS.md`, Block and item ids).
+    /// The id breaks the id rules (`game-mechanics/BLOCKS.md`, Ids).
     InvalidId(String),
     /// No more kinds fit.
     Full,
@@ -141,7 +141,7 @@ mod tests {
 
     #[test]
     fn an_invalid_id_is_refused() {
-        // AGENTS.md, Block and item ids.
+        // game-mechanics/BLOCKS.md, Ids.
         let mut registry = BlockRegistry::new();
         for bad in ["stone", "Wanderlands:stone", "wanderlands:", ""] {
             assert_eq!(
