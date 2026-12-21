@@ -5,7 +5,7 @@
 -- two recipes take the same input.
 
 local function smelt(name, input, output)
-  furnace { id = "wanderlands:" .. name, input = input, output = output }
+  furnace { id = "wanderlands:recipe:" .. name, input = input, output = output }
 end
 
 smelt("iron_ingot_from_raw_iron", "wanderlands:item:raw_iron", "wanderlands:item:iron_ingot")

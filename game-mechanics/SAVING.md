@@ -17,7 +17,7 @@ Every save records two versions: `last_saved_with`, the game version that last w
 - A breaking change means the save holds something an older game cannot work with, so the save is newer than that game. Status: operator.
 - The only condition for opening a save without asking is that its version is not newer than the game's. A save that is newer than the game opens only after the player agrees in the dialog of `specification/WORLD.md` (Saves). Status: operator.
 - The current game version and the current world version are both `0.1.0`; they are the same version. Status: operator.
-- The current `save_format` is `3.0.0`, the chunk layout `WLCS` with block states (Save file) and ids of the form `namespace:kind:descriptor` (`BLOCKS.md`, Ids). It was `2.0.0`, the same layout with ids of the earlier form `namespace:name`, and before that `1.0.0`, the chunk layout `WLCK` without states. Each step is a major one: an older game cannot read the newer ids or the `WLCS` layout. A save of an earlier `save_format` opens with its ids read as `BLOCKS.md` (Ids) says. Status: operator.
+- The current `save_format` is `4.0.0`, the chunk layout `WLCS` with block states (Save file), ids of the form `namespace:kind:descriptor` (`BLOCKS.md`, Ids) and ids of any length. It was `3.0.0`, the same layout with ids of at most 64 characters, before that `2.0.0`, the same layout with ids of the earlier form `namespace:name`, and before that `1.0.0`, the chunk layout `WLCK` without states. Each step is a major one: an older game cannot read the longer ids, the newer ids or the `WLCS` layout. A save of an earlier `save_format` opens with its ids read as `BLOCKS.md` (Ids) says. Status: operator.
 
 ## Save file
 

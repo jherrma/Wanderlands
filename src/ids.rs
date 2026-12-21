@@ -1,15 +1,13 @@
-//! The id rules of blocks, items and fluids (`game-mechanics/BLOCKS.md`, Ids): every id is
-//! `namespace:kind:descriptor`. This is the one place that reads, checks and changes the kind of
-//! an id, and that reads an id of the earlier form `namespace:name`.
+//! The id rules of blocks, items, fluids, recipes and creatures (`game-mechanics/BLOCKS.md`, Ids):
+//! every id is `namespace:kind:descriptor`, of any length. This is the one place that knows the
+//! kinds, that reads, checks and changes the kind of an id, and that reads an id of the earlier
+//! form `namespace:name`.
 
 use std::collections::HashSet;
 use std::sync::{Mutex, OnceLock, PoisonError};
 
 /// The namespace of the base game (`game-mechanics/BLOCKS.md`, Ids).
 pub const BASE_NAMESPACE: &str = "wanderlands";
-
-/// The longest id, in characters (`game-mechanics/BLOCKS.md`, Ids).
-pub const MAX_ID_LEN: usize = 64;
 
 /// What an id names: its second part (`game-mechanics/BLOCKS.md`, Ids).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -20,11 +18,21 @@ pub enum IdKind {
     Item,
     /// A fluid in the world.
     Fluid,
+    /// A crafting or furnace recipe.
+    Recipe,
+    /// A creature kind.
+    Creature,
 }
 
 impl IdKind {
     /// Every kind.
-    pub const ALL: [IdKind; 3] = [IdKind::Block, IdKind::Item, IdKind::Fluid];
+    pub const ALL: [IdKind; 5] = [
+        IdKind::Block,
+        IdKind::Item,
+        IdKind::Fluid,
+        IdKind::Recipe,
+        IdKind::Creature,
+    ];
 
     /// The kind as an id writes it.
     pub fn name(self) -> &'static str {
@@ -32,6 +40,8 @@ impl IdKind {
             IdKind::Block => "block",
             IdKind::Item => "item",
             IdKind::Fluid => "fluid",
+            IdKind::Recipe => "recipe",
+            IdKind::Creature => "creature",
         }
     }
 
@@ -58,9 +68,6 @@ fn part_ok(part: &str) -> bool {
 
 /// The parts of `id`, if it follows the id rules (`game-mechanics/BLOCKS.md`, Ids).
 pub fn parse_id(id: &str) -> Option<Id<'_>> {
-    if id.len() > MAX_ID_LEN {
-        return None;
-    }
     let mut parts = id.split(':');
     let (namespace, kind, descriptor) = (parts.next()?, parts.next()?, parts.next()?);
     if parts.next().is_some() || !part_ok(namespace) || !part_ok(descriptor) {
@@ -88,13 +95,11 @@ pub fn is_id_of(id: &str, kind: IdKind) -> bool {
     kind_of(id) == Some(kind)
 }
 
-/// Whether `id` is a valid id of a recipe, `namespace:name` (`game-mechanics/BLOCKS.md`, Ids).
-/// This is also the earlier form of block, item and fluid ids.
-pub fn is_valid_recipe_id(id: &str) -> bool {
-    id.len() <= MAX_ID_LEN
-        && id
-            .split_once(':')
-            .is_some_and(|(namespace, name)| part_ok(namespace) && part_ok(name))
+/// Whether `id` is of the earlier form `namespace:name` (`game-mechanics/BLOCKS.md`, Ids), which
+/// a save written before may hold.
+pub fn is_earlier_form_id(id: &str) -> bool {
+    id.split_once(':')
+        .is_some_and(|(namespace, name)| part_ok(namespace) && part_ok(name))
 }
 
 /// The namespace of `id`, of any form: the text before the first `:`.
@@ -168,10 +173,10 @@ const EARLIER_FLUID_PREFIX: &str = "fluid_";
 pub fn current_block_id(id: &str) -> Option<String> {
     match kind_of(id) {
         Some(IdKind::Block | IdKind::Fluid) => return Some(id.to_owned()),
-        Some(IdKind::Item) => return None,
+        Some(_) => return None,
         None => {}
     }
-    if !is_valid_recipe_id(id) {
+    if !is_earlier_form_id(id) {
         return None;
     }
     let (namespace, name) = id.split_once(':')?;
@@ -191,7 +196,7 @@ pub fn current_item_id(id: &str) -> Option<String> {
         Some(_) => return None,
         None => {}
     }
-    if !is_valid_recipe_id(id) {
+    if !is_earlier_form_id(id) {
         return None;
     }
     let (namespace, name) = id.split_once(':')?;
@@ -209,6 +214,8 @@ mod tests {
         assert!(is_valid_id("wanderlands:block:grass_block"));
         assert!(is_valid_id("wanderlands:item:dirt"));
         assert!(is_valid_id("wanderlands:fluid:water"));
+        assert!(is_valid_id("wanderlands:recipe:planks"));
+        assert!(is_valid_id("wanderlands:creature:placeholder_cube"));
         assert!(is_valid_id("pack_2:item:x9"));
         for bad in [
             "",
@@ -228,11 +235,9 @@ mod tests {
         ] {
             assert!(!is_valid_id(bad), "{bad:?} breaks the id rules");
         }
-        let longest = format!("a:item:{}", "b".repeat(57));
-        assert!(is_valid_id(&longest), "64 characters is allowed");
         assert!(
-            !is_valid_id(&format!("{longest}b")),
-            "65 characters is too long"
+            is_valid_id(&format!("a:item:{}", "b".repeat(1000))),
+            "an id has no upper limit on its length"
         );
     }
 
