@@ -339,14 +339,19 @@ fn parse_state(value: Value) -> mlua::Result<TreeType> {
     tree.ok_or_else(|| bad("state names no tree type"))
 }
 
-fn parse_key(value: Value) -> mlua::Result<Key> {
+/// The key `value` of the recipe `recipe`, named in an error.
+fn parse_key(value: Value, recipe: Option<&str>) -> mlua::Result<Key> {
     match value {
         Value::String(id) => Ok(Key::Ids(vec![valid_id(&id.to_str()?, "the item")?])),
         Value::Table(table) if table.contains_key("item")? => {
             let ids = parse_ids(table.get::<Value>("item")?, "a key")?;
             match table.get::<Value>("state")? {
                 Value::Nil => Ok(Key::Ids(ids)),
-                state => Ok(Key::Tree(ids, parse_state(state)?)),
+                _ => Err(bad(format!(
+                    "the recipe `{}` asks for a state in a key, but recipes do not tell tree \
+                     types apart",
+                    recipe.unwrap_or("without an id")
+                ))),
             }
         }
         Value::Table(table) => match table.get::<Value>("variants")? {
@@ -497,7 +502,7 @@ fn parse_recipe(table: &Table) -> mlua::Result<Recipe> {
                 let (letter, value) = pair?;
                 match letter.as_bytes() {
                     [letter] if *letter != b'.' && letter.is_ascii_graphic() => {
-                        keys.push((*letter, parse_key(value)?));
+                        keys.push((*letter, parse_key(value, id)?));
                     }
                     _ => return Err(bad("a key is one letter, not \".\"")),
                 }
@@ -612,19 +617,10 @@ fn check_ids(
     Ok(replaced)
 }
 
-/// Whether `recipe` asks for and gives tree types only where the items have them: a key asks for
-/// one only of items that have one, and an output that has one copies or gives it
-/// (`specification/RECIPES.md`, What a recipe is). `has_tree` says whether an item has one.
+/// Whether `recipe` gives tree types only where the items have them: an output that has one
+/// copies or gives it (`specification/RECIPES.md`, What a recipe is). `has_tree` says whether an
+/// item has one.
 fn check_states(recipe: &Recipe, has_tree: &dyn Fn(&str) -> bool) -> Result<(), String> {
-    for (_, key) in &recipe.keys {
-        if let Key::Tree(ids, _) = key
-            && let Some(id) = ids.iter().find(|id| !has_tree(id))
-        {
-            return Err(format!(
-                "a key asks for a tree type of `{id}`, which has none"
-            ));
-        }
-    }
     match &recipe.output {
         Out::Id(id) if has_tree(id) => Err(format!(
             "the output `{id}` has a tree type, which the recipe neither copies nor gives"
@@ -1512,35 +1508,45 @@ mod tests {
     }
 
     #[test]
-    fn a_key_may_ask_for_a_tree_type_and_an_output_may_give_one() {
-        // specification/RECIPES.md, What a recipe is: a recipe names its inputs and outputs with
-        // a state where it matters, such as the tree type of planks.
+    fn an_output_may_give_a_tree_type_and_takes_planks_of_every_tree_type() {
+        // specification/RECIPES.md, What a recipe is: an output may give a state, such as a tree
+        // type; Tree types in recipes: a recipe takes planks of every tree type, mixed.
         let (content, errors) = with_mod(
-            r#"item { id = "gem:item:oak_box" }
-               recipe { id = "gem:recipe:oak_box", pattern = { "PPP" },
-                        keys = { P = { item = "wanderlands:item:planks", state = { tree_type = "oak" } } },
-                        output = "gem:item:oak_box" }
-               recipe { id = "gem:recipe:birch_logs", pattern = { "PPP" },
-                        keys = { P = { item = "wanderlands:item:planks", state = { tree_type = "birch" } } },
+            r#"recipe { id = "gem:recipe:birch_logs", pattern = { "P.P" },
+                        keys = { P = "wanderlands:item:planks" },
                         output = { id = "wanderlands:item:log", state = { tree_type = "birch" } } }"#,
         );
-        assert_eq!(errors, vec![], "the two keys never hold the same planks");
-        let planks = |tree| {
-            let mut grid = Grid::workbench();
-            for column in 0..3 {
-                assert!(grid.put(column, 0, Some(Item::planks(tree))));
-            }
-            craft_in(&content, &grid)
-        };
+        assert_eq!(errors, vec![]);
+        let mut grid = Grid::workbench();
+        assert!(grid.put(0, 0, Some(Item::planks(TreeType::Oak))));
+        assert!(grid.put(2, 0, Some(Item::planks(TreeType::Pine))));
         assert_eq!(
-            planks(TreeType::Oak),
-            Some((Item::plain("gem:item:oak_box"), 1))
-        );
-        assert_eq!(
-            planks(TreeType::Birch),
+            craft_in(&content, &grid),
             Some((Item::log(TreeType::Birch), 1))
         );
-        assert_eq!(planks(TreeType::Pine), None);
+    }
+
+    #[test]
+    fn a_mod_recipe_that_asks_for_one_tree_type_is_an_error_and_not_used() {
+        // specification/RECIPES.md, Recipes of mods: a recipe that asks for an item of one
+        // particular tree type is a load error that names the recipe and the mod, and the
+        // recipe is not used.
+        let (content, errors) = with_mod(
+            r#"item { id = "gem:item:oak_box" }
+               recipe { id = "gem:recipe:oak_box", pattern = { "P.P" },
+                        keys = { P = { item = "wanderlands:item:planks", state = { tree_type = "oak" } } },
+                        output = "gem:item:oak_box" }"#,
+        );
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        let error = errors.first().map(ToString::to_string).unwrap_or_default();
+        assert!(
+            error.contains("mod") && error.contains("gem:recipe:oak_box"),
+            "the error names the mod and the recipe: {error}"
+        );
+        let mut grid = Grid::workbench();
+        assert!(grid.put(0, 0, Some(Item::planks(TreeType::Oak))));
+        assert!(grid.put(2, 0, Some(Item::planks(TreeType::Oak))));
+        assert_eq!(craft_in(&content, &grid), None, "the recipe is not used");
     }
 
     #[test]

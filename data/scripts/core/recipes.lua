@@ -2,10 +2,11 @@
 -- grids and counts). A pattern is written row by row, "." is an empty slot;
 -- it may lie anywhere in the grid and works mirrored. Loose inputs lie in any
 -- slots outside the pattern, `count` of them; with `leaves = "emptied"` each
--- leaves the item it is emptied into (items.lua) in its slot. A key may ask for
--- a state ({ item = ..., state = { tree_type = "oak" } }); an output may give one
--- the same way, or copy the one tree type of its inputs (copy = "tree_type"),
--- and must do one of them for an item with a tree type. Every recipe has
+-- leaves the item it is emptied into (items.lua) in its slot. A key takes its
+-- items in every tree type, mixed, and cannot ask for one (specification/
+-- RECIPES.md, Tree types in recipes). An output with a tree type gives one
+-- ({ id = ..., state = { tree_type = "oak" } }) or copies the one tree type of
+-- its inputs (copy = "tree_type"), which then must all share it. Every recipe has
 -- an id, by which a mod may replace it, and no two recipes match the same grid.
 
 local planks, stick, cobble = "wanderlands:item:planks", "wanderlands:item:stick", "wanderlands:item:cobblestone"

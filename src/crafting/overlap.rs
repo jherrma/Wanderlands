@@ -7,24 +7,24 @@
 //! inputs in the other slots, the set of items each slot may hold. Two recipes overlap when some
 //! arrangement of the first can be filled so that the second matches it too. A grid of the
 //! inventory lies inside the workbench grid in the same arrangement, so the workbench grid is
-//! the only one to try. What the recipes make is not compared. A tree type a key asks for is
-//! compared; that the output copies one tree type from all the items is not, so such a recipe
+//! the only one to try. What the recipes make is not compared. Recipes do not tell tree types
+//! apart (`specification/RECIPES.md`, Tree types in recipes), so items are compared by id only;
+//! that the output copies one tree type from all the items is not compared, so such a recipe
 //! overlaps with one that takes the same items in mixed tree types.
 
 use super::recipes::{Key, Recipe};
-use crate::blocks::tree_type::TreeType;
 
-/// An item a slot may hold: its id and, if it must have one, its tree type.
-type Wanted = (&'static str, Option<TreeType>);
+/// An item a slot may hold: its id, in any tree type.
+type Wanted = &'static str;
 
 /// Whether one item can be both `a` and `b`.
 fn same(a: &Wanted, b: &Wanted) -> bool {
-    a.0 == b.0 && (a.1.is_none() || b.1.is_none() || a.1 == b.1)
+    a == b
 }
 
 /// The items a loose input may be.
 fn loose_items(ids: &[&'static str]) -> Vec<Wanted> {
-    ids.iter().map(|id| (*id, None)).collect()
+    ids.to_vec()
 }
 
 /// The width and height of the largest grid.
@@ -100,11 +100,10 @@ fn wanted(recipe: &Recipe, letter: u8, variant: Option<&str>) -> Option<Vec<Want
         .map(|(_, key)| key)?;
     Some(match key {
         Key::Ids(ids) => loose_items(ids),
-        Key::Tree(ids, tree) => ids.iter().map(|id| (*id, Some(*tree))).collect(),
         Key::Variants(pairs) => pairs
             .iter()
             .filter(|(name, _)| Some(*name) == variant)
-            .map(|(_, id)| (*id, None))
+            .map(|(_, id)| *id)
             .collect(),
     })
 }
@@ -264,7 +263,7 @@ fn assign_loose(recipe: &Recipe, outside: &[&Vec<Wanted>], left: &mut Vec<u32>) 
     };
     for (index, input) in recipe.loose.iter().enumerate() {
         let room = left.get(index).is_some_and(|count| *count > 0);
-        if room && items.iter().any(|(id, _)| input.ids.contains(id)) {
+        if room && items.iter().any(|id| input.ids.contains(id)) {
             if let Some(count) = left.get_mut(index) {
                 *count -= 1;
             }

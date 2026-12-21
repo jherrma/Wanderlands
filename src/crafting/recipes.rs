@@ -237,15 +237,13 @@ pub struct Craft {
 /// What a slot of a recipe's pattern must hold.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Key {
-    /// Any one of these items.
+    /// Any one of these items, in any tree type: recipes do not tell tree types apart
+    /// (`specification/RECIPES.md`, Tree types in recipes).
     Ids(Vec<&'static str>),
     /// One item for each variant, such as each tool material: every slot with such a key holds
     /// an item of the same variant, and an [`Out::Variants`] output follows that variant. The
     /// pairs are (variant, item id).
     Variants(Vec<(&'static str, &'static str)>),
-    /// Any one of these items, in this tree type (`specification/RECIPES.md`, What a recipe is:
-    /// a state where it matters).
-    Tree(Vec<&'static str>, TreeType),
 }
 
 /// What a recipe gives.
@@ -339,7 +337,7 @@ impl Recipe {
         self.keys
             .iter()
             .flat_map(|(_, key)| match key {
-                Key::Ids(ids) | Key::Tree(ids, _) => ids.clone(),
+                Key::Ids(ids) => ids.clone(),
                 Key::Variants(variants) => variants.iter().map(|(_, id)| *id).collect(),
             })
             .chain(
@@ -519,11 +517,6 @@ fn make_at(
                 (None, None) => continue,
                 (Some(Key::Ids(ids)), Some(item)) => {
                     if !ids.contains(&item.id) {
-                        return None;
-                    }
-                }
-                (Some(Key::Tree(ids, tree)), Some(item)) => {
-                    if !ids.contains(&item.id) || item.tree != Some(*tree) {
                         return None;
                     }
                 }
