@@ -8,7 +8,7 @@
 use bevy::prelude::*;
 
 use crate::blocks::access::BlockAccess;
-use crate::blocks::breaking::WATER_ID;
+use crate::blocks::breaking::{LAVA_ID, WATER_ID};
 use crate::blocks::crop_growth::CropWorld;
 use crate::blocks::family::is_see_through;
 use crate::blocks::kinds::air::AIR_ID;
@@ -25,6 +25,7 @@ use crate::blocks::state::{BlockStates, NO_STATES};
 use crate::blocks::state::{FACING, ORIENTATION, TREE_TYPE};
 use crate::blocks::tree_type::{TreeType, tree_of};
 use crate::falling::FallingWorld;
+use crate::fire::FIRE_ID;
 use crate::fluids::FluidWorld;
 use crate::inventory::drops::{ItemWorld, LyingItem};
 use crate::items::stack::ItemStack;
@@ -171,6 +172,10 @@ impl ItemWorld for MadeWorld {
 
     fn holds(&self, pos: IVec3) -> bool {
         MadeWorld::holds(self, pos)
+    }
+
+    fn burns(&self, pos: IVec3) -> bool {
+        matches!(MadeWorld::block_id(self, pos), Some(LAVA_ID | FIRE_ID))
     }
 }
 
@@ -990,5 +995,65 @@ mod tests {
         let mut at_water = Vec::new();
         DrawnWorld::each_cell(&world, water, water, |cell| at_water.push(cell));
         assert_eq!(at_water.first().and_then(|cell| cell.level), Some(3));
+    }
+
+    /// The made world with `block` put at the player's feet, if any, and
+    /// a stack of sand dropped there or `beside` blocks along x, after one
+    /// tick of the lying items with the player standing at its feet: the
+    /// items still lying and what the player picked up.
+    fn one_tick_with_sand(block: &str, beside: i32) -> (Vec<ItemStack>, Option<ItemStack>) {
+        use crate::inventory::Inventory;
+        use crate::inventory::drops::tick_items;
+        use crate::player::movement::Body;
+        use bevy::ecs::system::RunSystemOnce;
+        let mut world = world();
+        let feet = world.start_feet().floor().as_ivec3();
+        let level = (block == LAVA_ID).then_some(crate::fluids::lava::STILL);
+        assert!(FluidWorld::replace(&mut world, feet, Some(block), level));
+        BlockAccess::drop_item(
+            &mut world,
+            feet + IVec3::X * beside,
+            ItemStack::new("wanderlands:item:sand", 4),
+        );
+        let mut app = App::new();
+        app.insert_resource(world);
+        app.insert_resource(Inventory::default());
+        app.world_mut()
+            .spawn(Body::at(feet.as_vec3() + Vec3::new(0.5, 0.0, 0.5), 0.0));
+        assert!(
+            app.world_mut()
+                .run_system_once(tick_items::<MadeWorld>)
+                .is_ok()
+        );
+        let lying = app.world().resource::<MadeWorld>().lying_items();
+        let lying = lying.iter().map(|item| item.stack.clone()).collect();
+        let picked = app.world().resource::<Inventory>().item_in_hand().cloned();
+        (lying, picked)
+    }
+
+    // specification/FLUIDS.md, Lava and items; specification/FIRE.md, Fire
+    // and items; game-mechanics/MISC.md, Items on the ground: an item in
+    // lava or fire is destroyed at once, so the player standing there
+    // picks nothing up.
+    #[test]
+    fn an_item_dropped_into_lava_or_fire_is_destroyed() {
+        for block in [LAVA_ID, FIRE_ID] {
+            assert_eq!(one_tick_with_sand(block, 0), (vec![], None), "in {block}");
+        }
+    }
+
+    // specification/FLUIDS.md, Lava and items, and issue #819: only an item
+    // in lava or fire is destroyed; one next to it stays and can be picked
+    // up.
+    #[test]
+    fn an_item_beside_lava_or_fire_stays_and_is_picked_up() {
+        let sand = ItemStack::new("wanderlands:item:sand", 4);
+        for block in [LAVA_ID, FIRE_ID] {
+            assert_eq!(
+                one_tick_with_sand(block, 1),
+                (vec![], Some(sand.clone())),
+                "beside {block}"
+            );
+        }
     }
 }

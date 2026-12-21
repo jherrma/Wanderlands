@@ -96,6 +96,13 @@ pub trait ItemWorld: Ground + Resource<Mutability = Mutable> {
     fn put_item(&mut self, position: Vec3, stack: ItemStack, can_pick_up: bool);
     /// Whether the place lies in a loaded part of the world.
     fn holds(&self, pos: IVec3) -> bool;
+    /// Whether the place holds lava or fire, which destroy an item lying
+    /// in it (`specification/FIRE.md`, Fire and items;
+    /// `specification/FLUIDS.md`, Lava and items). A world with neither
+    /// burns nothing, which is the default.
+    fn burns(&self, _pos: IVec3) -> bool {
+        false
+    }
 }
 
 /// The distance from `point` to the player's box, 0 inside it.
@@ -138,6 +145,14 @@ pub fn age(items: &mut Vec<LyingItem>) {
         item.ticks_lying = item.ticks_lying.saturating_add(1);
     }
     items.retain(|item| item.ticks_lying < LYING_TICKS);
+}
+
+/// Destroys every item of `items` whose place `burns`: an item in lava or
+/// fire is destroyed at once, whatever the item and whatever its time left
+/// (`game-mechanics/MISC.md`, Items on the ground). An item beside lava or
+/// fire is not in it and stays.
+pub fn burn(items: &mut Vec<LyingItem>, burns: impl Fn(IVec3) -> bool) {
+    items.retain(|item| !burns(item.position.floor().as_ivec3()));
 }
 
 /// Takes one item, or the whole stack, from the hotbar slot in hand and puts
@@ -438,10 +453,12 @@ fn with_grid_rest<W: ItemWorld>(
 }
 
 /// One tick of the lying items: each that a block has come to fill moves out
-/// of it, each falls, then each player picks up what lies within reach, then
-/// each item that has lain its time disappears. Moving out at every tick
-/// covers every way a block comes to an item's place.
-fn tick_items<W: ItemWorld>(
+/// of it, each falls, then each item in lava or fire is destroyed, then each
+/// player picks up what lies within reach, then each item that has lain its
+/// time disappears. Moving out at every tick covers every way a block comes to
+/// an item's place; the destroying runs after the moving, so an item moved
+/// into lava or fire is destroyed in the same tick.
+pub(crate) fn tick_items<W: ItemWorld>(
     world: Option<ResMut<W>>,
     inventory: Option<ResMut<Inventory>>,
     overlay: Option<Res<State<InGameOverlay>>>,
@@ -456,6 +473,9 @@ fn tick_items<W: ItemWorld>(
         push_out(item, |pos| world.collision(pos), |pos| world.holds(pos));
         fall(item, |pos| world.collision(pos), |pos| world.holds(pos));
     }
+    // Before pickup, so an item that fell into lava or fire is never picked
+    // up from there.
+    burn(&mut items, |pos| world.burns(pos));
     // A dead player picks nothing up until they return to the world.
     let dead = overlay.is_some_and(|overlay| *overlay.get() == InGameOverlay::Death);
     if let Some(mut inventory) = inventory.filter(|_| !dead) {
@@ -488,6 +508,7 @@ mod tests {
         next: u64,
         dug: Vec<IVec3>,
         placed: Vec<IVec3>,
+        burning: Vec<IVec3>,
     }
 
     impl Ground for Floor {
@@ -524,6 +545,10 @@ mod tests {
 
         fn holds(&self, _pos: IVec3) -> bool {
             true
+        }
+
+        fn burns(&self, pos: IVec3) -> bool {
+            self.burning.contains(&pos)
         }
     }
 
@@ -779,6 +804,31 @@ mod tests {
         assert!(!push_out(&mut item, |_| Collision::FULL, |_| true));
         assert_eq!(item.position, at, "it stays where it is");
         assert_eq!(item.stack, ItemStack::new(DIRT, 3), "and is kept");
+    }
+
+    #[test]
+    fn an_item_moved_out_of_a_placed_block_into_lava_or_fire_is_destroyed() {
+        // specification/ITEMS.md: lava and fire count as free places when an
+        // item is moved out of a block, and an item that ends in lava or fire
+        // is destroyed. Through the game tick.
+        use bevy::ecs::system::RunSystemOnce;
+        let place = IVec3::new(0, GROUND + 1, 0);
+        let mut world = Floor::default();
+        world.put_item(
+            Vec3::new(0.5, (GROUND + 1) as f32, 0.5),
+            ItemStack::new(DIRT, 2),
+            true,
+        );
+        world.placed.push(place);
+        world.burning.push(place + IVec3::Y);
+        let mut app = App::new();
+        app.insert_resource(world);
+        app.world_mut().spawn(standing());
+        assert!(app.world_mut().run_system_once(tick_items::<Floor>).is_ok());
+        assert!(
+            app.world().resource::<Floor>().items.is_empty(),
+            "the item moved up out of the block into the burning place and was destroyed"
+        );
     }
 
     #[test]
