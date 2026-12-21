@@ -3,9 +3,10 @@
 -- compiled into the game.
 --
 -- A mod adds items, blocks and crafting recipes. Its ids are in a namespace of
--- its own (never `wanderlands`), it cannot define an id that already exists,
--- and a recipe it adds is only tried when no recipe of the base game matches,
--- so it can never replace one.
+-- its own (never `wanderlands`) and it cannot define an id that already exists.
+-- A recipe that would match the same grid as another recipe is an error, and
+-- neither of the two is used, unless it says which recipe of the base game it
+-- replaces (`replaces`).
 
 item { id = "ruby_mod:ruby" }
 
@@ -18,6 +19,7 @@ block {
 
 -- A cobblestone above a stick makes two rubies.
 recipe {
+  id = "ruby_mod:ruby",
   pattern = { "C", "S" },
   keys = { C = "wanderlands:cobblestone", S = "wanderlands:stick" },
   output = "ruby_mod:ruby", count = 2,
@@ -25,14 +27,16 @@ recipe {
 
 -- Nine rubies make a ruby block.
 recipe {
+  id = "ruby_mod:ruby_block",
   pattern = { "RRR", "RRR", "RRR" },
   keys = { R = "ruby_mod:ruby" },
   output = "ruby_mod:ruby_block",
 }
 
--- Tries to take over the workbench recipe: the base game's recipe still wins.
+-- Replaces the base game's bonemeal recipe: one bone gives two bonemeal.
 recipe {
-  pattern = { "PP", "PP" },
-  keys = { P = "wanderlands:planks" },
-  output = "ruby_mod:ruby", count = 9,
+  id = "ruby_mod:more_bonemeal", replaces = "wanderlands:bonemeal",
+  pattern = { "B" },
+  keys = { B = "wanderlands:bone" },
+  output = "wanderlands:bonemeal", count = 2,
 }

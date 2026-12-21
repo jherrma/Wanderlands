@@ -170,14 +170,12 @@ mod tests {
             craft_in(&content, &grid),
             Some((Item::plain("ruby_mod:ruby"), 2))
         );
-        let mut planks = Grid::inventory();
-        for (column, row) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
-            assert!(planks.put(column, row, Some(Item::plain("wanderlands:planks"))));
-        }
+        let mut bone = Grid::inventory();
+        assert!(bone.put(0, 0, Some(Item::plain("wanderlands:bone"))));
         assert_eq!(
-            craft_in(&content, &planks),
-            Some((Item::plain("wanderlands:workbench"), 1)),
-            "the mod's recipe for the same pattern does not replace the base game's"
+            craft_in(&content, &bone),
+            Some((Item::plain("wanderlands:bonemeal"), 2)),
+            "the mod's recipe replaces the base game's, which it names"
         );
     }
 

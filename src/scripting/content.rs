@@ -3,10 +3,11 @@
 //! A definition script calls three functions the game gives it: `item{...}`, `block{...}` and
 //! `recipe{...}`. They only record what the script defines; the script cannot reach anything else
 //! (`AGENTS.md` rule 35). The base game's own content is such scripts, built into the program
-//! (`data/scripts/core/`), and a mod is a script of the same kind that adds to it. A mod can add
-//! content but never replace any: its ids live in its own namespace, an id that exists is never
-//! defined again, and its recipes come after the base game's, so a grid the base game's recipes
-//! make is always made by them.
+//! (`data/scripts/core/`), and a mod is a script of the same kind that adds to it. A mod adds
+//! content: its ids live in its own namespace and an id that exists is never defined again. It
+//! may replace a recipe of the base game by naming the recipe's id (`replaces`); two recipes that
+//! would match the same grid otherwise are an error, and neither is used
+//! (`specification/RECIPES.md`, Recipes of mods).
 //!
 //! The definition formats are written in `data/scripts/core/`, which uses every one of them.
 
@@ -18,10 +19,14 @@ use mlua::{Lua, Table, Value};
 use super::{Script, ScriptError};
 use crate::assets::built_in::BuiltIn;
 use crate::blocks::def::{BlockDef, SideAndBottom};
+use crate::blocks::kinds::furnace::FurnaceRecipe;
 use crate::blocks::kinds::stone::{Needs, StoneDef};
+use crate::blocks::state::TREE_TYPE;
 use crate::blocks::times::Hardness;
-use crate::crafting::recipes::{Key, Out, Recipe};
+use crate::blocks::tree_type::TreeType;
+use crate::crafting::recipes::{Key, Loose, Out, Recipe};
 use crate::ids::{BASE_NAMESPACE, is_valid_id};
+use crate::inventory::STACK_LIMIT;
 use crate::items::tools::{Material, Tool, ToolClass};
 
 /// The most things one script may define, so that a script cannot fill the memory with
@@ -40,6 +45,14 @@ pub struct ItemDef {
     pub id: &'static str,
     /// Which tool the item is, if it is one.
     pub tool: Option<Tool>,
+    /// Whether items of this kind join into stacks; a kind that does not stack takes a slot for
+    /// each item (`game-mechanics/MISC.md`, Stacking and inventory).
+    pub stacks: bool,
+    /// The item this one becomes when a recipe that says so uses it up, such as the empty bucket
+    /// of a bucket of water (`specification/RECIPES.md`, Food).
+    pub emptied: Option<&'static str>,
+    /// Whether items of this kind carry a tree type, as planks do.
+    pub tree_type: bool,
 }
 
 /// The content of the game: what the base game's scripts and the loaded mods define.
@@ -50,6 +63,9 @@ pub struct Content {
     block_by_id: HashMap<&'static str, &'static BlockDef>,
     stones: Vec<&'static StoneDef>,
     recipes: Vec<Recipe>,
+    furnace: Vec<FurnaceRecipe>,
+    /// Every item id a recipe takes, to look up the items of a grid.
+    taken: HashSet<&'static str>,
 }
 
 /// One name and source of a definition script.
@@ -79,11 +95,16 @@ struct Draft {
     blocks: Vec<BlockDef>,
     stones: Vec<StoneDef>,
     recipes: Vec<Recipe>,
+    furnace: Vec<FurnaceRecipe>,
 }
 
 impl Draft {
     fn count(&self) -> usize {
-        self.items.len() + self.blocks.len() + self.stones.len() + self.recipes.len()
+        self.items.len()
+            + self.blocks.len()
+            + self.stones.len()
+            + self.recipes.len()
+            + self.furnace.len()
     }
 }
 
@@ -175,7 +196,28 @@ fn parse_item(table: &Table) -> mlua::Result<ItemDef> {
         }),
         _ => return Err(bad("tool must be a table with a class and a material")),
     };
-    Ok(ItemDef { id, tool })
+    Ok(ItemDef {
+        id,
+        tool,
+        stacks: optional_bool(table, "stacks", true)?,
+        emptied: optional_string(table, "emptied")?
+            .map(|emptied| valid_id(&emptied, "emptied"))
+            .transpose()?,
+        tree_type: match table.get::<Value>("states")? {
+            Value::Nil => false,
+            Value::Table(states) => {
+                let mut tree_type = false;
+                for state in states.sequence_values::<String>() {
+                    match state?.as_str() {
+                        TREE_TYPE => tree_type = true,
+                        other => return Err(bad(format!("`{other}` is not an item state"))),
+                    }
+                }
+                tree_type
+            }
+            _ => return Err(bad("states must be a list of state names")),
+        },
+    })
 }
 
 /// The hardness a script gives, in tenths: from 0 to 50 in steps of 0.1.
@@ -269,9 +311,35 @@ fn parse_variants(table: &Table) -> mlua::Result<Vec<(&'static str, &'static str
     Ok(variants)
 }
 
+/// The tree type a `state` table gives: `{ tree_type = "oak" }`.
+fn parse_state(value: Value) -> mlua::Result<TreeType> {
+    let Value::Table(state) = value else {
+        return Err(bad("state must be a table"));
+    };
+    let mut tree = None;
+    for pair in state.pairs::<String, String>() {
+        let (name, value) = pair?;
+        if name != TREE_TYPE {
+            return Err(bad(format!("`{name}` is not an item state")));
+        }
+        tree = Some(
+            TreeType::from_state_value(&value)
+                .ok_or_else(|| bad(format!("`{value}` is not a tree type")))?,
+        );
+    }
+    tree.ok_or_else(|| bad("state names no tree type"))
+}
+
 fn parse_key(value: Value) -> mlua::Result<Key> {
     match value {
         Value::String(id) => Ok(Key::Ids(vec![valid_id(&id.to_str()?, "the item")?])),
+        Value::Table(table) if table.contains_key("item")? => {
+            let ids = parse_ids(table.get::<Value>("item")?, "a key")?;
+            match table.get::<Value>("state")? {
+                Value::Nil => Ok(Key::Ids(ids)),
+                state => Ok(Key::Tree(ids, parse_state(state)?)),
+            }
+        }
         Value::Table(table) => match table.get::<Value>("variants")? {
             Value::Table(variants) => Ok(Key::Variants(parse_variants(&variants)?)),
             Value::Nil => {
@@ -300,17 +368,93 @@ fn parse_out(value: Value) -> mlua::Result<Out> {
                 return Ok(Out::Variants(parse_variants(&variants)?));
             }
             let id = valid_id(&required_string(&table, "id")?, "the output")?;
-            match optional_string(&table, "tree")?.as_deref() {
-                None => Ok(Out::Id(id)),
-                Some("same") => Ok(Out::Tree(id)),
-                Some(_) => Err(bad("tree can only be \"same\"")),
+            match (
+                optional_string(&table, "copy")?.as_deref(),
+                table.get::<Value>("state")?,
+            ) {
+                (None, Value::Nil) => Ok(Out::Id(id)),
+                (Some(TREE_TYPE), Value::Nil) => Ok(Out::Tree(id)),
+                (None, state) => Ok(Out::InTree(id, parse_state(state)?)),
+                (Some(TREE_TYPE), _) => Err(bad("an output copies a state or gives one, not both")),
+                (Some(other), _) => Err(bad(format!("`{other}` is not an item state"))),
             }
         }
         _ => Err(bad("output is an item id or a table")),
     }
 }
 
+/// The ids of an input: one id or a list of ids.
+fn parse_ids(value: Value, what: &str) -> mlua::Result<Vec<&'static str>> {
+    match value {
+        Value::String(id) => Ok(vec![valid_id(&id.to_str()?, what)?]),
+        Value::Table(table) => {
+            let mut ids = Vec::new();
+            for id in table.sequence_values::<String>() {
+                ids.push(valid_id(&id?, what)?);
+            }
+            if ids.is_empty() || ids.len() > MAX_DEFINITIONS {
+                return Err(bad(format!("{what} names between 1 and 1000 items")));
+            }
+            Ok(ids)
+        }
+        _ => Err(bad(format!("{what} is an item id or a list of ids"))),
+    }
+}
+
+/// The inputs of a recipe that may lie in any slot outside its pattern: each names its items, how
+/// many slots hold one of them, and whether each item leaves what it is emptied into.
+fn parse_loose(value: Value) -> mlua::Result<Vec<Loose>> {
+    let Value::Table(list) = value else {
+        return Err(bad("loose must be a list of inputs"));
+    };
+    let mut loose = Vec::new();
+    for input in list.sequence_values::<Table>() {
+        let input = input?;
+        let ids = parse_ids(input.get::<Value>("item")?, "a loose input")?;
+        let count = match input.get::<Value>("count")? {
+            Value::Nil => 1.0,
+            value => number_of(value, "count")?,
+        };
+        if count.fract() != 0.0 || !(1.0..=(MAX_PATTERN * MAX_PATTERN) as f64).contains(&count) {
+            return Err(bad(
+                "the count of a loose input must be a whole number from 1 to 9",
+            ));
+        }
+        let leaves = match optional_string(&input, "leaves")?.as_deref() {
+            None => false,
+            Some("emptied") => true,
+            Some(_) => return Err(bad("leaves can only be \"emptied\"")),
+        };
+        loose.push(Loose {
+            ids,
+            count: count as u32,
+            leaves,
+        });
+    }
+    let slots: u32 = loose.iter().map(|input| input.count).sum();
+    if loose.is_empty() || slots as usize > MAX_PATTERN * MAX_PATTERN {
+        return Err(bad("loose names 1 to 9 slots"));
+    }
+    let mut seen = HashSet::new();
+    for id in loose.iter().flat_map(|input| &input.ids) {
+        if !seen.insert(*id) {
+            return Err(bad(format!("`{id}` is in two loose inputs")));
+        }
+    }
+    Ok(loose)
+}
+
 fn parse_recipe(table: &Table) -> mlua::Result<Recipe> {
+    let id = optional_string(table, "id")?
+        .map(|id| valid_id(&id, "the recipe"))
+        .transpose()?;
+    let replaces = optional_string(table, "replaces")?
+        .map(|id| valid_id(&id, "the replaced recipe"))
+        .transpose()?;
+    let loose = match table.get::<Value>("loose")? {
+        Value::Nil => Vec::new(),
+        value => parse_loose(value)?,
+    };
     let mut pattern = Vec::new();
     match table.get::<Value>("pattern")? {
         Value::Table(rows) => {
@@ -318,10 +462,13 @@ fn parse_recipe(table: &Table) -> mlua::Result<Recipe> {
                 pattern.push(row?);
             }
         }
+        Value::Nil if !loose.is_empty() => {}
         _ => return Err(bad("pattern must be a list of rows")),
     }
     let width = pattern.first().map_or(0, String::len);
-    if pattern.is_empty()
+    if pattern.is_empty() && !loose.is_empty() {
+        // Every input is loose: the recipe takes its inputs in any arrangement.
+    } else if pattern.is_empty()
         || pattern.len() > MAX_PATTERN
         || width == 0
         || width > MAX_PATTERN
@@ -335,6 +482,7 @@ fn parse_recipe(table: &Table) -> mlua::Result<Recipe> {
     }
     let mut keys = Vec::new();
     match table.get::<Value>("keys")? {
+        Value::Nil if pattern.is_empty() => {}
         Value::Table(table) => {
             for pair in table.pairs::<String, Value>() {
                 let (letter, value) = pair?;
@@ -363,8 +511,19 @@ fn parse_recipe(table: &Table) -> mlua::Result<Recipe> {
             )));
         }
     }
-    if !anything {
+    if !anything && loose.is_empty() {
         return Err(bad("a pattern needs at least one item"));
+    }
+    if pattern.len() * width
+        + loose
+            .iter()
+            .map(|input| input.count as usize)
+            .sum::<usize>()
+        > MAX_PATTERN * MAX_PATTERN
+    {
+        return Err(bad(
+            "the pattern and the loose inputs need more than 9 slots",
+        ));
     }
     let count = match table.get::<Value>("count")? {
         Value::Nil => 1.0,
@@ -378,13 +537,100 @@ fn parse_recipe(table: &Table) -> mlua::Result<Recipe> {
     }
     let output = parse_out(table.get::<Value>("output")?)?;
     let recipe = Recipe {
+        id,
+        replaces,
+        from: String::new(),
         pattern,
         keys,
+        loose,
         output,
         count: count as u32,
     };
     recipe.check_variants().map_err(bad)?;
     Ok(recipe)
+}
+
+fn parse_furnace(table: &Table) -> mlua::Result<FurnaceRecipe> {
+    Ok(FurnaceRecipe {
+        id: optional_string(table, "id")?
+            .map(|id| valid_id(&id, "the recipe"))
+            .transpose()?,
+        replaces: optional_string(table, "replaces")?
+            .map(|id| valid_id(&id, "the replaced recipe"))
+            .transpose()?,
+        from: String::new(),
+        input: parse_ids(table.get::<Value>("input")?, "the input")?,
+        output: valid_id(&required_string(table, "output")?, "the output")?,
+    })
+}
+
+/// Checks the ids of a script's new recipes of one kind, `new` as (id, the id it replaces), against
+/// the ids of the recipes there are, `existing`: an id is new and, for a mod, not in the base
+/// game's namespace, and a recipe replaces a base game recipe that exists, once. Returns the ids
+/// the new recipes replace.
+fn check_ids(
+    existing: impl Iterator<Item = Option<&'static str>>,
+    new: &[(Option<&'static str>, Option<&'static str>)],
+    trusted: bool,
+) -> Result<HashSet<&'static str>, String> {
+    let existing: HashSet<&'static str> = existing.flatten().collect();
+    let in_base = |id: &str| {
+        id.split_once(':')
+            .is_some_and(|(namespace, _)| namespace == BASE_NAMESPACE)
+    };
+    let mut taken = existing.clone();
+    for id in new.iter().filter_map(|(id, _)| *id) {
+        if !taken.insert(id) {
+            return Err(format!("the recipe `{id}` is already defined"));
+        }
+        if !trusted && in_base(id) {
+            return Err(format!(
+                "the recipe `{id}` is in the namespace of the base game"
+            ));
+        }
+    }
+    let mut replaced = HashSet::new();
+    for wanted in new.iter().filter_map(|(_, replaces)| *replaces) {
+        if !in_base(wanted) || !existing.contains(wanted) {
+            return Err(format!(
+                "replaces `{wanted}`, which is not a recipe of the base game"
+            ));
+        }
+        if !replaced.insert(wanted) {
+            return Err(format!("replaces `{wanted}` twice"));
+        }
+    }
+    Ok(replaced)
+}
+
+/// Whether `recipe` asks for and gives tree types only where the items have them: a key asks for
+/// one only of items that have one, and an output that has one copies or gives it
+/// (`specification/RECIPES.md`, What a recipe is). `has_tree` says whether an item has one.
+fn check_states(recipe: &Recipe, has_tree: &dyn Fn(&str) -> bool) -> Result<(), String> {
+    for (_, key) in &recipe.keys {
+        if let Key::Tree(ids, _) = key
+            && let Some(id) = ids.iter().find(|id| !has_tree(id))
+        {
+            return Err(format!(
+                "a key asks for a tree type of `{id}`, which has none"
+            ));
+        }
+    }
+    match &recipe.output {
+        Out::Id(id) if has_tree(id) => Err(format!(
+            "the output `{id}` has a tree type, which the recipe neither copies nor gives"
+        )),
+        Out::Variants(made) => match made.iter().find(|(_, id)| has_tree(id)) {
+            Some((_, id)) => Err(format!(
+                "the output `{id}` has a tree type, which the recipe neither copies nor gives"
+            )),
+            None => Ok(()),
+        },
+        Out::Tree(id) | Out::InTree(id, _) if !has_tree(id) => {
+            Err(format!("the output `{id}` has no tree type"))
+        }
+        _ => Ok(()),
+    }
 }
 
 /// Runs the definition script `name` and returns what it defined.
@@ -442,6 +688,13 @@ fn run(name: &str, source: &str) -> Result<Draft, ScriptError> {
             "recipe",
             |d, recipe| d.recipes.push(recipe),
             parse_recipe,
+        )?;
+        define(
+            lua,
+            &draft,
+            "furnace",
+            |d, recipe| d.furnace.push(recipe),
+            parse_furnace,
         )
     })?;
     Ok(draft.take())
@@ -475,25 +728,26 @@ impl Content {
         let mut errors = Vec::new();
         for (name, source) in scripts {
             let result = run(name, source).and_then(|draft| {
-                self.accept(draft, trusted)
+                self.accept(name, draft, trusted)
                     .map_err(|message| ScriptError::new(name, message))
             });
-            if let Err(error) = result {
-                errors.push(error);
+            match result {
+                Ok(clashes) => errors.extend(
+                    clashes
+                        .into_iter()
+                        .map(|message| ScriptError::new(name, message)),
+                ),
+                Err(error) => errors.push(error),
             }
         }
         (self, errors)
     }
 
-    /// Adds what a script defined, all of it or, when any of it is not allowed, none of it.
-    fn accept(&mut self, draft: Draft, trusted: bool) -> Result<(), String> {
-        let mut added = Content {
-            items: self.items.clone(),
-            blocks: self.blocks.clone(),
-            block_by_id: self.block_by_id.clone(),
-            stones: self.stones.clone(),
-            recipes: self.recipes.clone(),
-        };
+    /// Adds what the script `name` defined, all of it or, when any of it is not allowed, none of
+    /// it. The one exception is a pair of recipes that would match the same grid: neither is used,
+    /// the rest is added, and the pair is returned as a problem to report.
+    fn accept(&mut self, name: &str, draft: Draft, trusted: bool) -> Result<Vec<String>, String> {
+        let mut added = self.clone();
         let mut known: HashSet<&'static str> = self.known_ids();
         let new_ids = draft
             .items
@@ -512,6 +766,40 @@ impl Content {
             }
         }
         known.extend(defined);
+        for item in &draft.items {
+            if let Some(emptied) = item.emptied
+                && !trusted
+                && !known.contains(emptied)
+            {
+                return Err(format!(
+                    "`{}` is emptied into `{emptied}`, which is not a known item",
+                    item.id
+                ));
+            }
+            if item.emptied.is_some() && item.stacks {
+                return Err(format!(
+                    "`{}` is emptied into another item, so it must not stack",
+                    item.id
+                ));
+            }
+        }
+        let emptied = |id: &str| {
+            draft
+                .items
+                .iter()
+                .chain(&self.items)
+                .find(|item| item.id == id)
+                .and_then(|item| item.emptied)
+        };
+        for recipe in &draft.recipes {
+            for input in recipe.loose.iter().filter(|input| input.leaves) {
+                if let Some(id) = input.ids.iter().find(|id| emptied(id).is_none()) {
+                    return Err(format!(
+                        "a recipe leaves the emptied `{id}`, which is emptied into nothing"
+                    ));
+                }
+            }
+        }
         for recipe in &draft.recipes {
             if !trusted {
                 for id in recipe.ids() {
@@ -521,6 +809,50 @@ impl Content {
                 }
             }
         }
+        let has_tree = |id: &str| {
+            crate::crafting::recipes::code_tree_ids().contains(&id)
+                || draft
+                    .items
+                    .iter()
+                    .chain(&self.items)
+                    .any(|item| item.id == id && item.tree_type)
+        };
+        for recipe in &draft.recipes {
+            check_states(recipe, &has_tree)?;
+        }
+        for recipe in &draft.furnace {
+            if !trusted
+                && let Some(id) = recipe
+                    .input
+                    .iter()
+                    .chain([&recipe.output])
+                    .find(|id| !known.contains(*id))
+            {
+                return Err(format!(
+                    "a furnace recipe uses `{id}`, which is not a known item"
+                ));
+            }
+        }
+        let furnace_ids: Vec<(Option<&'static str>, Option<&'static str>)> = draft
+            .furnace
+            .iter()
+            .map(|recipe| (recipe.id, recipe.replaces))
+            .collect();
+        let replaced_in_furnace = check_ids(
+            self.furnace.iter().map(|recipe| recipe.id),
+            &furnace_ids,
+            trusted,
+        )?;
+        let crafting_ids: Vec<(Option<&'static str>, Option<&'static str>)> = draft
+            .recipes
+            .iter()
+            .map(|recipe| (recipe.id, recipe.replaces))
+            .collect();
+        let replaced = check_ids(
+            self.recipes.iter().map(|recipe| recipe.id),
+            &crafting_ids,
+            trusted,
+        )?;
         added.items.extend(draft.items);
         for block in draft.blocks {
             let block: &'static BlockDef = Box::leak(Box::new(block));
@@ -530,9 +862,89 @@ impl Content {
         for stone in draft.stones {
             added.stones.push(Box::leak(Box::new(stone)));
         }
-        added.recipes.extend(draft.recipes);
+        added
+            .recipes
+            .retain(|recipe| recipe.id.is_none_or(|id| !replaced.contains(id)));
+        added
+            .furnace
+            .retain(|recipe| recipe.id.is_none_or(|id| !replaced_in_furnace.contains(id)));
+        let mut clashes = added.add_recipes(name, draft.recipes);
+        clashes.extend(added.add_furnace_recipes(name, draft.furnace));
+        added.taken = added.recipes.iter().flat_map(Recipe::taken_ids).collect();
         *self = added;
-        Ok(())
+        Ok(clashes)
+    }
+
+    /// Adds the furnace recipes `recipes`, defined by the script `name`, except where two take the
+    /// same input: neither of those is used, and each such pair is returned, named
+    /// (`specification/RECIPES.md`, Recipes of mods).
+    fn add_furnace_recipes(&mut self, name: &str, recipes: Vec<FurnaceRecipe>) -> Vec<String> {
+        let first_new = self.furnace.len();
+        self.furnace
+            .extend(recipes.into_iter().map(|recipe| FurnaceRecipe {
+                from: name.to_owned(),
+                ..recipe
+            }));
+        let mut clashing = HashSet::new();
+        let mut clashes = Vec::new();
+        for new in first_new..self.furnace.len() {
+            for other in 0..new {
+                let (Some(a), Some(b)) = (self.furnace.get(other), self.furnace.get(new)) else {
+                    continue;
+                };
+                if a.input.iter().any(|id| b.input.contains(id)) {
+                    clashing.insert(other);
+                    clashing.insert(new);
+                    clashes.push(format!(
+                        "{} and {} take the same input; neither is used",
+                        a.name(),
+                        b.name()
+                    ));
+                }
+            }
+        }
+        let mut index = 0;
+        self.furnace.retain(|_| {
+            index += 1;
+            !clashing.contains(&(index - 1))
+        });
+        clashes
+    }
+
+    /// Adds `recipes`, defined by the script `name`, except where two recipes would match the
+    /// same grid: neither of those is used, and each such pair is returned, named
+    /// (`specification/RECIPES.md`, Recipes of mods).
+    fn add_recipes(&mut self, name: &str, recipes: Vec<Recipe>) -> Vec<String> {
+        let first_new = self.recipes.len();
+        self.recipes
+            .extend(recipes.into_iter().map(|recipe| Recipe {
+                from: name.to_owned(),
+                ..recipe
+            }));
+        let mut clashing = HashSet::new();
+        let mut clashes = Vec::new();
+        for new in first_new..self.recipes.len() {
+            for other in 0..new {
+                let (Some(a), Some(b)) = (self.recipes.get(other), self.recipes.get(new)) else {
+                    continue;
+                };
+                if crate::crafting::overlap::overlap(a, b) {
+                    clashing.insert(other);
+                    clashing.insert(new);
+                    clashes.push(format!(
+                        "{} and {} would make something from the same grid; neither is used",
+                        a.name(),
+                        b.name()
+                    ));
+                }
+            }
+        }
+        let mut index = 0;
+        self.recipes.retain(|_| {
+            index += 1;
+            !clashing.contains(&(index - 1))
+        });
+        clashes
     }
 
     /// Every id the content defines or has a recipe take or make, and the ids of the game's
@@ -544,6 +956,11 @@ impl Content {
         known.extend(self.block_by_id.keys().copied());
         known.extend(self.stones.iter().map(|stone| stone.id));
         known.extend(self.recipes.iter().flat_map(Recipe::ids));
+        known.extend(
+            self.furnace
+                .iter()
+                .flat_map(|recipe| recipe.input.iter().copied().chain([recipe.output])),
+        );
         known
     }
 
@@ -593,12 +1010,38 @@ impl Content {
             .and_then(|item| item.tool)
     }
 
+    /// The item the item `id` becomes when a recipe uses it up and leaves what is left of it,
+    /// such as the empty bucket of a bucket of water.
+    pub fn emptied(&self, id: &str) -> Option<&'static str> {
+        self.items
+            .iter()
+            .find(|item| item.id == id)
+            .and_then(|item| item.emptied)
+    }
+
+    /// The most items of the kind `id` one slot holds: the stack limit, or one for a kind that
+    /// does not stack (`game-mechanics/MISC.md`, Stacking and inventory).
+    pub fn stack_limit(&self, id: &str) -> u32 {
+        let single = self.items.iter().any(|item| !item.stacks && item.id == id);
+        if single { 1 } else { STACK_LIMIT }
+    }
+
+    /// The furnace recipes.
+    pub fn furnace_recipes(&self) -> &[FurnaceRecipe] {
+        &self.furnace
+    }
+
+    /// What the furnace turns one item of the kind `id` into, if a furnace recipe takes it.
+    pub fn smelted(&self, id: &str) -> Option<&'static str> {
+        self.furnace
+            .iter()
+            .find(|recipe| recipe.input.contains(&id))
+            .map(|recipe| recipe.output)
+    }
+
     /// The id `id` as the crafting recipes name it, if some recipe takes that item.
     pub fn takes(&self, id: &str) -> Option<&'static str> {
-        self.recipes
-            .iter()
-            .flat_map(Recipe::taken_ids)
-            .find(|taken| *taken == id)
+        self.taken.get(id).copied()
     }
 }
 
@@ -643,7 +1086,7 @@ mod tests {
     )]
 
     use super::*;
-    use crate::crafting::recipes::{Grid, Item, craft_in};
+    use crate::crafting::recipes::{Grid, Item, craft_in, plan_in};
 
     /// A mod script by the name `name`.
     fn script(name: &str, source: &str) -> ScriptSource {
@@ -748,22 +1191,54 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_mod_cannot_replace_a_built_in_recipe() {
-        // issue 777: it can never replace a built-in recipe.
-        let (content, errors) = with_mod(
-            r#"recipe { pattern = { "PP", "PP" }, keys = { P = "wanderlands:planks" },
-                        output = "wanderlands:stick", count = 64 }"#,
-        );
-        assert_eq!(errors, vec![]);
+    /// The inventory grid filled with four planks: the workbench recipe.
+    fn four_planks() -> Grid {
         let mut grid = Grid::inventory();
         for (column, row) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
             assert!(grid.put(column, row, Some(Item::plain("wanderlands:planks"))));
         }
+        grid
+    }
+
+    #[test]
+    fn a_mod_recipe_that_matches_a_built_in_ones_grid_is_an_error_and_neither_is_used() {
+        // specification/RECIPES.md, Recipes of mods: the error names both recipes and where each
+        // comes from, and neither recipe is used.
+        let (content, errors) = with_mod(
+            r#"recipe { id = "gem:sticks", pattern = { "PP", "PP" },
+                        keys = { P = "wanderlands:planks" },
+                        output = "wanderlands:stick", count = 64 }"#,
+        );
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        let message = &errors[0].message;
+        for named in [
+            "gem:sticks",
+            "`mod`",
+            "wanderlands:workbench",
+            "wanderlands:core/recipes",
+        ] {
+            assert!(message.contains(named), "{named} in {message}");
+        }
+        assert_eq!(craft_in(&content, &four_planks()), None);
+    }
+
+    #[test]
+    fn a_mod_replaces_a_built_in_recipe_it_names() {
+        // specification/RECIPES.md, Recipes of mods.
+        let (content, errors) = with_mod(
+            r#"recipe { id = "gem:sticks", replaces = "wanderlands:workbench",
+                        pattern = { "PP", "PP" }, keys = { P = "wanderlands:planks" },
+                        output = "wanderlands:stick", count = 64 }"#,
+        );
+        assert_eq!(errors, vec![]);
         assert_eq!(
-            craft_in(&content, &grid),
+            craft_in(&content, &four_planks()),
+            Some((Item::plain("wanderlands:stick"), 64))
+        );
+        assert_eq!(
+            craft_in(core(), &four_planks()),
             Some((Item::plain("wanderlands:workbench"), 1)),
-            "four planks still make the workbench"
+            "the base game alone is unchanged"
         );
     }
 
@@ -842,6 +1317,15 @@ mod tests {
             r#"recipe { pattern = { "S" }, keys = { S = 7 }, output = "wanderlands:stick" }"#,
             r#"recipe { pattern = { "V" }, keys = { V = { variants = { red = "wanderlands:stick", blue = "wanderlands:wool" } } }, output = { variants = { red = "wanderlands:stick" } } }"#,
             r#"recipe "not a table""#,
+            r#"item { id = "gem:full", emptied = "wanderlands:iron_bucket" }"#,
+            r#"recipe { loose = { { item = "wanderlands:stick", leaves = "emptied" } }, output = "wanderlands:wool" }"#,
+            r#"recipe { loose = { { item = "wanderlands:stick", count = 10 } }, output = "wanderlands:wool" }"#,
+            r#"recipe { pattern = { "SS" }, keys = { S = "wanderlands:stick" }, output = "wanderlands:wooden_stairs" }"#,
+            r#"recipe { pattern = { "SS" }, keys = { S = { item = "wanderlands:stick", state = { tree_type = "oak" } } }, output = "wanderlands:wool" }"#,
+            r#"recipe { id = "wanderlands:x", pattern = { "SSS" }, keys = { S = "wanderlands:stick" }, output = "wanderlands:wool" }"#,
+            r#"recipe { id = "gem:x", replaces = "wanderlands:no_such_recipe", pattern = { "SSS" }, keys = { S = "wanderlands:stick" }, output = "wanderlands:wool" }"#,
+            r#"recipe { id = "gem:x", pattern = { "SSS" }, keys = { S = "wanderlands:stick" }, output = "wanderlands:wool" }
+               recipe { id = "gem:x", pattern = { "WWW" }, keys = { W = "wanderlands:wool" }, output = "wanderlands:stick" }"#,
         ];
         for source in cases {
             let (content, errors) = with_mod(source);
@@ -852,6 +1336,100 @@ mod tests {
                 "`{source}`"
             );
         }
+    }
+
+    #[test]
+    fn a_recipe_takes_loose_inputs_in_any_slots_and_leaves_what_it_says() {
+        // specification/RECIPES.md, What a recipe is: some recipes accept the inputs in any
+        // arrangement, and an input may leave an item behind in the grid.
+        let (content, errors) = with_mod(
+            r#"item { id = "gem:jar" } item { id = "gem:candy" }
+               item { id = "gem:honey_jar", stacks = false, emptied = "gem:jar" }
+               recipe { loose = { { item = "gem:honey_jar", leaves = "emptied" },
+                                  { item = "wanderlands:stick", count = 2 } },
+                        output = "gem:candy" }"#,
+        );
+        assert_eq!(errors, vec![]);
+        let mut grid = Grid::workbench();
+        assert!(grid.put(2, 0, Some(Item::plain("wanderlands:stick"))));
+        assert!(grid.put(0, 1, Some(Item::plain("gem:honey_jar"))));
+        assert!(grid.put(1, 2, Some(Item::plain("wanderlands:stick"))));
+        let craft = plan_in(&content, &grid).expect("the grid makes candy");
+        assert_eq!((craft.item, craft.count), (Item::plain("gem:candy"), 1));
+        let mut uses = craft.uses;
+        uses.sort_by_key(|used| used.slot);
+        let leaves: Vec<_> = uses.iter().map(|used| (used.slot, used.leaves)).collect();
+        assert_eq!(
+            leaves,
+            [(2, None), (3, Some("gem:jar")), (7, None)],
+            "one item from each slot; the jar is left where the honey jar lay"
+        );
+        assert!(grid.put(1, 1, Some(Item::plain("wanderlands:stick"))));
+        assert_eq!(craft_in(&content, &grid), None, "a third stick is too many");
+    }
+
+    #[test]
+    fn a_key_may_ask_for_a_tree_type_and_an_output_may_give_one() {
+        // specification/RECIPES.md, What a recipe is: a recipe names its inputs and outputs with
+        // a state where it matters, such as the tree type of planks.
+        let (content, errors) = with_mod(
+            r#"item { id = "gem:oak_box" }
+               recipe { id = "gem:oak_box", pattern = { "PPP" },
+                        keys = { P = { item = "wanderlands:planks", state = { tree_type = "oak" } } },
+                        output = "gem:oak_box" }
+               recipe { id = "gem:birch_logs", pattern = { "PPP" },
+                        keys = { P = { item = "wanderlands:planks", state = { tree_type = "birch" } } },
+                        output = { id = "wanderlands:log", state = { tree_type = "birch" } } }"#,
+        );
+        assert_eq!(errors, vec![], "the two keys never hold the same planks");
+        let planks = |tree| {
+            let mut grid = Grid::workbench();
+            for column in 0..3 {
+                assert!(grid.put(column, 0, Some(Item::planks(tree))));
+            }
+            craft_in(&content, &grid)
+        };
+        assert_eq!(planks(TreeType::Oak), Some((Item::plain("gem:oak_box"), 1)));
+        assert_eq!(
+            planks(TreeType::Birch),
+            Some((Item::log(TreeType::Birch), 1))
+        );
+        assert_eq!(planks(TreeType::Pine), None);
+    }
+
+    #[test]
+    fn a_mod_adds_a_furnace_recipe_and_replaces_one_it_names() {
+        // specification/RECIPES.md, Recipes of mods: a mod adds and replaces furnace recipes
+        // like crafting recipes.
+        let (content, errors) = with_mod(
+            r#"furnace { id = "gem:melted_snow", input = "wanderlands:snowball",
+                         output = "wanderlands:iron_water_bucket" }
+               furnace { id = "gem:sand_to_stone", replaces = "wanderlands:glass",
+                         input = "wanderlands:sand", output = "wanderlands:stone" }"#,
+        );
+        assert_eq!(errors, vec![]);
+        assert_eq!(
+            content.smelted("wanderlands:snowball"),
+            Some("wanderlands:iron_water_bucket")
+        );
+        assert_eq!(
+            content.smelted("wanderlands:sand"),
+            Some("wanderlands:stone")
+        );
+        assert_eq!(core().smelted("wanderlands:snowball"), None);
+    }
+
+    #[test]
+    fn a_mod_furnace_recipe_that_takes_a_built_in_ones_input_is_an_error_and_neither_is_used() {
+        // specification/RECIPES.md, Recipes of mods.
+        let (content, errors) = with_mod(
+            r#"furnace { id = "gem:sand", input = "wanderlands:sand", output = "wanderlands:stone" }"#,
+        );
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        for named in ["gem:sand", "wanderlands:glass"] {
+            assert!(errors[0].message.contains(named), "{named}: {}", errors[0]);
+        }
+        assert_eq!(content.smelted("wanderlands:sand"), None);
     }
 
     #[test]

@@ -31,15 +31,17 @@ use crate::scripting::content::{Content, active};
 use crate::blocks::kinds::crops::WHEAT_ID;
 use crate::blocks::state::{BlockStates, TREE_TYPE};
 use crate::blocks::tree_type::TreeType;
-use crate::food::DOUGH_ID;
-use crate::items::buckets::{self, IRON_WATER_BUCKET_ID, WOOD_WATER_BUCKET_ID};
 use crate::items::stack::ItemStack;
 
 // Only the tests name these ids and the tool types; the recipes are in scripts.
 #[cfg(test)]
 use crate::blocks::kinds::{furnace::FURNACE_ID, glass, workbench::WORKBENCH_ID};
 #[cfg(test)]
-use crate::items::buckets::{IRON_BUCKET_ID, WOOD_BUCKET_ID};
+use crate::food::DOUGH_ID;
+#[cfg(test)]
+use crate::items::buckets::{
+    IRON_BUCKET_ID, IRON_WATER_BUCKET_ID, WOOD_BUCKET_ID, WOOD_WATER_BUCKET_ID,
+};
 #[cfg(test)]
 use crate::items::materials::STRING_ID;
 #[cfg(test)]
@@ -209,24 +211,22 @@ impl Grid {
     fn index(&self, column: usize, row: usize) -> Option<usize> {
         (column < self.width && row < self.height).then_some(row * self.width + column)
     }
+}
 
-    /// The smallest box of columns and rows that holds every item:
-    /// (first column, first row, width, height). `None` for an empty grid.
-    fn used_box(&self) -> Option<(usize, usize, usize, usize)> {
-        let used = (0..self.height)
-            .flat_map(|row| (0..self.width).map(move |column| (column, row)))
-            .filter(|&(column, row)| self.get(column, row).is_some());
-        let mut bounds: Option<(usize, usize, usize, usize)> = None;
-        for (column, row) in used {
-            bounds = Some(match bounds {
-                None => (column, row, column, row),
-                Some((c0, r0, c1, r1)) => {
-                    (c0.min(column), r0.min(row), c1.max(column), r1.max(row))
-                }
-            });
-        }
-        bounds.map(|(c0, r0, c1, r1)| (c0, r0, c1 - c0 + 1, r1 - r0 + 1))
-    }
+/// One slot a craft takes an item from, row by row from the top left, and the item it leaves in
+/// that slot, if any, such as the empty bucket of a bucket of water.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Use {
+    pub slot: usize,
+    pub leaves: Option<&'static str>,
+}
+
+/// What one craft of a grid makes, how many, and which slots it takes an item from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Craft {
+    pub item: Item,
+    pub count: u32,
+    pub uses: Vec<Use>,
 }
 
 /// What a slot of a recipe's pattern must hold.
@@ -238,6 +238,9 @@ pub enum Key {
     /// an item of the same variant, and an [`Out::Variants`] output follows that variant. The
     /// pairs are (variant, item id).
     Variants(Vec<(&'static str, &'static str)>),
+    /// Any one of these items, in this tree type (`specification/RECIPES.md`, What a recipe is:
+    /// a state where it matters).
+    Tree(Vec<&'static str>, TreeType),
 }
 
 /// What a recipe gives.
@@ -245,26 +248,56 @@ pub enum Key {
 pub enum Out {
     /// Always the same item.
     Id(&'static str),
-    /// This item in the tree type of the items in the grid, which must all be of one tree type
-    /// (`specification/RECIPES.md`, Planks from a log, Stairs).
+    /// This item in the tree type of the items in the grid, which must all be of one tree type:
+    /// the output copies the state (`specification/RECIPES.md`, Planks from a log, Stairs).
     Tree(&'static str),
+    /// This item in this tree type.
+    InTree(&'static str, TreeType),
     /// The item of the variant the pattern's [`Key::Variants`] slots hold: the pairs are
     /// (variant, item id) (`game-mechanics/RECIPES.md`, Tool materials).
     Variants(Vec<(&'static str, &'static str)>),
 }
 
+/// Inputs of a recipe that may lie in any slot outside its pattern: `count` slots, each holding
+/// one of the items `ids`. With `leaves`, each such item leaves what it is emptied into in its
+/// slot (`crate::scripting::content::ItemDef::emptied`), such as the empty bucket of a bucket of
+/// water. The loose inputs of one recipe name different items.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Loose {
+    pub ids: Vec<&'static str>,
+    pub count: u32,
+    pub leaves: bool,
+}
+
 /// One recipe: its pattern, row by row from the top, "." for an empty slot, what each other
-/// letter stands for, what it gives and how many. Recipes are defined by scripts
-/// (`data/scripts/core/recipes.lua`; `crate::scripting::content`).
+/// letter stands for, the inputs that may lie anywhere outside the pattern, what it gives and how
+/// many. Recipes are defined by scripts (`data/scripts/core/recipes.lua`;
+/// `crate::scripting::content`). A recipe with no pattern takes its loose inputs in any
+/// arrangement.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Recipe {
+    /// The recipe's id, by which a mod's recipe may replace it (`specification/RECIPES.md`).
+    pub id: Option<&'static str>,
+    /// The id of the base game's recipe this one replaces, if any.
+    pub replaces: Option<&'static str>,
+    /// The name of the script that defined the recipe, to name it in an error.
+    pub from: String,
     pub pattern: Vec<String>,
     pub keys: Vec<(u8, Key)>,
+    pub loose: Vec<Loose>,
     pub output: Out,
     pub count: u32,
 }
 
 impl Recipe {
+    /// The recipe as an error names it: its id, or that it has none, and its script.
+    pub fn name(&self) -> String {
+        match self.id {
+            Some(id) => format!("the recipe `{id}` of `{}`", self.from),
+            None => format!("a recipe without an id of `{}`", self.from),
+        }
+    }
+
     fn key(&self, letter: u8) -> Option<&Key> {
         self.keys
             .iter()
@@ -301,16 +334,21 @@ impl Recipe {
         self.keys
             .iter()
             .flat_map(|(_, key)| match key {
-                Key::Ids(ids) => ids.clone(),
+                Key::Ids(ids) | Key::Tree(ids, _) => ids.clone(),
                 Key::Variants(variants) => variants.iter().map(|(_, id)| *id).collect(),
             })
+            .chain(
+                self.loose
+                    .iter()
+                    .flat_map(|input| input.ids.iter().copied()),
+            )
             .collect()
     }
 
     /// The ids of the items the recipe makes.
     pub fn made_ids(&self) -> Vec<&'static str> {
         match &self.output {
-            Out::Id(id) | Out::Tree(id) => vec![*id],
+            Out::Id(id) | Out::Tree(id) | Out::InTree(id, _) => vec![*id],
             Out::Variants(variants) => variants.iter().map(|(_, id)| *id).collect(),
         }
     }
@@ -324,28 +362,31 @@ impl Recipe {
 }
 
 /// The id of the kind `id` among the kinds that recipes take, or an empty id, which no recipe
-/// takes, for every other kind. The dough recipe is in code, and takes wheat and water buckets.
+/// takes, for every other kind.
 fn recipe_id(id: &str) -> &'static str {
-    active()
-        .takes(id)
-        .or_else(|| {
-            [WHEAT_ID, WOOD_WATER_BUCKET_ID, IRON_WATER_BUCKET_ID]
-                .into_iter()
-                .find(|known| *known == id)
-        })
-        .unwrap_or("")
+    active().takes(id).unwrap_or("")
 }
 
-/// The ids of items and blocks that the code makes or takes itself, outside the scripts' recipes
-/// and definitions (the dough, stone and what the dough recipe takes). A script may use them.
+/// The ids of the item kinds the code defines with a tree-type state: the log, planks, wooden
+/// stairs, leaves and the sapling (`game-mechanics/BLOCKS.md`, Ids). A script's item has one when
+/// its definition says so.
+pub fn code_tree_ids() -> [&'static str; 5] {
+    [
+        WoodKind::Log.id(),
+        WoodKind::Planks.id(),
+        WOODEN_STAIRS_ID,
+        crate::blocks::kinds::leaves::ID,
+        crate::blocks::kinds::sapling::SAPLING_ID,
+    ]
+}
+
+/// The ids of items and blocks that the code defines itself, outside the scripts' definitions,
+/// and that a recipe takes or makes (stone, wheat, the wood kinds). A script may use them.
 pub fn code_ids() -> Vec<&'static str> {
     vec![
         COBBLESTONE_ID,
         STONE_ID,
-        DOUGH_ID,
         WHEAT_ID,
-        WOOD_WATER_BUCKET_ID,
-        IRON_WATER_BUCKET_ID,
         WoodKind::Log.id(),
         WoodKind::Planks.id(),
     ]
@@ -356,14 +397,12 @@ pub fn code_ids() -> Vec<&'static str> {
 /// every material.
 #[cfg(test)]
 pub(crate) fn output_ids() -> impl Iterator<Item = &'static str> {
-    let dough = std::iter::once(DOUGH_ID);
-    dough.chain(
-        active()
-            .recipes()
-            .iter()
-            .flat_map(Recipe::made_ids)
-            .collect::<Vec<_>>(),
-    )
+    active()
+        .recipes()
+        .iter()
+        .flat_map(Recipe::made_ids)
+        .collect::<Vec<_>>()
+        .into_iter()
 }
 
 /// The full ids of the item kinds the recipes take.
@@ -373,7 +412,6 @@ pub(crate) fn input_ids() -> impl Iterator<Item = &'static str> {
         .recipes()
         .iter()
         .flat_map(Recipe::taken_ids)
-        .chain([WHEAT_ID, WOOD_WATER_BUCKET_ID, IRON_WATER_BUCKET_ID])
         .collect::<Vec<_>>()
         .into_iter()
 }
@@ -384,92 +422,152 @@ pub fn craft(grid: &Grid) -> Option<(Item, u32)> {
     craft_in(active(), grid)
 }
 
-/// What the grid makes in `content`, the base game's content or the base game's with mods: the
-/// dough, then the first recipe that matches, so a recipe of a mod comes after every recipe of
-/// the base game.
+/// What the grid makes and which slots one craft takes an item from, or `None` when the items in
+/// it match no recipe.
+pub fn plan(grid: &Grid) -> Option<Craft> {
+    plan_in(active(), grid)
+}
+
+/// What the grid makes in `content`, the base game's content or the base game's with mods. No
+/// two recipes of a content match the same grid (`super::overlap`).
 pub fn craft_in(content: &Content, grid: &Grid) -> Option<(Item, u32)> {
-    dough(grid).or_else(|| {
-        content
-            .recipes()
-            .iter()
-            .find_map(|recipe| make(recipe, grid))
-    })
+    plan_in(content, grid).map(|craft| (craft.item, craft.count))
 }
 
-/// The dough recipe (`game-mechanics/RECIPES.md`, Dough): three wheat side
-/// by side in one row of the workbench grid and one bucket of water, wood or
-/// iron, in any other slot, and nothing else, give three dough. Only the
-/// 3 by 3 grid has a row of three. The bucket is left empty in its slot when
-/// the dough is taken ([`super::grid::CraftingGrid::use_inputs`]).
-fn dough(grid: &Grid) -> Option<(Item, u32)> {
-    if grid.width != 3 || grid.height != 3 {
-        return None;
-    }
-    let items: Vec<Item> = grid.slots.iter().flatten().copied().collect();
-    let buckets = items
+/// What the grid makes in `content`, with the slots one craft takes an item from.
+pub fn plan_in(content: &Content, grid: &Grid) -> Option<Craft> {
+    content
+        .recipes()
         .iter()
-        .filter(|item| buckets::left_after_recipe(item.id).is_some())
-        .count();
-    let wheat_row = (0..grid.height).any(|row| {
-        (0..grid.width).all(|column| grid.get(column, row).is_some_and(|i| i.id == WHEAT_ID))
-    });
-    (items.len() == 4 && buckets == 1 && wheat_row).then_some((Item::plain(DOUGH_ID), 3))
+        .find_map(|recipe| make(content, recipe, grid))
 }
 
-/// The output of `recipe` for `grid`, if the grid holds its pattern, as it
-/// is or mirrored, and nothing else.
-fn make(recipe: &Recipe, grid: &Grid) -> Option<(Item, u32)> {
-    let (column, row, width, height) = grid.used_box()?;
-    let pattern_height = recipe.pattern.len();
-    let pattern_width = recipe.pattern.first().map_or(0, String::len);
-    if (width, height) != (pattern_width, pattern_height) {
+/// What `recipe` makes of `grid`, if the grid holds its pattern, as it is or mirrored, somewhere
+/// it fits, its loose inputs in the other slots, and nothing else.
+fn make(content: &Content, recipe: &Recipe, grid: &Grid) -> Option<Craft> {
+    let height = recipe.pattern.len();
+    let width = recipe.pattern.first().map_or(0, String::len);
+    if width > grid.width || height > grid.height {
         return None;
     }
-    // `None` when the grid does not hold the pattern; otherwise the variant its slots hold, if
-    // the pattern has slots by variant.
-    let fits = |mirrored: bool| -> Option<Option<&'static str>> {
-        let mut chosen: Option<&'static str> = None;
-        for r in 0..height {
-            for c in 0..width {
-                let letter_column = if mirrored { width - 1 - c } else { c };
-                let wanted = recipe
-                    .pattern
-                    .get(r)
-                    .and_then(|line| line.as_bytes().get(letter_column))
-                    .and_then(|&letter| recipe.key(letter));
-                match (wanted, grid.get(column + c, row + r)) {
-                    (None, None) => {}
-                    (Some(Key::Ids(ids)), Some(item)) => {
-                        if !ids.contains(&item.id) {
-                            return None;
-                        }
-                    }
-                    (Some(Key::Variants(variants)), Some(item)) => {
-                        let (variant, _) = variants.iter().find(|(_, id)| *id == item.id)?;
-                        if chosen.is_some_and(|first| first != *variant) {
-                            return None;
-                        }
-                        chosen = Some(variant);
-                    }
-                    _ => return None,
+    if recipe.pattern.is_empty() {
+        return make_at(content, recipe, grid, (0, 0), false);
+    }
+    for row in 0..=grid.height - height {
+        for column in 0..=grid.width - width {
+            for mirrored in [false, true] {
+                if let Some(craft) = make_at(content, recipe, grid, (column, row), mirrored) {
+                    return Some(craft);
                 }
             }
         }
-        Some(chosen)
+    }
+    None
+}
+
+/// What `recipe` makes of `grid` with its pattern's top left corner at `at`, as it is or
+/// `mirrored`.
+fn make_at(
+    content: &Content,
+    recipe: &Recipe,
+    grid: &Grid,
+    at: (usize, usize),
+    mirrored: bool,
+) -> Option<Craft> {
+    let height = recipe.pattern.len();
+    let width = recipe.pattern.first().map_or(0, String::len);
+    let inside = |column: usize, row: usize| {
+        (at.0..at.0 + width).contains(&column) && (at.1..at.1 + height).contains(&row)
     };
-    let chosen = fits(false).or_else(|| fits(true))?;
+    // The variant the pattern's slots by variant hold, if it has any.
+    let mut chosen: Option<&'static str> = None;
+    let mut uses = Vec::new();
+    let mut loose_found = vec![0; recipe.loose.len()];
+    for row in 0..grid.height {
+        for column in 0..grid.width {
+            let slot = row * grid.width + column;
+            let held = grid.get(column, row);
+            if !inside(column, row) {
+                let Some(item) = held else { continue };
+                let (index, input) = recipe
+                    .loose
+                    .iter()
+                    .enumerate()
+                    .find(|(_, input)| input.ids.contains(&item.id))?;
+                *loose_found.get_mut(index)? += 1;
+                let leaves = if input.leaves {
+                    Some(content.emptied(item.id)?)
+                } else {
+                    None
+                };
+                uses.push(Use { slot, leaves });
+                continue;
+            }
+            let c = column - at.0;
+            let letter_column = if mirrored { width - 1 - c } else { c };
+            let wanted = recipe
+                .pattern
+                .get(row - at.1)
+                .and_then(|line| line.as_bytes().get(letter_column))
+                .and_then(|&letter| recipe.key(letter));
+            match (wanted, held) {
+                (None, None) => continue,
+                (Some(Key::Ids(ids)), Some(item)) => {
+                    if !ids.contains(&item.id) {
+                        return None;
+                    }
+                }
+                (Some(Key::Tree(ids, tree)), Some(item)) => {
+                    if !ids.contains(&item.id) || item.tree != Some(*tree) {
+                        return None;
+                    }
+                }
+                (Some(Key::Variants(variants)), Some(item)) => {
+                    let (variant, _) = variants.iter().find(|(_, id)| *id == item.id)?;
+                    if chosen.is_some_and(|first| first != *variant) {
+                        return None;
+                    }
+                    chosen = Some(variant);
+                }
+                _ => return None,
+            }
+            uses.push(Use { slot, leaves: None });
+        }
+    }
+    let all_loose = recipe
+        .loose
+        .iter()
+        .zip(&loose_found)
+        .all(|(input, found)| input.count == *found);
+    if !all_loose {
+        return None;
+    }
     let item = match &recipe.output {
         Out::Id(id) => Item::plain(id),
         Out::Tree(id) => Item {
             id,
             tree: Some(one_tree_type(grid)?),
         },
+        Out::InTree(id, tree) => Item {
+            id,
+            tree: Some(*tree),
+        },
         Out::Variants(made) => {
             let (_, id) = made.iter().find(|(variant, _)| Some(*variant) == chosen)?;
             Item::plain(id)
         }
     };
-    Some((item, recipe.count))
+    Some(Craft {
+        item,
+        count: recipe.count,
+        uses,
+    })
+}
+
+/// Whether `recipe` makes something of `grid` in `content`.
+#[cfg(test)]
+pub(crate) fn matches(content: &Content, recipe: &Recipe, grid: &Grid) -> bool {
+    make(content, recipe, grid).is_some()
 }
 
 /// The tree type of every item with one in the grid, if they all share it.

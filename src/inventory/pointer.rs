@@ -22,7 +22,9 @@ use bevy::prelude::*;
 
 use crate::items::stack::ItemStack;
 
-use super::{Inventory, STACK_LIMIT, Slot};
+#[cfg(test)]
+use super::STACK_LIMIT;
+use super::{Inventory, Slot};
 
 /// The stack the player carries on the pointer, if any. It never holds a
 /// stack of 0 items or one above the stack limit.
@@ -75,19 +77,17 @@ impl Inventory {
             return;
         };
         let room = match held.as_ref() {
-            None => STACK_LIMIT,
+            None => output.limit(),
             Some(carried) if carried.stacks_with(&output) => {
-                STACK_LIMIT.saturating_sub(carried.count)
+                output.limit().saturating_sub(carried.count)
             }
             Some(_) => 0,
         };
         if room < output.count {
             return;
         }
-        if !self.crafting.is_left_over() {
-            for empty in self.crafting.use_inputs() {
-                self.add(&empty);
-            }
+        if !self.crafting.is_left_over() && !self.crafting.use_inputs() {
+            return;
         }
         match held.as_mut() {
             Some(carried) => carried.count += output.count,
@@ -109,7 +109,7 @@ pub(crate) fn click_slot(
             // Taking a whole stack, putting a whole stack into an empty
             // slot, and swapping two stacks of different kinds or states.
             (Some(lying), Some(carried)) if lying.stacks_with(carried) => {
-                let moved = carried.count.min(STACK_LIMIT.saturating_sub(lying.count));
+                let moved = carried.count.min(lying.limit().saturating_sub(lying.count));
                 lying.count += moved;
                 carried.count -= moved;
                 if carried.count == 0 {
@@ -135,7 +135,7 @@ pub(crate) fn click_slot(
                 }
             }
             (Some(lying), Some(carried))
-                if lying.stacks_with(carried) && lying.count < STACK_LIMIT =>
+                if lying.stacks_with(carried) && lying.count < lying.limit() =>
             {
                 lying.count += 1;
                 carried.count -= 1;
@@ -394,6 +394,31 @@ mod tests {
         assert_eq!(items_of(&inventory, STICK_ID), 4);
         let left = stack(PLANKS, 2);
         assert_eq!(pattern_slots(&inventory), (left.as_ref(), left.as_ref()));
+    }
+
+    #[test]
+    fn dough_taken_with_a_full_inventory_leaves_the_empty_bucket_in_the_grid() {
+        // specification/RECIPES.md, Food: three wheat in a row and a bucket of
+        // water give dough, and the bucket is left empty in the slot where it
+        // lay; an item left behind is never lost, also with a full inventory.
+        let mut inventory = full_but_first(stack(SAND, STACK_LIMIT));
+        assert_eq!(inventory.open_workbench(), vec![]);
+        for slot in 0..3 {
+            inventory.click(Slot::Craft(slot), &mut stack("wanderlands:wheat", 1), LEFT);
+        }
+        let water = "wanderlands:iron_water_bucket";
+        inventory.click(Slot::Craft(4), &mut stack(water, 1), LEFT);
+        let mut held = None;
+        inventory.click(Slot::Output, &mut held, LEFT);
+        assert_eq!(
+            held.map(|dough| dough.id),
+            Some("wanderlands:dough".to_owned())
+        );
+        assert_eq!(
+            inventory.get(Slot::Craft(4)),
+            stack("wanderlands:iron_bucket", 1).as_ref(),
+            "the empty bucket is in the grid"
+        );
     }
 
     #[test]

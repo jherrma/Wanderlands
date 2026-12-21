@@ -85,30 +85,9 @@ pub const COOKED_FOODS: &[FoodKind] = &[
     food(BREAD_ID, Hunger::Fills(5), false),
 ];
 
-/// What the furnace cooks each input into (`game-mechanics/RECIPES.md`,
-/// furnace rows; `specification/RECIPES.md`): the input id and the output id.
-pub const COOKING: &[(&str, &str)] = &[
-    (RAW_BEEF_ID, COOKED_BEEF_ID),
-    (RAW_PORK_ID, COOKED_PORK_ID),
-    (RAW_CHICKEN_ID, COOKED_CHICKEN_ID),
-    (RAW_MUTTON_ID, COOKED_MUTTON_ID),
-    (FISH_ID, COOKED_FISH_ID),
-    (EGG_ID, BOILED_EGG_ID),
-    (POTATO_ID, BAKED_POTATO_ID),
-    (DOUGH_ID, BREAD_ID),
-];
-
 /// Every food kind of the base game.
 pub fn kinds() -> impl Iterator<Item = &'static FoodKind> {
     RAW_FOODS.iter().chain(COOKED_FOODS)
-}
-
-/// What the furnace cooks one `input` into, if it is a cooking input.
-pub fn cooked(input: &str) -> Option<&'static str> {
-    COOKING
-        .iter()
-        .find(|(from, _)| *from == input)
-        .map(|(_, to)| *to)
 }
 
 /// The food kind with this full id, if it is a food.
@@ -147,6 +126,12 @@ mod tests {
         (POTATO_ID, BAKED_POTATO_ID),
         (DOUGH_ID, BREAD_ID),
     ];
+
+    /// What the furnace cooks one `input` into (the base game's furnace recipes,
+    /// `data/scripts/core/furnace.lua`).
+    fn cooked(input: &str) -> Option<&'static str> {
+        crate::scripting::content::core().smelted(input)
+    }
 
     #[test]
     fn dough_is_not_a_food_and_cooked_food_does_not_cook_again() {

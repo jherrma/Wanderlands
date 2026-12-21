@@ -119,7 +119,7 @@ impl Inventory {
     ) -> Self {
         let fit = |slot: Option<ItemStack>| {
             slot.filter(|stack| stack.count > 0).map(|stack| ItemStack {
-                count: stack.count.min(STACK_LIMIT),
+                count: stack.count.min(stack.limit()),
                 ..stack
             })
         };
@@ -190,8 +190,8 @@ impl Inventory {
             .iter()
             .chain(self.grid.iter())
             .map(|slot| match slot {
-                None => STACK_LIMIT,
-                Some(held) if held.stacks_with(stack) => STACK_LIMIT.saturating_sub(held.count),
+                None => stack.limit(),
+                Some(held) if held.stacks_with(stack) => stack.limit().saturating_sub(held.count),
                 Some(_) => 0,
             })
             .sum()
@@ -202,13 +202,14 @@ impl Inventory {
     /// of the same kind and state that are not full, then the empty slots, each in
     /// slot order: the hotbar first, then the grid.
     pub fn add(&mut self, stack: &ItemStack) -> u32 {
+        let limit = stack.limit();
         let mut left = stack.count;
         for held in self.slots_mut().flatten() {
             if left == 0 {
                 break;
             }
-            if held.stacks_with(stack) && held.count < STACK_LIMIT {
-                let moved = left.min(STACK_LIMIT - held.count);
+            if held.stacks_with(stack) && held.count < limit {
+                let moved = left.min(limit - held.count);
                 held.count += moved;
                 left -= moved;
             }
@@ -218,7 +219,7 @@ impl Inventory {
                 break;
             }
             if slot.is_none() {
-                let moved = left.min(STACK_LIMIT);
+                let moved = left.min(limit);
                 *slot = Some(stack.of_count(moved));
                 left -= moved;
             }
@@ -261,13 +262,10 @@ impl Inventory {
         let Some(output) = self.crafting.output().cloned() else {
             return;
         };
-        if !self.crafting.is_left_over() {
-            if self.room_for(&output) == 0 {
-                return;
-            }
-            for empty in self.crafting.use_inputs() {
-                self.add(&empty);
-            }
+        if !self.crafting.is_left_over()
+            && (self.room_for(&output) == 0 || !self.crafting.use_inputs())
+        {
+            return;
         }
         let taken = self.add(&output);
         let rest = (taken < output.count).then(|| output.of_count(output.count - taken));
@@ -464,6 +462,29 @@ mod tests {
         assert_eq!(inventory.add(&planks("birch", 10)), 10);
         assert_eq!(inventory.get(Slot::Hotbar(0)), Some(&planks("oak", 10)));
         assert_eq!(inventory.get(Slot::Hotbar(1)), Some(&planks("birch", 10)));
+    }
+
+    #[test]
+    fn a_bucket_of_water_or_of_lava_never_stacks() {
+        // game-mechanics/MISC.md, Stacking and inventory: one slot holds one
+        // bucket of water or of lava; the empty buckets stack.
+        for id in [
+            "wanderlands:wood_water_bucket",
+            "wanderlands:iron_water_bucket",
+            "wanderlands:iron_lava_bucket",
+        ] {
+            let mut inventory = Inventory::default();
+            assert_eq!(inventory.add(&stack(id, 2)), 2, "{id}");
+            assert_eq!(inventory.get(Slot::Hotbar(0)), Some(&stack(id, 1)), "{id}");
+            assert_eq!(inventory.get(Slot::Hotbar(1)), Some(&stack(id, 1)), "{id}");
+        }
+        let mut inventory = Inventory::default();
+        inventory.add(&stack("wanderlands:iron_bucket", 2));
+        assert_eq!(
+            inventory.get(Slot::Hotbar(0)),
+            Some(&stack("wanderlands:iron_bucket", 2)),
+            "an empty bucket stacks"
+        );
     }
 
     // specification/ITEMS.md, What an item is: one item dropped from a

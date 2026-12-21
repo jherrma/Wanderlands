@@ -5,8 +5,9 @@
 //! are proposed here: `wanderlands:wood_water_bucket` and so on.
 //!
 //! Filling a bucket from still water or lava and pouring it out are in the
-//! fluid issues; here are the items, and which empty bucket a filled one
-//! leaves when a recipe takes its fluid.
+//! fluid issues; here are the items. Which empty bucket a filled one leaves
+//! when a recipe takes its fluid is in the item definitions
+//! (`data/scripts/core/items.lua`).
 
 /// The material of a bucket.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -77,19 +78,11 @@ pub const WOOD_WATER_BUCKET_ID: &str = Bucket::new(BucketMaterial::Wood, Content
 /// The id of the iron bucket of water.
 pub const IRON_WATER_BUCKET_ID: &str = Bucket::new(BucketMaterial::Iron, Contents::Water).id();
 
-/// The empty bucket a bucket of water leaves when a recipe takes its water
-/// (`specification/ITEMS.md`, Containers: the dough recipe leaves the bucket
-/// empty); `None` for every other item.
-pub fn left_after_recipe(id: &str) -> Option<&'static str> {
-    Bucket::from_id(id)
-        .filter(|bucket| bucket.contents == Contents::Water)
-        .map(|bucket| bucket.emptied().id())
-}
-
 #[cfg(test)]
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
+    use crate::scripting::content::core;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -109,7 +102,9 @@ mod tests {
 
     #[test]
     fn a_bucket_of_water_leaves_the_empty_bucket_of_its_own_material() {
-        // specification/ITEMS.md, Containers; issue #209.
+        // specification/ITEMS.md, Containers; issue #209. The item definitions say what a
+        // recipe that uses an item up leaves of it.
+        let left_after_recipe = |id: &str| core().emptied(id);
         assert_eq!(
             left_after_recipe(WOOD_WATER_BUCKET_ID),
             Some(WOOD_BUCKET_ID)

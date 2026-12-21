@@ -148,7 +148,12 @@ mod tests {
         kinds.extend(recipes::input_ids());
         kinds.extend(food::kinds().map(|food| food.id));
         kinds.extend(materials::MATERIALS);
-        kinds.extend(food::COOKING.iter().flat_map(|(from, to)| [*from, *to]));
+        kinds.extend(
+            crate::scripting::content::active()
+                .furnace_recipes()
+                .iter()
+                .flat_map(|recipe| recipe.input.iter().copied().chain([recipe.output])),
+        );
         let blocks = blocks()
             .iter()
             .map(|block| block.id)

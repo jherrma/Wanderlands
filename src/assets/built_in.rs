@@ -901,8 +901,8 @@ pub(super) const BUILT_IN_SOUNDS: &[(&str, &[u8])] = sounds!(
     "eating_bite_3",
 );
 
-/// The base game's content scripts (`data/scripts/core/`): the items, the block table and the
-/// crafting recipes, in the order they are run. They are gameplay data, not assets, but they
+/// The base game's content scripts (`data/scripts/core/`): the items, the block table, the
+/// furnace recipes and the crafting recipes, in the order they are run. They are gameplay data, not assets, but they
 /// are built into the program the same way, and this is the one file that names them.
 const BUILT_IN_SCRIPTS: &[(&str, &str)] = &[
     (
@@ -912,6 +912,10 @@ const BUILT_IN_SCRIPTS: &[(&str, &str)] = &[
     (
         "wanderlands:core/blocks",
         include_str!("../../data/scripts/core/blocks.lua"),
+    ),
+    (
+        "wanderlands:core/furnace",
+        include_str!("../../data/scripts/core/furnace.lua"),
     ),
     (
         "wanderlands:core/recipes",

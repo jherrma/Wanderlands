@@ -4,7 +4,8 @@ This file states what recipes are and how the player finds and uses them, in the
 
 ## What a recipe is
 
-- A recipe turns a set of input items into one or more output items.
+- A recipe turns a set of input items into exactly one output: one item kind, in the count the recipe gives. An input may leave an item behind in the grid, such as the empty bucket of the dough recipe (see Food below); an item left behind is not an output, and it is never lost.
+- Each recipe has an id of its own, written like the id of an item kind (`game-mechanics/BLOCKS.md`, Ids), so that it can be named.
 - Some recipes need the inputs in a fixed arrangement. Others accept the inputs in any arrangement.
 - A fixed arrangement is also accepted mirrored, left to right, wherever the mirror image differs from it: for example an axe or a hoe with its head on the other side, or stairs that rise the other way. The mirrored arrangement gives the same output as the original.
 - Every recipe is data. Adding or changing a recipe never needs a change to the game's rules.
@@ -115,7 +116,7 @@ Every pickaxe, shovel, axe, hoe and sword is made at the workbench; none of them
 
 ### Food
 
-- **Dough.** Made at the workbench, in its larger grid. Three wheat placed in a row next to each other, and one bucket of water in any other slot of the grid, give dough, not bread: one dough for each wheat. The bucket is not used up: it is left empty on the input side of the grid. The dough is baked into bread in the furnace.
+- **Dough.** Made at the workbench, in its larger grid. Three wheat placed in a row next to each other, and one bucket of water in any other slot of the grid, give dough, not bread: one dough for each wheat. The bucket is not used up: it is left empty on the input side of the grid, in the slot where the bucket of water lay. A bucket of water never stacks (`ITEMS.md`), so that slot holds only the one bucket. The dough is baked into bread in the furnace.
 - **Bread.** Each dough baked in the furnace gives one bread (see The furnace below). The counts are in `game-mechanics/RECIPES.md` (Recipes: grids and counts).
 - **Cooked beef, cooked pork, cooked chicken and cooked mutton.** Raw beef, raw pork, raw chicken and raw mutton cooked in the furnace give cooked beef, cooked pork, cooked chicken and cooked mutton (see The furnace below, and `FOOD-AND-HUNGER.md`). The raw meats are hunted, not crafted (`MOBS.md`).
 - **Cooked fish.** Fish cooked in the furnace gives cooked fish (see The furnace below). The fish is caught with the fishing rod, not crafted (`ITEMS.md`).
@@ -148,7 +149,15 @@ Smelting, baking and cooking are in the MVP. They happen in the furnace (`BLOCKS
   - A raw egg to a boiled egg.
   - Whether it cooks any other food is an open question in `FOOD-AND-HUNGER.md`.
 - **Rules.** An input that has no furnace recipe does not start the furnace. The output slot holds one stack of one kind of item: each new result of the same kind joins the stack, up to the stack limit of that item (`ITEMS.md`). While the output slot holds a different item than the next result, or a full stack, the furnace waits. How long each recipe takes and how long each fuel burns are data in `game-mechanics/FURNACE.md` (Furnace).
-- Furnace recipes are data, like every other recipe.
+- Furnace recipes are data, defined in the same way as every other recipe.
+
+## Recipes of mods
+
+origin: original.
+
+- A mod may add recipes, crafting and furnace recipes alike.
+- A mod may replace a recipe of the base game. It says so explicitly by naming the id of the recipe it replaces; the replaced recipe is then not used. A mod's recipe that names no recipe never changes what a base game recipe makes.
+- Two recipes that would make something from the same grid, or from the same furnace input, where neither replaces the other, are an error when the game loads them. The error names both recipes and the mod each comes from, or the base game, and neither of the two recipes is used.
 
 ## Rules
 
@@ -167,4 +176,3 @@ Station cooking, hand-mixed dishes beyond dough, preserving, compost and soil re
 - Ores drop raw metal (`BLOCKS.md`), so the copper, iron and gold ore blocks reach the furnace only from the creative item list. Is there any way to get an ore block as an item in survival mode?
 - When a screen closes with too little room for both the output left in the output slot and the items left in the crafting grid, which of them goes into the inventory first?
 - When the output goes into the inventory, or an item is picked up from the ground, in which order are several stacks of the same kind and the empty slots filled: the hotbar first, or the rest of the inventory first?
-- The dough recipe leaves the bucket empty on the input side of the grid, but the bucket slot can hold a stack of several water buckets. After one craft, where does the empty bucket go: into the player's inventory (and what if it has no room), or into a free slot of the grid? Or is dough not made while that slot holds more than one water bucket?
