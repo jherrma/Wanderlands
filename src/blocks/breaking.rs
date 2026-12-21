@@ -589,4 +589,24 @@ mod tests {
             assert!(!is_placeable(crop.id()), "{crop:?} is planted, not placed");
         }
     }
+
+    #[test]
+    fn a_block_given_no_tree_type_looks_like_oak() {
+        // specification/BLOCKS.md, Trees: Oak: whatever has a tree type and
+        // is given none is oak.
+        let oak = tree_states("oak");
+        for id in [
+            WoodKind::Log.id(),
+            WoodKind::Planks.id(),
+            leaves::ID,
+            SAPLING_ID,
+            Stairs::WOODEN_ID,
+        ] {
+            for face in [Face::Top, Face::Bottom, Face::Side] {
+                let plain = block_face_texture(id, &BlockStates::new(), face);
+                assert!(plain.is_some(), "{id} {face:?} shows a texture");
+                assert_eq!(plain, block_face_texture(id, &oak, face), "{id} {face:?}");
+            }
+        }
+    }
 }
