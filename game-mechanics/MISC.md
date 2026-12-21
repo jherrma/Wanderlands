@@ -42,8 +42,8 @@ How long an item lying in the world stays before it disappears, if nobody picks 
 An item disappears at the tick its count reaches its time, after it could be picked up at that tick. An item picked up before then goes into the inventory as usual.
 
 An item that a block comes to fill is moved out of it (`specification/ITEMS.md`, Inventory and stacking):
-- **How far.** The item moves at most 1 block in each direction: it tries the 26 places around its own place. It tries first the 6 places that share a face with its own, then the 12 that share an edge, then the 8 that share a corner. Among the places of one of these groups, those above come first, then those at the same height, then those below. It moves to the first free place it finds. Status: open.
-- **No free place.** When none of those places is free, the item stays where it is. It can still be picked up, its time still counts, and it moves out as soon as a place around it becomes free. It is never removed for lack of room. Status: open.
+- **How far.** The item moves at most 1 block in each direction: it tries the 26 places around its own place. It tries first the 6 places that share a face with its own, then the 12 that share an edge, then the 8 that share a corner. Among the places of one of these groups, those above come first, then those at the same height, then those below. It moves to the first free place it finds; lava and fire count as free places, and an item moved into them is destroyed as any item there is ([Fire](FIRE.md), [Lava](FLUIDS.md)). Status: operator.
+- **No free place.** When none of those places is free, the item stays where it is. It can still be picked up, its time still counts, and it moves out as soon as a place around it becomes free. It is never removed for lack of room. Status: operator.
 
 The times are not powers of two, because the operator chose them.
 
