@@ -155,7 +155,7 @@ impl Furnace {
 
     /// The logical name of the texture of its other faces.
     pub fn side_texture(&self) -> &'static str {
-        "wanderlands:block/furnace"
+        SIDE_TEXTURE
     }
 
     /// What breaking it gives, whatever breaks it: one furnace and every item
@@ -166,6 +166,16 @@ impl Furnace {
         drops
     }
 }
+
+/// The logical name of the texture of the furnace's four upright faces:
+/// stone without the opening. Which upright face is its front, where the
+/// opening shows, is open in the game spec (issue #809), so every upright
+/// face shows this texture in the world.
+pub const SIDE_TEXTURE: &str = "wanderlands:block/furnace";
+
+/// The logical name of the texture of the furnace's top and bottom: stone
+/// with a smoke vent.
+pub const TOP_TEXTURE: &str = "wanderlands:block/furnace_top";
 
 /// How long the furnace works one input into its output: 10 s, the same for
 /// every recipe (`game-mechanics/FURNACE.md`, Furnace: Speed).
