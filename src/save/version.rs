@@ -62,9 +62,9 @@ impl FromStr for Version {
 
 /// The layout version this game writes and reads. It changes only with a
 /// layout change an older game cannot read: 2.0.0 added block states to
-/// the palette of each band, and 3.0.0 writes ids as `namespace:kind:descriptor`
-/// (`game-mechanics/SAVING.md`, Save versions).
-pub const SAVE_FORMAT: Version = Version::new(3, 0, 0);
+/// the palette of each band, 3.0.0 writes ids as `namespace:kind:descriptor`, and
+/// 4.0.0 writes ids of any length (`game-mechanics/SAVING.md`, Save versions).
+pub const SAVE_FORMAT: Version = Version::new(4, 0, 0);
 
 /// The version of this game, written into every save as `last_saved_with`.
 pub fn game_version() -> Version {
@@ -104,8 +104,6 @@ pub fn format_notice(save_format: Version, game_format: Version) -> Option<Forma
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     // game-mechanics/SAVING.md: three numbers separated by dots, such as 4.0.3.
     #[test]

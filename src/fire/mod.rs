@@ -30,7 +30,6 @@ pub fn is_flammable(id: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
     use crate::blocks::kinds::bed::BED;
     use crate::blocks::kinds::bedrock::BEDROCK;
@@ -41,8 +40,6 @@ mod tests {
     use crate::blocks::kinds::sapling::SAPLING_ID;
     use crate::blocks::kinds::stairs::Stairs;
     use crate::blocks::kinds::stone::{COBBLESTONE_ID, STONE_ID};
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     #[test]
     fn every_wooden_block_is_flammable() {

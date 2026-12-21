@@ -182,8 +182,6 @@ mod tests {
     use crate::items::stack::ItemStack;
     use crate::player::ground::Ground;
     use bevy::state::app::StatesPlugin;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     #[derive(Resource, Default)]
     struct Items(Vec<LyingItem>);

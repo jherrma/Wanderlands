@@ -37,17 +37,13 @@ use input::{ForwardPresses, move_input};
 use movement::{Body, tick};
 use view::{MouseCounts, PointerHeld, PreviousFeet, camera_transform, look_around, place_camera};
 
-/// The player's plugins for this build: [`PlayerPlugin`], on the web the
-/// reader of the browser's pointer hold with it, and on macOS the reader of
-/// the mouse's own movement. The game adds this one, and so does the test of
-/// the web reader, so both register the same thing.
+/// The player's plugins for this build: [`PlayerPlugin`], and on macOS the
+/// reader of the mouse's own movement with it.
 pub struct PlayerPlugins;
 
 impl PluginGroup for PlayerPlugins {
     fn build(self) -> PluginGroupBuilder {
         let group = PluginGroupBuilder::start::<Self>().add(PlayerPlugin);
-        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
-        let group = group.add(view::BrowserPointerPlugin::<view::WebPage>::default());
         #[cfg(target_os = "macos")]
         let group = group.add(mac_mouse::MacMousePlugin);
         group
@@ -59,8 +55,6 @@ impl PluginGroup for PlayerPlugins {
 #[cfg(test)]
 pub(crate) fn has_the_player(plugins: &PluginGroupBuilder) -> bool {
     let has = plugins.contains::<PlayerPlugin>();
-    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
-    let has = has && plugins.contains::<view::BrowserPointerPlugin<view::WebPage>>();
     #[cfg(target_os = "macos")]
     let has = has && plugins.contains::<mac_mouse::MacMousePlugin>();
     has
@@ -340,7 +334,6 @@ fn move_player<G: Ground>(
 
 #[cfg(test)]
 mod tests {
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use bevy::app::Plugins;
     use bevy::input::InputPlugin;
     use bevy::input::mouse::{AccumulatedMouseMotion, MouseMotion};
@@ -348,8 +341,6 @@ mod tests {
     use bevy::time::TimeUpdateStrategy;
     use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
     use std::time::Duration;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use super::view::look;
     use super::*;
@@ -632,198 +623,6 @@ mod tests {
             player_camera(&mut app).rotation,
             camera_transform(&expected, expected.feet, 0.0).rotation
         );
-    }
-
-    /// A browser page for the tests, which holds the pointer when the test
-    /// says so, and is of the pixel density and browser kind the test says: the
-    /// browser in the web tests cannot hold the pointer or be asked.
-    #[derive(Resource, Clone)]
-    struct TestPage {
-        holds_pointer: bool,
-        pixel_density: f32,
-        chromium: bool,
-        /// How often the browser was asked for unaccelerated movement.
-        asked_for_unaccelerated_movement: usize,
-    }
-
-    impl Default for TestPage {
-        fn default() -> Self {
-            Self {
-                holds_pointer: false,
-                pixel_density: 1.0,
-                chromium: false,
-                asked_for_unaccelerated_movement: 0,
-            }
-        }
-    }
-
-    impl view::BrowserPage for TestPage {
-        fn holds_pointer(&self) -> bool {
-            self.holds_pointer
-        }
-
-        fn pixel_density(&self) -> f32 {
-            self.pixel_density
-        }
-
-        fn is_chromium(&self) -> bool {
-            self.chromium
-        }
-
-        fn ask_for_unaccelerated_movement(&mut self) {
-            self.asked_for_unaccelerated_movement += 1;
-        }
-    }
-
-    /// A test app in the world of the web version, in a browser page the test
-    /// controls.
-    fn app_in_a_browser_page() -> App {
-        app_in_a_browser_page_like(TestPage::default())
-    }
-
-    /// A test app in the world of the web version, in the given browser page
-    /// from the first frame: the game reads the browser kind only once.
-    fn app_in_a_browser_page_like(page: TestPage) -> App {
-        app_in_the_world_with((
-            PlayerPlugin,
-            move |app: &mut App| {
-                app.insert_resource(page.clone());
-            },
-            view::BrowserPointerPlugin::<TestPage>::default(),
-        ))
-    }
-
-    /// The browser takes or lets go of the pointer, in a frame without mouse
-    /// movement.
-    fn browser_holds_the_pointer(app: &mut App, holds: bool) {
-        app.world_mut().resource_mut::<TestPage>().holds_pointer = holds;
-        move_the_mouse(app, Vec2::ZERO);
-    }
-
-    #[test]
-    fn on_the_web_the_view_turns_from_where_it_was_once_the_browser_holds_the_pointer_again() {
-        let mut app = app_in_a_browser_page();
-        browser_holds_the_pointer(&mut app, true);
-        let start = player_body(&mut app);
-        move_the_mouse(&mut app, Vec2::new(50.0, 0.0));
-        let let_go = player_body(&mut app);
-        assert_ne!(
-            (let_go.yaw, let_go.pitch),
-            (start.yaw, start.pitch),
-            "the view turns while the browser holds the pointer"
-        );
-        // The player presses Escape and moves the free pointer across the
-        // page, then clicks back into the game.
-        browser_holds_the_pointer(&mut app, false);
-        move_the_mouse(&mut app, Vec2::new(50.0, 0.0));
-        browser_holds_the_pointer(&mut app, true);
-        move_the_mouse(&mut app, Vec2::new(30.0, 0.0));
-        // The movement made while the pointer is held again turns the view,
-        // from the facing the player had when the pointer was let go.
-        let mut expected = let_go;
-        look(&mut expected, Vec2::new(30.0, 0.0));
-        let after = player_body(&mut app);
-        assert_eq!((after.yaw, after.pitch), (expected.yaw, expected.pitch));
-    }
-
-    /// How the view turns in the one frame in which a held pointer moves, in a
-    /// browser of the given kind on a screen of the given pixel density, when
-    /// winit hands on `motion`: the facing before and after.
-    fn view_turned_by_one_frame_of_movement(
-        pixel_density: f32,
-        chromium: bool,
-        motion: Vec2,
-    ) -> (Body, Body) {
-        let mut app = app_in_a_browser_page_like(TestPage {
-            holds_pointer: true,
-            pixel_density,
-            chromium,
-            ..TestPage::default()
-        });
-        move_the_mouse(&mut app, Vec2::ZERO);
-        let before = player_body(&mut app);
-        move_the_mouse(&mut app, motion);
-        (before, player_body(&mut app))
-    }
-
-    #[test]
-    fn on_the_web_a_browser_that_is_not_a_chromium_one_turns_the_view_equally_far_at_every_pixel_density()
-     {
-        // The same hand movement, which counts `movement` at a pixel density of
-        // 1: winit multiplies it by the density in such a browser.
-        let movement = Vec2::new(12.0, -5.0);
-        let (start, _) = view_turned_by_one_frame_of_movement(1.0, false, movement);
-        let mut expected = start;
-        look(&mut expected, movement);
-        assert_ne!(
-            (expected.yaw, expected.pitch),
-            (start.yaw, start.pitch),
-            "the movement turns the view"
-        );
-        for density in [1.0, 1.5, 2.0] {
-            let (_, after) =
-                view_turned_by_one_frame_of_movement(density, false, movement * density);
-            assert_eq!(
-                (after.yaw, after.pitch),
-                (expected.yaw, expected.pitch),
-                "at a pixel density of {density}"
-            );
-        }
-    }
-
-    fn asks_so_far(app: &App) -> usize {
-        app.world()
-            .resource::<TestPage>()
-            .asked_for_unaccelerated_movement
-    }
-
-    /// A test app whose browser has held the pointer for some frames, so that
-    /// the request made when the hold began is behind it.
-    fn app_in_a_browser_page_that_holds_the_pointer() -> App {
-        let mut app = app_in_a_browser_page();
-        browser_holds_the_pointer(&mut app, true);
-        move_the_mouse(&mut app, Vec2::ZERO);
-        app
-    }
-
-    /// Presses the left button for one update, the frame of the click. The
-    /// button is let go afterwards, so the click is over in the next frame.
-    fn press_left_button(app: &mut App) {
-        app.world_mut()
-            .resource_mut::<ButtonInput<MouseButton>>()
-            .press(MouseButton::Left);
-        app.update();
-        let mut mouse = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
-        mouse.release(MouseButton::Left);
-        mouse.clear();
-    }
-
-    #[test]
-    fn on_the_web_a_click_while_the_browser_holds_the_pointer_asks_again_for_unaccelerated_movement()
-     {
-        let mut app = app_in_a_browser_page_that_holds_the_pointer();
-        let before = asks_so_far(&app);
-        press_left_button(&mut app);
-        app.update();
-        assert_eq!(
-            asks_so_far(&app),
-            before + 1,
-            "the click, which asks for the hold again, leads to one new request"
-        );
-    }
-
-    /// In the web version nothing holds the pointer, in a headless browser or
-    /// under Node.js, so the reader of the browser's hold must keep the view
-    /// from turning.
-    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
-    #[test]
-    fn on_the_web_the_view_does_not_turn_while_the_browser_holds_no_pointer() {
-        let mut app = app_in_the_world_with(PlayerPlugins);
-        let before = player_camera(&mut app);
-        move_the_mouse(&mut app, Vec2::new(50.0, 0.0));
-        move_the_mouse(&mut app, Vec2::new(50.0, 0.0));
-        let after = player_camera(&mut app);
-        assert_eq!(after.rotation, before.rotation, "the view did not turn");
     }
 
     /// Whether the window's cursor options were marked changed in the last

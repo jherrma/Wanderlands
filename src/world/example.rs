@@ -186,10 +186,6 @@ fn grown_log(tree: TreeType) -> Log {
 mod tests {
     use super::*;
 
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
-
     #[test]
     fn the_logs_of_the_example_world_stand_upright() {
         // specification/BLOCKS.md, Trees, Log orientation: the logs of a

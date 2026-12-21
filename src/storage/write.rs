@@ -71,7 +71,7 @@ pub fn prepare_folder(folder: &Path, subfolders: &[&str]) -> io::Result<()> {
     fs::remove_file(probe)
 }
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(test)]
 mod tests {
     use super::*;
 

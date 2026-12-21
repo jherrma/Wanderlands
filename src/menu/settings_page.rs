@@ -43,8 +43,7 @@ use super::slider::{place_fill, place_thumb, slider_track};
 use super::submenu::{BACK_KEY, BACK_LABEL, submenu_footer, submenu_header, submenu_screen};
 use crate::settings::{
     DISTANCE_CHOICES, MAX_SENSITIVITY, MAX_VOLUME, MIN_SENSITIVITY, Quality, QualitySetting,
-    SENSITIVITY_STEP, Settings, VOLUME_STEP, nearest_sensitivity, nearest_volume, shadows_offered,
-    store_settings,
+    SENSITIVITY_STEP, Settings, VOLUME_STEP, nearest_sensitivity, nearest_volume, store_settings,
 };
 use crate::storage::DataFolder;
 use crate::text::font::interface_text;
@@ -169,17 +168,14 @@ impl Switch {
 pub enum Ladder {
     /// How the edges of what is drawn are smoothed.
     AntiAliasing,
-    /// The sun's shadows (issue #569), offered only where
-    /// [`shadows_offered`] says.
+    /// The sun's shadows (issue #569).
     Shadows,
 }
 
 impl Ladder {
     /// The ladders the game offers here, in the order of the page.
     pub fn offered() -> impl Iterator<Item = Ladder> {
-        [Ladder::AntiAliasing, Ladder::Shadows]
-            .into_iter()
-            .filter(|ladder| *ladder != Ladder::Shadows || shadows_offered())
+        [Ladder::AntiAliasing, Ladder::Shadows].into_iter()
     }
 
     /// The setting in `settings`: whether it is on, and its step.
@@ -1225,10 +1221,7 @@ fn on_settings_action(
 #[cfg(test)]
 mod tests {
     use super::*;
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use bevy::state::app::StatesPlugin;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use crate::app_state::AppState;
     use crate::menu::main_menu::{MainMenuPlugin, MenuAction};
@@ -1471,17 +1464,6 @@ mod tests {
         ladder.of(app.world().resource::<Settings>())
     }
 
-    #[cfg(target_arch = "wasm32")]
-    #[test]
-    fn the_web_page_does_not_offer_shadows() {
-        let mut app = app_with_the_page_open(no_folder());
-        assert!(
-            !texts(&mut app)
-                .iter()
-                .any(|text| text.starts_with("Shadows"))
-        );
-    }
-
     #[test]
     fn a_ladder_row_switches_its_setting_off_and_on_again_at_the_step_last_chosen() {
         // Issue #679: off draws nothing; on again draws the step last chosen.
@@ -1568,7 +1550,6 @@ mod tests {
         }
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn the_switches_and_steps_are_written_to_the_settings_file_for_the_next_start() {
         use crate::settings::{load_settings, settings_file};
@@ -1802,7 +1783,6 @@ mod tests {
         );
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn a_moved_slider_is_written_to_the_settings_file_for_the_next_start() {
         use crate::settings::{load_settings, settings_file};
@@ -1939,15 +1919,13 @@ mod tests {
     #[test]
     fn each_section_holds_its_settings() {
         let mut app = app_with_the_page_open(no_folder());
-        let mut graphics = vec![
+        let graphics = vec![
             SettingsAction::Switch(Switch::Vsync),
             SettingsAction::Slider(SliderKind::ViewDistance),
             SettingsAction::Ladder(Ladder::AntiAliasing),
+            SettingsAction::Ladder(Ladder::Shadows),
+            SettingsAction::Switch(Switch::CornerShading),
         ];
-        if shadows_offered() {
-            graphics.push(SettingsAction::Ladder(Ladder::Shadows));
-        }
-        graphics.push(SettingsAction::Switch(Switch::CornerShading));
         let wanted: Vec<(SettingsSection, SettingsAction)> = [
             (
                 SettingsSection::Input,

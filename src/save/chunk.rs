@@ -40,7 +40,7 @@ use crate::blocks::breaking::{LAVA_ID, WATER_ID};
 use crate::blocks::kinds::air::AIR_ID;
 use crate::blocks::kinds::furnace::{Furnace, FurnaceSlots};
 use crate::blocks::state::{BlockStates, MAX_STATES, NO_STATES, is_valid_state_part};
-use crate::ids::{current_block_id, is_valid_id, is_valid_recipe_id};
+use crate::ids::{current_block_id, is_earlier_form_id, is_valid_id};
 use crate::items::stack::ItemStack;
 use crate::world::block_world::{CHUNK_WIDTH, HIGHEST_LEVEL, LOWEST_LEVEL};
 
@@ -603,9 +603,11 @@ fn encode_band_layout(band: &Band, with_states: bool) -> Vec<u8> {
     let mut out = Vec::new();
     out.extend_from_slice(&(palette.len() as u16).to_le_bytes());
     for (id, states) in &palette {
-        // Ids, state names and values are at most 64 bytes, and a block has
-        // at most `MAX_STATES` states, so each length fits in one byte.
-        out.push(id.len() as u8);
+        // An id has no upper limit on its length (`game-mechanics/BLOCKS.md`,
+        // Ids), so its length is stored in as many bytes as it needs. State
+        // names and values are at most 64 bytes, and a block has at most
+        // `MAX_STATES` states, so each of their lengths fits in one byte.
+        push_length(&mut out, id.len());
         out.extend_from_slice(id.as_bytes());
         if !with_states {
             continue;
@@ -715,6 +717,17 @@ fn encode_extras(chunk: &ChunkSave) -> Vec<u8> {
     serde_json::to_vec(&extras).unwrap_or_default()
 }
 
+/// Writes `length` seven bits to a byte, lowest first, with the high bit set
+/// on every byte but the last. A length below 128 is one byte, the same byte
+/// that saves of `save_format` 3.0.0 and before wrote for every id.
+fn push_length(out: &mut Vec<u8>, mut length: usize) {
+    while length >= 0x80 {
+        out.push((length & 0x7f) as u8 | 0x80);
+        length >>= 7;
+    }
+    out.push(length as u8);
+}
+
 /// Reads stored bytes little by little, never past their end.
 struct Bytes<'a> {
     data: &'a [u8],
@@ -731,6 +744,25 @@ impl<'a> Bytes<'a> {
 
     fn u8(&mut self) -> Option<u8> {
         self.take(1).map(|b| b[0])
+    }
+
+    /// A length written by [`push_length`]. `None` when it is cut off or
+    /// does not fit in a `usize`.
+    fn length(&mut self) -> Option<usize> {
+        let mut length: usize = 0;
+        let mut shift: u32 = 0;
+        loop {
+            let byte = self.u8()?;
+            let part = usize::from(byte & 0x7f);
+            if shift >= usize::BITS || (part << shift) >> shift != part {
+                return None;
+            }
+            length |= part << shift;
+            if byte & 0x80 == 0 {
+                return Some(length);
+            }
+            shift += 7;
+        }
     }
 
     fn u16(&mut self) -> Option<u16> {
@@ -840,11 +872,11 @@ fn decode_band_layout(bytes: &[u8], with_states: bool) -> Option<Band> {
     }
     let mut palette: Vec<Entry> = Vec::with_capacity(palette_len);
     for _ in 0..palette_len {
-        let len = usize::from(input.u8()?);
+        let len = input.length()?;
         let id = std::str::from_utf8(input.take(len)?).ok()?;
         // A save of an earlier `save_format` holds ids of the form `namespace:name`, which
         // [`with_current_ids`] reads as the current ids.
-        if !is_valid_id(id) && !is_valid_recipe_id(id) {
+        if !is_valid_id(id) && !is_earlier_form_id(id) {
             return None;
         }
         let states = if with_states {
@@ -1032,8 +1064,6 @@ fn read_extras(input: &mut Bytes) -> Option<ReadExtras> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     const STONE: &str = "wanderlands:block:stone";
     /// The fluid ids of water and lava (`game-mechanics/BLOCKS.md`, Ids).
@@ -1489,6 +1519,21 @@ pub(crate) mod tests {
             1,
             "one palette entry for water"
         );
+    }
+
+    // An id has no upper limit on its length (game-mechanics/BLOCKS.md, Ids): a block of a long
+    // id comes back unchanged after save and load.
+    #[test]
+    fn a_block_of_a_long_id_comes_back_unchanged_after_save_and_load() {
+        let long = format!("a_pack:block:{}", "x".repeat(300));
+        let mut band = Band::air();
+        band.set(0, &long, &NO_STATES);
+        band.set(1, STONE, &NO_STATES);
+        let read = decode_band(&encode_band(&band));
+        assert!(read.is_some(), "the band reads back");
+        let read = read.unwrap_or_else(Band::air);
+        assert_eq!(read.id(0), long);
+        assert_eq!(read.id(1), STONE);
     }
 
     // Writing outside the chunk or a broken id is refused.

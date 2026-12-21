@@ -241,9 +241,6 @@ mod tests {
     use super::*;
     use crate::settings::QualitySetting;
     use bevy::anti_alias::fxaa::Fxaa;
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     #[test]
     fn each_shadow_step_costs_no_less_than_the_one_below() {

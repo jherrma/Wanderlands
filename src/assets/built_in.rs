@@ -480,12 +480,48 @@ pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/textures/blocks/furnace.png"),
     ),
     (
+        "wanderlands:block/furnace_top",
+        include_bytes!("../../assets/textures/blocks/furnace_top.png"),
+    ),
+    (
         "wanderlands:block/furnace_front",
         include_bytes!("../../assets/textures/blocks/furnace_front.png"),
     ),
     (
         "wanderlands:block/furnace_front_lit",
         include_bytes!("../../assets/textures/blocks/furnace_front_lit.png"),
+    ),
+    (
+        "wanderlands:block/fence",
+        include_bytes!("../../assets/textures/blocks/fence.png"),
+    ),
+    (
+        "wanderlands:block/fence_gate",
+        include_bytes!("../../assets/textures/blocks/fence_gate.png"),
+    ),
+    (
+        "wanderlands:block/bed_top",
+        include_bytes!("../../assets/textures/blocks/bed_top.png"),
+    ),
+    (
+        "wanderlands:block/bed_side",
+        include_bytes!("../../assets/textures/blocks/bed_side.png"),
+    ),
+    (
+        "wanderlands:block/oak_sapling",
+        include_bytes!("../../assets/textures/items/oak_sapling.png"),
+    ),
+    (
+        "wanderlands:block/birch_sapling",
+        include_bytes!("../../assets/textures/items/birch_sapling.png"),
+    ),
+    (
+        "wanderlands:block/beech_sapling",
+        include_bytes!("../../assets/textures/items/beech_sapling.png"),
+    ),
+    (
+        "wanderlands:block/pine_sapling",
+        include_bytes!("../../assets/textures/items/pine_sapling.png"),
     ),
     (
         "wanderlands:block/grass",

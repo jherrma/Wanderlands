@@ -281,8 +281,6 @@ mod tests {
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
     use std::time::Duration;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// A tenth of full air: what one bubble stands for.
     const TENTH: u32 = FULL_AIR / BUBBLES;

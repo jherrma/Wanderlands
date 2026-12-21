@@ -92,6 +92,18 @@ impl Sapling {
         }
     }
 
+    /// The logical name of its picture, for the asset lookup: the small
+    /// plant of its tree type, drawn cut out, the same picture its item
+    /// shows.
+    pub fn texture(self) -> &'static str {
+        match self.tree {
+            TreeType::Oak => "wanderlands:block/oak_sapling",
+            TreeType::Birch => "wanderlands:block/birch_sapling",
+            TreeType::Beech => "wanderlands:block/beech_sapling",
+            TreeType::Pine => "wanderlands:block/pine_sapling",
+        }
+    }
+
     /// A sapling is a small passable plant (`game-mechanics/BLOCKS.md`, Blocks:
     /// properties).
     pub fn is_solid(self) -> bool {
@@ -191,9 +203,6 @@ mod tests {
     use crate::blocks::kinds::air::AIR_ID;
     use crate::blocks::kinds::stone::STONE_ID;
     use crate::items::tools::{Material, ToolClass};
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     const CLASSES: [ToolClass; 6] = [
         ToolClass::Pickaxe,

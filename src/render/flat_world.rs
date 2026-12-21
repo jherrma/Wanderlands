@@ -1098,16 +1098,11 @@ fn draw_flat_world<W: DrawnWorld>(
     draw_chunks_with(&mut drawer, &*shown, Some(*budget), background);
 }
 
-/// The pool of other cores that works out the faces of chunks, or `None` in
-/// the web version: it has no other cores, and a task handed to the pool
-/// there runs only when the browser gets control back, so a frame draws the
-/// chunks itself, within the budget (issue #750).
+/// The pool of other cores that works out the faces of chunks, or `None`
+/// where no pool was started: then a frame draws the chunks itself, within
+/// the budget (issue #750).
 fn background_pool() -> Option<&'static AsyncComputeTaskPool> {
-    if cfg!(target_arch = "wasm32") {
-        None
-    } else {
-        AsyncComputeTaskPool::try_get()
-    }
+    AsyncComputeTaskPool::try_get()
 }
 
 /// Draws the chunks of `shown` that need it (issue #498):
@@ -3051,13 +3046,10 @@ fn add_block_faces<W: DrawnWorld>(
 
 #[cfg(test)]
 mod tests {
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use std::collections::{BTreeSet, HashSet};
 
     use super::*;
     use bevy::ecs::system::RunSystemOnce;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// A drawn world of a 2 by 2 square: one dirt block at (0, 0, 0) and,
     /// on top of it, one stone block.

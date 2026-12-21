@@ -465,8 +465,6 @@ mod tests {
     use crate::save::chunk::tests::sample_chunk;
     use crate::save::version::Version;
     use crate::worldgen::WorldSeed;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     fn settings() -> WorldSettings {
         WorldSettings {

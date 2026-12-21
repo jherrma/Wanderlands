@@ -80,11 +80,8 @@ pub const IRON_WATER_BUCKET_ID: &str = Bucket::new(BucketMaterial::Iron, Content
 
 #[cfg(test)]
 mod tests {
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
     use crate::scripting::content::core;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     #[test]
     fn the_wood_bucket_has_no_lava_form() {

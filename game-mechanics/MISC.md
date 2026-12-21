@@ -1,6 +1,6 @@
 # Miscellaneous
 
-Small definitions that need no file of their own: stacking, the hotbar, moving items, picking up, items on the ground, trees, world names, sleeping, and the main menu's time of day. Part of `game-mechanics/`: the index is [README.md](README.md), the status words are in [CONVENTIONS.md](CONVENTIONS.md).
+Small definitions that need no file of their own: stacking, the hotbar, moving items, picking up, items on the ground, trees, world names, sleeping, the main menu's time of day, and the script memory. Part of `game-mechanics/`: the index is [README.md](README.md), the status words are in [CONVENTIONS.md](CONVENTIONS.md).
 
 ## Stacking and inventory
 
@@ -77,3 +77,14 @@ The example world behind the main menu takes its time of day from the system clo
 - Noon is at 12 pm.
 - Dusk is at 6 pm.
 - Night is at 9 pm.
+
+## Script memory
+
+The memory that all scripts may use together (`specification/MENUS.md`, Settings). origin: original. Memory is counted in MiB (1 MiB is 1024 times 1024 bytes).
+
+- The limit is one total for all scripts together, those of the base game and of every mod added up, not a limit for each script. Status: operator.
+- The choices are 16, 32, 64, 128, 256, 512, 1024, 2048 and 4096 MiB, each a power of two, up to the largest choice below. Status: open, proposed.
+- The recommended minimum is 64 MiB. Status: open, proposed.
+- The starting value is 256 MiB. Status: open, proposed.
+- The largest choice is the largest of the choices above that is at most one quarter of the computer's memory. Where the game cannot learn how much memory the computer has, the largest choice is the starting value. Status: open, proposed.
+- A value in the settings file that is not one of the choices reads as the nearest choice that is not larger than it, and never as more than the largest choice; a value below the smallest choice reads as the smallest choice. Status: open, proposed.

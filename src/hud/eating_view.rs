@@ -377,8 +377,6 @@ mod tests {
     use crate::food::{BREAD_ID, CARROT_ID};
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// The note for the tests of what the spec states.
     const SPEC: &str = "specification/FOOD-AND-HUNGER.md, Eating";

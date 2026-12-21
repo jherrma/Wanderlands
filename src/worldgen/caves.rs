@@ -524,8 +524,6 @@ mod tests {
     use std::collections::HashSet;
 
     use super::*;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     fn chunk_columns(chunk: IVec2) -> Vec<IVec2> {
         (0..CHUNK)

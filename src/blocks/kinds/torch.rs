@@ -11,8 +11,9 @@
 //! Blocks: ids and states). Its shape is a thin stick, upright on top of a
 //! block or with its foot against the side of one and leaning away from it;
 //! the block highlight follows that shape, and the torch breaks with the
-//! block it is set on (`game-mechanics/BLOCKS.md`, Blocks: shapes; issue
-//! #797). What the torch lights is issue #219.
+//! block it is set on, also when that block is sand or gravel that starts to
+//! fall (`game-mechanics/BLOCKS.md`, Blocks: shapes; issues #797 and #804).
+//! What the torch lights is issue #219.
 
 use std::time::Duration;
 
@@ -21,6 +22,7 @@ use bevy::math::{IVec3, Vec3};
 use crate::blocks::access::BlockAccess;
 use crate::blocks::kinds::stairs::Facing;
 use crate::blocks::state::{BlockStates, FACING};
+use crate::items::stack::ItemStack;
 use crate::items::tools::Tool;
 use crate::modes::GameMode;
 
@@ -162,7 +164,7 @@ pub fn shape_corner(pos: IVec3, mount: Mount, unit: IVec3) -> Vec3 {
 /// on one of its four sides, each facing away from it
 /// (`game-mechanics/BLOCKS.md`, Blocks: shapes: a torch needs the block it
 /// is set on).
-pub fn set_on(world: &impl BlockAccess, support: IVec3) -> Vec<IVec3> {
+pub fn set_on(world: &(impl BlockAccess + ?Sized), support: IVec3) -> Vec<IVec3> {
     let mounts = std::iter::once(Mount::Top).chain(Facing::ALL.map(Mount::Side));
     mounts
         .filter_map(|mount| {
@@ -174,16 +176,32 @@ pub fn set_on(world: &impl BlockAccess, support: IVec3) -> Vec<IVec3> {
         .collect()
 }
 
+/// Breaks every torch set on the block at `support` (see [`set_on`]) when
+/// that block is taken away other than by the player, as sand or gravel
+/// that starts to fall: each torch gives its drop where it stood, as if the
+/// player had broken it (`game-mechanics/BLOCKS.md`, Blocks: shapes). Call
+/// it once the block at `support` is gone. Returns the places of the
+/// torches broken.
+pub fn break_set_on(world: &mut (impl BlockAccess + ?Sized), support: IVec3) -> Vec<IVec3> {
+    let mut broken = set_on(&*world, support);
+    broken.retain(|&place| {
+        if !world.remove_block(place) {
+            return false;
+        }
+        let (item, count) = drops();
+        world.drop_item(place, ItemStack::new(item, count));
+        true
+    });
+    broken
+}
+
 #[cfg(test)]
 mod tests {
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
     use crate::blocks::breaking::{break_time, drop};
     use crate::items::tools::{Material, ToolClass};
     use crate::player::ground::Collision;
     use crate::world::block_kinds::collision_of;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     const MATERIALS: [Material; 6] = [
         Material::Wood,
@@ -289,6 +307,34 @@ mod tests {
                 "{facing:?}: the top leans 1/4 block away, {nearest_top}"
             );
         }
+    }
+
+    #[test]
+    fn a_torch_on_the_ground_stands_upright_in_the_centre_of_the_blocks_top_face() {
+        // game-mechanics/BLOCKS.md, Blocks: shapes: the middle of its foot is
+        // above the middle of the top face of the block below, and its top
+        // is straight above its foot.
+        let pos = IVec3::new(4, 10, -3);
+        let centre = (pos - IVec3::Y).as_vec3() + Vec3::new(0.5, 1.0, 0.5);
+        let middle = |y: i32| {
+            let corners =
+                [0, 1].map(|x| [0, 1].map(|z| shape_corner(pos, Mount::Top, IVec3::new(x, y, z))));
+            corners
+                .into_iter()
+                .flatten()
+                .fold(Vec3::ZERO, |sum, c| sum + c)
+                / 4.0
+        };
+        assert!(
+            (middle(0) - centre).length() < 1.0e-5,
+            "the foot stands in the centre of the face: {}",
+            middle(0)
+        );
+        let top = middle(1);
+        assert!(
+            (top.x - centre.x).abs() < 1.0e-5 && (top.z - centre.z).abs() < 1.0e-5,
+            "the top is straight above the foot: {top}"
+        );
     }
 
     #[test]

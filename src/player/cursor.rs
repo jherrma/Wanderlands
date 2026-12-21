@@ -26,11 +26,9 @@ pub(crate) fn hold_cursor_in_play(
     }
 }
 
-/// Asks for the hold again when the player clicks. A browser ends the hold
-/// itself (Escape, switching tabs) while the options still say it is wanted,
-/// so nothing would ask again; marking the options changed makes the window
-/// apply them once more, and the click gives the browser the user activation
-/// it needs to allow it.
+/// Asks for the hold again when the player clicks. Should the hold end while
+/// the options still say it is wanted, nothing would ask again; marking the
+/// options changed makes the window apply them once more.
 pub(super) fn hold_cursor_again(
     mouse: Res<ButtonInput<MouseButton>>,
     mut cursors: Query<&mut CursorOptions, With<PrimaryWindow>>,

@@ -618,8 +618,6 @@ mod tests {
     use super::*;
     use crate::render::sky::DAY_SKY;
     use crate::render::view_fog::edge_fog;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// The highest level the land reaches, and the highest level of the
     /// world (`game-mechanics/WORLD.md`, World height, Terrain height).

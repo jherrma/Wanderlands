@@ -106,9 +106,6 @@ fn is_paused(pause: Option<&State<PauseState>>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use bevy::state::app::StatesPlugin;
 

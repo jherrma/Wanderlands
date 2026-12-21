@@ -194,8 +194,6 @@ mod tests {
     use crate::worldgen::generate::{generate_blocks, generate_tuned};
     use crate::worldgen::seed::WorldSeed;
     use crate::worldgen::terrain::Terrain;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use crate::blocks::breaking::WATER_ID;
 

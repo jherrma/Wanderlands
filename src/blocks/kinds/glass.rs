@@ -45,7 +45,6 @@ pub fn break_time(_tool: Option<Tool>, mode: GameMode) -> Duration {
 
 #[cfg(test)]
 mod tests {
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use std::time::Duration;
 
     use super::*;
@@ -54,8 +53,6 @@ mod tests {
     use crate::modes::GameMode;
     use crate::player::ground::Collision;
     use crate::world::block_kinds::collision_of;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     const MATERIALS: [Material; 6] = [
         Material::Wood,

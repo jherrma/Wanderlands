@@ -183,8 +183,6 @@ mod tests {
     use super::*;
     use crate::crafting::recipes::STICK_ID;
     use crate::inventory::{GRID_SLOTS, HOTBAR_SLOTS};
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     const DIRT: &str = "wanderlands:item:dirt";
     const SAND: &str = "wanderlands:item:sand";

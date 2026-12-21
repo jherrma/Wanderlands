@@ -454,23 +454,18 @@ mod tests {
     }
 
     /// Gives `app` a data folder that can be written, so that a world that
-    /// is saved would get an id. The web build has the browser's storage.
+    /// is saved would get an id.
     fn give_writable_folder(app: &mut App) {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            use std::sync::atomic::{AtomicUsize, Ordering};
-            static NEXT: AtomicUsize = AtomicUsize::new(0);
-            let folder = std::env::temp_dir().join(format!(
-                "wanderlands-debug-worldgen-{}-{}",
-                std::process::id(),
-                NEXT.fetch_add(1, Ordering::Relaxed)
-            ));
-            let _ = std::fs::remove_dir_all(&folder);
-            app.insert_resource(crate::storage::DataFolder::open_folder(folder.clone()))
-                .insert_resource(Scratch(folder));
-        }
-        #[cfg(target_arch = "wasm32")]
-        app.insert_resource(crate::storage::DataFolder::BrowserStorage);
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let folder = std::env::temp_dir().join(format!(
+            "wanderlands-debug-worldgen-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&folder);
+        app.insert_resource(crate::storage::DataFolder::open_folder(folder.clone()))
+            .insert_resource(Scratch(folder));
     }
 
     /// A test app on the main menu, with the save area and the tool.

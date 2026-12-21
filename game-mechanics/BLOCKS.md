@@ -6,17 +6,17 @@ Block and item ids, block states, block properties, drops and tools, block shape
 
 `specification/BLOCKS.md`, `specification/ITEMS.md`.
 
-- Every block, item and fluid kind has exactly one id, written `namespace:kind:descriptor`, which never changes. Saves, network messages and data files always store the full id, never a number or an id without its namespace or kind. Status: operator.
-- The kinds are `block` (a block in the world), `item` (an item in a slot, held or dropped) and `fluid` (a fluid in the world). A new kind is added only by a change to this list. Status: operator.
-- The namespace and the descriptor each use only lower-case `a` to `z`, `0` to `9` and `_`, and are at least one character long. The kind is one of the kinds above. The three parts are joined by exactly two `:`. A whole id is at most 64 characters. A descriptor is unique within its namespace and kind. Status: operator.
+- Every block, item, fluid and creature kind and every recipe has exactly one id, written `namespace:kind:descriptor`, which never changes. Saves, network messages and data files always store the full id, never a number or an id without its namespace or kind. Status: operator.
+- The kinds are `block` (a block in the world), `item` (an item in a slot, held or dropped), `fluid` (a fluid in the world), `recipe` (a crafting or furnace recipe) and `creature` (a creature kind). A new kind is added only by a change to this list. Status: operator.
+- The namespace and the descriptor each use only lower-case `a` to `z`, `0` to `9` and `_`, and are at least one character long. The kind is one of the kinds above. The three parts are joined by exactly two `:`. An id has no upper limit on its length. A descriptor is unique within its namespace and kind. Status: operator.
 - A feature pack's namespace is its manifest id; a feature pack MUST NOT use `wanderlands`. A mod's ids follow the same form in its own namespace. Status: operator.
 - A save or message that names an id that is not present is kept and reported, never a crash and never a deletion (`AGENTS.md` rule 28). Status: operator.
 - The base game's namespace is `wanderlands`. The base game's dirt block is `wanderlands:block:dirt`, the dirt item is `wanderlands:item:dirt` and water is `wanderlands:fluid:water`. Status: operator.
 - A block and the item that stands for it are always two ids of two kinds, even when their descriptors match: the dirt block is `wanderlands:block:dirt` and the dirt item `wanderlands:item:dirt`. An item that is placed as a block has the descriptor of that block. Status: operator.
 - Water is `wanderlands:fluid:water` and lava is `wanderlands:fluid:lava`. Still and flowing are levels of one fluid kind, never separate ids. Other blocks, obsidian included, are of the kind `block`. Status: operator.
-- No descriptor carries a prefix or suffix that repeats its kind, such as `fluid_` or `_item`, for any block, item or fluid. Status: operator.
-- An id of the earlier form `namespace:name`, which a save or settings file written before may hold, is read as the kind its place names: in a block position the block `namespace:block:name`, in an item position the item `namespace:item:name`; a name `fluid_x` in a block position is the fluid `namespace:fluid:x`. Saving writes the form `namespace:kind:descriptor`. A mod that defines an id of the earlier form gets an error that names the mod and the id. Status: operator.
-- A recipe's id is written `namespace:name`, with the character rules of the namespace and the descriptor above for each part, and is at most 64 characters. Status: operator.
+- No descriptor carries a prefix or suffix that repeats its kind, such as `fluid_`, `_item` or `_recipe`, for any id. Status: operator.
+- An id of the earlier form `namespace:name`, which a save or settings file written before may hold, is read as the kind its place names: in a block position the block `namespace:block:name`, in an item position the item `namespace:item:name`; a name `fluid_x` in a block position is the fluid `namespace:fluid:x`. Saving writes the form `namespace:kind:descriptor`. A mod that defines an id of the earlier form, a recipe id included, or names a recipe of the earlier form as the one it replaces, gets an error that names the mod and the id. Status: operator.
+- A recipe's id is of the kind `recipe`, such as `wanderlands:recipe:planks`. A creature kind's id is of the kind `creature`, such as `wanderlands:creature:placeholder_cube`. Status: operator.
 - The names that find textures and sounds are not ids: changing an id changes no texture or sound. Status: operator.
 - Tree type, facing, growth stage, wet tilled dirt and an open fence gate are states of one kind, never separate ids. Status: operator.
 - The side a torch is set on is its state `facing`, the same state name as stairs use. Its values are `up` (the torch stands on top of a block, upright) and `north`, `south`, `east` and `west`. A side value names the side of the supporting block that the torch is set on, and also the direction the torch leans: its top points away from the supporting block toward that direction. A torch with `facing` `north` is on the north side of its supporting block, sits in the space north of it, and leans north. Status: operator.
@@ -208,10 +208,12 @@ Open questions:
 - The fence's collision is 1.5 blocks high; its model is 1 block high. Status: reference.
 - A closed fence gate's collision is 1.5 blocks high, like the fence's.
 - The bed's footprint is 2 by 1 squares; its model is 0.5 blocks high, and its collision fills the full block height of 1.
-- The torch's shape is a thin stick 1/8 block wide and deep (2 to the power of -3) and 7/8 block high, its foot at the bottom of its square; it is not a power of two because the torch reaches nearly to the top of its square. A torch on top of a block (`facing` `up`) stands upright in the middle of its square. Status: open, proposed value.
+- The torch's shape is a thin stick 1/8 block wide and deep (2 to the power of -3) and 7/8 block high, its foot at the bottom of its square; it is not a power of two because the torch reaches nearly to the top of its square. Status: open, proposed value.
+- A torch placed on the ground, on top of a block (`facing` `up`), stands upright in the centre of that block's top face: the middle of its foot is above the middle of the face, and its top is straight above its foot. Status: operator.
 - A torch on the side of a block stands with its foot against that block: the side of its foot touches the block's face, in the middle of that face's width. It leans away from the block: its top is 1/4 block (2 to the power of -2) further from the block than its foot. Status: open, proposed value.
 - The block highlight of a torch is the border of this shape, leaning with it, not of its whole square. Status: open.
 - A torch needs the block it is set on: when that block is broken, the torch breaks with it and gives its drop, as if the player had broken it, like a plant on the block under it ([Blocks: plants](#blocks-plants)). Status: open, proposed.
+- When the block a torch is set on is sand or gravel and starts to fall (`specification/FALLING-BLOCKS.md`), the torch breaks and gives its drop where it stood, as if the player had broken it. Status: operator.
 
 ## Blocks: plants
 

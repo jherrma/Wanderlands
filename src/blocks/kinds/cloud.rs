@@ -39,12 +39,9 @@ pub const CLOUD: CloudDef = CloudDef {
     reason = "the cloud is one constant; these tests hold its values to the game spec"
 )]
 mod tests {
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
     use crate::blocks::breaking::{break_time, drop};
     use crate::modes::GameMode;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     #[test]
     fn the_cloud_is_never_broken_and_drops_nothing() {

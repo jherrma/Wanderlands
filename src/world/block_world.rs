@@ -288,9 +288,6 @@ mod tests {
     use crate::blocks::kinds::stone::STONE_ID;
     use crate::blocks::state::{ORIENTATION, TREE_TYPE};
     use crate::world::registry::BlockRegistry;
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     fn stone_world() -> (BlockRegistry, BlockKind) {
         let registry = BlockRegistry::bootstrap();
@@ -624,10 +621,6 @@ mod tests {
     // Acceptance: the world does not depend on the clock or on how the work
     // is spread over the machine.
     #[test]
-    #[cfg_attr(
-        target_arch = "wasm32",
-        ignore = "starts threads, which the web version cannot start"
-    )]
     fn the_same_sets_give_the_same_world_on_any_number_of_threads() {
         let (_, stone) = stone_world();
         let ops = random_ops(7, 4000, &[AIR, stone]);

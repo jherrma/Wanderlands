@@ -69,7 +69,6 @@ fn spawn_crosshair(mut commands: Commands) {
 
 #[cfg(test)]
 mod tests {
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
     use crate::assets::lookup::AssetLookup;
     use crate::text::font::InterfaceFontPlugin;
@@ -82,8 +81,6 @@ mod tests {
         ui::UiPlugin,
         window::{PrimaryWindow, WindowResolution},
     };
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// An app that lays out the world's UI with the engine's own layout, in a
     /// primary window of this physical size and display scaling, with the

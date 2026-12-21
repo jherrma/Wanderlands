@@ -15,11 +15,15 @@ The faces:
 - furnace_front: the same panel with a dark, barred fire opening, for a cold
   furnace;
 - furnace_front_lit: the opening full of fire, for a burning furnace
-  (specification/BLOCKS.md, Furnace: it looks lit while it burns).
+  (specification/BLOCKS.md, Furnace: it looks lit while it burns);
+- furnace_top: the panel with a small square smoke vent behind a grate, for
+  the top and the bottom.
 Colours were picked by hand. Needs `materialcraft-cli` (TOOLS.md,
 MaterialCraft). Run it from the repository root:
 
-    python3 scripts/make_furnace_textures.py
+    python3 scripts/make_furnace_textures.py [face ...]
+
+With face names, only those faces are built.
 """
 
 import sys
@@ -33,6 +37,9 @@ from make_stone_textures import OUT, SRC, Function, build  # noqa: E402
 # The opening of the front face, in whole pixels, ends included.
 OPEN_X = (4, 11)
 OPEN_Y = (8, 13)
+
+# The smoke vent of the top face, in whole pixels, ends included.
+VENT = (5, 10)
 
 
 def at_least(fn: Function, v: int, a: int) -> int:
@@ -115,6 +122,20 @@ def front_function(lit: bool) -> dict:
     return fn.result(fn.lerp(face, inside, opening(fn, x, y)))
 
 
+def top_function() -> dict:
+    fn = Function()
+    pixel, x, y = coords(fn)
+    lo, hi = VENT
+    ring = fn.mul(between(fn, x, lo - 1, hi + 1), between(fn, y, lo - 1, hi + 1))
+    vent = fn.mul(between(fn, x, lo, hi), between(fn, y, lo, hi))
+    face = fn.lerp(panel(fn, pixel, x, y), fn.colour("#3a3a3e"), fn.sub(ring, vent))
+    # A soot-dark hollow crossed by an iron grate, one bar each way.
+    grate = either(fn, between(fn, x, 7, 8), between(fn, y, 7, 8))
+    hollow = fn.lerp(fn.colour("#141416"), fn.colour("#222226"), fn.steps(fn.hash(pixel, (23.19, 47.83)), 2))
+    inside = fn.lerp(hollow, fn.colour("#4a4a50"), grate)
+    return fn.result(fn.lerp(face, inside, vent))
+
+
 if __name__ == "__main__":
     SRC.mkdir(parents=True, exist_ok=True)
     OUT.mkdir(parents=True, exist_ok=True)
@@ -122,7 +143,12 @@ if __name__ == "__main__":
         "furnace": side_function(),
         "furnace_front": front_function(lit=False),
         "furnace_front_lit": front_function(lit=True),
+        "furnace_top": top_function(),
     }
+    wanted = sys.argv[1:] or list(functions)
+    unknown = [name for name in wanted if name not in functions]
+    if unknown:
+        sys.exit(f"unknown texture: {', '.join(unknown)}")
     with tempfile.TemporaryDirectory() as tmp:
-        for name, function in functions.items():
-            build(name, function, Path(tmp))
+        for name in wanted:
+            build(name, functions[name], Path(tmp))

@@ -153,8 +153,6 @@ mod tests {
 
     use super::*;
     use crate::worldgen::generate::generate_blocks;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// The lowest level (`game-mechanics/WORLD.md`, World height).
     const LEVEL_0: i32 = 0;

@@ -101,8 +101,6 @@ pub fn choose(climate: Climate) -> Biome {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     fn climate(c: f64, e: f64, pv: f64, t: f64, h: f64) -> Climate {
         Climate { c, e, pv, t, h }

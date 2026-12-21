@@ -78,10 +78,6 @@ mod tests {
     use crate::blocks::def::drops;
     use crate::items::tools::{Material, Tool};
 
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
-
     const MATERIALS: [Material; 6] = [
         Material::Wood,
         Material::Stone,

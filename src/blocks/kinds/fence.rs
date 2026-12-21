@@ -61,6 +61,10 @@ pub struct FenceDef {
     pub drop: &'static str,
     /// Its hardness, which gives its breaking times (`blocks::times`).
     pub hardness: Hardness,
+    /// The logical name of the texture of every face, for the asset lookup.
+    /// Both kinds are of the wood of their items; until the fence's own
+    /// shape is drawn, each face shows the posts and rails on a dark ground.
+    pub texture: &'static str,
 }
 
 /// The fence (`game-mechanics/BLOCKS.md`, row Fence of each table).
@@ -71,6 +75,7 @@ pub const FENCE: FenceDef = FenceDef {
     light: 0,
     drop: FENCE_ID,
     hardness: times::HARDNESS_2_0,
+    texture: "wanderlands:block/fence",
 };
 
 /// The fence gate (`game-mechanics/BLOCKS.md`, row Fence gate of each table).
@@ -81,6 +86,7 @@ pub const FENCE_GATE: FenceDef = FenceDef {
     light: 0,
     drop: FENCE_GATE_ID,
     hardness: times::HARDNESS_2_0,
+    texture: "wanderlands:block/fence_gate",
 };
 
 /// The kinds of this module.
@@ -208,9 +214,6 @@ mod tests {
     use super::*;
     use crate::items::tools::Material;
     use std::collections::HashMap;
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     const MATERIALS: [Material; 6] = [
         Material::Wood,

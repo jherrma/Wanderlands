@@ -159,6 +159,9 @@ impl FallingBlocks {
                 if !world.remove_block(place) {
                     break;
                 }
+                // A torch set on it would hang in the air: it breaks into its
+                // drop (`game-mechanics/BLOCKS.md`, Blocks: shapes).
+                torch::break_set_on(world, place);
                 let serial = self.next_serial;
                 self.next_serial = self.next_serial.wrapping_add(1);
                 self.blocks.push(FallingBlock::starting(serial, &id, place));
@@ -368,10 +371,6 @@ fn settle<W: FallingWorld + Resource<Mutability = Mutable>>(
 pub(super) mod tests {
     use std::collections::HashMap;
 
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
-
     use super::*;
 
     const SAND: &str = "wanderlands:block:sand";
@@ -390,6 +389,8 @@ pub(super) mod tests {
     #[derive(Resource, Debug, Default)]
     pub(crate) struct TestWorld {
         blocks: HashMap<IVec3, String>,
+        /// The states of the blocks that have any.
+        states: HashMap<IVec3, crate::blocks::state::BlockStates>,
         changed: BTreeSet<(i32, i32, i32)>,
         /// The items left lying in the world: place, full id and count.
         pub(crate) items: Vec<(IVec3, String, u32)>,
@@ -405,6 +406,7 @@ pub(super) mod tests {
                 .collect();
             Self {
                 blocks,
+                states: HashMap::new(),
                 changed: BTreeSet::new(),
                 items: Vec::new(),
             }
@@ -429,11 +431,16 @@ pub(super) mod tests {
             self.blocks.get(&pos).map(String::as_str)
         }
 
+        fn block_states(&self, pos: IVec3) -> crate::blocks::state::BlockStates {
+            self.states.get(&pos).cloned().unwrap_or_default()
+        }
+
         fn holds(&self, pos: IVec3) -> bool {
             pos.y >= 0
         }
 
         fn remove_block(&mut self, pos: IVec3) -> bool {
+            self.states.remove(&pos);
             let removed = self.blocks.remove(&pos).is_some();
             if removed {
                 self.changed.insert(pos.into());
@@ -662,6 +669,60 @@ pub(super) mod tests {
         assert!(!lets_fall(&world, IVec3::new(0, 3, 0)), "stone");
         assert!(!lets_fall(&world, IVec3::new(0, 4, 0)), "sand");
         assert!(!lets_fall(&world, IVec3::new(0, -1, 0)), "below the world");
+    }
+
+    #[test]
+    fn a_torch_set_on_sand_or_gravel_that_starts_to_fall_breaks_and_drops_its_item() {
+        // game-mechanics/BLOCKS.md, Blocks: shapes: a torch set on sand or
+        // gravel that starts to fall breaks and gives its drop where it
+        // stood; a torch set on another block stays.
+        use crate::blocks::state::{BlockStates, FACING};
+        for falls in [SAND, GRAVEL] {
+            let mut blocks = ground(3);
+            let support = IVec3::new(0, 10, 0);
+            let on_top = support + IVec3::Y;
+            let on_side = support + IVec3::NEG_Z;
+            let elsewhere = IVec3::new(1, 4, 1);
+            blocks.extend([
+                (support - IVec3::Y, DIRT),
+                (support, falls),
+                (on_top, torch::ID),
+                (on_side, torch::ID),
+                (elsewhere, torch::ID),
+            ]);
+            let mut world = TestWorld::made(&blocks);
+            let facing = |value: &str| BlockStates::new().with(FACING, value).unwrap_or_default();
+            world.states.insert(on_top, facing("up"));
+            world.states.insert(on_side, facing("north"));
+            world.states.insert(elsewhere, facing("up"));
+            let mut falling = FallingBlocks::default();
+            assert!(world.remove_block(support - IVec3::Y));
+            run_to_rest(&mut world, &mut falling, 200);
+            assert_eq!(world.at(IVec3::new(0, 4, 0)), Some(falls), "it fell");
+            for torch in [on_top, on_side] {
+                assert_eq!(world.at(torch), None, "{falls}: no torch hangs at {torch}");
+            }
+            let mut dropped: Vec<_> = world
+                .items
+                .iter()
+                .map(|(place, id, count)| (<(i32, i32, i32)>::from(*place), id.as_str(), *count))
+                .collect();
+            dropped.sort();
+            let mut expected = vec![
+                (on_top.into(), torch::ITEM_ID, 1),
+                (on_side.into(), torch::ITEM_ID, 1),
+            ];
+            expected.sort();
+            assert_eq!(
+                dropped, expected,
+                "{falls}: each torch drops where it stood"
+            );
+            assert_eq!(
+                world.at(elsewhere),
+                Some(torch::ID),
+                "a torch on another block stays"
+            );
+        }
     }
 
     #[test]

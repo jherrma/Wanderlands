@@ -65,6 +65,15 @@ pub const BED: BedDef = BedDef {
     collision_height: 1.0,
 };
 
+/// The logical name of the texture of the bed's top: the blanket.
+pub const TOP_TEXTURE: &str = "wanderlands:block/bed_top";
+
+/// The logical name of the texture of the bed's sides: the blanket over the
+/// wooden frame. Which of its two squares is the head and which the foot is
+/// open in the game spec (`game-mechanics/BLOCKS.md`, Blocks: ids and states),
+/// so both squares look alike.
+pub const SIDE_TEXTURE: &str = "wanderlands:block/bed_side";
+
 /// The four directions a bed can lie in, along the grid.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Direction {
@@ -173,11 +182,7 @@ pub fn burn_time() -> Option<Duration> {
     reason = "the bed is one constant; these tests hold its values to the game spec"
 )]
 mod tests {
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use std::f32::consts::{FRAC_PI_2, PI};
-
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use super::*;
     use crate::items::tools::{Material, ToolClass};

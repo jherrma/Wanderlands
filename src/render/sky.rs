@@ -52,8 +52,6 @@ pub(super) fn follow_the_time_of_day(
 mod tests {
     use super::*;
     use crate::render::view_fog::edge_fog;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// Noon, sunset and midnight (`game-mechanics/LIGHT.md`, Sky light and
     /// time of day).

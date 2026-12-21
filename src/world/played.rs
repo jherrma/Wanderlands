@@ -482,8 +482,6 @@ mod tests {
     use super::*;
     use crate::blocks::kinds::torch::ID as TORCH_ID;
     use crate::worldgen::WorldSeed;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     fn world() -> MadeWorld {
         MadeWorld::new_world(WorldSeed::chosen(31))

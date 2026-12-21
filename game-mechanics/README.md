@@ -37,7 +37,7 @@ Values carry a status word, defined in [CONVENTIONS.md](CONVENTIONS.md) (Status 
 | [CONTROLLER.md](CONTROLLER.md) | What numbers does the game controller use? |
 | [SAVING.md](SAVING.md) | How often does the game save, which versions does a save record, what is the save file, and where are saves, settings and key bindings kept on each platform? |
 | [SOUND.md](SOUND.md) | How loud, how long, how far and how varied is each group of sounds, how often do repeating sounds play, what range does the volume setting have, and which material does each block sound like? |
-| [MISC.md](MISC.md) | Small definitions: stacking, the hotbar, picking up, items on the ground, trees, world names, the new world's starting choices, sleeping, the main menu's time of day. |
+| [MISC.md](MISC.md) | Small definitions: stacking, the hotbar, picking up, items on the ground, trees, world names, the new world's starting choices, sleeping, the main menu's time of day, the script memory. |
 
 ## Dictionary
 
@@ -188,6 +188,7 @@ Every heading of every file in this directory, and the terms they define, with t
 | Save locations (heading) | [SAVING.md](SAVING.md) |
 | Save versions (heading) | [SAVING.md](SAVING.md) |
 | Saving (heading) | [SAVING.md](SAVING.md) |
+| Script memory (heading) | [MISC.md](MISC.md) |
 | Shadow quality (heading) | [LIGHT.md](LIGHT.md) |
 | Reference heights (heading) | [WORLD.md](WORLD.md) |
 | Snow, snow block, snowball | [BLOCKS.md](BLOCKS.md), [BREAKING-TIMES.md](BREAKING-TIMES.md), [RECIPES.md](RECIPES.md) |

@@ -3,8 +3,7 @@
 //! Everything here is worked out from an [`Environment`]: the platform, the
 //! kind of build, the environment variables and the command line. The
 //! environment is passed in rather than read here, so every desktop
-//! platform's rule can be checked on any desktop platform. The web version
-//! has no absolute paths, so the folder rules are not checked there.
+//! platform's rule can be checked on any desktop platform.
 
 use std::ffi::{OsStr, OsString};
 use std::fmt;
@@ -29,16 +28,12 @@ pub enum Platform {
     Unix,
     MacOs,
     Windows,
-    /// The browser: there is no folder.
-    Web,
 }
 
 impl Platform {
     /// The platform the game was built for.
     pub const fn current() -> Self {
-        if cfg!(target_arch = "wasm32") {
-            Self::Web
-        } else if cfg!(target_os = "macos") {
+        if cfg!(target_os = "macos") {
             Self::MacOs
         } else if cfg!(target_os = "windows") {
             Self::Windows
@@ -147,8 +142,6 @@ impl Environment {
 pub enum Location {
     /// A folder on the computer.
     Folder(PathBuf),
-    /// The browser's storage for the game's site (the web build).
-    BrowserStorage,
 }
 
 /// Why no data folder could be worked out.
@@ -194,12 +187,9 @@ impl fmt::Display for LocationError {
 impl std::error::Error for LocationError {}
 
 /// Where the player's data is kept, in this order: the command line, the
-/// environment variable, the browser on the web, a debug build's own folder
+/// environment variable, a debug build's own folder
 /// (unless it was asked for the release folder), the platform's folder.
 pub fn data_location(env: &Environment) -> Result<Location, LocationError> {
-    if env.platform == Platform::Web {
-        return Ok(Location::BrowserStorage);
-    }
     if let Some(folder) = &env.command_line.data_dir {
         return Ok(Location::Folder(folder.clone()));
     }
@@ -239,7 +229,6 @@ pub fn release_data_folder(env: &Environment) -> Result<PathBuf, LocationError> 
         Platform::Windows => absolute_variable(env.local_app_data.as_deref())
             .map(|local| local.join("Wanderlands"))
             .ok_or(LocationError::NoBaseFolder("LOCALAPPDATA")),
-        Platform::Web => Err(LocationError::NoBaseFolder("the browser has no folder")),
     }
 }
 
@@ -258,9 +247,6 @@ fn absolute_variable(value: Option<&OsStr>) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// An absolute path on the platform the tests run on.
     fn root() -> PathBuf {
@@ -299,10 +285,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(
-        target_arch = "wasm32",
-        ignore = "checks a desktop folder rule that needs an absolute path, and no path is absolute in the web version, which keeps its data in the browser"
-    )]
     fn unix_uses_the_xdg_data_home() {
         let mut env = release(Platform::Unix);
         env.xdg_data_home = Some(root().join("data").into());
@@ -310,10 +292,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(
-        target_arch = "wasm32",
-        ignore = "checks a desktop folder rule that needs an absolute path, and no path is absolute in the web version, which keeps its data in the browser"
-    )]
     fn unix_falls_back_to_local_share_when_xdg_data_home_is_unset() {
         let env = release(Platform::Unix);
         let expected = root()
@@ -324,10 +302,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(
-        target_arch = "wasm32",
-        ignore = "checks a desktop folder rule that needs an absolute path, and no path is absolute in the web version, which keeps its data in the browser"
-    )]
     fn unix_falls_back_when_xdg_data_home_is_empty_or_relative() {
         let expected = root()
             .join("home")
@@ -345,10 +319,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(
-        target_arch = "wasm32",
-        ignore = "checks a desktop folder rule that needs an absolute path, and no path is absolute in the web version, which keeps its data in the browser"
-    )]
     fn macos_uses_application_support() {
         let env = release(Platform::MacOs);
         let expected = root()
@@ -361,10 +331,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(
-        target_arch = "wasm32",
-        ignore = "checks a desktop folder rule that needs an absolute path, and no path is absolute in the web version, which keeps its data in the browser"
-    )]
     fn windows_uses_the_local_app_data_folder() {
         let env = release(Platform::Windows);
         let expected = root()
@@ -386,13 +352,6 @@ mod tests {
     }
 
     #[test]
-    fn the_web_build_keeps_its_data_in_the_browser() {
-        for env in [release(Platform::Web), debug(Platform::Web)] {
-            assert_eq!(data_location(&env), Ok(Location::BrowserStorage));
-        }
-    }
-
-    #[test]
     fn a_debug_build_keeps_its_data_next_to_its_executable() {
         for platform in [Platform::Unix, Platform::MacOs, Platform::Windows] {
             let env = debug(platform);
@@ -402,10 +361,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(
-        target_arch = "wasm32",
-        ignore = "checks a desktop folder rule that needs an absolute path, and no path is absolute in the web version, which keeps its data in the browser"
-    )]
     fn a_debug_build_can_use_the_release_folder_through_its_setting() {
         for platform in [Platform::Unix, Platform::MacOs, Platform::Windows] {
             let mut env = debug(platform);
@@ -419,10 +374,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(
-        target_arch = "wasm32",
-        ignore = "checks a desktop folder rule that needs an absolute path, and no path is absolute in the web version, which keeps its data in the browser"
-    )]
     fn the_environment_variable_overrides_the_folder() {
         let chosen = root().join("chosen");
         for env in [
@@ -465,10 +416,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(
-        target_arch = "wasm32",
-        ignore = "checks a desktop folder rule that needs an absolute path, and no path is absolute in the web version, which keeps its data in the browser"
-    )]
     fn the_command_line_reads_both_forms_of_the_flag() {
         let chosen = root().join("chosen");
         let spaced =

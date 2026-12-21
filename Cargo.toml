@@ -31,18 +31,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 # Scripts (src/scripting/, issue 777): Luau, which accepts Lua 5.1 syntax, built from its bundled
-# source with a C++17 compiler, so no system library is needed. Not built for the web, which
-# the scripting spike leaves out.
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# source with a C++17 compiler, so no system library is needed.
 mlua = { version = "0.12", default-features = false, features = ["luau", "vendored"] }
-
-# On the web the random source is the browser's.
-[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
-getrandom = { version = "0.4", features = ["wasm_js"] }
-# On the web the local clock time is the browser's.
-chrono = { version = "0.4", default-features = false, features = ["clock", "wasmbind"] }
-# Whether the browser still holds the mouse pointer in the game, and which engine it is (src/player/view.rs).
-web-sys = { version = "0.3.107", features = ["Document", "Element", "Navigator", "Window"] }
 
 # The mouse's own movement on macOS 14 and later (src/player/mac_mouse.rs, issue 307).
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -55,14 +45,6 @@ objc2-game-controller = { version = "0.3.2", default-features = false, features 
 [dev-dependencies]
 rodio = { version = "0.22", default-features = false }
 
-# Runs the tests in the web version (scripts/test-web.sh, issue 230). Its version
-# follows the wasm-bindgen version in Cargo.lock.
-[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
-wasm-bindgen-test = "0.3.80"
-# Lets a web test wait for the browser's task queue, where a save runs
-# (src/menu/pause_menu.rs, issue 536). Its version follows wasm-bindgen-test's.
-wasm-bindgen-futures = "0.4.80"
-
 # Unsafe code is denied everywhere except the module that reads the mouse on
 # macOS (src/player/mac_mouse.rs), whose system calls are all unsafe in Rust.
 [lints.rust]
@@ -73,13 +55,6 @@ unsafe_code = "deny"
 unwrap_used = "deny"
 expect_used = "deny"
 panic = "deny"
-
-# Size-optimised profile for the web (wasm) build; scripts/build/web.sh uses it.
-[profile.wasm-release]
-inherits = "release"
-opt-level = "z"
-lto = "fat"
-codegen-units = 1
 
 # No debug information in the dev and test profiles: with it each test program
 # is about 2 GB and the build needs about 17 GB of memory; without it, about

@@ -234,8 +234,6 @@ mod tests {
     use crate::render::view_fog::edge_fog;
     use bevy::state::app::StatesPlugin;
     use std::time::Duration;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// Stone from level 0 to 9 over one chunk and the blocks around it,
     /// with a closed pocket of air, a pit open to the sky with a tunnel off
