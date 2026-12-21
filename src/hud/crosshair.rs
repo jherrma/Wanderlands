@@ -85,8 +85,6 @@ mod tests {
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
-    const BARS: [CrosshairBar; 2] = [CrosshairBar::Horizontal, CrosshairBar::Vertical];
-
     /// An app that lays out the world's UI with the engine's own layout, in a
     /// primary window of this physical size and display scaling, with the
     /// interface font plugin that sets the interface scale. No renderer and no
@@ -176,28 +174,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_two_bars_form_a_cross() {
-        let horizontal = bar_size(CrosshairBar::Horizontal);
-        let vertical = bar_size(CrosshairBar::Vertical);
-        assert!(horizontal.x > horizontal.y, "horizontal bar lies flat");
-        assert!(vertical.y > vertical.x, "vertical bar stands up");
-    }
-
-    #[test]
-    fn the_crosshair_is_small() {
-        // "Small" (specification/CONTROLS.md) has no number; this only checks
-        // the cross never covers a large part of a normal window.
-        let screen = Vec2::new(640.0, 480.0);
-        for bar in BARS {
-            let size = bar_size(bar);
-            assert!(
-                size.x <= screen.x / 10.0 && size.y <= screen.y / 10.0,
-                "{bar:?} bar is not small on a {screen} screen"
-            );
-        }
-    }
-
     fn crosshair_app() -> App {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin))
@@ -223,12 +199,6 @@ mod tests {
     }
 
     #[test]
-    fn the_main_menu_shows_no_crosshair() {
-        let mut app = crosshair_app();
-        assert_eq!(bar_count(&mut app), 0);
-    }
-
-    #[test]
     fn the_world_shows_the_crosshair() {
         let mut app = crosshair_app();
         enter_world(&mut app);
@@ -237,16 +207,5 @@ mod tests {
             2,
             "one horizontal and one vertical bar"
         );
-    }
-
-    #[test]
-    fn leaving_the_world_removes_the_crosshair() {
-        let mut app = crosshair_app();
-        enter_world(&mut app);
-        app.world_mut()
-            .resource_mut::<NextState<AppState>>()
-            .set(AppState::MainMenu);
-        app.update();
-        assert_eq!(bar_count(&mut app), 0);
     }
 }

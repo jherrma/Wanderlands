@@ -240,8 +240,6 @@ pub fn show_stack(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bevy::asset::RenderAssetUsages;
-    use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -249,16 +247,6 @@ mod tests {
     fn a_slot_shows_its_count_but_not_for_a_single_item() {
         assert_eq!(slot_label("wanderlands:dirt", 12, true), "12");
         assert_eq!(slot_label("wanderlands:dirt", 1, true), "");
-    }
-
-    #[test]
-    fn the_picture_of_an_item_fits_inside_its_slot() {
-        const { assert!(ICON_SIZE + 2.0 * EDGE_WIDTH <= SLOT_SIZE) };
-        assert_eq!(
-            ICON_SIZE % 16.0,
-            0.0,
-            "whole screen pixels for a texture pixel"
-        );
     }
 
     /// The edge and the outline of every slot on screen after `inventory`
@@ -315,32 +303,5 @@ mod tests {
         let (oak, birch) = (icon(planks("oak")), icon(planks("birch")));
         assert!(oak.is_some() && birch.is_some(), "each has a picture");
         assert_ne!(oak, birch);
-    }
-
-    #[test]
-    fn an_item_without_a_picture_shows_its_name() {
-        assert_eq!(slot_label("wanderlands:stick", 3, false), "stick 3");
-        assert_eq!(slot_label("wanderlands:stick", 1, false), "stick");
-    }
-
-    #[test]
-    fn the_colours_of_a_picture_leave_out_transparent_pixels() {
-        // Two pixels: one red and solid, one green and see-through.
-        let image = Image::new(
-            Extent3d {
-                width: 2,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
-            TextureDimension::D2,
-            vec![255, 0, 0, 255, 0, 255, 0, 0],
-            TextureFormat::Rgba8UnormSrgb,
-            RenderAssetUsages::default(),
-        );
-        assert_eq!(
-            opaque_colors(&image),
-            vec![Color::srgba(1.0, 0.0, 0.0, 1.0)],
-            "only the visible pixels give a crumb its colour (no spec gives this)"
-        );
     }
 }

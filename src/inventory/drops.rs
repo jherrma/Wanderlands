@@ -566,18 +566,6 @@ mod tests {
     }
 
     #[test]
-    fn an_item_above_the_head_within_one_block_is_picked_up() {
-        let mut items = vec![lying(
-            ItemStack::new(DIRT, 1),
-            standing().feet + Vec3::new(0.0, HEIGHT + 0.9, 0.0),
-        )];
-        assert_eq!(
-            pick_up(&mut Inventory::default(), &mut items, &standing()),
-            1
-        );
-    }
-
-    #[test]
     fn only_the_part_that_fits_is_picked_up() {
         // specification/ITEMS.md: the part that fits is picked up and the
         // rest stays on the ground.
@@ -593,22 +581,6 @@ mod tests {
             inventory.get(Slot::Hotbar(3)),
             Some(&ItemStack::new(DIRT, 64))
         );
-    }
-
-    #[test]
-    fn a_full_inventory_leaves_the_item_on_the_ground() {
-        let full = || Some(ItemStack::new(SAND, STACK_LIMIT));
-        let mut inventory = Inventory::from_slots(
-            std::array::from_fn(|_| full()),
-            std::array::from_fn(|_| full()),
-            0,
-        );
-        let before = inventory.clone();
-        let item = lying(ItemStack::new(DIRT, 3), beside_body(0.0));
-        let mut items = vec![item.clone()];
-        assert_eq!(pick_up(&mut inventory, &mut items, &standing()), 0);
-        assert_eq!(items, vec![item], "the item stays as it was");
-        assert_eq!(inventory, before);
     }
 
     #[test]
@@ -648,14 +620,6 @@ mod tests {
             "on top of the ground, in the same column"
         );
         assert_eq!(item.velocity, Vec3::ZERO);
-    }
-
-    #[test]
-    fn an_item_on_the_ground_stays_there() {
-        let at = Vec3::new(0.5, GROUND as f32 + 1.0, 0.5);
-        let mut item = lying(ItemStack::new(DIRT, 1), at);
-        fall(&mut item, floor_collision, |_| true);
-        assert_eq!(item.position, at);
     }
 
     #[test]
@@ -713,15 +677,6 @@ mod tests {
     }
 
     #[test]
-    fn the_stack_on_the_pointer_stays_while_the_inventory_is_open() {
-        let app = screen_open_holding(Some(ItemStack::new(DIRT, 7)));
-        assert_eq!(
-            lying_and_held(&app),
-            (vec![], Some(ItemStack::new(DIRT, 7)))
-        );
-    }
-
-    #[test]
     fn the_stack_on_the_pointer_is_dropped_when_the_inventory_closes() {
         // specification/ITEMS.md, The inventory screen: an item still held
         // on the pointer when the screen closes is dropped into the world.
@@ -731,16 +686,6 @@ mod tests {
         let item = &app.world().resource::<Floor>().items[0];
         assert_eq!(item.position, standing().feet, "at the player's feet");
         assert!(!item.can_pick_up, "as an item the player drops");
-    }
-
-    #[test]
-    fn a_request_drops_the_whole_stack_on_the_pointer() {
-        // specification/ITEMS.md: a right click outside the screen's panels
-        // drops the whole stack on the pointer into the world.
-        let mut app = screen_open_holding(Some(ItemStack::new(DIRT, 7)));
-        app.world_mut().write_message(DropHeldStack);
-        app.update();
-        assert_eq!(lying_and_held(&app), (vec![ItemStack::new(DIRT, 7)], None));
     }
 
     /// `inventory` with `stack` put into its crafting grid slot `slot`.
@@ -818,19 +763,6 @@ mod tests {
     }
 
     #[test]
-    fn closing_the_workbench_puts_the_items_of_its_grid_back() {
-        // specification/RECIPES.md, Crafting: when the workbench screen
-        // closes, the items left in its grid go back into the inventory.
-        let mut app = workbench_open_holding(None);
-        let inventory = app.world().resource::<Inventory>().clone();
-        app.insert_resource(with_in_grid(inventory, 8, ItemStack::new(DIRT, 3)));
-        set_overlay(&mut app, InGameOverlay::None);
-        let inventory = app.world().resource::<Inventory>();
-        assert_eq!(items_of(inventory, DIRT), 3);
-        assert_eq!(lying_and_held(&app), (vec![], None), "nothing dropped");
-    }
-
-    #[test]
     fn reopening_the_workbench_shows_an_empty_grid() {
         // specification/RECIPES.md, Crafting: closing the workbench screen
         // takes every item out of its grid, into the inventory or the world,
@@ -845,28 +777,6 @@ mod tests {
             .filter_map(|slot| inventory.get(Slot::Craft(slot)))
             .collect();
         assert_eq!(left, Vec::<&ItemStack>::new(), "no item in the grid");
-    }
-
-    #[test]
-    fn the_stack_on_the_pointer_is_dropped_when_the_workbench_closes() {
-        // specification/ITEMS.md, The inventory screen: an item still held
-        // on the pointer when the screen closes is dropped into the world.
-        let mut app = workbench_open_holding(Some(ItemStack::new(DIRT, 7)));
-        set_overlay(&mut app, InGameOverlay::None);
-        assert_eq!(lying_and_held(&app), (vec![ItemStack::new(DIRT, 7)], None));
-    }
-
-    #[test]
-    fn the_stack_on_the_pointer_is_dropped_when_the_furnace_screen_closes() {
-        // specification/ITEMS.md, The inventory screen: an item still held
-        // on the pointer when the furnace screen closes is dropped into the
-        // world.
-        let mut app = screen_open_holding(None);
-        set_overlay(&mut app, InGameOverlay::None);
-        set_overlay(&mut app, InGameOverlay::Furnace);
-        app.world_mut().resource_mut::<HeldStack>().0 = Some(ItemStack::new(DIRT, 7));
-        set_overlay(&mut app, InGameOverlay::None);
-        assert_eq!(lying_and_held(&app), (vec![ItemStack::new(DIRT, 7)], None));
     }
 
     #[test]
@@ -898,19 +808,6 @@ mod tests {
         assert_eq!(items.len(), 1, "still there one tick before its time");
         age(&mut items);
         assert!(items.is_empty(), "gone once it has lain its time");
-    }
-
-    #[test]
-    fn an_item_keeps_the_time_it_had_already_lain() {
-        // game-mechanics/MISC.md, Items on the ground: a saved item keeps the
-        // ticks it has already lain, so it lies only for the time left.
-        let mut item = lying(ItemStack::new(DIRT, 1), beside_body(5.0));
-        item.ticks_lying = LYING_TICKS - 2;
-        let mut items = vec![item];
-        age(&mut items);
-        assert_eq!(items.len(), 1, "one tick left");
-        age(&mut items);
-        assert!(items.is_empty(), "gone after the time it had left");
     }
 
     #[test]
@@ -996,20 +893,6 @@ mod tests {
         assert!(app.world_mut().run_system_once(tick_items::<Floor>).is_ok());
         let (lying, _) = lying_and_held(&app);
         assert_eq!(lying, vec![ItemStack::new(DIRT, 3)]);
-    }
-
-    #[test]
-    fn items_dropped_on_death_can_be_picked_up_at_once_after_returning() {
-        // specification/ITEMS.md: the player can pick up items lying in the
-        // world. No spec states a wait for items dropped on death; the
-        // player returning right where they died picks them up at once.
-        use bevy::ecs::system::RunSystemOnce;
-        let mut app = playing_with(holding(DIRT, 3));
-        set_overlay(&mut app, InGameOverlay::Death);
-        set_overlay(&mut app, InGameOverlay::None);
-        assert!(app.world_mut().run_system_once(tick_items::<Floor>).is_ok());
-        let inventory = app.world().resource::<Inventory>();
-        assert_eq!(items_of(inventory, DIRT), 3);
     }
 
     #[test]

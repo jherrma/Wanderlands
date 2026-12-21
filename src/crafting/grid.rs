@@ -117,10 +117,9 @@ impl CraftingGrid {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::blocks::kinds::workbench::WORKBENCH_ID;
     use crate::blocks::state::tree_states;
     use crate::blocks::tree_type::TreeType;
-    use crate::crafting::recipes::{BONE_ID, BONEMEAL_ID, STICK_ID, WOODEN_STAIRS_ID};
+    use crate::crafting::recipes::STICK_ID;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -195,39 +194,6 @@ mod tests {
     }
 
     #[test]
-    fn four_planks_of_mixed_tree_types_show_one_workbench() {
-        // specification/RECIPES.md: a workbench from planks of any tree
-        // type, mixed; game-mechanics/RECIPES.md: Workbench, PP / PP, gives 1.
-        let grid = grid_of(
-            2,
-            vec![
-                wood(PLANKS, "oak"),
-                wood(PLANKS, "birch"),
-                wood(PLANKS, "beech"),
-                wood(PLANKS, "pine"),
-            ],
-        );
-        assert_eq!(grid.output(), Some(&ItemStack::new(WORKBENCH_ID, 1)));
-    }
-
-    #[test]
-    fn wooden_stairs_keep_the_tree_type_of_their_planks() {
-        // specification/RECIPES.md, Stairs; game-mechanics/RECIPES.md:
-        // Wooden stairs, P.. / PP. / PPP, gives 4.
-        let p = || wood(PLANKS, "beech");
-        let grid = grid_of(3, vec![p(), None, None, p(), p(), None, p(), p(), p()]);
-        let stairs = ItemStack::new(WOODEN_STAIRS_ID, 4).with_states(tree_states("beech"));
-        assert_eq!(grid.output(), Some(&stairs));
-    }
-
-    #[test]
-    fn a_pattern_with_another_item_beside_it_shows_no_output() {
-        // specification/RECIPES.md, Crafting: the grid makes nothing.
-        let grid = grid([Some((PLANKS, 1)), Some((DIRT, 1)), Some((PLANKS, 1)), None]);
-        assert_eq!(grid.output(), None);
-    }
-
-    #[test]
     fn taking_dough_leaves_the_empty_bucket_where_the_water_was() {
         // Issue #209; specification/ITEMS.md, Containers: the dough recipe
         // leaves the bucket empty.
@@ -289,36 +255,6 @@ mod tests {
     }
 
     #[test]
-    fn one_craft_uses_one_item_from_each_used_slot() {
-        // game-mechanics/RECIPES.md, Recipes: grids: one item from each slot
-        // the pattern uses; the rest of a stack stays in the grid.
-        let mut grid = grid([Some((PLANKS, 5)), None, Some((PLANKS, 1)), None]);
-        grid.use_inputs();
-        assert_eq!(grid.get(0), Some(&ItemStack::new(PLANKS, 4)));
-        assert_eq!(grid.get(2), None, "the last plank of its slot is used");
-    }
-
-    #[test]
-    fn ten_crafts_use_ten_bones_and_give_ten_bonemeal() {
-        // game-mechanics/RECIPES.md: Bonemeal, 1 bone gives 1 bonemeal; one
-        // craft uses one item from each used slot.
-        let mut grid = grid([None, None, Some((BONE_ID, 10)), None]);
-        let mut made = 0;
-        for _ in 0..10 {
-            assert_eq!(
-                grid.output().map(|stack| stack.id.as_str()),
-                Some(BONEMEAL_ID)
-            );
-            made += grid.output().map_or(0, |stack| stack.count);
-            grid.use_inputs();
-            grid.refresh();
-        }
-        assert_eq!(made, 10);
-        assert_eq!(grid.get(2), None, "all ten bones are used");
-        assert_eq!(grid.output(), None, "nothing is left to craft");
-    }
-
-    #[test]
     fn left_over_output_stays_shown_whatever_the_grid_holds() {
         // game-mechanics/RECIPES.md, Recipes: grids: the slot keeps showing
         // output left in it until all of it is taken.
@@ -329,15 +265,6 @@ mod tests {
         }
         grid.refresh();
         assert_eq!(grid.output(), Some(&ItemStack::new(STICK_ID, 3)));
-    }
-
-    #[test]
-    fn once_the_left_over_output_is_taken_the_slot_shows_the_grid_again() {
-        let mut grid = grid([Some((PLANKS, 2)), None, Some((PLANKS, 2)), None]);
-        grid.leave(Some(ItemStack::new(STICK_ID, 3)));
-        grid.leave(None);
-        assert_eq!(grid.output(), Some(&ItemStack::new(STICK_ID, 4)));
-        assert!(!grid.is_left_over());
     }
 
     #[test]

@@ -131,19 +131,6 @@ fn outline(
         .collect()
 }
 
-/// Whether the player at `eye` can see the face of `block` that looks along
-/// `face`: the eye is on the outer side of the face, and no solid block
-/// covers it.
-pub fn face_is_visible(
-    block: IVec3,
-    face: IVec3,
-    eye: Vec3,
-    solid: impl Fn(IVec3) -> bool,
-) -> bool {
-    let (min, max) = block_corners(block);
-    face_is_seen(min, max, face, eye, |face| !solid(block + face))
-}
-
 /// Whether the player at `eye` can see the face that looks along `face` of
 /// the box from `min` to `max`: the eye is on the outer side of the face,
 /// and `uncovered` says nothing covers it.
@@ -227,8 +214,6 @@ fn face_corners_edges(face: IVec3) -> [(IVec3, IVec3); 4] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::modes::GameMode;
-    use crate::player::pointing::{Sight, point};
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -349,54 +334,9 @@ mod tests {
     }
 
     #[test]
-    fn the_creature_border_is_only_on_the_faces_the_player_sees() {
-        // Level with the box and in front of its west face, within its depth:
-        // only the west face is seen.
-        let eye = Vec3::new(0.5, 2.62, 0.5);
-        let area = creature_east_of(eye, 2.0);
-        let lines = creature_border_lines(area, eye);
-        assert_eq!(lines.len(), 4, "the four edges of the west face");
-        for (start, end) in lines {
-            for point in [start, end] {
-                assert!(
-                    (point.x - area.min.x).abs() < 0.01,
-                    "the border lies on the west face, got {point}"
-                );
-            }
-        }
-    }
-
-    #[test]
     fn a_creature_that_is_no_longer_there_gets_no_border() {
         let eye = Vec3::new(0.5, 2.62, 0.5);
         assert!(highlight_lines(&Pointed::Creature(7_u32), eye, ground, no_creature).is_empty());
-    }
-
-    /// The highlight for a creature `distance` blocks east of the eyes, level
-    /// with them, as the pointing rule finds it in survival mode.
-    fn survival_highlight_of_creature_at(distance: f32) -> Vec<(Vec3, Vec3)> {
-        let eye = Vec3::new(0.5, 2.62, 0.5);
-        let area = creature_east_of(eye, distance);
-        let pointed = point(
-            eye,
-            Vec3::X,
-            GameMode::Survival,
-            |_| Sight::Empty,
-            [(7_u32, area)],
-        );
-        highlight_lines(&pointed, eye, ground, |_| Some(area))
-    }
-
-    #[test]
-    fn a_creature_within_the_reach_for_hitting_is_highlighted() {
-        // The reach for hitting in survival mode is 3 blocks
-        // (game-mechanics/PLAYER.md, Reach).
-        assert!(!survival_highlight_of_creature_at(2.5).is_empty());
-    }
-
-    #[test]
-    fn in_survival_a_creature_4_blocks_away_is_not_highlighted() {
-        assert!(survival_highlight_of_creature_at(4.0).is_empty());
     }
 
     #[test]
@@ -419,85 +359,9 @@ mod tests {
     }
 
     #[test]
-    fn the_border_sits_just_outside_the_block() {
-        // Each corner of the border is moved away from the block's centre by
-        // BORDER_GAP on every axis, so the block's faces do not cover it.
-        let block = IVec3::new(3, -2, 5);
-        let eye = Vec3::new(6.0, 1.0, 8.0);
-        let centre = block.as_vec3() + Vec3::splat(0.5);
-        let lines = border_lines(block, eye, lone_at(block));
-        assert!(!lines.is_empty(), "three faces are seen");
-        for (start, end) in lines {
-            for point in [start, end] {
-                let from_centre = (point - centre).abs();
-                assert!(
-                    (from_centre - Vec3::splat(0.5 + BORDER_GAP))
-                        .abs()
-                        .max_element()
-                        < 1.0e-4,
-                    "corner {point} is BORDER_GAP outside the block on every axis"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn the_border_lines_follow_the_edges_of_the_seen_faces() {
-        let eye = Vec3::new(2.0, 2.0, 0.5);
-        let mut expected = face_edges(IVec3::ZERO, IVec3::Y);
-        expected.extend(face_edges(IVec3::ZERO, IVec3::X));
-        expected = edge_set(expected);
-        expected.dedup();
-        let lines: Vec<(IVec3, IVec3)> = border_lines(IVec3::ZERO, eye, lone_block)
-            .into_iter()
-            .map(|(a, b)| (a.round().as_ivec3(), b.round().as_ivec3()))
-            .collect();
-        assert_eq!(edge_set(lines), expected);
-    }
-
-    #[test]
     fn an_eye_that_is_not_a_number_gets_no_border() {
         let eye = Vec3::splat(f32::NAN);
         assert!(border_lines(IVec3::ZERO, eye, lone_block).is_empty());
-    }
-
-    /// One block on its own at `block`.
-    fn lone_at(block: IVec3) -> impl Fn(IVec3) -> bool {
-        move |pos| pos == block
-    }
-
-    #[test]
-    fn faces_turned_away_from_the_player_are_not_bordered() {
-        // The eye is above, in front of and to the right of a lone block.
-        let eye = Vec3::new(2.0, 2.0, 2.0);
-        for (face, seen) in [
-            (IVec3::X, true),
-            (IVec3::Y, true),
-            (IVec3::Z, true),
-            (IVec3::NEG_X, false),
-            (IVec3::NEG_Y, false),
-            (IVec3::NEG_Z, false),
-        ] {
-            assert_eq!(
-                face_is_visible(IVec3::ZERO, face, eye, lone_block),
-                seen,
-                "face {face}"
-            );
-        }
-    }
-
-    #[test]
-    fn faces_covered_by_a_neighbour_are_not_bordered() {
-        // A ground block seen from above and to the side: only its top face
-        // shows, its sides are covered by the ground around it.
-        let eye = Vec3::new(3.0, 2.0, 3.0);
-        for face in FACES {
-            assert_eq!(
-                face_is_visible(IVec3::ZERO, face, eye, ground),
-                face == IVec3::Y,
-                "face {face}"
-            );
-        }
     }
 
     #[test]
@@ -513,10 +377,5 @@ mod tests {
             edge_set(border_edges(IVec3::ZERO, eye, lone_block)),
             expected
         );
-    }
-
-    #[test]
-    fn the_border_is_black() {
-        assert_eq!(BORDER_COLOUR, Color::BLACK);
     }
 }

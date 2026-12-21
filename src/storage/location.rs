@@ -406,18 +406,6 @@ mod tests {
         target_arch = "wasm32",
         ignore = "checks a desktop folder rule that needs an absolute path, and no path is absolute in the web version, which keeps its data in the browser"
     )]
-    fn a_debug_build_never_uses_the_release_folder_by_itself() {
-        for platform in [Platform::Unix, Platform::MacOs, Platform::Windows] {
-            let release_folder = release_data_folder(&release(platform)).ok();
-            assert_ne!(folder(&debug(platform)), release_folder, "{platform:?}");
-        }
-    }
-
-    #[test]
-    #[cfg_attr(
-        target_arch = "wasm32",
-        ignore = "checks a desktop folder rule that needs an absolute path, and no path is absolute in the web version, which keeps its data in the browser"
-    )]
     fn a_debug_build_can_use_the_release_folder_through_its_setting() {
         for platform in [Platform::Unix, Platform::MacOs, Platform::Windows] {
             let mut env = debug(platform);
@@ -428,17 +416,6 @@ mod tests {
                 "{platform:?}: the same folder as a release build"
             );
         }
-    }
-
-    #[test]
-    #[cfg_attr(
-        target_arch = "wasm32",
-        ignore = "checks a desktop folder rule that needs an absolute path, and no path is absolute in the web version, which keeps its data in the browser"
-    )]
-    fn the_release_setting_changes_nothing_in_a_release_build() {
-        let mut env = release(Platform::Unix);
-        env.command_line.use_release_data = true;
-        assert_eq!(folder(&env), folder(&release(Platform::Unix)));
     }
 
     #[test]

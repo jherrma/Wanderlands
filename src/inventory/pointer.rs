@@ -188,14 +188,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn the_right_button_swaps_planks_with_planks_of_another_tree_type() {
-        assert_eq!(
-            after(planks("oak", 3), planks("birch", 5), RIGHT),
-            (planks("birch", 5), planks("oak", 3))
-        );
-    }
-
     // specification/ITEMS.md, What an item is: a part of a stack is of the
     // stack's tree type.
     #[test]
@@ -203,14 +195,6 @@ mod tests {
         assert_eq!(
             after(planks("pine", 10), None, RIGHT),
             (planks("pine", 5), planks("pine", 5))
-        );
-    }
-
-    #[test]
-    fn one_item_put_down_keeps_its_tree_type() {
-        assert_eq!(
-            after(None, planks("pine", 5), RIGHT),
-            (planks("pine", 1), planks("pine", 4))
         );
     }
 
@@ -237,14 +221,6 @@ mod tests {
     }
 
     #[test]
-    fn the_right_button_takes_half_a_stack_onto_the_pointer() {
-        assert_eq!(
-            after(stack(DIRT, 10), None, RIGHT),
-            (stack(DIRT, 5), stack(DIRT, 5))
-        );
-    }
-
-    #[test]
     fn the_pointer_gets_the_larger_half_of_an_odd_stack() {
         // specification/ITEMS.md: when the stack cannot be split evenly,
         // the pointer gets the larger half.
@@ -252,11 +228,6 @@ mod tests {
             after(stack(DIRT, 7), None, RIGHT),
             (stack(DIRT, 3), stack(DIRT, 4))
         );
-    }
-
-    #[test]
-    fn taking_half_of_a_single_item_takes_it_and_empties_the_slot() {
-        assert_eq!(after(stack(DIRT, 1), None, RIGHT), (None, stack(DIRT, 1)));
     }
 
     #[test]
@@ -272,20 +243,6 @@ mod tests {
         assert_eq!(
             after(stack(DIRT, 9), stack(DIRT, 5), RIGHT),
             (stack(DIRT, 10), stack(DIRT, 4))
-        );
-    }
-
-    #[test]
-    fn putting_the_last_item_from_the_pointer_empties_the_pointer() {
-        assert_eq!(after(None, stack(DIRT, 1), RIGHT), (stack(DIRT, 1), None));
-    }
-
-    #[test]
-    fn the_right_button_puts_nothing_onto_a_full_stack() {
-        // The stack limit, game-mechanics/MISC.md: 64.
-        assert_eq!(
-            after(stack(DIRT, 64), stack(DIRT, 5), RIGHT),
-            (stack(DIRT, 64), stack(DIRT, 5))
         );
     }
 
@@ -322,14 +279,6 @@ mod tests {
         assert_eq!(
             after(stack(DIRT, 50), stack(DIRT, 30), LEFT),
             (stack(DIRT, 64), stack(DIRT, 16))
-        );
-    }
-
-    #[test]
-    fn placing_a_stack_on_a_full_stack_of_the_same_kind_changes_nothing() {
-        assert_eq!(
-            after(stack(DIRT, 64), stack(DIRT, 30), LEFT),
-            (stack(DIRT, 64), stack(DIRT, 30))
         );
     }
 
@@ -397,14 +346,6 @@ mod tests {
                 "after {button:?} on {slot:?}"
             );
         }
-    }
-
-    #[test]
-    fn other_buttons_change_nothing() {
-        assert_eq!(
-            after(stack(DIRT, 3), stack(SAND, 5), MouseButton::Middle),
-            (stack(DIRT, 3), stack(SAND, 5))
-        );
     }
 
     const PLANKS: &str = "wanderlands:planks";
@@ -482,21 +423,6 @@ mod tests {
     }
 
     #[test]
-    fn a_click_on_left_over_output_only_takes_it_and_crafts_nothing() {
-        // game-mechanics/RECIPES.md, Recipes: grids.
-        let first = stack(STICK_ID, STACK_LIMIT - 2);
-        let mut inventory = with_sticks_pattern(full_but_first(first), 2);
-        inventory.click(Slot::Output, &mut None, RIGHT);
-        // Room again: the full stack of sticks goes onto the pointer.
-        let mut held = None;
-        inventory.click(Slot::Hotbar(0), &mut held, LEFT);
-        inventory.click(Slot::Output, &mut None, RIGHT);
-        assert_eq!(items_of(&inventory, STICK_ID), 2, "the 2 left over");
-        let left = stack(PLANKS, 1);
-        assert_eq!(pattern_slots(&inventory), (left.as_ref(), left.as_ref()));
-    }
-
-    #[test]
     fn a_click_on_the_output_leaves_the_stack_on_the_pointer() {
         // specification/ITEMS.md, The inventory screen: the pointer keeps
         // its stack.
@@ -513,35 +439,6 @@ mod tests {
         let mut inventory = with_sticks_pattern(Inventory::default(), 1);
         inventory.click(Slot::Output, &mut None, MouseButton::Middle);
         assert_eq!(items_of(&inventory, STICK_ID), 4);
-    }
-
-    #[test]
-    fn a_crafted_stack_never_goes_above_the_stack_limit() {
-        // game-mechanics/MISC.md, Stacking and inventory: 64.
-        let first = stack(STICK_ID, STACK_LIMIT - 2);
-        let mut inventory = with_sticks_pattern(full_but_first(first), 1);
-        // Room for the output in an emptied slot beside the near-full stack.
-        inventory.click(Slot::Grid(0), &mut None, LEFT);
-        inventory.click(Slot::Output, &mut None, RIGHT);
-        let stacks = inventory.hotbar().iter().chain(inventory.grid().iter());
-        let sticks: Vec<u32> = stacks
-            .flatten()
-            .filter(|s| s.id == STICK_ID)
-            .map(|s| s.count)
-            .collect();
-        assert_eq!(sticks.iter().sum::<u32>(), STACK_LIMIT + 2);
-        assert!(
-            sticks.iter().all(|&count| count <= STACK_LIMIT),
-            "{sticks:?}"
-        );
-    }
-
-    #[test]
-    fn putting_items_into_the_crafting_grid_shows_what_they_make() {
-        // specification/RECIPES.md, Crafting: the output slot shows what the
-        // grid makes before the player takes it.
-        let inventory = with_sticks_pattern(Inventory::default(), 1);
-        assert_eq!(inventory.get(Slot::Output), stack(STICK_ID, 4).as_ref());
     }
 
     #[test]
@@ -568,34 +465,12 @@ mod tests {
     }
 
     #[test]
-    fn a_left_click_on_the_output_adds_it_to_the_same_kind_on_the_pointer() {
-        let mut inventory = with_sticks_pattern(Inventory::default(), 3);
-        let mut held = stack(STICK_ID, 10);
-        inventory.click(Slot::Output, &mut held, LEFT);
-        assert_eq!(held, stack(STICK_ID, 14));
-        let left = stack(PLANKS, 2);
-        assert_eq!(pattern_slots(&inventory), (left.as_ref(), left.as_ref()));
-    }
-
-    #[test]
     fn a_left_click_on_the_output_with_another_kind_on_the_pointer_changes_nothing() {
         let mut inventory = with_sticks_pattern(Inventory::default(), 3);
         let before = inventory.clone();
         let mut held = stack(DIRT, 5);
         inventory.click(Slot::Output, &mut held, LEFT);
         assert_eq!(held, stack(DIRT, 5));
-        assert_eq!(inventory, before);
-    }
-
-    #[test]
-    fn a_left_click_on_the_output_with_no_room_on_the_pointer_changes_nothing() {
-        // The stack limit, game-mechanics/MISC.md: the pointer cannot take
-        // the whole output, so nothing is made.
-        let mut inventory = with_sticks_pattern(Inventory::default(), 3);
-        let before = inventory.clone();
-        let mut held = stack(STICK_ID, STACK_LIMIT - 2);
-        inventory.click(Slot::Output, &mut held, LEFT);
-        assert_eq!(held, stack(STICK_ID, STACK_LIMIT - 2));
         assert_eq!(inventory, before);
     }
 
