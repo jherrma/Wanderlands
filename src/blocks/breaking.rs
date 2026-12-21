@@ -20,6 +20,7 @@ use crate::blocks::kinds::bed;
 use crate::blocks::kinds::bedrock::BEDROCK;
 use crate::blocks::kinds::cloud::CLOUD;
 use crate::blocks::kinds::crops::{self, Crop};
+use crate::blocks::kinds::door;
 use crate::blocks::kinds::fence;
 use crate::blocks::kinds::furnace;
 use crate::blocks::kinds::glass;
@@ -55,6 +56,7 @@ pub fn break_time(id: &str, tool: Option<Tool>, mode: GameMode) -> Option<Durati
         Family::Fence(block) => Some(fence::break_time(block, tool, mode)),
         Family::Furnace => Some(furnace::break_time(tool, mode)),
         Family::Bed => Some(bed::break_time(tool, mode)),
+        Family::Door => Some(door::break_time(tool, mode)),
         Family::Glass => Some(glass::break_time(tool, mode)),
         Family::Snow => Some(snow::snow_break_time(tool, mode)),
         Family::SnowBlock => Some(snow::block_break_time(tool, mode)),
@@ -90,6 +92,9 @@ fn family_drop(id: &str, tool: Option<Tool>) -> Option<(&'static str, u32)> {
         Family::Stone(block) => stone::drops(block, tool),
         Family::Fence(block) => Some(fence::drops(block, tool)),
         Family::Bed => Some(bed::drops(tool)),
+        // One door, whichever half breaks; the other half gives nothing
+        // (`player::breaking`).
+        Family::Door => Some(door::drops()),
         // Snow of one layer; [`drop_stacks`] reads the layers.
         Family::Snow => snow::snow_drops(1, tool),
         Family::SnowBlock => snow::block_drops(tool),
@@ -197,6 +202,7 @@ pub fn is_placeable(id: &str) -> bool {
         Family::Glass => glass::PLACEABLE,
         Family::Snow | Family::SnowBlock => true,
         Family::Torch => torch::PLACEABLE,
+        Family::Door => true,
         Family::Bed
         | Family::Leaves
         | Family::Sapling
@@ -242,6 +248,9 @@ pub fn face_texture(id: &str, face: Face) -> Option<String> {
             .to_owned(),
         ),
         Family::Fence(block) => Some(block.texture.to_owned()),
+        // The lower half stands for the door; the drawn world shows each
+        // half its own.
+        Family::Door => Some(door::LOWER_TEXTURE.to_owned()),
         Family::Bed => Some(
             match face {
                 Face::Top => bed::TOP_TEXTURE,

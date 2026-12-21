@@ -5,6 +5,7 @@ pub mod bed;
 pub mod bedrock;
 pub mod cloud;
 pub mod crops;
+pub mod door;
 pub mod fence;
 pub mod furnace;
 pub mod glass;

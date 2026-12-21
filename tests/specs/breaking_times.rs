@@ -15,7 +15,7 @@ use wanderlands::blocks::kinds::stairs::Stairs;
 use wanderlands::blocks::kinds::stone::{self, StoneDef};
 use wanderlands::blocks::kinds::wood::{WoodBlock, WoodKind};
 use wanderlands::blocks::kinds::workbench::WORKBENCH;
-use wanderlands::blocks::kinds::{bed, furnace};
+use wanderlands::blocks::kinds::{bed, door, furnace};
 use wanderlands::blocks::tree_type::TreeType;
 use wanderlands::items::tools::{Material, Tool, ToolClass};
 use wanderlands::modes::GameMode;
@@ -56,6 +56,7 @@ const GOLD_DIAMOND_ORE: Row = [15000, 7500, 3750, 3000, 750, 400, 600];
 const STONE_STAIRS: Row = [7500, 1150, 600, 450, 400, 200, 300];
 const BED: Row = [300, 300, 300, 300, 300, 300, 300];
 const FENCE_GATE_ROW: Row = [3000, 1500, 750, 600, 500, 250, 400];
+const WOODEN_DOOR_ROW: Row = [4500, 2250, 1150, 900, 750, 400, 600];
 const FENCE_ROW: Row = [3000, 1500, 750, 600, 500, 250, 400];
 const OBSIDIAN: Row = [250000, 125000, 62500, 50000, 41700, 20850, 9400];
 
@@ -230,6 +231,16 @@ fn the_fence_gate_breaks_in_the_times_of_its_row() {
     check("fence gate", Some(ToolClass::Axe), FENCE_GATE_ROW, |tool| {
         fence::break_time(&FENCE_GATE, tool, SURVIVAL)
     });
+}
+
+#[test]
+fn the_wooden_door_breaks_in_the_times_of_its_row() {
+    check(
+        "wooden door",
+        Some(ToolClass::Axe),
+        WOODEN_DOOR_ROW,
+        |tool| door::break_time(tool, SURVIVAL),
+    );
 }
 
 #[test]

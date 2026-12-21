@@ -17,8 +17,8 @@ use std::fmt;
 pub const TREE_TYPE: &str = "tree_type";
 /// The name of a log's orientation state.
 pub const ORIENTATION: &str = "orientation";
-/// The name of the facing state of stairs and the furnace, and of the side a
-/// torch is set on.
+/// The name of the facing state of stairs, the furnace and the wooden door,
+/// and of the side a torch is set on.
 pub const FACING: &str = "facing";
 /// The name of the furnace's lit state: whether it burns.
 pub const LIT: &str = "lit";
@@ -31,8 +31,12 @@ pub const NO: &str = "no";
 pub const GROWTH_STAGE: &str = "growth_stage";
 /// The name of the wet state of tilled dirt.
 pub const WET: &str = "wet";
-/// The name of the open state of a fence gate.
+/// The name of the open state of a fence gate and a wooden door.
 pub const OPEN: &str = "open";
+/// The name of the half state of a wooden door: its lower or upper block.
+pub const HALF: &str = "half";
+/// The name of the hinge state of a wooden door: left or right.
+pub const HINGE: &str = "hinge";
 /// The name of the layers state of snow.
 pub const LAYERS: &str = "layers";
 

@@ -27,6 +27,7 @@ use crate::app_state::{AppState, playing};
 use crate::assets::lookup::AssetLookup;
 use crate::blocks::breaking::{LAVA_ID, WATER_ID, face_texture};
 use crate::blocks::def::{Face, GRASS_BLOCK_ID};
+use crate::blocks::kinds::door;
 use crate::blocks::kinds::glass;
 use crate::blocks::kinds::leaves;
 use crate::blocks::kinds::plants::Plant;
@@ -113,6 +114,12 @@ pub trait DrawnWorld: Resource {
     /// which is as high as its layers. By default a full block high.
     fn top_height(&self, _pos: IVec3) -> f32 {
         1.0
+    }
+    /// The door at `pos`, read from its states, when the block there is a
+    /// wooden door: it is drawn as its panel ([`door::Door::panel`]). By
+    /// default none, and a door is drawn as a closed door facing north.
+    fn door(&self, _pos: IVec3) -> Option<door::Door> {
+        None
     }
     /// The chunks that are drawn, each by its (x, z) in chunks. By default
     /// the chunks that cover the square of [`DrawnWorld::width`].
@@ -2319,6 +2326,8 @@ struct KindInfo {
     keeps_its_look: bool,
     grass_block: bool,
     torch: bool,
+    /// The wooden door, drawn as a thin panel.
+    door: bool,
     /// Snow, drawn as high as its layers.
     snow: bool,
     /// Whether the look of its faces follows the block's states as well
@@ -2338,6 +2347,7 @@ impl KindInfo {
             grass_block: id == GRASS_BLOCK_ID,
             snow: id == SNOW_ID,
             torch: id == torch::ID,
+            door: id == door::ID,
             follows_states,
         }
     }
@@ -2490,10 +2500,10 @@ impl<'a> Palette<'a> {
             bits |= Block::SOLID;
             // Water, lava, fire, plants and the torch let the light pass
             // (`game-mechanics/BLOCKS.md`, Blocks: plants; Blocks:
-            // properties).
+            // properties); a door's thin panel darkens no corner.
             let passes_light = kind != 0
                 && (info.keeps_its_look
-                    || (cell.see_through && (info.plant.is_some() || info.torch)));
+                    || (cell.see_through && (info.plant.is_some() || info.torch || info.door)));
             if !passes_light {
                 bits |= Block::DARKENS;
             }
@@ -2987,6 +2997,66 @@ fn add_torch_faces<W: DrawnWorld>(
     add_crossed_faces(groups, shown, pos, kind, offset, shear, [1.0; 3], shading);
 }
 
+/// Adds the faces of the wooden door of the kind `kind` at `pos` to
+/// `groups`: the box of its panel, thin, along one edge of its square
+/// ([`door::Door::panel`]), each face showing the texture of its half. The
+/// face between the two halves and the one on the block under the door are
+/// never seen, so only the upper half's top is drawn of the two flat faces.
+fn add_door_faces<W: DrawnWorld>(
+    groups: &mut Groups,
+    shown: &Snapshot<W>,
+    pos: IVec3,
+    kind: u32,
+    shading: Shading,
+) {
+    let door = shown.world.door(pos).unwrap_or(door::Door {
+        facing: crate::blocks::kinds::stairs::Facing::North,
+        half: door::Half::Lower,
+        open: false,
+        hinge: door::Hinge::Left,
+    });
+    let (low, high) = door.panel();
+    let state = shown.look_state(pos, kind);
+    // Lit by the light from blocks in its own place, as a plant is.
+    let lit = shown.light_at(pos);
+    let deep = shown.in_closed_cave(pos);
+    for (face, (normal, corners)) in CUBE_FACES.into_iter().enumerate() {
+        let flat_hidden = match door.half {
+            door::Half::Lower => normal.y != 0,
+            door::Half::Upper => normal.y < 0,
+        };
+        if flat_hidden {
+            continue;
+        }
+        let (texture, along) = shown.face_look(pos, kind, state, face);
+        let at = corners.map(|corner| {
+            let inside = Vec3::from_array(corner);
+            (pos.as_vec3() + low + inside * (high - low)).to_array()
+        });
+        let colours = shading.faces.then(|| {
+            let brightness = face_brightness(normal);
+            [[brightness, brightness, brightness, 1.0]; 4]
+        });
+        let faces = groups.entry(GroupKey {
+            kind,
+            texture,
+            flowing: false,
+            falling: false,
+            seen: Seen::Both,
+            deep,
+        });
+        faces.push_face(
+            pos,
+            at,
+            normal,
+            face_uvs(corners, along),
+            colours,
+            quad_order([OPEN_CORNER; 4]),
+            lit,
+        );
+    }
+}
+
 /// Adds two upright faces that cross in the middle of the square of `pos`,
 /// moved by `offset`, to `groups`, each showing the whole picture of the
 /// kind `kind`, seen from both sides (`game-mechanics/BLOCKS.md`, Blocks:
@@ -3108,6 +3178,10 @@ fn add_block_faces<W: DrawnWorld>(
     }
     if info.torch {
         add_torch_faces(groups, shown, pos, kind, shading);
+        return;
+    }
+    if info.door {
+        add_door_faces(groups, shown, pos, kind, shading);
         return;
     }
     let level = block.level;

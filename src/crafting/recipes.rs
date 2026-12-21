@@ -879,6 +879,16 @@ mod tests {
     }
 
     #[test]
+    fn six_planks_of_mixed_tree_types_give_three_wooden_doors() {
+        // game-mechanics/RECIPES.md: Wooden door, PP. / PP. / PP., gives 3;
+        // specification/RECIPES.md, Tree types in recipes: any mix of
+        // planks makes the one door.
+        let door = Item::plain(crate::blocks::kinds::door::ITEM_ID);
+        let trees = [TreeType::Oak, TreeType::Birch, TreeType::Pine];
+        assert_eq!(bench(&["PP.", "PP.", "PP."], &trees), Some((door, 3)));
+    }
+
+    #[test]
     fn mixed_planks_make_no_stairs() {
         // specification/RECIPES.md, Stairs.
         assert_eq!(

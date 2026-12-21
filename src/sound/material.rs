@@ -68,9 +68,8 @@ pub fn material(id: &str) -> Option<Material> {
         "snow" | "snow_block" => Material::Snow,
         "stone" | "cobblestone" | "bedrock" | "coal_ore" | "copper_ore" | "iron_ore"
         | "gold_ore" | "diamond_ore" | "obsidian" | "stone_stairs" | "furnace" => Material::Stone,
-        "log" | "planks" | "wooden_stairs" | "workbench" | "fence" | "fence_gate" | "torch" => {
-            Material::Wood
-        }
+        "log" | "planks" | "wooden_stairs" | "workbench" | "fence" | "fence_gate"
+        | "wooden_door" | "torch" => Material::Wood,
         "leaves" | "sapling" | "potato_crop" | "carrot_crop" | "wheat_crop" => Material::Plant,
         "glass" | "glass_pane" => Material::Glass,
         "bed" => Material::Cloth,

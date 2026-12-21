@@ -73,6 +73,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - scissors (plain word; the iron tool that takes wool from a sheep; origin: reference)
 - bed (plain word; a block that sets the player's spawn point; origin: reference)
 - fence (plain word; a block made from sticks and planks that neither the player nor creatures can jump over; a fence joins to other fences, other blocks and walls next to it; one fence whatever the wood; origin: reference)
+- wooden door (plain words; a door two blocks high that the player opens and closes, alone or as a double door; one wooden door whatever the wood; origin: reference)
 - fence gate (plain words; a gate in a fence that the player opens and walks through; no creature passes a closed one; one fence gate whatever the wood; origin: reference)
 - fishing rod (plain words; the tool, made from sticks and string, that catches fish; it does not wear out; origin: reference)
 - string (plain word; dropped by the archer; used for the fishing rod; origin: reference)

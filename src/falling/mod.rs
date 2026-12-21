@@ -23,6 +23,7 @@ use crate::app_state::{AppState, playing};
 use crate::blocks::access::BlockAccess;
 use crate::blocks::breaking::{WATER_ID, drop};
 use crate::blocks::def::falls;
+use crate::blocks::kinds::door;
 use crate::blocks::kinds::plants::{is_passable_plant, placing_replaces};
 use crate::blocks::kinds::torch;
 use crate::items::stack::ItemStack;
@@ -160,8 +161,11 @@ impl FallingBlocks {
                     break;
                 }
                 // A torch set on it would hang in the air: it breaks into its
-                // drop (`game-mechanics/BLOCKS.md`, Blocks: shapes).
+                // drop (`game-mechanics/BLOCKS.md`, Blocks: shapes). So does
+                // a door standing on it (`specification/BLOCKS.md`, Wooden
+                // door).
                 torch::break_set_on(world, place);
+                door::break_resting_on(world, place);
                 let serial = self.next_serial;
                 self.next_serial = self.next_serial.wrapping_add(1);
                 self.blocks.push(FallingBlock::starting(serial, &id, place));

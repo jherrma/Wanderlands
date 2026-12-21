@@ -60,6 +60,9 @@ recipe { id = "wanderlands:recipe:fence",
 recipe { id = "wanderlands:recipe:fence_gate",
          pattern = { "SPS", "SPS" }, keys = { P = planks, S = stick },
          output = "wanderlands:item:fence_gate" }
+recipe { id = "wanderlands:recipe:wooden_door",
+         pattern = { "PP", "PP", "PP" }, keys = { P = planks },
+         output = "wanderlands:item:wooden_door", count = 3 }
 recipe { id = "wanderlands:recipe:bed",
          pattern = { "WWW", "PPP" }, keys = { W = "wanderlands:item:wool", P = planks },
          output = "wanderlands:item:bed" }

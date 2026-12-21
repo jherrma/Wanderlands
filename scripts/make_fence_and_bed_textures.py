@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the face textures of the fence, the fence gate and the bed with MaterialCraft.
+"""Builds the face textures of the fence, the fence gate, the bed and the wooden door with MaterialCraft.
 
 Original work for Wanderlands, GPL-3.0 (see ATTRIBUTION.md). It reuses the
 graph builder of `make_stone_textures.py` and the pixel helpers of
@@ -15,7 +15,11 @@ The faces:
 - fence_gate: a frame of two posts and two rails with a diagonal brace, in
   the same wood, so a gate is told apart from the fence;
 - bed_top: a pale blanket with a turned-down edge and soft folds;
-- bed_side: the blanket over a wooden frame with a leg at each end.
+- bed_side: the blanket over a wooden frame with a leg at each end;
+- wooden_door_lower: the lower half of the door: a frame of two stiles and a
+  bottom rail around two sunken panels, one above the other;
+- wooden_door_upper: the upper half: the same frame with a top rail, a small
+  window of four dark panes under it and one sunken panel below.
 The bed's bottom shows the oak planks. Colours were picked by hand; the wood
 tones are those of the oak planks (`make_wood_textures.py`). Needs
 `materialcraft-cli` (TOOLS.md, MaterialCraft). Run it from the repository
@@ -126,6 +130,53 @@ def bed_side_function() -> dict:
     return fn.result(fn.lerp(face, sheet, between(fn, y, 0, 7)))
 
 
+def door_frame(fn: Function, pixel: int, x: int, y: int, top: bool) -> tuple[int, int]:
+    """The door's frame: the stiles, columns 0 to 1 and 14 to 15, and a rail
+    of two rows at the top (upper half) or at the bottom (lower half). Gives
+    the face, with every other pixel a sunken panel of darker wood, and the
+    frame mask."""
+    stiles = either(fn, between(fn, x, 0, 1), between(fn, x, 14, 15))
+    rail = between(fn, y, 0, 1) if top else between(fn, y, 14, 15)
+    frame = either(fn, stiles, rail)
+    sunken = fn.lerp(fn.colour(WOOD_SEAM), wood(fn, pixel), fn.f1(0.55))
+    return fn.lerp(sunken, wood(fn, pixel), frame), frame
+
+
+def door_panel(fn: Function, face: int, x: int, y: int, lo: int, hi: int) -> int:
+    """`face` with a raised panel of plain wood over rows lo to hi, columns 4
+    to 11, edged in the seam colour."""
+    inside = fn.mul(between(fn, x, 4, 11), between(fn, y, lo, hi))
+    edge = fn.sub(inside, fn.mul(between(fn, x, 5, 10), between(fn, y, lo + 1, hi - 1)))
+    face = fn.lerp(face, fn.colour(WOOD_LIGHT), fn.mul(inside, fn.f1(0.5)))
+    return fn.lerp(face, fn.colour(WOOD_SEAM), edge)
+
+
+def wooden_door_lower_function() -> dict:
+    fn = Function()
+    pixel, x, y = coords(fn)
+    face, _frame = door_frame(fn, pixel, x, y, top=False)
+    face = door_panel(fn, face, x, y, 1, 5)
+    face = door_panel(fn, face, x, y, 7, 12)
+    return fn.result(face)
+
+
+def wooden_door_upper_function() -> dict:
+    fn = Function()
+    pixel, x, y = coords(fn)
+    face, _frame = door_frame(fn, pixel, x, y, top=True)
+    # The window: columns 4 to 11, rows 3 to 8, split into four panes by a
+    # bar across and a bar down, with a light glint in each pane's corner.
+    window = fn.mul(between(fn, x, 4, 11), between(fn, y, 3, 8))
+    bars = either(fn, between(fn, x, 7, 8), between(fn, y, 5, 6))
+    glass = fn.lerp(fn.colour("#26303a"), fn.colour("#3a4a5a"), fn.steps(fn.hash(pixel, (7.7, 3.1)), 2))
+    glint = fn.mul(either(fn, between(fn, x, 4, 4), between(fn, x, 9, 9)), either(fn, between(fn, y, 3, 3), between(fn, y, 7, 7)))
+    glass = fn.lerp(glass, fn.colour("#7c90a4"), glint)
+    pane = fn.lerp(glass, wood(fn, pixel), bars)
+    face = fn.lerp(face, pane, window)
+    face = door_panel(fn, face, x, y, 10, 14)
+    return fn.result(face)
+
+
 if __name__ == "__main__":
     SRC.mkdir(parents=True, exist_ok=True)
     OUT.mkdir(parents=True, exist_ok=True)
@@ -134,6 +185,8 @@ if __name__ == "__main__":
         "fence_gate": fence_gate_function(),
         "bed_top": bed_top_function(),
         "bed_side": bed_side_function(),
+        "wooden_door_lower": wooden_door_lower_function(),
+        "wooden_door_upper": wooden_door_upper_function(),
     }
     wanted = sys.argv[1:] or list(functions)
     unknown = [name for name in wanted if name not in functions]

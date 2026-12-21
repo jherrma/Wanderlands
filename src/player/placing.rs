@@ -26,16 +26,22 @@
 //!
 //! A right click on a usable block uses it instead, in every game mode, and
 //! places nothing, whatever is in hand (`specification/CONTROLS.md`). Of the
-//! usable blocks, the workbench and the furnace are written yet: each opens
-//! its screen, and the place of the used block is kept for the screen
-//! ([`UsedBlock`]).
+//! usable blocks, the workbench, the furnace and the wooden door are written
+//! yet: the workbench and the furnace each open their screen, and the place
+//! of the used block is kept for the screen ([`UsedBlock`]); a door opens or
+//! closes, both its halves and the other door of a double door with it.
+//!
+//! A wooden door is placed on a solid block and fills the place clicked and
+//! the place above it, both of which must be free of blocks, the player and
+//! creatures; it faces the player (`specification/BLOCKS.md`, Wooden door).
 
 use bevy::prelude::*;
 
 use crate::app_state::{InGameOverlay, UsedBlock};
 use crate::blocks::breaking;
 use crate::blocks::kinds::crops::{self, Crop, TILLED_DIRT_ID};
-use crate::blocks::kinds::plants::Plant;
+use crate::blocks::kinds::door;
+use crate::blocks::kinds::plants::{Plant, placing_replaces};
 use crate::blocks::kinds::snow;
 use crate::blocks::kinds::torch::{self, Mount};
 use crate::blocks::kinds::wood::{LogAxis, WoodKind};
@@ -158,6 +164,46 @@ fn farm<G: BlockEditor>(
         .then(|| (above, crop.id().to_owned(), true))
 }
 
+/// Places a wooden door with its lower half at `target` for the player with
+/// `body`, as [`door::place`] says, where both its squares are free of
+/// blocks, of the player and of `others`, the boxes of the creatures, and a
+/// solid block that is no door stands under it. Returns whether it was
+/// placed.
+fn place_door<G: BlockEditor>(
+    world: &mut G,
+    body: &Body,
+    others: &[CreatureBox],
+    target: IVec3,
+) -> bool {
+    let free = |pos: IVec3| {
+        world.holds(pos)
+            && world
+                .block_id(pos)
+                .is_none_or(|here| here == breaking::WATER_ID || placing_replaces(here))
+            && !fills_part_of(body_box(body), pos)
+            && others.iter().all(|&area| !fills_part_of(area, pos))
+    };
+    let solid = |pos: IVec3| {
+        world.collision(pos) != Collision::Passable && world.block_id(pos) != Some(door::ID)
+    };
+    let Ok(placed) = door::place(&*world, target, body.yaw, free, solid) else {
+        return false;
+    };
+    for (i, (pos, door)) in placed.into_iter().enumerate() {
+        // The first two are the new door's halves; any others are the door
+        // beside it, turned to form a double door.
+        let done = if i < 2 {
+            world.put_block_with_states(pos, door::ID, &door.states())
+        } else {
+            world.set_block_states(pos, &door.states())
+        };
+        if !done && i == 0 {
+            return false;
+        }
+    }
+    true
+}
+
 /// A block the player placed: where, and its full id.
 #[derive(Message, Debug, Clone, PartialEq, Eq)]
 pub struct BlockPlaced {
@@ -200,6 +246,13 @@ pub(super) fn place_pointed<G: BlockEditor>(
         }
         return;
     }
+    if world.block_id(block) == Some(door::ID) {
+        mouse.clear_just_pressed(MouseButton::Right);
+        for (pos, door) in door::used(&*world, block) {
+            world.set_block_states(pos, &door.states());
+        }
+        return;
+    }
     let Some(mut inventory) = inventory else {
         return;
     };
@@ -232,9 +285,22 @@ pub(super) fn place_pointed<G: BlockEditor>(
     if !breaking::is_placeable(&block_id) {
         return;
     }
-    let Some(target) = place_target(body, block, creatures.iter().map(|c| c.creature_box())) else {
+    let others: Vec<CreatureBox> = creatures.iter().map(|c| c.creature_box()).collect();
+    let Some(target) = place_target(body, block, others.iter().copied()) else {
         return;
     };
+    if block_id == door::ID {
+        if place_door(&mut *world, body, &others, target) {
+            placed.write(BlockPlaced {
+                pos: target,
+                id: block_id,
+            });
+            if mode.map_or_else(GameMode::default, |mode| *mode) != GameMode::Creative {
+                inventory.take_selected(false);
+            }
+        }
+        return;
+    }
     // A plant is placed only on the ground it stands on: a flower on soil
     // (`specification/BLOCKS.md`, Plants).
     if let Some(plant) = Plant::from_id(&block_id)

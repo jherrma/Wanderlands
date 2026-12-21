@@ -18,6 +18,7 @@ use std::time::Duration;
 
 use bevy::prelude::*;
 
+use crate::blocks::kinds::door::{self, Half};
 use crate::blocks::kinds::plants::Plant;
 use crate::blocks::kinds::torch;
 use crate::blocks::{breaking, times};
@@ -142,17 +143,19 @@ pub(crate) fn break_pointed<G: BlockEditor>(
 
 /// Breaks the block `id` at `pos` as the player does with `tool`, and with
 /// it the blocks that need it: a plant on top of it
-/// (`game-mechanics/BLOCKS.md`, Blocks: plants) and every torch set on it
-/// (Blocks: shapes). Each gives its drop, as if the player had broken it,
-/// so no torch is left hanging in the air. Returns every block broken, the
-/// block at `pos` first; none when it was not taken away.
+/// (`game-mechanics/BLOCKS.md`, Blocks: plants), every torch set on it
+/// (Blocks: shapes) and a door standing on it (`specification/BLOCKS.md`,
+/// Wooden door). Each gives its drop, as if the player had broken it, so no
+/// torch is left hanging in the air. A broken door takes its other half
+/// with it, which gives nothing: the door gives one door. Returns every
+/// block broken, the block at `pos` first; none when it was not taken away.
 pub(crate) fn break_with_attached<G: BlockEditor>(
     world: &mut G,
     pos: IVec3,
     id: String,
     tool: Option<Tool>,
 ) -> Vec<BlockBroken> {
-    let Some(done) = break_block(world, pos, id, tool) else {
+    let Some(done) = break_whole(world, pos, id, tool) else {
         return Vec::new();
     };
     let mut attached = torch::set_on(world, pos);
@@ -160,18 +163,35 @@ pub(crate) fn break_with_attached<G: BlockEditor>(
     if world
         .block_id(above)
         .is_some_and(|id| Plant::from_id(id).is_some())
+        || door::door_at(world, above).is_some_and(|door| door.half == Half::Lower)
     {
         attached.push(above);
     }
     let mut broken = vec![done];
     for place in attached {
         if let Some(id) = world.block_id(place).map(str::to_owned)
-            && let Some(done) = break_block(world, place, id, tool)
+            && let Some(done) = break_whole(world, place, id, tool)
         {
             broken.push(done);
         }
     }
     broken
+}
+
+/// Breaks the block `id` at `pos` as [`break_block`] does; a door's other
+/// half goes with it and gives nothing.
+fn break_whole<G: BlockEditor>(
+    world: &mut G,
+    pos: IVec3,
+    id: String,
+    tool: Option<Tool>,
+) -> Option<BlockBroken> {
+    let states = (id == door::ID).then(|| world.block_states(pos));
+    let done = break_block(world, pos, id, tool)?;
+    if let Some(other) = states.and_then(|states| door::other_half(world, pos, &states)) {
+        world.remove_block(other);
+    }
+    Some(done)
 }
 
 /// A block broken by the player is work for them (`game-mechanics/FOOD.md`,
