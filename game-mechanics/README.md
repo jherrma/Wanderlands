@@ -124,6 +124,7 @@ Every heading of every file in this directory, and the terms they define, with t
 | Ids, Where flowers grow (headings) | [FLOWERS.md](FLOWERS.md) |
 | Flowers (title) | [FLOWERS.md](FLOWERS.md) |
 | Flowers not in the MVP (heading) | [FLOWERS.md](FLOWERS.md) |
+| Field of view | [PLAYER.md](PLAYER.md) |
 | Flying speed | [PLAYER.md](PLAYER.md) |
 | Food (heading) | [FOOD.md](FOOD.md) |
 | Food: saturation (heading) | [FOOD.md](FOOD.md) |
