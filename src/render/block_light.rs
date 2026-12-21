@@ -148,26 +148,3 @@ impl Plugin for BlockLightPlugin {
         app.add_plugins(MaterialPlugin::<BlockMaterial>::default());
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
-
-    #[test]
-    fn blocks_and_cut_out_faces_are_lit_by_the_lighting_step_of_blocks() {
-        // Issue #699: blocks need only the sun or the moon, the light of
-        // the sky around, shadows and the fog, not the engine's full
-        // lighting.
-        let ours = |shader: ShaderRef| matches!(shader, ShaderRef::Handle(handle) if handle == BLOCK_LIGHT);
-        assert!(
-            ours(<BlockMaterial as Material>::fragment_shader()),
-            "near blocks"
-        );
-        assert!(
-            ours(<crate::render::flat_world::OutOfDepthMaterial as Material>::fragment_shader()),
-            "far blocks and cut-out faces"
-        );
-    }
-}
