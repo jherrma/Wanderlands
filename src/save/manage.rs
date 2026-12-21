@@ -1,12 +1,19 @@
 //! Managing the saved worlds from the world list (`specification/MENUS.md`,
-//! The world list): renaming a world and deleting it.
+//! The world list): when a world was last saved, renaming a world and
+//! deleting it.
+//!
+//! When a world was last saved is the time its file was last written. A
+//! rename writes the file too, but it is not a save of the world, so it
+//! keeps the file's time as it was.
 //!
 //! A world's name is display text only. It is stored in the metadata entry
 //! of the world's save and nowhere else; the save's file is named after the
 //! world's id, which never changes (`game-mechanics/SAVING.md`, World ids).
 
 use std::fmt;
+use std::fs::File;
 use std::io;
+use std::time::SystemTime;
 
 use crate::storage::{DataFolder, WorldId, write_replacing};
 
@@ -94,10 +101,31 @@ pub fn rename_saved_world(
 ) -> Result<String, RenameWorldError> {
     let name = checked_world_name(typed).map_err(RenameWorldError::Name)?;
     let file = folder.world_file(&id).ok_or(RenameWorldError::NoFolder)?;
+    let saved = std::fs::metadata(&file)
+        .and_then(|data| data.modified())
+        .ok();
     let bytes = std::fs::read(&file).map_err(RenameWorldError::Read)?;
     let renamed = rename_world(&bytes, &name).map_err(RenameWorldError::Save)?;
     write_replacing(&file, |out| out.write_all(&renamed)).map_err(RenameWorldError::Write)?;
+    // A rename is not a save: the world keeps the time it was last saved.
+    if let Some(saved) = saved
+        && let Err(error) = File::options()
+            .write(true)
+            .open(&file)
+            .and_then(|written| written.set_modified(saved))
+    {
+        bevy::log::warn!("the renamed world {id} keeps no time of its last save: {error}");
+    }
     Ok(name)
+}
+
+/// When the saved world `id` was last saved: the time its file was last
+/// written. `None` when the file or its time cannot be read.
+pub fn last_saved(folder: &DataFolder, id: WorldId) -> Option<SystemTime> {
+    let file = folder.world_file(&id)?;
+    std::fs::metadata(file)
+        .and_then(|data| data.modified())
+        .ok()
 }
 
 /// Why a saved world was not deleted.
@@ -288,6 +316,28 @@ mod tests {
             world_files(&folder).get("aaaaaaaa.wlworld"),
             Some(&expected)
         );
+    }
+
+    #[test]
+    fn renaming_keeps_the_time_the_world_was_last_saved() {
+        // A rename is not a save: the world keeps its place in the world
+        // list, which puts the most recently saved world first.
+        let (folder, _guard) = scratch();
+        let Some(id) = save_world(&folder, "aaaaaaaa", "Before") else {
+            return;
+        };
+        let saved = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+        let file = folder.world_file(&id);
+        assert!(
+            file.is_some_and(|file| File::options()
+                .write(true)
+                .open(file)
+                .and_then(|file| file.set_modified(saved))
+                .is_ok()),
+            "the save's time is set"
+        );
+        assert!(rename_saved_world(&folder, id, "After").is_ok());
+        assert_eq!(last_saved(&folder, id), Some(saved));
     }
 
     #[test]

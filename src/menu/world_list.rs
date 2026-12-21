@@ -10,7 +10,9 @@
 //!
 //! A world the player named shows the name as its title and its id below
 //! it; a world that was never named, whose name is its id, shows the id as
-//! its title. The seed, the version and **New world** are not here yet.
+//! its title. Each row shows when its world was last saved, and the most
+//! recently saved world comes first. The seed, the version and **New
+//! world** are not here yet.
 //!
 //! The layout is the one of `assets-src/ui/interface.figcraft`.
 
@@ -26,8 +28,10 @@ use bevy::{
     ui_widgets::{Activate, Button},
 };
 
+use std::time::SystemTime;
+
 use crate::save::{
-    MAX_WORLD_NAME_CHARS, checked_world_name, delete_saved_world, open_saved_world,
+    MAX_WORLD_NAME_CHARS, checked_world_name, delete_saved_world, last_saved, open_saved_world,
     rename_saved_world,
 };
 use crate::storage::{DataFolder, WorldId};
@@ -54,6 +58,20 @@ pub const CANCEL_LABEL: &str = "Cancel";
 pub const DELETE_WARNING: &str = "The world cannot be brought back.";
 /// What the list shows when there is no saved world.
 pub const NO_WORLDS_TEXT: &str = "No saved worlds yet.";
+
+/// The label of a row that tells when its world was last saved, from the
+/// date and time on the player's clock. The form is a neutral placeholder:
+/// no spec sets one yet.
+pub fn last_saved_text(saved: chrono::NaiveDateTime) -> String {
+    format!("Last saved {}", saved.format("%Y-%m-%d %H:%M"))
+}
+
+/// The label of a row for a world last saved at `saved`, in the player's
+/// time zone, or `None` when the time is not known.
+fn last_saved_label(saved: Option<SystemTime>) -> Option<String> {
+    let local = chrono::DateTime::<chrono::Local>::from(saved?);
+    Some(last_saved_text(local.naive_local()))
+}
 
 /// The question of a row that asks before deleting the world titled
 /// `title`.
@@ -96,6 +114,8 @@ pub struct ListedWorld {
     pub id: WorldId,
     /// The name the save's metadata stores.
     pub name: String,
+    /// When the world was last saved, if that is known.
+    pub saved: Option<SystemTime>,
 }
 
 impl ListedWorld {
@@ -364,7 +384,8 @@ impl WorldList {
 }
 
 /// The saved worlds in the data folder with the name each save stores,
-/// sorted by the title the list shows. A save that cannot be read is left
+/// the most recently saved first; worlds saved at the same time, or at a
+/// time not known, follow by the title the list shows. A save that cannot be read is left
 /// out and logged; no folder, or no worlds, gives an empty list.
 fn saved_worlds(folder: Option<&DataFolder>) -> Vec<ListedWorld> {
     let Some(folder) = folder else {
@@ -383,6 +404,7 @@ fn saved_worlds(folder: Option<&DataFolder>) -> Vec<ListedWorld> {
             Ok(opening) => Some(ListedWorld {
                 id,
                 name: opening.metadata().settings.name.clone(),
+                saved: last_saved(folder, id),
             }),
             Err(error) => {
                 warn!("the saved world {id} is not listed: {error}");
@@ -391,8 +413,9 @@ fn saved_worlds(folder: Option<&DataFolder>) -> Vec<ListedWorld> {
         })
         .collect();
     worlds.sort_by(|a, b| {
-        (a.titles().0)
-            .cmp(&b.titles().0)
+        // `None` sorts before every time, so a known time comes first.
+        (b.saved.cmp(&a.saved))
+            .then_with(|| a.titles().0.cmp(&b.titles().0))
             .then_with(|| a.id.as_str().cmp(b.id.as_str()))
     });
     worlds
@@ -583,10 +606,15 @@ fn titles(title: String, subtitle: Option<String>, subtitle_colour: Color) -> im
 #[derive(Component)]
 pub struct RowSubtitle;
 
+/// The label of a row that tells when its world was last saved.
+#[derive(Component)]
+pub struct LastSavedLabel;
+
 /// The row of a world: pressing it opens the world, and its two buttons
 /// rename and delete it.
 fn world_row(world: &ListedWorld) -> impl Bundle + use<> {
     let (title, subtitle) = world.titles();
+    let saved = last_saved_label(world.saved);
     (
         WorldListAction::Open(world.id),
         MenuButton,
@@ -597,6 +625,22 @@ fn world_row(world: &ListedWorld) -> impl Bundle + use<> {
         BackgroundColor(SURFACE),
         children![
             titles(title, subtitle, TEXT_QUIET),
+            (
+                LastSavedLabel,
+                Text::new(saved.clone().unwrap_or_default()),
+                interface_text(1.0),
+                TextColor(TEXT_QUIET),
+                TextLayout::no_wrap(),
+                Node {
+                    display: if saved.is_some() {
+                        Display::Flex
+                    } else {
+                        Display::None
+                    },
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+            ),
             row_button(WorldListAction::Edit(world.id), EDIT_LABEL),
             row_button(WorldListAction::Delete(world.id), DELETE_LABEL),
         ],
@@ -1116,6 +1160,7 @@ mod tests {
             .map(|id| ListedWorld {
                 id,
                 name: String::new(),
+                saved: None,
             })
             .collect();
         let selection = worlds
@@ -1235,7 +1280,118 @@ mod tests {
             let mut bytes = Vec::new();
             write_world(&mut bytes, &settings, &[]).ok()?;
             std::fs::write(folder.world_file(&id)?, bytes).ok()?;
+            // Every world of a test is saved at the same fixed time, so the
+            // list orders them by title, whatever the clock says.
+            set_saved(folder, id, 1_000_000_000)?;
             Some(id)
+        }
+
+        /// Gives the save of `id` the time it was last saved: `seconds`
+        /// after the start of 1970.
+        fn set_saved(folder: &DataFolder, id: WorldId, seconds: u64) -> Option<()> {
+            let time = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(seconds);
+            std::fs::File::options()
+                .write(true)
+                .open(folder.world_file(&id)?)
+                .and_then(|file| file.set_modified(time))
+                .ok()
+        }
+
+        /// The labels of the rows that tell when their world was last
+        /// saved, from the top; an empty text for a row that shows none.
+        fn saved_labels(app: &mut App) -> Vec<String> {
+            let mut containers = app
+                .world_mut()
+                .query_filtered::<&Children, With<WorldRows>>();
+            let row_entities: Vec<Entity> = containers
+                .iter(app.world())
+                .flat_map(|children| children.iter())
+                .collect();
+            let world = app.world();
+            row_entities
+                .into_iter()
+                .map(|row| {
+                    world
+                        .get::<Children>(row)
+                        .into_iter()
+                        .flatten()
+                        .filter(|child| world.get::<LastSavedLabel>(**child).is_some())
+                        .find_map(|child| {
+                            let shown = world
+                                .get::<Node>(*child)
+                                .is_some_and(|node| node.display != Display::None);
+                            let text = world.get::<Text>(*child)?;
+                            Some(if shown { text.0.clone() } else { String::new() })
+                        })
+                        .unwrap_or_default()
+                })
+                .collect()
+        }
+
+        fn titles_of_rows(app: &mut App) -> Vec<String> {
+            rows(app).into_iter().map(|(title, _)| title).collect()
+        }
+
+        #[test]
+        fn the_most_recently_saved_world_is_listed_first() {
+            let (folder, _guard) = scratch();
+            // Saved in the opposite order of their titles.
+            let times = [("aaaaaaaa", "Alpha", 100), ("bbbbbbbb", "Beta", 300)];
+            for (id, name, seconds) in times {
+                let saved = save_world(&folder, id, name)
+                    .and_then(|id| set_saved(&folder, id, 1_000_000_000 + seconds));
+                assert!(saved.is_some(), "{name} is saved");
+            }
+            let middle = save_world(&folder, "cccccccc", "Gamma")
+                .and_then(|id| set_saved(&folder, id, 1_000_000_200));
+            assert!(middle.is_some(), "Gamma is saved");
+            let mut app = app_with_folder(&folder);
+            assert_eq!(titles_of_rows(&mut app), ["Beta", "Gamma", "Alpha"]);
+        }
+
+        #[test]
+        fn a_world_saved_again_moves_to_the_top_of_the_list() {
+            let (folder, _guard) = scratch();
+            let older = save_world(&folder, "aaaaaaaa", "Older");
+            let newer = save_world(&folder, "bbbbbbbb", "Newer")
+                .and_then(|id| set_saved(&folder, id, 1_000_000_100).map(|()| id));
+            assert!(older.is_some() && newer.is_some(), "saves written");
+            assert_eq!(
+                titles_of_rows(&mut app_with_folder(&folder)),
+                ["Newer", "Older"]
+            );
+            // The older world is saved again, the way the game writes a
+            // save; the file system stamps it with the time of that save,
+            // long after the fixed times above.
+            let file = older.and_then(|id| folder.world_file(&id));
+            let bytes = file.as_ref().and_then(|file| std::fs::read(file).ok());
+            let written = file.zip(bytes).map(|(file, bytes)| {
+                crate::storage::write_replacing(&file, |out| out.write_all(&bytes))
+            });
+            assert!(matches!(written, Some(Ok(()))), "saved again");
+            assert_eq!(
+                titles_of_rows(&mut app_with_folder(&folder)),
+                ["Older", "Newer"]
+            );
+        }
+
+        #[test]
+        fn each_row_shows_the_date_and_time_of_its_last_save() {
+            let (folder, _guard) = scratch();
+            let id = save_world(&folder, "aaaaaaaa", "Green Hills");
+            assert!(id.is_some(), "saved");
+            let mut app = app_with_folder(&folder);
+            let labels = saved_labels(&mut app);
+            assert_eq!(labels.len(), 1, "one row: {labels:?}");
+            let local = chrono::DateTime::<chrono::Local>::from(
+                SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000),
+            );
+            let date = local.format("%Y-%m-%d").to_string();
+            let time = local.format("%H:%M").to_string();
+            assert!(
+                labels[0].contains(&date) && labels[0].contains(&time),
+                "the label tells the day {date} and the time {time} of the save: {labels:?}"
+            );
         }
 
         fn app_with_folder(folder: &DataFolder) -> App {

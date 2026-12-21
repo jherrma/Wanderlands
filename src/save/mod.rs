@@ -26,7 +26,7 @@ pub use file::{
 pub use load::{ChunkStore, LoadError, OpeningWorld, open_saved_world};
 pub use manage::{
     DeleteWorldError, MAX_WORLD_NAME_CHARS, RenameWorldError, WorldNameError, checked_world_name,
-    delete_saved_world, rename_saved_world,
+    delete_saved_world, last_saved, rename_saved_world,
 };
 pub use metadata::{Metadata, PlayerPlace, WorldSettings};
 pub use open_world::{
