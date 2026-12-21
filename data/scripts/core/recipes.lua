@@ -1,6 +1,8 @@
 -- The crafting recipes of the base game (game-mechanics/RECIPES.md, Recipes:
 -- grids and counts). A pattern is written row by row, "." is an empty slot;
--- it may lie anywhere in the grid and works mirrored. The first recipe that
+-- it may lie anywhere in the grid and works mirrored. Loose inputs lie in any
+-- slots outside the pattern, `count` of them; with `leaves = "emptied"` each
+-- leaves the item it is emptied into (items.lua) in its slot. The first recipe that
 -- matches wins, so the order is the order of the table.
 
 local planks, stick, cobble = "wanderlands:planks", "wanderlands:stick", "wanderlands:cobblestone"
@@ -54,6 +56,12 @@ recipe { pattern = { "I.I", ".I." }, keys = { I = iron }, output = "wanderlands:
 recipe { pattern = { "P.P", ".P." }, keys = { P = planks }, output = "wanderlands:wood_bucket" }
 recipe { pattern = { "NNN", "NNN", "NNN" }, keys = { N = "wanderlands:snowball" },
          output = "wanderlands:snow_block" }
+-- Three wheat side by side in one row and a bucket of water in any other slot.
+-- The bucket is not used up: it is left empty where it lay.
+recipe { pattern = { "WWW" }, keys = { W = "wanderlands:wheat" },
+         loose = { { item = { "wanderlands:wood_water_bucket", "wanderlands:iron_water_bucket" },
+                     count = 1, leaves = "emptied" } },
+         output = "wanderlands:dough", count = 3 }
 
 tool("pickaxe", { "MMM", ".S.", ".S." })
 tool("axe", { "MM", "MS", ".S" })

@@ -257,7 +257,7 @@ built-in sandbox and an interrupt hook that stops a script that never ends.
 
 **Definition scripts.** A script calls `item{...}`, `block{...}` and `recipe{...}`, which only
 record what it defines. The base game's items that are not blocks, the block table (dirt, grass
-block, tilled dirt, sand, gravel) and all crafting recipes except the dough recipe are scripts in
+block, tilled dirt, sand, gravel) and all crafting recipes are scripts in
 `data/scripts/core/`, built into the program (`src/assets/built_in.rs`); those files use every
 format and are the reference for it. Other block kinds (stone, wood, leaves, the furnace and so
 on) keep their behaviour in Rust and are not yet scripts.

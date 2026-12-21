@@ -20,7 +20,7 @@ use crate::assets::built_in::BuiltIn;
 use crate::blocks::def::{BlockDef, SideAndBottom};
 use crate::blocks::kinds::stone::{Needs, StoneDef};
 use crate::blocks::times::Hardness;
-use crate::crafting::recipes::{Key, Out, Recipe};
+use crate::crafting::recipes::{Key, Loose, Out, Recipe};
 use crate::ids::{BASE_NAMESPACE, is_valid_id};
 use crate::inventory::STACK_LIMIT;
 use crate::items::tools::{Material, Tool, ToolClass};
@@ -44,6 +44,9 @@ pub struct ItemDef {
     /// Whether items of this kind join into stacks; a kind that does not stack takes a slot for
     /// each item (`game-mechanics/MISC.md`, Stacking and inventory).
     pub stacks: bool,
+    /// The item this one becomes when a recipe that says so uses it up, such as the empty bucket
+    /// of a bucket of water (`specification/RECIPES.md`, Food).
+    pub emptied: Option<&'static str>,
 }
 
 /// The content of the game: what the base game's scripts and the loaded mods define.
@@ -183,6 +186,9 @@ fn parse_item(table: &Table) -> mlua::Result<ItemDef> {
         id,
         tool,
         stacks: optional_bool(table, "stacks", true)?,
+        emptied: optional_string(table, "emptied")?
+            .map(|emptied| valid_id(&emptied, "emptied"))
+            .transpose()?,
     })
 }
 
@@ -318,7 +324,72 @@ fn parse_out(value: Value) -> mlua::Result<Out> {
     }
 }
 
+/// The ids of an input: one id or a list of ids.
+fn parse_ids(value: Value, what: &str) -> mlua::Result<Vec<&'static str>> {
+    match value {
+        Value::String(id) => Ok(vec![valid_id(&id.to_str()?, what)?]),
+        Value::Table(table) => {
+            let mut ids = Vec::new();
+            for id in table.sequence_values::<String>() {
+                ids.push(valid_id(&id?, what)?);
+            }
+            if ids.is_empty() || ids.len() > MAX_DEFINITIONS {
+                return Err(bad(format!("{what} names between 1 and 1000 items")));
+            }
+            Ok(ids)
+        }
+        _ => Err(bad(format!("{what} is an item id or a list of ids"))),
+    }
+}
+
+/// The inputs of a recipe that may lie in any slot outside its pattern: each names its items, how
+/// many slots hold one of them, and whether each item leaves what it is emptied into.
+fn parse_loose(value: Value) -> mlua::Result<Vec<Loose>> {
+    let Value::Table(list) = value else {
+        return Err(bad("loose must be a list of inputs"));
+    };
+    let mut loose = Vec::new();
+    for input in list.sequence_values::<Table>() {
+        let input = input?;
+        let ids = parse_ids(input.get::<Value>("item")?, "a loose input")?;
+        let count = match input.get::<Value>("count")? {
+            Value::Nil => 1.0,
+            value => number_of(value, "count")?,
+        };
+        if count.fract() != 0.0 || !(1.0..=(MAX_PATTERN * MAX_PATTERN) as f64).contains(&count) {
+            return Err(bad(
+                "the count of a loose input must be a whole number from 1 to 9",
+            ));
+        }
+        let leaves = match optional_string(&input, "leaves")?.as_deref() {
+            None => false,
+            Some("emptied") => true,
+            Some(_) => return Err(bad("leaves can only be \"emptied\"")),
+        };
+        loose.push(Loose {
+            ids,
+            count: count as u32,
+            leaves,
+        });
+    }
+    let slots: u32 = loose.iter().map(|input| input.count).sum();
+    if loose.is_empty() || slots as usize > MAX_PATTERN * MAX_PATTERN {
+        return Err(bad("loose names 1 to 9 slots"));
+    }
+    let mut seen = HashSet::new();
+    for id in loose.iter().flat_map(|input| &input.ids) {
+        if !seen.insert(*id) {
+            return Err(bad(format!("`{id}` is in two loose inputs")));
+        }
+    }
+    Ok(loose)
+}
+
 fn parse_recipe(table: &Table) -> mlua::Result<Recipe> {
+    let loose = match table.get::<Value>("loose")? {
+        Value::Nil => Vec::new(),
+        value => parse_loose(value)?,
+    };
     let mut pattern = Vec::new();
     match table.get::<Value>("pattern")? {
         Value::Table(rows) => {
@@ -326,10 +397,13 @@ fn parse_recipe(table: &Table) -> mlua::Result<Recipe> {
                 pattern.push(row?);
             }
         }
+        Value::Nil if !loose.is_empty() => {}
         _ => return Err(bad("pattern must be a list of rows")),
     }
     let width = pattern.first().map_or(0, String::len);
-    if pattern.is_empty()
+    if pattern.is_empty() && !loose.is_empty() {
+        // Every input is loose: the recipe takes its inputs in any arrangement.
+    } else if pattern.is_empty()
         || pattern.len() > MAX_PATTERN
         || width == 0
         || width > MAX_PATTERN
@@ -343,6 +417,7 @@ fn parse_recipe(table: &Table) -> mlua::Result<Recipe> {
     }
     let mut keys = Vec::new();
     match table.get::<Value>("keys")? {
+        Value::Nil if pattern.is_empty() => {}
         Value::Table(table) => {
             for pair in table.pairs::<String, Value>() {
                 let (letter, value) = pair?;
@@ -371,8 +446,19 @@ fn parse_recipe(table: &Table) -> mlua::Result<Recipe> {
             )));
         }
     }
-    if !anything {
+    if !anything && loose.is_empty() {
         return Err(bad("a pattern needs at least one item"));
+    }
+    if pattern.len() * width
+        + loose
+            .iter()
+            .map(|input| input.count as usize)
+            .sum::<usize>()
+        > MAX_PATTERN * MAX_PATTERN
+    {
+        return Err(bad(
+            "the pattern and the loose inputs need more than 9 slots",
+        ));
     }
     let count = match table.get::<Value>("count")? {
         Value::Nil => 1.0,
@@ -388,6 +474,7 @@ fn parse_recipe(table: &Table) -> mlua::Result<Recipe> {
     let recipe = Recipe {
         pattern,
         keys,
+        loose,
         output,
         count: count as u32,
     };
@@ -520,6 +607,40 @@ impl Content {
             }
         }
         known.extend(defined);
+        for item in &draft.items {
+            if let Some(emptied) = item.emptied
+                && !trusted
+                && !known.contains(emptied)
+            {
+                return Err(format!(
+                    "`{}` is emptied into `{emptied}`, which is not a known item",
+                    item.id
+                ));
+            }
+            if item.emptied.is_some() && item.stacks {
+                return Err(format!(
+                    "`{}` is emptied into another item, so it must not stack",
+                    item.id
+                ));
+            }
+        }
+        let emptied = |id: &str| {
+            draft
+                .items
+                .iter()
+                .chain(&self.items)
+                .find(|item| item.id == id)
+                .and_then(|item| item.emptied)
+        };
+        for recipe in &draft.recipes {
+            for input in recipe.loose.iter().filter(|input| input.leaves) {
+                if let Some(id) = input.ids.iter().find(|id| emptied(id).is_none()) {
+                    return Err(format!(
+                        "a recipe leaves the emptied `{id}`, which is emptied into nothing"
+                    ));
+                }
+            }
+        }
         for recipe in &draft.recipes {
             if !trusted {
                 for id in recipe.ids() {
@@ -601,6 +722,15 @@ impl Content {
             .and_then(|item| item.tool)
     }
 
+    /// The item the item `id` becomes when a recipe uses it up and leaves what is left of it,
+    /// such as the empty bucket of a bucket of water.
+    pub fn emptied(&self, id: &str) -> Option<&'static str> {
+        self.items
+            .iter()
+            .find(|item| item.id == id)
+            .and_then(|item| item.emptied)
+    }
+
     /// The most items of the kind `id` one slot holds: the stack limit, or one for a kind that
     /// does not stack (`game-mechanics/MISC.md`, Stacking and inventory).
     pub fn stack_limit(&self, id: &str) -> u32 {
@@ -658,7 +788,7 @@ mod tests {
     )]
 
     use super::*;
-    use crate::crafting::recipes::{Grid, Item, craft_in};
+    use crate::crafting::recipes::{Grid, Item, craft_in, plan_in};
 
     /// A mod script by the name `name`.
     fn script(name: &str, source: &str) -> ScriptSource {
@@ -857,6 +987,9 @@ mod tests {
             r#"recipe { pattern = { "S" }, keys = { S = 7 }, output = "wanderlands:stick" }"#,
             r#"recipe { pattern = { "V" }, keys = { V = { variants = { red = "wanderlands:stick", blue = "wanderlands:wool" } } }, output = { variants = { red = "wanderlands:stick" } } }"#,
             r#"recipe "not a table""#,
+            r#"item { id = "gem:full", emptied = "wanderlands:iron_bucket" }"#,
+            r#"recipe { loose = { { item = "wanderlands:stick", leaves = "emptied" } }, output = "wanderlands:wool" }"#,
+            r#"recipe { loose = { { item = "wanderlands:stick", count = 10 } }, output = "wanderlands:wool" }"#,
         ];
         for source in cases {
             let (content, errors) = with_mod(source);
@@ -867,6 +1000,36 @@ mod tests {
                 "`{source}`"
             );
         }
+    }
+
+    #[test]
+    fn a_recipe_takes_loose_inputs_in_any_slots_and_leaves_what_it_says() {
+        // specification/RECIPES.md, What a recipe is: some recipes accept the inputs in any
+        // arrangement, and an input may leave an item behind in the grid.
+        let (content, errors) = with_mod(
+            r#"item { id = "gem:jar" } item { id = "gem:candy" }
+               item { id = "gem:honey_jar", stacks = false, emptied = "gem:jar" }
+               recipe { loose = { { item = "gem:honey_jar", leaves = "emptied" },
+                                  { item = "wanderlands:stick", count = 2 } },
+                        output = "gem:candy" }"#,
+        );
+        assert_eq!(errors, vec![]);
+        let mut grid = Grid::workbench();
+        assert!(grid.put(2, 0, Some(Item::plain("wanderlands:stick"))));
+        assert!(grid.put(0, 1, Some(Item::plain("gem:honey_jar"))));
+        assert!(grid.put(1, 2, Some(Item::plain("wanderlands:stick"))));
+        let craft = plan_in(&content, &grid).expect("the grid makes candy");
+        assert_eq!((craft.item, craft.count), (Item::plain("gem:candy"), 1));
+        let mut uses = craft.uses;
+        uses.sort_by_key(|used| used.slot);
+        let leaves: Vec<_> = uses.iter().map(|used| (used.slot, used.leaves)).collect();
+        assert_eq!(
+            leaves,
+            [(2, None), (3, Some("gem:jar")), (7, None)],
+            "one item from each slot; the jar is left where the honey jar lay"
+        );
+        assert!(grid.put(1, 1, Some(Item::plain("wanderlands:stick"))));
+        assert_eq!(craft_in(&content, &grid), None, "a third stick is too many");
     }
 
     #[test]

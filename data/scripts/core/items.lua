@@ -15,10 +15,12 @@ for _, id in ipairs({
   plain(id)
 end
 
--- A bucket of water or of lava does not stack: each takes a slot of its own.
-for _, id in ipairs({ "wood_water_bucket", "iron_water_bucket", "iron_lava_bucket" }) do
-  item { id = "wanderlands:" .. id, stacks = false }
-end
+-- A bucket of water or of lava does not stack: each takes a slot of its own. A
+-- recipe that takes the water leaves the empty bucket of the same material
+-- (`emptied`) in its slot.
+item { id = "wanderlands:wood_water_bucket", stacks = false, emptied = "wanderlands:wood_bucket" }
+item { id = "wanderlands:iron_water_bucket", stacks = false, emptied = "wanderlands:iron_bucket" }
+item { id = "wanderlands:iron_lava_bucket", stacks = false }
 
 -- The pickaxe, the axe, the shovel, the hoe and the sword, each in six materials.
 for _, class in ipairs({ "pickaxe", "axe", "shovel", "hoe", "sword" }) do
