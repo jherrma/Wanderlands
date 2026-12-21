@@ -2,7 +2,7 @@
 //! ids of the tool and sword items (`specification/ITEMS.md`, Basic tools;
 //! `specification/TOOLS-AND-WEAPONS.md`, Sword).
 
-use crate::crafting::recipes::SCISSORS_ID;
+use crate::scripting::content::active;
 
 /// A tool class (`specification/ITEMS.md`, Tools).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,103 +56,24 @@ pub struct Tool {
     pub material: Material,
 }
 
-/// The ids of the tool and sword items of each class, one per material in
-/// the column order of [`Material::column`]: material plus tool, as in
-/// "copper pickaxe" or "iron sword" (`FEATURE-NAMES.md`).
-const TOOL_IDS: [(ToolClass, [&str; 6]); 5] = [
-    (
-        ToolClass::Pickaxe,
-        [
-            "wanderlands:wood_pickaxe",
-            "wanderlands:stone_pickaxe",
-            "wanderlands:copper_pickaxe",
-            "wanderlands:iron_pickaxe",
-            "wanderlands:gold_pickaxe",
-            "wanderlands:diamond_pickaxe",
-        ],
-    ),
-    (
-        ToolClass::Axe,
-        [
-            "wanderlands:wood_axe",
-            "wanderlands:stone_axe",
-            "wanderlands:copper_axe",
-            "wanderlands:iron_axe",
-            "wanderlands:gold_axe",
-            "wanderlands:diamond_axe",
-        ],
-    ),
-    (
-        ToolClass::Shovel,
-        [
-            "wanderlands:wood_shovel",
-            "wanderlands:stone_shovel",
-            "wanderlands:copper_shovel",
-            "wanderlands:iron_shovel",
-            "wanderlands:gold_shovel",
-            "wanderlands:diamond_shovel",
-        ],
-    ),
-    (
-        ToolClass::Hoe,
-        [
-            "wanderlands:wood_hoe",
-            "wanderlands:stone_hoe",
-            "wanderlands:copper_hoe",
-            "wanderlands:iron_hoe",
-            "wanderlands:gold_hoe",
-            "wanderlands:diamond_hoe",
-        ],
-    ),
-    (
-        ToolClass::Sword,
-        [
-            "wanderlands:wood_sword",
-            "wanderlands:stone_sword",
-            "wanderlands:copper_sword",
-            "wanderlands:iron_sword",
-            "wanderlands:gold_sword",
-            "wanderlands:diamond_sword",
-        ],
-    ),
-];
-
-/// The scissors, made in iron only (`specification/ITEMS.md`, Scissors).
-const SCISSORS: Tool = Tool {
-    class: ToolClass::Scissors,
-    material: Material::Iron,
-};
-
 impl Tool {
-    /// The id of this tool's item, or `None` for a tool that has no item yet.
+    /// The id of this tool's item, or `None` for a tool that has no item yet. Tool items are
+    /// defined by scripts (`data/scripts/core/items.lua`).
     pub fn id(self) -> Option<&'static str> {
-        if self == SCISSORS {
-            return Some(SCISSORS_ID);
-        }
-        TOOL_IDS
-            .iter()
-            .find(|(class, _)| *class == self.class)
-            .and_then(|(_, ids)| ids.get(self.material.column()).copied())
+        active().tool_id(self)
     }
 
     /// The tool whose item has the id `id`, or `None` for an item that is
     /// not a tool.
     pub fn from_id(id: &str) -> Option<Tool> {
-        if id == SCISSORS_ID {
-            return Some(SCISSORS);
-        }
-        TOOL_IDS.iter().find_map(|&(class, ids)| {
-            Material::ALL
-                .into_iter()
-                .find(|material| ids.get(material.column()) == Some(&id))
-                .map(|material| Tool { class, material })
-        })
+        active().tool_of(id)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::crafting::recipes::SCISSORS_ID;
     use crate::ids::{BASE_NAMESPACE, is_valid_id};
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;

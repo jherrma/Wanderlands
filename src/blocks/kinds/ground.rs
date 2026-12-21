@@ -1,7 +1,7 @@
 //! Dirt, the grass block, sand and gravel: the tests of their definitions.
 //!
 //! The block registry (issue #14) does not exist yet, so the definitions are a
-//! small table, `BLOCKS` in `blocks/def.rs`. Every value comes from the game spec:
+//! small table, the block table, defined by `data/scripts/core/blocks.lua`. Every value comes from the game spec:
 //! `specification/BLOCKS.md`, `game-mechanics/BLOCKS.md` (Ids, properties,
 //! drops and tools) and `game-mechanics/BREAKING-TIMES.md` (Breaking times).
 
@@ -11,7 +11,7 @@ mod tests {
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
-    use crate::blocks::def::{BLOCKS, BlockDef, block, drops, falls};
+    use crate::blocks::def::{BlockDef, block, blocks, drops, falls};
     use crate::items::tools::ToolClass;
     use crate::items::tools::{Material, Tool};
 
@@ -47,8 +47,8 @@ mod tests {
 
     #[test]
     fn block_ids_are_unique() {
-        for (i, a) in BLOCKS.iter().enumerate() {
-            for b in &BLOCKS[i + 1..] {
+        for (i, a) in blocks().iter().enumerate() {
+            for b in &blocks()[i + 1..] {
                 assert_ne!(a.id, b.id, "every block kind has exactly one id");
             }
         }

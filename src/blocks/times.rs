@@ -58,6 +58,11 @@ const COLLECTING_HALF_SECONDS: u32 = 3;
 const NOT_COLLECTING_HALF_SECONDS: u32 = 10;
 
 impl Hardness {
+    /// The hardness of `tenths` tenths, as a script gives it (hardness 1.5 is 15).
+    pub const fn from_tenths(tenths: u32) -> Hardness {
+        Hardness(tenths)
+    }
+
     /// How long a block of this hardness takes to break by hand, or with a
     /// tool outside its faster class. `collects` says whether this breaker
     /// can collect the block.

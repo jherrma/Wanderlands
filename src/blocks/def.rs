@@ -1,12 +1,12 @@
 //! The definition of a block kind, and the rules that read it: how long a
-//! block takes to break and what it drops. Also the table of dirt, the grass
-//! block, sand and gravel (`BLOCKS`), which `kinds/ground.rs` tests.
+//! block takes to break and what it drops. Also the block table, which scripts define.
 
 use std::time::Duration;
 
-use crate::blocks::times::{self, Hardness};
+use crate::blocks::times::Hardness;
 use crate::items::tools::{Tool, ToolClass};
 use crate::modes::GameMode;
+use crate::scripting::content::active;
 
 /// One block kind and its properties.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -91,90 +91,11 @@ pub fn drops(def: &BlockDef, tool: Option<Tool>) -> (&'static str, u32) {
 /// The id of the grass block (`game-mechanics/BLOCKS.md`, Ids).
 pub const GRASS_BLOCK_ID: &str = "wanderlands:grass_block";
 
-/// Dirt and the grass block (issue #125), tilled dirt, sand and gravel.
-pub const BLOCKS: &[BlockDef] = &[
-    BlockDef {
-        id: "wanderlands:dirt",
-        solid: true,
-        opaque: true,
-        placeable: true,
-        light: 0,
-        falls: false,
-        drop: "wanderlands:dirt",
-        faster_with: ToolClass::Shovel,
-        hardness: times::HARDNESS_0_5,
-        texture: Some("wanderlands:block/dirt"),
-        faces: None,
-    },
-    BlockDef {
-        id: GRASS_BLOCK_ID,
-        solid: true,
-        opaque: true,
-        // Open in game-mechanics/BLOCKS.md; issue #125 says both can be placed.
-        placeable: true,
-        light: 0,
-        falls: false,
-        drop: "wanderlands:dirt",
-        faster_with: ToolClass::Shovel,
-        hardness: times::HARDNESS_0_6,
-        // Grass on top; the sides are dirt with a fringe of grass along
-        // their top edge, the bottom is dirt (issue #394).
-        texture: Some("wanderlands:block/grass_block"),
-        faces: Some(SideAndBottom {
-            side: "wanderlands:block/grass_block_side",
-            bottom: "wanderlands:block/dirt",
-        }),
-    },
-    // Tilled dirt (issue #712): made only with a hoe, so it is not placed
-    // from an item; broken, it gives dirt (game-mechanics/BLOCKS.md, Blocks:
-    // drops and tools); it has the hardness of dirt
-    // (game-mechanics/BREAKING-TIMES.md). Its furrows show on top; the
-    // sides and the bottom are dirt. Its shape is open in the game spec, so
-    // it is a full block.
-    BlockDef {
-        id: "wanderlands:tilled_dirt",
-        solid: true,
-        opaque: true,
-        placeable: false,
-        light: 0,
-        falls: false,
-        drop: "wanderlands:dirt",
-        faster_with: ToolClass::Shovel,
-        hardness: times::HARDNESS_0_5,
-        texture: Some("wanderlands:block/tilled_dirt"),
-        faces: Some(SideAndBottom {
-            side: "wanderlands:block/dirt",
-            bottom: "wanderlands:block/dirt",
-        }),
-    },
-    // Sand and gravel (issue #131). They fall (issue #211).
-    BlockDef {
-        id: "wanderlands:sand",
-        solid: true,
-        opaque: true,
-        placeable: true,
-        light: 0,
-        falls: true,
-        drop: "wanderlands:sand",
-        faster_with: ToolClass::Shovel,
-        hardness: times::HARDNESS_0_5,
-        texture: Some("wanderlands:block/sand"),
-        faces: None,
-    },
-    BlockDef {
-        id: "wanderlands:gravel",
-        solid: true,
-        opaque: true,
-        placeable: true,
-        light: 0,
-        falls: true,
-        drop: "wanderlands:gravel",
-        faster_with: ToolClass::Shovel,
-        hardness: times::HARDNESS_0_6,
-        texture: Some("wanderlands:block/gravel"),
-        faces: None,
-    },
-];
+/// The blocks of the block table: dirt, the grass block, tilled dirt, sand and gravel, and the
+/// blocks mods add. They are defined by scripts (`data/scripts/core/blocks.lua`).
+pub fn blocks() -> &'static [&'static BlockDef] {
+    active().blocks()
+}
 
 /// Whether the block `id` falls when the place below it lets it
 /// (`specification/FALLING-BLOCKS.md`, Which blocks fall). A kind outside
@@ -185,5 +106,5 @@ pub fn falls(id: &str) -> bool {
 
 /// The definition of a block kind, by its full id.
 pub fn block(id: &str) -> Option<&'static BlockDef> {
-    BLOCKS.iter().find(|def| def.id == id)
+    active().block(id)
 }

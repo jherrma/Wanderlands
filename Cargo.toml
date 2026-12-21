@@ -30,6 +30,12 @@ crc32fast = "1.5"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
+# Scripts (src/scripting/, issue 777): Luau, which accepts Lua 5.1 syntax, built from its bundled
+# source with a C++17 compiler, so no system library is needed. Not built for the web, which
+# the scripting spike leaves out.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+mlua = { version = "0.12", default-features = false, features = ["luau", "vendored"] }
+
 # On the web the random source is the browser's.
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
 getrandom = { version = "0.4", features = ["wasm_js"] }
