@@ -7,12 +7,18 @@ use std::collections::HashSet;
 
 use wanderlands::assets::built_in::BuiltIn;
 use wanderlands::assets::lookup::{AssetLookup, AssetSource};
+use wanderlands::blocks::breaking::block_face_texture;
 use wanderlands::blocks::def::{Face, blocks};
+use wanderlands::blocks::family::{Family, family};
+use wanderlands::blocks::kinds::crops::{self, Crop, GROWN_STAGE};
 use wanderlands::blocks::kinds::glass;
 use wanderlands::blocks::kinds::leaves::Leaves;
 use wanderlands::blocks::kinds::plants::Plant;
 use wanderlands::blocks::kinds::torch;
+use wanderlands::blocks::state::{BlockStates, TREE_TYPE};
 use wanderlands::blocks::times::BREAK_STAGES;
+use wanderlands::blocks::tree_type::TreeType;
+use wanderlands::items::icons::icon_texture;
 use wanderlands::render::cracks::crack_texture;
 
 /// Width and height from a PNG's header chunk.
@@ -166,4 +172,175 @@ fn the_crack_grows_from_stage_to_stage() {
         assert!(crack.len() > before.len(), "stage {stage} grows");
         before = crack;
     }
+}
+
+/// Every block kind of the game spec (`game-mechanics/BLOCKS.md`, Blocks: ids
+/// and states; the small flowers from `game-mechanics/FLOWERS.md`), but air,
+/// which is empty space, and water and lava, which are fluids.
+const SPEC_BLOCKS: &[&str] = &[
+    "wanderlands:block:dirt",
+    "wanderlands:block:grass_block",
+    "wanderlands:block:tilled_dirt",
+    "wanderlands:block:stone",
+    "wanderlands:block:cobblestone",
+    "wanderlands:block:sand",
+    "wanderlands:block:gravel",
+    "wanderlands:block:bedrock",
+    "wanderlands:block:coal_ore",
+    "wanderlands:block:copper_ore",
+    "wanderlands:block:iron_ore",
+    "wanderlands:block:gold_ore",
+    "wanderlands:block:diamond_ore",
+    "wanderlands:block:log",
+    "wanderlands:block:leaves",
+    "wanderlands:block:sapling",
+    "wanderlands:block:planks",
+    "wanderlands:block:grass",
+    "wanderlands:block:high_grass",
+    "wanderlands:block:dandelion",
+    "wanderlands:block:poppy",
+    "wanderlands:block:azure_bluet",
+    "wanderlands:block:red_tulip",
+    "wanderlands:block:orange_tulip",
+    "wanderlands:block:white_tulip",
+    "wanderlands:block:pink_tulip",
+    "wanderlands:block:oxeye_daisy",
+    "wanderlands:block:cornflower",
+    "wanderlands:block:potato_crop",
+    "wanderlands:block:carrot_crop",
+    "wanderlands:block:wheat_crop",
+    "wanderlands:block:obsidian",
+    "wanderlands:block:fire",
+    "wanderlands:block:workbench",
+    "wanderlands:block:furnace",
+    "wanderlands:block:torch",
+    "wanderlands:block:bed",
+    "wanderlands:block:fence",
+    "wanderlands:block:fence_gate",
+    "wanderlands:block:wooden_stairs",
+    "wanderlands:block:stone_stairs",
+    "wanderlands:block:glass",
+    "wanderlands:block:glass_pane",
+    "wanderlands:block:snow",
+    "wanderlands:block:snow_block",
+    "wanderlands:block:cloud",
+];
+
+/// The block kinds the game defines that still show the placeholder on a
+/// face, each part of issue #798. The list only shrinks: the check below
+/// fails when a kind on it gets its textures, so that it leaves the list,
+/// and when a kind not on it loses one.
+const NOT_YET: &[&str] = &[
+    "wanderlands:block:sapling",
+    "wanderlands:block:fire",
+    "wanderlands:block:bed",
+    "wanderlands:block:fence",
+    "wanderlands:block:fence_gate",
+    "wanderlands:block:wooden_stairs",
+    "wanderlands:block:stone_stairs",
+];
+
+/// The states a block of the kind `id` is checked in: every tree type for
+/// the kinds with a tree-type state, every growth stage for a crop, and no
+/// state for the rest (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
+fn checked_states(id: &str) -> Vec<BlockStates> {
+    let with_tree = |tree: &TreeType| BlockStates::new().with(TREE_TYPE, tree.state_value());
+    match id {
+        "wanderlands:block:log"
+        | "wanderlands:block:leaves"
+        | "wanderlands:block:sapling"
+        | "wanderlands:block:planks"
+        | "wanderlands:block:wooden_stairs" => TreeType::ALL
+            .iter()
+            .filter_map(|tree| with_tree(tree).ok())
+            .collect(),
+        _ if Crop::from_id(id).is_some() => (0..=GROWN_STAGE).map(crops::stage_states).collect(),
+        _ => vec![BlockStates::new()],
+    }
+}
+
+#[test]
+fn every_block_kind_the_game_defines_shows_its_own_texture_on_every_face() {
+    // Issue #798: every block the game defines shows a texture of its own
+    // on all of its faces, in every state its look follows, and no
+    // placeholder. A kind of the spec the game does not define yet is
+    // skipped.
+    let mut missing: Vec<&str> = Vec::new();
+    for &id in SPEC_BLOCKS {
+        if family(id) == Family::Other {
+            continue;
+        }
+        let shown = checked_states(id).iter().all(|states| {
+            [Face::Top, Face::Bottom, Face::Side]
+                .into_iter()
+                .all(|face| {
+                    block_face_texture(id, states, face)
+                        .is_some_and(|name| BuiltIn::find(&name).is_some())
+                })
+        });
+        if !shown {
+            missing.push(id);
+        }
+    }
+    missing.sort_unstable();
+    let mut expected = NOT_YET.to_vec();
+    expected.sort_unstable();
+    assert_eq!(
+        missing, expected,
+        "the kinds without a texture on some face are exactly those still listed as not yet done"
+    );
+}
+
+/// The items of the game spec that are placed as blocks
+/// (`specification/ITEMS.md`, Block items; `game-mechanics/BLOCKS.md`, Ids:
+/// a block item has its block's descriptor with the kind `item`).
+const SPEC_BLOCK_ITEMS: &[&str] = &[
+    "wanderlands:item:dirt",
+    "wanderlands:item:stone",
+    "wanderlands:item:cobblestone",
+    "wanderlands:item:sand",
+    "wanderlands:item:gravel",
+    "wanderlands:item:log",
+    "wanderlands:item:leaves",
+    "wanderlands:item:sapling",
+    "wanderlands:item:planks",
+    "wanderlands:item:dandelion",
+    "wanderlands:item:poppy",
+    "wanderlands:item:azure_bluet",
+    "wanderlands:item:red_tulip",
+    "wanderlands:item:orange_tulip",
+    "wanderlands:item:white_tulip",
+    "wanderlands:item:pink_tulip",
+    "wanderlands:item:oxeye_daisy",
+    "wanderlands:item:cornflower",
+    "wanderlands:item:obsidian",
+    "wanderlands:item:workbench",
+    "wanderlands:item:furnace",
+    "wanderlands:item:torch",
+    "wanderlands:item:bed",
+    "wanderlands:item:fence",
+    "wanderlands:item:fence_gate",
+    "wanderlands:item:wooden_stairs",
+    "wanderlands:item:stone_stairs",
+    "wanderlands:item:glass",
+    "wanderlands:item:glass_pane",
+    "wanderlands:item:snow",
+    "wanderlands:item:snow_block",
+];
+
+#[test]
+fn every_block_item_shows_a_picture() {
+    // Issue #798: every item made from a block shows a picture of its own,
+    // in every tree type for the items with one, and never its name.
+    let missing: Vec<&str> = SPEC_BLOCK_ITEMS
+        .iter()
+        .copied()
+        .filter(|&id| {
+            let block = id.replacen(":item:", ":block:", 1);
+            !checked_states(&block).iter().all(|states| {
+                icon_texture(id, states).is_some_and(|name| BuiltIn::find(&name).is_some())
+            })
+        })
+        .collect();
+    assert!(missing.is_empty(), "no picture: {missing:?}");
 }

@@ -23,13 +23,14 @@ use crate::blocks::kinds::crops::{self, Crop};
 use crate::blocks::kinds::fence;
 use crate::blocks::kinds::furnace;
 use crate::blocks::kinds::glass;
-use crate::blocks::kinds::leaves::{self, DropDraws};
+use crate::blocks::kinds::leaves::{self, DropDraws, Leaves};
 use crate::blocks::kinds::plants::{Plant, PlantDrop};
 use crate::blocks::kinds::snow;
 use crate::blocks::kinds::stone;
 use crate::blocks::kinds::torch;
 use crate::blocks::kinds::wood::{Log, WoodBlock, WoodKind};
 use crate::blocks::state::{BlockStates, TREE_TYPE};
+use crate::blocks::tree_type::TreeType;
 use crate::ids::{block_of_item, item_of_defined_block, parse_id};
 use crate::items::stack::ItemStack;
 use crate::items::tools::Tool;
@@ -216,7 +217,7 @@ pub fn texture(id: &str) -> Option<String> {
 }
 
 /// The logical name of the texture `face` of the block `id` shows, if it has
-/// one. Only kinds of the block tables have faces that differ; every other
+/// one. Only kinds of the block tables and the furnace have faces that differ; every other
 /// kind shows the same texture on every face.
 pub fn face_texture(id: &str, face: Face) -> Option<String> {
     match family(id) {
@@ -231,8 +232,14 @@ pub fn face_texture(id: &str, face: Face) -> Option<String> {
         Family::Snow => Some(snow::TEXTURE.to_owned()),
         Family::SnowBlock => Some(snow::BLOCK_TEXTURE.to_owned()),
         Family::Torch => Some(torch::TEXTURE.to_owned()),
+        Family::Furnace => Some(
+            match face {
+                Face::Top | Face::Bottom => furnace::TOP_TEXTURE,
+                Face::Side => furnace::SIDE_TEXTURE,
+            }
+            .to_owned(),
+        ),
         Family::Fence(_)
-        | Family::Furnace
         | Family::Bed
         | Family::Wood(_)
         | Family::Leaves
@@ -256,7 +263,22 @@ pub fn face_texture(id: &str, face: Face) -> Option<String> {
 pub fn item_face_texture(id: &str, states: &BlockStates, face: Face) -> Option<String> {
     // An item shows the texture of the block it stands for (`game-mechanics/BLOCKS.md`, Ids).
     let block = block_of_item(id);
-    let id = block.as_deref().unwrap_or(id);
+    block_face_texture(block.as_deref().unwrap_or(id), states, face)
+}
+
+/// The logical name of the texture `face` of the block `id` in the states
+/// `states` shows, if it has one. Where a block's look follows a state, it
+/// follows it here: logs, planks and leaves show their tree type (a log its
+/// rings on the top and the bottom), a crop its growth stage. Every other
+/// kind shows the texture of [`face_texture`].
+pub fn block_face_texture(id: &str, states: &BlockStates, face: Face) -> Option<String> {
+    let tree = states.get(TREE_TYPE).and_then(TreeType::from_state_value);
+    if let (leaves::ID, Some(tree)) = (id, tree) {
+        return Some(Leaves { tree }.texture().to_owned());
+    }
+    if let Some(crop) = Crop::from_id(id) {
+        return Some(crop.texture(crops::stage(states)).to_owned());
+    }
     let wood = states
         .get(TREE_TYPE)
         .and_then(|tree| WoodBlock::from_stored(id, tree));
