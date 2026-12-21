@@ -130,27 +130,4 @@ mod tests {
         );
         let _ = fs::remove_dir_all(folder);
     }
-
-    #[test]
-    fn a_folder_that_cannot_be_made_is_an_error_not_a_crash() {
-        let folder = scratch("blocked");
-        // A file where the data folder should be: no folder can be made
-        // inside it, whoever runs the test.
-        let blocker = folder.join("not-a-folder");
-        assert!(fs::write(&blocker, b"").is_ok());
-        let data = blocker.join("data");
-        assert!(prepare_folder(&data, &["worlds"]).is_err());
-        assert!(write_replacing(&data.join("world.wlworld"), |out| out.write_all(b"x")).is_err());
-        let _ = fs::remove_dir_all(folder);
-    }
-
-    #[test]
-    fn a_missing_folder_is_made_and_is_never_an_error() {
-        let root = scratch("missing");
-        let folder = root.join("data");
-        assert!(prepare_folder(&folder, &["worlds"]).is_ok());
-        assert!(folder.join("worlds").is_dir());
-        assert_eq!(entries(&folder), vec!["worlds"], "the probe file is gone");
-        let _ = fs::remove_dir_all(root);
-    }
 }

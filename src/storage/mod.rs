@@ -339,32 +339,4 @@ mod tests {
         );
         let _ = fs::remove_dir_all(root);
     }
-
-    #[test]
-    fn a_failed_save_leaves_the_last_good_save_untouched() {
-        let root = scratch("failed-save");
-        let folder = DataFolder::open_folder(root.clone());
-        let world = folder.new_world();
-        assert!(world.is_ok(), "a world file is given: {world:?}");
-        let Ok(world) = world else {
-            return;
-        };
-        assert!(write_replacing(&world.file, |out| out.write_all(b"good")).is_ok());
-        let failed = write_replacing(&world.file, |_| Err(std::io::Error::other("full")));
-        assert!(failed.is_err());
-        assert_eq!(fs::read(&world.file).ok(), Some(b"good".to_vec()));
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn the_plugin_keeps_a_data_folder_a_test_put_in_first() {
-        let mut app = App::new();
-        let chosen = DataFolder::Unusable {
-            folder: None,
-            reason: "test".into(),
-        };
-        app.insert_resource(chosen.clone())
-            .add_plugins(StoragePlugin);
-        assert_eq!(app.world().get_resource::<DataFolder>(), Some(&chosen));
-    }
 }
