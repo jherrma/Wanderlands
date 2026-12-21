@@ -16,7 +16,7 @@
 
 #![allow(
     dead_code,
-    reason = "the furnace's light and lit look are not shown yet"
+    reason = "the world has no block light yet, so a lit furnace's light is not shown"
 )]
 
 use std::collections::HashMap;
@@ -26,12 +26,13 @@ use bevy::input::mouse::MouseButton;
 use bevy::math::IVec3;
 
 use crate::app_state::InGameOverlay;
+use crate::blocks::state::{BlockStates, FACING, LIT, NO, YES};
 #[cfg(test)]
 use crate::food;
 
 use crate::blocks::kinds::fence::{FENCE_GATE_ID, FENCE_ID};
 use crate::blocks::kinds::sapling::SAPLING_ID;
-use crate::blocks::kinds::stairs::Stairs;
+use crate::blocks::kinds::stairs::{Facing, Stairs};
 use crate::blocks::kinds::wood::WoodKind;
 use crate::blocks::kinds::workbench::WORKBENCH_ID;
 use crate::blocks::times::{self, WOODEN_BLOCK_BURN_TICKS};
@@ -119,9 +120,10 @@ impl FurnaceSlots {
 }
 
 /// One placed furnace: what it holds, how long its fuel still burns and how
-/// far the item in its input slot has got. Whether burning is a block state
-/// is open in the game spec (`game-mechanics/BLOCKS.md`, Blocks: ids and
-/// states), so it is kept with the slots, not in the block's id.
+/// far the item in its input slot has got. Whether it burns is also the
+/// block's state `lit` (`game-mechanics/BLOCKS.md`, Blocks: ids and states),
+/// which the world keeps in step with [`Furnace::burning`]
+/// (`blocks::furnace_work`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Furnace {
     pub slots: FurnaceSlots,
@@ -143,21 +145,6 @@ impl Furnace {
         if self.burning() { BURNING_LIGHT } else { 0 }
     }
 
-    /// The logical name of its front face texture, for the asset lookup
-    /// (`src/assets.rs`): it looks lit while it burns.
-    pub fn front_texture(&self) -> &'static str {
-        if self.burning() {
-            "wanderlands:block/furnace_front_lit"
-        } else {
-            "wanderlands:block/furnace_front"
-        }
-    }
-
-    /// The logical name of the texture of its other faces.
-    pub fn side_texture(&self) -> &'static str {
-        SIDE_TEXTURE
-    }
-
     /// What breaking it gives, whatever breaks it: one furnace and every item
     /// in its slots (`game-mechanics/BLOCKS.md`, Blocks: drops and tools).
     pub fn drops(&self) -> Vec<ItemStack> {
@@ -167,15 +154,85 @@ impl Furnace {
     }
 }
 
-/// The logical name of the texture of the furnace's four upright faces:
-/// stone without the opening. Which upright face is its front, where the
-/// opening shows, is open in the game spec (issue #809), so every upright
-/// face shows this texture in the world.
+/// The logical name of the texture of the furnace's upright faces but its
+/// front: stone without the opening.
 pub const SIDE_TEXTURE: &str = "wanderlands:block/furnace";
 
 /// The logical name of the texture of the furnace's top and bottom: stone
 /// with a smoke vent.
 pub const TOP_TEXTURE: &str = "wanderlands:block/furnace_top";
+
+/// The logical name of the texture of the front of a furnace that does not
+/// burn: the opening of the fire, dark.
+pub const FRONT_TEXTURE: &str = "wanderlands:block/furnace_front";
+
+/// The logical name of the texture of the front of a furnace that burns:
+/// the opening with a fire in it.
+pub const FRONT_LIT_TEXTURE: &str = "wanderlands:block/furnace_front_lit";
+
+/// The states of a furnace placed by a player whose view turns by `yaw`
+/// (`player::Body::yaw`): its front faces the player who placed it, as a
+/// placed stair does, and it does not burn (`specification/BLOCKS.md`,
+/// Furnace; `game-mechanics/BLOCKS.md`, Blocks: ids and states).
+pub fn placed_states(yaw: f32) -> BlockStates {
+    let facing = Facing::toward_player(yaw);
+    BlockStates::new()
+        .with(FACING, facing.state_value())
+        .and_then(|states| states.with(LIT, NO))
+        .unwrap_or_default()
+}
+
+/// The side of a furnace in the states `states` its front is on. A furnace
+/// with no facing or one the game does not know, as in a save written
+/// before the furnace had one, shows its front to the north, the first
+/// value the game spec lists; the game spec does not say which (rule 28:
+/// never a crash).
+pub fn facing(states: &BlockStates) -> Facing {
+    states
+        .get(FACING)
+        .and_then(Facing::from_state_value)
+        .unwrap_or(Facing::North)
+}
+
+/// Whether a furnace in the states `states` is lit, that is, burns. A
+/// furnace without the state is not.
+pub fn is_lit(states: &BlockStates) -> bool {
+    states.get(LIT) == Some(YES)
+}
+
+/// The states `states` of a furnace with its lit state set to `lit`.
+pub fn with_lit(states: &BlockStates, lit: bool) -> BlockStates {
+    let mut states = states.clone();
+    // Both names and values are valid state parts, so this cannot fail; a
+    // block at the most states keeps the states it has.
+    let _ = states.set(LIT, if lit { YES } else { NO });
+    states
+}
+
+/// The light level a furnace in the states `states` gives: 13 while it is
+/// lit, 0 otherwise (`game-mechanics/LIGHT.md`, Light sources).
+pub fn light_of(states: &BlockStates) -> u8 {
+    if is_lit(states) { BURNING_LIGHT } else { 0 }
+}
+
+/// The logical name of the texture of the face of a furnace in the states
+/// `states` whose outward direction is `normal`: its front on its facing
+/// side, lit while it burns; plain stone on the other upright faces; stone
+/// with a smoke vent on the top and the bottom (`specification/BLOCKS.md`,
+/// Furnace).
+pub fn face_texture(states: &BlockStates, normal: IVec3) -> &'static str {
+    if normal.y != 0 {
+        TOP_TEXTURE
+    } else if normal == facing(states).normal() {
+        if is_lit(states) {
+            FRONT_LIT_TEXTURE
+        } else {
+            FRONT_TEXTURE
+        }
+    } else {
+        SIDE_TEXTURE
+    }
+}
 
 /// How long the furnace works one input into its output: 10 s, the same for
 /// every recipe (`game-mechanics/FURNACE.md`, Furnace: Speed).

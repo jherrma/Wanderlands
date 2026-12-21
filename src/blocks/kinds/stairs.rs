@@ -23,6 +23,8 @@
 use std::f32::consts::FRAC_PI_2;
 use std::time::Duration;
 
+use bevy::math::IVec3;
+
 use crate::items::tools::{Tool, ToolClass};
 
 use crate::blocks::kinds::wood::{WoodBlock, WoodKind};
@@ -84,6 +86,16 @@ impl Facing {
             Facing::North
         };
         looking.opposite()
+    }
+
+    /// The direction in the world it points to, one block long.
+    pub fn normal(self) -> IVec3 {
+        match self {
+            Facing::North => IVec3::NEG_Z,
+            Facing::East => IVec3::X,
+            Facing::South => IVec3::Z,
+            Facing::West => IVec3::NEG_X,
+        }
     }
 
     /// The direction on the other side.

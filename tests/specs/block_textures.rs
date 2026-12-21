@@ -5,17 +5,20 @@
 
 use std::collections::HashSet;
 
+use bevy::math::IVec3;
+
 use wanderlands::assets::built_in::BuiltIn;
 use wanderlands::assets::lookup::{AssetLookup, AssetSource};
 use wanderlands::blocks::breaking::block_face_texture;
 use wanderlands::blocks::def::{Face, blocks};
 use wanderlands::blocks::family::{Family, family};
 use wanderlands::blocks::kinds::crops::{self, Crop, GROWN_STAGE};
+use wanderlands::blocks::kinds::furnace;
 use wanderlands::blocks::kinds::glass;
 use wanderlands::blocks::kinds::leaves::Leaves;
 use wanderlands::blocks::kinds::plants::Plant;
 use wanderlands::blocks::kinds::torch;
-use wanderlands::blocks::state::{BlockStates, TREE_TYPE};
+use wanderlands::blocks::state::{BlockStates, FACING, LIT, TREE_TYPE};
 use wanderlands::blocks::times::BREAK_STAGES;
 use wanderlands::blocks::tree_type::TreeType;
 use wanderlands::items::icons::icon_texture;
@@ -233,8 +236,8 @@ const SPEC_BLOCKS: &[&str] = &[
 const NOT_YET: &[&str] = &["wanderlands:block:fire"];
 
 /// The states a block of the kind `id` is checked in: every tree type for
-/// the kinds with a tree-type state, every growth stage for a crop, and no
-/// state for the rest (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
+/// the kinds with a tree-type state, every growth stage for a crop, every
+/// facing lit and unlit for the furnace, and no state for the rest (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
 fn checked_states(id: &str) -> Vec<BlockStates> {
     let with_tree = |tree: &TreeType| BlockStates::new().with(TREE_TYPE, tree.state_value());
     match id {
@@ -247,8 +250,35 @@ fn checked_states(id: &str) -> Vec<BlockStates> {
             .filter_map(|tree| with_tree(tree).ok())
             .collect(),
         _ if Crop::from_id(id).is_some() => (0..=GROWN_STAGE).map(crops::stage_states).collect(),
+        // Its front follows its facing and its lit state.
+        furnace::FURNACE_ID => ["north", "south", "east", "west"]
+            .into_iter()
+            .flat_map(|facing| {
+                ["yes", "no"].into_iter().filter_map(move |lit| {
+                    BlockStates::new()
+                        .with(FACING, facing)
+                        .and_then(|states| states.with(LIT, lit))
+                        .ok()
+                })
+            })
+            .collect(),
         _ => vec![BlockStates::new()],
     }
+}
+
+/// Whether each of the six faces of a furnace in the states `states`, its
+/// front included, shows a built-in texture.
+fn furnace_faces_shown(states: &BlockStates) -> bool {
+    [
+        IVec3::X,
+        IVec3::NEG_X,
+        IVec3::Y,
+        IVec3::NEG_Y,
+        IVec3::Z,
+        IVec3::NEG_Z,
+    ]
+    .into_iter()
+    .all(|normal| BuiltIn::find(furnace::face_texture(states, normal)).is_some())
 }
 
 #[test]
@@ -269,6 +299,7 @@ fn every_block_kind_the_game_defines_shows_its_own_texture_on_every_face() {
                     block_face_texture(id, states, face)
                         .is_some_and(|name| BuiltIn::find(&name).is_some())
                 })
+                && (id != furnace::FURNACE_ID || furnace_faces_shown(states))
         });
         if !shown {
             missing.push(id);

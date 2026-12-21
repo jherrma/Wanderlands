@@ -563,6 +563,62 @@ pub(crate) mod tests {
         );
     }
 
+    // game-mechanics/BLOCKS.md, Blocks: ids and states: a furnace's facing
+    // and whether it is lit are its states, which the save keeps
+    // (game-mechanics/SAVING.md, Save file), so a burning furnace that faces
+    // east shows its lit front to the east again after the world is saved and
+    // opened.
+    #[test]
+    fn a_furnace_keeps_its_front_and_its_fire_through_a_save_file() {
+        use crate::blocks::kinds::furnace::{self, FURNACE_ID};
+        use crate::render::flat_world::DrawnWorld;
+
+        let seed = WorldSeed::chosen(31);
+        let chunk = IVec2::new(1, 1);
+        let corner = BlockWorld::chunk_corner(chunk).unwrap_or_default();
+        let mut world = MadeWorld::new(seed);
+        world.make_chunk(chunk);
+        let at = IVec3::new(corner.x + 5, 120, corner.y + 5);
+        // Yaw a quarter turn to the left looks west, so the player stands
+        // east of the furnace and its front faces east.
+        let placed = furnace::placed_states(std::f32::consts::FRAC_PI_2);
+        let burning = furnace::with_lit(&placed, true);
+        assert_eq!(
+            world.set_block_with_states(at, FURNACE_ID, &burning),
+            Ok(())
+        );
+
+        let settings = WorldSettings {
+            name: "Furnace".to_owned(),
+            seed,
+            time_of_day: 0,
+            difficulty: Difficulty::Peaceful,
+            game_mode: GameMode::Survival,
+            player_chunk: chunk,
+            player: None,
+            inventory: None,
+            vitals: None,
+        };
+        let mut bytes = Vec::new();
+        let saved = capture_chunk(&world, chunk).into_iter().collect::<Vec<_>>();
+        assert!(write_world(&mut bytes, &settings, &saved).is_ok());
+        let loaded = open_world(Cursor::new(&bytes[..]))
+            .ok()
+            .and_then(|mut opened| opened.load_chunk(chunk));
+        assert!(loaded.is_some(), "the save holds the chunk");
+        let mut reloaded = MadeWorld::new(seed);
+        if let Some(loaded) = loaded {
+            assert_eq!(restore_chunk(&mut reloaded, &loaded.chunk), Ok(()));
+        }
+        assert_eq!(reloaded.block_id(at), Some(FURNACE_ID));
+        assert!(furnace::is_lit(reloaded.block_states(at)), "still lit");
+        assert_eq!(
+            DrawnWorld::face_look(&reloaded, at, IVec3::X).0.as_deref(),
+            Some(furnace::FRONT_LIT_TEXTURE),
+            "the lit front still faces east"
+        );
+    }
+
     // Issue #426, acceptance: a chunk is made and saved with levels 0 to 255
     // only (game-mechanics/WORLD.md, World height).
     #[test]
