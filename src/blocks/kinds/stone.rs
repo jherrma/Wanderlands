@@ -190,7 +190,7 @@ pub fn break_time(def: &StoneDef, tool: Option<Tool>, mode: GameMode) -> Duratio
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
-    use crate::blocks::def::BLOCKS;
+    use crate::blocks::def::blocks;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -265,7 +265,7 @@ mod tests {
                 assert_ne!(a.id, b.id, "every block kind has exactly one id");
             }
             assert!(
-                BLOCKS.iter().all(|other| other.id != a.id),
+                blocks().iter().all(|other| other.id != a.id),
                 "{} is defined twice",
                 a.id
             );

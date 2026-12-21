@@ -102,7 +102,7 @@ mod tests {
     use super::*;
     use crate::assets::built_in::BuiltIn;
     use crate::blocks::breaking;
-    use crate::blocks::def::BLOCKS;
+    use crate::blocks::def::blocks;
     use crate::blocks::kinds::bed::BED;
     use crate::blocks::kinds::fence::FENCES;
     use crate::blocks::kinds::glass;
@@ -149,7 +149,7 @@ mod tests {
         kinds.extend(food::kinds().map(|food| food.id));
         kinds.extend(materials::MATERIALS);
         kinds.extend(food::COOKING.iter().flat_map(|(from, to)| [*from, *to]));
-        let blocks = BLOCKS
+        let blocks = blocks()
             .iter()
             .map(|block| block.id)
             .chain(STONE_BLOCKS.iter().map(|block| block.id))

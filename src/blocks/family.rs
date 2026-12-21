@@ -132,7 +132,7 @@ mod tests {
     /// Every id of a known family, with the family it must resolve to, read
     /// from each family's own table.
     fn known() -> Vec<(&'static str, Family)> {
-        let mut ids: Vec<(&'static str, Family)> = def::BLOCKS
+        let mut ids: Vec<(&'static str, Family)> = def::blocks()
             .iter()
             .map(|block| (block.id, Family::Table(block)))
             .collect();

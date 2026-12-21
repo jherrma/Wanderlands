@@ -23,24 +23,26 @@
     reason = "the workbench screen does not call the recipes yet"
 )]
 
-use crate::blocks::kinds::fence::{FENCE_GATE_ID, FENCE_ID};
-use crate::blocks::kinds::furnace::FURNACE_ID;
-use crate::blocks::kinds::glass;
-use crate::blocks::kinds::stone::COBBLESTONE_ID;
+use crate::blocks::kinds::stone::{COBBLESTONE_ID, STONE_ID};
 use crate::blocks::kinds::torch;
 use crate::blocks::kinds::wood::WoodKind;
-use crate::blocks::kinds::workbench::WORKBENCH_ID;
+use crate::scripting::content::active;
 
 use crate::blocks::kinds::crops::WHEAT_ID;
-use crate::blocks::kinds::snow::SNOW_BLOCK_ID;
 use crate::blocks::state::{BlockStates, TREE_TYPE};
 use crate::blocks::tree_type::TreeType;
 use crate::food::DOUGH_ID;
-use crate::items::buckets::{
-    self, IRON_BUCKET_ID, IRON_WATER_BUCKET_ID, WOOD_BUCKET_ID, WOOD_WATER_BUCKET_ID,
-};
-use crate::items::materials::{SNOWBALL_ID, STRING_ID};
+use crate::items::buckets::{self, IRON_WATER_BUCKET_ID, WOOD_WATER_BUCKET_ID};
 use crate::items::stack::ItemStack;
+
+// Only the tests name these ids and the tool types; the recipes are in scripts.
+#[cfg(test)]
+use crate::blocks::kinds::{furnace::FURNACE_ID, glass, workbench::WORKBENCH_ID};
+#[cfg(test)]
+use crate::items::buckets::{IRON_BUCKET_ID, WOOD_BUCKET_ID};
+#[cfg(test)]
+use crate::items::materials::STRING_ID;
+#[cfg(test)]
 use crate::items::tools::{Material, Tool, ToolClass};
 
 /// The id of the glass pane (`specification/ITEMS.md`, Glass pane).
@@ -227,265 +229,127 @@ impl Grid {
     }
 }
 
-/// The id of the kind `id` among the kinds that recipes take, or an empty
-/// id, which no recipe takes, for every other kind.
-fn recipe_id(id: &str) -> &'static str {
-    [
-        WoodKind::Log.id(),
-        WoodKind::Planks.id(),
-        STICK_ID,
-        WOOL_ID,
-        COBBLESTONE_ID,
-        IRON_INGOT_ID,
-        COAL_ID,
-        CHARCOAL_ID,
-        BONE_ID,
-        COPPER_INGOT_ID,
-        GOLD_INGOT_ID,
-        DIAMOND_ID,
-        glass::ID,
-        STRING_ID,
-        SNOWBALL_ID,
-        WHEAT_ID,
-        WOOD_WATER_BUCKET_ID,
-        IRON_WATER_BUCKET_ID,
-    ]
-    .into_iter()
-    .find(|known| *known == id)
-    .unwrap_or("")
-}
-
-/// One letter of a pattern: what the slot must hold.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Input {
-    /// A log of any tree type.
-    Log,
-    /// Planks of any tree type.
-    Planks,
-    Stick,
-    Wool,
-    Cobblestone,
-    IronIngot,
-    /// Coal or charcoal, which make the same torch.
-    Fuel,
-    Bone,
-    /// A glass block.
-    Glass,
-    String,
-    Snowball,
-    /// A tool material: planks of any tree type, cobblestone, a copper, iron
-    /// or gold ingot, or a diamond. One recipe takes one material.
-    ToolMaterial,
-}
-
-impl Input {
-    /// The input a pattern letter stands for (`game-mechanics/RECIPES.md`:
-    /// P planks, S stick, C cobblestone, W wool, I iron ingot, K coal or
-    /// charcoal, G glass block, M the tool material; L, a log, and B, a
-    /// bone, are this module's own, as that table writes those recipes in
-    /// words); `None` for "." or an unknown letter.
-    fn from_letter(letter: u8) -> Option<Input> {
-        match letter {
-            b'L' => Some(Input::Log),
-            b'P' => Some(Input::Planks),
-            b'S' => Some(Input::Stick),
-            b'W' => Some(Input::Wool),
-            b'C' => Some(Input::Cobblestone),
-            b'I' => Some(Input::IronIngot),
-            b'K' => Some(Input::Fuel),
-            b'B' => Some(Input::Bone),
-            b'T' => Some(Input::String),
-            b'N' => Some(Input::Snowball),
-            b'G' => Some(Input::Glass),
-            b'M' => Some(Input::ToolMaterial),
-            _ => None,
-        }
-    }
-
-    /// The full ids of the items the input takes.
-    #[cfg(test)]
-    fn ids(self) -> Vec<&'static str> {
-        match self {
-            Input::Log => vec![WoodKind::Log.id()],
-            Input::Planks => vec![WoodKind::Planks.id()],
-            Input::Stick => vec![STICK_ID],
-            Input::Wool => vec![WOOL_ID],
-            Input::Cobblestone => vec![COBBLESTONE_ID],
-            Input::IronIngot => vec![IRON_INGOT_ID],
-            Input::Fuel => vec![COAL_ID, CHARCOAL_ID],
-            Input::Bone => vec![BONE_ID],
-            Input::String => vec![STRING_ID],
-            Input::Snowball => vec![SNOWBALL_ID],
-            Input::Glass => vec![glass::ID],
-            Input::ToolMaterial => vec![
-                WoodKind::Planks.id(),
-                COBBLESTONE_ID,
-                COPPER_INGOT_ID,
-                IRON_INGOT_ID,
-                GOLD_INGOT_ID,
-                DIAMOND_ID,
-            ],
-        }
-    }
-
-    fn accepts(self, item: Item) -> bool {
-        match self {
-            Input::Log => item.id == WoodKind::Log.id(),
-            Input::Planks => item.id == WoodKind::Planks.id(),
-            Input::Stick => item.id == STICK_ID,
-            Input::Wool => item.id == WOOL_ID,
-            Input::Cobblestone => item.id == COBBLESTONE_ID,
-            Input::IronIngot => item.id == IRON_INGOT_ID,
-            Input::Fuel => item.id == COAL_ID || item.id == CHARCOAL_ID,
-            Input::Bone => item.id == BONE_ID,
-            Input::String => item.id == STRING_ID,
-            Input::Snowball => item.id == SNOWBALL_ID,
-            Input::Glass => item.id == glass::ID,
-            Input::ToolMaterial => tool_material(item).is_some(),
-        }
-    }
+/// What a slot of a recipe's pattern must hold.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Key {
+    /// Any one of these items.
+    Ids(Vec<&'static str>),
+    /// One item for each variant, such as each tool material: every slot with such a key holds
+    /// an item of the same variant, and an [`Out::Variants`] output follows that variant. The
+    /// pairs are (variant, item id).
+    Variants(Vec<(&'static str, &'static str)>),
 }
 
 /// What a recipe gives.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Output {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Out {
     /// Always the same item.
-    Fixed(&'static str),
-    /// Planks of the tree type of the log (`specification/RECIPES.md`,
-    /// Planks from a log).
-    PlanksOfTheLog,
-    /// Wooden stairs of the tree type of the planks, which must all be of one
-    /// tree type (`specification/RECIPES.md`, Stairs).
-    WoodenStairs,
-    /// The tool or sword of this class in the material of the grid, which
-    /// must be one material (`game-mechanics/RECIPES.md`, Tool materials).
-    Tool(ToolClass),
+    Id(&'static str),
+    /// This item in the tree type of the items in the grid, which must all be of one tree type
+    /// (`specification/RECIPES.md`, Planks from a log, Stairs).
+    Tree(&'static str),
+    /// The item of the variant the pattern's [`Key::Variants`] slots hold: the pairs are
+    /// (variant, item id) (`game-mechanics/RECIPES.md`, Tool materials).
+    Variants(Vec<(&'static str, &'static str)>),
 }
 
-/// One recipe: its pattern, row by row from the top, "." for an empty slot,
-/// what it gives and how many.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Recipe {
-    pattern: &'static [&'static str],
-    output: Output,
-    count: u32,
+/// One recipe: its pattern, row by row from the top, "." for an empty slot, what each other
+/// letter stands for, what it gives and how many. Recipes are defined by scripts
+/// (`data/scripts/core/recipes.lua`; `crate::scripting::content`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Recipe {
+    pub pattern: Vec<String>,
+    pub keys: Vec<(u8, Key)>,
+    pub output: Out,
+    pub count: u32,
 }
 
-/// The recipes of this module (`game-mechanics/RECIPES.md`, Recipes: grids
-/// and counts). The bed's empty top row ("... / WWW / PPP") is left out: empty
-/// slots around a pattern do not matter.
-const RECIPES: &[Recipe] = &[
-    Recipe {
-        pattern: &["L"],
-        output: Output::PlanksOfTheLog,
-        count: 4,
-    },
-    Recipe {
-        pattern: &["P", "P"],
-        output: Output::Fixed(STICK_ID),
-        count: 4,
-    },
-    Recipe {
-        pattern: &[".I", "I."],
-        output: Output::Fixed(SCISSORS_ID),
-        count: 1,
-    },
-    Recipe {
-        pattern: &["K", "S"],
-        output: Output::Fixed(TORCH_ID),
-        count: 4,
-    },
-    Recipe {
-        pattern: &["PP", "PP"],
-        output: Output::Fixed(WORKBENCH_ID),
-        count: 1,
-    },
-    Recipe {
-        pattern: &["CCC", "C.C", "CCC"],
-        output: Output::Fixed(FURNACE_ID),
-        count: 1,
-    },
-    Recipe {
-        pattern: &["P..", "PP.", "PPP"],
-        output: Output::WoodenStairs,
-        count: 4,
-    },
-    Recipe {
-        pattern: &["C..", "CC.", "CCC"],
-        output: Output::Fixed(STONE_STAIRS_ID),
-        count: 4,
-    },
-    Recipe {
-        pattern: &["PSP", "PSP"],
-        output: Output::Fixed(FENCE_ID),
-        count: 3,
-    },
-    Recipe {
-        pattern: &["SPS", "SPS"],
-        output: Output::Fixed(FENCE_GATE_ID),
-        count: 1,
-    },
-    Recipe {
-        pattern: &["WWW", "PPP"],
-        output: Output::Fixed(BED_ID),
-        count: 1,
-    },
-    Recipe {
-        pattern: &["B"],
-        output: Output::Fixed(BONEMEAL_ID),
-        count: 1,
-    },
-    Recipe {
-        pattern: &["GGG", "GGG"],
-        output: Output::Fixed(GLASS_PANE_ID),
-        count: 16,
-    },
-    Recipe {
-        pattern: &["..S", ".ST", "S.T"],
-        output: Output::Fixed(FISHING_ROD_ID),
-        count: 1,
-    },
-    Recipe {
-        pattern: &["I.I", ".I."],
-        output: Output::Fixed(IRON_BUCKET_ID),
-        count: 1,
-    },
-    Recipe {
-        pattern: &["P.P", ".P."],
-        output: Output::Fixed(WOOD_BUCKET_ID),
-        count: 1,
-    },
-    Recipe {
-        pattern: &["NNN", "NNN", "NNN"],
-        output: Output::Fixed(SNOW_BLOCK_ID),
-        count: 1,
-    },
-    Recipe {
-        pattern: &["MMM", ".S.", ".S."],
-        output: Output::Tool(ToolClass::Pickaxe),
-        count: 1,
-    },
-    Recipe {
-        pattern: &["MM", "MS", ".S"],
-        output: Output::Tool(ToolClass::Axe),
-        count: 1,
-    },
-    Recipe {
-        pattern: &["M", "S", "S"],
-        output: Output::Tool(ToolClass::Shovel),
-        count: 1,
-    },
-    Recipe {
-        pattern: &["MM", ".S", ".S"],
-        output: Output::Tool(ToolClass::Hoe),
-        count: 1,
-    },
-    Recipe {
-        pattern: &["M", "M", "S"],
-        output: Output::Tool(ToolClass::Sword),
-        count: 1,
-    },
-];
+impl Recipe {
+    fn key(&self, letter: u8) -> Option<&Key> {
+        self.keys
+            .iter()
+            .find(|(key, _)| *key == letter)
+            .map(|(_, key)| key)
+    }
+
+    /// Whether the output and the keys agree on the variants: an output by variant needs a key
+    /// by variant, and an output for every variant the keys can hold.
+    pub fn check_variants(&self) -> Result<(), String> {
+        let Out::Variants(made) = &self.output else {
+            return Ok(());
+        };
+        let mut any = false;
+        for (_, key) in &self.keys {
+            if let Key::Variants(variants) = key {
+                any = true;
+                for (name, _) in variants {
+                    if !made.iter().any(|(made_name, _)| made_name == name) {
+                        return Err(format!("the output has no item for the variant `{name}`"));
+                    }
+                }
+            }
+        }
+        if any {
+            Ok(())
+        } else {
+            Err("an output by variant needs a key by variant".to_owned())
+        }
+    }
+
+    /// The ids of the items the recipe takes.
+    pub fn taken_ids(&self) -> Vec<&'static str> {
+        self.keys
+            .iter()
+            .flat_map(|(_, key)| match key {
+                Key::Ids(ids) => ids.clone(),
+                Key::Variants(variants) => variants.iter().map(|(_, id)| *id).collect(),
+            })
+            .collect()
+    }
+
+    /// The ids of the items the recipe makes.
+    pub fn made_ids(&self) -> Vec<&'static str> {
+        match &self.output {
+            Out::Id(id) | Out::Tree(id) => vec![*id],
+            Out::Variants(variants) => variants.iter().map(|(_, id)| *id).collect(),
+        }
+    }
+
+    /// The ids of the items the recipe takes and makes.
+    pub fn ids(&self) -> Vec<&'static str> {
+        let mut ids = self.taken_ids();
+        ids.extend(self.made_ids());
+        ids
+    }
+}
+
+/// The id of the kind `id` among the kinds that recipes take, or an empty id, which no recipe
+/// takes, for every other kind. The dough recipe is in code, and takes wheat and water buckets.
+fn recipe_id(id: &str) -> &'static str {
+    active()
+        .takes(id)
+        .or_else(|| {
+            [WHEAT_ID, WOOD_WATER_BUCKET_ID, IRON_WATER_BUCKET_ID]
+                .into_iter()
+                .find(|known| *known == id)
+        })
+        .unwrap_or("")
+}
+
+/// The ids of items and blocks that the code makes or takes itself, outside the scripts' recipes
+/// and definitions (the dough, stone and what the dough recipe takes). A script may use them.
+pub fn code_ids() -> Vec<&'static str> {
+    vec![
+        COBBLESTONE_ID,
+        STONE_ID,
+        DOUGH_ID,
+        WHEAT_ID,
+        WOOD_WATER_BUCKET_ID,
+        IRON_WATER_BUCKET_ID,
+        WoodKind::Log.id(),
+        WoodKind::Planks.id(),
+    ]
+}
 
 /// The full ids of the item kinds the recipes make; planks and wooden
 /// stairs stand for every tree type, and a tool recipe makes its tool in
@@ -493,34 +357,36 @@ const RECIPES: &[Recipe] = &[
 #[cfg(test)]
 pub(crate) fn output_ids() -> impl Iterator<Item = &'static str> {
     let dough = std::iter::once(DOUGH_ID);
-    dough.chain(RECIPES.iter().flat_map(|recipe| {
-        match recipe.output {
-            Output::Fixed(id) => vec![id],
-            Output::PlanksOfTheLog => vec![WoodKind::Planks.id()],
-            Output::WoodenStairs => vec![WOODEN_STAIRS_ID],
-            Output::Tool(class) => Material::ALL
-                .into_iter()
-                .filter_map(|material| Tool { class, material }.id())
-                .collect(),
-        }
-    }))
+    dough.chain(
+        active()
+            .recipes()
+            .iter()
+            .flat_map(Recipe::made_ids)
+            .collect::<Vec<_>>(),
+    )
 }
 
 /// The full ids of the item kinds the recipes take.
 #[cfg(test)]
 pub(crate) fn input_ids() -> impl Iterator<Item = &'static str> {
-    RECIPES
+    active()
+        .recipes()
         .iter()
-        .flat_map(|recipe| recipe.pattern.iter().flat_map(|line| line.bytes()))
-        .filter_map(Input::from_letter)
-        .flat_map(Input::ids)
+        .flat_map(Recipe::taken_ids)
         .chain([WHEAT_ID, WOOD_WATER_BUCKET_ID, IRON_WATER_BUCKET_ID])
+        .collect::<Vec<_>>()
+        .into_iter()
 }
 
 /// What the grid makes: the output item and how many, or `None` when the
 /// items in it match no recipe.
 pub fn craft(grid: &Grid) -> Option<(Item, u32)> {
-    dough(grid).or_else(|| RECIPES.iter().find_map(|recipe| make(recipe, grid)))
+    dough(grid).or_else(|| {
+        active()
+            .recipes()
+            .iter()
+            .find_map(|recipe| make(recipe, grid))
+    })
 }
 
 /// The dough recipe (`game-mechanics/RECIPES.md`, Dough): three wheat side
@@ -548,70 +414,55 @@ fn dough(grid: &Grid) -> Option<(Item, u32)> {
 fn make(recipe: &Recipe, grid: &Grid) -> Option<(Item, u32)> {
     let (column, row, width, height) = grid.used_box()?;
     let pattern_height = recipe.pattern.len();
-    let pattern_width = recipe.pattern.first().map_or(0, |line| line.len());
+    let pattern_width = recipe.pattern.first().map_or(0, String::len);
     if (width, height) != (pattern_width, pattern_height) {
         return None;
     }
-    let fits = |mirrored: bool| {
-        (0..height).all(|r| {
-            (0..width).all(|c| {
+    // `None` when the grid does not hold the pattern; otherwise the variant its slots hold, if
+    // the pattern has slots by variant.
+    let fits = |mirrored: bool| -> Option<Option<&'static str>> {
+        let mut chosen: Option<&'static str> = None;
+        for r in 0..height {
+            for c in 0..width {
                 let letter_column = if mirrored { width - 1 - c } else { c };
                 let wanted = recipe
                     .pattern
                     .get(r)
                     .and_then(|line| line.as_bytes().get(letter_column))
-                    .and_then(|&letter| Input::from_letter(letter));
+                    .and_then(|&letter| recipe.key(letter));
                 match (wanted, grid.get(column + c, row + r)) {
-                    (None, None) => true,
-                    (Some(input), Some(item)) => input.accepts(item),
-                    _ => false,
+                    (None, None) => {}
+                    (Some(Key::Ids(ids)), Some(item)) => {
+                        if !ids.contains(&item.id) {
+                            return None;
+                        }
+                    }
+                    (Some(Key::Variants(variants)), Some(item)) => {
+                        let (variant, _) = variants.iter().find(|(_, id)| *id == item.id)?;
+                        if chosen.is_some_and(|first| first != *variant) {
+                            return None;
+                        }
+                        chosen = Some(variant);
+                    }
+                    _ => return None,
                 }
-            })
-        })
-    };
-    if !fits(false) && !fits(true) {
-        return None;
-    }
-    let item = match recipe.output {
-        Output::Fixed(id) => Item::plain(id),
-        Output::PlanksOfTheLog => Item::planks(one_tree_type(grid)?),
-        Output::WoodenStairs => Item::wooden_stairs(one_tree_type(grid)?),
-        Output::Tool(class) => Item::plain(
-            Tool {
-                class,
-                material: one_material(grid)?,
             }
-            .id()?,
-        ),
+        }
+        Some(chosen)
+    };
+    let chosen = fits(false).or_else(|| fits(true))?;
+    let item = match &recipe.output {
+        Out::Id(id) => Item::plain(*id),
+        Out::Tree(id) => Item {
+            id: *id,
+            tree: Some(one_tree_type(grid)?),
+        },
+        Out::Variants(made) => {
+            let (_, id) = made.iter().find(|(variant, _)| Some(*variant) == chosen)?;
+            Item::plain(*id)
+        }
     };
     Some((item, recipe.count))
-}
-
-/// The tool material an item is, if it is one (`game-mechanics/RECIPES.md`,
-/// Tool materials): planks of any tree type are wood, cobblestone is stone.
-fn tool_material(item: Item) -> Option<Material> {
-    [
-        (WoodKind::Planks.id(), Material::Wood),
-        (COBBLESTONE_ID, Material::Stone),
-        (COPPER_INGOT_ID, Material::Copper),
-        (IRON_INGOT_ID, Material::Iron),
-        (GOLD_INGOT_ID, Material::Gold),
-        (DIAMOND_ID, Material::Diamond),
-    ]
-    .into_iter()
-    .find_map(|(id, material)| (id == item.id).then_some(material))
-}
-
-/// The tool material of every item in the grid that is one, if they are
-/// all the same material.
-fn one_material(grid: &Grid) -> Option<Material> {
-    let mut materials = grid
-        .slots
-        .iter()
-        .flatten()
-        .filter_map(|&item| tool_material(item));
-    let first = materials.next()?;
-    materials.all(|material| material == first).then_some(first)
 }
 
 /// The tree type of every item with one in the grid, if they all share it.
@@ -1026,17 +877,16 @@ mod tests {
     }
 
     #[test]
-    fn every_recipe_pattern_is_a_rectangle_of_known_letters() {
-        for recipe in RECIPES {
-            let width = recipe.pattern.first().map_or(0, |line| line.len());
-            assert!(width > 0, "{recipe:?} is not empty");
-            for line in recipe.pattern {
-                assert_eq!(line.len(), width, "{recipe:?} has rows of one width");
-                assert!(
-                    line.bytes()
-                        .all(|b| b == b'.' || Input::from_letter(b).is_some())
-                );
-            }
-        }
+    fn the_base_game_scripts_define_every_recipe_without_an_error() {
+        // The recipe scripts are checked as they load: every pattern is a rectangle of letters
+        // that have keys, and every output has an item for each variant.
+        let scripts: Vec<crate::scripting::content::ScriptSource> =
+            crate::assets::built_in::BuiltIn::scripts()
+                .iter()
+                .map(|(name, source)| ((*name).to_owned(), (*source).to_owned()))
+                .collect();
+        let (content, errors) = crate::scripting::content::Content::from_scripts(&scripts);
+        assert!(errors.is_empty(), "{errors:?}");
+        assert!(!content.recipes().is_empty(), "the base game has recipes");
     }
 }

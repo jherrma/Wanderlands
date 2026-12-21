@@ -7,6 +7,7 @@
 //!
 //! The only function a script may define is `craft(grid)` (see [`Script::craft`]).
 
+pub mod content;
 pub mod craft;
 
 use std::cell::Cell;
@@ -59,10 +60,21 @@ impl Script {
     /// Loads `source` as the script `name`. The top level of the script runs once, within the
     /// work budget.
     pub fn load(name: &str, source: &str) -> Result<Script, ScriptError> {
+        Script::load_with(name, source, |_| Ok(()))
+    }
+
+    /// Like [`Script::load`], with `setup` run on the script's state first, to give the script
+    /// functions of its own (before the globals are made read-only).
+    pub fn load_with(
+        name: &str,
+        source: &str,
+        setup: impl FnOnce(&Lua) -> mlua::Result<()>,
+    ) -> Result<Script, ScriptError> {
         let fail = |error: mlua::Error| ScriptError::new(name, error);
         let libraries = StdLib::MATH | StdLib::STRING | StdLib::TABLE | StdLib::UTF8 | StdLib::BIT;
         let lua = Lua::new_with(libraries, LuaOptions::default()).map_err(fail)?;
         lua.set_memory_limit(MEMORY_LIMIT).map_err(fail)?;
+        setup(&lua).map_err(fail)?;
         let work = Rc::new(Cell::new(0_u32));
         let counted = Rc::clone(&work);
         lua.set_interrupt(move |_| {

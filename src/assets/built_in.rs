@@ -901,12 +901,35 @@ pub(super) const BUILT_IN_SOUNDS: &[(&str, &[u8])] = sounds!(
     "eating_bite_3",
 );
 
+/// The base game's content scripts (`data/scripts/core/`): the items, the block table and the
+/// crafting recipes, in the order they are run. They are gameplay data, not assets, but they
+/// are built into the program the same way, and this is the one file that names them.
+const BUILT_IN_SCRIPTS: &[(&str, &str)] = &[
+    (
+        "wanderlands:core/items",
+        include_str!("../../data/scripts/core/items.lua"),
+    ),
+    (
+        "wanderlands:core/blocks",
+        include_str!("../../data/scripts/core/blocks.lua"),
+    ),
+    (
+        "wanderlands:core/recipes",
+        include_str!("../../data/scripts/core/recipes.lua"),
+    ),
+];
+
 /// The built-in assets, the source the lookup always asks last.
 pub struct BuiltIn;
 
 impl BuiltIn {
     /// Who the source is, for problem reports.
     pub const LABEL: &'static str = "built-in";
+
+    /// The base game's content scripts, as (name, source), in the order they are run.
+    pub fn scripts() -> &'static [(&'static str, &'static str)] {
+        BUILT_IN_SCRIPTS
+    }
 
     /// The stored bytes of the built-in asset with this logical name, if any.
     pub fn find(name: &str) -> Option<&'static [u8]> {
