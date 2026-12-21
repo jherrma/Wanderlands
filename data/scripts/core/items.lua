@@ -10,9 +10,14 @@ for _, id in ipairs({
   "stick", "wool", "iron_ingot", "copper_ingot", "gold_ingot", "diamond",
   "coal", "charcoal", "bone", "bonemeal", "string", "snowball", "arrow",
   "dough", "fishing_rod", "glass_pane",
-  "wood_bucket", "wood_water_bucket", "iron_bucket", "iron_water_bucket",
+  "wood_bucket", "iron_bucket",
 }) do
   plain(id)
+end
+
+-- A bucket of water or of lava does not stack: each takes a slot of its own.
+for _, id in ipairs({ "wood_water_bucket", "iron_water_bucket", "iron_lava_bucket" }) do
+  item { id = "wanderlands:" .. id, stacks = false }
 end
 
 -- The pickaxe, the axe, the shovel, the hoe and the sword, each in six materials.

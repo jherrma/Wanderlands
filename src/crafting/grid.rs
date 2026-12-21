@@ -8,10 +8,9 @@
 //! taken. Taking the output and closing the grid go through the inventory
 //! (`crate::inventory`), which the output goes into.
 
-use crate::items::buckets;
 use crate::items::stack::ItemStack;
 
-use super::recipes::{Grid, craft};
+use super::recipes::{Grid, Use, plan};
 
 /// A crafting grid and its output slot.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,6 +22,9 @@ pub struct CraftingGrid {
     /// Whether the output slot holds output left from a craft rather than
     /// what the grid makes.
     left_over: bool,
+    /// The slots one craft of the shown output takes an item from, and what
+    /// each leaves there.
+    uses: Vec<Use>,
 }
 
 impl CraftingGrid {
@@ -34,6 +36,7 @@ impl CraftingGrid {
             slots: vec![None; width * height],
             output: None,
             left_over: false,
+            uses: Vec::new(),
         }
     }
 
@@ -64,31 +67,49 @@ impl CraftingGrid {
     pub fn refresh(&mut self) {
         if !self.left_over {
             let grid = Grid::of_stacks(self.width, self.height, &self.slots);
-            self.output = craft(&grid).map(|(item, count)| item.stack(count));
+            let craft = plan(&grid).filter(|craft| self.leaves_fit(&craft.uses));
+            self.output = craft.as_ref().map(|craft| craft.item.stack(craft.count));
+            self.uses = craft.map(|craft| craft.uses).unwrap_or_default();
         }
     }
 
-    /// Uses the inputs of one craft: one item from each slot that holds
-    /// any. A grid that makes something holds nothing but the recipe's
-    /// inputs, so every such slot is one the recipe uses. A bucket of water
-    /// leaves its empty bucket (`specification/ITEMS.md`, Containers): in
-    /// its slot when it was the last there, and otherwise among the
-    /// returned items, for the inventory to take.
-    pub fn use_inputs(&mut self) -> Vec<ItemStack> {
-        let mut left = Vec::new();
-        for slot in &mut self.slots {
+    /// Whether every item a craft leaves behind takes the place of the last
+    /// item in its slot, so that it is never lost. A slot whose items leave
+    /// something behind holds one item, because such items never stack
+    /// (`game-mechanics/MISC.md`, Stacking and inventory); a grid that
+    /// holds more makes nothing.
+    fn leaves_fit(&self, uses: &[Use]) -> bool {
+        uses.iter()
+            .filter(|used| used.leaves.is_some())
+            .all(|used| {
+                self.slots
+                    .get(used.slot)
+                    .and_then(Option::as_ref)
+                    .is_some_and(|stack| stack.count == 1)
+            })
+    }
+
+    /// Uses the inputs of one craft of the shown output: one item from each
+    /// slot the recipe takes, and an item a recipe leaves behind, such as the
+    /// empty bucket of a bucket of water, takes its input's place in the slot
+    /// (`specification/RECIPES.md`, Food). Returns `false`, and changes
+    /// nothing, when the grid shows no output of its own.
+    pub fn use_inputs(&mut self) -> bool {
+        if self.left_over || self.output.is_none() || !self.leaves_fit(&self.uses) {
+            return false;
+        }
+        for used in std::mem::take(&mut self.uses) {
+            let Some(slot) = self.slots.get_mut(used.slot) else {
+                continue;
+            };
             if let Some(stack) = slot {
-                let empty = buckets::left_after_recipe(&stack.id).map(|id| ItemStack::new(id, 1));
-                stack.count -= 1;
-                match (stack.count, empty) {
-                    (0, Some(empty)) => *slot = Some(empty),
-                    (0, None) => *slot = None,
-                    (_, Some(empty)) => left.push(empty),
-                    (_, None) => {}
+                stack.count = stack.count.saturating_sub(1);
+                if stack.count == 0 {
+                    *slot = used.leaves.map(|id| ItemStack::new(id, 1));
                 }
             }
         }
-        left
+        true
     }
 
     /// Leaves `rest` in the output slot after a take: output left over when
@@ -120,6 +141,7 @@ mod tests {
     use crate::blocks::state::tree_states;
     use crate::blocks::tree_type::TreeType;
     use crate::crafting::recipes::STICK_ID;
+    use crate::items::buckets;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -217,8 +239,7 @@ mod tests {
             grid.output().map(|stack| stack.id.as_str()),
             Some(crate::food::DOUGH_ID)
         );
-        let left = grid.use_inputs();
-        assert!(left.is_empty(), "the bucket stays in the grid");
+        assert!(grid.use_inputs(), "the dough is made");
         assert_eq!(
             grid.get(1),
             Some(&ItemStack::new(buckets::IRON_BUCKET_ID, 1))
@@ -226,32 +247,6 @@ mod tests {
         for slot in 3..6 {
             assert_eq!(grid.get(slot), None, "the wheat is used");
         }
-    }
-
-    #[test]
-    fn of_two_buckets_of_water_one_stays_and_the_empty_one_is_handed_back() {
-        let wheat = || Some(ItemStack::new(crate::blocks::kinds::crops::WHEAT_ID, 1));
-        let water = Some(ItemStack::new(buckets::WOOD_WATER_BUCKET_ID, 2));
-        let mut grid = grid_of(
-            3,
-            vec![
-                wheat(),
-                wheat(),
-                wheat(),
-                water,
-                None,
-                None,
-                None,
-                None,
-                None,
-            ],
-        );
-        let left = grid.use_inputs();
-        assert_eq!(left, vec![ItemStack::new(buckets::WOOD_BUCKET_ID, 1)]);
-        assert_eq!(
-            grid.get(3),
-            Some(&ItemStack::new(buckets::WOOD_WATER_BUCKET_ID, 1))
-        );
     }
 
     #[test]

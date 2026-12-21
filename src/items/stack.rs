@@ -36,6 +36,13 @@ impl ItemStack {
         }
     }
 
+    /// The most items of this kind and state one slot holds: the stack limit, or one for a kind
+    /// that does not stack, such as a bucket of water (`game-mechanics/MISC.md`, Stacking and
+    /// inventory).
+    pub fn limit(&self) -> u32 {
+        crate::scripting::content::active().stack_limit(&self.id)
+    }
+
     /// Whether these items and `other` join into one stack: items of the
     /// same kind and the same state (`specification/ITEMS.md`, Inventory and
     /// stacking).

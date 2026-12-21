@@ -39,7 +39,6 @@ use crate::crafting::recipes::{
     CHARCOAL_ID, COAL_ID, COPPER_INGOT_ID, GOLD_INGOT_ID, IRON_INGOT_ID, STICK_ID,
     WOODEN_STAIRS_ID, WOOL_ID,
 };
-use crate::inventory::STACK_LIMIT;
 use crate::inventory::pointer::click_slot;
 use crate::items::stack::ItemStack;
 use crate::items::tools::{Material, Tool, ToolClass};
@@ -245,7 +244,7 @@ impl Furnace {
         let result = smelted(input)?;
         match &self.slots.output {
             None => Some(result),
-            Some(output) if output.stacks_with(&result) && output.count < STACK_LIMIT => {
+            Some(output) if output.stacks_with(&result) && output.count < output.limit() => {
                 Some(result)
             }
             Some(_) => None,
@@ -338,7 +337,9 @@ impl Furnace {
                 (Some(lying), Some(carried))
                     if button == MouseButton::Left && lying.stacks_with(carried) =>
                 {
-                    let moved = lying.count.min(STACK_LIMIT.saturating_sub(carried.count));
+                    let moved = lying
+                        .count
+                        .min(carried.limit().saturating_sub(carried.count));
                     carried.count += moved;
                     lying.count -= moved;
                     if lying.count == 0 {

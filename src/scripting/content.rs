@@ -22,6 +22,7 @@ use crate::blocks::kinds::stone::{Needs, StoneDef};
 use crate::blocks::times::Hardness;
 use crate::crafting::recipes::{Key, Out, Recipe};
 use crate::ids::{BASE_NAMESPACE, is_valid_id};
+use crate::inventory::STACK_LIMIT;
 use crate::items::tools::{Material, Tool, ToolClass};
 
 /// The most things one script may define, so that a script cannot fill the memory with
@@ -40,6 +41,9 @@ pub struct ItemDef {
     pub id: &'static str,
     /// Which tool the item is, if it is one.
     pub tool: Option<Tool>,
+    /// Whether items of this kind join into stacks; a kind that does not stack takes a slot for
+    /// each item (`game-mechanics/MISC.md`, Stacking and inventory).
+    pub stacks: bool,
 }
 
 /// The content of the game: what the base game's scripts and the loaded mods define.
@@ -175,7 +179,11 @@ fn parse_item(table: &Table) -> mlua::Result<ItemDef> {
         }),
         _ => return Err(bad("tool must be a table with a class and a material")),
     };
-    Ok(ItemDef { id, tool })
+    Ok(ItemDef {
+        id,
+        tool,
+        stacks: optional_bool(table, "stacks", true)?,
+    })
 }
 
 /// The hardness a script gives, in tenths: from 0 to 50 in steps of 0.1.
@@ -591,6 +599,13 @@ impl Content {
             .iter()
             .find(|item| item.id == id)
             .and_then(|item| item.tool)
+    }
+
+    /// The most items of the kind `id` one slot holds: the stack limit, or one for a kind that
+    /// does not stack (`game-mechanics/MISC.md`, Stacking and inventory).
+    pub fn stack_limit(&self, id: &str) -> u32 {
+        let single = self.items.iter().any(|item| !item.stacks && item.id == id);
+        if single { 1 } else { STACK_LIMIT }
     }
 
     /// The id `id` as the crafting recipes name it, if some recipe takes that item.

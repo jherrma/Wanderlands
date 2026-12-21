@@ -229,6 +229,22 @@ impl Grid {
     }
 }
 
+/// One slot a craft takes an item from, row by row from the top left, and the item it leaves in
+/// that slot, if any, such as the empty bucket of a bucket of water.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Use {
+    pub slot: usize,
+    pub leaves: Option<&'static str>,
+}
+
+/// What one craft of a grid makes, how many, and which slots it takes an item from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Craft {
+    pub item: Item,
+    pub count: u32,
+    pub uses: Vec<Use>,
+}
+
 /// What a slot of a recipe's pattern must hold.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Key {
@@ -384,10 +400,21 @@ pub fn craft(grid: &Grid) -> Option<(Item, u32)> {
     craft_in(active(), grid)
 }
 
+/// What the grid makes and which slots one craft takes an item from, or `None` when the items in
+/// it match no recipe.
+pub fn plan(grid: &Grid) -> Option<Craft> {
+    plan_in(active(), grid)
+}
+
 /// What the grid makes in `content`, the base game's content or the base game's with mods: the
 /// dough, then the first recipe that matches, so a recipe of a mod comes after every recipe of
 /// the base game.
 pub fn craft_in(content: &Content, grid: &Grid) -> Option<(Item, u32)> {
+    plan_in(content, grid).map(|craft| (craft.item, craft.count))
+}
+
+/// What the grid makes in `content`, with the slots one craft takes an item from.
+pub fn plan_in(content: &Content, grid: &Grid) -> Option<Craft> {
     dough(grid).or_else(|| {
         content
             .recipes()
@@ -396,12 +423,20 @@ pub fn craft_in(content: &Content, grid: &Grid) -> Option<(Item, u32)> {
     })
 }
 
+/// Every filled slot of `grid`, each giving one item and leaving nothing.
+fn every_filled_slot(grid: &Grid) -> Vec<Use> {
+    (0..grid.slots.len())
+        .filter(|&slot| grid.slots.get(slot).is_some_and(Option::is_some))
+        .map(|slot| Use { slot, leaves: None })
+        .collect()
+}
+
 /// The dough recipe (`game-mechanics/RECIPES.md`, Dough): three wheat side
 /// by side in one row of the workbench grid and one bucket of water, wood or
 /// iron, in any other slot, and nothing else, give three dough. Only the
 /// 3 by 3 grid has a row of three. The bucket is left empty in its slot when
 /// the dough is taken ([`super::grid::CraftingGrid::use_inputs`]).
-fn dough(grid: &Grid) -> Option<(Item, u32)> {
+fn dough(grid: &Grid) -> Option<Craft> {
     if grid.width != 3 || grid.height != 3 {
         return None;
     }
@@ -413,12 +448,27 @@ fn dough(grid: &Grid) -> Option<(Item, u32)> {
     let wheat_row = (0..grid.height).any(|row| {
         (0..grid.width).all(|column| grid.get(column, row).is_some_and(|i| i.id == WHEAT_ID))
     });
-    (items.len() == 4 && buckets == 1 && wheat_row).then_some((Item::plain(DOUGH_ID), 3))
+    let uses = grid
+        .slots
+        .iter()
+        .enumerate()
+        .filter_map(|(slot, item)| {
+            item.map(|item| Use {
+                slot,
+                leaves: buckets::left_after_recipe(item.id),
+            })
+        })
+        .collect();
+    (items.len() == 4 && buckets == 1 && wheat_row).then_some(Craft {
+        item: Item::plain(DOUGH_ID),
+        count: 3,
+        uses,
+    })
 }
 
 /// The output of `recipe` for `grid`, if the grid holds its pattern, as it
 /// is or mirrored, and nothing else.
-fn make(recipe: &Recipe, grid: &Grid) -> Option<(Item, u32)> {
+fn make(recipe: &Recipe, grid: &Grid) -> Option<Craft> {
     let (column, row, width, height) = grid.used_box()?;
     let pattern_height = recipe.pattern.len();
     let pattern_width = recipe.pattern.first().map_or(0, String::len);
@@ -469,7 +519,11 @@ fn make(recipe: &Recipe, grid: &Grid) -> Option<(Item, u32)> {
             Item::plain(id)
         }
     };
-    Some((item, recipe.count))
+    Some(Craft {
+        item,
+        count: recipe.count,
+        uses: every_filled_slot(grid),
+    })
 }
 
 /// The tree type of every item with one in the grid, if they all share it.
