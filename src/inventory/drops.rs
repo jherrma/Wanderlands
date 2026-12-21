@@ -92,6 +92,13 @@ pub trait ItemWorld: Ground + Resource<Mutability = Mutable> {
     fn put_item(&mut self, position: Vec3, stack: ItemStack, can_pick_up: bool);
     /// Whether the place lies in a loaded part of the world.
     fn holds(&self, pos: IVec3) -> bool;
+    /// Whether the place holds lava or fire, which destroy an item lying
+    /// in it (`specification/FIRE.md`, Fire and items;
+    /// `specification/FLUIDS.md`, Lava and items). A world with neither
+    /// burns nothing, which is the default.
+    fn burns(&self, _pos: IVec3) -> bool {
+        false
+    }
 }
 
 /// The distance from `point` to the player's box, 0 inside it.
@@ -134,6 +141,14 @@ pub fn age(items: &mut Vec<LyingItem>) {
         item.ticks_lying = item.ticks_lying.saturating_add(1);
     }
     items.retain(|item| item.ticks_lying < LYING_TICKS);
+}
+
+/// Destroys every item of `items` whose place `burns`: an item in lava or
+/// fire is destroyed at once, whatever the item and whatever its time left
+/// (`game-mechanics/MISC.md`, Items on the ground). An item beside lava or
+/// fire is not in it and stays.
+pub fn burn(items: &mut Vec<LyingItem>, burns: impl Fn(IVec3) -> bool) {
+    items.retain(|item| !burns(item.position.floor().as_ivec3()));
 }
 
 /// Takes one item, or the whole stack, from the hotbar slot in hand and puts
@@ -359,9 +374,10 @@ fn with_grid_rest<W: ItemWorld>(
     }
 }
 
-/// One tick of the lying items: each falls, then each player picks up what
-/// lies within reach, then each item that has lain its time disappears.
-fn tick_items<W: ItemWorld>(
+/// One tick of the lying items: each falls, then each item in lava or fire
+/// is destroyed, then each player picks up what lies within reach, then
+/// each item that has lain its time disappears.
+pub(crate) fn tick_items<W: ItemWorld>(
     world: Option<ResMut<W>>,
     inventory: Option<ResMut<Inventory>>,
     overlay: Option<Res<State<InGameOverlay>>>,
@@ -375,6 +391,9 @@ fn tick_items<W: ItemWorld>(
     for item in &mut items {
         fall(item, |pos| world.collision(pos), |pos| world.holds(pos));
     }
+    // Before pickup, so an item that fell into lava or fire is never picked
+    // up from there.
+    burn(&mut items, |pos| world.burns(pos));
     // A dead player picks nothing up until they return to the world.
     let dead = overlay.is_some_and(|overlay| *overlay.get() == InGameOverlay::Death);
     if let Some(mut inventory) = inventory.filter(|_| !dead) {
