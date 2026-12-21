@@ -12,6 +12,8 @@
 //! A left click on the crafting output slot takes the whole output onto the
 //! pointer, or adds it to the same kind and state on the pointer when the
 //! whole output fits; any other button takes the output into the inventory.
+//! A left click on it with shift held crafts as often as the grid and the
+//! pointer allow ([`Inventory::shift_click_output`]).
 //! No move makes or loses an item.
 //!
 //! A stack still on the pointer when the screen closes, or after a right
@@ -68,14 +70,34 @@ impl Inventory {
         }
     }
 
+    /// A left click with shift held on the output slot, with `held` on the
+    /// pointer: crafts again and again onto the pointer, each craft as a
+    /// plain left click makes it, until the grid makes nothing more or the
+    /// pointer has no room for the whole output of the next craft
+    /// (`specification/RECIPES.md`, Crafting). Output left in the slot is
+    /// taken as a plain left click takes it, and nothing is crafted.
+    pub fn shift_click_output(&mut self, held: &mut Option<ItemStack>) {
+        if self.crafting.is_left_over() {
+            self.take_output_onto(held);
+            return;
+        }
+        // Each craft adds at least one item to the pointer, whose stack
+        // never goes above the stack limit, so the loop ends.
+        while self.take_output_onto(held) {}
+    }
+
     /// Takes the whole output onto the pointer, which carries `held`: output
     /// left in the slot without crafting, otherwise one craft. When the
     /// pointer carries another kind or state, or has no room for the whole
-    /// output, nothing is made and nothing moves.
-    fn take_output_onto(&mut self, held: &mut Option<ItemStack>) {
+    /// output, nothing is made and nothing moves. Returns whether the
+    /// output was taken.
+    fn take_output_onto(&mut self, held: &mut Option<ItemStack>) -> bool {
         let Some(output) = self.crafting.output().cloned() else {
-            return;
+            return false;
         };
+        if output.count == 0 {
+            return false;
+        }
         let room = match held.as_ref() {
             None => output.limit(),
             Some(carried) if carried.stacks_with(&output) => {
@@ -84,16 +106,17 @@ impl Inventory {
             Some(_) => 0,
         };
         if room < output.count {
-            return;
+            return false;
         }
         if !self.crafting.is_left_over() && !self.crafting.use_inputs() {
-            return;
+            return false;
         }
         match held.as_mut() {
             Some(carried) => carried.count += output.count,
             None => *held = Some(output),
         }
         self.crafting.leave(None);
+        true
     }
 }
 
@@ -501,6 +524,63 @@ mod tests {
         inventory.click(Slot::Output, &mut held, LEFT);
         assert_eq!(held, stack(DIRT, 5));
         assert_eq!(inventory, before);
+    }
+
+    #[test]
+    fn a_shift_click_leaves_the_inputs_too_few_for_another_craft() {
+        // specification/RECIPES.md, Crafting: crafting stops when the inputs
+        // are not enough for another craft, and those stay in their slots.
+        // game-mechanics/RECIPES.md: sticks, P / P, give 4.
+        let mut inventory = Inventory::default();
+        inventory.click(Slot::Craft(0), &mut stack(PLANKS, 3), LEFT);
+        inventory.click(Slot::Craft(2), &mut stack(PLANKS, 5), LEFT);
+        let mut held = None;
+        inventory.shift_click_output(&mut held);
+        assert_eq!(held, stack(STICK_ID, 12), "3 crafts of 4 sticks");
+        assert_eq!(pattern_slots(&inventory), (None, stack(PLANKS, 2).as_ref()));
+    }
+
+    #[test]
+    fn a_shift_click_stops_before_the_craft_whose_output_the_pointer_cannot_take() {
+        // specification/RECIPES.md, Crafting: crafting stops before the first
+        // craft whose whole output the pointer cannot take; its inputs stay.
+        // game-mechanics/MISC.md: the stack limit; RECIPES.md: sticks give 4.
+        let mut inventory = with_sticks_pattern(Inventory::default(), 5);
+        let mut held = stack(STICK_ID, STACK_LIMIT - 6);
+        inventory.shift_click_output(&mut held);
+        assert_eq!(held, stack(STICK_ID, STACK_LIMIT - 2), "one craft fits");
+        let left = stack(PLANKS, 4);
+        assert_eq!(pattern_slots(&inventory), (left.as_ref(), left.as_ref()));
+    }
+
+    #[test]
+    fn a_shift_click_on_dough_keeps_the_bucket() {
+        // specification/RECIPES.md, Crafting and Food: items a recipe leaves
+        // behind are left at each craft and never lost; the empty bucket is
+        // no bucket of water, so no second dough is made.
+        let mut inventory = Inventory::default();
+        assert_eq!(inventory.open_workbench(), vec![]);
+        for slot in 0..3 {
+            inventory.click(
+                Slot::Craft(slot),
+                &mut stack("wanderlands:item:wheat", 2),
+                LEFT,
+            );
+        }
+        let water = "wanderlands:item:iron_water_bucket";
+        inventory.click(Slot::Craft(4), &mut stack(water, 1), LEFT);
+        let mut held = None;
+        inventory.shift_click_output(&mut held);
+        assert_eq!(held, stack("wanderlands:item:dough", 3), "one craft");
+        assert_eq!(
+            inventory.get(Slot::Craft(4)),
+            stack("wanderlands:item:iron_bucket", 1).as_ref(),
+            "the empty bucket is in the grid"
+        );
+        for slot in 0..3 {
+            let wheat = stack("wanderlands:item:wheat", 1);
+            assert_eq!(inventory.get(Slot::Craft(slot)), wheat.as_ref(), "{slot}");
+        }
     }
 
     #[test]
