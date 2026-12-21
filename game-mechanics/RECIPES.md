@@ -22,6 +22,8 @@ Crafting grids, recipe patterns and counts. Part of `game-mechanics/`: the index
 - While output is left in the output slot, the slot keeps showing it until the player has taken all of it, whatever the player changes in the grid; only then does the slot show the output of what lies in the grid. Status: operator.
 - Output left in the output slot when the screen closes is treated like the items left in the crafting grid: it goes into the player's inventory if there is room, and what does not fit is dropped into the world. Status: operator.
 - On a click of a mouse button other than the left one, a recipe output that the inventory has no room for at all is not made; its inputs stay in the grid. Status: operator.
+- A left click on the output slot with shift held crafts again and again in one go, onto the pointer, until the grid holds too few inputs for another craft: 4 logs in the grid give 16 planks on the pointer and an empty grid. Inputs too few for another craft stay in their slots; items a recipe leaves behind are left at each craft. Status: operator.
+- When the pointer cannot take the whole output of the next craft (it carries another item, or the craft would take its stack above the stack limit), crafting stops before that craft and its inputs stay in the grid; when not even the first craft fits, nothing is made and nothing moves. While output is left in the output slot, a shift click takes only from it, as a plain left click does. Status: open.
 
 ## Recipes: grids and counts
 
