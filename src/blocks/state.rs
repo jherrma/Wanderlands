@@ -3,8 +3,8 @@
 //! (`game-mechanics/BLOCKS.md`, Ids; Blocks: ids and states).
 //!
 //! A block's states are a set of named values. Each state has one name and
-//! one value, both written with the characters of an id part (`AGENTS.md`,
-//! Block and item ids): lower-case `a` to `z`, `0` to `9` and `_`. The states
+//! one value, both written with the characters of an id part (`game-mechanics/BLOCKS.md`,
+//! Ids). The states
 //! of a block are kept by name, so two blocks with the same states are equal
 //! whatever order the states were set in. The set is checked only for its
 //! form, never against the kind's own states: a block of a kind that is not
@@ -185,8 +185,8 @@ mod tests {
         assert_eq!(one, other);
     }
 
-    // A name or value outside the id characters (AGENTS.md, Block and item
-    // ids) is refused, and the states are left as they were.
+    // A name or value outside the id characters (game-mechanics/BLOCKS.md,
+    // Ids) is refused, and the states are left as they were.
     #[test]
     fn a_broken_name_or_value_is_refused() {
         let mut states = BlockStates::new();

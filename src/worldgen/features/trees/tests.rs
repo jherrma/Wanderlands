@@ -182,7 +182,7 @@ fn no_tree_grows_in_the_desert_the_ocean_or_on_the_shore() {
     assert_eq!(cell_chance(Biome::Ocean, 50).0, 0);
     let seed = WorldSeed::chosen(77);
     let terrain = Terrain::new(seed);
-    let census = census(seed, &sample_cells(1024, 2));
+    let census = census(seed, &sample_cells(1024, 8));
     for biome in [Biome::Desert, Biome::Ocean] {
         assert!(census.cells_in(biome) > 0, "{biome:?} is among the sample");
         assert!(census.trees_in(biome).is_empty(), "{biome:?} has trees");
@@ -236,7 +236,7 @@ fn every_generated_trunk_stands_on_grass_block_or_dirt() {
 // mountains; oak, birch and beech grow in the plains and the forest.
 #[test]
 fn each_biome_grows_only_its_own_tree_types() {
-    let census = census(WorldSeed::chosen(3), &sample_cells(1024, 2));
+    let census = census(WorldSeed::chosen(3), &sample_cells(1024, 8));
     let allowed = |biome: Biome| -> &[TreeType] {
         match biome {
             Biome::Plains | Biome::Forest => &[TreeType::Oak, TreeType::Birch, TreeType::Beech],
@@ -268,7 +268,7 @@ fn each_biome_grows_only_its_own_tree_types() {
 // Issue #67: the forest has more trees than the plains.
 #[test]
 fn the_forest_has_more_trees_than_the_plains() {
-    let census = census(WorldSeed::chosen(11), &sample_cells(1024, 2));
+    let census = census(WorldSeed::chosen(11), &sample_cells(1024, 8));
     let rate =
         |biome: Biome| census.trees_in(biome).len() as f64 / census.cells_in(biome).max(1) as f64;
     assert!(census.cells_in(Biome::Forest) > 100, "enough forest");

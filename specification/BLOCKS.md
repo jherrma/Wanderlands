@@ -6,9 +6,9 @@ This file states what blocks are, which properties a block can have and which bl
 
 - The world is made of blocks of the same size, set in a grid (`WORLD.md`).
 - Every place in the world holds one block. Empty space is air.
-- Every block kind has a name of our own or a plain word (`ORIGINALITY.md`).
-- Every block kind has exactly one stable id that never changes. Saves, the network and data files always name a block kind by its full id: its namespace and its name. The namespace belongs to whatever defines the kind, the base game or a feature pack, and a name is unique within its namespace. The ids of the MVP block kinds are data in `game-mechanics/BLOCKS.md` (Ids, Blocks: ids and states).
-- A block kind can have states: variants of the one kind, such as the tree type of a log, the orientation of a log, the facing of a stair, the growth stage of a crop, wet or dry tilled dirt, and an open or closed fence gate. A variant is a state of its kind, never a separate kind with its own id.
+- Block names follow `ORIGINALITY.md`.
+- Every block kind has one id. The id rules and the ids of the MVP block kinds are data in `game-mechanics/BLOCKS.md` (Ids, Blocks: ids and states).
+- A block kind can have states: variants of the one kind, such as the tree type of a log, the orientation of a log, the facing of a stair, the growth stage of a crop, wet or dry tilled dirt, and an open or closed fence gate. How states relate to ids is in `game-mechanics/BLOCKS.md` (Ids).
 
 ## Properties a block can have
 

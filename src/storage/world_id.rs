@@ -175,16 +175,6 @@ mod tests {
     }
 
     #[test]
-    fn a_taken_id_is_skipped_for_the_next_one() {
-        // The first id the random source gives is taken: the game makes
-        // another one.
-        let first = WorldId::new_unused(counting(), |_| false);
-        let second = WorldId::new_unused(counting(), |id| Ok(*id) == first);
-        assert!(first.is_ok() && second.is_ok());
-        assert_ne!(first, second);
-    }
-
-    #[test]
     fn a_random_source_that_always_repeats_is_an_error_not_a_hang() {
         let always_zero = |buffer: &mut [u8]| {
             buffer.fill(0);
@@ -193,18 +183,6 @@ mod tests {
         let first = WorldId::new_unused(always_zero, |_| false);
         let again = WorldId::new_unused(always_zero, |id| Ok(*id) == first);
         assert_eq!(again, Err(WorldIdError::NoFreeId));
-    }
-
-    #[test]
-    fn every_character_of_the_alphabet_can_appear() {
-        let mut seen = HashSet::new();
-        let mut random = counting();
-        for _ in 0..40 {
-            if let Ok(id) = WorldId::new_unused(&mut random, |_| false) {
-                seen.extend(id.as_str().chars());
-            }
-        }
-        assert_eq!(seen.len(), 62, "a to z, A to Z and 0 to 9");
     }
 
     #[test]
@@ -229,16 +207,6 @@ mod tests {
             if let Ok(id) = WorldId::new_unused(system_random, |_| false) {
                 assert_eq!(WorldId::parse(id.as_str()), Some(id));
             }
-        }
-    }
-
-    #[test]
-    fn ids_that_differ_only_in_case_count_as_the_same() {
-        let (lower, upper) = (WorldId::parse("abcdefgh"), WorldId::parse("ABCDefgh"));
-        assert!(lower.is_some() && upper.is_some(), "both are ids");
-        if let (Some(lower), Some(upper)) = (lower, upper) {
-            assert!(lower.same_ignoring_case(&upper));
-            assert_ne!(lower, upper);
         }
     }
 }

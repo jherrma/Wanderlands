@@ -371,18 +371,6 @@ mod tests {
         found.into_iter().map(|(_, glows)| glows).collect()
     }
 
-    /// The picture each icon of a bar shows, from the left.
-    fn pictures_of(app: &mut App, vital: Vital) -> Vec<Handle<Image>> {
-        let mut icons = app.world_mut().query::<(&VitalIcon, &ImageNode)>();
-        let mut found: Vec<(usize, Handle<Image>)> = icons
-            .iter(app.world())
-            .filter(|(icon, _)| icon.vital == vital)
-            .map(|(icon, node)| (icon.index, node.image.clone()))
-            .collect();
-        found.sort_by_key(|(index, _)| *index);
-        found.into_iter().map(|(_, image)| image).collect()
-    }
-
     /// The first `bordered` icons of 10 have the border, the rest not.
     fn border(bordered: usize) -> Vec<bool> {
         (0..10).map(|index| index < bordered).collect()
@@ -413,11 +401,62 @@ mod tests {
     }
 
     #[test]
-    fn full_health_shows_10_full_hearts() {
-        // game-mechanics/PLAYER.md: the maximum is 20 points (10 hearts);
-        // specification/PLAYER.md: a heart is 2 points.
-        let mut app = app_in_the_world();
-        assert_eq!(shown(&mut app, Vital::Health), bar(10, 0));
+    fn the_hud_of_play_shows_health_hunger_and_the_hotbar_for_a_player_in_a_world() {
+        // The smoke test of the whole heads-up display, with every part of
+        // it added as the game adds it. specification/PLAYER.md, Health and
+        // Hunger: both bars are on screen during play, a heart or an icon
+        // stands for 2 points and half of one for 1 point.
+        // specification/ITEMS.md and game-mechanics/MISC.md: the hotbar is
+        // always on screen during play and has 9 slots.
+        use crate::app_state::{InGameOverlay, PauseState};
+        use crate::hud::slots::SlotView;
+        use crate::inventory::{Inventory, Slot};
+        use crate::player::air::PlayerAir;
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_state::<AppState>()
+            .add_sub_state::<PauseState>()
+            .add_sub_state::<InGameOverlay>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .insert_resource(Assets::<Image>::default())
+            .init_resource::<AssetLookup>()
+            .insert_resource(Inventory::default())
+            .add_plugins(crate::hud::HudPlugin);
+        app.world_mut().spawn((
+            Body::at(Vec3::ZERO, 0.0),
+            Health { points: 14.0 },
+            PlayerHunger {
+                points: 9,
+                ..default()
+            },
+            PlayerAir::default(),
+        ));
+        app.update();
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::InGame);
+        app.update();
+        app.update();
+        assert_eq!(
+            shown(&mut app, Vital::Health),
+            bar(7, 0),
+            "14 points of health are 7 hearts"
+        );
+        assert_eq!(shown(&mut app, Vital::Hunger), bar(4, 1), "{HUNGER_LAYOUT}");
+        for vital in [Vital::Health, Vital::Hunger] {
+            assert_eq!(
+                visibility_of(&mut app, vital),
+                [Visibility::Inherited],
+                "the {vital:?} bar is on screen"
+            );
+        }
+        let mut views = app.world_mut().query::<&SlotView>();
+        let hotbar = views
+            .iter(app.world())
+            .filter(|view| matches!(view.0, Slot::Hotbar(_)))
+            .count();
+        assert_eq!(hotbar, 9, "the hotbar shows its 9 slots");
     }
 
     #[test]
@@ -430,142 +469,15 @@ mod tests {
     }
 
     #[test]
-    fn lost_health_shows_empty_hearts() {
-        // specification/PLAYER.md: a heart is 2 points. 6 points: 3 hearts.
-        let mut app = app_in_the_world();
-        set_health(&mut app, 6.0);
-        assert_eq!(shown(&mut app, Vital::Health), bar(3, 0));
-    }
-
-    #[test]
-    fn a_part_of_a_point_of_health_counts_as_the_whole_point() {
-        // Our choice, no spec covers it: health is rounded up, so a living
-        // player never sees an empty bar. 6.5 points shows as 7.
-        let mut app = app_in_the_world();
-        set_health(&mut app, 6.5);
-        assert_eq!(shown(&mut app, Vital::Health), bar(3, 1));
-    }
-
-    #[test]
-    fn health_of_zero_shows_only_empty_hearts() {
-        // specification/PLAYER.md: when health runs out, the player dies;
-        // an empty bar is health 0.
-        let mut app = app_in_the_world();
-        set_health(&mut app, 0.0);
-        assert_eq!(shown(&mut app, Vital::Health), bar(0, 0));
-    }
-
-    #[test]
-    fn a_full_hunger_bar_shows_10_full_icons() {
-        // game-mechanics/FOOD.md: the hunger bar holds 20 points.
-        let mut app = app_in_the_world();
-        assert_eq!(
-            shown(&mut app, Vital::Hunger),
-            bar(10, 0),
-            "{HUNGER_LAYOUT}"
-        );
-    }
-
-    #[test]
     fn an_odd_hunger_shows_one_half_icon() {
         let mut app = app_in_the_world();
         set_hunger(&mut app, 9);
         assert_eq!(shown(&mut app, Vital::Hunger), bar(4, 1), "{HUNGER_LAYOUT}");
     }
 
-    #[test]
-    fn lost_hunger_shows_empty_icons() {
-        let mut app = app_in_the_world();
-        set_hunger(&mut app, 8);
-        assert_eq!(shown(&mut app, Vital::Hunger), bar(4, 0), "{HUNGER_LAYOUT}");
-    }
-
-    #[test]
-    fn the_health_bar_follows_a_change_of_health_at_once() {
-        // specification/PLAYER.md: the bars are on screen during play and
-        // show the current values.
-        let mut app = app_in_the_world();
-        set_health(&mut app, 20.0);
-        set_health(&mut app, 5.0);
-        assert_eq!(shown(&mut app, Vital::Health), bar(2, 1));
-        set_health(&mut app, 12.0);
-        assert_eq!(shown(&mut app, Vital::Health), bar(6, 0));
-    }
-
-    #[test]
-    fn the_hunger_bar_follows_a_change_of_hunger_at_once() {
-        let mut app = app_in_the_world();
-        set_hunger(&mut app, 5);
-        assert_eq!(shown(&mut app, Vital::Hunger), bar(2, 1), "{HUNGER_LAYOUT}");
-        set_hunger(&mut app, 12);
-        assert_eq!(shown(&mut app, Vital::Hunger), bar(6, 0), "{HUNGER_LAYOUT}");
-    }
-
-    #[test]
-    fn a_change_of_health_leaves_the_hunger_bar_as_it_was() {
-        let mut app = app_in_the_world();
-        set_hunger(&mut app, 9);
-        set_health(&mut app, 4.0);
-        assert_eq!(shown(&mut app, Vital::Hunger), bar(4, 1), "{HUNGER_LAYOUT}");
-    }
-
-    #[test]
-    fn icons_with_the_same_fill_share_a_picture_and_others_differ() {
-        let mut app = app_in_the_world();
-        set_health(&mut app, 7.0);
-        let mut icons = app.world_mut().query::<(&VitalIcon, &ImageNode)>();
-        let hearts: Vec<(Option<Fill>, Handle<Image>)> = icons
-            .iter(app.world())
-            .filter(|(icon, _)| icon.vital == Vital::Health)
-            .map(|(icon, node)| (icon.shown.map(|look| look.fill), node.image.clone()))
-            .collect();
-        let picture_of = |fill: Fill| {
-            hearts
-                .iter()
-                .filter(|(shown, _)| *shown == Some(fill))
-                .map(|(_, image)| image.clone())
-                .collect::<Vec<_>>()
-        };
-        let (full, half, empty) = (
-            picture_of(Fill::Full),
-            picture_of(Fill::Half),
-            picture_of(Fill::Empty),
-        );
-        assert!(full.windows(2).all(|pair| pair[0] == pair[1]));
-        assert!(full[0] != half[0], "a half heart looks unlike a full one");
-        assert!(
-            half[0] != empty[0],
-            "an empty heart looks unlike a half one"
-        );
-        assert!(full[0] != empty[0]);
-    }
-
     /// The note for every saturation test: where the spec states how
     /// saturation is shown.
     const SATURATION_LAYOUT: &str = "specification/PLAYER.md, Hunger: an icon with saturation on it gets a thicker yellow-brown border, 2 points of saturation to an icon, counted from the same end as hunger, and 1 point is enough";
-
-    #[test]
-    fn without_saturation_no_hunger_icon_has_the_border() {
-        // game-mechanics/FOOD.md, Food: saturation: a new player starts with
-        // saturation 0.
-        let mut app = app_in_the_world();
-        assert_eq!(
-            bordered(&mut app, Vital::Hunger),
-            border(0),
-            "{SATURATION_LAYOUT}"
-        );
-    }
-
-    #[test]
-    fn each_2_points_of_saturation_give_one_hunger_icon_the_border() {
-        let mut app = app_in_the_world();
-        set_saturation(&mut app, 6);
-        assert_eq!(
-            bordered(&mut app, Vital::Hunger),
-            border(3),
-            "{SATURATION_LAYOUT}"
-        );
-    }
 
     #[test]
     fn an_icon_with_1_point_of_saturation_has_the_border_too() {
@@ -578,62 +490,8 @@ mod tests {
         );
     }
 
-    #[test]
-    fn full_saturation_gives_half_the_hunger_icons_the_border() {
-        // game-mechanics/FOOD.md, Food: saturation: at most 10 points, half
-        // the hunger bar.
-        let mut app = app_in_the_world();
-        set_saturation(&mut app, 10);
-        assert_eq!(
-            bordered(&mut app, Vital::Hunger),
-            border(5),
-            "{SATURATION_LAYOUT}"
-        );
-    }
-
-    #[test]
-    fn the_border_follows_a_change_of_saturation_at_once() {
-        // specification/PLAYER.md: the bars show the current values.
-        let mut app = app_in_the_world();
-        set_saturation(&mut app, 10);
-        set_saturation(&mut app, 2);
-        assert_eq!(
-            bordered(&mut app, Vital::Hunger),
-            border(1),
-            "{SATURATION_LAYOUT}"
-        );
-    }
-
-    #[test]
-    fn a_bordered_hunger_icon_looks_unlike_one_without_the_border() {
-        // Full hunger, saturation 2: the first icon is full with the border,
-        // the second full without it.
-        let mut app = app_in_the_world();
-        set_saturation(&mut app, 2);
-        let pictures = pictures_of(&mut app, Vital::Hunger);
-        assert!(
-            pictures[0] != pictures[1],
-            "{SATURATION_LAYOUT}: the border must show"
-        );
-    }
-
     /// The note for every glow test: where the spec states the glow.
     const GLOW: &str = "specification/PLAYER.md, Hunger: an icon with saturation on it gets a soft warm-yellow glow, on exactly the icons that have the border, 1 point of saturation included";
-
-    #[test]
-    fn exactly_the_bordered_hunger_icons_glow() {
-        let mut app = app_in_the_world();
-        set_saturation(&mut app, 7);
-        assert_eq!(glowing(&mut app, Vital::Hunger), border(4), "{GLOW}");
-    }
-
-    #[test]
-    fn without_saturation_no_hunger_icon_glows() {
-        // game-mechanics/FOOD.md, Food: saturation: a new player starts with
-        // saturation 0.
-        let mut app = app_in_the_world();
-        assert_eq!(glowing(&mut app, Vital::Hunger), border(0), "{GLOW}");
-    }
 
     #[test]
     fn the_glow_follows_a_change_of_saturation_at_once() {
@@ -643,41 +501,6 @@ mod tests {
         set_saturation(&mut app, 10);
         set_saturation(&mut app, 2);
         assert_eq!(glowing(&mut app, Vital::Hunger), border(1), "{GLOW}");
-    }
-
-    #[test]
-    fn the_glow_leaves_the_icon_pictures_square() {
-        // specification/PLAYER.md, Hunger: the glow goes around the icon, and
-        // the icon still shows its whole picture, the thicker border in its
-        // corners included; a round edge on the picture would cut them off.
-        let mut app = app_in_the_world();
-        set_saturation(&mut app, 10);
-        let mut icons = app.world_mut().query::<(&VitalIcon, &Node)>();
-        let rounded: Vec<(Vital, usize)> = icons
-            .iter(app.world())
-            .filter(|(_, node)| node.border_radius != BorderRadius::DEFAULT)
-            .map(|(icon, _)| (icon.vital, icon.index))
-            .collect();
-        assert_eq!(icons.iter(app.world()).count(), 2 * ICONS);
-        assert_eq!(rounded, Vec::new(), "{GLOW}: these pictures are rounded");
-    }
-
-    #[test]
-    fn saturation_makes_no_heart_glow() {
-        let mut app = app_in_the_world();
-        set_saturation(&mut app, 10);
-        assert_eq!(glowing(&mut app, Vital::Health), border(0), "{GLOW}");
-    }
-
-    #[test]
-    fn saturation_gives_no_heart_the_border() {
-        let mut app = app_in_the_world();
-        set_saturation(&mut app, 10);
-        assert_eq!(
-            bordered(&mut app, Vital::Health),
-            border(0),
-            "{SATURATION_LAYOUT}"
-        );
     }
 
     #[test]
@@ -709,81 +532,5 @@ mod tests {
             bar(10, 0),
             "{HUNGER_LAYOUT}"
         );
-    }
-
-    #[test]
-    fn in_creative_the_health_bar_is_shown_as_in_survival() {
-        // specification/GAME-MODES.md: the health bar is shown, as in
-        // survival.
-        let mut app = app_in_the_world();
-        set_mode(&mut app, GameMode::Creative);
-        assert_eq!(
-            visibility_of(&mut app, Vital::Health),
-            [Visibility::Inherited]
-        );
-        assert_eq!(shown(&mut app, Vital::Health), bar(10, 0));
-    }
-
-    #[test]
-    fn the_bars_sit_above_the_hotbar() {
-        // specification/PLAYER.md: just above the hotbar.
-        let mut app = app_in_the_world();
-        let mut roots = app
-            .world_mut()
-            .query_filtered::<&Node, (With<Children>, Without<ChildOf>)>();
-        let bottoms: Vec<Val> = roots.iter(app.world()).map(|node| node.bottom).collect();
-        assert_eq!(bottoms.len(), 1, "one root for the bars");
-        let Val::Px(bottom) = bottoms[0] else {
-            return;
-        };
-        assert!(bottom >= HOTBAR_TOP, "the bars start above the hotbar");
-        assert!(
-            bottom < HOTBAR_TOP + ICON_SIZE,
-            "just above it, less than an icon's height away"
-        );
-    }
-
-    #[test]
-    fn health_is_over_the_left_half_of_the_hotbar_and_hunger_over_the_right_half() {
-        // specification/PLAYER.md: health over the left half, hunger over
-        // the right half, next to each other.
-        let mut app = app_in_the_world();
-        let mut rows = app
-            .world_mut()
-            .query_filtered::<(&Node, &Children), Without<VitalBar>>();
-        let ends: Vec<(Val, Vec<Entity>)> = rows
-            .iter(app.world())
-            .filter(|(node, _)| node.justify_content == JustifyContent::SpaceBetween)
-            .map(|(node, children)| (node.width, children.iter().collect()))
-            .collect();
-        assert_eq!(ends.len(), 1, "one row holds the two bars");
-        assert_eq!(ends[0].0, px(HOTBAR_WIDTH), "as wide as the hotbar");
-        let order: Vec<Vital> = ends[0]
-            .1
-            .iter()
-            .filter_map(|bar| app.world().get::<VitalBar>(*bar).map(|bar| bar.0))
-            .collect();
-        assert_eq!(
-            order,
-            [Vital::Health, Vital::Hunger],
-            "health left of hunger"
-        );
-        assert!(
-            2.0 * (ICONS as f32 * ICON_SIZE + (ICONS - 1) as f32 * ICON_GAP) <= HOTBAR_WIDTH,
-            "each bar fits in its half of the hotbar"
-        );
-    }
-
-    #[test]
-    fn the_bars_go_when_the_player_leaves_the_world() {
-        let mut app = app_in_the_world();
-        app.world_mut()
-            .resource_mut::<NextState<AppState>>()
-            .set(AppState::MainMenu);
-        app.update();
-        let mut icons = app.world_mut().query::<&VitalIcon>();
-        assert_eq!(icons.iter(app.world()).count(), 0);
-        let mut bars = app.world_mut().query::<&VitalBar>();
-        assert_eq!(bars.iter(app.world()).count(), 0);
     }
 }

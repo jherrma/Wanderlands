@@ -85,7 +85,7 @@ Corner shading darkens each corner of a face by the blocks around that corner in
 
 ## Sky light and time of day
 
-One tick lasts 0.05 second ([Breaking times](BREAKING-TIMES.md)).
+The tick is defined in [Breaking times](BREAKING-TIMES.md), Time.
 
 - A block open to the sky has sky light 15 by day. Status: reference.
 - A full day lasts 24,000 ticks (1,200 seconds). Status: reference.

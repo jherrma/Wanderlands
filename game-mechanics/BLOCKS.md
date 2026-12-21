@@ -4,8 +4,12 @@ Block and item ids, block states, block properties, drops and tools, block shape
 
 ## Ids
 
-`specification/BLOCKS.md`, `specification/ITEMS.md`; the id format is in `AGENTS.md` (`## This repository`, Block and item ids).
+`specification/BLOCKS.md`, `specification/ITEMS.md`.
 
+- Every block and item kind has exactly one id, written `namespace:name`, which never changes. Saves, network messages and data files always store the full id, never a number or a name without its namespace. Status: operator.
+- A feature pack's namespace is its manifest id; a feature pack MUST NOT use `wanderlands`. Status: operator.
+- The namespace and the name each use only lower-case `a` to `z`, `0` to `9` and `_`, are at least one character long, and are joined by exactly one `:`. A whole id is at most 64 characters. A name is unique within its namespace. Status: operator.
+- A save or message that names an id that is not present is kept and reported, never a crash and never a deletion (`AGENTS.md` rule 28). Status: operator.
 - The base game's namespace is `wanderlands`. Every block and item kind of the base game has an id of the form `wanderlands:name`. Status: operator.
 - A fluid's id carries the prefix `fluid_` in its name part: water is `wanderlands:fluid_water` and lava is `wanderlands:fluid_lava`. Still and flowing are levels of one fluid kind, never separate ids. Other blocks, obsidian included, have a regular block id with no prefix. Status: operator.
 - Tree type, facing, growth stage, wet tilled dirt and an open fence gate are states of one kind, never separate ids. Status: operator.

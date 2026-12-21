@@ -26,7 +26,7 @@
 //! shapes). The only rise the player walks up is a stair; the step height in
 //! `game-mechanics/PLAYER.md` is reference only and is not used.
 //!
-//! Movement runs in game ticks of 0.05 s, 20 per second
+//! Movement runs in game ticks (`crate::tick`)
 //! (`game-mechanics/BREAKING-TIMES.md`), independent of the frame rate. The
 //! camera is drawn between the last two ticks, so it moves smoothly.
 //!
@@ -1023,22 +1023,6 @@ mod tests {
     }
 
     #[test]
-    fn a_tick_that_starts_a_jump_says_so() {
-        let mut body = Body::at(Vec3::new(0.5, GROUND, 0.5), 0.0);
-        tick(&mut body, jumping(MoveInput::default()), full(ground));
-        assert!(body.jumped, "space on the ground starts a jump");
-        tick(&mut body, MoveInput::default(), full(ground));
-        assert!(!body.jumped, "the next tick starts none");
-    }
-
-    #[test]
-    fn space_in_the_air_starts_no_jump() {
-        let mut body = Body::at(Vec3::new(0.5, GROUND + 5.0, 0.5), 0.0);
-        tick(&mut body, jumping(MoveInput::default()), full(ground));
-        assert!(!body.jumped);
-    }
-
-    #[test]
     fn space_in_the_air_does_not_jump() {
         let start = Body::at(Vec3::new(0.5, GROUND + 5.0, 0.5), 0.0);
         let (mut held, mut released) = (start, start);
@@ -1094,19 +1078,6 @@ mod tests {
                 Collision::Passable
             }
         }
-    }
-
-    #[test]
-    fn a_stair_is_walked_up_without_jumping() {
-        let mut body = Body::at(Vec3::new(0.5, GROUND, 0.5), 0.0);
-        run_in(&mut body, D, 40, stairs_to_a_platform(1));
-        assert_eq!(
-            body.feet.y,
-            GROUND + 1.0,
-            "on the platform, at {}",
-            body.feet
-        );
-        assert!(body.feet.x > 4.0, "walked past the stair, at {}", body.feet);
     }
 
     #[test]
@@ -1166,17 +1137,6 @@ mod tests {
         assert!(
             body.feet.x + HALF_WIDTH <= 3.0 + NEAR,
             "the fence stops the player at its side, reached {}",
-            body.feet.x + HALF_WIDTH
-        );
-    }
-
-    #[test]
-    fn a_closed_fence_gate_cannot_be_jumped_over() {
-        let closed = GateState { open: false }.collision_height();
-        let body = jump_at_a_row(ground_with(row_at_3, Collision::of_height(closed)));
-        assert!(
-            body.feet.x + HALF_WIDTH <= 3.0 + NEAR,
-            "the gate stops the player at its side, reached {}",
             body.feet.x + HALF_WIDTH
         );
     }

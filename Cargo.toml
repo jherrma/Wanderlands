@@ -8,7 +8,8 @@ description = "Wanderlands, a voxel sandbox game (see README.md)"
 publish = false
 
 [dependencies]
-# Pinned exactly: the engine version is set in AGENTS.md and changes only by a reviewed upgrade.
+# Pinned exactly; this line is the one place the engine version is set. A change is its own reviewed
+# upgrade (AGENTS.md rule 25).
 # `libm`: the engine's sine, cosine and other float functions use the same software routines on
 # every target, so the same input gives the same movement everywhere (specification/PLAYER.md).
 bevy = { version = "=0.20.1", features = ["libm", "wav"] }
@@ -74,5 +75,20 @@ opt-level = "z"
 lto = "fat"
 codegen-units = 1
 
+# No debug information in the dev and test profiles: with it each test program
+# is about 2 GB and the build needs about 17 GB of memory; without it, about
+# 0.2 GB and 6 GB (see TESTING.md). Set `debug = true` in a local, uncommitted
+# `.cargo/config.toml` (`[profile.dev] debug = true`) to use a debugger.
+[profile.dev]
+debug = 0
+
 [profile.dev.package."*"]
 opt-level = 1
+debug = 0
+
+# The game binary has no tests of its own; skipping its test build saves one
+# link of the whole engine.
+[[bin]]
+name = "wanderlands"
+path = "src/main.rs"
+test = false

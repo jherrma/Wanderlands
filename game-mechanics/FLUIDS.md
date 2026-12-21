@@ -4,7 +4,7 @@ How water and lava spread, their levels, lava damage and movement, and where lav
 
 ## Water
 
-`specification/FLUIDS.md`. Times are in seconds and in ticks; one tick lasts 0.05 second ([Breaking times](BREAKING-TIMES.md)). Not powers of two, because they follow the reference game one to one.
+`specification/FLUIDS.md`. Times are in seconds and in ticks ([Breaking times](BREAKING-TIMES.md), Time). Not powers of two, because they follow the reference game one to one.
 
 - Water spreads up to 7 blocks to the sides from the still water that feeds it, on flat ground. Status: operator.
 - Water spreads one block every 5 ticks (0.25 seconds). Status: operator.
@@ -24,7 +24,7 @@ What water does to other blocks (`specification/FLUIDS.md`, How water spreads):
 
 ## View under water
 
-`specification/FLUIDS.md` (The player and water). Times are in seconds and in ticks; one tick lasts 0.05 second ([Breaking times](BREAKING-TIMES.md)). Distances are in blocks from the eyes; the view fades evenly from the eyes to where it is whole.
+`specification/FLUIDS.md` (The player and water). Times are in seconds and in ticks ([Breaking times](BREAKING-TIMES.md), Time). Distances are in blocks from the eyes; the view fades evenly from the eyes to where it is whole.
 
 - The view changes when the eyes are under the water's surface; the feet do not count. Status: reference.
 - Colour of the view under water: dark blue, sRGB #050533, in every biome for now. Status: reference for the colour; open for colours by biome.

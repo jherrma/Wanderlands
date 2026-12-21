@@ -11,7 +11,7 @@ use crate::modes::GameMode;
 /// One block kind and its properties.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BlockDef {
-    /// The full id, `namespace:name` (`AGENTS.md`, Block and item ids).
+    /// The full id, `namespace:name` (`game-mechanics/BLOCKS.md`, Ids).
     pub id: &'static str,
     /// The player stands on it and cannot walk through it.
     pub solid: bool,

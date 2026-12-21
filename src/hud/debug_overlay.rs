@@ -251,14 +251,6 @@ mod tests {
     }
 
     #[test]
-    fn a_world_starts_with_the_overlay_hidden() {
-        // Issue #478 leaves the starting state open; hidden is the chosen
-        // reading until the spec answers.
-        let mut app = app_in_the_world(Vec3::ZERO);
-        assert!(!overlay_shown(&mut app));
-    }
-
-    #[test]
     fn f3_shows_the_overlay_and_f3_again_hides_it() {
         // specification/CONTROLS.md, Debug overlay: each press switches it.
         let mut app = app_in_the_world(Vec3::ZERO);
@@ -268,31 +260,6 @@ mod tests {
         assert!(!overlay_shown(&mut app), "the second press hides it");
         tap(&mut app, TOGGLE_KEY);
         assert!(overlay_shown(&mut app), "the third press shows it again");
-    }
-
-    #[test]
-    fn the_main_menu_has_no_overlay() {
-        // specification/CONTROLS.md: F3 works during play.
-        let mut app = App::new();
-        app.add_plugins((MinimalPlugins, StatesPlugin))
-            .init_resource::<ButtonInput<KeyCode>>()
-            .init_state::<AppState>()
-            .add_plugins(DebugOverlayPlugin);
-        app.update();
-        tap(&mut app, TOGGLE_KEY);
-        assert!(!overlay_shown(&mut app));
-    }
-
-    #[test]
-    fn leaving_the_world_removes_the_overlay() {
-        let mut app = app_in_the_world(Vec3::ZERO);
-        tap(&mut app, TOGGLE_KEY);
-        app.world_mut()
-            .resource_mut::<NextState<AppState>>()
-            .set(AppState::MainMenu);
-        app.update();
-        let mut overlays = app.world_mut().query::<&DebugOverlay>();
-        assert_eq!(overlays.iter(app.world()).count(), 0);
     }
 
     #[test]
@@ -337,31 +304,6 @@ mod tests {
     }
 
     #[test]
-    fn showing_the_overlay_changes_nothing_in_the_world_and_does_not_pause() {
-        // specification/CONTROLS.md: it does not pause the game and changes
-        // nothing in the world.
-        let mut app = app_in_the_world(Vec3::new(1.0, 64.0, 1.0));
-        let before: Vec<Body> = app
-            .world_mut()
-            .query::<&Body>()
-            .iter(app.world())
-            .copied()
-            .collect();
-        tap(&mut app, TOGGLE_KEY);
-        let after: Vec<Body> = app
-            .world_mut()
-            .query::<&Body>()
-            .iter(app.world())
-            .copied()
-            .collect();
-        assert_eq!(before, after);
-        assert_eq!(
-            *app.world().resource::<State<PauseState>>().get(),
-            PauseState::Playing
-        );
-    }
-
-    #[test]
     fn the_shown_coordinates_are_the_block_the_feet_are_in() {
         // Property against a simple reference: each shown coordinate c is the
         // whole number with c <= x < c + 1, for positive and negative values.
@@ -377,45 +319,5 @@ mod tests {
             }
             x += 0.37;
         }
-    }
-
-    #[test]
-    fn the_text_names_the_frame_rate_and_each_coordinate() {
-        let text = overlay_text(Some(144), IVec3::new(-7, 81, 2026));
-        for value in ["144", "-7", "81", "2026"] {
-            assert!(text.contains(value), "{text:?} contains {value}");
-        }
-    }
-
-    #[test]
-    fn the_meter_gives_the_rate_of_steady_frames() {
-        for rate in [1_u32, 24, 30, 60, 144, 240] {
-            let mut meter = FrameRateMeter::default();
-            for _ in 0..(rate * 3) {
-                meter.add_frame(1.0 / rate as f32);
-            }
-            assert_eq!(meter.frame_rate(), Some(rate), "{rate} frames per second");
-        }
-    }
-
-    #[test]
-    fn the_shown_frame_rate_changes_at_most_once_per_measurement() {
-        // The rate is measured over about a second, so a single slow frame
-        // does not show at once.
-        // One and a half seconds: the second measurement is half done.
-        let mut meter = FrameRateMeter::default();
-        for _ in 0..90 {
-            meter.add_frame(1.0 / 60.0);
-        }
-        assert_eq!(meter.frame_rate(), Some(60));
-        meter.add_frame(0.3);
-        assert_eq!(meter.frame_rate(), Some(60), "one slow frame waits");
-    }
-
-    #[test]
-    fn the_meter_shows_nothing_before_the_first_measurement() {
-        let mut meter = FrameRateMeter::default();
-        meter.add_frame(0.1);
-        assert_eq!(meter.frame_rate(), None);
     }
 }

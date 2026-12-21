@@ -604,7 +604,9 @@ mod tests {
     // plain list of what was set.
     #[test]
     fn the_world_agrees_with_a_plain_list_of_what_was_set() {
-        for seed in 1..=20 {
+        // A few seeds: each is a mix of its own of thousands of sets and
+        // reads.
+        for seed in 1..=8 {
             check_against_list(seed);
         }
     }

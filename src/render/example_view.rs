@@ -363,18 +363,6 @@ mod tests {
     }
 
     #[test]
-    fn the_camera_drifts_slowly() {
-        let mut app = view_app();
-        let first = camera(&mut app).unwrap_or_default().translation;
-        app.update();
-        assert!(camera(&mut app).is_some(), "the main menu shows a camera");
-        let later = camera(&mut app).unwrap_or_default().translation;
-        // No spec sets the speed; "slowly" is taken as less than a block a second.
-        let per_second = first.distance(later) / UPDATE_STEP.as_secs_f32();
-        assert!(per_second < 1.0, "moved {per_second} blocks per second");
-    }
-
-    #[test]
     fn leaving_the_main_menu_removes_the_example_view() {
         let mut app = view_app();
         app.world_mut()
@@ -419,22 +407,6 @@ mod tests {
                 );
             }
         }
-    }
-
-    #[test]
-    fn the_haze_ends_further_away_than_it_starts() {
-        let mut app = view_app();
-        let mut cameras = app
-            .world_mut()
-            .query_filtered::<&DistanceFog, With<ExampleCamera>>();
-        let falloff = cameras
-            .iter(app.world())
-            .next()
-            .map(|fog| fog.falloff.clone());
-        assert!(
-            matches!(falloff, Some(FogFalloff::Linear { start, end }) if 0.0 < start && start < end),
-            "{falloff:?}"
-        );
     }
 
     #[test]

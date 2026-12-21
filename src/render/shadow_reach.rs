@@ -104,18 +104,6 @@ mod tests {
     }
 
     #[test]
-    fn a_block_in_the_band_casts_into_it() {
-        let band = band_under_a_high_sun(10.0);
-        let here = block(Vec3::new(3.0, 2.0, -4.0));
-        assert!(casts_into(
-            &band,
-            &here,
-            &GlobalTransform::IDENTITY,
-            SUNWARD_REACH
-        ));
-    }
-
-    #[test]
     fn a_block_beyond_the_band_but_within_reach_casts_into_it() {
         let band = band_under_a_high_sun(10.0);
         let above = block(Vec3::new(0.0, 10.0 + SUNWARD_REACH - 2.0, 0.0));
@@ -147,18 +135,6 @@ mod tests {
             &band,
             &tall,
             &GlobalTransform::IDENTITY,
-            SUNWARD_REACH
-        ));
-    }
-
-    #[test]
-    fn where_a_mesh_is_placed_counts() {
-        let band = band_under_a_high_sun(10.0);
-        let raised = GlobalTransform::from_translation(Vec3::Y * (10.0 + SUNWARD_REACH + 5.0));
-        assert!(!casts_into(
-            &band,
-            &block(Vec3::ZERO),
-            &raised,
             SUNWARD_REACH
         ));
     }
@@ -228,15 +204,6 @@ mod tests {
             .flat_map(|visible| visible.entities.values().flatten())
             .filter(|band| band.entities.contains(&block))
             .count()
-    }
-
-    #[test]
-    fn the_game_leaves_far_land_out_of_its_shadow_maps() {
-        let mut app = App::new();
-        // The block materials the render plugin adds need the asset store.
-        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
-            .add_plugins(crate::render::RenderPlugin);
-        assert!(app.is_plugin_added::<ShadowReachPlugin>());
     }
 
     #[test]

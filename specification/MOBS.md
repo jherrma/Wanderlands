@@ -10,7 +10,7 @@ How damage, health and death work for the player and for creatures alike is stat
 - **Neutral creatures** leave the player alone until the player hurts them; then they fight back. The wolf is the one neutral creature of the MVP.
 - **Hostile creatures** belong to the dark. They attack the player when they notice them, and they fight back when attacked.
 - Every kind of creature has its own look, its own sounds and its own way of moving, so the player can tell the kinds apart by sight and by ear.
-- The names below are our own or plain words for real animals (`ORIGINALITY.md`, `FEATURE-NAMES.md`).
+- The names below follow `ORIGINALITY.md`.
 
 ## The MVP creatures
 

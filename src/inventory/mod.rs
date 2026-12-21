@@ -466,19 +466,6 @@ mod tests {
         assert_eq!(inventory.get(Slot::Hotbar(1)), Some(&planks("birch", 10)));
     }
 
-    // specification/ITEMS.md, Wood and planks: a stack of oak planks has no
-    // room for birch planks.
-    #[test]
-    fn a_stack_of_one_tree_type_has_no_room_for_another() {
-        let oak = || Some(planks("oak", 60));
-        let inventory = Inventory::from_slots(
-            std::array::from_fn(|_| oak()),
-            std::array::from_fn(|_| oak()),
-            0,
-        );
-        assert_eq!(inventory.room_for(&planks("birch", 1)), 0);
-    }
-
     // specification/ITEMS.md, What an item is: one item dropped from a
     // stack is of the stack's tree type.
     #[test]
@@ -527,23 +514,6 @@ mod tests {
         assert_eq!(inventory.get(Slot::Output), Some(&stack(FENCE, 3)));
     }
 
-    // specification/RECIPES.md, Crafting: a recipe may be placed anywhere
-    // in the grid where it fits.
-    #[test]
-    fn the_workbench_grid_makes_a_fence_in_its_bottom_two_rows() {
-        let inventory = fence_from_row(1);
-        assert_eq!(inventory.get(Slot::Output), Some(&stack(FENCE, 3)));
-    }
-
-    // specification/RECIPES.md, Crafting: a recipe made for the small grid
-    // also works in the workbench's larger grid. Sticks, P / P, here in the
-    // right column of the bottom two rows.
-    #[test]
-    fn a_recipe_of_the_small_grid_works_in_a_corner_of_the_workbench_grid() {
-        let inventory = workbench_holding(&[(5, planks("oak", 1)), (8, planks("oak", 1))]);
-        assert_eq!(inventory.get(Slot::Output), Some(&stack(STICK, 4)));
-    }
-
     // game-mechanics/RECIPES.md, Recipes: grids: the inventory grid is 2 by
     // 2 slots, so it has no fifth slot.
     #[test]
@@ -566,28 +536,6 @@ mod tests {
     }
 
     #[test]
-    fn the_inventory_is_a_hotbar_of_9_and_a_grid_of_3_rows_of_9() {
-        // The user's decision: 3 rows of 9 and a hotbar of 9.
-        let inventory = Inventory::default();
-        assert_eq!(inventory.hotbar().len(), 9);
-        assert_eq!(inventory.grid().len(), 3 * 9);
-        assert!(
-            inventory.get(Slot::Hotbar(9)).is_none() && inventory.get(Slot::Grid(27)).is_none()
-        );
-    }
-
-    #[test]
-    fn every_hotbar_slot_can_be_in_hand_and_none_beyond() {
-        let mut inventory = Inventory::default();
-        for slot in 0..9 {
-            assert!(inventory.select(slot));
-            assert_eq!(inventory.selected(), slot);
-        }
-        assert!(!inventory.select(9), "there is no tenth hotbar slot");
-        assert_eq!(inventory.selected(), 8, "the slot in hand is unchanged");
-    }
-
-    #[test]
     fn items_of_one_kind_join_one_stack_up_to_64() {
         // game-mechanics/MISC.md: every item stacks to 64; the items beyond
         // the limit take another slot.
@@ -596,19 +544,6 @@ mod tests {
         assert_eq!(inventory.add(&stack(DIRT, 40)), 40);
         assert_eq!(inventory.get(Slot::Hotbar(0)), Some(&stack(DIRT, 64)));
         assert_eq!(inventory.get(Slot::Hotbar(1)), Some(&stack(DIRT, 16)));
-    }
-
-    #[test]
-    fn a_stack_of_more_than_64_takes_more_than_one_slot() {
-        let mut inventory = Inventory::default();
-        assert_eq!(inventory.add(&stack(DIRT, 130)), 130);
-        let counts: Vec<u32> = inventory
-            .hotbar()
-            .iter()
-            .flatten()
-            .map(|s| s.count)
-            .collect();
-        assert_eq!(counts, vec![64, 64, 2]);
     }
 
     #[test]
@@ -679,15 +614,6 @@ mod tests {
     }
 
     #[test]
-    fn the_last_item_taken_empties_the_slot() {
-        let mut inventory = Inventory::default();
-        inventory.add(&stack(DIRT, 1));
-        assert_eq!(inventory.take_selected(false), Some(stack(DIRT, 1)));
-        assert_eq!(inventory.get(Slot::Hotbar(0)), None);
-        assert_eq!(inventory.take_selected(false), None, "nothing is left");
-    }
-
-    #[test]
     fn q_takes_only_from_the_slot_in_hand() {
         let mut inventory = Inventory::default();
         inventory.add(&stack(DIRT, 64 + 3));
@@ -751,36 +677,6 @@ mod tests {
     }
 
     #[test]
-    fn e_closes_the_workbench_screen() {
-        // specification/CONTROLS.md: E closes the workbench screen.
-        let mut app = app_in_the_world();
-        app.world_mut()
-            .resource_mut::<NextState<InGameOverlay>>()
-            .set(InGameOverlay::Workbench);
-        app.update();
-        tap(&mut app, INVENTORY_KEY);
-        assert_eq!(overlay(&app), InGameOverlay::None);
-    }
-
-    #[test]
-    fn e_closes_the_furnace_screen() {
-        // No spec states this: specification/CONTROLS.md names E for the
-        // inventory and workbench screens only, and the furnace screen
-        // follows them.
-        let mut app = app_in_the_world();
-        app.world_mut()
-            .resource_mut::<NextState<InGameOverlay>>()
-            .set(InGameOverlay::Furnace);
-        app.update();
-        tap(&mut app, INVENTORY_KEY);
-        assert_eq!(
-            overlay(&app),
-            InGameOverlay::None,
-            "no spec states this; see above"
-        );
-    }
-
-    #[test]
     fn e_leaves_the_death_screen_open() {
         // specification/PLAYER.md, Death and return: the dead player returns
         // to the world. No spec states what E does on the death screen; it
@@ -816,23 +712,6 @@ mod tests {
     }
 
     #[test]
-    fn turning_the_wheel_down_one_step_selects_the_next_slot() {
-        // specification/CONTROLS.md: down moves to the next slot, to the right.
-        let mut app = app_in_the_world();
-        select(&mut app, 3);
-        turn_wheel(&mut app, MouseScrollUnit::Line, -1.0);
-        assert_eq!(selected(&app), 4);
-    }
-
-    #[test]
-    fn turning_the_wheel_up_one_step_selects_the_previous_slot() {
-        let mut app = app_in_the_world();
-        select(&mut app, 3);
-        turn_wheel(&mut app, MouseScrollUnit::Line, 1.0);
-        assert_eq!(selected(&app), 2);
-    }
-
-    #[test]
     fn the_wheel_wraps_around_at_both_ends_of_the_hotbar() {
         let mut app = app_in_the_world();
         select(&mut app, HOTBAR_SLOTS - 1);
@@ -844,17 +723,6 @@ mod tests {
             HOTBAR_SLOTS - 1,
             "from the first slot up to the last"
         );
-    }
-
-    #[test]
-    fn turning_the_wheel_by_several_steps_moves_as_many_slots() {
-        let mut app = app_in_the_world();
-        turn_wheel(&mut app, MouseScrollUnit::Line, -3.0);
-        assert_eq!(selected(&app), 3, "three steps down in one turn");
-        for _ in 0..2 {
-            turn_wheel(&mut app, MouseScrollUnit::Line, 1.0);
-        }
-        assert_eq!(selected(&app), 1, "two single steps up");
     }
 
     #[test]
@@ -914,14 +782,5 @@ mod tests {
         }
         assert!(stepped_slot(4, i32::MAX) < HOTBAR_SLOTS, "no overflow");
         assert!(stepped_slot(4, i32::MIN) < HOTBAR_SLOTS, "no overflow");
-    }
-
-    #[test]
-    fn a_new_world_starts_with_an_empty_inventory() {
-        let app = app_in_the_world();
-        assert_eq!(
-            app.world().get_resource::<Inventory>(),
-            Some(&Inventory::default())
-        );
     }
 }

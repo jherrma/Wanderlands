@@ -49,7 +49,7 @@ pub const COLLISION_HEIGHT: f32 = 1.5;
 /// One block kind of this module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FenceDef {
-    /// The full block id, `namespace:name` (`AGENTS.md`, Block and item ids).
+    /// The full block id, `namespace:name` (`game-mechanics/BLOCKS.md`, Ids).
     pub id: &'static str,
     /// The player can place it from the inventory, on a solid block.
     pub placeable: bool,

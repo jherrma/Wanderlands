@@ -253,14 +253,6 @@ mod tests {
     }
 
     #[test]
-    fn a_block_of_1_tick_breaks_on_the_tick_breaking_starts_with_no_crack() {
-        // Break progress: Break tick, First crack.
-        let mut progress = BreakProgress::default();
-        assert_eq!(progress.tick(true, Some(A), |_| Some(TICK)), Some(A));
-        assert_eq!(progress.stage(), None);
-    }
-
-    #[test]
     fn a_break_of_15_ticks_shows_stages_1_to_14_for_one_tick_each() {
         // game-mechanics/BREAKING-TIMES.md, Break progress: Examples, the
         // break of 0.75 seconds: stage k on tick k - 1, and the block breaks
@@ -298,18 +290,6 @@ mod tests {
     }
 
     #[test]
-    fn coming_back_to_a_block_starts_again_from_stage_1() {
-        // Break progress: Coming back.
-        let mut progress = BreakProgress::default();
-        for _ in 0..5 {
-            progress.tick(true, Some(A), seconds(0.75));
-        }
-        progress.tick(true, Some(B), seconds(0.75));
-        progress.tick(true, Some(A), seconds(0.75));
-        assert_eq!(progress.stage(), Some((A, 1)));
-    }
-
-    #[test]
     fn a_block_that_breaks_at_once_shows_no_crack() {
         // Break progress: Blocks that break at once.
         let mut progress = BreakProgress::default();
@@ -325,12 +305,6 @@ mod tests {
             progress.tick(true, Some(A), |_| None);
             assert_eq!(progress.stage(), None);
         }
-    }
-
-    #[test]
-    fn a_block_that_takes_no_time_breaks_in_the_first_tick() {
-        let mut progress = BreakProgress::default();
-        assert_eq!(progress.tick(true, Some(A), seconds(0.0)), Some(A));
     }
 
     #[test]

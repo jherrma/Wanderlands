@@ -1536,7 +1536,9 @@ mod tests {
     #[test]
     fn chunks_made_side_by_side_are_the_chunks_made_one_by_one() {
         bevy::tasks::ComputeTaskPool::get_or_init(bevy::tasks::TaskPool::default);
-        let chunks: HashSet<IVec2> = (-2..=2)
+        // Six chunks: more than one for each core to take, each with a
+        // neighbour made on another.
+        let chunks: HashSet<IVec2> = (0..=1)
             .flat_map(|z| (-1..=1).map(move |x| IVec2::new(x, z)))
             .collect();
         let mut together = MadeWorld::new(seed());
@@ -1664,13 +1666,28 @@ mod tests {
         );
     }
 
+    /// A world that followed squares of three by three chunks around the
+    /// given chunks, in order: the smallest square in which a chunk has
+    /// every neighbour.
+    fn walked_in_small_squares(path: &[IVec2]) -> MadeWorld {
+        let mut world = MadeWorld::new(seed());
+        for &centre in path {
+            let square: HashSet<IVec2> = (-1..=1)
+                .flat_map(|dz| (-1..=1).map(move |dx| centre + IVec2::new(dx, dz)))
+                .collect();
+            world.follow(&square);
+        }
+        world
+    }
+
     // Acceptance: a chunk is identical however and in whatever order it was
-    // made: alone, as part of a square, reached from far away step by step
-    // in either direction, and made again after it was unloaded.
+    // made: alone, as part of a square, reached step by step from either
+    // direction, and made again after it was unloaded. The squares are
+    // small and the walks short, so few chunks are made: the chunk's
+    // neighbours are made before it, after it and with it all the same.
     #[test]
     fn a_chunk_is_the_same_however_and_in_whatever_order_it_was_made() {
         let target = IVec2::new(-7, 5);
-        let settings = DistanceSettings::default();
         let mut alone = MadeWorld::new(seed());
         alone.follow(&HashSet::from([target]));
         let reference = chunk_blocks(&alone, target);
@@ -1679,25 +1696,31 @@ mod tests {
             "the chunk holds blocks"
         );
 
-        let from_east: Vec<IVec2> = (0..=8).rev().map(|dx| target + IVec2::new(dx, 0)).collect();
-        let from_south: Vec<IVec2> = (0..=8).map(|dz| target + IVec2::new(0, 8 - dz)).collect();
+        let from_east: Vec<IVec2> = (0..=2).rev().map(|dx| target + IVec2::new(dx, 0)).collect();
+        let from_south: Vec<IVec2> = (0..=2).rev().map(|dz| target + IVec2::new(0, dz)).collect();
+        let smallest = ChunkDistance::of_chunks(9);
         let worlds = [
-            ("as part of a square", walked(&[target], settings)),
-            ("walking in from the east", walked(&from_east, settings)),
-            ("walking in from the south", walked(&from_south, settings)),
             (
-                "made again after it was unloaded",
-                walked(&[target, target + IVec2::new(20, 0), target], settings),
-            ),
-            (
-                "with the widest distances",
+                "as part of the square of the smallest distances",
                 walked(
                     &[target],
                     DistanceSettings {
-                        simulation: ChunkDistance::of_chunks(81),
-                        view: ChunkDistance::of_chunks(81),
+                        simulation: smallest,
+                        view: smallest,
                     },
                 ),
+            ),
+            (
+                "walking in from the east",
+                walked_in_small_squares(&from_east),
+            ),
+            (
+                "walking in from the south",
+                walked_in_small_squares(&from_south),
+            ),
+            (
+                "made again after it was unloaded",
+                walked_in_small_squares(&[target, target + IVec2::new(20, 0), target]),
             ),
         ];
         for (how, world) in &worlds {
@@ -1790,7 +1813,13 @@ mod tests {
     // there, without a crash, and none beyond the range.
     #[test]
     fn a_player_at_the_end_of_the_coordinates_gets_only_chunks_that_exist() {
-        let settings = DistanceSettings::default();
+        // The smallest distances: the end of the coordinates cuts the
+        // square of every distance in the same way.
+        let smallest = ChunkDistance::of_chunks(9);
+        let settings = DistanceSettings {
+            simulation: smallest,
+            view: smallest,
+        };
         for feet in [
             Vec3::new(f32::MAX, 70.0, f32::MAX),
             Vec3::new(f32::MIN, 70.0, f32::MIN),

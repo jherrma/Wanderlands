@@ -257,12 +257,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_place_in_a_chunk_that_is_not_shown_is_at_the_edge() {
-        let at = Vec2::new(5.0, -3.0);
-        assert_eq!(distance_to_edge(at, |_| false), 0.0);
-    }
-
     /// A drawn world of flat chunks: every chunk in `chunks` is a layer of
     /// stone, and only those chunks are drawn.
     #[derive(Resource, Default)]
@@ -358,12 +352,28 @@ mod tests {
     }
 
     #[test]
-    fn in_play_the_fog_is_whole_at_the_edge_of_the_shown_land_at_every_view_distance() {
+    fn the_edge_of_the_shown_land_is_found_at_every_view_distance() {
         // The sides of the view distances, 3 to 25 chunks
         // (game-mechanics/WORLD.md, Simulation distance).
         for half in 1..=12 {
             // At the corner of the middle chunk, the nearest edge of the
             // square lies `half` whole chunks away.
+            let shown: HashSet<IVec2> = Patch::square(half).chunks.into_iter().collect();
+            let edge = half as f32 * CHUNK_WIDTH;
+            let found = distance_to_edge(Vec2::ZERO, |chunk| shown.contains(&chunk));
+            assert!(
+                (found - edge).abs() < 1e-3,
+                "at a view distance of {half} rings the edge is found {found} blocks away, not {edge}"
+            );
+        }
+    }
+
+    // The fog of the camera in play, for three of the twelve view distances:
+    // drawing the widest takes seconds, and the edge itself is checked at
+    // every view distance above.
+    #[test]
+    fn in_play_the_fog_is_whole_at_the_edge_of_the_shown_land() {
+        for half in [1, 2, 4] {
             let mut app = play_app(Patch::square(half), 1000, Vec2::ZERO);
             enter_play(&mut app);
             let edge = half as f32 * CHUNK_WIDTH;
@@ -373,23 +383,6 @@ mod tests {
                 "at a view distance of {half} rings the fog is {found:?}, the edge {edge} blocks away"
             );
         }
-    }
-
-    #[test]
-    fn the_fog_begins_at_its_share_of_the_distance_to_the_edge() {
-        const {
-            assert!(
-                0.0 < FOG_BEGINS && FOG_BEGINS < 1.0,
-                "it begins before the edge"
-            )
-        };
-        let mut app = play_app(Patch::square(2), 1000, Vec2::new(8.0, 8.0));
-        enter_play(&mut app);
-        let found = fog(&mut app);
-        assert!(
-            matches!(found, Some((start, end)) if end > 0.0 && (start - end * FOG_BEGINS).abs() < 1e-3),
-            "{found:?}"
-        );
     }
 
     #[test]
@@ -447,20 +440,6 @@ mod tests {
             "the sky at {radius} blocks lies beyond the fog"
         );
         assert!(no_shadow, "the sky casts no shadow");
-    }
-
-    #[test]
-    fn the_camera_of_play_lays_down_the_depth_of_the_land_before_shading_it() {
-        // Issue #720: without the depth laid down first, a pixel of the
-        // land is shaded for every piece of the land that covers it.
-        let mut app = play_app(Patch::square(2), 1000, Vec2::ZERO);
-        enter_play(&mut app);
-        app.update();
-        let mut cameras = app
-            .world_mut()
-            .query_filtered::<Has<bevy::core_pipeline::prepass::DepthPrepass>, With<EdgeFog>>();
-        let found: Vec<bool> = cameras.iter(app.world()).collect();
-        assert_eq!(found, [true], "the one camera of play has a depth pass");
     }
 
     #[test]

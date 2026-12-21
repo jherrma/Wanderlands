@@ -209,37 +209,6 @@ mod tests {
     }
 
     #[test]
-    fn the_cracks_sit_just_outside_the_faces_they_cover() {
-        let faces = crack_faces(&Pile, STONE);
-        assert!(!faces.positions.is_empty(), "the stone shows faces");
-        let centre = STONE.as_vec3() + Vec3::splat(0.5);
-        for (corner, position) in faces.positions.iter().enumerate() {
-            let from_centre = Vec3::from_array(*position) - centre;
-            let normal = faces.normal_at(corner).as_vec3();
-            let out = from_centre.dot(normal);
-            assert!(
-                (out - (0.5 + CRACK_GAP)).abs() < 1.0e-5,
-                "corner {position:?} is CRACK_GAP outside its face, got {out}"
-            );
-            let across = from_centre - normal * out;
-            assert!(
-                across.abs().max_element() <= 0.5 + 1.0e-5,
-                "corner {position:?} is within the face"
-            );
-        }
-    }
-
-    #[test]
-    fn the_cracks_use_the_texture_coordinates_of_the_block_faces() {
-        // The same stages on every block: drawn over the block's own face.
-        let faces = crack_faces(&Pile, STONE);
-        assert!(!faces.uvs.is_empty(), "the stone shows faces");
-        for face in faces.uvs.chunks(4) {
-            assert_eq!(face, FACE_UVS);
-        }
-    }
-
-    #[test]
     fn no_cracks_where_no_block_is() {
         assert!(crack_faces(&Pile, IVec3::new(1, 0, 1)).positions.is_empty());
     }

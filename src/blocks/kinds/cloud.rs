@@ -11,7 +11,7 @@
 /// The block kind cloud and its properties.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CloudDef {
-    /// The full id, `namespace:name` (`AGENTS.md`, Block and item ids).
+    /// The full id, `namespace:name` (`game-mechanics/BLOCKS.md`, Ids).
     pub id: &'static str,
     /// Breaking it can finish. A cloud is never broken.
     pub breakable: bool,
