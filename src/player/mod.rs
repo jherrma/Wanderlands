@@ -35,7 +35,10 @@ use cursor::{hold_cursor, hold_cursor_again, release_cursor};
 use ground::{BlockEditor, Ground};
 use input::{ForwardPresses, move_input};
 use movement::{Body, tick};
-use view::{MouseCounts, PointerHeld, PreviousFeet, camera_transform, look_around, place_camera};
+use view::{
+    MouseCounts, PointerHeld, PreviousFeet, camera_transform, follow_field_of_view, look_around,
+    place_camera,
+};
 
 /// The player's plugins for this build: [`PlayerPlugin`], and on macOS the
 /// reader of the mouse's own movement with it.
@@ -98,6 +101,7 @@ impl Plugin for PlayerPlugin {
                     hold_cursor_again.run_if(playing),
                     look_around.run_if(player_controls),
                     place_camera,
+                    follow_field_of_view,
                 )
                     .chain()
                     .run_if(in_state(AppState::InGame)),
@@ -451,6 +455,50 @@ mod tests {
         let cursor = cursor(&mut app);
         assert_eq!(cursor.grab_mode, CursorGrabMode::Locked, "held");
         assert!(!cursor.visible, "hidden");
+    }
+
+    /// The field of view of the camera of play, from the bottom to the top
+    /// of the picture, in degrees.
+    fn field_of_view_degrees(app: &mut App) -> f32 {
+        let mut cameras = app.world_mut().query_filtered::<&Projection, With<Body>>();
+        let found: Vec<f32> = cameras
+            .iter(app.world())
+            .map(|projection| match projection {
+                Projection::Perspective(perspective) => perspective.fov.to_degrees(),
+                _ => f32::NAN,
+            })
+            .collect();
+        assert_eq!(found.len(), 1, "one camera of play");
+        found[0]
+    }
+
+    #[test]
+    fn the_camera_of_play_shows_the_field_of_view_of_the_settings_at_once() {
+        // specification/MENUS.md, Settings: the field of view is the angle
+        // from the bottom to the top of the picture, in degrees, and a
+        // change applies at once; game-mechanics/PLAYER.md, Field of view:
+        // a new player starts at 70 degrees, and the setting runs from 30 to
+        // 110 degrees.
+        let mut app = app_in_the_world();
+        app.insert_resource(crate::settings::Settings::default());
+        app.update();
+        let close = |shown: f32, wanted: f32| (shown - wanted).abs() < 0.01;
+        let shown = field_of_view_degrees(&mut app);
+        assert!(
+            close(shown, 70.0),
+            "a new player sees 70 degrees, not {shown}"
+        );
+        for wanted in [30, 110] {
+            app.world_mut()
+                .resource_mut::<crate::settings::Settings>()
+                .set_field_of_view(wanted);
+            app.update();
+            let shown = field_of_view_degrees(&mut app);
+            assert!(
+                close(shown, wanted as f32),
+                "{wanted} degrees set, {shown} shown"
+            );
+        }
     }
 
     fn player_camera(app: &mut App) -> Transform {
