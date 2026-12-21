@@ -26,7 +26,7 @@
 //! shapes). The only rise the player walks up is a stair; the step height in
 //! `game-mechanics/PLAYER.md` is reference only and is not used.
 //!
-//! Movement runs in game ticks of 0.05 s, 20 per second
+//! Movement runs in game ticks (`crate::tick`)
 //! (`game-mechanics/BREAKING-TIMES.md`), independent of the frame rate. The
 //! camera is drawn between the last two ticks, so it moves smoothly.
 //!

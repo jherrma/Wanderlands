@@ -151,7 +151,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Hitting creatures (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) | Hit damage of the hand, the swords and the tools by material; open: other items, the scissors, protection after damage, and the hoe's damage to confirm. |
 | Hotbar | [MISC.md](MISC.md) | 9 slots, plus a grid of 3 rows of 9; always visible during play; keys 1 to 9 choose the slot; the mouse wheel moves to the previous (up) or next (down) slot and wraps around at the ends. |
 | Hunger bar | [FOOD.md](FOOD.md) | 20 points; no running at 6 or below; falls 1 point every 60 seconds with saturation empty. |
-| Ids (heading) | [BLOCKS.md](BLOCKS.md) | The `wanderlands` namespace; fluid ids carry the `fluid_` prefix (`wanderlands:fluid_water`, `wanderlands:fluid_lava`); states are not separate ids; the state names `tree_type`, `orientation`, `facing`, `growth_stage`, `wet`, `open`, `layers`; a block and the item of the same kind share one id; no item id carries an `_item` suffix. |
+| Ids (heading) | [BLOCKS.md](BLOCKS.md) | The one definition of the id format and its rules: namespaces, characters and length, block and item ids, states, fluid ids, state names. |
 | Item states | [BLOCKS.md](BLOCKS.md) | Which items carry a tree-type state. |
 | Items on the ground (heading) | [MISC.md](MISC.md) | Items disappear after 5 minutes in a loaded chunk; landed arrows after 2 minutes, or at once when their chunk is unloaded. |
 | Jump height, step height | [PLAYER.md](PLAYER.md) | Jump and step heights. |
@@ -220,7 +220,7 @@ Every heading of every file in this directory, and the terms they define. Headin
 | Rivers (heading) | [WORLD.md](WORLD.md) | Starting values, open: cut where peaks and valleys is below -0.85; bed at level 58; width about 8 to 16 blocks of water. |
 | Noise scales (heading) | [WORLD.md](WORLD.md) | Starting values, open: blocks per cycle of continentalness, erosion, weirdness, temperature and humidity. |
 | Textures | [ART-STYLE.md](ART-STYLE.md) | Block, item and creature texture sizes. |
-| Tick | [FURNACE.md](FURNACE.md), [BREAKING-TIMES.md](BREAKING-TIMES.md) | One tick lasts 0.05 second; 20 ticks make 1 second. |
+| Tick | [BREAKING-TIMES.md](BREAKING-TIMES.md) | The one definition of the tick length (Time). |
 | Tilled dirt | [BLOCKS.md](BLOCKS.md), [CROPS.md](CROPS.md), [RECIPES.md](RECIPES.md) | Wet state; wetting range and pace; made with a hoe, no recipe. |
 | Tool materials and tiers | [RECIPES.md](RECIPES.md), [BREAKING-TIMES.md](BREAKING-TIMES.md) | Tool recipes by material; tool speeds by material. |
 | Torch | [RECIPES.md](RECIPES.md), [LIGHT.md](LIGHT.md), [BLOCKS.md](BLOCKS.md) | Recipe; light level 14; the state `facing` (`up`, `north`, `south`, `east`, `west`). |

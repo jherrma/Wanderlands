@@ -4,18 +4,18 @@ This file is the short path through the project's working rules, for people and 
 
 ## Before you start
 
-1. Read `AGENTS.md`, above all the clean-room rules (rules 5 to 22). Every task has one role, **spec writer** or **implementer**, and one person or session never takes both roles for the same feature.
+1. Read `AGENTS.md`, above all the clean-room rules (rules 5 to 22); your role is set as rule 5 says.
 2. Read [`specification/SPECIFICATION.md`](specification/SPECIFICATION.md) for what the game must be, and [`WORK.md`](WORK.md) for the ranked work and its lanes.
 
 ## Picking an issue
 
 1. Pick an open issue whose **Depends on** issues are closed, whose **Blockers** are gone, and that matches your role (label `implementation` or `spec`).
-2. Nobody else is assigned to it. Do not start an issue that someone else holds (rule 37).
-3. Search open and closed issues and pull requests for the same work first (rule 36). If it is already done, say so on the issue.
+2. Nobody else holds it (rule 37), and its lane has room (`WORK.md`, How to use this file).
+3. Search for the same work first (rule 36). If it is already done, say so on the issue.
 
 ## Claiming and recording the work
 
-A claim is a GitHub issue assignment together with the issue status **in progress**. Both together are the signal that someone is working on the issue. The work is recorded on the issue itself, so anyone can see who does what and where it stands.
+A claim is what rule 37 says. The work is recorded on the issue itself, so anyone can see who does what and where it stands.
 
 | When | What you do on the issue |
 | --- | --- |
@@ -24,11 +24,9 @@ A claim is a GitHub issue assignment together with the issue status **in progres
 | You open the pull request | Link it from the issue; the pull request says `Closes #n`. |
 | You stop before finishing | Unassign yourself, set the status back to **todo**, and post a comment with what is done and what is left. |
 
-A lane holds at most one assigned open issue per role, whoever holds it (`WORK.md`, "How to use this file").
-
 ## Writing an issue
 
-An issue describes the state the game must reach and what the player sees, never how to build it (rule 58). It names no crate, engine part, file, function or tool beyond a required check. How to get there is the implementer's choice, within the specification.
+An issue follows rule 58.
 
 Use this shape:
 
@@ -53,15 +51,13 @@ Acceptance:
 - **Depends on:** the issues that must be merged first, with a short reason where it helps.
 - **Blockers:** `none`, or `BLOCKED: operator decision.` followed by the open question and where it is written down.
 - **Labels:** `implementation` or `spec`, one lane label (`WLD`, `PLR`, `MOB`, ...) and one area label (`area: world`, `area: player`, ...).
-- A spec change and the implementation that follows it are always two issues (rule 10).
+- A spec change and its implementation are two issues (`WORK.md`, How to use this file).
 
 ## Pull requests
 
-- One issue per pull request, and nothing the issue does not need (rule 38). Moving code and changing behaviour are separate pull requests.
-- Branch from `main`; nobody pushes to `main` directly.
-- The description says what changed and why, `Closes #n`, your clean-room role (rule 43), and for a spec change its sources.
-- Run `scripts/check` and say which checks ran and which did not (rule 42). A check that did not run is never reported as passed.
-- New tests are seen failing before they pass, and the pull request names them (rule 51).
+- Scope: rule 38. Branch from `main` (rule 59).
+- The description follows rules 43 and 45 and says `Closes #n`.
+- Run `scripts/check` and report it as rule 42 says; name the new tests you saw failing (rule 51).
 
 ## Unattended agent runs
 

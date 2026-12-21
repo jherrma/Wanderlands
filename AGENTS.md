@@ -119,11 +119,11 @@ Rules 50 to 57 add to rules 39 to 41.
 
 ## This repository
 
-Pinned versions (checked 2026-12-09): Rust 1.100.1, edition 2024 (`rust-toolchain.toml`); Bevy 0.20.1 (`Cargo.toml`, `=0.20.1`); web: `wasm32-unknown-unknown` with the wasm-bindgen CLI 0.2.130 (it must equal the `wasm-bindgen` version in `Cargo.lock`), WebGL2 by default; networking: lightyear 0.31.0 and bevy_replicon 0.45.11; cargo-deny 0.22.3; Blender 5.2 LTS (`TOOLS.md`).
+Pinned versions: each is set in one file. Rust: `rust-toolchain.toml`; edition and Bevy (exact): `Cargo.toml`; the wasm-bindgen CLI equals the `wasm-bindgen` crate in `Cargo.lock`; cargo-deny: `.github/workflows/check.yml`. Not yet in a file: networking lightyear 0.31.0 and bevy_replicon 0.45.11 (until NET-01 picks one); Blender 5.2 LTS for the model export scripts (`TOOLS.md`). Web: `wasm32-unknown-unknown`, WebGL2 by default.
 
 Layout:
-- `specification/` (entry `specification/SPECIFICATION.md`): goal states, one file per area, no numbers beyond those in `game-mechanics/`.
-- `game-mechanics/` (index and dictionary `game-mechanics/README.md`): gameplay numbers, tables and data, one file per topic; the operator writes it.
+- `specification/`: goal states; what its files hold is in `specification/SPECIFICATION.md`.
+- `game-mechanics/`: the game spec (gameplay data); index and dictionary `game-mechanics/README.md`.
 - `FEATURE-NAMES.md` (names), `ATTRIBUTION.md`, `LICENSE`, `WORK.md` (ranked work, lanes, dependencies), `TOOLS.md` (asset tools; tool project files in `assets-src/`).
 - `src/`: the client, a Cargo project at the repository root; the entry point only starts the game. The server and other crates come with later `WORK.md` items.
 - `assets/`: finished files the game loads. `data/`: gameplay data from the game spec (not `assets/`, because asset packs never change gameplay).
@@ -132,15 +132,15 @@ Layout:
 
 Conventions:
 - Block and item ids: the id format and its rules are in `game-mechanics/BLOCKS.md`, Ids.
-- Asset lookup (rule 48; `src/assets/`): code asks for every asset by its logical name, `namespace:kind/name` (for example `wanderlands:block/grass_block`, `wanderlands:sound/block/stone_step_1`, `wanderlands:font/latin`), never by file. Only the lookup's tables of built-in assets (textures, fonts, sounds) name files in `assets/`, so a new asset file gets a line there; `tests/no_built_in_asset_paths.rs` enforces this. A broken asset is reported by name and the next source is asked; a missing one never crashes (placeholder texture, silent sound, the engine's built-in font kept), and logs a warning that names it. The interface font takes the place of the engine's built-in font; a font of another script is accepted. Text sizes are whole multiples of the font's 12 pixel grid in physical pixels: use `interface_text`, and the interface scale makes the window's scale factor a whole number. Font files need their licence and attribution (`TOOLS.md`, Fonts; `tests/fonts_ship_with_their_licence.rs`). What counts as a broken sound or font is in the doc comments of `src/assets/` and `src/text/`.
-- Game tick and movement (`src/player/`): ticks of 0.05 s on Bevy's `FixedUpdate` (20 Hz); the camera is drawn between the last two ticks; the mouse turns the view every frame, outside the tick (platform details: `src/player/view.rs`). A tick MUST use only `f32` operations IEEE 754 defines to the bit (add, subtract, multiply, divide, square root, rounding, comparison, `next_up`, `next_down`) and sine and cosine from `bevy::math::ops` (made identical on every target by Bevy's `libm` feature). Never use the standard library's `sin`, `cos`, `powf` or other transcendental `f32` methods in a tick. A test replays a fixed input and compares the final position to the bit.
+- Asset lookup (rule 48; `src/assets/`): code asks for every asset by its logical name, `namespace:kind/name` (for example `wanderlands:block/grass_block`, `wanderlands:sound/block/stone_step_1`, `wanderlands:font/latin`), never by file. Only the lookup's tables of built-in assets (textures, fonts, sounds) name files in `assets/`, so a new asset file gets a line there; `tests/no_built_in_asset_paths.rs` enforces this. A broken asset is reported by name and the next source is asked; a missing one never crashes (placeholder texture, silent sound, the engine's built-in font kept), and logs a warning that names it. The interface font takes the place of the engine's built-in font; a font of another script is accepted. Text is drawn on the font's pixel grid (`TOOLS.md`, Fonts): use `interface_text`, and the interface scale makes the window's scale factor a whole number. Font files need their licence and attribution (`TOOLS.md`, Fonts; `tests/fonts_ship_with_their_licence.rs`). What counts as a broken sound or font is in the doc comments of `src/assets/` and `src/text/`.
+- Game tick and movement (`src/player/`): the game tick (`game-mechanics/BREAKING-TIMES.md`, Time) runs on Bevy's `FixedUpdate`, independent of the frame rate; the camera is drawn between the last two ticks; the mouse turns the view every frame, outside the tick (platform details: `src/player/view.rs`). A tick MUST use only `f32` operations IEEE 754 defines to the bit (add, subtract, multiply, divide, square root, rounding, comparison, `next_up`, `next_down`) and sine and cosine from `bevy::math::ops` (made identical on every target by Bevy's `libm` feature). Never use the standard library's `sin`, `cos`, `powf` or other transcendental `f32` methods in a tick. A test replays a fixed input and compares the final position to the bit.
 - `unsafe` is denied in `Cargo.toml` except in the macOS mouse reader `src/player/mac_mouse.rs`; every unsafe call there carries a `SAFETY` comment.
 
-Checks, run from the repository root. `scripts/check` runs them all, stops at the first failure and names it, and lists which passed, failed, were skipped or did not run. It builds natively only for the host platform (commands in README.md, Building); the web build runs anywhere:
+Checks, run from the repository root. `scripts/check` runs them all; how it reports and which builds it skips is in its header comment:
   - `cargo fmt --check`
   - `cargo clippy --all-targets -- -D warnings`
   - `cargo test`
   - `cargo deny check licenses` (rule 22, `deny.toml`)
-  - Build for each target: `cargo build --release` (Linux, Windows, macOS), `scripts/build/web.sh` (web).
+  - Build for each target, with the commands in README.md, Building.
 
 `.github/workflows/check.yml` runs `scripts/check` on Linux, Windows and macOS (web skipped with `CHECK_SKIP_WEB`) and the web build as a fourth job, for every pull request to and push to `main`. A pull request MAY report these runs for platforms it could not build locally (rule 42), naming them as such.

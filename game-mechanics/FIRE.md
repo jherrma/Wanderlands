@@ -4,7 +4,7 @@ How fire starts, spreads, burns and goes out, flammability, and fire damage. Par
 
 ## Fire
 
-`specification/FIRE.md`, `specification/FLUIDS.md` (Lava and fire). Times are in seconds; one tick lasts 0.05 second ([Breaking times](BREAKING-TIMES.md)). Fire gives light 15 ([Light sources](LIGHT.md)).
+`specification/FIRE.md`, `specification/FLUIDS.md` (Lava and fire). Times are in seconds; for the tick see [Breaking times](BREAKING-TIMES.md), Time. Fire gives light 15 ([Light sources](LIGHT.md)).
 
 Spreading and going out:
 - Fire tries to spread, burn and age once every 1.5 to 2 seconds, at a random moment within that range. Status: template, to confirm.

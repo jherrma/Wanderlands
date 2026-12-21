@@ -6,9 +6,8 @@ This file states what items are for and which items the MVP has. It is part of t
 
 - An item is anything a player can carry in their inventory: blocks to place, materials, tools, weapons and food.
 - Every item has a name of our own or a plain word (`ORIGINALITY.md`), an icon, and a purpose the player can find out.
-- Every item kind has exactly one stable id that never changes. Saves, the network and data files always name an item kind by its full id: its namespace and its name. The namespace belongs to whatever defines the kind, the base game or a feature pack, and a name is unique within its namespace. The ids of the MVP item kinds are data in `game-mechanics/BLOCKS.md` (Ids).
-- A block and the item of the same kind share one id. Whether an id names the block or the item follows from where it is used: a block in the world, an item in a slot or dropped. No item id carries an `_item` suffix. The rule is data in `game-mechanics/BLOCKS.md` (Ids).
-- An item kind can have states, such as the tree type of planks. A variant is a state of its kind, never a separate kind with its own id. Items of one kind with different states look different and do not stack together.
+- Every item kind has one id. The id rules and the ids of the MVP item kinds are data in `game-mechanics/BLOCKS.md` (Ids).
+- An item kind can have states, such as the tree type of planks (`game-mechanics/BLOCKS.md`, Ids). Items of one kind with different states look different and do not stack together.
 - Items come from breaking blocks, from crafting (`RECIPES.md`), from the furnace, from creatures that die, from sheep whose wool is taken with scissors, from chickens, which lay eggs (`MOBS.md`), from arrows the archer shot, which stay in the world (`MOBS.md`), and from fishing with the fishing rod (see Fishing rod below).
 
 ## Inventory and stacking

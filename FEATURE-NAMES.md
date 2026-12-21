@@ -1,6 +1,6 @@
 # Feature names
 
-Every user-visible name is recorded here before code lands (AGENTS.md rules 15 and 20). Plain words for real things are allowed. Names invented in Meowlands are not reused (rule 17), so they are listed under "To rename" until we choose our own.
+Every user-visible name is recorded here before code lands (AGENTS.md rules 15 and 20). Names invented in Meowlands are not reused (rule 17), so they are listed under "To rename" until we choose our own.
 
 ## Terrain and resources (MVP, plain words)
 
@@ -120,8 +120,8 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 
 - asset pack: a pack that replaces textures, icons, music or sounds and never changes gameplay. Texture pack, icon pack and music pack are its kinds. Not in the MVP: `proposals/PACKS.md`.
 - feature pack: a pack that adds game content as data, new block and item kinds included, under its own namespace. Not in the MVP: `proposals/FEATURE-PACKS.md`.
-- id: the one stable name of a block or item kind, written namespace and name (MVP).
-- namespace: the first part of an id; `wanderlands` for the base game, the feature pack's id for a feature pack (MVP).
+- id: the one stable name of a block or item kind (MVP; format: `game-mechanics/BLOCKS.md`, Ids).
+- namespace: the first part of an id (MVP; `game-mechanics/BLOCKS.md`, Ids).
 - state: a variant of one block or item kind, such as tree type, facing, growth stage, wet or open (MVP).
 - placeholder: what a block or item of a missing feature pack shows as, until the feature pack is back (MVP; `specification/WORLD.md`).
 

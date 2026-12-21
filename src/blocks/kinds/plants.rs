@@ -365,7 +365,10 @@ mod tests {
     fn every_id_is_a_valid_id_in_the_wanderlands_namespace_and_round_trips() {
         for plant in Plant::ALL {
             let id = plant.id();
-            assert!(is_valid_id(id), "{id} breaks the id rules of AGENTS.md");
+            assert!(
+                is_valid_id(id),
+                "{id} breaks the id rules of game-mechanics/BLOCKS.md (Ids)"
+            );
             assert_eq!(id.split(':').next(), Some(BASE_NAMESPACE));
             assert_eq!(Plant::from_id(id), Some(plant));
         }

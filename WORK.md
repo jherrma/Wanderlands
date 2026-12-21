@@ -4,10 +4,10 @@ Note (MVP scope): the specification is limited to the MVP (world generation, bio
 
 ## How to use this file
 
-1. Pick the highest open item in the ranked lanes below whose "depends on" items are all done (check the GitHub issues, see `scripts/progress`), whose blocker is gone, whose role is yours, and that no one is assigned to on GitHub. Its lane MUST NOT already have an assigned open issue for your role, by anyone (rule 37).
-2. Assign yourself to its GitHub issue and set the issue status to **in progress** before any work starts. The status lives only on GitHub; this file records no status.
+1. Pick the highest open item in the ranked lanes below that `CONTRIBUTING.md` (Picking an issue) allows (check the GitHub issues, see `scripts/progress`). Its lane MUST NOT already have an assigned open issue for your role, by anyone (rule 37).
+2. Claim its GitHub issue before any work starts (`CONTRIBUTING.md`, Claiming and recording the work). The status lives only on GitHub; this file records no status.
 3. Do the item, and only the item: one item, one pull request (rule 38). Describe the change in the pull request.
-4. When the change is merged, the issue closes through the pull request (`Closes #N`). If you stop early, unassign yourself and set the issue status back to **todo**.
+4. When the change is merged, the issue closes through the pull request (`Closes #N`). If you stop early, release the claim (`CONTRIBUTING.md`).
 5. If you find more work, add a new item at the end of the right lane. Do not widen the item you hold.
 
 A spec change and the implementation that follows it are always two separate items, done by two different sessions (rules 5, 10 and 11). The implementation item depends on the spec item. A spec writer never takes the implementation item for the same feature, and an implementer never writes the spec it builds from.
@@ -18,7 +18,7 @@ Asset items (textures, icons, sounds, music, models, animations) are implementer
 - **Role:** `spec writer` or `implementer`. Every behaviour spec is its own item in the lane that implements it; there are no combined items.
 - **Depends on:** items that must be merged first. **Blocked by:** `game-mechanics/` when the item needs a section of the game spec that is not written yet (the matching `SPC` item names the section).
 - **Parallel with:** lanes whose open items can run at the same time without touching the same files. `all` means every lane; `all but X` names the exceptions.
-- **Paths:** where the item will likely write. The code layout is set by ENG-01; until then the paths follow the examples in `AGENTS.md` (`src/`, `server/`, `assets/`). Gameplay data from the game spec goes in `data/`, not `assets/`, because asset packs may replace assets but never gameplay (`proposals/PACKS.md`).
+- **Paths:** where the item will likely write. The code layout is in `AGENTS.md` (`## This repository`).
 
 ## Shared files
 
