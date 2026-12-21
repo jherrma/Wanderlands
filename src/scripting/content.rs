@@ -18,6 +18,7 @@ use mlua::{Lua, Table, Value};
 use super::{Script, ScriptError};
 use crate::assets::built_in::BuiltIn;
 use crate::blocks::def::{BlockDef, SideAndBottom};
+use crate::blocks::kinds::stone::{Needs, StoneDef};
 use crate::blocks::times::Hardness;
 use crate::crafting::recipes::{Key, Out, Recipe};
 use crate::ids::{BASE_NAMESPACE, is_valid_id};
@@ -47,6 +48,7 @@ pub struct Content {
     items: Vec<ItemDef>,
     blocks: Vec<&'static BlockDef>,
     block_by_id: HashMap<&'static str, &'static BlockDef>,
+    stones: Vec<&'static StoneDef>,
     recipes: Vec<Recipe>,
 }
 
@@ -75,12 +77,13 @@ fn intern(text: &str) -> &'static str {
 struct Draft {
     items: Vec<ItemDef>,
     blocks: Vec<BlockDef>,
+    stones: Vec<StoneDef>,
     recipes: Vec<Recipe>,
 }
 
 impl Draft {
     fn count(&self) -> usize {
-        self.items.len() + self.blocks.len() + self.recipes.len()
+        self.items.len() + self.blocks.len() + self.stones.len() + self.recipes.len()
     }
 }
 
@@ -175,6 +178,41 @@ fn parse_item(table: &Table) -> mlua::Result<ItemDef> {
     Ok(ItemDef { id, tool })
 }
 
+/// The hardness a script gives, in tenths: from 0 to 50 in steps of 0.1.
+fn parse_hardness(table: &Table) -> mlua::Result<Hardness> {
+    let tenths = number_of(table.get::<Value>("hardness")?, "hardness")? * 10.0;
+    if !(0.0..=500.0).contains(&tenths) || (tenths - tenths.round()).abs() > 1e-6 {
+        return Err(bad("hardness must be from 0 to 50, in steps of 0.1"));
+    }
+    Ok(Hardness::from_tenths(tenths.round() as u32))
+}
+
+/// A block of the stone family: stone, an ore, obsidian. It needs a pickaxe to give its drop.
+fn parse_stone(table: &Table) -> mlua::Result<StoneDef> {
+    let id = valid_id(&required_string(table, "id")?, "the block")?;
+    let needs = match required_string(table, "needs")?.as_str() {
+        "any_pickaxe" => Needs::AnyPickaxe,
+        "iron_gold_or_diamond_pickaxe" => Needs::IronGoldOrDiamondPickaxe,
+        "diamond_pickaxe" => Needs::DiamondPickaxe,
+        other => return Err(bad(format!("`{other}` is not a pickaxe requirement"))),
+    };
+    Ok(StoneDef {
+        id,
+        solid: optional_bool(table, "solid", true)?,
+        opaque: optional_bool(table, "opaque", true)?,
+        // Where the game spec leaves it open whether the player can place it, a script leaves
+        // `placeable` out.
+        placeable: match table.get::<Value>("placeable")? {
+            Value::Nil => None,
+            Value::Boolean(flag) => Some(flag),
+            _ => return Err(bad("placeable must be true or false")),
+        },
+        drop: valid_id(&required_string(table, "drop")?, "the drop")?,
+        needs,
+        hardness: parse_hardness(table)?,
+    })
+}
+
 fn parse_block(table: &Table) -> mlua::Result<BlockDef> {
     let id = valid_id(&required_string(table, "id")?, "the block")?;
     let light = match table.get::<Value>("light")? {
@@ -184,10 +222,7 @@ fn parse_block(table: &Table) -> mlua::Result<BlockDef> {
     if !(0.0..=15.0).contains(&light) || light.fract() != 0.0 {
         return Err(bad("light must be a whole number from 0 to 15"));
     }
-    let tenths = number_of(table.get::<Value>("hardness")?, "hardness")? * 10.0;
-    if !(0.0..=500.0).contains(&tenths) || (tenths - tenths.round()).abs() > 1e-6 {
-        return Err(bad("hardness must be from 0 to 50, in steps of 0.1"));
-    }
+    let hardness = parse_hardness(table)?;
     let drop = match optional_string(table, "drop")? {
         Some(drop) => valid_id(&drop, "the drop")?,
         None => id,
@@ -214,7 +249,7 @@ fn parse_block(table: &Table) -> mlua::Result<BlockDef> {
         falls: optional_bool(table, "falls", false)?,
         drop,
         faster_with: tool_class(&required_string(table, "tool")?)?,
-        hardness: Hardness::from_tenths(tenths.round() as u32),
+        hardness,
         texture: Some(texture),
         faces,
     })
@@ -397,6 +432,13 @@ fn run(name: &str, source: &str) -> Result<Draft, ScriptError> {
         define(
             lua,
             &draft,
+            "stone",
+            |d, stone| d.stones.push(stone),
+            parse_stone,
+        )?;
+        define(
+            lua,
+            &draft,
             "recipe",
             |d, recipe| d.recipes.push(recipe),
             parse_recipe,
@@ -449,6 +491,7 @@ impl Content {
             items: self.items.clone(),
             blocks: self.blocks.clone(),
             block_by_id: self.block_by_id.clone(),
+            stones: self.stones.clone(),
             recipes: self.recipes.clone(),
         };
         let mut known: HashSet<&'static str> = self.known_ids();
@@ -456,7 +499,8 @@ impl Content {
             .items
             .iter()
             .map(|item| item.id)
-            .chain(draft.blocks.iter().map(|block| block.id));
+            .chain(draft.blocks.iter().map(|block| block.id))
+            .chain(draft.stones.iter().map(|stone| stone.id));
         let mut defined = HashSet::new();
         for id in new_ids {
             if !defined.insert(id) || known.contains(id) && !trusted {
@@ -483,6 +527,9 @@ impl Content {
             added.blocks.push(block);
             added.block_by_id.insert(block.id, block);
         }
+        for stone in draft.stones {
+            added.stones.push(Box::leak(Box::new(stone)));
+        }
         added.recipes.extend(draft.recipes);
         *self = added;
         Ok(())
@@ -495,6 +542,7 @@ impl Content {
             crate::crafting::recipes::code_ids().into_iter().collect();
         known.extend(self.items.iter().map(|item| item.id));
         known.extend(self.block_by_id.keys().copied());
+        known.extend(self.stones.iter().map(|stone| stone.id));
         known.extend(self.recipes.iter().flat_map(Recipe::ids));
         known
     }
@@ -502,6 +550,16 @@ impl Content {
     /// The definition of the table block `id`.
     pub fn block(&self, id: &str) -> Option<&'static BlockDef> {
         self.block_by_id.get(id).copied()
+    }
+
+    /// The stone-family block `id`: stone, an ore, obsidian.
+    pub fn stone(&self, id: &str) -> Option<&'static StoneDef> {
+        self.stones.iter().copied().find(|stone| stone.id == id)
+    }
+
+    /// Every stone-family block, in the order the scripts defined them.
+    pub fn stones(&self) -> &[&'static StoneDef] {
+        &self.stones
     }
 
     /// Every block of the table, in the order the scripts defined them.
@@ -616,6 +674,11 @@ mod tests {
         let (content, errors) = Content::from_scripts(&scripts);
         assert!(errors.is_empty(), "{errors:?}");
         assert_eq!(
+            content.stones().len(),
+            8,
+            "stone, cobblestone, five ores, obsidian"
+        );
+        assert_eq!(
             content.blocks().len(),
             5,
             "dirt, grass block, tilled dirt, sand, gravel"
@@ -662,6 +725,26 @@ mod tests {
             craft_in(core(), &grid),
             None,
             "the base game alone makes nothing of it"
+        );
+    }
+
+    #[test]
+    fn a_mod_adds_an_ore_that_needs_the_pickaxe_it_names() {
+        // game-mechanics/BLOCKS.md, Blocks: drops and tools: which pickaxe an ore needs.
+        let (content, errors) = with_mod(
+            r#"item { id = "gem:ruby" }
+               stone { id = "gem:ruby_ore", drop = "gem:ruby", needs = "diamond_pickaxe", hardness = 4 }"#,
+        );
+        assert_eq!(errors, vec![]);
+        let ore = content.stone("gem:ruby_ore").expect("the ore is defined");
+        assert_eq!(ore.needs, Needs::DiamondPickaxe);
+        assert_eq!((ore.drop, ore.placeable), ("gem:ruby", None));
+        let (_, errors) =
+            with_mod(r#"stone { id = "gem:x", drop = "gem:x", needs = "spoon", hardness = 1 }"#);
+        assert_eq!(
+            errors.len(),
+            1,
+            "an unknown pickaxe requirement is an error"
         );
     }
 

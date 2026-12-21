@@ -34,3 +34,20 @@ block {
   id = "wanderlands:gravel", tool = "shovel", hardness = 0.6, falls = true,
   texture = "wanderlands:block/gravel",
 }
+
+-- The blocks of the stone family: stone, cobblestone, the five ores and obsidian
+-- (game-mechanics/BLOCKS.md, Blocks: drops and tools). `needs` says which pickaxe
+-- gives the drop. An ore leaves `placeable` out: the game spec leaves it open.
+stone { id = "wanderlands:stone", drop = "wanderlands:cobblestone", needs = "any_pickaxe",
+        hardness = 1.5, placeable = true }
+stone { id = "wanderlands:cobblestone", drop = "wanderlands:cobblestone", needs = "any_pickaxe",
+        hardness = 2.0, placeable = true }
+stone { id = "wanderlands:coal_ore", drop = "wanderlands:coal", needs = "any_pickaxe", hardness = 3.0 }
+stone { id = "wanderlands:copper_ore", drop = "wanderlands:raw_copper", needs = "any_pickaxe", hardness = 3.0 }
+stone { id = "wanderlands:iron_ore", drop = "wanderlands:raw_iron", needs = "any_pickaxe", hardness = 3.0 }
+stone { id = "wanderlands:gold_ore", drop = "wanderlands:raw_gold",
+        needs = "iron_gold_or_diamond_pickaxe", hardness = 3.0 }
+stone { id = "wanderlands:diamond_ore", drop = "wanderlands:diamond",
+        needs = "iron_gold_or_diamond_pickaxe", hardness = 3.0 }
+stone { id = "wanderlands:obsidian", drop = "wanderlands:obsidian", needs = "diamond_pickaxe",
+        hardness = 50, placeable = true }

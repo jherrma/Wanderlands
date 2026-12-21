@@ -12,22 +12,8 @@
 //! `game-mechanics/BREAKING-TIMES.md` (Breaking times). Where obsidian forms,
 //! where water touches still lava, is issue #216.
 
-use crate::blocks::kinds::stone::{Needs, StoneDef};
-use crate::blocks::times;
-
 /// The id of obsidian (`game-mechanics/BLOCKS.md`, Ids).
 pub const OBSIDIAN_ID: &str = "wanderlands:obsidian";
-
-/// Obsidian (`game-mechanics/BLOCKS.md`, row Obsidian of each table).
-pub const OBSIDIAN: StoneDef = StoneDef {
-    id: OBSIDIAN_ID,
-    solid: true,
-    opaque: true,
-    placeable: Some(true),
-    drop: OBSIDIAN_ID,
-    needs: Needs::DiamondPickaxe,
-    hardness: times::HARDNESS_50,
-};
 
 #[cfg(test)]
 mod tests {

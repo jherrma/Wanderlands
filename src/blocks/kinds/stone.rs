@@ -17,9 +17,9 @@ use std::time::Duration;
 
 use crate::items::tools::{Material, Tool, ToolClass};
 
-use crate::blocks::kinds::obsidian::OBSIDIAN;
-use crate::blocks::times::{self, Hardness};
+use crate::blocks::times::Hardness;
 use crate::modes::GameMode;
+use crate::scripting::content::active;
 
 /// Which pickaxe a block needs to give its drop (`specification/BLOCKS.md`,
 /// Which pickaxe an ore needs; `specification/ITEMS.md`, Tool tiers).
@@ -67,79 +67,16 @@ pub const COBBLESTONE_ID: &str = "wanderlands:cobblestone";
 /// The id of stone (`game-mechanics/BLOCKS.md`, Ids).
 pub const STONE_ID: &str = "wanderlands:stone";
 
-/// Stone, cobblestone, the five ores and obsidian. Their breaking times follow from
-/// their hardness (`game-mechanics/BREAKING-TIMES.md`, Breaking times).
-pub const STONE_BLOCKS: &[StoneDef] = &[
-    StoneDef {
-        id: STONE_ID,
-        solid: true,
-        opaque: true,
-        placeable: Some(true),
-        drop: COBBLESTONE_ID,
-        needs: Needs::AnyPickaxe,
-        hardness: times::HARDNESS_1_5,
-    },
-    StoneDef {
-        id: COBBLESTONE_ID,
-        solid: true,
-        opaque: true,
-        placeable: Some(true),
-        drop: COBBLESTONE_ID,
-        needs: Needs::AnyPickaxe,
-        hardness: times::HARDNESS_2_0,
-    },
-    StoneDef {
-        id: "wanderlands:coal_ore",
-        solid: true,
-        opaque: true,
-        placeable: None,
-        drop: "wanderlands:coal",
-        needs: Needs::AnyPickaxe,
-        hardness: times::HARDNESS_3_0,
-    },
-    StoneDef {
-        id: "wanderlands:copper_ore",
-        solid: true,
-        opaque: true,
-        placeable: None,
-        drop: "wanderlands:raw_copper",
-        needs: Needs::AnyPickaxe,
-        hardness: times::HARDNESS_3_0,
-    },
-    StoneDef {
-        id: "wanderlands:iron_ore",
-        solid: true,
-        opaque: true,
-        placeable: None,
-        drop: "wanderlands:raw_iron",
-        needs: Needs::AnyPickaxe,
-        hardness: times::HARDNESS_3_0,
-    },
-    StoneDef {
-        id: "wanderlands:gold_ore",
-        solid: true,
-        opaque: true,
-        placeable: None,
-        drop: "wanderlands:raw_gold",
-        needs: Needs::IronGoldOrDiamondPickaxe,
-        hardness: times::HARDNESS_3_0,
-    },
-    StoneDef {
-        id: "wanderlands:diamond_ore",
-        solid: true,
-        opaque: true,
-        placeable: None,
-        drop: "wanderlands:diamond",
-        needs: Needs::IronGoldOrDiamondPickaxe,
-        hardness: times::HARDNESS_3_0,
-    },
-    // Obsidian (issue #204) has the same shape; its row is in `obsidian.rs`.
-    OBSIDIAN,
-];
+/// Stone, cobblestone, the five ores and obsidian, and the blocks mods add. Their breaking times
+/// follow from their hardness (`game-mechanics/BREAKING-TIMES.md`, Breaking times). They are
+/// defined by scripts (`data/scripts/core/blocks.lua`).
+pub fn stone_blocks() -> &'static [&'static StoneDef] {
+    active().stones()
+}
 
 /// The definition of a block kind of this module, by its full id.
 pub fn stone_block(id: &str) -> Option<&'static StoneDef> {
-    STONE_BLOCKS.iter().find(|def| def.id == id)
+    active().stone(id)
 }
 
 /// Whether breaking `def` with `tool` (`None` is the hand) gives its drop.
@@ -260,8 +197,8 @@ mod tests {
 
     #[test]
     fn block_ids_are_unique_here_and_beside_the_other_blocks() {
-        for (i, a) in STONE_BLOCKS.iter().enumerate() {
-            for b in &STONE_BLOCKS[i + 1..] {
+        for (i, a) in stone_blocks().iter().enumerate() {
+            for b in &stone_blocks()[i + 1..] {
                 assert_ne!(a.id, b.id, "every block kind has exactly one id");
             }
             assert!(

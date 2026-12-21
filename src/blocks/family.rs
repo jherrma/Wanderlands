@@ -125,7 +125,7 @@ mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
     use crate::blocks::kinds::fence::FENCES;
-    use crate::blocks::kinds::stone::STONE_BLOCKS;
+    use crate::blocks::kinds::stone::stone_blocks;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -137,7 +137,7 @@ mod tests {
             .map(|block| (block.id, Family::Table(block)))
             .collect();
         ids.push((WORKBENCH.id, Family::Table(&WORKBENCH)));
-        ids.extend(STONE_BLOCKS.iter().map(|b| (b.id, Family::Stone(b))));
+        ids.extend(stone_blocks().iter().map(|b| (b.id, Family::Stone(b))));
         ids.extend(FENCES.iter().map(|b| (b.id, Family::Fence(b))));
         ids.extend(WoodKind::ALL.map(|w| (w.id(), Family::Wood(w))));
         ids.extend(Plant::ALL.map(|p| (p.id(), Family::Plant(p))));
