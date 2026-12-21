@@ -136,7 +136,12 @@ mod tests {
 
     #[test]
     fn an_item_that_is_no_tool_is_no_tool() {
-        for id in ["wanderlands:stone", "wanderlands:stick", "", "wood_pickaxe"] {
+        for id in [
+            "wanderlands:block:stone",
+            "wanderlands:item:stick",
+            "",
+            "wood_pickaxe",
+        ] {
             assert_eq!(Tool::from_id(id), None, "{id:?}");
         }
     }

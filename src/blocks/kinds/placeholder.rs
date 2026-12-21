@@ -2,12 +2,12 @@
 //! lost (`specification/WORLD.md`, Saves: a damaged save opens with the
 //! damaged parts shown as placeholders).
 //!
-//! No spec names its id yet; `wanderlands:placeholder` is the implementer's
+//! No spec names its id yet; `wanderlands:block:placeholder` is the implementer's
 //! choice, asked on issue #478. It has no texture of its own, so it shows
 //! the placeholder texture, the one with the word "placeholder" on it.
 
 /// The id of the placeholder block.
-pub const PLACEHOLDER_ID: &str = "wanderlands:placeholder";
+pub const PLACEHOLDER_ID: &str = "wanderlands:block:placeholder";
 
 #[cfg(test)]
 mod tests {

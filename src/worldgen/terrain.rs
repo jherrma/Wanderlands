@@ -21,11 +21,11 @@ use super::seed::WorldSeed;
 use super::tuning::Tuning;
 
 /// The dirt id (`game-mechanics/BLOCKS.md`, Ids).
-const DIRT_ID: &str = "wanderlands:dirt";
+const DIRT_ID: &str = "wanderlands:block:dirt";
 /// The sand id (`game-mechanics/BLOCKS.md`, Ids).
-const SAND_ID: &str = "wanderlands:sand";
+const SAND_ID: &str = "wanderlands:block:sand";
 /// The gravel id (`game-mechanics/BLOCKS.md`, Ids).
-const GRAVEL_ID: &str = "wanderlands:gravel";
+const GRAVEL_ID: &str = "wanderlands:block:gravel";
 
 /// Sea level: the topmost water block of the sea lies at level 62
 /// (`game-mechanics/WORLD.md`, World height).

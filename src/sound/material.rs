@@ -59,7 +59,7 @@ pub fn material(id: &str) -> Option<Material> {
     if Plant::from_id(id).is_some() {
         return Some(Material::Plant);
     }
-    let name = id.strip_prefix("wanderlands:")?;
+    let name = id.strip_prefix("wanderlands:block:")?;
     Some(match name {
         "dirt" | "tilled_dirt" => Material::Earth,
         "grass_block" => Material::Grass,

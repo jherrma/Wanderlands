@@ -11,7 +11,7 @@
 /// The block kind cloud and its properties.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CloudDef {
-    /// The full id, `namespace:name` (`game-mechanics/BLOCKS.md`, Ids).
+    /// The full id, `namespace:kind:descriptor` (`game-mechanics/BLOCKS.md`, Ids).
     pub id: &'static str,
     /// Breaking it can finish. A cloud is never broken.
     pub breakable: bool,
@@ -26,7 +26,7 @@ pub struct CloudDef {
 
 /// The cloud block (`game-mechanics/BLOCKS.md`, row Cloud of each table).
 pub const CLOUD: CloudDef = CloudDef {
-    id: "wanderlands:cloud",
+    id: "wanderlands:block:cloud",
     breakable: false,
     placeable: false,
     solid: false,

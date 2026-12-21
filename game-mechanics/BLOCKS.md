@@ -6,68 +6,72 @@ Block and item ids, block states, block properties, drops and tools, block shape
 
 `specification/BLOCKS.md`, `specification/ITEMS.md`.
 
-- Every block and item kind has exactly one id, written `namespace:name`, which never changes. Saves, network messages and data files always store the full id, never a number or a name without its namespace. Status: operator.
-- A feature pack's namespace is its manifest id; a feature pack MUST NOT use `wanderlands`. Status: operator.
-- The namespace and the name each use only lower-case `a` to `z`, `0` to `9` and `_`, are at least one character long, and are joined by exactly one `:`. A whole id is at most 64 characters. A name is unique within its namespace. Status: operator.
+- Every block, item and fluid kind has exactly one id, written `namespace:kind:descriptor`, which never changes. Saves, network messages and data files always store the full id, never a number or an id without its namespace or kind. Status: operator.
+- The kinds are `block` (a block in the world), `item` (an item in a slot, held or dropped) and `fluid` (a fluid in the world). A new kind is added only by a change to this list. Status: operator.
+- The namespace and the descriptor each use only lower-case `a` to `z`, `0` to `9` and `_`, and are at least one character long. The kind is one of the kinds above. The three parts are joined by exactly two `:`. A whole id is at most 64 characters. A descriptor is unique within its namespace and kind. Status: operator.
+- A feature pack's namespace is its manifest id; a feature pack MUST NOT use `wanderlands`. A mod's ids follow the same form in its own namespace. Status: operator.
 - A save or message that names an id that is not present is kept and reported, never a crash and never a deletion (`AGENTS.md` rule 28). Status: operator.
-- The base game's namespace is `wanderlands`. Every block and item kind of the base game has an id of the form `wanderlands:name`. Status: operator.
-- A fluid's id carries the prefix `fluid_` in its name part: water is `wanderlands:fluid_water` and lava is `wanderlands:fluid_lava`. Still and flowing are levels of one fluid kind, never separate ids. Other blocks, obsidian included, have a regular block id with no prefix. Status: operator.
+- The base game's namespace is `wanderlands`. The base game's dirt block is `wanderlands:block:dirt`, the dirt item is `wanderlands:item:dirt` and water is `wanderlands:fluid:water`. Status: operator.
+- A block and the item that stands for it are always two ids of two kinds, even when their descriptors match: the dirt block is `wanderlands:block:dirt` and the dirt item `wanderlands:item:dirt`. An item that is placed as a block has the descriptor of that block. Status: operator.
+- Water is `wanderlands:fluid:water` and lava is `wanderlands:fluid:lava`. Still and flowing are levels of one fluid kind, never separate ids. Other blocks, obsidian included, are of the kind `block`. Status: operator.
+- No descriptor carries a prefix or suffix that repeats its kind, such as `fluid_` or `_item`, for any block, item or fluid. Status: operator.
+- An id of the earlier form `namespace:name`, which a save or settings file written before may hold, is read as the kind its place names: in a block position the block `namespace:block:name`, in an item position the item `namespace:item:name`; a name `fluid_x` in a block position is the fluid `namespace:fluid:x`. Saving writes the form `namespace:kind:descriptor`. A mod that defines an id of the earlier form gets an error that names the mod and the id. Status: operator.
+- A recipe's id is written `namespace:name`, with the character rules of the namespace and the descriptor above for each part, and is at most 64 characters. Status: operator.
+- The names that find textures and sounds are not ids: changing an id changes no texture or sound. Status: operator.
 - Tree type, facing, growth stage, wet tilled dirt and an open fence gate are states of one kind, never separate ids. Status: operator.
 - The side a torch is set on is its state `facing`, the same state name as stairs use. Its values are `up` (the torch stands on top of a block, upright) and `north`, `south`, `east` and `west`. A side value names the side of the supporting block that the torch is set on, and also the direction the torch leans: its top points away from the supporting block toward that direction. A torch with `facing` `north` is on the north side of its supporting block, sits in the space north of it, and leans north. Status: operator.
 - State names, as the save stores them (`SAVING.md`, Save file): `tree_type`, `orientation` (log), `facing` (stairs and torch), `growth_stage` (crops), `wet` (tilled dirt), `open` (fence gate) and `layers` (snow). Status: operator.
-- A block and the item of the same kind share one id: the dirt block and the dirt item are both `wanderlands:dirt`. Whether an id names the block or the item follows from where it is used: a block in the world, an item in a slot or dropped. Status: operator.
-- No item id carries an `_item` suffix, for any item: tools, food, materials and block items alike. Status: operator.
 
 ## Blocks: ids and states
 
-The block kinds of the MVP (`specification/BLOCKS.md`). The name part of each id is proposed, not yet confirmed: status open, unless a row says otherwise. Every id is in the `wanderlands` namespace.
+The block kinds of the MVP (`specification/BLOCKS.md`). The descriptor of each id is proposed, not yet confirmed: status open, unless a row says otherwise. Every id is in the `wanderlands` namespace and, except water and lava, of the kind `block`.
 
 | Block | Id | States | Status |
 |---|---|---|---|
-| Air | `wanderlands:air` | none | open |
-| Dirt | `wanderlands:dirt` | none | open |
-| Grass block | `wanderlands:grass_block` | none | open |
-| Tilled dirt | `wanderlands:tilled_dirt` | wet: yes or no | id open; one kind with a wet state: operator |
-| Stone | `wanderlands:stone` | none | open |
-| Cobblestone | `wanderlands:cobblestone` | none | open |
-| Sand | `wanderlands:sand` | none | open |
-| Gravel | `wanderlands:gravel` | none | open |
-| Bedrock | `wanderlands:bedrock` | none | open |
-| Coal ore | `wanderlands:coal_ore` | none | open |
-| Copper ore | `wanderlands:copper_ore` | none | open |
-| Iron ore | `wanderlands:iron_ore` | none | open |
-| Gold ore | `wanderlands:gold_ore` | none | open |
-| Diamond ore | `wanderlands:diamond_ore` | none | open |
-| Log (oak wood, birch wood, beech wood, pine wood) | `wanderlands:log` | tree type: oak, birch, beech or pine; orientation: upright, along x or along z ([Blocks: log orientation](#blocks-log-orientation)) | id open; one kind with a tree-type state: operator; orientation state: open |
-| Leaves (oak leaves, birch leaves, beech leaves, pine needles) | `wanderlands:leaves` | tree type | id open; one kind with a tree-type state: operator |
-| Sapling | `wanderlands:sapling` | tree type | id open; one kind with a tree-type state: operator |
-| Planks | `wanderlands:planks` | tree type | id open; one kind with a tree-type state: operator |
-| Grass | `wanderlands:grass` | none | open |
-| High grass | `wanderlands:high_grass` | none | open |
+| Air | `wanderlands:block:air` | none | open |
+| Dirt | `wanderlands:block:dirt` | none | open |
+| Grass block | `wanderlands:block:grass_block` | none | open |
+| Tilled dirt | `wanderlands:block:tilled_dirt` | wet: yes or no | id open; one kind with a wet state: operator |
+| Stone | `wanderlands:block:stone` | none | open |
+| Cobblestone | `wanderlands:block:cobblestone` | none | open |
+| Sand | `wanderlands:block:sand` | none | open |
+| Gravel | `wanderlands:block:gravel` | none | open |
+| Bedrock | `wanderlands:block:bedrock` | none | open |
+| Coal ore | `wanderlands:block:coal_ore` | none | open |
+| Copper ore | `wanderlands:block:copper_ore` | none | open |
+| Iron ore | `wanderlands:block:iron_ore` | none | open |
+| Gold ore | `wanderlands:block:gold_ore` | none | open |
+| Diamond ore | `wanderlands:block:diamond_ore` | none | open |
+| Log (oak wood, birch wood, beech wood, pine wood) | `wanderlands:block:log` | tree type: oak, birch, beech or pine; orientation: upright, along x or along z ([Blocks: log orientation](#blocks-log-orientation)) | id open; one kind with a tree-type state: operator; orientation state: open |
+| Leaves (oak leaves, birch leaves, beech leaves, pine needles) | `wanderlands:block:leaves` | tree type | id open; one kind with a tree-type state: operator |
+| Sapling | `wanderlands:block:sapling` | tree type | id open; one kind with a tree-type state: operator |
+| Planks | `wanderlands:block:planks` | tree type | id open; one kind with a tree-type state: operator |
+| Grass | `wanderlands:block:grass` | none | open |
+| High grass | `wanderlands:block:high_grass` | none | open |
 | Flowers (small) | one id per flower kind (see [Flowers](FLOWERS.md)) | none | open |
 | Flowers (tall) | one id per flower kind (see [Flowers](FLOWERS.md)) | open: whether the lower and upper block are a state | open |
-| Potato crop | `wanderlands:potato_crop` | growth stage | id open; one kind with a growth-stage state: operator; 8 growth stages ([Crops](CROPS.md)): operator |
-| Carrot crop | `wanderlands:carrot_crop` | growth stage | as the potato crop |
-| Wheat crop | `wanderlands:wheat_crop` | growth stage | as the potato crop |
-| Water | `wanderlands:fluid_water` | level (see [Water](FLUIDS.md)) | operator |
-| Lava | `wanderlands:fluid_lava` | level (see [Lava](FLUIDS.md)) | operator |
-| Obsidian | `wanderlands:obsidian` | none | operator |
-| Fire | `wanderlands:fire` | open: whether how long it has burned is a state | open |
-| Workbench | `wanderlands:workbench` | none | open |
-| Furnace | `wanderlands:furnace` | open: whether burning is a state | open |
-| Torch | `wanderlands:torch` | facing: `up`, `north`, `south`, `east`, `west` | state: operator; id open |
-| Bed | `wanderlands:bed` | open: its direction and which of its two squares | open |
-| Fence | `wanderlands:fence` | none; it joins to the blocks next to it | open |
-| Fence gate | `wanderlands:fence_gate` | open: yes or no; its direction is open | id open; one kind with an open state: operator |
-| Wooden stairs | `wanderlands:wooden_stairs` | tree type; facing | id open; one kind with a tree-type state and a facing state: operator |
-| Stone stairs | `wanderlands:stone_stairs` | facing | id open; one kind with a facing state: operator |
-| Glass block | `wanderlands:glass` | none | open: proposed, to confirm |
-| Glass pane | `wanderlands:glass_pane` | open: whether holding water is a state; it joins to the blocks next to it | open: proposed, to confirm |
-| Snow | `wanderlands:snow` | layers: 1 to 8 ([Blocks: snow](#blocks-snow)) | id open; one kind with a layers state of 1 to 8: operator |
-| Snow block | `wanderlands:snow_block` | none | open |
-| Cloud | `wanderlands:cloud` | none | open: proposed, to confirm |
+| Potato crop | `wanderlands:block:potato_crop` | growth stage | id open; one kind with a growth-stage state: operator; 8 growth stages ([Crops](CROPS.md)): operator |
+| Carrot crop | `wanderlands:block:carrot_crop` | growth stage | as the potato crop |
+| Wheat crop | `wanderlands:block:wheat_crop` | growth stage | as the potato crop |
+| Water | `wanderlands:fluid:water` | level (see [Water](FLUIDS.md)) | operator |
+| Lava | `wanderlands:fluid:lava` | level (see [Lava](FLUIDS.md)) | operator |
+| Obsidian | `wanderlands:block:obsidian` | none | operator |
+| Fire | `wanderlands:block:fire` | open: whether how long it has burned is a state | open |
+| Workbench | `wanderlands:block:workbench` | none | open |
+| Furnace | `wanderlands:block:furnace` | open: whether burning is a state | open |
+| Torch | `wanderlands:block:torch` | facing: `up`, `north`, `south`, `east`, `west` | state: operator; id open |
+| Bed | `wanderlands:block:bed` | open: its direction and which of its two squares | open |
+| Fence | `wanderlands:block:fence` | none; it joins to the blocks next to it | open |
+| Fence gate | `wanderlands:block:fence_gate` | open: yes or no; its direction is open | id open; one kind with an open state: operator |
+| Wooden stairs | `wanderlands:block:wooden_stairs` | tree type; facing | id open; one kind with a tree-type state and a facing state: operator |
+| Stone stairs | `wanderlands:block:stone_stairs` | facing | id open; one kind with a facing state: operator |
+| Glass block | `wanderlands:block:glass` | none | open: proposed, to confirm |
+| Glass pane | `wanderlands:block:glass_pane` | open: whether holding water is a state; it joins to the blocks next to it | open: proposed, to confirm |
+| Snow | `wanderlands:block:snow` | layers: 1 to 8 ([Blocks: snow](#blocks-snow)) | id open; one kind with a layers state of 1 to 8: operator |
+| Snow block | `wanderlands:block:snow_block` | none | open |
+| Cloud | `wanderlands:block:cloud` | none | open: proposed, to confirm |
 
-Items with a state (`specification/ITEMS.md`): the log, leaves, sapling, planks and wooden stairs items are each one item kind with a tree-type state. Status: operator. Every other MVP item has no state. A block item's id is its block's id (see Ids); the id of every other item is open.
+Items with a state (`specification/ITEMS.md`): the log, leaves, sapling, planks and wooden stairs items are each one item kind with a tree-type state. Status: operator. Every other MVP item has no state. A block item's id is its block's id with the kind `item`, such as `wanderlands:item:planks` (see Ids); the descriptor of every other item is open.
 
 ## Blocks: properties
 

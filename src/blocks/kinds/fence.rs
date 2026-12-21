@@ -34,9 +34,9 @@ use crate::tick::TICK;
 // Both burn for `WOODEN_BLOCK_BURN_TICKS` (`game-mechanics/FURNACE.md`, Fuel).
 
 /// The fence's id (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
-pub const FENCE_ID: &str = "wanderlands:fence";
+pub const FENCE_ID: &str = "wanderlands:block:fence";
 /// The fence gate's id; open and closed are states of this one kind.
-pub const FENCE_GATE_ID: &str = "wanderlands:fence_gate";
+pub const FENCE_GATE_ID: &str = "wanderlands:block:fence_gate";
 
 /// The height of the fence's model, in blocks (`game-mechanics/BLOCKS.md`,
 /// Blocks: shapes).
@@ -49,7 +49,7 @@ pub const COLLISION_HEIGHT: f32 = 1.5;
 /// One block kind of this module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FenceDef {
-    /// The full block id, `namespace:name` (`game-mechanics/BLOCKS.md`, Ids).
+    /// The full block id, `namespace:block:descriptor` (`game-mechanics/BLOCKS.md`, Ids).
     pub id: &'static str,
     /// The player can place it from the inventory, on a solid block.
     pub placeable: bool,

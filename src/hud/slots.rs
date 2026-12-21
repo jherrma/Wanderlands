@@ -166,7 +166,8 @@ pub fn slot_label(id: &str, count: u32, has_icon: bool) -> String {
     if has_icon {
         return count;
     }
-    let name = id.split_once(':').map_or(id, |(_, name)| name);
+    // The player sees the descriptor (`game-mechanics/BLOCKS.md`, Ids).
+    let name = crate::ids::parse_id(id).map_or(id, |id| id.descriptor);
     if count.is_empty() {
         name.to_owned()
     } else {
@@ -245,8 +246,8 @@ mod tests {
 
     #[test]
     fn a_slot_shows_its_count_but_not_for_a_single_item() {
-        assert_eq!(slot_label("wanderlands:dirt", 12, true), "12");
-        assert_eq!(slot_label("wanderlands:dirt", 1, true), "");
+        assert_eq!(slot_label("wanderlands:block:dirt", 12, true), "12");
+        assert_eq!(slot_label("wanderlands:block:dirt", 1, true), "");
     }
 
     /// The edge and the outline of every slot on screen after `inventory`
@@ -294,8 +295,9 @@ mod tests {
     #[test]
     fn planks_of_two_tree_types_show_two_pictures() {
         use crate::blocks::state::tree_states;
-        let planks =
-            |tree: &str| ItemStack::new("wanderlands:planks", 1).with_states(tree_states(tree));
+        let planks = |tree: &str| {
+            ItemStack::new("wanderlands:item:planks", 1).with_states(tree_states(tree))
+        };
         let mut icons = ItemIcons::default();
         let mut images = Assets::<Image>::default();
         let lookup = AssetLookup::default();

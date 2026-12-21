@@ -154,7 +154,7 @@ mod tests {
     use crate::player::health::MAX_HEALTH;
     use crate::tick::TICKS_PER_SECOND;
 
-    const SAND: &str = "wanderlands:sand";
+    const SAND: &str = "wanderlands:block:sand";
 
     #[test]
     fn the_landing_hit_is_one_heart_for_each_place_fallen_and_at_most_20_hearts() {

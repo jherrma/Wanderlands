@@ -4,16 +4,18 @@
 --
 -- A mod adds items, blocks and crafting recipes. Its ids are in a namespace of
 -- its own (never `wanderlands`) and it cannot define an id that already exists.
+-- An id is `namespace:kind:descriptor`: a block is `ruby_mod:block:...` and the
+-- item that places it `ruby_mod:item:...` (game-mechanics/BLOCKS.md, Ids).
 -- A recipe that would match the same grid as another recipe is an error, and
 -- neither of the two is used, unless it says which recipe of the base game it
 -- replaces (`replaces`).
 
-item { id = "ruby_mod:ruby" }
+item { id = "ruby_mod:item:ruby" }
 
 -- A block of the block table: how hard it is (in steps of 0.1), the tool that
 -- breaks it faster than the hand, and what it drops (itself, unless it says).
 block {
-  id = "ruby_mod:ruby_block", tool = "pickaxe", hardness = 3.0,
+  id = "ruby_mod:block:ruby_block", tool = "pickaxe", hardness = 3.0,
   texture = "ruby_mod:block/ruby_block",
 }
 
@@ -21,22 +23,22 @@ block {
 recipe {
   id = "ruby_mod:ruby",
   pattern = { "C", "S" },
-  keys = { C = "wanderlands:cobblestone", S = "wanderlands:stick" },
-  output = "ruby_mod:ruby", count = 2,
+  keys = { C = "wanderlands:item:cobblestone", S = "wanderlands:item:stick" },
+  output = "ruby_mod:item:ruby", count = 2,
 }
 
 -- Nine rubies make a ruby block.
 recipe {
   id = "ruby_mod:ruby_block",
   pattern = { "RRR", "RRR", "RRR" },
-  keys = { R = "ruby_mod:ruby" },
-  output = "ruby_mod:ruby_block",
+  keys = { R = "ruby_mod:item:ruby" },
+  output = "ruby_mod:item:ruby_block",
 }
 
 -- Replaces the base game's bonemeal recipe: one bone gives two bonemeal.
 recipe {
   id = "ruby_mod:more_bonemeal", replaces = "wanderlands:bonemeal",
   pattern = { "B" },
-  keys = { B = "wanderlands:bone" },
-  output = "wanderlands:bonemeal", count = 2,
+  keys = { B = "wanderlands:item:bone" },
+  output = "wanderlands:item:bonemeal", count = 2,
 }

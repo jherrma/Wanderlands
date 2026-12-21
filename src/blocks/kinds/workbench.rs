@@ -25,7 +25,7 @@ use crate::blocks::times::{self, WOODEN_BLOCK_BURN_TICKS};
 use crate::tick::TICK;
 
 /// The full id of the workbench (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
-pub const WORKBENCH_ID: &str = "wanderlands:workbench";
+pub const WORKBENCH_ID: &str = "wanderlands:block:workbench";
 
 /// The workbench. Its breaking times follow from its hardness
 /// (`game-mechanics/BREAKING-TIMES.md`, row "Workbench").
@@ -127,7 +127,12 @@ mod tests {
 
     #[test]
     fn using_another_block_opens_nothing() {
-        for id in ["wanderlands:dirt", "wanderlands:planks", "", "workbench"] {
+        for id in [
+            "wanderlands:block:dirt",
+            "wanderlands:block:planks",
+            "",
+            "workbench",
+        ] {
             assert_eq!(use_block(id), None, "{id:?} is not a workbench");
         }
     }

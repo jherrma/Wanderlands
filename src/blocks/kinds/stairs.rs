@@ -106,8 +106,8 @@ pub enum Stairs {
 }
 
 impl Stairs {
-    pub const WOODEN_ID: &'static str = "wanderlands:wooden_stairs";
-    pub const STONE_ID: &'static str = "wanderlands:stone_stairs";
+    pub const WOODEN_ID: &'static str = "wanderlands:block:wooden_stairs";
+    pub const STONE_ID: &'static str = "wanderlands:block:stone_stairs";
 
     /// Every stairs item: four wooden stairs and stone stairs.
     pub fn all() -> impl Iterator<Item = Stairs> {
@@ -117,7 +117,7 @@ impl Stairs {
             .chain([Stairs::Stone])
     }
 
-    /// The full id, `namespace:name` (`game-mechanics/BLOCKS.md`, Blocks: ids
+    /// The full id, `namespace:kind:descriptor` (`game-mechanics/BLOCKS.md`, Blocks: ids
     /// and states). The tree type is a state, not part of the id.
     pub fn id(self) -> &'static str {
         match self {
@@ -334,13 +334,13 @@ mod tests {
     #[test]
     fn unknown_or_mismatched_stored_states_are_rejected_without_a_crash() {
         for (id, tree, facing) in [
-            ("wanderlands:wooden_stairs", Some("maple"), "north"),
-            ("wanderlands:wooden_stairs", None, "north"),
-            ("wanderlands:wooden_stairs", Some("oak"), "up"),
-            ("wanderlands:wooden_stairs", Some("oak"), ""),
-            ("wanderlands:stone_stairs", Some("oak"), "north"),
-            ("wanderlands:stone_stairs", None, "NORTH"),
-            ("wanderlands:planks", Some("oak"), "north"),
+            ("wanderlands:block:wooden_stairs", Some("maple"), "north"),
+            ("wanderlands:block:wooden_stairs", None, "north"),
+            ("wanderlands:block:wooden_stairs", Some("oak"), "up"),
+            ("wanderlands:block:wooden_stairs", Some("oak"), ""),
+            ("wanderlands:block:stone_stairs", Some("oak"), "north"),
+            ("wanderlands:block:stone_stairs", None, "NORTH"),
+            ("wanderlands:block:planks", Some("oak"), "north"),
             ("otherpack:wooden_stairs", Some("oak"), "north"),
             ("", None, ""),
         ] {

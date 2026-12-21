@@ -5,7 +5,7 @@ This file states what recipes are and how the player finds and uses them, in the
 ## What a recipe is
 
 - A recipe turns a set of input items into exactly one output: one item kind, in the count the recipe gives. An input may leave an item behind in the grid, such as the empty bucket of the dough recipe (see Food below); an item left behind is not an output, and it is never lost.
-- Each recipe has an id of its own, written like the id of an item kind (`game-mechanics/BLOCKS.md`, Ids), so that it can be named.
+- Each recipe has an id of its own, in the form for recipe ids of `game-mechanics/BLOCKS.md` (Ids), so that it can be named.
 - Some recipes need the inputs in a fixed arrangement. Others accept the inputs in any arrangement.
 - A fixed arrangement is also accepted mirrored, left to right, wherever the mirror image differs from it: for example an axe or a hoe with its head on the other side, or stairs that rise the other way. The mirrored arrangement gives the same output as the original.
 - Every recipe is data. Adding or changing a recipe never needs a change to the game's rules.

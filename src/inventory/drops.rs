@@ -395,8 +395,8 @@ mod tests {
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
-    const DIRT: &str = "wanderlands:dirt";
-    const SAND: &str = "wanderlands:sand";
+    const DIRT: &str = "wanderlands:item:dirt";
+    const SAND: &str = "wanderlands:item:sand";
     /// The top of the ground of the test world.
     const GROUND: i32 = 64;
 

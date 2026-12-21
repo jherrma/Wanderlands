@@ -40,7 +40,7 @@ use crate::blocks::breaking::{LAVA_ID, WATER_ID};
 use crate::blocks::kinds::air::AIR_ID;
 use crate::blocks::kinds::furnace::{Furnace, FurnaceSlots};
 use crate::blocks::state::{BlockStates, MAX_STATES, NO_STATES, is_valid_state_part};
-use crate::ids::is_valid_id;
+use crate::ids::{current_block_id, is_valid_id, is_valid_recipe_id};
 use crate::items::stack::ItemStack;
 use crate::world::block_world::{CHUNK_WIDTH, HIGHEST_LEVEL, LOWEST_LEVEL};
 
@@ -73,12 +73,13 @@ const EARLIER_IDS: [(&str, &str); 2] = [
     ("wanderlands:lava", LAVA_ID),
 ];
 
-/// The current id of `id`: the id that took its place, or `id` itself.
-fn current_id(id: &str) -> &str {
-    EARLIER_IDS
-        .iter()
-        .find(|(earlier, _)| *earlier == id)
-        .map_or(id, |(_, current)| current)
+/// The current id of `id`: the id that took its place, the block or fluid an id of the earlier
+/// form `namespace:name` names (`game-mechanics/BLOCKS.md`, Ids), or `id` itself.
+fn current_id(id: &str) -> String {
+    match EARLIER_IDS.iter().find(|(earlier, _)| *earlier == id) {
+        Some((_, current)) => (*current).to_owned(),
+        None => current_block_id(id).unwrap_or_else(|| id.to_owned()),
+    }
 }
 
 /// A place inside a chunk: x and z from 0 to 15, and the level.
@@ -841,7 +842,9 @@ fn decode_band_layout(bytes: &[u8], with_states: bool) -> Option<Band> {
     for _ in 0..palette_len {
         let len = usize::from(input.u8()?);
         let id = std::str::from_utf8(input.take(len)?).ok()?;
-        if !is_valid_id(id) {
+        // A save of an earlier `save_format` holds ids of the form `namespace:name`, which
+        // [`with_current_ids`] reads as the current ids.
+        if !is_valid_id(id) && !is_valid_recipe_id(id) {
             return None;
         }
         let states = if with_states {
@@ -912,7 +915,7 @@ fn with_current_ids(palette: &[Entry], indices: Vec<u16>) -> (Vec<Entry>, Vec<u1
             {
                 Some(at) => at,
                 None => {
-                    current.push((id.to_owned(), states.clone()));
+                    current.push((id, states.clone()));
                     current.len() - 1
                 }
             };
@@ -1032,26 +1035,26 @@ pub(crate) mod tests {
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
-    const STONE: &str = "wanderlands:stone";
+    const STONE: &str = "wanderlands:block:stone";
     /// The fluid ids of water and lava (`game-mechanics/BLOCKS.md`, Ids).
-    const WATER: &str = "wanderlands:fluid_water";
-    const LAVA: &str = "wanderlands:fluid_lava";
+    const WATER: &str = "wanderlands:fluid:water";
+    const LAVA: &str = "wanderlands:fluid:lava";
 
     /// A chunk with blocks in several bands, many ids in one band, water
     /// with levels, items, a furnace and spreading water.
     pub(crate) fn sample_chunk(chunk: IVec2) -> ChunkSave {
         let mut save = ChunkSave::new(chunk);
         let mut set = |place, id: &str| assert_eq!(save.set_block(place, id), Ok(()));
-        set(LocalPlace::new(0, 0, 0), "wanderlands:bedrock");
+        set(LocalPlace::new(0, 0, 0), "wanderlands:block:bedrock");
         set(LocalPlace::new(15, 64, 15), STONE);
         set(
             LocalPlace::new(3, HIGHEST_LEVEL as u16, 9),
-            "a_pack:odd_block",
+            "a_pack:block:odd_block",
         );
         // More than 256 ids in one band, so its indices need two bytes.
         for i in 0..300u16 {
             let place = LocalPlace::new((i % 16) as u8, 200 + i / 256, ((i / 16) % 16) as u8);
-            set(place, &format!("wanderlands:kind_{i}"));
+            set(place, &format!("wanderlands:block:kind_{i}"));
         }
         // Logs and stairs of one id that differ only in their states, in
         // one band (game-mechanics/BLOCKS.md, Blocks: ids and states).
@@ -1064,7 +1067,7 @@ pub(crate) mod tests {
             assert_eq!(save.set_fluid_level(place, Some(level)), Ok(()));
         }
         save.ground_items.push(GroundItem {
-            stack: ItemStack::new("wanderlands:dirt", 3),
+            stack: ItemStack::new("wanderlands:item:dirt", 3),
             position: Vec3::new(chunk.x as f32 * 16.0 + 0.1, 70.25, -0.0),
             velocity: Vec3::new(0.0, -0.04, 1e-7),
             ticks_lying: 5999,
@@ -1073,8 +1076,8 @@ pub(crate) mod tests {
             place: LocalPlace::new(1, 65, 1),
             furnace: Furnace {
                 slots: FurnaceSlots {
-                    input: Some(ItemStack::new("wanderlands:sand", 5)),
-                    fuel: Some(ItemStack::new("wanderlands:coal", 1)),
+                    input: Some(ItemStack::new("wanderlands:item:sand", 5)),
+                    fuel: Some(ItemStack::new("wanderlands:item:coal", 1)),
                     output: None,
                 },
                 burn_left: 1234,
@@ -1100,32 +1103,32 @@ pub(crate) mod tests {
         vec![
             (
                 LocalPlace::new(2, 66, 3),
-                "wanderlands:log",
+                "wanderlands:block:log",
                 states(&[(TREE_TYPE, "oak"), (ORIENTATION, "x")]),
             ),
             (
                 LocalPlace::new(3, 66, 3),
-                "wanderlands:log",
+                "wanderlands:block:log",
                 states(&[(TREE_TYPE, "oak"), (ORIENTATION, "z")]),
             ),
             (
                 LocalPlace::new(4, 66, 3),
-                "wanderlands:log",
+                "wanderlands:block:log",
                 states(&[(TREE_TYPE, "pine"), (ORIENTATION, "y")]),
             ),
             (
                 LocalPlace::new(5, 66, 3),
-                "wanderlands:wooden_stairs",
+                "wanderlands:block:wooden_stairs",
                 states(&[(TREE_TYPE, "beech"), (FACING, "west")]),
             ),
             (
                 LocalPlace::new(6, 67, 3),
-                "wanderlands:wheat_crop",
+                "wanderlands:block:wheat_crop",
                 states(&[(GROWTH_STAGE, "5")]),
             ),
             (
                 LocalPlace::new(7, 67, 3),
-                "gone_pack:lamp",
+                "gone_pack:block:lamp",
                 states(&[("glow", "bright")]),
             ),
         ]
@@ -1140,7 +1143,7 @@ pub(crate) mod tests {
     #[test]
     fn a_band_that_is_not_valid_is_refused_and_changes_nothing() {
         let air = || (AIR_ID.to_owned(), BlockStates::new());
-        let stone = || ("wanderlands:stone".to_owned(), BlockStates::new());
+        let stone = || ("wanderlands:block:stone".to_owned(), BlockStates::new());
         let indices = |at: u16| {
             let mut indices = vec![0u16; BAND_PLACES];
             indices[5] = at;
@@ -1148,7 +1151,7 @@ pub(crate) mod tests {
         };
         let mut chunk = ChunkSave::new(IVec2::new(1, 1));
         assert_eq!(
-            chunk.set_block(LocalPlace::new(5, 0, 0), "wanderlands:dirt"),
+            chunk.set_block(LocalPlace::new(5, 0, 0), "wanderlands:block:dirt"),
             Ok(())
         );
         let before = chunk.clone();
@@ -1185,7 +1188,7 @@ pub(crate) mod tests {
         );
         assert_eq!(
             chunk.block(LocalPlace::new(5, 0, 0)),
-            Some("wanderlands:stone")
+            Some("wanderlands:block:stone")
         );
     }
 
@@ -1261,7 +1264,7 @@ pub(crate) mod tests {
             .with("tree_type", "oak")
             .unwrap_or_default();
         assert_eq!(
-            save.set_block_with_states(place, "wanderlands:log", &states),
+            save.set_block_with_states(place, "wanderlands:block:log", &states),
             Ok(())
         );
         let Some(BandSlot::Blocks(band)) = save.bands.get(&0) else {
@@ -1293,7 +1296,7 @@ pub(crate) mod tests {
         assert_eq!(read.fluid_level(LocalPlace::new(6, 70, 2)), Some(8));
         assert_eq!(
             read.block(LocalPlace::new(3, 255, 9)),
-            Some("a_pack:odd_block")
+            Some("a_pack:block:odd_block")
         );
     }
 
@@ -1304,7 +1307,7 @@ pub(crate) mod tests {
         let beech = crate::blocks::state::tree_states("beech");
         let chunk = IVec2::new(1, 0);
         let mut save = ChunkSave::new(chunk);
-        let stack = ItemStack::new("wanderlands:log", 2).with_states(beech);
+        let stack = ItemStack::new("wanderlands:item:log", 2).with_states(beech);
         save.ground_items.push(GroundItem {
             stack: stack.clone(),
             position: Vec3::new(16.5, 70.0, 0.5),
@@ -1413,12 +1416,18 @@ pub(crate) mod tests {
         let water = LocalPlace::new(1, 70, 1);
         let lava = LocalPlace::new(2, 70, 1);
         let stone = LocalPlace::new(3, 70, 1);
-        for (place, id, level) in [
-            (water, "wanderlands:water", Some(3)),
-            (lava, "wanderlands:lava", Some(2)),
-            (stone, STONE, None),
+        // The earlier ids break today's id rules, so the band is written as such a save holds it.
+        let mut band = Band::air();
+        for (place, id) in [
+            (water, "wanderlands:water"),
+            (lava, "wanderlands:lava"),
+            (stone, STONE),
         ] {
-            assert_eq!(save.set_block(place, id), Ok(()));
+            let index = place.band_and_index().map_or(0, |(_, index)| index);
+            band.set(index, id, &NO_STATES);
+        }
+        save.bands.insert(70 / 16, BandSlot::Blocks(band));
+        for (place, level) in [(water, Some(3)), (lava, Some(2))] {
             assert_eq!(save.set_fluid_level(place, level), Ok(()));
         }
         let (read, damage) = decode(&encode(&save), chunk)
@@ -1433,6 +1442,32 @@ pub(crate) mod tests {
         assert_eq!(read.block(lava), Some(LAVA));
         assert_eq!(read.fluid_level(lava), Some(2), "the lava keeps its level");
         assert_eq!(read.block(stone), Some(STONE), "other ids are kept");
+    }
+
+    // A save of an earlier `save_format` names blocks `namespace:name`; they read as the
+    // blocks and fluids those names stand for (game-mechanics/BLOCKS.md, Ids).
+    #[test]
+    fn a_band_under_ids_of_the_earlier_form_reads_under_the_current_ids() {
+        let mut band = Band::air();
+        for (index, earlier) in [
+            "wanderlands:dirt",
+            "wanderlands:fluid_water",
+            "a_pack:odd_block",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            band.set(index, earlier, &NO_STATES);
+        }
+        let read = decode_band(&encode_band(&band)).unwrap_or_else(Band::air);
+        assert_eq!(read.id(0), "wanderlands:block:dirt");
+        assert_eq!(read.id(1), WATER);
+        assert_eq!(
+            read.id(2),
+            "a_pack:block:odd_block",
+            "a pack's block keeps its pack"
+        );
+        assert_eq!(read.id(3), AIR_ID);
     }
 
     // A band holding water under both its earlier and its fluid id reads

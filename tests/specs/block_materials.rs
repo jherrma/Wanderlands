@@ -62,7 +62,13 @@ fn the_table_names_every_material_once_and_the_material_none() {
 fn every_block_kind_sounds_like_its_material_in_the_spec() {
     for (name, kinds) in table() {
         for kind in kinds {
-            let id = format!("wanderlands:{kind}");
+            // Water and lava are fluids; every other kind is a block (game-mechanics/BLOCKS.md, Ids).
+            let id_kind = if matches!(kind.as_str(), "water" | "lava") {
+                "fluid"
+            } else {
+                "block"
+            };
+            let id = format!("wanderlands:{id_kind}:{kind}");
             assert_eq!(material(&id), named(&name), "{id}");
         }
     }

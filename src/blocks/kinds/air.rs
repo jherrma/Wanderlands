@@ -2,4 +2,4 @@
 //! block is).
 
 /// The id of air (`game-mechanics/BLOCKS.md`, Ids).
-pub const AIR_ID: &str = "wanderlands:air";
+pub const AIR_ID: &str = "wanderlands:block:air";

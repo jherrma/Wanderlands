@@ -114,14 +114,16 @@ mod tests {
                 "{id} is already defined"
             );
         }
-        let first = registry.register("wanderlands:dirt");
+        let first = registry.register("wanderlands:block:dirt");
         assert!(first.is_ok(), "a new id can be added once");
         assert_eq!(
-            registry.register("wanderlands:dirt"),
-            Err(RegistryError::Duplicate("wanderlands:dirt".to_owned()))
+            registry.register("wanderlands:block:dirt"),
+            Err(RegistryError::Duplicate(
+                "wanderlands:block:dirt".to_owned()
+            ))
         );
         assert_eq!(
-            registry.kind("wanderlands:dirt"),
+            registry.kind("wanderlands:block:dirt"),
             first.ok(),
             "the first kind stays"
         );

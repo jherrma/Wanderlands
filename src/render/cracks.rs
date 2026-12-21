@@ -177,8 +177,8 @@ mod tests {
 
         fn block_id(&self, pos: IVec3) -> Option<&str> {
             match (pos.x, pos.y, pos.z) {
-                (0, 0, 0) => Some("wanderlands:dirt"),
-                (0, 1, 0) => Some("wanderlands:stone"),
+                (0, 0, 0) => Some("wanderlands:block:dirt"),
+                (0, 1, 0) => Some("wanderlands:block:stone"),
                 _ => None,
             }
         }

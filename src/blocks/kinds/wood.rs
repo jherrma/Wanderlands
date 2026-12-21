@@ -37,11 +37,19 @@ pub enum WoodKind {
 impl WoodKind {
     pub const ALL: [WoodKind; 2] = [WoodKind::Log, WoodKind::Planks];
 
-    /// The full id, `namespace:name`.
+    /// The full id of the block (`game-mechanics/BLOCKS.md`, Ids).
     pub fn id(self) -> &'static str {
         match self {
-            WoodKind::Log => "wanderlands:log",
-            WoodKind::Planks => "wanderlands:planks",
+            WoodKind::Log => "wanderlands:block:log",
+            WoodKind::Planks => "wanderlands:block:planks",
+        }
+    }
+
+    /// The full id of the item that places the block.
+    pub fn item_id(self) -> &'static str {
+        match self {
+            WoodKind::Log => "wanderlands:item:log",
+            WoodKind::Planks => "wanderlands:item:planks",
         }
     }
 
@@ -314,13 +322,13 @@ mod tests {
     #[test]
     fn an_unknown_id_or_tree_type_is_rejected_without_a_crash() {
         for (id, tree) in [
-            ("wanderlands:log", "maple"),
-            ("wanderlands:log", ""),
-            ("wanderlands:stone", "oak"),
+            ("wanderlands:block:log", "maple"),
+            ("wanderlands:block:log", ""),
+            ("wanderlands:block:stone", "oak"),
             ("log", "oak"),
             ("otherpack:log", "oak"),
             ("", ""),
-            ("wanderlands:planks", "OAK"),
+            ("wanderlands:block:planks", "OAK"),
         ] {
             assert_eq!(WoodBlock::from_stored(id, tree), None, "{id} with {tree}");
         }

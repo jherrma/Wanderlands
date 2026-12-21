@@ -35,7 +35,7 @@ use super::super::tuning::{AS_SPEC, Tuning};
 use super::plants::write_plants_tuned;
 
 /// The dirt id (`game-mechanics/BLOCKS.md`, Ids).
-const DIRT_ID: &str = "wanderlands:dirt";
+const DIRT_ID: &str = "wanderlands:block:dirt";
 
 /// The blocks a tree stands on: grass block or dirt (issue #67; a sapling
 /// can be planted on the same, `specification/BLOCKS.md`, Sapling).

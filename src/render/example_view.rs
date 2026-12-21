@@ -296,7 +296,7 @@ mod tests {
         }
 
         fn block_id(&self, pos: IVec3) -> Option<&str> {
-            self.is_solid(pos).then_some("wanderlands:stone")
+            self.is_solid(pos).then_some("wanderlands:block:stone")
         }
     }
 

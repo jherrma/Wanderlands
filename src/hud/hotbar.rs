@@ -137,7 +137,7 @@ mod tests {
         let mut app = app_in_the_world();
         app.world_mut()
             .resource_mut::<Inventory>()
-            .add(&ItemStack::new("wanderlands:stick", 7));
+            .add(&ItemStack::new("wanderlands:item:stick", 7));
         app.update();
         let mut labels = app.world_mut().query_filtered::<&Text, With<SlotLabel>>();
         let texts: Vec<String> = labels

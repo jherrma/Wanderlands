@@ -383,7 +383,7 @@ mod tests {
     #[test]
     fn a_block_keeps_the_states_it_was_set_with() {
         let (mut registry, _) = stone_world();
-        let log = registry.register("wanderlands:log").unwrap_or(AIR);
+        let log = registry.register("wanderlands:block:log").unwrap_or(AIR);
         let mut world = BlockWorld::new();
         for (i, pos) in sample_places().into_iter().enumerate() {
             let states = log_states(["oak", "birch"][i % 2], ["x", "y", "z"][i % 3]);
@@ -398,7 +398,7 @@ mod tests {
     #[test]
     fn a_new_block_replaces_the_states_of_the_old_one() {
         let (mut registry, stone) = stone_world();
-        let log = registry.register("wanderlands:log").unwrap_or(AIR);
+        let log = registry.register("wanderlands:block:log").unwrap_or(AIR);
         let mut world = BlockWorld::new();
         let pos = IVec3::new(-3, 70, 18);
         assert_eq!(
@@ -421,7 +421,7 @@ mod tests {
     #[test]
     fn worlds_that_differ_only_in_states_differ() {
         let (mut registry, _) = stone_world();
-        let log = registry.register("wanderlands:log").unwrap_or(AIR);
+        let log = registry.register("wanderlands:block:log").unwrap_or(AIR);
         let pos = IVec3::new(1, 2, 3);
         let mut one = BlockWorld::new();
         let mut other = BlockWorld::new();
@@ -563,7 +563,7 @@ mod tests {
         let mut registry = BlockRegistry::bootstrap();
         let mut kinds = vec![AIR];
         kinds.extend(registry.kind(STONE_ID));
-        kinds.extend(registry.register("wanderlands:dirt").ok());
+        kinds.extend(registry.register("wanderlands:block:dirt").ok());
         let mut world = BlockWorld::new();
         let mut list: Vec<(IVec3, BlockKind)> = Vec::new();
         let ops = random_ops(seed, 4000, &kinds);

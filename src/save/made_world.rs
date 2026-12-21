@@ -325,13 +325,17 @@ pub(crate) mod tests {
         let corner = BlockWorld::chunk_corner(chunk).unwrap_or_default();
         // 0.1 and 0.3 are not exact in binary: the places read back to the bit.
         let here = Vec3::new(corner.x as f32 + 3.1, 70.3, corner.y as f32 + 9.7);
-        let dirt = ItemStack::new("wanderlands:dirt", 1);
+        let dirt = ItemStack::new("wanderlands:item:dirt", 1);
         world.put_item(here, dirt.clone(), true);
         world.put_item(here, dirt.clone(), true);
-        world.put_item(here + Vec3::X, ItemStack::new("gone_pack:gem", 64), true);
+        world.put_item(
+            here + Vec3::X,
+            ItemStack::new("gone_pack:item:gem", 64),
+            true,
+        );
         world.drop_item(
             IVec3::new(corner.x + 5, 66, corner.y + 1),
-            "wanderlands:sand",
+            "wanderlands:item:sand",
             2,
         );
         let lying = |world: &MadeWorld| {
@@ -392,7 +396,7 @@ pub(crate) mod tests {
         world.make_chunk(chunk);
         let corner = BlockWorld::chunk_corner(chunk).unwrap_or_default();
         let here = Vec3::new(corner.x as f32 + 4.5, 70.0, corner.y as f32 + 4.5);
-        world.put_item(here, ItemStack::new("wanderlands:dirt", 1), true);
+        world.put_item(here, ItemStack::new("wanderlands:item:dirt", 1), true);
         let lain = LYING_TICKS / 2;
         for _ in 0..lain {
             age(world.items_mut());
@@ -449,11 +453,11 @@ pub(crate) mod tests {
             (IVec3::new(corner.x, 0, corner.y), AIR_ID),
             (
                 IVec3::new(corner.x + 3, 140, corner.y + 4),
-                "wanderlands:furnace",
+                "wanderlands:block:furnace",
             ),
             (
                 IVec3::new(corner.x + 15, 255, corner.y + 15),
-                "gone_pack:lamp",
+                "gone_pack:block:lamp",
             ),
         ];
         for (pos, id) in changes {
@@ -516,7 +520,7 @@ pub(crate) mod tests {
             .and_then(|s| s.with(ORIENTATION, "z"))
             .unwrap_or_default();
         assert_eq!(
-            world.set_block_with_states(log, "wanderlands:log", &lying),
+            world.set_block_with_states(log, "wanderlands:block:log", &lying),
             Ok(())
         );
 
@@ -571,12 +575,15 @@ pub(crate) mod tests {
         let corner = BlockWorld::chunk_corner(chunk).unwrap_or_default();
         let above = IVec3::new(corner.x, 256, corner.y);
         assert!(
-            world.set_block(above, "wanderlands:stone").is_err(),
+            world.set_block(above, "wanderlands:block:stone").is_err(),
             "no block is placed at level 256"
         );
         assert_eq!(world.block_id(above), None, "nothing is made at level 256");
         assert!(
-            world.set_block(IVec3::new(corner.x, 255, corner.y), "wanderlands:stone") == Ok(()),
+            world.set_block(
+                IVec3::new(corner.x, 255, corner.y),
+                "wanderlands:block:stone"
+            ) == Ok(()),
             "a block is placed at level 255"
         );
         let saved = capture_chunk(&world, chunk);
@@ -588,7 +595,7 @@ pub(crate) mod tests {
         );
         assert_eq!(
             saved.and_then(|save| save.block(LocalPlace::new(0, 255, 0)).map(str::to_owned)),
-            Some("wanderlands:stone".to_owned()),
+            Some("wanderlands:block:stone".to_owned()),
             "the save holds level 255"
         );
     }
@@ -609,10 +616,10 @@ pub(crate) mod tests {
         let mut saved = ChunkSave::new(chunk);
         let kept = LocalPlace::new(7, 64, 7);
         assert_eq!(
-            saved.set_block(LocalPlace::new(0, 0, 0), "wanderlands:bedrock"),
+            saved.set_block(LocalPlace::new(0, 0, 0), "wanderlands:block:bedrock"),
             Ok(())
         );
-        assert_eq!(saved.set_block(kept, "wanderlands:furnace"), Ok(()));
+        assert_eq!(saved.set_block(kept, "wanderlands:block:furnace"), Ok(()));
         let mut bytes = encode(&saved);
         // The header is 13 bytes; the first band, band 0, starts with its
         // number and its length, then its own bytes, checked by its CRC-32.
@@ -635,7 +642,7 @@ pub(crate) mod tests {
         }
         assert_eq!(
             world.block_id(kept.in_world(corner)),
-            Some("wanderlands:furnace"),
+            Some("wanderlands:block:furnace"),
             "a whole band is as the save held it"
         );
         assert_eq!(
@@ -745,16 +752,21 @@ pub(crate) mod tests {
             (at(0, 0, 0), AIR_ID, BlockStates::new(), None),
             (
                 at(5, 15, 5),
-                "wanderlands:furnace",
+                "wanderlands:block:furnace",
                 BlockStates::new(),
                 None,
             ),
-            (at(5, 16, 5), "wanderlands:log", lying.clone(), None),
-            (at(6, 16, 5), "wanderlands:log", lying, None),
-            (at(7, 100, 7), "gone_pack:lamp", BlockStates::new(), None),
+            (at(5, 16, 5), "wanderlands:block:log", lying.clone(), None),
+            (at(6, 16, 5), "wanderlands:block:log", lying, None),
+            (
+                at(7, 100, 7),
+                "gone_pack:block:lamp",
+                BlockStates::new(),
+                None,
+            ),
             (
                 at(15, 255, 15),
-                "wanderlands:stone",
+                "wanderlands:block:stone",
                 BlockStates::new(),
                 None,
             ),

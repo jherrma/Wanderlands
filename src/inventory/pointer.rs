@@ -163,8 +163,8 @@ mod tests {
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
-    const DIRT: &str = "wanderlands:dirt";
-    const SAND: &str = "wanderlands:sand";
+    const DIRT: &str = "wanderlands:item:dirt";
+    const SAND: &str = "wanderlands:item:sand";
     const LEFT: MouseButton = MouseButton::Left;
     const RIGHT: MouseButton = MouseButton::Right;
 
@@ -175,7 +175,7 @@ mod tests {
     /// `count` planks of the tree type `tree`.
     fn planks(tree: &str, count: u32) -> Option<ItemStack> {
         let states = crate::blocks::state::tree_states(tree);
-        Some(ItemStack::new("wanderlands:planks", count).with_states(states))
+        Some(ItemStack::new("wanderlands:item:planks", count).with_states(states))
     }
 
     // specification/ITEMS.md, Wood and planks: planks of different tree
@@ -348,7 +348,7 @@ mod tests {
         }
     }
 
-    const PLANKS: &str = "wanderlands:planks";
+    const PLANKS: &str = "wanderlands:item:planks";
 
     /// `inventory` with planks in the left column of its crafting grid,
     /// `count` in each of the two slots: the pattern of sticks
@@ -404,19 +404,23 @@ mod tests {
         let mut inventory = full_but_first(stack(SAND, STACK_LIMIT));
         assert_eq!(inventory.open_workbench(), vec![]);
         for slot in 0..3 {
-            inventory.click(Slot::Craft(slot), &mut stack("wanderlands:wheat", 1), LEFT);
+            inventory.click(
+                Slot::Craft(slot),
+                &mut stack("wanderlands:item:wheat", 1),
+                LEFT,
+            );
         }
-        let water = "wanderlands:iron_water_bucket";
+        let water = "wanderlands:item:iron_water_bucket";
         inventory.click(Slot::Craft(4), &mut stack(water, 1), LEFT);
         let mut held = None;
         inventory.click(Slot::Output, &mut held, LEFT);
         assert_eq!(
             held.map(|dough| dough.id),
-            Some("wanderlands:dough".to_owned())
+            Some("wanderlands:item:dough".to_owned())
         );
         assert_eq!(
             inventory.get(Slot::Craft(4)),
-            stack("wanderlands:iron_bucket", 1).as_ref(),
+            stack("wanderlands:item:iron_bucket", 1).as_ref(),
             "the empty bucket is in the grid"
         );
     }

@@ -663,7 +663,7 @@ mod tests {
         assert!(shown_slots(&mut app).is_empty());
     }
 
-    const DIRT: &str = "wanderlands:dirt";
+    const DIRT: &str = "wanderlands:item:dirt";
 
     /// The world app with the inventory screen open, `inventory` in it and
     /// `held` on the pointer.
@@ -847,7 +847,7 @@ mod tests {
     fn a_left_click_on_the_output_slot_puts_the_output_on_the_pointer() {
         // specification/ITEMS.md, The inventory screen: a left click on the
         // output slot takes the whole output onto the pointer.
-        const PLANKS: &str = "wanderlands:planks";
+        const PLANKS: &str = "wanderlands:item:planks";
         let mut inventory = Inventory::default();
         for slot in [0, 2] {
             let mut planks = Some(ItemStack::new(PLANKS, 1));
@@ -869,8 +869,8 @@ mod tests {
 
     use crate::hud::slots::SlotLabel;
 
-    const RAW_IRON: &str = "wanderlands:raw_iron";
-    const COAL: &str = "wanderlands:coal";
+    const RAW_IRON: &str = "wanderlands:item:raw_iron";
+    const COAL: &str = "wanderlands:item:coal";
     /// Where the used furnace stands in the furnace tests.
     const FURNACE_PLACE: IVec3 = IVec3::new(3, 20, 5);
 

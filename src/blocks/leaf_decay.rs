@@ -229,14 +229,14 @@ mod tests {
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use super::*;
-    use crate::blocks::kinds::sapling::SAPLING_ID;
+    use crate::blocks::kinds::sapling::SAPLING_ITEM_ID;
     use crate::blocks::state::BlockStates;
     use crate::blocks::state::TREE_TYPE;
     use crate::blocks::tree_type::TreeType;
     use crate::crafting::recipes::STICK_ID;
     use crate::items::stack::ItemStack;
 
-    const LOG: &str = "wanderlands:log";
+    const LOG: &str = "wanderlands:block:log";
 
     /// A world of a few blocks, every place known unless listed as unknown.
     #[derive(Default)]
@@ -482,7 +482,7 @@ mod tests {
             .unwrap_or_default();
         for (pos, stack) in &world.items {
             assert!(crown.contains(pos), "{stack:?} lies where leaves decayed");
-            let sapling = stack.id == SAPLING_ID && stack.count == 1 && stack.states == birch;
+            let sapling = stack.id == SAPLING_ITEM_ID && stack.count == 1 && stack.states == birch;
             let sticks = stack.id == STICK_ID && (1..=2).contains(&stack.count);
             assert!(sapling || sticks, "{stack:?}");
         }

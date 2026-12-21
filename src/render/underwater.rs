@@ -174,7 +174,7 @@ mod tests {
         fn block_id(&self, pos: IVec3) -> Option<&str> {
             let inside = (0..POOL_SIDE).contains(&pos.x) && (0..POOL_SIDE).contains(&pos.z);
             match pos.y {
-                0 if inside => Some("wanderlands:dirt"),
+                0 if inside => Some("wanderlands:block:dirt"),
                 1..=4 if inside => Some(WATER_ID),
                 _ => None,
             }

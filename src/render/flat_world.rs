@@ -3067,8 +3067,8 @@ mod tests {
 
         fn block_id(&self, pos: IVec3) -> Option<&str> {
             match (pos.x, pos.y, pos.z) {
-                (0, 0, 0) => Some("wanderlands:dirt"),
-                (0, 1, 0) => Some("wanderlands:stone"),
+                (0, 0, 0) => Some("wanderlands:block:dirt"),
+                (0, 1, 0) => Some("wanderlands:block:stone"),
                 _ => None,
             }
         }
@@ -3103,8 +3103,12 @@ mod tests {
                 .sum::<usize>()
         };
         // Each block shows five faces: the sixth is covered by the other.
-        assert_eq!(faces("wanderlands:dirt"), 5, "dirt");
-        assert_eq!(faces("wanderlands:stone"), 5, "stone, above the surface");
+        assert_eq!(faces("wanderlands:block:dirt"), 5, "dirt");
+        assert_eq!(
+            faces("wanderlands:block:stone"),
+            5,
+            "stone, above the surface"
+        );
     }
 
     /// A drawn world of a 2 by 1 square: dirt at (0, 0, 0) and (1, 0, 0),
@@ -3127,7 +3131,7 @@ mod tests {
 
         fn block_id(&self, pos: IVec3) -> Option<&str> {
             match (pos.x, pos.y, pos.z) {
-                (0..=1, 0, 0) => Some("wanderlands:dirt"),
+                (0..=1, 0, 0) => Some("wanderlands:block:dirt"),
                 (0..=1, 1, 0) => Some(WATER_ID),
                 _ => None,
             }
@@ -3151,7 +3155,7 @@ mod tests {
         };
         // Each dirt block hides one side of the other; its top stays, under the water.
         assert_eq!(
-            faces("wanderlands:dirt"),
+            faces("wanderlands:block:dirt"),
             10,
             "dirt, its top under water included"
         );
@@ -3184,7 +3188,7 @@ mod tests {
         fn block_id(&self, pos: IVec3) -> Option<&str> {
             match (pos.x, pos.y, pos.z) {
                 (0..=1, 0, 0) => Some(leaves::ID),
-                (2..=3, 0, 0) => Some("wanderlands:dirt"),
+                (2..=3, 0, 0) => Some("wanderlands:block:dirt"),
                 _ => None,
             }
         }
@@ -3506,7 +3510,7 @@ mod tests {
         // A block that cannot be seen through hides the face behind it, also
         // a face of leaves; through leaves its own face is seen.
         let leaves = faces_of(&Hedge, leaves::ID);
-        let dirt = faces_of(&Hedge, "wanderlands:dirt");
+        let dirt = faces_of(&Hedge, "wanderlands:block:dirt");
         assert!(
             dirt.contains(&(IVec3::NEG_X, IVec3::new(2, 0, 0))),
             "the dirt shows its face to the leaves: {dirt:?}"
@@ -3540,7 +3544,7 @@ mod tests {
         }
 
         fn block_id(&self, pos: IVec3) -> Option<&str> {
-            (pos == IVec3::ZERO).then_some("wanderlands:grass_block")
+            (pos == IVec3::ZERO).then_some("wanderlands:block:grass_block")
         }
     }
 
@@ -3766,7 +3770,7 @@ mod tests {
 
         fn block_id(&self, pos: IVec3) -> Option<&str> {
             if pos.y == 0 {
-                return Some("wanderlands:dirt");
+                return Some("wanderlands:block:dirt");
             }
             self.0.contains_key(&pos).then_some(WATER_ID)
         }
@@ -3941,7 +3945,7 @@ mod tests {
         assert!(FluidWorld::replace(
             &mut world,
             column(0),
-            Some("wanderlands:stone"),
+            Some("wanderlands:block:stone"),
             None
         ));
         for y in 1..=6 {
@@ -3957,7 +3961,7 @@ mod tests {
         let steps: [(i32, Option<&str>); 6] = [
             (1, None),
             (1, Some(WATER_ID)),
-            (3, Some("wanderlands:stone")),
+            (3, Some("wanderlands:block:stone")),
             (6, None),
             (7, Some(WATER_ID)),
             (8, Some(WATER_ID)),
@@ -4122,7 +4126,7 @@ mod tests {
             if !inside || self.removed.contains(&pos) {
                 return None;
             }
-            Some("wanderlands:stone")
+            Some("wanderlands:block:stone")
         }
 
         fn chunk_stamp(&self, chunk: IVec2) -> u64 {
@@ -4345,7 +4349,7 @@ mod tests {
         fn block_id(&self, pos: IVec3) -> Option<&str> {
             let chunk = IVec2::new(pos.x, pos.z).div_euclid(IVec2::splat(CHUNK_SIDE));
             ((0..=2).contains(&pos.y) && self.chunks.contains(&chunk))
-                .then_some("wanderlands:stone")
+                .then_some("wanderlands:block:stone")
         }
 
         fn drawn_chunks(&self) -> Vec<IVec2> {
@@ -5076,7 +5080,7 @@ mod tests {
 
         fn block_id(&self, pos: IVec3) -> Option<&str> {
             match (pos.x, pos.y, pos.z) {
-                (0..=4, 0, 0..=4) | (2, 1, 2) | (8, 3, 8) => Some("wanderlands:stone"),
+                (0..=4, 0, 0..=4) | (2, 1, 2) | (8, 3, 8) => Some("wanderlands:block:stone"),
                 (0, 1, 0) => Some(WATER_ID),
                 _ => None,
             }
@@ -5093,7 +5097,7 @@ mod tests {
         let kinds = shaded_chunk_faces(&Yard, IVec2::ZERO, shading);
         kinds
             .iter()
-            .filter(|(look, _)| look.id == "wanderlands:stone")
+            .filter(|(look, _)| look.id == "wanderlands:block:stone")
             .find_map(|(_, faces)| {
                 (0..faces.blocks.len()).find_map(|quad| {
                     let facing = faces.normal_at(quad * 4);
@@ -5260,7 +5264,7 @@ mod tests {
 
         fn block_id(&self, pos: IVec3) -> Option<&str> {
             match (pos.x, pos.y, pos.z) {
-                (3, 0, 3) => Some("wanderlands:stone"),
+                (3, 0, 3) => Some("wanderlands:block:stone"),
                 (0..=7, 0, 0..=7) => Some(GRASS_BLOCK_ID),
                 _ => None,
             }
@@ -5318,7 +5322,7 @@ mod tests {
     #[derive(Resource)]
     struct Bloom;
 
-    const POPPY: &str = "wanderlands:poppy";
+    const POPPY: &str = "wanderlands:block:poppy";
 
     impl DrawnWorld for Bloom {
         fn is_solid(&self, pos: IVec3) -> bool {
@@ -5335,9 +5339,9 @@ mod tests {
 
         fn block_id(&self, pos: IVec3) -> Option<&str> {
             match (pos.x, pos.y, pos.z) {
-                (1, 0, 1) => Some("wanderlands:dirt"),
+                (1, 0, 1) => Some("wanderlands:block:dirt"),
                 (1, 1, 1) => Some(POPPY),
-                (2, 1, 1) => Some("wanderlands:stone"),
+                (2, 1, 1) => Some("wanderlands:block:stone"),
                 _ => None,
             }
         }
@@ -5402,7 +5406,7 @@ mod tests {
             }
             fn block_id(&self, pos: IVec3) -> Option<&str> {
                 match (pos.x, pos.y, pos.z) {
-                    (1..=2, 0, 1) => Some("wanderlands:dirt"),
+                    (1..=2, 0, 1) => Some("wanderlands:block:dirt"),
                     (2, 1, 1) if self.0 => Some(POPPY),
                     _ => None,
                 }
@@ -5414,7 +5418,7 @@ mod tests {
         let top_colours = |world: &Field| {
             shaded_chunk_faces(world, IVec2::ZERO, Shading::in_play(true))
                 .into_iter()
-                .filter(|(look, _)| look.id == "wanderlands:dirt")
+                .filter(|(look, _)| look.id == "wanderlands:block:dirt")
                 .flat_map(|(_, faces)| {
                     (0..faces.blocks.len())
                         .filter(|&q| {
@@ -5452,7 +5456,7 @@ mod tests {
 
         fn block_id(&self, pos: IVec3) -> Option<&str> {
             match (pos.x, pos.y, pos.z) {
-                (1, 0, 1) => Some("wanderlands:dirt"),
+                (1, 0, 1) => Some("wanderlands:block:dirt"),
                 (1, 1, 1) => Some(torch::ID),
                 _ => None,
             }
@@ -5525,7 +5529,7 @@ mod tests {
         fn block_id(&self, pos: IVec3) -> Option<&str> {
             let inside = (0..Self::SIDE).contains(&pos.x) && (0..Self::SIDE).contains(&pos.z);
             match pos.y {
-                0 if inside => Some("wanderlands:stone"),
+                0 if inside => Some("wanderlands:block:stone"),
                 1..=4 if inside && (pos.x + pos.y + pos.z) % 2 == 0 => Some(leaves::ID),
                 _ => None,
             }

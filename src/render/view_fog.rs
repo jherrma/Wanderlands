@@ -292,7 +292,7 @@ mod tests {
 
         fn block_id(&self, pos: IVec3) -> Option<&str> {
             let chunk = IVec2::new(pos.x, pos.z).div_euclid(IVec2::splat(CHUNK_SIDE));
-            (pos.y == 0 && self.chunks.contains(&chunk)).then_some("wanderlands:stone")
+            (pos.y == 0 && self.chunks.contains(&chunk)).then_some("wanderlands:block:stone")
         }
 
         fn drawn_chunks(&self) -> Vec<IVec2> {

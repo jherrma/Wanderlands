@@ -9,10 +9,8 @@
 use crate::blocks::breaking::item_face_texture;
 use crate::blocks::def::Face;
 use crate::blocks::kinds::crops::WHEAT_ID;
-use crate::blocks::kinds::fence::{FENCE_GATE_ID, FENCE_ID};
-use crate::blocks::kinds::furnace::FURNACE_ID;
 use crate::blocks::kinds::plants::WHEAT_SEEDS_ID;
-use crate::blocks::kinds::sapling::SAPLING_ID;
+use crate::blocks::kinds::sapling::SAPLING_ITEM_ID;
 use crate::blocks::state::{BlockStates, TREE_TYPE};
 use crate::blocks::tree_type::TreeType;
 use crate::crafting::recipes::{
@@ -31,8 +29,15 @@ pub const STICK_TEXTURE: &str = "wanderlands:item/stick";
 /// The texture the furnace's item shows: the front of the furnace.
 const FURNACE_ICON: &str = "wanderlands:block/furnace_front";
 
+/// The id of the furnace item.
+const FURNACE_ITEM_ID: &str = "wanderlands:item:furnace";
+/// The id of the fence item.
+const FENCE_ITEM_ID: &str = "wanderlands:item:fence";
+/// The id of the fence gate item.
+const FENCE_GATE_ITEM_ID: &str = "wanderlands:item:fence_gate";
+
 /// The item kinds, other than the tools, that show a texture of their own,
-/// named after the kind: `wanderlands:iron_ingot` shows
+/// named after the kind: `wanderlands:item:iron_ingot` shows
 /// `wanderlands:item/iron_ingot`. Every tool, every food and every material of
 /// [`materials`] shows one too.
 const OWN_PICTURES: &[&str] = &[
@@ -44,17 +49,17 @@ const OWN_PICTURES: &[&str] = &[
     IRON_INGOT_ID,
     COPPER_INGOT_ID,
     GOLD_INGOT_ID,
-    "wanderlands:raw_iron",
-    "wanderlands:raw_copper",
-    "wanderlands:raw_gold",
+    "wanderlands:item:raw_iron",
+    "wanderlands:item:raw_copper",
+    "wanderlands:item:raw_gold",
     DIAMOND_ID,
     COAL_ID,
     CHARCOAL_ID,
     TORCH_ID,
     BONE_ID,
     BONEMEAL_ID,
-    FENCE_ID,
-    FENCE_GATE_ID,
+    FENCE_ITEM_ID,
+    FENCE_GATE_ITEM_ID,
     GLASS_PANE_ID,
     WHEAT_ID,
     WHEAT_SEEDS_ID,
@@ -72,7 +77,7 @@ pub fn icon_texture(id: &str, states: &BlockStates) -> Option<String> {
 /// `namespace:item/<tree>_sapling` (issue #717). `None` for any other item
 /// and for a sapling without a known tree type.
 fn sapling_texture(id: &str, states: &BlockStates) -> Option<String> {
-    if id != SAPLING_ID {
+    if id != SAPLING_ITEM_ID {
         return None;
     }
     let tree = states.get(TREE_TYPE).and_then(TreeType::from_state_value)?;
@@ -81,7 +86,7 @@ fn sapling_texture(id: &str, states: &BlockStates) -> Option<String> {
 
 /// The texture of an item that shows a picture of its own, if it does.
 fn item_texture(id: &str) -> Option<String> {
-    if id == FURNACE_ID {
+    if id == FURNACE_ITEM_ID {
         return Some(FURNACE_ICON.to_owned());
     }
     let own = OWN_PICTURES.contains(&id)
@@ -91,7 +96,8 @@ fn item_texture(id: &str) -> Option<String> {
         || Bucket::from_id(id).is_some()
         || id == FISHING_ROD_ID
         || id == food::DOUGH_ID;
-    own.then(|| id.replacen(':', ":item/", 1))
+    let id = crate::ids::parse_id(id)?;
+    own.then(|| format!("{}:item/{}", id.namespace, id.descriptor))
 }
 
 #[cfg(test)]
@@ -160,7 +166,13 @@ mod tests {
             .chain(stone_blocks().iter().map(|block| block.id))
             .chain(FENCES.iter().map(|fence| fence.id))
             .chain(WoodKind::ALL.map(WoodKind::id))
-            .chain([FURNACE_ID, BED.id, WORKBENCH_ID, leaves::ID, glass::ID]);
+            .chain([
+                crate::blocks::kinds::furnace::FURNACE_ID,
+                BED.id,
+                WORKBENCH_ID,
+                leaves::ID,
+                glass::ID,
+            ]);
         for block in blocks {
             for tool in every_tool() {
                 if let Some((item, _)) = breaking::drop(block, tool) {
@@ -174,7 +186,8 @@ mod tests {
     /// The states an item of the kind `id` is held in: the wood kinds carry
     /// a tree type.
     fn held_states(id: &str) -> BlockStates {
-        if WoodKind::from_id(id).is_some() {
+        let block = crate::ids::block_of_item(id).unwrap_or_default();
+        if WoodKind::from_id(&block).is_some() {
             tree_states("oak")
         } else {
             BlockStates::new()
@@ -198,8 +211,8 @@ mod tests {
 
     #[test]
     fn planks_show_the_picture_of_their_tree_type() {
-        let oak = icon_texture(WoodKind::Planks.id(), &tree_states("oak"));
-        let birch = icon_texture(WoodKind::Planks.id(), &tree_states("birch"));
+        let oak = icon_texture(WoodKind::Planks.item_id(), &tree_states("oak"));
+        let birch = icon_texture(WoodKind::Planks.item_id(), &tree_states("birch"));
         assert!(oak.is_some() && birch.is_some() && oak != birch);
     }
 }

@@ -374,12 +374,14 @@ pub(super) mod tests {
 
     use super::*;
 
-    const SAND: &str = "wanderlands:sand";
-    const GRAVEL: &str = "wanderlands:gravel";
-    const STONE: &str = "wanderlands:stone";
-    const DIRT: &str = "wanderlands:dirt";
-    const GRASS: &str = "wanderlands:grass";
-    const SAPLING: &str = "wanderlands:sapling";
+    const SAND: &str = "wanderlands:block:sand";
+    /// The item sand drops (`game-mechanics/BLOCKS.md`, Ids).
+    const SAND_ITEM: &str = "wanderlands:item:sand";
+    const GRAVEL: &str = "wanderlands:block:gravel";
+    const STONE: &str = "wanderlands:block:stone";
+    const DIRT: &str = "wanderlands:block:dirt";
+    const GRASS: &str = "wanderlands:block:grass";
+    const SAPLING: &str = "wanderlands:block:sapling";
 
     /// A world of a few blocks for the tests: level 0 and up, every place
     /// never set is air. It has no top: the falling area does not know the
@@ -647,7 +649,7 @@ pub(super) mod tests {
         // specification/FALLING-BLOCKS.md, When a block falls.
         let world = TestWorld::made(&[
             (IVec3::new(0, 1, 0), WATER_ID),
-            (IVec3::new(0, 2, 0), "wanderlands:grass"),
+            (IVec3::new(0, 2, 0), "wanderlands:block:grass"),
             (IVec3::new(0, 3, 0), STONE),
             (IVec3::new(0, 4, 0), SAND),
         ]);
@@ -754,7 +756,7 @@ pub(super) mod tests {
             }],
             "it broke above the sapling into the drop breaking gives"
         );
-        assert_eq!(drop(SAND, None), Some((SAND, 1)), "sand drops itself");
+        assert_eq!(drop(SAND, None), Some((SAND_ITEM, 1)), "sand drops itself");
     }
 
     #[test]
@@ -768,7 +770,10 @@ pub(super) mod tests {
         assert!(world.remove_block(IVec3::new(0, 49, 0)));
         tick(&mut world, &mut falling);
         settle_all(&mut world, &mut falling);
-        assert_eq!(world.items, vec![(IVec3::new(0, 5, 0), SAND.to_owned(), 1)]);
+        assert_eq!(
+            world.items,
+            vec![(IVec3::new(0, 5, 0), SAND_ITEM.to_owned(), 1)]
+        );
     }
 
     #[test]

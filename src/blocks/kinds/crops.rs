@@ -22,14 +22,14 @@ use crate::items::stack::ItemStack;
 use crate::items::tools::{Tool, ToolClass};
 
 /// The id of tilled dirt (`game-mechanics/BLOCKS.md`, Ids).
-pub const TILLED_DIRT_ID: &str = "wanderlands:tilled_dirt";
+pub const TILLED_DIRT_ID: &str = "wanderlands:block:tilled_dirt";
 /// The id of wheat, the produce of the wheat crop. Item ids are open in the
 /// game spec; this one is proposed.
-pub const WHEAT_ID: &str = "wanderlands:wheat";
+pub const WHEAT_ID: &str = "wanderlands:item:wheat";
 
 /// The ids of the blocks a hoe turns into tilled dirt: dirt and the grass
 /// block (`specification/BLOCKS.md`, Dirt, Grass block).
-const TILLABLE_IDS: [&str; 2] = ["wanderlands:dirt", "wanderlands:grass_block"];
+const TILLABLE_IDS: [&str; 2] = ["wanderlands:block:dirt", "wanderlands:block:grass_block"];
 
 /// The last growth stage: a crop at it is grown. Stages run from 0 when
 /// planted to 7 (`game-mechanics/CROPS.md`, Crops).
@@ -60,9 +60,9 @@ impl Crop {
     /// The full id of the crop block (`game-mechanics/BLOCKS.md`, Ids).
     pub fn id(self) -> &'static str {
         match self {
-            Crop::Potato => "wanderlands:potato_crop",
-            Crop::Carrot => "wanderlands:carrot_crop",
-            Crop::Wheat => "wanderlands:wheat_crop",
+            Crop::Potato => "wanderlands:block:potato_crop",
+            Crop::Carrot => "wanderlands:block:carrot_crop",
+            Crop::Wheat => "wanderlands:block:wheat_crop",
         }
     }
 
@@ -227,9 +227,9 @@ mod tests {
         for crop in Crop::ALL {
             assert!(crop.stands_on(TILLED_DIRT_ID), "{crop:?}");
             for ground in [
-                "wanderlands:dirt",
-                "wanderlands:grass_block",
-                "wanderlands:sand",
+                "wanderlands:block:dirt",
+                "wanderlands:block:grass_block",
+                "wanderlands:block:sand",
             ] {
                 assert!(!crop.stands_on(ground), "{crop:?} on {ground}");
             }
@@ -244,18 +244,24 @@ mod tests {
                 class: ToolClass::Hoe,
                 material,
             });
-            assert!(hoe_tills(hoe, "wanderlands:dirt"), "{material:?}");
-            assert!(hoe_tills(hoe, "wanderlands:grass_block"), "{material:?}");
-            assert!(!hoe_tills(hoe, "wanderlands:stone"), "{material:?}");
+            assert!(hoe_tills(hoe, "wanderlands:block:dirt"), "{material:?}");
+            assert!(
+                hoe_tills(hoe, "wanderlands:block:grass_block"),
+                "{material:?}"
+            );
+            assert!(!hoe_tills(hoe, "wanderlands:block:stone"), "{material:?}");
             assert!(!hoe_tills(hoe, TILLED_DIRT_ID), "{material:?}");
         }
         let shovel = Some(Tool {
             class: ToolClass::Shovel,
             material: Material::Iron,
         });
-        assert!(!hoe_tills(shovel, "wanderlands:dirt"), "only the hoe tills");
         assert!(
-            !hoe_tills(None, "wanderlands:dirt"),
+            !hoe_tills(shovel, "wanderlands:block:dirt"),
+            "only the hoe tills"
+        );
+        assert!(
+            !hoe_tills(None, "wanderlands:block:dirt"),
             "the hand does not till"
         );
     }

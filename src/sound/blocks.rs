@@ -358,7 +358,7 @@ mod tests {
     #[test]
     fn steps_sound_like_the_block_stood_on() {
         // game-mechanics/SOUND.md, Block materials.
-        let world = Patch::default().with(IVec3::ZERO, "wanderlands:gravel");
+        let world = Patch::default().with(IVec3::ZERO, "wanderlands:block:gravel");
         assert_eq!(
             ground_material(&world, Vec3::new(0.5, 1.0, 0.5)),
             Some(Material::Gravel)
@@ -368,8 +368,8 @@ mod tests {
     #[test]
     fn a_plant_at_the_feet_does_not_take_the_place_of_the_ground() {
         let world = Patch::default()
-            .with(IVec3::ZERO, "wanderlands:grass_block")
-            .with(IVec3::Y, "wanderlands:grass");
+            .with(IVec3::ZERO, "wanderlands:block:grass_block")
+            .with(IVec3::Y, "wanderlands:block:grass");
         assert_eq!(
             ground_material(&world, Vec3::new(0.5, 1.0, 0.5)),
             Some(Material::Grass)
@@ -379,7 +379,7 @@ mod tests {
     #[test]
     fn standing_on_the_edge_of_a_block_sounds_like_that_block() {
         // The middle of the feet is over air, one corner over stone.
-        let world = Patch::default().with(IVec3::ZERO, "wanderlands:stone");
+        let world = Patch::default().with(IVec3::ZERO, "wanderlands:block:stone");
         assert_eq!(
             ground_material(&world, Vec3::new(1.2, 1.0, 0.5)),
             Some(Material::Stone)
@@ -389,7 +389,7 @@ mod tests {
     #[test]
     fn standing_on_a_fence_sounds_like_wood() {
         // A fence reaches 1.5 blocks high (game-mechanics/BLOCKS.md).
-        let world = Patch::default().with(IVec3::ZERO, "wanderlands:fence");
+        let world = Patch::default().with(IVec3::ZERO, "wanderlands:block:fence");
         assert_eq!(
             ground_material(&world, Vec3::new(0.5, 1.5, 0.5)),
             Some(Material::Wood)
@@ -401,7 +401,7 @@ mod tests {
     fn dig(ticks: u32) -> Vec<BlockSound> {
         let pos = IVec3::new(2, 0, 0);
         let mut world = World::new();
-        world.insert_resource(Patch::default().with(pos, "wanderlands:planks"));
+        world.insert_resource(Patch::default().with(pos, "wanderlands:block:planks"));
         world.init_resource::<Messages<BlockSound>>();
         world.init_resource::<BreakProgress>();
         for _ in 0..ticks {
@@ -446,7 +446,7 @@ mod tests {
         let sounds = sounds_of(
             Some(BlockBroken {
                 pos: IVec3::new(0, 3, 0),
-                id: "wanderlands:glass".into(),
+                id: "wanderlands:block:glass".into(),
                 drops: vec![],
             }),
             None,
@@ -467,7 +467,7 @@ mod tests {
             None,
             Some(BlockPlaced {
                 pos: IVec3::new(-1, 0, 4),
-                id: "wanderlands:sand".into(),
+                id: "wanderlands:block:sand".into(),
             }),
         );
         assert_eq!(
@@ -486,12 +486,12 @@ mod tests {
         let sounds = sounds_of(
             Some(BlockBroken {
                 pos: IVec3::ZERO,
-                id: "wanderlands:fire".into(),
+                id: "wanderlands:block:fire".into(),
                 drops: vec![],
             }),
             Some(BlockPlaced {
                 pos: IVec3::ZERO,
-                id: "wanderlands:cloud".into(),
+                id: "wanderlands:block:cloud".into(),
             }),
         );
         assert_eq!(sounds, vec![]);

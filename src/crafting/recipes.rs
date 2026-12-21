@@ -23,7 +23,7 @@
     reason = "the workbench screen does not call the recipes yet"
 )]
 
-use crate::blocks::kinds::stone::{COBBLESTONE_ID, STONE_ID};
+use crate::blocks::kinds::stone::{COBBLESTONE_ITEM_ID, STONE_ITEM_ID};
 use crate::blocks::kinds::torch;
 use crate::blocks::kinds::wood::WoodKind;
 use crate::scripting::content::{Content, active};
@@ -34,8 +34,13 @@ use crate::blocks::tree_type::TreeType;
 use crate::items::stack::ItemStack;
 
 // Only the tests name these ids and the tool types; the recipes are in scripts.
+/// The items of the furnace, the workbench and the glass block.
 #[cfg(test)]
-use crate::blocks::kinds::{furnace::FURNACE_ID, glass, workbench::WORKBENCH_ID};
+const FURNACE_ITEM_ID: &str = "wanderlands:item:furnace";
+#[cfg(test)]
+const WORKBENCH_ITEM_ID: &str = "wanderlands:item:workbench";
+#[cfg(test)]
+const GLASS_ITEM_ID: &str = "wanderlands:item:glass";
 #[cfg(test)]
 use crate::food::DOUGH_ID;
 #[cfg(test)]
@@ -48,39 +53,39 @@ use crate::items::materials::STRING_ID;
 use crate::items::tools::{Material, Tool, ToolClass};
 
 /// The id of the glass pane (`specification/ITEMS.md`, Glass pane).
-pub const GLASS_PANE_ID: &str = "wanderlands:glass_pane";
+pub const GLASS_PANE_ID: &str = "wanderlands:item:glass_pane";
 /// The id of sticks, one item for every tree type (`specification/ITEMS.md`).
-pub const STICK_ID: &str = "wanderlands:stick";
+pub const STICK_ID: &str = "wanderlands:item:stick";
 /// The id of wool, white only (`specification/ITEMS.md`).
-pub const WOOL_ID: &str = "wanderlands:wool";
+pub const WOOL_ID: &str = "wanderlands:item:wool";
 /// The id of the wooden stairs item, which has a tree-type state.
-pub const WOODEN_STAIRS_ID: &str = "wanderlands:wooden_stairs";
+pub const WOODEN_STAIRS_ID: &str = "wanderlands:item:wooden_stairs";
 /// The id of the stone stairs item.
-pub const STONE_STAIRS_ID: &str = "wanderlands:stone_stairs";
+pub const STONE_STAIRS_ID: &str = "wanderlands:item:stone_stairs";
 /// The id of the bed item.
-pub const BED_ID: &str = "wanderlands:bed";
+pub const BED_ID: &str = "wanderlands:item:bed";
 /// The id of the iron ingot.
-pub const IRON_INGOT_ID: &str = "wanderlands:iron_ingot";
+pub const IRON_INGOT_ID: &str = "wanderlands:item:iron_ingot";
 /// The id of the scissors.
-pub const SCISSORS_ID: &str = "wanderlands:scissors";
+pub const SCISSORS_ID: &str = "wanderlands:item:scissors";
 /// The id of coal, the drop of coal ore.
-pub const COAL_ID: &str = "wanderlands:coal";
+pub const COAL_ID: &str = "wanderlands:item:coal";
 /// The id of charcoal, which a furnace makes from a log.
-pub const CHARCOAL_ID: &str = "wanderlands:charcoal";
+pub const CHARCOAL_ID: &str = "wanderlands:item:charcoal";
 /// The id of the torch item.
-pub const TORCH_ID: &str = torch::ID;
+pub const TORCH_ID: &str = torch::ITEM_ID;
 /// The id of the bone, which wolves and hostile creatures drop.
-pub const BONE_ID: &str = "wanderlands:bone";
+pub const BONE_ID: &str = "wanderlands:item:bone";
 /// The id of bonemeal, which a bone is crafted into.
-pub const BONEMEAL_ID: &str = "wanderlands:bonemeal";
+pub const BONEMEAL_ID: &str = "wanderlands:item:bonemeal";
 /// The id of the copper ingot.
-pub const COPPER_INGOT_ID: &str = "wanderlands:copper_ingot";
+pub const COPPER_INGOT_ID: &str = "wanderlands:item:copper_ingot";
 /// The id of the gold ingot.
-pub const GOLD_INGOT_ID: &str = "wanderlands:gold_ingot";
+pub const GOLD_INGOT_ID: &str = "wanderlands:item:gold_ingot";
 /// The id of the diamond, the drop of diamond ore.
-pub const DIAMOND_ID: &str = "wanderlands:diamond";
+pub const DIAMOND_ID: &str = "wanderlands:item:diamond";
 /// The id of the fishing rod (`specification/ITEMS.md`, Fishing rod).
-pub const FISHING_ROD_ID: &str = "wanderlands:fishing_rod";
+pub const FISHING_ROD_ID: &str = "wanderlands:item:fishing_rod";
 
 /// An item in a slot: its kind and, for the tree-type kinds, its tree type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -98,7 +103,7 @@ impl Item {
     /// Planks of one tree type.
     pub fn planks(tree: TreeType) -> Item {
         Item {
-            id: WoodKind::Planks.id(),
+            id: WoodKind::Planks.item_id(),
             tree: Some(tree),
         }
     }
@@ -106,7 +111,7 @@ impl Item {
     /// A log of one tree type.
     pub fn log(tree: TreeType) -> Item {
         Item {
-            id: WoodKind::Log.id(),
+            id: WoodKind::Log.item_id(),
             tree: Some(tree),
         }
     }
@@ -372,23 +377,23 @@ fn recipe_id(id: &str) -> &'static str {
 /// its definition says so.
 pub fn code_tree_ids() -> [&'static str; 5] {
     [
-        WoodKind::Log.id(),
-        WoodKind::Planks.id(),
+        WoodKind::Log.item_id(),
+        WoodKind::Planks.item_id(),
         WOODEN_STAIRS_ID,
-        crate::blocks::kinds::leaves::ID,
-        crate::blocks::kinds::sapling::SAPLING_ID,
+        crate::blocks::kinds::leaves::ITEM_ID,
+        crate::blocks::kinds::sapling::SAPLING_ITEM_ID,
     ]
 }
 
-/// The ids of items and blocks that the code defines itself, outside the scripts' definitions,
-/// and that a recipe takes or makes (stone, wheat, the wood kinds). A script may use them.
+/// The ids of items that the code defines itself, outside the scripts' definitions, and that a
+/// recipe takes or makes (stone, wheat, the wood kinds). A script may use them.
 pub fn code_ids() -> Vec<&'static str> {
     vec![
-        COBBLESTONE_ID,
-        STONE_ID,
+        COBBLESTONE_ITEM_ID,
+        STONE_ITEM_ID,
         WHEAT_ID,
-        WoodKind::Log.id(),
-        WoodKind::Planks.id(),
+        WoodKind::Log.item_id(),
+        WoodKind::Planks.item_id(),
     ]
 }
 
@@ -586,7 +591,7 @@ mod tests {
 
     const STICK: Item = Item::plain(STICK_ID);
     const WOOL: Item = Item::plain(WOOL_ID);
-    const COBBLE: Item = Item::plain(COBBLESTONE_ID);
+    const COBBLE: Item = Item::plain(COBBLESTONE_ITEM_ID);
 
     /// A grid filled from rows of letters: P planks of the tree types in
     /// `trees`, one after another, S stick, W wool, C cobblestone, I iron
@@ -601,7 +606,7 @@ mod tests {
                     b'W' => Some(WOOL),
                     b'C' => Some(COBBLE),
                     b'I' => Some(Item::plain(IRON_INGOT_ID)),
-                    b'G' => Some(Item::plain(glass::ID)),
+                    b'G' => Some(Item::plain(GLASS_ITEM_ID)),
                     _ => None,
                 };
                 assert!(
@@ -735,9 +740,9 @@ mod tests {
         // specification/RECIPES.md, Crafting: an item beside the pattern
         // makes the grid make nothing, whatever its kind.
         let stacks = [
-            Some(ItemStack::new(WoodKind::Planks.id(), 1)),
-            Some(ItemStack::new("wanderlands:dirt", 1)),
-            Some(ItemStack::new(WoodKind::Planks.id(), 1)),
+            Some(ItemStack::of_block(WoodKind::Planks.id(), 1)),
+            Some(ItemStack::new("wanderlands:item:dirt", 1)),
+            Some(ItemStack::of_block(WoodKind::Planks.id(), 1)),
             None,
         ];
         assert_eq!(craft(&Grid::of_stacks(2, 2, &stacks)), None);
@@ -748,9 +753,9 @@ mod tests {
         // specification/RECIPES.md: sticks from planks of any tree type,
         // here planks that carry none.
         let stacks = [
-            Some(ItemStack::new(WoodKind::Planks.id(), 5)),
+            Some(ItemStack::of_block(WoodKind::Planks.id(), 5)),
             None,
-            Some(ItemStack::new(WoodKind::Planks.id(), 1)),
+            Some(ItemStack::of_block(WoodKind::Planks.id(), 1)),
             None,
         ];
         assert_eq!(craft(&Grid::of_stacks(2, 2, &stacks)), Some((STICK, 4)));
@@ -764,7 +769,7 @@ mod tests {
             &["PP", "PP"],
             &[TreeType::Birch, TreeType::Pine],
         ));
-        assert_eq!(made, Some((Item::plain(WORKBENCH_ID), 1)));
+        assert_eq!(made, Some((Item::plain(WORKBENCH_ITEM_ID), 1)));
     }
 
     #[test]
@@ -777,7 +782,7 @@ mod tests {
         ] {
             assert_eq!(
                 bench(rows, &[TreeType::Beech]),
-                Some((Item::plain(WORKBENCH_ID), 1)),
+                Some((Item::plain(WORKBENCH_ITEM_ID), 1)),
                 "{rows:?}"
             );
         }
@@ -909,7 +914,7 @@ mod tests {
         // game-mechanics/RECIPES.md: Furnace, 3 by 3, CCC / C.C / CCC, gives 1.
         assert_eq!(
             bench(&["CCC", "C.C", "CCC"], &[]),
-            Some((Item::plain(FURNACE_ID), 1))
+            Some((Item::plain(FURNACE_ITEM_ID), 1))
         );
         assert_eq!(
             bench(&["CCC", "CCC", "CCC"], &[]),

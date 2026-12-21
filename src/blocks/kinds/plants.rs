@@ -29,7 +29,7 @@ use crate::modes::GameMode;
 
 /// The item id of wheat seeds. Item ids are open in the game spec
 /// (`game-mechanics/BLOCKS.md`, Blocks: drops and tools); this one is proposed.
-pub const WHEAT_SEEDS_ID: &str = "wanderlands:wheat_seeds";
+pub const WHEAT_SEEDS_ID: &str = "wanderlands:item:wheat_seeds";
 
 /// The small flower kinds of the plains (`game-mechanics/FLOWERS.md`, Flower
 /// kinds, Ids).
@@ -149,21 +149,21 @@ impl Plant {
         Plant::Crop(Crop::Wheat),
     ];
 
-    /// The full id, `namespace:name` (`game-mechanics/BLOCKS.md`, Blocks: ids
+    /// The full id, `namespace:kind:descriptor` (`game-mechanics/BLOCKS.md`, Blocks: ids
     /// and states; `game-mechanics/FLOWERS.md`, Ids). No plant has a state.
     pub fn id(self) -> &'static str {
         match self {
-            Plant::Grass => "wanderlands:grass",
-            Plant::HighGrass => "wanderlands:high_grass",
-            Plant::Flower(Flower::Dandelion) => "wanderlands:dandelion",
-            Plant::Flower(Flower::Poppy) => "wanderlands:poppy",
-            Plant::Flower(Flower::AzureBluet) => "wanderlands:azure_bluet",
-            Plant::Flower(Flower::RedTulip) => "wanderlands:red_tulip",
-            Plant::Flower(Flower::OrangeTulip) => "wanderlands:orange_tulip",
-            Plant::Flower(Flower::WhiteTulip) => "wanderlands:white_tulip",
-            Plant::Flower(Flower::PinkTulip) => "wanderlands:pink_tulip",
-            Plant::Flower(Flower::OxeyeDaisy) => "wanderlands:oxeye_daisy",
-            Plant::Flower(Flower::Cornflower) => "wanderlands:cornflower",
+            Plant::Grass => "wanderlands:block:grass",
+            Plant::HighGrass => "wanderlands:block:high_grass",
+            Plant::Flower(Flower::Dandelion) => "wanderlands:block:dandelion",
+            Plant::Flower(Flower::Poppy) => "wanderlands:block:poppy",
+            Plant::Flower(Flower::AzureBluet) => "wanderlands:block:azure_bluet",
+            Plant::Flower(Flower::RedTulip) => "wanderlands:block:red_tulip",
+            Plant::Flower(Flower::OrangeTulip) => "wanderlands:block:orange_tulip",
+            Plant::Flower(Flower::WhiteTulip) => "wanderlands:block:white_tulip",
+            Plant::Flower(Flower::PinkTulip) => "wanderlands:block:pink_tulip",
+            Plant::Flower(Flower::OxeyeDaisy) => "wanderlands:block:oxeye_daisy",
+            Plant::Flower(Flower::Cornflower) => "wanderlands:block:cornflower",
             Plant::Crop(crop) => crop.id(),
         }
     }
@@ -172,7 +172,7 @@ impl Plant {
     pub fn from_id(id: &str) -> Option<Plant> {
         // Drawing asks this of many blocks: every plant id starts the same
         // way, and most other ids are of another length.
-        if !id.starts_with("wanderlands:") {
+        if !id.starts_with("wanderlands:block:") {
             return None;
         }
         Plant::ALL.into_iter().find(|plant| plant.id() == id)
@@ -272,7 +272,7 @@ impl Plant {
             Plant::Grass => PlantDrop::Nothing,
             Plant::HighGrass if roll >> 63 == 0 => PlantDrop::Item(WHEAT_SEEDS_ID, 1),
             Plant::HighGrass => PlantDrop::Nothing,
-            Plant::Flower(_) => PlantDrop::Item(self.id(), 1),
+            Plant::Flower(_) => PlantDrop::Item(crate::ids::item_of_defined_block(self.id()), 1),
             // Without its growth stage a crop counts as just planted; the
             // player's breaking reads the stage ([`super::crops::Crop::drops`]).
             Plant::Crop(Crop::Wheat) => PlantDrop::Item(WHEAT_SEEDS_ID, 1),
@@ -284,9 +284,9 @@ impl Plant {
 /// The blocks a flower stands on: the soil of the MVP
 /// (`game-mechanics/FLOWERS.md`, Ground).
 pub const SOIL_IDS: [&str; 3] = [
-    "wanderlands:grass_block",
-    "wanderlands:dirt",
-    "wanderlands:tilled_dirt",
+    "wanderlands:block:grass_block",
+    "wanderlands:block:dirt",
+    "wanderlands:block:tilled_dirt",
 ];
 
 impl Plant {
@@ -296,7 +296,7 @@ impl Plant {
     pub fn stands_on(self, ground: &str) -> bool {
         match self {
             Plant::Flower(_) => SOIL_IDS.contains(&ground),
-            Plant::Grass | Plant::HighGrass => ground == "wanderlands:grass_block",
+            Plant::Grass | Plant::HighGrass => ground == "wanderlands:block:grass_block",
             Plant::Crop(crop) => crop.stands_on(ground),
         }
     }
@@ -371,7 +371,11 @@ mod tests {
     fn plants_and_saplings_are_passable_and_solid_blocks_are_not() {
         // game-mechanics/BLOCKS.md, Blocks: properties: grass, high grass
         // and the sapling are passable.
-        for id in ["wanderlands:grass", "wanderlands:high_grass", SAPLING_ID] {
+        for id in [
+            "wanderlands:block:grass",
+            "wanderlands:block:high_grass",
+            SAPLING_ID,
+        ] {
             assert!(is_passable_plant(id), "{id} is passable");
         }
         // game-mechanics/BLOCKS.md, Blocks: properties: flowers are passable.
@@ -379,14 +383,24 @@ mod tests {
             let id = Plant::Flower(flower).id();
             assert!(is_passable_plant(id), "{id} is passable");
         }
-        for id in ["wanderlands:stone", "wanderlands:sand", AIR_ID, ""] {
+        for id in [
+            "wanderlands:block:stone",
+            "wanderlands:block:sand",
+            AIR_ID,
+            "",
+        ] {
             assert!(!is_passable_plant(id), "{id:?} is no passable plant");
         }
     }
 
     #[test]
     fn an_unknown_id_is_no_plant() {
-        for id in ["", "grass", "wanderlands:grass_block", "otherpack:grass"] {
+        for id in [
+            "",
+            "grass",
+            "wanderlands:block:grass_block",
+            "otherpack:grass",
+        ] {
             assert_eq!(Plant::from_id(id), None, "{id:?}");
         }
     }
@@ -420,8 +434,8 @@ mod tests {
                 assert!(plant.stands_on(ground), "{plant:?} on {ground}");
             }
             for ground in [
-                "wanderlands:stone",
-                "wanderlands:sand",
+                "wanderlands:block:stone",
+                "wanderlands:block:sand",
                 AIR_ID,
                 plant.id(),
                 "",
@@ -452,11 +466,11 @@ mod tests {
 
     #[test]
     fn placing_goes_into_air_but_never_into_other_blocks() {
-        assert!(placing_replaces("wanderlands:air"));
+        assert!(placing_replaces("wanderlands:block:air"));
         for id in [
-            "wanderlands:stone",
-            "wanderlands:dirt",
-            "wanderlands:grass_block",
+            "wanderlands:block:stone",
+            "wanderlands:block:dirt",
+            "wanderlands:block:grass_block",
             "otherpack:grass",
             "",
         ] {

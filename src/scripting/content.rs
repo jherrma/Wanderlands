@@ -12,7 +12,7 @@
 //! The definition formats are written in `data/scripts/core/`, which uses every one of them.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Mutex, OnceLock, PoisonError, RwLock};
+use std::sync::{OnceLock, PoisonError, RwLock};
 
 use mlua::{Lua, Table, Value};
 
@@ -25,7 +25,9 @@ use crate::blocks::state::TREE_TYPE;
 use crate::blocks::times::Hardness;
 use crate::blocks::tree_type::TreeType;
 use crate::crafting::recipes::{Key, Loose, Out, Recipe};
-use crate::ids::{BASE_NAMESPACE, is_valid_id};
+use crate::ids::{
+    BASE_NAMESPACE, IdKind, intern, is_id_of, is_valid_recipe_id, item_of_defined_block,
+};
 use crate::inventory::STACK_LIMIT;
 use crate::items::tools::{Material, Tool, ToolClass};
 
@@ -70,23 +72,6 @@ pub struct Content {
 
 /// One name and source of a definition script.
 pub type ScriptSource = (String, String);
-
-/// Keeps one copy of every id and name for as long as the program runs, so that definitions can
-/// hold `&'static str` like the game's own constants. A script may define at most
-/// [`MAX_DEFINITIONS`] things, and each name is kept once.
-fn intern(text: &str) -> &'static str {
-    static POOL: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
-    let mut pool = POOL
-        .get_or_init(Mutex::default)
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
-    if let Some(known) = pool.get(text) {
-        return known;
-    }
-    let kept: &'static str = Box::leak(text.to_owned().into_boxed_str());
-    pool.insert(kept);
-    kept
-}
 
 /// What a script defined, before it is checked against the rest of the content.
 #[derive(Default)]
@@ -147,11 +132,38 @@ fn number_of(value: Value, what: &str) -> mlua::Result<f64> {
     }
 }
 
-fn valid_id(id: &str, what: &str) -> mlua::Result<&'static str> {
-    if is_valid_id(id) {
+/// `id` kept for as long as the program runs, if it is a valid id of the kind `kind`
+/// (`game-mechanics/BLOCKS.md`, Ids). An id of another kind or of the earlier form
+/// `namespace:name` is an error that names it.
+fn valid_id_of(id: &str, kind: IdKind, what: &str) -> mlua::Result<&'static str> {
+    if is_id_of(id, kind) {
         Ok(intern(id))
     } else {
-        Err(bad(format!("{what} `{id}` is not a valid id")))
+        Err(bad(format!(
+            "{what} `{id}` is not a valid {} id, `namespace:{}:descriptor`",
+            kind.name(),
+            kind.name()
+        )))
+    }
+}
+
+/// `id` as an item id (see [`valid_id_of`]).
+fn valid_id(id: &str, what: &str) -> mlua::Result<&'static str> {
+    valid_id_of(id, IdKind::Item, what)
+}
+
+/// `id` as a block id (see [`valid_id_of`]).
+fn valid_block_id(id: &str, what: &str) -> mlua::Result<&'static str> {
+    valid_id_of(id, IdKind::Block, what)
+}
+
+/// `id` kept for as long as the program runs, if it is a valid recipe id, `namespace:name`
+/// (`game-mechanics/BLOCKS.md`, Ids).
+fn valid_recipe_id(id: &str, what: &str) -> mlua::Result<&'static str> {
+    if is_valid_recipe_id(id) {
+        Ok(intern(id))
+    } else {
+        Err(bad(format!("{what} `{id}` is not a valid recipe id")))
     }
 }
 
@@ -231,7 +243,7 @@ fn parse_hardness(table: &Table) -> mlua::Result<Hardness> {
 
 /// A block of the stone family: stone, an ore, obsidian. It needs a pickaxe to give its drop.
 fn parse_stone(table: &Table) -> mlua::Result<StoneDef> {
-    let id = valid_id(&required_string(table, "id")?, "the block")?;
+    let id = valid_block_id(&required_string(table, "id")?, "the block")?;
     let needs = match required_string(table, "needs")?.as_str() {
         "any_pickaxe" => Needs::AnyPickaxe,
         "iron_gold_or_diamond_pickaxe" => Needs::IronGoldOrDiamondPickaxe,
@@ -256,7 +268,7 @@ fn parse_stone(table: &Table) -> mlua::Result<StoneDef> {
 }
 
 fn parse_block(table: &Table) -> mlua::Result<BlockDef> {
-    let id = valid_id(&required_string(table, "id")?, "the block")?;
+    let id = valid_block_id(&required_string(table, "id")?, "the block")?;
     let light = match table.get::<Value>("light")? {
         Value::Nil => 0.0,
         value => number_of(value, "light")?,
@@ -267,7 +279,8 @@ fn parse_block(table: &Table) -> mlua::Result<BlockDef> {
     let hardness = parse_hardness(table)?;
     let drop = match optional_string(table, "drop")? {
         Some(drop) => valid_id(&drop, "the drop")?,
-        None => id,
+        // A block that names no drop drops its own item.
+        None => item_of_defined_block(id),
     };
     let texture = texture_name(required_string(table, "texture")?, "texture")?;
     let faces = match (
@@ -446,10 +459,10 @@ fn parse_loose(value: Value) -> mlua::Result<Vec<Loose>> {
 
 fn parse_recipe(table: &Table) -> mlua::Result<Recipe> {
     let id = optional_string(table, "id")?
-        .map(|id| valid_id(&id, "the recipe"))
+        .map(|id| valid_recipe_id(&id, "the recipe"))
         .transpose()?;
     let replaces = optional_string(table, "replaces")?
-        .map(|id| valid_id(&id, "the replaced recipe"))
+        .map(|id| valid_recipe_id(&id, "the replaced recipe"))
         .transpose()?;
     let loose = match table.get::<Value>("loose")? {
         Value::Nil => Vec::new(),
@@ -553,10 +566,10 @@ fn parse_recipe(table: &Table) -> mlua::Result<Recipe> {
 fn parse_furnace(table: &Table) -> mlua::Result<FurnaceRecipe> {
     Ok(FurnaceRecipe {
         id: optional_string(table, "id")?
-            .map(|id| valid_id(&id, "the recipe"))
+            .map(|id| valid_recipe_id(&id, "the recipe"))
             .transpose()?,
         replaces: optional_string(table, "replaces")?
-            .map(|id| valid_id(&id, "the replaced recipe"))
+            .map(|id| valid_recipe_id(&id, "the replaced recipe"))
             .transpose()?,
         from: String::new(),
         input: parse_ids(table.get::<Value>("input")?, "the input")?,
@@ -765,7 +778,11 @@ impl Content {
                 return Err(format!("`{id}` is in the namespace of the base game"));
             }
         }
-        known.extend(defined);
+        known.extend(
+            defined
+                .into_iter()
+                .flat_map(|id| [id, item_of_defined_block(id)]),
+        );
         for item in &draft.items {
             if let Some(emptied) = item.emptied
                 && !trusted
@@ -953,8 +970,13 @@ impl Content {
         let mut known: HashSet<&'static str> =
             crate::crafting::recipes::code_ids().into_iter().collect();
         known.extend(self.items.iter().map(|item| item.id));
-        known.extend(self.block_by_id.keys().copied());
-        known.extend(self.stones.iter().map(|stone| stone.id));
+        let blocks = self
+            .block_by_id
+            .keys()
+            .copied()
+            .chain(self.stones.iter().map(|stone| stone.id));
+        // A block and the item that places it are two ids (`game-mechanics/BLOCKS.md`, Ids).
+        known.extend(blocks.flat_map(|block| [block, item_of_defined_block(block)]));
         known.extend(self.recipes.iter().flat_map(Recipe::ids));
         known.extend(
             self.furnace
@@ -1128,9 +1150,77 @@ mod tests {
         );
         assert!(
             content
-                .block("wanderlands:sand")
+                .block("wanderlands:block:sand")
                 .is_some_and(|sand| sand.falls)
         );
+    }
+
+    // game-mechanics/BLOCKS.md, Ids: every block, item and fluid id of the base game is
+    // `wanderlands:kind:descriptor`, and a block is placed from and drops items, never blocks.
+    #[test]
+    fn every_id_of_the_base_game_is_of_the_current_form_and_of_its_kind() {
+        use crate::ids::{IdKind, parse_id};
+        let of_kind = |id: &str, kind: IdKind| {
+            parse_id(id).is_some_and(|id| id.kind == kind && id.namespace == BASE_NAMESPACE)
+        };
+        let content = core();
+        let blocks = content
+            .blocks()
+            .iter()
+            .map(|block| (block.id, block.drop))
+            .chain(content.stones().iter().map(|stone| (stone.id, stone.drop)));
+        for (block, drop) in blocks {
+            assert!(of_kind(block, IdKind::Block), "{block} is a block id");
+            assert!(of_kind(drop, IdKind::Item), "{block} drops the item {drop}");
+        }
+        let items = content
+            .items()
+            .iter()
+            .flat_map(|item| [Some(item.id), item.emptied])
+            .flatten()
+            .chain(content.recipes().iter().flat_map(Recipe::ids))
+            .chain(
+                content
+                    .furnace_recipes()
+                    .iter()
+                    .flat_map(|recipe| recipe.input.iter().copied().chain([recipe.output])),
+            )
+            .chain(crate::crafting::recipes::code_ids())
+            .chain(crate::crafting::recipes::code_tree_ids());
+        for item in items {
+            assert!(of_kind(item, IdKind::Item), "{item} is an item id");
+        }
+    }
+
+    // game-mechanics/BLOCKS.md, Ids: a mod that defines an id of the earlier form gets an error
+    // that names the mod and the id.
+    #[test]
+    fn a_mod_that_defines_an_id_of_the_earlier_form_gets_an_error_naming_the_mod_and_the_id() {
+        for (source, id) in [
+            (r#"item { id = "gem:ruby" }"#, "gem:ruby"),
+            (
+                r#"block { id = "gem:ruby_block", tool = "pickaxe", hardness = 3, texture = "t" }"#,
+                "gem:ruby_block",
+            ),
+            (
+                r#"stone { id = "gem:ruby_ore", drop = "wanderlands:item:diamond", needs = "any_pickaxe", hardness = 3 }"#,
+                "gem:ruby_ore",
+            ),
+        ] {
+            let (content, errors) = with_mod(source);
+            assert_eq!(errors.len(), 1, "{source}");
+            assert_eq!(errors[0].script, "mod", "the error names the mod");
+            assert!(
+                errors[0].message.contains(&format!("`{id}`")),
+                "the error names {id}: {}",
+                errors[0]
+            );
+            assert_eq!(
+                content.items().len(),
+                core().items().len(),
+                "{source}: nothing was added"
+            );
+        }
     }
 
     #[test]
@@ -1138,31 +1228,36 @@ mod tests {
         // issue 777: a script can add a recipe, and items and blocks of its own.
         let (content, errors) = with_mod(
             r#"
-            item { id = "gem:ruby" }
-            block { id = "gem:ruby_block", tool = "pickaxe", hardness = 3, texture = "gem:block/ruby" }
+            item { id = "gem:item:ruby" }
+            block { id = "gem:block:ruby_block", tool = "pickaxe", hardness = 3, texture = "gem:block/ruby" }
             recipe { pattern = { "S", "C" },
-                     keys = { S = "wanderlands:stick", C = "wanderlands:cobblestone" },
-                     output = "gem:ruby", count = 2 }
+                     keys = { S = "wanderlands:item:stick", C = "wanderlands:item:cobblestone" },
+                     output = "gem:item:ruby", count = 2 }
             "#,
         );
         assert_eq!(errors, vec![]);
-        assert!(content.items().iter().any(|item| item.id == "gem:ruby"));
+        assert!(
+            content
+                .items()
+                .iter()
+                .any(|item| item.id == "gem:item:ruby")
+        );
         let block = content
-            .block("gem:ruby_block")
+            .block("gem:block:ruby_block")
             .expect("the block is defined");
         assert_eq!(
             (block.drop, block.solid, block.placeable),
-            ("gem:ruby_block", true, true)
+            ("gem:item:ruby_block", true, true)
         );
         let grid = {
             let mut grid = Grid::workbench();
-            assert!(grid.put(0, 0, Some(Item::plain("wanderlands:stick"))));
-            assert!(grid.put(0, 1, Some(Item::plain("wanderlands:cobblestone"))));
+            assert!(grid.put(0, 0, Some(Item::plain("wanderlands:item:stick"))));
+            assert!(grid.put(0, 1, Some(Item::plain("wanderlands:item:cobblestone"))));
             grid
         };
         assert_eq!(
             craft_in(&content, &grid),
-            Some((Item::plain("gem:ruby"), 2))
+            Some((Item::plain("gem:item:ruby"), 2))
         );
         assert_eq!(
             craft_in(core(), &grid),
@@ -1175,15 +1270,18 @@ mod tests {
     fn a_mod_adds_an_ore_that_needs_the_pickaxe_it_names() {
         // game-mechanics/BLOCKS.md, Blocks: drops and tools: which pickaxe an ore needs.
         let (content, errors) = with_mod(
-            r#"item { id = "gem:ruby" }
-               stone { id = "gem:ruby_ore", drop = "gem:ruby", needs = "diamond_pickaxe", hardness = 4 }"#,
+            r#"item { id = "gem:item:ruby" }
+               stone { id = "gem:block:ruby_ore", drop = "gem:item:ruby", needs = "diamond_pickaxe", hardness = 4 }"#,
         );
         assert_eq!(errors, vec![]);
-        let ore = content.stone("gem:ruby_ore").expect("the ore is defined");
+        let ore = content
+            .stone("gem:block:ruby_ore")
+            .expect("the ore is defined");
         assert_eq!(ore.needs, Needs::DiamondPickaxe);
-        assert_eq!((ore.drop, ore.placeable), ("gem:ruby", None));
-        let (_, errors) =
-            with_mod(r#"stone { id = "gem:x", drop = "gem:x", needs = "spoon", hardness = 1 }"#);
+        assert_eq!((ore.drop, ore.placeable), ("gem:item:ruby", None));
+        let (_, errors) = with_mod(
+            r#"stone { id = "gem:block:x", drop = "gem:item:x", needs = "spoon", hardness = 1 }"#,
+        );
         assert_eq!(
             errors.len(),
             1,
@@ -1195,7 +1293,7 @@ mod tests {
     fn four_planks() -> Grid {
         let mut grid = Grid::inventory();
         for (column, row) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
-            assert!(grid.put(column, row, Some(Item::plain("wanderlands:planks"))));
+            assert!(grid.put(column, row, Some(Item::plain("wanderlands:item:planks"))));
         }
         grid
     }
@@ -1206,8 +1304,8 @@ mod tests {
         // comes from, and neither recipe is used.
         let (content, errors) = with_mod(
             r#"recipe { id = "gem:sticks", pattern = { "PP", "PP" },
-                        keys = { P = "wanderlands:planks" },
-                        output = "wanderlands:stick", count = 64 }"#,
+                        keys = { P = "wanderlands:item:planks" },
+                        output = "wanderlands:item:stick", count = 64 }"#,
         );
         assert_eq!(errors.len(), 1, "{errors:?}");
         let message = &errors[0].message;
@@ -1227,17 +1325,17 @@ mod tests {
         // specification/RECIPES.md, Recipes of mods.
         let (content, errors) = with_mod(
             r#"recipe { id = "gem:sticks", replaces = "wanderlands:workbench",
-                        pattern = { "PP", "PP" }, keys = { P = "wanderlands:planks" },
-                        output = "wanderlands:stick", count = 64 }"#,
+                        pattern = { "PP", "PP" }, keys = { P = "wanderlands:item:planks" },
+                        output = "wanderlands:item:stick", count = 64 }"#,
         );
         assert_eq!(errors, vec![]);
         assert_eq!(
             craft_in(&content, &four_planks()),
-            Some((Item::plain("wanderlands:stick"), 64))
+            Some((Item::plain("wanderlands:item:stick"), 64))
         );
         assert_eq!(
             craft_in(core(), &four_planks()),
-            Some((Item::plain("wanderlands:workbench"), 1)),
+            Some((Item::plain("wanderlands:item:workbench"), 1)),
             "the base game alone is unchanged"
         );
     }
@@ -1246,10 +1344,10 @@ mod tests {
     fn a_mod_cannot_define_what_already_exists_or_use_the_base_namespace() {
         // game-mechanics/BLOCKS.md, Ids: a feature pack's namespace is not the base game's.
         for source in [
-            r#"item { id = "wanderlands:stick" }"#,
-            r#"item { id = "wanderlands:new_thing" }"#,
-            r#"block { id = "wanderlands:sand", tool = "shovel", hardness = 1, texture = "x" }"#,
-            r#"item { id = "gem:a" } item { id = "gem:a" }"#,
+            r#"item { id = "wanderlands:item:stick" }"#,
+            r#"item { id = "wanderlands:item:new_thing" }"#,
+            r#"block { id = "wanderlands:block:sand", tool = "shovel", hardness = 1, texture = "x" }"#,
+            r#"item { id = "gem:item:a" } item { id = "gem:item:a" }"#,
         ] {
             let (content, errors) = with_mod(source);
             assert_eq!(errors.len(), 1, "{source}");
@@ -1265,8 +1363,8 @@ mod tests {
     #[test]
     fn a_second_mod_cannot_redefine_what_the_first_defined() {
         let scripts = [
-            script("first", r#"item { id = "gem:ruby" }"#),
-            script("second", r#"item { id = "gem:ruby" }"#),
+            script("first", r#"item { id = "gem:item:ruby" }"#),
+            script("second", r#"item { id = "gem:item:ruby" }"#),
         ];
         let (content, errors) = core().extended(&scripts);
         assert_eq!(errors.len(), 1);
@@ -1275,7 +1373,7 @@ mod tests {
             content
                 .items()
                 .iter()
-                .filter(|item| item.id == "gem:ruby")
+                .filter(|item| item.id == "gem:item:ruby")
                 .count(),
             1
         );
@@ -1284,13 +1382,20 @@ mod tests {
     #[test]
     fn a_mod_recipe_may_only_use_items_that_exist() {
         let (content, errors) = with_mod(
-            r#"item { id = "gem:ruby" }
-               recipe { pattern = { "R" }, keys = { R = "gem:ruby" }, output = "gem:nothing" }"#,
+            r#"item { id = "gem:item:ruby" }
+               recipe { pattern = { "R" }, keys = { R = "gem:item:ruby" }, output = "gem:item:nothing" }"#,
         );
         assert_eq!(errors.len(), 1);
-        assert!(errors[0].message.contains("gem:nothing"), "{}", errors[0]);
         assert!(
-            !content.items().iter().any(|item| item.id == "gem:ruby"),
+            errors[0].message.contains("gem:item:nothing"),
+            "{}",
+            errors[0]
+        );
+        assert!(
+            !content
+                .items()
+                .iter()
+                .any(|item| item.id == "gem:item:ruby"),
             "a script that fails adds none of its definitions"
         );
     }
@@ -1301,31 +1406,31 @@ mod tests {
             r#"item { }"#,
             r#"item { id = 5 }"#,
             r#"item { id = "Gem:Ruby" }"#,
-            r#"item { id = "gem:x", tool = { class = "spoon", material = "wood" } }"#,
-            r#"block { id = "gem:b", tool = "pickaxe", hardness = 0.55, texture = "t" }"#,
-            r#"block { id = "gem:b", tool = "pickaxe", hardness = 99, texture = "t" }"#,
-            r#"block { id = "gem:b", tool = "pickaxe", hardness = 1, texture = "t", light = 16 }"#,
-            r#"block { id = "gem:b", tool = "pickaxe", hardness = 1, texture = "t", side = "s" }"#,
-            r#"recipe { pattern = { "S", "SS" }, keys = { S = "wanderlands:stick" }, output = "wanderlands:stick" }"#,
-            r#"recipe { pattern = { "S" }, keys = { }, output = "wanderlands:stick" }"#,
-            r#"recipe { pattern = { "." }, keys = { }, output = "wanderlands:stick" }"#,
-            r#"recipe { pattern = { "S" }, keys = { S = "wanderlands:stick" }, output = "wanderlands:stick", count = 65 }"#,
-            r#"recipe { pattern = { "S" }, keys = { S = "wanderlands:stick" }, output = "wanderlands:stick", count = 0 }"#,
-            r#"recipe { pattern = { "S" }, keys = { S = "wanderlands:stick" }, output = "wanderlands:stick", count = 1.5 }"#,
-            r#"recipe { pattern = { "SSSS" }, keys = { S = "wanderlands:stick" }, output = "wanderlands:stick" }"#,
-            r#"recipe { pattern = { "S" }, keys = { S = "wanderlands:stick" }, output = { variants = { a = "wanderlands:stick" } } }"#,
-            r#"recipe { pattern = { "S" }, keys = { S = 7 }, output = "wanderlands:stick" }"#,
-            r#"recipe { pattern = { "V" }, keys = { V = { variants = { red = "wanderlands:stick", blue = "wanderlands:wool" } } }, output = { variants = { red = "wanderlands:stick" } } }"#,
+            r#"item { id = "gem:item:x", tool = { class = "spoon", material = "wood" } }"#,
+            r#"block { id = "gem:block:b", tool = "pickaxe", hardness = 0.55, texture = "t" }"#,
+            r#"block { id = "gem:block:b", tool = "pickaxe", hardness = 99, texture = "t" }"#,
+            r#"block { id = "gem:block:b", tool = "pickaxe", hardness = 1, texture = "t", light = 16 }"#,
+            r#"block { id = "gem:block:b", tool = "pickaxe", hardness = 1, texture = "t", side = "s" }"#,
+            r#"recipe { pattern = { "S", "SS" }, keys = { S = "wanderlands:item:stick" }, output = "wanderlands:item:stick" }"#,
+            r#"recipe { pattern = { "S" }, keys = { }, output = "wanderlands:item:stick" }"#,
+            r#"recipe { pattern = { "." }, keys = { }, output = "wanderlands:item:stick" }"#,
+            r#"recipe { pattern = { "S" }, keys = { S = "wanderlands:item:stick" }, output = "wanderlands:item:stick", count = 65 }"#,
+            r#"recipe { pattern = { "S" }, keys = { S = "wanderlands:item:stick" }, output = "wanderlands:item:stick", count = 0 }"#,
+            r#"recipe { pattern = { "S" }, keys = { S = "wanderlands:item:stick" }, output = "wanderlands:item:stick", count = 1.5 }"#,
+            r#"recipe { pattern = { "SSSS" }, keys = { S = "wanderlands:item:stick" }, output = "wanderlands:item:stick" }"#,
+            r#"recipe { pattern = { "S" }, keys = { S = "wanderlands:item:stick" }, output = { variants = { a = "wanderlands:item:stick" } } }"#,
+            r#"recipe { pattern = { "S" }, keys = { S = 7 }, output = "wanderlands:item:stick" }"#,
+            r#"recipe { pattern = { "V" }, keys = { V = { variants = { red = "wanderlands:item:stick", blue = "wanderlands:item:wool" } } }, output = { variants = { red = "wanderlands:item:stick" } } }"#,
             r#"recipe "not a table""#,
-            r#"item { id = "gem:full", emptied = "wanderlands:iron_bucket" }"#,
-            r#"recipe { loose = { { item = "wanderlands:stick", leaves = "emptied" } }, output = "wanderlands:wool" }"#,
-            r#"recipe { loose = { { item = "wanderlands:stick", count = 10 } }, output = "wanderlands:wool" }"#,
-            r#"recipe { pattern = { "SS" }, keys = { S = "wanderlands:stick" }, output = "wanderlands:wooden_stairs" }"#,
-            r#"recipe { pattern = { "SS" }, keys = { S = { item = "wanderlands:stick", state = { tree_type = "oak" } } }, output = "wanderlands:wool" }"#,
-            r#"recipe { id = "wanderlands:x", pattern = { "SSS" }, keys = { S = "wanderlands:stick" }, output = "wanderlands:wool" }"#,
-            r#"recipe { id = "gem:x", replaces = "wanderlands:no_such_recipe", pattern = { "SSS" }, keys = { S = "wanderlands:stick" }, output = "wanderlands:wool" }"#,
-            r#"recipe { id = "gem:x", pattern = { "SSS" }, keys = { S = "wanderlands:stick" }, output = "wanderlands:wool" }
-               recipe { id = "gem:x", pattern = { "WWW" }, keys = { W = "wanderlands:wool" }, output = "wanderlands:stick" }"#,
+            r#"item { id = "gem:item:full", emptied = "wanderlands:item:iron_bucket" }"#,
+            r#"recipe { loose = { { item = "wanderlands:item:stick", leaves = "emptied" } }, output = "wanderlands:item:wool" }"#,
+            r#"recipe { loose = { { item = "wanderlands:item:stick", count = 10 } }, output = "wanderlands:item:wool" }"#,
+            r#"recipe { pattern = { "SS" }, keys = { S = "wanderlands:item:stick" }, output = "wanderlands:item:wooden_stairs" }"#,
+            r#"recipe { pattern = { "SS" }, keys = { S = { item = "wanderlands:item:stick", state = { tree_type = "oak" } } }, output = "wanderlands:item:wool" }"#,
+            r#"recipe { id = "wanderlands:x", pattern = { "SSS" }, keys = { S = "wanderlands:item:stick" }, output = "wanderlands:item:wool" }"#,
+            r#"recipe { id = "gem:x", replaces = "wanderlands:no_such_recipe", pattern = { "SSS" }, keys = { S = "wanderlands:item:stick" }, output = "wanderlands:item:wool" }"#,
+            r#"recipe { id = "gem:x", pattern = { "SSS" }, keys = { S = "wanderlands:item:stick" }, output = "wanderlands:item:wool" }
+               recipe { id = "gem:x", pattern = { "WWW" }, keys = { W = "wanderlands:item:wool" }, output = "wanderlands:item:stick" }"#,
         ];
         for source in cases {
             let (content, errors) = with_mod(source);
@@ -1343,28 +1448,31 @@ mod tests {
         // specification/RECIPES.md, What a recipe is: some recipes accept the inputs in any
         // arrangement, and an input may leave an item behind in the grid.
         let (content, errors) = with_mod(
-            r#"item { id = "gem:jar" } item { id = "gem:candy" }
-               item { id = "gem:honey_jar", stacks = false, emptied = "gem:jar" }
-               recipe { loose = { { item = "gem:honey_jar", leaves = "emptied" },
-                                  { item = "wanderlands:stick", count = 2 } },
-                        output = "gem:candy" }"#,
+            r#"item { id = "gem:item:jar" } item { id = "gem:item:candy" }
+               item { id = "gem:item:honey_jar", stacks = false, emptied = "gem:item:jar" }
+               recipe { loose = { { item = "gem:item:honey_jar", leaves = "emptied" },
+                                  { item = "wanderlands:item:stick", count = 2 } },
+                        output = "gem:item:candy" }"#,
         );
         assert_eq!(errors, vec![]);
         let mut grid = Grid::workbench();
-        assert!(grid.put(2, 0, Some(Item::plain("wanderlands:stick"))));
-        assert!(grid.put(0, 1, Some(Item::plain("gem:honey_jar"))));
-        assert!(grid.put(1, 2, Some(Item::plain("wanderlands:stick"))));
+        assert!(grid.put(2, 0, Some(Item::plain("wanderlands:item:stick"))));
+        assert!(grid.put(0, 1, Some(Item::plain("gem:item:honey_jar"))));
+        assert!(grid.put(1, 2, Some(Item::plain("wanderlands:item:stick"))));
         let craft = plan_in(&content, &grid).expect("the grid makes candy");
-        assert_eq!((craft.item, craft.count), (Item::plain("gem:candy"), 1));
+        assert_eq!(
+            (craft.item, craft.count),
+            (Item::plain("gem:item:candy"), 1)
+        );
         let mut uses = craft.uses;
         uses.sort_by_key(|used| used.slot);
         let leaves: Vec<_> = uses.iter().map(|used| (used.slot, used.leaves)).collect();
         assert_eq!(
             leaves,
-            [(2, None), (3, Some("gem:jar")), (7, None)],
+            [(2, None), (3, Some("gem:item:jar")), (7, None)],
             "one item from each slot; the jar is left where the honey jar lay"
         );
-        assert!(grid.put(1, 1, Some(Item::plain("wanderlands:stick"))));
+        assert!(grid.put(1, 1, Some(Item::plain("wanderlands:item:stick"))));
         assert_eq!(craft_in(&content, &grid), None, "a third stick is too many");
     }
 
@@ -1373,13 +1481,13 @@ mod tests {
         // specification/RECIPES.md, What a recipe is: a recipe names its inputs and outputs with
         // a state where it matters, such as the tree type of planks.
         let (content, errors) = with_mod(
-            r#"item { id = "gem:oak_box" }
+            r#"item { id = "gem:item:oak_box" }
                recipe { id = "gem:oak_box", pattern = { "PPP" },
-                        keys = { P = { item = "wanderlands:planks", state = { tree_type = "oak" } } },
-                        output = "gem:oak_box" }
+                        keys = { P = { item = "wanderlands:item:planks", state = { tree_type = "oak" } } },
+                        output = "gem:item:oak_box" }
                recipe { id = "gem:birch_logs", pattern = { "PPP" },
-                        keys = { P = { item = "wanderlands:planks", state = { tree_type = "birch" } } },
-                        output = { id = "wanderlands:log", state = { tree_type = "birch" } } }"#,
+                        keys = { P = { item = "wanderlands:item:planks", state = { tree_type = "birch" } } },
+                        output = { id = "wanderlands:item:log", state = { tree_type = "birch" } } }"#,
         );
         assert_eq!(errors, vec![], "the two keys never hold the same planks");
         let planks = |tree| {
@@ -1389,7 +1497,10 @@ mod tests {
             }
             craft_in(&content, &grid)
         };
-        assert_eq!(planks(TreeType::Oak), Some((Item::plain("gem:oak_box"), 1)));
+        assert_eq!(
+            planks(TreeType::Oak),
+            Some((Item::plain("gem:item:oak_box"), 1))
+        );
         assert_eq!(
             planks(TreeType::Birch),
             Some((Item::log(TreeType::Birch), 1))
@@ -1402,34 +1513,34 @@ mod tests {
         // specification/RECIPES.md, Recipes of mods: a mod adds and replaces furnace recipes
         // like crafting recipes.
         let (content, errors) = with_mod(
-            r#"furnace { id = "gem:melted_snow", input = "wanderlands:snowball",
-                         output = "wanderlands:iron_water_bucket" }
+            r#"furnace { id = "gem:melted_snow", input = "wanderlands:item:snowball",
+                         output = "wanderlands:item:iron_water_bucket" }
                furnace { id = "gem:sand_to_stone", replaces = "wanderlands:glass",
-                         input = "wanderlands:sand", output = "wanderlands:stone" }"#,
+                         input = "wanderlands:item:sand", output = "wanderlands:item:stone" }"#,
         );
         assert_eq!(errors, vec![]);
         assert_eq!(
-            content.smelted("wanderlands:snowball"),
-            Some("wanderlands:iron_water_bucket")
+            content.smelted("wanderlands:item:snowball"),
+            Some("wanderlands:item:iron_water_bucket")
         );
         assert_eq!(
-            content.smelted("wanderlands:sand"),
-            Some("wanderlands:stone")
+            content.smelted("wanderlands:item:sand"),
+            Some("wanderlands:item:stone")
         );
-        assert_eq!(core().smelted("wanderlands:snowball"), None);
+        assert_eq!(core().smelted("wanderlands:item:snowball"), None);
     }
 
     #[test]
     fn a_mod_furnace_recipe_that_takes_a_built_in_ones_input_is_an_error_and_neither_is_used() {
         // specification/RECIPES.md, Recipes of mods.
         let (content, errors) = with_mod(
-            r#"furnace { id = "gem:sand", input = "wanderlands:sand", output = "wanderlands:stone" }"#,
+            r#"furnace { id = "gem:sand", input = "wanderlands:item:sand", output = "wanderlands:item:stone" }"#,
         );
         assert_eq!(errors.len(), 1, "{errors:?}");
         for named in ["gem:sand", "wanderlands:glass"] {
             assert!(errors[0].message.contains(named), "{named}: {}", errors[0]);
         }
-        assert_eq!(content.smelted("wanderlands:sand"), None);
+        assert_eq!(content.smelted("wanderlands:item:sand"), None);
     }
 
     #[test]
@@ -1437,12 +1548,17 @@ mod tests {
         let scripts = [
             script("broken", "this is not lua"),
             script("loops", "while true do end"),
-            script("good", r#"item { id = "gem:ruby" }"#),
+            script("good", r#"item { id = "gem:item:ruby" }"#),
         ];
         let (content, errors) = core().extended(&scripts);
         let names: Vec<_> = errors.iter().map(|error| error.script.as_str()).collect();
         assert_eq!(names, ["broken", "loops"]);
-        assert!(content.items().iter().any(|item| item.id == "gem:ruby"));
+        assert!(
+            content
+                .items()
+                .iter()
+                .any(|item| item.id == "gem:item:ruby")
+        );
     }
 
     #[test]
@@ -1455,10 +1571,14 @@ mod tests {
             r#"require("os")"#,
             r#"loadfile("/etc/hostname")"#,
         ] {
-            let (content, errors) = with_mod(&format!("{source} item {{ id = \"gem:escaped\" }}"));
+            let (content, errors) =
+                with_mod(&format!("{source} item {{ id = \"gem:item:escaped\" }}"));
             assert_eq!(errors.len(), 1, "{source}");
             assert!(
-                !content.items().iter().any(|item| item.id == "gem:escaped"),
+                !content
+                    .items()
+                    .iter()
+                    .any(|item| item.id == "gem:item:escaped"),
                 "{source}"
             );
         }
@@ -1467,7 +1587,7 @@ mod tests {
     #[test]
     fn a_script_may_define_only_so_many_things() {
         let source = format!(
-            "for i = 1, {} do item {{ id = 'gem:i' .. i }} end",
+            "for i = 1, {} do item {{ id = 'gem:item:i' .. i }} end",
             MAX_DEFINITIONS + 1
         );
         let (_, errors) = with_mod(&source);
@@ -1478,22 +1598,22 @@ mod tests {
     fn a_recipe_by_variant_follows_the_variant_of_its_slots() {
         // game-mechanics/RECIPES.md, Tool materials: one material per tool.
         let (content, errors) = with_mod(
-            r#"item { id = "gem:ruby" } item { id = "gem:a" } item { id = "gem:b" }
+            r#"item { id = "gem:item:ruby" } item { id = "gem:item:a" } item { id = "gem:item:b" }
                recipe { pattern = { "VV" },
-                        keys = { V = { variants = { red = "gem:ruby", blue = "gem:a" } } },
-                        output = { variants = { red = "gem:b", blue = "wanderlands:stick" } } }"#,
+                        keys = { V = { variants = { red = "gem:item:ruby", blue = "gem:item:a" } } },
+                        output = { variants = { red = "gem:item:b", blue = "wanderlands:item:stick" } } }"#,
         );
         assert_eq!(errors, vec![]);
         assert_eq!(
-            craft_in(&content, &top_row(&["gem:ruby", "gem:ruby"])),
-            Some((Item::plain("gem:b"), 1))
+            craft_in(&content, &top_row(&["gem:item:ruby", "gem:item:ruby"])),
+            Some((Item::plain("gem:item:b"), 1))
         );
         assert_eq!(
-            craft_in(&content, &top_row(&["gem:a", "gem:a"])),
-            Some((Item::plain("wanderlands:stick"), 1))
+            craft_in(&content, &top_row(&["gem:item:a", "gem:item:a"])),
+            Some((Item::plain("wanderlands:item:stick"), 1))
         );
         assert_eq!(
-            craft_in(&content, &top_row(&["gem:ruby", "gem:a"])),
+            craft_in(&content, &top_row(&["gem:item:ruby", "gem:item:a"])),
             None,
             "two variants"
         );

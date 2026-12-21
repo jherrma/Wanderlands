@@ -134,8 +134,8 @@ mod tests {
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
-    const SAND: &str = "wanderlands:sand";
-    const GRAVEL: &str = "wanderlands:gravel";
+    const SAND: &str = "wanderlands:block:sand";
+    const GRAVEL: &str = "wanderlands:block:gravel";
 
     /// One drawn face: the look it shows, its corners and its texture
     /// coordinates.
@@ -203,8 +203,9 @@ mod tests {
     #[test]
     fn lying_planks_show_the_look_of_their_tree_type() {
         use crate::blocks::state::tree_states;
-        let planks =
-            |tree: &str| ItemStack::new("wanderlands:planks", 1).with_states(tree_states(tree));
+        let planks = |tree: &str| {
+            ItemStack::new("wanderlands:item:planks", 1).with_states(tree_states(tree))
+        };
         let (oak, birch) = (
             item_textures(&planks("oak")),
             item_textures(&planks("birch")),

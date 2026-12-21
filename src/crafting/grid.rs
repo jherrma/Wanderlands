@@ -145,9 +145,9 @@ mod tests {
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
-    const PLANKS: &str = "wanderlands:planks";
-    const LOG: &str = "wanderlands:log";
-    const DIRT: &str = "wanderlands:dirt";
+    const PLANKS: &str = "wanderlands:item:planks";
+    const LOG: &str = "wanderlands:item:log";
+    const DIRT: &str = "wanderlands:item:dirt";
 
     /// One item of the kind `id` of the tree type `tree`.
     fn wood(id: &str, tree: &str) -> Option<ItemStack> {

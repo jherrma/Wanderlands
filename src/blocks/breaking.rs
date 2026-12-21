@@ -30,14 +30,15 @@ use crate::blocks::kinds::stone;
 use crate::blocks::kinds::torch;
 use crate::blocks::kinds::wood::{Log, WoodBlock, WoodKind};
 use crate::blocks::state::{BlockStates, TREE_TYPE};
+use crate::ids::{block_of_item, item_of_defined_block, parse_id};
 use crate::items::stack::ItemStack;
 use crate::items::tools::Tool;
 use crate::modes::GameMode;
 
 /// The id of water (`game-mechanics/BLOCKS.md`, Ids).
-pub const WATER_ID: &str = "wanderlands:fluid_water";
+pub const WATER_ID: &str = "wanderlands:fluid:water";
 /// The id of lava (`game-mechanics/BLOCKS.md`, Ids).
-pub const LAVA_ID: &str = "wanderlands:fluid_lava";
+pub const LAVA_ID: &str = "wanderlands:fluid:lava";
 
 /// How long breaking the block `id` takes with `tool` (`None` is the hand)
 /// in `mode`, or `None` if it is never broken. Bedrock, the cloud, water
@@ -72,8 +73,15 @@ pub fn break_time(id: &str, tool: Option<Tool>, mode: GameMode) -> Option<Durati
 }
 
 /// What breaking the block `id` with `tool` gives: the item's full id and
-/// the count, or `None` when it gives nothing.
+/// the count, or `None` when it gives nothing. A block that gives itself
+/// gives the item that stands for it (`game-mechanics/BLOCKS.md`, Ids).
 pub fn drop(id: &str, tool: Option<Tool>) -> Option<(&'static str, u32)> {
+    family_drop(id, tool).map(|(item, count)| (item_of_defined_block(item), count))
+}
+
+/// What breaking the block `id` with `tool` gives, by its family: an item, or
+/// the block itself, which [`drop`] turns into its item.
+fn family_drop(id: &str, tool: Option<Tool>) -> Option<(&'static str, u32)> {
     match family(id) {
         Family::Table(block) => Some(def::drops(block, tool)),
         Family::Stone(block) => stone::drops(block, tool),
@@ -213,7 +221,9 @@ pub fn texture(id: &str) -> Option<String> {
 pub fn face_texture(id: &str, face: Face) -> Option<String> {
     match family(id) {
         Family::Table(block) => block.face_texture(face).map(str::to_owned),
-        Family::Stone(block) => Some(block.id.replacen(':', ":block/", 1)),
+        Family::Stone(block) => {
+            parse_id(block.id).map(|id| format!("{}:block/{}", id.namespace, id.descriptor))
+        }
         Family::Plant(plant) => Some(plant.texture().to_owned()),
         Family::Bedrock => Some(BEDROCK.texture.to_owned()),
         Family::Cloud => Some(CLOUD.texture.to_owned()),
@@ -244,6 +254,9 @@ pub fn face_texture(id: &str, face: Face) -> Option<String> {
 /// and the bottom and its bark on the sides. Every other kind shows the
 /// texture of its kind.
 pub fn item_face_texture(id: &str, states: &BlockStates, face: Face) -> Option<String> {
+    // An item shows the texture of the block it stands for (`game-mechanics/BLOCKS.md`, Ids).
+    let block = block_of_item(id);
+    let id = block.as_deref().unwrap_or(id);
     let wood = states
         .get(TREE_TYPE)
         .and_then(|tree| WoodBlock::from_stored(id, tree));
@@ -264,15 +277,15 @@ mod tests {
     use crate::blocks::kinds::bed::BED;
     use crate::blocks::kinds::furnace::FURNACE_ID;
     use crate::blocks::kinds::plants::{Flower, Plant, WHEAT_SEEDS_ID};
-    use crate::blocks::kinds::sapling::SAPLING_ID;
-    use crate::blocks::kinds::stone::{COBBLESTONE_ID, STONE_ID};
+    use crate::blocks::kinds::sapling::SAPLING_ITEM_ID;
+    use crate::blocks::kinds::stone::{COBBLESTONE_ITEM_ID, STONE_ID};
     use crate::blocks::state::tree_states;
     use crate::crafting::recipes::STICK_ID;
     use crate::items::tools::{Material, ToolClass};
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
-    const DIRT: &str = "wanderlands:dirt";
+    const DIRT: &str = "wanderlands:block:dirt";
     const WOODEN_PICKAXE: Option<Tool> = Some(Tool {
         class: ToolClass::Pickaxe,
         material: Material::Wood,
@@ -289,13 +302,22 @@ mod tests {
             break_time(STONE_ID, WOODEN_PICKAXE, GameMode::Survival),
             ms(1150)
         );
-        assert_eq!(drop(STONE_ID, WOODEN_PICKAXE), Some((COBBLESTONE_ID, 1)));
+        assert_eq!(
+            drop(STONE_ID, WOODEN_PICKAXE),
+            Some((COBBLESTONE_ITEM_ID, 1))
+        );
     }
 
     #[test]
     fn in_creative_every_breakable_block_breaks_at_once() {
         // specification/GAME-MODES.md, Creative.
-        for id in [DIRT, STONE_ID, "wanderlands:iron_ore", FURNACE_ID, BED.id] {
+        for id in [
+            DIRT,
+            STONE_ID,
+            "wanderlands:block:iron_ore",
+            FURNACE_ID,
+            BED.id,
+        ] {
             for tool in [None, WOODEN_PICKAXE] {
                 assert_eq!(
                     break_time(id, tool, GameMode::Creative),
@@ -306,8 +328,8 @@ mod tests {
         }
     }
 
-    const PLANKS: &str = "wanderlands:planks";
-    const LEAVES: &str = "wanderlands:leaves";
+    const PLANKS: &str = "wanderlands:block:planks";
+    const LEAVES: &str = "wanderlands:block:leaves";
     const IRON_SCISSORS: Option<Tool> = Some(Tool {
         class: ToolClass::Scissors,
         material: Material::Iron,
@@ -322,7 +344,7 @@ mod tests {
             let states = tree_states(tree);
             assert_eq!(
                 drop_stack(PLANKS, &states, None, 0),
-                Some(ItemStack::new(PLANKS, 1).with_states(states.clone())),
+                Some(ItemStack::of_block(PLANKS, 1).with_states(states.clone())),
                 "{tree}"
             );
         }
@@ -334,7 +356,7 @@ mod tests {
     fn a_block_of_a_kind_without_a_tree_type_gives_an_item_with_no_state() {
         assert_eq!(
             drop_stack(DIRT, &tree_states("oak"), None, 0),
-            Some(ItemStack::new(DIRT, 1))
+            Some(ItemStack::of_block(DIRT, 1))
         );
     }
 
@@ -344,7 +366,7 @@ mod tests {
         let (mut saplings, mut sticks, mut both) = (0, 0, 0);
         for roll in 0..rolls {
             let stacks = drop_stacks(LEAVES, &tree_states("birch"), tool, roll);
-            let sapling = stacks.iter().any(|stack| stack.id == SAPLING_ID);
+            let sapling = stacks.iter().any(|stack| stack.id == SAPLING_ITEM_ID);
             let stick = stacks.iter().any(|stack| stack.id == STICK_ID);
             saplings += u64::from(sapling);
             sticks += u64::from(stick);
@@ -373,7 +395,8 @@ mod tests {
         let birch = tree_states("birch");
         for roll in 0..2_000 {
             for stack in drop_stacks(LEAVES, &birch, IRON_SCISSORS, roll) {
-                let sapling = stack.id == SAPLING_ID && stack.count == 1 && stack.states == birch;
+                let sapling =
+                    stack.id == SAPLING_ITEM_ID && stack.count == 1 && stack.states == birch;
                 let sticks = stack.id == STICK_ID && (1..=2).contains(&stack.count);
                 assert!(sapling || sticks, "{stack:?}");
             }
@@ -413,7 +436,7 @@ mod tests {
             assert!(is_placeable(wood.id()), "{wood:?} is placeable");
         }
         assert!(
-            !is_placeable("wanderlands:coal_ore"),
+            !is_placeable("wanderlands:block:coal_ore"),
             "an ore's flag is open, so it is not placed"
         );
         assert!(!is_placeable(WATER_ID), "water has no table here");
@@ -476,7 +499,7 @@ mod tests {
             for tool in every_breaker() {
                 assert_eq!(
                     drop_stack(id, &BlockStates::new(), tool, u64::MAX),
-                    Some(ItemStack::new(id, 1)),
+                    Some(ItemStack::of_block(id, 1)),
                     "{id} with {tool:?}"
                 );
             }
@@ -508,12 +531,12 @@ mod tests {
         for tool in every_breaker() {
             assert_eq!(
                 break_time(tilled, tool, GameMode::Survival),
-                break_time("wanderlands:dirt", tool, GameMode::Survival),
+                break_time("wanderlands:block:dirt", tool, GameMode::Survival),
                 "{tool:?}"
             );
             assert_eq!(
                 drop(tilled, tool),
-                Some(("wanderlands:dirt", 1)),
+                Some(("wanderlands:item:dirt", 1)),
                 "{tool:?}"
             );
         }

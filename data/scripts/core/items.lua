@@ -3,7 +3,7 @@
 -- it is, so that the game knows what the player holds.
 
 local function plain(id)
-  item { id = "wanderlands:" .. id }
+  item { id = "wanderlands:item:" .. id }
 end
 
 for _, id in ipairs({
@@ -18,19 +18,19 @@ end
 -- A bucket of water or of lava does not stack: each takes a slot of its own. A
 -- recipe that takes the water leaves the empty bucket of the same material
 -- (`emptied`) in its slot.
-item { id = "wanderlands:wood_water_bucket", stacks = false, emptied = "wanderlands:wood_bucket" }
-item { id = "wanderlands:iron_water_bucket", stacks = false, emptied = "wanderlands:iron_bucket" }
-item { id = "wanderlands:iron_lava_bucket", stacks = false }
+item { id = "wanderlands:item:wood_water_bucket", stacks = false, emptied = "wanderlands:item:wood_bucket" }
+item { id = "wanderlands:item:iron_water_bucket", stacks = false, emptied = "wanderlands:item:iron_bucket" }
+item { id = "wanderlands:item:iron_lava_bucket", stacks = false }
 
 -- The pickaxe, the axe, the shovel, the hoe and the sword, each in six materials.
 for _, class in ipairs({ "pickaxe", "axe", "shovel", "hoe", "sword" }) do
   for _, material in ipairs({ "wood", "stone", "copper", "iron", "gold", "diamond" }) do
     item {
-      id = "wanderlands:" .. material .. "_" .. class,
+      id = "wanderlands:item:" .. material .. "_" .. class,
       tool = { class = class, material = material },
     }
   end
 end
 
 -- The scissors, made in iron only.
-item { id = "wanderlands:scissors", tool = { class = "scissors", material = "iron" } }
+item { id = "wanderlands:item:scissors", tool = { class = "scissors", material = "iron" } }

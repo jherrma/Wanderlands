@@ -20,7 +20,9 @@ use crate::modes::GameMode;
 
 /// The id of the torch block and of the torch item, which share it
 /// (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
-pub const ID: &str = "wanderlands:torch";
+pub const ID: &str = "wanderlands:block:torch";
+/// The id of the torch item (`game-mechanics/BLOCKS.md`, Ids).
+pub const ITEM_ID: &str = "wanderlands:item:torch";
 
 /// The logical name of the torch block's picture, for the asset lookup.
 pub const TEXTURE: &str = "wanderlands:block/torch";
@@ -43,7 +45,7 @@ pub fn break_time(_tool: Option<Tool>, _mode: GameMode) -> Duration {
 /// What breaking a torch gives, whatever breaks it: one torch
 /// (`game-mechanics/BLOCKS.md`, Blocks: drops and tools).
 pub fn drops() -> (&'static str, u32) {
-    (ID, 1)
+    (ITEM_ID, 1)
 }
 
 /// Where a torch is set: on top of a block or on one of its four sides.
@@ -158,7 +160,7 @@ mod tests {
         // game-mechanics/BLOCKS.md, Blocks: drops and tools: a torch gives
         // itself, needs no tool.
         for tool in every_breaker() {
-            assert_eq!(drop(ID, tool), Some((ID, 1)), "{tool:?}");
+            assert_eq!(drop(ID, tool), Some((ITEM_ID, 1)), "{tool:?}");
         }
     }
 

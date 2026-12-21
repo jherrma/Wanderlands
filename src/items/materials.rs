@@ -5,11 +5,11 @@
 //! open in the game spec; these are proposed.
 
 /// The id of string, a crafting material for the fishing rod.
-pub const STRING_ID: &str = "wanderlands:string";
+pub const STRING_ID: &str = "wanderlands:item:string";
 /// The id of the snowball, which is crafted into the snow block.
-pub const SNOWBALL_ID: &str = "wanderlands:snowball";
+pub const SNOWBALL_ID: &str = "wanderlands:item:snowball";
 /// The id of the arrow. The player has no bow, so it has no use yet.
-pub const ARROW_ID: &str = "wanderlands:arrow";
+pub const ARROW_ID: &str = "wanderlands:item:arrow";
 
 /// Every material of this module.
 pub const MATERIALS: &[&str] = &[STRING_ID, SNOWBALL_ID, ARROW_ID];

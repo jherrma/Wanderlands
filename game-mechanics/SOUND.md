@@ -87,7 +87,7 @@ Every block kind of [BLOCKS.md](BLOCKS.md) has one material, which gives its ste
 | Plant | leaves, sapling, grass, high_grass, every flower kind ([FLOWERS.md](FLOWERS.md)), potato_crop, carrot_crop, wheat_crop |
 | Glass | glass, glass_pane |
 | Cloth | bed |
-| None | air, fire, fluid_water, fluid_lava, cloud |
+| None | air, fire, water, lava, cloud |
 
 - A block of the material None makes no step, landing, dig, break or place sound. Water and lava have their own sounds above.
 - The material of every block kind: Status: open, starting value.

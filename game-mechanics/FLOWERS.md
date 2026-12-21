@@ -36,7 +36,7 @@ Flowers grow only in the plains (`specification/BIOMES.md`). Status: operator. T
 
 ## Ids
 
-One id per small flower kind (`BLOCKS.md`, Blocks: ids and states): `wanderlands:dandelion`, `wanderlands:poppy`, `wanderlands:azure_bluet`, `wanderlands:red_tulip`, `wanderlands:orange_tulip`, `wanderlands:white_tulip`, `wanderlands:pink_tulip`, `wanderlands:oxeye_daisy` and `wanderlands:cornflower`. Each tulip colour is a kind of its own, as in the table above. Status: open, proposed (a draft by the implementer of issue #512).
+One id per small flower kind (`BLOCKS.md`, Blocks: ids and states): `wanderlands:block:dandelion`, `wanderlands:block:poppy`, `wanderlands:block:azure_bluet`, `wanderlands:block:red_tulip`, `wanderlands:block:orange_tulip`, `wanderlands:block:white_tulip`, `wanderlands:block:pink_tulip`, `wanderlands:block:oxeye_daisy` and `wanderlands:block:cornflower`; the item of each has the same descriptor with the kind `item`. Each tulip colour is a kind of its own, as in the table above. Status: open, proposed (a draft by the implementer of issue #512).
 
 ## Where flowers grow
 

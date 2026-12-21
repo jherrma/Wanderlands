@@ -30,7 +30,7 @@ use crate::modes::GameMode;
 /// The bed block kind and its properties.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BedDef {
-    /// The full id, `namespace:name` (`game-mechanics/BLOCKS.md`, Ids).
+    /// The full id, `namespace:kind:descriptor` (`game-mechanics/BLOCKS.md`, Ids).
     pub id: &'static str,
     /// The full id of the item it drops, one of it, whatever breaks it. The
     /// item ids are open in the game spec; the bed item is its own issue.
@@ -54,8 +54,8 @@ pub struct BedDef {
 /// The bed (`game-mechanics/BLOCKS.md`, row Bed of each table, and Blocks:
 /// shapes).
 pub const BED: BedDef = BedDef {
-    id: "wanderlands:bed",
-    drop: "wanderlands:bed",
+    id: "wanderlands:block:bed",
+    drop: "wanderlands:item:bed",
     placeable: true,
     solid: true,
     usable: true,
@@ -273,7 +273,7 @@ mod tests {
 
     #[test]
     fn a_bed_breaks_by_hand_and_with_every_tool_and_drops_one_bed() {
-        assert_eq!(drops(None), ("wanderlands:bed", 1));
+        assert_eq!(drops(None), ("wanderlands:item:bed", 1));
         for class in [
             ToolClass::Pickaxe,
             ToolClass::Axe,
@@ -286,7 +286,7 @@ mod tests {
                 class,
                 material: Material::Wood,
             });
-            assert_eq!(drops(tool), ("wanderlands:bed", 1), "{class:?}");
+            assert_eq!(drops(tool), ("wanderlands:item:bed", 1), "{class:?}");
         }
     }
 }

@@ -23,6 +23,15 @@ impl ItemStack {
         }
     }
 
+    /// `count` items of the item that stands for the block `block`, with no states
+    /// (`game-mechanics/BLOCKS.md`, Ids). An id that is no block id is kept as it is.
+    pub fn of_block(block: &str, count: u32) -> Self {
+        match crate::ids::item_of_block(block) {
+            Some(item) => ItemStack::new(&item, count),
+            None => ItemStack::new(block, count),
+        }
+    }
+
     /// The same items in the states `states`.
     pub fn with_states(self, states: BlockStates) -> Self {
         ItemStack { states, ..self }
@@ -58,7 +67,7 @@ mod tests {
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
-    const PLANKS: &str = "wanderlands:planks";
+    const PLANKS: &str = "wanderlands:item:planks";
 
     fn planks(tree: &str, count: u32) -> ItemStack {
         let states = crate::blocks::state::tree_states(tree);
@@ -82,8 +91,8 @@ mod tests {
     // Items of different kinds never stack, even with no states.
     #[test]
     fn items_of_different_kinds_do_not_stack() {
-        let dirt = ItemStack::new("wanderlands:dirt", 1);
-        assert!(!dirt.stacks_with(&ItemStack::new("wanderlands:sand", 1)));
+        let dirt = ItemStack::new("wanderlands:item:dirt", 1);
+        assert!(!dirt.stacks_with(&ItemStack::new("wanderlands:item:sand", 1)));
     }
 
     // A part of a stack is the same item: same kind, same state.

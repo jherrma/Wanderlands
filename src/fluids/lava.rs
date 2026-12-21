@@ -383,11 +383,11 @@ mod tests {
     use crate::blocks::access::BlockAccess;
     use crate::items::stack::ItemStack;
 
-    const STONE: &str = "wanderlands:stone";
-    const GLASS: &str = "wanderlands:glass";
-    const PANE: &str = "wanderlands:glass_pane";
-    const GRASS: &str = "wanderlands:grass";
-    const LOG: &str = "wanderlands:log";
+    const STONE: &str = "wanderlands:block:stone";
+    const GLASS: &str = "wanderlands:block:glass";
+    const PANE: &str = "wanderlands:block:glass_pane";
+    const GRASS: &str = "wanderlands:block:grass";
+    const LOG: &str = "wanderlands:block:log";
 
     /// The rules of the MVP's surface world.
     const RULES: LavaRules = LavaRules::SURFACE;

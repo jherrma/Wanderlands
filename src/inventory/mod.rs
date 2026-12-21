@@ -440,8 +440,8 @@ mod tests {
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
-    const DIRT: &str = "wanderlands:dirt";
-    const SAND: &str = "wanderlands:sand";
+    const DIRT: &str = "wanderlands:item:dirt";
+    const SAND: &str = "wanderlands:item:sand";
 
     fn stack(id: &str, count: u32) -> ItemStack {
         ItemStack::new(id, count)
@@ -450,7 +450,7 @@ mod tests {
     /// `count` planks of the tree type `tree`.
     fn planks(tree: &str, count: u32) -> ItemStack {
         let states = crate::blocks::state::tree_states(tree);
-        ItemStack::new("wanderlands:planks", count).with_states(states)
+        ItemStack::new("wanderlands:item:planks", count).with_states(states)
     }
 
     // specification/ITEMS.md, Wood and planks: planks of different tree
@@ -469,9 +469,9 @@ mod tests {
         // game-mechanics/MISC.md, Stacking and inventory: one slot holds one
         // bucket of water or of lava; the empty buckets stack.
         for id in [
-            "wanderlands:wood_water_bucket",
-            "wanderlands:iron_water_bucket",
-            "wanderlands:iron_lava_bucket",
+            "wanderlands:item:wood_water_bucket",
+            "wanderlands:item:iron_water_bucket",
+            "wanderlands:item:iron_lava_bucket",
         ] {
             let mut inventory = Inventory::default();
             assert_eq!(inventory.add(&stack(id, 2)), 2, "{id}");
@@ -479,10 +479,10 @@ mod tests {
             assert_eq!(inventory.get(Slot::Hotbar(1)), Some(&stack(id, 1)), "{id}");
         }
         let mut inventory = Inventory::default();
-        inventory.add(&stack("wanderlands:iron_bucket", 2));
+        inventory.add(&stack("wanderlands:item:iron_bucket", 2));
         assert_eq!(
             inventory.get(Slot::Hotbar(0)),
-            Some(&stack("wanderlands:iron_bucket", 2)),
+            Some(&stack("wanderlands:item:iron_bucket", 2)),
             "an empty bucket stacks"
         );
     }
@@ -497,7 +497,7 @@ mod tests {
     }
 
     const STICK: &str = crate::crafting::recipes::STICK_ID;
-    const FENCE: &str = crate::blocks::kinds::fence::FENCE_ID;
+    const FENCE: &str = "wanderlands:item:fence";
 
     /// An inventory with the workbench's grid open and each of `stacks` put
     /// into its grid slot, numbered row by row from the top left.

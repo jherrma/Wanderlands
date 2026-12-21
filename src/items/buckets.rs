@@ -2,7 +2,7 @@
 //! Containers): each is one item when empty and another when it holds a
 //! fluid. The wood bucket holds water only; the iron bucket holds water or
 //! lava. The names of the filled buckets are open in the spec, so their ids
-//! are proposed here: `wanderlands:wood_water_bucket` and so on.
+//! are proposed here: `wanderlands:item:wood_water_bucket` and so on.
 //!
 //! Filling a bucket from still water or lava and pouring it out are in the
 //! fluid issues; here are the items. Which empty bucket a filled one leaves
@@ -48,13 +48,13 @@ impl Bucket {
     /// The full id of the item.
     pub const fn id(self) -> &'static str {
         match (self.material, self.contents) {
-            (BucketMaterial::Wood, Contents::Empty) => "wanderlands:wood_bucket",
-            (BucketMaterial::Wood, Contents::Water) => "wanderlands:wood_water_bucket",
+            (BucketMaterial::Wood, Contents::Empty) => "wanderlands:item:wood_bucket",
+            (BucketMaterial::Wood, Contents::Water) => "wanderlands:item:wood_water_bucket",
             // The wood bucket can never hold lava; this id is never made.
-            (BucketMaterial::Wood, Contents::Lava) => "wanderlands:wood_bucket",
-            (BucketMaterial::Iron, Contents::Empty) => "wanderlands:iron_bucket",
-            (BucketMaterial::Iron, Contents::Water) => "wanderlands:iron_water_bucket",
-            (BucketMaterial::Iron, Contents::Lava) => "wanderlands:iron_lava_bucket",
+            (BucketMaterial::Wood, Contents::Lava) => "wanderlands:item:wood_bucket",
+            (BucketMaterial::Iron, Contents::Empty) => "wanderlands:item:iron_bucket",
+            (BucketMaterial::Iron, Contents::Water) => "wanderlands:item:iron_water_bucket",
+            (BucketMaterial::Iron, Contents::Lava) => "wanderlands:item:iron_lava_bucket",
         }
     }
 
@@ -114,7 +114,7 @@ mod tests {
             Some(IRON_BUCKET_ID)
         );
         assert_eq!(left_after_recipe(WOOD_BUCKET_ID), None);
-        assert_eq!(left_after_recipe("wanderlands:iron_lava_bucket"), None);
-        assert_eq!(left_after_recipe("wanderlands:wheat"), None);
+        assert_eq!(left_after_recipe("wanderlands:item:iron_lava_bucket"), None);
+        assert_eq!(left_after_recipe("wanderlands:item:wheat"), None);
     }
 }

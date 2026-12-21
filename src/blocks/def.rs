@@ -11,7 +11,7 @@ use crate::scripting::content::active;
 /// One block kind and its properties.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BlockDef {
-    /// The full id, `namespace:name` (`game-mechanics/BLOCKS.md`, Ids).
+    /// The full id, `namespace:kind:descriptor` (`game-mechanics/BLOCKS.md`, Ids).
     pub id: &'static str,
     /// The player stands on it and cannot walk through it.
     pub solid: bool,
@@ -89,7 +89,7 @@ pub fn drops(def: &BlockDef, tool: Option<Tool>) -> (&'static str, u32) {
 }
 
 /// The id of the grass block (`game-mechanics/BLOCKS.md`, Ids).
-pub const GRASS_BLOCK_ID: &str = "wanderlands:grass_block";
+pub const GRASS_BLOCK_ID: &str = "wanderlands:block:grass_block";
 
 /// The blocks of the block table: dirt, the grass block, tilled dirt, sand and gravel, and the
 /// blocks mods add. They are defined by scripts (`data/scripts/core/blocks.lua`).

@@ -308,7 +308,7 @@ impl TreeSite for Patch {
     type Block = &'static str;
 
     fn block_at(&self, pos: IVec3) -> Option<&'static str> {
-        Some(self.0.get(&pos).copied().unwrap_or("wanderlands:air"))
+        Some(self.0.get(&pos).copied().unwrap_or("wanderlands:block:air"))
     }
 
     fn put(&mut self, pos: IVec3, block: &'static str) -> bool {

@@ -30,19 +30,21 @@ use crate::items::tools::Tool;
 use crate::modes::GameMode;
 
 /// The id of the sapling (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
-pub const SAPLING_ID: &str = "wanderlands:sapling";
+pub const SAPLING_ID: &str = "wanderlands:block:sapling";
+/// The id of the sapling item (`game-mechanics/BLOCKS.md`, Ids).
+pub const SAPLING_ITEM_ID: &str = "wanderlands:item:sapling";
 
 /// The blocks a sapling can be planted on (`specification/BLOCKS.md`, Sapling;
 /// `game-mechanics/BLOCKS.md`, Blocks: properties).
-const GROUND_IDS: [&str; 2] = ["wanderlands:grass_block", "wanderlands:dirt"];
+const GROUND_IDS: [&str; 2] = ["wanderlands:block:grass_block", "wanderlands:block:dirt"];
 
 /// The blocks that are replaceable (`game-mechanics/BLOCKS.md`, Blocks:
 /// properties, column "Replaceable"). Blocks whose cell is open (leaves,
 /// flowers, crops, lava, fire) are left out, so a growing tree keeps them.
 const REPLACEABLE_IDS: [&str; 4] = [
-    "wanderlands:air",
-    "wanderlands:grass",
-    "wanderlands:high_grass",
+    "wanderlands:block:air",
+    "wanderlands:block:grass",
+    "wanderlands:block:high_grass",
     WATER_ID,
 ];
 
@@ -234,7 +236,7 @@ mod tests {
         for (id, tree) in [
             (SAPLING_ID, "maple"),
             (SAPLING_ID, ""),
-            ("wanderlands:log", "oak"),
+            ("wanderlands:block:log", "oak"),
             ("sapling", "oak"),
             ("otherpack:sapling", "oak"),
             ("", ""),
@@ -260,8 +262,8 @@ mod tests {
     #[test]
     fn a_growing_tree_replaces_water_by_its_fluid_id() {
         // game-mechanics/BLOCKS.md: water is replaceable (Blocks: properties)
-        // and its id is `wanderlands:fluid_water` (Ids).
-        assert!(is_replaceable_id("wanderlands:fluid_water"));
+        // and its id is `wanderlands:fluid:water` (Ids).
+        assert!(is_replaceable_id("wanderlands:fluid:water"));
     }
 
     #[test]
@@ -298,14 +300,14 @@ mod tests {
     fn a_sapling_is_planted_only_on_a_grass_block_or_dirt() {
         // specification/BLOCKS.md, Sapling: "Placed on grass block or dirt".
         for sapling in Sapling::all() {
-            assert!(sapling.can_be_planted_on("wanderlands:grass_block"));
-            assert!(sapling.can_be_planted_on("wanderlands:dirt"));
+            assert!(sapling.can_be_planted_on("wanderlands:block:grass_block"));
+            assert!(sapling.can_be_planted_on("wanderlands:block:dirt"));
             for other in [
                 AIR_ID,
                 STONE_ID,
-                "wanderlands:sand",
-                "wanderlands:tilled_dirt",
-                "wanderlands:log",
+                "wanderlands:block:sand",
+                "wanderlands:block:tilled_dirt",
+                "wanderlands:block:log",
                 SAPLING_ID,
                 "",
                 "otherpack:dirt",

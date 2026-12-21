@@ -19,7 +19,7 @@ pub enum Hunger {
 /// One food kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FoodKind {
-    /// The full id, `namespace:name` (`game-mechanics/BLOCKS.md`, Ids).
+    /// The full id, `namespace:kind:descriptor` (`game-mechanics/BLOCKS.md`, Ids).
     pub id: &'static str,
     /// What eating it does to the hunger bar.
     pub hunger: Hunger,
@@ -28,25 +28,25 @@ pub struct FoodKind {
     pub can_poison: bool,
 }
 
-pub const RAW_BEEF_ID: &str = "wanderlands:raw_beef";
-pub const RAW_PORK_ID: &str = "wanderlands:raw_pork";
-pub const RAW_CHICKEN_ID: &str = "wanderlands:raw_chicken";
-pub const RAW_MUTTON_ID: &str = "wanderlands:raw_mutton";
-pub const FISH_ID: &str = "wanderlands:fish";
-pub const EGG_ID: &str = "wanderlands:egg";
-pub const POTATO_ID: &str = "wanderlands:potato";
-pub const CARROT_ID: &str = "wanderlands:carrot";
-pub const COOKED_BEEF_ID: &str = "wanderlands:cooked_beef";
-pub const COOKED_PORK_ID: &str = "wanderlands:cooked_pork";
-pub const COOKED_CHICKEN_ID: &str = "wanderlands:cooked_chicken";
-pub const COOKED_MUTTON_ID: &str = "wanderlands:cooked_mutton";
-pub const COOKED_FISH_ID: &str = "wanderlands:cooked_fish";
-pub const BOILED_EGG_ID: &str = "wanderlands:boiled_egg";
-pub const BAKED_POTATO_ID: &str = "wanderlands:baked_potato";
-pub const BREAD_ID: &str = "wanderlands:bread";
+pub const RAW_BEEF_ID: &str = "wanderlands:item:raw_beef";
+pub const RAW_PORK_ID: &str = "wanderlands:item:raw_pork";
+pub const RAW_CHICKEN_ID: &str = "wanderlands:item:raw_chicken";
+pub const RAW_MUTTON_ID: &str = "wanderlands:item:raw_mutton";
+pub const FISH_ID: &str = "wanderlands:item:fish";
+pub const EGG_ID: &str = "wanderlands:item:egg";
+pub const POTATO_ID: &str = "wanderlands:item:potato";
+pub const CARROT_ID: &str = "wanderlands:item:carrot";
+pub const COOKED_BEEF_ID: &str = "wanderlands:item:cooked_beef";
+pub const COOKED_PORK_ID: &str = "wanderlands:item:cooked_pork";
+pub const COOKED_CHICKEN_ID: &str = "wanderlands:item:cooked_chicken";
+pub const COOKED_MUTTON_ID: &str = "wanderlands:item:cooked_mutton";
+pub const COOKED_FISH_ID: &str = "wanderlands:item:cooked_fish";
+pub const BOILED_EGG_ID: &str = "wanderlands:item:boiled_egg";
+pub const BAKED_POTATO_ID: &str = "wanderlands:item:baked_potato";
+pub const BREAD_ID: &str = "wanderlands:item:bread";
 /// Dough: not a food, but the material the furnace bakes into bread
 /// (`specification/ITEMS.md`, Materials).
-pub const DOUGH_ID: &str = "wanderlands:dough";
+pub const DOUGH_ID: &str = "wanderlands:item:dough";
 
 /// The raw foods: the meats the farm animals drop, the fish, the egg a
 /// chicken lays, and the potato and the carrot harvested from their crops
