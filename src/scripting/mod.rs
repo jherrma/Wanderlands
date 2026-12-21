@@ -2,13 +2,13 @@
 //!
 //! A script is untrusted (`AGENTS.md` rule 35). It runs in its own Lua state with only the
 //! maths, string, table, UTF-8 and bit libraries, with its globals read-only, with a memory limit
-//! and with a budget of work for every call. A script that fails, runs out of budget or asks for
+//! and with a budget of work for its load. A script that fails, runs out of budget or asks for
 //! too much memory gives an error that names the script; it never stops the game (rule 28).
 //!
-//! The only function a script may define is `craft(grid)` (see [`Script::craft`]).
+//! A script runs only while it is loaded: it defines content through the functions the game
+//! gives it (`content`); the game calls nothing in it afterwards.
 
 pub mod content;
-pub mod craft;
 pub mod mods;
 
 use std::cell::Cell;
@@ -17,7 +17,7 @@ use std::rc::Rc;
 
 use mlua::{Lua, LuaOptions, StdLib, VmState};
 
-/// How much work one load or one call of a script may do, counted in the checks the Luau
+/// How much work one load of a script may do, counted in the checks the Luau
 /// interpreter makes at function calls and at the end of every loop pass. There is no
 /// specification for this number yet; it is a first guess for the spike.
 pub const WORK_BUDGET: u32 = 100_000;
@@ -107,19 +107,6 @@ impl Script {
     pub fn name(&self) -> &str {
         &self.name
     }
-
-    /// Gives the script a fresh work budget for one call.
-    pub(crate) fn start_call(&self) {
-        self.work.set(0);
-    }
-
-    pub(crate) fn lua(&self) -> &Lua {
-        &self.lua
-    }
-
-    pub(crate) fn error(&self, message: impl fmt::Display) -> ScriptError {
-        ScriptError::new(&self.name, message)
-    }
 }
 
 #[cfg(test)]
@@ -146,9 +133,12 @@ pub(crate) mod tests {
 
     #[test]
     fn a_script_that_tries_to_escape_gets_nothing() {
-        let script = Script::load("escape", &fixture("escape")).expect("the script itself loads");
-        let made = script.craft(&craft::GridView::empty(3, 3), &["test:escaped"]);
-        assert_eq!(made, Ok(None), "no escape attempt may work");
+        let loaded = Script::load("escape", &fixture("escape"));
+        assert!(
+            loaded.is_ok(),
+            "no escape attempt may work: {:?}",
+            loaded.err()
+        );
     }
 
     #[test]
@@ -159,23 +149,9 @@ pub(crate) mod tests {
         );
         let honest = Script::load(
             "honest",
-            "function craft(grid) if string.rep and math.floor then return 'test:ok', 1 end end",
-        )
-        .expect("loads");
-        let made = honest.craft(&craft::GridView::empty(2, 2), &["test:ok"]);
-        assert_eq!(made, Ok(Some(("test:ok", 1))));
-    }
-
-    #[test]
-    fn a_script_that_loops_forever_is_stopped_and_the_next_call_works() {
-        let script = Script::load("loop", &fixture("loop")).expect("loads");
-        let grid = craft::GridView::empty(2, 2);
-        for _ in 0..2 {
-            let error = script.craft(&grid, &[]).expect_err("must be stopped");
-            assert_eq!(error.script, "loop", "the error names the script");
-        }
-        let other = Script::load("two_wheat", &fixture("two_wheat")).expect("loads");
-        assert_eq!(other.craft(&grid, &["test:bread"]), Ok(None));
+            "if not (string.rep and math.floor) then error('changed') end",
+        );
+        assert!(honest.is_ok(), "{:?}", honest.err());
     }
 
     #[test]
@@ -186,9 +162,9 @@ pub(crate) mod tests {
 
     #[test]
     fn a_script_that_takes_too_much_memory_is_stopped() {
-        let script = Script::load("memory_hog", &fixture("memory_hog")).expect("loads");
-        let result = script.craft(&craft::GridView::empty(2, 2), &[]);
-        let error = result.expect_err("must be stopped");
+        let error = Script::load("memory_hog", &fixture("memory_hog"))
+            .err()
+            .expect("must be stopped");
         assert!(
             error.message.contains("memory"),
             "stopped by the memory limit, not by something else: {error}"
@@ -197,49 +173,6 @@ pub(crate) mod tests {
 
     #[test]
     fn a_script_that_is_not_valid_lua_gives_an_error() {
-        assert!(Script::load("broken", "function craft(grid) end end end").is_err());
-    }
-
-    #[test]
-    fn a_script_recipe_makes_its_output_from_the_grid() {
-        let script = Script::load("two_wheat", &fixture("two_wheat")).expect("loads");
-        let mut grid = craft::GridView::empty(3, 3);
-        grid.put(0, 0, "test:wheat", None);
-        grid.put(1, 0, "test:wheat", None);
-        assert_eq!(
-            script.craft(&grid, &["test:bread"]),
-            Ok(Some(("test:bread", 3)))
-        );
-        grid.put(1, 0, "test:other", None);
-        assert_eq!(script.craft(&grid, &["test:bread"]), Ok(None));
-    }
-
-    #[test]
-    fn output_that_is_not_a_known_item_with_a_sane_count_gives_an_error() {
-        let grid = craft::GridView::empty(2, 2);
-        let cases = [
-            "return 'test:unknown', 1",
-            "return 'test:bread', 0",
-            "return 'test:bread', -1",
-            "return 'test:bread', 1000000",
-            "return 'test:bread', 1.5",
-            "return 5, 1",
-            "return {}, 1",
-            "return 'test:bread'",
-        ];
-        for body in cases {
-            let script = Script::load("bad_output", &format!("function craft(grid) {body} end"))
-                .expect("loads");
-            assert!(
-                script.craft(&grid, &["test:bread"]).is_err(),
-                "`{body}` must be an error"
-            );
-        }
-    }
-
-    #[test]
-    fn a_script_with_no_craft_function_makes_nothing() {
-        let script = Script::load("empty", "local x = 1").expect("loads");
-        assert_eq!(script.craft(&craft::GridView::empty(2, 2), &[]), Ok(None));
+        assert!(Script::load("broken", "function f() end end end").is_err());
     }
 }
