@@ -332,7 +332,7 @@ fn move_player<G: Ground>(
             &mut body,
             input,
             |pos| shown.collision(pos),
-            |pos| shown.is_water(pos),
+            |pos| shown.water_level(pos),
             |eye| shown.eye_in_water(eye),
         );
         if let Some(hunger) = hunger.as_deref_mut() {

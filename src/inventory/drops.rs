@@ -40,7 +40,7 @@ use crate::app_state::{AppState, InGameOverlay, playing};
 use crate::falling::{DRAG, GRAVITY, TERMINAL_SPEED};
 use crate::items::stack::ItemStack;
 use crate::player::ground::{Collision, Ground};
-use crate::player::movement::{Body, DUCK_HEIGHT, HEIGHT, WIDTH};
+use crate::player::movement::{Body, WIDTH};
 
 use super::Inventory;
 use super::pointer::{DropHeldStack, HeldStack};
@@ -108,7 +108,7 @@ pub trait ItemWorld: Ground + Resource<Mutability = Mutable> {
 /// The distance from `point` to the player's box, 0 inside it.
 pub fn distance_to_body(point: Vec3, body: &Body) -> f32 {
     let half = WIDTH / 2.0;
-    let height = if body.ducking { DUCK_HEIGHT } else { HEIGHT };
+    let height = body.height();
     let low = body.feet - Vec3::new(half, 0.0, half);
     let high = body.feet + Vec3::new(half, height, half);
     point.distance(point.clamp(low, high))

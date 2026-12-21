@@ -73,6 +73,12 @@ pub trait Ground: Resource {
     fn is_water(&self, pos: IVec3) -> bool {
         self.sight(pos) == Sight::Water
     }
+    /// The level of the water in the block at `pos`
+    /// (`game-mechanics/FLUIDS.md`, Water), `None` where it holds no water.
+    /// A world that keeps no levels has only still water.
+    fn water_level(&self, pos: IVec3) -> Option<u8> {
+        self.is_water(pos).then_some(crate::fluids::water::STILL)
+    }
     /// Whether an eye at `eye` is under water (`specification/FLUIDS.md`,
     /// Air under water). A world with no water has none, which is the
     /// default.
