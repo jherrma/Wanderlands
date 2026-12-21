@@ -238,6 +238,9 @@ pub enum Key {
     /// an item of the same variant, and an [`Out::Variants`] output follows that variant. The
     /// pairs are (variant, item id).
     Variants(Vec<(&'static str, &'static str)>),
+    /// Any one of these items, in this tree type (`specification/RECIPES.md`, What a recipe is:
+    /// a state where it matters).
+    Tree(Vec<&'static str>, TreeType),
 }
 
 /// What a recipe gives.
@@ -245,9 +248,11 @@ pub enum Key {
 pub enum Out {
     /// Always the same item.
     Id(&'static str),
-    /// This item in the tree type of the items in the grid, which must all be of one tree type
-    /// (`specification/RECIPES.md`, Planks from a log, Stairs).
+    /// This item in the tree type of the items in the grid, which must all be of one tree type:
+    /// the output copies the state (`specification/RECIPES.md`, Planks from a log, Stairs).
     Tree(&'static str),
+    /// This item in this tree type.
+    InTree(&'static str, TreeType),
     /// The item of the variant the pattern's [`Key::Variants`] slots hold: the pairs are
     /// (variant, item id) (`game-mechanics/RECIPES.md`, Tool materials).
     Variants(Vec<(&'static str, &'static str)>),
@@ -329,7 +334,7 @@ impl Recipe {
         self.keys
             .iter()
             .flat_map(|(_, key)| match key {
-                Key::Ids(ids) => ids.clone(),
+                Key::Ids(ids) | Key::Tree(ids, _) => ids.clone(),
                 Key::Variants(variants) => variants.iter().map(|(_, id)| *id).collect(),
             })
             .chain(
@@ -343,7 +348,7 @@ impl Recipe {
     /// The ids of the items the recipe makes.
     pub fn made_ids(&self) -> Vec<&'static str> {
         match &self.output {
-            Out::Id(id) | Out::Tree(id) => vec![*id],
+            Out::Id(id) | Out::Tree(id) | Out::InTree(id, _) => vec![*id],
             Out::Variants(variants) => variants.iter().map(|(_, id)| *id).collect(),
         }
     }
@@ -360,6 +365,19 @@ impl Recipe {
 /// takes, for every other kind.
 fn recipe_id(id: &str) -> &'static str {
     active().takes(id).unwrap_or("")
+}
+
+/// The ids of the item kinds the code defines with a tree-type state: the log, planks, wooden
+/// stairs, leaves and the sapling (`game-mechanics/BLOCKS.md`, Ids). A script's item has one when
+/// its definition says so.
+pub fn code_tree_ids() -> [&'static str; 5] {
+    [
+        WoodKind::Log.id(),
+        WoodKind::Planks.id(),
+        WOODEN_STAIRS_ID,
+        crate::blocks::kinds::leaves::ID,
+        crate::blocks::kinds::sapling::SAPLING_ID,
+    ]
 }
 
 /// The ids of items and blocks that the code defines itself, outside the scripts' definitions,
@@ -499,6 +517,11 @@ fn make_at(
                         return None;
                     }
                 }
+                (Some(Key::Tree(ids, tree)), Some(item)) => {
+                    if !ids.contains(&item.id) || item.tree != Some(*tree) {
+                        return None;
+                    }
+                }
                 (Some(Key::Variants(variants)), Some(item)) => {
                     let (variant, _) = variants.iter().find(|(_, id)| *id == item.id)?;
                     if chosen.is_some_and(|first| first != *variant) {
@@ -524,6 +547,10 @@ fn make_at(
         Out::Tree(id) => Item {
             id,
             tree: Some(one_tree_type(grid)?),
+        },
+        Out::InTree(id, tree) => Item {
+            id,
+            tree: Some(*tree),
         },
         Out::Variants(made) => {
             let (_, id) = made.iter().find(|(variant, _)| Some(*variant) == chosen)?;

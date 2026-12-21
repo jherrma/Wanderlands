@@ -20,7 +20,9 @@ use super::{Script, ScriptError};
 use crate::assets::built_in::BuiltIn;
 use crate::blocks::def::{BlockDef, SideAndBottom};
 use crate::blocks::kinds::stone::{Needs, StoneDef};
+use crate::blocks::state::TREE_TYPE;
 use crate::blocks::times::Hardness;
+use crate::blocks::tree_type::TreeType;
 use crate::crafting::recipes::{Key, Loose, Out, Recipe};
 use crate::ids::{BASE_NAMESPACE, is_valid_id};
 use crate::inventory::STACK_LIMIT;
@@ -48,6 +50,8 @@ pub struct ItemDef {
     /// The item this one becomes when a recipe that says so uses it up, such as the empty bucket
     /// of a bucket of water (`specification/RECIPES.md`, Food).
     pub emptied: Option<&'static str>,
+    /// Whether items of this kind carry a tree type, as planks do.
+    pub tree_type: bool,
 }
 
 /// The content of the game: what the base game's scripts and the loaded mods define.
@@ -192,6 +196,20 @@ fn parse_item(table: &Table) -> mlua::Result<ItemDef> {
         emptied: optional_string(table, "emptied")?
             .map(|emptied| valid_id(&emptied, "emptied"))
             .transpose()?,
+        tree_type: match table.get::<Value>("states")? {
+            Value::Nil => false,
+            Value::Table(states) => {
+                let mut tree_type = false;
+                for state in states.sequence_values::<String>() {
+                    match state?.as_str() {
+                        TREE_TYPE => tree_type = true,
+                        other => return Err(bad(format!("`{other}` is not an item state"))),
+                    }
+                }
+                tree_type
+            }
+            _ => return Err(bad("states must be a list of state names")),
+        },
     })
 }
 
@@ -286,9 +304,35 @@ fn parse_variants(table: &Table) -> mlua::Result<Vec<(&'static str, &'static str
     Ok(variants)
 }
 
+/// The tree type a `state` table gives: `{ tree_type = "oak" }`.
+fn parse_state(value: Value) -> mlua::Result<TreeType> {
+    let Value::Table(state) = value else {
+        return Err(bad("state must be a table"));
+    };
+    let mut tree = None;
+    for pair in state.pairs::<String, String>() {
+        let (name, value) = pair?;
+        if name != TREE_TYPE {
+            return Err(bad(format!("`{name}` is not an item state")));
+        }
+        tree = Some(
+            TreeType::from_state_value(&value)
+                .ok_or_else(|| bad(format!("`{value}` is not a tree type")))?,
+        );
+    }
+    tree.ok_or_else(|| bad("state names no tree type"))
+}
+
 fn parse_key(value: Value) -> mlua::Result<Key> {
     match value {
         Value::String(id) => Ok(Key::Ids(vec![valid_id(&id.to_str()?, "the item")?])),
+        Value::Table(table) if table.contains_key("item")? => {
+            let ids = parse_ids(table.get::<Value>("item")?, "a key")?;
+            match table.get::<Value>("state")? {
+                Value::Nil => Ok(Key::Ids(ids)),
+                state => Ok(Key::Tree(ids, parse_state(state)?)),
+            }
+        }
         Value::Table(table) => match table.get::<Value>("variants")? {
             Value::Table(variants) => Ok(Key::Variants(parse_variants(&variants)?)),
             Value::Nil => {
@@ -317,10 +361,15 @@ fn parse_out(value: Value) -> mlua::Result<Out> {
                 return Ok(Out::Variants(parse_variants(&variants)?));
             }
             let id = valid_id(&required_string(&table, "id")?, "the output")?;
-            match optional_string(&table, "tree")?.as_deref() {
-                None => Ok(Out::Id(id)),
-                Some("same") => Ok(Out::Tree(id)),
-                Some(_) => Err(bad("tree can only be \"same\"")),
+            match (
+                optional_string(&table, "copy")?.as_deref(),
+                table.get::<Value>("state")?,
+            ) {
+                (None, Value::Nil) => Ok(Out::Id(id)),
+                (Some(TREE_TYPE), Value::Nil) => Ok(Out::Tree(id)),
+                (None, state) => Ok(Out::InTree(id, parse_state(state)?)),
+                (Some(TREE_TYPE), _) => Err(bad("an output copies a state or gives one, not both")),
+                (Some(other), _) => Err(bad(format!("`{other}` is not an item state"))),
             }
         }
         _ => Err(bad("output is an item id or a table")),
@@ -494,6 +543,36 @@ fn parse_recipe(table: &Table) -> mlua::Result<Recipe> {
     Ok(recipe)
 }
 
+/// Whether `recipe` asks for and gives tree types only where the items have them: a key asks for
+/// one only of items that have one, and an output that has one copies or gives it
+/// (`specification/RECIPES.md`, What a recipe is). `has_tree` says whether an item has one.
+fn check_states(recipe: &Recipe, has_tree: &dyn Fn(&str) -> bool) -> Result<(), String> {
+    for (_, key) in &recipe.keys {
+        if let Key::Tree(ids, _) = key
+            && let Some(id) = ids.iter().find(|id| !has_tree(id))
+        {
+            return Err(format!(
+                "a key asks for a tree type of `{id}`, which has none"
+            ));
+        }
+    }
+    match &recipe.output {
+        Out::Id(id) if has_tree(id) => Err(format!(
+            "the output `{id}` has a tree type, which the recipe neither copies nor gives"
+        )),
+        Out::Variants(made) => match made.iter().find(|(_, id)| has_tree(id)) {
+            Some((_, id)) => Err(format!(
+                "the output `{id}` has a tree type, which the recipe neither copies nor gives"
+            )),
+            None => Ok(()),
+        },
+        Out::Tree(id) | Out::InTree(id, _) if !has_tree(id) => {
+            Err(format!("the output `{id}` has no tree type"))
+        }
+        _ => Ok(()),
+    }
+}
+
 /// Runs the definition script `name` and returns what it defined.
 fn run(name: &str, source: &str) -> Result<Draft, ScriptError> {
     use std::cell::RefCell;
@@ -662,6 +741,17 @@ impl Content {
                     }
                 }
             }
+        }
+        let has_tree = |id: &str| {
+            crate::crafting::recipes::code_tree_ids().contains(&id)
+                || draft
+                    .items
+                    .iter()
+                    .chain(&self.items)
+                    .any(|item| item.id == id && item.tree_type)
+        };
+        for recipe in &draft.recipes {
+            check_states(recipe, &has_tree)?;
         }
         let mut recipe_ids: HashSet<&'static str> =
             self.recipes.iter().filter_map(|recipe| recipe.id).collect();
@@ -1099,6 +1189,8 @@ mod tests {
             r#"item { id = "gem:full", emptied = "wanderlands:iron_bucket" }"#,
             r#"recipe { loose = { { item = "wanderlands:stick", leaves = "emptied" } }, output = "wanderlands:wool" }"#,
             r#"recipe { loose = { { item = "wanderlands:stick", count = 10 } }, output = "wanderlands:wool" }"#,
+            r#"recipe { pattern = { "SS" }, keys = { S = "wanderlands:stick" }, output = "wanderlands:wooden_stairs" }"#,
+            r#"recipe { pattern = { "SS" }, keys = { S = { item = "wanderlands:stick", state = { tree_type = "oak" } } }, output = "wanderlands:wool" }"#,
             r#"recipe { id = "wanderlands:x", pattern = { "SSS" }, keys = { S = "wanderlands:stick" }, output = "wanderlands:wool" }"#,
             r#"recipe { id = "gem:x", replaces = "wanderlands:no_such_recipe", pattern = { "SSS" }, keys = { S = "wanderlands:stick" }, output = "wanderlands:wool" }"#,
             r#"recipe { id = "gem:x", pattern = { "SSS" }, keys = { S = "wanderlands:stick" }, output = "wanderlands:wool" }
@@ -1143,6 +1235,35 @@ mod tests {
         );
         assert!(grid.put(1, 1, Some(Item::plain("wanderlands:stick"))));
         assert_eq!(craft_in(&content, &grid), None, "a third stick is too many");
+    }
+
+    #[test]
+    fn a_key_may_ask_for_a_tree_type_and_an_output_may_give_one() {
+        // specification/RECIPES.md, What a recipe is: a recipe names its inputs and outputs with
+        // a state where it matters, such as the tree type of planks.
+        let (content, errors) = with_mod(
+            r#"item { id = "gem:oak_box" }
+               recipe { id = "gem:oak_box", pattern = { "PPP" },
+                        keys = { P = { item = "wanderlands:planks", state = { tree_type = "oak" } } },
+                        output = "gem:oak_box" }
+               recipe { id = "gem:birch_logs", pattern = { "PPP" },
+                        keys = { P = { item = "wanderlands:planks", state = { tree_type = "birch" } } },
+                        output = { id = "wanderlands:log", state = { tree_type = "birch" } } }"#,
+        );
+        assert_eq!(errors, vec![], "the two keys never hold the same planks");
+        let planks = |tree| {
+            let mut grid = Grid::workbench();
+            for column in 0..3 {
+                assert!(grid.put(column, 0, Some(Item::planks(tree))));
+            }
+            craft_in(&content, &grid)
+        };
+        assert_eq!(planks(TreeType::Oak), Some((Item::plain("gem:oak_box"), 1)));
+        assert_eq!(
+            planks(TreeType::Birch),
+            Some((Item::log(TreeType::Birch), 1))
+        );
+        assert_eq!(planks(TreeType::Pine), None);
     }
 
     #[test]

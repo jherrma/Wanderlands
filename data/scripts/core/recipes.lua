@@ -2,7 +2,10 @@
 -- grids and counts). A pattern is written row by row, "." is an empty slot;
 -- it may lie anywhere in the grid and works mirrored. Loose inputs lie in any
 -- slots outside the pattern, `count` of them; with `leaves = "emptied"` each
--- leaves the item it is emptied into (items.lua) in its slot. Every recipe has
+-- leaves the item it is emptied into (items.lua) in its slot. A key may ask for
+-- a state ({ item = ..., state = { tree_type = "oak" } }); an output may give one
+-- the same way, or copy the one tree type of its inputs (copy = "tree_type"),
+-- and must do one of them for an item with a tree type. Every recipe has
 -- an id, by which a mod may replace it, and no two recipes match the same grid.
 
 local planks, stick, cobble = "wanderlands:planks", "wanderlands:stick", "wanderlands:cobblestone"
@@ -31,7 +34,7 @@ end
 
 recipe { id = "wanderlands:planks",
          pattern = { "L" }, keys = { L = "wanderlands:log" },
-         output = { id = "wanderlands:planks", tree = "same" }, count = 4 }
+         output = { id = "wanderlands:planks", copy = "tree_type" }, count = 4 }
 recipe { id = "wanderlands:stick",
          pattern = { "P", "P" }, keys = { P = planks }, output = stick, count = 4 }
 recipe { id = "wanderlands:scissors",
@@ -46,7 +49,7 @@ recipe { id = "wanderlands:furnace",
          pattern = { "CCC", "C.C", "CCC" }, keys = { C = cobble }, output = "wanderlands:furnace" }
 recipe { id = "wanderlands:wooden_stairs",
          pattern = { "P..", "PP.", "PPP" }, keys = { P = planks },
-         output = { id = "wanderlands:wooden_stairs", tree = "same" }, count = 4 }
+         output = { id = "wanderlands:wooden_stairs", copy = "tree_type" }, count = 4 }
 recipe { id = "wanderlands:stone_stairs",
          pattern = { "C..", "CC.", "CCC" }, keys = { C = cobble },
          output = "wanderlands:stone_stairs", count = 4 }
