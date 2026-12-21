@@ -26,6 +26,18 @@
 //! shapes). The only rise the player walks up is a stair; the step height in
 //! `game-mechanics/PLAYER.md` is reference only and is not used.
 //!
+//! Swimming (issue #49): a body with any part in water swims
+//! (`specification/FLUIDS.md`, The player and water). It moves more slowly
+//! than on land, at the speeds of `game-mechanics/PLAYER.md` (Player:
+//! swimming): with the eyes out of the water at the speed on the surface,
+//! with the eyes under it at the speed partly under water, and running at
+//! the speed of running in water. It sinks with half the gravity. Space does
+//! not jump in water; at the surface, space held while moving against a
+//! block at most one step above the water climbs out onto it
+//! (`specification/CONTROLS.md`, Movement). Swimming up with space, sinking
+//! faster with control and the push of flowing water wait for their numbers
+//! (issue #836).
+//!
 //! Movement runs in game ticks (`crate::tick`)
 //! (`game-mechanics/BREAKING-TIMES.md`), independent of the frame rate. The
 //! camera is drawn between the last two ticks, so it moves smoothly.
@@ -71,6 +83,19 @@ pub const GRAVITY: f32 = 0.08;
 /// The fastest fall, in blocks per tick (78.4 blocks per second).
 pub const FASTEST_FALL: f32 = 3.92;
 
+/// Swimming speed with the eyes out of the water, in blocks per second
+/// (`game-mechanics/PLAYER.md`, Player: swimming, on the surface).
+pub const SWIM_SPEED: f32 = 2.20;
+/// Swimming speed with the eyes under the water, in blocks per second
+/// (`game-mechanics/PLAYER.md`, Player: swimming, partly under water).
+pub const SWIM_UNDER_SPEED: f32 = 1.97;
+/// Running speed in water, in blocks per second (`game-mechanics/PLAYER.md`,
+/// Player: swimming).
+pub const SWIM_RUN_SPEED: f32 = 3.92;
+/// How much the downward speed grows each tick in water, in blocks per tick:
+/// half the gravity (`game-mechanics/PLAYER.md`, Player: swimming).
+pub const WATER_GRAVITY: f32 = 0.04;
+
 /// Flying speed in creative mode, in blocks per second
 /// (`game-mechanics/PLAYER.md`, Player: movement).
 pub const FLY_SPEED: f32 = 10.92;
@@ -94,6 +119,12 @@ const WALK_PER_TICK: f32 = WALK_SPEED / TICKS_PER_SECOND as f32;
 const RUN_PER_TICK: f32 = RUN_SPEED / TICKS_PER_SECOND as f32;
 /// Ducking distance in one tick.
 const DUCK_PER_TICK: f32 = DUCK_SPEED / TICKS_PER_SECOND as f32;
+/// Swimming distance in one tick with the eyes out of the water.
+const SWIM_PER_TICK: f32 = SWIM_SPEED / TICKS_PER_SECOND as f32;
+/// Swimming distance in one tick with the eyes under the water.
+const SWIM_UNDER_PER_TICK: f32 = SWIM_UNDER_SPEED / TICKS_PER_SECOND as f32;
+/// Running distance in one tick in water.
+const SWIM_RUN_PER_TICK: f32 = SWIM_RUN_SPEED / TICKS_PER_SECOND as f32;
 /// The jump height, in blocks (`game-mechanics/PLAYER.md`, Player: movement:
 /// about 1.25 blocks).
 pub const JUMP_HEIGHT: f32 = 1.25;
@@ -115,7 +146,8 @@ pub struct MoveInput {
     pub right: bool,
     /// Shift: keep the player from walking off an edge.
     pub keep_footing: bool,
-    /// Space: jump, if the player stands on something.
+    /// Space: jump, if the player stands on something; in water, climb out
+    /// onto a block at the edge.
     pub jump: bool,
     /// Control: duck.
     pub duck: bool,
@@ -148,6 +180,9 @@ pub struct Body {
     /// Whether the last tick started a jump; hunger counts it
     /// (`player::hunger`).
     pub jumped: bool,
+    /// Whether the body was in water in the last tick, and not flying;
+    /// hunger counts the distance swum (`player::hunger`).
+    pub swimming: bool,
 }
 
 impl Body {
@@ -163,6 +198,7 @@ impl Body {
             running: false,
             flying: false,
             jumped: false,
+            swimming: false,
         }
     }
 
@@ -208,7 +244,27 @@ pub fn tick(
     input: MoveInput,
     collision: impl Fn(IVec3) -> Collision,
 ) -> Option<f32> {
+    tick_in_water(body, input, collision, |_| false, |_| false)
+}
+
+/// [`tick`] in a world with water: `water` says whether the block at a
+/// position holds water, and `eye_under` whether an eye at a point is under
+/// the water's surface.
+///
+/// A body with any part in water swims: it sinks with [`WATER_GRAVITY`] in
+/// place of [`GRAVITY`], moves at the swimming speeds, and space does not
+/// jump. With the eyes out of the water, space held while a block stops the
+/// walk climbs out onto that block, if its top is at most one block above
+/// the surface of the water the body is in and the body has room up there.
+pub fn tick_in_water(
+    body: &mut Body,
+    input: MoveInput,
+    collision: impl Fn(IVec3) -> Collision,
+    water: impl Fn(IVec3) -> bool,
+    eye_under: impl Fn(Vec3) -> bool,
+) -> Option<f32> {
     body.jumped = false;
+    body.swimming = false;
     if body.flying {
         fly(body, input, collision);
         return None;
@@ -225,13 +281,29 @@ pub fn tick(
         body.running = true;
     }
     let height = body.height();
-    if input.jump && stands_on_something(body.feet, height, &collision) {
+    let surface = water_surface(body.feet, height, &water);
+    let in_water = surface.is_some();
+    body.swimming = in_water;
+    let eyes_under = in_water && eye_under(body.feet + Vec3::Y * body.eye_height());
+    // At the surface, space climbs out at the edge: the top of a block in
+    // the way may be at most this high.
+    let climb_to = surface
+        .filter(|_| input.jump && !eyes_under)
+        .map(|s| s + 1.0);
+    if input.jump && !in_water && stands_on_something(body.feet, height, &collision) {
         body.vertical_speed = JUMP_SPEED;
         body.jumped = true;
     }
-    body.vertical_speed = (body.vertical_speed - GRAVITY).max(-FASTEST_FALL);
+    let gravity = if in_water { WATER_GRAVITY } else { GRAVITY };
+    body.vertical_speed = (body.vertical_speed - gravity).max(-FASTEST_FALL);
     let speed = if body.ducking {
         DUCK_PER_TICK
+    } else if in_water && body.running {
+        SWIM_RUN_PER_TICK
+    } else if in_water && eyes_under {
+        SWIM_UNDER_PER_TICK
+    } else if in_water {
+        SWIM_PER_TICK
     } else if body.running {
         RUN_PER_TICK
     } else {
@@ -261,18 +333,52 @@ pub fn tick(
         };
         let before = body.feet;
         let stop = move_along(&mut body.feet, axis, distance, height, &collision);
+        let further = |lifted: Vec3, feet: Vec3| {
+            (lifted[axis.index()] - before[axis.index()]).abs()
+                > (feet[axis.index()] - before[axis.index()]).abs()
+        };
         if let Some(Stop {
             stairs_top: Some(top),
+            ..
         }) = stop
             && on_ground
             && let Some(lifted) = walk_up_stairs(before, top, axis, distance, height, &collision)
-            && (lifted[axis.index()] - before[axis.index()]).abs()
-                > (body.feet[axis.index()] - before[axis.index()]).abs()
+            && further(lifted, body.feet)
         {
             body.feet = lifted;
+        } else if let (Some(Stop { top, .. }), Some(highest)) = (stop, climb_to)
+            && top > before.y
+            && top <= highest + CONTACT
+            && let Some(lifted) = lift_onto(before, top, axis, distance, height, &collision)
+            && further(lifted, body.feet)
+        {
+            body.feet = lifted;
+            body.vertical_speed = 0.0;
         }
     }
     on_ground.then_some(landing)
+}
+
+/// The level of the surface of the water that a body `height` blocks high,
+/// with its feet at `feet`, is in: the top of the highest water block its box
+/// covers. `None` if no part of the body is in water.
+fn water_surface(feet: Vec3, height: f32, water: impl Fn(IVec3) -> bool) -> Option<f32> {
+    let low = feet - Vec3::new(HALF_WIDTH, 0.0, HALF_WIDTH);
+    let high = feet + Vec3::new(HALF_WIDTH, height, HALF_WIDTH);
+    let xs = (low.x + CONTACT).floor() as i32..=(high.x - CONTACT).ceil() as i32 - 1;
+    let ys = low.y.floor() as i32..=(high.y - CONTACT).ceil() as i32 - 1;
+    let zs = (low.z + CONTACT).floor() as i32..=(high.z - CONTACT).ceil() as i32 - 1;
+    let mut highest: Option<i32> = None;
+    for x in xs {
+        for y in ys.clone() {
+            for z in zs.clone() {
+                if water(IVec3::new(x, y, z)) {
+                    highest = Some(highest.map_or(y, |h| h.max(y)));
+                }
+            }
+        }
+    }
+    highest.map(|y| (y + 1) as f32)
 }
 
 /// Advances a flying `body` by one tick (`specification/GAME-MODES.md`):
@@ -328,6 +434,21 @@ fn walk_up_stairs(
     if !(rise > 0.0 && rise <= 1.0 + CONTACT) {
         return None;
     }
+    lift_onto(feet, top, axis, distance, height, collision)
+}
+
+/// Where a walk of `distance` along `axis` from `feet` ends when the body is
+/// first lifted to the level `top`, or `None` if the body has no room on the
+/// way up.
+fn lift_onto(
+    feet: Vec3,
+    top: f32,
+    axis: Axis,
+    distance: f32,
+    height: f32,
+    collision: impl Fn(IVec3) -> Collision,
+) -> Option<Vec3> {
+    let rise = top - feet.y;
     let mut lifted = feet;
     if move_along(&mut lifted, Axis::Y, rise, height, &collision).is_some() {
         return None;
@@ -500,6 +621,8 @@ impl Axis {
 struct Stop {
     /// If every one of them is a stair, the level of the highest stair's top.
     stairs_top: Option<f32>,
+    /// The level of the highest top among them.
+    top: f32,
 }
 
 /// The highest a block's collision reaches above the bottom of its square,
@@ -562,7 +685,7 @@ fn move_along(
     let ranges = [0, 1, 2].map(range);
     // The nearest face found so far, and whether only stairs have it, with
     // the highest stair's top.
-    let mut nearest: Option<(f32, Option<f32>)> = None;
+    let mut nearest: Option<(f32, Option<f32>, f32)> = None;
     for x in ranges[0].clone() {
         for y in ranges[1].clone() {
             for z in ranges[2].clone() {
@@ -592,27 +715,29 @@ fn move_along(
                 };
                 let stair = (shape == Collision::Stairs).then_some(top);
                 nearest = match nearest {
-                    Some((best, _))
+                    Some((best, _, _))
                         if (distance > 0.0 && face > best) || (distance < 0.0 && face < best) =>
                     {
                         nearest
                     }
-                    Some((best, stairs)) if face == best => {
-                        Some((best, stairs.zip(stair).map(|(s, t)| s.max(t))))
-                    }
-                    _ => Some((face, stair)),
+                    Some((best, stairs, highest)) if face == best => Some((
+                        best,
+                        stairs.zip(stair).map(|(s, t)| s.max(t)),
+                        highest.max(top),
+                    )),
+                    _ => Some((face, stair, top)),
                 };
             }
         }
     }
     match nearest {
-        Some((face, stairs_top)) => {
+        Some((face, stairs_top, top)) => {
             feet[a] = if distance > 0.0 {
                 face - above
             } else {
                 face + below
             };
-            Some(Stop { stairs_top })
+            Some(Stop { stairs_top, top })
         }
         None => {
             feet[a] += distance;
@@ -1694,5 +1819,126 @@ mod tests {
             body.feet.y + body.height() <= GROUND + 2.0,
             "the body stays under the ceiling"
         );
+    }
+
+    /// Runs `ticks` ticks in a world whose solid blocks are `solid` and whose
+    /// water blocks are `water`; an eye is under water in a water block.
+    fn run_wet(
+        body: &mut Body,
+        input: MoveInput,
+        ticks: u32,
+        solid: impl Fn(IVec3) -> bool,
+        water: impl Fn(IVec3) -> bool,
+    ) {
+        run_wet_in(body, input, ticks, full(solid), water);
+    }
+
+    /// [`run_wet`] with the collision of each block given by `blocks`.
+    fn run_wet_in(
+        body: &mut Body,
+        input: MoveInput,
+        ticks: u32,
+        blocks: impl Fn(IVec3) -> Collision,
+        water: impl Fn(IVec3) -> bool,
+    ) {
+        for _ in 0..ticks {
+            tick_in_water(body, input, &blocks, &water, |eye| {
+                water(eye.floor().as_ivec3())
+            });
+        }
+    }
+
+    /// Water from the ground up to level `top`, everywhere.
+    fn water_to(top: i32) -> impl Fn(IVec3) -> bool {
+        move |pos| pos.y >= GROUND as i32 && pos.y <= top
+    }
+
+    #[test]
+    fn in_water_the_player_moves_at_the_swimming_speeds() {
+        // game-mechanics/PLAYER.md, Player: swimming: 2.20 blocks per second
+        // with the eyes out of the water, 1.97 with them under, 3.92 running.
+        // The player stands on the bottom; one block of water leaves the
+        // standing eyes (1.62 above the feet) out, three put them under.
+        let start = Vec3::new(0.5, GROUND, 0.5);
+        let running = MoveInput {
+            start_running: true,
+            ..W
+        };
+        for (water, input, speed, what) in [
+            (GROUND as i32, W, 2.20, "eyes out of the water"),
+            (GROUND as i32 + 2, W, 1.97, "eyes under the water"),
+            (GROUND as i32, running, 3.92, "running in water"),
+        ] {
+            let mut body = Body::at(start, 0.0);
+            run_wet(&mut body, input, 20, ground, water_to(water));
+            assert_near(body.feet - start, Vec3::new(0.0, 0.0, -speed), what);
+        }
+    }
+
+    #[test]
+    fn in_water_the_player_sinks_with_half_the_gravity() {
+        // game-mechanics/PLAYER.md, Player: swimming: the downward speed in
+        // water grows by 0.04 blocks per tick, half the gravity.
+        let mut body = Body::at(Vec3::new(0.5, GROUND + 10.0, 0.5), 0.0);
+        run_wet(
+            &mut body,
+            MoveInput::default(),
+            10,
+            ground,
+            water_to(GROUND as i32 + 20),
+        );
+        assert!(
+            (body.vertical_speed - -0.4).abs() < NEAR,
+            "downward speed after 10 ticks: {}",
+            body.vertical_speed
+        );
+    }
+
+    /// One block of water at the ground's level for x below 3, and a bank
+    /// `high` blocks high from x = 3 on.
+    fn bank(high: i32) -> impl Fn(IVec3) -> bool {
+        move |pos| ground(pos) || (pos.x >= 3 && pos.y < GROUND as i32 + high)
+    }
+
+    fn shallow_water(pos: IVec3) -> bool {
+        pos.y == GROUND as i32 && pos.x < 3
+    }
+
+    #[test]
+    fn at_the_surface_space_climbs_out_onto_a_block_one_step_above_the_water() {
+        // specification/CONTROLS.md, Movement: a player at the surface who
+        // holds space while moving against a block one step above the water
+        // climbs out onto it. The water's surface is at the ground's level
+        // plus one; the bank's top is one step above it.
+        let start = Vec3::new(2.0, GROUND, 0.5);
+        let jump_and_d = MoveInput { jump: true, ..D };
+        let mut body = Body::at(start, 0.0);
+        run_wet(&mut body, jump_and_d, 20, bank(2), shallow_water);
+        // Space still held on the bank jumps there; let the player land.
+        run_wet(&mut body, D, 40, bank(2), shallow_water);
+        assert_eq!(body.feet.y, GROUND + 2.0, "on top of the bank");
+        assert!(body.feet.x > 3.0, "walked onto the bank, at {}", body.feet);
+
+        let mut body = Body::at(start, 0.0);
+        run_wet(&mut body, D, 20, bank(2), shallow_water);
+        assert_eq!(
+            body.feet.y, GROUND,
+            "without space the player stays in the water"
+        );
+
+        // A fence on a bank level with the water reaches higher than one
+        // step above the water (game-mechanics/BLOCKS.md, Blocks: shapes).
+        let fence_on_the_bank = |pos: IVec3| {
+            if pos.x >= 3 && pos.y == GROUND as i32 + 1 {
+                Collision::Box {
+                    height: FENCE_HEIGHT,
+                }
+            } else {
+                full(bank(1))(pos)
+            }
+        };
+        let mut body = Body::at(start, 0.0);
+        run_wet_in(&mut body, jump_and_d, 20, fence_on_the_bank, shallow_water);
+        assert_eq!(body.feet.y, GROUND, "a fence is too high to climb out onto");
     }
 }

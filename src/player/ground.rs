@@ -67,6 +67,12 @@ pub trait Ground: Resource {
             Sight::Empty
         }
     }
+    /// Whether the block at `pos` holds water, which the player swims in
+    /// (`specification/FLUIDS.md`, The player and water). By default, where
+    /// the line of pointing passes through water.
+    fn is_water(&self, pos: IVec3) -> bool {
+        self.sight(pos) == Sight::Water
+    }
     /// Whether an eye at `eye` is under water (`specification/FLUIDS.md`,
     /// Air under water). A world with no water has none, which is the
     /// default.
