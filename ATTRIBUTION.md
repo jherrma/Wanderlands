@@ -10,7 +10,7 @@ This file ships with every release.
 - A row for an asset from others holds, in this order: the asset (its path in the repository), its author as the author asks to be credited, the version or release it was taken from, its source (where it was obtained), and its licence (SPDX id).
 - Write only what the credit needs: no e-mail addresses, account ids or other personal data (rule 34).
 - Each kind of asset has its own group, so changes to different kinds do not touch the same lines (`WORK.md`, Shared files). Add your row only in your kind's group. A group with no rows says so.
-- Assets made by us are listed under "Made by us" in their group; the notes there say how and when each was made.
+- Assets made by us are listed under "Made by us" in their group; the notes there say how and when each was made: the tool, the date and the source files used.
 
 ## Textures
 

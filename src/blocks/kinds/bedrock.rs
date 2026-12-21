@@ -15,7 +15,7 @@
 /// The block kind bedrock and its properties.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BedrockDef {
-    /// The full id, `namespace:name` (`AGENTS.md`, Block and item ids).
+    /// The full id, `namespace:name` (`game-mechanics/BLOCKS.md`, Ids).
     pub id: &'static str,
     /// Breaking it can finish. For bedrock it never does: by hand, with any
     /// tool, in survival and in creative mode, it stays. It has no breaking

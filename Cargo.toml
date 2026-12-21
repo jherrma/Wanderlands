@@ -8,7 +8,8 @@ description = "Wanderlands, a voxel sandbox game (see README.md)"
 publish = false
 
 [dependencies]
-# Pinned exactly: the engine version is set in AGENTS.md and changes only by a reviewed upgrade.
+# Pinned exactly; this line is the one place the engine version is set. A change is its own reviewed
+# upgrade (AGENTS.md rule 25).
 # `libm`: the engine's sine, cosine and other float functions use the same software routines on
 # every target, so the same input gives the same movement everywhere (specification/PLAYER.md).
 bevy = { version = "=0.20.1", features = ["libm", "wav"] }

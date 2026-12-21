@@ -132,7 +132,7 @@ impl LocalPlace {
 pub enum ChunkError {
     /// The place is not inside the chunk.
     Outside(LocalPlace),
-    /// The id breaks the id rules (`AGENTS.md`, Block and item ids).
+    /// The id breaks the id rules (`game-mechanics/BLOCKS.md`, Ids).
     InvalidId(String),
     /// The band of the place was damaged in the save and holds no blocks.
     Damaged(u8),

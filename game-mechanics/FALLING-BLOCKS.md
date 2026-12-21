@@ -7,7 +7,7 @@ The fall speed of sand and gravel, and the damage a falling block does when it l
 - Gravity on a falling block: 0.04 blocks per tick squared. Status: reference [wiki: Falling Block, Entity].
 - Vertical drag: 0.98 per tick. Status: reference [wiki: Entity].
 - Terminal speed: 1.96 blocks per tick, which is 39.2 blocks per second. Status: reference [wiki: Entity].
-- The tick is the game's tick, 0.05 seconds. Status: operator.
+- The tick is the game's tick ([Breaking times](BREAKING-TIMES.md), Time). Status: operator.
 
 ## Landing damage
 

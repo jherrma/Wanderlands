@@ -67,7 +67,7 @@ Open numbers, not yet decided:
 
 After a hit, and after the player switches the item in hand, the item recovers before it hits at full strength (`specification/TOOLS-AND-WEAPONS.md`, Fighting). Both formulas: status reference [wiki].
 
-- Cooldown time: T = 20 / attack speed, in ticks. One tick lasts 0.05 second ([Breaking times](BREAKING-TIMES.md)).
+- Cooldown time: T = 20 / attack speed, in ticks ([Breaking times](BREAKING-TIMES.md), Time).
 - Damage multiplier, t ticks after the last hit or item switch: clamp(0.2 + ((t + 0.5) / T)² × 0.8, 0.2, 1). The multiplier is never below 0.2 and never above 1.
 
 | Item | Attack speed | Cooldown time T | Status |

@@ -30,7 +30,7 @@ use crate::modes::GameMode;
 /// The bed block kind and its properties.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BedDef {
-    /// The full id, `namespace:name` (`AGENTS.md`, Block and item ids).
+    /// The full id, `namespace:name` (`game-mechanics/BLOCKS.md`, Ids).
     pub id: &'static str,
     /// The full id of the item it drops, one of it, whatever breaks it. The
     /// item ids are open in the game spec; the bed item is its own issue.

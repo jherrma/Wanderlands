@@ -1,10 +1,9 @@
-//! The id rules of blocks and items (`AGENTS.md`, `## This repository`).
+//! The id rules of blocks and items (`game-mechanics/BLOCKS.md`, Ids).
 
 /// The namespace of the base game (`game-mechanics/BLOCKS.md`, Ids).
 pub const BASE_NAMESPACE: &str = "wanderlands";
 
-/// Whether `id` follows the id rules of `AGENTS.md` (`## This repository`,
-/// Block and item ids).
+/// Whether `id` follows the id rules (`game-mechanics/BLOCKS.md`, Ids).
 pub fn is_valid_id(id: &str) -> bool {
     let part_ok = |part: &str| {
         !part.is_empty()

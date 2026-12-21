@@ -19,7 +19,7 @@ pub enum Hunger {
 /// One food kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FoodKind {
-    /// The full id, `namespace:name` (`AGENTS.md`, Block and item ids).
+    /// The full id, `namespace:name` (`game-mechanics/BLOCKS.md`, Ids).
     pub id: &'static str,
     /// What eating it does to the hunger bar.
     pub hunger: Hunger,

@@ -37,7 +37,7 @@ pub enum Needs {
 /// One block kind of this module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StoneDef {
-    /// The full block id, `namespace:name` (`AGENTS.md`, Block and item ids).
+    /// The full block id, `namespace:name` (`game-mechanics/BLOCKS.md`, Ids).
     pub id: &'static str,
     /// The player stands on it and cannot walk through it.
     pub solid: bool,
