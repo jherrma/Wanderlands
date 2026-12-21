@@ -255,18 +255,20 @@ built-in sandbox and an interrupt hook that stops a script that never ends.
   long or asks for too much memory is stopped, and the error names the script.
 - Player movement and the game tick stay in Rust. Scripts never touch them.
 
-**Definition scripts.** A script calls `item{...}`, `block{...}` and `recipe{...}`, which only
-record what it defines. The base game's items that are not blocks, the block table (dirt, grass
-block, tilled dirt, sand, gravel) and all crafting recipes are scripts in
-`data/scripts/core/`, built into the program (`src/assets/built_in.rs`); those files use every
-format and are the reference for it. Other block kinds (stone, wood, leaves, the furnace and so
-on) keep their behaviour in Rust and are not yet scripts.
+**Definition scripts.** A script calls `item{...}`, `block{...}`, `stone{...}`, `recipe{...}` and
+`furnace{...}`, which only record what it defines. The base game's items that are not blocks, the
+block table (dirt, grass block, tilled dirt, sand, gravel), the stone family and all crafting and
+furnace recipes are scripts in `data/scripts/core/`, built into the program
+(`src/assets/built_in.rs`); those files use every format and are the reference for it. Other
+block kinds (wood, leaves, the furnace and so on) keep their behaviour in Rust and are not yet
+scripts.
 
 **Mods.** Every `.lua` file in the `mods` folder of the data folder is loaded when the game
-starts and adds items, blocks and recipes to the base game's. `examples/mods/ruby.lua` is an
-example. A mod cannot use the namespace `wanderlands`, cannot define an id that exists and can use
-only items that exist. A recipe may replace a base game recipe by naming its id (`replaces`); two
-recipes that would match the same grid otherwise are a load error that names both, and neither is
+starts and adds items, blocks and recipes (crafting and furnace) to the base game's.
+`examples/mods/ruby.lua` is an example. A mod cannot use the namespace `wanderlands`, cannot
+define an id that exists and can use only items that exist. A recipe may replace a base game
+recipe by naming its id (`replaces`); two recipes that would match the same grid, or two furnace
+recipes that take the same input, are otherwise a load error that names both, and neither is
 used. A mod that fails is reported by its file name and left out. Loading scripts from packs stays
 deferred (rule 49).
 

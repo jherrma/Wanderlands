@@ -19,6 +19,7 @@ use mlua::{Lua, Table, Value};
 use super::{Script, ScriptError};
 use crate::assets::built_in::BuiltIn;
 use crate::blocks::def::{BlockDef, SideAndBottom};
+use crate::blocks::kinds::furnace::FurnaceRecipe;
 use crate::blocks::kinds::stone::{Needs, StoneDef};
 use crate::blocks::state::TREE_TYPE;
 use crate::blocks::times::Hardness;
@@ -62,6 +63,7 @@ pub struct Content {
     block_by_id: HashMap<&'static str, &'static BlockDef>,
     stones: Vec<&'static StoneDef>,
     recipes: Vec<Recipe>,
+    furnace: Vec<FurnaceRecipe>,
     /// Every item id a recipe takes, to look up the items of a grid.
     taken: HashSet<&'static str>,
 }
@@ -93,11 +95,16 @@ struct Draft {
     blocks: Vec<BlockDef>,
     stones: Vec<StoneDef>,
     recipes: Vec<Recipe>,
+    furnace: Vec<FurnaceRecipe>,
 }
 
 impl Draft {
     fn count(&self) -> usize {
-        self.items.len() + self.blocks.len() + self.stones.len() + self.recipes.len()
+        self.items.len()
+            + self.blocks.len()
+            + self.stones.len()
+            + self.recipes.len()
+            + self.furnace.len()
     }
 }
 
@@ -543,6 +550,59 @@ fn parse_recipe(table: &Table) -> mlua::Result<Recipe> {
     Ok(recipe)
 }
 
+fn parse_furnace(table: &Table) -> mlua::Result<FurnaceRecipe> {
+    Ok(FurnaceRecipe {
+        id: optional_string(table, "id")?
+            .map(|id| valid_id(&id, "the recipe"))
+            .transpose()?,
+        replaces: optional_string(table, "replaces")?
+            .map(|id| valid_id(&id, "the replaced recipe"))
+            .transpose()?,
+        from: String::new(),
+        input: parse_ids(table.get::<Value>("input")?, "the input")?,
+        output: valid_id(&required_string(table, "output")?, "the output")?,
+    })
+}
+
+/// Checks the ids of a script's new recipes of one kind, `new` as (id, the id it replaces), against
+/// the ids of the recipes there are, `existing`: an id is new and, for a mod, not in the base
+/// game's namespace, and a recipe replaces a base game recipe that exists, once. Returns the ids
+/// the new recipes replace.
+fn check_ids(
+    existing: impl Iterator<Item = Option<&'static str>>,
+    new: &[(Option<&'static str>, Option<&'static str>)],
+    trusted: bool,
+) -> Result<HashSet<&'static str>, String> {
+    let existing: HashSet<&'static str> = existing.flatten().collect();
+    let in_base = |id: &str| {
+        id.split_once(':')
+            .is_some_and(|(namespace, _)| namespace == BASE_NAMESPACE)
+    };
+    let mut taken = existing.clone();
+    for id in new.iter().filter_map(|(id, _)| *id) {
+        if !taken.insert(id) {
+            return Err(format!("the recipe `{id}` is already defined"));
+        }
+        if !trusted && in_base(id) {
+            return Err(format!(
+                "the recipe `{id}` is in the namespace of the base game"
+            ));
+        }
+    }
+    let mut replaced = HashSet::new();
+    for wanted in new.iter().filter_map(|(_, replaces)| *replaces) {
+        if !in_base(wanted) || !existing.contains(wanted) {
+            return Err(format!(
+                "replaces `{wanted}`, which is not a recipe of the base game"
+            ));
+        }
+        if !replaced.insert(wanted) {
+            return Err(format!("replaces `{wanted}` twice"));
+        }
+    }
+    Ok(replaced)
+}
+
 /// Whether `recipe` asks for and gives tree types only where the items have them: a key asks for
 /// one only of items that have one, and an output that has one copies or gives it
 /// (`specification/RECIPES.md`, What a recipe is). `has_tree` says whether an item has one.
@@ -628,6 +688,13 @@ fn run(name: &str, source: &str) -> Result<Draft, ScriptError> {
             "recipe",
             |d, recipe| d.recipes.push(recipe),
             parse_recipe,
+        )?;
+        define(
+            lua,
+            &draft,
+            "furnace",
+            |d, recipe| d.furnace.push(recipe),
+            parse_furnace,
         )
     })?;
     Ok(draft.take())
@@ -753,33 +820,39 @@ impl Content {
         for recipe in &draft.recipes {
             check_states(recipe, &has_tree)?;
         }
-        let mut recipe_ids: HashSet<&'static str> =
-            self.recipes.iter().filter_map(|recipe| recipe.id).collect();
-        for id in draft.recipes.iter().filter_map(|recipe| recipe.id) {
-            if !recipe_ids.insert(id) {
-                return Err(format!("the recipe `{id}` is already defined"));
-            }
-            let namespace = id.split_once(':').map_or("", |(namespace, _)| namespace);
-            if !trusted && namespace == BASE_NAMESPACE {
+        for recipe in &draft.furnace {
+            if !trusted
+                && let Some(id) = recipe
+                    .input
+                    .iter()
+                    .chain([&recipe.output])
+                    .find(|id| !known.contains(*id))
+            {
                 return Err(format!(
-                    "the recipe `{id}` is in the namespace of the base game"
+                    "a furnace recipe uses `{id}`, which is not a known item"
                 ));
             }
         }
-        let mut replaced = HashSet::new();
-        for wanted in draft.recipes.iter().filter_map(|recipe| recipe.replaces) {
-            let base = wanted
-                .split_once(':')
-                .is_some_and(|(namespace, _)| namespace == BASE_NAMESPACE);
-            if !base || !self.recipes.iter().any(|recipe| recipe.id == Some(wanted)) {
-                return Err(format!(
-                    "replaces `{wanted}`, which is not a recipe of the base game"
-                ));
-            }
-            if !replaced.insert(wanted) {
-                return Err(format!("replaces `{wanted}` twice"));
-            }
-        }
+        let furnace_ids: Vec<(Option<&'static str>, Option<&'static str>)> = draft
+            .furnace
+            .iter()
+            .map(|recipe| (recipe.id, recipe.replaces))
+            .collect();
+        let replaced_in_furnace = check_ids(
+            self.furnace.iter().map(|recipe| recipe.id),
+            &furnace_ids,
+            trusted,
+        )?;
+        let crafting_ids: Vec<(Option<&'static str>, Option<&'static str>)> = draft
+            .recipes
+            .iter()
+            .map(|recipe| (recipe.id, recipe.replaces))
+            .collect();
+        let replaced = check_ids(
+            self.recipes.iter().map(|recipe| recipe.id),
+            &crafting_ids,
+            trusted,
+        )?;
         added.items.extend(draft.items);
         for block in draft.blocks {
             let block: &'static BlockDef = Box::leak(Box::new(block));
@@ -792,10 +865,50 @@ impl Content {
         added
             .recipes
             .retain(|recipe| recipe.id.is_none_or(|id| !replaced.contains(id)));
-        let clashes = added.add_recipes(name, draft.recipes);
+        added
+            .furnace
+            .retain(|recipe| recipe.id.is_none_or(|id| !replaced_in_furnace.contains(id)));
+        let mut clashes = added.add_recipes(name, draft.recipes);
+        clashes.extend(added.add_furnace_recipes(name, draft.furnace));
         added.taken = added.recipes.iter().flat_map(Recipe::taken_ids).collect();
         *self = added;
         Ok(clashes)
+    }
+
+    /// Adds the furnace recipes `recipes`, defined by the script `name`, except where two take the
+    /// same input: neither of those is used, and each such pair is returned, named
+    /// (`specification/RECIPES.md`, Recipes of mods).
+    fn add_furnace_recipes(&mut self, name: &str, recipes: Vec<FurnaceRecipe>) -> Vec<String> {
+        let first_new = self.furnace.len();
+        self.furnace
+            .extend(recipes.into_iter().map(|recipe| FurnaceRecipe {
+                from: name.to_owned(),
+                ..recipe
+            }));
+        let mut clashing = HashSet::new();
+        let mut clashes = Vec::new();
+        for new in first_new..self.furnace.len() {
+            for other in 0..new {
+                let (Some(a), Some(b)) = (self.furnace.get(other), self.furnace.get(new)) else {
+                    continue;
+                };
+                if a.input.iter().any(|id| b.input.contains(id)) {
+                    clashing.insert(other);
+                    clashing.insert(new);
+                    clashes.push(format!(
+                        "{} and {} take the same input; neither is used",
+                        a.name(),
+                        b.name()
+                    ));
+                }
+            }
+        }
+        let mut index = 0;
+        self.furnace.retain(|_| {
+            index += 1;
+            !clashing.contains(&(index - 1))
+        });
+        clashes
     }
 
     /// Adds `recipes`, defined by the script `name`, except where two recipes would match the
@@ -843,6 +956,11 @@ impl Content {
         known.extend(self.block_by_id.keys().copied());
         known.extend(self.stones.iter().map(|stone| stone.id));
         known.extend(self.recipes.iter().flat_map(Recipe::ids));
+        known.extend(
+            self.furnace
+                .iter()
+                .flat_map(|recipe| recipe.input.iter().copied().chain([recipe.output])),
+        );
         known
     }
 
@@ -906,6 +1024,19 @@ impl Content {
     pub fn stack_limit(&self, id: &str) -> u32 {
         let single = self.items.iter().any(|item| !item.stacks && item.id == id);
         if single { 1 } else { STACK_LIMIT }
+    }
+
+    /// The furnace recipes.
+    pub fn furnace_recipes(&self) -> &[FurnaceRecipe] {
+        &self.furnace
+    }
+
+    /// What the furnace turns one item of the kind `id` into, if a furnace recipe takes it.
+    pub fn smelted(&self, id: &str) -> Option<&'static str> {
+        self.furnace
+            .iter()
+            .find(|recipe| recipe.input.contains(&id))
+            .map(|recipe| recipe.output)
     }
 
     /// The id `id` as the crafting recipes name it, if some recipe takes that item.
@@ -1264,6 +1395,41 @@ mod tests {
             Some((Item::log(TreeType::Birch), 1))
         );
         assert_eq!(planks(TreeType::Pine), None);
+    }
+
+    #[test]
+    fn a_mod_adds_a_furnace_recipe_and_replaces_one_it_names() {
+        // specification/RECIPES.md, Recipes of mods: a mod adds and replaces furnace recipes
+        // like crafting recipes.
+        let (content, errors) = with_mod(
+            r#"furnace { id = "gem:melted_snow", input = "wanderlands:snowball",
+                         output = "wanderlands:iron_water_bucket" }
+               furnace { id = "gem:sand_to_stone", replaces = "wanderlands:glass",
+                         input = "wanderlands:sand", output = "wanderlands:stone" }"#,
+        );
+        assert_eq!(errors, vec![]);
+        assert_eq!(
+            content.smelted("wanderlands:snowball"),
+            Some("wanderlands:iron_water_bucket")
+        );
+        assert_eq!(
+            content.smelted("wanderlands:sand"),
+            Some("wanderlands:stone")
+        );
+        assert_eq!(core().smelted("wanderlands:snowball"), None);
+    }
+
+    #[test]
+    fn a_mod_furnace_recipe_that_takes_a_built_in_ones_input_is_an_error_and_neither_is_used() {
+        // specification/RECIPES.md, Recipes of mods.
+        let (content, errors) = with_mod(
+            r#"furnace { id = "gem:sand", input = "wanderlands:sand", output = "wanderlands:stone" }"#,
+        );
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        for named in ["gem:sand", "wanderlands:glass"] {
+            assert!(errors[0].message.contains(named), "{named}: {}", errors[0]);
+        }
+        assert_eq!(content.smelted("wanderlands:sand"), None);
     }
 
     #[test]

@@ -26,23 +26,25 @@ use bevy::input::mouse::MouseButton;
 use bevy::math::IVec3;
 
 use crate::app_state::InGameOverlay;
+#[cfg(test)]
 use crate::food;
 
 use crate::blocks::kinds::fence::{FENCE_GATE_ID, FENCE_ID};
-use crate::blocks::kinds::glass;
 use crate::blocks::kinds::sapling::SAPLING_ID;
-use crate::blocks::kinds::stone::{COBBLESTONE_ID, STONE_ID};
 use crate::blocks::kinds::wood::WoodKind;
 use crate::blocks::kinds::workbench::WORKBENCH_ID;
 use crate::blocks::times::{self, WOODEN_BLOCK_BURN_TICKS};
-use crate::crafting::recipes::{
-    CHARCOAL_ID, COAL_ID, COPPER_INGOT_ID, GOLD_INGOT_ID, IRON_INGOT_ID, STICK_ID,
-    WOODEN_STAIRS_ID, WOOL_ID,
-};
+use crate::crafting::recipes::{CHARCOAL_ID, COAL_ID, STICK_ID, WOODEN_STAIRS_ID, WOOL_ID};
 use crate::inventory::pointer::click_slot;
 use crate::items::stack::ItemStack;
 use crate::items::tools::{Material, Tool, ToolClass};
 use crate::modes::GameMode;
+#[cfg(test)]
+use crate::{
+    blocks::kinds::glass,
+    blocks::kinds::stone::{COBBLESTONE_ID, STONE_ID},
+    crafting::recipes::{COPPER_INGOT_ID, GOLD_INGOT_ID, IRON_INGOT_ID},
+};
 
 /// The furnace's full id (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
 /// The item of a placed furnace uses the same id; whether an item shares its
@@ -190,33 +192,40 @@ pub fn burn_ticks(id: &str) -> Option<u32> {
     }
 }
 
-/// The furnace recipes for the items there are so far: each input id and
-/// the id of its output (`game-mechanics/FURNACE.md`, Furnace recipes). A
-/// log of any tree type gives the one charcoal.
-const RECIPES: [(&str, &str); 9] = [
-    ("wanderlands:raw_iron", IRON_INGOT_ID),
-    ("wanderlands:raw_gold", GOLD_INGOT_ID),
-    ("wanderlands:raw_copper", COPPER_INGOT_ID),
-    ("wanderlands:iron_ore", IRON_INGOT_ID),
-    ("wanderlands:gold_ore", GOLD_INGOT_ID),
-    ("wanderlands:copper_ore", COPPER_INGOT_ID),
-    (COBBLESTONE_ID, STONE_ID),
-    ("wanderlands:log", CHARCOAL_ID),
-    (SAND_ID, glass::ID),
-];
+/// A furnace recipe: one item of any of `input` gives one `output` (`specification/RECIPES.md`,
+/// The furnace). Furnace recipes are defined by scripts (`data/scripts/core/furnace.lua`;
+/// `crate::scripting::content`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FurnaceRecipe {
+    /// The recipe's id, by which a mod's recipe may replace it.
+    pub id: Option<&'static str>,
+    /// The id of the base game's furnace recipe this one replaces, if any.
+    pub replaces: Option<&'static str>,
+    /// The name of the script that defined the recipe, to name it in an error.
+    pub from: String,
+    pub input: Vec<&'static str>,
+    pub output: &'static str,
+}
+
+impl FurnaceRecipe {
+    /// The recipe as an error names it: its id, or that it has none, and its script.
+    pub fn name(&self) -> String {
+        match self.id {
+            Some(id) => format!("the furnace recipe `{id}` of `{}`", self.from),
+            None => format!("a furnace recipe without an id of `{}`", self.from),
+        }
+    }
+}
 
 /// The id of sand, which the furnace turns into glass.
+#[cfg(test)]
 const SAND_ID: &str = "wanderlands:sand";
 
 /// What the furnace turns one item of `input` into, or `None` for an input
-/// that has no furnace recipe. Cooking food and baking dough are the food
-/// area's recipes.
+/// that has no furnace recipe.
 pub fn smelted(input: &ItemStack) -> Option<ItemStack> {
-    RECIPES
-        .iter()
-        .find(|(from, _)| *from == input.id)
-        .map(|(_, to)| *to)
-        .or_else(|| food::cooked(&input.id))
+    crate::scripting::content::active()
+        .smelted(&input.id)
         .map(|to| ItemStack::new(to, 1))
 }
 
