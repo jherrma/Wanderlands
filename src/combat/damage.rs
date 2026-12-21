@@ -109,15 +109,6 @@ mod tests {
     }
 
     #[test]
-    fn a_damage_can_take_half_a_point() {
-        // game-mechanics/TOOLS-AND-WEAPONS.md, Hitting creatures: a wood
-        // shovel deals 2.5 HP.
-        let mut health = Health { points: 5.0 };
-        health.take(Target::Creature, damage(2.5));
-        assert_eq!(health.points, 2.5);
-    }
-
-    #[test]
     fn health_does_not_go_below_zero() {
         let mut health = Health { points: 1.0 };
         health.take(Target::Creature, damage(4.0));

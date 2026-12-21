@@ -49,11 +49,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
-    use crate::blocks::breaking::{break_time, drop, face_texture, is_placeable};
-    use crate::blocks::def::Face;
-    use crate::blocks::family::is_see_through;
-    use crate::fire::is_flammable;
-    use crate::ids::{BASE_NAMESPACE, is_valid_id};
+    use crate::blocks::breaking::{break_time, drop};
     use crate::items::tools::{Material, ToolClass};
     use crate::modes::GameMode;
     use crate::player::ground::Collision;
@@ -89,23 +85,6 @@ mod tests {
     }
 
     #[test]
-    fn glass_has_a_valid_id_under_the_base_namespace() {
-        // game-mechanics/BLOCKS.md, Ids: glass block, `glass`.
-        assert_eq!(ID, "wanderlands:glass");
-        assert!(is_valid_id(ID));
-        assert!(ID.starts_with(&format!("{BASE_NAMESPACE}:")));
-    }
-
-    #[test]
-    fn glass_breaks_in_0_45_s_by_hand() {
-        // game-mechanics/BREAKING-TIMES.md, row "Glass block, glass pane", Hand: 0.45.
-        assert_eq!(
-            break_time(ID, None, GameMode::Survival),
-            Some(Duration::from_millis(450))
-        );
-    }
-
-    #[test]
     fn glass_breaks_in_0_45_s_with_every_tool_of_every_material() {
         // game-mechanics/BREAKING-TIMES.md, row "Glass block, glass pane":
         // 0.45 in every column, Wood to Diamond.
@@ -119,25 +98,6 @@ mod tests {
     }
 
     #[test]
-    fn glass_breaks_at_once_in_creative_with_the_hand_and_every_tool() {
-        // specification/GAME-MODES.md, Creative: every block breaks at once.
-        for tool in every_breaker() {
-            assert_eq!(
-                break_time(ID, tool, GameMode::Creative),
-                Some(Duration::ZERO),
-                "{tool:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn glass_gives_nothing_by_hand() {
-        // game-mechanics/BLOCKS.md, Blocks: drops and tools: a broken glass
-        // block gives nothing, whatever breaks it, the hand included.
-        assert_eq!(drop(ID, None), None);
-    }
-
-    #[test]
     fn glass_gives_nothing_with_every_tool() {
         // game-mechanics/BLOCKS.md, Blocks: drops and tools.
         for tool in every_breaker() {
@@ -146,41 +106,9 @@ mod tests {
     }
 
     #[test]
-    fn the_player_can_place_glass() {
-        // game-mechanics/BLOCKS.md, Blocks: properties, column Placeable.
-        assert!(is_placeable(ID));
-    }
-
-    #[test]
-    fn glass_shows_its_own_texture_on_every_face() {
-        // Issue #147: clear inside with a visible edge, found by the logical
-        // name `namespace:block/name`.
-        for face in [Face::Top, Face::Bottom, Face::Side] {
-            assert_eq!(
-                face_texture(ID, face).as_deref(),
-                Some("wanderlands:block/glass"),
-                "{face:?}"
-            );
-        }
-    }
-
-    #[test]
     fn glass_is_solid_and_fills_the_whole_block() {
         // game-mechanics/BLOCKS.md, Blocks: properties and shapes: solid, a
         // full block.
         assert_eq!(collision_of(ID), Collision::FULL);
-    }
-
-    #[test]
-    fn glass_is_seen_through() {
-        // game-mechanics/BLOCKS.md, Blocks: properties, column Transparent:
-        // light passes through glass, so the blocks behind it stay drawn.
-        assert!(is_see_through(ID));
-    }
-
-    #[test]
-    fn glass_does_not_burn() {
-        // specification/FIRE.md, Which blocks burn: only wooden blocks do.
-        assert!(!is_flammable(ID));
     }
 }

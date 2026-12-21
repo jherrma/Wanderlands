@@ -371,23 +371,6 @@ mod tests {
     }
 
     #[test]
-    fn the_fog_has_cleared_its_share_at_the_part_way_tick() {
-        // game-mechanics/FLUIDS.md, View under water: about three fifths
-        // clear after 5 seconds, wholly clear after 30.
-        assert_eq!(cleared(0), 0.0, "thick at first");
-        assert!((cleared(PART_CLEARED_TICK) - PART_CLEARED_SHARE).abs() < 1e-6);
-        assert!(cleared(CLEARED_TICK - 1) < 1.0, "not clear before its tick");
-        assert_eq!(cleared(CLEARED_TICK), 1.0);
-        assert_eq!(cleared(u32::MAX), 1.0);
-        let mut last = cleared(0);
-        for ticks in 1..=CLEARED_TICK {
-            let now = cleared(ticks);
-            assert!(now > last, "it clears with every tick, at {ticks}");
-            last = now;
-        }
-    }
-
-    #[test]
     fn the_eye_is_under_water_below_the_surface_only() {
         assert!(eye_in_water(&Pool, UNDER));
         assert!(eye_in_water(

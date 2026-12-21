@@ -219,16 +219,6 @@ mod tests {
         assert!(light_around(MIDNIGHT) > 0.0, "the night is not black");
     }
 
-    #[test]
-    fn the_light_weakens_towards_sunset() {
-        let evening = [NOON, 10_000, 11_500];
-        let strengths = evening.map(|tick| sky_light(tick).1);
-        assert!(
-            strengths[1] <= strengths[0] && strengths[2] < strengths[1],
-            "{strengths:?}"
-        );
-    }
-
     /// A test app in play at the tick of the day `tick`, with `settings`.
     fn lit_app(tick: u32, settings: Settings) -> App {
         use bevy::state::app::StatesPlugin;

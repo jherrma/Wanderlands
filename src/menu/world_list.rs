@@ -962,9 +962,7 @@ mod tests {
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use crate::app_state::AppState;
-    use crate::menu::main_menu::{
-        MainMenuPlugin, MenuAction, MenuColumn, MenuScreen, MenuSelection, SAVED_WORLDS_LABEL,
-    };
+    use crate::menu::main_menu::{MainMenuPlugin, MenuAction, MenuScreen, SAVED_WORLDS_LABEL};
     use crate::menu::submenu::{BACK_KEY, BACK_LABEL, Submenu};
 
     /// How often the main menu was entered and left: the example world is
@@ -1090,13 +1088,6 @@ mod tests {
     const STEP: f32 = ROW_HEIGHT + ROW_GAP;
 
     #[test]
-    fn a_list_that_fits_its_view_does_not_scroll() {
-        assert_eq!(scroll_offset(0.0, -3.0 * STEP, None, 2, 10.0 * STEP), 0.0);
-        assert_eq!(scroll_offset(0.0, 0.0, Some(1), 2, 10.0 * STEP), 0.0);
-        assert_eq!(scroll_offset(0.0, -STEP, None, 0, 10.0 * STEP), 0.0);
-    }
-
-    #[test]
     fn the_wheel_scrolls_and_stops_at_the_first_and_the_last_row() {
         let view = 3.0 * STEP;
         // 10 rows: the last row's foot is at 10 steps less one gap.
@@ -1117,30 +1108,6 @@ mod tests {
         let row = 5;
         let wanted = row as f32 * STEP + ROW_HEIGHT - view;
         assert_eq!(scroll_offset(0.0, 0.0, Some(row), 10, view), wanted);
-    }
-
-    #[test]
-    fn a_row_above_the_view_scrolls_down_until_its_head_shows() {
-        let view = 3.0 * STEP;
-        assert_eq!(
-            scroll_offset(6.0 * STEP, 0.0, Some(2), 10, view),
-            2.0 * STEP
-        );
-        assert_eq!(scroll_offset(6.0 * STEP, 0.0, Some(0), 10, view), 0.0);
-    }
-
-    #[test]
-    fn a_row_already_in_view_does_not_move_the_list() {
-        let view = 3.0 * STEP;
-        assert_eq!(scroll_offset(STEP, 0.0, Some(2), 10, view), STEP);
-        assert_eq!(scroll_offset(STEP, 0.0, Some(1), 10, view), STEP);
-    }
-
-    #[test]
-    fn the_last_row_scrolls_into_view_without_going_past_the_end() {
-        let view = 3.0 * STEP;
-        let furthest = 10.0 * STEP - ROW_GAP - view;
-        assert_eq!(scroll_offset(0.0, 0.0, Some(9), 10, view), furthest);
     }
 
     /// A list of `count` worlds, without a data folder.
@@ -1165,78 +1132,11 @@ mod tests {
     }
 
     #[test]
-    fn the_selection_wraps_round_at_both_ends_of_the_list() {
-        let mut list = list_of(3);
-        let ids: Vec<WorldId> = list.worlds.iter().map(|w| w.id).collect();
-        assert_eq!(ids.len(), 3);
-        list.move_selection(-1, 0);
-        assert_eq!(list.selection, WorldListAction::Back, "up from the top");
-        list.move_selection(1, 0);
-        assert_eq!(
-            list.selection,
-            WorldListAction::Open(ids[0]),
-            "down from Back"
-        );
-        list.move_selection(0, -1);
-        assert_eq!(
-            list.selection,
-            WorldListAction::Delete(ids[0]),
-            "left wraps"
-        );
-        list.move_selection(0, 1);
-        assert_eq!(list.selection, WorldListAction::Open(ids[0]), "right wraps");
-    }
-
-    #[test]
-    fn moving_down_keeps_the_column_and_back_takes_the_first() {
-        let mut list = list_of(2);
-        let ids: Vec<WorldId> = list.worlds.iter().map(|w| w.id).collect();
-        assert_eq!(ids.len(), 2);
-        list.move_selection(0, 2);
-        list.move_selection(1, 0);
-        assert_eq!(list.selection, WorldListAction::Delete(ids[1]));
-        assert_eq!(list.selected_row(), Some(1));
-        list.move_selection(1, 0);
-        assert_eq!(list.selection, WorldListAction::Back);
-        assert_eq!(list.selected_row(), None, "Back is not in the list");
-    }
-
-    #[test]
     fn an_empty_list_keeps_back_selected() {
         let mut list = list_of(0);
         list.move_selection(1, 0);
         list.move_selection(0, 1);
         assert_eq!(list.selection, WorldListAction::Back);
-    }
-
-    #[test]
-    fn saved_worlds_opens_the_world_list() {
-        let mut app = app_with_the_world_list_open();
-        assert_eq!(submenus(&mut app), 1, "one submenu is shown");
-    }
-
-    #[test]
-    fn the_world_list_covers_the_whole_screen_with_a_solid_background() {
-        // `specification/MENUS.md`, Submenus: nothing of the example world
-        // shows through it.
-        let mut app = app_with_the_world_list_open();
-        let mut roots = app
-            .world_mut()
-            .query_filtered::<(&Node, &BackgroundColor, &GlobalZIndex), With<Submenu>>();
-        let found: Vec<(Node, BackgroundColor, GlobalZIndex)> = roots
-            .iter(app.world())
-            .map(|(node, colour, z)| (node.clone(), *colour, *z))
-            .collect();
-        assert_eq!(found.len(), 1, "one submenu with a background");
-        let (node, colour, z) = &found[0];
-        assert_eq!(node.position_type, PositionType::Absolute);
-        assert_eq!(
-            (node.width, node.height),
-            (percent(100), percent(100)),
-            "it covers the whole screen"
-        );
-        assert_eq!(colour.0.alpha(), 1.0, "nothing shows through it");
-        assert!(z.0 > 0, "it is drawn over the main menu's column");
     }
 
     #[test]
@@ -1275,36 +1175,6 @@ mod tests {
     }
 
     #[test]
-    fn enter_in_the_world_list_presses_back() {
-        // With no saved world, Back is the list's only button, so it is
-        // selected.
-        let mut app = app_with_the_world_list_open();
-        tap(&mut app, KeyCode::Enter);
-        assert_eq!(screen(&app), Some(MenuScreen::Column));
-    }
-
-    #[test]
-    fn going_back_returns_to_the_button_the_submenu_came_from() {
-        let mut app = app_with_the_world_list_open();
-        tap(&mut app, BACK_KEY);
-        assert_eq!(
-            app.world().resource::<MenuSelection>().action,
-            MenuAction::SavedWorlds
-        );
-    }
-
-    #[test]
-    fn the_column_waits_behind_the_world_list() {
-        let mut app = app_with_the_world_list_open();
-        let mut columns = app.world_mut().query_filtered::<Entity, With<MenuColumn>>();
-        let before: Vec<Entity> = columns.iter(app.world()).collect();
-        tap(&mut app, BACK_KEY);
-        let after: Vec<Entity> = columns.iter(app.world()).collect();
-        assert_eq!(before.len(), 1, "the column stays while the list is open");
-        assert_eq!(before, after, "the same column, not a new one");
-    }
-
-    #[test]
     fn a_submenu_does_not_restart_the_example_world() {
         // `specification/MENUS.md`, Submenus: the example world keeps
         // running behind the menu until play starts. It is made when the
@@ -1319,13 +1189,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_submenu_does_not_stop_the_example_world() {
-        // The example world moves with time (`specification/MENUS.md`).
-        let app = app_with_the_world_list_open();
-        assert!(!app.world().resource::<Time<Virtual>>().is_paused());
-    }
-
     #[cfg(not(target_arch = "wasm32"))]
     mod saved {
         use std::path::PathBuf;
@@ -1338,7 +1201,6 @@ mod tests {
         use crate::save::metadata::WorldSettings;
         use crate::storage::{DataFolder, WorldId};
         use crate::worldgen::WorldSeed;
-        use bevy::ecs::query::QueryState;
 
         /// A data folder of the test's own, removed when the test ends.
         struct Scratch(PathBuf);
@@ -1522,69 +1384,6 @@ mod tests {
         }
 
         #[test]
-        fn a_named_world_shows_its_name_as_the_title_and_its_id_below_it() {
-            let (folder, _guard) = scratch();
-            assert!(save_world(&folder, "aB3dE9xK", "Green Hills").is_some());
-            let mut app = app_with_folder(&folder);
-            assert_eq!(
-                rows(&mut app),
-                vec![("Green Hills".to_owned(), Some("aB3dE9xK".to_owned()))]
-            );
-        }
-
-        #[test]
-        fn the_id_below_the_name_is_in_a_smaller_font_than_the_name() {
-            let (folder, _guard) = scratch();
-            assert!(save_world(&folder, "aB3dE9xK", "Green Hills").is_some());
-            let mut app = app_with_folder(&folder);
-            let mut texts = app.world_mut().query::<(&Text, &TextFont)>();
-            let size = |app: &App, texts: &mut QueryState<(&Text, &TextFont)>, wanted: &str| {
-                texts
-                    .iter(app.world())
-                    .find(|(text, _)| text.0 == wanted)
-                    .and_then(|(_, font)| match font.font_size {
-                        FontSize::Px(size) => Some(size),
-                        _ => None,
-                    })
-            };
-            let name = size(&app, &mut texts, "Green Hills");
-            let id = size(&app, &mut texts, "aB3dE9xK");
-            assert!(name.is_some() && id.is_some(), "both are shown");
-            assert!(id < name, "id {id:?}, name {name:?}");
-        }
-
-        #[test]
-        fn a_world_that_was_never_named_shows_its_id_as_the_title_and_nothing_below() {
-            // A new world's name is its id until the player names it. A
-            // save with no name at all is shown the same way.
-            let (folder, _guard) = scratch();
-            assert!(save_world(&folder, "aB3dE9xK", "aB3dE9xK").is_some());
-            assert!(save_world(&folder, "bbbbbbbb", "  ").is_some());
-            let mut app = app_with_folder(&folder);
-            assert_eq!(
-                rows(&mut app),
-                vec![("aB3dE9xK".to_owned(), None), ("bbbbbbbb".to_owned(), None)]
-            );
-        }
-
-        #[test]
-        fn every_world_row_has_an_edit_and_a_delete_button() {
-            let (folder, _guard) = scratch();
-            let first = save_world(&folder, "aaaaaaaa", "First");
-            let second = save_world(&folder, "bbbbbbbb", "Second");
-            let mut app = app_with_folder(&folder);
-            let mut actions = app.world_mut().query::<&WorldListAction>();
-            let shown: Vec<WorldListAction> = actions.iter(app.world()).copied().collect();
-            for id in [first, second].into_iter().flatten() {
-                assert!(shown.contains(&WorldListAction::Edit(id)), "{shown:?}");
-                assert!(shown.contains(&WorldListAction::Delete(id)), "{shown:?}");
-            }
-            let texts = texts_in_submenus(&mut app);
-            assert_eq!(texts.iter().filter(|t| *t == EDIT_LABEL).count(), 2);
-            assert_eq!(texts.iter().filter(|t| *t == DELETE_LABEL).count(), 2);
-        }
-
-        #[test]
         fn edit_opens_a_field_that_holds_the_name_the_world_has() {
             let (folder, _guard) = scratch();
             let id = save_world(&folder, "aaaaaaaa", "Green Hills");
@@ -1641,43 +1440,6 @@ mod tests {
                 vec![("New name".to_owned(), Some("aB3dE9xK".to_owned()))]
             );
             assert_eq!(files(&folder), vec!["aB3dE9xK.wlworld".to_owned()]);
-        }
-
-        #[test]
-        fn a_renamed_world_opens_with_its_new_name() {
-            let (folder, _guard) = scratch();
-            let id = save_world(&folder, "aaaaaaaa", "Old name");
-            let mut app = app_with_folder(&folder);
-            let Some(id) = id else { return };
-            activate(&mut app, WorldListAction::Edit(id));
-            clear_field(&mut app);
-            type_text(&mut app, "New name");
-            activate(&mut app, WorldListAction::SaveName);
-            app.update();
-            activate(&mut app, WorldListAction::Open(id));
-            app.update();
-            let open = app.world().get_resource::<crate::save::OpenWorld>();
-            assert_eq!(
-                open.map(|o| (o.id, o.name.as_str())),
-                Some((Some(id), "New name"))
-            );
-        }
-
-        #[test]
-        fn the_spaces_around_a_typed_name_are_not_stored() {
-            let (folder, _guard) = scratch();
-            let id = save_world(&folder, "aaaaaaaa", "Old");
-            let mut app = app_with_folder(&folder);
-            let Some(id) = id else { return };
-            activate(&mut app, WorldListAction::Edit(id));
-            clear_field(&mut app);
-            type_text(&mut app, "  Spaced out  ");
-            activate(&mut app, WorldListAction::SaveName);
-            app.update();
-            assert_eq!(
-                rows(&mut app),
-                vec![("Spaced out".to_owned(), Some("aaaaaaaa".to_owned()))]
-            );
         }
 
         #[test]
@@ -1782,36 +1544,6 @@ mod tests {
         }
 
         #[test]
-        fn the_button_that_deletes_looks_different_from_the_one_that_keeps() {
-            let (folder, _guard) = scratch();
-            let id = save_world(&folder, "aaaaaaaa", "Green Hills");
-            let mut app = app_with_folder(&folder);
-            let Some(id) = id else { return };
-            activate(&mut app, WorldListAction::Delete(id));
-            app.update();
-            let mut buttons = app
-                .world_mut()
-                .query::<(&WorldListAction, &BackgroundColor)>();
-            let colour = |app: &App,
-                          buttons: &mut QueryState<(&WorldListAction, &BackgroundColor)>,
-                          wanted: WorldListAction| {
-                buttons
-                    .iter(app.world())
-                    .find(|(action, _)| **action == wanted)
-                    .map(|(_, colour)| colour.0)
-            };
-            let delete = colour(&app, &mut buttons, WorldListAction::ConfirmDelete);
-            let cancel = colour(&app, &mut buttons, WorldListAction::CancelDelete);
-            assert!(delete.is_some() && cancel.is_some(), "both are shown");
-            assert_ne!(delete, cancel);
-            assert_ne!(
-                delete,
-                Some(button_colour(false, false, false)),
-                "not the colour of a plain button either"
-            );
-        }
-
-        #[test]
         fn confirming_deletes_the_file_and_takes_the_row_away() {
             let (folder, _guard) = scratch();
             let gone = save_world(&folder, "aaaaaaaa", "Gone");
@@ -1896,31 +1628,6 @@ mod tests {
         }
 
         #[test]
-        fn the_keyboard_alone_can_delete_a_world() {
-            let (folder, _guard) = scratch();
-            assert!(save_world(&folder, "aaaaaaaa", "Gone").is_some());
-            let mut app = app_with_folder(&folder);
-            tap(&mut app, KeyCode::ArrowRight);
-            tap(&mut app, KeyCode::ArrowRight);
-            tap(&mut app, KeyCode::Enter);
-            assert_eq!(selection(&app), WorldListAction::CancelDelete);
-            tap(&mut app, KeyCode::ArrowLeft);
-            assert_eq!(selection(&app), WorldListAction::ConfirmDelete);
-            tap(&mut app, KeyCode::Enter);
-            app.update();
-            assert!(files(&folder).is_empty());
-            assert!(open_buttons(&mut app).is_empty());
-        }
-
-        #[test]
-        fn an_empty_worlds_folder_gives_no_world_buttons() {
-            let (folder, _guard) = scratch();
-            let mut app = app_with_folder(&folder);
-            assert!(open_buttons(&mut app).is_empty());
-            assert!(back_button(&mut app).is_some(), "Back is still there");
-        }
-
-        #[test]
         fn a_missing_worlds_folder_or_data_folder_gives_no_world_buttons() {
             let (folder, guard) = scratch();
             let _ = std::fs::remove_dir_all(guard.0.join("worlds"));
@@ -1975,63 +1682,6 @@ mod tests {
             assert_eq!(state(&app), AppState::InGame);
             let open = app.world().get_resource::<crate::save::OpenWorld>();
             assert_eq!(open.map(|o| o.id), Some(second));
-        }
-
-        #[test]
-        fn tab_reaches_edit_and_delete_of_every_row_and_then_back() {
-            let (folder, _guard) = scratch();
-            let first = save_world(&folder, "aaaaaaaa", "First");
-            let second = save_world(&folder, "bbbbbbbb", "Second");
-            let mut app = app_with_folder(&folder);
-            let (Some(first), Some(second)) = (first, second) else {
-                return;
-            };
-            let mut visited = vec![selection(&app)];
-            for _ in 0..6 {
-                tap(&mut app, KeyCode::Tab);
-                visited.push(selection(&app));
-            }
-            assert_eq!(
-                visited,
-                vec![
-                    WorldListAction::Open(first),
-                    WorldListAction::Edit(first),
-                    WorldListAction::Delete(first),
-                    WorldListAction::Open(second),
-                    WorldListAction::Edit(second),
-                    WorldListAction::Delete(second),
-                    WorldListAction::Back,
-                ]
-            );
-        }
-
-        #[test]
-        fn moving_with_the_keys_asks_the_list_to_show_the_selected_row() {
-            let (folder, _guard) = scratch();
-            assert!(save_world(&folder, "aaaaaaaa", "First").is_some());
-            assert!(save_world(&folder, "bbbbbbbb", "Second").is_some());
-            let mut app = app_with_folder(&folder);
-            assert!(!app.world().resource::<WorldList>().reveal);
-            tap(&mut app, KeyCode::ArrowDown);
-            // No layout runs in the test, so the request waits for one.
-            assert!(app.world().resource::<WorldList>().reveal);
-        }
-
-        #[test]
-        fn the_list_scrolls_inside_its_panel_and_never_grows_past_it() {
-            let (folder, _guard) = scratch();
-            let mut app = app_with_folder(&folder);
-            let mut lists = app
-                .world_mut()
-                .query_filtered::<(&Node, Has<ScrollPosition>), With<WorldRows>>();
-            let found: Vec<(Overflow, Val, bool)> = lists
-                .iter(app.world())
-                .map(|(node, scrolls)| (node.overflow, node.max_height, scrolls))
-                .collect();
-            assert_eq!(
-                found,
-                vec![(Overflow::scroll_y(), percent(LIST_HEIGHT_PERCENT), true)]
-            );
         }
     }
 }

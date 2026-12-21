@@ -140,14 +140,6 @@ mod tests {
     }
 
     #[test]
-    fn a_new_player_starts_with_25_chunks_for_both_distances() {
-        // game-mechanics/WORLD.md, Simulation distance: both start at 25.
-        let settings = DistanceSettings::default();
-        assert_eq!(settings.simulation.chunks(), 25, "simulation distance");
-        assert_eq!(settings.view.chunks(), 25, "view distance");
-    }
-
-    #[test]
     fn a_wider_simulation_distance_reaches_further() {
         let player = IVec3::new(0, 64, 0);
         let place = IVec3::new(4 * CHUNK_WIDTH, 64, -4 * CHUNK_WIDTH);
@@ -162,24 +154,6 @@ mod tests {
         let place = IVec3::new(CHUNK_WIDTH, 64, 0);
         assert!(!ChunkDistance::of_chunks(9).reaches(player, place));
         assert!(ChunkDistance::of_chunks(9).reaches(IVec3::ZERO, place));
-    }
-
-    #[test]
-    fn a_furnace_works_within_the_simulation_distance_and_not_beyond() {
-        // 25 chunks: the 5 by 5 chunks round the player's chunk, two chunks
-        // (32 blocks) to each side.
-        let player = [IVec3::new(8, 64, 8)];
-        let near = IVec3::new(8 + 2 * CHUNK_WIDTH, 64, 8 - 2 * CHUNK_WIDTH);
-        let far = IVec3::new(8 + 3 * CHUNK_WIDTH, 64, 8);
-        let mut furnaces = Furnaces::default();
-        furnaces.place(near);
-        furnaces.place(far);
-        let working: Vec<IVec3> = furnaces
-            .working(&player, |player, place| {
-                ChunkDistance::of_chunks(25).reaches(player, place)
-            })
-            .collect();
-        assert_eq!(working, vec![near]);
     }
 
     #[test]

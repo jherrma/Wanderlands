@@ -6,7 +6,7 @@
 /// One creature kind and its properties.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CreatureKind {
-    /// The full id, `namespace:name` (`AGENTS.md`, Block and item ids).
+    /// The full id, `namespace:name` (`game-mechanics/BLOCKS.md`, Ids).
     pub id: &'static str,
     /// The width of its box, the same in both directions across the ground,
     /// in blocks.

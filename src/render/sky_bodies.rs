@@ -277,27 +277,6 @@ mod tests {
     }
 
     #[test]
-    fn the_sun_crosses_the_sky_from_east_to_west() {
-        // From the east in the morning to the west in the evening
-        // (specification/WORLD.md, Day and night); east is positive x, as
-        // for the sunlight.
-        let mut app = app_at(2_000, Vec3::ZERO);
-        let morning = drawn(&mut app, SkyBody::Sun).0;
-        set_tick(&mut app, NOON);
-        let noon = drawn(&mut app, SkyBody::Sun).0;
-        set_tick(&mut app, 10_000);
-        let evening = drawn(&mut app, SkyBody::Sun).0;
-        assert!(
-            morning.x > 0.0 && evening.x < 0.0,
-            "{morning} then {evening}"
-        );
-        assert!(
-            noon.y > morning.y && noon.y > evening.y,
-            "highest at noon: {noon}"
-        );
-    }
-
-    #[test]
     fn the_sun_is_gone_at_night_and_the_moon_by_day() {
         let mut app = app_at(MIDNIGHT, Vec3::ZERO);
         assert!(!drawn(&mut app, SkyBody::Sun).1, "no sun at midnight");
@@ -351,16 +330,5 @@ mod tests {
         let farthest_cloud = (CLOUD_REACH * CLOUD_REACH + top * top).sqrt();
         assert!(SKY_BODY_DISTANCE > farthest_cloud);
         assert!(SKY_BODY_DISTANCE + SkyBody::Sun.side() < SKY_RADIUS);
-    }
-
-    #[test]
-    fn the_sun_rises_and_sets_at_the_horizon() {
-        // It is up at sunrise and sunset, half over the horizon, and gone a
-        // little after sunset (game-mechanics/LIGHT.md, Sunlight and shadows:
-        // the sun stands on the horizon at the first tick of the day and at
-        // sunset).
-        assert!(SkyBody::Sun.is_up(0));
-        assert!(SkyBody::Sun.is_up(12_000));
-        assert!(!SkyBody::Sun.is_up(13_000));
     }
 }

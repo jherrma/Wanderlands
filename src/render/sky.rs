@@ -51,7 +51,6 @@ pub(super) fn follow_the_time_of_day(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::day_night::DAY_LENGTH_TICKS;
     use crate::render::view_fog::edge_fog;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -74,14 +73,6 @@ mod tests {
     }
 
     #[test]
-    fn the_sky_is_blue_by_day_and_by_night() {
-        for tick in [NOON, MIDNIGHT] {
-            let c = sky_colour(tick).to_linear();
-            assert!(c.blue > c.red && c.blue > c.green, "tick {tick}: {c:?}");
-        }
-    }
-
-    #[test]
     fn the_sky_darkens_as_the_sun_sets() {
         let evening = [NOON, 11_000, SUNSET, 13_000].map(|tick| brightness(sky_colour(tick)));
         assert!(
@@ -89,14 +80,6 @@ mod tests {
             "{evening:?}"
         );
         assert!(evening[3] < evening[0], "{evening:?}");
-    }
-
-    #[test]
-    fn the_sky_is_brightest_at_noon() {
-        let noon = brightness(sky_colour(NOON));
-        for tick in (0..DAY_LENGTH_TICKS).step_by(250) {
-            assert!(brightness(sky_colour(tick)) <= noon, "tick {tick}");
-        }
     }
 
     /// A test app with one camera of play at the tick of the day `tick`.

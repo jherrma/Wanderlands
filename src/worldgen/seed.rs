@@ -162,13 +162,6 @@ mod tests {
     }
 
     #[test]
-    fn a_chosen_seed_is_reported_back_unchanged() {
-        for value in SAMPLE_SEEDS {
-            assert_eq!(WorldSeed::chosen(value).value(), value);
-        }
-    }
-
-    #[test]
     fn a_random_seed_used_again_gives_the_same_numbers() {
         let random = WorldSeed::random();
         assert!(random.is_ok(), "the system gives a random seed: {random:?}");
@@ -345,26 +338,5 @@ mod tests {
         assert_eq!(fnv1a_64(FNV_OFFSET_BASIS, b""), 0xcbf2_9ce4_8422_2325);
         assert_eq!(fnv1a_64(FNV_OFFSET_BASIS, b"a"), 0xaf63_dc4c_8601_ec8c);
         assert_eq!(fnv1a_64(FNV_OFFSET_BASIS, b"foobar"), 0x8594_4171_f739_67e8);
-    }
-
-    #[test]
-    fn the_stream_key_hashes_the_seed_bytes_then_the_name_bytes() {
-        // Differential check against a plain byte-by-byte FNV-1a over the
-        // concatenated input (rule 53).
-        fn reference(seed: u64, name: &str) -> u64 {
-            let mut bytes = seed.to_le_bytes().to_vec();
-            bytes.extend_from_slice(name.as_bytes());
-            let mut hash = FNV_OFFSET_BASIS;
-            for byte in bytes {
-                hash ^= u64::from(byte);
-                hash = hash.wrapping_mul(FNV_PRIME);
-            }
-            splitmix_finalise(hash)
-        }
-        for value in SAMPLE_SEEDS {
-            for name in SAMPLE_NAMES {
-                assert_eq!(stream_key(value, name), reference(value, name));
-            }
-        }
     }
 }

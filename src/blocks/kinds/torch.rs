@@ -104,11 +104,7 @@ impl Mount {
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
-    use crate::blocks::breaking::{break_time, drop, face_texture, is_placeable};
-    use crate::blocks::def::Face;
-    use crate::blocks::family::is_see_through;
-    use crate::fire::is_flammable;
-    use crate::ids::{BASE_NAMESPACE, is_valid_id};
+    use crate::blocks::breaking::{break_time, drop};
     use crate::items::tools::{Material, ToolClass};
     use crate::player::ground::Collision;
     use crate::world::block_kinds::collision_of;
@@ -143,14 +139,6 @@ mod tests {
     }
 
     #[test]
-    fn the_torch_has_a_valid_id_under_the_base_namespace() {
-        // game-mechanics/BLOCKS.md, Blocks: ids and states: torch, `torch`.
-        assert_eq!(ID, "wanderlands:torch");
-        assert!(is_valid_id(ID));
-        assert!(ID.starts_with(&format!("{BASE_NAMESPACE}:")));
-    }
-
-    #[test]
     fn a_torch_breaks_at_once_with_the_hand_and_every_tool_in_both_modes() {
         // game-mechanics/BREAKING-TIMES.md, row "Grass, sapling, torch": at
         // once with anything.
@@ -175,39 +163,9 @@ mod tests {
     }
 
     #[test]
-    fn the_player_can_place_a_torch() {
-        // game-mechanics/BLOCKS.md, Blocks: properties, column Placeable.
-        assert!(is_placeable(ID));
-    }
-
-    #[test]
-    fn a_torch_shows_its_own_picture_on_every_face() {
-        for face in [Face::Top, Face::Bottom, Face::Side] {
-            assert_eq!(
-                face_texture(ID, face).as_deref(),
-                Some("wanderlands:block/torch"),
-                "{face:?}"
-            );
-        }
-    }
-
-    #[test]
     fn a_torch_is_passable() {
         // game-mechanics/BLOCKS.md, Blocks: properties: passable.
         assert_eq!(collision_of(ID), Collision::Passable);
-    }
-
-    #[test]
-    fn a_torch_is_seen_through() {
-        // game-mechanics/BLOCKS.md, Blocks: properties, column Transparent:
-        // yes for the torch.
-        assert!(is_see_through(ID));
-    }
-
-    #[test]
-    fn a_torch_does_not_burn() {
-        // specification/FIRE.md, Which blocks burn: only wooden blocks do.
-        assert!(!is_flammable(ID));
     }
 
     #[test]

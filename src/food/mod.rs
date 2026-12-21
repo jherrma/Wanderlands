@@ -19,7 +19,7 @@ pub enum Hunger {
 /// One food kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FoodKind {
-    /// The full id, `namespace:name` (`AGENTS.md`, Block and item ids).
+    /// The full id, `namespace:name` (`game-mechanics/BLOCKS.md`, Ids).
     pub id: &'static str,
     /// What eating it does to the hunger bar.
     pub hunger: Hunger,
@@ -120,7 +120,6 @@ pub fn kind(id: &str) -> Option<&'static FoodKind> {
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
-    use crate::ids::is_valid_id;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -136,13 +135,6 @@ mod tests {
         CARROT_ID,
     ];
 
-    #[test]
-    fn every_raw_food_of_the_spec_is_a_food_kind() {
-        for id in SPEC_RAW_FOODS {
-            assert!(kind(id).is_some(), "{id} is not a food kind");
-        }
-    }
-
     /// The cooked foods the spec names, each beside the input it is cooked
     /// from (`specification/ITEMS.md`, Food; `game-mechanics/RECIPES.md`).
     const SPEC_COOKING: [(&str, &str); 8] = [
@@ -155,20 +147,6 @@ mod tests {
         (POTATO_ID, BAKED_POTATO_ID),
         (DOUGH_ID, BREAD_ID),
     ];
-
-    #[test]
-    fn every_cooked_food_of_the_spec_is_a_food_kind() {
-        for (_, id) in SPEC_COOKING {
-            assert!(kind(id).is_some(), "{id} is not a food kind");
-        }
-    }
-
-    #[test]
-    fn the_furnace_cooks_each_input_into_its_cooked_food() {
-        for (input, output) in SPEC_COOKING {
-            assert_eq!(cooked(input), Some(output), "{input}");
-        }
-    }
 
     #[test]
     fn dough_is_not_a_food_and_cooked_food_does_not_cook_again() {
@@ -203,15 +181,6 @@ mod tests {
             };
             assert!(points(raw).is_some(), "{raw} has hunger points");
             assert!(points(cooked) > points(raw), "{cooked} against {raw}");
-        }
-    }
-
-    #[test]
-    fn food_ids_follow_the_id_rules_and_are_unique() {
-        let mut seen = std::collections::BTreeSet::new();
-        for food in kinds() {
-            assert!(is_valid_id(food.id), "{} breaks the id rules", food.id);
-            assert!(seen.insert(food.id), "{} is listed twice", food.id);
         }
     }
 

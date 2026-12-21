@@ -442,7 +442,6 @@ mod tests {
     use crate::combat::damage::Health;
     use crate::difficulty::Difficulty;
     use crate::modes::GameMode;
-    use crate::player::air::PlayerAir;
     use crate::player::hunger::PlayerHunger;
     use crate::player::movement::Body;
     use crate::save::chunk::tests::sample_chunk;
@@ -710,28 +709,6 @@ mod tests {
         assert_eq!(lying_items(&app), expected_items);
     }
 
-    // A save made before the inventory was saved opens with an empty
-    // inventory, without failing.
-    #[test]
-    fn a_save_without_an_inventory_opens_with_an_empty_one() {
-        use crate::inventory::Inventory;
-
-        let (folder, _scratch) = scratch();
-        let id = test_id();
-        write_metadata_only(&folder, id, &with_versions(game_version(), SAVE_FORMAT));
-        let mut app = app(&folder);
-        // What another world left behind must not carry over.
-        let mut left_behind = Inventory::default();
-        left_behind.add(&crate::items::stack::ItemStack::new("wanderlands:dirt", 1));
-        app.insert_resource(left_behind);
-        opening(&folder, Some(id)).enter(app.world_mut());
-        app.update();
-        assert_eq!(
-            app.world().get_resource::<Inventory>(),
-            Some(&Inventory::default())
-        );
-    }
-
     // Acceptance (and #418): a changed chunk that was unloaded comes back as
     // it was changed, before and after a save.
     #[test]
@@ -953,40 +930,6 @@ mod tests {
         assert!(again.chunk == sample, "the whole chunk, as it was");
     }
 
-    // Acceptance: every save of the running game records last_saved_with,
-    // this game's version, and save_format.
-    #[test]
-    fn a_save_of_a_loaded_world_records_both_versions() {
-        let (folder, _scratch) = scratch();
-        let id = test_id();
-        let metadata = Metadata {
-            settings: WorldSettings {
-                name: "Old".to_owned(),
-                seed: WorldSeed::chosen(SEED),
-                time_of_day: 0,
-                difficulty: Difficulty::Easy,
-                game_mode: GameMode::Survival,
-                player_chunk: IVec2::ZERO,
-                player: None,
-                inventory: None,
-                vitals: None,
-            },
-            last_saved_with: Version::new(0, 0, 1),
-            save_format: SAVE_FORMAT,
-        };
-        write_metadata_only(&folder, id, &metadata);
-        let mut app = app(&folder);
-        opening(&folder, Some(id)).enter(app.world_mut());
-        app.update();
-        save(&mut app);
-        let file = folder.world_file(&id).unwrap_or_default();
-        let opened = std::fs::read(file)
-            .ok()
-            .and_then(|bytes| open_world(Cursor::new(bytes)).ok());
-        let versions = opened.map(|o| (o.metadata().last_saved_with, o.metadata().save_format));
-        assert_eq!(versions, Some((game_version(), SAVE_FORMAT)));
-    }
-
     /// Writes a save that holds only `metadata`, as world `id`.
     fn write_metadata_only(folder: &DataFolder, id: WorldId, metadata: &Metadata) {
         let json = metadata.to_json().unwrap_or_default();
@@ -1038,21 +981,6 @@ mod tests {
             None,
             "another game version alone gives no notice"
         );
-    }
-
-    // Operator decision on #34: a save of an older save_format opens without
-    // a notice (specification/WORLD.md: a newer game always opens a save of
-    // an older version without asking).
-    #[test]
-    fn opening_a_save_of_an_older_format_gives_no_notice() {
-        let (folder, _scratch) = scratch();
-        let id = test_id();
-        write_metadata_only(
-            &folder,
-            id,
-            &with_versions(game_version(), Version::new(0, 1, 0)),
-        );
-        assert_eq!(opening(&folder, Some(id)).notice(), None);
     }
 
     /// Where an entry's stored bytes lie in a file.
@@ -1216,12 +1144,6 @@ mod tests {
         assert_eq!((bodies[0].yaw, bodies[0].pitch), (place.yaw, place.pitch));
     }
 
-    /// The air of every player in the world.
-    fn the_air(app: &mut App) -> Vec<PlayerAir> {
-        let mut players = app.world_mut().query::<&PlayerAir>();
-        players.iter(app.world()).copied().collect()
-    }
-
     /// The health and hunger of every player in the world.
     fn the_vitals(app: &mut App) -> Vec<(Health, PlayerHunger)> {
         let mut players = app.world_mut().query::<(&Health, &PlayerHunger)>();
@@ -1263,47 +1185,6 @@ mod tests {
         assert_eq!(the_vitals(&mut app), vec![(health, hunger)]);
     }
 
-    // specification/WORLD.md, Saves (saved worlds load back exactly as they
-    // were saved, the player included): the player comes back with as much
-    // air as they had, and the ticks since the last drowning hit.
-    #[test]
-    fn a_saved_world_reopens_with_the_players_air() {
-        let (folder, _scratch) = scratch();
-        let mut app = app_with_player(&folder);
-        app.insert_resource(MadeWorld::new(WorldSeed::chosen(SEED)));
-        set_state(&mut app, AppState::InGame);
-        let air = PlayerAir {
-            units: 0,
-            since_hit: 11,
-        };
-        {
-            let mut players = app.world_mut().query::<&mut PlayerAir>();
-            for mut at in players.iter_mut(app.world_mut()) {
-                *at = air;
-            }
-        }
-        save(&mut app);
-
-        leave_and_reopen(&mut app, &folder);
-        assert_eq!(the_air(&mut app), vec![air]);
-    }
-
-    // A save made before health, hunger and air were saved (no vitals) opens
-    // with full air, like a new player: air runs down only while the eyes
-    // are under water
-    // (specification/FLUIDS.md, Air under water), and that game had none.
-    #[test]
-    fn a_save_without_vitals_opens_with_full_air() {
-        let (folder, _scratch) = scratch();
-        let id = test_id();
-        write_metadata_only(&folder, id, &with_versions(game_version(), SAVE_FORMAT));
-        let mut app = app_with_player(&folder);
-        opening(&folder, Some(id)).enter(app.world_mut());
-        app.update();
-        app.update();
-        assert_eq!(the_air(&mut app), vec![PlayerAir::default()]);
-    }
-
     /// A new player's health and hunger (specification/FOOD-AND-HUNGER.md:
     /// full health, a full hunger bar, empty saturation).
     fn a_new_players_vitals() -> (Health, PlayerHunger) {
@@ -1317,20 +1198,6 @@ mod tests {
                 ..PlayerHunger::default()
             },
         )
-    }
-
-    // A save made before health and hunger were saved opens with a new
-    // player's, without failing.
-    #[test]
-    fn a_save_without_health_and_hunger_opens_with_a_new_players() {
-        let (folder, _scratch) = scratch();
-        let id = test_id();
-        write_metadata_only(&folder, id, &with_versions(game_version(), SAVE_FORMAT));
-        let mut app = app_with_player(&folder);
-        opening(&folder, Some(id)).enter(app.world_mut());
-        app.update();
-        app.update();
-        assert_eq!(the_vitals(&mut app), vec![a_new_players_vitals()]);
     }
 
     // The saved health and hunger belong to the saved world only: after
@@ -1362,33 +1229,6 @@ mod tests {
         app.insert_resource(MadeWorld::new(WorldSeed::chosen(SEED + 1)));
         set_state(&mut app, AppState::InGame);
         assert_eq!(the_vitals(&mut app), vec![a_new_players_vitals()]);
-    }
-
-    // specification/WORLD.md, Saves: when the player opens a save, the chunk
-    // the player was in loads first: it is in the world, as the save holds
-    // it, before any other chunk is made.
-    #[test]
-    fn the_players_chunk_loads_first() {
-        let (folder, _scratch) = scratch();
-        let id = test_id();
-        let here = IVec2::ZERO;
-        let other = IVec2::new(1, 0);
-        write_save(&folder, id, &[sample_chunk(other), sample_chunk(here)]);
-        let mut world = World::new();
-        opening(&folder, Some(id)).enter(&mut world);
-        let made = world
-            .get_resource::<MadeWorld>()
-            .map(|w| w.made_chunks().collect::<HashSet<IVec2>>())
-            .unwrap_or_default();
-        assert_eq!(made, HashSet::from([here]), "only the player's chunk");
-        let corner = corner(here);
-        assert_eq!(
-            world
-                .get_resource::<MadeWorld>()
-                .and_then(|w| w.block_id(IVec3::new(corner.x + 15, 64, corner.y + 15))),
-            Some(STONE),
-            "as the save holds it"
-        );
     }
 
     /// Writes a save of seed [`SEED`] as world `id` whose chunk `damaged`

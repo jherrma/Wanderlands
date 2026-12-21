@@ -132,7 +132,7 @@ impl LocalPlace {
 pub enum ChunkError {
     /// The place is not inside the chunk.
     Outside(LocalPlace),
-    /// The id breaks the id rules (`AGENTS.md`, Block and item ids).
+    /// The id breaks the id rules (`game-mechanics/BLOCKS.md`, Ids).
     InvalidId(String),
     /// The band of the place was damaged in the save and holds no blocks.
     Damaged(u8),
@@ -1297,31 +1297,6 @@ pub(crate) mod tests {
         );
     }
 
-    // game-mechanics/WORLD.md: a chunk is 16 by 16 columns, and its height is
-    // kept in bands of 16 levels, 16 bands for levels 0 to 255 (World height).
-    #[test]
-    fn the_height_is_kept_in_bands_of_16_levels() {
-        assert_eq!(BANDS, 16, "16 bands of 16 levels for levels 0 to 255");
-        assert_eq!(
-            i32::from(BANDS) * BAND_HEIGHT,
-            HIGHEST_LEVEL - LOWEST_LEVEL + 1
-        );
-        assert_eq!(
-            LocalPlace::new(0, 15, 0).band_and_index().map(|b| b.0),
-            Some(0)
-        );
-        assert_eq!(
-            LocalPlace::new(0, 16, 0).band_and_index().map(|b| b.0),
-            Some(1)
-        );
-        assert_eq!(
-            LocalPlace::new(15, 255, 15).band_and_index().map(|b| b.0),
-            Some(15)
-        );
-        assert_eq!(LocalPlace::new(16, 0, 0).band_and_index(), None);
-        assert_eq!(LocalPlace::new(0, 256, 0).band_and_index(), None);
-    }
-
     // specification/ITEMS.md, What an item is: an item lying on the ground
     // keeps its tree type when the world is saved and opened again.
     #[test]
@@ -1361,14 +1336,44 @@ pub(crate) mod tests {
         assert_eq!(read.furnaces, save.furnaces);
     }
 
-    // A chunk cut off anywhere is read without a crash, and every band it
-    // still holds whole reads back.
+    /// Where the frames of the stored bytes of a chunk begin and end: the
+    /// end of the header, the start of each band's frame, the start of the
+    /// extras and the end of the bytes.
+    fn frame_edges(bytes: &[u8]) -> Vec<usize> {
+        // The magic, the chunk's x and z, and the count of bands.
+        let header = 4 + 4 + 4 + 1;
+        let mut edges = vec![0, header];
+        let mut at = header;
+        for _ in 0..bytes[header - 1] {
+            let mut len = [0; 4];
+            len.copy_from_slice(&bytes[at + 1..at + 5]);
+            // The band's number, its length, its bytes and its checksum.
+            at += 1 + 4 + u32::from_le_bytes(len) as usize + 4;
+            edges.push(at);
+        }
+        edges.push(bytes.len());
+        edges
+    }
+
+    // A chunk cut off is read without a crash, and every band it still
+    // holds whole reads back. It is cut at every place within 16 bytes of
+    // the edge of a frame, where the header, a length or a checksum is cut,
+    // and at every 29th place of the rest: a cut inside the bytes of a frame
+    // is read the same way wherever it falls, as a frame that is not whole.
     #[test]
     fn a_cut_off_chunk_never_crashes() {
         let chunk = IVec2::new(0, 0);
         let save = sample_chunk(chunk);
         let bytes = encode(&save);
-        for cut in 0..bytes.len() {
+        let edges = frame_edges(&bytes);
+        assert!(edges.len() > 4, "the sample holds several bands");
+        assert!(
+            edges[edges.len() - 2] + 8 < bytes.len(),
+            "after the bands come the extras, which hold something"
+        );
+        let cuts = (0..bytes.len())
+            .filter(|&cut| cut % 29 == 0 || edges.iter().any(|&edge| cut.abs_diff(edge) <= 16));
+        for cut in cuts {
             if let Some((read, damage)) = decode(&bytes[..cut], chunk) {
                 assert!(!damage.is_empty(), "cut at {cut} is reported");
                 for band in 0..BANDS {

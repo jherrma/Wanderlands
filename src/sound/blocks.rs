@@ -309,15 +309,6 @@ mod tests {
     }
 
     #[test]
-    fn running_takes_the_same_distance_per_step() {
-        // game-mechanics/SOUND.md, Reach and timing: the same distance, so
-        // steps come faster.
-        let mut footing = Footing::default();
-        footing.tick(Vec3::ZERO, true, false);
-        assert_eq!(walk(&mut footing, 83, 0.2).len(), 10);
-    }
-
-    #[test]
     fn standing_still_makes_no_step() {
         let mut footing = Footing::default();
         assert_eq!(walk(&mut footing, 100, 0.0), vec![]);

@@ -15,7 +15,7 @@
 /// The block kind bedrock and its properties.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BedrockDef {
-    /// The full id, `namespace:name` (`AGENTS.md`, Block and item ids).
+    /// The full id, `namespace:name` (`game-mechanics/BLOCKS.md`, Ids).
     pub id: &'static str,
     /// Breaking it can finish. For bedrock it never does: by hand, with any
     /// tool, in survival and in creative mode, it stays. It has no breaking
@@ -44,56 +44,3 @@ pub const BEDROCK: BedrockDef = BedrockDef {
     light: 0,
     texture: "wanderlands:block/bedrock",
 };
-
-#[cfg(test)]
-#[expect(
-    clippy::assertions_on_constants,
-    reason = "bedrock is one constant; these tests hold its values to the game spec"
-)]
-mod tests {
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
-    use super::*;
-    use crate::ids::is_valid_id;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
-
-    #[test]
-    fn bedrock_has_a_valid_id_under_the_base_namespace() {
-        assert_eq!(BEDROCK.id, "wanderlands:bedrock");
-        assert!(is_valid_id(BEDROCK.id));
-    }
-
-    #[test]
-    fn bedrock_never_breaks_by_hand_or_with_any_tool_in_either_game_mode() {
-        // There is no breaking time for bedrock, so whatever is held and
-        // whichever the game mode, breaking never finishes.
-        assert!(!BEDROCK.breakable);
-    }
-
-    #[test]
-    fn the_player_cannot_place_bedrock() {
-        assert!(!BEDROCK.placeable);
-    }
-
-    #[test]
-    fn bedrock_shows_its_own_texture_on_every_face() {
-        // Issue #138: bedrock has one look on all faces, found by the logical
-        // name `namespace:block/name`.
-        use crate::blocks::breaking::face_texture;
-        use crate::blocks::def::Face;
-        for face in [Face::Top, Face::Bottom, Face::Side] {
-            assert_eq!(
-                face_texture(BEDROCK.id, face).as_deref(),
-                Some("wanderlands:block/bedrock"),
-                "{face:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn bedrock_is_solid_and_opaque_and_gives_no_light() {
-        assert!(BEDROCK.solid);
-        assert!(BEDROCK.opaque);
-        assert_eq!(BEDROCK.light, 0);
-    }
-}

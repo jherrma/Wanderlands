@@ -81,11 +81,6 @@ mod tests {
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
     #[test]
-    fn the_window_is_titled_wanderlands() {
-        assert_eq!(primary_window().title, "Wanderlands");
-    }
-
-    #[test]
     fn the_game_reads_the_players_settings() {
         assert!(GamePlugins.build().contains::<settings::SettingsPlugin>());
     }

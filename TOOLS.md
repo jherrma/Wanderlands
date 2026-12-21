@@ -7,8 +7,8 @@ result goes. The approved tools are TextureCraft, VectorCraft, MaterialCraft, So
 (the ArtCraft apps by storytold) and Blender. The rules in `AGENTS.md` still apply, above all rules 19
 to 22.
 
-- Every asset MUST have its provenance recorded in the same change: a line in `ATTRIBUTION.md`
-  (tool, author, date, and source files used), or a licence file next to the asset.
+- Every asset MUST have its provenance recorded in the same change, as rule 21 and
+  `ATTRIBUTION.md` (How to add a credit) say.
 - The engine is Bevy (`AGENTS.md` rule 25). Assets MUST be exported as plain files (PNG, glTF/GLB,
   OGG/WAV, SVG), never as engine-specific resources. Import settings belong to the engine work.
 - The editable source of an asset (the tool's project file) SHOULD be committed next to its export
@@ -69,7 +69,7 @@ to 22.
 - **Our layout:** SVG master in `assets-src/ui/<name>.vectorcraft` and `assets/ui/<name>.svg`;
   exported PNGs in `assets/ui/icons/<name>@<size>.png` at the sizes the UI spec names.
 - **Limits:** alpha; about 65% ready for real illustration work by its own estimate. Fonts used in
-  text MUST be OFL-1.1 or another licence allowed by rule 22, and the font file is recorded in `ATTRIBUTION.md`.
+  text follow the rules in `## Fonts`.
 
 ## MaterialCraft
 
@@ -119,7 +119,7 @@ to 22.
 ## Blender
 
 - **For:** modelling, UV-unwrapping, rigging and animating mobs, items and props; exporting GLB.
-- **Version checked:** Blender 5.3 manual. Website: https://www.blender.org.
+- **Website:** https://www.blender.org.
 - **Licence:** GPL-2.0-or-later. That licence governs Blender's code, not what we make with it.
   The manual says: "The GPL only applies to the Blender application and not the artwork you
   create with it" (https://docs.blender.org/manual/en/latest/getting_started/about/license.html).
@@ -183,10 +183,8 @@ to 22.
   Noto Sans CJK (https://github.com/notofonts/noto-cjk, `Sans/LICENSE`, OFL-1.1). The fallback is
   not a pixel font, so it looks smoother than the pixel text.
 - **Rules for fonts:**
-  - A font MUST be OFL-1.1, CC0-1.0 or another licence allowed by `AGENTS.md` rule 22 (see also
-    rule 21).
-  - Each font MUST have its licence file next to its font files and a line in `ATTRIBUTION.md`
-    (font, author, version, source URL, licence), added in the same change (rule 21).
+  - A font's licence follows `AGENTS.md` rule 22, and its licence file and credit follow rule 21
+    and `ATTRIBUTION.md` (How to add a credit).
   - A font we change MUST NOT keep a Reserved Font Name listed in its `OFL.txt`.
   - The game MUST load outline TTF or OTF files. WOFF, BDF, PCF and OTB are for other uses, and the
     `ms.bitmap.ttf` builds hold bitmaps only.
@@ -263,8 +261,8 @@ built-in sandbox and an interrupt hook that stops a script that never ends.
   includes the reference game and Meowlands (Meowlands assets MUST NOT be used in any form, rule 17).
 - Commercial products MUST NOT be used in the asset pipeline, whether as a tool or to make assets.
   LoopCraft and Aseprite are excluded.
-- Stock art, sound or music MUST NOT be used unless its licence is allowed by `AGENTS.md` rule 22
-  (OFL-1.1 counts for fonts and art), with a licence file and an `ATTRIBUTION.md` line in the same change. "Free to
+- Stock art, sound or music MUST NOT be used unless its licence is allowed by `AGENTS.md` rule 22,
+  with a licence file and an `ATTRIBUTION.md` line in the same change. "Free to
   download", "royalty free" and CC-BY-SA/NC/ND are not enough.
 - Third-party Blender add-ons and other GPL, LGPL or AGPL files taken from others MUST NOT be
   committed to the repository. The repository's own GPL-3.0 files are allowed (the repository licence; it changes only as
@@ -280,7 +278,7 @@ built-in sandbox and an interrupt hook that stops a script that never ends.
 - **Verified** (from repository files and GitHub metadata, 2026-12-09): licences of all ArtCraft
   apps (MIT OR Apache-2.0), latest releases and last commits, the CLI and MCP commands and the
   formats as their READMEs and docs describe them; Blender's command-line flags, the glTF export
-  operator and the GPL note, from the Blender 5.3 manual and API docs.
+  operator and the GPL note, from the Blender manual and API docs.
 - **Not verified:** none of the tools was installed or run. Whether each CLI and headless MCP
   server works as documented, export quality at 16 or 32 px, the exact
   `export_format` value list in Blender, and the Blender Foundation's exact position on scripts

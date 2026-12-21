@@ -10,6 +10,7 @@ The game is built with Bevy (Rust) and targets Windows, macOS and Linux. The fir
 - [`proposals/README.md`](proposals/README.md): features outside the MVP, refined before they move into the specification.
 - [`AGENTS.md`](AGENTS.md): the rules for everyone who works on the project, human or AI agent.
 - [`WORK.md`](WORK.md): the ranked work list, grouped into lanes that can run in parallel.
+- [`TESTING.md`](TESTING.md): how to mitigate slow builds and tests, and which tests are wanted.
 - [`TOOLS.md`](TOOLS.md): which tool makes which kind of asset.
 
 ## Building
@@ -24,10 +25,9 @@ Each platform is built on that platform, from the repository root. The Rust tool
 
 [`CONTRIBUTING.md`](CONTRIBUTING.md) walks through it: picking and claiming an issue, recording the work on it, writing an issue, pull requests and reviews. In short:
 
-1. Read `AGENTS.md`, especially the clean-room rules. Work is split into spec writers and implementers, and one session takes one role per feature.
-2. Pick an open item in `WORK.md` whose dependencies are done, and assign yourself to its GitHub issue.
-3. Keep each change small, and describe it in the pull request.
-4. Every pull request is approved by someone other than its author before it merges.
+1. Read `AGENTS.md`, especially the clean-room rules (rules 5 to 22).
+2. Pick and claim an item as `CONTRIBUTING.md` says.
+3. Open a pull request as `CONTRIBUTING.md` says.
 
 ## Licence
 

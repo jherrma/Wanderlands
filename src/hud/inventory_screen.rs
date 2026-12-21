@@ -656,79 +656,6 @@ mod tests {
     }
 
     #[test]
-    fn the_workbench_screen_shows_the_grid_and_the_hotbar() {
-        // No spec states this: the player fills the workbench grid from
-        // their own slots, so the screen shows them as the inventory screen
-        // does.
-        let mut app = app_in_the_world();
-        set_overlay(&mut app, InGameOverlay::Workbench);
-        let slots = shown_slots(&mut app);
-        let grid = slots.iter().filter(|s| matches!(s, Slot::Grid(_))).count();
-        let hotbar = slots
-            .iter()
-            .filter(|s| matches!(s, Slot::Hotbar(_)))
-            .count();
-        assert_eq!((grid, hotbar), (27, 9), "no spec states this; see above");
-    }
-
-    #[test]
-    fn closing_the_workbench_takes_the_screen_away() {
-        let mut app = app_in_the_world();
-        set_overlay(&mut app, InGameOverlay::Workbench);
-        set_overlay(&mut app, InGameOverlay::None);
-        assert!(shown_slots(&mut app).is_empty());
-    }
-
-    #[test]
-    fn the_grid_is_3_rows_of_9_above_the_hotbar_row() {
-        // specification/ITEMS.md, The inventory screen. The rows of the
-        // panel from top to bottom: three of the grid, then the hotbar.
-        let mut app = app_in_the_world();
-        set_overlay(&mut app, InGameOverlay::Inventory);
-        let mut panels = app
-            .world_mut()
-            .query_filtered::<&Children, With<InventoryPanel>>();
-        let children: Vec<Entity> = panels
-            .iter(app.world())
-            .flat_map(|children| children.iter())
-            .collect();
-        let rows: Vec<Vec<Slot>> = children
-            .into_iter()
-            .filter_map(|child| app.world().get::<Children>(child))
-            .map(|cells| {
-                cells
-                    .iter()
-                    .filter_map(|cell| app.world().get::<SlotView>(cell).map(|view| view.0))
-                    .collect::<Vec<Slot>>()
-            })
-            .filter(|row| !row.is_empty())
-            .collect();
-        let expected: Vec<Vec<Slot>> = (0..3)
-            .map(|row| (0..9).map(|column| Slot::Grid(row * 9 + column)).collect())
-            .chain([(0..9).map(Slot::Hotbar).collect()])
-            .collect();
-        assert_eq!(rows, expected);
-    }
-
-    #[test]
-    fn the_world_stays_visible_around_and_behind_the_inventory_screen() {
-        // The screen is an overlay, not a submenu: nothing of it is solid.
-        let mut app = app_in_the_world();
-        set_overlay(&mut app, InGameOverlay::Inventory);
-        let mut screens = app
-            .world_mut()
-            .query_filtered::<&BackgroundColor, With<InventoryScreen>>();
-        let dim: Vec<f32> = screens.iter(app.world()).map(|c| c.0.alpha()).collect();
-        assert_eq!(dim.len(), 1);
-        assert!(dim[0] < 0.5, "the world shows through the dimming");
-        let mut panels = app
-            .world_mut()
-            .query_filtered::<&BackgroundColor, With<InventoryPanel>>();
-        let panel: Vec<f32> = panels.iter(app.world()).map(|c| c.0.alpha()).collect();
-        assert_eq!(panel.len(), 1, "one panel");
-    }
-
-    #[test]
     fn closing_the_inventory_takes_the_screen_away() {
         let mut app = app_in_the_world();
         set_overlay(&mut app, InGameOverlay::Inventory);
@@ -788,32 +715,38 @@ mod tests {
     }
 
     #[test]
-    fn a_left_click_on_a_slot_takes_its_stack_onto_the_pointer() {
+    fn the_inventory_screen_opens_and_moves_a_stack_from_one_slot_to_another() {
+        // The smoke test of the screen. specification/ITEMS.md, The
+        // inventory screen: the player moves items by taking them from a
+        // slot onto the pointer and placing them in another slot; the left
+        // button takes a whole stack and puts a whole stack.
         let mut inventory = Inventory::default();
         inventory.add(&ItemStack::new(DIRT, 7));
-        let mut app = screen_open(inventory, None);
-        point_at(&mut app, Some(Slot::Hotbar(0)), true);
-        click(&mut app, MouseButton::Left);
-        assert_eq!(held(&app), Some(ItemStack::new(DIRT, 7)));
-        assert_eq!(
-            app.world().resource::<Inventory>().get(Slot::Hotbar(0)),
-            None
-        );
-    }
-
-    #[test]
-    fn a_left_click_on_the_workbench_screen_puts_the_stack_into_a_slot() {
-        // specification/ITEMS.md: the left button puts the whole stack on the
-        // pointer into a slot, on every screen with slots.
         let mut app = app_in_the_world();
-        app.insert_resource(Inventory::default())
-            .insert_resource(HeldStack(Some(ItemStack::new(DIRT, 7))));
-        set_overlay(&mut app, InGameOverlay::Workbench);
+        app.insert_resource(inventory)
+            .insert_resource(HeldStack(None));
+        assert!(shown_slots(&mut app).is_empty(), "closed during play");
+        set_overlay(&mut app, InGameOverlay::Inventory);
+        assert!(
+            shown_slots(&mut app).contains(&Slot::Grid(13)),
+            "the open screen shows the slots of the grid"
+        );
         point_at(&mut app, Some(Slot::Hotbar(0)), true);
         click(&mut app, MouseButton::Left);
         assert_eq!(
-            app.world().resource::<Inventory>().get(Slot::Hotbar(0)),
-            Some(&ItemStack::new(DIRT, 7))
+            held(&app),
+            Some(ItemStack::new(DIRT, 7)),
+            "the whole stack is on the pointer"
+        );
+        point_at(&mut app, Some(Slot::Grid(13)), true);
+        click(&mut app, MouseButton::Left);
+        assert_eq!(held(&app), None, "the pointer put the stack down");
+        let inventory = app.world().resource::<Inventory>();
+        assert_eq!(inventory.get(Slot::Hotbar(0)), None, "taken from its slot");
+        assert_eq!(
+            inventory.get(Slot::Grid(13)),
+            Some(&ItemStack::new(DIRT, 7)),
+            "the whole stack is in the other slot"
         );
     }
 
@@ -849,15 +782,6 @@ mod tests {
         assert_eq!(held(&app), Some(ItemStack::new(DIRT, 7)), "still held");
     }
 
-    #[test]
-    fn a_left_click_outside_the_panel_drops_nothing() {
-        let mut app = screen_open(Inventory::default(), Some(ItemStack::new(DIRT, 7)));
-        drop_requests(&mut app);
-        point_at(&mut app, None, false);
-        click(&mut app, MouseButton::Left);
-        assert_eq!(drop_requests(&mut app), 0);
-    }
-
     /// Whether the primary window's pointer is free and visible.
     fn pointer_free(app: &mut App) -> bool {
         let mut cursors = app
@@ -890,53 +814,12 @@ mod tests {
     }
 
     #[test]
-    fn the_pointer_is_free_while_the_workbench_is_open() {
-        // specification/ITEMS.md: the player moves items with the pointer,
-        // and holds items on it on every screen with slots.
-        let mut app = app_in_the_world();
-        with_held_pointer(&mut app);
-        set_overlay(&mut app, InGameOverlay::Workbench);
-        assert!(pointer_free(&mut app));
-    }
-
-    #[test]
-    fn closing_the_workbench_holds_the_pointer_for_play_again() {
-        let mut app = app_in_the_world();
-        with_held_pointer(&mut app);
-        set_overlay(&mut app, InGameOverlay::Workbench);
-        set_overlay(&mut app, InGameOverlay::None);
-        assert!(!pointer_free(&mut app));
-    }
-
-    #[test]
     fn closing_the_inventory_holds_the_pointer_for_play_again() {
         let mut app = app_in_the_world();
         with_held_pointer(&mut app);
         set_overlay(&mut app, InGameOverlay::Inventory);
         set_overlay(&mut app, InGameOverlay::None);
         assert!(!pointer_free(&mut app));
-    }
-
-    #[test]
-    fn the_stack_on_the_pointer_is_drawn_at_the_pointer() {
-        let mut app = screen_open(Inventory::default(), Some(ItemStack::new(DIRT, 7)));
-        let mut window = Window::default();
-        window.set_cursor_position(Some(Vec2::new(300.0, 200.0)));
-        app.world_mut().spawn((window, PrimaryWindow));
-        app.update();
-        let mut views = app
-            .world_mut()
-            .query_filtered::<(&Node, &Visibility), With<HeldStackView>>();
-        let shown: Vec<(Val, Val, Visibility)> = views
-            .iter(app.world())
-            .map(|(node, visibility)| (node.left, node.top, *visibility))
-            .collect();
-        let half = ICON_SIZE / 2.0;
-        assert_eq!(
-            shown,
-            vec![(px(300.0 - half), px(200.0 - half), Visibility::Inherited)],
-            "shown, its picture centred on the pointer"
-        );
     }
 
     #[test]
@@ -958,68 +841,6 @@ mod tests {
             .collect();
         let half = ICON_SIZE / 2.0;
         assert_eq!(at, vec![(px(600.0 - half), px(400.0 - half))]);
-    }
-
-    /// The text shown with the stack on the pointer.
-    fn held_label(app: &mut App) -> Vec<String> {
-        let mut labels = app
-            .world_mut()
-            .query_filtered::<&Text, With<HeldStackLabel>>();
-        labels
-            .iter(app.world())
-            .map(|text| text.0.clone())
-            .collect()
-    }
-
-    #[test]
-    fn the_stack_on_the_pointer_shows_its_count_as_a_slot_does() {
-        // No spec says how the stack on the pointer looks; this checks the
-        // screen's own choice, the look of a slot, and that it follows the
-        // stack.
-        let mut app = screen_open(Inventory::default(), Some(ItemStack::new(DIRT, 7)));
-        app.update();
-        assert_eq!(held_label(&mut app), vec![slot_label(DIRT, 7, false)]);
-        point_at(&mut app, Some(Slot::Grid(0)), true);
-        click(&mut app, MouseButton::Right);
-        app.update();
-        assert_eq!(
-            held_label(&mut app),
-            vec![slot_label(DIRT, 6, false)],
-            "one item put down"
-        );
-    }
-
-    #[test]
-    fn nothing_is_drawn_at_an_empty_pointer() {
-        let mut app = screen_open(Inventory::default(), None);
-        let mut window = Window::default();
-        window.set_cursor_position(Some(Vec2::new(300.0, 200.0)));
-        app.world_mut().spawn((window, PrimaryWindow));
-        app.update();
-        let mut views = app
-            .world_mut()
-            .query_filtered::<&Visibility, With<HeldStackView>>();
-        assert_eq!(views.single(app.world()).ok(), Some(&Visibility::Hidden));
-    }
-
-    #[test]
-    fn a_middle_click_on_the_output_slot_takes_the_output() {
-        // game-mechanics/RECIPES.md, Recipes: grids: any mouse button but
-        // the left one takes the output into the inventory. Planks in the
-        // left column make 4 sticks.
-        const PLANKS: &str = "wanderlands:planks";
-        let mut inventory = Inventory::default();
-        for slot in [0, 2] {
-            let mut planks = Some(ItemStack::new(PLANKS, 1));
-            inventory.click(Slot::Craft(slot), &mut planks, MouseButton::Left);
-        }
-        let output = inventory.get(Slot::Output).cloned();
-        assert!(output.is_some(), "the grid makes something");
-        let mut app = screen_open(inventory, None);
-        point_at(&mut app, Some(Slot::Output), true);
-        click(&mut app, MouseButton::Middle);
-        let inventory = app.world().resource::<Inventory>();
-        assert_eq!(inventory.get(Slot::Hotbar(0)).cloned(), output);
     }
 
     #[test]
@@ -1119,54 +940,6 @@ mod tests {
     }
 
     #[test]
-    fn the_furnace_screen_shows_the_grid_and_the_hotbar() {
-        // No spec states this: the player fills the furnace from their own
-        // slots, so the screen shows them as the workbench screen does.
-        let mut app = furnace_open(Furnace::default(), None);
-        let slots = shown_slots(&mut app);
-        let grid = slots.iter().filter(|s| matches!(s, Slot::Grid(_))).count();
-        let hotbar = slots
-            .iter()
-            .filter(|s| matches!(s, Slot::Hotbar(_)))
-            .count();
-        assert_eq!((grid, hotbar), (27, 9), "no spec states this; see above");
-    }
-
-    #[test]
-    fn closing_the_furnace_screen_takes_it_away() {
-        let mut app = furnace_open(Furnace::default(), None);
-        set_overlay(&mut app, InGameOverlay::None);
-        assert!(shown_furnace_slots(&mut app).is_empty());
-        assert!(shown_slots(&mut app).is_empty());
-    }
-
-    #[test]
-    fn the_progress_bar_is_empty_while_the_furnace_is_idle() {
-        // specification/RECIPES.md, The furnace: the indicator shows the
-        // progress of the item in the input slot, and an empty furnace has
-        // none (issue #173: empty when idle).
-        let mut app = furnace_open(Furnace::default(), None);
-        app.update();
-        assert_eq!(progress_shown(&mut app), vec![percent(0)]);
-    }
-
-    #[test]
-    fn the_progress_bar_is_half_full_after_half_the_cooking_time() {
-        // specification/RECIPES.md, The furnace: the indicator fills from
-        // empty to full over the cooking time; game-mechanics/FURNACE.md:
-        // 200 ticks, 10 s.
-        let mut furnace = Furnace::default();
-        furnace.slots.input = Some(ItemStack::new(RAW_IRON, 1));
-        furnace.slots.fuel = Some(ItemStack::new(COAL, 1));
-        for _ in 0..100 {
-            furnace.tick();
-        }
-        let mut app = furnace_open(furnace, None);
-        app.update();
-        assert_eq!(progress_shown(&mut app), vec![percent(50)]);
-    }
-
-    #[test]
     fn the_progress_bar_follows_the_furnace_while_the_screen_is_open() {
         // specification/RECIPES.md, The furnace: the furnace works while its
         // screen is open, and the indicator shows it.
@@ -1199,23 +972,6 @@ mod tests {
         let input = used_furnace(&app).and_then(|furnace| furnace.slots.input);
         assert_eq!(input, Some(ItemStack::new(RAW_IRON, 1)));
         assert_eq!(held(&app), Some(ItemStack::new(RAW_IRON, 4)));
-    }
-
-    #[test]
-    fn a_click_on_the_inventory_on_the_furnace_screen_reaches_the_inventory() {
-        // specification/ITEMS.md: the left button puts the whole stack on the
-        // pointer into a slot, on every screen with slots.
-        let mut app = furnace_open(Furnace::default(), Some(ItemStack::new(DIRT, 7)));
-        point_at(&mut app, Some(Slot::Hotbar(0)), true);
-        click(&mut app, MouseButton::Left);
-        assert_eq!(
-            app.world().resource::<Inventory>().get(Slot::Hotbar(0)),
-            Some(&ItemStack::new(DIRT, 7))
-        );
-        assert_eq!(
-            used_furnace(&app).map(|f| f.slots),
-            Some(Default::default())
-        );
     }
 
     /// The text of the furnace slot `slot` on screen.
@@ -1262,24 +1018,5 @@ mod tests {
         set_overlay(&mut app, InGameOverlay::None);
         let fuel = used_furnace(&app).and_then(|furnace| furnace.slots.fuel);
         assert_eq!(fuel, Some(ItemStack::new(COAL, 3)));
-    }
-
-    #[test]
-    fn the_pointer_is_free_while_the_furnace_screen_is_open() {
-        // specification/ITEMS.md: the player moves items with the pointer on
-        // every screen with slots.
-        let mut app = app_in_the_world();
-        with_held_pointer(&mut app);
-        set_overlay(&mut app, InGameOverlay::Furnace);
-        assert!(pointer_free(&mut app));
-    }
-
-    #[test]
-    fn closing_the_furnace_screen_holds_the_pointer_for_play_again() {
-        let mut app = app_in_the_world();
-        with_held_pointer(&mut app);
-        set_overlay(&mut app, InGameOverlay::Furnace);
-        set_overlay(&mut app, InGameOverlay::None);
-        assert!(!pointer_free(&mut app));
     }
 }

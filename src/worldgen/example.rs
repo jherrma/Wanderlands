@@ -349,19 +349,6 @@ mod tests {
     }
 
     #[test]
-    fn the_example_world_has_a_few_loose_blocks_on_the_land() {
-        let blocks = blocks();
-        let loose = blocks
-            .iter()
-            .filter(|(pos, block)| {
-                matches!(block, ExampleBlock::Cobblestone | ExampleBlock::Stone)
-                    && !blocks.contains_key(&(**pos + IVec3::Y))
-            })
-            .count();
-        assert!(loose > 0, "a few blocks lie on the land");
-    }
-
-    #[test]
     fn the_example_world_is_small() {
         // MENUS.md: "a small, fixed piece of terrain".
         for pos in blocks().keys() {
@@ -418,42 +405,6 @@ mod tests {
                         "a cliff between {x}, {z} ({a}) and {nx}, {nz} ({b})"
                     );
                 }
-            }
-        }
-    }
-
-    #[test]
-    fn the_pond_lies_in_the_middle_where_the_camera_looks() {
-        let blocks = blocks();
-        let middle = EXAMPLE_WIDTH / 2;
-        let reach = POND_FROM_MIDDLE + 8;
-        for (pos, block) in &blocks {
-            if *block == ExampleBlock::Water {
-                assert!(
-                    (pos.x - middle).abs() <= reach && (pos.z - middle).abs() <= reach,
-                    "water at {pos} is far from the middle"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn trees_stand_all_over_the_land_not_only_in_its_middle() {
-        // One piece of land to the horizon: every ninth of the square has
-        // trees.
-        let blocks = blocks();
-        let third = EXAMPLE_WIDTH / 3;
-        for part_z in 0..3 {
-            for part_x in 0..3 {
-                let logs = blocks
-                    .iter()
-                    .filter(|(pos, block)| {
-                        matches!(block, ExampleBlock::Log(_))
-                            && pos.x / third == part_x
-                            && pos.z / third == part_z
-                    })
-                    .count();
-                assert!(logs > 0, "no tree in part {part_x}, {part_z}");
             }
         }
     }

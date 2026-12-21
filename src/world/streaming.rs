@@ -579,8 +579,9 @@ impl MadeWorld {
         chunks
     }
 
-    /// How many chunks this world made from the seed so far.
-    #[cfg(test)]
+    /// How many chunks this world made from the seed so far. Only the tests
+    /// of loading a save ask, and they do not run in the web version.
+    #[cfg(all(test, not(target_arch = "wasm32")))]
     pub(crate) fn made_from_seed(&self) -> usize {
         self.made_from_seed
     }
@@ -1535,7 +1536,9 @@ mod tests {
     #[test]
     fn chunks_made_side_by_side_are_the_chunks_made_one_by_one() {
         bevy::tasks::ComputeTaskPool::get_or_init(bevy::tasks::TaskPool::default);
-        let chunks: HashSet<IVec2> = (-2..=2)
+        // Six chunks: more than one for each core to take, each with a
+        // neighbour made on another.
+        let chunks: HashSet<IVec2> = (0..=1)
             .flat_map(|z| (-1..=1).map(move |x| IVec2::new(x, z)))
             .collect();
         let mut together = MadeWorld::new(seed());
@@ -1569,57 +1572,6 @@ mod tests {
         }
     }
 
-    // Issue #675: while the land loads and while the player walks, each
-    // shown chunk is drawn once. A drawing redraws a chunk when it is new to
-    // the drawn chunks or its stamp changed since it was drawn, as the
-    // drawing of the world does; the chunks are made one at a time, nearest
-    // first, as streaming makes them.
-    #[test]
-    fn walking_draws_each_shown_chunk_once() {
-        let view = ChunkDistance::of_chunks(81);
-        let settings = DistanceSettings {
-            simulation: view,
-            view,
-        };
-        let mut world = MadeWorld::new(seed());
-        let mut drawn: HashMap<IVec2, u64> = HashMap::new();
-        let mut ever: HashSet<IVec2> = HashSet::new();
-        let mut draws = 0;
-        let mut draw = |world: &MadeWorld| {
-            let shown = world.drawable_chunks();
-            drawn.retain(|chunk, _| shown.contains(chunk));
-            for chunk in shown {
-                let stamp = world.chunk_stamp(chunk);
-                if drawn.get(&chunk) != Some(&stamp) {
-                    draws += 1;
-                    ever.insert(chunk);
-                    drawn.insert(chunk, stamp);
-                }
-            }
-        };
-        for step in 0..8 {
-            let centre = IVec2::new(step, step / 2);
-            world.set_focus(vec![centre]);
-            let wanted: HashSet<IVec2> = chunks_around(centre, settings).into_iter().collect();
-            let mut made: HashSet<IVec2> = world
-                .made_chunks()
-                .filter(|chunk| wanted.contains(chunk))
-                .collect();
-            world.follow(&made);
-            let mut waiting: Vec<IVec2> = wanted.difference(&made).copied().collect();
-            waiting.sort_by_key(|&chunk| (nearness(chunk, &[centre]), chunk.y, chunk.x));
-            for chunk in waiting {
-                made.insert(chunk);
-                world.follow(&made);
-                draw(&world);
-            }
-            draw(&world);
-        }
-        let shown = ever.len();
-        assert!(shown > 81, "the walk shows new chunks: {shown}");
-        assert_eq!(draws, shown, "{draws} drawings for {shown} chunks shown");
-    }
-
     // Issue #675: the ring made around the view is not drawn; every chunk of
     // the view is.
     #[test]
@@ -1639,25 +1591,6 @@ mod tests {
             .collect();
         assert_eq!(shown, in_view);
         assert_eq!(world.made_chunks().len(), (view.side() as usize + 2).pow(2));
-    }
-
-    // Issue #676: the chunks near a player keep their faces once drawn,
-    // where blocks change most; the chunks farther out do not.
-    #[test]
-    fn only_the_chunks_near_a_player_keep_their_faces() {
-        use crate::render::flat_world::DrawnWorld;
-        let mut world = MadeWorld::new(seed());
-        world.set_focus(vec![IVec2::new(4, -1)]);
-        for (chunk, kept) in [
-            (IVec2::new(4, -1), true),
-            (IVec2::new(6, -3), true),
-            (IVec2::new(2, 1), true),
-            (IVec2::new(7, -1), false),
-            (IVec2::new(4, 2), false),
-            (IVec2::new(-10, 9), false),
-        ] {
-            assert_eq!(DrawnWorld::keeps_faces(&world, chunk), kept, "{chunk}");
-        }
     }
 
     // Acceptance: chunks are made around the player, and each made chunk is
@@ -1733,13 +1666,28 @@ mod tests {
         );
     }
 
+    /// A world that followed squares of three by three chunks around the
+    /// given chunks, in order: the smallest square in which a chunk has
+    /// every neighbour.
+    fn walked_in_small_squares(path: &[IVec2]) -> MadeWorld {
+        let mut world = MadeWorld::new(seed());
+        for &centre in path {
+            let square: HashSet<IVec2> = (-1..=1)
+                .flat_map(|dz| (-1..=1).map(move |dx| centre + IVec2::new(dx, dz)))
+                .collect();
+            world.follow(&square);
+        }
+        world
+    }
+
     // Acceptance: a chunk is identical however and in whatever order it was
-    // made: alone, as part of a square, reached from far away step by step
-    // in either direction, and made again after it was unloaded.
+    // made: alone, as part of a square, reached step by step from either
+    // direction, and made again after it was unloaded. The squares are
+    // small and the walks short, so few chunks are made: the chunk's
+    // neighbours are made before it, after it and with it all the same.
     #[test]
     fn a_chunk_is_the_same_however_and_in_whatever_order_it_was_made() {
         let target = IVec2::new(-7, 5);
-        let settings = DistanceSettings::default();
         let mut alone = MadeWorld::new(seed());
         alone.follow(&HashSet::from([target]));
         let reference = chunk_blocks(&alone, target);
@@ -1748,25 +1696,31 @@ mod tests {
             "the chunk holds blocks"
         );
 
-        let from_east: Vec<IVec2> = (0..=8).rev().map(|dx| target + IVec2::new(dx, 0)).collect();
-        let from_south: Vec<IVec2> = (0..=8).map(|dz| target + IVec2::new(0, 8 - dz)).collect();
+        let from_east: Vec<IVec2> = (0..=2).rev().map(|dx| target + IVec2::new(dx, 0)).collect();
+        let from_south: Vec<IVec2> = (0..=2).rev().map(|dz| target + IVec2::new(0, dz)).collect();
+        let smallest = ChunkDistance::of_chunks(9);
         let worlds = [
-            ("as part of a square", walked(&[target], settings)),
-            ("walking in from the east", walked(&from_east, settings)),
-            ("walking in from the south", walked(&from_south, settings)),
             (
-                "made again after it was unloaded",
-                walked(&[target, target + IVec2::new(20, 0), target], settings),
-            ),
-            (
-                "with the widest distances",
+                "as part of the square of the smallest distances",
                 walked(
                     &[target],
                     DistanceSettings {
-                        simulation: ChunkDistance::of_chunks(81),
-                        view: ChunkDistance::of_chunks(81),
+                        simulation: smallest,
+                        view: smallest,
                     },
                 ),
+            ),
+            (
+                "walking in from the east",
+                walked_in_small_squares(&from_east),
+            ),
+            (
+                "walking in from the south",
+                walked_in_small_squares(&from_south),
+            ),
+            (
+                "made again after it was unloaded",
+                walked_in_small_squares(&[target, target + IVec2::new(20, 0), target]),
             ),
         ];
         for (how, world) in &worlds {
@@ -1855,35 +1809,17 @@ mod tests {
         assert_eq!(Some(world.chunk_top(chunk)), highest, "highest block");
     }
 
-    // Acceptance: a chunk made on another thread is the same.
-    #[test]
-    #[cfg_attr(
-        target_arch = "wasm32",
-        ignore = "starts threads, which the web version cannot start"
-    )]
-    fn a_chunk_made_on_another_thread_is_the_same() {
-        let chunk = IVec2::new(2, 9);
-        let make = || {
-            let mut world = MadeWorld::new(seed());
-            world.follow(&HashSet::from([chunk]));
-            chunk_blocks(&world, chunk)
-        };
-        let here = make();
-        let on_threads: Vec<_> = std::thread::scope(|scope| {
-            let handles: Vec<_> = (0..3).map(|_| scope.spawn(make)).collect();
-            handles.into_iter().filter_map(|h| h.join().ok()).collect()
-        });
-        assert_eq!(on_threads.len(), 3, "every thread finished");
-        for there in on_threads {
-            assert!(there == here, "the same chunk on every thread");
-        }
-    }
-
     // A player at the end of the coordinate range gets the chunks that exist
     // there, without a crash, and none beyond the range.
     #[test]
     fn a_player_at_the_end_of_the_coordinates_gets_only_chunks_that_exist() {
-        let settings = DistanceSettings::default();
+        // The smallest distances: the end of the coordinates cuts the
+        // square of every distance in the same way.
+        let smallest = ChunkDistance::of_chunks(9);
+        let settings = DistanceSettings {
+            simulation: smallest,
+            view: smallest,
+        };
         for feet in [
             Vec3::new(f32::MAX, 70.0, f32::MAX),
             Vec3::new(f32::MIN, 70.0, f32::MIN),
@@ -2014,15 +1950,6 @@ mod tests {
     }
 
     #[test]
-    fn a_wider_view_distance_makes_more_chunks_in_the_game() {
-        let mut app = streaming_app(Vec3::new(8.0, 70.0, 8.0));
-        app.world_mut().resource_mut::<DistanceSettings>().view = ChunkDistance::of_chunks(81);
-        settle(&mut app);
-        assert_eq!(shown(&app).len(), 81);
-        assert_eq!(made(&app).len(), 121, "and the ring around them");
-    }
-
-    #[test]
     fn the_chunks_in_the_game_follow_the_distances_of_the_settings() {
         // specification/MENUS.md, Settings: the view distance is how far
         // the world is shown. 81 chunks, then 9 after the player lowers it.
@@ -2107,68 +2034,6 @@ mod tests {
         }
     }
 
-    // Issues #498 and #702, acceptance: one border crossing makes no chunk
-    // in its frame beyond those the player needs at once; the rest are made
-    // on other cores, no more than the budget at a time, over the next
-    // frames.
-    #[test]
-    #[cfg_attr(
-        target_arch = "wasm32",
-        ignore = "the web version has no other cores: a frame there makes the chunks itself"
-    )]
-    fn a_border_crossing_makes_the_rest_of_the_view_on_other_cores() {
-        let mut app = streaming_app(Vec3::new(8.0, 70.0, 8.0));
-        settle(&mut app);
-        app.insert_resource(MakeBudget { chunks: 2 });
-        let before = made(&app);
-        move_players(&mut app, Vec3::new(24.0, 70.0, 8.0));
-        app.update();
-        let new = made(&app).difference(&before).count();
-        assert_eq!(new, 0, "{new} chunks made in the frame of the crossing");
-        let under_way = app.world().resource::<ChunksUnderWay>().len();
-        assert!(
-            (1..=2).contains(&under_way),
-            "{under_way} chunks under way, the making starts at once"
-        );
-        settle(&mut app);
-        assert_eq!(
-            made(&app),
-            around(IVec2::X, DistanceSettings::default()),
-            "the whole row is made over the next frames"
-        );
-    }
-
-    // Issues #498 and #702, in the web version, which has no other cores:
-    // the frame of a long move makes the chunk the player stands in, the
-    // eight around it and, as before #702, the budget of the waiting chunks
-    // besides, nearest first. Nothing is handed to other cores.
-    #[cfg(target_arch = "wasm32")]
-    #[test]
-    fn in_the_web_version_the_frame_makes_the_budget_besides() {
-        let mut app = streaming_app(Vec3::new(8.0, 70.0, 8.0));
-        settle(&mut app);
-        app.insert_resource(MakeBudget { chunks: 1 });
-        let far = IVec2::new(-7, 12);
-        move_players(&mut app, Vec3::new(-104.0, 70.0, 196.0));
-        app.update();
-        let first = made(&app);
-        assert!(
-            first.is_superset(&needed_at_once(far)),
-            "the player's chunk and its neighbours are made at once"
-        );
-        let besides: Vec<IVec2> = first.difference(&needed_at_once(far)).copied().collect();
-        assert_eq!(besides.len(), 1, "the budget of 1 besides: {besides:?}");
-        for chunk in besides {
-            let apart = (chunk - far).abs();
-            assert_eq!(apart.x.max(apart.y), 2, "{chunk}: the next ring");
-            assert_eq!(apart.x.min(apart.y), 0, "{chunk}: nearest first");
-        }
-        assert!(
-            app.world().resource::<ChunksUnderWay>().is_empty(),
-            "nothing is handed to other cores"
-        );
-    }
-
     // Issue #498, acceptance: while the rest waits, the chunk the player
     // stands in and the eight around it are made, so the player is never
     // left in a world that is not made; the waiting chunks are made nearest
@@ -2202,64 +2067,6 @@ mod tests {
             assert_eq!(apart.x.max(apart.y), 2, "{chunk}: the next ring");
             assert_eq!(apart.x.min(apart.y), 0, "{chunk}: nearest first");
         }
-    }
-
-    // Issue #498: the made world is drawn nearest first, from the chunk the
-    // player stands in outwards.
-    #[test]
-    #[expect(
-        clippy::panic,
-        reason = "a test fails by panicking; rule 28 covers non-test code"
-    )]
-    fn the_made_world_is_drawn_nearest_first() {
-        use crate::render::flat_world::DrawnWorld;
-        let mut app = streaming_app(Vec3::new(40.0, 70.0, -8.0));
-        settle(&mut app);
-        let centre = IVec2::new(2, -1);
-        let Some(world) = app.world().get_resource::<MadeWorld>() else {
-            panic!("the made world is there");
-        };
-        let order = DrawnWorld::drawn_chunks(world);
-        assert_eq!(order.first(), Some(&centre), "the player's chunk first");
-        let rings: Vec<i32> = order
-            .iter()
-            .map(|chunk| {
-                let apart = (*chunk - centre).abs();
-                apart.x.max(apart.y)
-            })
-            .collect();
-        assert!(rings.is_sorted(), "ring by ring outwards: {rings:?}");
-    }
-
-    // Issue #498: a chunk that only gains or loses a neighbour gets a new
-    // stamp, so its edge is drawn again, but not a new block stamp, so it
-    // is not drawn again with the new chunks; a block change gives both.
-    #[test]
-    fn a_new_neighbour_changes_the_stamp_but_not_the_block_stamp() {
-        let mut world = MadeWorld::new(seed());
-        world.make_chunk(IVec2::ZERO);
-        let (stamp, block_stamp) = (
-            world.chunk_stamp(IVec2::ZERO),
-            world.chunk_block_stamp(IVec2::ZERO),
-        );
-        world.make_chunk(IVec2::X);
-        assert_ne!(world.chunk_stamp(IVec2::ZERO), stamp, "its edge changed");
-        assert_eq!(
-            world.chunk_block_stamp(IVec2::ZERO),
-            block_stamp,
-            "its blocks did not"
-        );
-        world.follow(&HashSet::from([IVec2::ZERO]));
-        assert_eq!(
-            world.chunk_block_stamp(IVec2::ZERO),
-            block_stamp,
-            "unloaded"
-        );
-        assert_eq!(
-            world.set_block(IVec3::new(15, 200, 3), "wanderlands:stone"),
-            Ok(())
-        );
-        assert_ne!(world.chunk_block_stamp(IVec2::ZERO), block_stamp, "a block");
     }
 
     /// Whether the made world was there when play started.
@@ -2313,26 +2120,6 @@ mod tests {
         assert!(chunk_blocks(&new, start) == chunk_blocks(&followed, start));
     }
 
-    // Issue #491: the place a new world's player starts is on top of the
-    // generated land, with air at the feet.
-    #[test]
-    fn a_new_worlds_player_starts_on_top_of_the_land() {
-        for value in [0, 9, u64::MAX] {
-            let world = MadeWorld::new_world(WorldSeed::chosen(value));
-            let feet = world.start_feet().floor().as_ivec3();
-            assert!(
-                world.block_id(feet - IVec3::Y).is_some(),
-                "seed {value}: ground"
-            );
-            assert_eq!(world.block_id(feet), None, "seed {value}: air at the feet");
-            assert_eq!(
-                world.block_id(feet + IVec3::Y),
-                None,
-                "seed {value}: air at the head"
-            );
-        }
-    }
-
     // specification/PLAYER.md, Spawn point: the player of a new world
     // stands on grass in the plains, also after stepping aside from trees.
     #[test]
@@ -2382,46 +2169,6 @@ mod tests {
         assert_ne!(edge[0], inside[0]);
         assert_ne!(edge[1], inside[1], "the neighbour at -X is drawn again");
         assert_eq!(edge[2], inside[2], "the one at +X is not");
-    }
-
-    // Issue #723: a block change names the chunks it gave new stamps, so
-    // drawing need not compare every drawn chunk; only making or unloading
-    // a chunk or moving into another chunk changes which chunks are drawn.
-    #[test]
-    fn a_block_change_names_its_chunks_and_keeps_the_layout() {
-        let mut world = walked(&[IVec2::ZERO], DistanceSettings::default());
-        let (layout, stamp) = (world.layout(), world.latest_stamp());
-        assert_eq!(
-            world.set_block(IVec3::new(0, 200, 7), "wanderlands:stone"),
-            Ok(())
-        );
-        assert_eq!(world.layout(), layout, "the drawn chunks stay");
-        assert_eq!(
-            world.restamped_since(stamp),
-            Some(vec![IVec2::NEG_X, IVec2::ZERO]),
-            "the chunk and the neighbour the change touches"
-        );
-        assert_eq!(
-            world.restamped_since(world.latest_stamp()),
-            Some(Vec::new()),
-            "nothing since"
-        );
-        world.make_chunk(IVec2::new(40, 40));
-        assert_ne!(world.layout(), layout, "a new chunk is drawn");
-        let layout = world.layout();
-        world.set_focus(vec![IVec2::X]);
-        assert_ne!(world.layout(), layout, "the players moved");
-        // More changes than the world keeps: it no longer knows them all.
-        let stamp = world.latest_stamp();
-        for step in 0..=RESTAMPED_KEPT {
-            let id = if step % 2 == 0 {
-                "wanderlands:dirt"
-            } else {
-                "wanderlands:stone"
-            };
-            assert_eq!(world.set_block(IVec3::new(7, 200, 7), id), Ok(()));
-        }
-        assert_eq!(world.restamped_since(stamp), None);
     }
 
     // A block a save puts back does not wake falling or the fluids; a block

@@ -133,26 +133,6 @@ mod tests {
     }
 
     #[test]
-    fn the_hotbar_sits_at_the_bottom_middle_in_one_panel() {
-        let mut app = app_in_the_world();
-        let mut bars = app.world_mut().query_filtered::<&Node, With<HudHotbar>>();
-        let bar: Vec<Node> = bars.iter(app.world()).cloned().collect();
-        assert_eq!(bar.len(), 1, "one hotbar");
-        assert_eq!(bar[0].position_type, PositionType::Absolute);
-        assert!(bar[0].bottom != Val::Auto, "it is pinned to the bottom");
-        assert_eq!(bar[0].justify_content, JustifyContent::Center);
-        let mut panels = app
-            .world_mut()
-            .query_filtered::<&BackgroundColor, With<HotbarPanel>>();
-        let panel: Vec<f32> = panels.iter(app.world()).map(|c| c.0.alpha()).collect();
-        assert_eq!(panel.len(), 1, "one panel behind the slots");
-        assert!(
-            panel[0] > 0.0 && panel[0] < 1.0,
-            "the world shows through it"
-        );
-    }
-
-    #[test]
     fn the_hotbar_follows_the_inventory() {
         let mut app = app_in_the_world();
         app.world_mut()

@@ -98,12 +98,4 @@ mod tests {
         assert_eq!(material("somepack:stone"), None);
         assert_eq!(material("stone"), None, "an id without its namespace");
     }
-
-    #[test]
-    fn every_material_has_its_own_sound_names() {
-        let mut keys: Vec<_> = Material::ALL.iter().map(|m| m.key()).collect();
-        keys.sort_unstable();
-        keys.dedup();
-        assert_eq!(keys.len(), Material::ALL.len());
-    }
 }

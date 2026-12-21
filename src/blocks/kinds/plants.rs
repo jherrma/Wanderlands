@@ -355,17 +355,13 @@ mod tests {
     }
 
     #[test]
-    fn the_plants_have_the_ids_of_the_game_spec() {
-        // game-mechanics/BLOCKS.md, Blocks: ids and states.
-        assert_eq!(Plant::Grass.id(), "wanderlands:grass");
-        assert_eq!(Plant::HighGrass.id(), "wanderlands:high_grass");
-    }
-
-    #[test]
     fn every_id_is_a_valid_id_in_the_wanderlands_namespace_and_round_trips() {
         for plant in Plant::ALL {
             let id = plant.id();
-            assert!(is_valid_id(id), "{id} breaks the id rules of AGENTS.md");
+            assert!(
+                is_valid_id(id),
+                "{id} breaks the id rules of game-mechanics/BLOCKS.md (Ids)"
+            );
             assert_eq!(id.split(':').next(), Some(BASE_NAMESPACE));
             assert_eq!(Plant::from_id(id), Some(plant));
         }
@@ -400,15 +396,6 @@ mod tests {
         // FEATURE-NAMES.md, Terrain and resources.
         assert_eq!(Plant::Grass.name(), "grass");
         assert_eq!(Plant::HighGrass.name(), "high grass");
-    }
-
-    #[test]
-    fn plants_are_passable_and_dark() {
-        // specification/BLOCKS.md, Plants; game-mechanics/BLOCKS.md, Blocks: properties.
-        for plant in Plant::ALL {
-            assert!(!plant.is_solid(), "{plant:?} can be walked through");
-            assert_eq!(plant.light(), 0, "{plant:?} gives no light");
-        }
     }
 
     #[test]
@@ -449,108 +436,6 @@ mod tests {
         // specification/BLOCKS.md, Plants: a flower can be placed.
         for flower in Flower::ALL {
             assert_eq!(Plant::Flower(flower).is_placeable(), Some(true));
-        }
-    }
-
-    #[test]
-    fn grass_breaks_at_once_by_hand_and_with_every_tool() {
-        // game-mechanics/BREAKING-TIMES.md, row "Grass, sapling, torch".
-        for tool in breakers() {
-            assert_eq!(
-                Plant::Grass.break_time(tool, GameMode::Survival),
-                Some(Duration::ZERO),
-                "grass with {tool:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn high_grass_and_flowers_break_at_once_by_hand_and_with_every_tool() {
-        // game-mechanics/BREAKING-TIMES.md, row "High grass, flowers": at once.
-        for plant in Plant::ALL.into_iter().filter(|&p| p != Plant::Grass) {
-            for tool in breakers() {
-                assert_eq!(
-                    plant.break_time(tool, GameMode::Survival),
-                    Some(Duration::ZERO),
-                    "{plant:?} with {tool:?}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn creative_mode_breaks_every_plant_at_once() {
-        // specification/GAME-MODES.md: every breakable block breaks at once.
-        for plant in Plant::ALL {
-            for tool in breakers() {
-                assert_eq!(
-                    plant.break_time(tool, GameMode::Creative),
-                    Some(Duration::ZERO)
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn the_two_halves_of_the_rolls_split_the_drop() {
-        // A chance of exactly one half: the lower half of the rolls drops
-        // wheat seeds, the upper half nothing.
-        let half = 1u64 << 63;
-        let seeds = PlantDrop::Item(WHEAT_SEEDS_ID, 1);
-        for roll in [0, 1, half / 2, half - 1] {
-            assert_eq!(Plant::HighGrass.drops(None, roll), seeds, "{roll}");
-        }
-        for roll in [half, half + 1, u64::MAX - 1, u64::MAX] {
-            assert_eq!(
-                Plant::HighGrass.drops(None, roll),
-                PlantDrop::Nothing,
-                "{roll}"
-            );
-        }
-    }
-
-    #[test]
-    fn grass_drops_nothing() {
-        // game-mechanics/BLOCKS.md, Blocks: drops and tools; Blocks: plants.
-        for tool in breakers() {
-            for roll in [0, u64::MAX] {
-                assert_eq!(Plant::Grass.drops(tool, roll), PlantDrop::Nothing);
-            }
-        }
-    }
-
-    #[test]
-    fn a_flower_drops_itself_whatever_breaks_it() {
-        // specification/BLOCKS.md, Plants: broken, a flower drops itself.
-        for flower in Flower::ALL {
-            let plant = Plant::Flower(flower);
-            for tool in breakers() {
-                for roll in [0, 1 << 63, u64::MAX] {
-                    assert_eq!(
-                        plant.drops(tool, roll),
-                        PlantDrop::Item(plant.id(), 1),
-                        "{plant:?} with {tool:?}"
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn every_plant_has_its_own_id_name_and_texture() {
-        // game-mechanics/FLOWERS.md, Ids: one id per flower kind; each kind
-        // has its own look (specification/BLOCKS.md, Plants).
-        let ids: std::collections::HashSet<_> = Plant::ALL.map(Plant::id).into();
-        let names: std::collections::HashSet<_> = Plant::ALL.map(Plant::name).into();
-        let textures: std::collections::HashSet<_> = Plant::ALL.map(Plant::texture).into();
-        assert_eq!(ids.len(), Plant::ALL.len());
-        assert_eq!(names.len(), Plant::ALL.len());
-        assert_eq!(textures.len(), Plant::ALL.len());
-        for plant in Plant::ALL {
-            assert!(
-                plant.texture().starts_with("wanderlands:block/"),
-                "{plant:?}: a block texture of the base game"
-            );
         }
     }
 

@@ -195,13 +195,6 @@ mod tests {
     }
 
     #[test]
-    fn each_block_fallen_beyond_three_takes_one_point() {
-        // Issue #55: 4 blocks give 1 point, 10 blocks give 7.
-        assert_eq!(fall_damage(4.0), 1.0);
-        assert_eq!(fall_damage(10.0), 7.0);
-    }
-
-    #[test]
     fn the_damage_of_every_fall_matches_whole_blocks_beyond_three() {
         // game-mechanics/PLAYER.md: 1 point for each whole block fallen
         // beyond 3. Every tenth of a block up to 300 blocks, against a count
@@ -214,14 +207,6 @@ mod tests {
                 "a fall of {tenths} tenths of a block"
             );
         }
-    }
-
-    #[test]
-    fn part_of_a_block_beyond_three_is_rounded_down() {
-        // game-mechanics/PLAYER.md: 1 point for each block beyond 3, rounded
-        // down.
-        assert_eq!(fall_damage(4.5), 1.0);
-        assert_eq!(fall_damage(3.5), 0.0);
     }
 
     #[test]

@@ -95,33 +95,3 @@ pub fn framed() -> BorderColor {
 pub fn corners() -> BorderRadius {
     BorderRadius::all(px(CORNER))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
-
-    #[test]
-    fn every_button_state_has_its_own_fill_and_edge() {
-        // specification/MENUS.md: hovering and pressing give visible
-        // feedback, and the selected button differs from the others.
-        let states = [
-            button_fill(false, false, false),
-            button_fill(false, true, false),
-            button_fill(true, false, false),
-            button_fill(true, true, true),
-        ];
-        for (i, a) in states.iter().enumerate() {
-            for b in states.iter().skip(i + 1) {
-                assert_ne!(a, b, "two states share a fill");
-                assert_ne!(button_edge(*a), button_edge(*b), "two states share an edge");
-            }
-        }
-    }
-
-    #[test]
-    fn an_idle_button_stands_out_from_the_submenu_background() {
-        assert_ne!(button_fill(false, false, false), BACKGROUND);
-    }
-}

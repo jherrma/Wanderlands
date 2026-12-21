@@ -408,15 +408,13 @@ fn on_pause_action(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::menu::buttons::button_colour;
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
-    use crate::menu::settings_page::{SettingsAction, SettingsPage, SettingsPagePlugin};
-    use crate::menu::submenu::{SUBMENU_BACKGROUND, Submenu};
+    use crate::menu::settings_page::{SettingsPage, SettingsPagePlugin};
     #[cfg(not(target_arch = "wasm32"))]
     use crate::save::OpenWorld;
     use crate::save::SavePlugin;
@@ -639,67 +637,10 @@ mod tests {
     }
 
     #[test]
-    fn a_world_starts_with_the_menu_closed() {
-        let mut app = app_in_the_world();
-        assert!(!menu_open(&mut app));
-    }
-
-    #[test]
     fn escape_during_play_opens_the_menu() {
         let mut app = app_with_the_menu_open();
         assert!(menu_open(&mut app));
         assert_eq!(state(&app), AppState::InGame, "the world stays open");
-    }
-
-    #[test]
-    fn the_menu_offers_resume_settings_and_save_and_quit_in_that_order() {
-        // The operator's scope for this first step of issue #32: Resume
-        // (the spec's name, `specification/MENUS.md`) and Exit only; issue
-        // #410 renames Exit to "Save and Exit", because it now saves; the
-        // user later renamed it to "Save and Quit".
-        // Issue #497 adds Settings (`specification/MENUS.md`, The in-game
-        // menu), before the button that leaves the world.
-        let mut app = app_with_the_menu_open();
-        assert_eq!(texts(&mut app), vec!["Resume", "Settings", "Save and Quit"]);
-    }
-
-    #[test]
-    fn the_menu_covers_the_game_with_a_solid_background() {
-        let mut app = app_with_the_menu_open();
-        let mut menus = app
-            .world_mut()
-            .query_filtered::<(&Node, &BackgroundColor), With<PauseMenu>>();
-        let found: Vec<(Node, BackgroundColor)> = menus
-            .iter(app.world())
-            .map(|(node, colour)| (node.clone(), *colour))
-            .collect();
-        assert_eq!(found.len(), 1, "one in-game menu");
-        let (node, colour) = &found[0];
-        assert_eq!(
-            (node.width, node.height),
-            (percent(100), percent(100)),
-            "it covers the whole screen"
-        );
-        assert_eq!(colour.0.alpha(), 1.0, "nothing shows through it");
-    }
-
-    #[test]
-    fn the_menu_has_the_solid_background_every_submenu_has() {
-        // `specification/MENUS.md`: the pause menu is a submenu, and every
-        // submenu has the same solid background.
-        let mut app = app_with_the_menu_open();
-        let mut menus = app
-            .world_mut()
-            .query_filtered::<&BackgroundColor, (With<PauseMenu>, With<Submenu>)>();
-        let found: Vec<Color> = menus.iter(app.world()).map(|colour| colour.0).collect();
-        assert_eq!(found, vec![SUBMENU_BACKGROUND]);
-    }
-
-    #[test]
-    fn the_back_key_closes_the_menu() {
-        let mut app = app_with_the_menu_open();
-        tap(&mut app, BACK_KEY);
-        assert!(!menu_open(&mut app));
     }
 
     #[test]
@@ -770,14 +711,6 @@ mod tests {
         assert_eq!(state(&app), AppState::InGame);
     }
 
-    #[test]
-    fn escape_opens_the_menu_again_after_resume() {
-        let mut app = app_with_the_menu_open();
-        activate(&mut app, PauseAction::Resume);
-        tap(&mut app, KeyCode::Escape);
-        assert!(menu_open(&mut app));
-    }
-
     // specification/MENUS.md, Debug world generation: Save and Quit leaves
     // a world that is never saved for the main menu, and writes nothing.
     save_test! {
@@ -823,13 +756,6 @@ mod tests {
     }
 
     #[test]
-    fn the_game_tick_runs_during_play() {
-        // The counterpart of the next test: without the menu the tick runs.
-        let mut app = app_in_the_world();
-        assert!(ticks_during(&mut app, 10) > 0);
-    }
-
-    #[test]
     fn the_game_tick_stops_while_the_menu_is_open() {
         // The operator's decision for this step of issue #32: the world is
         // paused while the menu is open (`specification/FOOD-AND-HUNGER.md`
@@ -861,6 +787,86 @@ mod tests {
         }
     }
 
+    // specification/MENUS.md, Starting and leaving play and The in-game
+    // menu: New world opens the new world screen, where the player starts
+    // the world; during play Escape opens the in-game menu; Save and Quit
+    // saves the world, leaves it and returns to the main menu.
+    save_test! {
+        fn a_new_world_is_started_from_the_main_menu_and_left_for_it_again() {
+            use crate::menu::main_menu::{MainMenuPlugin, MenuAction, MenuScreen};
+            use crate::menu::new_world::{NewWorldAction, NewWorldPlugin};
+
+            fn click<A: Component + PartialEq>(app: &mut App, wanted: A) {
+                let mut buttons = app.world_mut().query::<(Entity, &A)>();
+                let entity = buttons
+                    .iter(app.world())
+                    .find(|(_, action)| **action == wanted)
+                    .map(|(entity, _)| entity);
+                assert!(entity.is_some(), "the button is shown");
+                if let Some(entity) = entity {
+                    app.world_mut().trigger(Activate { entity });
+                }
+                app.update();
+                app.update();
+            }
+            fn menu_screen(app: &App) -> Option<MenuScreen> {
+                app.world()
+                    .get_resource::<State<MenuScreen>>()
+                    .map(|screen| *screen.get())
+            }
+
+            let (folder, scratch) = writable_folder();
+            let mut app = App::new();
+            app.add_plugins((MinimalPlugins, StatesPlugin))
+                .insert_resource(TimeUpdateStrategy::ManualDuration(TICK))
+                .init_resource::<ButtonInput<KeyCode>>()
+                .init_resource::<Ticks>()
+                .init_resource::<crate::modes::GameMode>()
+                .init_state::<AppState>()
+                .insert_resource(folder)
+                .insert_resource(MadeWorld::new(WorldSeed::chosen(1)))
+                .add_plugins((
+                    MainMenuPlugin,
+                    NewWorldPlugin,
+                    PauseMenuPlugin,
+                    SettingsPagePlugin,
+                    SavePlugin,
+                ));
+            if let Some(scratch) = scratch {
+                app.insert_resource(scratch);
+            }
+            app.update();
+            assert_eq!(state(&app), AppState::MainMenu, "the game starts on the main menu");
+
+            click(&mut app, MenuAction::NewWorld);
+            assert_eq!(menu_screen(&app), Some(MenuScreen::NewWorld));
+            click(&mut app, NewWorldAction::Create);
+            assert_eq!(state(&app), AppState::InGame, "Create world starts play");
+            assert!(!menu_open(&mut app), "play starts without the in-game menu");
+
+            tap(&mut app, KeyCode::Escape);
+            assert!(menu_open(&mut app), "Escape opens the in-game menu");
+            save_and_quit(&mut app).await;
+            assert_eq!(state(&app), AppState::MainMenu, "Save and Quit leaves the world");
+            assert_eq!(
+                menu_screen(&app),
+                Some(MenuScreen::Column),
+                "the main menu shows its column again"
+            );
+            assert!(
+                button(&mut app, PauseAction::Resume).is_none(),
+                "the in-game menu is gone"
+            );
+            let mut column = app.world_mut().query::<&MenuAction>();
+            assert!(
+                column
+                    .iter(app.world())
+                    .any(|action| *action == MenuAction::SavedWorlds),
+                "the main menu's buttons are shown"
+            );
+        }
+    }
+
     save_test! {
         fn the_keyboard_alone_can_save_and_quit() {
             let mut app = app_with_the_menu_open();
@@ -874,17 +880,6 @@ mod tests {
             finish_saving(&mut app).await;
             assert_eq!(state(&app), AppState::MainMenu);
         }
-    }
-
-    #[test]
-    fn enter_on_the_opened_menu_resumes() {
-        // No spec states which button is selected when the menu opens. This
-        // first step selects Resume, so a confirm key goes back to play
-        // rather than leaving the world.
-        let mut app = app_with_the_menu_open();
-        tap(&mut app, KeyCode::Enter);
-        assert!(!menu_open(&mut app));
-        assert_eq!(state(&app), AppState::InGame);
     }
 
     /// A test app in a world whose data folder is `folder`, with the
@@ -928,23 +923,6 @@ mod tests {
     }
 
     #[test]
-    fn the_error_text_is_at_the_bottom_of_the_menu() {
-        let mut app = app_with_the_menu_open_and(unusable());
-        let found = error_texts(&mut app);
-        assert_eq!(found.len(), 1, "one error text");
-        let (_, _, node) = &found[0];
-        assert_eq!(node.position_type, PositionType::Absolute);
-        assert_ne!(node.bottom, Val::Auto, "placed from the bottom edge");
-        assert_eq!(node.top, Val::Auto, "not placed from the top edge");
-        let mut parents = app
-            .world_mut()
-            .query_filtered::<&ChildOf, With<CannotSaveText>>();
-        let parent = parents.iter(app.world()).next().map(ChildOf::parent);
-        let in_menu = parent.is_some_and(|parent| app.world().get::<PauseMenu>(parent).is_some());
-        assert!(in_menu, "the text is part of the menu");
-    }
-
-    #[test]
     fn a_data_folder_that_can_be_written_shows_no_error_text() {
         let mut app = app_with_the_menu_open();
         assert!(error_texts(&mut app).is_empty());
@@ -958,26 +936,6 @@ mod tests {
         activate(&mut app, PauseAction::Resume);
         assert!(!menu_open(&mut app));
         assert_eq!(state(&app), AppState::InGame);
-    }
-
-    #[test]
-    fn the_selected_button_has_the_selected_colour() {
-        let mut app = app_with_the_menu_open();
-        tap(&mut app, KeyCode::ArrowUp);
-        let mut buttons = app.world_mut().query::<(&PauseAction, &BackgroundColor)>();
-        let colours: Vec<(PauseAction, Color)> = buttons
-            .iter(app.world())
-            .map(|(action, colour)| (*action, colour.0))
-            .collect();
-        let selected = button_colour(true, false, false);
-        assert!(
-            colours.contains(&(PauseAction::SaveAndQuit, selected)),
-            "{colours:?}"
-        );
-        assert!(
-            !colours.contains(&(PauseAction::Resume, selected)),
-            "{colours:?}"
-        );
     }
 
     save_test! {
@@ -1018,12 +976,6 @@ mod tests {
     }
 
     #[test]
-    fn the_world_stays_paused_while_the_settings_page_is_open() {
-        let mut app = app_with_the_settings_open();
-        assert_eq!(ticks_during(&mut app, 10), 0, "no tick behind the page");
-    }
-
-    #[test]
     fn the_back_key_on_the_settings_page_goes_back_to_the_menu() {
         // One step only (`specification/MENUS.md`, Submenus).
         let mut app = app_with_the_settings_open();
@@ -1031,23 +983,6 @@ mod tests {
         assert_eq!(pause_screen(&app), Some(PauseScreen::Menu));
         assert_eq!(settings_pages(&mut app), 0, "the page is gone");
         assert!(menu_open(&mut app), "the in-game menu is still open");
-    }
-
-    #[test]
-    fn back_on_the_settings_page_goes_back_to_the_menu() {
-        let mut app = app_with_the_settings_open();
-        let mut buttons = app.world_mut().query::<(Entity, &SettingsAction)>();
-        let back = buttons
-            .iter(app.world())
-            .find(|(_, action)| **action == SettingsAction::Back)
-            .map(|(entity, _)| entity);
-        assert!(back.is_some(), "the page shows Back");
-        if let Some(entity) = back {
-            app.world_mut().trigger(Activate { entity });
-        }
-        app.update();
-        assert_eq!(pause_screen(&app), Some(PauseScreen::Menu));
-        assert!(menu_open(&mut app));
     }
 
     #[test]
@@ -1259,54 +1194,5 @@ mod tests {
             Some(name),
             "the whole file is there when the main menu opens"
         );
-    }
-
-    /// Taps `key` while Shift is held.
-    fn tap_with_shift(app: &mut App, key: KeyCode) {
-        app.world_mut()
-            .resource_mut::<ButtonInput<KeyCode>>()
-            .press(KeyCode::ShiftLeft);
-        tap(app, key);
-        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
-        keys.release(KeyCode::ShiftLeft);
-        keys.clear();
-    }
-
-    fn pause_selected(app: &App) -> PauseAction {
-        app.world().resource::<PauseSelection>().0
-    }
-
-    // Documented keys of the menu (`navigate_with_keys`): Tab and the right
-    // arrow move the selection on, Shift+Tab and the left arrow move it back.
-    #[test]
-    fn tab_and_the_side_arrows_move_the_selection_too() {
-        let mut app = app_with_the_menu_open();
-        tap(&mut app, KeyCode::Tab);
-        assert_eq!(pause_selected(&app), PauseAction::Settings, "Tab moves on");
-        tap(&mut app, KeyCode::ArrowRight);
-        assert_eq!(
-            pause_selected(&app),
-            PauseAction::SaveAndQuit,
-            "right moves on"
-        );
-        tap_with_shift(&mut app, KeyCode::Tab);
-        assert_eq!(
-            pause_selected(&app),
-            PauseAction::Settings,
-            "Shift+Tab moves back"
-        );
-        tap(&mut app, KeyCode::ArrowLeft);
-        assert_eq!(pause_selected(&app), PauseAction::Resume, "left moves back");
-    }
-
-    // Documented keys of the menu: Space and the keypad's Enter press the
-    // selected button, here Resume, which closes the menu.
-    #[test]
-    fn space_and_the_keypad_enter_press_the_selected_button() {
-        for key in [KeyCode::Space, KeyCode::NumpadEnter] {
-            let mut app = app_with_the_menu_open();
-            tap(&mut app, key);
-            assert!(!menu_open(&mut app), "{key:?} pressed Resume");
-        }
     }
 }

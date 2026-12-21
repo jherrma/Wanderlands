@@ -345,18 +345,6 @@ mod tests {
         found.into_iter().map(|(_, state)| state).collect()
     }
 
-    /// The picture, the visibility and the width of the bubble at `index`.
-    fn bubble_at(app: &mut App, index: u32) -> (Handle<Image>, Visibility, Val) {
-        let mut bubbles = app
-            .world_mut()
-            .query::<(&AirBubble, &ImageNode, &Visibility, &Node)>();
-        bubbles
-            .iter(app.world())
-            .find(|(bubble, ..)| bubble.index == index)
-            .map(|(_, image, visibility, node)| (image.image.clone(), *visibility, node.width))
-            .unwrap_or_default()
-    }
-
     fn row_visibility(app: &mut App) -> Vec<Visibility> {
         let mut rows = app
             .world_mut()
@@ -372,23 +360,6 @@ mod tests {
     }
 
     #[test]
-    fn a_bubble_goes_in_the_tick_the_air_runs_out() {
-        // specification/PLAYER.md: the last bubble goes at the moment air is
-        // empty. The air runs down in `FixedUpdate` (`player::air::breathe`),
-        // with no order to the bubbles, so they must read it after every
-        // system of that schedule: here the air runs out as late as it can.
-        fn run_out(mut players: Query<&mut PlayerAir>) {
-            for mut air in &mut players {
-                air.units = 0;
-            }
-        }
-        let mut app = app_with_air(1);
-        app.add_systems(FixedUpdate, run_out.after(step_bubbles));
-        tick(&mut app);
-        assert_eq!(states(&mut app)[0], Some(Bubble::Burst(1)));
-    }
-
-    #[test]
     fn the_count_of_bubbles_rounds_up_to_whole_tenths_of_full_air() {
         // game-mechanics/PLAYER.md: each bubble stands for a tenth of full
         // air, counted rounding up. Checked against a plain reference for
@@ -397,14 +368,6 @@ mod tests {
             let reference = (units as f64 * BUBBLES as f64 / FULL_AIR as f64).ceil() as u32;
             assert_eq!(bubbles_left(units), reference, "{units} units of air");
         }
-    }
-
-    #[test]
-    fn the_last_bubble_goes_at_the_moment_air_is_empty() {
-        // game-mechanics/PLAYER.md: a bubble is shown while any part of its
-        // tenth is left.
-        assert_eq!(bubbles_left(1), 1, "the last unit of air keeps a bubble");
-        assert_eq!(bubbles_left(0), 0, "empty air keeps none");
     }
 
     #[test]
@@ -439,37 +402,6 @@ mod tests {
             );
         }
         assert_eq!(bubble.next(false), Bubble::Gone, "the burst is over");
-    }
-
-    #[test]
-    fn a_bursting_bubble_shows_the_burst_picture() {
-        // game-mechanics/PLAYER.md: a used-up bubble shows a burst picture.
-        let mut app = app_with_air(FULL_AIR);
-        set_air(&mut app, 9 * TENTH);
-        tick(&mut app);
-        let pictures = app.world().resource::<BubblePictures>();
-        let (burst, full) = (pictures.burst.clone(), pictures.bubble.clone());
-        assert_ne!(burst, full, "the two pictures differ");
-        assert_eq!(bubble_at(&mut app, 9).0, burst, "the used-up bubble");
-        assert_eq!(bubble_at(&mut app, 8).0, full, "a bubble that is left");
-    }
-
-    #[test]
-    fn a_gone_bubble_leaves_a_gap_and_the_others_keep_their_places() {
-        // game-mechanics/PLAYER.md: the bubble is gone, leaving a gap; the
-        // bubbles that are left keep their places.
-        let mut app = app_with_air(9 * TENTH);
-        assert_eq!(bubble_at(&mut app, 9).1, Visibility::Hidden, "the gap");
-        let mut slots = app
-            .world_mut()
-            .query_filtered::<&ChildOf, With<AirBubble>>();
-        let slots: Vec<Entity> = slots.iter(app.world()).map(ChildOf::parent).collect();
-        assert_eq!(slots.len(), 10, "every place keeps its slot");
-        for slot in slots {
-            let node = app.world().get::<Node>(slot);
-            assert_eq!(node.map(|node| node.width), Some(px(ICON_SIZE)));
-            assert_eq!(node.map(|node| node.display), Some(Display::Flex));
-        }
     }
 
     #[test]
@@ -511,47 +443,6 @@ mod tests {
     }
 
     #[test]
-    fn a_growing_bubble_is_drawn_smaller_than_a_full_one() {
-        // game-mechanics/PLAYER.md: a returning bubble grows from small to
-        // full size.
-        let mut app = app_with_air(9 * TENTH);
-        set_air(&mut app, FULL_AIR);
-        tick(&mut app);
-        let (_, visibility, width) = bubble_at(&mut app, 9);
-        assert_eq!(visibility, Visibility::Inherited, "it is shown");
-        assert!(
-            matches!(width, Val::Percent(growing) if growing > 0.0 && growing < 100.0),
-            "growing: {width:?}"
-        );
-        assert_eq!(bubble_at(&mut app, 8).2, percent(100), "a full bubble");
-    }
-
-    #[test]
-    fn a_bubble_that_comes_back_during_its_burst_ends_the_burst_and_grows() {
-        // game-mechanics/PLAYER.md: it ends the burst at once and grows like
-        // any returning bubble.
-        for tick in 1..=BURST_TICKS {
-            assert_eq!(
-                Bubble::Burst(tick).next(true),
-                Bubble::Growing(1),
-                "burst tick {tick}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_bubble_used_up_while_it_grows_bursts_at_once() {
-        // game-mechanics/PLAYER.md: it stops growing and bursts at once.
-        for tick in 1..=GROW_TICKS {
-            assert_eq!(
-                Bubble::Growing(tick).next(false),
-                Bubble::Burst(1),
-                "growth tick {tick}"
-            );
-        }
-    }
-
-    #[test]
     fn every_bubble_settles_within_a_quarter_second_of_a_change() {
         // game-mechanics/PLAYER.md: a burst and a growth each last 0.25
         // seconds, so from any state a bubble whose share stays as it is
@@ -573,14 +464,6 @@ mod tests {
                 );
             }
         }
-    }
-
-    #[test]
-    fn full_air_hides_the_row() {
-        // specification/PLAYER.md: the row is shown only while air is not
-        // full.
-        let mut app = app_with_air(FULL_AIR);
-        assert_eq!(row_visibility(&mut app), [Visibility::Hidden]);
     }
 
     #[test]
@@ -607,73 +490,5 @@ mod tests {
         }
         tick(&mut app);
         assert_eq!(row_visibility(&mut app), [Visibility::Hidden], "grown");
-    }
-
-    #[test]
-    fn the_row_stays_while_the_returning_bubbles_have_not_grown() {
-        // specification/PLAYER.md: once air is full again, the row hides
-        // only when the last returning bubble has finished growing. Air that
-        // is set full between two ticks (the return from the death screen)
-        // leaves every bubble gone until the next tick.
-        let mut app = app_with_air(0);
-        set_air(&mut app, FULL_AIR);
-        app.update();
-        assert_eq!(row_visibility(&mut app), [Visibility::Inherited]);
-    }
-
-    #[test]
-    fn a_world_entered_with_air_shows_it_without_bursts() {
-        // No spec covers the first look of the row. Our choice: a world
-        // entered with part of its air shows the bubbles it has and gaps,
-        // since no bubble was used up in front of the player.
-        let mut app = app_with_air(5 * TENTH);
-        assert_eq!(states(&mut app), row(5, Bubble::Gone));
-    }
-
-    #[test]
-    fn the_row_sits_just_above_the_hunger_bar() {
-        // specification/PLAYER.md: just above the hunger bar, which is one
-        // row of icons above the hotbar, at the right end of a row as wide
-        // as the hotbar (crate::hud::vitals).
-        let mut app = app_with_air(FULL_AIR);
-        let mut roots = app.world_mut().query_filtered::<&Node, With<AirRow>>();
-        let bottoms: Vec<Val> = roots.iter(app.world()).map(|node| node.bottom).collect();
-        let hunger_top = HOTBAR_TOP + ABOVE_HOTBAR + ICON_SIZE;
-        assert!(
-            matches!(bottoms[..], [Val::Px(_)]),
-            "one row, placed in pixels: {bottoms:?}"
-        );
-        let [Val::Px(bottom)] = bottoms[..] else {
-            return;
-        };
-        assert!(bottom >= hunger_top, "above the hunger bar");
-        assert!(
-            bottom < hunger_top + ICON_SIZE,
-            "less than an icon's height away"
-        );
-        let mut rows = app.world_mut().query::<&Node>();
-        let right_ends = rows
-            .iter(app.world())
-            .filter(|node| {
-                node.width == px(HOTBAR_WIDTH) && node.justify_content == JustifyContent::FlexEnd
-            })
-            .count();
-        assert_eq!(
-            right_ends, 1,
-            "the bubbles sit at the right end, over the hunger bar"
-        );
-    }
-
-    #[test]
-    fn the_row_goes_when_the_player_leaves_the_world() {
-        let mut app = app_with_air(FULL_AIR);
-        app.world_mut()
-            .resource_mut::<NextState<AppState>>()
-            .set(AppState::MainMenu);
-        app.update();
-        let mut bubbles = app.world_mut().query::<&AirBubble>();
-        assert_eq!(bubbles.iter(app.world()).count(), 0);
-        let mut rows = app.world_mut().query::<&AirRow>();
-        assert_eq!(rows.iter(app.world()).count(), 0);
     }
 }

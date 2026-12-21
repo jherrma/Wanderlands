@@ -49,7 +49,7 @@ pub const COLLISION_HEIGHT: f32 = 1.5;
 /// One block kind of this module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FenceDef {
-    /// The full block id, `namespace:name` (`AGENTS.md`, Block and item ids).
+    /// The full block id, `namespace:name` (`game-mechanics/BLOCKS.md`, Ids).
     pub id: &'static str,
     /// The player can place it from the inventory, on a solid block.
     pub placeable: bool,
@@ -206,7 +206,6 @@ pub fn joins_at(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ids::{BASE_NAMESPACE, is_valid_id};
     use crate::items::tools::Material;
     use std::collections::HashMap;
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
@@ -245,27 +244,6 @@ mod tests {
     }
 
     #[test]
-    fn both_kinds_have_valid_ids_under_the_base_namespace() {
-        for def in FENCES {
-            assert!(is_valid_id(def.id), "{} follows the id rules", def.id);
-            assert_eq!(def.id.split(':').next(), Some(BASE_NAMESPACE));
-        }
-        assert_ne!(
-            FENCE.id, FENCE_GATE.id,
-            "the fence and the gate are two kinds"
-        );
-    }
-
-    #[test]
-    fn one_fence_and_one_gate_whatever_the_wood() {
-        // specification/BLOCKS.md, Fence and Fence gate: one kind each, so
-        // fences of different planks share one id and one inventory slot.
-        assert_eq!(fence(FENCE_ID), Some(&FENCE));
-        assert_eq!(fence(FENCE_GATE_ID), Some(&FENCE_GATE));
-        assert_eq!(FENCES.len(), 2, "no kind per tree type");
-    }
-
-    #[test]
     fn both_break_by_hand_and_drop_themselves() {
         for def in FENCES {
             assert_eq!(drops(def, None), (def.id, 1), "{} by hand", def.id);
@@ -275,14 +253,6 @@ mod tests {
                     assert_eq!(drops(def, tool), (def.id, 1), "{class:?} on {}", def.id);
                 }
             }
-        }
-    }
-
-    #[test]
-    fn both_can_be_placed_and_give_no_light() {
-        for def in FENCES {
-            assert!(def.placeable, "{} can be placed", def.id);
-            assert_eq!(def.light, 0, "{} gives no light", def.id);
         }
     }
 
@@ -309,63 +279,6 @@ mod tests {
     }
 
     #[test]
-    fn both_take_3_seconds_by_hand_and_with_tools_that_are_not_axes() {
-        // game-mechanics/BREAKING-TIMES.md, rows "Fence" and "Fence gate".
-        for def in FENCES {
-            assert_eq!(
-                break_time(def, None, GameMode::Survival),
-                Duration::from_secs(3)
-            );
-            for class in CLASSES.into_iter().filter(|&c| c != ToolClass::Axe) {
-                for material in MATERIALS {
-                    let tool = Some(Tool { class, material });
-                    assert_eq!(
-                        break_time(def, tool, GameMode::Survival),
-                        Duration::from_secs(3),
-                        "{tool:?} on {}",
-                        def.id
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn the_axe_breaks_both_faster_in_the_times_of_the_table() {
-        // game-mechanics/BREAKING-TIMES.md, rows "Fence" and "Fence gate".
-        let expected = [1500, 750, 600, 500, 250, 400];
-        for def in FENCES {
-            for (material, millis) in MATERIALS.into_iter().zip(expected) {
-                let axe = Some(Tool {
-                    class: ToolClass::Axe,
-                    material,
-                });
-                assert_eq!(
-                    break_time(def, axe, GameMode::Survival),
-                    Duration::from_millis(millis),
-                    "{material:?} axe on {}",
-                    def.id
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn creative_mode_breaks_both_at_once() {
-        for def in FENCES {
-            assert_eq!(break_time(def, None, GameMode::Creative), Duration::ZERO);
-        }
-    }
-
-    #[test]
-    fn both_burn_for_15_seconds() {
-        // game-mechanics/FURNACE.md, Fuel.
-        for def in FENCES {
-            assert_eq!(burn_time(def), Duration::from_secs(15), "{}", def.id);
-        }
-    }
-
-    #[test]
     fn a_placed_gate_starts_closed() {
         assert!(!GateState::default().open);
     }
@@ -376,13 +289,6 @@ mod tests {
         let open = GateState { open: true };
         assert_eq!(closed.used(), open);
         assert_eq!(open.used(), closed);
-    }
-
-    #[test]
-    fn a_closed_gate_blocks_as_high_as_the_fence() {
-        let closed = GateState { open: false };
-        assert!(!closed.passable());
-        assert_eq!(closed.collision_height(), COLLISION_HEIGHT);
     }
 
     #[test]

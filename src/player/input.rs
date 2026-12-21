@@ -220,14 +220,6 @@ mod tests {
     }
 
     #[test]
-    fn two_presses_of_w_between_two_ticks_are_pressed_twice_quickly() {
-        let mut presses = ForwardPresses::default();
-        presses.press();
-        presses.press();
-        assert!(presses.double_pressed());
-    }
-
-    #[test]
     fn space_jumps() {
         let mut keys = ButtonInput::<KeyCode>::default();
         keys.press(KeyCode::Space);

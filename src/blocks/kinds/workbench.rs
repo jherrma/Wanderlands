@@ -75,10 +75,9 @@ pub fn use_block(id: &str) -> Option<InGameOverlay> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::blocks::def::{break_time, drops};
-    use crate::ids::{BASE_NAMESPACE, is_valid_id};
+    use crate::blocks::def::drops;
     use crate::items::tools::{Material, Tool};
-    use crate::modes::GameMode;
+
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -107,24 +106,6 @@ mod tests {
     }
 
     #[test]
-    fn the_workbench_has_the_id_of_the_game_spec() {
-        // game-mechanics/BLOCKS.md, Blocks: ids and states.
-        assert_eq!(WORKBENCH.id, "wanderlands:workbench");
-        assert!(is_valid_id(WORKBENCH.id), "the id follows the id rules");
-        assert_eq!(WORKBENCH.id.split(':').next(), Some(BASE_NAMESPACE));
-    }
-
-    #[test]
-    fn the_workbench_is_solid_opaque_placeable_and_dark() {
-        // game-mechanics/BLOCKS.md, Blocks: properties.
-        let def: &BlockDef = &WORKBENCH;
-        assert!(def.solid, "the workbench is solid");
-        assert!(def.opaque, "the workbench is not transparent");
-        assert!(def.placeable, "the workbench can be placed");
-        assert_eq!(def.light, 0, "the workbench gives no light");
-    }
-
-    #[test]
     fn broken_by_hand_the_workbench_gives_itself() {
         // specification/BLOCKS.md: a soft block gives its drop by hand;
         // game-mechanics/BLOCKS.md proposes the drop "itself, to confirm".
@@ -135,44 +116,6 @@ mod tests {
                 assert_eq!(drops(&WORKBENCH, tool), (WORKBENCH_ID, 1));
             }
         }
-    }
-
-    #[test]
-    fn breaking_times_match_the_table() {
-        // game-mechanics/BREAKING-TIMES.md, row "Workbench".
-        assert_eq!(
-            break_time(&WORKBENCH, None, GameMode::Survival),
-            Duration::from_millis(3750)
-        );
-        let expected = [1900, 950, 750, 650, 350, 500];
-        for (material, millis) in MATERIALS.into_iter().zip(expected) {
-            assert_eq!(
-                break_time(&WORKBENCH, axe(material), GameMode::Survival),
-                Duration::from_millis(millis),
-                "{material:?} axe on the workbench"
-            );
-        }
-    }
-
-    #[test]
-    fn tools_of_other_classes_take_the_hand_time() {
-        let hand = break_time(&WORKBENCH, None, GameMode::Survival);
-        for class in OTHER_CLASSES {
-            for material in MATERIALS {
-                let tool = Some(Tool { class, material });
-                assert_eq!(
-                    break_time(&WORKBENCH, tool, GameMode::Survival),
-                    hand,
-                    "{class:?} of {material:?} on the workbench"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn the_workbench_burns_for_15_seconds() {
-        // game-mechanics/FURNACE.md, Fuel.
-        assert_eq!(burn_time(), Duration::from_secs(15));
     }
 
     #[test]

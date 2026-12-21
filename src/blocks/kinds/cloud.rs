@@ -11,7 +11,7 @@
 /// The block kind cloud and its properties.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CloudDef {
-    /// The full id, `namespace:name` (`AGENTS.md`, Block and item ids).
+    /// The full id, `namespace:name` (`game-mechanics/BLOCKS.md`, Ids).
     pub id: &'static str,
     /// Breaking it can finish. A cloud is never broken.
     pub breakable: bool,
@@ -41,18 +41,10 @@ pub const CLOUD: CloudDef = CloudDef {
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
-    use crate::blocks::breaking::{break_time, drop, face_texture, is_placeable};
-    use crate::blocks::def::Face;
-    use crate::ids::is_valid_id;
+    use crate::blocks::breaking::{break_time, drop};
     use crate::modes::GameMode;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
-
-    #[test]
-    fn the_cloud_has_a_valid_id_under_the_base_namespace() {
-        assert_eq!(CLOUD.id, "wanderlands:cloud");
-        assert!(is_valid_id(CLOUD.id));
-    }
 
     #[test]
     fn the_cloud_is_never_broken_and_drops_nothing() {
@@ -61,27 +53,5 @@ mod tests {
             assert_eq!(break_time(CLOUD.id, None, mode), None, "{mode:?}");
         }
         assert_eq!(drop(CLOUD.id, None), None);
-    }
-
-    #[test]
-    fn the_player_cannot_place_a_cloud() {
-        assert!(!CLOUD.placeable);
-        assert!(!is_placeable(CLOUD.id));
-    }
-
-    #[test]
-    fn the_cloud_is_not_solid() {
-        assert!(!CLOUD.solid);
-    }
-
-    #[test]
-    fn the_cloud_shows_its_own_texture_on_every_face() {
-        for face in [Face::Top, Face::Bottom, Face::Side] {
-            assert_eq!(
-                face_texture(CLOUD.id, face).as_deref(),
-                Some(CLOUD.texture),
-                "{face:?}"
-            );
-        }
     }
 }

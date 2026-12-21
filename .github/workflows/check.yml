@@ -56,7 +56,8 @@ jobs:
           set -euo pipefail
           rustup toolchain install
 
-      # Version as in AGENTS.md "This repository".
+      # This line is the one place the cargo-deny version is set (AGENTS.md
+      # "This repository").
       - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
         with:
           tool: cargo-deny@0.22.3

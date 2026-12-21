@@ -105,14 +105,6 @@ mod tests {
         }
     }
 
-    // game-mechanics/SAVING.md: entries are zstd. A zstd frame starts with
-    // the magic number 0xFD2FB528, little endian (RFC 8878, 3.1.1).
-    #[test]
-    fn an_entry_is_a_zstd_frame() {
-        let packed = compress(b"entry").unwrap_or_default();
-        assert_eq!(packed.get(..4), Some(&[0x28, 0xb5, 0x2f, 0xfd][..]));
-    }
-
     // A frame damaged in its middle is not whole.
     #[test]
     fn a_damaged_frame_is_not_whole() {

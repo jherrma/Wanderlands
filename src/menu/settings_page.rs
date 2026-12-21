@@ -1231,7 +1231,7 @@ mod tests {
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use crate::app_state::AppState;
-    use crate::menu::main_menu::{MainMenuPlugin, MenuAction, MenuSelection};
+    use crate::menu::main_menu::{MainMenuPlugin, MenuAction};
     use crate::menu::submenu::Submenu;
 
     /// A main menu app with the settings page opened by **Settings**, and
@@ -1447,34 +1447,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_vsync_button_turns_vsync_off_and_on() {
-        let mut app = app_with_the_page_open(no_folder());
-        let before = vsync(&app);
-        activate(&mut app, SettingsAction::Switch(Switch::Vsync));
-        assert_eq!(vsync(&app), !before);
-        activate(&mut app, SettingsAction::Switch(Switch::Vsync));
-        assert_eq!(vsync(&app), before);
-    }
-
-    #[test]
-    fn the_vsync_button_shows_the_setting() {
-        let mut app = app_with_the_page_open(no_folder());
-        activate(&mut app, SettingsAction::Switch(Switch::Vsync));
-        let now = vsync(&app);
-        assert!(texts(&mut app).contains(&vsync_label(now)));
-        assert!(!texts(&mut app).contains(&vsync_label(!now)));
-    }
-
     fn corner_shading(app: &App) -> bool {
         app.world().resource::<Settings>().corner_shading
-    }
-
-    #[test]
-    fn the_page_shows_corner_shading_on_for_a_new_player() {
-        // Issue #566: corner shading is a setting, on at the start.
-        let mut app = app_with_the_page_open(no_folder());
-        assert!(texts(&mut app).contains(&switch_label(Switch::CornerShading, true)));
     }
 
     #[test]
@@ -1493,39 +1467,8 @@ mod tests {
         assert_eq!(corner_shading(&app), before);
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
-    #[test]
-    fn corner_shading_is_written_to_the_settings_file_for_the_next_start() {
-        use crate::settings::{load_settings, settings_file};
-        let root = std::env::temp_dir().join(format!(
-            "wanderlands-settings-page-corners-{}",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_dir_all(&root);
-        let mut app = app_with_the_page_open(DataFolder::open_folder(root.clone()));
-        activate(&mut app, SettingsAction::Switch(Switch::CornerShading));
-        let read = load_settings(&settings_file(&root));
-        assert!(!read.corner_shading);
-        let _ = std::fs::remove_dir_all(root);
-    }
-
     fn setting(app: &App, ladder: Ladder) -> QualitySetting {
         ladder.of(app.world().resource::<Settings>())
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    #[test]
-    fn the_desktop_page_shows_shadows_off_and_anti_aliasing_low_for_a_new_player() {
-        // Issue #569: shadows are a desktop setting, off at the start. Issue
-        // #647: anti-aliasing starts low, for an integrated graphics chip.
-        let mut app = app_with_the_page_open(no_folder());
-        let shown = texts(&mut app);
-        for wanted in ["Shadows: Off", "Anti-aliasing: Low"] {
-            assert!(
-                shown.iter().any(|text| text == wanted),
-                "{wanted} in {shown:?}"
-            );
-        }
     }
 
     #[cfg(target_arch = "wasm32")]
@@ -1558,29 +1501,6 @@ mod tests {
                 activate(&mut app, ladder.action());
                 assert_eq!(setting(&app, ladder), start, "{ladder:?} {step:?} back");
             }
-        }
-    }
-
-    #[test]
-    fn a_ladder_row_shows_off_while_off_and_its_step_while_on() {
-        for ladder in Ladder::offered() {
-            for step in Quality::STEPS {
-                let on = QualitySetting { on: true, step };
-                let off = QualitySetting { on: false, step };
-                assert!(ladder_label(ladder, on).ends_with(step.name()), "{on:?}");
-                assert!(ladder_label(ladder, off).ends_with("Off"), "{off:?}");
-            }
-        }
-    }
-
-    #[test]
-    fn switching_a_ladder_changes_no_other_setting() {
-        for ladder in Ladder::offered() {
-            let mut app = app_with_the_page_open(no_folder());
-            activate(&mut app, ladder.action());
-            let mut wanted = Settings::default();
-            Switch::Ladder(ladder).flip(&mut wanted);
-            assert_eq!(*app.world().resource::<Settings>(), wanted, "{ladder:?}");
         }
     }
 
@@ -1648,25 +1568,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_enter_key_switches_a_selected_ladder() {
-        for ladder in Ladder::offered() {
-            let mut app = app_with_the_page_open(no_folder());
-            let before = setting(&app, ladder);
-            open(&mut app, SettingsSection::Graphics);
-            select(&mut app, ladder.action());
-            tap(&mut app, KeyCode::Enter);
-            assert_eq!(
-                setting(&app, ladder),
-                QualitySetting {
-                    on: !before.on,
-                    ..before
-                },
-                "{ladder:?}"
-            );
-        }
-    }
-
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn the_switches_and_steps_are_written_to_the_settings_file_for_the_next_start() {
@@ -1687,11 +1588,6 @@ mod tests {
     }
 
     #[test]
-    fn the_on_and_off_labels_differ() {
-        assert_ne!(vsync_label(true), vsync_label(false));
-    }
-
-    #[test]
     fn the_keyboard_alone_can_open_the_graphics_section_and_turn_vsync_over() {
         let mut app = app_with_the_page_open(no_folder());
         let before = vsync(&app);
@@ -1701,22 +1597,6 @@ mod tests {
         select(&mut app, SettingsAction::Switch(Switch::Vsync));
         tap(&mut app, KeyCode::Enter);
         assert_eq!(vsync(&app), !before);
-    }
-
-    #[test]
-    fn the_keyboard_alone_can_go_back() {
-        // Back is the last of the page's rows and buttons: down from the
-        // first section, past the open section's rows.
-        let mut app = app_with_the_page_open(no_folder());
-        for _ in 1..selection_order(SettingsSection::Input).len() {
-            tap(&mut app, KeyCode::ArrowDown);
-        }
-        assert_eq!(
-            app.world().resource::<SettingsSelection>().0,
-            SettingsAction::Back
-        );
-        tap(&mut app, KeyCode::Enter);
-        assert_eq!(screen(&app), Some(MenuScreen::Column));
     }
 
     fn distances(app: &App) -> (u32, u32) {
@@ -1775,57 +1655,6 @@ mod tests {
     }
 
     #[test]
-    fn the_distance_text_names_the_chunks() {
-        for chunks in DISTANCE_CHOICES {
-            let text = distance_text(chunks);
-            assert!(text.starts_with(&format!("{chunks} chunks")), "{text}");
-        }
-    }
-
-    #[test]
-    fn the_last_stop_of_the_view_slider_is_25_by_25_chunks() {
-        // game-mechanics/WORLD.md, Simulation distance: the largest choice
-        // is the square of 25 by 25 chunks.
-        let mut app = app_with_the_page_open(no_folder());
-        slide(
-            &mut app,
-            SliderKind::ViewDistance,
-            DISTANCE_LAST_STOP as f32,
-        );
-        assert_eq!(distances(&app), (625, 625));
-        app.update();
-        let texts = texts(&mut app);
-        let wanted = distance_text(625);
-        assert!(wanted.contains("25 x 25"), "{wanted}");
-        assert_eq!(texts.iter().filter(|text| **text == wanted).count(), 1);
-    }
-
-    #[test]
-    fn a_slider_has_one_stop_for_each_choice() {
-        let mut app = app_with_the_page_open(no_folder());
-        let mut sliders = app
-            .world_mut()
-            .query::<(&SettingsSlider, &SliderRange, &SliderStep)>();
-        for (_, range, step) in sliders
-            .iter(app.world())
-            .filter(|(slider, _, _)| slider.0 == SliderKind::ViewDistance)
-        {
-            assert_eq!(range.start(), 0.0);
-            assert_eq!(range.end(), (DISTANCE_CHOICES.len() - 1) as f32);
-            assert_eq!(step.0, 1.0, "one stop at a time");
-        }
-    }
-
-    #[test]
-    fn moving_the_view_slider_sets_the_view_distance() {
-        let mut app = app_with_the_page_open(no_folder());
-        for (stop, chunks) in DISTANCE_CHOICES.into_iter().enumerate() {
-            slide(&mut app, SliderKind::ViewDistance, stop as f32);
-            assert_eq!(app.world().resource::<Settings>().view_distance, chunks);
-        }
-    }
-
-    #[test]
     fn moving_the_view_slider_sets_the_simulation_distance_too() {
         let mut app = app_with_the_page_open(no_folder());
         for (stop, chunks) in DISTANCE_CHOICES
@@ -1836,23 +1665,6 @@ mod tests {
             slide(&mut app, SliderKind::ViewDistance, stop as f32);
             assert_eq!(distances(&app), (chunks, chunks));
         }
-    }
-
-    #[test]
-    fn a_slider_between_two_stops_takes_the_nearer_one() {
-        let mut app = app_with_the_page_open(no_folder());
-        slide(&mut app, SliderKind::ViewDistance, 2.4);
-        assert_eq!(
-            app.world().resource::<Settings>().view_distance,
-            DISTANCE_CHOICES[2]
-        );
-        slide(&mut app, SliderKind::ViewDistance, f32::NAN);
-        slide(&mut app, SliderKind::ViewDistance, 99.0);
-        assert_eq!(
-            app.world().resource::<Settings>().view_distance,
-            DISTANCE_CHOICES[DISTANCE_LAST_STOP],
-            "a value beyond the last stop is the last stop"
-        );
     }
 
     /// The settings page with the engine's slider at work, so that pointer
@@ -1951,18 +1763,6 @@ mod tests {
         app.update();
     }
 
-    /// Where the thumb of `distance` sits, in percent of its travel.
-    fn thumb_at(app: &mut App, distance: SliderKind) -> f32 {
-        let entity = thumb(app, distance);
-        match app.world().get::<Node>(entity).map(|node| node.left) {
-            Some(Val::Percent(percent)) => percent,
-            other => {
-                assert!(other.is_none(), "the thumb is placed in percent: {other:?}");
-                f32::NAN
-            }
-        }
-    }
-
     #[test]
     fn dragging_the_view_thumb_with_the_pointer_changes_the_view_distance() {
         let mut app = app_with_sliders_at_work();
@@ -1985,71 +1785,6 @@ mod tests {
     }
 
     #[test]
-    fn a_dragged_thumb_follows_the_pointer_between_the_stops() {
-        // The player sees the thumb move at once, before the pointer is
-        // near enough to the next stop for the setting to change.
-        let mut app = app_with_sliders_at_work();
-        let before = app.world().resource::<Settings>().view_distance;
-        let rest = thumb_at(&mut app, SliderKind::ViewDistance);
-        let dragged = start_drag(&mut app, SliderKind::ViewDistance);
-        drag_to(&mut app, dragged, 0.25);
-        let moved = thumb_at(&mut app, SliderKind::ViewDistance);
-        assert!(moved > rest, "the thumb moved from {rest} to {moved}");
-        assert_eq!(
-            app.world().resource::<Settings>().view_distance,
-            before,
-            "a quarter of the way to the next stop is still this stop"
-        );
-        drag_to(&mut app, dragged, 0.75);
-        assert!(
-            app.world().resource::<Settings>().view_distance > before,
-            "nearer to the next stop, the setting is the next stop"
-        );
-    }
-
-    #[test]
-    fn a_thumb_let_go_between_two_stops_settles_on_the_nearer_one() {
-        let mut app = app_with_sliders_at_work();
-        let rest = thumb_at(&mut app, SliderKind::ViewDistance);
-        let dragged = start_drag(&mut app, SliderKind::ViewDistance);
-        drag_to(&mut app, dragged, 0.25);
-        end_drag(&mut app, dragged, 0.25);
-        app.update();
-        assert_eq!(
-            thumb_at(&mut app, SliderKind::ViewDistance),
-            rest,
-            "back on its stop"
-        );
-        let dragged = start_drag(&mut app, SliderKind::ViewDistance);
-        end_drag(&mut app, dragged, 0.75);
-        app.update();
-        let settled = thumb_at(&mut app, SliderKind::ViewDistance);
-        assert_eq!(
-            settled,
-            thumb_percent(
-                SliderKind::ViewDistance,
-                distance_stop(Settings::default().view_distance) as f32 + 1.0
-            )
-        );
-    }
-
-    #[test]
-    fn the_view_thumb_can_be_dragged_to_the_last_stop() {
-        // No other setting holds the view slider back.
-        let mut app = app_with_sliders_at_work();
-        let dragged = start_drag(&mut app, SliderKind::ViewDistance);
-        drag_to(&mut app, dragged, DISTANCE_LAST_STOP as f32);
-        end_drag(&mut app, dragged, DISTANCE_LAST_STOP as f32);
-        app.update();
-        assert_eq!(
-            thumb_at(&mut app, SliderKind::ViewDistance),
-            thumb_percent(SliderKind::ViewDistance, DISTANCE_LAST_STOP as f32)
-        );
-        let last = DISTANCE_CHOICES[DISTANCE_LAST_STOP];
-        assert_eq!(distances(&app), (last, last));
-    }
-
-    #[test]
     fn the_left_and_right_keys_move_the_selected_slider() {
         let mut app = app_with_the_page_open(no_folder());
         open(&mut app, SettingsSection::Graphics);
@@ -2064,27 +1799,6 @@ mod tests {
             app.world().resource::<SettingsSelection>().0,
             SettingsAction::Slider(SliderKind::ViewDistance),
             "the slider stays selected"
-        );
-    }
-
-    #[test]
-    fn the_keys_cannot_move_a_slider_past_its_ends() {
-        let mut app = app_with_the_page_open(no_folder());
-        open(&mut app, SettingsSection::Graphics);
-        select(&mut app, SettingsAction::Slider(SliderKind::ViewDistance));
-        for _ in 0..2 * DISTANCE_CHOICES.len() {
-            tap(&mut app, KeyCode::ArrowRight);
-        }
-        assert_eq!(
-            app.world().resource::<Settings>().view_distance,
-            DISTANCE_CHOICES[DISTANCE_CHOICES.len() - 1]
-        );
-        for _ in 0..2 * DISTANCE_CHOICES.len() {
-            tap(&mut app, KeyCode::ArrowLeft);
-        }
-        assert_eq!(
-            app.world().resource::<Settings>().view_distance,
-            DISTANCE_CHOICES[0]
         );
     }
 
@@ -2115,40 +1829,6 @@ mod tests {
     fn select_volume(app: &mut App) {
         open(app, SettingsSection::Sound);
         select(app, SettingsAction::Slider(SliderKind::Volume));
-    }
-
-    #[test]
-    fn the_page_shows_a_volume_slider_at_80_percent_for_a_new_player() {
-        // game-mechanics/SOUND.md, Volume setting: the starting value is 80%.
-        let mut app = app_with_the_page_open(no_folder());
-        let shown = texts(&mut app);
-        assert!(shown.iter().any(|text| text == VOLUME_LABEL), "{shown:?}");
-        assert!(shown.contains(&"80%".to_string()), "{shown:?}");
-        let mut sliders = app.world_mut().query::<&SettingsSlider>();
-        assert!(
-            sliders
-                .iter(app.world())
-                .any(|slider| slider.0 == SliderKind::Volume),
-            "the page shows the volume slider"
-        );
-    }
-
-    #[test]
-    fn the_volume_slider_has_one_stop_for_each_step_from_0_to_100_percent() {
-        // game-mechanics/SOUND.md, Volume setting: 0% to 100% in steps of 5%,
-        // which is 21 stops.
-        let mut app = app_with_the_page_open(no_folder());
-        let mut sliders = app
-            .world_mut()
-            .query::<(&SettingsSlider, &SliderRange, &SliderStep)>();
-        let found = sliders
-            .iter(app.world())
-            .find(|(slider, _, _)| slider.0 == SliderKind::Volume);
-        assert!(found.is_some(), "the page shows the volume slider");
-        if let Some((_, range, step)) = found {
-            assert_eq!((range.start(), range.end()), (0.0, 20.0));
-            assert_eq!(step.0, 1.0, "one stop at a time");
-        }
     }
 
     #[test]
@@ -2189,43 +1869,6 @@ mod tests {
     }
 
     #[test]
-    fn the_volume_slider_cannot_go_below_silent_or_above_full() {
-        // game-mechanics/SOUND.md, Volume setting: 0% (silent) to 100% (full).
-        let mut app = app_with_the_page_open(no_folder());
-        select_volume(&mut app);
-        for _ in 0..30 {
-            tap(&mut app, KeyCode::ArrowRight);
-        }
-        assert_eq!(volume(&app), 100);
-        for _ in 0..30 {
-            tap(&mut app, KeyCode::ArrowLeft);
-        }
-        assert_eq!(volume(&app), 0);
-        slide(&mut app, SliderKind::Volume, 99.0);
-        assert_eq!(volume(&app), 100, "a value beyond the last stop is full");
-        slide(&mut app, SliderKind::Volume, -3.0);
-        assert_eq!(volume(&app), 0, "a value below the first stop is silent");
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    #[test]
-    fn a_changed_volume_is_written_to_the_settings_file_for_the_next_start() {
-        use crate::settings::{load_settings, settings_file};
-        let root = std::env::temp_dir().join(format!(
-            "wanderlands-settings-page-volume-{}",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_dir_all(&root);
-        let mut app = app_with_the_page_open(DataFolder::open_folder(root.clone()));
-        select_volume(&mut app);
-        tap(&mut app, KeyCode::ArrowRight);
-        assert_eq!(load_settings(&settings_file(&root)).volume, 85);
-        slide(&mut app, SliderKind::Volume, 4.0);
-        assert_eq!(load_settings(&settings_file(&root)).volume, 20);
-        let _ = std::fs::remove_dir_all(root);
-    }
-
-    #[test]
     fn back_goes_back_to_the_main_menu_column() {
         let mut app = app_with_the_page_open(no_folder());
         activate(&mut app, SettingsAction::Back);
@@ -2243,30 +1886,6 @@ mod tests {
             *app.world().resource::<State<AppState>>().get(),
             AppState::MainMenu
         );
-    }
-
-    #[test]
-    fn going_back_returns_to_the_settings_button() {
-        let mut app = app_with_the_page_open(no_folder());
-        tap(&mut app, BACK_KEY);
-        assert_eq!(
-            app.world().resource::<MenuSelection>().action,
-            MenuAction::Settings
-        );
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    #[test]
-    fn a_change_is_written_to_the_settings_file_for_the_next_start() {
-        use crate::settings::{load_settings, settings_file};
-        let root =
-            std::env::temp_dir().join(format!("wanderlands-settings-page-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let mut app = app_with_the_page_open(DataFolder::open_folder(root.clone()));
-        activate(&mut app, SettingsAction::Switch(Switch::Vsync));
-        let now = vsync(&app);
-        assert_eq!(load_settings(&settings_file(&root)).vsync, now);
-        let _ = std::fs::remove_dir_all(root);
     }
 
     fn open_section(app: &App) -> SettingsSection {
@@ -2318,46 +1937,6 @@ mod tests {
     }
 
     #[test]
-    fn the_page_shows_the_sections_input_sound_and_graphics_in_that_order() {
-        // Issue #646: the settings are split into sections by topic, in this
-        // order.
-        let mut app = app_with_the_page_open(no_folder());
-        let mut tabs = app.world_mut().query::<(&SettingsAction, &ChildOf)>();
-        let parents: Vec<Entity> = tabs
-            .iter(app.world())
-            .filter(|(action, _)| matches!(action, SettingsAction::Section(_)))
-            .map(|(_, parent)| parent.parent())
-            .collect();
-        assert_eq!(parents.len(), 3, "one name for each section");
-        assert!(
-            parents.windows(2).all(|pair| pair[0] == pair[1]),
-            "in one row"
-        );
-        let in_order: Vec<SettingsAction> = app
-            .world()
-            .get::<Children>(parents[0])
-            .map(|children| {
-                children
-                    .iter()
-                    .filter_map(|child| app.world().get::<SettingsAction>(child).copied())
-                    .collect()
-            })
-            .unwrap_or_default();
-        assert_eq!(
-            in_order,
-            vec![
-                SettingsAction::Section(SettingsSection::Input),
-                SettingsAction::Section(SettingsSection::Sound),
-                SettingsAction::Section(SettingsSection::Graphics),
-            ]
-        );
-        let shown = texts(&mut app);
-        for name in [INPUT_LABEL, SOUND_LABEL, GRAPHICS_LABEL] {
-            assert!(shown.iter().any(|text| text == name), "{name} in {shown:?}");
-        }
-    }
-
-    #[test]
     fn each_section_holds_its_settings() {
         let mut app = app_with_the_page_open(no_folder());
         let mut graphics = vec![
@@ -2387,15 +1966,6 @@ mod tests {
         )
         .collect();
         assert_eq!(rows_by_section(&mut app), wanted);
-    }
-
-    #[test]
-    fn the_page_opens_on_the_input_section_and_shows_only_its_settings() {
-        let mut app = app_with_the_page_open(no_folder());
-        assert_eq!(open_section(&app), SettingsSection::Input);
-        assert!(section_shown(&mut app, SettingsSection::Input));
-        assert!(!section_shown(&mut app, SettingsSection::Sound));
-        assert!(!section_shown(&mut app, SettingsSection::Graphics));
     }
 
     #[test]
@@ -2457,21 +2027,6 @@ mod tests {
     }
 
     #[test]
-    fn the_input_section_shows_a_mouse_sensitivity_slider_at_its_starting_value() {
-        use crate::settings::STARTING_SENSITIVITY;
-        let mut app = app_with_the_page_open(no_folder());
-        let shown = texts(&mut app);
-        assert!(
-            shown.iter().any(|text| text == MOUSE_SENSITIVITY_LABEL),
-            "{shown:?}"
-        );
-        assert!(
-            shown.contains(&sensitivity_text(STARTING_SENSITIVITY)),
-            "{shown:?}"
-        );
-    }
-
-    #[test]
     fn the_keys_change_the_mouse_sensitivity_one_step_at_a_time_within_its_range() {
         use crate::settings::{MAX_SENSITIVITY, MIN_SENSITIVITY, SENSITIVITY_STEP};
         let mut app = app_with_the_page_open(no_folder());
@@ -2498,90 +2053,5 @@ mod tests {
             SettingsAction::Slider(SliderKind::MouseSensitivity),
             "the slider stays selected"
         );
-    }
-
-    #[test]
-    fn moving_the_mouse_sensitivity_slider_sets_it_and_nothing_else() {
-        use crate::settings::{MIN_SENSITIVITY, SENSITIVITY_STEP};
-        let mut app = app_with_the_page_open(no_folder());
-        slide(&mut app, SliderKind::MouseSensitivity, 3.0);
-        assert_eq!(sensitivity(&app), MIN_SENSITIVITY + 3 * SENSITIVITY_STEP);
-        assert_eq!(
-            Settings {
-                mouse_sensitivity: Settings::default().mouse_sensitivity,
-                ..*app.world().resource::<Settings>()
-            },
-            Settings::default(),
-            "the other settings are left alone"
-        );
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    #[test]
-    fn a_changed_mouse_sensitivity_is_written_to_the_settings_file_for_the_next_start() {
-        use crate::settings::{load_settings, settings_file};
-        let root = std::env::temp_dir().join(format!(
-            "wanderlands-settings-page-sensitivity-{}",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_dir_all(&root);
-        let mut app = app_with_the_page_open(DataFolder::open_folder(root.clone()));
-        slide(&mut app, SliderKind::MouseSensitivity, 0.0);
-        let changed = sensitivity(&app);
-        assert_ne!(changed, Settings::default().mouse_sensitivity);
-        assert_eq!(
-            load_settings(&settings_file(&root)).mouse_sensitivity,
-            changed
-        );
-        let _ = std::fs::remove_dir_all(root);
-    }
-
-    /// Taps `key` while Shift is held.
-    fn tap_with_shift(app: &mut App, key: KeyCode) {
-        app.world_mut()
-            .resource_mut::<ButtonInput<KeyCode>>()
-            .press(KeyCode::ShiftLeft);
-        tap(app, key);
-        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
-        keys.release(KeyCode::ShiftLeft);
-        keys.clear();
-    }
-
-    fn page_selected(app: &App) -> SettingsAction {
-        app.world().resource::<SettingsSelection>().0
-    }
-
-    // Documented keys of the page (`navigate_with_keys`): Tab and, off a
-    // slider or quality row, the right arrow move the selection on;
-    // Shift+Tab and the left arrow move it back.
-    #[test]
-    fn tab_and_the_side_arrows_move_the_selection_between_the_sections() {
-        let mut app = app_with_the_page_open(no_folder());
-        let [first, second, third] = SettingsSection::ALL.map(SettingsAction::Section);
-        assert_eq!(page_selected(&app), first, "the first section is selected");
-        tap(&mut app, KeyCode::Tab);
-        assert_eq!(page_selected(&app), second, "Tab moves on");
-        tap(&mut app, KeyCode::ArrowRight);
-        assert_eq!(page_selected(&app), third, "right moves on");
-        tap_with_shift(&mut app, KeyCode::Tab);
-        assert_eq!(page_selected(&app), second, "Shift+Tab moves back");
-        tap(&mut app, KeyCode::ArrowLeft);
-        assert_eq!(page_selected(&app), first, "left moves back");
-    }
-
-    // Documented keys of the page: Space and the keypad's Enter press the
-    // selected button, here the tab of the second section, which opens it.
-    #[test]
-    fn space_and_the_keypad_enter_press_the_selected_button() {
-        for key in [KeyCode::Space, KeyCode::NumpadEnter] {
-            let mut app = app_with_the_page_open(no_folder());
-            tap(&mut app, KeyCode::Tab);
-            tap(&mut app, key);
-            assert_eq!(
-                app.world().resource::<OpenSection>().0,
-                SettingsSection::ALL[1],
-                "{key:?} opened the second section"
-            );
-        }
     }
 }

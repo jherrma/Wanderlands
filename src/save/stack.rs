@@ -37,8 +37,8 @@ impl StackJson {
     }
 
     /// The stack, or `None` when its id or one of its states breaks the
-    /// rules of ids and states (`AGENTS.md`, Block and item ids;
-    /// `game-mechanics/BLOCKS.md`, Blocks: ids and states). An id that is
+    /// rules of ids and states (`game-mechanics/BLOCKS.md`, Ids and
+    /// Blocks: ids and states). An id that is
     /// valid but not present is kept.
     pub(super) fn stack(self) -> Option<ItemStack> {
         if !is_valid_id(&self.id) {

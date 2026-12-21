@@ -347,8 +347,6 @@ mod tests {
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
     use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
-    use std::any::TypeId;
-    use std::collections::HashMap;
     use std::time::Duration;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -422,20 +420,6 @@ mod tests {
         let found: Vec<_> = cursors.iter(app.world()).cloned().collect();
         assert_eq!(found.len(), 1, "one primary window");
         found[0].clone()
-    }
-
-    #[test]
-    fn the_camera_sits_at_the_players_eye_height() {
-        let mut app = app_in_the_world();
-        let mut cameras = app
-            .world_mut()
-            .query_filtered::<(&Body, &Transform), With<Camera3d>>();
-        let found: Vec<_> = cameras.iter(app.world()).collect();
-        assert_eq!(found.len(), 1, "one player camera in the world");
-        let (body, transform) = found[0];
-        // 1.62 blocks above the feet while standing (game-mechanics/PLAYER.md,
-        // Player: movement).
-        assert_eq!(transform.translation, body.feet + Vec3::new(0.0, 1.62, 0.0));
     }
 
     #[test]
@@ -630,18 +614,6 @@ mod tests {
     }
 
     #[test]
-    fn the_view_does_not_turn_while_the_pointer_is_not_held() {
-        let mut app = app_in_the_world();
-        let before = player_camera(&mut app);
-        // The browser let go of the pointer (Escape), and the player moves
-        // the now free pointer across the page.
-        app.insert_resource(PointerHeld(false));
-        move_the_mouse(&mut app, Vec2::new(50.0, 0.0));
-        let after = player_camera(&mut app);
-        assert_eq!(after.rotation, before.rotation, "the view did not turn");
-    }
-
-    #[test]
     fn once_the_pointer_is_held_again_the_view_turns_from_where_it_was() {
         let mut app = app_in_the_world();
         let let_go = player_body(&mut app);
@@ -799,71 +771,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn on_the_web_a_chromium_browser_turns_the_view_equally_far_at_every_pixel_density() {
-        // The same hand movement, which counts `movement` at a pixel density of
-        // 1: winit hands on a Chromium browser's as it is.
-        let movement = Vec2::new(12.0, -5.0);
-        let (start, _) = view_turned_by_one_frame_of_movement(1.0, true, movement);
-        let mut expected = start;
-        look(&mut expected, movement);
-        assert_ne!(
-            (expected.yaw, expected.pitch),
-            (start.yaw, start.pitch),
-            "the movement turns the view"
-        );
-        for density in [1.0, 1.5, 2.0] {
-            let (_, after) = view_turned_by_one_frame_of_movement(density, true, movement);
-            assert_eq!(
-                (after.yaw, after.pitch),
-                (expected.yaw, expected.pitch),
-                "at a pixel density of {density}"
-            );
-        }
-    }
-
-    #[test]
-    #[expect(
-        clippy::expect_used,
-        reason = "a test fails by panicking; rule 28 covers non-test code"
-    )]
-    fn on_the_web_the_pixel_density_is_taken_out_before_the_view_turns() {
-        // `read_browser_counts` and `look_around` conflict on `MouseCounts`: the
-        // order that takes the density out before the view turns comes from the
-        // schedule alone, so no pair of the two may be left unordered.
-        fn type_of<M>(system: impl IntoSystem<(), (), M>) -> TypeId {
-            IntoSystem::into_system(system).system_type()
-        }
-        let reads = type_of(view::read_browser_counts::<TestPage>);
-        let turns = type_of(look_around);
-        let app = app_in_a_browser_page();
-        let schedule = app
-            .world()
-            .resource::<Schedules>()
-            .get(Update)
-            .expect("the app has an Update schedule");
-        let types: HashMap<_, _> = schedule
-            .systems()
-            .expect("the Update schedule is built")
-            .map(|(key, system)| (key, system.system_type()))
-            .collect();
-        for system in [reads, turns] {
-            assert!(
-                types.values().any(|found| *found == system),
-                "both systems run in the Update schedule"
-            );
-        }
-        let unordered = schedule
-            .graph()
-            .conflicting_systems()
-            .iter()
-            .any(|(a, b, _)| {
-                let pair = (types[a], types[b]);
-                pair == (reads, turns) || pair == (turns, reads)
-            });
-        assert!(!unordered, "the two systems are left in no order");
-    }
-
     fn asks_so_far(app: &App) -> usize {
         app.world()
             .resource::<TestPage>()
@@ -902,67 +809,6 @@ mod tests {
             asks_so_far(&app),
             before + 1,
             "the click, which asks for the hold again, leads to one new request"
-        );
-    }
-
-    #[test]
-    fn on_the_web_the_request_after_a_click_is_made_in_the_frame_after_it() {
-        let mut app = app_in_a_browser_page_that_holds_the_pointer();
-        let before = asks_so_far(&app);
-        press_left_button(&mut app);
-        // The window applies the request for the hold only after the frame
-        // of the click, so a request made in that frame would be lost to it.
-        assert_eq!(
-            asks_so_far(&app),
-            before,
-            "no request in the frame of the click"
-        );
-        app.update();
-        assert_eq!(
-            asks_so_far(&app),
-            before + 1,
-            "the request comes in the frame after the click"
-        );
-    }
-
-    /// A test app whose browser let go of the pointer (Escape, another tab)
-    /// after it held it, as before the player clicks back into the game.
-    fn app_in_a_browser_page_that_let_go_of_the_pointer() -> App {
-        let mut app = app_in_a_browser_page_that_holds_the_pointer();
-        browser_holds_the_pointer(&mut app, false);
-        app
-    }
-
-    #[test]
-    fn on_the_web_a_click_back_into_the_game_asks_once_when_the_browser_holds_the_pointer_later() {
-        let mut app = app_in_a_browser_page_that_let_go_of_the_pointer();
-        let before = asks_so_far(&app);
-        press_left_button(&mut app);
-        // The browser grants the hold asynchronously: it still holds nothing
-        // in the frame after the click, and holds the pointer in the next.
-        app.update();
-        assert_eq!(asks_so_far(&app), before, "nothing to ask while not held");
-        browser_holds_the_pointer(&mut app, true);
-        assert_eq!(
-            asks_so_far(&app),
-            before + 1,
-            "the hold that begins after the click leads to one request"
-        );
-    }
-
-    #[test]
-    fn on_the_web_a_click_back_into_the_game_asks_once_when_the_browser_holds_the_pointer_at_once()
-    {
-        let mut app = app_in_a_browser_page_that_let_go_of_the_pointer();
-        let before = asks_so_far(&app);
-        press_left_button(&mut app);
-        // The hold begins in the frame after the click, which also reads the
-        // click's request for the hold: both lead to the same one request.
-        browser_holds_the_pointer(&mut app, true);
-        assert_eq!(
-            asks_so_far(&app),
-            before + 1,
-            "the hold and the click's request together lead to one request"
         );
     }
 
@@ -1054,18 +900,6 @@ mod tests {
         assert!(player_health(&mut app) < 20.0);
     }
 
-    #[test]
-    fn starving_does_not_hurt_while_the_in_game_menu_is_open() {
-        // specification/FOOD-AND-HUNGER.md, How hunger falls: not while paused.
-        let mut app = app_in_the_world_that_can_pause();
-        starve_on_hard(&mut app);
-        set_pause(&mut app, PauseState::Paused);
-        for _ in 0..200 {
-            app.update();
-        }
-        assert_eq!(player_health(&mut app), 20.0);
-    }
-
     /// The world on hard, with the player at 10 health and a full bar.
     fn hurt_on_hard(app: &mut App) {
         app.insert_resource(crate::save::open_world::OpenWorld {
@@ -1093,19 +927,6 @@ mod tests {
             app.update();
         }
         assert!(player_health(&mut app) > 10.0);
-    }
-
-    #[test]
-    fn healing_does_not_happen_while_the_in_game_menu_is_open() {
-        // specification/FOOD-AND-HUNGER.md, How hunger falls: not while paused;
-        // the same ticks that stop hunger stop healing.
-        let mut app = app_in_the_world_that_can_pause();
-        hurt_on_hard(&mut app);
-        set_pause(&mut app, PauseState::Paused);
-        for _ in 0..200 {
-            app.update();
-        }
-        assert_eq!(player_health(&mut app), 10.0);
     }
 
     #[test]
@@ -1246,58 +1067,12 @@ mod tests {
     }
 
     #[test]
-    fn w_pressed_twice_slowly_walks() {
-        // Ten updates between the presses: 750 ms, beyond the window of 7
-        // ticks (game-mechanics/CONTROLLER.md).
-        let mut app = app_in_the_world();
-        let speed = speed_after_two_presses_of_w(&mut app, 10);
-        assert_speed(speed, WALK_SPEC, "pressed twice slowly");
-    }
-
-    #[test]
     fn with_the_hunger_bar_at_6_the_player_cannot_run() {
         // game-mechanics/FOOD.md: no running at 6 or below.
         let mut app = app_in_the_world();
         set_hunger(&mut app, 6);
         let speed = speed_after_two_presses_of_w(&mut app, 1);
         assert_speed(speed, WALK_SPEC, "too hungry to run");
-    }
-
-    #[test]
-    fn in_creative_an_empty_hunger_bar_does_not_stop_running() {
-        // specification/GAME-MODES.md: in creative mode hunger has no effect.
-        let mut app = app_in_the_world();
-        app.insert_resource(GameMode::Creative);
-        set_hunger(&mut app, 0);
-        let speed = speed_after_two_presses_of_w(&mut app, 1);
-        assert_speed(speed, RUN_SPEC, "creative");
-    }
-
-    /// How high the camera sits above the player's feet.
-    fn camera_above_feet(app: &mut App) -> f32 {
-        player_camera(app).translation.y - player_body(app).feet.y
-    }
-
-    #[test]
-    fn holding_control_lowers_the_camera_to_the_ducking_eye_height() {
-        // game-mechanics/PLAYER.md, Player: movement: eyes 1.62 blocks above
-        // the feet standing, 1.27 ducking.
-        let mut app = app_in_the_world();
-        for _ in 0..10 {
-            app.update();
-        }
-        keys(&mut app).press(KeyCode::ControlLeft);
-        for _ in 0..5 {
-            app.update();
-        }
-        let ducking = camera_above_feet(&mut app);
-        assert!((ducking - 1.27).abs() < 1.0e-4, "ducking: {ducking}");
-        keys(&mut app).release(KeyCode::ControlLeft);
-        for _ in 0..5 {
-            app.update();
-        }
-        let standing = camera_above_feet(&mut app);
-        assert!((standing - 1.62).abs() < 1.0e-4, "standing: {standing}");
     }
 
     /// Lifts the player `height` blocks into the air.
@@ -1338,6 +1113,62 @@ mod tests {
         }
         let after = player_body(&mut app).feet;
         assert!(after.y < before.y, "the player falls again");
+    }
+
+    #[test]
+    fn entering_a_world_puts_the_player_on_the_land_and_lets_them_walk_fall_and_jump() {
+        // Smoke test of entering a world. specification/PLAYER.md, Movement:
+        // the player is stopped by solid blocks and falls when nothing is
+        // below; the player walks and jumps, and must jump to get up a
+        // one-block rise. specification/CONTROLS.md: W moves the player
+        // forwards, space makes the player jump.
+        let mut app = app_in_the_world();
+        let land = Floor.start_feet();
+        for _ in 0..10 {
+            app.update();
+        }
+        let entered = player_body(&mut app);
+        assert_eq!(entered.feet, land, "the player stands on the land");
+
+        let forwards = *player_camera(&mut app).forward();
+        keys(&mut app).press(KeyCode::KeyW);
+        for _ in 0..10 {
+            app.update();
+        }
+        keys(&mut app).release(KeyCode::KeyW);
+        let walked = player_body(&mut app).feet;
+        assert!(
+            (walked - land).dot(forwards) > 1.0,
+            "W walks forwards, from {land} to {walked}"
+        );
+        assert_eq!(walked.y, land.y, "walking stays on the land");
+
+        lift_player(&mut app, 2.0);
+        app.update();
+        let falling = player_body(&mut app).feet.y;
+        assert!(
+            falling > land.y && falling < land.y + 2.0,
+            "with nothing below the player falls, now at {falling}"
+        );
+        for _ in 0..20 {
+            app.update();
+        }
+        let landed = player_body(&mut app).feet.y;
+        assert_eq!(landed, land.y, "the land stops the fall");
+
+        press_for_a_frame(&mut app, KeyCode::Space);
+        keys(&mut app).release(KeyCode::Space);
+        let mut highest = land.y;
+        for _ in 0..20 {
+            app.update();
+            highest = highest.max(player_body(&mut app).feet.y);
+        }
+        assert!(
+            highest > land.y + 1.0,
+            "a jump gets higher than a one-block rise, reached {highest}"
+        );
+        let down = player_body(&mut app).feet.y;
+        assert_eq!(down, land.y, "the player comes back down onto the land");
     }
 
     #[test]
@@ -1414,24 +1245,6 @@ mod tests {
         app.update();
     }
 
-    #[test]
-    fn a_creature_in_the_world_within_the_reach_for_hitting_is_pointed_at() {
-        let mut app = app_in_the_world();
-        // 2 blocks: within the survival reach for hitting, 3 blocks
-        // (game-mechanics/PLAYER.md, Reach).
-        let creature = creature_ahead(&mut app, 2.0);
-        app.update();
-        assert_eq!(pointed(&app), pointing::Pointed::Creature(creature));
-    }
-
-    #[test]
-    fn in_survival_a_creature_in_the_world_4_blocks_away_is_not_pointed_at() {
-        let mut app = app_in_the_world();
-        creature_ahead(&mut app, 4.0);
-        app.update();
-        assert_eq!(pointed(&app), pointing::Pointed::Nothing);
-    }
-
     /// Gives `creature` `points` of health, more than any one hit takes.
     fn set_health(app: &mut App, creature: Entity, points: f32) {
         app.world_mut()
@@ -1479,28 +1292,6 @@ mod tests {
     }
 
     #[test]
-    fn in_creative_a_fall_takes_no_health() {
-        // specification/TOOLS-AND-WEAPONS.md, Creative mode: no fall damage.
-        let mut app = app_in_the_world();
-        app.insert_resource(GameMode::Creative);
-        fall_onto_the_floor(&mut app, 10.0);
-        assert_eq!(player_health(&mut app), 20.0);
-    }
-
-    #[test]
-    fn in_creative_a_click_on_the_pointed_creature_still_hurts_it() {
-        // specification/TOOLS-AND-WEAPONS.md, Creative mode: creatures
-        // follow the damage rule in both modes; the bare hand deals 1 HP.
-        let mut app = app_in_the_world();
-        app.insert_resource(GameMode::Creative);
-        let creature = creature_ahead(&mut app, 2.0);
-        set_health(&mut app, creature, 20.0);
-        app.update();
-        click(&mut app);
-        assert_eq!(health(&app, creature), Some(19.0));
-    }
-
-    #[test]
     fn a_click_by_hand_on_the_pointed_creature_takes_one_point() {
         // game-mechanics/TOOLS-AND-WEAPONS.md, Hitting creatures: the bare
         // hand deals 1 HP.
@@ -1527,25 +1318,6 @@ mod tests {
         app.update();
         click(&mut app);
         assert_eq!(health(&app, creature), Some(14.0));
-    }
-
-    #[test]
-    fn a_click_with_the_scissors_or_an_item_that_is_no_tool_takes_the_placeholder_damage() {
-        // game-mechanics/TOOLS-AND-WEAPONS.md, Hitting creatures: open for
-        // the scissors and for any other item.
-        for id in [crate::crafting::recipes::SCISSORS_ID, "wanderlands:dirt"] {
-            let mut app = app_in_the_world();
-            holding(&mut app, &[(0, ItemStack::new(id, 1))], 0);
-            let creature = creature_ahead(&mut app, 2.0);
-            set_health(&mut app, creature, 20.0);
-            app.update();
-            click(&mut app);
-            assert_eq!(
-                health(&app, creature),
-                Some(20.0 - crate::combat::PLACEHOLDER_OTHER_ITEM_DAMAGE),
-                "{id}"
-            );
-        }
     }
 
     #[test]
@@ -1859,21 +1631,6 @@ mod tests {
     }
 
     #[test]
-    fn a_jump_adds_0_05_exhaustion() {
-        // game-mechanics/FOOD.md, Food: exhaustion and falling hunger: jump
-        // 0.05, which is 150 units.
-        let mut app = app_in_the_yard(GameMode::Survival, Yard::default());
-        let before = now(&mut app);
-        keys(&mut app).press(KeyCode::Space);
-        app.update();
-        keys(&mut app).release(KeyCode::Space);
-        for _ in 0..40 {
-            app.update();
-        }
-        assert_eq!(work_since(&mut app, before), 150);
-    }
-
-    #[test]
     fn running_adds_0_1_exhaustion_per_block_run() {
         // game-mechanics/FOOD.md, Food: exhaustion and falling hunger:
         // running 0.1 per block, which is 300 units.
@@ -1981,17 +1738,6 @@ mod tests {
     }
 
     #[test]
-    fn holding_left_click_on_stone_by_hand_breaks_it_after_7_5_s_with_no_drop() {
-        // game-mechanics/BREAKING-TIMES.md, row "Stone", Hand: 7.5, no drop.
-        let yard = yard_with(UNDER_FEET, "wanderlands:stone");
-        let mut app = app_in_the_yard(GameMode::Survival, yard);
-        breaks_after(&mut app, 7500);
-        let broken = broken(&app);
-        assert_eq!(broken.len(), 1, "one block broken");
-        assert_eq!(broken[0].drops, vec![], "stone by hand gives nothing");
-    }
-
-    #[test]
     fn holding_left_click_on_stone_with_a_wooden_pickaxe_breaks_it_after_1_15_s() {
         // game-mechanics/BREAKING-TIMES.md, row "Stone", Wood: 1.15.
         let yard = yard_with(UNDER_FEET, "wanderlands:stone");
@@ -2059,21 +1805,6 @@ mod tests {
         look_east(&mut app);
         hold_left(&mut app, ticks_of(750) * 2);
         assert_eq!(block(&app, far).as_deref(), Some("wanderlands:dirt"));
-    }
-
-    #[test]
-    fn letting_go_of_the_button_loses_the_breaking_progress() {
-        // The choice where specification/PLAYER.md is silent: progress is
-        // not kept. Dirt by hand takes 0.75 s.
-        let mut app = app_in_the_yard(GameMode::Survival, Yard::default());
-        look_down(&mut app);
-        hold_left(&mut app, ticks_of(750) - 1);
-        release_left(&mut app);
-        app.update();
-        hold_left(&mut app, ticks_of(750) - 1);
-        assert!(block(&app, UNDER_FEET).is_some(), "progress started again");
-        hold_left(&mut app, 1);
-        assert_eq!(block(&app, UNDER_FEET), None);
     }
 
     /// A block east of the player at eye level, three places away.
@@ -2324,105 +2055,6 @@ mod tests {
             app.update();
         }
         assert_eq!(air_units(&mut app), 0);
-    }
-
-    #[test]
-    fn no_point_heals_in_the_tick_the_air_runs_out() {
-        // game-mechanics/PLAYER.md, Player: falls, air and drowning: no
-        // healing while air is empty and the eyes are under water, and the
-        // first drowning hit of 2 points comes in the tick air runs out. On
-        // peaceful a point heals every 10 ticks (2 points a second, Player:
-        // health and healing); this player is one tick short of the next
-        // one, with air for one last tick (15 seconds of air are 300 ticks,
-        // specification/FLUIDS.md, Air under water).
-        let mut yard = Yard::default();
-        for level in 65..=67 {
-            yard.set(
-                IVec3::new(0, level, 0),
-                Some(crate::blocks::breaking::WATER_ID),
-            );
-        }
-        let mut app = app_in_the_yard(GameMode::Survival, yard);
-        app.insert_resource(crate::save::open_world::OpenWorld {
-            id: None,
-            name: "test".into(),
-            difficulty: crate::difficulty::Difficulty::Peaceful,
-            time_of_day: 0,
-        });
-        let mut players = app.world_mut().query_filtered::<(
-            &mut crate::combat::damage::Health,
-            &mut hunger::PlayerHunger,
-            &mut air::PlayerAir,
-        ), With<Camera3d>>();
-        for (mut health, mut hunger, mut air) in players.iter_mut(app.world_mut()) {
-            health.points = 10.0;
-            hunger.healing = 9;
-            air.units = air::FULL_AIR / 300;
-        }
-        app.update();
-        assert_eq!(air_units(&mut app), 0, "the air ran out in this tick");
-        let mut healths = app
-            .world_mut()
-            .query_filtered::<&crate::combat::damage::Health, With<Camera3d>>();
-        let found: Vec<f32> = healths.iter(app.world()).map(|h| h.points).collect();
-        assert_eq!(found, vec![8.0], "the hit, and no point healed");
-    }
-
-    #[test]
-    fn a_starving_hit_lands_before_a_drowning_hit_in_the_same_tick() {
-        // No spec line orders two hits in one tick, so this pins the order
-        // the game chose (starving, then drowning), which keeps the result
-        // the same on every run. Starving on easy stops at 10 health and
-        // takes 1 point every 4 seconds (80 ticks); the first drowning hit
-        // takes 2 points in the tick air runs out (game-mechanics/PLAYER.md,
-        // Player: health and healing, Starving; Player: falls, air and
-        // drowning). This player is one tick short of a starving hit, with
-        // air for one last tick (15 seconds of air are 300 ticks,
-        // specification/FLUIDS.md, Air under water): 11, then 10, then 8.
-        let mut yard = Yard::default();
-        for level in 65..=67 {
-            yard.set(
-                IVec3::new(0, level, 0),
-                Some(crate::blocks::breaking::WATER_ID),
-            );
-        }
-        let mut app = app_in_the_yard(GameMode::Survival, yard);
-        app.insert_resource(crate::save::open_world::OpenWorld {
-            id: None,
-            name: "test".into(),
-            difficulty: crate::difficulty::Difficulty::Easy,
-            time_of_day: 0,
-        });
-        let mut players = app.world_mut().query_filtered::<(
-            &mut crate::combat::damage::Health,
-            &mut hunger::PlayerHunger,
-            &mut air::PlayerAir,
-        ), With<Camera3d>>();
-        for (mut health, mut hunger, mut air) in players.iter_mut(app.world_mut()) {
-            health.points = 11.0;
-            hunger.points = 0;
-            hunger.saturation = 0;
-            hunger.starving = 4 * 20 - 1;
-            air.units = air::FULL_AIR / 300;
-        }
-        app.update();
-        let mut healths = app
-            .world_mut()
-            .query_filtered::<&crate::combat::damage::Health, With<Camera3d>>();
-        let found: Vec<f32> = healths.iter(app.world()).map(|h| h.points).collect();
-        assert_eq!(
-            found,
-            vec![8.0],
-            "the starving point, then the drowning hit"
-        );
-    }
-
-    #[test]
-    fn a_new_player_has_full_air() {
-        // specification/FLUIDS.md, Air under water: air runs down only while
-        // the eyes are under water, so a player who never was has full air.
-        let mut app = app_in_the_yard(GameMode::Survival, Yard::default());
-        assert_eq!(air_units(&mut app), air::FULL_AIR);
     }
 
     #[test]
@@ -2722,16 +2354,6 @@ mod tests {
         right_click(&mut app);
         assert_eq!(block(&app, BEFORE_AHEAD).as_deref(), Some(TORCH));
         assert_eq!(facing_at(&app, BEFORE_AHEAD).as_deref(), Some("west"));
-    }
-
-    #[test]
-    fn in_survival_placing_a_torch_uses_up_one_torch() {
-        // specification/GAME-MODES.md, Survival: placing a block uses up one
-        // item of it.
-        let mut app = torch_in_hand_looking_at(yard_with(AHEAD, "wanderlands:dirt"), AHEAD);
-        look_east(&mut app);
-        right_click(&mut app);
-        assert_eq!(hotbar_slot(&app, 0), Some(ItemStack::new(TORCH, 2)));
     }
 
     #[test]

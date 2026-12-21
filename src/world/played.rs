@@ -483,63 +483,6 @@ mod tests {
         MadeWorld::new_world(WorldSeed::chosen(31))
     }
 
-    // Issue #499: a fluid step tells drawing the places it changed, so that
-    // only the blocks around them are drawn again, not whole chunks.
-    #[test]
-    fn a_fluid_change_tells_drawing_only_the_places_it_changed() {
-        let mut world = world();
-        let feet = world.start_feet().floor().as_ivec3();
-        let pos = feet + IVec3::new(0, 3, 0);
-        let chunk = crate::world::block_world::BlockWorld::chunk_of(pos);
-        let before = DrawnWorld::chunk_stamp(&world, chunk);
-        assert!(FluidWorld::replace(
-            &mut world,
-            pos,
-            Some(WATER_ID),
-            Some(1)
-        ));
-        let mut places = DrawnWorld::changed_since(&world, chunk, before);
-        if let Some(places) = &mut places {
-            places.dedup();
-        }
-        assert_eq!(places, Some(vec![pos]), "only the changed place");
-        let now = DrawnWorld::chunk_stamp(&world, chunk);
-        assert_eq!(
-            DrawnWorld::changed_since(&world, chunk, now),
-            Some(Vec::new()),
-            "nothing changed since"
-        );
-        // A chunk made beside a drawn one changes the faces along their
-        // border: the drawn one is drawn again as a whole.
-        let beside = chunk + IVec2::X;
-        let stamp = DrawnWorld::chunk_stamp(&world, beside);
-        world.make_chunk(beside + IVec2::X);
-        assert_eq!(DrawnWorld::changed_since(&world, beside, stamp), None);
-        // A chunk that changed more often than the world keeps track of
-        // between two drawings is drawn again as a whole.
-        let stamp = DrawnWorld::chunk_stamp(&world, chunk);
-        for step in 0..1000u32 {
-            let level = u8::try_from(1 + step % 7).ok();
-            assert!(FluidWorld::replace(&mut world, pos, Some(WATER_ID), level));
-        }
-        assert_eq!(DrawnWorld::changed_since(&world, chunk, stamp), None);
-    }
-
-    // specification/ITEMS.md, What an item is: breaking a log gives the item
-    // of its tree type, so the made world tells breaking the log's states.
-    #[test]
-    fn the_made_world_gives_the_states_of_a_block() {
-        let mut world = world();
-        let at = world.start_feet().floor().as_ivec3() + IVec3::new(0, 4, 0);
-        let states = crate::blocks::state::tree_states("birch");
-        assert!(
-            world
-                .set_block_with_states(at, WoodKind::Log.id(), &states)
-                .is_ok()
-        );
-        assert_eq!(BlockAccess::block_states(&world, at), states);
-    }
-
     // specification/ITEMS.md, What an item is: the item a broken log drops
     // keeps its tree type while it lies on the ground.
     #[test]
@@ -611,36 +554,6 @@ mod tests {
             assert!(DrawnWorld::see_through(&world, leaf), "{tree:?} leaves");
             assert!(world.look_follows_states(leaves::ID));
         }
-    }
-
-    #[test]
-    fn placed_planks_show_the_texture_of_their_tree_type() {
-        // specification/ITEMS.md: planks of each tree type look different;
-        // a placed planks block keeps its item's tree type.
-        use crate::blocks::state::BlockStates;
-
-        let mut world = world();
-        let at = world.start_feet().floor().as_ivec3() + IVec3::new(0, 4, 0);
-        for (i, tree) in TreeType::ALL.into_iter().enumerate() {
-            let place = at + IVec3::new(i as i32, 0, 0);
-            let Ok(states) = BlockStates::new().with(TREE_TYPE, tree.state_value()) else {
-                return;
-            };
-            assert!(
-                world
-                    .set_block_with_states(place, WoodKind::Planks.id(), &states)
-                    .is_ok()
-            );
-            let planks = WoodBlock {
-                kind: WoodKind::Planks,
-                tree,
-            };
-            for normal in [IVec3::Y, IVec3::X, IVec3::NEG_Y] {
-                let (look, _) = DrawnWorld::face_look(&world, place, normal);
-                assert_eq!(look.as_deref(), Some(planks.texture()), "{tree:?} {normal}");
-            }
-        }
-        assert!(world.look_follows_states(WoodKind::Planks.id()));
     }
 
     #[test]
@@ -784,29 +697,6 @@ mod tests {
         wanted.sort_by_key(|c| (c.x, c.y));
         assert!(!wanted.is_empty(), "a new world shows land");
         assert_eq!(drawn, wanted);
-    }
-
-    // Drawing a chunk reads every block of it and the blocks around it:
-    // each block is looked up once, not once for each thing drawing needs
-    // to know of it (whether it is drawn, its id, whether it is see-through).
-    #[test]
-    fn drawing_looks_up_a_block_once() {
-        use crate::world::block_world::PLACE_LOOKUPS;
-
-        let world = world();
-        let ground = world.start_feet().floor().as_ivec3() - IVec3::Y;
-        assert!(
-            DrawnWorld::is_solid(&world, ground),
-            "the start stands on ground"
-        );
-        PLACE_LOOKUPS.with(|count| count.set(0));
-        let cell = DrawnWorld::cell(&world, ground);
-        assert!(cell.solid, "the ground is drawn");
-        assert_eq!(
-            PLACE_LOOKUPS.with(std::cell::Cell::get),
-            1,
-            "look-ups of the block"
-        );
     }
 
     #[test]

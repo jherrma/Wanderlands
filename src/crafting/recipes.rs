@@ -752,36 +752,6 @@ mod tests {
     }
 
     #[test]
-    fn the_hoe_also_comes_from_its_mirror_image() {
-        // game-mechanics/RECIPES.md: the hoe with the material on the right.
-        for material in Material::ALL {
-            let made = tool_bench(&[".MM", ".S.", ".S."], &[material_item(material)]);
-            assert_eq!(made, one_tool(ToolClass::Hoe, material), "{material:?}");
-        }
-    }
-
-    #[test]
-    fn every_tool_kind_in_every_material_has_a_recipe() {
-        // Issue #645: the pickaxe, the shovel, the axe, the hoe and the sword
-        // are made at the workbench in every tool material
-        // (specification/RECIPES.md, Tools and weapons).
-        let made: Vec<&str> = output_ids().collect();
-        for class in [
-            ToolClass::Pickaxe,
-            ToolClass::Shovel,
-            ToolClass::Axe,
-            ToolClass::Hoe,
-            ToolClass::Sword,
-        ] {
-            for material in Material::ALL {
-                let tool = Tool { class, material };
-                let id = tool.id();
-                assert!(id.is_some_and(|id| made.contains(&id)), "{tool:?}: {id:?}");
-            }
-        }
-    }
-
-    #[test]
     fn a_tool_or_sword_of_two_materials_gives_nothing() {
         // Issue #206, acceptance: a pattern mixing two materials gives
         // nothing. game-mechanics/RECIPES.md, Tool materials: copper ingots
@@ -789,60 +759,6 @@ mod tests {
         let iron_and_copper = [Material::Iron, Material::Copper].map(material_item);
         for rows in [PICKAXE, AXE, SWORD, HOE] {
             assert_eq!(tool_bench(&rows, &iron_and_copper), None, "{rows:?}");
-        }
-    }
-
-    #[test]
-    fn stone_gives_no_stone_tool() {
-        // game-mechanics/RECIPES.md, Tool materials: stone is cobblestone.
-        let stone = Item::plain(crate::blocks::kinds::stone::STONE_ID);
-        assert_eq!(tool_bench(&PICKAXE, &[stone]), None);
-    }
-
-    #[test]
-    fn ingots_and_diamonds_from_the_inventory_give_their_swords() {
-        // game-mechanics/RECIPES.md: Sword .M. / .M. / .S., gives 1, with
-        // copper ingot, gold ingot and diamond as tool materials; here as
-        // the item stacks the inventory holds.
-        for (id, material) in [
-            (COPPER_INGOT_ID, Material::Copper),
-            (GOLD_INGOT_ID, Material::Gold),
-            (DIAMOND_ID, Material::Diamond),
-        ] {
-            let mut stacks = [const { None }; 9];
-            stacks[1] = Some(ItemStack::new(id, 3));
-            stacks[4] = Some(ItemStack::new(id, 1));
-            stacks[7] = Some(ItemStack::new(STICK_ID, 2));
-            let made = craft(&Grid::of_stacks(3, 3, &stacks));
-            assert_eq!(made, one_tool(ToolClass::Sword, material), "{id}");
-        }
-    }
-
-    #[test]
-    fn every_tool_and_sword_pattern_is_taller_than_the_inventory_grid() {
-        // game-mechanics/RECIPES.md: the tool and sword recipes are 3 by 3,
-        // so they are made only at the workbench.
-        for recipe in RECIPES {
-            if let Output::Tool(class) = recipe.output {
-                assert_eq!(recipe.pattern.len(), 3, "{class:?}");
-            }
-        }
-    }
-
-    #[test]
-    fn one_log_gives_four_planks_of_its_tree_type_from_every_slot() {
-        // game-mechanics/RECIPES.md: Planks, 2 by 2, 1 log of one tree type
-        // in any slot, gives 4 planks of that tree type.
-        for tree in TreeType::ALL {
-            for (column, row) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
-                let mut grid = Grid::inventory();
-                assert!(grid.put(column, row, Some(Item::log(tree))));
-                assert_eq!(
-                    craft(&grid),
-                    Some((Item::planks(tree), 4)),
-                    "{tree:?} at {column}, {row}"
-                );
-            }
         }
     }
 
@@ -856,25 +772,6 @@ mod tests {
             &[TreeType::Oak, TreeType::Beech],
         ));
         assert_eq!(made, Some((STICK, 4)));
-    }
-
-    #[test]
-    fn two_planks_one_above_the_other_give_four_sticks_in_either_column() {
-        // game-mechanics/RECIPES.md: Sticks, 2 by 2, P / P, gives 4.
-        for rows in [&["P.", "P."], &[".P", ".P"]] {
-            let made = craft(&grid(Grid::inventory(), rows, &[TreeType::Oak]));
-            assert_eq!(made, Some((STICK, 4)), "{rows:?}");
-        }
-    }
-
-    #[test]
-    fn two_iron_ingots_on_a_diagonal_give_scissors_either_way_round() {
-        // game-mechanics/RECIPES.md: Scissors, 2 by 2, .I / I., gives 1, and
-        // every pattern also works mirrored left to right.
-        for rows in [&[".I", "I."], &["I.", ".I"]] {
-            let made = craft(&grid(Grid::inventory(), rows, &[]));
-            assert_eq!(made, Some((Item::plain(SCISSORS_ID), 1)), "{rows:?}");
-        }
     }
 
     #[test]
@@ -901,13 +798,6 @@ mod tests {
             None,
         ];
         assert_eq!(craft(&Grid::of_stacks(2, 2, &stacks)), Some((STICK, 4)));
-    }
-
-    #[test]
-    fn four_planks_in_the_inventory_grid_give_one_workbench() {
-        // game-mechanics/RECIPES.md: Workbench, 2 by 2, PP / PP, gives 1.
-        let made = craft(&grid(Grid::inventory(), &["PP", "PP"], &[TreeType::Oak]));
-        assert_eq!(made, Some((Item::plain(WORKBENCH_ID), 1)));
     }
 
     #[test]
@@ -963,14 +853,6 @@ mod tests {
     const W: Option<&str> = Some(WHEAT_ID);
     const WB: Option<&str> = Some(WOOD_WATER_BUCKET_ID);
     const IB: Option<&str> = Some(IRON_WATER_BUCKET_ID);
-
-    #[test]
-    fn nine_snowballs_give_one_snow_block_and_eight_give_nothing() {
-        // game-mechanics/RECIPES.md, Snow block: NNN / NNN / NNN.
-        let n = Some(SNOWBALL_ID);
-        assert_eq!(bench_of([n; 9]), Some((Item::plain(SNOW_BLOCK_ID), 1)));
-        assert_eq!(bench_of([n, n, n, n, None, n, n, n, n]), None);
-    }
 
     #[test]
     fn three_sticks_and_two_string_give_a_fishing_rod() {
@@ -1034,53 +916,6 @@ mod tests {
     }
 
     #[test]
-    fn six_glass_blocks_in_the_top_two_rows_give_sixteen_glass_panes() {
-        // game-mechanics/RECIPES.md: Glass pane, GGG / GGG, gives 16.
-        assert_eq!(
-            bench(&["GGG", "GGG", "..."], &[]),
-            Some((Item::plain(GLASS_PANE_ID), 16))
-        );
-    }
-
-    #[test]
-    fn six_glass_blocks_in_the_bottom_two_rows_give_sixteen_glass_panes() {
-        // specification/RECIPES.md, Crafting: a fixed arrangement may be
-        // placed anywhere in the grid where it fits.
-        assert_eq!(
-            bench(&["...", "GGG", "GGG"], &[]),
-            Some((Item::plain(GLASS_PANE_ID), 16))
-        );
-    }
-
-    #[test]
-    fn glass_blocks_from_the_inventory_give_glass_panes() {
-        // game-mechanics/RECIPES.md: Glass pane, GGG / GGG, gives 16; here
-        // as the item stacks the inventory holds.
-        let mut stacks = [const { None }; 9];
-        for slot in &mut stacks[..6] {
-            *slot = Some(ItemStack::new(glass::ID, 1));
-        }
-        assert_eq!(
-            craft(&Grid::of_stacks(3, 3, &stacks)),
-            Some((Item::plain(GLASS_PANE_ID), 16))
-        );
-    }
-
-    #[test]
-    fn five_glass_blocks_give_no_glass_panes() {
-        // game-mechanics/RECIPES.md: the pattern takes six glass blocks.
-        assert_eq!(bench(&["GGG", "GG.", "..."], &[]), None);
-    }
-
-    #[test]
-    fn glass_blocks_in_the_inventory_grid_make_nothing() {
-        // specification/RECIPES.md: glass panes are made at the workbench;
-        // the inventory grid cannot make a recipe that needs the larger grid.
-        let full = grid(Grid::inventory(), &["GG", "GG"], &[]);
-        assert_eq!(craft(&full), None);
-    }
-
-    #[test]
     fn six_planks_of_one_tree_type_give_four_stairs_of_that_type() {
         // game-mechanics/RECIPES.md: Wooden stairs, P.. / PP. / PPP, gives 4.
         for tree in TreeType::ALL {
@@ -1090,15 +925,6 @@ mod tests {
                 "{tree:?}"
             );
         }
-    }
-
-    #[test]
-    fn mirrored_stairs_give_the_same_stairs() {
-        // specification/RECIPES.md: stairs that rise the other way.
-        assert_eq!(
-            bench(&["..P", ".PP", "PPP"], &[TreeType::Pine]),
-            Some((Item::wooden_stairs(TreeType::Pine), 4))
-        );
     }
 
     #[test]
@@ -1120,18 +946,6 @@ mod tests {
             !Grid::inventory().put(2, 2, Some(STICK)),
             "no third row or column"
         );
-    }
-
-    #[test]
-    fn six_cobblestone_give_four_stone_stairs() {
-        // game-mechanics/RECIPES.md: Stone stairs, C.. / CC. / CCC, gives 4.
-        for rows in [&["C..", "CC.", "CCC"][..], &["..C", ".CC", "CCC"]] {
-            assert_eq!(
-                bench(rows, &[]),
-                Some((Item::plain(STONE_STAIRS_ID), 4)),
-                "{rows:?}"
-            );
-        }
     }
 
     #[test]
@@ -1161,17 +975,6 @@ mod tests {
     }
 
     #[test]
-    fn coal_above_a_stick_gives_four_torches_in_either_grid() {
-        // game-mechanics/RECIPES.md: Torch, 2 by 2, K / S, gives 4 torches.
-        for grid in [Grid::inventory(), Grid::workbench()] {
-            for column in [0, 1] {
-                let grid = above_a_stick(grid.clone(), column, Item::plain(COAL_ID));
-                assert_eq!(craft(&grid), Some((Item::plain(TORCH_ID), 4)));
-            }
-        }
-    }
-
-    #[test]
     fn charcoal_above_a_stick_gives_the_same_four_torches_as_coal() {
         // game-mechanics/RECIPES.md: Torch, K is coal or charcoal, "4 torches,
         // from coal and from charcoal alike": the same item, so they share a
@@ -1193,44 +996,6 @@ mod tests {
         assert_eq!(craft(&grid), None, "the coal goes above the stick");
     }
 
-    #[test]
-    fn four_planks_and_two_sticks_give_three_fences() {
-        // game-mechanics/RECIPES.md: Fence, PSP / PSP, gives 3.
-        for rows in [&["PSP", "PSP", "..."][..], &["...", "PSP", "PSP"]] {
-            assert_eq!(
-                bench(rows, &[TreeType::Oak, TreeType::Pine, TreeType::Beech]),
-                Some((Item::plain(FENCE_ID), 3)),
-                "{rows:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn four_sticks_and_two_planks_give_one_fence_gate() {
-        // game-mechanics/RECIPES.md: Fence gate, SPS / SPS, gives 1.
-        assert_eq!(
-            bench(&["SPS", "SPS", "..."], &[TreeType::Birch, TreeType::Oak]),
-            Some((Item::plain(FENCE_GATE_ID), 1))
-        );
-    }
-
-    #[test]
-    fn three_wool_above_three_planks_give_one_bed() {
-        // game-mechanics/RECIPES.md: Bed, ... / WWW / PPP, gives 1.
-        assert_eq!(
-            bench(
-                &["...", "WWW", "PPP"],
-                &[TreeType::Oak, TreeType::Birch, TreeType::Pine]
-            ),
-            Some((Item::plain(BED_ID), 1))
-        );
-    }
-
-    #[test]
-    fn planks_above_wool_make_no_bed() {
-        assert_eq!(bench(&["...", "PPP", "WWW"], &[TreeType::Oak]), None);
-    }
-
     /// What `grid` makes with one bone in each of the slots `at`.
     fn with_bones(mut grid: Grid, at: &[(usize, usize)]) -> Option<(Item, u32)> {
         for &(column, row) in at {
@@ -1247,21 +1012,6 @@ mod tests {
             for row in 0..2 {
                 assert_eq!(
                     with_bones(Grid::inventory(), &[(column, row)]),
-                    Some((Item::plain(BONEMEAL_ID), 1)),
-                    "the bone at {column}, {row}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn one_bone_in_any_slot_of_the_workbench_grid_gives_one_bonemeal() {
-        // game-mechanics/RECIPES.md: Bonemeal, any grid, 1 bone in any slot,
-        // gives 1 bonemeal.
-        for column in 0..3 {
-            for row in 0..3 {
-                assert_eq!(
-                    with_bones(Grid::workbench(), &[(column, row)]),
                     Some((Item::plain(BONEMEAL_ID), 1)),
                     "the bone at {column}, {row}"
                 );

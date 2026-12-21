@@ -51,7 +51,7 @@ Under the surface layer, every biome is stone with ore, caves and ravines, and b
 
 ## Names and data
 
-- Biome names are our own and are recorded in `FEATURE-NAMES.md` (`ORIGINALITY.md`). Plain words such as forest, desert or plains may be used to describe a biome.
+- Biome names follow `ORIGINALITY.md`.
 - The list of biomes is data in `game-mechanics/BIOMES.md`, which the operator writes. Which flowers grow in which biome is data in `game-mechanics/FLOWERS.md`.
 
 ## Open questions

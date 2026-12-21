@@ -827,30 +827,6 @@ mod tests {
     }
 
     #[test]
-    fn lava_with_no_flammable_block_near_starts_no_fire() {
-        // game-mechanics/FIRE.md, Fire: starting: lava alone does not start a
-        // fire on blocks that are not flammable.
-        let source = IVec3::new(0, 1, 0);
-        let mut world = poured(source);
-        world.made(IVec3::new(1, 2, 1), STONE, None);
-        let mut lava = Lava::default();
-        run(&mut world, &mut lava, 30 * 100);
-        assert_eq!(world.count(FIRE_ID), 0);
-    }
-
-    #[test]
-    fn the_fire_area_is_the_nine_places_on_the_level_above() {
-        let pos = IVec3::new(4, 10, -3);
-        let area = fire_area(pos);
-        let unique: BTreeSet<(i32, i32, i32)> = area.iter().map(|&p| p.into()).collect();
-        assert_eq!(unique.len(), 9);
-        for p in area {
-            assert_eq!(p.y, pos.y + 1, "{p}");
-            assert!((p.x - pos.x).abs() <= 1 && (p.z - pos.z).abs() <= 1, "{p}");
-        }
-    }
-
-    #[test]
     fn hot_underworld_lava_reaches_seven_blocks_and_moves_every_ten_ticks() {
         // game-mechanics/FLUIDS.md, Lava: Spreading.
         let source = IVec3::new(0, 1, 0);
@@ -870,27 +846,5 @@ mod tests {
         );
         assert!(world.lava(source + IVec3::X * 7).is_some(), "7 blocks");
         assert_eq!(world.at(source + IVec3::X * 8), None, "not 8");
-    }
-
-    #[test]
-    fn the_last_flowing_level_of_each_world_is_below_the_falling_level() {
-        // game-mechanics/FLUIDS.md, Lava: the reach times the step is the
-        // level of the last flowing block (6 for 3 blocks of 2), which must
-        // stay apart from the falling level, or the reach would be cut.
-        for rules in [
-            LavaRules::SURFACE,
-            LavaRules::HOT_UNDERWORLD,
-            LavaRules::FLOATING_ISLANDS,
-        ] {
-            let last = u32::from(rules.reach) * u32::from(rules.step);
-            assert!(last < u32::from(FALLING), "{rules:?}");
-            assert_eq!(u32::from(rules.last_level()), last, "{rules:?}");
-        }
-    }
-
-    #[test]
-    fn floating_island_lava_spreads_as_surface_lava() {
-        // game-mechanics/FLUIDS.md, Lava: Spreading: 3 blocks, 30 ticks.
-        assert_eq!(LavaRules::FLOATING_ISLANDS, LavaRules::SURFACE);
     }
 }

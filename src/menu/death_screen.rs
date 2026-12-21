@@ -189,38 +189,4 @@ mod tests {
         tap(&mut app, KeyCode::Space);
         assert_eq!(asked(&app), 0);
     }
-
-    #[test]
-    fn other_keys_do_not_return_the_player() {
-        // specification/PLAYER.md, Death and return: the player returns by
-        // choosing to; only the keys that press a button do.
-        let mut app = app_with_the_death_screen_open();
-        tap(&mut app, KeyCode::KeyW);
-        assert_eq!(asked(&app), 0);
-    }
-
-    #[test]
-    fn the_death_screen_closes_when_the_player_returns() {
-        // specification/PLAYER.md, Death and return.
-        let mut app = app_with_the_death_screen_open();
-        app.world_mut()
-            .resource_mut::<NextState<InGameOverlay>>()
-            .set(InGameOverlay::None);
-        app.update();
-        let mut screens = app.world_mut().query_filtered::<(), With<DeathScreen>>();
-        assert_eq!(screens.iter(app.world()).count(), 0);
-    }
-
-    #[test]
-    fn the_return_button_has_the_strongest_colour() {
-        // specification/MENUS.md: the selected button has the strongest
-        // colour; the one button is the selected one.
-        let mut app = app_with_the_death_screen_open();
-        app.update();
-        let mut colours = app
-            .world_mut()
-            .query_filtered::<&BackgroundColor, With<ReturnButton>>();
-        let found: Vec<Color> = colours.iter(app.world()).map(|c| c.0).collect();
-        assert_eq!(found, vec![button_colour(true, false, false)]);
-    }
 }

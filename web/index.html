@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wanderlands</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+    canvas { display: block; width: 100%; height: 100%; outline: none; }
+  </style>
+</head>
+<body>
+  <canvas id="wanderlands"></canvas>
+  <script>
+    // Browsers keep sound off until the player first clicks or presses a key.
+    // The game opens its sound output at startup, before that, so every
+    // output it opens is remembered here and started on each click or key
+    // press while it is still waiting.
+    (() => {
+      const Base = window.AudioContext || window.webkitAudioContext;
+      if (!Base) return;
+      const outputs = [];
+      class Remembered extends Base {
+        constructor(...args) {
+          super(...args);
+          outputs.push(this);
+        }
+      }
+      window.AudioContext = Remembered;
+      if (window.webkitAudioContext) window.webkitAudioContext = Remembered;
+      const start = () => {
+        for (const output of outputs) {
+          if (output.state === "suspended") output.resume().catch(() => {});
+        }
+      };
+      window.addEventListener("pointerdown", start, true);
+      window.addEventListener("keydown", start, true);
+    })();
+  </script>
+  <script type="module">
+    // pkg/ is produced by scripts/build/web.sh (wasm-bindgen --target web).
+    import init from "./pkg/wanderlands.js";
+    init();
+  </script>
+</body>
+</html>
