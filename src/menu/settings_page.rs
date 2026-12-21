@@ -3,7 +3,8 @@
 //! menu. Its settings are split into sections by topic (issue #646), in this
 //! order:
 //!
-//! - Input: a slider for the mouse sensitivity, in percent.
+//! - Input: a slider for the mouse sensitivity, in percent, and one for the
+//!   field of view, in degrees (issue #828).
 //! - Sound: a slider for the volume of all sounds, in percent
 //!   (`game-mechanics/SOUND.md`, Volume setting).
 //! - Graphics: vertical sync, on or off (issue #497), a slider for the view
@@ -42,8 +43,9 @@ use super::pause_menu::PauseScreen;
 use super::slider::{place_fill, place_thumb, slider_track};
 use super::submenu::{BACK_KEY, BACK_LABEL, submenu_footer, submenu_header, submenu_screen};
 use crate::settings::{
-    DISTANCE_CHOICES, MAX_SENSITIVITY, MAX_VOLUME, MIN_SENSITIVITY, Quality, QualitySetting,
-    SENSITIVITY_STEP, Settings, VOLUME_STEP, nearest_sensitivity, nearest_volume, store_settings,
+    DISTANCE_CHOICES, FIELD_OF_VIEW_STEP, MAX_FIELD_OF_VIEW, MAX_SENSITIVITY, MAX_VOLUME,
+    MIN_FIELD_OF_VIEW, MIN_SENSITIVITY, Quality, QualitySetting, SENSITIVITY_STEP, Settings,
+    VOLUME_STEP, nearest_field_of_view, nearest_sensitivity, nearest_volume, store_settings,
 };
 use crate::storage::DataFolder;
 use crate::text::font::interface_text;
@@ -62,6 +64,7 @@ pub const SETTINGS_HINT: &str = "Changes apply at once and are saved.";
 pub const VIEW_DISTANCE_LABEL: &str = "View distance";
 pub const VOLUME_LABEL: &str = "Volume";
 pub const MOUSE_SENSITIVITY_LABEL: &str = "Mouse sensitivity";
+pub const FIELD_OF_VIEW_LABEL: &str = "Field of view";
 /// The names of the sections (plain words).
 pub const INPUT_LABEL: &str = "Input";
 pub const SOUND_LABEL: &str = "Sound";
@@ -95,7 +98,14 @@ impl SettingsSection {
     /// is left out where the game does not offer shadows.
     fn rows(self) -> Vec<SettingsAction> {
         match self {
-            SettingsSection::Input => vec![SettingsAction::Slider(SliderKind::MouseSensitivity)],
+            // The field of view sits with the mouse sensitivity, the other
+            // setting of how the view of play is seen and turned (issue
+            // #828): the Graphics section fills the page at the size the
+            // game starts with.
+            SettingsSection::Input => vec![
+                SettingsAction::Slider(SliderKind::MouseSensitivity),
+                SettingsAction::Slider(SliderKind::FieldOfView),
+            ],
             SettingsSection::Sound => vec![SettingsAction::Slider(SliderKind::Volume)],
             SettingsSection::Graphics => [
                 SettingsAction::Switch(Switch::Vsync),
@@ -259,6 +269,11 @@ pub fn sensitivity_text(percent: u32) -> String {
     format!("{percent}%")
 }
 
+/// The text beside the field of view slider, in degrees.
+pub fn field_of_view_text(degrees: u32) -> String {
+    format!("{degrees}°")
+}
+
 /// What a slider of the page sets. Each kind has its own number of stops, one
 /// for each value the setting offers, from the lowest at stop 0.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -267,6 +282,8 @@ pub enum SliderKind {
     ViewDistance,
     Volume,
     MouseSensitivity,
+    /// The field of view of the camera of play (issue #828).
+    FieldOfView,
 }
 
 /// The last stop of the view distance slider: one stop for each of
@@ -282,6 +299,11 @@ const VOLUME_LAST_STOP: usize = (MAX_VOLUME / VOLUME_STEP) as usize;
 const SENSITIVITY_LAST_STOP: usize =
     ((MAX_SENSITIVITY - MIN_SENSITIVITY) / SENSITIVITY_STEP) as usize;
 
+/// The last stop of the field of view slider: one stop for each step from
+/// [`MIN_FIELD_OF_VIEW`] to [`MAX_FIELD_OF_VIEW`].
+const FIELD_OF_VIEW_LAST_STOP: usize =
+    ((MAX_FIELD_OF_VIEW - MIN_FIELD_OF_VIEW) / FIELD_OF_VIEW_STEP) as usize;
+
 /// The stop of the view distance slider that stands for `chunks`: its place in
 /// [`DISTANCE_CHOICES`].
 fn distance_stop(chunks: u32) -> usize {
@@ -293,10 +315,11 @@ fn distance_stop(chunks: u32) -> usize {
 
 impl SliderKind {
     /// Every kind, in the order of their declaration.
-    const ALL: [SliderKind; 3] = [
+    const ALL: [SliderKind; 4] = [
         SliderKind::ViewDistance,
         SliderKind::Volume,
         SliderKind::MouseSensitivity,
+        SliderKind::FieldOfView,
     ];
 
     /// The last stop of the slider.
@@ -305,6 +328,7 @@ impl SliderKind {
             SliderKind::ViewDistance => DISTANCE_LAST_STOP,
             SliderKind::Volume => VOLUME_LAST_STOP,
             SliderKind::MouseSensitivity => SENSITIVITY_LAST_STOP,
+            SliderKind::FieldOfView => FIELD_OF_VIEW_LAST_STOP,
         }
     }
 
@@ -316,6 +340,10 @@ impl SliderKind {
             SliderKind::MouseSensitivity => {
                 ((nearest_sensitivity(settings.mouse_sensitivity) - MIN_SENSITIVITY)
                     / SENSITIVITY_STEP) as usize
+            }
+            SliderKind::FieldOfView => {
+                ((nearest_field_of_view(settings.field_of_view) - MIN_FIELD_OF_VIEW)
+                    / FIELD_OF_VIEW_STEP) as usize
             }
         }
     }
@@ -334,6 +362,9 @@ impl SliderKind {
             SliderKind::MouseSensitivity => {
                 settings.set_mouse_sensitivity(MIN_SENSITIVITY + stop as u32 * SENSITIVITY_STEP)
             }
+            SliderKind::FieldOfView => {
+                settings.set_field_of_view(MIN_FIELD_OF_VIEW + stop as u32 * FIELD_OF_VIEW_STEP)
+            }
         }
     }
 
@@ -343,6 +374,7 @@ impl SliderKind {
             SliderKind::ViewDistance => distance_text(settings.view_distance),
             SliderKind::Volume => volume_text(settings.volume),
             SliderKind::MouseSensitivity => sensitivity_text(settings.mouse_sensitivity),
+            SliderKind::FieldOfView => field_of_view_text(settings.field_of_view),
         }
     }
 
@@ -351,6 +383,7 @@ impl SliderKind {
             SliderKind::ViewDistance => VIEW_DISTANCE_LABEL,
             SliderKind::Volume => VOLUME_LABEL,
             SliderKind::MouseSensitivity => MOUSE_SENSITIVITY_LABEL,
+            SliderKind::FieldOfView => FIELD_OF_VIEW_LABEL,
         }
     }
 
@@ -1612,7 +1645,12 @@ mod tests {
         let shown: Vec<SliderKind> = sliders
             .iter(app.world())
             .map(|s| s.0)
-            .filter(|kind| !matches!(kind, SliderKind::Volume | SliderKind::MouseSensitivity))
+            .filter(|kind| {
+                !matches!(
+                    kind,
+                    SliderKind::Volume | SliderKind::MouseSensitivity | SliderKind::FieldOfView
+                )
+            })
             .collect();
         assert_eq!(shown, vec![SliderKind::ViewDistance]);
         let texts = texts(&mut app);
@@ -1930,6 +1968,10 @@ mod tests {
             (
                 SettingsSection::Input,
                 SettingsAction::Slider(SliderKind::MouseSensitivity),
+            ),
+            (
+                SettingsSection::Input,
+                SettingsAction::Slider(SliderKind::FieldOfView),
             ),
             (
                 SettingsSection::Sound,

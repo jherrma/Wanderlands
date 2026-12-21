@@ -92,6 +92,30 @@ pub(super) fn place_camera(
     }
 }
 
+/// Gives the camera of play the field of view the settings ask for
+/// (`specification/MENUS.md`, Settings), at once when it changes, from the
+/// bottom to the top of the picture. Without settings, the starting value.
+/// It changes the camera only when the angle differs.
+pub(super) fn follow_field_of_view(
+    settings: Option<Res<Settings>>,
+    mut cameras: Query<&mut Projection, With<Body>>,
+) {
+    let wanted = settings.map_or_else(
+        || Settings::default().field_of_view_radians(),
+        |settings| settings.field_of_view_radians(),
+    );
+    for mut projection in &mut cameras {
+        if let Projection::Perspective(perspective) = &*projection
+            && perspective.fov == wanted
+        {
+            continue;
+        }
+        if let Projection::Perspective(perspective) = projection.as_mut() {
+            perspective.fov = wanted;
+        }
+    }
+}
+
 pub(super) fn camera_transform(body: &Body, previous: Vec3, fraction: f32) -> Transform {
     Transform::from_translation(eye_position(
         previous,

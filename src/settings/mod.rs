@@ -6,7 +6,7 @@
 //! sets the simulation distance too (issue #644), corner shading (issue #566),
 //! the shadows and the anti-aliasing, each switched on or off and with a
 //! quality step (issues #569, #647 and #679), the volume of all sounds and
-//! the mouse sensitivity (issue #646). The file is read once at start; a missing file is a new player and gives the
+//! the mouse sensitivity (issue #646) and the field of view (issue #828). The file is read once at start; a missing file is a new player and gives the
 //! defaults, and a file that cannot be read or understood is reported in
 //! the log and also gives the defaults, never a crash (rule 28). The
 //! settings page writes the file whenever the player changes a setting.
@@ -128,6 +128,35 @@ pub fn nearest_sensitivity(percent: u32) -> u32 {
         below
     };
     nearest.clamp(MIN_SENSITIVITY, MAX_SENSITIVITY)
+}
+
+/// The narrowest field of view the player can set, in degrees from the
+/// bottom to the top of the picture (`game-mechanics/PLAYER.md`, Field of
+/// view).
+pub const MIN_FIELD_OF_VIEW: u32 = 30;
+
+/// The widest field of view the player can set, in degrees.
+pub const MAX_FIELD_OF_VIEW: u32 = 110;
+
+/// The step of the field of view setting, in degrees.
+pub const FIELD_OF_VIEW_STEP: u32 = 1;
+
+/// The field of view a new player starts with, in degrees.
+pub const STARTING_FIELD_OF_VIEW: u32 = 70;
+
+/// The field of view nearest to `degrees` that the setting offers: a step of
+/// [`FIELD_OF_VIEW_STEP`] from [`MIN_FIELD_OF_VIEW`] to
+/// [`MAX_FIELD_OF_VIEW`], the lower one when two are equally near.
+pub fn nearest_field_of_view(degrees: u32) -> u32 {
+    let degrees = degrees.clamp(MIN_FIELD_OF_VIEW, MAX_FIELD_OF_VIEW);
+    let above = degrees - MIN_FIELD_OF_VIEW;
+    let below = above / FIELD_OF_VIEW_STEP * FIELD_OF_VIEW_STEP;
+    let nearest = if above - below > FIELD_OF_VIEW_STEP / 2 {
+        below + FIELD_OF_VIEW_STEP
+    } else {
+        below
+    };
+    (MIN_FIELD_OF_VIEW + nearest).min(MAX_FIELD_OF_VIEW)
 }
 
 /// A step of a graphics setting's quality ladder (issue #647), from off to
@@ -349,6 +378,13 @@ pub struct Settings {
     /// (`specification/MENUS.md`, Settings). A file written before the
     /// setting existed starts it at [`STARTING_SENSITIVITY`].
     pub mouse_sensitivity: u32,
+    /// The field of view: the angle the view of play shows from the bottom
+    /// to the top of the picture, in degrees, [`MIN_FIELD_OF_VIEW`] to
+    /// [`MAX_FIELD_OF_VIEW`] in steps of [`FIELD_OF_VIEW_STEP`]
+    /// (`specification/MENUS.md`, Settings; `game-mechanics/PLAYER.md`,
+    /// Field of view). A file written before the setting existed starts it
+    /// at [`STARTING_FIELD_OF_VIEW`].
+    pub field_of_view: u32,
 }
 
 impl Default for Settings {
@@ -362,13 +398,14 @@ impl Default for Settings {
             anti_aliasing: STARTING_ANTI_ALIASING_SETTING,
             volume: STARTING_VOLUME,
             mouse_sensitivity: STARTING_SENSITIVITY,
+            field_of_view: STARTING_FIELD_OF_VIEW,
         }
     }
 }
 
 impl Settings {
-    /// The settings with the view distance, the volume and the mouse
-    /// sensitivity made valid, each the nearest choice, and with a quality
+    /// The settings with the view distance, the volume, the mouse
+    /// sensitivity and the field of view made valid, each the nearest choice, and with a quality
     /// step that is off replaced by the starting step.
     pub fn checked(self) -> Self {
         Self {
@@ -377,6 +414,7 @@ impl Settings {
             view_distance: nearest_distance(self.view_distance),
             volume: nearest_volume(self.volume),
             mouse_sensitivity: nearest_sensitivity(self.mouse_sensitivity),
+            field_of_view: nearest_field_of_view(self.field_of_view),
             ..self
         }
     }
@@ -412,6 +450,19 @@ impl Settings {
     pub fn set_mouse_sensitivity(&mut self, percent: u32) {
         self.mouse_sensitivity = percent;
         *self = self.checked();
+    }
+
+    /// Sets the field of view to the step nearest to `degrees`, within its
+    /// range.
+    pub fn set_field_of_view(&mut self, degrees: u32) {
+        self.field_of_view = degrees;
+        *self = self.checked();
+    }
+
+    /// The field of view of the camera of play, from the bottom to the top
+    /// of the picture, in radians.
+    pub fn field_of_view_radians(&self) -> f32 {
+        (nearest_field_of_view(self.field_of_view) as f32).to_radians()
     }
 
     /// How many times as far one mouse movement turns the view as it did
@@ -629,6 +680,28 @@ mod tests {
         );
     }
 
+    #[test]
+    fn the_field_of_view_starts_at_70_and_runs_from_30_to_110_degrees_in_steps_of_1() {
+        // game-mechanics/PLAYER.md, Field of view.
+        let mut settings = Settings::default();
+        assert_eq!(settings.field_of_view, 70, "the starting value");
+        for degrees in 30..=110 {
+            settings.set_field_of_view(degrees);
+            assert_eq!(
+                settings.field_of_view, degrees,
+                "every whole degree is offered"
+            );
+        }
+        settings.set_field_of_view(29);
+        assert_eq!(settings.field_of_view, 30, "no narrower than 30 degrees");
+        settings.set_field_of_view(0);
+        assert_eq!(settings.field_of_view, 30, "no narrower than 30 degrees");
+        settings.set_field_of_view(111);
+        assert_eq!(settings.field_of_view, 110, "no wider than 110 degrees");
+        settings.set_field_of_view(u32::MAX);
+        assert_eq!(settings.field_of_view, 110, "no wider than 110 degrees");
+    }
+
     /// A test app with a primary window and `settings`.
     fn app_with(settings: Settings) -> App {
         let mut app = App::new();
@@ -695,6 +768,7 @@ mod file_tests {
             },
             volume: 35,
             mouse_sensitivity: MAX_SENSITIVITY,
+            field_of_view: MAX_FIELD_OF_VIEW,
             ..start
         };
         assert!(
@@ -704,7 +778,8 @@ mod file_tests {
                 && changed.shadows.step != start.shadows.step
                 && changed.anti_aliasing.step != start.anti_aliasing.step
                 && changed.volume != start.volume
-                && changed.mouse_sensitivity != start.mouse_sensitivity,
+                && changed.mouse_sensitivity != start.mouse_sensitivity
+                && changed.field_of_view != start.field_of_view,
             "every setting is off its starting value"
         );
         let root = scratch("round-trip");
@@ -942,6 +1017,30 @@ mod file_tests {
                 "{written}% read as {read}%"
             );
         }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_file_from_before_the_field_of_view_starts_it_at_70_degrees_and_keeps_the_rest() {
+        // specification/MENUS.md, Settings, and game-mechanics/PLAYER.md,
+        // Field of view: the starting value is 70 degrees.
+        let root = scratch("before-field-of-view");
+        let file = settings_file(&root);
+        let old = br#"{"version": 1, "vsync": false, "view_distance": 49, "volume": 40, "mouse_sensitivity": 150}"#;
+        assert!(std::fs::write(&file, old).is_ok());
+        assert!(read_settings(&file).is_ok(), "the file is understood");
+        let read = load_settings(&file);
+        assert_eq!(read.field_of_view, 70);
+        assert_eq!(
+            (
+                read.vsync,
+                read.view_distance,
+                read.volume,
+                read.mouse_sensitivity
+            ),
+            (false, 49, 40, 150),
+            "the other settings are kept"
+        );
         let _ = std::fs::remove_dir_all(root);
     }
 
