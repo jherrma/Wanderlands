@@ -115,10 +115,7 @@ impl Mount {
     pub fn face(self) -> IVec3 {
         match self {
             Mount::Top => IVec3::Y,
-            Mount::Side(Facing::North) => IVec3::NEG_Z,
-            Mount::Side(Facing::East) => IVec3::X,
-            Mount::Side(Facing::South) => IVec3::Z,
-            Mount::Side(Facing::West) => IVec3::NEG_X,
+            Mount::Side(facing) => facing.normal(),
         }
     }
 }

@@ -11,8 +11,8 @@ use crate::blocks::def::Face;
 use crate::blocks::kinds::crops::WHEAT_ID;
 use crate::blocks::kinds::plants::WHEAT_SEEDS_ID;
 use crate::blocks::kinds::sapling::SAPLING_ITEM_ID;
-use crate::blocks::state::{BlockStates, TREE_TYPE};
-use crate::blocks::tree_type::TreeType;
+use crate::blocks::state::BlockStates;
+use crate::blocks::tree_type::tree_of;
 use crate::crafting::recipes::{
     BED_ID, BONE_ID, BONEMEAL_ID, CHARCOAL_ID, COAL_ID, COPPER_INGOT_ID, DIAMOND_ID,
     FISHING_ROD_ID, GLASS_PANE_ID, GOLD_INGOT_ID, IRON_INGOT_ID, STICK_ID, STONE_STAIRS_ID,
@@ -75,12 +75,13 @@ pub fn icon_texture(id: &str, states: &BlockStates) -> Option<String> {
 
 /// The picture of a sapling item: one of its own for each tree type, named
 /// `namespace:item/<tree>_sapling` (issue #717). `None` for any other item
-/// and for a sapling without a known tree type.
+/// and for a sapling of a tree type the game does not know.
 fn sapling_texture(id: &str, states: &BlockStates) -> Option<String> {
     if id != SAPLING_ITEM_ID {
         return None;
     }
-    let tree = states.get(TREE_TYPE).and_then(TreeType::from_state_value)?;
+    // A sapling given no tree type is an oak sapling (`specification/BLOCKS.md`, Trees: Oak).
+    let tree = tree_of(states)?;
     Some(format!("wanderlands:item/{}_sapling", tree.state_value()))
 }
 

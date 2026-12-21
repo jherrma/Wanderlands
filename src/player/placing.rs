@@ -13,7 +13,9 @@
 //! (`specification/BLOCKS.md`, Plants). A torch is set on the top or a side
 //! of a block that stops the player, never under one, and takes the side it is
 //! set on as a state; a torch put into water is destroyed into a torch item
-//! (`specification/BLOCKS.md`, Torch).
+//! (`specification/BLOCKS.md`, Torch). A placed furnace shows its front to
+//! the player who placed it and does not burn yet (`specification/BLOCKS.md`,
+//! Furnace).
 //!
 //! A hoe used on dirt or a grass block tills it, and a potato, a carrot or
 //! wheat seeds used on tilled dirt are planted on it ([`farm`]), also when
@@ -84,7 +86,8 @@ pub fn place_target(
 
 /// The states a block placed at `target` against the block `against` by the
 /// player with `body` takes from its item's states `item`: a log also takes
-/// its orientation from where it is placed, and a torch the side it is set on.
+/// its orientation from where it is placed, a torch the side it is set on,
+/// and a furnace its front toward the player.
 /// `None` if the states cannot be made, or if the block cannot be placed
 /// against that side: a torch is never set under a block.
 pub fn placed_states(
@@ -100,6 +103,9 @@ pub fn placed_states(
     }
     if id == snow::SNOW_ID {
         return Some(snow::layer_states(1));
+    }
+    if id == furnace::FURNACE_ID {
+        return Some(furnace::placed_states(body.yaw));
     }
     if WoodKind::from_id(id) != Some(WoodKind::Log) {
         return Some(item.clone());

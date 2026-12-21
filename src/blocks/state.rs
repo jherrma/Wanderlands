@@ -17,9 +17,16 @@ use std::fmt;
 pub const TREE_TYPE: &str = "tree_type";
 /// The name of a log's orientation state.
 pub const ORIENTATION: &str = "orientation";
-/// The name of the facing state of stairs, and of the side a torch is set
-/// on.
+/// The name of the facing state of stairs and the furnace, and of the side a
+/// torch is set on.
 pub const FACING: &str = "facing";
+/// The name of the furnace's lit state: whether it burns.
+pub const LIT: &str = "lit";
+/// The value of a state that holds, such as a furnace that is lit
+/// (`game-mechanics/BLOCKS.md`, Blocks: ids and states: lit is yes or no).
+pub const YES: &str = "yes";
+/// The value of a state that does not hold.
+pub const NO: &str = "no";
 /// The name of a crop's growth-stage state.
 pub const GROWTH_STAGE: &str = "growth_stage";
 /// The name of the wet state of tilled dirt.
