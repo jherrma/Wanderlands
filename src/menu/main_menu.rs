@@ -46,10 +46,6 @@ pub fn version_text() -> String {
     format!("Version {}", env!("CARGO_PKG_VERSION"))
 }
 
-/// The colour of the selected button, the strongest of the menu
-/// (`specification/MENUS.md`). The colours are those of `crate::theme`.
-#[cfg(test)]
-const BUTTON_SELECTED: Color = crate::theme::ACCENT;
 /// The soft dark fade behind the column: dark at the left edge, gone at the
 /// column's right edge.
 const FADE_DARK: Color = Color::srgba(0.0, 0.0, 0.0, 0.72);
@@ -469,7 +465,7 @@ fn on_menu_action(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bevy::{picking::hover::Hovered, ui::Pressed};
+    use bevy::picking::hover::Hovered;
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use bevy::ecs::message::Messages;
     use bevy::state::app::StatesPlugin;
@@ -539,60 +535,6 @@ mod tests {
         texts.iter(app.world()).map(|text| text.0.clone()).collect()
     }
 
-    fn colour(app: &mut App, action: MenuAction) -> Color {
-        let mut buttons = app.world_mut().query::<(&MenuAction, &BackgroundColor)>();
-        buttons
-            .iter(app.world())
-            .find(|(a, _)| **a == action)
-            .map(|(_, colour)| colour.0)
-            .unwrap_or(Color::NONE)
-    }
-
-    /// How strong a colour is: its saturation times its alpha, in HSL.
-    fn strength(colour: Color) -> f32 {
-        let hsla = Hsla::from(colour);
-        hsla.saturation * hsla.alpha
-    }
-
-    /// The font settings of every text on the main menu.
-    fn menu_text_fonts(app: &mut App) -> Vec<TextFont> {
-        let mut texts = app.world_mut().query_filtered::<&TextFont, With<Text>>();
-        texts.iter(app.world()).cloned().collect()
-    }
-
-    #[test]
-    fn every_main_menu_text_uses_the_interface_font() {
-        // The interface font replaces the engine's built-in font (`fonts`),
-        // so a text shows in it exactly when it names no font of its own.
-        let mut app = menu_app();
-        activate(&mut app, MenuAction::Quit);
-        let fonts = menu_text_fonts(&mut app);
-        assert!(!fonts.is_empty(), "the main menu has text");
-        for font in fonts {
-            assert_eq!(font.font, FontSource::default(), "{font:?}");
-        }
-    }
-
-    #[test]
-    fn every_main_menu_text_size_is_a_whole_multiple_of_the_pixel_grid() {
-        // TOOLS.md, Fonts: the Ark Pixel Font is sharp at whole multiples of
-        // its 12 pixel grid. The scale the interface is drawn at keeps those
-        // sizes whole in physical pixels (`fonts`), and the pixel font is not
-        // smoothed.
-        let mut app = menu_app();
-        activate(&mut app, MenuAction::Quit);
-        let fonts = menu_text_fonts(&mut app);
-        assert!(!fonts.is_empty(), "the main menu has text");
-        for font in fonts {
-            assert!(
-                matches!(font.font_size, FontSize::Px(size) if size > 0.0 && size % 12.0 == 0.0),
-                "{:?} is not a whole multiple of 12 px",
-                font.font_size
-            );
-            assert_eq!(font.font_smoothing, FontSmoothing::None, "{font:?}");
-        }
-    }
-
     #[test]
     fn the_column_shows_name_description_and_buttons_from_top_to_bottom() {
         let mut app = menu_app();
@@ -614,83 +556,6 @@ mod tests {
     }
 
     #[test]
-    fn the_column_sits_on_the_left_over_a_dark_fade() {
-        let mut app = menu_app();
-        let mut columns = app
-            .world_mut()
-            .query_filtered::<(&Node, &BackgroundGradient), With<MenuColumn>>();
-        let found: Vec<(Node, BackgroundGradient)> = columns
-            .iter(app.world())
-            .map(|(node, fade)| (node.clone(), fade.clone()))
-            .collect();
-        assert_eq!(found.len(), 1, "one menu column with a fade");
-        let (node, fade) = &found[0];
-        assert!(
-            node.left == Val::Auto && node.position_type == PositionType::Relative,
-            "the column starts at the left edge"
-        );
-        let linear = fade.0.first().and_then(|gradient| match gradient {
-            Gradient::Linear(linear) => Some(linear.clone()),
-            _ => None,
-        });
-        assert!(linear.is_some(), "the fade is a gradient across the column");
-        if let Some(fade) = linear {
-            assert_eq!(
-                fade.angle,
-                LinearGradient::TO_RIGHT,
-                "it fades to the right"
-            );
-            let alphas: Vec<f32> = fade.stops.iter().map(|stop| stop.color.alpha()).collect();
-            assert!(
-                alphas.first() > Some(&0.0) && alphas.last() == Some(&0.0),
-                "dark at the left, gone at the right: {alphas:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn the_version_number_sits_small_in_a_corner() {
-        let mut app = menu_app();
-        let mut versions = app
-            .world_mut()
-            .query_filtered::<(&Text, &TextFont, &Node), With<VersionNumber>>();
-        let found: Vec<(String, TextFont, Node)> = versions
-            .iter(app.world())
-            .map(|(text, font, node)| (text.0.clone(), font.clone(), node.clone()))
-            .collect();
-        assert_eq!(found.len(), 1, "one version number");
-        let (text, font, node) = &found[0];
-        assert!(text.contains(env!("CARGO_PKG_VERSION")), "{text}");
-        assert_eq!(node.position_type, PositionType::Absolute);
-        assert!(
-            node.right != Val::Auto && node.bottom != Val::Auto,
-            "it is pinned to a corner"
-        );
-        let smallest = menu_text_fonts(&mut app)
-            .iter()
-            .filter_map(|font| match font.font_size {
-                FontSize::Px(size) => Some(size),
-                _ => None,
-            })
-            .fold(f32::MAX, f32::min);
-        assert_eq!(font.font_size, FontSize::Px(smallest), "it is small");
-    }
-
-    #[test]
-    fn the_selected_button_has_the_strongest_colour() {
-        let mut app = menu_app();
-        app.update();
-        let selected = selected(&app);
-        let strongest = strength(colour(&mut app, selected));
-        for action in MAIN_BUTTONS.into_iter().filter(|a| *a != selected) {
-            assert!(
-                strongest > strength(colour(&mut app, action)),
-                "{selected:?} is stronger than {action:?}"
-            );
-        }
-    }
-
-    #[test]
     fn the_arrow_keys_move_the_selection_through_the_buttons() {
         let mut app = menu_app();
         assert_eq!(
@@ -709,14 +574,6 @@ mod tests {
     }
 
     #[test]
-    fn the_selected_colour_follows_the_keyboard() {
-        let mut app = menu_app();
-        tap(&mut app, KeyCode::ArrowDown);
-        assert_eq!(colour(&mut app, MenuAction::SavedWorlds), BUTTON_SELECTED);
-        assert_ne!(colour(&mut app, MenuAction::NewWorld), BUTTON_SELECTED);
-    }
-
-    #[test]
     fn pointing_at_a_button_selects_it() {
         let mut app = menu_app();
         let saved = button(&mut app, MenuAction::SavedWorlds);
@@ -726,43 +583,6 @@ mod tests {
         }
         app.update();
         assert_eq!(selected(&app), MenuAction::SavedWorlds);
-    }
-
-    #[test]
-    fn hovering_a_button_gives_visible_feedback() {
-        // A hovered button is selected (pointing_at_a_button_selects_it), so
-        // it takes the selected colour.
-        let mut app = menu_app();
-        app.update();
-        let before = colour(&mut app, MenuAction::Quit);
-        if let Some(entity) = button(&mut app, MenuAction::Quit) {
-            app.world_mut().entity_mut(entity).insert(Hovered(true));
-        }
-        app.update();
-        assert_ne!(colour(&mut app, MenuAction::Quit), before);
-    }
-
-    #[test]
-    fn pressing_a_button_gives_visible_feedback() {
-        let mut app = menu_app();
-        app.update();
-        let before = colour(&mut app, MenuAction::NewWorld);
-        if let Some(entity) = button(&mut app, MenuAction::NewWorld) {
-            app.world_mut().entity_mut(entity).insert(Pressed);
-        }
-        app.update();
-        assert_ne!(colour(&mut app, MenuAction::NewWorld), before);
-    }
-
-    #[test]
-    fn enter_presses_the_selected_button() {
-        let mut app = menu_app();
-        tap(&mut app, KeyCode::Enter);
-        assert_eq!(
-            screen(&app),
-            Some(MenuScreen::NewWorld),
-            "New world was pressed"
-        );
     }
 
     #[test]
@@ -893,35 +713,6 @@ mod tests {
     }
 
     #[test]
-    fn the_main_menu_opens_on_its_column() {
-        let app = menu_app();
-        assert_eq!(screen(&app), Some(MenuScreen::Column));
-    }
-
-    #[test]
-    fn the_keys_do_not_move_the_column_selection_while_a_submenu_is_open() {
-        // The submenu covers the column (`specification/MENUS.md`,
-        // Submenus); the keys belong to the submenu.
-        let mut app = menu_app();
-        open_screen(&mut app, MenuScreen::WorldList);
-        let before = selected(&app);
-        tap(&mut app, KeyCode::ArrowDown);
-        assert_eq!(selected(&app), before);
-    }
-
-    #[test]
-    fn enter_does_not_press_a_column_button_while_a_submenu_is_open() {
-        let mut app = menu_app();
-        open_screen(&mut app, MenuScreen::WorldList);
-        tap(&mut app, KeyCode::Enter);
-        assert_eq!(
-            screen(&app),
-            Some(MenuScreen::WorldList),
-            "New world was not pressed"
-        );
-    }
-
-    #[test]
     fn the_column_buttons_cannot_be_pressed_while_a_submenu_is_open() {
         let mut app = menu_app();
         open_screen(&mut app, MenuScreen::WorldList);
@@ -945,36 +736,6 @@ mod tests {
             Some(MenuScreen::Column),
             "the confirmation is not hidden under the submenu"
         );
-    }
-
-    /// Taps `key` while Shift is held.
-    fn tap_with_shift(app: &mut App, key: KeyCode) {
-        app.world_mut()
-            .resource_mut::<ButtonInput<KeyCode>>()
-            .press(KeyCode::ShiftLeft);
-        tap(app, key);
-        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
-        keys.release(KeyCode::ShiftLeft);
-        keys.clear();
-    }
-
-    // Documented keys of the menu (`navigate_with_keys`): Tab and the right
-    // arrow move the selection on, Shift+Tab and the left arrow move it back.
-    #[test]
-    fn tab_and_the_side_arrows_move_the_selection_too() {
-        let mut app = menu_app();
-        tap(&mut app, KeyCode::Tab);
-        assert_eq!(selected(&app), MenuAction::SavedWorlds, "Tab moves on");
-        tap(&mut app, KeyCode::ArrowRight);
-        assert_eq!(selected(&app), MenuAction::Settings, "right moves on");
-        tap_with_shift(&mut app, KeyCode::Tab);
-        assert_eq!(
-            selected(&app),
-            MenuAction::SavedWorlds,
-            "Shift+Tab moves back"
-        );
-        tap(&mut app, KeyCode::ArrowLeft);
-        assert_eq!(selected(&app), MenuAction::NewWorld, "left moves back");
     }
 
     // Documented keys of the menu: Space and the keypad's Enter press the

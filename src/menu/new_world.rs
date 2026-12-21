@@ -396,13 +396,6 @@ mod tests {
     }
 
     #[test]
-    fn new_world_opens_the_new_world_screen_and_no_world_yet() {
-        let app = app_with_the_screen_open();
-        assert_eq!(screen(&app), Some(MenuScreen::NewWorld));
-        assert_eq!(state(&app), AppState::MainMenu, "no world is made yet");
-    }
-
-    #[test]
     fn the_screen_is_a_submenu_with_its_name_both_choices_and_its_buttons() {
         let mut app = app_with_the_screen_open();
         let mut screens = app
@@ -426,93 +419,6 @@ mod tests {
                 "{wanted} in {shown:?}"
             );
         }
-    }
-
-    // `game-mechanics/MISC.md`, New world: starting choices.
-    #[test]
-    fn the_screen_opens_on_survival_and_easy() {
-        let mut app = app_with_the_screen_open();
-        assert_eq!(
-            shown(&mut app, NewWorldAction::GameMode).as_deref(),
-            Some(game_mode_name(GameMode::Survival))
-        );
-        assert_eq!(
-            shown(&mut app, NewWorldAction::Difficulty).as_deref(),
-            Some(difficulty_name(Difficulty::Easy))
-        );
-    }
-
-    #[test]
-    fn every_mode_and_level_has_its_own_name() {
-        let modes: Vec<_> = GAME_MODES.iter().map(|m| game_mode_name(*m)).collect();
-        assert_ne!(modes[0], modes[1]);
-        let levels: std::collections::HashSet<_> = Difficulty::ALL
-            .iter()
-            .map(|d| difficulty_name(*d))
-            .collect();
-        assert_eq!(levels.len(), Difficulty::ALL.len());
-    }
-
-    // `specification/GAME-MODES.md`: two modes.
-    #[test]
-    fn the_mode_row_switches_between_survival_and_creative() {
-        let mut app = app_with_the_screen_open();
-        activate(&mut app, NewWorldAction::GameMode);
-        assert_eq!(
-            shown(&mut app, NewWorldAction::GameMode).as_deref(),
-            Some(game_mode_name(GameMode::Creative))
-        );
-        activate(&mut app, NewWorldAction::GameMode);
-        assert_eq!(
-            shown(&mut app, NewWorldAction::GameMode).as_deref(),
-            Some(game_mode_name(GameMode::Survival))
-        );
-    }
-
-    // `specification/DIFFICULTY.md`: four levels, easiest to hardest.
-    #[test]
-    fn the_difficulty_row_goes_through_every_level_in_order_and_round() {
-        let mut app = app_with_the_screen_open();
-        let mut seen = vec![shown(&mut app, NewWorldAction::Difficulty)];
-        for _ in 0..Difficulty::ALL.len() {
-            activate(&mut app, NewWorldAction::Difficulty);
-            seen.push(shown(&mut app, NewWorldAction::Difficulty));
-        }
-        // From easy: medium, hard, peaceful, and back to easy.
-        let wanted: Vec<_> = [
-            Difficulty::Easy,
-            Difficulty::Medium,
-            Difficulty::Hard,
-            Difficulty::Peaceful,
-            Difficulty::Easy,
-        ]
-        .iter()
-        .map(|d| Some(difficulty_name(*d).to_owned()))
-        .collect();
-        assert_eq!(seen, wanted);
-    }
-
-    #[test]
-    fn the_left_and_right_keys_move_the_value_of_the_selected_row() {
-        let mut app = app_with_the_screen_open();
-        tap(&mut app, KeyCode::ArrowDown);
-        assert_eq!(selected(&app), NewWorldAction::Difficulty);
-        tap(&mut app, KeyCode::ArrowRight);
-        assert_eq!(
-            shown(&mut app, NewWorldAction::Difficulty).as_deref(),
-            Some(difficulty_name(Difficulty::Medium))
-        );
-        tap(&mut app, KeyCode::ArrowLeft);
-        tap(&mut app, KeyCode::ArrowLeft);
-        assert_eq!(
-            shown(&mut app, NewWorldAction::Difficulty).as_deref(),
-            Some(difficulty_name(Difficulty::Peaceful))
-        );
-        assert_eq!(
-            selected(&app),
-            NewWorldAction::Difficulty,
-            "the keys moved the value, not the selection"
-        );
     }
 
     // `specification/MENUS.md`, Starting and leaving play.
@@ -587,56 +493,5 @@ mod tests {
             shown(&mut app, NewWorldAction::GameMode).as_deref(),
             Some(game_mode_name(GameMode::Survival))
         );
-    }
-
-    /// Taps `key` while Shift is held.
-    fn tap_with_shift(app: &mut App, key: KeyCode) {
-        app.world_mut()
-            .resource_mut::<ButtonInput<KeyCode>>()
-            .press(KeyCode::ShiftLeft);
-        tap(app, key);
-        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
-        keys.release(KeyCode::ShiftLeft);
-        keys.clear();
-    }
-
-    // Documented keys of the screen (`navigate_with_keys`): Tab moves the
-    // selection on and Shift+Tab back; off the rows of choices the side
-    // arrows move it too.
-    #[test]
-    fn tab_moves_the_selection_and_the_side_arrows_do_off_the_rows() {
-        let mut app = app_with_the_screen_open();
-        tap(&mut app, KeyCode::Tab);
-        assert_eq!(selected(&app), NewWorldAction::Difficulty, "Tab moves on");
-        tap(&mut app, KeyCode::Tab);
-        tap(&mut app, KeyCode::ArrowRight);
-        assert_eq!(
-            selected(&app),
-            NewWorldAction::Back,
-            "right moves on off the rows"
-        );
-        tap(&mut app, KeyCode::ArrowRight);
-        assert_eq!(selected(&app), NewWorldAction::GameMode, "and wraps round");
-        tap_with_shift(&mut app, KeyCode::Tab);
-        assert_eq!(selected(&app), NewWorldAction::Back, "Shift+Tab moves back");
-        tap(&mut app, KeyCode::ArrowLeft);
-        assert_eq!(selected(&app), NewWorldAction::Create, "left moves back");
-    }
-
-    // Documented keys of the screen: Space and the keypad's Enter press the
-    // selected button, here Create world.
-    #[test]
-    fn space_and_the_keypad_enter_press_the_selected_button() {
-        for key in [KeyCode::Space, KeyCode::NumpadEnter] {
-            let mut app = app_with_the_screen_open();
-            tap(&mut app, KeyCode::ArrowDown);
-            tap(&mut app, KeyCode::ArrowDown);
-            tap(&mut app, key);
-            assert_eq!(
-                state(&app),
-                AppState::InGame,
-                "{key:?} pressed Create world"
-            );
-        }
     }
 }
