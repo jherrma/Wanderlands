@@ -55,6 +55,9 @@ const STEADY_UNITS_PER_TICK: u32 = 4 * UNITS_PER_EXHAUSTION / (60 * TICKS_PER_SE
 /// Running adds 0.1 for each block run (`game-mechanics/FOOD.md`, Food:
 /// exhaustion and falling hunger, table).
 const RUN_UNITS_PER_BLOCK: u32 = UNITS_PER_EXHAUSTION / 10;
+/// Swimming adds 0.01 for each block swum, unless the player runs in the
+/// water, which counts as running.
+const SWIM_UNITS_PER_BLOCK: u32 = UNITS_PER_EXHAUSTION / 100;
 /// A jump adds 0.05.
 const JUMP_UNITS: u32 = UNITS_PER_EXHAUSTION / 20;
 /// A jump while running adds 0.2, in place of the plain jump's.
@@ -180,9 +183,11 @@ impl PlayerHunger {
                 JUMP_UNITS
             };
         }
+        let moved = Vec2::new(body.feet.x - from.x, body.feet.z - from.z).length();
         if body.running && !body.flying {
-            let run = Vec2::new(body.feet.x - from.x, body.feet.z - from.z).length();
-            self.work += (run * RUN_UNITS_PER_BLOCK as f32).round() as u32;
+            self.work += (moved * RUN_UNITS_PER_BLOCK as f32).round() as u32;
+        } else if body.swimming {
+            self.work += (moved * SWIM_UNITS_PER_BLOCK as f32).round() as u32;
         }
     }
 }
@@ -877,5 +882,17 @@ mod tests {
         // Flying is creative only, where nothing falls; running while flying
         // is no run on the ground.
         assert_eq!(work_of(&walker(true, true, false)), 0);
+    }
+
+    #[test]
+    fn swimming_adds_0_01_exhaustion_per_block_and_running_in_water_counts_as_running() {
+        // game-mechanics/FOOD.md, table: swimming 0.01 per block (30 units);
+        // running in water follows the running rule (0.1 per block).
+        let swimmer = |running| Body {
+            swimming: true,
+            ..walker(running, false, false)
+        };
+        assert_eq!(work_of(&swimmer(false)), 30, "swimming");
+        assert_eq!(work_of(&swimmer(true)), 300, "running in water");
     }
 }

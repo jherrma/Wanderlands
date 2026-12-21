@@ -34,7 +34,7 @@ use breaking::{BlockBroken, BreakProgress};
 use cursor::{hold_cursor, hold_cursor_again, release_cursor};
 use ground::{BlockEditor, Ground};
 use input::{ForwardPresses, move_input};
-use movement::{Body, tick};
+use movement::{Body, tick_in_water};
 use view::{
     MouseCounts, PointerHeld, PreviousFeet, camera_transform, follow_field_of_view, look_around,
     place_camera,
@@ -328,7 +328,13 @@ fn move_player<G: Ground>(
             ..keys_held
         };
         previous.0 = body.feet;
-        let landed = tick(&mut body, input, |pos| shown.collision(pos));
+        let landed = tick_in_water(
+            &mut body,
+            input,
+            |pos| shown.collision(pos),
+            |pos| shown.is_water(pos),
+            |eye| shown.eye_in_water(eye),
+        );
         if let Some(hunger) = hunger.as_deref_mut() {
             hunger.note_movement(&body, previous.0);
         }
@@ -1250,8 +1256,12 @@ mod tests {
                 .map_or(Collision::Passable, crate::world::block_kinds::collision_of)
         }
 
+        fn is_water(&self, pos: IVec3) -> bool {
+            self.at(pos) == Some(crate::blocks::breaking::WATER_ID)
+        }
+
         fn eye_in_water(&self, eye: Vec3) -> bool {
-            self.at(eye.floor().as_ivec3()) == Some(crate::blocks::breaking::WATER_ID)
+            self.is_water(eye.floor().as_ivec3())
         }
 
         fn start_feet(&self) -> Vec3 {
@@ -1943,6 +1953,38 @@ mod tests {
             app.update();
         }
         assert_eq!(air_units(&mut app), 0);
+    }
+
+    #[test]
+    fn a_player_in_the_water_of_a_world_swims_at_the_swimming_speed() {
+        // specification/FLUIDS.md, The player and water: in water the player
+        // moves more slowly than on land; game-mechanics/PLAYER.md, Player:
+        // swimming: 2.20 blocks per second with the eyes out of the water.
+        // One block of water on the ground ahead keeps the eyes out.
+        let mut yard = Yard::default();
+        for z in -30..=1 {
+            for x in -1..=1 {
+                yard.set(
+                    IVec3::new(x, 65, z),
+                    Some(crate::blocks::breaking::WATER_ID),
+                );
+            }
+        }
+        let mut app = app_in_the_yard(GameMode::Survival, yard);
+        keys(&mut app).press(KeyCode::KeyW);
+        for _ in 0..5 {
+            app.update();
+        }
+        let from = player_body(&mut app).feet;
+        // Each update of this app is one tick: 20 make a second.
+        for _ in 0..20 {
+            app.update();
+        }
+        let covered = (player_body(&mut app).feet - from).length();
+        assert!(
+            (covered - 2.20).abs() < 0.01,
+            "swam {covered} blocks in a second, expected 2.20"
+        );
     }
 
     #[test]
