@@ -39,6 +39,9 @@ const MAX_TEXTURE_NAME: usize = 128;
 /// The largest crafting grid is 3 by 3.
 const MAX_PATTERN: usize = 3;
 
+/// The most items one craft of a recipe may make.
+const MAX_COUNT: i64 = 64;
+
 /// An item a script defines.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ItemDef {
@@ -535,10 +538,10 @@ fn parse_recipe(table: &Table) -> mlua::Result<Recipe> {
         Value::Nil => 1.0,
         value => number_of(value, "count")?,
     };
-    if count.fract() != 0.0 || !(1.0..=super::craft::MAX_COUNT as f64).contains(&count) {
+    if count.fract() != 0.0 || !(1.0..=MAX_COUNT as f64).contains(&count) {
         return Err(bad(format!(
             "count must be a whole number from 1 to {}",
-            super::craft::MAX_COUNT
+            MAX_COUNT
         )));
     }
     let output = parse_out(table.get::<Value>("output")?)?;
