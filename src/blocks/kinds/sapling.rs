@@ -92,6 +92,18 @@ impl Sapling {
         }
     }
 
+    /// The logical name of its picture, for the asset lookup: the small
+    /// plant of its tree type, drawn cut out, the same picture its item
+    /// shows.
+    pub fn texture(self) -> &'static str {
+        match self.tree {
+            TreeType::Oak => "wanderlands:block/oak_sapling",
+            TreeType::Birch => "wanderlands:block/birch_sapling",
+            TreeType::Beech => "wanderlands:block/beech_sapling",
+            TreeType::Pine => "wanderlands:block/pine_sapling",
+        }
+    }
+
     /// A sapling is a small passable plant (`game-mechanics/BLOCKS.md`, Blocks:
     /// properties).
     pub fn is_solid(self) -> bool {

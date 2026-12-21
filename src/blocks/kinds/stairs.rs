@@ -223,8 +223,8 @@ impl Stairs {
 
     /// The logical name of the face texture, for the asset lookup
     /// (`src/assets.rs`). Wooden stairs look like the planks of their tree
-    /// type. `None` for stone stairs: the game spec does not say how they
-    /// look.
+    /// type, and stone stairs like the cobblestone they are made of (issue
+    /// #147: stone stairs match the stone family).
     pub fn texture(self) -> Option<&'static str> {
         match self {
             Stairs::Wooden(tree) => Some(
@@ -234,10 +234,13 @@ impl Stairs {
                 }
                 .texture(),
             ),
-            Stairs::Stone => None,
+            Stairs::Stone => Some(STONE_STAIRS_TEXTURE),
         }
     }
 }
+
+/// The logical name of the texture of stone stairs: the cobblestone face.
+pub const STONE_STAIRS_TEXTURE: &str = "wanderlands:block/cobblestone";
 
 /// A placed stair block: its kind and tree type, and its facing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

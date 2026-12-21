@@ -230,15 +230,7 @@ const SPEC_BLOCKS: &[&str] = &[
 /// face, each part of issue #798. The list only shrinks: the check below
 /// fails when a kind on it gets its textures, so that it leaves the list,
 /// and when a kind not on it loses one.
-const NOT_YET: &[&str] = &[
-    "wanderlands:block:sapling",
-    "wanderlands:block:fire",
-    "wanderlands:block:bed",
-    "wanderlands:block:fence",
-    "wanderlands:block:fence_gate",
-    "wanderlands:block:wooden_stairs",
-    "wanderlands:block:stone_stairs",
-];
+const NOT_YET: &[&str] = &["wanderlands:block:fire"];
 
 /// The states a block of the kind `id` is checked in: every tree type for
 /// the kinds with a tree-type state, every growth stage for a crop, and no

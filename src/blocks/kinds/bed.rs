@@ -65,6 +65,15 @@ pub const BED: BedDef = BedDef {
     collision_height: 1.0,
 };
 
+/// The logical name of the texture of the bed's top: the blanket.
+pub const TOP_TEXTURE: &str = "wanderlands:block/bed_top";
+
+/// The logical name of the texture of the bed's sides: the blanket over the
+/// wooden frame. Which of its two squares is the head and which the foot is
+/// open in the game spec (`game-mechanics/BLOCKS.md`, Blocks: ids and states),
+/// so both squares look alike.
+pub const SIDE_TEXTURE: &str = "wanderlands:block/bed_side";
+
 /// The four directions a bed can lie in, along the grid.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Direction {

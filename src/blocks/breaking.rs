@@ -25,7 +25,9 @@ use crate::blocks::kinds::furnace;
 use crate::blocks::kinds::glass;
 use crate::blocks::kinds::leaves::{self, DropDraws, Leaves};
 use crate::blocks::kinds::plants::{Plant, PlantDrop};
+use crate::blocks::kinds::sapling::{SAPLING_ID, Sapling};
 use crate::blocks::kinds::snow;
+use crate::blocks::kinds::stairs::Stairs;
 use crate::blocks::kinds::stone;
 use crate::blocks::kinds::torch;
 use crate::blocks::kinds::wood::{Log, WoodBlock, WoodKind};
@@ -239,13 +241,26 @@ pub fn face_texture(id: &str, face: Face) -> Option<String> {
             }
             .to_owned(),
         ),
-        Family::Fence(_)
-        | Family::Bed
-        | Family::Wood(_)
+        Family::Fence(block) => Some(block.texture.to_owned()),
+        Family::Bed => Some(
+            match face {
+                Face::Top => bed::TOP_TEXTURE,
+                Face::Side => bed::SIDE_TEXTURE,
+                // The frame's underside: the oak planks.
+                Face::Bottom => WoodBlock {
+                    kind: WoodKind::Planks,
+                    tree: TreeType::Oak,
+                }
+                .texture(),
+            }
+            .to_owned(),
+        ),
+        Family::StoneStairs => Stairs::Stone.texture().map(str::to_owned),
+        // Their look follows their tree type: see [`block_face_texture`].
+        Family::Wood(_)
         | Family::Leaves
         | Family::Sapling
         | Family::WoodenStairs
-        | Family::StoneStairs
         | Family::Water
         | Family::Lava
         | Family::Fire
@@ -269,7 +284,8 @@ pub fn item_face_texture(id: &str, states: &BlockStates, face: Face) -> Option<S
 /// The logical name of the texture `face` of the block `id` in the states
 /// `states` shows, if it has one. Where a block's look follows a state, it
 /// follows it here: logs, planks and leaves show their tree type (a log its
-/// rings on the top and the bottom), a crop its growth stage. Every other
+/// rings on the top and the bottom), saplings and wooden stairs their tree
+/// type too, a crop its growth stage. Every other
 /// kind shows the texture of [`face_texture`].
 pub fn block_face_texture(id: &str, states: &BlockStates, face: Face) -> Option<String> {
     let tree = states.get(TREE_TYPE).and_then(TreeType::from_state_value);
@@ -278,6 +294,14 @@ pub fn block_face_texture(id: &str, states: &BlockStates, face: Face) -> Option<
     }
     if let Some(crop) = Crop::from_id(id) {
         return Some(crop.texture(crops::stage(states)).to_owned());
+    }
+    if let Some(tree) = tree {
+        if id == SAPLING_ID {
+            return Some(Sapling { tree }.texture().to_owned());
+        }
+        if id == Stairs::WOODEN_ID {
+            return Stairs::Wooden(tree).texture().map(str::to_owned);
+        }
     }
     let wood = states
         .get(TREE_TYPE)
