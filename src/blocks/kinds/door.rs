@@ -475,15 +475,17 @@ mod tests {
 
     #[test]
     fn a_door_alone_opens_by_itself() {
-        // Two doors side by side with no wall beside either are two doors.
+        // Two doors side by side with no wall beside either are two doors,
+        // each with its hinge on the same side: the second stands on the
+        // side of the first away from the first's hinge.
         let mut room = floored();
         let (a, b) = (IVec3::new(0, 1, 0), IVec3::new(1, 1, 0));
         room.place_door(a, 0.0);
         room.place_door(b, 0.0);
-        let changes = used(&room, b);
+        let changes = used(&room, a);
         room.apply(changes);
-        assert!(room.is_open(b) && room.is_open(b + IVec3::Y));
-        assert!(!room.is_open(a), "the other door stays closed");
+        assert!(room.is_open(a) && room.is_open(a + IVec3::Y));
+        assert!(!room.is_open(b), "the other door stays closed");
     }
 
     #[test]
