@@ -1830,8 +1830,19 @@ mod tests {
         solid: impl Fn(IVec3) -> bool,
         water: impl Fn(IVec3) -> bool,
     ) {
+        run_wet_in(body, input, ticks, full(solid), water);
+    }
+
+    /// [`run_wet`] with the collision of each block given by `blocks`.
+    fn run_wet_in(
+        body: &mut Body,
+        input: MoveInput,
+        ticks: u32,
+        blocks: impl Fn(IVec3) -> Collision,
+        water: impl Fn(IVec3) -> bool,
+    ) {
         for _ in 0..ticks {
-            tick_in_water(body, input, full(&solid), &water, |eye| {
+            tick_in_water(body, input, &blocks, &water, |eye| {
                 water(eye.floor().as_ivec3())
             });
         }
@@ -1915,8 +1926,19 @@ mod tests {
             "without space the player stays in the water"
         );
 
+        // A fence on a bank level with the water reaches higher than one
+        // step above the water (game-mechanics/BLOCKS.md, Blocks: shapes).
+        let fence_on_the_bank = |pos: IVec3| {
+            if pos.x >= 3 && pos.y == GROUND as i32 + 1 {
+                Collision::Box {
+                    height: FENCE_HEIGHT,
+                }
+            } else {
+                full(bank(1))(pos)
+            }
+        };
         let mut body = Body::at(start, 0.0);
-        run_wet(&mut body, jump_and_d, 20, bank(3), shallow_water);
-        assert_eq!(body.feet.y, GROUND, "two steps above the water is too high");
+        run_wet_in(&mut body, jump_and_d, 20, fence_on_the_bank, shallow_water);
+        assert_eq!(body.feet.y, GROUND, "a fence is too high to climb out onto");
     }
 }
