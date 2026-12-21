@@ -9,6 +9,7 @@
 
 pub mod content;
 pub mod craft;
+pub mod mods;
 
 use std::cell::Cell;
 use std::fmt;

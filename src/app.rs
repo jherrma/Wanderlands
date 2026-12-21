@@ -31,6 +31,9 @@ impl PluginGroup for GamePlugins {
     fn build(self) -> PluginGroupBuilder {
         let group = PluginGroupBuilder::start::<Self>()
             .add(storage::StoragePlugin)
+            // After the storage: the mods are read from its data folder, and every area after
+            // this one sees the content they add.
+            .add(crate::scripting::mods::ScriptingPlugin)
             // After the storage: the settings are read from its data folder.
             .add(settings::SettingsPlugin)
             .add(save::SavePlugin)
@@ -83,6 +86,15 @@ mod tests {
     #[test]
     fn the_game_reads_the_players_settings() {
         assert!(GamePlugins.build().contains::<settings::SettingsPlugin>());
+    }
+
+    #[test]
+    fn the_game_loads_its_mods() {
+        assert!(
+            GamePlugins
+                .build()
+                .contains::<crate::scripting::mods::ScriptingPlugin>()
+        );
     }
 
     #[test]

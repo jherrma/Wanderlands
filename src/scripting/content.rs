@@ -576,3 +576,264 @@ pub fn install(content: Content) {
     let content: &'static Content = Box::leak(Box::new(content));
     *ACTIVE.write().unwrap_or_else(PoisonError::into_inner) = Some(content);
 }
+
+#[cfg(test)]
+mod tests {
+    #![expect(
+        clippy::expect_used,
+        reason = "a test fails by panicking; rule 28 covers non-test code"
+    )]
+
+    use super::*;
+    use crate::crafting::recipes::{Grid, Item, craft_in};
+
+    /// A mod script by the name `name`.
+    fn script(name: &str, source: &str) -> ScriptSource {
+        (name.to_owned(), source.to_owned())
+    }
+
+    /// The base game's content with one mod script added; the errors of the load.
+    fn with_mod(source: &str) -> (Content, Vec<ScriptError>) {
+        core().extended(&[script("mod", source)])
+    }
+
+    /// A grid of the workbench size with `items` in its top row.
+    fn top_row(items: &[&'static str]) -> Grid {
+        let mut grid = Grid::workbench();
+        for (column, id) in items.iter().enumerate() {
+            assert!(grid.put(column, 0, Some(Item::plain(id))));
+        }
+        grid
+    }
+
+    #[test]
+    fn the_base_game_scripts_load_without_an_error() {
+        // issue 777: the base game's own recipes, items and blocks are scripts.
+        let scripts: Vec<ScriptSource> = BuiltIn::scripts()
+            .iter()
+            .map(|(name, source)| script(name, source))
+            .collect();
+        let (content, errors) = Content::from_scripts(&scripts);
+        assert!(errors.is_empty(), "{errors:?}");
+        assert_eq!(
+            content.blocks().len(),
+            5,
+            "dirt, grass block, tilled dirt, sand, gravel"
+        );
+        assert!(
+            content
+                .block("wanderlands:sand")
+                .is_some_and(|sand| sand.falls)
+        );
+    }
+
+    #[test]
+    fn a_mod_adds_an_item_a_block_and_a_recipe_after_the_built_in_ones() {
+        // issue 777: a script can add a recipe, and items and blocks of its own.
+        let (content, errors) = with_mod(
+            r#"
+            item { id = "gem:ruby" }
+            block { id = "gem:ruby_block", tool = "pickaxe", hardness = 3, texture = "gem:block/ruby" }
+            recipe { pattern = { "S", "C" },
+                     keys = { S = "wanderlands:stick", C = "wanderlands:cobblestone" },
+                     output = "gem:ruby", count = 2 }
+            "#,
+        );
+        assert_eq!(errors, vec![]);
+        assert!(content.items().iter().any(|item| item.id == "gem:ruby"));
+        let block = content
+            .block("gem:ruby_block")
+            .expect("the block is defined");
+        assert_eq!(
+            (block.drop, block.solid, block.placeable),
+            ("gem:ruby_block", true, true)
+        );
+        let grid = {
+            let mut grid = Grid::workbench();
+            assert!(grid.put(0, 0, Some(Item::plain("wanderlands:stick"))));
+            assert!(grid.put(0, 1, Some(Item::plain("wanderlands:cobblestone"))));
+            grid
+        };
+        assert_eq!(
+            craft_in(&content, &grid),
+            Some((Item::plain("gem:ruby"), 2))
+        );
+        assert_eq!(
+            craft_in(core(), &grid),
+            None,
+            "the base game alone makes nothing of it"
+        );
+    }
+
+    #[test]
+    fn a_mod_cannot_replace_a_built_in_recipe() {
+        // issue 777: it can never replace a built-in recipe.
+        let (content, errors) = with_mod(
+            r#"recipe { pattern = { "PP", "PP" }, keys = { P = "wanderlands:planks" },
+                        output = "wanderlands:stick", count = 64 }"#,
+        );
+        assert_eq!(errors, vec![]);
+        let mut grid = Grid::inventory();
+        for (column, row) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            assert!(grid.put(column, row, Some(Item::plain("wanderlands:planks"))));
+        }
+        assert_eq!(
+            craft_in(&content, &grid),
+            Some((Item::plain("wanderlands:workbench"), 1)),
+            "four planks still make the workbench"
+        );
+    }
+
+    #[test]
+    fn a_mod_cannot_define_what_already_exists_or_use_the_base_namespace() {
+        // game-mechanics/BLOCKS.md, Ids: a feature pack's namespace is not the base game's.
+        for source in [
+            r#"item { id = "wanderlands:stick" }"#,
+            r#"item { id = "wanderlands:new_thing" }"#,
+            r#"block { id = "wanderlands:sand", tool = "shovel", hardness = 1, texture = "x" }"#,
+            r#"item { id = "gem:a" } item { id = "gem:a" }"#,
+        ] {
+            let (content, errors) = with_mod(source);
+            assert_eq!(errors.len(), 1, "{source}");
+            assert_eq!(errors[0].script, "mod", "the error names the script");
+            assert_eq!(
+                content.items().len(),
+                core().items().len(),
+                "{source}: nothing was added"
+            );
+        }
+    }
+
+    #[test]
+    fn a_second_mod_cannot_redefine_what_the_first_defined() {
+        let scripts = [
+            script("first", r#"item { id = "gem:ruby" }"#),
+            script("second", r#"item { id = "gem:ruby" }"#),
+        ];
+        let (content, errors) = core().extended(&scripts);
+        assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0].script, "second");
+        assert_eq!(
+            content
+                .items()
+                .iter()
+                .filter(|item| item.id == "gem:ruby")
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn a_mod_recipe_may_only_use_items_that_exist() {
+        let (content, errors) = with_mod(
+            r#"item { id = "gem:ruby" }
+               recipe { pattern = { "R" }, keys = { R = "gem:ruby" }, output = "gem:nothing" }"#,
+        );
+        assert_eq!(errors.len(), 1);
+        assert!(errors[0].message.contains("gem:nothing"), "{}", errors[0]);
+        assert!(
+            !content.items().iter().any(|item| item.id == "gem:ruby"),
+            "a script that fails adds none of its definitions"
+        );
+    }
+
+    #[test]
+    fn bad_definitions_give_an_error_and_no_crash() {
+        let cases = [
+            r#"item { }"#,
+            r#"item { id = 5 }"#,
+            r#"item { id = "Gem:Ruby" }"#,
+            r#"item { id = "gem:x", tool = { class = "spoon", material = "wood" } }"#,
+            r#"block { id = "gem:b", tool = "pickaxe", hardness = 0.55, texture = "t" }"#,
+            r#"block { id = "gem:b", tool = "pickaxe", hardness = 99, texture = "t" }"#,
+            r#"block { id = "gem:b", tool = "pickaxe", hardness = 1, texture = "t", light = 16 }"#,
+            r#"block { id = "gem:b", tool = "pickaxe", hardness = 1, texture = "t", side = "s" }"#,
+            r#"recipe { pattern = { "S", "SS" }, keys = { S = "wanderlands:stick" }, output = "wanderlands:stick" }"#,
+            r#"recipe { pattern = { "S" }, keys = { }, output = "wanderlands:stick" }"#,
+            r#"recipe { pattern = { "." }, keys = { }, output = "wanderlands:stick" }"#,
+            r#"recipe { pattern = { "S" }, keys = { S = "wanderlands:stick" }, output = "wanderlands:stick", count = 65 }"#,
+            r#"recipe { pattern = { "S" }, keys = { S = "wanderlands:stick" }, output = "wanderlands:stick", count = 0 }"#,
+            r#"recipe { pattern = { "S" }, keys = { S = "wanderlands:stick" }, output = "wanderlands:stick", count = 1.5 }"#,
+            r#"recipe { pattern = { "SSSS" }, keys = { S = "wanderlands:stick" }, output = "wanderlands:stick" }"#,
+            r#"recipe { pattern = { "S" }, keys = { S = "wanderlands:stick" }, output = { variants = { a = "wanderlands:stick" } } }"#,
+            r#"recipe { pattern = { "S" }, keys = { S = 7 }, output = "wanderlands:stick" }"#,
+            r#"recipe "not a table""#,
+        ];
+        for source in cases {
+            let (content, errors) = with_mod(source);
+            assert_eq!(errors.len(), 1, "`{source}` must be an error");
+            assert_eq!(
+                content.recipes().len(),
+                core().recipes().len(),
+                "`{source}`"
+            );
+        }
+    }
+
+    #[test]
+    fn a_broken_mod_is_reported_by_name_and_the_next_mod_still_loads() {
+        let scripts = [
+            script("broken", "this is not lua"),
+            script("loops", "while true do end"),
+            script("good", r#"item { id = "gem:ruby" }"#),
+        ];
+        let (content, errors) = core().extended(&scripts);
+        let names: Vec<_> = errors.iter().map(|error| error.script.as_str()).collect();
+        assert_eq!(names, ["broken", "loops"]);
+        assert!(content.items().iter().any(|item| item.id == "gem:ruby"));
+    }
+
+    #[test]
+    fn a_mod_cannot_reach_the_files_or_the_programs_of_the_machine() {
+        // AGENTS.md rule 35, issue 777: no access to files, the network or other programs.
+        for source in [
+            r#"io.open("/etc/hostname")"#,
+            r#"os.execute("true")"#,
+            r#"dofile("/etc/hostname")"#,
+            r#"require("os")"#,
+            r#"loadfile("/etc/hostname")"#,
+        ] {
+            let (content, errors) = with_mod(&format!("{source} item {{ id = \"gem:escaped\" }}"));
+            assert_eq!(errors.len(), 1, "{source}");
+            assert!(
+                !content.items().iter().any(|item| item.id == "gem:escaped"),
+                "{source}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_script_may_define_only_so_many_things() {
+        let source = format!(
+            "for i = 1, {} do item {{ id = 'gem:i' .. i }} end",
+            MAX_DEFINITIONS + 1
+        );
+        let (_, errors) = with_mod(&source);
+        assert_eq!(errors.len(), 1);
+    }
+
+    #[test]
+    fn a_recipe_by_variant_follows_the_variant_of_its_slots() {
+        // game-mechanics/RECIPES.md, Tool materials: one material per tool.
+        let (content, errors) = with_mod(
+            r#"item { id = "gem:ruby" } item { id = "gem:a" } item { id = "gem:b" }
+               recipe { pattern = { "VV" },
+                        keys = { V = { variants = { red = "gem:ruby", blue = "gem:a" } } },
+                        output = { variants = { red = "gem:b", blue = "wanderlands:stick" } } }"#,
+        );
+        assert_eq!(errors, vec![]);
+        assert_eq!(
+            craft_in(&content, &top_row(&["gem:ruby", "gem:ruby"])),
+            Some((Item::plain("gem:b"), 1))
+        );
+        assert_eq!(
+            craft_in(&content, &top_row(&["gem:a", "gem:a"])),
+            Some((Item::plain("wanderlands:stick"), 1))
+        );
+        assert_eq!(
+            craft_in(&content, &top_row(&["gem:ruby", "gem:a"])),
+            None,
+            "two variants"
+        );
+    }
+}

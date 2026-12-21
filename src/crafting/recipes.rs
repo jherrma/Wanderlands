@@ -26,7 +26,7 @@
 use crate::blocks::kinds::stone::{COBBLESTONE_ID, STONE_ID};
 use crate::blocks::kinds::torch;
 use crate::blocks::kinds::wood::WoodKind;
-use crate::scripting::content::active;
+use crate::scripting::content::{Content, active};
 
 use crate::blocks::kinds::crops::WHEAT_ID;
 use crate::blocks::state::{BlockStates, TREE_TYPE};
@@ -381,8 +381,15 @@ pub(crate) fn input_ids() -> impl Iterator<Item = &'static str> {
 /// What the grid makes: the output item and how many, or `None` when the
 /// items in it match no recipe.
 pub fn craft(grid: &Grid) -> Option<(Item, u32)> {
+    craft_in(active(), grid)
+}
+
+/// What the grid makes in `content`, the base game's content or the base game's with mods: the
+/// dough, then the first recipe that matches, so a recipe of a mod comes after every recipe of
+/// the base game.
+pub fn craft_in(content: &Content, grid: &Grid) -> Option<(Item, u32)> {
     dough(grid).or_else(|| {
-        active()
+        content
             .recipes()
             .iter()
             .find_map(|recipe| make(recipe, grid))
@@ -452,14 +459,14 @@ fn make(recipe: &Recipe, grid: &Grid) -> Option<(Item, u32)> {
     };
     let chosen = fits(false).or_else(|| fits(true))?;
     let item = match &recipe.output {
-        Out::Id(id) => Item::plain(*id),
+        Out::Id(id) => Item::plain(id),
         Out::Tree(id) => Item {
-            id: *id,
+            id,
             tree: Some(one_tree_type(grid)?),
         },
         Out::Variants(made) => {
             let (_, id) = made.iter().find(|(variant, _)| Some(*variant) == chosen)?;
-            Item::plain(*id)
+            Item::plain(id)
         }
     };
     Some((item, recipe.count))
@@ -874,19 +881,5 @@ mod tests {
     fn two_bones_in_two_slots_give_nothing() {
         // specification/RECIPES.md, Bonemeal: a single bone placed alone.
         assert_eq!(with_bones(Grid::workbench(), &[(0, 0), (1, 0)]), None);
-    }
-
-    #[test]
-    fn the_base_game_scripts_define_every_recipe_without_an_error() {
-        // The recipe scripts are checked as they load: every pattern is a rectangle of letters
-        // that have keys, and every output has an item for each variant.
-        let scripts: Vec<crate::scripting::content::ScriptSource> =
-            crate::assets::built_in::BuiltIn::scripts()
-                .iter()
-                .map(|(name, source)| ((*name).to_owned(), (*source).to_owned()))
-                .collect();
-        let (content, errors) = crate::scripting::content::Content::from_scripts(&scripts);
-        assert!(errors.is_empty(), "{errors:?}");
-        assert!(!content.recipes().is_empty(), "the base game has recipes");
     }
 }
