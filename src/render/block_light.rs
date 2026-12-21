@@ -12,6 +12,12 @@
 //! #827): it gets no mirrored light, no sheen at a shallow angle and nothing
 //! of the sky's colour that depends on where it is seen from.
 //!
+//! The light from blocks (issue #219), which torches, a burning furnace,
+//! lava and fire give, comes with each corner of a face from the drawing of
+//! the land (`super::flat_world`). A face lit by both the sky and blocks is
+//! as bright as the brighter of the two lights
+//! (`specification/BLOCKS.md`, Light).
+//!
 //! Water, lava and fire keep the engine's material: water is see-through,
 //! and lava and fire are not lit at all.
 
@@ -85,6 +91,19 @@ fn block_light(input: PbrInput) -> vec4<f32> {
     return vec4<f32>(view_bindings::view.exposure * (direct + around), base.a);
 }
 
+// The light from blocks at the brightest light level, in the units of the
+// engine's light of the sky around: a face next to a torch is about as
+// bright as a sunlit one. Placeholder art; no spec sets how bright a light
+// level is drawn.
+const BRIGHTEST_BLOCK_LIGHT: f32 = 3000.0;
+
+// The light from blocks on a face, its light level from 0 to 1: it is as
+// bright as the level, the same from every side.
+fn light_from_blocks(input: PbrInput, level: f32) -> vec3<f32> {
+    let diffuse_color = input.material.base_color.rgb * (1.0 - input.material.metallic);
+    return view_bindings::view.exposure * BRIGHTEST_BLOCK_LIGHT * level * diffuse_color;
+}
+
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     var input = pbr_input_from_standard_material(in, is_front);
@@ -93,8 +112,15 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         input.material.alpha_cutoff,
         input.material.base_color,
     );
+    var lit = block_light(input);
+    // The light level from blocks comes as the second texture coordinates
+    // of a lit face's corners; a mesh without any lit face has none. The
+    // brighter of the two lights lights the face.
+    @if(VERTEX_UVS_B) {
+        lit = vec4<f32>(max(lit.rgb, light_from_blocks(input, in.uv_b.x)), lit.a);
+    }
     var out: FragmentOutput;
-    out.color = main_pass_post_lighting_processing(input, block_light(input));
+    out.color = main_pass_post_lighting_processing(input, lit);
     return out;
 }
 "#;

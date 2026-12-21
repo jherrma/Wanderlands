@@ -21,6 +21,7 @@ pub mod hud;
 pub mod ids;
 pub mod inventory;
 pub mod items;
+pub mod light;
 pub mod menu;
 pub mod modes;
 pub mod player;
