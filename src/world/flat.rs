@@ -19,6 +19,7 @@ use crate::blocks::kinds::plants::{Plant, placing_replaces};
 use crate::blocks::kinds::torch::{self, Mount};
 use crate::falling::FallingWorld;
 use crate::fluids::FluidWorld;
+use crate::fluids::water::STILL;
 use crate::items::stack::ItemStack;
 use crate::player::ground::{BlockEditor, Collision, Ground};
 use crate::player::pointing::Sight;
@@ -282,6 +283,11 @@ impl Ground for ShownWorld {
         } else {
             Sight::Empty
         }
+    }
+
+    fn water_level(&self, pos: IVec3) -> Option<u8> {
+        self.is_water(pos)
+            .then(|| self.fluid_level(pos).unwrap_or(STILL))
     }
 
     fn eye_in_water(&self, eye: Vec3) -> bool {

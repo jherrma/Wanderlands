@@ -27,6 +27,7 @@ use crate::blocks::tree_type::{TreeType, tree_of};
 use crate::falling::FallingWorld;
 use crate::fire::FIRE_ID;
 use crate::fluids::FluidWorld;
+use crate::fluids::water::STILL;
 use crate::inventory::drops::{ItemWorld, LyingItem};
 use crate::items::stack::ItemStack;
 use crate::player::ground::{BlockEditor, Collision, Ground};
@@ -97,6 +98,11 @@ impl Ground for MadeWorld {
             Some(_) => Sight::Block,
             None => Sight::Empty,
         }
+    }
+
+    fn water_level(&self, pos: IVec3) -> Option<u8> {
+        (self.block_id(pos) == Some(WATER_ID))
+            .then(|| MadeWorld::fluid_level(self, pos).unwrap_or(STILL))
     }
 
     fn eye_in_water(&self, eye: Vec3) -> bool {
