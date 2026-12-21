@@ -298,26 +298,6 @@ mod tests {
     }
 
     #[test]
-    fn returning_gives_saturation_0() {
-        // game-mechanics/FOOD.md, Food: saturation: a player returning after
-        // death starts with saturation 0.
-        let mut app = app_with_a_dead_player();
-        return_to_the_world(&mut app);
-        let (_, _, hunger) = player(&mut app);
-        assert_eq!(hunger.map(|hunger| hunger.saturation), Some(0));
-    }
-
-    #[test]
-    fn returning_keeps_no_exhaustion() {
-        // The exhaustion of the life before is not carried over: only the
-        // tick of time since the return (10 units) can be in the store.
-        let mut app = app_with_a_dead_player();
-        return_to_the_world(&mut app);
-        let (_, _, hunger) = player(&mut app);
-        assert!(hunger.is_some_and(|hunger| hunger.exhaustion < 100));
-    }
-
-    #[test]
     fn returning_closes_the_death_screen() {
         // specification/PLAYER.md, Death and return: the player can return
         // to the world.

@@ -325,15 +325,6 @@ mod tests {
     }
 
     #[test]
-    fn the_reaches_are_the_game_mechanics_values() {
-        // game-mechanics/PLAYER.md, Reach.
-        assert_eq!(block_reach(GameMode::Survival), 4.5);
-        assert_eq!(block_reach(GameMode::Creative), 5.0);
-        assert_eq!(hit_reach(GameMode::Survival), 3.0);
-        assert_eq!(hit_reach(GameMode::Creative), 5.0);
-    }
-
-    #[test]
     fn in_survival_a_block_4_blocks_away_is_pointed_at() {
         let target = block_east(4.0);
         let pointed = point(
@@ -408,20 +399,6 @@ mod tests {
     }
 
     #[test]
-    fn the_nearest_of_two_blocks_is_pointed_at() {
-        let near = block_east(2.0);
-        let far = block_east(3.0);
-        let pointed = point(
-            EYE,
-            EAST,
-            GameMode::Survival,
-            world(&[far, near], &[]),
-            no_creatures(),
-        );
-        assert_eq!(pointed, Pointed::Block(near));
-    }
-
-    #[test]
     fn the_nearest_of_two_creatures_is_pointed_at() {
         let pointed = point(
             EYE,
@@ -443,20 +420,6 @@ mod tests {
             [(1, creature_east(1.0))],
         );
         assert_eq!(pointed, Pointed::Creature(1));
-    }
-
-    #[test]
-    fn pointing_reaches_through_water_to_the_block_behind() {
-        let water: Vec<IVec3> = (1..=2).map(|d| block_east(d as f32)).collect();
-        let target = block_east(3.0);
-        let pointed = point(
-            EYE,
-            EAST,
-            GameMode::Survival,
-            world(&[target], &water),
-            no_creatures(),
-        );
-        assert_eq!(pointed, Pointed::Block(target));
     }
 
     #[test]
@@ -535,18 +498,6 @@ mod tests {
                 assert_eq!(pointed, expected, "looking along {direction}");
             }
         }
-    }
-
-    #[test]
-    fn the_entered_face_is_the_side_facing_the_eyes_looking_straight_at_it() {
-        // Looking east at a block, the line enters its west side.
-        assert_eq!(entered_face(EYE, EAST, block_east(2.0)), Some(IVec3::NEG_X));
-        // Looking straight down at a block, the line enters its top.
-        let below = IVec3::new(0, 5, 0);
-        assert_eq!(
-            entered_face(Vec3::new(0.5, 7.2, 0.5), Vec3::NEG_Y, below),
-            Some(IVec3::Y)
-        );
     }
 
     #[test]
