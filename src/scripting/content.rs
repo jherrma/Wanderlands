@@ -757,6 +757,7 @@ mod tests {
             r#"recipe { pattern = { "SSSS" }, keys = { S = "wanderlands:stick" }, output = "wanderlands:stick" }"#,
             r#"recipe { pattern = { "S" }, keys = { S = "wanderlands:stick" }, output = { variants = { a = "wanderlands:stick" } } }"#,
             r#"recipe { pattern = { "S" }, keys = { S = 7 }, output = "wanderlands:stick" }"#,
+            r#"recipe { pattern = { "V" }, keys = { V = { variants = { red = "wanderlands:stick", blue = "wanderlands:wool" } } }, output = { variants = { red = "wanderlands:stick" } } }"#,
             r#"recipe "not a table""#,
         ];
         for source in cases {
