@@ -21,6 +21,12 @@ This file states what items are for and which items the MVP has. It is part of t
 - When the inventory has room for only part of a stack lying in the world, the player picks up the part that fits, and the rest stays on the ground.
 - Items lying in the world do not join into one stack, even items of the same kind and the same state lying side by side: each dropped item stays an item of its own.
 - Items lying in the world may overlap: they do not push each other apart.
+- An item lying in the world is never left inside a block. When a block comes to fill the place where an item lies, whether the player places it there or it comes there another way, the item moves out to the nearest free place, upward first: to the place above when that place is free, otherwise to the nearest other free place. A free place is one that holds nothing the player would bump into. How far the item may move, and what happens when no free place lies within that distance, are data in `game-mechanics/MISC.md` (Items on the ground).
+- An item moved out of a block stays visible and can be picked up as before. It keeps its stack and the time it has already lain; it is never lost or destroyed by being moved.
+- An item inside a block that fills only the lower part of its place, such as a layer of snow, comes to lie on that block's top.
+- Several items in one place each move out in the same way.
+- So items lying in a pit rise as the player fills the pit with blocks, and end up lying on the new surface, not buried.
+- This does not change where the player can place a block: never where the player stands (`PLAYER.md`).
 - An item lying in the world does not rest on the block below: it hovers above it, bobs up and down and spins. This is only how it looks: where the item lies for pickup and collision does not change.
 - The bob is a sine wave with a period of pi seconds. The item's bottom moves between 0.0625 and 0.2625 blocks above the block below, around a hover height of 0.1625 blocks. These are chosen values.
 - The item spins about its upright axis at 1 radian per second. This is a chosen value.
