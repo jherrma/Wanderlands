@@ -10,7 +10,7 @@ The game is built with Bevy (Rust) and targets Windows, macOS, Linux and the web
 - [`proposals/README.md`](proposals/README.md): features outside the MVP, refined before they move into the specification.
 - [`AGENTS.md`](AGENTS.md): the rules for everyone who works on the project, human or AI agent.
 - [`WORK.md`](WORK.md): the ranked work list, grouped into lanes that can run in parallel.
-- [`TESTING.md`](TESTING.md): how to build and test on a small machine, and which tests are wanted.
+- [`TESTING.md`](TESTING.md): how to mitigate slow builds and tests, and which tests are wanted.
 - [`TOOLS.md`](TOOLS.md): which tool makes which kind of asset.
 
 ## Building

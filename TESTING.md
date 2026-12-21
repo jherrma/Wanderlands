@@ -1,10 +1,10 @@
 # Building and testing Wanderlands
 
-This file says how to build and test on a machine with little memory (16 GB), and which tests the project wants in its early stage. `AGENTS.md` (rules 39 to 41 and 50 to 57) still applies; the early-stage policy below is the one this file adds.
+Slow builds and slow tests have been observed on development machines with limited memory. This file gives instructions to mitigate that, and says which tests the project wants in its early stage. `AGENTS.md` (rules 39 to 41 and 50 to 57) still applies; the early-stage policy below is the one this file adds.
 
-## Building without running out of memory
+## Building and testing quickly
 
-A test build links the whole engine into every test program. The dev and test profiles carry no debug information (`Cargo.toml`), which keeps one program near 0.2 GB instead of 2 GB and the build near 6 GB of memory instead of 17 GB. Rules for a machine with 16 GB:
+A test build links the whole engine into every test program. The dev and test profiles carry no debug information (`Cargo.toml`), which keeps one program near 0.2 GB instead of 2 GB and the build near 6 GB of memory instead of 17 GB. Instructions:
 
 1. **One building agent or person at a time.** Two builds at once exhaust the memory, and the lock file only orders them. Others may read, write code and run `cargo check`.
 2. **One shared target folder on disk**, for example `export CARGO_TARGET_DIR=$HOME/.cache/wanderlands-target`, used by every worktree. A fresh target folder costs about 6 minutes to compile the dependencies. Do not put a target folder in `/tmp`: it is often memory-backed.
