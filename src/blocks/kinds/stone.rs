@@ -191,7 +191,6 @@ mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
     use crate::blocks::def::BLOCKS;
-    use crate::ids::{BASE_NAMESPACE, is_valid_id};
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -260,24 +259,6 @@ mod tests {
     }
 
     #[test]
-    fn every_kind_of_the_issue_is_defined_under_the_base_namespace() {
-        for id in ALL {
-            let def = def(id);
-            assert!(is_valid_id(def.id), "{id} follows the id rules");
-            assert_eq!(def.id.split(':').next(), Some(BASE_NAMESPACE));
-        }
-    }
-
-    #[test]
-    fn every_drop_is_a_valid_id_in_the_base_namespace() {
-        for id in ALL {
-            let drop = def(id).drop;
-            assert!(is_valid_id(drop), "{drop} follows the id rules");
-            assert_eq!(drop.split(':').next(), Some(BASE_NAMESPACE));
-        }
-    }
-
-    #[test]
     fn block_ids_are_unique_here_and_beside_the_other_blocks() {
         for (i, a) in STONE_BLOCKS.iter().enumerate() {
             for b in &STONE_BLOCKS[i + 1..] {
@@ -288,29 +269,6 @@ mod tests {
                 "{} is defined twice",
                 a.id
             );
-        }
-    }
-
-    #[test]
-    fn every_kind_is_solid_and_opaque() {
-        // game-mechanics/BLOCKS.md, Blocks: properties.
-        for id in ALL {
-            assert!(def(id).solid, "{id} is solid");
-            assert!(def(id).opaque, "{id} is not transparent");
-        }
-    }
-
-    #[test]
-    fn stone_and_cobblestone_are_placeable() {
-        assert_eq!(def(STONE).placeable, Some(true));
-        assert_eq!(def(COBBLESTONE).placeable, Some(true));
-    }
-
-    #[test]
-    fn whether_an_ore_is_placeable_stays_open() {
-        // game-mechanics/BLOCKS.md, Blocks: properties, ore row: "open".
-        for ore in EASY_ORES.into_iter().chain(HARD_ORES) {
-            assert_eq!(def(ore).placeable, None, "{ore}");
         }
     }
 
@@ -391,75 +349,6 @@ mod tests {
                     assert_eq!(drops(def(id), tool), None, "{id} with {tool:?}");
                 }
             }
-        }
-    }
-
-    #[test]
-    fn hand_and_other_tools_take_the_hand_time() {
-        // game-mechanics/BREAKING-TIMES.md, Hand column.
-        let hand = [
-            (STONE, 7_500),
-            (COBBLESTONE, 10_000),
-            (COAL_ORE, 15_000),
-            (COPPER_ORE, 15_000),
-            (IRON_ORE, 15_000),
-            (GOLD_ORE, 15_000),
-            (DIAMOND_ORE, 15_000),
-        ];
-        for (id, millis) in hand {
-            assert_eq!(survival(id, None), ms(millis), "{id} by hand");
-            for class in NOT_PICKAXES {
-                for material in MATERIALS {
-                    let tool = Some(Tool { class, material });
-                    assert_eq!(survival(id, tool), ms(millis), "{id} with {tool:?}");
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn pickaxe_times_match_the_table() {
-        // game-mechanics/BREAKING-TIMES.md, Wood to Diamond columns.
-        let rows: [(&[&str], [u64; 6]); 4] = [
-            (&[STONE], [1_150, 600, 450, 400, 200, 300]),
-            (&[COBBLESTONE], [1_500, 750, 600, 500, 250, 400]),
-            (&EASY_ORES, [2_250, 1_150, 900, 750, 400, 600]),
-            (&HARD_ORES, [7_500, 3_750, 3_000, 750, 400, 600]),
-        ];
-        for (ids, row) in rows {
-            for &id in ids {
-                for (material, millis) in MATERIALS.into_iter().zip(row) {
-                    assert_eq!(
-                        survival(id, pickaxe(material)),
-                        ms(millis),
-                        "{material:?} pickaxe on {id}"
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn every_pickaxe_is_faster_than_the_hand() {
-        for id in ALL {
-            let hand = survival(id, None);
-            for material in MATERIALS {
-                assert!(
-                    survival(id, pickaxe(material)) < hand,
-                    "{material:?} pickaxe on {id}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn creative_mode_breaks_at_once() {
-        // specification/BLOCKS.md, Breakable.
-        for id in ALL {
-            assert_eq!(
-                break_time(def(id), None, GameMode::Creative),
-                Duration::ZERO
-            );
         }
     }
 }

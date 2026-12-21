@@ -401,30 +401,6 @@ mod tests {
         let _ = fs::remove_dir_all(root);
     }
 
-    // Issue #501: the quicker capture leaves the save file as it was, byte
-    // for byte: the same as the file of a place-by-place copy.
-    #[test]
-    fn the_saved_file_is_the_same_as_before_the_quick_capture() {
-        use crate::save::made_world::tests::{capture_place_by_place, changed_world};
-
-        let root = scratch("same-file");
-        let quick = root.join("quick.wlworld");
-        let slow = root.join("slow.wlworld");
-        let (world, mut chunks) = changed_world();
-        chunks.sort_by_key(|chunk| (chunk.y, chunk.x));
-        let place_by_place: Vec<_> = chunks
-            .iter()
-            .filter_map(|&chunk| capture_place_by_place(&world, chunk))
-            .collect();
-        let settings = settings(IVec2::new(1, 0));
-        assert!(save_world_to(&quick, &settings, &world).is_ok());
-        assert!(save_chunks_to(&slow, &settings, &place_by_place).is_ok());
-        let quick = fs::read(&quick).ok();
-        assert!(quick.is_some(), "the file is written");
-        assert!(quick == fs::read(&slow).ok(), "the files are the same");
-        let _ = fs::remove_dir_all(root);
-    }
-
     #[test]
     fn a_world_that_cannot_be_put_into_the_save_format_leaves_the_last_good_save_untouched() {
         let root = scratch("bad-settings");

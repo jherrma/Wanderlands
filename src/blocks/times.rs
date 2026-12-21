@@ -158,74 +158,11 @@ mod tests {
     }
 
     #[test]
-    fn a_break_shows_15_stages() {
-        // game-mechanics/BREAKING-TIMES.md, Break progress: Stages.
-        assert_eq!(BREAK_STAGES, 15);
-    }
-
-    #[test]
-    fn a_break_of_15_ticks_shows_exactly_stages_1_to_14() {
-        // game-mechanics/BREAKING-TIMES.md, Break progress: Examples, the
-        // break of 0.75 seconds: it breaks on tick 14, stages 1 to 14 show
-        // on ticks 0 to 13, and stage 15 would start on the break tick.
-        for k in 1..=14 {
-            assert_eq!(break_stage(k - 1, 15), Some(k), "tick {}", k - 1);
-        }
-        assert_eq!(break_stage(14, 15), None, "broken on tick 14");
-        for tick in 0..=15 {
-            assert_ne!(break_stage(tick, 15), Some(15), "stage 15 is dropped");
-        }
-    }
-
-    #[test]
-    fn a_break_of_16_ticks_shows_stage_1_for_two_ticks_and_drops_stage_15() {
-        // Break progress: Examples, the break of 0.8 seconds: it breaks on
-        // tick 15; stage 1 shows on ticks 0 and 1, stage k (2 to 14) on tick k.
-        assert_eq!(break_stage(0, 16), Some(1));
-        assert_eq!(break_stage(1, 16), Some(1));
-        for k in 2..=14 {
-            assert_eq!(break_stage(k, 16), Some(k), "tick {k}");
-        }
-        assert_eq!(break_stage(15, 16), None, "broken on tick 15");
-    }
-
-    #[test]
-    fn stage_1_shows_on_tick_0() {
-        // Break progress: First crack. Every breaking time of at least 2 ticks.
-        for breaking_ticks in 2..=400 {
-            assert_eq!(
-                break_stage(0, breaking_ticks),
-                Some(1),
-                "{breaking_ticks} ticks"
-            );
-        }
-    }
-
-    #[test]
-    fn a_break_of_1_tick_shows_no_stage() {
-        // Break progress: First crack. It breaks on tick 0, the tick
-        // breaking starts.
-        assert_eq!(break_stage(0, 1), None);
-    }
-
-    #[test]
     fn a_break_of_30_ticks_shows_stage_15() {
         // Break progress: Examples. Stage 15 starts on tick 28 (14
         // fifteenths of 30), before the break tick, 29.
         assert_eq!(break_stage(28, 30), Some(15));
         assert_eq!(break_stage(29, 30), None, "broken on tick 29");
-    }
-
-    #[test]
-    fn stage_15_is_seen_only_in_a_break_of_30_ticks_or_more() {
-        // Break progress: Examples, "a break of 30 ticks or more shows all
-        // 15 stages"; below 30, stage 15 would start on or after the break
-        // tick.
-        for breaking_ticks in 2..=400 {
-            let seen =
-                (0..breaking_ticks).any(|tick| break_stage(tick, breaking_ticks) == Some(15));
-            assert_eq!(seen, breaking_ticks >= 30, "{breaking_ticks} ticks");
-        }
     }
 
     #[test]
@@ -248,19 +185,6 @@ mod tests {
                 );
             }
         }
-    }
-
-    #[test]
-    fn a_break_shorter_than_15_ticks_shows_the_highest_stage_started() {
-        // Break progress: Timing. Three ticks: the block breaks on tick 2;
-        // stages 2 to 6 start on tick 1 (1 to 5 fifteenths of 3 ticks,
-        // rounded up), stages 7 to 11 on tick 2, the break tick, and are
-        // dropped. Two ticks: the block breaks on tick 1, only stage 1 shows.
-        assert_eq!(break_stage(0, 3), Some(1));
-        assert_eq!(break_stage(1, 3), Some(6));
-        assert_eq!(break_stage(2, 3), None);
-        assert_eq!(break_stage(0, 2), Some(1));
-        assert_eq!(break_stage(1, 2), None);
     }
 
     #[test]

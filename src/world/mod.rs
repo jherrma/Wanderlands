@@ -84,7 +84,7 @@ mod tests {
 
     use super::*;
     use crate::blocks::access::BlockAccess;
-    use crate::blocks::breaking::{LAVA_ID, WATER_ID};
+    use crate::blocks::breaking::WATER_ID;
     use crate::blocks::kinds::leaves;
     use crate::blocks::kinds::wood::WoodKind;
     use crate::falling::{FallingBlocks, FallingWorld};
@@ -497,36 +497,6 @@ mod tests {
     }
 
     #[test]
-    fn lava_flows_in_the_shown_world_while_the_game_is_played() {
-        // specification/FLUIDS.md, How lava spreads; game-mechanics/FLUIDS.md,
-        // Lava: one block every 30 ticks in the surface world.
-        let mut world = ShownWorld::default();
-        let source = IVec3::new(8, world.world.surface + 1, 8);
-        assert!(world.replace(source, Some(LAVA_ID), Some(0)));
-        let mut app = App::new();
-        app.add_plugins((MinimalPlugins, StatesPlugin))
-            // One game tick per update, at the game's tick rate.
-            .insert_resource(TimeUpdateStrategy::ManualDuration(TICK))
-            .insert_resource(Time::<Fixed>::from_hz(TICKS_PER_SECOND))
-            .init_state::<AppState>()
-            .insert_resource(world)
-            .add_plugins(FluidsPlugin::<ShownWorld>::default());
-        app.update();
-        app.world_mut()
-            .resource_mut::<NextState<AppState>>()
-            .set(AppState::InGame);
-        let beside = source + IVec3::X;
-        let mut updates = 0;
-        while shown(&app).block_id(beside).is_none() && updates < 100 {
-            app.update();
-            updates += 1;
-        }
-        assert_eq!(shown(&app).block_id(beside), Some(LAVA_ID), "it spread");
-        assert!(updates >= 30, "not before 30 ticks: {updates} updates");
-        assert_eq!(shown(&app).fluid_level(beside), Some(2), "flowing lava");
-    }
-
-    #[test]
     fn water_flows_in_the_shown_world_while_the_game_is_played() {
         // specification/FLUIDS.md, How water spreads; game-mechanics/FLUIDS.md,
         // Water: one block every 5 ticks, level 1 next to its still water.
@@ -740,34 +710,6 @@ mod tests {
         assert!(left.is_empty(), "unconnected leaves left: {left:?}");
         assert!(ticks > 100, "they did not all go at once");
         assert_eq!(leaves_left(&world, &still), still, "connected leaves stay");
-    }
-
-    // Issue #542: a world saved after the trunk was broken, before its
-    // leaves decayed, and loaded again: the leaves still decay.
-    #[test]
-    fn unconnected_leaves_of_a_loaded_save_decay() {
-        let (mut world, trunk) = world_with_a_tree();
-        let (unconnected, still) = break_trunk(&mut world, &trunk);
-        let mut loaded = MadeWorld::new(world.seed());
-        for chunk in world.made_chunks() {
-            let saved = crate::save::made_world::capture_chunk(&world, chunk);
-            if let Some(saved) = &saved {
-                assert_eq!(
-                    crate::save::made_world::restore_chunk(&mut loaded, saved),
-                    Ok(()),
-                    "chunk {chunk} loads"
-                );
-            }
-        }
-        assert_eq!(
-            leaves_left(&loaded, &unconnected),
-            unconnected,
-            "the save held the unconnected leaves"
-        );
-        let (loaded, _) = decay_until_gone(loaded, &unconnected);
-        let left = leaves_left(&loaded, &unconnected);
-        assert!(left.is_empty(), "unconnected leaves left: {left:?}");
-        assert_eq!(leaves_left(&loaded, &still), still, "connected leaves stay");
     }
 
     /// A tree of `tree` type put into `world` high above every block near

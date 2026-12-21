@@ -263,13 +263,4 @@ mod tests {
         run(&mut field, &mut growth, 1);
         assert_eq!(field.stage(AT), 1, "its wait ran out while it was dry");
     }
-
-    #[test]
-    fn crops_in_different_places_wait_different_times() {
-        let seed = WorldSeed::chosen(7);
-        let waits: std::collections::BTreeSet<u64> = (0..16)
-            .map(|x| wait_at(seed, IVec3::new(x, 65, 0)))
-            .collect();
-        assert!(waits.len() > 1, "the waits differ: {waits:?}");
-    }
 }

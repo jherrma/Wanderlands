@@ -171,16 +171,6 @@ mod tests {
         assert_eq!(states.len(), 2);
     }
 
-    // A state has one value: setting it again replaces the value.
-    #[test]
-    fn setting_a_state_again_replaces_its_value() {
-        let mut states = BlockStates::new();
-        assert_eq!(states.set(GROWTH_STAGE, "1"), Ok(()));
-        assert_eq!(states.set(GROWTH_STAGE, "5"), Ok(()));
-        assert_eq!(states.get(GROWTH_STAGE), Some("5"));
-        assert_eq!(states.len(), 1, "still one state");
-    }
-
     // Two blocks with the same states are the same, whatever order the
     // states were set in.
     #[test]

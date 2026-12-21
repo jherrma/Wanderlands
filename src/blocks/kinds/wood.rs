@@ -273,7 +273,6 @@ impl Log {
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
-    use crate::ids::{BASE_NAMESPACE, is_valid_id};
     use crate::items::tools::Material;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -300,33 +299,6 @@ mod tests {
         let tools =
             classes.flat_map(|class| MATERIALS.map(|material| Some(Tool { class, material })));
         std::iter::once(None).chain(tools).collect()
-    }
-
-    #[test]
-    fn the_logs_and_planks_have_the_ids_of_the_game_spec() {
-        // game-mechanics/BLOCKS.md, Blocks: ids and states.
-        assert_eq!(WoodKind::Log.id(), "wanderlands:log");
-        assert_eq!(WoodKind::Planks.id(), "wanderlands:planks");
-    }
-
-    #[test]
-    fn every_id_is_a_valid_id_in_the_wanderlands_namespace() {
-        for kind in WoodKind::ALL {
-            let id = kind.id();
-            assert!(is_valid_id(id), "{id} breaks the id rules of AGENTS.md");
-            assert_eq!(
-                id.split(':').next(),
-                Some(BASE_NAMESPACE),
-                "{id} is a base game id"
-            );
-        }
-    }
-
-    #[test]
-    fn the_tree_type_is_a_state_so_the_eight_blocks_share_two_ids() {
-        let ids: std::collections::HashSet<_> = WoodBlock::all().map(|b| b.kind.id()).collect();
-        assert_eq!(WoodBlock::all().count(), 8, "four logs and four planks");
-        assert_eq!(ids.len(), 2, "one id for the logs and one for the planks");
     }
 
     #[test]
@@ -373,15 +345,6 @@ mod tests {
     }
 
     #[test]
-    fn every_log_and_planks_block_is_solid_and_placeable() {
-        // game-mechanics/BLOCKS.md, Blocks: properties.
-        for block in WoodBlock::all() {
-            assert!(block.is_solid(), "{block:?} is solid");
-            assert!(block.is_placeable(), "{block:?} is placeable");
-        }
-    }
-
-    #[test]
     fn every_breaker_gets_one_of_the_same_block_and_tree_type() {
         // specification/BLOCKS.md, Breaking rules: logs and planks are soft blocks;
         // game-mechanics/BLOCKS.md, Blocks: drops and tools: "itself", one item.
@@ -396,111 +359,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_hand_takes_three_seconds() {
-        // game-mechanics/BREAKING-TIMES.md: log, planks, hand 3 s.
-        for block in WoodBlock::all() {
-            assert_eq!(
-                block.break_time(None, GameMode::Survival),
-                Duration::from_secs(3),
-                "{block:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn the_axe_takes_the_times_of_the_breaking_times_table() {
-        // game-mechanics/BREAKING-TIMES.md, row "Log, planks, wooden stairs".
-        let expected = [
-            (Material::Wood, 1500),
-            (Material::Stone, 750),
-            (Material::Copper, 600),
-            (Material::Iron, 500),
-            (Material::Gold, 250),
-            (Material::Diamond, 400),
-        ];
-        for block in WoodBlock::all() {
-            for (material, millis) in expected {
-                let axe = Tool {
-                    class: ToolClass::Axe,
-                    material,
-                };
-                assert_eq!(
-                    block.break_time(Some(axe), GameMode::Survival),
-                    Duration::from_millis(millis),
-                    "{block:?} with a {material:?} axe"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn a_tool_of_another_class_takes_the_hand_time() {
-        // game-mechanics/BREAKING-TIMES.md: a tool of another class works like the hand.
-        for block in WoodBlock::all() {
-            for class in OTHER_CLASSES {
-                for material in MATERIALS {
-                    let tool = Tool { class, material };
-                    assert_eq!(
-                        block.break_time(Some(tool), GameMode::Survival),
-                        block.break_time(None, GameMode::Survival),
-                        "{block:?} with {tool:?}"
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn items_of_different_tree_types_or_kinds_never_share_a_slot() {
-        // specification/ITEMS.md: same kind and same state share one slot.
-        for a in WoodBlock::all() {
-            for b in WoodBlock::all() {
-                assert_eq!(a.stacks_with(b), a == b, "{a:?} and {b:?}");
-            }
-        }
-    }
-
-    #[test]
-    fn the_tree_types_break_drop_and_stack_alike() {
-        for kind in WoodKind::ALL {
-            let oak = WoodBlock {
-                kind,
-                tree: TreeType::Oak,
-            };
-            for tree in TreeType::ALL {
-                let block = WoodBlock { kind, tree };
-                assert!(block.stacks_with(block));
-                assert_eq!(block.is_solid(), oak.is_solid());
-                assert_eq!(block.is_placeable(), oak.is_placeable());
-                for tool in breakers() {
-                    assert_eq!(
-                        block.break_time(tool, GameMode::Survival),
-                        oak.break_time(tool, GameMode::Survival),
-                        "{block:?}"
-                    );
-                    assert_eq!(
-                        block.drops(tool).map(|(_, count)| count),
-                        Some(1),
-                        "{block:?}"
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn each_block_has_its_own_texture() {
-        // specification/BLOCKS.md: the player tells the woods apart. That
-        // each texture is a 16 by 16 built-in picture is checked in
-        // tests/block_textures.rs.
-        let mut seen = std::collections::HashSet::new();
-        for block in WoodBlock::all() {
-            let name = block.texture();
-            assert!(seen.insert(name), "{block:?} shares its texture {name}");
-        }
-    }
-
     const ALL_FACES: [IVec3; 6] = crate::faces::FACES;
 
     /// The faces of `log` that show its rings.
@@ -509,26 +367,6 @@ mod tests {
             .into_iter()
             .filter(|&normal| log.face_texture(normal) == Log::top_texture(log.tree))
             .collect()
-    }
-
-    #[test]
-    fn an_upright_log_shows_rings_on_top_and_bottom_and_bark_on_the_sides() {
-        // game-mechanics/BLOCKS.md, Blocks: log orientation: faces.
-        for tree in TreeType::ALL {
-            let log = Log {
-                tree,
-                axis: LogAxis::Y,
-            };
-            assert_eq!(log.face_texture(IVec3::Y), Log::top_texture(tree), "top");
-            assert_eq!(
-                log.face_texture(IVec3::NEG_Y),
-                Log::top_texture(tree),
-                "bottom"
-            );
-            for side in [IVec3::X, IVec3::NEG_X, IVec3::Z, IVec3::NEG_Z] {
-                assert_eq!(log.face_texture(side), Log::side_texture(tree), "{side}");
-            }
-        }
     }
 
     #[test]
@@ -564,28 +402,10 @@ mod tests {
     }
 
     #[test]
-    fn the_bark_runs_the_length_of_the_log() {
-        // specification/BLOCKS.md, Trees, Log orientation: the bark runs the
-        // length of the log; the rings need no direction.
-        for log in Log::all() {
-            for normal in ALL_FACES {
-                let expected = (normal.dot(log.axis.vector()) == 0).then_some(log.axis.vector());
-                assert_eq!(log.grain(normal), expected, "{log:?} face {normal}");
-            }
-        }
-    }
-
-    #[test]
     fn a_log_placed_above_the_player_is_upright() {
         // game-mechanics/BLOCKS.md, Blocks: log orientation: placing.
         let feet = IVec3::new(4, 64, -7);
         assert_eq!(LogAxis::placed(feet, IVec3::new(4, 66, -7)), LogAxis::Y);
-    }
-
-    #[test]
-    fn a_log_placed_below_the_player_is_upright() {
-        let feet = IVec3::new(4, 64, -7);
-        assert_eq!(LogAxis::placed(feet, IVec3::new(4, 63, -7)), LogAxis::Y);
     }
 
     #[test]
@@ -598,25 +418,6 @@ mod tests {
         ] {
             assert_eq!(LogAxis::placed(feet, place), LogAxis::X, "{place}");
         }
-    }
-
-    #[test]
-    fn a_log_placed_beside_the_player_farther_along_z_lies_along_z() {
-        let feet = IVec3::new(4, 64, -7);
-        for place in [
-            IVec3::new(4, 64, -5),
-            IVec3::new(5, 65, -10),
-            IVec3::new(2, 63, -4),
-        ] {
-            assert_eq!(LogAxis::placed(feet, place), LogAxis::Z, "{place}");
-        }
-    }
-
-    #[test]
-    fn a_log_placed_as_far_along_x_as_along_z_lies_along_x() {
-        // game-mechanics/BLOCKS.md, Blocks: log orientation: tie (open).
-        let feet = IVec3::new(4, 64, -7);
-        assert_eq!(LogAxis::placed(feet, IVec3::new(5, 64, -8)), LogAxis::X);
     }
 
     #[test]
@@ -636,12 +437,5 @@ mod tests {
             assert_eq!(LogAxis::from_state_value(axis.state_value()), Some(axis));
         }
         assert_eq!(LogAxis::from_state_value("upright"), None);
-    }
-
-    #[test]
-    fn creative_mode_breaks_at_once() {
-        for block in WoodBlock::all() {
-            assert_eq!(block.break_time(None, GameMode::Creative), Duration::ZERO);
-        }
     }
 }

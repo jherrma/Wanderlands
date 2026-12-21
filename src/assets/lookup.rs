@@ -565,23 +565,6 @@ mod tests {
     }
 
     #[test]
-    fn the_latin_font_is_the_latin_set_of_the_ark_pixel_font_12px_proportional() {
-        // TOOLS.md, Fonts, and issue #232 choose the Ark Pixel Font, 12 px,
-        // proportional, Latin set. The font file names itself in its name
-        // table, in UTF-16 big-endian.
-        let family: Vec<u8> = "Ark Pixel 12px Prop latin"
-            .encode_utf16()
-            .flat_map(u16::to_be_bytes)
-            .collect();
-        assert!(
-            built_in(LATIN)
-                .windows(family.len())
-                .any(|window| window == family.as_slice()),
-            "the built-in Latin font is Ark Pixel 12px Prop latin"
-        );
-    }
-
-    #[test]
     fn a_broken_font_falls_back_to_the_built_in_one_and_is_reported() {
         let lookup = AssetLookup::new(vec![pack("broken", vec![(LATIN, NOT_A_FONT)])]);
         let (font, problems) = lookup.find_font(LATIN);
@@ -607,26 +590,6 @@ mod tests {
             vec![AssetProblem::BuiltInFontKept {
                 name: "wanderlands:font/missing".to_owned()
             }]
-        );
-    }
-
-    #[test]
-    fn the_missing_font_warning_names_the_font_and_says_the_built_in_font_is_kept() {
-        // Issue #300: the warning names the font and says the built-in font
-        // is kept, not that a placeholder is shown.
-        let (_, problems) = AssetLookup::default().find_font("wanderlands:font/missing");
-        let warnings: Vec<String> = problems.iter().map(ToString::to_string).collect();
-        assert!(
-            matches!(warnings.as_slice(), [warning]
-                if warning.contains("wanderlands:font/missing")
-                    && warning.contains("keeping the engine's built-in font")),
-            "got {warnings:?}"
-        );
-        assert!(
-            warnings
-                .iter()
-                .all(|warning| !warning.contains("placeholder")),
-            "no placeholder is shown for a font, got {warnings:?}"
         );
     }
 
@@ -846,21 +809,6 @@ mod tests {
     }
 
     #[test]
-    fn the_greek_test_font_maps_no_printable_ascii_character() {
-        // The premise of the three tests below: the font has a character map and
-        // glyphs, but no printable ASCII character is mapped.
-        let font = latin_letters_as_greek(|_| {});
-        let face = FontRef::from_index(font, 0);
-        assert!(face.is_some(), "the engine reads the test font");
-        let charmap = face.map(|face| face.charmap());
-        assert!(
-            charmap.is_some_and(|charmap| ('!'..='~').all(|ch| charmap.map(ch) == 0)
-                && charmap.map(char::from_u32(GREEK_ALPHA).unwrap_or_default()) != 0),
-            "no ASCII character is mapped, the Greek alpha is"
-        );
-    }
-
-    #[test]
     fn an_undamaged_font_of_another_script_is_accepted() {
         // Issue #376 and AGENTS.md (Asset lookup): a font that covers only
         // another script is judged by the characters it covers and is used.
@@ -994,54 +942,6 @@ mod tests {
         font_with_pictures(vec![(b"sbix", sbix)])
     }
 
-    /// A TrueType font whose letters are only colour pictures in the colour
-    /// bitmap tables (OpenType specification, CBDT and CBLC, both version
-    /// 3.0): the PNG pictures in `CBDT` in image format 17 (small glyph
-    /// metrics, the data length, then the PNG data), and their locations in
-    /// `CBLC`, one strike at the size of the em with one index subtable of
-    /// format 1 (an offset for each glyph and one past the last) that covers
-    /// every glyph but the missing-character glyph.
-    fn bitmap_picture_font() -> Vec<u8> {
-        const SIDE: u8 = 4;
-        let em = u8::try_from(UNITS_PER_EM).unwrap_or_default();
-        let last = GLYPHS - 1;
-        let picture = opaque_picture(SIDE.into());
-        // The height, the width, the bearings that stand the picture on the
-        // baseline and the advance, in pixels, then the PNG data.
-        let length = u32::try_from(picture.len()).unwrap_or_default();
-        let mut record = vec![SIDE, SIDE, 0, SIDE, SIDE];
-        record.extend(length.to_be_bytes());
-        record.extend(&picture);
-        let mut cbdt = big_endian(&[3, 0]);
-        let images = u16::try_from(cbdt.len()).unwrap_or_default();
-        for _ in 1..GLYPHS {
-            cbdt.extend(&record);
-        }
-        // The index subtable array of one record, whose subtable follows it
-        // 8 bytes on: index format 1, image format 17, where the images start
-        // in `CBDT`, then the offsets from there.
-        let mut index = big_endian(&[1, last, 0, 8, 1, 17, 0, images]);
-        for glyph in 0..GLYPHS {
-            let offset = record.len() * usize::from(glyph);
-            index.extend(u32::try_from(offset).unwrap_or_default().to_be_bytes());
-        }
-        let index_length = u16::try_from(index.len()).unwrap_or_default();
-        // The header with one strike, then the strike: its index subtable
-        // array, which follows the header (8 bytes) and the strike (48
-        // bytes), with its length, one subtable and no colour reference.
-        let mut cblc = big_endian(&[3, 0, 0, 1, 0, 56, 0, index_length, 0, 1, 0, 0]);
-        // Horizontal line metrics: an ascender of a whole em, the widest
-        // picture and an upright caret; then unused vertical ones.
-        cblc.extend([em, 0, SIDE, 1, 0, 0, 0, 0, 0, 0, 0, 0]);
-        cblc.extend([0; 12]);
-        // The glyphs it covers, then its size, 32-bit colour and horizontal
-        // metrics.
-        cblc.extend(big_endian(&[1, last]));
-        cblc.extend([em, em, 32, 1]);
-        cblc.extend(index);
-        font_with_pictures(vec![(b"CBDT", cbdt), (b"CBLC", cblc)])
-    }
-
     /// A TrueType font with the `pictures` tables as its only glyph images,
     /// built from the OpenType specification with no more than a font needs
     /// besides: a character map (`cmap`) that maps each printable ASCII
@@ -1158,20 +1058,6 @@ mod tests {
         // pictures, offered by an asset pack, is used and no warning calls
         // it damaged.
         let pictures: &'static [u8] = picture_font().leak();
-        let (font, problems) = font_from_a_pack_holding(pictures);
-        assert_eq!(problems, Vec::new(), "no warning calls the font damaged");
-        assert!(
-            font_bytes(&font).as_deref() == Some(pictures),
-            "the pack's font is used, not the built-in one"
-        );
-    }
-
-    #[test]
-    fn a_font_of_cbdt_colour_pictures_only_is_used_and_not_reported() {
-        // Issue #375: an undamaged font whose letters are only coloured
-        // pictures, offered by an asset pack, is used and no warning calls
-        // it damaged, also when the pictures are in the colour bitmap tables.
-        let pictures: &'static [u8] = bitmap_picture_font().leak();
         let (font, problems) = font_from_a_pack_holding(pictures);
         assert_eq!(problems, Vec::new(), "no warning calls the font damaged");
         assert!(

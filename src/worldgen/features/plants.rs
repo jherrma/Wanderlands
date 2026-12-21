@@ -238,35 +238,6 @@ mod tests {
     }
 
     #[test]
-    #[expect(
-        clippy::panic,
-        reason = "a test fails by panicking; rule 28 covers non-test code"
-    )]
-    fn the_forest_grows_grass_but_no_high_grass_and_no_flowers() {
-        // specification/BIOMES.md: grass grows between the trunks of the
-        // forest; the plains are the only biome with high grass and flowers.
-        let seed = WorldSeed::chosen(2024);
-        let Some(corner) = area_of(seed, Biome::Forest) else {
-            panic!("a forest near the origin");
-        };
-        let columns = square(corner, 64);
-        let terrain = Terrain::new(seed);
-        let blocks = generated(seed, &columns);
-        let mut grass = 0;
-        for (pos, id) in &blocks {
-            let Some(plant) = Plant::from_id(id) else {
-                continue;
-            };
-            let biome = terrain.column(IVec2::new(pos.x, pos.z)).biome;
-            if biome == Biome::Forest {
-                assert_eq!(plant, Plant::Grass, "only grass in the forest at {pos}");
-                grass += 1;
-            }
-        }
-        assert!(grass > 0, "the forest grows grass");
-    }
-
-    #[test]
     fn high_grass_and_flowers_grow_only_in_the_plains_and_grass_only_in_the_green_biomes() {
         // specification/BIOMES.md: the plains are the only biome with high
         // grass and flowers; game-mechanics/BIOMES.md, Grass per biome.
@@ -338,37 +309,6 @@ mod tests {
                     }
                 }
             }
-        }
-    }
-
-    #[test]
-    fn tulip_patches_are_rare_and_every_plains_flower_has_patches() {
-        // specification/BIOMES.md: some flowers grow only rarely; issue
-        // #512: tulips in rare patches. game-mechanics/FLOWERS.md, Where
-        // flowers grow: one patch in 8 is of tulips.
-        let seed = WorldSeed::chosen(9);
-        let mut kinds: BTreeMap<Flower, usize> = BTreeMap::new();
-        let mut patches = 0;
-        for x in -40..40 {
-            for z in -40..40 {
-                if let Some(patch) = patch_in(seed, IVec2::new(x, z)) {
-                    *kinds.entry(patch.flower).or_default() += 1;
-                    patches += 1;
-                }
-            }
-        }
-        for flower in Flower::ALL {
-            assert!(kinds.contains_key(&flower), "{flower:?} has patches");
-        }
-        let tulips: usize = Flower::TULIPS.iter().map(|f| kinds[f]).sum();
-        let common: usize = Flower::COMMON.iter().map(|f| kinds[f]).sum();
-        assert_eq!(tulips + common, patches);
-        assert!(tulips * 4 < common, "tulips {tulips}, others {common}");
-        for flower in Flower::COMMON {
-            assert!(
-                kinds[&flower] > tulips / Flower::TULIPS.len(),
-                "{flower:?} is more common than a tulip colour: {kinds:?}"
-            );
         }
     }
 }

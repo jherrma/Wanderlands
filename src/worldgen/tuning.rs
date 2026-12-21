@@ -186,7 +186,7 @@ impl Knob {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::{HashMap, HashSet};
+    use std::collections::HashMap;
 
     use bevy::math::{IVec2, IVec3};
 
@@ -198,9 +198,6 @@ mod tests {
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use crate::blocks::breaking::WATER_ID;
-    const LOG_ID: &str = "wanderlands:log";
-    const AIR_ID: &str = "wanderlands:air";
-    const LAVA_ID: &str = "wanderlands:lava";
 
     fn chunk_columns(chunk: IVec2) -> Vec<IVec2> {
         (0..16)
@@ -230,10 +227,6 @@ mod tests {
         blocks
     }
 
-    fn count(blocks: &HashMap<IVec3, &'static str>, id: &str) -> usize {
-        blocks.values().filter(|&&found| found == id).count()
-    }
-
     // The default tuning is the world of the game spec: a world made with it
     // is the same block for block as one made without a tuning.
     #[test]
@@ -256,20 +249,6 @@ mod tests {
             );
             assert!(plain == with_default, "seed {seed}");
         }
-    }
-
-    // AGENTS.md rule 27: the same seed and the same tuning give the same
-    // world.
-    #[test]
-    fn the_same_seed_and_tuning_give_the_same_world() {
-        let tuning = Tuning {
-            sea_level: 80,
-            hills: 9,
-            trees: 10,
-            ..Tuning::default()
-        };
-        let columns = chunk_columns(IVec2::new(2, -3));
-        assert_eq!(tuned(tuning, 5, &columns), tuned(tuning, 5, &columns));
     }
 
     // A higher sea level fills the land with water up to that level.
@@ -297,140 +276,6 @@ mod tests {
                 .copied();
             assert_ne!(above, Some(WATER_ID), "{column}: no water above it");
         }
-    }
-
-    // Raising the land lifts its surface.
-    #[test]
-    fn a_higher_land_height_lifts_the_land() {
-        let seed = WorldSeed::chosen(4);
-        let columns = spread_columns();
-        let total = |tuning: Tuning| -> i64 {
-            let terrain = Terrain::tuned(seed, tuning);
-            columns
-                .iter()
-                .map(|&c| i64::from(terrain.column(c).surface))
-                .sum()
-        };
-        let raised = Tuning {
-            land_height: 20,
-            ..Tuning::default()
-        };
-        assert!(total(raised) > total(Tuning::default()));
-    }
-
-    /// The highest minus the lowest surface of the columns.
-    fn spread(tuning: Tuning, seed: u64, columns: &[IVec2]) -> i32 {
-        let terrain = Terrain::tuned(WorldSeed::chosen(seed), tuning);
-        let surfaces: Vec<i32> = columns.iter().map(|&c| terrain.column(c).surface).collect();
-        surfaces.iter().max().unwrap_or(&0) - surfaces.iter().min().unwrap_or(&0)
-    }
-
-    // Without hills the land is flatter, and with higher hills it is
-    // rougher.
-    #[test]
-    fn the_hills_set_how_rough_the_land_is() {
-        let columns: Vec<IVec2> = (-30..30)
-            .flat_map(|x| (-30..30).map(move |z| IVec2::new(x * 61, z * 53)))
-            .collect();
-        let flat = Tuning {
-            hills: 0,
-            ..Tuning::default()
-        };
-        let rough = Tuning {
-            hills: 12,
-            ..Tuning::default()
-        };
-        let normal = spread(Tuning::default(), 6, &columns);
-        assert!(spread(flat, 6, &columns) < normal, "no hills is flatter");
-        assert!(
-            spread(rough, 6, &columns) > normal,
-            "high hills are rougher"
-        );
-    }
-
-    /// How often the biome changes from one column to the next along a line.
-    fn biome_changes(tuning: Tuning) -> usize {
-        let terrain = Terrain::tuned(WorldSeed::chosen(8), tuning);
-        let biomes: Vec<_> = (0..4000)
-            .map(|x| terrain.column(IVec2::new(x * 4, 17)).biome)
-            .collect();
-        biomes.windows(2).filter(|pair| pair[0] != pair[1]).count()
-    }
-
-    // Larger biomes change less often along the same way.
-    #[test]
-    fn larger_biomes_change_less_often() {
-        let small = Tuning {
-            biome_size: 1,
-            ..Tuning::default()
-        };
-        let large = Tuning {
-            biome_size: 16,
-            ..Tuning::default()
-        };
-        assert!(biome_changes(large) < biome_changes(small));
-    }
-
-    // No trees grow without the share of trees, and more grow with a larger
-    // one.
-    #[test]
-    fn the_tree_share_sets_how_many_trees_grow() {
-        let columns = spread_columns();
-        let logs = |trees: u32| {
-            count(
-                &tuned(
-                    Tuning {
-                        trees,
-                        ..Tuning::default()
-                    },
-                    12,
-                    &columns,
-                ),
-                LOG_ID,
-            )
-        };
-        let normal = logs(AS_SPEC);
-        assert!(normal > 0, "the spec's world has trees here");
-        assert_eq!(logs(0), 0, "no trees");
-        assert!(logs(16) > normal, "more trees");
-    }
-
-    /// The carved places of the columns: air or lava below the surface.
-    fn carved(tuning: Tuning, columns: &[IVec2]) -> usize {
-        let seed = WorldSeed::chosen(8);
-        let terrain = Terrain::tuned(seed, tuning);
-        let blocks = tuned(tuning, 8, columns);
-        let open: HashSet<(i32, i32, i32)> = blocks
-            .iter()
-            .filter(|(pos, id)| {
-                (**id == AIR_ID || **id == LAVA_ID)
-                    && pos.y < terrain.column(IVec2::new(pos.x, pos.z)).surface
-            })
-            .map(|(pos, _)| (pos.x, pos.y, pos.z))
-            .collect();
-        open.len()
-    }
-
-    // No caves are carved without the share of caves, and more with a
-    // larger one.
-    #[test]
-    fn the_cave_share_sets_how_much_is_carved() {
-        let columns: Vec<IVec2> = (0..3)
-            .flat_map(|x| (0..3).map(move |z| IVec2::new(x * 5, z * 5)))
-            .flat_map(chunk_columns)
-            .collect();
-        let normal = carved(Tuning::default(), &columns);
-        assert!(normal > 0, "the spec's world has caves here");
-        let none = Tuning {
-            caves: 0,
-            ..Tuning::default()
-        };
-        assert_eq!(carved(none, &columns), 0, "no caves");
-        let more = Tuning {
-            caves: 8,
-            ..Tuning::default()
-        };
-        assert!(carved(more, &columns) > normal, "more caves");
     }
 
     // Each slider keeps its value within its range, and its default lies

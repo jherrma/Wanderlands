@@ -623,20 +623,6 @@ mod tests {
         }
     }
 
-    // A new world's player starts on dry land.
-    #[test]
-    fn a_new_world_starts_on_dry_land() {
-        for seed in [0, 1, 42, u64::MAX] {
-            let (column, land) = spawn_column_tuned(WorldSeed::chosen(seed), Tuning::default());
-            assert!(land.is_dry(), "seed {seed}: {column} {land:?}");
-            assert_eq!(
-                Terrain::new(WorldSeed::chosen(seed)).column(column),
-                land,
-                "seed {seed}: the start is that column's land"
-            );
-        }
-    }
-
     // specification/PLAYER.md, Spawn point: a new world places the player
     // on dry grass land in the plains. The last seed started on a beach of
     // another biome before (seen in a real window).

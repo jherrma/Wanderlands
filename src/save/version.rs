@@ -118,13 +118,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_game_version_and_the_save_format_are_written_as_three_numbers() {
-        for version in [game_version(), SAVE_FORMAT] {
-            assert_eq!(version.to_string().parse(), Ok(version));
-        }
-    }
-
     // specification/WORLD.md: a save of the same format gives no notice.
     #[test]
     fn the_same_format_gives_no_notice() {

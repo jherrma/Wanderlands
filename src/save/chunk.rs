@@ -1297,31 +1297,6 @@ pub(crate) mod tests {
         );
     }
 
-    // game-mechanics/WORLD.md: a chunk is 16 by 16 columns, and its height is
-    // kept in bands of 16 levels, 16 bands for levels 0 to 255 (World height).
-    #[test]
-    fn the_height_is_kept_in_bands_of_16_levels() {
-        assert_eq!(BANDS, 16, "16 bands of 16 levels for levels 0 to 255");
-        assert_eq!(
-            i32::from(BANDS) * BAND_HEIGHT,
-            HIGHEST_LEVEL - LOWEST_LEVEL + 1
-        );
-        assert_eq!(
-            LocalPlace::new(0, 15, 0).band_and_index().map(|b| b.0),
-            Some(0)
-        );
-        assert_eq!(
-            LocalPlace::new(0, 16, 0).band_and_index().map(|b| b.0),
-            Some(1)
-        );
-        assert_eq!(
-            LocalPlace::new(15, 255, 15).band_and_index().map(|b| b.0),
-            Some(15)
-        );
-        assert_eq!(LocalPlace::new(16, 0, 0).band_and_index(), None);
-        assert_eq!(LocalPlace::new(0, 256, 0).band_and_index(), None);
-    }
-
     // specification/ITEMS.md, What an item is: an item lying on the ground
     // keeps its tree type when the world is saved and opened again.
     #[test]

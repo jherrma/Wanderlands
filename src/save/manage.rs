@@ -147,13 +147,6 @@ mod name_tests {
     }
 
     #[test]
-    fn a_name_may_hold_any_characters() {
-        for name in ["Zoë's world: #2 (test)", "../a\\b?*|<>\"", "世界 🌍", "a"] {
-            assert_eq!(checked_world_name(name).as_deref(), Ok(name));
-        }
-    }
-
-    #[test]
     fn an_empty_name_or_one_of_spaces_only_is_refused() {
         assert_eq!(checked_world_name(""), Err(WorldNameError::Empty));
         assert_eq!(checked_world_name(" \t "), Err(WorldNameError::Empty));

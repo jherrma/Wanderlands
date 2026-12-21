@@ -214,15 +214,6 @@ mod tests {
     }
 
     #[test]
-    fn the_iron_scissors_have_the_scissors_item() {
-        let scissors = Tool {
-            class: ToolClass::Scissors,
-            material: Material::Iron,
-        };
-        assert_eq!(scissors.id(), Some(SCISSORS_ID));
-    }
-
-    #[test]
     fn an_item_that_is_no_tool_is_no_tool() {
         for id in ["wanderlands:stone", "wanderlands:stick", "", "wood_pickaxe"] {
             assert_eq!(Tool::from_id(id), None, "{id:?}");

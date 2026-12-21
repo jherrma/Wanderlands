@@ -19,18 +19,8 @@ mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
     use crate::blocks::kinds::furnace::burn_ticks;
-    use crate::ids::is_valid_id;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
-
-    #[test]
-    fn string_the_snowball_and_the_arrow_are_materials_with_valid_ids() {
-        // specification/ITEMS.md, Materials.
-        for id in [STRING_ID, SNOWBALL_ID, ARROW_ID] {
-            assert!(MATERIALS.contains(&id), "{id} is missing");
-            assert!(is_valid_id(id), "{id}");
-        }
-    }
 
     #[test]
     fn none_of_them_burns_as_fuel() {

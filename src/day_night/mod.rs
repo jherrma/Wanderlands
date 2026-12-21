@@ -178,23 +178,15 @@ mod tests {
     }
 
     #[test]
-    fn dawn_is_at_6_am() {
-        assert!(shows_exactly(6, 0, DayPart::Dawn));
-    }
-
-    #[test]
-    fn noon_is_at_12_pm() {
-        assert!(shows_exactly(12, 0, DayPart::Noon));
-    }
-
-    #[test]
-    fn dusk_is_at_6_pm() {
-        assert!(shows_exactly(18, 0, DayPart::Dusk));
-    }
-
-    #[test]
-    fn night_is_at_9_pm() {
-        assert!(shows_exactly(21, 0, DayPart::Night));
+    fn each_time_of_day_shows_at_its_clock_time() {
+        for (hour, part) in [
+            (6, DayPart::Dawn),
+            (12, DayPart::Noon),
+            (18, DayPart::Dusk),
+            (21, DayPart::Night),
+        ] {
+            assert!(shows_exactly(hour, 0, part), "{part:?} at {hour}:00");
+        }
     }
 
     #[test]

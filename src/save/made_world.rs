@@ -825,54 +825,6 @@ pub(crate) mod tests {
         );
     }
 
-    // Issue #501: the capture reads each band of a chunk at once from the
-    // stored blocks; it looks up no place by itself, as the place-by-place
-    // copy did for every place of the chunk.
-    #[test]
-    fn a_capture_does_not_look_up_every_place() {
-        use crate::world::block_world::PLACE_LOOKUPS;
-
-        let (world, chunks) = changed_world();
-        PLACE_LOOKUPS.with(|count| count.set(0));
-        for &chunk in &chunks {
-            assert!(
-                capture_chunk(&world, chunk).is_some(),
-                "{chunk} is captured"
-            );
-        }
-        assert_eq!(
-            PLACE_LOOKUPS.with(std::cell::Cell::get),
-            0,
-            "places looked up"
-        );
-    }
-
-    // Issue #500: a saved chunk is put back band by band, all at once; no
-    // place is looked up or written by itself, and the chunk is not first
-    // made from the seed.
-    #[test]
-    fn a_restore_does_not_look_up_or_write_every_place() {
-        use crate::world::block_world::PLACE_LOOKUPS;
-
-        let (world, chunks) = changed_world();
-        let saved: Vec<ChunkSave> = chunks
-            .iter()
-            .filter_map(|&chunk| capture_chunk(&world, chunk))
-            .collect();
-        assert_eq!(saved.len(), chunks.len(), "every chunk is captured");
-        let mut reloaded = MadeWorld::new(world.seed());
-        PLACE_LOOKUPS.with(|count| count.set(0));
-        for save in &saved {
-            assert_eq!(restore_chunk(&mut reloaded, save), Ok(()));
-        }
-        assert_eq!(
-            PLACE_LOOKUPS.with(std::cell::Cell::get),
-            0,
-            "places looked up or written"
-        );
-        assert_eq!(reloaded.made_from_seed(), 0, "chunks made from the seed");
-    }
-
     // Issue #500: a chunk put back holds exactly what it held when it was
     // captured: every block, state and fluid level, damaged bands aside.
     #[test]

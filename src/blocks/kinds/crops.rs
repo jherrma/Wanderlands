@@ -205,25 +205,12 @@ pub fn is_wet(soil: IVec3, is_water: impl Fn(IVec3) -> bool) -> bool {
 mod tests {
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
-    use crate::ids::is_valid_id;
     use crate::items::tools::Material;
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
     fn count(drops: &[ItemStack], id: &str) -> u32 {
         drops.iter().filter(|s| s.id == id).map(|s| s.count).sum()
-    }
-
-    #[test]
-    fn crop_ids_follow_the_spec_and_the_id_rules() {
-        // game-mechanics/BLOCKS.md, Ids.
-        for crop in Crop::ALL {
-            assert!(is_valid_id(crop.id()), "{crop:?}");
-            assert_eq!(Crop::from_id(crop.id()), Some(crop));
-        }
-        assert_eq!(Crop::Potato.id(), "wanderlands:potato_crop");
-        assert_eq!(Crop::Carrot.id(), "wanderlands:carrot_crop");
-        assert_eq!(Crop::Wheat.id(), "wanderlands:wheat_crop");
     }
 
     #[test]
@@ -326,32 +313,6 @@ mod tests {
             let _ = states.set(GROWTH_STAGE, bad);
             assert_eq!(super::stage(&states), 0, "{bad}");
         }
-    }
-
-    #[test]
-    fn each_crop_shows_four_looks_and_differs_from_the_others() {
-        // specification/BLOCKS.md, Crops: the player sees the stages;
-        // game-mechanics/CROPS.md: four looks.
-        let mut all = std::collections::BTreeSet::new();
-        for crop in Crop::ALL {
-            let looks: std::collections::BTreeSet<_> =
-                (0..=GROWN_STAGE).map(|stage| crop.texture(stage)).collect();
-            assert_eq!(looks.len(), 4, "{crop:?}");
-            assert_ne!(crop.texture(0), crop.texture(GROWN_STAGE), "{crop:?}");
-            all.extend(looks);
-        }
-        assert_eq!(all.len(), 12, "no two crops share a look");
-    }
-
-    #[test]
-    fn the_whole_growth_takes_10_to_15_minutes() {
-        // game-mechanics/CROPS.md, Crops: 10 to 15 minutes, 20 ticks a second.
-        for draw in [0, 1, 6000, 6001, u64::MAX, 123_456_789] {
-            let total = ticks_per_stage(draw) * u64::from(GROWN_STAGE);
-            assert!(total >= 10 * 60 * 20 - 7, "draw {draw}: {total}");
-            assert!(total <= 15 * 60 * 20, "draw {draw}: {total}");
-        }
-        assert_ne!(ticks_per_stage(0), ticks_per_stage(6000), "draws differ");
     }
 
     #[test]

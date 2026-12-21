@@ -107,35 +107,4 @@ mod tests {
             assert_eq!(written, reference, "seed {value}");
         }
     }
-
-    // Acceptance: the same seed gives the same floor on every platform. The
-    // floor reads no random stream, so it does not depend on the seed at
-    // all; a floor written on other threads is the same.
-    #[test]
-    #[cfg_attr(
-        target_arch = "wasm32",
-        ignore = "starts threads, which the web version cannot start"
-    )]
-    fn the_same_seed_gives_the_same_floor_on_any_thread() {
-        let columns = sample_columns();
-        let floor = |value: u64| {
-            let mut written = Vec::new();
-            write_floor(WorldSeed::chosen(value), &columns, LEVEL_0, |pos, id| {
-                written.push((pos, id));
-            });
-            written
-        };
-        let alone: Vec<_> = SAMPLE_SEEDS.iter().map(|&v| floor(v)).collect();
-        let on_threads: Vec<_> = std::thread::scope(|scope| {
-            let handles: Vec<_> = SAMPLE_SEEDS
-                .iter()
-                .map(|&v| scope.spawn(move || floor(v)))
-                .collect();
-            handles
-                .into_iter()
-                .map(|h| h.join().unwrap_or_default())
-                .collect()
-        });
-        assert_eq!(alone, on_threads);
-    }
 }

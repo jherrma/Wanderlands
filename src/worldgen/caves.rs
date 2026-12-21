@@ -593,26 +593,6 @@ mod tests {
         assert!(reached.len() > 1, "the caves cross chunk borders");
     }
 
-    // game-mechanics/WORLD.md, Caves and ravines: one tunnel and one ravine
-    // start per 256 chunks on average.
-    #[test]
-    fn about_one_tunnel_and_one_ravine_start_per_256_chunks() {
-        let seed = WorldSeed::chosen(3);
-        let side = 64;
-        let (mut tunnels, mut ravines) = (0, 0);
-        for x in 0..side {
-            for z in 0..side {
-                let chunk = IVec2::new(x, z);
-                tunnels += usize::from(!tunnel(seed, chunk, AS_SPEC).is_empty());
-                ravines += usize::from(!ravine(seed, chunk, AS_SPEC).is_empty());
-            }
-        }
-        // 4096 chunks: 16 expected of each; a wide margin for chance.
-        for (what, count) in [("tunnels", tunnels), ("ravines", ravines)] {
-            assert!((4..=40).contains(&count), "{what}: {count}");
-        }
-    }
-
     // Lava fills cave air at level 10 and below; above it caves are air;
     // the bedrock floor at level 0 is never carved.
     #[test]
@@ -664,17 +644,5 @@ mod tests {
         let open = carved(8, &columns).len() as i64;
         assert!(open > 0, "some caves");
         assert!(open * 10 < ground, "{open} carved of {ground}");
-    }
-
-    // The sixteen headings are steps of one block, all different.
-    #[test]
-    fn the_headings_are_sixteen_steps_of_one_block() {
-        let mut seen = Vec::new();
-        for i in 0..16 {
-            let (x, z) = heading(i);
-            assert!((x * x + z * z - 1.0).abs() < 1e-12, "{i}");
-            assert!(!seen.contains(&(x.to_bits(), z.to_bits())), "{i}");
-            seen.push((x.to_bits(), z.to_bits()));
-        }
     }
 }

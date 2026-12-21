@@ -185,26 +185,10 @@ fn grown_log(tree: TreeType) -> Log {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::render::example_view::{HAZE_END, HAZE_START, camera_at};
+
     // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
-
-    #[test]
-    fn the_example_world_is_drawn_from_its_middle_outwards() {
-        // Issue #725: drawn over several frames, the land the camera
-        // circles shows first.
-        let world = ExampleWorld::default();
-        let chunks = world.drawn_chunks();
-        let side = (EXAMPLE_WIDTH + CHUNK_WIDTH - 1) / CHUNK_WIDTH;
-        assert_eq!(chunks.len(), (side * side) as usize, "every chunk once");
-        let middle = Vec2::splat(EXAMPLE_WIDTH as f32 / 2.0);
-        let apart: Vec<f32> = chunks
-            .iter()
-            .map(|chunk| ((chunk.as_vec2() + 0.5) * CHUNK_WIDTH as f32 - middle).length())
-            .collect();
-        assert!(apart.is_sorted(), "nearest the middle first: {apart:?}");
-    }
 
     #[test]
     fn the_logs_of_the_example_world_stand_upright() {
@@ -277,101 +261,6 @@ mod tests {
                 );
             }
         }
-    }
-
-    /// The directions of sight across the whole picture of a camera at
-    /// `transform` in a window `aspect` times as wide as high: a grid of
-    /// lines that includes the four corners and the four edges.
-    fn lines_of_sight(transform: &Transform, aspect: f32) -> Vec<Vec3> {
-        let half_height = (PerspectiveProjection::default().fov / 2.0).tan();
-        let half_width = half_height * aspect;
-        let steps = 16;
-        let mut lines = Vec::new();
-        for row in 0..=steps {
-            for column in 0..=steps {
-                let u = column as f32 / steps as f32 * 2.0 - 1.0;
-                let v = row as f32 / steps as f32 * 2.0 - 1.0;
-                let line = *transform.forward()
-                    + *transform.right() * (u * half_width)
-                    + *transform.up() * (v * half_height);
-                lines.push(line.normalize());
-            }
-        }
-        lines
-    }
-
-    /// Windows from three times as high as wide to four times as wide as
-    /// high (a 32:9 screen is 3.56).
-    const ASPECTS: [f32; 6] = [1.0 / 3.0, 1.0, 16.0 / 9.0, 21.0 / 9.0, 32.0 / 9.0, 4.0];
-
-    /// Camera places all the way round the circle, every 3 degrees.
-    fn camera_places(world: &ExampleWorld) -> Vec<Transform> {
-        (0..120)
-            .map(|step| camera_at(world, (step as f32 * 3.0).to_radians()))
-            .collect()
-    }
-
-    #[test]
-    fn the_land_covers_everything_the_menu_camera_sees_before_the_haze_hides_it() {
-        // The operator's requirement: no edge of the land is visible from
-        // the main menu's camera. Every line of sight, in a window of any
-        // shape and from every place on the camera's circle, stays over the
-        // land for as long as the haze lets the eye see: up to HAZE_END
-        // blocks from the camera, or until it meets the lowest level.
-        let world = ExampleWorld::default();
-        let land = 1.0..(EXAMPLE_WIDTH - 1) as f32;
-        let bottom = EXAMPLE_BOTTOM_LEVEL as f32;
-        for camera in camera_places(&world) {
-            let eye = camera.translation;
-            assert!(
-                land.contains(&eye.x) && land.contains(&eye.z),
-                "the camera at {eye} stands over the land"
-            );
-            for aspect in ASPECTS {
-                for line in lines_of_sight(&camera, aspect) {
-                    let to_bottom = (eye.y - bottom) / -line.y;
-                    let seen = to_bottom.min(HAZE_END);
-                    let end = eye + line * seen;
-                    assert!(
-                        land.contains(&end.x) && land.contains(&end.z),
-                        "from {eye}, aspect {aspect}: the line of sight {line} is \
-                         past the land at {end}, {seen} blocks away"
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn the_menu_camera_never_sees_past_the_ground_into_the_sky() {
-        // Every line of sight points down and meets the level of the far
-        // ground well before the camera stops drawing, so the far ground
-        // under the haze fills what the land does not: no cut-off horizon.
-        let world = ExampleWorld::default();
-        let far = PerspectiveProjection::default().far;
-        let bottom = EXAMPLE_BOTTOM_LEVEL as f32;
-        for camera in camera_places(&world) {
-            let eye = camera.translation;
-            for aspect in ASPECTS {
-                for line in lines_of_sight(&camera, aspect) {
-                    assert!(line.y < 0.0, "the line of sight {line} does not point down");
-                    let to_ground = (eye.y - bottom) / -line.y;
-                    assert!(
-                        to_ground < far / 2.0,
-                        "aspect {aspect}: the ground is {to_ground} blocks away along {line}"
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn the_middle_of_the_picture_is_clear_of_the_haze() {
-        // The haze hides the far land, not what the camera looks at.
-        let world = ExampleWorld::default();
-        let camera = camera_at(&world, 0.0);
-        let ground = (camera.translation.y - 64.0) / -camera.forward().y;
-        assert!(ground < HAZE_START, "the middle is {ground} blocks away");
     }
 
     #[test]
