@@ -15,6 +15,7 @@ use std::marker::PhantomData;
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
+use crate::blocks::kinds::torch::{self, Mount};
 use crate::creatures::body::{CreatureBody, CreatureBox};
 use crate::faces::FACES;
 use crate::player::ground::Ground;
@@ -67,6 +68,7 @@ fn draw_highlight<G: Ground>(
             &pointed.0,
             transform.translation,
             |pos| shown.is_solid(pos),
+            |pos| shown.torch_mount(pos),
             creature_box,
         );
         for (start, end) in lines {
@@ -76,17 +78,22 @@ fn draw_highlight<G: Ground>(
 }
 
 /// The border lines to draw for what the player points at, seen from `eye`:
-/// the border of the block or of the creature's box, or none when nothing is
-/// pointed at. `creature_box` gives the box of a creature, or `None` for a
-/// creature that is no longer there.
+/// the border of the block, of the torch's own shape, or of the creature's
+/// box, or none when nothing is pointed at. `torch` gives where a torch is
+/// set, or `None` for a block that is no torch; `creature_box` gives the box
+/// of a creature, or `None` for a creature that is no longer there.
 fn highlight_lines<T>(
     pointed: &Pointed<T>,
     eye: Vec3,
     solid: impl Fn(IVec3) -> bool,
+    torch: impl Fn(IVec3) -> Option<Mount>,
     creature_box: impl Fn(&T) -> Option<CreatureBox>,
 ) -> Vec<(Vec3, Vec3)> {
     match pointed {
-        Pointed::Block(block) => border_lines(*block, eye, solid),
+        Pointed::Block(block) => match torch(*block) {
+            Some(mount) => torch_border_lines(*block, mount, eye),
+            None => border_lines(*block, eye, solid),
+        },
         Pointed::Creature(creature) => creature_box(creature)
             .map(|area| creature_border_lines(area, eye))
             .unwrap_or_default(),
@@ -107,6 +114,40 @@ pub fn border_lines(block: IVec3, eye: Vec3, solid: impl Fn(IVec3) -> bool) -> V
 /// outside the box. No block covers a face of a creature's box.
 pub fn creature_border_lines(area: CreatureBox, eye: Vec3) -> Vec<(Vec3, Vec3)> {
     outline(area.min, area.max, eye, |_| true)
+}
+
+/// The lines of the border of the torch at `block`, set as `mount` says,
+/// for a player whose eyes are at `eye`: the edges of the faces of the
+/// torch's thin, perhaps leaning, shape they can see, each just outside it
+/// (`specification/CONTROLS.md`; `game-mechanics/BLOCKS.md`, Blocks:
+/// shapes). The torch is too thin for a block beside it to cover a face.
+pub fn torch_border_lines(block: IVec3, mount: Mount, eye: Vec3) -> Vec<(Vec3, Vec3)> {
+    let corner = |unit: IVec3| torch::shape_corner(block, mount, unit);
+    let centre = (corner(IVec3::ZERO) + corner(IVec3::ONE)) / 2.0;
+    let outside = |point: Vec3| point + (point - centre).signum() * BORDER_GAP;
+    let mut edges: Vec<(Vec3, Vec3)> = Vec::new();
+    for face in FACES {
+        let edges_of_face = face_corners_edges(face);
+        // The face's plane through its first corner, its outward direction
+        // from the two edges that leave that corner.
+        let (start, along_u) = edges_of_face[0];
+        let (_, along_v) = edges_of_face[1];
+        let origin = corner(start);
+        let mut normal = (corner(along_u) - origin).cross(corner(along_v) - origin);
+        if normal.dot(origin - centre) < 0.0 {
+            normal = -normal;
+        }
+        if (eye - origin).dot(normal) <= 0.0 {
+            continue;
+        }
+        for (from, to) in edges_of_face {
+            let edge = (outside(corner(from)), outside(corner(to)));
+            if !edges.contains(&edge) {
+                edges.push(edge);
+            }
+        }
+    }
+    edges
 }
 
 /// The lowest and the highest corner of `block`.
@@ -286,10 +327,50 @@ mod tests {
         }
     }
 
+    /// A world with no torch.
+    fn no_torch(_: IVec3) -> Option<Mount> {
+        None
+    }
+
+    #[test]
+    fn a_pointed_torch_is_outlined_around_its_own_thin_shape_not_its_square() {
+        // specification/CONTROLS.md: a torch gets the border around its own
+        // thin shape; game-mechanics/BLOCKS.md, Blocks: shapes (proposed
+        // values): a stick 1/8 wide and deep, 7/8 high, upright in the
+        // middle of its square when set on top of a block.
+        let torch = IVec3::new(0, 1, 0);
+        let eye = Vec3::new(2.5, 2.62, 1.5);
+        let lines = highlight_lines(
+            &Pointed::<u32>::Block(torch),
+            eye,
+            |pos| ground(pos) || pos == torch,
+            |pos| (pos == torch).then_some(Mount::Top),
+            no_creature,
+        );
+        assert!(!lines.is_empty(), "the torch is outlined");
+        let slack = BORDER_GAP + 1.0e-4;
+        for (start, end) in lines {
+            for point in [start, end] {
+                assert!(
+                    (point.x - 0.5).abs() <= 1.0 / 16.0 + slack
+                        && (point.z - 0.5).abs() <= 1.0 / 16.0 + slack,
+                    "the border hugs the stick across, got {point}"
+                );
+                assert!(
+                    point.y >= 1.0 - slack && point.y <= 1.0 + 7.0 / 8.0 + slack,
+                    "the border spans the torch's height, got {point}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn nothing_is_drawn_when_nothing_is_pointed_at() {
         let eye = Vec3::new(0.5, 2.62, 0.5);
-        assert!(highlight_lines(&Pointed::<u32>::Nothing, eye, ground, no_creature).is_empty());
+        assert!(
+            highlight_lines(&Pointed::<u32>::Nothing, eye, ground, no_torch, no_creature)
+                .is_empty()
+        );
     }
 
     #[test]
@@ -300,6 +381,7 @@ mod tests {
                 &Pointed::<u32>::Block(IVec3::ZERO),
                 eye,
                 ground,
+                no_torch,
                 no_creature
             ),
             border_lines(IVec3::ZERO, eye, ground)
@@ -315,7 +397,9 @@ mod tests {
         // The same small highlight as a block (specification/CONTROLS.md).
         let eye = Vec3::new(0.5, 2.62, 0.5);
         let area = creature_east_of(eye, 2.0);
-        let lines = highlight_lines(&Pointed::Creature(7_u32), eye, ground, |_| Some(area));
+        let lines = highlight_lines(&Pointed::Creature(7_u32), eye, ground, no_torch, |_| {
+            Some(area)
+        });
         assert_eq!(lines, creature_border_lines(area, eye));
         assert!(!lines.is_empty(), "the creature's west face is seen");
         let centre = (area.min + area.max) / 2.0;
@@ -336,7 +420,16 @@ mod tests {
     #[test]
     fn a_creature_that_is_no_longer_there_gets_no_border() {
         let eye = Vec3::new(0.5, 2.62, 0.5);
-        assert!(highlight_lines(&Pointed::Creature(7_u32), eye, ground, no_creature).is_empty());
+        assert!(
+            highlight_lines(
+                &Pointed::Creature(7_u32),
+                eye,
+                ground,
+                no_torch,
+                no_creature
+            )
+            .is_empty()
+        );
     }
 
     #[test]

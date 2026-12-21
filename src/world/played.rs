@@ -16,7 +16,7 @@ use crate::blocks::kinds::crops::{self, Crop};
 use crate::blocks::kinds::leaves::{self, Leaves};
 use crate::blocks::kinds::plants::{Plant, placing_replaces};
 use crate::blocks::kinds::snow;
-use crate::blocks::kinds::torch::Mount;
+use crate::blocks::kinds::torch::{self, Mount};
 use crate::blocks::kinds::wood::{Log, LogAxis, WoodBlock, WoodKind};
 use crate::blocks::leaf_decay::LeafWorld;
 use crate::blocks::state::{BlockStates, NO_STATES};
@@ -102,6 +102,12 @@ impl Ground for MadeWorld {
 
     fn start_feet(&self) -> Vec3 {
         MadeWorld::start_feet(self)
+    }
+
+    fn torch_mount(&self, pos: IVec3) -> Option<Mount> {
+        (BlockAccess::block_id(self, pos) == Some(torch::ID))
+            .then(|| torch::mount_of(&BlockAccess::block_states(self, pos)))
+            .flatten()
     }
 }
 
@@ -498,6 +504,65 @@ mod tests {
             .map(|item| item.stack.clone())
             .collect();
         assert_eq!(lying, vec![stack]);
+    }
+
+    #[test]
+    fn breaking_the_block_a_torch_is_set_on_breaks_the_torch_and_drops_it() {
+        // specification/BLOCKS.md, Torch; game-mechanics/BLOCKS.md, Blocks:
+        // shapes (proposed): a torch needs the block it is set on; when that
+        // block is broken, the torch breaks with it and gives its drop. A
+        // torch set on another block stays.
+        let mut world = world();
+        let support = world.start_feet().floor().as_ivec3() + IVec3::new(0, 4, 0);
+        let planks = WoodKind::Planks.id();
+        assert!(BlockAccess::put_block(&mut world, support, planks));
+        let torch_at = |world: &mut MadeWorld, pos: IVec3, facing: &str| {
+            let Ok(states) = BlockStates::new().with(FACING, facing) else {
+                return;
+            };
+            assert!(BlockEditor::put_block_with_states(
+                world, pos, TORCH_ID, &states
+            ));
+        };
+        let on_side = support + IVec3::X;
+        let on_top = support + IVec3::Y;
+        let elsewhere = support + IVec3::Z;
+        for place in [on_side, on_top, elsewhere] {
+            // Whatever the made world holds there makes room for the torch.
+            BlockAccess::remove_block(&mut world, place);
+        }
+        torch_at(&mut world, on_side, "east");
+        torch_at(&mut world, on_top, "up");
+        torch_at(&mut world, elsewhere, "up");
+        let broken = crate::player::breaking::break_with_attached(
+            &mut world,
+            support,
+            planks.to_owned(),
+            None,
+        );
+        assert_eq!(broken.len(), 3, "the planks and the two torches on them");
+        assert_eq!(
+            MadeWorld::block_id(&world, on_side),
+            None,
+            "the side torch broke"
+        );
+        assert_eq!(
+            MadeWorld::block_id(&world, on_top),
+            None,
+            "the top torch broke"
+        );
+        assert_eq!(
+            MadeWorld::block_id(&world, elsewhere),
+            Some(TORCH_ID),
+            "a torch set on another block stays"
+        );
+        let torches: u32 = world
+            .lying_items()
+            .iter()
+            .filter(|item| item.stack.id == crate::blocks::kinds::torch::ITEM_ID)
+            .map(|item| item.stack.count)
+            .sum();
+        assert_eq!(torches, 2, "each broken torch lies as a torch item");
     }
 
     #[test]

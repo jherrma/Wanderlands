@@ -19,6 +19,7 @@ use std::time::Duration;
 use bevy::prelude::*;
 
 use crate::blocks::kinds::plants::Plant;
+use crate::blocks::kinds::torch;
 use crate::blocks::{breaking, times};
 use crate::inventory::Inventory;
 use crate::items::stack::ItemStack;
@@ -133,23 +134,44 @@ pub(crate) fn break_pointed<G: BlockEditor>(
     let Some((pos, id)) = done.zip(id) else {
         return;
     };
-    if let Some(done) = break_block(&mut *world, pos, id, tool) {
+    for done in break_with_attached(&mut *world, pos, id, tool) {
         broken.write(done);
         tire(&mut players);
-        // A plant needs the block under it: it breaks with it and gives its
-        // drop, as if the player had broken it (`game-mechanics/BLOCKS.md`,
-        // Blocks: plants).
-        let above = pos + IVec3::Y;
-        if let Some(plant) = world
-            .block_id(above)
-            .filter(|id| Plant::from_id(id).is_some())
-            .map(str::to_owned)
-            && let Some(done) = break_block(&mut *world, above, plant, tool)
+    }
+}
+
+/// Breaks the block `id` at `pos` as the player does with `tool`, and with
+/// it the blocks that need it: a plant on top of it
+/// (`game-mechanics/BLOCKS.md`, Blocks: plants) and every torch set on it
+/// (Blocks: shapes). Each gives its drop, as if the player had broken it,
+/// so no torch is left hanging in the air. Returns every block broken, the
+/// block at `pos` first; none when it was not taken away.
+pub(crate) fn break_with_attached<G: BlockEditor>(
+    world: &mut G,
+    pos: IVec3,
+    id: String,
+    tool: Option<Tool>,
+) -> Vec<BlockBroken> {
+    let Some(done) = break_block(world, pos, id, tool) else {
+        return Vec::new();
+    };
+    let mut attached = torch::set_on(world, pos);
+    let above = pos + IVec3::Y;
+    if world
+        .block_id(above)
+        .is_some_and(|id| Plant::from_id(id).is_some())
+    {
+        attached.push(above);
+    }
+    let mut broken = vec![done];
+    for place in attached {
+        if let Some(id) = world.block_id(place).map(str::to_owned)
+            && let Some(done) = break_block(world, place, id, tool)
         {
-            broken.write(done);
-            tire(&mut players);
+            broken.push(done);
         }
     }
+    broken
 }
 
 /// A block broken by the player is work for them (`game-mechanics/FOOD.md`,
