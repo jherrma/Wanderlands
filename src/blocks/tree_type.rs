@@ -1,5 +1,7 @@
 //! The tree types and their state values.
 
+use crate::blocks::state::{BlockStates, TREE_TYPE};
+
 /// The four tree types of the MVP (`specification/BLOCKS.md`, Trees).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TreeType {
@@ -32,6 +34,17 @@ impl TreeType {
         TreeType::ALL
             .into_iter()
             .find(|tree| tree.state_value() == value)
+    }
+}
+
+/// The tree type of a block or item in the states `states`: its tree-type
+/// state, or oak where it is given none, since oak is the default tree type
+/// (`specification/BLOCKS.md`, Trees: Oak). `None` for a tree-type value the
+/// game does not know.
+pub fn tree_of(states: &BlockStates) -> Option<TreeType> {
+    match states.get(TREE_TYPE) {
+        None => Some(TreeType::Oak),
+        Some(value) => TreeType::from_state_value(value),
     }
 }
 

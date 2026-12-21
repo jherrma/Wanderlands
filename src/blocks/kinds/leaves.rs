@@ -35,7 +35,7 @@ use crate::items::tools::{Tool, ToolClass};
 use crate::blocks::kinds::sapling::SAPLING_ITEM_ID;
 use crate::blocks::state::{BlockStates, TREE_TYPE};
 use crate::blocks::times;
-use crate::blocks::tree_type::TreeType;
+use crate::blocks::tree_type::{TreeType, tree_of};
 use crate::crafting::recipes::STICK_ID;
 use crate::faces::FACES;
 use crate::modes::GameMode;
@@ -128,12 +128,13 @@ impl DropDraws {
 /// The stacks a leaves block in the states `states` leaves lying, from what
 /// `drops` gives for leaves of its tree type: a sapling of that tree type,
 /// sticks, both or nothing (`game-mechanics/MISC.md`, Trees: leaves and
-/// saplings). Leaves with no known tree type give no sapling.
+/// saplings). Leaves given no tree type are oak leaves (`specification/BLOCKS.md`,
+/// Trees: Oak); leaves of a tree type the game does not know give no sapling.
 pub fn drop_stacks(
     states: &BlockStates,
     drops: impl FnOnce(Leaves) -> LeafDrops,
 ) -> Vec<ItemStack> {
-    let tree = states.get(TREE_TYPE).and_then(TreeType::from_state_value);
+    let tree = tree_of(states);
     let LeafDrops { sapling, sticks } = drops(Leaves {
         tree: tree.unwrap_or(TreeType::Oak),
     });

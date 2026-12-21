@@ -13,15 +13,17 @@ use crate::blocks::crop_growth::CropWorld;
 use crate::blocks::family::is_see_through;
 use crate::blocks::kinds::air::AIR_ID;
 use crate::blocks::kinds::crops::{self, Crop};
+use crate::blocks::kinds::furnace;
 use crate::blocks::kinds::leaves::{self, Leaves};
 use crate::blocks::kinds::plants::{Plant, placing_replaces};
 use crate::blocks::kinds::snow;
+use crate::blocks::kinds::stairs::Facing;
 use crate::blocks::kinds::torch::{self, Mount};
 use crate::blocks::kinds::wood::{Log, LogAxis, WoodBlock, WoodKind};
 use crate::blocks::leaf_decay::LeafWorld;
 use crate::blocks::state::{BlockStates, NO_STATES};
 use crate::blocks::state::{FACING, ORIENTATION, TREE_TYPE};
-use crate::blocks::tree_type::TreeType;
+use crate::blocks::tree_type::{TreeType, tree_of};
 use crate::falling::FallingWorld;
 use crate::fire::FIRE_ID;
 use crate::fluids::FluidWorld;
@@ -144,6 +146,13 @@ impl BlockAccess for MadeWorld {
 impl BlockEditor for MadeWorld {
     fn put_block_with_states(&mut self, pos: IVec3, id: &str, states: &BlockStates) -> bool {
         self.put_into_space_with_states(pos, id, states)
+    }
+
+    fn set_block_states(&mut self, pos: IVec3, states: &BlockStates) -> bool {
+        let Some(id) = MadeWorld::block_id(self, pos).map(str::to_owned) else {
+            return false;
+        };
+        self.set_block_with_states(pos, &id, states).is_ok()
     }
 }
 
@@ -304,11 +313,16 @@ impl DrawnWorld for MadeWorld {
     }
 
     /// Logs, planks and leaves show the texture of their tree type, a state
-    /// of the block; a log shows its rings at its ends and its bark along it.
+    /// of the block, oak where they are given none; a log shows its rings at
+    /// its ends and its bark along it. A furnace shows its front on the side
+    /// its facing names, lit while it burns.
     fn face_look(&self, pos: IVec3, normal: IVec3) -> (Option<String>, Option<IVec3>) {
         let id = self.block_id(pos);
         let states = self.block_states(pos);
-        let tree = states.get(TREE_TYPE).and_then(TreeType::from_state_value);
+        if id == Some(furnace::FURNACE_ID) {
+            return (Some(furnace::face_texture(states, normal).to_owned()), None);
+        }
+        let tree = tree_of(states);
         match (id, tree) {
             (Some(id), Some(tree)) if id == WoodKind::Log.id() => {
                 let axis = states
@@ -338,14 +352,23 @@ impl DrawnWorld for MadeWorld {
         id == WoodKind::Log.id()
             || id == WoodKind::Planks.id()
             || id == leaves::ID
+            || id == furnace::FURNACE_ID
             || Crop::from_id(id).is_some()
     }
 
     /// The tree type and the orientation of the block, the states its look
     /// follows ([`DrawnWorld::face_look`]), each as its place in the list
-    /// of its values, with 0 where the block has none.
+    /// of its values, with 0 where the block has none; for a furnace, its
+    /// facing and whether it is lit.
     fn look_state(&self, pos: IVec3) -> u32 {
         let states = self.block_states(pos);
+        if self.block_id(pos) == Some(furnace::FURNACE_ID) {
+            let facing = Facing::ALL
+                .iter()
+                .position(|known| *known == furnace::facing(states))
+                .map_or(0, |at| at as u32);
+            return facing + 4 * u32::from(furnace::is_lit(states));
+        }
         let place = |found: Option<usize>| found.map_or(0, |at| at as u32 + 1);
         let tree = place(
             states
@@ -421,8 +444,8 @@ impl DrawnWorld for MadeWorld {
         true
     }
 
-    /// The made world draws a face by its block's id alone, apart from logs
-    /// and leaves, whose look follows their tree type
+    /// The made world draws a face by its block's id alone, apart from logs,
+    /// leaves, whose look follows their states
     /// ([`DrawnWorld::look_follows_states`]).
     fn looks_follow_ids(&self) -> bool {
         true
@@ -686,6 +709,104 @@ mod tests {
         BlockAccess::remove_block(&mut world, air);
         put(&mut world, "up");
         assert_eq!(DrawnWorld::support_side(&world, air), IVec3::ZERO);
+    }
+
+    /// A furnace placed by a player standing three blocks from it along
+    /// `toward_player` and looking at it, with its view turned by `yaw`, in
+    /// the air above the start.
+    fn furnace_placed_by(world: &mut MadeWorld, toward_player: IVec3, yaw: f32) -> IVec3 {
+        let at = world.start_feet().floor().as_ivec3() + IVec3::new(0, 4, 0);
+        let feet = (at + toward_player * 3).as_vec3() + Vec3::new(0.5, 0.0, 0.5);
+        let body = crate::player::movement::Body::at(feet, yaw);
+        let states = crate::player::placing::placed_states(
+            furnace::FURNACE_ID,
+            &BlockStates::new(),
+            &body,
+            at,
+            at - IVec3::Y,
+        );
+        assert!(states.is_some(), "a furnace can be placed");
+        let states = states.unwrap_or_default();
+        assert_eq!(
+            world.set_block_with_states(at, furnace::FURNACE_ID, &states),
+            Ok(())
+        );
+        at
+    }
+
+    const UPRIGHT: [IVec3; 4] = [IVec3::NEG_Z, IVec3::X, IVec3::Z, IVec3::NEG_X];
+
+    #[test]
+    fn a_placed_furnace_shows_its_front_toward_the_player_who_placed_it() {
+        // specification/BLOCKS.md, Furnace: a placed furnace has a front, on
+        // the side that faces the player who placed it; its other sides, top
+        // and bottom are not the front. It does not burn yet, so the opening
+        // is dark. Yaw 0 looks along -Z and a positive turn is to the left
+        // (player::Body::yaw), so each player looks at the furnace.
+        use std::f32::consts::{FRAC_PI_2, PI};
+        for (toward_player, yaw) in [
+            (IVec3::Z, 0.0),
+            (IVec3::X, FRAC_PI_2),
+            (IVec3::NEG_Z, PI),
+            (IVec3::NEG_X, -FRAC_PI_2),
+        ] {
+            let mut world = world();
+            let at = furnace_placed_by(&mut world, toward_player, yaw);
+            let look = |normal| DrawnWorld::face_look(&world, at, normal).0;
+            assert_eq!(
+                look(toward_player).as_deref(),
+                Some(furnace::FRONT_TEXTURE),
+                "the face toward the player at {toward_player} is the dark front"
+            );
+            for normal in UPRIGHT.into_iter().chain([IVec3::Y, IVec3::NEG_Y]) {
+                if normal == toward_player {
+                    continue;
+                }
+                let shown = look(normal);
+                assert!(
+                    shown.is_some()
+                        && shown.as_deref() != Some(furnace::FRONT_TEXTURE)
+                        && shown.as_deref() != Some(furnace::FRONT_LIT_TEXTURE),
+                    "player at {toward_player}: the face {normal} is no front but {shown:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_burning_furnace_shows_its_front_lit_and_a_cold_one_dark() {
+        // specification/BLOCKS.md, Furnace: while it burns, its front looks
+        // lit; while it does not burn, the opening is dark. Burning is its
+        // state lit (game-mechanics/BLOCKS.md, Blocks: ids and states).
+        let mut world = world();
+        let at = furnace_placed_by(&mut world, IVec3::X, std::f32::consts::FRAC_PI_2);
+        let cold = BlockAccess::block_states(&world, at);
+        let cold_look = DrawnWorld::look_state(&world, at);
+        assert!(BlockEditor::set_block_states(
+            &mut world,
+            at,
+            &furnace::with_lit(&cold, true)
+        ));
+        assert_eq!(
+            DrawnWorld::face_look(&world, at, IVec3::X).0.as_deref(),
+            Some(furnace::FRONT_LIT_TEXTURE),
+            "lit front"
+        );
+        assert_ne!(
+            DrawnWorld::look_state(&world, at),
+            cold_look,
+            "drawing tells a lit furnace from a cold one, so it is drawn anew"
+        );
+        assert!(BlockEditor::set_block_states(
+            &mut world,
+            at,
+            &furnace::with_lit(&cold, false)
+        ));
+        assert_eq!(
+            DrawnWorld::face_look(&world, at, IVec3::X).0.as_deref(),
+            Some(furnace::FRONT_TEXTURE),
+            "dark front again"
+        );
     }
 
     #[test]

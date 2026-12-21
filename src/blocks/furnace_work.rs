@@ -9,13 +9,19 @@
 //! The furnaces themselves are kept with the chunks they stand in
 //! ([`ChunkStore`]), so they are saved with the world. A furnace whose chunk
 //! is not made is too far away to work.
+//!
+//! Whether a furnace burns is also its block's state `lit`
+//! (`game-mechanics/BLOCKS.md`, Blocks: ids and states): after each tick of
+//! a furnace, its block is lit while it burns and unlit otherwise, so it
+//! looks lit and gives light only while it burns (`specification/BLOCKS.md`,
+//! Furnace; `game-mechanics/LIGHT.md`, Light sources).
 
 use std::marker::PhantomData;
 
 use bevy::prelude::*;
 
 use crate::app_state::playing;
-use crate::blocks::kinds::furnace::FURNACE_ID;
+use crate::blocks::kinds::furnace::{self, FURNACE_ID};
 use crate::player::breaking::{BlockBroken, break_pointed};
 use crate::player::ground::BlockEditor;
 use crate::player::movement::Body;
@@ -36,22 +42,25 @@ impl<W: BlockEditor> Plugin for FurnaceWorkPlugin<W> {
         app.add_message::<BlockBroken>().add_systems(
             FixedUpdate,
             (
-                work_furnaces.run_if(playing),
+                work_furnaces::<W>.run_if(playing),
                 drop_broken_furnaces::<W>.after(break_pointed::<W>),
             ),
         );
     }
 }
 
-/// One tick of every furnace within the simulation distance of a player.
-fn work_furnaces(
+/// One tick of every furnace within the simulation distance of a player,
+/// and its block's lit state kept in step with whether it burns.
+fn work_furnaces<W: BlockEditor>(
     store: Option<ResMut<ChunkStore>>,
+    world: Option<ResMut<W>>,
     distances: Option<Res<DistanceSettings>>,
     players: Query<&Body>,
 ) {
     let Some(mut store) = store else {
         return;
     };
+    let mut world = world;
     let reach = distances.map(|d| d.simulation).unwrap_or_default();
     let players: Vec<IVec3> = players
         .iter()
@@ -60,7 +69,23 @@ fn work_furnaces(
     for (place, furnace) in store.furnaces_mut() {
         if players.iter().any(|&player| reach.reaches(player, place)) {
             furnace.tick();
+            if let Some(world) = world.as_deref_mut() {
+                show_burning(world, place, furnace.burning());
+            }
         }
+    }
+}
+
+/// Sets the lit state of the furnace block at `place` to `burning`, where
+/// it differs, so the block changes only when the furnace starts or stops
+/// burning.
+fn show_burning<W: BlockEditor>(world: &mut W, place: IVec3, burning: bool) {
+    if world.block_id(place) != Some(FURNACE_ID) {
+        return;
+    }
+    let states = world.block_states(place);
+    if furnace::is_lit(&states) != burning {
+        world.set_block_states(place, &furnace::with_lit(&states, burning));
     }
 }
 
@@ -95,6 +120,8 @@ mod tests {
 
     use crate::app_state::AppState;
     use crate::blocks::kinds::furnace::{FurnaceSlots, SMELT_TICKS};
+    use crate::blocks::state::BlockStates;
+    use crate::crafting::recipes::STICK_ID;
     use crate::crafting::recipes::{COAL_ID, IRON_INGOT_ID};
     use crate::items::stack::ItemStack;
     use crate::player::ground::Ground;
@@ -103,10 +130,12 @@ mod tests {
 
     const RAW_IRON: &str = "wanderlands:item:raw_iron";
 
-    /// A world that keeps only the items left lying in it.
+    /// A world that keeps only the items left lying in it, and at most one
+    /// furnace block with its states.
     #[derive(Resource, Default)]
     struct Field {
         dropped: Vec<(IVec3, ItemStack)>,
+        furnace: Option<(IVec3, BlockStates)>,
     }
 
     impl Ground for Field {
@@ -120,8 +149,19 @@ mod tests {
     }
 
     impl BlockAccess for Field {
-        fn block_id(&self, _pos: IVec3) -> Option<&str> {
-            None
+        fn block_id(&self, pos: IVec3) -> Option<&str> {
+            self.furnace
+                .as_ref()
+                .filter(|(at, _)| *at == pos)
+                .map(|_| FURNACE_ID)
+        }
+
+        fn block_states(&self, pos: IVec3) -> BlockStates {
+            self.furnace
+                .as_ref()
+                .filter(|(at, _)| *at == pos)
+                .map(|(_, states)| states.clone())
+                .unwrap_or_default()
         }
 
         fn holds(&self, _pos: IVec3) -> bool {
@@ -141,7 +181,17 @@ mod tests {
         }
     }
 
-    impl BlockEditor for Field {}
+    impl BlockEditor for Field {
+        fn set_block_states(&mut self, pos: IVec3, states: &BlockStates) -> bool {
+            match self.furnace.as_mut() {
+                Some((at, kept)) if *at == pos => {
+                    *kept = states.clone();
+                    true
+                }
+                _ => false,
+            }
+        }
+    }
 
     /// An app in a world with a player at `player`, a simulation distance of
     /// 9 chunks, and an empty store; each update runs one tick.
@@ -268,6 +318,47 @@ mod tests {
         assert!(
             store.furnace(place).is_some(),
             "no spec states this: only a broken furnace drops what it holds"
+        );
+    }
+
+    #[test]
+    fn a_furnace_block_is_lit_and_gives_light_only_while_it_burns() {
+        // game-mechanics/BLOCKS.md, Blocks: ids and states: lit is yes while
+        // the furnace burns and no otherwise; game-mechanics/LIGHT.md, Light
+        // sources: a burning furnace gives light 13, a cold one 0. A stick
+        // burns 100 ticks (game-mechanics/FURNACE.md, Fuel).
+        let place = IVec3::new(3, 64, 3);
+        let mut app = app_with_player_at(Vec3::new(8.0, 64.0, 8.0));
+        app.world_mut().resource_mut::<Field>().furnace =
+            Some((place, furnace::placed_states(0.0)));
+        furnace_at(
+            &mut app,
+            place,
+            FurnaceSlots {
+                fuel: Some(ItemStack::new(STICK_ID, 1)),
+                ..iron_with_coal()
+            },
+        );
+        let states = |app: &App| BlockAccess::block_states(app.world().resource::<Field>(), place);
+        assert!(
+            !furnace::is_lit(&states(&app)),
+            "a placed furnace is not lit"
+        );
+        run_ticks(&mut app, 1);
+        assert!(furnace::is_lit(&states(&app)), "lit once it burns");
+        assert_eq!(furnace::light_of(&states(&app)), 13);
+        run_ticks(&mut app, 100);
+        let store = app.world().resource::<ChunkStore>();
+        assert_eq!(store.furnace(place).map(|f| f.burning()), Some(false));
+        assert!(
+            !furnace::is_lit(&states(&app)),
+            "unlit once the stick is out"
+        );
+        assert_eq!(furnace::light_of(&states(&app)), 0);
+        assert_eq!(
+            furnace::facing(&states(&app)),
+            furnace::facing(&furnace::placed_states(0.0)),
+            "burning leaves its front where it was"
         );
     }
 }

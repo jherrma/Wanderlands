@@ -95,4 +95,11 @@ pub trait BlockEditor: Ground + BlockAccess + Resource<Mutability = Mutable> {
     fn put_block_with_states(&mut self, pos: IVec3, id: &str, _states: &BlockStates) -> bool {
         self.put_block(pos, id)
     }
+
+    /// Gives the block at `pos` the states `states` and keeps its kind, as
+    /// a furnace that starts or stops burning does. Returns whether there
+    /// was a block to change. A world that keeps no states changes nothing.
+    fn set_block_states(&mut self, _pos: IVec3, _states: &BlockStates) -> bool {
+        false
+    }
 }

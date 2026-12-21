@@ -32,7 +32,7 @@ use crate::blocks::kinds::stone;
 use crate::blocks::kinds::torch;
 use crate::blocks::kinds::wood::{Log, WoodBlock, WoodKind};
 use crate::blocks::state::{BlockStates, TREE_TYPE};
-use crate::blocks::tree_type::TreeType;
+use crate::blocks::tree_type::{TreeType, tree_of};
 use crate::ids::{block_of_item, item_of_defined_block, parse_id};
 use crate::items::stack::ItemStack;
 use crate::items::tools::Tool;
@@ -285,10 +285,11 @@ pub fn item_face_texture(id: &str, states: &BlockStates, face: Face) -> Option<S
 /// `states` shows, if it has one. Where a block's look follows a state, it
 /// follows it here: logs, planks and leaves show their tree type (a log its
 /// rings on the top and the bottom), saplings and wooden stairs their tree
-/// type too, a crop its growth stage. Every other
-/// kind shows the texture of [`face_texture`].
+/// type too, a crop its growth stage. A block of these kinds given no tree
+/// type is oak (`specification/BLOCKS.md`, Trees: Oak). Every other kind
+/// shows the texture of [`face_texture`].
 pub fn block_face_texture(id: &str, states: &BlockStates, face: Face) -> Option<String> {
-    let tree = states.get(TREE_TYPE).and_then(TreeType::from_state_value);
+    let tree = tree_of(states);
     if let (leaves::ID, Some(tree)) = (id, tree) {
         return Some(Leaves { tree }.texture().to_owned());
     }
@@ -303,9 +304,9 @@ pub fn block_face_texture(id: &str, states: &BlockStates, face: Face) -> Option<
             return Stairs::Wooden(tree).texture().map(str::to_owned);
         }
     }
-    let wood = states
-        .get(TREE_TYPE)
-        .and_then(|tree| WoodBlock::from_stored(id, tree));
+    let wood = WoodKind::from_id(id)
+        .zip(tree)
+        .map(|(kind, tree)| WoodBlock { kind, tree });
     match wood {
         Some(WoodBlock {
             kind: WoodKind::Log,
@@ -586,6 +587,26 @@ mod tests {
         assert!(!is_placeable(tilled), "made only with a hoe");
         for crop in Crop::ALL {
             assert!(!is_placeable(crop.id()), "{crop:?} is planted, not placed");
+        }
+    }
+
+    #[test]
+    fn a_block_given_no_tree_type_looks_like_oak() {
+        // specification/BLOCKS.md, Trees: Oak: whatever has a tree type and
+        // is given none is oak.
+        let oak = tree_states("oak");
+        for id in [
+            WoodKind::Log.id(),
+            WoodKind::Planks.id(),
+            leaves::ID,
+            SAPLING_ID,
+            Stairs::WOODEN_ID,
+        ] {
+            for face in [Face::Top, Face::Bottom, Face::Side] {
+                let plain = block_face_texture(id, &BlockStates::new(), face);
+                assert!(plain.is_some(), "{id} {face:?} shows a texture");
+                assert_eq!(plain, block_face_texture(id, &oak, face), "{id} {face:?}");
+            }
         }
     }
 }
