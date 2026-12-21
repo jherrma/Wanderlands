@@ -24,6 +24,10 @@
 //! be picked up again at once. It is therefore picked up only after the
 //! player has once been further from it than the pickup distance.
 //!
+//! A lying item is never left inside a block: when a block comes to fill its
+//! place, it moves out to the nearest free place, upward first, at the next
+//! tick ([`push_out`]; `game-mechanics/MISC.md`, Items on the ground).
+//!
 //! The world area keeps the lying items with the world's blocks, so they are
 //! saved and unloaded with their chunk, and implements [`ItemWorld`] for it.
 
@@ -198,6 +202,80 @@ pub fn fall(
     item.velocity.y = speed;
 }
 
+/// The places an item inside a block tries, as steps from its own place, in
+/// the order it tries them (`game-mechanics/MISC.md`, Items on the ground):
+/// the 26 places around it, those sharing a face first, then an edge, then
+/// a corner, and in each group the places above first, then those at the
+/// same height, then those below.
+fn ways_out() -> [IVec3; 26] {
+    let mut steps = [IVec3::ZERO; 26];
+    let mut n = 0;
+    for x in -1..=1 {
+        for y in -1..=1 {
+            for z in -1..=1 {
+                let step = IVec3::new(x, y, z);
+                if step != IVec3::ZERO {
+                    steps[n] = step;
+                    n += 1;
+                }
+            }
+        }
+    }
+    // A stable sort keeps the order of the loops within a group, so the
+    // order is the same on every run.
+    steps.sort_by_key(|step| (step.x.abs() + step.y.abs() + step.z.abs(), -step.y));
+    steps
+}
+
+/// Moves an item that a block has come to fill out of it
+/// (`specification/ITEMS.md`, Inventory and stacking): out of a block that
+/// fills only the lower part of its place onto its top, otherwise to the
+/// first free place of [`ways_out`]. A free place is a loaded place that
+/// stops nothing. With no free place around it, the item stays where it is
+/// and tries again at the next tick; it is never removed. An item that is in
+/// no block, or in a part of the world that is not loaded, is not moved.
+/// Returns whether the item moved.
+pub fn push_out(
+    item: &mut LyingItem,
+    collision: impl Fn(IVec3) -> Collision,
+    holds: impl Fn(IVec3) -> bool,
+) -> bool {
+    let place = item.position.floor().as_ivec3();
+    if !holds(place) {
+        return false;
+    }
+    let Some(top) = top_of(collision(place), place.y) else {
+        return false;
+    };
+    if top <= item.position.y + RESTING {
+        return false;
+    }
+    if top < place.y as f32 + 1.0 {
+        item.position.y = top;
+        item.velocity = Vec3::ZERO;
+        return true;
+    }
+    let Some((step, free)) = ways_out()
+        .into_iter()
+        .map(|step| (step, place.saturating_add(step)))
+        .find(|(_, at)| holds(*at) && collision(*at) == Collision::Passable)
+    else {
+        return false;
+    };
+    // The item keeps where it lay within its square, and comes to lie on
+    // what reaches up into the free place from below, such as a fence.
+    let below = top_of(
+        collision(free.saturating_sub(IVec3::Y)),
+        free.y.saturating_sub(1),
+    )
+    .unwrap_or(f32::MIN);
+    item.position.x += step.x as f32;
+    item.position.z += step.z as f32;
+    item.position.y = below.max(free.y as f32);
+    item.velocity = Vec3::ZERO;
+    true
+}
+
 /// Dropping, falling and pickup of the items lying in the world `W`. The
 /// world area adds it for the world it shows.
 pub struct DroppedItemsPlugin<W>(PhantomData<fn() -> W>);
@@ -359,8 +437,10 @@ fn with_grid_rest<W: ItemWorld>(
     }
 }
 
-/// One tick of the lying items: each falls, then each player picks up what
-/// lies within reach, then each item that has lain its time disappears.
+/// One tick of the lying items: each that a block has come to fill moves out
+/// of it, each falls, then each player picks up what lies within reach, then
+/// each item that has lain its time disappears. Moving out at every tick
+/// covers every way a block comes to an item's place.
 fn tick_items<W: ItemWorld>(
     world: Option<ResMut<W>>,
     inventory: Option<ResMut<Inventory>>,
@@ -373,6 +453,7 @@ fn tick_items<W: ItemWorld>(
     let world = world.bypass_change_detection();
     let mut items = std::mem::take(world.lying_items_mut());
     for item in &mut items {
+        push_out(item, |pos| world.collision(pos), |pos| world.holds(pos));
         fall(item, |pos| world.collision(pos), |pos| world.holds(pos));
     }
     // A dead player picks nothing up until they return to the world.
@@ -398,17 +479,20 @@ mod tests {
     /// The top of the ground of the test world.
     const GROUND: i32 = 64;
 
-    /// A test world: solid at level 64 and below, everywhere, every place
-    /// loaded.
+    /// A test world: solid at level 64 and below, everywhere, but for the
+    /// places dug out in `dug`, and solid in the places of `placed`; every
+    /// place loaded.
     #[derive(Resource, Default)]
     struct Floor {
         items: Vec<LyingItem>,
         next: u64,
+        dug: Vec<IVec3>,
+        placed: Vec<IVec3>,
     }
 
     impl Ground for Floor {
         fn is_solid(&self, pos: IVec3) -> bool {
-            pos.y <= GROUND
+            (pos.y <= GROUND && !self.dug.contains(&pos)) || self.placed.contains(&pos)
         }
 
         fn start_feet(&self) -> Vec3 {
@@ -626,6 +710,114 @@ mod tests {
         let mut item = lying(ItemStack::new(DIRT, 1), at);
         fall(&mut item, floor_collision, |_| false);
         assert_eq!(item.position, at);
+    }
+
+    /// The collision of the floor with full blocks placed at `placed`.
+    fn with_placed(placed: &[IVec3]) -> impl Fn(IVec3) -> Collision + '_ {
+        move |pos| {
+            if placed.contains(&pos) {
+                Collision::FULL
+            } else {
+                floor_collision(pos)
+            }
+        }
+    }
+
+    #[test]
+    fn an_item_under_a_placed_block_moves_up_onto_it_and_is_kept() {
+        // specification/ITEMS.md: an item a block comes to fill moves to the
+        // nearest free place, upward first, and keeps its stack.
+        let start = Vec3::new(3.25, GROUND as f32 + 1.0, -2.75);
+        let mut item = lying(ItemStack::new(DIRT, 5), start);
+        item.ticks_lying = 100;
+        let placed = [start.floor().as_ivec3()];
+        assert!(push_out(&mut item, with_placed(&placed), |_| true));
+        for _ in 0..10 {
+            fall(&mut item, with_placed(&placed), |_| true);
+        }
+        assert_eq!(
+            item.position,
+            Vec3::new(start.x, GROUND as f32 + 2.0, start.z),
+            "on top of the placed block, in the same column"
+        );
+        assert_eq!(item.stack, ItemStack::new(DIRT, 5), "the stack is kept");
+        assert_eq!(item.ticks_lying, 100, "it keeps the time it has lain");
+    }
+
+    #[test]
+    fn an_item_blocked_above_moves_to_the_free_place_beside_it() {
+        // specification/ITEMS.md: an item that cannot move up moves to the
+        // nearest free place instead; game-mechanics/MISC.md, Items on the
+        // ground: a place sharing a face comes before one sharing an edge.
+        let place = IVec3::new(0, GROUND + 1, 0);
+        let placed = [
+            place,
+            place + IVec3::Y,
+            place - IVec3::X,
+            place + IVec3::Z,
+            place - IVec3::Z,
+        ];
+        let mut item = lying(
+            ItemStack::new(DIRT, 1),
+            Vec3::new(0.5, GROUND as f32 + 1.0, 0.5),
+        );
+        assert!(push_out(&mut item, with_placed(&placed), |_| true));
+        assert_eq!(
+            item.position.floor().as_ivec3(),
+            place + IVec3::X,
+            "in the one free place that shares a face"
+        );
+    }
+
+    #[test]
+    fn an_item_with_no_free_place_around_it_stays_and_is_kept() {
+        // game-mechanics/MISC.md, Items on the ground (open proposal): with
+        // no free place within 1 block the item stays where it is and is
+        // never removed.
+        let at = Vec3::new(0.5, GROUND as f32 + 1.0, 0.5);
+        let mut item = lying(ItemStack::new(DIRT, 3), at);
+        assert!(!push_out(&mut item, |_| Collision::FULL, |_| true));
+        assert_eq!(item.position, at, "it stays where it is");
+        assert_eq!(item.stack, ItemStack::new(DIRT, 3), "and is kept");
+    }
+
+    #[test]
+    fn items_in_a_pit_end_on_the_surface_when_the_pit_is_filled() {
+        // specification/ITEMS.md: items lying in a pit rise as the player
+        // fills it with blocks and end up on the new surface; several items
+        // in one place each move the same way. Through the game tick.
+        use bevy::ecs::system::RunSystemOnce;
+        let column = |y: i32| IVec3::new(10, y, 10);
+        let mut world = Floor {
+            dug: (GROUND - 2..=GROUND).map(column).collect(),
+            ..Floor::default()
+        };
+        for n in 0..3 {
+            let at = Vec3::new(10.25 + 0.25 * n as f32, (GROUND - 2) as f32, 10.5);
+            world.put_item(at, ItemStack::new(DIRT, 1 + n), true);
+        }
+        let mut app = App::new();
+        app.insert_resource(world);
+        app.world_mut().spawn(standing());
+        for y in GROUND - 2..=GROUND {
+            app.world_mut()
+                .resource_mut::<Floor>()
+                .placed
+                .push(column(y));
+            for _ in 0..10 {
+                assert!(app.world_mut().run_system_once(tick_items::<Floor>).is_ok());
+            }
+        }
+        let items = &app.world().resource::<Floor>().items;
+        let counts: Vec<u32> = items.iter().map(|i| i.stack.count).collect();
+        assert_eq!(counts, vec![1, 2, 3], "no item is lost");
+        for item in items {
+            assert_eq!(
+                item.position.y,
+                GROUND as f32 + 1.0,
+                "on the new surface, not buried"
+            );
+        }
     }
 
     /// A world app with the player standing on the floor and `held` on the
