@@ -397,7 +397,8 @@ fn spawn_furnace_slots(area: &mut ChildSpawnerCommands) {
 
 /// A click on a slot of the screen: the left or the right mouse button moves
 /// items between that slot and the pointer, and any button takes what the
-/// output slot holds. A click on a slot of the furnace screen goes to the
+/// output slot holds; a left click on the output slot with shift held
+/// crafts as often as the grid allows. A click on a slot of the furnace screen goes to the
 /// used furnace, which decides what its slots take. A right click outside
 /// the panel while the pointer carries a stack asks for the stack to be
 /// dropped.
@@ -407,6 +408,7 @@ fn spawn_furnace_slots(area: &mut ChildSpawnerCommands) {
 )]
 fn click_slots(
     mouse: Res<ButtonInput<MouseButton>>,
+    keys: Option<Res<ButtonInput<KeyCode>>>,
     inventory: Option<ResMut<Inventory>>,
     held: Option<ResMut<HeldStack>>,
     slots: Query<(&SlotView, &RelativeCursorPosition)>,
@@ -429,9 +431,15 @@ fn click_slots(
         .into_iter()
         .filter(|&button| mouse.just_pressed(button))
         .chain(others);
+    let shift =
+        keys.is_some_and(|keys| keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]));
     for button in pressed {
         if let Some((view, _)) = slots.iter().find(|(_, cursor)| cursor.cursor_over()) {
-            inventory.click(view.0, &mut held.0, button);
+            if shift && button == MouseButton::Left && view.0 == Slot::Output {
+                inventory.shift_click_output(&mut held.0);
+            } else {
+                inventory.click(view.0, &mut held.0, button);
+            }
         } else if let Some((view, _)) = furnace_slots
             .iter()
             .find(|(_, cursor)| cursor.cursor_over())
@@ -865,6 +873,30 @@ mod tests {
             None,
             "not into the inventory"
         );
+    }
+
+    #[test]
+    fn a_shift_left_click_on_the_output_slot_crafts_until_the_logs_run_out() {
+        // specification/RECIPES.md, Crafting: with 4 logs in the grid, one
+        // shift click uses all 4 logs and the pointer then carries 16 planks.
+        let oak = || crate::blocks::state::tree_states("oak");
+        let mut inventory = Inventory::default();
+        let mut logs = Some(ItemStack::new("wanderlands:item:log", 4).with_states(oak()));
+        inventory.click(Slot::Craft(0), &mut logs, MouseButton::Left);
+        let mut app = screen_open(inventory, None);
+        app.insert_resource(ButtonInput::<KeyCode>::default());
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::ShiftLeft);
+        point_at(&mut app, Some(Slot::Output), true);
+        click(&mut app, MouseButton::Left);
+        let planks = ItemStack::new("wanderlands:item:planks", 16).with_states(oak());
+        assert_eq!(held(&app), Some(planks));
+        let inventory = app.world().resource::<Inventory>();
+        let grid: Vec<_> = (0..4)
+            .filter_map(|i| inventory.get(Slot::Craft(i)))
+            .collect();
+        assert!(grid.is_empty(), "the grid is empty: {grid:?}");
     }
 
     use crate::hud::slots::SlotLabel;
