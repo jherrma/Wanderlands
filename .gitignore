@@ -6,7 +6,6 @@ plan/
 # Build output
 target/
 dist/
-web/pkg/
 
 # Secrets and local settings (AGENTS.md rule 33)
 secrets/

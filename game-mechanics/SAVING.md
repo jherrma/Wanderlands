@@ -41,8 +41,7 @@ The game keeps everything of the player's under one folder, the data folder (`sp
 | Release build, Linux and other Unix systems except macOS | `$XDG_DATA_HOME/wanderlands`; when `XDG_DATA_HOME` is unset, empty or not an absolute path, `~/.local/share/wanderlands` | operator |
 | Release build, macOS | `~/Library/Application Support/Wanderlands` | operator |
 | Release build, Windows | `%LOCALAPPDATA%\Wanderlands` (the local application data folder, not the roaming one) | operator |
-| Debug build (compiled with debug assertions), every desktop platform | `dev-data/`, made in the folder that holds the game's executable | operator |
-| Web build, release or debug | No folder: worlds are kept in the browser's storage for the game's site (Web build) | operator |
+| Debug build (compiled with debug assertions), every platform | `dev-data/`, made in the folder that holds the game's executable | operator |
 
 - A debug build never reads or writes the release data folder unless the setting below points it there, so a world with an unfinished save format never reaches the player's worlds. Status: operator.
 - A debug build offers a setting that makes it use the release data folder of its platform instead of `dev-data/`, so it can open the same worlds, settings and key bindings as a release build. Status: operator.
@@ -67,10 +66,6 @@ World ids:
 
 - When a world is made, the game gives it a fixed id of 8 characters, each one of `a` to `z`, `A` to `Z` and `0` to `9`. Before the id is used, the game checks that no world with that id exists, and makes a new id if one does. The world's file is named after its id. Status: operator.
 - The world's name is display text only: renaming a world never changes its id or its file. Status: operator.
-
-Web build:
-
-- The worlds are kept in the browser's storage for the game's site. The player can export a world to a file and import such a file again. The game warns the player that clearing the site's data in the browser deletes the worlds. Status: operator.
 
 When the data folder cannot be used:
 

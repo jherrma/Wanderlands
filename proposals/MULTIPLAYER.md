@@ -13,7 +13,7 @@ This file states how players play alone and together, and who decides what happe
 ## Joining a server
 
 - Players can join a world hosted on a server and play together.
-- Every platform, the web included, can join servers.
+- Every platform can join servers.
 
 ## Server authority
 

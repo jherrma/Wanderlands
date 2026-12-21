@@ -2,7 +2,7 @@
 
 Wanderlands is a voxel sandbox game. Explore, gather, build and craft in a world made of blocks, alone. It rebuilds the core mechanics of a well-known block game from scratch and adds original features, with ideas from the author's earlier game, Meowlands.
 
-The game is built with Bevy (Rust) and targets Windows, macOS, Linux and the web. The first goal is a Minecraft-like MVP: world generation, biomes, the player, simple recipes and the workbench, and basic resources. Every other feature is a proposal in `proposals/` until the operator approves it.
+The game is built with Bevy (Rust) and targets Windows, macOS and Linux. The first goal is a Minecraft-like MVP: world generation, biomes, the player, simple recipes and the workbench, and basic resources. Every other feature is a proposal in `proposals/` until the operator approves it.
 
 ## Where to read
 
@@ -20,8 +20,6 @@ Each platform is built on that platform, from the repository root. The Rust tool
 - Linux: `cargo build --release`. Output: `target/release/wanderlands`. Needs the usual Bevy system libraries (ALSA, udev, and X11 or Wayland development packages).
 - Windows: `cargo build --release`. Output: `target\release\wanderlands.exe`.
 - macOS: `cargo build --release`. Output: `target/release/wanderlands`.
-- Web (on any of the three): `scripts/build/web.sh`. Once per machine it needs `rustup target add wasm32-unknown-unknown` and `cargo install wasm-bindgen-cli --version <version> --locked`, where `<version>` is the `wasm-bindgen` version in `Cargo.lock`. Without a Bash shell, run its two steps directly: `cargo build --profile wasm-release --target wasm32-unknown-unknown`, then `wasm-bindgen --target web --no-typescript --out-dir web/pkg target/wasm32-unknown-unknown/wasm-release/wanderlands.wasm`. Serve `web/` with a static file server, for example `python3 -m http.server --directory web 8080`, and open `http://localhost:8080/` in a browser with WebGL2.
-- Web tests: `scripts/test-web.sh` runs the tests from `src/` in the web version (in a headless browser when `geckodriver` or `chromedriver` is found, otherwise in Node.js) and lists each test that does not run there, with its reason. It needs the same web target and wasm-bindgen CLI as the web build, and no network. `scripts/check` runs it after `cargo test`.
 
 ## Contributing
 

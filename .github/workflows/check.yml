@@ -1,8 +1,7 @@
 # Runs the single check (scripts/check, AGENTS.md "This repository") on
 # Linux, Windows and macOS on a schedule (once a day at 05:00 UTC; the pull request
 # and push-to-main triggers are commented out), and
-# the web build (scripts/build/web.sh) as a fourth job, so each platform shows
-# its own result (rule 26). The native jobs skip the web build in scripts/check.
+# so each platform shows its own result (rule 26).
 name: check
 
 on:
@@ -33,7 +32,6 @@ jobs:
           - { platform: Linux, os: ubuntu-latest }
           - { platform: Windows, os: windows-latest }
           - { platform: macOS, os: macos-latest }
-          - { platform: web, os: ubuntu-latest }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     defaults:
@@ -58,25 +56,13 @@ jobs:
           set -euo pipefail
           rustup toolchain install
 
-      - name: Install the web target
-        if: matrix.platform == 'web'
-        run: rustup target add wasm32-unknown-unknown
-
       # This line is the one place the cargo-deny version is set (AGENTS.md
-      # "This repository"); the wasm-bindgen CLI must equal the wasm-bindgen crate
-      # in Cargo.lock (scripts/build/web.sh checks).
+      # "This repository").
       - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
         with:
-          tool: ${{ matrix.platform == 'web' && 'wasm-bindgen@0.2.130' || 'cargo-deny@0.22.3' }}
+          tool: cargo-deny@0.22.3
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: scripts/check
-        if: matrix.platform != 'web'
-        env:
-          CHECK_SKIP_WEB: "1"
         run: scripts/check
-
-      - name: scripts/build/web.sh
-        if: matrix.platform == 'web'
-        run: scripts/build/web.sh

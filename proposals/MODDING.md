@@ -12,7 +12,7 @@ Mods are different from feature packs (`FEATURE-PACKS.md`) and asset packs (`PAC
 - A mod can add content (items, blocks, recipes, creatures) and rules (what happens when something is placed, broken, or when a creature is near the player).
 - A mod has its own namespace. Every kind it adds has a stable id in that namespace, as the base game's kinds have in theirs (`specification/BLOCKS.md`, `specification/ITEMS.md`). A mod never takes over or renames a kind of the base game or of another mod.
 - A mod runs in a sandbox. By default it cannot read or write files outside its own folder, open network connections, or start other programs. Any access beyond that is granted by the player in writing, per mod.
-- Mods run the same way on every platform, including the web. A mod that works on Windows works on the web unless its own file says otherwise.
+- Mods run the same way on every platform. A mod that works on Windows works on macOS and Linux unless its own file says otherwise.
 - A mod states what it depends on, what game version it was written for, and which base rules it changes. A mod cannot change a base rule without saying so.
 - A world remembers which mods it uses, so that it loads the same way every time. Loading a world with a mod missing keeps the mod's data, as feature packs do (`FEATURE-PACKS.md`).
 - A mod cannot change how the game saves a world, how it generates chunks that already exist, or how it talks to a server, beyond what the mod's own file states.
