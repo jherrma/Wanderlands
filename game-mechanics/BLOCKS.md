@@ -20,7 +20,7 @@ Block and item ids, block states, block properties, drops and tools, block shape
 - The names that find textures and sounds are not ids: changing an id changes no texture or sound. Status: operator.
 - Tree type, facing, growth stage, wet tilled dirt and an open fence gate are states of one kind, never separate ids. Status: operator.
 - The side a torch is set on is its state `facing`, the same state name as stairs use. Its values are `up` (the torch stands on top of a block, upright) and `north`, `south`, `east` and `west`. A side value names the side of the supporting block that the torch is set on, and also the direction the torch leans: its top points away from the supporting block toward that direction. A torch with `facing` `north` is on the north side of its supporting block, sits in the space north of it, and leans north. Status: operator.
-- State names, as the save stores them (`SAVING.md`, Save file): `tree_type`, `orientation` (log), `facing` (stairs and torch), `growth_stage` (crops), `wet` (tilled dirt), `open` (fence gate) and `layers` (snow). Status: operator.
+- State names, as the save stores them (`SAVING.md`, Save file): `tree_type`, `orientation` (log), `facing` (stairs, torch and furnace), `lit` (furnace), `growth_stage` (crops), `wet` (tilled dirt), `open` (fence gate) and `layers` (snow). Status: operator.
 
 ## Blocks: ids and states
 
@@ -58,7 +58,7 @@ The block kinds of the MVP (`specification/BLOCKS.md`). The descriptor of each i
 | Obsidian | `wanderlands:block:obsidian` | none | operator |
 | Fire | `wanderlands:block:fire` | open: whether how long it has burned is a state | open |
 | Workbench | `wanderlands:block:workbench` | none | open |
-| Furnace | `wanderlands:block:furnace` | open: whether burning is a state | open |
+| Furnace | `wanderlands:block:furnace` | facing: `north`, `south`, `east`, `west`; lit: yes or no | state: operator; id open |
 | Torch | `wanderlands:block:torch` | facing: `up`, `north`, `south`, `east`, `west` | state: operator; id open |
 | Bed | `wanderlands:block:bed` | open: its direction and which of its two squares | open |
 | Fence | `wanderlands:block:fence` | none; it joins to the blocks next to it | open |
@@ -190,6 +190,7 @@ Open questions:
 - Resolved: the axe breaks wooden stairs, the fence and the fence gate faster, as it does logs and planks. Status: operator.
 - Which tool class, if any, breaks tilled dirt faster? `specification/ITEMS.md` (Tools) says every block it does not list takes the same time with every tool; `specification/BLOCKS.md` (Open questions) asks this for tilled dirt.
 - Resolved: stone stairs are faster with the pickaxe and give their drop only to a pickaxe, as the table above says. Status: operator.
+- Resolved: a placed furnace has a front, the side that faces the player who placed it, kept as its state `facing`. Whether it burns is its state `lit`: yes while it burns, no otherwise. Status: operator.
 
 ## Blocks: log orientation
 
