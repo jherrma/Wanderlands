@@ -69,7 +69,7 @@ An agent that works without an operator watching follows these rules on top of t
 
 - **Pick:** take the lowest-numbered issue that is unassigned, open, an implementation item, and whose **Depends on** issues are all closed. Skip spec-decision issues: an agent may research them and comment with options, but must not decide them.
 - **Open questions:** if the acceptance criteria depend on a game-design question the spec does not answer, do not guess. Comment with the question and your recommended answer, unassign, and pick the next issue. Implementation-only choices (names, file layout, test helpers) may be decided and written in the pull request description.
-- **Stop:** after two failed attempts at the checks, or when the issue turns out to need a spec change, unassign, comment what is done and what blocks you, and stop. Do not widen the issue.
+- **Stop:** after three failed attempts to fix the same failing check (rule 52), or when the issue turns out to need a spec change, unassign, comment what is done and what blocks you, and stop. Do not widen the issue.
 - **Resources:** build as `TESTING.md` says (one build at a time). Keep screenshots and other development output out of the repository.
 - **Merging:** the agent opens a draft pull request that says `Closes #n` and runs the checks. It does not merge unless the operator asks for that merge (rule 4).
 - **Report:** one comment on the issue when done or stopped, and one summary at the end of the run listing what was claimed, finished, blocked and stopped.
