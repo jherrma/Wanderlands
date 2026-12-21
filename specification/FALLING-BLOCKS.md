@@ -13,6 +13,7 @@ This file states which blocks fall, when they fall, how they land and stack, and
 - It starts to fall when that happens: when the player breaks the block below it, or places sand or gravel over such a place.
 - A freshly made world is at rest. Sand or gravel that world generation leaves over a cave or other open space stays where it is until a block next to it changes; then it falls.
 - While it falls, the block moves down visibly and smoothly. It is not in the grid while it falls, and the place it left is air.
+- When a block that a torch is set on starts to fall, on its top or on one of its sides, the torch breaks and leaves its drop as an item where it stood, as if the player had broken it (`BLOCKS.md`, Torch). No torch is left hanging in the air.
 
 ## Columns
 
