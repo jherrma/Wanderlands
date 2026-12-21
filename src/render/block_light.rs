@@ -7,8 +7,10 @@
 //! them: only the sun or the moon (`super::sun`), the light of the sky
 //! around, shadows where they are on (`super::graphics`) and the distance
 //! fog. A block face is lit here by exactly those, with the engine's own
-//! formulas for them, so it looks as it did with the full lighting: by day
-//! and by night, with and without shadows, in the fog and under water.
+//! formulas for the light a face scatters, by day and by night, with and
+//! without shadows, in the fog and under water. A face is matte (issue
+//! #827): it gets no mirrored light, no sheen at a shallow angle and nothing
+//! of the sky's colour that depends on where it is seen from.
 //!
 //! Water, lava and fire keep the engine's material: water is see-through,
 //! and lava and fire are not lit at all.
@@ -28,9 +30,8 @@ const BLOCK_LIGHT_SOURCE: &str = r#"
 import bevy_pbr::render::{
     forward_io::{VertexOutput, FragmentOutput},
     pbr_fragment::pbr_input_from_standard_material,
-    pbr_functions::{alpha_discard, calculate_F0, calculate_F0_dielectric, main_pass_post_lighting_processing},
-    pbr_lighting::{LightingInput, F_AB, directional_light, perceptualRoughnessToRoughness},
-    pbr_ambient::ambient_light,
+    pbr_functions::{alpha_discard, main_pass_post_lighting_processing},
+    pbr_lighting::{LightingInput, F_AB, EnvBRDFApprox, Fd_Burley, derive_lighting_input, perceptualRoughnessToRoughness},
     pbr_types::PbrInput,
     mesh_view_bindings as view_bindings,
     mesh_view_types::DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT,
@@ -40,27 +41,21 @@ import bevy_pbr::render::{
 
 // The sun or the moon, the light of the sky around, and shadows: the
 // lights the world has. No lamps, so no look-up of the lamps near a pixel.
+//
+// A block face is matte (`specification/WORLD.md`, Shading of blocks): it
+// has no sheen, no highlight and no reflection, and its light does not
+// depend on where it is seen from. So it gets only the scattered part of
+// each light, worked out as for a face seen head on, from every angle, and
+// nothing that mirrors the light or the sky.
 fn block_light(input: PbrInput) -> vec4<f32> {
     let base = input.material.base_color;
-    let metallic = input.material.metallic;
-    let perceptual_roughness = input.material.perceptual_roughness;
-    let NdotV = max(dot(input.N, input.V), 0.0001);
-    let diffuse_color = base.rgb * (1.0 - metallic);
-    let F0 = calculate_F0(base.rgb, metallic, input.material.reflectance);
+    let diffuse_color = base.rgb * (1.0 - input.material.metallic);
+    let N = input.N;
 
     var lighting: LightingInput;
-    lighting.layers[0].NdotV = NdotV;
-    lighting.layers[0].N = input.N;
-    lighting.layers[0].R = reflect(-input.V, input.N);
-    lighting.layers[0].perceptual_roughness = perceptual_roughness;
-    lighting.layers[0].roughness = perceptualRoughnessToRoughness(perceptual_roughness);
-    lighting.P = input.world_position.xyz;
-    lighting.V = input.V;
-    lighting.diffuse_color = diffuse_color;
-    lighting.metallic = metallic;
-    lighting.F0_dielectric = calculate_F0_dielectric(input.material.reflectance);
-    lighting.F0_metallic = base.rgb;
-    lighting.F_ab = F_AB(perceptual_roughness, NdotV);
+    lighting.layers[0].NdotV = 1.0;
+    lighting.layers[0].N = N;
+    lighting.layers[0].roughness = perceptualRoughnessToRoughness(input.material.perceptual_roughness);
 
     let view_z = dot(vec4<f32>(
         view_bindings::view.view_from_world[0].z,
@@ -71,24 +66,22 @@ fn block_light(input: PbrInput) -> vec4<f32> {
 
     var direct = vec3<f32>(0.0);
     for (var i: u32 = 0u; i < view_bindings::lights.n_directional_lights; i = i + 1u) {
+        let light = &view_bindings::lights.directional_lights[i];
         var shadow = 1.0;
         if ((input.flags & MESH_FLAGS_SHADOW_RECEIVER_BIT) != 0u
-                && (view_bindings::lights.directional_lights[i].flags & DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) != 0u) {
+                && ((*light).flags & DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) != 0u) {
             shadow = fetch_directional_shadow(i, input.world_position, input.world_normal, view_z, input.frag_coord.xy)
                 * input.directional_shadow_factor;
         }
-        direct += directional_light(i, &lighting, true) * shadow;
+        // Seen head on: the eye along the face's own direction.
+        var derived = derive_lighting_input(N, N, (*light).direction_to_light.xyz);
+        let scattered = diffuse_color * Fd_Burley(&lighting, &derived);
+        direct += scattered * derived.NdotL * (*light).color.rgb * shadow;
     }
-    let around = ambient_light(
-        input.world_position,
-        input.N,
-        input.V,
-        NdotV,
-        diffuse_color,
-        F0,
-        perceptual_roughness,
-        input.diffuse_occlusion,
-    );
+    // The light of the sky around, as a face seen head on gets it.
+    let around = EnvBRDFApprox(diffuse_color, F_AB(1.0, 1.0))
+        * view_bindings::lights.ambient_color.rgb
+        * input.diffuse_occlusion;
     return vec4<f32>(view_bindings::view.exposure * (direct + around), base.a);
 }
 
@@ -146,5 +139,44 @@ impl Plugin for BlockLightPlugin {
             }
         }
         app.add_plugins(MaterialPlugin::<BlockMaterial>::default());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::BLOCK_LIGHT_SOURCE;
+
+    /// The code of the lighting step, without its comments.
+    fn code() -> String {
+        BLOCK_LIGHT_SOURCE
+            .lines()
+            .map(|line| line.split("//").next().unwrap_or_default())
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    #[test]
+    fn a_block_face_is_lit_the_same_from_every_angle_with_no_mirrored_light() {
+        // specification/WORLD.md, Shading of blocks: a block face is matte,
+        // with no sheen, highlight or reflection at any angle, and does not
+        // turn towards the colour of the sky. Without a graphics chip the
+        // picture cannot be looked at, so this checks the lighting step
+        // itself: it never reads where the eye is (the view direction), and
+        // never asks the engine for the mirrored part of a light, its
+        // reflection of the sky, or its whole lighting, which holds both.
+        let code = code();
+        for unwanted in [
+            "input.V",
+            "specular",
+            "reflect",
+            "ambient_light",
+            "directional_light(",
+            "apply_pbr_lighting",
+        ] {
+            assert!(
+                !code.contains(unwanted),
+                "the lighting step of blocks uses `{unwanted}`"
+            );
+        }
     }
 }
