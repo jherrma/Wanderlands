@@ -120,7 +120,7 @@ Rules 50 to 57 add to rules 39 to 41.
 
 ## This repository
 
-Pinned versions: each is set in one file. Rust: `rust-toolchain.toml`; edition and Bevy (exact): `Cargo.toml`; the wasm-bindgen CLI equals the `wasm-bindgen` crate in `Cargo.lock`; cargo-deny: `.github/workflows/check.yml`. Not yet in a file: networking lightyear 0.31.0 and bevy_replicon 0.45.11 (until NET-01 picks one); Blender 5.2 LTS for the model export scripts (`TOOLS.md`). Web: `wasm32-unknown-unknown`, WebGL2 by default.
+Pinned versions: each is set in one file. Rust: `rust-toolchain.toml`; edition and Bevy (exact): `Cargo.toml`; the wasm-bindgen CLI equals the `wasm-bindgen` crate in `Cargo.lock`; cargo-deny: `.github/workflows/check.yml`. Not yet in a file: networking lightyear 0.31.0 and bevy_replicon 0.45.11 (until NET-01 picks one). Web: `wasm32-unknown-unknown`, WebGL2 by default.
 
 Layout:
 - `specification/`: goal states; what its files hold is in `specification/SPECIFICATION.md`.

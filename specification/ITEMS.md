@@ -5,7 +5,7 @@ This file states what items are for and which items the MVP has. It is part of t
 ## What an item is
 
 - An item is anything a player can carry in their inventory: blocks to place, materials, tools, weapons and food.
-- Every item has a name of our own or a plain word (`ORIGINALITY.md`), an icon, and a purpose the player can find out.
+- Every item has a name (`ORIGINALITY.md`), an icon, and a purpose the player can find out.
 - Every item kind has one id. The id rules and the ids of the MVP item kinds are data in `game-mechanics/BLOCKS.md` (Ids).
 - An item kind can have states, such as the tree type of planks (`game-mechanics/BLOCKS.md`, Ids). Items of one kind with different states look different and do not stack together.
 - Items come from breaking blocks, from crafting (`RECIPES.md`), from the furnace, from creatures that die, from sheep whose wool is taken with scissors, from chickens, which lay eggs (`MOBS.md`), from arrows the archer shot, which stay in the world (`MOBS.md`), and from fishing with the fishing rod (see Fishing rod below).

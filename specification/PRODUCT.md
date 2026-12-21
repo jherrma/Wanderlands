@@ -16,7 +16,7 @@ This file states what Wanderlands is, as goal states.
 
 ## Originality
 
-- The game's art, sound, names and text are our own. `ORIGINALITY.md` states this goal in full.
+- Originality: `ORIGINALITY.md`.
 - Meowlands is an inspiration for game mechanics only. Nothing of Meowlands itself is used.
 
 ## Language

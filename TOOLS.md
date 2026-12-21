@@ -119,7 +119,7 @@ to 22.
 ## Blender
 
 - **For:** modelling, UV-unwrapping, rigging and animating mobs, items and props; exporting GLB.
-- **Version checked:** Blender 5.3 manual. Website: https://www.blender.org.
+- **Website:** https://www.blender.org.
 - **Licence:** GPL-2.0-or-later. That licence governs Blender's code, not what we make with it.
   The manual says: "The GPL only applies to the Blender application and not the artwork you
   create with it" (https://docs.blender.org/manual/en/latest/getting_started/about/license.html).
@@ -264,7 +264,7 @@ to 22.
 - **Verified** (from repository files and GitHub metadata, 2026-12-09): licences of all ArtCraft
   apps (MIT OR Apache-2.0), latest releases and last commits, the CLI and MCP commands and the
   formats as their READMEs and docs describe them; Blender's command-line flags, the glTF export
-  operator and the GPL note, from the Blender 5.3 manual and API docs.
+  operator and the GPL note, from the Blender manual and API docs.
 - **Not verified:** none of the tools was installed or run. Whether each CLI and headless MCP
   server works as documented, export quality at 16 or 32 px, the exact
   `export_format` value list in Blender, and the Blender Foundation's exact position on scripts
