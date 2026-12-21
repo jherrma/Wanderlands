@@ -52,6 +52,7 @@ Status: "operator" means confirmed by the operator. "Reference" means the grid a
 | Iron bucket | 3 by 3 | I.I / .I. / ... (3 iron ingots) | 1 iron bucket | reference |
 | Wood bucket | 3 by 3 | P.P / .P. / ... (3 planks, the same arrangement as the iron bucket) | 1 wood bucket | operator; the reference game has no such recipe |
 | Fence | 3 by 3 | PSP / PSP (4 planks, 2 sticks) | 3 fences | operator |
+| Wooden door | 3 by 3 | PP. / PP. / PP. (6 planks, two columns, three rows) | 3 wooden doors | reference |
 | Fence gate | 3 by 3 | SPS / SPS (4 sticks, 2 planks) | 1 fence gate | operator |
 | Bed | 3 by 3 | ... / WWW / PPP (3 white wool, 3 planks) | 1 bed | reference |
 | Bonemeal | any grid | 1 bone, in any slot | 1 bonemeal | operator; differs from the reference game, where one bone gives 3 |

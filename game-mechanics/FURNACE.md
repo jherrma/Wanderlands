@@ -44,6 +44,7 @@ Fuel: how long one fuel item burns, and how many items it smelts in that time. I
 | Wooden stairs (any tree type) | 15 | 300 | 1.5 | reference |
 | Fence | 15 | 300 | 1.5 | reference |
 | Fence gate | 15 | 300 | 1.5 | reference |
+| Wooden door | 10 | 200 | 1 | reference |
 | Workbench | 15 | 300 | 1.5 | reference |
 | Wood pickaxe, shovel, axe, hoe or sword | 10 | 200 | 1 | reference |
 | Stick | 5 | 100 | 0.5 | reference |

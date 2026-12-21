@@ -59,6 +59,15 @@ Player health and healing, movement, falls, air and drowning, and reach. Part of
 - Sinking in water without swimming up: the downward speed grows by 0.04 blocks per tick, every tick, which is half the gravity. Status: operator. The wiki gives no number; this is the operator's value.
 - Running in water (sprint-swimming) is faster than swimming (`specification/FLUIDS.md`; status operator). The speed is 3.92 blocks per second. Status: template.
 
+- Swimming up (holding space in water): a steady rise of 0.8 blocks per second. Status: template. At the surface the player stays afloat with the eyes out of the water for as long as space is held.
+- Sinking faster (holding control in water): a steady descent of 0.8 blocks per second added to the player's sinking at that moment. Status: template.
+- Top sinking speed in water, whether by itself or after a fall: 1.0 blocks per second. Status: operator proposal, to be confirmed.
+- Which swimming speed applies: 2.20 blocks per second while the eyes are out of the water, 1.97 blocks per second while the eyes are under the water. Status: template.
+- Swimming under water with the flow of flowing water: 1.81 blocks per second. Against the flow: 0.39 blocks per second. Status: template.
+- Flowing water pushes the player along its flow at 1.39 blocks per second, whatever its level. Water that falls straight down pushes the player down at the same speed. Status: template.
+- The swimming pose (0.6 blocks high) applies while the player runs in water with the whole body under water, and ends when the player stops running or reaches the surface. Status: template.
+- Space in water never jumps; it only swims up. Status: operator.
+
 Open numbers, not yet decided:
 - How deep water must be to soften a fall (`specification/FLUIDS.md`).
 
