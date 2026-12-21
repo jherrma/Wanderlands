@@ -305,10 +305,7 @@ fn on_new_world_action(
 #[cfg(test)]
 mod tests {
     use super::*;
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use bevy::state::app::StatesPlugin;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use crate::menu::main_menu::{MainMenuPlugin, MenuAction, MenuSelection};
     use crate::menu::submenu::Submenu;

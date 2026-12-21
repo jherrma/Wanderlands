@@ -64,14 +64,10 @@ fn with_debug_tools(group: PluginGroupBuilder) -> PluginGroupBuilder {
     group
 }
 
-/// The primary window. On the web it draws into the page's `#wanderlands`
-/// canvas (`web/index.html`) and follows the size of its parent element;
-/// native builds ignore both settings.
+/// The primary window.
 fn primary_window() -> Window {
     Window {
         title: WINDOW_TITLE.into(),
-        canvas: Some("#wanderlands".into()),
-        fit_canvas_to_parent: true,
         ..default()
     }
 }
@@ -79,9 +75,6 @@ fn primary_window() -> Window {
 #[cfg(test)]
 mod tests {
     use super::*;
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     #[test]
     fn the_game_reads_the_players_settings() {
@@ -101,7 +94,7 @@ mod tests {
     fn the_game_starts_with_the_players_readers_of_the_pointer() {
         assert!(
             player::has_the_player(&GamePlugins.build()),
-            "the game must add `player::PlayerPlugins`: without it, on the web the free pointer turns the view again"
+            "the game must add `player::PlayerPlugins`: without it, macOS reads no mouse counts"
         );
     }
 }

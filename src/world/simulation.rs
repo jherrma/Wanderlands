@@ -91,12 +91,9 @@ impl DistanceSettings {
 
 #[cfg(test)]
 mod tests {
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
     use crate::blocks::kinds::furnace::Furnaces;
     use crate::world::block_world::CHUNK_WIDTH;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     #[test]
     fn simulation_distances_are_the_odd_squares_and_25_to_start() {

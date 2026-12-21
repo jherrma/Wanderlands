@@ -62,10 +62,7 @@ impl ItemStack {
 
 #[cfg(test)]
 mod tests {
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     const PLANKS: &str = "wanderlands:item:planks";
 

@@ -130,8 +130,6 @@ pub(super) fn show_button_state<S: MenuSelection>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// The keys just pressed, with Shift held when `shift` is true.
     fn pressed(keys: &[KeyCode], shift: bool) -> ButtonInput<KeyCode> {

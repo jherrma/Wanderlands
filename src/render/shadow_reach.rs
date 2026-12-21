@@ -81,9 +81,6 @@ mod tests {
     use crate::render::graphics::light_shadows;
     use crate::render::sun::sky_light;
     use crate::settings::Quality;
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// A band of a light that shines straight down, whose side towards the
     /// light is at the height `top`.

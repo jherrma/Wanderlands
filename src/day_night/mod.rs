@@ -162,9 +162,6 @@ fn read_clock(mut time_of_day: ResMut<MenuTimeOfDay>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// A clock time in minutes after midnight.
     fn clock(hour: u32, minute: u32) -> u32 {

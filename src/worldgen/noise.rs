@@ -170,8 +170,6 @@ fn mix(mut z: u64) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     fn sample_columns() -> Vec<IVec2> {
         let coords = [i32::MIN, -100_000, -17, -1, 0, 1, 15, 16, 999, i32::MAX];

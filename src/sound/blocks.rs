@@ -227,8 +227,6 @@ mod tests {
     use std::time::Duration;
 
     use bevy::ecs::system::RunSystemOnce;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use super::*;
     use crate::blocks::access::BlockAccess;

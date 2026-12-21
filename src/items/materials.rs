@@ -16,11 +16,8 @@ pub const MATERIALS: &[&str] = &[STRING_ID, SNOWBALL_ID, ARROW_ID];
 
 #[cfg(test)]
 mod tests {
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
     use crate::blocks::kinds::furnace::burn_ticks;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     #[test]
     fn none_of_them_burns_as_fuel() {

@@ -192,9 +192,6 @@ mod tests {
     use crate::app_state::PauseState;
     use bevy::{state::app::StatesPlugin, time::TimeUpdateStrategy};
     use std::time::Duration;
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// One frame at 50 frames per second.
     const FRAME: Duration = Duration::from_millis(20);

@@ -281,10 +281,7 @@ fn forget_pointed(mut pointed: ResMut<PointedAt>) {
 
 #[cfg(test)]
 mod tests {
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// The eyes on the west face of a block, looking along +X.
     const EYE: Vec3 = Vec3::new(0.0, 10.5, 0.5);

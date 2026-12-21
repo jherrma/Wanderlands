@@ -280,10 +280,6 @@ fn spread(world: &mut (impl FluidWorld + ?Sized), pos: IVec3, level: u8, now: u6
 mod tests {
     use std::collections::{BTreeSet, HashMap};
 
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
-
     use super::*;
     use crate::blocks::access::BlockAccess;
     use crate::blocks::kinds::leaves;

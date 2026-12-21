@@ -368,10 +368,6 @@ fn settle<W: FallingWorld + Resource<Mutability = Mutable>>(
 pub(super) mod tests {
     use std::collections::HashMap;
 
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
-
     use super::*;
 
     const SAND: &str = "wanderlands:block:sand";

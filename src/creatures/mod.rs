@@ -53,9 +53,6 @@ mod tests {
     use super::*;
     use crate::app_state::{AppState, PauseState};
     use bevy::state::app::StatesPlugin;
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// A test app in a world with the in-game menu open.
     fn app_with_the_menu_open() -> App {

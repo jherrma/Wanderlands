@@ -10,9 +10,6 @@
 //! defaults, and a file that cannot be read or understood is reported in
 //! the log and also gives the defaults, never a crash (rule 28). The
 //! settings page writes the file whenever the player changes a setting.
-//!
-//! The web build has no data folder: there the settings start at their
-//! defaults on every visit.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -328,9 +325,8 @@ pub struct Settings {
     /// `game-mechanics/LIGHT.md`, Face shading). On at the start.
     pub corner_shading: bool,
     /// Whether, and how well, blocks cast shadows from the sun
-    /// (`specification/MENUS.md`, Settings). Off at the start, and offered
-    /// only where [`shadows_offered`] says; elsewhere the game draws no
-    /// shadows, whatever the file says. A file written while shadows were
+    /// (`specification/MENUS.md`, Settings). Off at the start. A file
+    /// written while shadows were
     /// on or off reads on as [`Quality::High`], the shadows the game drew
     /// then; a file written while the setting was a ladder without a switch
     /// reads off as off and any other step as on at that step.
@@ -385,14 +381,9 @@ impl Settings {
         }
     }
 
-    /// The shadows the game draws: those the player asked for where the
-    /// game offers shadows, none elsewhere.
+    /// The shadows the game draws: those the player asked for.
     pub fn drawn_shadows(&self) -> Quality {
-        if shadows_offered() {
-            self.shadows.drawn()
-        } else {
-            Quality::Off
-        }
+        self.shadows.drawn()
     }
 
     /// Sets the view distance, and with it the simulation distance, to the
@@ -428,13 +419,6 @@ impl Settings {
     pub fn mouse_turn_factor(&self) -> f32 {
         nearest_sensitivity(self.mouse_sensitivity) as f32 / 100.0
     }
-}
-
-/// Whether the game offers shadows: in the desktop versions only, not in
-/// the web version (`specification/PLATFORMS.md`), where drawing them is too
-/// slow for many browsers.
-pub const fn shadows_offered() -> bool {
-    !cfg!(target_arch = "wasm32")
 }
 
 /// The settings file in the data folder `folder`.
@@ -562,9 +546,6 @@ fn apply_present_mode(
 #[cfg(test)]
 mod tests {
     use super::*;
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     #[test]
     fn a_new_player_starts_with_25_chunks_for_both_distances() {
@@ -676,7 +657,7 @@ mod tests {
     }
 }
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(test)]
 mod file_tests {
     use super::*;
 

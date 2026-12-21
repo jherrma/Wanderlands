@@ -95,8 +95,6 @@ pub(super) fn near(changes: &[IVec3]) -> impl Iterator<Item = IVec3> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     const HERE: IVec3 = IVec3::new(1, 2, 3);
 

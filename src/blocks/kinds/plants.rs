@@ -322,12 +322,9 @@ pub fn is_passable_plant(id: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
     use crate::ids::{BASE_NAMESPACE, is_valid_id};
     use crate::items::tools::{Material, ToolClass};
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     const MATERIALS: [Material; 6] = [
         Material::Wood,

@@ -104,8 +104,6 @@ pub fn format_notice(save_format: Version, game_format: Version) -> Option<Forma
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     // game-mechanics/SAVING.md: three numbers separated by dots, such as 4.0.3.
     #[test]

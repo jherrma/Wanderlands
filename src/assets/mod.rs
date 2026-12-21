@@ -6,7 +6,7 @@
 //! (`wanderlands` for the base game), then what the asset is. The lookup asks
 //! its sources in priority order and takes the first usable asset. The
 //! built-in assets are always asked last. They are compiled into the program,
-//! so every target, the web included, has them without loading files. Asset
+//! so every target has them without loading files. Asset
 //! packs become further sources in front of them.
 //!
 //! A texture that no source has, or that is broken in every source that has

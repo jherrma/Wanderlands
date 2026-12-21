@@ -233,8 +233,6 @@ mod tests {
     use std::io::Cursor;
 
     use super::*;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     fn archive(entries: &[(&str, &[u8])]) -> Vec<u8> {
         let mut out = Vec::new();

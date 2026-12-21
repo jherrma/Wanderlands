@@ -122,12 +122,9 @@ pub fn is_see_through(id: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
     use crate::blocks::kinds::fence::FENCES;
     use crate::blocks::kinds::stone::stone_blocks;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// Every id of a known family, with the family it must resolve to, read
     /// from each family's own table.

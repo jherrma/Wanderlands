@@ -299,8 +299,6 @@ pub(crate) mod tests {
     use crate::save::file::{open_world, write_world};
     use crate::save::metadata::WorldSettings;
     use crate::worldgen::WorldSeed;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// Every block of a chunk, by id; air is `None`.
     fn blocks(world: &MadeWorld, chunk: IVec2) -> Vec<Option<String>> {

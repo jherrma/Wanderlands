@@ -413,8 +413,6 @@ mod tests {
     use std::collections::HashMap;
 
     use super::*;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// The highest level (`game-mechanics/WORLD.md`, World height).
     const HIGHEST_LEVEL: i32 = 255;

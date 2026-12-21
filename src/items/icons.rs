@@ -102,7 +102,6 @@ fn item_texture(id: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use std::collections::BTreeSet;
 
     use super::*;
@@ -119,8 +118,6 @@ mod tests {
     use crate::blocks::state::tree_states;
     use crate::crafting::recipes;
     use crate::items::tools::{Material, Tool, ToolClass};
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// Every tool, and the hand.
     fn every_tool() -> Vec<Option<Tool>> {

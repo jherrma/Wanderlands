@@ -170,8 +170,6 @@ mod tests {
     use crate::render::sky::DAY_SKY;
     use crate::render::sun::sky_light;
     use crate::render::view_fog::{SKY_RADIUS, edge_fog};
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// Noon and midnight (`game-mechanics/LIGHT.md`, Sky light and
     /// time of day).

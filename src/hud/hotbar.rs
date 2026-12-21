@@ -101,8 +101,6 @@ mod tests {
     use crate::inventory::Inventory;
     use crate::items::stack::ItemStack;
     use bevy::state::app::StatesPlugin;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     fn app_in_the_world() -> App {
         let mut app = App::new();

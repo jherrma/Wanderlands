@@ -272,7 +272,6 @@ pub fn item_face_texture(id: &str, states: &BlockStates, face: Face) -> Option<S
 
 #[cfg(test)]
 mod tests {
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
     use crate::blocks::kinds::bed::BED;
     use crate::blocks::kinds::furnace::FURNACE_ID;
@@ -282,8 +281,6 @@ mod tests {
     use crate::blocks::state::tree_states;
     use crate::crafting::recipes::STICK_ID;
     use crate::items::tools::{Material, ToolClass};
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     const DIRT: &str = "wanderlands:block:dirt";
     const WOODEN_PICKAXE: Option<Tool> = Some(Tool {

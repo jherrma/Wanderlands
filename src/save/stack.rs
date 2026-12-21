@@ -57,8 +57,6 @@ impl StackJson {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     fn read(json: &str) -> Option<ItemStack> {
         serde_json::from_str::<StackJson>(json)

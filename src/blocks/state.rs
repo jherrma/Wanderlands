@@ -152,10 +152,7 @@ pub(crate) fn tree_states(tree: &str) -> BlockStates {
 
 #[cfg(test)]
 mod tests {
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     // game-mechanics/BLOCKS.md, Ids: a log's tree type and its orientation
     // are states of one kind; each is read back by its name.

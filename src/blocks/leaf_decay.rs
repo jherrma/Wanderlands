@@ -224,10 +224,6 @@ fn forget(mut decay: ResMut<LeafDecay>) {
 mod tests {
     use std::collections::HashMap;
 
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
-
     use super::*;
     use crate::blocks::kinds::sapling::SAPLING_ITEM_ID;
     use crate::blocks::state::BlockStates;

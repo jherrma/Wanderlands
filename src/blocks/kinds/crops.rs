@@ -203,11 +203,8 @@ pub fn is_wet(soil: IVec3, is_water: impl Fn(IVec3) -> bool) -> bool {
 
 #[cfg(test)]
 mod tests {
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
     use crate::items::tools::Material;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     fn count(drops: &[ItemStack], id: &str) -> u32 {
         drops.iter().filter(|s| s.id == id).map(|s| s.count).sum()

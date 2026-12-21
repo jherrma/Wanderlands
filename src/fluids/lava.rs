@@ -341,10 +341,6 @@ fn start_fires(world: &mut (impl FluidWorld + ?Sized), now: u64) -> bool {
 mod tests {
     use std::collections::{BTreeSet, HashMap};
 
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
-
     use super::*;
     use crate::fluids::MOST_ROUNDS;
 

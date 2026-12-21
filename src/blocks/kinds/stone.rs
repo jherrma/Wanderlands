@@ -129,11 +129,8 @@ pub fn break_time(def: &StoneDef, tool: Option<Tool>, mode: GameMode) -> Duratio
 
 #[cfg(test)]
 mod tests {
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
     use crate::blocks::def::blocks;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     const STONE: &str = "wanderlands:block:stone";
     const COBBLESTONE: &str = "wanderlands:block:cobblestone";

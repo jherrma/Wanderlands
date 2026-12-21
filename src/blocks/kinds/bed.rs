@@ -173,11 +173,7 @@ pub fn burn_time() -> Option<Duration> {
     reason = "the bed is one constant; these tests hold its values to the game spec"
 )]
 mod tests {
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use std::f32::consts::{FRAC_PI_2, PI};
-
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use super::*;
     use crate::items::tools::{Material, ToolClass};

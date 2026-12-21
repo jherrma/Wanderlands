@@ -1032,8 +1032,6 @@ fn read_extras(input: &mut Bytes) -> Option<ReadExtras> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     const STONE: &str = "wanderlands:block:stone";
     /// The fluid ids of water and lava (`game-mechanics/BLOCKS.md`, Ids).

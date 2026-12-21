@@ -273,8 +273,6 @@ mod tests {
     use super::*;
     use crate::modes::GameMode;
     use bevy::state::app::StatesPlugin;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// The note for every hunger test: where the spec states how the hunger
     /// bar shows its points.

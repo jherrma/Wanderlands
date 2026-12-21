@@ -241,8 +241,6 @@ pub fn show_stack(
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     #[test]
     fn a_slot_shows_its_count_but_not_for_a_single_item() {
