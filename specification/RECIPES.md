@@ -9,7 +9,8 @@ This file states what recipes are and how the player finds and uses them, in the
 - Some recipes need the inputs in a fixed arrangement. Others accept the inputs in any arrangement.
 - A fixed arrangement is also accepted mirrored, left to right, wherever the mirror image differs from it: for example an axe or a hoe with its head on the other side, or stairs that rise the other way. The mirrored arrangement gives the same output as the original.
 - Every recipe is data. Adding or changing a recipe never needs a change to the game's rules.
-- A recipe names its inputs and outputs by the full id of each item kind (`ITEMS.md`), with a state where it matters, such as the tree type of planks.
+- A recipe names its inputs and outputs by the full id of each item kind (`ITEMS.md`). An output may also give a state, such as the tree type of the planks a log gives.
+- **Tree types in recipes.** Recipes do not tell tree types apart: the tree type of planks is only their look. Wherever a recipe takes planks, it takes the planks of every tree type, and the planks in one grid may be of different tree types, for example a workbench from birch and pine planks. What is made from planks has no tree type and is the same item whatever planks made it: sticks, the workbench, the fence, the fence gate, the bed, the wood bucket and the wood tools and sword. A recipe never asks for the planks of one particular tree type. There is one exception, wooden stairs: they keep the tree type of their planks, so their recipe takes planks of one tree type, and gives the wooden stairs of that tree type; planks of different tree types in one grid make no stairs. A log gives planks of its own tree type. This rule holds for every recipe, a mod's recipes included.
 
 ## Crafting
 
@@ -37,18 +38,17 @@ These are goals; the exact recipes, their arrangements and amounts are data in `
 ### Made in the inventory grid
 
 - Planks from a log, for each tree type: oak wood gives oak planks, birch wood birch planks, beech wood beech planks and pine wood pine planks. A log always gives planks of its own tree type.
-- Sticks from planks of any tree type. The sticks are the same item whatever the planks were (`ITEMS.md`).
-- The workbench from planks of any tree type.
+- Sticks from planks (see Tree types in recipes).
+- The workbench from planks (see Tree types in recipes).
 - Scissors from iron ingots (see Scissors below).
 - Bonemeal from a single bone (see Bonemeal below).
 - Torches (see Torch below).
-- Wherever a recipe asks for planks, the planks of any tree type are accepted, and one recipe may mix planks of different tree types, for example a workbench from birch and pine planks (`ITEMS.md`). Wooden stairs are the exception: they keep the tree type of their planks (see Stairs below).
 
 ### Made at the workbench
 
 Every pickaxe, shovel, axe, hoe and sword is made at the workbench; none of them can be made in the small grid. The scissors are the exception among the tools: they are made in the inventory grid (see Scissors below). The fishing rod is made at the workbench (see Fishing rod below).
 
-- Wood pickaxe, shovel, axe and hoe: from planks of any tree type and sticks. The result is the same wood tool whatever the tree type (`ITEMS.md`).
+- Wood pickaxe, shovel, axe and hoe: from planks and sticks (see Tree types in recipes).
 - Stone pickaxe, shovel, axe and hoe: from cobblestone and sticks. Stone tools are made from cobblestone only.
 - Copper pickaxe, shovel, axe and hoe: from copper ingots and sticks, in the same arrangement as the iron tools, with copper ingots in place of iron ingots.
 - Iron pickaxe, shovel, axe and hoe: from iron ingots and sticks.
@@ -67,16 +67,16 @@ Every pickaxe, shovel, axe, hoe and sword is made at the workbench; none of them
 
 ### Fence
 
-- Fence from sticks and planks of any tree type, made at the workbench (`BLOCKS.md`, `ITEMS.md`). The planks may be of any tree type and may be mixed; the result is always the same fence. The arrangement, and how many sticks, planks and fences the recipe takes and gives, are in `game-mechanics/RECIPES.md` (Recipes: grids and counts).
+- Fence from sticks and planks, made at the workbench (`BLOCKS.md`, `ITEMS.md`; see Tree types in recipes). The arrangement, and how many sticks, planks and fences the recipe takes and gives, are in `game-mechanics/RECIPES.md` (Recipes: grids and counts).
 
 ### Fence gate
 
 - The fence gate is crafted (`BLOCKS.md`, `ITEMS.md`). It is made of wood, so it burns as fuel (see The furnace below). There is one fence gate, whatever wood it is made from.
-- It is made from sticks and planks of any tree type at the workbench, in that recipe's fixed arrangement. The planks may be of any tree type and may be mixed; the result is always the same fence gate. The arrangement, and how many sticks, planks and fence gates the recipe takes and gives, are in `game-mechanics/RECIPES.md` (Recipes: grids and counts).
+- It is made from sticks and planks at the workbench, in that recipe's fixed arrangement (see Tree types in recipes). The arrangement, and how many sticks, planks and fence gates the recipe takes and gives, are in `game-mechanics/RECIPES.md` (Recipes: grids and counts).
 
 ### Stairs
 
-- Wooden stairs from planks, and stone stairs from cobblestone, made at the workbench, in the fixed arrangement of a step (`BLOCKS.md`, `ITEMS.md`). Wooden stairs are made of wood, so they burn as fuel (see The furnace below). Wooden stairs keep the tree type of their planks: planks of one tree type give the wooden stairs of that tree type (`BLOCKS.md`). The recipe takes planks of one tree type only; planks of different tree types mixed do not make stairs. The arrangement and amounts are in `game-mechanics/RECIPES.md` (Recipes: grids and counts).
+- Wooden stairs from planks, and stone stairs from cobblestone, made at the workbench, in the fixed arrangement of a step (`BLOCKS.md`, `ITEMS.md`). Wooden stairs are made of wood, so they burn as fuel (see The furnace below). Wooden stairs keep the tree type of their planks, and planks of different tree types make no stairs (see Tree types in recipes). The arrangement and amounts are in `game-mechanics/RECIPES.md` (Recipes: grids and counts).
 
 ### Scissors
 
@@ -88,7 +88,7 @@ Every pickaxe, shovel, axe, hoe and sword is made at the workbench; none of them
 
 ### Bed
 
-- Bed from planks of any tree type and wool, made at the workbench (`BLOCKS.md`, `ITEMS.md`). The arrangement and the amounts are in `game-mechanics/RECIPES.md` (Recipes: grids and counts).
+- Bed from planks and wool, made at the workbench (`BLOCKS.md`, `ITEMS.md`). The arrangement and the amounts are in `game-mechanics/RECIPES.md` (Recipes: grids and counts).
 
 ### Bonemeal
 
@@ -96,7 +96,7 @@ Every pickaxe, shovel, axe, hoe and sword is made at the workbench; none of them
 
 ### Containers
 
-- Wood bucket: from planks of any tree type, made at the workbench, in the same arrangement as the iron bucket. The planks may be of any tree type and may be mixed; the result is always the same wood bucket.
+- Wood bucket: from planks, made at the workbench, in the same arrangement as the iron bucket (see Tree types in recipes).
 - Iron bucket: from iron ingots, made at the workbench.
 - The arrangement and amounts of both buckets are in `game-mechanics/RECIPES.md` (Recipes: grids and counts).
 
@@ -161,6 +161,7 @@ origin: original.
 - A mod may add recipes, crafting and furnace recipes alike.
 - A mod may replace a recipe of the base game. It says so explicitly by naming the id of the recipe it replaces; the replaced recipe is then not used. A mod's recipe that names no recipe never changes what a base game recipe makes.
 - Two recipes that would make something from the same grid, or from the same furnace input, where neither replaces the other, are an error when the game loads them. The error names both recipes and the mod each comes from, or the base game, and neither of the two recipes is used.
+- A mod's recipe that asks for an item of one particular tree type, such as birch planks only, is an error when the game loads it (see Tree types in recipes). The error names the recipe and the mod, and the recipe is not used.
 
 ## Rules
 
