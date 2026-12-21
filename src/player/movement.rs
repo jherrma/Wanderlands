@@ -360,14 +360,9 @@ pub fn tick_in_water(
         {
             body.swimming_pose = false;
         }
-    } else if body.running
-        && is_water(
-            (body.feet + Vec3::Y * (HEIGHT - CONTACT))
-                .floor()
-                .as_ivec3(),
-        )
-        && eye_under_at(body)
-    {
+    } else if body.running && eye_under(body.feet + Vec3::Y * HEIGHT) {
+        // The whole body is under water: the top of a standing body is
+        // under the surface.
         body.swimming_pose = true;
     }
     let height = body.height();
