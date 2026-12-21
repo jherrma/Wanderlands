@@ -23,7 +23,7 @@ struct Kin {
     uvs: [[u32; 2]; 4],
     colour: Option<[u8; 4]>,
     /// The light from blocks on the face (issue #219).
-    light: [u8; 2],
+    light: [u16; 2],
     order: [u32; 6],
     /// For each corner, whether it lies at the far end of the face along
     /// the first and the second axis across it.

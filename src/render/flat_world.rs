@@ -1817,7 +1817,7 @@ pub(super) struct Faces {
     pub(super) colors: Vec<[u8; 4]>,
     /// The light from blocks at each corner, as [`pack_light`] keeps it
     /// (issue #219); empty while no face is lit by a block.
-    pub(super) lights: Vec<[u8; 2]>,
+    pub(super) lights: Vec<[u16; 2]>,
     pub(super) indices: Vec<u32>,
     /// The block each face belongs to, one per face, where the faces of
     /// the drawn world note it, so that the faces of a few blocks can be
@@ -1863,7 +1863,7 @@ impl Faces {
     /// Gives the last `corners` corners the light from blocks `packed`, as
     /// [`pack_light`] keeps it. The lights are kept only once a face is lit:
     /// then every corner before has its own, unlit.
-    pub(super) fn push_light(&mut self, packed: [u8; 2], corners: usize) {
+    pub(super) fn push_light(&mut self, packed: [u16; 2], corners: usize) {
         if packed == [0; 2] && self.lights.is_empty() {
             return;
         }
@@ -1875,7 +1875,7 @@ impl Faces {
 
     /// The light from blocks at the corner `corner`, as [`pack_light`]
     /// keeps it.
-    pub(super) fn light_of(&self, corner: usize) -> [u8; 2] {
+    pub(super) fn light_of(&self, corner: usize) -> [u16; 2] {
         self.lights.get(corner).copied().unwrap_or_default()
     }
 
@@ -1966,7 +1966,7 @@ impl Faces {
                 lights.resize(corners, [0; 2]);
                 mesh.try_with_inserted_attribute(
                     PACKED_LIGHT,
-                    VertexAttributeValues::Unorm8x2(lights),
+                    VertexAttributeValues::Unorm16x2(lights),
                 )
             }
         })
@@ -1992,18 +1992,20 @@ pub(super) const PACKED_COLOUR: MeshVertexAttribute = MeshVertexAttribute {
 
 /// The light from blocks at a corner (issue #219), in the engine's second
 /// texture coordinates, which the block material uses for nothing else:
-/// the light level, from 0 to 1 in steps of a fifteenth, and a byte unused.
-/// The lighting step of blocks reads it (`super::block_light`).
+/// the light level, from 0 to 1 in steps of a fifteenth, and a part
+/// unused, in two bytes each, as the graphics chip reads a corner's parts
+/// in steps of four bytes. The lighting step of blocks reads it
+/// (`super::block_light`).
 pub(super) const PACKED_LIGHT: MeshVertexAttribute = MeshVertexAttribute {
-    format: VertexFormat::Unorm8x2,
+    format: VertexFormat::Unorm16x2,
     ..Mesh::ATTRIBUTE_UV_1
 };
 
-/// The light level `level` as [`PACKED_LIGHT`] keeps it: the highest
-/// level as the highest byte.
-pub(super) fn pack_light(level: u8) -> [u8; 2] {
-    let level = level.min(crate::light::BRIGHTEST);
-    [level * (u8::MAX / crate::light::BRIGHTEST), 0]
+/// The light level `level` as [`PACKED_LIGHT`] keeps it: the brightest
+/// level as the highest number.
+pub(super) fn pack_light(level: u8) -> [u16; 2] {
+    let level = u16::from(level.min(crate::light::BRIGHTEST));
+    [level * (u16::MAX / u16::from(crate::light::BRIGHTEST)), 0]
 }
 
 /// The direction `normal`, whose parts are -1, 0 or 1, as [`PACKED_NORMAL`]
@@ -4914,7 +4916,7 @@ mod tests {
                 .filter_map(|(entity, _)| app.world().get::<Mesh3d>(*entity))
                 .filter_map(|mesh| meshes.get(&mesh.0))
                 .any(|mesh| match mesh.attribute(PACKED_LIGHT) {
-                    Some(VertexAttributeValues::Unorm8x2(lights)) => {
+                    Some(VertexAttributeValues::Unorm16x2(lights)) => {
                         lights.iter().any(|light| light[0] > 0)
                     }
                     _ => false,
