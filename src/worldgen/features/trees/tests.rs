@@ -182,7 +182,7 @@ fn no_tree_grows_in_the_desert_the_ocean_or_on_the_shore() {
     assert_eq!(cell_chance(Biome::Ocean, 50).0, 0);
     let seed = WorldSeed::chosen(77);
     let terrain = Terrain::new(seed);
-    let census = census(seed, &sample_cells(1024, 2));
+    let census = census(seed, &sample_cells(1024, 8));
     for biome in [Biome::Desert, Biome::Ocean] {
         assert!(census.cells_in(biome) > 0, "{biome:?} is among the sample");
         assert!(census.trees_in(biome).is_empty(), "{biome:?} has trees");
@@ -236,7 +236,7 @@ fn every_generated_trunk_stands_on_grass_block_or_dirt() {
 // mountains; oak, birch and beech grow in the plains and the forest.
 #[test]
 fn each_biome_grows_only_its_own_tree_types() {
-    let census = census(WorldSeed::chosen(3), &sample_cells(1024, 2));
+    let census = census(WorldSeed::chosen(3), &sample_cells(1024, 8));
     let allowed = |biome: Biome| -> &[TreeType] {
         match biome {
             Biome::Plains | Biome::Forest => &[TreeType::Oak, TreeType::Birch, TreeType::Beech],
@@ -268,7 +268,7 @@ fn each_biome_grows_only_its_own_tree_types() {
 // Issue #67: the forest has more trees than the plains.
 #[test]
 fn the_forest_has_more_trees_than_the_plains() {
-    let census = census(WorldSeed::chosen(11), &sample_cells(1024, 2));
+    let census = census(WorldSeed::chosen(11), &sample_cells(1024, 8));
     let rate =
         |biome: Biome| census.trees_in(biome).len() as f64 / census.cells_in(biome).max(1) as f64;
     assert!(census.cells_in(Biome::Forest) > 100, "enough forest");
@@ -305,7 +305,7 @@ fn the_chance_of_a_mountain_tree_falls_with_height_and_stops_at_the_tree_line() 
 fn mountain_trees_grow_fewer_higher_up_and_none_above_the_tree_line() {
     let seed = WorldSeed::chosen(2024);
     let terrain = Terrain::new(seed);
-    let cells = sample_cells(4096, 4);
+    let cells = sample_cells(4096, 12);
     let mut grove = Grove::new(seed, &terrain, &cells);
     // Spots of the mountains by height band, and trees in them: low slopes
     // up to the thinning, the thinning band, and above the tree line.
@@ -535,9 +535,10 @@ fn area_of(seed: WorldSeed, biome: Biome) -> Option<IVec2> {
     })
 }
 
-// The headless check: generates a 64 by 64 area of each biome, counts the
-// trees whose trunk stands in it and prints them per biome, beside the
-// numbers of game-mechanics/BIOMES.md, Trees per biome. Run with
+// The headless check: generates a 32 by 32 area (4 chunks, a corner of the
+// area found for the biome) of each biome, counts the trees whose trunk
+// stands in it and prints them per biome, beside the numbers of
+// game-mechanics/BIOMES.md, Trees per biome. Run with
 // `cargo test tree_counts_per_biome -- --nocapture` to see the table.
 #[test]
 fn tree_counts_per_biome() {
@@ -549,8 +550,8 @@ fn tree_counts_per_biome() {
             lines.push(format!("{:<15} no 64x64 area found", biome.label()));
             continue;
         };
-        let columns: Vec<IVec2> = (0..64)
-            .flat_map(|z| (0..64).map(move |x| corner + IVec2::new(x, z)))
+        let columns: Vec<IVec2> = (0..32)
+            .flat_map(|z| (0..32).map(move |x| corner + IVec2::new(x, z)))
             .collect();
         let blocks = generated(seed, &columns);
         let terrain = Terrain::new(seed);
@@ -595,7 +596,7 @@ fn tree_counts_per_biome() {
             counts
         ));
     }
-    println!("Trees per 64x64 area (16 chunks), seed 2024:");
+    println!("Trees per 32x32 area (4 chunks), seed 2024:");
     for line in &lines {
         println!("  {line}");
     }

@@ -556,12 +556,24 @@ mod tests {
         assert_eq!(shown(&app).fluid_level(beside), Some(1), "flowing water");
     }
 
-    /// A test app in game in `world`, where leaves decay at one game tick
-    /// per update.
+    /// How many game ticks one update of a test app where leaves decay lets
+    /// pass. Leaves decay with the chance of the game spec at each tick, so
+    /// a crown takes thousands of ticks to go, and an update of the app
+    /// costs far more than a tick: the ticks run one after another as in
+    /// the running game, many of them in each update.
+    const DECAY_TICKS_PER_UPDATE: u32 = 100;
+
+    /// A test app in game in `world`, where leaves decay tick by tick,
+    /// [`DECAY_TICKS_PER_UPDATE`] game ticks in each update.
     fn app_decaying_in(world: MadeWorld) -> App {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin))
-            .insert_resource(TimeUpdateStrategy::ManualDuration(TICK))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(
+                TICK * DECAY_TICKS_PER_UPDATE,
+            ))
+            .insert_resource(Time::<Virtual>::from_max_delta(
+                TICK * DECAY_TICKS_PER_UPDATE,
+            ))
             .insert_resource(Time::<Fixed>::from_hz(TICKS_PER_SECOND))
             .init_state::<AppState>()
             .insert_resource(world)
@@ -649,16 +661,25 @@ mod tests {
                         .all(|dz| made.contains(&BlockWorld::chunk_of(pos + IVec3::new(dx, 0, dz))))
                 })
             };
-            for &chunk in &made {
+            let mut chunks: Vec<IVec2> = made.iter().copied().collect();
+            chunks.sort_by_key(|chunk| (chunk.x, chunk.y));
+            // The logs of the trunks looked at, so each tree is tried once.
+            let mut seen = std::collections::HashSet::new();
+            for chunk in chunks {
                 let corner = IVec3::new(chunk.x * CHUNK_WIDTH, 0, chunk.y * CHUNK_WIDTH);
+                // Whether a place is inside depends on its chunk alone.
+                if !inside(corner) {
+                    continue;
+                }
                 for x in 0..CHUNK_WIDTH {
                     for z in 0..CHUNK_WIDTH {
                         for y in (0..=world.chunk_top(chunk)).rev() {
                             let pos = corner + IVec3::new(x, y, z);
-                            if world.block_id(pos) != Some(log) || !inside(pos) {
+                            if world.block_id(pos) != Some(log) || seen.contains(&pos) {
                                 continue;
                             }
                             let trunk = trunk_of(&world, pos);
+                            seen.extend(trunk.iter().copied());
                             let crown = crown_of(&world, &trunk);
                             if crown.len() < 8 || !crown.iter().all(|&p| inside(p)) {
                                 continue;
@@ -710,10 +731,8 @@ mod tests {
         };
         let mut ticks = 0;
         while ticks < 30_000 && places.iter().any(|&p| holds_leaves(&app, p)) {
-            for _ in 0..100 {
-                app.update();
-            }
-            ticks += 100;
+            app.update();
+            ticks += DECAY_TICKS_PER_UPDATE;
         }
         (app.world().resource::<MadeWorld>().clone(), ticks)
     }
@@ -818,11 +837,17 @@ mod tests {
     }
 
     /// A test app in game in `world`, where leaves decay and items lie and
-    /// fall at one game tick per update, as in the running game.
+    /// fall tick by tick as in the running game,
+    /// [`DECAY_TICKS_PER_UPDATE`] game ticks in each update.
     fn app_decaying_with_items_in(world: MadeWorld) -> App {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin))
-            .insert_resource(TimeUpdateStrategy::ManualDuration(TICK))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(
+                TICK * DECAY_TICKS_PER_UPDATE,
+            ))
+            .insert_resource(Time::<Virtual>::from_max_delta(
+                TICK * DECAY_TICKS_PER_UPDATE,
+            ))
             .insert_resource(Time::<Fixed>::from_hz(TICKS_PER_SECOND))
             .init_state::<AppState>()
             .add_sub_state::<crate::app_state::InGameOverlay>()
@@ -878,15 +903,13 @@ mod tests {
             }
         };
         while ticks < 30_000 && holds_leaves(&app) {
-            for _ in 0..100 {
-                app.update();
-            }
+            app.update();
             keep_drops(&mut app);
-            ticks += 100;
+            ticks += DECAY_TICKS_PER_UPDATE;
         }
         assert!(!holds_leaves(&app), "the whole crown decayed");
-        // Time for the last drops to fall to the ground.
-        for _ in 0..200 {
+        // Time for the last drops to fall to the ground: 200 ticks.
+        for _ in 0..200 / DECAY_TICKS_PER_UPDATE {
             app.update();
         }
         let world = app.world().resource::<MadeWorld>();

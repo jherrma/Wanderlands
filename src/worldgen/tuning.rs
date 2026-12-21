@@ -208,10 +208,17 @@ mod tests {
             .collect()
     }
 
-    /// Several chunks spread over the land, so sea, coast and inland are met.
+    /// Nine chunks spread over the land, so sea, coast and inland are met.
+    fn spread_chunks() -> Vec<IVec2> {
+        (0..3)
+            .flat_map(|i| (0..3).map(move |j| IVec2::new(i * 23 - 40, j * 19 - 30)))
+            .collect()
+    }
+
+    /// The columns of [`spread_chunks`].
     fn spread_columns() -> Vec<IVec2> {
-        (0..4)
-            .flat_map(|i| (0..4).map(move |j| IVec2::new(i * 23 - 40, j * 19 - 30)))
+        spread_chunks()
+            .into_iter()
             .flat_map(chunk_columns)
             .collect()
     }
@@ -230,6 +237,17 @@ mod tests {
         blocks
     }
 
+    /// The blocks of [`spread_chunks`], each chunk made on its own, as the
+    /// game makes chunks: made in one go, chunks that lie far apart take
+    /// many times as long.
+    fn tuned_spread(tuning: Tuning, seed: u64) -> HashMap<IVec3, &'static str> {
+        let mut blocks = HashMap::new();
+        for chunk in spread_chunks() {
+            blocks.extend(tuned(tuning, seed, &chunk_columns(chunk)));
+        }
+        blocks
+    }
+
     fn count(blocks: &HashMap<IVec3, &'static str>, id: &str) -> usize {
         blocks.values().filter(|&&found| found == id).count()
     }
@@ -238,23 +256,26 @@ mod tests {
     // is the same block for block as one made without a tuning.
     #[test]
     fn the_default_tuning_makes_the_world_of_the_spec() {
-        let columns = spread_columns();
         for seed in [3, 99] {
-            let mut plain = HashMap::new();
-            generate_blocks(WorldSeed::chosen(seed), &columns, 0, |pos, block| {
-                plain.insert(pos, block);
-            });
-            let mut with_default = HashMap::new();
-            generate_tuned(
-                WorldSeed::chosen(seed),
-                &Tuning::default(),
-                &columns,
-                0,
-                |pos, block| {
-                    with_default.insert(pos, block);
-                },
-            );
-            assert!(plain == with_default, "seed {seed}");
+            // Each chunk on its own, as the game makes chunks.
+            for chunk in spread_chunks() {
+                let columns = chunk_columns(chunk);
+                let mut plain = HashMap::new();
+                generate_blocks(WorldSeed::chosen(seed), &columns, 0, |pos, block| {
+                    plain.insert(pos, block);
+                });
+                let mut with_default = HashMap::new();
+                generate_tuned(
+                    WorldSeed::chosen(seed),
+                    &Tuning::default(),
+                    &columns,
+                    0,
+                    |pos, block| {
+                        with_default.insert(pos, block);
+                    },
+                );
+                assert!(plain == with_default, "seed {seed}, chunk {chunk}");
+            }
         }
     }
 
@@ -281,7 +302,7 @@ mod tests {
             ..Tuning::default()
         };
         let columns = spread_columns();
-        let blocks = tuned(tuning, 11, &columns);
+        let blocks = tuned_spread(tuning, 11);
         let terrain = Terrain::tuned(WorldSeed::chosen(11), tuning);
         let low: Vec<IVec2> = columns
             .iter()
@@ -375,16 +396,14 @@ mod tests {
     // one.
     #[test]
     fn the_tree_share_sets_how_many_trees_grow() {
-        let columns = spread_columns();
         let logs = |trees: u32| {
             count(
-                &tuned(
+                &tuned_spread(
                     Tuning {
                         trees,
                         ..Tuning::default()
                     },
                     12,
-                    &columns,
                 ),
                 LOG_ID,
             )

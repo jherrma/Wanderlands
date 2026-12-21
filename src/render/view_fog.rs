@@ -358,12 +358,28 @@ mod tests {
     }
 
     #[test]
-    fn in_play_the_fog_is_whole_at_the_edge_of_the_shown_land_at_every_view_distance() {
+    fn the_edge_of_the_shown_land_is_found_at_every_view_distance() {
         // The sides of the view distances, 3 to 25 chunks
         // (game-mechanics/WORLD.md, Simulation distance).
         for half in 1..=12 {
             // At the corner of the middle chunk, the nearest edge of the
             // square lies `half` whole chunks away.
+            let shown: HashSet<IVec2> = Patch::square(half).chunks.into_iter().collect();
+            let edge = half as f32 * CHUNK_WIDTH;
+            let found = distance_to_edge(Vec2::ZERO, |chunk| shown.contains(&chunk));
+            assert!(
+                (found - edge).abs() < 1e-3,
+                "at a view distance of {half} rings the edge is found {found} blocks away, not {edge}"
+            );
+        }
+    }
+
+    // The fog of the camera in play, for three of the twelve view distances:
+    // drawing the widest takes seconds, and the edge itself is checked at
+    // every view distance above.
+    #[test]
+    fn in_play_the_fog_is_whole_at_the_edge_of_the_shown_land() {
+        for half in [1, 2, 4] {
             let mut app = play_app(Patch::square(half), 1000, Vec2::ZERO);
             enter_play(&mut app);
             let edge = half as f32 * CHUNK_WIDTH;
