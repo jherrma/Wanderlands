@@ -60,9 +60,9 @@ impl Script {
     /// work budget.
     pub fn load(name: &str, source: &str) -> Result<Script, ScriptError> {
         let fail = |error: mlua::Error| ScriptError::new(name, error);
-        let libraries =
-            StdLib::MATH | StdLib::STRING | StdLib::TABLE | StdLib::UTF8 | StdLib::BIT;
+        let libraries = StdLib::MATH | StdLib::STRING | StdLib::TABLE | StdLib::UTF8 | StdLib::BIT;
         let lua = Lua::new_with(libraries, LuaOptions::default()).map_err(fail)?;
+        lua.set_memory_limit(MEMORY_LIMIT).map_err(fail)?;
         let work = Rc::new(Cell::new(0_u32));
         let counted = Rc::clone(&work);
         lua.set_interrupt(move |_| {
@@ -110,18 +110,30 @@ impl Script {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
+    #![expect(
+        clippy::expect_used,
+        reason = "a test fails by panicking; rule 28 covers non-test code"
+    )]
+
     use super::*;
 
-    const ESCAPE: &str = include_str!("../../tests/lua/escape.lua");
-    const LOOP: &str = include_str!("../../tests/lua/loop.lua");
-    const LOOP_ON_LOAD: &str = include_str!("../../tests/lua/loop_on_load.lua");
-    const MEMORY_HOG: &str = include_str!("../../tests/lua/memory_hog.lua");
-    const TWO_WHEAT: &str = include_str!("../../tests/lua/two_wheat.lua");
+    /// The source of the script `tests/lua/<name>.lua`, read when the test runs.
+    #[expect(
+        clippy::expect_used,
+        reason = "a test fails by panicking; rule 28 covers non-test code"
+    )]
+    pub(crate) fn fixture(name: &str) -> String {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests")
+            .join("lua")
+            .join(format!("{name}.lua"));
+        std::fs::read_to_string(&path).expect("the script fixture exists")
+    }
 
     #[test]
     fn a_script_that_tries_to_escape_gets_nothing() {
-        let script = Script::load("escape", ESCAPE).expect("the script itself loads");
+        let script = Script::load("escape", &fixture("escape")).expect("the script itself loads");
         let made = script.craft(&craft::GridView::empty(3, 3), &["test:escaped"]);
         assert_eq!(made, Ok(None), "no escape attempt may work");
     }
@@ -143,25 +155,25 @@ mod tests {
 
     #[test]
     fn a_script_that_loops_forever_is_stopped_and_the_next_call_works() {
-        let script = Script::load("loop", LOOP).expect("loads");
+        let script = Script::load("loop", &fixture("loop")).expect("loads");
         let grid = craft::GridView::empty(2, 2);
         for _ in 0..2 {
             let error = script.craft(&grid, &[]).expect_err("must be stopped");
             assert_eq!(error.script, "loop", "the error names the script");
         }
-        let other = Script::load("two_wheat", TWO_WHEAT).expect("loads");
+        let other = Script::load("two_wheat", &fixture("two_wheat")).expect("loads");
         assert_eq!(other.craft(&grid, &["test:bread"]), Ok(None));
     }
 
     #[test]
     fn a_script_that_loops_forever_while_loading_is_stopped() {
-        let error = Script::load("loop_on_load", LOOP_ON_LOAD).err();
+        let error = Script::load("loop_on_load", &fixture("loop_on_load")).err();
         assert!(error.is_some(), "the load must fail, not hang");
     }
 
     #[test]
     fn a_script_that_takes_too_much_memory_is_stopped() {
-        let script = Script::load("memory_hog", MEMORY_HOG).expect("loads");
+        let script = Script::load("memory_hog", &fixture("memory_hog")).expect("loads");
         let result = script.craft(&craft::GridView::empty(2, 2), &[]);
         let error = result.expect_err("must be stopped");
         assert!(
@@ -177,7 +189,7 @@ mod tests {
 
     #[test]
     fn a_script_recipe_makes_its_output_from_the_grid() {
-        let script = Script::load("two_wheat", TWO_WHEAT).expect("loads");
+        let script = Script::load("two_wheat", &fixture("two_wheat")).expect("loads");
         let mut grid = craft::GridView::empty(3, 3);
         grid.put(0, 0, "test:wheat", None);
         grid.put(1, 0, "test:wheat", None);
@@ -203,8 +215,8 @@ mod tests {
             "return 'test:bread'",
         ];
         for body in cases {
-            let script =
-                Script::load("bad_output", &format!("function craft(grid) {body} end")).expect("loads");
+            let script = Script::load("bad_output", &format!("function craft(grid) {body} end"))
+                .expect("loads");
             assert!(
                 script.craft(&grid, &["test:bread"]).is_err(),
                 "`{body}` must be an error"

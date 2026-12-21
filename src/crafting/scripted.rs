@@ -49,11 +49,15 @@ fn view_of(grid: &Grid) -> GridView {
 
 #[cfg(test)]
 mod tests {
+    #![expect(
+        clippy::expect_used,
+        reason = "a test fails by panicking; rule 28 covers non-test code"
+    )]
+
     use super::*;
     use crate::blocks::tree_type::TreeType;
+    use crate::scripting::tests::fixture;
     use bevy::prelude::*;
-
-    const LOOP: &str = include_str!("../../tests/lua/loop.lua");
 
     fn script_making_test_item() -> Script {
         Script::load("always", "function craft(grid) return 'test:made', 2 end").expect("loads")
@@ -84,7 +88,7 @@ mod tests {
     fn a_failing_script_makes_nothing_and_the_next_script_still_runs() {
         let mut grid = Grid::workbench();
         grid.put(1, 1, Some(Item::plain("test:something_no_recipe_takes")));
-        let looping = Script::load("loop", LOOP).expect("loads");
+        let looping = Script::load("loop", &fixture("loop")).expect("loads");
         let made = craft_with_scripts(&grid, &[looping, script_making_test_item()], &["test:made"]);
         assert_eq!(made, Some((Item::plain("test:made"), 2)));
     }
@@ -94,7 +98,7 @@ mod tests {
         #[derive(Resource, Default)]
         struct Updates(u32);
         fn run_script_and_count(mut updates: ResMut<Updates>) {
-            let looping = Script::load("loop", LOOP).expect("loads");
+            let looping = Script::load("loop", &fixture("loop")).expect("loads");
             let mut grid = Grid::workbench();
             grid.put(0, 0, Some(Item::plain("test:something_no_recipe_takes")));
             assert_eq!(craft_with_scripts(&grid, &[looping], &[]), None);
