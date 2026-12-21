@@ -3,10 +3,11 @@
 //! A definition script calls three functions the game gives it: `item{...}`, `block{...}` and
 //! `recipe{...}`. They only record what the script defines; the script cannot reach anything else
 //! (`AGENTS.md` rule 35). The base game's own content is such scripts, built into the program
-//! (`data/scripts/core/`), and a mod is a script of the same kind that adds to it. A mod can add
-//! content but never replace any: its ids live in its own namespace, an id that exists is never
-//! defined again, and its recipes come after the base game's, so a grid the base game's recipes
-//! make is always made by them.
+//! (`data/scripts/core/`), and a mod is a script of the same kind that adds to it. A mod adds
+//! content: its ids live in its own namespace and an id that exists is never defined again. It
+//! may replace a recipe of the base game by naming the recipe's id (`replaces`); two recipes that
+//! would match the same grid otherwise are an error, and neither is used
+//! (`specification/RECIPES.md`, Recipes of mods).
 //!
 //! The definition formats are written in `data/scripts/core/`, which uses every one of them.
 
@@ -57,6 +58,8 @@ pub struct Content {
     block_by_id: HashMap<&'static str, &'static BlockDef>,
     stones: Vec<&'static StoneDef>,
     recipes: Vec<Recipe>,
+    /// Every item id a recipe takes, to look up the items of a grid.
+    taken: HashSet<&'static str>,
 }
 
 /// One name and source of a definition script.
@@ -386,6 +389,12 @@ fn parse_loose(value: Value) -> mlua::Result<Vec<Loose>> {
 }
 
 fn parse_recipe(table: &Table) -> mlua::Result<Recipe> {
+    let id = optional_string(table, "id")?
+        .map(|id| valid_id(&id, "the recipe"))
+        .transpose()?;
+    let replaces = optional_string(table, "replaces")?
+        .map(|id| valid_id(&id, "the replaced recipe"))
+        .transpose()?;
     let loose = match table.get::<Value>("loose")? {
         Value::Nil => Vec::new(),
         value => parse_loose(value)?,
@@ -472,6 +481,9 @@ fn parse_recipe(table: &Table) -> mlua::Result<Recipe> {
     }
     let output = parse_out(table.get::<Value>("output")?)?;
     let recipe = Recipe {
+        id,
+        replaces,
+        from: String::new(),
         pattern,
         keys,
         loose,
@@ -570,25 +582,26 @@ impl Content {
         let mut errors = Vec::new();
         for (name, source) in scripts {
             let result = run(name, source).and_then(|draft| {
-                self.accept(draft, trusted)
+                self.accept(name, draft, trusted)
                     .map_err(|message| ScriptError::new(name, message))
             });
-            if let Err(error) = result {
-                errors.push(error);
+            match result {
+                Ok(clashes) => errors.extend(
+                    clashes
+                        .into_iter()
+                        .map(|message| ScriptError::new(name, message)),
+                ),
+                Err(error) => errors.push(error),
             }
         }
         (self, errors)
     }
 
-    /// Adds what a script defined, all of it or, when any of it is not allowed, none of it.
-    fn accept(&mut self, draft: Draft, trusted: bool) -> Result<(), String> {
-        let mut added = Content {
-            items: self.items.clone(),
-            blocks: self.blocks.clone(),
-            block_by_id: self.block_by_id.clone(),
-            stones: self.stones.clone(),
-            recipes: self.recipes.clone(),
-        };
+    /// Adds what the script `name` defined, all of it or, when any of it is not allowed, none of
+    /// it. The one exception is a pair of recipes that would match the same grid: neither is used,
+    /// the rest is added, and the pair is returned as a problem to report.
+    fn accept(&mut self, name: &str, draft: Draft, trusted: bool) -> Result<Vec<String>, String> {
+        let mut added = self.clone();
         let mut known: HashSet<&'static str> = self.known_ids();
         let new_ids = draft
             .items
@@ -650,6 +663,33 @@ impl Content {
                 }
             }
         }
+        let mut recipe_ids: HashSet<&'static str> =
+            self.recipes.iter().filter_map(|recipe| recipe.id).collect();
+        for id in draft.recipes.iter().filter_map(|recipe| recipe.id) {
+            if !recipe_ids.insert(id) {
+                return Err(format!("the recipe `{id}` is already defined"));
+            }
+            let namespace = id.split_once(':').map_or("", |(namespace, _)| namespace);
+            if !trusted && namespace == BASE_NAMESPACE {
+                return Err(format!(
+                    "the recipe `{id}` is in the namespace of the base game"
+                ));
+            }
+        }
+        let mut replaced = HashSet::new();
+        for wanted in draft.recipes.iter().filter_map(|recipe| recipe.replaces) {
+            let base = wanted
+                .split_once(':')
+                .is_some_and(|(namespace, _)| namespace == BASE_NAMESPACE);
+            if !base || !self.recipes.iter().any(|recipe| recipe.id == Some(wanted)) {
+                return Err(format!(
+                    "replaces `{wanted}`, which is not a recipe of the base game"
+                ));
+            }
+            if !replaced.insert(wanted) {
+                return Err(format!("replaces `{wanted}` twice"));
+            }
+        }
         added.items.extend(draft.items);
         for block in draft.blocks {
             let block: &'static BlockDef = Box::leak(Box::new(block));
@@ -659,9 +699,49 @@ impl Content {
         for stone in draft.stones {
             added.stones.push(Box::leak(Box::new(stone)));
         }
-        added.recipes.extend(draft.recipes);
+        added
+            .recipes
+            .retain(|recipe| recipe.id.is_none_or(|id| !replaced.contains(id)));
+        let clashes = added.add_recipes(name, draft.recipes);
+        added.taken = added.recipes.iter().flat_map(Recipe::taken_ids).collect();
         *self = added;
-        Ok(())
+        Ok(clashes)
+    }
+
+    /// Adds `recipes`, defined by the script `name`, except where two recipes would match the
+    /// same grid: neither of those is used, and each such pair is returned, named
+    /// (`specification/RECIPES.md`, Recipes of mods).
+    fn add_recipes(&mut self, name: &str, recipes: Vec<Recipe>) -> Vec<String> {
+        let first_new = self.recipes.len();
+        self.recipes
+            .extend(recipes.into_iter().map(|recipe| Recipe {
+                from: name.to_owned(),
+                ..recipe
+            }));
+        let mut clashing = HashSet::new();
+        let mut clashes = Vec::new();
+        for new in first_new..self.recipes.len() {
+            for other in 0..new {
+                let (Some(a), Some(b)) = (self.recipes.get(other), self.recipes.get(new)) else {
+                    continue;
+                };
+                if crate::crafting::overlap::overlap(a, b) {
+                    clashing.insert(other);
+                    clashing.insert(new);
+                    clashes.push(format!(
+                        "{} and {} would make something from the same grid; neither is used",
+                        a.name(),
+                        b.name()
+                    ));
+                }
+            }
+        }
+        let mut index = 0;
+        self.recipes.retain(|_| {
+            index += 1;
+            !clashing.contains(&(index - 1))
+        });
+        clashes
     }
 
     /// Every id the content defines or has a recipe take or make, and the ids of the game's
@@ -740,10 +820,7 @@ impl Content {
 
     /// The id `id` as the crafting recipes name it, if some recipe takes that item.
     pub fn takes(&self, id: &str) -> Option<&'static str> {
-        self.recipes
-            .iter()
-            .flat_map(Recipe::taken_ids)
-            .find(|taken| *taken == id)
+        self.taken.get(id).copied()
     }
 }
 
@@ -893,22 +970,54 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_mod_cannot_replace_a_built_in_recipe() {
-        // issue 777: it can never replace a built-in recipe.
-        let (content, errors) = with_mod(
-            r#"recipe { pattern = { "PP", "PP" }, keys = { P = "wanderlands:planks" },
-                        output = "wanderlands:stick", count = 64 }"#,
-        );
-        assert_eq!(errors, vec![]);
+    /// The inventory grid filled with four planks: the workbench recipe.
+    fn four_planks() -> Grid {
         let mut grid = Grid::inventory();
         for (column, row) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
             assert!(grid.put(column, row, Some(Item::plain("wanderlands:planks"))));
         }
+        grid
+    }
+
+    #[test]
+    fn a_mod_recipe_that_matches_a_built_in_ones_grid_is_an_error_and_neither_is_used() {
+        // specification/RECIPES.md, Recipes of mods: the error names both recipes and where each
+        // comes from, and neither recipe is used.
+        let (content, errors) = with_mod(
+            r#"recipe { id = "gem:sticks", pattern = { "PP", "PP" },
+                        keys = { P = "wanderlands:planks" },
+                        output = "wanderlands:stick", count = 64 }"#,
+        );
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        let message = &errors[0].message;
+        for named in [
+            "gem:sticks",
+            "`mod`",
+            "wanderlands:workbench",
+            "wanderlands:core/recipes",
+        ] {
+            assert!(message.contains(named), "{named} in {message}");
+        }
+        assert_eq!(craft_in(&content, &four_planks()), None);
+    }
+
+    #[test]
+    fn a_mod_replaces_a_built_in_recipe_it_names() {
+        // specification/RECIPES.md, Recipes of mods.
+        let (content, errors) = with_mod(
+            r#"recipe { id = "gem:sticks", replaces = "wanderlands:workbench",
+                        pattern = { "PP", "PP" }, keys = { P = "wanderlands:planks" },
+                        output = "wanderlands:stick", count = 64 }"#,
+        );
+        assert_eq!(errors, vec![]);
         assert_eq!(
-            craft_in(&content, &grid),
+            craft_in(&content, &four_planks()),
+            Some((Item::plain("wanderlands:stick"), 64))
+        );
+        assert_eq!(
+            craft_in(core(), &four_planks()),
             Some((Item::plain("wanderlands:workbench"), 1)),
-            "four planks still make the workbench"
+            "the base game alone is unchanged"
         );
     }
 
@@ -990,6 +1099,10 @@ mod tests {
             r#"item { id = "gem:full", emptied = "wanderlands:iron_bucket" }"#,
             r#"recipe { loose = { { item = "wanderlands:stick", leaves = "emptied" } }, output = "wanderlands:wool" }"#,
             r#"recipe { loose = { { item = "wanderlands:stick", count = 10 } }, output = "wanderlands:wool" }"#,
+            r#"recipe { id = "wanderlands:x", pattern = { "SSS" }, keys = { S = "wanderlands:stick" }, output = "wanderlands:wool" }"#,
+            r#"recipe { id = "gem:x", replaces = "wanderlands:no_such_recipe", pattern = { "SSS" }, keys = { S = "wanderlands:stick" }, output = "wanderlands:wool" }"#,
+            r#"recipe { id = "gem:x", pattern = { "SSS" }, keys = { S = "wanderlands:stick" }, output = "wanderlands:wool" }
+               recipe { id = "gem:x", pattern = { "WWW" }, keys = { W = "wanderlands:wool" }, output = "wanderlands:stick" }"#,
         ];
         for source in cases {
             let (content, errors) = with_mod(source);

@@ -263,11 +263,12 @@ format and are the reference for it. Other block kinds (stone, wood, leaves, the
 on) keep their behaviour in Rust and are not yet scripts.
 
 **Mods.** Every `.lua` file in the `mods` folder of the data folder is loaded when the game
-starts and adds items, blocks and recipes after the base game's. `examples/mods/ruby.lua` is an
-example. A mod cannot use the namespace `wanderlands`, cannot define an id that exists, can use
-only items that exist, and its recipes are tried only when no base game recipe matches, so it can
-never replace one. A mod that fails is reported by its file name and left out. Loading scripts from
-packs stays deferred (rule 49).
+starts and adds items, blocks and recipes to the base game's. `examples/mods/ruby.lua` is an
+example. A mod cannot use the namespace `wanderlands`, cannot define an id that exists and can use
+only items that exist. A recipe may replace a base game recipe by naming its id (`replaces`); two
+recipes that would match the same grid otherwise are a load error that names both, and neither is
+used. A mod that fails is reported by its file name and left out. Loading scripts from packs stays
+deferred (rule 49).
 
 ## Not allowed
 

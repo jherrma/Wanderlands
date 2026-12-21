@@ -2,8 +2,8 @@
 -- grids and counts). A pattern is written row by row, "." is an empty slot;
 -- it may lie anywhere in the grid and works mirrored. Loose inputs lie in any
 -- slots outside the pattern, `count` of them; with `leaves = "emptied"` each
--- leaves the item it is emptied into (items.lua) in its slot. The first recipe that
--- matches wins, so the order is the order of the table.
+-- leaves the item it is emptied into (items.lua) in its slot. Every recipe has
+-- an id, by which a mod may replace it, and no two recipes match the same grid.
 
 local planks, stick, cobble = "wanderlands:planks", "wanderlands:stick", "wanderlands:cobblestone"
 local iron = "wanderlands:iron_ingot"
@@ -22,43 +22,62 @@ local function tool(class, pattern)
     made[material] = "wanderlands:" .. material .. "_" .. class
   end
   recipe {
+    id = "wanderlands:" .. class,
     pattern = pattern,
     keys = { M = { variants = materials }, S = stick },
     output = { variants = made },
   }
 end
 
-recipe { pattern = { "L" }, keys = { L = "wanderlands:log" },
+recipe { id = "wanderlands:planks",
+         pattern = { "L" }, keys = { L = "wanderlands:log" },
          output = { id = "wanderlands:planks", tree = "same" }, count = 4 }
-recipe { pattern = { "P", "P" }, keys = { P = planks }, output = stick, count = 4 }
-recipe { pattern = { ".I", "I." }, keys = { I = iron }, output = "wanderlands:scissors" }
-recipe { pattern = { "K", "S" },
+recipe { id = "wanderlands:stick",
+         pattern = { "P", "P" }, keys = { P = planks }, output = stick, count = 4 }
+recipe { id = "wanderlands:scissors",
+         pattern = { ".I", "I." }, keys = { I = iron }, output = "wanderlands:scissors" }
+recipe { id = "wanderlands:torch",
+         pattern = { "K", "S" },
          keys = { K = { "wanderlands:coal", "wanderlands:charcoal" }, S = stick },
          output = "wanderlands:torch", count = 4 }
-recipe { pattern = { "PP", "PP" }, keys = { P = planks }, output = "wanderlands:workbench" }
-recipe { pattern = { "CCC", "C.C", "CCC" }, keys = { C = cobble }, output = "wanderlands:furnace" }
-recipe { pattern = { "P..", "PP.", "PPP" }, keys = { P = planks },
+recipe { id = "wanderlands:workbench",
+         pattern = { "PP", "PP" }, keys = { P = planks }, output = "wanderlands:workbench" }
+recipe { id = "wanderlands:furnace",
+         pattern = { "CCC", "C.C", "CCC" }, keys = { C = cobble }, output = "wanderlands:furnace" }
+recipe { id = "wanderlands:wooden_stairs",
+         pattern = { "P..", "PP.", "PPP" }, keys = { P = planks },
          output = { id = "wanderlands:wooden_stairs", tree = "same" }, count = 4 }
-recipe { pattern = { "C..", "CC.", "CCC" }, keys = { C = cobble },
+recipe { id = "wanderlands:stone_stairs",
+         pattern = { "C..", "CC.", "CCC" }, keys = { C = cobble },
          output = "wanderlands:stone_stairs", count = 4 }
-recipe { pattern = { "PSP", "PSP" }, keys = { P = planks, S = stick },
+recipe { id = "wanderlands:fence",
+         pattern = { "PSP", "PSP" }, keys = { P = planks, S = stick },
          output = "wanderlands:fence", count = 3 }
-recipe { pattern = { "SPS", "SPS" }, keys = { P = planks, S = stick },
+recipe { id = "wanderlands:fence_gate",
+         pattern = { "SPS", "SPS" }, keys = { P = planks, S = stick },
          output = "wanderlands:fence_gate" }
-recipe { pattern = { "WWW", "PPP" }, keys = { W = "wanderlands:wool", P = planks },
+recipe { id = "wanderlands:bed",
+         pattern = { "WWW", "PPP" }, keys = { W = "wanderlands:wool", P = planks },
          output = "wanderlands:bed" }
-recipe { pattern = { "B" }, keys = { B = "wanderlands:bone" }, output = "wanderlands:bonemeal" }
-recipe { pattern = { "GGG", "GGG" }, keys = { G = "wanderlands:glass" },
+recipe { id = "wanderlands:bonemeal",
+         pattern = { "B" }, keys = { B = "wanderlands:bone" }, output = "wanderlands:bonemeal" }
+recipe { id = "wanderlands:glass_pane",
+         pattern = { "GGG", "GGG" }, keys = { G = "wanderlands:glass" },
          output = "wanderlands:glass_pane", count = 16 }
-recipe { pattern = { "..S", ".ST", "S.T" }, keys = { S = stick, T = "wanderlands:string" },
+recipe { id = "wanderlands:fishing_rod",
+         pattern = { "..S", ".ST", "S.T" }, keys = { S = stick, T = "wanderlands:string" },
          output = "wanderlands:fishing_rod" }
-recipe { pattern = { "I.I", ".I." }, keys = { I = iron }, output = "wanderlands:iron_bucket" }
-recipe { pattern = { "P.P", ".P." }, keys = { P = planks }, output = "wanderlands:wood_bucket" }
-recipe { pattern = { "NNN", "NNN", "NNN" }, keys = { N = "wanderlands:snowball" },
+recipe { id = "wanderlands:iron_bucket",
+         pattern = { "I.I", ".I." }, keys = { I = iron }, output = "wanderlands:iron_bucket" }
+recipe { id = "wanderlands:wood_bucket",
+         pattern = { "P.P", ".P." }, keys = { P = planks }, output = "wanderlands:wood_bucket" }
+recipe { id = "wanderlands:snow_block",
+         pattern = { "NNN", "NNN", "NNN" }, keys = { N = "wanderlands:snowball" },
          output = "wanderlands:snow_block" }
 -- Three wheat side by side in one row and a bucket of water in any other slot.
 -- The bucket is not used up: it is left empty where it lay.
-recipe { pattern = { "WWW" }, keys = { W = "wanderlands:wheat" },
+recipe { id = "wanderlands:dough",
+         pattern = { "WWW" }, keys = { W = "wanderlands:wheat" },
          loose = { { item = { "wanderlands:wood_water_bucket", "wanderlands:iron_water_bucket" },
                      count = 1, leaves = "emptied" } },
          output = "wanderlands:dough", count = 3 }

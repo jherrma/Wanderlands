@@ -271,6 +271,12 @@ pub struct Loose {
 /// arrangement.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Recipe {
+    /// The recipe's id, by which a mod's recipe may replace it (`specification/RECIPES.md`).
+    pub id: Option<&'static str>,
+    /// The id of the base game's recipe this one replaces, if any.
+    pub replaces: Option<&'static str>,
+    /// The name of the script that defined the recipe, to name it in an error.
+    pub from: String,
     pub pattern: Vec<String>,
     pub keys: Vec<(u8, Key)>,
     pub loose: Vec<Loose>,
@@ -279,6 +285,14 @@ pub struct Recipe {
 }
 
 impl Recipe {
+    /// The recipe as an error names it: its id, or that it has none, and its script.
+    pub fn name(&self) -> String {
+        match self.id {
+            Some(id) => format!("the recipe `{id}` of `{}`", self.from),
+            None => format!("a recipe without an id of `{}`", self.from),
+        }
+    }
+
     fn key(&self, letter: u8) -> Option<&Key> {
         self.keys
             .iter()
@@ -396,8 +410,8 @@ pub fn plan(grid: &Grid) -> Option<Craft> {
     plan_in(active(), grid)
 }
 
-/// What the grid makes in `content`, the base game's content or the base game's with mods: the
-/// first recipe that matches, so a recipe of a mod comes after every recipe of the base game.
+/// What the grid makes in `content`, the base game's content or the base game's with mods. No
+/// two recipes of a content match the same grid (`super::overlap`).
 pub fn craft_in(content: &Content, grid: &Grid) -> Option<(Item, u32)> {
     plan_in(content, grid).map(|craft| (craft.item, craft.count))
 }
@@ -521,6 +535,12 @@ fn make_at(
         count: recipe.count,
         uses,
     })
+}
+
+/// Whether `recipe` makes something of `grid` in `content`.
+#[cfg(test)]
+pub(crate) fn matches(content: &Content, recipe: &Recipe, grid: &Grid) -> bool {
+    make(content, recipe, grid).is_some()
 }
 
 /// The tree type of every item with one in the grid, if they all share it.
