@@ -89,6 +89,7 @@ The game may share gameplay ideas with the reference game. Its code, art, sound,
 44. You MUST NOT commit scratch files, agent tool folders (`.claude/`, `.cursor/`), secrets, personal data, or any file from the reference game (assets, game files, screenshots, extracted data).
 45. The pull request description records what changed and why. The repository has no log directory; logs are not kept in the repository.
 46. Screenshots of a change go in the pull request description, not committed to the repository, unless a document needs them.
+61. The commit trailer and pull request attribution line an agent adds (such as a `Co-Authored-By` line naming the model that did the work) are accepted as they are, including a subagent's line that names another model than its parent session's. Nobody needs to amend a commit or pull request because of such a line.
 
 ## Repository layout
 
