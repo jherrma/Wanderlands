@@ -2,6 +2,7 @@
 
 pub mod block_light;
 mod caves;
+mod chunk_light;
 pub mod clouds;
 pub mod cracks;
 pub mod creatures;

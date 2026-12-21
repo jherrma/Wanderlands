@@ -13,7 +13,7 @@
 //! the block highlight follows that shape, and the torch breaks with the
 //! block it is set on, also when that block is sand or gravel that starts to
 //! fall (`game-mechanics/BLOCKS.md`, Blocks: shapes; issues #797 and #804).
-//! What the torch lights is issue #219.
+//! The light it gives is in `crate::light` (issue #219).
 
 use std::time::Duration;
 

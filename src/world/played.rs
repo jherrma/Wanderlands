@@ -303,6 +303,13 @@ impl DrawnWorld for MadeWorld {
             .map_or(IVec3::ZERO, |mount| -mount.face())
     }
 
+    /// A furnace gives light only while it burns, a state of the block
+    /// (`game-mechanics/LIGHT.md`, Light sources).
+    fn light_given(&self, pos: IVec3) -> u8 {
+        self.block_id(pos)
+            .map_or(0, |id| crate::light::given(id, self.block_states(pos)))
+    }
+
     /// Snow is as high as its layers, a state of the block.
     fn top_height(&self, pos: IVec3) -> f32 {
         if self.block_id(pos) == Some(snow::SNOW_ID) {

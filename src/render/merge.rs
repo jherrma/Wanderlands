@@ -4,8 +4,8 @@
 //! show the same. Two faces are joined only where nothing the player sees
 //! changes: they lie in one plane, face the same way, are each a whole
 //! square of a block, show their texture the same way round and have one
-//! colour at every corner. The joined face repeats the texture once per
-//! block, as the faces it stands for did.
+//! colour and one light from blocks at every corner. The joined face
+//! repeats the texture once per block, as the faces it stands for did.
 
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
@@ -14,13 +14,16 @@ use super::flat_world::{Faces, pack_normal, unpack_normal};
 
 /// What faces must share to be joined: their outward direction, the level
 /// of their plane along it, the texture coordinates of their corners, the
-/// colour of their corners and the cut into two triangles, each as bits.
+/// colour of their corners, the light from blocks on them and the cut into
+/// two triangles, each as bits.
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct Kin {
     normal: [i32; 3],
     plane: i32,
     uvs: [[u32; 2]; 4],
     colour: Option<[u8; 4]>,
+    /// The light from blocks on the face (issue #219).
+    light: [u8; 2],
     order: [u32; 6],
     /// For each corner, whether it lies at the far end of the face along
     /// the first and the second axis across it.
@@ -90,6 +93,10 @@ fn as_square(faces: &Faces, quad: usize) -> Option<(Kin, IVec2)> {
         None if faces.colors.is_empty() => None,
         None => return None,
     };
+    let light = faces.light_of(first);
+    if (1..4).any(|c| faces.light_of(first + c) != light) {
+        return None;
+    }
     let base = u32::try_from(first).ok()?;
     let order: [u32; 6] = std::array::from_fn(|i| {
         faces
@@ -102,6 +109,7 @@ fn as_square(faces: &Faces, quad: usize) -> Option<(Kin, IVec2)> {
         plane: plane as i32,
         uvs: std::array::from_fn(|c| faces.uvs[first + c].map(f32::to_bits)),
         colour,
+        light,
         order,
         corners: at,
     };
@@ -263,6 +271,7 @@ impl Faces {
         if let Some(colours) = from.colors.get(at..at + 4) {
             self.colors.extend_from_slice(colours);
         }
+        self.push_light(from.light_of(at), 4);
         let base = at as u32;
         self.indices.extend(
             from.indices[quad * 6..quad * 6 + 6]
@@ -309,6 +318,7 @@ impl Faces {
                 self.colors.push(colour);
             }
         }
+        self.push_light(kin.light, 4);
         self.indices.extend(kin.order.map(|i| first + i));
     }
 }
