@@ -208,10 +208,12 @@ Open questions:
 - The fence's collision is 1.5 blocks high; its model is 1 block high. Status: reference.
 - A closed fence gate's collision is 1.5 blocks high, like the fence's.
 - The bed's footprint is 2 by 1 squares; its model is 0.5 blocks high, and its collision fills the full block height of 1.
-- The torch's shape is a thin stick 1/8 block wide and deep (2 to the power of -3) and 7/8 block high, its foot at the bottom of its square; it is not a power of two because the torch reaches nearly to the top of its square. A torch on top of a block (`facing` `up`) stands upright in the middle of its square. Status: open, proposed value.
+- The torch's shape is a thin stick 1/8 block wide and deep (2 to the power of -3) and 7/8 block high, its foot at the bottom of its square; it is not a power of two because the torch reaches nearly to the top of its square. Status: open, proposed value.
+- A torch placed on the ground, on top of a block (`facing` `up`), stands upright in the centre of that block's top face: the middle of its foot is above the middle of the face, and its top is straight above its foot. Status: operator.
 - A torch on the side of a block stands with its foot against that block: the side of its foot touches the block's face, in the middle of that face's width. It leans away from the block: its top is 1/4 block (2 to the power of -2) further from the block than its foot. Status: open, proposed value.
 - The block highlight of a torch is the border of this shape, leaning with it, not of its whole square. Status: open.
 - A torch needs the block it is set on: when that block is broken, the torch breaks with it and gives its drop, as if the player had broken it, like a plant on the block under it ([Blocks: plants](#blocks-plants)). Status: open, proposed.
+- When the block a torch is set on is sand or gravel and starts to fall (`specification/FALLING-BLOCKS.md`), the torch breaks and gives its drop where it stood, as if the player had broken it. Status: operator.
 
 ## Blocks: plants
 
