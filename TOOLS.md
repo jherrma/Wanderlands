@@ -250,10 +250,24 @@ built-in sandbox and an interrupt hook that stops a script that never ends.
 - Luau accepts Lua 5.1 syntax but is not exactly Lua 5.1; it adds types and some functions and
   drops others (no `io`, `os` or `debug` in the sandbox).
 - Building it needs a C++17 compiler (Linux: `gcc-c++` or `g++`; Windows: MSVC; macOS: Xcode tools).
-- Scripting is compiled out on `wasm32` for now (`cfg(not(target_arch = "wasm32"))`).
 - Each script has its own Lua state, a sandbox, a work budget and a memory limit. The budget and
-  the limit are first guesses; no spec sets them yet (`src/scripting/`).
-- API v1 is `craft(grid)` only: scripts may add recipes after the built-in ones, never replace them.
+  the limit are first guesses; no spec sets them yet (`src/scripting/`). A script that runs too
+  long or asks for too much memory is stopped, and the error names the script.
+- Player movement and the game tick stay in Rust. Scripts never touch them.
+
+**Definition scripts.** A script calls `item{...}`, `block{...}` and `recipe{...}`, which only
+record what it defines. The base game's items that are not blocks, the block table (dirt, grass
+block, tilled dirt, sand, gravel) and all crafting recipes except the dough recipe are scripts in
+`data/scripts/core/`, built into the program (`src/assets/built_in.rs`); those files use every
+format and are the reference for it. Other block kinds (stone, wood, leaves, the furnace and so
+on) keep their behaviour in Rust and are not yet scripts.
+
+**Mods.** Every `.lua` file in the `mods` folder of the data folder is loaded when the game
+starts and adds items, blocks and recipes after the base game's. `examples/mods/ruby.lua` is an
+example. A mod cannot use the namespace `wanderlands`, cannot define an id that exists, can use
+only items that exist, and its recipes are tried only when no base game recipe matches, so it can
+never replace one. A mod that fails is reported by its file name and left out. Loading scripts from
+packs stays deferred (rule 49).
 
 ## Not allowed
 
