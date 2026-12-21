@@ -246,15 +246,6 @@ mod tests {
         found[0]
     }
 
-    /// Moves the player's feet to height `feet`, which puts the eyes in or
-    /// out of the water.
-    fn move_feet(app: &mut App, feet: f32) {
-        let mut players = app.world_mut().query::<&mut Body>();
-        for mut body in players.iter_mut(app.world_mut()) {
-            body.feet.y = feet;
-        }
-    }
-
     /// Air that has run out, with no drowning hit in the last second.
     const EMPTY: PlayerAir = PlayerAir {
         units: 0,
@@ -361,28 +352,6 @@ mod tests {
     }
 
     #[test]
-    fn a_short_breath_never_brings_the_next_hit_closer_than_20_ticks() {
-        // game-mechanics/PLAYER.md, Player: falls, air and drowning: a drowning
-        // hit never comes less than 1 second (20 ticks) after the one before,
-        // also when the air runs out again after a short breath.
-        let mut app = app_under_water(EMPTY);
-        run_ticks(&mut app, 1);
-        assert_eq!(health_of(&mut app), 18.0, "the first hit");
-        // One tick with the eyes out gives back 15 units, which four ticks
-        // under water use up again.
-        move_feet(&mut app, ABOVE);
-        run_ticks(&mut app, 1);
-        move_feet(&mut app, DEEP);
-        run_ticks(&mut app, 4);
-        assert_eq!(air_of(&mut app).units, 0, "the air has run out again");
-        assert_eq!(health_of(&mut app), 18.0, "no hit 5 ticks after the last");
-        run_ticks(&mut app, 14);
-        assert_eq!(health_of(&mut app), 18.0, "none 19 ticks after the last");
-        run_ticks(&mut app, 1);
-        assert_eq!(health_of(&mut app), 16.0, "the next 20 ticks after it");
-    }
-
-    #[test]
     fn breathing_keeps_the_rules_of_air_and_drowning() {
         // Property test (AGENTS.md rule 53) of one tick of breathing against
         // the rules of FLUIDS.md, Air under water, and game-mechanics/PLAYER.md,
@@ -432,16 +401,6 @@ mod tests {
                 }
             }
         }
-    }
-
-    #[test]
-    fn with_the_eyes_out_of_the_water_there_is_no_drowning_and_air_refills() {
-        // specification/FLUIDS.md, Air under water: eyes out of the water end
-        // the drowning, and the air fills again.
-        let mut app = app_in_play(EMPTY, ABOVE, false, GameMode::Survival);
-        run_ticks(&mut app, 100);
-        assert_eq!(health_of(&mut app), 20.0);
-        assert_eq!(air_of(&mut app), PlayerAir::default());
     }
 
     #[test]

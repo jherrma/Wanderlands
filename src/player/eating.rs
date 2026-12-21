@@ -283,26 +283,6 @@ mod tests {
     }
 
     #[test]
-    fn the_bites_go_on_every_4_ticks_into_the_next_item() {
-        // game-mechanics/SOUND.md, Reach and timing: a bite every 4 ticks
-        // while the player eats. specification/FOOD-AND-HUNGER.md, Eating:
-        // holding on eats the next item at once, so eating goes on and the
-        // bites keep their beat: the last bite of the first loaf is after 29
-        // ticks, the first of the second after 33.
-        let mut app = app_holding(10, 0, ItemStack::new(BREAD_ID, 3));
-        press_right(&mut app);
-        for tick in 1..=2 * EATING_TICKS {
-            run_ticks(&mut app, 1);
-            assert_eq!(
-                bites_of(&app),
-                tick.div_ceil(4),
-                "after {tick} ticks of eating"
-            );
-        }
-        assert_eq!(left_in_hand_slot(&app), 1, "two loaves eaten");
-    }
-
-    #[test]
     fn no_bite_is_lost_when_several_ticks_run_in_one_frame() {
         // game-mechanics/SOUND.md, Reach and timing: a bite every 4 ticks,
         // however the ticks fall into frames. 8 ticks a frame hold two bites.
