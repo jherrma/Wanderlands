@@ -21,7 +21,6 @@ The game may share gameplay ideas with the reference game. Its code, art, sound,
 
 5. Every task has one role, set by the operator at the start: **spec writer** or **implementer**. A spec writer may be a person or an agent. If no role was given, ask. One session MUST NOT take both roles for the same feature.
 6. **Spec writers** MAY play the reference game, watch videos of it and read public player-written guides and wikis. They write goal states in `specification/` and gameplay data in `game-mechanics/`. They MUST NOT write or change code in this repository.
-7. **Implementers** write code only from the game spec, the goal-state files in `specification/`, public documentation of formats and algorithms, and published papers. An implementer MUST NOT play, install or run the reference game, open its game files, look at its assets, or read player guides or wikis about it.
 8. Nobody in either role may read decompiled, deobfuscated or leaked source of the reference game, or the source of any clone or mod of it under GPL, LGPL or AGPL. A spec built on such reading is contaminated.
 9. If you were exposed to material your role forbids, stop, tell the operator what you saw, and do not write code for that area until the operator decides who continues.
 
