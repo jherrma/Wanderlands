@@ -61,7 +61,7 @@ Player health and healing, movement, falls, air and drowning, and reach. Part of
 
 - Swimming up (holding space in water): a steady rise of 0.8 blocks per second. Status: template. At the surface the player stays afloat with the eyes out of the water for as long as space is held.
 - Sinking faster (holding control in water): a steady descent of 0.8 blocks per second added to the player's sinking at that moment. Status: template.
-- Top sinking speed in water, whether by itself or after a fall: 1.0 blocks per second. Status: operator proposal, to be confirmed.
+- Top sinking speed in water, whether by itself or after a fall: 1.0 blocks per second. Status: operator.
 - Which swimming speed applies: 2.20 blocks per second while the eyes are out of the water, 1.97 blocks per second while the eyes are under the water. Status: template.
 - Swimming under water with the flow of flowing water: 1.81 blocks per second. Against the flow: 0.39 blocks per second. Status: template.
 - Flowing water pushes the player along its flow at 1.39 blocks per second, whatever its level. Water that falls straight down pushes the player down at the same speed. Status: template.
