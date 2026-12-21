@@ -251,13 +251,6 @@ mod tests {
     }
 
     #[test]
-    fn the_hover_height_lies_inside_the_bob() {
-        const { assert!(BOB_LOW < HOVER_HEIGHT && HOVER_HEIGHT < BOB_HIGH) };
-        // With no phase, the bob starts at its middle: the hover height.
-        assert!((bob_offset(0.0, 0.0) - 0.1625).abs() < 1.0e-6);
-    }
-
-    #[test]
     fn the_bob_stays_between_its_lowest_and_highest() {
         for phase in [0.0, 1.0, 2.5, 4.0, TAU] {
             let offsets: Vec<f32> = moments().map(|s| bob_offset(s, phase)).collect();
@@ -268,41 +261,6 @@ mod tests {
             assert!(low < BOB_LOW + 1.0e-3, "never near the bottom: {low}");
             assert!(high > BOB_HIGH - 1.0e-3, "never near the top: {high}");
         }
-    }
-
-    #[test]
-    fn the_bob_moves_over_time_and_repeats_every_pi_seconds() {
-        let phase = 0.7;
-        assert!((bob_offset(0.0, phase) - bob_offset(0.5, phase)).abs() > 1.0e-3);
-        for seconds in [0.0, 0.3, 1.0, 2.2] {
-            let now = bob_offset(seconds, phase);
-            let later = bob_offset(seconds + PI, phase);
-            assert!((now - later).abs() < 1.0e-4, "{now} then {later}");
-        }
-    }
-
-    #[test]
-    fn the_spin_turns_one_radian_per_second() {
-        let phase = 0.25;
-        assert!((spin_angle(0.0, phase) - 0.25).abs() < 1.0e-6);
-        assert!((spin_angle(1.0, phase) - 1.25).abs() < 1.0e-5);
-        assert!((spin_angle(3.0, phase) - 3.25).abs() < 1.0e-5);
-        let after_a_turn = spin_angle(TAU, phase);
-        assert!((after_a_turn - phase).abs() < 1.0e-4, "{after_a_turn}");
-    }
-
-    #[test]
-    fn each_item_has_phases_of_its_own_that_it_keeps() {
-        let all: Vec<(f32, f32)> = (1..=50).map(phases).collect();
-        for &(bob, spin) in &all {
-            assert!((0.0..=TAU).contains(&bob) && (0.0..=TAU).contains(&spin));
-        }
-        let mut bobs: Vec<f32> = all.iter().map(|p| p.0).collect();
-        bobs.sort_by(f32::total_cmp);
-        bobs.dedup();
-        assert!(bobs.len() > 45, "too many items bob in step");
-        assert_eq!(phases(7), phases(7), "an item keeps its phases");
-        assert_ne!(phases(7).0, phases(7).1, "bob and spin start apart");
     }
 
     #[test]

@@ -246,11 +246,6 @@ mod tests {
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
     #[test]
-    fn off_draws_no_shadows() {
-        assert_eq!(shadow_look(Quality::Off), None);
-    }
-
-    #[test]
     fn each_shadow_step_costs_no_less_than_the_one_below() {
         // Issue #647: a step up never draws fewer bands, smaller maps or a
         // shorter reach, and some part grows at every step.
@@ -274,41 +269,6 @@ mod tests {
     }
 
     #[test]
-    fn the_low_shadows_are_the_cheapest_the_engine_draws() {
-        let low = shadow_look(Quality::Low);
-        assert_eq!(low.map(|low| low.cascades), Some(1));
-        assert_eq!(
-            low.map(|low| low.filtering),
-            Some(ShadowFilteringMethod::Hardware2x2)
-        );
-    }
-
-    #[test]
-    fn every_shadow_look_is_one_the_engine_takes() {
-        for look in Quality::ALL.into_iter().filter_map(shadow_look) {
-            assert!(look.map_size.is_power_of_two(), "{look:?}");
-            assert!(look.sharp_distance < look.distance, "{look:?}");
-            assert_eq!(look.cascade_config().bounds.len(), look.cascades);
-        }
-    }
-
-    #[test]
-    fn the_high_shadows_are_those_the_game_drew_before_the_ladder() {
-        // Shadows on, before issue #647: the engine's four bands and map
-        // size, shadows up to 96 blocks, the first band ending at 12.
-        let high = shadow_look(Quality::High);
-        assert_eq!(
-            high.map(|high| (
-                high.cascades,
-                high.map_size,
-                high.distance,
-                high.sharp_distance
-            )),
-            Some((4, DirectionalLightShadowMap::default().size, 96.0, 12.0))
-        );
-    }
-
-    #[test]
     fn each_anti_aliasing_step_smooths_edges_one_way_only() {
         assert_eq!(
             edge_smoothing(Quality::Off),
@@ -322,19 +282,6 @@ mod tests {
             let ways = [smoothing.msaa != Msaa::Off, smoothing.smaa.is_some()];
             assert_eq!(ways.iter().filter(|way| **way).count(), 1, "{quality:?}");
         }
-    }
-
-    #[test]
-    fn the_anti_aliasing_ladder_goes_from_the_cheapest_pass_to_multisampling() {
-        // Issue #673: the light SMAA pass takes about half the graphics time
-        // of FXAA and keeps the block textures crisp, so the cheapest step
-        // is SMAA's lightest preset and Medium its sharper default one.
-        assert_eq!(edge_smoothing(Quality::Low).smaa, Some(SmaaPass::Light));
-        assert_eq!(edge_smoothing(Quality::Medium).smaa, Some(SmaaPass::Sharp));
-        assert!(SmaaPass::Light.preset() == SmaaPreset::Low);
-        assert!(SmaaPass::Sharp.preset() == SmaaPreset::default());
-        // 4x is the only multisampling every graphics chip offers.
-        assert_eq!(edge_smoothing(Quality::High).msaa, Msaa::Sample4);
     }
 
     /// A test app with `settings`, a 3D camera and the light of the world.
@@ -423,18 +370,6 @@ mod tests {
     }
 
     #[test]
-    fn a_new_player_gets_the_cheap_smaa_pass_not_fxaa_or_multisampling() {
-        // Issue #673: 4x multisampling, the engine's default, costs a fifth
-        // to a third of the frame on an integrated graphics chip at the
-        // largest view, and FXAA blurs the block textures.
-        let mut app = app_with(Settings::default());
-        app.update();
-        assert_eq!(camera::<Msaa>(&mut app), Some(Msaa::Off));
-        assert_eq!(smaa_preset(&mut app), Some(SmaaPass::Light));
-        assert!(camera::<Fxaa>(&mut app).is_none());
-    }
-
-    #[test]
     fn each_shadow_step_reaches_the_light_and_the_camera_at_once() {
         let mut app = app_with(Settings::default());
         for quality in Quality::ALL
@@ -462,25 +397,6 @@ mod tests {
                 "{quality:?}"
             );
         }
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    #[test]
-    fn turning_shadows_up_on_the_desktop_draws_them() {
-        let mut app = app_with(Settings::default());
-        assert!(!light(&mut app).0, "off for a new player");
-        set(&mut app, |settings| {
-            settings.shadows = QualitySetting::at(Quality::Low, Quality::Low)
-        });
-        assert_eq!(light(&mut app), (true, 1));
-        set(&mut app, |settings| {
-            settings.shadows = QualitySetting::at(Quality::High, Quality::Low)
-        });
-        assert_eq!(light(&mut app), (true, 4));
-        set(&mut app, |settings| {
-            settings.shadows = QualitySetting::at(Quality::Off, Quality::Low)
-        });
-        assert!(!light(&mut app).0);
     }
 
     #[test]

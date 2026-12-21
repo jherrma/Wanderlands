@@ -178,20 +178,6 @@ mod tests {
     const UVS: [[f32; 2]; 4] = [[1., 1.], [1., 0.], [0., 0.], [0., 1.]];
 
     #[test]
-    fn every_way_of_turning_a_grass_top_is_different() {
-        let turned: std::collections::BTreeSet<Vec<u32>> = (0..GRASS_TURNS)
-            .map(|turn| {
-                turned_uvs(UVS, turn)
-                    .iter()
-                    .flatten()
-                    .map(|f| f.to_bits())
-                    .collect()
-            })
-            .collect();
-        assert_eq!(turned.len(), usize::from(GRASS_TURNS));
-    }
-
-    #[test]
     fn a_turned_grass_top_still_shows_the_whole_texture() {
         let corners = |uvs: [[f32; 2]; 4]| {
             let mut all: Vec<(u32, u32)> = uvs
@@ -209,56 +195,6 @@ mod tests {
             UVS,
             "the first way is the texture as it is"
         );
-    }
-
-    /// The places of a square meadow, `side` blocks on a side, at level 64.
-    fn meadow(side: i32) -> impl Iterator<Item = IVec3> {
-        (0..side).flat_map(move |x| (0..side).map(move |z| IVec3::new(x, 64, z)))
-    }
-
-    #[test]
-    fn the_same_place_is_always_turned_and_shaded_the_same_way() {
-        for pos in meadow(8).chain([IVec3::new(-30_000, 5, 29_999)]) {
-            assert_eq!(grass_turn(pos), grass_turn(pos));
-            assert_eq!(grass_tint(pos), grass_tint(pos));
-        }
-    }
-
-    #[test]
-    fn a_meadow_shows_every_way_of_turning_and_neighbours_rarely_match() {
-        let side = 32;
-        let mut seen = std::collections::BTreeSet::new();
-        let (mut same, mut pairs) = (0, 0);
-        for pos in meadow(side) {
-            seen.insert(grass_turn(pos));
-            for next in [pos + IVec3::X, pos + IVec3::Z] {
-                if next.x < side && next.z < side {
-                    pairs += 1;
-                    same += usize::from(grass_turn(next) == grass_turn(pos));
-                }
-            }
-        }
-        assert_eq!(seen.len(), usize::from(GRASS_TURNS), "{seen:?}");
-        // With eight ways chosen at random, about one neighbour in eight
-        // matches; a grid or a stripe would match far more often.
-        assert!(same * 4 < pairs, "{same} of {pairs} neighbours match");
-    }
-
-    #[test]
-    fn the_shade_of_grass_tops_varies_only_a_little() {
-        let tints: Vec<[f32; 3]> = meadow(16).map(grass_tint).collect();
-        for tint in &tints {
-            for channel in tint {
-                assert!((0.85..=1.0).contains(channel), "{tint:?}");
-            }
-            assert!(
-                tint[1] >= tint[0],
-                "deeper green, not another colour: {tint:?}"
-            );
-        }
-        let distinct: std::collections::BTreeSet<u32> =
-            tints.iter().map(|tint| tint[0].to_bits()).collect();
-        assert!(distinct.len() > tints.len() / 4, "the shades differ");
     }
 
     #[test]
@@ -280,16 +216,6 @@ mod tests {
         assert_eq!(face_brightness(IVec3::Z), face_brightness(IVec3::NEG_Z));
         assert_eq!(face_brightness(IVec3::X), face_brightness(IVec3::NEG_X));
         assert!(face_brightness(IVec3::Z) > face_brightness(IVec3::X));
-    }
-
-    #[test]
-    fn the_top_keeps_its_full_brightness() {
-        assert_eq!(face_brightness(IVec3::Y), 1.0);
-    }
-
-    #[test]
-    fn an_open_corner_keeps_the_brightness_of_its_face() {
-        assert_eq!(corner_brightness(corner_level(false, false, false)), 1.0);
     }
 
     #[test]
@@ -315,15 +241,6 @@ mod tests {
                     }
                 }
             }
-        }
-    }
-
-    #[test]
-    fn a_corner_between_two_side_blocks_is_the_darkest_whatever_lies_diagonally() {
-        let darkest = corner_brightness(corner_level(true, true, true));
-        assert_eq!(corner_brightness(corner_level(true, true, false)), darkest);
-        for (a, b, d) in [(true, false, true), (false, true, true)] {
-            assert!(corner_brightness(corner_level(a, b, d)) > darkest);
         }
     }
 

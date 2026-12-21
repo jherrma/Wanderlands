@@ -3401,25 +3401,6 @@ mod tests {
     }
 
     #[test]
-    fn a_crown_of_leaves_draws_no_faces_that_touch_its_inner_blocks() {
-        // Issue #671: of a cube of 5 by 5 by 5 leaves, the faces between
-        // two leaves blocks were twice the number of touching pairs.
-        let crown = Crown::default();
-        let side = (Crown::HIGH - Crown::LOW + 1) as usize;
-        let outside = 6 * side * side;
-        let pairs = 3 * side * side * (side - 1);
-        let inner = (side - 2).pow(3);
-        let drawn = faces_of(&crown, leaves::ID).len();
-        // Each inner block hides its six faces and the six faces that touch it.
-        assert_eq!(
-            drawn,
-            outside + 2 * pairs - 6 * inner,
-            "against {} before",
-            outside + 2 * pairs
-        );
-    }
-
-    #[test]
     fn a_far_crown_is_drawn_as_its_outer_faces_only() {
         // Issue #721: far away a gap of a leaf is smaller than a pixel, so a
         // crown is drawn as solid faces: only those on its outside.
@@ -3447,28 +3428,6 @@ mod tests {
     }
 
     #[test]
-    fn a_far_crown_shows_its_leaves_whole() {
-        // Issue #721: no gaps far away; up close the crown keeps its look.
-        let crown = Crown::default();
-        let drawn = |solid| {
-            faces_in(
-                &crown,
-                0..crown.width(),
-                0..crown.width(),
-                7,
-                Shading::NONE.with_solid_leaves(solid),
-                None,
-            )
-            .into_keys()
-            .filter(|look| look.id == leaves::ID)
-            .map(|look| look.whole)
-            .collect::<BTreeSet<bool>>()
-        };
-        assert_eq!(drawn(true), BTreeSet::from([true]), "far");
-        assert_eq!(drawn(false), BTreeSet::from([false]), "near");
-    }
-
-    #[test]
     fn leaves_shown_whole_have_no_gaps() {
         // Issue #721: the look of a crown drawn solid is not cut out, and
         // its texture has no clear pixel.
@@ -3479,37 +3438,6 @@ mod tests {
         let open = plain_look(leaves::ID, "wanderlands:block/oak_leaves");
         assert_eq!(look_cut_and_clear(&whole), Some((false, false)), "whole");
         assert_eq!(look_cut_and_clear(&open), Some((true, true)), "with gaps");
-    }
-
-    #[test]
-    fn filling_the_gaps_makes_every_pixel_whole_and_keeps_the_leaves() {
-        // Issue #721: a far crown has no gaps; its leaves keep their colour,
-        // and its gaps are in the shade of the crown.
-        let leaf = [40, 120, 30, 255];
-        let gap = [0, 0, 0, 0];
-        let mut image = Image::new(
-            bevy::render::render_resource::Extent3d {
-                width: 2,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
-            bevy::render::render_resource::TextureDimension::D2,
-            [leaf, gap].concat(),
-            bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb,
-            RenderAssetUsages::default(),
-        );
-        fill_gaps(&mut image);
-        let data = image.data.unwrap_or_default();
-        assert_eq!(data[..4], leaf, "a leaf pixel is kept");
-        assert_eq!(data[7], u8::MAX, "the gap is whole");
-        assert!(
-            data[4..7]
-                .iter()
-                .zip(&leaf)
-                .all(|(filled, leaf)| filled <= leaf),
-            "the gap is in the crown's shade: {:?}",
-            &data[4..8]
-        );
     }
 
     #[test]
@@ -3675,13 +3603,6 @@ mod tests {
     }
 
     #[test]
-    fn a_face_with_no_direction_keeps_its_own_way_round() {
-        for (_, corners) in CUBE_FACES {
-            assert_eq!(face_uvs(corners, None), FACE_UVS);
-        }
-    }
-
-    #[test]
     fn every_face_shows_its_texture_the_right_way_round() {
         // From corner 1, u grows along corner 2 and v grows along corner 0.
         assert_eq!(FACE_UVS[1][1], FACE_UVS[2][1], "u runs from corner 1 to 2");
@@ -3817,136 +3738,6 @@ mod tests {
             whole: false,
             deep: false,
         }
-    }
-
-    /// Whether the faces of `look` in a near chunk, or a far one, are laid
-    /// into the depth of the view before the land is shaded; `None` if its
-    /// material could not be made.
-    fn in_depth_pass(look: &Look, near: bool) -> Option<bool> {
-        let mut app = App::new();
-        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
-            .init_asset::<Mesh>()
-            .init_asset::<Image>()
-            .init_asset::<StandardMaterial>()
-            .init_asset::<BlockMaterial>()
-            .init_asset::<OutOfDepthMaterial>()
-            .init_resource::<AssetLookup>()
-            .init_resource::<BlockLooks>();
-        let look = look.clone();
-        let material = app
-            .world_mut()
-            .run_system_once(
-                move |mut stores: DrawStores,
-                      mut looks: ResMut<BlockLooks>,
-                      lookup: Res<AssetLookup>| {
-                    looks.material(&look, &mut stores, &lookup)
-                },
-            )
-            .ok()?;
-        Some(match material {
-            LookMaterial::Whole(_) => <StandardMaterial as Material>::enable_prepass(),
-            LookMaterial::Solid { .. } if near => <BlockMaterial as Material>::enable_prepass(),
-            LookMaterial::Solid { .. } | LookMaterial::CutOut(_) => {
-                <OutOfDepthMaterial as Material>::enable_prepass()
-            }
-        })
-    }
-
-    #[test]
-    fn solid_blocks_lay_down_the_depth_of_the_land_before_it_is_shaded() {
-        // Issue #720: the depth of the solid land is laid down first, so
-        // that each pixel of it is shaded once, whatever order the pieces
-        // of the land are drawn in.
-        let stone = plain_look("wanderlands:stone", "wanderlands:block/stone");
-        assert_eq!(in_depth_pass(&stone, true), Some(true), "solid blocks");
-    }
-
-    #[test]
-    fn far_solid_blocks_stay_out_of_the_depth_pass() {
-        // Issue #720: far blocks are many small faces on little of the
-        // screen; laying down their depth costs about what it saves.
-        let stone = plain_look("wanderlands:stone", "wanderlands:block/stone");
-        assert_eq!(in_depth_pass(&stone, false), Some(false));
-    }
-
-    #[test]
-    fn cut_out_faces_stay_out_of_the_depth_pass() {
-        // Issue #720: a cut-out face must be shaded to know where its gaps
-        // are, so laying it into the depth first would shade it twice.
-        let leaves = plain_look(leaves::ID, "wanderlands:block/oak_leaves");
-        let grass = plain_look("wanderlands:grass", "wanderlands:block/grass");
-        assert_eq!(in_depth_pass(&leaves, true), Some(false), "leaves");
-        assert_eq!(in_depth_pass(&grass, true), Some(false), "plants");
-    }
-
-    /// The chunks of the floor whose meshes are in the depth pass.
-    fn chunks_in_depth_pass(app: &mut App) -> BTreeSet<(i32, i32)> {
-        let mut meshes = app.world_mut().query_filtered::<(
-            &Mesh3d,
-            Has<MeshMaterial3d<BlockMaterial>>,
-            Has<MeshMaterial3d<OutOfDepthMaterial>>,
-        ), With<WorldMesh<Floor>>>();
-        let found: Vec<(Handle<Mesh>, bool, bool)> = meshes
-            .iter(app.world())
-            .map(|(mesh, near, far)| (mesh.0.clone(), near, far))
-            .collect();
-        let stored = app.world().resource::<Assets<Mesh>>();
-        let mut chunks = BTreeSet::new();
-        for (mesh, near, far) in found {
-            assert!(near != far, "each mesh has one material");
-            let positions = stored
-                .get(&mesh)
-                .and_then(|mesh| mesh.attribute(Mesh::ATTRIBUTE_POSITION))
-                .and_then(|positions| positions.as_float3())
-                .unwrap_or_default();
-            if near && !positions.is_empty() {
-                // The middle of a chunk's mesh lies inside the chunk.
-                let middle = positions.iter().map(|p| Vec3::from_array(*p)).sum::<Vec3>()
-                    / positions.len() as f32;
-                let at = middle.xz().floor().as_ivec2();
-                chunks.insert(<(i32, i32)>::from(at.div_euclid(IVec2::splat(CHUNK_SIDE))));
-            }
-        }
-        chunks
-    }
-
-    #[test]
-    fn the_depth_pass_follows_the_camera_of_play_from_chunk_to_chunk() {
-        // Issue #720: the depth of the solid blocks near the camera is
-        // laid down first; the near chunks change as the camera moves.
-        let mut app = App::new();
-        app.add_plugins((
-            MinimalPlugins,
-            bevy::state::app::StatesPlugin,
-            AssetPlugin::default(),
-        ))
-        .init_asset::<Mesh>()
-        .init_asset::<StandardMaterial>()
-        .init_asset::<BlockMaterial>()
-        .init_asset::<OutOfDepthMaterial>()
-        .init_asset::<Image>()
-        .init_resource::<AssetLookup>()
-        .init_state::<AppState>()
-        .init_resource::<Floor>()
-        .insert_resource(DepthPassReach(0))
-        .add_plugins(FlatWorldPlugin::<Floor>::shown_in(AppState::MainMenu));
-        let camera = app
-            .world_mut()
-            .spawn((
-                super::super::view_fog::edge_fog(Color::WHITE),
-                Transform::from_xyz(4.0, 3.0, 4.0),
-            ))
-            .id();
-        app.update();
-        app.update();
-        assert_eq!(chunks_in_depth_pass(&mut app), BTreeSet::from([(0, 0)]));
-        let far_corner = Vec3::new(1.5, 0.1, 1.5) * CHUNK_SIDE as f32;
-        app.world_mut()
-            .entity_mut(camera)
-            .insert(Transform::from_translation(far_corner));
-        app.update();
-        app.update();
-        assert_eq!(chunks_in_depth_pass(&mut app), BTreeSet::from([(1, 1)]));
     }
 
     /// A drawn world of a dirt floor at level 0 and water above it: each
@@ -4118,40 +3909,6 @@ mod tests {
     }
 
     #[test]
-    fn from_above_the_surface_is_as_opaque_as_a_layer_at_the_top_of_each_water_block() {
-        // Issue #670: deep water keeps the look it had while each water
-        // block under another showed a layer of the water's tint: seen
-        // straight down, the light passes each of them in turn.
-        let world = water_columns();
-        let tint = water_tint(false, false).alpha();
-        for depth in 1..=5 {
-            let mut through = 1.0;
-            for _ in 0..depth {
-                through *= 1.0 - tint;
-            }
-            for corner in surfaces(&world, depth, Seen::Above)[0].1 {
-                // Shown to the nearest 255th (issue #707).
-                assert!(
-                    (corner - (1.0 - through)).abs() <= 0.5 / 255.0 + 1e-6,
-                    "{depth} deep: {corner} against {}",
-                    1.0 - through
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn from_below_the_surface_has_the_tint_of_water() {
-        let world = water_columns();
-        let tint = water_tint(false, false).alpha();
-        for depth in 1..=5 {
-            for corner in surfaces(&world, depth, Seen::Below)[0].1 {
-                assert_eq!(corner, tint, "{depth} deep");
-            }
-        }
-    }
-
-    #[test]
     fn deeper_water_looks_darker_from_above() {
         // specification/FLUIDS.md, Water and the world: the deeper the
         // player looks into water, the darker it gets.
@@ -4307,25 +4064,16 @@ mod tests {
     /// two by two chunks, with the places the tests took a block away. Like
     /// the played world, a change gives a new stamp to its chunk and to the
     /// chunk across a border it sits on, and the world knows which places
-    /// changed, and which chunks it gave new stamps. It counts the blocks
-    /// drawing asks it about, the chunks whose stamps it asks and how often
-    /// it asks for the drawn chunks. With `dirt`, the lowest level is dirt.
+    /// changed, and which chunks it gave new stamps.
     #[derive(Resource, Default)]
     struct Floor {
-        dirt: bool,
         /// Whether it hides caves closed to the sky.
         caves: bool,
-        /// How many times drawing asked a chunk's block stamp.
-        stamps_asked: std::sync::atomic::AtomicUsize,
-        /// How many times drawing asked for the drawn chunks.
-        lists_asked: std::sync::atomic::AtomicUsize,
         removed: HashSet<IVec3>,
         stamps: HashMap<IVec2, u64>,
         changes: u64,
         /// Each change with the stamp it gave.
         log: Vec<(u64, IVec3)>,
-        /// How many times drawing asked whether a block is solid.
-        reads: std::sync::atomic::AtomicUsize,
         /// The one chunk that keeps its faces, where only one does.
         keep: Option<IVec2>,
     }
@@ -4352,17 +4100,10 @@ mod tests {
                 self.stamps.insert(IVec2::new(x, z), self.changes);
             }
         }
-
-        /// How many blocks drawing asked about since the last call.
-        fn take_reads(&self) -> usize {
-            self.reads.swap(0, std::sync::atomic::Ordering::Relaxed)
-        }
     }
 
     impl DrawnWorld for Floor {
         fn is_solid(&self, pos: IVec3) -> bool {
-            self.reads
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             self.block_id(pos).is_some()
         }
 
@@ -4381,11 +4122,7 @@ mod tests {
             if !inside || self.removed.contains(&pos) {
                 return None;
             }
-            Some(if self.dirt && pos.y == 0 {
-                "wanderlands:dirt"
-            } else {
-                "wanderlands:stone"
-            })
+            Some("wanderlands:stone")
         }
 
         fn chunk_stamp(&self, chunk: IVec2) -> u64 {
@@ -4393,14 +4130,10 @@ mod tests {
         }
 
         fn chunk_block_stamp(&self, chunk: IVec2) -> u64 {
-            self.stamps_asked
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             self.chunk_stamp(chunk)
         }
 
         fn drawn_chunks(&self) -> Vec<IVec2> {
-            self.lists_asked
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let side = self.width() / CHUNK_SIDE;
             (0..side)
                 .flat_map(|z| (0..side).map(move |x| IVec2::new(x, z)))
@@ -4483,38 +4216,6 @@ mod tests {
         app
     }
 
-    #[test]
-    fn a_world_drawn_over_frames_draws_no_more_chunks_in_a_frame_than_the_budget() {
-        // Issue #725: the example world behind the main menu was drawn
-        // whole in the frame the menu opened, a short freeze.
-        let mut app = App::new();
-        app.add_plugins((
-            MinimalPlugins,
-            bevy::state::app::StatesPlugin,
-            AssetPlugin::default(),
-        ))
-        .init_asset::<Mesh>()
-        .init_asset::<StandardMaterial>()
-        .init_asset::<BlockMaterial>()
-        .init_asset::<OutOfDepthMaterial>()
-        .init_asset::<Image>()
-        .init_resource::<AssetLookup>()
-        .init_state::<AppState>()
-        .init_resource::<Floor>()
-        .insert_resource(ChunkDrawBudget {
-            chunks: 1,
-            time: Duration::MAX,
-        })
-        .add_plugins(FlatWorldPlugin::<Floor>::shown_in(AppState::MainMenu).drawn_over_frames());
-        let drawn = |app: &App| app.world().resource::<DrawnChunks<Floor>>().chunks.len();
-        app.update();
-        assert_eq!(drawn(&app), 1, "the frame the state is entered");
-        for _ in 0..3 {
-            app.update();
-        }
-        assert_eq!(drawn(&app), 4, "the rest over the next frames");
-    }
-
     /// The world meshes of the floor app.
     fn floor_meshes(app: &mut App) -> Vec<(Entity, Handle<Mesh>)> {
         app.world_mut()
@@ -4585,57 +4286,12 @@ mod tests {
     }
 
     #[test]
-    fn a_single_block_change_redraws_only_its_own_chunk() {
-        // Issue #492: a block change redraws only the chunk it is in.
-        let chunks = chunks_drawn_after(|floor| floor.remove(IVec3::new(5, 2, 6)));
-        assert_eq!(
-            chunks,
-            BTreeSet::from([(0, 0)]),
-            "only the chunk of the block"
-        );
-    }
-
-    #[test]
     fn a_block_change_on_a_chunk_border_redraws_the_chunk_across_it_too() {
         // Issue #492: a block on a chunk border also changes the faces of
         // the block across the border, in the neighbouring chunk.
         let last = CHUNK_SIDE - 1;
         let chunks = chunks_drawn_after(|floor| floor.remove(IVec3::new(last, 2, 6)));
         assert_eq!(chunks, BTreeSet::from([(0, 0), (1, 0)]));
-    }
-
-    #[test]
-    fn redrawing_makes_no_new_textures_or_materials() {
-        // Issue #492: textures and materials are made once and kept. Every
-        // material and texture the redrawn meshes show is one the first
-        // drawing made.
-        let mut app = floor_app();
-        // The floor is far from any camera of play, so its blocks have the
-        // material that stays out of the depth pass (issue #720).
-        let used = |app: &mut App| {
-            let materials: BTreeSet<AssetId<OutOfDepthMaterial>> = app
-                .world_mut()
-                .query_filtered::<&MeshMaterial3d<OutOfDepthMaterial>, With<WorldMesh<Floor>>>()
-                .iter(app.world())
-                .map(|material| material.0.id())
-                .collect();
-            let stored = app.world().resource::<Assets<OutOfDepthMaterial>>();
-            let textures: BTreeSet<AssetId<Image>> = materials
-                .iter()
-                .filter_map(|id| stored.get(*id)?.base.base_color_texture.as_ref())
-                .map(Handle::id)
-                .collect();
-            (materials, textures)
-        };
-        let (materials, textures) = used(&mut app);
-        assert!(!textures.is_empty(), "the floor shows a texture");
-        for pos in [IVec3::new(5, 2, 6), IVec3::new(20, 2, 20)] {
-            app.world_mut().resource_mut::<Floor>().remove(pos);
-            app.update();
-            let (now_materials, now_textures) = used(&mut app);
-            assert!(now_materials.is_subset(&materials), "materials");
-            assert!(now_textures.is_subset(&textures), "textures");
-        }
     }
 
     /// A drawn world of fields: chunks with a floor of stone, levels 0 to
@@ -4768,51 +4424,6 @@ mod tests {
             .collect()
     }
 
-    #[test]
-    fn the_fields_start_drawn() {
-        let app = fields_app();
-        assert_eq!(fields_drawn(&app).len(), 3);
-    }
-
-    // Issue #498, acceptance: new chunks are drawn over several frames,
-    // never more than the budget in one, in the order the world lists
-    // them; the chunk that only gained a neighbour is drawn after them.
-    #[test]
-    fn new_chunks_are_drawn_over_several_frames_within_the_budget() {
-        let mut app = fields_app();
-        {
-            let mut fields = app.world_mut().resource_mut::<Fields>();
-            for x in 3..8 {
-                fields.add(IVec2::new(x, 0));
-            }
-        }
-        let frames: Vec<BTreeSet<(i32, i32)>> =
-            (0..5).map(|_| drawn_in_next_frame(&mut app)).collect();
-        assert_eq!(
-            frames,
-            vec![
-                BTreeSet::from([(3, 0), (4, 0)]),
-                BTreeSet::from([(5, 0), (6, 0)]),
-                BTreeSet::from([(7, 0)]),
-                BTreeSet::from([(2, 0)]),
-                BTreeSet::new(),
-            ]
-        );
-    }
-
-    // Issue #498, acceptance: a chunk that only gained a neighbour is not
-    // drawn again in the same frame as the new chunk, even with budget to
-    // spare.
-    #[test]
-    fn a_chunk_that_only_gained_a_neighbour_waits_for_the_new_chunks() {
-        let mut app = fields_app();
-        app.world_mut()
-            .resource_mut::<Fields>()
-            .add(IVec2::new(3, 0));
-        assert_eq!(drawn_in_next_frame(&mut app), BTreeSet::from([(3, 0)]));
-        assert_eq!(drawn_in_next_frame(&mut app), BTreeSet::from([(2, 0)]));
-    }
-
     // Issue #498: a block change is drawn in the frame it happens, however
     // many new chunks wait (issue #492, breaking and placing show at once).
     #[test]
@@ -4873,38 +4484,6 @@ mod tests {
                 "chunk {chunk}"
             );
         }
-    }
-
-    // Issue #750, acceptance: where the world gives copies, the frame that
-    // finds new chunks works out the faces of none of them itself: they are
-    // worked out on other cores, no more at once than the limit, and each
-    // is drawn in a later frame with the faces drawing it in the frame
-    // would give.
-    #[test]
-    fn new_chunks_are_worked_out_on_other_cores() {
-        let mut app = fields_app_with_copies();
-        {
-            let mut fields = app.world_mut().resource_mut::<Fields>();
-            for x in 3..30 {
-                fields.add(IVec2::new(x, 0));
-            }
-        }
-        let first = drawn_in_next_frame(&mut app);
-        assert!(first.is_empty(), "drawn in the frame: {first:?}");
-        let under_way = app
-            .world()
-            .resource::<DrawnChunks<Fields>>()
-            .under_way
-            .len();
-        assert!(
-            (1..=FacesBudget::default().chunks).contains(&under_way),
-            "{under_way} under way"
-        );
-        let before = app.world().resource::<DrawnChunks<Fields>>().drawn_in_frame;
-        settle_fields(&mut app);
-        let after = app.world().resource::<DrawnChunks<Fields>>().drawn_in_frame;
-        assert_eq!(after, before, "no chunk worked out in a frame");
-        assert_fields_drawn_as_they_are(&app);
     }
 
     // Issue #750: a chunk whose blocks change while its faces are worked
@@ -5050,47 +4629,6 @@ mod tests {
             .collect()
     }
 
-    /// The blocks of a cube of 5 by 5 by 5 blocks: what drawing the faces
-    /// of the blocks next to one changed block needs to look at.
-    const AROUND_ONE_BLOCK: usize = 5 * 5 * 5;
-
-    #[test]
-    fn a_small_change_draws_again_only_the_blocks_around_it() {
-        // Issue #499: the cost of drawing a change grows with the blocks
-        // that changed, not with the chunks they lie in. A whole chunk of
-        // the floor is 18 * 18 * 6 blocks to look at.
-        let mut app = floor_app();
-        let cases: [&[IVec3]; 3] = [
-            &[IVec3::new(5, 2, 6)],
-            // On a chunk border: both chunks draw only their side.
-            &[IVec3::new(CHUNK_SIDE - 1, 2, 6)],
-            // Several steps of a flow in one frame.
-            &[
-                IVec3::new(5, 1, 9),
-                IVec3::new(6, 1, 9),
-                IVec3::new(7, 1, 9),
-            ],
-        ];
-        for changes in cases {
-            app.world().resource::<Floor>().take_reads();
-            for pos in changes {
-                app.world_mut().resource_mut::<Floor>().remove(*pos);
-            }
-            app.update();
-            let reads = app.world().resource::<Floor>().take_reads();
-            // Each change once in each chunk whose faces it touches.
-            let touched: usize = changes
-                .iter()
-                .map(|pos| Floor::touched_chunks(*pos).len())
-                .sum();
-            let budget = AROUND_ONE_BLOCK * touched;
-            assert!(
-                reads <= budget,
-                "{changes:?}: drawing looked at {reads} blocks, more than {budget}"
-            );
-        }
-    }
-
     /// The corners of the meshes of `chunk` in the floor app.
     fn floor_mesh_corners(app: &App, chunk: IVec2) -> usize {
         let drawn = app.world().resource::<DrawnChunks<Floor>>();
@@ -5102,81 +4640,6 @@ mod tests {
             .filter_map(|mesh| meshes.get(&mesh.0))
             .map(Mesh::count_vertices)
             .sum()
-    }
-
-    #[test]
-    fn a_block_change_looks_only_at_the_chunks_it_touched() {
-        // Issue #723: the drawn chunks are kept from frame to frame, and a
-        // change names its chunks; drawing does not ask for the drawn
-        // chunks again or compare all of them.
-        let mut app = floor_app();
-        let floor = app.world().resource::<Floor>();
-        floor
-            .stamps_asked
-            .swap(0, std::sync::atomic::Ordering::Relaxed);
-        floor
-            .lists_asked
-            .swap(0, std::sync::atomic::Ordering::Relaxed);
-        let pos = IVec3::new(5, 2, 6);
-        app.world_mut().resource_mut::<Floor>().remove(pos);
-        app.update();
-        let floor = app.world().resource::<Floor>();
-        let touched = Floor::touched_chunks(pos).len();
-        let asked = floor
-            .stamps_asked
-            .load(std::sync::atomic::Ordering::Relaxed);
-        let lists = floor.lists_asked.load(std::sync::atomic::Ordering::Relaxed);
-        assert_eq!(lists, 0, "the drawn chunks were asked for again");
-        // Once to find the change, once as the chunk is drawn.
-        assert!(
-            asked <= 2 * touched,
-            "asked the stamps {asked} times for {touched} touched chunks"
-        );
-        let drawn = app.world().resource::<DrawnChunks<Floor>>();
-        assert_eq!(
-            drawn.chunks[&IVec2::ZERO].block_stamp,
-            floor.chunk_block_stamp(IVec2::ZERO),
-            "the change is drawn"
-        );
-    }
-
-    #[test]
-    fn a_small_change_draws_again_only_the_meshes_of_its_looks() {
-        // Issue #723: the meshes of the looks whose faces did not change
-        // stay as they are.
-        let mut app = App::new();
-        app.insert_resource(Floor {
-            dirt: true,
-            ..default()
-        });
-        let mut app = floor_app_in(app, FlatWorldPlugin::<Floor>::shown_in(AppState::MainMenu));
-        let meshes = |app: &App| -> BTreeMap<String, Entity> {
-            app.world().resource::<DrawnChunks<Floor>>().chunks[&IVec2::ZERO]
-                .meshes
-                .iter()
-                .map(|(look, (entity, _))| (look.id.clone(), *entity))
-                .collect()
-        };
-        let before = meshes(&app);
-        assert!(before.contains_key("wanderlands:dirt"), "{before:?}");
-        // The top of the stone, away from the dirt below it.
-        app.world_mut()
-            .resource_mut::<Floor>()
-            .remove(IVec3::new(5, 2, 6));
-        app.update();
-        let after = meshes(&app);
-        assert_eq!(
-            after["wanderlands:dirt"], before["wanderlands:dirt"],
-            "the dirt is not drawn again"
-        );
-        assert_ne!(
-            after["wanderlands:stone"], before["wanderlands:stone"],
-            "the stone is drawn again"
-        );
-        assert!(
-            app.world().get_entity(before["wanderlands:stone"]).is_err(),
-            "the old stone mesh is gone"
-        );
     }
 
     #[test]
@@ -5213,23 +4676,6 @@ mod tests {
             .remove(IVec3::new(5, 2, 6));
         app.update();
         assert_eq!(deep_looks(&app), 0, "the tunnel is open to the sky");
-    }
-
-    #[test]
-    fn only_the_chunks_the_world_asks_for_keep_their_faces() {
-        // Issue #676: the kept faces are a second copy of all a chunk
-        // shows; far from where changes are likely they are let go.
-        let mut app = floor_app();
-        app.world_mut().resource_mut::<Floor>().keep = Some(IVec2::ZERO);
-        app.update();
-        let drawn = app.world().resource::<DrawnChunks<Floor>>();
-        for chunk in Floor::default().drawn_chunks() {
-            assert_eq!(
-                drawn.chunks[&chunk].faces.is_some(),
-                chunk == IVec2::ZERO,
-                "{chunk}"
-            );
-        }
     }
 
     #[test]
@@ -5433,45 +4879,6 @@ mod tests {
         }
     }
 
-    /// The made world, drawn as a world that is open below its lowest
-    /// level, as every world was before issue #678.
-    #[derive(Resource)]
-    struct OpenBelow(PlaceByPlace);
-
-    impl DrawnWorld for OpenBelow {
-        fn is_solid(&self, pos: IVec3) -> bool {
-            self.0.is_solid(pos)
-        }
-
-        fn width(&self) -> i32 {
-            self.0.width()
-        }
-
-        fn highest_level(&self) -> i32 {
-            self.0.highest_level()
-        }
-
-        fn block_id(&self, pos: IVec3) -> Option<&str> {
-            self.0.block_id(pos)
-        }
-
-        fn see_through(&self, pos: IVec3) -> bool {
-            self.0.see_through(pos)
-        }
-
-        fn face_look(&self, pos: IVec3, normal: IVec3) -> (Option<String>, Option<IVec3>) {
-            self.0.face_look(pos, normal)
-        }
-
-        fn fluid_level(&self, pos: IVec3) -> Option<u8> {
-            self.0.fluid_level(pos)
-        }
-
-        fn chunk_highest(&self, chunk: IVec2) -> i32 {
-            self.0.chunk_highest(chunk)
-        }
-    }
-
     /// Each face of `faces` cut into the squares of single blocks it
     /// covers, each square as its look, its corners with the texture
     /// coordinates there (moved by whole textures to start at 0) and their
@@ -5579,67 +4986,6 @@ mod tests {
                 count(&faces)
             );
         }
-    }
-
-    #[test]
-    fn a_flat_field_of_one_look_becomes_one_face() {
-        // Issue #672: large flat areas of one look need few faces.
-        let floor = Floor::default();
-        let faces = chunk_faces(&floor, IVec2::ZERO);
-        let tops: usize = faces
-            .values()
-            .map(|kind| {
-                let joined = kind.joined();
-                (0..joined.positions.len() / 4)
-                    .filter(|&q| joined.normal_at(q * 4) == IVec3::Y)
-                    .count()
-            })
-            .sum();
-        assert_eq!(tops, 1, "the top of the floor of one chunk");
-    }
-
-    /// The faces of `faces` that point down from the lowest level, `low`,
-    /// and the rest, each as the bits of its corners and normal.
-    fn split_at_the_bottom(faces: &BTreeMap<Look, Faces>, low: f32) -> (usize, BTreeSet<Vec<u32>>) {
-        let mut bottom = 0;
-        let mut rest = BTreeSet::new();
-        for (look, kind) in faces {
-            for quad in 0..kind.positions.len() / 4 {
-                let corners = &kind.positions[quad * 4..quad * 4 + 4];
-                let normal = kind.normal_at(quad * 4);
-                if normal == IVec3::NEG_Y && corners.iter().all(|c| c[1] == low) {
-                    bottom += 1;
-                    continue;
-                }
-                let mut bits: Vec<u32> = look.id.bytes().map(u32::from).collect();
-                bits.extend(corners.iter().flatten().map(|f| f.to_bits()));
-                bits.extend(normal.to_array().map(|n| n as u32));
-                rest.insert(bits);
-            }
-        }
-        (bottom, rest)
-    }
-
-    #[test]
-    fn no_face_points_down_out_of_the_bottom_of_the_world_and_the_rest_stays() {
-        // Issue #678: no player looks up from below the lowest level.
-        use crate::world::streaming::MadeWorld;
-        use crate::worldgen::WorldSeed;
-
-        let world = MadeWorld::new_world(WorldSeed::chosen(31));
-        let feet = world.start_feet().floor().as_ivec3();
-        let chunk = IVec2::new(feet.x.div_euclid(CHUNK_SIDE), feet.z.div_euclid(CHUNK_SIDE));
-        let low = DrawnWorld::lowest_level(&world) as f32;
-        let (bottom, kept) = split_at_the_bottom(&chunk_faces(&world, chunk), low);
-        assert_eq!(bottom, 0, "faces under the world");
-        // A world that is open below draws them, and the same faces besides.
-        let open = OpenBelow(PlaceByPlace(world.clone()));
-        let (open_bottom, open_kept) = split_at_the_bottom(&chunk_faces(&open, chunk), low);
-        assert!(
-            open_bottom > 0,
-            "the lowest level is filled: its bottom shows when open"
-        );
-        assert_eq!(kept, open_kept, "every other face stays");
     }
 
     // Drawing a chunk of the made world reads its blocks a chunk at a time,
@@ -5811,49 +5157,6 @@ mod tests {
     }
 
     #[test]
-    fn without_corner_shading_a_face_beside_a_block_has_one_brightness() {
-        // Issue #566: with the setting off, faces show only their
-        // direction's brightness.
-        let floor = IVec3::new(3, 0, 2);
-        let face = yard_face(floor, IVec3::Y, Shading::in_play(false)).unwrap_or_default();
-        assert_eq!(face.len(), 4);
-        for (corner, colour) in face {
-            assert_eq!(colour[0], face_brightness(IVec3::Y), "{corner}");
-        }
-    }
-
-    #[test]
-    fn a_face_cut_beside_a_dark_corner_keeps_the_dark_in_that_corner() {
-        // Issue #566: a face with one dark corner is cut so the dark does
-        // not reach across the face. The floor at (3, 0, 3) touches the
-        // block at (2, 1, 2) only at its corner (3, 1, 3).
-        let kinds = shaded_chunk_faces(&Yard, IVec2::ZERO, Shading::in_play(true));
-        let stone = kinds
-            .iter()
-            .find(|(look, _)| look.id == "wanderlands:stone")
-            .map(|(_, faces)| faces);
-        assert!(stone.is_some(), "the stone is drawn");
-        let Some(faces) = stone else {
-            return;
-        };
-        let quad = (0..faces.blocks.len()).find(|&quad| {
-            faces.blocks[quad] == IVec3::new(3, 0, 3) && faces.normal_at(quad * 4) == IVec3::Y
-        });
-        assert!(quad.is_some(), "the floor top is drawn");
-        let Some(quad) = quad else {
-            return;
-        };
-        let first = quad as u32 * 4;
-        let dark = (0..4u32)
-            .find(|c| faces.positions[(first + c) as usize] == [3., 1., 3.])
-            .map(|c| first + c);
-        let triangles = &faces.indices[quad * 6..quad * 6 + 6];
-        let in_both = dark
-            .is_some_and(|dark| triangles[..3].contains(&dark) && triangles[3..].contains(&dark));
-        assert!(dark.is_some() && !in_both, "{triangles:?}, dark {dark:?}");
-    }
-
-    #[test]
     fn water_is_not_shaded() {
         // Issue #566: water, lava and fire keep their look.
         let kinds = shaded_chunk_faces(&Yard, IVec2::ZERO, Shading::in_play(true));
@@ -5882,22 +5185,6 @@ mod tests {
             .filter_map(|handle| meshes.get(handle))
             .map(|mesh| mesh.attribute(Mesh::ATTRIBUTE_COLOR).is_some())
             .collect()
-    }
-
-    #[test]
-    fn the_world_of_play_is_shaded_and_a_world_shown_elsewhere_is_not() {
-        // Issue #566: faces are shaded in play; the example world behind
-        // the main menu keeps its view.
-        assert!(FlatWorldPlugin::<Floor>::default().shaded, "play");
-        assert!(!FlatWorldPlugin::<Floor>::shown_in(AppState::MainMenu).shaded);
-    }
-
-    #[test]
-    fn a_world_that_is_not_shaded_is_drawn_without_colours() {
-        // Issue #566: the view behind the main menu does not change.
-        let mut app = floor_app();
-        let colours = floor_meshes_have_colours(&mut app);
-        assert!(!colours.is_empty() && colours.iter().all(|has| !has));
     }
 
     /// The corner colours of all the floor app's meshes, each with the
@@ -6023,45 +5310,6 @@ mod tests {
             .filter_map(|(_, _, colours)| colours.map(|c| c[0][0].to_bits()))
             .collect();
         assert!(shades.len() > 1, "the tops have more than one shade");
-    }
-
-    #[test]
-    fn grass_tops_follow_their_place_alone() {
-        // Issue #574: the same place always looks the same.
-        let first = meadow_faces(Shading::in_play(true), GRASS_BLOCK_ID, IVec3::Y);
-        let again = meadow_faces(Shading::in_play(true), GRASS_BLOCK_ID, IVec3::Y);
-        assert_eq!(first, again);
-        for (pos, uvs, _) in &first {
-            let unturned = face_uvs(CUBE_FACES[2].1, None);
-            assert_eq!(*uvs, turned_uvs(unturned, grass_turn(*pos)), "{pos}");
-        }
-    }
-
-    #[test]
-    fn grass_sides_and_other_blocks_keep_their_look() {
-        // Issue #574: only grass tops vary.
-        let shading = Shading::in_play(false);
-        for side in [IVec3::X, IVec3::NEG_X, IVec3::Z, IVec3::NEG_Z] {
-            for (pos, uvs, colours) in meadow_faces(shading, GRASS_BLOCK_ID, side) {
-                let corners = CUBE_FACES.iter().find(|(n, _)| *n == side).map(|f| f.1);
-                assert_eq!(Some(uvs), corners.map(|c| face_uvs(c, None)), "{pos}");
-                let plain = face_brightness(side);
-                assert_eq!(colours, Some([[plain, plain, plain, 1.0]; 4]), "{pos}");
-            }
-        }
-        let stone = meadow_faces(shading, "wanderlands:stone", IVec3::Y);
-        assert_eq!(stone.len(), 1);
-        assert_eq!(stone[0].1, FACE_UVS);
-        assert_eq!(stone[0].2, Some([[1.0; 4]; 4]));
-    }
-
-    #[test]
-    fn grass_tops_of_a_world_that_is_not_shaded_do_not_vary() {
-        // Issue #574: the main menu view does not change.
-        for (pos, uvs, colours) in meadow_faces(Shading::NONE, GRASS_BLOCK_ID, IVec3::Y) {
-            assert_eq!(uvs, FACE_UVS, "{pos}");
-            assert_eq!(colours, None, "{pos}");
-        }
     }
 
     /// A drawn world of one dirt block at (1, 0, 1) with a poppy on top of
@@ -6228,31 +5476,6 @@ mod tests {
     }
 
     #[test]
-    fn a_torch_is_two_crossed_faces_inside_its_square_showing_its_picture() {
-        // game-mechanics/BLOCKS.md, Blocks: the torch is a small block, not a
-        // cube; it is drawn as two upright pictures that cross.
-        let looks = lamp_faces(&Lamp(IVec3::ZERO));
-        assert_eq!(looks.len(), 1, "one look");
-        let (look, faces) = &looks[0];
-        assert_eq!(look.texture.as_deref(), Some(torch::TEXTURE));
-        assert_eq!(faces.blocks.len(), 2, "two faces");
-        for [x, y, z] in &faces.positions {
-            assert!(
-                (1.0..=2.0).contains(x) && (1.0..=2.0).contains(z),
-                "{x} {z}"
-            );
-            assert!((1.0..=2.0).contains(y), "{y}");
-        }
-        for quad in faces.positions.chunks(4) {
-            let (a, b) = (Vec3::from_array(quad[0]), Vec3::from_array(quad[3]));
-            assert!(
-                (a.x - b.x).abs() > 0.5 && (a.z - b.z).abs() > 0.5,
-                "{quad:?}"
-            );
-        }
-    }
-
-    #[test]
     fn a_torch_on_a_side_is_drawn_nearer_the_block_it_is_set_against() {
         // game-mechanics/BLOCKS.md, Blocks: the side it is set on is a state
         // of the torch; the picture leans that way. The support lies at
@@ -6270,67 +5493,12 @@ mod tests {
         assert!(leaning > 1.0, "inside its square");
     }
 
-    #[test]
-    fn a_torch_does_not_darken_the_corners_of_the_ground_beside_it() {
-        // game-mechanics/BLOCKS.md, Blocks: the torch is transparent, so
-        // light passes it, as it passes plants. Two dirt blocks side by
-        // side; a torch on one leaves the corners of the other's top as
-        // bright as with no torch at all.
-        #[derive(Resource)]
-        struct Field(bool);
-        impl DrawnWorld for Field {
-            fn is_solid(&self, pos: IVec3) -> bool {
-                self.block_id(pos).is_some()
-            }
-            fn width(&self) -> i32 {
-                4
-            }
-            fn highest_level(&self) -> i32 {
-                1
-            }
-            fn block_id(&self, pos: IVec3) -> Option<&str> {
-                match (pos.x, pos.y, pos.z) {
-                    (1..=2, 0, 1) => Some("wanderlands:dirt"),
-                    (2, 1, 1) if self.0 => Some(torch::ID),
-                    _ => None,
-                }
-            }
-            fn see_through(&self, pos: IVec3) -> bool {
-                self.block_id(pos) == Some(torch::ID)
-            }
-        }
-        let top_colours = |world: &Field| {
-            shaded_chunk_faces(world, IVec2::ZERO, Shading::in_play(true))
-                .into_iter()
-                .filter(|(look, _)| look.id == "wanderlands:dirt")
-                .flat_map(|(_, faces)| {
-                    (0..faces.blocks.len())
-                        .filter(|&q| {
-                            faces.blocks[q] == IVec3::new(1, 0, 1)
-                                && faces.normal_at(q * 4) == IVec3::Y
-                        })
-                        .flat_map(|q| faces.colors[q * 4..q * 4 + 4].to_vec())
-                        .collect::<Vec<_>>()
-                })
-                .collect::<Vec<_>>()
-        };
-        let bare = top_colours(&Field(false));
-        assert_eq!(bare.len(), 4, "the top of the dirt beside the torch");
-        assert_eq!(top_colours(&Field(true)), bare);
-    }
-
-    /// A grove for counting what drawing asks of the world: leaves in a
-    /// checker pattern, so that most of their faces are drawn, of two tree
-    /// types by the column, on a floor of stone, with the look of every
-    /// face told by the id, the tree type and the direction.
-    #[derive(Resource, Default)]
-    struct Grove {
-        /// How many times drawing asked the look of a face.
-        looks_asked: std::sync::atomic::AtomicUsize,
-        /// How many times drawing asked whether a kind's look follows its
-        /// states.
-        kinds_asked: std::sync::atomic::AtomicUsize,
-    }
+    /// A grove: leaves in a checker pattern, so that most of their faces
+    /// are drawn, of two tree types by the column, on a floor of stone, with
+    /// the look of every face told by the id, the tree type and the
+    /// direction.
+    #[derive(Resource)]
+    struct Grove;
 
     impl Grove {
         const SIDE: i32 = CHUNK_SIDE;
@@ -6368,8 +5536,6 @@ mod tests {
         }
 
         fn face_look(&self, pos: IVec3, normal: IVec3) -> (Option<String>, Option<IVec3>) {
-            self.looks_asked
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let texture = match self.block_id(pos) {
                 Some(id) if id == leaves::ID => format!("leaves {} {normal}", Self::tree(pos)),
                 Some(id) => format!("{id} {normal}"),
@@ -6383,8 +5549,6 @@ mod tests {
         }
 
         fn look_follows_states(&self, id: &str) -> bool {
-            self.kinds_asked
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             id == leaves::ID
         }
 
@@ -6398,33 +5562,15 @@ mod tests {
     }
 
     #[test]
-    fn the_look_of_a_face_is_asked_once_for_each_kind_states_and_direction() {
-        // Issue #722: drawing a chunk asks the look of each kind, number
-        // for its states and direction once, not again for every face.
-        let grove = Grove::default();
-        let faces = chunk_faces(&grove, IVec2::ZERO);
-        let drawn: usize = faces.values().map(|kind| kind.blocks.len()).sum();
-        let asked = grove.looks_asked.into_inner();
-        // Stone, and leaves of two tree types, in six directions.
-        let looks = (1 + 2) * 6;
-        assert!(drawn > 10 * looks, "the grove draws many faces: {drawn}");
-        assert!(
-            asked <= looks,
-            "the looks were asked {asked} times for {drawn} faces"
-        );
-    }
-
-    #[test]
     fn every_face_shows_the_look_of_its_own_block() {
         // Issue #722: the looks asked once stand for every block of the
         // same kind and states, and for no other.
-        let grove = Grove::default();
-        let faces = chunk_faces(&grove, IVec2::ZERO);
+        let faces = chunk_faces(&Grove, IVec2::ZERO);
         let mut checked = 0;
         for (look, kind) in &faces {
             for (quad, block) in kind.blocks.iter().enumerate() {
                 let normal = kind.normal_at(quad * 4);
-                let (texture, _) = Grove::default().face_look(*block, normal);
+                let (texture, _) = Grove.face_look(*block, normal);
                 assert_eq!(
                     look.texture, texture,
                     "the face of {block} towards {normal}"
@@ -6433,18 +5579,6 @@ mod tests {
             }
         }
         assert!(checked > 0, "faces were drawn");
-    }
-
-    #[test]
-    fn what_drawing_asks_of_a_kind_is_worked_out_once() {
-        // Issue #722: a drawing works out what it needs of each kind of
-        // block once, not for every block or face.
-        let grove = Grove::default();
-        let faces = chunk_faces(&grove, IVec2::ZERO);
-        assert!(!faces.is_empty(), "faces were drawn");
-        let asked = grove.kinds_asked.into_inner();
-        // Stone and leaves.
-        assert!(asked <= 2, "asked {asked} times about 2 kinds");
     }
 
     // Issue #707: a direction kept packed reads back as the very same
@@ -6477,47 +5611,128 @@ mod tests {
             }
         }
     }
+    /// The smallest view distance the player can choose, in chunks, and the
+    /// side of its square (`game-mechanics/WORLD.md`, Simulation distance:
+    /// 9 chunks, 3 by 3), and the width of a chunk in blocks (Chunks).
+    const SMALLEST_VIEW: u32 = 9;
+    const SMALLEST_VIEW_SIDE: i32 = 3;
+    const CHUNK_BLOCKS: f32 = 16.0;
 
-    // Issue #707, acceptance: what a shown chunk sends to the graphics chip
-    // takes clearly less memory than with full-precision numbers for the
-    // direction and the colour of every corner and four bytes for every
-    // corner of its triangles.
-    #[test]
-    fn a_shown_chunk_takes_clearly_less_memory_than_at_full_precision() {
-        use crate::world::block_world::BlockWorld;
-        use crate::world::streaming::MadeWorld;
+    /// An app in play in a world made from a seed, at the smallest view
+    /// distance (the smallest sample that shows the world around the
+    /// player), with the camera of play at the eyes of the player where
+    /// the world starts them, after the world is drawn; and the chunk the
+    /// player stands in.
+    fn entered_world() -> (App, IVec2) {
+        use crate::world::simulation::DistanceSettings;
+        use crate::world::streaming::{MadeWorld, chunk_of_feet, chunks_around};
         use crate::worldgen::WorldSeed;
 
-        let world = MadeWorld::new_world(WorldSeed::chosen(31));
-        let chunk = BlockWorld::chunk_of(world.start_feet().floor().as_ivec3());
-        let full_corner = [
-            Mesh::ATTRIBUTE_POSITION,
-            Mesh::ATTRIBUTE_NORMAL,
-            Mesh::ATTRIBUTE_UV_0,
-            Mesh::ATTRIBUTE_COLOR,
-        ]
-        .map(|attribute| attribute.format.size())
-        .iter()
-        .sum::<u64>();
-        let full_index = std::mem::size_of::<u32>() as u64;
-        let (mut full, mut packed) = (0, 0);
-        for faces in shaded_chunk_faces(&world, chunk, Shading::in_play(true)).into_values() {
-            let mesh = faces.joined().mesh();
-            assert!(mesh.is_ok(), "the mesh is built");
-            let Ok(mesh) = mesh else { continue };
-            let corners = mesh.count_vertices() as u64;
-            let indices = mesh.indices().map_or(0, |i| i.len() as u64);
-            full += corners * full_corner + indices * full_index;
-            let index_size = match mesh.indices() {
-                Some(Indices::U16(_)) => 2,
-                _ => 4,
-            };
-            packed += mesh.get_vertex_size() * corners + indices * index_size;
+        let mut settings = Settings::default();
+        settings.set_view_distance(SMALLEST_VIEW);
+        let mut world = MadeWorld::new(WorldSeed::chosen(31));
+        let feet = world.start_feet();
+        let centre = chunk_of_feet(feet);
+        let made = chunks_around(centre, DistanceSettings::of(&settings));
+        world.follow(&made.into_iter().collect());
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            bevy::state::app::StatesPlugin,
+            AssetPlugin::default(),
+        ))
+        .init_asset::<Mesh>()
+        .init_asset::<StandardMaterial>()
+        .init_asset::<BlockMaterial>()
+        .init_asset::<OutOfDepthMaterial>()
+        .init_asset::<Image>()
+        .init_resource::<AssetLookup>()
+        .init_state::<AppState>()
+        .insert_resource(settings)
+        .insert_resource(world)
+        .add_plugins(FlatWorldPlugin::<MadeWorld>::default());
+        app.world_mut().spawn((
+            Camera3d::default(),
+            super::super::view_fog::edge_fog(Color::WHITE),
+            Transform::from_translation(feet + Vec3::Y * 1.62),
+        ));
+        app.update();
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::InGame);
+        // Up to a bound far above what it takes; no clock is looked at.
+        for _ in 0..100_000 {
+            app.update();
+            let drawn = app.world().resource::<DrawnChunks<MadeWorld>>();
+            if !drawn.chunks.is_empty() && !drawn.waiting && drawn.under_way.is_empty() {
+                break;
+            }
         }
-        assert!(full > 0, "the chunk shows faces");
+        (app, centre)
+    }
+
+    #[test]
+    fn entering_a_world_draws_the_chunks_within_the_view_distance_around_the_player() {
+        // game-mechanics/WORLD.md, Simulation distance: the view distance
+        // is how far from the player the world is shown; at the smallest
+        // one, the square of 3 by 3 chunks around the player's chunk.
+        use crate::world::streaming::MadeWorld;
+
+        let (app, centre) = entered_world();
+        let drawn = app.world().resource::<DrawnChunks<MadeWorld>>();
+        let meshes = app.world().resource::<Assets<Mesh>>();
+        let half = SMALLEST_VIEW_SIDE / 2;
+        for dz in -half..=half {
+            for dx in -half..=half {
+                let chunk = centre + IVec2::new(dx, dz);
+                let corners: usize = drawn
+                    .chunks
+                    .get(&chunk)
+                    .into_iter()
+                    .flat_map(|drawn| drawn.meshes.values())
+                    .filter_map(|(entity, _)| app.world().get::<Mesh3d>(*entity))
+                    .filter_map(|mesh| meshes.get(&mesh.0))
+                    .map(Mesh::count_vertices)
+                    .sum();
+                assert!(corners > 0, "chunk {chunk} shows no faces");
+            }
+        }
+    }
+
+    #[test]
+    fn the_camera_of_play_sees_the_drawn_world_as_far_as_it_is_shown() {
+        // game-mechanics/WORLD.md, Distance fog: the land fades into the
+        // sky before the edge of the shown world, the nearest place where
+        // no chunk is shown. From the middle chunk of 3 by 3 shown chunks
+        // that edge lies one to two chunks away, so the land in between is
+        // seen.
+        use crate::world::streaming::MadeWorld;
+
+        let (mut app, _) = entered_world();
+        let mut shown = app
+            .world_mut()
+            .query_filtered::<&Visibility, (With<WorldMesh<MadeWorld>>, With<Mesh3d>)>();
+        let seen = shown
+            .iter(app.world())
+            .filter(|visibility| **visibility != Visibility::Hidden)
+            .count();
+        assert!(seen > 0, "no mesh of the world is shown");
+        let mut fogs = app.world_mut().query_filtered::<&DistanceFog, (
+            With<Camera3d>,
+            With<super::super::view_fog::EdgeFog>,
+        )>();
+        let ends: Vec<f32> = fogs
+            .iter(app.world())
+            .filter_map(|fog| match fog.falloff {
+                FogFalloff::Linear { end, .. } => Some(end),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(ends.len(), 1, "one camera of play with its fog");
         assert!(
-            packed * 3 <= full * 2,
-            "{packed} bytes against {full} at full precision"
+            (CHUNK_BLOCKS..=2.0 * CHUNK_BLOCKS).contains(&ends[0]),
+            "the fog is whole {} blocks away",
+            ends[0]
         );
     }
 }

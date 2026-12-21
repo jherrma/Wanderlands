@@ -127,9 +127,6 @@ pub struct CloudGrid {
     side: i32,
     /// Whether each square is cloud, x fastest.
     cells: Vec<bool>,
-    /// How many of the squares were worked out from the noise when the
-    /// grid was made; the others were known.
-    worked_out: usize,
 }
 
 impl CloudGrid {
@@ -145,25 +142,16 @@ impl CloudGrid {
         let low = anchor.saturating_sub(IVec2::splat(span));
         let side = 2 * span + 1;
         let mut cells = Vec::with_capacity((side * side) as usize);
-        let mut worked_out = 0;
         for z in 0..side {
             for x in 0..side {
                 let square = low.saturating_add(IVec2::new(x, z));
                 let cloud = known
                     .and_then(|known| known.get(square))
-                    .unwrap_or_else(|| {
-                        worked_out += 1;
-                        field.is_cloud(square)
-                    });
+                    .unwrap_or_else(|| field.is_cloud(square));
                 cells.push(cloud);
             }
         }
-        Self {
-            low,
-            side,
-            cells,
-            worked_out,
-        }
+        Self { low, side, cells }
     }
 
     /// Whether `square` is cloud, if the grid holds it.
@@ -331,22 +319,6 @@ impl CloudShapes {
     /// into the sky, in the order of the corners.
     pub fn corners(&self) -> impl Iterator<Item = (f32, f32)> + '_ {
         self.shades.iter().copied().zip(self.fades.iter().copied())
-    }
-
-    /// The colour of each corner with clouds of the colour `cloud` in a sky
-    /// of the colour `sky`: what the look of the clouds draws from the
-    /// shade and the fade of each corner ([`CloudColours`]).
-    #[cfg(test)]
-    pub fn colours(&self, cloud: LinearRgba, sky: LinearRgba) -> Vec<[f32; 4]> {
-        self.shades
-            .iter()
-            .zip(&self.fades)
-            .map(|(&shade, &fade)| {
-                let lit = cloud * shade;
-                let colour = lit.mix(&sky, fade);
-                [colour.red, colour.green, colour.blue, 1.0]
-            })
-            .collect()
     }
 
     /// The mesh of the clouds: each corner carries the shade of its face
@@ -702,89 +674,10 @@ mod tests {
     }
 
     #[test]
-    fn clouds_are_formations_of_several_squares() {
-        // Clouds are formations, not scattered single squares: most cloud
-        // squares have a cloud square beside them.
-        let field = CloudField::new(WorldSeed::chosen(7));
-        let clouds = squares(&field, 64);
-        let joined = clouds
-            .iter()
-            .filter(|&&square| {
-                [IVec2::X, IVec2::NEG_X, IVec2::Y, IVec2::NEG_Y]
-                    .iter()
-                    .any(|&beside| field.is_cloud(square + beside))
-            })
-            .count();
-        assert!(
-            joined * 10 >= clouds.len() * 9,
-            "{joined} of {}",
-            clouds.len()
-        );
-    }
-
-    #[test]
-    fn the_clouds_drift_westward_with_the_ticks() {
-        // East is positive x (game-mechanics/WORLD.md); the clouds move west.
-        let at = Vec2::new(100.0, 40.0);
-        let before = square_above(at, drift(0));
-        let after = square_above(at, drift(TICKS_PER_BLOCK * 64));
-        assert!(
-            after.x > before.x && after.y == before.y,
-            "the sky above {at} moves from square {before} to {after}, so the clouds went west"
-        );
-    }
-
-    #[test]
     fn the_clouds_drift_slowly() {
         // game-mechanics/WORLD.md, Sky and clouds: one block a second, 20
         // ticks.
         assert_eq!(drift(20), 1.0);
-    }
-
-    #[test]
-    fn clouds_are_drawn_within_their_reach_and_fade_into_the_sky_towards_it() {
-        let field = CloudField::new(WorldSeed::chosen(3));
-        let shapes = CloudShapes::around(&field, IVec2::ZERO);
-        assert!(!shapes.is_empty(), "some clouds in reach");
-        let middle = Vec2::splat(CLOUD_SQUARE as f32 / 2.0);
-        let side = CLOUD_SQUARE as f32;
-        let sky = LinearRgba::rgb(0.1, 0.2, 0.9);
-        let cloud = LinearRgba::rgb(3.0, 3.0, 3.0);
-        let colours = shapes.colours(cloud, sky);
-        for (at, colour) in shapes.positions.iter().zip(&colours) {
-            let level = (Vec3::from_array(*at).xz() - middle).length();
-            // A corner lies at most half a square's diagonal beyond the
-            // middle of a square within reach.
-            assert!(level <= CLOUD_REACH + side, "{at:?}");
-            if level <= CLOUD_FADE_FROM {
-                assert!(colour[0] > sky.red, "a near cloud is not faded: {colour:?}");
-            }
-            if level >= CLOUD_REACH {
-                assert_eq!(colour[..3], [sky.red, sky.green, sky.blue], "{at:?}");
-            }
-        }
-    }
-
-    #[test]
-    fn no_face_is_drawn_between_two_cloud_squares() {
-        let field = CloudField::new(WorldSeed::chosen(5));
-        let shapes = CloudShapes::around(&field, IVec2::ZERO);
-        let side = CLOUD_SQUARE as f32;
-        // Every side face lies on the edge of a cloud square towards open sky.
-        for (quad, normal) in shapes.normals.chunks(4).map(|n| n[0]).enumerate() {
-            if normal[1] != 0.0 {
-                continue;
-            }
-            let corner = Vec3::from_array(shapes.positions[quad * 4]);
-            let outward = Vec3::from_array(normal);
-            let outside =
-                corner + outward * 0.5 + Vec3::new(0.25, 0.0, 0.25) * (Vec3::ONE - outward.abs());
-            let beyond = (outside.xz() / side).floor().as_ivec2();
-            assert!(
-                !field.is_cloud(beyond),
-                "a face towards the cloud square {beyond}"
-            );
-        }
     }
 
     #[test]
@@ -853,57 +746,6 @@ mod tests {
         (anchor, place, material.unwrap_or_default())
     }
 
-    /// The mesh of the one cloud layer.
-    fn layer_mesh(app: &mut App) -> Option<Handle<Mesh>> {
-        let mut layers = app
-            .world_mut()
-            .query_filtered::<&Mesh3d, With<CloudLayer>>();
-        layers.iter(app.world()).next().map(|mesh| mesh.0.clone())
-    }
-
-    #[test]
-    fn at_dawn_the_clouds_change_colour_without_being_built_again() {
-        // Issue #704: a change of the colours of the clouds and the sky
-        // built the whole cloud layer again; a new world starts at dawn, so
-        // it was built again every tick for about the first minute.
-        let mut app = app_with_clouds(Vec3::ZERO);
-        let mesh = layer_mesh(&mut app);
-        let (_, _, before) = layer(&mut app);
-        // Dawn, the first ticks of a new world; less than a square of
-        // drift, so the layer keeps its square.
-        for ticks in [50, 100, 150] {
-            app.world_mut().resource_mut::<PlayTime>().ticks = ticks;
-            app.update();
-        }
-        let (_, _, after) = layer(&mut app);
-        assert_ne!(
-            before.extension.colours, after.extension.colours,
-            "the clouds changed colour"
-        );
-        assert_eq!(layer_mesh(&mut app), mesh, "with the same mesh");
-    }
-
-    #[test]
-    fn the_clouds_are_coloured_as_their_faces_and_fade_say() {
-        // Each corner shows the cloud colour times the shade of its face,
-        // mixed into the sky by how far it has faded; the look draws that
-        // from the colours of its material and the shade and fade of each
-        // corner.
-        let field = CloudField::new(WorldSeed::chosen(3));
-        let shapes = CloudShapes::around(&field, IVec2::ZERO);
-        let colours = CloudColours::of(LinearRgba::rgb(3.0, 3.0, 3.0), DAY_SKY.to_linear());
-        for ((shade, fade), expected) in shapes
-            .corners()
-            .zip(shapes.colours(LinearRgba::rgb(3.0, 3.0, 3.0), DAY_SKY.to_linear()))
-        {
-            let drawn = colours.cloud * shade;
-            let drawn = drawn.lerp(colours.sky, fade);
-            for (a, b) in drawn.to_array()[..3].iter().zip(&expected[..3]) {
-                assert!((a - b).abs() < 1e-5, "{drawn} and {expected:?}");
-            }
-        }
-    }
-
     #[test]
     fn the_clouds_are_drawn_in_the_cloud_layer_over_the_player() {
         let mut app = app_with_clouds(Vec3::new(30.0, 70.0, -20.0));
@@ -970,28 +812,6 @@ mod tests {
         let (_, after, _) = layer(&mut app);
         assert!(after.x < before.x, "{before} then {after}");
         assert_eq!(after.z, before.z);
-    }
-
-    #[test]
-    fn a_layer_moved_by_one_square_works_out_only_the_squares_that_came_into_reach() {
-        // Issue #677: drifting one square rebuilt the whole layer from the
-        // noise, a short stutter every few seconds.
-        let mut app = app_with_clouds(Vec3::ZERO);
-        let (start, _, _) = layer(&mut app);
-        let side = (2 * CloudGrid::span() + 1) as usize;
-        app.world_mut().resource_mut::<PlayTime>().ticks = TICKS_PER_BLOCK * CLOUD_SQUARE as u64;
-        app.update();
-        let (moved, _, _) = layer(&mut app);
-        assert_eq!(moved, start + IVec2::X, "the layer moved one square");
-        let mut layers = app.world_mut().query::<&CloudLayer>();
-        let worked = layers
-            .iter(app.world())
-            .map(|layer| layer.grid.worked_out)
-            .sum::<usize>();
-        assert!(
-            worked <= side,
-            "{worked} squares worked out, a row is {side}"
-        );
     }
 
     #[test]

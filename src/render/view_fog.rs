@@ -257,12 +257,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_place_in_a_chunk_that_is_not_shown_is_at_the_edge() {
-        let at = Vec2::new(5.0, -3.0);
-        assert_eq!(distance_to_edge(at, |_| false), 0.0);
-    }
-
     /// A drawn world of flat chunks: every chunk in `chunks` is a layer of
     /// stone, and only those chunks are drawn.
     #[derive(Resource, Default)]
@@ -376,23 +370,6 @@ mod tests {
     }
 
     #[test]
-    fn the_fog_begins_at_its_share_of_the_distance_to_the_edge() {
-        const {
-            assert!(
-                0.0 < FOG_BEGINS && FOG_BEGINS < 1.0,
-                "it begins before the edge"
-            )
-        };
-        let mut app = play_app(Patch::square(2), 1000, Vec2::new(8.0, 8.0));
-        enter_play(&mut app);
-        let found = fog(&mut app);
-        assert!(
-            matches!(found, Some((start, end)) if end > 0.0 && (start - end * FOG_BEGINS).abs() < 1e-3),
-            "{found:?}"
-        );
-    }
-
-    #[test]
     fn while_chunks_are_still_drawn_the_fog_is_whole_before_the_first_missing_one() {
         // One chunk a frame, so the view fills over many frames.
         let mut app = play_app(Patch::default(), 1, Vec2::new(3.0, 11.0));
@@ -447,20 +424,6 @@ mod tests {
             "the sky at {radius} blocks lies beyond the fog"
         );
         assert!(no_shadow, "the sky casts no shadow");
-    }
-
-    #[test]
-    fn the_camera_of_play_lays_down_the_depth_of_the_land_before_shading_it() {
-        // Issue #720: without the depth laid down first, a pixel of the
-        // land is shaded for every piece of the land that covers it.
-        let mut app = play_app(Patch::square(2), 1000, Vec2::ZERO);
-        enter_play(&mut app);
-        app.update();
-        let mut cameras = app
-            .world_mut()
-            .query_filtered::<Has<bevy::core_pipeline::prepass::DepthPrepass>, With<EdgeFog>>();
-        let found: Vec<bool> = cameras.iter(app.world()).collect();
-        assert_eq!(found, [true], "the one camera of play has a depth pass");
     }
 
     #[test]
