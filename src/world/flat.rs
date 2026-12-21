@@ -35,7 +35,7 @@ const SURFACE_LEVEL: i32 = 64;
 const SHOWN_CHUNKS: i32 = 4;
 
 /// The block kinds of the shown test world: air and the grass block, id
-/// `wanderlands:grass_block` (`game-mechanics/BLOCKS.md`).
+/// `wanderlands:block:grass_block` (`game-mechanics/BLOCKS.md`).
 pub fn shown_registry() -> BlockRegistry {
     let mut registry = BlockRegistry::new();
     // The grass block is a valid, new id, so adding it cannot fail; if it

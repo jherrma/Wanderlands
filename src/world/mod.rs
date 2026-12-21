@@ -254,7 +254,7 @@ mod tests {
         );
     }
 
-    const SAND: &str = "wanderlands:sand";
+    const SAND: &str = "wanderlands:block:sand";
 
     /// A test app in the shown world, in game in `mode`, where the player
     /// breaks the pointed block while the left button is held and sand and
@@ -369,7 +369,7 @@ mod tests {
         assert_eq!(broken.len(), 1, "one block broke");
         assert_eq!(
             broken[0].drops,
-            vec![ItemStack::new(SAND, 1)],
+            vec![ItemStack::of_block(SAND, 1)],
             "sand drops itself"
         );
     }
@@ -392,13 +392,15 @@ mod tests {
             assert_eq!(shown(&app).block_id(grass), None, "{mode:?}: broken");
             assert_eq!(
                 shown(&app).items(),
-                [(grass, "wanderlands:dirt".to_owned(), 1)],
+                [(grass, "wanderlands:item:dirt".to_owned(), 1)],
                 "{mode:?}: one dirt lies where the grass block was"
             );
         }
     }
 
-    const POPPY: &str = "wanderlands:poppy";
+    const POPPY: &str = "wanderlands:block:poppy";
+    /// The item a broken poppy gives (`game-mechanics/BLOCKS.md`, Ids).
+    const POPPY_ITEM: &str = "wanderlands:item:poppy";
 
     #[test]
     fn a_flower_breaks_in_one_tick_of_survival_and_lies_as_its_own_item() {
@@ -412,7 +414,7 @@ mod tests {
         assert_eq!(shown(&app).block_id(flower), None, "broken in one tick");
         assert_eq!(
             shown(&app).items(),
-            [(flower, POPPY.to_owned(), 1)],
+            [(flower, POPPY_ITEM.to_owned(), 1)],
             "the poppy lies where it stood"
         );
     }
@@ -440,7 +442,7 @@ mod tests {
             );
             let items = shown(&app).items();
             assert!(
-                items.contains(&(flower, POPPY.to_owned(), 1)),
+                items.contains(&(flower, POPPY_ITEM.to_owned(), 1)),
                 "{mode:?}: the poppy lies where it stood: {items:?}"
             );
         }
@@ -815,7 +817,7 @@ mod tests {
     // a chance of 1 in 50).
     #[test]
     fn a_decayed_crown_leaves_its_drops_lying_on_the_ground_below() {
-        use crate::blocks::kinds::sapling::SAPLING_ID;
+        use crate::blocks::kinds::sapling::SAPLING_ITEM_ID;
         use crate::blocks::state::{BlockStates, TREE_TYPE};
         use crate::blocks::tree_type::TreeType;
         use crate::crafting::recipes::STICK_ID;
@@ -869,7 +871,7 @@ mod tests {
         for item in world.items() {
             let stack = &item.stack;
             let sapling =
-                stack.id == SAPLING_ID && stack.count == 1 && stack.states == sapling_states;
+                stack.id == SAPLING_ITEM_ID && stack.count == 1 && stack.states == sapling_states;
             let sticks = stack.id == STICK_ID && (1..=2).contains(&stack.count);
             assert!(sapling || sticks, "a drop of decayed leaves: {stack:?}");
             let ground = world.on_top(item.position);

@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::blocks::state::BlockStates;
-use crate::ids::is_valid_id;
+use crate::ids::current_item_id;
 use crate::items::stack::ItemStack;
 
 /// The JSON form of one item stack.
@@ -39,11 +39,10 @@ impl StackJson {
     /// The stack, or `None` when its id or one of its states breaks the
     /// rules of ids and states (`game-mechanics/BLOCKS.md`, Ids and
     /// Blocks: ids and states). An id that is
-    /// valid but not present is kept.
+    /// valid but not present is kept, and an item id of the earlier form
+    /// `namespace:name` reads as the item `namespace:item:name`.
     pub(super) fn stack(self) -> Option<ItemStack> {
-        if !is_valid_id(&self.id) {
-            return None;
-        }
+        let id = current_item_id(&self.id)?;
         let states = self
             .states
             .iter()
@@ -51,7 +50,7 @@ impl StackJson {
                 states.with(name, value)
             })
             .ok()?;
-        Some(ItemStack::new(&self.id, self.count).with_states(states))
+        Some(ItemStack::new(&id, self.count).with_states(states))
     }
 }
 
@@ -72,7 +71,7 @@ mod tests {
     #[test]
     fn a_stack_reads_back_with_its_states() {
         let birch = crate::blocks::state::tree_states("birch");
-        let stack = ItemStack::new("wanderlands:planks", 12).with_states(birch);
+        let stack = ItemStack::new("wanderlands:item:planks", 12).with_states(birch);
         let json = serde_json::to_string(&StackJson::of(&stack)).unwrap_or_default();
         assert_eq!(read(&json), Some(stack));
     }
@@ -82,8 +81,23 @@ mod tests {
     #[test]
     fn a_stack_saved_without_states_reads_back_with_none() {
         assert_eq!(
+            read(r#"{"id": "wanderlands:item:dirt", "count": 3}"#),
+            Some(ItemStack::new("wanderlands:item:dirt", 3))
+        );
+    }
+
+    // A save of an earlier `save_format` names an item `namespace:name`; it reads as the item of
+    // that name (game-mechanics/BLOCKS.md, Ids).
+    #[test]
+    fn a_stack_under_an_id_of_the_earlier_form_reads_as_that_item() {
+        assert_eq!(
             read(r#"{"id": "wanderlands:dirt", "count": 3}"#),
-            Some(ItemStack::new("wanderlands:dirt", 3))
+            Some(ItemStack::new("wanderlands:item:dirt", 3))
+        );
+        assert_eq!(
+            read(r#"{"id": "gone_pack:gem", "count": 1}"#),
+            Some(ItemStack::new("gone_pack:item:gem", 1)),
+            "an item of a pack that is gone keeps its pack"
         );
     }
 
@@ -98,7 +112,8 @@ mod tests {
             r#"{"tree_type": "Birch!"}"#,
             r#"{"tree_type": ""}"#,
         ] {
-            let json = format!(r#"{{"id": "wanderlands:planks", "count": 1, "states": {states}}}"#);
+            let json =
+                format!(r#"{{"id": "wanderlands:item:planks", "count": 1, "states": {states}}}"#);
             assert_eq!(read(&json), None, "{states}");
         }
     }

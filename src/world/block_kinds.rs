@@ -86,10 +86,10 @@ mod tests {
     fn grove() -> Grove {
         let mut registry = BlockRegistry::bootstrap();
         let mut add = |id: &str| registry.register(id).expect("a new, valid id");
-        let log = add("wanderlands:log");
+        let log = add("wanderlands:block:log");
         let leaves = add(leaves::ID);
         let sapling = add(SAPLING_ID);
-        let grass = add("wanderlands:grass");
+        let grass = add("wanderlands:block:grass");
         let stone = registry.kind(STONE_ID).expect("stone is bootstrapped");
         Grove {
             registry,

@@ -22,7 +22,7 @@ use crate::items::tools::Tool;
 use crate::modes::GameMode;
 
 /// The id of the glass block (`game-mechanics/BLOCKS.md`, Ids).
-pub const ID: &str = "wanderlands:glass";
+pub const ID: &str = "wanderlands:block:glass";
 
 /// The logical name of the glass block's face texture, the same on every
 /// face, for the asset lookup.

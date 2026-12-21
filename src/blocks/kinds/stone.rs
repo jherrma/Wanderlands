@@ -37,7 +37,7 @@ pub enum Needs {
 /// One block kind of this module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StoneDef {
-    /// The full block id, `namespace:name` (`game-mechanics/BLOCKS.md`, Ids).
+    /// The full block id, `namespace:block:descriptor` (`game-mechanics/BLOCKS.md`, Ids).
     pub id: &'static str,
     /// The player stands on it and cannot walk through it.
     pub solid: bool,
@@ -63,9 +63,13 @@ pub struct StoneDef {
 pub const DROP_COUNT: u32 = 1;
 
 /// The id of cobblestone (`game-mechanics/BLOCKS.md`, Ids).
-pub const COBBLESTONE_ID: &str = "wanderlands:cobblestone";
+pub const COBBLESTONE_ID: &str = "wanderlands:block:cobblestone";
+/// The id of the cobblestone item (`game-mechanics/BLOCKS.md`, Ids).
+pub const COBBLESTONE_ITEM_ID: &str = "wanderlands:item:cobblestone";
 /// The id of stone (`game-mechanics/BLOCKS.md`, Ids).
-pub const STONE_ID: &str = "wanderlands:stone";
+pub const STONE_ID: &str = "wanderlands:block:stone";
+/// The id of the stone item (`game-mechanics/BLOCKS.md`, Ids).
+pub const STONE_ITEM_ID: &str = "wanderlands:item:stone";
 
 /// Stone, cobblestone, the five ores and obsidian, and the blocks mods add. Their breaking times
 /// follow from their hardness (`game-mechanics/BREAKING-TIMES.md`, Breaking times). They are
@@ -131,13 +135,13 @@ mod tests {
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
-    const STONE: &str = "wanderlands:stone";
-    const COBBLESTONE: &str = "wanderlands:cobblestone";
-    const COAL_ORE: &str = "wanderlands:coal_ore";
-    const COPPER_ORE: &str = "wanderlands:copper_ore";
-    const IRON_ORE: &str = "wanderlands:iron_ore";
-    const GOLD_ORE: &str = "wanderlands:gold_ore";
-    const DIAMOND_ORE: &str = "wanderlands:diamond_ore";
+    const STONE: &str = "wanderlands:block:stone";
+    const COBBLESTONE: &str = "wanderlands:block:cobblestone";
+    const COAL_ORE: &str = "wanderlands:block:coal_ore";
+    const COPPER_ORE: &str = "wanderlands:block:copper_ore";
+    const IRON_ORE: &str = "wanderlands:block:iron_ore";
+    const GOLD_ORE: &str = "wanderlands:block:gold_ore";
+    const DIAMOND_ORE: &str = "wanderlands:block:diamond_ore";
 
     /// The ids of `game-mechanics/BLOCKS.md` (Blocks: ids and states).
     const ALL: [&str; 7] = [
@@ -214,7 +218,7 @@ mod tests {
         for material in MATERIALS {
             assert_eq!(
                 drops(def(STONE), pickaxe(material)),
-                Some((COBBLESTONE, DROP_COUNT)),
+                Some((COBBLESTONE_ITEM_ID, DROP_COUNT)),
                 "{material:?} pickaxe on stone"
             );
         }
@@ -225,7 +229,7 @@ mod tests {
         for material in MATERIALS {
             assert_eq!(
                 drops(def(COBBLESTONE), pickaxe(material)),
-                Some((COBBLESTONE, DROP_COUNT)),
+                Some((COBBLESTONE_ITEM_ID, DROP_COUNT)),
                 "{material:?} pickaxe on cobblestone"
             );
         }
@@ -235,11 +239,11 @@ mod tests {
     fn each_ore_drops_its_own_item() {
         // specification/BLOCKS.md, Ores. The item ids are proposed.
         let expected = [
-            (COAL_ORE, "wanderlands:coal"),
-            (COPPER_ORE, "wanderlands:raw_copper"),
-            (IRON_ORE, "wanderlands:raw_iron"),
-            (GOLD_ORE, "wanderlands:raw_gold"),
-            (DIAMOND_ORE, "wanderlands:diamond"),
+            (COAL_ORE, "wanderlands:item:coal"),
+            (COPPER_ORE, "wanderlands:item:raw_copper"),
+            (IRON_ORE, "wanderlands:item:raw_iron"),
+            (GOLD_ORE, "wanderlands:item:raw_gold"),
+            (DIAMOND_ORE, "wanderlands:item:diamond"),
         ];
         for (ore, item) in expected {
             assert_eq!(def(ore).drop, item, "{ore}");

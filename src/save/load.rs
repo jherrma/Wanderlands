@@ -456,8 +456,8 @@ mod tests {
     use crate::world::streaming::ChunkStreamingPlugin;
 
     const SEED: u64 = 0x5a7e;
-    const STONE: &str = "wanderlands:stone";
-    const FURNACE: &str = "wanderlands:furnace";
+    const STONE: &str = "wanderlands:block:stone";
+    const FURNACE: &str = "wanderlands:block:furnace";
 
     fn corner(chunk: IVec2) -> IVec2 {
         BlockWorld::chunk_corner(chunk).unwrap_or_default()
@@ -676,17 +676,21 @@ mod tests {
         let here = middle_of(IVec2::ZERO) + Vec3::new(0.1, -100.3, -2.7);
         {
             let mut world = app.world_mut().resource_mut::<MadeWorld>();
-            let dirt = ItemStack::new("wanderlands:dirt", 1);
+            let dirt = ItemStack::new("wanderlands:item:dirt", 1);
             world.put_item(here, dirt.clone(), true);
             world.put_item(here, dirt, true);
-            world.put_item(here + Vec3::X, ItemStack::new("wanderlands:sand", 17), true);
+            world.put_item(
+                here + Vec3::X,
+                ItemStack::new("wanderlands:item:sand", 17),
+                true,
+            );
         }
         let expected_items = lying_items(&app);
         assert_eq!(expected_items.len(), 3);
         {
             let mut inventory = app.world_mut().resource_mut::<Inventory>();
-            inventory.add(&ItemStack::new("wanderlands:dirt", 70));
-            inventory.add(&ItemStack::new("gone_pack:gem", 2));
+            inventory.add(&ItemStack::new("wanderlands:item:dirt", 70));
+            inventory.add(&ItemStack::new("gone_pack:item:gem", 2));
             inventory.select(6);
         }
         let expected_inventory = app.world().resource::<Inventory>().clone();
@@ -748,7 +752,7 @@ mod tests {
         let placed = app
             .world_mut()
             .resource_mut::<MadeWorld>()
-            .set_block_with_states(pos, "wanderlands:log", &lying);
+            .set_block_with_states(pos, "wanderlands:block:log", &lying);
         assert_eq!(placed, Ok(()));
         let states = |app: &App| {
             app.world()
@@ -758,13 +762,13 @@ mod tests {
         walk_to(&mut app, IVec2::new(20, 0));
         assert_eq!(block(&app, pos), None, "the chunk is unloaded");
         walk_to(&mut app, IVec2::ZERO);
-        assert_eq!(block(&app, pos).as_deref(), Some("wanderlands:log"));
+        assert_eq!(block(&app, pos).as_deref(), Some("wanderlands:block:log"));
         assert_eq!(states(&app), Some(lying.clone()), "kept while away");
 
         save(&mut app);
         leave_and_reopen(&mut app, &folder);
         walk_to(&mut app, IVec2::ZERO);
-        assert_eq!(block(&app, pos).as_deref(), Some("wanderlands:log"));
+        assert_eq!(block(&app, pos).as_deref(), Some("wanderlands:block:log"));
         assert_eq!(states(&app), Some(lying), "kept in the save");
     }
 
@@ -1049,7 +1053,7 @@ mod tests {
         let expected = if band_0_lost {
             crate::blocks::kinds::placeholder::PLACEHOLDER_ID
         } else {
-            "wanderlands:bedrock"
+            "wanderlands:block:bedrock"
         };
         assert_eq!(
             block(&app, IVec3::new(0, LOWEST_LEVEL, 0)).as_deref(),

@@ -275,13 +275,13 @@ mod tests {
                 return None;
             }
             if pos.x == 4 && pos.z == 12 && (7..=9).contains(&pos.y) {
-                return Some("wanderlands:water");
+                return Some("wanderlands:fluid:water");
             }
-            Some("wanderlands:stone")
+            Some("wanderlands:block:stone")
         }
 
         fn see_through(&self, pos: IVec3) -> bool {
-            self.block_id(pos) == Some("wanderlands:water")
+            self.block_id(pos) == Some("wanderlands:fluid:water")
         }
 
         fn hides_caves(&self) -> bool {

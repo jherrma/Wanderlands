@@ -15,8 +15,10 @@ mod tests {
     use crate::items::tools::ToolClass;
     use crate::items::tools::{Material, Tool};
 
-    const DIRT: &str = "wanderlands:dirt";
-    const GRASS_BLOCK: &str = "wanderlands:grass_block";
+    const DIRT: &str = "wanderlands:block:dirt";
+    const GRASS_BLOCK: &str = "wanderlands:block:grass_block";
+    /// The dirt item, which dirt and the grass block drop (`game-mechanics/BLOCKS.md`, Ids).
+    const DIRT_ITEM: &str = "wanderlands:item:dirt";
 
     const MATERIALS: [Material; 6] = [
         Material::Wood,
@@ -57,10 +59,10 @@ mod tests {
     #[test]
     fn dirt_drops_one_dirt_by_hand_and_with_every_tool() {
         let dirt = def(DIRT);
-        assert_eq!(drops(dirt, None), (DIRT, 1));
+        assert_eq!(drops(dirt, None), (DIRT_ITEM, 1));
         for class in OTHER_CLASSES.into_iter().chain([ToolClass::Shovel]) {
             for material in MATERIALS {
-                assert_eq!(drops(dirt, Some(Tool { class, material })), (DIRT, 1));
+                assert_eq!(drops(dirt, Some(Tool { class, material })), (DIRT_ITEM, 1));
             }
         }
     }
@@ -68,28 +70,31 @@ mod tests {
     #[test]
     fn grass_block_drops_dirt_never_itself() {
         let grass = def(GRASS_BLOCK);
-        assert_eq!(drops(grass, None), (DIRT, 1));
+        assert_eq!(drops(grass, None), (DIRT_ITEM, 1));
         for class in OTHER_CLASSES.into_iter().chain([ToolClass::Shovel]) {
             for material in MATERIALS {
-                assert_eq!(drops(grass, Some(Tool { class, material })), (DIRT, 1));
+                assert_eq!(drops(grass, Some(Tool { class, material })), (DIRT_ITEM, 1));
             }
         }
     }
 
-    const SAND: &str = "wanderlands:sand";
-    const GRAVEL: &str = "wanderlands:gravel";
+    const SAND: &str = "wanderlands:block:sand";
+    const GRAVEL: &str = "wanderlands:block:gravel";
 
     #[test]
     fn sand_and_gravel_drop_themselves_by_hand_and_with_every_tool() {
         // game-mechanics/BLOCKS.md, Blocks: drops and tools ("itself", needs nothing).
-        for id in [SAND, GRAVEL] {
+        for (id, item) in [
+            (SAND, "wanderlands:item:sand"),
+            (GRAVEL, "wanderlands:item:gravel"),
+        ] {
             let def = def(id);
-            assert_eq!(drops(def, None), (id, 1), "{id} by hand");
+            assert_eq!(drops(def, None), (item, 1), "{id} by hand");
             for class in OTHER_CLASSES.into_iter().chain([ToolClass::Shovel]) {
                 for material in MATERIALS {
                     assert_eq!(
                         drops(def, Some(Tool { class, material })),
-                        (id, 1),
+                        (item, 1),
                         "{class:?} of {material:?} on {id}"
                     );
                 }
@@ -106,10 +111,10 @@ mod tests {
         for id in [
             DIRT,
             GRASS_BLOCK,
-            "wanderlands:stone",
-            "wanderlands:workbench",
-            "wanderlands:bedrock",
-            "wanderlands:air",
+            "wanderlands:block:stone",
+            "wanderlands:block:workbench",
+            "wanderlands:block:bedrock",
+            "wanderlands:block:air",
             "wanderlands:not_a_block",
         ] {
             assert!(!falls(id), "{id} stays where it is");

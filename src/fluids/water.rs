@@ -314,10 +314,10 @@ mod tests {
         changed
     }
 
-    const STONE: &str = "wanderlands:stone";
-    const GLASS: &str = "wanderlands:glass";
-    const PANE: &str = "wanderlands:glass_pane";
-    const GRASS: &str = "wanderlands:grass";
+    const STONE: &str = "wanderlands:block:stone";
+    const GLASS: &str = "wanderlands:block:glass";
+    const PANE: &str = "wanderlands:block:glass_pane";
+    const GRASS: &str = "wanderlands:block:grass";
 
     /// A world of a few blocks: levels 0 to 63, x and z from -20 to 20, every
     /// place never set is air. It keeps the items dropped in it.
@@ -765,9 +765,9 @@ mod tests {
     fn only_air_and_passable_blocks_that_are_not_solid_are_swept_away() {
         // specification/FLUIDS.md, How water spreads.
         for id in [
-            "wanderlands:air",
+            "wanderlands:block:air",
             GRASS,
-            "wanderlands:high_grass",
+            "wanderlands:block:high_grass",
             SAPLING_ID,
             FIRE_ID,
             torch::ID,

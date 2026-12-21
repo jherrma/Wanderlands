@@ -492,9 +492,9 @@ mod tests {
         use crate::inventory::{GRID_SLOTS, HOTBAR_SLOTS};
         let mut hotbar: [Option<ItemStack>; HOTBAR_SLOTS] = Default::default();
         let mut grid: [Option<ItemStack>; GRID_SLOTS] = Default::default();
-        hotbar[0] = Some(ItemStack::new("wanderlands:dirt", 64));
-        hotbar[8] = Some(ItemStack::new("gone_pack:gem", 3));
-        grid[26] = Some(ItemStack::new("wanderlands:sand", 1));
+        hotbar[0] = Some(ItemStack::new("wanderlands:item:dirt", 64));
+        hotbar[8] = Some(ItemStack::new("gone_pack:item:gem", 3));
+        grid[26] = Some(ItemStack::new("wanderlands:item:sand", 1));
         Inventory::from_slots(hotbar, grid, 5)
     }
 
@@ -519,7 +519,7 @@ mod tests {
         use crate::inventory::HOTBAR_SLOTS;
         let pine = crate::blocks::state::tree_states("pine");
         let mut hotbar: [Option<ItemStack>; HOTBAR_SLOTS] = Default::default();
-        hotbar[2] = Some(ItemStack::new("wanderlands:planks", 4).with_states(pine));
+        hotbar[2] = Some(ItemStack::new("wanderlands:item:planks", 4).with_states(pine));
         let inventory = Inventory::from_slots(hotbar, Default::default(), 0);
         let mut metadata = metadata();
         metadata.settings.inventory = Some(inventory.clone());
@@ -695,11 +695,11 @@ mod tests {
             "selected": 99,
             "hotbar": [
                 {"id": "Not An Id", "count": 5},
-                {"id": "wanderlands:dirt", "count": 1000},
+                {"id": "wanderlands:item:dirt", "count": 1000},
                 null, null, null, null, null, null, null,
-                {"id": "wanderlands:dirt", "count": 1}
+                {"id": "wanderlands:item:dirt", "count": 1}
             ],
-            "grid": [{"id": "wanderlands:sand", "count": 0}]
+            "grid": [{"id": "wanderlands:item:sand", "count": 0}]
         });
         let read = Metadata::from_json(json.to_string().as_bytes()).map(|m| m.settings.inventory);
         assert!(
@@ -711,7 +711,7 @@ mod tests {
         assert_eq!(read.get(Slot::Hotbar(0)), None, "the bad id is left out");
         assert_eq!(
             read.get(Slot::Hotbar(1)),
-            Some(&ItemStack::new("wanderlands:dirt", 64))
+            Some(&ItemStack::new("wanderlands:item:dirt", 64))
         );
         assert_eq!(read.get(Slot::Grid(0)), None, "no stack of 0 items");
         assert_eq!(read.selected(), 0);

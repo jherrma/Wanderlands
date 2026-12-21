@@ -490,7 +490,7 @@ mod tests {
         let mut world = world();
         let at = world.start_feet().floor().as_ivec3() + IVec3::new(0, 4, 0);
         let states = crate::blocks::state::tree_states("pine");
-        let stack = ItemStack::new(WoodKind::Log.id(), 1).with_states(states);
+        let stack = ItemStack::of_block(WoodKind::Log.id(), 1).with_states(states);
         BlockAccess::drop_item(&mut world, at, stack.clone());
         let lying: Vec<_> = world
             .lying_items()
@@ -583,14 +583,14 @@ mod tests {
         let air = world.start_feet().floor().as_ivec3() + IVec3::Y;
         assert!(BlockAccess::put_block(&mut world, air, TORCH_ID));
         assert!(
-            !BlockAccess::put_block(&mut world, air, "wanderlands:stone"),
+            !BlockAccess::put_block(&mut world, air, "wanderlands:block:stone"),
             "put_block"
         );
         assert!(
             !BlockEditor::put_block_with_states(
                 &mut world,
                 air,
-                "wanderlands:stone",
+                "wanderlands:block:stone",
                 &BlockStates::new()
             ),
             "put_block_with_states"
@@ -633,14 +633,14 @@ mod tests {
         assert!(BlockAccess::put_block(
             &mut world,
             ground,
-            "wanderlands:furnace"
+            "wanderlands:block:furnace"
         ));
         assert_eq!(
             MadeWorld::block_id(&world, ground),
-            Some("wanderlands:furnace")
+            Some("wanderlands:block:furnace")
         );
         assert!(
-            !BlockAccess::put_block(&mut world, ground, "wanderlands:stone"),
+            !BlockAccess::put_block(&mut world, ground, "wanderlands:block:stone"),
             "a block is not placed into another"
         );
     }
@@ -653,7 +653,7 @@ mod tests {
         assert!(!BlockAccess::put_block(
             &mut world,
             far,
-            "wanderlands:stone"
+            "wanderlands:block:stone"
         ));
         assert!(!FluidWorld::replace(
             &mut world,

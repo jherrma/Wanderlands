@@ -73,14 +73,17 @@ mod tests {
 
     #[test]
     fn a_sword_item_in_hand_deals_the_damage_of_its_material() {
-        assert_eq!(hit_damage(Some("wanderlands:diamond_sword")), 7.0);
+        assert_eq!(hit_damage(Some("wanderlands:item:diamond_sword")), 7.0);
     }
 
     #[test]
     fn the_scissors_and_an_item_that_is_no_tool_deal_the_placeholder_damage() {
         // game-mechanics/TOOLS-AND-WEAPONS.md, Hitting creatures: open for
         // the scissors and for any other item.
-        for id in [crate::crafting::recipes::SCISSORS_ID, "wanderlands:dirt"] {
+        for id in [
+            crate::crafting::recipes::SCISSORS_ID,
+            "wanderlands:block:dirt",
+        ] {
             assert_eq!(hit_damage(Some(id)), PLACEHOLDER_OTHER_ITEM_DAMAGE, "{id}");
         }
     }

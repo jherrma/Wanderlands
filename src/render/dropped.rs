@@ -273,7 +273,7 @@ mod tests {
         for _ in 0..3 {
             app.world_mut().resource_mut::<Items>().put_item(
                 spot,
-                ItemStack::new("wanderlands:dirt", 1),
+                ItemStack::new("wanderlands:item:dirt", 1),
                 true,
             );
         }
@@ -318,7 +318,7 @@ mod tests {
         for _ in 0..2 {
             app.world_mut().resource_mut::<Items>().put_item(
                 Vec3::new(1.5, 65.0, 1.5),
-                ItemStack::new("wanderlands:dirt", 1),
+                ItemStack::new("wanderlands:item:dirt", 1),
                 true,
             );
         }

@@ -103,7 +103,7 @@ mod tests {
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
-    const RAW_IRON: &str = "wanderlands:raw_iron";
+    const RAW_IRON: &str = "wanderlands:item:raw_iron";
 
     /// A world that keeps only the items left lying in it.
     #[derive(Resource, Default)]
@@ -243,7 +243,7 @@ mod tests {
         app.world_mut().write_message(BlockBroken {
             pos: place,
             id: FURNACE_ID.to_owned(),
-            drops: vec![ItemStack::new(FURNACE_ID, 1)],
+            drops: vec![ItemStack::of_block(FURNACE_ID, 1)],
         });
         app.update();
         let field = app.world().resource::<Field>();
@@ -261,7 +261,7 @@ mod tests {
         furnace_at(&mut app, place, iron_with_coal());
         app.world_mut().write_message(BlockBroken {
             pos: place,
-            id: "wanderlands:dirt".to_owned(),
+            id: "wanderlands:block:dirt".to_owned(),
             drops: Vec::new(),
         });
         app.update();

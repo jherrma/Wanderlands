@@ -1310,7 +1310,7 @@ mod tests {
         let mut app = app_in_the_world();
         holding(
             &mut app,
-            &[(0, ItemStack::new("wanderlands:iron_sword", 1))],
+            &[(0, ItemStack::new("wanderlands:item:iron_sword", 1))],
             0,
         );
         let creature = creature_ahead(&mut app, 2.0);
@@ -1327,7 +1327,7 @@ mod tests {
         let mut app = app_in_the_world();
         holding(
             &mut app,
-            &[(0, ItemStack::new("wanderlands:iron_sword", 1))],
+            &[(0, ItemStack::new("wanderlands:item:iron_sword", 1))],
             1,
         );
         let creature = creature_ahead(&mut app, 2.0);
@@ -1383,7 +1383,7 @@ mod tests {
         fn at(&self, pos: IVec3) -> Option<&str> {
             match self.changed.get(&pos) {
                 Some(block) => block.as_deref(),
-                None => (pos.y <= 64).then_some("wanderlands:dirt"),
+                None => (pos.y <= 64).then_some("wanderlands:block:dirt"),
             }
         }
 
@@ -1668,7 +1668,10 @@ mod tests {
         breaks_after(&mut app, 750);
         let broken = broken(&app);
         assert_eq!(broken.len(), 1, "one block broken");
-        assert_eq!(broken[0].drops, vec![ItemStack::new("wanderlands:dirt", 1)]);
+        assert_eq!(
+            broken[0].drops,
+            vec![ItemStack::new("wanderlands:item:dirt", 1)]
+        );
     }
 
     #[test]
@@ -1686,7 +1689,7 @@ mod tests {
         let mut app = app_in_the_yard(GameMode::Creative, yard);
         look_down(&mut app);
         hold_left(&mut app, 1);
-        let wood = ItemStack::new(log, 1).with_states(item);
+        let wood = ItemStack::of_block(log, 1).with_states(item);
         assert_eq!(broken(&app)[0].drops, vec![wood]);
     }
 
@@ -1723,10 +1726,10 @@ mod tests {
         // their drop to the scissors; game-mechanics/MISC.md, Trees: leaves
         // and saplings. At this place the roll gives a sapling.
         let birch = crate::blocks::state::tree_states("birch");
-        let drops = leaves_broken_holding(&[(0, ItemStack::new("wanderlands:scissors", 1))]);
+        let drops = leaves_broken_holding(&[(0, ItemStack::new("wanderlands:item:scissors", 1))]);
         assert_eq!(
             drops,
-            vec![ItemStack::new("wanderlands:sapling", 1).with_states(birch)]
+            vec![ItemStack::new("wanderlands:item:sapling", 1).with_states(birch)]
         );
     }
 
@@ -1740,17 +1743,17 @@ mod tests {
     #[test]
     fn holding_left_click_on_stone_with_a_wooden_pickaxe_breaks_it_after_1_15_s() {
         // game-mechanics/BREAKING-TIMES.md, row "Stone", Wood: 1.15.
-        let yard = yard_with(UNDER_FEET, "wanderlands:stone");
+        let yard = yard_with(UNDER_FEET, "wanderlands:block:stone");
         let mut app = app_in_the_yard(GameMode::Survival, yard);
         holding(
             &mut app,
-            &[(0, ItemStack::new("wanderlands:wood_pickaxe", 1))],
+            &[(0, ItemStack::new("wanderlands:item:wood_pickaxe", 1))],
             0,
         );
         breaks_after(&mut app, 1150);
         assert_eq!(
             broken(&app)[0].drops,
-            vec![ItemStack::new("wanderlands:cobblestone", 1)],
+            vec![ItemStack::new("wanderlands:item:cobblestone", 1)],
             "a pickaxe collects stone"
         );
     }
@@ -1759,11 +1762,11 @@ mod tests {
     fn a_pickaxe_in_a_hotbar_slot_not_in_hand_leaves_stone_to_the_hand() {
         // specification/ITEMS.md, Tools: the tool in hand breaks faster;
         // game-mechanics/BREAKING-TIMES.md, row "Stone", Hand: 7.5, no drop.
-        let yard = yard_with(UNDER_FEET, "wanderlands:stone");
+        let yard = yard_with(UNDER_FEET, "wanderlands:block:stone");
         let mut app = app_in_the_yard(GameMode::Survival, yard);
         holding(
             &mut app,
-            &[(0, ItemStack::new("wanderlands:wood_pickaxe", 1))],
+            &[(0, ItemStack::new("wanderlands:item:wood_pickaxe", 1))],
             1,
         );
         breaks_after(&mut app, 7500);
@@ -1773,7 +1776,7 @@ mod tests {
     #[test]
     fn in_creative_a_breakable_block_breaks_at_once() {
         // specification/GAME-MODES.md, Creative: one tick of holding.
-        let yard = yard_with(UNDER_FEET, "wanderlands:stone");
+        let yard = yard_with(UNDER_FEET, "wanderlands:block:stone");
         let mut app = app_in_the_yard(GameMode::Creative, yard);
         look_down(&mut app);
         hold_left(&mut app, 1);
@@ -1783,14 +1786,14 @@ mod tests {
     #[test]
     fn bedrock_never_breaks_in_survival_or_creative() {
         for mode in [GameMode::Survival, GameMode::Creative] {
-            let yard = yard_with(UNDER_FEET, "wanderlands:bedrock");
+            let yard = yard_with(UNDER_FEET, "wanderlands:block:bedrock");
             let mut app = app_in_the_yard(mode, yard);
             look_down(&mut app);
             // 20 s: longer than any breaking time but obsidian's.
             hold_left(&mut app, ticks_of(20_000));
             assert_eq!(
                 block(&app, UNDER_FEET).as_deref(),
-                Some("wanderlands:bedrock"),
+                Some("wanderlands:block:bedrock"),
                 "{mode:?}"
             );
         }
@@ -1801,10 +1804,10 @@ mod tests {
         // Its near face is 5.5 blocks from the eyes, beyond the survival
         // reach of 4.5 (game-mechanics/PLAYER.md, Reach).
         let far = IVec3::new(6, 66, 0);
-        let mut app = app_in_the_yard(GameMode::Survival, yard_with(far, "wanderlands:dirt"));
+        let mut app = app_in_the_yard(GameMode::Survival, yard_with(far, "wanderlands:block:dirt"));
         look_east(&mut app);
         hold_left(&mut app, ticks_of(750) * 2);
-        assert_eq!(block(&app, far).as_deref(), Some("wanderlands:dirt"));
+        assert_eq!(block(&app, far).as_deref(), Some("wanderlands:block:dirt"));
     }
 
     /// A block east of the player at eye level, three places away.
@@ -1823,7 +1826,7 @@ mod tests {
         app.update();
     }
 
-    const COBBLESTONE: &str = "wanderlands:cobblestone";
+    const COBBLESTONE: &str = "wanderlands:block:cobblestone";
 
     /// Gives the player an inventory with `stacks` in the hotbar slots of
     /// their numbers and the hotbar slot `selected` in hand.
@@ -1850,8 +1853,11 @@ mod tests {
     fn a_right_click_places_the_block_in_hand_against_the_side_looked_at() {
         // specification/PLAYER.md, Breaking and placing blocks: the block in
         // hand goes against the side of the block looked at.
-        let mut app = app_in_the_yard(GameMode::Survival, yard_with(AHEAD, "wanderlands:dirt"));
-        holding(&mut app, &[(0, ItemStack::new(COBBLESTONE, 3))], 0);
+        let mut app = app_in_the_yard(
+            GameMode::Survival,
+            yard_with(AHEAD, "wanderlands:block:dirt"),
+        );
+        holding(&mut app, &[(0, ItemStack::of_block(COBBLESTONE, 3))], 0);
         look_east(&mut app);
         right_click(&mut app);
         assert_eq!(block(&app, BEFORE_AHEAD).as_deref(), Some(COBBLESTONE));
@@ -1861,17 +1867,26 @@ mod tests {
     fn in_survival_placing_a_block_uses_up_one_item() {
         // specification/GAME-MODES.md, Survival: placing a block uses up one
         // item of it.
-        let mut app = app_in_the_yard(GameMode::Survival, yard_with(AHEAD, "wanderlands:dirt"));
-        holding(&mut app, &[(0, ItemStack::new(COBBLESTONE, 3))], 0);
+        let mut app = app_in_the_yard(
+            GameMode::Survival,
+            yard_with(AHEAD, "wanderlands:block:dirt"),
+        );
+        holding(&mut app, &[(0, ItemStack::of_block(COBBLESTONE, 3))], 0);
         look_east(&mut app);
         right_click(&mut app);
-        assert_eq!(hotbar_slot(&app, 0), Some(ItemStack::new(COBBLESTONE, 2)));
+        assert_eq!(
+            hotbar_slot(&app, 0),
+            Some(ItemStack::of_block(COBBLESTONE, 2))
+        );
     }
 
     #[test]
     fn in_survival_placing_the_last_item_empties_the_slot() {
-        let mut app = app_in_the_yard(GameMode::Survival, yard_with(AHEAD, "wanderlands:dirt"));
-        holding(&mut app, &[(0, ItemStack::new(COBBLESTONE, 1))], 0);
+        let mut app = app_in_the_yard(
+            GameMode::Survival,
+            yard_with(AHEAD, "wanderlands:block:dirt"),
+        );
+        holding(&mut app, &[(0, ItemStack::of_block(COBBLESTONE, 1))], 0);
         look_east(&mut app);
         right_click(&mut app);
         assert_eq!(block(&app, BEFORE_AHEAD).as_deref(), Some(COBBLESTONE));
@@ -1882,12 +1897,18 @@ mod tests {
     fn in_creative_placing_a_block_uses_up_no_item() {
         // specification/GAME-MODES.md, Creative: placing a block does not
         // use up the item.
-        let mut app = app_in_the_yard(GameMode::Creative, yard_with(AHEAD, "wanderlands:dirt"));
-        holding(&mut app, &[(0, ItemStack::new(COBBLESTONE, 3))], 0);
+        let mut app = app_in_the_yard(
+            GameMode::Creative,
+            yard_with(AHEAD, "wanderlands:block:dirt"),
+        );
+        holding(&mut app, &[(0, ItemStack::of_block(COBBLESTONE, 3))], 0);
         look_east(&mut app);
         right_click(&mut app);
         assert_eq!(block(&app, BEFORE_AHEAD).as_deref(), Some(COBBLESTONE));
-        assert_eq!(hotbar_slot(&app, 0), Some(ItemStack::new(COBBLESTONE, 3)));
+        assert_eq!(
+            hotbar_slot(&app, 0),
+            Some(ItemStack::of_block(COBBLESTONE, 3))
+        );
     }
 
     #[test]
@@ -1895,22 +1916,28 @@ mod tests {
         // specification/ITEMS.md: the item in the chosen hotbar slot is the
         // item in hand. Planks keep their tree type when placed.
         let birch = crate::blocks::state::tree_states("birch");
-        let planks = ItemStack::new("wanderlands:planks", 4).with_states(birch.clone());
-        let mut app = app_in_the_yard(GameMode::Survival, yard_with(AHEAD, "wanderlands:dirt"));
+        let planks = ItemStack::new("wanderlands:item:planks", 4).with_states(birch.clone());
+        let mut app = app_in_the_yard(
+            GameMode::Survival,
+            yard_with(AHEAD, "wanderlands:block:dirt"),
+        );
         holding(
             &mut app,
-            &[(0, ItemStack::new(COBBLESTONE, 3)), (4, planks)],
+            &[(0, ItemStack::of_block(COBBLESTONE, 3)), (4, planks)],
             4,
         );
         look_east(&mut app);
         right_click(&mut app);
         assert_eq!(
             block(&app, BEFORE_AHEAD).as_deref(),
-            Some("wanderlands:planks")
+            Some("wanderlands:block:planks")
         );
         let yard = app.world().resource::<Yard>();
         assert_eq!(yard.block_states(BEFORE_AHEAD), birch, "birch planks");
-        assert_eq!(hotbar_slot(&app, 0), Some(ItemStack::new(COBBLESTONE, 3)));
+        assert_eq!(
+            hotbar_slot(&app, 0),
+            Some(ItemStack::of_block(COBBLESTONE, 3))
+        );
     }
 
     #[test]
@@ -1918,8 +1945,12 @@ mod tests {
         // specification/BLOCKS.md, Log orientation: a log placed east of the
         // player, out of their column, lies along x.
         let log = crate::blocks::kinds::wood::WoodKind::Log.id();
-        let item = ItemStack::new(log, 1).with_states(crate::blocks::state::tree_states("oak"));
-        let mut app = app_in_the_yard(GameMode::Survival, yard_with(AHEAD, "wanderlands:dirt"));
+        let item =
+            ItemStack::of_block(log, 1).with_states(crate::blocks::state::tree_states("oak"));
+        let mut app = app_in_the_yard(
+            GameMode::Survival,
+            yard_with(AHEAD, "wanderlands:block:dirt"),
+        );
         holding(&mut app, &[(0, item)], 0);
         look_east(&mut app);
         right_click(&mut app);
@@ -1929,16 +1960,19 @@ mod tests {
         assert_eq!(states.get(ORIENTATION), Some("x"));
     }
 
-    const TILLED_DIRT: &str = "wanderlands:tilled_dirt";
+    const TILLED_DIRT: &str = "wanderlands:block:tilled_dirt";
 
     fn iron_hoe() -> ItemStack {
-        ItemStack::new("wanderlands:iron_hoe", 1)
+        ItemStack::new("wanderlands:item:iron_hoe", 1)
     }
 
     #[test]
     fn a_hoe_turns_dirt_into_tilled_dirt_and_is_kept() {
         // specification/ITEMS.md, Hoe; issue #712.
-        let mut app = app_in_the_yard(GameMode::Survival, yard_with(AHEAD, "wanderlands:dirt"));
+        let mut app = app_in_the_yard(
+            GameMode::Survival,
+            yard_with(AHEAD, "wanderlands:block:dirt"),
+        );
         holding(&mut app, &[(0, iron_hoe())], 0);
         look_east(&mut app);
         right_click(&mut app);
@@ -1951,7 +1985,7 @@ mod tests {
     fn a_hoe_turns_a_grass_block_into_tilled_dirt_and_leaves_stone() {
         let mut app = app_in_the_yard(
             GameMode::Survival,
-            yard_with(AHEAD, "wanderlands:grass_block"),
+            yard_with(AHEAD, "wanderlands:block:grass_block"),
         );
         holding(&mut app, &[(0, iron_hoe())], 0);
         look_east(&mut app);
@@ -1971,7 +2005,7 @@ mod tests {
         let mut app = app_in_the_yard(GameMode::Survival, yard_with(AHEAD, TILLED_DIRT));
         holding(
             &mut app,
-            &[(0, ItemStack::new("wanderlands:wheat_seeds", 3))],
+            &[(0, ItemStack::new("wanderlands:item:wheat_seeds", 3))],
             0,
         );
         look_east(&mut app);
@@ -1979,28 +2013,35 @@ mod tests {
         let above = AHEAD + IVec3::Y;
         assert_eq!(
             block(&app, above).as_deref(),
-            Some("wanderlands:wheat_crop")
+            Some("wanderlands:block:wheat_crop")
         );
         let states = app.world().resource::<Yard>().block_states(above);
         assert_eq!(states.get(crate::blocks::state::GROWTH_STAGE), Some("0"));
         assert_eq!(
             hotbar_slot(&app, 0),
-            Some(ItemStack::new("wanderlands:wheat_seeds", 2))
+            Some(ItemStack::new("wanderlands:item:wheat_seeds", 2))
         );
     }
 
     #[test]
     fn a_potato_is_not_planted_on_plain_dirt() {
         // specification/BLOCKS.md, Crops: only on tilled dirt.
-        let mut app = app_in_the_yard(GameMode::Survival, yard_with(AHEAD, "wanderlands:dirt"));
-        holding(&mut app, &[(0, ItemStack::new("wanderlands:potato", 3))], 0);
+        let mut app = app_in_the_yard(
+            GameMode::Survival,
+            yard_with(AHEAD, "wanderlands:block:dirt"),
+        );
+        holding(
+            &mut app,
+            &[(0, ItemStack::new("wanderlands:item:potato", 3))],
+            0,
+        );
         look_east(&mut app);
         right_click(&mut app);
         assert_eq!(block(&app, AHEAD + IVec3::Y), None);
         assert_eq!(block(&app, BEFORE_AHEAD), None);
         assert_eq!(
             hotbar_slot(&app, 0),
-            Some(ItemStack::new("wanderlands:potato", 3))
+            Some(ItemStack::new("wanderlands:item:potato", 3))
         );
     }
 
@@ -2064,17 +2105,21 @@ mod tests {
         // nothing is eaten, also when the hunger bar is not full.
         let mut app = app_in_the_yard(GameMode::Survival, yard_with(AHEAD, TILLED_DIRT));
         set_hunger(&mut app, 10);
-        holding(&mut app, &[(0, ItemStack::new("wanderlands:potato", 3))], 0);
+        holding(
+            &mut app,
+            &[(0, ItemStack::new("wanderlands:item:potato", 3))],
+            0,
+        );
         look_east(&mut app);
         hold_right(&mut app, 4 * eating::EATING_TICKS);
         assert_eq!(
             block(&app, AHEAD + IVec3::Y).as_deref(),
-            Some("wanderlands:potato_crop"),
+            Some("wanderlands:block:potato_crop"),
             "planted"
         );
         assert_eq!(
             hotbar_slot(&app, 0),
-            Some(ItemStack::new("wanderlands:potato", 2)),
+            Some(ItemStack::new("wanderlands:item:potato", 2)),
             "one potato planted, none eaten"
         );
         assert_eq!(hunger_points(&mut app), 10, "the bar did not fill");
@@ -2084,9 +2129,16 @@ mod tests {
     fn a_potato_pointing_at_plain_dirt_starts_eating() {
         // specification/CONTROLS.md: pointing at anything else, a potato is
         // food like any other (FOOD-AND-HUNGER.md, Eating).
-        let mut app = app_in_the_yard(GameMode::Survival, yard_with(AHEAD, "wanderlands:dirt"));
+        let mut app = app_in_the_yard(
+            GameMode::Survival,
+            yard_with(AHEAD, "wanderlands:block:dirt"),
+        );
         set_hunger(&mut app, 10);
-        holding(&mut app, &[(0, ItemStack::new("wanderlands:potato", 3))], 0);
+        holding(
+            &mut app,
+            &[(0, ItemStack::new("wanderlands:item:potato", 3))],
+            0,
+        );
         look_east(&mut app);
         hold_right(&mut app, 0);
         assert!(is_eating(&mut app));
@@ -2115,7 +2167,7 @@ mod tests {
         assert_eq!(*overlay.get(), InGameOverlay::Workbench);
     }
 
-    const SNOW: &str = "wanderlands:snow";
+    const SNOW: &str = "wanderlands:block:snow";
 
     fn layers_at(app: &App, pos: IVec3) -> Option<&'static str> {
         let states = app.world().resource::<Yard>().block_states(pos);
@@ -2127,28 +2179,31 @@ mod tests {
     #[test]
     fn snow_placed_on_a_block_lies_there_as_one_layer() {
         // specification/BLOCKS.md, Snow.
-        let mut yard = yard_with(AHEAD, "wanderlands:dirt");
+        let mut yard = yard_with(AHEAD, "wanderlands:block:dirt");
         let placed = BEFORE_AHEAD;
         yard.changed
-            .insert(placed - IVec3::Y, Some("wanderlands:dirt".to_owned()));
+            .insert(placed - IVec3::Y, Some("wanderlands:block:dirt".to_owned()));
         let mut app = app_in_the_yard(GameMode::Survival, yard);
-        holding(&mut app, &[(0, ItemStack::new(SNOW, 4))], 0);
+        holding(&mut app, &[(0, ItemStack::of_block(SNOW, 4))], 0);
         look_east(&mut app);
         right_click(&mut app);
         assert_eq!(block(&app, placed).as_deref(), Some(SNOW));
         assert_eq!(layers_at(&app, placed), Some("1"));
-        assert_eq!(hotbar_slot(&app, 0), Some(ItemStack::new(SNOW, 3)));
+        assert_eq!(hotbar_slot(&app, 0), Some(ItemStack::of_block(SNOW, 3)));
     }
 
     #[test]
     fn snow_is_not_placed_over_air() {
         // specification/BLOCKS.md, Snow: it lies on a solid block.
-        let mut app = app_in_the_yard(GameMode::Survival, yard_with(AHEAD, "wanderlands:dirt"));
-        holding(&mut app, &[(0, ItemStack::new(SNOW, 4))], 0);
+        let mut app = app_in_the_yard(
+            GameMode::Survival,
+            yard_with(AHEAD, "wanderlands:block:dirt"),
+        );
+        holding(&mut app, &[(0, ItemStack::of_block(SNOW, 4))], 0);
         look_east(&mut app);
         right_click(&mut app);
         assert_eq!(block(&app, BEFORE_AHEAD), None);
-        assert_eq!(hotbar_slot(&app, 0), Some(ItemStack::new(SNOW, 4)));
+        assert_eq!(hotbar_slot(&app, 0), Some(ItemStack::of_block(SNOW, 4)));
     }
 
     #[test]
@@ -2158,11 +2213,11 @@ mod tests {
         yard.states
             .insert(AHEAD, crate::blocks::kinds::snow::layer_states(7));
         let mut app = app_in_the_yard(GameMode::Survival, yard);
-        holding(&mut app, &[(0, ItemStack::new(SNOW, 4))], 0);
+        holding(&mut app, &[(0, ItemStack::of_block(SNOW, 4))], 0);
         look_east(&mut app);
         right_click(&mut app);
         assert_eq!(layers_at(&app, AHEAD), Some("8"));
-        assert_eq!(hotbar_slot(&app, 0), Some(ItemStack::new(SNOW, 3)));
+        assert_eq!(hotbar_slot(&app, 0), Some(ItemStack::of_block(SNOW, 3)));
         right_click(&mut app);
         assert_eq!(layers_at(&app, AHEAD), Some("8"), "no ninth layer");
         assert_eq!(
@@ -2175,8 +2230,8 @@ mod tests {
     #[test]
     fn with_an_empty_hand_a_right_click_places_nothing() {
         for mode in [GameMode::Survival, GameMode::Creative] {
-            let mut app = app_in_the_yard(mode, yard_with(AHEAD, "wanderlands:dirt"));
-            holding(&mut app, &[(1, ItemStack::new(COBBLESTONE, 3))], 0);
+            let mut app = app_in_the_yard(mode, yard_with(AHEAD, "wanderlands:block:dirt"));
+            holding(&mut app, &[(1, ItemStack::of_block(COBBLESTONE, 3))], 0);
             look_east(&mut app);
             right_click(&mut app);
             assert_eq!(block(&app, BEFORE_AHEAD), None, "{mode:?}");
@@ -2186,7 +2241,10 @@ mod tests {
     #[test]
     fn an_item_that_is_not_a_block_is_not_placed() {
         let stick = ItemStack::new(crate::crafting::recipes::STICK_ID, 4);
-        let mut app = app_in_the_yard(GameMode::Survival, yard_with(AHEAD, "wanderlands:dirt"));
+        let mut app = app_in_the_yard(
+            GameMode::Survival,
+            yard_with(AHEAD, "wanderlands:block:dirt"),
+        );
         holding(&mut app, &[(0, stick.clone())], 0);
         look_east(&mut app);
         right_click(&mut app);
@@ -2197,7 +2255,7 @@ mod tests {
     #[test]
     fn a_right_click_places_nothing_where_the_player_stands() {
         let mut app = app_in_the_yard(GameMode::Creative, Yard::default());
-        holding(&mut app, &[(0, ItemStack::new(COBBLESTONE, 3))], 0);
+        holding(&mut app, &[(0, ItemStack::of_block(COBBLESTONE, 3))], 0);
         look_down(&mut app);
         right_click(&mut app);
         assert_eq!(block(&app, UNDER_FEET + IVec3::Y), None);
@@ -2210,8 +2268,11 @@ mod tests {
 
     #[test]
     fn a_right_click_places_nothing_where_a_creature_stands() {
-        let mut app = app_in_the_yard(GameMode::Creative, yard_with(AHEAD, "wanderlands:dirt"));
-        holding(&mut app, &[(0, ItemStack::new(COBBLESTONE, 3))], 0);
+        let mut app = app_in_the_yard(
+            GameMode::Creative,
+            yard_with(AHEAD, "wanderlands:block:dirt"),
+        );
+        holding(&mut app, &[(0, ItemStack::of_block(COBBLESTONE, 3))], 0);
         // A cube that fills part of the place before the block, beside the
         // line of view so the block stays pointed at.
         app.world_mut().spawn(crate::creatures::creature(
@@ -2307,7 +2368,7 @@ mod tests {
         // specification/CONTROLS.md: pointing at a usable block, the right
         // button uses it and places nothing, whatever is in hand.
         let mut app = app_in_the_yard(GameMode::Creative, yard_with(AHEAD, WORKBENCH));
-        holding(&mut app, &[(0, ItemStack::new(COBBLESTONE, 3))], 0);
+        holding(&mut app, &[(0, ItemStack::of_block(COBBLESTONE, 3))], 0);
         look_east(&mut app);
         right_click(&mut app);
         assert_eq!(block(&app, BEFORE_AHEAD), None);
@@ -2327,7 +2388,7 @@ mod tests {
     /// `pos`, which `yard` makes of dirt.
     fn torch_in_hand_looking_at(yard: Yard, pos: IVec3) -> App {
         let mut app = app_in_the_yard(GameMode::Survival, yard);
-        holding(&mut app, &[(0, ItemStack::new(TORCH, 3))], 0);
+        holding(&mut app, &[(0, ItemStack::of_block(TORCH, 3))], 0);
         look_at(&mut app, pos);
         app
     }
@@ -2349,7 +2410,7 @@ mod tests {
         // game-mechanics/BLOCKS.md, Blocks: ids and states: the side the torch
         // is set on is a state. The torch east of nothing: it stands west of the
         // block it is set on, so its state names west.
-        let mut app = torch_in_hand_looking_at(yard_with(AHEAD, "wanderlands:dirt"), AHEAD);
+        let mut app = torch_in_hand_looking_at(yard_with(AHEAD, "wanderlands:block:dirt"), AHEAD);
         look_east(&mut app);
         right_click(&mut app);
         assert_eq!(block(&app, BEFORE_AHEAD).as_deref(), Some(TORCH));
@@ -2361,11 +2422,11 @@ mod tests {
         // specification/BLOCKS.md, Torch: set on the top or a side of a
         // block, never under one.
         let above = IVec3::new(1, 68, 0);
-        let mut app = torch_in_hand_looking_at(yard_with(above, "wanderlands:dirt"), above);
+        let mut app = torch_in_hand_looking_at(yard_with(above, "wanderlands:block:dirt"), above);
         assert_eq!(pointed(&app), pointing::Pointed::Block(above));
         right_click(&mut app);
         assert_eq!(block(&app, above - IVec3::Y), None, "no torch under it");
-        assert_eq!(hotbar_slot(&app, 0), Some(ItemStack::new(TORCH, 3)));
+        assert_eq!(hotbar_slot(&app, 0), Some(ItemStack::of_block(TORCH, 3)));
     }
 
     #[test]
@@ -2373,13 +2434,13 @@ mod tests {
         // specification/BLOCKS.md, Torch: set on a solid block;
         // game-mechanics/BLOCKS.md, Blocks: properties: a sapling and a torch
         // are passable.
-        for passable in ["wanderlands:sapling", TORCH] {
+        for passable in ["wanderlands:block:sapling", TORCH] {
             let mut app = torch_in_hand_looking_at(yard_with(AHEAD, passable), AHEAD);
             look_east(&mut app);
             assert_eq!(pointed(&app), pointing::Pointed::Block(AHEAD), "{passable}");
             right_click(&mut app);
             assert_eq!(block(&app, BEFORE_AHEAD), None, "{passable}");
-            assert_eq!(hotbar_slot(&app, 0), Some(ItemStack::new(TORCH, 3)));
+            assert_eq!(hotbar_slot(&app, 0), Some(ItemStack::of_block(TORCH, 3)));
         }
     }
 
@@ -2387,7 +2448,7 @@ mod tests {
     fn a_torch_put_into_water_is_destroyed_into_a_torch_item() {
         // specification/BLOCKS.md, Torch: a torch placed in water is destroyed
         // and the water drops it as an item. No block is put there.
-        let mut yard = yard_with(AHEAD, "wanderlands:dirt");
+        let mut yard = yard_with(AHEAD, "wanderlands:block:dirt");
         yard.set(BEFORE_AHEAD, Some(crate::blocks::breaking::WATER_ID));
         let mut app = torch_in_hand_looking_at(yard, AHEAD);
         look_east(&mut app);
@@ -2398,8 +2459,8 @@ mod tests {
             "the water stays and no torch is there"
         );
         let dropped = app.world().resource::<Yard>().dropped.clone();
-        assert_eq!(dropped, vec![(BEFORE_AHEAD, ItemStack::new(TORCH, 1))]);
-        assert_eq!(hotbar_slot(&app, 0), Some(ItemStack::new(TORCH, 2)));
+        assert_eq!(dropped, vec![(BEFORE_AHEAD, ItemStack::of_block(TORCH, 1))]);
+        assert_eq!(hotbar_slot(&app, 0), Some(ItemStack::of_block(TORCH, 2)));
     }
 
     #[test]
@@ -2413,6 +2474,6 @@ mod tests {
         assert_eq!(block(&app, AHEAD), None, "broken on the first tick");
         let broken = broken(&app);
         assert_eq!(broken.len(), 1, "one block broken");
-        assert_eq!(broken[0].drops, vec![ItemStack::new(TORCH, 1)]);
+        assert_eq!(broken[0].drops, vec![ItemStack::of_block(TORCH, 1)]);
     }
 }

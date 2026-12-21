@@ -82,7 +82,7 @@ impl ExampleBlock {
     pub fn id(self) -> &'static str {
         match self {
             ExampleBlock::Grass => GRASS_BLOCK_ID,
-            ExampleBlock::Dirt => "wanderlands:dirt",
+            ExampleBlock::Dirt => "wanderlands:block:dirt",
             ExampleBlock::Stone => STONE_ID,
             ExampleBlock::Cobblestone => COBBLESTONE_ID,
             ExampleBlock::Water => WATER_ID,

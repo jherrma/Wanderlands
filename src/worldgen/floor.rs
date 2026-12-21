@@ -45,7 +45,7 @@ mod tests {
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// The bedrock id (`game-mechanics/BLOCKS.md`, Ids).
-    const BEDROCK_ID: &str = "wanderlands:bedrock";
+    const BEDROCK_ID: &str = "wanderlands:block:bedrock";
     /// The lowest level (`game-mechanics/WORLD.md`, World height).
     const LEVEL_0: i32 = 0;
 

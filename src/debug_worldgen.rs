@@ -370,7 +370,7 @@ fn remake_the_world(
 /// Whether a block is one the player cannot stand inside: anything but air
 /// and fluids.
 fn is_solid(id: Option<&str>) -> bool {
-    id.is_some_and(|id| !id.starts_with("wanderlands:fluid_"))
+    id.is_some_and(|id| crate::ids::kind_of(id) != Some(crate::ids::IdKind::Fluid))
 }
 
 /// Where the feet of `body` go if the body is inside solid blocks: on top of

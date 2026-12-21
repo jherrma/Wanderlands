@@ -22,9 +22,9 @@ use crate::items::tools::{Tool, ToolClass};
 use crate::modes::GameMode;
 
 /// The id of snow (`game-mechanics/BLOCKS.md`, Ids).
-pub const SNOW_ID: &str = "wanderlands:snow";
+pub const SNOW_ID: &str = "wanderlands:block:snow";
 /// The id of the snow block.
-pub const SNOW_BLOCK_ID: &str = "wanderlands:snow_block";
+pub const SNOW_BLOCK_ID: &str = "wanderlands:block:snow_block";
 /// The texture of snow, on every face.
 pub const TEXTURE: &str = "wanderlands:block/snow";
 /// The texture of the snow block, on every face.

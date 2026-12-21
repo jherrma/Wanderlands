@@ -99,7 +99,7 @@ const SURVIVAL: GameMode = GameMode::Survival;
 
 #[test]
 fn dirt_and_sand_break_in_the_times_of_their_row() {
-    for id in ["wanderlands:dirt", "wanderlands:sand"] {
+    for id in ["wanderlands:block:dirt", "wanderlands:block:sand"] {
         let d = block_def(id);
         check(id, Some(ToolClass::Shovel), DIRT_SAND, |tool| {
             def::break_time(d, tool, SURVIVAL)
@@ -109,7 +109,7 @@ fn dirt_and_sand_break_in_the_times_of_their_row() {
 
 #[test]
 fn the_grass_block_and_gravel_break_in_the_times_of_their_row() {
-    for id in ["wanderlands:grass_block", "wanderlands:gravel"] {
+    for id in ["wanderlands:block:grass_block", "wanderlands:block:gravel"] {
         let d = block_def(id);
         check(id, Some(ToolClass::Shovel), GRASS_BLOCK_GRAVEL, |tool| {
             def::break_time(d, tool, SURVIVAL)
@@ -166,7 +166,7 @@ fn the_furnace_breaks_in_the_times_of_its_row() {
 
 #[test]
 fn stone_breaks_in_the_times_of_its_row() {
-    let d = stone_def("wanderlands:stone");
+    let d = stone_def("wanderlands:block:stone");
     check("stone", Some(ToolClass::Pickaxe), STONE_ROW, |tool| {
         stone::break_time(d, tool, SURVIVAL)
     });
@@ -174,7 +174,7 @@ fn stone_breaks_in_the_times_of_its_row() {
 
 #[test]
 fn cobblestone_breaks_in_the_times_of_its_row() {
-    let d = stone_def("wanderlands:cobblestone");
+    let d = stone_def("wanderlands:block:cobblestone");
     check(
         "cobblestone",
         Some(ToolClass::Pickaxe),
@@ -186,9 +186,9 @@ fn cobblestone_breaks_in_the_times_of_its_row() {
 #[test]
 fn coal_copper_and_iron_ore_break_in_the_times_of_their_row() {
     for id in [
-        "wanderlands:coal_ore",
-        "wanderlands:copper_ore",
-        "wanderlands:iron_ore",
+        "wanderlands:block:coal_ore",
+        "wanderlands:block:copper_ore",
+        "wanderlands:block:iron_ore",
     ] {
         let d = stone_def(id);
         check(id, Some(ToolClass::Pickaxe), COAL_COPPER_IRON_ORE, |tool| {
@@ -199,7 +199,10 @@ fn coal_copper_and_iron_ore_break_in_the_times_of_their_row() {
 
 #[test]
 fn gold_and_diamond_ore_break_in_the_times_of_their_row() {
-    for id in ["wanderlands:gold_ore", "wanderlands:diamond_ore"] {
+    for id in [
+        "wanderlands:block:gold_ore",
+        "wanderlands:block:diamond_ore",
+    ] {
         let d = stone_def(id);
         check(id, Some(ToolClass::Pickaxe), GOLD_DIAMOND_ORE, |tool| {
             stone::break_time(d, tool, SURVIVAL)
@@ -238,7 +241,7 @@ fn the_fence_breaks_in_the_times_of_its_row() {
 
 #[test]
 fn obsidian_breaks_in_the_times_of_its_row() {
-    let d = stone_def("wanderlands:obsidian");
+    let d = stone_def("wanderlands:block:obsidian");
     check("obsidian", Some(ToolClass::Pickaxe), OBSIDIAN, |tool| {
         stone::break_time(d, tool, SURVIVAL)
     });

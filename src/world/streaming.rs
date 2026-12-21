@@ -1496,7 +1496,7 @@ mod tests {
     use crate::worldgen::generate_blocks;
 
     /// The bedrock id (`game-mechanics/BLOCKS.md`, Ids).
-    const BEDROCK_ID: &str = "wanderlands:bedrock";
+    const BEDROCK_ID: &str = "wanderlands:block:bedrock";
 
     /// Every choice of each distance (`game-mechanics/WORLD.md`,
     /// Simulation distance).
@@ -1742,7 +1742,7 @@ mod tests {
         let mut world = MadeWorld::new(seed());
         world.make_chunk(made_chunk);
         world
-            .set_block(IVec3::new(17, 200, 17), "wanderlands:stone")
+            .set_block(IVec3::new(17, 200, 17), "wanderlands:block:stone")
             .ok();
         world.retune(tuning);
         assert_eq!(world.tuning(), tuning);
@@ -2155,14 +2155,14 @@ mod tests {
         };
         let before = stamps(&world);
         assert_eq!(
-            world.set_block(IVec3::new(7, 200, 7), "wanderlands:stone"),
+            world.set_block(IVec3::new(7, 200, 7), "wanderlands:block:stone"),
             Ok(())
         );
         let inside = stamps(&world);
         assert_ne!(inside[0], before[0], "the chunk is drawn again");
         assert_eq!(inside[1..], before[1..], "its neighbours are not");
         assert_eq!(
-            world.set_block(IVec3::new(0, 200, 7), "wanderlands:stone"),
+            world.set_block(IVec3::new(0, 200, 7), "wanderlands:block:stone"),
             Ok(())
         );
         let edge = stamps(&world);
@@ -2178,12 +2178,15 @@ mod tests {
         let mut world = walked(&[IVec2::ZERO], DistanceSettings::default());
         let pos = IVec3::new(3, 200, 3);
         assert_eq!(
-            world.load_block(pos, "wanderlands:sand", &NO_STATES, None),
+            world.load_block(pos, "wanderlands:block:sand", &NO_STATES, None),
             Ok(())
         );
         assert!(world.take_touched().is_empty());
         assert!(world.take_fluid_touched().is_empty());
-        assert_eq!(world.set_block(pos + IVec3::Y, "wanderlands:sand"), Ok(()));
+        assert_eq!(
+            world.set_block(pos + IVec3::Y, "wanderlands:block:sand"),
+            Ok(())
+        );
         assert_eq!(world.take_touched(), vec![pos + IVec3::Y]);
         assert_eq!(world.take_fluid_touched(), vec![pos + IVec3::Y]);
     }
@@ -2208,11 +2211,11 @@ mod tests {
         world.follow(&around(IVec2::ZERO, settings));
         let chunk = IVec2::new(1, 0);
         let pos = IVec3::new(CHUNK_WIDTH + 3, HIGHEST_LEVEL, 3);
-        assert_eq!(world.set_block(pos, "wanderlands:stone"), Ok(()));
+        assert_eq!(world.set_block(pos, "wanderlands:block:stone"), Ok(()));
         assert_eq!(
             world.load_block(
                 pos + IVec3::NEG_Y,
-                "wanderlands:fluid_water",
+                "wanderlands:fluid:water",
                 &NO_STATES,
                 Some(3)
             ),

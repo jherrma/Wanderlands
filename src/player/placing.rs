@@ -40,6 +40,7 @@ use crate::blocks::kinds::wood::{LogAxis, WoodKind};
 use crate::blocks::kinds::{furnace, workbench};
 use crate::blocks::state::{BlockStates, FACING, ORIENTATION};
 use crate::creatures::body::{CreatureBody, CreatureBox};
+use crate::ids::block_of_item;
 use crate::inventory::Inventory;
 use crate::items::stack::ItemStack;
 use crate::items::tools::Tool;
@@ -199,12 +200,15 @@ pub(super) fn place_pointed<G: BlockEditor>(
     let Some(held) = inventory.hotbar()[inventory.selected()].clone() else {
         return;
     };
-    if held.id == snow::SNOW_ID
+    // The block the held item is placed as (`game-mechanics/BLOCKS.md`, Ids); an item that
+    // stands for no block names none.
+    let block_id = block_of_item(&held.id).unwrap_or_default();
+    if block_id == snow::SNOW_ID
         && let Some(pos) = add_snow_layer(&mut *world, block)
     {
         placed.write(BlockPlaced {
             pos,
-            id: held.id.clone(),
+            id: block_id.clone(),
         });
         if mode.map_or_else(GameMode::default, |mode| *mode) != GameMode::Creative {
             inventory.take_selected(false);
@@ -219,7 +223,7 @@ pub(super) fn place_pointed<G: BlockEditor>(
         }
         return;
     }
-    if !breaking::is_placeable(&held.id) {
+    if !breaking::is_placeable(&block_id) {
         return;
     }
     let Some(target) = place_target(body, block, creatures.iter().map(|c| c.creature_box())) else {
@@ -227,7 +231,7 @@ pub(super) fn place_pointed<G: BlockEditor>(
     };
     // A plant is placed only on the ground it stands on: a flower on soil
     // (`specification/BLOCKS.md`, Plants).
-    if let Some(plant) = Plant::from_id(&held.id)
+    if let Some(plant) = Plant::from_id(&block_id)
         && !world
             .block_id(target - IVec3::Y)
             .is_some_and(|ground| plant.stands_on(ground))
@@ -236,25 +240,25 @@ pub(super) fn place_pointed<G: BlockEditor>(
     }
     // Snow lies only on a block that stops the player
     // (`specification/BLOCKS.md`, Snow).
-    if held.id == snow::SNOW_ID && world.collision(target - IVec3::Y) == Collision::Passable {
+    if block_id == snow::SNOW_ID && world.collision(target - IVec3::Y) == Collision::Passable {
         return;
     }
     // A torch is set only against a block that stops the player
     // (`specification/BLOCKS.md`, Torch).
-    if held.id == torch::ID && world.collision(block) == Collision::Passable {
+    if block_id == torch::ID && world.collision(block) == Collision::Passable {
         return;
     }
-    let Some(states) = placed_states(&held.id, &held.states, body, target, block) else {
+    let Some(states) = placed_states(&block_id, &held.states, body, target, block) else {
         return;
     };
-    if held.id == torch::ID && world.block_id(target) == Some(breaking::WATER_ID) {
+    if block_id == torch::ID && world.block_id(target) == Some(breaking::WATER_ID) {
         // Water destroys the torch into a torch item
         // (`specification/BLOCKS.md`, Torch); no block is put there.
-        world.drop_item(target, ItemStack::new(torch::ID, 1));
-    } else if world.put_block_with_states(target, &held.id, &states) {
+        world.drop_item(target, ItemStack::of_block(torch::ID, 1));
+    } else if world.put_block_with_states(target, &block_id, &states) {
         placed.write(BlockPlaced {
             pos: target,
-            id: held.id.clone(),
+            id: block_id,
         });
     } else {
         return;

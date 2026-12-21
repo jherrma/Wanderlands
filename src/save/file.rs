@@ -656,7 +656,7 @@ mod tests {
         let place = LocalPlace::new(15, 64, 15);
         let block = loaded.as_ref().and_then(|l| l.chunk.block(place));
         assert!(
-            block.is_none() || block == Some("wanderlands:stone"),
+            block.is_none() || block == Some("wanderlands:block:stone"),
             "a placeholder or the right block, never a wrong one: {block:?}"
         );
         let whole = world.load_chunk(IVec2::new(1, -1)).map(|l| l.damage);

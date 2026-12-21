@@ -10,7 +10,7 @@ use crate::blocks::family::{Family, family};
 use crate::blocks::kinds::workbench::WORKBENCH_ID;
 
 /// The id of fire (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
-pub const FIRE_ID: &str = "wanderlands:fire";
+pub const FIRE_ID: &str = "wanderlands:block:fire";
 
 /// Whether the block `id` is flammable: every wooden block of the game, and
 /// nothing else (`specification/FIRE.md`, Which blocks burn). The tree type
@@ -48,8 +48,8 @@ mod tests {
     fn every_wooden_block_is_flammable() {
         // specification/FIRE.md, Which blocks burn: the list of wooden blocks.
         for id in [
-            "wanderlands:log",
-            "wanderlands:planks",
+            "wanderlands:block:log",
+            "wanderlands:block:planks",
             leaves::ID,
             SAPLING_ID,
             Stairs::WOODEN_ID,
@@ -74,9 +74,9 @@ mod tests {
             FURNACE_ID,
             Stairs::STONE_ID,
             OBSIDIAN_ID,
-            "wanderlands:dirt",
-            "wanderlands:sand",
-            "wanderlands:fluid_lava",
+            "wanderlands:block:dirt",
+            "wanderlands:block:sand",
+            "wanderlands:fluid:lava",
             FIRE_ID,
         ] {
             assert!(!is_flammable(id), "{id} does not burn");

@@ -31,25 +31,26 @@ use crate::food;
 
 use crate::blocks::kinds::fence::{FENCE_GATE_ID, FENCE_ID};
 use crate::blocks::kinds::sapling::SAPLING_ID;
+use crate::blocks::kinds::stairs::Stairs;
 use crate::blocks::kinds::wood::WoodKind;
 use crate::blocks::kinds::workbench::WORKBENCH_ID;
 use crate::blocks::times::{self, WOODEN_BLOCK_BURN_TICKS};
-use crate::crafting::recipes::{CHARCOAL_ID, COAL_ID, STICK_ID, WOODEN_STAIRS_ID, WOOL_ID};
+use crate::crafting::recipes::{CHARCOAL_ID, COAL_ID, STICK_ID, WOOL_ID};
+use crate::ids::block_of_item;
 use crate::inventory::pointer::click_slot;
 use crate::items::stack::ItemStack;
 use crate::items::tools::{Material, Tool, ToolClass};
 use crate::modes::GameMode;
 #[cfg(test)]
 use crate::{
-    blocks::kinds::glass,
-    blocks::kinds::stone::{COBBLESTONE_ID, STONE_ID},
+    blocks::kinds::stone::{COBBLESTONE_ID, COBBLESTONE_ITEM_ID, STONE_ID, STONE_ITEM_ID},
     crafting::recipes::{COPPER_INGOT_ID, GOLD_INGOT_ID, IRON_INGOT_ID},
 };
 
 /// The furnace's full id (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
 /// The item of a placed furnace uses the same id; whether an item shares its
 /// block's id is open in the game spec (`game-mechanics/BLOCKS.md`, Ids).
-pub const FURNACE_ID: &str = "wanderlands:furnace";
+pub const FURNACE_ID: &str = "wanderlands:block:furnace";
 
 /// The furnace's block properties (`game-mechanics/BLOCKS.md`, Blocks:
 /// properties).
@@ -160,7 +161,7 @@ impl Furnace {
     /// What breaking it gives, whatever breaks it: one furnace and every item
     /// in its slots (`game-mechanics/BLOCKS.md`, Blocks: drops and tools).
     pub fn drops(&self) -> Vec<ItemStack> {
-        let mut drops = vec![ItemStack::new(FURNACE_ID, 1)];
+        let mut drops = vec![ItemStack::of_block(FURNACE_ID, 1)];
         drops.extend(self.slots.stacks().cloned());
         drops
     }
@@ -181,11 +182,19 @@ const SMALL_FUEL_BURN_TICKS: u32 = 100;
 /// is not fuel (`game-mechanics/FURNACE.md`, Fuel). The fishing rod's burn
 /// time is open in the game spec, so it is not fuel yet.
 pub fn burn_ticks(id: &str) -> Option<u32> {
+    // The item of a block burns as that block does (`game-mechanics/BLOCKS.md`, Ids).
+    let block = block_of_item(id).unwrap_or_default();
+    match block.as_str() {
+        SAPLING_ID => return Some(SMALL_FUEL_BURN_TICKS),
+        Stairs::WOODEN_ID | FENCE_ID | FENCE_GATE_ID | WORKBENCH_ID => {
+            return Some(WOODEN_BLOCK_BURN_TICKS);
+        }
+        _ if WoodKind::from_id(&block).is_some() => return Some(WOODEN_BLOCK_BURN_TICKS),
+        _ => {}
+    }
     match id {
         COAL_ID | CHARCOAL_ID => Some(COAL_BURN_TICKS),
-        STICK_ID | SAPLING_ID | WOOL_ID => Some(SMALL_FUEL_BURN_TICKS),
-        WOODEN_STAIRS_ID | FENCE_ID | FENCE_GATE_ID | WORKBENCH_ID => Some(WOODEN_BLOCK_BURN_TICKS),
-        _ if WoodKind::from_id(id).is_some() => Some(WOODEN_BLOCK_BURN_TICKS),
+        STICK_ID | WOOL_ID => Some(SMALL_FUEL_BURN_TICKS),
         _ => Tool::from_id(id)
             .filter(|tool| tool.material == Material::Wood)
             .map(|_| WOOD_TOOL_BURN_TICKS),
@@ -217,9 +226,13 @@ impl FurnaceRecipe {
     }
 }
 
+/// The id of the glass item, which the furnace makes from sand.
+#[cfg(test)]
+const GLASS_ITEM_ID: &str = "wanderlands:item:glass";
+
 /// The id of sand, which the furnace turns into glass.
 #[cfg(test)]
-const SAND_ID: &str = "wanderlands:sand";
+const SAND_ID: &str = "wanderlands:item:sand";
 
 /// What the furnace turns one item of `input` into, or `None` for an input
 /// that has no furnace recipe.
@@ -464,16 +477,16 @@ mod tests {
     fn full_furnace() -> Furnace {
         Furnace {
             slots: FurnaceSlots {
-                input: Some(ItemStack::new("wanderlands:raw_iron", 1)),
-                fuel: Some(ItemStack::new("wanderlands:coal", 5)),
-                output: Some(ItemStack::new("wanderlands:iron_ingot", 3)),
+                input: Some(ItemStack::new("wanderlands:item:raw_iron", 1)),
+                fuel: Some(ItemStack::new("wanderlands:item:coal", 5)),
+                output: Some(ItemStack::new("wanderlands:item:iron_ingot", 3)),
             },
             burn_left: 1,
             progress: 0,
         }
     }
 
-    const RAW_IRON: &str = "wanderlands:raw_iron";
+    const RAW_IRON: &str = "wanderlands:item:raw_iron";
 
     fn stack(id: &str, count: u32) -> Option<ItemStack> {
         Some(ItemStack::new(id, count))
@@ -512,15 +525,16 @@ mod tests {
     fn wooden_blocks_burn_300_ticks() {
         // game-mechanics/FURNACE.md, Fuel: logs, planks, wooden stairs,
         // fence, fence gate and workbench.
-        for id in [
+        for block in [
             WoodKind::Log.id(),
             WoodKind::Planks.id(),
-            WOODEN_STAIRS_ID,
+            Stairs::WOODEN_ID,
             FENCE_ID,
             FENCE_GATE_ID,
             WORKBENCH_ID,
         ] {
-            assert_eq!(burn_ticks(id), Some(300), "{id}");
+            let id = crate::ids::item_of_block(block).unwrap_or_default();
+            assert_eq!(burn_ticks(&id), Some(300), "{id}");
         }
     }
 
@@ -549,7 +563,11 @@ mod tests {
     #[test]
     fn sticks_saplings_and_wool_burn_100_ticks() {
         // game-mechanics/FURNACE.md, Fuel.
-        for id in [STICK_ID, SAPLING_ID, WOOL_ID] {
+        for id in [
+            STICK_ID,
+            crate::blocks::kinds::sapling::SAPLING_ITEM_ID,
+            WOOL_ID,
+        ] {
             assert_eq!(burn_ticks(id), Some(100), "{id}");
         }
     }
@@ -559,8 +577,8 @@ mod tests {
         // specification/RECIPES.md, The furnace: Fuel; game-mechanics/FURNACE.md:
         // tools of other materials and the bed are not fuel.
         for id in [
-            STONE_ID,
-            COBBLESTONE_ID,
+            STONE_ITEM_ID,
+            COBBLESTONE_ITEM_ID,
             IRON_INGOT_ID,
             crate::crafting::recipes::BED_ID,
         ] {
@@ -580,14 +598,14 @@ mod tests {
         // game-mechanics/FURNACE.md, Furnace recipes.
         for (input, output) in [
             (RAW_IRON, IRON_INGOT_ID),
-            ("wanderlands:raw_gold", GOLD_INGOT_ID),
-            ("wanderlands:raw_copper", COPPER_INGOT_ID),
-            ("wanderlands:iron_ore", IRON_INGOT_ID),
-            ("wanderlands:gold_ore", GOLD_INGOT_ID),
-            ("wanderlands:copper_ore", COPPER_INGOT_ID),
-            (COBBLESTONE_ID, STONE_ID),
-            (WoodKind::Log.id(), CHARCOAL_ID),
-            (SAND_ID, glass::ID),
+            ("wanderlands:item:raw_gold", GOLD_INGOT_ID),
+            ("wanderlands:item:raw_copper", COPPER_INGOT_ID),
+            ("wanderlands:item:iron_ore", IRON_INGOT_ID),
+            ("wanderlands:item:gold_ore", GOLD_INGOT_ID),
+            ("wanderlands:item:copper_ore", COPPER_INGOT_ID),
+            ("wanderlands:item:cobblestone", "wanderlands:item:stone"),
+            (WoodKind::Log.item_id(), CHARCOAL_ID),
+            (SAND_ID, GLASS_ITEM_ID),
         ] {
             assert_eq!(
                 smelted(&ItemStack::new(input, 1)),
@@ -607,12 +625,12 @@ mod tests {
             furnace.slots.input = stack(SAND_ID, 1);
             run(&mut furnace, SMELT_TICKS);
         }
-        assert_eq!(furnace.slots.output, stack(glass::ID, 8));
+        assert_eq!(furnace.slots.output, stack(GLASS_ITEM_ID, 8));
         furnace.slots.input = stack(SAND_ID, 1);
         run(&mut furnace, SMELT_TICKS);
         assert_eq!(
             furnace.slots.output,
-            stack(glass::ID, 8),
+            stack(GLASS_ITEM_ID, 8),
             "the coal is used up after eight"
         );
     }
@@ -643,7 +661,10 @@ mod tests {
     #[test]
     fn planks_and_sticks_give_no_charcoal() {
         // specification/RECIPES.md, The furnace recipes.
-        assert_eq!(smelted(&ItemStack::new(WoodKind::Planks.id(), 1)), None);
+        assert_eq!(
+            smelted(&ItemStack::of_block(WoodKind::Planks.id(), 1)),
+            None
+        );
         assert_eq!(smelted(&ItemStack::new(STICK_ID, 1)), None);
     }
 
@@ -692,7 +713,7 @@ mod tests {
     #[test]
     fn an_input_without_a_recipe_does_not_start_the_furnace() {
         // specification/RECIPES.md, The furnace: Rules.
-        let mut furnace = furnace_with(stack(STONE_ID, 1), stack(COAL_ID, 3), None);
+        let mut furnace = furnace_with(stack(STONE_ITEM_ID, 1), stack(COAL_ID, 3), None);
         run(&mut furnace, 10);
         assert_eq!(furnace.slots.fuel, stack(COAL_ID, 3), "no fuel was used");
         assert!(!furnace.burning());
@@ -738,7 +759,7 @@ mod tests {
     #[test]
     fn the_furnace_waits_while_the_output_holds_another_kind_or_a_full_stack() {
         // specification/RECIPES.md, The furnace: Rules.
-        for output in [stack(STONE_ID, 1), stack(IRON_INGOT_ID, 64)] {
+        for output in [stack(STONE_ITEM_ID, 1), stack(IRON_INGOT_ID, 64)] {
             let mut furnace = furnace_with(stack(RAW_IRON, 1), stack(COAL_ID, 1), output.clone());
             run(&mut furnace, SMELT_TICKS);
             assert_eq!(furnace.slots.output, output, "the output is unchanged");
@@ -770,7 +791,7 @@ mod tests {
     #[test]
     fn the_fuel_slot_refuses_items_that_do_not_burn() {
         // specification/RECIPES.md, The furnace: Fuel.
-        for id in [STONE_ID, IRON_INGOT_ID] {
+        for id in [STONE_ITEM_ID, IRON_INGOT_ID] {
             let mut furnace = Furnace::default();
             let mut held = stack(id, 2);
             for button in [MouseButton::Left, MouseButton::Right] {
@@ -786,12 +807,12 @@ mod tests {
         // specification/RECIPES.md, The furnace: the player takes the output.
         for output in [None, stack(IRON_INGOT_ID, 2)] {
             let mut furnace = furnace_with(None, None, output.clone());
-            let mut held = stack(STONE_ID, 3);
+            let mut held = stack(STONE_ITEM_ID, 3);
             for button in [MouseButton::Left, MouseButton::Right] {
                 furnace.click(FurnaceSlot::Output, &mut held, button);
             }
             assert_eq!(furnace.slots.output, output);
-            assert_eq!(held, stack(STONE_ID, 3));
+            assert_eq!(held, stack(STONE_ITEM_ID, 3));
         }
     }
 
@@ -825,7 +846,12 @@ mod tests {
 
     #[test]
     fn using_another_block_opens_no_furnace_screen() {
-        for id in [WORKBENCH_ID, COBBLESTONE_ID, STONE_ID, "wanderlands:dirt"] {
+        for id in [
+            WORKBENCH_ID,
+            COBBLESTONE_ID,
+            STONE_ID,
+            "wanderlands:block:dirt",
+        ] {
             // No spec states this: only the furnace names a furnace screen.
             assert_eq!(
                 use_block(id),
@@ -848,7 +874,7 @@ mod tests {
     fn a_broken_furnace_drops_itself_and_every_item_in_its_slots() {
         let furnace = full_furnace();
         let drops = furnace.drops();
-        assert!(drops.contains(&ItemStack::new(FURNACE_ID, 1)));
+        assert!(drops.contains(&ItemStack::of_block(FURNACE_ID, 1)));
         for stack in furnace.slots.stacks() {
             assert!(drops.contains(stack), "{stack:?} is dropped");
         }
@@ -891,6 +917,6 @@ mod tests {
     #[test]
     fn breaking_an_unknown_furnace_still_gives_it_back() {
         let drops = Furnaces::default().break_at(IVec3::new(1, 2, 3));
-        assert_eq!(drops, vec![ItemStack::new(FURNACE_ID, 1)]);
+        assert_eq!(drops, vec![ItemStack::of_block(FURNACE_ID, 1)]);
     }
 }

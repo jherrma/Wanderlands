@@ -13,7 +13,7 @@
 //! where water touches still lava, is issue #216.
 
 /// The id of obsidian (`game-mechanics/BLOCKS.md`, Ids).
-pub const OBSIDIAN_ID: &str = "wanderlands:obsidian";
+pub const OBSIDIAN_ID: &str = "wanderlands:block:obsidian";
 
 #[cfg(test)]
 mod tests {
@@ -54,7 +54,8 @@ mod tests {
         // specification/BLOCKS.md, Breaking rules: Obsidian needs a diamond
         // pickaxe; game-mechanics/OBSIDIAN.md: one obsidian.
         for material in MATERIALS {
-            let expected = (material == Material::Diamond).then_some((OBSIDIAN_ID, 1));
+            let expected =
+                (material == Material::Diamond).then_some(("wanderlands:item:obsidian", 1));
             assert_eq!(
                 drop(OBSIDIAN_ID, pickaxe(material)),
                 expected,

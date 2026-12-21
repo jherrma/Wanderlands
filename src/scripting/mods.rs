@@ -134,9 +134,9 @@ mod tests {
         let folder = folder("outside");
         fs::write(
             folder.join("sticky.lua"),
-            r#"item { id = "sticky:glue" }
-               recipe { pattern = { "S", "S" }, keys = { S = "wanderlands:string" },
-                        output = "sticky:glue", count = 3 }"#,
+            r#"item { id = "sticky:item:glue" }
+               recipe { pattern = { "S", "S" }, keys = { S = "wanderlands:item:string" },
+                        output = "sticky:item:glue", count = 3 }"#,
         )
         .expect("the file can be written");
         fs::write(folder.join("notes.txt"), "not a script").expect("the file can be written");
@@ -144,11 +144,11 @@ mod tests {
         let _ = fs::remove_dir_all(&folder);
         assert_eq!(errors, vec![]);
         let mut grid = Grid::inventory();
-        assert!(grid.put(0, 0, Some(Item::plain("wanderlands:string"))));
-        assert!(grid.put(0, 1, Some(Item::plain("wanderlands:string"))));
+        assert!(grid.put(0, 0, Some(Item::plain("wanderlands:item:string"))));
+        assert!(grid.put(0, 1, Some(Item::plain("wanderlands:item:string"))));
         assert_eq!(
             craft_in(&content, &grid),
-            Some((Item::plain("sticky:glue"), 3))
+            Some((Item::plain("sticky:item:glue"), 3))
         );
         assert_eq!(
             craft_in(content::core(), &grid),
@@ -162,19 +162,19 @@ mod tests {
         let (content, errors) =
             load_mods(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/mods"));
         assert_eq!(errors, vec![]);
-        assert!(content.block("ruby_mod:ruby_block").is_some());
+        assert!(content.block("ruby_mod:block:ruby_block").is_some());
         let mut grid = Grid::workbench();
-        assert!(grid.put(1, 1, Some(Item::plain("wanderlands:cobblestone"))));
-        assert!(grid.put(1, 2, Some(Item::plain("wanderlands:stick"))));
+        assert!(grid.put(1, 1, Some(Item::plain("wanderlands:item:cobblestone"))));
+        assert!(grid.put(1, 2, Some(Item::plain("wanderlands:item:stick"))));
         assert_eq!(
             craft_in(&content, &grid),
-            Some((Item::plain("ruby_mod:ruby"), 2))
+            Some((Item::plain("ruby_mod:item:ruby"), 2))
         );
         let mut bone = Grid::inventory();
-        assert!(bone.put(0, 0, Some(Item::plain("wanderlands:bone"))));
+        assert!(bone.put(0, 0, Some(Item::plain("wanderlands:item:bone"))));
         assert_eq!(
             craft_in(&content, &bone),
-            Some((Item::plain("wanderlands:bonemeal"), 2)),
+            Some((Item::plain("wanderlands:item:bonemeal"), 2)),
             "the mod's recipe replaces the base game's, which it names"
         );
     }
@@ -183,8 +183,11 @@ mod tests {
     fn a_broken_file_is_named_and_the_other_files_still_load() {
         let folder = folder("broken");
         fs::write(folder.join("a_broken.lua"), "item {").expect("the file can be written");
-        fs::write(folder.join("b_good.lua"), r#"item { id = "good:thing" }"#)
-            .expect("the file can be written");
+        fs::write(
+            folder.join("b_good.lua"),
+            r#"item { id = "good:item:thing" }"#,
+        )
+        .expect("the file can be written");
         let (content, errors) = load_mods(&folder);
         let _ = fs::remove_dir_all(&folder);
         assert_eq!(errors.len(), 1);
@@ -192,7 +195,12 @@ mod tests {
             errors[0].script, "mods/a_broken.lua",
             "the error names the file"
         );
-        assert!(content.items().iter().any(|item| item.id == "good:thing"));
+        assert!(
+            content
+                .items()
+                .iter()
+                .any(|item| item.id == "good:item:thing")
+        );
     }
 
     #[test]

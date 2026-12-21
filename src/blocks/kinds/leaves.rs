@@ -32,7 +32,7 @@ use bevy::math::IVec3;
 use crate::items::stack::ItemStack;
 use crate::items::tools::{Tool, ToolClass};
 
-use crate::blocks::kinds::sapling::SAPLING_ID;
+use crate::blocks::kinds::sapling::SAPLING_ITEM_ID;
 use crate::blocks::state::{BlockStates, TREE_TYPE};
 use crate::blocks::times;
 use crate::blocks::tree_type::TreeType;
@@ -41,7 +41,9 @@ use crate::faces::FACES;
 use crate::modes::GameMode;
 
 /// The full id of the leaves kind (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
-pub const ID: &str = "wanderlands:leaves";
+pub const ID: &str = "wanderlands:block:leaves";
+/// The id of the leaves item (`game-mechanics/BLOCKS.md`, Ids).
+pub const ITEM_ID: &str = "wanderlands:item:leaves";
 
 /// Broken with the scissors, or decayed, leaves give a sapling with a chance
 /// of 1 in 20 (`game-mechanics/MISC.md`, Trees: leaves and saplings).
@@ -137,7 +139,7 @@ pub fn drop_stacks(
     });
     let mut stacks = Vec::new();
     if let (Some(tree), Some(_)) = (tree, sapling) {
-        let stack = ItemStack::new(SAPLING_ID, 1);
+        let stack = ItemStack::new(SAPLING_ITEM_ID, 1);
         stacks.push(
             match BlockStates::new().with(TREE_TYPE, tree.state_value()) {
                 Ok(states) => stack.with_states(states),
@@ -434,7 +436,7 @@ mod tests {
             (ID, "maple"),
             (ID, ""),
             (ID, "OAK"),
-            ("wanderlands:log", "oak"),
+            ("wanderlands:block:log", "oak"),
             ("leaves", "oak"),
             ("otherpack:leaves", "oak"),
             ("", ""),
