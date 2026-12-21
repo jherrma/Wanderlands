@@ -40,9 +40,6 @@ pub fn write_floor(
 #[cfg(test)]
 mod tests {
     use super::*;
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// The bedrock id (`game-mechanics/BLOCKS.md`, Ids).
     const BEDROCK_ID: &str = "wanderlands:block:bedrock";

@@ -384,11 +384,8 @@ pub(super) fn decode_texture(bytes: &[u8]) -> Result<Image, TextureError> {
 
 #[cfg(test)]
 mod tests {
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::super::built_in::{BUILT_IN, BUILT_IN_FONTS, BUILT_IN_SOUNDS};
     use super::*;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// A source for tests, standing in for an asset pack: a fixed list of
     /// logical names and bytes.

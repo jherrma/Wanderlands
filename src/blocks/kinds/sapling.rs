@@ -203,9 +203,6 @@ mod tests {
     use crate::blocks::kinds::air::AIR_ID;
     use crate::blocks::kinds::stone::STONE_ID;
     use crate::items::tools::{Material, ToolClass};
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     const CLASSES: [ToolClass; 6] = [
         ToolClass::Pickaxe,

@@ -56,10 +56,7 @@ fn tool_damage(Tool { class, material }: Tool) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     fn damage(class: ToolClass, material: Material) -> f32 {
         tool_damage(Tool { class, material })

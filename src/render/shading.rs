@@ -168,9 +168,6 @@ pub fn grass_tint(pos: IVec3) -> [f32; 3] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     const SIDES: [IVec3; 4] = [IVec3::X, IVec3::NEG_X, IVec3::Z, IVec3::NEG_Z];
 

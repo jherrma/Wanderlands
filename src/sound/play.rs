@@ -468,8 +468,6 @@ pub(super) fn apply_volume(
 #[cfg(test)]
 mod tests {
     use bevy::state::app::StatesPlugin;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use super::*;
     use crate::app_state::{AppState, PauseState};

@@ -176,14 +176,11 @@ pub fn set_on(world: &impl BlockAccess, support: IVec3) -> Vec<IVec3> {
 
 #[cfg(test)]
 mod tests {
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
     use crate::blocks::breaking::{break_time, drop};
     use crate::items::tools::{Material, ToolClass};
     use crate::player::ground::Collision;
     use crate::world::block_kinds::collision_of;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     const MATERIALS: [Material; 6] = [
         Material::Wood,

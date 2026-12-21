@@ -100,8 +100,6 @@ mod tests {
     use crate::player::ground::Ground;
     use crate::world::block_world::CHUNK_WIDTH;
     use crate::world::simulation::ChunkDistance;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     const RAW_IRON: &str = "wanderlands:item:raw_iron";
 

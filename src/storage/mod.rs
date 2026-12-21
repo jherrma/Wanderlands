@@ -13,9 +13,6 @@
 //! - [`DataFolder::world_file`]: the file of a world with a known id.
 //! - [`write_replacing`]: writes a file so that a failed write leaves the
 //!   last good copy untouched.
-//!
-//! The web build has no folder: its worlds are kept in the browser's
-//! storage ([`DataFolder::BrowserStorage`]).
 
 pub mod location;
 pub mod world_id;
@@ -41,8 +38,6 @@ pub const WORLD_FILE_EXTENSION: &str = "wlworld";
 pub enum DataFolder {
     /// A folder that exists and can be written.
     Ready(PathBuf),
-    /// The browser's storage for the game's site (the web build).
-    BrowserStorage,
     /// No folder can be used: the game plays on but cannot save.
     Unusable {
         /// The folder that was tried, if one was worked out.
@@ -57,7 +52,6 @@ impl DataFolder {
     /// be written.
     pub fn open(env: &Environment) -> Self {
         match data_location(env) {
-            Ok(Location::BrowserStorage) => Self::BrowserStorage,
             Ok(Location::Folder(folder)) => Self::open_folder(folder),
             Err(error) => Self::Unusable {
                 folder: None,
@@ -215,7 +209,6 @@ impl Plugin for StoragePlugin {
         };
         match &folder {
             DataFolder::Ready(path) => info!("data folder: {}", path.display()),
-            DataFolder::BrowserStorage => info!("data is kept in the browser's storage"),
             DataFolder::Unusable { reason, .. } => {
                 warn!("the world cannot be saved: {reason}")
             }
@@ -224,7 +217,7 @@ impl Plugin for StoragePlugin {
     }
 }
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use location::{CommandLine, Platform};

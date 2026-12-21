@@ -127,9 +127,6 @@ pub fn system_random(buffer: &mut [u8]) -> Result<(), WorldIdError> {
 mod tests {
     use super::*;
     use std::collections::HashSet;
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// A counter that stands in for the random source: each call gives the
     /// next bytes of a fixed sequence.

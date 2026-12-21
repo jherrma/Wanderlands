@@ -8,7 +8,7 @@
 //!
 //! Like the rest of world making it draws its randomness only from the seed's
 //! named streams and uses whole numbers only, so every player sees the same
-//! example on every platform, the web build included.
+//! example on every platform.
 //!
 //! The shapes here (the hills, the pond, the trees) are the example's own and
 //! not the world generation of a real world, which the game spec describes
@@ -296,9 +296,6 @@ mod tests {
     use std::collections::HashMap;
 
     use super::*;
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// The example world as a map of its blocks, later blocks replacing
     /// earlier ones.

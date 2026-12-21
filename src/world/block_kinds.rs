@@ -64,9 +64,6 @@ mod tests {
     use crate::fire::FIRE_ID;
     use crate::world::block_world::HIGHEST_LEVEL;
     use crate::world::registry::{AIR, BlockRegistry};
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// A world for growth tests and the kinds it uses.
     struct Grove {

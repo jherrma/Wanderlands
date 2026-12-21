@@ -430,7 +430,7 @@ pub fn open_saved_world(folder: &DataFolder, id: WorldId) -> Result<OpeningWorld
     OpeningWorld::read(id, bytes)
 }
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(test)]
 mod tests {
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicUsize, Ordering};

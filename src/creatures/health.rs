@@ -23,11 +23,8 @@ pub(super) fn remove_dead(
 
 #[cfg(test)]
 mod tests {
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
     use bevy::ecs::system::RunSystemOnce;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     const CUBE: Creature = Creature {
         kind: crate::creatures::kinds::PLACEHOLDER_CUBE.id,

@@ -580,8 +580,8 @@ impl MadeWorld {
     }
 
     /// How many chunks this world made from the seed so far. Only the tests
-    /// of loading a save ask, and they do not run in the web version.
-    #[cfg(all(test, not(target_arch = "wasm32")))]
+    /// of loading a save ask.
+    #[cfg(test)]
     pub(crate) fn made_from_seed(&self) -> usize {
         self.made_from_seed
     }
@@ -1384,9 +1384,7 @@ fn follow_settings(settings: Res<Settings>, mut distances: ResMut<DistanceSettin
 /// stands in and the eight around it are made at once; the other chunks are
 /// made nearest first on other cores, across frames, within the
 /// [`MakeBudget`], and put in as they are done (issues #498 and #702), so
-/// neither the frames nor the frame rate hold them up. The web version has no
-/// other cores: there each frame makes up to the budget of them itself. While
-/// they wait, the land that is made is shown and the player walks on it; a
+/// neither the frames nor the frame rate hold them up. While they wait, the land that is made is shown and the player walks on it; a
 /// player cannot reach a chunk that is not made, since walking leaves a chunk
 /// only into one of the eight around it, and the one move that jumps, the
 /// return to the spawn point after death, runs before this system
@@ -1471,24 +1469,16 @@ fn follow_players(
     under_way.start(pool, &world, &waiting, budget.chunks.max(1));
 }
 
-/// The pool of other cores that makes chunks, or `None` in the web version:
-/// it has no other cores, and a task handed to the pool there runs only when
-/// the browser gets control back, so a frame makes the chunks itself, up to
-/// the budget (issue #702).
+/// The pool of other cores that makes chunks, or `None` where no pool was
+/// started: then a frame makes the chunks itself, up to the budget (issue
+/// #702).
 fn background_pool() -> Option<&'static AsyncComputeTaskPool> {
-    if cfg!(target_arch = "wasm32") {
-        None
-    } else {
-        AsyncComputeTaskPool::try_get()
-    }
+    AsyncComputeTaskPool::try_get()
 }
 
 #[cfg(test)]
 mod tests {
     use bevy::state::app::StatesPlugin;
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use super::*;
     use crate::world::block_world::{CHUNK_WIDTH, HIGHEST_LEVEL};
@@ -2039,10 +2029,6 @@ mod tests {
     // left in a world that is not made; the waiting chunks are made nearest
     // first.
     #[test]
-    #[cfg_attr(
-        target_arch = "wasm32",
-        ignore = "the web version has no other cores: a frame there makes the chunks itself"
-    )]
     fn the_player_stands_in_made_chunks_while_the_rest_waits() {
         let mut app = streaming_app(Vec3::new(8.0, 70.0, 8.0));
         settle(&mut app);

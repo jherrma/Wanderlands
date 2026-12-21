@@ -148,9 +148,6 @@ impl std::error::Error for SaveWorldError {}
 pub enum Saved {
     /// The world's file was written.
     File(PathBuf),
-    /// The web build keeps worlds in the browser's storage, which nothing
-    /// writes yet: nothing was saved.
-    NotInBrowserStorageYet,
 }
 
 /// Saves the made chunks of `world` with `settings` to `file`. The save is
@@ -214,22 +211,17 @@ type SavedPlayer = (
 /// does not change it.
 #[derive(Debug)]
 pub struct SaveJob {
-    /// Where the save goes and what it holds; `None` when there is nothing
-    /// to write (the browser's storage).
-    target: Option<(PathBuf, WorldSettings, Vec<ChunkSave>)>,
+    /// Where the save goes and what it holds.
+    target: (PathBuf, WorldSettings, Vec<ChunkSave>),
 }
 
 impl SaveJob {
     /// Packs the save and writes it to the world's file, replacing the file
     /// only when all of it is written.
     pub fn write(self) -> Result<Saved, SaveWorldError> {
-        match self.target {
-            Some((file, settings, chunks)) => {
-                save_chunks_to(&file, &settings, &chunks)?;
-                Ok(Saved::File(file))
-            }
-            None => Ok(Saved::NotInBrowserStorageYet),
-        }
+        let (file, settings, chunks) = self.target;
+        save_chunks_to(&file, &settings, &chunks)?;
+        Ok(Saved::File(file))
     }
 }
 
@@ -246,9 +238,6 @@ impl WorldSaver<'_, '_> {
     /// copy is quick (issue #501); packing and writing is the slow part.
     pub fn snapshot(&mut self) -> Result<SaveJob, SaveWorldError> {
         let folder = self.folder.as_deref().ok_or(SaveWorldError::NoFolder)?;
-        if *folder == DataFolder::BrowserStorage {
-            return Ok(SaveJob { target: None });
-        }
         if !folder.can_save() {
             return Err(SaveWorldError::NoFolder);
         }
@@ -290,7 +279,7 @@ impl WorldSaver<'_, '_> {
             None => made_chunks(world),
         };
         Ok(SaveJob {
-            target: Some((file, settings, chunks)),
+            target: (file, settings, chunks),
         })
     }
 }
@@ -355,7 +344,7 @@ fn forget_open_world(mut commands: Commands) {
     commands.remove_resource::<ChunkStore>();
 }
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(test)]
 mod tests {
     use std::fs;
     use std::io::Cursor;

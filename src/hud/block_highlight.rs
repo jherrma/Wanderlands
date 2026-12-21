@@ -255,9 +255,6 @@ fn face_corners_edges(face: IVec3) -> [(IVec3, IVec3); 4] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// Ground: every block at level 0 or below.
     fn ground(pos: IVec3) -> bool {

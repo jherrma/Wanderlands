@@ -313,9 +313,6 @@ fn forget_save(mut commands: Commands) {
 fn left_saved(saved: Saved, next_state: &mut NextState<AppState>) {
     match saved {
         Saved::File(file) => info!("the world is saved to {}", file.display()),
-        Saved::NotInBrowserStorageYet => {
-            warn!("the world is not saved: the browser's storage is not written yet")
-        }
     }
     next_state.set(AppState::MainMenu);
 }
@@ -408,14 +405,10 @@ fn on_pause_action(
 #[cfg(test)]
 mod tests {
     use super::*;
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use crate::menu::settings_page::{SettingsPage, SettingsPagePlugin};
-    #[cfg(not(target_arch = "wasm32"))]
     use crate::save::OpenWorld;
     use crate::save::SavePlugin;
     use crate::tick::TICK;
@@ -442,28 +435,20 @@ mod tests {
         }
     }
 
-    /// A fresh data folder that can be written, one per test app. The web
-    /// build has no folder: there it is the browser's storage.
+    /// A fresh data folder that can be written, one per test app.
     fn writable_folder() -> (DataFolder, Option<Scratch>) {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            use std::sync::atomic::{AtomicUsize, Ordering};
-            static NEXT: AtomicUsize = AtomicUsize::new(0);
-            let folder = std::env::temp_dir().join(format!(
-                "wanderlands-pause-{}-{}",
-                std::process::id(),
-                NEXT.fetch_add(1, Ordering::Relaxed)
-            ));
-            let _ = std::fs::remove_dir_all(&folder);
-            (
-                DataFolder::open_folder(folder.clone()),
-                Some(Scratch(folder)),
-            )
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            (DataFolder::BrowserStorage, None)
-        }
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let folder = std::env::temp_dir().join(format!(
+            "wanderlands-pause-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&folder);
+        (
+            DataFolder::open_folder(folder.clone()),
+            Some(Scratch(folder)),
+        )
     }
 
     /// A test app in a world, with the in-game menu closed. Each update
@@ -541,37 +526,21 @@ mod tests {
         app.world().contains_resource::<SaveInProgress>()
     }
 
-    /// A test that waits for a save. In the web version the save runs in the
-    /// browser's task queue, which runs only while the test waits, so there
-    /// the test is async; natively its body runs to the end at once.
+    /// A test that waits for a save; its body runs to the end at once.
     macro_rules! save_test {
         ($(#[$attr:meta])* fn $name:ident() $body:block) => {
             $(#[$attr])*
-            #[cfg(not(target_arch = "wasm32"))]
             #[test]
             fn $name() {
                 bevy::tasks::block_on(async $body)
             }
-
-            $(#[$attr])*
-            #[cfg(target_arch = "wasm32")]
-            #[test]
-            async fn $name() $body
         };
     }
 
-    /// Gives the save being written its turn before the next frame: natively
-    /// it runs on another thread, in the web version in the browser's task
-    /// queue, whose waiting tasks run before this wait ends.
+    /// Gives the save being written, which runs on another thread, its turn
+    /// before the next frame.
     async fn wait_for_the_save() {
-        #[cfg(not(target_arch = "wasm32"))]
         std::thread::yield_now();
-        #[cfg(target_arch = "wasm32")]
-        {
-            let turn =
-                web_sys::js_sys::Promise::resolve(&web_sys::wasm_bindgen::JsValue::UNDEFINED);
-            let _ = wasm_bindgen_futures::JsFuture::from(turn).await;
-        }
     }
 
     /// Runs frames until the save being written is done, and one more for
@@ -714,7 +683,6 @@ mod tests {
     // specification/MENUS.md, Debug world generation: Save and Quit leaves
     // a world that is never saved for the main menu, and writes nothing.
     save_test! {
-        #[cfg(not(target_arch = "wasm32"))]
         fn save_and_quit_leaves_an_unsaved_world_without_saving_it() {
             let (folder, scratch) = writable_folder();
             let worlds = folder.worlds_folder();
@@ -926,8 +894,6 @@ mod tests {
     fn a_data_folder_that_can_be_written_shows_no_error_text() {
         let mut app = app_with_the_menu_open();
         assert!(error_texts(&mut app).is_empty());
-        let mut app = app_with_the_menu_open_and(DataFolder::BrowserStorage);
-        assert!(error_texts(&mut app).is_empty());
     }
 
     #[test]
@@ -993,7 +959,6 @@ mod tests {
     }
 
     /// The world's id and the data folder of a test app in a world.
-    #[cfg(not(target_arch = "wasm32"))]
     fn id_and_folder(app: &App) -> (Option<crate::storage::WorldId>, DataFolder) {
         let id = app
             .world()
@@ -1002,7 +967,6 @@ mod tests {
         (id, app.world().resource::<DataFolder>().clone())
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     fn file_names(folder: &std::path::Path) -> Vec<String> {
         let mut names: Vec<String> = std::fs::read_dir(folder)
             .map(|dir| {
@@ -1016,7 +980,6 @@ mod tests {
     }
 
     save_test! {
-        #[cfg(not(target_arch = "wasm32"))]
         fn save_and_quit_writes_the_world_file_and_leaves_no_partial_file() {
             let mut app = app_with_the_menu_open();
             let (id, folder) = id_and_folder(&app);
@@ -1046,7 +1009,6 @@ mod tests {
     }
 
     save_test! {
-        #[cfg(not(target_arch = "wasm32"))]
         fn a_failed_write_shows_the_red_error_text_and_the_world_stays_open() {
             let mut app = app_with_the_menu_open();
             let (id, folder) = id_and_folder(&app);
@@ -1076,7 +1038,6 @@ mod tests {
     }
 
     save_test! {
-        #[cfg(not(target_arch = "wasm32"))]
         fn a_failed_save_leaves_the_last_good_save_untouched() {
             let mut app = app_with_the_menu_open();
             let (id, folder) = id_and_folder(&app);
@@ -1106,7 +1067,7 @@ mod tests {
             while !release.load(std::sync::atomic::Ordering::SeqCst) {
                 bevy::tasks::futures_lite::future::yield_now().await;
             }
-            Ok(Saved::NotInBrowserStorageYet)
+            Ok(Saved::File(std::path::PathBuf::new()))
         }))
     }
 
@@ -1170,7 +1131,6 @@ mod tests {
     // Issue #501: Save and Quit opens the main menu only once the world's
     // file is completely written: at the first frame of the main menu the
     // file opens as this world.
-    #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn the_main_menu_opens_only_once_the_file_is_written() {
         let mut app = app_with_the_menu_open();

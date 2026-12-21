@@ -34,8 +34,8 @@
 //! immediate; a tick walks in the direction the view faces at that tick.
 //! Looking up and down stops at straight up and straight down. While the
 //! player plays, the mouse pointer is hidden and held in the window, so
-//! turning never stops at the edge of the screen. A browser can end the hold
-//! on its own (Escape, another tab), so a click asks for it again.
+//! turning never stops at the edge of the screen. A click asks for the hold
+//! again.
 //!
 //! The same input gives the same movement on every platform
 //! (`specification/PLATFORMS.md`): a tick uses only addition, subtraction,
@@ -625,12 +625,9 @@ fn move_along(
 mod tests {
     use std::f32::consts::FRAC_PI_2;
 
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
     use crate::blocks::kinds::bed::{BED, Direction, place};
     use crate::blocks::kinds::fence::{COLLISION_HEIGHT as FENCE_HEIGHT, GateState};
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// Movement is compared with the spec's speeds to this many blocks.
     const NEAR: f32 = 1.0e-3;

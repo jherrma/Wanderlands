@@ -132,8 +132,6 @@ fn read_u32(bytes: &[u8], at: usize) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// A RIFF WAVE file with these chunks, in this order.
     fn riff(chunks: &[(&[u8; 4], Vec<u8>)]) -> Vec<u8> {

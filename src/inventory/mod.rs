@@ -437,8 +437,6 @@ fn toggle_inventory_screen(
 mod tests {
     use super::*;
     use bevy::state::app::StatesPlugin;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     const DIRT: &str = "wanderlands:item:dirt";
     const SAND: &str = "wanderlands:item:sand";

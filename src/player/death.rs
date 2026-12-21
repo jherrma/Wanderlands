@@ -99,8 +99,6 @@ mod tests {
     use bevy::time::TimeUpdateStrategy;
     use bevy::window::PrimaryWindow;
     use std::time::Duration;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use super::*;
     use crate::app_state::{AppState, PauseState};

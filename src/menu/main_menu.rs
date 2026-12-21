@@ -465,12 +465,9 @@ fn on_menu_action(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bevy::picking::hover::Hovered;
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use bevy::ecs::message::Messages;
+    use bevy::picking::hover::Hovered;
     use bevy::state::app::StatesPlugin;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     fn menu_app() -> App {
         let mut app = App::new();

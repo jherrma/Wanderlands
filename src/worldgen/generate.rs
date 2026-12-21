@@ -108,9 +108,6 @@ pub fn generate_tuned(
 #[cfg(test)]
 mod tests {
     use super::*;
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// The bedrock id (`game-mechanics/BLOCKS.md`, Ids).
     const BEDROCK_ID: &str = "wanderlands:block:bedrock";
@@ -129,10 +126,6 @@ mod tests {
     // caves among them, whether chunks are made one after another or on
     // several threads at once.
     #[test]
-    #[cfg_attr(
-        target_arch = "wasm32",
-        ignore = "starts threads, which the web version cannot start"
-    )]
     fn the_same_seed_gives_the_same_blocks_on_any_number_of_threads() {
         let seed = WorldSeed::chosen(0x5eed);
         let chunks: Vec<IVec2> = (0..4).map(|i| IVec2::new(i * 5 - 9, 3 - 2 * i)).collect();

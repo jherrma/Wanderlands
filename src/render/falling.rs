@@ -127,12 +127,9 @@ pub(super) fn draw_falling(
 
 #[cfg(test)]
 mod tests {
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
     use crate::blocks::breaking::face_texture;
     use crate::render::flat_world::{CUBE_FACES, face_of, face_uvs};
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     const SAND: &str = "wanderlands:block:sand";
     const GRAVEL: &str = "wanderlands:block:gravel";

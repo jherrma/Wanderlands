@@ -135,8 +135,6 @@ pub fn delete_saved_world(folder: &DataFolder, id: WorldId) -> Result<(), Delete
 #[cfg(test)]
 mod name_tests {
     use super::*;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     #[test]
     fn the_white_space_around_a_name_is_taken_away() {
@@ -164,7 +162,7 @@ mod name_tests {
     }
 }
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
     use std::path::PathBuf;

@@ -75,8 +75,6 @@ mod tests {
     use super::*;
     use crate::crafting::recipes::SCISSORS_ID;
     use crate::ids::{BASE_NAMESPACE, is_valid_id};
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// The tools and swords that are items: the pickaxe, the axe, the shovel
     /// (issue #205), the hoe (issue #645) and the sword (issue #181), each in

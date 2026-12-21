@@ -140,10 +140,7 @@ pub fn break_stage(tick: u32, breaking_ticks: u32) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use super::*;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// The rule of Break progress, Timing, as written: the block breaks on
     /// tick T - 1 (Break tick), stage k starts at (k - 1) fifteenths of the

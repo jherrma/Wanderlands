@@ -954,12 +954,9 @@ fn on_world_list_action(
 #[cfg(test)]
 mod tests {
     use super::*;
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
     use bevy::ecs::message::Messages;
     use bevy::state::app::StatesPlugin;
     use bevy::ui_widgets::Activate;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     use crate::app_state::AppState;
     use crate::menu::main_menu::{MainMenuPlugin, MenuAction, MenuScreen, SAVED_WORLDS_LABEL};
@@ -1189,7 +1186,6 @@ mod tests {
         );
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     mod saved {
         use std::path::PathBuf;
         use std::sync::atomic::{AtomicUsize, Ordering};

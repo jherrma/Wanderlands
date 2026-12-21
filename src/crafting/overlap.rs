@@ -284,8 +284,6 @@ fn assign_loose(recipe: &Recipe, outside: &[&Vec<Wanted>], left: &mut Vec<u32>) 
 mod tests {
     use super::*;
     use crate::crafting::recipes::{Loose, Out};
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// A recipe of `pattern` whose letters each stand for the item of the same name.
     fn shaped(pattern: &[&str], loose: Vec<Loose>) -> Recipe {

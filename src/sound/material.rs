@@ -82,8 +82,6 @@ pub fn material(id: &str) -> Option<Material> {
 mod tests {
     use super::*;
     use crate::blocks::kinds::plants::Flower;
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     #[test]
     fn every_flower_kind_sounds_like_a_plant() {

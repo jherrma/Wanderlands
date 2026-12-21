@@ -146,9 +146,6 @@ pub(super) fn follow_the_sun(
 #[cfg(test)]
 mod tests {
     use super::*;
-    // In the web version the tests run through the wasm test runner (scripts/test-web.sh).
-    #[cfg(target_arch = "wasm32")]
-    use wasm_bindgen_test::wasm_bindgen_test as test;
 
     /// Noon, sunset and midnight (`game-mechanics/LIGHT.md`, Sky light and
     /// time of day).

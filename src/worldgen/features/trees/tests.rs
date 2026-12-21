@@ -3,8 +3,6 @@ use std::collections::{BTreeMap, HashMap};
 use super::*;
 use crate::blocks::kinds::sapling::{SAPLING_ID, TreeSite, grow_tree, is_replaceable_id};
 use crate::worldgen::generate::{Generated, generate_blocks};
-#[cfg(target_arch = "wasm32")]
-use wasm_bindgen_test::wasm_bindgen_test as test;
 
 /// The lowest level (`game-mechanics/WORLD.md`, World height).
 const LEVEL_0: i32 = 0;
@@ -441,10 +439,6 @@ fn a_tree_crossing_a_chunk_border_is_the_same_from_every_chunk() {
 // The trees of a chunk are the same however many threads make chunks at
 // once (AGENTS.md rule 27).
 #[test]
-#[cfg_attr(
-    target_arch = "wasm32",
-    ignore = "starts threads, which the web version cannot start"
-)]
 fn the_trees_are_the_same_on_any_number_of_threads() {
     let seed = WorldSeed::chosen(0x0123_4567_89ab_cdef);
     let chunks: Vec<IVec2> = (0..4).map(|i| IVec2::new(i * 3 - 5, 2 - i)).collect();
