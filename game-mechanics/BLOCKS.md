@@ -20,7 +20,7 @@ Block and item ids, block states, block properties, drops and tools, block shape
 - The names that find textures and sounds are not ids: changing an id changes no texture or sound. Status: operator.
 - Tree type, facing, growth stage, wet tilled dirt and an open fence gate are states of one kind, never separate ids. Status: operator.
 - The side a torch is set on is its state `facing`, the same state name as stairs use. Its values are `up` (the torch stands on top of a block, upright) and `north`, `south`, `east` and `west`. A side value names the side of the supporting block that the torch is set on, and also the direction the torch leans: its top points away from the supporting block toward that direction. A torch with `facing` `north` is on the north side of its supporting block, sits in the space north of it, and leans north. Status: operator.
-- State names, as the save stores them (`SAVING.md`, Save file): `tree_type`, `orientation` (log), `facing` (stairs, torch and furnace), `lit` (furnace), `growth_stage` (crops), `wet` (tilled dirt), `open` (fence gate) and `layers` (snow). Status: operator.
+- State names, as the save stores them (`SAVING.md`, Save file): `tree_type`, `orientation` (log), `facing` (stairs, torch, furnace and wooden door), `lit` (furnace), `growth_stage` (crops), `wet` (tilled dirt), `half` and `hinge` (wooden door), `open` (fence gate and wooden door) and `layers` (snow). Status: operator.
 
 ## Blocks: ids and states
 
@@ -62,6 +62,7 @@ The block kinds of the MVP (`specification/BLOCKS.md`). The descriptor of each i
 | Torch | `wanderlands:block:torch` | facing: `up`, `north`, `south`, `east`, `west` | state: operator; id open |
 | Bed | `wanderlands:block:bed` | open: its direction and which of its two squares | open |
 | Fence | `wanderlands:block:fence` | none; it joins to the blocks next to it | open |
+| Wooden door | `wanderlands:block:wooden_door` | facing; half: lower or upper; open: yes or no; hinge: left or right | id open; one kind with these states: operator |
 | Fence gate | `wanderlands:block:fence_gate` | open: yes or no; its direction is open | id open; one kind with an open state: operator |
 | Wooden stairs | `wanderlands:block:wooden_stairs` | tree type; facing | id open; one kind with a tree-type state and a facing state: operator |
 | Stone stairs | `wanderlands:block:stone_stairs` | facing | id open; one kind with a facing state: operator |
@@ -114,6 +115,7 @@ How to read the table:
 | Torch | yes | yes, on the side or top of a solid block | passable | a small block | yes | no | no | no | 14 | reference |
 | Bed | yes | yes, on a solid block, where both squares are free | solid | 2 by 1 squares; see [Blocks: shapes](#blocks-shapes) | open | no | yes: sets the spawn point; sleeping at night | no | 0 | reference |
 | Fence | yes | yes, on a solid block | solid | joins to the solid blocks next to it; see [Blocks: shapes](#blocks-shapes) | open | no | no | no | 0 | reference |
+| Wooden door | yes | yes, on a solid block; two blocks high | solid while closed, passable while open | a thin panel on one edge of each of its two blocks | open | no | yes: opens and closes | no | 0 | reference |
 | Fence gate | yes | yes, on a solid block | solid while closed, passable while open | as the fence while closed; see [Blocks: shapes](#blocks-shapes) | open | no | yes: opens and closes | no | 0 | reference |
 | Wooden stairs (every tree type) | yes | yes; faces the player who placed it | solid | a step | open | no | no | no | 0 | reference |
 | Stone stairs | yes | yes; faces the player who placed it | solid | a step | open | no | no | no | 0 | reference |

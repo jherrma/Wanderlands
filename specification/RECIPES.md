@@ -69,6 +69,11 @@ Every pickaxe, shovel, axe, hoe and sword is made at the workbench; none of them
 
 - Fence from sticks and planks, made at the workbench (`BLOCKS.md`, `ITEMS.md`; see Tree types in recipes). The arrangement, and how many sticks, planks and fences the recipe takes and gives, are in `game-mechanics/RECIPES.md` (Recipes: grids and counts).
 
+### Wooden door
+
+- The wooden door is crafted (`BLOCKS.md`, `ITEMS.md`). It is made of wood, so it burns as fuel (see The furnace below). There is one wooden door, whatever wood it is made from.
+- It is made from planks at the workbench, in that recipe's fixed arrangement (see Tree types in recipes): planks of any tree types, mixed, make the same door. The arrangement, and how many planks and doors the recipe takes and gives, are in `game-mechanics/RECIPES.md` (Recipes: grids and counts).
+
 ### Fence gate
 
 - The fence gate is crafted (`BLOCKS.md`, `ITEMS.md`). It is made of wood, so it burns as fuel (see The furnace below). There is one fence gate, whatever wood it is made from.

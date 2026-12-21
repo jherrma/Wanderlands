@@ -110,7 +110,7 @@ Every heading of every file in this directory, and the terms they define, with t
 | Exhaustion | [FOOD.md](FOOD.md), [PLAYER.md](PLAYER.md) |
 | Face shading (heading), corner shading, grass tops | [LIGHT.md](LIGHT.md) |
 | Fall damage | [PLAYER.md](PLAYER.md), [FLUIDS.md](FLUIDS.md) |
-| Fence, fence gate | [BLOCKS.md](BLOCKS.md), [RECIPES.md](RECIPES.md) |
+| Fence, fence gate, wooden door | [BLOCKS.md](BLOCKS.md), [RECIPES.md](RECIPES.md) |
 | Fire (heading) | [FIRE.md](FIRE.md) |
 | Fire: damage (heading) | [FIRE.md](FIRE.md) |
 | Fire: open numbers (heading) | [FIRE.md](FIRE.md) |
