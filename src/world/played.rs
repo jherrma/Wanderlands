@@ -13,6 +13,7 @@ use crate::blocks::crop_growth::CropWorld;
 use crate::blocks::family::is_see_through;
 use crate::blocks::kinds::air::AIR_ID;
 use crate::blocks::kinds::crops::{self, Crop};
+use crate::blocks::kinds::door::{self, Door, Half};
 use crate::blocks::kinds::furnace;
 use crate::blocks::kinds::leaves::{self, Leaves};
 use crate::blocks::kinds::plants::{Plant, placing_replaces};
@@ -36,7 +37,7 @@ use crate::render::clouds::CloudWorld;
 use crate::render::flat_world::{Cell, DrawnWorld, eye_in_water, face_of};
 use crate::worldgen::WorldSeed;
 
-use super::block_kinds::collision_of;
+use super::block_kinds::collision_in;
 use super::block_world::{BlockWorld, HIGHEST_LEVEL};
 use super::streaming::MadeWorld;
 
@@ -89,7 +90,9 @@ impl Ground for MadeWorld {
     }
 
     fn collision(&self, pos: IVec3) -> Collision {
-        self.block_id(pos).map_or(Collision::Passable, collision_of)
+        self.block_id(pos).map_or(Collision::Passable, |id| {
+            collision_in(id, self.block_states(pos))
+        })
     }
 
     fn sight(&self, pos: IVec3) -> Sight {
@@ -316,6 +319,12 @@ impl DrawnWorld for MadeWorld {
             .map_or(0, |id| crate::light::given(id, self.block_states(pos)))
     }
 
+    /// A door's panel follows its facing, its hinge and whether it is open,
+    /// states of the block.
+    fn door(&self, pos: IVec3) -> Option<Door> {
+        door::door_at(self, pos)
+    }
+
     /// Snow is as high as its layers, a state of the block.
     fn top_height(&self, pos: IVec3) -> f32 {
         if self.block_id(pos) == Some(snow::SNOW_ID) {
@@ -334,6 +343,13 @@ impl DrawnWorld for MadeWorld {
         let states = self.block_states(pos);
         if id == Some(furnace::FURNACE_ID) {
             return (Some(furnace::face_texture(states, normal).to_owned()), None);
+        }
+        if id == Some(door::ID) {
+            let texture = match Door::from_states(states).half {
+                Half::Lower => door::LOWER_TEXTURE,
+                Half::Upper => door::UPPER_TEXTURE,
+            };
+            return (Some(texture.to_owned()), None);
         }
         let tree = tree_of(states);
         match (id, tree) {
@@ -366,6 +382,7 @@ impl DrawnWorld for MadeWorld {
             || id == WoodKind::Planks.id()
             || id == leaves::ID
             || id == furnace::FURNACE_ID
+            || id == door::ID
             || Crop::from_id(id).is_some()
     }
 
@@ -381,6 +398,10 @@ impl DrawnWorld for MadeWorld {
                 .position(|known| *known == furnace::facing(states))
                 .map_or(0, |at| at as u32);
             return facing + 4 * u32::from(furnace::is_lit(states));
+        }
+        // A door's look follows only its half.
+        if self.block_id(pos) == Some(door::ID) {
+            return u32::from(Door::from_states(states).half == Half::Upper);
         }
         let place = |found: Option<usize>| found.map_or(0, |at| at as u32 + 1);
         let tree = place(

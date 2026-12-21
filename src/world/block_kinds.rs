@@ -5,6 +5,7 @@ use bevy::math::IVec3;
 
 use crate::blocks::family::{Family, family};
 use crate::blocks::kinds::cloud::CLOUD;
+use crate::blocks::kinds::door::{self, Door};
 use crate::blocks::kinds::fence::{COLLISION_HEIGHT, FENCE_ID, GateState};
 use crate::blocks::kinds::sapling::TreeSite;
 use crate::player::ground::Collision;
@@ -49,6 +50,16 @@ pub fn collision_of(id: &str) -> Collision {
         Family::WoodenStairs | Family::StoneStairs => Collision::Stairs,
         _ => Collision::FULL,
     }
+}
+
+/// What a block of the kind `id` in the states `states` holds for the body
+/// to bump into: as [`collision_of`], and a wooden door, solid while closed,
+/// is passable while open (`game-mechanics/BLOCKS.md`, Blocks: properties).
+pub fn collision_in(id: &str, states: &crate::blocks::state::BlockStates) -> Collision {
+    if id == door::ID && Door::from_states(states).passable() {
+        return Collision::Passable;
+    }
+    collision_of(id)
 }
 
 #[cfg(test)]

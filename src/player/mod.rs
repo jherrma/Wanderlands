@@ -1252,8 +1252,9 @@ mod tests {
         }
 
         fn collision(&self, pos: IVec3) -> Collision {
-            self.at(pos)
-                .map_or(Collision::Passable, crate::world::block_kinds::collision_of)
+            self.at(pos).map_or(Collision::Passable, |id| {
+                crate::world::block_kinds::collision_in(id, &self.block_states(pos))
+            })
         }
 
         fn is_water(&self, pos: IVec3) -> bool {
@@ -1313,6 +1314,14 @@ mod tests {
             if !states.is_empty() {
                 self.states.insert(pos, states.clone());
             }
+            true
+        }
+
+        fn set_block_states(&mut self, pos: IVec3, states: &BlockStates) -> bool {
+            if self.at(pos).is_none() {
+                return false;
+            }
+            self.states.insert(pos, states.clone());
             true
         }
     }
@@ -2364,5 +2373,121 @@ mod tests {
         let broken = broken(&app);
         assert_eq!(broken.len(), 1, "one block broken");
         assert_eq!(broken[0].drops, vec![ItemStack::of_block(TORCH, 1)]);
+    }
+
+    /// The place a door goes in the door tests: west of `AHEAD`, on a dirt
+    /// block, with room above it.
+    const DOOR: IVec3 = BEFORE_AHEAD;
+
+    fn door_at(app: &App, pos: IVec3) -> Option<crate::blocks::kinds::door::Door> {
+        crate::blocks::kinds::door::door_at(app.world().resource::<Yard>(), pos)
+    }
+
+    /// A yard with a dirt block at `AHEAD` and one under `DOOR`, and, with
+    /// `door`, a closed door already standing at `DOOR`.
+    fn door_yard(door: bool) -> Yard {
+        use crate::blocks::kinds::door::{self, Door, Half, Hinge};
+        use crate::blocks::kinds::stairs::Facing;
+        let mut yard = yard_with(AHEAD, "wanderlands:block:dirt");
+        yard.set(DOOR - IVec3::Y, Some("wanderlands:block:dirt"));
+        if door {
+            let lower = Door {
+                facing: Facing::West,
+                half: Half::Lower,
+                open: false,
+                hinge: Hinge::Left,
+            };
+            let upper = Door {
+                half: Half::Upper,
+                ..lower
+            };
+            for (pos, half) in [(DOOR, lower), (DOOR + IVec3::Y, upper)] {
+                yard.set(pos, Some(door::ID));
+                yard.states.insert(pos, half.states());
+            }
+        }
+        yard
+    }
+
+    /// The wooden doors dropped in the yard so far.
+    fn doors_dropped(app: &App) -> u32 {
+        app.world()
+            .resource::<Yard>()
+            .dropped
+            .iter()
+            .filter(|(_, stack)| stack.id == crate::blocks::kinds::door::ITEM_ID)
+            .map(|(_, stack)| stack.count)
+            .sum()
+    }
+
+    #[test]
+    fn a_placed_door_fills_two_blocks_and_faces_the_player() {
+        // specification/BLOCKS.md, Wooden door: placed on a solid block, it
+        // is two blocks high and faces the player who placed it. The player
+        // looks east, so the door faces west.
+        use crate::blocks::kinds::door::{Half, ITEM_ID};
+        let mut app = app_in_the_yard(GameMode::Survival, door_yard(false));
+        holding(&mut app, &[(0, ItemStack::new(ITEM_ID, 1))], 0);
+        look_at(&mut app, AHEAD);
+        right_click(&mut app);
+        let (lower, upper) = (door_at(&app, DOOR), door_at(&app, DOOR + IVec3::Y));
+        assert_eq!(lower.map(|door| door.half), Some(Half::Lower));
+        assert_eq!(upper.map(|door| door.half), Some(Half::Upper));
+        for door in [lower, upper].into_iter().flatten() {
+            assert_eq!(door.facing.normal(), IVec3::NEG_X, "faces the player");
+            assert!(!door.open, "a placed door is closed");
+        }
+        assert_eq!(hotbar_slot(&app, 0), None, "one door used up");
+    }
+
+    #[test]
+    fn a_right_click_opens_and_closes_both_halves_of_a_door() {
+        // specification/BLOCKS.md, Wooden door: both halves open and close
+        // together; open, the player can walk through it.
+        let mut app = app_in_the_yard(GameMode::Survival, door_yard(true));
+        look_at(&mut app, DOOR);
+        right_click(&mut app);
+        for pos in [DOOR, DOOR + IVec3::Y] {
+            assert!(
+                door_at(&app, pos).is_some_and(|door| door.open),
+                "{pos} open"
+            );
+            let yard = app.world().resource::<Yard>();
+            assert_eq!(yard.collision(pos), Collision::Passable, "{pos} passable");
+        }
+        right_click(&mut app);
+        for pos in [DOOR, DOOR + IVec3::Y] {
+            assert!(
+                door_at(&app, pos).is_some_and(|door| !door.open),
+                "{pos} closed"
+            );
+            let yard = app.world().resource::<Yard>();
+            assert_ne!(yard.collision(pos), Collision::Passable, "{pos} blocks");
+        }
+    }
+
+    #[test]
+    fn breaking_the_upper_half_of_a_door_removes_both_and_drops_one_door() {
+        // specification/BLOCKS.md, Wooden door: breaking either half removes
+        // both halves and drops one door.
+        let mut app = app_in_the_yard(GameMode::Creative, door_yard(true));
+        look_at(&mut app, DOOR + IVec3::Y);
+        hold_left(&mut app, 1);
+        assert_eq!(block(&app, DOOR + IVec3::Y), None, "the upper half is gone");
+        assert_eq!(block(&app, DOOR), None, "the lower half is gone");
+        assert_eq!(doors_dropped(&app), 1);
+    }
+
+    #[test]
+    fn breaking_the_block_under_a_door_breaks_the_door_off_and_drops_it() {
+        // specification/BLOCKS.md, Wooden door: it breaks off, dropping
+        // itself, when the block under it goes away.
+        let mut app = app_in_the_yard(GameMode::Creative, door_yard(true));
+        look_at(&mut app, DOOR - IVec3::Y);
+        hold_left(&mut app, 1);
+        assert_eq!(block(&app, DOOR - IVec3::Y), None, "the dirt is broken");
+        assert_eq!(block(&app, DOOR), None);
+        assert_eq!(block(&app, DOOR + IVec3::Y), None);
+        assert_eq!(doors_dropped(&app), 1);
     }
 }

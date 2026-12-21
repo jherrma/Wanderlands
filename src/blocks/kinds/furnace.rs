@@ -30,6 +30,7 @@ use crate::blocks::state::{BlockStates, FACING, LIT, NO, YES};
 #[cfg(test)]
 use crate::food;
 
+use crate::blocks::kinds::door;
 use crate::blocks::kinds::fence::{FENCE_GATE_ID, FENCE_ID};
 use crate::blocks::kinds::sapling::SAPLING_ID;
 use crate::blocks::kinds::stairs::{Facing, Stairs};
@@ -253,6 +254,7 @@ pub fn burn_ticks(id: &str) -> Option<u32> {
     let block = block_of_item(id).unwrap_or_default();
     match block.as_str() {
         SAPLING_ID => return Some(SMALL_FUEL_BURN_TICKS),
+        door::ID => return Some(door::BURN_TICKS),
         Stairs::WOODEN_ID | FENCE_ID | FENCE_GATE_ID | WORKBENCH_ID => {
             return Some(WOODEN_BLOCK_BURN_TICKS);
         }
@@ -622,6 +624,12 @@ mod tests {
             let Some(id) = id else { return };
             assert_eq!(burn_ticks(id), Some(200), "{id}");
         }
+    }
+
+    #[test]
+    fn a_wooden_door_burns_200_ticks() {
+        // game-mechanics/FURNACE.md, Fuel: row "Wooden door", 10 s.
+        assert_eq!(burn_ticks(door::ITEM_ID), Some(200));
     }
 
     #[test]

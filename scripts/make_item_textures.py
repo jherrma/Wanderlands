@@ -22,7 +22,7 @@ The items:
 - the other items that are not blocks drawn as a pixel map each: the
   ingots, the raw metals, the diamond, coal, charcoal, the bone, bonemeal,
   the torch, wool, the scissors, the wooden and stone stairs, the fence, the
-  fence gate, the bed, and the raw foods: raw beef, raw pork, raw chicken,
+  fence gate, the wooden door, the bed, and the raw foods: raw beef, raw pork, raw chicken,
   raw mutton, the fish, the egg, the potato and the carrot; the cooked
   foods, drawn like their raw forms in cooked colours, the boiled egg, bread
   and dough; string, the snowball and the arrow; the wood and iron
@@ -353,6 +353,24 @@ ITEM_SHAPES = {
         "...omo....omo...",
         "...ooo....ooo...",
         "................",
+    ],
+    "wooden_door": [
+        "....oooooooo....",
+        "....olmmmmdo....",
+        "....olWwwwdo....",
+        "....olwwwwdo....",
+        "....olwwwwdo....",
+        "....olmmmmdo....",
+        "....olmmmmdo....",
+        "....olmmmmdo....",
+        "....olmmmkdo....",
+        "....oldddddo....",
+        "....oldmmmdo....",
+        "....oldmmmdo....",
+        "....oldmmmdo....",
+        "....oldddddo....",
+        "....olmmmmdo....",
+        "....oooooooo....",
     ],
     "fence_gate": [
         "................",
@@ -792,6 +810,7 @@ ITEMS = {
     "stone_stairs": ("stairs", tones("#36363a", "#6a6a6e", "#8e8e92", "#aaaaae")),
     "fence": ("fence", OAK),
     "fence_gate": ("fence_gate", OAK),
+    "wooden_door": ("wooden_door", {**OAK, "w": "#2e3a46", "W": "#7c90a4", "k": "#2a2a2e"}),
     "bed": (
         "bed",
         {

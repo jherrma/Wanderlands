@@ -1,7 +1,7 @@
 //! The picture an item shows in a slot (`specification/ITEMS.md`, What an
 //! item is; issues #235 and #645). An item that is not a block, and a
 //! block item whose block looks unlike a flat icon (stairs, the fence, the
-//! fence gate, the bed, the torch, the glass pane), shows a texture of its own, named
+//! fence gate, the wooden door, the bed, the torch, the glass pane), shows a texture of its own, named
 //! `namespace:item/name`; the furnace shows its front. Every other block item
 //! shows the side texture of its block in the item's state. An item with
 //! neither shows its name instead.
@@ -60,6 +60,7 @@ const OWN_PICTURES: &[&str] = &[
     BONEMEAL_ID,
     FENCE_ITEM_ID,
     FENCE_GATE_ITEM_ID,
+    crate::blocks::kinds::door::ITEM_ID,
     GLASS_PANE_ID,
     WHEAT_ID,
     WHEAT_SEEDS_ID,
@@ -167,6 +168,7 @@ mod tests {
             .chain([
                 crate::blocks::kinds::furnace::FURNACE_ID,
                 BED.id,
+                crate::blocks::kinds::door::ID,
                 WORKBENCH_ID,
                 leaves::ID,
                 glass::ID,

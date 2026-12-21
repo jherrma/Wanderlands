@@ -228,6 +228,10 @@ pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/textures/items/fence_gate.png"),
     ),
     (
+        "wanderlands:item/wooden_door",
+        include_bytes!("../../assets/textures/items/wooden_door.png"),
+    ),
+    (
         "wanderlands:item/bed",
         include_bytes!("../../assets/textures/items/bed.png"),
     ),
@@ -498,6 +502,14 @@ pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
     (
         "wanderlands:block/fence_gate",
         include_bytes!("../../assets/textures/blocks/fence_gate.png"),
+    ),
+    (
+        "wanderlands:block/wooden_door_lower",
+        include_bytes!("../../assets/textures/blocks/wooden_door_lower.png"),
+    ),
+    (
+        "wanderlands:block/wooden_door_upper",
+        include_bytes!("../../assets/textures/blocks/wooden_door_upper.png"),
     ),
     (
         "wanderlands:block/bed_top",
