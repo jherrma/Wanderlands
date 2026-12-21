@@ -62,6 +62,12 @@ Player health and healing, movement, falls, air and drowning, and reach. Part of
 Open numbers, not yet decided:
 - How deep water must be to soften a fall (`specification/FLUIDS.md`).
 
+## Field of view
+
+- The field of view is the angle the view shows from the bottom to the top of the picture, in degrees. The player sets it in the settings (`specification/MENUS.md`). Status: template.
+- The setting runs from 30 degrees to 110 degrees, in steps of 1 degree. Status: template.
+- The starting value is 70 degrees. Status: template.
+
 ## Reach
 
 The reach for blocks and the reach for hitting creatures are two separate values (`specification/PLAYER.md`, `specification/TOOLS-AND-WEAPONS.md`).
