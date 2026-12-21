@@ -16,6 +16,7 @@ use crate::blocks::access::BlockAccess;
 use crate::blocks::breaking::WATER_ID;
 use crate::blocks::def::GRASS_BLOCK_ID;
 use crate::blocks::kinds::plants::{Plant, placing_replaces};
+use crate::blocks::kinds::torch::{self, Mount};
 use crate::falling::FallingWorld;
 use crate::fluids::FluidWorld;
 use crate::items::stack::ItemStack;
@@ -289,6 +290,12 @@ impl Ground for ShownWorld {
 
     fn start_feet(&self) -> Vec3 {
         ShownWorld::start_feet(self)
+    }
+
+    fn torch_mount(&self, pos: IVec3) -> Option<Mount> {
+        (BlockAccess::block_id(self, pos) == Some(torch::ID))
+            .then(|| torch::mount_of(&BlockAccess::block_states(self, pos)))
+            .flatten()
     }
 }
 

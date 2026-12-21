@@ -91,6 +91,7 @@ This file states the controls of the player and the block highlight, as goals. T
 ## Block highlight and crosshair
 
 - The block that the centre of the screen points at, within the reach for blocks (`PLAYER.md`), gets a small black border. The border is drawn only on the faces of the block that the player can see.
+- A torch gets the border around its own thin shape, not around its whole square (`BLOCKS.md`, Torch).
 - A creature that the centre of the screen points at, within the reach for hitting (`PLAYER.md`), gets the same small highlight, so the player can see which creature a click will reach (`MOBS.md`).
 - The centre of the screen shows a small crosshair.
 

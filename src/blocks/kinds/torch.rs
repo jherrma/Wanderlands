@@ -8,13 +8,19 @@
 //! `game-mechanics/BLOCKS.md` (Ids, properties, drops and tools) and
 //! `game-mechanics/BREAKING-TIMES.md` (row "Grass, sapling, torch"). The side
 //! a torch is set on is a state of the block (`game-mechanics/BLOCKS.md`,
-//! Blocks: ids and states). What the torch lights is issue #219.
+//! Blocks: ids and states). Its shape is a thin stick, upright on top of a
+//! block or with its foot against the side of one and leaning away from it;
+//! the block highlight follows that shape, and the torch breaks with the
+//! block it is set on (`game-mechanics/BLOCKS.md`, Blocks: shapes; issue
+//! #797). What the torch lights is issue #219.
 
 use std::time::Duration;
 
-use bevy::math::IVec3;
+use bevy::math::{IVec3, Vec3};
 
+use crate::blocks::access::BlockAccess;
 use crate::blocks::kinds::stairs::Facing;
+use crate::blocks::state::{BlockStates, FACING};
 use crate::items::tools::Tool;
 use crate::modes::GameMode;
 
@@ -34,6 +40,19 @@ pub const PLACEABLE: bool = true;
 /// The value of the facing state of a torch that stands on top of the block
 /// below it.
 const UP: &str = "up";
+
+/// How wide and deep the torch's stick is, in blocks
+/// (`game-mechanics/BLOCKS.md`, Blocks: shapes; proposed value).
+pub const WIDTH: f32 = 1.0 / 8.0;
+
+/// How high the torch is, from the bottom of its square, in blocks
+/// (`game-mechanics/BLOCKS.md`, Blocks: shapes; proposed value).
+pub const HEIGHT: f32 = 7.0 / 8.0;
+
+/// How much further from the block it is set on the top of a torch on a
+/// side is than its foot, in blocks (`game-mechanics/BLOCKS.md`, Blocks:
+/// shapes; proposed value).
+pub const LEAN: f32 = 1.0 / 4.0;
 
 /// How long breaking a torch takes: no time, in both game modes, with the
 /// hand and with every tool (`game-mechanics/BREAKING-TIMES.md`, row "Grass,
@@ -100,6 +119,59 @@ impl Mount {
             Mount::Side(Facing::West) => IVec3::NEG_X,
         }
     }
+}
+
+/// The mount of a torch in the states `states`. A torch whose facing is
+/// missing, in a world that keeps no states, stands on top of the block
+/// below it; `None` for an unknown facing value.
+pub fn mount_of(states: &BlockStates) -> Option<Mount> {
+    match states.get(FACING) {
+        Some(value) => Mount::from_state_value(value),
+        None => Some(Mount::Top),
+    }
+}
+
+/// Where the middle of the foot of a torch with `mount` is, and how far its
+/// top is moved across from it, from the lowest corner of its square
+/// (`game-mechanics/BLOCKS.md`, Blocks: shapes). A torch on top of a block
+/// stands upright in the middle of its square; a torch on a side stands
+/// with its foot against that block and leans away from it.
+pub fn foot_and_lean(mount: Mount) -> (Vec3, Vec3) {
+    let middle = Vec3::new(0.5, 0.0, 0.5);
+    match mount {
+        Mount::Top => (middle, Vec3::ZERO),
+        Mount::Side(_) => {
+            // From the block the torch is set on towards the torch.
+            let away = mount.face().as_vec3();
+            (middle - away * (0.5 - WIDTH / 2.0), away * LEAN)
+        }
+    }
+}
+
+/// The eight corners of the torch's shape in the square `pos`, as the
+/// corner `unit` (each axis 0 or 1) of a unit cube maps to them: a thin
+/// stick, upright or leaning (see [`foot_and_lean`]).
+pub fn shape_corner(pos: IVec3, mount: Mount, unit: IVec3) -> Vec3 {
+    let (foot, lean) = foot_and_lean(mount);
+    let across = |bit: i32| (bit as f32 - 0.5) * WIDTH;
+    let up = unit.y as f32;
+    pos.as_vec3() + foot + Vec3::new(across(unit.x), up * HEIGHT, across(unit.z)) + lean * up
+}
+
+/// The places of the torches set on the block at `support`: on its top or
+/// on one of its four sides, each facing away from it
+/// (`game-mechanics/BLOCKS.md`, Blocks: shapes: a torch needs the block it
+/// is set on).
+pub fn set_on(world: &impl BlockAccess, support: IVec3) -> Vec<IVec3> {
+    let mounts = std::iter::once(Mount::Top).chain(Facing::ALL.map(Mount::Side));
+    mounts
+        .filter_map(|mount| {
+            let place = support.checked_add(mount.face())?;
+            (world.block_id(place) == Some(ID)
+                && mount_of(&world.block_states(place)) == Some(mount))
+            .then_some(place)
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -186,6 +258,37 @@ mod tests {
             Some(Mount::Side(Facing::West))
         );
         assert_eq!(Mount::from_face(IVec3::NEG_Y), None);
+    }
+
+    #[test]
+    fn a_torch_on_a_side_touches_its_block_and_leans_away_from_it() {
+        // specification/BLOCKS.md, Torch: the foot of a torch on a side
+        // touches the block it is set on, and its top leans away from it;
+        // game-mechanics/BLOCKS.md, Blocks: shapes (proposed values): the
+        // top is 1/4 block further from the block than the foot.
+        let pos = IVec3::new(4, 10, -3);
+        for facing in Facing::ALL {
+            let mount = Mount::Side(facing);
+            let away = mount.face();
+            let support = pos - away;
+            // The face of the supporting block that the torch is set on.
+            let face_plane =
+                (support.as_vec3() + Vec3::splat(0.5) + away.as_vec3() * 0.5).dot(away.as_vec3());
+            let distance =
+                |unit: IVec3| shape_corner(pos, mount, unit).dot(away.as_vec3()) - face_plane;
+            let foot = [0, 1].map(|a| [0, 1].map(|c| distance(IVec3::new(a, 0, c))));
+            let nearest_foot = foot.into_iter().flatten().fold(f32::MAX, f32::min);
+            assert!(
+                nearest_foot.abs() < 1.0e-5,
+                "{facing:?}: the foot touches, {nearest_foot}"
+            );
+            let top = [0, 1].map(|a| [0, 1].map(|c| distance(IVec3::new(a, 1, c))));
+            let nearest_top = top.into_iter().flatten().fold(f32::MAX, f32::min);
+            assert!(
+                (nearest_top - nearest_foot - 0.25).abs() < 1.0e-5,
+                "{facing:?}: the top leans 1/4 block away, {nearest_top}"
+            );
+        }
     }
 
     #[test]

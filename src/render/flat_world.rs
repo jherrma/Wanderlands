@@ -2773,9 +2773,11 @@ const PLANT_INSET: f32 = 0.15;
 /// along z, chosen from its place, so a meadow does not stand in rows.
 const PLANT_SHIFT: f32 = 0.1;
 
-/// How far towards its support a torch set against the side of a block is
-/// drawn from the middle of its square.
-const TORCH_LEAN: f32 = 0.3;
+/// How far below the bottom of its square the torch's picture starts: the
+/// picture leaves its lowest row clear, so the stick's foot stands on the
+/// bottom of the square, where the torch's shape starts
+/// (`game-mechanics/BLOCKS.md`, Blocks: shapes).
+const TORCH_PICTURE_DROP: f32 = 1.0 / 16.0;
 
 /// The place of the upward direction in [`CUBE_FACES`].
 const UP: usize = 2;
@@ -2800,13 +2802,13 @@ fn add_plant_faces<W: DrawnWorld>(
         [1.0; 3]
     };
     let offset = Vec3::new(shift(hash), 0.0, shift(hash >> 4));
-    add_crossed_faces(groups, shown, pos, kind, offset, tint, shading);
+    add_crossed_faces(groups, shown, pos, kind, offset, Vec3::ZERO, tint, shading);
 }
 
-/// Adds the faces of the torch of the kind `kind` at `pos` to `groups`: in
-/// the middle of its square, or nearer the block it is set against when
-/// that is a side of it (`game-mechanics/BLOCKS.md`, Blocks: properties).
-/// See [`add_crossed_faces`].
+/// Adds the faces of the torch of the kind `kind` at `pos` to `groups`:
+/// upright in the middle of its square, or, set on a side of a block, with
+/// its foot against that block and leaning away from it, as its shape is
+/// (`game-mechanics/BLOCKS.md`, Blocks: shapes). See [`add_crossed_faces`].
 fn add_torch_faces<W: DrawnWorld>(
     groups: &mut Groups,
     shown: &Snapshot<W>,
@@ -2815,21 +2817,30 @@ fn add_torch_faces<W: DrawnWorld>(
     shading: Shading,
 ) {
     let side = shown.world.support_side(pos);
-    let offset = Vec3::new(side.x as f32, 0.0, side.z as f32) * TORCH_LEAN;
-    add_crossed_faces(groups, shown, pos, kind, offset, [1.0; 3], shading);
+    let mount = torch::Mount::from_face(-side).unwrap_or(torch::Mount::Top);
+    let (foot, lean) = torch::foot_and_lean(mount);
+    let offset = foot - Vec3::new(0.5, TORCH_PICTURE_DROP, 0.5);
+    let shear = lean / torch::HEIGHT;
+    add_crossed_faces(groups, shown, pos, kind, offset, shear, [1.0; 3], shading);
 }
 
 /// Adds two upright faces that cross in the middle of the square of `pos`,
 /// moved by `offset`, to `groups`, each showing the whole picture of the
 /// kind `kind`, seen from both sides (`game-mechanics/BLOCKS.md`, Blocks:
-/// plants). In play the faces are lit as from above and take the colour
-/// `tint`.
+/// plants). Each point is moved across by `shear` for each block it stands
+/// above the bottom of the square, so the faces lean; plants pass none. In
+/// play the faces are lit as from above and take the colour `tint`.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "each argument is one part of how the faces are laid"
+)]
 fn add_crossed_faces<W: DrawnWorld>(
     groups: &mut Groups,
     shown: &Snapshot<W>,
     pos: IVec3,
     kind: u32,
     offset: Vec3,
+    shear: Vec3,
     tint: [f32; 3],
     shading: Shading,
 ) {
@@ -2863,9 +2874,10 @@ fn add_crossed_faces<W: DrawnWorld>(
             [from.0, 0.0, from.1],
         ];
         for corner in corners {
+            let lean = shear * (offset.y + corner[1]);
             faces
                 .positions
-                .push((base + Vec3::from_array(corner)).to_array());
+                .push((base + Vec3::from_array(corner) + lean).to_array());
             // Lit as from above, the same on both sides and both faces.
             faces.normals.push(pack_normal(IVec3::Y));
         }
