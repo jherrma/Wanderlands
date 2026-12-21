@@ -27,7 +27,7 @@ Crafting grids, recipe patterns and counts. Part of `game-mechanics/`: the index
 
 ## Recipes: grids and counts
 
-The recipes of `specification/RECIPES.md`, as data. A pattern is written row by row from the top, rows separated by "/", one letter per slot, "." for an empty slot. Letters: P planks (any tree type, may be mixed, except where a row says otherwise), S stick, C cobblestone, M the tool material, I iron ingot, W wool, T string, K coal or charcoal, G glass block, N snowball.
+The recipes of `specification/RECIPES.md`, as data. A pattern is written row by row from the top, rows separated by "/", one letter per slot, "." for an empty slot. Letters: P planks (of any tree type, mixed or not, except where a row says otherwise: `specification/RECIPES.md`, Tree types in recipes), S stick, C cobblestone, M the tool material, I iron ingot, W wool, T string, K coal or charcoal, G glass block, N snowball.
 
 Mirrored patterns are accepted: every pattern below also works mirrored left to right, and gives the same output (`specification/RECIPES.md`). For example the axe and the hoe work with the material on the right, and the stairs rise the other way.
 
@@ -45,7 +45,7 @@ Status: "operator" means confirmed by the operator. "Reference" means the grid a
 | Shovel | 3 by 3 | .M. / .S. / .S. (1 material, 2 sticks) | 1 shovel | reference |
 | Hoe | 3 by 3 | MM. / .S. / .S. (2 material, 2 sticks) | 1 hoe | reference |
 | Sword | 3 by 3 | .M. / .M. / .S. (2 material, 1 stick) | 1 sword | reference |
-| Wooden stairs | 3 by 3 | P.. / PP. / PPP (6 planks of one tree type; planks of different tree types mixed do not make stairs) | 4 wooden stairs of that tree type | reference; the stairs keep the tree type of their planks, as a tree-type state of the one wooden stairs kind: operator |
+| Wooden stairs | 3 by 3 | P.. / PP. / PPP (6 planks, all of one tree type; planks of different tree types make no stairs) | 4 wooden stairs of that tree type | reference; the stairs keep the tree type of their planks, as a tree-type state of the one wooden stairs kind, and mixed planks make no stairs: operator |
 | Stone stairs | 3 by 3 | C.. / CC. / CCC (6 cobblestone) | 4 stone stairs | reference |
 | Fishing rod | 3 by 3 | ..S / .ST / S.T (3 sticks, 2 string) | 1 fishing rod | reference |
 | Scissors | 2 by 2 | .I / I. (2 iron ingots) | 1 scissors | operator (2 ingots); arrangement reference |
@@ -62,6 +62,6 @@ Status: "operator" means confirmed by the operator. "Reference" means the grid a
 | Snow block | 3 by 3 | NNN / NNN / NNN (9 snowballs) | 1 snow block | operator: 9; reference: 4 (the reference game takes 4 snowballs in a 2 by 2 grid, NN / NN). Broken with a shovel, the snow block gives back the 9 snowballs it was made of ([Blocks: snow](BLOCKS.md)): operator |
 | Tilled dirt | none | no recipe: a hoe turns dirt or a grass block into tilled dirt | | operator |
 
-Tool materials (M): wood is planks of any tree type, which may be mixed; stone is cobblestone; copper is copper ingot; iron is iron ingot; gold is gold ingot; diamond is diamond. The same pattern and counts hold for every material. Copper tools use the same pattern and counts as iron tools, with copper ingots in place of iron ingots.
+Tool materials (M): wood is planks; stone is cobblestone; copper is copper ingot; iron is iron ingot; gold is gold ingot; diamond is diamond. The same pattern and counts hold for every material. Copper tools use the same pattern and counts as iron tools, with copper ingots in place of iron ingots.
 
 Every furnace recipe, with its time, is in [Furnace](FURNACE.md).
