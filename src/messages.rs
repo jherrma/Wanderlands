@@ -31,9 +31,10 @@ use crate::hud::{
     status_bar::BARS_TOP,
 };
 use crate::menu::fit::{WINDOW_ROOM, fit_window, full_size};
-use crate::menu::scrollbar::scrollbar;
+use crate::menu::scrollbar::{SCROLLBAR_ROOM, scrollbar};
+use crate::menu::submenu::FIRST_ROW;
 use crate::text::font::{interface_text, painted_text, text_font};
-use crate::theme::{Edge, Ink, PANEL_PADDING, Paint, SPACE_SMALL, TextStyle};
+use crate::theme::{Edge, Ink, PANEL_PADDING, Paint, TextStyle};
 
 /// How long a message stays fully readable after it is first shown, in seconds.
 pub const READABLE_SECONDS: f64 = 8.0;
@@ -62,8 +63,6 @@ const LINE_HEIGHT: f32 = 16.0;
 const TIME_WIDTH: f32 = 42.0;
 const BESIDE_HAIRLINE: f32 = 4.0;
 const HAIRLINE: f32 = 1.0;
-/// How far the scrollbar is from the panel's right edge, as in the mockup.
-const SCROLLBAR_RIGHT: f32 = 8.0;
 
 /// The largest share of the window's height the messages of the closed area take, in percent.
 /// Placeholder: no spec gives it. Older ones are cut off above it.
@@ -255,7 +254,6 @@ fn spawn_panel(mut commands: Commands) {
                     width: px(WIDTH),
                     height: px(OPEN_HEIGHT),
                     flex_direction: FlexDirection::Column,
-                    row_gap: px(SPACE_SMALL),
                     ..default()
                 },
             ),
@@ -265,6 +263,7 @@ fn spawn_panel(mut commands: Commands) {
                 Text::new(TITLE),
                 interface_text(TextStyle::PanelTitle),
                 Node {
+                    height: px(FIRST_ROW - PANEL_PADDING - GLASS_EDGE),
                     flex_shrink: 0.0,
                     ..default()
                 },
@@ -300,8 +299,7 @@ fn spawn_panel(mut commands: Commands) {
                             )],
                         ))
                         .id();
-                    let beside = SCROLLBAR_RIGHT - PANEL_PADDING - GLASS_EDGE;
-                    place.spawn(scrollbar(scroll, beside, 0.0));
+                    place.spawn(scrollbar(scroll, -SCROLLBAR_ROOM, 0.0));
                 });
         });
 }

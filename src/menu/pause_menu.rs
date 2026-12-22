@@ -38,7 +38,7 @@ use super::navigation::{
 use super::new_world::{DIFFICULTY_LABEL, difficulty_name};
 use super::pause_difficulty::{PauseDifficultyPlugin, current_level};
 use super::settings_page::SETTINGS_LABEL;
-use super::submenu::{BACK_KEY, panel_over, world_screen};
+use super::submenu::{BACK_KEY, NAME_HEIGHT, panel_over, world_screen};
 use crate::app_state::{AppState, InGameOverlay, OpensOverlay, PauseState, playing};
 use crate::difficulty::Difficulty;
 use crate::save::open_world::UnsavedWorld;
@@ -68,13 +68,10 @@ pub const SAVING_TEXT: &str = "Saving the world...";
 
 /// The width of the panel and the space between its buttons
 /// (`game-mechanics/INTERFACE.md`, Interface: screens).
-const PANEL_WIDTH: f32 = 360.0;
+const PANEL_WIDTH: f32 = 420.0;
 const BUTTON_GAP: f32 = 10.0;
-/// The height of the line of the menu's name, the space under it and that
-/// above the text under the buttons, beyond the gap between the buttons, as
-/// the approved mockups draw them (`assets-src/ui-mockups/`).
-const TITLE_HEIGHT: f32 = 32.0;
-const UNDER_TITLE: f32 = 20.0;
+/// The space above the text under the buttons, beyond the gap between the
+/// buttons, as the approved mockups draw it (`assets-src/ui-mockups/`).
 const ABOVE_NOTE: f32 = 6.0;
 
 /// The label of the Difficulty button of a world at `level`.
@@ -314,10 +311,8 @@ fn spawn_pause_menu(
 fn title() -> impl Bundle {
     (
         Node {
-            height: px(TITLE_HEIGHT),
-            margin: UiRect::bottom(px(UNDER_TITLE)),
+            height: px(NAME_HEIGHT),
             justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
             flex_shrink: 0.0,
             ..default()
         },
@@ -1144,8 +1139,8 @@ mod tests {
             .map(|open| open.difficulty)
     }
 
-    /// The levels the difficulty screen shows, and the level of each dot and
-    /// each word "Current" that is shown.
+    /// The levels the difficulty screen shows, and the level of each dot that
+    /// is shown.
     fn levels_and_marked(
         app: &mut App,
     ) -> (
@@ -1208,8 +1203,8 @@ mod tests {
         assert_eq!(levels, crate::difficulty::Difficulty::ALL.to_vec());
         assert_eq!(
             Some(marked),
-            difficulty(&app).map(|current| vec![current; 2]),
-            "only the world's current level is marked, with a dot and a word"
+            difficulty(&app).map(|current| vec![current]),
+            "only the world's current level is marked, with a dot"
         );
     }
 
@@ -1223,11 +1218,7 @@ mod tests {
         choose_level(&mut app, wanted);
         assert_eq!(difficulty(&app), Some(wanted), "the world's level changed");
         assert_eq!(state(&app), AppState::InGame, "the world stays open");
-        assert_eq!(
-            levels_and_marked(&mut app).1,
-            vec![wanted; 2],
-            "the dot and the word moved"
-        );
+        assert_eq!(levels_and_marked(&mut app).1, vec![wanted], "the dot moved");
     }
 
     #[test]

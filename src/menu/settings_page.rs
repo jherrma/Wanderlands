@@ -49,7 +49,7 @@ use super::navigation::{
     selection_step, show_button_state, show_focus, stepped,
 };
 use super::pause_menu::PauseScreen;
-use super::scrollbar::scrollbar;
+use super::scrollbar::{SCROLLBAR_ROOM, scrollbar};
 use super::slider::{place_fill, place_thumb, slider_track};
 use super::submenu::{BACK_KEY, BACK_LABEL, panel_head, sized_panel, submenu_screen};
 use super::switch::{
@@ -653,13 +653,11 @@ const THUMB_SIZE: f32 = 20.0;
 const SECTION_SWITCH_WIDTH: f32 = 440.0;
 const SCHEME_SWITCH_WIDTH: f32 = 220.0;
 const LADDER_SWITCH_WIDTH: f32 = 240.0;
-/// The height of the line of the page's name up to the names of the sections,
-/// and the space above and under the rows.
-const NAME_HEIGHT: f32 = 42.0;
-const ABOVE_ROWS: f32 = 18.0;
+/// The space above and under the rows.
+const ABOVE_ROWS: f32 = 20.0;
 const UNDER_ROWS: f32 = 20.0;
 /// The width of a row, which leaves the scrollbar its room at the right.
-const ROW_WIDTH: f32 = CONTENT_WIDTH - 18.0;
+const ROW_WIDTH: f32 = CONTENT_WIDTH - SCROLLBAR_ROOM;
 /// The hairline under a row, the edge of a toggle and that of the warning box.
 const HAIRLINE: f32 = 1.0;
 /// Between a setting's name and its hint line.
@@ -752,7 +750,7 @@ fn spawn_page<S: States + Copy>(
         page.with_children(|page| {
             page.spawn((SettingsPanel, sized_panel(PANEL_SIZE)))
                 .with_children(|panel| {
-                    panel.spawn(panel_head(SETTINGS_LABEL, NAME_HEIGHT, Node::default()));
+                    panel.spawn(panel_head(SETTINGS_LABEL, Node::default()));
                     panel.spawn(section_names(open.0));
                     spawn_rows(panel, open.0, &settings);
                     panel.spawn(foot_button(SettingsAction::Back, BACK_LABEL));

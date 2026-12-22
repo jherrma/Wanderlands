@@ -12,7 +12,10 @@ use crate::theme::{Fill, Paint};
 
 /// The width of a scrollbar (`game-mechanics/INTERFACE.md`, Interface:
 /// shapes).
-pub(super) const SCROLLBAR_WIDTH: f32 = 6.0;
+const SCROLLBAR_WIDTH: f32 = 6.0;
+/// The room a scrollbar takes beside what it scrolls: its width and the 8
+/// between the two (`game-mechanics/INTERFACE.md`, Interface: shapes).
+pub(crate) const SCROLLBAR_ROOM: f32 = SCROLLBAR_WIDTH + 8.0;
 /// The shortest thumb, so that it can still be caught in a long list.
 /// Placeholder: the game spec gives none.
 const SHORTEST_THUMB: f32 = 24.0;

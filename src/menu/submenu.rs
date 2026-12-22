@@ -14,6 +14,11 @@ use crate::theme::{Fill, PANEL_CORNER, PANEL_PADDING, Paint, SPACE_GROUPS, TextS
 /// The room above the name of a panel, as the approved mockups draw it
 /// (`assets-src/ui-mockups/`).
 const ABOVE_NAME: f32 = 20.0;
+/// How far below the top edge of a panel with a name its first row begins
+/// (`game-mechanics/INTERFACE.md`, Interface: screens).
+pub(crate) const FIRST_ROW: f32 = 60.0;
+/// The height of the line of a panel's name.
+pub(super) const NAME_HEIGHT: f32 = FIRST_ROW - ABOVE_NAME;
 
 /// The key that closes a submenu and goes back one step. No spec names it;
 /// Escape, the key that opens the in-game menu (`specification/CONTROLS.md`),
@@ -88,12 +93,12 @@ pub(crate) fn panel_over(behind: Paint, width: f32, height: Val) -> impl Bundle 
     )
 }
 
-/// The first line of a [`sized_panel`], `height` high: the submenu's name at
-/// the left, and `beside` in the room at its right.
-pub(super) fn panel_head(name: &str, height: f32, beside: impl Bundle) -> impl Bundle {
+/// The first line of a panel, [`NAME_HEIGHT`] high: its name at the left, and
+/// `beside` in the room at its right.
+pub(crate) fn panel_head(name: &str, beside: impl Bundle) -> impl Bundle {
     (
         Node {
-            height: px(height),
+            height: px(NAME_HEIGHT),
             flex_shrink: 0.0,
             column_gap: px(SPACE_GROUPS),
             ..default()

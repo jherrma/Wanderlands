@@ -28,7 +28,7 @@ pub const SLOT_GAP: f32 = 6.0;
 /// icons).
 pub const ICON_SIZE: f32 = 32.0;
 /// The edge of a slot that is not in hand.
-const SLOT_EDGE: Paint = Paint::SlotEdge;
+pub(super) const SLOT_EDGE: Paint = Paint::SlotEdge;
 /// The edge of the hotbar slot in hand and of a result slot, and the ring over
 /// it, which lies inside the slot, so that the slot is no larger than the
 /// others and nothing moves.
@@ -120,24 +120,30 @@ pub fn slot_view(slot: Slot) -> impl Bundle {
 
 /// The same, `size` wide and high.
 pub fn sized_slot_view(slot: Slot, size: f32) -> impl Bundle {
-    (SlotView(slot), sized_slot_frame(size))
+    (SlotView(slot), sized_slot_frame(size, Mark::None))
 }
 
 /// The look of a slot on screen, empty: the item's picture sits in the
 /// middle and its count in the corner at the bottom right. Slots that are
 /// not the inventory's, such as the furnace's, look the same.
 pub fn slot_frame() -> impl Bundle {
-    sized_slot_frame(SLOT_SIZE)
+    sized_slot_frame(SLOT_SIZE, Mark::None)
 }
 
-fn sized_slot_frame(size: f32) -> impl Bundle {
+/// The same for a result slot, `size` wide and high, with its ring.
+pub fn result_slot_frame(size: f32) -> impl Bundle {
+    sized_slot_frame(size, Mark::Result)
+}
+
+/// A slot frame with the ring of `mark`.
+fn sized_slot_frame(size: f32, mark: Mark) -> impl Bundle {
     (
         SlotFrame,
-        slot_square(size),
-        Outline::new(px(IN_HAND_RING), px(-IN_HAND_RING), Color::NONE),
-        Ring(Paint::Clear),
+        slot_square(size, mark.edge()),
+        Outline::new(px(mark.ring_width()), px(-mark.ring_width()), Color::NONE),
+        Ring(mark.ring()),
         children![
-            slot_shade(Mark::None.shade(), EDGE_WIDTH, SLOT_CORNER),
+            slot_shade(mark.shade(), EDGE_WIDTH, SLOT_CORNER),
             (
                 SlotIcon,
                 ImageNode::default(),
@@ -149,9 +155,9 @@ fn sized_slot_frame(size: f32) -> impl Bundle {
     )
 }
 
-/// The bare square of a slot, `size` wide and high: its tint, its edge and its
-/// corners.
-pub(super) fn slot_square(size: f32) -> impl Bundle {
+/// The bare square of a slot, `size` wide and high: its tint, its edge in the
+/// colour of `edge` and its corners.
+pub(super) fn slot_square(size: f32, edge: Paint) -> impl Bundle {
     (
         Node {
             width: px(size),
@@ -163,7 +169,7 @@ pub(super) fn slot_square(size: f32) -> impl Bundle {
             align_items: AlignItems::FlexEnd,
             ..default()
         },
-        Edge(SLOT_EDGE),
+        Edge(edge),
         Fill(Paint::Slot),
     )
 }
@@ -213,7 +219,7 @@ enum Mark {
     None,
     /// The hotbar slot in hand.
     InHand,
-    /// The result slot of a crafting grid.
+    /// A result slot, of a crafting grid or of the furnace.
     Result,
 }
 
@@ -223,6 +229,24 @@ impl Mark {
             Slot::Output => Mark::Result,
             slot if slot == Slot::Hotbar(inventory.selected()) => Mark::InHand,
             _ => Mark::None,
+        }
+    }
+
+    /// The colour of the slot's edge.
+    fn edge(self) -> Paint {
+        if self == Mark::None {
+            SLOT_EDGE
+        } else {
+            SELECTED_EDGE
+        }
+    }
+
+    /// The colour of the slot's ring.
+    fn ring(self) -> Paint {
+        if self == Mark::None {
+            Paint::Clear
+        } else {
+            SELECTED_EDGE
         }
     }
 
@@ -288,9 +312,8 @@ pub fn show_slots(
     }
     for (view, children, mut edge, mut ring, mut outline) in &mut views {
         let mark = Mark::of(view.0, &inventory);
-        let marked = mark != Mark::None;
-        *edge = Edge(if marked { SELECTED_EDGE } else { SLOT_EDGE });
-        *ring = Ring(if marked { SELECTED_EDGE } else { Paint::Clear });
+        *edge = Edge(mark.edge());
+        *ring = Ring(mark.ring());
         outline.width = px(mark.ring_width());
         outline.offset = px(-mark.ring_width());
         for child in children {

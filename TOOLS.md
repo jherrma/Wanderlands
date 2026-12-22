@@ -65,8 +65,8 @@ to 22.
   takes its tones, and the pixels of the blocks' faces, from `block_art.py`. Where the approved
   mockups (`assets-src/ui-mockups/`) draw an icon, it has the same shapes.
 - **Rebuild:** `python3 assets-src/textures/make_icons.py` writes `assets/ui/icons/items/*.png` and
-  `assets/ui/icons/*.png`, and the player's figure and the arrows to a crafting result to
-  `assets/ui/pictures/`, at twice the size each has on screen (`game-mechanics/INTERFACE.md`,
+  `assets/ui/icons/*.png`, and the player's figure, the arrow to a result and the furnace's flame
+  to `assets/ui/pictures/`, at twice the size each has on screen (`game-mechanics/INTERFACE.md`,
   Interface: icons). Run it again after a change to `block_art.py`. The PNG files are never edited by
   hand.
 - The plain status and equipment icons are white, for the interface to paint in its own colour.

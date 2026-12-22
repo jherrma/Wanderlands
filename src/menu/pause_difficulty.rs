@@ -27,20 +27,15 @@ use crate::theme::{BUTTON_CORNER, EDGE_WIDTH, Edge, Fill, Paint, SPACE_SMALL, Te
 
 /// The line under the screen's name.
 pub const DIFFICULTY_HINT: &str = "Applies at once and is saved with this world.";
-/// The word at the right of the world's current level, recorded in
-/// `FEATURE-NAMES.md`.
-pub const CURRENT_LABEL: &str = "Current";
 
 /// The width of the panel and the height of a level's row
 /// (`game-mechanics/INTERFACE.md`, Interface: screens).
 const PANEL_WIDTH: f32 = 420.0;
 const ROW_HEIGHT: f32 = 52.0;
-/// The height of the line of the screen's name and that of the hint line with
-/// the room under it, the space under the rows, the room at the ends of a row
+/// The height of the hint line with the room under it, the space under the rows, the room at the ends of a row
 /// and between a mark and its name, and the sizes of the mark, of its edge and
 /// of its dot, as the approved mockups draw them (`assets-src/ui-mockups/`).
-const NAME_HEIGHT: f32 = 32.0;
-const HINT_HEIGHT: f32 = 50.0;
+const HINT_HEIGHT: f32 = 42.0;
 const UNDER_ROWS: f32 = 20.0;
 const ROW_PADDING: f32 = 16.0;
 const BESIDE_MARK: f32 = 12.0;
@@ -99,8 +94,8 @@ pub struct DifficultyScreen;
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 struct LevelMark(Difficulty);
 
-/// What shows in the row of a level only while it is the world's current one:
-/// the dot in its mark and the word at its right end.
+/// The dot in the mark of a level's row, which shows only while the level is the
+/// world's current one.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CurrentLevelMark(pub Difficulty);
 
@@ -174,7 +169,7 @@ fn spawn_screen(
             screen
                 .spawn(panel_over(Paint::BehindSlots, PANEL_WIDTH, auto()))
                 .with_children(|panel| {
-                    panel.spawn(panel_head(DIFFICULTY_LABEL, NAME_HEIGHT, Node::default()));
+                    panel.spawn(panel_head(DIFFICULTY_LABEL, Node::default()));
                     panel.spawn((
                         Text::new(DIFFICULTY_HINT),
                         painted_text(TextStyle::Hint, Paint::SecondaryText),
@@ -254,16 +249,6 @@ fn level_row(level: Difficulty, current: bool) -> impl Bundle {
                 Text::new(difficulty_name(level)),
                 interface_text(TextStyle::Button),
             ),
-            (
-                CurrentLevelMark(level),
-                shown_if(current),
-                Text::new(CURRENT_LABEL),
-                painted_text(TextStyle::Switch, Paint::Focus),
-                Node {
-                    margin: UiRect::left(auto()),
-                    ..default()
-                },
-            ),
         ],
     )
 }
@@ -289,7 +274,7 @@ fn shown_if(current: bool) -> Visibility {
 fn show_current_level(
     world: Option<Res<OpenWorld>>,
     mut marks: Query<(&LevelMark, &mut Fill, &mut Edge), Without<ControlState>>,
-    mut parts: Query<(&CurrentLevelMark, &mut Visibility)>,
+    mut dots: Query<(&CurrentLevelMark, &mut Visibility)>,
     mut rows: Query<(&DifficultyAction, &mut ControlState)>,
 ) {
     let current = current_level(world.as_deref());
@@ -298,8 +283,8 @@ fn show_current_level(
         fill.set_if_neq(wanted.0);
         edge.set_if_neq(wanted.1);
     }
-    for (part, mut visibility) in &mut parts {
-        visibility.set_if_neq(shown_if(part.0 == current));
+    for (dot, mut visibility) in &mut dots {
+        visibility.set_if_neq(shown_if(dot.0 == current));
     }
     for (action, mut state) in &mut rows {
         let wanted = ControlState {

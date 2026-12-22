@@ -140,3 +140,33 @@ pub(crate) fn inside(inner: Rect, outer: Rect) -> bool {
     let outer = outer.inflate(0.5);
     outer.contains(inner.min) && outer.contains(inner.max)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::menu::main_menu::MenuScreen;
+
+    #[test]
+    fn the_world_list_and_the_settings_are_one_panel_in_one_place() {
+        // game-mechanics/INTERFACE.md, Interface: screens: both are 800 by 600.
+        let folder = std::env::temp_dir().join("wanderlands-no-worlds");
+        let folder = crate::storage::DataFolder::Ready(folder);
+        let mut app = laid_out_menu(1.0, Vec2::new(1280.0, 720.0), folder);
+        let panels = [MenuScreen::WorldList, MenuScreen::Settings].map(|screen| {
+            app.insert_resource(NextState::Pending(screen));
+            (0..3).for_each(|_| app.update());
+            // The main menu's column lies behind the submenu.
+            let mut submenus = app.world_mut().query::<(&submenu::Submenu, &Children)>();
+            let panel = submenus
+                .iter(app.world())
+                .find_map(|(_, held)| held.first());
+            let panel = app.world().entity(*panel?);
+            let (node, at) = panel
+                .get_components::<(&ComputedNode, &UiGlobalTransform)>()
+                .ok()?;
+            Some(Rect::from_center_size(at.translation, node.size))
+        });
+        let wanted = Rect::from_center_size(Vec2::new(640.0, 360.0), Vec2::new(800.0, 600.0));
+        assert_eq!(panels, [Some(wanted); 2]);
+    }
+}
