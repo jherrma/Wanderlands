@@ -112,7 +112,7 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 
 ## Main menu
 
-- The menu column (`MENUS.md`, The main menu) is a glass column at the left of the screen, over the scene. From the top: the game's name; the **Continue** button as the primary button, with under it the name of the last played world and "Last played:" with the date and time; then **Saved worlds**, **Settings** and **Quit** as secondary buttons, all of the same width (Interface: screens).
+- The menu column (`MENUS.md`, The main menu) is a glass column at the left of the screen, over the scene. It is only as tall as what it holds needs and stands centred from top to bottom. From the top: the game's name; the **Continue** button as the primary button, with under it the name of the last played world and "Last played:" with the date and time; then **Saved worlds**, **Settings** and **Quit** as secondary buttons, all of the same width (Interface: screens).
 - When **New world** takes the place of **Continue**, it is the primary button, and no world line shows.
 - No line under the game's name describes the game.
 - The version number is small and white, in the bottom right corner of the screen.
