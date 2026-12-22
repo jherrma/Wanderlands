@@ -3137,9 +3137,9 @@ fn add_door_faces<W: DrawnWorld>(
     }
 }
 
-/// Adds the faces of the fence, the fence gate, the stairs or the bed of the
-/// kind numbered `kind` at `pos` to `groups`: those of the boxes it is built
-/// of (`game-mechanics/BLOCKS.md`, Blocks: shapes), but for those on a side of
+/// Adds the faces of the fence, the fence gate, the stairs, the bed or the chest
+/// of the kind numbered `kind` at `pos` to `groups`: those of the boxes it is
+/// built of (`game-mechanics/BLOCKS.md`, Blocks: shapes), but for those on a side of
 /// its square that the block beside it covers.
 fn add_boxes_faces<W: DrawnWorld>(
     groups: &mut Groups,

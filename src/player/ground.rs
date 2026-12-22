@@ -31,7 +31,8 @@ pub enum Collision {
     /// A box within the square, from its lowest corner `low` to its highest
     /// `high`, each counted from the square's lowest corner in blocks: the
     /// thin panel of a wooden door (`game-mechanics/BLOCKS.md`, Blocks:
-    /// shapes). A box with no room inside it is passable.
+    /// shapes) or the chest, a little smaller than its square (Blocks:
+    /// properties). A box with no room inside it is passable.
     Part { low: Vec3, high: Vec3 },
 }
 
