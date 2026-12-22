@@ -154,6 +154,15 @@ impl PlayerHunger {
         self.starving = 0;
     }
 
+    /// Fills the bar and saturation at once, as setting a world to peaceful
+    /// does (`specification/DIFFICULTY.md`, Hunger). A filled bar is no
+    /// longer empty, so starving ends.
+    pub fn fill(&mut self) {
+        self.points = MAX_HUNGER;
+        self.saturation = MAX_SATURATION;
+        self.starving = 0;
+    }
+
     /// Whether the bar is too low to run in the game mode `mode`.
     pub fn too_low_to_run(&self, mode: GameMode) -> bool {
         mode != GameMode::Creative && self.points <= RUN_LIMIT
