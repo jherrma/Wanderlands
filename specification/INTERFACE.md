@@ -11,7 +11,7 @@ This file states how the interface looks, as goal states: the two colour schemes
 - Text stays readable over any world scene, by day and by night, in both colour schemes (Interface: contrast).
 - All interface text uses one proportional typeface, in the sizes and weights of Interface: text. The debug overlay uses a fixed-width typeface.
 - Every size of the interface grows and shrinks together with the interface's scale (Interface: units).
-- Every panel fits fully inside the window, down to the smallest window the game allows (`game-mechanics/MISC.md`, Window). Where a panel would be larger than the window, the interface is drawn smaller until it fits; the panel itself never scrolls and is never cut off.
+- Every panel fits fully inside the window, down to the smallest window the game allows (`game-mechanics/MISC.md`, Window). Where a panel would be larger than the window, the interface is drawn smaller until it fits; the panel itself never scrolls and is never cut off. Panels that stand side by side are fitted together as one.
 - No screen shows a line that says which keys choose, confirm, go back or close: not the main menu, the submenus, the screens with slots or the message area.
 
 ## Colour schemes
@@ -82,6 +82,7 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
   - middle: **Backpack**, the grid of further slots (its size: `game-mechanics/MISC.md`, Stacking and inventory), and under it, under the label **Hotbar**, the hotbar row with the same selected slot as in play;
   - right: **Quick crafting**, an inner card with the small crafting grid (`RECIPES.md`; its size: `game-mechanics/RECIPES.md`, Recipes: grids) above an arrow pointing down to the result slot.
 - No label stands under the result slot.
+- The item list (`ITEMS.md`, The item list) is a second glass panel titled "Items", to the right of the inventory panel, as high as it; the two are centred together. From the top: the search field, its hint "Search", then the list as a grid of slots, four to a row, one entry to a slot, showing its item picture only. A name shows only in the item tooltip. The list scrolls, with a scrollbar. In creative mode the slot under the pointer is highlighted. No other screen shows the list.
 
 ## Workbench screen
 
