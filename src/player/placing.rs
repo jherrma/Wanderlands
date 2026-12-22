@@ -72,6 +72,7 @@ use crate::inventory::Inventory;
 use crate::items::buckets::Bucket;
 use crate::items::stack::ItemStack;
 use crate::items::tools::Tool;
+use crate::light::open_sky_level;
 use crate::modes::GameMode;
 use crate::player::eating::Eating;
 use crate::player::ground::{BlockEditor, Collision};
@@ -197,7 +198,8 @@ fn add_snow_layer<G: BlockEditor>(world: &mut G, pointed: IVec3) -> Option<IVec3
 /// (`specification/ITEMS.md`, Hoe; `specification/BLOCKS.md`, Crops): a hoe
 /// turns dirt or a grass block with nothing above it into tilled dirt, and a
 /// potato, a carrot or wheat seeds used on tilled dirt with nothing above it
-/// are planted there, as the crop at its first growth stage. Returns the
+/// are planted there, as the crop at its first growth stage, where the light
+/// level is high enough while the open sky has `open_sky`. Returns the
 /// place changed, the block put there and whether one item is used up (a
 /// planted one is; the hoe wears instead), or `None` when the item does neither, so
 /// the click goes on to place a block.
@@ -205,6 +207,7 @@ fn farm<G: BlockEditor>(
     world: &mut G,
     pointed: IVec3,
     held: &ItemStack,
+    open_sky: u8,
 ) -> Option<(IVec3, String, bool)> {
     let ground = world.block_id(pointed)?.to_owned();
     let above = pointed + IVec3::Y;
@@ -217,7 +220,8 @@ fn farm<G: BlockEditor>(
         return tilled.then(|| (pointed, TILLED_DIRT_ID.to_owned(), false));
     }
     let crop = Crop::planted_from(&held.id)?;
-    if !crop.stands_on(&ground) {
+    if !crop.stands_on(&ground) || world.light(above).level(open_sky) < crops::LEAST_LIGHT_TO_PLANT
+    {
         return None;
     }
     world
@@ -388,7 +392,8 @@ pub(super) fn place_pointed<G: BlockEditor>(
         }
         return;
     }
-    if let Some((pos, id, used_up)) = farm(&mut *world, block, &held) {
+    let open_sky = open_sky_level(time.map_or(0, |time| time.time_of_day()));
+    if let Some((pos, id, used_up)) = farm(&mut *world, block, &held, open_sky) {
         using.note_used_block();
         placed.write(BlockPlaced { pos, id });
         if !used_up {

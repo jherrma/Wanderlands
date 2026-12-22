@@ -453,6 +453,7 @@ mod tests {
     use crate::blocks::kinds::chest::{self, ChestPlaces, Joined, UsedChest};
     use crate::blocks::state::{BlockStates, ORIENTATION};
     use crate::items::stack::ItemStack;
+    use crate::light::place::PlaceLight;
     use crate::player::ground::Collision;
 
     /// A test world: solid at level 64 and below, everywhere.
@@ -1479,6 +1480,8 @@ mod tests {
         states: std::collections::HashMap<IVec3, BlockStates>,
         /// The items dropped so far, with the place each was dropped at.
         dropped: Vec<(IVec3, ItemStack)>,
+        /// The light everywhere; in the open where it is not set.
+        light: Option<PlaceLight>,
     }
 
     impl Yard {
@@ -1576,6 +1579,10 @@ mod tests {
             }
             self.states.insert(pos, states.clone());
             true
+        }
+
+        fn light(&self, _pos: IVec3) -> PlaceLight {
+            self.light.unwrap_or(PlaceLight::OPEN)
         }
     }
 
@@ -2536,6 +2543,51 @@ mod tests {
             hotbar_slot(&app, 0),
             Some(ItemStack::new("wanderlands:item:wheat_seeds", 2))
         );
+    }
+
+    #[test]
+    fn a_crop_is_planted_only_at_light_level_8_or_more() {
+        // game-mechanics/CROPS.md, Crops; the light level is the higher of
+        // the light from the sky at this time and the light from blocks.
+        let (noon, midnight) = (6_000, 18_000);
+        for (item, crop) in [
+            ("wheat_seeds", CROPS[0]),
+            ("potato", CROPS[1]),
+            ("carrot", CROPS[2]),
+        ] {
+            for (time, sky_by_day, blocks, planted) in [
+                (noon, 15, 0, true),
+                (noon, 8, 0, true),
+                (noon, 7, 0, false),
+                (midnight, 15, 0, false),
+                (midnight, 15, 7, false),
+                (midnight, 15, 8, true),
+            ] {
+                let mut yard = yard_with(AHEAD, TILLED_DIRT);
+                yard.light = Some(PlaceLight { sky_by_day, blocks });
+                let mut app = app_in_the_yard(GameMode::Survival, yard);
+                app.insert_resource(crate::day_night::PlayTime {
+                    start: time,
+                    ticks: 0,
+                });
+                let item = format!("wanderlands:item:{item}");
+                holding(&mut app, &[(0, ItemStack::new(&item, 3))], 0);
+                look_east(&mut app);
+                right_click(&mut app);
+                let case = format!("{item} at {time}, sky {sky_by_day}, blocks {blocks}");
+                assert_eq!(
+                    block(&app, AHEAD + IVec3::Y).as_deref(),
+                    planted.then_some(crop),
+                    "{case}"
+                );
+                let left = if planted { 2 } else { 3 };
+                assert_eq!(
+                    hotbar_slot(&app, 0),
+                    Some(ItemStack::new(&item, left)),
+                    "{case}"
+                );
+            }
+        }
     }
 
     #[test]

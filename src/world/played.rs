@@ -37,6 +37,7 @@ use crate::fluids::{FluidWorld, is_fluid};
 use crate::hud::debug_overlay::SurveyedWorld;
 use crate::inventory::drops::{ItemWorld, LyingItem};
 use crate::items::stack::ItemStack;
+use crate::light::place::PlaceLight;
 use crate::player::ground::{BlockEditor, Collision, Ground};
 use crate::player::pointing::Sight;
 use crate::render::clouds::CloudWorld;
@@ -172,6 +173,10 @@ impl BlockEditor for MadeWorld {
         };
         self.set_block_with_states(pos, &id, states).is_ok()
     }
+
+    fn light(&self, pos: IVec3) -> PlaceLight {
+        PlaceLight::of(self, pos).unwrap_or(PlaceLight::DARK)
+    }
 }
 
 /// Items lie, fall and are picked up in the made world.
@@ -271,6 +276,14 @@ impl CropWorld for MadeWorld {
     fn set_stage(&mut self, pos: IVec3, id: &str, stage: u8) -> bool {
         self.set_block_with_states(pos, id, &crops::stage_states(stage))
             .is_ok()
+    }
+
+    fn light_stamp(&self, chunk: IVec2) -> u64 {
+        MadeWorld::chunk_block_stamp(self, chunk)
+    }
+
+    fn lights_at(&self, places: &[IVec3]) -> Vec<PlaceLight> {
+        PlaceLight::of_all(self, places).unwrap_or_else(|| vec![PlaceLight::DARK; places.len()])
     }
 }
 
@@ -625,6 +638,7 @@ impl DrawnWorld for MadeWorld {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::blocks::crop_growth::{self, CropGrowth};
     use crate::blocks::kinds::sapling::Sapling;
     use crate::blocks::kinds::stone::STONE_ID;
     use crate::blocks::kinds::torch::ID as TORCH_ID;
@@ -764,6 +778,59 @@ mod tests {
             looks.insert(DrawnWorld::look_state(&world, at));
         }
         assert_eq!(looks.len(), 4, "drawing tells the four apart");
+    }
+
+    #[test]
+    fn a_crop_in_a_closed_room_grows_once_a_torch_in_the_next_chunk_lights_it() {
+        // game-mechanics/CROPS.md, Crops: a crop is planted at light level 8
+        // or more and grows at 9 or more; a torch gives 14.
+        let mut world = world();
+        for x in -1..=2 {
+            for z in -1..=1 {
+                world.make_chunk(IVec2::new(x, z));
+            }
+        }
+        // A room of stone high up, from the chunk of the crop into the next.
+        let (low, high) = (IVec3::new(10, 200, 5), IVec3::new(26, 204, 11));
+        for x in low.x..=high.x {
+            for y in low.y..=high.y {
+                for z in low.z..=high.z {
+                    let pos = IVec3::new(x, y, z);
+                    if pos.cmpeq(low).any() || pos.cmpeq(high).any() {
+                        assert_eq!(world.set_block(pos, STONE_ID), Ok(()));
+                    }
+                }
+            }
+        }
+        let crop = IVec3::new(13, 202, 8);
+        let wet = crops::with_wet(&BlockStates::new(), true);
+        let soil = crop - IVec3::Y;
+        assert_eq!(
+            world.set_block_with_states(soil, TILLED_DIRT_ID, &wet),
+            Ok(())
+        );
+        let planted = crops::stage_states(0);
+        assert_eq!(
+            world.set_block_with_states(crop, Crop::Wheat.id(), &planted),
+            Ok(())
+        );
+        let mut growth = CropGrowth::default();
+        let wait = crop_growth::wait_at(world.seed(), crop);
+        let grow = |world: &mut MadeWorld, growth: &mut CropGrowth| {
+            for _ in 0..=wait {
+                crop_growth::tick(world, growth, 15);
+            }
+            crops::stage(world.block_states(crop))
+        };
+        assert_eq!(world.light(crop), PlaceLight::DARK);
+        assert_eq!(grow(&mut world, &mut growth), 0, "in the dark");
+        // 5 blocks away, and not at the edge of its chunk.
+        let torch = crop + IVec3::X * 5;
+        assert_eq!(world.set_block(torch, TORCH_ID), Ok(()));
+        assert_eq!(world.light(crop).blocks, 9);
+        assert_eq!(grow(&mut world, &mut growth), 1, "lit by the torch");
+        assert_eq!(world.set_block(torch, AIR_ID), Ok(()));
+        assert_eq!(grow(&mut world, &mut growth), 1, "dark again");
     }
 
     #[test]

@@ -54,6 +54,12 @@ pub const LEAST_GROWTH_TICKS: u64 = 10 * 60 * 20;
 /// The longest time: 15 minutes.
 pub const MOST_GROWTH_TICKS: u64 = 15 * 60 * 20;
 
+/// The least light level a crop can be planted at (`game-mechanics/CROPS.md`,
+/// Crops).
+pub const LEAST_LIGHT_TO_PLANT: u8 = 8;
+/// The least light level a crop grows at.
+pub const LEAST_LIGHT_TO_GROW: u8 = 9;
+
 /// The three crops of the MVP.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Crop {

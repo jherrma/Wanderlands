@@ -2,7 +2,9 @@
 //! `game-mechanics/CROPS.md`, Crops): every crop in a loaded chunk moves one
 //! growth stage on each time its wait runs out, until it is grown. A crop
 //! whose tilled dirt is dry does not grow: its wait stands still until the
-//! tilled dirt is wet again ([`super::soil_water`]).
+//! tilled dirt is wet again ([`super::soil_water`]). It stands still in the
+//! same way while the light level at the crop is too low, as at night in the
+//! open without a torch near.
 //!
 //! Each crop waits the same number of ticks at each stage, so its whole
 //! growth lies between 10 and 15 minutes; the wait differs from one place to
@@ -12,10 +14,8 @@
 //!
 //! Bonemeal moves a crop on at once ([`crate::player::bonemeal`]); the wait it
 //! was in goes on from where it stood.
-//!
-//! Not here yet: the light a crop needs to grow (no block light exists yet).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::marker::PhantomData;
 
 use bevy::ecs::component::Mutable;
@@ -23,8 +23,12 @@ use bevy::prelude::*;
 
 use crate::app_state::{AppState, playing};
 use crate::blocks::access::BlockAccess;
-use crate::blocks::kinds::crops::{self, Crop, GROWN_STAGE, TILLED_DIRT_ID};
+use crate::blocks::kinds::crops::{self, Crop, GROWN_STAGE, LEAST_LIGHT_TO_GROW, TILLED_DIRT_ID};
 use crate::blocks::soil_water::{self, SoilWorld};
+use crate::day_night::PlayTime;
+use crate::light::open_sky_level;
+use crate::light::place::PlaceLight;
+use crate::render::flat_world::CHUNK_SIDE;
 use crate::worldgen::WorldSeed;
 
 /// The name of the seeded stream the waits are drawn from.
@@ -38,13 +42,84 @@ pub trait CropWorld: BlockAccess {
     fn crop_places(&self) -> Vec<IVec3>;
     /// Sets the crop at `pos` to `stage`, keeping its kind.
     fn set_stage(&mut self, pos: IVec3, id: &str, stage: u8) -> bool;
+    /// A number that changes whenever a block of `chunk` changes or the chunk
+    /// is made or unloaded.
+    fn light_stamp(&self, chunk: IVec2) -> u64;
+    /// The light at each of `places`, which lie in one chunk, apart from the
+    /// time of day.
+    fn lights_at(&self, places: &[IVec3]) -> Vec<PlaceLight>;
 }
 
-/// How long each crop has waited at its stage on wet tilled dirt, in ticks,
-/// by place.
+/// How long each crop has waited at its stage on wet tilled dirt with enough
+/// light, in ticks, by place, and the light at the crops that could grow.
 #[derive(Resource, Debug, Clone, Default)]
 pub struct CropGrowth {
     waited: BTreeMap<(i32, i32, i32), u64>,
+    lights: BTreeMap<(i32, i32), ChunkLights>,
+    /// The chunk whose light was worked out last.
+    last_lit: Option<(i32, i32)>,
+}
+
+/// The light at the crops of one chunk that could grow, and the stamps of
+/// the chunks it was worked out from: light comes from no farther than the
+/// chunks beside this one.
+#[derive(Debug, Clone)]
+struct ChunkLights {
+    stamps: [u64; 9],
+    lights: BTreeMap<(i32, i32, i32), PlaceLight>,
+}
+
+/// The stamps of the chunk `chunk` and the eight around it.
+fn stamps_around(world: &impl CropWorld, chunk: (i32, i32)) -> [u64; 9] {
+    std::array::from_fn(|i| {
+        let beside = IVec2::new(i as i32 % 3 - 1, i as i32 / 3 - 1);
+        world.light_stamp(IVec2::from(chunk) + beside)
+    })
+}
+
+impl CropGrowth {
+    /// Works out the light at the crops of `growing`, by chunk, where a block
+    /// near them changed since: for one chunk each tick, as it takes about a
+    /// millisecond, in turn, so that a chunk with changes at every tick does
+    /// not keep the others waiting. Until its turn comes a chunk keeps the
+    /// light it had, and a crop with none known does not grow.
+    fn light_up(
+        &mut self,
+        world: &impl CropWorld,
+        growing: &BTreeMap<(i32, i32), Vec<(IVec3, Crop, u8)>>,
+    ) {
+        self.lights.retain(|chunk, _| growing.contains_key(chunk));
+        let outdated = |chunk: &(i32, i32), crops: &[(IVec3, Crop, u8)]| {
+            self.lights.get(chunk).is_none_or(|known| {
+                known.stamps != stamps_around(world, *chunk)
+                    || crops
+                        .iter()
+                        .any(|(pos, ..)| !known.lights.contains_key(&(*pos).into()))
+            })
+        };
+        let waiting: Vec<(i32, i32)> = growing
+            .iter()
+            .filter(|(chunk, crops)| outdated(chunk, crops))
+            .map(|(&chunk, _)| chunk)
+            .collect();
+        let next = waiting
+            .iter()
+            .find(|&&chunk| self.last_lit.is_none_or(|last| chunk > last))
+            .or(waiting.first());
+        let Some((&chunk, crops)) = next.and_then(|chunk| growing.get_key_value(chunk)) else {
+            return;
+        };
+        let places: Vec<IVec3> = crops.iter().map(|&(pos, ..)| pos).collect();
+        let lights = world.lights_at(&places);
+        self.lights.insert(
+            chunk,
+            ChunkLights {
+                stamps: stamps_around(world, chunk),
+                lights: places.into_iter().map(Into::into).zip(lights).collect(),
+            },
+        );
+        self.last_lit = Some(chunk);
+    }
 }
 
 /// The ticks the crop at `pos` waits at each stage in the world of `seed`.
@@ -54,14 +129,15 @@ pub fn wait_at(seed: WorldSeed, pos: IVec3) -> u64 {
     crops::ticks_per_stage(draw)
 }
 
-/// One tick of growth in `world`. Returns whether a block changed.
-pub fn tick<W: CropWorld>(world: &mut W, growth: &mut CropGrowth) -> bool {
+/// One tick of growth in `world` while the open sky has the light level
+/// `open_sky`. Returns whether a block changed.
+pub fn tick<W: CropWorld>(world: &mut W, growth: &mut CropGrowth, open_sky: u8) -> bool {
     let seed = world.seed();
     let places = world.crop_places();
-    let kept: std::collections::BTreeSet<(i32, i32, i32)> =
-        places.iter().map(|&pos| pos.into()).collect();
+    let kept: BTreeSet<(i32, i32, i32)> = places.iter().map(|&pos| pos.into()).collect();
     growth.waited.retain(|place, _| kept.contains(place));
-    let mut changed = false;
+    // The crops that grow if they have the light for it, by chunk.
+    let mut growing: BTreeMap<(i32, i32), Vec<(IVec3, Crop, u8)>> = BTreeMap::new();
     for pos in places {
         let Some(crop) = world.block_id(pos).and_then(Crop::from_id) else {
             continue;
@@ -74,7 +150,23 @@ pub fn tick<W: CropWorld>(world: &mut W, growth: &mut CropGrowth) -> bool {
         let soil = pos - IVec3::Y;
         let wet = world.block_id(soil) == Some(TILLED_DIRT_ID)
             && crops::is_wet(&world.block_states(soil));
-        if !wet {
+        if wet {
+            let chunk = pos.xz().div_euclid(IVec2::splat(CHUNK_SIDE));
+            growing
+                .entry(chunk.into())
+                .or_default()
+                .push((pos, crop, stage));
+        }
+    }
+    growth.light_up(&*world, &growing);
+    let mut moving_on = Vec::new();
+    for (pos, crop, stage) in growing.into_values().flatten() {
+        let chunk = pos.xz().div_euclid(IVec2::splat(CHUNK_SIDE));
+        let light = growth
+            .lights
+            .get(&chunk.into())
+            .and_then(|known| known.lights.get(&pos.into()));
+        if light.is_none_or(|light| light.level(open_sky) < LEAST_LIGHT_TO_GROW) {
             continue;
         }
         let waited = growth.waited.entry(pos.into()).or_insert(0);
@@ -82,9 +174,25 @@ pub fn tick<W: CropWorld>(world: &mut W, growth: &mut CropGrowth) -> bool {
         if *waited < wait_at(seed, pos) {
             continue;
         }
+        moving_on.push((pos, crop, stage));
+    }
+    if moving_on.is_empty() {
+        return false;
+    }
+    // A crop lets the same light through at every stage: light that was right
+    // before stays right.
+    let mut right = growth.lights.clone();
+    right.retain(|&chunk, known| known.stamps == stamps_around(world, chunk));
+    let mut changed = false;
+    for (pos, crop, stage) in moving_on {
         if world.set_stage(pos, crop.id(), stage + 1) {
             growth.waited.insert(pos.into(), 0);
             changed = true;
+        }
+    }
+    for chunk in right.into_keys() {
+        if let Some(known) = growth.lights.get_mut(&chunk) {
+            known.stamps = stamps_around(world, chunk);
         }
     }
     changed
@@ -117,8 +225,10 @@ impl<W: CropWorld + SoilWorld + Resource<Mutability = Mutable>> Plugin for CropG
 fn grow<W: CropWorld + Resource<Mutability = Mutable>>(
     mut world: ResMut<W>,
     mut growth: ResMut<CropGrowth>,
+    time: Option<Res<PlayTime>>,
 ) {
-    if tick(world.bypass_change_detection(), &mut growth) {
+    let open_sky = open_sky_level(time.map_or(0, |time| time.time_of_day()));
+    if tick(world.bypass_change_detection(), &mut growth, open_sky) {
         world.set_changed();
     }
 }
@@ -130,6 +240,7 @@ fn forget(mut growth: ResMut<CropGrowth>) {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
     use std::collections::HashMap;
 
     use super::*;
@@ -137,9 +248,18 @@ mod tests {
     use crate::items::stack::ItemStack;
 
     /// A world of a few blocks, whose tilled dirt stays as wet or dry as it
-    /// was made.
+    /// was made. The light is the same everywhere.
     struct Field {
         blocks: HashMap<IVec3, (String, BlockStates)>,
+        light: PlaceLight,
+        /// The stamp every chunk has, and the chunk that has another one at
+        /// every look.
+        stamp: u64,
+        restless: Option<IVec2>,
+        /// How often the light was worked out, and how often a chunk was
+        /// looked at.
+        lit: Cell<u64>,
+        looks: Cell<u64>,
     }
 
     impl Field {
@@ -147,7 +267,14 @@ mod tests {
         fn planted(crop: Crop, at: IVec3, wet: bool) -> Field {
             let mut blocks = HashMap::new();
             blocks.insert(at, (crop.id().to_owned(), crops::stage_states(0)));
-            let mut field = Field { blocks };
+            let mut field = Field {
+                blocks,
+                light: PlaceLight::OPEN,
+                stamp: 1,
+                restless: None,
+                lit: Cell::new(0),
+                looks: Cell::new(0),
+            };
             field.wet(at - IVec3::Y, wet);
             field
         }
@@ -207,15 +334,33 @@ mod tests {
         fn set_stage(&mut self, pos: IVec3, id: &str, stage: u8) -> bool {
             self.blocks
                 .insert(pos, (id.to_owned(), crops::stage_states(stage)));
+            self.stamp += 1;
             true
+        }
+        fn light_stamp(&self, chunk: IVec2) -> u64 {
+            self.looks.set(self.looks.get() + 1);
+            if self.restless == Some(chunk) {
+                1_000_000 + self.looks.get()
+            } else {
+                self.stamp
+            }
+        }
+        fn lights_at(&self, places: &[IVec3]) -> Vec<PlaceLight> {
+            self.lit.set(self.lit.get() + 1);
+            vec![self.light; places.len()]
         }
     }
 
     const AT: IVec3 = IVec3::new(3, 65, -2);
 
     fn run(field: &mut Field, growth: &mut CropGrowth, ticks: u64) {
+        run_under(field, growth, ticks, 15);
+    }
+
+    /// Runs `ticks` while the open sky has the light level `open_sky`.
+    fn run_under(field: &mut Field, growth: &mut CropGrowth, ticks: u64, open_sky: u8) {
         for _ in 0..ticks {
-            tick(field, growth);
+            tick(field, growth, open_sky);
         }
     }
 
@@ -270,5 +415,73 @@ mod tests {
         assert_eq!(field.stage(AT), 0, "the dry time does not count");
         run(&mut field, &mut growth, 1);
         assert_eq!(field.stage(AT), 1, "the time before does");
+    }
+
+    #[test]
+    fn a_crop_grows_only_at_light_level_9_or_more() {
+        // game-mechanics/CROPS.md, Crops; the light level is the higher of
+        // the light from the sky at this time and the light from blocks.
+        for crop in Crop::ALL {
+            for (open_sky, blocks, stage) in [(8, 0, 0), (9, 0, 1), (4, 8, 0), (4, 9, 1)] {
+                let mut field = Field::planted(crop, AT, true);
+                field.light.blocks = blocks;
+                let mut growth = CropGrowth::default();
+                let wait = wait_at(field.seed(), AT);
+                run_under(&mut field, &mut growth, wait, open_sky);
+                assert_eq!(
+                    field.stage(AT),
+                    stage,
+                    "{crop:?} under a sky of {open_sky} with {blocks} from blocks"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_crop_keeps_the_time_it_has_grown_while_it_is_too_dark() {
+        // Issue #736: a crop goes on once the light is back.
+        let mut field = Field::planted(Crop::Wheat, AT, true);
+        let mut growth = CropGrowth::default();
+        let wait = wait_at(field.seed(), AT);
+        run(&mut field, &mut growth, wait - 10);
+        run_under(&mut field, &mut growth, wait * 2, 4);
+        assert_eq!(field.stage(AT), 0, "dark");
+        run(&mut field, &mut growth, 9);
+        assert_eq!(field.stage(AT), 0, "the dark time does not count");
+        run(&mut field, &mut growth, 1);
+        assert_eq!(field.stage(AT), 1, "the time before does");
+    }
+
+    #[test]
+    fn a_chunk_that_changes_at_every_tick_does_not_keep_others_from_new_light() {
+        let mut field = Field::planted(Crop::Wheat, AT, true);
+        let far = AT + IVec3::X * 160;
+        field
+            .blocks
+            .insert(far, (Crop::Wheat.id().to_owned(), crops::stage_states(0)));
+        field.wet(far - IVec3::Y, true);
+        // The chunk of the first crop, which comes first in the order.
+        field.restless = Some(AT.xz().div_euclid(IVec2::splat(CHUNK_SIDE)));
+        field.light = PlaceLight::DARK;
+        let mut growth = CropGrowth::default();
+        run(&mut field, &mut growth, 4);
+        field.light = PlaceLight::OPEN;
+        field.stamp += 1;
+        let wait = wait_at(field.seed(), far);
+        run(&mut field, &mut growth, wait + 1);
+        assert_eq!(field.stage(far), 1, "it had its turn at the second tick");
+    }
+
+    #[test]
+    fn light_is_worked_out_again_only_when_a_block_changed() {
+        let mut field = Field::planted(Crop::Wheat, AT, true);
+        let mut growth = CropGrowth::default();
+        let wait = wait_at(field.seed(), AT);
+        run(&mut field, &mut growth, wait * 3 + 5);
+        assert_eq!(field.stage(AT), 3);
+        assert_eq!(field.lit.get(), 1, "a crop that moves on changes no light");
+        field.stamp += 1;
+        run(&mut field, &mut growth, 5);
+        assert_eq!(field.lit.get(), 2, "a changed block may");
     }
 }
