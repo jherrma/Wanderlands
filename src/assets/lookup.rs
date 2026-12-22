@@ -77,6 +77,9 @@ impl fmt::Display for AssetProblem {
     }
 }
 
+/// The pixels along the edge of a block's face (`game-mechanics/ART-STYLE.md`).
+const FACE_SIZE: u32 = 16;
+
 /// The one asset lookup, with its sources in priority order.
 #[derive(Resource)]
 pub struct AssetLookup {
@@ -103,6 +106,18 @@ impl AssetLookup {
         let (image, problems) = self.find_texture(name);
         for problem in &problems {
             warn!("{problem}");
+        }
+        image
+    }
+
+    /// The icon with this logical name, or the placeholder, as
+    /// [`Self::texture`] finds it. An icon drawn finer than a block's face
+    /// is smoothed when the screen shows it smaller or larger; a picture as
+    /// coarse as a block's face, such as one of a pack, keeps sharp pixels.
+    pub fn icon(&self, name: &str) -> Image {
+        let mut image = self.texture(name);
+        if image.width() > FACE_SIZE {
+            image.sampler = ImageSampler::linear();
         }
         image
     }
@@ -384,7 +399,9 @@ pub(super) fn decode_texture(bytes: &[u8]) -> Result<Image, TextureError> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::built_in::{BUILT_IN, BUILT_IN_FONTS, BUILT_IN_SOUNDS, PIXEL_FONT};
+    use super::super::built_in::{
+        BUILT_IN, BUILT_IN_FONTS, BUILT_IN_ICONS, BUILT_IN_SOUNDS, PIXEL_FONT,
+    };
     use super::*;
 
     /// A source for tests, standing in for an asset pack: a fixed list of
@@ -445,6 +462,34 @@ mod tests {
                 matches!(size, Ok(size) if size == UVec2::new(16, 16)),
                 "{name}: game-mechanics/ART-STYLE.md, every block texture is 16 by 16 pixels per face"
             );
+        }
+    }
+
+    #[test]
+    fn every_built_in_icon_has_two_pixels_for_each_unit_on_screen() {
+        // game-mechanics/INTERFACE.md, Interface: icons: item pictures 32
+        // across, status, equipment and warning icons 16 across. Twice as
+        // many pixels keep them sharp when the interface is drawn larger.
+        for (name, bytes) in BUILT_IN_ICONS {
+            let across = if name.contains(":item/") { 32 } else { 16 };
+            let size = decode_texture(bytes).map(|image| image.size());
+            assert!(
+                matches!(size, Ok(size) if size == UVec2::splat(2 * across)),
+                "{name} is {across} across on screen, got {size:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn no_two_items_show_the_same_icon() {
+        // specification/INTERFACE.md, Item list: the grid shows icons without
+        // names, so an icon alone tells the item.
+        let mut seen = std::collections::HashMap::new();
+        for (name, bytes) in BUILT_IN_ICONS {
+            if name.contains(":item/") {
+                let other = seen.insert(bytes, name);
+                assert_eq!(other, None, "{name} looks like it");
+            }
         }
     }
 
