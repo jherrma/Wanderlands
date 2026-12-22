@@ -37,17 +37,17 @@ use crate::save::{
 };
 use crate::storage::{DataFolder, WorldId};
 
-use super::buttons::{MenuButton, row_button};
-use super::main_menu::{MenuScreen, SAVED_WORLDS_LABEL, button_colour, menu_button};
+use super::buttons::{danger_row_button, repaint_button, row_button};
+use super::main_menu::{MenuScreen, SAVED_WORLDS_LABEL, menu_button};
 use super::navigation::{CONFIRM_KEYS, press_selected, shift_held};
 use super::submenu::{
-    BACK_KEY, BACK_LABEL, SubmenuHint, submenu_footer, submenu_header, submenu_screen,
+    BACK_KEY, BACK_LABEL, SubmenuHint, submenu_footer, submenu_header, submenu_panel,
+    submenu_screen,
 };
-use crate::text::font::interface_text;
+use crate::text::font::{interface_text, painted_text};
 use crate::theme::{
-    ACCENT_EDGE, BACKGROUND, CONTENT_WIDTH, DANGER, DANGER_FILL, EDGE_WIDTH, ROW_HEIGHT,
-    SPACE_BUTTONS, SPACE_INSIDE, SPACE_SMALL, SPACE_TINY, SURFACE, TEXT_MUTED, TEXT_QUIET, corners,
-    framed,
+    BUTTON_CORNER, CARD_CORNER, CONTENT_WIDTH, EDGE_WIDTH, Edge, Fill, Ink, Paint, ROW_HEIGHT,
+    SPACE_BUTTONS, SPACE_INSIDE, SPACE_SMALL, SPACE_TINY, TextStyle, button_paint,
 };
 
 /// The labels of the buttons of a row.
@@ -488,33 +488,32 @@ fn spawn_world_list(
     *list = WorldList::read(folder.as_deref());
     let mut rows = Entity::PLACEHOLDER;
     commands
-        .spawn((
-            DespawnOnExit(MenuScreen::WorldList),
-            submenu_screen(),
-            children![submenu_header(
-                SAVED_WORLDS_LABEL,
-                &world_count_text(list.worlds.len())
-            )],
-        ))
+        .spawn((DespawnOnExit(MenuScreen::WorldList), submenu_screen()))
         .with_children(|screen| {
-            rows = screen
-                .spawn((
-                    WorldRows { shown: None },
-                    ScrollPosition::default(),
-                    Node {
-                        width: px(CONTENT_WIDTH),
-                        max_height: percent(LIST_HEIGHT_PERCENT),
-                        flex_direction: FlexDirection::Column,
-                        row_gap: px(ROW_GAP),
-                        overflow: Overflow::scroll_y(),
-                        ..default()
-                    },
-                ))
-                .id();
-            screen.spawn(submenu_footer(menu_button(
-                WorldListAction::Back,
-                BACK_LABEL,
-            )));
+            screen.spawn(submenu_panel()).with_children(|panel| {
+                panel.spawn(submenu_header(
+                    SAVED_WORLDS_LABEL,
+                    &world_count_text(list.worlds.len()),
+                ));
+                rows = panel
+                    .spawn((
+                        WorldRows { shown: None },
+                        ScrollPosition::default(),
+                        Node {
+                            width: px(CONTENT_WIDTH),
+                            max_height: vh(LIST_HEIGHT_PERCENT),
+                            flex_direction: FlexDirection::Column,
+                            row_gap: px(ROW_GAP),
+                            overflow: Overflow::scroll_y(),
+                            ..default()
+                        },
+                    ))
+                    .id();
+                panel.spawn(submenu_footer(menu_button(
+                    WorldListAction::Back,
+                    BACK_LABEL,
+                )));
+            });
         });
     // The rows are there in the frame the list opens.
     spawn_rows(&mut commands, rows, &list);
@@ -570,19 +569,18 @@ fn row_node() -> Node {
         column_gap: px(SPACE_SMALL),
         padding: UiRect::axes(px(SPACE_BUTTONS - EDGE_WIDTH), px(0)),
         border: UiRect::all(px(EDGE_WIDTH)),
-        border_radius: corners(),
+        border_radius: BorderRadius::all(px(CARD_CORNER)),
         ..default()
     }
 }
 
 /// A title with a smaller line below it, or the title alone. They take the
 /// room the row's buttons leave and are cut off at its end.
-fn titles(title: String, subtitle: Option<String>, subtitle_colour: Color) -> impl Bundle + use<> {
-    let line = |text: String, size: f32, colour: Color, shown: bool| {
+fn titles(title: String, subtitle: Option<String>) -> impl Bundle + use<> {
+    let line = |text: String, style: TextStyle, paint: Paint, shown: bool| {
         (
             Text::new(text),
-            interface_text(size),
-            TextColor(colour),
+            painted_text(style, paint),
             TextLayout::no_wrap(),
             Node {
                 display: if shown { Display::Flex } else { Display::None },
@@ -602,13 +600,13 @@ fn titles(title: String, subtitle: Option<String>, subtitle_colour: Color) -> im
             ..default()
         },
         children![
-            line(title, 2.0, crate::theme::TEXT, true),
+            line(title, TextStyle::WorldName, Paint::Text, true),
             (
                 RowSubtitle,
                 line(
                     subtitle.clone().unwrap_or_default(),
-                    1.0,
-                    subtitle_colour,
+                    TextStyle::Hint,
+                    Paint::SecondaryText,
                     subtitle.is_some()
                 )
             ),
@@ -631,19 +629,16 @@ fn world_row(world: &ListedWorld) -> impl Bundle + use<> {
     let saved = last_saved_label(world.saved);
     (
         WorldListAction::Open(world.id),
-        MenuButton,
         Button,
         Hovered::default(),
         row_node(),
-        framed(),
-        BackgroundColor(SURFACE),
+        button_paint(false, false, false),
         children![
-            titles(title, subtitle, TEXT_QUIET),
+            titles(title, subtitle),
             (
                 LastSavedLabel,
                 Text::new(saved),
-                interface_text(1.0),
-                TextColor(TEXT_QUIET),
+                painted_text(TextStyle::Hint, Paint::SecondaryText),
                 TextLayout::no_wrap(),
                 Node {
                     flex_shrink: 0.0,
@@ -667,8 +662,8 @@ fn field_text(typed: &str) -> String {
 fn renaming_row(typed: &str) -> impl Bundle + use<> {
     (
         row_node(),
-        BorderColor::all(ACCENT_EDGE),
-        BackgroundColor(SURFACE),
+        Edge(Paint::Focus),
+        Fill(Paint::Card),
         children![
             (
                 Node {
@@ -679,16 +674,16 @@ fn renaming_row(typed: &str) -> impl Bundle + use<> {
                     align_items: AlignItems::Center,
                     padding: UiRect::left(px(SPACE_BUTTONS)),
                     border: UiRect::all(px(EDGE_WIDTH)),
-                    border_radius: corners(),
+                    border_radius: BorderRadius::all(px(BUTTON_CORNER)),
                     overflow: Overflow::clip(),
                     ..default()
                 },
-                BorderColor::all(ACCENT_EDGE),
-                BackgroundColor(BACKGROUND),
+                Edge(Paint::Focus),
+                Fill(Paint::Slot),
                 children![(
                     NameFieldText,
                     Text::new(field_text(typed)),
-                    interface_text(2.0),
+                    interface_text(TextStyle::Button),
                     TextLayout::no_wrap(),
                 )],
             ),
@@ -702,15 +697,11 @@ fn renaming_row(typed: &str) -> impl Bundle + use<> {
 fn deleting_row(title: &str) -> impl Bundle + use<> {
     (
         row_node(),
-        BorderColor::all(DANGER),
-        BackgroundColor(SURFACE),
+        Edge(Paint::Danger),
+        Fill(Paint::Card),
         children![
-            titles(
-                delete_question(title),
-                Some(DELETE_WARNING.to_owned()),
-                TEXT_QUIET
-            ),
-            row_button(WorldListAction::ConfirmDelete, DELETE_LABEL),
+            titles(delete_question(title), Some(DELETE_WARNING.to_owned())),
+            danger_row_button(WorldListAction::ConfirmDelete, DELETE_LABEL),
             row_button(WorldListAction::CancelDelete, CANCEL_LABEL),
         ],
     )
@@ -836,7 +827,7 @@ fn navigate_with_keys(
     }
 }
 
-/// The selected button has the strongest colour; hovering and pressing a
+/// The selected button has the focus ring; hovering and pressing a
 /// button give visible feedback, as on the main menu.
 fn show_button_state(
     list: Res<WorldList>,
@@ -844,41 +835,33 @@ fn show_button_state(
         &WorldListAction,
         &Hovered,
         Has<Pressed>,
-        &mut BackgroundColor,
+        &mut Fill,
+        &mut Edge,
     )>,
 ) {
-    for (action, hovered, pressed, mut colour) in &mut buttons {
+    for (action, hovered, pressed, mut fill, mut edge) in &mut buttons {
         let selected = list.selection == *action;
-        let wanted = button_colour(selected, hovered.get(), pressed);
-        // The button that deletes is red while it waits, so it cannot be
-        // taken for the one that keeps the world.
-        let waits = !selected && !hovered.get() && !pressed;
-        let wanted = if waits && *action == WorldListAction::ConfirmDelete {
-            DANGER_FILL
-        } else {
-            wanted
-        };
-        colour.set_if_neq(BackgroundColor(wanted));
+        repaint_button(&mut fill, &mut edge, selected, hovered.get(), pressed);
+        // The button that deletes has a red edge while it waits, so it
+        // cannot be taken for the one that keeps the world.
+        if !selected && *action == WorldListAction::ConfirmDelete {
+            edge.set_if_neq(Edge(Paint::Danger));
+        }
     }
 }
 
 /// The line under the list's name: how many worlds there are, or in red
 /// why the last rename or delete did not happen.
-fn show_status(
-    list: Res<WorldList>,
-    mut hints: Query<(&mut Text, &mut TextColor), With<SubmenuHint>>,
-) {
-    let (wanted, colour) = match &list.problem {
-        Some(problem) => (problem.clone(), DANGER),
-        None => (world_count_text(list.worlds.len()), TEXT_MUTED),
+fn show_status(list: Res<WorldList>, mut hints: Query<(&mut Text, &mut Ink), With<SubmenuHint>>) {
+    let (wanted, paint) = match &list.problem {
+        Some(problem) => (problem.clone(), Paint::Danger),
+        None => (world_count_text(list.worlds.len()), Paint::SecondaryText),
     };
     for (mut text, mut shown) in &mut hints {
         if text.0 != wanted {
             text.0.clone_from(&wanted);
         }
-        if shown.0 != colour {
-            shown.0 = colour;
-        }
+        shown.set_if_neq(Ink::new(paint));
     }
 }
 

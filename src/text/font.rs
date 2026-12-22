@@ -1,79 +1,91 @@
-//! The interface font (`TOOLS.md`, Fonts): all English text in menus, the HUD
-//! and screens is drawn in the Ark Pixel Font, 12 px, proportional.
+//! The two typefaces of the interface (`specification/INTERFACE.md`, The
+//! look; `TOOLS.md`, Fonts): Inter, proportional and with every weight in one
+//! file, for all text of the interface, and Liberation Mono, fixed-width, for
+//! the debug overlay.
 //!
-//! The font takes the place of the engine's built-in font, so every text that
-//! names no font of its own uses it. The font's pixels stay sharp only when
-//! each is a whole number of screen pixels, so the text size must be a whole
-//! multiple of the 12 pixel grid in physical pixels: the logical size times the
-//! scale factor the interface is drawn with. Sizes come from [`interface_text`]
-//! (a whole multiple of the grid, no smoothing), and the interface scale is
-//! kept at a value that makes the window's scale factor a whole number.
+//! Inter takes the place of the engine's built-in font, so every text that
+//! names no font of its own uses it. The sizes and weights of texts are in
+//! [`crate::theme::TextStyle`]; [`interface_text`] gives a text its style and
+//! its colour.
 
-use bevy::{prelude::*, window::PrimaryWindow};
+use bevy::{asset::uuid_handle, prelude::*, text::DEFAULT_FONT_DATA, text::LineHeight};
 
 use crate::assets::lookup::AssetLookup;
+use crate::theme::{Ink, Paint, TextStyle};
 
 /// The logical name of the font for text in Latin script, which English uses.
 pub const LATIN: &str = "wanderlands:font/latin";
+/// The logical name of the fixed-width font for text in Latin script.
+pub const LATIN_FIXED_WIDTH: &str = "wanderlands:font/latin_fixed_width";
 
-/// The height of the font's pixel grid. Text sizes are whole multiples of it.
-pub const PIXEL_GRID: f32 = 12.0;
+/// The fixed-width font, once [`InterfaceFontPlugin`] has put it in place.
+const FIXED_WIDTH: Handle<Font> = uuid_handle!("4f0d7c1e-6a53-4d0b-9f43-2f7f7a1c8e75");
 
-/// Puts the interface font in place of the engine's built-in font.
+/// The size and the line height of the debug overlay's text, in interface
+/// units (`game-mechanics/INTERFACE.md`, Interface: text).
+const DEBUG_SIZE: f32 = 11.0;
+const DEBUG_LINE_HEIGHT: f32 = 16.0;
+
+/// Puts the interface font in place of the engine's built-in font, and the
+/// fixed-width font beside it.
 pub struct InterfaceFontPlugin;
 
 impl Plugin for InterfaceFontPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, use_interface_font)
-            .add_systems(Update, keep_interface_on_whole_pixels);
+        app.add_systems(Startup, use_interface_fonts);
     }
 }
 
-/// The font settings of an interface text that is `multiple` times the pixel
-/// grid high. The engine's grey edge smoothing is off, as for any pixel font.
-pub fn interface_text(multiple: f32) -> TextFont {
+/// The font, size and weight of an interface text.
+pub fn text_font(style: TextStyle) -> TextFont {
+    let (size, weight) = style.size_and_weight();
     TextFont {
-        font_size: FontSize::Px(multiple * PIXEL_GRID),
-        font_smoothing: FontSmoothing::None,
+        font_size: FontSize::Px(size),
+        weight,
         ..default()
     }
 }
 
-/// The interface scale that makes the window's scale factor (the display
-/// scaling, such as 1.25 at 125%) a whole number of screen pixels per logical
-/// pixel: the factor rounded to the nearest whole number, and at least 1. At a
-/// display scaling of 100% or more, the interface then stays within a third of
-/// the size the scaling asks for.
-pub fn whole_pixel_ui_scale(window_scale_factor: f32) -> f32 {
-    if window_scale_factor.is_finite() && window_scale_factor > 0.0 {
-        window_scale_factor.round().max(1.0) / window_scale_factor
-    } else {
-        1.0
-    }
+/// The look of an interface text in the primary text colour.
+pub fn interface_text(style: TextStyle) -> impl Bundle {
+    painted_text(style, Paint::Text)
 }
 
-/// Keeps the interface scale at [`whole_pixel_ui_scale`] of the primary
-/// window, which changes when the window moves to another display.
-fn keep_interface_on_whole_pixels(
-    window: Single<&Window, With<PrimaryWindow>>,
-    mut scale: ResMut<UiScale>,
-) {
-    let wanted = whole_pixel_ui_scale(window.scale_factor());
-    if scale.0 != wanted {
-        scale.0 = wanted;
-    }
+/// The look of an interface text in the colour of the role `paint`.
+pub fn painted_text(style: TextStyle, paint: Paint) -> impl Bundle {
+    (text_font(style), Ink::new(paint))
 }
 
-/// Replaces the engine's built-in font with the interface font. This runs at
-/// startup, before any text is laid out: the engine takes in each font once,
-/// the first time it lays out text. When no source has a usable font, the
-/// lookup has reported it and the built-in font stays.
-fn use_interface_font(lookup: Res<AssetLookup>, mut fonts: ResMut<Assets<Font>>) {
-    let Some(font) = lookup.font(LATIN) else {
-        return;
-    };
-    if let Err(error) = fonts.insert(AssetId::default(), font) {
-        warn!("the interface font {LATIN} could not replace the built-in font: {error}");
+/// The look of the debug overlay's text.
+pub fn debug_text() -> impl Bundle {
+    (
+        TextFont {
+            font: FIXED_WIDTH.into(),
+            font_size: FontSize::Px(DEBUG_SIZE),
+            ..default()
+        },
+        LineHeight::Px(DEBUG_LINE_HEIGHT),
+        Ink::new(Paint::Text),
+    )
+}
+
+/// Replaces the engine's built-in font with the interface font and adds the
+/// fixed-width font. This runs at startup, before any text is laid out: the
+/// engine takes in each font once, the first time it lays out text. When no
+/// source has a usable font, the lookup has reported it and the engine's
+/// built-in font, a fixed-width one, is used in its place.
+fn use_interface_fonts(lookup: Res<AssetLookup>, mut fonts: ResMut<Assets<Font>>) {
+    let fixed_width = lookup
+        .font(LATIN_FIXED_WIDTH)
+        .unwrap_or_else(|| Font::from_bytes(DEFAULT_FONT_DATA.to_vec()));
+    let fixed_width = (LATIN_FIXED_WIDTH, FIXED_WIDTH.id(), Some(fixed_width));
+    let interface = (LATIN, AssetId::default(), lookup.font(LATIN));
+    for (name, place, font) in [interface, fixed_width] {
+        if let Some(font) = font
+            && let Err(error) = fonts.insert(place, font)
+        {
+            warn!("the font {name} could not be put in place: {error}");
+        }
     }
 }
 
@@ -84,75 +96,18 @@ mod tests {
         input::InputPlugin,
         picking::DefaultPickingPlugins,
         render::{camera::CameraPlugin, texture::ManualTextureViews},
-        text::{DEFAULT_FONT_DATA, TextPlugin},
+        text::TextPlugin,
         ui::UiPlugin,
-        window::WindowResolution,
+        window::{PrimaryWindow, WindowResolution},
     };
 
     fn font_bytes(font: Option<&Font>) -> Option<Vec<u8>> {
         font.map(|font| font.data.as_ref().to_vec())
     }
 
-    #[test]
-    fn the_interface_scale_makes_every_text_size_whole_physical_pixels() {
-        for window_scale in [0.8, 1.0, 1.25, 1.49, 1.5, 1.75, 1.9, 2.0, 2.25, 2.5, 3.0] {
-            let drawn_scale = window_scale * whole_pixel_ui_scale(window_scale);
-            for multiple in [1.0, 2.0, 3.0, 4.0] {
-                let size = multiple * PIXEL_GRID;
-                assert!(
-                    matches!(interface_text(multiple).font_size, FontSize::Px(px) if px == size)
-                );
-                let physical = size * drawn_scale;
-                assert!(
-                    (physical % PIXEL_GRID).min(PIXEL_GRID - physical % PIXEL_GRID) < 0.001,
-                    "{multiple} x grid at window scale {window_scale} is {physical} physical px"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn the_interface_stays_within_a_third_of_the_size_the_display_scaling_asks_for() {
-        // Issue #302: at every display scaling from 100% to 300%, the
-        // interface is drawn within about a third of the size the scaling asks for.
-        for percent in 100..=300 {
-            let window_scale = percent as f32 / 100.0;
-            let size = whole_pixel_ui_scale(window_scale);
-            assert!(
-                (2.0 / 3.0 - 0.001..=4.0 / 3.0 + 0.001).contains(&size),
-                "at {percent}% the interface is drawn at {size} times the asked size"
-            );
-        }
-    }
-
-    #[test]
-    fn the_interface_scale_follows_the_primary_window() {
-        let mut app = App::new();
-        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
-            .init_resource::<UiScale>()
-            .init_resource::<AssetLookup>()
-            .init_asset::<Font>()
-            .add_plugins(InterfaceFontPlugin);
-        app.world_mut().spawn((
-            Window {
-                resolution: bevy::window::WindowResolution::default()
-                    .with_scale_factor_override(1.25),
-                ..default()
-            },
-            PrimaryWindow,
-        ));
-        app.update();
-        assert!((app.world().resource::<UiScale>().0 * 1.25 - 1.0).abs() < 0.001);
-    }
-
-    #[test]
-    fn the_interface_font_replaces_the_engine_font() {
-        // AGENTS.md, This repository, Asset lookup: the interface font takes
-        // the place of the engine's built-in font, so text that names no font
-        // is drawn in it. The engine's own UI text layout shows which font a
-        // text is drawn in: "iiiiWWWW" is much narrower in a proportional
-        // font than in a font whose letters are all as wide as the widest.
-        const TEXT: &str = "iiiiWWWW";
+    /// An app that lays text out with the engine's own layout, with the
+    /// interface's fonts put in place at its first update.
+    fn text_app() -> App {
         let mut app = App::new();
         app.add_plugins((
             MinimalPlugins,
@@ -181,6 +136,59 @@ mod tests {
             PrimaryWindow,
         ));
         app.world_mut().spawn(Camera2d);
+        app
+    }
+
+    /// The width of each of `texts` once it is laid out.
+    fn widths<const N: usize>(app: &mut App, texts: [Entity; N]) -> [f32; N] {
+        for _ in 0..3 {
+            app.update();
+        }
+        texts.map(|text| {
+            app.world()
+                .get::<ComputedNode>(text)
+                .map_or(0.0, |node| node.size.x)
+        })
+    }
+
+    #[test]
+    fn the_debug_overlay_has_a_fixed_width_font_and_the_interface_has_weights() {
+        // specification/INTERFACE.md, The look: one proportional typeface in
+        // several weights, and a fixed-width one for the debug overlay.
+        let mut app = text_app();
+        let world = app.world_mut();
+        let texts = [
+            world.spawn((Text::new("iiii"), debug_text())).id(),
+            world.spawn((Text::new("WWWW"), debug_text())).id(),
+            world
+                .spawn((Text::new("WWWW"), text_font(TextStyle::Hint)))
+                .id(),
+            world
+                .spawn((Text::new("WWWW"), text_font(TextStyle::StackCount)))
+                .id(),
+        ];
+        let [narrow, wide, regular, bold] = widths(&mut app, texts);
+        assert!(narrow > 0.0, "the text was laid out");
+        assert_eq!(narrow, wide, "every letter of the debug overlay is as wide");
+        assert!(
+            bold > regular,
+            "bold is wider than regular at the same size: {bold}, {regular}"
+        );
+        let fixed = font_bytes(app.world().resource::<Assets<Font>>().get(&FIXED_WIDTH));
+        let built_in = font_bytes(AssetLookup::default().font(LATIN_FIXED_WIDTH).as_ref());
+        assert!(built_in.is_some(), "the fixed-width font is built in");
+        assert!(fixed == built_in, "the overlay uses the font of the lookup");
+    }
+
+    #[test]
+    fn the_interface_font_replaces_the_engine_font() {
+        // AGENTS.md, This repository, Asset lookup: the interface font takes
+        // the place of the engine's built-in font, so text that names no font
+        // is drawn in it. The engine's own UI text layout shows which font a
+        // text is drawn in: "iiiiWWWW" is much narrower in a proportional
+        // font than in a font whose letters are all as wide as the widest.
+        const TEXT: &str = "iiiiWWWW";
+        let mut app = text_app();
 
         let engine = DEFAULT_FONT_DATA.to_vec();
         assert!(

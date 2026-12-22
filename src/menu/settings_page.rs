@@ -6,7 +6,9 @@
 //! - Input: a slider for the mouse sensitivity, in percent.
 //! - Sound: a slider for the volume of all sounds, in percent
 //!   (`game-mechanics/SOUND.md`, Volume setting).
-//! - Graphics: vertical sync, on or off (issue #497), a slider for the view
+//! - Graphics: the colour scheme of the interface, a switch with the two
+//!   sides Light and Dark (issue #875), vertical sync, on or off (issue
+//!   #497), a slider for the view
 //!   distance, in chunks, which sets the simulation distance too (issue
 //!   #644), a slider for the field of view, in degrees (issue #828),
 //!   anti-aliasing and, in the desktop versions only, shadows, each with a
@@ -22,7 +24,7 @@
 //! A change applies at once, without a restart, and is written to the
 //! settings file straight away, so the next start reads it again.
 //!
-//! The layout follows `assets-src/ui/interface.figcraft`: under the page's
+//! Under the page's
 //! name a row with the names of the sections, then the rows of the open
 //! section, one row a setting, and **Back** below. The page opens on the
 //! first section; choosing a section's name shows its rows instead. A page
@@ -40,7 +42,6 @@ use bevy::{
     },
 };
 
-use super::buttons::MenuButton;
 use super::main_menu::{MenuScreen, menu_button};
 use super::navigation::{
     MenuSelection, press_selected_on_confirm, select_hovered, selection_step, show_button_state,
@@ -49,20 +50,21 @@ use super::navigation::{
 use super::pause_menu::PauseScreen;
 use super::slider::{place_fill, place_thumb, slider_track};
 use super::submenu::{
-    BACK_KEY, BACK_LABEL, SUBMENU_BACKGROUND, submenu_footer, submenu_header, submenu_screen,
+    BACK_KEY, BACK_LABEL, submenu_footer, submenu_header, submenu_panel, submenu_screen,
 };
 use crate::settings::{
-    DISTANCE_CHOICES, FIELD_OF_VIEW_STEP, MAX_FIELD_OF_VIEW, MAX_SENSITIVITY, MAX_VOLUME,
-    MIN_FIELD_OF_VIEW, MIN_SENSITIVITY, Quality, QualitySetting, RECOMMENDED_SCRIPT_MEMORY,
-    SENSITIVITY_STEP, STARTING_SCRIPT_MEMORY, Settings, VOLUME_STEP, largest_script_memory,
-    nearest_field_of_view, nearest_script_memory, nearest_sensitivity, nearest_volume,
-    script_memory_choices, store_settings,
+    ColourScheme, DISTANCE_CHOICES, FIELD_OF_VIEW_STEP, MAX_FIELD_OF_VIEW, MAX_SENSITIVITY,
+    MAX_VOLUME, MIN_FIELD_OF_VIEW, MIN_SENSITIVITY, Quality, QualitySetting,
+    RECOMMENDED_SCRIPT_MEMORY, SENSITIVITY_STEP, STARTING_SCRIPT_MEMORY, Settings, VOLUME_STEP,
+    largest_script_memory, nearest_field_of_view, nearest_script_memory, nearest_sensitivity,
+    nearest_volume, script_memory_choices, store_settings,
 };
 use crate::storage::DataFolder;
-use crate::text::font::interface_text;
+use crate::text::font::{interface_text, painted_text, text_font};
 use crate::theme::{
-    ACCENT_EDGE, BUTTON_HEIGHT, CONTENT_WIDTH, DANGER, EDGE, EDGE_WIDTH, ROW_HEIGHT, SPACE_BUTTONS,
-    SPACE_INSIDE, SPACE_SMALL, SPACE_TINY, SURFACE, TEXT, TEXT_MUTED, TEXT_QUIET, corners, framed,
+    BUTTON_CORNER, BUTTON_HEIGHT, CARD_CORNER, CONTENT_WIDTH, EDGE_WIDTH, Edge, Fill, Ink, Paint,
+    ROW_HEIGHT, SPACE_BUTTONS, SPACE_INSIDE, SPACE_SMALL, SPACE_TINY, SWITCH_CORNER,
+    SWITCH_THUMB_CORNER, TextStyle, button_paint,
 };
 
 /// The name of the settings page, and the label of the buttons that open
@@ -70,6 +72,8 @@ use crate::theme::{
 pub const SETTINGS_LABEL: &str = "Settings";
 /// The line under the page's name.
 pub const SETTINGS_HINT: &str = "Changes apply at once and are saved.";
+/// The label of the colour scheme's row, recorded in `FEATURE-NAMES.md`.
+pub const COLOUR_SCHEME_LABEL: &str = "Colour scheme";
 /// The labels of the sliders. The names are recorded in
 /// `FEATURE-NAMES.md`.
 pub const VIEW_DISTANCE_LABEL: &str = "View distance";
@@ -117,6 +121,7 @@ impl SettingsSection {
             SettingsSection::Input => vec![SettingsAction::Slider(SliderKind::MouseSensitivity)],
             SettingsSection::Sound => vec![SettingsAction::Slider(SliderKind::Volume)],
             SettingsSection::Graphics => [
+                SettingsAction::ColourScheme,
                 SettingsAction::Switch(Switch::Vsync),
                 SettingsAction::Slider(SliderKind::ViewDistance),
                 SettingsAction::Slider(SliderKind::FieldOfView),
@@ -462,6 +467,10 @@ impl SliderKind {
 pub enum SettingsAction {
     /// The name of a section at the top of the page: opens the section.
     Section(SettingsSection),
+    /// The row of the colour scheme: activating it changes to the other
+    /// scheme, and the left and right keys choose the left and the right side
+    /// of its switch while it is selected.
+    ColourScheme,
     /// The row of a slider. The left and right keys move the slider while
     /// it is selected.
     Slider(SliderKind),
@@ -573,7 +582,7 @@ struct PageColumn;
 
 /// How far one notch of the mouse wheel scrolls the page, in logical
 /// pixels: one row and the space under it.
-const WHEEL_STEP: f32 = ROW_HEIGHT + SPACE_BUTTONS;
+const WHEEL_STEP: f32 = ROW_HEIGHT + SPACE_SMALL;
 
 /// The place of a section's rows; shown only while the section is open.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -585,6 +594,10 @@ pub struct SectionRows(pub SettingsSection);
 struct SectionName(SettingsSection);
 #[derive(Component)]
 struct SectionMark(SettingsSection);
+
+/// A side of the colour scheme's switch; choosing it chooses its scheme.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SchemeSide(pub ColourScheme);
 
 /// The text of a switch row, which shows the setting's value.
 #[derive(Component)]
@@ -620,12 +633,18 @@ struct SliderNote(SliderKind);
 struct SliderHandle(SliderKind);
 
 /// The sizes of the switch and of the slider, in logical pixels.
-const SWITCH_WIDTH: f32 = 64.0;
-const SWITCH_HEIGHT: f32 = 28.0;
-const KNOB_SIZE: f32 = 24.0;
-const THUMB_SIZE: f32 = 24.0;
+const SWITCH_WIDTH: f32 = 48.0;
+const SWITCH_HEIGHT: f32 = 26.0;
+const KNOB_SIZE: f32 = 20.0;
+const THUMB_SIZE: f32 = 20.0;
+/// The size of the colour scheme's switch, how far its thumb lies inside its
+/// track, and the width of the track's edge, which is part of that.
+const SCHEME_SWITCH_WIDTH: f32 = 220.0;
+const SCHEME_SWITCH_HEIGHT: f32 = 36.0;
+const SCHEME_THUMB_INSET: f32 = 3.0;
+const SCHEME_TRACK_EDGE: f32 = 1.0;
 /// The height of a slider row: its label, its slider and the space around.
-const SLIDER_ROW_HEIGHT: f32 = 80.0;
+const SLIDER_ROW_HEIGHT: f32 = ROW_HEIGHT;
 /// How much higher a slider row with a line under its slider is.
 const NOTE_HEIGHT: f32 = 24.0;
 /// The height of the name of a section at the top of the page.
@@ -637,7 +656,7 @@ const STEP_WIDTH: f32 = 16.0;
 const STEP_HEIGHT: f32 = 24.0;
 /// The room the rows of a section take: that of the graphics section, the
 /// largest, so that **Back** stays in place when another section opens.
-const SECTION_HEIGHT: f32 = 2.0 * SLIDER_ROW_HEIGHT + 4.0 * ROW_HEIGHT + 5.0 * SPACE_BUTTONS;
+const SECTION_HEIGHT: f32 = 2.0 * SLIDER_ROW_HEIGHT + 5.0 * ROW_HEIGHT + 6.0 * SPACE_SMALL;
 
 pub struct SettingsPagePlugin;
 
@@ -662,6 +681,7 @@ impl Plugin for SettingsPagePlugin {
                     navigate_with_keys,
                     show_button_state::<SettingsSelection>,
                     show_sections,
+                    show_scheme,
                     show_switches,
                     show_ladders,
                     show_sliders,
@@ -672,6 +692,7 @@ impl Plugin for SettingsPagePlugin {
             )
             .add_observer(on_settings_action)
             .add_observer(on_step_chosen)
+            .add_observer(on_scheme_chosen)
             .add_observer(on_slider_change);
     }
 }
@@ -706,30 +727,31 @@ fn spawn_page<S: States + Copy>(
                 overflow: Overflow::scroll_y(),
                 ..default()
             },
-            BackgroundColor(SUBMENU_BACKGROUND),
         ));
-        let mut column = Entity::PLACEHOLDER;
+        let mut panel = Entity::PLACEHOLDER;
         page.with_children(|page| {
-            column = page
-                .spawn((
-                    PageColumn,
-                    Node {
-                        flex_direction: FlexDirection::Column,
-                        align_items: AlignItems::Center,
-                        row_gap: px(SPACE_BUTTONS),
-                        flex_shrink: 0.0,
-                        margin: UiRect::vertical(Val::Auto),
-                        padding: UiRect::vertical(px(SPACE_BUTTONS)),
-                        ..default()
-                    },
-                    children![
-                        submenu_header(SETTINGS_LABEL, SETTINGS_HINT),
-                        section_names(open.0),
-                    ],
-                ))
-                .id();
+            page.spawn((
+                PageColumn,
+                Node {
+                    flex_shrink: 0.0,
+                    margin: UiRect::vertical(Val::Auto),
+                    padding: UiRect::vertical(px(SPACE_BUTTONS)),
+                    ..default()
+                },
+            ))
+            .with_children(|column| {
+                panel = column
+                    .spawn((
+                        submenu_panel(),
+                        children![
+                            submenu_header(SETTINGS_LABEL, SETTINGS_HINT),
+                            section_names(open.0),
+                        ],
+                    ))
+                    .id();
+            });
         });
-        commands.entity(column).with_children(|page| {
+        commands.entity(panel).with_children(|page| {
             for section in SettingsSection::ALL {
                 page.spawn(section_rows(section, open.0))
                     .with_children(|rows| {
@@ -740,6 +762,8 @@ fn spawn_page<S: States + Copy>(
                                 rows.spawn(ladder_row(ladder, &settings));
                             } else if let Some(switch) = row.switch() {
                                 rows.spawn(switch_row(switch, &settings));
+                            } else if row == SettingsAction::ColourScheme {
+                                rows.spawn(scheme_row(settings.colour_scheme));
                             }
                         }
                     });
@@ -774,7 +798,7 @@ fn section_rows(section: SettingsSection, open: SettingsSection) -> impl Bundle 
             height: px(SECTION_HEIGHT),
             min_height: px(0),
             flex_direction: FlexDirection::Column,
-            row_gap: px(SPACE_BUTTONS),
+            row_gap: px(SPACE_SMALL),
             ..default()
         },
     )
@@ -788,7 +812,6 @@ fn section_names(open: SettingsSection) -> impl Bundle {
         let opened = section == open;
         (
             SettingsAction::Section(section),
-            MenuButton,
             Button,
             Hovered::default(),
             Node {
@@ -796,19 +819,17 @@ fn section_names(open: SettingsSection) -> impl Bundle {
                 height: px(TAB_HEIGHT),
                 flex_shrink: 0.0,
                 border: UiRect::all(px(EDGE_WIDTH)),
-                border_radius: corners(),
+                border_radius: BorderRadius::all(px(BUTTON_CORNER)),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 ..default()
             },
-            framed(),
-            BackgroundColor(SURFACE),
+            button_paint(false, false, false),
             children![
                 (
                     SectionName(section),
                     Text::new(section.label()),
-                    interface_text(2.0),
-                    TextColor(section_name_colour(opened)),
+                    painted_text(TextStyle::Switch, section_name_paint(opened)),
                 ),
                 (
                     SectionMark(section),
@@ -818,10 +839,10 @@ fn section_names(open: SettingsSection) -> impl Bundle {
                         right: px(SPACE_INSIDE),
                         bottom: px(SPACE_SMALL / 2.0),
                         height: px(MARK_HEIGHT),
-                        border_radius: corners(),
+                        border_radius: BorderRadius::MAX,
                         ..default()
                     },
-                    BackgroundColor(ACCENT_EDGE),
+                    Fill(Paint::Focus),
                     section_mark_visibility(opened),
                 ),
             ],
@@ -838,9 +859,13 @@ fn section_names(open: SettingsSection) -> impl Bundle {
     )
 }
 
-/// The name of the open section is in the text colour, the others muted.
-fn section_name_colour(open: bool) -> Color {
-    if open { TEXT } else { TEXT_MUTED }
+/// The name of the open section is in the text colour, the others quieter.
+fn section_name_paint(open: bool) -> Paint {
+    if open {
+        Paint::Text
+    } else {
+        Paint::SecondaryText
+    }
 }
 
 fn section_mark_visibility(open: bool) -> Visibility {
@@ -856,19 +881,82 @@ fn section_mark_visibility(open: bool) -> Visibility {
 fn row_frame(action: SettingsAction, node: Node) -> impl Bundle {
     (
         action,
-        MenuButton,
         Button,
         Hovered::default(),
         Node {
             width: px(CONTENT_WIDTH),
             border: UiRect::all(px(EDGE_WIDTH)),
-            border_radius: corners(),
+            border_radius: BorderRadius::all(px(CARD_CORNER)),
             padding: UiRect::axes(px(SPACE_INSIDE), px(0)),
             ..node
         },
-        framed(),
-        BackgroundColor(SURFACE),
+        button_paint(false, false, false),
     )
+}
+
+/// The row of the colour scheme: its name, and a switch with the two sides
+/// Light and Dark (`specification/INTERFACE.md`, Controls and their states).
+/// The current scheme is the side on the green thumb.
+fn scheme_row(scheme: ColourScheme) -> impl Bundle {
+    let side = move |own: ColourScheme| {
+        let (fill, ink) = scheme_side_paint(own == scheme);
+        (
+            SchemeSide(own),
+            Button,
+            Node {
+                flex_grow: 1.0,
+                flex_basis: px(0),
+                border_radius: BorderRadius::all(px(SWITCH_THUMB_CORNER)),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            fill,
+            children![(Text::new(own.name()), text_font(TextStyle::Switch), ink)],
+        )
+    };
+    let [light, dark] = ColourScheme::ALL.map(side);
+    (
+        row_frame(
+            SettingsAction::ColourScheme,
+            Node {
+                height: px(ROW_HEIGHT),
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+        ),
+        children![
+            (
+                Text::new(COLOUR_SCHEME_LABEL),
+                interface_text(TextStyle::Setting)
+            ),
+            (
+                Node {
+                    width: px(SCHEME_SWITCH_WIDTH),
+                    height: px(SCHEME_SWITCH_HEIGHT),
+                    flex_shrink: 0.0,
+                    border: UiRect::all(px(SCHEME_TRACK_EDGE)),
+                    padding: UiRect::all(px(SCHEME_THUMB_INSET - SCHEME_TRACK_EDGE)),
+                    border_radius: BorderRadius::all(px(SWITCH_CORNER)),
+                    ..default()
+                },
+                Fill(Paint::Slot),
+                Edge(Paint::SlotEdge),
+                children![light, dark],
+            ),
+        ],
+    )
+}
+
+/// The background and the label of a side of the colour scheme's switch: the
+/// current scheme's is the green thumb with a white label.
+fn scheme_side_paint(current: bool) -> (Fill, Ink) {
+    if current {
+        (Fill(Paint::Accent), Ink::new(Paint::OnAccent))
+    } else {
+        (Fill(Paint::Clear), Ink::new(Paint::Text))
+    }
 }
 
 /// The row of a switch: its label, which shows the value, and a switch.
@@ -888,7 +976,7 @@ fn switch_row(switch: Switch, settings: &Settings) -> impl Bundle {
             (
                 SwitchLabel(switch),
                 Text::new(switch_label(switch, on)),
-                interface_text(2.0)
+                interface_text(TextStyle::Setting)
             ),
             switch_widget(switch, on),
         ],
@@ -903,10 +991,10 @@ fn switch_widget(switch: Switch, on: bool) -> impl Bundle {
             width: px(SWITCH_WIDTH),
             height: px(SWITCH_HEIGHT),
             flex_shrink: 0.0,
-            border_radius: corners(),
+            border_radius: BorderRadius::MAX,
             ..default()
         },
-        BackgroundColor(switch_colour(on)),
+        switch_fill(on),
         children![(
             SwitchKnob(switch),
             Node {
@@ -915,10 +1003,10 @@ fn switch_widget(switch: Switch, on: bool) -> impl Bundle {
                 left: px(knob_left(on)),
                 width: px(KNOB_SIZE),
                 height: px(KNOB_SIZE),
-                border_radius: corners(),
+                border_radius: BorderRadius::MAX,
                 ..default()
             },
-            BackgroundColor(TEXT),
+            Fill(Paint::OnAccent),
         )],
     )
 }
@@ -935,10 +1023,10 @@ fn ladder_row(ladder: Ladder, settings: &Settings) -> impl Bundle {
             Node {
                 width: px(STEP_WIDTH),
                 height: px(STEP_HEIGHT),
-                border_radius: corners(),
+                border_radius: BorderRadius::all(px(SPACE_TINY)),
                 ..default()
             },
-            BackgroundColor(step_colour(step, setting)),
+            step_fill(step, setting),
         )
     };
     (
@@ -955,7 +1043,7 @@ fn ladder_row(ladder: Ladder, settings: &Settings) -> impl Bundle {
             (
                 LadderLabel(ladder),
                 Text::new(ladder_label(ladder, setting)),
-                interface_text(2.0)
+                interface_text(TextStyle::Setting)
             ),
             (
                 Node {
@@ -979,18 +1067,18 @@ fn ladder_row(ladder: Ladder, settings: &Settings) -> impl Bundle {
 }
 
 /// The colour of the bar of `step` for `setting`: filled up to its step,
-/// in the accent colour while on and muted while off, so the step that
+/// in the accent colour while on and grey while off, so the step that
 /// turning it on draws stays visible.
-fn step_colour(step: Quality, setting: QualitySetting) -> Color {
-    match (step <= setting.step, setting.on) {
-        (false, _) => EDGE,
-        (true, true) => ACCENT_EDGE,
-        (true, false) => TEXT_MUTED,
-    }
+fn step_fill(step: Quality, setting: QualitySetting) -> Fill {
+    Fill(match (step <= setting.step, setting.on) {
+        (false, _) => Paint::Track,
+        (true, true) => Paint::Accent,
+        (true, false) => Paint::SecondaryText,
+    })
 }
 
-fn switch_colour(on: bool) -> Color {
-    if on { ACCENT_EDGE } else { EDGE }
+fn switch_fill(on: bool) -> Fill {
+    Fill(if on { Paint::Accent } else { Paint::Track })
 }
 
 /// Where the knob of the switch sits: at the right when on.
@@ -1039,11 +1127,11 @@ fn slider_row(kind: SliderKind, settings: &Settings) -> impl Bundle {
                     ..default()
                 },
                 children![
-                    (Text::new(kind.label()), interface_text(2.0)),
+                    (Text::new(kind.label()), interface_text(TextStyle::Setting)),
                     (
                         SliderText(kind),
                         Text::new(kind.text(settings)),
-                        interface_text(2.0)
+                        interface_text(TextStyle::Label)
                     ),
                 ],
             ),
@@ -1069,8 +1157,7 @@ fn slider_row(kind: SliderKind, settings: &Settings) -> impl Bundle {
             (
                 SliderNote(kind),
                 Text::new(note.clone()),
-                interface_text(1.0),
-                TextColor(note_colour(warns)),
+                painted_text(TextStyle::Hint, note_paint(warns)),
                 Node {
                     display: if note.is_empty() {
                         Display::None
@@ -1085,8 +1172,12 @@ fn slider_row(kind: SliderKind, settings: &Settings) -> impl Bundle {
 }
 
 /// The colour of the line under a slider: a warning stands out.
-fn note_colour(warns: bool) -> Color {
-    if warns { DANGER } else { TEXT_QUIET }
+fn note_paint(warns: bool) -> Paint {
+    if warns {
+        Paint::WarningText
+    } else {
+        Paint::SecondaryText
+    }
 }
 
 /// Goes back one step, to the menu the page was opened from.
@@ -1139,6 +1230,18 @@ fn set_slider(
     }
 }
 
+/// Sets the colour scheme, and writes the settings when that changed them.
+fn choose_scheme(
+    scheme: ColourScheme,
+    settings: &mut ResMut<Settings>,
+    data_folder: Option<&DataFolder>,
+) {
+    if settings.colour_scheme != scheme {
+        settings.colour_scheme = scheme;
+        store_settings(data_folder, settings);
+    }
+}
+
 /// The up and down keys and Tab move the selection; on a slider row the
 /// left and right keys move the slider, elsewhere they move the selection
 /// too; Enter and Space press the selected button; the back key goes back
@@ -1178,6 +1281,16 @@ fn navigate_with_keys(
         if step != 0 && quality != ladder.of(&settings).step {
             ladder.set_step(&mut settings, quality);
             store_settings(data_folder.as_deref(), &settings);
+        }
+        sides = false;
+    } else if selection.0 == SettingsAction::ColourScheme {
+        let [left, right] = ColourScheme::ALL;
+        if step != 0 {
+            choose_scheme(
+                if step < 0 { left } else { right },
+                &mut settings,
+                data_folder.as_deref(),
+            );
         }
         sides = false;
     }
@@ -1248,7 +1361,11 @@ fn scroll_page(
         .flatten()
         .map(|(_, node, at)| {
             let top = at.translation.y - node.size().y / 2.0 - column_top;
-            (top * scale, (top + node.size().y) * scale)
+            // With a little room around it, so that its edge is seen whole.
+            (
+                top * scale - SPACE_TINY,
+                (top + node.size().y) * scale + SPACE_TINY,
+            )
         });
     for (mut scroll, page) in &mut pages {
         let view = page.size().y * page.inverse_scale_factor();
@@ -1267,7 +1384,7 @@ fn scroll_page(
 fn show_sections(
     open: Res<OpenSection>,
     mut rows: Query<(&SectionRows, &mut Node)>,
-    mut names: Query<(&SectionName, &mut TextColor)>,
+    mut names: Query<(&SectionName, &mut Ink)>,
     mut marks: Query<(&SectionMark, &mut Visibility)>,
 ) {
     if !open.is_changed() {
@@ -1280,10 +1397,28 @@ fn show_sections(
         }
     }
     for (name, mut colour) in &mut names {
-        colour.set_if_neq(TextColor(section_name_colour(name.0 == open.0)));
+        colour.set_if_neq(Ink::new(section_name_paint(name.0 == open.0)));
     }
     for (mark, mut visibility) in &mut marks {
         visibility.set_if_neq(section_mark_visibility(mark.0 == open.0));
+    }
+}
+
+/// The thumb of the colour scheme's switch is on the side of the current
+/// scheme.
+fn show_scheme(
+    settings: Res<Settings>,
+    mut sides: Query<(&SchemeSide, &mut Fill, &Children)>,
+    mut labels: Query<&mut Ink>,
+) {
+    for (side, mut fill, children) in &mut sides {
+        let (wanted_fill, wanted_ink) = scheme_side_paint(side.0 == settings.colour_scheme);
+        fill.set_if_neq(wanted_fill);
+        for child in children {
+            if let Ok(mut ink) = labels.get_mut(*child) {
+                ink.set_if_neq(wanted_ink);
+            }
+        }
     }
 }
 
@@ -1292,7 +1427,7 @@ fn show_sections(
 fn show_switches(
     settings: Res<Settings>,
     mut labels: Query<(&SwitchLabel, &mut Text)>,
-    mut switches: Query<(&SwitchTrack, &mut BackgroundColor)>,
+    mut switches: Query<(&SwitchTrack, &mut Fill)>,
     mut knobs: Query<(&SwitchKnob, &mut Node)>,
 ) {
     for (label, mut text) in &mut labels {
@@ -1302,7 +1437,7 @@ fn show_switches(
         }
     }
     for (track, mut colour) in &mut switches {
-        colour.set_if_neq(BackgroundColor(switch_colour(track.0.of(&settings))));
+        colour.set_if_neq(switch_fill(track.0.of(&settings)));
     }
     for (knob, mut node) in &mut knobs {
         let left = px(knob_left(knob.0.of(&settings)));
@@ -1317,7 +1452,7 @@ fn show_switches(
 fn show_ladders(
     settings: Res<Settings>,
     mut labels: Query<(&LadderLabel, &mut Text)>,
-    mut steps: Query<(&LadderStep, &mut BackgroundColor)>,
+    mut steps: Query<(&LadderStep, &mut Fill)>,
 ) {
     for (label, mut text) in &mut labels {
         let wanted = ladder_label(label.0, label.0.of(&settings));
@@ -1326,8 +1461,7 @@ fn show_ladders(
         }
     }
     for (step, mut colour) in &mut steps {
-        let wanted = step_colour(step.1, step.0.of(&settings));
-        colour.set_if_neq(BackgroundColor(wanted));
+        colour.set_if_neq(step_fill(step.1, step.0.of(&settings)));
     }
 }
 
@@ -1348,7 +1482,7 @@ fn show_sliders(
     settings: Res<Settings>,
     sliders: Query<(Entity, &SettingsSlider, &SliderValue, &SliderDragState)>,
     mut values: Query<(&SliderText, &mut Text), Without<SliderNote>>,
-    mut notes: Query<(&SliderNote, &mut Text, &mut TextColor), Without<SliderText>>,
+    mut notes: Query<(&SliderNote, &mut Text, &mut Ink), Without<SliderText>>,
     mut parts: Query<SliderPart>,
 ) {
     let stop = |kind: SliderKind| kind.stop(&settings) as f32;
@@ -1372,7 +1506,7 @@ fn show_sliders(
             if text.0 != wanted {
                 text.0 = wanted;
             }
-            colour.set_if_neq(TextColor(note_colour(warns)));
+            colour.set_if_neq(Ink::new(note_paint(warns)));
         }
     }
     for (fill, thumb, mut node) in &mut parts {
@@ -1435,6 +1569,22 @@ fn on_step_chosen(
     }
 }
 
+/// A side of the colour scheme's switch that the player chose sets the scheme
+/// and selects the row.
+fn on_scheme_chosen(
+    activate: On<Activate>,
+    sides: Query<&SchemeSide>,
+    mut selection: ResMut<SettingsSelection>,
+    mut settings: ResMut<Settings>,
+    data_folder: Option<Res<DataFolder>>,
+) {
+    let Ok(SchemeSide(scheme)) = sides.get(activate.entity) else {
+        return;
+    };
+    selection.0 = SettingsAction::ColourScheme;
+    choose_scheme(*scheme, &mut settings, data_folder.as_deref());
+}
+
 #[allow(clippy::too_many_arguments)]
 fn on_settings_action(
     activate: On<Activate>,
@@ -1459,6 +1609,10 @@ fn on_settings_action(
     match action {
         SettingsAction::Section(section) => {
             open.set_if_neq(OpenSection(*section));
+        }
+        SettingsAction::ColourScheme => {
+            let other = settings.colour_scheme.other();
+            choose_scheme(other, &mut settings, data_folder.as_deref());
         }
         // A ladder that is not offered here does nothing.
         SettingsAction::Switch(_) | SettingsAction::Ladder(_) => {}
@@ -1715,7 +1869,7 @@ mod tests {
             for _ in 0..2 {
                 app.update();
             }
-            let title_size = interface_text(3.0).font_size;
+            let title_size = text_font(TextStyle::PanelTitle).font_size;
             let mut texts = app
                 .world_mut()
                 .query::<(&Text, &TextFont, &ComputedNode, &UiGlobalTransform)>();
@@ -2217,10 +2371,11 @@ mod tests {
     #[test]
     fn each_section_holds_its_settings() {
         let mut app = app_with_the_page_open(no_folder());
-        // specification/MENUS.md, Settings: Graphics holds vertical sync,
-        // the view distance, the field of view, anti-aliasing, shadows and
-        // corner shading, in that order.
+        // specification/MENUS.md, Settings: Graphics holds the colour scheme,
+        // vertical sync, the view distance, the field of view, anti-aliasing,
+        // shadows and corner shading, in that order.
         let graphics = vec![
+            SettingsAction::ColourScheme,
             SettingsAction::Switch(Switch::Vsync),
             SettingsAction::Slider(SliderKind::ViewDistance),
             SettingsAction::Slider(SliderKind::FieldOfView),
@@ -2366,5 +2521,55 @@ mod tests {
             SettingsAction::Slider(SliderKind::MouseSensitivity),
             "the slider stays selected"
         );
+    }
+
+    fn scheme(app: &App) -> ColourScheme {
+        app.world().resource::<Settings>().colour_scheme
+    }
+
+    #[test]
+    fn choosing_a_colour_scheme_applies_at_once_and_is_kept_for_the_next_start() {
+        // specification/MENUS.md, Settings: a change applies at once and is
+        // kept between sessions; specification/INTERFACE.md, Colour schemes:
+        // the current scheme is the side on the green thumb.
+        use crate::settings::{load_settings, settings_file};
+        let root = std::env::temp_dir().join(format!(
+            "wanderlands-settings-page-scheme-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let mut app = app_with_the_page_open(DataFolder::open_folder(root.clone()));
+        app.add_plugins(crate::theme::ThemePlugin);
+        open(&mut app, SettingsSection::Graphics);
+        for chosen in [ColourScheme::Dark, ColourScheme::Light, ColourScheme::Dark] {
+            activate(&mut app, SchemeSide(chosen));
+            assert_eq!(scheme(&app), chosen);
+            let read = load_settings(&settings_file(&root));
+            assert_eq!(read.colour_scheme, chosen, "in the file");
+            let thumb = Paint::Accent.colour(chosen);
+            let mut sides = app.world_mut().query::<(&SchemeSide, &BackgroundColor)>();
+            for (side, colour) in sides.iter(app.world()) {
+                assert_eq!(colour.0 == thumb, side.0 == chosen, "the {:?} side", side.0);
+            }
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn the_keys_choose_the_side_of_the_colour_scheme() {
+        // specification/INTERFACE.md, Colour schemes: the switch has the two
+        // sides Light and Dark.
+        let mut app = app_with_the_page_open(no_folder());
+        open(&mut app, SettingsSection::Graphics);
+        select(&mut app, SettingsAction::ColourScheme);
+        for (key, wanted) in [
+            (KeyCode::ArrowRight, ColourScheme::Dark),
+            (KeyCode::ArrowRight, ColourScheme::Dark),
+            (KeyCode::ArrowLeft, ColourScheme::Light),
+            (KeyCode::Enter, ColourScheme::Dark),
+        ] {
+            tap(&mut app, key);
+            assert_eq!(scheme(&app), wanted, "after {key:?}");
+        }
     }
 }

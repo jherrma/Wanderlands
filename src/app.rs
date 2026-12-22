@@ -5,8 +5,8 @@ use bevy::prelude::*;
 
 use crate::app_state::{AppState, WINDOW_TITLE};
 use crate::{
-    assets, creatures, day_night, hud, inventory, menu, messages, player, render, save, settings,
-    sound, storage, text, world,
+    assets, creatures, day_night, glass, hud, inventory, menu, messages, player, render, save,
+    settings, sound, storage, text, theme, world,
 };
 
 /// Starts the game: opens the window and adds one plugin per area.
@@ -41,6 +41,9 @@ impl PluginGroup for GamePlugins {
             .add(save::SavePlugin)
             .add(assets::AssetLookupPlugin)
             .add(text::InterfaceFontPlugin)
+            // After the settings, which hold the colour scheme.
+            .add(theme::ThemePlugin)
+            .add(glass::GlassPlugin)
             .add(day_night::DayNightPlugin)
             .add(menu::MenuPlugin)
             .add(render::RenderPlugin)

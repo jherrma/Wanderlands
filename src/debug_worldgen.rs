@@ -14,15 +14,17 @@ use bevy::prelude::*;
 use bevy::ui::RelativeCursorPosition;
 
 use crate::app_state::{AppState, InGameOverlay, OpensOverlay, playing};
-use crate::menu::buttons::button_colour;
+use crate::glass::{GLASS_EDGE, Glass, GlassKind};
+use crate::menu::buttons::repaint_button;
 use crate::menu::navigation::CONFIRM_KEYS;
 use crate::menu::slider::{place_fill, place_thumb, slider_track};
 use crate::player::cursor::{hold_cursor_in_play, release_cursor};
 use crate::player::movement::Body;
 use crate::save::ChunkStore;
-use crate::text::font::interface_text;
+use crate::text::font::{interface_text, painted_text};
 use crate::theme::{
-    EDGE_WIDTH, SPACE_INSIDE, SPACE_SMALL, SPACE_TINY, SURFACE, TEXT_QUIET, corners, framed,
+    BUTTON_CORNER, EDGE_WIDTH, Edge, Fill, Paint, SPACE_INSIDE, SPACE_SMALL, SPACE_TINY, TextStyle,
+    button_paint,
 };
 use crate::world::block_world::HIGHEST_LEVEL;
 use crate::world::streaming::MadeWorld;
@@ -178,16 +180,18 @@ fn open_panel(
                 height: percent(100),
                 flex_direction: FlexDirection::Column,
                 padding: UiRect::all(px(SPACE_INSIDE)),
+                border: UiRect::all(px(GLASS_EDGE)),
                 row_gap: px(SPACE_SMALL),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.75)),
+            Glass::new(GlassKind::Panel),
             GlobalZIndex(5),
         ))
         .id();
-    commands
-        .entity(root)
-        .with_child((Text::new(PANEL_TITLE), interface_text(2.0)));
+    commands.entity(root).with_child((
+        Text::new(PANEL_TITLE),
+        interface_text(TextStyle::PanelTitle),
+    ));
     for (row, knob) in Knob::ALL.into_iter().enumerate() {
         commands
             .entity(root)
@@ -200,14 +204,13 @@ fn open_panel(
         Node {
             padding: UiRect::axes(px(SPACE_INSIDE), px(SPACE_SMALL)),
             border: UiRect::all(px(EDGE_WIDTH)),
-            border_radius: corners(),
+            border_radius: BorderRadius::all(px(BUTTON_CORNER)),
             justify_content: JustifyContent::Center,
             margin: UiRect::top(px(SPACE_SMALL)),
             ..default()
         },
-        framed(),
-        BackgroundColor(SURFACE),
-        children![(Text::new(RESET_LABEL), interface_text(1.0))],
+        button_paint(false, false, false),
+        children![(Text::new(RESET_LABEL), interface_text(TextStyle::Switch))],
     ));
 }
 
@@ -222,10 +225,11 @@ fn slider_row(row: usize, knob: Knob, tuning: &Tuning) -> impl Bundle {
             flex_direction: FlexDirection::Column,
             padding: UiRect::all(px(SPACE_SMALL)),
             row_gap: px(SPACE_TINY),
-            border_radius: corners(),
+            border: UiRect::all(px(EDGE_WIDTH)),
+            border_radius: BorderRadius::all(px(BUTTON_CORNER)),
             ..default()
         },
-        BackgroundColor(SURFACE),
+        button_paint(false, false, false),
         children![
             (
                 Node {
@@ -233,12 +237,11 @@ fn slider_row(row: usize, knob: Knob, tuning: &Tuning) -> impl Bundle {
                     ..default()
                 },
                 children![
-                    (Text::new(knob.label()), interface_text(1.0)),
+                    (Text::new(knob.label()), interface_text(TextStyle::Label)),
                     (
                         KnobValue(knob),
                         Text::new(knob.shown(tuning)),
-                        interface_text(1.0),
-                        TextColor(TEXT_QUIET),
+                        painted_text(TextStyle::Label, Paint::SecondaryText),
                     ),
                 ],
             ),
@@ -392,14 +395,14 @@ fn lifted_feet(world: &MadeWorld, body: &Body) -> Option<f32> {
 }
 
 /// Each slider shows its value in its text, in its filled part and by the
-/// place of its handle; the selected row has the strongest colour.
+/// place of its handle; the selected row has the focus ring.
 fn show_panel(
     panel: Res<PanelTuning>,
     row: Res<PanelRow>,
     mut values: Query<(&KnobValue, &mut Text)>,
     mut fills: Query<(&KnobFill, &mut Node), Without<KnobThumb>>,
     mut thumbs: Query<(&KnobThumb, &mut Node), Without<KnobFill>>,
-    mut rows: Query<(&PanelRowNode, &mut BackgroundColor)>,
+    mut rows: Query<(&PanelRowNode, &mut Fill, &mut Edge)>,
 ) {
     for (value, mut text) in &mut values {
         let wanted = value.0.shown(&panel.0);
@@ -413,9 +416,8 @@ fn show_panel(
     for (thumb, mut node) in &mut thumbs {
         place_thumb(&mut node, thumb.0.fraction(&panel.0) * 100.0);
     }
-    for (place, mut colour) in &mut rows {
-        let wanted = button_colour(place.0 == row.0, false, false);
-        colour.set_if_neq(BackgroundColor(wanted));
+    for (place, mut fill, mut edge) in &mut rows {
+        repaint_button(&mut fill, &mut edge, place.0 == row.0, false, false);
     }
 }
 

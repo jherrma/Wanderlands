@@ -38,14 +38,13 @@ use crate::app_state::{InGameOverlay, UsedBlock};
 use crate::assets::lookup::AssetLookup;
 use crate::blocks::kinds::furnace::{Furnace, FurnaceSlot};
 use crate::blocks::kinds::workbench::{GRID_HEIGHT, GRID_WIDTH};
+use crate::glass::{Glass, GlassKind, glass_panel};
 use crate::inventory::pointer::{DropHeldStack, HeldStack};
 use crate::inventory::{CRAFTING_SIZE, GRID_COLUMNS, GRID_ROWS, HOTBAR_SLOTS, Inventory, Slot};
 use crate::player::cursor::{hold_cursor_in_play, release_cursor};
 use crate::save::load::ChunkStore;
-use crate::text::font::interface_text;
-use crate::theme::{
-    ACCENT, EDGE, EDGE_WIDTH, SPACE_BUTTONS, SPACE_INSIDE, TEXT_MUTED, corners, framed,
-};
+use crate::text::font::{interface_text, painted_text};
+use crate::theme::{Fill, Paint, SPACE_BUTTONS, TextStyle};
 
 use super::hotbar::hotbar_row;
 use super::slots::{
@@ -61,12 +60,6 @@ pub const WORKBENCH_TITLE: &str = "Workbench";
 pub const FURNACE_TITLE: &str = "Furnace";
 /// The small label over the hotbar row of the screen.
 pub const HOTBAR_LABEL: &str = "Hotbar";
-/// The background of the panel. Placeholder: no spec or asset sets it; it
-/// lets the world show through a little.
-const PANEL_BACKGROUND: Color = Color::srgba(0.15, 0.15, 0.175, 0.94);
-/// The dimming of the world around the panel, light enough that the world
-/// stays visible. Placeholder art.
-const WORLD_DIM: Color = Color::srgba(0.0, 0.0, 0.0, 0.35);
 /// The space between the grid and the hotbar's label.
 const GROUP_GAP: f32 = 16.0;
 /// The sign between the crafting grid and its output slot. Placeholder art.
@@ -207,23 +200,21 @@ fn spawn_screen(
                 align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(WORLD_DIM),
+            Fill(Paint::BehindSlots),
         ))
         .with_children(|screen| {
             screen
                 .spawn((
                     InventoryPanel,
                     RelativeCursorPosition::default(),
-                    Node {
-                        flex_direction: FlexDirection::Column,
-                        row_gap: px(SLOT_GAP),
-                        padding: UiRect::all(px(SPACE_INSIDE)),
-                        border: UiRect::all(px(EDGE_WIDTH)),
-                        border_radius: corners(),
-                        ..default()
-                    },
-                    framed(),
-                    BackgroundColor(PANEL_BACKGROUND),
+                    glass_panel(
+                        Glass::new(GlassKind::Panel).over(Paint::BehindSlots),
+                        Node {
+                            flex_direction: FlexDirection::Column,
+                            row_gap: px(SLOT_GAP),
+                            ..default()
+                        },
+                    ),
                 ))
                 .with_children(|panel| {
                     // The title on the left, the crafting grid and its
@@ -237,7 +228,7 @@ fn spawn_screen(
                             ..default()
                         })
                         .with_children(|header| {
-                            header.spawn((Text::new(title), interface_text(2.0)));
+                            header.spawn((Text::new(title), interface_text(TextStyle::PanelTitle)));
                             header.spawn(crafting_area()).with_children(station);
                         });
                     for row in 0..GRID_ROWS {
@@ -254,8 +245,7 @@ fn spawn_screen(
                     // from the grid.
                     panel.spawn((
                         Text::new(HOTBAR_LABEL),
-                        interface_text(1.0),
-                        TextColor(TEXT_MUTED),
+                        painted_text(TextStyle::Label, Paint::SecondaryText),
                         Node {
                             margin: UiRect::new(
                                 px(0),
@@ -299,7 +289,12 @@ fn spawn_screen(
                             ..default()
                         },
                     ),
-                    (HeldStackLabel, Text::new(""), interface_text(1.0)),
+                    (
+                        HeldStackLabel,
+                        Text::new(""),
+                        painted_text(TextStyle::StackCount, Paint::CountText),
+                        Fill(Paint::CountPlate),
+                    ),
                 ],
             ));
         });
@@ -336,8 +331,7 @@ fn spawn_crafting(area: &mut ChildSpawnerCommands, (width, height): (usize, usiz
     });
     area.spawn((
         Text::new(CRAFTING_ARROW),
-        interface_text(2.0),
-        TextColor(TEXT_MUTED),
+        painted_text(TextStyle::WorldName, Paint::SecondaryText),
     ));
     area.spawn((slot_view(Slot::Output), RelativeCursorPosition::default()));
 }
@@ -371,8 +365,7 @@ fn spawn_furnace_slots(area: &mut ChildSpawnerCommands) {
     .with_children(|column| {
         column.spawn((
             Text::new(CRAFTING_ARROW),
-            interface_text(2.0),
-            TextColor(TEXT_MUTED),
+            painted_text(TextStyle::WorldName, Paint::SecondaryText),
         ));
         column.spawn((
             Node {
@@ -380,7 +373,7 @@ fn spawn_furnace_slots(area: &mut ChildSpawnerCommands) {
                 height: px(PROGRESS_HEIGHT),
                 ..default()
             },
-            BackgroundColor(EDGE),
+            Fill(Paint::Track),
             children![(
                 FurnaceProgress,
                 Node {
@@ -388,7 +381,7 @@ fn spawn_furnace_slots(area: &mut ChildSpawnerCommands) {
                     height: percent(100),
                     ..default()
                 },
-                BackgroundColor(ACCENT),
+                Fill(Paint::Accent),
             )],
         ));
     });

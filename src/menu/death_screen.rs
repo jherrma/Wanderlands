@@ -8,12 +8,13 @@
 
 use bevy::{picking::hover::Hovered, prelude::*, ui::Pressed, ui_widgets::Activate};
 
-use super::buttons::{button_colour, menu_button};
-use super::submenu::submenu_screen;
+use super::buttons::{menu_button, repaint_button};
+use super::submenu::{submenu_panel, submenu_screen};
 use crate::app_state::InGameOverlay;
 use crate::player::cursor::{hold_cursor_in_play, release_cursor};
 use crate::player::death::ReturnToWorld;
 use crate::text::font::interface_text;
+use crate::theme::{Edge, Fill, TextStyle};
 
 /// The text that tells the player they died. No spec states its wording.
 pub const DIED_TEXT: &str = "You died";
@@ -53,10 +54,13 @@ fn spawn_death_screen(mut commands: Commands) {
         DeathScreen,
         DespawnOnExit(InGameOverlay::Death),
         submenu_screen(),
-        children![
-            (Text::new(DIED_TEXT), interface_text(2.0)),
-            menu_button(ReturnButton, RETURN_LABEL),
-        ],
+        children![(
+            submenu_panel(),
+            children![
+                (Text::new(DIED_TEXT), interface_text(TextStyle::Died)),
+                menu_button(ReturnButton, RETURN_LABEL),
+            ],
+        )],
     ));
 }
 
@@ -79,13 +83,13 @@ fn on_return(
     }
 }
 
-/// The one button is the selected one and has the strongest colour;
+/// The one button is the selected one and has the focus ring;
 /// hovering and pressing it give visible feedback, as on the other menus.
 fn show_button_state(
-    mut buttons: Query<(&Hovered, Has<Pressed>, &mut BackgroundColor), With<ReturnButton>>,
+    mut buttons: Query<(&Hovered, Has<Pressed>, &mut Fill, &mut Edge), With<ReturnButton>>,
 ) {
-    for (hovered, pressed, mut colour) in &mut buttons {
-        colour.set_if_neq(BackgroundColor(button_colour(true, hovered.get(), pressed)));
+    for (hovered, pressed, mut fill, mut edge) in &mut buttons {
+        repaint_button(&mut fill, &mut edge, true, hovered.get(), pressed);
     }
 }
 

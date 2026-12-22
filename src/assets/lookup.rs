@@ -384,7 +384,7 @@ pub(super) fn decode_texture(bytes: &[u8]) -> Result<Image, TextureError> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::built_in::{BUILT_IN, BUILT_IN_FONTS, BUILT_IN_SOUNDS};
+    use super::super::built_in::{BUILT_IN, BUILT_IN_FONTS, BUILT_IN_SOUNDS, PIXEL_FONT};
     use super::*;
 
     /// A source for tests, standing in for an asset pack: a fixed list of
@@ -632,12 +632,12 @@ mod tests {
         assert!(reported_broken_in_the_pack(&problems), "got {problems:?}");
     }
 
-    /// The built-in Latin font as the one face of a font collection: the
+    /// The pixel font as the one face of a font collection: the
     /// collection header, then the font with its table offsets moved past
     /// the header (OpenType specification, Font collections).
     fn latin_as_a_collection() -> Vec<u8> {
         const HEADER: usize = 16;
-        let font = built_in(LATIN);
+        let font = PIXEL_FONT;
         let mut collection = b"ttcf\0\x01\0\0\0\0\0\x01".to_vec();
         collection.extend((HEADER as u32).to_be_bytes());
         collection.extend_from_slice(font);
@@ -650,25 +650,25 @@ mod tests {
         collection
     }
 
-    /// Where the directory record of the table `tag` starts in the built-in
-    /// Latin font `font`.
+    /// Where the directory record of the table `tag` starts in the pixel font
+    /// `font`.
     fn table_record(font: &[u8], tag: &[u8; 4]) -> usize {
         let tables = usize::from(read_u16(font, 4).unwrap_or_default());
         let record = (0..tables)
             .map(|table| 12 + table * 16)
             .find(|record| font.get(*record..*record + 4) == Some(&tag[..]));
-        assert!(record.is_some(), "the built-in font has no {tag:?} table");
+        assert!(record.is_some(), "the pixel font has no {tag:?} table");
         record.unwrap_or_default()
     }
 
-    /// The built-in Latin font with `damage` applied to it, given the start of
+    /// The pixel font with `damage` applied to it, given the start of
     /// the directory record of the table `tag` and the end of that table's
     /// data: the table directory stays whole, the damage is inside the tables.
     fn latin_with_damaged_table(
         tag: &[u8; 4],
         damage: impl FnOnce(&mut [u8], usize, usize),
     ) -> &'static [u8] {
-        let mut font = built_in(LATIN).to_vec();
+        let mut font = PIXEL_FONT.to_vec();
         let record = table_record(&font, tag);
         let offset = read_u32(&font, record + 8).unwrap_or_default() as usize;
         let length = read_u32(&font, record + 12).unwrap_or_default() as usize;
@@ -754,7 +754,7 @@ mod tests {
     /// glyphs of the Latin capital letters.
     const GREEK_ALPHA: u32 = 0x0391;
 
-    /// The built-in Latin font with its character map replaced by one that
+    /// The pixel font with its character map replaced by one that
     /// maps the glyphs of the capital letters A to Z from the Greek capital
     /// letters (U+0391 onwards) and nothing else. The engine reads a format
     /// 12 subtable here (it prefers it to the format 4 ones), so the new
@@ -770,11 +770,11 @@ mod tests {
         before: &[[u32; 3]],
         damage: impl FnOnce(&mut [u8]),
     ) -> &'static [u8] {
-        let latin = built_in(LATIN);
+        let latin = PIXEL_FONT;
         let first_glyph = FontRef::from_index(latin, 0).map(|face| face.charmap().map('A'));
         assert!(
             first_glyph.is_some_and(|glyph| glyph != 0),
-            "the built-in font draws the letter A"
+            "the pixel font draws the letter A"
         );
         let first_glyph = u32::from(first_glyph.unwrap_or_default());
         const LETTERS: u32 = 26;
@@ -820,14 +820,14 @@ mod tests {
         // Combining marks have no advance width by design and come before the
         // letters in code point order (U+0300 before the Greek letters, the
         // Hebrew points before the Hebrew letters). The test font maps U+0300
-        // to the zero-advance glyph the built-in font has for U+3099.
-        let mark = FontRef::from_index(built_in(LATIN), 0).map(|face| {
+        // to the zero-advance glyph the pixel font has for U+3099.
+        let mark = FontRef::from_index(PIXEL_FONT, 0).map(|face| {
             let glyph = face.charmap().map('\u{3099}');
             (glyph, face.glyph_metrics(&[]).advance_width(glyph))
         });
         assert!(
             matches!(mark, Some((glyph, advance)) if glyph != 0 && advance == 0.0),
-            "the built-in font has a zero-advance glyph for U+3099, got {mark:?}"
+            "the pixel font has a zero-advance glyph for U+3099, got {mark:?}"
         );
         let mark = u32::from(mark.map_or(0, |(glyph, _)| glyph));
         let font = latin_letters_as_greek_after(&[[0x0300, 0x0300, mark]], |_| {});

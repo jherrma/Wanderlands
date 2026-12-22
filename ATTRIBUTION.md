@@ -212,6 +212,8 @@ Menu and interface art, the logo, HUD and item icons, and fonts (lane ICO).
 | Asset | Author | Version | Source | Licence |
 |---|---|---|---|---|
 | `assets/fonts/ark-pixel-12px/ark-pixel-12px-proportional-latin.otf` | TakWolf | 2026.11.10 | Ark Pixel Font, https://github.com/TakWolf/ark-pixel-font, release 2026.11.10, archive `ark-pixel-font-12px-proportional-otf-v2026.11.10.zip`, the latin set, unchanged; licence text in `assets/fonts/ark-pixel-12px/OFL.txt` | OFL-1.1 |
+| `assets/fonts/inter/InterVariable.ttf` | The Inter Project Authors | 4.1 | Inter, https://github.com/rsms/inter, release v4.1, archive `Inter-4.1.zip`, unchanged; licence text in `assets/fonts/inter/OFL.txt` | OFL-1.1 |
+| `assets/fonts/liberation-mono/LiberationMono-Regular.ttf` | Google Corporation; Red Hat, Inc. | 2.1.5 | Liberation Mono, https://github.com/liberationfonts/liberation-fonts, release 2.1.5, archive `liberation-fonts-ttf-2.1.5.tar.gz`, unchanged; licence text in `assets/fonts/liberation-mono/OFL.txt` | OFL-1.1 |
 
 ## Sounds
 

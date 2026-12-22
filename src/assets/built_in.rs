@@ -755,10 +755,23 @@ pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
 
 /// The fonts built into the program, one per script (`TOOLS.md`, Fonts). Like
 /// `BUILT_IN`, this table names the files.
-pub(super) const BUILT_IN_FONTS: &[(&str, &[u8])] = &[(
-    "wanderlands:font/latin",
-    include_bytes!("../../assets/fonts/ark-pixel-12px/ark-pixel-12px-proportional-latin.otf"),
-)];
+pub(super) const BUILT_IN_FONTS: &[(&str, &[u8])] = &[
+    (
+        "wanderlands:font/latin",
+        include_bytes!("../../assets/fonts/inter/InterVariable.ttf"),
+    ),
+    (
+        "wanderlands:font/latin_fixed_width",
+        include_bytes!("../../assets/fonts/liberation-mono/LiberationMono-Regular.ttf"),
+    ),
+];
+
+/// The Ark Pixel Font, which stays in the repository but is not in the game
+/// (`TOOLS.md`, Fonts). The tests of damaged fonts use it: they need a font
+/// with CFF outlines and combining marks.
+#[cfg(test)]
+pub(super) const PIXEL_FONT: &[u8] =
+    include_bytes!("../../assets/fonts/ark-pixel-12px/ark-pixel-12px-proportional-latin.otf");
 
 /// The sounds built into the program: the block sounds (`game-mechanics/SOUND.md`,
 /// Block materials), named `wanderlands:sound/block/<material>_<event>_<variant>`,
