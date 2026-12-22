@@ -207,3 +207,13 @@ The player:
 | Standing | 0.6 | 1.8 | reference |
 | Ducking | 0.6 | 1.5 | reference |
 | Swimming | 0.6 | 0.6 | reference |
+
+## Horses and boats
+
+| Thing | Value | Status |
+|---|---|---|
+| Wheat to tame a horse | 5 | proposed |
+| Leather a cow drops | 0 to 2 | reference |
+| Speed of a ridden horse | 9 blocks a second | proposed |
+| Speed of a boat on water | 8 blocks a second | proposed |
+| Health of a horse | 20 | proposed |

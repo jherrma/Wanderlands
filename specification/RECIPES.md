@@ -100,6 +100,12 @@ Every pickaxe, shovel, axe, hoe and sword is made at the workbench; none of them
 
 - Bed from planks and wool, made at the workbench (`BLOCKS.md`, `ITEMS.md`). The arrangement and the amounts are in `game-mechanics/RECIPES.md` (Recipes: grids and counts).
 
+### Boat and saddle
+
+- Boat from planks, made at the workbench (`ITEMS.md`; see Tree types in recipes).
+- Saddle from leather, made at the workbench (`ITEMS.md`).
+- The arrangement and the amounts of both are in `game-mechanics/RECIPES.md` (Recipes: grids and counts).
+
 ### Bonemeal
 
 - Bonemeal is crafted from a bone (`ITEMS.md`): a single bone placed alone in a crafting grid gives bonemeal. The recipe works in any grid, the inventory grid and the workbench alike, and the bone may lie in any slot. How much bonemeal one bone gives is in `game-mechanics/RECIPES.md` (Recipes: grids and counts).

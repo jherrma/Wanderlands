@@ -240,6 +240,8 @@ Plain words for real animals, and our own invented names for creatures that do n
 - light level (plain words; how brightly a place is lit; hostile creatures appear where it is low; a description, not necessarily shown to the player)
 - neutral creature (a creature that leaves the player alone until hurt, then fights back)
 - cow (origin: reference; plain word for a real animal; a friendly creature that drops raw beef)
+- horse (origin: reference; plain word for a real animal; a friendly creature that can be tamed, saddled and ridden)
+- boat, leather, saddle (plain words; origin: reference; the boat crosses water, leather is dropped by cows and makes the saddle)
 - pig (origin: reference; plain word for a real animal; a friendly creature that drops raw pork)
 - chicken (origin: reference; plain word for a real animal; a friendly creature that drops raw chicken and lays eggs)
 - sheep (origin: reference; plain word for a real animal; a friendly creature that gives wool)
