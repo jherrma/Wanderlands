@@ -77,8 +77,8 @@ fn poisons(seed: WorldSeed, meals: u32) -> bool {
 
 /// One tick of poisoning: it runs down, and every 1.25 seconds of it, the
 /// last moment included, takes 1 health point, or what is left above the
-/// last point. A hurt that falls into the short protection after other damage
-/// is lost, as the damage rule has it ([`crate::combat::damage`]).
+/// last point. The short protection after damage neither holds it back nor
+/// follows from it ([`crate::combat::damage`]).
 pub(super) fn hurt(mode: Res<GameMode>, mut players: Query<(&mut Poisoning, &mut Health)>) {
     for (mut poisoning, mut health) in &mut players {
         if poisoning.left == 0 {

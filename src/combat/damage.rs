@@ -4,8 +4,8 @@
 //! health never goes below zero, and a living thing with none left is dead.
 //! In creative mode no source lowers the player's health; creatures are hurt
 //! in both modes. A living thing that has just taken damage takes no more for
-//! a short time, whatever the source ([`PROTECTION_TICKS`]). The push back of
-//! a hit is in [`super::push_back`].
+//! a short time ([`PROTECTION_TICKS`]); only poisoning hurts all the same, and
+//! starts no such time. The push back of a hit is in [`super::push_back`].
 //!
 //! Not here yet: how a hit looks and sounds (issue #238).
 //! Difficulty changes only hostile and starving damage; the game has no
@@ -85,16 +85,21 @@ impl Health {
     /// Lowers the health of `target` by `damage`, never below zero, and
     /// protects it from further damage for [`PROTECTION_TICKS`]. In creative
     /// mode the player takes no damage from any source, and nothing that is
-    /// still protected takes any. Returns whether the damage was taken.
+    /// still protected takes any. Poisoning stands outside the protection: it
+    /// is neither held back by it nor starts or renews it. Returns whether the
+    /// damage was taken.
     pub fn take(&mut self, target: Target, damage: Damage) -> bool {
+        let protects = damage.source != Source::Poisoning;
         if target == Target::Player(GameMode::Creative)
-            || self.protected > 0
+            || (protects && self.protected > 0)
             || damage.amount <= 0.0
         {
             return false;
         }
         self.points = (self.points - damage.amount).max(0.0);
-        self.protected = PROTECTION_TICKS;
+        if protects {
+            self.protected = PROTECTION_TICKS;
+        }
         true
     }
 
@@ -227,8 +232,9 @@ mod tests {
     #[test]
     fn the_protection_holds_against_every_source_and_a_greater_damage() {
         // specification/TOOLS-AND-WEAPONS.md, Short protection: no further
-        // damage, whatever its source or amount.
-        for source in SOURCES {
+        // damage, whatever its source or amount; only poisoning stands
+        // outside it.
+        for source in SOURCES.into_iter().filter(|&s| s != Source::Poisoning) {
             let mut health = Health::of(20.0);
             health.take(Target::Creature, damage(1.0));
             health.take(
@@ -240,6 +246,40 @@ mod tests {
             );
             assert_eq!(health.points, 19.0, "{source:?}");
         }
+    }
+
+    /// Takes one point from the player by poisoning.
+    fn poison(health: &mut Health) {
+        health.take(
+            Target::Player(GameMode::Survival),
+            Damage {
+                source: Source::Poisoning,
+                amount: 1.0,
+            },
+        );
+    }
+
+    #[test]
+    fn poisoning_hurts_within_the_protection_and_leaves_it_running() {
+        // specification/TOOLS-AND-WEAPONS.md, Short protection: the damage
+        // of poisoning is taken even within the moment.
+        let player = Target::Player(GameMode::Survival);
+        let mut health = Health::of(20.0);
+        health.take(player, damage(3.0));
+        poison(&mut health);
+        assert_eq!(health.points, 16.0, "poisoning is taken in full");
+        health.take(player, damage(3.0));
+        assert_eq!(health.points, 16.0, "the hit's protection still holds");
+    }
+
+    #[test]
+    fn poisoning_starts_no_protection() {
+        // specification/TOOLS-AND-WEAPONS.md, Short protection: poisoning
+        // starts no moment of its own.
+        let mut health = Health::of(20.0);
+        poison(&mut health);
+        health.take(Target::Player(GameMode::Survival), damage(3.0));
+        assert_eq!(health.points, 16.0);
     }
 
     #[test]
