@@ -12,7 +12,7 @@ This file states how the interface looks, as goal states: the two colour schemes
 - All interface text uses one proportional typeface, in the sizes and weights of Interface: text. The debug overlay uses a fixed-width typeface.
 - Every size of the interface grows and shrinks together with the interface's scale (Interface: units).
 - Every panel fits fully inside the window, down to the smallest window the game allows (`game-mechanics/MISC.md`, Window). Where a panel would be larger than the window, the panel is drawn smaller until it fits; the panel itself never scrolls and is never cut off. Panels that stand side by side are fitted together as one.
-- The hotbar and its bars are the same size whatever screen is open: a panel that is drawn smaller to fit leaves them as they are.
+- The hotbar and its bars at the bottom of the screen are the same size at every time they show: a screen that is drawn smaller to fit leaves them as they are.
 - No screen shows a line that says which keys choose, confirm, go back or close: not the main menu, the submenus, the screens with slots or the message area.
 
 ## Colour schemes
@@ -73,7 +73,7 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 ## Hotbar and status bars
 
 - The hotbar is one glass sheet holding all its slots, centred at the bottom of the screen (Interface: HUD). No slot shows a number.
-- The hotbar stays in its place at the bottom of the screen, with the health, hunger and air bars above it, while the inventory, the workbench, the furnace or another screen with slots is open. Such a screen has no hotbar of its own: its panel stands centred in the room above the hotbar and its bars, and the hotbar's slots take and give items as the panel's slots do.
+- While the inventory, the workbench, the furnace or another screen with slots is open, the hotbar is the lowest row inside its panel (see Screens with slots), and neither the hotbar nor its bars show at the bottom of the screen.
 - The selected slot has a thick green ring with a soft green glow.
 - The hotbar shows no name plate for the selected item.
 - Directly above the hotbar, together as wide as it, sit the health bar at the left and the hunger bar at the right (`PLAYER.md`, Health and Hunger). The air bar appears above the hunger bar, and only while air is not full (`PLAYER.md`, Air).
@@ -89,15 +89,20 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 ## Screens with slots
 
 - The inventory, the workbench and the furnace are one panel: the same size, in the same place (Interface: screens), so that the parts they share stay where they are when the player goes from one to another. Only the inventory stands further to the left, because it is centred together with the item list beside it.
-- Each holds, from the top: its title; a top row whose three parts are equally high; and below it the **Backpack**, the grid of further slots (its size: `game-mechanics/MISC.md`, Stacking and inventory), across the whole inner width.
+- Each holds, from the top: its title; a top row whose three parts are equally high; below it the **Backpack**, the grid of further slots (its size: `game-mechanics/MISC.md`, Stacking and inventory), across the whole inner width; and lowest the hotbar.
 - Top row: at the left the **Character** preview, the player's figure in a frosted well; next to it the four equipment slots as one upright column (head, body, legs, feet from top to bottom); then, filling the rest of the row, one inner card that differs from screen to screen.
-- Every later screen with slots follows the same layout, with the same slots, labels, tooltip and carried stack.
+- The hotbar row is set apart from the backpack by a small gap. It has no label and no numbers, its slots are plain slots of the panel, and the selected slot keeps its accent ring.
+- Every screen with slots has the same width, the same slots, labels, tooltip and carried stack, and the backpack and hotbar as its lowest rows. These rows stay where they are when the player goes from one screen to another; only a screen too high for that, such as the large chest in a low window, stands centred instead.
 
 ## Inventory screen
 
 - The panel is titled "Inventory". Its card is **Quick crafting**: the small crafting grid (`RECIPES.md`; its size: `game-mechanics/RECIPES.md`, Recipes: grids), an arrow pointing right and the result slot, centred in the card as one group.
 - No label stands under the result slot.
 - The item list (`ITEMS.md`, The item list) is a second glass panel titled "Items", to the right of the inventory panel, as high as it; the two are centred together. From the top: the search field, its hint "Search", then the list as a grid of slots, four to a row, one entry to a slot, showing its item picture only. A name shows only in the item tooltip. The list scrolls, with a scrollbar. In creative mode the slot under the pointer is highlighted. No other screen shows the list.
+
+## Chest screens
+
+- The panel is titled "Chest" or "Large chest". Above the Backpack stand the chest's slots in rows as wide as the backpack's (`BLOCKS.md`, Chest; their number: `game-mechanics/BLOCKS.md`), with no label of their own. It has no character preview, equipment slots or card.
 
 ## Workbench screen
 
