@@ -109,8 +109,8 @@ impl Chest {
 }
 
 /// Using a placed block with the right mouse button: a chest opens its screen
-/// (`specification/BLOCKS.md`, Chest), unless it [`is_held_shut`]. `None` for
-/// every other block id.
+/// (`specification/BLOCKS.md`, Chest). `None` for every other block id. The
+/// caller asks whether the chest [`is_held_shut`].
 pub fn use_block(id: &str) -> Option<InGameOverlay> {
     (id == CHEST_ID).then_some(InGameOverlay::Chest)
 }

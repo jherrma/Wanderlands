@@ -775,8 +775,8 @@ type IsPanel = Or<(With<InventoryPanel>, With<ItemListPanel>)>;
 /// asks for the stack to be dropped. A controller presses the slot it has
 /// selected in the same way, and
 /// has buttons of its own that move the slot's stack between the backpack and
-/// the hotbar, or in and out of an open chest, craft as often as the grid
-/// allows on the output slot, and drop the stack on the pointer.
+/// the hotbar, do what a left click with shift held does on the output slot and
+/// at the chest, and drop the stack on the pointer.
 #[allow(
     clippy::too_many_arguments,
     reason = "a system: each argument is one thing it reads"
@@ -808,17 +808,19 @@ fn click_slots(
         .map(|(view, _)| view.0);
     let chest_open = !chest_slots.is_empty();
     let shift_left = |button| presses.shift() && button == MouseButton::Left;
-    if presses.moves_stack() || (chest_open && presses.buttons().into_iter().any(shift_left)) {
-        if !chest_open {
-            if let Some(slot) = slot {
-                inventory.move_across(slot);
-            }
-        } else if let Some(chest) = used_chest(store.as_deref_mut(), used.as_deref()) {
-            if let Some(slot) = chest_slot {
-                chest.give(slot, &mut inventory);
-            } else if let Some(slot) = slot {
-                chest.take(slot, &mut inventory);
-            }
+    if presses.moves_stack()
+        && let Some(slot) = slot
+    {
+        inventory.move_across(slot);
+    }
+    if chest_open
+        && (presses.takes_most() || presses.buttons().into_iter().any(shift_left))
+        && let Some(chest) = used_chest(store.as_deref_mut(), used.as_deref())
+    {
+        if let Some(slot) = chest_slot {
+            chest.give(slot, &mut inventory);
+        } else if let Some(slot) = slot {
+            chest.take(slot, &mut inventory);
         }
     }
     if presses.takes_most() && slot == Some(Slot::Output) {
