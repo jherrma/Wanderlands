@@ -1,0 +1,48 @@
+# Asks again for a machine when GitHub had none for a job of the check.
+#
+# GitHub cancels a job that got no hosted machine after about 15 minutes in the
+# queue, before any step ran, and the whole run then counts as failed. This
+# happens often to the macOS job. No setting in check.yml changes it: its
+# timeout-minutes only counts once a job has a machine.
+#
+# Only such a job is run again. A job that ran and failed, or that somebody
+# cancelled, is left alone, so a real failure stays visible.
+name: retry lost jobs
+
+on:
+  workflow_run:
+    workflows: [check]
+    types: [completed]
+
+permissions:
+  actions: write # run a job again
+  checks: read # read why a job was cancelled
+
+jobs:
+  retry:
+    # At most five retries, then the run stays failed.
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 6
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+    steps:
+      - name: Run a job that got no machine again
+        shell: bash
+        run: |
+          set -euo pipefail
+          cancelled=$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/jobs" \
+            --jq '.jobs[] | select(.conclusion == "cancelled") | .id')
+          for job in $cancelled; do
+            reasons=$(gh api --paginate "repos/$REPO/check-runs/$job/annotations" --jq '.[].message')
+            if [[ $reasons == *"not acquired by Runner"* ]]; then
+              echo "Job $job got no machine; running it again."
+              gh api --method POST "repos/$REPO/actions/jobs/$job/rerun"
+              # A run takes one retry at a time. Another lost job gets its turn
+              # when this attempt completes.
+              exit 0
+            fi
+          done
+          echo "No job was lost for want of a machine; nothing to retry."

@@ -3,6 +3,7 @@
 # schedule are commented out), and so each platform shows its own result (rule 26).
 # A push that only changes text skips it. The text files the tests read are named
 # again after the exclusion, so a change to them still runs it.
+# A job that GitHub had no machine for is run again by retry-lost-jobs.yml.
 name: check
 
 on:
