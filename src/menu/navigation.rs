@@ -11,6 +11,7 @@ use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui::Pressed;
 use bevy::ui_widgets::Activate;
+use bevy::window::PrimaryWindow;
 
 use super::buttons::ControlState;
 use crate::theme::{Paint, Ring};
@@ -110,6 +111,20 @@ pub(super) fn select_hovered<S: MenuSelection>(
             selection.select(*action);
         }
     }
+}
+
+/// Whether the pointer moved since the last look. On a screen that scrolls, a
+/// row that comes to lie under a resting pointer is not one the player points
+/// at, so it does not take the selection from the keys.
+pub(super) fn pointer_moved(
+    windows: Query<&Window, With<PrimaryWindow>>,
+    mut last: Local<Option<Vec2>>,
+) -> bool {
+    // Without a window, as in a test, every hover counts.
+    windows.single().map_or(true, |window| {
+        let now = window.cursor_position();
+        std::mem::replace(&mut *last, now) != now
+    })
 }
 
 /// The selected button and the hovered and pressed buttons of the open group

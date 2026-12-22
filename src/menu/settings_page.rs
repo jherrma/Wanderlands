@@ -45,8 +45,8 @@ use super::buttons::foot_button;
 use super::fit::{WINDOW_ROOM, fit_window, full_size};
 use super::main_menu::MenuScreen;
 use super::navigation::{
-    FocusShown, MenuSelection, press_selected_on_confirm, select_hovered, selection_step,
-    show_button_state, show_focus, stepped,
+    FocusShown, MenuSelection, pointer_moved, press_selected_on_confirm, select_hovered,
+    selection_step, show_button_state, show_focus, stepped,
 };
 use super::pause_menu::PauseScreen;
 use super::scrollbar::scrollbar;
@@ -713,7 +713,7 @@ impl Plugin for SettingsPagePlugin {
                 Update,
                 (
                     fit_window(PAGE_NEEDS),
-                    select_hovered::<SettingsSelection>,
+                    select_hovered::<SettingsSelection>.run_if(pointer_moved),
                     navigate_with_keys,
                     show_button_state::<SettingsSelection>,
                     show_focus::<SettingsSelection>,
@@ -2672,6 +2672,38 @@ mod tests {
         let input = SettingsSection::Input;
         assert_eq!(selected(&app), SettingsAction::Section(input));
         assert_eq!(open_section(&app), input);
+    }
+
+    #[test]
+    fn a_row_that_scrolls_under_the_resting_pointer_is_not_selected() {
+        // specification/MENUS.md, Settings: down goes from the names through
+        // the settings to Back, wherever the pointer rests.
+        use bevy::window::PrimaryWindow;
+        let mut app = app_with_the_page_open(no_folder());
+        let window = app.world_mut().spawn((Window::default(), PrimaryWindow));
+        let window = window.id();
+        let point = |app: &mut App, at: Vec2| {
+            if let Some(mut window) = app.world_mut().get_mut::<Window>(window) {
+                window.set_cursor_position(Some(at));
+            }
+        };
+        point(&mut app, Vec2::splat(300.0));
+        open(&mut app, SettingsSection::Graphics);
+        let row = SettingsAction::Switch(Switch::Vsync);
+        let mut rows = app.world_mut().query::<(Entity, &SettingsAction)>();
+        let under = rows
+            .iter(app.world())
+            .find(|(_, action)| **action == row)
+            .map(|(entity, _)| entity);
+        assert!(under.is_some(), "the page shows the row");
+        let Some(under) = under else { return };
+        app.world_mut().entity_mut(under).insert(Hovered(true));
+        app.update();
+        let name = SettingsAction::Section(SettingsSection::Graphics);
+        assert_eq!(selected(&app), name, "the pointer rests");
+        point(&mut app, Vec2::splat(310.0));
+        app.update();
+        assert_eq!(selected(&app), row, "the pointer moved on the row");
     }
 
     #[test]
