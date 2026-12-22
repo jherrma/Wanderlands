@@ -35,5 +35,5 @@ In creative mode the player cannot lose health, food or air. Everything else is 
 
 ## Open questions
 
-- In creative mode, does filling an empty bucket still take the still water or still lava out of the world?
+- In creative mode, does filling an empty bucket, a single one or one of a stack, put a filled bucket into the inventory, and does it still take the still water or still lava out of the world?
 - Can the mode of an existing world be changed in the MVP, before admin commands exist? Who may change it?
