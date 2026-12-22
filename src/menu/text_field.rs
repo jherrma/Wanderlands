@@ -34,6 +34,8 @@ const CARET_HEIGHT: f32 = 22.0;
 pub(crate) struct TextField {
     pub typed: String,
     pub focused: bool,
+    /// It takes only digits, so the on-screen keyboard opens on them.
+    pub digits_only: bool,
 }
 
 /// The typed text of a field.
@@ -54,6 +56,7 @@ pub(crate) fn text_field(typed: &str, focused: bool, hint: &str) -> impl Bundle 
         TextField {
             typed: typed.to_owned(),
             focused,
+            digits_only: false,
         },
         Node {
             width: percent(100),

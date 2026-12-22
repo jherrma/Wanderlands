@@ -484,6 +484,7 @@ fn show_form(
         field.set_if_neq(TextField {
             typed: typed.clone(),
             focused: selection.0 == *action,
+            digits_only: *action == NewWorldAction::Seed,
         });
     }
     for (value, mut side) in &mut sides {

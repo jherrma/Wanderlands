@@ -4,6 +4,14 @@
 use super::bindings::*;
 use super::*;
 
+/// Up, down, left and right.
+const D_PAD: [GamepadButton; 4] = [
+    GamepadButton::DPadUp,
+    GamepadButton::DPadDown,
+    GamepadButton::DPadLeft,
+    GamepadButton::DPadRight,
+];
+
 /// The actions that share a key or a button although both can happen at one of
 /// the moments the test knows to be the same: all of play, and all with a slot
 /// selected.
@@ -71,7 +79,8 @@ fn a_key_or_a_button_in_use_swaps_with_the_action_that_has_it() {
 }
 
 #[test]
-fn whatever_the_player_chooses_an_action_gets_it_and_no_two_that_meet_share_one() {
+fn whatever_the_player_chooses_no_two_that_meet_share_one_and_menus_keep_the_d_pad() {
+    use Action::{MenuDown, MenuLeft, MenuRight, MenuUp};
     let mut bindings = Bindings::default();
     assert_eq!(clashes(&bindings), [], "the defaults");
     let buttons = names::BUTTONS;
@@ -94,8 +103,22 @@ fn whatever_the_player_chooses_an_action_gets_it_and_no_two_that_meet_share_one(
         at = (at * 1103 + 12347) % 65537;
         let action = with_button[at % with_button.len()];
         let (button, ..) = buttons[at / 7 % buttons.len()];
-        bindings.give_button(action, button);
-        assert_eq!(bindings.button(action), Some(button));
+        // The d-pad stays with the selection of menus and screens with slots.
+        let play = [Action::Jump, Action::PauseMenu, Action::OpenMessages].contains(&action);
+        let gets = if action == MenuDown {
+            button == GamepadButton::DPadDown
+        } else {
+            play || !D_PAD.contains(&button)
+        };
+        let before = bindings.clone();
+        assert_eq!(bindings.give_button(action, button), gets);
+        if gets {
+            assert_eq!(bindings.button(action), Some(button));
+        } else {
+            assert_eq!(bindings, before, "{action:?} was given {button:?}");
+        }
+        let steps = [MenuUp, MenuDown, MenuLeft, MenuRight].map(|step| bindings.button(step));
+        assert_eq!(steps, D_PAD.map(Some), "after {action:?} got {button:?}");
         assert_eq!(clashes(&bindings), [], "after {action:?} got {button:?}");
     }
 }
@@ -169,6 +192,8 @@ fn damaged_bindings_are_reported_and_give_the_defaults() {
         with("", r#""forward":"South""#),
         with("", r#""jump":"Other(4294967295)""#),
         with("", r#""confirm":"East""#),
+        // The two swapped, as a file from before the d-pad was fixed may hold.
+        with("", r#""cancel":"DPadUp","menu_up":"East""#),
     ] {
         assert!(std::fs::write(&file, &damaged).is_ok());
         assert!(read_bindings(&file).is_err(), "{damaged:?} is reported");

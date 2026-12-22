@@ -218,10 +218,12 @@ impl OnScreenKeyboard {
         self.shown
     }
 
-    /// Shows it for a field that holds `typed`.
-    pub fn show(&mut self, typed: &str) {
+    /// Shows it for a field that holds `typed` and may take only digits.
+    pub fn show(&mut self, typed: &str, digits_only: bool) {
         self.shown = true;
-        self.page = if typed.is_empty() {
+        self.page = if digits_only {
+            Page::Digits
+        } else if typed.is_empty() {
             Page::Capital
         } else {
             Page::Small
@@ -342,7 +344,7 @@ fn use_keyboard(
         None => {}
         Some(field) if !was_shown => {
             if asked || pressed(Action::Confirm) || pressed(Action::ToggleKeyboard) {
-                keyboard.show(&field.typed);
+                keyboard.show(&field.typed, field.digits_only);
             }
         }
         Some(_) if pressed(Action::Cancel) || pressed(Action::ToggleKeyboard) => {
@@ -835,10 +837,28 @@ mod tests {
         tap(&mut app, pad, Pad::East);
         tap(&mut app, pad, Pad::DPadDown);
         tap(&mut app, pad, Pad::West);
-        for key in ["G", "123", "4", "/", "2"] {
+        for key in ["ABC", "G", "123", "4", "/", "2"] {
             press(&mut app, pad, key);
         }
         assert_eq!(app.world().resource::<NewWorldForm>().seed, "42");
+    }
+
+    #[test]
+    fn the_seed_opens_it_on_the_digits() {
+        // specification/CONTROLS.md, On-screen keyboard: a field that takes
+        // only digits opens it on them.
+        let (mut app, pad) = new_world(WINDOW, "Hill");
+        tap(&mut app, pad, Pad::DPadDown);
+        for typed in ["", "4"] {
+            app.world_mut().resource_mut::<NewWorldForm>().seed = typed.to_owned();
+            app.update();
+            tap(&mut app, pad, Pad::West);
+            wait(&mut app, 200);
+            let digit = labels(&mut app).iter().any(|label| label == "7");
+            assert!(digit, "with {typed:?} in the field");
+            tap(&mut app, pad, Pad::East);
+            wait(&mut app, 200);
+        }
     }
 
     #[test]
@@ -951,7 +971,7 @@ mod tests {
     fn up_and_down_over_the_space_lead_back_to_the_same_letter() {
         // A choice of this keyboard; no spec says it.
         let mut keyboard = OnScreenKeyboard::default();
-        keyboard.show("Hill");
+        keyboard.show("Hill", false);
         keyboard.step_along(-1);
         let start = keyboard.key;
         (0..3).for_each(|_| keyboard.step_down(1));
