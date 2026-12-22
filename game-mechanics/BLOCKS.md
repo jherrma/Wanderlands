@@ -209,6 +209,10 @@ Open questions:
 
 - A block is 1 by 1 by 1 metre (`specification/WORLD.md`). Status: reference.
 - The fence's collision is 1.5 blocks high; its model is 1 block high. Status: reference.
+- The fence's post is 1/4 block wide and deep, in the middle of its square. Status: operator.
+- Where a fence joins (`specification/BLOCKS.md`, Fence), two level rails run from its post to the edge of its square, 1/8 block wide and 3/16 block high, their tops at 15/16 and 9/16 of the block's height. Status: open, proposed.
+- A fence gate is two posts 1/4 block wide at the two ends of its line, with the two rails between them; open, the rails swing aside to the posts. Status: open, proposed.
+- Stairs are a base half a block high over the whole square, and on it a step half a block high over the half of the square further from the player who placed them. Status: operator.
 - A closed fence gate's collision is 1.5 blocks high, like the fence's.
 - A wooden door's panel is 1/8 block thick and as high as its two blocks; its collision is the panel only, open or closed. Status: operator.
 - The bed's footprint is 2 by 1 squares; its model is 0.5 blocks high, and its collision fills the full block height of 1.
