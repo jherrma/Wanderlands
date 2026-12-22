@@ -834,6 +834,44 @@ mod tests {
     }
 
     #[test]
+    fn a_crop_waits_while_a_chunk_beside_its_own_is_not_made() {
+        // game-mechanics/CROPS.md, Crops: a crop grows only at light level 9
+        // or more, and the light is not known while a chunk it can come from
+        // is missing.
+        let mut world = MadeWorld::new(WorldSeed::chosen(31));
+        for x in -1..=1 {
+            for z in -1..=1 {
+                if (x, z) != (1, 0) {
+                    world.make_chunk(IVec2::new(x, z));
+                }
+            }
+        }
+        let crop = IVec3::new(13, 202, 8);
+        let wet = crops::with_wet(&BlockStates::new(), true);
+        let soil = crop - IVec3::Y;
+        assert_eq!(
+            world.set_block_with_states(soil, TILLED_DIRT_ID, &wet),
+            Ok(())
+        );
+        let planted = crops::stage_states(0);
+        assert_eq!(
+            world.set_block_with_states(crop, Crop::Wheat.id(), &planted),
+            Ok(())
+        );
+        let mut growth = CropGrowth::default();
+        let wait = crop_growth::wait_at(world.seed(), crop);
+        let grow = |world: &mut MadeWorld, growth: &mut CropGrowth| {
+            for _ in 0..=wait {
+                crop_growth::tick(world, growth, 15);
+            }
+            crops::stage(world.block_states(crop))
+        };
+        assert_eq!(grow(&mut world, &mut growth), 0, "a chunk is missing");
+        world.make_chunk(IVec2::X);
+        assert_eq!(grow(&mut world, &mut growth), 1, "all are there");
+    }
+
+    #[test]
     fn a_crop_shows_the_picture_of_its_stage_and_its_shape_is_that_picture() {
         // specification/BLOCKS.md, Crops: a crop is seen to grow;
         // specification/CONTROLS.md, Block highlight and crosshair: a plant is

@@ -4,7 +4,8 @@
 //! whose tilled dirt is dry does not grow: its wait stands still until the
 //! tilled dirt is wet again ([`super::soil_water`]). It stands still in the
 //! same way while the light level at the crop is too low, as at night in the
-//! open without a torch near.
+//! open without a torch near, and while a chunk beside the crop's own is not
+//! loaded, as the light there is not known then.
 //!
 //! Each crop waits the same number of ticks at each stage, so its whole
 //! growth lies between 10 and 15 minutes; the wait differs from one place to
@@ -43,7 +44,7 @@ pub trait CropWorld: BlockAccess {
     /// Sets the crop at `pos` to `stage`, keeping its kind.
     fn set_stage(&mut self, pos: IVec3, id: &str, stage: u8) -> bool;
     /// A number that changes whenever a block of `chunk` changes or the chunk
-    /// is made or unloaded.
+    /// is made or unloaded; 0 while the chunk is not loaded.
     fn light_stamp(&self, chunk: IVec2) -> u64;
     /// The light at each of `places`, which lie in one chunk, apart from the
     /// time of day.
@@ -157,6 +158,8 @@ pub fn tick<W: CropWorld>(world: &mut W, growth: &mut CropGrowth, open_sky: u8) 
                 .push((pos, crop, stage));
         }
     }
+    // A chunk that is not loaded would be read as open air.
+    growing.retain(|&chunk, _| !stamps_around(world, chunk).contains(&0));
     growth.light_up(&*world, &growing);
     let mut moving_on = Vec::new();
     for (pos, crop, stage) in growing.into_values().flatten() {
