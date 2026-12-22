@@ -10,6 +10,7 @@ pub mod fall;
 pub mod ground;
 pub mod health;
 pub mod hitting;
+mod hold;
 pub mod hunger;
 pub mod input;
 pub mod movement;
@@ -126,7 +127,20 @@ impl<G> Default for GroundPlugin<G> {
 
 impl<G: Ground> Plugin for GroundPlugin<G> {
     fn build(&self, app: &mut App) {
-        app.add_systems(OnEnter(AppState::InGame), spawn_player::<G>)
+        app.init_resource::<hitting::Hitting>()
+            .add_systems(OnEnter(AppState::InGame), spawn_player::<G>)
+            .add_systems(
+                FixedUpdate,
+                hitting::count_hit_ticks.run_if(player_controls),
+            )
+            .add_systems(
+                Update,
+                (
+                    hitting::note_hit.run_if(player_controls),
+                    hitting::end_hit.run_if(not(player_controls)),
+                )
+                    .before(hitting::hit_pointed),
+            )
             .add_systems(
                 FixedUpdate,
                 // The world, the player's body included, is paused while the

@@ -224,6 +224,34 @@ fn the_right_trigger_hits_the_pointed_creature() {
     assert!(health(&app, creature) < before);
 }
 
+#[test]
+fn holding_the_button_hits_at_once_and_then_every_10_ticks() {
+    // game-mechanics/CONTROLLER.md: every 10 ticks, for the right trigger and
+    // the left mouse button alike.
+    for trigger in [true, false] {
+        let (mut app, pad) = play(GameMode::Survival, Yard::default());
+        let creature = creature_ahead(&mut app, 2.0);
+        set_health(&mut app, creature, 100.0);
+        app.update();
+        if trigger {
+            set_button(&mut app, pad, GamepadButton::RightTrigger2, true);
+        } else {
+            set_mouse_button(&mut app, MouseButton::Left, true);
+        }
+        let mut before = health(&app, creature);
+        let mut hits = Vec::new();
+        for tick in 0..=25 {
+            app.update();
+            let now = health(&app, creature);
+            if now < before {
+                hits.push(tick);
+            }
+            before = now;
+        }
+        assert_eq!(hits, [0, 10, 20], "trigger: {trigger}");
+    }
+}
+
 /// Holds the left trigger, or the right mouse button, or lets go of it.
 fn set_use(app: &mut App, pad: Entity, trigger: bool, held: bool) {
     if trigger {
@@ -257,6 +285,45 @@ fn holding_the_button_places_at_once_and_then_every_4_ticks() {
         }
         assert_eq!(row, [1, 1, 1, 1, 2, 2, 2, 2, 3], "trigger: {trigger}");
     }
+}
+
+#[test]
+fn a_door_reacts_once_for_each_press_however_long_it_is_held() {
+    // specification/CONTROLS.md, Controller: for the left trigger and the
+    // right mouse button alike.
+    for trigger in [true, false] {
+        let (mut app, pad) = play(GameMode::Creative, door_yard(true));
+        look_at(&mut app, DOOR);
+        for open in [true, false] {
+            set_use(&mut app, pad, trigger, true);
+            for tick in 0..20 {
+                app.update();
+                assert_eq!(
+                    door_at(&app, DOOR).map(|door| door.open),
+                    Some(open),
+                    "trigger: {trigger}, held for {tick} ticks"
+                );
+            }
+            set_use(&mut app, pad, trigger, false);
+            app.update();
+        }
+    }
+}
+
+#[test]
+fn a_button_held_since_it_placed_a_door_does_not_open_it() {
+    // specification/CONTROLS.md, Controller: a usable block reacts to a press,
+    // and this press has placed the door.
+    let (mut app, pad) = play(GameMode::Creative, door_yard(false));
+    let door = ItemStack::new(crate::blocks::kinds::door::ITEM_ID, 1);
+    holding(&mut app, &[(0, door)], 0);
+    look_at(&mut app, AHEAD);
+    set_use(&mut app, pad, true, true);
+    app.update();
+    // The door just placed is what the player points at now.
+    look_at(&mut app, DOOR);
+    update(&mut app, 20);
+    assert_eq!(door_at(&app, DOOR).map(|door| door.open), Some(false));
 }
 
 #[test]

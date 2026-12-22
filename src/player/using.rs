@@ -1,9 +1,11 @@
 //! Using and placing while the button is held: the press acts at once, and
 //! holding the button on, the right mouse button or the left trigger alike,
-//! acts again and again (`specification/CONTROLS.md`, Controller).
+//! acts again and again (`specification/CONTROLS.md`, Controller). A usable
+//! block, such as a door, reacts to the press alone.
 
 use bevy::prelude::*;
 
+use super::hold::Hold;
 use crate::controls::{Action, Controls};
 
 /// The ticks between two uses while the button is held
@@ -14,36 +16,40 @@ pub const REPEAT_TICKS: u32 = 4;
 /// press that began it.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Using {
-    /// The button was pressed during play and is still held. A button held
-    /// while a screen closes is not: it needs a new press, so a workbench does
-    /// not open again at once.
-    held: bool,
-    /// Whether to use or place in this frame.
-    now: bool,
-    /// Whether the use of this frame comes from holding on.
-    repeated: bool,
-    /// Ticks since the last use.
-    ticks: u32,
-    /// Whether the held button has used a block or planted.
+    hold: Hold,
+    /// Whether the held button has pointed at a usable block or planted.
     used_block: bool,
 }
 
 impl Using {
     /// Whether to use or place in this frame.
     pub fn now(&self) -> bool {
-        self.now
+        self.hold.now()
     }
 
     /// Whether the use of this frame comes from holding the button on, not
     /// from a press.
     pub fn repeated(&self) -> bool {
-        self.now && self.repeated
+        self.hold.repeated()
     }
 
     /// Notes that this use used the pointed block or planted: until the button
     /// is let go, it does not eat the food in hand.
     pub fn note_used_block(&mut self) {
         self.used_block = true;
+    }
+
+    /// Whether this use, pointed at a usable block, uses it: only a press
+    /// does, and that press then does nothing more, so holding on places
+    /// nothing through a door it opened. A button held from before leaves the
+    /// block alone, such as a door it has just placed.
+    pub fn uses_usable_block(&mut self) -> bool {
+        self.note_used_block();
+        if self.repeated() {
+            return false;
+        }
+        self.hold.end();
+        true
     }
 
     /// Whether the button may still eat the food in hand.
@@ -54,33 +60,16 @@ impl Using {
 
 /// Decides whether the player uses or places in this frame.
 pub(super) fn note_use(controls: Controls, mut using: ResMut<Using>) {
-    let next = if controls.just_pressed(Action::Use) {
-        Using {
-            held: controls.pressed(Action::Use),
-            now: true,
-            ..Using::default()
-        }
-    } else if !using.held || !controls.pressed(Action::Use) {
-        Using::default()
-    } else {
-        let now = using.ticks >= REPEAT_TICKS;
-        Using {
-            now,
-            repeated: now,
-            // One use at most in a frame; a frame of many ticks keeps the
-            // rest of its time.
-            ticks: using.ticks % REPEAT_TICKS,
-            ..*using
-        }
-    };
-    using.set_if_neq(next);
+    let hold = using.hold.next(&controls, Action::Use, REPEAT_TICKS);
+    // What the button has used counts until it is let go or pressed again.
+    let used_block =
+        using.used_block && controls.pressed(Action::Use) && !controls.just_pressed(Action::Use);
+    using.set_if_neq(Using { hold, used_block });
 }
 
 /// Counts the ticks the button is held.
 pub(super) fn count_use_ticks(mut using: ResMut<Using>) {
-    if using.held {
-        using.ticks = using.ticks.saturating_add(1);
-    }
+    using.hold.count_tick();
 }
 
 /// Outside play and on a screen nothing is used, and the hold ends.

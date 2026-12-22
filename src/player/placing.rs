@@ -21,10 +21,10 @@
 //! wheat seeds used on tilled dirt are planted on it ([`farm`]), also when
 //! the potato or the carrot could be eaten (`specification/CONTROLS.md`).
 //!
-//! Holding the button places and uses again and again ([`super::using`]). A
-//! right click that uses a block or plants does not also start eating the food
-//! in hand ([`super::eating`]), however long it is held, and one that eats
-//! places nothing.
+//! Holding the button places and uses again and again ([`super::using`]), but
+//! a usable block is used once for each press. A right click that uses a block
+//! or plants does not also start eating the food in hand ([`super::eating`]),
+//! however long it is held, and one that eats places nothing.
 //!
 //! A right click on a usable block uses it instead, in every game mode, and
 //! places nothing, whatever is in hand (`specification/CONTROLS.md`). Of the
@@ -287,15 +287,18 @@ pub(super) fn place_pointed<G: BlockEditor>(
         .block_id(block)
         .and_then(|id| workbench::use_block(id).or_else(|| furnace::use_block(id)))
     {
-        using.note_used_block();
-        if let Some(mut overlay) = overlay {
+        if using.uses_usable_block()
+            && let Some(mut overlay) = overlay
+        {
             overlay.set(screen);
             commands.insert_resource(UsedBlock(block));
         }
         return;
     }
     if world.block_id(block) == Some(door::ID) {
-        using.note_used_block();
+        if !using.uses_usable_block() {
+            return;
+        }
         let changed = door::used(&*world, block);
         if let Some((_, door)) = changed.first() {
             doors.write(DoorUsed {
