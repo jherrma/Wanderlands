@@ -280,7 +280,7 @@ pub trait DrawnWorld: Resource {
 
 /// The side of a chunk in blocks (`game-mechanics/WORLD.md`, Chunks): the
 /// world is drawn one chunk at a time.
-pub(super) const CHUNK_SIDE: i32 = 16;
+pub(crate) const CHUNK_SIDE: i32 = 16;
 
 /// How many chunks one frame draws beyond the ones whose blocks changed
 /// (issue #498): new chunks, nearest first, and then chunks that only
@@ -451,7 +451,7 @@ struct WorldMesh<W: Resource>(PhantomData<fn() -> W>);
 /// The chunks of the world `W` that are drawn, whether chunks wait to be
 /// drawn in a later frame, and the shading chunks are drawn with now.
 #[derive(Resource)]
-pub(super) struct DrawnChunks<W: Resource> {
+pub struct DrawnChunks<W: Resource> {
     chunks: HashMap<IVec2, Drawn>,
     waiting: bool,
     shading: Shading,
@@ -508,6 +508,11 @@ impl<W: Resource> DrawnChunks<W> {
     /// Whether `chunk` is drawn.
     pub(super) fn holds(&self, chunk: IVec2) -> bool {
         self.chunks.contains_key(&chunk)
+    }
+
+    /// How many chunks are drawn.
+    pub fn count(&self) -> usize {
+        self.chunks.len()
     }
 
     /// Every drawn chunk.

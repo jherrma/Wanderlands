@@ -126,10 +126,14 @@ impl ScriptMemory {
         self.0.limit.store(limit, Ordering::Relaxed);
     }
 
+    /// What the loaded scripts hold together, in bytes.
+    pub fn used(&self) -> usize {
+        self.0.held.load(Ordering::Relaxed)
+    }
+
     /// What a script that loads now may use, in bytes: the total less what loaded scripts hold.
     fn available(&self) -> usize {
-        self.limit()
-            .saturating_sub(self.0.held.load(Ordering::Relaxed))
+        self.limit().saturating_sub(self.used())
     }
 
     fn hold(&self, used: usize) {

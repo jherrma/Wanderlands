@@ -32,13 +32,14 @@ use crate::falling::FallingWorld;
 use crate::fire::FIRE_ID;
 use crate::fluids::FluidWorld;
 use crate::fluids::water::STILL;
+use crate::hud::debug_overlay::SurveyedWorld;
 use crate::inventory::drops::{ItemWorld, LyingItem};
 use crate::items::stack::ItemStack;
 use crate::player::ground::{BlockEditor, Collision, Ground};
 use crate::player::pointing::Sight;
 use crate::render::clouds::CloudWorld;
 use crate::render::flat_world::{Cell, DrawnWorld, eye_in_water, face_of};
-use crate::worldgen::WorldSeed;
+use crate::worldgen::{Tuning, WorldSeed};
 
 use super::block_kinds::collision_in;
 use super::block_world::{BlockWorld, HIGHEST_LEVEL};
@@ -236,6 +237,17 @@ impl FluidWorld for MadeWorld {
 impl CloudWorld for MadeWorld {
     fn seed(&self) -> WorldSeed {
         MadeWorld::seed(self)
+    }
+}
+
+/// The debug overlay tells about the made world.
+impl SurveyedWorld for MadeWorld {
+    fn seed(&self) -> WorldSeed {
+        MadeWorld::seed(self)
+    }
+
+    fn tuning(&self) -> Tuning {
+        MadeWorld::tuning(self)
     }
 }
 
