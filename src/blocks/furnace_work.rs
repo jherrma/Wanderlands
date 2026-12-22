@@ -76,7 +76,7 @@ fn work_furnaces<W: BlockEditor>(
     for (place, furnace) in store.furnaces_mut() {
         if players.iter().any(|&player| reach.reaches(player, place)) {
             furnace.tick(mode);
-            if let Some(world) = world.as_deref_mut() {
+            if let Some(world) = world.as_mut() {
                 show_burning(world, place, furnace.burning());
             }
         }
@@ -85,8 +85,8 @@ fn work_furnaces<W: BlockEditor>(
 
 /// Sets the lit state of the furnace block at `place` to `burning`, where
 /// it differs, so the block changes only when the furnace starts or stops
-/// burning.
-fn show_burning<W: BlockEditor>(world: &mut W, place: IVec3, burning: bool) {
+/// burning, and only then the world counts as changed.
+fn show_burning<W: BlockEditor>(world: &mut ResMut<W>, place: IVec3, burning: bool) {
     if world.block_id(place) != Some(FURNACE_ID) {
         return;
     }
@@ -229,6 +229,26 @@ mod tests {
             .set(AppState::InGame);
         app.update();
         app
+    }
+
+    #[test]
+    fn a_furnace_that_does_not_start_or_stop_burning_leaves_the_world_unchanged() {
+        // What is worked out from the world, as the light in the debug
+        // overlay, is worked out again whenever the world counts as changed.
+        let place = IVec3::new(4, 0, 4);
+        let mut app = app_with_player_at(Vec3::ZERO);
+        app.world_mut().resource_mut::<Field>().furnace = Some((place, BlockStates::new()));
+        furnace_at(&mut app, place, FurnaceSlots::default());
+        let changed = |app: &App| {
+            let world = app.world().get_resource_ref::<Field>();
+            world.map(|world| world.last_changed())
+        };
+        app.update();
+        let before = changed(&app);
+        app.update();
+        app.update();
+        assert!(before.is_some());
+        assert_eq!(changed(&app), before);
     }
 
     /// Puts a furnace holding `slots`, and nothing burning, at `place`.

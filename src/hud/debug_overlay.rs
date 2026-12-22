@@ -4,8 +4,10 @@
 //! which order, and how they look is in `specification/INTERFACE.md` (Debug
 //! overlay).
 //!
-//! The game does not work out light from the sky yet (issue #189), so the
-//! light level of a place is not known and its line shows [`UNKNOWN`].
+//! The spec does not say which place "the light level at the player" is that
+//! of. It is that of the block the feet are in, or of the block above it where
+//! the feet are in a block that neither lets light through nor gives any, as
+//! on a chest, which is not quite a full block high.
 //!
 //! The spec leaves open (`specification/CONTROLS.md`, Open questions) whether
 //! a controller button toggles the overlay, whether it keeps its last state,
@@ -27,6 +29,9 @@ use super::HudPart;
 use crate::app_state::{AppState, InGameOverlay, WINDOW_TITLE, playing};
 use crate::blocks::kinds::stairs::Facing;
 use crate::controls::{Action, Controls};
+use crate::day_night::PlayTime;
+use crate::light::place::PlaceLight;
+use crate::light::{lets_light_through, open_sky_level};
 use crate::player::movement::Body;
 use crate::render::flat_world::{CHUNK_SIDE, DrawnChunks, DrawnWorld};
 use crate::scripting::ScriptMemory;
@@ -168,7 +173,7 @@ fn one_decimal(value: f32) -> String {
 }
 
 /// The lines of the left corner, their values one below the other.
-fn left_text(rates: &Rates, feet: Vec3, yaw: f32, biome: Biome) -> String {
+fn left_text(rates: &Rates, feet: Vec3, yaw: f32, biome: Biome, light: Option<u8>) -> String {
     let block = block_of(feet);
     let chunk = block.xz().div_euclid(IVec2::splat(CHUNK_SIDE));
     let [x, y, z] = feet.to_array().map(one_decimal);
@@ -181,7 +186,10 @@ fn left_text(rates: &Rates, feet: Vec3, yaw: f32, biome: Biome) -> String {
         line("Chunk", &format!("{} / {}", chunk.x, chunk.y)),
         line("Facing", shown_direction(yaw)),
         line("Biome", biome.label()),
-        line("Light", UNKNOWN),
+        line(
+            "Light",
+            &light.map_or_else(|| UNKNOWN.to_owned(), |level| level.to_string()),
+        ),
     ]
     .join("\n")
 }
@@ -224,6 +232,7 @@ impl<W: SurveyedWorld> Plugin for DebugOverlayPlugin<W> {
     fn build(&self, app: &mut App) {
         app.init_resource::<Rates>()
             .init_resource::<ScriptMemoryInUse>()
+            .init_resource::<PlayTime>()
             .add_systems(OnEnter(AppState::InGame), spawn_overlay)
             .add_systems(FixedUpdate, count_tick.run_if(playing))
             .add_systems(
@@ -346,16 +355,30 @@ struct Sources<'w, 's, W: SurveyedWorld> {
     drawn: Res<'w, DrawnChunks<W>>,
     settings: Res<'w, Settings>,
     memory: Res<'w, ScriptMemoryInUse>,
+    time: Res<'w, PlayTime>,
 }
 
 /// A column of a world, and what decides its biome.
 type Place = (WorldSeed, Tuning, IVec2);
 
+/// The place whose light level the overlay shows for a player whose feet are
+/// at `feet`.
+fn lit_place(world: &impl DrawnWorld, feet: Vec3) -> IVec3 {
+    let block = block_of(feet);
+    if world.block_id(block).is_none_or(lets_light_through) || world.light_given(block) > 0 {
+        block
+    } else {
+        block.saturating_add(IVec3::Y)
+    }
+}
+
 /// Writes the lines into the corners. The biome is worked out again only when
-/// the player comes into another column.
+/// the player comes into another column, and the light around the player only
+/// when they come to another block or the world changed.
 fn update_text<W: SurveyedWorld>(
     sources: Sources<W>,
     mut known: Local<Option<(Place, Biome)>>,
+    mut lit: Local<Option<(IVec3, Option<PlaceLight>)>>,
     mut texts: Query<(&DebugOverlayText, &mut Text)>,
 ) {
     let (Some(body), Some(world)) = (sources.players.iter().next(), &sources.world) else {
@@ -371,9 +394,17 @@ fn update_text<W: SurveyedWorld>(
             biome
         }
     };
+    let at = lit_place(&**world, body.feet);
+    let light = match *lit {
+        Some((known, light)) if known == at && !world.is_changed() => light,
+        _ => PlaceLight::of(&**world, at),
+    };
+    *lit = Some((at, light));
+    let open_sky = open_sky_level(sources.time.time_of_day());
+    let light = light.map(|light| light.level(open_sky));
     for (which, mut text) in &mut texts {
         let wanted = match which {
-            DebugOverlayText::Left => left_text(&sources.rates, body.feet, body.yaw, biome),
+            DebugOverlayText::Left => left_text(&sources.rates, body.feet, body.yaw, biome, light),
             DebugOverlayText::Right => right_text(
                 &sources.rates,
                 world.seed(),
@@ -610,6 +641,46 @@ mod tests {
             seen.insert(biome);
         }
         assert!(seen.len() > 1, "the walk crosses more than one biome");
+    }
+
+    #[test]
+    fn the_overlay_shows_the_light_level_at_the_player() {
+        // specification/INTERFACE.md, Debug overlay: the light level at the
+        // player. game-mechanics/LIGHT.md: in the open 15 by day and 4 at
+        // midnight (tick 18,000); a torch gives 14, one less a block away;
+        // the higher of the two is shown.
+        use crate::blocks::breaking::LAVA_ID;
+        use crate::blocks::kinds::{chest::CHEST_ID, torch};
+
+        let feet = IVec3::new(24, 100, 24);
+        let mut world = MadeWorld::new(SEED);
+        for x in 0..3 {
+            for z in 0..3 {
+                world.make_chunk(IVec2::new(x, z));
+            }
+        }
+        let mut app = app_in(world, feet.as_vec3() + Vec3::new(0.5, 0.0, 0.5));
+        let at_tick = |app: &mut App, start: u32| {
+            app.insert_resource(PlayTime { start, ticks: 0 });
+            app.update();
+            value(app, "Light")
+        };
+        let put = |app: &mut App, at: IVec3, id: &str| {
+            let mut world = app.world_mut().resource_mut::<MadeWorld>();
+            assert_eq!(world.set_block(at, id), Ok(()));
+        };
+        assert_eq!(at_tick(&mut app, 6_000), "15", "in the open at noon");
+        assert_eq!(at_tick(&mut app, 18_000), "4", "in the open at midnight");
+        put(&mut app, feet + IVec3::X, torch::ID);
+        assert_eq!(at_tick(&mut app, 18_000), "13", "beside a torch");
+        assert_eq!(at_tick(&mut app, 6_000), "15", "by day the sky is brighter");
+        // On a chest the feet are in its place, which light does not pass:
+        // the place above it is 2 blocks from the torch.
+        put(&mut app, feet, CHEST_ID);
+        assert_eq!(at_tick(&mut app, 18_000), "12", "on a chest");
+        // Lava passes no light either, but has level 15 itself.
+        put(&mut app, feet, LAVA_ID);
+        assert_eq!(at_tick(&mut app, 18_000), "15", "in lava");
     }
 
     #[test]
