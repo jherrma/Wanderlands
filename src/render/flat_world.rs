@@ -5063,6 +5063,7 @@ mod tests {
                 let drawn = app.world().resource::<DrawnChunks<Floor>>();
                 drawn.waiting || !drawn.under_way.is_empty()
             };
+            app.update();
             for _ in 0..100_000 {
                 if !busy(app) {
                     break;
