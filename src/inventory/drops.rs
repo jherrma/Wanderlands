@@ -173,12 +173,21 @@ pub fn drop_from_selected(
     }
 }
 
-/// The top of what a block's collision fills, if it fills anything.
-fn top_of(collision: Collision, level: i32) -> Option<f32> {
+/// The top of what a block's collision fills, if it fills anything, at the
+/// point `at` across the ground: a part of its square, such as a door's
+/// panel, fills only the ground it stands on.
+fn top_of(collision: Collision, level: i32, at: Vec3) -> Option<f32> {
     match collision {
         Collision::Passable => None,
         Collision::Box { height } => Some(level as f32 + height),
         Collision::Stairs => Some(level as f32 + 1.0),
+        Collision::Part { low, high } => {
+            let within = at - at.floor();
+            let over = [0, 2]
+                .into_iter()
+                .all(|i| low[i] <= within[i] && within[i] < high[i]);
+            (over && low.y < high.y).then(|| level as f32 + high.y)
+        }
     }
 }
 
@@ -203,7 +212,7 @@ pub fn fall(
     let below = y + speed;
     let mut level = y.floor() as i32;
     while level as f32 + 1.0 > below - RESTING && level >= below.floor() as i32 {
-        if let Some(top) = top_of(collision(IVec3::new(x, level, z)), level)
+        if let Some(top) = top_of(collision(IVec3::new(x, level, z)), level, item.position)
             && top <= y + RESTING
             && top >= below
         {
@@ -259,7 +268,7 @@ pub fn push_out(
     if !holds(place) {
         return false;
     }
-    let Some(top) = top_of(collision(place), place.y) else {
+    let Some(top) = top_of(collision(place), place.y, item.position) else {
         return false;
     };
     if top <= item.position.y + RESTING {
@@ -282,6 +291,7 @@ pub fn push_out(
     let below = top_of(
         collision(free.saturating_sub(IVec3::Y)),
         free.y.saturating_sub(1),
+        item.position,
     )
     .unwrap_or(f32::MIN);
     item.position.x += step.x as f32;

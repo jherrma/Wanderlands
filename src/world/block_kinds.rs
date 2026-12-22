@@ -53,11 +53,12 @@ pub fn collision_of(id: &str) -> Collision {
 }
 
 /// What a block of the kind `id` in the states `states` holds for the body
-/// to bump into: as [`collision_of`], and a wooden door, solid while closed,
-/// is passable while open (`game-mechanics/BLOCKS.md`, Blocks: properties).
+/// to bump into: as [`collision_of`], and a wooden door only its thin panel,
+/// open or closed (`game-mechanics/BLOCKS.md`, Blocks: shapes).
 pub fn collision_in(id: &str, states: &crate::blocks::state::BlockStates) -> Collision {
-    if id == door::ID && Door::from_states(states).passable() {
-        return Collision::Passable;
+    if id == door::ID {
+        let (low, high) = Door::from_states(states).panel();
+        return Collision::Part { low, high };
     }
     collision_of(id)
 }

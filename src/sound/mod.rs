@@ -25,6 +25,7 @@ impl Plugin for SoundPlugin {
         app.init_resource::<GlobalVolume>()
             .init_resource::<play::Variety>()
             .add_message::<play::BlockSound>()
+            .add_message::<play::UseSoundAt>()
             .add_message::<play::PlayerSound>()
             .add_systems(Startup, play::load_bank)
             .add_systems(
@@ -35,6 +36,7 @@ impl Plugin for SoundPlugin {
                     // While the game is paused no new sound starts in the
                     // world.
                     play::play_block_sounds.run_if(playing),
+                    play::play_use_sounds.run_if(playing),
                     play::play_player_sounds.run_if(playing),
                 )
                     .chain(),

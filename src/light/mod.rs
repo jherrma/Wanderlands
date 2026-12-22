@@ -10,6 +10,10 @@
 //! block of distance, counted along the three axes and added up; it passes
 //! only through places that let light through.
 //!
+//! Light passing through a wooden door, open or closed, drops by
+//! [`DOOR_DIMMING`] more levels than through air (`game-mechanics/LIGHT.md`,
+//! Light).
+//!
 //! Left open by the game spec, and so not here: how much water and leaves,
 //! which let light pass in part, dim it beyond its drop with distance
 //! (issue #109; here they dim it no more than air), and whether snow, lava,
@@ -35,6 +39,10 @@ pub const LAVA_LIGHT: u8 = 15;
 
 /// The light level fire gives (`game-mechanics/LIGHT.md`, Light sources).
 pub const FIRE_LIGHT: u8 = 15;
+
+/// How many more levels light drops passing through a wooden door than
+/// through air (`game-mechanics/LIGHT.md`, Light).
+pub const DOOR_DIMMING: u8 = 4;
 
 /// What light a block kind gives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,10 +93,21 @@ pub fn lets_light_through(id: &str) -> bool {
         | Family::Plant(_)
         | Family::Torch
         | Family::Water
-        | Family::Leaves => true,
+        | Family::Leaves
+        | Family::Door => true,
         Family::Table(block) => !block.opaque,
         Family::Stone(block) => !block.opaque,
         _ => false,
+    }
+}
+
+/// How many more levels light drops passing through a place that holds a
+/// block of the kind `id` than through air: [`DOOR_DIMMING`] for a wooden
+/// door, open or closed, and none for every other block light passes.
+pub fn dimming(id: &str) -> u8 {
+    match family(id) {
+        Family::Door => DOOR_DIMMING,
+        _ => 0,
     }
 }
 
@@ -99,11 +118,13 @@ pub fn light_level(sky: u8, blocks: u8) -> u8 {
 }
 
 /// What the spreading of light needs of one place: the light level its
-/// block gives, and whether light passes through it.
+/// block gives, whether light passes through it, and how many more levels
+/// light drops coming into it than into air.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct LightPlace {
     pub gives: u8,
     pub passes: bool,
+    pub dims: u8,
 }
 
 impl LightPlace {
@@ -111,6 +132,7 @@ impl LightPlace {
     pub const AIR: Self = Self {
         gives: 0,
         passes: true,
+        dims: 0,
     };
 }
 
@@ -155,7 +177,7 @@ impl BlockLight {
             }
         }
         for level in (2..=usize::from(BRIGHTEST)).rev() {
-            let reached = (level - 1) as u8;
+            let next_level = (level - 1) as u8;
             let spreading = std::mem::take(&mut waiting[level]);
             for at in spreading {
                 if usize::from(levels[at]) != level {
@@ -172,7 +194,8 @@ impl BlockLight {
                     (y + 1 < sy).then(|| at + layer),
                 ];
                 for next in beside.into_iter().flatten() {
-                    if places[next].passes && levels[next] < reached {
+                    let reached = next_level.saturating_sub(places[next].dims);
+                    if places[next].passes && reached > 0 && levels[next] < reached {
                         levels[next] = reached;
                         waiting[usize::from(reached)].push(next);
                     }
@@ -207,7 +230,7 @@ mod tests {
     use super::*;
     use crate::blocks::breaking::{LAVA_ID, WATER_ID};
     use crate::blocks::kinds::obsidian::OBSIDIAN_ID;
-    use crate::blocks::kinds::{glass, torch};
+    use crate::blocks::kinds::{door, glass, torch};
     use crate::fire::FIRE_ID;
 
     /// The light from blocks in a box at the origin of `size` places,
@@ -239,6 +262,7 @@ mod tests {
                     places.push(block.map_or(LightPlace::AIR, |block| LightPlace {
                         gives: given(block, states),
                         passes: lets_light_through(block),
+                        dims: dimming(block),
                     }));
                 }
             }
@@ -308,6 +332,23 @@ mod tests {
         let obsidian = tunnel(torch::ID, &BlockStates::new(), &[(2, OBSIDIAN_ID)]);
         assert_eq!(in_tunnel(&glass, 5), in_tunnel(&open, 5), "behind glass");
         assert_eq!(in_tunnel(&obsidian, 5), 0, "behind obsidian");
+    }
+
+    #[test]
+    fn light_passing_a_door_drops_four_levels_more_than_through_air() {
+        // game-mechanics/LIGHT.md, Light: light passing through a wooden
+        // door, open or closed, drops by 4 more levels than through air. The
+        // door's states do not change its block kind, so one tunnel shows it.
+        let open = tunnel(torch::ID, &BlockStates::new(), &[]);
+        let door = tunnel(torch::ID, &BlockStates::new(), &[(2, door::ID)]);
+        assert_eq!(in_tunnel(&door, 1), in_tunnel(&open, 1), "before the door");
+        for at in [2, 5] {
+            assert_eq!(
+                in_tunnel(&door, at) + 4,
+                in_tunnel(&open, at),
+                "{at} blocks from the torch"
+            );
+        }
     }
 
     #[test]

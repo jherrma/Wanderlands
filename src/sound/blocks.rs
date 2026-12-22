@@ -8,12 +8,12 @@ use std::marker::PhantomData;
 use bevy::prelude::*;
 
 use super::material::{Material, material};
-use super::play::{BlockEvent, BlockSound};
+use super::play::{BlockEvent, BlockSound, UseSound, UseSoundAt};
 use crate::app_state::{player_controls, playing};
 use crate::player::breaking::{BlockBroken, BreakProgress, break_pointed};
 use crate::player::ground::{BlockEditor, Collision};
 use crate::player::movement::{Body, HEIGHT, WIDTH, stands_on_something};
-use crate::player::placing::BlockPlaced;
+use crate::player::placing::{BlockPlaced, DoorUsed};
 
 /// How far the player walks on the ground between two steps, in blocks
 /// (`game-mechanics/SOUND.md`, Reach and timing).
@@ -47,6 +47,8 @@ impl<G: BlockEditor> Plugin for BlockSoundsPlugin<G> {
         app.add_message::<BlockSound>()
             .add_message::<BlockBroken>()
             .add_message::<BlockPlaced>()
+            .add_message::<DoorUsed>()
+            .add_message::<UseSoundAt>()
             .add_systems(
                 FixedUpdate,
                 (
@@ -57,7 +59,7 @@ impl<G: BlockEditor> Plugin for BlockSoundsPlugin<G> {
                         .run_if(player_controls),
                 ),
             )
-            .add_systems(Update, (breaks, placings).run_if(playing));
+            .add_systems(Update, (breaks, placings, door_uses).run_if(playing));
     }
 }
 
@@ -213,6 +215,21 @@ fn placings(mut placed: MessageReader<BlockPlaced>, mut sounds: MessageWriter<Bl
                 at: centre(block.pos),
             });
         }
+    }
+}
+
+/// A door opened or closed makes the sound of a door opening or closing
+/// (`game-mechanics/SOUND.md`, Loudness and length).
+fn door_uses(mut used: MessageReader<DoorUsed>, mut sounds: MessageWriter<UseSoundAt>) {
+    for door in used.read() {
+        sounds.write(UseSoundAt {
+            sound: if door.opened {
+                UseSound::DoorOpens
+            } else {
+                UseSound::DoorCloses
+            },
+            at: centre(door.pos),
+        });
     }
 }
 
@@ -493,5 +510,37 @@ mod tests {
             }),
         );
         assert_eq!(sounds, vec![]);
+    }
+
+    #[test]
+    fn a_door_sounds_when_it_opens_and_when_it_closes() {
+        // game-mechanics/SOUND.md, Loudness and length: a wooden door opens
+        // or closes, each with its own sound, where the door is.
+        let mut world = World::new();
+        world.init_resource::<Messages<DoorUsed>>();
+        world.init_resource::<Messages<UseSoundAt>>();
+        for opened in [true, false] {
+            world.write_message(DoorUsed {
+                pos: IVec3::new(2, 5, -1),
+                opened,
+            });
+        }
+        let _ = world.run_system_once(door_uses);
+        let messages = world.resource::<Messages<UseSoundAt>>();
+        let sounds: Vec<UseSoundAt> = messages.iter_current_update_messages().copied().collect();
+        let at = Vec3::new(2.5, 5.5, -0.5);
+        assert_eq!(
+            sounds,
+            vec![
+                UseSoundAt {
+                    sound: UseSound::DoorOpens,
+                    at
+                },
+                UseSoundAt {
+                    sound: UseSound::DoorCloses,
+                    at
+                },
+            ]
+        );
     }
 }

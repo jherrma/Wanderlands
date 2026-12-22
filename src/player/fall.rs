@@ -1,15 +1,16 @@
 //! Falls from a height hurt the player (`specification/TOOLS-AND-WEAPONS.md`,
 //! The damage rule; `game-mechanics/PLAYER.md`, Player: falls, air and
 //! drowning). A fall counts from the highest point since the player last
-//! landed or flew, down to where they land, and it hurts by the
-//! damage rule: the same on every difficulty, and not at all in creative
-//! mode.
+//! landed, flew or was in water, down to where they land, and it hurts by
+//! the damage rule: the same on every difficulty, and not at all in creative
+//! mode. Water ends a fall (`specification/FLUIDS.md`, The player and
+//! water): a player in water falls no further, so a fall that ends in water
+//! does no damage, and the fall counts again from where the player leaves
+//! the water.
 //!
-//! Not here yet: a fall into deep enough water hurts less or not at all
-//! (`specification/FLUIDS.md`, The player and water), but how deep is open
-//! (`game-mechanics/PLAYER.md`, Player: swimming); a tick in lava halves the
-//! fall (`game-mechanics/FLUIDS.md`, Lava), but the player does not move in
-//! water or lava yet. Creatures do not move yet, so they cannot fall.
+//! Not here yet: a tick in lava halves the fall (`game-mechanics/FLUIDS.md`,
+//! Lava), but the player does not move in lava yet. Creatures do not move
+//! yet, so they cannot fall.
 
 use bevy::prelude::*;
 
@@ -30,7 +31,7 @@ pub fn fall_damage(fallen: f32) -> f32 {
 }
 
 /// How high a fall began: the highest level the player's feet reached since
-/// the player last landed or flew.
+/// the player last landed, flew or was in water.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub struct Fall {
     top: f32,
@@ -44,14 +45,14 @@ impl Fall {
 
     /// Follows the feet, now at the level `feet_y`, through one tick, and
     /// gives how many blocks the player fell if they landed in this tick
-    /// without flying, else 0. Landing or flying starts the next fall where
-    /// the feet are.
-    pub fn follow(&mut self, feet_y: f32, landed: bool, flying: bool) -> f32 {
-        if !(landed || flying) {
+    /// without flying and out of water, else 0. Landing, flying or being in
+    /// water (`held`) starts the next fall where the feet are.
+    pub fn follow(&mut self, feet_y: f32, landed: bool, held: bool) -> f32 {
+        if !(landed || held) {
             self.top = self.top.max(feet_y);
             return 0.0;
         }
-        let fallen = if flying { 0.0 } else { self.top - feet_y };
+        let fallen = if held { 0.0 } else { self.top - feet_y };
         self.top = feet_y;
         fallen
     }
@@ -59,16 +60,19 @@ impl Fall {
 
 /// After a tick of the body, a player who landed in it, at the feet level
 /// `landed` that the tick gave, takes the damage of their fall. The fall ends
-/// at that level, not where a walk of the same tick left the feet.
+/// at that level, not where a walk of the same tick left the feet. A body
+/// `in_water` after the tick falls no further: its fall ends with no damage.
 pub(super) fn hurt_by_fall(
     fall: &mut Fall,
     health: &mut Health,
     mode: GameMode,
     body: &Body,
     landed: Option<f32>,
+    in_water: bool,
 ) {
     let feet_y = landed.unwrap_or(body.feet.y);
-    let amount = fall_damage(fall.follow(feet_y, landed.is_some(), body.flying));
+    let held = body.flying || in_water;
+    let amount = fall_damage(fall.follow(feet_y, landed.is_some(), held));
     if amount > 0.0 {
         health.take(
             Target::Player(mode),
@@ -86,7 +90,9 @@ mod tests {
     use super::*;
     use crate::player::ground::Collision;
     use crate::player::health::{MAX_HEALTH, full_health};
-    use crate::player::movement::{MoveInput, WIDTH, stands_on_something, tick};
+    use crate::player::movement::{
+        MoveInput, WIDTH, in_water, stands_on_something, tick, tick_in_water,
+    };
 
     #[test]
     fn a_landing_on_the_edge_of_a_block_counts_though_the_walk_leaves_it() {
@@ -117,7 +123,14 @@ mod tests {
                     reached_the_pillar = true;
                     walked_off += i32::from(!stands_on_something(body.feet, body.height(), blocks));
                 }
-                hurt_by_fall(&mut fall, &mut health, GameMode::Survival, &body, landed);
+                hurt_by_fall(
+                    &mut fall,
+                    &mut health,
+                    GameMode::Survival,
+                    &body,
+                    landed,
+                    false,
+                );
             }
             if reached_the_pillar {
                 assert_eq!(
@@ -167,7 +180,14 @@ mod tests {
                     on_the_ground_first = Some(clear);
                     lifted_starts += i32::from(clear && body.feet.y > 1.0);
                 }
-                hurt_by_fall(&mut fall, &mut health, GameMode::Survival, &body, landed);
+                hurt_by_fall(
+                    &mut fall,
+                    &mut health,
+                    GameMode::Survival,
+                    &body,
+                    landed,
+                    false,
+                );
             }
             if on_the_ground_first == Some(true) {
                 assert_eq!(
@@ -251,6 +271,83 @@ mod tests {
             fall.follow(65.0, true, false),
             15.0,
             "80 down to 65. No spec states this: a fall after flying starts where the flight ended"
+        );
+    }
+
+    /// A pool of still water from level 1 up to level `top`, over stone with
+    /// its top at level 1, around the column x = 0, z = 0.
+    fn pool(top: i32) -> (impl Fn(IVec3) -> Collision, impl Fn(IVec3) -> Option<u8>) {
+        let blocks = |pos: IVec3| {
+            if pos.y < 1 {
+                Collision::FULL
+            } else {
+                Collision::Passable
+            }
+        };
+        let water = move |pos: IVec3| (pos.y >= 1 && pos.y < top).then_some(0);
+        (blocks, water)
+    }
+
+    /// Runs `ticks` ticks of `body` with `input` in the pool, taking fall
+    /// damage, and gives the damage taken.
+    fn damage_in_pool(
+        body: &mut Body,
+        fall: &mut Fall,
+        input: MoveInput,
+        top: i32,
+        ticks: u32,
+    ) -> f32 {
+        let (blocks, water) = pool(top);
+        let mut health = full_health();
+        for _ in 0..ticks {
+            let landed = tick_in_water(body, input, &blocks, &water, |_| false);
+            let wet = in_water(body, &water);
+            hurt_by_fall(fall, &mut health, GameMode::Survival, body, landed, wet);
+        }
+        MAX_HEALTH - health.points
+    }
+
+    #[test]
+    fn a_fall_that_ends_in_water_does_no_damage() {
+        // specification/FLUIDS.md, The player and water: water ends a fall.
+        // A fall of 40 blocks into water one block deep, down to its floor.
+        let mut body = Body::at(Vec3::new(0.5, 41.0, 0.5), 0.0);
+        let mut fall = Fall::at(body.feet.y);
+        let damage = damage_in_pool(&mut body, &mut fall, MoveInput::default(), 2, 200);
+        assert!(body.feet.y < 2.0, "the player reached the water");
+        assert_eq!(damage, 0.0, "a fall into water does no damage");
+    }
+
+    #[test]
+    fn a_fall_counts_again_from_where_the_player_leaves_the_water() {
+        // specification/FLUIDS.md, The player and water: swimming up and
+        // sinking back down does no damage; the fall counts again from the
+        // moment the player leaves the water. game-mechanics/PLAYER.md: a fall
+        // of 3 blocks or less does no damage, so the fall from the top of
+        // the water, 2 blocks above the ground once it is gone, does none,
+        // while a fall from where the player swam up to does.
+        let mut body = Body::at(Vec3::new(0.5, 1.0, 0.5), 0.0);
+        let mut fall = Fall::at(body.feet.y);
+        let swim_up = MoveInput {
+            jump: true,
+            ..MoveInput::default()
+        };
+        // Swimming up through water 8 blocks deep and sinking back.
+        let mut damage = damage_in_pool(&mut body, &mut fall, swim_up, 9, 160);
+        damage += damage_in_pool(&mut body, &mut fall, MoveInput::default(), 9, 400);
+        assert_eq!(damage, 0.0, "swimming up and sinking back does no damage");
+        // A player who came into the water from level 20 is in it at about
+        // level 7 when the water goes: the fall counts from there, not 20.
+        let mut body = Body::at(Vec3::new(0.5, 7.0, 0.5), 0.0);
+        let mut fall = Fall::at(20.0);
+        damage_in_pool(&mut body, &mut fall, MoveInput::default(), 9, 1);
+        let left_the_water = body.feet.y;
+        let damage = damage_in_pool(&mut body, &mut fall, MoveInput::default(), 1, 200);
+        assert_eq!(body.feet.y, 1.0, "landed on the ground");
+        assert_eq!(
+            damage,
+            fall_damage(left_the_water - 1.0),
+            "the fall counts from where the water ended, level {left_the_water}"
         );
     }
 }

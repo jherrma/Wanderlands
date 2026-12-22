@@ -12,12 +12,10 @@
 //! `game-mechanics/BLOCKS.md`, `game-mechanics/BREAKING-TIMES.md` and
 //! `game-mechanics/FURNACE.md`.
 //!
-//! Left open by the game spec, and so a choice here that the spec may change:
-//! - which side the hinge of a door placed alone is on: the left, seen by the
-//!   player who places it;
-//! - how thick the panel is ([`PANEL_THICKNESS`]);
-//! - the collision of a closed door: its whole square, as "solid while closed"
-//!   reads (`game-mechanics/BLOCKS.md`, Blocks: properties), not the panel.
+//! A door placed with no door beside it gets its hinge on the side of the
+//! point the player aims at, as the player sees it. Its panel is 1/8 block
+//! thick, and its collision is the panel only, open or closed
+//! (`game-mechanics/BLOCKS.md`, Blocks: shapes).
 
 use std::time::Duration;
 
@@ -41,9 +39,8 @@ pub const LOWER_TEXTURE: &str = "wanderlands:block/wooden_door_lower";
 /// The logical name of the texture of the upper half.
 pub const UPPER_TEXTURE: &str = "wanderlands:block/wooden_door_upper";
 
-/// How thick the panel is, in blocks: thin, as the torch's stick
-/// (`game-mechanics/BLOCKS.md`, Blocks: shapes). The game spec says "a thin
-/// panel" and gives no number.
+/// How thick the panel is, in blocks: 1/8 (`game-mechanics/BLOCKS.md`,
+/// Blocks: shapes).
 pub const PANEL_THICKNESS: f32 = 0.125;
 
 /// How many ticks one wooden door burns as fuel: 10 s
@@ -160,12 +157,6 @@ impl Door {
         }
     }
 
-    /// Whether the player and creatures can walk through it: while it is open
-    /// (`game-mechanics/BLOCKS.md`, Blocks: properties).
-    pub fn passable(self) -> bool {
-        self.open
-    }
-
     /// The box the panel fills within its square, from its lowest corner to
     /// its highest, each axis from 0 to 1: closed, along the edge the door
     /// faces; open, along the hinge edge.
@@ -262,15 +253,17 @@ pub type Placed = Vec<(IVec3, Door)>;
 /// with its states, or why it cannot be placed. `free` says whether a square
 /// can take a block, and `solid` whether a block stops the player and is no
 /// door. The door faces the player and takes `lower` and the square above
-/// it. Its hinge is on the left, unless it is placed beside a door that faces
-/// the same way and is no part of a double door yet, with a solid block on
-/// its other side: then its hinge goes to that solid block, and the door
-/// beside it turns its hinge away from it if needed, so the two form a double
-/// door. The first place returned is the lower block, the second the upper.
+/// it. Its hinge is on the side `aimed`, the half of the face the player aims
+/// at, unless it is placed beside a door that faces the same way and is no
+/// part of a double door yet, with a solid block on its other side: then its
+/// hinge goes to that solid block, and the door beside it turns its hinge
+/// away from it if needed, so the two form a double door. The first place
+/// returned is the lower block, the second the upper.
 pub fn place(
     world: &(impl BlockAccess + ?Sized),
     lower: IVec3,
     yaw: f32,
+    aimed: Hinge,
     free: impl Fn(IVec3) -> bool,
     solid: impl Fn(IVec3) -> bool,
 ) -> Result<Placed, PlaceRefused> {
@@ -286,7 +279,7 @@ pub fn place(
         facing,
         half: Half::Lower,
         open: false,
-        hinge: Hinge::Left,
+        hinge: aimed,
     };
     let mut changed = Vec::new();
     let right = right_of(facing);
@@ -422,7 +415,7 @@ mod tests {
         fn place_door(&mut self, lower: IVec3, yaw: f32) {
             let free = |pos: IVec3| self.block_id(pos).is_none();
             let solid = |pos: IVec3| self.block_id(pos).is_some_and(|id| id != ID);
-            let placed = place(&*self, lower, yaw, free, solid);
+            let placed = place(&*self, lower, yaw, Hinge::Left, free, solid);
             assert!(placed.is_ok(), "the door at {lower} is placed: {placed:?}");
             self.apply(placed.unwrap_or_default());
         }
@@ -491,7 +484,14 @@ mod tests {
     #[test]
     fn a_door_is_not_placed_without_a_solid_block_under_it() {
         let room = Room::default();
-        let placed = place(&room, IVec3::new(0, 5, 0), 0.0, |_| true, |_| false);
+        let placed = place(
+            &room,
+            IVec3::new(0, 5, 0),
+            0.0,
+            Hinge::Left,
+            |_| true,
+            |_| false,
+        );
         assert_eq!(placed, Err(PlaceRefused::NoGround));
     }
 
