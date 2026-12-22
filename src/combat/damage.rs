@@ -52,6 +52,10 @@ pub enum Source {
     /// TOOLS-AND-WEAPONS.md`, Sources of damage; `specification/FLUIDS.md`,
     /// Air under water).
     Drowning,
+    /// Poisoning from raw food, for the player only
+    /// (`specification/TOOLS-AND-WEAPONS.md`, Sources of damage;
+    /// `specification/FOOD-AND-HUNGER.md`, Food).
+    Poisoning,
 }
 
 /// One damage: where it comes from and how many points it takes.
@@ -127,12 +131,13 @@ mod tests {
 
     use super::*;
 
-    const SOURCES: [Source; 5] = [
+    const SOURCES: [Source; 6] = [
         Source::Hit,
         Source::LandedBlock,
         Source::Fall,
         Source::Starving,
         Source::Drowning,
+        Source::Poisoning,
     ];
 
     fn damage(amount: f32) -> Damage {
