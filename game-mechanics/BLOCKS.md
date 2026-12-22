@@ -115,7 +115,7 @@ How to read the table:
 | Torch | yes | yes, on the side or top of a solid block | passable | a small block | yes | no | no | no | 14 | reference |
 | Bed | yes | yes, on a solid block, where both squares are free | solid | 2 by 1 squares; see [Blocks: shapes](#blocks-shapes) | open | no | yes: sets the spawn point; sleeping at night | no | 0 | reference |
 | Fence | yes | yes, on a solid block | solid | joins to the solid blocks next to it; see [Blocks: shapes](#blocks-shapes) | open | no | no | no | 0 | reference |
-| Wooden door | yes | yes, on a solid block; two blocks high | solid while closed, passable while open | a thin panel on one edge of each of its two blocks | open | no | yes: opens and closes | no | 0 | reference |
+| Wooden door | yes | yes, on a solid block; two blocks high | only its thin panel is solid, open or closed (see [Blocks: shapes](#blocks-shapes)) | a thin panel on one edge of each of its two blocks | open | no | yes: opens and closes | no | 0 | reference |
 | Fence gate | yes | yes, on a solid block | solid while closed, passable while open | as the fence while closed; see [Blocks: shapes](#blocks-shapes) | open | no | yes: opens and closes | no | 0 | reference |
 | Wooden stairs (every tree type) | yes | yes; faces the player who placed it | solid | a step | open | no | no | no | 0 | reference |
 | Stone stairs | yes | yes; faces the player who placed it | solid | a step | open | no | no | no | 0 | reference |
@@ -215,6 +215,7 @@ Open questions:
 - The torch's shape is a thin stick 1/8 block wide and deep (2 to the power of -3) and 7/8 block high, its foot at the bottom of its square; it is not a power of two because the torch reaches nearly to the top of its square. Status: open, proposed value.
 - A torch placed on the ground, on top of a block (`facing` `up`), stands upright in the centre of that block's top face: the middle of its foot is above the middle of the face, and its top is straight above its foot. Status: operator.
 - A torch on the side of a block stands with its foot against that block: the side of its foot touches the block's face, in the middle of that face's width. It leans away from the block: its top is 1/4 block (2 to the power of -2) further from the block than its foot. Status: open, proposed value.
+- The block highlight of a wooden door is the border of its panel, where the panel stands closed or open, not of its whole square. Status: operator.
 - The block highlight of a torch is the border of this shape, leaning with it, not of its whole square. Status: open.
 - A torch needs the block it is set on: when that block is broken, the torch breaks with it and gives its drop, as if the player had broken it, like a plant on the block under it ([Blocks: plants](#blocks-plants)). Status: open, proposed.
 - When the block a torch is set on is sand or gravel and starts to fall (`specification/FALLING-BLOCKS.md`), the torch breaks and gives its drop where it stood, as if the player had broken it. Status: operator.

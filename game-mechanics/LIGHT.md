@@ -23,7 +23,7 @@ The blocks that give light, and their light level. They are all the light source
 - Block light drops by 1 for each block of distance from its source, in every direction. The distance is counted along the three axes and added up (taxicab distance), not in a straight line. Status: reference.
 - Reach is the farthest taxicab distance at which a source still gives block light above 0: its light level minus 1. A torch gives light 14 in its own place, 13 one block away, and 1 at 13 blocks away; from 14 blocks away it gives none. Reach follows from the light level and the rule above, so it has the same status. Every other block gives light level 0 ([Blocks: properties](BLOCKS.md)).
 
-- Light passing through a wooden door, open or closed, drops by 4 more levels than it does through air. Status: open, starting value.
+- Light passing through a wooden door, open or closed, drops by 4 more levels than it does through air. This holds for block light and for sky light. Status: open, starting value.
 - Block light shows on a face in even steps: a face lit by block light of level n is n over 15 of the brightness of the brightest block light, and the brightest block light (level 15) is a little darker than full daylight, 9 tenths of it. Status: open, starting value.
 - Block light has a slightly warmer colour than daylight. Status: open; the tint is judged on screen.
 
