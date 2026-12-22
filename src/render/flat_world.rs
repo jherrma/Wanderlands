@@ -314,12 +314,10 @@ impl Default for FacesBudget {
 
 /// Draws the world `W` while the game is in one state: when the state is
 /// entered, and again whenever the world's blocks change. The world area adds
-/// it for each world it shows: the player's world in play, the example world
-/// behind the main menu.
+/// it for the world it shows, the player's world in play.
 pub struct FlatWorldPlugin<W> {
     state: AppState,
     shaded: bool,
-    spread: bool,
     world: PhantomData<fn() -> W>,
 }
 
@@ -329,7 +327,6 @@ impl<W> FlatWorldPlugin<W> {
         Self {
             state,
             shaded: false,
-            spread: false,
             world: PhantomData,
         }
     }
@@ -343,20 +340,9 @@ impl<W> FlatWorldPlugin<W> {
             ..self
         }
     }
-
-    /// Draws `W` over several frames as the state is entered, within the
-    /// budget, in the order the world lists its chunks, rather than all in
-    /// the frame the state is entered (issue #725).
-    pub fn drawn_over_frames(self) -> Self {
-        Self {
-            spread: true,
-            ..self
-        }
-    }
 }
 
-/// The player's world, drawn and shaded during play. The example world
-/// behind the main menu is not shaded, so its view stays as it was.
+/// The player's world, drawn and shaded during play.
 impl<W> Default for FlatWorldPlugin<W> {
     fn default() -> Self {
         Self::shown_in(AppState::InGame).shaded()
@@ -374,7 +360,6 @@ impl<W: DrawnWorld> Plugin for FlatWorldPlugin<W> {
             .insert_resource(DrawnIn::<W> {
                 state: self.state,
                 shaded: self.shaded,
-                spread: self.spread,
                 world: PhantomData,
             })
             .insert_resource(DrawnChunks::<W> {
@@ -442,9 +427,6 @@ struct DrawnIn<W: Resource> {
     state: AppState,
     /// Whether the faces are shaded as in play.
     shaded: bool,
-    /// Whether the world is drawn over several frames as the state is
-    /// entered (issue #725).
-    spread: bool,
     world: PhantomData<fn() -> W>,
 }
 
@@ -1057,17 +1039,12 @@ struct Drawer<'w, 's, W: DrawnWorld> {
 
 /// Draws every chunk of the world `W` anew, as the state it is drawn in is
 /// entered: the meshes of an earlier stay are gone. Every chunk is drawn in
-/// this one frame, without the budget, unless the world is drawn over
-/// several frames (issue #725): then its chunks wait, and the drawing of
-/// each frame, this one first, draws as many as the budget allows.
+/// this one frame, without the budget.
 fn draw_world_anew<W: DrawnWorld>(mut drawer: Drawer<W>, shown: Option<Res<W>>) {
     drawer.drawn.chunks.clear();
     drawer.drawn.under_way.clear();
     drawer.drawn.shown = None;
-    drawer.drawn.waiting = drawer.drawn_in.spread;
-    if drawer.drawn_in.spread {
-        return;
-    }
+    drawer.drawn.waiting = false;
     if let Some(shown) = shown {
         draw_chunks(&mut drawer, &*shown, None);
     }

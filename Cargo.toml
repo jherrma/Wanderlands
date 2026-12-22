@@ -18,8 +18,8 @@ getrandom = "0.4"
 # The engine's glyph renderer, which the asset lookup uses to check that an interface font draws
 # text (src/assets/lookup.rs). The engine already depends on it; this names it for the lookup.
 swash = "0.2.10"
-# The player's local clock time, for the time of day of the main menu's example world
-# (specification/MENUS.md). Only the clock and the time zone are used.
+# The player's time zone, for the dates and times the menus show (specification/MENUS.md). Only the
+# clock and the time zone are used.
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # The save file (src/save/): each entry is compressed on its own with zstd (game-mechanics/SAVING.md,
 # Save file). The zstd crate builds the bundled C library (libzstd) with the C compiler; it needs

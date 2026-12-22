@@ -820,8 +820,7 @@ mod tests {
 
     save_test! {
         fn game_time_runs_again_after_save_and_quit() {
-            // The main menu's example world moves with game time
-            // (`specification/MENUS.md`, The main menu).
+            // The next world the player enters runs again.
             let mut app = app_with_the_menu_open();
             save_and_quit(&mut app).await;
             assert_eq!(state(&app), AppState::MainMenu);
