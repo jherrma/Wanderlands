@@ -29,7 +29,7 @@ A harder level is never kinder to the player than an easier one, in every point 
 
 Hunger is part of the MVP (`FOOD-AND-HUNGER.md`).
 
-- On peaceful, hunger does not fall: the hunger bar stays full, saturation does not fall either, and hunger never harms the player.
+- On peaceful, hunger does not fall: the hunger bar stays full, saturation does not fall either, and hunger never harms the player. When a world is set to peaceful, the hunger bar and saturation fill up at once.
 - On easy, an empty hunger bar hurts the player, but never kills them.
 - On medium and hard, an empty hunger bar can kill the player.
 - A harder level never makes hunger fall more slowly than an easier one, and never makes starvation hurt less.
@@ -38,7 +38,7 @@ Hunger is part of the MVP (`FOOD-AND-HUNGER.md`).
 
 Creatures are part of the MVP (`MOBS.md`). How damage works is the damage rule in `TOOLS-AND-WEAPONS.md`.
 
-- On peaceful, no hostile creatures appear. Hostile creatures already in the world vanish when the world is set to peaceful.
+- On peaceful, no hostile creatures appear. Hostile creatures already in the world vanish when the world is set to peaceful. This holds as soon as the game has hostile creatures.
 - On easy, medium and hard, hostile creatures appear where the light level is at or below a certain value (`MOBS.md`, `BLOCKS.md`). The archer follows the same rule. The value is the same on every level; it is data in `game-mechanics/CREATURES.md` (Creatures: appearing and vanishing).
 - A harder level never has fewer hostile creatures than an easier one, and its hostile creatures never deal less damage to the player.
 - Difficulty does not change friendly creatures, and it does not change the damage the player deals to any creature (`MOBS.md`, `TOOLS-AND-WEAPONS.md`).
@@ -51,5 +51,4 @@ Creatures are part of the MVP (`MOBS.md`). How damage works is the damage rule i
 
 ## Open questions
 
-- When a world is set to peaceful while the player's hunger bar is not full, does the bar fill up at once, or does it only stop falling?
 - In multiplayer, which players may change the difficulty of a shared world? (Multiplayer is not in the MVP, `MULTIPLAYER.md`.)
