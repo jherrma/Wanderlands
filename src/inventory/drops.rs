@@ -387,7 +387,7 @@ fn drop_with_q<W: ItemWorld>(
 /// Drops the whole stack on the pointer at the player's feet, as items the
 /// player drops: when a screen with slots closes, also into the in-game
 /// menu, and when the player asks for it with a right click outside the
-/// screen's panels. Without a world or a player the stack stays on the
+/// screen's panels or with a controller. Without a world or a player the stack stays on the
 /// pointer.
 fn drop_held_stack<W: ItemWorld>(
     held: Option<ResMut<HeldStack>>,

@@ -42,9 +42,11 @@ fn degrees_turned_in_a_second(app: &mut App) -> Vec2 {
 }
 
 #[test]
-fn the_left_stick_walks_wherever_it_is_pushed_as_fast_as_a_key() {
-    // The player looks along -Z, so a push up walks to -Z and one to the right
-    // to +X. No spec makes a stick pushed part of the way slower than W.
+fn the_left_stick_walks_wherever_it_is_pushed_as_fast_as_it_is_pushed() {
+    // specification/CONTROLS.md, Controller: half pushed is half the walking
+    // speed. The player looks along -Z, so a push up walks to -Z and one to the
+    // right to +X. The last one is a corner, which not every stick reaches: no
+    // spec names it, and nothing walks faster than W.
     let (mut app, pad) = play(GameMode::Survival, Yard::default());
     set_key(&mut app, KeyCode::KeyW, true);
     let by_key = moved_in_a_second(&mut app).length();
@@ -55,11 +57,15 @@ fn the_left_stick_walks_wherever_it_is_pushed_as_fast_as_a_key() {
         Vec2::NEG_Y,
         Vec2::NEG_X,
         Vec2::new(0.6, 0.8),
-        Vec2::new(-0.4, 0.2),
+        Vec2::Y * 0.5,
+        Vec2::new(-0.3, 0.4),
+        Vec2::X * 0.2,
+        Vec2::ONE,
     ] {
         push_stick(&mut app, pad, LEFT, push);
         let moved = moved_in_a_second(&mut app);
-        let expected = Vec3::new(push.x, 0.0, -push.y).normalize() * by_key;
+        let part = push.clamp_length_max(1.0);
+        let expected = Vec3::new(part.x, 0.0, -part.y) * by_key;
         assert!(
             moved.distance(expected) < 0.01,
             "pushed to {push}: moved {moved}, not {expected}"
@@ -70,6 +76,10 @@ fn the_left_stick_walks_wherever_it_is_pushed_as_fast_as_a_key() {
     assert_eq!(moved_in_a_second(&mut app), Vec3::ZERO, "the stick let go");
     set_key(&mut app, KeyCode::KeyS, true);
     assert!(moved_in_a_second(&mut app).z > 0.0, "S after the stick");
+    // Both at once, against each other: the key walks at its full speed.
+    push_stick(&mut app, pad, LEFT, Vec2::Y * 0.3);
+    let both = moved_in_a_second(&mut app).length();
+    assert!((both - by_key).abs() < 0.01, "S and the stick: {both}");
 }
 
 #[test]
@@ -149,6 +159,12 @@ fn pressing_the_left_stick_in_runs_until_the_stick_no_longer_points_ahead() {
     tap(&mut app, pad, GamepadButton::LeftThumb);
     let ran = moved_in_a_second(&mut app).length();
     assert!(ran > 1.2 * walked, "ran {ran}, walked {walked}");
+    push_stick(&mut app, pad, LEFT, Vec2::Y * 0.5);
+    let half = moved_in_a_second(&mut app).length();
+    assert!(
+        (half - ran / 2.0).abs() < 0.01,
+        "half pushed it runs half as fast: {half}, not half of {ran}"
+    );
     push_stick(&mut app, pad, LEFT, Vec2::X);
     let aside = moved_in_a_second(&mut app).length();
     assert!(
