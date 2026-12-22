@@ -417,8 +417,8 @@ All at 1280 by 720; file names end in `-light.png` and `-dark.png`.
   switch, slider, toggle, scrollbar, warning box, button.
 - **Pause menu** (`pause-menu-*`, `pause-menu-error-*`): over the world, which stays sharp
   and is only slightly dimmed. A panel 420 wide with "Paused" and five buttons 372 wide, 10
-  apart: Resume (primary, focused), Save, Save and quit, Difficulty (its label also names
-  the current level, as in "Difficulty: Medium"), Settings. The error variant adds two
+  apart: Resume (primary, focused), Save, Difficulty (its label also names the current
+  level, as in "Difficulty: Medium"), Settings, Save and quit. The error variant adds two
   centred lines of danger text under the buttons saying that the data folder cannot be
   written and the world cannot be saved; the buttons stay usable.
 - **Difficulty** (`difficulty-*`): over the world. A panel 420 wide with the title, one hint
