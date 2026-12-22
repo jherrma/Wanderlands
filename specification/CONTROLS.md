@@ -92,7 +92,7 @@ origin: original.
 - While a text field is selected, the left face button shows the keyboard, and pressing it again hides it. Like the other controller buttons, it can be changed (see Changing the keys).
 - The keyboard has three pages: small letters, capital letters, and digits with punctuation. The letters stand in the QWERTY order, without accented letters or umlauts. The punctuation is `. , - _ ' " ( ) & + ! ? : ; / @ # % *`.
 - Every page has a space, the comma, the full stop, a key that deletes the character before the caret, **Done** and the two keys that lead to the other pages, and these never change place.
-- After one capital letter the keyboard goes back to the small letters. In an empty field it opens on the capital letters.
+- After one capital letter the keyboard goes back to the small letters. In an empty field it opens on the capital letters, except in a field that takes only digits, such as the seed, where it opens on the digits.
 - The left stick and the d-pad move from key to key, and the confirm button presses the highlighted key. The typed text appears in the text field as it is typed, under the same rules as text typed on a keyboard, such as the longest length.
 - **Done** and the cancel button close the keyboard only. The text stays, and the screen or dialog stays open.
 - A real keyboard keeps working while the on-screen keyboard is shown. Using the keyboard or the mouse hides it.
@@ -116,6 +116,7 @@ origin: original.
 - The player can change the keys and mouse buttons and the controller buttons in the settings, on one screen (`MENUS.md`; its look: `INTERFACE.md`, Keys and buttons).
 - Each action of play and of opening a screen can be given another key or mouse button, except these: looking stays on the mouse, and the pause menu stays on Escape. Each action that has a controller button can be given another controller button; move and look stay on the two sticks.
 - The keys and mouse buttons of menus and of the screens with slots are fixed, so that menus always work. Their controller buttons can be changed.
+- The d-pad and the left stick always both move the selection in menus and on the screens with slots. No action of those screens can be given a d-pad direction.
 - Actions made from another follow it: running follows the key that moves forwards (pressed twice), starting and stopping flight follows jumping (twice), dropping a whole stack follows dropping one item (with Control). Running keeps its own controller button.
 - A key or button that another action uses, among the actions that can happen at the same moment, swaps the two, so no two such actions share one. Actions that cannot happen at the same moment, as jumping and confirming in a menu, may share one.
 - While an action waits for its new key or button, Escape cancels, and Escape cannot be assigned. The old one also stays after 5 seconds, or at once when something of the other device is pressed.
