@@ -417,6 +417,7 @@ mod tests {
     fn app_in_play(hunger: PlayerHunger) -> App {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin))
+            .add_plugins(crate::combat::damage::DamagePlugin)
             .insert_resource(Time::<Fixed>::from_hz(TICKS_PER_SECOND))
             .insert_resource(TimeUpdateStrategy::ManualDuration(TICK))
             .init_state::<AppState>()

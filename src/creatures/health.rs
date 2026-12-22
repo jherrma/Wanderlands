@@ -33,8 +33,8 @@ mod tests {
     #[test]
     fn a_creature_whose_health_is_gone_is_removed_and_others_stay() {
         let mut world = World::new();
-        let gone = world.spawn((CUBE, Health { points: 0.0 })).id();
-        let alive = world.spawn((CUBE, Health { points: 1.0 })).id();
+        let gone = world.spawn((CUBE, Health::of(0.0))).id();
+        let alive = world.spawn((CUBE, Health::of(1.0))).id();
         let _ = world.run_system_once(remove_dead);
         assert!(world.get_entity(gone).is_err(), "the creature is removed");
         assert!(
@@ -49,7 +49,7 @@ mod tests {
         // returns, so the player's health running out does not remove the
         // player.
         let mut world = World::new();
-        let player = world.spawn(Health { points: 0.0 }).id();
+        let player = world.spawn(Health::of(0.0)).id();
         let _ = world.run_system_once(remove_dead);
         assert!(world.get_entity(player).is_ok());
     }

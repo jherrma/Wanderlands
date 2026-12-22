@@ -3,18 +3,24 @@
 //! damage has a source and an amount and lowers the health of its target;
 //! health never goes below zero, and a living thing with none left is dead.
 //! In creative mode no source lowers the player's health; creatures are hurt
-//! in both modes.
+//! in both modes. A living thing that has just taken damage takes no more for
+//! a short time, whatever the source ([`PROTECTION_TICKS`]). The push back of
+//! a hit is in [`super::push_back`].
 //!
-//! Not here yet: the short protection after damage and the push back of a
-//! hit, whose lengths are open (`game-mechanics/TOOLS-AND-WEAPONS.md`, Other
-//! damage rules: open), and how a hit looks and sounds (issue #238).
+//! Not here yet: how a hit looks and sounds (issue #238).
 //! Difficulty changes only hostile and starving damage; the game has no
 //! hostile source yet, and how starving follows the difficulty is in
 //! [`crate::player::hunger`].
 
 use bevy::prelude::*;
 
+use crate::app_state::playing;
 use crate::modes::GameMode;
+
+/// How long a living thing takes no further damage after it took some, in
+/// ticks: damage this many ticks later counts again
+/// (`game-mechanics/TOOLS-AND-WEAPONS.md`, Short protection and push back).
+pub const PROTECTION_TICKS: u32 = 10;
 
 /// The health of a living thing, the player or a creature, in points. A
 /// point can be split: a hit may take half a point
@@ -22,6 +28,8 @@ use crate::modes::GameMode;
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub struct Health {
     pub points: f32,
+    /// The ticks of short protection left after the last damage.
+    protected: u32,
 }
 
 /// Where a damage comes from (`specification/TOOLS-AND-WEAPONS.md`, Sources
@@ -62,13 +70,28 @@ pub enum Target {
 }
 
 impl Health {
-    /// Lowers the health of `target` by `damage`, never below zero. In
-    /// creative mode the player takes no damage from any source.
-    pub fn take(&mut self, target: Target, damage: Damage) {
-        if target == Target::Player(GameMode::Creative) {
-            return;
+    /// Health of `points`, not protected from damage.
+    pub const fn of(points: f32) -> Self {
+        Self {
+            points,
+            protected: 0,
+        }
+    }
+
+    /// Lowers the health of `target` by `damage`, never below zero, and
+    /// protects it from further damage for [`PROTECTION_TICKS`]. In creative
+    /// mode the player takes no damage from any source, and nothing that is
+    /// still protected takes any. Returns whether the damage was taken.
+    pub fn take(&mut self, target: Target, damage: Damage) -> bool {
+        if target == Target::Player(GameMode::Creative)
+            || self.protected > 0
+            || damage.amount <= 0.0
+        {
+            return false;
         }
         self.points = (self.points - damage.amount).max(0.0);
+        self.protected = PROTECTION_TICKS;
+        true
     }
 
     /// Whether no health is left: the living thing is dead.
@@ -77,8 +100,30 @@ impl Health {
     }
 }
 
+/// Lets the short protection after damage run out, in the ticks of the
+/// world, which the in-game menu pauses.
+pub struct DamagePlugin;
+
+impl Plugin for DamagePlugin {
+    fn build(&self, app: &mut App) {
+        // Before the sources of damage of the same tick, so that damage
+        // exactly PROTECTION_TICKS after the last one counts.
+        app.add_systems(FixedPreUpdate, run_out_protection.run_if(playing));
+    }
+}
+
+fn run_out_protection(mut living: Query<&mut Health>) {
+    for mut health in &mut living {
+        if health.protected > 0 {
+            health.protected -= 1;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
+
+    use bevy::ecs::system::RunSystemOnce;
 
     use super::*;
 
@@ -99,7 +144,7 @@ mod tests {
 
     #[test]
     fn a_damage_takes_its_amount_from_a_creature() {
-        let mut health = Health { points: 5.0 };
+        let mut health = Health::of(5.0);
         health.take(Target::Creature, damage(2.0));
         assert_eq!(health.points, 3.0);
         assert!(!health.is_gone());
@@ -107,7 +152,7 @@ mod tests {
 
     #[test]
     fn health_does_not_go_below_zero() {
-        let mut health = Health { points: 1.0 };
+        let mut health = Health::of(1.0);
         health.take(Target::Creature, damage(4.0));
         assert_eq!(health.points, 0.0);
     }
@@ -116,13 +161,13 @@ mod tests {
     fn with_no_health_left_a_living_thing_is_dead() {
         // specification/TOOLS-AND-WEAPONS.md, Death: when health reaches
         // zero, the living thing dies.
-        assert!(Health { points: 0.0 }.is_gone());
+        assert!(Health::of(0.0).is_gone());
     }
 
     #[test]
     fn in_survival_every_source_takes_its_amount_from_the_player() {
         for source in SOURCES {
-            let mut health = Health { points: 20.0 };
+            let mut health = Health::of(20.0);
             health.take(
                 Target::Player(GameMode::Survival),
                 Damage {
@@ -139,7 +184,7 @@ mod tests {
         // specification/TOOLS-AND-WEAPONS.md, Creative mode: no source of
         // damage lowers the player's health there.
         for source in SOURCES {
-            let mut health = Health { points: 20.0 };
+            let mut health = Health::of(20.0);
             health.take(
                 Target::Player(GameMode::Creative),
                 Damage {
@@ -149,5 +194,55 @@ mod tests {
             );
             assert_eq!(health.points, 20.0, "{source:?}");
         }
+    }
+
+    /// Hurts `target` by one point in each of `ticks` ticks. Returns the ticks in which it lost health.
+    fn ticks_hurt(target: Target, ticks: u32) -> Vec<u32> {
+        let mut world = World::new();
+        let living = world.spawn(Health::of(20.0)).id();
+        (0..ticks)
+            .filter(|_| {
+                let _ = world.run_system_once(run_out_protection);
+                world
+                    .get_mut::<Health>(living)
+                    .is_some_and(|mut health| health.take(target, damage(1.0)))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn damage_in_every_tick_counts_only_every_ten_ticks() {
+        // game-mechanics/TOOLS-AND-WEAPONS.md, Short protection and push
+        // back: 10 ticks, for the player and for creatures.
+        for target in [Target::Creature, Target::Player(GameMode::Survival)] {
+            assert_eq!(ticks_hurt(target, 25), vec![0, 10, 20], "{target:?}");
+        }
+    }
+
+    #[test]
+    fn the_protection_holds_against_every_source_and_a_greater_damage() {
+        // specification/TOOLS-AND-WEAPONS.md, Short protection: no further
+        // damage, whatever its source or amount.
+        for source in SOURCES {
+            let mut health = Health::of(20.0);
+            health.take(Target::Creature, damage(1.0));
+            health.take(
+                Target::Creature,
+                Damage {
+                    source,
+                    amount: 9.0,
+                },
+            );
+            assert_eq!(health.points, 19.0, "{source:?}");
+        }
+    }
+
+    #[test]
+    fn a_damage_of_nothing_gives_no_protection() {
+        // The protection comes after taking damage, and this is none.
+        let mut health = Health::of(20.0);
+        health.take(Target::Creature, damage(0.0));
+        health.take(Target::Creature, damage(1.0));
+        assert_eq!(health.points, 19.0);
     }
 }
