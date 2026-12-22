@@ -102,6 +102,20 @@ pub fn overlay_open(overlay: Option<&State<InGameOverlay>>) -> bool {
     overlay.is_some_and(|overlay| *overlay.get() != InGameOverlay::None)
 }
 
+impl InGameOverlay {
+    /// The screens with slots.
+    pub const WITH_SLOTS: [InGameOverlay; 3] = [
+        InGameOverlay::Inventory,
+        InGameOverlay::Workbench,
+        InGameOverlay::Furnace,
+    ];
+}
+
+/// True while a screen with slots is open.
+pub fn slots_open(overlay: Option<Res<State<InGameOverlay>>>) -> bool {
+    overlay.is_some_and(|overlay| InGameOverlay::WITH_SLOTS.contains(overlay.get()))
+}
+
 /// True while the in-game menu is open.
 fn is_paused(pause: Option<&State<PauseState>>) -> bool {
     pause.is_some_and(|pause| *pause.get() == PauseState::Paused)

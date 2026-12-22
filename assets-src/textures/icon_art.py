@@ -1,4 +1,5 @@
-"""The icons of the interface, as data: item, status, equipment and warning icons.
+"""The icons of the interface, as data: item, status, equipment and warning icons, and two larger
+pictures: the player's figure and the arrow to a crafting result.
 
 Original work for Wanderlands, GPL-3.0 (see ATTRIBUTION.md). Nothing here is sampled or traced.
 The look is that of specification/INTERFACE.md, Icons, and of the approved interface mockups
@@ -627,4 +628,31 @@ EQUIPMENT: dict[str, Icon] = {
         shape("5 10 12 10 12 20 15 24 15 27 5 27", WHITE),
         shape("18 10 25 10 25 27 15 27 15 24 18 20", WHITE),
     ],
+}
+
+# ---------------------------------------------------------------- larger pictures
+
+
+def figure() -> Icon:
+    """The player's figure, seen from the front, as the mockups draw it."""
+    shirt, sleeve, skin, hair = "#0D8540", "#0A6A33", "#D9A679", "#E0B64A"
+    eye, belt = "#2B2F33", "#6B4428"
+    return [
+        Rect(20, 110, 17, 60, "#7A6648"),
+        Rect(39, 110, 17, 60, "#6B5A40"),
+        Rect(18, 46, 40, 64, shirt),
+        Rect(18, 96, 40, 6, belt),
+        *[Rect(x, 46, 17, 58, sleeve) for x in (0, 59)],
+        *[Rect(x, 92, 17, 12, skin) for x in (0, 59)],
+        Rect(18, 4, 40, 40, skin),
+        Rect(14, 0, 48, 12, sleeve),
+        *[Rect(x, 12, 6, 14, hair) for x in (18, 52)],
+        *[Rect(x, 24, 6, 6, eye) for x in (26, 44)],
+    ]
+
+
+# Each with its width and height in units.
+PICTURES_OF_SCREENS: dict[str, tuple[Icon, int, int]] = {
+    "figure": (figure(), 76, 170),
+    "arrow_down": ([shape("9 0 19 0 19 14 28 14 14 30 0 14 9 14", WHITE)], 28, 30),
 }

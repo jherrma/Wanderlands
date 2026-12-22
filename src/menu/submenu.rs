@@ -69,7 +69,7 @@ pub(super) fn sized_panel(size: Vec2) -> impl Bundle {
 /// The same, `width` wide with its edge and `height` high, over a screen in
 /// the colour of `behind`. With an `auto()` height it is as high as what it
 /// holds.
-pub(super) fn panel_over(behind: Paint, width: f32, height: Val) -> impl Bundle {
+pub(crate) fn panel_over(behind: Paint, width: f32, height: Val) -> impl Bundle {
     (
         Glass::new(GlassKind::Panel).over(behind),
         Node {

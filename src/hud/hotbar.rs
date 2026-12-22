@@ -1,17 +1,20 @@
 //! The hotbar of the heads-up display: the 9 hotbar slots in a row at the
 //! bottom middle of the screen, always on screen during play, with the slot
 //! in hand marked (`specification/ITEMS.md`, Inventory and stacking;
-//! `game-mechanics/MISC.md`, Stacking and inventory).
+//! `game-mechanics/MISC.md`, Stacking and inventory). It also serves the
+//! screens with slots, which have no hotbar of their own.
 
-use bevy::prelude::*;
+use bevy::{prelude::*, ui::RelativeCursorPosition};
 
-use crate::app_state::AppState;
+use crate::app_state::{AppState, InGameOverlay, slots_open};
 use crate::inventory::{HOTBAR_SLOTS, Slot};
 
 use super::HudPart;
-use super::slots::{ItemIcons, SLOT_GAP, SLOT_SIZE, key_number, show_slots, slot_view};
+use super::slots::{
+    ItemIcons, SLOT_GAP, SLOT_SIZE, key_number, light_slots, show_slots, slot_view,
+};
 use crate::glass::{GLASS_EDGE, Glass, GlassKind};
-use crate::theme::PANEL_CORNER;
+use crate::theme::{PANEL_CORNER, Paint};
 
 /// The space between the slots of the hotbar and the bottom of the screen
 /// (`game-mechanics/INTERFACE.md`, Interface: HUD). The approved mockup
@@ -27,6 +30,15 @@ pub const HOTBAR_WIDTH: f32 =
 /// How far the top of the hotbar's glass is above the bottom of the screen:
 /// what the bars that sit just above the hotbar count from.
 pub const HOTBAR_TOP: f32 = BELOW_SLOTS + SLOT_SIZE + PANEL_PADDING;
+
+/// Above the colour that a screen with slots lays over the world, and below the
+/// stack on the pointer.
+pub const HOTBAR_LAYER: GlobalZIndex = GlobalZIndex(6);
+
+/// The root of the hotbar and of each row of status bars above it, which stay
+/// on screen together.
+#[derive(Component, Debug)]
+pub struct HotbarGroup;
 
 /// The panel behind the slots of the hotbar of the heads-up display.
 #[derive(Component, Debug)]
@@ -44,7 +56,13 @@ impl Plugin for HotbarPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<ItemIcons>()
             .add_systems(OnEnter(AppState::InGame), spawn_hotbar)
-            .add_systems(Update, show_slots.run_if(in_state(AppState::InGame)));
+            .add_systems(
+                Update,
+                (
+                    (show_slots, light_slots).run_if(in_state(AppState::InGame)),
+                    serve_screens.run_if(state_changed::<InGameOverlay>),
+                ),
+            );
     }
 }
 
@@ -64,6 +82,7 @@ fn spawn_hotbar(mut commands: Commands) {
         .spawn((
             HudPart,
             HudHotbar,
+            HotbarGroup,
             DespawnOnExit(AppState::InGame),
             Node {
                 position_type: PositionType::Absolute,
@@ -76,6 +95,7 @@ fn spawn_hotbar(mut commands: Commands) {
         .with_children(|bar| {
             bar.spawn((
                 HotbarPanel,
+                RelativeCursorPosition::default(),
                 Node {
                     padding: UiRect::all(px(PANEL_PADDING - GLASS_EDGE)),
                     border: UiRect::all(px(GLASS_EDGE)),
@@ -87,12 +107,45 @@ fn spawn_hotbar(mut commands: Commands) {
             .with_children(|panel| {
                 panel.spawn(hotbar_row()).with_children(|row| {
                     for slot in 0..HOTBAR_SLOTS {
-                        row.spawn(slot_view(Slot::Hotbar(slot)))
-                            .with_child(key_number(slot));
+                        row.spawn((
+                            slot_view(Slot::Hotbar(slot)),
+                            RelativeCursorPosition::default(),
+                        ))
+                        .with_child(key_number(slot));
                     }
                 });
             });
         });
+}
+
+/// Lifts the hotbar and the status bars over the colour of a screen with slots
+/// while one is open: they serve the screen beside its panel
+/// (`specification/INTERFACE.md`, Hotbar and status bars).
+fn serve_screens(
+    mut commands: Commands,
+    overlay: Option<Res<State<InGameOverlay>>>,
+    group: Query<Entity, With<HotbarGroup>>,
+    children: Query<&Children>,
+    mut sheets: Query<&mut Glass>,
+) {
+    let open = slots_open(overlay);
+    let behind = if open {
+        Paint::BehindSlots
+    } else {
+        Paint::Clear
+    };
+    for root in &group {
+        if open {
+            commands.entity(root).insert(HOTBAR_LAYER);
+        } else {
+            commands.entity(root).remove::<GlobalZIndex>();
+        }
+        for part in children.iter_descendants(root) {
+            if let Ok(mut glass) = sheets.get_mut(part) {
+                glass.behind = behind;
+            }
+        }
+    }
 }
 
 #[cfg(test)]

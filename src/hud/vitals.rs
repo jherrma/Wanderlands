@@ -25,6 +25,7 @@ use crate::player::movement::Body;
 use crate::theme::Paint;
 
 use super::HudPart;
+use super::hotbar::HotbarGroup;
 use super::status_bar::{
     ABOVE_HOTBAR, SEGMENT_CORNER, SegmentFill, fill_corners, row_above_hotbar, spawn_status_bar,
     status_picture,
@@ -138,6 +139,7 @@ fn spawn_vitals(
         .spawn((
             DespawnOnExit(AppState::InGame),
             HudPart,
+            HotbarGroup,
             // Below the hotbar, so that the bars' shadows do not lie on it.
             ZIndex(-1),
             Node {
