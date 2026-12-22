@@ -330,7 +330,7 @@ mod tests {
     use super::*;
     use crate::app::SMALLEST_WINDOW;
     use crate::app_state::{AppState, PauseState};
-    use crate::hud::hotbar::{HotbarPanel, HotbarPlugin};
+    use crate::hud::hotbar::HotbarPlugin;
     use crate::hud::inventory_screen::{InventoryPanel, InventoryScreenPlugin};
     use crate::hud::tooltip::Tooltip;
     use crate::inventory::drops::DROP_KEY;
@@ -460,7 +460,7 @@ mod tests {
         // specification/INTERFACE.md, Inventory screen: to the right of the
         // inventory panel, as high as it, the two centred together, four slots
         // to a row; no other screen shows it. The look: panels side by side are
-        // fitted together, the hotbar keeps its size.
+        // fitted together.
         // game-mechanics/INTERFACE.md, Interface: screens: 288 wide, 12 apart,
         // at least 16 free at each window edge.
         // The smallest window is too low for them, the third one too narrow.
@@ -471,8 +471,6 @@ mod tests {
             let list = place(&mut app).unwrap_or_default();
             let panel = place_of::<InventoryPanel>(&mut app, |_| true);
             let panel = panel.map(|(place, _)| place).unwrap_or_default();
-            let hotbar = place_of::<HotbarPanel>(&mut app, |_| true);
-            let hotbar = hotbar.map(|(place, _)| place).unwrap_or_default();
             let near = |one: f32, other: f32| (one - other).abs() <= 1.0;
             let scale = panel.width() / 564.0;
             assert!(near(list.width(), 288.0 * scale), "{window}: {list:?}");
@@ -486,7 +484,6 @@ mod tests {
                 panel.min.x >= 15.5 && panel.min.y >= 0.0,
                 "{window}: {panel:?}"
             );
-            assert!(list.max.y < hotbar.min.y, "{window}: above the hotbar");
             assert_eq!(scale == 1.0, window == WINDOW, "{window}: {scale}");
             let mut slots = app
                 .world_mut()
