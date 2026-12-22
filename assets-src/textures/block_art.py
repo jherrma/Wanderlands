@@ -670,28 +670,28 @@ pppppBppppBppppp
 """,
     tones(workbench="p_q", oak_bark="B"),
 )
-# As the workbench of the interface mockups: a dark work surface, two square marks and a bar.
+# The side of the bench: its thick top, two legs and a brace, a hammer and a saw hanging on it.
 picture(
     "workbench_side",
     """
 cccccccccccccccc
 BBBBBBBBBBBBBBBB
 BBBBBBBBBBBBBBBB
-BBBBBBBBBBBBBBBB
 qqqqqqqqqqqqqqqq
-pppppppppppppppp
-pppBBBppppBBBppp
-pppBBBppppBBBppp
-pppBBBppppBBBppp
-pppppppppppppppp
-pppppppppppppppp
-pppBBBBBBBBBBppp
-pppBBBBBBBBBBppp
-pppppppppppppppp
-pppppppppppppppp
-pppppppppppppppp
+BBppppppppppppBB
+BBmmmmmpppBBBpBB
+BBmmmmmpppBpBpBB
+BBppBBppppBBBpBB
+BBppBBppppmmmpBB
+BBppBBppppmmspBB
+BBppBBppppmmmpBB
+BBppBBppppmmspBB
+BBppppppppmmpsBB
+BBppppppppppppBB
+BBBBBBBBBBBBBBBB
+BBppppppppppppBB
 """,
-    tones(workbench="p_q", oak_bark="B_c"),
+    tones(workbench="p_q", oak_bark="B_c", stone="ms"),
 )
 
 # A post and two rails of oak on a dark ground, so a row of fences reads as one fence.
