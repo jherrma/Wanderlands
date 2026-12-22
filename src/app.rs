@@ -14,7 +14,8 @@ pub fn run() {
     App::new()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(primary_window()),
-            // Closing the window asks first, as Quit does (`menu`).
+            // Closing the window asks first, as Quit does, or saves the open
+            // world first (`menu`).
             close_when_requested: false,
             ..default()
         }))
