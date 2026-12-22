@@ -1438,12 +1438,12 @@ fn on_slider_change(
 /// selects the row; whether the setting is on is kept.
 fn on_step_chosen(
     activate: On<Activate>,
-    bars: Query<&LadderStep>,
+    steps: Query<&LadderStep>,
     mut selection: ResMut<SettingsSelection>,
     mut settings: ResMut<Settings>,
     data_folder: Option<Res<DataFolder>>,
 ) {
-    let Ok(LadderStep(ladder, step)) = bars.get(activate.entity) else {
+    let Ok(LadderStep(ladder, step)) = steps.get(activate.entity) else {
         return;
     };
     selection.0 = ladder.action();
@@ -2553,7 +2553,7 @@ mod tests {
             }
             select(&mut app, row);
             let ring = Paint::Focus.colour(scheme(&app));
-            let selection = *app.world().resource::<SettingsSelection>();
+            let section = |action| matches!(action, SettingsAction::Section(_));
             let mut controls = app
                 .world_mut()
                 .query::<(&FocusShown<SettingsAction>, &Outline)>();
@@ -2562,7 +2562,7 @@ mod tests {
                     outline.color.to_srgba().to_u8_array()[..3]
                         == ring.to_srgba().to_u8_array()[..3]
                         && outline.color.alpha() > 0.0,
-                    selection.focuses(&control.0),
+                    control.0 == row || (section(control.0) && section(row)),
                     "{:?} with {row:?} selected",
                     control.0
                 );
