@@ -431,6 +431,8 @@ pub enum TextStyle {
     PanelTitle,
     WorldName,
     Button,
+    /// A character on a key of the on-screen keyboard.
+    KeyCharacter,
     /// The name of a setting.
     Setting,
     Label,
@@ -452,6 +454,8 @@ impl TextStyle {
             TextStyle::PanelTitle => (20.0, FontWeight::SEMIBOLD),
             TextStyle::WorldName => (16.0, FontWeight::SEMIBOLD),
             TextStyle::Button => (15.0, FontWeight::SEMIBOLD),
+            // The weight is that of the approved mockup; the game spec gives none.
+            TextStyle::KeyCharacter => (17.0, FontWeight::MEDIUM),
             TextStyle::Setting => (15.0, FontWeight::MEDIUM),
             TextStyle::Label => (13.0, FontWeight::MEDIUM),
             TextStyle::Switch => (13.0, FontWeight::SEMIBOLD),

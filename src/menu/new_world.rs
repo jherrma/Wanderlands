@@ -35,7 +35,7 @@ use super::submenu::{
     submenu_screen,
 };
 use super::switch::{NEW_WORLD_SWITCH_HEIGHT, SwitchSide, switch_side, switch_track};
-use super::text_field::{TextField, text_field, type_key};
+use super::text_field::{Keystroke, TextField, Typing, add_typing, text_field, type_key};
 use crate::app_state::AppState;
 use crate::controls::{Action, Controls};
 use crate::difficulty::Difficulty;
@@ -161,17 +161,17 @@ impl NewWorldForm {
         }
     }
 
-    /// Does what a key press does to the field of `action`.
-    fn type_key(&mut self, action: NewWorldAction, input: &KeyboardInput) {
+    /// Does `stroke` to the field of `action`.
+    fn type_key(&mut self, action: NewWorldAction, stroke: &Keystroke) {
         match action {
             NewWorldAction::Name => {
                 let before = self.name.clone();
-                type_key(&mut self.name, input, fits_world_name);
+                type_key(&mut self.name, stroke, fits_world_name);
                 if self.name != before {
                     self.problem = None;
                 }
             }
-            NewWorldAction::Seed => type_key(&mut self.seed, input, |seed| {
+            NewWorldAction::Seed => type_key(&mut self.seed, stroke, |seed| {
                 seed_of(seed).is_some() && seed.len() <= MAX_SEED_DIGITS
             }),
             _ => {}
@@ -268,9 +268,9 @@ pub struct NewWorldPlugin;
 
 impl Plugin for NewWorldPlugin {
     fn build(&self, app: &mut App) {
+        add_typing(app);
         app.init_resource::<NewWorldForm>()
             .init_resource::<NewWorldSelection>()
-            .add_message::<KeyboardInput>()
             .add_systems(OnEnter(MenuScreen::NewWorld), spawn_screen)
             .add_systems(OnExit(MenuScreen::NewWorld), full_size)
             .add_systems(
@@ -434,15 +434,15 @@ fn choice<const SIDES: usize>(
 fn navigate_with_keys(
     mut commands: Commands,
     controls: Controls,
-    mut typed: MessageReader<KeyboardInput>,
+    mut typed: Typing,
     mut selection: ResMut<NewWorldSelection>,
     mut form: ResMut<NewWorldForm>,
     buttons: Query<(Entity, &NewWorldAction)>,
     mut next_screen: ResMut<NextState<MenuScreen>>,
 ) {
-    for input in typed.read() {
+    for stroke in typed.read() {
         if selection.types() {
-            form.type_key(selection.0, input);
+            form.type_key(selection.0, &stroke);
         }
     }
     if controls.just_pressed(Action::Cancel) {
