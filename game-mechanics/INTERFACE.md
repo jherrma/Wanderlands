@@ -68,7 +68,7 @@ How strongly the world behind a glass piece is blurred (the blur radius).
 | Glass piece | Blur |
 |---|---|
 | Panel, hotbar | 24 |
-| Small glass piece over the world: status bar, tooltip, message, debug overlay sheet, button placed straight over the world | 16 |
+| Small glass piece over the world: status bar, tooltip, message, button placed straight over the world | 16 |
 | Button on a panel | 8 |
 | Scene behind a submenu (softened all over) | 32 |
 
@@ -80,7 +80,7 @@ How strongly the world behind a glass piece is blurred (the blur radius).
 | Inner card corner radius | 14 (list rows of the difficulty screen: 12) |
 | Button and text field corner radius | 12 |
 | Slot corner radius | 10 |
-| Small glass sheet corner radius (tooltip, message, debug overlay sheet) | 10 |
+| Small glass sheet corner radius (tooltip, message) | 10 |
 | Panel padding | 24 |
 | Slot size | 52 |
 | Result slot of the workbench | 72 |
@@ -116,7 +116,7 @@ How strongly the world behind a glass piece is blurred (the blur radius).
 | Hint line | 12 |
 | Message | 12, medium |
 | Stack count | 12, bold |
-| Debug overlay | 11, fixed width, line height 16 |
+| Debug overlay | 20, fixed width, bold, line height 28 |
 
 ## Interface: icons
 
@@ -136,7 +136,7 @@ How strongly the world behind a glass piece is blurred (the blur radius).
 | Block highlight | a light outline 2 thick on screen at every distance, along the block's edges, a thin dark line just outside it, a faint light wash on the faces |
 | Message area | 20 from the left edge, 24 from the bottom edge, 336 wide; messages 6 apart |
 | Opened message area | one panel 336 by 470 in the same place |
-| Debug overlay | sheets 250 wide, 16 from the top left and top right corners |
+| Debug overlay | no background; white text with a dark edge 2 thick, 16 from the top left and top right corners |
 
 ## Interface: tooltip
 
