@@ -54,11 +54,18 @@ This file states what items are for and which items the MVP has. It is part of t
 
 ## The item list
 
-- When the player opens the inventory, a panel next to it lists every item of the game.
+- When the player opens the inventory, a panel next to it lists every item of the game, unless the player has turned the item list off in the settings (`MENUS.md`). With the list off, the inventory panel stands centred on its own.
 - In survival mode the list is read-only: the player can look through it but takes nothing from it.
 - In creative mode the player picks items from the list onto the pointer (`GAME-MODES.md`): a click puts one of the item on the pointer, and a shift click a full stack of it. A click on the item already carried adds one to it, and a shift click fills it to a full stack. A click on another item replaces the carried one with it.
 - The list shows blocks first, then the other items. It has no group headings.
 - A search field stands above the list. While text is in it, the list shows only the entries whose name contains that text, in capital or small letters. It takes typing once the player clicks into it, not from the opening of the inventory. While the player types in it, the keys type and do nothing else.
+
+## Boat
+
+- **Boat.** origin: reference. A wooden boat, crafted from planks at the workbench (`RECIPES.md`). There is one boat, whatever the tree type of its planks.
+- Using it on water places it, floating. Using a placed boat boards it. The player steers it with the movement keys and the view, and Control leaves it.
+- A boat is clearly faster on water than swimming. On land it does not get anywhere.
+- Hitting an empty boat breaks it, and it drops the boat item. A placed boat stays where it is left and is saved with the world.
 
 ## Tools
 
@@ -169,6 +176,11 @@ A material sets two things: how fast its tools work, and which ores its pickaxe 
 - A pickaxe too weak for a block breaks it in the time that its material has in `game-mechanics/BREAKING-TIMES.md` (Breaking times), with no drop.
 - So the player progresses in order: wood, then stone or copper, then iron for gold ore and diamond ore, then diamond for obsidian.
 - Shovel, axe and hoe of every material do their work; a better material only makes the shovel and the axe faster.
+
+## Leather and saddle
+
+- **Leather.** origin: reference. Dropped by a killed cow (`MOBS.md`).
+- **Saddle.** origin: reference. Crafted from leather at the workbench (`RECIPES.md`) and put on a tamed horse (`MOBS.md`, Horses). One saddle does not stack.
 
 ## Not in the MVP
 
