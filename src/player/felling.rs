@@ -65,7 +65,7 @@ mod tests {
     use crate::blocks::tree_type::TreeType;
     use crate::items::tools::Material;
     use crate::player::bonemeal::use_bonemeal;
-    use crate::player::ground::{BlockEditor, Ground};
+    use crate::player::ground::BlockEditor;
     use crate::world::streaming::MadeWorld;
     use crate::worldgen::WorldSeed;
     use crate::worldgen::features::trees::{Part, sapling_tree};
