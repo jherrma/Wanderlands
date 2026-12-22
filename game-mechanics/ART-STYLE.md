@@ -28,6 +28,7 @@ How every block face is drawn. origin: original. Status of every line: operator.
 - The direction of the marks tells the material: dirt and stone have squarish marks with no direction; bark has upright lines; the seams of planks are level lines; the top of the grass block has small level light flecks and small square dark tufts.
 - **Dirt**: a few dark clods and light crumbs.
 - **Grass block**: its top is grass with tufts and flecks; its side is a grass band a few pixels high, with its top row in the light tone and short square drips hanging from it into the dirt below; its bottom is dirt, the same face as the dirt block.
+- **Tilled dirt**: dirt with level furrows on top. Dry, it is in the dirt tones. Wet, it looks wet at a glance: clearly darker, with small patches of water standing in the furrows, and no gloss or shine. Status: operator that wet looks wet; the way it does is proposed.
 - **Stone**: fewer and larger marks than dirt, dark and light. That the pattern repeats from block to block may be visible.
 - **Log**: the side is bark with upright dark grooves and shorter light ridges; the end is a bark frame around a heartwood square with cut corners, one square growth ring and a small core.
 - **Planks**: four narrow boards, each with a light top row and a dark seam under it; some boards have an upright joint, at different places on different boards, so the joints are staggered. Every tree type's planks have this layout.
@@ -41,6 +42,7 @@ The three tones of each material (see Block textures: look). Status: operator. T
 | Material | Base | Dark | Light |
 |---|---|---|---|
 | Dirt (also the lower part of the grass block's side, and its bottom) | `#8A5A3A` | `#754A2E` | `#9B6A47` |
+| Wet tilled dirt (status: proposed; its water patches use the water tones) | `#5C3A28` | `#4A2D1F` | `#6E4A35` |
 | Grass (top of the grass block, band on its side) | `#4FA83E` | `#3F9033` | `#5FBF4A` |
 | Stone | `#8D949A` | `#6F767C` | `#A9B0B6` |
 
