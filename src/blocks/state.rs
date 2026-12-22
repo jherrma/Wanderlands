@@ -17,6 +17,9 @@ use std::fmt;
 pub const TREE_TYPE: &str = "tree_type";
 /// The name of a log's orientation state.
 pub const ORIENTATION: &str = "orientation";
+/// The name of a log's grown state: whether it grew as part of a tree. A log
+/// without it, as one the player placed or one of an older save, did not.
+pub const GROWN: &str = "grown";
 /// The name of the facing state of stairs, the furnace and the wooden door,
 /// and of the side a torch is set on.
 pub const FACING: &str = "facing";

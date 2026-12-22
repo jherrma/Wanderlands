@@ -16,6 +16,7 @@ use bevy::math::IVec3;
 
 use crate::items::tools::{Tool, ToolClass};
 
+use crate::blocks::state::{BlockStates, GROWN, YES};
 use crate::blocks::times;
 use crate::blocks::tree_type::TreeType;
 use crate::modes::GameMode;
@@ -188,6 +189,13 @@ impl LogAxis {
             LogAxis::Z
         }
     }
+}
+
+/// Whether the block `id` in the states `states` is a log that grew as part
+/// of a tree (`specification/BLOCKS.md`, Trees, Felling a tree). A log
+/// without the state counts as placed.
+pub fn is_grown_log(id: &str, states: &BlockStates) -> bool {
+    WoodKind::from_id(id) == Some(WoodKind::Log) && states.get(GROWN) == Some(YES)
 }
 
 /// One placed log: its tree-type state and its orientation state.

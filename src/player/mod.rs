@@ -9,6 +9,7 @@ pub mod cursor;
 pub mod death;
 pub mod eating;
 pub mod fall;
+pub(crate) mod felling;
 pub mod ground;
 pub mod health;
 pub mod hitting;
@@ -2153,6 +2154,206 @@ mod tests {
             .resource::<Messages<crate::sound::play::PlayerSound>>();
         let heard: Vec<_> = sounds.iter_current_update_messages().collect();
         assert_eq!(heard, [&crate::sound::play::PlayerSound::ToolBreaks]);
+    }
+
+    const LOG: &str = "wanderlands:block:log";
+
+    /// The lowest log of the trunk of [`yard_with_a_tree`] that the player
+    /// sees: the trunk stands ahead of them on the ground.
+    const TRUNK_FOOT: IVec3 = IVec3::new(2, 65, 0);
+
+    /// A yard with an oak trunk two by two logs wide and `height` high,
+    /// grown as part of a tree.
+    fn yard_with_a_tree(height: i32) -> Yard {
+        let mut yard = Yard::default();
+        for y in 0..height {
+            for (x, z) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                put_log(&mut yard, TRUNK_FOOT + IVec3::new(x, y, z), true);
+            }
+        }
+        yard
+    }
+
+    /// Puts an upright oak log at `pos`, one that `grew` as part of a tree or
+    /// one without the grown state, as a placed one and one of an old save.
+    fn put_log(yard: &mut Yard, pos: IVec3, grew: bool) {
+        use crate::blocks::tree_type::TreeType;
+        use crate::worldgen::features::trees::grown_states;
+
+        let states = if grew {
+            grown_states(LOG, TreeType::Oak).unwrap_or_default()
+        } else {
+            crate::blocks::state::tree_states("oak")
+        };
+        assert!(yard.put_block_with_states(pos, LOG, &states));
+    }
+
+    /// Holds the break button on the log at `pos` of `yard` for `ticks`
+    /// ticks, with `item` in hand, ducking if `ducks`.
+    fn chop(
+        mode: GameMode,
+        yard: Yard,
+        pos: IVec3,
+        item: ItemStack,
+        ducks: bool,
+        ticks: u32,
+    ) -> App {
+        let mut app = app_in_the_yard(mode, yard);
+        holding(&mut app, &[(0, item)], 0);
+        if ducks {
+            keys(&mut app).press(KeyCode::ControlLeft);
+            app.update();
+        }
+        look_at(&mut app, pos);
+        hold_left(&mut app, ticks);
+        release_left(&mut app);
+        app
+    }
+
+    fn tool(id: &str) -> ItemStack {
+        ItemStack::new(id, 1)
+    }
+
+    /// The ticks an iron axe needs for `logs` logs: 0.5 s for one
+    /// (`game-mechanics/BREAKING-TIMES.md`, Breaking times), and half of that
+    /// more for each further one (Felling a tree).
+    fn iron_ticks(logs: u32) -> u32 {
+        5 * (logs + 1)
+    }
+
+    #[test]
+    fn an_axe_fells_every_log_that_is_not_lower_and_each_drops_where_it_was() {
+        // specification/BLOCKS.md, Trees, Felling a tree.
+        let axe = tool("wanderlands:item:iron_axe");
+        let struck = TRUNK_FOOT + IVec3::Y;
+        let yard = yard_with_a_tree(4);
+        let app = chop(GameMode::Survival, yard, struck, axe, false, iron_ticks(12));
+        let mut dropped = Vec::new();
+        for (pos, stack) in &app.world().resource::<Yard>().dropped {
+            assert_eq!(
+                (stack.id.as_str(), stack.count),
+                ("wanderlands:item:log", 1)
+            );
+            dropped.push(pos.to_array());
+        }
+        dropped.sort_unstable();
+        let mut above = Vec::new();
+        for (x, z) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+            let foot = TRUNK_FOOT + IVec3::new(x, 0, z);
+            assert_eq!(block(&app, foot).as_deref(), Some(LOG), "lower: {foot}");
+            for y in 1..4 {
+                let pos = foot + IVec3::Y * y;
+                assert_eq!(block(&app, pos), None, "{pos}");
+                above.push(pos.to_array());
+            }
+        }
+        above.sort_unstable();
+        assert_eq!(dropped, above);
+    }
+
+    #[test]
+    fn a_felled_tree_leaves_placed_logs_and_the_grown_logs_behind_them() {
+        // specification/BLOCKS.md, Trees, Felling a tree: only through other
+        // grown logs.
+        let placed = TRUNK_FOOT + IVec3::new(0, 1, -1);
+        let behind = placed - IVec3::Z;
+        let mut yard = yard_with_a_tree(2);
+        put_log(&mut yard, placed, false);
+        put_log(&mut yard, behind, true);
+        let axe = tool("wanderlands:item:iron_axe");
+        let ticks = iron_ticks(8);
+        let app = chop(GameMode::Survival, yard, TRUNK_FOOT, axe, false, ticks);
+        assert_eq!(broken(&app).len(), 8, "the trunk is felled");
+        for pos in [placed, behind] {
+            assert_eq!(block(&app, pos).as_deref(), Some(LOG), "{pos}");
+        }
+    }
+
+    #[test]
+    fn a_placed_log_breaks_alone_with_an_axe() {
+        // specification/BLOCKS.md, Trees, Felling a tree: a placed log, or
+        // one whose history is not known, is no grown log.
+        let mut yard = Yard::default();
+        put_log(&mut yard, TRUNK_FOOT, false);
+        put_log(&mut yard, TRUNK_FOOT + IVec3::Y, true);
+        let axe = tool("wanderlands:item:iron_axe");
+        let ticks = iron_ticks(1);
+        let app = chop(GameMode::Survival, yard, TRUNK_FOOT, axe, false, ticks);
+        let places: Vec<IVec3> = broken(&app).iter().map(|b| b.pos).collect();
+        assert_eq!(places, [TRUNK_FOOT]);
+    }
+
+    #[test]
+    fn felling_takes_half_the_time_of_a_log_more_for_each_further_log() {
+        // game-mechanics/BREAKING-TIMES.md, Felling a tree. The gold axe
+        // takes 0.25 s for one log, so 0.375 s for two, rounded up to 8 ticks
+        // (Time), and 0.5 s for three.
+        for (logs, ticks) in [(1, 5), (2, 8), (3, 10)] {
+            for (held, down) in [(ticks - 1, 0), (ticks, logs)] {
+                let mut yard = Yard::default();
+                for y in 0..logs {
+                    put_log(&mut yard, TRUNK_FOOT + IVec3::Y * y, true);
+                }
+                let axe = tool("wanderlands:item:gold_axe");
+                let app = chop(GameMode::Survival, yard, TRUNK_FOOT, axe, false, held);
+                let broken = broken(&app).len();
+                assert_eq!(broken, down as usize, "{logs} logs, {held} ticks");
+            }
+        }
+    }
+
+    #[test]
+    fn each_felled_log_wears_the_axe_by_one_use() {
+        // game-mechanics/BREAKING-TIMES.md, Felling a tree.
+        let axe = tool("wanderlands:item:iron_axe");
+        let (yard, ticks) = (yard_with_a_tree(2), iron_ticks(8));
+        let app = chop(
+            GameMode::Survival,
+            yard,
+            TRUNK_FOOT,
+            axe.clone(),
+            false,
+            ticks,
+        );
+        assert_eq!(hotbar_slot(&app, 0), Some(axe.with_wear(8)));
+    }
+
+    #[test]
+    fn the_whole_tree_comes_down_when_the_axe_breaks_partway() {
+        // specification/BLOCKS.md, Trees, Felling a tree. The iron axe lasts
+        // 250 uses (game-mechanics/TOOLS-AND-WEAPONS.md, Wear).
+        let axe = tool("wanderlands:item:iron_axe").with_wear(247);
+        let (yard, ticks) = (yard_with_a_tree(2), iron_ticks(8));
+        let app = chop(GameMode::Survival, yard, TRUNK_FOOT, axe, false, ticks);
+        assert_eq!(hotbar_slot(&app, 0), None, "the axe broke");
+        assert_eq!(broken(&app).len(), 8);
+    }
+
+    #[test]
+    fn a_ducking_player_and_one_without_an_axe_break_one_log_in_its_own_time() {
+        // specification/BLOCKS.md, Trees, Felling a tree; the times of a log
+        // with the iron axe and by hand: game-mechanics/BREAKING-TIMES.md.
+        for (item, ducks, ticks) in [
+            ("wanderlands:item:iron_axe", true, 10),
+            ("wanderlands:item:iron_shovel", false, 60),
+        ] {
+            let yard = yard_with_a_tree(2);
+            let item = tool(item);
+            let app = chop(GameMode::Survival, yard, TRUNK_FOOT, item, ducks, ticks);
+            let places: Vec<IVec3> = broken(&app).iter().map(|b| b.pos).collect();
+            assert_eq!(places, [TRUNK_FOOT], "ducking: {ducks}");
+        }
+    }
+
+    #[test]
+    fn in_creative_an_axe_fells_a_tree_at_once_unless_the_player_ducks() {
+        // specification/BLOCKS.md, Trees, Felling a tree.
+        for (ducks, down) in [(false, 8), (true, 1)] {
+            let axe = tool("wanderlands:item:iron_axe");
+            let yard = yard_with_a_tree(2);
+            let app = chop(GameMode::Creative, yard, TRUNK_FOOT, axe, ducks, 1);
+            assert_eq!(broken(&app).len(), down, "ducking: {ducks}");
+        }
     }
 
     #[test]

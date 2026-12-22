@@ -28,8 +28,10 @@ use crate::inventory::Inventory;
 use crate::items::stack::ItemStack;
 use crate::items::tools::Tool;
 use crate::modes::GameMode;
+use crate::player::felling::{felling_time, further_logs};
 use crate::player::ground::BlockEditor;
 use crate::player::hunger::{BREAK_UNITS, PlayerHunger};
+use crate::player::movement::Body;
 use crate::player::pointing::{Pointed, PointedAt};
 use crate::player::wear::ToolWear;
 use crate::worldgen::seed::SplitMix64;
@@ -111,8 +113,9 @@ pub struct BlockBroken {
 }
 
 /// One tick of breaking in the world `G`. The block the player breaks wears
-/// the tool in hand by one use; what comes down with it, such as a torch set
-/// on it, does not.
+/// the tool in hand by one use, and so does each further log of a tree that
+/// an axe fells (`felling`); what else comes down with a block, such as a
+/// torch set on it, does not.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn break_pointed<G: BlockEditor>(
     controls: Controls,
@@ -123,6 +126,7 @@ pub(crate) fn break_pointed<G: BlockEditor>(
     mut world: ResMut<G>,
     mut broken: MessageWriter<BlockBroken>,
     mut players: Query<&mut PlayerHunger>,
+    bodies: Query<&Body>,
     mut wear: ToolWear,
 ) {
     let mode = mode.map_or_else(GameMode::default, |mode| *mode);
@@ -135,18 +139,31 @@ pub(crate) fn break_pointed<G: BlockEditor>(
     };
     let id = block.and_then(|block| world.block_id(block).map(str::to_owned));
     let held = controls.pressed(Action::Break) && id.is_some();
+    let ducking = bodies.iter().any(|body| body.ducking);
+    let further = match block.filter(|_| held) {
+        Some(block) => further_logs(&*world, block, tool, ducking),
+        None => Vec::new(),
+    };
     let done = progress.tick(held, block, |_| {
-        id.as_deref()
-            .and_then(|id| breaking::break_time(id, tool, mode))
+        let one = breaking::break_time(id.as_deref()?, tool, mode)?;
+        Some(felling_time(one, further.len()))
     });
     let Some((pos, id)) = done.zip(id) else {
         return;
     };
-    let all_broken = break_with_attached(&mut *world, pos, id, tool);
-    if !all_broken.is_empty()
+    let mut all_broken = break_with_attached(&mut *world, pos, id, tool);
+    let mut uses = u32::from(!all_broken.is_empty());
+    for log in further {
+        if let Some(id) = world.block_id(log).map(str::to_owned) {
+            let broken = break_with_attached(&mut *world, log, id, tool);
+            uses += u32::from(!broken.is_empty());
+            all_broken.extend(broken);
+        }
+    }
+    if uses > 0
         && let Some(inventory) = inventory.as_mut()
     {
-        wear.wear(inventory, mode, 1);
+        wear.wear(inventory, mode, uses);
     }
     for done in all_broken {
         broken.write(done);
