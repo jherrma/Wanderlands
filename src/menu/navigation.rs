@@ -11,7 +11,8 @@ use bevy::prelude::*;
 use bevy::ui::Pressed;
 use bevy::ui_widgets::Activate;
 
-use super::buttons::button_colour;
+use super::buttons::repaint_button;
+use crate::theme::{Edge, Fill};
 
 /// The keys that press the selected button.
 pub(crate) const CONFIRM_KEYS: [KeyCode; 3] =
@@ -110,20 +111,22 @@ pub(super) fn select_hovered<S: MenuSelection>(
     }
 }
 
-/// The selected button has the strongest colour; hovering and pressing a
+/// The selected button has the focus ring; hovering and pressing a
 /// button of the open group give visible feedback (`specification/MENUS.md`).
+#[allow(clippy::type_complexity)]
 pub(super) fn show_button_state<S: MenuSelection>(
     selection: Res<S>,
-    mut buttons: Query<(&S::Action, &Hovered, Has<Pressed>, &mut BackgroundColor)>,
+    mut buttons: Query<(&S::Action, &Hovered, Has<Pressed>, &mut Fill, &mut Edge)>,
 ) {
-    for (action, hovered, pressed, mut colour) in &mut buttons {
+    for (action, hovered, pressed, mut fill, mut edge) in &mut buttons {
         let open = selection.is_open(action);
-        let wanted = button_colour(
+        repaint_button(
+            &mut fill,
+            &mut edge,
             open && selection.selected() == *action,
             open && hovered.get(),
             open && pressed && selection.shows_press(action),
         );
-        colour.set_if_neq(BackgroundColor(wanted));
     }
 }
 

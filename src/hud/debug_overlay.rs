@@ -17,8 +17,9 @@
 use bevy::prelude::*;
 
 use crate::app_state::{AppState, playing};
+use crate::glass::glass_sheet;
 use crate::player::movement::Body;
-use crate::text::font::interface_text;
+use crate::text::font::debug_text;
 
 /// The key that shows and hides the overlay (`specification/CONTROLS.md`).
 pub const TOGGLE_KEY: KeyCode = KeyCode::F3;
@@ -26,18 +27,11 @@ pub const TOGGLE_KEY: KeyCode = KeyCode::F3;
 /// How long the frame rate is measured before the shown value changes, in
 /// seconds of real time. Template value: the spec leaves it open (#478).
 const MEASURE_SECONDS: f32 = 1.0;
-/// Text size, in multiples of the font's pixel grid. Template value.
-const TEXT_SIZE: f32 = 2.0;
 /// Distance of the overlay from the top left corner, in logical pixels.
 /// Template value.
 const MARGIN: f32 = 8.0;
 /// Padding around the text, in logical pixels. Template value.
-const PADDING: f32 = 4.0;
-/// Text colour. Template value: the spec gives no colour.
-const TEXT_COLOUR: Color = Color::WHITE;
-/// A dark, half see-through panel behind the text, so it stays readable over
-/// bright sky and snow. Template value.
-const PANEL_COLOUR: Color = Color::srgba(0.0, 0.0, 0.0, 0.5);
+const PADDING: f32 = 8.0;
 
 /// The overlay's panel. It is spawned hidden with every world.
 #[derive(Component, Debug)]
@@ -121,19 +115,17 @@ fn spawn_overlay(mut commands: Commands) {
         DebugOverlay,
         Visibility::Hidden,
         Pickable::IGNORE,
-        Node {
+        glass_sheet(Node {
             position_type: PositionType::Absolute,
             left: px(MARGIN),
             top: px(MARGIN),
             padding: UiRect::all(px(PADDING)),
             ..default()
-        },
-        BackgroundColor(PANEL_COLOUR),
+        }),
         children![(
             DebugOverlayText,
             Text::new(overlay_text(None, IVec3::ZERO)),
-            interface_text(TEXT_SIZE),
-            TextColor(TEXT_COLOUR),
+            debug_text(),
             Pickable::IGNORE,
         )],
     ));

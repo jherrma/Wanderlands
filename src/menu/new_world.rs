@@ -14,21 +14,20 @@
 
 use bevy::{picking::hover::Hovered, prelude::*, ui_widgets::Activate};
 
-use super::buttons::MenuButton;
 use super::main_menu::{MenuScreen, NEW_WORLD_LABEL, menu_button};
 use super::navigation::{
     MenuSelection, press_selected_on_confirm, select_hovered, selection_step, show_button_state,
     stepped,
 };
-use super::submenu::{BACK_KEY, BACK_LABEL, submenu_header, submenu_screen};
+use super::submenu::{BACK_KEY, BACK_LABEL, submenu_header, submenu_panel, submenu_screen};
 use crate::app_state::AppState;
 use crate::difficulty::Difficulty;
 use crate::modes::GameMode;
 use crate::save::open_world::NewWorldSettings;
 use crate::text::font::interface_text;
 use crate::theme::{
-    CONTENT_WIDTH, EDGE_WIDTH, ROW_HEIGHT, SPACE_BUTTONS, SPACE_INSIDE, SPACE_SMALL, SURFACE,
-    corners, framed,
+    CARD_CORNER, CONTENT_WIDTH, EDGE_WIDTH, ROW_HEIGHT, SPACE_BUTTONS, SPACE_INSIDE, SPACE_SMALL,
+    TextStyle, button_paint,
 };
 
 /// The line under the screen's name.
@@ -183,23 +182,26 @@ fn spawn_screen(
         NewWorldScreen,
         DespawnOnExit(MenuScreen::NewWorld),
         submenu_screen(),
-        children![
-            submenu_header(NEW_WORLD_LABEL, NEW_WORLD_HINT),
-            choice_row(NewWorldAction::GameMode, GAME_MODE_LABEL, &choices),
-            choice_row(NewWorldAction::Difficulty, DIFFICULTY_LABEL, &choices),
-            (
-                Node {
-                    width: px(CONTENT_WIDTH),
-                    margin: UiRect::top(px(SPACE_BUTTONS)),
-                    column_gap: px(SPACE_SMALL),
-                    ..default()
-                },
-                children![
-                    menu_button(NewWorldAction::Create, CREATE_WORLD_LABEL),
-                    menu_button(NewWorldAction::Back, BACK_LABEL),
-                ],
-            ),
-        ],
+        children![(
+            submenu_panel(),
+            children![
+                submenu_header(NEW_WORLD_LABEL, NEW_WORLD_HINT),
+                choice_row(NewWorldAction::GameMode, GAME_MODE_LABEL, &choices),
+                choice_row(NewWorldAction::Difficulty, DIFFICULTY_LABEL, &choices),
+                (
+                    Node {
+                        width: px(CONTENT_WIDTH),
+                        margin: UiRect::top(px(SPACE_BUTTONS)),
+                        column_gap: px(SPACE_SMALL),
+                        ..default()
+                    },
+                    children![
+                        menu_button(NewWorldAction::Create, CREATE_WORLD_LABEL),
+                        menu_button(NewWorldAction::Back, BACK_LABEL),
+                    ],
+                ),
+            ]
+        )],
     ));
 }
 
@@ -209,27 +211,25 @@ fn spawn_screen(
 fn choice_row(action: NewWorldAction, label: &str, choices: &NewWorldChoices) -> impl Bundle {
     (
         action,
-        MenuButton,
         bevy::ui_widgets::Button,
         Hovered::default(),
         Node {
             width: px(CONTENT_WIDTH),
             height: px(ROW_HEIGHT),
             border: UiRect::all(px(EDGE_WIDTH)),
-            border_radius: corners(),
+            border_radius: BorderRadius::all(px(CARD_CORNER)),
             padding: UiRect::axes(px(SPACE_INSIDE), px(0)),
             justify_content: JustifyContent::SpaceBetween,
             align_items: AlignItems::Center,
             ..default()
         },
-        framed(),
-        BackgroundColor(SURFACE),
+        button_paint(false, false, false),
         children![
-            (Text::new(label), interface_text(2.0)),
+            (Text::new(label), interface_text(TextStyle::Setting)),
             (
                 ChoiceValue(action),
                 Text::new(value_text(action, choices)),
-                interface_text(2.0)
+                interface_text(TextStyle::Setting)
             ),
         ],
     )

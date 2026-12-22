@@ -167,13 +167,11 @@ to 22.
 - **Interface font:** Inter (SIL Open Font License 1.1), a proportional typeface, for all
   interface and in-game text, as the approved interface mockups use it
   (`specification/INTERFACE.md`). **Debug overlay font:** Liberation Mono (SIL Open Font
-  License 1.1), a fixed-width typeface, for the debug overlay only. Neither is in the repository
-  yet. Whoever adds them puts each in its own folder, `assets/fonts/inter/` and
-  `assets/fonts/liberation-mono/`, with its `OFL.txt` beside it and a line in `ATTRIBUTION.md`
-  (`AGENTS.md` rule 21), checks the licence from the font's own `OFL.txt`, and follows the rules
-  for fonts below.
-- **Ark Pixel Font** stays in the repository for now, as the font loaded until the interface
-  font above is added. What follows describes it.
+  License 1.1), a fixed-width typeface, for the debug overlay only. The files are
+  `assets/fonts/inter/InterVariable.ttf`, one variable font with every weight, and
+  `assets/fonts/liberation-mono/LiberationMono-Regular.ttf`, each with its `OFL.txt` beside it.
+- **Ark Pixel Font** stays in the repository for now, but the game does not load it. What follows
+  describes it.
 - **Former recommendation:** Ark Pixel Font, 12 px, proportional, outline TTF or OTF, as the font for the
   interface and in-game text. It is one author's own design under one licence (OFL-1.1), drawn on a
   12 px grid, and covers Latin, most Greek and Cyrillic, kana and most common CJK ideographs.
@@ -223,10 +221,8 @@ to 22.
   `assets/fonts/ark-pixel-12px/OFL.txt`; fallbacks in `assets/fonts/noto-sans/`,
   `assets/fonts/noto-sans-arabic/`, `assets/fonts/noto-sans-cjk/`. Ark ships per-language builds
   (latin, zh-Hans, zh-Hant, ja, ko); pick the one for the language.
-- **Not verified:** no font was loaded in Bevy. Whether Bevy renders these TTF files crisply with
-  font smoothing off (`FontSmoothing::None` in recent Bevy versions), whether it reads variable
-  fonts (Tiny5, Pixelify Sans), and whether Ark's Greek and Cyrillic subsets cover every letter of a
-  given language (check its `docs/info-12px-proportional.md` per language) are unchecked.
+- **Not verified:** whether Ark's Greek and Cyrillic subsets cover every letter of a
+  given language (check its `docs/info-12px-proportional.md` per language) is unchecked.
 
 ## Pixel-art editor
 

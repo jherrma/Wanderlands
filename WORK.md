@@ -119,14 +119,14 @@ Block, item, creature, sky and overlay textures, made with the tools in `TOOLS.m
 
 ## 7. ICO: icons and UI art
 
-Menu and interface art, the logo, HUD icons, item icons and the interface font (Ark Pixel Font, English build). Needs the art direction (TEX-01) and `ATTRIBUTION.md` (LIC-01). HUD and item icons need SPC-06 and SPC-03.
+Menu and interface art, the logo, HUD icons, item icons and the interface fonts (Inter, and Liberation Mono for the debug overlay). Needs the art direction (TEX-01) and `ATTRIBUTION.md` (LIC-01). HUD and item icons need SPC-06 and SPC-03.
 
 | ID | Title | Role | Depends on | Blocked by | Parallel with | Paths |
 | --- | --- | --- | --- | --- | --- | --- |
 | ICO-01 | Interface frames: buttons, panels, slots, cursor, crosshair | implementer | TEX-01, LIC-01 | none | all | `assets/ui/`, `assets-src/ui/` |
 | ICO-02 | Menu and settings icons (audio, video, controls, language, packs) | implementer | TEX-01, LIC-01 | none | all | `assets/ui/icons/`, `assets-src/ui/icons/` |
 | ICO-03 | Game logo of our own | implementer | TEX-01, LIC-01 | none | all | `assets/ui/logo/`, `assets-src/ui/` |
-| ICO-04 | Add the Ark Pixel Font (English build) with its `OFL.txt` | implementer | LIC-01 | none | all | `assets/fonts/ark-pixel-12px/`, `ATTRIBUTION.md` (ICO) |
+| ICO-04 | Add Inter (interface) and Liberation Mono (debug overlay), each with its `OFL.txt`; the Ark Pixel Font stays in the repository, not loaded | implementer | LIC-01 | none | all | `assets/fonts/inter/`, `assets/fonts/liberation-mono/`, `assets/fonts/ark-pixel-12px/`, `ATTRIBUTION.md` (ICO) |
 | ICO-05 | HUD icons for player stats | implementer | ICO-01, SPC-06 | game-mechanics/ | all | `assets/ui/hud/`, `assets-src/ui/hud/` |
 | ICO-06 | Item icons | implementer | ICO-01, SPC-03 | game-mechanics/ | all | `assets/ui/icons/items/`, `assets-src/ui/icons/items/` |
 
@@ -173,7 +173,7 @@ Translation keys with English as the fallback (rule 29), so a language can be ad
 | ID | Title | Role | Depends on | Blocked by | Parallel with | Paths |
 | --- | --- | --- | --- | --- | --- | --- |
 | I18N-01 | Translation keys and the English strings file; a missing key shows English | implementer | ENG-01, PAK-02 | none | all but ENG | `src/i18n/`, `assets/lang/en/` |
-| I18N-02 | Font lookup per language (English uses Ark Pixel Font) | implementer | I18N-01, ICO-04 | none | all but ENG | `src/i18n/` |
+| I18N-02 | Font lookup per language (English uses Inter) | implementer | I18N-01, ICO-04 | none | all but ENG | `src/i18n/` |
 | I18N-03 | Test: adding a language file needs no code change; missing keys never fail | implementer | I18N-01, TST-01 | none | all | `tests/i18n/` |
 
 ## 12. BLK: blocks and world data
@@ -267,7 +267,7 @@ Menus, settings, the HUD, inventory and crafting screens, chat, the pack screen 
 | ID | Title | Role | Depends on | Blocked by | Parallel with | Paths |
 | --- | --- | --- | --- | --- | --- | --- |
 | UI-01 | Spec: screens and how they connect (reference; the layouts are our own) | spec writer | none | none | all | `specs/ui.md` |
-| UI-02 | UI widgets from ICO art, pixel font at whole multiples, translated text | implementer | ICO-01, ICO-04, I18N-02, PAK-02 | none | all but ENG | `src/ui/widgets/` |
+| UI-02 | UI widgets from ICO art, text in Inter in the sizes and weights of the game spec, translated text | implementer | ICO-01, ICO-04, I18N-02, PAK-02 | none | all but ENG | `src/ui/widgets/` |
 | UI-03 | Main menu, world list, new world and settings screens | implementer | UI-01, UI-02, ENG-04 | none | all but ENG | `src/ui/menus/` |
 | UI-04 | Chat and command input | implementer | UI-02, ENG-03 | none | all but ENG | `src/ui/chat/` |
 | UI-05 | Pack screen: choose packs, order them, see the problem report | implementer | UI-03, PAK-04, PAK-05 | none | all but ENG | `src/ui/packs/` |

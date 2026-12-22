@@ -16,11 +16,13 @@ use super::navigation::{
 };
 use super::new_world::{DIFFICULTY_LABEL, difficulty_name};
 use super::pause_menu::PauseScreen;
-use super::submenu::{BACK_KEY, BACK_LABEL, submenu_footer, submenu_header, submenu_screen};
+use super::submenu::{
+    BACK_KEY, BACK_LABEL, submenu_footer, submenu_header, submenu_panel, submenu_screen,
+};
 use crate::difficulty::Difficulty;
 use crate::player::hunger::PlayerHunger;
 use crate::save::OpenWorld;
-use crate::theme::{ACCENT_EDGE, SPACE_INSIDE, SPACE_SMALL, corners};
+use crate::theme::{Fill, Paint, SPACE_INSIDE, SPACE_SMALL};
 
 /// The line under the screen's name.
 pub const DIFFICULTY_HINT: &str = "A new level applies at once and is saved with the world.";
@@ -147,19 +149,21 @@ fn spawn_screen(
     // Above the in-game menu it was opened from, which is a submenu too.
     screen.insert(GlobalZIndex(20));
     screen.with_children(|screen| {
-        screen.spawn(submenu_header(DIFFICULTY_LABEL, DIFFICULTY_HINT));
-        for level in Difficulty::ALL {
-            screen
-                .spawn(menu_button(
-                    DifficultyAction::Level(level),
-                    difficulty_name(level),
-                ))
-                .with_child(level_mark(level, level == current));
-        }
-        screen.spawn(submenu_footer(menu_button(
-            DifficultyAction::Back,
-            BACK_LABEL,
-        )));
+        screen.spawn(submenu_panel()).with_children(|panel| {
+            panel.spawn(submenu_header(DIFFICULTY_LABEL, DIFFICULTY_HINT));
+            for level in Difficulty::ALL {
+                panel
+                    .spawn(menu_button(
+                        DifficultyAction::Level(level),
+                        difficulty_name(level),
+                    ))
+                    .with_child(level_mark(level, level == current));
+            }
+            panel.spawn(submenu_footer(menu_button(
+                DifficultyAction::Back,
+                BACK_LABEL,
+            )));
+        });
     });
 }
 
@@ -173,10 +177,10 @@ fn level_mark(level: Difficulty, current: bool) -> impl Bundle {
             right: px(SPACE_INSIDE),
             bottom: px(SPACE_SMALL / 2.0),
             height: px(MARK_HEIGHT),
-            border_radius: corners(),
+            border_radius: BorderRadius::MAX,
             ..default()
         },
-        BackgroundColor(ACCENT_EDGE),
+        Fill(Paint::Focus),
         mark_visibility(current),
     )
 }

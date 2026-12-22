@@ -17,6 +17,7 @@ pub mod falling;
 pub mod fire;
 pub mod fluids;
 pub mod food;
+pub mod glass;
 pub mod hud;
 pub mod ids;
 pub mod inventory;
