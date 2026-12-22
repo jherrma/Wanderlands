@@ -15,6 +15,7 @@
 //! as frosted glass, so a plain [`crate::theme::Fill`] looks the same.
 
 pub mod blur;
+pub mod slot_shade;
 
 use bevy::{
     asset::uuid_handle,
@@ -38,7 +39,8 @@ pub const GLASS_EDGE: f32 = 1.0;
 pub enum GlassKind {
     /// A panel, or the hotbar.
     Panel,
-    /// A small sheet over the world: a message, the debug overlay.
+    /// A small sheet over the world: a status bar, a message, the debug
+    /// overlay.
     Sheet,
     /// The whole scene behind a submenu, softened under a veil.
     Backdrop,
@@ -59,11 +61,10 @@ impl GlassKind {
 
     /// How far the shadow lies below the glass and how soft it is, in
     /// interface units (`game-mechanics/INTERFACE.md`, Interface: colour
-    /// schemes and Interface: tooltip, whose shadow every small sheet has).
+    /// schemes: the small sheets have the panel's shadow too).
     const fn shadow(self) -> Option<(f32, f32)> {
         match self {
-            GlassKind::Panel => Some((12.0, 32.0)),
-            GlassKind::Sheet => Some((6.0, 16.0)),
+            GlassKind::Panel | GlassKind::Sheet => Some((12.0, 32.0)),
             GlassKind::Backdrop => None,
         }
     }
@@ -264,6 +265,7 @@ impl Plugin for GlassPlugin {
             .add_plugins((
                 UiMaterialPlugin::<GlassMaterial>::default(),
                 blur::BlurPlugin,
+                slot_shade::SlotShadePlugin,
             ))
             .add_systems(PostUpdate, draw_glass.after(update_blurs));
     }

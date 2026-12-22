@@ -9,23 +9,24 @@ use crate::app_state::AppState;
 use crate::inventory::{HOTBAR_SLOTS, Slot};
 
 use super::HudPart;
-use super::slots::{ItemIcons, SLOT_GAP, SLOT_SIZE, show_slots, slot_view};
+use super::slots::{ItemIcons, SLOT_GAP, SLOT_SIZE, key_number, show_slots, slot_view};
 use crate::glass::{GLASS_EDGE, Glass, GlassKind};
 use crate::theme::PANEL_CORNER;
 
-/// The space between the hotbar and the bottom of the screen, in logical
-/// pixels. Placeholder: no spec gives it.
-const BOTTOM_MARGIN: f32 = 12.0;
-/// The space between the hotbar's panel and its slots.
-const PANEL_PADDING: f32 = 4.0;
-/// The width of the hotbar's panel: its slots, the gaps between them, the
-/// padding and the edge.
-pub const HOTBAR_WIDTH: f32 = HOTBAR_SLOTS as f32 * SLOT_SIZE
-    + (HOTBAR_SLOTS - 1) as f32 * SLOT_GAP
-    + 2.0 * (PANEL_PADDING + GLASS_EDGE);
-/// How far the top of the hotbar's panel is above the bottom of the screen:
+/// The space between the slots of the hotbar and the bottom of the screen
+/// (`game-mechanics/INTERFACE.md`, Interface: HUD). The approved mockup
+/// (`assets-src/ui-mockups/`) counts it from the slots: the glass around them
+/// reaches [`PANEL_PADDING`] further down.
+const BELOW_SLOTS: f32 = 28.0;
+/// The space between the outside of the hotbar's glass and its slots.
+const PANEL_PADDING: f32 = 10.0;
+/// The width of the hotbar's glass: its slots, the gaps between them and the
+/// padding.
+pub const HOTBAR_WIDTH: f32 =
+    HOTBAR_SLOTS as f32 * SLOT_SIZE + (HOTBAR_SLOTS - 1) as f32 * SLOT_GAP + 2.0 * PANEL_PADDING;
+/// How far the top of the hotbar's glass is above the bottom of the screen:
 /// what the bars that sit just above the hotbar count from.
-pub const HOTBAR_TOP: f32 = BOTTOM_MARGIN + SLOT_SIZE + 2.0 * (PANEL_PADDING + GLASS_EDGE);
+pub const HOTBAR_TOP: f32 = BELOW_SLOTS + SLOT_SIZE + PANEL_PADDING;
 
 /// The panel behind the slots of the hotbar of the heads-up display.
 #[derive(Component, Debug)]
@@ -66,7 +67,7 @@ fn spawn_hotbar(mut commands: Commands) {
             DespawnOnExit(AppState::InGame),
             Node {
                 position_type: PositionType::Absolute,
-                bottom: px(BOTTOM_MARGIN),
+                bottom: px(BELOW_SLOTS - PANEL_PADDING),
                 width: percent(100),
                 justify_content: JustifyContent::Center,
                 ..default()
@@ -76,7 +77,7 @@ fn spawn_hotbar(mut commands: Commands) {
             bar.spawn((
                 HotbarPanel,
                 Node {
-                    padding: UiRect::all(px(PANEL_PADDING)),
+                    padding: UiRect::all(px(PANEL_PADDING - GLASS_EDGE)),
                     border: UiRect::all(px(GLASS_EDGE)),
                     border_radius: BorderRadius::all(px(PANEL_CORNER)),
                     ..default()
@@ -86,7 +87,8 @@ fn spawn_hotbar(mut commands: Commands) {
             .with_children(|panel| {
                 panel.spawn(hotbar_row()).with_children(|row| {
                     for slot in 0..HOTBAR_SLOTS {
-                        row.spawn(slot_view(Slot::Hotbar(slot)));
+                        row.spawn(slot_view(Slot::Hotbar(slot)))
+                            .with_child(key_number(slot));
                     }
                 });
             });
@@ -96,7 +98,7 @@ fn spawn_hotbar(mut commands: Commands) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hud::slots::{SlotLabel, SlotView};
+    use crate::hud::slots::{KeyNumber, SlotLabel, SlotView};
     use crate::inventory::Inventory;
     use crate::items::stack::ItemStack;
     use bevy::state::app::StatesPlugin;
@@ -154,5 +156,27 @@ mod tests {
         app.update();
         let mut views = app.world_mut().query::<&SlotView>();
         assert_eq!(views.iter(app.world()).count(), 0);
+    }
+
+    #[test]
+    fn each_slot_shows_the_number_of_the_key_that_chooses_it() {
+        // specification/INTERFACE.md, Hotbar and status bars;
+        // specification/CONTROLS.md: the keys 1 to 9 each choose one slot.
+        let mut app = app_in_the_world();
+        let mut keys = app
+            .world_mut()
+            .query_filtered::<(&Text, &ChildOf), With<KeyNumber>>();
+        let mut shown: Vec<(String, Option<Slot>)> = keys
+            .iter(app.world())
+            .map(|(text, slot)| {
+                let view = app.world().get::<SlotView>(slot.parent());
+                (text.0.clone(), view.map(|view| view.0))
+            })
+            .collect();
+        shown.sort_by(|one, other| one.0.cmp(&other.0));
+        let wanted: Vec<_> = (0..9)
+            .map(|slot| ((slot + 1).to_string(), Some(Slot::Hotbar(slot))))
+            .collect();
+        assert_eq!(shown, wanted);
     }
 }
