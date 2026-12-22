@@ -505,6 +505,20 @@ pub const SPACE_BUTTONS: f32 = 12.0;
 pub const SPACE_INSIDE: f32 = 20.0;
 pub const SPACE_GROUPS: f32 = 24.0;
 
+/// How a node is seen that shows only while `shown`; it keeps its room.
+pub fn visible_if(shown: bool) -> Visibility {
+    if shown {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    }
+}
+
+/// How a node is laid out that is there only while `shown`.
+pub fn display_if(shown: bool) -> Display {
+    if shown { Display::Flex } else { Display::None }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

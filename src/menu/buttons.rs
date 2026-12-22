@@ -159,13 +159,7 @@ impl ButtonKind {
 /// A menu button that does `action` when activated. Every menu uses the
 /// same buttons.
 pub(super) fn menu_button<A: Component>(action: A, label: &str) -> impl Bundle + use<A> {
-    sized_button(
-        action,
-        label,
-        ButtonKind::Plain,
-        BUTTON_WIDTH,
-        BUTTON_HEIGHT,
-    )
+    plain_button(action, label, BUTTON_WIDTH)
 }
 
 /// A button of the main menu's column, a little higher than the others.
@@ -181,24 +175,12 @@ pub(super) fn column_button<A: Component>(action: A, label: &str) -> impl Bundle
 
 /// A button at the foot of a panel, such as **Back**.
 pub(super) fn foot_button<A: Component>(action: A, label: &str) -> impl Bundle + use<A> {
-    sized_button(
-        action,
-        label,
-        ButtonKind::Plain,
-        FOOT_BUTTON_WIDTH,
-        BUTTON_HEIGHT,
-    )
+    plain_button(action, label, FOOT_BUTTON_WIDTH)
 }
 
 /// The primary button at the foot of a panel, such as **Start**.
 pub(super) fn primary_foot_button<A: Component>(action: A, label: &str) -> impl Bundle + use<A> {
-    sized_button(
-        action,
-        label,
-        ButtonKind::Plain,
-        PRIMARY_FOOT_BUTTON_WIDTH,
-        BUTTON_HEIGHT,
-    )
+    plain_button(action, label, PRIMARY_FOOT_BUTTON_WIDTH)
 }
 
 /// One of the two buttons of a dialog.
@@ -212,24 +194,12 @@ pub(super) fn dialog_button<A: Component>(
 
 /// A button of the in-game menu.
 pub(super) fn pause_button<A: Component>(action: A, label: &str) -> impl Bundle + use<A> {
-    sized_button(
-        action,
-        label,
-        ButtonKind::Plain,
-        PAUSE_BUTTON_WIDTH,
-        BUTTON_HEIGHT,
-    )
+    plain_button(action, label, PAUSE_BUTTON_WIDTH)
 }
 
 /// The button of the death screen.
 pub(super) fn death_button<A: Component>(action: A, label: &str) -> impl Bundle + use<A> {
-    sized_button(
-        action,
-        label,
-        ButtonKind::Plain,
-        DEATH_BUTTON_WIDTH,
-        BUTTON_HEIGHT,
-    )
+    plain_button(action, label, DEATH_BUTTON_WIDTH)
 }
 
 /// A round button that sits inside a row and shows a white `picture`, painted
@@ -247,6 +217,10 @@ pub(super) fn round_button<A: Component>(
     let face = (ImageNode::new(picture), Tint(Paint::Text), place);
     let size = Vec2::splat(ROUND_BUTTON);
     button(action, face, kind, size, ROUND_BUTTON / 2.0)
+}
+
+fn plain_button<A: Component>(action: A, label: &str, width: f32) -> impl Bundle + use<A> {
+    sized_button(action, label, ButtonKind::Plain, width, BUTTON_HEIGHT)
 }
 
 fn sized_button<A: Component>(

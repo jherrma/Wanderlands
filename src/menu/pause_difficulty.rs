@@ -24,7 +24,9 @@ use crate::difficulty::Difficulty;
 use crate::player::hunger::PlayerHunger;
 use crate::save::OpenWorld;
 use crate::text::font::{interface_text, painted_text};
-use crate::theme::{BUTTON_CORNER, EDGE_WIDTH, Edge, Fill, Paint, SPACE_SMALL, TextStyle};
+use crate::theme::{
+    BUTTON_CORNER, EDGE_WIDTH, Edge, Fill, Paint, SPACE_SMALL, TextStyle, visible_if,
+};
 
 /// The line under the screen's name.
 pub const DIFFICULTY_HINT: &str = "Applies at once and is saved with this world.";
@@ -235,7 +237,7 @@ fn level_row(level: Difficulty, current: bool) -> impl Bundle {
                 edge,
                 children![(
                     CurrentLevelMark(level),
-                    shown_if(current),
+                    visible_if(current),
                     Node {
                         width: px(DOT_SIZE),
                         height: px(DOT_SIZE),
@@ -263,14 +265,6 @@ fn mark_paint(current: bool) -> (Fill, Edge) {
     }
 }
 
-fn shown_if(current: bool) -> Visibility {
-    if current {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    }
-}
-
 /// The row of the world's current level, and only that one, is marked.
 fn show_current_level(
     world: Option<Res<OpenWorld>>,
@@ -285,7 +279,7 @@ fn show_current_level(
         edge.set_if_neq(wanted.1);
     }
     for (dot, mut visibility) in &mut dots {
-        visibility.set_if_neq(shown_if(dot.0 == current));
+        visibility.set_if_neq(visible_if(dot.0 == current));
     }
     for (action, mut state) in &mut rows {
         let wanted = ControlState {

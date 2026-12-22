@@ -50,7 +50,9 @@ use crate::modes::GameMode;
 use crate::player::cursor::{hold_cursor_in_play, release_cursor};
 use crate::save::load::ChunkStore;
 use crate::text::font::painted_text;
-use crate::theme::{CARD_CORNER, Edge, Fill, PANEL_PADDING, Paint, TextStyle, Tint, soft_shadow};
+use crate::theme::{
+    CARD_CORNER, Edge, Fill, PANEL_PADDING, Paint, TextStyle, Tint, soft_shadow, visible_if,
+};
 
 use super::character::{EquipmentSlot, character_preview, equipment_slot};
 use super::item_list::{ItemListPanel, ItemListPlugin, LIST_WIDTH, pick_items, spawn_item_list};
@@ -264,15 +266,12 @@ impl Plugin for InventoryScreenPlugin {
                     )
                         .chain()
                         .run_if(slots_open),
-                    show_furnace.after(click_slots).run_if(furnace_shown),
+                    show_furnace
+                        .after(click_slots)
+                        .run_if(in_state(InGameOverlay::Furnace)),
                 ),
             );
     }
-}
-
-/// True while the furnace screen is open.
-fn furnace_shown(overlay: Option<Res<State<InGameOverlay>>>) -> bool {
-    overlay.is_some_and(|overlay| *overlay.get() == InGameOverlay::Furnace)
 }
 
 /// Loads the pictures the screens show.
@@ -838,11 +837,7 @@ fn show_furnace(
         }
     }
     for mut flame in &mut flames {
-        flame.set_if_neq(if furnace.burning() {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
+        flame.set_if_neq(visible_if(furnace.burning()));
     }
 }
 

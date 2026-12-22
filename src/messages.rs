@@ -17,14 +17,14 @@
 
 use std::collections::VecDeque;
 
-use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
+use bevy::input::mouse::MouseWheel;
 use bevy::prelude::*;
 use bevy::text::{LineBreak, LineHeight};
 use bevy::window::PrimaryWindow;
 use chrono::NaiveTime;
 
 use crate::app_state::{AppState, InGameOverlay, OpensOverlay, playing};
-use crate::controls::{Action, Controls};
+use crate::controls::{Action, Controls, wheel_scroll};
 use crate::glass::{GLASS_EDGE, Glass, GlassKind, glass_panel, glass_sheet};
 use crate::hud::{
     HudPart,
@@ -486,14 +486,7 @@ fn scroll_list(
     controls: Controls,
     mut lists: Query<(&mut ScrollPosition, &mut MessageScroll, &ComputedNode)>,
 ) {
-    let turned: f32 = wheel
-        .read()
-        .map(|turn| match turn.unit {
-            MouseScrollUnit::Line => turn.y * WHEEL_STEP,
-            MouseScrollUnit::Pixel => turn.y,
-        })
-        .filter(|turned| turned.is_finite())
-        .sum();
+    let turned = wheel_scroll(&mut wheel, WHEEL_STEP);
     let up = f32::from(controls.just_pressed_on_controller(Action::MenuUp))
         - f32::from(controls.just_pressed_on_controller(Action::MenuDown));
     for (mut scroll, mut list, node) in &mut lists {
@@ -518,6 +511,7 @@ fn scroll_list(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::input::mouse::MouseScrollUnit;
 
     #[test]
     fn a_message_is_readable_for_8_seconds_then_fades_away_over_1_second() {

@@ -338,6 +338,19 @@ pub fn wheel_turn(wheel: &mut MessageReader<MouseWheel>) -> f32 {
         .sum()
 }
 
+/// How far the messages of `wheel` scroll a list up, in interface units, with
+/// `line` for one notch of the wheel; below zero, down.
+pub fn wheel_scroll(wheel: &mut MessageReader<MouseWheel>, line: f32) -> f32 {
+    wheel
+        .read()
+        .map(|turn| match turn.unit {
+            MouseScrollUnit::Line => turn.y * line,
+            MouseScrollUnit::Pixel => turn.y,
+        })
+        .filter(|turned| turned.is_finite())
+        .sum()
+}
+
 /// The whole steps the mouse wheel was turned up in this frame of play; below
 /// zero, down. On a screen the wheel is left to that screen.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]

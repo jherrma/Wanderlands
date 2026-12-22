@@ -30,10 +30,8 @@ use super::navigation::{
     show_button_state, side_step,
 };
 use super::pause_menu::PauseScreen;
-use super::scrollbar::{SCROLLBAR_ROOM, scrollbar};
-use super::settings_page::{
-    HAIRLINE, KEYS_LABEL, PAGE_NEEDS, PANEL_SIZE, ReturnsFromBindings, rows_offset,
-};
+use super::scrollbar::{SCROLLBAR_ROOM, rows_offset, scrollbar};
+use super::settings_page::{HAIRLINE, KEYS_LABEL, PAGE_NEEDS, PANEL_SIZE, ReturnsFromBindings};
 use super::submenu::{BACK_LABEL, panel_foot, panel_head, sized_panel, submenu_screen};
 use super::world_list::dialog;
 use crate::assets::lookup::AssetLookup;
@@ -453,16 +451,13 @@ impl Plugin for BindingsPagePlugin {
                     scroll_list,
                 )
                     .chain()
-                    .run_if(page_open),
+                    .run_if(
+                        in_state(MenuScreen::KeysAndButtons)
+                            .or_else(in_state(PauseScreen::KeysAndButtons)),
+                    ),
             )
             .add_observer(on_bindings_action);
     }
-}
-
-/// True while the screen is open, from either menu.
-fn page_open(menu: Option<Res<State<MenuScreen>>>, pause: Option<Res<State<PauseScreen>>>) -> bool {
-    menu.is_some_and(|menu| *menu.get() == MenuScreen::KeysAndButtons)
-        || pause.is_some_and(|pause| *pause.get() == PauseScreen::KeysAndButtons)
 }
 
 /// Spawns the screen, removed again when `screen` is left.

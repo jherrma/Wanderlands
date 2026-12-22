@@ -22,7 +22,7 @@ use crate::combat::damage::Health;
 use crate::player::hunger::PlayerHunger;
 use crate::player::movement::Body;
 
-use crate::theme::Paint;
+use crate::theme::{Paint, visible_if};
 
 use super::HudPart;
 use super::hotbar::HotbarGroup;
@@ -216,11 +216,7 @@ fn show_vitals(
                 fill.border_radius = fill_corners(look.fill != Fill::Half);
             }
             if let Ok(mut border) = borders.get_mut(*child) {
-                *border = if look.saturated {
-                    Visibility::Inherited
-                } else {
-                    Visibility::Hidden
-                };
+                *border = visible_if(look.saturated);
             }
         }
         let mut segment = commands.entity(entity);

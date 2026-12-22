@@ -16,7 +16,7 @@
 
 use bevy::{
     ecs::system::SystemParam,
-    input::mouse::{MouseScrollUnit, MouseWheel},
+    input::mouse::MouseWheel,
     picking::hover::Hovered,
     prelude::*,
     ui::Pressed,
@@ -39,18 +39,19 @@ use super::main_menu::{MenuScreen, NEW_WORLD_LABEL, SAVED_WORLDS_LABEL};
 use super::navigation::{pointer_moved, press_selected, press_selected_on_confirm};
 use super::new_world::{NAME_LABEL, label_line};
 use super::on_screen_keyboard::KeyboardAtOnce;
-use super::scrollbar::{SCROLLBAR_ROOM, scrollbar};
+use super::scrollbar::{SCROLLBAR_ROOM, rows_offset, scrollbar};
 use super::submenu::{
     BACK_LABEL, FIRST_ROW, NAME_HEIGHT, ProblemText, panel_foot, panel_head, panel_over,
     problem_text, show_problem, sized_panel, submenu_screen,
 };
 use super::text_field::{TextField, Typing, add_typing, text_field, type_key};
 use crate::assets::lookup::AssetLookup;
-use crate::controls::{Action, Controls};
+use crate::controls::{Action, Controls, wheel_scroll};
 use crate::hud::status_bar::status_picture;
 use crate::text::font::{interface_text, painted_text};
 use crate::theme::{
     CARD_CORNER, CONTENT_WIDTH, EDGE_WIDTH, Fill, PANEL_PADDING, Paint, SPACE_SMALL, TextStyle,
+    display_if, visible_if,
 };
 use crate::worldgen::WorldSeed;
 
@@ -1041,11 +1042,7 @@ fn show_button_state(
 fn show_play_button(list: Res<WorldList>, mut buttons: Query<(&PlayButton, &mut Visibility)>) {
     let row = list.selected_row().and_then(|row| list.worlds.get(row));
     for (button, mut visibility) in &mut buttons {
-        visibility.set_if_neq(if row.is_some_and(|world| world.id == button.0) {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
+        visibility.set_if_neq(visible_if(row.is_some_and(|world| world.id == button.0)));
     }
 }
 
@@ -1076,11 +1073,7 @@ fn show_texts(
     show_problem(None, &mut problems);
     for (mut text, mut node) in &mut rename_problems {
         text.set_if_neq(Text::new(problem.unwrap_or_default()));
-        let display = if problem.is_some() {
-            Display::Flex
-        } else {
-            Display::None
-        };
+        let display = display_if(problem.is_some());
         if node.display != display {
             node.display = display;
         }
@@ -1095,19 +1088,11 @@ fn show_texts(
 /// `view` pixels does not scroll.
 fn scroll_offset(scroll: f32, turned: f32, reveal: Option<usize>, rows: usize, view: f32) -> f32 {
     let content = (rows as f32 * WHEEL_STEP - ROW_GAP).max(0.0);
-    let furthest = (content - view).max(0.0);
-    let mut wanted = scroll - turned;
-    if let Some(row) = reveal {
+    let row = reveal.map(|row| {
         let top = row as f32 * WHEEL_STEP;
-        // Down far enough to show the row's foot, then up far enough to
-        // show its head, which wins in a view lower than a row.
-        wanted = wanted.max(top + ROW_HEIGHT - view).min(top);
-    }
-    if wanted.is_finite() {
-        wanted.clamp(0.0, furthest)
-    } else {
-        0.0
-    }
+        (top, top + ROW_HEIGHT)
+    });
+    rows_offset(scroll, turned, row, content, view)
 }
 
 /// Scrolls the list with the mouse wheel, and keeps the row of the
@@ -1117,21 +1102,10 @@ fn scroll_list(
     mut list: ResMut<WorldList>,
     mut containers: Query<(&mut ScrollPosition, &ComputedNode), With<WorldRows>>,
 ) {
+    let turned = wheel_scroll(&mut wheel, WHEEL_STEP);
     // The list does not move behind a dialog.
-    let asking = list.asks();
-    let turned: f32 = wheel
-        .read()
-        .filter(|_| !asking)
-        .map(|turn| match turn.unit {
-            MouseScrollUnit::Line => turn.y * WHEEL_STEP,
-            MouseScrollUnit::Pixel => turn.y,
-        })
-        .sum();
-    let reveal = if list.reveal {
-        list.selected_row()
-    } else {
-        None
-    };
+    let turned = if list.asks() { 0.0 } else { turned };
+    let reveal = list.selected_row().filter(|_| list.reveal);
     let mut laid_out = false;
     for (mut scroll, node) in &mut containers {
         let view = node.size().y * node.inverse_scale_factor() - UNDER_ROWS;

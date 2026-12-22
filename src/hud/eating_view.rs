@@ -17,6 +17,7 @@ use crate::assets::lookup::AssetLookup;
 use crate::items::stack::ItemStack;
 use crate::player::eating::{BITE_TICKS, EATING_TICKS, Eating};
 use crate::sound::play::PlayerSound;
+use crate::theme::visible_if;
 use crate::worldgen::seed::SplitMix64;
 
 use super::HudPart;
@@ -214,11 +215,7 @@ fn ring_segment(index: usize) -> impl Bundle {
 
 /// Shows the view while a player eats, and hides it otherwise.
 fn show_view(eating: Query<(), With<Eating>>, mut view: Query<&mut Visibility, With<EatingView>>) {
-    let shown = if eating.is_empty() {
-        Visibility::Hidden
-    } else {
-        Visibility::Inherited
-    };
+    let shown = visible_if(!eating.is_empty());
     for mut visibility in &mut view {
         visibility.set_if_neq(shown);
     }

@@ -18,7 +18,7 @@ use crate::app_state::{InGameOverlay, OpensOverlay, slots_open};
 use crate::controls::{Action, Controls, InputInUse, ReadsControllers};
 use crate::inventory::Slot;
 use crate::menu::on_screen_keyboard::OnScreenKeyboard;
-use crate::menu::settings_page::rows_offset;
+use crate::menu::scrollbar::rows_offset;
 use crate::menu::text_field::TextField;
 use crate::theme::{Paint, SLOT_CORNER, SPACE_TINY, focus_ring};
 
