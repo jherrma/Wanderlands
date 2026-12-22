@@ -149,7 +149,7 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 
 ## Difficulty screen
 
-- A panel titled "Difficulty", with one hint line and the four levels as list rows, each with a round mark at the left. The world's current level has the ring, a filled green mark with a white dot, and the word "Current" at the right in the accent text colour. **Back** below.
+- A panel titled "Difficulty", with one hint line and the four levels as list rows, each with a round mark at the left. The world's current level has the ring and a filled green mark with a white dot. **Back** below.
 
 ## Death screen
 
