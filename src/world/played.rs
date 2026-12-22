@@ -12,7 +12,7 @@ use crate::blocks::breaking::{LAVA_ID, WATER_ID, block_face_texture};
 use crate::blocks::crop_growth::CropWorld;
 use crate::blocks::family::is_see_through;
 use crate::blocks::kinds::air::AIR_ID;
-use crate::blocks::kinds::chest;
+use crate::blocks::kinds::chest::{self, Joined};
 use crate::blocks::kinds::crops::{self, Crop, TILLED_DIRT_ID};
 use crate::blocks::kinds::door::{self, Door, Half};
 use crate::blocks::kinds::fence;
@@ -463,8 +463,8 @@ impl DrawnWorld for MadeWorld {
     /// The tree type and the orientation of the block, the states its look
     /// follows ([`DrawnWorld::face_look`]), each as its place in the list
     /// of its values, with 0 where the block has none; for a furnace, its
-    /// facing and whether it is lit; for a chest, its facing; for tilled dirt,
-    /// whether it is wet.
+    /// facing and whether it is lit; for a chest, its facing and which half of a
+    /// large chest it is; for tilled dirt, whether it is wet.
     fn look_state(&self, pos: IVec3) -> u32 {
         let states = self.block_states(pos);
         let place_of = |facing: Facing| {
@@ -477,7 +477,7 @@ impl DrawnWorld for MadeWorld {
             return place_of(furnace::facing(states)) + 4 * u32::from(furnace::is_lit(states));
         }
         if self.block_id(pos) == Some(chest::CHEST_ID) {
-            return place_of(chest::facing(states));
+            return place_of(chest::facing(states)) + 4 * Joined::from_states(states) as u32;
         }
         // A door's look follows only its half.
         if self.block_id(pos) == Some(door::ID) {
@@ -1025,6 +1025,80 @@ mod tests {
             );
             looks.push(look);
         }
+    }
+
+    #[test]
+    fn a_large_chest_shows_one_front_over_both_halves() {
+        // specification/BLOCKS.md, Chest: a large chest is shown as one long
+        // box. The top face shows the east at the left edge of its picture and
+        // the south at its upper edge, so its pictures are named by the end.
+        use std::f32::consts::{FRAC_PI_2, PI};
+        let mut looks = Vec::new();
+        for (toward_player, yaw, right, tops) in [
+            (
+                IVec3::Z,
+                0.0,
+                IVec3::X,
+                [chest::TOP_WEST_TEXTURE, chest::TOP_EAST_TEXTURE],
+            ),
+            (
+                IVec3::X,
+                FRAC_PI_2,
+                IVec3::NEG_Z,
+                [chest::TOP_SOUTH_TEXTURE, chest::TOP_NORTH_TEXTURE],
+            ),
+            (
+                IVec3::NEG_Z,
+                PI,
+                IVec3::NEG_X,
+                [chest::TOP_EAST_TEXTURE, chest::TOP_WEST_TEXTURE],
+            ),
+            (
+                IVec3::NEG_X,
+                -FRAC_PI_2,
+                IVec3::Z,
+                [chest::TOP_NORTH_TEXTURE, chest::TOP_SOUTH_TEXTURE],
+            ),
+        ] {
+            let mut world = world();
+            let left = placed_by(&mut world, chest::CHEST_ID, toward_player, yaw);
+            let states = BlockAccess::block_states(&world, left);
+            let single = DrawnWorld::look_state(&world, left);
+            let set = world.set_block_with_states(left + right, chest::CHEST_ID, &states);
+            assert_eq!(set, Ok(()));
+            chest::join_placed(&mut world, left + right);
+            let halves = [
+                (left, chest::FRONT_LEFT_TEXTURE, chest::BACK_RIGHT_TEXTURE),
+                (
+                    left + right,
+                    chest::FRONT_RIGHT_TEXTURE,
+                    chest::BACK_LEFT_TEXTURE,
+                ),
+            ];
+            looks.push(single);
+            for ((at, front, back), top) in halves.into_iter().zip(tops) {
+                let look = |normal| DrawnWorld::face_look(&world, at, normal).0;
+                for (normal, wanted) in [
+                    (toward_player, front),
+                    (-toward_player, back),
+                    (IVec3::Y, top),
+                    (IVec3::NEG_Y, chest::BOTTOM_TEXTURE),
+                    (right, chest::SIDE_TEXTURE),
+                    (-right, chest::SIDE_TEXTURE),
+                ] {
+                    assert_eq!(
+                        look(normal).as_deref(),
+                        Some(wanted),
+                        "player at {toward_player}, {at}, the face {normal}"
+                    );
+                }
+                looks.push(DrawnWorld::look_state(&world, at));
+            }
+        }
+        let count = looks.len();
+        looks.sort_unstable();
+        looks.dedup();
+        assert_eq!(looks.len(), count, "drawing tells all of them apart");
     }
 
     #[test]

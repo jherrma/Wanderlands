@@ -344,6 +344,11 @@ mod tests {
             chest.slots[0] = Some(stacks[0].clone());
             chest.slots[26] = Some(stacks[1].clone());
         }
+        // The other half of a large chest keeps its items.
+        let other = place + IVec3::X;
+        if let Some(chest) = store.chest_mut(other) {
+            chest.slots[0] = Some(stacks[0].clone());
+        }
         app.world_mut().write_message(BlockBroken {
             pos: place,
             id: CHEST_ID.to_owned(),
@@ -354,6 +359,8 @@ mod tests {
         assert_eq!(field.dropped, stacks.map(|stack| (place, stack)));
         let store = app.world().resource::<ChunkStore>();
         assert_eq!(store.chest(place), None, "what it held is gone");
+        let kept = store.chest(other).map(|chest| chest.stacks().count());
+        assert_eq!(kept, Some(1), "the chest beside it keeps its items");
     }
 
     #[test]

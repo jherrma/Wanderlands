@@ -427,6 +427,7 @@ mod tests {
     use super::*;
     use crate::app::SMALLEST_WINDOW;
     use crate::app_state::{AppState, PauseState, UsedBlock};
+    use crate::blocks::kinds::chest::{ChestPlaces, UsedChest};
     use crate::blocks::kinds::furnace::{Furnace, FurnaceSlot};
     use crate::controls::simulated::{connect, push_stick, set_button, set_key, tap};
     use crate::hud::hotbar::HotbarPlugin;
@@ -493,7 +494,8 @@ mod tests {
             .insert_resource(GameMode::Survival)
             .insert_resource(TimeUpdateStrategy::ManualDuration(FRAME))
             .insert_resource(store)
-            .insert_resource(UsedBlock(FURNACE_PLACE));
+            .insert_resource(UsedBlock(FURNACE_PLACE))
+            .insert_resource(UsedChest(ChestPlaces::single(FURNACE_PLACE)));
         app.insert_resource(NextState::Pending(AppState::InGame));
         let pad = connect(&mut app);
         app.update();

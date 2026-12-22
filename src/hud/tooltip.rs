@@ -11,6 +11,7 @@ use bevy::ui::RelativeCursorPosition;
 use bevy::window::PrimaryWindow;
 
 use crate::app_state::UsedBlock;
+use crate::blocks::kinds::chest::UsedChest;
 use crate::blocks::kinds::furnace::FurnaceSlot;
 use crate::glass::{GLASS_EDGE, Glass, GlassKind};
 use crate::inventory::Inventory;
@@ -92,6 +93,7 @@ pub fn show_tooltip(
     held: Option<Res<HeldStack>>,
     store: Option<Res<ChunkStore>>,
     used: Option<Res<UsedBlock>>,
+    used_chest: Option<Res<UsedChest>>,
     slots: Query<(&SlotView, &RelativeCursorPosition)>,
     furnace_slots: Query<(&FurnaceSlotView, &RelativeCursorPosition)>,
     chest_slots: Query<(&ChestSlotView, &RelativeCursorPosition)>,
@@ -111,8 +113,9 @@ pub fn show_tooltip(
             return Some(&item.0);
         }
         if let Some((view, _)) = chest_slots.iter().find(|(_, cursor)| cursor.cursor_over()) {
-            let chest = store.as_deref()?.chest(used.as_deref()?.0)?;
-            return chest.slots.get(view.0)?.as_ref();
+            return store
+                .as_deref()?
+                .chest_slot(used_chest.as_deref()?.0, view.0);
         }
         let (view, _) = furnace_slots
             .iter()
@@ -163,6 +166,7 @@ mod tests {
 
     use super::*;
     use crate::app_state::{AppState, InGameOverlay, PauseState};
+    use crate::blocks::kinds::chest::ChestPlaces;
     use crate::blocks::kinds::furnace::Furnace;
     use crate::hud::hotbar::HotbarPlugin;
     use crate::hud::inventory_screen::InventoryScreenPlugin;
@@ -214,7 +218,8 @@ mod tests {
             .insert_resource(inventory)
             .insert_resource(HeldStack(None))
             .insert_resource(store)
-            .insert_resource(UsedBlock(FURNACE_PLACE));
+            .insert_resource(UsedBlock(FURNACE_PLACE))
+            .insert_resource(UsedChest(ChestPlaces::single(FURNACE_PLACE)));
         app.insert_resource(NextState::Pending(AppState::InGame));
         app.update();
         open(&mut app, screen);
@@ -294,6 +299,24 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_lower_rows_of_a_large_chest_show_the_names_of_the_other_half() {
+        // specification/INTERFACE.md, Item tooltip and Chest screens.
+        let mut app = screen_open(WINDOW, InGameOverlay::Inventory);
+        app.insert_resource(UsedChest(ChestPlaces {
+            upper: FURNACE_PLACE + IVec3::X,
+            lower: Some(FURNACE_PLACE),
+        }));
+        open(&mut app, InGameOverlay::Chest);
+        point_at::<ChestSlotView>(&mut app, |view| view.0 == 27 + 13);
+        assert_eq!(shown(&mut app), ["Coal"]);
+        point_at::<ChestSlotView>(&mut app, |view| view.0 == 13);
+        assert!(
+            shown(&mut app).is_empty(),
+            "an empty slot of the upper half"
+        );
     }
 
     #[test]
