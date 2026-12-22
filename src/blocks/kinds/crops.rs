@@ -182,7 +182,8 @@ pub fn stage_states(stage: u8) -> BlockStates {
 
 /// Whether using `tool` on the block `ground` with the right mouse button
 /// turns it into tilled dirt: a hoe of any material on dirt or a grass
-/// block (`specification/ITEMS.md`, Hoe).
+/// block (`specification/ITEMS.md`, Hoe). The caller checks that the place
+/// above is empty.
 pub fn hoe_tills(tool: Option<Tool>, ground: &str) -> bool {
     tool.is_some_and(|tool| tool.class == ToolClass::Hoe) && TILLABLE_IDS.contains(&ground)
 }

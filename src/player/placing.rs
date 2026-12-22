@@ -17,9 +17,10 @@
 //! the player who placed it and does not burn yet (`specification/BLOCKS.md`,
 //! Furnace).
 //!
-//! A hoe used on dirt or a grass block tills it, and a potato, a carrot or
-//! wheat seeds used on tilled dirt are planted on it ([`farm`]), also when
-//! the potato or the carrot could be eaten (`specification/CONTROLS.md`).
+//! Where the place above is empty, a hoe used on dirt or a grass block tills
+//! it, and a potato, a carrot or wheat seeds used on tilled dirt are planted
+//! on it ([`farm`]), also when the potato or the carrot could be eaten
+//! (`specification/CONTROLS.md`).
 //!
 //! A bucket in hand is filled or poured out ([`super::buckets`]).
 //!
@@ -179,26 +180,29 @@ fn add_snow_layer<G: BlockEditor>(world: &mut G, pointed: IVec3) -> Option<IVec3
 
 /// Uses the item `held` on the pointed block `pointed` to farm
 /// (`specification/ITEMS.md`, Hoe; `specification/BLOCKS.md`, Crops): a hoe
-/// turns dirt or a grass block into tilled dirt, and a potato, a carrot or
-/// wheat seeds used on tilled dirt with air above it are planted there, as
-/// the crop at its first growth stage. Returns the place changed, the block
-/// put there and whether one item is used up (a planted one is; the hoe is
-/// not), or `None` when the item does neither, so the click goes on to
-/// place a block.
+/// turns dirt or a grass block with nothing above it into tilled dirt, and a
+/// potato, a carrot or wheat seeds used on tilled dirt with nothing above it
+/// are planted there, as the crop at its first growth stage. Returns the
+/// place changed, the block put there and whether one item is used up (a
+/// planted one is; the hoe is not), or `None` when the item does neither, so
+/// the click goes on to place a block.
 fn farm<G: BlockEditor>(
     world: &mut G,
     pointed: IVec3,
     held: &ItemStack,
 ) -> Option<(IVec3, String, bool)> {
     let ground = world.block_id(pointed)?.to_owned();
+    let above = pointed + IVec3::Y;
+    if world.block_id(above).is_some() {
+        return None;
+    }
     if crops::hoe_tills(Tool::from_id(&held.id), &ground) {
         let tilled = world.remove_block(pointed)
             && world.put_block_with_states(pointed, TILLED_DIRT_ID, &BlockStates::new());
         return tilled.then(|| (pointed, TILLED_DIRT_ID.to_owned(), false));
     }
     let crop = Crop::planted_from(&held.id)?;
-    let above = pointed + IVec3::Y;
-    if !crop.stands_on(&ground) || world.block_id(above).is_some() {
+    if !crop.stands_on(&ground) {
         return None;
     }
     world
