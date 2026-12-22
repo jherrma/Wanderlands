@@ -100,7 +100,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - submenu: a screen opened from another menu, with a solid background.
 - Continue, New world, Saved worlds, Quit: the main menu buttons. Continue continues the last played world; New world takes its place when no world has been played or the last played world was deleted; Saved worlds opens the world list (the label is the spec writer's choice).
 - in-game menu (also called the pause menu): the menu that Escape opens during play.
-- Resume, Save, Save and quit, Settings: the in-game menu actions. Save and quit returns to the main menu.
+- Resume, Save, Save and quit, Difficulty, Settings: the in-game menu actions. Save and quit returns to the main menu; Difficulty shows the world's difficulty level and changes it.
 - You died, Return to the world: the text and the one button of the death screen; the button returns the player to the world (`specification/MENUS.md`, The death screen; origin: original).
 - world list: the submenu that lists the saved worlds with their names and seeds; the player deletes worlds and starts a new world there.
 - auto-save: the setting that saves the world every few minutes.
