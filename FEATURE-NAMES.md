@@ -66,7 +66,8 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - shovel
 - axe
 - hoe (the tool that makes tilled dirt; origin: reference)
-- wood bucket, iron bucket (plain words; origin: reference; the wood bucket holds water only, the iron bucket water or lava; the name of a filled bucket is an open question in `specification/ITEMS.md`)
+- wood bucket, iron bucket (plain words; origin: reference; the wood bucket holds water only, the iron bucket water or lava; filled, they are named below)
+- wood bucket of water, iron bucket of water, iron bucket of lava (plain words; origin: reference)
 - dough (made from wheat and a bucket of water)
 - bread (baked from dough in the furnace)
 - bones (plain word; dropped by wolves and hostile creatures; tames a wolf; origin: reference)
