@@ -2729,13 +2729,17 @@ mod tests {
     #[test]
     fn a_chest_placed_between_two_single_ones_joins_only_one_of_them() {
         // specification/BLOCKS.md, Chest: a chest joins only one neighbour. No
-        // spec says which; the game takes the left one.
+        // spec says which.
         let (yaw, toward, right) = VIEWS[1];
         let at = two_ahead(toward);
         let app = chest_placed_beside(yaw, false, &[(at - right, yaw), (at + right, yaw)]);
-        assert_eq!(joined_at(&app, at), (Joined::Right, Some(at - right)));
-        assert_eq!(joined_at(&app, at - right), (Joined::Left, Some(at)));
-        assert_eq!(joined_at(&app, at + right), (Joined::None, None));
+        let sides = [at - right, at + right];
+        let (joined, single): (Vec<_>, Vec<_>) = sides
+            .into_iter()
+            .partition(|&side| joined_at(&app, side).1 == Some(at));
+        assert_eq!((joined.len(), single.len()), (1, 1), "one of the two");
+        assert_eq!(joined_at(&app, at).1, Some(joined[0]));
+        assert_eq!(joined_at(&app, single[0]), (Joined::None, None));
     }
 
     /// A yard with a large chest that faces a player who looks east, its half

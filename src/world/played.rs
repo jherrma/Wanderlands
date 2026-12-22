@@ -375,8 +375,8 @@ impl DrawnWorld for MadeWorld {
         door::door_at(self, pos)
     }
 
-    /// A fence follows the blocks beside it, stairs their facing and a gate
-    /// whether it is open.
+    /// A fence follows the blocks beside it, stairs their facing, a gate
+    /// whether it is open and a chest which half of a large chest it is.
     fn block_boxes(&self, pos: IVec3) -> Vec<(Vec3, Vec3)> {
         boxes_at(self, pos)
     }

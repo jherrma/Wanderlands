@@ -898,6 +898,31 @@ mod tests {
     }
 
     #[test]
+    fn a_controller_reaches_the_lower_rows_of_a_large_chest() {
+        // specification/BLOCKS.md, Chest: either half keeps its own items;
+        // specification/CONTROLS.md: a controller can do everything the mouse can.
+        let (mut app, pad) = play(WINDOW, &[stone(40)]);
+        let lower = FURNACE_PLACE + IVec3::X;
+        app.insert_resource(UsedChest(ChestPlaces {
+            upper: FURNACE_PLACE,
+            lower: Some(lower),
+        }));
+        open(&mut app, pad, InGameOverlay::Chest);
+        let in_lower = |app: &App, slot: usize| {
+            let store = app.world().resource::<ChunkStore>();
+            store.chest(lower)?.slots.get(slot)?.clone()
+        };
+        go_to_slot(&mut app, pad, Slot::Hotbar(0));
+        tap(&mut app, pad, Pad::South);
+        go_to::<ChestSlotView>(&mut app, pad, |view| view.0 == 27 + 20);
+        tap(&mut app, pad, Pad::South);
+        assert_eq!(in_lower(&app, 20), Some(stone(40)));
+        tap(&mut app, pad, Pad::RightThumb);
+        assert_eq!(in_lower(&app, 20), None);
+        assert_eq!(slot(&app, Slot::Hotbar(0)), Some(stone(40)));
+    }
+
+    #[test]
     fn the_top_button_moves_between_backpack_and_hotbar_at_a_chest_too() {
         // specification/CONTROLS.md, Controller: on the inventory screen and
         // every other screen with slots.

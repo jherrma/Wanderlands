@@ -346,7 +346,21 @@ fn every_block_picture_is_drawn_in_a_few_flat_tones() {
         }
     }
     names.insert(furnace::FRONT_LIT_TEXTURE.to_owned());
-    names.insert(chest::FRONT_TEXTURE.to_owned());
+    let chests = [
+        chest::FRONT_TEXTURE,
+        chest::FRONT_LEFT_TEXTURE,
+        chest::FRONT_RIGHT_TEXTURE,
+        chest::BACK_LEFT_TEXTURE,
+        chest::BACK_RIGHT_TEXTURE,
+        chest::TOP_NORTH_TEXTURE,
+        chest::TOP_EAST_TEXTURE,
+        chest::TOP_SOUTH_TEXTURE,
+        chest::TOP_WEST_TEXTURE,
+    ];
+    for name in chests {
+        assert!(BuiltIn::find(name).is_some(), "{name} has a picture");
+        names.insert(name.to_owned());
+    }
     let mut shaded = Vec::new();
     for name in names.iter().filter(|name| BuiltIn::find(name).is_some()) {
         let data = AssetLookup::default()
