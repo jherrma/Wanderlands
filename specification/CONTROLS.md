@@ -74,7 +74,7 @@ This file states the controls of the player and the block highlight, as goals. T
 | Creative mode: start or stop flying | Space twice quickly | Bottom face button twice quickly |
 
 - The bumpers move the selection one slot per press.
-- The left face button acts only while a text field is selected (see On-screen keyboard).
+- The left face button shows and hides the on-screen keyboard only while a text field is selected (see On-screen keyboard); on the screens with slots it takes and puts, as below.
 - Holding the right trigger keeps breaking blocks and keeps hitting. Holding the left trigger keeps placing blocks and using the item in hand, again and again. Holding the left or right mouse button does the same. The pace of held hits, placing and using is in `game-mechanics/CONTROLLER.md`. A held hit counts as a press at that pace would, with the item's recovery (`TOOLS-AND-WEAPONS.md`). A usable block, such as a door or a workbench, reacts once for each press and not again while the button is held.
 - On the inventory screen and every other screen with slots, the left stick and the d-pad move from slot to slot. The bottom face button takes or puts a whole stack and the left face button takes half a stack or puts one item, as the left and right mouse buttons do. The top face button moves the stack of the slot between the backpack and the hotbar. The right face button closes the screen. The bumpers do nothing there.
 - The controller has no button of its own for crafting: crafting is done on the inventory screen and at the workbench.
