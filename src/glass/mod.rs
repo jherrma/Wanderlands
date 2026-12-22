@@ -39,8 +39,7 @@ pub const GLASS_EDGE: f32 = 1.0;
 pub enum GlassKind {
     /// A panel, or the hotbar.
     Panel,
-    /// A small sheet over the world: a status bar, a message, a tooltip, the
-    /// debug overlay.
+    /// A small sheet over the world: a status bar, a message, a tooltip.
     Sheet,
     /// The whole scene behind a submenu, softened under a veil.
     Backdrop,

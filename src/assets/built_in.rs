@@ -1140,7 +1140,7 @@ pub(super) const BUILT_IN_FONTS: &[(&str, &[u8])] = &[
     ),
     (
         "wanderlands:font/latin_fixed_width",
-        include_bytes!("../../assets/fonts/liberation-mono/LiberationMono-Regular.ttf"),
+        include_bytes!("../../assets/fonts/liberation-mono/LiberationMono-Bold.ttf"),
     ),
 ];
 
