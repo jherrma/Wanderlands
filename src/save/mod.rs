@@ -9,6 +9,7 @@
 pub mod chunk;
 pub mod compress;
 pub mod file;
+pub mod last_played;
 pub mod load;
 pub mod made_world;
 pub mod manage;
@@ -23,6 +24,7 @@ pub use file::{
     Damage, LoadedChunk, OpenError, OpenedWorld, RenameError, SaveError, open_world, rename_world,
     write_world,
 };
+pub use last_played::{LastPlayed, last_played};
 pub use load::{ChunkStore, LoadError, OpeningWorld, open_saved_world};
 pub use manage::{
     DeleteWorldError, MAX_WORLD_NAME_CHARS, RenameWorldError, WorldNameError, checked_world_name,

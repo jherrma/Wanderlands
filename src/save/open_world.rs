@@ -10,6 +10,7 @@
 use std::fmt;
 use std::io;
 use std::path::PathBuf;
+use std::time::SystemTime;
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
@@ -28,6 +29,7 @@ use crate::world::streaming::{MadeWorld, chunk_of_feet};
 
 use super::chunk::ChunkSave;
 use super::file::{SaveError, write_world};
+use super::last_played::note_played;
 use super::load::ChunkStore;
 use super::made_world::capture_chunk;
 use super::metadata::{PlayerPlace, WorldSettings};
@@ -292,7 +294,11 @@ impl Plugin for SavePlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             OnEnter(AppState::InGame),
-            (open_new_world, start_chunk_store),
+            (
+                open_new_world,
+                start_chunk_store,
+                note_play.after(open_new_world),
+            ),
         )
         .add_systems(OnExit(AppState::InGame), forget_open_world);
     }
@@ -335,6 +341,13 @@ fn open_new_world(
 fn start_chunk_store(mut commands: Commands, existing: Option<Res<ChunkStore>>) {
     if existing.is_none() {
         commands.insert_resource(ChunkStore::default());
+    }
+}
+
+/// Play in a world starts, so it is the last played one.
+fn note_play(folder: Option<Res<DataFolder>>, open: Option<Res<OpenWorld>>) {
+    if let (Some(folder), Some(id)) = (folder, open.and_then(|open| open.id)) {
+        note_played(&folder, id, SystemTime::now());
     }
 }
 
@@ -500,6 +513,42 @@ mod tests {
         app.update();
         assert!(app.world().get_resource::<UnsavedWorld>().is_none());
         let _ = fs::remove_dir_all(root);
+    }
+
+    // specification/MENUS.md, The main menu and Debug world generation: the
+    // last played world is the one the player entered last; a world that is
+    // never saved does not take its place.
+    #[test]
+    fn entering_a_saved_world_makes_it_the_last_played_one() {
+        use crate::save::last_played::{last_played, scratch::Scratch};
+        use bevy::state::app::StatesPlugin;
+        let folder = Scratch::new("entered");
+        let entered = folder.save("aaaaaaaa", "Entered", 100);
+        let newer = folder.save("bbbbbbbb", "Saved later", 200);
+        assert!(entered.is_some() && newer.is_some(), "the worlds are saved");
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_state::<AppState>()
+            .insert_resource(folder.folder().clone())
+            .add_plugins(SavePlugin);
+        app.update();
+        let set = |app: &mut App, state: AppState| {
+            app.world_mut()
+                .resource_mut::<NextState<AppState>>()
+                .set(state);
+            app.update();
+        };
+        app.insert_resource(OpenWorld {
+            id: entered,
+            ..OpenWorld::without_id()
+        });
+        set(&mut app, AppState::InGame);
+        let last = || last_played(folder.folder()).map(|world| world.id);
+        assert_eq!(last(), entered);
+        set(&mut app, AppState::MainMenu);
+        app.insert_resource(UnsavedWorld);
+        set(&mut app, AppState::InGame);
+        assert_eq!(last(), entered, "after a world that is never saved");
     }
 
     #[test]

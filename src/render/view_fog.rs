@@ -8,8 +8,7 @@
 //! waits. The fog is whole there and begins at a share of that distance,
 //! so it follows the drawn land as it grows, and as the player walks.
 //!
-//! The main menu's view keeps its own haze (`super::example_view`); this
-//! fog touches only the camera that carries [`EdgeFog`].
+//! This fog touches only the camera that carries [`EdgeFog`].
 
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;

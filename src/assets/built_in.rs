@@ -4,8 +4,9 @@
 //! This file uses no other file of the area: `lookup` uses it and makes
 //! `BuiltIn` one of its sources.
 
-/// The textures built into the program. This table, `BUILT_IN_FONTS` and
-/// `BUILT_IN_SOUNDS` are the only places that name a built-in asset file.
+/// The textures built into the program. This table, `BUILT_IN_SCENES`,
+/// `BUILT_IN_FONTS` and `BUILT_IN_SOUNDS` are the only places that name a
+/// built-in asset file.
 pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
     (
         "wanderlands:block/dirt",
@@ -753,6 +754,19 @@ pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
     ),
 ];
 
+/// The large pictures built into the program, such as the scene behind the
+/// main menu. Like `BUILT_IN`, this table names the files.
+pub(super) const BUILT_IN_SCENES: &[(&str, &[u8])] = &[
+    (
+        "wanderlands:ui/scene_day",
+        include_bytes!("../../assets/ui/scenes/day.png"),
+    ),
+    (
+        "wanderlands:ui/scene_night",
+        include_bytes!("../../assets/ui/scenes/night.png"),
+    ),
+];
+
 /// The fonts built into the program, one per script (`TOOLS.md`, Fonts). Like
 /// `BUILT_IN`, this table names the files.
 pub(super) const BUILT_IN_FONTS: &[(&str, &[u8])] = &[
@@ -1005,6 +1019,7 @@ impl BuiltIn {
     pub fn find(name: &str) -> Option<&'static [u8]> {
         BUILT_IN
             .iter()
+            .chain(BUILT_IN_SCENES)
             .chain(BUILT_IN_FONTS)
             .chain(BUILT_IN_SOUNDS)
             .find(|(entry, _)| *entry == name)

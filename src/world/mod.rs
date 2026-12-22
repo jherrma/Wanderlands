@@ -6,7 +6,6 @@
 
 pub mod block_kinds;
 pub mod block_world;
-pub mod example;
 #[cfg(test)]
 pub mod flat;
 pub mod played;
@@ -16,7 +15,6 @@ pub mod streaming;
 
 use bevy::prelude::*;
 
-use crate::app_state::AppState;
 use crate::blocks::crop_growth::CropGrowthPlugin;
 use crate::blocks::furnace_work::FurnaceWorkPlugin;
 use crate::blocks::leaf_decay::LeafDecayPlugin;
@@ -28,10 +26,8 @@ use crate::player::{BlockEditingPlugin, GroundPlugin};
 use crate::render::clouds::CloudsPlugin;
 use crate::render::cracks::CracksPlugin;
 use crate::render::dropped::DroppedLooksPlugin;
-use crate::render::example_view::ExampleViewPlugin;
 use crate::render::flat_world::FlatWorldPlugin;
 use crate::sound::BlockSoundsPlugin;
-use example::ExampleWorld;
 use streaming::{ChunkStreamingPlugin, MadeWorld};
 
 /// The world the player plays in, the made world, and the systems of other
@@ -40,34 +36,28 @@ use streaming::{ChunkStreamingPlugin, MadeWorld};
 /// places its blocks, which sound like their material, the highlight and the cracks of a break are drawn in
 /// it, its blocks are drawn, its sand falls, its water and lava flow, items
 /// lie in it, fall and are picked up, clouds drift over it, and one
-/// placeholder creature stands on it. Also the example world behind the
-/// main menu, which is only drawn and looked at.
+/// placeholder creature stands on it.
 pub struct WorldPlugin;
 
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<ExampleWorld>()
-            .add_plugins((
-                // Drawn over several frames, so opening the main menu does
-                // not freeze while it is drawn (issue #725).
-                FlatWorldPlugin::<ExampleWorld>::shown_in(AppState::MainMenu).drawn_over_frames(),
-                ExampleViewPlugin::<ExampleWorld>::default(),
-                FlatWorldPlugin::<MadeWorld>::default(),
-                BlockHighlightPlugin::<MadeWorld>::default(),
-                CracksPlugin::<MadeWorld>::default(),
-                GroundPlugin::<MadeWorld>::default(),
-                BlockEditingPlugin::<MadeWorld>::default(),
-                BlockSoundsPlugin::<MadeWorld>::default(),
-                FallingPlugin::<MadeWorld>::default(),
-                FluidsPlugin::<MadeWorld>::default(),
-                LeafDecayPlugin::<MadeWorld>::default(),
-                DroppedItemsPlugin::<MadeWorld>::default(),
-                DroppedLooksPlugin::<MadeWorld>::default(),
-                CloudsPlugin::<MadeWorld>::default(),
-                ChunkStreamingPlugin,
-            ))
-            .add_plugins(FurnaceWorkPlugin::<MadeWorld>::default())
-            .add_plugins(CropGrowthPlugin::<MadeWorld>::default());
+        app.add_plugins((
+            FlatWorldPlugin::<MadeWorld>::default(),
+            BlockHighlightPlugin::<MadeWorld>::default(),
+            CracksPlugin::<MadeWorld>::default(),
+            GroundPlugin::<MadeWorld>::default(),
+            BlockEditingPlugin::<MadeWorld>::default(),
+            BlockSoundsPlugin::<MadeWorld>::default(),
+            FallingPlugin::<MadeWorld>::default(),
+            FluidsPlugin::<MadeWorld>::default(),
+            LeafDecayPlugin::<MadeWorld>::default(),
+            DroppedItemsPlugin::<MadeWorld>::default(),
+            DroppedLooksPlugin::<MadeWorld>::default(),
+            CloudsPlugin::<MadeWorld>::default(),
+            ChunkStreamingPlugin,
+        ))
+        .add_plugins(FurnaceWorkPlugin::<MadeWorld>::default())
+        .add_plugins(CropGrowthPlugin::<MadeWorld>::default());
     }
 }
 
@@ -81,6 +71,7 @@ mod tests {
     use bevy::window::PrimaryWindow;
 
     use super::*;
+    use crate::app_state::AppState;
     use crate::blocks::access::BlockAccess;
     use crate::blocks::breaking::WATER_ID;
     use crate::blocks::kinds::leaves;
@@ -109,9 +100,8 @@ mod tests {
 
     #[test]
     fn on_the_main_menu_nobody_walks_builds_or_breaks() {
-        // MENUS.md: the player cannot move, build or break anything in the
-        // example world. On the main menu there is no player at all, however
-        // the keys and buttons are held, and no world changes.
+        // On the main menu there is no player at all, however the keys and
+        // buttons are held, and no world changes.
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, StatesPlugin))
             .insert_resource(TimeUpdateStrategy::ManualDuration(UPDATE_STEP))
@@ -120,7 +110,6 @@ mod tests {
             .init_resource::<ButtonInput<KeyCode>>()
             .init_state::<AppState>()
             .init_resource::<ShownWorld>()
-            .init_resource::<ExampleWorld>()
             .add_plugins((
                 PlayerPlugin,
                 GroundPlugin::<ShownWorld>::default(),
@@ -141,11 +130,6 @@ mod tests {
             *app.world().resource::<ShownWorld>(),
             ShownWorld::default(),
             "the player's world is unchanged"
-        );
-        assert_eq!(
-            *app.world().resource::<ExampleWorld>(),
-            ExampleWorld::default(),
-            "the example world is unchanged"
         );
     }
 

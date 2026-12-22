@@ -39,6 +39,8 @@ to 22.
   differ.
 - **Rebuild:** `python3 build_mockups.py` from that folder, then run `mockups.json` with
   `figcraft-cli run`. PNG exports of the screens are not committed (`AGENTS.md` rule 46).
+- **Scene of the main menu:** `scenes/` holds the background by day and by night, exported as PNG.
+  The game's copies are in `assets/ui/scenes/`.
 - **Not verified:** FigCraft's licence and command-line interface are not recorded in this file
   yet, and the rebuild was not run in this repository.
 

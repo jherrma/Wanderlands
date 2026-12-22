@@ -1,30 +1,35 @@
 //! The main menu (`specification/MENUS.md`, The main menu): a glass
-//! panel on the left, on top of the example world, with the game's
-//! name, one line describing the game, the **New world**, **Saved worlds**,
-//! **Settings** and **Quit** buttons, and the version number in a corner. Quit, and
-//! closing the window, ask for a short confirmation first.
-//!
-//! The example world behind it is shown by the world area while the main
-//! menu is open; this file holds only the interface on top of it.
+//! column on the left, on top of the drawn scene (`super::scene`), with the
+//! game's name, the **Continue** button with the last played world under it, or
+//! **New world** when there is none, the **Saved worlds**, **Settings** and
+//! **Quit** buttons, and the version number in a corner. Quit, and closing the
+//! window, ask for a short confirmation first.
 
-use bevy::{prelude::*, ui_widgets::Activate, window::WindowCloseRequested};
+use bevy::{
+    prelude::*,
+    ui_widgets::Activate,
+    window::{PrimaryWindow, WindowCloseRequested},
+};
 
+use super::buttons::column_button;
 pub(super) use super::buttons::menu_button;
 use super::navigation::{
     self, press_selected_on_confirm, select_hovered, selection_step, show_button_state, stepped,
 };
 use super::settings_page::SETTINGS_LABEL;
 use super::submenu::BACK_KEY;
+use super::world_list::{enter_saved_world, last_played_label};
 use crate::app_state::{AppState, WINDOW_TITLE};
-use crate::glass::{Glass, GlassKind, glass_panel};
+use crate::glass::{GLASS_EDGE, Glass, GlassKind, glass_panel};
+use crate::save::{LastPlayed, last_played};
+use crate::storage::{DataFolder, WorldId};
 use crate::text::font::{interface_text, painted_text};
 use crate::theme::{
-    BUTTON_WIDTH, Fill, Paint, SPACE_BUTTONS, SPACE_GROUPS, SPACE_SMALL, TextStyle,
+    BUTTON_WIDTH, Fill, PANEL_CORNER, Paint, SPACE_BUTTONS, SPACE_GROUPS, SPACE_SMALL, TextStyle,
 };
 
-/// The line under the game's name that describes the game, restated from
-/// `specification/PRODUCT.md` (What Wanderlands is).
-pub const DESCRIPTION: &str = "Explore, gather, build and craft in a world made of blocks.";
+/// The label of the button that opens the last played world.
+pub const CONTINUE_LABEL: &str = "Continue";
 /// The label of the button that starts a new world.
 pub const NEW_WORLD_LABEL: &str = "New world";
 /// The label of the button that opens the world list.
@@ -46,14 +51,29 @@ pub fn version_text() -> String {
     format!("Version {}", env!("CARGO_PKG_VERSION"))
 }
 
-/// The width of the panel and its distance from the left edge of the window
-/// (`game-mechanics/INTERFACE.md`, Interface: main menu).
+/// The width of the column and its distance from the edges of the screen
+/// (`game-mechanics/INTERFACE.md`, Interface: screens).
 const PANEL_WIDTH: f32 = 380.0;
-const PANEL_LEFT: f32 = 56.0;
+const PANEL_AWAY: f32 = 56.0;
+/// The room beside the buttons, which are narrower than the column.
+const COLUMN_PADDING: f32 = (PANEL_WIDTH - BUTTON_WIDTH) / 2.0;
+/// The room above and under the game's name and under the lines of the last
+/// played world, beyond the space between two buttons, and the distance of the
+/// version number from the corner, as the approved mockups draw them
+/// (`assets-src/ui-mockups/`).
+const ABOVE_NAME: f32 = 4.0;
+const UNDER_NAME: f32 = 62.0;
+const UNDER_WORLD: f32 = 21.0;
+const VERSION_AWAY: Vec2 = Vec2::new(24.0, 20.0);
+/// The smallest window that holds the column at full size, with the room
+/// around it.
+const COLUMN_NEEDS: Vec2 = Vec2::new(PANEL_WIDTH + 2.0 * PANEL_AWAY, 660.0);
 
 /// What a main menu button does when the player activates it.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MenuAction {
+    /// Open the last played world, which has this id.
+    Continue(WorldId),
     NewWorld,
     SavedWorlds,
     Settings,
@@ -69,7 +89,8 @@ impl MenuAction {
     /// The group of buttons the action belongs to.
     fn layer(self) -> MenuLayer {
         match self {
-            MenuAction::NewWorld
+            MenuAction::Continue(_)
+            | MenuAction::NewWorld
             | MenuAction::SavedWorlds
             | MenuAction::Settings
             | MenuAction::Quit => MenuLayer::Main,
@@ -81,6 +102,8 @@ impl MenuAction {
 }
 
 /// The buttons of each group, in the order the selection moves through them.
+/// **Continue** takes the place of **New world** when there is a last played
+/// world.
 #[cfg(not(debug_assertions))]
 const MAIN_BUTTONS: [MenuAction; 4] = [
     MenuAction::NewWorld,
@@ -123,6 +146,8 @@ impl MenuLayer {
 pub struct MenuSelection {
     pub layer: MenuLayer,
     pub action: MenuAction,
+    /// The first button of the column: **Continue** or **New world**.
+    primary: MenuAction,
 }
 
 impl Default for MenuSelection {
@@ -130,6 +155,7 @@ impl Default for MenuSelection {
         Self {
             layer: MenuLayer::Main,
             action: MenuAction::NewWorld,
+            primary: MenuAction::NewWorld,
         }
     }
 }
@@ -137,8 +163,17 @@ impl Default for MenuSelection {
 impl MenuSelection {
     /// The selection moved `step` buttons on within its group, wrapping round.
     fn moved(self, step: isize) -> Self {
+        let buttons: Vec<MenuAction> = self
+            .layer
+            .buttons()
+            .iter()
+            .map(|button| match button {
+                MenuAction::NewWorld => self.primary,
+                button => *button,
+            })
+            .collect();
         Self {
-            action: stepped(self.layer.buttons(), self.action, step),
+            action: stepped(&buttons, self.action, step),
             ..self
         }
     }
@@ -163,8 +198,8 @@ impl navigation::MenuSelection for MenuSelection {
 }
 
 /// Which screen of the main menu is open: the column itself, or a submenu
-/// on top of it. The example world runs on behind every one of them until
-/// play starts (`specification/MENUS.md`, Submenus).
+/// on top of it. The scene stays behind every one of them until play
+/// starts (`specification/MENUS.md`, Submenus).
 #[derive(SubStates, Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[source(AppState = AppState::MainMenu)]
 pub enum MenuScreen {
@@ -179,6 +214,10 @@ pub enum MenuScreen {
 /// The root of the quit confirmation.
 #[derive(Component)]
 struct QuitDialog;
+
+/// The root of the column and the version number.
+#[derive(Component)]
+struct ColumnScreen;
 
 /// The column of the main menu, a glass panel.
 #[derive(Component)]
@@ -195,13 +234,16 @@ impl Plugin for MainMenuPlugin {
         app.add_sub_state::<MenuScreen>()
             .init_resource::<MenuSelection>()
             .add_message::<WindowCloseRequested>()
-            .add_systems(OnEnter(AppState::MainMenu), spawn_main_menu)
+            .add_systems(OnEnter(AppState::MainMenu), select_primary)
+            .add_systems(OnEnter(MenuScreen::Column), spawn_column)
+            .add_systems(OnExit(MenuScreen::Column), unfit_column)
             .add_systems(
                 Update,
                 (
                     select_hovered::<MenuSelection>,
                     navigate_with_keys,
                     show_button_state::<MenuSelection>,
+                    fit_column,
                 )
                     .chain()
                     .run_if(in_state(MenuScreen::Column)),
@@ -211,86 +253,146 @@ impl Plugin for MainMenuPlugin {
     }
 }
 
-fn spawn_main_menu(mut commands: Commands, mut selection: ResMut<MenuSelection>) {
+/// Entering the main menu starts with its primary button selected.
+fn select_primary(mut selection: ResMut<MenuSelection>) {
     *selection = MenuSelection::default();
-    let root = commands.spawn((
-        DespawnOnExit(AppState::MainMenu),
-        Node {
-            width: percent(100),
-            height: percent(100),
-            align_items: AlignItems::Center,
-            ..default()
-        },
-        children![
-            (
-                MenuColumn,
-                glass_panel(
+}
+
+/// Lays the column out, anew when the player comes back from a submenu, which
+/// may have renamed or deleted the last played world.
+fn spawn_column(
+    mut commands: Commands,
+    folder: Option<Res<DataFolder>>,
+    mut selection: ResMut<MenuSelection>,
+    old: Query<Entity, With<ColumnScreen>>,
+) {
+    for old in &old {
+        commands.entity(old).despawn();
+    }
+    let world = folder.and_then(|folder| last_played(&folder));
+    let primary = world
+        .as_ref()
+        .map_or(MenuAction::NewWorld, |world| MenuAction::Continue(world.id));
+    if selection.action == selection.primary {
+        selection.action = primary;
+    }
+    selection.primary = primary;
+    commands
+        .spawn((
+            ColumnScreen,
+            DespawnOnExit(AppState::MainMenu),
+            Node {
+                width: percent(100),
+                height: percent(100),
+                ..default()
+            },
+        ))
+        .with_children(|screen| {
+            screen
+                .spawn((
+                    MenuColumn,
                     Glass::new(GlassKind::Panel),
                     Node {
                         width: px(PANEL_WIDTH),
-                        margin: UiRect::left(px(PANEL_LEFT)),
+                        margin: UiRect::all(px(PANEL_AWAY)),
+                        padding: UiRect::all(px(COLUMN_PADDING - GLASS_EDGE)),
+                        border: UiRect::all(px(GLASS_EDGE)),
+                        border_radius: BorderRadius::all(px(PANEL_CORNER)),
                         flex_direction: FlexDirection::Column,
-                        align_items: AlignItems::Center,
                         row_gap: px(SPACE_BUTTONS),
                         flex_shrink: 0.0,
                         ..default()
                     },
-                ),
-                children![
-                    (
-                        Text::new(WINDOW_TITLE),
-                        interface_text(TextStyle::GameName),
-                        Node {
-                            width: px(BUTTON_WIDTH),
-                            ..default()
-                        },
-                    ),
-                    (
-                        Text::new(DESCRIPTION),
-                        painted_text(TextStyle::Label, Paint::SecondaryText),
-                        Node {
-                            width: px(BUTTON_WIDTH),
-                            margin: UiRect::bottom(px(SPACE_GROUPS)),
-                            ..default()
-                        },
-                    ),
-                    menu_button(MenuAction::NewWorld, NEW_WORLD_LABEL),
-                    menu_button(MenuAction::SavedWorlds, SAVED_WORLDS_LABEL),
-                    menu_button(MenuAction::Settings, SETTINGS_LABEL),
-                    menu_button(MenuAction::Quit, QUIT_LABEL),
-                ],
-            ),
-            (
+                ))
+                .with_children(|column| fill_column(column, world.as_ref()));
+            screen.spawn((
                 VersionNumber,
                 Text::new(version_text()),
                 painted_text(TextStyle::Hint, Paint::OnWorld),
                 Node {
                     position_type: PositionType::Absolute,
-                    right: px(12),
-                    bottom: px(12),
+                    right: px(VERSION_AWAY.x),
+                    bottom: px(VERSION_AWAY.y),
                     ..default()
                 },
-            ),
-        ],
-    ));
-    #[cfg(debug_assertions)]
-    {
-        // The debug button goes last into the column, under Quit.
-        let root = root.id();
-        commands.queue(move |world: &mut World| {
-            let column = world
-                .entity(root)
-                .get::<Children>()
-                .and_then(|children| children.first().copied());
-            if let Some(column) = column {
-                world
-                    .entity_mut(column)
-                    .with_child(menu_button(MenuAction::DebugWorldGen, DEBUG_WORLDGEN_LABEL));
-            }
+            ));
         });
+}
+
+/// What the column holds, from top to bottom.
+fn fill_column(column: &mut ChildSpawnerCommands, world: Option<&LastPlayed>) {
+    column.spawn((
+        Text::new(WINDOW_TITLE),
+        interface_text(TextStyle::GameName),
+        Node {
+            margin: UiRect {
+                top: px(ABOVE_NAME),
+                bottom: px(UNDER_NAME),
+                ..default()
+            },
+            ..default()
+        },
+    ));
+    match world {
+        Some(world) => {
+            column.spawn(column_button(
+                MenuAction::Continue(world.id),
+                CONTINUE_LABEL,
+            ));
+            column.spawn((
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(2),
+                    margin: UiRect::bottom(px(UNDER_WORLD)),
+                    overflow: Overflow::clip(),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                children![
+                    (
+                        Text::new(&world.name),
+                        interface_text(TextStyle::Switch),
+                        TextLayout::no_wrap(),
+                    ),
+                    (
+                        Text::new(last_played_label(world.played)),
+                        painted_text(TextStyle::Hint, Paint::SecondaryText),
+                        TextLayout::no_wrap(),
+                    ),
+                ],
+            ));
+        }
+        None => {
+            column.spawn(column_button(MenuAction::NewWorld, NEW_WORLD_LABEL));
+        }
     }
-    #[cfg(not(debug_assertions))]
-    let _ = root;
+    column.spawn(column_button(MenuAction::SavedWorlds, SAVED_WORLDS_LABEL));
+    column.spawn(column_button(MenuAction::Settings, SETTINGS_LABEL));
+    column.spawn(column_button(MenuAction::Quit, QUIT_LABEL));
+    #[cfg(debug_assertions)]
+    column.spawn(column_button(
+        MenuAction::DebugWorldGen,
+        DEBUG_WORLDGEN_LABEL,
+    ));
+}
+
+/// Draws the interface smaller while the column is larger than the window
+/// (`specification/INTERFACE.md`, The look).
+fn fit_column(windows: Query<&Window, With<PrimaryWindow>>, scale: Option<ResMut<UiScale>>) {
+    let (Ok(window), Some(mut scale)) = (windows.single(), scale) else {
+        return;
+    };
+    let fits = (window.size() / COLUMN_NEEDS).min_element().min(1.0);
+    if fits > 0.0 && scale.0 != fits {
+        scale.0 = fits;
+    }
+}
+
+/// The other screens are drawn at full size.
+fn unfit_column(scale: Option<ResMut<UiScale>>) {
+    if let Some(mut scale) = scale {
+        scale.0 = 1.0;
+    }
 }
 
 /// Shows the quit confirmation, with **Back** selected, so that a key held
@@ -302,6 +404,7 @@ fn open_quit_dialog(commands: &mut Commands, selection: &mut MenuSelection) {
     *selection = MenuSelection {
         layer: MenuLayer::QuitDialog,
         action: MenuAction::KeepPlaying,
+        ..*selection
     };
     commands.spawn((
         QuitDialog,
@@ -358,6 +461,7 @@ fn close_quit_dialog(
     *selection = MenuSelection {
         layer: MenuLayer::Main,
         action: MenuAction::Quit,
+        ..*selection
     };
 }
 
@@ -413,6 +517,7 @@ fn ask_before_closing(
 fn on_menu_action(
     activate: On<Activate>,
     mut commands: Commands,
+    folder: Option<Res<DataFolder>>,
     actions: Query<&MenuAction>,
     dialogs: Query<Entity, With<QuitDialog>>,
     mut selection: ResMut<MenuSelection>,
@@ -435,10 +540,15 @@ fn on_menu_action(
     }
     selection.action = *action;
     match action {
-        // Until saved worlds exist there is never a last played world, so
-        // the column offers New world (issue #81). It opens the new world
-        // screen, where the player chooses the game mode and the difficulty
-        // (issue #524) and starts the world.
+        // A world that cannot be opened stays closed; the player sees the
+        // others.
+        MenuAction::Continue(id) => {
+            if !enter_saved_world(&mut commands, folder.as_deref(), *id) {
+                next_screen.set(MenuScreen::WorldList);
+            }
+        }
+        // The new world screen, where the player chooses the game mode and
+        // the difficulty (issue #524) and starts the world.
         MenuAction::NewWorld => next_screen.set(MenuScreen::NewWorld),
         MenuAction::SavedWorlds => next_screen.set(MenuScreen::WorldList),
         MenuAction::Settings => next_screen.set(MenuScreen::Settings),
@@ -469,6 +579,11 @@ mod tests {
     use bevy::ecs::message::Messages;
     use bevy::picking::hover::Hovered;
     use bevy::state::app::StatesPlugin;
+
+    use crate::save::last_played::{
+        note_played,
+        scratch::{Scratch, at},
+    };
 
     fn menu_app() -> App {
         let mut app = App::new();
@@ -527,6 +642,25 @@ mod tests {
         dialogs.iter(app.world()).count() > 0
     }
 
+    /// The texts of the column and the corner, from top to bottom.
+    fn texts_from_the_top(app: &mut App) -> Vec<String> {
+        fn below(world: &World, node: Entity, found: &mut Vec<String>) {
+            found.extend(world.get::<Text>(node).map(|text| text.0.clone()));
+            for child in world.get::<Children>(node).into_iter().flatten() {
+                below(world, *child, found);
+            }
+        }
+        let mut screens = app
+            .world_mut()
+            .query_filtered::<Entity, With<ColumnScreen>>();
+        let screens: Vec<Entity> = screens.iter(app.world()).collect();
+        let mut found = Vec::new();
+        for screen in screens {
+            below(app.world(), screen, &mut found);
+        }
+        found
+    }
+
     /// The texts on the screen, in the order they were spawned.
     fn texts(app: &mut App) -> Vec<String> {
         let mut texts = app.world_mut().query::<&Text>();
@@ -534,23 +668,124 @@ mod tests {
     }
 
     #[test]
-    fn the_column_shows_name_description_and_buttons_from_top_to_bottom() {
+    fn the_menu_shows_the_name_the_buttons_and_the_version_and_no_other_line() {
+        // specification/INTERFACE.md, Main menu: the name, the buttons and
+        // the version; no line describes the game, and none names a key.
         let mut app = menu_app();
-        let shown = texts(&mut app);
-        let order = [
-            WINDOW_TITLE,
-            DESCRIPTION,
-            NEW_WORLD_LABEL,
-            SAVED_WORLDS_LABEL,
-            SETTINGS_LABEL,
-            QUIT_LABEL,
+        let mut wanted = vec![
+            WINDOW_TITLE.to_owned(),
+            NEW_WORLD_LABEL.to_owned(),
+            SAVED_WORLDS_LABEL.to_owned(),
+            SETTINGS_LABEL.to_owned(),
+            QUIT_LABEL.to_owned(),
+            version_text(),
         ];
-        let places: Vec<Option<usize>> = order
-            .iter()
-            .map(|wanted| shown.iter().position(|text| text == wanted))
+        #[cfg(debug_assertions)]
+        wanted.insert(5, DEBUG_WORLDGEN_LABEL.to_owned());
+        assert_eq!(texts_from_the_top(&mut app), wanted);
+    }
+
+    /// The menu of a player whose data is in `folder`.
+    fn menu_app_with(folder: &DataFolder) -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_resource::<ButtonInput<KeyCode>>()
+            .insert_resource(folder.clone())
+            .init_state::<AppState>()
+            .add_plugins((MainMenuPlugin, crate::menu::world_list::WorldListPlugin));
+        app.update();
+        app
+    }
+
+    #[test]
+    fn continue_shows_the_last_played_world_and_opens_it() {
+        // specification/MENUS.md, The main menu, and Starting and leaving
+        // play.
+        let folder = Scratch::new("menu-continue");
+        let time = at(1_000_000_000);
+        let other = folder.save("bbbbbbbb", "Other", 200);
+        let id = folder.save("aaaaaaaa", "Green Valley", 100);
+        assert!(other.is_some() && id.is_some(), "the worlds are saved");
+        let Some(id) = id else { return };
+        note_played(folder.folder(), id, time);
+        let mut app = menu_app_with(folder.folder());
+        let shown = texts_from_the_top(&mut app);
+        assert_eq!(
+            shown[..5],
+            [
+                WINDOW_TITLE.to_owned(),
+                CONTINUE_LABEL.to_owned(),
+                "Green Valley".to_owned(),
+                last_played_label(Some(time)),
+                SAVED_WORLDS_LABEL.to_owned(),
+            ],
+            "{shown:?}"
+        );
+        assert!(!shown.contains(&NEW_WORLD_LABEL.to_owned()), "{shown:?}");
+        tap(&mut app, KeyCode::ArrowDown);
+        tap(&mut app, KeyCode::ArrowUp);
+        assert_eq!(selected(&app), MenuAction::Continue(id));
+        tap(&mut app, KeyCode::Enter);
+        assert_eq!(state(&app), AppState::InGame);
+        let open = app.world().get_resource::<crate::save::OpenWorld>();
+        assert_eq!(open.and_then(|open| open.id), Some(id));
+    }
+
+    #[test]
+    fn new_world_takes_the_place_of_continue_once_the_last_played_world_is_deleted() {
+        // specification/MENUS.md, The main menu.
+        let folder = Scratch::new("menu-deleted");
+        let other = folder.save("bbbbbbbb", "Other", 200);
+        let id = folder.save("aaaaaaaa", "Green Valley", 100);
+        assert!(other.is_some() && id.is_some(), "the worlds are saved");
+        let Some(id) = id else { return };
+        note_played(folder.folder(), id, at(300));
+        let mut app = menu_app_with(folder.folder());
+        assert_eq!(selected(&app), MenuAction::Continue(id));
+        open_screen(&mut app, MenuScreen::WorldList);
+        assert!(crate::save::delete_saved_world(folder.folder(), id).is_ok());
+        open_screen(&mut app, MenuScreen::Column);
+        let shown = texts_from_the_top(&mut app);
+        assert_eq!(shown[1..3], [NEW_WORLD_LABEL, SAVED_WORLDS_LABEL]);
+        assert_eq!(selected(&app), MenuAction::NewWorld);
+    }
+
+    #[test]
+    fn the_column_fits_the_smallest_window() {
+        // specification/INTERFACE.md, The look: every panel fits fully
+        // inside the window, down to the smallest window, and is never cut
+        // off.
+        let folder = Scratch::new("menu-fits");
+        assert!(folder.save("aaaaaaaa", "Green Valley", 100).is_some());
+        let window = crate::app::SMALLEST_WINDOW;
+        let mut app = crate::menu::laid_out_menu(1.0, window, folder.folder().clone());
+        app.update();
+        app.update();
+        let mut nodes = app.world_mut().query::<(
+            &ComputedNode,
+            &UiGlobalTransform,
+            Has<MenuColumn>,
+            Has<MenuAction>,
+        )>();
+        let boxes: Vec<(Rect, bool, bool)> = nodes
+            .iter(app.world())
+            .map(|(node, at, column, button)| {
+                let place = Rect::from_center_size(at.translation, node.size);
+                (place, column, button)
+            })
             .collect();
-        assert!(places.iter().all(Option::is_some), "{shown:?}");
-        assert!(places.is_sorted(), "top to bottom: {shown:?}");
+        let column = boxes.iter().find(|(_, column, _)| *column);
+        assert!(column.is_some(), "the column is laid out");
+        let Some((column, ..)) = column else { return };
+        let inside =
+            |inner: &Rect, outer: &Rect| outer.contains(inner.min) && outer.contains(inner.max);
+        let screen = Rect::from_corners(Vec2::ZERO, window);
+        assert!(inside(column, &screen), "{column:?} in {screen:?}");
+        let buttons: Vec<&Rect> = boxes.iter().filter(|b| b.2).map(|b| &b.0).collect();
+        assert_eq!(buttons.len(), MAIN_BUTTONS.len());
+        for button in buttons {
+            assert!(inside(button, column), "{button:?} in {column:?}");
+        }
     }
 
     #[test]
