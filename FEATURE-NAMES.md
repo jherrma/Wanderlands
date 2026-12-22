@@ -126,6 +126,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - corner shading: the setting that darkens the corners of block faces where blocks meet (`specification/WORLD.md`, Shading of blocks; origin: original name for a reference mechanic).
 - Loudness (plain word): the setting for how loud all sounds are, from silent to full (`specification/MENUS.md`, Settings; `game-mechanics/SOUND.md`, Loudness setting).
 - mouse sensitivity (plain words): the setting for how far the view turns for one movement of the mouse (`specification/MENUS.md`, Settings).
+- Controller turn speed: the setting for how fast the right stick turns the view; its hint: "How fast the right stick turns the view when pushed all the way."
 - field of view (common game term): the setting for how wide an angle of the world the view shows, from the bottom to the top of the picture, in degrees (`specification/MENUS.md`, Settings; `game-mechanics/PLAYER.md`, Field of view).
 - Input, Sound, Graphics, Mods (plain words): the sections of the settings page, in that order (`specification/MENUS.md`, Settings).
 - script memory (plain words): the setting for how much memory all scripts of the base game and the mods may use together (`specification/MENUS.md`, Settings; `game-mechanics/MISC.md`, Script memory; origin: original).
