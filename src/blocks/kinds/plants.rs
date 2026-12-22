@@ -162,7 +162,8 @@ impl Plant {
     ];
 
     /// The full id, `namespace:kind:descriptor` (`game-mechanics/BLOCKS.md`, Blocks: ids
-    /// and states; `game-mechanics/FLOWERS.md`, Ids). No plant has a state.
+    /// and states; `game-mechanics/FLOWERS.md`, Ids). The tree type of a sapling
+    /// and the growth stage of a crop are states, not part of the id.
     pub fn id(self) -> &'static str {
         match self {
             Plant::Grass => "wanderlands:block:grass",
@@ -241,9 +242,9 @@ impl Plant {
 
     /// Placing a block in the place of grass or high grass removes the
     /// plant; a flower and a sapling keep their place
-    /// (`game-mechanics/BLOCKS.md`, Blocks: properties, Blocks: plants). Whether a crop is replaceable is open
-    /// there, so a crop keeps its place, and a misplaced block does not
-    /// destroy a field.
+    /// (`game-mechanics/BLOCKS.md`, Blocks: properties, Blocks: plants).
+    /// Whether a crop is replaceable is open there, so a crop keeps its
+    /// place, and a misplaced block does not destroy a field.
     pub fn is_replaceable(self) -> bool {
         matches!(self, Plant::Grass | Plant::HighGrass)
     }

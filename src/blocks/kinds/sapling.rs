@@ -15,7 +15,10 @@
 //! grows by time, only by bonemeal ([`crate::player::bonemeal`]). The shape of
 //! the tree is handed to [`grow_tree`] by its caller.
 
-#![allow(dead_code, reason = "growth by time is not written yet")]
+#![allow(
+    dead_code,
+    reason = "growth by time is not written yet, and the game takes the drop, breaking time and properties from Plant::Sapling"
+)]
 
 use std::time::Duration;
 

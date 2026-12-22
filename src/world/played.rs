@@ -389,8 +389,8 @@ impl DrawnWorld for MadeWorld {
         }
     }
 
-    /// Logs, planks, wooden stairs and leaves show the texture of their tree type, a state
-    /// of the block, oak where they are given none; a log shows its rings at
+    /// Logs, planks, wooden stairs, leaves and saplings show the texture of
+    /// their tree type, a state of the block, oak where they are given none; a log shows its rings at
     /// its ends and its bark along it. A furnace shows its front on the side
     /// its facing names, lit while it burns.
     fn face_look(&self, pos: IVec3, normal: IVec3) -> (Option<String>, Option<IVec3>) {

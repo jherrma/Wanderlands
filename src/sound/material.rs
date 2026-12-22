@@ -55,7 +55,7 @@ impl Material {
 /// sound, and for an id the table does not name, such as a block of a
 /// feature pack.
 pub fn material(id: &str) -> Option<Material> {
-    // Grass, high grass and every flower kind.
+    // Grass, high grass, every flower kind, the crops and the sapling.
     if Plant::from_id(id).is_some() {
         return Some(Material::Plant);
     }
@@ -70,7 +70,7 @@ pub fn material(id: &str) -> Option<Material> {
         | "gold_ore" | "diamond_ore" | "obsidian" | "stone_stairs" | "furnace" => Material::Stone,
         "log" | "planks" | "wooden_stairs" | "workbench" | "fence" | "fence_gate"
         | "wooden_door" | "torch" => Material::Wood,
-        "leaves" | "sapling" | "potato_crop" | "carrot_crop" | "wheat_crop" => Material::Plant,
+        "leaves" => Material::Plant,
         "glass" | "glass_pane" => Material::Glass,
         "bed" => Material::Cloth,
         _ => return None,
