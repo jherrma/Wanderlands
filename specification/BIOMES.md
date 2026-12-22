@@ -20,7 +20,7 @@ This file states what biomes are, how they are placed in the world, and what eac
 
 The MVP has six biomes, the ocean among them. The first release has no biome under the ground, and the ocean is its only biome of the sea. The sandy shore of the sea is not a biome of its own. Each is described by what the player sees.
 
-- **Plains:** flat to gently rolling land. The surface is grass block over dirt, with grass (the plant) scattered over it. Trees are few and far apart: oaks and birches. High grass and flowers of several kinds, small and tall, grow in the grass, some of them only rarely. The plains are the only biome with high grass and flowers. Water lies in rivers, in lakes and at the sea.
+- **Plains:** flat to gently rolling land. The surface is grass block over dirt, with grass (the plant) scattered over it. Trees are few and far apart: oaks, beeches and birches. High grass and flowers of several kinds, small and tall, grow in the grass, some of them only rarely. The plains are the only biome with high grass and flowers. Water lies in rivers, in lakes and at the sea.
 - **Forest:** the same ground as the plains, with many trees, so the sky is partly hidden by leaves. It has dense parts, thin parts and clearings. Its trees are oaks, beeches and birches, mixed. Grass grows between the trunks. Saplings can be found here.
 - **Desert:** dry land. The surface is sand over more sand, with stone below. There are no trees. Lakes do not form in it. Rivers may cross it. Here and there lies an oasis: a small pool of water ringed by grass blocks with grass (the plant) on them. Away from oases there is no grass. An oasis has no palm trees.
 - **Ocean:** where land lies below sea level, water fills the space up to sea level over a floor of sand and gravel, with dirt in places. Where land meets the sea the shore is sand. Lakes inland follow the same look. One kind of fish lives in the sea as a creature (`MOBS.md`). The fish that the player catches with a fishing rod is an item that comes from the rod, not this creature (`ITEMS.md`).
@@ -35,7 +35,7 @@ Under the surface layer, every biome is stone with ore, caves and ravines, and b
 - When the world is made, each tree type grows only in the biomes that suit it:
   - **Oak:** plains and forest.
   - **Birch:** plains and forest.
-  - **Beech:** forest.
+  - **Beech:** plains and forest.
   - **Pine:** the conifer forest and the low slopes of the mountains.
 - The desert and the ocean have no trees.
 - So every tree type has at least one biome, and a player who wants a certain wood has a place to travel to.

@@ -22,7 +22,7 @@ The labels in the first column describe the biome for this file only; biome name
 
 | Biome | Surface | Trees ([Tree types](#tree-types)) | High grass and flowers | Snow | Status |
 |---|---|---|---|---|---|
-| Plains | grass block over dirt, with grass | oak and birch, few and far apart | yes ([Flowers](FLOWERS.md)) | none | operator |
+| Plains | grass block over dirt, with grass | oak, beech and birch, few and far apart | yes ([Flowers](FLOWERS.md)) | none | operator |
 | Forest | grass block over dirt, with grass | oak, beech and birch, mixed, close together | no | none | operator |
 | Desert | sand over sand, stone below; grass blocks with grass at oases ([Oases](#oases)) | none | no | by the climate rule, no desert rule ([Climate and snow](#climate-and-snow)); its base temperature is a starting value ([Terrain parameters](#terrain-parameters)) | operator; base temperature: open |
 | Ocean | water up to sea level over sand and gravel, dirt in places; sand at the shore | none | no | none | operator |
@@ -71,7 +71,7 @@ Which tree type grows in which biome when the world is made (`specification/BIOM
 |---|---|
 | Oak | plains, forest |
 | Birch | plains, forest |
-| Beech | forest |
+| Beech | plains, forest |
 | Pine | conifer forest; the low slopes of the mountains |
 
 The desert and the ocean have no trees. How many trees grow in each biome, and the share of each tree type: [Terrain parameters](#terrain-parameters), Trees per biome (open, starting values).
@@ -148,14 +148,14 @@ Trees per chunk is the average number of trees that generation places in one chu
 
 | Biome | Trees per chunk | Oak | Beech | Birch | Pine | Where | Status |
 |---|---|---|---|---|---|---|---|
-| Plains | 1 | 3/4 | none | 1/4 | none | anywhere on grass | open, starting value, subject to calibration |
+| Plains | 1 | 1/2 | 1/4 | 1/4 | none | anywhere on grass | open, starting value, subject to calibration |
 | Forest | 12 | 3/8 | 3/8 | 1/4 | none | anywhere on grass | open, starting value, subject to calibration |
 | Desert | 0 | none | none | none | none | none | open, starting value, subject to calibration |
 | Ocean | 0 | none | none | none | none | none | open, starting value, subject to calibration |
 | Mountains | 2 | none | none | none | all | on grass below level 112 only: the low slopes, below the snow line | open, starting value, subject to calibration |
 | Conifer forest | 12 | none | none | none | all | anywhere on grass | open, starting value, subject to calibration |
 
-The mix follows the tree lists in `specification/BIOMES.md` (Tree types): oak and birch in the plains; oak, beech and birch in the forest; pine in the conifer forest and on the low slopes of the mountains; no trees in the desert and the ocean. The tree line of level 112 lies 8 blocks below the mountains' snow line.
+The mix follows the tree lists in `specification/BIOMES.md` (Tree types): oak, beech and birch in the plains and in the forest; pine in the conifer forest and on the low slopes of the mountains; no trees in the desert and the ocean. The tree line of level 112 lies 8 blocks below the mountains' snow line.
 
 - Forest canopy: seen from above, leaves cover about two thirds of the forest's ground, taken over a wide area, clearings included (`specification/BIOMES.md`: the sky is partly hidden by leaves). Status: operator.
 
