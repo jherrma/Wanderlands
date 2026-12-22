@@ -13,10 +13,9 @@ use crate::blocks::kinds::workbench::WORKBENCH_ID;
 /// The id of fire (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
 pub const FIRE_ID: &str = "wanderlands:block:fire";
 
-/// Whether the block `id` is flammable: the wooden blocks that
-/// `specification/FIRE.md` (Which blocks burn) lists, and nothing else; the
-/// chest is not on that list. The tree type is a state of these kinds, so one
-/// id covers every tree type.
+/// Whether the block `id` is flammable: the blocks that `specification/FIRE.md`
+/// (Which blocks burn) lists and the wooden door (`specification/BLOCKS.md`,
+/// Wooden door), and nothing else; the chest is not among them.
 pub fn is_flammable(id: &str) -> bool {
     match family(id) {
         Family::Table(block) => block.id == WORKBENCH_ID,
