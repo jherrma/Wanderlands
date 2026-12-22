@@ -39,7 +39,7 @@ pub(super) fn dress_creatures(
 /// Moves the look of every creature whose body moved, as a hit pushes it, to
 /// where the body stands now.
 pub(super) fn follow_bodies(
-    mut creatures: Query<(&CreatureBody, &mut Transform), (With<Creature>, Changed<CreatureBody>)>,
+    mut creatures: Query<(&CreatureBody, &mut Transform), Changed<CreatureBody>>,
 ) {
     for (body, mut look) in &mut creatures {
         look.translation = body.centre();

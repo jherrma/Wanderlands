@@ -1354,11 +1354,11 @@ mod tests {
         let feet = |app: &App| {
             app.world()
                 .get::<crate::creatures::body::CreatureBody>(creature)
-                .map(|body| body.feet)
+                .map_or(Vec3::NAN, |body| body.feet)
         };
-        let before = feet(&app).expect("the creature stands there");
+        let before = feet(&app);
         click(&mut app);
-        let pushed = feet(&app).expect("the creature is still there") - before;
+        let pushed = feet(&app) - before;
         assert!(
             (pushed - Vec3::NEG_Z).length() < 1.0e-4,
             "pushed by {pushed}"
