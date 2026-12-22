@@ -13,6 +13,7 @@ mod schedule;
 pub mod water;
 
 use crate::blocks::access::BlockAccess;
+use crate::blocks::breaking::{LAVA_ID, WATER_ID};
 use std::marker::PhantomData;
 
 use bevy::ecs::component::Mutable;
@@ -39,6 +40,11 @@ const NEIGHBOURS: [IVec3; 6] = [
 /// How many rounds of reacting to changes one tick allows at most, so that a
 /// world that keeps changing cannot hold up a tick.
 const MOST_ROUNDS: usize = 64;
+
+/// Whether the block with the full id `id` is water or lava.
+pub fn is_fluid(id: &str) -> bool {
+    id == WATER_ID || id == LAVA_ID
+}
 
 /// What the fluids need of the world they work in. The world area
 /// implements it for the world it shows.

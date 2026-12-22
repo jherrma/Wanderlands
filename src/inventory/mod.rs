@@ -275,6 +275,20 @@ impl Inventory {
         held.count -= 1;
         Some(held.of_count(1))
     }
+
+    /// Turns one item in hand into `item`, one item, as filling a bucket does
+    /// (`specification/FLUIDS.md`, Buckets): a single item is replaced in the
+    /// hand; of a stack, one is taken and `item` goes into the inventory.
+    /// Returns `item` when there is no room for it. An empty hand changes
+    /// nothing.
+    pub fn turn_selected_into(&mut self, item: ItemStack) -> Option<ItemStack> {
+        self.take_selected(false)?;
+        if let Some(slot @ None) = self.hotbar.get_mut(self.selected) {
+            *slot = Some(item);
+            return None;
+        }
+        (self.add(&item) == 0).then_some(item)
+    }
 }
 
 /// Puts as many items of `stack` into `slots` as fit, first onto the stacks of

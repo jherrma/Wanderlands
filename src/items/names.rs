@@ -2,14 +2,12 @@
 //! an item is; the names are in `FEATURE-NAMES.md`). Most names are the
 //! descriptor of the item's id in plain writing, items of a mod included; the
 //! ones that differ are listed here.
-//!
-//! The name of a filled bucket is open (`FEATURE-NAMES.md`, wood bucket), so it
-//! is the descriptor of its proposed id until the spec settles it.
 
 use crate::blocks::kinds::sapling::SAPLING_ITEM_ID;
 use crate::blocks::tree_type::{TreeType, tree_of};
 use crate::crafting::recipes::WOODEN_STAIRS_ID;
 use crate::ids::parse_id;
+use crate::items::buckets::{IRON_LAVA_BUCKET_ID, IRON_WATER_BUCKET_ID, WOOD_WATER_BUCKET_ID};
 use crate::items::stack::ItemStack;
 
 /// What an item with a tree type is called after its tree.
@@ -33,6 +31,9 @@ pub fn item_name(stack: &ItemStack) -> String {
     });
     let name = named_for_its_tree.unwrap_or_else(|| match stack.id.as_str() {
         "wanderlands:item:glass" => "glass block".to_owned(),
+        WOOD_WATER_BUCKET_ID => "wood bucket of water".to_owned(),
+        IRON_WATER_BUCKET_ID => "iron bucket of water".to_owned(),
+        IRON_LAVA_BUCKET_ID => "iron bucket of lava".to_owned(),
         // An id that breaks the id rules is shown as it is.
         id => parse_id(id)
             .map_or(id, |id| id.descriptor)
@@ -57,6 +58,9 @@ mod tests {
         for (id, tree, name) in [
             ("wanderlands:item:wood_pickaxe", None, "Wood pickaxe"),
             ("wanderlands:item:glass", None, "Glass block"),
+            (WOOD_WATER_BUCKET_ID, None, "Wood bucket of water"),
+            (IRON_WATER_BUCKET_ID, None, "Iron bucket of water"),
+            (IRON_LAVA_BUCKET_ID, None, "Iron bucket of lava"),
             ("wanderlands:item:log", Some("birch"), "Birch wood"),
             ("wanderlands:item:planks", Some("oak"), "Oak planks"),
             ("wanderlands:item:leaves", Some("beech"), "Beech leaves"),
