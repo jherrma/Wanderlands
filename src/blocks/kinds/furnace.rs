@@ -2,22 +2,14 @@
 //! light, look, the items it holds and what it drops, and where it keeps
 //! working while the player is away.
 //!
-//! It also holds the furnace's work (issue #173): what each slot takes from
-//! the pointer, which items burn and for how long, which inputs it turns into
-//! which outputs, and one tick of burning and smelting. The block registry
-//! (issue #14) is not on `main` yet, so the furnace is described here, beside
-//! the tables of `blocks`, `stone` and `wood`, whose tool and id types it
-//! shares. Every value comes from the game spec: `specification/BLOCKS.md`
-//! (Furnace, Breaking rules, Light), `specification/RECIPES.md` (The furnace),
-//! `game-mechanics/BLOCKS.md` (properties, drops and tools),
-//! `game-mechanics/BREAKING-TIMES.md` (Breaking times),
-//! `game-mechanics/FURNACE.md` (Furnace), `game-mechanics/LIGHT.md` (Light
-//! sources) and `game-mechanics/WORLD.md` (Chunks, Simulation distance).
-
-#![allow(
-    dead_code,
-    reason = "the world has no block light yet, so a lit furnace's light is not shown"
-)]
+//! It also holds the furnace's work (issue #173): what each slot takes from the
+//! pointer, which items burn and for how long, which inputs it turns into which
+//! outputs, and one tick of burning and smelting. Every value comes from the
+//! game spec: `specification/BLOCKS.md` (Furnace, Breaking rules, Light),
+//! `specification/RECIPES.md` (The furnace), `game-mechanics/BLOCKS.md`
+//! (properties, drops and tools), `game-mechanics/BREAKING-TIMES.md` (Breaking
+//! times), `game-mechanics/FURNACE.md` (Furnace), `game-mechanics/LIGHT.md`
+//! (Light sources) and `game-mechanics/WORLD.md` (Chunks, Simulation distance).
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -86,16 +78,7 @@ pub const BURNING_LIGHT: u8 = 13;
 /// hand and every tool give the furnace back; a pickaxe is only faster
 /// (`specification/BLOCKS.md`, Soft blocks give their drop by hand).
 pub fn break_time(tool: Option<Tool>, mode: GameMode) -> Duration {
-    if mode == GameMode::Creative {
-        return Duration::ZERO;
-    }
-    match tool {
-        Some(Tool {
-            class: ToolClass::Pickaxe,
-            material,
-        }) => times::HARDNESS_3_5.tool_time(material, true),
-        _ => times::HARDNESS_3_5.hand_time(true),
-    }
+    times::HARDNESS_3_5.break_time(Some(ToolClass::Pickaxe), true, tool, mode)
 }
 
 /// The furnace's three slots (`specification/BLOCKS.md`, Furnace). What
@@ -189,10 +172,7 @@ pub fn placed_states(yaw: f32) -> BlockStates {
 /// value the game spec lists; the game spec does not say which (rule 28:
 /// never a crash).
 pub fn facing(states: &BlockStates) -> Facing {
-    states
-        .get(FACING)
-        .and_then(Facing::from_state_value)
-        .unwrap_or(Facing::North)
+    Facing::from_states(states)
 }
 
 /// Whether a furnace in the states `states` is lit, that is, burns. A
@@ -528,25 +508,6 @@ mod tests {
         Material::Gold,
         Material::Diamond,
     ];
-    const NOT_PICKAXES: [ToolClass; 5] = [
-        ToolClass::Axe,
-        ToolClass::Shovel,
-        ToolClass::Hoe,
-        ToolClass::Sword,
-        ToolClass::Scissors,
-    ];
-
-    fn pickaxe(material: Material) -> Option<Tool> {
-        Some(Tool {
-            class: ToolClass::Pickaxe,
-            material,
-        })
-    }
-
-    fn ms(millis: u64) -> Duration {
-        Duration::from_millis(millis)
-    }
-
     fn full_furnace() -> Furnace {
         Furnace {
             slots: FurnaceSlots {

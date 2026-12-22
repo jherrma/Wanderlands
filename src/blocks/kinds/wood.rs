@@ -6,16 +6,9 @@
 //!
 //! Logs are one block kind with a tree-type state, and so are planks
 //! (`specification/BLOCKS.md`, Trees; `game-mechanics/BLOCKS.md`, Blocks: ids
-//! and states). The tree types differ only in their look. The block registry
-//! (issue #14) is not on `main` yet, so these kinds are a small table here,
-//! beside the tables of `blocks` and `stone`, whose tool and id types they
-//! share. Every value comes from the game spec: `game-mechanics/BLOCKS.md`
-//! (properties, drops and tools) and `game-mechanics/BREAKING-TIMES.md`.
-
-#![allow(
-    dead_code,
-    reason = "breaking, drops and the inventory are not written yet"
-)]
+//! and states). The tree types differ only in their look. Every value comes
+//! from the game spec: `game-mechanics/BLOCKS.md` (properties, drops and tools)
+//! and `game-mechanics/BREAKING-TIMES.md`.
 
 use std::time::Duration;
 
@@ -63,16 +56,7 @@ impl WoodKind {
     /// look. The axe is faster; a tool of another class works like the hand.
     /// In creative mode every block breaks at once.
     pub fn break_time(self, tool: Option<Tool>, mode: GameMode) -> Duration {
-        if mode == GameMode::Creative {
-            return Duration::ZERO;
-        }
-        match tool {
-            Some(Tool {
-                class: ToolClass::Axe,
-                material,
-            }) => times::HARDNESS_2_0.tool_time(material, true),
-            _ => times::HARDNESS_2_0.hand_time(true),
-        }
+        times::HARDNESS_2_0.break_time(Some(ToolClass::Axe), true, tool, mode)
     }
 }
 
@@ -113,11 +97,6 @@ impl WoodBlock {
         }
     }
 
-    /// Logs and planks are solid and full (`game-mechanics/BLOCKS.md`, Blocks: properties).
-    pub fn is_solid(self) -> bool {
-        true
-    }
-
     /// Logs and planks can be placed (`game-mechanics/BLOCKS.md`, Blocks: properties).
     pub fn is_placeable(self) -> bool {
         true
@@ -135,13 +114,6 @@ impl WoodBlock {
     /// creative mode every block breaks at once.
     pub fn break_time(self, tool: Option<Tool>, mode: GameMode) -> Duration {
         self.kind.break_time(tool, mode)
-    }
-
-    /// Whether two items share one inventory slot.
-    /// Items of the same kind and the same state share one slot
-    /// (`specification/ITEMS.md`, Inventory and stacking).
-    pub fn stacks_with(self, other: WoodBlock) -> bool {
-        self == other
     }
 
     /// The logical name of the texture that stands for the whole block where
@@ -226,13 +198,6 @@ pub struct Log {
 }
 
 impl Log {
-    /// Every log: each tree type in each orientation.
-    pub fn all() -> impl Iterator<Item = Log> {
-        TreeType::ALL
-            .into_iter()
-            .flat_map(|tree| LogAxis::ALL.map(|axis| Log { tree, axis }))
-    }
-
     /// The logical name of the rings, shown on the two ends of a log.
     pub fn top_texture(tree: TreeType) -> &'static str {
         match tree {

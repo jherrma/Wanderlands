@@ -287,16 +287,6 @@ impl Quality {
             Quality::High => "High",
         }
     }
-
-    /// The step's place on the ladder, from 0 for off.
-    pub fn step(self) -> usize {
-        self as usize
-    }
-
-    /// The step at place `step`, the highest beyond the last.
-    pub fn at_step(step: usize) -> Self {
-        Self::ALL[step.min(Self::ALL.len() - 1)]
-    }
 }
 
 /// The step anti-aliasing starts at for a new player: a light one, cheap on

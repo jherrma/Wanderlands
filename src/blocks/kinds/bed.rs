@@ -13,11 +13,6 @@
 //! - how its direction and its two squares are stored as states
 //!   (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
 
-#![allow(
-    dead_code,
-    reason = "placing, breaking and the inventory are not written yet"
-)]
-
 use std::time::Duration;
 
 use bevy::math::{IVec3, ops};
@@ -163,17 +158,8 @@ pub fn drops(tool: Option<Tool>) -> (&'static str, u32) {
 /// How long a bed takes to break: the hand time of its hardness, for the hand
 /// and for every tool. In creative mode it breaks at once
 /// (`specification/GAME-MODES.md`).
-pub fn break_time(_tool: Option<Tool>, mode: GameMode) -> Duration {
-    match mode {
-        GameMode::Creative => Duration::ZERO,
-        GameMode::Survival => times::HARDNESS_0_2.hand_time(true),
-    }
-}
-
-/// How long a bed burns as fuel: it is not a fuel, the furnace does not burn
-/// it (`specification/BLOCKS.md`, Bed; `game-mechanics/FURNACE.md`).
-pub fn burn_time() -> Option<Duration> {
-    None
+pub fn break_time(tool: Option<Tool>, mode: GameMode) -> Duration {
+    times::HARDNESS_0_2.break_time(None, true, tool, mode)
 }
 
 #[cfg(test)]

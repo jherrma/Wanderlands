@@ -1370,11 +1370,6 @@ impl ChunksUnderWay {
         self.tasks.contains_key(&chunk)
     }
 
-    /// How many chunks are being made.
-    pub fn len(&self) -> usize {
-        self.tasks.len()
-    }
-
     /// Whether no chunk is being made.
     pub fn is_empty(&self) -> bool {
         self.tasks.is_empty()

@@ -102,11 +102,6 @@ pub fn is_earlier_form_id(id: &str) -> bool {
         .is_some_and(|(namespace, name)| part_ok(namespace) && part_ok(name))
 }
 
-/// The namespace of `id`, of any form: the text before the first `:`.
-pub fn namespace_of(id: &str) -> &str {
-    id.split_once(':').map_or("", |(namespace, _)| namespace)
-}
-
 /// The id with the namespace and descriptor of `id` and the kind `kind`; `None` if `id` is not a
 /// valid id.
 pub fn with_kind(id: &str, kind: IdKind) -> Option<String> {
@@ -155,12 +150,6 @@ pub fn intern(text: &str) -> &'static str {
 /// it is no block id. Use it only for blocks the game or its content defines (see [`intern`]).
 pub fn item_of_defined_block(block: &'static str) -> &'static str {
     item_of_block(block).map_or(block, |item| intern(&item))
-}
-
-/// The block of the defined item `item`, kept for as long as the program runs; `None` if `item`
-/// is no item id. Use it only for items the game or its content defines (see [`intern`]).
-pub fn block_of_defined_item(item: &str) -> Option<&'static str> {
-    block_of_item(item).map(|block| intern(&block))
 }
 
 /// The prefix of the earlier fluid names: `namespace:fluid_water` was water.

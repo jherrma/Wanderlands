@@ -106,10 +106,7 @@ impl Door {
     /// never a crash).
     pub fn from_states(states: &BlockStates) -> Door {
         Door {
-            facing: states
-                .get(FACING)
-                .and_then(Facing::from_state_value)
-                .unwrap_or(Facing::North),
+            facing: Facing::from_states(states),
             half: if states.get(HALF) == Some(Half::Upper.state_value()) {
                 Half::Upper
             } else {
@@ -243,16 +240,7 @@ fn partner_of(
 /// (`game-mechanics/BREAKING-TIMES.md`, row "Wooden door"). In creative mode
 /// it breaks at once.
 pub fn break_time(tool: Option<Tool>, mode: GameMode) -> Duration {
-    if mode == GameMode::Creative {
-        return Duration::ZERO;
-    }
-    match tool {
-        Some(Tool {
-            class: ToolClass::Axe,
-            material,
-        }) => times::HARDNESS_3_0.tool_time(material, true),
-        _ => times::HARDNESS_3_0.hand_time(true),
-    }
+    times::HARDNESS_3_0.break_time(Some(ToolClass::Axe), true, tool, mode)
 }
 
 /// What breaking a door gives: one door, whatever breaks it.

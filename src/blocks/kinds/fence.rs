@@ -3,10 +3,8 @@
 //!
 //! There is one fence and one fence gate, whatever wood they are made from, so
 //! neither kind has a tree-type state. The gate is one kind with an open state
-//! (`specification/BLOCKS.md`, What a block is). The block registry (issue #14)
-//! is not on `main` yet, so these kinds are a small table here, beside the
-//! tables of `blocks`, `stone` and `wood`. Every value comes from the game
-//! spec: `specification/BLOCKS.md` (Crafted blocks: Fence, Fence gate),
+//! (`specification/BLOCKS.md`, What a block is). Every value comes from the
+//! game spec: `specification/BLOCKS.md` (Crafted blocks: Fence, Fence gate),
 //! `game-mechanics/BLOCKS.md` (Ids, properties, drops and tools, Blocks:
 //! shapes) and `game-mechanics/BREAKING-TIMES.md`.
 //!
@@ -16,11 +14,6 @@
 //! or the east, and a fence joins to a gate as to any solid block. The recipes are in
 //! `recipes`.
 
-#![allow(
-    dead_code,
-    reason = "placing, using, breaking, collision and drawing do not read these kinds yet"
-)]
-
 use std::time::Duration;
 
 use bevy::math::{Vec3, Vec3Swizzles};
@@ -28,15 +21,12 @@ use bevy::math::{Vec3, Vec3Swizzles};
 use crate::items::tools::{Tool, ToolClass};
 
 use crate::blocks::state::{BlockStates, OPEN, YES};
-use crate::blocks::times::{self, Hardness, WOODEN_BLOCK_BURN_TICKS};
+use crate::blocks::times::{self, Hardness};
 
 use crate::modes::GameMode;
-use crate::tick::TICK;
 
 // Each kind breaks in the times its hardness gives (`blocks::times`):
 // `game-mechanics/BREAKING-TIMES.md`, rows "Fence" and "Fence gate".
-
-// Both burn for `WOODEN_BLOCK_BURN_TICKS` (`game-mechanics/FURNACE.md`, Fuel).
 
 /// The fence's id (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
 pub const FENCE_ID: &str = "wanderlands:block:fence";
@@ -119,22 +109,8 @@ pub fn drops(def: &FenceDef, tool: Option<Tool>) -> (&'static str, u32) {
 /// (`specification/ITEMS.md`, Tools). In creative mode every block breaks at
 /// once.
 pub fn break_time(def: &FenceDef, tool: Option<Tool>, mode: GameMode) -> Duration {
-    if mode == GameMode::Creative {
-        return Duration::ZERO;
-    }
-    match tool {
-        Some(Tool {
-            class: ToolClass::Axe,
-            material,
-        }) => def.hardness.tool_time(material, true),
-        _ => def.hardness.hand_time(true),
-    }
-}
-
-/// How long one item of either kind burns as fuel in the furnace: 15 s
-/// (`specification/BLOCKS.md`, Fence and Fence gate; `game-mechanics/FURNACE.md`).
-pub fn burn_time(_def: &FenceDef) -> Duration {
-    TICK * WOODEN_BLOCK_BURN_TICKS
+    def.hardness
+        .break_time(Some(ToolClass::Axe), true, tool, mode)
 }
 
 /// A fence gate's state: open or closed. A placed gate starts closed.

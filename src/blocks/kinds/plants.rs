@@ -2,21 +2,14 @@
 //! #512), the crops and the sapling: small passable plants. Their ids, names,
 //! properties, drops, breaking times and textures.
 //!
-//! The block registry (issue #14) is not on `main` yet, so these kinds are a
-//! small table here, beside the tables of `blocks`, `stone` and `wood`, whose
-//! tool types they share. Every value comes from the game spec:
-//! `specification/BLOCKS.md` (Plants), `game-mechanics/BLOCKS.md` (Ids,
-//! properties, drops and tools, Blocks: plants), `game-mechanics/FLOWERS.md`,
-//! `game-mechanics/BREAKING-TIMES.md` and `game-mechanics/CROPS.md` (Crops).
+//! Every value comes from the game spec: `specification/BLOCKS.md` (Plants),
+//! `game-mechanics/BLOCKS.md` (Ids, properties, drops and tools, Blocks:
+//! plants), `game-mechanics/FLOWERS.md`, `game-mechanics/BREAKING-TIMES.md` and
+//! `game-mechanics/CROPS.md` (Crops).
 //!
 //! The tall flowers are not here yet: how their two halves are kept and
 //! broken is open (`specification/BLOCKS.md`, Open questions). Whether grass
 //! and high grass can be placed is open too, so it is `None` here.
-
-#![allow(
-    dead_code,
-    reason = "placing plants from the inventory is not written yet"
-)]
 
 use std::time::Duration;
 
@@ -78,21 +71,6 @@ impl Flower {
         Flower::WhiteTulip,
         Flower::PinkTulip,
     ];
-
-    /// The name part of its id, which is also the name of its texture.
-    fn key(self) -> &'static str {
-        match self {
-            Flower::Dandelion => "dandelion",
-            Flower::Poppy => "poppy",
-            Flower::AzureBluet => "azure_bluet",
-            Flower::RedTulip => "red_tulip",
-            Flower::OrangeTulip => "orange_tulip",
-            Flower::WhiteTulip => "white_tulip",
-            Flower::PinkTulip => "pink_tulip",
-            Flower::OxeyeDaisy => "oxeye_daisy",
-            Flower::Cornflower => "cornflower",
-        }
-    }
 
     /// The name the player sees (English; `FEATURE-NAMES.md`).
     pub fn name(self) -> &'static str {
@@ -263,11 +241,6 @@ impl Plant {
         }
     }
 
-    /// The light level it gives (`game-mechanics/BLOCKS.md`, Blocks: properties).
-    pub fn light(self) -> u8 {
-        0
-    }
-
     /// How long breaking it takes, by hand (`None`) or with a tool. Every
     /// plant has hardness 0 and breaks at once, with the hand and with every
     /// tool, in both game modes (`game-mechanics/BREAKING-TIMES.md`, rows
@@ -341,32 +314,6 @@ pub fn is_passable_plant(id: &str) -> bool {
 mod tests {
     use super::*;
     use crate::ids::{BASE_NAMESPACE, is_valid_id};
-    use crate::items::tools::{Material, ToolClass};
-
-    const MATERIALS: [Material; 6] = [
-        Material::Wood,
-        Material::Stone,
-        Material::Copper,
-        Material::Iron,
-        Material::Gold,
-        Material::Diamond,
-    ];
-    const CLASSES: [ToolClass; 6] = [
-        ToolClass::Pickaxe,
-        ToolClass::Axe,
-        ToolClass::Shovel,
-        ToolClass::Hoe,
-        ToolClass::Sword,
-        ToolClass::Scissors,
-    ];
-
-    /// Every breaker: the hand and every tool of every class and material.
-    fn breakers() -> Vec<Option<Tool>> {
-        let tools = CLASSES
-            .into_iter()
-            .flat_map(|class| MATERIALS.map(|material| Some(Tool { class, material })));
-        std::iter::once(None).chain(tools).collect()
-    }
 
     #[test]
     fn every_id_is_a_valid_id_in_the_wanderlands_namespace_and_round_trips() {

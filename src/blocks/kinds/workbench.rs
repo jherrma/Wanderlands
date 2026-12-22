@@ -1,28 +1,21 @@
 //! The workbench block (issue #133): its properties, drop and breaking times,
 //! and what using it opens.
 //!
-//! The block registry (issue #14) is not on `main` yet, so the workbench is a
-//! row of the same `BlockDef` shape as dirt and the grass block (`blocks`),
-//! kept in its own file. Every value comes from the game spec:
-//! `specification/BLOCKS.md` (Workbench), `game-mechanics/BLOCKS.md` (ids,
-//! properties, drops and tools), `game-mechanics/BREAKING-TIMES.md` (Breaking
-//! times) and `game-mechanics/RECIPES.md` (Recipes: grids).
+//! Every value comes from the game spec: `specification/BLOCKS.md` (Workbench),
+//! `game-mechanics/BLOCKS.md` (ids, properties, drops and tools),
+//! `game-mechanics/BREAKING-TIMES.md` (Breaking times) and
+//! `game-mechanics/RECIPES.md` (Recipes: grids).
 //!
 //! Using it with the right mouse button opens the workbench screen
 //! (`crate::player::placing`); its grid is the crafting grid of the
 //! inventory (`crate::inventory`) while the screen is open.
-
-#![allow(dead_code, reason = "the furnace that burns it is not written yet")]
-
-use std::time::Duration;
 
 use crate::app_state::InGameOverlay;
 use crate::blocks::def::{BlockDef, SideAndBottom};
 
 use crate::items::tools::ToolClass;
 
-use crate::blocks::times::{self, WOODEN_BLOCK_BURN_TICKS};
-use crate::tick::TICK;
+use crate::blocks::times;
 
 /// The full id of the workbench (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
 pub const WORKBENCH_ID: &str = "wanderlands:block:workbench";
@@ -51,12 +44,6 @@ pub const WORKBENCH: BlockDef = BlockDef {
         bottom: "wanderlands:block/oak_planks",
     }),
 };
-
-/// How long one workbench burns as fuel in the furnace: 15 s, as long as a
-/// fence (`WOODEN_BLOCK_BURN_TICKS`; `game-mechanics/FURNACE.md`, Fuel).
-pub fn burn_time() -> Duration {
-    TICK * WOODEN_BLOCK_BURN_TICKS
-}
 
 /// The workbench grid is 3 by 3 slots (`game-mechanics/RECIPES.md`, Recipes: grids).
 pub const GRID_WIDTH: usize = 3;
@@ -93,13 +80,6 @@ mod tests {
         ToolClass::Sword,
         ToolClass::Scissors,
     ];
-
-    fn axe(material: Material) -> Option<Tool> {
-        Some(Tool {
-            class: ToolClass::Axe,
-            material,
-        })
-    }
 
     #[test]
     fn broken_by_hand_the_workbench_gives_itself() {
