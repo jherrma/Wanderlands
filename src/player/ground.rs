@@ -99,6 +99,13 @@ pub trait Ground: Resource {
     fn torch_mount(&self, _pos: IVec3) -> Option<Mount> {
         None
     }
+    /// The box, in the world, of the panel of the door one of whose blocks
+    /// is at `pos`, when that block is a wooden door: the block highlight
+    /// follows the panel (`game-mechanics/BLOCKS.md`, Blocks: shapes). A
+    /// world that knows no doors has none, which is the default.
+    fn door_panel(&self, _pos: IVec3) -> Option<(Vec3, Vec3)> {
+        None
+    }
 }
 
 /// The world as the player changes it, by breaking and placing blocks. The

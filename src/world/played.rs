@@ -121,6 +121,9 @@ impl Ground for MadeWorld {
             .then(|| torch::mount_of(&BlockAccess::block_states(self, pos)))
             .flatten()
     }
+    fn door_panel(&self, pos: IVec3) -> Option<(Vec3, Vec3)> {
+        door::panel_at(self, pos)
+    }
 }
 
 /// Every area that works in the made world reads, takes away and puts its

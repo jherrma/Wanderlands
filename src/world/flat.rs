@@ -303,6 +303,9 @@ impl Ground for ShownWorld {
             .then(|| torch::mount_of(&BlockAccess::block_states(self, pos)))
             .flatten()
     }
+    fn door_panel(&self, pos: IVec3) -> Option<(Vec3, Vec3)> {
+        crate::blocks::kinds::door::panel_at(self, pos)
+    }
 }
 
 /// Every area that works in the shown square reads, takes away and puts its
