@@ -153,7 +153,6 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - tooltip: the small sheet with an item's name that shows while the pointer rests on a slot (a description, not a label).
 - Paused: the title of the in-game menu.
 - Difficulty: Medium (and the other levels): the label of the Difficulty button, which names the current level.
-- Current: the word that marks the world's current difficulty level on the difficulty screen.
 - Rename, Delete, Play: the buttons of a row of the world list.
 - Save, Cancel: the buttons beside the field in which a saved world is renamed.
 - Back: the button that goes back one step.
