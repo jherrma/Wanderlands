@@ -1,5 +1,5 @@
-//! The first-person view: the mouse turns it every frame, and the camera is
-//! drawn between the last two ticks.
+//! The first-person view: the mouse and the right stick of a controller turn it
+//! every frame, and the camera is drawn between the last two ticks.
 //!
 //! One movement of the mouse turns the view equally far on every platform
 //! (`specification/PLATFORMS.md`, issue #307): the view turns by the mouse's
@@ -14,6 +14,7 @@ use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::prelude::*;
 
 use super::movement::Body;
+use crate::controls::{Controls, DEAD_ZONE};
 use crate::settings::Settings;
 
 /// How far the view turns for each count the mouse reports, in radians, at
@@ -21,6 +22,10 @@ use crate::settings::Settings;
 /// (`specification/CONTROLS.md`, open questions); this is our own pick. The
 /// player scales it with the mouse sensitivity setting (issue #646).
 pub const MOUSE_TURN_PER_COUNT: f32 = 0.003;
+
+/// How fast the view turns with the right stick pushed all the way, in degrees
+/// per second, at the start (`game-mechanics/CONTROLLER.md`).
+pub const STICK_TURN_PER_SECOND: f32 = 180.0;
 
 /// Where the feet were before the last tick, to draw the camera between ticks.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
@@ -82,6 +87,32 @@ pub(super) fn look_around(
     }
 }
 
+/// Turns the view by the right stick for the game time of the frame. It needs
+/// no hold of the mouse pointer.
+pub(super) fn look_with_stick(controls: Controls, time: Res<Time>, mut players: Query<&mut Body>) {
+    let speed = stick_turn(controls.look_stick()) * STICK_TURN_PER_SECOND.to_radians();
+    if speed == Vec2::ZERO {
+        return;
+    }
+    let turned = speed * time.delta_secs();
+    for mut body in &mut players {
+        // A stick pushed up looks up; `turn` counts down.
+        turn(&mut body, Vec2::new(turned.x, -turned.y));
+    }
+}
+
+/// How fast a stick pushed to `stick` turns the view, as a part of the full
+/// turn speed: from nothing at the edge of the dead zone evenly up to 1 at full
+/// push, in the direction of the push.
+fn stick_turn(stick: Vec2) -> Vec2 {
+    let pushed = stick.length();
+    if pushed <= DEAD_ZONE {
+        return Vec2::ZERO;
+    }
+    let part = ((pushed - DEAD_ZONE) / (1.0 - DEAD_ZONE)).min(1.0);
+    stick / pushed * part
+}
+
 pub(super) fn place_camera(
     time: Res<Time<Fixed>>,
     mut players: Query<(&Body, &PreviousFeet, &mut Transform)>,
@@ -130,8 +161,14 @@ pub(super) fn camera_transform(body: &Body, previous: Vec3, fraction: f32) -> Tr
 /// right and up looks up (screen coordinates grow to the right and down).
 /// Looking up and down stops at straight up and straight down.
 pub fn look(body: &mut Body, delta: Vec2) {
-    body.yaw = (body.yaw - delta.x * MOUSE_TURN_PER_COUNT) % TAU;
-    body.pitch = (body.pitch - delta.y * MOUSE_TURN_PER_COUNT).clamp(-FRAC_PI_2, FRAC_PI_2);
+    turn(body, delta * MOUSE_TURN_PER_COUNT);
+}
+
+/// Turns the view of `body` by `by` radians, x to the right and y down, no
+/// further than straight up and straight down.
+fn turn(body: &mut Body, by: Vec2) {
+    body.yaw = (body.yaw - by.x) % TAU;
+    body.pitch = (body.pitch - by.y).clamp(-FRAC_PI_2, FRAC_PI_2);
 }
 
 /// Where the camera is drawn: at the eyes, `eye_height` above the feet,

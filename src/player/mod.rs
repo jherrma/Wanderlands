@@ -15,6 +15,7 @@ pub mod input;
 pub mod movement;
 pub mod placing;
 pub mod pointing;
+pub mod using;
 pub mod view;
 
 #[cfg(target_os = "macos")]
@@ -28,6 +29,7 @@ use bevy::prelude::*;
 use crate::app_state::{
     AppState, InGameOverlay, OpensOverlay, PauseState, overlay_open, player_controls, playing,
 };
+use crate::controls::{Action, Controls};
 use crate::modes::GameMode;
 use crate::tick::TICKS_PER_SECOND;
 use breaking::{BlockBroken, BreakProgress};
@@ -37,7 +39,7 @@ use input::{DOUBLE_PRESS_TICKS, FLY_DOUBLE_PRESS_TICKS, KeyPresses, move_input};
 use movement::{Body, tick_in_water};
 use view::{
     MouseCounts, PointerHeld, PreviousFeet, camera_transform, follow_field_of_view, look_around,
-    place_camera,
+    look_with_stick, place_camera,
 };
 
 /// The player's plugins for this build: [`PlayerPlugin`], and on macOS the
@@ -100,6 +102,7 @@ impl Plugin for PlayerPlugin {
                 (
                     hold_cursor_again.run_if(playing),
                     look_around.run_if(player_controls),
+                    look_with_stick.run_if(player_controls),
                     place_camera,
                     follow_field_of_view,
                 )
@@ -182,11 +185,20 @@ impl<G> Default for BlockEditingPlugin<G> {
 
 impl<G: BlockEditor> Plugin for BlockEditingPlugin<G> {
     fn build(&self, app: &mut App) {
-        app.add_message::<placing::BlockPlaced>()
+        app.init_resource::<using::Using>()
+            .add_message::<placing::BlockPlaced>()
             .add_message::<placing::DoorUsed>()
             .add_systems(
                 FixedUpdate,
-                breaking::break_pointed::<G>.run_if(player_controls),
+                (breaking::break_pointed::<G>, using::count_use_ticks).run_if(player_controls),
+            )
+            .add_systems(
+                Update,
+                (
+                    using::note_use.run_if(player_controls),
+                    using::end_use.run_if(not(player_controls)),
+                )
+                    .before(placing::place_pointed::<G>),
             )
             .add_systems(
                 Update,
@@ -285,15 +297,17 @@ fn spawn_player<G: Ground>(
     ));
 }
 
-/// Counts the presses of W and of space as the frames report them, so that a
-/// tick sees every press, even one let go again before the tick.
-fn note_presses(keys: Res<ButtonInput<KeyCode>>, mut players: Query<&mut KeyPresses>) {
-    let seen = |key| (keys.just_pressed(key), keys.pressed(key));
-    let (w_down, w_held) = seen(KeyCode::KeyW);
-    let (space_down, space_held) = seen(KeyCode::Space);
+/// Counts the presses that start running and flying as the frames report them,
+/// so that a tick sees every press, even one let go again before the tick.
+fn note_presses(controls: Controls, mut players: Query<&mut KeyPresses>) {
+    let seen = |action| (controls.just_pressed(action), controls.pressed(action));
+    let (forward_down, forward_held) = seen(Action::Forward);
+    let (jump_down, jump_held) = seen(Action::Jump);
+    let run_down = controls.just_pressed(Action::Run);
     for mut presses in &mut players {
-        presses.forward.see_frame(w_down, w_held);
-        presses.space.see_frame(space_down, space_held);
+        presses.forward.see_frame(forward_down, forward_held);
+        presses.jump.see_frame(jump_down, jump_held);
+        presses.run |= run_down;
     }
 }
 
@@ -315,36 +329,39 @@ type MovingPlayer<'a> = (
 );
 
 fn move_player<G: Ground>(
-    keys: Res<ButtonInput<KeyCode>>,
+    controls: Controls,
     shown: Res<G>,
     mode: Res<GameMode>,
     overlay: Option<Res<State<InGameOverlay>>>,
     mut players: Query<MovingPlayer>,
 ) {
     // While an overlay such as the inventory is open, the body still falls
-    // and slows down, but the keys do not move it.
-    let keys_held = if overlay_open(overlay.as_deref()) {
+    // and slows down, but the player's input does not move it.
+    let held = if overlay_open(overlay.as_deref()) {
         movement::MoveInput::default()
     } else {
-        move_input(&keys)
+        move_input(|action| controls.pressed(action), controls.move_stick())
     };
     for (mut body, mut previous, mut presses, mut hunger, mut fall, mut health, keeps_flying) in
         &mut players
     {
-        // Space pressed twice quickly starts and stops flying in creative
-        // mode (`specification/GAME-MODES.md`).
-        let space_twice = presses.space.double_pressed(FLY_DOUBLE_PRESS_TICKS);
-        if space_twice && *mode == GameMode::Creative && !keeps_flying {
+        // Space, or the bottom face button, pressed twice quickly starts and
+        // stops flying in creative mode (`specification/GAME-MODES.md`).
+        let jump_twice = presses.jump.double_pressed(FLY_DOUBLE_PRESS_TICKS);
+        if jump_twice && *mode == GameMode::Creative && !keeps_flying {
             body.flying = !body.flying;
             // A third press is the first of the next two.
-            presses.space.forget_last();
+            presses.jump.forget_last();
         }
+        let run_pressed = std::mem::take(&mut presses.run);
         let input = movement::MoveInput {
-            start_running: presses.forward.double_pressed(DOUBLE_PRESS_TICKS),
+            start_running: presses.forward.double_pressed(DOUBLE_PRESS_TICKS)
+                || run_pressed
+                || held.start_running,
             too_hungry_to_run: hunger
                 .as_deref()
                 .is_some_and(|hunger| hunger.too_low_to_run(*mode)),
-            ..keys_held
+            ..held
         };
         previous.0 = body.feet;
         let landed = tick_in_water(
@@ -364,6 +381,8 @@ fn move_player<G: Ground>(
 
 #[cfg(test)]
 mod tests {
+    mod controller;
+
     use bevy::app::Plugins;
     use bevy::input::InputPlugin;
     use bevy::input::mouse::{AccumulatedMouseMotion, MouseMotion};

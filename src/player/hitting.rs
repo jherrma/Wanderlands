@@ -1,4 +1,4 @@
-//! Hitting: a left click on the creature the player points at hurts it by the
+//! Hitting: a left click or the right trigger on the creature the player points at hurts it by the
 //! item in hand (`specification/PLAYER.md`, Hitting creatures;
 //! `specification/TOOLS-AND-WEAPONS.md`, Hit damage). Only a creature within
 //! the reach for hitting can be pointed at (`pointing`), so a click reaches no
@@ -8,20 +8,22 @@ use bevy::prelude::*;
 
 use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::combat::hit_damage;
+use crate::controls::{Action, Controls};
 use crate::inventory::Inventory;
 use crate::player::hunger::{HIT_UNITS, PlayerHunger};
 use crate::player::pointing::{Pointed, PointedAt};
 
-/// Hurts the pointed creature when the left mouse button is pressed, by the
+/// Hurts the pointed creature when the left mouse button or the right
+/// trigger is pressed, by the
 /// damage of the item in hand, or of the bare hand.
 pub(super) fn hit_pointed(
-    mouse: Res<ButtonInput<MouseButton>>,
+    controls: Controls,
     pointed: Res<PointedAt>,
     inventory: Option<Res<Inventory>>,
     mut creatures: Query<&mut Health>,
     mut players: Query<&mut PlayerHunger>,
 ) {
-    if !mouse.just_pressed(MouseButton::Left) {
+    if !controls.just_pressed(Action::Break) {
         return;
     }
     if let Pointed::Creature(creature) = pointed.0

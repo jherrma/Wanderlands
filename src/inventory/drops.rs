@@ -36,7 +36,8 @@ use std::marker::PhantomData;
 use bevy::ecs::component::Mutable;
 use bevy::prelude::*;
 
-use crate::app_state::{AppState, InGameOverlay, playing};
+use crate::app_state::{AppState, InGameOverlay, overlay_open, playing};
+use crate::controls::{Action, Controls};
 use crate::falling::{DRAG, GRAVITY, TERMINAL_SPEED};
 use crate::items::stack::ItemStack;
 use crate::player::ground::{Collision, Ground};
@@ -352,14 +353,19 @@ impl<W: ItemWorld> Plugin for DroppedItemsPlugin<W> {
 }
 
 /// Q drops one item from the hotbar slot in hand, Control and Q the whole
-/// stack, during play and on the inventory screen alike.
+/// stack, during play and on the inventory screen alike. D-pad down of a
+/// controller drops one item during play only: on a screen the d-pad moves the
+/// selection.
 fn drop_with_q<W: ItemWorld>(
-    keys: Res<ButtonInput<KeyCode>>,
+    controls: Controls,
+    overlay: Option<Res<State<InGameOverlay>>>,
     inventory: Option<ResMut<Inventory>>,
     world: Option<ResMut<W>>,
     players: Query<&Body>,
 ) {
-    if !keys.just_pressed(DROP_KEY) {
+    let dropped = controls.just_pressed_on_keyboard_or_mouse(Action::Drop)
+        || controls.just_pressed_on_controller(Action::Drop) && !overlay_open(overlay.as_deref());
+    if !dropped {
         return;
     }
     let (Some(mut inventory), Some(mut world), Some(body)) =
@@ -367,7 +373,7 @@ fn drop_with_q<W: ItemWorld>(
     else {
         return;
     };
-    let whole = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
+    let whole = controls.pressed(Action::WholeStack);
     // Lying items are not blocks: the world is not marked changed, so its
     // chunks are not looked at again for drawing.
     drop_from_selected(
@@ -1026,6 +1032,25 @@ mod tests {
             .filter_map(|slot| inventory.get(Slot::Craft(slot)))
             .collect();
         assert_eq!(left, Vec::<&ItemStack>::new(), "no item in the grid");
+    }
+
+    #[test]
+    fn d_pad_down_drops_one_item_in_play_and_none_on_a_screen() {
+        // specification/CONTROLS.md, Default layout: d-pad down drops one item
+        // from the selected hotbar slot; on a screen with slots the d-pad
+        // moves from slot to slot.
+        use crate::controls::simulated;
+        let mut app = screen_open_with(None, |app| {
+            let mut inventory = Inventory::default();
+            inventory.add(&ItemStack::new(DIRT, 7));
+            app.insert_resource(inventory);
+        });
+        let pad = simulated::connect(&mut app);
+        simulated::tap(&mut app, pad, GamepadButton::DPadDown);
+        assert_eq!(lying_and_held(&app).0, vec![], "none on the screen");
+        set_overlay(&mut app, InGameOverlay::None);
+        simulated::tap(&mut app, pad, GamepadButton::DPadDown);
+        assert_eq!(lying_and_held(&app).0, vec![ItemStack::new(DIRT, 1)]);
     }
 
     #[test]

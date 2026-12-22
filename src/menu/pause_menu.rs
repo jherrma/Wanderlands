@@ -40,6 +40,7 @@ use super::pause_difficulty::{PauseDifficultyPlugin, current_level};
 use super::settings_page::SETTINGS_LABEL;
 use super::submenu::{BACK_KEY, NAME_HEIGHT, panel_over, world_screen};
 use crate::app_state::{AppState, InGameOverlay, OpensOverlay, PauseState, playing};
+use crate::controls::{Action, Controls};
 use crate::difficulty::Difficulty;
 use crate::save::open_world::UnsavedWorld;
 use crate::save::{OpenWorld, SaveWorldError, Saved, WorldSaver};
@@ -221,25 +222,30 @@ impl Plugin for PauseMenuPlugin {
     }
 }
 
-/// Escape during play opens the in-game menu (`specification/CONTROLS.md`),
+/// Escape, or the menu button of a controller, during play opens the in-game
+/// menu (`specification/CONTROLS.md`),
 /// whatever in-game overlay is open: the overlay closes and the menu opens
 /// in its place. This is the one Escape handler during play; an overlay
 /// such as the inventory leaves Escape to it. There are two exceptions. The
-/// open message area only closes, and the menu stays closed. The death
+/// open message area only closes, and the menu stays closed; the view button and
+/// the right face button of a controller close it too. The death
 /// screen closes only when the player returns to the world, so Escape does
 /// nothing while it is open.
 fn open_on_escape(
-    keys: Res<ButtonInput<KeyCode>>,
+    controls: Controls,
     shown: Option<Res<State<InGameOverlay>>>,
     mut next: ResMut<NextState<PauseState>>,
     mut overlay: ResMut<NextState<InGameOverlay>>,
 ) {
-    if !keys.just_pressed(KeyCode::Escape) {
-        return;
-    }
+    let escape = controls.just_pressed(Action::PauseMenu);
     match shown.as_deref().map(State::get) {
+        Some(InGameOverlay::Messages) => {
+            if escape || controls.just_pressed(Action::CloseMessages) {
+                overlay.set(InGameOverlay::None);
+            }
+        }
         Some(InGameOverlay::Death) => {}
-        Some(InGameOverlay::Messages) => overlay.set(InGameOverlay::None),
+        _ if !escape => {}
         _ => {
             overlay.set(InGameOverlay::None);
             next.set(PauseState::Paused);
@@ -553,6 +559,7 @@ mod tests {
     use bevy::state::app::StatesPlugin;
     use bevy::time::TimeUpdateStrategy;
 
+    use crate::controls::simulated;
     use crate::menu::settings_page::{SettingsPage, SettingsPagePlugin};
     use crate::save::OpenWorld;
     use crate::save::SavePlugin;
@@ -650,6 +657,40 @@ mod tests {
         keys.release(key);
         keys.clear();
         app.update();
+    }
+
+    #[test]
+    fn the_menu_button_opens_the_in_game_menu() {
+        // specification/CONTROLS.md, Default layout.
+        let mut app = app_in_the_world();
+        let pad = simulated::connect(&mut app);
+        simulated::tap(&mut app, pad, GamepadButton::Start);
+        let pause = app.world().resource::<State<PauseState>>();
+        assert_eq!(*pause.get(), PauseState::Paused);
+    }
+
+    #[test]
+    fn the_view_button_and_the_right_face_button_close_the_message_area() {
+        // specification/CONTROLS.md, Default layout: they close the area only,
+        // as Escape does.
+        let mut app = app_in_the_world();
+        let pad = simulated::connect(&mut app);
+        for button in [GamepadButton::Select, GamepadButton::East] {
+            app.world_mut()
+                .resource_mut::<NextState<InGameOverlay>>()
+                .set(InGameOverlay::Messages);
+            app.update();
+            simulated::tap(&mut app, pad, button);
+            let world = app.world();
+            assert_eq!(
+                (
+                    *world.resource::<State<InGameOverlay>>().get(),
+                    *world.resource::<State<PauseState>>().get()
+                ),
+                (InGameOverlay::None, PauseState::Playing),
+                "{button:?}"
+            );
+        }
     }
 
     fn button(app: &mut App, wanted: PauseAction) -> Option<Entity> {

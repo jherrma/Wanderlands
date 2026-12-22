@@ -187,13 +187,17 @@ const JUMP_SPEED: f32 = jump_speed(JUMP_HEIGHT);
 /// anything a player sees: a ten-thousandth of a block.
 const CONTACT: f32 = 1.0e-4;
 
-/// The movement keys held during one tick.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+/// The movement input held during one tick.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct MoveInput {
     pub forward: bool,
     pub back: bool,
     pub left: bool,
     pub right: bool,
+    /// Where the left stick is pushed: x to the right and y ahead; zero while
+    /// it is at rest. It gives the direction of the walk only: a stick pushed
+    /// part of the way walks as fast as a key.
+    pub stick: Vec2,
     /// Shift: keep the player from walking off an edge.
     pub keep_footing: bool,
     /// Space: jump, if the player stands on something; in water, swim up,
@@ -201,11 +205,25 @@ pub struct MoveInput {
     pub jump: bool,
     /// Control: duck; in water, sink faster.
     pub duck: bool,
-    /// W was pressed twice quickly, the second time at this tick: start
-    /// running.
+    /// W was pressed twice quickly, the second time at this tick, or the left
+    /// stick is pressed in: start running.
     pub start_running: bool,
     /// The hunger bar is too low to run.
     pub too_hungry_to_run: bool,
+}
+
+/// The slope between straight sideways and halfway to the diagonal: the
+/// tangent of 22.5 degrees.
+const AHEAD_SLOPE: f32 = 0.414_213_57;
+
+impl MoveInput {
+    /// Whether the player heads forwards, which running needs: W is held, or
+    /// the stick is pushed nearer to one of the directions the keys give with W
+    /// (ahead, or ahead and to one side) than to straight sideways.
+    fn heads_forward(&self) -> bool {
+        let Vec2 { x, y } = self.stick;
+        self.forward || (y > AHEAD_SLOPE * x && y > -AHEAD_SLOPE * x)
+    }
 }
 
 /// The player's body.
@@ -297,7 +315,8 @@ impl Body {
 ///
 /// Before all that, the pose and the gait: control ducks, and letting go of
 /// it stands the player up again where there is room for a standing body.
-/// Running starts when W was pressed twice quickly and ends when W is let go,
+/// Running starts when W was pressed twice quickly or the left stick is pressed
+/// in, and ends when the player no longer heads forwards,
 /// when the player ducks or when the player is too hungry to run.
 ///
 /// Gives the level of the feet where the body landed in this tick: the move
@@ -348,7 +367,7 @@ pub fn tick_in_water(
     } else if body.ducking && room_to_stand(body.feet, DUCK_HEIGHT, &collision) {
         body.ducking = false;
     }
-    if !input.forward || body.ducking || input.too_hungry_to_run {
+    if !input.heads_forward() || body.ducking || input.too_hungry_to_run {
         body.running = false;
     } else if input.start_running {
         body.running = true;
@@ -547,7 +566,7 @@ fn fly(body: &mut Body, input: MoveInput, collision: impl Fn(IVec3) -> Collision
     if body.swimming_pose && room_to_stand(body.feet, SWIM_HEIGHT, &collision) {
         body.swimming_pose = false;
     }
-    if !input.forward {
+    if !input.heads_forward() {
         body.running = false;
     } else if input.start_running {
         body.running = true;
@@ -733,11 +752,12 @@ const fn jump_speed(height: f32) -> f32 {
     0.0
 }
 
-/// The walk of one tick: `per_tick` blocks in the direction of the keys,
-/// turned with the view. Two keys at once are no faster than one.
+/// The walk of one tick: `per_tick` blocks in the direction of the keys and
+/// the stick, turned with the view. Two keys at once are no faster than one.
 fn walk_step(yaw: f32, input: MoveInput, per_tick: f32) -> Vec3 {
-    let ahead = f32::from(u8::from(input.forward)) - f32::from(u8::from(input.back));
-    let aside = f32::from(u8::from(input.right)) - f32::from(u8::from(input.left));
+    let ahead =
+        f32::from(u8::from(input.forward)) - f32::from(u8::from(input.back)) + input.stick.y;
+    let aside = f32::from(u8::from(input.right)) - f32::from(u8::from(input.left)) + input.stick.x;
     let length = (ahead * ahead + aside * aside).sqrt();
     if length == 0.0 {
         return Vec3::ZERO;
@@ -937,6 +957,7 @@ mod tests {
             back,
             left,
             right,
+            stick: Vec2::ZERO,
             keep_footing: false,
             jump: false,
             duck: false,
@@ -957,6 +978,7 @@ mod tests {
         back: false,
         left: false,
         right: false,
+        stick: Vec2::ZERO,
         keep_footing: false,
         jump: false,
         duck: false,
@@ -968,6 +990,7 @@ mod tests {
         back: true,
         left: false,
         right: false,
+        stick: Vec2::ZERO,
         keep_footing: false,
         jump: false,
         duck: false,
@@ -979,6 +1002,7 @@ mod tests {
         back: false,
         left: true,
         right: false,
+        stick: Vec2::ZERO,
         keep_footing: false,
         jump: false,
         duck: false,
@@ -990,6 +1014,7 @@ mod tests {
         back: false,
         left: false,
         right: true,
+        stick: Vec2::ZERO,
         keep_footing: false,
         jump: false,
         duck: false,
@@ -1782,6 +1807,35 @@ mod tests {
         );
     }
 
+    /// The same as above for a walk and a run with the left stick, which moves
+    /// the body in every direction. The expected bits are a baseline recorded on
+    /// Linux and reviewed (rule 57); no spec gives them.
+    #[test]
+    fn the_same_stick_input_gives_the_same_position_on_every_target() {
+        let solid = |pos: IVec3| ground(pos) || (pos.x == 4 && pos.y < GROUND as i32 + 2);
+        let mut body = Body::at(Vec3::new(0.5, GROUND, 0.5), 0.7);
+        for n in 0..400_u32 {
+            body.yaw += 0.013;
+            let part = (n % 41) as f32 / 40.0;
+            let input = MoveInput {
+                stick: Vec2::new(part * 1.4 - 0.7, 0.9 - part),
+                start_running: n % 50 == 0,
+                jump: n % 60 == 0,
+                ..MoveInput::default()
+            };
+            tick(&mut body, input, full(solid));
+        }
+        let bits = body.feet.to_array().map(f32::to_bits);
+        // Feet at (-3.929805, 64, 11.8097).
+        assert_eq!(
+            bits,
+            [3229319661, 1115684864, 1094513800],
+            "feet at {}: this target moves the player differently. No spec gives these \
+             exact bits; they are a baseline recorded on Linux and reviewed",
+            body.feet
+        );
+    }
+
     /// The same as above for a walk with shift held along the edges and
     /// corners of a platform, so that the step that keeps the player on
     /// their footing is replayed too. The expected bits are a baseline
@@ -2221,6 +2275,7 @@ mod tests {
         back: false,
         left: false,
         right: false,
+        stick: Vec2::ZERO,
         keep_footing: false,
         duck: false,
         start_running: false,

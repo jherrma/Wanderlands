@@ -1,25 +1,29 @@
-//! The keyboard input of the player.
+//! The input that moves the player: keys, controller buttons and the left stick.
 
 use bevy::prelude::*;
 
 use super::movement::MoveInput;
+use crate::controls::Action;
 
 /// The time window for pressing W twice quickly to run, in ticks
 /// (`game-mechanics/CONTROLLER.md`).
 pub const DOUBLE_PRESS_TICKS: u32 = 14;
 
-/// The time window for pressing space twice quickly to start or stop flying
-/// in creative mode, in ticks (`game-mechanics/CONTROLLER.md`).
+/// The time window for pressing space, or the bottom face button, twice quickly
+/// to start or stop flying in creative mode, in ticks (`game-mechanics/CONTROLLER.md`).
 pub const FLY_DOUBLE_PRESS_TICKS: u32 = 7;
 
-/// The presses of the keys that do something when pressed twice quickly
+/// The presses that start something between two ticks: of what is pressed twice
+/// quickly, and of the button that starts running
 /// (`specification/CONTROLS.md`, Movement).
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct KeyPresses {
     /// W: twice quickly starts running.
     pub forward: Presses,
-    /// Space: twice quickly starts or stops flying in creative mode.
-    pub space: Presses,
+    /// Jump: twice quickly starts or stops flying in creative mode.
+    pub jump: Presses,
+    /// Whether the button that starts running was pressed since the last tick.
+    pub run: bool,
 }
 
 /// The presses of one key, counted as they come between ticks, and how many
@@ -72,18 +76,19 @@ impl Presses {
     }
 }
 
-/// The keys of `input` on the keyboard: W, A, S and D, either shift key,
-/// space and either control key (`specification/CONTROLS.md`, Movement).
-pub fn move_input(keys: &ButtonInput<KeyCode>) -> MoveInput {
+/// The movement of the actions `held` says are held, and of the left stick
+/// pushed to `stick` (`specification/CONTROLS.md`, Movement; Controller).
+pub fn move_input(held: impl Fn(Action) -> bool, stick: Vec2) -> MoveInput {
     MoveInput {
-        forward: keys.pressed(KeyCode::KeyW),
-        back: keys.pressed(KeyCode::KeyS),
-        left: keys.pressed(KeyCode::KeyA),
-        right: keys.pressed(KeyCode::KeyD),
-        keep_footing: keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]),
-        jump: keys.pressed(KeyCode::Space),
-        duck: keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]),
-        start_running: false,
+        forward: held(Action::Forward),
+        back: held(Action::Back),
+        left: held(Action::Left),
+        right: held(Action::Right),
+        stick,
+        keep_footing: held(Action::KeepFooting),
+        jump: held(Action::Jump),
+        duck: held(Action::Duck),
+        start_running: held(Action::Run),
         too_hungry_to_run: false,
     }
 }
@@ -92,11 +97,20 @@ pub fn move_input(keys: &ButtonInput<KeyCode>) -> MoveInput {
 mod tests {
     use super::*;
 
+    /// The movement of `keys` alone.
+    fn keys_input(keys: &ButtonInput<KeyCode>) -> MoveInput {
+        move_input(
+            |action| keys.any_pressed(action.bindings().keys.iter().copied()),
+            Vec2::ZERO,
+        )
+    }
+
     const W: MoveInput = MoveInput {
         forward: true,
         back: false,
         left: false,
         right: false,
+        stick: Vec2::ZERO,
         keep_footing: false,
         jump: false,
         duck: false,
@@ -108,6 +122,7 @@ mod tests {
         back: true,
         left: false,
         right: false,
+        stick: Vec2::ZERO,
         keep_footing: false,
         jump: false,
         duck: false,
@@ -119,6 +134,7 @@ mod tests {
         back: false,
         left: true,
         right: false,
+        stick: Vec2::ZERO,
         keep_footing: false,
         jump: false,
         duck: false,
@@ -130,6 +146,7 @@ mod tests {
         back: false,
         left: false,
         right: true,
+        stick: Vec2::ZERO,
         keep_footing: false,
         jump: false,
         duck: false,
@@ -147,10 +164,10 @@ mod tests {
         ] {
             let mut keys = ButtonInput::<KeyCode>::default();
             keys.press(key);
-            assert_eq!(move_input(&keys), expected, "{key:?}");
+            assert_eq!(keys_input(&keys), expected, "{key:?}");
         }
         assert_eq!(
-            move_input(&ButtonInput::default()),
+            keys_input(&ButtonInput::default()),
             MoveInput::default(),
             "no key held"
         );
@@ -161,10 +178,10 @@ mod tests {
         for key in [KeyCode::ShiftLeft, KeyCode::ShiftRight] {
             let mut keys = ButtonInput::<KeyCode>::default();
             keys.press(key);
-            assert!(move_input(&keys).keep_footing, "{key:?}");
+            assert!(keys_input(&keys).keep_footing, "{key:?}");
         }
         assert!(
-            !move_input(&ButtonInput::default()).keep_footing,
+            !keys_input(&ButtonInput::default()).keep_footing,
             "no shift key held"
         );
     }
@@ -174,10 +191,10 @@ mod tests {
         for key in [KeyCode::ControlLeft, KeyCode::ControlRight] {
             let mut keys = ButtonInput::<KeyCode>::default();
             keys.press(key);
-            assert!(move_input(&keys).duck, "{key:?}");
+            assert!(keys_input(&keys).duck, "{key:?}");
         }
         assert!(
-            !move_input(&ButtonInput::default()).duck,
+            !keys_input(&ButtonInput::default()).duck,
             "no control key held"
         );
     }
@@ -252,7 +269,7 @@ mod tests {
     fn space_jumps() {
         let mut keys = ButtonInput::<KeyCode>::default();
         keys.press(KeyCode::Space);
-        assert!(move_input(&keys).jump, "space held");
-        assert!(!move_input(&ButtonInput::default()).jump, "no key held");
+        assert!(keys_input(&keys).jump, "space held");
+        assert!(!keys_input(&ButtonInput::default()).jump, "no key held");
     }
 }
