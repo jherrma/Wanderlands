@@ -7,6 +7,7 @@ Wetting tilled dirt, crop growth time, light, bonemeal and harvests, and the ref
 - Water wets tilled dirt within 4 blocks, measured as a square: up to 4 blocks away in each of the two sideways directions, diagonals included, at the level of the tilled dirt only. Water above or below that level does not wet it. Status: operator.
 - Still water and flowing water both wet tilled dirt. Status: operator.
 - Wetting is not instant: it spreads outward from the water one block every 8 seconds (160 ticks), so tilled dirt 1 block away turns wet 8 seconds after water comes, and tilled dirt 4 blocks away after 32 seconds. Status: operator.
+- Tilled dirt made within these 4 blocks of water that is already there turns wet by whichever of these comes first: 8 seconds (160 ticks) after tilled dirt beside it is wet, or 8 seconds for each block of its distance from the water, counted from when it was made. Beside means one of its four sideways neighbours at the same level. Where tilled dirt beside it is already wet when it is made, those 8 seconds count from when it was made. Status: operator.
 - Drying goes at the same pace when the water goes: one block every 8 seconds, the tilled dirt nearest the former water first. Status: operator.
 - The distance for this pace is the larger of the two sideways distances, the same distance as for the wetting range. Status: operator.
 - A crop on dry tilled dirt does not grow. It keeps its growth stage and the time it has already grown, and goes on from there once the tilled dirt is wet again. Status: operator.
@@ -26,9 +27,6 @@ Open numbers, not yet decided (`specification/BLOCKS.md`, `specification/WORLD.m
 - The chance that a potato or carrot harvest gives 3 and the chance that it gives 4.
 - The chances of each amount within the wheat harvest's ranges of wheat seeds and wheat.
 - How the growth time of each crop falls within its range of 10 to 15 minutes.
-
-Open question (`specification/BLOCKS.md`, Open questions):
-- When tilled dirt is made within 4 blocks of water that is already there, when does it turn wet: at once, after 8 seconds for each block of distance from the water, or 8 seconds after tilled dirt beside it is wet?
 
 ## Wild patches
 

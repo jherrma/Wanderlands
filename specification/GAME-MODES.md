@@ -29,11 +29,11 @@ In creative mode the player cannot lose health, food or air. Everything else is 
 - Air does not run down under water (`FLUIDS.md`).
 - Hunger and saturation do not fall, and have no effect. The hunger bar and the health bar are both shown, as in survival (`PLAYER.md`, Health and Hunger).
 - Breaking a block is instant: every breakable block breaks at once, whatever is in hand (`BLOCKS.md`). Bedrock and water still cannot be broken. A broken block drops its item into the world, by the same rule as in survival (`BLOCKS.md`, `ITEMS.md`).
-- Nothing is used up by placing a block, planting, applying bonemeal, eating, feeding a creature or giving bones to a wolf, and no tool or sword wears. Whether this also holds for the furnace, the crafting grid and the bucket is open (see Open questions).
+- Nothing is ever used up, and no tool or sword wears. This holds for placing a block, planting, applying bonemeal, eating, feeding a creature and giving bones to a wolf. A furnace uses up neither its fuel nor its input: both stay in their slots. Crafting, in the inventory grid and at the workbench, uses up no item of the recipe: each stays in the grid as it is, a bucket of water included. A bucket in hand stays as it is when it is filled, when it is emptied and when a wood bucket is used on still lava.
 - Difficulty applies to creatures: hostile creatures appear as the difficulty allows, as in survival (`DIFFICULTY.md`, `MOBS.md`), but they ignore the player and cannot hurt them.
 - Friendly creatures appear and behave as in survival (`MOBS.md`).
 
 ## Open questions
 
-- Does the creative rule that nothing is used up reach every case, such as the fuel and the input burning in a furnace, the items of a recipe in the crafting grid, and a bucket that is emptied, a bucket that is filled, or a wood bucket consumed on still lava?
+- In creative mode, does filling an empty bucket still take the still water or still lava out of the world?
 - Can the mode of an existing world be changed in the MVP, before admin commands exist? Who may change it?
