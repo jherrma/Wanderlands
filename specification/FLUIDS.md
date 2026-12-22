@@ -23,7 +23,7 @@ This file states which fluids the MVP has, how they spread and stop, how the pla
 - Water spreads step by step, one block at a time, at a fixed pace, so the player can watch it move. It never fills a space at once. The pace is data in `game-mechanics/FLUIDS.md` (Water).
 - When the player breaks a block next to water, water flows into the new opening. This is the main way water moves in the MVP.
 - When the player places a block in the path of flowing water, the water behind it stops being fed and dries up.
-- Only solid blocks stop water. Water never flows into or through a solid block, a glass block included (`BLOCKS.md`).
+- Only solid blocks and doors stop water. Water never flows into or through a solid block, a glass block included, or through a door, open or closed (`BLOCKS.md`).
 - Leaves stop water: water never flows into or through leaves of any tree type.
 - **Water sweeps small blocks away.** A passable block that is not solid, such as a torch, a sapling, grass, high grass, a flower or a crop, is swept away when flowing water reaches its place: the water takes the place, and the block drops as an item. Its drop is the same as when the player breaks it by hand (`BLOCKS.md`, `ITEMS.md`). A replaceable block, such as grass, is swept away in the same way.
 - A glass pane can hold water. When the player places a pane in a place held by water, the pane and the water share that place, and the water stays. Water does not flow through a pane's place in any other way. When a pane that holds water is broken, the water stays in its place as still water.
@@ -51,7 +51,7 @@ This file states which fluids the MVP has, how they spread and stop, how the pla
 - In creative mode, a flying player who enters water keeps flying (`GAME-MODES.md`).
 - Flowing water pushes the player, and items lying in it, in the direction it flows.
 - At the edge of water, the player can climb out onto a block one step above the water by holding space while moving against it (`CONTROLS.md`, Movement).
-- A fall that ends in water deep enough hurts the player less than a fall onto solid ground, or not at all. How deep the water must be is data in `game-mechanics/PLAYER.md`.
+- Water ends a fall: a player who is in water falls no further, so a fall that ends in water does no damage, and a player who swims up and sinks back down takes none either. The fall counts again from the moment the player leaves the water.
 - Under water the player's view is tinted and does not reach as far as in the open. What counts is the player's eyes, not their feet: the view changes when the eyes go under the surface and goes back to the open view as soon as they come out.
 - With the eyes under water, the player sees the water around them from inside: the surface is seen from below, and no surfaces show inside the water around them. Seen from above, deep water still looks darker than shallow water.
 - The view under water is tinted a dark blue and fades into that colour with distance. Right after the eyes go under, it reaches only a few blocks. While the eyes stay under, it clears with time, not with depth, until it reaches its full distance under water. Every new dive starts thick again. The time passes with the game: while the game is paused it holds. The numbers and the colour are data in `game-mechanics/FLUIDS.md` (View under water).
