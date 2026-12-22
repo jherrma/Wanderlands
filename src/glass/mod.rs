@@ -53,7 +53,7 @@ impl GlassKind {
         match self {
             GlassKind::Panel => 24.0,
             GlassKind::Sheet => 16.0,
-            GlassKind::Backdrop => 12.0,
+            GlassKind::Backdrop => 32.0,
         }
     }
 

@@ -31,7 +31,10 @@ pub(crate) fn slider_track(
         children![
             (
                 Node {
-                    width: percent(100),
+                    // From where the middle of the thumb starts to where it
+                    // ends.
+                    flex_grow: 1.0,
+                    margin: UiRect::horizontal(px(thumb_size / 2.0)),
                     height: px(TRACK_HEIGHT),
                     border_radius: BorderRadius::MAX,
                     ..default()
@@ -52,7 +55,7 @@ pub(crate) fn slider_track(
                         fill,
                         Node {
                             position_type: PositionType::Absolute,
-                            left: px(0),
+                            left: px(thumb_size / 2.0),
                             width: percent(along),
                             height: px(TRACK_HEIGHT),
                             border_radius: BorderRadius::MAX,

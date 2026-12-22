@@ -306,7 +306,6 @@ fn show_choices(choices: Res<NewWorldChoices>, mut sides: Query<(&WorldChoice, &
     for (value, mut side) in &mut sides {
         side.set_if_neq(SwitchSide {
             chosen: value.is_chosen(&choices),
-            focused: false,
         });
     }
 }
