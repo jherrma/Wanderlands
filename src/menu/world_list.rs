@@ -11,7 +11,8 @@
 //! A world the player named shows the name as its title and its id below
 //! it; a world that was never named, whose name is its id, shows the id as
 //! its title. Each row shows when its world was last saved, and the most
-//! recently saved world comes first. The seed, the version and **New
+//! recently saved world comes first; a world whose last save is not known
+//! says so and comes last. The seed, the version and **New
 //! world** are not here yet.
 //!
 //! The layout is the one of `assets-src/ui/interface.figcraft`.
@@ -60,17 +61,23 @@ pub const DELETE_WARNING: &str = "The world cannot be brought back.";
 pub const NO_WORLDS_TEXT: &str = "No saved worlds yet.";
 
 /// The label of a row that tells when its world was last saved, from the
-/// date and time on the player's clock. The form is a neutral placeholder:
-/// no spec sets one yet.
+/// date and time on the player's clock (`specification/MENUS.md`, The
+/// world list): the date as year-month-day and the time on a 24-hour clock
+/// without seconds, the same in every language.
 pub fn last_saved_text(saved: chrono::NaiveDateTime) -> String {
-    format!("Last saved {}", saved.format("%Y-%m-%d %H:%M"))
+    format!("Last saved: {}", saved.format("%Y-%m-%d %H:%M"))
 }
 
+/// The label of a row whose world's last save is not known.
+pub const LAST_SAVED_UNKNOWN: &str = "Last saved: unknown";
+
 /// The label of a row for a world last saved at `saved`, in the player's
-/// time zone, or `None` when the time is not known.
-fn last_saved_label(saved: Option<SystemTime>) -> Option<String> {
-    let local = chrono::DateTime::<chrono::Local>::from(saved?);
-    Some(last_saved_text(local.naive_local()))
+/// time zone, or the label for a time not known.
+fn last_saved_label(saved: Option<SystemTime>) -> String {
+    saved.map_or_else(
+        || LAST_SAVED_UNKNOWN.to_owned(),
+        |saved| last_saved_text(chrono::DateTime::<chrono::Local>::from(saved).naive_local()),
+    )
 }
 
 /// The question of a row that asks before deleting the world titled
@@ -412,13 +419,20 @@ fn saved_worlds(folder: Option<&DataFolder>) -> Vec<ListedWorld> {
             }
         })
         .collect();
+    in_list_order(&mut worlds);
+    worlds
+}
+
+/// Puts `worlds` in the order of the list: the most recently saved first,
+/// a world saved at a time not known after all others, and worlds saved at
+/// the same time, or at a time not known, by the title the list shows.
+fn in_list_order(worlds: &mut [ListedWorld]) {
     worlds.sort_by(|a, b| {
         // `None` sorts before every time, so a known time comes first.
         (b.saved.cmp(&a.saved))
             .then_with(|| a.titles().0.cmp(&b.titles().0))
             .then_with(|| a.id.as_str().cmp(b.id.as_str()))
     });
-    worlds
 }
 
 /// The list of rows, which scrolls when the worlds do not fit, and the
@@ -627,16 +641,11 @@ fn world_row(world: &ListedWorld) -> impl Bundle + use<> {
             titles(title, subtitle, TEXT_QUIET),
             (
                 LastSavedLabel,
-                Text::new(saved.clone().unwrap_or_default()),
+                Text::new(saved),
                 interface_text(1.0),
                 TextColor(TEXT_QUIET),
                 TextLayout::no_wrap(),
                 Node {
-                    display: if saved.is_some() {
-                        Display::Flex
-                    } else {
-                        Display::None
-                    },
                     flex_shrink: 0.0,
                     ..default()
                 },
@@ -1174,6 +1183,36 @@ mod tests {
     }
 
     #[test]
+    fn a_world_whose_last_save_is_not_known_says_so() {
+        // specification/MENUS.md, The world list.
+        assert_eq!(last_saved_label(None), "Last saved: unknown");
+    }
+
+    #[test]
+    fn a_world_whose_last_save_is_not_known_is_listed_after_all_others() {
+        // specification/MENUS.md, The world list. The unknown world's title
+        // comes first by the alphabet, so only the time can put it last.
+        let world = |id: &str, name: &str, seconds: Option<u64>| {
+            WorldId::parse(id).map(|id| ListedWorld {
+                id,
+                name: name.to_owned(),
+                saved: seconds.map(|s| SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(s)),
+            })
+        };
+        let mut worlds: Vec<ListedWorld> = [
+            world("aaaaaaaa", "Alpha", None),
+            world("bbbbbbbb", "Beta", Some(1_000)),
+            world("cccccccc", "Gamma", Some(2_000)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        in_list_order(&mut worlds);
+        let names: Vec<&str> = worlds.iter().map(|w| w.name.as_str()).collect();
+        assert_eq!(names, ["Gamma", "Beta", "Alpha"]);
+    }
+
+    #[test]
     fn an_empty_list_keeps_back_selected() {
         let mut list = list_of(0);
         list.move_selection(1, 0);
@@ -1386,12 +1425,12 @@ mod tests {
             let local = chrono::DateTime::<chrono::Local>::from(
                 SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000),
             );
+            // specification/MENUS.md, The world list: "Last saved", the
+            // date as year-month-day and the 24-hour time without seconds,
+            // in the player's time zone.
             let date = local.format("%Y-%m-%d").to_string();
             let time = local.format("%H:%M").to_string();
-            assert!(
-                labels[0].contains(&date) && labels[0].contains(&time),
-                "the label tells the day {date} and the time {time} of the save: {labels:?}"
-            );
+            assert_eq!(labels, [format!("Last saved: {date} {time}")]);
         }
 
         fn app_with_folder(folder: &DataFolder) -> App {
