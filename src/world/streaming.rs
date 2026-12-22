@@ -35,6 +35,7 @@ use crate::blocks::kinds::wood::{LogAxis, WoodKind};
 use crate::blocks::state::{BlockStates, NO_STATES};
 use crate::blocks::state::{ORIENTATION, TREE_TYPE};
 use crate::blocks::tree_type::TreeType;
+use crate::fluids::SpreadingFluids;
 use crate::inventory::drops::LyingItem;
 use crate::items::stack::ItemStack;
 use crate::player::movement::Body;
@@ -717,6 +718,15 @@ impl MadeWorld {
         !self.touched.is_empty()
     }
 
+    /// The places changed since the fluids last looked.
+    pub fn fluid_touched(&self) -> Vec<IVec3> {
+        self.fluid_touched
+            .iter()
+            .copied()
+            .map(IVec3::from)
+            .collect()
+    }
+
     /// Takes the places changed since the fluids last looked.
     pub fn take_fluid_touched(&mut self) -> Vec<IVec3> {
         std::mem::take(&mut self.fluid_touched)
@@ -1396,6 +1406,7 @@ fn follow_players(
     mut under_way: ResMut<ChunksUnderWay>,
     mut world: ResMut<MadeWorld>,
     mut store: Option<ResMut<ChunkStore>>,
+    mut fluids: SpreadingFluids,
 ) {
     // A world with no player in it yet keeps the chunks it has: those of a
     // new world's start are made before its player is put in.
@@ -1424,6 +1435,12 @@ fn follow_players(
     // The chunks done on other cores since the last frame; handing them
     // over changes nothing that is drawn.
     under_way.collect(world.bypass_change_detection());
+    // The fluids still spreading in a chunk that is unloaded wait with it.
+    if let Some(store) = store.as_deref_mut()
+        && world.made_chunks().any(|chunk| !wanted.contains(&chunk))
+    {
+        store.hold_spreading(&world, &mut fluids, |chunk| !wanted.contains(&chunk));
+    }
     let mut follow = |world: &mut MadeWorld, step: &HashSet<IVec2>| match store.as_deref_mut() {
         Some(store) => store.follow(world, step),
         None => world.follow(step),
