@@ -1,11 +1,10 @@
 //! The health bar and the hunger bar of the heads-up display: two status bars
 //! ([`super::status_bar`]) just above the hotbar, health over its left half
 //! and hunger over its right half. A segment stands for 2 points and is full,
-//! half (1 point) or empty, and the points stand as a number at the right. A
-//! hunger segment that has saturation on it gets a thicker yellow-brown border
-//! and a soft warm-yellow glow; saturation is counted like hunger, 2 points to
-//! a segment from the same end, and 1 point is enough for the border and the
-//! glow. Both bars are shown in every game mode, creative included
+//! half (1 point) or empty; no bar shows a number. A hunger segment that has
+//! saturation on it gets a thicker yellow-brown border and a soft warm-yellow
+//! glow; saturation is counted like hunger, 2 points to a segment from the
+//! same end, and 1 point is enough for the border and the glow. Both bars are shown in every game mode, creative included
 //! (`specification/PLAYER.md`, Health and Hunger;
 //! `specification/GAME-MODES.md`; `game-mechanics/PLAYER.md` and
 //! `game-mechanics/FOOD.md` for the 20 points of each bar).
@@ -117,10 +116,6 @@ fn saturation_border() -> impl Bundle {
     )
 }
 
-/// The points at the right end of a bar, as a number.
-#[derive(Component, Debug)]
-pub struct VitalNumber(pub Vital);
-
 /// The health bar and the hunger bar of the heads-up display.
 pub struct VitalsPlugin;
 
@@ -169,7 +164,6 @@ fn spawn_vitals(
                             })
                             .with_child(saturation_border());
                     },
-                    Some(VitalNumber(vital)),
                 );
             }
         });
@@ -182,7 +176,6 @@ fn show_vitals(
     mut segments: Query<(Entity, &mut VitalSegment, &Children)>,
     mut fills: Query<&mut Node, With<SegmentFill>>,
     mut borders: Query<&mut Visibility, With<SaturationBorder>>,
-    mut numbers: Query<(&VitalNumber, &mut Text)>,
     mut commands: Commands,
 ) {
     let Some((health, hunger)) = players.iter().next() else {
@@ -196,12 +189,6 @@ fn show_vitals(
         Vital::Health => Some(health_points),
         Vital::Hunger => hunger.map(|hunger| hunger.points),
     };
-    for (number, mut text) in &mut numbers {
-        let points = points_of(number.0).map_or_else(String::new, |points| points.to_string());
-        if text.0 != points {
-            text.0 = points;
-        }
-    }
     for (entity, mut segment, children) in &mut segments {
         let Some(points) = points_of(segment.vital) else {
             continue;
@@ -517,20 +504,13 @@ mod tests {
     }
 
     #[test]
-    fn each_bar_shows_its_points_as_a_number() {
-        // specification/PLAYER.md, Health and Hunger: the bar shows the points
-        // as a number at its right end.
+    fn neither_bar_shows_a_number() {
+        // specification/INTERFACE.md, Hotbar and status bars: no status bar
+        // shows a number.
         let mut app = app_in_the_world();
         set_health(&mut app, 7.0);
         set_hunger(&mut app, 13);
-        let mut numbers = app.world_mut().query::<(&VitalNumber, &Text)>();
-        for (number, text) in numbers.iter(app.world()) {
-            let points = match number.0 {
-                Vital::Health => "7",
-                Vital::Hunger => "13",
-            };
-            assert_eq!(text.0, points, "{:?}", number.0);
-        }
-        assert_eq!(numbers.iter(app.world()).count(), 2);
+        let mut texts = app.world_mut().query::<&Text>();
+        assert_eq!(texts.iter(app.world()).count(), 0);
     }
 }

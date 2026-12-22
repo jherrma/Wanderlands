@@ -5,7 +5,7 @@ background in the mockups was drawn for them from plain rectangles, ellipses and
 The goal states are in `specification/INTERFACE.md` and the values in
 `game-mechanics/INTERFACE.md`; where these notes or the drawings differ from them, the spec wins.
 
-## Decisions after review (the drawings were not redrawn for these)
+## Decisions after review (the drawings were not redrawn for these, except where noted)
 
 - The inventory and the workbench show no label about how to close them: the drawn
   "E or Esc closes" is not wanted.
@@ -15,7 +15,7 @@ The goal states are in `specification/INTERFACE.md` and the values in
 - No screen shows a line about which keys to press: the drawn lines at the foot of the main
   menu, on the submenus ("Esc goes back") and on the opened message area ("Esc closes") are not
   wanted.
-- The air bar shows no number; the drawn one is not wanted.
+- No status bar shows a number; the segments fill the bar. The drawings show this.
 - The message area is the chat and message area; Enter opens it, Escape closes it.
 - A new player starts with the light scheme; the scheme does not follow the time of day.
 - Equipment slots are empty and greyed until armour exists.
@@ -166,8 +166,8 @@ The game's own pixel-grid interface font may replace it; the layout does not dep
 
 - **Hotbar and status** (`hotbar-*.png`): the hotbar is centred at the bottom; each slot shows
   its key number top left. Directly above it, as wide as the hotbar together, sit the health
-  bar (left) and the hunger bar (right); each has a small icon, ten segments that can be half
-  filled, and the value as a number. The air bar appears above the hunger bar only while the
+  bar (left) and the hunger bar (right); each has a small icon and ten segments that can be half
+  filled, and shows no number. The air bar appears above the hunger bar only while the
   air is not full. The hotbar shows no item name. The crosshair marks the screen centre (see Crosshair and block highlight).
 - **Inventory** (`inventory-*.png`): one wide panel in three columns. Left: the character
   preview and under it a row of four equipment slots. Middle: the backpack (3 rows of 9) and,
@@ -299,7 +299,7 @@ All at 1280 by 720; file names end in `-light.png` and `-dark.png`.
 
 1. The mockups show the light scheme over a day scene and the dark scheme over a night scene.
    Should the scheme be a player setting only, or may it also follow the time of day?
-2. Status bars are drawn as ten-segment bars with a number, not as rows of single icons.
+2. Status bars are drawn as ten-segment bars, not as rows of single icons.
    `FEATURE-NAMES.md` describes air as "a row of bubble icons"; if the bar form is wanted,
    that wording needs a spec change.
 3. Equipment slots (head, body, legs, feet) are shown although armour is not in the MVP; the
