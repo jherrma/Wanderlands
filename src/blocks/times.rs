@@ -107,8 +107,8 @@ impl Hardness {
     }
 }
 
-/// How long one wooden stairs item, fence, fence gate or workbench burns in
-/// the furnace, in ticks: 15 s (`game-mechanics/FURNACE.md`, Fuel).
+/// How long one wooden stairs item, fence, fence gate, workbench or chest burns
+/// in the furnace, in ticks: 15 s (`game-mechanics/FURNACE.md`, Fuel).
 pub const WOODEN_BLOCK_BURN_TICKS: u32 = 300;
 
 /// How many crack stages a break shows, the same for every block kind and

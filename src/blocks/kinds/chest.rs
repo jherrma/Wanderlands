@@ -177,9 +177,8 @@ pub fn other_half(world: &(impl BlockAccess + ?Sized), pos: IVec3) -> Option<IVe
 
 /// Joins the single chest just placed at `pos` to a single chest directly
 /// beside it that faces the same way, into one large chest
-/// (`specification/BLOCKS.md`, Chest). No spec says which one it joins when
-/// there is one on either side; it is the one on the left as seen from the
-/// front.
+/// (`specification/BLOCKS.md`, Large chest). With one on either side it joins
+/// the one on the left as seen from the front.
 pub fn join_placed(world: &mut (impl BlockEditor + ?Sized), pos: IVec3) {
     let front = facing(&world.block_states(pos));
     let right = right_of(front);
