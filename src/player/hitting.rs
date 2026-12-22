@@ -2,17 +2,22 @@
 //! item in hand (`specification/PLAYER.md`, Hitting creatures;
 //! `specification/TOOLS-AND-WEAPONS.md`, Hit damage). Only a creature within
 //! the reach for hitting can be pointed at (`pointing`), so a click reaches no
-//! creature beyond it. Holding the button hits again and again
+//! creature beyond it. The hit pushes the creature back
+//! ([`crate::combat::push_back`]). Holding the button hits again and again
 //! (`specification/CONTROLS.md`, Controller).
 
 use bevy::prelude::*;
 
 use crate::combat::damage::{Damage, Health, Source, Target};
 use crate::combat::hit_damage;
+use crate::combat::push_back::pushed_back;
 use crate::controls::{Action, Controls};
+use crate::creatures::body::CreatureBody;
 use crate::inventory::Inventory;
+use crate::player::ground::Ground;
 use crate::player::hold::Hold;
 use crate::player::hunger::{HIT_UNITS, PlayerHunger};
+use crate::player::movement::Body;
 use crate::player::pointing::{Pointed, PointedAt};
 
 /// The ticks between two hits while the button is held
@@ -40,33 +45,46 @@ pub(super) fn end_hit(mut hitting: ResMut<Hitting>) {
 }
 
 /// Hurts the pointed creature when the player hits in this frame
-/// ([`Hitting`]), by the damage of the item in hand, or of the bare hand.
-pub(super) fn hit_pointed(
+/// ([`Hitting`]), by the damage of the item in hand, or of the bare hand, and
+/// pushes it back. A hit that the short protection of the creature ignores
+/// does neither (whether it should push is open in
+/// `specification/TOOLS-AND-WEAPONS.md`, Open questions).
+pub(super) fn hit_pointed<G: Ground>(
+    shown: Res<G>,
     hitting: Res<Hitting>,
     pointed: Res<PointedAt>,
     inventory: Option<Res<Inventory>>,
-    mut creatures: Query<&mut Health>,
-    mut players: Query<&mut PlayerHunger>,
+    mut creatures: Query<(&mut Health, &mut CreatureBody)>,
+    mut players: Query<(&Body, Option<&mut PlayerHunger>)>,
 ) {
     if !hitting.0.now() {
         return;
     }
     if let Pointed::Creature(creature) = pointed.0
-        && let Ok(mut health) = creatures.get_mut(creature)
+        && let Ok((mut health, mut target)) = creatures.get_mut(creature)
     {
         let held = inventory
             .as_deref()
             .and_then(|inventory| inventory.item_in_hand());
-        health.take(
+        let hurt = health.take(
             Target::Creature,
             Damage {
                 source: Source::Hit,
                 amount: hit_damage(held.map(|stack| stack.id.as_str())),
             },
         );
+        if hurt && let Some((player, _)) = players.iter().next() {
+            target.feet = pushed_back(
+                target.feet,
+                (target.width, target.height),
+                player.feet,
+                player.yaw,
+                |pos| shown.collision(pos),
+            );
+        }
         // A hit is work for the player (`game-mechanics/FOOD.md`, Food:
         // exhaustion and falling hunger).
-        for mut hunger in &mut players {
+        for mut hunger in players.iter_mut().filter_map(|(_, hunger)| hunger) {
             hunger.work += HIT_UNITS;
         }
     }

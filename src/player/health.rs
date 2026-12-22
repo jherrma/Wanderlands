@@ -13,5 +13,5 @@ pub const MAX_HEALTH: f32 = 20.0;
 /// Full health: a new player enters the world with it, as does a player
 /// returning from the death screen.
 pub fn full_health() -> Health {
-    Health { points: MAX_HEALTH }
+    Health::of(MAX_HEALTH)
 }

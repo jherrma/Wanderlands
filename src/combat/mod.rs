@@ -2,25 +2,25 @@
 //! (`game-mechanics/TOOLS-AND-WEAPONS.md`, Hitting creatures).
 
 pub mod damage;
+pub mod push_back;
 
 use crate::items::tools::{Material, Tool, ToolClass};
 
 /// The damage of a hit by the bare hand, in health points.
 pub const HAND_DAMAGE: f32 = 1.0;
 
-/// Placeholder: the damage of a hit with the scissors or with an item that is
-/// no tool is still open (`game-mechanics/TOOLS-AND-WEAPONS.md`, Hitting
-/// creatures), so such a hit deals the hand's damage until it is set.
-pub const PLACEHOLDER_OTHER_ITEM_DAMAGE: f32 = HAND_DAMAGE;
+/// The damage of a hit with the scissors or with an item that is no tool: the
+/// hand's (`game-mechanics/TOOLS-AND-WEAPONS.md`, Hitting creatures).
+pub const OTHER_ITEM_DAMAGE: f32 = HAND_DAMAGE;
 
 /// The damage of one hit, in health points, with the item `held` in hand:
 /// `None` is the bare hand, a tool or sword deals the damage of its kind and
-/// material, and any other item, the scissors included, deals the placeholder
+/// material, and any other item, the scissors included, deals the hand's
 /// damage.
 pub fn hit_damage(held: Option<&str>) -> f32 {
     match held {
         None => HAND_DAMAGE,
-        Some(id) => Tool::from_id(id).map_or(PLACEHOLDER_OTHER_ITEM_DAMAGE, tool_damage),
+        Some(id) => Tool::from_id(id).map_or(OTHER_ITEM_DAMAGE, tool_damage),
     }
 }
 
@@ -50,7 +50,7 @@ fn tool_damage(Tool { class, material }: Tool) -> f32 {
             Material::Diamond => 5.5,
         },
         ToolClass::Hoe => HAND_DAMAGE,
-        ToolClass::Scissors => PLACEHOLDER_OTHER_ITEM_DAMAGE,
+        ToolClass::Scissors => OTHER_ITEM_DAMAGE,
     }
 }
 
@@ -74,14 +74,14 @@ mod tests {
     }
 
     #[test]
-    fn the_scissors_and_an_item_that_is_no_tool_deal_the_placeholder_damage() {
-        // game-mechanics/TOOLS-AND-WEAPONS.md, Hitting creatures: open for
-        // the scissors and for any other item.
+    fn the_scissors_and_an_item_that_is_no_tool_deal_the_hands_damage() {
+        // game-mechanics/TOOLS-AND-WEAPONS.md, Hitting creatures: 1 HP
+        // for the scissors and for any other item.
         for id in [
             crate::crafting::recipes::SCISSORS_ID,
             "wanderlands:block:dirt",
         ] {
-            assert_eq!(hit_damage(Some(id)), PLACEHOLDER_OTHER_ITEM_DAMAGE, "{id}");
+            assert_eq!(hit_damage(Some(id)), 1.0, "{id}");
         }
     }
 

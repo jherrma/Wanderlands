@@ -270,7 +270,8 @@ fn holding_the_button_hits_at_once_and_then_every_10_ticks() {
     // the left mouse button alike.
     for trigger in [true, false] {
         let (mut app, pad) = play(GameMode::Survival, Yard::default());
-        let creature = creature_ahead(&mut app, 2.0);
+        // Near enough that it stays in reach when hits push it back.
+        let creature = creature_ahead(&mut app, 0.5);
         set_health(&mut app, creature, 100.0);
         app.update();
         if trigger {

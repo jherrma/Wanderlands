@@ -113,7 +113,10 @@ impl Plugin for PlayerPlugin {
                     .chain()
                     .run_if(in_state(AppState::InGame)),
             );
-        app.add_plugins(pointing::PointingPlugin);
+        app.add_plugins((
+            pointing::PointingPlugin,
+            crate::combat::damage::DamagePlugin,
+        ));
     }
 }
 
@@ -143,7 +146,7 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
                     hitting::note_hit.run_if(player_controls),
                     hitting::end_hit.run_if(not(player_controls)),
                 )
-                    .before(hitting::hit_pointed),
+                    .before(hitting::hit_pointed::<G>),
             )
             .add_systems(
                 FixedUpdate,
@@ -183,7 +186,7 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
                 Update,
                 (
                     pointing::update_pointed::<G>,
-                    hitting::hit_pointed.run_if(player_controls),
+                    hitting::hit_pointed::<G>.run_if(player_controls),
                 )
                     .chain()
                     .run_if(in_state(AppState::InGame)),
@@ -530,7 +533,7 @@ mod tests {
             .world_mut()
             .query_filtered::<&crate::combat::damage::Health, With<Body>>();
         let found: Vec<_> = players.iter(app.world()).copied().collect();
-        assert_eq!(found, vec![crate::combat::damage::Health { points: 20.0 }]);
+        assert_eq!(found, vec![crate::combat::damage::Health::of(20.0)]);
     }
 
     #[test]
@@ -1258,11 +1261,19 @@ mod tests {
         app.update();
     }
 
+    /// Runs longer than a creature is protected after damage.
+    fn wait_out_the_protection(app: &mut App) {
+        let ticks = crate::combat::damage::PROTECTION_TICKS;
+        for _ in 0..=(crate::tick::TICK * ticks).div_duration_f32(UPDATE_STEP) as u32 {
+            app.update();
+        }
+    }
+
     /// Gives `creature` `points` of health, more than any one hit takes.
     fn set_health(app: &mut App, creature: Entity, points: f32) {
         app.world_mut()
             .entity_mut(creature)
-            .insert(crate::combat::damage::Health { points });
+            .insert(crate::combat::damage::Health::of(points));
     }
 
     /// Puts the player `blocks` above the floor of the test world, where a
@@ -1317,6 +1328,45 @@ mod tests {
     }
 
     #[test]
+    fn a_second_click_hurts_only_once_the_short_protection_is_over() {
+        // specification/TOOLS-AND-WEAPONS.md, Short protection: clicking
+        // faster than the moment allows adds no damage. A click is 3 ticks
+        // here, the protection 10.
+        let mut app = app_in_the_world();
+        let creature = creature_ahead(&mut app, 0.5);
+        set_health(&mut app, creature, 20.0);
+        app.update();
+        click(&mut app);
+        click(&mut app);
+        assert_eq!(health(&app, creature), Some(19.0), "too fast");
+        wait_out_the_protection(&mut app);
+        click(&mut app);
+        assert_eq!(health(&app, creature), Some(18.0), "after the protection");
+    }
+
+    #[test]
+    fn a_hit_pushes_the_creature_one_block_away_from_the_player() {
+        // game-mechanics/TOOLS-AND-WEAPONS.md, Short protection and push
+        // back. The player looks along -Z.
+        let mut app = app_in_the_world();
+        let creature = creature_ahead(&mut app, 1.0);
+        set_health(&mut app, creature, 20.0);
+        app.update();
+        let feet = |app: &App| {
+            app.world()
+                .get::<crate::creatures::body::CreatureBody>(creature)
+                .map_or(Vec3::NAN, |body| body.feet)
+        };
+        let before = feet(&app);
+        click(&mut app);
+        let pushed = feet(&app) - before;
+        assert!(
+            (pushed - Vec3::NEG_Z).length() < 1.0e-4,
+            "pushed by {pushed}"
+        );
+    }
+
+    #[test]
     fn a_click_with_an_iron_sword_in_hand_takes_six_points() {
         // game-mechanics/TOOLS-AND-WEAPONS.md, Hitting creatures, Sword
         // damage: iron 6.
@@ -1363,12 +1413,15 @@ mod tests {
     #[test]
     fn a_creature_hit_until_its_health_is_gone_is_removed() {
         let mut app = app_in_the_world_with((PlayerPlugin, crate::creatures::CreaturesPlugin));
-        let creature = creature_ahead(&mut app, 2.0);
+        // Near enough that it is still in reach when hits have pushed it back.
+        let creature = creature_ahead(&mut app, 0.5);
         app.update();
-        // Hits by hand, 1 HP each (game-mechanics/TOOLS-AND-WEAPONS.md).
+        // Hits by hand, 1 HP each (game-mechanics/TOOLS-AND-WEAPONS.md), each
+        // after the short protection from the last one is over.
         let hits = crate::creatures::kinds::PLACEHOLDER_CUBE.health.ceil() as usize;
         for _ in 1..hits {
             click(&mut app);
+            wait_out_the_protection(&mut app);
         }
         assert!(
             app.world().get_entity(creature).is_ok(),

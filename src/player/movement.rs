@@ -865,6 +865,34 @@ fn move_along(
     height: f32,
     collision: impl Fn(IVec3) -> Collision,
 ) -> Option<Stop> {
+    move_box_along(feet, axis, distance, (HALF_WIDTH, height), collision)
+}
+
+/// Where a body `width` wide and `height` high, a creature's or the player's,
+/// stands after a move by `by` (x and z) across the ground from `feet`. Blocks
+/// stop it as they stop the player's walk.
+pub(crate) fn move_across(
+    mut feet: Vec3,
+    width: f32,
+    height: f32,
+    by: Vec2,
+    collision: impl Fn(IVec3) -> Collision,
+) -> Vec3 {
+    let size = (width / 2.0, height);
+    move_box_along(&mut feet, Axis::X, by.x, size, &collision);
+    move_box_along(&mut feet, Axis::Z, by.y, size, &collision);
+    feet
+}
+
+/// [`move_along`] for a box that reaches `half_width` to each side of `feet`
+/// and is `height` high.
+fn move_box_along(
+    feet: &mut Vec3,
+    axis: Axis,
+    distance: f32,
+    (half_width, height): (f32, f32),
+    collision: impl Fn(IVec3) -> Collision,
+) -> Option<Stop> {
     if distance == 0.0 {
         return None;
     }
@@ -872,10 +900,10 @@ fn move_along(
     // coordinates.
     let (below, above) = match axis {
         Axis::Y => (0.0, height),
-        Axis::X | Axis::Z => (HALF_WIDTH, HALF_WIDTH),
+        Axis::X | Axis::Z => (half_width, half_width),
     };
-    let low = *feet - Vec3::new(HALF_WIDTH, 0.0, HALF_WIDTH);
-    let high = *feet + Vec3::new(HALF_WIDTH, height, HALF_WIDTH);
+    let low = *feet - Vec3::new(half_width, 0.0, half_width);
+    let high = *feet + Vec3::new(half_width, height, half_width);
     let a = axis.index();
     // The squares that may hold a collision in the way. Across the move: the
     // columns the box covers, leaving out squares it only touches, and one
