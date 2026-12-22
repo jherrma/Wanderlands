@@ -182,6 +182,7 @@ Every heading of every file in this directory, and the terms they define, with t
 | Neighbouring biomes (heading) | [BIOMES.md](BIOMES.md) |
 | New world: starting choices (heading) | [MISC.md](MISC.md) |
 | Ore (heading) | [WORLD.md](WORLD.md) |
+| Short protection and push back (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) |
 | Other damage rules: open (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) |
 | Picking up (heading) | [MISC.md](MISC.md) |
 | Planks | [RECIPES.md](RECIPES.md) |
