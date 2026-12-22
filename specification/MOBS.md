@@ -52,8 +52,8 @@ origin: reference (creatures of the dark that attack the player, one of them fro
 
 There are four hostile creatures, and each has one thing of its own: the gloomer strikes, the archer shoots, the murkling climbs and the cackler explodes. All four can appear wherever it is dark enough (see Where and when creatures appear).
 
-- **Gloomer.** A hunched creature about the player's height, that shuffles along slowly and strikes hard at close range. Striking is all it does. It makes a low sound now and then, so the player can hear it coming before it is near.
-- **Murkling.** A small, fast creature of the dark, about half the player's height, often in a small group. It climbs walls (see Climbing). It scurries and leaps at the player and bites; each bite hurts less than a gloomer's blow. Because it is small, it can follow the player through a gap one block high. It makes a sharp chittering sound while it hunts.
+- **Gloomer.** A hunched creature the player's height, that shuffles along slowly and strikes hard at close range. Striking is all it does. It makes a low sound now and then, so the player can hear it coming before it is near.
+- **Murkling.** A small, fast creature of the dark, low and long: less than half the player's height, and as long as the player is tall. It does not come in groups. It climbs walls (see Climbing). It scurries and leaps at the player and bites; each bite hurts less than a gloomer's blow. Because it is small, it can follow the player through a gap one block high. It makes a sharp chittering sound while it hunts.
 - **Archer.** origin: reference. Its name is "archer". A hostile creature that carries a bow and shoots arrows at the player from a distance. An arrow is an item that the archer shoots (`ITEMS.md`); an arrow that hits the player hurts them by the damage rule (`TOOLS-AND-WEAPONS.md`). The player can see the archer draw and hear it shoot, and can see the arrow fly, so the player can dodge it or take cover behind a block. An arrow does not pass through solid blocks. Killed, the archer drops string (`ITEMS.md`). Arrows that the archer shot stay in the world where they come to rest, and the player can pick them up (`ITEMS.md`; see Arrows below). It appears where the light falls low enough, like every hostile creature (see Where and when creatures appear), and it fades in daylight like every hostile creature (see Where creatures vanish). Its look is decided in an issue, not in this spec; how far it shoots and how much an arrow hurts are open numbers in `game-mechanics/CREATURES.md`.
 - **Cackler.** A manic creature that carries its own explosive and laughs about it. Its only attack is to blow itself up (see The cackler's blast). The player hears its laugh before the blast, and can get away in time. Its look, voice and laugh are our own.
 
@@ -130,7 +130,7 @@ origin: original.
 - The blast destroys the blocks near it. Bedrock and obsidian survive. Some of the destroyed blocks are left as items to pick up.
 - What a destroyed furnace holds drops as items to pick up.
 - The blast destroys the items that were lying on the ground near it, landed arrows included. The items the blast itself leaves survive it.
-- A cackler that explodes under water destroys no blocks. Its blast still hurts and pushes.
+- Water makes no difference to the blast: under water it destroys, hurts and pushes as anywhere else.
 - The blast destroys the same blocks on every difficulty level and in both game modes. In creative mode it does not hurt the player.
 - A cackler that a tamed wolf attacks does not fight the wolf: its only attack stays its blast, set off by the player.
 
@@ -189,7 +189,7 @@ origin: original.
 
 The rules of this section are for hostile creatures.
 
-- A hostile creature sees only what is in front of it, within an angle as wide as the player's view at its starting field of view, and no farther than its greatest view distance. It does not see through solid blocks. The player's own field of view setting does not change what creatures see.
+- A hostile creature sees only what is in front of it, within a fixed angle like that of the player's view at its starting field of view, and no farther than its greatest view distance. It does not see through solid blocks. Neither the player's field of view setting nor the size or shape of the screen changes what creatures see.
 - A player who comes into that sight is seen, and the creature follows them.
 - When it loses sight of the player, it walks to the place where it last saw them and looks around for them there.
 - If it sees the player again, it follows them again. If it does not, it gives up and wanders in the dark.

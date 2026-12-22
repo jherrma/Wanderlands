@@ -62,16 +62,16 @@ Hostile creatures vanish:
 
 ## Creatures: sight
 
-The angle a hostile creature sees (`specification/MOBS.md`, Sight) is that of the player's view at its starting field of view ([Field of view](PLAYER.md)) on a screen of 16 to 9:
+The angle a hostile creature sees (`specification/MOBS.md`, Sight) is fixed. It follows the player's starting field of view ([Field of view](PLAYER.md)):
 
 - From bottom to top: 70 degrees. Status: operator.
-- From side to side: about 102 degrees. Not a power of two, because it follows from the angle above and the screen shape. Status: template.
+- From side to side: 102 degrees. Not a power of two, because it matches the player's view on a wide screen. Status: template.
 
 The greatest view distance is open (Creatures).
 
 ## Creatures: sizes
 
-Width and height of each creature and of the player, in blocks; one block is one metre ([Blocks: shapes](BLOCKS.md)). The width is the same in both directions across the ground. Not powers of two, because they follow the reference game one to one.
+Width and height of each creature and of the player, in blocks; one block is one metre ([Blocks: shapes](BLOCKS.md)). The width is the same in both directions across the ground, except for the murkling, which is 1.8 long from head to tail. Not powers of two, because they follow the reference game one to one.
 
 | Creature | Width | Height | Young: width | Young: height | Status |
 |---|---|---|---|---|---|
@@ -80,10 +80,10 @@ Width and height of each creature and of the player, in blocks; one block is one
 | Sheep | 0.9 | 1.3 | 0.45 | 0.65 | reference |
 | Chicken | 0.4 | 0.7 | 0.3 | 0.4 | reference |
 | Wolf | 0.6 | 0.85 | none | none | reference; the MVP has no young wolves |
-| Archer | 0.6 | 1.99 | none | none | reference |
-| Gloomer | open | open | none | none | open; our own creature, the operator sets it |
-| Murkling | open | open | none | none | open; our own creature, the operator sets it |
-| Cackler | open | open | none | none | open; our own creature, the operator sets it |
+| Archer | 0.6 | 1.8 | none | none | operator; as tall as the player |
+| Gloomer | open | 1.8 | none | none | height operator, as tall as the player; width open |
+| Murkling | 0.8 | 0.8 | none | none | operator; it is also 1.8 long |
+| Cackler | open | 1.8 | none | none | height operator, as tall as the player; width open |
 | Fish | open | open | open | open | open |
 
 The player:
