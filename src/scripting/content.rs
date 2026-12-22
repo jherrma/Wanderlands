@@ -40,7 +40,7 @@ const MAX_TEXTURE_NAME: usize = 128;
 const MAX_PATTERN: usize = 3;
 
 /// The most items one craft of a recipe may make.
-const MAX_COUNT: i64 = 64;
+const MAX_COUNT: u32 = 64;
 
 /// An item a script defines.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -131,6 +131,27 @@ fn number_of(value: Value, what: &str) -> mlua::Result<f64> {
         Value::Number(number) if number.is_finite() => Ok(number),
         _ => Err(bad(format!("{what} must be a number"))),
     }
+}
+
+/// The whole number `key` of `table`, or `default` when it is left out; `what` names it in the
+/// error of a number outside `least` to `most`.
+fn whole_number(
+    table: &Table,
+    key: &str,
+    what: &str,
+    default: u32,
+    (least, most): (u32, u32),
+) -> mlua::Result<u32> {
+    let number = match table.get::<Value>(key)? {
+        Value::Nil => return Ok(default),
+        value => number_of(value, key)?,
+    };
+    if number.fract() != 0.0 || !(f64::from(least)..=f64::from(most)).contains(&number) {
+        return Err(bad(format!(
+            "{what} must be a whole number from {least} to {most}"
+        )));
+    }
+    Ok(number as u32)
 }
 
 /// `id` kept for as long as the program runs, if it is a valid id of the kind `kind`
@@ -265,13 +286,7 @@ fn parse_stone(table: &Table) -> mlua::Result<StoneDef> {
 
 fn parse_block(table: &Table) -> mlua::Result<BlockDef> {
     let id = valid_block_id(&required_string(table, "id")?, "the block")?;
-    let light = match table.get::<Value>("light")? {
-        Value::Nil => 0.0,
-        value => number_of(value, "light")?,
-    };
-    if !(0.0..=15.0).contains(&light) || light.fract() != 0.0 {
-        return Err(bad("light must be a whole number from 0 to 15"));
-    }
+    let light = whole_number(table, "light", "light", 0, (0, 15))?;
     let hardness = parse_hardness(table)?;
     let drop = match optional_string(table, "drop")? {
         Some(drop) => valid_id(&drop, "the drop")?,
@@ -425,25 +440,13 @@ fn parse_loose(value: Value) -> mlua::Result<Vec<Loose>> {
     for input in list.sequence_values::<Table>() {
         let input = input?;
         let ids = parse_ids(input.get::<Value>("item")?, "a loose input")?;
-        let count = match input.get::<Value>("count")? {
-            Value::Nil => 1.0,
-            value => number_of(value, "count")?,
-        };
-        if count.fract() != 0.0 || !(1.0..=(MAX_PATTERN * MAX_PATTERN) as f64).contains(&count) {
-            return Err(bad(
-                "the count of a loose input must be a whole number from 1 to 9",
-            ));
-        }
+        let count = whole_number(&input, "count", "the count of a loose input", 1, (1, 9))?;
         let leaves = match optional_string(&input, "leaves")?.as_deref() {
             None => false,
             Some("emptied") => true,
             Some(_) => return Err(bad("leaves can only be \"emptied\"")),
         };
-        loose.push(Loose {
-            ids,
-            count: count as u32,
-            leaves,
-        });
+        loose.push(Loose { ids, count, leaves });
     }
     let slots: u32 = loose.iter().map(|input| input.count).sum();
     if loose.is_empty() || slots as usize > MAX_PATTERN * MAX_PATTERN {
@@ -539,16 +542,7 @@ fn parse_recipe(table: &Table) -> mlua::Result<Recipe> {
             "the pattern and the loose inputs need more than 9 slots",
         ));
     }
-    let count = match table.get::<Value>("count")? {
-        Value::Nil => 1.0,
-        value => number_of(value, "count")?,
-    };
-    if count.fract() != 0.0 || !(1.0..=MAX_COUNT as f64).contains(&count) {
-        return Err(bad(format!(
-            "count must be a whole number from 1 to {}",
-            MAX_COUNT
-        )));
-    }
+    let count = whole_number(table, "count", "count", 1, (1, MAX_COUNT))?;
     let output = parse_out(table.get::<Value>("output")?)?;
     let recipe = Recipe {
         id,
@@ -558,7 +552,7 @@ fn parse_recipe(table: &Table) -> mlua::Result<Recipe> {
         keys,
         loose,
         output,
-        count: count as u32,
+        count,
     };
     recipe.check_variants().map_err(bad)?;
     Ok(recipe)
@@ -636,6 +630,33 @@ fn check_states(recipe: &Recipe, has_tree: &dyn Fn(&str) -> bool) -> Result<(), 
         }
         _ => Ok(()),
     }
+}
+
+/// Adds `new` to `recipes`, except where two recipes clash: neither of those is used, and what
+/// `clash` says of each such pair is returned (`specification/RECIPES.md`, Recipes of mods).
+fn add_unless_clashing<R>(
+    recipes: &mut Vec<R>,
+    new: impl Iterator<Item = R>,
+    clash: impl Fn(&R, &R) -> Option<String>,
+) -> Vec<String> {
+    let first_new = recipes.len();
+    recipes.extend(new);
+    let mut clashing = HashSet::new();
+    let mut clashes = Vec::new();
+    for (at, b) in recipes.iter().enumerate().skip(first_new) {
+        for (other, a) in recipes.iter().enumerate().take(at) {
+            if let Some(message) = clash(a, b) {
+                clashing.extend([other, at]);
+                clashes.push(message);
+            }
+        }
+    }
+    let mut index = 0;
+    recipes.retain(|_| {
+        index += 1;
+        !clashing.contains(&(index - 1))
+    });
+    clashes
 }
 
 /// Runs the definition script `name` within the script memory `memory` and returns what it
@@ -853,7 +874,7 @@ impl Content {
                 ));
             }
         }
-        let furnace_ids: Vec<(Option<&'static str>, Option<&'static str>)> = draft
+        let furnace_ids: Vec<_> = draft
             .furnace
             .iter()
             .map(|recipe| (recipe.id, recipe.replaces))
@@ -863,7 +884,7 @@ impl Content {
             &furnace_ids,
             trusted,
         )?;
-        let crafting_ids: Vec<(Option<&'static str>, Option<&'static str>)> = draft
+        let crafting_ids: Vec<_> = draft
             .recipes
             .iter()
             .map(|recipe| (recipe.id, recipe.replaces))
@@ -888,83 +909,35 @@ impl Content {
         added
             .furnace
             .retain(|recipe| recipe.id.is_none_or(|id| !replaced_in_furnace.contains(id)));
-        let mut clashes = added.add_recipes(name, draft.recipes);
-        clashes.extend(added.add_furnace_recipes(name, draft.furnace));
+        let named = draft.recipes.into_iter().map(|recipe| Recipe {
+            from: name.to_owned(),
+            ..recipe
+        });
+        let mut clashes = add_unless_clashing(&mut added.recipes, named, |a, b| {
+            crate::crafting::overlap::overlap(a, b).then(|| {
+                format!(
+                    "{} and {} would make something from the same grid; neither is used",
+                    a.name(),
+                    b.name()
+                )
+            })
+        });
+        let named = draft.furnace.into_iter().map(|recipe| FurnaceRecipe {
+            from: name.to_owned(),
+            ..recipe
+        });
+        clashes.extend(add_unless_clashing(&mut added.furnace, named, |a, b| {
+            a.input.iter().any(|id| b.input.contains(id)).then(|| {
+                format!(
+                    "{} and {} take the same input; neither is used",
+                    a.name(),
+                    b.name()
+                )
+            })
+        }));
         added.taken = added.recipes.iter().flat_map(Recipe::taken_ids).collect();
         *self = added;
         Ok(clashes)
-    }
-
-    /// Adds the furnace recipes `recipes`, defined by the script `name`, except where two take the
-    /// same input: neither of those is used, and each such pair is returned, named
-    /// (`specification/RECIPES.md`, Recipes of mods).
-    fn add_furnace_recipes(&mut self, name: &str, recipes: Vec<FurnaceRecipe>) -> Vec<String> {
-        let first_new = self.furnace.len();
-        self.furnace
-            .extend(recipes.into_iter().map(|recipe| FurnaceRecipe {
-                from: name.to_owned(),
-                ..recipe
-            }));
-        let mut clashing = HashSet::new();
-        let mut clashes = Vec::new();
-        for new in first_new..self.furnace.len() {
-            for other in 0..new {
-                let (Some(a), Some(b)) = (self.furnace.get(other), self.furnace.get(new)) else {
-                    continue;
-                };
-                if a.input.iter().any(|id| b.input.contains(id)) {
-                    clashing.insert(other);
-                    clashing.insert(new);
-                    clashes.push(format!(
-                        "{} and {} take the same input; neither is used",
-                        a.name(),
-                        b.name()
-                    ));
-                }
-            }
-        }
-        let mut index = 0;
-        self.furnace.retain(|_| {
-            index += 1;
-            !clashing.contains(&(index - 1))
-        });
-        clashes
-    }
-
-    /// Adds `recipes`, defined by the script `name`, except where two recipes would match the
-    /// same grid: neither of those is used, and each such pair is returned, named
-    /// (`specification/RECIPES.md`, Recipes of mods).
-    fn add_recipes(&mut self, name: &str, recipes: Vec<Recipe>) -> Vec<String> {
-        let first_new = self.recipes.len();
-        self.recipes
-            .extend(recipes.into_iter().map(|recipe| Recipe {
-                from: name.to_owned(),
-                ..recipe
-            }));
-        let mut clashing = HashSet::new();
-        let mut clashes = Vec::new();
-        for new in first_new..self.recipes.len() {
-            for other in 0..new {
-                let (Some(a), Some(b)) = (self.recipes.get(other), self.recipes.get(new)) else {
-                    continue;
-                };
-                if crate::crafting::overlap::overlap(a, b) {
-                    clashing.insert(other);
-                    clashing.insert(new);
-                    clashes.push(format!(
-                        "{} and {} would make something from the same grid; neither is used",
-                        a.name(),
-                        b.name()
-                    ));
-                }
-            }
-        }
-        let mut index = 0;
-        self.recipes.retain(|_| {
-            index += 1;
-            !clashing.contains(&(index - 1))
-        });
-        clashes
     }
 
     /// Every id the content defines or has a recipe take or make, and the ids of the game's
