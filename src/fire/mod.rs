@@ -15,8 +15,8 @@ pub const FIRE_ID: &str = "wanderlands:block:fire";
 
 /// Whether the block `id` is flammable: the blocks that `specification/FIRE.md`
 /// (Which blocks burn) lists and the wooden door (`specification/BLOCKS.md`,
-/// Wooden door), and nothing else; the chest is not among them. The tree type is
-/// a state of these kinds, so one id covers every tree type.
+/// Wooden door), and nothing else. The tree type is a state of these kinds, so
+/// one id covers every tree type.
 pub fn is_flammable(id: &str) -> bool {
     match family(id) {
         Family::Table(block) => block.id == WORKBENCH_ID,
@@ -26,6 +26,7 @@ pub fn is_flammable(id: &str) -> bool {
         | Family::WoodenStairs
         | Family::Fence(_)
         | Family::Door
+        | Family::Chest
         | Family::Bed => true,
         _ => false,
     }
@@ -36,6 +37,7 @@ mod tests {
     use super::*;
     use crate::blocks::kinds::bed::BED;
     use crate::blocks::kinds::bedrock::BEDROCK;
+    use crate::blocks::kinds::chest::CHEST_ID;
     use crate::blocks::kinds::fence::{FENCE_GATE_ID, FENCE_ID};
     use crate::blocks::kinds::furnace::FURNACE_ID;
     use crate::blocks::kinds::leaves;
@@ -59,6 +61,7 @@ mod tests {
             // a fence gate.
             crate::blocks::kinds::door::ID,
             WORKBENCH_ID,
+            CHEST_ID,
             BED.id,
         ] {
             assert!(is_flammable(id), "{id} burns");
