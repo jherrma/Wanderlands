@@ -4,7 +4,7 @@ Wetting tilled dirt, crop growth time, light, bonemeal and harvests, and the ref
 
 ## Crops
 
-- Water wets tilled dirt within 4 blocks, measured as a square: up to 4 blocks away in each of the two sideways directions, diagonals included, at the level of the tilled dirt, one level above it and one level below it. Status: operator.
+- Water wets tilled dirt within 4 blocks, measured as a square: up to 4 blocks away in each of the two sideways directions, diagonals included, at the level of the tilled dirt only. Water above or below that level does not wet it. Status: operator.
 - Still water and flowing water both wet tilled dirt. Status: operator.
 - Wetting is not instant: it spreads outward from the water one block every 8 seconds (160 ticks), so tilled dirt 1 block away turns wet 8 seconds after water comes, and tilled dirt 4 blocks away after 32 seconds. Status: operator.
 - Drying goes at the same pace when the water goes: one block every 8 seconds, the tilled dirt nearest the former water first. Status: operator.
