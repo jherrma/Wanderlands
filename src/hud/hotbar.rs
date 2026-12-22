@@ -98,7 +98,7 @@ fn spawn_hotbar(mut commands: Commands) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hud::slots::{SlotLabel, SlotView};
+    use crate::hud::slots::{KeyNumber, SlotLabel, SlotView};
     use crate::inventory::Inventory;
     use crate::items::stack::ItemStack;
     use bevy::state::app::StatesPlugin;
@@ -156,5 +156,27 @@ mod tests {
         app.update();
         let mut views = app.world_mut().query::<&SlotView>();
         assert_eq!(views.iter(app.world()).count(), 0);
+    }
+
+    #[test]
+    fn each_slot_shows_the_number_of_the_key_that_chooses_it() {
+        // specification/INTERFACE.md, Hotbar and status bars;
+        // specification/CONTROLS.md: the keys 1 to 9 each choose one slot.
+        let mut app = app_in_the_world();
+        let mut keys = app
+            .world_mut()
+            .query_filtered::<(&Text, &ChildOf), With<KeyNumber>>();
+        let mut shown: Vec<(String, Option<Slot>)> = keys
+            .iter(app.world())
+            .map(|(text, slot)| {
+                let view = app.world().get::<SlotView>(slot.parent());
+                (text.0.clone(), view.map(|view| view.0))
+            })
+            .collect();
+        shown.sort_by(|one, other| one.0.cmp(&other.0));
+        let wanted: Vec<_> = (0..9)
+            .map(|slot| ((slot + 1).to_string(), Some(Slot::Hotbar(slot))))
+            .collect();
+        assert_eq!(shown, wanted);
     }
 }

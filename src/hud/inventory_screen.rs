@@ -49,8 +49,8 @@ use crate::theme::{Fill, Paint, SPACE_BUTTONS, TextStyle};
 
 use super::hotbar::hotbar_row;
 use super::slots::{
-    ICON_SIZE, ItemIcons, SLOT_GAP, SLOT_SIZE, SlotLabels, SlotPictures, SlotView, show_stack,
-    slot_frame, slot_label, slot_view,
+    ICON_SIZE, ItemIcons, SLOT_GAP, SLOT_SIZE, SlotLabel, SlotLabels, SlotPictures, SlotView,
+    show_stack, slot_frame, slot_label, slot_view,
 };
 
 /// The title of the inventory screen.
@@ -513,7 +513,7 @@ fn show_furnace(
     views: Query<(&FurnaceSlotView, &Children)>,
     mut pictures: SlotPictures,
     mut labels: SlotLabels,
-    mut bars: Query<&mut Node, With<FurnaceProgress>>,
+    mut bars: Query<&mut Node, (With<FurnaceProgress>, Without<SlotLabel>)>,
 ) {
     let changed = store.as_ref().is_some_and(DetectChanges::is_changed)
         || used.as_ref().is_some_and(DetectChanges::is_changed);
@@ -841,13 +841,19 @@ mod tests {
     #[test]
     fn the_stack_on_the_pointer_is_drawn_at_the_pointer_at_any_interface_scale() {
         // The interface scale multiplies every size and position of the
-        // interface; the window gives the pointer unscaled.
+        // interface; the window gives the pointer unscaled. A window half as
+        // large as the screen needs is drawn at half scale.
         let mut app = screen_open(Inventory::default(), Some(ItemStack::new(DIRT, 7)));
-        app.insert_resource(UiScale(0.5));
-        let mut window = Window::default();
-        window.set_cursor_position(Some(Vec2::new(300.0, 200.0)));
+        app.init_resource::<UiScale>();
+        let half = (SCREEN_NEEDS / 2.0).as_uvec2();
+        let mut window = Window {
+            resolution: bevy::window::WindowResolution::new(half.x, half.y),
+            ..default()
+        };
+        window.set_cursor_position(Some(Vec2::new(200.0, 100.0)));
         app.world_mut().spawn((window, PrimaryWindow));
         app.update();
+        assert_eq!(app.world().resource::<UiScale>().0, 0.5);
         let mut views = app
             .world_mut()
             .query_filtered::<&Node, With<HeldStackView>>();
@@ -856,7 +862,7 @@ mod tests {
             .map(|node| (node.left, node.top))
             .collect();
         let half = ICON_SIZE / 2.0;
-        assert_eq!(at, vec![(px(600.0 - half), px(400.0 - half))]);
+        assert_eq!(at, vec![(px(400.0 - half), px(200.0 - half))]);
     }
 
     #[test]
@@ -1058,5 +1064,42 @@ mod tests {
         set_overlay(&mut app, InGameOverlay::None);
         let fuel = used_furnace(&app).and_then(|furnace| furnace.slots.fuel);
         assert_eq!(fuel, Some(ItemStack::new(COAL, 3)));
+    }
+
+    #[test]
+    fn every_screen_with_slots_fits_the_smallest_window() {
+        // specification/INTERFACE.md, The look: every panel fits fully inside
+        // the smallest window; game-mechanics/INTERFACE.md, Interface: screens:
+        // at least 16 free at each window edge.
+        use crate::menu::{inside, laid_out_menu, place_of};
+        use crate::storage::DataFolder;
+        let smallest = crate::app::SMALLEST_WINDOW;
+        let folder = DataFolder::Ready(std::env::temp_dir().join("wanderlands-no-worlds"));
+        let mut app = laid_out_menu(1.0, smallest, folder);
+        app.add_sub_state::<PauseState>()
+            .add_sub_state::<InGameOverlay>()
+            .add_plugins(InventoryScreenPlugin);
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::InGame);
+        app.update();
+        for overlay in [
+            InGameOverlay::Inventory,
+            InGameOverlay::Workbench,
+            InGameOverlay::Furnace,
+        ] {
+            set_overlay(&mut app, overlay);
+            app.update();
+            app.update();
+            let panel = place_of::<InventoryPanel>(&mut app, |_| true).map(|(place, _)| place);
+            let scale = app.world().resource::<UiScale>().0;
+            let window = Rect::from_corners(Vec2::ZERO, smallest).inflate(-WINDOW_ROOM * scale);
+            assert!(
+                panel.is_some_and(|panel| inside(panel, window)),
+                "{overlay:?}: {panel:?}"
+            );
+        }
+        set_overlay(&mut app, InGameOverlay::None);
+        assert_eq!(app.world().resource::<UiScale>().0, 1.0, "back in play");
     }
 }

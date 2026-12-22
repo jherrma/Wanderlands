@@ -34,7 +34,7 @@ const STATUS_WIDTH: f32 = (HOTBAR_WIDTH - BETWEEN_BARS) / 2.0;
 
 const SEGMENT_HEIGHT: f32 = 8.0;
 const SEGMENT_GAP: f32 = 3.0;
-const SEGMENT_CORNER: f32 = 3.0;
+pub(super) const SEGMENT_CORNER: f32 = 3.0;
 /// The edge of a status icon (`game-mechanics/INTERFACE.md`, Interface:
 /// icons).
 pub(super) const STATUS_ICON: f32 = 16.0;
@@ -142,7 +142,6 @@ pub fn spawn_status_bar(
                         flex_grow: 1.0,
                         flex_basis: px(0),
                         height: px(SEGMENT_HEIGHT),
-                        justify_content: JustifyContent::Center,
                         align_items: AlignItems::Center,
                         border_radius: fill_corners(true),
                         ..default()

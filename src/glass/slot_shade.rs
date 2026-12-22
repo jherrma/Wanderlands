@@ -15,7 +15,7 @@ use crate::theme::{Paint, SLOT_CORNER};
 
 /// How far the glow reaches out of the slot, which is the border of the
 /// node that draws it, in interface units.
-const GLOW_ROOM: f32 = 12.0;
+const GLOW_ROOM: f32 = 18.0;
 /// The glow of the slot in hand: its opacity and how soft it is, as the
 /// approved mockups draw it (`assets-src/ui-mockups/`). Placeholder: the game
 /// spec gives no values (issue #899).
@@ -54,11 +54,15 @@ pub fn slot_shade(shade: SlotShade, border: f32) -> impl Bundle {
     )
 }
 
-/// The colours, in the engine's own light, and the sizes in interface units.
+/// The colours, as sRGB values with their opacity, and the sizes in interface
+/// units.
 #[derive(ShaderType, Debug, Clone, Copy, PartialEq)]
 struct ShadeValues {
     glow: Vec4,
     shadow: Vec4,
+    /// What the slot usually lies on: a panel over a world of middling
+    /// brightness.
+    surface: Vec4,
     /// The width of the node's border.
     room: f32,
     /// How far the soft edges spread to either side.
@@ -76,15 +80,14 @@ struct ShadeMaterial {
 
 impl ShadeMaterial {
     fn new(shade: SlotShade, scheme: ColourScheme) -> Self {
-        let glow = if shade.in_hand {
-            Paint::Focus.faded(scheme, GLOW_OPACITY)
-        } else {
-            Color::NONE
-        };
+        let glow = if shade.in_hand { GLOW_OPACITY } else { 0.0 };
+        let shadow = Paint::SlotShadow.shade(scheme);
+        let surface = Paint::Panel.shade(scheme).over(Vec3::splat(0.5));
         Self {
             values: ShadeValues {
-                glow: glow.to_linear().to_vec4(),
-                shadow: Paint::SlotShadow.colour(scheme).to_linear().to_vec4(),
+                glow: Paint::Focus.shade(scheme).srgb().extend(glow),
+                shadow: shadow.srgb().extend(shadow.opacity),
+                surface: surface.extend(1.0),
                 room: GLOW_ROOM,
                 glow_spread: GLOW_SOFT / 2.0,
                 shadow_spread: SHADOW_SOFT / 2.0,
@@ -106,11 +109,13 @@ const SHADE: Handle<Shader> = uuid_handle!("5be0c7a4-91d2-4c0e-b7a6-3f1d2e8a6c49
 /// The shade, a fragment shader of the engine's shader language. A soft edge
 /// is the blurred edge of the slot's shape: half its strength on the edge.
 const SHADE_SOURCE: &str = r#"
+import bevy_render::color_operations::srgb_to_linear;
 import bevy_ui_render::ui_vertex_output::UiVertexOutput;
 
 struct ShadeValues {
     glow: vec4<f32>,
     shadow: vec4<f32>,
+    surface: vec4<f32>,
     room: f32,
     glow_spread: f32,
     shadow_spread: f32,
@@ -132,6 +137,18 @@ fn blurred(away: f32, spread: f32) -> f32 {
     return 1.0 / (1.0 + exp(1.7 * away / spread));
 }
 
+// The colour for the engine, which mixes light, that looks on the surface as
+// `colour` with this opacity does when sRGB values are mixed, as the game spec
+// means its opacities (see `Shade::blended_on`).
+fn laid_on_surface(colour: vec3<f32>, opacity: f32) -> vec4<f32> {
+    let bright = vec3(0.2126, 0.7152, 0.0722);
+    let own = srgb_to_linear(colour);
+    let below = dot(srgb_to_linear(values.surface.rgb), bright);
+    let wanted = dot(srgb_to_linear(mix(values.surface.rgb, colour, opacity)), bright);
+    let mixed = (wanted - below) / (dot(own, bright) - below);
+    return vec4(own, saturate(mixed));
+}
+
 @fragment
 fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     let unit = in.border_widths.x / values.room;
@@ -141,13 +158,13 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     let away = outside(point, half_size, radius);
     if away > 0.0 {
         let glow = blurred(away, values.glow_spread * unit) * saturate(away + 0.5);
-        return vec4(values.glow.rgb, values.glow.a * glow);
+        return laid_on_surface(values.glow.rgb, values.glow.a * glow);
     }
     let lit = outside(point - vec2(0.0, values.shadow_below * unit), half_size, radius);
     let shadow = 1.0 - blurred(lit, values.shadow_spread * unit);
     let inside = saturate(0.5 - away - values.edge * unit);
 
-    return vec4(values.shadow.rgb, values.shadow.a * shadow * inside);
+    return laid_on_surface(values.shadow.rgb, values.shadow.a * shadow * inside);
 }
 "#;
 

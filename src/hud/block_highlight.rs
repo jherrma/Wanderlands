@@ -44,9 +44,12 @@ const LINE_WIDTH: f32 = 2.0;
 /// two lines and of the wash. Placeholders, after the approved mockups
 /// (`assets-src/ui-mockups/`): the game spec gives no numbers.
 const DARK_WIDTH: f32 = 1.0;
-const LIGHT: LinearRgba = LinearRgba::new(1.0, 1.0, 1.0, 0.9);
-const DARK: LinearRgba = LinearRgba::new(0.0, 0.0, 0.0, 0.45);
-const WASH: LinearRgba = LinearRgba::new(1.0, 1.0, 1.0, 0.05);
+const LIGHT: LinearRgba = LinearRgba::new(WHITE, WHITE, WHITE, 0.9);
+const DARK: LinearRgba = LinearRgba::new(0.0, 0.0, 0.0, 0.73);
+const WASH: LinearRgba = LinearRgba::new(WHITE, WHITE, WHITE, 0.03);
+/// How bright the white of the highlight is: far more than 1, as the engine
+/// darkens the bright parts of the world, and white would come out grey.
+const WHITE: f32 = 8.0;
 /// How far the highlight sits outside the block's faces, in blocks, so the
 /// faces do not cover it. Template value: the spec gives no number; this is far
 /// below anything a player sees.

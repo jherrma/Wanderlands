@@ -58,7 +58,7 @@ impl Plugin for MenuPlugin {
 /// The main menu and its submenus in a window of `size` logical pixels on a
 /// display scaled by `scale`, laid out by the engine's own layout.
 #[cfg(test)]
-fn laid_out_menu(scale: f32, size: Vec2, folder: crate::storage::DataFolder) -> App {
+pub(crate) fn laid_out_menu(scale: f32, size: Vec2, folder: crate::storage::DataFolder) -> App {
     use crate::app_state::AppState;
     use bevy::{
         input::InputPlugin,
@@ -114,7 +114,10 @@ fn laid_out_menu(scale: f32, size: Vec2, folder: crate::storage::DataFolder) -> 
 /// Where the first node laid out that has `C` and matches `wanted` lies in
 /// the window, in physical pixels, and its height in interface units.
 #[cfg(test)]
-fn place_of<C: Component>(app: &mut App, wanted: impl Fn(&C) -> bool) -> Option<(Rect, f32)> {
+pub(crate) fn place_of<C: Component>(
+    app: &mut App,
+    wanted: impl Fn(&C) -> bool,
+) -> Option<(Rect, f32)> {
     let mut nodes = app
         .world_mut()
         .query::<(&C, &ComputedNode, &UiGlobalTransform)>();
@@ -131,7 +134,7 @@ fn place_of<C: Component>(app: &mut App, wanted: impl Fn(&C) -> bool) -> Option<
 
 /// Whether `inner` lies in `outer`, but for the rounding to whole pixels.
 #[cfg(test)]
-fn inside(inner: Rect, outer: Rect) -> bool {
+pub(crate) fn inside(inner: Rect, outer: Rect) -> bool {
     let outer = outer.inflate(0.5);
     outer.contains(inner.min) && outer.contains(inner.max)
 }

@@ -230,6 +230,8 @@ fn show_segments(
             if let Ok(mut fill) = fills.get_mut(*child) {
                 fill.width = percent(100.0 * state.size());
                 fill.height = percent(100.0 * state.size());
+                // It grows from the middle of the segment.
+                fill.margin = UiRect::horizontal(auto());
             }
             if let Ok(mut burst) = bursts.get_mut(*child) {
                 *burst = if matches!(state, Share::Burst(_)) {
@@ -482,5 +484,13 @@ mod tests {
         }
         tick(&mut app);
         assert_eq!(row_visibility(&mut app), [Visibility::Hidden], "grown");
+    }
+
+    #[test]
+    fn the_air_bar_shows_no_number() {
+        // specification/INTERFACE.md, Hotbar and status bars.
+        let mut app = app_with_air(4 * TENTH);
+        let mut texts = app.world_mut().query::<&Text>();
+        assert_eq!(texts.iter(app.world()).count(), 0);
     }
 }

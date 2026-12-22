@@ -184,7 +184,7 @@ impl Paint {
     }
 
     /// The same with `strength` times the role's opacity.
-    pub(crate) fn faded(self, scheme: ColourScheme, strength: f32) -> Color {
+    fn faded(self, scheme: ColourScheme, strength: f32) -> Color {
         const WORLD: Vec3 = Vec3::splat(0.5);
         let surface = if self.on_the_world() {
             WORLD

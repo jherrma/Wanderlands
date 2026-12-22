@@ -27,18 +27,19 @@ use crate::theme::Paint;
 
 use super::HudPart;
 use super::status_bar::{
-    ABOVE_HOTBAR, SegmentFill, fill_corners, row_above_hotbar, spawn_status_bar, status_picture,
+    ABOVE_HOTBAR, SEGMENT_CORNER, SegmentFill, fill_corners, row_above_hotbar, spawn_status_bar,
+    status_picture,
 };
 
 /// How many points one segment stands for.
 const POINTS_PER_SEGMENT: u32 = 2;
-/// The border of a segment with saturation on it, half of it inside the
-/// segment and half around it, and the glow: its colour, how far it reaches
+/// The border of a segment with saturation on it, half of it over the segment
+/// and half around it, and the glow: its colour, how far it reaches
 /// past the segment and how soft its edge is. Our choice within the spec's
 /// "thicker yellow-brown border and a soft warm-yellow glow"; no spec gives
 /// them.
 const BORDER_COLOR: Color = Color::srgb(0.55, 0.36, 0.04);
-const HALF_BORDER: f32 = 1.0;
+const BORDER: f32 = 2.0;
 const GLOW_COLOR: Color = Color::srgba(1.0, 0.8, 0.2, 0.9);
 const GLOW_SPREAD: f32 = 1.0;
 const GLOW_BLUR: f32 = 3.0;
@@ -92,6 +93,30 @@ pub struct VitalSegment {
     pub shown: Option<Look>,
 }
 
+/// The border of a segment with saturation on it, a child of the segment.
+#[derive(Component, Debug)]
+struct SaturationBorder;
+
+/// The border of a segment, hidden until there is saturation on it.
+fn saturation_border() -> impl Bundle {
+    let around = px(-BORDER / 2.0);
+    (
+        SaturationBorder,
+        Visibility::Hidden,
+        BorderColor::all(BORDER_COLOR),
+        Node {
+            position_type: PositionType::Absolute,
+            left: around,
+            right: around,
+            top: around,
+            bottom: around,
+            border: UiRect::all(px(BORDER)),
+            border_radius: BorderRadius::all(px(SEGMENT_CORNER + BORDER / 2.0)),
+            ..default()
+        },
+    )
+}
+
 /// The points at the right end of a bar, as a number.
 #[derive(Component, Debug)]
 pub struct VitalNumber(pub Vital);
@@ -136,11 +161,13 @@ fn spawn_vitals(
                     status_picture(icon, images.as_deref_mut(), lookup.as_deref()),
                     colour,
                     |segment, index| {
-                        segment.insert(VitalSegment {
-                            vital,
-                            index: index as usize,
-                            shown: None,
-                        });
+                        segment
+                            .insert(VitalSegment {
+                                vital,
+                                index: index as usize,
+                                shown: None,
+                            })
+                            .with_child(saturation_border());
                     },
                     Some(VitalNumber(vital)),
                 );
@@ -152,8 +179,9 @@ fn spawn_vitals(
 /// segment changes only when what it shows changes.
 fn show_vitals(
     players: Query<(&Health, Option<&PlayerHunger>), With<Body>>,
-    mut segments: Query<(Entity, &mut VitalSegment, &mut Node, &Children), Without<SegmentFill>>,
+    mut segments: Query<(Entity, &mut VitalSegment, &Children)>,
     mut fills: Query<&mut Node, With<SegmentFill>>,
+    mut borders: Query<&mut Visibility, With<SaturationBorder>>,
     mut numbers: Query<(&VitalNumber, &mut Text)>,
     mut commands: Commands,
 ) {
@@ -174,7 +202,7 @@ fn show_vitals(
             text.0 = points;
         }
     }
-    for (entity, mut segment, mut node, children) in &mut segments {
+    for (entity, mut segment, children) in &mut segments {
         let Some(points) = points_of(segment.vital) else {
             continue;
         };
@@ -189,32 +217,34 @@ fn show_vitals(
             continue;
         }
         segment.shown = Some(look);
-        let mut fills = fills.iter_many_mut(children);
-        while let Some(Ok(mut fill)) = fills.fetch_next() {
-            fill.width = percent(match look.fill {
-                Fill::Full => 100,
-                Fill::Half => 50,
-                Fill::Empty => 0,
-            });
-            fill.border_radius = fill_corners(look.fill != Fill::Half);
+        for child in children {
+            if let Ok(mut fill) = fills.get_mut(*child) {
+                fill.width = percent(match look.fill {
+                    Fill::Full => 100,
+                    Fill::Half => 50,
+                    Fill::Empty => 0,
+                });
+                fill.border_radius = fill_corners(look.fill != Fill::Half);
+            }
+            if let Ok(mut border) = borders.get_mut(*child) {
+                *border = if look.saturated {
+                    Visibility::Inherited
+                } else {
+                    Visibility::Hidden
+                };
+            }
         }
         let mut segment = commands.entity(entity);
         if look.saturated {
-            node.border = UiRect::all(px(HALF_BORDER));
-            segment.insert((
-                BorderColor::all(BORDER_COLOR),
-                Outline::new(px(HALF_BORDER), px(0), BORDER_COLOR),
-                BoxShadow::new(
-                    GLOW_COLOR,
-                    Val::ZERO,
-                    Val::ZERO,
-                    px(GLOW_SPREAD),
-                    px(GLOW_BLUR),
-                ),
+            segment.insert(BoxShadow::new(
+                GLOW_COLOR,
+                Val::ZERO,
+                Val::ZERO,
+                px(GLOW_SPREAD),
+                px(GLOW_BLUR),
             ));
         } else {
-            node.border = UiRect::ZERO;
-            segment.remove::<(BorderColor, Outline, BoxShadow)>();
+            segment.remove::<BoxShadow>();
         }
     }
 }
@@ -294,19 +324,19 @@ mod tests {
 
     /// Which segments of a bar have the saturation border, from the left.
     fn bordered(app: &mut App, vital: Vital) -> Vec<bool> {
-        let mut segments = app.world_mut().query::<&VitalSegment>();
-        let mut found: Vec<(usize, bool)> = segments
+        let mut borders = app
+            .world_mut()
+            .query_filtered::<(&ChildOf, &Visibility), With<SaturationBorder>>();
+        let mut found: Vec<(usize, bool)> = borders
             .iter(app.world())
-            .filter(|segment| segment.vital == vital)
-            .map(|segment| {
-                (
-                    segment.index,
-                    segment.shown.is_some_and(|look| look.saturated),
-                )
+            .filter_map(|(segment, visibility)| {
+                let segment = app.world().get::<VitalSegment>(segment.parent())?;
+                (segment.vital == vital)
+                    .then_some((segment.index, *visibility != Visibility::Hidden))
             })
             .collect();
         found.sort_by_key(|(index, _)| *index);
-        found.into_iter().map(|(_, saturated)| saturated).collect()
+        found.into_iter().map(|(_, bordered)| bordered).collect()
     }
 
     /// Which segments of a bar glow, from the left.
@@ -484,5 +514,23 @@ mod tests {
             bar(10, 0),
             "{HUNGER_LAYOUT}"
         );
+    }
+
+    #[test]
+    fn each_bar_shows_its_points_as_a_number() {
+        // specification/PLAYER.md, Health and Hunger: the bar shows the points
+        // as a number at its right end.
+        let mut app = app_in_the_world();
+        set_health(&mut app, 7.0);
+        set_hunger(&mut app, 13);
+        let mut numbers = app.world_mut().query::<(&VitalNumber, &Text)>();
+        for (number, text) in numbers.iter(app.world()) {
+            let points = match number.0 {
+                Vital::Health => "7",
+                Vital::Hunger => "13",
+            };
+            assert_eq!(text.0, points, "{:?}", number.0);
+        }
+        assert_eq!(numbers.iter(app.world()).count(), 2);
     }
 }

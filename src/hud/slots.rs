@@ -38,11 +38,12 @@ const EDGE_WIDTH: f32 = 1.0;
 const IN_HAND_RING: f32 = 3.0;
 /// The count plate and the key number, measured from the approved mockups
 /// (`assets-src/ui-mockups/`): the plate is this high, this far from the
-/// slot's right and bottom sides and has this much room beside the count; the
-/// number is this far from the left and the top side.
+/// slot's right and bottom sides, and has this much room beside the count and
+/// for each digit of it; the number is this far from the left and the top side.
 const PLATE_HEIGHT: f32 = 16.0;
 const PLATE_INSET: f32 = 3.0;
 const PLATE_PADDING: f32 = 5.0;
+const PLATE_DIGIT: f32 = 8.0;
 const KEY_LEFT: f32 = 5.0;
 const KEY_TOP: f32 = 3.0;
 const KEY_LINE_HEIGHT: f32 = 12.0;
@@ -160,6 +161,7 @@ pub fn slot_frame() -> impl Bundle {
                 Text::new(""),
                 painted_text(TextStyle::StackCount, Paint::CountText),
                 LineHeight::Px(PLATE_HEIGHT),
+                TextLayout::justify(Justify::Center),
                 Fill(Paint::CountPlate),
                 Visibility::Hidden,
                 Node {
@@ -256,9 +258,10 @@ pub fn show_slots(
         } else {
             Paint::Slot
         });
-        let mut shades = shades.iter_many_mut(children);
-        while let Some(Ok(mut shown)) = shades.fetch_next() {
-            shown.set_if_neq(shade(in_hand));
+        for child in children {
+            if let Ok(mut shown) = shades.get_mut(*child) {
+                shown.set_if_neq(shade(in_hand));
+            }
         }
         let stack = inventory.get(view.0);
         let icon =
@@ -274,7 +277,11 @@ pub type SlotPictures<'w, 's> =
 pub type SlotLabels<'w, 's> = Query<
     'w,
     's,
-    (&'static mut Text, &'static mut Visibility),
+    (
+        &'static mut Text,
+        &'static mut Visibility,
+        &'static mut Node,
+    ),
     (With<SlotLabel>, Without<SlotIcon>),
 >;
 
@@ -297,10 +304,12 @@ pub fn show_stack(
                 None => *visibility = Visibility::Hidden,
             }
         }
-        if let Ok((mut text, mut visibility)) = labels.get_mut(child) {
+        if let Ok((mut text, mut visibility, mut plate)) = labels.get_mut(child) {
             text.0 = stack.map_or_else(String::new, |stack| {
                 slot_label(&stack.id, stack.count, icon.is_some())
             });
+            // As wide for every count of as many digits.
+            plate.min_width = px(2.0 * PLATE_PADDING + PLATE_DIGIT * text.0.len() as f32);
             // No plate without a count.
             *visibility = if text.0.is_empty() {
                 Visibility::Hidden

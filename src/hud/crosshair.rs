@@ -21,7 +21,7 @@ const CROSSHAIR_SIZE: f32 = 2.0 * (ARM_LENGTH + FREE_CENTRE) + ARM_THICKNESS;
 /// Placeholders, as the approved mockups draw them (`assets-src/ui-mockups/`):
 /// the game spec gives no numbers.
 const ARM_COLOUR: Color = Color::srgba(1.0, 1.0, 1.0, 0.95);
-const HALO_COLOUR: Color = Color::srgba(0.0, 0.0, 0.0, 0.65);
+const HALO_COLOUR: Color = Color::srgba(0.0, 0.0, 0.0, 0.85);
 const HALO_SOFT: f32 = 3.0;
 
 /// One arm of the crosshair, named by where it points from the centre.
@@ -194,7 +194,7 @@ mod tests {
                         .map(|(_, node, place)| {
                             (place.translation - physical.as_vec2() / 2.0, node.size)
                         })
-                        .expect("the arm is there")
+                        .unwrap_or((Vec2::MAX, Vec2::ZERO))
                 };
                 for (arm, back, along) in [
                     (CrosshairArm::Up, CrosshairArm::Down, Vec2::Y),
