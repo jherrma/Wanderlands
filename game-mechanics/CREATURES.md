@@ -9,18 +9,15 @@ Open numbers, not yet decided (`specification/MOBS.md`):
 - How near a friendly creature must be to follow a player who holds wheat, and how long a creature that has bred waits before it can breed again.
 - How many bones it takes to tame a wolf, or the chance that one bone tames it.
 - The damage of the wolf's bite. The bite is one value on every difficulty.
-- How often the hostile creatures (the gloomer, the murkling, the cackler and the archer) drop bones, and how many.
 - How much raw beef, raw pork and raw chicken the cow, the pig and the chicken drop, how much wool a sheep gives, killed or with scissors, and how much raw mutton a killed sheep drops.
 - How many fish items a killed fish creature drops.
 - How many of the creatures that appear in the wild are young.
 - How long a sheep's wool takes to grow back after it is taken with scissors.
 - How often a chicken lays an egg.
 - How long a young creature takes to grow up.
-- How often the archer drops string and bones, and how many.
 - How fast a creature's health comes back, and how long a creature's air lasts under water.
 - How fast a creature wanders when it is not hostile.
 - The health of the fish (see Creatures: health).
-- How long a hostile creature in daylight in the open takes to fade, and how much the moment each one fades varies, so that they fade one after another and not all at once.
 - How far the cackler's blast pushes, and what share of the destroyed blocks is left as items.
 
 ## Creatures: health
@@ -55,7 +52,7 @@ Hostile creatures appear:
 Hostile creatures vanish:
 - Far away: a hostile creature more than 128 blocks from every player vanishes at once. Status: reference.
 - Left alone: a hostile creature with no player within 32 blocks for more than 30 seconds may vanish, with a chance of 1 in 800 at every tick (about 2.5 percent each second). Status: reference.
-- Daylight: hostile creatures in daylight in the open fade one after another, with some randomness (`specification/MOBS.md`). The timing is open (Creatures). Status: operator.
+- Daylight: hostile creatures in daylight in the open fade one after another, with some randomness (`specification/MOBS.md`). The timing is in Hostile creatures: daylight fade. Status: operator.
 
 ## Creatures: sight
 
@@ -113,6 +110,25 @@ The most hostile creatures of all four kinds together within 128 blocks of a pla
 | 8 | 16 | 32 |
 
 Each of the four kinds is equally likely to appear. Status: open, starting value.
+
+## Hostile creatures: drops
+
+What a killed hostile creature leaves (`specification/MOBS.md`, What creatures drop). Each line is rolled on its own; where a count is a range, each count is equally likely. Status of all values: open, starting value.
+
+| Creature | Drop | Chance | Count |
+|---|---|---|---|
+| Gloomer | bones | 50% | 1 to 2 |
+| Murkling | bones | 25% | 1 |
+| Archer | bones | 25% | 1 |
+| Archer | string | 50% | 1 to 2 |
+| Cackler | bones | 50% | 1 to 2 |
+
+## Hostile creatures: daylight fade
+
+Status of all values: open, starting value.
+
+- A hostile creature in daylight in the open starts to fade after a wait chosen at random from 0 to 16 seconds, each moment equally likely.
+- The fade itself takes 2 seconds.
 
 ## Creatures: sizes
 
