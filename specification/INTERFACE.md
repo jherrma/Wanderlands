@@ -146,6 +146,17 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 - **Back** stands at the bottom left.
 - The settings that have no picture of their own yet, the keys and the controller buttons, the controller turn speed and the auto-save, use the same rows, sliders, switches, toggles and buttons as the settings above.
 
+## Keys and buttons
+
+- The last row of the Input section is "Keys and buttons", with a hint line and the button **Change**. It opens a screen of its own; **Back** leads to the Input section with **Change** selected.
+- The panel is the settings panel, in the same place. Its first line names the two columns, "Keyboard and mouse" and "Controller", and stays while the list scrolls. **Back** is at the bottom left and **Reset to defaults** at the bottom right.
+- The list has the groups Moving, Blocks and items, Hotbar, Screens, In menus and On screens with slots, one action to a row.
+- A binding that can be changed is a button with a small picture and the name of the key or button; left and right change the column, up and down the row. A fixed one is no button: secondary text with a small lock, and the selection passes over it. A dash means the action has nothing on that side.
+- Controller buttons are named and drawn by their place on the controller, in our own pictures.
+- A binding waiting for a new key or button is a field with a green edge and the focus ring, reading "Press a key" or "Press a button", counting down with a number and a thin line.
+- **Reset to defaults** asks first, in a dialog like the delete dialog, with **Keep mine**, selected at first, and **Reset**.
+
+
 ## Pause menu
 
 - A panel titled "Paused" with five buttons of the same width, in this order: **Resume** (primary, focused at first), **Save**, **Save and quit**, **Difficulty**, **Settings** (`MENUS.md`, The in-game menu). The label of Difficulty also names the world's current level, as in "Difficulty: Medium".

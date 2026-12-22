@@ -158,6 +158,11 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - Save, Cancel: the buttons of the rename dialog.
 - Rename world: the title of the rename dialog.
 - Space, Delete, Done, ABC, abc, 123: the labels of the on-screen keyboard's word keys.
+- Keys and buttons, Change: the row of the Input section that opens the bindings screen, and its button.
+- Keyboard and mouse, Controller: the columns of the bindings screen.
+- Moving, Blocks and items, Hotbar, Screens, In menus, On screens with slots: the groups of the bindings screen.
+- Press a key, Press a button, Reset to defaults, Reset keys and buttons?, Keep mine, Reset: the words of waiting and resetting.
+- The action names of the bindings screen are the short names of the actions in `specification/CONTROLS.md`, as the approved mockup writes them.
 - Back: the button that goes back one step.
 - Keep it, Delete: the two buttons of the dialog that confirms deleting a world.
 - Last played: the label of the last played world under Continue in the main menu.
