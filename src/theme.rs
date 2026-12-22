@@ -98,6 +98,9 @@ pub enum Paint {
     /// The off part of a slider or toggle, and the track of a scrollbar.
     Track,
     ScrollThumb,
+    /// The arrow from a crafting grid to its result slot. Placeholder: its
+    /// opacity is that of the approved mockups (`assets-src/ui-mockups/`).
+    CraftingArrow,
     CountPlate,
     CountText,
     /// Health, the danger button and danger text.
@@ -146,6 +149,7 @@ impl Paint {
             Paint::ButtonEdge => (see_through(0xFFFFFF, 0.8), see_through(0xFFFFFF, 0.2)),
             Paint::Track => (see_through(0x0B2A1A, 0.18), see_through(0xFFFFFF, 0.15)),
             Paint::ScrollThumb => (see_through(0x45534C, 0.75), see_through(0xA9B8B0, 0.75)),
+            Paint::CraftingArrow => (see_through(0x45534C, 0.7), see_through(0xA9B8B0, 0.7)),
             Paint::CountPlate => (see_through(0xFFFFFF, 0.7), see_through(0x0E1512, 0.7)),
             Paint::Danger => (solid(0xD2343F), solid(0xF0525C)),
             Paint::Warning => (solid(0xC77A1A), solid(0xE59A3A)),
@@ -231,6 +235,37 @@ pub struct Glow(pub Paint);
 const GLOW_OPACITY: f32 = 0.4;
 const GLOW_BELOW: f32 = 4.0;
 const GLOW_SOFT: f32 = 12.0;
+
+/// A soft black shadow under something that stands or floats: an ellipse of
+/// `size` around `centre`, counted from the top left of what it lies in, with
+/// an edge that is `soft` wide to either side; `opacity` as the game spec
+/// writes it. The engine's own box shadow has no elliptic one.
+pub fn soft_shadow(centre: Vec2, size: Vec2, opacity: f32, soft: f32) -> impl Bundle {
+    let reach = size / 2.0 + soft;
+    // Where the shadow begins to fade, on the way from its middle to its rim.
+    let full = ((size / 2.0 - soft) / reach).element_sum() / 2.0;
+    let stop = |at: f32, part: f32| {
+        // Black over any colour: what mixing sRGB values leaves of the colour,
+        // as the light the engine mixes.
+        let opacity = 1.0 - (1.0 - opacity * part).powf(2.2);
+        ColorStop::percent(Color::BLACK.with_alpha(opacity), at * 100.0)
+    };
+    (
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(centre.x - reach.x),
+            top: px(centre.y - reach.y),
+            width: px(2.0 * reach.x),
+            height: px(2.0 * reach.y),
+            ..default()
+        },
+        BackgroundGradient::from(RadialGradient::new(
+            UiPosition::CENTER,
+            RadialGradientShape::Ellipse(px(reach.x), px(reach.y)),
+            vec![stop(0.0, 1.0), stop(full, 1.0), stop(1.0, 0.0)],
+        )),
+    )
+}
 
 /// Dims a control and everything in it, without a glow, while the setting it
 /// belongs to is switched off. A control with the engine's

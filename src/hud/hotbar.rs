@@ -9,7 +9,9 @@ use crate::app_state::AppState;
 use crate::inventory::{HOTBAR_SLOTS, Slot};
 
 use super::HudPart;
-use super::slots::{ItemIcons, SLOT_GAP, SLOT_SIZE, key_number, show_slots, slot_view};
+use super::slots::{
+    ItemIcons, SLOT_GAP, SLOT_SIZE, key_number, light_slots, show_slots, slot_view,
+};
 use crate::glass::{GLASS_EDGE, Glass, GlassKind};
 use crate::theme::PANEL_CORNER;
 
@@ -44,7 +46,10 @@ impl Plugin for HotbarPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<ItemIcons>()
             .add_systems(OnEnter(AppState::InGame), spawn_hotbar)
-            .add_systems(Update, show_slots.run_if(in_state(AppState::InGame)));
+            .add_systems(
+                Update,
+                (show_slots, light_slots).run_if(in_state(AppState::InGame)),
+            );
     }
 }
 

@@ -1,6 +1,7 @@
 //! What a slot has besides its tint and its edge (`specification/INTERFACE.md`,
 //! Slots, and Hotbar and status bars): the soft shadow inside it, and the soft
-//! glow around the slot in hand. The engine's own box shadow has neither an
+//! glow around the slot in hand. The well of the player's figure is drawn with
+//! it too, its tint included, which goes over from one colour to another. The engine's own box shadow has neither an
 //! inner one nor one that stays out of a see-through box.
 
 use bevy::{
@@ -11,7 +12,7 @@ use bevy::{
 };
 
 use crate::settings::{ColourScheme, Settings};
-use crate::theme::{Paint, SLOT_CORNER};
+use crate::theme::Paint;
 
 /// How far the glow reaches out of the slot, which is the border of the
 /// node that draws it, in interface units.
@@ -28,16 +29,19 @@ const SHADOW_SOFT: f32 = 4.0;
 
 /// Draws the shadow inside the slot this is the first child of and, while the
 /// slot is in hand, the glow around it. The slot's edge or ring, `edge` wide,
-/// stays free of the shadow.
+/// stays free of the shadow. `tint` is the colour inside the edge, from the top
+/// to the bottom; [`Paint::Clear`] for a slot, which has its own.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 #[require(Node)]
 pub struct SlotShade {
     pub in_hand: bool,
     pub edge: f32,
+    pub tint: (Paint, Paint),
 }
 
-/// The shade of a slot whose border is `border` wide.
-pub fn slot_shade(shade: SlotShade, border: f32) -> impl Bundle {
+/// The shade of a slot whose border is `border` wide and whose corners are
+/// rounded by `corner`.
+pub fn slot_shade(shade: SlotShade, border: f32, corner: f32) -> impl Bundle {
     let outside = px(-GLOW_ROOM - border);
     (
         shade,
@@ -48,7 +52,7 @@ pub fn slot_shade(shade: SlotShade, border: f32) -> impl Bundle {
             top: outside,
             bottom: outside,
             border: UiRect::all(px(GLOW_ROOM)),
-            border_radius: BorderRadius::all(px(SLOT_CORNER)),
+            border_radius: BorderRadius::all(px(corner)),
             ..default()
         },
     )
@@ -60,6 +64,8 @@ pub fn slot_shade(shade: SlotShade, border: f32) -> impl Bundle {
 struct ShadeValues {
     glow: Vec4,
     shadow: Vec4,
+    tint_top: Vec4,
+    tint_bottom: Vec4,
     /// What the slot usually lies on: a panel over a world of middling
     /// brightness.
     surface: Vec4,
@@ -81,12 +87,17 @@ struct ShadeMaterial {
 impl ShadeMaterial {
     fn new(shade: SlotShade, scheme: ColourScheme) -> Self {
         let glow = if shade.in_hand { GLOW_OPACITY } else { 0.0 };
-        let shadow = Paint::SlotShadow.shade(scheme);
+        let colour = |paint: Paint| {
+            let shade = paint.shade(scheme);
+            shade.srgb().extend(shade.opacity)
+        };
         let surface = Paint::Panel.shade(scheme).over(Vec3::splat(0.5));
         Self {
             values: ShadeValues {
                 glow: Paint::Focus.shade(scheme).srgb().extend(glow),
-                shadow: shadow.srgb().extend(shadow.opacity),
+                shadow: colour(Paint::SlotShadow),
+                tint_top: colour(shade.tint.0),
+                tint_bottom: colour(shade.tint.1),
                 surface: surface.extend(1.0),
                 room: GLOW_ROOM,
                 glow_spread: GLOW_SOFT / 2.0,
@@ -115,6 +126,8 @@ import bevy_ui_render::ui_vertex_output::UiVertexOutput;
 struct ShadeValues {
     glow: vec4<f32>,
     shadow: vec4<f32>,
+    tint_top: vec4<f32>,
+    tint_bottom: vec4<f32>,
     surface: vec4<f32>,
     room: f32,
     glow_spread: f32,
@@ -161,10 +174,15 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
         return laid_on_surface(values.glow.rgb, values.glow.a * glow);
     }
     let lit = outside(point - vec2(0.0, values.shadow_below * unit), half_size, radius);
-    let shadow = 1.0 - blurred(lit, values.shadow_spread * unit);
+    let shadow = values.shadow.a * (1.0 - blurred(lit, values.shadow_spread * unit));
     let inside = saturate(0.5 - away - values.edge * unit);
 
-    return laid_on_surface(values.shadow.rgb, values.shadow.a * shadow * inside);
+    // The shadow lies over the tint; both together are one colour.
+    let tint = mix(values.tint_top, values.tint_bottom, saturate(point.y / half_size.y * 0.5 + 0.5));
+    let below = tint.a * (1.0 - shadow);
+    let opacity = shadow + below;
+    let colour = (values.shadow.rgb * shadow + tint.rgb * below) / max(opacity, 0.001);
+    return laid_on_surface(colour, opacity * inside);
 }
 "#;
 

@@ -941,9 +941,18 @@ pub(super) const BUILT_IN_ICONS: &[(&str, &[u8])] = &[
     ),
 ];
 
-/// The large pictures built into the program, such as the scene behind the
-/// main menu. Like `BUILT_IN`, this table names the files.
-pub(super) const BUILT_IN_SCENES: &[(&str, &[u8])] = &[
+/// The larger pictures built into the program: the scene behind the main menu,
+/// the player's figure and the arrow to a crafting result. Like `BUILT_IN`,
+/// this table names the files.
+pub(super) const BUILT_IN_PICTURES: &[(&str, &[u8])] = &[
+    (
+        "wanderlands:ui/arrow_down",
+        include_bytes!("../../assets/ui/pictures/arrow_down.png"),
+    ),
+    (
+        "wanderlands:ui/figure",
+        include_bytes!("../../assets/ui/pictures/figure.png"),
+    ),
     (
         "wanderlands:ui/scene_day",
         include_bytes!("../../assets/ui/scenes/day.png"),
@@ -1207,7 +1216,7 @@ impl BuiltIn {
         BUILT_IN
             .iter()
             .chain(BUILT_IN_ICONS)
-            .chain(BUILT_IN_SCENES)
+            .chain(BUILT_IN_PICTURES)
             .chain(BUILT_IN_FONTS)
             .chain(BUILT_IN_SOUNDS)
             .find(|(entry, _)| *entry == name)

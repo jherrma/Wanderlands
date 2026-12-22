@@ -2,6 +2,7 @@
 
 pub mod air_bar;
 pub mod block_highlight;
+pub mod character;
 pub mod crosshair;
 pub mod debug_overlay;
 pub mod eating_view;
