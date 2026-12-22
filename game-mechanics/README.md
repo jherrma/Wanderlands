@@ -159,6 +159,7 @@ Every heading of every file in this directory, and the terms they define, with t
 | Item states | [BLOCKS.md](BLOCKS.md) |
 | Items on the ground (heading) | [MISC.md](MISC.md) |
 | Jump height, step height | [PLAYER.md](PLAYER.md) |
+| Lakes | [WORLD.md](WORLD.md) |
 | Lava (heading) | [FLUIDS.md](FLUIDS.md) |
 | Lava: where it is found (heading) | [FLUIDS.md](FLUIDS.md) |
 | Lava and water meeting | [FLUIDS.md](FLUIDS.md) |
@@ -173,6 +174,7 @@ Every heading of every file in this directory, and the terms they define, with t
 | Loudness setting (heading) | [SOUND.md](SOUND.md) |
 | Movement speeds | [PLAYER.md](PLAYER.md) |
 | Movement in lava | [FLUIDS.md](FLUIDS.md) |
+| Oases | [BIOMES.md](BIOMES.md) |
 | Obsidian (heading) | [OBSIDIAN.md](OBSIDIAN.md) |
 | Obsidian: forming (heading) | [OBSIDIAN.md](OBSIDIAN.md) |
 | Neighbouring biomes (heading) | [BIOMES.md](BIOMES.md) |
