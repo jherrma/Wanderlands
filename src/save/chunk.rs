@@ -700,6 +700,9 @@ struct SoilJson {
     coming: [u16; DISTANCES],
     last: u8,
     gone: u16,
+    /// Not in older saves; an older game leaves it out.
+    #[serde(default)]
+    beside: Option<u16>,
 }
 
 fn bits(v: Vec3) -> [u32; 3] {
@@ -747,6 +750,7 @@ fn encode_extras(chunk: &ChunkSave) -> Vec<u8> {
                 coming: s.wait.coming,
                 last: s.wait.last,
                 gone: s.wait.gone,
+                beside: s.wait.beside,
             })
             .collect(),
     };
@@ -1105,6 +1109,7 @@ fn read_extras(input: &mut Bytes) -> Option<ReadExtras> {
                     coming: s.coming,
                     last: s.last,
                     gone: s.gone,
+                    beside: s.beside,
                 },
             })
         })
@@ -1181,6 +1186,7 @@ pub(crate) mod tests {
                 coming: [0, 0, 41, 7],
                 last: 3,
                 gone: 0,
+                beside: Some(25),
             },
         });
         save

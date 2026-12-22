@@ -1,18 +1,15 @@
 //! Tilled dirt turns wet and dry (issue #940; `specification/BLOCKS.md`,
 //! Tilled dirt; `game-mechanics/CROPS.md`, Crops): wetness spreads outward
 //! from the water one block every 8 seconds, and dryness from where the water
-//! was at the same pace.
+//! was at the same pace. Tilled dirt made where water already lies near also
+//! turns wet 8 seconds after tilled dirt beside it is wet, if that comes
+//! first.
 //!
 //! Whether tilled dirt is wet is a state of its block. The ticks it has
 //! waited to turn are kept by the world beside the block, saved with its
 //! chunk, and wait while the chunk, or one the water could lie in, is not
-//! loaded.
-//!
-//! When tilled dirt made near water that is already there turns wet is open
-//! in the game spec (`game-mechanics/CROPS.md`, Open question). Here it takes
-//! the same time as if the water had come when the tilled dirt was made: the
-//! one pace the spec gives, with no rule of its own. So does tilled dirt of
-//! a save made before its wetness was saved.
+//! loaded. Tilled dirt of a save made before its wetness was saved counts as
+//! made when it is loaded.
 
 use std::collections::BTreeMap;
 
@@ -47,12 +44,17 @@ pub struct SoilWait {
     pub last: u8,
     /// While it is wet: the ticks since no water lies near.
     pub gone: u16,
+    /// While it is dry, for tilled dirt made where water already lay near:
+    /// the ticks tilled dirt beside it has been wet. `None` for every other
+    /// tilled dirt, which only the water itself wets.
+    pub beside: Option<u16>,
 }
 
 impl SoilWait {
     /// One tick of a tilled dirt that is `wet` or dry, with the water
-    /// `near`. Returns whether it is now wet, if that changed.
-    fn step(&mut self, wet: bool, near: WaterNear) -> Option<bool> {
+    /// `near`, and with wet tilled dirt beside it or not. Returns whether it
+    /// is now wet, if that changed.
+    fn step(&mut self, wet: bool, near: WaterNear, wet_beside: bool) -> Option<bool> {
         if let Some(nearest) = near.iter().position(|&water| water) {
             self.last = nearest as u8 + 1;
             self.gone = 0;
@@ -65,8 +67,17 @@ impl SoilWait {
                 *ticks = if water { ticks.saturating_add(1) } else { 0 };
                 arrived |= *ticks >= blocks * TICKS_PER_BLOCK;
             }
+            if let Some(ticks) = &mut self.beside {
+                *ticks = if wet_beside {
+                    ticks.saturating_add(1)
+                } else {
+                    0
+                };
+                arrived |= *ticks >= TICKS_PER_BLOCK;
+            }
             if arrived {
                 self.coming = [0; DISTANCES];
+                self.beside = None;
             }
             return arrived.then_some(true);
         }
@@ -130,6 +141,17 @@ fn stamps_around<W: SoilWorld>(world: &W, soil: IVec3) -> Option<[u64; 4]> {
     Some(stamps)
 }
 
+/// Whether wet tilled dirt lies beside the tilled dirt at `soil`: at one of
+/// its four sides, at the same level (`game-mechanics/CROPS.md`, Crops).
+fn is_wet_beside(world: &impl BlockAccess, soil: IVec3) -> bool {
+    [IVec3::X, IVec3::NEG_X, IVec3::Z, IVec3::NEG_Z]
+        .into_iter()
+        .map(|side| soil + side)
+        .any(|at| {
+            world.block_id(at) == Some(TILLED_DIRT_ID) && crops::is_wet(&world.block_states(at))
+        })
+}
+
 /// One tick of the tilled dirt in `world`. Returns whether any turned wet or
 /// dry.
 pub fn tick<W: SoilWorld>(world: &mut W) -> bool {
@@ -144,9 +166,15 @@ pub fn tick<W: SoilWorld>(world: &mut W) -> bool {
             Some((at, near)) if at == stamps => near,
             _ => crops::water_near(pos, |at| world.block_id(at) == Some(WATER_ID)),
         };
-        soil.seen = Some((stamps, near));
         let wet = crops::is_wet(&world.block_states(pos));
-        if let Some(wet) = soil.wait.step(wet, near) {
+        // Never looked at and with no wait from a save: it is just made.
+        let new = soil.seen.is_none() && soil.wait == SoilWait::default();
+        if new && !wet && near.contains(&true) {
+            soil.wait.beside = Some(0);
+        }
+        soil.seen = Some((stamps, near));
+        let wet_beside = soil.wait.beside.is_some() && is_wet_beside(world, pos);
+        if let Some(wet) = soil.wait.step(wet, near, wet_beside) {
             turned.push((pos, wet));
         }
     }
@@ -303,6 +331,72 @@ mod tests {
         run(&mut world, 100);
         put(&mut world, soil + IVec3::Z, WATER_ID);
         assert_eq!(turns(&mut world, &[soil], true), [Some(EIGHT_SECONDS)]);
+    }
+
+    /// Water at [`WATER`] and wet tilled dirt 1 to 3 blocks east of it.
+    fn wet_row() -> MadeWorld {
+        let mut world = world();
+        put(&mut world, WATER, WATER_ID);
+        for x in 1..=3 {
+            put(&mut world, WATER + IVec3::X * x, TILLED_DIRT_ID);
+        }
+        run(&mut world, 3 * EIGHT_SECONDS);
+        assert!((1..=3).all(|x| wet(&world, WATER + IVec3::X * x)));
+        world
+    }
+
+    #[test]
+    fn tilled_dirt_made_beside_wet_tilled_dirt_turns_wet_after_8_seconds() {
+        // game-mechanics/CROPS.md, Crops: one of the four sideways
+        // neighbours counts, a corner does not.
+        let mut world = wet_row();
+        let beside = WATER + IVec3::X * 4;
+        let corner = WATER + IVec3::new(4, 0, -1);
+        let no_water = WATER + IVec3::new(5, 0, 0);
+        put(&mut world, beside, TILLED_DIRT_ID);
+        put(&mut world, no_water, TILLED_DIRT_ID);
+        put(&mut world, corner, TILLED_DIRT_ID);
+        assert_eq!(
+            turns(&mut world, &[beside, corner, no_water], true),
+            // The corner turns wet after the one beside it, not with it.
+            [Some(EIGHT_SECONDS), Some(2 * EIGHT_SECONDS), None]
+        );
+    }
+
+    #[test]
+    fn new_tilled_dirt_turns_wet_8_seconds_after_the_one_beside_it() {
+        // game-mechanics/CROPS.md, Crops: whichever comes first, that or 8
+        // seconds for each block of distance.
+        let mut world = world();
+        put(&mut world, WATER, WATER_ID);
+        let near = WATER + IVec3::X;
+        put(&mut world, near, TILLED_DIRT_ID);
+        run(&mut world, 100);
+        let [second, fourth] = [2, 4].map(|x| WATER + IVec3::X * x);
+        put(&mut world, second, TILLED_DIRT_ID);
+        put(&mut world, fourth, TILLED_DIRT_ID);
+        assert_eq!(
+            turns(&mut world, &[near, second, fourth], true),
+            [
+                Some(EIGHT_SECONDS - 100),
+                Some(2 * EIGHT_SECONDS - 100),
+                Some(4 * EIGHT_SECONDS)
+            ]
+        );
+    }
+
+    #[test]
+    fn tilled_dirt_there_before_the_water_keeps_the_pace_of_the_water() {
+        // game-mechanics/CROPS.md, Crops: only tilled dirt made near water
+        // that is already there takes its wetness from beside it.
+        let mut world = wet_row();
+        let soil = WATER + IVec3::X * 5;
+        put(&mut world, soil - IVec3::X, TILLED_DIRT_ID);
+        put(&mut world, soil, TILLED_DIRT_ID);
+        run(&mut world, EIGHT_SECONDS);
+        assert!(wet(&world, soil - IVec3::X) && !wet(&world, soil));
+        put(&mut world, soil + IVec3::X * 3, WATER_ID);
+        assert_eq!(turns(&mut world, &[soil], true), [Some(3 * EIGHT_SECONDS)]);
     }
 
     #[test]
