@@ -72,7 +72,7 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 ## Hotbar and status bars
 
 - The hotbar is one glass sheet holding all its slots, centred at the bottom of the screen (Interface: HUD). Each slot shows the number of the key that chooses it (`CONTROLS.md`), small at its top left.
-- The hotbar stays in its place at the bottom of the screen while the inventory, the workbench, the furnace or another screen with slots is open. Such a screen has no hotbar of its own: its panel stands centred in the room above the hotbar, and the hotbar's slots take and give items as the panel's slots do. The health, hunger and air bars are hidden while such a screen is open.
+- The hotbar stays in its place at the bottom of the screen, with the health, hunger and air bars above it, while the inventory, the workbench, the furnace or another screen with slots is open. Such a screen has no hotbar of its own: its panel stands centred in the room above the hotbar and its bars, and the hotbar's slots take and give items as the panel's slots do.
 - The selected slot has a thick green ring with a soft green glow.
 - The hotbar shows no name plate for the selected item.
 - Directly above the hotbar, together as wide as it, sit the health bar at the left and the hunger bar at the right (`PLAYER.md`, Health and Hunger). The air bar appears above the hunger bar, and only while air is not full (`PLAYER.md`, Air).
