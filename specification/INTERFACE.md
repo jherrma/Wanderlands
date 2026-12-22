@@ -41,7 +41,7 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 - **Warning box**: a box tinted in the warning colour, with a small warning mark, one bold line and one hint line.
 - **Dialog**: a small glass panel in the middle of the screen, over the screen it came from, which is dimmed.
 
-- **On-screen keyboard** (`CONTROLS.md`, On-screen keyboard): a glass panel along the bottom of the screen, above everything else, with its keys in rows. The highlighted key shows the focus ring. The text field being typed in stays visible above it; where needed, its panel or dialog moves up.
+- **On-screen keyboard** (`CONTROLS.md`, On-screen keyboard): a glass panel along the bottom of the screen, above everything else, with its keys in rows. The highlighted key shows the focus ring. The text field being typed in stays visible above it; where needed, its panel or dialog moves up. It comes and goes with a short, fast, snappy movement: it slides up from the bottom edge when shown and back down when hidden, and what moves up to make room moves with it (Interface: motion). It takes input from the moment it starts to appear.
 
 ## Backdrops
 

@@ -143,6 +143,15 @@ How strongly the world behind a glass piece is blurred (the blur radius).
 - It is 32 high, with 12 padding left and right and 8 above and below, and as wide as the item's name plus the padding.
 - It has the panel tint, the panel edge, and a shadow in the panel's shadow colour, 6 below and 16 soft.
 
+## Interface: motion
+
+Status: the values are proposed.
+
+| Movement | Time and curve |
+|---|---|
+| On-screen keyboard shown | 120 milliseconds, fast at the start and settling at the end |
+| On-screen keyboard hidden | 90 milliseconds, speeding up towards the end |
+
 ## Interface: screens
 
 Sizes of the panels, at the units above.
