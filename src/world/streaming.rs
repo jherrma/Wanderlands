@@ -281,7 +281,7 @@ impl MadeWorld {
     pub fn start_feet(&self) -> Vec3 {
         let (column, _) = spawn_column_tuned(self.seed, self.tuning);
         let (column, land) = clear_of_trees_tuned(self.seed, self.tuning, column);
-        let ground = land.surface.max(land.sea_level);
+        let ground = land.surface.max(land.water_level);
         Vec3::new(
             column.x as f32 + 0.5,
             (ground + 1) as f32,

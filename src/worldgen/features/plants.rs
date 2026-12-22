@@ -19,8 +19,7 @@ use crate::blocks::kinds::plants::{Flower, Plant};
 use super::super::biome::Biome;
 use super::super::caves::Caves;
 use super::super::seed::WorldSeed;
-use super::super::terrain::Terrain;
-use super::super::tuning::Tuning;
+use super::super::terrain::{Cover, Terrain};
 
 /// The highest level of the world (`game-mechanics/WORLD.md`, World height).
 const HIGHEST_LEVEL: i32 = 255;
@@ -117,30 +116,47 @@ pub fn plant_at(seed: WorldSeed, column: IVec2, biome: Biome) -> Option<Plant> {
     }
 }
 
-/// Writes the plants of the given columns, in the world made with `tuning`:
-/// hands `put` each plant's place, one level above the grass block it stands
-/// on, and its id.
-pub fn write_plants_tuned(
-    seed: WorldSeed,
-    tuning: Tuning,
+/// One place in this many of an oasis' green ring holds grass
+/// (`game-mechanics/BIOMES.md`, Oases).
+const OASIS_GRASS_ONE_IN: u64 = 4;
+
+/// The grass world generation grows at `column` in the green ring of an
+/// oasis, if any.
+fn oasis_grass(seed: WorldSeed, column: IVec2) -> Option<Plant> {
+    let mut stream = seed.stream_at("oasis_grass", column.x, column.y);
+    stream
+        .next_u64()
+        .is_multiple_of(OASIS_GRASS_ONE_IN)
+        .then_some(Plant::Grass)
+}
+
+/// Writes the plants of the given columns: hands `put` each plant's place,
+/// one level above the grass block it stands on, and its id. `caves` are the
+/// caves around the columns.
+pub fn write_plants(
+    terrain: &Terrain,
+    caves: &mut Caves,
     columns: &[IVec2],
     mut put: impl FnMut(IVec3, &'static str),
 ) {
-    let terrain = Terrain::tuned(seed, tuning);
-    let mut caves = Caves::tuned(seed, tuning, columns);
     for &column in columns {
         let land = terrain.column(column);
         if !land.is_dry() || land.surface >= HIGHEST_LEVEL {
             continue;
         }
-        let Some(plant) = plant_at(seed, column, land.biome) else {
+        let plant = if land.cover == Cover::Oasis {
+            oasis_grass(terrain.seed(), column)
+        } else {
+            plant_at(terrain.seed(), column, land.biome)
+        };
+        let Some(plant) = plant else {
             continue;
         };
         if terrain.surface_blocks(column, land).0 != GRASS_BLOCK_ID {
             continue;
         }
         let ground = IVec3::new(column.x, land.surface, column.y);
-        if caves.carves(ground, land) {
+        if caves.opens(terrain, column) {
             continue;
         }
         put(ground + IVec3::Y, plant.id());
