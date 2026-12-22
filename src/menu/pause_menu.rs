@@ -4,14 +4,14 @@
 //!
 //! It offers, in this order, **Resume**, which closes it and returns to
 //! play, **Save**, which saves the world and keeps the menu open (issue
-//! #32), **Save and quit**, which saves the world, leaves it and returns to
-//! the main menu, **Difficulty**, which opens the difficulty screen, where
-//! the player changes the world's difficulty (issue #854,
-//! [`super::pause_difficulty`]) and whose button names the current level, and
-//! **Settings**, which opens the settings page (issue #497). When a save
-//! fails, the world stays open, the red error text shows at the bottom of the
-//! menu, and the player can resume or try again. Escape also closes the menu,
-//! as it closes every submenu.
+//! #32), **Difficulty**, which opens the difficulty screen, where the player
+//! changes the world's difficulty (issue #854, [`super::pause_difficulty`])
+//! and whose button names the current level, **Settings**, which opens the
+//! settings page (issue #497), and **Save and quit**, which saves the world,
+//! leaves it and returns to the main menu. When a save fails, the world stays
+//! open, the red error text shows at the bottom of the menu, and the player
+//! can resume or try again. Escape also closes the menu, as it closes every
+//! submenu.
 //!
 //! Escape opens the menu also while an in-game overlay such as the inventory
 //! is open: the overlay closes and the menu opens in its place. An overlay
@@ -110,9 +110,9 @@ pub enum AfterSave {
 pub enum PauseAction {
     Resume,
     Save,
-    SaveAndQuit,
     Difficulty,
     Settings,
+    SaveAndQuit,
 }
 
 /// The buttons, in the order the selection moves through them: the order
@@ -120,9 +120,9 @@ pub enum PauseAction {
 const PAUSE_BUTTONS: [PauseAction; 5] = [
     PauseAction::Resume,
     PauseAction::Save,
-    PauseAction::SaveAndQuit,
     PauseAction::Difficulty,
     PauseAction::Settings,
+    PauseAction::SaveAndQuit,
 ];
 
 /// Which screen of the in-game menu is open: the menu itself, or the
@@ -315,9 +315,9 @@ fn spawn_pause_menu(
                         children![
                             pause_button(PauseAction::Resume, RESUME_LABEL),
                             pause_button(PauseAction::Save, SAVE_LABEL),
-                            pause_button(PauseAction::SaveAndQuit, SAVE_AND_QUIT_LABEL),
                             pause_button(PauseAction::Difficulty, &difficulty),
                             pause_button(PauseAction::Settings, SETTINGS_LABEL),
+                            pause_button(PauseAction::SaveAndQuit, SAVE_AND_QUIT_LABEL),
                         ],
                     ));
                     if data_folder.is_some_and(|folder| !folder.can_save()) {
@@ -720,6 +720,9 @@ mod tests {
         let pad = simulated::connect(&mut app);
         simulated::tap(&mut app, pad, Pad::Start);
         let screen = |app: &App| *app.world().resource::<State<PauseScreen>>().get();
+        // Up from Resume wraps round to Save and quit, the last button; the
+        // settings and then the difficulty are above it.
+        simulated::tap(&mut app, pad, Pad::DPadUp);
         for wanted in [PauseScreen::Settings, PauseScreen::Difficulty] {
             simulated::tap(&mut app, pad, Pad::DPadUp);
             simulated::tap(&mut app, pad, Pad::South);

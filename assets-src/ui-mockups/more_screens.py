@@ -314,9 +314,9 @@ def pause(name, x, y, c, night, error):
     bx, bw, by = px + 24, pw - 48, py + 72
     button(f, c, bx, by, "Resume", "primary", "focused", w=bw)
     button(f, c, bx, by + 54, "Save", "secondary", "normal", w=bw)
-    button(f, c, bx, by + 108, "Save and quit", "secondary", "normal", w=bw)
-    button(f, c, bx, by + 162, "Difficulty: Medium", "secondary", "hover", w=bw)
-    button(f, c, bx, by + 216, "Settings", "secondary", "normal", w=bw)
+    button(f, c, bx, by + 108, "Difficulty: Medium", "secondary", "hover", w=bw)
+    button(f, c, bx, by + 162, "Settings", "secondary", "normal", w=bw)
+    button(f, c, bx, by + 216, "Save and quit", "secondary", "normal", w=bw)
     if error:
         f.text(bx, by + 216 + 44 + 16, "The data folder cannot be written.\nThis world cannot be saved.", 13,
                c["health"], "Semi Bold", w=bw, align="center", lineHeight=18, name="error text")
