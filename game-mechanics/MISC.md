@@ -75,7 +75,7 @@ Open numbers, not yet decided (`specification/BLOCKS.md`):
 
 ## Window
 
-- The game's window cannot be made smaller than 854 by 480 logical pixels. Status: operator.
+- The game's window cannot be made smaller than 854 by 600 logical pixels. Status: operator.
 
 ## Script memory
 

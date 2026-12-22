@@ -340,8 +340,7 @@ All at 1280 by 720; file names end in `-light.png` and `-dark.png`.
   written and the world cannot be saved; the buttons stay usable.
 - **Difficulty** (`difficulty-*`): over the world. A panel 420 wide with the title, one hint
   line, and the four levels as list rows 52 high, 8 apart, each with a round mark at the
-  left. The world's current level has the ring, a filled green mark with a white dot, and the
-  word "Current" at the right in the accent colour. Back below.
+  left. The world's current level has the ring and a filled green mark with a white dot. Back below.
 - **Death screen** (`death-*`): the world under a dark red wash (`#7A1212` at 30 %), a panel
   420 by 196 with "You died" (32 bold) and one primary button, "Return to the world", with
   the focus ring.

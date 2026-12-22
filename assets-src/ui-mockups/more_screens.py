@@ -314,8 +314,6 @@ def scr_difficulty(name, x, y, c, night):
               stroke=c["accent"] if cur else c["text2"], strokeWeight=1.5)
         if cur:
             f.ell(px + 46, ry + 22, 8, 8, "#FFFFFF", name="choice dot")
-            f.text(px + pw - 24 - 16 - 80, ry + 17, "Current", 12, c["accent_text"], "Semi Bold", w=80, align="right",
-                   lineHeight=18)
         f.text(px + 72, ry + 16, nm, 15, c["text"], "Semi Bold", lineHeight=20)
     button(f, c, px + 24, py + ph - 24 - 44, "Back", "secondary", "normal", w=140)
     return f
