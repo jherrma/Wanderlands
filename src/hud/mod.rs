@@ -26,9 +26,10 @@ use crate::app_state::{InGameOverlay, PauseState};
 pub struct HudPart;
 
 /// Adds the crosshair, the hotbar, the health, hunger and air bars, the view
-/// of eating, the inventory screen and the debug overlay. The outline of the
-/// pointed block needs the world it is drawn in, so the world area adds it
-/// (`block_highlight::BlockHighlightPlugin`).
+/// of eating and the inventory screen. The outline of the pointed block and
+/// the debug overlay need the world they show, so the world area adds them
+/// (`block_highlight::BlockHighlightPlugin`,
+/// `debug_overlay::DebugOverlayPlugin`).
 pub struct HudPlugin;
 
 impl Plugin for HudPlugin {
@@ -36,7 +37,6 @@ impl Plugin for HudPlugin {
         app.add_plugins((
             air_bar::AirBarPlugin,
             crosshair::CrosshairPlugin,
-            debug_overlay::DebugOverlayPlugin,
             eating_view::EatingViewPlugin,
             hotbar::HotbarPlugin,
             inventory_screen::InventoryScreenPlugin,

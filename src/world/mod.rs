@@ -21,6 +21,7 @@ use crate::blocks::leaf_decay::LeafDecayPlugin;
 use crate::falling::FallingPlugin;
 use crate::fluids::FluidsPlugin;
 use crate::hud::block_highlight::BlockHighlightPlugin;
+use crate::hud::debug_overlay::DebugOverlayPlugin;
 use crate::inventory::drops::DroppedItemsPlugin;
 use crate::player::{BlockEditingPlugin, GroundPlugin};
 use crate::render::clouds::CloudsPlugin;
@@ -35,8 +36,8 @@ use streaming::{ChunkStreamingPlugin, MadeWorld};
 /// unloaded around the player, the player stands in it and breaks and
 /// places its blocks, which sound like their material, the highlight and the cracks of a break are drawn in
 /// it, its blocks are drawn, its sand falls, its water and lava flow, items
-/// lie in it, fall and are picked up, clouds drift over it, and one
-/// placeholder creature stands on it.
+/// lie in it, fall and are picked up, clouds drift over it, the debug
+/// overlay tells about it, and one placeholder creature stands on it.
 pub struct WorldPlugin;
 
 impl Plugin for WorldPlugin {
@@ -57,7 +58,8 @@ impl Plugin for WorldPlugin {
             ChunkStreamingPlugin,
         ))
         .add_plugins(FurnaceWorkPlugin::<MadeWorld>::default())
-        .add_plugins(CropGrowthPlugin::<MadeWorld>::default());
+        .add_plugins(CropGrowthPlugin::<MadeWorld>::default())
+        .add_plugins(DebugOverlayPlugin::<MadeWorld>::default());
     }
 }
 
