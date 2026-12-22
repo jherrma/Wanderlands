@@ -8,12 +8,14 @@
 //! Some blocks let no light through and still show the faces behind them, as a
 //! fence, stairs, a bed, a chest or a layer of snow does: they fill only a part
 //! of their place, and the faces around them are lit from past them. A face
-//! that looks into such a place shows the brightest light beside the place.
-//! That is only how it is drawn; the light levels stay as they are.
+//! that looks into such a place shows the brightest light beside the place, on
+//! the sides the block does not close off: the back of stairs keeps the light
+//! outside a wall from the room on their other side. That is only how it is
+//! drawn; the light levels stay as they are.
 
 use std::sync::Arc;
 
-use bevy::platform::collections::HashSet;
+use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 
 use crate::faces::FACES;
@@ -21,6 +23,7 @@ use crate::light::place::{PlaceLight, REACH, read_places};
 use crate::light::{BRIGHTEST, BlockLight, LightPlace, lets_light_through};
 use crate::worldgen::seed::SplitMix64;
 
+use super::box_faces::closes_side;
 use super::flat_world::{CHUNK_SIDE, Cell, DrawnWorld};
 
 /// How many blocks beyond each side of a chunk its faces look: one.
@@ -80,6 +83,13 @@ fn shows_light_beside(cell: &Cell) -> bool {
     cell.see_through && cell.id.is_some_and(|id| !lets_light_through(id))
 }
 
+/// Which sides of the block at `pos` of `world` it leaves open, in the order of
+/// [`FACES`]: past them the light beside its place is seen.
+fn open_sides(world: &impl DrawnWorld, pos: IVec3) -> [bool; 6] {
+    let boxes = world.block_boxes(pos);
+    FACES.map(|side| !closes_side(&boxes, side))
+}
+
 /// The six places beside `pos`.
 fn beside(pos: IVec3) -> impl Iterator<Item = IVec3> {
     FACES.iter().map(move |face| pos.saturating_add(*face))
@@ -130,7 +140,11 @@ impl Lit {
         };
         let mut lit = own(pos);
         if shows_light_beside(&world.cell(pos)) {
-            lit = beside(pos).map(own).fold(lit, brighter);
+            let open = beside(pos).zip(open_sides(world, pos));
+            lit = open
+                .filter(|(_, open)| *open)
+                .map(|(pos, _)| own(pos))
+                .fold(lit, brighter);
         }
         lit.unwrap_or_default()
     }
@@ -144,8 +158,9 @@ pub(super) struct ChunkLight {
     /// The light from the sky by day.
     sky: BlockLight,
     /// The places that show the light beside them ([`shows_light_beside`]),
-    /// as far around the chunk as the light is kept.
-    shows_beside: HashSet<IVec3>,
+    /// as far around the chunk as the light is kept, each with the sides it
+    /// shows it from ([`open_sides`]).
+    shows_beside: HashMap<IVec3, [bool; 6]>,
     /// A number for the light at every place the faces of the chunk look
     /// at: two drawings of a chunk with the same number light its faces
     /// alike.
@@ -168,7 +183,7 @@ impl ChunkLight {
         } else {
             None
         };
-        let mut shows_beside = HashSet::default();
+        let mut shows_beside = HashMap::default();
         let (low, high) = (min + beyond, max - beyond);
         let mut kept_places = (low.y..=high.y).flat_map(|y| {
             (low.z..=high.z).flat_map(move |z| (low.x..=high.x).map(move |x| IVec3::new(x, y, z)))
@@ -182,7 +197,7 @@ impl ChunkLight {
             let at = pos - min;
             let read = ((at.y * size.z + at.z) * size.x + at.x) as usize;
             if cell.see_through && places.get(read).is_some_and(|place| !place.passes) {
-                shows_beside.insert(pos);
+                shows_beside.insert(pos, open_sides(world, pos));
             }
         });
         let mut light = Self {
@@ -258,7 +273,7 @@ impl ChunkLight {
         let others_stay = places
             .iter()
             .flat_map(|pos| beside(*pos))
-            .filter(|pos| self.shows_beside.contains(pos) && !places.contains(pos))
+            .filter(|pos| self.shows_beside.contains_key(pos) && !places.contains(pos))
             .all(|pos| self.shown(pos, now) == self.at(pos));
         others_stay.then_some(lights)
     }
@@ -281,7 +296,7 @@ impl ChunkLight {
             }
             self.sky.set(pos, BRIGHTEST.saturating_sub(lit.lost));
             if keeps(chunk, pos) && shows_light_beside(&world.cell(pos)) {
-                self.shows_beside.insert(pos);
+                self.shows_beside.insert(pos, open_sides(world, pos));
             } else {
                 self.shows_beside.remove(&pos);
             }
@@ -290,8 +305,8 @@ impl ChunkLight {
     }
 
     /// The light a face that looks into the place `pos` shows: the light there,
-    /// or the brightest beside it where that is what the place shows
-    /// ([`shows_light_beside`]).
+    /// or the brightest beside it, on the sides its block leaves open, where
+    /// that is what the place shows ([`shows_light_beside`]).
     pub(super) fn at(&self, pos: IVec3) -> Lit {
         self.shown(pos, |pos| self.level(pos))
     }
@@ -300,10 +315,14 @@ impl ChunkLight {
     /// each place is `level`.
     fn shown(&self, pos: IVec3, level: impl Fn(IVec3) -> Lit) -> Lit {
         let own = level(pos);
-        if !self.shows_beside.contains(&pos) {
+        let Some(sides) = self.shows_beside.get(&pos) else {
             return own;
-        }
-        beside(pos).map(level).fold(own, Lit::or)
+        };
+        beside(pos)
+            .zip(sides)
+            .filter(|(_, open)| **open)
+            .map(|(pos, _)| level(pos))
+            .fold(own, Lit::or)
     }
 
     /// The light at `pos` itself.
