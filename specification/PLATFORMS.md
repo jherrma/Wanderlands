@@ -10,7 +10,7 @@ This file states where the game runs.
 - Platforms may differ in how the world looks, never in how the world plays.
 - The three-platform goal is a standing requirement. It applies to the MVP too.
 - The controls are the same on every platform (`CONTROLS.md`). The keyboard and the mouse are the default. A game controller is supported on every one of the three platforms, with the same layout on each. Controls for a touch screen come later.
+- The controllers that must work have two sticks, two triggers, two bumpers, four face buttons and a d-pad.
 
 ## Open questions
 
-- Which controllers must work: only controllers with two sticks, two triggers, two bumpers, four face buttons and a d-pad, or also controllers with fewer buttons, or two halves used together as one controller? What happens when a controller lacks a button the layout needs?

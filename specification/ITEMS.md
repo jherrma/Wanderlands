@@ -50,7 +50,7 @@ This file states what items are for and which items the MVP has. It is part of t
 - Placing a stack from the pointer on a slot that holds the same item kind in the same state merges the two, up to the stack limit (`game-mechanics/MISC.md`, Stacking and inventory). The items that do not fit stay on the pointer.
 - An item still held on the pointer when any screen with slots closes is dropped into the world, as an item the player drops. This holds for the inventory screen, the workbench screen, the furnace screen and every other screen with slots.
 - On any screen with slots, when the pointer carries a stack and the player clicks the right mouse button outside the screen's panels, the whole stack is dropped into the world, as items the player drops (`CONTROLS.md`).
-- How the player moves items on these screens with a controller alone is postponed to a later issue; it is an open question in `CONTROLS.md`.
+- How the player moves items on these screens with a controller is in `CONTROLS.md` (Controller).
 
 ## The item list
 
