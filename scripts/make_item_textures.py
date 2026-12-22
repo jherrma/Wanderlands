@@ -25,7 +25,7 @@ The items:
   raw mutton, the fish, the egg, the potato and the carrot; the cooked
   foods, drawn like their raw forms in cooked colours, the boiled egg, bread
   and dough; string, the snowball and the arrow; the wood and iron
-  buckets, empty, with water and (iron only) with lava; the fishing rod;
+  buckets, empty, with water and (iron only) with lava; the fishing rod; wheat and wheat seeds;
   the sapling of each tree type, in the colours of its leaves (the pine a
   small conifer).
 A pixel map is 16 rows of 16 letters, one letter per pixel; "." is clear
