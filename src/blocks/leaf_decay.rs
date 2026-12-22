@@ -14,8 +14,9 @@
 //!   leaves are checked again.
 //! - A chunk a save put back may hold leaves that were already unconnected
 //!   when it was saved. All its leaves are checked once.
-//! - Only a few checks run at each tick, so a large chunk of leaves never
-//!   holds up a tick.
+//! - A check that finds a log settles all the leaves that log holds at once,
+//!   and the checks of a tick stop after a number of places looked at, so the
+//!   many leaves of a loaded world never hold up a tick (issue #1006).
 //! - Each unconnected leaves block draws its decay chance at every tick.
 //!   When the draw says it decays, its connection is checked once more, so
 //!   leaves joined to a log since they were found unconnected never decay.
@@ -28,6 +29,7 @@
 //! [`LeafDecayPlugin`] for it.
 
 use crate::blocks::access::BlockAccess;
+use std::cell::Cell;
 use std::collections::{BTreeSet, HashSet, VecDeque};
 use std::marker::PhantomData;
 
@@ -36,7 +38,7 @@ use bevy::prelude::*;
 
 use crate::app_state::{AppState, playing};
 use crate::blocks::kinds::leaves::{
-    self, CONNECTION_DISTANCE, DropDraws, Holds, connected_to_log, decay_tick,
+    self, CONNECTION_DISTANCE, DropDraws, Holds, decay_tick, log_connected_to,
 };
 use crate::blocks::kinds::wood::WoodKind;
 use crate::faces::FACES;
@@ -46,9 +48,10 @@ use crate::worldgen::{SeedStream, WorldSeed};
 /// rule 27).
 const DRAWS: &str = "leaves_decay";
 
-/// How many leaves blocks have their connection checked at most in one
-/// tick. Leaves waiting beyond it are checked at the next ticks.
-const CHECKS_PER_TICK: usize = 128;
+/// After how many places looked at no further check starts in a tick. Leaves
+/// still waiting are checked at the next ticks. A technical choice: a small
+/// part of a frame, even in a debug build.
+const LOOKS_PER_TICK: usize = 1024;
 
 /// What leaf decay needs of the world it works in. The world area
 /// implements it for the world it shows.
@@ -104,24 +107,24 @@ fn holds(world: &(impl LeafWorld + ?Sized), pos: IVec3) -> Holds {
     }
 }
 
-/// The leaves whose connection a change at `changed` may have cut or
-/// joined: every leaves block a path of at most the connection distance
-/// through leaves leads to from `changed`, and `changed` itself if it holds
-/// leaves.
-fn leaves_near(world: &(impl LeafWorld + ?Sized), changed: IVec3) -> Vec<IVec3> {
+/// Every leaves block that a path of at most the connection distance through
+/// leaves leads to from `start`, and `start` itself if it holds leaves: the
+/// leaves a log at `start` holds, and those whose connection a change at
+/// `start` may have cut or joined.
+fn leaves_near(start: IVec3, at: impl Fn(IVec3) -> Holds) -> Vec<IVec3> {
     let mut found = Vec::new();
-    if holds(world, changed) == Holds::Leaves {
-        found.push(changed);
+    if at(start) == Holds::Leaves {
+        found.push(start);
     }
-    let mut seen = HashSet::from([changed]);
-    let mut queue = VecDeque::from([(changed, 0u32)]);
+    let mut seen = HashSet::from([start]);
+    let mut queue = VecDeque::from([(start, 0u32)]);
     while let Some((pos, steps)) = queue.pop_front() {
         if steps >= CONNECTION_DISTANCE {
             continue;
         }
         for face in FACES {
             let next = pos + face;
-            if holds(world, next) == Holds::Leaves && seen.insert(next) {
+            if at(next) == Holds::Leaves && seen.insert(next) {
                 found.push(next);
                 queue.push_back((next, steps + 1));
             }
@@ -136,24 +139,32 @@ fn leaves_near(world: &(impl LeafWorld + ?Sized), changed: IVec3) -> Vec<IVec3> 
 /// Returns whether a block changed.
 pub fn tick(world: &mut (impl LeafWorld + ?Sized), decay: &mut LeafDecay) -> bool {
     for changed in world.take_leaf_changes() {
-        for pos in leaves_near(world, changed) {
+        for pos in leaves_near(changed, |at| holds(world, at)) {
             decay.pending.insert(pos.into());
         }
     }
     for pos in world.take_loaded_leaves() {
         decay.pending.insert(pos.into());
     }
-    for _ in 0..CHECKS_PER_TICK {
+    let looks = Cell::new(0);
+    let look = |at| {
+        looks.set(looks.get() + 1);
+        holds(world, at)
+    };
+    while looks.get() < LOOKS_PER_TICK {
         let Some(place) = decay.pending.pop_first() else {
             break;
         };
         let pos = IVec3::from(place);
-        let loose = holds(world, pos) == Holds::Leaves
-            && !connected_to_log(pos, CONNECTION_DISTANCE, |at| holds(world, at));
-        if loose {
-            decay.loose.insert(place);
-        } else {
+        if look(pos) != Holds::Leaves {
             decay.loose.remove(&place);
+        } else if let Some(log) = log_connected_to(pos, CONNECTION_DISTANCE, look) {
+            for held in leaves_near(log, look) {
+                decay.pending.remove(&held.into());
+                decay.loose.remove(&held.into());
+            }
+        } else {
+            decay.loose.insert(place);
         }
     }
     // Leaves broken or swept away since they were found unconnected are
@@ -242,6 +253,8 @@ mod tests {
         changes: Vec<IVec3>,
         loaded: Vec<IVec3>,
         items: Vec<(IVec3, ItemStack)>,
+        /// How many places were looked at.
+        looks: Cell<usize>,
     }
 
     impl TestWorld {
@@ -294,6 +307,7 @@ mod tests {
             WorldSeed::chosen(542)
         }
         fn known(&self, pos: IVec3) -> bool {
+            self.looks.set(self.looks.get() + 1);
             !self.unknown.contains(&pos)
         }
         fn take_leaf_changes(&mut self) -> Vec<IVec3> {
@@ -436,6 +450,41 @@ mod tests {
             crown.iter().all(|&p| world.block_id(p).is_none()),
             "the loaded unconnected leaves decayed"
         );
+    }
+
+    #[test]
+    fn the_leaves_of_a_loaded_wood_never_hold_up_a_tick() {
+        // Issue #1006: after a saved world was opened, the checks of its
+        // leaves made every tick long, and the view stuttered.
+        let mut world = TestWorld::default();
+        for tree in 0..40 {
+            let trunk = IVec3::new(tree * 12, 0, 0);
+            for x in -4_i32..=4 {
+                for y in -4_i32..=4 {
+                    for z in -4_i32..=4 {
+                        if x.abs() + y.abs() + z.abs() <= 4 {
+                            world.put(trunk + IVec3::new(x, y, z), leaves::ID);
+                            world.loaded.push(trunk + IVec3::new(x, y, z));
+                        }
+                    }
+                }
+            }
+            world.put(trunk, LOG);
+        }
+        let leaves = world.loaded.len();
+        let mut decay = LeafDecay::default();
+        let (mut ticks, mut most) = (0, 0);
+        while ticks == 0 || decay.pending() > 0 {
+            world.looks.set(0);
+            tick(&mut world, &mut decay);
+            most = most.max(world.looks.get());
+            ticks += 1;
+        }
+        // No spec gives a number: both limits are our own pick, far below what
+        // a player notices.
+        assert!(most <= 4_000, "a tick looked at {most} places");
+        assert!(ticks <= leaves / 100, "{leaves} leaves took {ticks} ticks");
+        assert_eq!(decay.loose().count(), 0, "every crown has its log");
     }
 
     #[test]
