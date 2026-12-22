@@ -57,13 +57,14 @@ const PANEL_WIDTH: f32 = 380.0;
 const PANEL_AWAY: f32 = 56.0;
 /// The room beside the buttons, which are narrower than the column.
 const COLUMN_PADDING: f32 = (PANEL_WIDTH - BUTTON_WIDTH) / 2.0;
-/// The room under the game's name and under the lines of the last played
+/// The room above and under the game's name and under the lines of the last played
 /// world, beyond the space between two buttons, and the distance of the
 /// version number from the corner, as the approved mockups draw them
 /// (`assets-src/ui-mockups/`).
-const UNDER_NAME: f32 = 66.0;
+const ABOVE_NAME: f32 = 4.0;
+const UNDER_NAME: f32 = 62.0;
 const UNDER_WORLD: f32 = 21.0;
-const VERSION_AWAY: f32 = 22.0;
+const VERSION_AWAY: Vec2 = Vec2::new(24.0, 20.0);
 /// The smallest window that holds the column at full size, with the room
 /// around it.
 const COLUMN_NEEDS: Vec2 = Vec2::new(PANEL_WIDTH + 2.0 * PANEL_AWAY, 660.0);
@@ -310,8 +311,8 @@ fn spawn_column(
                 painted_text(TextStyle::Hint, Paint::OnWorld),
                 Node {
                     position_type: PositionType::Absolute,
-                    right: px(VERSION_AWAY),
-                    bottom: px(VERSION_AWAY),
+                    right: px(VERSION_AWAY.x),
+                    bottom: px(VERSION_AWAY.y),
                     ..default()
                 },
             ));
@@ -324,7 +325,9 @@ fn fill_column(column: &mut ChildSpawnerCommands, world: Option<&LastPlayed>) {
         Text::new(WINDOW_TITLE),
         interface_text(TextStyle::GameName),
         Node {
-            margin: UiRect::bottom(px(UNDER_NAME)),
+            margin: UiRect::vertical(px(0))
+                .with_top(px(ABOVE_NAME))
+                .with_bottom(px(UNDER_NAME)),
             ..default()
         },
     ));
