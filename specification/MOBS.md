@@ -85,7 +85,10 @@ Three rules make hostile creatures vanish. Each one applies on its own, in the c
 
 - **Far away.** A hostile creature that is farther than the far distance from every player vanishes at once, in any light, so the world does not fill up with them.
 - **Left alone.** A hostile creature that has had no player within the near distance for longer than a set time may vanish, in any light: from then on, at every tick, it vanishes with a small chance. As soon as a player comes within the near distance, the wait starts over.
-- **Daylight.** In daylight, every hostile creature that stands in the open, whatever its kind, fades away over a short time, however near or far the player is. They fade one after another, not all at once, with some randomness in when each one goes. The timing and its randomness are open numbers in `game-mechanics/CREATURES.md`.
+- **Daylight.** In daylight, every hostile creature that stands in the open, whatever its kind, fades away over a short time, however near or far the player is. They fade one after another, not all at once, with some randomness in when each one goes. The timing and its randomness are data in `game-mechanics/CREATURES.md` (Hostile creatures: daylight fade).
+  - A creature stands in the open when there is nothing but air between it and the sky. A roof protects it, and so do leaves.
+  - A creature in water does not fade.
+  - A creature that gets into shade or water while it is fading stops fading and stays.
 - A hostile creature in a dark place, with a player within the near distance, stays: none of the three rules applies to it.
 - Hostile creatures are saved with the world (`WORLD.md`). Across save and load they keep their places, their health and their state. Saving and loading never makes a hostile creature vanish; it vanishes only by the rules in this section.
 - When the world's difficulty is peaceful, every hostile creature vanishes at once (`DIFFICULTY.md`).
