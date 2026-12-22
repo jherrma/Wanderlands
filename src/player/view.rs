@@ -23,10 +23,6 @@ use crate::settings::Settings;
 /// player scales it with the mouse sensitivity setting (issue #646).
 pub const MOUSE_TURN_PER_COUNT: f32 = 0.003;
 
-/// How fast the view turns with the right stick pushed all the way, in degrees
-/// per second, at the start (`game-mechanics/CONTROLLER.md`).
-pub const STICK_TURN_PER_SECOND: f32 = 180.0;
-
 /// Where the feet were before the last tick, to draw the camera between ticks.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub(super) struct PreviousFeet(pub(super) Vec3);
@@ -87,14 +83,21 @@ pub(super) fn look_around(
     }
 }
 
-/// Turns the view by the right stick for the game time of the frame. It needs
+/// Turns the view by the right stick for the game time of the frame, at the
+/// turn speed of the settings; without settings, at the starting one. It needs
 /// no hold of the mouse pointer.
-pub(super) fn look_with_stick(controls: Controls, time: Res<Time>, mut players: Query<&mut Body>) {
-    let speed = stick_turn(controls.look_stick()) * STICK_TURN_PER_SECOND.to_radians();
-    if speed == Vec2::ZERO {
+pub(super) fn look_with_stick(
+    controls: Controls,
+    settings: Option<Res<Settings>>,
+    time: Res<Time>,
+    mut players: Query<&mut Body>,
+) {
+    let push = stick_turn(controls.look_stick());
+    if push == Vec2::ZERO {
         return;
     }
-    let turned = speed * time.delta_secs();
+    let settings = settings.map_or_else(Settings::default, |settings| *settings);
+    let turned = push * settings.stick_turn_radians() * time.delta_secs();
     for mut body in &mut players {
         // A stick pushed up looks up; `turn` counts down.
         turn(&mut body, Vec2::new(turned.x, -turned.y));

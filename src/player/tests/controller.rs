@@ -119,6 +119,29 @@ fn the_right_stick_turns_the_view_faster_the_further_it_is_pushed() {
 }
 
 #[test]
+fn the_turn_speed_setting_sets_how_fast_the_right_stick_turns_the_view_at_once() {
+    // specification/CONTROLS.md, Looking and aiming; game-mechanics/CONTROLLER.md:
+    // degrees per second at full push, 60 at the slowest and 360 at the fastest.
+    let (mut app, pad) = play(GameMode::Survival, Yard::default());
+    push_stick(&mut app, pad, RIGHT, Vec2::X);
+    app.update();
+    for speed in [60, 360] {
+        let mut settings = crate::settings::Settings::default();
+        settings.set_controller_turn_speed(speed);
+        app.insert_resource(settings);
+        // A quarter of a second, with the stick held all the while.
+        let before = player_body(&mut app).yaw;
+        update(&mut app, 5);
+        let turned = (before - player_body(&mut app).yaw).to_degrees();
+        let wanted = speed as f32 / 4.0;
+        assert!(
+            (turned - wanted).abs() < 0.1,
+            "{speed}: {turned}, not {wanted}"
+        );
+    }
+}
+
+#[test]
 fn pressing_the_left_stick_in_runs_until_the_stick_no_longer_points_ahead() {
     let (mut app, pad) = play(GameMode::Survival, Yard::default());
     push_stick(&mut app, pad, LEFT, Vec2::Y);
