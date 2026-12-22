@@ -88,6 +88,7 @@ A tree is a trunk of log blocks with a crown of leaf blocks. Trees grow on grass
   - While the player ducks, only the one log breaks, in the time of a single log.
   - Breaking a log without an axe breaks only that log. The grown logs left above can still be felled later.
   - The leaves then decay as they do when a trunk is gone.
+  - In creative mode an axe fells a tree in the same way, and ducking breaks only one log.
 - **Leaves.** Passable to light in part. Breaking leaves may give saplings or sticks. Leaves decay with some randomness, so that they do not all vanish at the same moment. They decay only when they are not connected to any log through other leaves; leaves that are connected stay. When leaves decay, they are removed like broken leaves. The chances, the timing and the connection distance are numbers in `game-mechanics/MISC.md`.
 - **Sapling.** A small passable plant. Placed on grass block or dirt, it grows into a tree after a while. The growth time has some randomness, so that saplings planted together do not all grow at the same moment. The growth time is an open number in `game-mechanics/MISC.md`. Bonemeal applied to a sapling turns it at once into a grown tree of the sapling's own tree type (`ITEMS.md`).
 - **A tree with no room.** When a sapling grows into a tree, by time or by bonemeal, and other blocks are in the way, the tree still grows, but it fills only the empty space (air and other replaceable space). It never destroys or replaces another block. Bonemeal used this way is used up.
@@ -173,7 +174,6 @@ The blocks of station cooking, crops beyond potatoes, carrots and wheat, soil be
 
 ## Open questions
 
-- In creative mode, does breaking a grown log with an axe also fell the tree?
 - Which way does a placed log lie when its place is as far from the player in both horizontal directions?
 - Which tool class breaks tilled dirt faster?
 - Does a glass pane join to a fence, a fence gate or stairs beside it?
