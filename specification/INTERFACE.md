@@ -159,7 +159,7 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 
 ## Pause menu
 
-- A panel titled "Paused" with five buttons of the same width, in this order: **Resume** (primary, focused at first), **Save**, **Save and quit**, **Difficulty**, **Settings** (`MENUS.md`, The in-game menu). The label of Difficulty also names the world's current level, as in "Difficulty: Medium".
+- A panel titled "Paused" with five buttons of the same width, in this order: **Resume** (primary, focused at first), **Save**, **Difficulty**, **Settings**, **Save and quit** (`MENUS.md`, The in-game menu). The label of Difficulty also names the world's current level, as in "Difficulty: Medium".
 - When the data folder cannot be written, two centred lines of danger text under the buttons say that the data folder cannot be written and that the world cannot be saved. The buttons stay usable.
 
 ## Difficulty screen

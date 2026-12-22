@@ -25,7 +25,7 @@ This file states how the main menu and the other menus look and behave, as goal 
 
 ## The in-game menu
 
-- During play, Escape opens the in-game menu (the pause menu, a submenu) (`CONTROLS.md`). It offers **Resume**, **Save**, **Save and Quit**, **Difficulty** and **Settings**.
+- During play, Escape opens the in-game menu (the pause menu, a submenu) (`CONTROLS.md`). It offers, from top to bottom, **Resume**, **Save**, **Difficulty**, **Settings** and **Save and Quit**.
 - **Resume** closes the menu and returns to play. **Save** saves the world (`WORLD.md`). **Save and Quit** saves the world, leaves it and returns to the main menu. **Settings** opens the settings submenu. **Difficulty** shows the world's difficulty and lets the player choose another of the four levels (`DIFFICULTY.md`). The change takes effect at once, without leaving the world, and it is saved with the world (`WORLD.md`). The pause menu marks the world's current level.
 - The pause menu does not open the world list, for now.
 - When the game cannot write its data folder, the pause menu shows a red error text at its bottom, so the player knows the world cannot be saved (`WORLD.md`, Saves). The player can still resume and play.
