@@ -3603,7 +3603,8 @@ fn add_block_faces<W: DrawnWorld>(
         // water seen from above is hidden under water already
         // (`super::underwater`), so it is never a cave's.
         let deep = shown.in_closed_cave(pos + normal);
-        // It is lit by the light there too (issue #219).
+        // It is lit by the light there too (issue #219), or by that of its own
+        // place where the block there closes off the side towards it.
         let lit = shown.light_before(pos, normal);
         let look = |seen| GroupKey {
             kind,

@@ -10,8 +10,10 @@
 //! of their place, and the faces around them are lit from past them. A face
 //! that looks into such a place shows the brightest light beside the place, on
 //! the sides the block does not close off: the back of stairs keeps the light
-//! outside a wall from the room on their other side. That is only how it is
-//! drawn; the light levels stay as they are.
+//! outside a wall from the room on their other side. A face that looks at a side
+//! the block closes off shows the light of its own place instead
+//! ([`ChunkLight::before`]). That is only how it is drawn; the light levels stay
+//! as they are.
 
 use std::sync::Arc;
 
