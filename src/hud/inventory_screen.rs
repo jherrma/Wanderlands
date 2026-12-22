@@ -266,12 +266,15 @@ impl Plugin for InventoryScreenPlugin {
                     )
                         .chain()
                         .run_if(slots_open),
-                    show_furnace
-                        .after(click_slots)
-                        .run_if(in_state(InGameOverlay::Furnace)),
+                    show_furnace.after(click_slots).run_if(furnace_shown),
                 ),
             );
     }
+}
+
+/// True while the furnace screen is open.
+fn furnace_shown(overlay: Option<Res<State<InGameOverlay>>>) -> bool {
+    overlay.is_some_and(|overlay| *overlay.get() == InGameOverlay::Furnace)
 }
 
 /// Loads the pictures the screens show.
