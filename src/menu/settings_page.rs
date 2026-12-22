@@ -46,16 +46,17 @@ use super::fit::{WINDOW_ROOM, fit_window, full_size};
 use super::main_menu::MenuScreen;
 use super::navigation::{
     FocusShown, MenuSelection, pointer_moved, press_selected_on_confirm, select_hovered,
-    selection_step, show_button_state, show_focus, stepped,
+    selection_step, show_button_state, show_focus, side_step, stepped,
 };
 use super::pause_menu::PauseScreen;
 use super::scrollbar::{SCROLLBAR_ROOM, scrollbar};
 use super::slider::{place_fill, place_thumb, slider_track};
-use super::submenu::{BACK_KEY, BACK_LABEL, panel_head, sized_panel, submenu_screen};
+use super::submenu::{BACK_LABEL, panel_head, sized_panel, submenu_screen};
 use super::switch::{
     ROW_SWITCH_HEIGHT, SECTION_SWITCH_HEIGHT, SwitchSide, switch_side, switch_track,
 };
 use crate::assets::lookup::AssetLookup;
+use crate::controls::{Action, Controls};
 use crate::settings::{
     ColourScheme, DISTANCE_CHOICES, FIELD_OF_VIEW_STEP, MAX_FIELD_OF_VIEW, MAX_SENSITIVITY,
     MAX_VOLUME, MIN_FIELD_OF_VIEW, MIN_SENSITIVITY, Quality, QualitySetting,
@@ -1368,7 +1369,7 @@ fn step_section(step: isize, open: &mut ResMut<OpenSection>, selection: &mut Set
 #[allow(clippy::too_many_arguments)]
 fn navigate_with_keys(
     mut commands: Commands,
-    keys: Res<ButtonInput<KeyCode>>,
+    controls: Controls,
     mut selection: ResMut<SettingsSelection>,
     mut settings: ResMut<Settings>,
     data_folder: Option<Res<DataFolder>>,
@@ -1378,12 +1379,11 @@ fn navigate_with_keys(
     menu: Option<ResMut<NextState<MenuScreen>>>,
     pause: Option<ResMut<NextState<PauseScreen>>>,
 ) {
-    if keys.just_pressed(BACK_KEY) {
+    if controls.just_pressed(Action::Cancel) {
         go_back(menu, pause, opened_from_main_menu(menu_state.as_deref()));
         return;
     }
-    let step = isize::from(keys.just_pressed(KeyCode::ArrowRight))
-        - isize::from(keys.just_pressed(KeyCode::ArrowLeft));
+    let step = side_step(&controls);
     if matches!(selection.0, SettingsAction::Section(_)) {
         if step != 0 {
             step_section(step, &mut open, &mut selection);
@@ -1413,11 +1413,11 @@ fn navigate_with_keys(
             );
         }
     }
-    let moved = selection_step(&keys, false);
+    let moved = selection_step(&controls, false);
     if moved != 0 {
         *selection = selection.moved(moved, open.0);
     }
-    press_selected_on_confirm(&mut commands, &keys, &buttons, &selection.0);
+    press_selected_on_confirm(&mut commands, &controls, &buttons, &selection.0);
 }
 
 /// Where the rows scroll to, in interface units from their top: `scroll`
@@ -1425,7 +1425,13 @@ fn navigate_with_keys(
 /// enough to show the selected row, given by its top and its bottom counted
 /// from the top of the rows, if there is one to show, with the rows `content`
 /// high seen through an area `view` high.
-fn rows_offset(scroll: f32, turned: f32, row: Option<(f32, f32)>, content: f32, view: f32) -> f32 {
+pub(crate) fn rows_offset(
+    scroll: f32,
+    turned: f32,
+    row: Option<(f32, f32)>,
+    content: f32,
+    view: f32,
+) -> f32 {
     let furthest = (content - view).max(0.0);
     let mut wanted = scroll - turned;
     if let Some((top, bottom)) = row {
@@ -1444,7 +1450,7 @@ fn rows_offset(scroll: f32, turned: f32, row: Option<(f32, f32)>, content: f32, 
 /// the keys move the selection, and starts a section at its top.
 fn scroll_rows(
     mut wheel: MessageReader<MouseWheel>,
-    keys: Res<ButtonInput<KeyCode>>,
+    controls: Controls,
     selection: Res<SettingsSelection>,
     open: Res<OpenSection>,
     mut areas: Query<(&mut ScrollPosition, &ComputedNode), With<RowsArea>>,
@@ -1474,9 +1480,9 @@ fn scroll_rows(
     };
     let scale = content.inverse_scale_factor();
     let content_top = content_at.translation.y - content.size().y / 2.0;
-    let keyed = [KeyCode::ArrowUp, KeyCode::ArrowDown, KeyCode::Tab]
-        .into_iter()
-        .any(|key| keys.just_pressed(key));
+    let keyed = controls.just_pressed(Action::MenuUp)
+        || controls.just_pressed(Action::MenuDown)
+        || controls.tab_step() != 0;
     let row = rows
         .iter()
         .find(|(action, ..)| **action == selection.0)
@@ -1733,7 +1739,7 @@ mod tests {
 
     use crate::app_state::AppState;
     use crate::menu::main_menu::{MainMenuPlugin, MenuAction};
-    use crate::menu::submenu::Submenu;
+    use crate::menu::submenu::{BACK_KEY, Submenu};
 
     /// A main menu app with the settings page opened by **Settings**, and
     /// `folder` as its data folder.

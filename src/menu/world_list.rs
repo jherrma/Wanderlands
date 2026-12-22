@@ -40,14 +40,15 @@ use super::buttons::{
 };
 use super::fit::{WINDOW_ROOM, fit_window, full_size};
 use super::main_menu::{MenuScreen, NEW_WORLD_LABEL, SAVED_WORLDS_LABEL};
-use super::navigation::{CONFIRM_KEYS, pointer_moved, press_selected, shift_held};
+use super::navigation::{pointer_moved, press_selected};
 use super::scrollbar::{SCROLLBAR_ROOM, scrollbar};
 use super::submenu::{
-    BACK_KEY, BACK_LABEL, NAME_HEIGHT, ProblemText, panel_foot, panel_head, panel_over,
-    problem_text, show_problem, sized_panel, submenu_screen,
+    BACK_LABEL, NAME_HEIGHT, ProblemText, panel_foot, panel_head, panel_over, problem_text,
+    show_problem, sized_panel, submenu_screen,
 };
 use super::text_field::{TextField, text_field, type_key};
 use crate::assets::lookup::AssetLookup;
+use crate::controls::{Action, Controls};
 use crate::hud::status_bar::status_picture;
 use crate::text::font::{interface_text, painted_text};
 use crate::theme::{
@@ -897,11 +898,11 @@ fn select_hovered(
 ///
 /// While a world is renamed, the keys type its name instead: Backspace
 /// takes a character away, Enter presses the selected button, which is
-/// **Save** unless Tab moved to **Cancel**, and only Tab moves the
-/// selection.
+/// **Save** unless Tab moved to **Cancel**, and of the keys only Tab moves
+/// the selection.
 fn navigate_with_keys(
     mut commands: Commands,
-    keys: Res<ButtonInput<KeyCode>>,
+    controls: Controls,
     mut typed: MessageReader<KeyboardInput>,
     mut list: ResMut<WorldList>,
     buttons: Query<(Entity, &WorldListAction)>,
@@ -918,7 +919,7 @@ fn navigate_with_keys(
     } else {
         typed.clear();
     }
-    if keys.just_pressed(BACK_KEY) {
+    if controls.just_pressed(Action::Cancel) {
         if list.mode == RowMode::Idle {
             go_back(&mut next);
         } else {
@@ -926,15 +927,14 @@ fn navigate_with_keys(
         }
         return;
     }
-    let shift = shift_held(&keys);
-    let tab = keys.just_pressed(KeyCode::Tab);
-    if tab && list.mode != RowMode::Idle {
-        list.move_selection(0, if shift { -1 } else { 1 });
-    } else if tab {
+    let tab = controls.tab_step();
+    if tab != 0 && list.mode != RowMode::Idle {
+        list.move_selection(0, tab);
+    } else if tab != 0 {
         // Through every button in turn: along the row, then to the next.
         let all = list.buttons().concat();
         let here = all.iter().position(|a| *a == list.selection).unwrap_or(0);
-        let step = if shift {
+        let step = if tab < 0 {
             all.len().saturating_sub(1)
         } else {
             1
@@ -943,18 +943,22 @@ fn navigate_with_keys(
             list.selection = *action;
         }
     }
-    if !renaming {
-        if keys.just_pressed(KeyCode::ArrowDown) {
-            list.move_selection(1, 0);
+    // The arrows do nothing while a name is typed, but a controller has no Tab.
+    let moves = |action| {
+        if renaming {
+            controls.just_pressed_on_controller(action)
+        } else {
+            controls.just_pressed(action)
         }
-        if keys.just_pressed(KeyCode::ArrowUp) {
-            list.move_selection(-1, 0);
-        }
-        if keys.just_pressed(KeyCode::ArrowRight) {
-            list.move_selection(0, 1);
-        }
-        if keys.just_pressed(KeyCode::ArrowLeft) {
-            list.move_selection(0, -1);
+    };
+    for (action, rows, columns) in [
+        (Action::MenuDown, 1, 0),
+        (Action::MenuUp, -1, 0),
+        (Action::MenuRight, 0, 1),
+        (Action::MenuLeft, 0, -1),
+    ] {
+        if moves(action) {
+            list.move_selection(rows, columns);
         }
     }
     if list.selection != before {
@@ -962,11 +966,11 @@ fn navigate_with_keys(
     }
     // Space types a space into a name being typed, so it presses nothing.
     let confirm = if renaming {
-        keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter])
+        Action::ConfirmWithoutSpace
     } else {
-        keys.any_just_pressed(CONFIRM_KEYS)
+        Action::Confirm
     };
-    if confirm {
+    if controls.just_pressed(confirm) {
         press_selected(&mut commands, &buttons, &list.selection);
     }
 }
@@ -1280,6 +1284,42 @@ mod tests {
 
     fn quits(app: &App) -> bool {
         !app.world().resource::<Messages<AppExit>>().is_empty()
+    }
+
+    #[test]
+    fn a_controller_leaves_renaming_and_the_delete_question_without_a_keyboard() {
+        // specification/MENUS.md, The main menu: the d-pad moves between the
+        // buttons, also where the arrow keys do not, and the right face button
+        // goes back one step at a time.
+        use crate::controls::simulated::{connect, tap as press};
+        use GamepadButton as Pad;
+        let mut app = app_with_the_world_list_open();
+        app.insert_resource(WorldList {
+            // The rows are laid out anew.
+            layout: 1,
+            ..list_of(2)
+        });
+        app.update();
+        let pad = connect(&mut app);
+        let mode = |app: &App| app.world().resource::<WorldList>().mode.clone();
+        let renaming = |app: &App| matches!(mode(app), RowMode::Renaming { .. });
+        press(&mut app, pad, Pad::DPadRight);
+        press(&mut app, pad, Pad::South);
+        assert!(renaming(&app));
+        press(&mut app, pad, Pad::East);
+        assert_eq!(mode(&app), RowMode::Idle, "back from renaming");
+        press(&mut app, pad, Pad::South);
+        assert!(renaming(&app));
+        press(&mut app, pad, Pad::DPadRight);
+        press(&mut app, pad, Pad::South);
+        assert_eq!(mode(&app), RowMode::Idle, "Cancel pressed");
+        press(&mut app, pad, Pad::DPadRight);
+        press(&mut app, pad, Pad::South);
+        assert!(matches!(mode(&app), RowMode::Deleting { .. }));
+        press(&mut app, pad, Pad::East);
+        assert_eq!(mode(&app), RowMode::Idle, "the world is kept");
+        press(&mut app, pad, Pad::East);
+        assert_eq!(screen(&app), Some(MenuScreen::Column));
     }
 
     /// One row's height and the gap below it.

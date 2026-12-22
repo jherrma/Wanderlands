@@ -16,6 +16,9 @@ pub fn connect(app: &mut App) -> Entity {
     if !app.is_plugin_added::<InputPlugin>() {
         app.add_plugins(InputPlugin);
     }
+    if !app.is_plugin_added::<super::ControllerPlugin>() {
+        app.add_plugins(super::ControllerPlugin);
+    }
     let pad = app.world_mut().spawn_empty().id();
     app.world_mut().write_message(GamepadConnectionEvent {
         gamepad: pad,

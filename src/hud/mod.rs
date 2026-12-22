@@ -10,6 +10,7 @@ pub mod hotbar;
 pub mod inventory_screen;
 pub mod item_list;
 mod shape_outline;
+pub mod slot_focus;
 pub mod slots;
 pub(crate) mod status_bar;
 pub mod tooltip;

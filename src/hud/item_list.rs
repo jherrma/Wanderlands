@@ -31,6 +31,7 @@ use crate::modes::{GameMode, creative};
 use crate::scripting::content;
 use crate::theme::{PANEL_PADDING, Paint};
 
+use super::slot_focus::SlotPresses;
 use super::slots::{
     ItemIcons, SLOT_GAP, SLOT_SIZE, SlotLabels, SlotPictures, show_stack, slot_frame,
 };
@@ -183,14 +184,15 @@ fn keep_keys_in_field(
     }
 }
 
-/// A click into the search field makes it take the keys, a click elsewhere ends
+/// A click into the search field, or the confirm button of a controller on it,
+/// makes it take the keys, a click elsewhere ends
 /// that, and what the player types goes into it.
 fn type_search(
-    mouse: Option<Res<ButtonInput<MouseButton>>>,
+    presses: SlotPresses,
     mut typed: MessageReader<KeyboardInput>,
     mut fields: Query<(&mut TextField, &RelativeCursorPosition), With<ItemSearch>>,
 ) {
-    let clicked = mouse.is_some_and(|mouse| mouse.get_just_pressed().next().is_some());
+    let clicked = !presses.buttons().is_empty();
     let Ok((mut field, pointer)) = fields.single_mut() else {
         typed.clear();
         return;
@@ -279,25 +281,23 @@ fn show_items(
     }
 }
 
-/// In creative mode, a left click on an item of the list puts it on the pointer.
+/// In creative mode, a left click on an item of the list, or the confirm button
+/// of a controller, puts it on the pointer.
 /// In survival mode, and with any other button, nothing happens.
 pub(super) fn pick_items(
-    mouse: Res<ButtonInput<MouseButton>>,
-    keys: Option<Res<ButtonInput<KeyCode>>>,
+    presses: SlotPresses,
     mode: Option<Res<GameMode>>,
     held: Option<ResMut<HeldStack>>,
     items: Query<(&ListedItem, &RelativeCursorPosition)>,
 ) {
-    if !mouse.just_pressed(MouseButton::Left) || !creative(mode) {
+    if !presses.buttons().contains(&MouseButton::Left) || !creative(mode) {
         return;
     }
     let Some((item, _)) = items.iter().find(|(_, cursor)| cursor.cursor_over()) else {
         return;
     };
-    let shift =
-        keys.is_some_and(|keys| keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]));
     if let Some(mut held) = held {
-        pick_item(&item.0, &mut held.0, shift);
+        pick_item(&item.0, &mut held.0, presses.shift());
     }
 }
 

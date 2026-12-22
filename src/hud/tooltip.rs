@@ -1,7 +1,7 @@
 //! The item tooltip (`specification/INTERFACE.md`, Item tooltip): while a
 //! screen with slots is open, a small glass sheet with the name of the item in
 //! the slot under the pointer, the slots of the hotbar and the item list
-//! included. It follows the
+//! included, or in the slot that a controller has selected. It follows the
 //! pointer over everything else on the screen and stays inside the window. It
 //! does not show while the pointer carries a stack.
 
@@ -21,9 +21,9 @@ use crate::save::load::ChunkStore;
 use crate::text::font::interface_text;
 use crate::theme::{Paint, SHEET_CORNER, TextStyle};
 
-use super::hotbar::HOTBAR_LAYER;
 use super::inventory_screen::{FurnaceSlotView, InventoryScreen};
 use super::item_list::ListedItem;
+use super::slot_focus::{FOCUS_LAYER, SlotFocus};
 use super::slots::SlotView;
 
 /// How far the tooltip lies to the right of and below the tip of the pointer
@@ -49,7 +49,7 @@ fn tooltip(name: String) -> impl Bundle {
         Tooltip,
         // Over the hotbar and in the place of the carried stack, which never
         // shows with it.
-        GlobalZIndex(HOTBAR_LAYER.0 + 1),
+        GlobalZIndex(FOCUS_LAYER.0 + 1),
         Visibility::Hidden,
         Text::new(name),
         interface_text(TextStyle::Switch),
@@ -95,6 +95,7 @@ pub fn show_tooltip(
     slots: Query<(&SlotView, &RelativeCursorPosition)>,
     furnace_slots: Query<(&FurnaceSlotView, &RelativeCursorPosition)>,
     listed: Query<(&ListedItem, &RelativeCursorPosition)>,
+    focus: Res<SlotFocus>,
     windows: Query<&Window, With<PrimaryWindow>>,
     scale: Option<Res<UiScale>>,
     screens: Query<Entity, With<InventoryScreen>>,
@@ -133,15 +134,15 @@ pub fn show_tooltip(
             continue;
         };
         let size = laid_out.size * laid_out.inverse_scale_factor;
-        let pointer = window
-            .cursor_position()
+        let scale = scale.as_deref().map_or(1.0, |scale| scale.0);
+        let pointer = focus
+            .pointer(Some(window), scale)
             .filter(|_| size.min_element() > 0.0);
         let Some(pointer) = pointer else {
             visibility.set_if_neq(Visibility::Hidden);
             continue;
         };
-        let scale = scale.as_deref().map_or(1.0, |scale| scale.0);
-        let at = tooltip_place(pointer / scale, size, window.size() / scale);
+        let at = tooltip_place(pointer, size, window.size() / scale);
         (node.left, node.top) = (px(at.x), px(at.y));
         visibility.set_if_neq(Visibility::Inherited);
     }

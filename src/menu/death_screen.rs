@@ -11,6 +11,7 @@ use bevy::{picking::hover::Hovered, prelude::*, ui::Pressed, ui_widgets::Activat
 use super::buttons::{ControlState, death_button};
 use super::submenu::{panel_over, world_screen};
 use crate::app_state::InGameOverlay;
+use crate::controls::{Action, Controls};
 use crate::player::cursor::{hold_cursor_in_play, release_cursor};
 use crate::player::death::ReturnToWorld;
 use crate::text::font::interface_text;
@@ -85,10 +86,10 @@ fn spawn_death_screen(mut commands: Commands) {
     ));
 }
 
-/// Enter presses the one button, which is always the selected one. Space
+/// Enter, or the confirm button of a controller, presses the one button, which is always the selected one. Space
 /// does not: it is the jump key, tapped in play when the screen opens.
-fn return_with_keys(keys: Res<ButtonInput<KeyCode>>, mut asked: MessageWriter<ReturnToWorld>) {
-    if keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]) {
+fn return_with_keys(controls: Controls, mut asked: MessageWriter<ReturnToWorld>) {
+    if controls.just_pressed(Action::ConfirmWithoutSpace) {
         asked.write(ReturnToWorld);
     }
 }
@@ -226,5 +227,17 @@ mod tests {
         let mut app = app_with_the_death_screen_open();
         tap(&mut app, KeyCode::Space);
         assert_eq!(asked(&app), 0);
+    }
+
+    #[test]
+    fn the_confirm_button_returns_the_player_and_the_cancel_button_does_not() {
+        // specification/MENUS.md, The death screen.
+        use crate::controls::simulated::{connect, tap as press};
+        let mut app = app_with_the_death_screen_open();
+        let pad = connect(&mut app);
+        press(&mut app, pad, GamepadButton::East);
+        assert_eq!(asked(&app), 0);
+        press(&mut app, pad, GamepadButton::South);
+        assert_eq!(asked(&app), 1);
     }
 }

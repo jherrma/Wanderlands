@@ -205,29 +205,7 @@ impl Inventory {
     /// of the same kind and state that are not full, then the empty slots, each in
     /// slot order: the hotbar first, then the grid.
     pub fn add(&mut self, stack: &ItemStack) -> u32 {
-        let limit = stack.limit();
-        let mut left = stack.count;
-        for held in self.slots_mut().flatten() {
-            if left == 0 {
-                break;
-            }
-            if held.stacks_with(stack) && held.count < limit {
-                let moved = left.min(limit - held.count);
-                held.count += moved;
-                left -= moved;
-            }
-        }
-        for slot in self.slots_mut() {
-            if left == 0 {
-                break;
-            }
-            if slot.is_none() {
-                let moved = left.min(limit);
-                *slot = Some(stack.of_count(moved));
-                left -= moved;
-            }
-        }
-        stack.count - left
+        fill(self.slots_mut().collect(), stack)
     }
 
     /// Empties the crafting grid when its screen closes: the items in it
@@ -300,6 +278,35 @@ impl Inventory {
         held.count -= 1;
         Some(held.of_count(1))
     }
+}
+
+/// Puts as many items of `stack` into `slots` as fit, first onto the stacks of
+/// the same kind and state that are not full, then into the empty slots, each
+/// in order, and returns how many that are.
+fn fill(mut slots: Vec<&mut Option<ItemStack>>, stack: &ItemStack) -> u32 {
+    let limit = stack.limit();
+    let mut left = stack.count;
+    for held in slots.iter_mut().filter_map(|slot| slot.as_mut()) {
+        if left == 0 {
+            break;
+        }
+        if held.stacks_with(stack) && held.count < limit {
+            let moved = left.min(limit - held.count);
+            held.count += moved;
+            left -= moved;
+        }
+    }
+    for slot in slots {
+        if left == 0 {
+            break;
+        }
+        if slot.is_none() {
+            let moved = left.min(limit);
+            *slot = Some(stack.of_count(moved));
+            left -= moved;
+        }
+    }
+    stack.count - left
 }
 
 /// The inventory, the hotbar keys and the key that opens the inventory
@@ -420,9 +427,11 @@ fn select_with_bumpers(controls: Controls, mut inventory: ResMut<Inventory>) {
     }
 }
 
-/// The inventory key, or the top face button of a controller, opens the inventory screen during play and closes it
-/// again; it also closes the workbench screen. The in-game menu is not open
-/// meanwhile ([`playing`]).
+/// The inventory key, or the top face button of a controller, opens the
+/// inventory screen during play. The key also closes it again, and the
+/// workbench screen; on a controller another button does
+/// (`crate::hud::slot_focus`). The in-game menu is not open meanwhile
+/// ([`playing`]).
 fn toggle_inventory_screen(
     controls: Controls,
     overlay: Option<Res<State<InGameOverlay>>>,
@@ -439,6 +448,9 @@ fn toggle_inventory_screen(
         // E also closes the workbench screen (`specification/CONTROLS.md`)
         // and the furnace screen, which no spec names yet.
         InGameOverlay::Inventory | InGameOverlay::Workbench | InGameOverlay::Furnace => {
+            if !controls.just_pressed_on_keyboard_or_mouse(Action::Inventory) {
+                return;
+            }
             InGameOverlay::None
         }
         // The inventory does not open over the debug world generation
@@ -753,14 +765,15 @@ mod tests {
     }
 
     #[test]
-    fn the_top_face_button_opens_the_inventory_screen_and_closes_it_again() {
-        // specification/CONTROLS.md, Default layout.
+    fn the_top_face_button_opens_the_inventory_screen_and_does_not_close_it() {
+        // specification/CONTROLS.md, Default layout: on the screen it moves
+        // stacks, and the right face button closes.
         let mut app = app_in_the_world();
         let pad = simulated::connect(&mut app);
         simulated::tap(&mut app, pad, GamepadButton::North);
         assert_eq!(overlay(&app), InGameOverlay::Inventory);
         simulated::tap(&mut app, pad, GamepadButton::North);
-        assert_eq!(overlay(&app), InGameOverlay::None);
+        assert_eq!(overlay(&app), InGameOverlay::Inventory);
     }
 
     /// Turns the mouse wheel by `lines` lines in one message: a positive

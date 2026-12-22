@@ -51,8 +51,11 @@ use crate::text::font::painted_text;
 use crate::theme::{CARD_CORNER, Edge, Fill, PANEL_PADDING, Paint, TextStyle, Tint, soft_shadow};
 
 use super::character::{EquipmentSlot, character_preview, equipment_slot};
-use super::hotbar::{HOTBAR_LAYER, HOTBAR_TOP, HotbarPanel, hotbar_row};
+use super::hotbar::{HOTBAR_TOP, HotbarPanel, hotbar_row};
 use super::item_list::{ItemListPanel, ItemListPlugin, LIST_WIDTH, pick_items, spawn_item_list};
+use super::slot_focus::{
+    FOCUS_LAYER, SlotFocus, SlotFocusPlugin, SlotPresses, focus_ring_view, show_focus_ring,
+};
 use super::slots::{
     ICON_SIZE, ItemIcons, PLATE_INSET, SLOT_GAP, SLOT_SIZE, SlotIcon, SlotLabel, SlotLabels,
     SlotPictures, SlotView, count_plate, result_slot_frame, show_stack, sized_slot_view,
@@ -200,7 +203,7 @@ pub struct InventoryScreenPlugin;
 
 impl Plugin for InventoryScreenPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(ItemListPlugin)
+        app.add_plugins((ItemListPlugin, SlotFocusPlugin))
             .add_message::<DropHeldStack>()
             .init_resource::<ItemIcons>()
             .add_systems(
@@ -222,6 +225,7 @@ impl Plugin for InventoryScreenPlugin {
                 Update,
                 (
                     fit_panel.run_if(slots_open),
+                    show_focus_ring.run_if(slots_open),
                     (
                         click_slots,
                         pick_items,
@@ -416,6 +420,7 @@ fn spawn_screen(
                         spawn_item_list(panels, PANEL.y);
                     }
                 });
+            screen.spawn(focus_ring_view());
             screen.spawn(carried_stack());
         });
 }
@@ -425,8 +430,8 @@ fn spawn_screen(
 fn carried_stack() -> impl Bundle {
     (
         HeldStackView,
-        // Over the panel and the hotbar.
-        GlobalZIndex(HOTBAR_LAYER.0 + 1),
+        // Over the panel, the hotbar and the focus ring.
+        GlobalZIndex(FOCUS_LAYER.0 + 1),
         Visibility::Hidden,
         Node {
             position_type: PositionType::Absolute,
@@ -666,14 +671,15 @@ type IsPanel = Or<(With<InventoryPanel>, With<ItemListPanel>, With<HotbarPanel>)
 /// used furnace, which decides what its slots take. The slots of the hotbar
 /// work as those of the panel do. A right click outside the panels and the
 /// hotbar while the pointer carries a stack asks for the stack to be
-/// dropped.
+/// dropped. A controller presses the slot it has selected in the same way, and
+/// has a button more, which moves the slot's stack between the backpack and
+/// the hotbar.
 #[allow(
     clippy::too_many_arguments,
     reason = "a system: each argument is one thing it reads"
 )]
 fn click_slots(
-    mouse: Res<ButtonInput<MouseButton>>,
-    keys: Option<Res<ButtonInput<KeyCode>>>,
+    presses: SlotPresses,
     inventory: Option<ResMut<Inventory>>,
     held: Option<ResMut<HeldStack>>,
     slots: Query<(&SlotView, &RelativeCursorPosition)>,
@@ -686,21 +692,14 @@ fn click_slots(
     let (Some(mut inventory), Some(mut held)) = (inventory, held) else {
         return;
     };
-    // The left button before the right one, then the others, so that two
-    // buttons pressed in one frame always act in the same order.
-    let others = mouse
-        .get_just_pressed()
-        .copied()
-        .filter(|button| !matches!(button, MouseButton::Left | MouseButton::Right));
-    let pressed = [MouseButton::Left, MouseButton::Right]
-        .into_iter()
-        .filter(|&button| mouse.just_pressed(button))
-        .chain(others);
-    let shift =
-        keys.is_some_and(|keys| keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]));
-    for button in pressed {
+    if presses.moves_stack()
+        && let Some((view, _)) = slots.iter().find(|(_, cursor)| cursor.cursor_over())
+    {
+        inventory.move_across(view.0);
+    }
+    for button in presses.buttons() {
         if let Some((view, _)) = slots.iter().find(|(_, cursor)| cursor.cursor_over()) {
-            if shift && button == MouseButton::Left && view.0 == Slot::Output {
+            if presses.shift() && button == MouseButton::Left && view.0 == Slot::Output {
                 inventory.shift_click_output(&mut held.0);
             } else {
                 inventory.click(view.0, &mut held.0, button);
@@ -716,7 +715,8 @@ fn click_slots(
             if let Some(furnace) = furnace {
                 furnace.click(view.0, &mut held.0, button);
             }
-        } else if button == MouseButton::Right
+        } else if presses.clicked_with(MouseButton::Right)
+            && button == MouseButton::Right
             && held.0.is_some()
             && !panels.iter().any(RelativeCursorPosition::cursor_over)
         {
@@ -725,22 +725,23 @@ fn click_slots(
     }
 }
 
-/// Puts the stack on the pointer where the pointer is, its picture centred
-/// on it, and shows it while the pointer carries a stack and is in the
+/// Puts the stack on the pointer where the pointer is, or at the slot that a
+/// controller has selected, its picture centred on it, and shows it while the pointer carries a stack and is in the
 /// window.
 fn follow_pointer(
     held: Option<Res<HeldStack>>,
+    focus: Res<SlotFocus>,
     windows: Query<&Window, With<PrimaryWindow>>,
     scale: Option<Res<UiScale>>,
     mut views: Query<(&mut Node, &mut Visibility), With<HeldStackView>>,
 ) {
     let carries = held.is_some_and(|held| held.0.is_some());
-    let pointer = windows.iter().find_map(Window::cursor_position);
     let scale = scale.map_or(1.0, |scale| scale.0);
+    let pointer = focus.pointer(windows.iter().next(), scale);
     for (mut node, mut visibility) in &mut views {
         let shown = match pointer {
             Some(pointer) if carries => {
-                let at = pointer / scale - Vec2::splat(ICON_SIZE / 2.0);
+                let at = pointer - Vec2::splat(ICON_SIZE / 2.0);
                 node.left = px(at.x);
                 node.top = px(at.y);
                 Visibility::Inherited

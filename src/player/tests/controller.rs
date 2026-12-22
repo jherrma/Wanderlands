@@ -294,3 +294,29 @@ fn holding_the_left_trigger_eats_and_plants_nothing_meanwhile() {
     assert_eq!(hotbar_slot(&app, 0), Some(potato(2)), "one eaten");
     assert_eq!(block(&app, AHEAD + IVec3::Y), None, "none planted");
 }
+
+#[test]
+fn the_button_that_closes_a_screen_does_not_also_jump() {
+    // specification/CONTROLS.md, Default layout: on a screen the bottom face
+    // button confirms; it jumps in play. That it needs a new press after the
+    // screen closed is our own choice.
+    let (mut app, pad) = play(GameMode::Survival, Yard::default());
+    let set_overlay = |app: &mut App, overlay| {
+        app.world_mut()
+            .resource_mut::<NextState<InGameOverlay>>()
+            .set(overlay);
+        app.update();
+    };
+    set_overlay(&mut app, InGameOverlay::Inventory);
+    let ground = player_body(&mut app).feet.y;
+    set_button(&mut app, pad, GamepadButton::South, true);
+    app.update();
+    set_overlay(&mut app, InGameOverlay::None);
+    update(&mut app, 4);
+    assert_eq!(player_body(&mut app).feet.y, ground, "still held");
+    set_button(&mut app, pad, GamepadButton::South, false);
+    app.update();
+    set_button(&mut app, pad, GamepadButton::South, true);
+    update(&mut app, 4);
+    assert!(player_body(&mut app).feet.y > ground, "pressed anew");
+}
