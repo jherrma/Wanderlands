@@ -57,8 +57,8 @@ const PANEL_WIDTH: f32 = 380.0;
 const PANEL_AWAY: f32 = 56.0;
 /// The room beside the buttons, which are narrower than the column.
 const COLUMN_PADDING: f32 = (PANEL_WIDTH - BUTTON_WIDTH) / 2.0;
-/// The room above and under the game's name and under the lines of the last played
-/// world, beyond the space between two buttons, and the distance of the
+/// The room above and under the game's name and under the lines of the last
+/// played world, beyond the space between two buttons, and the distance of the
 /// version number from the corner, as the approved mockups draw them
 /// (`assets-src/ui-mockups/`).
 const ABOVE_NAME: f32 = 4.0;
@@ -325,9 +325,11 @@ fn fill_column(column: &mut ChildSpawnerCommands, world: Option<&LastPlayed>) {
         Text::new(WINDOW_TITLE),
         interface_text(TextStyle::GameName),
         Node {
-            margin: UiRect::vertical(px(0))
-                .with_top(px(ABOVE_NAME))
-                .with_bottom(px(UNDER_NAME)),
+            margin: UiRect {
+                top: px(ABOVE_NAME),
+                bottom: px(UNDER_NAME),
+                ..default()
+            },
             ..default()
         },
     ));
@@ -578,7 +580,10 @@ mod tests {
     use bevy::picking::hover::Hovered;
     use bevy::state::app::StatesPlugin;
 
-    use crate::save::last_played::{note_played, scratch::Scratch};
+    use crate::save::last_played::{
+        note_played,
+        scratch::{Scratch, at},
+    };
 
     fn menu_app() -> App {
         let mut app = App::new();
@@ -697,7 +702,7 @@ mod tests {
         // specification/MENUS.md, The main menu, and Starting and leaving
         // play.
         let folder = Scratch::new("menu-continue");
-        let time = std::time::SystemTime::now();
+        let time = at(1_000_000_000);
         let other = folder.save("bbbbbbbb", "Other", 200);
         let id = folder.save("aaaaaaaa", "Green Valley", 100);
         assert!(other.is_some() && id.is_some(), "the worlds are saved");
@@ -734,7 +739,7 @@ mod tests {
         let id = folder.save("aaaaaaaa", "Green Valley", 100);
         assert!(other.is_some() && id.is_some(), "the worlds are saved");
         let Some(id) = id else { return };
-        note_played(folder.folder(), id, std::time::SystemTime::now());
+        note_played(folder.folder(), id, at(300));
         let mut app = menu_app_with(folder.folder());
         assert_eq!(selected(&app), MenuAction::Continue(id));
         open_screen(&mut app, MenuScreen::WorldList);
