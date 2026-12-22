@@ -27,7 +27,7 @@ use bevy::math::{IVec2, IVec3};
 use crate::blocks::def::GRASS_BLOCK_ID;
 use crate::blocks::kinds::leaves;
 use crate::blocks::kinds::wood::{LogAxis, WoodKind};
-use crate::blocks::state::{BlockStates, ORIENTATION, StateError, TREE_TYPE};
+use crate::blocks::state::{BlockStates, GROWN, ORIENTATION, StateError, TREE_TYPE, YES};
 use crate::blocks::tree_type::TreeType;
 use crate::faces::FACES;
 
@@ -103,12 +103,15 @@ impl Part {
 }
 
 /// The states of the log or leaves block `id` of a grown tree of type `tree`:
-/// the tree type, and for a log the upright orientation of a grown tree
-/// (`specification/BLOCKS.md`, Trees, Log orientation).
+/// the tree type, and for a log the upright orientation of a grown tree and
+/// that it grew (`specification/BLOCKS.md`, Trees, Log orientation and
+/// Felling a tree).
 pub fn grown_states(id: &str, tree: TreeType) -> Result<BlockStates, StateError> {
     let states = BlockStates::new().with(TREE_TYPE, tree.state_value())?;
     if id == WoodKind::Log.id() {
-        states.with(ORIENTATION, LogAxis::Y.state_value())
+        states
+            .with(ORIENTATION, LogAxis::Y.state_value())?
+            .with(GROWN, YES)
     } else {
         Ok(states)
     }

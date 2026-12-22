@@ -659,6 +659,24 @@ mod tests {
         panic!("no seed of the first 64 grew a tree inside its first chunks");
     }
 
+    #[test]
+    fn an_axe_on_the_lowest_log_brings_a_generated_tree_down_whole() {
+        // specification/BLOCKS.md, Trees, Felling a tree (issue #799).
+        use crate::items::tools::{Material, Tool, ToolClass};
+        use crate::player::felling::further_logs;
+
+        let (world, mut trunk) = world_with_a_tree();
+        trunk.sort_by_key(|pos| (pos.y, pos.x, pos.z));
+        let axe = Tool {
+            class: ToolClass::Axe,
+            material: Material::Stone,
+        };
+        let mut felled = further_logs(&world, trunk[0], Some(axe), false);
+        felled.push(trunk[0]);
+        felled.sort_by_key(|pos| (pos.y, pos.x, pos.z));
+        assert_eq!(felled, trunk);
+    }
+
     /// Breaks every log of `trunk` as the player does, and parts the
     /// leaves of its crown into those no log holds any more and those
     /// another tree's log still holds.
