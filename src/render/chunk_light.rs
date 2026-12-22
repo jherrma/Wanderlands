@@ -84,7 +84,8 @@ fn shows_light_beside(cell: &Cell) -> bool {
 }
 
 /// Which sides of the block at `pos` of `world` it leaves open, in the order of
-/// [`FACES`]: past them the light beside its place is seen.
+/// [`FACES`]: past them the light beside its place is seen. Snow, which has no
+/// boxes, counts as open on every side.
 fn open_sides(world: &impl DrawnWorld, pos: IVec3) -> [bool; 6] {
     let boxes = world.block_boxes(pos);
     FACES.map(|side| !closes_side(&boxes, side))
@@ -323,6 +324,18 @@ impl ChunkLight {
             .filter(|(_, open)| **open)
             .map(|(pos, _)| level(pos))
             .fold(own, Lit::or)
+    }
+
+    /// The light a face of the block at `pos` shows that looks towards `normal`:
+    /// that of the place in front of it, or of its own place where the block in
+    /// front closes off the side towards it, as stairs above it do.
+    pub(super) fn before(&self, pos: IVec3, normal: IVec3) -> Lit {
+        let front = pos.saturating_add(normal);
+        let closed = self.shows_beside.get(&front).is_some_and(|sides| {
+            let mut sides = FACES.iter().zip(sides);
+            sides.any(|(side, open)| *side == -normal && !open)
+        });
+        self.at(if closed { pos } else { front })
     }
 
     /// The light at `pos` itself.

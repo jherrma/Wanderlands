@@ -2926,6 +2926,13 @@ impl<'a, W: DrawnWorld> Snapshot<'a, W> {
         light.map_or_else(Lit::default, |light| light.at(pos))
     }
 
+    /// The light on a face of the block at `pos` that looks towards `normal`
+    /// ([`ChunkLight::before`]).
+    fn light_before(&self, pos: IVec3, normal: IVec3) -> Lit {
+        let light = self.light.as_ref();
+        light.map_or_else(Lit::default, |light| light.before(pos, normal))
+    }
+
     /// What drawing asks of the kind numbered `kind`.
     fn kind(&self, kind: u32) -> KindInfo {
         self.palette
@@ -3350,7 +3357,7 @@ fn add_door_faces<W: DrawnWorld>(
         // The door dims the light that passes it, so in its own place there is
         // less than falls on it: a face takes the light in front of it where
         // that is brighter.
-        let lit = shown.light_at(pos).or(shown.light_at(pos + normal));
+        let lit = shown.light_at(pos).or(shown.light_before(pos, normal));
         let faces = groups.entry(GroupKey {
             kind,
             texture,
@@ -3406,7 +3413,7 @@ fn add_boxes_faces<W: DrawnWorld>(
         let lit = if shown.block(beside).opaque() {
             shown.light_at(pos)
         } else {
-            shown.light_at(beside)
+            shown.light_before(pos, part.normal)
         };
         let faces = groups.entry(GroupKey {
             kind,
@@ -3597,7 +3604,7 @@ fn add_block_faces<W: DrawnWorld>(
         // (`super::underwater`), so it is never a cave's.
         let deep = shown.in_closed_cave(pos + normal);
         // It is lit by the light there too (issue #219).
-        let lit = shown.light_at(pos + normal);
+        let lit = shown.light_before(pos, normal);
         let look = |seen| GroupKey {
             kind,
             texture,
@@ -5627,6 +5634,37 @@ mod tests {
     }
 
     #[test]
+    fn a_face_before_the_closed_side_of_stairs_shows_the_light_of_its_own_place() {
+        // The top of a chest in a closed room, under stairs in the roof, is
+        // dark; the side of a fence in the open, at the back of stairs that
+        // face into a closed room, is not.
+        let dark = u16::MAX / 15 * 15;
+        let under = (CHEST_ID, IVec3::new(8, 1, 8), IVec3::Y, dark);
+        let behind = (FENCE_ID, IVec3::new(8, 1, 8), IVec3::NEG_Z, 0);
+        for (id, at, towards, lost) in [under, behind] {
+            let mut floor = Floor::default();
+            floor.set(at, id);
+            floor.set(at + towards, Stairs::STONE_ID);
+            let open = if towards == IVec3::Y {
+                at + IVec3::X
+            } else {
+                floor.remove(at + 2 * towards);
+                at + IVec3::Y
+            };
+            floor.remove(open);
+            let faces = shaded_chunk_faces(&floor, IVec2::ZERO, Shading::NONE);
+            let found: BTreeSet<u16> = face_lights(&faces)
+                .into_iter()
+                .filter(|(block, normal, _)| {
+                    *block == at.to_array() && *normal == pack_normal(towards)
+                })
+                .map(|(_, _, light)| light[1])
+                .collect();
+            assert_eq!(found, [lost].into(), "{id}");
+        }
+    }
+
+    #[test]
     fn stairs_set_into_the_wall_of_a_closed_room_look_as_if_drawn_anew() {
         // They face north into the room, a pit behind them. The room
         // stays dark around them.
@@ -5779,9 +5817,23 @@ mod tests {
                 let away = (IVec3::from_array(*block) - middle).abs();
                 away.max_element() <= 2 && block[1] >= 2
             };
+            // Stairs and beds lie flat on the ground, stairs also on the wall
+            // behind them: nobody sees the faces there.
+            let covered = |block: &[i32; 3], normal: [i8; 4]| {
+                let hides = |towards: IVec3| {
+                    let away = IVec3::from_array(*block) + towards - middle;
+                    normal == pack_normal(towards)
+                        && away.abs().max_element() <= 1
+                        && away.yz() == IVec2::ZERO
+                };
+                let stairs = id == Stairs::STONE_ID;
+                (stairs || id == BED.id) && hides(IVec3::Y) || stairs && hides(IVec3::NEG_Z)
+            };
             let lights = face_lights(&faces).into_iter();
             let dark: Vec<_> = lights
-                .filter(|(block, _, light)| near(block) && light[1] > 0)
+                .filter(|(block, normal, light)| {
+                    near(block) && light[1] > 0 && !covered(block, *normal)
+                })
                 .collect();
             assert_eq!(dark, [], "faces that lack light around {id}");
             assert!(
