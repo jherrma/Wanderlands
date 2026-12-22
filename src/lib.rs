@@ -23,6 +23,7 @@ pub mod inventory;
 pub mod items;
 pub mod light;
 pub mod menu;
+pub mod messages;
 pub mod modes;
 pub mod player;
 pub mod render;

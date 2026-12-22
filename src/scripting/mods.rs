@@ -4,7 +4,13 @@
 //!
 //! For now this is the one place scripts load from besides the tests (`AGENTS.md` rule 49 defers
 //! loading them from packs). A mod that fails is reported with its file's name and left out; the
-//! game starts with the rest.
+//! game starts with the rest. A mod is named by its file's name without `.lua`.
+//!
+//! The scripts are held to the script memory setting (`specification/MENUS.md`, Settings): the
+//! plugin sets the game's [`ScriptMemory`] from the settings before the mods load, and again as
+//! soon as the player changes the setting, for every script loaded afterwards. A script that is
+//! stopped or left out, of a mod or of the base game, is told to the player in the message area
+//! (`specification/MENUS.md`, Messages; [`stopped_message`]).
 
 use std::fs;
 use std::path::Path;
@@ -12,8 +18,10 @@ use std::path::Path;
 use bevy::log::{error, info};
 use bevy::prelude::*;
 
-use super::ScriptError;
 use super::content::{self, Content, ScriptSource};
+use super::{ScriptError, ScriptMemory, Stop, bytes};
+use crate::messages::MessageLog;
+use crate::settings::Settings;
 use crate::storage::DataFolder;
 
 /// The folder of mods, inside the data folder.
@@ -26,8 +34,14 @@ pub const MAX_MOD_FILES: usize = 100;
 pub const MAX_MOD_BYTES: u64 = 256 * 1024;
 
 /// The base game's content with the mods in `folder` added, and what went wrong on the way.
-/// A folder that does not exist has no mods. Files load in the order of their names.
+/// A folder that does not exist has no mods. Files load in the order of their names, within the
+/// game's script memory.
 pub fn load_mods(folder: &Path) -> (Content, Vec<ScriptError>) {
+    load_mods_within(ScriptMemory::game(), folder)
+}
+
+/// Like [`load_mods`], within the script memory `memory`.
+pub fn load_mods_within(memory: &ScriptMemory, folder: &Path) -> (Content, Vec<ScriptError>) {
     let mut errors = Vec::new();
     let mut files: Vec<_> = match fs::read_dir(folder) {
         Ok(entries) => entries
@@ -63,39 +77,114 @@ pub fn load_mods(folder: &Path) -> (Content, Vec<ScriptError>) {
             Err(problem) => errors.push(ScriptError::new(&name, problem)),
         }
     }
-    let (content, more) = content::core().extended(&scripts);
+    let (content, more) = content::core().extended_within(memory, &scripts);
     errors.extend(more);
     (content, errors)
 }
 
-/// Loads the mods when the game starts and makes the result the content the game runs with.
+/// Who a script of the name `script` belongs to, as the player reads it: a mod, named by its
+/// file, or the base game.
+fn owner(script: &str) -> String {
+    match script
+        .strip_prefix(MODS_FOLDER)
+        .and_then(|rest| rest.strip_prefix('/'))
+    {
+        Some(file) => format!("The mod \"{}\"", file.strip_suffix(".lua").unwrap_or(file)),
+        None if script == MODS_FOLDER => "The mods folder".to_owned(),
+        None => "The base game".to_owned(),
+    }
+}
+
+/// The longest part of an error's own text that a message shows, in characters.
+const MOST_DETAIL: usize = 120;
+
+/// The message the player reads about the script error `error`: whose script it was, what
+/// happened to it, and that the rest of the game keeps running.
+pub fn stopped_message(error: &ScriptError) -> String {
+    let who = owner(&error.script);
+    let what = match error.stop {
+        Stop::OutOfMemory => "a script was stopped because the scripts ran out of script memory. \
+             The script memory setting (Settings, Mods) can raise the limit."
+            .to_owned(),
+        Stop::OutOfTime => "a script was stopped because it ran too long.".to_owned(),
+        Stop::Error => {
+            let detail: String = error
+                .message
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .chars()
+                .take(MOST_DETAIL)
+                .collect();
+            format!("a script was stopped by an error and left out ({detail}).")
+        }
+    };
+    format!("{who}: {what} The rest of the game keeps running.")
+}
+
+/// The script memory the game's scripts are held to: [`ScriptMemory::game`] unless a test puts
+/// in its own.
+#[derive(Resource, Debug, Clone)]
+pub struct ScriptMemoryInUse(pub ScriptMemory);
+
+impl Default for ScriptMemoryInUse {
+    fn default() -> Self {
+        Self(ScriptMemory::game().clone())
+    }
+}
+
+/// Holds the scripts to the script memory the settings ask for.
+fn apply_script_memory(settings: Res<Settings>, memory: Res<ScriptMemoryInUse>) {
+    if settings.is_changed() {
+        memory.0.set_limit(bytes(settings.script_memory_bytes()));
+    }
+}
+
+/// Loads the mods when the game starts and makes the result the content the game runs with. The
+/// scripts are held to the script memory of the settings, which the settings plugin, added
+/// before this one, reads; a change to the setting applies at once.
 pub struct ScriptingPlugin;
 
 impl Plugin for ScriptingPlugin {
     fn build(&self, app: &mut App) {
-        let Some(folder) = app
+        let memory = app
+            .world_mut()
+            .get_resource_or_init::<ScriptMemoryInUse>()
+            .0
+            .clone();
+        if let Some(settings) = app.world().get_resource::<Settings>() {
+            memory.set_limit(bytes(settings.script_memory_bytes()));
+        }
+        app.add_systems(
+            Last,
+            apply_script_memory.run_if(resource_exists::<Settings>),
+        );
+        let mut errors: Vec<ScriptError> = content::core_errors().to_vec();
+        if let Some(folder) = app
             .world()
             .get_resource::<DataFolder>()
             .and_then(DataFolder::folder)
             .map(|folder| folder.join(MODS_FOLDER))
-        else {
-            return;
-        };
-        if !folder.is_dir() {
-            return;
+            .filter(|folder| folder.is_dir())
+        {
+            let (content, mod_errors) = load_mods_within(&memory, &folder);
+            for problem in &mod_errors {
+                error!("{problem}");
+            }
+            let added = content.recipes().len() - content::core().recipes().len();
+            info!(
+                "loaded the mods in {}: {added} recipes, {} items, {} blocks added",
+                folder.display(),
+                content.items().len() - content::core().items().len(),
+                content.blocks().len() - content::core().blocks().len(),
+            );
+            content::install(content);
+            errors.extend(mod_errors);
         }
-        let (content, errors) = load_mods(&folder);
-        for problem in &errors {
-            error!("{problem}");
+        let mut log = app.world_mut().get_resource_or_init::<MessageLog>();
+        for error in &errors {
+            log.post(stopped_message(error));
         }
-        let added = content.recipes().len() - content::core().recipes().len();
-        info!(
-            "loaded the mods in {}: {added} recipes, {} items, {} blocks added",
-            folder.display(),
-            content.items().len() - content::core().items().len(),
-            content.blocks().len() - content::core().blocks().len(),
-        );
-        content::install(content);
     }
 }
 
@@ -201,6 +290,74 @@ mod tests {
                 .iter()
                 .any(|item| item.id == "good:item:thing")
         );
+    }
+
+    #[test]
+    fn a_mod_over_the_script_memory_is_stopped_and_named_and_the_other_mods_still_load() {
+        // specification/MENUS.md, Settings and Messages: the message names the mod, says the
+        // scripts ran out of script memory and that the setting can raise the limit, and the
+        // rest of the game keeps running.
+        let folder = folder("over-memory");
+        fs::write(
+            folder.join("a_hog.lua"),
+            crate::scripting::tests::fixture("memory_hog"),
+        )
+        .expect("the file can be written");
+        fs::write(
+            folder.join("b_good.lua"),
+            r#"item { id = "good:item:thing" }"#,
+        )
+        .expect("the file can be written");
+        let (content, errors) = load_mods_within(&crate::scripting::tests::memory_of(16), &folder);
+        let _ = fs::remove_dir_all(&folder);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert_eq!(errors[0].stop, Stop::OutOfMemory);
+        let message = stopped_message(&errors[0]);
+        for wanted in [
+            "\"a_hog\"",
+            "script memory",
+            "setting",
+            "rest of the game keeps running",
+        ] {
+            assert!(message.contains(wanted), "{wanted:?} in {message:?}");
+        }
+        assert!(
+            content
+                .items()
+                .iter()
+                .any(|item| item.id == "good:item:thing"),
+            "the other mod still loads"
+        );
+    }
+
+    #[test]
+    fn a_change_of_the_script_memory_setting_applies_at_once_to_scripts_loaded_afterwards() {
+        use crate::scripting::Script;
+        use crate::scripting::tests::{keeping, memory_of};
+        // specification/MENUS.md, Settings: a change applies at once.
+        let memory = memory_of(1);
+        let mut settings = Settings::default();
+        settings.set_script_memory(32);
+        let mut app = App::new();
+        app.insert_resource(ScriptMemoryInUse(memory.clone()))
+            .insert_resource(settings)
+            .insert_resource(DataFolder::Unusable {
+                folder: None,
+                reason: "test".into(),
+            })
+            .add_plugins(ScriptingPlugin);
+        app.update();
+        let load = || Script::load_within(&memory, "forty", &keeping(40), |_| Ok(())).err();
+        assert_eq!(
+            load().map(|error| error.stop),
+            Some(Stop::OutOfMemory),
+            "40 MiB do not fit in 32"
+        );
+        app.world_mut()
+            .resource_mut::<Settings>()
+            .set_script_memory(64);
+        app.update();
+        assert_eq!(load(), None, "40 MiB fit in 64, without a restart");
     }
 
     #[test]

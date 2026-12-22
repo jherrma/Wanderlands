@@ -5,8 +5,8 @@ use bevy::prelude::*;
 
 use crate::app_state::{AppState, WINDOW_TITLE};
 use crate::{
-    assets, creatures, day_night, hud, inventory, menu, player, render, save, settings, sound,
-    storage, text, world,
+    assets, creatures, day_night, hud, inventory, menu, messages, player, render, save, settings,
+    sound, storage, text, world,
 };
 
 /// Starts the game: opens the window and adds one plugin per area.
@@ -31,11 +31,13 @@ impl PluginGroup for GamePlugins {
     fn build(self) -> PluginGroupBuilder {
         let group = PluginGroupBuilder::start::<Self>()
             .add(storage::StoragePlugin)
-            // After the storage: the mods are read from its data folder, and every area after
-            // this one sees the content they add.
-            .add(crate::scripting::mods::ScriptingPlugin)
             // After the storage: the settings are read from its data folder.
             .add(settings::SettingsPlugin)
+            // After the storage and the settings: the mods are read from the data folder and
+            // held to the script memory of the settings, and every area after this one sees the
+            // content they add.
+            .add(crate::scripting::mods::ScriptingPlugin)
+            .add(messages::MessagesPlugin)
             .add(save::SavePlugin)
             .add(assets::AssetLookupPlugin)
             .add(text::InterfaceFontPlugin)
@@ -64,10 +66,18 @@ fn with_debug_tools(group: PluginGroupBuilder) -> PluginGroupBuilder {
     group
 }
 
+/// The smallest size of the window, in logical pixels (`game-mechanics/MISC.md`, Window).
+pub const SMALLEST_WINDOW: Vec2 = Vec2::new(854.0, 480.0);
+
 /// The primary window.
 fn primary_window() -> Window {
     Window {
         title: WINDOW_TITLE.into(),
+        resize_constraints: bevy::window::WindowResizeConstraints {
+            min_width: SMALLEST_WINDOW.x,
+            min_height: SMALLEST_WINDOW.y,
+            ..default()
+        },
         ..default()
     }
 }
@@ -88,6 +98,13 @@ mod tests {
                 .build()
                 .contains::<crate::scripting::mods::ScriptingPlugin>()
         );
+    }
+
+    #[test]
+    fn the_window_cannot_be_made_smaller_than_854_by_480() {
+        // game-mechanics/MISC.md, Window.
+        let limits = primary_window().resize_constraints.check_constraints();
+        assert_eq!((limits.min_width, limits.min_height), (854.0, 480.0));
     }
 
     #[test]

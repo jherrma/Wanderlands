@@ -159,6 +159,80 @@ pub fn nearest_field_of_view(degrees: u32) -> u32 {
     (MIN_FIELD_OF_VIEW + nearest).min(MAX_FIELD_OF_VIEW)
 }
 
+/// One MiB, 1024 times 1024 bytes, the unit of the script memory
+/// (`game-mechanics/MISC.md`, Script memory).
+pub const MIB: u64 = 1024 * 1024;
+
+/// The script memory choices, in MiB, smallest first, before the largest
+/// choice of the computer cuts them off (`game-mechanics/MISC.md`, Script
+/// memory).
+pub const SCRIPT_MEMORY_CHOICES: [u32; 9] = [16, 32, 64, 128, 256, 512, 1024, 2048, 4096];
+
+/// The recommended minimum of the script memory, in MiB. Less may be chosen;
+/// the settings then warn that scripts may be stopped.
+pub const RECOMMENDED_SCRIPT_MEMORY: u32 = 64;
+
+/// The script memory a new player starts with, in MiB.
+pub const STARTING_SCRIPT_MEMORY: u32 = 256;
+
+/// The largest script memory choice on a computer with `computer` bytes of
+/// memory: the largest choice that is at most a quarter of it, or the
+/// starting value when the memory is not known. A computer with less than
+/// four times the smallest choice still has the smallest choice.
+pub fn largest_script_memory_for(computer: Option<u64>) -> u32 {
+    let Some(bytes) = computer else {
+        return STARTING_SCRIPT_MEMORY;
+    };
+    let quarter = bytes / 4;
+    SCRIPT_MEMORY_CHOICES
+        .into_iter()
+        .rev()
+        .find(|choice| u64::from(*choice) * MIB <= quarter)
+        .unwrap_or(SCRIPT_MEMORY_CHOICES[0])
+}
+
+/// How much memory this computer has, in bytes, if the game can learn it.
+/// Asked once; the answer is kept for the run.
+fn computer_memory() -> Option<u64> {
+    static MEMORY: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    *MEMORY.get_or_init(|| {
+        let mut system = sysinfo::System::new();
+        system.refresh_memory();
+        Some(system.total_memory()).filter(|bytes| *bytes > 0)
+    })
+}
+
+/// The largest script memory choice on this computer, in MiB.
+pub fn largest_script_memory() -> u32 {
+    largest_script_memory_for(computer_memory())
+}
+
+/// The script memory choices up to `largest`, smallest first.
+pub fn script_memory_choices(largest: u32) -> Vec<u32> {
+    let choices: Vec<u32> = SCRIPT_MEMORY_CHOICES
+        .into_iter()
+        .filter(|choice| *choice <= largest)
+        .collect();
+    if choices.is_empty() {
+        vec![SCRIPT_MEMORY_CHOICES[0]]
+    } else {
+        choices
+    }
+}
+
+/// The script memory a stored `mib` reads as with `largest` the largest
+/// choice: the nearest choice that is not larger than it, never more than
+/// `largest`; below the smallest choice, the smallest.
+pub fn nearest_script_memory(mib: u32, largest: u32) -> u32 {
+    let choices = script_memory_choices(largest);
+    choices
+        .iter()
+        .rev()
+        .copied()
+        .find(|choice| *choice <= mib)
+        .unwrap_or(choices[0])
+}
+
 /// A step of a graphics setting's quality ladder (issue #647), from off to
 /// the best the setting draws; each step costs the graphics chip more than
 /// the one before. What each step draws is the setting's own: see
@@ -385,6 +459,12 @@ pub struct Settings {
     /// Field of view). A file written before the setting existed starts it
     /// at [`STARTING_FIELD_OF_VIEW`].
     pub field_of_view: u32,
+    /// The script memory: how much memory all scripts may use together, in
+    /// MiB, one of the choices up to the largest this computer allows
+    /// (`specification/MENUS.md`, Settings; `game-mechanics/MISC.md`, Script
+    /// memory). A file written before the setting existed starts it at
+    /// [`STARTING_SCRIPT_MEMORY`].
+    pub script_memory: u32,
 }
 
 impl Default for Settings {
@@ -399,14 +479,16 @@ impl Default for Settings {
             volume: STARTING_VOLUME,
             mouse_sensitivity: STARTING_SENSITIVITY,
             field_of_view: STARTING_FIELD_OF_VIEW,
+            script_memory: STARTING_SCRIPT_MEMORY,
         }
     }
 }
 
 impl Settings {
     /// The settings with the view distance, the volume, the mouse
-    /// sensitivity and the field of view made valid, each the nearest choice, and with a quality
-    /// step that is off replaced by the starting step.
+    /// sensitivity, the field of view and the script memory made valid, each
+    /// the nearest choice, and with a quality step that is off replaced by
+    /// the starting step.
     pub fn checked(self) -> Self {
         Self {
             shadows: self.shadows.checked(STARTING_SHADOW_STEP),
@@ -415,8 +497,24 @@ impl Settings {
             volume: nearest_volume(self.volume),
             mouse_sensitivity: nearest_sensitivity(self.mouse_sensitivity),
             field_of_view: nearest_field_of_view(self.field_of_view),
+            script_memory: nearest_script_memory(self.script_memory, largest_script_memory()),
             ..self
         }
+    }
+
+    /// Sets the script memory to the choice for `mib`: the nearest choice
+    /// not larger than it, within the choices of this computer.
+    pub fn set_script_memory(&mut self, mib: u32) {
+        self.script_memory = mib;
+        *self = self.checked();
+    }
+
+    /// The script memory as the scripts are held to it, in bytes.
+    pub fn script_memory_bytes(&self) -> u64 {
+        u64::from(nearest_script_memory(
+            self.script_memory,
+            largest_script_memory(),
+        )) * MIB
     }
 
     /// The shadows the game draws: those the player asked for.
@@ -502,7 +600,9 @@ impl std::error::Error for SettingsError {}
 pub fn read_settings(file: &Path) -> Result<Settings, SettingsError> {
     let bytes = match std::fs::read(file) {
         Ok(bytes) => bytes,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Settings::default()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            return Ok(Settings::default().checked());
+        }
         Err(error) => return Err(SettingsError::Read(error)),
     };
     serde_json::from_slice::<Settings>(&bytes)
@@ -517,7 +617,7 @@ pub fn load_settings(file: &Path) -> Settings {
         Ok(settings) => settings,
         Err(error) => {
             warn!("{error}; the settings start at their defaults");
-            Settings::default()
+            Settings::default().checked()
         }
     }
 }
@@ -572,7 +672,7 @@ impl Plugin for SettingsPlugin {
                 .get_resource::<DataFolder>()
                 .and_then(DataFolder::folder)
                 .map(|folder| load_settings(&settings_file(folder)))
-                .unwrap_or_default();
+                .unwrap_or_else(|| Settings::default().checked());
             app.insert_resource(settings);
         }
         app.add_systems(Update, apply_present_mode);
@@ -769,6 +869,7 @@ mod file_tests {
             volume: 35,
             mouse_sensitivity: MAX_SENSITIVITY,
             field_of_view: MAX_FIELD_OF_VIEW,
+            script_memory: SCRIPT_MEMORY_CHOICES[0],
             ..start
         };
         assert!(
@@ -779,7 +880,8 @@ mod file_tests {
                 && changed.anti_aliasing.step != start.anti_aliasing.step
                 && changed.volume != start.volume
                 && changed.mouse_sensitivity != start.mouse_sensitivity
-                && changed.field_of_view != start.field_of_view,
+                && changed.field_of_view != start.field_of_view
+                && changed.script_memory != start.script_memory,
             "every setting is off its starting value"
         );
         let root = scratch("round-trip");
@@ -1042,6 +1144,46 @@ mod file_tests {
             "the other settings are kept"
         );
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_file_with_a_script_memory_that_is_no_choice_reads_as_the_nearest_smaller_choice() {
+        // game-mechanics/MISC.md, Script memory: the nearest choice not larger than the value,
+        // never more than the largest choice; below the smallest choice, the smallest.
+        let root = scratch("no-choice-script-memory");
+        let file = settings_file(&root);
+        let largest = largest_script_memory();
+        for (written, wanted) in [
+            (100, 64.min(largest)),
+            (64, 64.min(largest)),
+            (1, 16),
+            (0, 16),
+            (u32::MAX, largest),
+        ] {
+            let json = format!("{{\"version\": 1, \"script_memory\": {written}}}");
+            assert!(std::fs::write(&file, json).is_ok());
+            assert_eq!(load_settings(&file).script_memory, wanted, "{written} MiB");
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn the_largest_script_memory_is_at_most_a_quarter_of_the_computers_memory() {
+        // game-mechanics/MISC.md, Script memory: the largest choice is at most a quarter of the
+        // computer's memory; where that cannot be learned, it is the starting value, 256 MiB.
+        const GIB: u64 = 1024 * MIB;
+        assert_eq!(largest_script_memory_for(None), 256);
+        for (computer, wanted) in [
+            (64 * GIB, 4096),
+            (16 * GIB, 4096),
+            (15 * GIB, 2048),
+            (4 * GIB, 1024),
+            (1000 * MIB, 128),
+        ] {
+            let largest = largest_script_memory_for(Some(computer));
+            assert_eq!(largest, wanted, "{} MiB", computer / MIB);
+            assert!(u64::from(largest) * MIB * 4 <= computer);
+        }
     }
 
     #[test]

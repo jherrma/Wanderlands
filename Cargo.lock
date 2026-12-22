@@ -5620,6 +5620,7 @@ dependencies = [
  "serde",
  "serde_json",
  "swash",
+ "sysinfo",
  "zstd",
 ]
 

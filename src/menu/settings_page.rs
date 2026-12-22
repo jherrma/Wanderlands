@@ -12,6 +12,10 @@
 //!   anti-aliasing and, in the desktop versions only, shadows, each with a
 //!   switch, on or off, and a step from low through medium to high (issues
 //!   #569, #647 and #679), and corner shading, on or off (issue #566).
+//! - Mods: a slider for the script memory, in MiB, with the recommended
+//!   minimum and the starting value under it, and a warning when less than
+//!   the recommended minimum is chosen (`game-mechanics/MISC.md`, Script
+//!   memory; issue #859).
 //!
 //! The other settings come with issue #33.
 //!
@@ -49,14 +53,16 @@ use super::submenu::{
 };
 use crate::settings::{
     DISTANCE_CHOICES, FIELD_OF_VIEW_STEP, MAX_FIELD_OF_VIEW, MAX_SENSITIVITY, MAX_VOLUME,
-    MIN_FIELD_OF_VIEW, MIN_SENSITIVITY, Quality, QualitySetting, SENSITIVITY_STEP, Settings,
-    VOLUME_STEP, nearest_field_of_view, nearest_sensitivity, nearest_volume, store_settings,
+    MIN_FIELD_OF_VIEW, MIN_SENSITIVITY, Quality, QualitySetting, RECOMMENDED_SCRIPT_MEMORY,
+    SENSITIVITY_STEP, STARTING_SCRIPT_MEMORY, Settings, VOLUME_STEP, largest_script_memory,
+    nearest_field_of_view, nearest_script_memory, nearest_sensitivity, nearest_volume,
+    script_memory_choices, store_settings,
 };
 use crate::storage::DataFolder;
 use crate::text::font::interface_text;
 use crate::theme::{
-    ACCENT_EDGE, BUTTON_HEIGHT, CONTENT_WIDTH, EDGE, EDGE_WIDTH, ROW_HEIGHT, SPACE_BUTTONS,
-    SPACE_INSIDE, SPACE_SMALL, SPACE_TINY, SURFACE, TEXT, TEXT_MUTED, corners, framed,
+    ACCENT_EDGE, BUTTON_HEIGHT, CONTENT_WIDTH, DANGER, EDGE, EDGE_WIDTH, ROW_HEIGHT, SPACE_BUTTONS,
+    SPACE_INSIDE, SPACE_SMALL, SPACE_TINY, SURFACE, TEXT, TEXT_MUTED, TEXT_QUIET, corners, framed,
 };
 
 /// The name of the settings page, and the label of the buttons that open
@@ -70,10 +76,12 @@ pub const VIEW_DISTANCE_LABEL: &str = "View distance";
 pub const VOLUME_LABEL: &str = "Volume";
 pub const MOUSE_SENSITIVITY_LABEL: &str = "Mouse sensitivity";
 pub const FIELD_OF_VIEW_LABEL: &str = "Field of view";
+pub const SCRIPT_MEMORY_LABEL: &str = "Script memory";
 /// The names of the sections (plain words).
 pub const INPUT_LABEL: &str = "Input";
 pub const SOUND_LABEL: &str = "Sound";
 pub const GRAPHICS_LABEL: &str = "Graphics";
+pub const MODS_LABEL: &str = "Mods";
 
 /// A section of the page: the settings of one topic (issue #646).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -81,14 +89,16 @@ pub enum SettingsSection {
     Input,
     Sound,
     Graphics,
+    Mods,
 }
 
 impl SettingsSection {
     /// Every section, in the order of the page.
-    pub const ALL: [SettingsSection; 3] = [
+    pub const ALL: [SettingsSection; 4] = [
         SettingsSection::Input,
         SettingsSection::Sound,
         SettingsSection::Graphics,
+        SettingsSection::Mods,
     ];
 
     fn label(self) -> &'static str {
@@ -96,6 +106,7 @@ impl SettingsSection {
             SettingsSection::Input => INPUT_LABEL,
             SettingsSection::Sound => SOUND_LABEL,
             SettingsSection::Graphics => GRAPHICS_LABEL,
+            SettingsSection::Mods => MODS_LABEL,
         }
     }
 
@@ -114,6 +125,7 @@ impl SettingsSection {
             .chain(Ladder::offered().map(Ladder::action))
             .chain([SettingsAction::Switch(Switch::CornerShading)])
             .collect(),
+            SettingsSection::Mods => vec![SettingsAction::Slider(SliderKind::ScriptMemory)],
         }
     }
 }
@@ -273,6 +285,28 @@ pub fn field_of_view_text(degrees: u32) -> String {
     format!("{degrees}°")
 }
 
+/// The text beside the script memory slider, in MiB.
+pub fn script_memory_text(mib: u32) -> String {
+    format!("{mib} MiB")
+}
+
+/// The line under the script memory slider for a script memory of `mib` with
+/// `largest` the largest choice: the recommended minimum, the starting value
+/// and the range of the choices, or, below the recommended minimum, the
+/// warning that scripts may be stopped.
+pub fn script_memory_note(mib: u32, largest: u32) -> String {
+    if mib < RECOMMENDED_SCRIPT_MEMORY {
+        format!(
+            "Less than the recommended {RECOMMENDED_SCRIPT_MEMORY} MiB: scripts may be stopped."
+        )
+    } else {
+        let smallest = script_memory_choices(largest)[0];
+        format!(
+            "Recommended: at least {RECOMMENDED_SCRIPT_MEMORY} MiB. Starts at {STARTING_SCRIPT_MEMORY} MiB. Choices: {smallest} to {largest} MiB."
+        )
+    }
+}
+
 /// What a slider of the page sets. Each kind has its own number of stops, one
 /// for each value the setting offers, from the lowest at stop 0.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -283,6 +317,8 @@ pub enum SliderKind {
     MouseSensitivity,
     /// The field of view of the camera of play (issue #828).
     FieldOfView,
+    /// The memory all scripts may use together (issue #859).
+    ScriptMemory,
 }
 
 /// The last stop of the view distance slider: one stop for each of
@@ -314,11 +350,12 @@ fn distance_stop(chunks: u32) -> usize {
 
 impl SliderKind {
     /// Every kind, in the order of their declaration.
-    const ALL: [SliderKind; 4] = [
+    const ALL: [SliderKind; 5] = [
         SliderKind::ViewDistance,
         SliderKind::Volume,
         SliderKind::MouseSensitivity,
         SliderKind::FieldOfView,
+        SliderKind::ScriptMemory,
     ];
 
     /// The last stop of the slider.
@@ -328,6 +365,7 @@ impl SliderKind {
             SliderKind::Volume => VOLUME_LAST_STOP,
             SliderKind::MouseSensitivity => SENSITIVITY_LAST_STOP,
             SliderKind::FieldOfView => FIELD_OF_VIEW_LAST_STOP,
+            SliderKind::ScriptMemory => script_memory_choices(largest_script_memory()).len() - 1,
         }
     }
 
@@ -343,6 +381,14 @@ impl SliderKind {
             SliderKind::FieldOfView => {
                 ((nearest_field_of_view(settings.field_of_view) - MIN_FIELD_OF_VIEW)
                     / FIELD_OF_VIEW_STEP) as usize
+            }
+            SliderKind::ScriptMemory => {
+                let largest = largest_script_memory();
+                let mib = nearest_script_memory(settings.script_memory, largest);
+                script_memory_choices(largest)
+                    .iter()
+                    .position(|choice| *choice == mib)
+                    .unwrap_or(0)
             }
         }
     }
@@ -364,6 +410,11 @@ impl SliderKind {
             SliderKind::FieldOfView => {
                 settings.set_field_of_view(MIN_FIELD_OF_VIEW + stop as u32 * FIELD_OF_VIEW_STEP)
             }
+            SliderKind::ScriptMemory => {
+                if let Some(mib) = script_memory_choices(largest_script_memory()).get(stop) {
+                    settings.set_script_memory(*mib);
+                }
+            }
         }
     }
 
@@ -374,6 +425,18 @@ impl SliderKind {
             SliderKind::Volume => volume_text(settings.volume),
             SliderKind::MouseSensitivity => sensitivity_text(settings.mouse_sensitivity),
             SliderKind::FieldOfView => field_of_view_text(settings.field_of_view),
+            SliderKind::ScriptMemory => script_memory_text(settings.script_memory),
+        }
+    }
+
+    /// The line under the slider, if it has one, and whether it warns.
+    fn note(self, settings: &Settings) -> Option<(String, bool)> {
+        match self {
+            SliderKind::ScriptMemory => Some((
+                script_memory_note(settings.script_memory, largest_script_memory()),
+                settings.script_memory < RECOMMENDED_SCRIPT_MEMORY,
+            )),
+            _ => None,
         }
     }
 
@@ -383,6 +446,7 @@ impl SliderKind {
             SliderKind::Volume => VOLUME_LABEL,
             SliderKind::MouseSensitivity => MOUSE_SENSITIVITY_LABEL,
             SliderKind::FieldOfView => FIELD_OF_VIEW_LABEL,
+            SliderKind::ScriptMemory => SCRIPT_MEMORY_LABEL,
         }
     }
 
@@ -549,6 +613,9 @@ pub struct SettingsSlider(pub SliderKind);
 struct SliderText(SliderKind);
 #[derive(Component)]
 struct SliderFill(SliderKind);
+/// The line under a slider that has one.
+#[derive(Component)]
+struct SliderNote(SliderKind);
 #[derive(Component)]
 struct SliderHandle(SliderKind);
 
@@ -559,6 +626,8 @@ const KNOB_SIZE: f32 = 24.0;
 const THUMB_SIZE: f32 = 24.0;
 /// The height of a slider row: its label, its slider and the space around.
 const SLIDER_ROW_HEIGHT: f32 = 80.0;
+/// How much higher a slider row with a line under its slider is.
+const NOTE_HEIGHT: f32 = 24.0;
 /// The height of the name of a section at the top of the page.
 const TAB_HEIGHT: f32 = BUTTON_HEIGHT;
 /// The height of the mark under the name of the open section.
@@ -758,14 +827,14 @@ fn section_names(open: SettingsSection) -> impl Bundle {
             ],
         )
     };
-    let [input, sound, graphics] = SettingsSection::ALL.map(name);
+    let [input, sound, graphics, mods] = SettingsSection::ALL.map(name);
     (
         Node {
             width: px(CONTENT_WIDTH),
             column_gap: px(SPACE_BUTTONS),
             ..default()
         },
-        children![input, sound, graphics],
+        children![input, sound, graphics, mods],
     )
 }
 
@@ -945,11 +1014,18 @@ fn thumb_percent(kind: SliderKind, value: f32) -> f32 {
 /// with one stop for each value.
 fn slider_row(kind: SliderKind, settings: &Settings) -> impl Bundle {
     let stop = kind.stop(settings) as f32;
+    let note = kind.note(settings);
+    let height = if note.is_some() {
+        SLIDER_ROW_HEIGHT + NOTE_HEIGHT
+    } else {
+        SLIDER_ROW_HEIGHT
+    };
+    let (note, warns) = note.unwrap_or_default();
     (
         row_frame(
             kind.action(),
             Node {
-                height: px(SLIDER_ROW_HEIGHT),
+                height: px(height),
                 flex_direction: FlexDirection::Column,
                 justify_content: JustifyContent::Center,
                 row_gap: px(SPACE_SMALL),
@@ -990,8 +1066,27 @@ fn slider_row(kind: SliderKind, settings: &Settings) -> impl Bundle {
                     (SliderHandle(kind), SliderThumb),
                 ),
             ),
+            (
+                SliderNote(kind),
+                Text::new(note.clone()),
+                interface_text(1.0),
+                TextColor(note_colour(warns)),
+                Node {
+                    display: if note.is_empty() {
+                        Display::None
+                    } else {
+                        Display::Flex
+                    },
+                    ..default()
+                },
+            ),
         ],
     )
+}
+
+/// The colour of the line under a slider: a warning stands out.
+fn note_colour(warns: bool) -> Color {
+    if warns { DANGER } else { TEXT_QUIET }
 }
 
 /// Goes back one step, to the menu the page was opened from.
@@ -1252,7 +1347,8 @@ fn show_sliders(
     mut commands: Commands,
     settings: Res<Settings>,
     sliders: Query<(Entity, &SettingsSlider, &SliderValue, &SliderDragState)>,
-    mut values: Query<(&SliderText, &mut Text)>,
+    mut values: Query<(&SliderText, &mut Text), Without<SliderNote>>,
+    mut notes: Query<(&SliderNote, &mut Text, &mut TextColor), Without<SliderText>>,
     mut parts: Query<SliderPart>,
 ) {
     let stop = |kind: SliderKind| kind.stop(&settings) as f32;
@@ -1269,6 +1365,14 @@ fn show_sliders(
         let wanted = value.0.text(&settings);
         if text.0 != wanted {
             text.0 = wanted;
+        }
+    }
+    for (note, mut text, mut colour) in &mut notes {
+        if let Some((wanted, warns)) = note.0.note(&settings) {
+            if text.0 != wanted {
+                text.0 = wanted;
+            }
+            colour.set_if_neq(TextColor(note_colour(warns)));
         }
     }
     for (fill, thumb, mut node) in &mut parts {
@@ -1541,9 +1645,10 @@ mod tests {
             keyboard::{Key, KeyboardInput},
         };
         // specification/MENUS.md, Settings: a settings page taller than the
-        // window scrolls, so every setting can be reached. The game sets no
-        // smallest window yet, so a small one stands for it: 640 by 360
-        // logical pixels, and the window the game starts with, 1280 by 720,
+        // window scrolls, so every setting can be reached. A window of 640
+        // by 360 logical pixels, smaller than the smallest the game allows
+        // (854 by 480, `game-mechanics/MISC.md`, Window), and the window the
+        // game starts with, 1280 by 720,
         // at every display scaling the game supports. Moving the selection
         // with the keys through every row of the open section and Back
         // brings each fully into the window, and no row is squeezed below
@@ -1800,7 +1905,10 @@ mod tests {
             .filter(|kind| {
                 !matches!(
                     kind,
-                    SliderKind::Volume | SliderKind::MouseSensitivity | SliderKind::FieldOfView
+                    SliderKind::Volume
+                        | SliderKind::MouseSensitivity
+                        | SliderKind::FieldOfView
+                        | SliderKind::ScriptMemory
                 )
             })
             .collect();
@@ -2136,6 +2244,10 @@ mod tests {
                 .into_iter()
                 .map(|row| (SettingsSection::Graphics, row)),
         )
+        .chain([(
+            SettingsSection::Mods,
+            SettingsAction::Slider(SliderKind::ScriptMemory),
+        )])
         .collect();
         assert_eq!(rows_by_section(&mut app), wanted);
     }
@@ -2175,22 +2287,51 @@ mod tests {
         let mut app = app_with_the_page_open(no_folder());
         open(&mut app, SettingsSection::Sound);
         let mut visited = vec![app.world().resource::<SettingsSelection>().0];
-        for _ in 0..5 {
+        for _ in 0..6 {
             tap(&mut app, KeyCode::ArrowDown);
             visited.push(app.world().resource::<SettingsSelection>().0);
         }
         // The Sound name was activated last, so it is selected; down goes on
-        // to Graphics, the open section's only row, Back, and round again.
+        // to Graphics and Mods, the open section's only row, Back, and round
+        // again.
         assert_eq!(
             visited,
             vec![
                 SettingsAction::Section(SettingsSection::Sound),
                 SettingsAction::Section(SettingsSection::Graphics),
+                SettingsAction::Section(SettingsSection::Mods),
                 SettingsAction::Slider(SliderKind::Volume),
                 SettingsAction::Back,
                 SettingsAction::Section(SettingsSection::Input),
                 SettingsAction::Section(SettingsSection::Sound),
             ]
+        );
+    }
+
+    #[test]
+    fn the_script_memory_shows_its_recommended_minimum_and_warns_below_it() {
+        // specification/MENUS.md, Settings; game-mechanics/MISC.md, Script memory: the
+        // recommended minimum is 64 MiB and the starting value 256 MiB; less may be chosen,
+        // with a warning that scripts may be stopped.
+        let mut app = app_with_the_page_open(no_folder());
+        open(&mut app, SettingsSection::Mods);
+        let shown = texts(&mut app);
+        assert!(
+            shown
+                .iter()
+                .any(|text| text.contains("64 MiB") && text.contains("256 MiB")),
+            "{shown:?}"
+        );
+        assert!(!shown.iter().any(|text| text.contains("may be stopped")));
+        select(&mut app, SettingsAction::Slider(SliderKind::ScriptMemory));
+        for _ in crate::settings::SCRIPT_MEMORY_CHOICES {
+            tap(&mut app, KeyCode::ArrowLeft);
+        }
+        assert_eq!(app.world().resource::<Settings>().script_memory, 16);
+        let shown = texts(&mut app);
+        assert!(
+            shown.iter().any(|text| text.contains("may be stopped")),
+            "{shown:?}"
         );
     }
 

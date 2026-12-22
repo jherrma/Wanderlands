@@ -1,9 +1,10 @@
 //! Scripts written in Luau, which accepts Lua 5.1 syntax (issue 777, a spike).
 //!
 //! A script is untrusted (`AGENTS.md` rule 35). It runs in its own Lua state with only the
-//! maths, string, table, UTF-8 and bit libraries, with its globals read-only, with a memory limit
-//! and with a budget of work for its load. A script that fails, runs out of budget or asks for
-//! too much memory gives an error that names the script; it never stops the game (rule 28).
+//! maths, string, table, UTF-8 and bit libraries, with its globals read-only, within the script
+//! memory all scripts share ([`ScriptMemory`]) and with a budget of work for its load. A script
+//! that fails, runs out of budget or asks for too much memory gives an error that names the
+//! script and says why it was stopped ([`Stop`]); it never stops the game (rule 28).
 //!
 //! A script runs only while it is loaded: it defines content through the functions the game
 //! gives it (`content`); the game calls nothing in it afterwards.
@@ -14,6 +15,8 @@ pub mod mods;
 use std::cell::Cell;
 use std::fmt;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock};
 
 use mlua::{Lua, LuaOptions, StdLib, VmState};
 
@@ -22,15 +25,23 @@ use mlua::{Lua, LuaOptions, StdLib, VmState};
 /// specification for this number yet; it is a first guess for the spike.
 pub const WORK_BUDGET: u32 = 100_000;
 
-/// How much memory one script may hold, in bytes. A first guess for the spike, like
-/// [`WORK_BUDGET`].
-pub const MEMORY_LIMIT: usize = 16 * 1024 * 1024;
+/// Why a script was stopped or left out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stop {
+    /// The scripts together would have used more than the script memory.
+    OutOfMemory,
+    /// The script ran longer than its budget of work.
+    OutOfTime,
+    /// The script failed, or what it defined was not allowed.
+    Error,
+}
 
 /// An error from a script, with the script's name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScriptError {
     pub script: String,
     pub message: String,
+    pub stop: Stop,
 }
 
 impl ScriptError {
@@ -38,6 +49,28 @@ impl ScriptError {
         ScriptError {
             script: script.to_owned(),
             message: message.to_string(),
+            stop: Stop::Error,
+        }
+    }
+
+    /// The error of the Lua error `error` in the script `name`, which had done `work`.
+    fn from_lua(name: &str, error: &mlua::Error, work: u32) -> ScriptError {
+        let out_of_memory = error.chain().any(|cause| {
+            matches!(
+                cause.downcast_ref::<mlua::Error>(),
+                Some(mlua::Error::MemoryError(_))
+            )
+        });
+        let stop = if out_of_memory {
+            Stop::OutOfMemory
+        } else if work > WORK_BUDGET {
+            Stop::OutOfTime
+        } else {
+            Stop::Error
+        };
+        ScriptError {
+            stop,
+            ..ScriptError::new(name, error)
         }
     }
 }
@@ -50,16 +83,92 @@ impl fmt::Display for ScriptError {
 
 impl std::error::Error for ScriptError {}
 
+/// The memory all scripts may use together (`game-mechanics/MISC.md`, Script memory): one total
+/// for the scripts of the base game and of every mod added up. A script that is loaded holds what
+/// it uses until it is dropped; a script that loads may use what the others do not hold. Clones
+/// share the same total.
+#[derive(Debug, Clone)]
+pub struct ScriptMemory(Arc<MemoryTotal>);
+
+#[derive(Debug)]
+struct MemoryTotal {
+    limit: AtomicUsize,
+    held: AtomicUsize,
+}
+
+impl ScriptMemory {
+    /// A total of `limit` bytes, of which nothing is held.
+    pub fn new(limit: usize) -> ScriptMemory {
+        ScriptMemory(Arc::new(MemoryTotal {
+            limit: AtomicUsize::new(limit),
+            held: AtomicUsize::new(0),
+        }))
+    }
+
+    /// The total the game's scripts share, which the script memory setting sets. It starts at
+    /// the starting value of the setting.
+    pub fn game() -> &'static ScriptMemory {
+        static GAME: OnceLock<ScriptMemory> = OnceLock::new();
+        GAME.get_or_init(|| {
+            ScriptMemory::new(bytes(
+                u64::from(crate::settings::STARTING_SCRIPT_MEMORY) * crate::settings::MIB,
+            ))
+        })
+    }
+
+    /// The total, in bytes.
+    pub fn limit(&self) -> usize {
+        self.0.limit.load(Ordering::Relaxed)
+    }
+
+    /// Sets the total to `limit` bytes. Scripts loaded from now on are held to it.
+    pub fn set_limit(&self, limit: usize) {
+        self.0.limit.store(limit, Ordering::Relaxed);
+    }
+
+    /// What a script that loads now may use, in bytes: the total less what loaded scripts hold.
+    fn available(&self) -> usize {
+        self.limit()
+            .saturating_sub(self.0.held.load(Ordering::Relaxed))
+    }
+
+    fn hold(&self, used: usize) {
+        self.0.held.fetch_add(used, Ordering::Relaxed);
+    }
+
+    fn release(&self, used: usize) {
+        let _ = self
+            .0
+            .held
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |held| {
+                Some(held.saturating_sub(used))
+            });
+    }
+}
+
+/// `count` bytes as a size in memory, the largest size where it does not fit.
+pub fn bytes(count: u64) -> usize {
+    usize::try_from(count).unwrap_or(usize::MAX)
+}
+
 /// One loaded script with its own Lua state, so that it cannot see or change another script.
 pub struct Script {
     name: String,
-    lua: Lua,
-    work: Rc<Cell<u32>>,
+    /// The script's state, kept for as long as the script is loaded; what it uses is `held`.
+    _state: Lua,
+    memory: ScriptMemory,
+    held: usize,
+}
+
+impl Drop for Script {
+    fn drop(&mut self) {
+        self.memory.release(self.held);
+    }
 }
 
 impl Script {
-    /// Loads `source` as the script `name`. The top level of the script runs once, within the
-    /// work budget.
+    /// Loads `source` as the script `name`, within the game's script memory. The top level of
+    /// the script runs once, within the work budget.
     pub fn load(name: &str, source: &str) -> Result<Script, ScriptError> {
         Script::load_with(name, source, |_| Ok(()))
     }
@@ -71,12 +180,25 @@ impl Script {
         source: &str,
         setup: impl FnOnce(&Lua) -> mlua::Result<()>,
     ) -> Result<Script, ScriptError> {
-        let fail = |error: mlua::Error| ScriptError::new(name, error);
+        Script::load_within(ScriptMemory::game(), name, source, setup)
+    }
+
+    /// Like [`Script::load_with`], within the script memory `memory`. A script that would take
+    /// more than the others leave of it is stopped, with [`Stop::OutOfMemory`].
+    pub fn load_within(
+        memory: &ScriptMemory,
+        name: &str,
+        source: &str,
+        setup: impl FnOnce(&Lua) -> mlua::Result<()>,
+    ) -> Result<Script, ScriptError> {
+        let work = Rc::new(Cell::new(0_u32));
+        let fail = |error: mlua::Error| ScriptError::from_lua(name, &error, work.get());
         let libraries = StdLib::MATH | StdLib::STRING | StdLib::TABLE | StdLib::UTF8 | StdLib::BIT;
         let lua = Lua::new_with(libraries, LuaOptions::default()).map_err(fail)?;
-        lua.set_memory_limit(MEMORY_LIMIT).map_err(fail)?;
+        // A limit of zero would be no limit at all; one byte stops the first allocation.
+        lua.set_memory_limit(memory.available().max(1))
+            .map_err(fail)?;
         setup(&lua).map_err(fail)?;
-        let work = Rc::new(Cell::new(0_u32));
         let counted = Rc::clone(&work);
         lua.set_interrupt(move |_| {
             let done = counted.get().saturating_add(1);
@@ -88,19 +210,16 @@ impl Script {
             }
         });
         lua.sandbox(true).map_err(fail)?;
-        let script = Script {
+        work.set(0);
+        lua.load(source).set_name(name).exec().map_err(fail)?;
+        let held = lua.used_memory();
+        memory.hold(held);
+        Ok(Script {
             name: name.to_owned(),
-            lua,
-            work,
-        };
-        script.work.set(0);
-        script
-            .lua
-            .load(source)
-            .set_name(name)
-            .exec()
-            .map_err(fail)?;
-        Ok(script)
+            _state: lua,
+            memory: memory.clone(),
+            held,
+        })
     }
 
     /// The name the script was loaded under.
@@ -158,16 +277,58 @@ pub(crate) mod tests {
     fn a_script_that_loops_forever_while_loading_is_stopped() {
         let error = Script::load("loop_on_load", &fixture("loop_on_load")).err();
         assert!(error.is_some(), "the load must fail, not hang");
+        assert_eq!(error.map(|error| error.stop), Some(Stop::OutOfTime));
+    }
+
+    /// A script memory of `mib` MiB of its own, so that a test shares nothing with another.
+    pub(crate) fn memory_of(mib: usize) -> ScriptMemory {
+        ScriptMemory::new(mib * 1024 * 1024)
+    }
+
+    /// A script that keeps about `mib` MiB, in a global, for as long as it is loaded.
+    pub(crate) fn keeping(mib: usize) -> String {
+        // Each MiB is a string of its own, made in one piece, so that none is shared and little
+        // is left over for the garbage collector.
+        format!(
+            "kept = {{}} for i = 1, {mib} do \
+             kept[i] = string.rep(string.char(65 + i % 26, 65 + math.floor(i / 26)), 512 * 1024 - 32) \
+             end"
+        )
     }
 
     #[test]
     fn a_script_that_takes_too_much_memory_is_stopped() {
-        let error = Script::load("memory_hog", &fixture("memory_hog"))
+        let error =
+            Script::load_within(&memory_of(16), "memory_hog", &fixture("memory_hog"), |_| {
+                Ok(())
+            })
             .err()
             .expect("must be stopped");
-        assert!(
-            error.message.contains("memory"),
+        assert_eq!(
+            error.stop,
+            Stop::OutOfMemory,
             "stopped by the memory limit, not by something else: {error}"
+        );
+    }
+
+    #[test]
+    fn the_script_memory_is_one_total_for_all_scripts_together() {
+        // game-mechanics/MISC.md, Script memory: one total for all scripts, not a limit for each.
+        let memory = memory_of(32);
+        let first = Script::load_within(&memory, "first", &keeping(20), |_| Ok(()));
+        assert!(first.is_ok(), "20 MiB fit in 32: {:?}", first.err());
+        let second = Script::load_within(&memory, "second", &keeping(20), |_| Ok(()));
+        assert_eq!(
+            second.err().map(|error| error.stop),
+            Some(Stop::OutOfMemory),
+            "20 MiB more do not fit beside the first script's 20"
+        );
+        drop(first);
+        let after = Script::load_within(&memory, "after", &keeping(20), |_| Ok(()));
+        assert!(
+            after.is_ok(),
+            "what an unloaded script held is free again: {:?}",
+            after.err()
         );
     }
 

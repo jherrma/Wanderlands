@@ -33,6 +33,9 @@ serde_json = "1"
 # Scripts (src/scripting/, issue 777): Luau, which accepts Lua 5.1 syntax, built from its bundled
 # source with a C++17 compiler, so no system library is needed.
 mlua = { version = "0.12", default-features = false, features = ["luau", "vendored"] }
+# How much memory the computer has, for the largest script memory the settings offer
+# (game-mechanics/MISC.md, Script memory). The engine's diagnostics already depend on it.
+sysinfo = { version = "0.39", default-features = false, features = ["system"] }
 
 # The mouse's own movement on macOS 14 and later (src/player/mac_mouse.rs, issue 307).
 [target.'cfg(target_os = "macos")'.dependencies]

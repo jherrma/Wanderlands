@@ -1,0 +1,458 @@
+//! The message area (`specification/MENUS.md`, Messages): text messages from the game itself,
+//! such as a script that was stopped, shown as lines in the world. Chat between players will use
+//! the same area, so a message is only a line of text.
+//!
+//! A message stays readable for [`READABLE_SECONDS`] after it is first shown and then fades over
+//! [`FADE_SECONDS`]. The area keeps the last [`KEPT_MESSAGES`] messages of the session; the
+//! message key (`specification/CONTROLS.md`) opens it to read them, and the mouse wheel scrolls
+//! through them while it is open. A message posted before a world is open waits in the
+//! [`MessageLog`] and is first shown when a world opens; the main menu shows none.
+//!
+//! A message never takes the player's input, and the area sits at the left of the screen,
+//! above the bars over the hotbar, so it covers none of the controls the player needs. While a
+//! screen such as the inventory is open, the messages are hidden so they cover nothing on it.
+
+use std::collections::VecDeque;
+
+use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
+use bevy::prelude::*;
+
+use crate::app_state::{AppState, InGameOverlay, OpensOverlay, playing};
+use crate::hud::hotbar::HOTBAR_TOP;
+use crate::text::font::interface_text;
+
+/// How long a message stays fully readable after it is first shown, in seconds.
+pub const READABLE_SECONDS: f64 = 8.0;
+/// How long a message then takes to fade away, in seconds.
+pub const FADE_SECONDS: f64 = 1.0;
+/// How many messages the area keeps; an older one is forgotten.
+pub const KEPT_MESSAGES: usize = 100;
+/// The key that opens and closes the message area (`specification/CONTROLS.md`).
+pub const MESSAGES_KEY: KeyCode = KeyCode::KeyT;
+
+/// The space between the area and the left edge of the window, in logical pixels.
+/// Placeholder: no spec gives it.
+const LEFT: f32 = 8.0;
+/// How far the bottom of the area is above the top of the hotbar: above the bars and the air
+/// bubbles over the hotbar. Placeholder.
+const ABOVE_HOTBAR: f32 = 96.0;
+/// The width of the area. Placeholder.
+const WIDTH: f32 = 360.0;
+/// The largest share of the window's height the area takes, in percent. Placeholder.
+const MOST_HEIGHT: f32 = 45.0;
+/// The padding around a line. Placeholder.
+const LINE_PADDING: f32 = 2.0;
+/// How far one step of the mouse wheel scrolls the open area, in logical pixels.
+const WHEEL_STEP: f32 = 24.0;
+/// The panel behind a line and behind the open area, so the text stays readable over bright
+/// sky and snow. Placeholder art.
+const LINE_BACKGROUND: Color = Color::srgba(0.0, 0.0, 0.0, 0.45);
+const OPEN_BACKGROUND: Color = Color::srgba(0.0, 0.0, 0.0, 0.6);
+
+/// One message: its text and, once it has been shown in a world, when, in seconds of the
+/// game's running time.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Message {
+    id: u64,
+    pub text: String,
+    shown_at: Option<f64>,
+}
+
+impl Message {
+    /// How readable the message is at `now`: 1 for fully, 0 for faded away or not yet shown.
+    pub fn opacity(&self, now: f64) -> f32 {
+        self.shown_at.map_or(0.0, |shown| opacity(now - shown))
+    }
+}
+
+/// How readable a message is `seconds` after it was first shown: fully for
+/// [`READABLE_SECONDS`], then less and less over [`FADE_SECONDS`], then not at all.
+pub fn opacity(seconds: f64) -> f32 {
+    if !seconds.is_finite() || seconds < READABLE_SECONDS {
+        return 1.0;
+    }
+    let fading = (seconds - READABLE_SECONDS) / FADE_SECONDS;
+    (1.0 - fading).clamp(0.0, 1.0) as f32
+}
+
+/// The messages of the session, oldest first, at most [`KEPT_MESSAGES`].
+#[derive(Resource, Debug, Default)]
+pub struct MessageLog {
+    messages: VecDeque<Message>,
+    next_id: u64,
+}
+
+impl MessageLog {
+    /// Adds a message. It is shown in the world that is open, or in the next one that opens.
+    pub fn post(&mut self, text: impl Into<String>) {
+        self.messages.push_back(Message {
+            id: self.next_id,
+            text: text.into(),
+            shown_at: None,
+        });
+        self.next_id = self.next_id.wrapping_add(1);
+        while self.messages.len() > KEPT_MESSAGES {
+            self.messages.pop_front();
+        }
+    }
+
+    /// The kept messages, oldest first.
+    pub fn messages(&self) -> impl Iterator<Item = &Message> {
+        self.messages.iter()
+    }
+
+    /// Marks every message not yet shown as shown at `now`.
+    fn show_new(&mut self, now: f64) {
+        for message in &mut self.messages {
+            message.shown_at.get_or_insert(now);
+        }
+    }
+}
+
+/// The message area in the world.
+#[derive(Component, Debug)]
+pub struct MessageArea;
+
+/// The line of the message with this id.
+#[derive(Component, Debug)]
+pub struct MessageLine(u64);
+
+/// How far the open area is scrolled up from its newest message, in logical pixels.
+#[derive(Resource, Debug, Default)]
+struct ScrolledUp(f32);
+
+/// The message log, the area in every world and the key that opens it.
+pub struct MessagesPlugin;
+
+impl Plugin for MessagesPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<MessageLog>()
+            .init_resource::<ScrolledUp>()
+            // The input plugin adds it in the game; a test app may not have it.
+            .add_message::<MouseWheel>()
+            .add_systems(OnEnter(AppState::InGame), spawn_area)
+            .add_systems(OnEnter(InGameOverlay::Messages), scroll_to_newest)
+            .add_systems(
+                Update,
+                (
+                    toggle_area.in_set(OpensOverlay).run_if(playing),
+                    (show_messages, scroll_area)
+                        .chain()
+                        .after(OpensOverlay)
+                        .run_if(in_state(AppState::InGame)),
+                ),
+            );
+    }
+}
+
+/// Spawns the empty area with every world; it goes when the player leaves the world.
+fn spawn_area(mut commands: Commands) {
+    commands.spawn((
+        DespawnOnExit(AppState::InGame),
+        MessageArea,
+        Pickable::IGNORE,
+        ScrollPosition::default(),
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(LEFT),
+            bottom: px(HOTBAR_TOP + ABOVE_HOTBAR),
+            width: px(WIDTH),
+            max_width: percent(100),
+            max_height: percent(MOST_HEIGHT),
+            flex_direction: FlexDirection::Column,
+            overflow: Overflow::scroll_y(),
+            ..default()
+        },
+        BackgroundColor(Color::NONE),
+    ));
+}
+
+/// The message key opens the area during play while no other screen is open, and closes it
+/// again.
+fn toggle_area(
+    keys: Res<ButtonInput<KeyCode>>,
+    overlay: Option<Res<State<InGameOverlay>>>,
+    next: Option<ResMut<NextState<InGameOverlay>>>,
+) {
+    if !keys.just_pressed(MESSAGES_KEY) {
+        return;
+    }
+    let (Some(overlay), Some(mut next)) = (overlay, next) else {
+        return;
+    };
+    match overlay.get() {
+        InGameOverlay::None => next.set(InGameOverlay::Messages),
+        InGameOverlay::Messages => next.set(InGameOverlay::None),
+        _ => {}
+    }
+}
+
+fn scroll_to_newest(mut scrolled: ResMut<ScrolledUp>) {
+    scrolled.0 = 0.0;
+}
+
+/// What [`show_messages`] changes on a line.
+type MessageLineParts = (
+    Entity,
+    &'static MessageLine,
+    &'static mut Node,
+    &'static mut TextColor,
+    &'static mut BackgroundColor,
+);
+
+/// Gives every kept message a line in the area and shows it: all of them while the area is
+/// open, otherwise those still readable, fading as they go. Messages not yet shown count as
+/// shown from now on.
+fn show_messages(
+    mut commands: Commands,
+    time: Res<Time<Real>>,
+    mut log: ResMut<MessageLog>,
+    overlay: Option<Res<State<InGameOverlay>>>,
+    mut areas: Query<(Entity, &mut BackgroundColor), With<MessageArea>>,
+    mut lines: Query<MessageLineParts, Without<MessageArea>>,
+) {
+    let now = time.elapsed_secs_f64();
+    if log.messages().any(|message| message.shown_at.is_none()) {
+        log.show_new(now);
+    }
+    let open = overlay
+        .as_deref()
+        .map(State::get)
+        .is_some_and(|overlay| *overlay == InGameOverlay::Messages);
+    let covered = overlay
+        .as_deref()
+        .map(State::get)
+        .is_some_and(|overlay| !matches!(overlay, InGameOverlay::None | InGameOverlay::Messages));
+    let Ok((area, mut area_colour)) = areas.single_mut() else {
+        return;
+    };
+    area_colour.set_if_neq(BackgroundColor(if open {
+        OPEN_BACKGROUND
+    } else {
+        Color::NONE
+    }));
+    let mut seen = Vec::new();
+    for (entity, line, mut node, mut colour, mut background) in &mut lines {
+        let Some(message) = log.messages().find(|message| message.id == line.0) else {
+            commands.entity(entity).despawn();
+            continue;
+        };
+        seen.push(line.0);
+        let shown = if open {
+            1.0
+        } else if covered {
+            0.0
+        } else {
+            message.opacity(now)
+        };
+        let display = if shown > 0.0 {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if node.display != display {
+            node.display = display;
+        }
+        colour.set_if_neq(TextColor(Color::WHITE.with_alpha(shown)));
+        let alpha = if open {
+            0.0
+        } else {
+            LINE_BACKGROUND.alpha() * shown
+        };
+        background.set_if_neq(BackgroundColor(LINE_BACKGROUND.with_alpha(alpha)));
+    }
+    for message in log.messages().filter(|message| !seen.contains(&message.id)) {
+        commands.entity(area).with_child((
+            MessageLine(message.id),
+            Pickable::IGNORE,
+            Text::new(message.text.clone()),
+            interface_text(1.0),
+            TextColor(Color::WHITE.with_alpha(0.0)),
+            Node {
+                display: Display::None,
+                padding: UiRect::all(px(LINE_PADDING)),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            BackgroundColor(Color::NONE),
+        ));
+    }
+}
+
+/// Keeps the area on its newest message, and while it is open lets the mouse wheel scroll it
+/// up through the older ones.
+fn scroll_area(
+    mut wheel: MessageReader<MouseWheel>,
+    overlay: Option<Res<State<InGameOverlay>>>,
+    mut scrolled: ResMut<ScrolledUp>,
+    mut areas: Query<(&mut ScrollPosition, &ComputedNode, &Children), With<MessageArea>>,
+    lines: Query<&ComputedNode, With<MessageLine>>,
+) {
+    let turned: f32 = wheel
+        .read()
+        .map(|turn| match turn.unit {
+            MouseScrollUnit::Line => turn.y * WHEEL_STEP,
+            MouseScrollUnit::Pixel => turn.y,
+        })
+        .filter(|turned| turned.is_finite())
+        .sum();
+    let open = overlay.is_some_and(|overlay| *overlay.get() == InGameOverlay::Messages);
+    if !open {
+        scrolled.0 = 0.0;
+    }
+    for (mut scroll, area, children) in &mut areas {
+        let scale = area.inverse_scale_factor();
+        let view = area.size().y * scale;
+        let content: f32 = lines
+            .iter_many(children)
+            .flatten()
+            .map(|line| line.size().y * scale)
+            .sum();
+        let furthest = (content - view).max(0.0);
+        if open {
+            scrolled.0 = (scrolled.0 + turned).clamp(0.0, furthest);
+        }
+        let wanted = furthest - scrolled.0;
+        if wanted.is_finite() && scroll.y != wanted {
+            scroll.y = wanted;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_message_is_readable_for_8_seconds_then_fades_away_over_1_second() {
+        // specification/MENUS.md, Messages.
+        assert_eq!(opacity(0.0), 1.0);
+        assert_eq!(opacity(7.99), 1.0, "still readable just before 8 seconds");
+        let halfway = opacity(8.5);
+        assert!(0.0 < halfway && halfway < 1.0, "fading at 8.5 s: {halfway}");
+        assert!(opacity(8.75) < halfway, "fading further");
+        assert_eq!(opacity(9.0), 0.0, "gone after 9 seconds");
+        assert_eq!(opacity(60.0), 0.0);
+    }
+
+    use bevy::state::app::StatesPlugin;
+    use bevy::time::TimeUpdateStrategy;
+    use std::time::Duration;
+
+    use crate::app_state::PauseState;
+
+    /// One update of the test app: a tenth of a second of the game's running time.
+    const UPDATE: Duration = Duration::from_millis(100);
+
+    /// A test app on the main menu with the message area, whose time moves on by [`UPDATE`]
+    /// each update.
+    fn app_on_the_main_menu() -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(UPDATE))
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_state::<AppState>()
+            .add_sub_state::<PauseState>()
+            .add_sub_state::<InGameOverlay>()
+            .add_plugins(MessagesPlugin);
+        app.update();
+        app
+    }
+
+    fn enter_the_world(app: &mut App) {
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::InGame);
+        app.update();
+        app.update();
+    }
+
+    /// Updates the app for `seconds` of the game's running time.
+    fn wait(app: &mut App, seconds: f32) {
+        let updates = (seconds / UPDATE.as_secs_f32()).round() as usize;
+        for _ in 0..updates {
+            app.update();
+        }
+    }
+
+    /// Whether the line of the message `text` is on screen.
+    fn shown(app: &mut App, text: &str) -> bool {
+        let mut lines = app
+            .world_mut()
+            .query_filtered::<(&Text, &Node, &TextColor), With<MessageLine>>();
+        lines.iter(app.world()).any(|(line, node, colour)| {
+            line.0 == text && node.display != Display::None && colour.0.alpha() > 0.0
+        })
+    }
+
+    fn tap(app: &mut App, key: KeyCode) {
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(key);
+        app.update();
+        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        keys.release(key);
+        keys.clear();
+        app.update();
+    }
+
+    #[test]
+    fn a_message_from_before_a_world_opens_is_shown_when_it_opens_and_fades_away() {
+        // specification/MENUS.md, Messages: the main menu shows no messages; a message from
+        // before a world is open is shown as soon as one opens, readable for 8 seconds.
+        let mut app = app_on_the_main_menu();
+        app.world_mut()
+            .resource_mut::<MessageLog>()
+            .post("stopped while starting");
+        wait(&mut app, 20.0);
+        assert!(
+            !shown(&mut app, "stopped while starting"),
+            "not on the main menu"
+        );
+        enter_the_world(&mut app);
+        assert!(
+            shown(&mut app, "stopped while starting"),
+            "shown in the world"
+        );
+        wait(&mut app, 7.5);
+        assert!(
+            shown(&mut app, "stopped while starting"),
+            "readable for 8 seconds"
+        );
+        wait(&mut app, 2.0);
+        assert!(
+            !shown(&mut app, "stopped while starting"),
+            "gone after 9 seconds"
+        );
+    }
+
+    #[test]
+    fn the_message_key_opens_the_area_with_the_older_messages_and_closes_it() {
+        // specification/MENUS.md, Messages; specification/CONTROLS.md: T.
+        let mut app = app_on_the_main_menu();
+        enter_the_world(&mut app);
+        app.world_mut().resource_mut::<MessageLog>().post("older");
+        wait(&mut app, 12.0);
+        assert!(!shown(&mut app, "older"), "faded away");
+        tap(&mut app, MESSAGES_KEY);
+        assert!(shown(&mut app, "older"), "the open area shows it again");
+        tap(&mut app, MESSAGES_KEY);
+        assert!(!shown(&mut app, "older"), "closed again");
+    }
+
+    #[test]
+    fn the_log_keeps_the_last_100_messages() {
+        let mut log = MessageLog::default();
+        for number in 0..150 {
+            log.post(format!("message {number}"));
+        }
+        let kept: Vec<&str> = log.messages().map(|m| m.text.as_str()).collect();
+        assert_eq!(kept.len(), 100);
+        assert_eq!(
+            kept.first(),
+            Some(&"message 50"),
+            "the oldest are forgotten"
+        );
+        assert_eq!(kept.last(), Some(&"message 149"));
+    }
+}
