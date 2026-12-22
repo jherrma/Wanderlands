@@ -86,6 +86,7 @@ How strongly the world behind a glass piece is blurred (the blur radius).
 | Result slot of the workbench | 72 |
 | Result slot of the inventory's quick crafting | 64 |
 | Gap between slots | 6 |
+| Gap between the inventory's four equipment slots, side by side | 8 |
 | Item picture in a slot | 32, centred |
 | Button height | 44 |
 | Text field height | 44 |
@@ -120,7 +121,8 @@ How strongly the world behind a glass piece is blurred (the blur radius).
 ## Interface: icons
 
 - Item pictures in slots, in the hotbar and on the pointer: 32 across.
-- Status icons of the bars, equipment outlines and small marks (warning): 16 across.
+- Equipment outlines: 32 across.
+- Status icons of the bars and small marks (warning): 16 across.
 
 ## Interface: HUD
 
@@ -156,6 +158,6 @@ Sizes of the panels, at the units above.
 | Pause menu | panel 360 wide; buttons 312 wide, 10 apart |
 | Difficulty | panel 420 wide; rows 52 high, 8 apart |
 | Death screen | panel 420 by 196 |
-| Workbench | panel 564 by 636; character preview 118 by 226; crafting card 326 by 226; 10 between the parts of the top row |
+| Workbench | panel 564 by 546; character preview 118 by 226; crafting card 326 by 226; 10 between the parts of the top row |
 | Item list | panel 288 wide, 12 from the inventory panel, padding 24; slots and gaps as in the inventory; scrollbar 8 from the grid |
 | Panels side by side | at least 16 free at each window edge |

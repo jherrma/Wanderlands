@@ -141,7 +141,6 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - Inventory: the title of the inventory screen.
 - Workbench: the title of the workbench screen (the block's name, listed above).
 - Backpack: the label of the grid of further slots, on the inventory and every screen with slots.
-- Hotbar: the label of the hotbar row on the screens with slots.
 - Character: the label of the preview of the player's figure.
 - Equipment: the label of the four equipment slots; head, body, legs, feet name the slots (descriptions, not labels).
 - equipment slot: a slot for something worn (a description, not a label).
