@@ -138,6 +138,36 @@ fn running_through_shallow_water_treads_the_tilled_dirt_under_it() {
 }
 
 #[test]
+fn flying_or_swimming_fast_along_tilled_dirt_leaves_it_as_it_is() {
+    // Low over the ground, with the feet on it, but not running across it.
+    for swimming in [false, true] {
+        let mut yard = field();
+        if swimming {
+            for x in -2..=2 {
+                for z in -20..=2 {
+                    for y in 65..=67 {
+                        yard.set(IVec3::new(x, y, z), Some(crate::blocks::breaking::WATER_ID));
+                    }
+                }
+            }
+        }
+        let mut app = app_in_the_yard(GameMode::Creative, yard);
+        let mut bodies = app.world_mut().query::<&mut Body>();
+        for mut body in bodies.iter_mut(app.world_mut()) {
+            body.flying = !swimming;
+        }
+        // Flying is fast enough to leave the field, which ends at -20.
+        let passed = go_ahead(&mut app, true);
+        for passed in passed.into_iter().filter(|pos| pos.z >= -20) {
+            assert_eq!(block(&app, passed).as_deref(), Some(TILLED_DIRT_ID));
+        }
+        let body = player_body(&mut app);
+        assert_eq!((body.flying, body.swimming_pose), (!swimming, swimming));
+        assert_eq!(body.feet.y, 65.0, "the feet are on the ground");
+    }
+}
+
+#[test]
 fn walking_and_standing_on_tilled_dirt_leaves_it_as_it_is() {
     let mut app = app_in_the_yard(GameMode::Survival, field());
     update(&mut app, 20);
