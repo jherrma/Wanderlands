@@ -19,7 +19,7 @@ use bevy::prelude::*;
 
 use crate::app_state::{AppState, InGameOverlay, OpensOverlay, playing};
 use crate::glass::{GLASS_EDGE, Glass, GlassKind};
-use crate::hud::hotbar::HOTBAR_TOP;
+use crate::hud::{HudPart, hotbar::HOTBAR_TOP};
 use crate::text::font::text_font;
 use crate::theme::{Ink, Paint, SHEET_CORNER, TextStyle};
 
@@ -147,6 +147,7 @@ impl Plugin for MessagesPlugin {
 fn spawn_area(mut commands: Commands) {
     commands.spawn((
         DespawnOnExit(AppState::InGame),
+        HudPart,
         MessageArea,
         Pickable::IGNORE,
         ScrollPosition::default(),

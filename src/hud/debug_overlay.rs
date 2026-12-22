@@ -16,6 +16,7 @@
 
 use bevy::prelude::*;
 
+use super::HudPart;
 use crate::app_state::{AppState, playing};
 use crate::glass::glass_sheet;
 use crate::player::movement::Body;
@@ -112,6 +113,7 @@ fn spawn_overlay(mut commands: Commands) {
     commands.insert_resource(FrameRateMeter::default());
     commands.spawn((
         DespawnOnExit(AppState::InGame),
+        HudPart,
         DebugOverlay,
         Visibility::Hidden,
         Pickable::IGNORE,

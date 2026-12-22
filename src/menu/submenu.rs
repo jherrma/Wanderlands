@@ -1,18 +1,18 @@
 //! What every submenu shares (`specification/MENUS.md`, Submenus): a glass
-//! panel over the softened scene, of which only the colours remain, and one
-//! key that closes it and goes back one step to the menu it came from.
+//! panel over what lies behind it, and one key that closes it and goes back
+//! one step to the menu it came from. The scene behind most submenus is
+//! softened, so that only its colours remain; the game world behind the
+//! in-game menu, the difficulty screen and the death screen stays sharp under
+//! a thin colour (`specification/INTERFACE.md`, Backdrops).
 
 use bevy::prelude::*;
 
-use crate::glass::{GLASS_EDGE, Glass, GlassKind, glass_panel};
+use crate::glass::{GLASS_EDGE, Glass, GlassKind};
 use crate::text::font::{interface_text, painted_text};
-use crate::theme::{
-    CONTENT_WIDTH, PANEL_CORNER, PANEL_PADDING, Paint, SPACE_BUTTONS, SPACE_GROUPS, SPACE_SMALL,
-    TextStyle,
-};
+use crate::theme::{Fill, PANEL_CORNER, PANEL_PADDING, Paint, SPACE_GROUPS, TextStyle};
 
-/// The room above the name of a panel of a fixed size, as the approved
-/// mockups draw it (`assets-src/ui-mockups/`).
+/// The room above the name of a panel, as the approved mockups draw it
+/// (`assets-src/ui-mockups/`).
 const ABOVE_NAME: f32 = 20.0;
 
 /// The key that closes a submenu and goes back one step. No spec names it;
@@ -23,14 +23,27 @@ pub const BACK_KEY: KeyCode = KeyCode::Escape;
 /// The label of the button that goes back one step, as the back key does.
 pub const BACK_LABEL: &str = "Back";
 
-/// The root of a submenu: the softened scene and everything on it.
+/// The root of a submenu: what it lays over the scene behind it, and
+/// everything on that.
 #[derive(Component)]
 pub struct Submenu;
 
 /// The root of a submenu: it covers the whole screen, above the main menu
 /// and the game, with the softened scene, and centres its panel
-/// ([`submenu_panel`]).
+/// ([`sized_panel`]).
 pub fn submenu_screen() -> impl Bundle {
+    (covering(), Glass::backdrop())
+}
+
+/// The root of a screen over the game world, which stays sharp behind it
+/// under the thin colour of `wash`. Its panel is a
+/// [`panel_over`] the same colour.
+pub(super) fn world_screen(wash: Paint) -> impl Bundle {
+    (covering(), Fill(wash))
+}
+
+/// A submenu's root over the whole screen, with its panel in the middle.
+fn covering() -> impl Bundle {
     (
         Submenu,
         GlobalZIndex(10),
@@ -43,32 +56,25 @@ pub fn submenu_screen() -> impl Bundle {
             align_items: AlignItems::Center,
             ..default()
         },
-        Glass::backdrop(),
     )
 }
 
-/// The panel of a submenu, a centred column of what the submenu holds.
-pub fn submenu_panel() -> impl Bundle {
-    glass_panel(
-        Glass::new(GlassKind::Panel).over(Paint::Veil),
-        Node {
-            flex_direction: FlexDirection::Column,
-            align_items: AlignItems::Center,
-            row_gap: px(SPACE_BUTTONS),
-            flex_shrink: 0.0,
-            ..default()
-        },
-    )
-}
-
-/// The panel of a submenu whose size the game spec gives, `size` with its
-/// edge: a column that starts with its name ([`panel_head`]).
+/// The panel of a submenu over the softened scene whose size the game spec
+/// gives, `size` with its edge: a column that starts with its name
+/// ([`panel_head`]).
 pub(super) fn sized_panel(size: Vec2) -> impl Bundle {
+    panel_over(Paint::Veil, size.x, px(size.y))
+}
+
+/// The same, `width` wide with its edge and `height` high, over a screen in
+/// the colour of `behind`. With an `auto()` height it is as high as what it
+/// holds.
+pub(super) fn panel_over(behind: Paint, width: f32, height: Val) -> impl Bundle {
     (
-        Glass::new(GlassKind::Panel).over(Paint::Veil),
+        Glass::new(GlassKind::Panel).over(behind),
         Node {
-            width: px(size.x),
-            height: px(size.y),
+            width: px(width),
+            height,
             flex_direction: FlexDirection::Column,
             flex_shrink: 0.0,
             padding: UiRect {
@@ -146,39 +152,4 @@ pub(super) fn show_problem(problem: Option<&str>, texts: &mut Query<&mut Text, W
             text.0 = wanted.to_owned();
         }
     }
-}
-
-/// The head of a submenu that lays its rows out in the content column: the
-/// submenu's name, large, and one quiet line under it, both starting at the
-/// column's left edge.
-pub fn submenu_header(title: &str, hint: &str) -> impl Bundle {
-    (
-        Node {
-            width: px(CONTENT_WIDTH),
-            flex_direction: FlexDirection::Column,
-            row_gap: px(SPACE_SMALL),
-            margin: UiRect::bottom(px(SPACE_BUTTONS)),
-            ..default()
-        },
-        children![
-            (Text::new(title), interface_text(TextStyle::PanelTitle)),
-            (
-                Text::new(hint),
-                painted_text(TextStyle::Hint, Paint::SecondaryText),
-            ),
-        ],
-    )
-}
-
-/// The foot of a submenu that lays its rows out in the content column: one
-/// button, such as **Back**, at the column's left edge.
-pub fn submenu_footer(button: impl Bundle) -> impl Bundle {
-    (
-        Node {
-            width: px(CONTENT_WIDTH),
-            margin: UiRect::top(px(SPACE_BUTTONS)),
-            ..default()
-        },
-        children![button],
-    )
 }

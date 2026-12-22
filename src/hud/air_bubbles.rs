@@ -24,6 +24,7 @@ use crate::player::air::{FULL_AIR, PlayerAir};
 use crate::player::movement::Body;
 use crate::tick::TICKS_PER_SECOND;
 
+use super::HudPart;
 use super::hotbar::{HOTBAR_TOP, HOTBAR_WIDTH};
 use super::vitals::{ABOVE_HOTBAR, ICON_GAP, ICON_SIZE};
 
@@ -147,6 +148,7 @@ fn spawn_row(
     }
     commands
         .spawn((
+            HudPart,
             AirRow,
             DespawnOnExit(AppState::InGame),
             Visibility::Hidden,

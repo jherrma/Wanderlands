@@ -18,6 +18,7 @@ use crate::items::stack::ItemStack;
 use crate::player::eating::{BITE_TICKS, EATING_TICKS, Eating};
 use crate::sound::play::PlayerSound;
 
+use super::HudPart;
 use super::hotbar::HOTBAR_TOP;
 use super::slots::{ICON_SIZE, ItemIcons};
 
@@ -155,6 +156,7 @@ const FOOD_REST_TOP: f32 = (STAGE_SIZE - FOOD_SIZE) / 2.0;
 fn spawn_eating_view(mut commands: Commands) {
     commands
         .spawn((
+            HudPart,
             EatingView,
             DespawnOnExit(AppState::InGame),
             Visibility::Hidden,

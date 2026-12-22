@@ -1,15 +1,17 @@
 //! The in-game menu, also called the pause menu (`specification/MENUS.md`,
-//! The in-game menu): Escape opens it during play, on a solid background.
+//! The in-game menu; `specification/INTERFACE.md`, Pause menu): Escape opens
+//! it during play, over the slightly dimmed world.
 //!
 //! It offers, in this order, **Resume**, which closes it and returns to
 //! play, **Save**, which saves the world and keeps the menu open (issue
-//! #32), **Save and Quit**, which saves the world, leaves it and returns to
+//! #32), **Save and quit**, which saves the world, leaves it and returns to
 //! the main menu, **Difficulty**, which opens the difficulty screen, where
 //! the player changes the world's difficulty (issue #854,
-//! [`super::pause_difficulty`]), and **Settings**, which opens the settings
-//! page (issue #497). When a save fails, the world stays open, the red error text shows at the bottom of the menu, and
-//! the player can resume or try again. Escape also closes the menu, as it
-//! closes every submenu.
+//! [`super::pause_difficulty`]) and whose button names the current level, and
+//! **Settings**, which opens the settings page (issue #497). When a save
+//! fails, the world stays open, the red error text shows at the bottom of the
+//! menu, and the player can resume or try again. Escape also closes the menu,
+//! as it closes every submenu.
 //!
 //! Escape opens the menu also while an in-game overlay such as the inventory
 //! is open: the overlay closes and the menu opens in its place. An overlay
@@ -28,37 +30,57 @@
 use bevy::tasks::{AsyncComputeTaskPool, Task, futures::check_ready};
 use bevy::{prelude::*, ui_widgets::Activate};
 
-use super::main_menu::menu_button;
+use super::buttons::{ButtonLabel, pause_button};
 use super::navigation::{
     MenuSelection, press_selected_on_confirm, select_hovered, selection_step, show_button_state,
     stepped,
 };
-use super::new_world::DIFFICULTY_LABEL;
-use super::pause_difficulty::PauseDifficultyPlugin;
+use super::new_world::{DIFFICULTY_LABEL, difficulty_name};
+use super::pause_difficulty::{PauseDifficultyPlugin, current_level};
 use super::settings_page::SETTINGS_LABEL;
-use super::submenu::{BACK_KEY, submenu_panel, submenu_screen};
+use super::submenu::{BACK_KEY, panel_over, world_screen};
 use crate::app_state::{AppState, InGameOverlay, OpensOverlay, PauseState, playing};
+use crate::difficulty::Difficulty;
 use crate::save::open_world::UnsavedWorld;
-use crate::save::{SaveWorldError, Saved, WorldSaver};
+use crate::save::{OpenWorld, SaveWorldError, Saved, WorldSaver};
 use crate::storage::DataFolder;
 use crate::text::font::{interface_text, painted_text};
 use crate::theme::{Paint, TextStyle};
 
+/// The name of the menu, recorded in `FEATURE-NAMES.md` as every label here.
+pub const PAUSED_TITLE: &str = "Paused";
 /// The label of the button that closes the menu and returns to play.
 pub const RESUME_LABEL: &str = "Resume";
 /// The label of the button that saves the world and keeps the menu open.
 pub const SAVE_LABEL: &str = "Save";
 /// The label of the button that saves the world and leaves it for the main
 /// menu.
-pub const SAVE_AND_QUIT_LABEL: &str = "Save and Quit";
+pub const SAVE_AND_QUIT_LABEL: &str = "Save and quit";
 
 /// The red error text at the bottom of the menu when the data folder cannot
 /// be written or a save failed (`specification/MENUS.md`, The in-game menu;
 /// `game-mechanics/SAVING.md`, When the data folder cannot be used).
-pub const CANNOT_SAVE_TEXT: &str = "The world cannot be saved: the data folder cannot be written.";
+pub const CANNOT_SAVE_TEXT: &str =
+    "The data folder cannot be written.\nThis world cannot be saved.";
 
 /// The text at the bottom of the menu while the world is being saved.
 pub const SAVING_TEXT: &str = "Saving the world...";
+
+/// The width of the panel and the space between its buttons
+/// (`game-mechanics/INTERFACE.md`, Interface: screens).
+const PANEL_WIDTH: f32 = 360.0;
+const BUTTON_GAP: f32 = 10.0;
+/// The height of the line of the menu's name, the space under it and that
+/// above the text under the buttons, beyond the gap between the buttons, as
+/// the approved mockups draw them (`assets-src/ui-mockups/`).
+const TITLE_HEIGHT: f32 = 32.0;
+const UNDER_TITLE: f32 = 20.0;
+const ABOVE_NOTE: f32 = 6.0;
+
+/// The label of the Difficulty button of a world at `level`.
+fn difficulty_label(level: Difficulty) -> String {
+    format!("{DIFFICULTY_LABEL}: {}", difficulty_name(level))
+}
 
 /// The error text at the bottom of the menu.
 #[derive(Component)]
@@ -145,7 +167,7 @@ impl MenuSelection for PauseSelection {
     }
 }
 
-/// The root of the in-game menu: the softened scene and its panel.
+/// The root of the in-game menu: the dimmed world and its panel.
 #[derive(Component)]
 pub struct PauseMenu;
 
@@ -169,6 +191,13 @@ impl Plugin for PauseMenuPlugin {
             )
             // Also when the player leaves the world from the menu.
             .add_systems(OnExit(PauseState::Paused), run_game_time)
+            // The world stays sharp behind the difficulty screen, so the menu
+            // must not be seen there.
+            .add_systems(OnExit(PauseScreen::Menu), show_menu(Visibility::Hidden))
+            .add_systems(
+                OnEnter(PauseScreen::Menu),
+                (show_menu(Visibility::Inherited), show_level),
+            )
             .add_systems(
                 Update,
                 (
@@ -241,45 +270,112 @@ fn spawn_pause_menu(
     mut commands: Commands,
     mut selection: ResMut<PauseSelection>,
     data_folder: Option<Res<DataFolder>>,
+    world: Option<Res<OpenWorld>>,
 ) {
     *selection = PauseSelection::default();
-    let menu = commands.spawn((
-        PauseMenu,
-        DespawnOnExit(PauseState::Paused),
-        submenu_screen(),
-        children![(
-            PausePanel,
-            submenu_panel(),
-            children![
-                menu_button(PauseAction::Resume, RESUME_LABEL),
-                menu_button(PauseAction::Save, SAVE_LABEL),
-                menu_button(PauseAction::SaveAndQuit, SAVE_AND_QUIT_LABEL),
-                menu_button(PauseAction::Difficulty, DIFFICULTY_LABEL),
-                menu_button(PauseAction::Settings, SETTINGS_LABEL),
-            ],
-        )],
-    ));
-    if data_folder.is_some_and(|folder| !folder.can_save()) {
-        let menu = menu.id();
-        commands.queue(move |world: &mut World| {
-            let panel = world
-                .entity(menu)
-                .get::<Children>()
-                .and_then(|children| children.first().copied());
-            if let Some(panel) = panel {
-                world.entity_mut(panel).with_child(cannot_save_text());
-            }
+    let difficulty = difficulty_label(current_level(world.as_deref()));
+    commands
+        .spawn((
+            PauseMenu,
+            DespawnOnExit(PauseState::Paused),
+            world_screen(Paint::BehindSlots),
+        ))
+        .with_children(|screen| {
+            screen
+                .spawn((
+                    PausePanel,
+                    panel_over(Paint::BehindSlots, PANEL_WIDTH, auto()),
+                ))
+                .with_children(|panel| {
+                    panel.spawn(title());
+                    panel.spawn((
+                        Node {
+                            flex_direction: FlexDirection::Column,
+                            align_items: AlignItems::Center,
+                            row_gap: px(BUTTON_GAP),
+                            ..default()
+                        },
+                        children![
+                            pause_button(PauseAction::Resume, RESUME_LABEL),
+                            pause_button(PauseAction::Save, SAVE_LABEL),
+                            pause_button(PauseAction::SaveAndQuit, SAVE_AND_QUIT_LABEL),
+                            pause_button(PauseAction::Difficulty, &difficulty),
+                            pause_button(PauseAction::Settings, SETTINGS_LABEL),
+                        ],
+                    ));
+                    if data_folder.is_some_and(|folder| !folder.can_save()) {
+                        panel.spawn(cannot_save_text());
+                    }
+                });
         });
+}
+
+/// The menu's name, centred over the buttons.
+fn title() -> impl Bundle {
+    (
+        Node {
+            height: px(TITLE_HEIGHT),
+            margin: UiRect::bottom(px(UNDER_TITLE)),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            flex_shrink: 0.0,
+            ..default()
+        },
+        children![(
+            Text::new(PAUSED_TITLE),
+            interface_text(TextStyle::PanelTitle)
+        )],
+    )
+}
+
+/// Shows or hides the menu while the pause goes on.
+fn show_menu(wanted: Visibility) -> impl Fn(Query<&mut Visibility, With<PauseMenu>>) {
+    move |mut menus| {
+        for mut visibility in &mut menus {
+            visibility.set_if_neq(wanted);
+        }
     }
+}
+
+/// The Difficulty button names the level the world has now, which the
+/// difficulty screen may have changed.
+fn show_level(
+    world: Option<Res<OpenWorld>>,
+    buttons: Query<(&PauseAction, &Children)>,
+    mut labels: Query<&mut Text, With<ButtonLabel>>,
+) {
+    let wanted = difficulty_label(current_level(world.as_deref()));
+    for (_, children) in buttons
+        .iter()
+        .filter(|(action, _)| **action == PauseAction::Difficulty)
+    {
+        for child in children {
+            if let Ok(mut label) = labels.get_mut(*child) {
+                label.set_if_neq(Text::new(wanted.clone()));
+            }
+        }
+    }
+}
+
+/// How a text stands under the buttons, centred.
+fn note() -> impl Bundle {
+    (
+        TextLayout::justify(Justify::Center),
+        Node {
+            align_self: AlignSelf::Center,
+            margin: UiRect::top(px(BUTTON_GAP + ABOVE_NOTE)),
+            ..default()
+        },
+    )
 }
 
 /// The red error text, at the bottom of the menu's panel, under the buttons.
 fn cannot_save_text() -> impl Bundle {
     (
         CannotSaveText,
-        Node::default(),
+        note(),
         Text::new(CANNOT_SAVE_TEXT),
-        painted_text(TextStyle::Hint, Paint::Danger),
+        painted_text(TextStyle::Switch, Paint::Danger),
     )
 }
 
@@ -288,7 +384,7 @@ fn cannot_save_text() -> impl Bundle {
 fn saving_text() -> impl Bundle {
     (
         SavingText,
-        Node::default(),
+        note(),
         Text::new(SAVING_TEXT),
         interface_text(TextStyle::Hint),
     )
@@ -1048,8 +1144,8 @@ mod tests {
             .map(|open| open.difficulty)
     }
 
-    /// The levels the difficulty screen shows, and the levels whose mark
-    /// is shown.
+    /// The levels the difficulty screen shows, and the level of each dot and
+    /// each word "Current" that is shown.
     fn levels_and_marked(
         app: &mut App,
     ) -> (
@@ -1112,8 +1208,8 @@ mod tests {
         assert_eq!(levels, crate::difficulty::Difficulty::ALL.to_vec());
         assert_eq!(
             Some(marked),
-            difficulty(&app).map(|current| vec![current]),
-            "only the world's current level is marked"
+            difficulty(&app).map(|current| vec![current; 2]),
+            "only the world's current level is marked, with a dot and a word"
         );
     }
 
@@ -1129,9 +1225,110 @@ mod tests {
         assert_eq!(state(&app), AppState::InGame, "the world stays open");
         assert_eq!(
             levels_and_marked(&mut app).1,
-            vec![wanted],
-            "the mark moved"
+            vec![wanted; 2],
+            "the dot and the word moved"
         );
+    }
+
+    #[test]
+    fn the_difficulty_button_names_the_worlds_level_also_after_a_change() {
+        // specification/INTERFACE.md, Pause menu: the label of Difficulty
+        // also names the world's current level, as in "Difficulty: Medium".
+        let mut app = app_with_the_menu_open();
+        let named = |app: &mut App| {
+            let level = difficulty(app).map(difficulty_name).unwrap_or_default();
+            texts(app).contains(&format!("Difficulty: {level}"))
+        };
+        assert!(named(&mut app), "when the menu opens");
+        activate(&mut app, PauseAction::Difficulty);
+        let wanted = another_level(&app);
+        choose_level(&mut app, wanted);
+        tap(&mut app, BACK_KEY);
+        assert!(named(&mut app), "back from the difficulty screen");
+    }
+
+    #[test]
+    fn the_world_stays_sharp_behind_the_menu_and_the_difficulty_screen() {
+        // specification/INTERFACE.md, Backdrops: the world stays sharp behind
+        // these two and is softened behind the settings. So the menu itself
+        // must be out of sight behind the difficulty screen.
+        use crate::glass::{Glass, GlassKind};
+        let softened = |app: &mut App| {
+            let mut glasses = app.world_mut().query::<&Glass>();
+            glasses
+                .iter(app.world())
+                .any(|glass| glass.kind == GlassKind::Backdrop)
+        };
+        let menu_seen = |app: &mut App| {
+            let mut menus = app
+                .world_mut()
+                .query_filtered::<&Visibility, With<PauseMenu>>();
+            menus
+                .iter(app.world())
+                .any(|visibility| *visibility != Visibility::Hidden)
+        };
+        let mut app = app_with_the_menu_open();
+        assert!(!softened(&mut app), "behind the menu");
+        assert!(menu_seen(&mut app));
+        activate(&mut app, PauseAction::Difficulty);
+        assert!(!softened(&mut app), "behind the difficulty screen");
+        assert!(!menu_seen(&mut app), "the menu is out of sight");
+        tap(&mut app, BACK_KEY);
+        assert!(menu_seen(&mut app), "the menu is back");
+        activate(&mut app, PauseAction::Settings);
+        assert!(softened(&mut app), "behind the settings");
+    }
+
+    #[test]
+    fn the_menu_with_its_error_and_the_difficulty_screen_fit_the_smallest_window() {
+        // specification/INTERFACE.md, The look: a panel is never cut off, down
+        // to the smallest window; Pause menu: the error is under the buttons.
+        use crate::menu::pause_difficulty::DifficultyAction;
+        use crate::menu::{inside, laid_out_menu, place_of};
+        let size = crate::app::SMALLEST_WINDOW;
+        let mut app = laid_out_menu(1.0, size, unusable());
+        app.add_plugins((PauseMenuPlugin, SavePlugin))
+            .insert_resource(MadeWorld::new(WorldSeed::chosen(1)));
+        app.insert_resource(NextState::Pending(AppState::InGame));
+        app.update();
+        app.insert_resource(NextState::Pending(PauseState::Paused));
+        let settle = |app: &mut App| (0..3).for_each(|_| app.update());
+        settle(&mut app);
+        let window = Rect::from_corners(Vec2::ZERO, size);
+        // Each lies in the window and under the one before it.
+        let check = |places: Vec<(String, Option<(Rect, f32)>)>| {
+            let mut last = window.min.y;
+            for (name, place) in places {
+                assert!(place.is_some(), "{name} is laid out");
+                let Some((place, _)) = place else { continue };
+                assert!(inside(place, window), "{name}: {place:?}");
+                assert!(place.min.y >= last, "{name} covers the one above");
+                last = place.max.y;
+            }
+        };
+        let mut places: Vec<_> = PAUSE_BUTTONS
+            .iter()
+            .map(|action| {
+                let place = place_of::<PauseAction>(&mut app, |found| found == action);
+                (format!("{action:?}"), place)
+            })
+            .collect();
+        let error = place_of::<CannotSaveText>(&mut app, |_| true);
+        places.push(("the error".to_owned(), error));
+        check(places);
+
+        activate(&mut app, PauseAction::Difficulty);
+        settle(&mut app);
+        let places = crate::difficulty::Difficulty::ALL
+            .map(DifficultyAction::Level)
+            .into_iter()
+            .chain([DifficultyAction::Back])
+            .map(|action| {
+                let place = place_of::<DifficultyAction>(&mut app, |found| *found == action);
+                (format!("{action:?}"), place)
+            })
+            .collect();
+        check(places);
     }
 
     // specification/MENUS.md, The in-game menu: the new level is saved with
