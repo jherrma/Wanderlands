@@ -124,7 +124,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 
 - colour scheme, Colour scheme: the setting that chooses the look of the interface; also the label of its row in the Graphics settings.
 - Light, Dark: the two colour schemes and the two sides of the colour scheme switch.
-- Name: the hint of the empty field in which a saved world is renamed.
+- Name: the hint of the empty field in which a world is named or renamed.
 - Inventory: the title of the inventory screen.
 - Workbench: the title of the workbench screen (the block's name, listed above).
 - Backpack: the label of the grid of further slots, on the inventory and every screen with slots.
@@ -140,6 +140,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - Difficulty: Medium (and the other levels): the label of the Difficulty button, which names the current level.
 - Current: the word that marks the world's current difficulty level on the difficulty screen.
 - Rename, Delete, Play: the buttons of a row of the world list.
+- Save, Cancel: the buttons beside the field in which a saved world is renamed.
 - Back: the button that goes back one step.
 - Keep it, Delete: the two buttons of the dialog that confirms deleting a world.
 - Last played: the label of the last played world under Continue in the main menu.
