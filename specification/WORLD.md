@@ -69,7 +69,7 @@ This file states how worlds are made, saved and loaded, which terrain features t
 
 ## Saves
 
-- Saved worlds load back exactly as they were saved: blocks, items, the player, time of day and settings. Creatures are saved with the world, hostile creatures included, with their places, health and state (`MOBS.md`). The arrows the archer shot are not saved (`MOBS.md`).
+- Saved worlds load back exactly as they were saved: blocks, items, the player with the hotbar slot in hand, time of day and settings. Creatures are saved with the world, hostile creatures included, with their places, health and state (`MOBS.md`). The arrows the archer shot are not saved (`MOBS.md`).
 - A save's integrity is checked when the world opens and again whenever a chunk loads. A damaged save is never a crash: the game first tries to recover it, and if recovery works, it opens the world with the damaged parts shown as placeholders, and reports to the player which parts were damaged.
 - A save names every block and item kind by its full id (`BLOCKS.md`, `ITEMS.md`), never by a number. It stores each block's states with the block, by their names (`game-mechanics/BLOCKS.md`, Ids).
 - A save that names a kind that is no longer present, such as a kind of a feature pack that was removed, keeps all the data of those blocks and items. The game shows each of them as a placeholder, never crashes and never deletes their data, so they come back as they were once the kind is present again.
