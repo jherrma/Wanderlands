@@ -99,6 +99,20 @@ const LEAST_W: f64 = 0.15;
 const CONTINENTALNESS_CYCLE: u32 = 2048;
 const EROSION_CYCLE: u32 = 1024;
 const WEIRDNESS_CYCLE: u32 = 1024;
+/// Blocks per cycle of the noise whose zero line the mountain ranges follow,
+/// and of the noise that ends them here and there. Defaults chosen.
+const RANGE_CYCLE: u32 = 2048;
+const RANGE_GAP_CYCLE: u32 = 1536;
+/// Blocks per cycle of the spurs and side valleys of a range. Default chosen.
+const SPUR_CYCLE: u32 = 224;
+/// How far from its zero line the range noise still raises the land.
+/// Default chosen.
+const RANGE_REACH: f64 = 0.45;
+/// How the erosion value away from the ranges follows from its noise, as
+/// (share of the noise, added), and how far a range lowers it. Defaults
+/// chosen, so that mountains stand in the ranges and hardly elsewhere.
+const EROSION_AWAY: (f64, f64) = (0.6, 0.25);
+const EROSION_IN_RANGE: f64 = 1.15;
 const TEMPERATURE_CYCLE: u32 = 2048;
 const HUMIDITY_CYCLE: u32 = 1024;
 /// Blocks per cycle of the noise that picks gravel, dirt or sand on the sea
@@ -179,6 +193,9 @@ struct Fields {
     continentalness: Noise,
     erosion: Noise,
     ridges: Noise,
+    spurs: Noise,
+    ranges: Noise,
+    range_gaps: Noise,
     temperature: Noise,
     humidity: Noise,
     sea_floor: Noise,
@@ -207,12 +224,23 @@ const MOST_KEPT: usize = 1024;
 type KnownColumns = [Option<Column>; (KEPT * KEPT) as usize];
 
 impl Fields {
-    /// The lie of the land the rivers follow: down towards the sea and out of
-    /// the hot land, where no lake may lie (`specification/WORLD.md`, Terrain).
+    /// How near a column lies to the middle line of a mountain range: 1 on
+    /// it, 0 away from the ranges.
+    fn range(&self, column: IVec2) -> f64 {
+        let off = self.ranges.broad(column, 2).abs() / RANGE_REACH;
+        let gap = (0.9 + 1.5 * self.range_gaps.broad(column, 1)).clamp(0.0, 1.0);
+        smooth((1.0 - off).max(0.0)) * gap
+    }
+
+    /// The lie of the land the rivers follow: down towards the sea, away
+    /// from the mountain ranges and out of the hot land, where no lake may
+    /// lie (`specification/WORLD.md`, Terrain).
     fn lie(&self, column: IVec2) -> Lie {
         let heat = self.temperature.at(column);
         Lie {
-            height: self.continentalness.broad(column, 1) + (heat - DRY_FROM_T).max(0.0),
+            height: self.continentalness.broad(column, 1)
+                + 0.3 * self.range(column)
+                + (heat - DRY_FROM_T).max(0.0),
             sea: self.continentalness.at(column) < SEA_EDGE,
             lake: heat < DRY_FROM_T,
         }
@@ -241,6 +269,9 @@ impl Terrain {
                 continentalness: broad("terrain/continentalness", CONTINENTALNESS_CYCLE),
                 erosion: broad("terrain/erosion", EROSION_CYCLE),
                 ridges: broad("terrain/ridges", WEIRDNESS_CYCLE),
+                spurs: broad("terrain/spurs", SPUR_CYCLE),
+                ranges: broad("terrain/ranges", RANGE_CYCLE),
+                range_gaps: broad("terrain/range_gaps", RANGE_GAP_CYCLE),
                 temperature: broad("biomes/temperature", TEMPERATURE_CYCLE),
                 humidity: broad("biomes/humidity", HUMIDITY_CYCLE),
                 sea_floor: Noise::new(seed, "terrain/sea_floor", SEA_FLOOR_CYCLE),
@@ -287,13 +318,23 @@ impl Terrain {
 
     /// The noise values of a column that lies to the rivers as `river` says.
     ///
-    /// Weirdness is 0 in the middle of each river and rises away from it up
-    /// to 2/3, the peaks, along the crests of the ridges: so the valleys band
-    /// is where the rivers are.
+    /// Erosion falls along the ranges, so mountains stand in long lines with
+    /// foothills on both sides. Weirdness is 0 in the middle of each river
+    /// and rises away from it up to 2/3, the peaks, along the crests of the
+    /// ridges and of the ranges: so the valleys band is where the rivers are.
     fn climate_near(&self, column: IVec2, river: Near) -> Climate {
         let fields = &self.fields;
-        let ridge = 1.0 - (1.4 * fields.ridges.at(column).abs()).min(1.0);
-        let own = LEAST_W + (PEAK_W - LEAST_W) * ridge;
+        let range = fields.range(column);
+        let crest_of = |noise: Noise| 1.0 - (1.4 * noise.at(column).abs()).min(1.0);
+        let ridge = crest_of(fields.ridges);
+        // In a range the crest runs along its middle, and spurs with valleys
+        // between them stand out from it.
+        let crest = if range > 0.0 {
+            0.45 * range + 0.2 * ridge + 0.35 * crest_of(fields.spurs)
+        } else {
+            ridge
+        };
+        let own = LEAST_W + (PEAK_W - LEAST_W) * (ridge + (crest - ridge) * range);
         let w = if river.is_water() {
             RIVER_W * river.across
         } else {
@@ -301,7 +342,9 @@ impl Terrain {
         };
         Climate {
             c: fields.continentalness.at(column),
-            e: fields.erosion.at(column),
+            e: (EROSION_AWAY.0 * fields.erosion.at(column) + EROSION_AWAY.1
+                - EROSION_IN_RANGE * range)
+                .clamp(-1.0, 1.0),
             // game-mechanics/BIOMES.md, Noise values: peaks and valleys.
             pv: 1.0 - (3.0 * w - 2.0).abs(),
             t: fields.temperature.at(column),
@@ -666,6 +709,43 @@ mod tests {
         }
         assert!(all >= 10, "rivers cross the sample: {all}");
         assert!(level * 4 >= all * 3, "{level} of {all} banks lie level");
+    }
+
+    // specification/WORLD.md, Terrain: mountains form connected ranges, not
+    // single lumps: most mountain land belongs to areas that stretch over 400
+    // blocks or more. The look is coarse, every 32 blocks over two worlds.
+    #[test]
+    fn most_mountains_belong_to_long_connected_ranges() {
+        const STEP: i32 = 32;
+        let (mut long, mut all) = (0, 0);
+        for seed in 1..=2 {
+            let terrain = Terrain::new(WorldSeed::chosen(seed));
+            let mut left: std::collections::HashSet<IVec2> = (-80..80)
+                .flat_map(|x| (-80..80).map(move |z| IVec2::new(x, z)))
+                .filter(|&at| terrain.biome(at * STEP) == Biome::Mountains)
+                .collect();
+            while let Some(&start) = left.iter().next() {
+                left.remove(&start);
+                let mut area = vec![start];
+                let mut next = 0;
+                while let Some(&at) = area.get(next) {
+                    next += 1;
+                    for step in [IVec2::X, IVec2::NEG_X, IVec2::Y, IVec2::NEG_Y] {
+                        if left.remove(&(at + step)) {
+                            area.push(at + step);
+                        }
+                    }
+                }
+                let min = area.iter().copied().fold(start, IVec2::min);
+                let max = area.iter().copied().fold(start, IVec2::max);
+                all += area.len();
+                if ((max - min) * STEP).as_vec2().length() >= 400.0 {
+                    long += area.len();
+                }
+            }
+        }
+        assert!(all > 200, "enough mountains: {all}");
+        assert!(long * 3 >= all * 2, "{long} of {all} in long ranges");
     }
 
     // specification/WORLD.md, Terrain: below the surface the world is
