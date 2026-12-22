@@ -16,7 +16,7 @@ This file states how signals work: copper wire, the devices that send a signal a
 origin: reference (a powder laid on the ground that carries a signal).
 
 - **Making it.** Copper ore gives raw copper, the furnace turns raw copper into a copper ingot, and a copper ingot is crafted into several pieces of copper wire (`RECIPES.md`).
-- **Placing.** The player places wire with the right mouse button on the top or a side of a full solid block: on the ground or on a wall. It lies flat on that face. It cannot be placed on undersides. Wire on walls can be laid as high as the player likes, one block above the next.
+- **Placing.** The player places wire with the right mouse button on any face of a full solid block: on the ground, on a wall or on a ceiling. It lies flat on that face. Wire on walls can be laid as high as the player likes, one block above the next.
 - **One wire per block.** A place holds at most one wire, and that wire takes one copper wire from the inventory, however many faces it covers and however many arms it has. Using copper wire on a place that already holds wire places nothing and uses nothing.
 - **Passable and breakable.** The player and creatures walk over and through wire, and wire on a wall does not let them climb. It breaks at once, by hand and with any tool, and drops one copper wire, however many faces it covers.
 - **Support.** A wire stays while at least one face it lies on still belongs to a full solid block; a face whose block goes away is let go. A wire with no such face left is removed. Water or lava that flows into its place removes it too. A removed wire drops as an item, except in lava, which destroys it.
@@ -25,7 +25,8 @@ origin: reference (a powder laid on the ground that carries a signal).
   - wire on a wall joins wire above, below and beside it on that wall;
   - wire on the ground at the foot of a wall runs up the wall to wire above it;
   - wire turns from one wall to the next in an inner corner;
-  - wire runs around an outer corner of a block, and over its edge: from a wall onto the top, and from one level of ground to the next, one block higher or lower.
+  - wire on a ceiling joins wire beside it on that ceiling, and turns from a wall onto the ceiling and back;
+  - wire runs around an outer corner of a block, and over its edges: between a wall and the top or the underside, and from one level of ground or ceiling to the next, one block higher or lower.
   A full solid block in the way of such a turn cuts the join.
 - **Shapes.** The wire in a place shows exactly where it leads. On each face it covers, it shows the arms that run across that face:
   - joined to nothing: a dot;
@@ -34,8 +35,8 @@ origin: reference (a powder laid on the ground that carries a signal).
   - joined to three sides: a T junction;
   - joined to four sides: a crossing.
 
-  A line that turns from one face to another, ground to wall, wall to wall or wall to top, continues without a gap across the bend.
-- **Junctions.** The player makes a junction by placing wire beside a line, on the ground or on a wall: the line turns into a T junction or a crossing by itself. Every arm of a junction carries the signal. Two wires side by side always join.
+  A line that turns from one face to another, ground to wall, wall to wall, wall to ceiling or over an edge, continues without a gap across the bend.
+- **Junctions.** The player makes a junction by placing wire beside a line, on the ground, on a wall or on a ceiling: the line turns into a T junction or a crossing by itself. Every arm of a junction carries the signal. Two wires side by side always join.
 - **Where a wire leads.** A powered wire powers every block it lies on and, at the end of each arm, what that arm points at. A dot powers only the block it lies on. What the player sees is what is powered.
 - **Look.** Wire without a signal is a dull, dark copper. When a signal powers it, it lights up: bright copper with a warm glow, brighter the stronger the signal. The item in the inventory is a small coil of copper wire.
 - **Light.** Powered wire gives light to the blocks around it, more the stronger its signal, and less than a torch. It counts as light from a block (`BLOCKS.md`, Light; `MOBS.md`). Wire without a signal gives none.
@@ -68,6 +69,5 @@ A block is powered when a powered wire leads to it or lies on it, when a device 
 
 - Should there also be plates that send a stronger signal the more is on them, or an iron door that only a signal opens?
 - Should a later release add devices that invert, delay or compare a signal, lamps, or blocks that move other blocks?
-- Should wire be placeable on the underside of a block?
 - Should a wooden button or a wooden pressure plate burn (`FIRE.md`)?
 - Can wire, levers, buttons and plates share their place with still water?
