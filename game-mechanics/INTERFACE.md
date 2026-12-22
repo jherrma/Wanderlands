@@ -89,6 +89,7 @@ How strongly the world behind a glass piece is blurred (the blur radius).
 | Gap between the inventory's four equipment slots, side by side | 8 |
 | Item picture in a slot | 32, centred |
 | Button height | 44 |
+| Round button of a world list row | 36 across, 8 apart, its picture 16 |
 | Text field height | 44 |
 | Slider | track 6 thick, knob 20 across |
 | Toggle | 48 by 26, knob 20 across |
