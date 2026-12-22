@@ -46,6 +46,7 @@ use crate::inventory::{CRAFTING_SIZE, GRID_COLUMNS, GRID_ROWS, Inventory, Slot};
 use crate::menu::fit::WINDOW_ROOM;
 use crate::menu::on_screen_keyboard::PanelGroup;
 use crate::menu::submenu::{panel_head, panel_over};
+use crate::modes::GameMode;
 use crate::player::cursor::{hold_cursor_in_play, release_cursor};
 use crate::save::load::ChunkStore;
 use crate::text::font::painted_text;
@@ -694,9 +695,11 @@ fn click_slots(
     furnace_slots: Query<(&FurnaceSlotView, &RelativeCursorPosition)>,
     mut store: Option<ResMut<ChunkStore>>,
     used: Option<Res<UsedBlock>>,
+    mode: Option<Res<GameMode>>,
     panels: Query<&RelativeCursorPosition, IsPanel>,
     mut drops: MessageWriter<DropHeldStack>,
 ) {
+    let mode = mode.map_or_else(GameMode::default, |mode| *mode);
     let (Some(mut inventory), Some(mut held)) = (inventory, held) else {
         return;
     };
@@ -709,7 +712,7 @@ fn click_slots(
         && let Some((view, _)) = slots.iter().find(|(_, cursor)| cursor.cursor_over())
         && view.0 == Slot::Output
     {
-        inventory.shift_click_output(&mut held.0);
+        inventory.shift_click_output(&mut held.0, mode);
     }
     if presses.drops_taken() && held.0.is_some() {
         drops.write(DropHeldStack);
@@ -717,9 +720,9 @@ fn click_slots(
     for button in presses.buttons() {
         if let Some((view, _)) = slots.iter().find(|(_, cursor)| cursor.cursor_over()) {
             if presses.shift() && button == MouseButton::Left && view.0 == Slot::Output {
-                inventory.shift_click_output(&mut held.0);
+                inventory.shift_click_output(&mut held.0, mode);
             } else {
-                inventory.click(view.0, &mut held.0, button);
+                inventory.click(view.0, &mut held.0, button, mode);
             }
         } else if let Some((view, _)) = furnace_slots
             .iter()
@@ -1274,7 +1277,12 @@ mod tests {
                 ItemStack::new("wanderlands:item:log", 1)
                     .with_states(crate::blocks::state::tree_states("oak")),
             );
-            inventory.click(Slot::Craft(0), &mut log, MouseButton::Left);
+            inventory.click(
+                Slot::Craft(0),
+                &mut log,
+                MouseButton::Left,
+                GameMode::Survival,
+            );
             assert!(inventory.get(Slot::Output).is_some(), "there is a result");
             let mut app = app_in_the_world();
             app.insert_resource(inventory);
@@ -1300,7 +1308,12 @@ mod tests {
         let mut inventory = Inventory::default();
         for slot in [0, 2] {
             let mut planks = Some(ItemStack::new(PLANKS, 1));
-            inventory.click(Slot::Craft(slot), &mut planks, MouseButton::Left);
+            inventory.click(
+                Slot::Craft(slot),
+                &mut planks,
+                MouseButton::Left,
+                GameMode::Survival,
+            );
         }
         let output = inventory.get(Slot::Output).cloned();
         assert!(output.is_some(), "the grid makes something");
@@ -1323,7 +1336,12 @@ mod tests {
         let oak = || crate::blocks::state::tree_states("oak");
         let mut inventory = Inventory::default();
         let mut logs = Some(ItemStack::new("wanderlands:item:log", 4).with_states(oak()));
-        inventory.click(Slot::Craft(0), &mut logs, MouseButton::Left);
+        inventory.click(
+            Slot::Craft(0),
+            &mut logs,
+            MouseButton::Left,
+            GameMode::Survival,
+        );
         let mut app = screen_open(inventory, None);
         app.insert_resource(ButtonInput::<KeyCode>::default());
         app.world_mut()
@@ -1338,6 +1356,38 @@ mod tests {
             .filter_map(|i| inventory.get(Slot::Craft(i)))
             .collect();
         assert!(grid.is_empty(), "the grid is empty: {grid:?}");
+    }
+
+    #[test]
+    fn in_a_creative_world_the_screen_crafts_without_using_the_log_up() {
+        // specification/GAME-MODES.md, Creative: crafting uses up no item, with
+        // a click and with a shift click.
+        let oak = || crate::blocks::state::tree_states("oak");
+        let log = ItemStack::new("wanderlands:item:log", 1).with_states(oak());
+        for (shift, made) in [(false, 4), (true, 64)] {
+            let mut inventory = Inventory::default();
+            let mut carried = Some(log.clone());
+            inventory.click(
+                Slot::Craft(0),
+                &mut carried,
+                MouseButton::Left,
+                GameMode::Creative,
+            );
+            let mut app = screen_open(inventory, None);
+            app.insert_resource(GameMode::Creative)
+                .insert_resource(ButtonInput::<KeyCode>::default());
+            if shift {
+                app.world_mut()
+                    .resource_mut::<ButtonInput<KeyCode>>()
+                    .press(KeyCode::ShiftLeft);
+            }
+            point_at(&mut app, Some(Slot::Output), true);
+            click(&mut app, MouseButton::Left);
+            let planks = ItemStack::new("wanderlands:item:planks", made).with_states(oak());
+            assert_eq!(held(&app), Some(planks), "shift: {shift}");
+            let inventory = app.world().resource::<Inventory>();
+            assert_eq!(inventory.get(Slot::Craft(0)), Some(&log), "shift: {shift}");
+        }
     }
 
     const RAW_IRON: &str = "wanderlands:item:raw_iron";
@@ -1426,7 +1476,7 @@ mod tests {
             .furnace_mut(FURNACE_PLACE)
         {
             for _ in 0..50 {
-                furnace.tick();
+                furnace.tick(GameMode::Survival);
             }
         }
         app.update();

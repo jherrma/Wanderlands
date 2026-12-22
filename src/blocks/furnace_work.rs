@@ -22,6 +22,7 @@ use bevy::prelude::*;
 
 use crate::app_state::playing;
 use crate::blocks::kinds::furnace::{self, FURNACE_ID};
+use crate::modes::GameMode;
 use crate::player::breaking::{BlockBroken, break_pointed};
 use crate::player::ground::BlockEditor;
 use crate::player::movement::Body;
@@ -55,8 +56,10 @@ fn work_furnaces<W: BlockEditor>(
     store: Option<ResMut<ChunkStore>>,
     world: Option<ResMut<W>>,
     distances: Option<Res<DistanceSettings>>,
+    mode: Option<Res<GameMode>>,
     players: Query<&Body>,
 ) {
+    let mode = mode.map_or_else(GameMode::default, |mode| *mode);
     let Some(mut store) = store else {
         return;
     };
@@ -68,7 +71,7 @@ fn work_furnaces<W: BlockEditor>(
         .collect();
     for (place, furnace) in store.furnaces_mut() {
         if players.iter().any(|&player| reach.reaches(player, place)) {
-            furnace.tick();
+            furnace.tick(mode);
             if let Some(world) = world.as_deref_mut() {
                 show_burning(world, place, furnace.burning());
             }
@@ -258,6 +261,22 @@ mod tests {
             output_at(&app, place),
             Some(ItemStack::new(IRON_INGOT_ID, 1))
         );
+    }
+
+    #[test]
+    fn a_furnace_in_a_creative_world_uses_nothing_up() {
+        // specification/GAME-MODES.md, Creative.
+        let place = IVec3::new(3, 64, 3);
+        let mut app = app_with_player_at(Vec3::new(8.0, 64.0, 8.0));
+        app.insert_resource(GameMode::Creative);
+        furnace_at(&mut app, place, iron_with_coal());
+        run_ticks(&mut app, SMELT_TICKS);
+        let store = app.world().resource::<ChunkStore>();
+        let made = FurnaceSlots {
+            output: Some(ItemStack::new(IRON_INGOT_ID, 1)),
+            ..iron_with_coal()
+        };
+        assert_eq!(store.furnace(place).map(|f| f.slots.clone()), Some(made));
     }
 
     #[test]

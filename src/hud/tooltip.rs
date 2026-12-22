@@ -163,6 +163,7 @@ mod tests {
     use crate::hud::inventory_screen::InventoryScreenPlugin;
     use crate::inventory::Slot;
     use crate::menu::{inside, laid_out_menu, place_of};
+    use crate::modes::GameMode;
     use crate::storage::DataFolder;
 
     const STONE: &str = "wanderlands:item:stone";
@@ -179,7 +180,12 @@ mod tests {
         }
         let birch = crate::blocks::state::tree_states("birch");
         let mut log = Some(ItemStack::new("wanderlands:item:log", 1).with_states(birch));
-        inventory.click(Slot::Craft(0), &mut log, MouseButton::Left);
+        inventory.click(
+            Slot::Craft(0),
+            &mut log,
+            MouseButton::Left,
+            GameMode::Survival,
+        );
         let mut store = ChunkStore::default();
         if let Some(furnace) = store.furnace_mut(FURNACE_PLACE) {
             *furnace = Furnace::default();

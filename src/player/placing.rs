@@ -290,6 +290,7 @@ pub(super) fn place_pointed<G: BlockEditor>(
     if !using.now() {
         return;
     }
+    let mode = mode.map_or_else(GameMode::default, |mode| *mode);
     let (Pointed::Block(block), Some((body, eating))) = (pointed.0, players.iter().next()) else {
         return;
     };
@@ -335,7 +336,7 @@ pub(super) fn place_pointed<G: BlockEditor>(
         // Once for each press: a button held a little long would pour the
         // water just taken out again.
         if using.uses_usable_block() {
-            buckets::use_bucket(&mut *world, &mut inventory, body, block, bucket);
+            buckets::use_bucket(&mut *world, &mut inventory, body, block, bucket, mode);
         }
         return;
     }
@@ -349,7 +350,7 @@ pub(super) fn place_pointed<G: BlockEditor>(
             pos,
             id: block_id.clone(),
         });
-        if mode.map_or_else(GameMode::default, |mode| *mode) != GameMode::Creative {
+        if mode != GameMode::Creative {
             inventory.take_selected(false);
         }
         return;
@@ -357,7 +358,7 @@ pub(super) fn place_pointed<G: BlockEditor>(
     if let Some((pos, id, used_up)) = farm(&mut *world, block, &held) {
         using.note_used_block();
         placed.write(BlockPlaced { pos, id });
-        if used_up && mode.map_or_else(GameMode::default, |mode| *mode) != GameMode::Creative {
+        if used_up && mode != GameMode::Creative {
             inventory.take_selected(false);
         }
         return;
@@ -375,7 +376,7 @@ pub(super) fn place_pointed<G: BlockEditor>(
                 pos: target,
                 id: block_id,
             });
-            if mode.map_or_else(GameMode::default, |mode| *mode) != GameMode::Creative {
+            if mode != GameMode::Creative {
                 inventory.take_selected(false);
             }
         }
@@ -415,7 +416,7 @@ pub(super) fn place_pointed<G: BlockEditor>(
     } else {
         return;
     }
-    if mode.map_or_else(GameMode::default, |mode| *mode) != GameMode::Creative {
+    if mode != GameMode::Creative {
         inventory.take_selected(false);
     }
 }

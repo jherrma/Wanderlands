@@ -6,8 +6,10 @@
 //! [`super::pointing`]. A fluid taken or poured is a changed block like any
 //! other, so the fluids around it flow and dry up, and it is saved.
 //!
-//! It is the same in both game modes: `specification/GAME-MODES.md` leaves
-//! open whether a bucket in creative mode is used differently.
+//! In creative mode a bucket poured out, and a wood bucket used on lava, stays
+//! in the hand as it is (`specification/GAME-MODES.md`, Creative). Filling one is
+//! the same in both game modes: the spec leaves open what it gives in creative
+//! mode.
 
 use bevy::math::IVec3;
 
@@ -18,6 +20,7 @@ use crate::fluids::is_fluid;
 use crate::inventory::Inventory;
 use crate::items::buckets::Bucket;
 use crate::items::stack::ItemStack;
+use crate::modes::GameMode;
 
 /// Whether the item in hand is an empty bucket, which points at still fluid.
 pub(super) fn holds_empty_bucket(inventory: &Inventory) -> bool {
@@ -35,10 +38,13 @@ pub(super) fn use_bucket<G: BlockEditor>(
     body: &Body,
     pointed: IVec3,
     bucket: Bucket,
+    mode: GameMode,
 ) {
     let turned = match bucket.fluid() {
-        None => fill(world, inventory, pointed, bucket),
-        Some(fluid) => pour(world, body, pointed, fluid).then(|| bucket.emptied()),
+        None => fill(world, inventory, pointed, bucket, mode),
+        Some(fluid) => pour(world, body, pointed, fluid)
+            .then(|| bucket.emptied())
+            .filter(|_| mode != GameMode::Creative),
     };
     let Some(turned) = turned else {
         return;
@@ -50,18 +56,22 @@ pub(super) fn use_bucket<G: BlockEditor>(
 
 /// Takes the still fluid at `pointed` away and returns the bucket that holds
 /// it; `None` when there is none to take. A wood bucket used on lava is
-/// consumed, and the lava stays (`specification/ITEMS.md`, Containers).
+/// consumed, but for creative mode, and the lava stays (`specification/ITEMS.md`,
+/// Containers).
 fn fill<G: BlockEditor>(
     world: &mut G,
     inventory: &mut Inventory,
     pointed: IVec3,
     bucket: Bucket,
+    mode: GameMode,
 ) -> Option<Bucket> {
     if !world.is_still_fluid(pointed) {
         return None;
     }
     let Some(filled) = bucket.filled_with(world.block_id(pointed)?) else {
-        inventory.take_selected(false);
+        if mode != GameMode::Creative {
+            inventory.take_selected(false);
+        }
         return None;
     };
     world.remove_block(pointed).then_some(filled)
@@ -313,6 +323,35 @@ mod tests {
                 assert_eq!(in_hand(&app), Some(one(empty)), "flowing: {flowing}");
             }
         }
+    }
+
+    #[test]
+    fn in_creative_mode_a_bucket_poured_out_stays_full() {
+        // specification/GAME-MODES.md, Creative; specification/FLUIDS.md,
+        // Buckets.
+        for (filled, fluid) in [
+            (WOOD_WATER_BUCKET_ID, WATER_ID),
+            (IRON_LAVA_BUCKET_ID, LAVA_ID),
+        ] {
+            let (mut app, _) = app(one(filled), |_| {});
+            app.insert_resource(GameMode::Creative);
+            right_click(&mut app, 1);
+            assert_eq!(world(&app).block_id(ON_GROUND), Some(fluid));
+            assert_eq!(in_hand(&app), Some(one(filled)));
+        }
+    }
+
+    #[test]
+    fn in_creative_mode_a_wood_bucket_used_on_still_lava_stays() {
+        // specification/GAME-MODES.md, Creative; specification/FLUIDS.md,
+        // Buckets.
+        let (mut app, _) = app(one(WOOD_BUCKET_ID), |world| {
+            put(world, POOL, LAVA_ID, None);
+        });
+        app.insert_resource(GameMode::Creative);
+        right_click(&mut app, 1);
+        assert_eq!(in_hand(&app), Some(one(WOOD_BUCKET_ID)));
+        assert_eq!(world(&app).block_id(POOL), Some(LAVA_ID), "no lava taken");
     }
 
     #[test]
