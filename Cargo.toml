@@ -63,12 +63,20 @@ panic = "deny"
 # is about 2 GB and the build needs about 17 GB of memory; without it, about
 # 0.2 GB and 6 GB (see TESTING.md). Set `debug = true` in a local, uncommitted
 # `.cargo/config.toml` (`[profile.dev] debug = true`) to use a debugger.
+# The game's own code is lightly optimised, so that ticking, opening and saving
+# a world are fast in a development build (issue 1070).
 [profile.dev]
+opt-level = 1
 debug = 0
 
 [profile.dev.package."*"]
 opt-level = 1
 debug = 0
+
+# Tests keep the game's own code unoptimised: building them with it takes two
+# to four times as long (see TESTING.md). The dependencies stay optimised.
+[profile.test]
+opt-level = 0
 
 # The game binary has no tests of its own; skipping its test build saves one
 # link of the whole engine.
