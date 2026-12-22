@@ -68,7 +68,7 @@ Origin: original.
 ## The world list
 
 - The world list shows every saved world with its name, its seed, so the player can share the seed, and its version (`WORLD.md`, Saves).
-- The world list shows, for every saved world, a label with the date and time the world was last saved. The label reads "Last saved" followed by the date as year-month-day and the time on a 24-hour clock without seconds, in the player's time zone, whatever the language. The time is that of the world's file, so a world copied to another computer shows when it arrived there. When the time is not known, the label reads "Last saved: unknown" and the world is listed after all others.
+- The world list shows, for every saved world, a label with the date and time the world was last saved. The label reads "Last saved:" followed by the date as year-month-day and the time on a 24-hour clock without seconds, in the player's time zone, whatever the language. The time is that of the world's file, so a world copied to another computer shows when it arrived there. When the time is not known, the label reads "Last saved: unknown" and the world is listed after all others.
 - The world list orders the saved worlds by the date they were last saved, the most recently saved first.
 - The player reaches it from the main menu with **Saved worlds**.
 - The player can open a world from the world list. It loads as it was saved (`WORLD.md`).
