@@ -306,8 +306,10 @@ All at 1280 by 720; file names end in `-light.png` and `-dark.png`.
   backdrop. Five rows are visible (84 high, 8 apart), newest first; each row shows the world's
   name (16 semi-bold), then seed and version, then "Last saved:" with year-month-day and
   24-hour time, or "Last saved: unknown", which is listed last. At the right of every row:
-  Rename and Delete ("Delete" in danger text); the selected row also has a small primary Play
-  button and the ring. A scrollbar at the right. Below: Back at the left, New world (primary)
+  two round buttons without a label, 36 across and 8 apart, each with a picture 16 wide:
+  Rename with a pencil, then Delete with a trash can in the danger colour. The selected row
+  also has the ring and, before the two, a round primary Play button with a white play
+  triangle. The three pictures are flat shapes like the other icons. A scrollbar at the right. Below: Back at the left, New world (primary)
   at the right. Reuses: panel, list row, buttons, scrollbar.
 - **Delete confirmation** (`world-delete-*`): the world list dimmed, and a dialog 420 by 196
   asking "Delete Old Mine?" with one line saying the world will be gone for good, and two

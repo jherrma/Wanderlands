@@ -139,6 +139,36 @@ WORLDS = [("Green Valley", "8841207356", "2026-12-22 14:05"), ("Mossy Ridge", "-
           ("Old Mine", "912384756", "unknown")]
 
 
+ROUND = 36                          # a round button of a world list row; its picture is 16
+
+
+def ic_play(f, x, y, col):
+    f.path(x, y, "M4 2 L14 8 L4 14 Z", col, name="play icon")
+
+
+def ic_pencil(f, x, y, col):
+    f.path(x, y, "M11 1.5 L14.5 5 L6.5 13 L3 9.5 Z", col, name="pencil icon shaft")
+    f.path(x, y, "M2 10.5 L5.5 14 L1 15 Z", col, name="pencil icon tip")
+
+
+def ic_trash(f, x, y, col):
+    f.rect(x + 6, y + 1, 4, 2, col, name="trash icon handle")
+    f.rect(x + 2, y + 3, 12, 2, col, name="trash icon lid", cornerRadius=1)
+    f.path(x, y, "M3.5 6.5 L12.5 6.5 L11.5 15 L4.5 15 Z", col, name="trash icon can")
+
+
+def round_button(f, c, x, y, ic, col, what, primary=False):
+    """A round button without a label: a secondary or primary button's glass, a 16 wide picture in its centre."""
+    if primary:
+        f.ell(x, y, ROUND, ROUND, name="round button primary " + what, fills=[c["accent"]],
+              strokes=[{"type": "linearGradient", "stops": ["#FFFFFF66", "#FFFFFF00"]}], strokeWeight=1,
+              effects=[{"type": "dropShadow", "color": c["accent"] + "66", "offset": [0, 4], "radius": 12}])
+    else:
+        f.ell(x, y, ROUND, ROUND, name="round button secondary " + what, fills=[c["ctl"]],
+              strokes=[{"type": "linearGradient", "stops": [c["ctl_stroke"], c["panel_stroke"][1]]}], strokeWeight=1)
+    ic(f, x + (ROUND - 16) / 2, y + (ROUND - 16) / 2, col)
+
+
 def world_list(f, c, selected=0):
     pw, ph = 800, 600
     px, py = panel(f, c, pw, ph, "Saved worlds")
@@ -151,13 +181,11 @@ def world_list(f, c, selected=0):
         f.text(lx + 18, ry + 12, nm, 16, c["text"], "Semi Bold", lineHeight=20, name="world name")
         label(f, c, lx + 18, ry + 36, f"Seed {seed}   ·   Version 0.1.0", 12)
         label(f, c, lx + 18, ry + 56, f"Last saved: {saved}", 12)
-        bx = lx + lw - 16 - 84
-        f.rect(bx, ry + 24, 84, 36, name="button secondary normal", cornerRadius=R_CTL, fills=[c["ctl"]],
-               strokes=[{"type": "linearGradient", "stops": [c["ctl_stroke"], c["panel_stroke"][1]]}], strokeWeight=1)
-        f.text(bx, ry + 32, "Delete", 14, c["health"], "Semi Bold", w=84, align="center", lineHeight=20, name="label")
-        button(f, c, bx - 8 - 96, ry + 24, "Rename", "secondary", "normal", w=96, h=36)
+        bx = lx + lw - 16 - ROUND
+        round_button(f, c, bx, ry + 24, ic_trash, c["health"], "delete")
+        round_button(f, c, bx - 8 - ROUND, ry + 24, ic_pencil, c["text"], "rename")
         if sel:
-            button(f, c, bx - 8 - 96 - 8 - 84, ry + 24, "Play", "primary", "normal", w=84, h=36)
+            round_button(f, c, bx - 2 * (8 + ROUND), ry + 24, ic_play, c["on_accent"], "play", primary=True)
     scrollbar(f, c, px + pw - 24 - 6, ly, 5 * 92 - 8, 0, 260)
     by = ly + 5 * 92 - 8 + 20
     button(f, c, px + 24, by, "Back", "secondary", "normal", w=140)
