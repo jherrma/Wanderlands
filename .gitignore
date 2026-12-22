@@ -14,3 +14,4 @@ secrets/
 
 # Reference-game files must never be committed (AGENTS.md rule 44)
 reference/
+__pycache__/

@@ -18,7 +18,7 @@ to 22.
 
 | Job | Tool | Input | Output | How an agent drives it |
 | --- | --- | --- | --- | --- |
-| Block textures (tiling faces) | MaterialCraft (procedural) or TextureCraft (painted) | `.sbs`/`.mcraft` graph; or a cube mesh (glTF/OBJ) | PNG per face or tile | `materialcraft-cli export`, or `texturecraft-cli export`, or either `mcp --headless` |
+| Block textures (tiling faces, plants, crack stages) | Our own script (Python 3, standard library only) | pixel maps and palette in `assets-src/textures/block_art.py` | PNG, 16 by 16, 8 bit, sRGB | `python3 assets-src/textures/make_block_textures.py`; see `## Block textures` |
 | Item textures (held, dropped) | TextureCraft | glTF/GLB or OBJ mesh from Blender | PNG texture set | `texturecraft-cli mcp --headless --read-root … --write-root …` |
 | Icons and HUD art | VectorCraft | `.vectorcraft` (JSON) or SVG | SVG master, PNG at fixed sizes | `vectorcraft-cli run --in … --export …`, or `mcp` with automation roots |
 | Materials (PBR sets for blocks or entities) | MaterialCraft | `.sbs` or `.mcraft` | PNG base colour, normal, roughness, metallic, height, AO | `materialcraft-cli export <file> <dir> --format png` |
@@ -45,11 +45,20 @@ to 22.
 ## Pixel-art editor` |
 | OGG encoding of finished sounds | Not covered | WAV | OGG Vorbis | No approved tool writes OGG today. Settled only by a change to this file, approved by the operator (`AGENTS.md` rule 24). |
 
+## Block textures
+
+- **Source:** `assets-src/textures/block_art.py` holds every block picture as a map of 16 rows of 16
+  letters, with the tones of each material (`game-mechanics/ART-STYLE.md`, Block textures). It is the
+  one source of these pictures: a script that draws the icon of a block imports it, so that the block
+  and its icon stay alike.
+- **Rebuild:** `python3 assets-src/textures/make_block_textures.py` writes
+  `assets/textures/blocks/*.png` and `assets/textures/env/crack_*.png`. It stops before writing when a
+  natural face breaks the rules for marks. The PNG files are never edited by hand.
+
 ## TextureCraft
 
 - **For:** painting textures onto meshes in layers, with masks, generators and baked mesh maps,
-  then exporting texture sets. Use it for mob and item textures, and for block faces painted on a
-  cube when a procedural material is not enough.
+  then exporting texture sets. Use it for mob and item textures.
 - **Repository:** https://github.com/storytold/texturecraft. Latest release v0.7.2
   (2026-12-08), last commit 2026-12-09. The README calls it "in active development" and lists
   unsigned builds and missing features (pen pressure on Linux and macOS, Alembic animation).
@@ -63,9 +72,8 @@ to 22.
 - **Formats:** reads glTF/GLB, FBX, COLLADA, USD, Alembic, OBJ, PLY, STL and MaterialCraft
   `.mcmat`; writes PNG, JPEG, TGA, TIFF, BMP, WebP, EXR, HDR (8, 16 or 32 bit), and textured OBJ,
   GLB or USD. Project file: `.tcraft`.
-- **Our layout:** `assets/textures/blocks/<block>.png`, `assets/textures/items/<item>.png`,
-  `assets/textures/mobs/<mob>/<map>.png`; sources in `assets-src/textures/…/<name>.tcraft`.
-  Block and item textures SHOULD be PNG, 8 bit, sRGB.
+- **Our layout:** `assets/textures/items/<item>.png`, `assets/textures/mobs/<mob>/<map>.png`;
+  sources in `assets-src/textures/…/<name>.tcraft`. Item textures SHOULD be PNG, 8 bit, sRGB.
 - **Limits:** built for high-resolution PBR painting. Very small pixel-art textures (16 or 32 px)
   are not its focus; whether a crisp pixel workflow works well is not verified.
 
@@ -88,8 +96,8 @@ to 22.
 
 ## MaterialCraft
 
-- **For:** node-based procedural materials that tile seamlessly: stone, wood, ore, soil, metal,
-  fabric. Exports full PBR map sets for blocks and entities.
+- **For:** node-based procedural materials that tile seamlessly. Exports full PBR map sets for blocks and entities.
+  The faces of the blocks are not made with it (see `## Block textures`).
 - **Repository:** https://github.com/storytold/materialcraft. Latest release v0.5.0
   (2026-12-07), last commit 2026-12-09. In active development; its old procedural library was
   removed and the node catalog is being rebuilt.
@@ -255,7 +263,7 @@ to 22.
   no release since 2018. Krita and GIMP work but are general painting tools.
 - **Our layout:** Pixelorama projects in `assets-src/textures/<group>/<name>.pxo` and
   `assets-src/ui/icons/<name>.pxo`; PhotoCraft projects as `.pcraft` in the same folders. Exports go
-  to the existing paths: `assets/textures/blocks/<block>.png`, `assets/textures/items/<item>.png`,
+  to the existing paths: `assets/textures/items/<item>.png`,
   `assets/ui/icons/<name>@<size>.png`. Textures SHOULD be saved at their real size (16, 32 or
   64 px), PNG, 8 bit, sRGB; scaling up is the engine's job, with nearest-neighbour sampling.
 - **Not verified:** none of the editors was installed or run. Whether Pixelorama's `--export`
