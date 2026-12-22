@@ -1069,6 +1069,7 @@ fn show_texts(
         field.set_if_neq(TextField {
             typed: typed.clone(),
             focused: list.selection == WorldListAction::NameField,
+            digits_only: false,
         });
     }
     // The line behind the dialog stays empty.

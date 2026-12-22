@@ -17,8 +17,8 @@ use std::sync::LazyLock;
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use super::Action;
 use super::names::{BUTTONS, KEYS};
+use super::{Action, DIRECTIONS};
 use crate::inventory::HOTBAR_KEYS;
 use crate::storage::{DataFolder, write_replacing};
 
@@ -117,8 +117,8 @@ pub const FIELD: Moments = 1 << 3;
 pub const MESSAGES: Moments = 1 << 4;
 
 /// The actions whose key or button the player can change, with their names in
-/// the bindings file. The steps of the selection on the d-pad are among them
-/// though the screen does not list them: they swap like any other.
+/// the bindings file. The steps of the selection are in the file too, though
+/// they stay on the d-pad ([`Action::can_have`]).
 const CHANGEABLE: &[(Action, &str)] = &[
     (Action::Forward, "forward"),
     (Action::Back, "back"),
@@ -209,6 +209,19 @@ impl Action {
             Self::TakeMost => Pad::RightThumb,
             _ => return None,
         })
+    }
+
+    /// Whether the action may have `button`: the d-pad always moves the selection
+    /// on a screen, so there no other action gets a direction of it, and the
+    /// steps of the selection get nothing else.
+    fn can_have(self, button: GamepadButton) -> bool {
+        if self.moments() == PLAY {
+            return true;
+        }
+        match (DIRECTIONS.iter()).find(|step| step.first_button() == Some(button)) {
+            Some(step) => *step == self,
+            None => !DIRECTIONS.contains(&self),
+        }
     }
 
     /// The keys the player cannot change.
@@ -337,13 +350,13 @@ impl Bindings {
 
     /// Gives `action` the controller button `new`, as
     /// [`Bindings::give_trigger`]. Returns whether it is a button that can be
-    /// chosen.
+    /// chosen for the action.
     pub fn give_button(&mut self, action: Action, new: GamepadButton) -> bool {
-        let known = BUTTONS.iter().any(|(button, ..)| *button == new);
-        if known {
+        let fits = BUTTONS.iter().any(|(button, ..)| *button == new) && action.can_have(new);
+        if fits {
             swap(&mut self.buttons, action, new);
         }
-        known
+        fits
     }
 
     /// Whether no two actions that can happen at the same moment share a key or
@@ -447,6 +460,12 @@ impl Written {
         };
         take(&mut bindings.triggers, &self.keys, Trigger::read)?;
         take(&mut bindings.buttons, &self.buttons, button)?;
+        if let Some((action, button)) =
+            (bindings.buttons.iter()).find(|(action, button)| !action.can_have(**button))
+        {
+            let what = format!("{action:?} cannot have {button:?}");
+            return Err(BindingsError::Damaged(what));
+        }
         let shown = |(key, letter): &(String, char)| {
             Trigger::read(key).is_some() && !letter.is_control() && !letter.is_whitespace()
         };

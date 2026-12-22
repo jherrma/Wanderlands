@@ -222,7 +222,7 @@ fn type_search(
             && in_use.is_some_and(|in_use| *in_use == InputInUse::Controller)
             && let Some(mut keyboard) = keyboard
         {
-            keyboard.show(&wanted.typed);
+            keyboard.show(&wanted.typed, wanted.digits_only);
         }
     }
     field.set_if_neq(wanted);
