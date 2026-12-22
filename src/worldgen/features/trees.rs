@@ -785,10 +785,8 @@ pub fn write_trees(
             if !wanted.contains(&column) {
                 continue;
             }
-            if pos.y <= terrain.column(column).surface
-                || pos.y <= terrain.sea_level()
-                || pos.y > HIGHEST_LEVEL
-            {
+            let land = terrain.column(column);
+            if pos.y <= land.surface.max(land.water_level) || pos.y > HIGHEST_LEVEL {
                 continue;
             }
             match part {

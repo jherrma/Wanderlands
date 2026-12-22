@@ -8,6 +8,7 @@ pub mod features;
 pub mod floor;
 pub mod generate;
 pub mod noise;
+pub mod pools;
 pub mod rivers;
 pub mod seed;
 pub mod terrain;

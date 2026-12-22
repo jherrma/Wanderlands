@@ -9,6 +9,8 @@
 //! remove the bedrock floor: caves and ravines run before it
 //! (`specification/WORLD.md`, Bedrock, Caves and ravines).
 
+use std::cell::Cell;
+
 use bevy::math::{IVec2, IVec3};
 
 use crate::blocks::tree_type::TreeType;
@@ -83,7 +85,10 @@ pub fn generate_tuned(
 ) {
     let plain = |id| Generated { id, tree: None };
     // The land and the caves are worked out once and used by every step.
-    let terrain = Terrain::tuned(seed, *tuning);
+    let terrain = KEPT
+        .take()
+        .filter(|kept| kept.is_of(seed, *tuning))
+        .unwrap_or_else(|| Terrain::tuned(seed, *tuning));
     let mut caves = Caves::tuned(seed, *tuning, &reach_of_trees(columns));
     for step in STEPS {
         match step {
@@ -106,7 +111,17 @@ pub fn generate_tuned(
             Step::Floor => write_floor(seed, columns, lowest_level, |pos, id| put(pos, plain(id))),
         }
     }
+    KEPT.set(Some(terrain));
 }
+
+thread_local! {
+    /// The land of the world this thread made blocks of last. Rivers, lakes
+    /// and the land near a chunk border are worked out for one chunk and
+    /// asked for again by the next, so keeping them saves time. It holds only
+    /// what follows from the seed and the tuning, so it changes no block.
+    static KEPT: Cell<Option<Terrain>> = const { Cell::new(None) };
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

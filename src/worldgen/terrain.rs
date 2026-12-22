@@ -20,6 +20,7 @@ use crate::blocks::kinds::stone::STONE_ID;
 
 use super::biome::{self, Biome, Climate};
 use super::noise::{Noise, smooth};
+use super::pools::{Ground, Part, PoolKind, Pools};
 use super::rivers::{Lie, Near, Rivers};
 use super::seed::WorldSeed;
 use super::tuning::Tuning;
@@ -71,6 +72,9 @@ const SHORE_TOP: i32 = 64;
 /// first terrain generator: the spec says only "grass over dirt".
 const FILLER_DEPTH: i32 = 3;
 
+/// How close to a river a column counts as beside the water, in blocks.
+/// Default chosen.
+const BY_WATER: f64 = 4.0;
 /// How deep the middle of a river lies under its water: the bed is at level
 /// 58 (`game-mechanics/WORLD.md`, Rivers).
 const RIVER_DEPTH: f64 = 4.0;
@@ -178,12 +182,33 @@ pub struct Column {
     pub biome: Biome,
     /// The sea level of the world the column belongs to.
     pub sea_level: i32,
+    /// The level of the topmost water over the column, if its surface lies
+    /// lower: sea level, or the level of the lake it lies in.
+    pub water_level: i32,
+    /// Whether the column lies under water or so close to it that a cave
+    /// opened here could let the water out.
+    pub by_water: bool,
+    /// What covers the column instead of its biome's own surface.
+    pub cover: Cover,
+}
+
+/// What covers a column.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cover {
+    /// The surface of its biome, or of the sea and the shore.
+    Biome,
+    /// The bed of a lake.
+    LakeBed,
+    /// The shore of a lake.
+    LakeShore,
+    /// The green ring of an oasis.
+    Oasis,
 }
 
 impl Column {
     /// Whether the column's top is dry land: not sea, and not under water.
     pub fn is_dry(&self) -> bool {
-        self.band != Band::Sea && self.surface >= self.sea_level
+        self.band != Band::Sea && self.surface >= self.water_level
     }
 }
 
@@ -210,6 +235,7 @@ pub struct Terrain {
     seed: WorldSeed,
     fields: Fields,
     rivers: Rivers,
+    pools: Pools,
     tuning: Tuning,
     columns: RefCell<HashMap<IVec2, Box<KnownColumns>>>,
 }
@@ -279,6 +305,7 @@ impl Terrain {
                 mountain_gravel: Noise::new(seed, "terrain/mountain_gravel", MOUNTAIN_GRAVEL_CYCLE),
             },
             rivers: Rivers::new(seed, tuning),
+            pools: Pools::new(seed, tuning.sea_level),
             tuning,
             columns: RefCell::default(),
         }
@@ -377,8 +404,13 @@ impl Terrain {
         made
     }
 
-    /// Works out the land at a column.
-    fn make_column(&self, column: IVec2) -> Column {
+    /// Whether this is the land of the world with this seed and tuning.
+    pub fn is_of(&self, seed: WorldSeed, tuning: Tuning) -> bool {
+        self.seed == seed && self.tuning == tuning
+    }
+
+    /// The land at a column with its rivers, before the lakes and oases.
+    fn ground(&self, column: IVec2) -> (Ground, Column) {
         let river = self.near_river(column);
         let climate = self.climate_near(column, river);
         let Climate { c, e, pv, .. } = climate;
@@ -420,12 +452,46 @@ impl Terrain {
             });
         }
         let surface = (height.floor() as i32).max(1);
-        Column {
+        let ground = Ground {
+            height,
+            inland: band == Band::Inland,
+            desert: biome == Biome::Desert,
+            cool: climate.t < DRY_FROM_T,
+            from_river: river.edge,
+        };
+        let land = Column {
             surface,
             band,
             biome,
             sea_level: tuning.sea_level,
+            water_level: tuning.sea_level,
+            // The flat land beside the sea lies little above it.
+            by_water: river.edge < BY_WATER || surface <= tuning.sea_level + 1,
+            cover: Cover::Biome,
+        };
+        (ground, land)
+    }
+
+    /// Works out the land at a column.
+    fn make_column(&self, column: IVec2) -> Column {
+        let (ground, mut land) = self.ground(column);
+        if !ground.inland {
+            return land;
         }
+        let shaped = self.pools.shape(column, ground, &|at| self.ground(at).0);
+        land.surface = (shaped.height.floor() as i32).max(1);
+        if let Some((pool, part)) = shaped.at {
+            land.by_water |= part != Part::Ring;
+            if part == Part::Water {
+                land.water_level = pool.level;
+            }
+            land.cover = match (pool.kind, part) {
+                (_, Part::Water) => Cover::LakeBed,
+                (PoolKind::Oasis, _) => Cover::Oasis,
+                (PoolKind::Lake, _) => Cover::LakeShore,
+            };
+        }
+        land
     }
 
     /// The level from which the surface of a mountain column is bare stone.
@@ -435,7 +501,7 @@ impl Terrain {
     }
 
     /// The blocks of a column, from level 1 up, each as its level and id: the
-    /// land, then the water above it up to sea level. Level 0 is the floor's.
+    /// land, then the water above it. Level 0 is the floor's.
     fn write_column(&self, column: IVec2, mut put: impl FnMut(IVec3, &'static str)) {
         let land = self.column(column);
         let (top, filler) = self.surface_blocks(column, land);
@@ -450,7 +516,7 @@ impl Terrain {
             };
             put(at(y), id);
         }
-        for y in land.surface + 1..=land.sea_level {
+        for y in land.surface + 1..=land.water_level {
             put(at(y), WATER_ID);
         }
     }
@@ -458,8 +524,18 @@ impl Terrain {
     /// The top block of a column and the filler under it, for the land
     /// `land` of that column: the surface blocks of its biome.
     pub fn surface_blocks(&self, column: IVec2, land: Column) -> (&'static str, &'static str) {
+        match land.cover {
+            Cover::Oasis => return (GRASS_BLOCK_ID, DIRT_ID),
+            // specification/BIOMES.md, Ocean: lakes have the look of the sea,
+            // with sand at the shore. In places only, and not up in the
+            // mountains: a default chosen.
+            Cover::LakeShore if land.biome != Biome::Mountains && self.pools.sandy(column) => {
+                return (SAND_ID, SAND_ID);
+            }
+            _ => {}
+        }
         match land.band {
-            Band::Sea => {
+            _ if land.band == Band::Sea || land.cover == Cover::LakeBed => {
                 let pick = self.fields.sea_floor.at(column);
                 let id = if pick > SEA_FLOOR_GRAVEL {
                     GRAVEL_ID
@@ -636,22 +712,26 @@ mod tests {
 
     // specification/WORLD.md, Terrain and game-mechanics/WORLD.md, Land
     // shape: each column has one surface height, solid below it, open
-    // above it apart from water up to sea level, which lies only over land
-    // below sea level.
+    // above it apart from water. Water stands up to sea level over land
+    // below it, and in a lake up to the lake's own level.
     #[test]
-    fn each_column_is_solid_up_to_its_surface_and_water_up_to_sea_level() {
+    fn each_column_is_solid_up_to_its_surface_and_water_up_to_its_level() {
         let seed = 11;
         let columns = wide_columns();
         let blocks = blocks(seed, &columns);
         let terrain = Terrain::new(WorldSeed::chosen(seed));
         for column in columns {
-            let surface = terrain.column(column).surface;
+            let land = terrain.column(column);
+            let surface = land.surface;
+            if land.cover == Cover::Biome {
+                assert_eq!(land.water_level, SEA_LEVEL, "{column}: no lake here");
+            }
             for y in 1..=HIGHEST_LEVEL {
                 let id = blocks.get(&IVec3::new(column.x, y, column.y)).copied();
                 if y <= surface {
                     assert!(id.is_some_and(|id| id != WATER_ID), "{column} {y}");
-                } else if y <= SEA_LEVEL {
-                    assert_eq!(id, Some(WATER_ID), "{column} {y}: water to sea level");
+                } else if y <= land.water_level {
+                    assert_eq!(id, Some(WATER_ID), "{column} {y}: water up to its level");
                 } else {
                     assert_eq!(id, None, "{column} {y}: open sky");
                 }
@@ -781,7 +861,8 @@ mod tests {
                 Band::Coast if land.surface <= SHORE_TOP => {
                     assert_eq!(top, Some(SAND_ID), "{column}: shore");
                 }
-                Band::Inland if land.surface >= SEA_LEVEL => match land.biome {
+                // Lakes have a shore and a bed of their own.
+                Band::Inland if land.cover == Cover::Biome && land.is_dry() => match land.biome {
                     // specification/BIOMES.md: the desert is sand over sand.
                     Biome::Desert => assert_eq!(top, Some(SAND_ID), "{column}: desert"),
                     // The upper land of the mountains is bare stone or gravel.

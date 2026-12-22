@@ -19,7 +19,7 @@ use crate::blocks::kinds::plants::{Flower, Plant};
 use super::super::biome::Biome;
 use super::super::caves::Caves;
 use super::super::seed::WorldSeed;
-use super::super::terrain::Terrain;
+use super::super::terrain::{Cover, Terrain};
 
 /// The highest level of the world (`game-mechanics/WORLD.md`, World height).
 const HIGHEST_LEVEL: i32 = 255;
@@ -116,6 +116,20 @@ pub fn plant_at(seed: WorldSeed, column: IVec2, biome: Biome) -> Option<Plant> {
     }
 }
 
+/// One place in this many of an oasis' green ring holds grass
+/// (`game-mechanics/BIOMES.md`, Oases).
+const OASIS_GRASS_ONE_IN: u64 = 4;
+
+/// The grass world generation grows at `column` in the green ring of an
+/// oasis, if any.
+fn oasis_grass(seed: WorldSeed, column: IVec2) -> Option<Plant> {
+    let mut stream = seed.stream_at("oasis_grass", column.x, column.y);
+    stream
+        .next_u64()
+        .is_multiple_of(OASIS_GRASS_ONE_IN)
+        .then_some(Plant::Grass)
+}
+
 /// Writes the plants of the given columns: hands `put` each plant's place,
 /// one level above the grass block it stands on, and its id. `caves` are the
 /// caves around the columns.
@@ -130,7 +144,12 @@ pub fn write_plants(
         if !land.is_dry() || land.surface >= HIGHEST_LEVEL {
             continue;
         }
-        let Some(plant) = plant_at(terrain.seed(), column, land.biome) else {
+        let plant = if land.cover == Cover::Oasis {
+            oasis_grass(terrain.seed(), column)
+        } else {
+            plant_at(terrain.seed(), column, land.biome)
+        };
+        let Some(plant) = plant else {
             continue;
         };
         if terrain.surface_blocks(column, land).0 != GRASS_BLOCK_ID {

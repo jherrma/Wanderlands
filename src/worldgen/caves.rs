@@ -114,7 +114,7 @@ const LATTICE_TOP: i32 = 196;
 
 /// The 16 directions a tunnel or ravine can head in, a sixteenth of a turn
 /// apart, as (x, z) steps of one block.
-fn heading(index: u64) -> (f64, f64) {
+pub fn heading(index: u64) -> (f64, f64) {
     const QUARTER: [(f64, f64); 4] = [
         (1.0, 0.0),
         (0.923_879_532_511_286_7, 0.382_683_432_365_089_8),
@@ -438,7 +438,7 @@ impl Caves {
     /// The levels of a column that are carved, from the lowest up, for the
     /// land `land` of that column.
     pub fn carved_levels(&mut self, column: IVec2, land: Column) -> Vec<i32> {
-        let top = if land.surface <= land.sea_level {
+        let top = if land.by_water {
             land.surface - WET_ROOF
         } else {
             land.surface

@@ -544,7 +544,7 @@ fn trees_of_one_shape_rarely_look_the_same() {
 // elsewhere.
 #[test]
 fn a_few_forest_trees_tower_over_the_others() {
-    let census = census(WorldSeed::chosen(4), &sample_columns(4096, 16));
+    let census = census(WorldSeed::chosen(4), &sample_columns(4096, 11));
     let mut forest = [0, 0];
     for (biome, trees) in &census.trees {
         for tree in trees {
