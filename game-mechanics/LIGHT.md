@@ -8,6 +8,7 @@ Light levels, the blocks that give light, how bright block faces are drawn, wher
 
 - Light levels run from 0, dark, to 15, the brightest. Status: reference.
 - Every place has a light level from the sky (sky light) and one from blocks (block light). The light level shown is the higher of the two. Status: reference.
+- A place with light level 0, such as a closed cave without a torch, is drawn very dark, but its blocks can just be made out; it is never completely black. It looks the same at noon and at midnight. Status: operator; how dark: open, judged on screen.
 
 ## Light sources
 
@@ -25,8 +26,9 @@ The blocks that give light, and their light level. They are all the light source
 - Reach is the farthest taxicab distance at which a source still gives block light above 0 through air: its light level minus 1. A torch gives light 14 in its own place, 13 one block away, and 1 at 13 blocks away; from 14 blocks away it gives none. Reach follows from the light level and the rule above, so it has the same status. Every other block gives light level 0 ([Blocks: properties](BLOCKS.md)).
 
 - Light passing through a wooden door, open or closed, drops by 4 more levels than it does through air. This holds for block light and for sky light. Status: open, starting value.
-- Light passing through a block of water or of leaves drops by 1 more level than it does through air. This holds for block light and for sky light. Straight down from the open sky, each block of water or of leaves therefore takes 1 level of sky light. Status: operator.
+- Light passing through a block of water or of leaves drops by 1 more level than it does through air. This holds for block light and for sky light. Straight down, each block of water or of leaves therefore takes 1 level of sky light. Status: operator.
 - Block light shows on a face in even steps: a face lit by block light of level n is n over 15 of the brightness of the brightest block light, and the brightest block light (level 15) is a little darker than full daylight, 9 tenths of it. Full daylight is a face turned straight towards the sun at noon, lit by the sun and the daytime sky light together. Status: open, starting value.
+- Sky light shows on a face in proportion: a face with sky light above 0 in front of it is lit by the sun or the moon and the light of the sky around in the share that this level has of the level of the open sky at that time, so a face at 11 by day shows 11/15 of the open daylight. Where block light also lights the face, the brighter of the two shows. A face is never drawn darker than one at light level 0. Status: open, starting value.
 - Block light has a slightly warmer colour than daylight. Status: open; the tint is judged on screen.
 
 ## Face shading
@@ -62,7 +64,8 @@ Corner shading darkens each corner of a face by the blocks around that corner in
 - The sun's path leans a little to the south: at noon it stands south of straight up, about a fifth of the way from straight up to the horizon. Status: open.
 - By night the light comes from the moon, which stands across the sky from the sun. Status: open.
 - The sunlight is full while the sun stands higher than about a fifth of the way from the horizon to straight up, and fades from there to moonlight at the horizon. Moonlight is a tenth of the full sunlight. Status: open.
-- Besides the sun and the moon, the light of the sky around lights every face alike, so faces the sun does not reach are darker than sunlit ones but never black. By night it is a fifth of its strength by day, and it changes with the sunlight between them. Status: open.
+- Besides the sun and the moon, the light of the sky around lights every face alike, so faces the sun does not reach are darker than sunlit ones but never black. By night it is a fifth of its strength at noon. Status: open.
+- So that the open stays as bright as by day until tick 12,000, the light of the sky around grows by as much as the sunlight loses as the sun sinks. From tick 12,000 to tick 14,000 the brightness in the open falls from day to night, and it is the light of the sky around that falls. At dawn it goes the same way in reverse. Status: open, starting value.
 - Shadows are off for a new player. Status: operator.
 
 ## Shadow quality
@@ -98,7 +101,10 @@ The tick is defined in [Breaking times](BREAKING-TIMES.md), Time. Where a number
 - From tick 12,000 to tick 14,000 (100 seconds) its sky light falls evenly from 15 to 4. It is 4 from tick 14,000 up to tick 22,000, midnight included. Status: operator.
 - From tick 22,000 to tick 24,000 it rises evenly from 4 to 15, so it is 15 again at tick 24,000, the first tick of the next day. Status: operator.
 - Light levels are whole numbers, so at dusk and at dawn the sky light changes one level at a time, in even steps. For a block open to the sky it is never above 15 or below 4. Status: operator.
+- In those falls and rises, a value between two levels counts as the higher one. Status: open, starting value.
+- The picture follows the light levels: in the open it is as bright as by day until tick 12,000, gets dark from tick 12,000 to tick 14,000, is night-dark up to tick 22,000 and gets bright again from tick 22,000 to tick 24,000. The colour of the sky, the fog and the clouds changes over the same times ([Sky and clouds](WORLD.md#sky-and-clouds)). Status: operator.
+- The picture changes smoothly over those times, not in 11 visible jumps, although the light level is a whole number. Status: open, starting value.
 - The night value of 4 applies in every phase of the moon and every weather. Status: reference.
-- Under a roof or in a cave entrance, sky light loses 1 level for each block of distance from the open sky, counted as for block light. Straight down through air from the open sky it loses nothing. Status: operator.
+- Under a roof or in a cave entrance, sky light loses 1 level for each block it goes sideways or upwards, counted as for block light. Straight down through air it loses nothing, also below leaves, water or a wooden door: only those blocks themselves take their levels. Status: operator. Light that came in from the side also falls straight down through air without loss. Status: open, starting value.
 - The sky light of a place is the sky light of the open sky at that time minus what is lost on the way, never below 0. A place that has 10 by day has 0 at midnight. Status: operator.
 - Hostile creatures appear on the surface only where sky light is 7 or less and block light is 0 (the reference game's Java edition; [Creatures: appearing and vanishing](CREATURES.md)). Status: reference.
