@@ -16,7 +16,7 @@ use std::sync::{OnceLock, PoisonError, RwLock};
 
 use mlua::{Lua, Table, Value};
 
-use super::{Script, ScriptError};
+use super::{Script, ScriptError, ScriptMemory};
 use crate::assets::built_in::BuiltIn;
 use crate::blocks::def::{BlockDef, SideAndBottom};
 use crate::blocks::kinds::furnace::FurnaceRecipe;
@@ -638,8 +638,9 @@ fn check_states(recipe: &Recipe, has_tree: &dyn Fn(&str) -> bool) -> Result<(), 
     }
 }
 
-/// Runs the definition script `name` and returns what it defined.
-fn run(name: &str, source: &str) -> Result<Draft, ScriptError> {
+/// Runs the definition script `name` within the script memory `memory` and returns what it
+/// defined.
+fn run(memory: &ScriptMemory, name: &str, source: &str) -> Result<Draft, ScriptError> {
     use std::cell::RefCell;
     use std::rc::Rc;
 
@@ -665,7 +666,7 @@ fn run(name: &str, source: &str) -> Result<Draft, ScriptError> {
         })?;
         lua.globals().set(global, function)
     }
-    Script::load_with(name, source, |lua| {
+    Script::load_within(memory, name, source, |lua| {
         define(
             lua,
             &draft,
@@ -715,24 +716,34 @@ impl Content {
     /// game's own, so they may use the base game's namespace and any id. A script that fails
     /// is left out and reported, with its name.
     pub fn from_scripts(scripts: &[ScriptSource]) -> (Content, Vec<ScriptError>) {
-        Content::empty().with_scripts(scripts, true)
+        Content::empty().with_scripts(ScriptMemory::game(), scripts, true)
     }
 
     /// This content with the scripts `scripts` added, as a mod's scripts are: in a namespace of
     /// their own, defining nothing that exists, making and taking only items that exist. A script
     /// that fails is left out and reported, with its name; the others still load.
     pub fn extended(&self, scripts: &[ScriptSource]) -> (Content, Vec<ScriptError>) {
-        self.clone().with_scripts(scripts, false)
+        self.extended_within(ScriptMemory::game(), scripts)
+    }
+
+    /// Like [`Content::extended`], with the scripts held to the script memory `memory`.
+    pub fn extended_within(
+        &self,
+        memory: &ScriptMemory,
+        scripts: &[ScriptSource],
+    ) -> (Content, Vec<ScriptError>) {
+        self.clone().with_scripts(memory, scripts, false)
     }
 
     fn with_scripts(
         mut self,
+        memory: &ScriptMemory,
         scripts: &[ScriptSource],
         trusted: bool,
     ) -> (Content, Vec<ScriptError>) {
         let mut errors = Vec::new();
         for (name, source) in scripts {
-            let result = run(name, source).and_then(|draft| {
+            let result = run(memory, name, source).and_then(|draft| {
                 self.accept(name, draft, trusted)
                     .map_err(|message| ScriptError::new(name, message))
             });
@@ -1059,21 +1070,33 @@ impl Content {
     }
 }
 
-/// The content of the base game, from its built-in scripts. A built-in script that fails is
-/// logged and left out, and the game goes on with the rest.
-pub fn core() -> &'static Content {
-    static CORE: OnceLock<Content> = OnceLock::new();
+/// The content of the base game, from its built-in scripts, and the errors of the scripts that
+/// failed, which are left out; the game goes on with the rest. They are made once, the first
+/// time they are asked for.
+fn core_and_errors() -> &'static (Content, Vec<ScriptError>) {
+    static CORE: OnceLock<(Content, Vec<ScriptError>)> = OnceLock::new();
     CORE.get_or_init(|| {
         let scripts: Vec<ScriptSource> = BuiltIn::scripts()
             .iter()
             .map(|(name, source)| ((*name).to_owned(), (*source).to_owned()))
             .collect();
         let (content, errors) = Content::from_scripts(&scripts);
-        for error in errors {
+        for error in &errors {
             bevy::log::error!("{error}");
         }
-        content
+        (content, errors)
     })
+}
+
+/// The content of the base game, from its built-in scripts. A built-in script that fails is
+/// logged and left out ([`core_errors`]), and the game goes on with the rest.
+pub fn core() -> &'static Content {
+    &core_and_errors().0
+}
+
+/// The errors of the base game's built-in scripts that failed.
+pub fn core_errors() -> &'static [ScriptError] {
+    &core_and_errors().1
 }
 
 static ACTIVE: RwLock<Option<&'static Content>> = RwLock::new(None);

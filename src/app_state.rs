@@ -56,6 +56,9 @@ pub enum InGameOverlay {
     /// `crate::player::death`, `crate::menu::death_screen`). Only returning
     /// closes it: Escape, the inventory key and the panel key leave it open.
     Death,
+    /// The message area, opened to read the older messages
+    /// (`specification/MENUS.md`, Messages; `crate::messages`).
+    Messages,
 }
 
 /// The place of the block whose screen is open, such as the furnace whose
