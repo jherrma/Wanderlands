@@ -43,13 +43,14 @@ The two colour schemes, light and dark. Each role has one value per scheme.
 | Warning text | `#8A4F0A` | `#F0B866` |
 | Air | `#2B8FD6` | `#4FB0F0` |
 | Empty segment of a status bar | `#0B2A1A` at 15 % | `#FFFFFF` at 14 % |
-| World behind an open inventory or workbench | lightened by `#FFFFFF` at 12 % | dimmed by `#000000` at 25 % |
+| World behind an open inventory or workbench, the pause menu or the difficulty screen | lightened by `#FFFFFF` at 12 % | dimmed by `#000000` at 25 % |
 | Screen behind a dialog | `#0B2A1A` at 30 % | `#000000` at 50 % |
 | Veil of the softened scene behind a submenu | `#FFFFFF` at 20 % | `#000000` at 35 % |
 | Wash over the world on the death screen | `#7A1212` at 30 % | `#7A1212` at 30 % |
 
 - A warning box is tinted with the warning colour at 15 % and has a 1 wide edge in the warning colour.
 - The selected-slot ring and the selected button carry a soft glow in the accent colour.
+- Every glass sheet has the panel shadow, the small ones over the world too, unless a line here gives it another.
 
 ## Interface: colour scheme setting
 
