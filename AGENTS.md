@@ -143,4 +143,4 @@ Checks, run from the repository root. `scripts/check` runs them all; how it repo
   - `cargo deny check licenses` (rule 22, `deny.toml`)
   - Build for each target, with the commands in README.md, Building.
 
-`.github/workflows/check.yml` runs `scripts/check` on Linux, Windows and macOS, for every pull request to and push to `main`. A pull request MAY report these runs for platforms it could not build locally (rule 42), naming them as such.
+`.github/workflows/check.yml` runs `scripts/check` on Linux, Windows and macOS, for every push to `main` that changes more than text (which files count is in the workflow). A pull request MAY report these runs for platforms it could not build locally (rule 42), naming them as such.

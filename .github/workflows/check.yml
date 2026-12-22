@@ -1,7 +1,8 @@
 # Runs the single check (scripts/check, AGENTS.md "This repository") on
-# Linux, Windows and macOS on a schedule (once a day at 05:00 UTC; the pull request
-# and push-to-main triggers are commented out), and
-# so each platform shows its own result (rule 26).
+# Linux, Windows and macOS for every push to main (the pull request trigger and a
+# schedule are commented out), and so each platform shows its own result (rule 26).
+# A push that only changes text skips it. The text files the tests read are named
+# again after the exclusion, so a change to them still runs it.
 name: check
 
 on:
@@ -9,6 +10,14 @@ on:
   #   branches: [main]
   push:
     branches: [main]
+    paths:
+      - "**"
+      - "!**/*.md"
+      - "!LICENSE"
+      - "ATTRIBUTION.md"
+      - "TOOLS.md"
+      - "WORK.md"
+      - "game-mechanics/SOUND.md"
   #schedule:
   #  - cron: "0 5 * * *"
 
