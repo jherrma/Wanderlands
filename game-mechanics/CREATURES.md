@@ -9,8 +9,8 @@ Open numbers, not yet decided (`specification/MOBS.md`):
 - How near a friendly creature must be to follow a player who holds wheat, and how long a creature that has bred waits before it can breed again.
 - How many bones it takes to tame a wolf, or the chance that one bone tames it.
 - The damage of the wolf's bite. The bite is one value on every difficulty.
-- The health of the gloomer, the murkling, the archer and the fish (see Creatures: health).
-- How often the hostile creatures (the gloomer, the murkling and the archer) drop bones, and how many.
+- The health of the gloomer, the murkling, the cackler, the archer and the fish (see Creatures: health).
+- How often the hostile creatures (the gloomer, the murkling, the cackler and the archer) drop bones, and how many.
 - How much raw beef, raw pork and raw chicken the cow, the pig and the chicken drop, how much wool a sheep gives, killed or with scissors, and how much raw mutton a killed sheep drops.
 - How many fish items a killed fish creature drops.
 - How many of the creatures that appear in the wild are young.
@@ -21,6 +21,9 @@ Open numbers, not yet decided (`specification/MOBS.md`):
 - How fast a creature's health comes back, and how long a creature's air lasts under water.
 - How much each hostile creature hurts the player at each difficulty, and how many hostile creatures may be near the player at each difficulty.
 - How long a hostile creature in daylight in the open takes to fade, and how much the moment each one fades varies, so that they fade one after another and not all at once.
+- How fast the murkling climbs.
+- How near the player the cackler starts to laugh, how long the laugh lasts, and how far the player must get to calm it.
+- How far the cackler's blast reaches, for blocks and for harm, how much it hurts at each difficulty, how far it pushes, and what share of the destroyed blocks is left as items.
 ## Creatures: health
 
 Maximum health in points (`specification/MOBS.md`, `specification/TOOLS-AND-WEAPONS.md`):
@@ -35,6 +38,7 @@ Maximum health in points (`specification/MOBS.md`, `specification/TOOLS-AND-WEAP
 | Wolf, tamed | 40 | template |
 | Gloomer | open | open; our own creature, the operator sets it |
 | Murkling | open | open; our own creature, the operator sets it |
+| Cackler | open | open; our own creature, the operator sets it |
 | Archer | open | open |
 | Fish | open | open |
 
@@ -68,6 +72,7 @@ Width and height of each creature and of the player, in blocks; one block is one
 | Archer | 0.6 | 1.99 | none | none | reference |
 | Gloomer | open | open | none | none | open; our own creature, the operator sets it |
 | Murkling | open | open | none | none | open; our own creature, the operator sets it |
+| Cackler | open | open | none | none | open; our own creature, the operator sets it |
 | Fish | open | open | open | open | open |
 
 The player:

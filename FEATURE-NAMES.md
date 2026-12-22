@@ -224,8 +224,10 @@ Plain words for real animals, and our own invented names for creatures that do n
 - breed (plain word; friendly creatures fed wheat, or fish fed wheat seeds, make a new young creature)
 - young creature (plain words; the smaller, cuter form of a friendly creature, with a larger head for its body, which grows up over time, drops nothing and cannot breed; origin: reference)
 - deer, hare (removed from the MVP in the operator's third round of answers, replaced by the cow, the pig and the chicken; not in use)
-- gloomer (origin: original; invented name; a slow hostile creature of the night and the dark)
-- murkling (origin: original; invented name; a small, fast hostile creature of the underground dark)
+- gloomer (origin: original; invented name; a slow hostile creature of the dark that strikes at close range)
+- murkling (origin: original; invented name; a small, fast hostile creature of the dark that climbs walls)
+- cackler (origin: original; invented name; a hostile creature that laughs and then explodes)
+- blast (plain word; the cackler's explosion)
 - archer (origin: reference; plain word; the hostile creature that shoots arrows at the player and drops string; the operator chose the name "archer")
 
 ## Weapons and damage (MVP, plain words)

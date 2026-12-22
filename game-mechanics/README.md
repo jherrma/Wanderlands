@@ -143,7 +143,7 @@ Every heading of every file in this directory, and the terms they define, with t
 | Furnace (heading) | [FURNACE.md](FURNACE.md) |
 | Furnace (block) | [BLOCKS.md](BLOCKS.md), [RECIPES.md](RECIPES.md), [LIGHT.md](LIGHT.md) |
 | Glass (heading) | [GLASS.md](GLASS.md) |
-| Gloomer, murkling | [CREATURES.md](CREATURES.md) |
+| Gloomer, murkling, cackler | [CREATURES.md](CREATURES.md) |
 | Ignition odds | [FIRE.md](FIRE.md) |
 | Hardness | [BREAKING-TIMES.md](BREAKING-TIMES.md), [BLOCKS.md](BLOCKS.md) |
 | Hardness and tool speed (heading) | [BREAKING-TIMES.md](BREAKING-TIMES.md) |

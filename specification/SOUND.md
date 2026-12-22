@@ -27,7 +27,7 @@ These are the events of the MVP that make a sound, by group. A creature's sounds
 - **Water.** The player or a creature falling into water. Swimming. The player's eyes going under the water's surface, and coming back out (`FLUIDS.md`).
 - **Fire and lava.** A fire crackling while it burns (`FIRE.md`). Lava bubbling now and then. Lava and water meeting and hardening, with a hiss (`FLUIDS.md`).
 - **Fishing.** Casting the line, the hook landing in water, and a fish biting (`ITEMS.md`).
-- **Creatures.** Each kind of creature has its own sounds: a sound it makes now and then, a sound when it is hurt and a sound when it dies (`MOBS.md`). A creature that attacks up close makes a sound as it strikes, before the hit lands (`MOBS.md`, Attacking); the archer's is the arrow being shot. The murkling's sound while it hunts is its chitter, which it makes besides its sound now and then.
+- **Creatures.** Each kind of creature has its own sounds: a sound it makes now and then, a sound when it is hurt and a sound when it dies (`MOBS.md`). A creature that attacks up close makes a sound as it strikes, before the hit lands (`MOBS.md`, Attacking); the archer's is the arrow being shot. The cackler laughs before its blast, and the blast has a sound of its own. The murkling's sound while it hunts is its chitter, which it makes besides its sound now and then.
 
 ## Open questions
 
