@@ -17,7 +17,6 @@ use crate::assets::lookup::AssetLookup;
 use crate::items::stack::ItemStack;
 use crate::player::eating::{BITE_TICKS, EATING_TICKS, Eating};
 use crate::sound::play::PlayerSound;
-use crate::theme::ACCENT_EDGE;
 
 use super::hotbar::HOTBAR_TOP;
 use super::slots::{ICON_SIZE, ItemIcons};
@@ -47,7 +46,7 @@ const STAGE_SIZE: f32 = 2.0 * (RING_RADIUS + SEGMENT_SIZE);
 /// segment lights with each tick. Placeholder: no spec gives it.
 const RING_SEGMENTS: usize = EATING_TICKS as usize;
 /// A ring segment that eating has reached. Placeholder: no spec gives it.
-const RING_LIT: Color = ACCENT_EDGE;
+const RING_LIT: Color = Color::srgb(0.95, 0.72, 0.3);
 /// A ring segment that eating has not reached yet. Placeholder: no spec
 /// gives it.
 const RING_DIM: Color = Color::srgba(0.35, 0.35, 0.4, 0.5);

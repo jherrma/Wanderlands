@@ -20,7 +20,6 @@ pub struct MenuPlugin;
 impl Plugin for MenuPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((
-            buttons::MenuButtonsPlugin,
             main_menu::MainMenuPlugin,
             new_world::NewWorldPlugin,
             world_list::WorldListPlugin,

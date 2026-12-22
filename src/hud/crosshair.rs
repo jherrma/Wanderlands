@@ -41,8 +41,8 @@ impl Plugin for CrosshairPlugin {
 
 /// Spawns the two bars. Each starts at the middle of the screen and is pulled
 /// back by half its own size, so it is centred whatever the window size, the
-/// display scaling and the interface scale (`fonts`): no offset is in logical
-/// pixels of the window.
+/// display scaling and the interface scale: no offset is in logical pixels of
+/// the window.
 fn spawn_crosshair(mut commands: Commands) {
     for bar in [CrosshairBar::Horizontal, CrosshairBar::Vertical] {
         let size = bar_size(bar);
@@ -83,9 +83,8 @@ mod tests {
     };
 
     /// An app that lays out the world's UI with the engine's own layout, in a
-    /// primary window of this physical size and display scaling, with the
-    /// interface font plugin that sets the interface scale. No renderer and no
-    /// GPU: only the plugins that place the UI.
+    /// primary window of this physical size and display scaling. No renderer
+    /// and no GPU: only the plugins that place the UI.
     fn laid_out_app(physical: UVec2, scale_factor: f32) -> App {
         let mut app = App::new();
         app.add_plugins((
@@ -129,11 +128,11 @@ mod tests {
         // screen, which is the centre of the window's physical size.
         // The last two windows are smaller than the bars at every scaling, so
         // the crosshair is centred even when it does not fit.
-        // Each bar must also have been laid out at the display scaling: AGENTS.md
-        // (Asset lookup) says the interface scale makes the window's scale
-        // factor a whole number, so a bar is its size at scale factor 1 times
-        // that whole number of screen pixels per logical pixel. A centred bar
-        // is centred at any scaling, so only this proves the scaling arrived.
+        // Each bar must also have been laid out at the display scaling:
+        // game-mechanics/INTERFACE.md (Interface: units) says one interface
+        // unit is one logical pixel, so a bar is its size times the scale
+        // factor in screen pixels. A centred bar is centred at any scaling, so
+        // only this proves the scaling arrived.
         let windows = [
             UVec2::new(1920, 1080),
             UVec2::new(1281, 721),
@@ -142,7 +141,6 @@ mod tests {
             UVec2::new(1, 1),
         ];
         for scale_factor in [1.0_f32, 1.25, 1.49, 1.5, 1.75, 1.9, 2.0, 2.5, 3.0] {
-            let whole_factor = scale_factor.round().max(1.0);
             for physical in windows {
                 let mut app = laid_out_app(physical, scale_factor);
                 let mut bars = app
@@ -160,10 +158,10 @@ mod tests {
                         centre.abs_diff_eq(physical.as_vec2() / 2.0, 0.5),
                         "{bar:?} bar centre {centre} is not the centre of a {physical} window at scale factor {scale_factor}"
                     );
-                    let expected = bar_size(*bar) * whole_factor;
+                    let expected = bar_size(*bar) * scale_factor;
                     assert!(
                         node.size.abs_diff_eq(expected, 1.0),
-                        "{bar:?} bar is {} pixels on screen, expected {expected} (its size at scale factor 1 times {whole_factor}), in a {physical} window at scale factor {scale_factor}",
+                        "{bar:?} bar is {} pixels on screen, expected {expected} (its size in logical pixels times the scale factor), in a {physical} window at scale factor {scale_factor}",
                         node.size
                     );
                 }

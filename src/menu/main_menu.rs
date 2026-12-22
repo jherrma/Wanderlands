@@ -1,5 +1,5 @@
-//! The main menu (`specification/MENUS.md`, The main menu): a column on the
-//! left over a soft dark fade, on top of the example world, with the game's
+//! The main menu (`specification/MENUS.md`, The main menu): a glass
+//! panel on the left, on top of the example world, with the game's
 //! name, one line describing the game, the **New world**, **Saved worlds**,
 //! **Settings** and **Quit** buttons, and the version number in a corner. Quit, and
 //! closing the window, ask for a short confirmation first.
@@ -9,17 +9,17 @@
 
 use bevy::{prelude::*, ui_widgets::Activate, window::WindowCloseRequested};
 
-pub(super) use super::buttons::{button_colour, menu_button};
+pub(super) use super::buttons::menu_button;
 use super::navigation::{
     self, press_selected_on_confirm, select_hovered, selection_step, show_button_state, stepped,
 };
 use super::settings_page::SETTINGS_LABEL;
 use super::submenu::BACK_KEY;
 use crate::app_state::{AppState, WINDOW_TITLE};
-
-use crate::text::font::interface_text;
+use crate::glass::{Glass, GlassKind, glass_panel};
+use crate::text::font::{interface_text, painted_text};
 use crate::theme::{
-    BACKGROUND, EDGE_WIDTH, SPACE_BUTTONS, SPACE_GROUPS, SPACE_SMALL, TEXT_QUIET, corners, framed,
+    BUTTON_WIDTH, Fill, Paint, SPACE_BUTTONS, SPACE_GROUPS, SPACE_SMALL, TextStyle,
 };
 
 /// The line under the game's name that describes the game, restated from
@@ -46,15 +46,10 @@ pub fn version_text() -> String {
     format!("Version {}", env!("CARGO_PKG_VERSION"))
 }
 
-/// The soft dark fade behind the column: dark at the left edge, gone at the
-/// column's right edge.
-const FADE_DARK: Color = Color::srgba(0.0, 0.0, 0.0, 0.72);
-const FADE_CLEAR: Color = Color::srgba(0.0, 0.0, 0.0, 0.0);
-/// The quiet colour of the description and of the version number.
-const QUIET_TEXT: Color = TEXT_QUIET;
-/// The panel of the quit confirmation, and the dimming around it.
-const DIALOG_PANEL: Color = BACKGROUND;
-const DIALOG_DIM: Color = Color::srgba(0.0, 0.0, 0.0, 0.5);
+/// The width of the panel and its distance from the left edge of the window
+/// (`game-mechanics/INTERFACE.md`, Interface: main menu).
+const PANEL_WIDTH: f32 = 380.0;
+const PANEL_LEFT: f32 = 56.0;
 
 /// What a main menu button does when the player activates it.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -185,7 +180,7 @@ pub enum MenuScreen {
 #[derive(Component)]
 struct QuitDialog;
 
-/// The column of the main menu, with the fade behind it.
+/// The column of the main menu, a glass panel.
 #[derive(Component)]
 pub struct MenuColumn;
 
@@ -223,32 +218,38 @@ fn spawn_main_menu(mut commands: Commands, mut selection: ResMut<MenuSelection>)
         Node {
             width: percent(100),
             height: percent(100),
+            align_items: AlignItems::Center,
             ..default()
         },
         children![
             (
                 MenuColumn,
-                Node {
-                    width: px(560),
-                    height: percent(100),
-                    flex_direction: FlexDirection::Column,
-                    justify_content: JustifyContent::Center,
-                    padding: UiRect::left(px(64)),
-                    row_gap: px(SPACE_BUTTONS),
-                    ..default()
-                },
-                BackgroundGradient::from(LinearGradient::to_right(vec![
-                    ColorStop::percent(FADE_DARK, 0),
-                    ColorStop::percent(FADE_DARK, 50),
-                    ColorStop::percent(FADE_CLEAR, 100),
-                ])),
+                glass_panel(
+                    Glass::new(GlassKind::Panel),
+                    Node {
+                        width: px(PANEL_WIDTH),
+                        margin: UiRect::left(px(PANEL_LEFT)),
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        row_gap: px(SPACE_BUTTONS),
+                        flex_shrink: 0.0,
+                        ..default()
+                    },
+                ),
                 children![
-                    (Text::new(WINDOW_TITLE), interface_text(4.0)),
+                    (
+                        Text::new(WINDOW_TITLE),
+                        interface_text(TextStyle::GameName),
+                        Node {
+                            width: px(BUTTON_WIDTH),
+                            ..default()
+                        },
+                    ),
                     (
                         Text::new(DESCRIPTION),
-                        interface_text(1.0),
-                        TextColor(QUIET_TEXT),
+                        painted_text(TextStyle::Label, Paint::SecondaryText),
                         Node {
+                            width: px(BUTTON_WIDTH),
                             margin: UiRect::bottom(px(SPACE_GROUPS)),
                             ..default()
                         },
@@ -262,8 +263,7 @@ fn spawn_main_menu(mut commands: Commands, mut selection: ResMut<MenuSelection>)
             (
                 VersionNumber,
                 Text::new(version_text()),
-                interface_text(1.0),
-                TextColor(QUIET_TEXT),
+                painted_text(TextStyle::Hint, Paint::OnWorld),
                 Node {
                     position_type: PositionType::Absolute,
                     right: px(12),
@@ -315,21 +315,22 @@ fn open_quit_dialog(commands: &mut Commands, selection: &mut MenuSelection) {
             align_items: AlignItems::Center,
             ..default()
         },
-        BackgroundColor(DIALOG_DIM),
+        Fill(Paint::BehindDialog),
         children![(
-            Node {
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                padding: UiRect::all(px(SPACE_GROUPS)),
-                row_gap: px(SPACE_GROUPS),
-                border: UiRect::all(px(EDGE_WIDTH)),
-                border_radius: corners(),
-                ..default()
-            },
-            framed(),
-            BackgroundColor(DIALOG_PANEL),
+            glass_panel(
+                Glass::new(GlassKind::Panel).over(Paint::BehindDialog),
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    row_gap: px(SPACE_GROUPS),
+                    ..default()
+                },
+            ),
             children![
-                (Text::new(QUIT_QUESTION), interface_text(2.0)),
+                (
+                    Text::new(QUIT_QUESTION),
+                    interface_text(TextStyle::PanelTitle)
+                ),
                 (
                     Node {
                         flex_direction: FlexDirection::Row,
@@ -395,7 +396,7 @@ fn ask_before_closing(
     }
     match state.get() {
         // From a submenu, back to the column first, so the confirmation
-        // is not hidden under the submenu's solid background.
+        // is not hidden under the submenu.
         AppState::MainMenu => {
             if let Some(mut next_screen) = next_screen {
                 next_screen.set(MenuScreen::Column);

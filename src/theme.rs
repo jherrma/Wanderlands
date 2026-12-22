@@ -1,97 +1,447 @@
-//! The look every screen of the interface shares: its colours, the sizes of
-//! its buttons, rows and slots, and its spacing steps. The design they come
-//! from is `assets-src/ui/interface.figcraft`.
+//! The look every screen of the interface shares (`specification/INTERFACE.md`):
+//! the colours of the two colour schemes, the sizes and weights of text, the
+//! sizes of buttons, rows and slots, and the spacing steps. The values are
+//! those of `game-mechanics/INTERFACE.md`; a size it does not give is a
+//! placeholder of our own.
 //!
-//! Placeholder art: no spec or asset sets these values; they are our own.
+//! A screen never names a colour. It gives its nodes and texts a [`Paint`], a
+//! role such as the primary text, through [`Fill`], [`Edge`], [`Ring`] and
+//! [`Ink`], and [`ThemePlugin`] turns the role into the colour of the scheme the player
+//! chose. So a change of the scheme changes every screen at once. Panels are
+//! glass: see [`crate::glass`].
 
 use bevy::prelude::*;
 
-/// The solid background of a submenu.
-pub const BACKGROUND: Color = Color::srgb(0.1, 0.1, 0.12);
-/// A button, a row or a panel on the background.
-pub const SURFACE: Color = Color::srgb(0.15, 0.15, 0.175);
-/// A button or a row the pointer is on.
-pub const SURFACE_HOVERED: Color = Color::srgb(0.24, 0.24, 0.28);
-/// The edge of a button, a row, a panel or a slot.
-pub const EDGE: Color = Color::srgb(0.35, 0.35, 0.4);
-/// The selected button: the strongest colour of the interface.
-pub const ACCENT: Color = Color::srgb(0.8, 0.52, 0.12);
-/// The edge of the selected button, the filled part of a slider and the
-/// outline of the slot in hand.
-pub const ACCENT_EDGE: Color = Color::srgb(0.95, 0.72, 0.3);
-/// A button while it is pressed.
-pub const ACCENT_PRESSED: Color = Color::srgb(0.55, 0.34, 0.06);
-/// An error, and the edge of a row that asks before deleting.
-pub const DANGER: Color = Color::srgb(0.9, 0.15, 0.15);
-/// A button that deletes something, while it is neither selected nor
-/// hovered.
-pub const DANGER_FILL: Color = Color::srgb(0.55, 0.12, 0.12);
-/// Text.
-pub const TEXT: Color = Color::WHITE;
-/// Quiet text: a description, a version number.
-pub const TEXT_QUIET: Color = Color::srgb(0.82, 0.82, 0.82);
-/// Muted text: a subtitle, a hint.
-pub const TEXT_MUTED: Color = Color::srgb(0.6, 0.6, 0.65);
+use crate::settings::{ColourScheme, Settings};
 
-/// The height of every button, in logical pixels.
-pub const BUTTON_HEIGHT: f32 = 48.0;
+/// A colour as the game spec writes it: `#RRGGBB` and an opacity from 0 to 1.
+///
+/// The spec's opacities mix colours as design tools do, by their sRGB values.
+/// The engine mixes light instead, which makes a see-through white far
+/// brighter; [`Shade::blended_on`] makes up for that.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Shade {
+    rgb: u32,
+    pub opacity: f32,
+}
+
+const fn solid(rgb: u32) -> Shade {
+    see_through(rgb, 1.0)
+}
+
+const fn see_through(rgb: u32, opacity: f32) -> Shade {
+    Shade { rgb, opacity }
+}
+
+impl Shade {
+    /// The sRGB values, from 0 to 1.
+    pub fn srgb(self) -> Vec3 {
+        let [_, red, green, blue] = self.rgb.to_be_bytes();
+        Vec3::new(red.into(), green.into(), blue.into()) / 255.0
+    }
+
+    /// What is seen where this colour lies over `backdrop`, both as sRGB
+    /// values.
+    pub fn over(self, backdrop: Vec3) -> Vec3 {
+        backdrop.lerp(self.srgb(), self.opacity)
+    }
+
+    /// The colour for the engine that looks on `surface` as this shade does
+    /// in the spec: the same colour, with the opacity that gives the same
+    /// brightness when the engine mixes light.
+    fn blended_on(self, surface: Vec3) -> Color {
+        let light = |srgb: Vec3| {
+            Color::srgb(srgb.x, srgb.y, srgb.z)
+                .to_linear()
+                .to_vec3()
+                .dot(Vec3::new(0.2126, 0.7152, 0.0722))
+        };
+        let (below, own) = (light(surface), light(self.srgb()));
+        let opacity = if self.opacity >= 1.0 || (own - below).abs() < 1e-3 {
+            self.opacity
+        } else {
+            ((light(self.over(surface)) - below) / (own - below)).clamp(0.0, 1.0)
+        };
+        let own = self.srgb();
+        Color::srgba(own.x, own.y, own.z, opacity)
+    }
+}
+
+/// What a colour is for: one role of `game-mechanics/INTERFACE.md`, Interface:
+/// colour schemes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Paint {
+    /// Nothing is drawn.
+    Clear,
+    Accent,
+    AccentHover,
+    AccentPressed,
+    /// The focus ring, the ring of the selected slot, the text caret and
+    /// accent text.
+    Focus,
+    OnAccent,
+    Text,
+    SecondaryText,
+    DisabledText,
+    Panel,
+    PanelEdgeTop,
+    PanelEdgeBottom,
+    PanelShadow,
+    Card,
+    Slot,
+    SlotEdge,
+    SlotShadow,
+    Button,
+    ButtonHover,
+    ButtonPressed,
+    ButtonEdge,
+    /// The off part of a slider or toggle, and the track of a scrollbar.
+    Track,
+    ScrollThumb,
+    CountPlate,
+    CountText,
+    /// Health, the danger button and danger text.
+    Danger,
+    /// Hunger and warnings.
+    Warning,
+    WarningText,
+    Air,
+    EmptySegment,
+    BehindSlots,
+    BehindDialog,
+    /// Over the softened scene behind a submenu.
+    Veil,
+    DeathWash,
+    /// Text that lies straight on the world, such as the version number: white
+    /// in both schemes (`specification/INTERFACE.md`, Main menu).
+    OnWorld,
+}
+
+impl Paint {
+    /// The value of the role in the scheme.
+    pub const fn shade(self, scheme: ColourScheme) -> Shade {
+        let (light, dark) = match self {
+            Paint::Clear => (see_through(0, 0.0), see_through(0, 0.0)),
+            Paint::Accent => (solid(0x0B7A3B), solid(0x0D8540)),
+            Paint::AccentHover => (solid(0x0E8F46), solid(0x11994A)),
+            Paint::AccentPressed => (solid(0x075C2C), solid(0x0A6A33)),
+            Paint::Focus => (solid(0x0B7A3B), solid(0x3DDC84)),
+            Paint::OnAccent | Paint::OnWorld => (solid(0xFFFFFF), solid(0xFFFFFF)),
+            Paint::Text | Paint::CountText => (solid(0x10201A), solid(0xF2F7F4)),
+            Paint::SecondaryText => (solid(0x45534C), solid(0xA9B8B0)),
+            Paint::DisabledText => (see_through(0x10201A, 0.4), see_through(0xF2F7F4, 0.4)),
+            Paint::Panel => (see_through(0xFFFFFF, 0.78), see_through(0x0E1512, 0.8)),
+            Paint::PanelEdgeTop => (see_through(0xFFFFFF, 0.9), see_through(0xFFFFFF, 0.2)),
+            Paint::PanelEdgeBottom => (see_through(0xFFFFFF, 0.3), see_through(0xFFFFFF, 0.06)),
+            Paint::PanelShadow => (see_through(0x0B2A1A, 0.22), see_through(0x000000, 0.45)),
+            Paint::Card => (see_through(0xFFFFFF, 0.35), see_through(0xFFFFFF, 0.06)),
+            Paint::Slot => (see_through(0xFFFFFF, 0.45), see_through(0x000000, 0.38)),
+            Paint::SlotEdge => (see_through(0x0B2A1A, 0.14), see_through(0xFFFFFF, 0.12)),
+            Paint::SlotShadow => (see_through(0x0B2A1A, 0.12), see_through(0x000000, 0.35)),
+            Paint::Button => (see_through(0xFFFFFF, 0.45), see_through(0xFFFFFF, 0.1)),
+            Paint::ButtonHover => (see_through(0xFFFFFF, 0.65), see_through(0xFFFFFF, 0.18)),
+            Paint::ButtonPressed => (see_through(0xDDE7E1, 0.65), see_through(0x000000, 0.3)),
+            Paint::ButtonEdge => (see_through(0xFFFFFF, 0.8), see_through(0xFFFFFF, 0.2)),
+            Paint::Track => (see_through(0x0B2A1A, 0.18), see_through(0xFFFFFF, 0.15)),
+            Paint::ScrollThumb => (see_through(0x45534C, 0.75), see_through(0xA9B8B0, 0.75)),
+            Paint::CountPlate => (see_through(0xFFFFFF, 0.7), see_through(0x0E1512, 0.7)),
+            Paint::Danger => (solid(0xD2343F), solid(0xF0525C)),
+            Paint::Warning => (solid(0xC77A1A), solid(0xE59A3A)),
+            Paint::WarningText => (solid(0x8A4F0A), solid(0xF0B866)),
+            Paint::Air => (solid(0x2B8FD6), solid(0x4FB0F0)),
+            Paint::EmptySegment => (see_through(0x0B2A1A, 0.15), see_through(0xFFFFFF, 0.14)),
+            Paint::BehindSlots => (see_through(0xFFFFFF, 0.12), see_through(0x000000, 0.25)),
+            Paint::BehindDialog => (see_through(0x0B2A1A, 0.3), see_through(0x000000, 0.5)),
+            Paint::Veil => (see_through(0xFFFFFF, 0.2), see_through(0x000000, 0.35)),
+            Paint::DeathWash => (see_through(0x7A1212, 0.3), see_through(0x7A1212, 0.3)),
+        };
+        match scheme {
+            ColourScheme::Light => light,
+            ColourScheme::Dark => dark,
+        }
+    }
+
+    /// Whether the colour lies over the world rather than on a panel.
+    const fn on_the_world(self) -> bool {
+        matches!(
+            self,
+            Paint::BehindSlots
+                | Paint::BehindDialog
+                | Paint::Veil
+                | Paint::DeathWash
+                | Paint::PanelShadow
+        )
+    }
+
+    /// The colour the engine draws for the role in the scheme. A see-through
+    /// colour is made for what usually lies under it: a panel, or a world of
+    /// middling brightness.
+    pub fn colour(self, scheme: ColourScheme) -> Color {
+        const WORLD: Vec3 = Vec3::splat(0.5);
+        let surface = if self.on_the_world() {
+            WORLD
+        } else {
+            Paint::Panel.shade(scheme).over(WORLD)
+        };
+        self.shade(scheme).blended_on(surface)
+    }
+}
+
+/// The role of a node's background.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+#[require(BackgroundColor)]
+pub struct Fill(pub Paint);
+
+/// The role of a node's edge, on all four sides.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+#[require(BorderColor)]
+pub struct Edge(pub Paint);
+
+/// The role of a node's outline.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+#[require(Outline)]
+pub struct Ring(pub Paint);
+
+/// The role of a text's colour, and how much of the text is there: 1 for all
+/// of it, less while it fades away.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+#[require(TextColor)]
+pub struct Ink {
+    pub paint: Paint,
+    pub strength: f32,
+}
+
+impl Ink {
+    pub const fn new(paint: Paint) -> Self {
+        Self {
+            paint,
+            strength: 1.0,
+        }
+    }
+}
+
+/// Paints everything that has a role in the colours of the chosen scheme.
+pub struct ThemePlugin;
+
+impl Plugin for ThemePlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Settings>()
+            .add_systems(PostUpdate, paint);
+    }
+}
+
+fn paint(
+    settings: Res<Settings>,
+    mut shown: Local<Option<ColourScheme>>,
+    mut fills: Query<(Ref<Fill>, &mut BackgroundColor)>,
+    mut edges: Query<(Ref<Edge>, &mut BorderColor)>,
+    mut rings: Query<(Ref<Ring>, &mut Outline)>,
+    mut inks: Query<(Ref<Ink>, &mut TextColor)>,
+) {
+    let scheme = settings.colour_scheme;
+    let all = shown.replace(scheme) != Some(scheme);
+    for (role, mut colour) in &mut fills {
+        if all || role.is_changed() {
+            colour.set_if_neq(BackgroundColor(role.0.colour(scheme)));
+        }
+    }
+    for (role, mut colour) in &mut edges {
+        if all || role.is_changed() {
+            colour.set_if_neq(BorderColor::all(role.0.colour(scheme)));
+        }
+    }
+    for (role, mut outline) in &mut rings {
+        if all || role.is_changed() {
+            outline.color = role.0.colour(scheme);
+        }
+    }
+    for (role, mut colour) in &mut inks {
+        if all || role.is_changed() {
+            let own = role.paint.colour(scheme);
+            colour.set_if_neq(TextColor(own.with_alpha(own.alpha() * role.strength)));
+        }
+    }
+}
+
+/// What a text is: its size and weight (`game-mechanics/INTERFACE.md`,
+/// Interface: text).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextStyle {
+    GameName,
+    /// "You died".
+    Died,
+    PanelTitle,
+    WorldName,
+    Button,
+    /// The name of a setting.
+    Setting,
+    Label,
+    /// The label of a switch, and a tooltip.
+    Switch,
+    Hint,
+    Message,
+    StackCount,
+    HotbarKey,
+}
+
+impl TextStyle {
+    /// The size, in interface units, and the weight.
+    pub const fn size_and_weight(self) -> (f32, FontWeight) {
+        match self {
+            TextStyle::GameName => (40.0, FontWeight::BOLD),
+            TextStyle::Died => (32.0, FontWeight::BOLD),
+            TextStyle::PanelTitle => (20.0, FontWeight::SEMIBOLD),
+            TextStyle::WorldName => (16.0, FontWeight::SEMIBOLD),
+            TextStyle::Button => (15.0, FontWeight::SEMIBOLD),
+            TextStyle::Setting => (15.0, FontWeight::MEDIUM),
+            TextStyle::Label => (13.0, FontWeight::MEDIUM),
+            TextStyle::Switch => (13.0, FontWeight::SEMIBOLD),
+            TextStyle::Hint => (12.0, FontWeight::NORMAL),
+            TextStyle::Message => (12.0, FontWeight::MEDIUM),
+            TextStyle::StackCount => (12.0, FontWeight::BOLD),
+            TextStyle::HotbarKey => (10.0, FontWeight::NORMAL),
+        }
+    }
+}
+
+/// The height of every button, in interface units.
+pub const BUTTON_HEIGHT: f32 = 44.0;
 /// The width of a menu button.
-pub const BUTTON_WIDTH: f32 = 320.0;
+pub const BUTTON_WIDTH: f32 = 316.0;
 /// The width of a button inside a row.
 pub const ROW_BUTTON_WIDTH: f32 = 112.0;
-/// The width of the column a submenu lays its rows out in.
-pub const CONTENT_WIDTH: f32 = 720.0;
+/// The width of the column a submenu lays its rows out in: the inside of an
+/// 800 wide panel.
+pub const CONTENT_WIDTH: f32 = 752.0;
 /// The height of a row of a list.
-pub const ROW_HEIGHT: f32 = 72.0;
-/// The width of the edge of a button, a row or a panel.
+pub const ROW_HEIGHT: f32 = 66.0;
+/// The width of the edge of a button or a row, which is the focus ring while
+/// it is selected.
 pub const EDGE_WIDTH: f32 = 2.0;
-/// The rounding of the corners of a button, a row, a panel or a slot.
-pub const CORNER: f32 = 4.0;
+/// The space between a panel's edge and what it holds.
+pub const PANEL_PADDING: f32 = 24.0;
+
+/// The rounding of the corners (`game-mechanics/INTERFACE.md`, Interface:
+/// shapes).
+pub const PANEL_CORNER: f32 = 20.0;
+pub const CARD_CORNER: f32 = 14.0;
+pub const BUTTON_CORNER: f32 = 12.0;
+pub const SLOT_CORNER: f32 = 10.0;
+/// A small glass sheet, such as a message.
+pub const SHEET_CORNER: f32 = 10.0;
+/// The track of a switch with two or more choices, and its thumb.
+pub const SWITCH_CORNER: f32 = 10.0;
+pub const SWITCH_THUMB_CORNER: f32 = 8.0;
 
 /// The spacing steps: between a text and its subtitle, between rows,
-/// between buttons, inside a row or a panel, and between groups.
+/// between buttons, inside a row, and between groups.
 pub const SPACE_TINY: f32 = 4.0;
 pub const SPACE_SMALL: f32 = 8.0;
 pub const SPACE_BUTTONS: f32 = 12.0;
 pub const SPACE_INSIDE: f32 = 20.0;
 pub const SPACE_GROUPS: f32 = 24.0;
 
-/// The fill of a button that can be pressed: pressed, selected, hovered or
-/// idle, in that order of weight.
-pub fn button_fill(selected: bool, hovered: bool, pressed: bool) -> Color {
-    if pressed {
-        ACCENT_PRESSED
-    } else if selected {
-        ACCENT
-    } else if hovered {
-        SURFACE_HOVERED
+/// The background and the edge of a button or a row that can be pressed:
+/// pressed, hovered or idle glass, and the focus ring as its edge while it
+/// is selected, that is while a confirm key would press it.
+pub fn button_paint(selected: bool, hovered: bool, pressed: bool) -> (Fill, Edge) {
+    let fill = if pressed {
+        Paint::ButtonPressed
+    } else if hovered || selected {
+        Paint::ButtonHover
     } else {
-        SURFACE
-    }
-}
-
-/// The edge that goes with a button's fill, so that every state differs in
-/// its edge as well as in its fill.
-pub fn button_edge(fill: Color) -> Color {
-    if fill == ACCENT {
-        ACCENT_EDGE
-    } else if fill == ACCENT_PRESSED {
-        ACCENT
-    } else if fill == SURFACE_HOVERED {
-        TEXT_MUTED
-    } else if fill == DANGER_FILL {
-        DANGER
+        Paint::Button
+    };
+    let edge = if selected {
+        Paint::Focus
     } else {
-        EDGE
+        Paint::ButtonEdge
+    };
+    (Fill(fill), Edge(edge))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SCHEMES: [ColourScheme; 2] = [ColourScheme::Light, ColourScheme::Dark];
+
+    /// The contrast of two colours, given as sRGB values (WCAG 2, contrast
+    /// ratio).
+    fn contrast(one: Vec3, other: Vec3) -> f32 {
+        let light = |c: Vec3| Color::srgb(c.x, c.y, c.z).luminance() + 0.05;
+        let (one, other) = (light(one), light(other));
+        one.max(other) / one.min(other)
     }
-}
 
-/// The edge of a button, a row or a panel.
-pub fn framed() -> BorderColor {
-    BorderColor::all(EDGE)
-}
+    #[test]
+    fn text_on_a_panel_and_on_the_accent_keeps_its_contrast_over_any_backdrop() {
+        // game-mechanics/INTERFACE.md, Interface: contrast. Black and white
+        // are the two ends of what can lie behind a panel.
+        for scheme in SCHEMES {
+            for backdrop in [Vec3::ZERO, Vec3::ONE] {
+                let panel = Paint::Panel.shade(scheme).over(backdrop);
+                for text in [Paint::Text, Paint::SecondaryText] {
+                    let seen = contrast(text.shade(scheme).srgb(), panel);
+                    assert!(
+                        seen >= 4.5,
+                        "{text:?} over {backdrop} in {scheme:?}: {seen}"
+                    );
+                }
+            }
+            let accent = Paint::Accent.shade(scheme).srgb();
+            let seen = contrast(Paint::OnAccent.shade(scheme).srgb(), accent);
+            assert!(seen >= 4.5, "on the accent in {scheme:?}: {seen}");
+        }
+    }
 
-/// The rounded corners of a button, a row, a panel or a slot.
-pub fn corners() -> BorderRadius {
-    BorderRadius::all(px(CORNER))
+    #[test]
+    fn a_see_through_colour_is_as_bright_on_a_panel_as_the_spec_mixes_it() {
+        // game-mechanics/INTERFACE.md, Interface: units: at 100 % an opacity
+        // hides what is behind, at 0 % it is clear; Interface: colour schemes
+        // gives a dark button white at 10 %, which is a dark grey on a dark
+        // panel and must not come out as a middling one.
+        let scheme = ColourScheme::Dark;
+        let panel = Paint::Panel.shade(scheme).over(Vec3::splat(0.5));
+        let wanted = Paint::Button.shade(scheme).over(panel);
+        let drawn = Paint::Button.colour(scheme).to_linear();
+        let below = Color::srgb(panel.x, panel.y, panel.z).to_linear();
+        let mixed = below.to_vec3().lerp(drawn.to_vec3(), drawn.alpha);
+        let mixed = Color::linear_rgb(mixed.x, mixed.y, mixed.z).to_srgba();
+        assert!(
+            (mixed.green - wanted.y).abs() < 0.02,
+            "{mixed:?}, wanted {wanted}"
+        );
+    }
+
+    #[test]
+    fn switching_the_scheme_repaints_everything_at_once() {
+        // specification/INTERFACE.md, Colour schemes: choosing the other side
+        // changes every screen at once.
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, ThemePlugin));
+        let node = app
+            .world_mut()
+            .spawn((
+                Fill(Paint::Accent),
+                Edge(Paint::Focus),
+                Ink::new(Paint::Text),
+            ))
+            .id();
+        let mut colours = |scheme| {
+            app.world_mut().resource_mut::<Settings>().colour_scheme = scheme;
+            app.update();
+            let node = app.world().entity(node);
+            (
+                node.get::<BackgroundColor>().map(|c| c.0),
+                node.get::<BorderColor>().map(|c| c.top),
+                node.get::<TextColor>().map(|c| c.0),
+            )
+        };
+        for scheme in [ColourScheme::Light, ColourScheme::Dark, ColourScheme::Light] {
+            let wanted =
+                [Paint::Accent, Paint::Focus, Paint::Text].map(|paint| Some(paint.colour(scheme)));
+            assert_eq!(colours(scheme), wanted.into(), "{scheme:?}");
+        }
+    }
 }

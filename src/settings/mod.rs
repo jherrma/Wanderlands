@@ -6,8 +6,9 @@
 //! sets the simulation distance too (issue #644), corner shading (issue #566),
 //! the shadows and the anti-aliasing, each switched on or off and with a
 //! quality step (issues #569, #647 and #679), the volume of all sounds and
-//! the mouse sensitivity (issue #646) and the field of view (issue #828). The file is read once at start; a missing file is a new player and gives the
-//! defaults, and a file that cannot be read or understood is reported in
+//! the mouse sensitivity (issue #646), the field of view (issue #828) and the
+//! colour scheme of the interface (issue #875). The file is read once at
+//! start; a missing file is a new player and gives the defaults, and a file that cannot be read or understood is reported in
 //! the log and also gives the defaults, never a crash (rule 28). The
 //! settings page writes the file whenever the player changes a setting.
 
@@ -405,12 +406,69 @@ fn anti_aliasing_from_file<'de, D: serde::Deserializer<'de>>(
         .unwrap_or(STARTING_ANTI_ALIASING_SETTING))
 }
 
+/// A colour scheme of the interface (`specification/INTERFACE.md`, Colour
+/// schemes).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ColourScheme {
+    /// Light glass and dark text. A new player starts with it
+    /// (`game-mechanics/INTERFACE.md`, Interface: colour scheme setting).
+    #[default]
+    Light,
+    /// Dark glass and light text.
+    Dark,
+}
+
+impl ColourScheme {
+    /// Both schemes, in the order of the switch in the settings.
+    pub const ALL: [ColourScheme; 2] = [ColourScheme::Light, ColourScheme::Dark];
+
+    /// The scheme's name as the settings page shows it, recorded in
+    /// `FEATURE-NAMES.md`.
+    pub fn name(self) -> &'static str {
+        match self {
+            ColourScheme::Light => "Light",
+            ColourScheme::Dark => "Dark",
+        }
+    }
+
+    /// The scheme on the other side of the switch.
+    pub fn other(self) -> Self {
+        match self {
+            ColourScheme::Light => ColourScheme::Dark,
+            ColourScheme::Dark => ColourScheme::Light,
+        }
+    }
+}
+
+/// The colour scheme a settings file holds; a value that is no scheme starts
+/// it as for a new player, and keeps the file's other settings.
+fn colour_scheme_from_file<'de, D: serde::Deserializer<'de>>(
+    file: D,
+) -> Result<ColourScheme, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Written {
+        Scheme(ColourScheme),
+        Other(serde::de::IgnoredAny),
+    }
+    Ok(match Written::deserialize(file)? {
+        Written::Scheme(scheme) => scheme,
+        Written::Other(_) => ColourScheme::default(),
+    })
+}
+
 /// The player's settings.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     /// The layout version of the file the settings were written to.
     pub version: u32,
+    /// The colour scheme of the interface (`specification/MENUS.md`,
+    /// Settings). A file written before the setting existed starts it as for
+    /// a new player.
+    #[serde(deserialize_with = "colour_scheme_from_file")]
+    pub colour_scheme: ColourScheme,
     /// Whether the game waits for the screen before showing each picture
     /// (vertical sync). No spec sets the starting value; it starts on, so a
     /// new player sees no tearing and the game draws no more pictures than
@@ -471,6 +529,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             version: SETTINGS_VERSION,
+            colour_scheme: ColourScheme::default(),
             vsync: true,
             view_distance: STARTING_DISTANCE,
             corner_shading: true,
@@ -1259,5 +1318,24 @@ mod file_tests {
             app.world().get_resource::<Settings>(),
             Some(&Settings::default())
         );
+    }
+
+    #[test]
+    fn a_new_player_starts_with_the_light_scheme() {
+        // game-mechanics/INTERFACE.md, Interface: colour scheme setting.
+        assert_eq!(Settings::default().colour_scheme, ColourScheme::Light);
+    }
+
+    #[test]
+    fn a_damaged_colour_scheme_starts_as_for_a_new_player_and_keeps_the_rest() {
+        for written in ["\"purple\"", "7", "null", "{\"dark\": true}"] {
+            let file = format!("{{\"colour_scheme\": {written}, \"vsync\": false}}");
+            let read = serde_json::from_str::<Settings>(&file).ok();
+            assert_eq!(
+                read.map(|read| (read.colour_scheme, read.vsync)),
+                Some((ColourScheme::Light, false)),
+                "{written}"
+            );
+        }
     }
 }

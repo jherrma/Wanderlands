@@ -9,7 +9,8 @@ use crate::app_state::AppState;
 use crate::inventory::{HOTBAR_SLOTS, Slot};
 
 use super::slots::{ItemIcons, SLOT_GAP, SLOT_SIZE, show_slots, slot_view};
-use crate::theme::{EDGE_WIDTH, corners, framed};
+use crate::glass::{GLASS_EDGE, Glass, GlassKind};
+use crate::theme::PANEL_CORNER;
 
 /// The space between the hotbar and the bottom of the screen, in logical
 /// pixels. Placeholder: no spec gives it.
@@ -20,13 +21,10 @@ const PANEL_PADDING: f32 = 4.0;
 /// padding and the edge.
 pub const HOTBAR_WIDTH: f32 = HOTBAR_SLOTS as f32 * SLOT_SIZE
     + (HOTBAR_SLOTS - 1) as f32 * SLOT_GAP
-    + 2.0 * (PANEL_PADDING + EDGE_WIDTH);
+    + 2.0 * (PANEL_PADDING + GLASS_EDGE);
 /// How far the top of the hotbar's panel is above the bottom of the screen:
 /// what the bars that sit just above the hotbar count from.
-pub const HOTBAR_TOP: f32 = BOTTOM_MARGIN + SLOT_SIZE + 2.0 * (PANEL_PADDING + EDGE_WIDTH);
-/// The panel behind the hotbar's slots, which keeps them readable over any
-/// part of the world. Placeholder art.
-const PANEL_BACKGROUND: Color = Color::srgba(0.1, 0.1, 0.12, 0.7);
+pub const HOTBAR_TOP: f32 = BOTTOM_MARGIN + SLOT_SIZE + 2.0 * (PANEL_PADDING + GLASS_EDGE);
 
 /// The panel behind the slots of the hotbar of the heads-up display.
 #[derive(Component, Debug)]
@@ -77,12 +75,11 @@ fn spawn_hotbar(mut commands: Commands) {
                 HotbarPanel,
                 Node {
                     padding: UiRect::all(px(PANEL_PADDING)),
-                    border: UiRect::all(px(EDGE_WIDTH)),
-                    border_radius: corners(),
+                    border: UiRect::all(px(GLASS_EDGE)),
+                    border_radius: BorderRadius::all(px(PANEL_CORNER)),
                     ..default()
                 },
-                framed(),
-                BackgroundColor(PANEL_BACKGROUND),
+                Glass::new(GlassKind::Panel),
             ))
             .with_children(|panel| {
                 panel.spawn(hotbar_row()).with_children(|row| {

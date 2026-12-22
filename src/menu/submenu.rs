@@ -1,16 +1,12 @@
-//! What every submenu shares (`specification/MENUS.md`, Submenus): a solid
-//! background over the whole screen, so nothing of the example world or of
-//! the game shows through it, and one key that closes it and goes back one
-//! step to the menu it came from.
+//! What every submenu shares (`specification/MENUS.md`, Submenus): a glass
+//! panel over the softened scene, of which only the colours remain, and one
+//! key that closes it and goes back one step to the menu it came from.
 
 use bevy::prelude::*;
 
-use crate::text::font::interface_text;
-use crate::theme::{CONTENT_WIDTH, SPACE_BUTTONS, SPACE_SMALL, TEXT_MUTED};
-
-/// The solid background of every submenu. Placeholder: no spec or asset
-/// sets its colour; it is a neutral dark, fully opaque.
-pub const SUBMENU_BACKGROUND: Color = crate::theme::BACKGROUND;
+use crate::glass::{Glass, GlassKind, glass_panel};
+use crate::text::font::{interface_text, painted_text};
+use crate::theme::{CONTENT_WIDTH, Paint, SPACE_BUTTONS, SPACE_SMALL, TextStyle};
 
 /// The key that closes a submenu and goes back one step. No spec names it;
 /// Escape, the key that opens the in-game menu (`specification/CONTROLS.md`),
@@ -20,13 +16,13 @@ pub const BACK_KEY: KeyCode = KeyCode::Escape;
 /// The label of the button that goes back one step, as the back key does.
 pub const BACK_LABEL: &str = "Back";
 
-/// The root of a submenu: its solid background and everything on it.
+/// The root of a submenu: the softened scene and everything on it.
 #[derive(Component)]
 pub struct Submenu;
 
 /// The root of a submenu: it covers the whole screen, above the main menu
-/// and the game, with a solid background, and lays its contents out in a
-/// centred column.
+/// and the game, with the softened scene, and centres its panel
+/// ([`submenu_panel`]).
 pub fn submenu_screen() -> impl Bundle {
     (
         Submenu,
@@ -38,10 +34,23 @@ pub fn submenu_screen() -> impl Bundle {
             flex_direction: FlexDirection::Column,
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
-            row_gap: px(SPACE_BUTTONS),
             ..default()
         },
-        BackgroundColor(SUBMENU_BACKGROUND),
+        Glass::backdrop(),
+    )
+}
+
+/// The panel of a submenu, a centred column of what the submenu holds.
+pub fn submenu_panel() -> impl Bundle {
+    glass_panel(
+        Glass::new(GlassKind::Panel).over(Paint::Veil),
+        Node {
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: px(SPACE_BUTTONS),
+            flex_shrink: 0.0,
+            ..default()
+        },
     )
 }
 
@@ -58,12 +67,11 @@ pub fn submenu_header(title: &str, hint: &str) -> impl Bundle {
             ..default()
         },
         children![
-            (Text::new(title), interface_text(3.0)),
+            (Text::new(title), interface_text(TextStyle::PanelTitle)),
             (
                 SubmenuHint,
                 Text::new(hint),
-                interface_text(1.0),
-                TextColor(TEXT_MUTED)
+                painted_text(TextStyle::Hint, Paint::SecondaryText),
             ),
         ],
     )

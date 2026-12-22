@@ -18,8 +18,10 @@ use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
 
 use crate::app_state::{AppState, InGameOverlay, OpensOverlay, playing};
+use crate::glass::{GLASS_EDGE, Glass, GlassKind};
 use crate::hud::hotbar::HOTBAR_TOP;
-use crate::text::font::interface_text;
+use crate::text::font::text_font;
+use crate::theme::{Ink, Paint, SHEET_CORNER, TextStyle};
 
 /// How long a message stays fully readable after it is first shown, in seconds.
 pub const READABLE_SECONDS: f64 = 8.0;
@@ -41,13 +43,9 @@ const WIDTH: f32 = 360.0;
 /// The largest share of the window's height the area takes, in percent. Placeholder.
 const MOST_HEIGHT: f32 = 45.0;
 /// The padding around a line. Placeholder.
-const LINE_PADDING: f32 = 2.0;
+const LINE_PADDING: f32 = 6.0;
 /// How far one step of the mouse wheel scrolls the open area, in logical pixels.
 const WHEEL_STEP: f32 = 24.0;
-/// The panel behind a line and behind the open area, so the text stays readable over bright
-/// sky and snow. Placeholder art.
-const LINE_BACKGROUND: Color = Color::srgba(0.0, 0.0, 0.0, 0.45);
-const OPEN_BACKGROUND: Color = Color::srgba(0.0, 0.0, 0.0, 0.6);
 
 /// One message: its text and, once it has been shown in a world, when, in seconds of the
 /// game's running time.
@@ -161,10 +159,27 @@ fn spawn_area(mut commands: Commands) {
             max_height: percent(MOST_HEIGHT),
             flex_direction: FlexDirection::Column,
             overflow: Overflow::scroll_y(),
+            border_radius: BorderRadius::all(px(SHEET_CORNER)),
             ..default()
         },
-        BackgroundColor(Color::NONE),
+        glass(0.0),
     ));
+}
+
+/// The glass behind the open area, or behind a line, of which `strength` is there.
+fn glass(strength: f32) -> Glass {
+    Glass {
+        strength,
+        ..Glass::new(GlassKind::Sheet)
+    }
+}
+
+/// The text of a line, of which `strength` is there.
+fn ink(strength: f32) -> Ink {
+    Ink {
+        strength,
+        ..Ink::new(Paint::Text)
+    }
 }
 
 /// Enter opens the area during play while no other screen is open. It does not close it: the
@@ -191,8 +206,8 @@ type MessageLineParts = (
     Entity,
     &'static MessageLine,
     &'static mut Node,
-    &'static mut TextColor,
-    &'static mut BackgroundColor,
+    &'static mut Ink,
+    &'static mut Glass,
 );
 
 /// Gives every kept message a line in the area and shows it: all of them while the area is
@@ -203,7 +218,7 @@ fn show_messages(
     time: Res<Time<Real>>,
     mut log: ResMut<MessageLog>,
     overlay: Option<Res<State<InGameOverlay>>>,
-    mut areas: Query<(Entity, &mut BackgroundColor), With<MessageArea>>,
+    mut areas: Query<(Entity, &mut Glass), With<MessageArea>>,
     mut lines: Query<MessageLineParts, Without<MessageArea>>,
 ) {
     let now = time.elapsed_secs_f64();
@@ -218,16 +233,12 @@ fn show_messages(
         .as_deref()
         .map(State::get)
         .is_some_and(|overlay| !matches!(overlay, InGameOverlay::None | InGameOverlay::Messages));
-    let Ok((area, mut area_colour)) = areas.single_mut() else {
+    let Ok((area, mut area_glass)) = areas.single_mut() else {
         return;
     };
-    area_colour.set_if_neq(BackgroundColor(if open {
-        OPEN_BACKGROUND
-    } else {
-        Color::NONE
-    }));
+    area_glass.set_if_neq(glass(if open { 1.0 } else { 0.0 }));
     let mut seen = Vec::new();
-    for (entity, line, mut node, mut colour, mut background) in &mut lines {
+    for (entity, line, mut node, mut text, mut sheet) in &mut lines {
         let Some(message) = log.messages().find(|message| message.id == line.0) else {
             commands.entity(entity).despawn();
             continue;
@@ -248,28 +259,26 @@ fn show_messages(
         if node.display != display {
             node.display = display;
         }
-        colour.set_if_neq(TextColor(Color::WHITE.with_alpha(shown)));
-        let alpha = if open {
-            0.0
-        } else {
-            LINE_BACKGROUND.alpha() * shown
-        };
-        background.set_if_neq(BackgroundColor(LINE_BACKGROUND.with_alpha(alpha)));
+        text.set_if_neq(ink(shown));
+        // The open area is one glass behind all its lines.
+        sheet.set_if_neq(glass(if open { 0.0 } else { shown }));
     }
     for message in log.messages().filter(|message| !seen.contains(&message.id)) {
         commands.entity(area).with_child((
             MessageLine(message.id),
             Pickable::IGNORE,
             Text::new(message.text.clone()),
-            interface_text(1.0),
-            TextColor(Color::WHITE.with_alpha(0.0)),
+            text_font(TextStyle::Message),
+            ink(0.0),
+            glass(0.0),
             Node {
                 display: Display::None,
-                padding: UiRect::all(px(LINE_PADDING)),
+                padding: UiRect::axes(px(2.0 * LINE_PADDING), px(LINE_PADDING)),
+                border: UiRect::all(px(GLASS_EDGE)),
+                border_radius: BorderRadius::all(px(SHEET_CORNER)),
                 flex_shrink: 0.0,
                 ..default()
             },
-            BackgroundColor(Color::NONE),
         ));
     }
 }
@@ -349,7 +358,7 @@ mod tests {
             .init_state::<AppState>()
             .add_sub_state::<PauseState>()
             .add_sub_state::<InGameOverlay>()
-            .add_plugins(MessagesPlugin);
+            .add_plugins((MessagesPlugin, crate::theme::ThemePlugin));
         app.update();
         app
     }

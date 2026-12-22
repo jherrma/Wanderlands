@@ -1,6 +1,7 @@
 //! The fonts in `assets/fonts/` (issue #232, `TOOLS.md`, Fonts): each font
 //! file has its licence text, `OFL.txt`, in the same directory (`AGENTS.md`
-//! rule 21), and for now only fonts for the Latin set are there.
+//! rule 21), and for now only fonts for the Latin set and the two typefaces of the
+//! interface are there.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -202,12 +203,29 @@ fn not_the_latin_set(path: &Path, bytes: &[u8]) -> Option<String> {
     None
 }
 
+/// The two typefaces of the interface (`TOOLS.md`, Fonts), by the family name
+/// their files give themselves. They ship as one build for every script, so
+/// they have no Latin set.
+const INTERFACE_FAMILIES: [&str; 2] = ["Inter Variable", "Liberation Mono"];
+
+/// Whether every font in a file belongs to a typeface of the interface.
+fn is_an_interface_typeface(bytes: &[u8]) -> bool {
+    let names = family_names(bytes);
+    !names.is_empty()
+        && names
+            .iter()
+            .all(|name| INTERFACE_FAMILIES.contains(&name.as_str()))
+}
+
 #[test]
-fn only_the_latin_set_is_added() {
+fn only_the_interface_typefaces_and_the_latin_set_are_added() {
     let fonts = fonts_the_latin_check_reads(fonts());
     assert!(!fonts.is_empty(), "the interface font is in assets/fonts");
     for font in fonts {
         let bytes = fs::read(&font).unwrap_or_default();
+        if is_an_interface_typeface(&bytes) {
+            continue;
+        }
         assert_eq!(
             not_the_latin_set(&font, &bytes),
             None,

@@ -1,47 +1,39 @@
 //! The buttons every menu shares: one height, one edge and one set of
-//! colours for idle, hovered, selected and pressed (`crate::theme`; the
-//! design is `assets-src/ui/interface.figcraft`).
+//! colours for idle, hovered, selected and pressed (`crate::theme`).
 
 use bevy::{picking::hover::Hovered, prelude::*, ui_widgets::Button};
 
-use crate::text::font::interface_text;
+use crate::text::font::painted_text;
 use crate::theme::{
-    BUTTON_HEIGHT, BUTTON_WIDTH, EDGE_WIDTH, ROW_BUTTON_WIDTH, SURFACE, button_edge, button_fill,
-    corners, framed,
+    BUTTON_CORNER, BUTTON_HEIGHT, BUTTON_WIDTH, EDGE_WIDTH, Edge, Fill, Paint, ROW_BUTTON_WIDTH,
+    TextStyle, button_paint,
 };
-
-/// A button or a row drawn in the shared look: its edge follows its fill.
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
-pub struct MenuButton;
-
-/// A [`MenuButton`] whose fill changed.
-type RepaintedButton = (With<MenuButton>, Changed<BackgroundColor>);
-
-/// Keeps the edge of every [`MenuButton`] in step with its fill.
-pub struct MenuButtonsPlugin;
-
-impl Plugin for MenuButtonsPlugin {
-    fn build(&self, app: &mut App) {
-        app.add_systems(PostUpdate, show_button_edges);
-    }
-}
 
 /// A menu button that does `action` when activated. Every menu uses the
 /// same buttons.
 pub(super) fn menu_button<A: Component>(action: A, label: &str) -> impl Bundle + use<A> {
-    sized_button(action, label, BUTTON_WIDTH)
+    sized_button(action, label, Paint::Text, BUTTON_WIDTH)
 }
 
 /// A narrower button that sits inside a row, such as **Edit** and
-/// **Delete** of a saved world.
+/// **Save** of a saved world.
 pub(super) fn row_button<A: Component>(action: A, label: &str) -> impl Bundle + use<A> {
-    sized_button(action, label, ROW_BUTTON_WIDTH)
+    sized_button(action, label, Paint::Text, ROW_BUTTON_WIDTH)
 }
 
-fn sized_button<A: Component>(action: A, label: &str, width: f32) -> impl Bundle + use<A> {
+/// A button inside a row that deletes something: its label is danger text.
+pub(super) fn danger_row_button<A: Component>(action: A, label: &str) -> impl Bundle + use<A> {
+    sized_button(action, label, Paint::Danger, ROW_BUTTON_WIDTH)
+}
+
+fn sized_button<A: Component>(
+    action: A,
+    label: &str,
+    ink: Paint,
+    width: f32,
+) -> impl Bundle + use<A> {
     (
         action,
-        MenuButton,
         Button,
         Hovered::default(),
         Node {
@@ -49,26 +41,25 @@ fn sized_button<A: Component>(action: A, label: &str, width: f32) -> impl Bundle
             height: px(BUTTON_HEIGHT),
             flex_shrink: 0.0,
             border: UiRect::all(px(EDGE_WIDTH)),
-            border_radius: corners(),
+            border_radius: BorderRadius::all(px(BUTTON_CORNER)),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
             ..default()
         },
-        framed(),
-        BackgroundColor(SURFACE),
-        children![(Text::new(label), interface_text(2.0))],
+        button_paint(false, false, false),
+        children![(Text::new(label), painted_text(TextStyle::Button, ink))],
     )
 }
 
-/// The colour of a menu button that can be pressed.
-pub(crate) fn button_colour(selected: bool, hovered: bool, pressed: bool) -> Color {
-    button_fill(selected, hovered, pressed)
-}
-
-/// The edge of a button follows its fill, so the selected, the hovered and
-/// the pressed button each differ in their edge too.
-fn show_button_edges(mut buttons: Query<(&BackgroundColor, &mut BorderColor), RepaintedButton>) {
-    for (fill, mut edge) in &mut buttons {
-        edge.set_if_neq(BorderColor::all(button_edge(fill.0)));
-    }
+/// Paints a button for its state.
+pub(crate) fn repaint_button(
+    fill: &mut Mut<Fill>,
+    edge: &mut Mut<Edge>,
+    selected: bool,
+    hovered: bool,
+    pressed: bool,
+) {
+    let (wanted_fill, wanted_edge) = button_paint(selected, hovered, pressed);
+    fill.set_if_neq(wanted_fill);
+    edge.set_if_neq(wanted_edge);
 }

@@ -36,12 +36,13 @@ use super::navigation::{
 use super::new_world::DIFFICULTY_LABEL;
 use super::pause_difficulty::PauseDifficultyPlugin;
 use super::settings_page::SETTINGS_LABEL;
-use super::submenu::{BACK_KEY, submenu_screen};
+use super::submenu::{BACK_KEY, submenu_panel, submenu_screen};
 use crate::app_state::{AppState, InGameOverlay, OpensOverlay, PauseState, playing};
 use crate::save::open_world::UnsavedWorld;
 use crate::save::{SaveWorldError, Saved, WorldSaver};
 use crate::storage::DataFolder;
-use crate::text::font::interface_text;
+use crate::text::font::{interface_text, painted_text};
+use crate::theme::{Paint, TextStyle};
 
 /// The label of the button that closes the menu and returns to play.
 pub const RESUME_LABEL: &str = "Resume";
@@ -55,8 +56,6 @@ pub const SAVE_AND_QUIT_LABEL: &str = "Save and Quit";
 /// be written or a save failed (`specification/MENUS.md`, The in-game menu;
 /// `game-mechanics/SAVING.md`, When the data folder cannot be used).
 pub const CANNOT_SAVE_TEXT: &str = "The world cannot be saved: the data folder cannot be written.";
-/// The colour of an error text.
-pub const ERROR_RED: Color = Color::srgb(0.9, 0.15, 0.15);
 
 /// The text at the bottom of the menu while the world is being saved.
 pub const SAVING_TEXT: &str = "Saving the world...";
@@ -146,9 +145,13 @@ impl MenuSelection for PauseSelection {
     }
 }
 
-/// The root of the in-game menu: the solid background and its buttons.
+/// The root of the in-game menu: the softened scene and its panel.
 #[derive(Component)]
 pub struct PauseMenu;
+
+/// The panel of the in-game menu, with its buttons and what it says.
+#[derive(Component)]
+struct PausePanel;
 
 pub struct PauseMenuPlugin;
 
@@ -243,36 +246,40 @@ fn spawn_pause_menu(
     let menu = commands.spawn((
         PauseMenu,
         DespawnOnExit(PauseState::Paused),
-        // A submenu has a solid background: nothing of the game shows
-        // through it (`specification/MENUS.md`, Submenus).
         submenu_screen(),
-        children![
-            menu_button(PauseAction::Resume, RESUME_LABEL),
-            menu_button(PauseAction::Save, SAVE_LABEL),
-            menu_button(PauseAction::SaveAndQuit, SAVE_AND_QUIT_LABEL),
-            menu_button(PauseAction::Difficulty, DIFFICULTY_LABEL),
-            menu_button(PauseAction::Settings, SETTINGS_LABEL),
-        ],
+        children![(
+            PausePanel,
+            submenu_panel(),
+            children![
+                menu_button(PauseAction::Resume, RESUME_LABEL),
+                menu_button(PauseAction::Save, SAVE_LABEL),
+                menu_button(PauseAction::SaveAndQuit, SAVE_AND_QUIT_LABEL),
+                menu_button(PauseAction::Difficulty, DIFFICULTY_LABEL),
+                menu_button(PauseAction::Settings, SETTINGS_LABEL),
+            ],
+        )],
     ));
-    let menu = menu.id();
     if data_folder.is_some_and(|folder| !folder.can_save()) {
-        commands.entity(menu).with_child(cannot_save_text());
+        let menu = menu.id();
+        commands.queue(move |world: &mut World| {
+            let panel = world
+                .entity(menu)
+                .get::<Children>()
+                .and_then(|children| children.first().copied());
+            if let Some(panel) = panel {
+                world.entity_mut(panel).with_child(cannot_save_text());
+            }
+        });
     }
 }
 
-/// The red error text, at the bottom of the menu and outside the column of
-/// buttons.
+/// The red error text, at the bottom of the menu's panel, under the buttons.
 fn cannot_save_text() -> impl Bundle {
     (
         CannotSaveText,
-        Node {
-            position_type: PositionType::Absolute,
-            bottom: px(24),
-            ..default()
-        },
+        Node::default(),
         Text::new(CANNOT_SAVE_TEXT),
-        interface_text(1.0),
-        TextColor(ERROR_RED),
+        painted_text(TextStyle::Hint, Paint::Danger),
     )
 }
 
@@ -281,13 +288,9 @@ fn cannot_save_text() -> impl Bundle {
 fn saving_text() -> impl Bundle {
     (
         SavingText,
-        Node {
-            position_type: PositionType::Absolute,
-            bottom: px(24),
-            ..default()
-        },
+        Node::default(),
         Text::new(SAVING_TEXT),
-        interface_text(1.0),
+        interface_text(TextStyle::Hint),
     )
 }
 
@@ -295,7 +298,7 @@ fn saving_text() -> impl Bundle {
 fn show_saving(
     mut commands: Commands,
     saving: Option<Res<SaveInProgress>>,
-    menus: Query<Entity, With<PauseMenu>>,
+    menus: Query<Entity, With<PausePanel>>,
     shown: Query<Entity, With<SavingText>>,
     errors: Query<Entity, With<CannotSaveText>>,
 ) {
@@ -326,7 +329,7 @@ fn finish_save(
     mut commands: Commands,
     mut saving: ResMut<SaveInProgress>,
     mut next_state: ResMut<NextState<AppState>>,
-    menus: Query<Entity, With<PauseMenu>>,
+    menus: Query<Entity, With<PausePanel>>,
     shown_errors: Query<(), With<CannotSaveText>>,
 ) {
     let Some(saved) = check_ready(&mut saving.0) else {
@@ -361,7 +364,7 @@ fn saved_then(saved: Saved, after: AfterSave, next_state: &mut NextState<AppStat
 fn show_save_error(
     commands: &mut Commands,
     error: &SaveWorldError,
-    menus: &Query<Entity, With<PauseMenu>>,
+    menus: &Query<Entity, With<PausePanel>>,
     shown_errors: &Query<(), With<CannotSaveText>>,
 ) {
     error!("the world is not saved: {error}");
@@ -404,7 +407,7 @@ fn on_pause_action(
     mut next_state: ResMut<NextState<AppState>>,
     mut saver: WorldSaver,
     saving: Option<Res<SaveInProgress>>,
-    menus: Query<Entity, With<PauseMenu>>,
+    menus: Query<Entity, With<PausePanel>>,
     shown_errors: Query<(), With<CannotSaveText>>,
     unsaved: Option<Res<UnsavedWorld>>,
 ) {
@@ -524,7 +527,12 @@ mod tests {
             .init_state::<AppState>()
             .insert_resource(folder)
             .insert_resource(MadeWorld::new(WorldSeed::chosen(1)))
-            .add_plugins((PauseMenuPlugin, SettingsPagePlugin, SavePlugin))
+            .add_plugins((
+                PauseMenuPlugin,
+                SettingsPagePlugin,
+                SavePlugin,
+                crate::theme::ThemePlugin,
+            ))
             .add_systems(FixedUpdate, count_tick);
         app.update();
         app.world_mut()
@@ -760,7 +768,12 @@ mod tests {
                 .insert_resource(folder)
                 .insert_resource(UnsavedWorld)
                 .insert_resource(MadeWorld::new(WorldSeed::chosen(1)))
-                .add_plugins((PauseMenuPlugin, SettingsPagePlugin, SavePlugin));
+                .add_plugins((
+                PauseMenuPlugin,
+                SettingsPagePlugin,
+                SavePlugin,
+                crate::theme::ThemePlugin,
+            ));
             if let Some(scratch) = scratch {
                 app.insert_resource(scratch);
             }

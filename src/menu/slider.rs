@@ -5,10 +5,10 @@
 
 use bevy::prelude::*;
 
-use crate::theme::{ACCENT_EDGE, BACKGROUND, EDGE, EDGE_WIDTH, TEXT, corners};
+use crate::theme::{EDGE_WIDTH, Edge, Fill, Paint};
 
 /// The height of a slider's track.
-pub(crate) const TRACK_HEIGHT: f32 = 8.0;
+pub(crate) const TRACK_HEIGHT: f32 = 6.0;
 
 /// A slider's track with its filled part and its thumb, `thumb_size` high,
 /// with the value `along` percent of the way from the lowest value to the
@@ -33,12 +33,10 @@ pub(crate) fn slider_track(
                 Node {
                     width: percent(100),
                     height: px(TRACK_HEIGHT),
-                    border: UiRect::all(px(1)),
-                    border_radius: corners(),
+                    border_radius: BorderRadius::MAX,
                     ..default()
                 },
-                BorderColor::all(EDGE),
-                BackgroundColor(BACKGROUND),
+                Fill(Paint::Track),
             ),
             (
                 Node {
@@ -57,10 +55,10 @@ pub(crate) fn slider_track(
                             left: px(0),
                             width: percent(along),
                             height: px(TRACK_HEIGHT),
-                            border_radius: corners(),
+                            border_radius: BorderRadius::MAX,
                             ..default()
                         },
-                        BackgroundColor(ACCENT_EDGE),
+                        Fill(Paint::Accent),
                     ),
                     (
                         thumb,
@@ -70,11 +68,11 @@ pub(crate) fn slider_track(
                             width: px(thumb_size),
                             height: px(thumb_size),
                             border: UiRect::all(px(EDGE_WIDTH)),
-                            border_radius: corners(),
+                            border_radius: BorderRadius::MAX,
                             ..default()
                         },
-                        BorderColor::all(ACCENT_EDGE),
-                        BackgroundColor(TEXT),
+                        Edge(Paint::Accent),
+                        Fill(Paint::OnAccent),
                     ),
                 ],
             ),
