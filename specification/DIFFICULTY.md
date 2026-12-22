@@ -7,7 +7,7 @@ This file states the difficulty levels and what each one changes. It is part of 
 - The game has four difficulty levels. From easiest to hardest: peaceful, easy, medium and hard.
 - Each world has one difficulty. It is the same for every player in that world.
 - The difficulty is chosen when the world is created (`WORLD.md`).
-- The player can change the difficulty at any time in the settings (`MENUS.md`). The change takes effect at once.
+- The player can change the difficulty at any time in the in-game menu (`MENUS.md`). The change takes effect at once.
 - Difficulty applies in survival mode. In creative mode it decides which creatures appear, but the player cannot be hurt and hunger does not fall there (`GAME-MODES.md`).
 - Difficulty changes only the points below. It does not change damage from falls, from running out of air under water, from fire, burning or lava (`TOOLS-AND-WEAPONS.md`), and it does not change how fire spreads (`FIRE.md`).
 - Difficulty does not change drowning. In survival mode the player can drown on every level, peaceful included (`FLUIDS.md`). Only in creative mode can the player not drown (`GAME-MODES.md`).
