@@ -4,8 +4,8 @@
 //!
 //! A message stays readable for [`READABLE_SECONDS`] after it is first shown and then fades over
 //! [`FADE_SECONDS`]. The area keeps the last [`KEPT_MESSAGES`] messages of the session; the
-//! message key (`specification/CONTROLS.md`) opens it to read them, and the mouse wheel scrolls
-//! through them while it is open. A message posted before a world is open waits in the
+//! Enter key (`specification/CONTROLS.md`) opens it to read them, and the mouse wheel scrolls
+//! through them while it is open. Escape closes it (`crate::menu::pause_menu`). A message posted before a world is open waits in the
 //! [`MessageLog`] and is first shown when a world opens; the main menu shows none.
 //!
 //! A message never takes the player's input, and the area sits at the left of the screen,
@@ -27,8 +27,8 @@ pub const READABLE_SECONDS: f64 = 8.0;
 pub const FADE_SECONDS: f64 = 1.0;
 /// How many messages the area keeps; an older one is forgotten.
 pub const KEPT_MESSAGES: usize = 100;
-/// The key that opens and closes the message area (`specification/CONTROLS.md`).
-pub const MESSAGES_KEY: KeyCode = KeyCode::KeyT;
+/// The Enter keys, either of which opens the message area (`specification/CONTROLS.md`).
+pub const MESSAGES_KEYS: [KeyCode; 2] = [KeyCode::Enter, KeyCode::NumpadEnter];
 
 /// The space between the area and the left edge of the window, in logical pixels.
 /// Placeholder: no spec gives it.
@@ -135,7 +135,7 @@ impl Plugin for MessagesPlugin {
             .add_systems(
                 Update,
                 (
-                    toggle_area.in_set(OpensOverlay).run_if(playing),
+                    open_area.in_set(OpensOverlay).run_if(playing),
                     (show_messages, scroll_area)
                         .chain()
                         .after(OpensOverlay)
@@ -167,23 +167,18 @@ fn spawn_area(mut commands: Commands) {
     ));
 }
 
-/// The message key opens the area during play while no other screen is open, and closes it
-/// again.
-fn toggle_area(
+/// Enter opens the area during play while no other screen is open. It does not close it: the
+/// in-game menu's Escape handler does (`crate::menu::pause_menu`).
+fn open_area(
     keys: Res<ButtonInput<KeyCode>>,
     overlay: Option<Res<State<InGameOverlay>>>,
     next: Option<ResMut<NextState<InGameOverlay>>>,
 ) {
-    if !keys.just_pressed(MESSAGES_KEY) {
-        return;
-    }
     let (Some(overlay), Some(mut next)) = (overlay, next) else {
         return;
     };
-    match overlay.get() {
-        InGameOverlay::None => next.set(InGameOverlay::Messages),
-        InGameOverlay::Messages => next.set(InGameOverlay::None),
-        _ => {}
+    if keys.any_just_pressed(MESSAGES_KEYS) && *overlay.get() == InGameOverlay::None {
+        next.set(InGameOverlay::Messages);
     }
 }
 
@@ -426,18 +421,69 @@ mod tests {
         );
     }
 
+    /// The overlay that is open in the world, if the player is in one.
+    fn overlay(app: &App) -> Option<InGameOverlay> {
+        app.world()
+            .get_resource::<State<InGameOverlay>>()
+            .map(|overlay| *overlay.get())
+    }
+
     #[test]
-    fn the_message_key_opens_the_area_with_the_older_messages_and_closes_it() {
-        // specification/MENUS.md, Messages; specification/CONTROLS.md: T.
+    fn enter_opens_the_area_with_the_older_messages_and_does_not_close_it() {
+        // specification/CONTROLS.md: Enter opens the message area, Escape closes it;
+        // specification/MENUS.md, Messages: it shows the older messages.
         let mut app = app_on_the_main_menu();
         enter_the_world(&mut app);
         app.world_mut().resource_mut::<MessageLog>().post("older");
         wait(&mut app, 12.0);
         assert!(!shown(&mut app, "older"), "faded away");
-        tap(&mut app, MESSAGES_KEY);
+        tap(&mut app, KeyCode::Enter);
         assert!(shown(&mut app, "older"), "the open area shows it again");
-        tap(&mut app, MESSAGES_KEY);
-        assert!(!shown(&mut app, "older"), "closed again");
+        tap(&mut app, KeyCode::Enter);
+        assert!(shown(&mut app, "older"), "Enter leaves it open");
+    }
+
+    #[test]
+    fn t_does_not_open_the_area() {
+        // Issue #870; specification/CONTROLS.md gives the area the Enter key alone.
+        let mut app = app_on_the_main_menu();
+        enter_the_world(&mut app);
+        tap(&mut app, KeyCode::KeyT);
+        assert_eq!(overlay(&app), Some(InGameOverlay::None));
+    }
+
+    #[test]
+    fn enter_opens_no_area_while_another_screen_is_open() {
+        // specification/CONTROLS.md: Enter opens the area "during play, while no screen is
+        // open"; on a menu screen it keeps its menu meaning.
+        for screen in [
+            InGameOverlay::Inventory,
+            InGameOverlay::Workbench,
+            InGameOverlay::Furnace,
+            InGameOverlay::Death,
+        ] {
+            let mut app = app_on_the_main_menu();
+            enter_the_world(&mut app);
+            app.world_mut()
+                .resource_mut::<NextState<InGameOverlay>>()
+                .set(screen);
+            app.update();
+            tap(&mut app, KeyCode::Enter);
+            assert_eq!(overlay(&app), Some(screen), "the open screen stays");
+        }
+    }
+
+    #[test]
+    fn enter_opens_no_area_behind_the_pause_menu() {
+        // specification/CONTROLS.md: on a menu screen Enter does not open the message area.
+        let mut app = app_on_the_main_menu();
+        enter_the_world(&mut app);
+        app.world_mut()
+            .resource_mut::<NextState<PauseState>>()
+            .set(PauseState::Paused);
+        app.update();
+        tap(&mut app, KeyCode::Enter);
+        assert_eq!(overlay(&app), Some(InGameOverlay::None));
     }
 
     #[test]

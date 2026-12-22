@@ -195,8 +195,9 @@ impl Plugin for PauseMenuPlugin {
 /// Escape during play opens the in-game menu (`specification/CONTROLS.md`),
 /// whatever in-game overlay is open: the overlay closes and the menu opens
 /// in its place. This is the one Escape handler during play; an overlay
-/// such as the inventory leaves Escape to it. The death screen is the one
-/// exception: only returning to the world closes it, so Escape does
+/// such as the inventory leaves Escape to it. There are two exceptions. The
+/// open message area only closes, and the menu stays closed. The death
+/// screen closes only when the player returns to the world, so Escape does
 /// nothing while it is open.
 fn open_on_escape(
     keys: Res<ButtonInput<KeyCode>>,
@@ -204,10 +205,16 @@ fn open_on_escape(
     mut next: ResMut<NextState<PauseState>>,
     mut overlay: ResMut<NextState<InGameOverlay>>,
 ) {
-    let dead = shown.is_some_and(|shown| *shown.get() == InGameOverlay::Death);
-    if keys.just_pressed(KeyCode::Escape) && !dead {
-        overlay.set(InGameOverlay::None);
-        next.set(PauseState::Paused);
+    if !keys.just_pressed(KeyCode::Escape) {
+        return;
+    }
+    match shown.as_deref().map(State::get) {
+        Some(InGameOverlay::Death) => {}
+        Some(InGameOverlay::Messages) => overlay.set(InGameOverlay::None),
+        _ => {
+            overlay.set(InGameOverlay::None);
+            next.set(PauseState::Paused);
+        }
     }
 }
 
@@ -699,6 +706,20 @@ mod tests {
         assert!(menu_open(&mut app));
         assert_eq!(overlay(&app), Some(InGameOverlay::None));
         assert_eq!(ticks_during(&mut app, 10), 0, "the world is paused");
+    }
+
+    #[test]
+    fn escape_closes_the_message_area_and_opens_no_menu() {
+        // specification/CONTROLS.md: "Escape closes the opened message area,
+        // and then does not open the in-game menu."
+        let mut app = app_in_the_world();
+        app.world_mut()
+            .resource_mut::<NextState<InGameOverlay>>()
+            .set(InGameOverlay::Messages);
+        app.update();
+        tap(&mut app, KeyCode::Escape);
+        assert_eq!(overlay(&app), Some(InGameOverlay::None), "the area closes");
+        assert!(!menu_open(&mut app), "the menu stays closed");
     }
 
     #[test]
