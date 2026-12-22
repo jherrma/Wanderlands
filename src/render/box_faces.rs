@@ -22,6 +22,33 @@ pub(super) struct BoxFace {
     pub(super) on_edge: bool,
 }
 
+impl BoxFace {
+    /// Whether the space just before the face is open to `side`, one of the
+    /// four directions along the face: none of `boxes`, those of its block,
+    /// closes it off along the whole edge of the face there.
+    pub(super) fn opens_to(&self, side: IVec3, boxes: &[(Vec3, Vec3)]) -> bool {
+        const THIN: f32 = 1.0 / 64.0;
+        let mut low = self.corners.into_iter().fold(Vec3::INFINITY, Vec3::min);
+        let mut high = self.corners.into_iter().fold(Vec3::NEG_INFINITY, Vec3::max);
+        // A thin bar before the face, along its edge on that side.
+        for axis in 0..3 {
+            match self.normal[axis] {
+                1 => high[axis] += THIN,
+                -1 => low[axis] -= THIN,
+                _ => {}
+            }
+            match side[axis] {
+                1 => low[axis] = high[axis] - THIN,
+                -1 => high[axis] = low[axis] + THIN,
+                _ => {}
+            }
+        }
+        !boxes
+            .iter()
+            .any(|(from, to)| from.cmple(low).all() && to.cmpge(high).all())
+    }
+}
+
 /// The faces of `boxes`, but for those another of the boxes covers whole.
 /// Each shows the part of the texture that a full block shows at its place,
 /// so the texture keeps its size and runs on from box to box; on the upright

@@ -42,7 +42,7 @@ use crate::fire::FIRE_ID;
 use crate::settings::Settings;
 
 use super::block_light::{BlockLight, BlockMaterial, WaterLight, WaterMaterial};
-use super::box_faces::box_faces;
+use super::box_faces::{BoxFace, box_faces};
 use super::caves::{self, CaveLayer, CavesShown, SkyReach};
 use super::chunk_light::{self, ChunkLight, Lit};
 use super::crossed_faces::{crossed_faces, plant_faces};
@@ -3371,6 +3371,43 @@ fn add_door_faces<W: DrawnWorld>(
     }
 }
 
+/// The light that falls on the face `part` of the block at `pos`, which is
+/// built of `boxes`: that of the place in front of the face, so that the inner
+/// side of stairs in the wall of a dark house stays dark.
+///
+/// Where a full block stands there, light comes in only from the sides the
+/// space between the two is open to. A place there that itself only shows the
+/// light around it may show light from the far side of a wall, so it counts
+/// only where there is no other.
+fn light_before<W: DrawnWorld>(
+    shown: &Snapshot<W>,
+    pos: IVec3,
+    part: &BoxFace,
+    boxes: &[(Vec3, Vec3)],
+) -> Lit {
+    let front = pos.saturating_add(part.normal);
+    if !shown.block(front).opaque() {
+        return shown.light_at(front);
+    }
+    let (mut open, mut in_part) = (None, None);
+    for (side, _) in CUBE_FACES {
+        let at = pos.saturating_add(side);
+        let block = shown.block(at);
+        if side.dot(part.normal) != 0 || block.opaque() || !part.opens_to(side, boxes) {
+            continue;
+        }
+        let kind = shown.kind(block.kind);
+        let brightest = if kind.boxes || kind.snow {
+            &mut in_part
+        } else {
+            &mut open
+        };
+        let lit = shown.light_at(at);
+        *brightest = Some(brightest.map_or(lit, |other: Lit| other.or(lit)));
+    }
+    open.or(in_part).unwrap_or_else(|| shown.light_at(pos))
+}
+
 /// Adds the faces of the fence, the fence gate, the stairs, the bed or the chest
 /// of the kind numbered `kind` at `pos` to `groups`: those of the boxes it is
 /// built of (`game-mechanics/BLOCKS.md`, Blocks: shapes), but for those on a side of
@@ -3390,7 +3427,8 @@ fn add_boxes_faces<W: DrawnWorld>(
     let state = shown.look_state(pos, kind);
     let deep = shown.in_closed_cave(pos);
     let square = pos.as_vec3();
-    for part in box_faces(&shown.world.block_boxes(pos), picture_height) {
+    let boxes = shown.world.block_boxes(pos);
+    for part in box_faces(&boxes, picture_height) {
         let beside = pos.saturating_add(part.normal);
         if part.on_edge && shown.block(beside).opaque() {
             continue;
@@ -3400,14 +3438,7 @@ fn add_boxes_faces<W: DrawnWorld>(
             let brightness = face_brightness(part.normal);
             [[brightness, brightness, brightness, 1.0]; 4]
         });
-        // A face takes the light in front of it, so that the inner side of
-        // stairs in the wall of a dark house stays dark. Where a full block
-        // stands there, only the block's own place is left to look at.
-        let lit = if shown.block(beside).opaque() {
-            shown.light_at(pos)
-        } else {
-            shown.light_at(beside)
-        };
+        let lit = light_before(shown, pos, &part, &boxes);
         let faces = groups.entry(GroupKey {
             kind,
             texture,
@@ -5601,7 +5632,35 @@ mod tests {
             };
             assert_eq!(lost(room), [dark].into(), "towards the room at {room}");
             assert_eq!(lost(-room), [0].into(), "away from the room at {room}");
+            // The stairs face north: their tread, under the full block above
+            // them, opens to the room there or to the pit.
+            if room == IVec3::NEG_Z {
+                assert_eq!(lost(IVec3::Y), [dark].into(), "the tread in the room");
+            } else if room == IVec3::Z {
+                assert_eq!(lost(IVec3::Y), [0].into(), "the tread in the pit");
+            }
         }
+    }
+
+    #[test]
+    fn a_row_of_stairs_in_the_wall_of_a_closed_room_is_dark_inside() {
+        // As above, with three stairs side by side, which face north into a
+        // room as long as they are.
+        let mut floor = Floor::default();
+        for x in 7..10 {
+            floor.set(IVec3::new(x, 1, 8), Stairs::STONE_ID);
+            floor.remove(IVec3::new(x, 1, 7));
+            floor.remove(IVec3::new(x, 1, 9));
+            floor.remove(IVec3::new(x, 2, 9));
+        }
+        let faces = shaded_chunk_faces(&floor, IVec2::ZERO, Shading::NONE);
+        let up = pack_normal(IVec3::Y);
+        let treads: Vec<_> = face_lights(&faces)
+            .into_iter()
+            .filter(|([_, y, z], normal, _)| (*y, *z) == (1, 8) && *normal == up)
+            .map(|(_, _, light)| light[1] / (u16::MAX / 15))
+            .collect();
+        assert_eq!(treads, [15; 3]);
     }
 
     /// Breaks blocks of the floor around the corner where four chunks meet,
