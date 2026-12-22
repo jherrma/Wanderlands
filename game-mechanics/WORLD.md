@@ -162,14 +162,14 @@ In play the land fades into the colour of the sky before the edge of the shown w
 
 `specification/WORLD.md` (Sky and clouds), `specification/BLOCKS.md` (Sky). The colour of the sky in play and the layer of clouds. Origin: reference; every value here is our own starting value.
 
-- The sky is a clear light blue by day and a deep dark blue by night. It has the day's colour while the sunlight is full and the night's while there is only moonlight; between them it changes in step with the sunlight ([Sunlight and shadows](LIGHT.md)). Status: open.
+- The sky is a clear light blue by day and a deep dark blue by night. It has the day's colour until tick 12,000, changes to the night's from tick 12,000 to tick 14,000, keeps it up to tick 22,000 and changes back from tick 22,000 to tick 24,000 ([Sky light and time of day](LIGHT.md#sky-light-and-time-of-day)). Status: open; the times: operator.
 - The cloud layer is 4 blocks high, from level 208 to level 211: 16 blocks above the highest land at level 192 (Terrain height), so no mountain reaches it. Not a power of two: it is counted from the highest land. Status: open, starting value.
 - The layer is a grid of squares of 8 by 8 blocks, fixed to the world. Each square is either cloud, 8 by 8 by 4 cloud blocks, or open sky. Neighbouring cloud squares join into one formation, so formations are from one square to many squares across, with ragged outlines. Status: open, starting value.
 - Which squares are cloud comes from the world's seed by smooth noise, so formations are clustered, not scattered. Clouds cover about a third of the layer. Status: open, starting value.
 - The clouds drift westward at 1 block a second (1 block every 20 ticks). They move with the game's ticks, so they stand still while the game is paused. Their place follows the world's time, so after a load they stand where that time puts them. Status: open, starting value.
 - Clouds are drawn up to 512 blocks from the player, measured level. From 256 blocks on they fade into the sky colour, evenly, and at 512 blocks they have wholly taken it. Status: open, starting value.
 - Cloud faces are shaded: the top at full brightness, the sides at 85 % and the bottom at 70 %. Not powers of two: shares. Status: open.
-- By night the clouds are a dark grey, a little brighter than the night sky; between day and night they change in step with the sunlight, as the sky does. Status: open.
+- By night the clouds are a dark grey, a little brighter than the night sky; between day and night they change over the same times as the sky. Status: open; the times: operator.
 
 ## Ore
 

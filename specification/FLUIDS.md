@@ -37,7 +37,7 @@ This file states which fluids the MVP has, how they spread and stop, how the pla
 ## Water and the world
 
 - A freshly made world is at rest. No water flows until the player changes a block next to it. World generation leaves no water that would flow on its own.
-- Water lets light pass in part: the deeper the player looks into it, the darker it gets (`BLOCKS.md`).
+- Water lets light pass in part: the deeper the player looks into it, the darker it gets (`BLOCKS.md`). Each block of water takes 1 level more from light than air does (`game-mechanics/LIGHT.md`).
 - Water spreads in parts of the world the player is not near in the same way as near the player. When a part of the world is not loaded, its water waits and goes on spreading when it is loaded again. It never skips to a different result.
 - Water that is still spreading when the world is saved goes on spreading after the world is loaded (`WORLD.md`).
 - The same blocks and the same changes give the same water on every platform (`PLATFORMS.md`).
