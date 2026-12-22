@@ -76,10 +76,12 @@ This file states the controls of the player and the block highlight, as goals. T
 - The bumpers move the selection one slot per press.
 - The left face button shows and hides the on-screen keyboard only while a text field is selected (see On-screen keyboard); on the screens with slots it takes and puts, as below.
 - Holding the right trigger keeps breaking blocks and keeps hitting. Holding the left trigger keeps placing blocks and using the item in hand, again and again. Holding the left or right mouse button does the same. The pace of held hits, placing and using is in `game-mechanics/CONTROLLER.md`. A held hit counts as a press at that pace would, with the item's recovery (`TOOLS-AND-WEAPONS.md`). A usable block, such as a door or a workbench, reacts once for each press and not again while the button is held.
-- On the inventory screen and every other screen with slots, the left stick and the d-pad move from slot to slot. The bottom face button takes or puts a whole stack and the left face button takes half a stack or puts one item, as the left and right mouse buttons do. The top face button moves the stack of the slot between the backpack and the hotbar. The right face button closes the screen. The bumpers do nothing there.
+- Holding a direction of the d-pad or the left stick in a menu or on a screen with slots keeps the selection moving, at the pace in `game-mechanics/CONTROLLER.md`.
+- The left stick walks as fast as it is pushed: half pushed is half the walking speed.
+- On the inventory screen and every other screen with slots, the left stick and the d-pad move from slot to slot; a stack that has been taken goes with the selection, so it can be moved to another slot with the d-pad. The bottom face button takes or puts a whole stack and the left face button takes half a stack or puts one item, as the left and right mouse buttons do. The top face button moves the stack of the slot between the backpack and the hotbar. The right face button closes the screen. The bumpers do nothing there. Pressing the right stick in does what shift does with the mouse: it crafts as many as possible on a result slot, and takes a full stack from the creative item list. With a stack taken, the view button drops it; the screen stays open.
 - The controller has no button of its own for crafting: crafting is done on the inventory screen and at the workbench.
 - The controller neither helps with aiming nor vibrates.
-- D-pad up, d-pad right and pressing the right stick in have no action by default.
+- D-pad up, d-pad right have no action by default.
 
 ### On-screen keyboard
 
