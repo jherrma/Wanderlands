@@ -533,7 +533,9 @@ mod tests {
         let mut players = app
             .world_mut()
             .query_filtered::<Entity, With<PlayerHunger>>();
-        let player = players.single(app.world()).expect("one player");
+        let found: Vec<_> = players.iter(app.world()).collect();
+        assert_eq!(found.len(), 1, "one player");
+        let player = found[0];
         app.world_mut()
             .entity_mut(player)
             .insert(Poisoning { left: 0, meals });
@@ -549,6 +551,8 @@ mod tests {
     fn raw_pork_chicken_mutton_and_fish_poison_by_chance_and_other_food_never() {
         // specification/FOOD-AND-HUNGER.md, Poisoning.
         let (bad, good) = (meals_before(SEED, true), meals_before(SEED, false));
+        assert!(bad.is_some() && good.is_some(), "both outcomes occur");
+        let (bad, good) = (bad.unwrap_or_default(), good.unwrap_or_default());
         for id in [RAW_PORK_ID, RAW_CHICKEN_ID, RAW_MUTTON_ID, FISH_ID] {
             assert!(poisoned_by(id, bad), "{id} on an unlucky draw");
             assert!(!poisoned_by(id, good), "{id} on a lucky draw");

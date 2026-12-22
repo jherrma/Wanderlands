@@ -103,10 +103,8 @@ pub(super) fn hurt(mode: Res<GameMode>, mut players: Query<(&mut Poisoning, &mut
 /// The first count of meals after which the next one poisons, or does not,
 /// in the world of `seed`, for tests that need a known outcome.
 #[cfg(test)]
-pub(super) fn meals_before(seed: WorldSeed, poisoned: bool) -> u32 {
-    (0..1000)
-        .find(|&meals| poisons(seed, meals) == poisoned)
-        .expect("a meal of this outcome among 1000")
+pub(super) fn meals_before(seed: WorldSeed, poisoned: bool) -> Option<u32> {
+    (0..1000).find(|&meals| poisons(seed, meals) == poisoned)
 }
 
 #[cfg(test)]
