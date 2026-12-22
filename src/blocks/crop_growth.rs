@@ -69,6 +69,10 @@ struct ChunkLights {
     lights: BTreeMap<(i32, i32, i32), PlaceLight>,
 }
 
+/// The crops on wet tilled dirt that are not grown yet, by chunk, each with
+/// its place and its stage.
+type Growing = BTreeMap<(i32, i32), Vec<(IVec3, Crop, u8)>>;
+
 /// The stamps of the chunk `chunk` and the eight around it.
 fn stamps_around(world: &impl CropWorld, chunk: (i32, i32)) -> [u64; 9] {
     std::array::from_fn(|i| {
@@ -83,11 +87,7 @@ impl CropGrowth {
     /// millisecond, in turn, so that a chunk with changes at every tick does
     /// not keep the others waiting. Until its turn comes a chunk keeps the
     /// light it had, and a crop with none known does not grow.
-    fn light_up(
-        &mut self,
-        world: &impl CropWorld,
-        growing: &BTreeMap<(i32, i32), Vec<(IVec3, Crop, u8)>>,
-    ) {
+    fn light_up(&mut self, world: &impl CropWorld, growing: &Growing) {
         self.lights.retain(|chunk, _| growing.contains_key(chunk));
         let outdated = |chunk: &(i32, i32), crops: &[(IVec3, Crop, u8)]| {
             self.lights.get(chunk).is_none_or(|known| {
@@ -136,8 +136,7 @@ pub fn tick<W: CropWorld>(world: &mut W, growth: &mut CropGrowth, open_sky: u8) 
     let places = world.crop_places();
     let kept: BTreeSet<(i32, i32, i32)> = places.iter().map(|&pos| pos.into()).collect();
     growth.waited.retain(|place, _| kept.contains(place));
-    // The crops that grow if they have the light for it, by chunk.
-    let mut growing: BTreeMap<(i32, i32), Vec<(IVec3, Crop, u8)>> = BTreeMap::new();
+    let mut growing = Growing::new();
     for pos in places {
         let Some(crop) = world.block_id(pos).and_then(Crop::from_id) else {
             continue;
