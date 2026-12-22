@@ -230,7 +230,15 @@ impl Band {
     }
 
     fn is_air(&self) -> bool {
-        self.fluids.is_empty() && (0..BAND_PLACES).all(|i| self.id(i) == AIR_ID)
+        if !self.fluids.is_empty() {
+            return false;
+        }
+        // Each palette entry's id is compared once, not once per place.
+        let air: Vec<bool> = self.palette.iter().map(|(id, _)| id == AIR_ID).collect();
+        // An index that names no entry reads as air ([`Band::entry`]).
+        self.indices
+            .iter()
+            .all(|&i| air.get(usize::from(i)).copied().unwrap_or(true))
     }
 
     /// The same blocks, states and fluids, place by place.
@@ -612,16 +620,31 @@ fn encode_band(band: &Band) -> Vec<u8> {
 
 fn encode_band_layout(band: &Band, with_states: bool) -> Vec<u8> {
     // The palette is made anew: only entries in use, in the order of the
-    // places.
+    // places. Each entry is looked up by its id and states only at the first
+    // place that uses it; `known` then gives its slot for every other place.
     let mut palette: Vec<(&str, &BlockStates)> = Vec::new();
     let mut slots: HashMap<(&str, &BlockStates), u16> = HashMap::new();
-    let indices: Vec<u16> = (0..BAND_PLACES)
-        .map(|i| {
-            let entry = band.entry(i);
-            *slots.entry(entry).or_insert_with(|| {
+    let mut known: Vec<Option<u16>> = vec![None; band.palette.len()];
+    let indices: Vec<u16> = band
+        .indices
+        .iter()
+        .enumerate()
+        .map(|(place, &old)| {
+            let old = usize::from(old);
+            if let Some(slot) = known.get(old).copied().flatten() {
+                return slot;
+            }
+            let entry = band.entry(place);
+            // Two entries of the band's palette may name the same block, so
+            // the id and states decide the slot, not the entry's number.
+            let slot = *slots.entry(entry).or_insert_with(|| {
                 palette.push(entry);
                 (palette.len() - 1) as u16
-            })
+            });
+            if let Some(known) = known.get_mut(old) {
+                *known = Some(slot);
+            }
+            slot
         })
         .collect();
     let mut out = Vec::new();
@@ -1295,6 +1318,135 @@ pub(crate) mod tests {
                 states(&[("glow", "bright")]),
             ),
         ]
+    }
+
+    /// A band's bytes written the simple way, straight from the layout in the
+    /// module's documentation: every place's block is searched in the new
+    /// palette by its full id and states.
+    fn band_place_by_place(band: &Band) -> Vec<u8> {
+        let mut palette: Vec<(&str, &BlockStates)> = Vec::new();
+        let mut indices = Vec::new();
+        for place in 0..BAND_PLACES {
+            let block = band.entry(place);
+            let slot = palette.iter().position(|known| *known == block);
+            indices.push(slot.unwrap_or(palette.len()));
+            if slot.is_none() {
+                palette.push(block);
+            }
+        }
+        let mut out = (palette.len() as u16).to_le_bytes().to_vec();
+        for (id, states) in &palette {
+            push_length(&mut out, id.len());
+            out.extend_from_slice(id.as_bytes());
+            out.push(states.len() as u8);
+            for (name, value) in states.iter() {
+                for part in [name, value] {
+                    out.push(part.len() as u8);
+                    out.extend_from_slice(part.as_bytes());
+                }
+            }
+        }
+        for index in indices {
+            match palette.len() {
+                1 => {}
+                2..=256 => out.push(index as u8),
+                _ => out.extend_from_slice(&(index as u16).to_le_bytes()),
+            }
+        }
+        out.extend_from_slice(&(band.fluids.len() as u16).to_le_bytes());
+        for (place, level) in &band.fluids {
+            out.extend_from_slice(&place.to_le_bytes());
+            out.push(*level);
+        }
+        out
+    }
+
+    /// A chunk's bytes written the simple way, with
+    /// [`band_place_by_place`].
+    fn chunk_place_by_place(chunk: &ChunkSave) -> Vec<u8> {
+        let mut bands = Vec::new();
+        let mut count = 0u8;
+        for (number, slot) in &chunk.bands {
+            let BandSlot::Blocks(band) = slot else {
+                continue;
+            };
+            if band.fluids.is_empty() && (0..BAND_PLACES).all(|place| band.id(place) == AIR_ID) {
+                continue;
+            }
+            let bytes = band_place_by_place(band);
+            count += 1;
+            bands.push(*number);
+            bands.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
+            bands.extend_from_slice(&bytes);
+            bands.extend_from_slice(&checksum(&bytes).to_le_bytes());
+        }
+        let extras = encode_extras(chunk);
+        let mut out = MAGIC.to_vec();
+        out.extend_from_slice(&chunk.chunk.x.to_le_bytes());
+        out.extend_from_slice(&chunk.chunk.y.to_le_bytes());
+        out.push(count);
+        out.extend_from_slice(&bands);
+        out.extend_from_slice(&(extras.len() as u32).to_le_bytes());
+        out.extend_from_slice(&extras);
+        out.extend_from_slice(&checksum(&extras).to_le_bytes());
+        out
+    }
+
+    // Issue #1041: looking each block up once per band writes the same bytes
+    // as looking it up at every place. The bands mix ids and states, name
+    // one block by two palette entries, hold entries no place uses, need
+    // two-byte indices, or are air by several entries.
+    #[test]
+    fn a_chunk_is_stored_as_the_same_bytes_as_place_by_place() {
+        let mut save = sample_chunk(IVec2::new(-6, 11));
+        let mut blocks: Vec<Entry> = vec![
+            (AIR_ID.to_owned(), BlockStates::new()),
+            (
+                "wanderlands:block:never_used".to_owned(),
+                BlockStates::new(),
+            ),
+            (STONE.to_owned(), BlockStates::new()),
+            (WATER.to_owned(), BlockStates::new()),
+        ];
+        blocks.extend(
+            sample_states()
+                .into_iter()
+                .map(|(_, id, states)| (id.to_owned(), states)),
+        );
+        blocks.push((STONE.to_owned(), BlockStates::new()));
+        blocks.push((AIR_ID.to_owned(), BlockStates::new()));
+        let len = blocks.len();
+        // Every entry but the one never used, mixed by a fixed rule with the
+        // last entries first.
+        let mixed: Box<[u16]> = (0..BAND_PLACES)
+            .map(|place| match len - 1 - (place * place / 7 + place) % len {
+                1 => 2,
+                entry => entry as u16,
+            })
+            .collect();
+        let levels = BTreeMap::from([(0u16, 1u8), (4095, 8)]);
+        let air: Box<[u16]> = (0..BAND_PLACES)
+            .map(|place| if place % 3 == 0 { 0 } else { len as u16 - 1 })
+            .collect();
+        for (band, indices, fluids) in [
+            (1, mixed, levels.clone()),
+            (2, air.clone(), BTreeMap::new()),
+            (3, air, levels),
+        ] {
+            assert_eq!(save.put_band(band, blocks.clone(), indices, fluids), Ok(()));
+        }
+        save.bands.insert(5, BandSlot::Damaged);
+        let quick = encode(&save);
+        assert!(
+            quick == chunk_place_by_place(&save),
+            "the stored bytes differ from the place-by-place ones"
+        );
+        let read = decode(&quick, save.chunk()).map(|(read, _)| read);
+        assert_eq!(
+            read.and_then(|read| read.block(LocalPlace::new(0, 32, 0)).map(str::to_owned)),
+            Some(AIR_ID.to_owned()),
+            "a band of air only is left out"
+        );
     }
 
     // Issue #418, acceptance: saving and reading a chunk back gives the same
