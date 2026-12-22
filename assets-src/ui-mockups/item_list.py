@@ -103,6 +103,8 @@ ALL_ENTRIES = [
     ("Dirt", lambda f, x, y: icon_block(f, x, y, "#8A5A3A", "#9C6B48", "#754A2E", "dirt")),
     ("Stone", lambda f, x, y: icon(f, "stone", x, y)),
     ("Cobblestone", lambda f, x, y: icon_block(f, x, y, "#7C8388", "#A9B0B6", "#5E656B", "cobblestone")),
+    ("Sand", lambda f, x, y: icon_block(f, x, y, "#E2D49A", "#EFE4B8", "#CDBD7E", "sand")),
+    ("Gravel", lambda f, x, y: icon_block(f, x, y, "#9A938C", "#B8B1A9", "#77716B", "gravel")),
     ("Oak wood", lambda f, x, y: icon_log(f, "oak", x, y)),
     ("Birch wood", lambda f, x, y: icon_log(f, "birch", x, y)),
     ("Beech wood", lambda f, x, y: icon_log(f, "beech", x, y)),
@@ -123,6 +125,9 @@ ALL_ENTRIES = [
     ("Bread", lambda f, x, y: icon(f, "bread", x, y)),
     ("Wood pickaxe", lambda f, x, y: icon(f, "pick", x, y)),
     ("Wood axe", lambda f, x, y: icon(f, "axe", x, y)),
+    ("Wood sword", lambda f, x, y: icon(f, "blade", x, y)),
+    ("Bucket", lambda f, x, y: icon(f, "bucket", x, y)),
+    ("Apple", lambda f, x, y: icon(f, "apple", x, y)),
 ]
 
 
@@ -134,33 +139,6 @@ class Sub(F):
                                            select=False, props=dict(fill="none", clip=True)))
 
 
-def inventory_panel(f, c, px, py):
-    """The approved inventory panel, without the two labels that were not wanted."""
-    gw = 9 * (SLOT + SGAP) - SGAP
-    pw, ph = 24 + 232 + 24 + gw + 24 + 150 + 24, 442
-    glass(f, c, px, py, pw, ph)
-    title(f, c, px + 24, py + 20, "Inventory")
-    top = py + 64
-    lx = px + 24
-    label(f, c, lx, top, "Character")
-    character(f, c, lx, top + 24, 232, 236)
-    label(f, c, lx, top + 24 + 236 + 14, "Equipment")
-    ey = top + 24 + 236 + 14 + 24
-    for i, k in enumerate(["head", "body", "legs", "feet"]):
-        slot(f, c, lx + i * (SLOT + 8), ey, hint=equip_hint(f, c, k))
-    mx = lx + 232 + 24
-    backpack(f, c, mx, top)
-    rx = mx + gw + 24
-    label(f, c, rx, top, "Quick crafting")
-    card(f, c, rx, top + 24, 150, 326, name="quick crafting card")
-    gx = rx + (150 - (2 * SLOT + SGAP)) / 2
-    grid(f, c, gx, top + 24 + 20, 2, 2, {(0, 0): ("log", 1)})
-    arrow(f, c, rx + 75 - 14, top + 24 + 20 + 110 + 16, down=True)
-    oy = top + 24 + 20 + 110 + 16 + 30 + 16
-    slot(f, c, rx + 75 - 32, oy, "planks", 4, "output", size=64)
-    return pw, ph
-
-
 FIELD_H, FIELD_GAP = 44, 8          # search field (the approved text field) and its gap to the rows
 POINTER = "M0 0 L0 15 L4 11.5 L7 18 L9.5 17 L6.5 10.5 L11.5 10.5 Z"
 
@@ -168,7 +146,7 @@ POINTER = "M0 0 L0 15 L4 11.5 L7 18 L9.5 17 L6.5 10.5 L11.5 10.5 Z"
 def item_list_panel(f, c, px, py, ph, typed=None, hover=3):
     glass(f, c, px, py, LIST_W, ph, name="item list panel")
     title(f, c, px + 24, py + 20, "Items")
-    fx, fy, fw = px + 24, py + 64, LIST_W - 48
+    fx, fy, fw = px + 24, py + 60, LIST_W - 48
     if typed:
         f.rect(fx - 4, fy - 4, fw + 8, FIELD_H + 8, name="field focus ring", cornerRadius=R_CTL + 4,
                stroke=c["accent_ring"], strokeWeight=2)
@@ -181,7 +159,7 @@ def item_list_panel(f, c, px, py, ph, typed=None, hover=3):
         f.rect(fx + 14 + len(typed) * 8.2 + 2, fy + 11, 2, 22, c["accent_ring"], name="caret")
     entries = [e for e in ALL_ENTRIES if typed.lower() in e[0].lower()] if typed else ALL_ENTRIES
     ax, ay = px + 24, fy + FIELD_H + FIELD_GAP     # scrolling area
-    aw, ah = LIST_W - 48, ph - 64 - FIELD_H - FIELD_GAP - 24
+    aw, ah = LIST_W - 48, ph - 60 - FIELD_H - FIELD_GAP - 24
     step = SLOT + SGAP
     rows = -(-len(entries) // COLS)
     scrolls = rows * step - SGAP > ah
@@ -200,14 +178,18 @@ def item_list_panel(f, c, px, py, ph, typed=None, hover=3):
         tooltip(f, c, ax + (hover % COLS) * step + 34, ay + (hover // COLS) * step + 26, entries[hover][0])
 
 
+HUD_H = SLOT + 28 + 10 + 10 + 28 + 36  # 164: the hotbar, its bars and the air bar's place, never scaled
+ROOM_PAD = 5                        # free above and below the panels in the room over the hotbar, as on the workbench
+
+
 def scr_item_list(name, x, y, c, night, typed=None, win=(1280, 720)):
-    """One window of the given size: the world at its own size, the interface scaled to fit."""
+    """One window of the given size: the world and the hotbar at their own size, the panels scaled to fit."""
     global W, H
     ww, wh = win
-    gw = 9 * (SLOT + SGAP) - SGAP
-    pw, ph = 24 + 232 + 24 + gw + 24 + 150 + 24, 442
+    pw, ph = PANEL_W, PANEL_H
     group = pw + LIST_GAP + LIST_W
-    k = min(1.0, ww / (group + 2 * MARGIN), wh / (ph + 2 * MARGIN))
+    room = wh - HUD_H                   # the room above the hotbar, its bars and the air bar's place
+    k = min(1.0, ww / (group + 2 * MARGIN), room / (ph + 2 * ROOM_PAD))
     f = F.__new__(F)
     f.id = _base_add("frame.create", dict(x=x, y=y, width=ww, height=wh, name=name, select=False,
                                           props=dict(fill="#000000", clip=True)))
@@ -216,12 +198,15 @@ def scr_item_list(name, x, y, c, night, typed=None, win=(1280, 720)):
     SCALE[0] = wk
     W, H = ww / wk, wh / wk
     world(f, night)
-    SCALE[0] = k
-    W, H = ww / k, wh / k               # the window, in interface units
+    # the hotbar and its bars keep their size whatever the panels do
+    SCALE[0] = 1.0
+    W, H = ww, wh
     f.rect(0, 0, W, H, c["scrim"], name="scrim")
-    px = (W - group) / 2
-    py = above_hud(ph)
     hud(f, c, with_air=False)  # the hotbar of play stays; the screen has no hotbar row of its own
+    SCALE[0] = k
+    W, H = ww / k, wh / k               # the window, in the panels' units
+    px = (W - group) / 2
+    py = (room / k - ph) / 2            # centred in the room above the hotbar
     inventory_panel(f, c, px, py)
     item_list_panel(f, c, px + pw + LIST_GAP, py, ph, typed, 0 if typed else 5)
     SCALE[0] = 1.0

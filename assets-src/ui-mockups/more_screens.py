@@ -6,6 +6,10 @@ SCHEMES["light"].update(veil="#FFFFFF33", dim="#0B2A1A4D", warn="#C77A1A", warn_
 SCHEMES["dark"].update(veil="#00000059", dim="#00000080", warn="#E59A3A", warn_text="#F0B866", accent_text="#3DDC84")
 
 
+TOP = 60                            # from a panel's top edge to its first row, on every titled panel
+BAR = 6 + 8                         # a scrollbar and its distance from what it scrolls
+
+
 class Sub(F):
     """A clipping frame inside a frame; children use its own coordinates."""
 
@@ -22,7 +26,7 @@ def submenu(name, x, y, c, night):
     return f
 
 
-def panel(f, c, pw, ph, ttl, hint="Esc goes back"):
+def panel(f, c, pw, ph, ttl, hint=None):
     px, py = (W - pw) / 2, (H - ph) / 2
     glass(f, c, px, py, pw, ph)
     title(f, c, px + 24, py + 20, ttl)
@@ -118,7 +122,6 @@ def scr_main_menu(name, x, y, c, night):
     button(f, c, bx, 340, "Saved worlds", "secondary", "normal", w=bw, h=48)
     button(f, c, bx, 400, "Settings", "secondary", "hover", w=bw, h=48)
     button(f, c, bx, 460, "Quit", "secondary", "normal", w=bw, h=48)
-    label(f, c, bx, H - 56 - 40, "Arrow keys or mouse choose, Enter confirms", 12)
     f.text(W - 24 - 200, H - 36, "Version 0.1.0", 12, "#FFFFFF", "Medium", w=200, align="right", name="version",
            effects=[{"type": "dropShadow", "color": "#00000099", "offset": [0, 1], "radius": 3}])
     # variant: no world yet
@@ -137,9 +140,9 @@ WORLDS = [("Green Valley", "8841207356", "2026-12-22 14:05"), ("Mossy Ridge", "-
 
 
 def world_list(f, c, selected=0):
-    pw, ph = 800, 604
+    pw, ph = 800, 600
     px, py = panel(f, c, pw, ph, "Saved worlds")
-    lx, ly, lw = px + 24, py + 64, pw - 48 - 16
+    lx, ly, lw = px + 24, py + TOP, pw - 48 - BAR
     for i, (nm, seed, saved) in enumerate(WORLDS):
         ry = ly + i * 92
         sel = i == selected
@@ -171,23 +174,23 @@ def scr_world_delete(name, x, y, c, night):
     f = submenu(name, x, y, c, night)
     world_list(f, c, selected=4)
     f.rect(0, 0, W, H, c["dim"], name="dim")
-    dw, dh = 440, 196
+    dw, dh = 420, 196
     dx, dy = (W - dw) / 2, (H - dh) / 2
     glass(f, c, dx, dy, dw, dh)
-    title(f, c, dx + 24, dy + 22, "Delete Old Mine?")
+    title(f, c, dx + 24, dy + 20, "Delete Old Mine?")
     label(f, c, dx + 24, dy + 58, "The world and everything built in it will be gone for good.", 13, w=dw - 48, lineHeight=18)
-    button(f, c, dx + 24, dy + dh - 24 - 44, "Keep it", "secondary", "focused", w=190)
-    danger_button(f, c, dx + dw - 24 - 190, dy + dh - 24 - 44, "Delete", w=190)
+    button(f, c, dx + 24, dy + dh - 24 - 44, "Keep it", "secondary", "focused", w=180)
+    danger_button(f, c, dx + dw - 24 - 180, dy + dh - 24 - 44, "Delete", w=180)
     return f
 
 
 # ---------------------------------------------------------------- new world
 def scr_new_world(name, x, y, c, night):
     f = submenu(name, x, y, c, night)
-    pw, ph = 560, 476
+    pw, ph = PANEL_W, 472  # as wide as the screens with slots
     px, py = panel(f, c, pw, ph, "New world")
     lx, lw = px + 24, pw - 48
-    y0 = py + 64
+    y0 = py + TOP
     label(f, c, lx, y0, "Name")
     field(f, c, lx, y0 + 22, lw, "Mossy Ridge", "focused")
     label(f, c, lx, y0 + 84, "Seed")
@@ -217,8 +220,8 @@ def settings(name, x, y, c, night, tab):
     f = submenu(name, x, y, c, night)
     pw, ph = 800, 600
     px, py = panel(f, c, pw, ph, "Settings")
-    seg(f, c, px + 24, py + 62, 440, TABS, tab, h=40, hover=(tab + 1) % 4 if tab == 0 else None)
-    ax, ay, aw, ah = px + 24, py + 120, pw - 48 - 18, 392
+    seg(f, c, px + 24, py + TOP, 440, TABS, tab, h=40, hover=(tab + 1) % 4 if tab == 0 else None)
+    ax, ay, aw, ah = px + 24, py + 120, pw - 48 - BAR, 392
     s = Sub(f, "settings page", ax, ay, aw, ah)
     rx = aw  # right edge of the controls
     if tab == 0:
@@ -275,7 +278,7 @@ def pause(name, x, y, c, night, error):
     f = F(name, x, y, "#000000")
     world(f, night)
     f.rect(0, 0, W, H, c["scrim"], name="scrim")
-    pw = 360
+    pw = 420  # as wide as the difficulty and death panels
     ph = 24 + 28 + 20 + 5 * 44 + 4 * 10 + 24 + (52 if error else 0)
     px, py = (W - pw) / 2, (H - ph) / 2
     glass(f, c, px, py, pw, ph)
@@ -299,7 +302,7 @@ def scr_difficulty(name, x, y, c, night):
     pw = 420
     ph = 64 + 22 + 16 + 4 * 52 + 3 * 8 + 20 + 44 + 24
     px, py = panel(f, c, pw, ph, "Difficulty", hint=None)
-    label(f, c, px + 24, py + 52, "Applies at once and is saved with this world.", 12)
+    label(f, c, px + 24, py + TOP, "Applies at once and is saved with this world.", 12)
     oy = py + 64 + 22 + 16
     for i, nm in enumerate(["Peaceful", "Easy", "Medium", "Hard"]):
         ry = oy + i * 60
@@ -367,7 +370,6 @@ def scr_messages_open(name, x, y, c, night):
     my = H - 24 - mh
     glass(f, c, mx, my, mw, mh, r=R_CARD)
     f.text(mx + 16, my + 14, "Messages", 14, c["text"], "Semi Bold", lineHeight=18)
-    label(f, c, mx + mw - 16 - 120, my + 16, "Esc closes", 12, w=120, align="right")
     old = [("14:05", LONG), ("14:03", "Difficulty set to hard."), ("14:02", "World saved."),
            ("13:57", "World saved."), ("13:52", "Script stopped: the base game ran out of time. The rest of the game keeps running."),
            ("13:47", "World saved."), ("13:41", "Difficulty set to medium."), ("13:37", "World saved."),
@@ -468,7 +470,7 @@ MORE = [("main-menu", scr_main_menu), ("world-list", scr_world_list), ("world-de
         ("pause-menu", lambda *a: pause(*a, error=False)), ("pause-menu-error", lambda *a: pause(*a, error=True)),
         ("difficulty", scr_difficulty), ("death", scr_death), ("messages", scr_messages),
         ("messages-open", scr_messages_open), ("debug-overlay", scr_debug), ("world-pointer", scr_world_pointer),
-        ("inventory-carry", scr_inventory_carry), ("icons", scr_icons)]
+        ("inventory-carry", scr_inventory_carry), ("icons", scr_icons), ("furnace", scr_furnace)]
 
 add("page.add", {"name": "More screens"})
 add("page.setBackground", {"color": "#1B211E"})

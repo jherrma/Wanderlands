@@ -15,9 +15,13 @@ The goal states are in `specification/INTERFACE.md` and the values in
   hotbar of play stays at the bottom of the screen with the health and hunger bars above it,
   and the panel is centred in the room above them. The drawings show this.
 - The main menu has no line describing the game: the drawn tagline is not wanted.
-- No screen shows a line about which keys to press: the drawn lines at the foot of the main
-  menu, on the submenus ("Esc goes back") and on the opened message area ("Esc closes") are not
-  wanted.
+- No screen shows a line about which keys to press. The drawings show this: the lines at the
+  foot of the main menu, on the submenus and on the opened message area are removed.
+- The inventory has the layout and the size of the workbench: the top row with the character,
+  the equipment column and the quick crafting card, the backpack below. The drawings show
+  this.
+- All menus are one family (see One family of panels). The drawings show the rules listed
+  there as drawn; the points listed as open are not drawn.
 - No status bar shows a number; the segments fill the bar. The drawings show this.
 - The message area is the chat and message area; Enter opens it, Escape closes it.
 - A new player starts with the light scheme; the scheme does not follow the time of day.
@@ -101,7 +105,7 @@ tint and are not covered by this table.
 | Button, text field corner radius | 12 |
 | Slot corner radius | 10 |
 | Panel padding | 24 |
-| Slot size | 52 (result slot of the workbench 72, of quick crafting 64) |
+| Slot size | 52 (result slot of the workbench and the furnace 72, of quick crafting 64) |
 | Gap between slots | 6 |
 | Item picture in a slot | 32, centred |
 | Button height | 44; widths 132 to 240 in the mockups |
@@ -172,28 +176,90 @@ The game's own pixel-grid interface font may replace it; the layout does not dep
   bar (left) and the hunger bar (right); each has a small icon and ten segments that can be half
   filled, and shows no number. The air bar appears above the hunger bar only while the
   air is not full. The hotbar shows no item name. The crosshair marks the screen centre (see Crosshair and block highlight).
-- **Inventory** (`inventory-*.png`): one wide panel in three columns. Left: the character
-  preview and under it a row of four equipment slots. Middle: the backpack (3 rows of 9).
-  Right: quick crafting, a 2 by 2 grid above an arrow pointing down to the result slot (no
-  name under it). The panel has no hotbar row: the hotbar of play stays at the bottom of the
-  screen, with the health and hunger bars above it, exactly as in `hotbar-*.png`, and the
-  place of the air bar above the hunger bar stays free. The panel is centred in the room
-  above that place.
-- **Workbench** (`crafting-*.png`): one panel, as wide as the backpack plus the panel padding.
+- **Inventory** (`inventory-*.png`): one panel of the same size and layout as the workbench.
   Top row, all three parts equally high (the height of four slots): at the left the character
-  preview, drawn as in the inventory (the same figure in the same frosted preview well); next
-  to it the four equipment slots as one narrow upright column (head, body, legs, feet from
-  top to bottom); then, filling the rest of the row, an inner card with the 3 by 3 grid, an
-  arrow and a larger result slot under the label "Result" (no name under it). Below the top row the backpack
-  (3 rows of 9) runs across the whole inner width of the panel, its first and last column
-  flush with the panel padding. The panel has no hotbar row: as on the inventory, the hotbar
-  of play and its bars stay at the bottom of the screen and the panel is centred in the room
-  above them. Slot size and gaps are the same as in the inventory. The labels "Character",
-  "Crafting" and "Backpack" stand above their parts. The workbench screen shows no 2 by 2
-  quick crafting; that grid appears only in the inventory. Mockup sizes: panel 564 by 546,
-  preview 118 by 226, crafting card 326 by 226, 10 between the parts of the top row.
+  preview; next to it the four equipment slots as one narrow upright column (head, body,
+  legs, feet from top to bottom); then, filling the rest of the row, the quick crafting card
+  with the 2 by 2 grid, an arrow pointing right and the result slot, all three on the card's
+  middle line and centred in the card as one group (no label above or under the result).
+  Below the top row the backpack (3 rows of 9) runs across the whole inner width of the panel.
+  The labels "Character", "Quick crafting" and "Backpack" stand above their parts; there is
+  no "Equipment" label. The panel has no hotbar row: the hotbar of play stays at the bottom
+  of the screen, with the health and hunger bars above it, exactly as in `hotbar-*.png`, and
+  the place of the air bar above the hunger bar stays free. The panel is centred in the room
+  above that place. Mockup sizes: panel 564 by 546, preview 118 by 226, quick crafting card
+  326 by 226, 10 between the parts of the top row; in the card, 16 between grid, arrow and
+  result.
+- **Workbench** (`crafting-*.png`): the same panel. Title, character preview, equipment
+  column, card and backpack stand exactly where the inventory has them, so nothing but the
+  card's content and the two words "Workbench" and "Crafting" changes between the two
+  screens. The card holds the 3 by 3 grid, an arrow and a larger result slot under the label
+  "Result" (no name under it). The workbench screen shows no 2 by 2 quick crafting; that
+  grid appears only in the inventory. Mockup sizes: as the inventory; crafting card 326 by
+  226.
+- **Furnace** (`furnace-*.png`): the same panel again, titled "Furnace", its card labelled
+  "Smelting". In the card, at the left, the input slot above the fuel slot, with the small
+  labels "Input" and "Fuel" to their left and a small fire between them, lit while fuel
+  burns. The arrow and the result slot (72, under the label "Result") stand exactly where
+  the workbench has them; the arrow fills with the accent colour from the left as the input
+  gets on towards its result. The input and fuel column is centred where the workbench's
+  grid is. Character, equipment and backpack are those of the inventory. The mockup shows a
+  log as input, planks as fuel and charcoal as result.
+- **Item list** (`item-list-*`, built by `item_list.py` into `item-list.figcraft`): a second
+  panel 288 wide, 12 to the right of the inventory panel and as high as it (546); the two
+  are centred together. Title "Items", the search field in the first row of the panel (60
+  below its top), 8 below it the list, four slots to a row, with the scrollbar 8 to its
+  right. The frames show windows of 1280 by 720, 854 by 480 and 1920 by 1080. At 1280 by 720
+  the two panels are drawn at full size. In a smaller window the two panels are drawn
+  smaller together until they fit the room above the hotbar, 16 free at the left and right
+  window edges, and the hotbar and its bars keep their size.
 - **Buttons and controls** (`buttons-*.png`): every state listed above, plus three buttons
   placed straight over the world as in a pause menu (back to game, options, save and quit).
+
+## One family of panels
+
+Every menu follows the same rules, so that a part two screens share stays in its place when
+the player goes from one to the other.
+
+Drawn in the mockups:
+
+- Panel padding 24 on every side. The title stands 24 from the left edge and 20 from the top,
+  20 semi-bold. The first row of a panel begins 60 below its top edge. Buttons at the foot of
+  a panel are 44 high and end 24 above its bottom edge; Back is 140 wide at the left, the
+  main action 180 wide at the right.
+- Three panel widths: 420 (pause menu, difficulty, death screen, delete dialog), 564
+  (inventory, workbench, furnace, new world) and 800 (world list, settings). The item list
+  (288) is the only other width, as it stands beside a panel.
+- World list and settings are both 800 by 600, so the panel does not move between them.
+- Inventory, workbench and furnace are the same panel, 564 by 546, in the same place; only
+  the card of the top row differs.
+- Screens with slots are centred in the room above the hotbar; every other panel is centred
+  in the window.
+- A scrollbar is 6 wide and stands 8 from what it scrolls (item list, world list, settings).
+
+Open, not drawn (each with a proposal):
+
+1. The pause menu's title is centred, 24 bold; every other panel's title is at the left, 20
+   semi-bold. From the pause menu the player goes to Difficulty and Settings, where the
+   title jumps. Proposal: the pause title at the left like the others, or keep it centred
+   as the mark of a menu that is only a column of buttons (the death screen is the other).
+2. Button height is 44, but 48 on the main menu and the death screen, and 36 in a world
+   list row. Proposal: 44 on the death screen; keep 48 on the main menu (the first screen)
+   and 36 inside list rows.
+3. Gaps in a column: pause buttons 10 apart, main menu buttons 12, difficulty rows 8, world
+   rows 8. Proposal: 8 everywhere in a panel, 12 only on the main menu.
+4. Switches are 36 high in a settings row, 40 as the settings tabs and 44 in the new world
+   form. Proposal: 44 wherever a switch stands alone like a field (tabs, new world), 36
+   inside a row.
+5. The pause menu, the difficulty screen and the death screen are drawn without the hotbar
+   and its bars. Proposal: say whether the hotbar stays visible behind them; if so, these
+   panels should be centred in the room above it like the screens with slots.
+6. The difficulty screen has a line of small text under its title; no other panel has one.
+   Proposal: keep, as its first row.
+7. The delete dialog and the death screen are both 420 by 196, but the death title is 32
+   bold and centred. Proposal: keep; it is the one screen meant to stand apart.
+8. The main menu still shows the tagline that is not wanted (Decisions after review).
+   Proposal: remove it and move the buttons up by its height.
 
 ## Further components
 
@@ -236,17 +302,17 @@ All at 1280 by 720; file names end in `-light.png` and `-dark.png`.
   The version number is small, white, in the bottom right corner. The small sheet at the top
   right shows the other case: before a world exists, New world stands where Continue was and
   no world line shows. Reuses: glass panel, primary and secondary buttons, focus ring.
-- **World list** (`world-list-*`): a panel 800 by 604 titled "Saved worlds" on the submenu
+- **World list** (`world-list-*`): a panel 800 by 600 titled "Saved worlds" on the submenu
   backdrop. Five rows are visible (84 high, 8 apart), newest first; each row shows the world's
   name (16 semi-bold), then seed and version, then "Last saved:" with year-month-day and
   24-hour time, or "Last saved: unknown", which is listed last. At the right of every row:
   Rename and Delete ("Delete" in danger text); the selected row also has a small primary Play
   button and the ring. A scrollbar at the right. Below: Back at the left, New world (primary)
   at the right. Reuses: panel, list row, buttons, scrollbar.
-- **Delete confirmation** (`world-delete-*`): the world list dimmed, and a dialog 440 by 196
+- **Delete confirmation** (`world-delete-*`): the world list dimmed, and a dialog 420 by 196
   asking "Delete Old Mine?" with one line saying the world will be gone for good, and two
   buttons of the same width: "Keep it" (secondary, focused at first) and "Delete" (danger).
-- **New world** (`new-world-*`): a panel 560 by 476. Name (a text field, focused, with the
+- **New world** (`new-world-*`): a panel 564 by 472. Name (a text field, focused, with the
   default name), Seed (a text field whose hint says that empty means a random seed), Game
   mode (switch: Survival, Creative), Difficulty (switch: Peaceful, Easy, Medium, Hard), then
   Back and Start (primary). Reuses: text field, switch, buttons.
@@ -267,7 +333,7 @@ All at 1280 by 720; file names end in `-light.png` and `-dark.png`.
   a warning box says that scripts may be stopped. Back at the bottom left. Reuses: panel,
   switch, slider, toggle, scrollbar, warning box, button.
 - **Pause menu** (`pause-menu-*`, `pause-menu-error-*`): over the world, which stays sharp
-  and is only slightly dimmed. A panel 360 wide with "Paused" and five buttons 312 wide, 10
+  and is only slightly dimmed. A panel 420 wide with "Paused" and five buttons 372 wide, 10
   apart: Resume (primary, focused), Save, Save and quit, Difficulty (its label also names
   the current level, as in "Difficulty: Medium"), Settings. The error variant adds two
   centred lines of danger text under the buttons saying that the data folder cannot be
@@ -309,9 +375,10 @@ All at 1280 by 720; file names end in `-light.png` and `-dark.png`.
    `FEATURE-NAMES.md` describes air as "a row of bubble icons"; if the bar form is wanted,
    that wording needs a spec change.
 3. Equipment slots (head, body, legs, feet) are shown although armour is not in the MVP; the
-   row can be left out until then.
-4. "Backpack", "Quick crafting", "Equipment" and "Character" are label proposals and are not
-   yet in `FEATURE-NAMES.md`.
+   column can be left out until then.
+4. "Backpack", "Quick crafting", "Character", and on the furnace "Smelting", "Input", "Fuel"
+   and "Result", are label proposals and are not yet in `FEATURE-NAMES.md`. The fire between
+   the furnace's input and fuel slots is a proposal too.
 5. In the tooltip, the
    flip at the screen edge and hiding it while a stack is carried are proposals too.
 6. The values shown in the further screens are examples, not facts: world names, seeds,
@@ -324,6 +391,6 @@ All at 1280 by 720; file names end in `-light.png` and `-dark.png`.
    operator asked; both need a spec change.
 8. The block highlight is light, not green: a green outline is hard to see on grass and
    leaves. Say if it should be the accent colour all the same.
-9. The key that opens the message area is not shown; the opened area only says "Esc closes".
+9. The key that opens the message area is not shown.
 10. Settings the spec names but the brief did not list (keys and controller buttons,
     controller turn speed, auto-save) have no mockup yet.
