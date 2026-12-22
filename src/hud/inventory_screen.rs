@@ -41,6 +41,7 @@ use crate::blocks::kinds::workbench::{GRID_HEIGHT, GRID_WIDTH};
 use crate::glass::{Glass, GlassKind, glass_panel};
 use crate::inventory::pointer::{DropHeldStack, HeldStack};
 use crate::inventory::{CRAFTING_SIZE, GRID_COLUMNS, GRID_ROWS, HOTBAR_SLOTS, Inventory, Slot};
+use crate::menu::fit::{WINDOW_ROOM, fit_window, full_size};
 use crate::player::cursor::{hold_cursor_in_play, release_cursor};
 use crate::save::load::ChunkStore;
 use crate::text::font::{interface_text, painted_text};
@@ -66,6 +67,12 @@ const GROUP_GAP: f32 = 16.0;
 const CRAFTING_ARROW: &str = "->";
 /// The height of the furnace's progress bar. Placeholder art.
 const PROGRESS_HEIGHT: f32 = 8.0;
+
+/// The window a screen with slots needs to show its panel whole, in interface
+/// units: the workbench screen's, which is the highest, with room at each edge.
+/// Placeholder until the screens have the layout of
+/// `game-mechanics/INTERFACE.md`, Interface: screens.
+const SCREEN_NEEDS: Vec2 = Vec2::new(566.0 + 2.0 * WINDOW_ROOM, 504.0 + 2.0 * WINDOW_ROOM);
 
 /// The panel of the inventory screen.
 #[derive(Component, Debug)]
@@ -109,20 +116,30 @@ impl Plugin for InventoryScreenPlugin {
                 OnEnter(InGameOverlay::Inventory),
                 (spawn_inventory_screen, release_cursor),
             )
-            .add_systems(OnExit(InGameOverlay::Inventory), hold_cursor_in_play)
+            .add_systems(
+                OnExit(InGameOverlay::Inventory),
+                (hold_cursor_in_play, full_size),
+            )
             .add_systems(
                 OnEnter(InGameOverlay::Workbench),
                 (spawn_workbench_screen, release_cursor),
             )
-            .add_systems(OnExit(InGameOverlay::Workbench), hold_cursor_in_play)
+            .add_systems(
+                OnExit(InGameOverlay::Workbench),
+                (hold_cursor_in_play, full_size),
+            )
             .add_systems(
                 OnEnter(InGameOverlay::Furnace),
                 (spawn_furnace_screen, release_cursor),
             )
-            .add_systems(OnExit(InGameOverlay::Furnace), hold_cursor_in_play)
+            .add_systems(
+                OnExit(InGameOverlay::Furnace),
+                (hold_cursor_in_play, full_size),
+            )
             .add_systems(
                 Update,
                 (
+                    fit_window(SCREEN_NEEDS).run_if(slots_shown),
                     (click_slots, follow_pointer, show_held_stack)
                         .chain()
                         .run_if(slots_shown),

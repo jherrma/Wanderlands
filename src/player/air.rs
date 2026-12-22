@@ -5,8 +5,8 @@
 //! creative mode air does not run down and there is no drowning
 //! (`specification/GAME-MODES.md`); the difficulty changes nothing about air
 //! (`specification/DIFFICULTY.md`), so peaceful still drowns. Air is saved
-//! with the player ([`crate::save::metadata`]); the row of bubbles on screen
-//! is [`crate::hud::air_bubbles`].
+//! with the player ([`crate::save::metadata`]); the air bar on screen is
+//! [`crate::hud::air_bar`].
 //!
 //! Air is kept in whole units so that a tick sums no inexact floats: a full
 //! supply is 1200 units, which both the 300 ticks it lasts and the 80 ticks

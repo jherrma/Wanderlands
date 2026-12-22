@@ -1,0 +1,203 @@
+//! What a slot has besides its tint and its edge (`specification/INTERFACE.md`,
+//! Slots, and Hotbar and status bars): the soft shadow inside it, and the soft
+//! glow around the slot in hand. The engine's own box shadow has neither an
+//! inner one nor one that stays out of a see-through box.
+
+use bevy::{
+    asset::uuid_handle,
+    prelude::*,
+    render::render_resource::{AsBindGroup, ShaderType},
+    shader::ShaderRef,
+};
+
+use crate::settings::{ColourScheme, Settings};
+use crate::theme::{Paint, SLOT_CORNER};
+
+/// How far the glow reaches out of the slot, which is the border of the
+/// node that draws it, in interface units.
+const GLOW_ROOM: f32 = 12.0;
+/// The glow of the slot in hand: its opacity and how soft it is, as the
+/// approved mockups draw it (`assets-src/ui-mockups/`). Placeholder: the game
+/// spec gives no values (issue #899).
+const GLOW_OPACITY: f32 = 0.5;
+const GLOW_SOFT: f32 = 12.0;
+/// How far the inner shadow lies below the slot's edge and how soft it is
+/// (`game-mechanics/INTERFACE.md`, Interface: colour schemes).
+const SHADOW_BELOW: f32 = 2.0;
+const SHADOW_SOFT: f32 = 4.0;
+
+/// Draws the shadow inside the slot this is the first child of and, while the
+/// slot is in hand, the glow around it. The slot's edge or ring, `edge` wide,
+/// stays free of the shadow.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+#[require(Node)]
+pub struct SlotShade {
+    pub in_hand: bool,
+    pub edge: f32,
+}
+
+/// The shade of a slot whose border is `border` wide.
+pub fn slot_shade(shade: SlotShade, border: f32) -> impl Bundle {
+    let outside = px(-GLOW_ROOM - border);
+    (
+        shade,
+        Node {
+            position_type: PositionType::Absolute,
+            left: outside,
+            right: outside,
+            top: outside,
+            bottom: outside,
+            border: UiRect::all(px(GLOW_ROOM)),
+            border_radius: BorderRadius::all(px(SLOT_CORNER)),
+            ..default()
+        },
+    )
+}
+
+/// The colours, in the engine's own light, and the sizes in interface units.
+#[derive(ShaderType, Debug, Clone, Copy, PartialEq)]
+struct ShadeValues {
+    glow: Vec4,
+    shadow: Vec4,
+    /// The width of the node's border.
+    room: f32,
+    /// How far the soft edges spread to either side.
+    glow_spread: f32,
+    shadow_spread: f32,
+    shadow_below: f32,
+    edge: f32,
+}
+
+#[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
+struct ShadeMaterial {
+    #[uniform(0)]
+    values: ShadeValues,
+}
+
+impl ShadeMaterial {
+    fn new(shade: SlotShade, scheme: ColourScheme) -> Self {
+        let glow = if shade.in_hand {
+            Paint::Focus.faded(scheme, GLOW_OPACITY)
+        } else {
+            Color::NONE
+        };
+        Self {
+            values: ShadeValues {
+                glow: glow.to_linear().to_vec4(),
+                shadow: Paint::SlotShadow.colour(scheme).to_linear().to_vec4(),
+                room: GLOW_ROOM,
+                glow_spread: GLOW_SOFT / 2.0,
+                shadow_spread: SHADOW_SOFT / 2.0,
+                shadow_below: SHADOW_BELOW,
+                edge: shade.edge,
+            },
+        }
+    }
+}
+
+impl UiMaterial for ShadeMaterial {
+    fn fragment_shader() -> ShaderRef {
+        ShaderRef::Handle(SHADE)
+    }
+}
+
+const SHADE: Handle<Shader> = uuid_handle!("5be0c7a4-91d2-4c0e-b7a6-3f1d2e8a6c49");
+
+/// The shade, a fragment shader of the engine's shader language. A soft edge
+/// is the blurred edge of the slot's shape: half its strength on the edge.
+const SHADE_SOURCE: &str = r#"
+import bevy_ui_render::ui_vertex_output::UiVertexOutput;
+
+struct ShadeValues {
+    glow: vec4<f32>,
+    shadow: vec4<f32>,
+    room: f32,
+    glow_spread: f32,
+    shadow_spread: f32,
+    shadow_below: f32,
+    edge: f32,
+}
+
+@group(1) @binding(0) var<uniform> values: ShadeValues;
+
+// How far `point`, counted from the middle, is outside a box of half the size
+// `half_size` with round corners; negative inside.
+fn outside(point: vec2<f32>, half_size: vec2<f32>, radius: f32) -> f32 {
+    let corner = abs(point) - half_size + radius;
+    return length(max(corner, vec2(0.0))) + min(max(corner.x, corner.y), 0.0) - radius;
+}
+
+// How much of a shape blurred with this spread is there `away` from its edge.
+fn blurred(away: f32, spread: f32) -> f32 {
+    return 1.0 / (1.0 + exp(1.7 * away / spread));
+}
+
+@fragment
+fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
+    let unit = in.border_widths.x / values.room;
+    let half_size = in.size * 0.5 - in.border_widths.x;
+    let point = (in.uv - 0.5) * in.size;
+    let radius = in.border_radius_x.x;
+    let away = outside(point, half_size, radius);
+    if away > 0.0 {
+        let glow = blurred(away, values.glow_spread * unit) * saturate(away + 0.5);
+        return vec4(values.glow.rgb, values.glow.a * glow);
+    }
+    let lit = outside(point - vec2(0.0, values.shadow_below * unit), half_size, radius);
+    let shadow = 1.0 - blurred(lit, values.shadow_spread * unit);
+    let inside = saturate(0.5 - away - values.edge * unit);
+
+    return vec4(values.shadow.rgb, values.shadow.a * shadow * inside);
+}
+"#;
+
+pub(super) struct SlotShadePlugin;
+
+impl Plugin for SlotShadePlugin {
+    fn build(&self, app: &mut App) {
+        let mut shaders = app.world_mut().resource_mut::<Assets<Shader>>();
+        let shade = Shader::from_wesl(SHADE_SOURCE, "wanderlands/slot_shade");
+        if let Err(error) = shaders.insert(&SHADE, shade) {
+            error!("the shade of the slots cannot be drawn: {error}");
+        }
+        app.add_plugins(UiMaterialPlugin::<ShadeMaterial>::default())
+            .add_systems(PostUpdate, draw_shades);
+    }
+}
+
+/// The materials of the shades in use: all slots that look alike share one.
+#[derive(Default)]
+struct Shades {
+    scheme: Option<ColourScheme>,
+    made: Vec<(SlotShade, Handle<ShadeMaterial>)>,
+}
+
+/// Gives each shade its material, anew when it or the scheme changes.
+fn draw_shades(
+    mut commands: Commands,
+    settings: Res<Settings>,
+    mut shades: Local<Shades>,
+    mut materials: ResMut<Assets<ShadeMaterial>>,
+    slots: Query<(Entity, Ref<SlotShade>)>,
+) {
+    let scheme = settings.colour_scheme;
+    let all = shades.scheme.replace(scheme) != Some(scheme);
+    if all {
+        shades.made.clear();
+    }
+    for (slot, shade) in &slots {
+        if !all && !shade.is_changed() {
+            continue;
+        }
+        let known = shades.made.iter().find(|(known, _)| *known == *shade);
+        let material = match known {
+            Some((_, material)) => material.clone(),
+            None => {
+                let material = materials.add(ShadeMaterial::new(*shade, scheme));
+                shades.made.push((*shade, material.clone()));
+                material
+            }
+        };
+        commands.entity(slot).insert(MaterialNode(material));
+    }
+}

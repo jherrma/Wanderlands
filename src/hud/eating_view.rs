@@ -21,6 +21,7 @@ use crate::sound::play::PlayerSound;
 use super::HudPart;
 use super::hotbar::HOTBAR_TOP;
 use super::slots::{ICON_SIZE, ItemIcons};
+use super::status_bar::BARS_TOP;
 
 /// The edge of the food's picture, in logical pixels: twice the edge of an
 /// item's picture in a slot, so each of its pixels stays whole on screen.
@@ -30,11 +31,9 @@ const FOOD_SIZE: f32 = 2.0 * ICON_SIZE;
 /// pixels. Placeholder: no spec gives it.
 const BOB_HEIGHT: f32 = 8.0;
 /// How far the bottom of the view is above the top of the hotbar, in logical
-/// pixels: the health and hunger bars sit between them (`vitals`), and the
-/// row of air bubbles above the hunger bar (`specification/PLAYER.md`), so
-/// this is a little more than two rows of icons and their gaps. Placeholder:
-/// no spec gives it.
-const ABOVE_BARS: f32 = 48.0;
+/// pixels: the health and hunger bars sit between them, and the air bar above
+/// the hunger bar (`super::status_bar`). Placeholder: no spec gives it.
+const ABOVE_BARS: f32 = BARS_TOP + 8.0;
 /// The distance from the middle of the view to the middle of a segment of the
 /// progress ring, in logical pixels. Placeholder: no spec gives it.
 const RING_RADIUS: f32 = 52.0;

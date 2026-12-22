@@ -5,8 +5,8 @@
 //! placeholder of our own.
 //!
 //! A screen never names a colour. It gives its nodes and texts a [`Paint`], a
-//! role such as the primary text, through [`Fill`], [`Edge`], [`Ring`], [`Glow`]
-//! and [`Ink`], and [`ThemePlugin`] turns the role into the colour of the scheme the player
+//! role such as the primary text, through [`Fill`], [`Edge`], [`Tint`], [`Ring`],
+//! [`Glow`] and [`Ink`], and [`ThemePlugin`] turns the role into the colour of the scheme the player
 //! chose. So a change of the scheme changes every screen at once. Panels are
 //! glass: see [`crate::glass`].
 
@@ -184,7 +184,7 @@ impl Paint {
     }
 
     /// The same with `strength` times the role's opacity.
-    fn faded(self, scheme: ColourScheme, strength: f32) -> Color {
+    pub(crate) fn faded(self, scheme: ColourScheme, strength: f32) -> Color {
         const WORLD: Vec3 = Vec3::splat(0.5);
         let surface = if self.on_the_world() {
             WORLD
@@ -209,6 +209,11 @@ pub struct Fill(pub Paint);
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 #[require(BorderColor)]
 pub struct Edge(pub Paint);
+
+/// The role of the colour a white picture, such as a status icon, is drawn in.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+#[require(ImageNode)]
+pub struct Tint(pub Paint);
 
 /// The role of a node's outline.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -322,6 +327,7 @@ pub(crate) fn paint(
     mut dimming: Dimming,
     mut fills: Query<(Entity, Ref<Fill>, &mut BackgroundColor)>,
     mut edges: Query<(Entity, Ref<Edge>, &mut BorderColor)>,
+    mut tints: Query<(Entity, Ref<Tint>, &mut ImageNode)>,
     mut rings: Query<(Entity, Ref<Ring>, &mut Outline)>,
     mut glows: Query<(Entity, Ref<Glow>, &mut BoxShadow)>,
     mut inks: Query<(Entity, Ref<Ink>, &mut TextColor)>,
@@ -341,6 +347,11 @@ pub(crate) fn paint(
             colour.set_if_neq(BorderColor::all(
                 role.0.faded(scheme, dimming.strength(node)),
             ));
+        }
+    }
+    for (node, role, mut picture) in &mut tints {
+        if all || role.is_changed() {
+            picture.color = role.0.faded(scheme, dimming.strength(node));
         }
     }
     for (node, role, mut outline) in &mut rings {
@@ -410,7 +421,7 @@ impl TextStyle {
             TextStyle::Hint => (12.0, FontWeight::NORMAL),
             TextStyle::Message => (12.0, FontWeight::MEDIUM),
             TextStyle::StackCount => (12.0, FontWeight::BOLD),
-            TextStyle::HotbarKey => (10.0, FontWeight::NORMAL),
+            TextStyle::HotbarKey => (10.0, FontWeight::SEMIBOLD),
         }
     }
 }

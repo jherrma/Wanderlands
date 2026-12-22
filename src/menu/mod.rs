@@ -2,7 +2,7 @@
 
 pub mod buttons;
 pub mod death_screen;
-mod fit;
+pub(crate) mod fit;
 pub mod main_menu;
 pub mod navigation;
 pub mod new_world;
