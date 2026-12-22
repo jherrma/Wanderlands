@@ -16,14 +16,12 @@ use crate::theme::{
 /// Interface: shapes).
 const PRESSED_DOWN: f32 = 1.0;
 
-/// The sizes of the buttons at the foot of a panel, of those of a dialog, of
-/// that of the death screen and of those inside a row, as the approved mockups draw them
-/// (`assets-src/ui-mockups/`).
+/// The sizes of the buttons at the foot of a panel, of those of a dialog and of
+/// that of the death screen, as the approved mockups draw them (`assets-src/ui-mockups/`).
 const FOOT_BUTTON_WIDTH: f32 = 140.0;
 const PRIMARY_FOOT_BUTTON_WIDTH: f32 = 180.0;
 const DIALOG_BUTTON_WIDTH: f32 = 180.0;
 const DEATH_BUTTON_WIDTH: f32 = 280.0;
-const ROW_BUTTON_HEIGHT: f32 = 36.0;
 /// The size of a round button of a row and of its picture
 /// (`game-mechanics/INTERFACE.md`, Interface: shapes).
 const ROUND_BUTTON: f32 = 36.0;
@@ -225,17 +223,6 @@ pub(super) fn death_button<A: Component>(action: A, label: &str) -> impl Bundle 
     )
 }
 
-/// A smaller button, `width` wide, that sits inside a row, such as **Save** of
-/// a world being renamed.
-pub(super) fn row_button<A: Component>(
-    action: A,
-    label: &str,
-    kind: ButtonKind,
-    width: f32,
-) -> impl Bundle + use<A> {
-    sized_button(action, label, kind, width, ROW_BUTTON_HEIGHT)
-}
-
 /// A round button that sits inside a row and shows a white `picture`, painted
 /// as a label is, in place of a word.
 pub(super) fn round_button<A: Component>(
@@ -368,7 +355,7 @@ mod tests {
         app.world_mut().resource_mut::<Settings>().colour_scheme = scheme;
         let button = app
             .world_mut()
-            .spawn(row_button(Nothing, "Play", kind, 84.0))
+            .spawn(dialog_button(Nothing, "Play", kind))
             .id();
         app.world_mut().entity_mut(button).insert(state);
         if disabled {
