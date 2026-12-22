@@ -197,13 +197,15 @@ ITEMS["grass_block"] = [
     Rect(8, 12, 4, 4, M["grass"].base),
     Rect(19, 12, 5, 6, M["grass"].base),
 ]
+# A bench with a hammer on it: legs and a brace, a thick top seen a little from above.
 ITEMS["workbench"] = [
-    block(M["workbench"].base),
-    Rect(3, 3, 26, 7, M["oak_bark"].base, 3),
-    Rect(3, 7, 26, 3, M["oak_bark"].base),
-    Rect(8, 14, 6, 6, M["oak_bark"].base),
-    Rect(18, 14, 6, 6, M["oak_bark"].base),
-    Rect(8, 22, 16, 3, M["oak_bark"].base),
+    Rect(5, 18, 5, 12, M["oak_bark"].base, 1),
+    Rect(22, 18, 5, 12, M["oak_bark"].base, 1),
+    Rect(10, 23, 12, 3, M["oak_bark"].dark),
+    shape("7 11 25 11 30 17 2 17", M["workbench"].base, 0.5),
+    Rect(2, 17, 28, 4, M["oak_bark"].base, 1),
+    line("9 14 18 6", 3, M["oak_bark"].dark),
+    shape("13 3 17 0.5 24 8 20.5 11", M["stone"].dark, 0.5),
 ]
 for tree in TREES:
     bark, heart, planks = M[f"{tree}_bark"], M[f"{tree}_heart"], M[f"{tree}_planks"]
