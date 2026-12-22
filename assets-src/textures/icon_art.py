@@ -265,6 +265,17 @@ ITEMS["furnace"] = [
     Rect(18, 18, 2, 8, grey.dark),
 ]
 oak, bark = M["oak_planks"], M["oak_bark"]
+# The chest from its front: the lid, the box of planks between two posts, and the latch.
+ITEMS["chest"] = [
+    Rect(3, 5, 26, 23, oak.base, 2),
+    Rect(3, 5, 26, 3, bark.light, 2),
+    Rect(3, 12, 26, 2, bark.dark),
+    Rect(7, 20, 18, 2, oak.dark),
+    Rect(3, 7, 4, 21, bark.base, 1),
+    Rect(25, 7, 4, 21, bark.base, 1),
+    Rect(13, 10, 6, 8, M["stone"].base, 1),
+    Rect(15, 14, 2, 2, M["stone"].dark),
+]
 ITEMS["fence"] = [
     Rect(3, 10, 26, 4, oak.light),
     Rect(3, 14, 26, 1, oak.dark),

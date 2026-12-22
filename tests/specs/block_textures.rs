@@ -12,6 +12,7 @@ use wanderlands::assets::lookup::{AssetLookup, AssetSource};
 use wanderlands::blocks::breaking::block_face_texture;
 use wanderlands::blocks::def::{Face, blocks};
 use wanderlands::blocks::family::{Family, family};
+use wanderlands::blocks::kinds::chest;
 use wanderlands::blocks::kinds::crops::{self, Crop, GROWN_STAGE};
 use wanderlands::blocks::kinds::furnace;
 use wanderlands::blocks::kinds::glass;
@@ -216,6 +217,7 @@ const SPEC_BLOCKS: &[&str] = &[
     "wanderlands:block:fire",
     "wanderlands:block:workbench",
     "wanderlands:block:furnace",
+    "wanderlands:block:chest",
     "wanderlands:block:torch",
     "wanderlands:block:bed",
     "wanderlands:block:fence",
@@ -238,8 +240,8 @@ const NOT_YET: &[&str] = &["wanderlands:block:fire"];
 
 /// The states a block of the kind `id` is checked in: every tree type for
 /// the kinds with a tree-type state, every growth stage for a crop, wet
-/// and dry for tilled dirt, every facing lit and unlit for the furnace, and
-/// no state for the rest (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
+/// and dry for tilled dirt, every facing lit and unlit for the furnace, every
+/// facing for the chest, and no state for the rest (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
 fn checked_states(id: &str) -> Vec<BlockStates> {
     let with_tree = |tree: &TreeType| BlockStates::new().with(TREE_TYPE, tree.state_value());
     match id {
@@ -267,13 +269,23 @@ fn checked_states(id: &str) -> Vec<BlockStates> {
                 })
             })
             .collect(),
+        chest::CHEST_ID => ["north", "south", "east", "west"]
+            .into_iter()
+            .filter_map(|facing| BlockStates::new().with(FACING, facing).ok())
+            .collect(),
         _ => vec![BlockStates::new()],
     }
 }
 
-/// Whether each of the six faces of a furnace in the states `states`, its
-/// front included, shows a built-in texture.
-fn furnace_faces_shown(states: &BlockStates) -> bool {
+/// Whether each of the six faces of a furnace or a chest in the states
+/// `states`, its front included, shows a built-in texture; `true` for every
+/// other kind, which has no front.
+fn front_and_sides_shown(id: &str, states: &BlockStates) -> bool {
+    let face_texture = match id {
+        furnace::FURNACE_ID => furnace::face_texture,
+        chest::CHEST_ID => chest::face_texture,
+        _ => return true,
+    };
     [
         IVec3::X,
         IVec3::NEG_X,
@@ -283,7 +295,7 @@ fn furnace_faces_shown(states: &BlockStates) -> bool {
         IVec3::NEG_Z,
     ]
     .into_iter()
-    .all(|normal| BuiltIn::find(furnace::face_texture(states, normal)).is_some())
+    .all(|normal| BuiltIn::find(face_texture(states, normal)).is_some())
 }
 
 #[test]
@@ -304,7 +316,7 @@ fn every_block_kind_the_game_defines_shows_its_own_texture_on_every_face() {
                     block_face_texture(id, states, face)
                         .is_some_and(|name| BuiltIn::find(&name).is_some())
                 })
-                && (id != furnace::FURNACE_ID || furnace_faces_shown(states))
+                && front_and_sides_shown(id, states)
         });
         if !shown {
             missing.push(id);
@@ -334,6 +346,7 @@ fn every_block_picture_is_drawn_in_a_few_flat_tones() {
         }
     }
     names.insert(furnace::FRONT_LIT_TEXTURE.to_owned());
+    names.insert(chest::FRONT_TEXTURE.to_owned());
     let mut shaded = Vec::new();
     for name in names.iter().filter(|name| BuiltIn::find(name).is_some()) {
         let data = AssetLookup::default()
@@ -374,6 +387,7 @@ const SPEC_BLOCK_ITEMS: &[&str] = &[
     "wanderlands:item:obsidian",
     "wanderlands:item:workbench",
     "wanderlands:item:furnace",
+    "wanderlands:item:chest",
     "wanderlands:item:torch",
     "wanderlands:item:bed",
     "wanderlands:item:fence",

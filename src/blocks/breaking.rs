@@ -18,6 +18,7 @@ use crate::blocks::def::{self, Face};
 use crate::blocks::family::{Family, family};
 use crate::blocks::kinds::bed;
 use crate::blocks::kinds::bedrock::BEDROCK;
+use crate::blocks::kinds::chest::CHEST;
 use crate::blocks::kinds::cloud::CLOUD;
 use crate::blocks::kinds::crops::{self, Crop};
 use crate::blocks::kinds::door;
@@ -55,6 +56,7 @@ pub fn break_time(id: &str, tool: Option<Tool>, mode: GameMode) -> Option<Durati
         Family::Stone(block) => Some(stone::break_time(block, tool, mode)),
         Family::Fence(block) => Some(fence::break_time(block, tool, mode)),
         Family::Furnace => Some(furnace::break_time(tool, mode)),
+        Family::Chest => Some(def::break_time(&CHEST, tool, mode)),
         Family::Bed => Some(bed::break_time(tool, mode)),
         Family::Door => Some(door::break_time(tool, mode)),
         Family::Glass => Some(glass::break_time(tool, mode)),
@@ -90,6 +92,7 @@ fn family_drop(id: &str, tool: Option<Tool>) -> Option<(&'static str, u32)> {
         Family::Table(block) => Some(def::drops(block, tool)),
         Family::Stone(block) => stone::drops(block, tool),
         Family::Fence(block) => Some(fence::drops(block, tool)),
+        Family::Chest => Some(def::drops(&CHEST, tool)),
         Family::Bed => Some(bed::drops(tool)),
         // One door, whichever half breaks; the other half gives nothing
         // (`player::breaking`).
@@ -193,6 +196,7 @@ pub fn is_placeable(id: &str) -> bool {
         Family::Stone(block) => block.placeable == Some(true),
         Family::Fence(block) => block.placeable,
         Family::Furnace => furnace::properties().placeable,
+        Family::Chest => CHEST.placeable,
         // Logs and planks of every tree type are placed alike.
         Family::Wood(kind) => WoodBlock::all().any(|wood| wood.kind == kind && wood.is_placeable()),
         Family::Plant(plant) => plant.is_placeable() == Some(true),
@@ -222,8 +226,9 @@ pub fn texture(id: &str) -> Option<String> {
 }
 
 /// The logical name of the texture `face` of the block `id` shows, if it has
-/// one. Only kinds of the block tables and the furnace have faces that differ; every other
-/// kind shows the same texture on every face.
+/// one. Only kinds of the block tables, the furnace, the chest and the bed
+/// have faces that differ; every other kind shows the same texture on every
+/// face.
 pub fn face_texture(id: &str, face: Face) -> Option<String> {
     match family(id) {
         Family::Table(block) => block.face_texture(face).map(str::to_owned),
@@ -244,6 +249,7 @@ pub fn face_texture(id: &str, face: Face) -> Option<String> {
             }
             .to_owned(),
         ),
+        Family::Chest => CHEST.face_texture(face).map(str::to_owned),
         Family::Fence(block) => Some(block.texture.to_owned()),
         // The lower half stands for the door; the drawn world shows each
         // half its own.
@@ -402,6 +408,21 @@ mod tests {
                 drop_stack(PLANKS, &states, None, 0),
                 Some(ItemStack::of_block(PLANKS, 1).with_states(states.clone())),
                 "{tree}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_chest_gives_itself_to_the_hand_and_to_every_tool() {
+        // game-mechanics/BLOCKS.md, Blocks: drops and tools, Chest; its item
+        // has no states, whichever way the chest faced.
+        let chest = "wanderlands:block:chest";
+        let facing = crate::blocks::kinds::chest::placed_states(0.0);
+        for tool in [None, WOODEN_PICKAXE, IRON_SCISSORS] {
+            assert_eq!(
+                drop_stack(chest, &facing, tool, 0),
+                Some(ItemStack::new("wanderlands:item:chest", 1)),
+                "{tool:?}"
             );
         }
     }

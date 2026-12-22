@@ -1,5 +1,5 @@
-//! The faces of a block built of boxes: a fence, a fence gate, stairs or a
-//! bed (`game-mechanics/BLOCKS.md`, Blocks: shapes;
+//! The faces of a block built of boxes: a fence, a fence gate, stairs, a bed
+//! or a chest (`game-mechanics/BLOCKS.md`, Blocks: shapes;
 //! [`crate::blocks::shape::boxes_at`]).
 
 use bevy::math::{IVec3, Vec3};

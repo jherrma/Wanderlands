@@ -697,6 +697,53 @@ BBppppppppppppBB
     tones(workbench="p_q", oak_bark="B_c", stone="ms"),
 )
 
+# A chest is 14 pixels wide and high: the outermost column on each side and the two uppermost rows
+# are not seen. A lid over a box of planks between corner posts; the latch hangs over the gap.
+CHEST = """
+cccccccccccccccc
+cccccccccccccccc
+cccccccccccccccc
+BBBqqqqqqqqqqBBB
+BBBppppppppppBBB
+BBBpppp{0}ppppBBB
+bbbbbbb{1}bbbbbbb
+cccqqqq{2}qqqqccc
+BBBpppp{3}ppppBBB
+BBBppppppppppBBB
+BBBPPPPPPPPPPBBB
+BBBqqqqqqqqqqBBB
+BBBppppppppppBBB
+BBBppppppppppBBB
+BBBppppppppppBBB
+bbbbbbbbbbbbbbbb
+"""
+CHEST_WOOD = tones(oak_planks="pPq", oak_bark="Bbc")
+picture("chest_side", CHEST.format("pp", "bb", "qq", "pp"), CHEST_WOOD)
+picture("chest_front", CHEST.format("ii", "ii", "ii", "II"), CHEST_WOOD | tones(stone="iI"))
+# The lid from above: three boards between two bands; the outermost pixels are not seen.
+picture(
+    "chest_top",
+    """
+BBBqqqqqqqqqqBBB
+BBBqqqqqqqqqqBBB
+BBBppppppppppBBB
+BBBppppppppppBBB
+BBBppppppppppBBB
+BBBPPPPPPPPPPBBB
+BBBqqqqqqqqqqBBB
+BBBppppppppppBBB
+BBBppppppppppBBB
+BBBppppppppppBBB
+BBBPPPPPPPPPPBBB
+BBBqqqqqqqqqqBBB
+BBBppppppppppBBB
+BBBppppppppppBBB
+BBBppppppppppBBB
+BBBppppppppppBBB
+""",
+    CHEST_WOOD,
+)
+
 # A post and two rails of oak on a dark ground, so a row of fences reads as one fence.
 picture(
     "fence",

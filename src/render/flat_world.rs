@@ -126,7 +126,7 @@ pub trait DrawnWorld: Resource {
     fn door(&self, _pos: IVec3) -> Option<door::Door> {
         None
     }
-    /// The boxes the fence, the fence gate, stairs or the bed at `pos` is
+    /// The boxes the fence, the fence gate, stairs, the bed or the chest at `pos` is
     /// built of, each from its lowest corner to its highest, from the lowest
     /// corner of its square ([`shape::boxes_at`]). By default those of a
     /// block without states that joins to nothing.
@@ -2404,7 +2404,7 @@ struct KindInfo {
     torch: bool,
     /// The wooden door, drawn as a thin panel.
     door: bool,
-    /// The fence, the fence gate, stairs and the bed, drawn as the boxes
+    /// The fence, the fence gate, stairs, the bed and the chest, drawn as the boxes
     /// they are built of.
     boxes: bool,
     /// The fence and the fence gate, whose posts and rails leave most of the
@@ -3137,9 +3137,9 @@ fn add_door_faces<W: DrawnWorld>(
     }
 }
 
-/// Adds the faces of the fence, the fence gate, the stairs or the bed of the
-/// kind numbered `kind` at `pos` to `groups`: those of the boxes it is built
-/// of (`game-mechanics/BLOCKS.md`, Blocks: shapes), but for those on a side of
+/// Adds the faces of the fence, the fence gate, the stairs, the bed or the chest
+/// of the kind numbered `kind` at `pos` to `groups`: those of the boxes it is
+/// built of (`game-mechanics/BLOCKS.md`, Blocks: shapes), but for those on a side of
 /// its square that the block beside it covers.
 fn add_boxes_faces<W: DrawnWorld>(
     groups: &mut Groups,

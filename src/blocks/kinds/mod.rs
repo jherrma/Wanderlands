@@ -3,6 +3,7 @@
 pub mod air;
 pub mod bed;
 pub mod bedrock;
+pub mod chest;
 pub mod cloud;
 pub mod crops;
 pub mod door;

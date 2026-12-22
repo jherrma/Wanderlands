@@ -172,6 +172,7 @@ mod tests {
             .chain(WoodKind::ALL.map(WoodKind::id))
             .chain([
                 crate::blocks::kinds::furnace::FURNACE_ID,
+                crate::blocks::kinds::chest::CHEST_ID,
                 BED.id,
                 crate::blocks::kinds::door::ID,
                 WORKBENCH_ID,

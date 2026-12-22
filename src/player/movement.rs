@@ -63,6 +63,8 @@
 //! cosine from `bevy::math::ops`, which Bevy's `libm` feature makes the same
 //! software routine on every target.
 
+use std::ops::RangeInclusive;
+
 use bevy::math::ops;
 use bevy::prelude::*;
 
@@ -359,7 +361,6 @@ pub fn tick_in_water(
         fly(body, input, collision);
         return None;
     }
-    let solid = |pos: IVec3| collision(pos) != Collision::Passable;
     let is_water = |pos: IVec3| water(pos).is_some();
     let was_in_water = water_surface(body.feet, body.height(), is_water).is_some();
     if input.duck && !was_in_water {
@@ -454,7 +455,7 @@ pub fn tick_in_water(
     let keep_footing = input.keep_footing && on_ground;
     for (axis, distance) in [(Axis::X, walk.x), (Axis::Z, walk.z)] {
         let distance = if keep_footing {
-            within_footing(body.feet, axis, distance, solid)
+            within_footing(body.feet, axis, distance, &collision)
         } else {
             distance
         };
@@ -654,10 +655,15 @@ fn room_to_stand(feet: Vec3, height: f32, collision: impl Fn(IVec3) -> Collision
 }
 
 /// The part of a walk of `distance` along the horizontal `axis` after which a
-/// solid block is still under some part of the player's feet, for a player
-/// standing on the ground at `feet`. The player stops with the feet still a
-/// hair over the last block, so they keep standing on it.
-fn within_footing(feet: Vec3, axis: Axis, distance: f32, solid: impl Fn(IVec3) -> bool) -> f32 {
+/// block's collision is still under some part of the player's feet, for a
+/// player standing on the ground at `feet`. The player stops with the feet
+/// still a hair over the last box, so they keep standing on it.
+fn within_footing(
+    feet: Vec3,
+    axis: Axis,
+    distance: f32,
+    collision: impl Fn(IVec3) -> Collision,
+) -> f32 {
     if distance == 0.0 {
         return 0.0;
     }
@@ -668,66 +674,73 @@ fn within_footing(feet: Vec3, axis: Axis, distance: f32, solid: impl Fn(IVec3) -
     // they only touch.
     let across = (feet[o] - HALF_WIDTH + CONTACT).floor() as i32
         ..=(feet[o] + HALF_WIDTH - CONTACT).ceil() as i32 - 1;
-    let column_is_solid = |column: i32| {
-        across.clone().any(|k| {
-            let mut pos = IVec3::new(0, below, 0);
-            pos[a] = column;
-            pos[o] = k;
-            solid(pos)
-        })
+    // Where each box under the feet in the block columns `columns` starts and
+    // ends along the walk. A box the feet are beside is left out.
+    let boxes_under = |columns: RangeInclusive<i32>| {
+        let mut spans = Vec::new();
+        for column in columns {
+            for k in across.clone() {
+                let mut pos = IVec3::new(0, below, 0);
+                pos[a] = column;
+                pos[o] = k;
+                for (from, to) in boxes_in_the_way(collision(pos)) {
+                    let (low, high) = (feet[o] - HALF_WIDTH, feet[o] + HALF_WIDTH);
+                    if overlaps_along(low, high, o, pos, from, to) {
+                        spans.push(box_span(pos, from, to, a));
+                    }
+                }
+            }
+        }
+        spans
     };
-    // Walk the columns ahead, nearest first. A solid column the feet can
-    // reach without losing the ground extends how far they can go; the first
-    // column out of reach ends the search.
+    // Walk the boxes ahead, nearest first. A box the feet can reach without
+    // losing the ground extends how far they can go; the first box out of
+    // reach ends the search.
     let x = feet[a];
     let mut reach = x;
     // Far from the world's centre a coordinate is coarser than the hair the
-    // stop keeps over the last block, so rounding can carry the feet past its
+    // stop keeps over the last box, so rounding can carry the feet past its
     // edge. Where the walk ends is checked as the ground check counts it, and
     // pulled back one representable step at a time until the feet are over
-    // that block again.
+    // that box again.
     if distance > 0.0 {
         let first = (x - HALF_WIDTH + CONTACT).floor() as i32;
         let last = (x + distance + HALF_WIDTH).ceil() as i32;
-        let mut furthest = None;
-        for column in first..=last {
-            if column as f32 - HALF_WIDTH + CONTACT > reach {
+        let mut spans = boxes_under(first..=last);
+        spans.sort_by(|one, other| one.0.total_cmp(&other.0));
+        let mut edge = f32::NEG_INFINITY;
+        for (start, end) in spans {
+            if start - HALF_WIDTH + CONTACT > reach {
                 break;
             }
-            if column_is_solid(column) {
-                reach = reach.max((column + 1) as f32 + HALF_WIDTH - 2.0 * CONTACT);
-                furthest = Some(column);
-            }
+            reach = reach.max(end + HALF_WIDTH - 2.0 * CONTACT);
+            edge = edge.max(end);
         }
         let mut walk = distance.min((reach - x).max(0.0));
-        if let Some(column) = furthest {
-            let mut to = x + walk;
-            while walk > 0.0 && (x + walk - HALF_WIDTH + CONTACT).floor() as i32 > column {
-                to = to.next_down();
-                walk = (to - x).max(0.0);
-            }
+        let mut to = x + walk;
+        while walk > 0.0 && x + walk - HALF_WIDTH + CONTACT >= edge {
+            to = to.next_down();
+            walk = (to - x).max(0.0);
         }
         walk
     } else {
         let first = (x + HALF_WIDTH - CONTACT).ceil() as i32 - 1;
         let last = (x + distance - HALF_WIDTH).floor() as i32;
-        let mut furthest = None;
-        for column in (last..=first).rev() {
-            if (column + 1) as f32 + HALF_WIDTH - CONTACT < reach {
+        let mut spans = boxes_under(last..=first);
+        spans.sort_by(|one, other| other.1.total_cmp(&one.1));
+        let mut edge = f32::INFINITY;
+        for (start, end) in spans {
+            if end + HALF_WIDTH - CONTACT < reach {
                 break;
             }
-            if column_is_solid(column) {
-                reach = reach.min(column as f32 - HALF_WIDTH + 2.0 * CONTACT);
-                furthest = Some(column);
-            }
+            reach = reach.min(start - HALF_WIDTH + 2.0 * CONTACT);
+            edge = edge.min(start);
         }
         let mut walk = distance.max((reach - x).min(0.0));
-        if let Some(column) = furthest {
-            let mut to = x + walk;
-            while walk < 0.0 && (x + walk + HALF_WIDTH - CONTACT).ceil() as i32 - 1 < column {
-                to = to.next_up();
-                walk = (to - x).min(0.0);
-            }
+        let mut to = x + walk;
+        while walk < 0.0 && x + walk + HALF_WIDTH - CONTACT <= edge {
+            to = to.next_up();
+            walk = (to - x).min(0.0);
         }
         walk
     }
@@ -821,6 +834,27 @@ fn boxes_in_the_way(shape: Collision) -> impl Iterator<Item = (Vec3, Vec3)> {
         .filter(|(low, high)| low.cmplt(*high).all())
 }
 
+/// Where the box from `from` to `to` in the square at `pos` starts and ends
+/// along the axis `i` of the world. A box that ends with its square ends where
+/// the next square starts.
+fn box_span(pos: IVec3, from: Vec3, to: Vec3, i: usize) -> (f32, f32) {
+    let end = if i != 1 && to[i] == 1.0 {
+        (pos[i] + 1) as f32
+    } else {
+        pos[i] as f32 + to[i]
+    };
+    (pos[i] as f32 + from[i], end)
+}
+
+/// Whether what reaches from `low` to `high` along the axis `i` overlaps the
+/// box from `from` to `to` in the square at `pos` by more than a touch. A box
+/// as wide as its square does, since callers only ask about the squares that
+/// are covered that far.
+fn overlaps_along(low: f32, high: f32, i: usize, pos: IVec3, from: Vec3, to: Vec3) -> bool {
+    let (start, end) = box_span(pos, from, to, i);
+    (i != 1 && from[i] == 0.0 && to[i] == 1.0) || (low + CONTACT < end && high - CONTACT > start)
+}
+
 /// Moves `feet` by `distance` along `axis`, stopping at the first face of a
 /// block's collision that the player's box, `height` blocks high, would
 /// enter. Returns what stopped the move, if anything did.
@@ -871,36 +905,22 @@ fn move_along(
                 let pos = IVec3::new(x, y, z);
                 let shape = collision(pos);
                 for (from, to) in boxes_in_the_way(shape) {
-                    // Where the box ends along an axis: a box that ends with
-                    // its square ends where the next square starts.
-                    let end = |i: usize| {
-                        if i != 1 && to[i] == 1.0 {
-                            (pos[i] + 1) as f32
-                        } else {
-                            pos[i] as f32 + to[i]
-                        }
-                    };
-                    let start = |i: usize| pos[i] as f32 + from[i];
-                    let top = end(1);
+                    let top = box_span(pos, from, to, 1).1;
                     // Across the move, the box must overlap more than a
-                    // touch. A box as wide as its square does, since the
-                    // squares were chosen so.
-                    let overlaps = |i: usize| {
-                        i == a
-                            || (i != 1 && from[i] == 0.0 && to[i] == 1.0)
-                            || (low[i] + CONTACT < end(i) && high[i] - CONTACT > start(i))
-                    };
+                    // touch.
+                    let overlaps =
+                        |i: usize| i == a || overlaps_along(low[i], high[i], i, pos, from, to);
                     if !(0..3).all(overlaps) {
                         continue;
                     }
                     let face = if distance > 0.0 {
-                        let near = start(a);
+                        let near = box_span(pos, from, to, a).0;
                         if !(near >= high[a] - CONTACT && near < high[a] + distance) {
                             continue;
                         }
                         near
                     } else {
-                        let far = end(a);
+                        let far = box_span(pos, from, to, a).1;
                         if !(far <= low[a] + CONTACT && far > low[a] + distance) {
                             continue;
                         }
@@ -947,8 +967,10 @@ mod tests {
 
     use super::*;
     use crate::blocks::kinds::bed::{BED, Direction, place};
+    use crate::blocks::kinds::chest::CHEST_ID;
     use crate::blocks::kinds::fence::{COLLISION_HEIGHT as FENCE_HEIGHT, GateState};
     use crate::blocks::kinds::stairs::Facing;
+    use crate::world::block_kinds::collision_of;
 
     /// Movement is compared with the spec's speeds to this many blocks.
     const NEAR: f32 = 1.0e-3;
@@ -1730,6 +1752,47 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// A world of nothing but chests in the squares `at`, at the ground level.
+    fn chests(at: &'static [(i32, i32)]) -> impl Fn(IVec3) -> Collision {
+        move |pos| {
+            if pos.y == GROUND as i32 && at.contains(&(pos.x, pos.z)) {
+                collision_of(CHEST_ID)
+            } else {
+                Collision::Passable
+            }
+        }
+    }
+
+    // game-mechanics/BLOCKS.md, Blocks: properties, Chest: a box 14 of 16
+    // wide and deep, in the middle of its square, and 14 of 16 high.
+    const CHEST_LOW: f32 = 1.0 / 16.0;
+    const CHEST_HIGH: f32 = 15.0 / 16.0;
+    const CHEST_TOP: f32 = GROUND + 14.0 / 16.0;
+
+    #[test]
+    fn holding_shift_the_player_stops_at_the_edge_of_a_chest() {
+        for (input, edge) in [
+            (D, Vec3::new(CHEST_HIGH + HALF_WIDTH, CHEST_TOP, 0.5)),
+            (A, Vec3::new(CHEST_LOW - HALF_WIDTH, CHEST_TOP, 0.5)),
+            (S, Vec3::new(0.5, CHEST_TOP, CHEST_HIGH + HALF_WIDTH)),
+            (W, Vec3::new(0.5, CHEST_TOP, CHEST_LOW - HALF_WIDTH)),
+        ] {
+            let mut body = Body::at(Vec3::new(0.5, CHEST_TOP, 0.5), 0.0);
+            run_in(&mut body, with_shift(input), 40, chests(&[(0, 0)]));
+            assert_near(body.feet, edge, "stopped at the edge of the chest");
+        }
+    }
+
+    #[test]
+    fn holding_shift_a_chest_the_feet_are_beside_is_no_footing() {
+        // The feet reach 0.05 into the next square across, short of the box
+        // of the chest there, one square ahead.
+        let mut body = Body::at(Vec3::new(0.5, CHEST_TOP, 0.75), 0.0);
+        run_in(&mut body, with_shift(D), 40, chests(&[(0, 0), (1, 1)]));
+        let edge = Vec3::new(CHEST_HIGH + HALF_WIDTH, CHEST_TOP, 0.75);
+        assert_near(body.feet, edge, "stopped at the edge of the chest");
     }
 
     #[test]
