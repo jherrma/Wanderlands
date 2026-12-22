@@ -35,6 +35,8 @@ to 22.
 - **Folder:** `assets-src/ui-mockups/`. `build_mockups.py` (which runs `more_screens.py`) writes
   `mockups.json`, a command script for the FigCraft design tool, and `frames.json`, the layer id of
   each screen's frame; `wanderlands-ui-mockups.figcraft` is the project the script builds.
+  `item_list.py` writes the item list's mockup the same way (`item_list.json`,
+  `item_list_frames.json`, `item-list.figcraft`).
   `DESIGN-NOTES.md` describes the drawings; it is notes, not a spec, and the spec wins where they
   differ.
 - **Rebuild:** `python3 build_mockups.py` from that folder, then run `mockups.json` with

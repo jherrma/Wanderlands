@@ -97,7 +97,7 @@ How strongly the world behind a glass piece is blurred (the blur radius).
 | Focus ring | 2 thick, 4 outside the control |
 | Ring of a selected list row | 2 thick |
 | Selected-slot ring | 3 thick |
-| Scrollbar | 6 wide, fully rounded |
+| Scrollbar | 6 wide, fully rounded, 8 from what it scrolls |
 | Pressed button | moves 1 down |
 | Disabled control, dimmed switch | 45 % opacity |
 
@@ -150,13 +150,14 @@ Sizes of the panels, at the units above.
 | Screen | Size |
 |---|---|
 | Main menu column | 380 wide, 56 from the screen edges; its buttons 316 wide, 48 high, 12 apart |
-| World list | panel 800 by 604; rows 84 high, 8 apart, five visible |
-| Delete dialog | 440 by 196 |
-| New world | panel 560 by 476 |
+| World list | panel 800 by 600; rows 84 high, 8 apart |
+| Delete dialog | 420 by 196 |
+| New world | panel 564 by 472 |
 | Settings | panel 800 by 600; each setting one row 66 high |
-| Pause menu | panel 360 wide; buttons 312 wide, 10 apart |
+| Pause menu | panel 420 wide; buttons 372 wide, 10 apart |
 | Difficulty | panel 420 wide; rows 52 high, 8 apart |
 | Death screen | panel 420 by 196 |
-| Workbench | panel 564 by 546; character preview 118 by 226; crafting card 326 by 226; 10 between the parts of the top row |
-| Item list | panel 288 wide, 12 from the inventory panel, padding 24; slots and gaps as in the inventory; scrollbar 8 from the grid |
+| Inventory, workbench and furnace | panel 564 by 546; character preview 118 by 226; inner card 326 by 226; 10 between the parts of the top row |
+| Item list | panel 288 wide, 12 from the inventory panel, padding 24; slots and gaps as in the inventory; scrollbar as in every panel |
+| Every panel with a title | its first row begins 60 below its top edge |
 | Panels side by side | at least 16 free at each window edge |
