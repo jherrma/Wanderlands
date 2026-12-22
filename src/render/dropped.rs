@@ -23,6 +23,7 @@ use crate::worldgen::seed::SplitMix64;
 
 use super::falling::item_faces;
 use super::flat_world::{BlockLooks, DrawStores};
+use super::loose_light::LooseBlock;
 
 /// The edge of the small block a lying item is drawn as, in blocks.
 /// Placeholder: no spec gives the size of a lying item.
@@ -146,6 +147,8 @@ fn draw_dropped<W: ItemWorld>(
     for item in new {
         let mut entity = commands.spawn((
             DroppedItem(item.key),
+            // Its place is its bottom centre.
+            LooseBlock::with_middle(Vec3::Y * ITEM_SIZE / 2.0),
             DespawnOnExit(AppState::InGame),
             drawn_transform(item, seconds),
             Visibility::default(),
@@ -270,6 +273,12 @@ mod tests {
         }
         app.update();
         app.update();
+        let mut loose = app.world_mut().query::<(&DroppedItem, &LooseBlock)>();
+        assert_eq!(
+            loose.iter(app.world()).count(),
+            3,
+            "each shows the light of its place"
+        );
         let mut query = app.world_mut().query::<(&DroppedItem, &Transform)>();
         let placed: Vec<(u64, Transform)> =
             query.iter(app.world()).map(|(d, t)| (d.0, *t)).collect();

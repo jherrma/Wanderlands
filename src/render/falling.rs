@@ -15,6 +15,7 @@ use crate::falling::{FallingBlock, FallingBlocks};
 use crate::items::stack::ItemStack;
 
 use super::flat_world::{BlockLooks, DrawStores, DrawnWorld, Faces, Look, block_faces};
+use super::loose_light::LooseBlock;
 
 /// The drawn block of the falling block with this serial.
 #[derive(Component)]
@@ -112,6 +113,8 @@ pub(super) fn draw_falling(
         commands
             .spawn((
                 FallingLook(block.serial),
+                // Its place is its bottom corner.
+                LooseBlock::with_middle(Vec3::splat(0.5)),
                 DespawnOnExit(AppState::InGame),
                 Transform::from_translation(drawn_corner(block, fraction)),
                 Visibility::default(),

@@ -22,6 +22,24 @@ pub(super) struct BoxFace {
     pub(super) on_edge: bool,
 }
 
+/// Whether `boxes`, those of one block, which do not overlap, fill the whole
+/// side `side` of its square: as stairs do below and at their back.
+pub(super) fn closes_side(boxes: &[(Vec3, Vec3)], side: IVec3) -> bool {
+    let towards = side.as_vec3();
+    let filled: f32 = boxes
+        .iter()
+        .filter(|(low, high)| {
+            let edge = if side.min_element() < 0 { low } else { high };
+            edge.dot(towards) == side.max_element() as f32
+        })
+        .map(|(low, high)| {
+            let size = (*high - *low) * (1 - side.abs()).as_vec3() + towards.abs();
+            size.element_product()
+        })
+        .sum();
+    filled >= 1.0
+}
+
 /// The faces of `boxes`, but for those another of the boxes covers whole.
 /// Each shows the part of the texture that a full block shows at its place,
 /// so the texture keeps its size and runs on from box to box; on the upright

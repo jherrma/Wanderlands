@@ -14,12 +14,18 @@
 //!
 //! The light from blocks (issue #219), which torches, a burning furnace,
 //! lava and fire give, comes with each corner of a face from the drawing of
-//! the land (`super::flat_world`). A face lit by both the sky and blocks is
-//! as bright as the brighter of the two lights
-//! (`specification/BLOCKS.md`, Light).
+//! the land (`super::flat_world`), and so does how much of the light of the
+//! sky is lost on the way to the face, under a roof or in a cave (issue
+//! #189). The time of day comes with the light of the sky around
+//! (`super::sun`), so no face is drawn again as the day goes on. A face lit
+//! by both the sky and blocks is as bright as the brighter of the two lights
+//! (`specification/BLOCKS.md`, Light). A block that belongs to no chunk, a
+//! falling block or a lying item, is lit all over by the light of the place it
+//! is in, which its mesh carries as a tag (`super::loose_light`).
 //!
-//! Water, lava and fire keep the engine's material: water is see-through,
-//! and lava and fire are not lit at all.
+//! Water keeps its own look, the engine's lighting with its sheen, and gets
+//! only as much of it as light reaches it. Lava and fire, which are not lit
+//! at all, and creatures keep the engine's material.
 
 use bevy::{
     asset::uuid_handle,
@@ -29,22 +35,109 @@ use bevy::{
     shader::ShaderRef,
 };
 
-/// The lighting step of blocks, a fragment shader of the engine's shader
-/// language. It replaces only the lighting: the texture, the face shading
-/// of the corners, the cut-out gaps and the fog are the engine's.
-const BLOCK_LIGHT_SOURCE: &str = r#"
+/// How much light of each kind reaches a face, for the lighting steps of
+/// blocks and of water: a part of a fragment shader of the engine's shader
+/// language, which stands between their imports and their own code.
+const LIGHT_REACHING_SOURCE: &str = r#"
 import bevy_pbr::render::{
     forward_io::{VertexOutput, FragmentOutput},
+    mesh_functions::get_tag,
     pbr_fragment::pbr_input_from_standard_material,
-    pbr_functions::{alpha_discard, main_pass_post_lighting_processing},
     pbr_lighting::{LightingInput, F_AB, EnvBRDFApprox, Fd_Burley, derive_lighting_input, perceptualRoughnessToRoughness},
     pbr_types::PbrInput,
     mesh_view_bindings as view_bindings,
+};
+
+// Full daylight: the light of the sky by day, the sun at its full
+// strength and the light of the sky around, in the engine's units. The
+// numbers are the ones of `super::sun`, put in where the lighting step is
+// kept.
+const FULL_SUNLIGHT: f32 = {FULL_SUNLIGHT};
+const FULL_SKY_LIGHT: f32 = {FULL_SKY_LIGHT};
+
+// The colour of the light from blocks: slightly warmer than daylight,
+// which is white (`game-mechanics/LIGHT.md`, Light sources). About as
+// bright as white to the eye, so that only the colour changes. Placeholder
+// art: the tint is judged on screen.
+const BLOCK_LIGHT_COLOUR: vec3<f32> = vec3<f32>(1.06, 0.99, 0.88);
+
+// How bright a face shows at light level 0, as a share of full daylight:
+// half as bright as at block light level 1, so that the blocks of a closed
+// cave can just be made out (`game-mechanics/LIGHT.md`, Light). Placeholder
+// art: judged on screen.
+const DARKEST: f32 = 0.03;
+
+// The brightest light level.
+const BRIGHTEST: f32 = {BRIGHTEST};
+
+// The light from blocks that reaches a face, as a share of full daylight, and
+// the levels the light of the sky lost on the way to it, as a share of all
+// levels. They come as the second texture coordinates of a face's corners
+// (`super::flat_world`, `pack_light`); a mesh whose faces all lie in the
+// open, none lit by a block, has none. A block that belongs to no chunk has
+// them, packed alike, as the tag of its mesh, which is 0 for every other mesh.
+fn light_reaching(in: VertexOutput) -> vec2<f32> {
+    var light = unpack2x16unorm(get_tag(in.instance_index));
+    @if(VERTEX_UVS_B) {
+        light = max(light, in.uv_b);
+    }
+    return light;
+}
+
+// The share of the open sky's light that reaches a face, where the light of
+// the sky lost `lost` of all light levels on the way to it
+// (`game-mechanics/LIGHT.md`, Light sources). The level of the open sky now,
+// as a share of the brightest, comes as the alpha of the light of the sky
+// around, times its brightness as its other parts (`super::sun`).
+fn share_of_open_sky(lost: f32) -> f32 {
+    let around = view_bindings::lights.ambient_color;
+    let open = around.a / max(around.g, 0.000001);
+    // A level of the open sky is never below that of the night; the lower
+    // bound only keeps an unlit scene from a division by zero.
+    return clamp(1.0 - lost / max(open, 1.0 / BRIGHTEST), 0.0, 1.0);
+}
+
+// A face as bright as `share` of the full daylight on a face turned towards
+// the sun, the same from every side.
+fn daylight_on(input: PbrInput, share: f32) -> vec3<f32> {
+    let diffuse_color = input.material.base_color.rgb * (1.0 - input.material.metallic);
+    var lighting: LightingInput;
+    lighting.layers[0].NdotV = 1.0;
+    lighting.layers[0].N = input.N;
+    lighting.layers[0].roughness = perceptualRoughnessToRoughness(input.material.perceptual_roughness);
+    // Full daylight, as `block_light` lights a face the sun shines on head
+    // on, with no shadow, and the light of the sky around by day.
+    var derived = derive_lighting_input(input.N, input.N, input.N);
+    let sun = diffuse_color * Fd_Burley(&lighting, &derived) * FULL_SUNLIGHT;
+    let around = EnvBRDFApprox(diffuse_color, F_AB(1.0, 1.0)) * FULL_SKY_LIGHT;
+    return view_bindings::view.exposure * share * (sun + around);
+}
+
+// How bright a face shows by the light `sky` of the open sky, as much of it
+// as reaches the face, and by the light from blocks: the brighter of the two
+// lights it, and no face is darker than one at light level 0.
+fn lit_by(input: PbrInput, sky: vec3<f32>, light: vec2<f32>) -> vec3<f32> {
+    let from_blocks = daylight_on(input, light.x) * BLOCK_LIGHT_COLOUR;
+    let lit = max(sky * share_of_open_sky(light.y), from_blocks);
+    return max(lit, daylight_on(input, DARKEST));
+}
+"#;
+
+/// What the lighting step of blocks imports beside
+/// [`LIGHT_REACHING_SOURCE`].
+const BLOCK_LIGHT_IMPORTS: &str = r#"
+import bevy_pbr::render::{
+    pbr_functions::{alpha_discard, main_pass_post_lighting_processing},
     mesh_view_types::DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT,
     mesh_types::MESH_FLAGS_SHADOW_RECEIVER_BIT,
     shadows::fetch_directional_shadow,
 };
+"#;
 
+/// The lighting step of blocks, a fragment shader. It replaces only the
+/// lighting: the texture, the face shading of the corners, the cut-out gaps
+/// and the fog are the engine's.
+const BLOCK_LIGHT_SOURCE: &str = r#"
 // The sun or the moon, the light of the sky around, and shadows: the
 // lights the world has. No lamps, so no look-up of the lamps near a pixel.
 //
@@ -91,35 +184,6 @@ fn block_light(input: PbrInput) -> vec4<f32> {
     return vec4<f32>(view_bindings::view.exposure * (direct + around), base.a);
 }
 
-// Full daylight: the light of the sky by day, the sun at its full
-// strength and the light of the sky around, in the engine's units. The
-// numbers are the ones of `super::sun`, put in where the lighting step is
-// kept.
-const FULL_SUNLIGHT: f32 = {FULL_SUNLIGHT};
-const FULL_SKY_LIGHT: f32 = {FULL_SKY_LIGHT};
-
-// The colour of the light from blocks: slightly warmer than daylight,
-// which is white (`game-mechanics/LIGHT.md`, Light sources). About as
-// bright as white to the eye, so that only the colour changes. Placeholder
-// art: the tint is judged on screen.
-const BLOCK_LIGHT_COLOUR: vec3<f32> = vec3<f32>(1.06, 0.99, 0.88);
-
-// The light from blocks on a face, as bright as `share` of the full
-// daylight on a face turned towards the sun, the same from every side.
-fn light_from_blocks(input: PbrInput, share: f32) -> vec3<f32> {
-    let diffuse_color = input.material.base_color.rgb * (1.0 - input.material.metallic);
-    var lighting: LightingInput;
-    lighting.layers[0].NdotV = 1.0;
-    lighting.layers[0].N = input.N;
-    lighting.layers[0].roughness = perceptualRoughnessToRoughness(input.material.perceptual_roughness);
-    // Full daylight, as `block_light` lights a face the sun shines on head
-    // on, with no shadow, and the light of the sky around by day.
-    var derived = derive_lighting_input(input.N, input.N, input.N);
-    let sun = diffuse_color * Fd_Burley(&lighting, &derived) * FULL_SUNLIGHT;
-    let around = EnvBRDFApprox(diffuse_color, F_AB(1.0, 1.0)) * FULL_SKY_LIGHT;
-    return view_bindings::view.exposure * share * (sun + around) * BLOCK_LIGHT_COLOUR;
-}
-
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     var input = pbr_input_from_standard_material(in, is_front);
@@ -128,23 +192,65 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         input.material.alpha_cutoff,
         input.material.base_color,
     );
-    var lit = block_light(input);
-    // The light from blocks, as a share of full daylight, comes as the
-    // second texture coordinates of a lit face's corners
-    // (`super::flat_world`, `pack_light`); a mesh without any lit face has
-    // none. The brighter of the two lights lights the face.
-    @if(VERTEX_UVS_B) {
-        lit = vec4<f32>(max(lit.rgb, light_from_blocks(input, in.uv_b.x)), lit.a);
-    }
+    let sky = block_light(input);
+    // The light of the sky is never brighter than full daylight.
+    let lit = lit_by(input, min(sky.rgb, daylight_on(input, 1.0)), light_reaching(in));
     var out: FragmentOutput;
-    out.color = main_pass_post_lighting_processing(input, lit);
+    out.color = main_pass_post_lighting_processing(input, vec4<f32>(lit, sky.a));
     return out;
 }
 "#;
 
-/// The lighting step of blocks with the numbers of full daylight put in.
-fn block_light_source() -> String {
-    BLOCK_LIGHT_SOURCE
+/// What the lighting step of water imports beside
+/// [`LIGHT_REACHING_SOURCE`].
+const WATER_LIGHT_IMPORTS: &str = r#"
+import bevy_pbr::render::pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing};
+"#;
+
+/// The lighting step of water, a fragment shader: the engine's own lighting,
+/// which gives water its look (`specification/WORLD.md`, Shading of blocks),
+/// as much of it as light reaches the water.
+///
+/// The light of the sky around grows in the morning and the evening to make up
+/// for the low sun (`super::sun`). That is for the light the water scatters,
+/// which is never brighter than full daylight; its sheen mirrors the sky as it
+/// is at noon.
+const WATER_LIGHT_SOURCE: &str = r#"
+// The part of the sheen that mirrors the light of the sky around beyond its
+// strength at noon, by the engine's formula for the mirrored part of that
+// light on a face that is no metal.
+fn sheen_beyond_noon(input: PbrInput) -> vec3<f32> {
+    let beyond = max(view_bindings::lights.ambient_color.rgb - FULL_SKY_LIGHT, vec3<f32>(0.0));
+    let NdotV = max(dot(input.N, input.V), 0.0001);
+    let F0 = 0.16 * input.material.reflectance * input.material.reflectance;
+    let mirrored = EnvBRDFApprox(F0, F_AB(input.material.perceptual_roughness, NdotV))
+        * saturate(dot(F0, vec3<f32>(50.0 * 0.33)));
+    return view_bindings::view.exposure * mirrored * beyond * input.diffuse_occlusion;
+}
+
+@fragment
+fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
+    let input = pbr_input_from_standard_material(in, is_front);
+    let open = apply_pbr_lighting(input);
+    // Black water scatters no light: what is left is the sheen.
+    var black = input;
+    black.material.base_color = vec4<f32>(0.0, 0.0, 0.0, input.material.base_color.a);
+    let sheen = apply_pbr_lighting(black).rgb;
+    let scattered = min(open.rgb - sheen, daylight_on(input, 1.0));
+    let sky = scattered + max(sheen - sheen_beyond_noon(input), vec3<f32>(0.0));
+    let lit = lit_by(input, sky, light_reaching(in));
+    var out: FragmentOutput;
+    out.color = main_pass_post_lighting_processing(input, vec4<f32>(lit, open.a));
+    return out;
+}
+"#;
+
+/// A lighting step out of what it `imports` and its `own` code, with the light
+/// that reaches a face, the numbers of full daylight and the brightest light
+/// level put in.
+fn lighting_step(imports: &str, own: &str) -> String {
+    [imports, LIGHT_REACHING_SOURCE, own]
+        .concat()
         .replace(
             "{FULL_SUNLIGHT}",
             &format!("{:?}", super::sun::NOON_SUNLIGHT),
@@ -153,6 +259,10 @@ fn block_light_source() -> String {
             "{FULL_SKY_LIGHT}",
             &format!("{:?}", super::sun::DAY_SKY_LIGHT),
         )
+        .replace(
+            "{BRIGHTEST}",
+            &format!("{:?}", f32::from(crate::light::BRIGHTEST)),
+        )
 }
 
 /// The handle the lighting step of blocks is kept under.
@@ -160,6 +270,12 @@ const BLOCK_LIGHT: Handle<Shader> = uuid_handle!("5b0e3c2e-8f4d-4f7a-9d61-2a7c0b
 
 /// Where the shader stands among the engine's shaders, for its messages.
 const BLOCK_LIGHT_PATH: &str = "wanderlands/render/block_light";
+
+/// The handle the lighting step of water is kept under.
+const WATER_LIGHT: Handle<Shader> = uuid_handle!("c1f7a6d4-3b52-4e0b-8a7e-6d2f95b8e310");
+
+/// Where the lighting step of water stands among the engine's shaders.
+const WATER_LIGHT_PATH: &str = "wanderlands/render/water_light";
 
 /// The lighting step of blocks, for the block materials: kept under one
 /// handle for all of them.
@@ -182,29 +298,53 @@ impl MaterialExtension for BlockLight {
 /// The material of solid textured blocks near the camera of play.
 pub type BlockMaterial = ExtendedMaterial<StandardMaterial, BlockLight>;
 
-/// Adds the lighting step of blocks and the block material that is in the
-/// depth pass; the one out of it is added with the drawing of the land.
+/// The look of water: the engine's, as bright as light reaches it.
+#[derive(Asset, AsBindGroup, TypePath, Debug, Clone, Default)]
+pub struct WaterLight {}
+
+impl MaterialExtension for WaterLight {
+    fn fragment_shader() -> ShaderRef {
+        ShaderRef::Handle(WATER_LIGHT)
+    }
+}
+
+/// The material of water.
+pub type WaterMaterial = ExtendedMaterial<StandardMaterial, WaterLight>;
+
+/// Adds the lighting steps of blocks and of water, the material of water and
+/// the block material that is in the depth pass; the one out of it is added
+/// with the drawing of the land.
 pub struct BlockLightPlugin;
 
 impl Plugin for BlockLightPlugin {
     fn build(&self, app: &mut App) {
         if let Some(mut shaders) = app.world_mut().get_resource_mut::<Assets<Shader>>() {
-            let shader = Shader::from_wesl(block_light_source(), BLOCK_LIGHT_PATH);
-            if let Err(error) = shaders.insert(&BLOCK_LIGHT, shader) {
-                error!("the lighting step of blocks could not be kept: {error}");
+            let block = lighting_step(BLOCK_LIGHT_IMPORTS, BLOCK_LIGHT_SOURCE);
+            let water = lighting_step(WATER_LIGHT_IMPORTS, WATER_LIGHT_SOURCE);
+            for (handle, source, path) in [
+                (BLOCK_LIGHT, block, BLOCK_LIGHT_PATH),
+                (WATER_LIGHT, water, WATER_LIGHT_PATH),
+            ] {
+                if let Err(error) = shaders.insert(&handle, Shader::from_wesl(source, path)) {
+                    error!("the lighting step {path} could not be kept: {error}");
+                }
             }
         }
-        app.add_plugins(MaterialPlugin::<BlockMaterial>::default());
+        app.add_plugins((
+            MaterialPlugin::<BlockMaterial>::default(),
+            MaterialPlugin::<WaterMaterial>::default(),
+        ));
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::BLOCK_LIGHT_SOURCE;
+    use super::*;
 
-    /// The code of the lighting step, without its comments.
-    fn code() -> String {
-        BLOCK_LIGHT_SOURCE
+    /// The code of a lighting step out of `imports` and `own`, without its
+    /// comments.
+    fn code(imports: &str, own: &str) -> String {
+        lighting_step(imports, own)
             .lines()
             .map(|line| line.split("//").next().unwrap_or_default())
             .collect::<Vec<_>>()
@@ -220,7 +360,7 @@ mod tests {
         // itself: it never reads where the eye is (the view direction), and
         // never asks the engine for the mirrored part of a light, its
         // reflection of the sky, or its whole lighting, which holds both.
-        let code = code();
+        let code = code(BLOCK_LIGHT_IMPORTS, BLOCK_LIGHT_SOURCE);
         for unwanted in [
             "input.V",
             "specular",
@@ -232,6 +372,58 @@ mod tests {
             assert!(
                 !code.contains(unwanted),
                 "the lighting step of blocks uses `{unwanted}`"
+            );
+        }
+    }
+
+    #[test]
+    fn a_block_face_is_lit_by_its_share_of_the_open_sky_and_is_never_black() {
+        // game-mechanics/LIGHT.md, Light sources: a face shows the share of the
+        // open sky's light that reaches it, never brighter than full daylight,
+        // or the light from blocks where that is brighter, and is never darker
+        // than at light level 0. As above, this checks the lighting step
+        // itself.
+        let code = code(BLOCK_LIGHT_IMPORTS, BLOCK_LIGHT_SOURCE);
+        for wanted in LIGHT_REACHING
+            .into_iter()
+            .chain(["lit_by(input, min(sky.rgb, daylight_on(input, 1.0)), light_reaching(in))"])
+        {
+            assert!(
+                code.contains(wanted),
+                "the lighting step of blocks lacks `{wanted}`"
+            );
+        }
+    }
+
+    /// What the lighting steps of blocks and of water do alike.
+    const LIGHT_REACHING: [&str; 6] = [
+        "var light = unpack2x16unorm(get_tag(in.instance_index));",
+        "light = max(light, in.uv_b);",
+        "return clamp(1.0 - lost / max(open, 1.0 / BRIGHTEST), 0.0, 1.0);",
+        "daylight_on(input, light.x) * BLOCK_LIGHT_COLOUR;",
+        "max(sky * share_of_open_sky(light.y), from_blocks);",
+        "return max(lit, daylight_on(input, DARKEST));",
+    ];
+
+    #[test]
+    fn water_keeps_its_look_and_is_as_bright_as_light_reaches_it() {
+        // specification/WORLD.md, Shading of blocks: water keeps its own look,
+        // which is the engine's lighting with its sheen; game-mechanics/LIGHT.md,
+        // Light sources: in a cave it is as dark as the cave, and what it
+        // scatters is never brighter than full daylight. Its sheen does not
+        // grow with the light of the sky around in the morning and the
+        // evening. As above, this checks the lighting step itself.
+        let code = code(WATER_LIGHT_IMPORTS, WATER_LIGHT_SOURCE);
+        for wanted in LIGHT_REACHING.into_iter().chain([
+            "let open = apply_pbr_lighting(input);",
+            "min(open.rgb - sheen, daylight_on(input, 1.0));",
+            "scattered + max(sheen - sheen_beyond_noon(input), vec3<f32>(0.0));",
+            "max(view_bindings::lights.ambient_color.rgb - FULL_SKY_LIGHT, vec3<f32>(0.0));",
+            "lit_by(input, sky, light_reaching(in))",
+        ]) {
+            assert!(
+                code.contains(wanted),
+                "the lighting step of water lacks `{wanted}`"
             );
         }
     }

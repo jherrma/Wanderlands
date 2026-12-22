@@ -424,7 +424,7 @@ mod tests {
     use super::*;
     use crate::app_state::PauseState;
     use crate::assets::lookup::AssetLookup;
-    use crate::render::block_light::BlockMaterial;
+    use crate::render::block_light::{BlockMaterial, WaterMaterial};
     use crate::render::flat_world::{FlatWorldPlugin, OutOfDepthMaterial};
     use crate::tick::TICKS_PER_SECOND;
     use crate::world::streaming::MadeWorld;
@@ -448,6 +448,7 @@ mod tests {
             .init_asset::<Mesh>()
             .init_asset::<StandardMaterial>()
             .init_asset::<BlockMaterial>()
+            .init_asset::<WaterMaterial>()
             .init_asset::<OutOfDepthMaterial>()
             .init_asset::<Image>()
             .init_resource::<AssetLookup>()
@@ -774,6 +775,7 @@ mod tests {
             .init_asset::<Mesh>()
             .init_asset::<StandardMaterial>()
             .init_asset::<BlockMaterial>()
+            .init_asset::<WaterMaterial>()
             .init_asset::<OutOfDepthMaterial>()
             .add_plugins(FlatWorldPlugin::<MadeWorld>::default())
             .add_plugins(DebugOverlayPlugin::<MadeWorld>::default());
