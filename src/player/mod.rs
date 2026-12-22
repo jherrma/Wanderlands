@@ -2007,6 +2007,25 @@ mod tests {
     }
 
     #[test]
+    fn a_hoe_does_nothing_to_ground_with_anything_above_it() {
+        // specification/BLOCKS.md, Tilled dirt: a plant or anything else in
+        // the place above stops the hoe.
+        for ground in ["wanderlands:block:dirt", "wanderlands:block:grass_block"] {
+            for above in ["wanderlands:block:high_grass", COBBLESTONE] {
+                let mut yard = yard_with(AHEAD, ground);
+                yard.set(AHEAD + IVec3::Y, Some(above));
+                let mut app = app_in_the_yard(GameMode::Survival, yard);
+                holding(&mut app, &[(0, iron_hoe())], 0);
+                look_east(&mut app);
+                right_click(&mut app);
+                assert_eq!(block(&app, AHEAD).as_deref(), Some(ground), "{above}");
+                assert_eq!(block(&app, AHEAD + IVec3::Y).as_deref(), Some(above));
+                assert_eq!(hotbar_slot(&app, 0), Some(iron_hoe()));
+            }
+        }
+    }
+
+    #[test]
     fn wheat_seeds_used_on_tilled_dirt_grow_into_a_planted_wheat_crop() {
         // specification/BLOCKS.md, Crops: wheat is planted from wheat seeds
         // on tilled dirt; planting uses up one seeds in survival.
