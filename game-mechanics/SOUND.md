@@ -43,6 +43,8 @@ Loudness is relative: 0 dB is the loudest sound of play, and every other group i
 | Creatures | Death | -4 dB | 0.4 to 1.0 s | 1 per kind |
 | Creatures | Strike, before the hit; not the archer | -6 dB | 0.2 to 0.4 s | 2 per kind |
 | Creatures | Murkling chitter while hunting | -8 dB | 0.2 to 0.5 s | 3 |
+| Creatures | Cackler laugh before the blast; as long as the laugh in [Creatures](CREATURES.md) | -4 dB | open | 2 |
+| Creatures | Cackler blast | 0 dB | 0.8 to 1.5 s | 2 |
 
 - All loudness values, lengths and variant counts above: Status: open, starting value.
 

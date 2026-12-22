@@ -51,7 +51,7 @@ Spreading:
 
 Collecting and placing:
 - Lava is collected only with a bucket, and placed only from a bucket. A still lava block cannot be broken in any other way. Status: reference.
-- Explosions do not destroy flowing lava. Explosions are not in the MVP. Status: reference.
+- Explosions do not destroy flowing lava. Status: reference.
 
 Lava and other things:
 - An item dropped in lava is destroyed, whatever the item. In the reference game, items of its one fireproof metal survive lava; the MVP has no such item. Status: operator.
