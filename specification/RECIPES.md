@@ -91,6 +91,10 @@ Every pickaxe, shovel, axe, hoe and sword is made at the workbench; none of them
 
 - Fishing rod from sticks and string, made at the workbench (`ITEMS.md`). The arrangement and how many sticks and string it takes are in `game-mechanics/RECIPES.md` (Recipes: grids and counts).
 
+### Compass
+
+- Compass from copper ingots and an iron ingot, made at the workbench (`ITEMS.md`). The arrangement and the amounts are in `game-mechanics/RECIPES.md` (Recipes: grids and counts).
+
 ### Bed
 
 - Bed from planks and wool, made at the workbench (`BLOCKS.md`, `ITEMS.md`). The arrangement and the amounts are in `game-mechanics/RECIPES.md` (Recipes: grids and counts).
