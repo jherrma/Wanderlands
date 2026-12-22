@@ -12,6 +12,14 @@ use crate::ids::is_valid_id;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct BlockKind(u16);
 
+impl BlockKind {
+    /// Whether this kind is one of `kinds`, as
+    /// [`BlockRegistry::kinds_where`] gives them.
+    pub fn is_in(self, kinds: &[bool]) -> bool {
+        kinds.get(usize::from(self.0)).copied().unwrap_or(false)
+    }
+}
+
 /// Air is always the first kind of every registry.
 pub const AIR: BlockKind = BlockKind(0);
 
@@ -82,6 +90,12 @@ impl BlockRegistry {
     /// The kind with this full id, if it is defined.
     pub fn kind(&self, id: &str) -> Option<BlockKind> {
         self.by_id.get(id).copied()
+    }
+
+    /// Which kinds have an id that `wanted` accepts, by the kind's number
+    /// ([`BlockKind::is_in`]), for looking through many places at once.
+    pub fn kinds_where(&self, wanted: impl Fn(&str) -> bool) -> Vec<bool> {
+        self.ids.iter().map(|id| wanted(id)).collect()
     }
 
     /// The full id of a kind, if this registry made it.

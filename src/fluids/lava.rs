@@ -320,7 +320,7 @@ fn can_catch_fire(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> bool {
 /// place of its fire area, which catches fire if it can. Returns whether a
 /// fire started.
 fn start_fires(world: &mut (impl FluidWorld + ?Sized), now: u64) -> bool {
-    let mut places = world.fluid_places();
+    let mut places = world.lava_places();
     places.sort_by_key(|pos| (pos.y, pos.z, pos.x));
     let mut started = false;
     for pos in places {
@@ -479,8 +479,9 @@ mod tests {
             true
         }
 
-        fn fluid_places(&self) -> Vec<IVec3> {
-            self.levels.keys().copied().collect()
+        fn lava_places(&self) -> Vec<IVec3> {
+            let lava = self.blocks.iter().filter(|(_, id)| *id == LAVA_ID);
+            lava.map(|(&pos, _)| pos).collect()
         }
 
         fn take_fluid_changes(&mut self) -> Vec<IVec3> {

@@ -13,7 +13,7 @@ use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 
 use crate::blocks::access::BlockAccess;
-use crate::blocks::breaking::WATER_ID;
+use crate::blocks::breaking::{LAVA_ID, WATER_ID};
 use crate::blocks::def::GRASS_BLOCK_ID;
 use crate::blocks::kinds::plants::{Plant, placing_replaces};
 use crate::blocks::kinds::torch::{self, Mount};
@@ -359,8 +359,11 @@ impl FluidWorld for ShownWorld {
         ShownWorld::replace(self, pos, id, level)
     }
 
-    fn fluid_places(&self) -> Vec<IVec3> {
-        self.levels.keys().copied().collect()
+    fn lava_places(&self) -> Vec<IVec3> {
+        let places = self.levels.keys().copied();
+        places
+            .filter(|&pos| ShownWorld::block_id(self, pos) == Some(LAVA_ID))
+            .collect()
     }
 
     fn take_fluid_changes(&mut self) -> Vec<IVec3> {
