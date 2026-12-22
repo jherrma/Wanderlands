@@ -74,6 +74,20 @@ pub const fn nearest_distance(chunks: u32) -> u32 {
     nearest
 }
 
+/// The value nearest to `value` on the ladder from `least` to `most` in steps
+/// of `step`, the lower one when two are equally near. A settings file changed
+/// by hand, or written by a game with other steps, so still gives a value the
+/// game has.
+fn nearest_step(value: u32, least: u32, most: u32, step: u32) -> u32 {
+    let above = value.clamp(least, most) - least;
+    let below = least + above / step * step;
+    if above % step > step / 2 {
+        (below + step).min(most)
+    } else {
+        below
+    }
+}
+
 /// The step of the volume setting, in percent (`game-mechanics/SOUND.md`,
 /// Loudness setting).
 pub const VOLUME_STEP: u32 = 5;
@@ -87,17 +101,9 @@ pub const MAX_VOLUME: u32 = 100;
 pub const STARTING_VOLUME: u32 = 80;
 
 /// The volume nearest to `percent` that the setting offers: a multiple of
-/// [`VOLUME_STEP`], at most [`MAX_VOLUME`]. The lower one when two are
-/// equally near. A settings file changed by hand, or written by a game with
-/// other steps, so still gives a volume the game has.
+/// [`VOLUME_STEP`], at most [`MAX_VOLUME`].
 pub fn nearest_volume(percent: u32) -> u32 {
-    let percent = percent.min(MAX_VOLUME);
-    let below = percent / VOLUME_STEP * VOLUME_STEP;
-    if percent - below > VOLUME_STEP / 2 {
-        below + VOLUME_STEP
-    } else {
-        below
-    }
+    nearest_step(percent, 0, MAX_VOLUME, VOLUME_STEP)
 }
 
 /// The step of the mouse sensitivity, in percent of the turn per mouse
@@ -119,16 +125,9 @@ pub const STARTING_SENSITIVITY: u32 = 100;
 
 /// The mouse sensitivity nearest to `percent` that the setting offers: a
 /// multiple of [`SENSITIVITY_STEP`] from [`MIN_SENSITIVITY`] to
-/// [`MAX_SENSITIVITY`], the lower one when two are equally near.
+/// [`MAX_SENSITIVITY`].
 pub fn nearest_sensitivity(percent: u32) -> u32 {
-    let percent = percent.clamp(MIN_SENSITIVITY, MAX_SENSITIVITY);
-    let below = percent / SENSITIVITY_STEP * SENSITIVITY_STEP;
-    let nearest = if percent - below > SENSITIVITY_STEP / 2 {
-        below + SENSITIVITY_STEP
-    } else {
-        below
-    };
-    nearest.clamp(MIN_SENSITIVITY, MAX_SENSITIVITY)
+    nearest_step(percent, MIN_SENSITIVITY, MAX_SENSITIVITY, SENSITIVITY_STEP)
 }
 
 /// The slowest turn speed of a controller's right stick the player can set, in
@@ -147,10 +146,9 @@ pub const STARTING_TURN_SPEED: u32 = 180;
 
 /// The turn speed nearest to `degrees` per second that the setting offers: a
 /// multiple of [`TURN_SPEED_STEP`] from [`MIN_TURN_SPEED`] to
-/// [`MAX_TURN_SPEED`], the lower one when two are equally near.
+/// [`MAX_TURN_SPEED`].
 pub fn nearest_turn_speed(degrees: u32) -> u32 {
-    let degrees = degrees.clamp(MIN_TURN_SPEED, MAX_TURN_SPEED);
-    (degrees + (TURN_SPEED_STEP - 1) / 2) / TURN_SPEED_STEP * TURN_SPEED_STEP
+    nearest_step(degrees, MIN_TURN_SPEED, MAX_TURN_SPEED, TURN_SPEED_STEP)
 }
 
 /// The narrowest field of view the player can set, in degrees from the
@@ -169,17 +167,14 @@ pub const STARTING_FIELD_OF_VIEW: u32 = 70;
 
 /// The field of view nearest to `degrees` that the setting offers: a step of
 /// [`FIELD_OF_VIEW_STEP`] from [`MIN_FIELD_OF_VIEW`] to
-/// [`MAX_FIELD_OF_VIEW`], the lower one when two are equally near.
+/// [`MAX_FIELD_OF_VIEW`].
 pub fn nearest_field_of_view(degrees: u32) -> u32 {
-    let degrees = degrees.clamp(MIN_FIELD_OF_VIEW, MAX_FIELD_OF_VIEW);
-    let above = degrees - MIN_FIELD_OF_VIEW;
-    let below = above / FIELD_OF_VIEW_STEP * FIELD_OF_VIEW_STEP;
-    let nearest = if above - below > FIELD_OF_VIEW_STEP / 2 {
-        below + FIELD_OF_VIEW_STEP
-    } else {
-        below
-    };
-    (MIN_FIELD_OF_VIEW + nearest).min(MAX_FIELD_OF_VIEW)
+    nearest_step(
+        degrees,
+        MIN_FIELD_OF_VIEW,
+        MAX_FIELD_OF_VIEW,
+        FIELD_OF_VIEW_STEP,
+    )
 }
 
 /// One MiB, 1024 times 1024 bytes, the unit of the script memory
@@ -286,16 +281,6 @@ impl Quality {
             Quality::Medium => "Medium",
             Quality::High => "High",
         }
-    }
-
-    /// The step's place on the ladder, from 0 for off.
-    pub fn step(self) -> usize {
-        self as usize
-    }
-
-    /// The step at place `step`, the highest beyond the last.
-    pub fn at_step(step: usize) -> Self {
-        Self::ALL[step.min(Self::ALL.len() - 1)]
     }
 }
 

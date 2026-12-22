@@ -7,11 +7,6 @@
 //! (`game-mechanics/WORLD.md`, World height, Chunks). Until the block list is
 //! loaded as data, the world knows two kinds, air and stone (`WORK.md`, BLK).
 
-#![allow(
-    dead_code,
-    reason = "the world is read by world generation and the renderer, which do not use it yet"
-)]
-
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::sync::Arc;

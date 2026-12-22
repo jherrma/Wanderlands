@@ -19,6 +19,7 @@ use bevy::prelude::*;
 use crate::app_state::AppState;
 use crate::assets::lookup::AssetLookup;
 use crate::inventory::drops::{ItemWorld, LyingItem};
+use crate::worldgen::seed::SplitMix64;
 
 use super::falling::item_faces;
 use super::flat_world::{BlockLooks, DrawStores};
@@ -82,17 +83,9 @@ pub fn spin_angle(seconds: f32, phase: f32) -> f32 {
 /// `key` starts its bob and its spin. They are drawn at random from the key,
 /// so each item has its own and keeps it without being saved.
 pub fn phases(key: u64) -> (f32, f32) {
-    let bits = mix(key);
+    let bits = SplitMix64(key).next_u64();
     let turn = |part: u64| (part & 0xFF_FFFF) as f32 / (1u32 << 24) as f32 * TAU;
     (turn(bits >> 32), turn(bits))
-}
-
-/// Scatters the bits of `key` so neighbouring keys give unrelated numbers.
-fn mix(key: u64) -> u64 {
-    let mut z = key.wrapping_add(0x9E37_79B9_7F4A_7C15);
-    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    z ^ (z >> 31)
 }
 
 /// Where and how the drawn block of `item` is placed `seconds` into the

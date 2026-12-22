@@ -16,6 +16,32 @@ const FACES_AROUND: i32 = 1;
 /// light can come from: the reach of the brightest light.
 const REACH: i32 = BRIGHTEST as i32 - 1;
 
+/// The lowest and the highest place of the box `around` blocks around `chunk`
+/// of `world`, up to one level above the highest block of every chunk it
+/// touches: from there up lies only air. `None` where the box would leave the
+/// range of block coordinates.
+pub(super) fn box_around(
+    world: &impl DrawnWorld,
+    chunk: IVec2,
+    around: i32,
+) -> Option<(IVec3, IVec3)> {
+    let corner = chunk.checked_mul(IVec2::splat(CHUNK_SIDE))?;
+    let low = corner.checked_sub(IVec2::splat(around))?;
+    let high = corner.checked_add(IVec2::splat(CHUNK_SIDE - 1 + around))?;
+    let first = low.div_euclid(IVec2::splat(CHUNK_SIDE));
+    let last = high.div_euclid(IVec2::splat(CHUNK_SIDE));
+    let top = (first.y..=last.y)
+        .flat_map(|z| (first.x..=last.x).map(move |x| IVec2::new(x, z)))
+        .map(|chunk| world.chunk_highest(chunk))
+        .max()?
+        .checked_add(1)?;
+    let lowest = world.lowest_level().max(0);
+    (top >= lowest).then_some((
+        IVec3::new(low.x, lowest, low.y),
+        IVec3::new(high.x, top, high.y),
+    ))
+}
+
 /// The light from blocks around one chunk.
 pub(super) struct ChunkLight {
     light: BlockLight,
@@ -30,25 +56,7 @@ impl ChunkLight {
     /// look at. `None` where no block near enough gives light, or where the
     /// box would leave the range of block coordinates.
     pub(super) fn of(world: &impl DrawnWorld, chunk: IVec2) -> Option<Self> {
-        let corner = chunk.checked_mul(IVec2::splat(CHUNK_SIDE))?;
-        let around = FACES_AROUND + REACH;
-        let low = corner.checked_sub(IVec2::splat(around))?;
-        let high = corner.checked_add(IVec2::splat(CHUNK_SIDE - 1 + around))?;
-        let first = low.div_euclid(IVec2::splat(CHUNK_SIDE));
-        let last = high.div_euclid(IVec2::splat(CHUNK_SIDE));
-        // Above the highest block of every chunk the box touches lies only
-        // air: one level of it carries every light that could pass above.
-        let top = (first.y..=last.y)
-            .flat_map(|z| (first.x..=last.x).map(move |x| IVec2::new(x, z)))
-            .map(|chunk| world.chunk_highest(chunk))
-            .max()?
-            .checked_add(1)?;
-        let lowest = world.lowest_level().max(0);
-        if top < lowest {
-            return None;
-        }
-        let min = IVec3::new(low.x, lowest, low.y);
-        let max = IVec3::new(high.x, top, high.y);
+        let (min, max) = box_around(world, chunk, FACES_AROUND + REACH)?;
         let size = max - min + IVec3::ONE;
         let (sx, sz) = (size.x as usize, size.z as usize);
         let mut places = Vec::new();
@@ -104,11 +112,9 @@ impl ChunkLight {
         }
         // The number of the light at the places the faces look at.
         let mut mark: u64 = 0xcbf2_9ce4_8422_2325;
-        let from = corner - IVec2::splat(FACES_AROUND);
-        let to = corner + IVec2::splat(CHUNK_SIDE - 1 + FACES_AROUND);
-        for y in lowest..=top {
-            for z in from.y..=to.y {
-                for x in from.x..=to.x {
+        for y in min.y..=max.y {
+            for z in min.z + REACH..=max.z - REACH {
+                for x in min.x + REACH..=max.x - REACH {
                     let level = light.at(IVec3::new(x, y, z));
                     mark = (mark ^ u64::from(level)).wrapping_mul(0x0000_0100_0000_01b3);
                 }

@@ -84,15 +84,7 @@ pub fn snow_drops(layers: u8, tool: Option<Tool>) -> Option<(&'static str, u32)>
 /// How long breaking the snow block takes: hardness 0.2, faster with a
 /// shovel, which alone collects it. In creative mode it breaks at once.
 pub fn block_break_time(tool: Option<Tool>, mode: GameMode) -> Duration {
-    if mode == GameMode::Creative {
-        return Duration::ZERO;
-    }
-    match tool {
-        Some(tool) if tool.class == ToolClass::Shovel => {
-            times::HARDNESS_0_2.tool_time(tool.material, true)
-        }
-        _ => times::HARDNESS_0_2.hand_time(false),
-    }
+    times::HARDNESS_0_2.break_time(Some(ToolClass::Shovel), is_shovel(tool), tool, mode)
 }
 
 /// What breaking the snow block gives: nine snowballs to a shovel, nothing

@@ -15,11 +15,6 @@
 //! grows by time, only by bonemeal ([`crate::player::bonemeal`]). The shape of
 //! the tree is handed to [`grow_tree`] by its caller.
 
-#![allow(
-    dead_code,
-    reason = "growth by time is not written yet, and the game takes the drop, breaking time and properties from Plant::Sapling"
-)]
-
 use std::time::Duration;
 
 use bevy::math::IVec3;
@@ -133,12 +128,6 @@ impl Sapling {
     /// (`game-mechanics/BREAKING-TIMES.md`, row "Grass, sapling, torch").
     pub fn break_time(self, _tool: Option<Tool>, _mode: GameMode) -> Duration {
         Duration::ZERO
-    }
-
-    /// Items of the same tree type share one inventory slot
-    /// (`specification/ITEMS.md`, Inventory and stacking).
-    pub fn stacks_with(self, other: Sapling) -> bool {
-        self == other
     }
 }
 

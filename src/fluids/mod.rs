@@ -21,21 +21,12 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use crate::app_state::{AppState, playing};
+use crate::worldgen::seed::SplitMix64;
 use lava::{Lava, LavaRules};
 use water::Water;
 
 /// The four places beside a place, in a fixed order.
 const SIDES: [IVec3; 4] = [IVec3::X, IVec3::NEG_X, IVec3::Z, IVec3::NEG_Z];
-
-/// The six places next to a place.
-const NEIGHBOURS: [IVec3; 6] = [
-    IVec3::X,
-    IVec3::NEG_X,
-    IVec3::Y,
-    IVec3::NEG_Y,
-    IVec3::Z,
-    IVec3::NEG_Z,
-];
 
 /// How many rounds of reacting to changes one tick allows at most, so that a
 /// world that keeps changing cannot hold up a tick.
@@ -120,6 +111,14 @@ fn is_loaded_around(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> bool {
             ))
         })
     })
+}
+
+/// A random number that depends only on the tick and the place, the same on
+/// every platform: for the fires lava starts and what a swept-away block drops.
+fn place_draw(now: u64, pos: IVec3) -> u64 {
+    let place = (u64::from(pos.x as u32) << 32 | u64::from(pos.z as u32))
+        ^ u64::from(pos.y as u32).rotate_left(17);
+    SplitMix64(now.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(place)).next_u64()
 }
 
 /// The fluids that still spread in the world, for saving it, for unloading a

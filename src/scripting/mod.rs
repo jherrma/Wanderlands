@@ -157,7 +157,6 @@ pub fn bytes(count: u64) -> usize {
 
 /// One loaded script with its own Lua state, so that it cannot see or change another script.
 pub struct Script {
-    name: String,
     /// The script's state, kept for as long as the script is loaded; what it uses is `held`.
     _state: Lua,
     memory: ScriptMemory,
@@ -219,16 +218,10 @@ impl Script {
         let held = lua.used_memory();
         memory.hold(held);
         Ok(Script {
-            name: name.to_owned(),
             _state: lua,
             memory: memory.clone(),
             held,
         })
-    }
-
-    /// The name the script was loaded under.
-    pub fn name(&self) -> &str {
-        &self.name
     }
 }
 

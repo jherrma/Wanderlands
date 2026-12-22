@@ -50,11 +50,6 @@ impl Default for Tuning {
 }
 
 impl Tuning {
-    /// How far the sea level lies above the spec's.
-    pub fn sea_shift(&self) -> i32 {
-        self.sea_level - SEA_LEVEL
-    }
-
     /// A count of blocks per noise cycle, scaled by the biome size; never
     /// below one block.
     pub fn cycle(&self, blocks_per_cycle: u32) -> u32 {

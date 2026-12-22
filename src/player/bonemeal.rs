@@ -14,7 +14,7 @@ use crate::blocks::tree_type::{TreeType, tree_of};
 use crate::player::breaking::drop_roll;
 use crate::player::ground::BlockEditor;
 use crate::worldgen::features::trees::{Part, grown_states, sapling_tree};
-use crate::worldgen::noise::mix;
+use crate::worldgen::seed::mix;
 
 /// The fewest and the most growth stages one bonemeal moves a crop on
 /// (`game-mechanics/CROPS.md`, Crops).

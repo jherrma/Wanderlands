@@ -14,7 +14,7 @@
 
 use bevy::math::{IVec2, IVec3};
 
-use super::seed::WorldSeed;
+use super::seed::{WorldSeed, mix};
 
 /// How many grids of finer detail each noise value adds to its coarsest one.
 /// Default chosen for the first terrain generator: the spec leaves the layers
@@ -164,14 +164,6 @@ fn corner(key: u64, x: i64, z: i64) -> f64 {
     // The top 53 bits as a number from 0 to 1, exact in an f64.
     let unit = (mixed >> 11) as f64 / (1u64 << 53) as f64;
     unit * 2.0 - 1.0
-}
-
-/// The finaliser of SplitMix64 (Steele, Lea and Flood, OOPSLA 2014): mixes
-/// every bit of a number into every other.
-pub fn mix(mut z: u64) -> u64 {
-    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-    z ^ (z >> 31)
 }
 
 #[cfg(test)]

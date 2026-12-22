@@ -7,11 +7,6 @@
 //! drops and tools) and `game-mechanics/BREAKING-TIMES.md` (Breaking times).
 //! Where bedrock is made is world generation (issue #63).
 
-#![allow(
-    dead_code,
-    reason = "breaking, placing and world generation are not written yet"
-)]
-
 /// The block kind bedrock and its properties.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BedrockDef {

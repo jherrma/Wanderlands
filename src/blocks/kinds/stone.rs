@@ -1,17 +1,10 @@
 //! Stone, cobblestone and the five ores (issue #126): their ids, properties,
 //! drops and breaking times.
 //!
-//! The block registry (issue #14) is not on `main` yet, so these kinds are a
-//! small table here, beside the table of `blocks`, whose tool and id types they
-//! share. Every value comes from the game spec: `specification/BLOCKS.md`
-//! (Breaking rules, Ores), `specification/ITEMS.md` (Tools, Tool tiers),
+//! Every value comes from the game spec: `specification/BLOCKS.md` (Breaking
+//! rules, Ores), `specification/ITEMS.md` (Tools, Tool tiers),
 //! `game-mechanics/BLOCKS.md` (Ids, properties, drops and tools) and
 //! `game-mechanics/BREAKING-TIMES.md` (Breaking times).
-
-#![allow(
-    dead_code,
-    reason = "breaking and drops are read by the breaking system, which is not written yet"
-)]
 
 use std::time::Duration;
 
@@ -114,17 +107,9 @@ pub fn drops(def: &StoneDef, tool: Option<Tool>) -> Option<(&'static str, u32)> 
 /// material, with no drop; a tool of another class works like the hand,
 /// which never gives a drop.
 pub fn break_time(def: &StoneDef, tool: Option<Tool>, mode: GameMode) -> Duration {
-    if mode == GameMode::Creative {
-        return Duration::ZERO;
-    }
     let collects = gives_drop(def, tool);
-    match tool {
-        Some(Tool {
-            class: ToolClass::Pickaxe,
-            material,
-        }) => def.hardness.tool_time(material, collects),
-        _ => def.hardness.hand_time(collects),
-    }
+    def.hardness
+        .break_time(Some(ToolClass::Pickaxe), collects, tool, mode)
 }
 
 #[cfg(test)]
@@ -186,14 +171,6 @@ mod tests {
             class: ToolClass::Pickaxe,
             material,
         })
-    }
-
-    fn ms(millis: u64) -> Duration {
-        Duration::from_millis(millis)
-    }
-
-    fn survival(id: &str, tool: Option<Tool>) -> Duration {
-        break_time(def(id), tool, GameMode::Survival)
     }
 
     #[test]

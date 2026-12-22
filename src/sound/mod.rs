@@ -33,11 +33,8 @@ impl Plugin for SoundPlugin {
                 (
                     play::apply_volume,
                     play::add_ears,
-                    // While the game is paused no new sound starts in the
-                    // world.
-                    play::play_block_sounds.run_if(playing),
-                    play::play_use_sounds.run_if(playing),
-                    play::play_player_sounds.run_if(playing),
+                    // While the game is paused no new sound starts.
+                    play::play_sounds.run_if(playing),
                 )
                     .chain(),
             );

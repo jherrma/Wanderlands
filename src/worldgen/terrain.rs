@@ -321,11 +321,6 @@ impl Terrain {
         self.tuning
     }
 
-    /// The sea level of the land.
-    pub fn sea_level(&self) -> i32 {
-        self.tuning.sea_level
-    }
-
     /// How a column lies to the nearest river.
     fn near_river(&self, column: IVec2) -> Near {
         self.rivers.near(column, &|at| self.fields.lie(at))

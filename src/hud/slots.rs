@@ -19,7 +19,7 @@ use crate::items::icons::icon_texture;
 use crate::items::stack::ItemStack;
 use crate::modes::{GameMode, creative};
 use crate::text::font::painted_text;
-use crate::theme::{Edge, Fill, Paint, Ring, SLOT_CORNER, TextStyle};
+use crate::theme::{Edge, Fill, Paint, Ring, SLOT_CORNER, TextStyle, visible_if};
 
 use super::item_list::ListedItem;
 
@@ -417,11 +417,7 @@ pub fn show_stack(
             // As wide for every count of as many digits.
             plate.min_width = px(2.0 * PLATE_PADDING + PLATE_DIGIT * text.0.len() as f32);
             // No plate without a count.
-            *visibility = if text.0.is_empty() {
-                Visibility::Hidden
-            } else {
-                Visibility::Inherited
-            };
+            *visibility = visible_if(!text.0.is_empty());
         }
     }
 }

@@ -4,12 +4,10 @@
 //!
 //! Leaves are one block kind with a tree-type state (`specification/BLOCKS.md`,
 //! Trees; `game-mechanics/BLOCKS.md`, Blocks: ids and states). The tree types
-//! differ only in their look and in the sapling they drop. Like `wood`, this is
-//! a small table beside the tables of `blocks`, `stone` and `wood`, until the
-//! block registry (issue #14) takes them over. Every value comes from the game
-//! spec: `game-mechanics/BLOCKS.md`, `game-mechanics/BREAKING-TIMES.md`,
-//! `specification/FLUIDS.md` (Water) and `game-mechanics/MISC.md` (Trees:
-//! leaves and saplings).
+//! differ only in their look and in the sapling they drop. Every value comes
+//! from the game spec: `game-mechanics/BLOCKS.md`,
+//! `game-mechanics/BREAKING-TIMES.md`, `specification/FLUIDS.md` (Water) and
+//! `game-mechanics/MISC.md` (Trees: leaves and saplings).
 //!
 //! Randomness comes from the caller as 64-bit draws of a named, seeded stream
 //! (`AGENTS.md` rule 27), never from the clock. Each draw is used as a whole
@@ -18,11 +16,6 @@
 //! Still open in the game spec, and so not decided here: whether leaves are
 //! solid and whether they are replaceable (`game-mechanics/BLOCKS.md`, Blocks:
 //! properties; issue #93), and how a player gets a leaves block as an item.
-
-#![allow(
-    dead_code,
-    reason = "breaking and the inventory do not call all of these rules yet"
-)]
 
 use std::collections::{HashSet, VecDeque};
 use std::time::Duration;
@@ -39,6 +32,7 @@ use crate::blocks::tree_type::{TreeType, tree_of};
 use crate::crafting::recipes::STICK_ID;
 use crate::faces::FACES;
 use crate::modes::GameMode;
+use crate::worldgen::seed::SplitMix64;
 
 /// The full id of the leaves kind (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
 pub const ID: &str = "wanderlands:block:leaves";
@@ -110,18 +104,10 @@ impl DropDraws {
         }
     }
 
-    /// Three draws made from one roll of 64 random bits: the next three
-    /// numbers of a SplitMix64 sequence (Steele, Lea and Flood, OOPSLA
-    /// 2014) that starts at `roll`.
+    /// Three draws made from one roll of 64 random bits.
     pub fn from_roll(roll: u64) -> DropDraws {
-        let mut state = roll;
-        DropDraws::take(|| {
-            state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
-            let mut z = state;
-            z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-            z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-            z ^ (z >> 31)
-        })
+        let mut numbers = SplitMix64(roll);
+        DropDraws::take(|| numbers.next_u64())
     }
 }
 
@@ -157,11 +143,8 @@ pub fn drop_stacks(
 /// How long breaking leaves takes, the same for every tree type: the hand
 /// time of their hardness, for the hand and for every tool. In creative mode
 /// every block breaks at once.
-pub fn break_time(_tool: Option<Tool>, mode: GameMode) -> Duration {
-    if mode == GameMode::Creative {
-        return Duration::ZERO;
-    }
-    times::HARDNESS_0_2.hand_time(true)
+pub fn break_time(tool: Option<Tool>, mode: GameMode) -> Duration {
+    times::HARDNESS_0_2.break_time(None, true, tool, mode)
 }
 
 /// One leaves block, or its item: the tree-type state.
@@ -258,12 +241,6 @@ impl Leaves {
             0
         };
         LeafDrops { sapling, sticks }
-    }
-
-    /// Whether two items share one inventory slot: the same tree type only
-    /// (`specification/ITEMS.md`, Inventory and stacking).
-    pub fn stacks_with(self, other: Leaves) -> bool {
-        self == other
     }
 
     /// The logical name of the face texture, for the asset lookup (`src/assets.rs`).
@@ -367,47 +344,6 @@ mod tests {
         Material::Gold,
         Material::Diamond,
     ];
-    const CLASSES: [ToolClass; 6] = [
-        ToolClass::Pickaxe,
-        ToolClass::Axe,
-        ToolClass::Shovel,
-        ToolClass::Hoe,
-        ToolClass::Scissors,
-        ToolClass::Sword,
-    ];
-    const SCISSORS: Option<Tool> = Some(Tool {
-        class: ToolClass::Scissors,
-        material: Material::Iron,
-    });
-
-    /// Every breaker: the hand and every tool of every class and material.
-    fn breakers() -> Vec<Option<Tool>> {
-        let tools = CLASSES
-            .into_iter()
-            .flat_map(|class| MATERIALS.map(|material| Some(Tool { class, material })));
-        std::iter::once(None).chain(tools).collect()
-    }
-
-    /// Every breaker but the scissors.
-    fn not_scissors() -> impl Iterator<Item = Option<Tool>> {
-        breakers()
-            .into_iter()
-            .filter(|tool| !matches!(tool, Some(t) if t.class == ToolClass::Scissors))
-    }
-
-    /// Draws that give every outcome: a whole number of rounds of 20, 50 and 2.
-    fn every_draw() -> impl Iterator<Item = DropDraws> {
-        (0..100u64).flat_map(|sapling| {
-            (0..100u64).flat_map(move |sticks| {
-                (0..2u64).map(move |stick_count| DropDraws {
-                    sapling,
-                    sticks,
-                    stick_count,
-                })
-            })
-        })
-    }
-
     /// A small world: the given places hold logs or leaves, every other place
     /// holds something else.
     fn world(logs: &[IVec3], leaves: &[IVec3]) -> impl Fn(IVec3) -> Holds {

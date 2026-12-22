@@ -25,7 +25,7 @@ use crate::player::air::{FULL_AIR, PlayerAir};
 use crate::player::movement::Body;
 use crate::tick::TICKS_PER_SECOND;
 
-use crate::theme::{Paint, Tint};
+use crate::theme::{Paint, Tint, visible_if};
 
 use super::HudPart;
 use super::hotbar::HotbarGroup;
@@ -229,11 +229,7 @@ fn show_segments(
                 fill.margin = UiRect::horizontal(auto());
             }
             if let Ok(mut burst) = bursts.get_mut(*child) {
-                *burst = if matches!(state, Share::Burst(_)) {
-                    Visibility::Inherited
-                } else {
-                    Visibility::Hidden
-                };
+                *burst = visible_if(matches!(state, Share::Burst(_)));
             }
         }
     }
@@ -254,11 +250,7 @@ fn show_row(
     let unsettled = segments
         .iter()
         .any(|segment| segment.state.is_some_and(|state| state != Share::Full));
-    let wanted = if air_not_full || unsettled {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    };
+    let wanted = visible_if(air_not_full || unsettled);
     for mut visibility in &mut rows {
         visibility.set_if_neq(wanted);
     }

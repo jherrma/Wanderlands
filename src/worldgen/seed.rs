@@ -50,9 +50,7 @@ impl WorldSeed {
     /// of a place gets the same numbers.
     pub fn stream_at(self, name: &str, x: i32, z: i32) -> SeedStream {
         let place = u64::from(x as u32) | (u64::from(z as u32) << 32);
-        SeedStream::new(splitmix_finalise(
-            stream_key(self.0, name) ^ splitmix_finalise(place),
-        ))
+        SeedStream::new(mix(stream_key(self.0, name) ^ mix(place)))
     }
 }
 
@@ -104,17 +102,21 @@ impl SeedStream {
 }
 
 /// SplitMix64 (Steele, Lea and Flood, "Fast splittable pseudorandom number
-/// generators", OOPSLA 2014), used to fill the state of a stream.
-struct SplitMix64(u64);
+/// generators", OOPSLA 2014), used to fill the state of a stream and wherever
+/// a few random numbers are made from one seed.
+#[derive(Debug, Clone)]
+pub struct SplitMix64(pub u64);
 
 impl SplitMix64 {
-    fn next_u64(&mut self) -> u64 {
+    /// The next random number.
+    pub fn next_u64(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        splitmix_finalise(self.0)
+        mix(self.0)
     }
 }
 
-fn splitmix_finalise(mut z: u64) -> u64 {
+/// The finaliser of SplitMix64: mixes every bit of a number into every other.
+pub fn mix(mut z: u64) -> u64 {
     z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
     z ^ (z >> 31)
@@ -133,7 +135,7 @@ fn fnv1a_64(hash: u64, bytes: &[u8]) -> u64 {
 /// so no other seed and name give the same bytes to hash.
 fn stream_key(seed: u64, name: &str) -> u64 {
     let hash = fnv1a_64(FNV_OFFSET_BASIS, &seed.to_le_bytes());
-    splitmix_finalise(fnv1a_64(hash, name.as_bytes()))
+    mix(fnv1a_64(hash, name.as_bytes()))
 }
 
 #[cfg(test)]

@@ -1,24 +1,16 @@
-//! Wooden stairs and stone stairs (issue #137): their ids, tree-type and
-//! facing states, the facing a placed stair takes, drops, breaking times and
-//! stacking.
+//! Wooden stairs and stone stairs (issue #137): their ids, tree-type and facing
+//! states, the facing a placed stair takes, drops and breaking times.
 //!
 //! Wooden stairs are one block kind with a tree-type state and a facing state;
 //! stone stairs are one block kind with a facing state. Their items keep the
 //! tree type but not the facing (`specification/BLOCKS.md`, Stairs;
 //! `specification/ITEMS.md`; `game-mechanics/BLOCKS.md`, Blocks: ids and
-//! states). The block registry (issue #14) is not on `main` yet, so these kinds
-//! are a small table here, beside `blocks`, `stone` and `wood`, whose tool,
-//! id and tree types they share. Walking up stairs is in `player::movement`;
-//! creatures climbing them are a separate issue. The recipes are in `recipes`.
+//! states). Walking up stairs is in `player::movement`; creatures climbing them
+//! are a separate issue. The recipes are in `recipes`.
 //!
 //! Left open by the game spec, and so not here: whether light passes through
 //! stairs (`game-mechanics/BLOCKS.md`, Blocks: properties) and the look of
 //! stone stairs.
-
-#![allow(
-    dead_code,
-    reason = "placing, breaking, drops and the inventory are not written yet"
-)]
 
 use std::f32::consts::FRAC_PI_2;
 use std::time::Duration;
@@ -29,10 +21,9 @@ use crate::items::tools::{Tool, ToolClass};
 
 use crate::blocks::kinds::wood::{WoodBlock, WoodKind};
 use crate::blocks::state::{BlockStates, FACING};
-use crate::blocks::times::{self, WOODEN_BLOCK_BURN_TICKS};
+use crate::blocks::times;
 use crate::blocks::tree_type::TreeType;
 use crate::modes::GameMode;
-use crate::tick::TICK;
 
 /// The direction a placed stair faces: one of the four horizontal directions.
 /// North is -Z, east is +X, south is +Z and west is -X.
@@ -189,21 +180,6 @@ impl Stairs {
         }
     }
 
-    /// Stairs are solid (`game-mechanics/BLOCKS.md`, Blocks: properties).
-    pub fn is_solid(self) -> bool {
-        true
-    }
-
-    /// Stairs can be placed (`game-mechanics/BLOCKS.md`, Blocks: properties).
-    pub fn is_placeable(self) -> bool {
-        true
-    }
-
-    /// Stairs give no light (`game-mechanics/BLOCKS.md`, Blocks: properties).
-    pub fn light(self) -> u8 {
-        0
-    }
-
     /// The stair block placed by a player whose view turns by `yaw`: it faces
     /// the player (`specification/BLOCKS.md`, Stairs).
     pub fn placed(self, yaw: f32) -> StairBlock {
@@ -213,52 +189,23 @@ impl Stairs {
         }
     }
 
-    /// Whether two items share one inventory slot: the same kind and the same
-    /// state (`specification/ITEMS.md`, Inventory and stacking), so the wooden
-    /// stairs of different tree types do not.
-    pub fn stacks_with(self, other: Stairs) -> bool {
-        self == other
-    }
-
     /// How long breaking it takes, by hand (`None`) or with a tool. Wooden
     /// stairs take the times of planks, faster with the axe; stone stairs are
     /// faster with the pickaxe. A tool of another class works like the hand
     /// (`game-mechanics/BREAKING-TIMES.md`). In creative mode every block
     /// breaks at once.
     pub fn break_time(self, tool: Option<Tool>, mode: GameMode) -> Duration {
-        if mode == GameMode::Creative {
-            return Duration::ZERO;
-        }
-        match (self, tool) {
-            (
-                Stairs::Wooden(_),
-                Some(Tool {
-                    class: ToolClass::Axe,
-                    material,
-                }),
-            ) => times::HARDNESS_2_0.tool_time(material, true),
-            (Stairs::Wooden(_), _) => times::HARDNESS_2_0.hand_time(true),
+        let (hardness, class, collects) = match self {
+            Stairs::Wooden(_) => (times::HARDNESS_2_0, ToolClass::Axe, true),
             // Stone stairs need a pickaxe to give their drop, so only a
             // pickaxe collects them.
-            (
-                Stairs::Stone,
-                Some(Tool {
-                    class: ToolClass::Pickaxe,
-                    material,
-                }),
-            ) => times::HARDNESS_1_5.tool_time(material, true),
-            (Stairs::Stone, _) => times::HARDNESS_1_5.hand_time(false),
-        }
-    }
-
-    /// How long one item burns as fuel in the furnace: wooden stairs 15 s;
-    /// stone stairs are not fuel (`specification/RECIPES.md`, The furnace;
-    /// `game-mechanics/FURNACE.md`, Fuel).
-    pub fn burn_time(self) -> Option<Duration> {
-        match self {
-            Stairs::Wooden(_) => Some(TICK * WOODEN_BLOCK_BURN_TICKS),
-            Stairs::Stone => None,
-        }
+            Stairs::Stone => (
+                times::HARDNESS_1_5,
+                ToolClass::Pickaxe,
+                tool.is_some_and(|tool| tool.class == ToolClass::Pickaxe),
+            ),
+        };
+        hardness.break_time(Some(class), collects, tool, mode)
     }
 
     /// The logical name of the face texture, for the asset lookup

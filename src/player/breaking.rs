@@ -30,6 +30,7 @@ use crate::modes::GameMode;
 use crate::player::ground::BlockEditor;
 use crate::player::hunger::{BREAK_UNITS, PlayerHunger};
 use crate::player::pointing::{Pointed, PointedAt};
+use crate::worldgen::seed::SplitMix64;
 
 /// How far the player has come in breaking one block.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -224,15 +225,12 @@ fn break_block<G: BlockEditor>(
 }
 
 /// The random bits for a drop that goes by chance, as that of high grass or
-/// of leaves broken with the scissors: a number mixed from the place alone
-/// (splitmix64), the same on every platform, with no clock.
+/// of leaves broken with the scissors: a number mixed from the place alone,
+/// the same on every platform, with no clock.
 pub(super) fn drop_roll(pos: IVec3) -> u64 {
     let place = (u64::from(pos.x as u32) << 32 | u64::from(pos.z as u32))
         ^ u64::from(pos.y as u32).rotate_left(21);
-    let mut z = place.wrapping_add(0x9E37_79B9_7F4A_7C15);
-    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    z ^ (z >> 31)
+    SplitMix64(place).next_u64()
 }
 
 #[cfg(test)]

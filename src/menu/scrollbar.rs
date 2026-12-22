@@ -8,7 +8,7 @@ use bevy::{
     ui_widgets::{ControlOrientation, Scrollbar, ScrollbarThumb},
 };
 
-use crate::theme::{Fill, Paint};
+use crate::theme::{Fill, Paint, visible_if};
 
 /// The width of a scrollbar (`game-mechanics/INTERFACE.md`, Interface:
 /// shapes).
@@ -46,6 +46,32 @@ pub(crate) fn scrollbar(area: Entity, right: f32, ends: f32) -> impl Bundle {
     )
 }
 
+/// Where the rows scroll to, in interface units from their top: `scroll`
+/// moved by the wheel turned by `turned` (up is positive), then just far
+/// enough to show the selected row, given by its top and its bottom counted
+/// from the top of the rows, if there is one to show, with the rows `content`
+/// high seen through an area `view` high.
+pub(crate) fn rows_offset(
+    scroll: f32,
+    turned: f32,
+    row: Option<(f32, f32)>,
+    content: f32,
+    view: f32,
+) -> f32 {
+    let furthest = (content - view).max(0.0);
+    let mut wanted = scroll - turned;
+    if let Some((top, bottom)) = row {
+        // Down far enough to show the row's foot, then up far enough to
+        // show its head, which wins in an area lower than the row.
+        wanted = wanted.max(bottom - view).min(top);
+    }
+    if wanted.is_finite() {
+        wanted.clamp(0.0, furthest)
+    } else {
+        0.0
+    }
+}
+
 /// A scrollbar shows while its area holds more than fits.
 pub(super) fn show_scrollbars(
     areas: Query<&ComputedNode>,
@@ -56,10 +82,6 @@ pub(super) fn show_scrollbars(
         let scrolls = areas
             .get(bar.target)
             .is_ok_and(|area| area.content_size().y > area.size().y + 0.5);
-        visibility.set_if_neq(if scrolls {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
+        visibility.set_if_neq(visible_if(scrolls));
     }
 }

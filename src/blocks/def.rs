@@ -72,13 +72,8 @@ impl BlockDef {
 /// another class than the block's faster class works like the hand. Every
 /// kind of this shape needs no tool, so every breaker collects it.
 pub fn break_time(def: &BlockDef, tool: Option<Tool>, mode: GameMode) -> Duration {
-    if mode == GameMode::Creative {
-        return Duration::ZERO;
-    }
-    match tool {
-        Some(tool) if tool.class == def.faster_with => def.hardness.tool_time(tool.material, true),
-        _ => def.hardness.hand_time(true),
-    }
+    def.hardness
+        .break_time(Some(def.faster_with), true, tool, mode)
 }
 
 /// What breaking `def` gives: the item's full id and the count. Dirt and the

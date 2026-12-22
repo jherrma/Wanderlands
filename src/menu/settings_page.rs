@@ -34,7 +34,7 @@
 
 use bevy::{
     image::ImageSampler,
-    input::mouse::{MouseScrollUnit, MouseWheel},
+    input::mouse::MouseWheel,
     picking::hover::Hovered,
     prelude::*,
     ui_widgets::{
@@ -51,14 +51,14 @@ use super::navigation::{
     selection_step, show_button_state, show_focus, side_step, stepped,
 };
 use super::pause_menu::PauseScreen;
-use super::scrollbar::{SCROLLBAR_ROOM, scrollbar};
+use super::scrollbar::{SCROLLBAR_ROOM, rows_offset, scrollbar};
 use super::slider::{place_fill, place_thumb, slider_track};
 use super::submenu::{BACK_LABEL, panel_head, sized_panel, submenu_screen};
 use super::switch::{
     ROW_SWITCH_HEIGHT, SECTION_SWITCH_HEIGHT, SwitchSide, switch_side, switch_track,
 };
 use crate::assets::lookup::AssetLookup;
-use crate::controls::{Action, Controls};
+use crate::controls::{Action, Controls, wheel_scroll};
 use crate::settings::{
     ColourScheme, DISTANCE_CHOICES, FIELD_OF_VIEW_STEP, MAX_FIELD_OF_VIEW, MAX_SENSITIVITY,
     MAX_TURN_SPEED, MAX_VOLUME, MIN_FIELD_OF_VIEW, MIN_SENSITIVITY, MIN_TURN_SPEED, Quality,
@@ -70,7 +70,7 @@ use crate::storage::DataFolder;
 use crate::text::font::{interface_text, painted_text, text_font};
 use crate::theme::{
     CONTENT_WIDTH, Dimmed, Edge, Fill, Ink, Paint, ROW_HEIGHT, SLOT_CORNER, SPACE_TINY, TextStyle,
-    focus_ring,
+    display_if, focus_ring,
 };
 
 /// The name of the settings page, and the label of the buttons that open
@@ -135,8 +135,7 @@ impl SettingsSection {
         }
     }
 
-    /// The rows of the section, in the order of the page. The shadows row
-    /// is left out where the game does not offer shadows.
+    /// The rows of the section, in the order of the page.
     fn rows(self) -> Vec<SettingsAction> {
         match self {
             SettingsSection::Input => vec![
@@ -224,7 +223,7 @@ pub enum Ladder {
 }
 
 impl Ladder {
-    /// The ladders the game offers here, in the order of the page.
+    /// The ladders, in the order of the page.
     pub fn offered() -> impl Iterator<Item = Ladder> {
         [Ladder::AntiAliasing, Ladder::Shadows].into_iter()
     }
@@ -512,7 +511,7 @@ pub enum SettingsAction {
     /// The row of a setting with quality steps: activating it turns the
     /// setting on or off, keeping its step. The left and right keys step it
     /// down and up while it is selected, and a side of the row's switch
-    /// chooses its step. Shadows are a row only where the game offers them.
+    /// chooses its step.
     Ladder(Ladder),
     /// Opens the screen for changing the keys and buttons.
     KeysAndButtons,
@@ -528,8 +527,7 @@ impl SettingsAction {
         }
     }
 
-    /// The switch the row turns over, if it is a switch row or a ladder
-    /// row offered here.
+    /// The switch the row turns over, if it is a switch row or a ladder row.
     fn switch(self) -> Option<Switch> {
         match self {
             SettingsAction::Switch(switch) => Some(switch),
@@ -537,10 +535,10 @@ impl SettingsAction {
         }
     }
 
-    /// The ladder the row steps, if it is a ladder row offered here.
+    /// The ladder the row steps, if it is a ladder row.
     fn ladder(self) -> Option<Ladder> {
         match self {
-            SettingsAction::Ladder(ladder) => Ladder::offered().find(|offered| *offered == ladder),
+            SettingsAction::Ladder(ladder) => Some(ladder),
             _ => None,
         }
     }
@@ -768,19 +766,15 @@ impl Plugin for SettingsPagePlugin {
                     scroll_rows,
                 )
                     .chain()
-                    .run_if(page_open),
+                    .run_if(
+                        in_state(MenuScreen::Settings).or_else(in_state(PauseScreen::Settings)),
+                    ),
             )
             .add_observer(on_settings_action)
             .add_observer(on_step_chosen)
             .add_observer(on_scheme_chosen)
             .add_observer(on_slider_change);
     }
-}
-
-/// True while the settings page is open, from either menu.
-fn page_open(menu: Option<Res<State<MenuScreen>>>, pause: Option<Res<State<PauseScreen>>>) -> bool {
-    menu.is_some_and(|menu| *menu.get() == MenuScreen::Settings)
-        || pause.is_some_and(|pause| *pause.get() == PauseScreen::Settings)
 }
 
 /// Spawns the page, removed again when `screen` is left.
@@ -874,23 +868,13 @@ fn spawn_row(rows: &mut ChildSpawnerCommands, row: SettingsAction, settings: &Se
     }
 }
 
-/// How the place of a section's rows is shown: in the column while the
-/// section is open, not at all otherwise.
-fn section_display(section: SettingsSection, open: SettingsSection) -> Display {
-    if section == open {
-        Display::Flex
-    } else {
-        Display::None
-    }
-}
-
 /// The place of the rows of `section`. It keeps its height where the panel is
 /// lower, so that a row is cut off there and never squeezed.
 fn section_rows(section: SettingsSection, open: SettingsSection) -> impl Bundle {
     (
         SectionRows(section),
         Node {
-            display: section_display(section, open),
+            display: display_if(section == open),
             width: px(ROW_WIDTH),
             flex_shrink: 0.0,
             // So that the rounding to whole pixels cuts nothing off the last
@@ -945,11 +929,7 @@ fn setting_name(name: &str, hint: &str, part: impl Bundle) -> impl Bundle {
                 Text::new(hint),
                 painted_text(TextStyle::Hint, Paint::SecondaryText),
                 Node {
-                    display: if hint.is_empty() {
-                        Display::None
-                    } else {
-                        Display::Flex
-                    },
+                    display: display_if(!hint.is_empty()),
                     ..default()
                 },
             ),
@@ -1319,11 +1299,7 @@ fn memory_warning(settings: &Settings) -> impl Bundle {
 
 /// The warning box is there only below the recommended minimum.
 fn warning_display(settings: &Settings) -> Display {
-    if settings.script_memory < RECOMMENDED_SCRIPT_MEMORY {
-        Display::Flex
-    } else {
-        Display::None
-    }
+    display_if(settings.script_memory < RECOMMENDED_SCRIPT_MEMORY)
 }
 
 /// The logical name of the warning mark in a scheme.
@@ -1390,26 +1366,24 @@ fn opened_from_main_menu(menu: Option<&State<MenuScreen>>) -> bool {
 fn step_slider(
     kind: SliderKind,
     step: isize,
-    settings: &mut Settings,
+    settings: &mut ResMut<Settings>,
     data_folder: Option<&DataFolder>,
 ) {
-    let stop = kind.stop(settings) as isize + step;
-    let stop = stop.clamp(0, kind.last_stop() as isize) as usize;
+    let stop = kind.stop(settings).saturating_add_signed(step);
     set_slider(kind, stop, settings, data_folder);
 }
 
 /// Sets the `kind` slider's setting to the value at `stop`, and writes the
-/// settings when that changed them.
+/// settings when that changed them; only then do they count as changed.
 fn set_slider(
     kind: SliderKind,
     stop: usize,
-    settings: &mut Settings,
+    settings: &mut ResMut<Settings>,
     data_folder: Option<&DataFolder>,
 ) {
-    let mut changed = *settings;
+    let mut changed = **settings;
     kind.set_stop(&mut changed, stop);
-    if changed != *settings {
-        *settings = changed;
+    if settings.set_if_neq(changed) {
         store_settings(data_folder, settings);
     }
 }
@@ -1466,12 +1440,7 @@ fn navigate_with_keys(
         }
     } else if let Some(kind) = selection.0.slider() {
         if step != 0 {
-            // Only a real change marks the settings as changed.
-            let mut changed = *settings;
-            step_slider(kind, step, &mut changed, data_folder.as_deref());
-            if changed != *settings {
-                *settings = changed;
-            }
+            step_slider(kind, step, &mut settings, data_folder.as_deref());
         }
     } else if let Some(ladder) = selection.0.ladder() {
         let quality = ladder.stepped(&settings, step);
@@ -1496,32 +1465,6 @@ fn navigate_with_keys(
     press_selected_on_confirm(&mut commands, &controls, &buttons, &selection.0);
 }
 
-/// Where the rows scroll to, in interface units from their top: `scroll`
-/// moved by the wheel turned by `turned` (up is positive), then just far
-/// enough to show the selected row, given by its top and its bottom counted
-/// from the top of the rows, if there is one to show, with the rows `content`
-/// high seen through an area `view` high.
-pub(crate) fn rows_offset(
-    scroll: f32,
-    turned: f32,
-    row: Option<(f32, f32)>,
-    content: f32,
-    view: f32,
-) -> f32 {
-    let furthest = (content - view).max(0.0);
-    let mut wanted = scroll - turned;
-    if let Some((top, bottom)) = row {
-        // Down far enough to show the row's foot, then up far enough to
-        // show its head, which wins in an area lower than the row.
-        wanted = wanted.max(bottom - view).min(top);
-    }
-    if wanted.is_finite() {
-        wanted.clamp(0.0, furthest)
-    } else {
-        0.0
-    }
-}
-
 /// Scrolls the rows with the mouse wheel, keeps the selected row in view when
 /// the keys move the selection, and starts a section at its top.
 fn scroll_rows(
@@ -1533,13 +1476,7 @@ fn scroll_rows(
     sections: Query<(&SectionRows, &ComputedNode, &UiGlobalTransform)>,
     rows: Query<(&SettingsAction, &ComputedNode, &UiGlobalTransform)>,
 ) {
-    let turned: f32 = wheel
-        .read()
-        .map(|turn| match turn.unit {
-            MouseScrollUnit::Line => turn.y * WHEEL_STEP,
-            MouseScrollUnit::Pixel => turn.y,
-        })
-        .sum();
+    let turned = wheel_scroll(&mut wheel, WHEEL_STEP);
     let Ok((mut scroll, area)) = areas.single_mut() else {
         return;
     };
@@ -1586,7 +1523,7 @@ fn show_sections(
     mut names: Query<(&SettingsAction, &mut SwitchSide)>,
 ) {
     for (section, mut node) in &mut rows {
-        let wanted = section_display(section.0, open.0);
+        let wanted = display_if(section.0 == open.0);
         if node.display != wanted {
             node.display = wanted;
         }
@@ -1724,12 +1661,7 @@ fn on_slider_change(
     let value = change.value.clamp(0.0, slider.0.last_stop() as f32);
     commands.entity(change.source).insert(SliderValue(value));
     let stop = value.round() as usize;
-    // Only a real change marks the settings as changed.
-    let mut changed = *settings;
-    set_slider(slider.0, stop, &mut changed, data_folder.as_deref());
-    if changed != *settings {
-        *settings = changed;
-    }
+    set_slider(slider.0, stop, &mut settings, data_folder.as_deref());
 }
 
 /// A step of a ladder row that the player chose sets the setting's step and
@@ -1796,7 +1728,7 @@ fn on_settings_action(
             let other = settings.colour_scheme.other();
             choose_scheme(other, &mut settings, data_folder.as_deref());
         }
-        // A ladder that is not offered here does nothing.
+        // Turned over above.
         SettingsAction::Switch(_) | SettingsAction::Ladder(_) => {}
         // A slider row only takes the selection; its slider and the left
         // and right keys set the value.
@@ -1818,6 +1750,7 @@ fn on_settings_action(
 mod tests {
     use super::*;
     use crate::menu::{inside, place_of};
+    use bevy::input::mouse::MouseScrollUnit;
     use bevy::state::app::StatesPlugin;
 
     use crate::app_state::AppState;

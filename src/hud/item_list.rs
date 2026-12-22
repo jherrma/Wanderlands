@@ -13,13 +13,13 @@
 //! sees a key go down ([`keep_keys_in_field`]).
 
 use bevy::input::InputSystems;
-use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
+use bevy::input::mouse::MouseWheel;
 use bevy::prelude::*;
 use bevy::ui::RelativeCursorPosition;
 
 use crate::app_state::InGameOverlay;
 use crate::assets::lookup::AssetLookup;
-use crate::controls::{InputInUse, ReadsControllers};
+use crate::controls::{InputInUse, ReadsControllers, wheel_scroll};
 use crate::inventory::pointer::{HeldStack, pick_item};
 use crate::items::list::every_item;
 use crate::items::names::item_name;
@@ -30,7 +30,7 @@ use crate::menu::submenu::{panel_head, panel_over};
 use crate::menu::text_field::{TextField, Typing, add_typing, text_field, type_key};
 use crate::modes::{GameMode, creative};
 use crate::scripting::content;
-use crate::theme::{PANEL_PADDING, Paint};
+use crate::theme::{PANEL_PADDING, Paint, display_if};
 
 use super::slot_focus::SlotPresses;
 use super::slots::{
@@ -96,13 +96,9 @@ impl Plugin for ItemListPlugin {
                     show_items,
                     (type_search, filter_items, scroll_items).chain(),
                 )
-                    .run_if(inventory_shown),
+                    .run_if(in_state(InGameOverlay::Inventory)),
             );
     }
-}
-
-fn inventory_shown(overlay: Option<Res<State<InGameOverlay>>>) -> bool {
-    overlay.is_some_and(|overlay| *overlay.get() == InGameOverlay::Inventory)
 }
 
 /// Spawns the list, `height` high.
@@ -247,11 +243,7 @@ fn filter_items(
     shown.clone_from(&field.typed);
     let wanted = field.typed.to_lowercase();
     for (item, mut node) in &mut items {
-        node.display = if item_name(&item.0).to_lowercase().contains(&wanted) {
-            Display::Flex
-        } else {
-            Display::None
-        };
+        node.display = display_if(item_name(&item.0).to_lowercase().contains(&wanted));
     }
     for mut scroll in &mut areas {
         *scroll = ScrollPosition::default();
@@ -264,14 +256,7 @@ fn scroll_items(
     panels: Query<&RelativeCursorPosition, With<ItemListPanel>>,
     mut areas: Query<(&mut ScrollPosition, &ComputedNode), With<ItemListArea>>,
 ) {
-    let turned: f32 = wheel
-        .read()
-        .map(|turn| match turn.unit {
-            MouseScrollUnit::Line => turn.y * ROW_STEP,
-            MouseScrollUnit::Pixel => turn.y,
-        })
-        .filter(|turned| turned.is_finite())
-        .sum();
+    let turned = wheel_scroll(&mut wheel, ROW_STEP);
     if turned == 0.0 || !panels.iter().any(RelativeCursorPosition::cursor_over) {
         return;
     }
@@ -338,6 +323,7 @@ mod tests {
     use crate::inventory::{HOTBAR_KEYS, INVENTORY_KEY, Inventory, InventoryPlugin, Slot};
     use crate::menu::{ControlsPlugin, inside, laid_out_menu, place_of};
     use crate::storage::DataFolder;
+    use bevy::input::mouse::MouseScrollUnit;
 
     const WINDOW: Vec2 = Vec2::new(1280.0, 720.0);
     const STONE: &str = "wanderlands:item:stone";

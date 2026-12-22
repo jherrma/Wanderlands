@@ -36,11 +36,8 @@ pub const PLACEABLE: bool = true;
 /// and for every tool, as no tool is faster on it
 /// (`game-mechanics/BREAKING-TIMES.md`, row "Glass block, glass pane": "no
 /// faster class; needs no tool"). In creative mode every block breaks at once.
-pub fn break_time(_tool: Option<Tool>, mode: GameMode) -> Duration {
-    if mode == GameMode::Creative {
-        return Duration::ZERO;
-    }
-    times::HARDNESS_0_3.hand_time(true)
+pub fn break_time(tool: Option<Tool>, mode: GameMode) -> Duration {
+    times::HARDNESS_0_3.break_time(None, true, tool, mode)
 }
 
 #[cfg(test)]

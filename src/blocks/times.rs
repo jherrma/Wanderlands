@@ -9,7 +9,8 @@
 
 use std::time::Duration;
 
-use crate::items::tools::Material;
+use crate::items::tools::{Material, Tool, ToolClass};
+use crate::modes::GameMode;
 use crate::tick::TICK;
 
 /// How hard a block is, in tenths (hardness 1.5 is `Hardness(15)`), so that
@@ -23,10 +24,6 @@ pub struct Hardness(u32);
 pub const HARDNESS_0_2: Hardness = Hardness(2);
 /// Hardness 0.3: the glass block (row "Glass block, glass pane").
 pub const HARDNESS_0_3: Hardness = Hardness(3);
-/// Hardness 0.5: dirt and sand (row "Dirt, sand").
-pub const HARDNESS_0_5: Hardness = Hardness(5);
-/// Hardness 0.6: the grass block and gravel (row "Grass block, gravel").
-pub const HARDNESS_0_6: Hardness = Hardness(6);
 /// Hardness 1.5: stone (row "Stone") and stone stairs (row "Stone stairs").
 pub const HARDNESS_1_5: Hardness = Hardness(15);
 /// Hardness 2: logs, planks and wooden stairs of every tree type (row "Log,
@@ -40,9 +37,6 @@ pub const HARDNESS_2_5: Hardness = Hardness(25);
 pub const HARDNESS_3_0: Hardness = Hardness(30);
 /// Hardness 3.5: the furnace (row "Furnace").
 pub const HARDNESS_3_5: Hardness = Hardness(35);
-/// Hardness 50: obsidian (row "Obsidian").
-pub const HARDNESS_50: Hardness = Hardness(500);
-
 /// The speed of the hand, and of a tool on a block outside its faster class.
 const HAND_SPEED: u32 = 1;
 
@@ -75,6 +69,25 @@ impl Hardness {
     /// collect the block.
     pub fn tool_time(self, material: Material, collects: bool) -> Duration {
         self.time(MATERIAL_SPEEDS[material.column()], collects)
+    }
+
+    /// How long a block of this hardness takes to break with `tool` (`None`
+    /// is the hand): faster with a tool of the class `faster`, like the hand
+    /// with any other (`specification/ITEMS.md`, Tools). `collects` says
+    /// whether this breaker can collect the block. In creative mode every
+    /// block breaks at once.
+    pub fn break_time(
+        self,
+        faster: Option<ToolClass>,
+        collects: bool,
+        tool: Option<Tool>,
+        mode: GameMode,
+    ) -> Duration {
+        match tool {
+            _ if mode == GameMode::Creative => Duration::ZERO,
+            Some(tool) if faster == Some(tool.class) => self.tool_time(tool.material, collects),
+            _ => self.hand_time(collects),
+        }
     }
 
     /// The base time (1.5 or 5 times the hardness, in seconds) divided by
