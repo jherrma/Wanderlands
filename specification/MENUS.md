@@ -29,8 +29,8 @@ This file states how the main menu and the other menus look and behave, as goal 
 
 ## The in-game menu
 
-- During play, Escape opens the in-game menu (the pause menu, a submenu) (`CONTROLS.md`). It offers **Resume**, **Save**, **Save and Quit** and **Settings**.
-- **Resume** closes the menu and returns to play. **Save** saves the world (`WORLD.md`). **Save and Quit** saves the world, leaves it and returns to the main menu. **Settings** opens the settings submenu.
+- During play, Escape opens the in-game menu (the pause menu, a submenu) (`CONTROLS.md`). It offers **Resume**, **Save**, **Save and Quit**, **Difficulty** and **Settings**.
+- **Resume** closes the menu and returns to play. **Save** saves the world (`WORLD.md`). **Save and Quit** saves the world, leaves it and returns to the main menu. **Settings** opens the settings submenu. **Difficulty** shows the world's difficulty and lets the player choose another of the four levels (`DIFFICULTY.md`). The change takes effect at once, without leaving the world, and it is saved with the world (`WORLD.md`). The pause menu marks the world's current level.
 - The pause menu does not open the world list, for now.
 - When the game cannot write its data folder, the pause menu shows a red error text at its bottom, so the player knows the world cannot be saved (`WORLD.md`, Saves). The player can still resume and play.
 
@@ -50,7 +50,7 @@ Origin: original.
 - **Input** holds the mouse sensitivity. **Sound** holds the loudness of all sounds. **Graphics** holds vertical sync, the view distance, the field of view, anti-aliasing, shadows and corner shading, in that order. **Mods** holds the script memory. Settings added later go into the section of their topic.
 - The player can set the field of view in the settings: how wide an angle of the world the view shows, measured from the bottom to the top of the picture, in degrees. A wider angle shows more of the world and makes things look smaller and farther away; a narrower angle looks zoomed in. The range and the starting value are data in `game-mechanics/PLAYER.md` (Field of view). A change applies at once, without leaving the world, and is kept between sessions.
 - The player can set the mouse sensitivity in the settings: how far the view turns for one movement of the mouse. A higher sensitivity turns the view further for the same movement, in proportion; the lowest still turns it. A new player starts at the turn the view had before the setting existed. A change applies at once, without leaving the world. The range and the starting value are open (see Open questions).
-- The player can change the world's difficulty in the settings at any time (`DIFFICULTY.md`).
+- The player can change the world's difficulty at any time in the in-game menu (see The in-game menu; `DIFFICULTY.md`). The settings do not hold it.
 - The player can change the keys and the controller buttons in the settings, on one screen (`CONTROLS.md`).
 - The player can set how fast the right stick of a controller turns the view (`CONTROLS.md`). The range and the starting value are data in `game-mechanics/CONTROLLER.md`.
 - The player can set the game to save the world automatically every few minutes, and choose how many (`WORLD.md`). The choices and the starting value are data in `game-mechanics/SAVING.md`.
@@ -103,5 +103,5 @@ Origin: original. A tool for tuning world generation. It exists only in debug bu
 - What range, steps and starting value does the mouse sensitivity have? They are to become data in the game spec (issue #653).
 - Which controller buttons are confirm and cancel in the menus?
 - On the death screen, does a controller button held or pressed at the moment of death close the screen, as Space does not on the keyboard?
-- Which settings, besides the difficulty, the keys and controller buttons, the controller turn speed, the auto-save and the view distance, does the settings submenu offer in the MVP? Graphics settings are a proposal (`proposals/GRAPHICS.md`).
+- Which settings, besides the keys and controller buttons, the controller turn speed, the auto-save and the view distance, does the settings submenu offer in the MVP? Graphics settings are a proposal (`proposals/GRAPHICS.md`).
 - Script memory: are the choices, the recommended minimum, the starting value and the rule for the largest choice in `game-mechanics/MISC.md` (Script memory) right? Does the setting belong in a section **Mods** of its own? Where does the player see the message about a stopped script: on the main menu, in the world, or both?
