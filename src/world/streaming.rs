@@ -30,9 +30,10 @@ use bevy::tasks::{AsyncComputeTaskPool, Task};
 use crate::app_state::{AppState, playing};
 use crate::blocks::breaking::LAVA_ID;
 use crate::blocks::kinds::air::AIR_ID;
-use crate::blocks::kinds::crops::Crop;
+use crate::blocks::kinds::crops::{Crop, TILLED_DIRT_ID};
 use crate::blocks::kinds::leaves;
 use crate::blocks::kinds::wood::{LogAxis, WoodKind};
+use crate::blocks::soil_water::{Soil, SoilWait, Soils};
 use crate::blocks::state::{BlockStates, NO_STATES};
 use crate::blocks::state::{ORIENTATION, TREE_TYPE};
 use crate::blocks::tree_type::TreeType;
@@ -92,6 +93,9 @@ pub struct MadeWorld {
     loaded_leaves: BTreeSet<(i32, i32, i32)>,
     /// The crops in the made chunks, as (x, y, z), for crop growth.
     crops: BTreeSet<(i32, i32, i32)>,
+    /// The tilled dirt in the made chunks, with how far each is on its way to
+    /// turning wet or dry.
+    soils: Soils,
     /// Chunks made from the seed on other cores and not put into the world
     /// yet (issue #702), each with the seed and tuning it was made with.
     ready: HashMap<IVec2, (WorldSeed, Tuning, SeedChunk)>,
@@ -234,6 +238,7 @@ impl MadeWorld {
             leaf_touched: BTreeSet::new(),
             loaded_leaves: BTreeSet::new(),
             crops: BTreeSet::new(),
+            soils: Soils::new(),
             ready: HashMap::new(),
             items: Vec::new(),
             next_item: 1,
@@ -448,6 +453,11 @@ impl MadeWorld {
         } else {
             self.crops.remove(&pos.into());
         }
+        if id == TILLED_DIRT_ID {
+            self.soils.entry(pos.into()).or_default();
+        } else {
+            self.soils.remove(&pos.into());
+        }
         if let Some(made) = self.chunks.get_mut(&chunk) {
             match level {
                 Some(level) => made.levels.insert(pos, level),
@@ -511,6 +521,13 @@ impl MadeWorld {
             .filter(|(_, kind)| crop_kinds.contains(kind))
             .map(|(index, _)| place_of(index))
             .collect();
+        let tilled_dirt = self.registry.kind(TILLED_DIRT_ID);
+        let loaded_soils: Vec<IVec3> = blocks
+            .iter()
+            .enumerate()
+            .filter(|&(_, &kind)| tilled_dirt == Some(kind))
+            .map(|(index, _)| place_of(index))
+            .collect();
         let top = blocks
             .iter()
             .rposition(|&kind| kind != AIR)
@@ -536,6 +553,13 @@ impl MadeWorld {
             .retain(|&pos| BlockWorld::chunk_of(IVec3::from(pos)) != chunk);
         self.crops
             .extend(loaded_crops.into_iter().map(<(i32, i32, i32)>::from));
+        self.soils
+            .retain(|&pos, _| BlockWorld::chunk_of(IVec3::from(pos)) != chunk);
+        self.soils.extend(
+            loaded_soils
+                .into_iter()
+                .map(|pos| (pos.into(), Soil::default())),
+        );
         self.restamp(chunk, None);
         Ok(())
     }
@@ -804,6 +828,31 @@ impl MadeWorld {
         self.crops.iter().copied().map(IVec3::from).collect()
     }
 
+    /// The tilled dirt in the made chunks, for turning it wet and dry.
+    pub fn soils_mut(&mut self) -> &mut Soils {
+        &mut self.soils
+    }
+
+    /// The tilled dirt of `chunk` that is on its way to turning wet or dry,
+    /// with how far it is, in a fixed order.
+    pub fn soil_waits_in(&self, chunk: IVec2) -> impl Iterator<Item = (IVec3, SoilWait)> + '_ {
+        self.soils
+            .iter()
+            .map(|(&pos, soil)| (IVec3::from(pos), soil.wait))
+            .filter(move |&(pos, wait)| {
+                wait != SoilWait::default() && BlockWorld::chunk_of(pos) == chunk
+            })
+    }
+
+    /// Puts back how far the tilled dirt at `pos` is on its way to turning
+    /// wet or dry, as a save held it. A place without tilled dirt, as a
+    /// damaged save could name, is left out.
+    pub fn load_soil_wait(&mut self, pos: IVec3, wait: SoilWait) {
+        if let Some(soil) = self.soils.get_mut(&pos.into()) {
+            soil.wait = wait;
+        }
+    }
+
     /// Takes the leaves a save put back since leaf decay last looked.
     pub fn take_loaded_leaves(&mut self) -> Vec<IVec3> {
         std::mem::take(&mut self.loaded_leaves)
@@ -974,6 +1023,7 @@ impl MadeWorld {
         ] {
             places.retain(outside);
         }
+        self.soils.retain(|pos, _| outside(pos));
     }
 
     /// Makes the chunks `chunks` from the seed, each on a core of its own
