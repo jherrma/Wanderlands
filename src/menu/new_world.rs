@@ -166,8 +166,11 @@ impl NewWorldForm {
     fn type_key(&mut self, action: NewWorldAction, input: &KeyboardInput) {
         match action {
             NewWorldAction::Name => {
+                let before = self.name.clone();
                 type_key(&mut self.name, input, fits_world_name);
-                self.problem = None;
+                if self.name != before {
+                    self.problem = None;
+                }
             }
             NewWorldAction::Seed => type_key(&mut self.seed, input, |seed| {
                 seed_of(seed).is_some() && seed.len() <= MAX_SEED_DIGITS
@@ -868,6 +871,16 @@ mod tests {
         app.update();
         assert_eq!(state(&app), AppState::MainMenu, "no world is made");
         assert_eq!(selected(&app), NewWorldAction::Name);
+        // The key that pressed Start is let go only now.
+        app.world_mut().write_message(KeyboardInput {
+            key_code: KeyCode::Enter,
+            logical_key: Key::Enter,
+            state: ButtonState::Released,
+            text: None,
+            repeat: false,
+            window: Entity::PLACEHOLDER,
+        });
+        app.update();
         let refusal = WorldNameError::Empty.to_string();
         assert!(texts(&mut app).contains(&refusal), "{:?}", texts(&mut app));
         type_text(&mut app, "N");
