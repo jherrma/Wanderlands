@@ -168,7 +168,7 @@ fn corner(key: u64, x: i64, z: i64) -> f64 {
 
 /// The finaliser of SplitMix64 (Steele, Lea and Flood, OOPSLA 2014): mixes
 /// every bit of a number into every other.
-fn mix(mut z: u64) -> u64 {
+pub fn mix(mut z: u64) -> u64 {
     z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
     z ^ (z >> 31)
