@@ -31,7 +31,7 @@ This file states which fluids the MVP has, how they spread and stop, how the pla
 ## New still water
 
 - Flowing water turns into still water where two or more still water blocks lie next to it on its sides (not above or below it), and the place beneath it is a block that water cannot flow into: a solid block or still water. For example, a flowing water block between two still water blocks in a row on solid ground turns into still water.
-- This is how the player makes new still water, for example by digging a channel between two still water blocks. Pouring water from a bucket is an open question in `ITEMS.md`.
+- This is how the player makes new still water, for example by digging a channel between two still water blocks. Water poured from a bucket is still water (see Buckets below).
 - Lava never does this: flowing lava never creates still lava (see Lava).
 
 ## Water and the world
@@ -44,7 +44,7 @@ This file states which fluids the MVP has, how they spread and stop, how the pla
 
 ## The player and water
 
-- The player cannot break water, and the player's reach passes through it to the block behind. The player fills an empty bucket with water by holding it and using the right mouse button on still water (`ITEMS.md`, see Buckets below). Whether the player can pour water out of a bucket again is an open question in `ITEMS.md`.
+- The player cannot break water, and the player's reach passes through it to the block behind. The player fills an empty bucket with water by holding it and using the right mouse button on still water (`ITEMS.md`, see Buckets below). The player pours it out again as in Buckets below.
 - The player can place a block in a place held by water. The block takes the place of the water, except a glass pane, which shares it (see How water spreads).
 - In water the player swims (`PLAYER.md`). The player moves more slowly than on land, sinks slowly unless they swim upwards, and can swim up, down and to the sides.
 - The player can run in water, as on land (`CONTROLS.md`): running in water is faster than swimming. How fast is data in `game-mechanics/PLAYER.md` (Player: swimming).
