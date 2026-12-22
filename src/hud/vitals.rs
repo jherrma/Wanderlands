@@ -31,8 +31,7 @@ use super::hotbar::{HOTBAR_TOP, HOTBAR_WIDTH};
 /// How many points one icon stands for, and how many icons a bar has.
 const POINTS_PER_ICON: u32 = 2;
 const ICONS: usize = (MAX_HEALTH as u32 / POINTS_PER_ICON) as usize;
-/// The edge of an icon on screen, in logical pixels: one logical pixel for
-/// each of its 16 pixels.
+/// The edge of an icon on screen, in logical pixels.
 pub(super) const ICON_SIZE: f32 = 16.0;
 /// The gap between two icons, and the gap between the bars and the hotbar.
 /// Placeholders: no spec gives them.
@@ -85,9 +84,9 @@ impl Vital {
     /// The logical name of the picture of an icon of this bar.
     fn texture(self, look: Look) -> &'static str {
         match (self, look.fill, look.saturated) {
-            (Self::Health, Fill::Full, _) => "wanderlands:ui/heart_full",
-            (Self::Health, Fill::Half, _) => "wanderlands:ui/heart_half",
-            (Self::Health, Fill::Empty, _) => "wanderlands:ui/heart_empty",
+            (Self::Health, Fill::Full, _) => "wanderlands:ui/health_full",
+            (Self::Health, Fill::Half, _) => "wanderlands:ui/health_half",
+            (Self::Health, Fill::Empty, _) => "wanderlands:ui/health_empty",
             (Self::Hunger, Fill::Full, false) => "wanderlands:ui/hunger_full",
             (Self::Hunger, Fill::Half, false) => "wanderlands:ui/hunger_half",
             (Self::Hunger, Fill::Empty, false) => "wanderlands:ui/hunger_empty",
@@ -126,7 +125,7 @@ impl VitalPictures {
             return Some(known.clone());
         }
         let (images, lookup) = (images?, lookup?);
-        let picture = images.add(lookup.texture(name));
+        let picture = images.add(lookup.icon(name));
         self.0.insert(name, picture.clone());
         Some(picture)
     }

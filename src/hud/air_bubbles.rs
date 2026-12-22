@@ -142,8 +142,8 @@ fn spawn_row(
     lookup: Option<Res<AssetLookup>>,
 ) {
     if let (Some(mut images), Some(lookup)) = (images, lookup) {
-        pictures.bubble = images.add(lookup.texture(BUBBLE_PICTURE));
-        pictures.burst = images.add(lookup.texture(BURST_PICTURE));
+        pictures.bubble = images.add(lookup.icon(BUBBLE_PICTURE));
+        pictures.burst = images.add(lookup.icon(BURST_PICTURE));
     }
     commands
         .spawn((

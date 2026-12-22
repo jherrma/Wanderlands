@@ -19,8 +19,8 @@ to 22.
 | Job | Tool | Input | Output | How an agent drives it |
 | --- | --- | --- | --- | --- |
 | Block textures (tiling faces, plants, crack stages) | Our own script (Python 3, standard library only) | pixel maps and palette in `assets-src/textures/block_art.py` | PNG, 16 by 16, 8 bit, sRGB | `python3 assets-src/textures/make_block_textures.py`; see `## Block textures` |
-| Item textures (held, dropped) | TextureCraft | glTF/GLB or OBJ mesh from Blender | PNG texture set | `texturecraft-cli mcp --headless --read-root … --write-root …` |
-| Icons and HUD art | VectorCraft | `.vectorcraft` (JSON) or SVG | SVG master, PNG at fixed sizes | `vectorcraft-cli run --in … --export …`, or `mcp` with automation roots |
+| Item, status, equipment and warning icons | Our own script (Python 3, standard library only) | shapes in `assets-src/textures/icon_art.py`, tones and block pictures from `block_art.py` | PNG, 64 by 64 (items) and 32 by 32 (the others), 8 bit, sRGB | `python3 assets-src/textures/make_icons.py`; see `## Icons` |
+| Logos, menu art and other vector art | VectorCraft | `.vectorcraft` (JSON) or SVG | SVG master, PNG at fixed sizes | `vectorcraft-cli run --in … --export …`, or `mcp` with automation roots |
 | Materials (PBR sets for blocks or entities) | MaterialCraft | `.sbs` or `.mcraft` | PNG base colour, normal, roughness, metallic, height, AO | `materialcraft-cli export <file> <dir> --format png` |
 | Textures for mobs (UV painting) | TextureCraft | GLB from Blender, `.mcmat` from MaterialCraft | PNG texture set, optional textured GLB | `texturecraft-cli` CLI or MCP |
 | Sound effects | SoundCraft | WAV/FLAC/MP3/OGG recordings we made, built-in synths | WAV (OGG encoding is not covered yet, see the OGG row below) | `soundcraft-cli run … --bounce out.wav`, or `soundcraft-cli mcp` |
@@ -55,10 +55,21 @@ to 22.
   `assets/textures/blocks/*.png` and `assets/textures/env/crack_*.png`. It stops before writing when a
   natural face breaks the rules for marks. The PNG files are never edited by hand.
 
+## Icons
+
+- **Source:** `assets-src/textures/icon_art.py` holds every icon as a short list of flat shapes. It
+  takes its tones, and the pixels of the blocks' faces, from `block_art.py`. Where the approved
+  mockups (`assets-src/ui-mockups/`) draw an icon, it has the same shapes.
+- **Rebuild:** `python3 assets-src/textures/make_icons.py` writes `assets/ui/icons/items/*.png` and
+  `assets/ui/icons/*.png`, at twice the size an icon has on screen (`game-mechanics/INTERFACE.md`,
+  Interface: icons). Run it again after a change to `block_art.py`. The PNG files are never edited by
+  hand.
+- The plain status and equipment icons are white, for the interface to paint in its own colour.
+
 ## TextureCraft
 
 - **For:** painting textures onto meshes in layers, with masks, generators and baked mesh maps,
-  then exporting texture sets. Use it for mob and item textures.
+  then exporting texture sets. Use it for mob textures.
 - **Repository:** https://github.com/storytold/texturecraft. Latest release v0.7.2
   (2026-12-08), last commit 2026-12-09. The README calls it "in active development" and lists
   unsigned builds and missing features (pen pressure on Linux and macOS, Alembic animation).
@@ -72,14 +83,14 @@ to 22.
 - **Formats:** reads glTF/GLB, FBX, COLLADA, USD, Alembic, OBJ, PLY, STL and MaterialCraft
   `.mcmat`; writes PNG, JPEG, TGA, TIFF, BMP, WebP, EXR, HDR (8, 16 or 32 bit), and textured OBJ,
   GLB or USD. Project file: `.tcraft`.
-- **Our layout:** `assets/textures/items/<item>.png`, `assets/textures/mobs/<mob>/<map>.png`;
-  sources in `assets-src/textures/…/<name>.tcraft`. Item textures SHOULD be PNG, 8 bit, sRGB.
+- **Our layout:** `assets/textures/mobs/<mob>/<map>.png`; sources in
+  `assets-src/textures/…/<name>.tcraft`.
 - **Limits:** built for high-resolution PBR painting. Very small pixel-art textures (16 or 32 px)
   are not its focus; whether a crisp pixel workflow works well is not verified.
 
 ## VectorCraft
 
-- **For:** icons, HUD elements, menus, logos of our own, and any flat 2D art drawn as vectors.
+- **For:** HUD elements, menus, logos of our own, and any flat 2D art drawn as vectors.
 - **Repository:** https://github.com/storytold/vectorcraft. Latest release v0.25.3
   (2026-12-07), last commit 2026-12-09. The README says **alpha** (2026-11-30).
 - **Licence:** MIT OR Apache-2.0. Allowed by rule 22. Brand assets excluded, as above.
@@ -89,8 +100,7 @@ to 22.
   command takes formats, a directory and a scale.
 - **Formats:** native `.vectorcraft` (documented JSON); SVG, PDF and `.ai` in and out; PNG, JPEG
   and WebP out; SVGZ, GIF, TIFF, BMP and more on open.
-- **Our layout:** SVG master in `assets-src/ui/<name>.vectorcraft` and `assets/ui/<name>.svg`;
-  exported PNGs in `assets/ui/icons/<name>@<size>.png` at the sizes the UI spec names.
+- **Our layout:** SVG master in `assets-src/ui/<name>.vectorcraft` and `assets/ui/<name>.svg`.
 - **Limits:** alpha; about 65% ready for real illustration work by its own estimate. Fonts used in
   text follow the rules in `## Fonts`.
 
@@ -261,10 +271,8 @@ to 22.
   can be driven headless over MCP, and it is already in the ArtCraft family. LibreSprite is the
   runner-up for people and has a real batch CLI, but it is a fork of an old Aseprite. Piskel has had
   no release since 2018. Krita and GIMP work but are general painting tools.
-- **Our layout:** Pixelorama projects in `assets-src/textures/<group>/<name>.pxo` and
-  `assets-src/ui/icons/<name>.pxo`; PhotoCraft projects as `.pcraft` in the same folders. Exports go
-  to the existing paths: `assets/textures/items/<item>.png`,
-  `assets/ui/icons/<name>@<size>.png`. Textures SHOULD be saved at their real size (16, 32 or
+- **Our layout:** Pixelorama projects in `assets-src/textures/<group>/<name>.pxo`;
+  PhotoCraft projects as `.pcraft` in the same folders. Textures SHOULD be saved at their real size (16, 32 or
   64 px), PNG, 8 bit, sRGB; scaling up is the engine's job, with nearest-neighbour sampling.
 - **Not verified:** none of the editors was installed or run. Whether Pixelorama's `--export`
   works without a display, how stable the `.pxo` format is, and whether Pixelorama's Steam listing

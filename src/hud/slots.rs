@@ -2,12 +2,10 @@
 //! display and the inventory screen: a square that shows the item it holds
 //! and how many, and a lighter edge around the hotbar slot in hand.
 //!
-//! An item kind that is a block shows the side texture of that block, in
-//! the item's state: logs and planks show the wood of their tree type. An
-//! item that is not a block, such as the stick, shows a texture of its own
-//! ([`crate::items::icons`]). An item with no texture yet shows its name
-//! instead. Every slot on
-//! screen follows the inventory whenever it changes.
+//! Every item kind shows its icon, in the item's state: logs and planks show
+//! the wood of their tree type ([`crate::items::icons`]). An item with no
+//! icon shows its name instead. Every slot on screen follows the inventory
+//! whenever it changes.
 
 use std::collections::HashMap;
 
@@ -25,8 +23,8 @@ use crate::theme::{Edge, Fill, Paint, Ring, SLOT_CORNER, TextStyle};
 pub const SLOT_SIZE: f32 = 48.0;
 /// The gap between two slots, in logical pixels. Placeholder.
 pub const SLOT_GAP: f32 = 4.0;
-/// The edge of an item's picture: twice a block texture's 16 pixels, so
-/// each of its pixels is a whole number of screen pixels.
+/// The edge of an item's picture (`game-mechanics/INTERFACE.md`, Interface:
+/// icons).
 pub const ICON_SIZE: f32 = 32.0;
 /// The edge of a slot that is not in hand.
 const SLOT_EDGE: Paint = Paint::SlotEdge;
@@ -70,7 +68,7 @@ impl ItemIcons {
             return Some(known.clone());
         }
         let (images, lookup) = (images?, lookup?);
-        let picture = lookup.texture(&name);
+        let picture = lookup.icon(&name);
         let colors = opaque_colors(&picture);
         let icon = images.add(picture);
         self.0.insert(name, (icon.clone(), colors));

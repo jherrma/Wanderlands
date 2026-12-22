@@ -74,23 +74,26 @@ def problems(name: str, picture: Picture) -> list[str]:
     return found
 
 
-def png(picture: Picture) -> bytes:
+def png_file(pixels: bytes, size: int) -> bytes:
+    """An 8 bit RGBA PNG of `pixels`, `size` pixels wide and high."""
+
     def chunk(kind: bytes, data: bytes) -> bytes:
         body = kind + data
         return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
 
-    raw = b""
-    for y in range(SIZE):
-        raw += b"\x00"
-        for x in range(SIZE):
-            raw += bytes.fromhex(picture.colour(x, y).lstrip("#").ljust(8, "F"))
-    header = struct.pack(">IIBBBBB", SIZE, SIZE, 8, 6, 0, 0, 0)  # 8 bit RGBA
+    raw = b"".join(b"\x00" + pixels[at : at + 4 * size] for at in range(0, len(pixels), 4 * size))
     return (
         b"\x89PNG\r\n\x1a\n"
-        + chunk(b"IHDR", header)
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0))
         + chunk(b"IDAT", zlib.compress(raw, 9))
         + chunk(b"IEND", b"")
     )
+
+
+def png(picture: Picture) -> bytes:
+    colours = [picture.colour(x, y) for y in range(SIZE) for x in range(SIZE)]
+    pixels = b"".join(bytes.fromhex(colour.lstrip("#").ljust(8, "F")) for colour in colours)
+    return png_file(pixels, SIZE)
 
 
 def main() -> None:
