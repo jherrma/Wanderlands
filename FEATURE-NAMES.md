@@ -80,7 +80,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - string (plain word; dropped by the archer; used for the fishing rod; origin: reference)
 - arrow (plain word; the item the archer shoots at the player; it stays in the world, the player can pick it up, and it disappears after some time if not picked up; origin: reference)
 - spawn point (where the player appears in a new world and returns after death)
-- item list (the panel next to the inventory that lists every item of the game)
+- item list (the panel next to the inventory that lists every item of the game); its title on screen: Items; the hint in its search field: Search
 - wood, stone, copper, iron, gold and diamond (tool materials, as in "iron pickaxe")
 - copper ingot
 - iron ingot
