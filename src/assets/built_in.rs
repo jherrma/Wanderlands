@@ -944,6 +944,18 @@ pub(super) const BUILT_IN_ICONS: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/ui/icons/hunger.png"),
     ),
     (
+        "wanderlands:ui/pencil",
+        include_bytes!("../../assets/ui/icons/pencil.png"),
+    ),
+    (
+        "wanderlands:ui/play",
+        include_bytes!("../../assets/ui/icons/play.png"),
+    ),
+    (
+        "wanderlands:ui/trash_can",
+        include_bytes!("../../assets/ui/icons/trash_can.png"),
+    ),
+    (
         "wanderlands:ui/warning_dark",
         include_bytes!("../../assets/ui/icons/warning_dark.png"),
     ),

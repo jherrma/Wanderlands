@@ -15,6 +15,7 @@
 //! save is not known says so and comes last.
 
 use bevy::{
+    ecs::system::SystemParam,
     input::{
         keyboard::KeyboardInput,
         mouse::{MouseScrollUnit, MouseWheel},
@@ -34,7 +35,8 @@ use crate::save::{
 use crate::storage::{DataFolder, WorldId};
 
 use super::buttons::{
-    ButtonKind, ControlState, dialog_button, foot_button, primary_foot_button, row_button,
+    ButtonKind, ControlState, dialog_button, foot_button, primary_foot_button, round_button,
+    row_button,
 };
 use super::fit::{WINDOW_ROOM, fit_window, full_size};
 use super::main_menu::{MenuScreen, NEW_WORLD_LABEL, SAVED_WORLDS_LABEL};
@@ -45,17 +47,17 @@ use super::submenu::{
     problem_text, show_problem, sized_panel, submenu_screen,
 };
 use super::text_field::{TextField, text_field, type_key};
+use crate::assets::lookup::AssetLookup;
+use crate::hud::status_bar::status_picture;
 use crate::text::font::{interface_text, painted_text};
 use crate::theme::{
     CARD_CORNER, CONTENT_WIDTH, EDGE_WIDTH, Edge, Fill, Paint, SPACE_SMALL, TextStyle,
 };
 use crate::worldgen::WorldSeed;
 
-/// The labels of the buttons of a row, of a row that is being renamed, and of
-/// the dialog, whose other button is **Delete** too. They are recorded in
-/// `FEATURE-NAMES.md`.
-pub const PLAY_LABEL: &str = "Play";
-pub const RENAME_LABEL: &str = "Rename";
+/// The labels of the buttons of the dialog and of a row that is being renamed.
+/// They are recorded in `FEATURE-NAMES.md`. The buttons of a row that is not
+/// show a picture and no label.
 pub const DELETE_LABEL: &str = "Delete";
 pub const SAVE_NAME_LABEL: &str = "Save";
 pub const CANCEL_LABEL: &str = "Cancel";
@@ -482,11 +484,8 @@ const ROW_WIDTH: f32 = CONTENT_WIDTH - SCROLLBAR_ROOM;
 const BESIDE_LINES: f32 = 18.0;
 const BESIDE_BUTTONS: f32 = 16.0;
 const UNDER_LINE: f32 = 6.0;
-/// The widths of the buttons of a row; **Save** and **Cancel** are as wide as
-/// **Rename**.
-const PLAY_WIDTH: f32 = 84.0;
-const RENAME_WIDTH: f32 = 96.0;
-const DELETE_WIDTH: f32 = 84.0;
+/// The width of **Save** and **Cancel** of a row that is being renamed.
+const RENAMING_WIDTH: f32 = 96.0;
 /// Between a question of the dialog that takes two lines and the line under it.
 const UNDER_QUESTION: f32 = 10.0;
 
@@ -528,6 +527,7 @@ fn spawn_world_list(
     folder: Option<Res<DataFolder>>,
     mut list: ResMut<WorldList>,
     mut transitions: MessageReader<StateTransitionEvent<MenuScreen>>,
+    mut pictures: PictureLoader,
 ) {
     *list = WorldList::read(folder.as_deref());
     // Going back returns to the button the new world screen came from.
@@ -577,7 +577,7 @@ fn spawn_world_list(
                 });
         });
     // The rows are there in the frame the list opens.
-    spawn_rows(&mut commands, rows, &list);
+    spawn_rows(&mut commands, rows, &list, &pictures.load());
     commands.entity(rows).insert(WorldRows {
         shown: Some(list.layout),
     });
@@ -589,6 +589,7 @@ fn show_rows(
     mut commands: Commands,
     list: Res<WorldList>,
     mut containers: Query<(Entity, &mut WorldRows, Option<&Children>)>,
+    mut pictures: PictureLoader,
 ) {
     for (container, mut rows, children) in &mut containers {
         if rows.shown == Some(list.layout) {
@@ -598,11 +599,42 @@ fn show_rows(
         for child in children.into_iter().flatten() {
             commands.entity(*child).despawn();
         }
-        spawn_rows(&mut commands, container, &list);
+        spawn_rows(&mut commands, container, &list, &pictures.load());
     }
 }
 
-fn spawn_rows(commands: &mut Commands, container: Entity, list: &WorldList) {
+/// The pictures of the buttons of a row.
+struct RowPictures {
+    play: Handle<Image>,
+    pencil: Handle<Image>,
+    trash_can: Handle<Image>,
+}
+
+/// Loads the pictures of the buttons of a row.
+#[derive(SystemParam)]
+struct PictureLoader<'w> {
+    images: Option<ResMut<'w, Assets<Image>>>,
+    lookup: Option<Res<'w, AssetLookup>>,
+}
+
+impl PictureLoader<'_> {
+    fn load(&mut self) -> RowPictures {
+        let mut picture =
+            |name| status_picture(name, self.images.as_deref_mut(), self.lookup.as_deref());
+        RowPictures {
+            play: picture("wanderlands:ui/play"),
+            pencil: picture("wanderlands:ui/pencil"),
+            trash_can: picture("wanderlands:ui/trash_can"),
+        }
+    }
+}
+
+fn spawn_rows(
+    commands: &mut Commands,
+    container: Entity,
+    list: &WorldList,
+    pictures: &RowPictures,
+) {
     commands.entity(container).with_children(|rows| {
         if list.worlds.is_empty() {
             rows.spawn((
@@ -616,7 +648,7 @@ fn spawn_rows(commands: &mut Commands, container: Entity, list: &WorldList) {
                     rows.spawn(renaming_row(typed));
                 }
                 _ => {
-                    rows.spawn(world_row(world));
+                    rows.spawn(world_row(world, pictures));
                 }
             }
         }
@@ -662,7 +694,7 @@ struct PlayButton(WorldId);
 /// The row of a world: pressing it opens the world, as its **Play** button
 /// does, and its two other buttons rename and delete it. Its lines take the
 /// room the buttons leave and are cut off at its end.
-fn world_row(world: &ListedWorld) -> impl Bundle + use<> {
+fn world_row(world: &ListedWorld, pictures: &RowPictures) -> impl Bundle + use<> {
     let line = |text: String| {
         (
             Text::new(text),
@@ -702,24 +734,21 @@ fn world_row(world: &ListedWorld) -> impl Bundle + use<> {
             (
                 PlayButton(world.id),
                 Visibility::Hidden,
-                row_button(
+                round_button(
                     WorldListAction::Open(world.id),
-                    PLAY_LABEL,
+                    pictures.play.clone(),
                     ButtonKind::Plain,
-                    PLAY_WIDTH
                 ),
             ),
-            row_button(
+            round_button(
                 WorldListAction::Rename(world.id),
-                RENAME_LABEL,
+                pictures.pencil.clone(),
                 ButtonKind::Plain,
-                RENAME_WIDTH
             ),
-            row_button(
+            round_button(
                 WorldListAction::Delete(world.id),
-                DELETE_LABEL,
+                pictures.trash_can.clone(),
                 ButtonKind::DangerText,
-                DELETE_WIDTH
             ),
         ],
     )
@@ -728,7 +757,7 @@ fn world_row(world: &ListedWorld) -> impl Bundle + use<> {
 /// The row of a world that is being renamed: a field with the typed name,
 /// **Save** and **Cancel**.
 fn renaming_row(typed: &str) -> impl Bundle + use<> {
-    let button = |action, label: &str| row_button(action, label, ButtonKind::Plain, RENAME_WIDTH);
+    let button = |action, label: &str| row_button(action, label, ButtonKind::Plain, RENAMING_WIDTH);
     (
         row_node(BESIDE_BUTTONS),
         Edge(Paint::Focus),
@@ -2019,6 +2048,68 @@ mod tests {
             assert_eq!(shown(KeyCode::ArrowRight), Vec::from_iter(first));
             assert_eq!(shown(KeyCode::ArrowDown), Vec::from_iter(second));
             assert_eq!(shown(KeyCode::ArrowDown), [], "no row is selected");
+        }
+
+        #[test]
+        fn the_buttons_of_a_row_are_round_with_a_picture_each_and_no_word() {
+            // specification/INTERFACE.md, World list; the sizes are from
+            // game-mechanics/INTERFACE.md, Interface: shapes.
+            let (folder, _guard) = scratch();
+            let saved = save_world(&folder, "aaaaaaaa", "Home");
+            assert!(saved.is_some(), "the world is saved");
+            let Some(id) = saved else { return };
+            let mut app = laid_out_menu(1.0, Vec2::new(1280.0, 720.0), folder);
+            activate(&mut app, MenuAction::SavedWorlds);
+            (0..3).for_each(|_| app.update());
+            let mut buttons = app.world_mut().query::<(
+                &WorldListAction,
+                &ButtonKind,
+                &ComputedNode,
+                &UiGlobalTransform,
+                &Children,
+            )>();
+            let mut seen: Vec<_> = buttons
+                .iter(app.world())
+                .filter(|(action, kind, ..)| {
+                    let of_the_row = [
+                        WorldListAction::Open(id),
+                        WorldListAction::Rename(id),
+                        WorldListAction::Delete(id),
+                    ];
+                    of_the_row.contains(action) && **kind != ButtonKind::Row
+                })
+                .map(|(action, _, node, at, held)| (at.translation.x, *action, node, held))
+                .collect();
+            seen.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let order: Vec<_> = seen.iter().map(|(_, action, ..)| *action).collect();
+            assert_eq!(
+                order,
+                [
+                    WorldListAction::Open(id),
+                    WorldListAction::Rename(id),
+                    WorldListAction::Delete(id)
+                ],
+                "from left to right"
+            );
+            let mut pictures = Vec::new();
+            for (_, action, node, held) in &seen {
+                assert_eq!(node.size, Vec2::splat(36.0), "{action:?}");
+                let corner = node.border_radius.top_left;
+                assert!(corner.x.min(corner.y) >= 18.0, "{action:?} is round");
+                for part in held.iter() {
+                    let part = app.world().entity(part);
+                    assert!(!part.contains::<Text>(), "{action:?} shows no word");
+                    let size = part.get::<ComputedNode>().map(|node| node.size);
+                    assert_eq!(size, Some(Vec2::splat(16.0)), "{action:?}: its picture");
+                    pictures.extend(part.get::<ImageNode>().map(|p| p.image.clone()));
+                }
+            }
+            for pair in seen.windows(2) {
+                assert_eq!(pair[1].0 - pair[0].0, 36.0 + 8.0, "8 apart");
+            }
+            assert_eq!(pictures.len(), 3, "a picture each");
+            pictures.dedup();
+            assert_eq!(pictures.len(), 3, "three different pictures");
         }
 
         #[test]

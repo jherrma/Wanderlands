@@ -9,7 +9,7 @@ use crate::glass::GLASS_EDGE;
 use crate::text::font::painted_text;
 use crate::theme::{
     BUTTON_CORNER, BUTTON_HEIGHT, BUTTON_WIDTH, COLUMN_BUTTON_HEIGHT, Edge, Fill, Glow, Ink, Paint,
-    Ring, TextStyle, focus_ring,
+    Ring, TextStyle, Tint, focus_ring,
 };
 
 /// How far a pressed button moves down (`game-mechanics/INTERFACE.md`,
@@ -24,6 +24,10 @@ const PRIMARY_FOOT_BUTTON_WIDTH: f32 = 180.0;
 const DIALOG_BUTTON_WIDTH: f32 = 180.0;
 const DEATH_BUTTON_WIDTH: f32 = 280.0;
 const ROW_BUTTON_HEIGHT: f32 = 36.0;
+/// The size of a round button of a row and of its picture
+/// (`game-mechanics/INTERFACE.md`, Interface: shapes).
+const ROUND_BUTTON: f32 = 36.0;
+const ROUND_BUTTON_PICTURE: f32 = 16.0;
 /// The width of the buttons of the in-game menu (`game-mechanics/INTERFACE.md`,
 /// Interface: screens).
 const PAUSE_BUTTON_WIDTH: f32 = 372.0;
@@ -63,7 +67,8 @@ pub struct ControlState {
     pub current: bool,
 }
 
-/// The label of a button, whose colour follows the button.
+/// The label of a button, or the white picture in place of one, whose colour
+/// follows the button.
 #[derive(Component, Debug, Clone, Copy)]
 pub struct ButtonLabel;
 
@@ -220,8 +225,8 @@ pub(super) fn death_button<A: Component>(action: A, label: &str) -> impl Bundle 
     )
 }
 
-/// A smaller button, `width` wide, that sits inside a row, such as **Rename**
-/// of a saved world.
+/// A smaller button, `width` wide, that sits inside a row, such as **Save** of
+/// a world being renamed.
 pub(super) fn row_button<A: Component>(
     action: A,
     label: &str,
@@ -231,6 +236,23 @@ pub(super) fn row_button<A: Component>(
     sized_button(action, label, kind, width, ROW_BUTTON_HEIGHT)
 }
 
+/// A round button that sits inside a row and shows a white `picture`, painted
+/// as a label is, in place of a word.
+pub(super) fn round_button<A: Component>(
+    action: A,
+    picture: Handle<Image>,
+    kind: ButtonKind,
+) -> impl Bundle + use<A> {
+    let place = Node {
+        width: px(ROUND_BUTTON_PICTURE),
+        height: px(ROUND_BUTTON_PICTURE),
+        ..default()
+    };
+    let face = (ImageNode::new(picture), Tint(Paint::Text), place);
+    let size = Vec2::splat(ROUND_BUTTON);
+    button(action, face, kind, size, ROUND_BUTTON / 2.0)
+}
+
 fn sized_button<A: Component>(
     action: A,
     label: &str,
@@ -238,16 +260,32 @@ fn sized_button<A: Component>(
     width: f32,
     height: f32,
 ) -> impl Bundle + use<A> {
+    let face = (
+        Text::new(label),
+        painted_text(TextStyle::Button, Paint::Text),
+    );
+    button(action, face, kind, Vec2::new(width, height), BUTTON_CORNER)
+}
+
+/// A button of `size` with corners of radius `corner`; `face` is its label or
+/// its picture.
+fn button<A: Component, F: Bundle>(
+    action: A,
+    face: F,
+    kind: ButtonKind,
+    size: Vec2,
+    corner: f32,
+) -> impl Bundle + use<A, F> {
     (
         action,
         Button,
         Hovered::default(),
         Node {
-            width: px(width),
-            height: px(height),
+            width: px(size.x),
+            height: px(size.y),
             flex_shrink: 0.0,
             border: UiRect::all(px(GLASS_EDGE)),
-            border_radius: BorderRadius::all(px(BUTTON_CORNER)),
+            border_radius: BorderRadius::all(px(corner)),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
             ..default()
@@ -255,11 +293,7 @@ fn sized_button<A: Component>(
         kind,
         ControlState::default(),
         focus_ring(Paint::Clear),
-        children![(
-            ButtonLabel,
-            Text::new(label),
-            painted_text(TextStyle::Button, Paint::Text)
-        )],
+        children![(ButtonLabel, face)],
     )
 }
 
@@ -278,7 +312,7 @@ type ButtonParts = (
 /// Gives every button whose state changed the look of its new state.
 pub(super) fn paint_buttons(
     mut buttons: Query<ButtonParts, Changed<ControlState>>,
-    mut labels: Query<&mut Ink, With<ButtonLabel>>,
+    mut labels: Query<(Option<&mut Ink>, Option<&mut Tint>), With<ButtonLabel>>,
 ) {
     for (kind, state, mut fill, mut edge, mut ring, mut glow, mut place, children) in &mut buttons {
         let look = kind.look(*state);
@@ -293,8 +327,14 @@ pub(super) fn paint_buttons(
         };
         place.set_if_neq(UiTransform::from_translation(Val2::px(0.0, down)));
         for child in children.into_iter().flatten() {
-            if let Ok(mut ink) = labels.get_mut(*child) {
+            let Ok((ink, tint)) = labels.get_mut(*child) else {
+                continue;
+            };
+            if let Some(mut ink) = ink {
                 ink.set_if_neq(Ink::new(look.label));
+            }
+            if let Some(mut tint) = tint {
+                tint.set_if_neq(Tint(look.label));
             }
         }
     }
@@ -415,6 +455,42 @@ mod tests {
                 for (other, other_look) in &looks[at + 1..] {
                     assert_ne!(look, other_look, "{name} and {other} in {scheme:?}");
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn the_picture_of_a_round_button_is_painted_as_a_label_is() {
+        // specification/INTERFACE.md, World list: the trash can is in the
+        // danger colour. Controls and their states: a selected button has a
+        // white label on the accent.
+        let focused = ControlState {
+            focused: true,
+            ..default()
+        };
+        for scheme in ColourScheme::ALL {
+            for (kind, state, wanted) in [
+                (ButtonKind::Plain, ControlState::default(), Paint::Text),
+                (
+                    ButtonKind::DangerText,
+                    ControlState::default(),
+                    Paint::Danger,
+                ),
+                (ButtonKind::DangerText, focused, Paint::OnAccent),
+            ] {
+                let mut app = App::new();
+                app.add_plugins((MinimalPlugins, ThemePlugin, ControlsPlugin));
+                app.world_mut().resource_mut::<Settings>().colour_scheme = scheme;
+                let button = round_button(Nothing, Handle::default(), kind);
+                app.world_mut().spawn(button).insert(state);
+                app.update();
+                let mut pictures = app.world_mut().query::<&ImageNode>();
+                let colours: Vec<Color> = pictures.iter(app.world()).map(|p| p.color).collect();
+                assert_eq!(
+                    colours,
+                    [wanted.colour(scheme)],
+                    "{kind:?} {state:?} in {scheme:?}"
+                );
             }
         }
     }

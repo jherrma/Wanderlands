@@ -1,5 +1,5 @@
-"""The icons of the interface, as data: item, status, equipment and warning icons, and two larger
-pictures: the player's figure and the arrow to a crafting result.
+"""The icons of the interface, as data: item, status, equipment, warning and button icons, and two
+larger pictures: the player's figure and the arrow to a crafting result.
 
 Original work for Wanderlands, GPL-3.0 (see ATTRIBUTION.md). Nothing here is sampled or traced.
 The look is that of specification/INTERFACE.md, Icons, and of the approved interface mockups
@@ -10,7 +10,7 @@ The tones come from `block_art.py`, and an item that is a block shows the pixels
 picture from there, so the block and its icon stay alike. `make_icons.py` writes the PNG files.
 
 An icon is a list of shapes, painted one over the other, in a box 32 units wide (items and
-equipment) or 16 units wide (status and warning).
+equipment) or 16 units wide (status, warning and row buttons).
 """
 
 import math
@@ -619,6 +619,17 @@ for scheme, colour in (("light", "#C77A1A"), ("dark", "#E59A3A")):
         Rect(7, 6, 2, 4.5, WHITE),
         Rect(7, 11.5, 2, 2, WHITE),
     ]
+
+# The pictures of the round buttons of a world list row, as the mockups draw them.
+ROW_BUTTONS: dict[str, Icon] = {
+    "play": [shape("4 2 14 8 4 14", WHITE)],
+    "pencil": [shape("11 1.5 14.5 5 6.5 13 3 9.5", WHITE), shape("2 10.5 5.5 14 1 15", WHITE)],
+    "trash_can": [
+        Rect(6, 1, 4, 2, WHITE),
+        Rect(2, 3, 12, 2, WHITE, 1),
+        shape("3.5 6.5 12.5 6.5 11.5 15 4.5 15", WHITE),
+    ],
+}
 
 EQUIPMENT: dict[str, Icon] = {
     "equipment_head": [shape("6 22 6 12 16 6 26 12 26 22 21 22 21 15 11 15 11 22", WHITE)],
