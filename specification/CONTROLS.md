@@ -113,8 +113,14 @@ origin: original.
 
 ## Changing the keys
 
-- The player can change the keys in the settings (`MENUS.md`). Each action can be given another key or mouse button.
-- The controller buttons are changed on the same screen as the keys. Each action that has a controller button can be given another controller button. Move and look stay on the two sticks.
+- The player can change the keys and mouse buttons and the controller buttons in the settings, on one screen (`MENUS.md`; its look: `INTERFACE.md`, Keys and buttons).
+- Each action of play and of opening a screen can be given another key or mouse button, except these: looking stays on the mouse, and the pause menu stays on Escape. Each action that has a controller button can be given another controller button; move and look stay on the two sticks.
+- The keys and mouse buttons of menus and of the screens with slots are fixed, so that menus always work. Their controller buttons can be changed.
+- Actions made from another follow it: running follows the key that moves forwards (pressed twice), starting and stopping flight follows jumping (twice), dropping a whole stack follows dropping one item (with Control). Running keeps its own controller button.
+- A key or button that another action uses, among the actions that can happen at the same moment, swaps the two, so no two such actions share one. Actions that cannot happen at the same moment, as jumping and confirming in a menu, may share one.
+- While an action waits for its new key or button, Escape cancels, and Escape cannot be assigned. The old one also stays after 5 seconds, or at once when something of the other device is pressed.
+- The player can set everything back to the defaults at once, after confirming.
+- The changes work at once and are kept when the game is restarted. Damaged saved bindings fall back to the defaults and are reported.
 
 ## Block highlight and crosshair
 

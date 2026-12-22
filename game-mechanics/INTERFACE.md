@@ -163,6 +163,7 @@ Sizes of the panels, at the units above.
 | World list | panel 800 by 600; rows 84 high, 8 apart |
 | Delete dialog | 420 by 196 |
 | Rename dialog | 420 by 218 |
+| Keys and buttons | the settings panel; list 428 high; group line 40 high, its name 13 semi-bold in the accent text colour; row 52 high; binding button 190 by 36, 12 apart, its picture 18 across, its name 13 semi-bold; Change 140 wide; Reset to defaults 180 wide |
 | On-screen keyboard | panel 784 by 216, centred, 10 above the bottom edge, padding 16; keys 68 by 40, 8 apart, corner radius 12; the end keys of the two lower rows 106 wide, the space 372; a panel moves up where it would come closer than 12 to the keyboard, and no higher than 10 below the top edge |
 | New world | panel 564 by 472 |
 | Settings | panel 800 by 600; each setting one row 66 high |
