@@ -1,7 +1,8 @@
-//! The debug overlay: during play, F3 shows and hides two small glass sheets
-//! (`specification/CONTROLS.md`, Debug overlay). Which lines they hold, and
-//! in which order, is in `specification/INTERFACE.md` (Debug overlay); how
-//! each line is written follows the approved mockup (`assets-src/ui-mockups/`).
+//! The debug overlay: during play, F3 shows and hides lines of large text in
+//! the top left and top right corners, directly over the world
+//! (`specification/CONTROLS.md`, Debug overlay). Which lines they are, in
+//! which order, and how they look is in `specification/INTERFACE.md` (Debug
+//! overlay).
 //!
 //! The game does not work out light from the sky yet (issue #189), so the
 //! light level of a place is not known and its line shows [`UNKNOWN`].
@@ -26,7 +27,6 @@ use super::HudPart;
 use crate::app_state::{AppState, InGameOverlay, WINDOW_TITLE, playing};
 use crate::blocks::kinds::stairs::Facing;
 use crate::controls::{Action, Controls};
-use crate::glass::{GLASS_EDGE, glass_sheet};
 use crate::player::movement::Body;
 use crate::render::flat_world::{CHUNK_SIDE, DrawnChunks, DrawnWorld};
 use crate::scripting::ScriptMemory;
@@ -42,19 +42,32 @@ pub const TOGGLE_KEY: KeyCode = KeyCode::F3;
 /// How long frames and ticks are counted before the shown rate changes, in
 /// seconds of real time. Template value: the spec leaves it open.
 const MEASURE_SECONDS: f32 = 1.0;
-/// The width of a sheet, and its distance from the corner of the screen
-/// (`game-mechanics/INTERFACE.md`, Interface: HUD).
-const SHEET_WIDTH: f32 = 250.0;
+/// The distance of the text from the corner of the screen, and how thick the
+/// dark edge around its letters is (`game-mechanics/INTERFACE.md`, Interface:
+/// HUD).
 const MARGIN: f32 = 16.0;
-/// The space around the text of a sheet, the glass's edge included, as the
-/// approved mockup draws it (`assets-src/ui-mockups/`); no spec gives it.
-const PADDING: Vec2 = Vec2::new(12.0, 10.0);
-/// How many characters of a line come before its value on the left and on
-/// the right sheet, as the approved mockup draws them.
+const EDGE: f32 = 2.0;
+/// The white of the letters and the dark of their edge, the same in both
+/// colour schemes. The spec does not say how dark the edge is.
+const TEXT_COLOUR: Color = Color::WHITE;
+const EDGE_COLOUR: Color = Color::BLACK;
+/// Where the dark copies of the text stand that make its edge: one in each
+/// of eight directions, as parts of the edge's thickness.
+const EDGE_DIRECTIONS: [Vec2; 8] = {
+    use std::f32::consts::FRAC_1_SQRT_2 as D;
+    [
+        Vec2::new(1.0, 0.0),
+        Vec2::new(D, D),
+        Vec2::new(0.0, 1.0),
+        Vec2::new(-D, D),
+        Vec2::new(-1.0, 0.0),
+        Vec2::new(-D, -D),
+        Vec2::new(0.0, -1.0),
+        Vec2::new(D, -D),
+    ]
+};
+/// How many characters of a line in the left corner come before its value.
 const LEFT_LABELS: usize = 11;
-const RIGHT_LABELS: usize = 16;
-/// How many characters fit in a line of a sheet of [`SHEET_WIDTH`].
-const LINE_LENGTH: usize = 34;
 /// What stands in place of a value the game does not know.
 const UNKNOWN: &str = "-";
 
@@ -67,19 +80,24 @@ pub trait SurveyedWorld: DrawnWorld {
     fn tuning(&self) -> Tuning;
 }
 
-/// The root of the overlay, which holds its two sheets. It is spawned hidden
+/// The root of the overlay, which holds the text of both corners. It is spawned hidden
 /// with every world.
 #[derive(Component, Debug)]
 pub struct DebugOverlay;
 
-/// The text of one of the overlay's sheets.
+/// The text in one of the overlay's corners, and each dark copy of it
+/// ([`TextEdge`]).
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DebugOverlayText {
-    /// The left sheet: the frame rate and what is known of the player's place.
+    /// The left corner: the frame rate and what is known of the player's place.
     Left,
-    /// The right sheet: the world and what the game does for it.
+    /// The right corner: the world and what the game does for it.
     Right,
 }
+
+/// Marks a dark copy of a corner's text, a part of the edge around its letters.
+#[derive(Component, Debug)]
+struct TextEdge;
 
 /// Counts events over real time and gives how many come per second, once per
 /// measurement period.
@@ -149,21 +167,12 @@ fn one_decimal(value: f32) -> String {
     }
 }
 
-/// A line of a sheet: the label, and the value from the character `column`
-/// on, or as much nearer to the label as a long value needs to fit.
-fn line(column: usize, label: &str, value: &str) -> String {
-    let column = column
-        .min(LINE_LENGTH.saturating_sub(value.chars().count()))
-        .max(label.chars().count() + 1);
-    format!("{label:<column$}{value}")
-}
-
-/// The lines of the left sheet.
+/// The lines of the left corner, their values one below the other.
 fn left_text(rates: &Rates, feet: Vec3, yaw: f32, biome: Biome) -> String {
     let block = block_of(feet);
     let chunk = block.xz().div_euclid(IVec2::splat(CHUNK_SIDE));
     let [x, y, z] = feet.to_array().map(one_decimal);
-    let line = |label, value: &str| line(LEFT_LABELS, label, value);
+    let line = |label: &str, value: &str| format!("{label:<LEFT_LABELS$}{value}");
     [
         format!("{WINDOW_TITLE} {}", env!("CARGO_PKG_VERSION")),
         format!("{} frames per second", rates.frames.text()),
@@ -177,7 +186,8 @@ fn left_text(rates: &Rates, feet: Vec3, yaw: f32, biome: Biome) -> String {
     .join("\n")
 }
 
-/// The lines of the right sheet.
+/// The lines of the right corner. Each is as short as it can be, since each
+/// ends at the edge of the screen and leaves the rest to the left corner.
 fn right_text(
     rates: &Rates,
     seed: WorldSeed,
@@ -185,7 +195,7 @@ fn right_text(
     chunks_drawn: usize,
     memory: &ScriptMemory,
 ) -> String {
-    let line = |label, value: String| line(RIGHT_LABELS, label, &value);
+    let line = |label: &str, value: String| format!("{label} {value}");
     let mib = |bytes: usize| (bytes as f64 / MIB as f64).round();
     [
         line("Seed", seed.value().to_string()),
@@ -248,34 +258,45 @@ fn spawn_overlay(mut commands: Commands) {
                 left: px(MARGIN),
                 right: px(MARGIN),
                 top: px(MARGIN),
-                justify_content: JustifyContent::SpaceBetween,
-                align_items: AlignItems::Start,
                 ..default()
             },
         ))
         .with_children(|overlay| {
-            overlay.spawn(sheet(DebugOverlayText::Left));
-            overlay.spawn(sheet(DebugOverlayText::Right));
+            for which in [DebugOverlayText::Left, DebugOverlayText::Right] {
+                // The later a text is spawned, the further in front it is.
+                for direction in EDGE_DIRECTIONS {
+                    overlay.spawn((
+                        corner_text(which, direction * EDGE),
+                        TextColor(EDGE_COLOUR),
+                        TextEdge,
+                    ));
+                }
+                overlay.spawn((corner_text(which, Vec2::ZERO), TextColor(TEXT_COLOUR)));
+            }
         });
 }
 
-/// One of the overlay's sheets, still without its lines. It grows wider
-/// rather than break a line, such as the position of a player very far out.
-fn sheet(which: DebugOverlayText) -> impl Bundle {
+/// The text of a corner, still without its lines, moved by `offset` from its
+/// place. A line is never broken. The lines in the right corner end at the
+/// right, so a long line there leaves the other rows free.
+fn corner_text(which: DebugOverlayText, offset: Vec2) -> impl Bundle {
+    let (left, right, justify) = match which {
+        DebugOverlayText::Left => (px(offset.x), auto(), Justify::Left),
+        DebugOverlayText::Right => (auto(), px(-offset.x), Justify::Right),
+    };
     (
+        which,
+        Text::default(),
+        debug_text(),
+        TextLayout::new(justify, LineBreak::NoWrap),
         Pickable::IGNORE,
-        glass_sheet(Node {
-            min_width: px(SHEET_WIDTH),
-            padding: UiRect::axes(px(PADDING.x - GLASS_EDGE), px(PADDING.y - GLASS_EDGE)),
+        Node {
+            position_type: PositionType::Absolute,
+            left,
+            right,
+            top: px(offset.y),
             ..default()
-        }),
-        children![(
-            which,
-            Text::default(),
-            debug_text(),
-            TextLayout::no_wrap(),
-            Pickable::IGNORE
-        )],
+        },
     )
 }
 
@@ -330,7 +351,7 @@ struct Sources<'w, 's, W: SurveyedWorld> {
 /// A column of a world, and what decides its biome.
 type Place = (WorldSeed, Tuning, IVec2);
 
-/// Writes the lines into the sheets. The biome is worked out again only when
+/// Writes the lines into the corners. The biome is worked out again only when
 /// the player comes into another column.
 fn update_text<W: SurveyedWorld>(
     sources: Sources<W>,
@@ -451,22 +472,24 @@ mod tests {
         app.update();
     }
 
-    /// The text of the sheet `which`.
+    /// The text of the corner `which`.
     fn shown_text(app: &mut App, which: DebugOverlayText) -> String {
-        let mut texts = app.world_mut().query::<(&DebugOverlayText, &Text)>();
+        let mut texts = app
+            .world_mut()
+            .query_filtered::<(&DebugOverlayText, &Text), Without<TextEdge>>();
         let texts: Vec<String> = texts
             .iter(app.world())
-            .filter(|(sheet, _)| **sheet == which)
+            .filter(|(corner, _)| **corner == which)
             .map(|(_, text)| text.0.clone())
             .collect();
-        assert_eq!(texts.len(), 1, "one {which:?} sheet");
+        assert_eq!(texts.len(), 1, "one {which:?} text");
         texts.concat()
     }
 
-    /// The value of the line of either sheet that starts with `label`.
+    /// The value of the line of either corner that starts with `label`.
     fn value(app: &mut App, label: &str) -> String {
         let text = [DebugOverlayText::Left, DebugOverlayText::Right]
-            .map(|sheet| shown_text(app, sheet))
+            .map(|corner| shown_text(app, corner))
             .join("\n");
         let values: Vec<&str> = text
             .lines()
@@ -489,10 +512,10 @@ mod tests {
     }
 
     #[test]
-    fn each_sheet_holds_its_lines_in_the_order_of_the_specification() {
+    fn each_corner_holds_its_lines_in_the_order_of_the_specification() {
         // specification/INTERFACE.md, Debug overlay.
         let mut app = app_in_the_world(Vec3::ZERO);
-        for (sheet, wanted) in [
+        for (corner, wanted) in [
             (
                 DebugOverlayText::Left,
                 &[
@@ -517,7 +540,7 @@ mod tests {
                 ][..],
             ),
         ] {
-            let text = shown_text(&mut app, sheet);
+            let text = shown_text(&mut app, corner);
             let lines: Vec<&str> = text.lines().collect();
             assert_eq!(lines.len(), wanted.len(), "{text:?}");
             for (line, wanted) in lines.iter().zip(wanted) {
@@ -664,6 +687,142 @@ mod tests {
                 .make_chunk(IVec2::new(3, z));
         }
         wait_for(&mut app, "2");
+    }
+
+    /// Every line of the overlay as the engine lays it out in a window of
+    /// `size` logical pixels, for a player far out in a world with a long
+    /// seed: the text it belongs to, its number, and the rectangle its letters
+    /// fill.
+    fn laid_out_lines(size: Vec2) -> Vec<(DebugOverlayText, bool, u32, Rect)> {
+        use bevy::text::TextLayoutInfo;
+        let folder = std::env::temp_dir().join("wanderlands-no-worlds");
+        let folder = crate::storage::DataFolder::Ready(folder);
+        let mut app = crate::menu::laid_out_menu(1.0, size, folder);
+        app.add_sub_state::<PauseState>()
+            .insert_resource(MadeWorld::new(WorldSeed::chosen(u64::MAX)))
+            .init_asset::<Mesh>()
+            .init_asset::<StandardMaterial>()
+            .init_asset::<BlockMaterial>()
+            .init_asset::<OutOfDepthMaterial>()
+            .add_plugins(FlatWorldPlugin::<MadeWorld>::default())
+            .add_plugins(DebugOverlayPlugin::<MadeWorld>::default());
+        let feet = Vec3::new(-1_234_567.0, 100.0, -1_234_567.0);
+        app.world_mut().spawn(Body::at(feet, 0.0));
+        app.insert_resource(NextState::Pending(AppState::InGame));
+        app.update();
+        // The engine's own key handling is in this app, so no key is tapped.
+        let mut overlays = app
+            .world_mut()
+            .query_filtered::<&mut Visibility, With<DebugOverlay>>();
+        for mut visibility in overlays.iter_mut(app.world_mut()) {
+            *visibility = Visibility::Inherited;
+        }
+        for _ in 0..3 {
+            app.update();
+        }
+        let mut texts = app.world_mut().query::<(
+            &DebugOverlayText,
+            Has<TextEdge>,
+            &TextLayoutInfo,
+            &ComputedNode,
+            &UiGlobalTransform,
+        )>();
+        let mut lines = Vec::new();
+        for (which, edge, layout, node, at) in texts.iter(app.world()) {
+            let corner = at.translation - node.size / 2.0;
+            let mut rows = std::collections::BTreeMap::<u32, Rect>::new();
+            for glyph in &layout.glyphs {
+                let size = glyph.atlas_info.rect.size();
+                let letter = Rect::from_center_size(corner + glyph.position, size);
+                rows.entry(glyph.line_index)
+                    .and_modify(|row| *row = row.union(letter))
+                    .or_insert(letter);
+            }
+            lines.extend(rows.into_iter().map(|(row, at)| (*which, edge, row, at)));
+        }
+        let texts = 1 + EDGE_DIRECTIONS.len();
+        assert_eq!(lines.len(), (8 + 5) * texts, "every line is laid out");
+        lines
+    }
+
+    #[test]
+    fn no_line_overlaps_another_or_leaves_the_smallest_window() {
+        // Issue #1047; game-mechanics/MISC.md, Window.
+        let size = crate::app::SMALLEST_WINDOW;
+        let lines = laid_out_lines(size);
+        let window = Rect::from_corners(Vec2::ZERO, size);
+        for (i, (which, _, row, place)) in lines.iter().enumerate() {
+            assert!(
+                crate::menu::inside(*place, window),
+                "{which:?} {row} at {place:?} is inside the window"
+            );
+            for (other, _, other_row, other_place) in &lines[..i] {
+                assert!(
+                    (which, row) == (other, other_row) || place.intersect(*other_place).is_empty(),
+                    "{which:?} {row} at {place:?} covers {other:?} {other_row} at {other_place:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_dark_edge_2_thick_surrounds_the_light_letters() {
+        // game-mechanics/INTERFACE.md, Interface: HUD.
+        let lines = laid_out_lines(Vec2::new(1280.0, 720.0));
+        for (which, _, row, letters) in lines.iter().filter(|(_, edge, ..)| !edge) {
+            let edge = lines
+                .iter()
+                .filter(|(other, edge, at, _)| *edge && (other, at) == (which, row))
+                .fold(Rect::EMPTY, |all, (.., place)| all.union(*place));
+            let around = letters.inflate(2.0);
+            // Letters are drawn at whole pixels.
+            assert!(
+                (edge.min - around.min).abs().max_element() <= 0.5
+                    && (edge.max - around.max).abs().max_element() <= 0.5,
+                "{which:?} {row}: the edge fills {edge:?} around {letters:?}"
+            );
+        }
+        let mut app = app_in_the_world(Vec3::ZERO);
+        let mut colours = app
+            .world_mut()
+            .query::<(&DebugOverlayText, Has<TextEdge>, &TextColor)>();
+        let mut last = None;
+        for (which, edge, colour) in colours.iter(app.world()) {
+            let light = colour.0.luminance();
+            assert!(if edge { light < 0.1 } else { light > 0.9 }, "{colour:?}");
+            if edge {
+                assert_ne!(
+                    last,
+                    Some((*which, false)),
+                    "the edge is behind the letters"
+                );
+            }
+            last = Some((*which, edge));
+        }
+    }
+
+    #[test]
+    fn nothing_is_drawn_behind_the_text() {
+        // specification/INTERFACE.md, Debug overlay: no sheet or other
+        // background.
+        let mut app = app_in_the_world(Vec3::ZERO);
+        let mut roots = app
+            .world_mut()
+            .query_filtered::<Entity, With<DebugOverlay>>();
+        let mut parts: Vec<Entity> = roots.iter(app.world()).collect();
+        assert_eq!(parts.len(), 1, "one overlay");
+        while let Some(part) = parts.pop() {
+            let part = app.world().entity(part);
+            assert!(!part.contains::<crate::glass::Glass>(), "no glass");
+            assert!(!part.contains::<ImageNode>(), "no picture");
+            assert!(!part.contains::<crate::theme::Fill>(), "no filled sheet");
+            let background = part.get::<BackgroundColor>();
+            assert!(
+                background.is_none_or(|colour| colour.0.is_fully_transparent()),
+                "{background:?}"
+            );
+            parts.extend(part.get::<Children>().into_iter().flatten());
+        }
     }
 
     #[test]

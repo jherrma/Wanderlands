@@ -62,7 +62,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - oak stairs, birch stairs, beech stairs, pine stairs (plain words; the wooden stairs of each tree type, named for their tree; origin: reference)
 - crosshair (the four short arms around a free centre at the centre of the screen)
 - block highlight (plain words; the light outline on the block the player points at; a description, not a label shown to the player)
-- debug overlay (plain words; the small sheets that F3 shows and hides during play, with the player's position and direction, information about the world and performance numbers; `specification/CONTROLS.md`)
+- debug overlay (plain words; the lines of text that F3 shows and hides during play, with the player's position and direction, information about the world and performance numbers; `specification/CONTROLS.md`)
 - pickaxe
 - shovel
 - axe

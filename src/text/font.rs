@@ -23,8 +23,8 @@ const FIXED_WIDTH: Handle<Font> = uuid_handle!("4f0d7c1e-6a53-4d0b-9f43-2f7f7a1c
 
 /// The size and the line height of the debug overlay's text, in interface
 /// units (`game-mechanics/INTERFACE.md`, Interface: text).
-const DEBUG_SIZE: f32 = 11.0;
-const DEBUG_LINE_HEIGHT: f32 = 16.0;
+const DEBUG_SIZE: f32 = 20.0;
+const DEBUG_LINE_HEIGHT: f32 = 28.0;
 
 /// Puts the interface font in place of the engine's built-in font, and the
 /// fixed-width font beside it.
@@ -56,16 +56,17 @@ pub fn painted_text(style: TextStyle, paint: Paint) -> impl Bundle {
     (text_font(style), Ink::new(paint))
 }
 
-/// The look of the debug overlay's text.
+/// The font, size, weight and line height of the debug overlay's text. Its
+/// colours, the same in both schemes, are the overlay's own.
 pub fn debug_text() -> impl Bundle {
     (
         TextFont {
             font: FIXED_WIDTH.into(),
             font_size: FontSize::Px(DEBUG_SIZE),
+            weight: FontWeight::BOLD,
             ..default()
         },
         LineHeight::Px(DEBUG_LINE_HEIGHT),
-        Ink::new(Paint::Text),
     )
 }
 

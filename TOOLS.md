@@ -192,7 +192,7 @@ to 22.
   (`specification/INTERFACE.md`). **Debug overlay font:** Liberation Mono (SIL Open Font
   License 1.1), a fixed-width typeface, for the debug overlay only. The files are
   `assets/fonts/inter/InterVariable.ttf`, one variable font with every weight, and
-  `assets/fonts/liberation-mono/LiberationMono-Regular.ttf`, each with its `OFL.txt` beside it.
+  `assets/fonts/liberation-mono/LiberationMono-Bold.ttf`, each with its `OFL.txt` beside it.
 - **Ark Pixel Font** stays in the repository for now, but the game does not load it. What follows
   describes it.
 - **Former recommendation:** Ark Pixel Font, 12 px, proportional, outline TTF or OTF, as the font for the
