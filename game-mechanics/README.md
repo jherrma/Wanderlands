@@ -55,7 +55,7 @@ Every heading of every file in this directory, and the terms they define, with t
 | Art style (heading) | [ART-STYLE.md](ART-STYLE.md) |
 | Attack cooldown (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) |
 | Attack speed | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) |
-| Look turn speed, dead zone, double-tap windows | [CONTROLLER.md](CONTROLLER.md) |
+| Look turn speed, dead zone, double-tap windows, repeat pace of a held trigger | [CONTROLLER.md](CONTROLLER.md) |
 | Auto-save interval | [SAVING.md](SAVING.md) |
 | Bed | [BLOCKS.md](BLOCKS.md), [RECIPES.md](RECIPES.md) |
 | Bedrock | [WORLD.md](WORLD.md), [BREAKING-TIMES.md](BREAKING-TIMES.md) |

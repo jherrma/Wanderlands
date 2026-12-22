@@ -1,0 +1,17 @@
+{
+ "frames": {
+  "osk-lower-new-world-light": 2,
+  "osk-upper-rename-light": 287,
+  "osk-digits-rename-light": 623,
+  "osk-lower-new-world-dark": 961,
+  "osk-upper-rename-dark": 1253,
+  "osk-digits-rename-dark": 1596,
+  "osk-lower-new-world-light-854x600": 1941,
+  "osk-show-animation-light": 2226
+ },
+ "keyboard": [
+  784,
+  216
+ ],
+ "count": 3303
+}

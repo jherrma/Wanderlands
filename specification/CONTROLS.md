@@ -54,7 +54,7 @@ This file states the controls of the player and the block highlight, as goals. T
 | Look around | Mouse | Right stick |
 | Jump; while flying, rise | Space | Bottom face button |
 | Duck; while flying, sink | Control | Right face button |
-| Run | W twice quickly | Press the left stick in, or push the left stick forwards twice quickly |
+| Run | W twice quickly | Press the left stick in |
 | Keep from walking off an edge (held) | Shift | D-pad left |
 | Break a block; hit a creature; pull the fishing line back in | Left mouse button | Right trigger |
 | Place a block; use | Right mouse button | Left trigger |
@@ -65,8 +65,8 @@ This file states the controls of the player and the block highlight, as goals. T
 | Select the previous hotbar slot | Mouse wheel | Left bumper |
 | Select the next hotbar slot | Mouse wheel | Right bumper |
 | Open the pause menu | Escape | Menu button |
-| Open the message area | Enter | See Open questions |
-| Close the message area | Escape | See Open questions |
+| Open the message area | Enter | View button |
+| Close the message area | Escape | View button, or the right face button |
 | Show or hide the debug overlay | F3 | See Open questions |
 | In menus, dialogs and the on-screen keyboard: confirm | Enter or left mouse button | Bottom face button |
 | In menus, dialogs and the on-screen keyboard: cancel, or go back one step | Escape | Right face button |
@@ -75,7 +75,11 @@ This file states the controls of the player and the block highlight, as goals. T
 
 - The bumpers move the selection one slot per press.
 - The left face button acts only while a text field is selected (see On-screen keyboard).
-- The view button, d-pad up, d-pad right and pressing the right stick in have no action by default.
+- Holding the right trigger keeps breaking blocks and keeps hitting. Holding the left trigger places blocks and uses again and again, at the pace in `game-mechanics/CONTROLLER.md`. Holding the left or right mouse button does the same.
+- On the inventory screen and every other screen with slots, the left stick and the d-pad move from slot to slot. The bottom face button takes or puts a whole stack and the left face button takes half a stack or puts one item, as the left and right mouse buttons do. The top face button moves the stack of the slot between the backpack and the hotbar. The right face button closes the screen. The bumpers do nothing there.
+- The controller has no button of its own for crafting: crafting is done on the inventory screen and at the workbench.
+- The controller neither helps with aiming nor vibrates.
+- D-pad up, d-pad right and pressing the right stick in have no action by default.
 
 ### On-screen keyboard
 
@@ -84,7 +88,9 @@ origin: original.
 - The on-screen keyboard is for typing with a controller. It serves every text field: a world's name when it is made or renamed, the seed, a waypoint's name and every other one.
 - It appears while the controller is the input in use, when the player selects a text field and presses the confirm button, and at once when a dialog for naming opens, such as a new waypoint or renaming a world.
 - While a text field is selected, the left face button shows the keyboard, and pressing it again hides it. Like the other controller buttons, it can be changed (see Changing the keys).
-- The keyboard has the letters, small and capital, the digits, common punctuation, a space, a key that deletes the character before the caret, and **Done**.
+- The keyboard has three pages: small letters, capital letters, and digits with punctuation. The letters stand in the QWERTY order, without accented letters or umlauts. The punctuation is `. , - _ ' " ( ) & + ! ? : ; / @ # % *`.
+- Every page has a space, the comma, the full stop, a key that deletes the character before the caret, **Done** and the two keys that lead to the other pages, and these never change place.
+- After one capital letter the keyboard goes back to the small letters. In an empty field it opens on the capital letters.
 - The left stick and the d-pad move from key to key, and the confirm button presses the highlighted key. The typed text appears in the text field as it is typed, under the same rules as text typed on a keyboard, such as the longest length.
 - **Done** and the cancel button close the keyboard only. The text stays, and the screen or dialog stays open.
 - A real keyboard keeps working while the on-screen keyboard is shown. Using the keyboard or the mouse hides it.
@@ -117,13 +123,5 @@ origin: original.
 
 ## Open questions
 
-- Which controller button opens and closes the message area? Status: open; until decided, the controller has none.
-- How far may a stick be off centre and still count as at rest? Is it the same for both sticks, and can the player change it in the settings?
-- What range of turn speeds does the look setting offer, and what is the starting value?
-- Postponed to a later issue, not decided: how does the player move items on the inventory screen and the other screens with slots with a controller alone: taking a stack onto the pointer, placing it, merging stacks, moving it between the hotbar and the grid, and dropping a whole stack? Which buttons do it, and do the bumpers do anything on those screens?
-- Does the controller need a button of its own for crafting, or is crafting reached only through the inventory and the workbench, as with the keyboard and the mouse?
-- Does starting and stopping flight with the bottom face button pressed twice quickly use the same time window as space pressed twice quickly? Does running with the left stick pushed forwards twice quickly use the same time window as W pressed twice quickly?
-- Does holding the right trigger keep breaking blocks and keep hitting, and does holding the left trigger keep placing blocks or using, and if so how often does it repeat? The same question holds for holding the mouse buttons.
-- Should the controller help with aiming, for example by pulling the crosshair towards a nearby block or creature? If so, when and how strongly?
-- Should the controller vibrate, for example when the player is hurt or breaks a block? If so, can the player turn it off?
+- With a controller alone, how does the player drop a whole stack?
 - Debug overlay: which controller button, if any, shows and hides it? Is it hidden when a world starts, or does it keep its last state? How often does the frame rate shown change, and how is it rounded?

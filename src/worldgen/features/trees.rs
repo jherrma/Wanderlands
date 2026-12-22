@@ -3,22 +3,24 @@
 //! types, Trees per biome; issue #67).
 //!
 //! Each tree type has four shapes that differ in trunk height and crown
-//! size. A sapling grows into one of the four shapes of its own type; the
+//! size, and no two trees of one shape are quite alike: the trunk is a log
+//! shorter or longer, and the outline of the crown is uneven. A sapling grows
+//! into one of the four shapes of its own type; the
 //! shape asks for no biome, so a sapling grows wherever it is planted on
 //! suitable ground (`specification/BIOMES.md`: a planted tree does not need
 //! its home biome).
 //!
-//! Where trees stand: the land is split into cells of [`CELL`] by [`CELL`]
-//! columns. Each cell holds at most one tree, at a column of the cell, and
-//! whether it does is drawn from a stream of the seed named for that cell
-//! alone, with the chance its biome's row of [`biome_trees`] gives. So a
-//! tree depends only on the seed and its cell, and every chunk that a tree
-//! reaches into works out the same tree. Each chunk looks at the cells
-//! around it, as far as the widest crown reaches, and writes only its own
-//! columns and only into air, so a tree crossing a chunk border is the same
-//! from both chunks.
+//! Where trees stand: every column draws, from a stream of the seed named
+//! for that column alone, whether a tree would start there, with a chance
+//! that follows from the biomes around it and from how dense the wood is
+//! there. Of trees that would start too close together only one grows, by a
+//! second draw. So no grid lies behind the trees, a tree depends only on the
+//! seed and the columns next to it, and every chunk that a tree reaches into
+//! works out the same tree. Each chunk looks at the columns around it, as far
+//! as the widest crown reaches, and writes only its own columns and only into
+//! air, so a tree crossing a chunk border is the same from both chunks.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use bevy::math::{IVec2, IVec3};
 
@@ -26,13 +28,15 @@ use crate::blocks::def::GRASS_BLOCK_ID;
 use crate::blocks::kinds::leaves;
 use crate::blocks::kinds::wood::WoodKind;
 use crate::blocks::tree_type::TreeType;
+use crate::faces::FACES;
 
 use super::super::biome::Biome;
 use super::super::caves::Caves;
+use super::super::noise::{Noise, mix};
 use super::super::seed::WorldSeed;
 use super::super::terrain::{Column, Terrain};
 use super::super::tuning::{AS_SPEC, Tuning};
-use super::plants::write_plants_tuned;
+use super::plants::write_plants;
 
 /// The dirt id (`game-mechanics/BLOCKS.md`, Ids).
 const DIRT_ID: &str = "wanderlands:block:dirt";
@@ -41,13 +45,41 @@ const DIRT_ID: &str = "wanderlands:block:dirt";
 /// can be planted on the same, `specification/BLOCKS.md`, Sapling).
 pub const GROUND_IDS: [&str; 2] = [GRASS_BLOCK_ID, DIRT_ID];
 
-/// The side of a placement cell, in columns: a chunk of 16 by 16 holds 16
-/// cells. Default chosen.
-pub const CELL: i32 = 4;
-/// A tree stands at one of the first `SPOTS` columns of its cell along each
-/// axis, so two trunks always have at least one column between them.
-/// Default chosen.
-const SPOTS: i32 = CELL - 1;
+/// How far apart two trunks stand at least, as the squared distance between
+/// their feet that is still too close: at least one column lies between two
+/// trunks one log wide. Default chosen.
+const TOO_CLOSE: i32 = 4;
+/// ... and when one of the two is two logs wide. Default chosen.
+const TOO_CLOSE_THICK: i32 = 9;
+/// The columns around a foot that can be too close.
+const LOOK_AROUND: i32 = 3;
+
+/// No column starts a tree with a greater chance than this, so most columns
+/// are done after one draw.
+const MOST_CHANCE: f64 = 0.28;
+/// The chance of a column to start a tree in the densest wood and in the
+/// thinnest part that is not a clearing. Defaults chosen, so that the forest
+/// has about the trees per chunk and the canopy of
+/// `game-mechanics/BIOMES.md`, Trees per biome.
+const DENSE: f64 = 0.28;
+const THIN: f64 = 0.015;
+/// Blocks per cycle of the noise that makes a wood dense and thin, and of
+/// the noise that opens clearings; where that one is above the first value
+/// the wood thins, above the second no tree starts. Defaults chosen.
+const DENSITY_CYCLE: u32 = 80;
+const CLEARING_CYCLE: u32 = 88;
+const CLEARING: (f64, f64) = (0.25, 0.5);
+/// In open land: the chance of a single tree, the chance inside a small
+/// group, and where the noise of the groups makes one. Defaults chosen.
+const SINGLE: f64 = 0.001;
+const GROUP: f64 = 0.02;
+const GROUP_CYCLE: u32 = 56;
+const GROUP_FROM: (f64, f64) = (0.65, 0.9);
+/// How far away the biome that sets a column's trees may lie, in blocks: the
+/// width over which woods thin out or mix at a border, to either side
+/// (`specification/BIOMES.md`, Tree types: some tens of blocks). Default
+/// chosen.
+const BORDER: i32 = 24;
 
 /// The highest level of the world (`game-mechanics/WORLD.md`, World height).
 const HIGHEST_LEVEL: i32 = 255;
@@ -144,12 +176,12 @@ fn crown_of(tree: TreeType) -> Crown {
 }
 
 /// How far the widest crown of any shape reaches from the column of its
-/// foot, and so how far around a chunk its trees are looked for.
+/// foot, with a leaf that stands out, and so how far around a chunk its trees are looked for.
 pub fn widest_crown() -> i32 {
     TreeType::ALL
         .iter()
         .flat_map(|&tree| shapes(tree))
-        .map(|shape| shape.crown + i32::from(shape.thick))
+        .map(|shape| shape.crown + i32::from(shape.thick) + 1)
         .max()
         .unwrap_or(0)
 }
@@ -244,12 +276,147 @@ pub fn tree_blocks(tree: TreeType, shape: Shape) -> Vec<(IVec3, Part)> {
     blocks
 }
 
+/// One tree of the shape `shape`, as `roll` makes it (`game-mechanics/BIOMES.md`,
+/// Tree shapes: Variation between trees of one shape). The trunk is the
+/// shape's height, one log less or one log more. Some of the outer leaves of
+/// the crown are missing, more of them on one side, and a few stand out by a
+/// block, more of them on the other. The leaves on top of the trunk stay, and
+/// every leaves block keeps its connection to a log.
+pub fn grown_tree(tree: TreeType, shape: Shape, roll: u64) -> Vec<(IVec3, Part)> {
+    let shape = Shape {
+        trunk: shape.trunk + (mix(roll) % 3) as i32 - 1,
+        ..shape
+    };
+    vary_crown(tree, shape, roll)
+}
+
+/// One missing outer leaf in this many places, and one that stands out, on
+/// the thin side of a crown and on its full side. Defaults chosen.
+const MISSING_ONE_IN: (u64, u64) = (3, 8);
+const EXTRA_ONE_IN: (u64, u64) = (32, 6);
+
+/// The blocks of a tree whose crown differs from that of [`tree_blocks`] as
+/// `roll` says.
+fn vary_crown(tree: TreeType, shape: Shape, roll: u64) -> Vec<(IVec3, Part)> {
+    // The place of a block in a box around the whole tree, with one free
+    // block on every side.
+    let out = shape.crown + 2;
+    let wide = 2 * out + 1 + i32::from(shape.thick);
+    let high = shape.trunk + shape.crown + 5;
+    let size = IVec3::new(wide, high, wide);
+    let index = |pos: IVec3| {
+        let at = pos + IVec3::new(out, 1, out);
+        (at.cmpge(IVec3::ZERO).all() && at.cmplt(size).all())
+            .then_some(((at.y * wide + at.z) * wide + at.x) as usize)
+    };
+    #[derive(Clone, Copy, PartialEq)]
+    enum Cell {
+        Free,
+        Log,
+        /// Leaves whose connection to a log is not known yet.
+        Loose,
+        Leaves,
+    }
+    let mut cells = vec![Cell::Free; (wide * wide * high) as usize];
+    let plain = tree_blocks(tree, shape);
+    for &(pos, part) in &plain {
+        if let Some(i) = index(pos) {
+            cells[i] = match part {
+                Part::Log => Cell::Log,
+                Part::Leaves => Cell::Loose,
+            };
+        }
+    }
+    let at = |cells: &[Cell], pos: IVec3| index(pos).map_or(Cell::Free, |i| cells[i]);
+    // The thin side lies towards one of eight directions.
+    let towards = [
+        (1, 0),
+        (1, 1),
+        (0, 1),
+        (-1, 1),
+        (-1, 0),
+        (-1, -1),
+        (0, -1),
+        (1, -1),
+    ][(mix(roll ^ 1) % 8) as usize];
+    let thin_side = |pos: IVec3| pos.x * towards.0 + pos.z * towards.1 > 0;
+    let draw = |pos: IVec3| {
+        let place = (pos.x as u32 as u64) | ((pos.z as u32 as u64) << 16) | ((pos.y as u64) << 32);
+        mix(roll ^ mix(place))
+    };
+    let trunk = trunk_columns(shape);
+    let before = cells.clone();
+    let leaves = plain.iter().filter(|(_, part)| *part == Part::Leaves);
+    for &(pos, _) in leaves {
+        for side in [IVec3::X, IVec3::NEG_X, IVec3::Z, IVec3::NEG_Z] {
+            let next = pos + side;
+            let one_in = if thin_side(next) {
+                EXTRA_ONE_IN.0
+            } else {
+                EXTRA_ONE_IN.1
+            };
+            if at(&before, next) == Cell::Free
+                && next.y > 0
+                && draw(next).is_multiple_of(one_in)
+                && let Some(i) = index(next)
+            {
+                cells[i] = Cell::Loose;
+            }
+        }
+        let outer = FACES
+            .iter()
+            .any(|&face| at(&before, pos + face) == Cell::Free);
+        let on_trunk = trunk.contains(&IVec2::new(pos.x, pos.z));
+        let one_in = if thin_side(pos) {
+            MISSING_ONE_IN.0
+        } else {
+            MISSING_ONE_IN.1
+        };
+        if outer
+            && !on_trunk
+            && draw(pos).is_multiple_of(one_in)
+            && let Some(i) = index(pos)
+        {
+            cells[i] = Cell::Free;
+        }
+    }
+    // Only leaves that a log reaches through leaves within the connection
+    // distance stay, so the tree loses none after it has grown.
+    let mut blocks = Vec::with_capacity(plain.len());
+    let logs = plain.iter().filter(|(_, part)| *part == Part::Log);
+    let mut edge: Vec<IVec3> = logs.clone().map(|&(pos, _)| pos).collect();
+    for _ in 0..leaves::CONNECTION_DISTANCE {
+        let mut next_edge = Vec::new();
+        for pos in edge {
+            for face in FACES {
+                let next = pos + face;
+                if let Some(i) = index(next)
+                    && cells[i] == Cell::Loose
+                {
+                    cells[i] = Cell::Leaves;
+                    blocks.push((next, Part::Leaves));
+                    next_edge.push(next);
+                }
+            }
+        }
+        edge = next_edge;
+    }
+    blocks.extend(logs);
+    blocks
+}
+
+/// How many logs longer the trunk of a towering tree is than that of the
+/// largest shape, and one tree in how many of a forest is towering
+/// (`game-mechanics/BIOMES.md`, Tree shapes).
+const TOWERING_LOGS: i32 = 3;
+const TOWERING_ONE_IN: u64 = 32;
+
 /// The tree a sapling of type `tree` grows into, for one random draw: one of
 /// the four shapes of its type. No biome is asked.
 pub fn sapling_tree(tree: TreeType, draw: u64) -> Vec<(IVec3, Part)> {
     let all = shapes(tree);
     let shape = all[(draw % all.len() as u64) as usize];
-    tree_blocks(tree, shape)
+    grown_tree(tree, shape, draw)
 }
 
 /// The trees of one biome when the world is made (`game-mechanics/BIOMES.md`,
@@ -322,20 +489,16 @@ const MIX_ORDER: [TreeType; 4] = [
     TreeType::Pine,
 ];
 
-/// The chance that a cell of biome `biome` whose spot lies at level
-/// `surface` holds a tree, as (numerator, denominator).
-pub fn cell_chance(biome: Biome, surface: i32) -> (u64, u64) {
+/// How much of its trees a biome keeps at level `surface`: all of them, or
+/// ever fewer up to the tree line and none above it.
+pub fn share_at_height(biome: Biome, surface: i32) -> f64 {
     let rule = biome_trees(biome);
-    let cells_per_chunk = (16 / CELL * 16 / CELL) as u64;
-    let per_cell = (u64::from(rule.quarters_per_chunk), 4 * cells_per_chunk);
     match (rule.tree_line, rule.thin_from) {
-        (Some(line), _) if surface >= line => (0, 1),
+        (Some(line), _) if surface >= line => 0.0,
         (Some(line), Some(from)) if surface > from => {
-            let span = (line - from) as u64;
-            let left = (line - surface) as u64;
-            (per_cell.0 * left, per_cell.1 * span)
+            f64::from(line - surface) / f64::from(line - from)
         }
-        _ => per_cell,
+        _ => 1.0,
     }
 }
 
@@ -347,103 +510,130 @@ pub struct PlacedTree {
     pub foot: IVec3,
     pub tree: TreeType,
     pub shape: Shape,
+    /// Whether the tree towers over the others.
+    pub towering: bool,
+    /// The draw that makes the tree differ from others of its shape.
+    pub roll: u64,
 }
 
-/// The cell that holds a column.
-pub fn cell_of(column: IVec2) -> IVec2 {
-    column.div_euclid(IVec2::splat(CELL))
+impl PlacedTree {
+    /// The blocks of the tree, each with its place relative to its foot.
+    pub fn blocks(&self) -> Vec<(IVec3, Part)> {
+        if self.towering {
+            let shape = Shape {
+                trunk: self.shape.trunk + TOWERING_LOGS,
+                ..self.shape
+            };
+            vary_crown(self.tree, shape, self.roll)
+        } else {
+            grown_tree(self.tree, self.shape, self.roll)
+        }
+    }
 }
 
-/// Finds the trees of the world: one look at each cell.
+/// What one column drew: a tree that would start there.
+#[derive(Debug, Clone, Copy)]
+struct Start {
+    /// The one with the lower number grows, of two too close together.
+    order: u64,
+    tree: TreeType,
+    shape: Shape,
+    towering: bool,
+    roll: u64,
+}
+
+/// Finds the trees of the world: one look at each column.
 pub struct Grove<'a> {
-    seed: WorldSeed,
     terrain: &'a Terrain,
-    caves: Caves,
+    caves: &'a mut Caves,
+    density: Noise,
+    clearings: Noise,
+    groups: Noise,
+}
+
+/// A draw as a number from 0 to 1, 1 not included.
+fn unit(draw: u64) -> f64 {
+    (draw >> 11) as f64 / (1u64 << 53) as f64
+}
+
+/// How far `value` has come from `range.0` to `range.1`, from 0 to 1.
+fn between(value: f64, range: (f64, f64)) -> f64 {
+    ((value - range.0) / (range.1 - range.0)).clamp(0.0, 1.0)
 }
 
 impl<'a> Grove<'a> {
-    /// The trees of the world with seed `seed`, around the given cells. The
-    /// caves are worked out for these cells, so a cave that opens at a
-    /// tree's foot keeps the tree away.
-    pub fn new(seed: WorldSeed, terrain: &'a Terrain, cells: &[IVec2]) -> Self {
-        let spots: Vec<IVec2> = cells
-            .iter()
-            .flat_map(|&cell| [cell * CELL, cell * CELL + IVec2::splat(SPOTS - 1)])
-            .collect();
+    /// The trees of the land `terrain`. `caves` are the caves around the
+    /// places that are looked at, so a cave that opens at a tree's foot keeps
+    /// the tree away.
+    pub fn new(terrain: &'a Terrain, caves: &'a mut Caves) -> Self {
+        let noise = |name, cycle| Noise::new(terrain.seed(), name, cycle);
         Self {
-            seed,
             terrain,
-            caves: Caves::tuned(seed, terrain.tuning(), &spots),
+            caves,
+            density: noise("trees/density", DENSITY_CYCLE),
+            clearings: noise("trees/clearings", CLEARING_CYCLE),
+            groups: noise("trees/groups", GROUP_CYCLE),
         }
     }
 
-    /// The column a cell's tree would stand at, and the random numbers for
-    /// the tree, drawn from the cell's own stream.
-    fn draws(&self, cell: IVec2) -> (IVec2, [u64; 3]) {
-        let mut stream = self.seed.stream_at("trees", cell.x, cell.y);
-        let dx = (stream.next_u64() % SPOTS as u64) as i32;
-        let dz = (stream.next_u64() % SPOTS as u64) as i32;
-        let draws = [stream.next_u64(), stream.next_u64(), stream.next_u64()];
-        (cell * CELL + IVec2::new(dx, dz), draws)
-    }
-
-    /// The column a cell's tree would stand at and the biome there, whether
-    /// or not a tree grows.
-    pub fn spot(&self, cell: IVec2) -> (IVec2, Biome) {
-        let (column, _) = self.draws(cell);
-        (column, self.terrain.column(column).biome)
-    }
-
-    /// Whether a trunk two by two with its foot column at `column` fits in
-    /// `cell`: its far columns stay inside the spots of the cell, and each of
-    /// its other three columns is dry ground of grass block or dirt at the
-    /// same level, `surface`, not opened by a cave.
-    fn room_for_thick_trunk(&mut self, cell: IVec2, column: IVec2, surface: i32) -> bool {
-        let offset = column - cell * CELL;
-        if offset.x + 1 >= SPOTS || offset.y + 1 >= SPOTS {
-            return false;
+    /// The chance of a column to start a tree of the land of `biome`. A wood
+    /// has dense parts, thin parts and clearings; open land has single trees
+    /// and small groups.
+    fn chance(&self, column: IVec2, biome: Biome) -> f64 {
+        let quarters = f64::from(biome_trees(biome).quarters_per_chunk);
+        match biome {
+            Biome::Forest | Biome::ConiferForest => {
+                let dense = between(self.density.broad(column, 1), (-0.45, 0.75));
+                let open = between(self.clearings.broad(column, 1), CLEARING);
+                (THIN + (DENSE - THIN) * dense) * (1.0 - open)
+            }
+            Biome::Plains | Biome::Mountains => {
+                let group = between(self.groups.broad(column, 0), GROUP_FROM);
+                // The numbers are for one tree per chunk.
+                (SINGLE + GROUP * group) * quarters / 4.0
+            }
+            Biome::Desert | Biome::Ocean => 0.0,
         }
-        trunk_columns(thick(1, 0))
-            .iter()
-            .filter(|&&step| step != IVec2::ZERO)
-            .all(|&step| {
-                let at = column + step;
-                let land = self.terrain.column(at);
-                let (top, _) = self.terrain.surface_blocks(at, land);
-                land.surface == surface
-                    && land.is_dry()
-                    && GROUND_IDS.contains(&top)
-                    && !self.caves.carves(IVec3::new(at.x, surface, at.y), land)
-            })
     }
 
-    /// The tree that grows in a cell, if one does.
-    pub fn tree_in(&mut self, cell: IVec2) -> Option<PlacedTree> {
-        let (column, [chance, kind, form]) = self.draws(cell);
+    /// The tree that would start at a column if no other stood too close.
+    fn start(&self, column: IVec2) -> Option<Start> {
+        let mut stream = self.terrain.seed().stream_at("trees", column.x, column.y);
+        // The tree share scales the chance; the spec's share leaves it as it
+        // is.
+        let quarters = f64::from(self.terrain.tuning().trees) / f64::from(AS_SPEC);
+        let roll = unit(stream.next_u64());
+        if roll >= MOST_CHANCE * quarters {
+            return None;
+        }
+        let [order, kind, form, aside_x, aside_z] = [(); 5].map(|()| stream.next_u64());
         let land = self.terrain.column(column);
-        let (numerator, denominator) = cell_chance(land.biome, land.surface);
-        // The tree share scales the chance, at most to a tree in every
-        // cell; the spec's share leaves it as it is.
-        let quarters = self.terrain.tuning().trees;
-        let numerator = if quarters == AS_SPEC {
-            numerator
-        } else {
-            (numerator.saturating_mul(u64::from(quarters)) / u64::from(AS_SPEC)).min(denominator)
+        let own = biome_trees(land.biome);
+        // The biome of a place some way off, near more often than far, sets
+        // how many trees grow: so the woods thin out or mix towards a border.
+        // Trees of a kind that does not grow here do not reach over it.
+        let aside = |draw: u64| {
+            let [a, b] = [draw >> 32, draw & 0xffff_ffff].map(|d| (d % (BORDER as u64 + 1)) as i32);
+            a - b
         };
-        if numerator == 0 || chance % denominator >= numerator {
+        let near = column.saturating_add(IVec2::new(aside(aside_x), aside(aside_z)));
+        let from = self.terrain.biome(near);
+        let shared = own
+            .eighths
+            .iter()
+            .zip(biome_trees(from).eighths)
+            .any(|(&here, there)| here > 0 && there > 0);
+        if !shared {
             return None;
         }
-        // On dry ground of grass block or dirt only: never on sand, so never
-        // on the shore, and never under water.
-        let (top, _) = self.terrain.surface_blocks(column, land);
-        if !land.is_dry() || !GROUND_IDS.contains(&top) {
+        let chance = self.chance(column, from) * share_at_height(land.biome, land.surface);
+        if roll >= chance * quarters {
             return None;
         }
-        let rule = biome_trees(land.biome);
         let mut pick = (kind % 8) as u32;
         let tree = MIX_ORDER
             .iter()
-            .zip(rule.eighths)
+            .zip(own.eighths)
             .find_map(|(&tree, share)| {
                 if pick < share {
                     Some(tree)
@@ -453,42 +643,99 @@ impl<'a> Grove<'a> {
                 }
             })?;
         let all = shapes(tree);
-        let mut shape = all[(form % all.len() as u64) as usize];
-        // A trunk two by two needs the same ground under all four columns,
-        // and room in its cell, so that one column stays free between it and
-        // the next trunk; otherwise the largest one-log shape grows.
-        if shape.thick && !self.room_for_thick_trunk(cell, column, land.surface) {
-            shape = *all.iter().rev().find(|s| !s.thick)?;
+        let roll = mix(form);
+        let forest = matches!(land.biome, Biome::Forest | Biome::ConiferForest);
+        let towering = forest && roll.is_multiple_of(TOWERING_ONE_IN);
+        let pick = if towering { 3 } else { form % all.len() as u64 };
+        Some(Start {
+            order,
+            tree,
+            shape: all[pick as usize],
+            towering,
+            roll,
+        })
+    }
+
+    /// Whether a tree too close to the one that starts at `column` grows in
+    /// its place.
+    fn gives_way(&self, column: IVec2, own: Start) -> bool {
+        let look = LOOK_AROUND;
+        (-look..=look)
+            .flat_map(|dz| (-look..=look).map(move |dx| IVec2::new(dx, dz)))
+            .filter(|step| (1..=TOO_CLOSE_THICK).contains(&step.length_squared()))
+            .any(|step| {
+                let other = column.saturating_add(step);
+                self.start(other).is_some_and(|start| {
+                    let close = if own.shape.thick || start.shape.thick {
+                        TOO_CLOSE_THICK
+                    } else {
+                        TOO_CLOSE
+                    };
+                    step.length_squared() <= close
+                        && (start.order, other.x, other.y) < (own.order, column.x, column.y)
+                })
+            })
+    }
+
+    /// Whether a trunk can stand on a column at level `surface`: dry ground
+    /// of grass block or dirt at that level, not opened by a cave.
+    fn carries_trunk(&mut self, column: IVec2, surface: i32) -> bool {
+        let land = self.terrain.column(column);
+        let (top, _) = self.terrain.surface_blocks(column, land);
+        land.surface == surface
+            && land.is_dry()
+            && GROUND_IDS.contains(&top)
+            && !self.caves.opens(self.terrain, column)
+    }
+
+    /// The tree whose foot stands on a column, if one grows there.
+    pub fn tree_at(&mut self, column: IVec2) -> Option<PlacedTree> {
+        let start = self.start(column)?;
+        if self.gives_way(column, start) {
+            return None;
         }
-        let foot = IVec3::new(column.x, land.surface + 1, column.y);
-        let tallest = tree_blocks(tree, shape)
+        // On dry ground of grass block or dirt only: never on sand, so never
+        // on the shore, and never under water.
+        let surface = self.terrain.column(column).surface;
+        if !self.carries_trunk(column, surface) {
+            return None;
+        }
+        // A trunk two by two needs the same ground under all four columns;
+        // otherwise the largest one-log shape grows.
+        let Start {
+            tree,
+            mut shape,
+            mut towering,
+            roll,
+            ..
+        } = start;
+        let room = trunk_columns(shape)
             .iter()
-            .map(|(pos, _)| pos.y)
-            .max()
-            .unwrap_or(0);
-        if foot.y + tallest > HIGHEST_LEVEL {
-            return None;
+            .all(|&step| self.carries_trunk(column.saturating_add(step), surface));
+        if !room {
+            shape = *shapes(tree).iter().rev().find(|s| !s.thick)?;
+            towering = false;
         }
-        // A cave that opened the ground under the trunk leaves no ground.
-        if self
-            .caves
-            .carves(IVec3::new(column.x, land.surface, column.y), land)
-        {
-            return None;
-        }
-        Some(PlacedTree { foot, tree, shape })
+        let foot = IVec3::new(column.x, surface + 1, column.y);
+        let highest = foot.y + shape.trunk + TOWERING_LOGS + shape.crown;
+        (highest <= HIGHEST_LEVEL).then_some(PlacedTree {
+            foot,
+            tree,
+            shape,
+            towering,
+            roll,
+        })
     }
 }
 
-/// Writes the trees that reach the given columns, in the world made with
-/// `tuning`: hands `put` each log and leaves block that falls in one of the
-/// columns and in air there (above the land and above the water), with its
-/// tree type. All leaves come before all logs, and the trees in a fixed
-/// order of their cells, so where two trees meet the result is the same
+/// Writes the trees that reach the given columns: hands `put` each log and
+/// leaves block that falls in one of the columns and in air there (above the
+/// land and above the water), with its tree type. All leaves come before all logs, and the trees in a
+/// fixed order of their feet, so where two trees meet the result is the same
 /// whichever chunk writes it.
-pub fn write_trees_tuned(
-    seed: WorldSeed,
-    tuning: Tuning,
+pub fn write_trees(
+    terrain: &Terrain,
+    caves: &mut Caves,
     columns: &[IVec2],
     mut put: impl FnMut(IVec3, &'static str, TreeType),
 ) {
@@ -498,23 +745,18 @@ pub fn write_trees_tuned(
     ) else {
         return;
     };
-    let reach = widest_crown();
-    let first = cell_of(min.saturating_sub(IVec2::splat(reach)));
-    let last = cell_of(max.saturating_add(IVec2::splat(reach)));
-    let cells: Vec<IVec2> = (first.y..=last.y)
-        .flat_map(|z| (first.x..=last.x).map(move |x| IVec2::new(x, z)))
-        .collect();
-    let terrain = Terrain::tuned(seed, tuning);
-    let mut grove = Grove::new(seed, &terrain, &cells);
+    let reach = IVec2::splat(widest_crown());
+    let (min, max) = (min.saturating_sub(reach), max.saturating_add(reach));
+    let mut grove = Grove::new(terrain, caves);
     let wanted: HashSet<IVec2> = columns.iter().copied().collect();
-    let mut surfaces: HashMap<IVec2, i32> = HashMap::new();
     let mut leaves = Vec::new();
     let mut logs = Vec::new();
-    for cell in cells {
-        let Some(placed) = grove.tree_in(cell) else {
+    let feet = (min.y..=max.y).flat_map(|z| (min.x..=max.x).map(move |x| IVec2::new(x, z)));
+    for foot in feet {
+        let Some(placed) = grove.tree_at(foot) else {
             continue;
         };
-        for (offset, part) in tree_blocks(placed.tree, placed.shape) {
+        for (offset, part) in placed.blocks() {
             // A block beyond the end of the coordinates is left out.
             let (Some(x), Some(y), Some(z)) = (
                 placed.foot.x.checked_add(offset.x),
@@ -528,10 +770,8 @@ pub fn write_trees_tuned(
             if !wanted.contains(&column) {
                 continue;
             }
-            let surface = *surfaces
-                .entry(column)
-                .or_insert_with(|| terrain.column(column).surface);
-            if pos.y <= surface || pos.y <= terrain.sea_level() || pos.y > HIGHEST_LEVEL {
+            let land = terrain.column(column);
+            if pos.y <= land.surface.max(land.water_level) || pos.y > HIGHEST_LEVEL {
                 continue;
             }
             match part {
@@ -565,10 +805,11 @@ pub fn clear_of_trees_tuned(seed: WorldSeed, tuning: Tuning, column: IVec2) -> (
         .flat_map(|dz| (-reach..=reach).map(move |dx| column + IVec2::new(dx, dz)))
         .collect();
     let mut wooded = HashSet::new();
-    write_trees_tuned(seed, tuning, &around, |pos, _, _| {
+    let mut caves = Caves::new(&terrain);
+    write_trees(&terrain, &mut caves, &around, |pos, _, _| {
         wooded.insert(IVec2::new(pos.x, pos.z));
     });
-    write_plants_tuned(seed, tuning, &around, |pos, _| {
+    write_plants(&terrain, &mut caves, &around, |pos, _| {
         wooded.insert(IVec2::new(pos.x, pos.z));
     });
     // The step aside stays on the kind of land the start was chosen for:
