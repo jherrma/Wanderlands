@@ -1,14 +1,13 @@
 //! The in-game menu, also called the pause menu (`specification/MENUS.md`,
 //! The in-game menu): Escape opens it during play, on a solid background.
 //!
-//! A first step towards it (issue #32): it offers **Resume**, which closes
-//! it and returns to play, **Settings**, which opens the settings page
-//! (issue #497), **Save and Quit**, which saves the world, leaves it and
-//! returns to the main menu, and **Difficulty**, which opens the difficulty
-//! screen, where the player changes the world's difficulty (issue #854,
-//! [`super::pause_difficulty`]). **Save** is not offered yet (issue #32).
-//! When the save fails, the
-//! world stays open, the red error text shows at the bottom of the menu, and
+//! It offers, in this order, **Resume**, which closes it and returns to
+//! play, **Save**, which saves the world and keeps the menu open (issue
+//! #32), **Save and Quit**, which saves the world, leaves it and returns to
+//! the main menu, **Difficulty**, which opens the difficulty screen, where
+//! the player changes the world's difficulty (issue #854,
+//! [`super::pause_difficulty`]), and **Settings**, which opens the settings
+//! page (issue #497). When a save fails, the world stays open, the red error text shows at the bottom of the menu, and
 //! the player can resume or try again. Escape also closes the menu, as it
 //! closes every submenu.
 //!
@@ -19,11 +18,12 @@
 //! While the menu is open the world is paused: it stays exactly as it was
 //! when the menu opened and goes on from there when the menu closes.
 //!
-//! Save and Quit copies the world at once and then packs and writes the save
-//! on another thread (issue #501): the game keeps drawing and answering,
-//! the menu shows that the world is being saved and takes no other choice,
-//! and the main menu opens only once the file is completely written. A save
-//! that fails shows the red error text, as before.
+//! Save and Save and Quit copy the world at once and then pack and write the
+//! save on another thread (issue #501): the game keeps drawing and
+//! answering, the menu shows that the world is being saved and takes no
+//! other choice. Save and Quit opens the main menu only once the file is
+//! completely written; Save leaves the menu open. A save that fails shows
+//! the red error text.
 
 use bevy::tasks::{AsyncComputeTaskPool, Task, futures::check_ready};
 use bevy::{prelude::*, ui_widgets::Activate};
@@ -45,6 +45,8 @@ use crate::text::font::interface_text;
 
 /// The label of the button that closes the menu and returns to play.
 pub const RESUME_LABEL: &str = "Resume";
+/// The label of the button that saves the world and keeps the menu open.
+pub const SAVE_LABEL: &str = "Save";
 /// The label of the button that saves the world and leaves it for the main
 /// menu.
 pub const SAVE_AND_QUIT_LABEL: &str = "Save and Quit";
@@ -68,15 +70,26 @@ pub struct CannotSaveText;
 pub struct SavingText;
 
 /// A save of the world being packed and written while the game runs on.
-/// When it is done, the world is left for the main menu, or the error text
-/// shows if the save failed.
+/// When it is done, the world is left for the main menu if the player chose
+/// Save and Quit, and the menu stays open if the player chose Save; the
+/// error text shows if the save failed.
 #[derive(Resource)]
-pub struct SaveInProgress(pub Task<Result<Saved, SaveWorldError>>);
+pub struct SaveInProgress(pub Task<Result<Saved, SaveWorldError>>, pub AfterSave);
+
+/// What happens once a save of the in-game menu is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AfterSave {
+    /// Save: the menu stays open and the player stays in the world.
+    Stay,
+    /// Save and Quit: the world is left for the main menu.
+    Quit,
+}
 
 /// What a button of the in-game menu does when the player activates it.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PauseAction {
     Resume,
+    Save,
     SaveAndQuit,
     Difficulty,
     Settings,
@@ -84,8 +97,9 @@ pub enum PauseAction {
 
 /// The buttons, in the order the selection moves through them: the order
 /// `specification/MENUS.md` (The in-game menu) lists them in.
-const PAUSE_BUTTONS: [PauseAction; 4] = [
+const PAUSE_BUTTONS: [PauseAction; 5] = [
     PauseAction::Resume,
+    PauseAction::Save,
     PauseAction::SaveAndQuit,
     PauseAction::Difficulty,
     PauseAction::Settings,
@@ -227,6 +241,7 @@ fn spawn_pause_menu(
         submenu_screen(),
         children![
             menu_button(PauseAction::Resume, RESUME_LABEL),
+            menu_button(PauseAction::Save, SAVE_LABEL),
             menu_button(PauseAction::SaveAndQuit, SAVE_AND_QUIT_LABEL),
             menu_button(PauseAction::Difficulty, DIFFICULTY_LABEL),
             menu_button(PauseAction::Settings, SETTINGS_LABEL),
@@ -297,8 +312,9 @@ fn show_saving(
     }
 }
 
-/// Once the save is written, leaves the world for the main menu; a save
-/// that failed keeps the world open and shows the error text.
+/// Once the save is written, leaves the world for the main menu after Save
+/// and Quit, or keeps the menu open after Save; a save that failed keeps
+/// the world open and shows the error text.
 fn finish_save(
     mut commands: Commands,
     mut saving: ResMut<SaveInProgress>,
@@ -309,9 +325,10 @@ fn finish_save(
     let Some(saved) = check_ready(&mut saving.0) else {
         return;
     };
+    let after = saving.1;
     commands.remove_resource::<SaveInProgress>();
     match saved {
-        Ok(saved) => left_saved(saved, &mut next_state),
+        Ok(saved) => saved_then(saved, after, &mut next_state),
         Err(error) => show_save_error(&mut commands, &error, &menus, &shown_errors),
     }
 }
@@ -321,12 +338,15 @@ fn forget_save(mut commands: Commands) {
     commands.remove_resource::<SaveInProgress>();
 }
 
-/// Reports where the save went and leaves the world for the main menu.
-fn left_saved(saved: Saved, next_state: &mut NextState<AppState>) {
+/// Reports where the save went and, after Save and Quit, leaves the world
+/// for the main menu.
+fn saved_then(saved: Saved, after: AfterSave, next_state: &mut NextState<AppState>) {
     match saved {
         Saved::File(file) => info!("the world is saved to {}", file.display()),
     }
-    next_state.set(AppState::MainMenu);
+    if after == AfterSave::Quit {
+        next_state.set(AppState::MainMenu);
+    }
 }
 
 /// The world stays open and the last good save as it was; the player is
@@ -400,19 +420,29 @@ fn on_pause_action(
         // A world that is never saved is left without saving it
         // (`specification/MENUS.md`, Debug world generation).
         PauseAction::SaveAndQuit if unsaved.is_some() => next_state.set(AppState::MainMenu),
-        PauseAction::SaveAndQuit => match saver.snapshot() {
-            Ok(job) => match AsyncComputeTaskPool::try_get() {
-                Some(pool) => {
-                    commands.insert_resource(SaveInProgress(pool.spawn(async move { job.write() })))
-                }
-                // Without a pool to write on, the save is written here.
-                None => match job.write() {
-                    Ok(saved) => left_saved(saved, &mut next_state),
-                    Err(error) => show_save_error(&mut commands, &error, &menus, &shown_errors),
+        // Save keeps a world that is never saved as it is, and the menu open.
+        PauseAction::Save if unsaved.is_some() => {}
+        PauseAction::Save | PauseAction::SaveAndQuit => {
+            let after = if *action == PauseAction::Save {
+                AfterSave::Stay
+            } else {
+                AfterSave::Quit
+            };
+            match saver.snapshot() {
+                Ok(job) => match AsyncComputeTaskPool::try_get() {
+                    Some(pool) => commands.insert_resource(SaveInProgress(
+                        pool.spawn(async move { job.write() }),
+                        after,
+                    )),
+                    // Without a pool to write on, the save is written here.
+                    None => match job.write() {
+                        Ok(saved) => saved_then(saved, after, &mut next_state),
+                        Err(error) => show_save_error(&mut commands, &error, &menus, &shown_errors),
+                    },
                 },
-            },
-            Err(error) => show_save_error(&mut commands, &error, &menus, &shown_errors),
-        },
+                Err(error) => show_save_error(&mut commands, &error, &menus, &shown_errors),
+            }
+        }
     }
 }
 
@@ -1171,6 +1201,30 @@ mod tests {
         }
     }
 
+    // specification/MENUS.md, The in-game menu: Save saves the world; unlike
+    // Save and Quit it does not leave it, so the player stays in the world
+    // with the menu open.
+    save_test! {
+        fn save_writes_the_world_and_keeps_the_player_in_it() {
+            let mut app = app_with_the_menu_open();
+            let (id, folder) = id_and_folder(&app);
+            let name = app.world().resource::<OpenWorld>().name.clone();
+            press(&mut app, PauseAction::Save);
+            finish_saving(&mut app).await;
+            assert_eq!(state(&app), AppState::InGame, "the world stays open");
+            assert!(menu_open(&mut app), "the menu stays open");
+            let opened = id
+                .and_then(|id| folder.world_file(&id))
+                .and_then(|file| std::fs::read(file).ok())
+                .and_then(|bytes| crate::save::open_world(std::io::Cursor::new(bytes)).ok());
+            assert_eq!(
+                opened.map(|opened| opened.metadata().settings.name.clone()),
+                Some(name),
+                "the world's file opens as this world"
+            );
+        }
+    }
+
     save_test! {
         fn a_failed_save_leaves_the_last_good_save_untouched() {
             let mut app = app_with_the_menu_open();
@@ -1197,12 +1251,15 @@ mod tests {
     /// world that takes long to write.
     fn held_save(release: &std::sync::Arc<std::sync::atomic::AtomicBool>) -> SaveInProgress {
         let release = release.clone();
-        SaveInProgress(AsyncComputeTaskPool::get().spawn(async move {
-            while !release.load(std::sync::atomic::Ordering::SeqCst) {
-                bevy::tasks::futures_lite::future::yield_now().await;
-            }
-            Ok(Saved::File(std::path::PathBuf::new()))
-        }))
+        SaveInProgress(
+            AsyncComputeTaskPool::get().spawn(async move {
+                while !release.load(std::sync::atomic::Ordering::SeqCst) {
+                    bevy::tasks::futures_lite::future::yield_now().await;
+                }
+                Ok(Saved::File(std::path::PathBuf::new()))
+            }),
+            AfterSave::Quit,
+        )
     }
 
     // Issue #501: while the world is written the game keeps running its
