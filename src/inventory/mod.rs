@@ -103,6 +103,16 @@ pub struct Inventory {
     crafting: CraftingGrid,
 }
 
+/// What came of wearing the tool or sword in hand
+/// ([`Inventory::wear_selected`]).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Worn {
+    /// The tool or sword, when it broke.
+    pub broke: Option<ItemStack>,
+    /// The unused items of its stack that no slot had room for.
+    pub left_over: Option<ItemStack>,
+}
+
 impl Default for Inventory {
     fn default() -> Self {
         Self::from_slots(Default::default(), Default::default(), 0)
@@ -279,9 +289,44 @@ impl Inventory {
         Some(held.of_count(1))
     }
 
+    /// Wears the tool or sword in hand by `uses` uses
+    /// (`specification/TOOLS-AND-WEAPONS.md`, Wear). One with no use left
+    /// breaks and is gone; uses beyond its last wear nothing else. Of a stack,
+    /// only one is worn: it stays in hand and the others, which it no longer
+    /// stacks with, go to other slots. An empty hand and an item that is no
+    /// tool stay as they are.
+    pub fn wear_selected(&mut self, uses: u32) -> Worn {
+        let Some(tool) = self.tool_in_hand().filter(|_| uses > 0) else {
+            return Worn::default();
+        };
+        let Some(mut used) = self.take_selected(false) else {
+            return Worn::default();
+        };
+        used.wear = used.wear.saturating_add(uses);
+        if used.wear >= tool.uses() {
+            return Worn {
+                broke: Some(used),
+                left_over: None,
+            };
+        }
+        let others = self
+            .hotbar
+            .get_mut(self.selected)
+            .and_then(|slot| slot.replace(used));
+        let left_over = others.and_then(|others| {
+            let left = others.count - self.add(&others);
+            (left > 0).then(|| others.of_count(left))
+        });
+        Worn {
+            broke: None,
+            left_over,
+        }
+    }
+
     /// Turns one item in hand into `item`, one item, as filling a bucket does
-    /// (`specification/FLUIDS.md`, Buckets): a single item is replaced in the
-    /// hand; of a stack, one is taken and `item` goes into the inventory.
+    /// outside creative mode (`specification/FLUIDS.md`, Buckets): a single
+    /// item is replaced in the hand; of a stack, one is taken and `item` goes
+    /// into the inventory.
     /// Returns `item` when there is no room for it. An empty hand changes
     /// nothing.
     pub fn turn_selected_into(&mut self, item: ItemStack) -> Option<ItemStack> {
@@ -859,5 +904,64 @@ mod tests {
         }
         assert!(stepped_slot(4, i32::MAX) < HOTBAR_SLOTS, "no overflow");
         assert!(stepped_slot(4, i32::MIN) < HOTBAR_SLOTS, "no overflow");
+    }
+
+    const GOLD_AXE: &str = "wanderlands:item:gold_axe";
+    /// How many uses it lasts (game-mechanics/TOOLS-AND-WEAPONS.md, Wear).
+    const GOLD_USES: u32 = 32;
+
+    #[test]
+    fn a_tool_breaks_with_its_last_use_and_is_gone() {
+        // specification/TOOLS-AND-WEAPONS.md, Wear.
+        let mut inventory = Inventory::default();
+        inventory.add(&stack(GOLD_AXE, 1));
+        for used in 1..GOLD_USES {
+            assert_eq!(inventory.wear_selected(1), Worn::default(), "use {used}");
+        }
+        assert!(inventory.item_in_hand().is_some(), "one use is left");
+        assert!(inventory.wear_selected(1).broke.is_some());
+        assert_eq!(inventory.item_in_hand(), None);
+    }
+
+    #[test]
+    fn using_one_of_a_stack_of_new_tools_wears_only_that_one() {
+        // specification/TOOLS-AND-WEAPONS.md, Wear: a worn tool stacks with
+        // no other. No spec says where the others go: they leave the hand.
+        let mut inventory = Inventory::default();
+        inventory.add(&stack(GOLD_AXE, 5));
+        assert_eq!(inventory.wear_selected(1), Worn::default());
+        let worn = stack(GOLD_AXE, 1).with_wear(1);
+        assert_eq!(inventory.item_in_hand(), Some(&worn));
+        assert_eq!(inventory.hotbar()[1], Some(stack(GOLD_AXE, 4)));
+    }
+
+    #[test]
+    fn new_tools_with_no_slot_to_go_to_are_given_back() {
+        let mut inventory = Inventory::default();
+        inventory.add(&stack(GOLD_AXE, 5));
+        let slots = (HOTBAR_SLOTS + GRID_SLOTS) as u32 - 1;
+        inventory.add(&stack("wanderlands:item:dirt", slots * STACK_LIMIT));
+        let left = inventory.wear_selected(1).left_over;
+        assert_eq!(left, Some(stack(GOLD_AXE, 4)));
+    }
+
+    #[test]
+    fn many_uses_at_once_break_one_tool_and_leave_the_rest_of_its_stack() {
+        // specification/BLOCKS.md, Felling a tree: the axe wears for each log
+        // and may break partway.
+        let mut inventory = Inventory::default();
+        inventory.add(&stack(GOLD_AXE, 2));
+        assert!(inventory.wear_selected(GOLD_USES + 10).broke.is_some());
+        assert_eq!(inventory.item_in_hand(), Some(&stack(GOLD_AXE, 1)));
+    }
+
+    #[test]
+    fn the_fishing_rod_does_not_wear() {
+        // specification/TOOLS-AND-WEAPONS.md, Wear.
+        let rod = stack("wanderlands:item:fishing_rod", 1);
+        let mut inventory = Inventory::default();
+        inventory.add(&rod);
+        inventory.wear_selected(1);
+        assert_eq!(inventory.item_in_hand(), Some(&rod));
     }
 }

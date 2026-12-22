@@ -31,6 +31,7 @@ use crate::modes::GameMode;
 use crate::player::ground::BlockEditor;
 use crate::player::hunger::{BREAK_UNITS, PlayerHunger};
 use crate::player::pointing::{Pointed, PointedAt};
+use crate::player::wear::ToolWear;
 use crate::worldgen::seed::SplitMix64;
 
 /// How far the player has come in breaking one block.
@@ -109,22 +110,25 @@ pub struct BlockBroken {
     pub drops: Vec<ItemStack>,
 }
 
-/// One tick of breaking in the world `G`.
+/// One tick of breaking in the world `G`. The block the player breaks wears
+/// the tool in hand by one use; what comes down with it, such as a torch set
+/// on it, does not.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn break_pointed<G: BlockEditor>(
     controls: Controls,
     pointed: Res<PointedAt>,
     mode: Option<Res<GameMode>>,
-    inventory: Option<Res<Inventory>>,
+    mut inventory: Option<ResMut<Inventory>>,
     mut progress: ResMut<BreakProgress>,
     mut world: ResMut<G>,
     mut broken: MessageWriter<BlockBroken>,
     mut players: Query<&mut PlayerHunger>,
+    mut wear: ToolWear,
 ) {
     let mode = mode.map_or_else(GameMode::default, |mode| *mode);
     // The tool in hand; `None` is the bare hand, also when the item in hand
     // is no tool.
-    let tool = inventory.and_then(|inventory| inventory.tool_in_hand());
+    let tool = (inventory.as_deref()).and_then(|inventory| inventory.tool_in_hand());
     let block = match pointed.0 {
         Pointed::Block(block) => Some(block),
         _ => None,
@@ -138,7 +142,13 @@ pub(crate) fn break_pointed<G: BlockEditor>(
     let Some((pos, id)) = done.zip(id) else {
         return;
     };
-    for done in break_with_attached(&mut *world, pos, id, tool) {
+    let all_broken = break_with_attached(&mut *world, pos, id, tool);
+    if !all_broken.is_empty()
+        && let Some(inventory) = inventory.as_mut()
+    {
+        wear.wear(inventory, mode, 1);
+    }
+    for done in all_broken {
         broken.write(done);
         tire(&mut players);
     }

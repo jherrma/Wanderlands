@@ -7,6 +7,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::marker::PhantomData;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use bevy::{
@@ -42,8 +43,8 @@ use crate::settings::Settings;
 
 use super::block_light::{BlockLight, BlockMaterial};
 use super::box_faces::box_faces;
-use super::caves::{CaveLayer, CavesShown, SkyReach};
-use super::chunk_light::ChunkLight;
+use super::caves::{self, CaveLayer, CavesShown, SkyReach};
+use super::chunk_light::{self, ChunkLight};
 use super::crossed_faces::{crossed_faces, plant_faces};
 use super::shading::{
     OPEN_CORNER, Shading, corner_brightness, corner_level, face_brightness, grass_tint, grass_turn,
@@ -476,7 +477,61 @@ struct UnderWay {
     stamp: u64,
     block_stamp: u64,
     shading: Shading,
+    /// Whether a block in a chunk around it changed since the copy was made,
+    /// so that its [`Surroundings`] may no longer be right.
+    outdated: bool,
     task: Task<WorkedFaces>,
+}
+
+/// What the faces of a chunk were worked out from besides its blocks: where
+/// sight from the sky reaches, where the world hides closed caves, and the
+/// light from blocks. Both take in many blocks around the chunk, so where the
+/// faces are kept these are kept too, and a change of a few blocks only
+/// brings them up to date.
+struct Surroundings {
+    sky: Option<Arc<SkyReach>>,
+    light: Option<Arc<ChunkLight>>,
+}
+
+impl Surroundings {
+    /// The surroundings of `chunk`, worked out from every block.
+    fn of(shown: &impl DrawnWorld, chunk: IVec2) -> Self {
+        Self {
+            sky: closed_caves(shown, chunk),
+            light: ChunkLight::of(shown, chunk).map(Arc::new),
+        }
+    }
+
+    /// The surroundings of `chunk` after the blocks at `places` changed and no
+    /// others, and whether sight from the sky still reaches all other places
+    /// its faces look into as before, and no others.
+    fn after(self, shown: &impl DrawnWorld, chunk: IVec2, places: &[IVec3]) -> (Self, bool) {
+        let light = if ChunkLight::stays_after(self.light.as_deref(), shown, places) {
+            self.light
+        } else {
+            ChunkLight::of(shown, chunk).map(Arc::new)
+        };
+        let Some(before) = self.sky else {
+            return (Self { sky: None, light }, true);
+        };
+        let (sky, same) = match SkyReach::clone(&before).after(shown, places) {
+            Some((sky, others)) => (Some(Arc::new(sky)), !others),
+            None => {
+                let sky = closed_caves(shown, chunk);
+                let same = sky.as_ref().is_some_and(|sky| sky.is_as(&before, places));
+                (sky, same)
+            }
+        };
+        (Self { sky, light }, same)
+    }
+
+    /// The numbers for both ([`SkyReach::mark`], [`ChunkLight::mark_of`]).
+    fn marks(&self) -> (Option<u64>, u64) {
+        (
+            self.sky.as_ref().map(|sky| sky.mark()),
+            ChunkLight::mark_of(self.light.as_deref()),
+        )
+    }
 }
 
 /// The faces of a chunk worked out on other cores, ready to be shown: which
@@ -487,6 +542,7 @@ struct WorkedFaces {
     /// The light from blocks at its faces ([`ChunkLight::mark_of`]).
     light: u64,
     faces: Option<BTreeMap<Look, Faces>>,
+    surroundings: Option<Surroundings>,
     meshes: Vec<(Look, Result<Mesh, String>)>,
 }
 
@@ -547,6 +603,8 @@ struct Drawn {
     /// whole again, though none of its own blocks changed (issue #839).
     again: bool,
     faces: Option<BTreeMap<Look, Faces>>,
+    /// Kept beside `faces`, while no block around the chunk changes.
+    surroundings: Option<Surroundings>,
     shading: Shading,
 }
 
@@ -1190,6 +1248,9 @@ fn draw_chunks_with<W: DrawnWorld>(
             Some(_) => {}
         }
     }
+    for &chunk in &changed {
+        follow_around(&mut drawer.drawn, shown, chunk);
+    }
     for chunk in changed {
         // Faces worked out from the blocks before the change are of no use.
         drawer.drawn.under_way.remove(&chunk);
@@ -1303,6 +1364,7 @@ fn work_out_elsewhere<W: DrawnWorld>(
             stamp: shown.chunk_stamp(chunk),
             block_stamp: shown.chunk_block_stamp(chunk),
             shading,
+            outdated: false,
             task,
         },
     );
@@ -1362,6 +1424,7 @@ fn all_chunks<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W) -> Vec<IVec2> {
     for (chunk, drawn) in &mut drawer.drawn.chunks {
         if drawn.faces.is_some() && !shown.keeps_faces(*chunk) {
             drawn.faces = None;
+            drawn.surroundings = None;
         }
     }
     drawer.drawn.shown = shown
@@ -1394,26 +1457,41 @@ fn draw_chunk<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, chunk: IVec2) {
         drawer.drawn.depth_centre,
         *drawer.gap_reach,
     );
-    // Which places sight from the sky reaches (issue #719). Where that
-    // changed since the chunk was drawn, a change opened or closed a cave:
-    // the chunk is drawn whole, and so are the chunks around it, whose
-    // caves it may reach.
-    let sky = closed_caves(shown, chunk);
-    let caves = sky.as_ref().map(|sky| sky.mark(chunk));
-    // The light from blocks at its faces (issue #219). Where that changed
-    // since the chunk was drawn, a change near it moved a light or what
-    // light passes: the chunk is drawn whole, and the chunks around it,
-    // which the same light may reach, are lit again.
-    let light = ChunkLight::of(shown, chunk).map(Rc::new);
-    let light_mark = ChunkLight::mark_of(light.as_deref());
-    let (mut old_meshes, old) = match drawer.drawn.chunks.remove(&chunk) {
+    let mut old = drawer.drawn.chunks.remove(&chunk);
+    // The places that changed since the chunk was drawn, where they are all
+    // that changed.
+    let places = old
+        .as_ref()
+        .filter(|old| !old.again)
+        .and_then(|old| changed_places(shown, chunk, old.stamp));
+    let before = old.as_mut().and_then(|old| old.surroundings.take());
+    let (surroundings, same_sight) = match (before, &places) {
+        (Some(before), Some(places)) => {
+            let (now, same) = before.after(shown, chunk, places);
+            (now, Some(same))
+        }
+        _ => (Surroundings::of(shown, chunk), None),
+    };
+    let (caves, light_mark) = surroundings.marks();
+    let (mut old_meshes, old) = match old {
         // Faces of another shading are of no use, and a chunk whose faces
         // were not kept is drawn anew too.
         Some(old) => {
-            let same_caves = old.caves == caves;
-            if !same_caves {
-                draw_whole_again(&mut drawer.drawn, chunk);
+            // Which places sight from the sky reaches (issue #719). Where
+            // that changed since the chunk was drawn, a change may have opened
+            // or closed a cave: the chunks around it, whose caves it may
+            // reach, are drawn whole, and so is the chunk, unless only the
+            // changed places themselves differ: the faces that look into
+            // them are drawn again anyway.
+            if old.caves != caves {
+                draw_whole_again(&mut drawer.drawn, chunk, places.as_deref());
             }
+            let same_caves = same_sight.unwrap_or(old.caves == caves);
+            // The light from blocks at its faces (issue #219). Where that
+            // changed since the chunk was drawn, a change near it moved a
+            // light or what light passes: the chunk is drawn whole, and the
+            // chunks around it, which the same light may reach, are lit
+            // again.
             let same_light = old.light == light_mark;
             if !same_light && !only_relit(&old, shown, chunk) {
                 light_again_around(&mut drawer.drawn, chunk);
@@ -1425,7 +1503,14 @@ fn draw_chunk<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, chunk: IVec2) {
         }
         None => (BTreeMap::new(), None),
     };
-    let (faces, changed) = redrawn_faces(shown, chunk, old, shading, sky, light);
+    let (faces, changed) = redrawn_faces(
+        shown,
+        chunk,
+        old,
+        shading,
+        surroundings.sky.clone(),
+        surroundings.light.clone(),
+    );
     let near = in_depth_reach(chunk, drawer.drawn.depth_centre, *drawer.depth_reach);
     let mut meshes = BTreeMap::new();
     for (look, kind) in &faces {
@@ -1448,6 +1533,7 @@ fn draw_chunk<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, chunk: IVec2) {
     for (entity, _) in old_meshes.into_values() {
         drawer.commands.entity(entity).try_despawn();
     }
+    let keep = shown.keeps_faces(chunk);
     drawer.drawn.chunks.insert(
         chunk,
         Drawn {
@@ -1459,7 +1545,8 @@ fn draw_chunk<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, chunk: IVec2) {
             light: light_mark,
             relight: false,
             again: false,
-            faces: shown.keeps_faces(chunk).then_some(faces),
+            faces: keep.then_some(faces),
+            surroundings: keep.then_some(surroundings),
             shading,
         },
     );
@@ -1493,14 +1580,7 @@ fn light_again_around<W: Resource>(drawn: &mut DrawnChunks<W>, chunk: IVec2) {
             }
             if let Some(other) = drawn.chunks.get_mut(&beside) {
                 other.relight = true;
-                other.again = true;
-                other.faces = None;
-                // Worked out from the blocks before the change.
-                drawn.under_way.remove(&beside);
-                drawn.waiting = true;
-                if let Some(known) = &mut drawn.shown {
-                    known.waiting.push(beside);
-                }
+                draw_whole(drawn, beside);
             }
         }
     }
@@ -1558,11 +1638,15 @@ fn work_out_faces<W: DrawnWorld>(
     shading: Shading,
     keep: bool,
 ) -> WorkedFaces {
-    let sky = closed_caves(shown, chunk);
-    let caves = sky.as_ref().map(|sky| sky.mark(chunk));
-    let light = ChunkLight::of(shown, chunk).map(Rc::new);
-    let light_mark = ChunkLight::mark_of(light.as_deref());
-    let faces = chunk_faces_with(shown, chunk, shading, sky, light);
+    let surroundings = Surroundings::of(shown, chunk);
+    let (caves, light) = surroundings.marks();
+    let faces = chunk_faces_with(
+        shown,
+        chunk,
+        shading,
+        surroundings.sky.clone(),
+        surroundings.light.clone(),
+    );
     // Neighbouring faces of one look are joined (issue #672).
     let meshes = faces
         .iter()
@@ -1573,8 +1657,9 @@ fn work_out_faces<W: DrawnWorld>(
         .collect();
     WorkedFaces {
         caves,
-        light: light_mark,
+        light,
         faces: keep.then_some(faces),
+        surroundings: keep.then_some(surroundings),
         meshes,
     }
 }
@@ -1613,7 +1698,7 @@ fn show_worked_faces<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W) {
             // A change opened or closed a cave the chunks around may reach
             // (issue #719), as in [`draw_chunk`].
             if old.caves != worked.caves {
-                draw_whole_again(&mut drawer.drawn, chunk);
+                draw_whole_again(&mut drawer.drawn, chunk, None);
             }
             // The light from blocks changed, as in [`draw_chunk`].
             if old.light != worked.light && !only_relit(&old, shown, chunk) {
@@ -1624,6 +1709,7 @@ fn show_worked_faces<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W) {
             }
         }
         let near = in_depth_reach(chunk, drawer.drawn.depth_centre, *drawer.depth_reach);
+        let keep = shown.keeps_faces(chunk);
         let mut meshes = BTreeMap::new();
         for (look, mesh) in worked.meshes {
             if let Some(shown_mesh) = show_mesh(drawer, &look, mesh, near) {
@@ -1641,7 +1727,8 @@ fn show_worked_faces<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W) {
                 light: worked.light,
                 relight: false,
                 again: false,
-                faces: worked.faces.filter(|_| shown.keeps_faces(chunk)),
+                faces: worked.faces.filter(|_| keep),
+                surroundings: worked.surroundings.filter(|_| keep && !under_way.outdated),
                 shading,
             },
         );
@@ -1650,28 +1737,121 @@ fn show_worked_faces<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W) {
 
 /// Has the drawn chunks around `chunk` drawn whole again from the next
 /// frame on (on other cores where the world gives copies, issue #839): a
-/// change in `chunk` opened or closed a cave they may reach (issue #719).
-fn draw_whole_again<W: Resource>(drawn: &mut DrawnChunks<W>, chunk: IVec2) {
-    for dz in -1..=1 {
-        for dx in -1..=1 {
-            let Some(beside) = chunk.checked_add(IVec2::new(dx, dz)) else {
-                continue;
-            };
-            if beside == chunk {
-                continue;
-            }
-            if let Some(other) = drawn.chunks.get_mut(&beside) {
-                // Without its faces it is drawn whole.
-                other.again = true;
-                other.faces = None;
-                // Worked out from the blocks before the change.
-                drawn.under_way.remove(&beside);
-                drawn.waiting = true;
-                if let Some(known) = &mut drawn.shown {
-                    known.waiting.push(beside);
-                }
-            }
+/// change in `chunk` may have opened or closed a cave they reach (issue #719).
+/// Where the changed places are known, the chunks whose caves none of them can
+/// touch are left as they are, and so are those that followed the change
+/// ([`follow_around`]).
+fn draw_whole_again<W: Resource>(
+    drawn: &mut DrawnChunks<W>,
+    chunk: IVec2,
+    places: Option<&[IVec3]>,
+) {
+    for (dx, dz) in (-1..=1).flat_map(|dz| (-1..=1).map(move |dx| (dx, dz))) {
+        let Some(beside) = chunk.checked_add(IVec2::new(dx, dz)) else {
+            continue;
+        };
+        let followed = |places: &[IVec3]| {
+            let other = drawn.chunks.get(&beside);
+            other.is_some_and(|other| other.surroundings.is_some())
+                || !places.iter().any(|pos| caves::looks_at(beside, *pos))
+        };
+        if beside != chunk && !places.is_some_and(followed) {
+            draw_whole(drawn, beside);
         }
+    }
+}
+
+/// The places whose changes gave `chunk` a new stamp after `stamp`, each once,
+/// in a fixed order, where the world knows them all.
+fn changed_places(shown: &impl DrawnWorld, chunk: IVec2, stamp: u64) -> Option<Vec<IVec3>> {
+    let mut places = shown.changed_since(chunk, stamp)?;
+    places.sort_unstable_by_key(|pos| (pos.x, pos.y, pos.z));
+    places.dedup();
+    Some(places)
+}
+
+/// Brings the [`Surroundings`] of the chunks around `chunk`, whose blocks
+/// changed, up to date with the changed places that lie in what they were
+/// worked out from. A chunk whose faces look into another place that sight
+/// from the sky now reaches or no longer does is drawn whole again. Where the
+/// changed places are not known, or their light may have changed, the
+/// surroundings are forgotten instead, and `draw_chunk` tells which chunks are
+/// drawn again.
+fn follow_around<W: DrawnWorld>(drawn: &mut DrawnChunks<W>, shown: &W, chunk: IVec2) {
+    let old = drawn.chunks.get(&chunk);
+    let places = old.and_then(|old| changed_places(shown, chunk, old.stamp));
+    let same_light = old
+        .filter(|old| !old.again)
+        .and_then(|old| old.surroundings.as_ref())
+        .zip(places.as_ref())
+        .is_some_and(|(before, places)| {
+            ChunkLight::stays_after(before.light.as_deref(), shown, places)
+        });
+    for (dx, dz) in (-1..=1).flat_map(|dz| (-1..=1).map(move |dx| (dx, dz))) {
+        let Some(beside) = chunk.checked_add(IVec2::new(dx, dz)) else {
+            continue;
+        };
+        if beside == chunk {
+            continue;
+        }
+        let touches = |looks_at: fn(IVec2, IVec3) -> bool, own: &[IVec3]| {
+            places.as_ref().is_none_or(|places| {
+                let mut others = places.iter().filter(|pos| !own.contains(pos));
+                others.any(|pos| looks_at(beside, *pos))
+            })
+        };
+        if let Some(under_way) = drawn.under_way.get_mut(&beside) {
+            under_way.outdated |=
+                touches(caves::looks_at, &[]) || touches(chunk_light::looks_at, &[]);
+        }
+        let Some(other) = drawn.chunks.get_mut(&beside) else {
+            continue;
+        };
+        let Some(before) = &mut other.surroundings else {
+            continue;
+        };
+        // The changes the world names as the chunk's own are looked at when
+        // it is drawn, but the others can only be followed together with them.
+        let mut own = changed_places(shown, beside, other.stamp).unwrap_or_default();
+        let sight = touches(caves::looks_at, &own);
+        if !same_light {
+            if sight || touches(chunk_light::looks_at, &own) {
+                other.surroundings = None;
+            }
+            continue;
+        }
+        if touches(|chunk, pos| chunk_light::lies_around(chunk, pos, 1), &own) {
+            // Its faces look at a block diagonally across its corner, which
+            // the world does not name as a change of the chunk's own.
+            draw_whole(drawn, beside);
+            continue;
+        }
+        let (true, Some(sky)) = (sight, &mut before.sky) else {
+            continue;
+        };
+        let near = places.iter().flatten();
+        own.extend(near.filter(|pos| caves::looks_at(beside, **pos)));
+        match SkyReach::clone(sky).after(shown, &own) {
+            Some((now, false)) => *sky = Arc::new(now),
+            _ => draw_whole(drawn, beside),
+        }
+    }
+}
+
+/// Has the drawn chunk `chunk` drawn whole again from the next frame on.
+fn draw_whole<W: Resource>(drawn: &mut DrawnChunks<W>, chunk: IVec2) {
+    let Some(other) = drawn.chunks.get_mut(&chunk) else {
+        return;
+    };
+    // Without its faces it is drawn whole.
+    other.again = true;
+    other.faces = None;
+    other.surroundings = None;
+    // Worked out from the blocks before the change.
+    drawn.under_way.remove(&chunk);
+    drawn.waiting = true;
+    if let Some(known) = &mut drawn.shown {
+        known.waiting.push(chunk);
     }
 }
 
@@ -1687,8 +1867,8 @@ fn redrawn_faces<W: DrawnWorld>(
     chunk: IVec2,
     old: Option<(u64, BTreeMap<Look, Faces>)>,
     shading: Shading,
-    sky: Option<Rc<SkyReach>>,
-    light: Option<Rc<ChunkLight>>,
+    sky: Option<Arc<SkyReach>>,
+    light: Option<Arc<ChunkLight>>,
 ) -> (BTreeMap<Look, Faces>, Option<BTreeSet<Look>>) {
     let whole = || {
         let faces = chunk_faces_with(shown, chunk, shading, sky.clone(), light.clone());
@@ -1697,7 +1877,7 @@ fn redrawn_faces<W: DrawnWorld>(
     let Some((stamp, mut faces)) = old else {
         return whole();
     };
-    let Some(places) = shown.changed_since(chunk, stamp) else {
+    let Some(places) = changed_places(shown, chunk, stamp) else {
         return whole();
     };
     let Some(low) = chunk.checked_mul(IVec2::splat(CHUNK_SIDE)) else {
@@ -1711,17 +1891,13 @@ fn redrawn_faces<W: DrawnWorld>(
             && at.cmplt(IVec2::splat(CHUNK_SIDE)).all()
             && (0..=highest).contains(&pos.y)
     };
-    // Each changed place once, in a fixed order, with what the faces of the
+    // Each changed place with what the faces of the
     // blocks around it look at: one block more on every side. The blocks
     // of all places are numbered alike, so their faces join the same looks.
     let palette = Rc::new(RefCell::new(Palette::new()));
     let places: Vec<(IVec3, Snapshot<W>)> = places
         .into_iter()
-        .map(<(i32, i32, i32)>::from)
-        .collect::<BTreeSet<_>>()
-        .into_iter()
         .map(|place| {
-            let place = IVec3::from(place);
             let mut snapshot = Snapshot::sharing(
                 shown,
                 place.saturating_sub(IVec3::splat(2)),
@@ -2340,17 +2516,17 @@ fn shaded_chunk_faces(
     shading: Shading,
 ) -> BTreeMap<Look, Faces> {
     let sky = closed_caves(shown, chunk);
-    let light = ChunkLight::of(shown, chunk).map(Rc::new);
+    let light = ChunkLight::of(shown, chunk).map(Arc::new);
     chunk_faces_with(shown, chunk, shading, sky, light)
 }
 
 /// Where `shown` hides caves closed to the sky (issue #719), which places
 /// of `chunk` and around it sight from the sky reaches.
-fn closed_caves(shown: &impl DrawnWorld, chunk: IVec2) -> Option<Rc<SkyReach>> {
+fn closed_caves(shown: &impl DrawnWorld, chunk: IVec2) -> Option<Arc<SkyReach>> {
     if !shown.hides_caves() {
         return None;
     }
-    SkyReach::of(shown, chunk).map(Rc::new)
+    SkyReach::of(shown, chunk).map(Arc::new)
 }
 
 /// [`shaded_chunk_faces`], with the faces that look into a place `sky`
@@ -2360,8 +2536,8 @@ fn chunk_faces_with(
     shown: &impl DrawnWorld,
     chunk: IVec2,
     shading: Shading,
-    sky: Option<Rc<SkyReach>>,
-    light: Option<Rc<ChunkLight>>,
+    sky: Option<Arc<SkyReach>>,
+    light: Option<Arc<ChunkLight>>,
 ) -> BTreeMap<Look, Faces> {
     let Some(corner) = chunk
         .x
@@ -2630,9 +2806,9 @@ struct Snapshot<'a, W> {
     looks_follow_ids: bool,
     /// Which places sight from the open sky reaches, where the world hides
     /// caves closed to the sky (issue #719).
-    sky: Option<Rc<SkyReach>>,
+    sky: Option<Arc<SkyReach>>,
     /// The light from blocks at the places the faces look at (issue #219).
-    light: Option<Rc<ChunkLight>>,
+    light: Option<Arc<ChunkLight>>,
     /// Where nothing lies below the world's lowest level and no eye looks
     /// up from there, that level: the space below it hides the faces that
     /// point down into it, as a block would (issue #678).
@@ -2916,8 +3092,8 @@ fn faces_in(
     zs: std::ops::Range<i32>,
     highest: i32,
     shading: Shading,
-    sky: Option<Rc<SkyReach>>,
-    light: Option<Rc<ChunkLight>>,
+    sky: Option<Arc<SkyReach>>,
+    light: Option<Arc<ChunkLight>>,
 ) -> BTreeMap<Look, Faces> {
     with_whole_leaves(
         faces_of_blocks_in(world, xs, zs, highest, shading, sky, light),
@@ -2952,8 +3128,8 @@ fn faces_of_blocks_in(
     zs: std::ops::Range<i32>,
     highest: i32,
     shading: Shading,
-    sky: Option<Rc<SkyReach>>,
-    light: Option<Rc<ChunkLight>>,
+    sky: Option<Arc<SkyReach>>,
+    light: Option<Arc<ChunkLight>>,
 ) -> BTreeMap<Look, Faces> {
     if xs.is_empty() || zs.is_empty() || highest < 0 {
         return BTreeMap::new();
@@ -4499,19 +4675,22 @@ mod tests {
     impl Floor {
         /// The chunks whose faces a change at `pos` touches.
         fn touched_chunks(pos: IVec3) -> BTreeSet<(i32, i32)> {
-            let mut chunks = BTreeSet::new();
-            for dx in -1..=1 {
-                for dz in -1..=1 {
-                    let chunk =
-                        IVec2::new(pos.x + dx, pos.z + dz).div_euclid(IVec2::splat(CHUNK_SIDE));
-                    chunks.insert((chunk.x, chunk.y));
-                }
-            }
-            chunks
+            let beside = [IVec2::ZERO, IVec2::X, IVec2::NEG_X, IVec2::Y, IVec2::NEG_Y];
+            beside
+                .map(|side| (pos.xz() + side).div_euclid(IVec2::splat(CHUNK_SIDE)))
+                .map(<(i32, i32)>::from)
+                .into()
         }
 
         fn remove(&mut self, pos: IVec3) {
             self.removed.insert(pos);
+            self.changed(pos);
+        }
+
+        /// Puts the block at `pos` back.
+        fn put_back(&mut self, pos: IVec3) {
+            self.removed.remove(&pos);
+            self.torches.remove(&pos);
             self.changed(pos);
         }
 
@@ -4555,6 +4734,11 @@ mod tests {
                 return None;
             }
             Some("wanderlands:block:stone")
+        }
+
+        /// The torch can be seen through, as the made world says.
+        fn see_through(&self, pos: IVec3) -> bool {
+            self.torches.contains(&pos)
         }
 
         fn chunk_stamp(&self, chunk: IVec2) -> u64 {
@@ -5167,6 +5351,143 @@ mod tests {
                 face_set(&shaded_chunk_faces(floor, chunk, Shading::NONE)),
                 "chunk {chunk} drawn as it is now"
             );
+        }
+    }
+
+    /// The light from blocks on each face, by its block and its direction, in a
+    /// fixed order.
+    fn face_lights(faces: &BTreeMap<Look, Faces>) -> Vec<([i32; 3], [i8; 4], [u16; 2])> {
+        let mut lights: Vec<_> = faces
+            .values()
+            .flat_map(|faces| {
+                let blocks = faces.blocks.iter().enumerate();
+                blocks.map(|(quad, block)| {
+                    let corner = quad * 4;
+                    let light = faces.light_of(corner);
+                    (block.to_array(), faces.normals[corner], light)
+                })
+            })
+            .collect();
+        lights.sort_unstable();
+        lights
+    }
+
+    /// Lets frames pass until no chunk of the floor waits to be drawn.
+    fn settle_floor(app: &mut App) {
+        for _ in 0..100_000 {
+            app.update();
+            let drawn = app.world().resource::<DrawnChunks<Floor>>();
+            if !drawn.waiting && drawn.under_way.is_empty() {
+                return;
+            }
+        }
+        assert!(
+            !app.world().resource::<DrawnChunks<Floor>>().waiting,
+            "chunks still wait to be drawn"
+        );
+    }
+
+    #[test]
+    fn a_block_broken_in_the_open_leaves_the_chunks_around_it_as_they_are() {
+        // Breaking a block of the open ground, three blocks from the chunk
+        // beside it, opens no cave there: that chunk is not drawn again.
+        let mut app = App::new();
+        app.insert_resource(Floor {
+            caves: true,
+            ..default()
+        });
+        let mut app = floor_app_in(app, FlatWorldPlugin::<Floor>::shown_in(AppState::MainMenu));
+        settle_floor(&mut app);
+        let meshes = |app: &App, chunk: IVec2| -> Vec<Entity> {
+            let drawn = app.world().resource::<DrawnChunks<Floor>>();
+            let meshes = drawn.chunks[&chunk].meshes.values();
+            meshes.map(|(entity, _)| *entity).collect()
+        };
+        let beside = IVec2::new(1, 0);
+        let before = (meshes(&app, IVec2::ZERO), meshes(&app, beside));
+        app.world_mut()
+            .resource_mut::<Floor>()
+            .remove(IVec3::new(CHUNK_SIDE - 3, 2, 6));
+        settle_floor(&mut app);
+        assert_ne!(meshes(&app, IVec2::ZERO), before.0, "its own chunk is");
+        assert_eq!(meshes(&app, beside), before.1, "the chunk beside it is not");
+    }
+
+    #[test]
+    fn a_block_broken_at_a_chunk_corner_shades_the_chunk_diagonally_across_it() {
+        // The corner of the face at the bottom of a pit is shaded by the block
+        // diagonally above it, which lies in the chunk across the corner. The
+        // blocks at the pit's two sides are broken too: they alone would
+        // darken the corner.
+        let mut app = App::new();
+        app.insert_resource(Floor {
+            caves: true,
+            ..default()
+        });
+        let plugin = FlatWorldPlugin::<Floor>::shown_in(AppState::MainMenu).shaded();
+        let mut app = floor_app_in(app, plugin);
+        settle_floor(&mut app);
+        let (here, across) = (CHUNK_SIDE, CHUNK_SIDE - 1);
+        for (x, z) in [
+            (here, here),
+            (across, here),
+            (here, across),
+            (across, across),
+        ] {
+            app.world_mut()
+                .resource_mut::<Floor>()
+                .remove(IVec3::new(x, 2, z));
+            settle_floor(&mut app);
+        }
+        let floor = app.world().resource::<Floor>();
+        let drawn = app.world().resource::<DrawnChunks<Floor>>();
+        let kept = drawn.chunks[&IVec2::ONE].faces.clone().unwrap_or_default();
+        let anew = shaded_chunk_faces(floor, IVec2::ONE, drawn.shading);
+        assert!(face_set(&kept) == face_set(&anew), "shaded as it is now");
+    }
+
+    #[test]
+    fn caves_and_lights_changed_block_by_block_look_as_if_drawn_anew() {
+        // Blocks broken and put back and torches set around the corner where
+        // four chunks meet, up to three in a frame, so that tunnels open and
+        // close and light comes and goes across the borders. A few steps only, as
+        // every chunk is drawn anew at each.
+        let mut app = App::new();
+        app.insert_resource(Floor {
+            caves: true,
+            ..default()
+        });
+        let plugin = FlatWorldPlugin::<Floor>::shown_in(AppState::MainMenu).shaded();
+        let mut app = floor_app_in(app, plugin);
+        settle_floor(&mut app);
+        let mut draws = crate::worldgen::seed::SplitMix64(1038);
+        let mut draw = |below: u64| (draws.next_u64() % below) as i32;
+        for step in 0..12 {
+            for _ in 0..=draw(3) {
+                let at = IVec3::new(CHUNK_SIDE - 4 + draw(8), draw(3), CHUNK_SIDE - 4 + draw(8));
+                let what = draw(12);
+                let mut floor = app.world_mut().resource_mut::<Floor>();
+                match what {
+                    0 => floor.set_torch(at),
+                    1..=6 => floor.remove(at),
+                    _ => floor.put_back(at),
+                }
+            }
+            settle_floor(&mut app);
+            let floor = app.world().resource::<Floor>();
+            let drawn = app.world().resource::<DrawnChunks<Floor>>();
+            for chunk in floor.drawn_chunks() {
+                let kept = drawn.chunks[&chunk].faces.clone().unwrap_or_default();
+                let anew = shaded_chunk_faces(floor, chunk, drawn.shading);
+                assert!(
+                    face_set(&kept) == face_set(&anew),
+                    "step {step}: chunk {chunk} looks as if drawn anew"
+                );
+                assert!(
+                    face_lights(&kept) == face_lights(&anew),
+                    "step {step}: chunk {chunk} is lit as if drawn anew"
+                );
+            }
         }
     }
 

@@ -13,6 +13,7 @@ mod shape_outline;
 pub mod slot_focus;
 pub mod slots;
 pub(crate) mod status_bar;
+pub mod tool_breaks;
 pub mod tooltip;
 pub mod vitals;
 
@@ -29,7 +30,7 @@ use crate::app_state::{InGameOverlay, PauseState};
 pub struct HudPart;
 
 /// Adds the crosshair, the hotbar, the health, hunger and air bars, the view
-/// of eating and the inventory screen. The outline of the pointed block and
+/// of eating, the pieces of a tool that breaks and the inventory screen. The outline of the pointed block and
 /// the debug overlay need the world they show, so the world area adds them
 /// (`block_highlight::BlockHighlightPlugin`,
 /// `debug_overlay::DebugOverlayPlugin`).
@@ -43,6 +44,7 @@ impl Plugin for HudPlugin {
             eating_view::EatingViewPlugin,
             hotbar::HotbarPlugin,
             inventory_screen::InventoryScreenPlugin,
+            tool_breaks::ToolBreaksPlugin,
             vitals::VitalsPlugin,
             HudPartsPlugin,
         ));

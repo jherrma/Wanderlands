@@ -104,7 +104,7 @@ pub struct Crumb {
 
 /// The random numbers of the crumbs.
 #[derive(Resource, Debug)]
-struct CrumbLuck(SplitMix64);
+pub(super) struct CrumbLuck(SplitMix64);
 
 impl Default for CrumbLuck {
     fn default() -> Self {
@@ -308,23 +308,32 @@ fn spawn_crumbs(
         FOOD_REST_TOP - bob(eating.ticks, fixed.overstep_fraction()),
     );
     for _ in 0..bites * CRUMBS_PER_BITE {
-        let pick = (luck.unit() * colors.len() as f32) as usize;
-        let color = colors.get(pick).copied().unwrap_or(CRUMB_COLOR);
-        let velocity = Vec2::new(
-            luck.signed_unit() * CRUMB_SIDE_SPEED,
-            -(CRUMB_UP_SPEED.0 + luck.unit() * CRUMB_UP_SPEED.1),
-        );
-        commands.entity(stage).with_child((
-            Crumb {
-                centre: origin,
-                velocity,
-                age: 0.0,
-                color,
-            },
-            BackgroundColor(color),
-            crumb_node(origin),
-        ));
+        commands
+            .entity(stage)
+            .with_child(flying_crumb(&mut luck, colors, origin));
     }
+}
+
+/// A crumb that flies from `origin`, in logical pixels from the top left of
+/// what it lies in, up and to a side, in one of `colors`, or in a fixed colour
+/// when there are none.
+pub(super) fn flying_crumb(luck: &mut CrumbLuck, colors: &[Color], origin: Vec2) -> impl Bundle {
+    let pick = (luck.unit() * colors.len() as f32) as usize;
+    let color = colors.get(pick).copied().unwrap_or(CRUMB_COLOR);
+    let velocity = Vec2::new(
+        luck.signed_unit() * CRUMB_SIDE_SPEED,
+        -(CRUMB_UP_SPEED.0 + luck.unit() * CRUMB_UP_SPEED.1),
+    );
+    (
+        Crumb {
+            centre: origin,
+            velocity,
+            age: 0.0,
+            color,
+        },
+        BackgroundColor(color),
+        crumb_node(origin),
+    )
 }
 
 /// The place of a crumb whose middle is at `centre` in the stage.

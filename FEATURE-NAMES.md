@@ -52,7 +52,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - furnace (the station that smelts ore into ingots, burns logs into charcoal, turns sand into glass, bakes bread and cooks food; origin: reference; the operator asked for a furnace by that name)
 - chest, large chest (plain words; a wooden box that stores items, and two of them joined; their screens are titled Chest and Large chest; origin: reference)
 - smelting (what the furnace does with raw metal, ore blocks, cobblestone and sand)
-- fuel (anything burnable: coal, charcoal, logs, planks, sticks, saplings, fences, fence gates, wooden stairs, the workbench, wooden tools, the fishing rod and wool, used up as it burns; the bed is not fuel)
+- fuel (anything burnable: coal, charcoal, logs, planks, sticks, saplings, fences, fence gates, wooden doors, wooden stairs, the workbench, the chest, wooden tools and swords, the fishing rod and wool, used up as it burns; the bed is not fuel)
 - charcoal (plain word; made by burning a log in the furnace; a fuel and a torch ingredient; origin: reference)
 - torch
 - glass block (plain words; a clear block made by burning sand in the furnace; broken, it gives nothing; origin: original)

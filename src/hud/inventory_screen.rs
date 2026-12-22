@@ -66,8 +66,8 @@ use super::slot_focus::{
 };
 use super::slots::{
     ICON_SIZE, ItemIcons, PLATE_INSET, SLOT_GAP, SLOT_SIZE, SlotIcon, SlotLabel, SlotLabels,
-    SlotPictures, SlotView, count_plate, result_slot_frame, show_stack, sized_slot_view,
-    slot_frame, slot_view, spawn_slot_row,
+    SlotPictures, SlotView, SlotWear, SlotWearBars, count_plate, result_slot_frame, show_stack,
+    sized_slot_view, slot_frame, slot_view, spawn_slot_row, wear_bar,
 };
 use super::status_bar::status_picture;
 use super::tooltip::show_tooltip;
@@ -577,6 +577,8 @@ fn carried_stack() -> impl Bundle {
                     ..default()
                 },
             ),
+            wear_bar(SlotWear::Whole, 0.0),
+            wear_bar(SlotWear::Left, 0.0),
             count_plate(-PLATE_INSET),
         ],
     )
@@ -906,8 +908,16 @@ fn follow_pointer(
     }
 }
 
+/// The arrow of the furnace screen, which is no part of a slot.
+type IsArrow = (With<FurnaceProgress>, Without<SlotLabel>, Without<SlotWear>);
+
 /// The flame of the furnace screen, which is no part of a slot.
-type IsFlame = (With<FurnaceFlame>, Without<SlotIcon>, Without<SlotLabel>);
+type IsFlame = (
+    With<FurnaceFlame>,
+    Without<SlotIcon>,
+    Without<SlotLabel>,
+    Without<SlotWear>,
+);
 
 /// Shows what the used furnace holds in each slot of the furnace screen, and
 /// how far its input has got on the arrow, and the flame while it burns, whenever the furnaces or
@@ -926,7 +936,8 @@ fn show_furnace(
     views: Query<(&FurnaceSlotView, &Children)>,
     mut pictures: SlotPictures,
     mut labels: SlotLabels,
-    mut arrows: Query<&mut Node, (With<FurnaceProgress>, Without<SlotLabel>)>,
+    mut wear: SlotWearBars,
+    mut arrows: Query<&mut Node, IsArrow>,
     mut flames: Query<&mut Visibility, IsFlame>,
 ) {
     let changed = store.as_ref().is_some_and(DetectChanges::is_changed)
@@ -949,7 +960,7 @@ fn show_furnace(
         .filter(|stack| stack.count > 0);
         let icon =
             stack.and_then(|stack| icons.icon(stack, images.as_deref_mut(), lookup.as_deref()));
-        show_stack(stack, icon, children, &mut pictures, &mut labels);
+        show_stack(stack, icon, children, &mut pictures, &mut labels, &mut wear);
     }
     let filled = percent(furnace.progress_fraction() * 100.0);
     for mut arrow in &mut arrows {
@@ -978,6 +989,7 @@ fn show_chest(
     views: Query<(&ChestSlotView, &Children)>,
     mut pictures: SlotPictures,
     mut labels: SlotLabels,
+    mut wear: SlotWearBars,
 ) {
     let changed = store.as_ref().is_some_and(DetectChanges::is_changed)
         || used.as_ref().is_some_and(DetectChanges::is_changed);
@@ -989,7 +1001,7 @@ fn show_chest(
         let stack = shown.and_then(|(store, used)| store.chest_slot(used.0, view.0));
         let icon =
             stack.and_then(|stack| icons.icon(stack, images.as_deref_mut(), lookup.as_deref()));
-        show_stack(stack, icon, children, &mut pictures, &mut labels);
+        show_stack(stack, icon, children, &mut pictures, &mut labels, &mut wear);
     }
 }
 
@@ -1008,6 +1020,7 @@ fn show_held_stack(
     views: Query<&Children, With<HeldStackView>>,
     mut pictures: SlotPictures,
     mut labels: SlotLabels,
+    mut wear: SlotWearBars,
 ) {
     let Some(held) = held else {
         return;
@@ -1018,7 +1031,14 @@ fn show_held_stack(
     let stack = held.0.as_ref();
     let icon = stack.and_then(|stack| icons.icon(stack, images.as_deref_mut(), lookup.as_deref()));
     for children in &views {
-        show_stack(stack, icon.clone(), children, &mut pictures, &mut labels);
+        show_stack(
+            stack,
+            icon.clone(),
+            children,
+            &mut pictures,
+            &mut labels,
+            &mut wear,
+        );
     }
 }
 

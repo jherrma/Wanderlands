@@ -7,7 +7,8 @@
 //! (`game-mechanics/WORLD.md`, World height, Chunks). Until the block list is
 //! loaded as data, the world knows two kinds, air and stone (`WORK.md`, BLK).
 
-use std::collections::{BTreeMap, HashMap};
+use bevy::platform::collections::HashMap;
+use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
 

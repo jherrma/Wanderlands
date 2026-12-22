@@ -49,6 +49,10 @@ impl Material {
     }
 }
 
+/// How many uses the scissors last (`game-mechanics/TOOLS-AND-WEAPONS.md`,
+/// Wear).
+const SCISSORS_USES: u32 = 238;
+
 /// A tool in the player's hand.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Tool {
@@ -61,6 +65,22 @@ impl Tool {
     /// defined by scripts (`data/scripts/core/items.lua`).
     pub fn id(self) -> Option<&'static str> {
         active().tool_id(self)
+    }
+
+    /// How many uses this tool or sword lasts
+    /// (`game-mechanics/TOOLS-AND-WEAPONS.md`, Wear).
+    pub fn uses(self) -> u32 {
+        if self.class == ToolClass::Scissors {
+            return SCISSORS_USES;
+        }
+        match self.material {
+            Material::Wood => 59,
+            Material::Gold => 32,
+            Material::Stone => 131,
+            Material::Copper => 190,
+            Material::Iron => 250,
+            Material::Diamond => 1561,
+        }
     }
 
     /// The tool whose item has the id `id`, or `None` for an item that is
@@ -142,5 +162,22 @@ mod tests {
         ] {
             assert_eq!(Tool::from_id(id), None, "{id:?}");
         }
+    }
+
+    #[test]
+    fn a_tool_or_sword_lasts_the_uses_of_its_material_and_the_scissors_their_own() {
+        // game-mechanics/TOOLS-AND-WEAPONS.md, Wear.
+        for tool in tools_and_swords() {
+            let uses = match tool.material {
+                Material::Wood => 59,
+                Material::Gold => 32,
+                Material::Stone => 131,
+                Material::Copper => 190,
+                Material::Iron => 250,
+                Material::Diamond => 1561,
+            };
+            assert_eq!(tool.uses(), uses, "{tool:?}");
+        }
+        assert_eq!(Tool::from_id(SCISSORS_ID).map(Tool::uses), Some(238));
     }
 }
