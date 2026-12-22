@@ -72,6 +72,7 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 ## Hotbar and status bars
 
 - The hotbar is one glass sheet holding all its slots, centred at the bottom of the screen (Interface: HUD). Each slot shows the number of the key that chooses it (`CONTROLS.md`), small at its top left.
+- The hotbar stays in its place at the bottom of the screen while the inventory, the workbench, the furnace or another screen with slots is open. Such a screen has no hotbar of its own: its panel stands centred in the room above the hotbar, and the hotbar's slots take and give items as the panel's slots do. The health, hunger and air bars are hidden while such a screen is open.
 - The selected slot has a thick green ring with a soft green glow.
 - The hotbar shows no name plate for the selected item.
 - Directly above the hotbar, together as wide as it, sit the health bar at the left and the hunger bar at the right (`PLAYER.md`, Health and Hunger). The air bar appears above the hunger bar, and only while air is not full (`PLAYER.md`, Air).
@@ -88,7 +89,7 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 
 - The inventory is one wide panel titled "Inventory", in three columns:
   - left: **Character**, a preview of the player's figure in a frosted well, and under it **Equipment**, a row of four equipment slots (head, body, legs, feet);
-  - middle: **Backpack**, the grid of further slots (its size: `game-mechanics/MISC.md`, Stacking and inventory), and under it, under the label **Hotbar**, the hotbar row with the same selected slot as in play;
+  - middle: **Backpack**, the grid of further slots (its size: `game-mechanics/MISC.md`, Stacking and inventory);
   - right: **Quick crafting**, an inner card with the small crafting grid (`RECIPES.md`; its size: `game-mechanics/RECIPES.md`, Recipes: grids) above an arrow pointing down to the result slot.
 - No label stands under the result slot.
 - The item list (`ITEMS.md`, The item list) is a second glass panel titled "Items", to the right of the inventory panel, as high as it; the two are centred together. From the top: the search field, its hint "Search", then the list as a grid of slots, four to a row, one entry to a slot, showing its item picture only. A name shows only in the item tooltip. The list scrolls, with a scrollbar. In creative mode the slot under the pointer is highlighted. No other screen shows the list.
@@ -97,13 +98,13 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 
 - The workbench is one panel titled "Workbench", as wide as the backpack plus the panel's padding (Interface: screens).
 - Top row, its three parts equally high: at the left the **Character** preview, the same figure in the same frosted well as in the inventory; next to it the four equipment slots as one upright column (head, body, legs, feet from top to bottom); then, filling the rest of the row, the **Crafting** card with the workbench's larger grid, an arrow and the larger result slot under the label "Result".
-- Below the top row, the **Backpack** runs across the whole inner width of the panel, and the **Hotbar** row sits under it in the same columns. Slot size and gaps are those of the inventory.
+- Below the top row, the **Backpack** runs across the whole inner width of the panel. Slot size and gaps are those of the inventory.
 - The workbench screen has no quick crafting grid; that grid is only in the inventory.
 - No label stands under the result slot.
 
 ## Other screens with slots
 
-- The furnace screen and every later screen with slots use the same panel, slots, labels, tooltip and carried stack as the inventory and the workbench, and show the backpack and the hotbar in the same way.
+- The furnace screen and every later screen with slots use the same panel, slots, labels, tooltip and carried stack as the inventory and the workbench, and show the backpack in the same way.
 
 ## Main menu
 
