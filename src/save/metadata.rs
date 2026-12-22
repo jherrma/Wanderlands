@@ -716,6 +716,39 @@ mod tests {
         assert_eq!(read.hotbar().iter().flatten().count(), 1, "no tenth slot");
     }
 
+    // AGENTS.md rule 28: a damaged time of day or slot in hand is an error or
+    // is brought within what play can reach, never a crash.
+    #[test]
+    fn a_damaged_time_of_day_or_slot_in_hand_never_reaches_play() {
+        let mut metadata = metadata();
+        metadata.settings.inventory = Some(some_inventory());
+        let good: serde_json::Value =
+            serde_json::from_slice(&metadata.to_json().unwrap_or_default()).unwrap_or_default();
+        for bad in [
+            "-1",
+            "24000",
+            "4294967296",
+            "1e300",
+            "0.5",
+            "null",
+            "\"x\"",
+            "[]",
+        ] {
+            let bad: serde_json::Value = serde_json::from_str(bad).unwrap_or_default();
+            let mut late = good.clone();
+            late["time_of_day"] = bad.clone();
+            let read = Metadata::from_json(late.to_string().as_bytes());
+            assert!(read.is_err(), "time of day {bad}: {read:?}");
+            let mut beyond = good.clone();
+            beyond["inventory"]["selected"] = bad.clone();
+            if let Ok(read) = Metadata::from_json(beyond.to_string().as_bytes()) {
+                let slot = read.settings.inventory.unwrap_or_default().selected();
+                // specification/ITEMS.md: the hotbar has 9 slots.
+                assert!(slot < 9, "slot in hand {bad}: {slot}");
+            }
+        }
+    }
+
     // A place that would not read back is refused when saving.
     #[test]
     fn a_player_place_that_is_not_a_number_is_not_saved() {

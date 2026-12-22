@@ -25,9 +25,9 @@ impl Plugin for DayNightPlugin {
 
 /// The time of day in play, as the sun follows it (issue #569): the world's
 /// saved time of day when play started, and the game ticks run since. The
-/// ticks stop while the game is paused, as every tick does. The world's own
-/// day clock (issue #187) will take its place; until then the time is not
-/// written back to the save.
+/// ticks stop while the game is paused, as every tick does. A save keeps the
+/// time of day it tells ([`crate::save::WorldSaver`]). The world's own day
+/// clock (issue #187) will take its place.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct PlayTime {
     /// The tick of the day at which play started.

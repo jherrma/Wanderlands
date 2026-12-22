@@ -1127,6 +1127,130 @@ mod tests {
         }
     }
 
+    /// The game's day of 24,000 ticks (`game-mechanics/LIGHT.md`, Sky light
+    /// and time of day).
+    const DAY: u32 = 24_000;
+
+    /// A test app in a new world, with the main menu, the time of day, the
+    /// inventory and the hotbar on screen.
+    fn app_in_a_new_world_with_time_and_hotbar() -> App {
+        let mut app = app_in_the_world();
+        set_state(&mut app, AppState::MainMenu);
+        app.add_plugins((
+            crate::menu::main_menu::MainMenuPlugin,
+            crate::day_night::DayNightPlugin,
+            crate::inventory::InventoryPlugin,
+            crate::hud::hotbar::HotbarPlugin,
+        ))
+        .insert_resource(MadeWorld::new(WorldSeed::chosen(1)));
+        set_state(&mut app, AppState::InGame);
+        app
+    }
+
+    fn set_state(app: &mut App, state: AppState) {
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(state);
+        app.update();
+    }
+
+    /// Opens the last played world with the main menu's Continue button.
+    fn continue_playing(app: &mut App) {
+        use crate::menu::main_menu::MenuAction;
+        let mut buttons = app.world_mut().query::<(Entity, &MenuAction)>();
+        let entity = buttons
+            .iter(app.world())
+            .find(|(_, action)| matches!(action, MenuAction::Continue(_)))
+            .map(|(entity, _)| entity);
+        assert!(entity.is_some(), "the main menu shows Continue");
+        if let Some(entity) = entity {
+            app.world_mut().trigger(Activate { entity });
+        }
+        app.update();
+        app.update();
+        assert_eq!(state(app), AppState::InGame, "the world opens");
+    }
+
+    /// The settings in the file of the open world.
+    fn saved_settings(app: &App) -> Option<crate::save::WorldSettings> {
+        let id = app.world().get_resource::<OpenWorld>()?.id?;
+        let folder = app.world().get_resource::<DataFolder>()?;
+        let opening = crate::save::open_saved_world(folder, id).ok()?;
+        Some(opening.metadata().settings.clone())
+    }
+
+    // specification/WORLD.md, Saves; issue #1020: the time of day loads back
+    // as it was saved, by Save and by Save and Quit, and goes on from there.
+    save_test! {
+        fn a_saved_world_opens_at_the_time_of_day_it_was_saved_at() {
+            use crate::day_night::PlayTime;
+            let now = |app: &App| app.world().resource::<PlayTime>().time_of_day();
+            let play_on = |app: &mut App, ticks: u64| {
+                app.world_mut().resource_mut::<PlayTime>().ticks += ticks;
+            };
+            let mut app = app_in_a_new_world_with_time_and_hotbar();
+            // Into the night, further into it, and past the end of the day.
+            for ticks in [14_000, 3_000, 9_000] {
+                // Save, then play on in the same session.
+                play_on(&mut app, ticks);
+                tap(&mut app, KeyCode::Escape);
+                let at_save = now(&app);
+                press(&mut app, PauseAction::Save);
+                finish_saving(&mut app).await;
+                let in_file = saved_settings(&app).map(|settings| settings.time_of_day);
+                assert_eq!(in_file, Some(at_save), "after Save");
+                activate(&mut app, PauseAction::Resume);
+
+                play_on(&mut app, 500);
+                tap(&mut app, KeyCode::Escape);
+                let at_quit = now(&app);
+                save_and_quit(&mut app).await;
+                continue_playing(&mut app);
+                // A few ticks run while the world opens.
+                let since = (now(&app) + DAY - at_quit) % DAY;
+                assert!(since < 10, "saved at {at_quit}, opened at {}", now(&app));
+            }
+        }
+    }
+
+    // specification/WORLD.md, Saves; issue #1020: the hotbar slot in hand
+    // loads back as it was saved, and is the one marked on screen.
+    save_test! {
+        fn a_saved_world_opens_with_the_same_hotbar_slot_in_hand() {
+            use crate::hud::slots::SlotView;
+            use crate::inventory::{Inventory, Slot};
+            let mut app = app_in_a_new_world_with_time_and_hotbar();
+            for (at_save, at_quit) in [
+                ((KeyCode::Digit7, 6), (KeyCode::Digit3, 2)),
+                ((KeyCode::Digit1, 0), (KeyCode::Digit9, 8)),
+            ] {
+                tap(&mut app, at_save.0);
+                tap(&mut app, KeyCode::Escape);
+                press(&mut app, PauseAction::Save);
+                finish_saving(&mut app).await;
+                let in_file = saved_settings(&app)
+                    .and_then(|settings| settings.inventory)
+                    .map(|inventory| inventory.selected());
+                assert_eq!(in_file, Some(at_save.1), "after Save");
+                activate(&mut app, PauseAction::Resume);
+
+                tap(&mut app, at_quit.0);
+                tap(&mut app, KeyCode::Escape);
+                save_and_quit(&mut app).await;
+                continue_playing(&mut app);
+                assert_eq!(app.world().resource::<Inventory>().selected(), at_quit.1);
+                // The slot in hand is the one with a ring.
+                let mut views = app.world_mut().query::<(&SlotView, &Outline)>();
+                let marked: Vec<Slot> = views
+                    .iter(app.world())
+                    .filter(|(_, outline)| outline.color.alpha() > 0.0)
+                    .map(|(view, _)| view.0)
+                    .collect();
+                assert_eq!(marked, [Slot::Hotbar(at_quit.1)], "marked on screen");
+            }
+        }
+    }
+
     save_test! {
         fn the_keyboard_alone_can_save_and_quit() {
             let mut app = app_with_the_menu_open();
