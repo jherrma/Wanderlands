@@ -194,12 +194,10 @@ impl NewWorldForm {
 /// text endless.
 const MAX_SEED_DIGITS: usize = 20;
 
-/// The seed that `typed` is: a number written in digits only, as the world
-/// list shows it.
+/// The seed that `typed` is: a number, as the world list shows it. Nothing
+/// typed is no seed.
 fn seed_of(typed: &str) -> Option<WorldSeed> {
-    let digits = typed.bytes().all(|byte| byte.is_ascii_digit());
-    let number = typed.parse().ok().filter(|_| digits)?;
-    Some(WorldSeed::chosen(number))
+    typed.parse().ok().map(WorldSeed::chosen)
 }
 
 /// The selected control.

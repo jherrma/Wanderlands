@@ -1923,6 +1923,15 @@ mod tests {
             assert_eq!(selection(&app), WorldListAction::Back);
             tap(&mut app, KeyCode::ArrowDown);
             assert_eq!(selection(&app), WorldListAction::Open(first), "round");
+            tap(&mut app, KeyCode::ArrowUp);
+            tap(&mut app, KeyCode::ArrowRight);
+            assert_eq!(selection(&app), WorldListAction::NewWorld);
+            tap(&mut app, KeyCode::ArrowUp);
+            assert_eq!(
+                selection(&app),
+                WorldListAction::Open(second),
+                "from the foot to the row itself"
+            );
         }
 
         #[test]
