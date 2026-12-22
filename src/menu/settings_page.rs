@@ -1860,7 +1860,7 @@ mod tests {
         // smallest window, the one the game starts with at the display
         // scalings the game supports, and one that is wide and low.
         let smallest = crate::app::SMALLEST_WINDOW;
-        let windows = [(1.0, smallest.x, smallest.y), (1.0, 1700.0, 480.0)]
+        let windows = [(1.0, smallest.x, smallest.y), (1.0, 1700.0, smallest.y)]
             .into_iter()
             .chain([1.0, 1.25, 1.5, 1.75, 2.0, 2.5].map(|scale| (scale, 1280.0, 720.0)));
         for (scale, width, height) in windows {
