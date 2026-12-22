@@ -24,6 +24,7 @@ use bevy::window::PrimaryWindow;
 use chrono::NaiveTime;
 
 use crate::app_state::{AppState, InGameOverlay, OpensOverlay, playing};
+use crate::controls::{Action, Controls};
 use crate::glass::{GLASS_EDGE, Glass, GlassKind, glass_panel, glass_sheet};
 use crate::hud::{
     HudPart,
@@ -369,17 +370,17 @@ fn message_row(message: &Message) -> impl Bundle {
     )
 }
 
-/// Enter opens the area during play while no other screen is open. It does not close it: the
+/// Enter, or the view button of a controller, opens the area during play while no other screen is open. It does not close it: the
 /// in-game menu's Escape handler does (`crate::menu::pause_menu`).
 fn open_area(
-    keys: Res<ButtonInput<KeyCode>>,
+    controls: Controls,
     overlay: Option<Res<State<InGameOverlay>>>,
     next: Option<ResMut<NextState<InGameOverlay>>>,
 ) {
     let (Some(overlay), Some(mut next)) = (overlay, next) else {
         return;
     };
-    if keys.any_just_pressed(MESSAGES_KEYS) && *overlay.get() == InGameOverlay::None {
+    if controls.just_pressed(Action::OpenMessages) && *overlay.get() == InGameOverlay::None {
         next.set(InGameOverlay::Messages);
     }
 }
@@ -580,6 +581,18 @@ mod tests {
         keys.release(key);
         keys.clear();
         app.update();
+    }
+
+    #[test]
+    fn the_view_button_opens_the_message_area() {
+        // specification/CONTROLS.md, Default layout.
+        use crate::controls::simulated;
+        let mut app = app_on_the_main_menu();
+        enter_the_world(&mut app);
+        let pad = simulated::connect(&mut app);
+        simulated::tap(&mut app, pad, GamepadButton::Select);
+        let overlay = app.world().resource::<State<InGameOverlay>>();
+        assert_eq!(*overlay.get(), InGameOverlay::Messages);
     }
 
     #[test]

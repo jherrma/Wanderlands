@@ -1,4 +1,4 @@
-//! Placing: a right click puts a block against the side of the pointed block
+//! Placing: a right click, or the left trigger, puts a block against the side of the pointed block
 //! that the player looks at, within the reach for blocks, never where the
 //! player or a creature stands (`specification/PLAYER.md`, Breaking and
 //! placing blocks; `specification/BLOCKS.md`, Placeable).
@@ -21,8 +21,10 @@
 //! wheat seeds used on tilled dirt are planted on it ([`farm`]), also when
 //! the potato or the carrot could be eaten (`specification/CONTROLS.md`).
 //!
-//! A right click that uses a block or plants takes the press away, so that
-//! it does not also start eating the food in hand ([`super::eating`]).
+//! Holding the button places and uses again and again ([`super::using`]). A
+//! right click that uses a block or plants does not also start eating the food
+//! in hand ([`super::eating`]), however long it is held, and one that eats
+//! places nothing.
 //!
 //! A right click on a usable block uses it instead, in every game mode, and
 //! places nothing, whatever is in hand (`specification/CONTROLS.md`). Of the
@@ -56,9 +58,11 @@ use crate::inventory::Inventory;
 use crate::items::stack::ItemStack;
 use crate::items::tools::Tool;
 use crate::modes::GameMode;
+use crate::player::eating::Eating;
 use crate::player::ground::{BlockEditor, Collision};
 use crate::player::movement::{Body, WIDTH};
 use crate::player::pointing::{Pointed, PointedAt, entered_face, entry_point, eye_and_view};
+use crate::player::using::Using;
 
 /// The box the player's body fills.
 fn body_box(body: &Body) -> CreatureBox {
@@ -250,17 +254,17 @@ pub struct BlockPlaced {
     pub id: String,
 }
 
-/// When the right mouse button is pressed, uses the pointed block if it is
+/// When the player uses in this frame ([`Using`]), uses the pointed block if it is
 /// usable, and otherwise places the block in hand, in the world `G`.
 #[allow(
     clippy::too_many_arguments,
     reason = "a system takes each resource it reads as its own argument"
 )]
 pub(super) fn place_pointed<G: BlockEditor>(
-    mut mouse: ResMut<ButtonInput<MouseButton>>,
+    mut using: ResMut<Using>,
     pointed: Res<PointedAt>,
     mode: Option<Res<GameMode>>,
-    players: Query<&Body>,
+    players: Query<(&Body, Has<Eating>)>,
     creatures: Query<&CreatureBody>,
     overlay: Option<ResMut<NextState<InGameOverlay>>>,
     inventory: Option<ResMut<Inventory>>,
@@ -269,17 +273,21 @@ pub(super) fn place_pointed<G: BlockEditor>(
     mut doors: MessageWriter<DoorUsed>,
     mut commands: Commands,
 ) {
-    if !mouse.just_pressed(MouseButton::Right) {
+    if !using.now() {
         return;
     }
-    let (Pointed::Block(block), Some(body)) = (pointed.0, players.iter().next()) else {
+    let (Pointed::Block(block), Some((body, eating))) = (pointed.0, players.iter().next()) else {
         return;
     };
+    // The button held to eat goes on eating, wherever the player looks.
+    if eating && using.repeated() {
+        return;
+    }
     if let Some(screen) = world
         .block_id(block)
         .and_then(|id| workbench::use_block(id).or_else(|| furnace::use_block(id)))
     {
-        mouse.clear_just_pressed(MouseButton::Right);
+        using.note_used_block();
         if let Some(mut overlay) = overlay {
             overlay.set(screen);
             commands.insert_resource(UsedBlock(block));
@@ -287,7 +295,7 @@ pub(super) fn place_pointed<G: BlockEditor>(
         return;
     }
     if world.block_id(block) == Some(door::ID) {
-        mouse.clear_just_pressed(MouseButton::Right);
+        using.note_used_block();
         let changed = door::used(&*world, block);
         if let Some((_, door)) = changed.first() {
             doors.write(DoorUsed {
@@ -322,7 +330,7 @@ pub(super) fn place_pointed<G: BlockEditor>(
         return;
     }
     if let Some((pos, id, used_up)) = farm(&mut *world, block, &held) {
-        mouse.clear_just_pressed(MouseButton::Right);
+        using.note_used_block();
         placed.write(BlockPlaced { pos, id });
         if used_up && mode.map_or_else(GameMode::default, |mode| *mode) != GameMode::Creative {
             inventory.take_selected(false);

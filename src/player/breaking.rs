@@ -1,4 +1,4 @@
-//! Breaking: while the left mouse button is held on a block within the reach
+//! Breaking: while the left mouse button or the right trigger is held on a block within the reach
 //! for blocks, the block breaks once it has been held for its breaking time
 //! (`specification/PLAYER.md`, Breaking and placing blocks;
 //! `specification/CONTROLS.md`, Breaking, placing, hitting and using). The
@@ -22,6 +22,7 @@ use crate::blocks::kinds::door::{self, Half};
 use crate::blocks::kinds::plants::Plant;
 use crate::blocks::kinds::torch;
 use crate::blocks::{breaking, times};
+use crate::controls::{Action, Controls};
 use crate::inventory::Inventory;
 use crate::items::stack::ItemStack;
 use crate::items::tools::Tool;
@@ -109,7 +110,7 @@ pub struct BlockBroken {
 /// One tick of breaking in the world `G`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn break_pointed<G: BlockEditor>(
-    mouse: Res<ButtonInput<MouseButton>>,
+    controls: Controls,
     pointed: Res<PointedAt>,
     mode: Option<Res<GameMode>>,
     inventory: Option<Res<Inventory>>,
@@ -127,7 +128,7 @@ pub(crate) fn break_pointed<G: BlockEditor>(
         _ => None,
     };
     let id = block.and_then(|block| world.block_id(block).map(str::to_owned));
-    let held = mouse.pressed(MouseButton::Left) && id.is_some();
+    let held = controls.pressed(Action::Break) && id.is_some();
     let done = progress.tick(held, block, |_| {
         id.as_deref()
             .and_then(|id| breaking::break_time(id, tool, mode))

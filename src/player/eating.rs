@@ -1,5 +1,5 @@
 //! Eating: the player holds food in hand and keeps the right mouse button
-//! down; after a short moment one food item is used up, the hunger bar fills
+//! or the left trigger down; after a short moment one food item is used up, the hunger bar fills
 //! by that food's hunger points and saturation grows by the same amount
 //! (`specification/FOOD-AND-HUNGER.md`, Eating; `game-mechanics/FOOD.md`,
 //! Food). Letting go of the button or changing the item in hand stops eating
@@ -15,7 +15,9 @@
 use bevy::prelude::*;
 
 use super::hunger::{MAX_HUNGER, PlayerHunger};
+use super::using::Using;
 use crate::app_state::{InGameOverlay, overlay_open};
+use crate::controls::{Action, Controls};
 use crate::food::{self, Hunger};
 use crate::inventory::Inventory;
 use crate::sound::play::PlayerSound;
@@ -69,46 +71,49 @@ fn hunger_points(id: &str) -> Option<u32> {
     }
 }
 
-/// Starts eating when the right mouse button is pressed with food in hand and
-/// the bar is not full, from the beginning also when a release and this press
-/// both came since the last tick. It runs after placing, which takes the press
-/// away when it uses the pointed block or plants the food.
+/// Starts eating when the player uses in this frame ([`Using`]) with food in
+/// hand and the bar is not full; a press starts from the beginning also when a
+/// release and this press both came since the last tick. It runs after placing,
+/// which says when it used the pointed block or planted the food.
 pub(super) fn start_eating(
-    mouse: Res<ButtonInput<MouseButton>>,
+    using: Res<Using>,
     inventory: Option<Res<Inventory>>,
-    players: Query<(Entity, &PlayerHunger)>,
+    players: Query<(Entity, &PlayerHunger, Has<Eating>)>,
     mut commands: Commands,
 ) {
     let Some(inventory) = inventory else {
         return;
     };
-    if !mouse.just_pressed(MouseButton::Right) {
+    if !using.now() || !using.may_eat() {
         return;
     }
-    for (player, hunger) in &players {
+    for (player, hunger, eats) in &players {
+        // Holding on does not start over what is being eaten.
+        if eats && using.repeated() {
+            continue;
+        }
         if let Some(eating) = Eating::start(&inventory, hunger) {
             commands.entity(player).insert(eating);
         }
     }
 }
 
-/// One tick of eating. Eating stops, with nothing used up, when the right
-/// mouse button is up, an in-game screen is open or the food is no longer in
+/// One tick of eating. Eating stops, with nothing used up, when the button
+/// is up, an in-game screen is open or the food is no longer in
 /// hand. A bite sounds on every `BITE_TICKS`th tick, counted from the eating
 /// ticks, so that none is lost when several ticks run in one frame. On the
 /// last tick one item is used up and the bar and saturation fill;
 /// while the button is still held, eating starts again at once with the next
 /// item, until the bar is full or the stack runs out.
 pub(super) fn eat(
-    mouse: Option<Res<ButtonInput<MouseButton>>>,
+    controls: Controls,
     overlay: Option<Res<State<InGameOverlay>>>,
     inventory: Option<ResMut<Inventory>>,
     mut players: Query<(Entity, &mut PlayerHunger, &mut Eating)>,
     mut sounds: MessageWriter<PlayerSound>,
     mut commands: Commands,
 ) {
-    let held = mouse.is_some_and(|mouse| mouse.pressed(MouseButton::Right))
-        && !overlay_open(overlay.as_deref());
+    let held = controls.pressed(Action::Use) && !overlay_open(overlay.as_deref());
     let mut inventory = inventory;
     for (player, mut hunger, mut eating) in &mut players {
         let Some(inventory) = inventory.as_deref_mut().filter(|_| held) else {
@@ -151,6 +156,7 @@ mod tests {
     use crate::food::{BREAD_ID, EGG_ID};
     use crate::inventory::HOTBAR_SLOTS;
     use crate::items::stack::ItemStack;
+    use crate::player::using;
     use crate::tick::TICK;
 
     /// Bread fills the bar by 5 (`game-mechanics/FOOD.md`, Food: values).
@@ -191,10 +197,20 @@ mod tests {
             .init_resource::<Ticks>()
             .init_resource::<Bites>()
             .add_message::<PlayerSound>()
-            .add_systems(FixedUpdate, (count_tick, eat.run_if(playing)).chain())
+            .init_resource::<Using>()
+            .add_systems(
+                FixedUpdate,
+                (count_tick, eat.run_if(playing), using::count_use_ticks).chain(),
+            )
             .add_systems(
                 Update,
-                (start_eating.run_if(player_controls), count_bites).chain(),
+                (
+                    (using::note_use, start_eating)
+                        .chain()
+                        .run_if(player_controls),
+                    count_bites,
+                )
+                    .chain(),
             );
         let mut hotbar: [Option<ItemStack>; HOTBAR_SLOTS] = Default::default();
         hotbar[0] = Some(stack);

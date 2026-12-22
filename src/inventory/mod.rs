@@ -36,8 +36,11 @@ pub mod pointer;
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
 
-use crate::app_state::{AppState, InGameOverlay, OpensOverlay, overlay_open, playing};
+use crate::app_state::{
+    AppState, InGameOverlay, OpensOverlay, overlay_open, player_controls, playing,
+};
 use crate::blocks::kinds::workbench::{GRID_HEIGHT, GRID_WIDTH};
+use crate::controls::{Action, Controls};
 use crate::crafting::grid::CraftingGrid;
 use crate::items::stack::ItemStack;
 use crate::items::tools::Tool;
@@ -316,6 +319,7 @@ impl Plugin for InventoryPlugin {
                 (
                     select_with_number_keys,
                     select_with_wheel,
+                    select_with_bumpers.run_if(player_controls),
                     toggle_inventory_screen.in_set(OpensOverlay),
                 )
                     .run_if(playing)
@@ -404,15 +408,27 @@ fn select_with_wheel(
     }
 }
 
-/// The inventory key opens the inventory screen during play and closes it
+/// The bumpers of a controller move the hotbar slot in hand during play while
+/// no screen is open: the left one to the previous slot, the right one to the
+/// next, one slot per press, wrapping around as the wheel does.
+fn select_with_bumpers(controls: Controls, mut inventory: ResMut<Inventory>) {
+    let steps = i32::from(controls.just_pressed(Action::NextSlot))
+        - i32::from(controls.just_pressed(Action::PreviousSlot));
+    if steps != 0 {
+        let slot = stepped_slot(inventory.selected(), steps);
+        inventory.select(slot);
+    }
+}
+
+/// The inventory key, or the top face button of a controller, opens the inventory screen during play and closes it
 /// again; it also closes the workbench screen. The in-game menu is not open
 /// meanwhile ([`playing`]).
 fn toggle_inventory_screen(
-    keys: Res<ButtonInput<KeyCode>>,
+    controls: Controls,
     overlay: Option<Res<State<InGameOverlay>>>,
     next: Option<ResMut<NextState<InGameOverlay>>>,
 ) {
-    if !keys.just_pressed(INVENTORY_KEY) {
+    if !controls.just_pressed(Action::Inventory) {
         return;
     }
     let (Some(overlay), Some(mut next)) = (overlay, next) else {
@@ -438,6 +454,7 @@ fn toggle_inventory_screen(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::controls::simulated;
     use bevy::state::app::StatesPlugin;
 
     const DIRT: &str = "wanderlands:item:dirt";
@@ -709,6 +726,41 @@ mod tests {
         app.update();
         tap(&mut app, INVENTORY_KEY);
         assert_eq!(overlay(&app), InGameOverlay::Death, "no spec states this");
+    }
+
+    #[test]
+    fn a_bumper_moves_the_selection_one_slot_per_press_and_does_nothing_on_a_screen() {
+        // specification/CONTROLS.md, Default layout: the left bumper selects
+        // the previous slot and the right one the next, one slot per press
+        // however long it is held, wrapping around as the wheel does; on a
+        // screen with slots they do nothing.
+        let mut app = app_in_the_world();
+        let pad = simulated::connect(&mut app);
+        let selected = |app: &App| app.world().resource::<Inventory>().selected();
+        simulated::tap(&mut app, pad, GamepadButton::LeftTrigger);
+        assert_eq!(selected(&app), HOTBAR_SLOTS - 1, "back from the first slot");
+        simulated::set_button(&mut app, pad, GamepadButton::RightTrigger, true);
+        for _ in 0..10 {
+            app.update();
+        }
+        assert_eq!(selected(&app), 0, "one slot on, though the bumper is held");
+        simulated::set_button(&mut app, pad, GamepadButton::RightTrigger, false);
+        app.update();
+        simulated::tap(&mut app, pad, GamepadButton::North);
+        assert_eq!(overlay(&app), InGameOverlay::Inventory);
+        simulated::tap(&mut app, pad, GamepadButton::RightTrigger);
+        assert_eq!(selected(&app), 0, "nothing on the inventory screen");
+    }
+
+    #[test]
+    fn the_top_face_button_opens_the_inventory_screen_and_closes_it_again() {
+        // specification/CONTROLS.md, Default layout.
+        let mut app = app_in_the_world();
+        let pad = simulated::connect(&mut app);
+        simulated::tap(&mut app, pad, GamepadButton::North);
+        assert_eq!(overlay(&app), InGameOverlay::Inventory);
+        simulated::tap(&mut app, pad, GamepadButton::North);
+        assert_eq!(overlay(&app), InGameOverlay::None);
     }
 
     /// Turns the mouse wheel by `lines` lines in one message: a positive
