@@ -254,7 +254,7 @@ For typing with a controller (`specification/CONTROLS.md`, On-screen keyboard). 
 Where the player changes the keys, mouse buttons and controller buttons
 (`specification/CONTROLS.md`, Changing the keys). Built by `key_bindings.py` into
 `key_bindings.json` and `key-bindings.figcraft` (frame ids in `key_bindings_frames.json`).
-Status: proposed; the operator has not approved it.
+Status: approved.
 
 - **Way in**: the last row of the Input section, "Keys and buttons" with a hint line and the
   button "Change" (140 wide) at the right. It opens a screen of its own; Back leads to the
@@ -273,7 +273,8 @@ Status: proposed; the operator has not approved it.
 - **Fixed binding**: no button, secondary text and a small lock; the selection passes over it.
   Fixed are move and look on the two sticks, look on the mouse, the bindings made from
   another one (W twice, Space twice, Control and Q, bottom face button twice), which follow
-  that one, and the keys and mouse buttons of menus and of screens with slots. A dash
+  that one, Escape for the pause menu, and the keys and mouse buttons of menus and of
+  screens with slots. A dash
   means that the action has no binding on that side.
 - **Pictures**: named by place only. Face buttons: four circles, the one meant filled. D-pad:
   a cross with one arm filled. Triggers and bumpers: the pair, tall or flat, one filled.
@@ -282,19 +283,18 @@ Status: proposed; the operator has not approved it.
   cap. Mouse: its outline with the button or the wheel filled.
 - **Waiting for a new key or button** (`keys-waiting-key-*`, `keys-waiting-button-*`): the
   binding turns into a field with a green edge and the ring, reads "Press a key" or "Press a
-  button", and counts down 5 seconds with a number and a thin line. Every key can be chosen,
-  Escape too, so none of them cancels: the old binding stays when the time runs out, or at
+  button", and counts down 5 seconds with a number and a thin line. Escape cancels, so it
+  cannot be chosen for an action. The old binding also stays when the time runs out, or at
   once when something of the other device is pressed.
-- **Used twice** (`keys-used-twice-*`): the new binding is taken, and both actions keep it.
-  Both get a warning triangle and a line in the warning colour naming the other action; the
-  one not selected also has a warning tint and edge. A line between Back and "Reset to
-  defaults" says so too, as the other row may be out of sight. The marks go when either is
-  changed. Only actions that can be used at the same moment count: the bottom face button
-  jumps in play and confirms in menus without a mark.
+- **Already used**: a key or button that another action has, where both can be used at the
+  same moment, swaps the two: the other action gets the old binding of the changed one. No
+  two such actions ever share a binding, so there is no mark and no screen for it. The bottom
+  face button jumps in play and confirms in menus: those are never used at the same moment,
+  so nothing is swapped.
 - **Reset** (`keys-reset-*`): a dialog like the delete dialog, 420 by 196, "Keep mine"
   selected at first, "Reset" in plain glass.
 - In a window of 854 by 600 the whole panel is drawn smaller, 16 free at the edges, as the
-  game does with every panel (`keys-used-twice-light-854x600`).
+  game does with every panel (`keys-bindings-light-854x600`).
 - The labels of this screen are not in `FEATURE-NAMES.md` yet.
 
 ## One family of panels

@@ -135,7 +135,7 @@ GROUPS = [
     ] + [(f"Slot {i}", K(str(i)), None) for i in range(1, 10)]),
     ("Screens", [
         ("Open or close the inventory", K("E"), FACE["top"]),
-        ("Open the pause menu", K("Escape"), MENU_B),
+        ("Open the pause menu", fixed(K("Escape")), MENU_B),
         ("Open the message area", K("Enter"), VIEW_B),
         ("Show or hide the debug overlay", K("F3"), None),
     ]),
@@ -156,7 +156,7 @@ FULL_H = sum(GROUP + ROW * len(rows) for _, rows in GROUPS)
 
 
 def binding(s, c, x, y, b, state="normal"):
-    """One binding. state: normal | selected | waiting key | waiting button | twice | selected twice"""
+    """One binding. state: normal | selected | waiting key | waiting button"""
     if b is None:                   # the action has none on this side
         s.rect(x + 13, y + BOX_H / 2 - 1, 10, 2, c["text2"], name="no binding", cornerRadius=1, opacity=0.7)
         return
@@ -166,7 +166,7 @@ def binding(s, c, x, y, b, state="normal"):
         s.text(x + 40, y + 9, lab, 13, c["text2"], "Medium", name="fixed binding", lineHeight=18)
         ic_lock(s, x + BOX_W - 20, y + 11.5, c["text2"])
         return
-    if state != "normal" and state != "twice":
+    if state != "normal":
         s.rect(x - 4, y - 4, BOX_W + 8, BOX_H + 8, name="focus ring", cornerRadius=R_CTL + 4,
                stroke=c["accent_ring"], strokeWeight=2)
     if state.startswith("waiting"):
@@ -178,23 +178,18 @@ def binding(s, c, x, y, b, state="normal"):
         s.rect(x + 14, y + 29, BOX_W - 28, 2, c["track"], name="time track", cornerRadius=1)
         s.rect(x + 14, y + 29, (BOX_W - 28) * 0.8, 2, c["accent_ring"], name="time left", cornerRadius=1)
         return
-    if state.startswith("selected"):
+    if state == "selected":
         fill, edge, col = c["accent"], ["#FFFFFF66", "#FFFFFF00"], c["on_accent"]
         eff = [{"type": "dropShadow", "color": c["accent"] + "66", "offset": [0, 4], "radius": 12}]
     else:
         fill, edge, col, eff = c["ctl"], [c["ctl_stroke"], c["panel_stroke"][1]], c["text"], []
     s.rect(x, y, BOX_W, BOX_H, name="binding " + state, cornerRadius=R_CTL, fills=[fill], effects=eff,
            strokes=[{"type": "linearGradient", "stops": edge}], strokeWeight=1)
-    if state == "twice":
-        s.rect(x, y, BOX_W, BOX_H, c["warn"] + "26", name="binding used twice", cornerRadius=R_CTL, stroke=c["warn"],
-               strokeWeight=1.5)
-    if state.endswith("twice"):
-        ic_warn(s, x + BOX_W - 28, y + 9.5, c["warn"] if state == "twice" else "#F0B866")
     ic(s, x + 12, y + 9, col)
     s.text(x + 40, y + 9, lab, 13, col, "Semi Bold", name="binding label", lineHeight=18)
 
 
-def action_list(s, c, scroll, states, changed, hints):
+def action_list(s, c, scroll, states):
     """The list, `scroll` below its top. The keys of `states` are (action, column 0 or 1)."""
     y = -scroll
     for g, rows in GROUPS:
@@ -202,33 +197,26 @@ def action_list(s, c, scroll, states, changed, hints):
         s.rect(0, y + GROUP - 1, LIST_W, 1, c["slot_stroke"], name="divider")
         y += GROUP
         for nm, *pair in rows:
-            hint = hints.get(nm)
-            s.text(0, y + (7 if hint else 16), nm, 15, c["text"], "Medium", name="action", lineHeight=20)
-            if hint:
-                s.text(0, y + 28, hint, 12, c["warn_text"], "Medium", name="also used by", lineHeight=16)
+            s.text(0, y + 16, nm, 15, c["text"], "Medium", name="action", lineHeight=20)
             for col, x in enumerate((KEY_X, PAD_X)):
-                binding(s, c, x, y + (ROW - BOX_H) / 2, changed.get((nm, col), pair[col]),
-                        states.get((nm, col), "normal"))
+                binding(s, c, x, y + (ROW - BOX_H) / 2, pair[col], states.get((nm, col), "normal"))
             s.rect(0, y + ROW - 1, LIST_W, 1, c["slot_stroke"], name="divider")
             y += ROW
 
 
-def bindings(f, c, scroll=0, states={}, changed={}, hints={}, note=None, ph=PH):
+def bindings(f, c, scroll=0, states={}, ph=PH):
     px, py = panel(f, c, PW, ph, "Keys and buttons")
     lx, ly = px + 24, py + TOP + HEAD
     lh = LIST_H + ph - PH
     label(f, c, lx + KEY_X, py + TOP - 2, "Keyboard and mouse", lineHeight=18)
     label(f, c, lx + PAD_X, py + TOP - 2, "Controller", lineHeight=18)
     f.rect(lx, ly - 1, LIST_W, 1, c["slot_stroke"], name="divider")
-    action_list(Sub(f, "actions", lx, ly, LIST_W, lh), c, scroll, states, changed, hints)
+    action_list(Sub(f, "actions", lx, ly, LIST_W, lh), c, scroll, states)
     if lh < FULL_H:
         scrollbar(f, c, px + PW - 24 - 6, ly, lh, scroll / FULL_H * lh, lh / FULL_H * lh)
     by = py + ph - 24 - 44
     button(f, c, px + 24, by, "Back", w=140)
     button(f, c, px + PW - 24 - 180, by, "Reset to defaults", w=180)
-    if note:
-        ic_warn(f, px + 188, by + 14, c["warn"])
-        f.text(px + 212, by + 13, note, 13, c["text"], "Medium", name="note", lineHeight=18)
 
 
 def settings_input(f, c):
@@ -273,17 +261,13 @@ def top_of(name):
     raise KeyError(name)
 
 
-EDGE_ROW, DROP_ROW = "Keep from walking off an edge", "Drop one item"
+DROP_ROW = "Drop one item"
 MID = top_of("Duck; while flying, sink")
 SHOTS = {
     "settings-input": lambda f, c: settings_input(f, c),
     "bindings": lambda f, c: bindings(f, c, states={("Jump; while flying, rise", 0): "selected"}),
     "waiting-key": lambda f, c: bindings(f, c, MID, {(DROP_ROW, 0): "waiting key"}),
     "waiting-button": lambda f, c: bindings(f, c, MID, {(DROP_ROW, 1): "waiting button"}),
-    "used-twice": lambda f, c: bindings(
-        f, c, MID, {(DROP_ROW, 1): "selected twice", (EDGE_ROW, 1): "twice"}, {(DROP_ROW, 1): DPAD["left"]},
-        {DROP_ROW: "D-pad left also: " + EDGE_ROW.lower(), EDGE_ROW: "D-pad left also: " + DROP_ROW.lower()},
-        "D-pad left is used for two actions."),
     "reset": lambda f, c: (bindings(f, c), reset_dialog(f, c)),
 }
 
@@ -311,8 +295,8 @@ for col, scheme in enumerate(["light", "dark"]):
     for row, (nm, draw) in enumerate(SHOTS.items()):
         full = f"keys-{nm}-{scheme}"
         frames[full] = scr(full, 80 + col * 1400, 80 + row * 840, scheme, draw)
-frames["keys-used-twice-light-854x600"] = scr("keys-used-twice-light-854x600", 80, 5120, "light",
-                                              SHOTS["used-twice"], (854, 600))
+frames["keys-bindings-light-854x600"] = scr("keys-bindings-light-854x600", 80, 5120, "light",
+                                              SHOTS["bindings"], (854, 600))
 tall = PH - LIST_H + FULL_H         # not a screen of the game: the whole list at once, to check every row
 frames["keys-whole-list-light"] = scr("keys-whole-list-light", 2880, 80, "light",
                                       lambda f, c: bindings(f, c, ph=tall), (880, tall + 80))
