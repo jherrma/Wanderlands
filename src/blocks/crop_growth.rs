@@ -248,6 +248,8 @@ mod tests {
     use super::*;
     use crate::blocks::state::BlockStates;
     use crate::items::stack::ItemStack;
+    use crate::world::streaming::MadeWorld;
+    use crate::worldgen::WorldSeed;
 
     /// A world of a few blocks, whose tilled dirt stays as wet or dry as it
     /// was made. The light is the same everywhere.
@@ -258,9 +260,7 @@ mod tests {
         /// every look.
         stamp: u64,
         restless: Option<IVec2>,
-        /// How often the light was worked out, and how often a chunk was
-        /// looked at.
-        lit: Cell<u64>,
+        /// How often a chunk was looked at.
         looks: Cell<u64>,
     }
 
@@ -274,7 +274,6 @@ mod tests {
                 light: PlaceLight::OPEN,
                 stamp: 1,
                 restless: None,
-                lit: Cell::new(0),
                 looks: Cell::new(0),
             };
             field.wet(at - IVec3::Y, wet);
@@ -348,7 +347,6 @@ mod tests {
             }
         }
         fn lights_at(&self, places: &[IVec3]) -> Vec<PlaceLight> {
-            self.lit.set(self.lit.get() + 1);
             vec![self.light; places.len()]
         }
     }
@@ -475,15 +473,36 @@ mod tests {
     }
 
     #[test]
-    fn light_is_worked_out_again_only_when_a_block_changed() {
-        let mut field = Field::planted(Crop::Wheat, AT, true);
-        let mut growth = CropGrowth::default();
-        let wait = wait_at(field.seed(), AT);
-        run(&mut field, &mut growth, wait * 3 + 5);
-        assert_eq!(field.stage(AT), 3);
-        assert_eq!(field.lit.get(), 1, "a crop that moves on changes no light");
-        field.stamp += 1;
-        run(&mut field, &mut growth, 5);
-        assert_eq!(field.lit.get(), 2, "a changed block may");
+    fn a_crop_in_the_open_grows_by_day_and_waits_by_night() {
+        // game-mechanics/CROPS.md, Crops: a crop grows at light level 9 or
+        // more; game-mechanics/LIGHT.md, Sky light and time of day: the open
+        // sky has 15 by day and 4 by night.
+        let mut made = MadeWorld::new(WorldSeed::chosen(31));
+        for x in -1..=1 {
+            for z in -1..=1 {
+                made.make_chunk(IVec2::new(x, z));
+            }
+        }
+        let crop = IVec3::new(8, 200, 8);
+        let wet = crops::with_wet(&BlockStates::new(), true);
+        let placed = made.set_block_with_states(crop - IVec3::Y, TILLED_DIRT_ID, &wet);
+        assert_eq!(placed, Ok(()));
+        let planted = crops::stage_states(0);
+        let placed = made.set_block_with_states(crop, Crop::Wheat.id(), &planted);
+        assert_eq!(placed, Ok(()));
+        let wait = wait_at(made.seed(), crop);
+        let mut world = World::new();
+        world.insert_resource(made);
+        world.init_resource::<CropGrowth>();
+        let grow = world.register_system(grow::<MadeWorld>);
+        // Midnight, and then noon.
+        for (start, stage) in [(18_000, 0), (6_000, 1)] {
+            world.insert_resource(PlayTime { start, ticks: 0 });
+            for _ in 0..=wait {
+                assert!(world.run_system(grow).is_ok());
+            }
+            let states = world.resource::<MadeWorld>().block_states(crop);
+            assert_eq!(crops::stage(states), stage, "at tick {start}");
+        }
     }
 }

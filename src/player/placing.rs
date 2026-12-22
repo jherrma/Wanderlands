@@ -21,8 +21,9 @@
 //! (Chest).
 //!
 //! Where the place above is empty, a hoe used on dirt or a grass block tills
-//! it and wears by one use ([`super::wear`]), and a potato, a carrot or wheat seeds used on tilled dirt are planted
-//! on it ([`farm`]), also when the potato or the carrot could be eaten
+//! it and wears by one use ([`super::wear`]), and a potato, a carrot or wheat
+//! seeds used on tilled dirt are planted on it where there is enough light
+//! ([`farm`]), also when the potato or the carrot could be eaten
 //! (`specification/CONTROLS.md`).
 //!
 //! Bonemeal in hand is used on the pointed block and places nothing
