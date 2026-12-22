@@ -104,7 +104,7 @@ mod tests {
         let picture = Vec2::new(2560.0, 1440.0);
         let windows = [
             (1280.0, 720.0),
-            (854.0, 480.0),
+            crate::app::SMALLEST_WINDOW.into(),
             (3440.0, 1440.0),
             (900.0, 1600.0),
             (4000.0, 500.0),

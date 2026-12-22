@@ -70,7 +70,7 @@ fn with_debug_tools(group: PluginGroupBuilder) -> PluginGroupBuilder {
 }
 
 /// The smallest size of the window, in logical pixels (`game-mechanics/MISC.md`, Window).
-pub const SMALLEST_WINDOW: Vec2 = Vec2::new(854.0, 480.0);
+pub const SMALLEST_WINDOW: Vec2 = Vec2::new(854.0, 600.0);
 
 /// The primary window.
 fn primary_window() -> Window {
@@ -104,10 +104,10 @@ mod tests {
     }
 
     #[test]
-    fn the_window_cannot_be_made_smaller_than_854_by_480() {
+    fn the_window_cannot_be_made_smaller_than_854_by_600() {
         // game-mechanics/MISC.md, Window.
         let limits = primary_window().resize_constraints.check_constraints();
-        assert_eq!((limits.min_width, limits.min_height), (854.0, 480.0));
+        assert_eq!((limits.min_width, limits.min_height), (854.0, 600.0));
     }
 
     #[test]
