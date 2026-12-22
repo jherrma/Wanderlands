@@ -14,9 +14,9 @@ use super::navigation::{
     self, press_selected_on_confirm, select_hovered, selection_step, show_button_state, stepped,
 };
 use super::settings_page::SETTINGS_LABEL;
-use super::submenu::BACK_KEY;
 use super::world_list::{enter_saved_world, last_played_label};
 use crate::app_state::{AppState, WINDOW_TITLE};
+use crate::controls::{Action, Controls};
 use crate::glass::{GLASS_EDGE, Glass, GlassKind, glass_panel};
 use crate::save::{LastPlayed, last_played};
 use crate::storage::{DataFolder, WorldId};
@@ -447,20 +447,20 @@ fn close_quit_dialog(
 /// selected button; the back key closes the quit confirmation.
 fn navigate_with_keys(
     mut commands: Commands,
-    keys: Res<ButtonInput<KeyCode>>,
+    controls: Controls,
     mut selection: ResMut<MenuSelection>,
     buttons: Query<(Entity, &MenuAction)>,
     dialogs: Query<Entity, With<QuitDialog>>,
 ) {
-    let step = selection_step(&keys, true);
+    let step = selection_step(&controls, true);
     if step != 0 {
         *selection = selection.moved(step);
     }
-    if keys.just_pressed(BACK_KEY) && selection.layer == MenuLayer::QuitDialog {
+    if controls.just_pressed(Action::Cancel) && selection.layer == MenuLayer::QuitDialog {
         close_quit_dialog(&mut commands, &mut selection, &dialogs);
         return;
     }
-    press_selected_on_confirm(&mut commands, &keys, &buttons, &selection.action);
+    press_selected_on_confirm(&mut commands, &controls, &buttons, &selection.action);
 }
 
 /// Closing the window on the main menu asks first, as **Quit** does. During
@@ -661,6 +661,34 @@ mod tests {
         #[cfg(debug_assertions)]
         wanted.insert(5, DEBUG_WORLDGEN_LABEL.to_owned());
         assert_eq!(texts_from_the_top(&mut app), wanted);
+    }
+
+    #[test]
+    fn a_controller_reaches_quit_takes_it_back_and_quits() {
+        // specification/MENUS.md, The main menu: the d-pad and the left stick
+        // move the selection, the bottom face button presses it and the right
+        // one goes back one step.
+        use crate::controls::simulated::{connect, push_stick, tap as press};
+        let mut app = menu_app();
+        let pad = connect(&mut app);
+        press(&mut app, pad, GamepadButton::DPadDown);
+        assert_eq!(selected(&app), MenuAction::SavedWorlds);
+        for wanted in [MenuAction::Settings, MenuAction::Quit] {
+            push_stick(&mut app, pad, true, Vec2::NEG_Y);
+            (0..5).for_each(|_| app.update());
+            assert_eq!(selected(&app), wanted, "one button for each push");
+            push_stick(&mut app, pad, true, Vec2::ZERO);
+            app.update();
+        }
+        press(&mut app, pad, GamepadButton::South);
+        assert!(dialog_open(&mut app));
+        press(&mut app, pad, GamepadButton::East);
+        assert!(!dialog_open(&mut app) && !quits(&app), "back one step");
+        press(&mut app, pad, GamepadButton::South);
+        assert_eq!(selected(&app), MenuAction::KeepPlaying);
+        press(&mut app, pad, GamepadButton::DPadUp);
+        press(&mut app, pad, GamepadButton::South);
+        assert!(quits(&app));
     }
 
     /// The menu of a player whose data is in `folder`.

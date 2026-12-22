@@ -18,7 +18,8 @@ use super::navigation::{
 };
 use super::new_world::{DIFFICULTY_LABEL, difficulty_name};
 use super::pause_menu::PauseScreen;
-use super::submenu::{BACK_KEY, BACK_LABEL, panel_head, panel_over, world_screen};
+use super::submenu::{BACK_LABEL, panel_head, panel_over, world_screen};
+use crate::controls::{Action, Controls};
 use crate::difficulty::Difficulty;
 use crate::player::hunger::PlayerHunger;
 use crate::save::OpenWorld;
@@ -299,20 +300,20 @@ fn show_current_level(
 /// selected button; the back key returns to the in-game menu.
 fn navigate_with_keys(
     mut commands: Commands,
-    keys: Res<ButtonInput<KeyCode>>,
+    controls: Controls,
     mut selection: ResMut<DifficultySelection>,
     buttons: Query<(Entity, &DifficultyAction)>,
     mut next: ResMut<NextState<PauseScreen>>,
 ) {
-    if keys.just_pressed(BACK_KEY) {
+    if controls.just_pressed(Action::Cancel) {
         next.set(PauseScreen::Menu);
         return;
     }
-    let step = selection_step(&keys, true);
+    let step = selection_step(&controls, true);
     if step != 0 {
         selection.0 = stepped(&DIFFICULTY_BUTTONS, selection.0, step);
     }
-    press_selected_on_confirm(&mut commands, &keys, &buttons, &selection.0);
+    press_selected_on_confirm(&mut commands, &controls, &buttons, &selection.0);
 }
 
 fn on_difficulty_action(

@@ -38,7 +38,7 @@ use super::navigation::{
 use super::new_world::{DIFFICULTY_LABEL, difficulty_name};
 use super::pause_difficulty::{PauseDifficultyPlugin, current_level};
 use super::settings_page::SETTINGS_LABEL;
-use super::submenu::{BACK_KEY, NAME_HEIGHT, panel_over, world_screen};
+use super::submenu::{NAME_HEIGHT, panel_over, world_screen};
 use crate::app_state::{AppState, InGameOverlay, OpensOverlay, PauseState, playing};
 use crate::controls::{Action, Controls};
 use crate::difficulty::Difficulty;
@@ -473,23 +473,24 @@ fn show_save_error(
 }
 
 /// The arrow keys and Tab move the selection; Enter and Space press the
-/// selected button; the back key closes the menu, as Resume does.
+/// selected button; the back key, and the menu button that opened the menu,
+/// close it, as Resume does.
 fn navigate_with_keys(
     mut commands: Commands,
-    keys: Res<ButtonInput<KeyCode>>,
+    controls: Controls,
     mut selection: ResMut<PauseSelection>,
     buttons: Query<(Entity, &PauseAction)>,
     mut next: ResMut<NextState<PauseState>>,
 ) {
-    if keys.just_pressed(BACK_KEY) {
+    if controls.just_pressed(Action::Cancel) || controls.just_pressed(Action::PauseMenu) {
         next.set(PauseState::Playing);
         return;
     }
-    let step = selection_step(&keys, true);
+    let step = selection_step(&controls, true);
     if step != 0 {
         *selection = selection.moved(step);
     }
-    press_selected_on_confirm(&mut commands, &keys, &buttons, &selection.0);
+    press_selected_on_confirm(&mut commands, &controls, &buttons, &selection.0);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -561,6 +562,7 @@ mod tests {
 
     use crate::controls::simulated;
     use crate::menu::settings_page::{SettingsPage, SettingsPagePlugin};
+    use crate::menu::submenu::BACK_KEY;
     use crate::save::OpenWorld;
     use crate::save::SavePlugin;
     use crate::tick::TICK;
@@ -660,13 +662,48 @@ mod tests {
     }
 
     #[test]
-    fn the_menu_button_opens_the_in_game_menu() {
-        // specification/CONTROLS.md, Default layout.
+    fn the_menu_button_opens_the_in_game_menu_and_closes_it() {
+        // specification/CONTROLS.md, Default layout; issue #272: it closes the
+        // same way, and the cancel button closes it as Escape does.
         let mut app = app_in_the_world();
         let pad = simulated::connect(&mut app);
-        simulated::tap(&mut app, pad, GamepadButton::Start);
-        let pause = app.world().resource::<State<PauseState>>();
-        assert_eq!(*pause.get(), PauseState::Paused);
+        let pause = |app: &App| *app.world().resource::<State<PauseState>>().get();
+        for close in [GamepadButton::Start, GamepadButton::East] {
+            simulated::tap(&mut app, pad, GamepadButton::Start);
+            assert_eq!(pause(&app), PauseState::Paused);
+            simulated::tap(&mut app, pad, close);
+            assert_eq!(pause(&app), PauseState::Playing, "{close:?}");
+        }
+    }
+
+    #[test]
+    fn a_controller_opens_the_settings_and_the_difficulty_and_goes_back_one_step() {
+        // specification/MENUS.md, The main menu, and The in-game menu.
+        use GamepadButton as Pad;
+        let mut app = app_in_the_world();
+        let pad = simulated::connect(&mut app);
+        simulated::tap(&mut app, pad, Pad::Start);
+        let screen = |app: &App| *app.world().resource::<State<PauseScreen>>().get();
+        for wanted in [PauseScreen::Settings, PauseScreen::Difficulty] {
+            simulated::tap(&mut app, pad, Pad::DPadUp);
+            simulated::tap(&mut app, pad, Pad::South);
+            assert_eq!(screen(&app), wanted);
+            // The settings start on Input, whose first setting is a slider; the
+            // difficulty screen on the world's level.
+            let settings = *app.world().resource::<crate::settings::Settings>();
+            let level = app.world().resource::<OpenWorld>().difficulty;
+            for button in [Pad::DPadDown, Pad::DPadRight, Pad::South] {
+                simulated::tap(&mut app, pad, button);
+            }
+            let changed = if wanted == PauseScreen::Settings {
+                *app.world().resource::<crate::settings::Settings>() != settings
+            } else {
+                app.world().resource::<OpenWorld>().difficulty != level
+            };
+            assert!(changed, "{wanted:?} is used, not only seen");
+            simulated::tap(&mut app, pad, Pad::East);
+            assert_eq!(screen(&app), PauseScreen::Menu);
+        }
     }
 
     #[test]

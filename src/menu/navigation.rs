@@ -1,8 +1,9 @@
-//! Keyboard navigation and button highlighting every menu screen shares:
+//! Navigation and button highlighting every menu screen shares, with the keys
+//! and with a controller, whose d-pad and left stick stand in for the arrows:
 //! the down arrow and Tab move the selection on, the up arrow and Shift+Tab
 //! move it back, and on a screen whose left and right keys do nothing else
-//! the right and left arrows move it too. Enter, the keypad's Enter and
-//! Space press the selected button. The selected, hovered and pressed
+//! the right and left arrows move it too. Enter, the keypad's Enter, Space and
+//! the bottom face button press the selected button. The selected, hovered and pressed
 //! buttons look alike on every screen ([`super::buttons`]), and a control
 //! that is not a button shows the focus ring while it is selected.
 
@@ -14,30 +15,32 @@ use bevy::ui_widgets::Activate;
 use bevy::window::PrimaryWindow;
 
 use super::buttons::ControlState;
+use crate::controls::{Action, Controls};
 use crate::theme::{Paint, Ring};
 
 /// The keys that press the selected button.
 pub(crate) const CONFIRM_KEYS: [KeyCode; 3] =
     [KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space];
 
-/// Whether a Shift key is held.
-pub(super) fn shift_held(keys: &ButtonInput<KeyCode>) -> bool {
-    keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight])
+/// How many buttons what was pressed this frame moves the selection: one on,
+/// one back, or none. `sides` is whether right and left move it; a screen
+/// whose selected row uses them for its own value passes false.
+pub(super) fn selection_step(controls: &Controls, sides: bool) -> isize {
+    let tab = controls.tab_step();
+    let on = controls.just_pressed(Action::MenuDown)
+        || (sides && controls.just_pressed(Action::MenuRight))
+        || tab > 0;
+    let back = controls.just_pressed(Action::MenuUp)
+        || (sides && controls.just_pressed(Action::MenuLeft))
+        || tab < 0;
+    isize::from(on) - isize::from(back)
 }
 
-/// How many buttons the keys pressed this frame move the selection: one on,
-/// one back, or none. `sides` is whether the right and left arrows move it;
-/// a screen whose selected row uses them for its own value passes false.
-pub(super) fn selection_step(keys: &ButtonInput<KeyCode>, sides: bool) -> isize {
-    let tab = keys.just_pressed(KeyCode::Tab);
-    let shift = shift_held(keys);
-    let on = keys.just_pressed(KeyCode::ArrowDown)
-        || (sides && keys.just_pressed(KeyCode::ArrowRight))
-        || (tab && !shift);
-    let back = keys.just_pressed(KeyCode::ArrowUp)
-        || (sides && keys.just_pressed(KeyCode::ArrowLeft))
-        || (tab && shift);
-    isize::from(on) - isize::from(back)
+/// How far left and right move the value of the selected control in this
+/// frame: one on, one back, or not at all.
+pub(super) fn side_step(controls: &Controls) -> isize {
+    isize::from(controls.just_pressed(Action::MenuRight))
+        - isize::from(controls.just_pressed(Action::MenuLeft))
 }
 
 /// The choice `step` places on from `current` in `choices`, wrapping round.
@@ -52,15 +55,15 @@ pub(super) fn stepped<T: Copy + PartialEq>(choices: &[T], current: T, step: isiz
     choices.get(next).copied().unwrap_or(current)
 }
 
-/// Presses the button that does `selected`, as a click does, when a
-/// confirm key was pressed this frame.
+/// Presses the button that does `selected`, as a click does, when the player
+/// confirmed in this frame.
 pub(super) fn press_selected_on_confirm<A: Component + PartialEq>(
     commands: &mut Commands,
-    keys: &ButtonInput<KeyCode>,
+    controls: &Controls,
     buttons: &Query<(Entity, &A)>,
     selected: &A,
 ) {
-    if keys.any_just_pressed(CONFIRM_KEYS) {
+    if controls.just_pressed(Action::Confirm) {
         press_selected(commands, buttons, selected);
     }
 }
@@ -169,42 +172,43 @@ pub(super) fn show_focus<S: MenuSelection>(
 mod tests {
     use super::*;
 
-    /// The keys just pressed, with Shift held when `shift` is true.
-    fn pressed(keys: &[KeyCode], shift: bool) -> ButtonInput<KeyCode> {
-        let mut input = ButtonInput::default();
+    /// The step that `keys` just pressed make, with Shift held when `shift`
+    /// is true.
+    fn step(keys: &[KeyCode], shift: bool, sides: bool) -> Option<isize> {
+        let mut input = ButtonInput::<KeyCode>::default();
         if shift {
             input.press(KeyCode::ShiftLeft);
         }
         for &key in keys {
             input.press(key);
         }
-        input
+        let mut world = World::new();
+        world.insert_resource(input);
+        world
+            .run_system_cached_with(
+                |In(sides): In<bool>, controls: Controls| selection_step(&controls, sides),
+                sides,
+            )
+            .ok()
     }
 
     #[test]
     fn the_moving_keys_step_on_and_back() {
         // The module's description: down and Tab on, up and Shift+Tab back.
-        assert_eq!(
-            selection_step(&pressed(&[KeyCode::ArrowDown], false), false),
-            1
-        );
-        assert_eq!(selection_step(&pressed(&[KeyCode::Tab], false), false), 1);
-        assert_eq!(
-            selection_step(&pressed(&[KeyCode::ArrowUp], false), false),
-            -1
-        );
-        assert_eq!(selection_step(&pressed(&[KeyCode::Tab], true), false), -1);
-        assert_eq!(selection_step(&pressed(&[], false), true), 0);
+        assert_eq!(step(&[KeyCode::ArrowDown], false, false), Some(1));
+        assert_eq!(step(&[KeyCode::Tab], false, false), Some(1));
+        assert_eq!(step(&[KeyCode::ArrowUp], false, false), Some(-1));
+        assert_eq!(step(&[KeyCode::Tab], true, false), Some(-1));
+        assert_eq!(step(&[], false, true), Some(0));
     }
 
     #[test]
     fn the_side_arrows_move_only_where_the_screen_lets_them() {
-        let right = pressed(&[KeyCode::ArrowRight], false);
-        let left = pressed(&[KeyCode::ArrowLeft], false);
-        assert_eq!(selection_step(&right, true), 1);
-        assert_eq!(selection_step(&left, true), -1);
-        assert_eq!(selection_step(&right, false), 0, "the row uses right");
-        assert_eq!(selection_step(&left, false), 0, "the row uses left");
+        let (right, left) = ([KeyCode::ArrowRight], [KeyCode::ArrowLeft]);
+        assert_eq!(step(&right, false, true), Some(1));
+        assert_eq!(step(&left, false, true), Some(-1));
+        assert_eq!(step(&right, false, false), Some(0), "the row uses right");
+        assert_eq!(step(&left, false, false), Some(0), "the row uses left");
     }
 
     #[test]

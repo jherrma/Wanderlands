@@ -28,15 +28,16 @@ use super::fit::{WINDOW_ROOM, fit_window, full_size};
 use super::main_menu::{MenuScreen, NEW_WORLD_LABEL};
 use super::navigation::{
     FocusShown, MenuSelection, press_selected_on_confirm, selection_step, show_button_state,
-    show_focus, stepped,
+    show_focus, side_step, stepped,
 };
 use super::submenu::{
-    BACK_KEY, BACK_LABEL, ProblemText, panel_foot, panel_head, problem_text, show_problem,
-    sized_panel, submenu_screen,
+    BACK_LABEL, ProblemText, panel_foot, panel_head, problem_text, show_problem, sized_panel,
+    submenu_screen,
 };
 use super::switch::{NEW_WORLD_SWITCH_HEIGHT, SwitchSide, switch_side, switch_track};
 use super::text_field::{TextField, text_field, type_key};
 use crate::app_state::AppState;
+use crate::controls::{Action, Controls};
 use crate::difficulty::Difficulty;
 use crate::modes::GameMode;
 use crate::save::open_world::{NewWorldSettings, default_name};
@@ -432,7 +433,7 @@ fn choice<const SIDES: usize>(
 /// The back key goes back to the screen this one was opened from.
 fn navigate_with_keys(
     mut commands: Commands,
-    keys: Res<ButtonInput<KeyCode>>,
+    controls: Controls,
     mut typed: MessageReader<KeyboardInput>,
     mut selection: ResMut<NewWorldSelection>,
     mut form: ResMut<NewWorldForm>,
@@ -444,12 +445,11 @@ fn navigate_with_keys(
             form.type_key(selection.0, input);
         }
     }
-    if keys.just_pressed(BACK_KEY) {
+    if controls.just_pressed(Action::Cancel) {
         next_screen.set(form.opened_from);
         return;
     }
-    let side = isize::from(keys.just_pressed(KeyCode::ArrowRight))
-        - isize::from(keys.just_pressed(KeyCode::ArrowLeft));
+    let side = side_step(&controls);
     match selection.0 {
         NewWorldAction::GameMode | NewWorldAction::Difficulty if side != 0 => {
             form.step(selection.0, side);
@@ -458,12 +458,12 @@ fn navigate_with_keys(
         NewWorldAction::Start if side < 0 => selection.0 = NewWorldAction::Back,
         _ => {}
     }
-    let step = selection_step(&keys, false);
+    let step = selection_step(&controls, false);
     if step != 0 {
         selection.0 = stepped(&NEW_WORLD_CONTROLS, selection.0, step);
     }
     if !selection.types() {
-        press_selected_on_confirm(&mut commands, &keys, &buttons, &selection.0);
+        press_selected_on_confirm(&mut commands, &controls, &buttons, &selection.0);
     }
 }
 
@@ -551,7 +551,7 @@ mod tests {
     use bevy::state::app::StatesPlugin;
 
     use crate::menu::main_menu::{MainMenuPlugin, MenuAction, MenuSelection};
-    use crate::menu::submenu::Submenu;
+    use crate::menu::submenu::{BACK_KEY, Submenu};
     use crate::menu::{inside, laid_out_menu, place_of};
     use crate::save::{MAX_WORLD_NAME_CHARS, OpenWorld, SavePlugin};
     use crate::world::streaming::{ChunkStreamingPlugin, MadeWorld};
@@ -967,5 +967,31 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_controller_makes_a_world_as_the_screen_shows_it() {
+        // specification/MENUS.md, The main menu: every menu works with a
+        // controller alone, its text fields included.
+        use crate::controls::simulated::{connect, tap as press};
+        use GamepadButton as Pad;
+        let mut app = app_with_the_screen_open();
+        let pad = connect(&mut app);
+        press(&mut app, pad, Pad::East);
+        assert_eq!(screen(&app), Some(MenuScreen::Column), "back one step");
+        press(&mut app, pad, Pad::South);
+        assert_eq!(screen(&app), Some(MenuScreen::NewWorld));
+        assert_eq!(selected(&app), NewWorldAction::Name);
+        let before = shown(&mut app, NewWorldAction::GameMode);
+        for button in [Pad::DPadDown, Pad::DPadDown, Pad::DPadRight] {
+            press(&mut app, pad, button);
+        }
+        let after = shown(&mut app, NewWorldAction::GameMode);
+        assert_ne!(before, after, "the d-pad chooses the other mode");
+        for button in [Pad::DPadDown, Pad::DPadDown, Pad::South] {
+            press(&mut app, pad, button);
+        }
+        assert_eq!(state(&app), AppState::InGame);
+        assert_eq!(world_made(&app).0.map(game_mode_name), after.as_deref());
     }
 }

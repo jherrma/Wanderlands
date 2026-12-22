@@ -477,10 +477,12 @@ fn list_messages(
     }
 }
 
-/// The mouse wheel scrolls the opened area through its messages. While the newest one is in
+/// The mouse wheel scrolls the opened area through its messages, and so does a controller, a
+/// viewful at each press of the d-pad or push of the left stick. While the newest one is in
 /// view, it stays in view as others arrive.
 fn scroll_list(
     mut wheel: MessageReader<MouseWheel>,
+    controls: Controls,
     mut lists: Query<(&mut ScrollPosition, &mut MessageScroll, &ComputedNode)>,
 ) {
     let turned: f32 = wheel
@@ -491,6 +493,8 @@ fn scroll_list(
         })
         .filter(|turned| turned.is_finite())
         .sum();
+    let up = f32::from(controls.just_pressed_on_controller(Action::MenuUp))
+        - f32::from(controls.just_pressed_on_controller(Action::MenuDown));
     for (mut scroll, mut list, node) in &mut lists {
         if node.size().y <= 0.0 {
             // Not laid out yet.
@@ -501,7 +505,9 @@ fn scroll_list(
         let at_newest = scroll.y >= list.furthest;
         list.furthest = furthest;
         let from = if at_newest { furthest } else { scroll.y };
-        let wanted = (from - turned).clamp(0.0, furthest);
+        // A line stays in view, to read on from.
+        let viewful = (node.size().y * node.inverse_scale_factor() - WHEEL_STEP).max(WHEEL_STEP);
+        let wanted = (from - turned - up * viewful).clamp(0.0, furthest);
         if scroll.y != wanted {
             scroll.y = wanted;
         }
@@ -738,7 +744,7 @@ mod tests {
     }
 
     #[test]
-    fn the_mouse_wheel_scrolls_the_opened_area_from_the_newest_to_the_oldest_message() {
+    fn the_mouse_wheel_and_the_d_pad_scroll_the_opened_area() {
         // Issue #885: older messages can still be scrolled.
         use crate::menu::{inside, place_of};
         let mut app = laid_out_world(Vec2::new(1280.0, 720.0));
@@ -762,6 +768,16 @@ mod tests {
         app.update();
         assert!(in_view(&mut app, 0), "turned up, it shows the oldest");
         assert!(!in_view(&mut app, 59));
+
+        // specification/CONTROLS.md, Controller: a controller can do everything
+        // the mouse can.
+        use crate::controls::simulated::{connect, tap as press};
+        let pad = connect(&mut app);
+        press(&mut app, pad, GamepadButton::DPadDown);
+        assert!(!in_view(&mut app, 0), "the d-pad scrolls down");
+        press(&mut app, pad, GamepadButton::DPadUp);
+        app.update();
+        assert!(in_view(&mut app, 0), "and up again");
     }
 
     #[test]

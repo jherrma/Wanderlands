@@ -13,8 +13,14 @@
 //! `LeftTrigger2` the left trigger; `Start` is the menu button and `Select`
 //! the view button.
 
+use std::collections::HashSet;
+
 use bevy::ecs::system::SystemParam;
+use bevy::input::InputSystems;
+use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::prelude::*;
+
+use crate::app_state::{AppState, InGameOverlay, PauseState, player_controls};
 
 #[cfg(test)]
 pub mod simulated;
@@ -23,7 +29,12 @@ pub mod simulated;
 /// part of its full way (`game-mechanics/CONTROLLER.md`).
 pub const DEAD_ZONE: f32 = 0.15;
 
-/// Something the player does in play with a key or a button.
+/// How far the left stick is pushed, as a part of its full way, when it moves
+/// the selection of a screen one step. A technical choice: far enough that the
+/// direction is clear.
+const STEP_PUSH: f32 = 0.5;
+
+/// Something the player does with a key or a button, in play or on a screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Action {
     Forward,
@@ -59,6 +70,26 @@ pub enum Action {
     OpenMessages,
     /// Close the message area, besides [`Action::PauseMenu`].
     CloseMessages,
+    /// Move the selection of a screen, or the value of the selected control.
+    /// The left stick does it too, one step for each push.
+    MenuUp,
+    MenuDown,
+    MenuLeft,
+    MenuRight,
+    /// Press the selected button.
+    Confirm,
+    /// [`Action::Confirm`] where Space means something else: while a name is
+    /// typed, and on the death screen.
+    ConfirmWithoutSpace,
+    /// Close a menu, or go back one step.
+    Cancel,
+    /// On a screen with slots, take or put a whole stack.
+    TakeStack,
+    /// On a screen with slots, take half a stack or put one item.
+    TakeHalf,
+    /// On a screen with slots, move the stack of the slot between the backpack
+    /// and the hotbar.
+    MoveStack,
 }
 
 /// What triggers an action: any one of these.
@@ -101,12 +132,134 @@ impl Action {
             Self::PauseMenu => (&[Key::Escape], &[], &[Pad::Start]),
             Self::OpenMessages => (&crate::messages::MESSAGES_KEYS, &[], &[Pad::Select]),
             Self::CloseMessages => (&[], &[], &[Pad::Select, Pad::East]),
+            Self::MenuUp => (&[Key::ArrowUp], &[], &[Pad::DPadUp]),
+            Self::MenuDown => (&[Key::ArrowDown], &[], &[Pad::DPadDown]),
+            Self::MenuLeft => (&[Key::ArrowLeft], &[], &[Pad::DPadLeft]),
+            Self::MenuRight => (&[Key::ArrowRight], &[], &[Pad::DPadRight]),
+            Self::Confirm => (&crate::menu::navigation::CONFIRM_KEYS, &[], &[Pad::South]),
+            Self::ConfirmWithoutSpace => (&[Key::Enter, Key::NumpadEnter], &[], &[Pad::South]),
+            Self::Cancel => (&[crate::menu::submenu::BACK_KEY], &[], &[Pad::East]),
+            Self::TakeStack => (&[], &[MouseButton::Left], &[Pad::South]),
+            Self::TakeHalf => (&[], &[MouseButton::Right], &[Pad::West]),
+            Self::MoveStack => (&[], &[], &[Pad::North]),
         };
         Bindings {
             keys,
             mouse,
             controller,
         }
+    }
+}
+
+/// Reads from the controllers what a single look at them does not tell: the
+/// steps of the stick, the device in use and the buttons held over from a
+/// screen.
+pub struct ControllerPlugin;
+
+impl Plugin for ControllerPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<StickStep>()
+            .init_resource::<InputInUse>()
+            .init_resource::<HeldOver>()
+            .add_systems(
+                PreUpdate,
+                (step_with_stick, note_input_in_use, note_held_over)
+                    .chain()
+                    .in_set(ReadsControllers)
+                    .after(InputSystems),
+            );
+    }
+}
+
+/// The systems of [`ControllerPlugin`], which run before anything asks
+/// [`Controls`].
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ReadsControllers;
+
+/// The step that the left stick makes in this frame: one of the four
+/// `Menu` directions of [`Action`].
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
+struct StickStep(Option<Action>);
+
+/// Pushing the left stick is one step in the direction it is pushed; the next
+/// step needs the stick back at rest first.
+fn step_with_stick(
+    controllers: Query<&Gamepad>,
+    mut step: ResMut<StickStep>,
+    mut pushed: Local<bool>,
+) {
+    let stick = furthest(controllers.iter().map(Gamepad::left_stick));
+    let far = stick.abs().max_element() >= STEP_PUSH;
+    let next = (far && !*pushed).then(|| {
+        if stick.x.abs() > stick.y.abs() {
+            if stick.x > 0.0 {
+                Action::MenuRight
+            } else {
+                Action::MenuLeft
+            }
+        } else if stick.y > 0.0 {
+            Action::MenuUp
+        } else {
+            Action::MenuDown
+        }
+    });
+    *pushed = far || *pushed && stick != Vec2::ZERO;
+    step.set_if_neq(StickStep(next));
+}
+
+/// The input the player used last. Everything works with either at any time;
+/// it only decides where a screen shows what a press would act on.
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum InputInUse {
+    #[default]
+    KeyboardAndMouse,
+    Controller,
+}
+
+/// A press, a movement of the mouse or a step of the stick makes its device
+/// the one in use. A stick that is merely off its centre does not, so that a
+/// worn controller lying aside takes nothing from the mouse.
+fn note_input_in_use(
+    keys: Option<Res<ButtonInput<KeyCode>>>,
+    mouse: Option<Res<ButtonInput<MouseButton>>>,
+    motion: Option<Res<AccumulatedMouseMotion>>,
+    controllers: Query<&Gamepad>,
+    step: Res<StickStep>,
+    mut in_use: ResMut<InputInUse>,
+) {
+    let keyboard_or_mouse = keys.is_some_and(|keys| keys.get_just_pressed().next().is_some())
+        || mouse.is_some_and(|mouse| mouse.get_just_pressed().next().is_some())
+        || motion.is_some_and(|motion| motion.delta != Vec2::ZERO);
+    let controller = step.0.is_some()
+        || controllers
+            .iter()
+            .any(|pad| pad.get_just_pressed().next().is_some());
+    if keyboard_or_mouse {
+        in_use.set_if_neq(InputInUse::KeyboardAndMouse);
+    } else if controller {
+        in_use.set_if_neq(InputInUse::Controller);
+    }
+}
+
+/// The controller buttons that were held outside play and are not let go yet.
+#[derive(Resource, Debug, Default)]
+struct HeldOver(HashSet<GamepadButton>);
+
+/// A button held while a screen closes needs a new press to act in play: the
+/// bottom face button that presses **Resume** does not also jump.
+fn note_held_over(
+    app: Option<Res<State<AppState>>>,
+    pause: Option<Res<State<PauseState>>>,
+    overlay: Option<Res<State<InGameOverlay>>>,
+    controllers: Query<&Gamepad>,
+    mut over: ResMut<HeldOver>,
+) {
+    let held = controllers.iter().flat_map(Gamepad::get_pressed);
+    if player_controls(app, pause, overlay) {
+        let held: HashSet<&GamepadButton> = held.collect();
+        over.0.retain(|button| held.contains(button));
+    } else {
+        over.0 = held.copied().collect();
     }
 }
 
@@ -117,10 +270,13 @@ pub struct Controls<'w, 's> {
     keys: Option<Res<'w, ButtonInput<KeyCode>>>,
     mouse: Option<Res<'w, ButtonInput<MouseButton>>>,
     controllers: Query<'w, 's, &'static Gamepad>,
+    step: Option<Res<'w, StickStep>>,
+    held_over: Option<Res<'w, HeldOver>>,
 }
 
 impl Controls<'_, '_> {
-    /// Whether a key or button of `action` is held.
+    /// Whether a key or button of `action` is held. A controller button held
+    /// since before play went on does not count.
     pub fn pressed(&self, action: Action) -> bool {
         let Bindings {
             keys,
@@ -129,10 +285,15 @@ impl Controls<'_, '_> {
         } = action.bindings();
         any(self.keys.as_deref(), keys, ButtonInput::pressed)
             || any(self.mouse.as_deref(), mouse, ButtonInput::pressed)
-            || self
-                .controllers
-                .iter()
-                .any(|pad| any(Some(pad.digital()), controller, ButtonInput::pressed))
+            || self.controllers.iter().any(|pad| {
+                any(Some(pad.digital()), controller, |pad, button| {
+                    pad.pressed(button) && !self.is_held_over(button)
+                })
+            })
+    }
+
+    fn is_held_over(&self, button: GamepadButton) -> bool {
+        (self.held_over.as_ref()).is_some_and(|over| over.0.contains(&button))
     }
 
     /// Whether a key or button of `action` went down in this frame.
@@ -147,12 +308,34 @@ impl Controls<'_, '_> {
             || any(self.mouse.as_deref(), mouse, ButtonInput::just_pressed)
     }
 
-    /// [`Controls::just_pressed`] for the controller buttons alone.
+    /// [`Controls::just_pressed`] for the controller alone, the steps of its
+    /// left stick included.
     pub fn just_pressed_on_controller(&self, action: Action) -> bool {
         let buttons = action.bindings().controller;
-        self.controllers
-            .iter()
-            .any(|pad| any(Some(pad.digital()), buttons, ButtonInput::just_pressed))
+        self.step
+            .as_ref()
+            .is_some_and(|step| step.0 == Some(action))
+            || self
+                .controllers
+                .iter()
+                .any(|pad| any(Some(pad.digital()), buttons, ButtonInput::just_pressed))
+    }
+
+    /// Where Tab moves the selection in this frame: one on, one back with Shift
+    /// held, or nowhere. The controller has no button for it.
+    pub fn tab_step(&self) -> isize {
+        let keys = self.keys.as_deref();
+        if !any(keys, &[KeyCode::Tab], ButtonInput::just_pressed) {
+            0
+        } else if any(
+            keys,
+            &[KeyCode::ShiftLeft, KeyCode::ShiftRight],
+            ButtonInput::pressed,
+        ) {
+            -1
+        } else {
+            1
+        }
     }
 
     /// Where the left stick is pushed: x to the right and y ahead, zero while
