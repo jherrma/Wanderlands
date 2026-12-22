@@ -114,7 +114,7 @@ tint and are not covered by this table.
 | Gap between hotbar, status bars and air bar | 10 and 8 |
 | Focus ring | 2 thick, 4 outside the control |
 | Selected-slot ring | 3 thick, with a soft green glow |
-| Text sizes | panel title 20 semi-bold; button 15 semi-bold; label 13 medium; hint 12; stack count 12 bold; hotbar key number 10 |
+| Text sizes | panel title 20 semi-bold; button 15 semi-bold; label 13 medium; hint 12; stack count 12 bold |
 
 Typeface in the mockups: Inter (SIL Open Font License 1.1), as bundled with the design tool.
 The game's own pixel-grid interface font may replace it; the layout does not depend on Inter.
@@ -168,7 +168,7 @@ The game's own pixel-grid interface font may replace it; the layout does not dep
 ## Screens
 
 - **Hotbar and status** (`hotbar-*.png`): the hotbar is centred at the bottom; each slot shows
-  its key number top left. Directly above it, as wide as the hotbar together, sit the health
+  no key number. Directly above it, as wide as the hotbar together, sit the health
   bar (left) and the hunger bar (right); each has a small icon and ten segments that can be half
   filled, and shows no number. The air bar appears above the hunger bar only while the
   air is not full. The hotbar shows no item name. The crosshair marks the screen centre (see Crosshair and block highlight).
@@ -312,7 +312,7 @@ All at 1280 by 720; file names end in `-light.png` and `-dark.png`.
    row can be left out until then.
 4. "Backpack", "Quick crafting", "Equipment" and "Character" are label proposals and are not
    yet in `FEATURE-NAMES.md`.
-5. The hotbar key numbers are a proposal. In the tooltip, the
+5. In the tooltip, the
    flip at the screen edge and hiding it while a stack is carried are proposals too.
 6. The values shown in the further screens are examples, not facts: world names, seeds,
    version, percentages, "12 chunks", "70°", the chosen levels, the debug overlay's lines and

@@ -115,7 +115,6 @@ How strongly the world behind a glass piece is blurred (the blur radius).
 | Hint line | 12 |
 | Message | 12, medium |
 | Stack count | 12, bold |
-| Hotbar key number | 10 |
 | Debug overlay | 11, fixed width, line height 16 |
 
 ## Interface: icons

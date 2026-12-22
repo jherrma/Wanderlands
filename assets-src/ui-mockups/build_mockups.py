@@ -396,7 +396,6 @@ def hotbar(f, c, x, y, selected=3, panel=True):
         sx = x + i * (SLOT + SGAP)
         slot(f, c, sx, y, it[0] if it else None, it[1] if it else None,
              "selected" if i == selected else "normal")
-        f.text(sx + 5, y + 3, str(i + 1), 10, c["text2"], "Semi Bold", name="slot key", lineHeight=12)
     return wd
 
 
