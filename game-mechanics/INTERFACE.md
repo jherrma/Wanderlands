@@ -70,7 +70,7 @@ How strongly the world behind a glass piece is blurred (the blur radius).
 | Panel, hotbar | 24 |
 | Small glass piece over the world: status bar, tooltip, message, debug overlay sheet, button placed straight over the world | 16 |
 | Button on a panel | 8 |
-| Scene behind a submenu (softened all over) | 12 |
+| Scene behind a submenu (softened all over) | 32 |
 
 ## Interface: shapes
 
