@@ -15,7 +15,7 @@ use super::fall::Fall;
 use super::ground::Ground;
 use super::health::full_health;
 use super::hunger::PlayerHunger;
-use super::input::ForwardPresses;
+use super::input::KeyPresses;
 use super::movement::Body;
 use super::view::PreviousFeet;
 
@@ -69,7 +69,7 @@ pub(super) fn return_to_world<G: Ground>(
             *air = PlayerAir::default();
         }
         previous.0 = body.feet;
-        *presses = ForwardPresses::default();
+        *presses = KeyPresses::default();
         if let Some(mut footing) = footing {
             // The walk from the death site is no walk: no steps for it.
             *footing = Footing::default();
@@ -88,7 +88,7 @@ type ReturningPlayer = (
     Option<&'static mut PlayerHunger>,
     Option<&'static mut PlayerAir>,
     &'static mut PreviousFeet,
-    &'static mut ForwardPresses,
+    &'static mut KeyPresses,
     Option<&'static mut Footing>,
 );
 
