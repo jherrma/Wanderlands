@@ -295,8 +295,18 @@ pub enum Holds {
 /// face, only through leaves, and visits at most the places within
 /// `max_distance`, so its cost is bounded.
 pub fn connected_to_log(start: IVec3, max_distance: u32, at: impl Fn(IVec3) -> Holds) -> bool {
+    log_connected_to(start, max_distance, at).is_some()
+}
+
+/// The place of a log that the leaves at `start` are connected to, as
+/// [`connected_to_log`] says; `None` when there is none.
+pub fn log_connected_to(
+    start: IVec3,
+    max_distance: u32,
+    at: impl Fn(IVec3) -> Holds,
+) -> Option<IVec3> {
     if max_distance == 0 {
-        return false;
+        return None;
     }
     let mut seen = HashSet::from([start]);
     let mut queue = VecDeque::from([(start, 0u32)]);
@@ -304,7 +314,7 @@ pub fn connected_to_log(start: IVec3, max_distance: u32, at: impl Fn(IVec3) -> H
         for face in FACES {
             let next = pos + face;
             match at(next) {
-                Holds::Log => return true,
+                Holds::Log => return Some(next),
                 Holds::Leaves if steps + 1 < max_distance && seen.insert(next) => {
                     queue.push_back((next, steps + 1));
                 }
@@ -312,7 +322,7 @@ pub fn connected_to_log(start: IVec3, max_distance: u32, at: impl Fn(IVec3) -> H
             }
         }
     }
-    false
+    None
 }
 
 /// Whether leaves decay at this tick, for one draw: never while connected to
