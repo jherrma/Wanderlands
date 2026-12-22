@@ -4,7 +4,7 @@
 //! show the same. Two faces are joined only where nothing the player sees
 //! changes: they lie in one plane, face the same way, are each a whole
 //! square of a block, show their texture the same way round and have one
-//! colour and one light from blocks at every corner. The joined face
+//! colour and one light at every corner. The joined face
 //! repeats the texture once per block, as the faces it stands for did.
 
 use bevy::platform::collections::HashMap;
@@ -14,7 +14,7 @@ use super::flat_world::{Faces, pack_normal, unpack_normal};
 
 /// What faces must share to be joined: their outward direction, the level
 /// of their plane along it, the texture coordinates of their corners, the
-/// colour of their corners, the light from blocks on them and the cut into
+/// colour of their corners, the light on them and the cut into
 /// two triangles, each as bits.
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct Kin {
@@ -22,7 +22,7 @@ struct Kin {
     plane: i32,
     uvs: [[u32; 2]; 4],
     colour: Option<[u8; 4]>,
-    /// The light from blocks on the face (issue #219).
+    /// The light on the face (issue #219), as `pack_light` keeps it.
     light: [u16; 2],
     order: [u32; 6],
     /// For each corner, whether it lies at the far end of the face along

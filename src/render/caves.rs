@@ -512,6 +512,7 @@ mod tests {
             .init_asset::<Mesh>()
             .init_asset::<StandardMaterial>()
             .init_asset::<crate::render::block_light::BlockMaterial>()
+            .init_asset::<crate::render::block_light::WaterMaterial>()
             .init_asset::<OutOfDepthMaterial>()
             .init_asset::<Image>()
             .init_resource::<AssetLookup>()
