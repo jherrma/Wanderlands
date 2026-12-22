@@ -216,6 +216,39 @@ The game's own pixel-grid interface font may replace it; the layout does not dep
 - **Buttons and controls** (`buttons-*.png`): every state listed above, plus three buttons
   placed straight over the world as in a pause menu (back to game, options, save and quit).
 
+## On-screen keyboard
+
+For typing with a controller (`specification/CONTROLS.md`, On-screen keyboard). Built by
+`on_screen_keyboard.py` into `on_screen_keyboard.json` and `on-screen-keyboard.figcraft`
+(frame ids in `on_screen_keyboard_frames.json`). Status: proposed, not yet approved.
+
+- **Panel**: one glass panel, 784 by 216, centred, 10 above the bottom edge of the window,
+  padding 16. It has the tint, edge, shadow and blur of every panel and lies above everything
+  else, a dialog included.
+- **Keys**: glass like a secondary button, without a shadow; 68 by 40, 8 apart, corner 12.
+  The keys at both ends of the two lower rows are 106 wide, Space is 372. Characters are 17,
+  words 15 semi-bold.
+- **Three pages**: small letters, capital letters, digits with punctuation. Delete, Done, Space,
+  the comma, the full stop and the two page keys never change place. A page key is labelled
+  with what it leads to: "ABC", "abc" or "123". Digits page: `1` to `0`, then
+  `- _ ' " ( ) & + ! ?`, then `: ; / @ # % *`.
+- **Highlighted key**: the selected button of every other screen, green with a white label
+  inside the focus ring. Done is plain glass until it is highlighted, so only one key is green.
+- **Text field**: keeps its green edge and caret; the focus ring moves to the highlighted key.
+- **Making room**: a panel moves up only when it would come closer than 12 to the keyboard, and
+  no higher than 10 below the top edge. At 1280 by 720 the new world panel moves up by 114 and
+  stays whole; the rename dialog does not move. At 854 by 600 the keyboard keeps its size, the
+  new world panel moves up by 54, and the keyboard covers its Difficulty switch in part and its
+  buttons.
+- **Show animation** (`osk-show-animation-light`): at 0, 30, 60 and 120 milliseconds, the
+  distance still to go falling with the cube of the time left. The new world panel moves by the
+  same curve.
+- No line and no badge names a controller button.
+- Frames: `osk-lower-new-world-*`, `osk-upper-rename-*`, `osk-digits-rename-*`, each light and
+  dark, and `osk-lower-new-world-light-854x600`.
+- The rename dialog (420 by 218: "Rename world", Name, Cancel, Save) is drawn for these frames,
+  after the new waypoint dialog; its title is not in `FEATURE-NAMES.md` yet.
+
 ## One family of panels
 
 Every menu follows the same rules, so that a part two screens share stays in its place when
