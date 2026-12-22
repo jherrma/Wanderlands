@@ -1,11 +1,11 @@
 //! The slider every menu draws alike: a track, the part of it filled up to
-//! the value, and a thumb at the value (the settings page and the debug
+//! the value, and a thumb at the value with room for the focus ring (the settings page and the debug
 //! world generation panel). How a slider is moved stays with the screen
 //! that shows it.
 
 use bevy::prelude::*;
 
-use crate::theme::{EDGE_WIDTH, Edge, Fill, Paint};
+use crate::theme::{EDGE_WIDTH, Edge, Fill, Paint, focus_ring};
 
 /// The height of a slider's track.
 pub(crate) const TRACK_HEIGHT: f32 = 6.0;
@@ -73,6 +73,7 @@ pub(crate) fn slider_track(
                         },
                         Edge(Paint::Accent),
                         Fill(Paint::OnAccent),
+                        focus_ring(Paint::Clear),
                     ),
                 ],
             ),

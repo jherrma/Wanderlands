@@ -37,17 +37,19 @@ use crate::save::{
 };
 use crate::storage::{DataFolder, WorldId};
 
-use super::buttons::{danger_row_button, repaint_button, row_button};
+use super::buttons::{ButtonKind, ControlState, row_button};
 use super::main_menu::{MenuScreen, SAVED_WORLDS_LABEL, menu_button};
 use super::navigation::{CONFIRM_KEYS, press_selected, shift_held};
+use super::scrollbar::{SCROLLBAR_WIDTH, scrollbar};
 use super::submenu::{
     BACK_KEY, BACK_LABEL, SubmenuHint, submenu_footer, submenu_header, submenu_panel,
     submenu_screen,
 };
-use crate::text::font::{interface_text, painted_text};
+use super::text_field::{FieldHint, FieldText, show_typed, text_field};
+use crate::text::font::painted_text;
 use crate::theme::{
-    BUTTON_CORNER, CARD_CORNER, CONTENT_WIDTH, EDGE_WIDTH, Edge, Fill, Ink, Paint, ROW_HEIGHT,
-    SPACE_BUTTONS, SPACE_INSIDE, SPACE_SMALL, SPACE_TINY, TextStyle, button_paint,
+    CARD_CORNER, CONTENT_WIDTH, EDGE_WIDTH, Edge, Fill, Ink, PANEL_PADDING, Paint, ROW_HEIGHT,
+    SPACE_BUTTONS, SPACE_INSIDE, SPACE_SMALL, SPACE_TINY, TextStyle,
 };
 
 /// The labels of the buttons of a row.
@@ -55,6 +57,8 @@ pub const EDIT_LABEL: &str = "Edit";
 pub const DELETE_LABEL: &str = "Delete";
 pub const SAVE_NAME_LABEL: &str = "Save";
 pub const CANCEL_LABEL: &str = "Cancel";
+/// The hint of the empty name field.
+const NAME_HINT: &str = "Name";
 /// The line under the question of a row that asks before deleting.
 pub const DELETE_WARNING: &str = "The world cannot be brought back.";
 /// What the list shows when there is no saved world.
@@ -442,10 +446,6 @@ struct WorldRows {
     shown: Option<u64>,
 }
 
-/// The text of the field that holds the name being typed.
-#[derive(Component)]
-struct NameFieldText;
-
 /// The space between two rows, and how far one notch of the mouse wheel
 /// scrolls the list, in logical pixels.
 const ROW_GAP: f32 = SPACE_SMALL;
@@ -495,20 +495,34 @@ fn spawn_world_list(
                     SAVED_WORLDS_LABEL,
                     &world_count_text(list.worlds.len()),
                 ));
-                rows = panel
-                    .spawn((
-                        WorldRows { shown: None },
-                        ScrollPosition::default(),
-                        Node {
-                            width: px(CONTENT_WIDTH),
-                            max_height: vh(LIST_HEIGHT_PERCENT),
-                            flex_direction: FlexDirection::Column,
-                            row_gap: px(ROW_GAP),
-                            overflow: Overflow::scroll_y(),
-                            ..default()
-                        },
-                    ))
-                    .id();
+                panel
+                    .spawn(Node {
+                        width: px(CONTENT_WIDTH),
+                        flex_direction: FlexDirection::Column,
+                        ..default()
+                    })
+                    .with_children(|area| {
+                        rows = area
+                            .spawn((
+                                WorldRows { shown: None },
+                                ScrollPosition::default(),
+                                Node {
+                                    width: px(CONTENT_WIDTH),
+                                    max_height: vh(LIST_HEIGHT_PERCENT),
+                                    flex_direction: FlexDirection::Column,
+                                    row_gap: px(ROW_GAP),
+                                    overflow: Overflow::scroll_y(),
+                                    ..default()
+                                },
+                            ))
+                            .id();
+                        // In the middle of the panel's padding.
+                        area.spawn(scrollbar(
+                            rows,
+                            -(PANEL_PADDING + SCROLLBAR_WIDTH) / 2.0,
+                            0.0,
+                        ));
+                    });
                 panel.spawn(submenu_footer(menu_button(
                     WorldListAction::Back,
                     BACK_LABEL,
@@ -632,7 +646,8 @@ fn world_row(world: &ListedWorld) -> impl Bundle + use<> {
         Button,
         Hovered::default(),
         row_node(),
-        button_paint(false, false, false),
+        ButtonKind::Row,
+        ControlState::default(),
         children![
             titles(title, subtitle),
             (
@@ -645,16 +660,18 @@ fn world_row(world: &ListedWorld) -> impl Bundle + use<> {
                     ..default()
                 },
             ),
-            row_button(WorldListAction::Edit(world.id), EDIT_LABEL),
-            row_button(WorldListAction::Delete(world.id), DELETE_LABEL),
+            row_button(
+                WorldListAction::Edit(world.id),
+                EDIT_LABEL,
+                ButtonKind::Plain
+            ),
+            row_button(
+                WorldListAction::Delete(world.id),
+                DELETE_LABEL,
+                ButtonKind::DangerText
+            ),
         ],
     )
-}
-
-/// The text the name field shows for what was typed: the name and a mark
-/// where the next character goes.
-fn field_text(typed: &str) -> String {
-    format!("{typed}_")
 }
 
 /// The row of a world that is being renamed: a field with the typed name,
@@ -665,30 +682,13 @@ fn renaming_row(typed: &str) -> impl Bundle + use<> {
         Edge(Paint::Focus),
         Fill(Paint::Card),
         children![
-            (
-                Node {
-                    flex_grow: 1.0,
-                    flex_basis: px(0),
-                    min_width: px(0),
-                    height: px(crate::theme::BUTTON_HEIGHT),
-                    align_items: AlignItems::Center,
-                    padding: UiRect::left(px(SPACE_BUTTONS)),
-                    border: UiRect::all(px(EDGE_WIDTH)),
-                    border_radius: BorderRadius::all(px(BUTTON_CORNER)),
-                    overflow: Overflow::clip(),
-                    ..default()
-                },
-                Edge(Paint::Focus),
-                Fill(Paint::Slot),
-                children![(
-                    NameFieldText,
-                    Text::new(field_text(typed)),
-                    interface_text(TextStyle::Button),
-                    TextLayout::no_wrap(),
-                )],
+            text_field(typed, NAME_HINT),
+            row_button(
+                WorldListAction::SaveName,
+                SAVE_NAME_LABEL,
+                ButtonKind::Plain
             ),
-            row_button(WorldListAction::SaveName, SAVE_NAME_LABEL),
-            row_button(WorldListAction::CancelEdit, CANCEL_LABEL),
+            row_button(WorldListAction::CancelEdit, CANCEL_LABEL, ButtonKind::Plain),
         ],
     )
 }
@@ -701,8 +701,16 @@ fn deleting_row(title: &str) -> impl Bundle + use<> {
         Fill(Paint::Card),
         children![
             titles(delete_question(title), Some(DELETE_WARNING.to_owned())),
-            danger_row_button(WorldListAction::ConfirmDelete, DELETE_LABEL),
-            row_button(WorldListAction::CancelDelete, CANCEL_LABEL),
+            row_button(
+                WorldListAction::ConfirmDelete,
+                DELETE_LABEL,
+                ButtonKind::Danger
+            ),
+            row_button(
+                WorldListAction::CancelDelete,
+                CANCEL_LABEL,
+                ButtonKind::Plain
+            ),
         ],
     )
 }
@@ -827,26 +835,23 @@ fn navigate_with_keys(
     }
 }
 
-/// The selected button has the focus ring; hovering and pressing a
-/// button give visible feedback, as on the main menu.
+/// The selected button is known to be so, and so is the selected row: the one
+/// the selection is on or whose button is selected.
 fn show_button_state(
     list: Res<WorldList>,
-    mut buttons: Query<(
-        &WorldListAction,
-        &Hovered,
-        Has<Pressed>,
-        &mut Fill,
-        &mut Edge,
-    )>,
+    mut buttons: Query<(&WorldListAction, &Hovered, Has<Pressed>, &mut ControlState)>,
 ) {
-    for (action, hovered, pressed, mut fill, mut edge) in &mut buttons {
-        let selected = list.selection == *action;
-        repaint_button(&mut fill, &mut edge, selected, hovered.get(), pressed);
-        // The button that deletes has a red edge while it waits, so it
-        // cannot be taken for the one that keeps the world.
-        if !selected && *action == WorldListAction::ConfirmDelete {
-            edge.set_if_neq(Edge(Paint::Danger));
-        }
+    let row = list
+        .selected_row()
+        .and_then(|row| list.worlds.get(row))
+        .map(|world| WorldListAction::Open(world.id));
+    for (action, hovered, pressed, mut state) in &mut buttons {
+        state.set_if_neq(ControlState {
+            focused: list.selection == *action,
+            hovered: hovered.get(),
+            pressed,
+            current: row == Some(*action),
+        });
     }
 }
 
@@ -866,15 +871,13 @@ fn show_status(list: Res<WorldList>, mut hints: Query<(&mut Text, &mut Ink), Wit
 }
 
 /// The name field shows what was typed so far.
-fn show_typed_name(list: Res<WorldList>, mut fields: Query<&mut Text, With<NameFieldText>>) {
-    let RowMode::Renaming { typed, .. } = &list.mode else {
-        return;
-    };
-    let wanted = field_text(typed);
-    for mut text in &mut fields {
-        if text.0 != wanted {
-            text.0.clone_from(&wanted);
-        }
+fn show_typed_name(
+    list: Res<WorldList>,
+    mut texts: Query<&mut Text, With<FieldText>>,
+    mut hints: Query<&mut Node, With<FieldHint>>,
+) {
+    if let RowMode::Renaming { typed, .. } = &list.mode {
+        show_typed(typed, &mut texts, &mut hints);
     }
 }
 
@@ -1636,6 +1639,30 @@ mod tests {
                 .ok()
                 .map(|world| world.metadata().settings.name.clone());
             assert_eq!(stored.as_deref(), Some("Kept"));
+        }
+
+        #[test]
+        fn the_name_field_shows_its_hint_only_while_it_is_empty() {
+            // specification/INTERFACE.md, Controls and their states, Text
+            // field: empty, it shows a hint.
+            let (folder, _guard) = scratch();
+            let id = save_world(&folder, "aaaaaaaa", "Kept");
+            let mut app = app_with_folder(&folder);
+            let Some(id) = id else { return };
+            activate(&mut app, WorldListAction::Edit(id));
+            let hints = |app: &mut App| -> Vec<bool> {
+                app.update();
+                let mut hints = app.world_mut().query_filtered::<&Node, With<FieldHint>>();
+                hints
+                    .iter(app.world())
+                    .map(|node| node.display != Display::None)
+                    .collect()
+            };
+            assert_eq!(hints(&mut app), vec![false], "the field holds a name");
+            clear_field(&mut app);
+            assert_eq!(hints(&mut app), vec![true], "the field is empty");
+            type_text(&mut app, "N");
+            assert_eq!(hints(&mut app), vec![false], "typed again");
         }
 
         #[test]

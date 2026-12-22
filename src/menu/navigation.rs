@@ -3,7 +3,8 @@
 //! move it back, and on a screen whose left and right keys do nothing else
 //! the right and left arrows move it too. Enter, the keypad's Enter and
 //! Space press the selected button. The selected, hovered and pressed
-//! buttons are coloured alike on every screen.
+//! buttons look alike on every screen ([`super::buttons`]), and a control
+//! that is not a button shows the focus ring while it is selected.
 
 use bevy::ecs::component::Mutable;
 use bevy::picking::hover::Hovered;
@@ -11,8 +12,8 @@ use bevy::prelude::*;
 use bevy::ui::Pressed;
 use bevy::ui_widgets::Activate;
 
-use super::buttons::repaint_button;
-use crate::theme::{Edge, Fill};
+use super::buttons::ControlState;
+use crate::theme::{Paint, Ring};
 
 /// The keys that press the selected button.
 pub(crate) const CONFIRM_KEYS: [KeyCode; 3] =
@@ -91,10 +92,10 @@ pub(super) trait MenuSelection: Resource<Mutability = Mutable> {
         true
     }
 
-    /// Whether the button that does `action` shows that it is pressed; a
-    /// row whose press belongs to a slider inside it does not.
-    fn shows_press(&self, _action: &Self::Action) -> bool {
-        true
+    /// Whether the control of `action` has the focus. A switch whose choices
+    /// the selection moves through has it while any of them is selected.
+    fn focuses(&self, action: &Self::Action) -> bool {
+        self.selected() == *action
     }
 }
 
@@ -111,22 +112,41 @@ pub(super) fn select_hovered<S: MenuSelection>(
     }
 }
 
-/// The selected button has the focus ring; hovering and pressing a
-/// button of the open group give visible feedback (`specification/MENUS.md`).
-#[allow(clippy::type_complexity)]
+/// The selected button and the hovered and pressed buttons of the open group
+/// know it, and so look it (`specification/INTERFACE.md`, Controls and their
+/// states).
 pub(super) fn show_button_state<S: MenuSelection>(
     selection: Res<S>,
-    mut buttons: Query<(&S::Action, &Hovered, Has<Pressed>, &mut Fill, &mut Edge)>,
+    mut buttons: Query<(&S::Action, &Hovered, Has<Pressed>, &mut ControlState)>,
 ) {
-    for (action, hovered, pressed, mut fill, mut edge) in &mut buttons {
+    for (action, hovered, pressed, mut state) in &mut buttons {
         let open = selection.is_open(action);
-        repaint_button(
-            &mut fill,
-            &mut edge,
-            open && selection.selected() == *action,
-            open && hovered.get(),
-            open && pressed && selection.shows_press(action),
-        );
+        let wanted = ControlState {
+            focused: open && selection.selected() == *action,
+            hovered: open && hovered.get(),
+            pressed: open && pressed,
+            current: state.current,
+        };
+        state.set_if_neq(wanted);
+    }
+}
+
+/// A control that shows the focus ring while the selection is on its action:
+/// a switch, a toggle or the knob of a slider.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct FocusShown<A>(pub A);
+
+/// The focused control has the focus ring.
+pub(super) fn show_focus<S: MenuSelection>(
+    selection: Res<S>,
+    mut controls: Query<(&FocusShown<S::Action>, &mut Ring)>,
+) {
+    for (control, mut ring) in &mut controls {
+        ring.set_if_neq(Ring(if selection.focuses(&control.0) {
+            Paint::Focus
+        } else {
+            Paint::Clear
+        }));
     }
 }
 
