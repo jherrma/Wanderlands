@@ -195,8 +195,8 @@ pub struct MoveInput {
     pub left: bool,
     pub right: bool,
     /// Where the left stick is pushed: x to the right and y ahead; zero while
-    /// it is at rest. It gives the direction of the walk only: a stick pushed
-    /// part of the way walks as fast as a key.
+    /// it is at rest. A stick pushed part of the way moves the body at that
+    /// part of the speed of a key.
     pub stick: Vec2,
     /// Shift: keep the player from walking off an edge.
     pub keep_footing: bool,
@@ -753,15 +753,24 @@ const fn jump_speed(height: f32) -> f32 {
 }
 
 /// The walk of one tick: `per_tick` blocks in the direction of the keys and
-/// the stick, turned with the view. Two keys at once are no faster than one.
+/// the stick, turned with the view. Two keys at once are no faster than one. The
+/// stick alone walks as fast as it is pushed: half pushed is half of `per_tick`
+/// (`specification/CONTROLS.md`, Controller).
 fn walk_step(yaw: f32, input: MoveInput, per_tick: f32) -> Vec3 {
-    let ahead =
-        f32::from(u8::from(input.forward)) - f32::from(u8::from(input.back)) + input.stick.y;
-    let aside = f32::from(u8::from(input.right)) - f32::from(u8::from(input.left)) + input.stick.x;
+    let keys_ahead = f32::from(u8::from(input.forward)) - f32::from(u8::from(input.back));
+    let keys_aside = f32::from(u8::from(input.right)) - f32::from(u8::from(input.left));
+    let ahead = keys_ahead + input.stick.y;
+    let aside = keys_aside + input.stick.x;
     let length = (ahead * ahead + aside * aside).sqrt();
     if length == 0.0 {
         return Vec3::ZERO;
     }
+    let per_tick = if keys_ahead == 0.0 && keys_aside == 0.0 {
+        // In a corner the stick can be further from its centre than 1.
+        per_tick * length.min(1.0)
+    } else {
+        per_tick
+    };
     let ahead = ahead / length * per_tick;
     let aside = aside / length * per_tick;
     // Forward is (-sin, 0, -cos) of the yaw and right is (cos, 0, -sin).
@@ -1826,10 +1835,10 @@ mod tests {
             tick(&mut body, input, full(solid));
         }
         let bits = body.feet.to_array().map(f32::to_bits);
-        // Feet at (-3.929805, 64, 11.8097).
+        // Feet at (-0.98943436, 64, 7.085626).
         assert_eq!(
             bits,
-            [3229319661, 1115684864, 1094513800],
+            [3212659602, 1115684864, 1088601459],
             "feet at {}: this target moves the player differently. No spec gives these \
              exact bits; they are a baseline recorded on Linux and reviewed",
             body.feet

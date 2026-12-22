@@ -297,7 +297,8 @@ fn show_items(
 }
 
 /// In creative mode, a left click on an item of the list, or the confirm button
-/// of a controller, puts it on the pointer.
+/// of a controller, puts it on the pointer; with shift held, or with the right
+/// stick pressed in, a full stack of it.
 /// In survival mode, and with any other button, nothing happens.
 pub(super) fn pick_items(
     presses: SlotPresses,
@@ -305,14 +306,15 @@ pub(super) fn pick_items(
     held: Option<ResMut<HeldStack>>,
     items: Query<(&ListedItem, &RelativeCursorPosition)>,
 ) {
-    if !presses.buttons().contains(&MouseButton::Left) || !creative(mode) {
+    let most = presses.takes_most();
+    if !(most || presses.buttons().contains(&MouseButton::Left)) || !creative(mode) {
         return;
     }
     let Some((item, _)) = items.iter().find(|(_, cursor)| cursor.cursor_over()) else {
         return;
     };
     if let Some(mut held) = held {
-        pick_item(&item.0, &mut held.0, presses.shift());
+        pick_item(&item.0, &mut held.0, most || presses.shift());
     }
 }
 

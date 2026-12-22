@@ -14,6 +14,7 @@
 //! the view button.
 
 use std::collections::HashSet;
+use std::time::Duration;
 
 use bevy::ecs::system::SystemParam;
 use bevy::input::InputSystems;
@@ -33,6 +34,11 @@ pub const DEAD_ZONE: f32 = 0.15;
 /// the selection of a screen one step. A technical choice: far enough that the
 /// direction is clear.
 const STEP_PUSH: f32 = 0.5;
+
+/// How long a direction is held until the selection moves again, and the time
+/// from then on between two moves (`game-mechanics/CONTROLLER.md`).
+const REPEAT_AFTER: Duration = Duration::from_millis(400);
+const REPEAT_EVERY: Duration = Duration::from_millis(100);
 
 /// Something the player does with a key or a button, in play or on a screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -71,7 +77,7 @@ pub enum Action {
     /// Close the message area, besides [`Action::PauseMenu`].
     CloseMessages,
     /// Move the selection of a screen, or the value of the selected control.
-    /// The left stick does it too, one step for each push.
+    /// The left stick does it too, and either goes on while it is held.
     MenuUp,
     MenuDown,
     MenuLeft,
@@ -92,7 +98,20 @@ pub enum Action {
     MoveStack,
     /// With a text field selected, show or hide the on-screen keyboard.
     ToggleKeyboard,
+    /// On a screen with slots, what a click with shift held does: craft as
+    /// many as possible, or take a full stack from the item list.
+    TakeMost,
+    /// On a screen with slots, drop the stack that has been taken.
+    DropTaken,
 }
+
+/// The directions a selection moves in.
+const DIRECTIONS: [Action; 4] = [
+    Action::MenuUp,
+    Action::MenuDown,
+    Action::MenuLeft,
+    Action::MenuRight,
+];
 
 /// What triggers an action: any one of these.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -145,6 +164,10 @@ impl Action {
             Self::TakeHalf => (&[], &[MouseButton::Right], &[Pad::West]),
             Self::MoveStack => (&[], &[], &[Pad::North]),
             Self::ToggleKeyboard => (&[], &[], &[Pad::West]),
+            // With the mouse it is shift and a click, and a click outside the
+            // panels (`crate::hud::inventory_screen`).
+            Self::TakeMost => (&[], &[], &[Pad::RightThumb]),
+            Self::DropTaken => (&[], &[], &[Pad::Select]),
         };
         Bindings {
             keys,
@@ -155,19 +178,19 @@ impl Action {
 }
 
 /// Reads from the controllers what a single look at them does not tell: the
-/// steps of the stick, the device in use and the buttons held over from a
+/// steps of a held direction, the device in use and the buttons held over from a
 /// screen.
 pub struct ControllerPlugin;
 
 impl Plugin for ControllerPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<StickStep>()
+        app.init_resource::<Step>()
             .init_resource::<InputInUse>()
             .init_resource::<HeldOver>()
             .init_resource::<ControllerTaken>()
             .add_systems(
                 PreUpdate,
-                (step_with_stick, note_input_in_use, note_held_over)
+                (step_in_direction, note_input_in_use, note_held_over)
                     .chain()
                     .in_set(ReadsControllers)
                     .after(InputSystems),
@@ -180,35 +203,99 @@ impl Plugin for ControllerPlugin {
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ReadsControllers;
 
-/// The step that the left stick makes in this frame: one of the four
-/// `Menu` directions of [`Action`].
+/// The step that the left stick, or a direction held on it or on the d-pad,
+/// makes in this frame: one of [`DIRECTIONS`].
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
-struct StickStep(Option<Action>);
+struct Step(Option<Action>);
+
+/// The direction the controller holds.
+#[derive(Debug, Default)]
+struct HeldDirection {
+    /// The one held on the d-pad; the last one pressed, if there are several.
+    button: Option<Action>,
+    /// The left stick was pushed far enough for a step and is not back at rest.
+    pushed: bool,
+    /// The time until the next step, if what is held goes on.
+    wait: Option<Duration>,
+}
 
 /// Pushing the left stick is one step in the direction it is pushed; the next
-/// step needs the stick back at rest first.
-fn step_with_stick(
+/// push needs the stick back at rest first. The stick held there, or a held
+/// direction of the d-pad, goes on after a while, step by step. It does not when
+/// it was held since before the screen opened, so that a player who walks while
+/// opening the inventory keeps the first slot, nor once the player uses the
+/// mouse or the keyboard.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a system: each argument is one thing it reads or notes"
+)]
+fn step_in_direction(
     controllers: Query<&Gamepad>,
-    mut step: ResMut<StickStep>,
-    mut pushed: Local<bool>,
+    time: Option<Res<Time<Real>>>,
+    in_use: Res<InputInUse>,
+    app: Option<Res<State<AppState>>>,
+    pause: Option<Res<State<PauseState>>>,
+    overlay: Option<Res<State<InGameOverlay>>>,
+    mut step: ResMut<Step>,
+    mut hold: Local<HeldDirection>,
 ) {
+    let on_pad = |action: Action, is: fn(&ButtonInput<GamepadButton>, GamepadButton) -> bool| {
+        let buttons = action.bindings().controller;
+        (controllers.iter()).any(|pad| any(Some(pad.digital()), buttons, is))
+    };
+    let held = |action: &Action| on_pad(*action, ButtonInput::pressed);
+    let pressed = DIRECTIONS
+        .into_iter()
+        .find(|action| on_pad(*action, ButtonInput::just_pressed));
+    hold.button = pressed
+        .or(hold.button)
+        .filter(held)
+        .or_else(|| DIRECTIONS.into_iter().find(held));
+
     let stick = furthest(controllers.iter().map(Gamepad::left_stick));
-    let far = stick.abs().max_element() >= STEP_PUSH;
-    let next = (far && !*pushed).then(|| {
-        if stick.x.abs() > stick.y.abs() {
-            if stick.x > 0.0 {
-                Action::MenuRight
+    let pushed_to = (stick.abs().max_element() >= STEP_PUSH).then(|| direction_of(stick));
+    let began = pressed.or(pushed_to.filter(|_| !hold.pushed));
+    hold.pushed = pushed_to.is_some() || hold.pushed && stick != Vec2::ZERO;
+
+    let mut next = began;
+    if player_controls(app, pause, overlay) {
+        hold.wait = None;
+    } else if began.is_some() {
+        hold.wait = Some(REPEAT_AFTER);
+    } else if let Some(direction) = hold.button.or(pushed_to) {
+        if let Some(wait) = hold.wait
+            && *in_use == InputInUse::Controller
+        {
+            let passed = time.map_or(Duration::ZERO, |time| time.delta());
+            hold.wait = Some(if passed >= wait {
+                next = Some(direction);
+                // At most one step a frame: a long frame is not made up for.
+                REPEAT_EVERY.saturating_sub(passed - wait)
             } else {
-                Action::MenuLeft
-            }
-        } else if stick.y > 0.0 {
-            Action::MenuUp
-        } else {
-            Action::MenuDown
+                wait - passed
+            });
         }
-    });
-    *pushed = far || *pushed && stick != Vec2::ZERO;
-    step.set_if_neq(StickStep(next));
+    } else {
+        // A stick eased off but not back at rest waits anew when it is pushed
+        // on.
+        hold.wait = hold.wait.filter(|_| hold.pushed).map(|_| REPEAT_AFTER);
+    }
+    step.set_if_neq(Step(next));
+}
+
+/// The direction nearest to where `stick` is pushed.
+fn direction_of(stick: Vec2) -> Action {
+    if stick.x.abs() > stick.y.abs() {
+        if stick.x > 0.0 {
+            Action::MenuRight
+        } else {
+            Action::MenuLeft
+        }
+    } else if stick.y > 0.0 {
+        Action::MenuUp
+    } else {
+        Action::MenuDown
+    }
 }
 
 /// The input the player used last. Everything works with either at any time;
@@ -228,7 +315,7 @@ fn note_input_in_use(
     mouse: Option<Res<ButtonInput<MouseButton>>>,
     motion: Option<Res<AccumulatedMouseMotion>>,
     controllers: Query<&Gamepad>,
-    step: Res<StickStep>,
+    step: Res<Step>,
     mut in_use: ResMut<InputInUse>,
 ) {
     let keyboard_or_mouse = keys.is_some_and(|keys| keys.get_just_pressed().next().is_some())
@@ -280,7 +367,7 @@ pub struct Controls<'w, 's> {
     keys: Option<Res<'w, ButtonInput<KeyCode>>>,
     mouse: Option<Res<'w, ButtonInput<MouseButton>>>,
     controllers: Query<'w, 's, &'static Gamepad>,
-    step: Option<Res<'w, StickStep>>,
+    step: Option<Res<'w, Step>>,
     held_over: Option<Res<'w, HeldOver>>,
     taken: Option<Res<'w, ControllerTaken>>,
 }
@@ -324,9 +411,9 @@ impl Controls<'_, '_> {
             || any(self.mouse.as_deref(), mouse, ButtonInput::just_pressed)
     }
 
-    /// [`Controls::just_pressed`] for the controller alone, the steps of its
-    /// left stick included. Nothing counts while the on-screen keyboard has the
-    /// controller.
+    /// [`Controls::just_pressed`] for the controller alone. A direction also
+    /// counts at each step of the left stick and of a held direction. Nothing
+    /// counts while the on-screen keyboard has the controller.
     pub fn just_pressed_on_controller(&self, action: Action) -> bool {
         !self.is_taken() && self.just_pressed_for_keyboard(action)
     }

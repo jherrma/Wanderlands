@@ -478,7 +478,7 @@ fn list_messages(
 }
 
 /// The mouse wheel scrolls the opened area through its messages, and so does a controller, a
-/// viewful at each press of the d-pad or push of the left stick. While the newest one is in
+/// viewful at each step of the d-pad or the left stick. While the newest one is in
 /// view, it stays in view as others arrive.
 fn scroll_list(
     mut wheel: MessageReader<MouseWheel>,

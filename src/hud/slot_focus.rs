@@ -4,7 +4,7 @@
 //! While the controller is the input in use, one slot of the open screen, or
 //! the search field of the item list, is selected and shows the focus ring. The
 //! d-pad and the left stick move the selection to the next one in their
-//! direction, as the slots lie on screen. The selected slot counts as the one
+//! direction, as the slots lie on screen, and on while they are held. The selected slot counts as the one
 //! under the pointer: the presses, the item list, the tooltip and the carried
 //! stack follow it through the same code as the mouse. Moving the mouse, or
 //! pressing any of its buttons or a key, gives the screen back to the mouse
@@ -117,6 +117,17 @@ impl SlotPresses<'_, '_> {
     /// hotbar.
     pub fn moves_stack(&self) -> bool {
         self.pressed_on_controller(Action::MoveStack)
+    }
+
+    /// Whether a controller asks for what a click with shift held does.
+    pub fn takes_most(&self) -> bool {
+        self.pressed_on_controller(Action::TakeMost)
+    }
+
+    /// Whether a controller asks to drop the stack that has been taken. No slot
+    /// needs to show as selected: the stack shows at the mouse pointer too.
+    pub fn drops_taken(&self) -> bool {
+        self.controls.just_pressed_on_controller(Action::DropTaken)
     }
 
     /// Whether shift is held.
@@ -411,16 +422,17 @@ mod tests {
     use bevy::camera::visibility::VisibilityPlugin;
     use bevy::input::mouse::MouseMotion;
     use bevy::mesh::MeshPlugin;
+    use bevy::time::TimeUpdateStrategy;
 
     use super::*;
     use crate::app::SMALLEST_WINDOW;
     use crate::app_state::{AppState, PauseState, UsedBlock};
     use crate::blocks::kinds::furnace::{Furnace, FurnaceSlot};
-    use crate::controls::simulated::{connect, push_stick, set_key, tap};
+    use crate::controls::simulated::{connect, push_stick, set_button, set_key, tap};
     use crate::hud::hotbar::HotbarPlugin;
-    use crate::hud::inventory_screen::{FurnaceSlotView, InventoryScreenPlugin};
+    use crate::hud::inventory_screen::{FurnaceSlotView, HeldStackView, InventoryScreenPlugin};
     use crate::hud::tooltip::Tooltip;
-    use crate::inventory::pointer::HeldStack;
+    use crate::inventory::pointer::{DropHeldStack, HeldStack};
     use crate::inventory::{Inventory, InventoryPlugin};
     use crate::items::stack::ItemStack;
     use crate::menu::{inside, laid_out_menu, place_of};
@@ -431,6 +443,8 @@ mod tests {
     use GamepadButton as Pad;
 
     const WINDOW: Vec2 = Vec2::new(1280.0, 720.0);
+    /// The time of one update.
+    const FRAME: std::time::Duration = std::time::Duration::from_millis(20);
     const STONE: &str = "wanderlands:item:stone";
     const COAL: &str = "wanderlands:item:coal";
     const FURNACE_PLACE: IVec3 = IVec3::new(3, 20, 5);
@@ -475,6 +489,7 @@ mod tests {
             ))
             .insert_resource(Inventory::from_slots(slots, [const { None }; 27], 0))
             .insert_resource(GameMode::Survival)
+            .insert_resource(TimeUpdateStrategy::ManualDuration(FRAME))
             .insert_resource(store)
             .insert_resource(UsedBlock(FURNACE_PLACE));
         app.insert_resource(NextState::Pending(AppState::InGame));
@@ -638,7 +653,7 @@ mod tests {
     fn a_push_of_the_stick_moves_one_slot_and_the_ring_goes_with_the_selection() {
         // specification/CONTROLS.md, Controller; specification/INTERFACE.md,
         // Controls and their states: what the controller would act on shows the
-        // focus ring. No spec says that a held stick goes on.
+        // focus ring.
         let (mut app, pad) = inventory_open(&[]);
         let first = selected_slot(&app);
         assert!(first.is_some(), "a slot is selected from the start");
@@ -654,6 +669,106 @@ mod tests {
         let ring = ring(&mut app);
         assert!(ring.is_some(), "the ring shows");
         assert_eq!(ring, place.map(|(place, _)| place));
+    }
+
+    #[test]
+    fn a_held_direction_moves_on_after_0_4_seconds_and_then_every_0_1() {
+        // game-mechanics/CONTROLLER.md, Held direction in a menu, for the d-pad
+        // and the left stick alike. The item list has rows enough to go down.
+        for stick in [true, false] {
+            let (mut app, pad) = inventory_open(&[]);
+            go_to::<ItemSearch>(&mut app, pad, |_| true);
+            let hold = |app: &mut App, held: bool| {
+                if stick {
+                    let to = if held { Vec2::NEG_Y } else { Vec2::ZERO };
+                    push_stick(app, pad, true, to);
+                } else {
+                    set_button(app, pad, Pad::DPadDown, held);
+                }
+            };
+            hold(&mut app, true);
+            let mut before = selected(&app);
+            let mut moves = Vec::new();
+            for update in 0..=35 {
+                app.update();
+                if selected(&app) != before {
+                    moves.push(update * FRAME.as_millis());
+                }
+                before = selected(&app);
+            }
+            assert_eq!(moves, [0, 400, 500, 600, 700], "stick: {stick}");
+            hold(&mut app, false);
+            (0..30).for_each(|_| app.update());
+            assert_eq!(selected(&app), before, "let go, stick: {stick}");
+        }
+    }
+
+    #[test]
+    fn a_direction_held_since_before_the_screen_opened_moves_nothing() {
+        // No spec states this: a player who walks on while opening the
+        // inventory has not asked for another slot.
+        let (mut app, pad) = play(WINDOW, &[]);
+        push_stick(&mut app, pad, true, Vec2::X);
+        set_button(&mut app, pad, Pad::DPadDown, true);
+        app.update();
+        tap(&mut app, pad, Pad::North);
+        (0..40).for_each(|_| app.update());
+        assert_eq!(selected_slot(&app), Some(FIRST));
+    }
+
+    #[test]
+    fn a_taken_stack_goes_with_the_selection_and_the_view_button_drops_it() {
+        // specification/CONTROLS.md, Controller.
+        let (mut app, pad) = inventory_open(&[stone(5)]);
+        go_to_slot(&mut app, pad, Slot::Hotbar(0));
+        tap(&mut app, pad, Pad::Select);
+        let asked = |app: &mut App| {
+            let mut drops = app.world_mut().resource_mut::<Messages<DropHeldStack>>();
+            drops.drain().count()
+        };
+        assert_eq!(asked(&mut app), 0, "nothing is taken yet");
+        tap(&mut app, pad, Pad::South);
+        for button in [Pad::DPadUp, Pad::DPadRight] {
+            let stack_at = |app: &mut App| {
+                let place = place_of::<HeldStackView>(app, |_| true);
+                place.map(|(place, _)| place.center())
+            };
+            settle(&mut app);
+            let from = (stack_at(&mut app), ring(&mut app));
+            tap(&mut app, pad, button);
+            settle(&mut app);
+            let to = (stack_at(&mut app), ring(&mut app));
+            let moved = |from: Option<Vec2>, to: Option<Vec2>| Some(to? - from?);
+            let ring_moved = moved(from.1.map(|r| r.center()), to.1.map(|r| r.center()));
+            assert!(ring_moved.is_some_and(|by| by != Vec2::ZERO), "{button:?}");
+            assert_eq!(moved(from.0, to.0), ring_moved, "{button:?}");
+        }
+        assert_eq!(held(&app), Some(stone(5)), "still taken");
+        set_button(&mut app, pad, Pad::Select, true);
+        app.update();
+        // The world, which this test has none of, drops it when asked
+        // (`crate::inventory::drops`).
+        assert_eq!(asked(&mut app), 1);
+        assert_eq!(overlay(&app), InGameOverlay::Inventory, "it stays open");
+    }
+
+    #[test]
+    fn pressing_the_right_stick_in_crafts_as_many_as_possible() {
+        // specification/CONTROLS.md, Controller; on any other slot of the
+        // inventory it does nothing.
+        let (mut app, pad) = inventory_open(&[logs(3)]);
+        go_to_slot(&mut app, pad, Slot::Hotbar(0));
+        tap(&mut app, pad, Pad::RightThumb);
+        assert_eq!(held(&app), None, "not a result slot");
+        tap(&mut app, pad, Pad::South);
+        go_to_slot(&mut app, pad, Slot::Craft(1));
+        tap(&mut app, pad, Pad::South);
+        go_to_slot(&mut app, pad, Slot::Output);
+        let once = slot(&app, Slot::Output).map_or(0, |made| made.count);
+        assert!(once > 0, "logs make planks");
+        tap(&mut app, pad, Pad::RightThumb);
+        assert_eq!(held(&app).map(|made| made.count), Some(3 * once));
+        assert_eq!(slot(&app, Slot::Craft(1)), None, "all used up");
     }
 
     #[test]
@@ -774,6 +889,10 @@ mod tests {
             tap(&mut app, pad, Pad::South);
             let wanted = item.filter(|_| mode == GameMode::Creative);
             assert_eq!(held(&app), wanted, "{mode:?}");
+            // specification/CONTROLS.md, Controller: a full stack.
+            tap(&mut app, pad, Pad::RightThumb);
+            let full = wanted.map(|item| item.of_count(item.limit()));
+            assert_eq!(held(&app), full, "{mode:?}, the right stick");
         }
     }
 

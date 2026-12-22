@@ -13,6 +13,7 @@
 //! moves with it where it would come too close, or the whole [`PanelGroup`]
 //! the panel stands in.
 
+use bevy::ecs::system::SystemParam;
 use bevy::input::mouse::AccumulatedMouseScroll;
 use bevy::prelude::*;
 use bevy::time::Real;
@@ -311,7 +312,7 @@ impl Plugin for OnScreenKeyboardPlugin {
             )
             .add_systems(
                 Update,
-                (draw_keyboard, make_room, slide)
+                (draw_keyboard, match_glass, make_room, slide)
                     .chain()
                     .run_if(|keyboard: Res<OnScreenKeyboard>| keyboard.shown || keyboard.up > 0.0),
             );
@@ -488,44 +489,57 @@ type PanelParts = (
     &'static mut UiTransform,
 );
 
-/// Finds the panel of the focused field, gives the keyboard the same glass and
-/// works out how far the panel moves up. Once the keyboard goes, the panel it
-/// moved goes back the same way.
+/// Where the field that is typed into stands.
+#[derive(SystemParam)]
+struct FieldPlace<'w, 's> {
+    fields: Query<'w, 's, (Entity, &'static TextField)>,
+    parents: Query<'w, 's, &'static ChildOf>,
+    glasses: Query<'w, 's, &'static Glass, Without<KeyboardView>>,
+    groups: Query<'w, 's, (), With<PanelGroup>>,
+}
+
+impl FieldPlace<'_, '_> {
+    /// The glass of the panel of the focused field, and what moves up to make
+    /// room: the panel, or the group it stands in.
+    fn panel(&self) -> Option<(Glass, Entity)> {
+        let (field, _) = self.fields.iter().find(|(_, field)| field.focused)?;
+        let around = || self.parents.iter_ancestors(field);
+        let (panel, glass) = around().find_map(|entity| {
+            let glass = self.glasses.get(entity).ok()?;
+            (glass.kind == GlassKind::Panel).then_some((entity, *glass))
+        })?;
+        let group = around().find(|&entity| self.groups.contains(entity));
+        Some((glass, group.unwrap_or(panel)))
+    }
+}
+
+/// What lies between the world and the panel of the field, such as a veil, lies
+/// behind the keyboard too.
+fn match_glass(field: FieldPlace, mut keyboards: Query<&mut Glass, With<KeyboardView>>) {
+    let Some((panel, _)) = field.panel() else {
+        return;
+    };
+    for mut glass in &mut keyboards {
+        let wanted = glass.over(panel.behind);
+        glass.set_if_neq(wanted);
+    }
+}
+
+/// Works out how far the panel of the field moves up. Once the keyboard goes,
+/// the panel it moved goes back the same way.
 fn make_room(
     windows: Query<&Window, With<PrimaryWindow>>,
     ui_scale: Option<Res<UiScale>>,
-    fields: Query<(Entity, &TextField)>,
-    parents: Query<&ChildOf>,
-    groups: Query<(), With<PanelGroup>>,
-    mut glasses: Query<&mut Glass>,
-    views: Query<Entity, With<KeyboardView>>,
+    field: FieldPlace,
     mut panels: Query<PanelParts>,
     mut keyboard: ResMut<OnScreenKeyboard>,
 ) {
-    let field = fields.iter().find(|(_, field)| field.focused);
-    let Some((field, _)) = field.filter(|_| keyboard.shown) else {
+    if !keyboard.shown {
         return;
-    };
-    let around: Vec<Entity> = parents.iter_ancestors(field).collect();
-    let panel = around.iter().copied().find(|&entity| {
-        glasses
-            .get(entity)
-            .is_ok_and(|glass| glass.kind == GlassKind::Panel)
-    });
-    let Some(panel) = panel else {
-        return;
-    };
-    // What lies between the world and the panel lies behind the keyboard too.
-    if let Ok(behind) = glasses.get(panel).map(|glass| glass.behind) {
-        for view in &views {
-            if let Ok(mut glass) = glasses.get_mut(view) {
-                let wanted = glass.over(behind);
-                glass.set_if_neq(wanted);
-            }
-        }
     }
-    let group = around.into_iter().find(|&entity| groups.contains(entity));
-    let moves = group.unwrap_or(panel);
+    let Some((_, moves)) = field.panel() else {
+        return;
+    };
     if let Some((before, _)) = keyboard.moved.filter(|(before, _)| *before != moves)
         && let Ok((_, _, mut place)) = panels.get_mut(before)
     {
@@ -723,17 +737,16 @@ mod tests {
     /// Moves to the key `label` with the d-pad, as a player who looks for it
     /// row by row, and presses it.
     fn press(app: &mut App, pad: Entity, label: &str) {
-        for _ in 0..4 {
-            for _ in 0..10 {
-                if highlighted(app).as_deref() == Some(label) {
-                    tap(app, pad, Pad::South);
-                    return;
-                }
-                tap(app, pad, Pad::DPadRight);
+        for step in 1..=44 {
+            if highlighted(app).as_deref() == Some(label) {
+                break;
             }
-            tap(app, pad, Pad::DPadDown);
+            // Once along a row, then the next one.
+            let down = step % 11 == 0;
+            tap(app, pad, if down { Pad::DPadDown } else { Pad::DPadRight });
         }
-        panic!("the d-pad reaches {label}");
+        assert_eq!(highlighted(app).as_deref(), Some(label), "it is reached");
+        tap(app, pad, Pad::South);
     }
 
     fn keyboard_place(app: &mut App) -> Option<Rect> {
