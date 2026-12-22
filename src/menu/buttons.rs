@@ -8,8 +8,9 @@ use bevy::{picking::hover::Hovered, prelude::*, ui_widgets::Button};
 use crate::glass::GLASS_EDGE;
 use crate::text::font::painted_text;
 use crate::theme::{
-    BUTTON_CORNER, BUTTON_HEIGHT, BUTTON_WIDTH, CARD_CORNER, CONTENT_WIDTH, EDGE_WIDTH, Edge, Fill,
-    Glow, Ink, Paint, ROW_BUTTON_WIDTH, Ring, SPACE_INSIDE, TextStyle, focus_ring,
+    BUTTON_CORNER, BUTTON_HEIGHT, BUTTON_WIDTH, CARD_CORNER, COLUMN_BUTTON_HEIGHT, CONTENT_WIDTH,
+    EDGE_WIDTH, Edge, Fill, Glow, Ink, Paint, ROW_BUTTON_WIDTH, Ring, SPACE_INSIDE, TextStyle,
+    focus_ring,
 };
 
 /// How far a pressed button moves down (`game-mechanics/INTERFACE.md`,
@@ -135,12 +136,29 @@ impl ButtonKind {
 /// A menu button that does `action` when activated. Every menu uses the
 /// same buttons.
 pub(super) fn menu_button<A: Component>(action: A, label: &str) -> impl Bundle + use<A> {
-    sized_button(action, label, ButtonKind::Plain, BUTTON_WIDTH)
+    sized_button(
+        action,
+        label,
+        ButtonKind::Plain,
+        BUTTON_WIDTH,
+        BUTTON_HEIGHT,
+    )
+}
+
+/// A button of the main menu's column, a little higher than the others.
+pub(super) fn column_button<A: Component>(action: A, label: &str) -> impl Bundle + use<A> {
+    sized_button(
+        action,
+        label,
+        ButtonKind::Plain,
+        BUTTON_WIDTH,
+        COLUMN_BUTTON_HEIGHT,
+    )
 }
 
 /// A row of a list as wide as a menu button, such as a difficulty level.
 pub(super) fn choice_row_button<A: Component>(action: A, label: &str) -> impl Bundle + use<A> {
-    sized_button(action, label, ButtonKind::Row, BUTTON_WIDTH)
+    sized_button(action, label, ButtonKind::Row, BUTTON_WIDTH, BUTTON_HEIGHT)
 }
 
 /// A narrower button that sits inside a row, such as **Edit** and
@@ -150,7 +168,7 @@ pub(super) fn row_button<A: Component>(
     label: &str,
     kind: ButtonKind,
 ) -> impl Bundle + use<A> {
-    sized_button(action, label, kind, ROW_BUTTON_WIDTH)
+    sized_button(action, label, kind, ROW_BUTTON_WIDTH, BUTTON_HEIGHT)
 }
 
 fn sized_button<A: Component>(
@@ -158,6 +176,7 @@ fn sized_button<A: Component>(
     label: &str,
     kind: ButtonKind,
     width: f32,
+    height: f32,
 ) -> impl Bundle + use<A> {
     let edge = if kind == ButtonKind::Row {
         EDGE_WIDTH
@@ -170,7 +189,7 @@ fn sized_button<A: Component>(
         Hovered::default(),
         Node {
             width: px(width),
-            height: px(BUTTON_HEIGHT),
+            height: px(height),
             flex_shrink: 0.0,
             border: UiRect::all(px(edge)),
             border_radius: BorderRadius::all(px(BUTTON_CORNER)),

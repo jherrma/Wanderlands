@@ -69,7 +69,23 @@ pub const NO_WORLDS_TEXT: &str = "No saved worlds yet.";
 /// world list): the date as year-month-day and the time on a 24-hour clock
 /// without seconds, the same in every language.
 pub fn last_saved_text(saved: chrono::NaiveDateTime) -> String {
-    format!("Last saved: {}", saved.format("%Y-%m-%d %H:%M"))
+    format!("Last saved: {}", date_and_time(saved))
+}
+
+/// A date and a time as every menu shows them.
+fn date_and_time(time: chrono::NaiveDateTime) -> String {
+    time.format("%Y-%m-%d %H:%M").to_string()
+}
+
+/// The label of the last played world on the main menu, for a world last
+/// played at `played` (`specification/INTERFACE.md`, Main menu), in the form
+/// of the label of a row.
+pub(super) fn last_played_label(played: Option<SystemTime>) -> String {
+    let played = played.map_or_else(
+        || "unknown".to_owned(),
+        |played| date_and_time(chrono::DateTime::<chrono::Local>::from(played).naive_local()),
+    );
+    format!("Last played: {played}")
 }
 
 /// The label of a row whose world's last save is not known.
@@ -971,21 +987,35 @@ fn on_world_list_action(
         WorldListAction::CancelEdit | WorldListAction::CancelDelete => list.cancel(),
         WorldListAction::ConfirmDelete => list.delete(folder.as_deref()),
         WorldListAction::Open(id) => {
-            let Some(folder) = folder else {
-                return;
-            };
-            match open_saved_world(&folder, id) {
-                Ok(opening) => {
-                    if let Some(notice) = opening.notice() {
-                        // The question to the player has no screen yet, so
-                        // the world stays closed, as if answered no.
-                        warn!("the saved world {id} is not opened: {notice:?}");
-                    } else {
-                        commands.queue(move |world: &mut World| opening.enter(world));
-                    }
-                }
-                Err(error) => warn!("the saved world {id} cannot be opened: {error}"),
+            enter_saved_world(&mut commands, folder.as_deref(), id);
+        }
+    }
+}
+
+/// Opens the saved world `id` and starts play in it, where the player left
+/// it. Tells whether it could be opened; why not is reported in the log.
+pub(super) fn enter_saved_world(
+    commands: &mut Commands,
+    folder: Option<&DataFolder>,
+    id: WorldId,
+) -> bool {
+    let Some(folder) = folder else {
+        return false;
+    };
+    match open_saved_world(folder, id) {
+        Ok(opening) => {
+            if let Some(notice) = opening.notice() {
+                // The question to the player has no screen yet, so
+                // the world stays closed, as if answered no.
+                warn!("the saved world {id} is not opened: {notice:?}");
+                return false;
             }
+            commands.queue(move |world: &mut World| opening.enter(world));
+            true
+        }
+        Err(error) => {
+            warn!("the saved world {id} cannot be opened: {error}");
+            false
         }
     }
 }
@@ -1001,8 +1031,8 @@ mod tests {
     use crate::menu::main_menu::{MainMenuPlugin, MenuAction, MenuScreen, SAVED_WORLDS_LABEL};
     use crate::menu::submenu::{BACK_KEY, BACK_LABEL, Submenu};
 
-    /// How often the main menu was entered and left: the example world is
-    /// made when it is entered and taken away when it is left.
+    /// How often the main menu was entered and left: the scene behind it is
+    /// there from the one to the other.
     #[derive(Resource, Default)]
     struct MainMenuVisits {
         entered: u32,
@@ -1242,10 +1272,9 @@ mod tests {
     }
 
     #[test]
-    fn a_submenu_does_not_restart_the_example_world() {
-        // `specification/MENUS.md`, Submenus: the example world keeps
-        // running behind the menu until play starts. It is made when the
-        // main menu is entered and taken away when it is left.
+    fn a_submenu_does_not_leave_the_main_menu() {
+        // `specification/MENUS.md`, Submenus: the main menu's scene stays
+        // behind its submenus.
         let mut app = app_with_the_world_list_open();
         tap(&mut app, BACK_KEY);
         let visits = app.world().resource::<MainMenuVisits>();

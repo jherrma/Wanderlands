@@ -412,8 +412,10 @@ impl TextStyle {
     }
 }
 
-/// The height of every button, in interface units.
+/// The height of a button, in interface units.
 pub const BUTTON_HEIGHT: f32 = 44.0;
+/// The height of the main menu's buttons.
+pub const COLUMN_BUTTON_HEIGHT: f32 = 48.0;
 /// The width of a menu button.
 pub const BUTTON_WIDTH: f32 = 316.0;
 /// The width of a button inside a row.

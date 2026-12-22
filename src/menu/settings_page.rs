@@ -1606,49 +1606,7 @@ mod tests {
     /// The page opened in a window of `width` by `height` logical pixels on
     /// a display scaled by `scale`, laid out by the engine's own layout.
     fn laid_out_page(scale: f32, width: f32, height: f32) -> App {
-        use crate::assets::lookup::AssetLookup;
-        use crate::text::font::InterfaceFontPlugin;
-        use bevy::{
-            input::InputPlugin,
-            picking::DefaultPickingPlugins,
-            render::{camera::CameraPlugin, texture::ManualTextureViews},
-            text::TextPlugin,
-            ui::UiPlugin,
-            window::{PrimaryWindow, WindowResolution},
-        };
-        let mut app = App::new();
-        app.add_plugins((
-            MinimalPlugins,
-            StatesPlugin,
-            AssetPlugin::default(),
-            WindowPlugin {
-                primary_window: None,
-                ..default()
-            },
-            ImagePlugin::default(),
-            CameraPlugin,
-            TransformPlugin,
-            InputPlugin,
-            DefaultPickingPlugins,
-            TextPlugin,
-            UiPlugin,
-        ))
-        .init_resource::<AssetLookup>()
-        .init_asset::<bevy::image::TextureAtlasLayout>()
-        .init_resource::<ManualTextureViews>()
-        .init_state::<AppState>()
-        .insert_resource(no_folder())
-        .add_plugins((InterfaceFontPlugin, MainMenuPlugin, SettingsPagePlugin));
-        app.world_mut().spawn((
-            Window {
-                resolution: WindowResolution::new((width * scale) as u32, (height * scale) as u32)
-                    .with_scale_factor_override(scale),
-                ..default()
-            },
-            PrimaryWindow,
-        ));
-        app.world_mut().spawn(Camera2d);
-        app.update();
+        let mut app = crate::menu::laid_out_menu(scale, Vec2::new(width, height), no_folder());
         activate(&mut app, MenuAction::Settings);
         for _ in 0..3 {
             app.update();
