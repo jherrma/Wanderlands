@@ -14,7 +14,7 @@ The goal states are in `specification/INTERFACE.md` and the values in
 - The inventory and the workbench have no hotbar row of their own and no "Hotbar" label: the
   hotbar of play stays at the bottom of the screen with the health and hunger bars above it,
   and the panel is centred in the room above them. The drawings show this. The operator has
-  since changed this: see Hotbar in the menu, which is drawn but not approved yet.
+  since changed this: see Hotbar in the menu, which is approved.
 - The main menu has no line describing the game: the drawn tagline is not wanted.
 - No screen shows a line about which keys to press. The drawings show this: the lines at the
   foot of the main menu, on the submenus and on the opened message area are removed.
@@ -303,7 +303,7 @@ Status: approved.
 The operator's later decision: on every screen with slots the hotbar is the lowest row inside
 the panel, and it is not also drawn at the bottom of the screen. During play nothing changes.
 Built by `hotbar_in_menu.py` into `hotbar_in_menu.json` and `hotbar-in-menu.figcraft` (frame
-ids, scales and top edges in `hotbar_in_menu_frames.json`). Status: drawn, not approved. The
+ids, scales and top edges in `hotbar_in_menu_frames.json`). Status: approved. The
 older frames of the inventory, the workbench, the furnace and the item list still show the
 hotbar at the bottom of the screen; they and the specs change once this is approved.
 
