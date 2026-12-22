@@ -21,7 +21,7 @@ origin: original.
 - The screen lists the player's waypoints by name, the oldest first. With no waypoints, it says that there are none.
 - The player can add a new waypoint, track one, stop tracking it, and delete one.
 - **Add.** The player is asked for a name. On confirming, a waypoint of that name is made where the player stands at that moment. A name must hold at least one character other than a space; until it does, it cannot be confirmed. The longest name is data in `game-mechanics/WAYPOINTS.md` (Waypoint names). Two waypoints may have the same name. Cancelling makes no waypoint.
-- While the player types a name, the keys type and do nothing else.
+- While the player types a name, the keys type and do nothing else. With a controller, the name is typed on the on-screen keyboard (`CONTROLS.md`, On-screen keyboard).
 - **Track.** At most one waypoint is tracked at a time. Choosing another one to track ends the tracking of the first. The list shows which one is tracked. The tracked waypoint stays tracked after a save and a load.
 - **Delete.** The player is asked to confirm. A confirmed delete removes the waypoint for good. Deleting the tracked waypoint leaves none tracked.
 - Escape closes the screen.
@@ -38,4 +38,4 @@ origin: original.
 
 ## Open questions
 
-- How is a waypoint name typed with a controller alone?
+- None at present.

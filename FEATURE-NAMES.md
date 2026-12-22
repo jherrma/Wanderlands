@@ -106,6 +106,8 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 
 ## Menus (MVP, plain words)
 
+- on-screen keyboard (plain words; the keyboard shown for typing with a controller; origin: original); its key that closes it: Done
+
 - main menu: the first screen, shown over a drawn scene.
 - new world: the submenu where a player names a world, sets its seed and chooses its game mode and difficulty.
 - Start: the button of the new world screen that makes the world and starts play in it (origin: original).

@@ -68,10 +68,24 @@ This file states the controls of the player and the block highlight, as goals. T
 | Open the message area | Enter | See Open questions |
 | Close the message area | Escape | See Open questions |
 | Show or hide the debug overlay | F3 | See Open questions |
+| With a text field selected: show or hide the on-screen keyboard | None, the keyboard types | Left face button |
 | Creative mode: start or stop flying | Space twice quickly | Bottom face button twice quickly |
 
 - The bumpers move the selection one slot per press.
-- The left face button, the view button, d-pad up, d-pad right and pressing the right stick in have no action by default.
+- The left face button acts only while a text field is selected (see On-screen keyboard).
+- The view button, d-pad up, d-pad right and pressing the right stick in have no action by default.
+
+### On-screen keyboard
+
+origin: original.
+
+- The on-screen keyboard is for typing with a controller. It serves every text field: a world's name when it is made or renamed, the seed, a waypoint's name and every other one.
+- It appears while the controller is the input in use, when the player selects a text field and presses the confirm button, and at once when a dialog for naming opens, such as a new waypoint or renaming a world.
+- While a text field is selected, the left face button shows the keyboard, and pressing it again hides it. Like the other controller buttons, it can be changed (see Changing the keys).
+- The keyboard has the letters, small and capital, the digits, common punctuation, a space, a key that deletes the character before the caret, and **Done**.
+- The left stick and the d-pad move from key to key, and the confirm button presses the highlighted key. The typed text appears in the text field as it is typed, under the same rules as text typed on a keyboard, such as the longest length.
+- **Done** and the cancel button close the keyboard only. The text stays, and the screen or dialog stays open.
+- A real keyboard keeps working while the on-screen keyboard is shown. Using the keyboard or the mouse hides it.
 
 ### Looking and aiming
 

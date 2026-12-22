@@ -40,6 +40,8 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 - **Warning box**: a box tinted in the warning colour, with a small warning mark, one bold line and one hint line.
 - **Dialog**: a small glass panel in the middle of the screen, over the screen it came from, which is dimmed.
 
+- **On-screen keyboard** (`CONTROLS.md`, On-screen keyboard): a glass panel along the bottom of the screen, above everything else, with its keys in rows. The highlighted key shows the focus ring. The text field being typed in stays visible above it; where needed, its panel or dialog moves up.
+
 ## Backdrops
 
 - **Main menu**: the drawn scene (`MENUS.md`, The main menu) lies behind the menu column, sharp.

@@ -69,7 +69,7 @@ Origin: original.
 - The world list orders the saved worlds by the date they were last saved, the most recently saved first.
 - The player reaches it from the main menu with **Saved worlds**.
 - The player can open a world from the world list. It loads as it was saved (`WORLD.md`).
-- The player can rename a world in the world list.
+- The player can rename a world in the world list. With a controller, the name is typed on the on-screen keyboard (`CONTROLS.md`, On-screen keyboard).
 - The player can delete a world in the world list. Deleting a world asks the player to confirm first, so a click by mistake does not lose a world.
 - The world list offers **New world**, which opens the new world screen. So while the main menu shows **Continue** instead of **New world**, the player starts a new world from the world list.
 
