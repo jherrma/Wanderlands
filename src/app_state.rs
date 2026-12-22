@@ -31,7 +31,8 @@ pub enum PauseState {
 /// [`playing`] does not read this state, so an open overlay never pauses
 /// the world: only [`PauseState::Paused`] does. Escape is not handled by an
 /// overlay: the in-game menu's Escape handler closes whatever overlay is
-/// open and opens the in-game menu in its place.
+/// open and opens the in-game menu in its place, except for the message
+/// area, which it only closes, and the death screen, which stays open.
 #[derive(SubStates, Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[source(AppState = AppState::InGame)]
 pub enum InGameOverlay {
@@ -78,7 +79,7 @@ pub fn playing(app: Option<Res<State<AppState>>>, pause: Option<Res<State<PauseS
 /// The systems that open an in-game overlay from the player's input, such
 /// as the inventory key and a right click on a workbench. The in-game
 /// menu's Escape handler runs after them, so Escape pressed in the same
-/// frame always wins: the menu opens and no overlay stays open behind it
+/// frame always wins: no overlay it opens in that frame stays open
 /// (issue #583).
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct OpensOverlay;
