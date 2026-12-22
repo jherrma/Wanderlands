@@ -49,17 +49,24 @@ impl Noise {
 
     /// The value at a column, from -1 to 1.
     pub fn at(&self, column: IVec2) -> f64 {
+        self.broad(column, DETAIL_LAYERS).clamp(-1.0, 1.0)
+    }
+
+    /// The value at a column with only `detail` grids of finer detail, and
+    /// not cut to -1 to 1, so that it has no flat places: the broad run of
+    /// the noise.
+    pub fn broad(&self, column: IVec2, detail: u32) -> f64 {
         let mut sum = 0.0;
         let mut strength = 1.0;
         let mut total = 0.0;
         let mut cell = f64::from(self.cell);
-        for layer in 0..=DETAIL_LAYERS {
+        for layer in 0..=detail {
             sum += strength * layer_value(self.key.wrapping_add(u64::from(layer)), cell, column);
             total += strength;
             strength *= 0.5;
             cell = (cell * 0.5).max(1.0);
         }
-        (sum / total * CONTRAST).clamp(-1.0, 1.0)
+        sum / total * CONTRAST
     }
 }
 
@@ -147,7 +154,7 @@ fn layer_value(key: u64, cell: f64, column: IVec2) -> f64 {
 }
 
 /// A smooth step from 0 to 1, flat at both ends, so the blend has no edges.
-fn smooth(t: f64) -> f64 {
+pub fn smooth(t: f64) -> f64 {
     t * t * (3.0 - 2.0 * t)
 }
 

@@ -18,7 +18,7 @@
 //! columns and only into air, so a tree crossing a chunk border is the same
 //! from both chunks.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use bevy::math::{IVec2, IVec3};
 
@@ -32,7 +32,7 @@ use super::super::caves::Caves;
 use super::super::seed::WorldSeed;
 use super::super::terrain::{Column, Terrain};
 use super::super::tuning::{AS_SPEC, Tuning};
-use super::plants::write_plants_tuned;
+use super::plants::write_plants;
 
 /// The dirt id (`game-mechanics/BLOCKS.md`, Ids).
 const DIRT_ID: &str = "wanderlands:block:dirt";
@@ -356,31 +356,22 @@ pub fn cell_of(column: IVec2) -> IVec2 {
 
 /// Finds the trees of the world: one look at each cell.
 pub struct Grove<'a> {
-    seed: WorldSeed,
     terrain: &'a Terrain,
-    caves: Caves,
+    caves: &'a mut Caves,
 }
 
 impl<'a> Grove<'a> {
-    /// The trees of the world with seed `seed`, around the given cells. The
-    /// caves are worked out for these cells, so a cave that opens at a
-    /// tree's foot keeps the tree away.
-    pub fn new(seed: WorldSeed, terrain: &'a Terrain, cells: &[IVec2]) -> Self {
-        let spots: Vec<IVec2> = cells
-            .iter()
-            .flat_map(|&cell| [cell * CELL, cell * CELL + IVec2::splat(SPOTS - 1)])
-            .collect();
-        Self {
-            seed,
-            terrain,
-            caves: Caves::tuned(seed, terrain.tuning(), &spots),
-        }
+    /// The trees of the land `terrain`. `caves` are the caves around the
+    /// places that are looked at, so a cave that opens at a tree's foot keeps
+    /// the tree away.
+    pub fn new(terrain: &'a Terrain, caves: &'a mut Caves) -> Self {
+        Self { terrain, caves }
     }
 
     /// The column a cell's tree would stand at, and the random numbers for
     /// the tree, drawn from the cell's own stream.
     fn draws(&self, cell: IVec2) -> (IVec2, [u64; 3]) {
-        let mut stream = self.seed.stream_at("trees", cell.x, cell.y);
+        let mut stream = self.terrain.seed().stream_at("trees", cell.x, cell.y);
         let dx = (stream.next_u64() % SPOTS as u64) as i32;
         let dz = (stream.next_u64() % SPOTS as u64) as i32;
         let draws = [stream.next_u64(), stream.next_u64(), stream.next_u64()];
@@ -480,15 +471,27 @@ impl<'a> Grove<'a> {
     }
 }
 
-/// Writes the trees that reach the given columns, in the world made with
-/// `tuning`: hands `put` each log and leaves block that falls in one of the
-/// columns and in air there (above the land and above the water), with its
-/// tree type. All leaves come before all logs, and the trees in a fixed
-/// order of their cells, so where two trees meet the result is the same
+/// The corners of the area whose trees can reach the given columns: what the
+/// caves have to be worked out for before the trees are placed.
+pub fn reach_of_trees(columns: &[IVec2]) -> Vec<IVec2> {
+    let reach = IVec2::splat(widest_crown() + CELL);
+    let min = columns.iter().copied().reduce(IVec2::min);
+    let max = columns.iter().copied().reduce(IVec2::max);
+    min.map(|min| min.saturating_sub(reach))
+        .into_iter()
+        .chain(max.map(|max| max.saturating_add(reach)))
+        .collect()
+}
+
+/// Writes the trees that reach the given columns: hands `put` each log and
+/// leaves block that falls in one of the columns and in air there (above the
+/// land and above the water), with its tree type. `caves` are the caves of
+/// [`reach_of_trees`]. All leaves come before all logs, and the trees in a
+/// fixed order of their cells, so where two trees meet the result is the same
 /// whichever chunk writes it.
-pub fn write_trees_tuned(
-    seed: WorldSeed,
-    tuning: Tuning,
+pub fn write_trees(
+    terrain: &Terrain,
+    caves: &mut Caves,
     columns: &[IVec2],
     mut put: impl FnMut(IVec3, &'static str, TreeType),
 ) {
@@ -504,10 +507,8 @@ pub fn write_trees_tuned(
     let cells: Vec<IVec2> = (first.y..=last.y)
         .flat_map(|z| (first.x..=last.x).map(move |x| IVec2::new(x, z)))
         .collect();
-    let terrain = Terrain::tuned(seed, tuning);
-    let mut grove = Grove::new(seed, &terrain, &cells);
+    let mut grove = Grove::new(terrain, caves);
     let wanted: HashSet<IVec2> = columns.iter().copied().collect();
-    let mut surfaces: HashMap<IVec2, i32> = HashMap::new();
     let mut leaves = Vec::new();
     let mut logs = Vec::new();
     for cell in cells {
@@ -528,10 +529,10 @@ pub fn write_trees_tuned(
             if !wanted.contains(&column) {
                 continue;
             }
-            let surface = *surfaces
-                .entry(column)
-                .or_insert_with(|| terrain.column(column).surface);
-            if pos.y <= surface || pos.y <= terrain.sea_level() || pos.y > HIGHEST_LEVEL {
+            if pos.y <= terrain.column(column).surface
+                || pos.y <= terrain.sea_level()
+                || pos.y > HIGHEST_LEVEL
+            {
                 continue;
             }
             match part {
@@ -565,10 +566,11 @@ pub fn clear_of_trees_tuned(seed: WorldSeed, tuning: Tuning, column: IVec2) -> (
         .flat_map(|dz| (-reach..=reach).map(move |dx| column + IVec2::new(dx, dz)))
         .collect();
     let mut wooded = HashSet::new();
-    write_trees_tuned(seed, tuning, &around, |pos, _, _| {
+    let mut caves = Caves::tuned(seed, tuning, &reach_of_trees(&around));
+    write_trees(&terrain, &mut caves, &around, |pos, _, _| {
         wooded.insert(IVec2::new(pos.x, pos.z));
     });
-    write_plants_tuned(seed, tuning, &around, |pos, _| {
+    write_plants(&terrain, &mut caves, &around, |pos, _| {
         wooded.insert(IVec2::new(pos.x, pos.z));
     });
     // The step aside stays on the kind of land the start was chosen for:

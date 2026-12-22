@@ -20,7 +20,6 @@ use super::super::biome::Biome;
 use super::super::caves::Caves;
 use super::super::seed::WorldSeed;
 use super::super::terrain::Terrain;
-use super::super::tuning::Tuning;
 
 /// The highest level of the world (`game-mechanics/WORLD.md`, World height).
 const HIGHEST_LEVEL: i32 = 255;
@@ -117,23 +116,21 @@ pub fn plant_at(seed: WorldSeed, column: IVec2, biome: Biome) -> Option<Plant> {
     }
 }
 
-/// Writes the plants of the given columns, in the world made with `tuning`:
-/// hands `put` each plant's place, one level above the grass block it stands
-/// on, and its id.
-pub fn write_plants_tuned(
-    seed: WorldSeed,
-    tuning: Tuning,
+/// Writes the plants of the given columns: hands `put` each plant's place,
+/// one level above the grass block it stands on, and its id. `caves` are the
+/// caves around the columns.
+pub fn write_plants(
+    terrain: &Terrain,
+    caves: &mut Caves,
     columns: &[IVec2],
     mut put: impl FnMut(IVec3, &'static str),
 ) {
-    let terrain = Terrain::tuned(seed, tuning);
-    let mut caves = Caves::tuned(seed, tuning, columns);
     for &column in columns {
         let land = terrain.column(column);
         if !land.is_dry() || land.surface >= HIGHEST_LEVEL {
             continue;
         }
-        let Some(plant) = plant_at(seed, column, land.biome) else {
+        let Some(plant) = plant_at(terrain.seed(), column, land.biome) else {
             continue;
         };
         if terrain.surface_blocks(column, land).0 != GRASS_BLOCK_ID {

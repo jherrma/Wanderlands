@@ -13,12 +13,12 @@ use bevy::math::{IVec2, IVec3};
 
 use crate::blocks::tree_type::TreeType;
 
-use super::caves::write_caves_tuned;
-use super::features::plants::write_plants_tuned;
-use super::features::trees::write_trees_tuned;
+use super::caves::{Caves, write_caves};
+use super::features::plants::write_plants;
+use super::features::trees::{reach_of_trees, write_trees};
 use super::floor::write_floor;
 use super::seed::WorldSeed;
-use super::terrain::write_terrain_tuned;
+use super::terrain::{Terrain, write_terrain};
 use super::tuning::Tuning;
 
 /// One step of making the blocks of a world.
@@ -81,18 +81,20 @@ pub fn generate_tuned(
     lowest_level: i32,
     mut put: impl FnMut(IVec3, Generated),
 ) {
-    let tuning = *tuning;
     let plain = |id| Generated { id, tree: None };
+    // The land and the caves are worked out once and used by every step.
+    let terrain = Terrain::tuned(seed, *tuning);
+    let mut caves = Caves::tuned(seed, *tuning, &reach_of_trees(columns));
     for step in STEPS {
         match step {
-            Step::Terrain => {
-                write_terrain_tuned(seed, tuning, columns, |pos, id| put(pos, plain(id)));
+            Step::Terrain => write_terrain(&terrain, columns, |pos, id| put(pos, plain(id))),
+            Step::Caves => {
+                write_caves(&terrain, &mut caves, columns, |pos, id| put(pos, plain(id)));
             }
-            Step::Caves => write_caves_tuned(seed, tuning, columns, |pos, id| put(pos, plain(id))),
             Step::Plants => {
-                write_plants_tuned(seed, tuning, columns, |pos, id| put(pos, plain(id)));
+                write_plants(&terrain, &mut caves, columns, |pos, id| put(pos, plain(id)));
             }
-            Step::Trees => write_trees_tuned(seed, tuning, columns, |pos, id, tree| {
+            Step::Trees => write_trees(&terrain, &mut caves, columns, |pos, id, tree| {
                 put(
                     pos,
                     Generated {

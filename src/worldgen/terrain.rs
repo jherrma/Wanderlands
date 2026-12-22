@@ -9,6 +9,9 @@
 //! decides the surface blocks and caps the desert's height. Caves, ravines,
 //! ore and plants are steps of their own and are not made here.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use bevy::math::{IVec2, IVec3};
 
 use crate::blocks::breaking::WATER_ID;
@@ -16,7 +19,8 @@ use crate::blocks::def::GRASS_BLOCK_ID;
 use crate::blocks::kinds::stone::STONE_ID;
 
 use super::biome::{self, Biome, Climate};
-use super::noise::Noise;
+use super::noise::{Noise, smooth};
+use super::rivers::{Lie, Near, Rivers};
 use super::seed::WorldSeed;
 use super::tuning::Tuning;
 
@@ -67,8 +71,28 @@ const SHORE_TOP: i32 = 64;
 /// first terrain generator: the spec says only "grass over dirt".
 const FILLER_DEPTH: i32 = 3;
 
-/// The level of a river bed (`game-mechanics/WORLD.md`, Rivers).
-const RIVER_BED: i32 = 58;
+/// How deep the middle of a river lies under its water: the bed is at level
+/// 58 (`game-mechanics/WORLD.md`, Rivers).
+const RIVER_DEPTH: f64 = 4.0;
+/// How far above the water's level the land starts beside water, as a share
+/// of a block, so that the ground at the water's edge lies level with it.
+const EDGE_ABOVE_WATER: f64 = 0.4;
+/// Over how many blocks the ground rises from a river's edge to the height
+/// it would have without the river: at least 24 (`game-mechanics/WORLD.md`,
+/// Rivers). Default chosen within that.
+const RIVER_RISE: f64 = 48.0;
+/// Over how many blocks the weirdness value rises from a river to its own
+/// value, so hills and mountains stand back from the river. Default chosen;
+/// less than the reach of [`Rivers::near`].
+const VALLEY_WIDTH: f64 = 160.0;
+/// |W| at the edge of a river: PV is below -0.85 in the river and nowhere
+/// else (`game-mechanics/WORLD.md`, Rivers).
+const RIVER_W: f64 = 0.05;
+/// |W| at the peaks (`game-mechanics/BIOMES.md`, Noise values).
+const PEAK_W: f64 = 2.0 / 3.0;
+/// The least |W| of land away from the rivers: low land, but no valley cut by
+/// a river. Default chosen.
+const LEAST_W: f64 = 0.15;
 
 /// Blocks per cycle of each noise value (`game-mechanics/WORLD.md`, Noise
 /// scales).
@@ -151,17 +175,54 @@ impl Column {
 
 /// The noise values that shape the land of one world.
 #[derive(Debug, Clone, Copy)]
-pub struct Terrain {
+struct Fields {
     continentalness: Noise,
     erosion: Noise,
-    weirdness: Noise,
+    ridges: Noise,
     temperature: Noise,
     humidity: Noise,
     sea_floor: Noise,
     stone_line: Noise,
     mountain_gravel: Noise,
-    tuning: Tuning,
 }
+
+/// The land of one world. What was worked out about a column is kept, so
+/// asking for it again is cheap.
+#[derive(Debug)]
+pub struct Terrain {
+    seed: WorldSeed,
+    fields: Fields,
+    rivers: Rivers,
+    tuning: Tuning,
+    columns: RefCell<HashMap<IVec2, Box<KnownColumns>>>,
+}
+
+/// The side of the squares of columns that are kept together.
+const KEPT: i32 = 16;
+/// The most squares kept at once, so that a look over a wide area does not
+/// fill the memory.
+const MOST_KEPT: usize = 1024;
+
+/// The columns of one square that are known.
+type KnownColumns = [Option<Column>; (KEPT * KEPT) as usize];
+
+impl Fields {
+    /// The lie of the land the rivers follow: down towards the sea and out of
+    /// the hot land, where no lake may lie (`specification/WORLD.md`, Terrain).
+    fn lie(&self, column: IVec2) -> Lie {
+        let heat = self.temperature.at(column);
+        Lie {
+            height: self.continentalness.broad(column, 1) + (heat - DRY_FROM_T).max(0.0),
+            sea: self.continentalness.at(column) < SEA_EDGE,
+            lake: heat < DRY_FROM_T,
+        }
+    }
+}
+
+/// Temperature from which no lake lies: a little below the desert's, so that
+/// no part of a lake reaches into the desert (`specification/WORLD.md`,
+/// Terrain).
+const DRY_FROM_T: f64 = biome::DESERT_FROM_T - 0.1;
 
 impl Terrain {
     /// The land of the world with seed `seed`, as the game spec makes it.
@@ -175,16 +236,26 @@ impl Terrain {
     pub fn tuned(seed: WorldSeed, tuning: Tuning) -> Self {
         let broad = |name: &str, cycle: u32| Noise::new(seed, name, tuning.cycle(cycle));
         Self {
-            continentalness: broad("terrain/continentalness", CONTINENTALNESS_CYCLE),
-            erosion: broad("terrain/erosion", EROSION_CYCLE),
-            weirdness: broad("terrain/weirdness", WEIRDNESS_CYCLE),
-            temperature: broad("biomes/temperature", TEMPERATURE_CYCLE),
-            humidity: broad("biomes/humidity", HUMIDITY_CYCLE),
-            sea_floor: Noise::new(seed, "terrain/sea_floor", SEA_FLOOR_CYCLE),
-            stone_line: Noise::new(seed, "terrain/stone_line", STONE_LINE_CYCLE),
-            mountain_gravel: Noise::new(seed, "terrain/mountain_gravel", MOUNTAIN_GRAVEL_CYCLE),
+            seed,
+            fields: Fields {
+                continentalness: broad("terrain/continentalness", CONTINENTALNESS_CYCLE),
+                erosion: broad("terrain/erosion", EROSION_CYCLE),
+                ridges: broad("terrain/ridges", WEIRDNESS_CYCLE),
+                temperature: broad("biomes/temperature", TEMPERATURE_CYCLE),
+                humidity: broad("biomes/humidity", HUMIDITY_CYCLE),
+                sea_floor: Noise::new(seed, "terrain/sea_floor", SEA_FLOOR_CYCLE),
+                stone_line: Noise::new(seed, "terrain/stone_line", STONE_LINE_CYCLE),
+                mountain_gravel: Noise::new(seed, "terrain/mountain_gravel", MOUNTAIN_GRAVEL_CYCLE),
+            },
+            rivers: Rivers::new(seed, tuning),
             tuning,
+            columns: RefCell::default(),
         }
+    }
+
+    /// The seed of the world the land belongs to.
+    pub fn seed(&self) -> WorldSeed {
+        self.seed
     }
 
     /// The tuning the land is made with.
@@ -197,28 +268,76 @@ impl Terrain {
         self.tuning.sea_level
     }
 
+    /// How a column lies to the nearest river.
+    fn near_river(&self, column: IVec2) -> Near {
+        self.rivers.near(column, &|at| self.fields.lie(at))
+    }
+
+    /// The rivers of the land and the lie of the land they follow.
+    #[cfg(test)]
+    pub fn rivers(&self) -> (&Rivers, impl Fn(IVec2) -> Lie) {
+        (&self.rivers, |at| self.fields.lie(at))
+    }
+
     /// The five noise values of a column (`game-mechanics/BIOMES.md`, Noise
     /// values).
     pub fn climate(&self, column: IVec2) -> Climate {
-        let w = self.weirdness.at(column);
+        self.climate_near(column, self.near_river(column))
+    }
+
+    /// The noise values of a column that lies to the rivers as `river` says.
+    ///
+    /// Weirdness is 0 in the middle of each river and rises away from it up
+    /// to 2/3, the peaks, along the crests of the ridges: so the valleys band
+    /// is where the rivers are.
+    fn climate_near(&self, column: IVec2, river: Near) -> Climate {
+        let fields = &self.fields;
+        let ridge = 1.0 - (1.4 * fields.ridges.at(column).abs()).min(1.0);
+        let own = LEAST_W + (PEAK_W - LEAST_W) * ridge;
+        let w = if river.is_water() {
+            RIVER_W * river.across
+        } else {
+            RIVER_W + (own - RIVER_W) * smooth((river.edge / VALLEY_WIDTH).clamp(0.0, 1.0))
+        };
         Climate {
-            c: self.continentalness.at(column),
-            e: self.erosion.at(column),
+            c: fields.continentalness.at(column),
+            e: fields.erosion.at(column),
             // game-mechanics/BIOMES.md, Noise values: peaks and valleys.
-            pv: 1.0 - (3.0 * w.abs() - 2.0).abs(),
-            t: self.temperature.at(column),
-            h: self.humidity.at(column),
+            pv: 1.0 - (3.0 * w - 2.0).abs(),
+            t: fields.temperature.at(column),
+            h: fields.humidity.at(column),
         }
     }
 
     /// The biome of a column.
     pub fn biome(&self, column: IVec2) -> Biome {
-        biome::choose(self.climate(column))
+        self.column(column).biome
     }
 
     /// The land at a column (x, z).
     pub fn column(&self, column: IVec2) -> Column {
-        let climate = self.climate(column);
+        let square = column.div_euclid(IVec2::splat(KEPT));
+        let place = column.rem_euclid(IVec2::splat(KEPT));
+        let place = (place.y * KEPT + place.x) as usize;
+        let known = self.columns.borrow().get(&square).and_then(|k| k[place]);
+        if let Some(known) = known {
+            return known;
+        }
+        let made = self.make_column(column);
+        let mut columns = self.columns.borrow_mut();
+        if columns.len() >= MOST_KEPT {
+            columns.clear();
+        }
+        columns
+            .entry(square)
+            .or_insert_with(|| Box::new([None; (KEPT * KEPT) as usize]))[place] = Some(made);
+        made
+    }
+
+    /// Works out the land at a column.
+    fn make_column(&self, column: IVec2) -> Column {
+        let river = self.near_river(column);
+        let climate = self.climate_near(column, river);
         let Climate { c, e, pv, .. } = climate;
         let biome = biome::choose(climate);
         let inland_share = ((c - SEA_EDGE) / (0.03 - SEA_EDGE)).clamp(0.0, 1.0);
@@ -237,7 +356,6 @@ impl Terrain {
         } else {
             HIGHEST_LAND
         };
-        let mut surface = (height.floor() as i32).min(highest).max(1);
         let band = if c < SEA_EDGE {
             Band::Sea
         } else if c < COAST_EDGE {
@@ -245,14 +363,20 @@ impl Terrain {
         } else {
             Band::Inland
         };
+        let mut height = height.min(f64::from(highest) + 0.5);
         // game-mechanics/WORLD.md, Rivers: cut in the valleys, outside the
-        // sea, and only ever lowering the land.
-        let river_bed = RIVER_BED + tuning.sea_shift();
-        if band != Band::Sea && pv < -0.85 && surface > river_bed {
-            let bank = ((pv + 0.925) / 0.075).clamp(0.0, 1.0);
-            let river = f64::from(river_bed) + bank * f64::from(surface - river_bed);
-            surface = surface.min(river.floor() as i32);
+        // sea, and only ever lowering the land. Beside the water the ground
+        // lies level with it and rises gently from there.
+        if band != Band::Sea {
+            let water = f64::from(tuning.sea_level);
+            height = height.min(if river.is_water() {
+                water - ((1.0 - river.across) * 2.0).min(1.0) * RIVER_DEPTH.min(river.half_width)
+            } else {
+                let edge = water + EDGE_ABOVE_WATER;
+                edge + (height - edge).max(0.0) * smooth((river.edge / RIVER_RISE).min(1.0))
+            });
         }
+        let surface = (height.floor() as i32).max(1);
         Column {
             surface,
             band,
@@ -263,7 +387,7 @@ impl Terrain {
 
     /// The level from which the surface of a mountain column is bare stone.
     fn stone_line(&self, column: IVec2) -> i32 {
-        let jitter = (self.stone_line.at(column) * STONE_LINE_JITTER).floor() as i32;
+        let jitter = (self.fields.stone_line.at(column) * STONE_LINE_JITTER).floor() as i32;
         MOUNTAIN_STONE_LINE + jitter
     }
 
@@ -293,7 +417,7 @@ impl Terrain {
     pub fn surface_blocks(&self, column: IVec2, land: Column) -> (&'static str, &'static str) {
         match land.band {
             Band::Sea => {
-                let pick = self.sea_floor.at(column);
+                let pick = self.fields.sea_floor.at(column);
                 let id = if pick > SEA_FLOOR_GRAVEL {
                     GRAVEL_ID
                 } else if pick < -SEA_FLOOR_DIRT {
@@ -313,7 +437,7 @@ impl Terrain {
             _ if land.biome == Biome::Desert => (SAND_ID, SAND_ID),
             // The upper land of the mountains is bare stone, gravel in places.
             _ if land.biome == Biome::Mountains && land.surface >= self.stone_line(column) => {
-                if self.mountain_gravel.at(column) > MOUNTAIN_GRAVEL {
+                if self.fields.mountain_gravel.at(column) > MOUNTAIN_GRAVEL {
                     (GRAVEL_ID, STONE_ID)
                 } else {
                     (STONE_ID, STONE_ID)
@@ -340,16 +464,13 @@ fn along(rows: &[(f64, f64)], input: f64) -> f64 {
     previous.map_or(0.0, |(_, y)| y)
 }
 
-/// Writes the land of the given columns of a world, made with `tuning`: the
-/// blocks from level 1 up to the surface and the water above it up to sea
-/// level. Places above are left as air.
-pub fn write_terrain_tuned(
-    seed: WorldSeed,
-    tuning: Tuning,
+/// Writes the land of the given columns: the blocks from level 1 up to the
+/// surface and the water above it. Places above are left as air.
+pub fn write_terrain(
+    terrain: &Terrain,
     columns: &[IVec2],
     mut put: impl FnMut(IVec3, &'static str),
 ) {
-    let terrain = Terrain::tuned(seed, tuning);
     for &column in columns {
         terrain.write_column(column, &mut put);
     }
@@ -427,14 +548,10 @@ mod tests {
 
     fn blocks(seed: u64, columns: &[IVec2]) -> HashMap<IVec3, &'static str> {
         let mut blocks = HashMap::new();
-        write_terrain_tuned(
-            WorldSeed::chosen(seed),
-            Tuning::default(),
-            columns,
-            |pos, id| {
-                blocks.insert(pos, id);
-            },
-        );
+        let terrain = Terrain::new(WorldSeed::chosen(seed));
+        write_terrain(&terrain, columns, |pos, id| {
+            blocks.insert(pos, id);
+        });
         blocks
     }
 
@@ -515,6 +632,40 @@ mod tests {
             columns.iter().any(|c| c.surface >= 100),
             "some land well above the usual surface height 64"
         );
+    }
+
+    // specification/WORLD.md, Terrain, and game-mechanics/WORLD.md, Rivers:
+    // along most of a river the ground beside it is level with its water and
+    // rises gently, over at least 24 blocks: a quarter of that away from the
+    // water, most of the land is at most one block above it.
+    #[test]
+    fn the_land_beside_most_of_a_river_is_level_with_its_water() {
+        let (mut level, mut all) = (0, 0);
+        for seed in 1..=4 {
+            let terrain = Terrain::new(WorldSeed::chosen(seed));
+            for z in (-1000..1000).step_by(125) {
+                let line: Vec<Column> = (-1000..1000)
+                    .map(|x| terrain.column(IVec2::new(x, z)))
+                    .collect();
+                // Water, and six blocks on in either direction dry land.
+                for pair in line.windows(7) {
+                    for (water, bank) in [(0, 6), (6, 0)] {
+                        let next = if water == 0 { 1 } else { 5 };
+                        let river = pair[water];
+                        if river.band == Band::Inland
+                            && river.surface < SEA_LEVEL
+                            && pair[next].is_dry()
+                            && pair[bank].is_dry()
+                        {
+                            all += 1;
+                            level += usize::from(pair[bank].surface <= SEA_LEVEL + 1);
+                        }
+                    }
+                }
+            }
+        }
+        assert!(all >= 10, "rivers cross the sample: {all}");
+        assert!(level * 4 >= all * 3, "{level} of {all} banks lie level");
     }
 
     // specification/WORLD.md, Terrain: below the surface the world is

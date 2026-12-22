@@ -500,17 +500,14 @@ pub fn cave_block(y: i32) -> &'static str {
     if y <= LAVA_UP_TO { LAVA_ID } else { AIR_ID }
 }
 
-/// Carves the caves and ravines of the given columns out of the land, made
-/// with `tuning`: hands `put` every carved place with air, or lava at level
-/// 10 and below.
-pub fn write_caves_tuned(
-    seed: WorldSeed,
-    tuning: Tuning,
+/// Carves the caves and ravines of the given columns out of the land:
+/// hands `put` every carved place with air, or lava at level 10 and below.
+pub fn write_caves(
+    terrain: &Terrain,
+    caves: &mut Caves,
     columns: &[IVec2],
     mut put: impl FnMut(IVec3, &'static str),
 ) {
-    let terrain = Terrain::tuned(seed, tuning);
-    let mut caves = Caves::tuned(seed, tuning, columns);
     for &column in columns {
         let land = terrain.column(column);
         for y in caves.carved_levels(column, land) {
@@ -533,14 +530,11 @@ mod tests {
 
     fn carved(seed: u64, columns: &[IVec2]) -> HashSet<(IVec3, &'static str)> {
         let mut out = HashSet::new();
-        write_caves_tuned(
-            WorldSeed::chosen(seed),
-            Tuning::default(),
-            columns,
-            |pos, id| {
-                out.insert((pos, id));
-            },
-        );
+        let seed = WorldSeed::chosen(seed);
+        let mut caves = Caves::new(seed, columns);
+        write_caves(&Terrain::new(seed), &mut caves, columns, |pos, id| {
+            out.insert((pos, id));
+        });
         out
     }
 

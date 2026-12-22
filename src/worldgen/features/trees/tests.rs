@@ -44,6 +44,12 @@ fn sample_cells(side: i32, step: i32) -> Vec<IVec2> {
         .collect()
 }
 
+/// The caves around the given cells.
+fn caves_at(seed: WorldSeed, cells: &[IVec2]) -> Caves {
+    let columns: Vec<IVec2> = cells.iter().map(|&cell| cell * CELL).collect();
+    Caves::new(seed, &reach_of_trees(&columns))
+}
+
 /// For each biome: how many cells were looked at whose spot lies in it, and
 /// how many of them grew a tree, with the trees themselves.
 struct Census {
@@ -53,7 +59,8 @@ struct Census {
 
 fn census(seed: WorldSeed, cells: &[IVec2]) -> Census {
     let terrain = Terrain::new(seed);
-    let mut grove = Grove::new(seed, &terrain, cells);
+    let mut caves = caves_at(seed, cells);
+    let mut grove = Grove::new(&terrain, &mut caves);
     let mut census = Census {
         cells: BTreeMap::new(),
         trees: BTreeMap::new(),
@@ -203,7 +210,8 @@ fn every_generated_trunk_stands_on_grass_block_or_dirt() {
     let seed = WorldSeed::chosen(9);
     let terrain = Terrain::new(seed);
     let cells = sample_cells(256, 5);
-    let mut grove = Grove::new(seed, &terrain, &cells);
+    let mut caves = caves_at(seed, &cells);
+    let mut grove = Grove::new(&terrain, &mut caves);
     let chunks: Vec<IVec2> = cells
         .iter()
         .filter_map(|&cell| grove.tree_in(cell))
@@ -386,7 +394,8 @@ fn a_sapling_grows_one_of_the_four_shapes_of_its_type() {
 fn border_tree(seed: WorldSeed) -> Option<(PlacedTree, Vec<IVec2>)> {
     let terrain = Terrain::new(seed);
     let cells = sample_cells(512, 1);
-    let mut grove = Grove::new(seed, &terrain, &cells);
+    let mut caves = caves_at(seed, &cells);
+    let mut grove = Grove::new(&terrain, &mut caves);
     cells.into_iter().find_map(|cell| {
         let tree = grove.tree_in(cell)?;
         let mut chunks: Vec<IVec2> = tree_blocks(tree.tree, tree.shape)
