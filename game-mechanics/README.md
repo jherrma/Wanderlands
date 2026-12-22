@@ -24,6 +24,7 @@ Values carry a status word, defined in [CONVENTIONS.md](CONVENTIONS.md) (Status 
 | [ART-STYLE.md](ART-STYLE.md) | How large are textures, how are models built, and how are block textures drawn and coloured? |
 | [INTERFACE.md](INTERFACE.md) | What colours, opacities, blur, corner radii, sizes and text sizes does the interface use, in the light and the dark colour scheme, and which scheme does a new player start with? |
 | [LIGHT.md](LIGHT.md) | Which blocks give light, and how much, how bright is each block face drawn, and how does sky light follow the time of day? |
+| [SIGNALS.md](SIGNALS.md) | How far does a signal run along copper wire, how long do buttons and plates stay down, and what are the signal blocks made of? |
 | [FIRE.md](FIRE.md) | How does fire start, spread, burn, go out and hurt? |
 | [FLUIDS.md](FLUIDS.md) | How do water and lava spread, what does lava do to the player, and where is lava found? |
 | [FALLING-BLOCKS.md](FALLING-BLOCKS.md) | The fall speed of sand and gravel, and the damage of a falling block that lands on the player. |
@@ -250,3 +251,11 @@ Every heading of every file in this directory, and the terms they define, with t
 | Recipes (title) | [RECIPES.md](RECIPES.md) |
 | World (title) | [WORLD.md](WORLD.md) |
 | World generation (title) | [WORLD-GENERATION.md](WORLD-GENERATION.md) |
+| Button, pressure plate, lever | [SIGNALS.md](SIGNALS.md) |
+| Copper wire | [SIGNALS.md](SIGNALS.md) |
+| Signal strength | [SIGNALS.md](SIGNALS.md) |
+| Signals (title) | [SIGNALS.md](SIGNALS.md) |
+| Signals: breaking, fuel and sound (heading) | [SIGNALS.md](SIGNALS.md) |
+| Signals: ids and states (heading) | [SIGNALS.md](SIGNALS.md) |
+| Signals: recipes (heading) | [SIGNALS.md](SIGNALS.md) |
+| Signals: strength and timing (heading) | [SIGNALS.md](SIGNALS.md) |
