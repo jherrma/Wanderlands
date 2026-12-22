@@ -6,7 +6,8 @@
 //! with nothing used up. A player whose bar is full cannot start eating, and
 //! one who still holds the button when an item is eaten goes on with the
 //! next item of the stack. A right click that uses the pointed block or
-//! plants the food in hand eats nothing ([`super::placing`]).
+//! plants the food in hand eats nothing ([`super::placing`]). Some raw food
+//! may poison the player who ate it ([`super::poisoning`]).
 //!
 //! While the player eats, a bite sounds every few ticks, as the player's own
 //! sound (`specification/SOUND.md`, Goals). What the player sees while eating
@@ -15,6 +16,7 @@
 use bevy::prelude::*;
 
 use super::hunger::{MAX_HUNGER, PlayerHunger};
+use super::poisoning::Poisoning;
 use super::using::Using;
 use crate::app_state::{InGameOverlay, overlay_open};
 use crate::controls::{Action, Controls};
@@ -22,6 +24,7 @@ use crate::food::{self, Hunger};
 use crate::inventory::Inventory;
 use crate::sound::play::PlayerSound;
 use crate::tick::TICKS_PER_SECOND;
+use crate::world::streaming::MadeWorld;
 
 /// The ticks eating one food item takes: 1.6 seconds
 /// (`game-mechanics/FOOD.md`, Food).
@@ -103,20 +106,28 @@ pub(super) fn start_eating(
 /// is up, an in-game screen is open or the food is no longer in
 /// hand. A bite sounds on every `BITE_TICKS`th tick, counted from the eating
 /// ticks, so that none is lost when several ticks run in one frame. On the
-/// last tick one item is used up and the bar and saturation fill;
+/// last tick one item is used up, the bar and saturation fill, and food that
+/// can poison may do so, drawn from the seed of the world (without a world
+/// there is no seed, so nothing poisons);
 /// while the button is still held, eating starts again at once with the next
 /// item, until the bar is full or the stack runs out.
 pub(super) fn eat(
     controls: Controls,
     overlay: Option<Res<State<InGameOverlay>>>,
     inventory: Option<ResMut<Inventory>>,
-    mut players: Query<(Entity, &mut PlayerHunger, &mut Eating)>,
+    world: Option<Res<MadeWorld>>,
+    mut players: Query<(
+        Entity,
+        &mut PlayerHunger,
+        &mut Eating,
+        Option<&mut Poisoning>,
+    )>,
     mut sounds: MessageWriter<PlayerSound>,
     mut commands: Commands,
 ) {
     let held = controls.pressed(Action::Use) && !overlay_open(overlay.as_deref());
     let mut inventory = inventory;
-    for (player, mut hunger, mut eating) in &mut players {
+    for (player, mut hunger, mut eating, poisoning) in &mut players {
         let Some(inventory) = inventory.as_deref_mut().filter(|_| held) else {
             commands.entity(player).remove::<Eating>();
             continue;
@@ -136,6 +147,11 @@ pub(super) fn eat(
             && inventory.take_selected(false).is_some()
         {
             hunger.eat(points);
+            if let (Some(mut poisoning), Some(world)) = (poisoning, world.as_deref())
+                && food::kind(&eating.id).is_some_and(|food| food.can_poison)
+            {
+                poisoning.risk(world.seed());
+            }
         }
         match Eating::start(inventory, &hunger) {
             Some(next) => *eating = next,
@@ -154,11 +170,19 @@ mod tests {
     use bevy::time::TimeUpdateStrategy;
 
     use crate::app_state::{AppState, PauseState, player_controls, playing};
-    use crate::food::{BREAD_ID, EGG_ID};
+    use crate::food::{
+        BREAD_ID, COOKED_PORK_ID, EGG_ID, FISH_ID, RAW_BEEF_ID, RAW_CHICKEN_ID, RAW_MUTTON_ID,
+        RAW_PORK_ID,
+    };
     use crate::inventory::HOTBAR_SLOTS;
     use crate::items::stack::ItemStack;
+    use crate::player::poisoning::meals_before;
     use crate::player::using;
     use crate::tick::TICK;
+    use crate::worldgen::WorldSeed;
+
+    /// The seed of the world whose food may poison.
+    const SEED: WorldSeed = WorldSeed::chosen(54);
 
     /// Bread fills the bar by 5 (`game-mechanics/FOOD.md`, Food: values).
     const BREAD_POINTS: u32 = 5;
@@ -499,6 +523,43 @@ mod tests {
         press_right(&mut app);
         run_ticks(&mut app, 2 * EATING_TICKS);
         assert_eq!(left_in_hand_slot(&app), 3);
+    }
+
+    /// Whether a player of the world of `SEED` is poisoned right after eating
+    /// one `food`, having eaten `meals` that can poison before.
+    fn poisoned_by(food: &str, meals: u32) -> bool {
+        let mut app = app_holding(4, 0, ItemStack::new(food, 1));
+        app.insert_resource(MadeWorld::new(SEED));
+        let mut players = app
+            .world_mut()
+            .query_filtered::<Entity, With<PlayerHunger>>();
+        let found: Vec<_> = players.iter(app.world()).collect();
+        assert_eq!(found.len(), 1, "one player");
+        let player = found[0];
+        app.world_mut()
+            .entity_mut(player)
+            .insert(Poisoning { left: 0, meals });
+        press_right(&mut app);
+        run_ticks(&mut app, EATING_TICKS);
+        assert_eq!(left_in_hand_slot(&app), 0, "{food} is eaten");
+        app.world()
+            .get::<Poisoning>(player)
+            .is_some_and(|poisoning| poisoning.left > 0)
+    }
+
+    #[test]
+    fn raw_pork_chicken_mutton_and_fish_poison_by_chance_and_other_food_never() {
+        // specification/FOOD-AND-HUNGER.md, Poisoning.
+        let (bad, good) = (meals_before(SEED, true), meals_before(SEED, false));
+        assert!(bad.is_some() && good.is_some(), "both outcomes occur");
+        let (bad, good) = (bad.unwrap_or_default(), good.unwrap_or_default());
+        for id in [RAW_PORK_ID, RAW_CHICKEN_ID, RAW_MUTTON_ID, FISH_ID] {
+            assert!(poisoned_by(id, bad), "{id} on an unlucky draw");
+            assert!(!poisoned_by(id, good), "{id} on a lucky draw");
+        }
+        for id in [RAW_BEEF_ID, COOKED_PORK_ID, BREAD_ID] {
+            assert!(!poisoned_by(id, bad), "{id} never poisons");
+        }
     }
 
     #[test]

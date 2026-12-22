@@ -109,7 +109,8 @@ pub enum Action {
     /// With a text field selected, show or hide the on-screen keyboard.
     ToggleKeyboard,
     /// On a screen with slots, what a click with shift held does: craft as
-    /// many as possible, or take a full stack from the item list.
+    /// many as possible, take a full stack from the item list, or move a stack
+    /// into or out of an open chest.
     TakeMost,
     /// On a screen with slots, drop the stack that has been taken.
     DropTaken,

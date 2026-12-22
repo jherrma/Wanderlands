@@ -12,7 +12,7 @@
 //!
 //! [`ChunkStore`] keeps what the made world does not hold: the chunks of the
 //! save not read yet, the changed chunks that were unloaded, and, for every
-//! chunk, the items lying in it, its furnaces, its fluid levels and the
+//! chunk, the items lying in it, its furnaces and chests, its fluid levels and the
 //! fluids still spreading in it. So a save of a loaded world holds all of
 //! the world, not only the chunks around the player.
 
@@ -23,8 +23,10 @@ use std::io::{self, Cursor};
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
+use crate::blocks::kinds::chest::{CHEST_SLOTS, Chest, ChestPlaces};
 use crate::blocks::kinds::furnace::Furnace;
 use crate::fluids::SpreadingFluids;
+use crate::items::stack::ItemStack;
 use crate::player::movement::Body;
 use crate::player::{EnterAt, EnterWith};
 use crate::storage::{DataFolder, WorldId};
@@ -34,7 +36,7 @@ use crate::world::block_world::{CHUNK_WIDTH, HIGHEST_LEVEL, LOWEST_LEVEL};
 use crate::world::streaming::MadeWorld;
 use crate::worldgen::WorldSeed;
 
-use super::chunk::{ChunkSave, LocalPlace, PlacedFurnace, SpreadingFluid};
+use super::chunk::{ChunkSave, LocalPlace, PlacedChest, PlacedFurnace, SpreadingFluid};
 use super::file::{Damage, LoadedChunk, OpenError, OpenedWorld, open_world};
 use super::made_world::{capture_chunk, restore_chunk};
 use super::metadata::Metadata;
@@ -50,18 +52,19 @@ fn places() -> impl Iterator<Item = LocalPlace> {
     })
 }
 
-/// What a chunk holds beside its blocks: its furnaces and its fluids still
-/// spreading. Its fluid levels and the items lying in it are kept by the
+/// What a chunk holds beside its blocks: its furnaces, its chests and its
+/// fluids still spreading. Its fluid levels and the items lying in it are kept by the
 /// made world with its blocks.
 #[derive(Debug, Clone, Default, PartialEq)]
 struct ChunkExtras {
     furnaces: Vec<PlacedFurnace>,
+    chests: Vec<PlacedChest>,
     spreading: Vec<SpreadingFluid>,
 }
 
 impl ChunkExtras {
     /// What `saved` holds beside its blocks. `extras_whole` is false when
-    /// the save's items, furnaces and spreading fluids were damaged: they
+    /// the save's items, furnaces, chests and spreading fluids were damaged: they
     /// are lost, and the chunk has none.
     fn of(saved: &ChunkSave, extras_whole: bool) -> Self {
         if !extras_whole {
@@ -69,6 +72,7 @@ impl ChunkExtras {
         }
         Self {
             furnaces: saved.furnaces.clone(),
+            chests: saved.chests.clone(),
             spreading: saved.spreading.clone(),
         }
     }
@@ -81,6 +85,7 @@ impl ChunkExtras {
     /// world holds them now.
     fn add_to(&self, save: &mut ChunkSave) {
         save.furnaces = self.furnaces.clone();
+        save.chests = self.chests.clone();
         save.spreading = self.spreading.clone();
     }
 }
@@ -162,6 +167,81 @@ impl ChunkStore {
         let furnaces = &mut self.extras.get_mut(&chunk)?.furnaces;
         let index = furnaces.iter().position(|placed| placed.place == local)?;
         Some(furnaces.remove(index).furnace)
+    }
+
+    /// The chest at `place` in a made chunk, if the store holds one. A chest
+    /// that was never clicked in has none; one without an entry is empty.
+    pub fn chest(&self, place: IVec3) -> Option<&Chest> {
+        let (chunk, local) = local_place(place)?;
+        self.extras
+            .get(&chunk)?
+            .chests
+            .iter()
+            .find(|placed| placed.place == local)
+            .map(|placed| &placed.chest)
+    }
+
+    /// The chest at `place` in a made chunk, to change; an empty one when the
+    /// store holds none there yet. `None` for a place outside the world's
+    /// height.
+    pub fn chest_mut(&mut self, place: IVec3) -> Option<&mut Chest> {
+        let (chunk, local) = local_place(place)?;
+        let chests = &mut self.extras.entry(chunk).or_default().chests;
+        let index = match chests.iter().position(|placed| placed.place == local) {
+            Some(index) => index,
+            None => {
+                chests.push(PlacedChest {
+                    place: local,
+                    chest: Chest::default(),
+                });
+                chests.len() - 1
+            }
+        };
+        chests.get_mut(index).map(|placed| &mut placed.chest)
+    }
+
+    /// What the slot `slot` of the chest at `places` holds, counted over both
+    /// halves of a large one, the upper rows first.
+    pub fn chest_slot(&self, places: ChestPlaces, slot: usize) -> Option<&ItemStack> {
+        let place = places.iter().nth(slot / CHEST_SLOTS)?;
+        self.chest(place)?.slots.get(slot % CHEST_SLOTS)?.as_ref()
+    }
+
+    /// Changes the slots of the chest at `places` with `change`, which gets
+    /// those of both halves of a large one, the upper rows first. Does nothing
+    /// for a place outside the world's height.
+    pub fn change_chest(
+        &mut self,
+        places: ChestPlaces,
+        change: impl FnOnce(&mut [Option<ItemStack>]),
+    ) {
+        let mut slots = Vec::with_capacity(places.slots());
+        for place in places.iter() {
+            // The halves of a large chest are at one height, so either both
+            // have slots or neither has.
+            let Some(chest) = self.chest_mut(place) else {
+                return;
+            };
+            slots.extend(std::mem::take(&mut chest.slots));
+        }
+        change(&mut slots);
+        let mut slots = slots.into_iter();
+        for place in places.iter() {
+            if let Some(chest) = self.chest_mut(place) {
+                for (slot, stack) in chest.slots.iter_mut().zip(slots.by_ref()) {
+                    *slot = stack;
+                }
+            }
+        }
+    }
+
+    /// Takes the chest at `place` out of the store: the chest block there is
+    /// gone.
+    pub fn take_chest(&mut self, place: IVec3) -> Option<Chest> {
+        let (chunk, local) = local_place(place)?;
+        let chests = &mut self.extras.get_mut(&chunk)?.chests;
+        let index = chests.iter().position(|placed| placed.place == local)?;
+        Some(chests.remove(index).chest)
     }
 
     /// Every furnace in the made chunks, with its place in the world.
@@ -507,6 +587,7 @@ mod tests {
     use crate::modes::GameMode;
     use crate::player::hunger::PlayerHunger;
     use crate::player::movement::Body;
+    use crate::player::poisoning::Poisoning;
     use crate::save::chunk::tests::sample_chunk;
     use crate::save::compress::compress;
     use crate::save::file::{INDEX_ENTRY, METADATA_ENTRY, chunk_entry, write_world};
@@ -967,11 +1048,12 @@ mod tests {
         assert!(again.chunk == sample_chunk(far), "saved again as it was");
     }
 
-    // Acceptance: items lying in the world, the items in a furnace and the
-    // water still spreading come back in a chunk the player is in, and are
-    // saved again as they were, fluid levels included.
+    // Acceptance: items lying in the world, the items in a furnace and in a
+    // chest (specification/BLOCKS.md, Chest) and the water still spreading
+    // come back in a chunk the player is in, and are saved again as they were,
+    // fluid levels included.
     #[test]
-    fn items_furnaces_and_spreading_water_of_a_visited_chunk_are_saved_again() {
+    fn items_furnaces_chests_and_spreading_water_of_a_visited_chunk_are_saved_again() {
         let (folder, _scratch) = scratch();
         let here = IVec2::new(1, 1);
         write_save(&folder, test_id(), &[sample_chunk(here)]);
@@ -991,10 +1073,60 @@ mod tests {
         let sample = sample_chunk(here);
         assert_eq!(again.chunk.ground_items, sample.ground_items);
         assert_eq!(again.chunk.furnaces, sample.furnaces);
+        assert_eq!(again.chunk.chests, sample.chests);
         assert_eq!(again.chunk.spreading, sample.spreading);
         let water = LocalPlace::new(6, 70, 2);
         assert_eq!(again.chunk.fluid_level(water), sample.fluid_level(water));
         assert!(again.chunk == sample, "the whole chunk, as it was");
+    }
+
+    #[test]
+    fn a_large_chest_and_the_items_of_both_halves_are_there_after_reopening() {
+        // specification/BLOCKS.md, Chest: the items stay in it. Its halves
+        // stand in two chunks here.
+        use crate::blocks::kinds::chest::{self, CHEST_ID};
+        let (folder, _scratch) = scratch();
+        let mut app = app(&folder);
+        enter_new_world(&mut app, IVec2::ZERO);
+        // Placed by a player who looks north, so it faces south and its left
+        // half is the western one.
+        let (left, right) = (IVec3::new(-1, 151, 4), IVec3::new(0, 151, 4));
+        let mut world = app.world_mut().resource_mut::<MadeWorld>();
+        for place in [left, right] {
+            let states = chest::placed_states(0.0);
+            assert_eq!(
+                world.set_block_with_states(place, CHEST_ID, &states),
+                Ok(())
+            );
+        }
+        chest::join_placed(&mut *world, right);
+        let places = ChestPlaces {
+            upper: left,
+            lower: Some(right),
+        };
+        assert_eq!(ChestPlaces::at(&*world, right), places);
+        let stacks = [(3, 5), (30, 9)]
+            .map(|(slot, count)| (slot, ItemStack::new("wanderlands:item:coal", count)));
+        app.world_mut()
+            .resource_mut::<ChunkStore>()
+            .change_chest(places, |slots| {
+                for (slot, stack) in stacks.clone() {
+                    slots[slot] = Some(stack);
+                }
+            });
+
+        save(&mut app);
+        leave_and_reopen(&mut app, &folder);
+        app.update();
+        let world = app.world().resource::<MadeWorld>();
+        for place in [left, right] {
+            assert_eq!(ChestPlaces::at(world, place), places, "{place}");
+        }
+        let store = app.world().resource::<ChunkStore>();
+        let held: Vec<_> = (0..places.slots())
+            .filter_map(|slot| Some((slot, store.chest_slot(places, slot)?.clone())))
+            .collect();
+        assert_eq!(held, stacks);
     }
 
     const WATER: &str = "wanderlands:fluid:water";
@@ -1488,7 +1620,7 @@ mod tests {
         let mut app = app_with_player(&folder);
         app.insert_resource(MadeWorld::new(WorldSeed::chosen(SEED)));
         set_state(&mut app, AppState::InGame);
-        let health = Health { points: 6.5 };
+        let health = Health::of(6.5);
         let hunger = PlayerHunger {
             points: 9,
             saturation: 2,
@@ -1510,13 +1642,33 @@ mod tests {
         assert_eq!(the_vitals(&mut app), vec![(health, hunger)]);
     }
 
+    // specification/WORLD.md, Saves (saved worlds load back exactly as they
+    // were saved, the player included): leaving and coming back neither
+    // cures poisoning nor starts its draws over.
+    #[test]
+    fn a_saved_world_reopens_with_the_players_poisoning() {
+        let (folder, _scratch) = scratch();
+        let mut app = app_with_player(&folder);
+        app.insert_resource(MadeWorld::new(WorldSeed::chosen(SEED)));
+        set_state(&mut app, AppState::InGame);
+        let saved = Poisoning { left: 60, meals: 3 };
+        let mut players = app.world_mut().query::<&mut Poisoning>();
+        for mut poisoning in players.iter_mut(app.world_mut()) {
+            *poisoning = saved;
+        }
+        save(&mut app);
+
+        leave_and_reopen(&mut app, &folder);
+        let mut players = app.world_mut().query::<&Poisoning>();
+        let found: Vec<_> = players.iter(app.world()).copied().collect();
+        assert_eq!(found, [saved]);
+    }
+
     /// A new player's health and hunger (specification/FOOD-AND-HUNGER.md:
     /// full health, a full hunger bar, empty saturation).
     fn a_new_players_vitals() -> (Health, PlayerHunger) {
         (
-            Health {
-                points: crate::player::health::MAX_HEALTH,
-            },
+            crate::player::health::full_health(),
             PlayerHunger {
                 points: crate::player::hunger::MAX_HUNGER,
                 saturation: 0,
@@ -1534,7 +1686,7 @@ mod tests {
         let mut app = app_with_player(&folder);
         app.insert_resource(MadeWorld::new(WorldSeed::chosen(SEED)));
         set_state(&mut app, AppState::InGame);
-        let hurt = Health { points: 4.0 };
+        let hurt = Health::of(4.0);
         {
             let mut players = app.world_mut().query::<(&mut Health, &mut PlayerHunger)>();
             for (mut health, mut hunger) in players.iter_mut(app.world_mut()) {

@@ -26,6 +26,7 @@ use crate::player::Vitals;
 use crate::player::air::PlayerAir;
 use crate::player::hunger::PlayerHunger;
 use crate::player::movement::Body;
+use crate::player::poisoning::Poisoning;
 use crate::storage::{DataFolder, StorageError, WorldId, write_replacing};
 use crate::world::streaming::{MadeWorld, chunk_of_feet};
 use crate::worldgen::WorldSeed;
@@ -206,13 +207,14 @@ pub struct WorldSaver<'w, 's> {
     players: Query<'w, 's, SavedPlayer>,
 }
 
-/// What a save reads of the player: the body, and the health, hunger and air
-/// that a player in play always has.
+/// What a save reads of the player: the body, and the health, hunger, air and
+/// poisoning that a player in play always has.
 type SavedPlayer = (
     &'static Body,
     Option<&'static Health>,
     Option<&'static PlayerHunger>,
     Option<&'static PlayerAir>,
+    Option<&'static Poisoning>,
 );
 
 /// A save of the open world, copied out of the world and ready to be packed
@@ -262,11 +264,12 @@ impl WorldSaver<'_, '_> {
             yaw: body.yaw,
             pitch: body.pitch,
         });
-        let vitals = saved.and_then(|(_, health, hunger, air)| {
+        let vitals = saved.and_then(|(_, health, hunger, air, poisoning)| {
             Some(Vitals {
                 health: *health?,
                 hunger: *hunger?,
                 air: *air?,
+                poisoning: *poisoning?,
             })
         });
         let settings = WorldSettings {

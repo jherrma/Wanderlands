@@ -35,3 +35,32 @@ pub(super) fn dress_creatures(
         ));
     }
 }
+
+/// Moves the look of every creature whose body moved, as a hit pushes it, to
+/// where the body stands now.
+pub(super) fn follow_bodies(
+    mut creatures: Query<(&CreatureBody, &mut Transform), Changed<CreatureBody>>,
+) {
+    for (body, mut look) in &mut creatures {
+        look.translation = body.centre();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy::ecs::system::RunSystemOnce;
+
+    use super::*;
+    use crate::creatures::creature;
+    use crate::creatures::kinds::PLACEHOLDER_CUBE;
+
+    #[test]
+    fn a_creature_that_is_pushed_is_seen_where_its_body_stands() {
+        let mut world = World::new();
+        let (kind, body, health) = creature(&PLACEHOLDER_CUBE, Vec3::new(4.5, 65.0, 0.5));
+        let pushed = world.spawn((kind, body, health, Transform::default())).id();
+        let _ = world.run_system_once(follow_bodies);
+        let look = world.get::<Transform>(pushed).map(|look| look.translation);
+        assert_eq!(look, Some(body.centre()));
+    }
+}

@@ -215,7 +215,10 @@ mod tests {
             .init_state::<AppState>()
             .insert_resource(mode)
             .insert_resource(TestWorld::made(&ground(3)))
-            .add_plugins(FallingPlugin::<TestWorld>::default());
+            .add_plugins((
+                FallingPlugin::<TestWorld>::default(),
+                crate::combat::damage::DamagePlugin,
+            ));
         app.world_mut().spawn((
             Body::at(Vec3::new(0.5, 4.0, 0.5), 0.0),
             crate::player::health::full_health(),

@@ -62,7 +62,7 @@ This rule holds for every living thing in the MVP: the player and every creature
 - **Difficulty.** Difficulty changes only the damage the player takes from hostile creatures and from starving (`DIFFICULTY.md`). It does not change damage from falls or from running out of air. It never changes the damage the player deals to a creature. A harder level never makes the player take less damage than an easier one.
 - **Nothing reduces damage in the MVP.** The MVP has no armour and no other protection (see below).
 - **Being hit.** A living thing that is hit shows it at once, by sight and by sound, and is pushed back a little, away from what hit it. The push never moves it through a block.
-- **Short protection.** After a living thing takes damage, there is a short moment in which it takes no further damage. So many hits in quick succession do not add up faster than this moment allows. Its length is data in `game-mechanics/TOOLS-AND-WEAPONS.md`, the same for the player and for creatures. (Whether it limits the player's fast clicking on creatures is an open question below.)
+- **Short protection.** After a living thing takes damage, there is a short moment in which it takes no further damage. So many hits in quick succession do not add up faster than this moment allows. Its length is data in `game-mechanics/TOOLS-AND-WEAPONS.md`, the same for the player and for creatures. It also holds for the player's hits on a creature: clicking faster than the moment allows adds no damage. A hit ignored this way also does not push the target back and does not wear the tool or sword. Poisoning stands outside this protection: its damage is taken even within the moment, and it starts no moment of its own.
 - **Death.** When health reaches zero, the living thing dies. The player dies and returns as stated in `PLAYER.md`. A creature dies and leaves its drops as stated in `MOBS.md`.
 - **Healing.** Health comes back only as its owner's file says: for the player, while fed well enough (`FOOD-AND-HUNGER.md`, `DIFFICULTY.md`) and never while the player's air is empty under water (`FLUIDS.md`, Air under water); for creatures, slowly over time (`MOBS.md`).
 - **Same everywhere.** The same hit deals the same damage on every platform (`PLATFORMS.md`). In multiplayer the server decides every hit and every amount of damage (`MULTIPLAYER.md`).
@@ -72,7 +72,7 @@ This rule holds for every living thing in the MVP: the player and every creature
 
 Tools and swords wear out with use. The fishing rod is the one exception: it is not worn out by use (`ITEMS.md`).
 
-- Every tool and sword wears a little with each use: a tool with each block it breaks, a hoe with each block it tills, scissors each time they take wool, a sword with each hit.
+- Every tool and sword wears a little with each use: a tool with each block it breaks, a hoe with each block it tills, scissors each time they take wool, a sword with each hit. A tool also wears when it hits a creature, and a sword when it breaks a block, each as much as from any other use.
 - In creative mode no tool or sword wears (`GAME-MODES.md`).
 - The player can see how worn a tool or sword is.
 - A tool or sword made of a better material lasts longer. Gold is the exception: a gold hoe wears out sooner than a wood hoe. A hoe tills alike in every material; its material changes only how long it lasts. How long each lasts is data in `game-mechanics/TOOLS-AND-WEAPONS.md`.
@@ -87,8 +87,6 @@ Armour and other protection that reduces damage are in `proposals/ARMOUR.md`. We
 ## Open questions
 
 - Is a weapon with which the player strikes from a distance, such as a bow, wanted in the MVP? (The hostile archer shoots arrows; this asks only about the player.)
-- Does the short protection after damage also apply to the player's hits on a creature, so that clicking faster than it allows adds no damage?
-- Does a tool wear when it hits a creature, and does a sword wear when it breaks a block?
 - When is a hit a critical hit, and how does the player see it?
 - How does the recovery after a hit combine with the damage formula: which terms of the formula does the recovery part scale?
 - How does a weapon get its sharpness level, which weapons can have one, and what is the highest level? What name does the player see for it?

@@ -427,10 +427,13 @@ mod tests {
     use super::*;
     use crate::app::SMALLEST_WINDOW;
     use crate::app_state::{AppState, PauseState, UsedBlock};
+    use crate::blocks::kinds::chest::{ChestPlaces, UsedChest};
     use crate::blocks::kinds::furnace::{Furnace, FurnaceSlot};
     use crate::controls::simulated::{connect, push_stick, set_button, set_key, tap};
     use crate::hud::hotbar::HotbarPlugin;
-    use crate::hud::inventory_screen::{FurnaceSlotView, HeldStackView, InventoryScreenPlugin};
+    use crate::hud::inventory_screen::{
+        ChestSlotView, FurnaceSlotView, HeldStackView, InventoryScreenPlugin,
+    };
     use crate::hud::tooltip::Tooltip;
     use crate::inventory::pointer::{DropHeldStack, HeldStack};
     use crate::inventory::{Inventory, InventoryPlugin};
@@ -491,7 +494,8 @@ mod tests {
             .insert_resource(GameMode::Survival)
             .insert_resource(TimeUpdateStrategy::ManualDuration(FRAME))
             .insert_resource(store)
-            .insert_resource(UsedBlock(FURNACE_PLACE));
+            .insert_resource(UsedBlock(FURNACE_PLACE))
+            .insert_resource(UsedChest(ChestPlaces::single(FURNACE_PLACE)));
         app.insert_resource(NextState::Pending(AppState::InGame));
         let pad = connect(&mut app);
         app.update();
@@ -864,6 +868,75 @@ mod tests {
         go_to::<FurnaceSlotView>(&mut app, pad, |view| view.0 == FurnaceSlot::Output);
         tap(&mut app, pad, Pad::South);
         assert_eq!(held(&app), Some(stone(4)));
+    }
+
+    #[test]
+    fn a_controller_moves_stacks_into_the_chest_and_out_of_it() {
+        // Issue #1003: items move both ways with a controller too.
+        // specification/CONTROLS.md, Controller: pressing the right stick in
+        // does what shift does with the mouse.
+        let (mut app, pad) = play(WINDOW, &[stone(40)]);
+        open(&mut app, pad, InGameOverlay::Chest);
+        let in_chest = |app: &App, slot: usize| {
+            let store = app.world().resource::<ChunkStore>();
+            store.chest(FURNACE_PLACE)?.slots.get(slot)?.clone()
+        };
+        go_to_slot(&mut app, pad, Slot::Hotbar(0));
+        tap(&mut app, pad, Pad::RightThumb);
+        assert_eq!(slot(&app, Slot::Hotbar(0)), None);
+        assert_eq!(in_chest(&app, 0), Some(stone(40)));
+        go_to::<ChestSlotView>(&mut app, pad, |view| view.0 == 0);
+        tap(&mut app, pad, Pad::South);
+        assert_eq!(held(&app), Some(stone(40)), "onto the pointer");
+        go_to::<ChestSlotView>(&mut app, pad, |view| view.0 == 20);
+        tap(&mut app, pad, Pad::South);
+        assert_eq!(in_chest(&app, 20), Some(stone(40)));
+        tap(&mut app, pad, Pad::RightThumb);
+        assert_eq!(in_chest(&app, 20), None);
+        assert_eq!(slot(&app, Slot::Hotbar(0)), Some(stone(40)));
+        assert_eq!(held(&app), None);
+    }
+
+    #[test]
+    fn a_controller_reaches_the_lower_rows_of_a_large_chest() {
+        // specification/BLOCKS.md, Chest: either half keeps its own items;
+        // specification/CONTROLS.md: a controller can do everything the mouse can.
+        let (mut app, pad) = play(WINDOW, &[stone(40)]);
+        let lower = FURNACE_PLACE + IVec3::X;
+        app.insert_resource(UsedChest(ChestPlaces {
+            upper: FURNACE_PLACE,
+            lower: Some(lower),
+        }));
+        open(&mut app, pad, InGameOverlay::Chest);
+        let in_lower = |app: &App, slot: usize| {
+            let store = app.world().resource::<ChunkStore>();
+            store.chest(lower)?.slots.get(slot)?.clone()
+        };
+        go_to_slot(&mut app, pad, Slot::Hotbar(0));
+        tap(&mut app, pad, Pad::South);
+        go_to::<ChestSlotView>(&mut app, pad, |view| view.0 == 27 + 20);
+        tap(&mut app, pad, Pad::South);
+        assert_eq!(in_lower(&app, 20), Some(stone(40)));
+        tap(&mut app, pad, Pad::RightThumb);
+        assert_eq!(in_lower(&app, 20), None);
+        assert_eq!(slot(&app, Slot::Hotbar(0)), Some(stone(40)));
+    }
+
+    #[test]
+    fn the_top_button_moves_between_backpack_and_hotbar_at_a_chest_too() {
+        // specification/CONTROLS.md, Controller: on the inventory screen and
+        // every other screen with slots.
+        let (mut app, pad) = play(WINDOW, &[stone(40)]);
+        open(&mut app, pad, InGameOverlay::Chest);
+        for (from, to) in [
+            (Slot::Hotbar(0), Slot::Grid(0)),
+            (Slot::Grid(0), Slot::Hotbar(0)),
+        ] {
+            go_to_slot(&mut app, pad, from);
+            tap(&mut app, pad, Pad::North);
+            assert_eq!(slot(&app, from), None, "{from:?}");
+            assert_eq!(slot(&app, to), Some(stone(40)), "{from:?}");
+        }
     }
 
     #[test]

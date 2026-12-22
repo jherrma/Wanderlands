@@ -182,7 +182,7 @@ No ore or pocket lies above level 192, the top of the highest mountain. Where th
 | Coal | 0 to 192, most common; 136 to 192, less common | 8 blocks | operator |
 | Iron | 0 to 56 and 80 to 192, most common; small veins at 0 to 72 | 8 blocks | operator |
 | Copper | 0 to 112 | 5 blocks | operator |
-| Gold | 0 to 31; in some biomes also 32 to 79 | 6 blocks | operator |
+| Gold | 0 to 31, in every biome | 6 blocks | operator |
 | Diamond | 0 to 15, densest near the bottom | 6 blocks | operator |
 
 Vein shape: a vein is irregular in form in the stone, not a cube. Its size is set per ore in the table below; the earlier estimate of 4 to 16 blocks is replaced by those sizes. Status: operator.
@@ -212,7 +212,6 @@ Pockets of other blocks in the stone, placed the same way [OF]:
 
 
 Open numbers, not yet decided:
-- In which biomes, if any, gold also lies at the higher levels.
 - The coal, iron and gold rows of the first table name more level ranges than the second table; whether the second table lists only one of several vein kinds per ore is not stated.
 - Iron's highest level is 192 by the cap above, so the reference's 384 and 63 no longer apply. The reference heights [H] give emerald in mountain biomes two lowest levels, -16 (cut to 0) and, in an older entry, 31; the table uses 0. Which holds is open.
 - Emerald's most common level, 138, is a derived value: the reference gives no level for it.
@@ -223,7 +222,8 @@ Open numbers, not yet decided:
 
 - Caves and ravines stretch across several chunks; neither is limited to the chunk it starts in. Status: operator.
 - A cave occurs once per 256 square chunks, and a ravine occurs once per 256 square chunks: on average one of each starts in an area of 256 chunks, 16 by 16 chunks (see Chunks). Status: operator.
-- A ravine is 85 to 127 blocks long, usually under 15 blocks wide, and up to 62 blocks deep. It starts at a level from 10 to 72. Status: template [CV].
+- A ravine is 85 to 127 blocks long, usually under 15 blocks wide, and up to 62 blocks deep. Status: template [CV].
+- A ravine starts at a level from 10 to 72. Status: operator.
 - A cave tunnel is 85 to 112 blocks long, 2 to 38 blocks wide and 1 to 36 blocks high. Status: template [CV].
 - One cave in four has a main room. A main room is about 1 to 14 blocks high and 5 to 15 blocks across. Status: template [CV].
 - Carved caves lie between levels 8 and 180, and are more likely between 8 and 47. Status: template [CV].
@@ -232,5 +232,4 @@ Open numbers, not yet decided:
 - Openings at the surface: at most about 4 in an area of 256 chunks of dry land, ravines included, each at least 3 blocks wide and 3 blocks high. Status: open, starting value.
 
 Open numbers, not yet decided:
-- The level a ravine starts at: the template's 10 to 72 is not yet confirmed.
 - The sizes of the large open caverns and the long thin winding caves.

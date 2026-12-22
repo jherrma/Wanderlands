@@ -4,7 +4,8 @@
 //!
 //! Here are the food kinds: their ids, how much each fills the hunger bar
 //! and whether it can poison, and which food the furnace cooks into which.
-//! Eating is [`crate::player::eating`]; poisoning itself is not written yet.
+//! Eating is [`crate::player::eating`], and what poisoning does to the player
+//! is [`crate::player::poisoning`].
 
 /// What eating a food does to the hunger bar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

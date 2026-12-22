@@ -43,7 +43,8 @@ impl Plugin for RenderPlugin {
             .add_systems(OnEnter(AppState::InGame), sun::spawn_world_light)
             .add_systems(
                 PostUpdate,
-                creatures::dress_creatures.run_if(in_state(AppState::InGame)),
+                (creatures::dress_creatures, creatures::follow_bodies)
+                    .run_if(in_state(AppState::InGame)),
             )
             .add_systems(
                 Update,

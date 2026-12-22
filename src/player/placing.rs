@@ -16,7 +16,9 @@
 //! set on as a state; a torch put into water is destroyed into a torch item
 //! (`specification/BLOCKS.md`, Torch). A placed furnace shows its front to
 //! the player who placed it and does not burn yet (`specification/BLOCKS.md`,
-//! Furnace), and a placed chest shows its front to the player too (Chest).
+//! Furnace), and a placed chest shows its front to the player too and joins a
+//! single chest beside it that faces the same way, unless the player ducks
+//! (Chest).
 //!
 //! Where the place above is empty, a hoe used on dirt or a grass block tills
 //! it, and a potato, a carrot or wheat seeds used on tilled dirt are planted
@@ -35,10 +37,12 @@
 //!
 //! A right click on a usable block uses it instead, in every game mode, and
 //! places nothing, whatever is in hand (`specification/CONTROLS.md`). Of the
-//! usable blocks, the workbench, the furnace and the wooden door are written
-//! yet: the workbench and the furnace each open their screen, and the place
-//! of the used block is kept for the screen ([`UsedBlock`]); a door opens or
-//! closes, both its halves and the other door of a double door with it.
+//! usable blocks, the workbench, the furnace, the chest and the wooden door are
+//! written yet: the first three each open their screen, and the place of the
+//! used block is kept for the screen ([`UsedBlock`]; for a chest [`UsedChest`]);
+//! a chest under a solid full
+//! block stays shut (`specification/BLOCKS.md`, Chest); a door opens or closes,
+//! both its halves and the other door of a double door with it.
 //!
 //! A wooden door is placed on a solid block and fills the place clicked and
 //! the place above it, both of which must be free of blocks, the player and
@@ -51,13 +55,14 @@ use bevy::prelude::*;
 
 use crate::app_state::{InGameOverlay, UsedBlock};
 use crate::blocks::breaking;
+use crate::blocks::kinds::chest::{self, ChestPlaces, UsedChest};
 use crate::blocks::kinds::crops::{self, Crop, TILLED_DIRT_ID};
 use crate::blocks::kinds::door;
 use crate::blocks::kinds::plants::{Plant, placing_replaces};
 use crate::blocks::kinds::snow;
 use crate::blocks::kinds::torch::{self, Mount};
 use crate::blocks::kinds::wood::{LogAxis, WoodKind};
-use crate::blocks::kinds::{chest, furnace, workbench};
+use crate::blocks::kinds::{furnace, workbench};
 use crate::blocks::state::{BlockStates, FACING, ORIENTATION};
 use crate::crafting::recipes::BONEMEAL_ID;
 use crate::creatures::body::{CreatureBody, CreatureBox};
@@ -308,15 +313,21 @@ pub(super) fn place_pointed<G: BlockEditor>(
     if eating && using.repeated() {
         return;
     }
-    if let Some(screen) = world
-        .block_id(block)
-        .and_then(|id| workbench::use_block(id).or_else(|| furnace::use_block(id)))
-    {
+    if let Some(screen) = world.block_id(block).and_then(|id| {
+        workbench::use_block(id)
+            .or_else(|| furnace::use_block(id))
+            .or_else(|| chest::use_block(id))
+    }) {
+        let chest = (screen == InGameOverlay::Chest).then(|| ChestPlaces::at(&*world, block));
         if using.uses_usable_block()
+            && !chest.is_some_and(|places| chest::is_held_shut(&*world, places))
             && let Some(mut overlay) = overlay
         {
             overlay.set(screen);
-            commands.insert_resource(UsedBlock(block));
+            match chest {
+                Some(places) => commands.insert_resource(UsedChest(places)),
+                None => commands.insert_resource(UsedBlock(block)),
+            }
         }
         return;
     }
@@ -430,6 +441,9 @@ pub(super) fn place_pointed<G: BlockEditor>(
         // (`specification/BLOCKS.md`, Torch); no block is put there.
         world.drop_item(target, ItemStack::of_block(torch::ID, 1));
     } else if world.put_block_with_states(target, &block_id, &states) {
+        if block_id == chest::CHEST_ID && !body.ducking {
+            chest::join_placed(&mut *world, target);
+        }
         placed.write(BlockPlaced {
             pos: target,
             id: block_id,

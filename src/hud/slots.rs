@@ -126,8 +126,11 @@ pub fn sized_slot_view(slot: Slot, size: f32) -> impl Bundle {
     (SlotView(slot), sized_slot_frame(size, Mark::None))
 }
 
-/// Spawns the slots that show `slots` side by side.
-pub(super) fn spawn_slot_row(parent: &mut ChildSpawnerCommands, slots: impl Iterator<Item = Slot>) {
+/// Spawns `slots`, each a slot such as [`slot_view`], side by side.
+pub(super) fn spawn_slot_row<B: Bundle>(
+    parent: &mut ChildSpawnerCommands,
+    slots: impl Iterator<Item = B>,
+) {
     parent
         .spawn(Node {
             column_gap: px(SLOT_GAP),
@@ -135,7 +138,7 @@ pub(super) fn spawn_slot_row(parent: &mut ChildSpawnerCommands, slots: impl Iter
         })
         .with_children(|row| {
             for slot in slots {
-                row.spawn((slot_view(slot), RelativeCursorPosition::default()));
+                row.spawn((slot, RelativeCursorPosition::default()));
             }
         });
 }

@@ -254,7 +254,7 @@ mod tests {
             .add_plugins(VitalsPlugin);
         app.world_mut().spawn((
             Body::at(Vec3::ZERO, 0.0),
-            Health { points: MAX_HEALTH },
+            Health::of(MAX_HEALTH),
             PlayerHunger::default(),
         ));
         app.update();
@@ -392,7 +392,7 @@ mod tests {
             .add_plugins(crate::hud::HudPlugin);
         app.world_mut().spawn((
             Body::at(Vec3::ZERO, 0.0),
-            Health { points: 14.0 },
+            Health::of(14.0),
             PlayerHunger {
                 points: 9,
                 ..default()

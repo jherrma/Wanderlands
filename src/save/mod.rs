@@ -19,7 +19,7 @@ mod stack;
 pub mod tar;
 pub mod version;
 
-pub use chunk::{ChunkSave, GroundItem, LocalPlace, PlacedFurnace, SpreadingFluid};
+pub use chunk::{ChunkSave, GroundItem, LocalPlace, PlacedChest, PlacedFurnace, SpreadingFluid};
 pub use file::{
     Damage, LoadedChunk, OpenError, OpenedWorld, RenameError, SaveError, open_world, rename_world,
     write_world,

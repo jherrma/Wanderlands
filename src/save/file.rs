@@ -256,7 +256,7 @@ pub enum Damage {
     Chunk(IVec2),
     /// A band of 16 levels of a chunk cannot be read. It is a placeholder.
     Band { chunk: IVec2, band: u8 },
-    /// The items, furnaces and spreading fluids of a chunk cannot be read.
+    /// The items, furnaces, chests and spreading fluids of a chunk cannot be read.
     ChunkExtras(IVec2),
     /// A chunk is in the file twice; the first one is kept.
     DuplicateChunk(IVec2),
@@ -527,9 +527,9 @@ mod tests {
     }
 
     // Acceptance: items lying in the world and the items in a furnace reload
-    // as they were.
+    // as they were; so do those in a chest (specification/BLOCKS.md, Chest).
     #[test]
-    fn items_on_the_ground_and_in_furnaces_reload_as_they_were() {
+    fn items_on_the_ground_in_furnaces_and_in_chests_reload_as_they_were() {
         let bytes = saved();
         let mut world = open(&bytes);
         for chunk in chunks() {
@@ -539,6 +539,7 @@ mod tests {
                 Some(&chunk.ground_items)
             );
             assert_eq!(loaded.as_ref().map(|c| &c.furnaces), Some(&chunk.furnaces));
+            assert_eq!(loaded.as_ref().map(|c| &c.chests), Some(&chunk.chests));
         }
     }
 

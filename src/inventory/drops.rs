@@ -339,6 +339,7 @@ impl<W: ItemWorld> Plugin for DroppedItemsPlugin<W> {
                 (drop_held_stack::<W>, empty_crafting_grid::<W>),
             )
             .add_systems(OnExit(InGameOverlay::Furnace), drop_held_stack::<W>)
+            .add_systems(OnExit(InGameOverlay::Chest), drop_held_stack::<W>)
             // A screen with slots that was open closes first: the stack on
             // the pointer is dropped and the crafting grid emptied before
             // everything the player carries is dropped.
@@ -940,6 +941,18 @@ mod tests {
         let item = &app.world().resource::<Floor>().items[0];
         assert_eq!(item.position, standing().feet, "at the player's feet");
         assert!(!item.can_pick_up, "as an item the player drops");
+    }
+
+    #[test]
+    fn the_stack_on_the_pointer_is_dropped_when_the_chest_screen_closes() {
+        // specification/ITEMS.md, The inventory screen: an item still held
+        // on the pointer when the screen closes is dropped into the world.
+        let mut app = screen_open_holding(None);
+        set_overlay(&mut app, InGameOverlay::None);
+        set_overlay(&mut app, InGameOverlay::Chest);
+        app.insert_resource(HeldStack(Some(ItemStack::new(DIRT, 7))));
+        set_overlay(&mut app, InGameOverlay::None);
+        assert_eq!(lying_and_held(&app), (vec![ItemStack::new(DIRT, 7)], None));
     }
 
     /// `inventory` with `stack` put into its crafting grid slot `slot`.

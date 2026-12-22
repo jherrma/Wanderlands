@@ -49,6 +49,11 @@ pub enum InGameOverlay {
     /// (`crate::blocks::kinds::furnace`, `crate::hud`). [`UsedBlock`] holds
     /// the furnace's place.
     Furnace,
+    /// The screen of a used chest: its slots over the player's own
+    /// (`crate::blocks::kinds::chest`, `crate::hud`).
+    /// [`UsedChest`](crate::blocks::kinds::chest::UsedChest) holds the places
+    /// of its blocks.
+    Chest,
     /// The side panel of the debug world generation tool, in debug builds
     /// only (`specification/MENUS.md`, Debug world generation).
     WorldGenPanel,
@@ -63,7 +68,8 @@ pub enum InGameOverlay {
 }
 
 /// The place of the block whose screen is open, such as the furnace whose
-/// slots the furnace screen shows. Set when the player uses the block.
+/// slots the furnace screen shows. Set when the player uses the block; a chest
+/// sets [`UsedChest`](crate::blocks::kinds::chest::UsedChest) instead.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UsedBlock(pub IVec3);
 
@@ -104,10 +110,11 @@ pub fn overlay_open(overlay: Option<&State<InGameOverlay>>) -> bool {
 
 impl InGameOverlay {
     /// The screens with slots.
-    pub const WITH_SLOTS: [InGameOverlay; 3] = [
+    pub const WITH_SLOTS: [InGameOverlay; 4] = [
         InGameOverlay::Inventory,
         InGameOverlay::Workbench,
         InGameOverlay::Furnace,
+        InGameOverlay::Chest,
     ];
 }
 

@@ -206,6 +206,13 @@ impl Inventory {
         fill(self.slots_mut().collect(), stack)
     }
 
+    /// Moves the stack of `slot`, a slot that is not the inventory's, into the
+    /// inventory, as [`Inventory::add`] does. What does not fit stays in
+    /// `slot`.
+    pub fn take_from(&mut self, slot: &mut Option<ItemStack>) {
+        move_stack(slot, self.slots_mut().collect());
+    }
+
     /// Empties the crafting grid when its screen closes: the items in it
     /// and output left in the output slot go into the inventory as far as
     /// there is room. Returns what did not fit, to be dropped into the
@@ -273,8 +280,9 @@ impl Inventory {
     }
 
     /// Turns one item in hand into `item`, one item, as filling a bucket does
-    /// (`specification/FLUIDS.md`, Buckets): a single item is replaced in the
-    /// hand; of a stack, one is taken and `item` goes into the inventory.
+    /// outside creative mode (`specification/FLUIDS.md`, Buckets): a single
+    /// item is replaced in the hand; of a stack, one is taken and `item` goes
+    /// into the inventory.
     /// Returns `item` when there is no room for it. An empty hand changes
     /// nothing.
     pub fn turn_selected_into(&mut self, item: ItemStack) -> Option<ItemStack> {
@@ -284,6 +292,15 @@ impl Inventory {
             return None;
         }
         (self.add(&item) == 0).then_some(item)
+    }
+}
+
+/// Moves the stack of the slot `from` into the slots `to`, as [`fill`] does.
+/// What does not fit there stays in `from`.
+fn move_stack(from: &mut Option<ItemStack>, to: Vec<&mut Option<ItemStack>>) {
+    if let Some(stack) = from.take() {
+        let moved = fill(to, &stack);
+        *from = (moved < stack.count).then(|| stack.of_count(stack.count - moved));
     }
 }
 
@@ -394,8 +411,8 @@ fn select_beside(controls: Controls, mut inventory: ResMut<Inventory>) {
 }
 
 /// The inventory key, or the top face button of a controller, opens the
-/// inventory screen during play. The key also closes it again, and the
-/// workbench screen; on a controller another button does
+/// inventory screen during play. The key also closes it again, and the other
+/// screens with slots; on a controller another button does
 /// (`crate::hud::slot_focus`). The in-game menu is not open meanwhile
 /// ([`playing`]).
 fn toggle_inventory_screen(
@@ -412,10 +429,11 @@ fn toggle_inventory_screen(
     next.set(match overlay.get() {
         InGameOverlay::None => InGameOverlay::Inventory,
         // E also closes the workbench screen (`specification/CONTROLS.md`)
-        // and the furnace screen, which no spec names yet.
-        InGameOverlay::Inventory | InGameOverlay::Workbench | InGameOverlay::Furnace => {
-            InGameOverlay::None
-        }
+        // and those of the furnace and the chest, which no spec names yet.
+        InGameOverlay::Inventory
+        | InGameOverlay::Workbench
+        | InGameOverlay::Furnace
+        | InGameOverlay::Chest => InGameOverlay::None,
         // The inventory does not open over the debug world generation
         // panel.
         InGameOverlay::WorldGenPanel => InGameOverlay::WorldGenPanel,

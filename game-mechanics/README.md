@@ -80,6 +80,7 @@ Every heading of every file in this directory, and the terms they define, with t
 | Blocks: shapes (heading) | [BLOCKS.md](BLOCKS.md) |
 | Bonemeal | [RECIPES.md](RECIPES.md) |
 | Bread, dough | [RECIPES.md](RECIPES.md), [FURNACE.md](FURNACE.md), [FOOD.md](FOOD.md) |
+| Felling a tree (heading) | [BREAKING-TIMES.md](BREAKING-TIMES.md) |
 | Break progress (heading) | [BREAKING-TIMES.md](BREAKING-TIMES.md) |
 | Breaking times (heading) | [BREAKING-TIMES.md](BREAKING-TIMES.md) |
 | Breeding | [CREATURES.md](CREATURES.md) |
@@ -88,6 +89,7 @@ Every heading of every file in this directory, and the terms they define, with t
 | Catch window | [FISHING.md](FISHING.md) |
 | Caves and ravines (heading) | [WORLD.md](WORLD.md) |
 | Charcoal | [FURNACE.md](FURNACE.md) |
+| Chest, large chest | [BLOCKS.md](BLOCKS.md), [RECIPES.md](RECIPES.md) |
 | Chunks (heading) | [WORLD.md](WORLD.md) |
 | Cloud, clouds | [BLOCKS.md](BLOCKS.md), [WORLD.md](WORLD.md) |
 | Climate and snow (heading) | [BIOMES.md](BIOMES.md) |
@@ -182,6 +184,7 @@ Every heading of every file in this directory, and the terms they define, with t
 | Neighbouring biomes (heading) | [BIOMES.md](BIOMES.md) |
 | New world: starting choices (heading) | [MISC.md](MISC.md) |
 | Ore (heading) | [WORLD.md](WORLD.md) |
+| Short protection and push back (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) |
 | Other damage rules: open (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) |
 | Picking up (heading) | [MISC.md](MISC.md) |
 | Planks | [RECIPES.md](RECIPES.md) |

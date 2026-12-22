@@ -20,6 +20,7 @@ use crate::player::Vitals;
 use crate::player::air::{FULL_AIR, PlayerAir};
 use crate::player::health::MAX_HEALTH;
 use crate::player::hunger::PlayerHunger;
+use crate::player::poisoning::Poisoning;
 use crate::worldgen::WorldSeed;
 
 use super::stack::StackJson;
@@ -183,8 +184,9 @@ impl InventoryJson {
 }
 
 /// The JSON form of [`Vitals`]: the health, written as `f64`, which holds
-/// every `f32` exactly, and the hunger's and the air's numbers as the game
-/// counts them ([`PlayerHunger`], [`PlayerAir`]).
+/// every `f32` exactly, and the hunger's, the air's and the poisoning's
+/// numbers as the game counts them ([`PlayerHunger`], [`PlayerAir`],
+/// [`Poisoning`]).
 #[derive(Serialize, Deserialize)]
 struct VitalsJson {
     health: f64,
@@ -206,6 +208,13 @@ struct VitalsJson {
     /// air was saved, which opens with no recent hurt.
     #[serde(default = "no_recent_drowning_hit")]
     since_drowning_hit: u32,
+    /// Ticks until poisoning wears off. Missing in a save made before there
+    /// was poisoning, which opens with none.
+    #[serde(default)]
+    poisoned: u32,
+    /// Meals eaten that can poison; missing as `poisoned` is.
+    #[serde(default)]
+    risky_meals: u32,
 }
 
 fn full_air() -> u32 {
@@ -229,13 +238,16 @@ impl VitalsJson {
             healing: hunger.healing,
             air: vitals.air.units,
             since_drowning_hit: vitals.air.since_hit,
+            poisoned: vitals.poisoning.left,
+            risky_meals: vitals.poisoning.meals,
         }
     }
 
     /// The vitals. Damaged numbers never stop the world from opening: health
     /// that is not a number is full, health is kept between 0 and the
-    /// maximum, and the hunger's and the air's numbers within what play can
-    /// reach ([`PlayerHunger::within_limits`], [`PlayerAir::within_limits`]).
+    /// maximum, and the hunger's, the air's and the poisoning's numbers within
+    /// what play can reach ([`PlayerHunger::within_limits`],
+    /// [`PlayerAir::within_limits`], [`Poisoning::within_limits`]).
     fn vitals(&self) -> Vitals {
         // `as` turns a value beyond the range of f32 into infinity.
         let health = self.health as f32;
@@ -245,7 +257,7 @@ impl VitalsJson {
             MAX_HEALTH
         };
         Vitals {
-            health: Health { points: health },
+            health: Health::of(health),
             hunger: PlayerHunger {
                 points: self.hunger,
                 saturation: self.saturation,
@@ -258,6 +270,11 @@ impl VitalsJson {
             air: PlayerAir {
                 units: self.air,
                 since_hit: self.since_drowning_hit,
+            }
+            .within_limits(),
+            poisoning: Poisoning {
+                left: self.poisoned,
+                meals: self.risky_meals,
             }
             .within_limits(),
         }
@@ -398,7 +415,7 @@ mod tests {
     /// below full, saturation left and every counter running.
     fn some_vitals() -> Vitals {
         Vitals {
-            health: Health { points: 13.5 },
+            health: Health::of(13.5),
             hunger: PlayerHunger {
                 points: 17,
                 saturation: 3,
@@ -411,6 +428,7 @@ mod tests {
                 units: 700,
                 since_hit: 7,
             },
+            poisoning: Poisoning { left: 60, meals: 3 },
         }
     }
 
@@ -557,7 +575,7 @@ mod tests {
         let mut metadata = metadata();
         for health in [0.1, 0.5, 20.0, 0.0] {
             let vitals = Vitals {
-                health: Health { points: health },
+                health: Health::of(health),
                 ..some_vitals()
             };
             metadata.settings.vitals = Some(vitals);
@@ -607,6 +625,28 @@ mod tests {
         let read = Metadata::from_json(json.to_string().as_bytes())
             .map(|m| m.settings.vitals.map(|vitals| vitals.air));
         assert_eq!(read, Ok(Some(PlayerAir::default())));
+    }
+
+    // A save made before there was poisoning opens with a player who is not
+    // poisoned, and one whose poisoning is damaged opens with no more of it
+    // than a meal can give (game-mechanics/FOOD.md: 5 seconds).
+    #[test]
+    fn a_save_with_missing_or_damaged_poisoning_opens() {
+        let mut metadata = metadata();
+        metadata.settings.vitals = Some(some_vitals());
+        let mut json: serde_json::Value =
+            serde_json::from_slice(&metadata.to_json().unwrap_or_default()).unwrap_or_default();
+        let read = |json: &serde_json::Value| {
+            Metadata::from_json(json.to_string().as_bytes())
+                .map(|m| m.settings.vitals.map(|vitals| vitals.poisoning.left))
+        };
+        json["vitals"]["poisoned"] = serde_json::json!(u32::MAX);
+        assert_eq!(read(&json), Ok(Some(100)), "damaged");
+        if let Some(vitals) = json["vitals"].as_object_mut() {
+            vitals.remove("poisoned");
+            vitals.remove("risky_meals");
+        }
+        assert_eq!(read(&json), Ok(Some(0)), "missing");
     }
 
     // AGENTS.md rule 28: damaged air never stops a world from opening; it is
