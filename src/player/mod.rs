@@ -2,6 +2,7 @@
 //! eyes. This file adds the systems of the files below to the game.
 
 pub mod air;
+pub mod bonemeal;
 pub mod breaking;
 pub mod buckets;
 pub mod cursor;
@@ -2092,6 +2093,123 @@ mod tests {
             hotbar_slot(&app, 0),
             Some(ItemStack::new("wanderlands:item:potato", 3))
         );
+    }
+
+    const CROPS: [&str; 3] = [
+        "wanderlands:block:wheat_crop",
+        "wanderlands:block:potato_crop",
+        "wanderlands:block:carrot_crop",
+    ];
+
+    /// A yard with the crop `crop` at `stage` ahead of the player, on dry
+    /// tilled dirt.
+    fn crop_yard(crop: &str, stage: u8) -> Yard {
+        let mut yard = yard_with(AHEAD, crop);
+        yard.set(AHEAD - IVec3::Y, Some(TILLED_DIRT));
+        yard.states
+            .insert(AHEAD, crate::blocks::kinds::crops::stage_states(stage));
+        yard
+    }
+
+    fn stage_ahead(app: &App) -> u8 {
+        crate::blocks::kinds::crops::stage(&app.world().resource::<Yard>().block_states(AHEAD))
+    }
+
+    fn bonemeal(count: u32) -> ItemStack {
+        ItemStack::new("wanderlands:item:bonemeal", count)
+    }
+
+    #[test]
+    fn bonemeal_moves_a_crop_some_stages_on_and_one_is_used_up() {
+        // specification/ITEMS.md, Bonemeal; game-mechanics/CROPS.md, Crops:
+        // 2 to 5 stages. It works on dry tilled dirt too (issue #167).
+        for crop in CROPS {
+            let mut app = app_in_the_yard(GameMode::Survival, crop_yard(crop, 0));
+            holding(&mut app, &[(0, bonemeal(3))], 0);
+            look_east(&mut app);
+            right_click(&mut app);
+            assert_eq!(block(&app, AHEAD).as_deref(), Some(crop));
+            let stage = stage_ahead(&app);
+            assert!((2..=5).contains(&stage), "{crop} is at stage {stage}");
+            assert_eq!(block(&app, BEFORE_AHEAD), None, "nothing is placed");
+            assert_eq!(hotbar_slot(&app, 0), Some(bonemeal(2)), "{crop}");
+        }
+    }
+
+    #[test]
+    fn bonemeal_on_a_grown_crop_or_another_block_is_not_used_up() {
+        // specification/ITEMS.md, Bonemeal: on a grown crop and on any other
+        // block it does nothing.
+        for crop in CROPS {
+            let mut app = app_in_the_yard(GameMode::Survival, crop_yard(crop, 7));
+            holding(&mut app, &[(0, bonemeal(3))], 0);
+            look_east(&mut app);
+            right_click(&mut app);
+            assert_eq!(stage_ahead(&app), 7, "{crop}");
+            assert_eq!(hotbar_slot(&app, 0), Some(bonemeal(3)), "{crop}");
+        }
+        for id in ["wanderlands:block:grass_block", TILLED_DIRT] {
+            let mut app = app_in_the_yard(GameMode::Survival, yard_with(AHEAD, id));
+            holding(&mut app, &[(0, bonemeal(3))], 0);
+            look_east(&mut app);
+            right_click(&mut app);
+            assert_eq!(block(&app, AHEAD).as_deref(), Some(id));
+            assert_eq!(block(&app, AHEAD + IVec3::Y), None, "{id}");
+            assert_eq!(hotbar_slot(&app, 0), Some(bonemeal(3)), "{id}");
+        }
+    }
+
+    #[test]
+    fn in_creative_bonemeal_works_and_is_not_used_up() {
+        // specification/GAME-MODES.md, Creative.
+        let mut app = app_in_the_yard(GameMode::Creative, crop_yard(CROPS[0], 0));
+        holding(&mut app, &[(0, bonemeal(3))], 0);
+        look_east(&mut app);
+        right_click(&mut app);
+        assert!(stage_ahead(&app) >= 2);
+        assert_eq!(hotbar_slot(&app, 0), Some(bonemeal(3)));
+    }
+
+    #[test]
+    fn bonemeal_used_at_other_times_moves_a_crop_on_by_other_numbers_of_stages() {
+        // game-mechanics/CROPS.md, Crops: the jump is random.
+        let mut app = app_in_the_yard(GameMode::Creative, crop_yard(CROPS[0], 0));
+        holding(&mut app, &[(0, bonemeal(1))], 0);
+        look_east(&mut app);
+        let mut stages = std::collections::BTreeSet::new();
+        for ticks in 0..32 {
+            app.insert_resource(crate::day_night::PlayTime { start: 0, ticks });
+            app.world_mut()
+                .resource_mut::<Yard>()
+                .states
+                .insert(AHEAD, crate::blocks::kinds::crops::stage_states(0));
+            right_click(&mut app);
+            stages.insert(stage_ahead(&app));
+        }
+        assert!(stages.len() > 1, "always {stages:?}");
+    }
+
+    #[test]
+    fn bonemeal_on_a_sapling_grows_a_tree_at_once_and_one_is_used_up() {
+        // specification/ITEMS.md, Bonemeal; issue #167.
+        let mut yard = yard_with(AHEAD, "wanderlands:block:sapling");
+        yard.states
+            .insert(AHEAD, crate::blocks::state::tree_states("birch"));
+        let mut app = app_in_the_yard(GameMode::Survival, yard);
+        holding(&mut app, &[(0, bonemeal(3))], 0);
+        look_east(&mut app);
+        right_click(&mut app);
+        for up in 0..3 {
+            let pos = AHEAD + IVec3::Y * up;
+            assert_eq!(
+                block(&app, pos).as_deref(),
+                Some("wanderlands:block:log"),
+                "{up} above the sapling's place"
+            );
+            let states = app.world().resource::<Yard>().block_states(pos);
+            assert_eq!(states.get(crate::blocks::state::TREE_TYPE), Some("birch"));
+        }
+        assert_eq!(hotbar_slot(&app, 0), Some(bonemeal(2)));
     }
 
     /// Holds the right mouse button down over `updates` updates after the

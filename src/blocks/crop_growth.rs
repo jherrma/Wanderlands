@@ -10,8 +10,10 @@
 //! one tick. A crop's wait runs only while its chunk is loaded, and starts
 //! again at that stage when the chunk is loaded again.
 //!
-//! Not here yet: the light a crop needs to grow (no block light exists yet)
-//! and bonemeal.
+//! Bonemeal moves a crop on at once ([`crate::player::bonemeal`]); the wait it
+//! was in goes on from where it stood.
+//!
+//! Not here yet: the light a crop needs to grow (no block light exists yet).
 
 use std::collections::BTreeMap;
 use std::marker::PhantomData;
