@@ -73,15 +73,6 @@ Open numbers, not yet decided (`specification/BLOCKS.md`):
 
 - The sleep fade takes 10 seconds from start to finish: from the moment the screen starts to fade to black to the moment it is back in colour (`specification/PLAYER.md`). Not a power of two, because the operator chose it.
 
-## Main menu: time of day
-
-The example world behind the main menu takes its time of day from the system clock (`specification/MENUS.md`).
-
-- Dawn is at 6 am.
-- Noon is at 12 pm.
-- Dusk is at 6 pm.
-- Night is at 9 pm.
-
 ## Window
 
 - The game's window cannot be made smaller than 854 by 480 logical pixels. Status: operator.
