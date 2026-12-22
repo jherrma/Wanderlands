@@ -17,9 +17,10 @@
 //! the player who placed it and does not burn yet (`specification/BLOCKS.md`,
 //! Furnace).
 //!
-//! A hoe used on dirt or a grass block tills it, and a potato, a carrot or
-//! wheat seeds used on tilled dirt are planted on it ([`farm`]), also when
-//! the potato or the carrot could be eaten (`specification/CONTROLS.md`).
+//! Where the place above is empty, a hoe used on dirt or a grass block tills
+//! it, and a potato, a carrot or wheat seeds used on tilled dirt are planted
+//! on it ([`farm`]), also when the potato or the carrot could be eaten
+//! (`specification/CONTROLS.md`).
 //!
 //! A bucket in hand is filled or poured out ([`super::buckets`]).
 //!
