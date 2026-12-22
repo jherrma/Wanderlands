@@ -18,6 +18,7 @@ use super::new_world::{DIFFICULTY_LABEL, difficulty_name};
 use super::pause_menu::PauseScreen;
 use super::submenu::{BACK_KEY, BACK_LABEL, submenu_footer, submenu_header, submenu_screen};
 use crate::difficulty::Difficulty;
+use crate::player::hunger::PlayerHunger;
 use crate::save::OpenWorld;
 use crate::theme::{ACCENT_EDGE, SPACE_INSIDE, SPACE_SMALL, corners};
 
@@ -102,10 +103,22 @@ impl Plugin for PauseDifficultyPlugin {
 /// Sets the difficulty of the world the player is in. It takes effect at
 /// once: every rule that follows the difficulty reads the world's level
 /// (`specification/DIFFICULTY.md`, Levels), and the next save of the world
-/// keeps it. Without a world open nothing changes.
-pub fn set_world_difficulty(world: Option<&mut OpenWorld>, level: Difficulty) {
-    if let Some(world) = world {
-        world.difficulty = level;
+/// keeps it. Setting it to peaceful fills the hunger bar and saturation of
+/// every player at once (`specification/DIFFICULTY.md`, Hunger). Without a
+/// world open nothing changes.
+pub fn set_world_difficulty<'a>(
+    world: Option<&mut OpenWorld>,
+    level: Difficulty,
+    players: impl IntoIterator<Item = Mut<'a, PlayerHunger>>,
+) {
+    let Some(world) = world else {
+        return;
+    };
+    world.difficulty = level;
+    if level == Difficulty::Peaceful {
+        for mut hunger in players {
+            hunger.fill();
+        }
     }
 }
 
@@ -214,6 +227,7 @@ fn on_difficulty_action(
     mut selection: ResMut<DifficultySelection>,
     mut next: ResMut<NextState<PauseScreen>>,
     world: Option<ResMut<OpenWorld>>,
+    mut players: Query<&mut PlayerHunger>,
 ) {
     let Ok(action) = actions.get(activate.entity) else {
         return;
@@ -224,7 +238,7 @@ fn on_difficulty_action(
     selection.0 = *action;
     match action {
         DifficultyAction::Level(level) => {
-            set_world_difficulty(world.map(|w| w.into_inner()), *level)
+            set_world_difficulty(world.map(|w| w.into_inner()), *level, &mut players)
         }
         DifficultyAction::Back => next.set(PauseScreen::Menu),
     }

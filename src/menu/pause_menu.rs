@@ -1122,6 +1122,33 @@ mod tests {
         }
     }
 
+    // specification/DIFFICULTY.md, Hunger: when a world is set to peaceful,
+    // the hunger bar and saturation fill up at once, here while the menu
+    // still pauses the world.
+    #[test]
+    fn setting_peaceful_fills_hunger_and_saturation_at_once() {
+        use crate::difficulty::Difficulty;
+        use crate::player::hunger::{MAX_HUNGER, MAX_SATURATION, PlayerHunger};
+        let mut app = app_with_the_menu_open();
+        activate(&mut app, PauseAction::Difficulty);
+        choose_level(&mut app, Difficulty::Hard);
+        let player = app
+            .world_mut()
+            .spawn(PlayerHunger {
+                points: 3,
+                saturation: 1,
+                ..PlayerHunger::default()
+            })
+            .id();
+        choose_level(&mut app, Difficulty::Peaceful);
+        let hunger = app.world().get::<PlayerHunger>(player).copied();
+        assert_eq!(
+            hunger.map(|hunger| (hunger.points, hunger.saturation)),
+            Some((MAX_HUNGER, MAX_SATURATION))
+        );
+        assert!(menu_open(&mut app), "filled while the world is paused");
+    }
+
     /// The world's id and the data folder of a test app in a world.
     fn id_and_folder(app: &App) -> (Option<crate::storage::WorldId>, DataFolder) {
         let id = app
