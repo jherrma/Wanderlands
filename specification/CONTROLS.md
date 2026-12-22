@@ -26,7 +26,7 @@ This file states the controls of the player and the block highlight, as goals. T
 - The left mouse button on a creature hits it. Every click is a hit (`TOOLS-AND-WEAPONS.md`).
 - The right mouse button places a block against the block the player points at (`PLAYER.md`). When the player points at a usable block (`BLOCKS.md`), the right mouse button uses that block and places nothing, even with a placeable block in hand, and likewise eats nothing with food in hand. To place a block, the player points at another block or face.
 - With a potato or a carrot in hand, pointing at tilled dirt where it can be planted, the right mouse button plants it and eats nothing, also when the hunger bar is not full: the block pointed at wins, as a usable block wins over placing. Pointing at anything else, a potato or a carrot is food like any other (`FOOD-AND-HUNGER.md`, Eating). Holding it after one food item has been eaten goes on eating the next item (`FOOD-AND-HUNGER.md`, Eating).
-- The right mouse button is also the one action for using things. There is no separate use button. With the right mouse button the player places blocks, eats the food in hand (`FOOD-AND-HUNGER.md`), uses a block such as the workbench, the furnace, the bed or a fence gate (`BLOCKS.md`), tills dirt or a grass block with a hoe (`ITEMS.md`), plants wheat seeds, a potato or a carrot on tilled dirt (`BLOCKS.md`), applies bonemeal to a sapling or a crop (`ITEMS.md`), casts the line of the fishing rod, anywhere (`ITEMS.md`), and, pointing at a creature, feeds it wheat or wheat seeds, gives a wolf bones, makes a tamed wolf sit, makes a sitting wolf stand up again, or takes a sheep's wool with scissors (`MOBS.md`).
+- The right mouse button is also the one action for using things. There is no separate use button. With the right mouse button the player places blocks, eats the food in hand (`FOOD-AND-HUNGER.md`), uses a block such as the workbench, the furnace, the bed or a fence gate (`BLOCKS.md`), tills dirt or a grass block with a hoe (`ITEMS.md`), plants wheat seeds, a potato or a carrot on tilled dirt (`BLOCKS.md`), applies bonemeal to a sapling or a crop (`ITEMS.md`), casts the line of the fishing rod, anywhere (`ITEMS.md`), opens the compass screen with the compass (`WAYPOINTS.md`), and, pointing at a creature, feeds it wheat or wheat seeds, gives a wolf bones, makes a tamed wolf sit, makes a sitting wolf stand up again, or takes a sheep's wool with scissors (`MOBS.md`).
 - While the line of the fishing rod is cast, the left mouse button pulls it back in (`ITEMS.md`).
 
 ## Inventory and menu
@@ -36,7 +36,7 @@ This file states the controls of the player and the block highlight, as goals. T
 - Q drops one item from the selected hotbar slot (`ITEMS.md`); each press drops one more. Control and Q together drop the whole stack in that slot. The items fall straight down from the player to the ground.
 - Q works on every screen: while playing, on the inventory screen and on every other screen. On each of them it drops from the selected hotbar slot (`ITEMS.md`, The inventory screen).
 - On the inventory screen and every other screen with slots, the mouse takes items onto the pointer and places them in slots: the left mouse button takes or puts a whole stack, the right mouse button takes half a stack or puts one item, and placing on a slot that holds another item swaps the two (`ITEMS.md`, The inventory screen). The crafting output slot is the exception: a left click on it takes the whole output onto the pointer, and a click of any other mouse button takes the output into the inventory (`RECIPES.md`); nothing can be put into it. A right click outside the screen's panels drops the whole stack on the pointer into the world (`ITEMS.md`, The inventory screen).
-- Escape opens the in-game menu (the pause menu), with Resume, Save, Save and Quit, Difficulty and Settings (`MENUS.md`). Save and Quit returns to the main menu. Escape does not open it while the death screen is open.
+- Escape opens the in-game menu (the pause menu), with Resume, Save, Save and Quit, Difficulty and Settings (`MENUS.md`). Save and Quit returns to the main menu. Escape does not open it while the death screen is open. On the compass screen, Escape closes that screen (`WAYPOINTS.md`).
 - F3 shows and hides the debug overlay during play (see Debug overlay).
 - Enter opens the message area during play, while no screen is open (`MENUS.md`, Messages). On a menu screen Enter keeps its menu meaning: it presses the selected button, as on the death screen (`MENUS.md`, The death screen); it does not open the message area there. Escape closes the opened message area, and then does not open the in-game menu. Once chat exists, Escape closes it without sending what was typed.
 
@@ -68,10 +68,26 @@ This file states the controls of the player and the block highlight, as goals. T
 | Open the message area | Enter | See Open questions |
 | Close the message area | Escape | See Open questions |
 | Show or hide the debug overlay | F3 | See Open questions |
+| In menus, dialogs and the on-screen keyboard: confirm | Enter or left mouse button | Bottom face button |
+| In menus, dialogs and the on-screen keyboard: cancel, or go back one step | Escape | Right face button |
+| With a text field selected: show or hide the on-screen keyboard | None, the keyboard types | Left face button |
 | Creative mode: start or stop flying | Space twice quickly | Bottom face button twice quickly |
 
 - The bumpers move the selection one slot per press.
-- The left face button, the view button, d-pad up, d-pad right and pressing the right stick in have no action by default.
+- The left face button acts only while a text field is selected (see On-screen keyboard).
+- The view button, d-pad up, d-pad right and pressing the right stick in have no action by default.
+
+### On-screen keyboard
+
+origin: original.
+
+- The on-screen keyboard is for typing with a controller. It serves every text field: a world's name when it is made or renamed, the seed, a waypoint's name and every other one.
+- It appears while the controller is the input in use, when the player selects a text field and presses the confirm button, and at once when a dialog for naming opens, such as a new waypoint or renaming a world.
+- While a text field is selected, the left face button shows the keyboard, and pressing it again hides it. Like the other controller buttons, it can be changed (see Changing the keys).
+- The keyboard has the letters, small and capital, the digits, common punctuation, a space, a key that deletes the character before the caret, and **Done**.
+- The left stick and the d-pad move from key to key, and the confirm button presses the highlighted key. The typed text appears in the text field as it is typed, under the same rules as text typed on a keyboard, such as the longest length.
+- **Done** and the cancel button close the keyboard only. The text stays, and the screen or dialog stays open.
+- A real keyboard keeps working while the on-screen keyboard is shown. Using the keyboard or the mouse hides it.
 
 ### Looking and aiming
 

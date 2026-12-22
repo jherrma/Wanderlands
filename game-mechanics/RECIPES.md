@@ -49,6 +49,7 @@ Status: "operator" means confirmed by the operator. "Reference" means the grid a
 | Stone stairs | 3 by 3 | C.. / CC. / CCC (6 cobblestone) | 4 stone stairs | reference |
 | Fishing rod | 3 by 3 | ..S / .ST / S.T (3 sticks, 2 string) | 1 fishing rod | reference |
 | Scissors | 2 by 2 | .I / I. (2 iron ingots) | 1 scissors | operator (2 ingots); arrangement reference |
+| Compass | 3 by 3 | .O. / OIO / .O. (4 copper ingots, O, around 1 iron ingot) | 1 compass | operator; differs from the reference game |
 | Iron bucket | 3 by 3 | I.I / .I. / ... (3 iron ingots) | 1 iron bucket | reference |
 | Wood bucket | 3 by 3 | P.P / .P. / ... (3 planks, the same arrangement as the iron bucket) | 1 wood bucket | operator; the reference game has no such recipe |
 | Fence | 3 by 3 | PSP / PSP (4 planks, 2 sticks) | 3 fences | operator |

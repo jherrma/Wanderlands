@@ -145,6 +145,10 @@ Wood tools and the wood sword are one material, "wood", whatever planks made the
 
 Using a tool on blocks of another class than its own works like the hand. A pickaxe too weak for a block breaks it in the time of its own material (`game-mechanics/BREAKING-TIMES.md`, Breaking times) and gives no drop.
 
+### Compass
+
+- **Compass.** origin: reference (an item that helps find the way). Crafted at the workbench (`RECIPES.md`). Held in hand, the right mouse button opens the compass screen (`WAYPOINTS.md`). On blocks it works like the hand. It does not wear out and does not burn as fuel.
+
 ### Weapons
 
 - **Sword.** The one weapon of the MVP, in the same six materials as the tools: wood, stone, copper, iron, gold and diamond. That is six swords. A sword hurts creatures more than the hand, and more than a pickaxe, a shovel or a hoe of the same material; an axe hurts more. Used on blocks, it works like the hand. How swords hurt, their tiers and the damage rule are in `TOOLS-AND-WEAPONS.md`.

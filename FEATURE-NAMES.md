@@ -98,7 +98,15 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - diamond
 
 
+## Compass and waypoints (MVP, plain words; `specification/WAYPOINTS.md`)
+
+- compass (plain word; a crafted item that opens the list of waypoints; origin: reference)
+- waypoint (plain word; a named place a player keeps; origin: original); the title of the compass screen: Waypoints
+- tracking (the one waypoint whose marker shows at every distance); its buttons: Track, Stop tracking; the button that adds one: New waypoint
+
 ## Menus (MVP, plain words)
+
+- on-screen keyboard (plain words; the keyboard shown for typing with a controller; origin: original); its key that closes it: Done
 
 - main menu: the first screen, shown over a drawn scene.
 - new world: the submenu where a player names a world, sets its seed and chooses its game mode and difficulty.
