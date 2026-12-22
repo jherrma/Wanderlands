@@ -21,8 +21,8 @@ block {
   id = "wanderlands:block:tilled_dirt", tool = "shovel", hardness = 0.5,
   placeable = false, drop = "wanderlands:item:dirt",
   texture = "wanderlands:block/tilled_dirt",
-  side = "wanderlands:block/dirt",
-  bottom = "wanderlands:block/dirt",
+  side = "wanderlands:block/tilled_dirt_side",
+  bottom = "wanderlands:block/tilled_dirt_side",
 }
 
 block {

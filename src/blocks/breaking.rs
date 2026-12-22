@@ -294,7 +294,7 @@ pub fn item_face_texture(id: &str, states: &BlockStates, face: Face) -> Option<S
 /// `states` shows, if it has one. Where a block's look follows a state, it
 /// follows it here: logs, planks and leaves show their tree type (a log its
 /// rings on the top and the bottom), saplings and wooden stairs their tree
-/// type too, a crop its growth stage. A block of these kinds given no tree
+/// type too, a crop its growth stage, tilled dirt whether it is wet. A block of these kinds given no tree
 /// type is oak (`specification/BLOCKS.md`, Trees: Oak). Every other kind
 /// shows the texture of [`face_texture`].
 pub fn block_face_texture(id: &str, states: &BlockStates, face: Face) -> Option<String> {
@@ -304,6 +304,13 @@ pub fn block_face_texture(id: &str, states: &BlockStates, face: Face) -> Option<
     }
     if let Some(crop) = Crop::from_id(id) {
         return Some(crop.texture(crops::stage(states)).to_owned());
+    }
+    if id == crops::TILLED_DIRT_ID && crops::is_wet(states) {
+        let wet = match face {
+            Face::Top => crops::WET_TOP_TEXTURE,
+            Face::Bottom | Face::Side => crops::WET_SIDE_TEXTURE,
+        };
+        return Some(wet.to_owned());
     }
     if let Some(tree) = tree {
         if id == SAPLING_ID {

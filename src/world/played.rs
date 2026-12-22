@@ -8,7 +8,7 @@
 use bevy::prelude::*;
 
 use crate::blocks::access::BlockAccess;
-use crate::blocks::breaking::{LAVA_ID, WATER_ID};
+use crate::blocks::breaking::{LAVA_ID, WATER_ID, block_face_texture};
 use crate::blocks::crop_growth::CropWorld;
 use crate::blocks::family::is_see_through;
 use crate::blocks::kinds::air::AIR_ID;
@@ -417,6 +417,10 @@ impl DrawnWorld for MadeWorld {
                 let look = Crop::from_id(id).map(|crop| crop.texture(crops::stage(states)));
                 (look.map(str::to_owned), None)
             }
+            (Some(TILLED_DIRT_ID), _) => {
+                let face = face_of(normal);
+                (block_face_texture(TILLED_DIRT_ID, states, face), None)
+            }
             _ => (self.texture(pos, face_of(normal)), None),
         }
     }
@@ -428,13 +432,14 @@ impl DrawnWorld for MadeWorld {
             || id == leaves::ID
             || id == furnace::FURNACE_ID
             || id == door::ID
+            || id == TILLED_DIRT_ID
             || Crop::from_id(id).is_some()
     }
 
     /// The tree type and the orientation of the block, the states its look
     /// follows ([`DrawnWorld::face_look`]), each as its place in the list
     /// of its values, with 0 where the block has none; for a furnace, its
-    /// facing and whether it is lit.
+    /// facing and whether it is lit; for tilled dirt, whether it is wet.
     fn look_state(&self, pos: IVec3) -> u32 {
         let states = self.block_states(pos);
         if self.block_id(pos) == Some(furnace::FURNACE_ID) {
@@ -447,6 +452,9 @@ impl DrawnWorld for MadeWorld {
         // A door's look follows only its half.
         if self.block_id(pos) == Some(door::ID) {
             return u32::from(Door::from_states(states).half == Half::Upper);
+        }
+        if self.block_id(pos) == Some(TILLED_DIRT_ID) {
+            return u32::from(crops::is_wet(states));
         }
         let place = |found: Option<usize>| found.map_or(0, |at| at as u32 + 1);
         let tree = place(
@@ -706,6 +714,47 @@ mod tests {
                 assert_eq!(shape, Shape::Crossed(picture), "{crop:?} at stage {stage}");
             }
         }
+    }
+
+    #[test]
+    fn tilled_dirt_looks_wet_once_water_has_soaked_it_and_dry_again_without() {
+        // specification/BLOCKS.md, Tilled dirt; game-mechanics/CROPS.md,
+        // Crops: water 4 blocks away wets it and water 5 blocks away does
+        // not; it turns within 32 seconds, 640 ticks.
+        let mut world = world();
+        let water = world.start_feet().floor().as_ivec3() + IVec3::new(0, 40, 0);
+        let near = water + IVec3::new(4, 0, 0);
+        let far = water + IVec3::new(5, 0, 0);
+        for soil in [near, far] {
+            assert!(world.set_block(soil, TILLED_DIRT_ID).is_ok());
+        }
+        // The tones as drawn: how bright the top of the block at `at` is.
+        let brightness = |world: &MadeWorld, at| {
+            let name = DrawnWorld::face_look(world, at, IVec3::Y).0;
+            let image =
+                crate::assets::lookup::AssetLookup::default().texture(&name.unwrap_or_default());
+            let pixels = image.data.unwrap_or_default();
+            pixels
+                .iter()
+                .map(|&channel| u64::from(channel))
+                .sum::<u64>()
+        };
+        let dry = brightness(&world, near);
+        let dry_state = DrawnWorld::look_state(&world, near);
+        for (fluid, wet) in [(WATER_ID, true), (AIR_ID, false)] {
+            assert!(world.set_block(water, fluid).is_ok());
+            for _ in 0..640 {
+                crate::blocks::soil_water::tick(&mut world);
+            }
+            assert_eq!(brightness(&world, near) < dry, wet, "darker when wet");
+            assert_eq!(
+                DrawnWorld::look_state(&world, near) != dry_state,
+                wet,
+                "drawing tells wet from dry, so it does not share one look"
+            );
+            assert_eq!(brightness(&world, far), dry, "5 blocks away stays dry");
+        }
+        assert!(world.look_follows_states(TILLED_DIRT_ID));
     }
 
     // Issue #491: what the player breaks and places changes the made world,

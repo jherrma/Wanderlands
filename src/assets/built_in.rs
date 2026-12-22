@@ -261,6 +261,18 @@ pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/textures/blocks/tilled_dirt.png"),
     ),
     (
+        "wanderlands:block/tilled_dirt_side",
+        include_bytes!("../../assets/textures/blocks/tilled_dirt_side.png"),
+    ),
+    (
+        "wanderlands:block/tilled_dirt_wet",
+        include_bytes!("../../assets/textures/blocks/tilled_dirt_wet.png"),
+    ),
+    (
+        "wanderlands:block/tilled_dirt_wet_side",
+        include_bytes!("../../assets/textures/blocks/tilled_dirt_wet_side.png"),
+    ),
+    (
         "wanderlands:block/potato_crop_0",
         include_bytes!("../../assets/textures/blocks/potato_crop_0.png"),
     ),

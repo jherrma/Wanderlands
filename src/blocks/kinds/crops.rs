@@ -24,6 +24,12 @@ use crate::items::tools::{Tool, ToolClass};
 
 /// The id of tilled dirt (`game-mechanics/BLOCKS.md`, Ids).
 pub const TILLED_DIRT_ID: &str = "wanderlands:block:tilled_dirt";
+/// The logical names of what wet tilled dirt shows, in dark brown: its
+/// furrows on top and worked dirt on the other faces
+/// (`game-mechanics/ART-STYLE.md`, Block textures: look). Dry tilled dirt
+/// shows the textures of the block table.
+pub const WET_TOP_TEXTURE: &str = "wanderlands:block/tilled_dirt_wet";
+pub const WET_SIDE_TEXTURE: &str = "wanderlands:block/tilled_dirt_wet_side";
 /// The id of wheat, the produce of the wheat crop. Item ids are open in the
 /// game spec; this one is proposed.
 pub const WHEAT_ID: &str = "wanderlands:item:wheat";

@@ -237,8 +237,9 @@ const SPEC_BLOCKS: &[&str] = &[
 const NOT_YET: &[&str] = &["wanderlands:block:fire"];
 
 /// The states a block of the kind `id` is checked in: every tree type for
-/// the kinds with a tree-type state, every growth stage for a crop, every
-/// facing lit and unlit for the furnace, and no state for the rest (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
+/// the kinds with a tree-type state, every growth stage for a crop, wet
+/// and dry for tilled dirt, every facing lit and unlit for the furnace, and
+/// no state for the rest (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
 fn checked_states(id: &str) -> Vec<BlockStates> {
     let with_tree = |tree: &TreeType| BlockStates::new().with(TREE_TYPE, tree.state_value());
     match id {
@@ -251,6 +252,9 @@ fn checked_states(id: &str) -> Vec<BlockStates> {
             .filter_map(|tree| with_tree(tree).ok())
             .collect(),
         _ if Crop::from_id(id).is_some() => (0..=GROWN_STAGE).map(crops::stage_states).collect(),
+        crops::TILLED_DIRT_ID => [false, true]
+            .map(|wet| crops::with_wet(&BlockStates::new(), wet))
+            .to_vec(),
         // Its front follows its facing and its lit state.
         furnace::FURNACE_ID => ["north", "south", "east", "west"]
             .into_iter()
