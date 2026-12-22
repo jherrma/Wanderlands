@@ -15,9 +15,10 @@ use std::time::SystemTime;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
-use crate::app_state::AppState;
+use crate::app_state::{AppState, playing};
 use crate::combat::damage::Health;
 use crate::difficulty::Difficulty;
+use crate::fluids::{FluidsFlow, SpreadingFluids};
 use crate::inventory::Inventory;
 use crate::modes::GameMode;
 use crate::player::Vitals;
@@ -31,7 +32,7 @@ use crate::worldgen::WorldSeed;
 use super::chunk::ChunkSave;
 use super::file::{SaveError, write_world};
 use super::last_played::note_played;
-use super::load::ChunkStore;
+use super::load::{ChunkStore, go_on_spreading};
 use super::made_world::capture_chunk;
 use super::metadata::{PlayerPlace, WorldSettings};
 
@@ -196,6 +197,7 @@ pub struct WorldSaver<'w, 's> {
     open: Option<Res<'w, OpenWorld>>,
     world: Option<Res<'w, MadeWorld>>,
     store: Option<ResMut<'w, ChunkStore>>,
+    fluids: SpreadingFluids<'w>,
     mode: Option<Res<'w, GameMode>>,
     inventory: Option<Res<'w, Inventory>>,
     players: Query<'w, 's, SavedPlayer>,
@@ -280,7 +282,10 @@ impl WorldSaver<'_, '_> {
             vitals,
         };
         let chunks = match self.store.as_deref_mut() {
-            Some(store) => store.chunks_for_save(world),
+            Some(store) => {
+                store.hold_spreading(world, &mut self.fluids, |_| true);
+                store.chunks_for_save(world)
+            }
             None => made_chunks(world),
         };
         Ok(SaveJob {
@@ -302,6 +307,10 @@ impl Plugin for SavePlugin {
                 start_chunk_store,
                 note_play.after(open_new_world),
             ),
+        )
+        .add_systems(
+            FixedUpdate,
+            go_on_spreading.before(FluidsFlow).run_if(playing),
         )
         .add_systems(OnExit(AppState::InGame), forget_open_world);
     }
