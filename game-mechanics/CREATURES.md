@@ -83,13 +83,13 @@ Speeds in blocks per second; the player walks at 4.317 and runs at 7.0 ([Player:
 
 | Creature | Wandering | Hunting | Greatest view distance |
 |---|---|---|---|
-| Gloomer | 1.5 | 5.0 | 16 |
-| Archer | 1.0 | 3.0 | 16 |
-| Murkling | 1.5 | 5.0 | 16 |
+| Gloomer | 1.5 | 5.5 | 16 |
+| Archer | 1.0 | 5.0 | 16 |
+| Murkling | 1.5 | 6.0 | 16 |
 | Cackler | 1.5 | 5.5 | 16 |
 
 - No creature's view distance is more than 16 blocks. Status: operator.
-- The gloomer and the cackler hunt faster than the player walks and slower than the player runs, so the player gets away by running. Status: operator.
+- Every hostile creature hunts faster than the player walks and slower than the player runs, so the player gets away by running. Status: operator.
 - The murkling climbs at 2.5 blocks per second.
 - The archer shoots when it sees the player within 16 blocks.
 - A hostile creature looks around where it last saw the player for 8 seconds before it gives up.
