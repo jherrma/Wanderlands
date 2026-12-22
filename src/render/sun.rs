@@ -270,6 +270,18 @@ mod tests {
     }
 
     #[test]
+    fn the_light_on_level_ground_is_what_the_lighting_step_of_blocks_works_out() {
+        // The numbers the engine's formulas give for a white face turned
+        // straight up, seen head on: worked out apart from the code here, as
+        // the light of the sky around makes up for whatever this says.
+        assert!((SHOWN_AROUND - 0.45245).abs() < 1e-4, "{SHOWN_AROUND}");
+        for (tick, wanted) in [(1_000, 766.44), (2_000, 1562.15), (NOON, 3004.40)] {
+            let found = sun_on_ground(tick);
+            assert!((found - wanted).abs() < 0.1, "tick {tick}: {found}");
+        }
+    }
+
+    #[test]
     fn level_ground_stays_as_bright_as_at_noon_from_the_first_tick_until_sunset() {
         // game-mechanics/LIGHT.md, Sunlight and shadows.
         let noon = ground(NOON);

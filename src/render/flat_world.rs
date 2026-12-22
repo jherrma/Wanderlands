@@ -3400,9 +3400,14 @@ fn add_boxes_faces<W: DrawnWorld>(
             let brightness = face_brightness(part.normal);
             [[brightness, brightness, brightness, 1.0]; 4]
         });
-        // Light may not pass through the block's own place, so a face takes
-        // the light in front of it where that is brighter.
-        let lit = shown.light_at(pos).or(shown.light_at(beside));
+        // A face takes the light in front of it, so that the inner side of
+        // stairs in the wall of a dark house stays dark. Where a full block
+        // stands there, only the block's own place is left to look at.
+        let lit = if shown.block(beside).opaque() {
+            shown.light_at(pos)
+        } else {
+            shown.light_at(beside)
+        };
         let faces = groups.entry(GroupKey {
             kind,
             texture,
@@ -5568,6 +5573,34 @@ mod tests {
                 settle_floor(&mut app);
                 assert_as_if_drawn_anew(&app, step);
             }
+        }
+    }
+
+    #[test]
+    fn stairs_in_the_wall_of_a_closed_room_are_dark_inside_and_bright_outside() {
+        // game-mechanics/LIGHT.md, Light sources: a face shows the light that
+        // reaches it, and none of the open reaches a room in the ground with
+        // stairs in its roof or in one of its walls, a pit behind them.
+        let dark = u16::MAX / 15 * 15;
+        for room in [IVec3::NEG_Y, IVec3::X, IVec3::NEG_X, IVec3::Z, IVec3::NEG_Z] {
+            let stairs = IVec3::new(8, if room.y == 0 { 1 } else { 2 }, 8);
+            let mut floor = Floor::default();
+            floor.set(stairs, Stairs::STONE_ID);
+            floor.remove(stairs + room);
+            floor.remove(stairs - room);
+            floor.remove(stairs - room + IVec3::Y);
+            let faces = shaded_chunk_faces(&floor, IVec2::ZERO, Shading::NONE);
+            let lost = |towards: IVec3| -> BTreeSet<u16> {
+                let lights = face_lights(&faces).into_iter();
+                lights
+                    .filter(|(block, normal, _)| {
+                        *block == stairs.to_array() && *normal == pack_normal(towards)
+                    })
+                    .map(|(_, _, light)| light[1])
+                    .collect()
+            };
+            assert_eq!(lost(room), [dark].into(), "towards the room at {room}");
+            assert_eq!(lost(-room), [0].into(), "away from the room at {room}");
         }
     }
 

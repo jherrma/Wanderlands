@@ -210,12 +210,35 @@ import bevy_pbr::render::pbr_functions::{apply_pbr_lighting, main_pass_post_ligh
 /// The lighting step of water, a fragment shader: the engine's own lighting,
 /// which gives water its look (`specification/WORLD.md`, Shading of blocks),
 /// as much of it as light reaches the water.
+///
+/// The light of the sky around grows in the morning and the evening to make up
+/// for the low sun (`super::sun`). That is for the light the water scatters,
+/// which is never brighter than full daylight; its sheen mirrors the sky as it
+/// is at noon.
 const WATER_LIGHT_SOURCE: &str = r#"
+// The part of the sheen that mirrors the light of the sky around beyond its
+// strength at noon, by the engine's formula for the mirrored part of that
+// light on a face that is no metal.
+fn sheen_beyond_noon(input: PbrInput) -> vec3<f32> {
+    let beyond = max(view_bindings::lights.ambient_color.rgb - FULL_SKY_LIGHT, vec3<f32>(0.0));
+    let NdotV = max(dot(input.N, input.V), 0.0001);
+    let F0 = 0.16 * input.material.reflectance * input.material.reflectance;
+    let mirrored = EnvBRDFApprox(F0, F_AB(input.material.perceptual_roughness, NdotV))
+        * saturate(dot(F0, vec3<f32>(50.0 * 0.33)));
+    return view_bindings::view.exposure * mirrored * beyond * input.diffuse_occlusion;
+}
+
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     let input = pbr_input_from_standard_material(in, is_front);
     let open = apply_pbr_lighting(input);
-    let lit = lit_by(input, open.rgb, light_reaching(in));
+    // Black water scatters no light: what is left is the sheen.
+    var black = input;
+    black.material.base_color = vec4<f32>(0.0, 0.0, 0.0, input.material.base_color.a);
+    let sheen = apply_pbr_lighting(black).rgb;
+    let scattered = min(open.rgb - sheen, daylight_on(input, 1.0));
+    let sky = scattered + max(sheen - sheen_beyond_noon(input), vec3<f32>(0.0));
+    let lit = lit_by(input, sky, light_reaching(in));
     var out: FragmentOutput;
     out.color = main_pass_post_lighting_processing(input, vec4<f32>(lit, open.a));
     return out;
@@ -386,12 +409,17 @@ mod tests {
     fn water_keeps_its_look_and_is_as_bright_as_light_reaches_it() {
         // specification/WORLD.md, Shading of blocks: water keeps its own look,
         // which is the engine's lighting with its sheen; game-mechanics/LIGHT.md,
-        // Light sources: in a cave it is as dark as the cave. As above, this
-        // checks the lighting step itself.
+        // Light sources: in a cave it is as dark as the cave, and what it
+        // scatters is never brighter than full daylight. Its sheen does not
+        // grow with the light of the sky around in the morning and the
+        // evening. As above, this checks the lighting step itself.
         let code = code(WATER_LIGHT_IMPORTS, WATER_LIGHT_SOURCE);
         for wanted in LIGHT_REACHING.into_iter().chain([
             "let open = apply_pbr_lighting(input);",
-            "lit_by(input, open.rgb, light_reaching(in))",
+            "min(open.rgb - sheen, daylight_on(input, 1.0));",
+            "scattered + max(sheen - sheen_beyond_noon(input), vec3<f32>(0.0));",
+            "max(view_bindings::lights.ambient_color.rgb - FULL_SKY_LIGHT, vec3<f32>(0.0));",
+            "lit_by(input, sky, light_reaching(in))",
         ]) {
             assert!(
                 code.contains(wanted),
