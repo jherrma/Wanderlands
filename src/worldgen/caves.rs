@@ -1058,6 +1058,7 @@ mod tests {
                 }
             }
             seen.iter()
+                .filter(|at| !self.columns.contains(&IVec2::new(at.x, at.z)))
                 .filter(|at| at.y + 2 < terrain.column(IVec2::new(at.x, at.z)).surface)
                 .count()
         }
