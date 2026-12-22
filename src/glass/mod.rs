@@ -39,8 +39,8 @@ pub const GLASS_EDGE: f32 = 1.0;
 pub enum GlassKind {
     /// A panel, or the hotbar.
     Panel,
-    /// A small sheet over the world: a status bar, a message, the debug
-    /// overlay.
+    /// A small sheet over the world: a status bar, a message, a tooltip, the
+    /// debug overlay.
     Sheet,
     /// The whole scene behind a submenu, softened under a veil.
     Backdrop,
@@ -82,6 +82,9 @@ pub struct Glass {
     /// How much of the glass is there: 1 for all of it, 0 for none, between
     /// them while it fades away.
     pub strength: f32,
+    /// How far the shadow lies below the glass and how soft it is, in interface
+    /// units, if it has one.
+    pub shadow: Option<(f32, f32)>,
 }
 
 impl Glass {
@@ -90,6 +93,15 @@ impl Glass {
             kind,
             behind: Paint::Clear,
             strength: 1.0,
+            shadow: kind.shadow(),
+        }
+    }
+
+    /// The same glass with a shadow of its own, `below` the glass and `soft`.
+    pub const fn with_shadow(self, below: f32, soft: f32) -> Self {
+        Self {
+            shadow: Some((below, soft)),
+            ..self
         }
     }
 
@@ -125,7 +137,7 @@ impl Glass {
     }
 
     fn shadow(self, scheme: ColourScheme) -> BoxShadow {
-        let Some((below, soft)) = self.kind.shadow() else {
+        let Some((below, soft)) = self.shadow else {
             return BoxShadow(Vec::new());
         };
         let colour = Paint::PanelShadow.colour(scheme);

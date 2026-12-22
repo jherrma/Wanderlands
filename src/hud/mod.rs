@@ -11,6 +11,7 @@ pub mod inventory_screen;
 mod shape_outline;
 pub mod slots;
 pub(crate) mod status_bar;
+pub mod tooltip;
 pub mod vitals;
 
 use bevy::prelude::*;
