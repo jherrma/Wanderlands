@@ -12,6 +12,7 @@ use crate::blocks::breaking::{LAVA_ID, WATER_ID, block_face_texture};
 use crate::blocks::crop_growth::CropWorld;
 use crate::blocks::family::is_see_through;
 use crate::blocks::kinds::air::AIR_ID;
+use crate::blocks::kinds::chest;
 use crate::blocks::kinds::crops::{self, Crop, TILLED_DIRT_ID};
 use crate::blocks::kinds::door::{self, Door, Half};
 use crate::blocks::kinds::fence;
@@ -392,12 +393,15 @@ impl DrawnWorld for MadeWorld {
     /// Logs, planks, wooden stairs, leaves and saplings show the texture of
     /// their tree type, a state of the block, oak where they are given none; a log shows its rings at
     /// its ends and its bark along it. A furnace shows its front on the side
-    /// its facing names, lit while it burns.
+    /// its facing names, lit while it burns, and a chest its front likewise.
     fn face_look(&self, pos: IVec3, normal: IVec3) -> (Option<String>, Option<IVec3>) {
         let id = self.block_id(pos);
         let states = self.block_states(pos);
         if id == Some(furnace::FURNACE_ID) {
             return (Some(furnace::face_texture(states, normal).to_owned()), None);
+        }
+        if id == Some(chest::CHEST_ID) {
+            return (Some(chest::face_texture(states, normal).to_owned()), None);
         }
         if id == Some(door::ID) {
             let texture = match Door::from_states(states).half {
@@ -449,6 +453,7 @@ impl DrawnWorld for MadeWorld {
             || id == Stairs::WOODEN_ID
             || id == leaves::ID
             || id == furnace::FURNACE_ID
+            || id == chest::CHEST_ID
             || id == door::ID
             || id == TILLED_DIRT_ID
             || id == SAPLING_ID
@@ -458,15 +463,21 @@ impl DrawnWorld for MadeWorld {
     /// The tree type and the orientation of the block, the states its look
     /// follows ([`DrawnWorld::face_look`]), each as its place in the list
     /// of its values, with 0 where the block has none; for a furnace, its
-    /// facing and whether it is lit; for tilled dirt, whether it is wet.
+    /// facing and whether it is lit; for a chest, its facing; for tilled dirt,
+    /// whether it is wet.
     fn look_state(&self, pos: IVec3) -> u32 {
         let states = self.block_states(pos);
-        if self.block_id(pos) == Some(furnace::FURNACE_ID) {
-            let facing = Facing::ALL
+        let place_of = |facing: Facing| {
+            Facing::ALL
                 .iter()
-                .position(|known| *known == furnace::facing(states))
-                .map_or(0, |at| at as u32);
-            return facing + 4 * u32::from(furnace::is_lit(states));
+                .position(|known| *known == facing)
+                .map_or(0, |at| at as u32)
+        };
+        if self.block_id(pos) == Some(furnace::FURNACE_ID) {
+            return place_of(furnace::facing(states)) + 4 * u32::from(furnace::is_lit(states));
+        }
+        if self.block_id(pos) == Some(chest::CHEST_ID) {
+            return place_of(chest::facing(states));
         }
         // A door's look follows only its half.
         if self.block_id(pos) == Some(door::ID) {
@@ -920,26 +931,28 @@ mod tests {
         assert_eq!(DrawnWorld::support_side(&world, air), IVec3::ZERO);
     }
 
-    /// A furnace placed by a player standing three blocks from it along
-    /// `toward_player` and looking at it, with its view turned by `yaw`, in
-    /// the air above the start.
+    /// A furnace placed as [`placed_by`] places a block.
     fn furnace_placed_by(world: &mut MadeWorld, toward_player: IVec3, yaw: f32) -> IVec3 {
+        placed_by(world, furnace::FURNACE_ID, toward_player, yaw)
+    }
+
+    /// A block of the kind `id` placed by a player standing three blocks from
+    /// it along `toward_player` and looking at it, with its view turned by
+    /// `yaw`, in the air above the start.
+    fn placed_by(world: &mut MadeWorld, id: &str, toward_player: IVec3, yaw: f32) -> IVec3 {
         let at = world.start_feet().floor().as_ivec3() + IVec3::new(0, 4, 0);
         let feet = (at + toward_player * 3).as_vec3() + Vec3::new(0.5, 0.0, 0.5);
         let body = crate::player::movement::Body::at(feet, yaw);
         let states = crate::player::placing::placed_states(
-            furnace::FURNACE_ID,
+            id,
             &BlockStates::new(),
             &body,
             at,
             at - IVec3::Y,
         );
-        assert!(states.is_some(), "a furnace can be placed");
+        assert!(states.is_some(), "{id} can be placed");
         let states = states.unwrap_or_default();
-        assert_eq!(
-            world.set_block_with_states(at, furnace::FURNACE_ID, &states),
-            Ok(())
-        );
+        assert_eq!(world.set_block_with_states(at, id, &states), Ok(()));
         at
     }
 
@@ -979,6 +992,38 @@ mod tests {
                     "player at {toward_player}: the face {normal} is no front but {shown:?}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn a_placed_chest_shows_its_front_toward_the_player_who_placed_it() {
+        // specification/BLOCKS.md, Chest: its front, with the latch, faces the
+        // player who places it. The views are those of the furnace test above.
+        use std::f32::consts::{FRAC_PI_2, PI};
+        let mut looks = Vec::new();
+        for (toward_player, yaw) in [
+            (IVec3::Z, 0.0),
+            (IVec3::X, FRAC_PI_2),
+            (IVec3::NEG_Z, PI),
+            (IVec3::NEG_X, -FRAC_PI_2),
+        ] {
+            let mut world = world();
+            let at = placed_by(&mut world, chest::CHEST_ID, toward_player, yaw);
+            for normal in UPRIGHT.into_iter().chain([IVec3::Y, IVec3::NEG_Y]) {
+                let shown = DrawnWorld::face_look(&world, at, normal).0;
+                assert!(shown.is_some(), "the face {normal} has a look");
+                assert_eq!(
+                    shown.as_deref() == Some(chest::FRONT_TEXTURE),
+                    normal == toward_player,
+                    "player at {toward_player}, the face {normal}: {shown:?}"
+                );
+            }
+            let look = DrawnWorld::look_state(&world, at);
+            assert!(
+                !looks.contains(&look),
+                "drawing tells the four facings apart"
+            );
+            looks.push(look);
         }
     }
 

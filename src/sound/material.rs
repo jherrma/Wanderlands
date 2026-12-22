@@ -68,7 +68,7 @@ pub fn material(id: &str) -> Option<Material> {
         "snow" | "snow_block" => Material::Snow,
         "stone" | "cobblestone" | "bedrock" | "coal_ore" | "copper_ore" | "iron_ore"
         | "gold_ore" | "diamond_ore" | "obsidian" | "stone_stairs" | "furnace" => Material::Stone,
-        "log" | "planks" | "wooden_stairs" | "workbench" | "fence" | "fence_gate"
+        "log" | "planks" | "wooden_stairs" | "workbench" | "chest" | "fence" | "fence_gate"
         | "wooden_door" | "torch" => Material::Wood,
         "leaves" => Material::Plant,
         "glass" | "glass_pane" => Material::Glass,
@@ -88,6 +88,12 @@ mod tests {
             let id = crate::blocks::kinds::plants::Plant::Flower(flower).id();
             assert_eq!(material(id), Some(Material::Plant), "{id}");
         }
+    }
+
+    #[test]
+    fn a_chest_sounds_like_wood() {
+        // specification/BLOCKS.md, Chest: a wooden box.
+        assert_eq!(material("wanderlands:block:chest"), Some(Material::Wood));
     }
 
     #[test]

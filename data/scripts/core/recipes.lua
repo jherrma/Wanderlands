@@ -48,6 +48,8 @@ recipe { id = "wanderlands:recipe:workbench",
          pattern = { "PP", "PP" }, keys = { P = planks }, output = "wanderlands:item:workbench" }
 recipe { id = "wanderlands:recipe:furnace",
          pattern = { "CCC", "C.C", "CCC" }, keys = { C = cobble }, output = "wanderlands:item:furnace" }
+recipe { id = "wanderlands:recipe:chest",
+         pattern = { "PPP", "P.P", "PPP" }, keys = { P = planks }, output = "wanderlands:item:chest" }
 recipe { id = "wanderlands:recipe:wooden_stairs",
          pattern = { "P..", "PP.", "PPP" }, keys = { P = planks },
          output = { id = "wanderlands:item:wooden_stairs", copy = "tree_type" }, count = 4 }
