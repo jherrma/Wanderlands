@@ -1283,6 +1283,7 @@ mod tests {
     fn the_menu_with_its_error_and_the_difficulty_screen_fit_the_smallest_window() {
         // specification/INTERFACE.md, The look: a panel is never cut off, down
         // to the smallest window; Pause menu: the error is under the buttons.
+        use crate::glass::{Glass, GlassKind};
         use crate::menu::pause_difficulty::DifficultyAction;
         use crate::menu::{inside, laid_out_menu, place_of};
         let size = crate::app::SMALLEST_WINDOW;
@@ -1295,6 +1296,11 @@ mod tests {
         let settle = |app: &mut App| (0..3).for_each(|_| app.update());
         settle(&mut app);
         let window = Rect::from_corners(Vec2::ZERO, size);
+        let panel_fits = |app: &mut App| {
+            place_of::<Glass>(app, |glass| glass.kind == GlassKind::Panel)
+                .is_some_and(|(panel, _)| inside(panel, window))
+        };
+        assert!(panel_fits(&mut app), "the menu's panel");
         // Each lies in the window and under the one before it.
         let check = |places: Vec<(String, Option<(Rect, f32)>)>| {
             let mut last = window.min.y;
@@ -1319,6 +1325,14 @@ mod tests {
 
         activate(&mut app, PauseAction::Difficulty);
         settle(&mut app);
+        // The menu behind is still laid out, out of sight.
+        app.world_mut()
+            .query_filtered::<Entity, With<PauseMenu>>()
+            .iter(app.world())
+            .collect::<Vec<_>>()
+            .into_iter()
+            .for_each(|menu| assert!(app.world_mut().despawn(menu)));
+        assert!(panel_fits(&mut app), "the difficulty screen's panel");
         let places = crate::difficulty::Difficulty::ALL
             .map(DifficultyAction::Level)
             .into_iter()
