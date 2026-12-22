@@ -100,7 +100,10 @@ mod tests {
         assert!(!shown(&mut app), "behind the death screen");
         app.insert_resource(NextState::Pending(InGameOverlay::None));
         assert!(shown(&mut app), "back in the world");
-        app.insert_resource(NextState::Pending(InGameOverlay::Inventory));
-        assert!(shown(&mut app), "behind the inventory");
+        // specification/INTERFACE.md, Hotbar and status bars.
+        for screen in InGameOverlay::WITH_SLOTS {
+            app.insert_resource(NextState::Pending(screen));
+            assert!(shown(&mut app), "below {screen:?}");
+        }
     }
 }

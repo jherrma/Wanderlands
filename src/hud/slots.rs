@@ -334,20 +334,13 @@ pub fn show_slots(
 /// Slots), and the slot in hand too, as in the approved mockups.
 pub fn light_slots(
     inventory: Option<Res<Inventory>>,
-    mut slots: Query<
-        (
-            Option<&SlotView>,
-            Option<&RelativeCursorPosition>,
-            &mut Fill,
-        ),
-        With<SlotFrame>,
-    >,
+    mut slots: Query<(Option<&SlotView>, &RelativeCursorPosition, &mut Fill), With<SlotFrame>>,
 ) {
     for (view, pointer, mut fill) in &mut slots {
         let in_hand = view
             .zip(inventory.as_deref())
             .is_some_and(|(view, inventory)| Mark::of(view.0, inventory) == Mark::InHand);
-        let bright = in_hand || pointer.is_some_and(RelativeCursorPosition::cursor_over);
+        let bright = in_hand || pointer.cursor_over();
         fill.set_if_neq(Fill(if bright {
             Paint::ButtonHover
         } else {

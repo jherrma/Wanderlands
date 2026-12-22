@@ -241,7 +241,8 @@ const GLOW_SOFT: f32 = 12.0;
 /// an edge that is `soft` wide to either side; `opacity` as the game spec
 /// writes it. The engine's own box shadow has no elliptic one.
 pub fn soft_shadow(centre: Vec2, size: Vec2, opacity: f32, soft: f32) -> impl Bundle {
-    let reach = size / 2.0 + soft;
+    // The outer half of the soft edge is too faint to be seen.
+    let reach = size / 2.0 + soft / 2.0;
     // Where the shadow begins to fade, on the way from its middle to its rim.
     let full = ((size / 2.0 - soft) / reach).element_sum() / 2.0;
     let stop = |at: f32, part: f32| {

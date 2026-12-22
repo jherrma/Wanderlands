@@ -28,6 +28,7 @@ use crate::tick::TICKS_PER_SECOND;
 use crate::theme::{Paint, Tint};
 
 use super::HudPart;
+use super::hotbar::HotbarGroup;
 use super::status_bar::{
     ABOVE_HOTBAR, ABOVE_HUNGER, SEGMENTS, STATUS_HEIGHT, STATUS_ICON, SegmentFill,
     row_above_hotbar, spawn_status_bar, status_picture,
@@ -142,6 +143,7 @@ fn spawn_row(
     commands
         .spawn((
             HudPart,
+            HotbarGroup,
             AirBar,
             DespawnOnExit(AppState::InGame),
             Visibility::Hidden,

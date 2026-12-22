@@ -1,17 +1,17 @@
 //! The inventory screen: a glass panel in the middle of the screen with the
 //! player's figure and the equipment slots, the backpack (the grid of 3 rows
-//! of 9 slots) with the 9 hotbar slots below it (`specification/ITEMS.md`, The
-//! inventory screen), and quick crafting: the 2 by 2 crafting grid with its
+//! of 9 slots; `specification/ITEMS.md`, The inventory screen), and quick crafting: the 2 by 2 crafting grid with its
 //! output slot (`specification/RECIPES.md`, Crafting). Its look is in
 //! `specification/INTERFACE.md`, Inventory screen. E opens and closes it
 //! (`crate::inventory`); Escape closes it and opens the in-game menu
-//! (`crate::menu::pause_menu`).
+//! (`crate::menu::pause_menu`). The hotbar of the heads-up display stays below
+//! the panel and serves this screen and the next two ([`super::hotbar`]).
 //!
 //! It is an in-game overlay: the world goes on behind it and stays visible
 //! around the panel ([`InGameOverlay`]).
 //!
 //! The workbench screen shows the workbench's 3 by 3 crafting grid above the
-//! same backpack and hotbar. Using a workbench
+//! same backpack. Using a workbench
 //! opens it (`crate::player::placing`), and E or Escape closes it as they
 //! close the inventory screen.
 //!
@@ -35,12 +35,12 @@ use bevy::prelude::*;
 use bevy::ui::RelativeCursorPosition;
 use bevy::window::PrimaryWindow;
 
-use crate::app_state::{InGameOverlay, UsedBlock};
+use crate::app_state::{InGameOverlay, UsedBlock, slots_open};
 use crate::assets::lookup::AssetLookup;
 use crate::blocks::kinds::furnace::{Furnace, FurnaceSlot};
 use crate::blocks::kinds::workbench::{GRID_HEIGHT, GRID_WIDTH};
 use crate::inventory::pointer::{DropHeldStack, HeldStack};
-use crate::inventory::{CRAFTING_SIZE, GRID_COLUMNS, GRID_ROWS, HOTBAR_SLOTS, Inventory, Slot};
+use crate::inventory::{CRAFTING_SIZE, GRID_COLUMNS, GRID_ROWS, Inventory, Slot};
 use crate::menu::fit::{WINDOW_ROOM, fit_window, full_size};
 use crate::menu::submenu::panel_over;
 use crate::player::cursor::{hold_cursor_in_play, release_cursor};
@@ -51,13 +51,12 @@ use crate::theme::{
 };
 
 use super::character::{EquipmentSlot, character_preview, equipment_slot};
-use super::hotbar::hotbar_row;
+use super::hotbar::{HOTBAR_LAYER, HOTBAR_TOP, HotbarPanel, hotbar_row};
 use super::slots::{
     ICON_SIZE, ItemIcons, PLATE_INSET, SLOT_GAP, SLOT_SIZE, SlotIcon, SlotLabel, SlotLabels,
-    SlotPictures, SlotView, count_plate, key_number, show_stack, sized_slot_view, slot_frame,
-    slot_view,
+    SlotPictures, SlotView, count_plate, show_stack, sized_slot_view, slot_frame, slot_view,
 };
-use super::status_bar::status_picture;
+use super::status_bar::{BARS_TOP, status_picture};
 
 /// The title of the inventory screen.
 pub const INVENTORY_TITLE: &str = "Inventory";
@@ -69,7 +68,6 @@ pub const FURNACE_TITLE: &str = "Furnace";
 pub const CHARACTER_LABEL: &str = "Character";
 pub const EQUIPMENT_LABEL: &str = "Equipment";
 pub const BACKPACK_LABEL: &str = "Backpack";
-pub const HOTBAR_LABEL: &str = "Hotbar";
 pub const QUICK_CRAFTING_LABEL: &str = "Quick crafting";
 /// The sign between the workbench's crafting grid and its output slot.
 /// Placeholder art.
@@ -113,8 +111,14 @@ const INVENTORY: Vec2 = Vec2::new(
     442.0,
 );
 /// The panel of the workbench and of the furnace, and the most room its height
-/// takes, that of the workbench.
-const STATION: Vec2 = Vec2::new(BACKPACK_WIDTH + 2.0 * PANEL_PADDING, 550.0);
+/// takes: that of the workbench, 460, and 2 for the panel's edge, which is never
+/// thinner than a pixel when the panel is drawn smaller.
+const STATION: Vec2 = Vec2::new(BACKPACK_WIDTH + 2.0 * PANEL_PADDING, 462.0);
+
+/// The room at the bottom of the screen that the hotbar and its status bars
+/// take. The place of the air bar counts while it does not show too, so that the
+/// panel does not move when it comes and goes.
+const HOTBAR_ROOM: f32 = HOTBAR_TOP + BARS_TOP;
 
 /// The width of `slots` slots side by side.
 const fn row_width(slots: usize) -> f32 {
@@ -122,9 +126,12 @@ const fn row_width(slots: usize) -> f32 {
 }
 
 /// The window a screen needs to show its `panel` whole, in interface units,
-/// with room at each edge.
+/// with the same room above it and between it and the bars over the hotbar.
 const fn window_for(panel: Vec2) -> Vec2 {
-    Vec2::new(panel.x + 2.0 * WINDOW_ROOM, panel.y + 2.0 * WINDOW_ROOM)
+    Vec2::new(
+        panel.x + 2.0 * WINDOW_ROOM,
+        panel.y + 2.0 * WINDOW_ROOM + HOTBAR_ROOM,
+    )
 }
 
 /// The panel of the inventory screen.
@@ -186,26 +193,15 @@ impl Plugin for InventoryScreenPlugin {
                 (
                     fit_window(window_for(INVENTORY)).run_if(in_state(InGameOverlay::Inventory)),
                     fit_window(window_for(STATION))
-                        .run_if(slots_shown)
+                        .run_if(slots_open)
                         .run_if(not(in_state(InGameOverlay::Inventory))),
                     (click_slots, follow_pointer, show_held_stack)
                         .chain()
-                        .run_if(slots_shown),
+                        .run_if(slots_open),
                     show_furnace.after(click_slots).run_if(furnace_shown),
                 ),
             );
     }
-}
-
-/// True while a screen with slots is open: the inventory screen, the
-/// workbench screen or the furnace screen.
-fn slots_shown(overlay: Option<Res<State<InGameOverlay>>>) -> bool {
-    overlay.is_some_and(|overlay| {
-        matches!(
-            overlay.get(),
-            InGameOverlay::Inventory | InGameOverlay::Workbench | InGameOverlay::Furnace
-        )
-    })
 }
 
 /// True while the furnace screen is open.
@@ -214,7 +210,7 @@ fn furnace_shown(overlay: Option<Res<State<InGameOverlay>>>) -> bool {
 }
 
 /// Spawns the inventory screen: the player's figure and the equipment slots at
-/// the left, the backpack and the hotbar in the middle, quick crafting at the
+/// the left, the backpack in the middle, quick crafting at the
 /// right (`specification/INTERFACE.md`, Inventory screen).
 fn spawn_inventory_screen(
     commands: Commands,
@@ -278,7 +274,7 @@ fn spawn_furnace_screen(commands: Commands) {
 }
 
 /// Spawns the screen of a used block: what `station` spawns, such as a
-/// crafting grid, above the backpack and the hotbar. Placeholder layout, until
+/// crafting grid, above the backpack. Placeholder layout, until
 /// the workbench and the furnace have the one of `specification/INTERFACE.md`.
 fn spawn_station_screen(
     commands: Commands,
@@ -320,6 +316,8 @@ fn spawn_screen(
                 height: percent(100),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
+                // The panel stands in the room above the hotbar and its bars.
+                padding: UiRect::bottom(px(HOTBAR_ROOM)),
                 ..default()
             },
             Fill(Paint::BehindSlots),
@@ -343,7 +341,6 @@ fn spawn_screen(
                     ));
                     parts(panel);
                 });
-            // Last, so that it is drawn over the panel.
             screen.spawn(carried_stack());
         });
 }
@@ -353,6 +350,8 @@ fn spawn_screen(
 fn carried_stack() -> impl Bundle {
     (
         HeldStackView,
+        // Over the panel and the hotbar.
+        GlobalZIndex(HOTBAR_LAYER.0 + 1),
         Visibility::Hidden,
         Node {
             position_type: PositionType::Absolute,
@@ -408,22 +407,12 @@ fn part_label(label: &str, above: f32) -> impl Bundle {
     )
 }
 
-/// Spawns the backpack and the hotbar row under it, each under its label, as
-/// every screen with slots shows them.
+/// Spawns the backpack under its label, as every screen with slots shows it.
+/// The hotbar is not part of the screen: the one of the heads-up display serves
+/// it ([`super::hotbar`]).
 fn spawn_backpack(parent: &mut ChildSpawnerCommands) {
     parent.spawn(part_label(BACKPACK_LABEL, 0.0));
     spawn_slot_grid(parent, (GRID_COLUMNS, GRID_ROWS), Slot::Grid);
-    parent.spawn(part_label(HOTBAR_LABEL, ABOVE_LABEL));
-    parent.spawn(hotbar_row()).with_children(|cells| {
-        for slot in 0..HOTBAR_SLOTS {
-            cells
-                .spawn((
-                    slot_view(Slot::Hotbar(slot)),
-                    RelativeCursorPosition::default(),
-                ))
-                .with_child(key_number(slot));
-        }
-    });
 }
 
 /// Spawns a grid of slots, `width` wide and `height` high, row by row; `slot`
@@ -552,12 +541,16 @@ fn spawn_furnace_slots(area: &mut ChildSpawnerCommands) {
     area.spawn(furnace_slot(FurnaceSlot::Output));
 }
 
+/// The panels of a screen with slots: its own and the hotbar.
+type IsPanel = Or<(With<InventoryPanel>, With<HotbarPanel>)>;
+
 /// A click on a slot of the screen: the left or the right mouse button moves
 /// items between that slot and the pointer, and any button takes what the
 /// output slot holds; a left click on the output slot with shift held
 /// crafts as often as the grid allows. A click on a slot of the furnace screen goes to the
-/// used furnace, which decides what its slots take. A right click outside
-/// the panel while the pointer carries a stack asks for the stack to be
+/// used furnace, which decides what its slots take. The slots of the hotbar
+/// work as those of the panel do. A right click outside the panel and the
+/// hotbar while the pointer carries a stack asks for the stack to be
 /// dropped.
 #[allow(
     clippy::too_many_arguments,
@@ -572,7 +565,7 @@ fn click_slots(
     furnace_slots: Query<(&FurnaceSlotView, &RelativeCursorPosition)>,
     mut store: Option<ResMut<ChunkStore>>,
     used: Option<Res<UsedBlock>>,
-    panels: Query<&RelativeCursorPosition, With<InventoryPanel>>,
+    panels: Query<&RelativeCursorPosition, IsPanel>,
     mut drops: MessageWriter<DropHeldStack>,
 ) {
     let (Some(mut inventory), Some(mut held)) = (inventory, held) else {
@@ -694,6 +687,10 @@ fn show_furnace(
 
 /// Shows what the pointer carries: the item's picture and the count, as a
 /// slot shows them.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a system: each argument is one thing it reads or shows"
+)]
 fn show_held_stack(
     held: Option<Res<HeldStack>>,
     mut icons: ResMut<ItemIcons>,
@@ -722,6 +719,7 @@ mod tests {
     use super::*;
     use crate::app_state::{AppState, PauseState};
     use crate::hud::character::CharacterPreview;
+    use crate::hud::hotbar::HotbarPlugin;
     use crate::hud::slots::{KeyNumber, SlotLabel, slot_label};
     use crate::items::stack::ItemStack;
     use bevy::state::app::StatesPlugin;
@@ -734,7 +732,7 @@ mod tests {
             .add_sub_state::<PauseState>()
             .add_sub_state::<InGameOverlay>()
             .init_resource::<ButtonInput<MouseButton>>()
-            .add_plugins(InventoryScreenPlugin);
+            .add_plugins((InventoryScreenPlugin, HotbarPlugin));
         app.update();
         app.world_mut()
             .resource_mut::<NextState<AppState>>()
@@ -756,19 +754,19 @@ mod tests {
     }
 
     #[test]
-    fn the_inventory_screen_shows_the_grid_and_the_hotbar() {
+    fn every_screen_with_slots_shows_the_grid_and_the_one_hotbar_of_play() {
+        // specification/INTERFACE.md, Hotbar and status bars: a screen with
+        // slots has no hotbar of its own.
         let mut app = app_in_the_world();
-        assert!(shown_slots(&mut app).is_empty(), "closed at first");
-        set_overlay(&mut app, InGameOverlay::Inventory);
-        let slots = shown_slots(&mut app);
-        let grid = slots.iter().filter(|s| matches!(s, Slot::Grid(_))).count();
-        let hotbar = slots
-            .iter()
-            .filter(|s| matches!(s, Slot::Hotbar(_)))
-            .count();
-        assert_eq!((grid, hotbar), (27, 9));
-        for i in 0..27 {
-            assert!(slots.contains(&Slot::Grid(i)), "grid slot {i}");
+        let hotbar: Vec<Slot> = (0..9).map(Slot::Hotbar).collect();
+        assert_eq!(shown_slots(&mut app), hotbar, "closed at first");
+        for screen in InGameOverlay::WITH_SLOTS {
+            set_overlay(&mut app, screen);
+            let slots = shown_slots(&mut app);
+            for slot in (0..27).map(Slot::Grid).chain(hotbar.clone()) {
+                let shown = slots.iter().filter(|&&shown| shown == slot).count();
+                assert_eq!(shown, 1, "{slot:?} on {screen:?}");
+            }
         }
     }
 
@@ -815,7 +813,8 @@ mod tests {
         let mut app = app_in_the_world();
         set_overlay(&mut app, InGameOverlay::Inventory);
         set_overlay(&mut app, InGameOverlay::None);
-        assert!(shown_slots(&mut app).is_empty());
+        let left = shown_slots(&mut app);
+        assert!(!left.contains(&Slot::Grid(0)), "{left:?}");
     }
 
     const DIRT: &str = "wanderlands:item:dirt";
@@ -880,7 +879,10 @@ mod tests {
         let mut app = app_in_the_world();
         app.insert_resource(inventory)
             .insert_resource(HeldStack(None));
-        assert!(shown_slots(&mut app).is_empty(), "closed during play");
+        assert!(
+            !shown_slots(&mut app).contains(&Slot::Grid(13)),
+            "closed during play"
+        );
         set_overlay(&mut app, InGameOverlay::Inventory);
         assert!(
             shown_slots(&mut app).contains(&Slot::Grid(13)),
@@ -932,6 +934,24 @@ mod tests {
         let mut app = screen_open(Inventory::default(), Some(ItemStack::new(DIRT, 7)));
         drop_requests(&mut app);
         point_at(&mut app, None, true);
+        click(&mut app, MouseButton::Right);
+        assert_eq!(drop_requests(&mut app), 0);
+        assert_eq!(held(&app), Some(ItemStack::new(DIRT, 7)), "still held");
+    }
+
+    #[test]
+    fn a_right_click_on_the_hotbar_between_its_slots_drops_nothing() {
+        // specification/INTERFACE.md, Hotbar and status bars: the hotbar serves
+        // the screen as its panel does.
+        let mut app = screen_open(Inventory::default(), Some(ItemStack::new(DIRT, 7)));
+        drop_requests(&mut app);
+        point_at(&mut app, None, false);
+        let mut hotbars = app
+            .world_mut()
+            .query_filtered::<&mut RelativeCursorPosition, With<HotbarPanel>>();
+        for mut cursor in hotbars.iter_mut(app.world_mut()) {
+            cursor.cursor_over = true;
+        }
         click(&mut app, MouseButton::Right);
         assert_eq!(drop_requests(&mut app), 0);
         assert_eq!(held(&app), Some(ItemStack::new(DIRT, 7)), "still held");
@@ -1088,7 +1108,6 @@ mod tests {
                 "Backpack",
                 "Character",
                 "Equipment",
-                "Hotbar",
                 "Inventory",
                 "Quick crafting"
             ]
@@ -1295,10 +1314,15 @@ mod tests {
     }
 
     #[test]
-    fn every_screen_with_slots_fits_the_smallest_window() {
+    fn every_screen_with_slots_fits_the_smallest_window_above_the_hotbar_and_its_bars() {
         // specification/INTERFACE.md, The look: every panel fits fully inside
         // the smallest window; game-mechanics/INTERFACE.md, Interface: screens:
-        // at least 16 free at each window edge.
+        // at least 16 free at each window edge. Hotbar and status bars: the
+        // panel stands centred in the room above the hotbar and its bars.
+        use crate::hud::{
+            air_bar::{AirBar, AirBarPlugin},
+            vitals::VitalsPlugin,
+        };
         use crate::menu::{inside, laid_out_menu, place_of};
         use crate::storage::DataFolder;
         let smallest = crate::app::SMALLEST_WINDOW;
@@ -1306,25 +1330,39 @@ mod tests {
         let mut app = laid_out_menu(1.0, smallest, folder);
         app.add_sub_state::<PauseState>()
             .add_sub_state::<InGameOverlay>()
-            .add_plugins(InventoryScreenPlugin);
+            .add_plugins((
+                InventoryScreenPlugin,
+                HotbarPlugin,
+                VitalsPlugin,
+                AirBarPlugin,
+            ));
         app.world_mut()
             .resource_mut::<NextState<AppState>>()
             .set(AppState::InGame);
         app.update();
-        for overlay in [
-            InGameOverlay::Inventory,
-            InGameOverlay::Workbench,
-            InGameOverlay::Furnace,
-        ] {
+        for overlay in InGameOverlay::WITH_SLOTS {
             set_overlay(&mut app, overlay);
             app.update();
             app.update();
             let panel = place_of::<InventoryPanel>(&mut app, |_| true).map(|(place, _)| place);
             let scale = app.world().resource::<UiScale>().0;
             let window = Rect::from_corners(Vec2::ZERO, smallest).inflate(-WINDOW_ROOM * scale);
+            let hotbar = place_of::<HotbarPanel>(&mut app, |_| true).map(|(place, _)| place);
+            // The highest of the bars, laid out also while it is hidden.
+            let bars = place_of::<AirBar>(&mut app, |_| true).map(|(place, _)| place);
             assert!(
-                panel.is_some_and(|panel| inside(panel, window)),
-                "{overlay:?}: {panel:?}"
+                panel.is_some() && hotbar.is_some() && bars.is_some(),
+                "{overlay:?}: {panel:?}, hotbar {hotbar:?}, air bar {bars:?}"
+            );
+            let [panel, hotbar, bars] = [panel, hotbar, bars].map(Option::unwrap_or_default);
+            assert!(inside(panel, window), "{overlay:?}: {panel:?}");
+            let whole = Rect::from_corners(Vec2::ZERO, smallest);
+            assert!(inside(hotbar, whole), "{overlay:?}: hotbar {hotbar:?}");
+            let (above, below) = (panel.min.y, bars.min.y - panel.max.y);
+            assert!(below > 0.0, "{overlay:?}: over the bars by {below}");
+            assert!(
+                (above - below).abs() <= 2.0,
+                "{overlay:?}: {above}, {below}"
             );
         }
         set_overlay(&mut app, InGameOverlay::None);
