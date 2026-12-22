@@ -280,8 +280,9 @@ impl Inventory {
     }
 
     /// Turns one item in hand into `item`, one item, as filling a bucket does
-    /// (`specification/FLUIDS.md`, Buckets): a single item is replaced in the
-    /// hand; of a stack, one is taken and `item` goes into the inventory.
+    /// outside creative mode (`specification/FLUIDS.md`, Buckets): a single
+    /// item is replaced in the hand; of a stack, one is taken and `item` goes
+    /// into the inventory.
     /// Returns `item` when there is no room for it. An empty hand changes
     /// nothing.
     pub fn turn_selected_into(&mut self, item: ItemStack) -> Option<ItemStack> {
