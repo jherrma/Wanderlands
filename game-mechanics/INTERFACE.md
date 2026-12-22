@@ -53,7 +53,7 @@ The two colour schemes, light and dark. Each role has one value per scheme.
 
 ## Interface: colour scheme setting
 
-- A new player starts with the dark scheme. Status: open, starting value.
+- A new player starts with the light scheme. Status: operator.
 
 ## Interface: contrast
 
@@ -130,7 +130,7 @@ How strongly the world behind a glass piece is blurred (the blur radius).
 | Gap between the hunger bar and the air bar | 8 |
 | Status bar | 28 high, fully rounded; 10 segments, each 8 high, 3 apart |
 | Crosshair | four arms, each 7 long and 2 thick, around a free centre of 3 on each side, white with a soft dark halo |
-| Block highlight | a light outline 2 thick along the block's edges, a thin dark line just outside it, a faint light wash on the faces |
+| Block highlight | a light outline 2 thick on screen at every distance, along the block's edges, a thin dark line just outside it, a faint light wash on the faces |
 | Message area | 20 from the left edge, 24 from the bottom edge, 336 wide; messages 6 apart |
 | Opened message area | one panel 336 by 470 in the same place |
 | Debug overlay | sheets 250 wide, 16 from the top left and top right corners |

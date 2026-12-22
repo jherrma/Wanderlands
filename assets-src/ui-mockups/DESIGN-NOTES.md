@@ -12,7 +12,17 @@ The goal states are in `specification/INTERFACE.md` and the values in
 - No label stands under the result slot of the inventory's quick crafting: the drawn
   "4 planks" is not wanted. As on the workbench, the item's name shows only in the tooltip.
 - The main menu has no line describing the game: the drawn tagline is not wanted.
-- The message area is the chat and message area; Enter opens it.
+- No screen shows a line about which keys to press: the drawn lines at the foot of the main
+  menu, on the submenus ("Esc goes back") and on the opened message area ("Esc closes") are not
+  wanted.
+- The air bar shows no number; the drawn one is not wanted.
+- The message area is the chat and message area; Enter opens it, Escape closes it.
+- A new player starts with the light scheme; the scheme does not follow the time of day.
+- Equipment slots are empty and greyed until armour exists.
+- The interface is drawn smaller where a panel would not fit the window.
+- The block highlight keeps its line width on screen at every distance.
+- The debug overlay holds position, direction and world information at the left, performance
+  numbers at the right.
 - Interface text uses the typeface of the mockups; the debug overlay uses the fixed-width one.
 
 ## What the player sees

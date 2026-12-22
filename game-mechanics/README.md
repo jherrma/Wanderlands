@@ -37,7 +37,7 @@ Values carry a status word, defined in [CONVENTIONS.md](CONVENTIONS.md) (Status 
 | [FISHING.md](FISHING.md) | When does a fish bite, and how long is there to catch it? |
 | [CONTROLLER.md](CONTROLLER.md) | What numbers does the game controller use? |
 | [SAVING.md](SAVING.md) | How often does the game save, which versions does a save record, what is the save file, and where are saves, settings and key bindings kept on each platform? |
-| [SOUND.md](SOUND.md) | How loud, how long, how far and how varied is each group of sounds, how often do repeating sounds play, what range does the volume setting have, and which material does each block sound like? |
+| [SOUND.md](SOUND.md) | How loud, how long, how far and how varied is each group of sounds, how often do repeating sounds play, what range does the loudness setting have, and which material does each block sound like? |
 | [MISC.md](MISC.md) | Small definitions: stacking, the hotbar, picking up, items on the ground, trees, world names, the new world's starting choices, sleeping, the main menu's time of day, the script memory. |
 
 ## Dictionary
@@ -170,6 +170,7 @@ Every heading of every file in this directory, and the terms they define, with t
 | Light sources (heading) | [LIGHT.md](LIGHT.md) |
 | Light level for hostile creatures | [CREATURES.md](CREATURES.md), [LIGHT.md](LIGHT.md) |
 | Log orientation | [BLOCKS.md](BLOCKS.md) |
+| Loudness setting (heading) | [SOUND.md](SOUND.md) |
 | Main menu: time of day (heading) | [MISC.md](MISC.md) |
 | Movement speeds | [PLAYER.md](PLAYER.md) |
 | Movement in lava | [FLUIDS.md](FLUIDS.md) |
@@ -232,7 +233,6 @@ Every heading of every file in this directory, and the terms they define, with t
 | Torch | [RECIPES.md](RECIPES.md), [LIGHT.md](LIGHT.md), [BLOCKS.md](BLOCKS.md) |
 | Trees: leaves and saplings (heading) | [MISC.md](MISC.md) |
 | Tree types (heading) | [BIOMES.md](BIOMES.md) |
-| Volume setting (heading) | [SOUND.md](SOUND.md) |
 | View distance | [WORLD.md](WORLD.md) |
 | New still water | [FLUIDS.md](FLUIDS.md) |
 | View under water (heading) | [FLUIDS.md](FLUIDS.md) |

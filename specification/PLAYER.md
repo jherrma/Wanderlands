@@ -52,7 +52,7 @@ This file states the basic mechanics of the player. It is part of the MVP (`SPEC
 
 ## Air
 
-- The player's air is shown as the air bar, a row of segments just above the hunger bar (`FLUIDS.md`, Air under water), with its value as a number at its right end. Its look is in `INTERFACE.md` (Hotbar and status bars). How many segments the bar has, and how long the burst and the filling below take, is data in `game-mechanics/PLAYER.md` (Player: falls, air and drowning).
+- The player's air is shown as the air bar, a row of segments just above the hunger bar (`FLUIDS.md`, Air under water). It shows no number. Its look is in `INTERFACE.md` (Hotbar and status bars). How many segments the bar has, and how long the burst and the filling below take, is data in `game-mechanics/PLAYER.md` (Player: falls, air and drowning).
 - The bar shows air in whole segments, with no half-filled segments. Each segment stands for an equal part of full air. A segment is filled for as long as any part of its share is left, so the last segment empties at the moment air is empty.
 - The bar fills from the left, so the rightmost filled segment is the first to empty.
 - A segment that is used up shows a short burst and then shows as empty. The segments that are left keep their places. The burst runs with the game, so it holds while the game is paused.

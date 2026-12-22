@@ -60,7 +60,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - oak stairs, birch stairs, beech stairs, pine stairs (plain words; the wooden stairs of each tree type, named for their tree; origin: reference)
 - crosshair (the four short arms around a free centre at the centre of the screen)
 - block highlight (plain words; the light outline on the block the player points at; a description, not a label shown to the player)
-- debug overlay (plain words; the small sheets that F3 shows and hides during play, with the frame rate and the player's coordinates; `specification/CONTROLS.md`)
+- debug overlay (plain words; the small sheets that F3 shows and hides during play, with the player's position and direction, information about the world and performance numbers; `specification/CONTROLS.md`)
 - pickaxe
 - shovel
 - axe
@@ -97,7 +97,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - main menu: the first screen, shown over a live example world.
 - example world: the fixed, unchanging terrain behind the main menu.
 - new world: the submenu where a player names a world, sets its seed and chooses its game mode and difficulty.
-- Create world: the button of the new world screen that makes the world and starts play in it (origin: original).
+- Start: the button of the new world screen that makes the world and starts play in it (origin: original).
 - submenu: a screen opened from another menu; its frosted panel lies over a softened or dimmed scene (`specification/INTERFACE.md`, Backdrops).
 - Continue, New world, Saved worlds, Settings, Quit: the main menu buttons. Continue continues the last played world; New world takes its place when no world has been played or the last played world was deleted; Saved worlds opens the world list (the label is the spec writer's choice).
 - in-game menu (also called the pause menu): the menu that Escape opens during play.
@@ -111,7 +111,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - anti-aliasing (common game term): the setting for how the jagged edges of blocks are smoothed, from Off to High (`specification/MENUS.md`, Settings).
 - Off, Low, Medium, High (plain words): the steps of a graphics setting's ladder (`specification/MENUS.md`, Settings).
 - corner shading: the setting that darkens the corners of block faces where blocks meet (`specification/WORLD.md`, Shading of blocks; origin: original name for a reference mechanic).
-- volume (plain word): the setting for the loudness of all sounds, from silent to full (`specification/MENUS.md`, Settings; `game-mechanics/SOUND.md`, Volume setting).
+- Loudness (plain word): the setting for how loud all sounds are, from silent to full (`specification/MENUS.md`, Settings; `game-mechanics/SOUND.md`, Loudness setting).
 - mouse sensitivity (plain words): the setting for how far the view turns for one movement of the mouse (`specification/MENUS.md`, Settings).
 - field of view (common game term): the setting for how wide an angle of the world the view shows, from the bottom to the top of the picture, in degrees (`specification/MENUS.md`, Settings; `game-mechanics/PLAYER.md`, Field of view).
 - Input, Sound, Graphics, Mods (plain words): the sections of the settings page, in that order (`specification/MENUS.md`, Settings).

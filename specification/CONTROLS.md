@@ -38,7 +38,7 @@ This file states the controls of the player and the block highlight, as goals. T
 - On the inventory screen and every other screen with slots, the mouse takes items onto the pointer and places them in slots: the left mouse button takes or puts a whole stack, the right mouse button takes half a stack or puts one item, and placing on a slot that holds another item swaps the two (`ITEMS.md`, The inventory screen). The crafting output slot is the exception: a left click on it takes the whole output onto the pointer, and a click of any other mouse button takes the output into the inventory (`RECIPES.md`); nothing can be put into it. A right click outside the screen's panels drops the whole stack on the pointer into the world (`ITEMS.md`, The inventory screen).
 - Escape opens the in-game menu (the pause menu), with Resume, Save, Save and Quit, Difficulty and Settings (`MENUS.md`). Save and Quit returns to the main menu. Escape does not open it while the death screen is open.
 - F3 shows and hides the debug overlay during play (see Debug overlay).
-- Enter opens the message area during play, while no screen is open, and closes it again (`MENUS.md`, Messages). On a menu screen Enter keeps its menu meaning: it presses the selected button, as on the death screen (`MENUS.md`, The death screen); it does not open the message area there. Escape also closes the opened message area, and then does not open the in-game menu.
+- Enter opens the message area during play, while no screen is open (`MENUS.md`, Messages). On a menu screen Enter keeps its menu meaning: it presses the selected button, as on the death screen (`MENUS.md`, The death screen); it does not open the message area there. Escape closes the opened message area, and then does not open the in-game menu. Once chat exists, Escape closes it without sending what was typed.
 
 ## Controller
 
@@ -65,7 +65,8 @@ This file states the controls of the player and the block highlight, as goals. T
 | Select the previous hotbar slot | Mouse wheel | Left bumper |
 | Select the next hotbar slot | Mouse wheel | Right bumper |
 | Open the pause menu | Escape | Menu button |
-| Open or close the message area | Enter | See Open questions |
+| Open the message area | Enter | See Open questions |
+| Close the message area | Escape | See Open questions |
 | Show or hide the debug overlay | F3 | See Open questions |
 | Creative mode: start or stop flying | Space twice quickly | Bottom face button twice quickly |
 
@@ -82,7 +83,7 @@ This file states the controls of the player and the block highlight, as goals. T
 ## Debug overlay
 
 - During play, pressing F3 shows the debug overlay, and pressing it again hides it. Each press switches it.
-- The overlay shows the current frame rate, in frames per second, and the player's position as its x, y and z coordinates, in blocks. The y coordinate is the player's level (`WORLD.md`). The values follow the game as it runs: the frame rate as it changes, and the coordinates as the player moves.
+- The overlay shows the current frame rate, in frames per second, the player's position as its x, y and z coordinates, in blocks, the direction the player looks in, and information about the world around the player. Where each stands is in `INTERFACE.md` (Debug overlay). The y coordinate is the player's level (`WORLD.md`). The values follow the game as it runs: the frame rate as it changes, and the coordinates as the player moves.
 - The overlay lies over the view of the world. It does not pause the game and does not take the mouse or the keys from play.
 - Showing or hiding the overlay changes nothing in the world.
 
@@ -101,7 +102,6 @@ This file states the controls of the player and the block highlight, as goals. T
 ## Open questions
 
 - Which controller button opens and closes the message area? Status: open; until decided, the controller has none.
-- Once chat exists, Enter in the opened message area will also send the line typed there. Which key then closes the area without sending: only Escape, or also Enter on an empty line?
 - How far may a stick be off centre and still count as at rest? Is it the same for both sticks, and can the player change it in the settings?
 - What range of turn speeds does the look setting offer, and what is the starting value?
 - Postponed to a later issue, not decided: how does the player move items on the inventory screen and the other screens with slots with a controller alone: taking a stack onto the pointer, placing it, merging stacks, moving it between the hotbar and the grid, and dropping a whole stack? Which buttons do it, and do the bumpers do anything on those screens?
@@ -110,4 +110,4 @@ This file states the controls of the player and the block highlight, as goals. T
 - Does holding the right trigger keep breaking blocks and keep hitting, and does holding the left trigger keep placing blocks or using, and if so how often does it repeat? The same question holds for holding the mouse buttons.
 - Should the controller help with aiming, for example by pulling the crosshair towards a nearby block or creature? If so, when and how strongly?
 - Should the controller vibrate, for example when the player is hurt or breaks a block? If so, can the player turn it off?
-- Debug overlay: which controller button, if any, shows and hides it? Is it hidden when a world starts, or does it keep its last state? How often does the frame rate shown change, and how are the frame rate and the coordinates rounded? (`game-mechanics/` holds no numbers for the overlay yet.)
+- Debug overlay: which information about the world does it show, and which performance numbers besides the frame rate? How is the direction written? Which controller button, if any, shows and hides it? Is it hidden when a world starts, or does it keep its last state? How often does the frame rate shown change, and how are the frame rate and the coordinates rounded? (`game-mechanics/` holds no numbers for the overlay yet.)

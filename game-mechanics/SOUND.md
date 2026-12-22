@@ -67,9 +67,9 @@ Loudness is relative: 0 dB is the loudest sound of play, and every other group i
 - A creature plays its strike sound once per strike, when the strike begins. Status: open, starting value.
 - A hunting murkling chitters at random, on average once every 1.5 seconds, for as long as it hunts. Status: open, starting value.
 
-## Volume setting
+## Loudness setting
 
-- The volume setting runs from 0% (silent) to 100% (full), in steps of 5%. Status: open, starting value.
+- The loudness setting runs from 0% (silent) to 100% (full), in steps of 5%. Status: open, starting value.
 - The starting value is 80%. Status: open, starting value.
 
 ## Block materials

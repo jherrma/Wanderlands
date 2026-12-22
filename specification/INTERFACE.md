@@ -11,6 +11,8 @@ This file states how the interface looks, as goal states: the two colour schemes
 - Text stays readable over any world scene, by day and by night, in both colour schemes (Interface: contrast).
 - All interface text uses one proportional typeface, in the sizes and weights of Interface: text. The debug overlay uses a fixed-width typeface.
 - Every size of the interface grows and shrinks together with the interface's scale (Interface: units).
+- Every panel fits fully inside the window, down to the smallest window the game allows (`game-mechanics/MISC.md`, Window). Where a panel would be larger than the window, the interface is drawn smaller until it fits; the panel itself never scrolls and is never cut off.
+- No screen shows a line that says which keys choose, confirm, go back or close: not the main menu, the submenus, the screens with slots or the message area.
 
 ## Colour schemes
 
@@ -49,7 +51,7 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 - A slot is a small recessed glass square (Interface: shapes).
 - A filled slot shows its item's picture in the middle and, for a stack of more than one, the count on a small plate at its bottom right. A single item shows no count.
 - Hovered, a slot has brighter glass. The result slot of a crafting grid has a green ring, also while hovered.
-- An empty equipment slot shows a faint outline of what belongs in it: head, body, legs or feet.
+- An empty equipment slot shows a faint outline of what belongs in it: head, body, legs or feet. Until armour exists (`proposals/ARMOUR.md`), the equipment slots are shown empty and greyed, and nothing can be put into them.
 
 ## Item tooltip
 
@@ -70,7 +72,7 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 - The selected slot has a thick green ring with a soft green glow.
 - The hotbar shows no name plate for the selected item.
 - Directly above the hotbar, together as wide as it, sit the health bar at the left and the hunger bar at the right (`PLAYER.md`, Health and Hunger). The air bar appears above the hunger bar, and only while air is not full (`PLAYER.md`, Air).
-- Each status bar is a small rounded glass sheet with its icon at the left, a row of segments in its colour (how many: `PLAYER.md`, Health, Hunger and Air; `game-mechanics/INTERFACE.md`, Interface: HUD) (health red, hunger orange, air blue) and its value as a number at the right. Segments that are not filled show in the empty segment colour (Interface: colour schemes).
+- Each status bar is a small rounded glass sheet with its icon at the left, a row of segments in its colour (how many: `PLAYER.md`, Health, Hunger and Air; `game-mechanics/INTERFACE.md`, Interface: HUD) (health red, hunger orange, air blue) and, on the health and the hunger bar, the value as a number at the right. The air bar shows no number. Segments that are not filled show in the empty segment colour (Interface: colour schemes).
 
 ## Inventory screen
 
@@ -78,8 +80,7 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
   - left: **Character**, a preview of the player's figure in a frosted well, and under it **Equipment**, a row of four equipment slots (head, body, legs, feet);
   - middle: **Backpack**, the grid of further slots (its size: `game-mechanics/MISC.md`, Stacking and inventory), and under it, under the label **Hotbar**, the hotbar row with the same selected slot as in play;
   - right: **Quick crafting**, an inner card with the small crafting grid (`RECIPES.md`; its size: `game-mechanics/RECIPES.md`, Recipes: grids) above an arrow pointing down to the result slot.
-- No label stands under the result slot. No label says how to close the screen.
-- The item list next to the inventory (`ITEMS.md`, The item list) is a panel of its own in the same look.
+- No label stands under the result slot.
 
 ## Workbench screen
 
@@ -87,7 +88,7 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 - Top row, its three parts equally high: at the left the **Character** preview, the same figure in the same frosted well as in the inventory; next to it the four equipment slots as one upright column (head, body, legs, feet from top to bottom); then, filling the rest of the row, the **Crafting** card with the workbench's larger grid, an arrow and the larger result slot under the label "Result".
 - Below the top row, the **Backpack** runs across the whole inner width of the panel, and the **Hotbar** row sits under it in the same columns. Slot size and gaps are those of the inventory.
 - The workbench screen has no quick crafting grid; that grid is only in the inventory.
-- No label stands under the result slot. No label says how to close the screen.
+- No label stands under the result slot.
 
 ## Other screens with slots
 
@@ -113,13 +114,13 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 
 ## New world screen
 
-- A panel titled "New world": **Name** (a text field, focused at first, holding the default name), **Seed** (a text field whose hint says that empty means a random seed), **Game mode** (a switch: Survival, Creative), **Difficulty** (a switch: Peaceful, Easy, Medium, Hard), then **Back** and **Create world** (primary).
+- A panel titled "New world": **Name** (a text field, focused at first, holding the default name), **Seed** (a text field whose hint says that empty means a random seed), **Game mode** (a switch: Survival, Creative), **Difficulty** (a switch: Peaceful, Easy, Medium, Hard), then **Back** and **Start** (primary).
 
 ## Settings
 
 - A panel titled "Settings". Under the title, the section names, Input, Sound, Graphics and Mods, stand in one switch row (`MENUS.md`, Settings).
 - Each setting is one row: its name and, where useful, a hint line at the left, its control at the right, a hairline under it.
-- Input: mouse sensitivity, a slider with its value. Sound: the volume, a slider with its value. Graphics, from the top: colour scheme (the Light and Dark switch), vertical sync (a toggle), view distance (a slider with its value), field of view (a slider with its value), anti-aliasing and shadows (each a Low, Medium, High switch and a toggle; while the toggle is off, the switch is dimmed and keeps its step, and the row's hint line reads "Off"), corner shading (a toggle).
+- Input: mouse sensitivity, a slider with its value. Sound: the loudness, a slider with its value. Graphics, from the top: colour scheme (the Light and Dark switch), vertical sync (a toggle), view distance (a slider with its value), field of view (a slider with its value), anti-aliasing and shadows (each a Low, Medium, High switch and a toggle; while the toggle is off, the switch is dimmed and keeps its step, and the row's hint line reads "Off"), corner shading (a toggle).
 - Mods: the script memory, a slider with one stop for each choice, labelled with its value in MiB, the chosen value at the right, the recommended minimum named below and its stop marked in the accent colour. While the choice is below the recommended minimum, a warning box says that scripts may be stopped.
 - A section taller than the panel scrolls, with a scrollbar at the right; a row cut off at the edge of the scrolling area is cut off there, not squeezed.
 - **Back** stands at the bottom left.
@@ -146,12 +147,12 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 
 ## Debug overlay
 
-- The debug overlay (`CONTROLS.md`, Debug overlay) shows its lines on small glass sheets in the top left and top right corners of the screen, in the fixed-width typeface (Interface: HUD).
+- The debug overlay (`CONTROLS.md`, Debug overlay) shows its lines on small glass sheets in the top left and top right corners of the screen, in the fixed-width typeface (Interface: HUD). The left sheet holds the position, the direction and the information about the world; the right sheet holds the performance numbers, such as the frame rate.
 
 ## Crosshair and block highlight
 
 - The crosshair is four short white arms around a free centre, with a soft dark halo, so it shows on bright and on dark ground.
-- The block highlight (`CONTROLS.md`, Block highlight and crosshair) is a light outline along the edges of the block the player points at, with a thin dark line just outside it and a faint light wash on its faces. It is light, not the accent green.
+- The block highlight (`CONTROLS.md`, Block highlight and crosshair) is a light outline along the edges of the block the player points at, with a thin dark line just outside it and a faint light wash on its faces. It is light, not the accent green. Its lines keep the same width on screen, however far away the block is.
 
 ## Icons
 
@@ -162,10 +163,4 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 
 ## Open questions
 
-- At the smallest window the game allows (`game-mechanics/MISC.md`, Window), the workbench panel is taller than the window. Is the interface then drawn smaller, does the panel scroll, or something else?
-- Which items go into the equipment slots before armour exists (`proposals/ARMOUR.md`)? Until it is decided, nothing can be put into them.
-- Where does the item list stand next to the inventory panel, and how does it look in detail?
-- Does the block highlight's outline keep its width on screen at every distance, or does it get thinner with the distance of the block?
-- Which lines does the debug overlay show on its left sheet and which on its right sheet?
-- What unit does the number at the right of the air bar show?
-- The main menu, the submenus and the opened message area carry short hint lines in the pictures (which keys choose, confirm, go back or close). Are they wanted, as the inventory's and the workbench's close label is not?
+- None at present.
