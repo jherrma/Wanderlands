@@ -40,6 +40,7 @@ Status: "operator" means confirmed by the operator. "Reference" means the grid a
 | Workbench | 2 by 2 | PP / PP (4 planks) | 1 workbench | reference |
 | Torch | 2 by 2 | K / S (coal or charcoal above a stick) | 4 torches, from coal and from charcoal alike | reference |
 | Furnace | 3 by 3 | CCC / C.C / CCC (8 cobblestone, the centre empty) | 1 furnace | reference |
+| Chest | 3 by 3 | PPP / P.P / PPP (8 planks of any tree type, the centre empty) | 1 chest | reference |
 | Pickaxe | 3 by 3 | MMM / .S. / .S. (3 material, 2 sticks) | 1 pickaxe | reference |
 | Axe | 3 by 3 | MM. / MS. / .S. (3 material, 2 sticks) | 1 axe | reference |
 | Shovel | 3 by 3 | .M. / .S. / .S. (1 material, 2 sticks) | 1 shovel | reference |

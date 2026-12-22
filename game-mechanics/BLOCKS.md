@@ -59,6 +59,7 @@ The block kinds of the MVP (`specification/BLOCKS.md`). The descriptor of each i
 | Fire | `wanderlands:block:fire` | open: whether how long it has burned is a state | open |
 | Workbench | `wanderlands:block:workbench` | none | open |
 | Furnace | `wanderlands:block:furnace` | facing: `north`, `south`, `east`, `west`; lit: yes or no | state: operator; id open |
+| Chest | `wanderlands:block:chest` | facing: `north`, `south`, `east`, `west`; joined: `none`, `left` or `right` | state: original; id original |
 | Torch | `wanderlands:block:torch` | facing: `up`, `north`, `south`, `east`, `west` | state: operator; id open |
 | Bed | `wanderlands:block:bed` | open: its direction and which of its two squares | open |
 | Fence | `wanderlands:block:fence` | none; it joins to the blocks next to it | open |
@@ -112,6 +113,7 @@ How to read the table:
 | Fire | open | open | passable | open | open | open | no | no | 15 | reference |
 | Workbench | yes | yes | solid | full | no | no | yes: opens the 3 by 3 crafting grid | no | 0 | reference |
 | Furnace | yes | yes | solid | full | no | no | yes: opens its screen | yes: one input, one fuel and one output slot | 13 while it burns, 0 otherwise | reference |
+| Chest | yes | yes | solid | a box 14 of 16 wide and deep and 14 of 16 high; a large chest is one box over both places | no | no | yes: opens its screen | yes: 27 slots (9 by 3); a large chest 54 (9 by 6) | 0 | reference |
 | Torch | yes | yes, on the side or top of a solid block | passable | a small block | yes | no | no | no | 14 | reference |
 | Bed | yes | yes, on a solid block, where both squares are free | solid | 2 by 1 squares; see [Blocks: shapes](#blocks-shapes) | open | no | yes: sets the spawn point; sleeping at night | no | 0 | reference |
 | Fence | yes | yes, on a solid block | solid | joins to the solid blocks next to it; see [Blocks: shapes](#blocks-shapes) | open | no | no | no | 0 | reference |
@@ -172,6 +174,7 @@ What each block kind drops, which tool it needs to drop anything, which tool cla
 | Fire | nothing | nothing | none | 0 | at once |
 | Workbench | itself, always | nothing | axe | 2.5 | 3.75 |
 | Furnace | itself, and every item in its slots | nothing | pickaxe | 3.5 | 5.25 |
+| Chest | itself, and every item in its slots | nothing | axe | 2.5 | 3.75 |
 | Torch | itself | nothing | none | 0 | at once |
 | Bed | itself | nothing | none | 0.2 | 0.3 |
 | Fence | itself | nothing | axe | 2 | 3 |
