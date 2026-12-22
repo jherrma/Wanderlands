@@ -94,9 +94,9 @@ These damage rules of the reference game are not decided for this game. Each is 
 
 ## Wear
 
-Hoe uses, by material (`specification/ITEMS.md`, Basic tools; `specification/TOOLS-AND-WEAPONS.md`, Wear). A hoe wears by one use for each block it tills. The hoe comes in six materials: wood, stone, copper, iron, gold and diamond. The reference game's material above diamond is not in the MVP. Status: operator.
+Uses of every tool and sword, by material (`specification/ITEMS.md`, Basic tools; `specification/TOOLS-AND-WEAPONS.md`, Wear). The axe, pickaxe, shovel, hoe and sword of one material last equally long. A hoe wears by one use for each block it tills. Each comes in six materials: wood, stone, copper, iron, gold and diamond. The reference game's material above diamond is not in the MVP. Status: operator.
 
-| Hoe | Uses | Status |
+| Material | Uses | Status |
 |---|---|---|
 | Wood | 59 | operator [wiki] |
 | Gold | 32 | operator [wiki] |
@@ -108,6 +108,5 @@ Hoe uses, by material (`specification/ITEMS.md`, Basic tools; `specification/TOO
 - Tilling is the same for the hoe of every material: the reference game's hoe tills alike in every material. Status: operator.
 - The uses are not powers of two, because they keep the reference game's values.
 - A tool that hits a creature and a sword that breaks a block each wear by one use. Status: operator.
-
-Open numbers, not yet decided (`specification/TOOLS-AND-WEAPONS.md`):
-- How many uses each other tool and each sword lasts, by material, the iron scissors included. The fishing rod does not wear out (`specification/ITEMS.md`).
+- The iron scissors last 238 uses. Status: operator [wiki].
+- The fishing rod does not wear out (`specification/ITEMS.md`).

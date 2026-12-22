@@ -80,6 +80,7 @@ Every heading of every file in this directory, and the terms they define, with t
 | Blocks: shapes (heading) | [BLOCKS.md](BLOCKS.md) |
 | Bonemeal | [RECIPES.md](RECIPES.md) |
 | Bread, dough | [RECIPES.md](RECIPES.md), [FURNACE.md](FURNACE.md), [FOOD.md](FOOD.md) |
+| Felling a tree (heading) | [BREAKING-TIMES.md](BREAKING-TIMES.md) |
 | Break progress (heading) | [BREAKING-TIMES.md](BREAKING-TIMES.md) |
 | Breaking times (heading) | [BREAKING-TIMES.md](BREAKING-TIMES.md) |
 | Breeding | [CREATURES.md](CREATURES.md) |

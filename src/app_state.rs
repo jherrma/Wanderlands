@@ -50,8 +50,9 @@ pub enum InGameOverlay {
     /// the furnace's place.
     Furnace,
     /// The screen of a used chest: its slots over the player's own
-    /// (`crate::blocks::kinds::chest`, `crate::hud`). [`UsedBlock`] holds the
-    /// chest's place.
+    /// (`crate::blocks::kinds::chest`, `crate::hud`).
+    /// [`UsedChest`](crate::blocks::kinds::chest::UsedChest) holds the places
+    /// of its blocks.
     Chest,
     /// The side panel of the debug world generation tool, in debug builds
     /// only (`specification/MENUS.md`, Debug world generation).
@@ -67,7 +68,8 @@ pub enum InGameOverlay {
 }
 
 /// The place of the block whose screen is open, such as the furnace whose
-/// slots the furnace screen shows. Set when the player uses the block.
+/// slots the furnace screen shows. Set when the player uses the block; a chest
+/// sets [`UsedChest`](crate::blocks::kinds::chest::UsedChest) instead.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UsedBlock(pub IVec3);
 

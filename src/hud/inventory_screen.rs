@@ -23,7 +23,8 @@
 //! item in the input slot is worked (`specification/RECIPES.md`, The furnace).
 //! The furnace keeps its slots and goes on working after the screen closes
 //! (`crate::blocks::furnace_work`). The chest screen shows what the used chest
-//! holds, which stays in it (`specification/INTERFACE.md`, Chest screens;
+//! holds, which stays in it, with twice the rows for a large chest
+//! (`specification/INTERFACE.md`, Chest screens;
 //! [`crate::blocks::kinds::chest`]).
 //!
 //! While it is open the mouse pointer is free and visible. The mouse moves
@@ -42,7 +43,7 @@ use bevy::window::PrimaryWindow;
 
 use crate::app_state::{InGameOverlay, UsedBlock, slots_open};
 use crate::assets::lookup::AssetLookup;
-use crate::blocks::kinds::chest::{CHEST_SLOTS, Chest};
+use crate::blocks::kinds::chest::{self, CHEST_SLOTS, UsedChest};
 use crate::blocks::kinds::furnace::{Furnace, FurnaceSlot};
 use crate::blocks::kinds::workbench::{GRID_HEIGHT, GRID_WIDTH};
 use crate::inventory::pointer::{DropHeldStack, HeldStack};
@@ -77,8 +78,10 @@ pub const INVENTORY_TITLE: &str = "Inventory";
 pub const WORKBENCH_TITLE: &str = "Workbench";
 /// The title of the furnace screen (`FEATURE-NAMES.md`).
 pub const FURNACE_TITLE: &str = "Furnace";
-/// The title of the chest screen (`FEATURE-NAMES.md`).
+/// The titles of the chest screen, for a single and a large chest
+/// (`FEATURE-NAMES.md`).
 pub const CHEST_TITLE: &str = "Chest";
+pub const LARGE_CHEST_TITLE: &str = "Large chest";
 /// The small labels over the parts of the screens (`FEATURE-NAMES.md`).
 pub const CHARACTER_LABEL: &str = "Character";
 pub const BACKPACK_LABEL: &str = "Backpack";
@@ -97,10 +100,11 @@ const PANEL: Vec2 = Vec2::new(row_width(GRID_COLUMNS) + 2.0 * PANEL_PADDING, 610
 const CHARACTER: Vec2 = Vec2::new(118.0, row_width(EquipmentSlot::ALL.len()));
 const CARD: Vec2 = Vec2::new(326.0, CHARACTER.y);
 const PARTS_GAP: f32 = 10.0;
-/// The rows of a chest's slots, each as wide as the backpack's, and the height
-/// of its panel, which has them in the place of the top row and its labels.
-const CHEST_ROWS: usize = CHEST_SLOTS / GRID_COLUMNS;
-const CHEST_PANEL_HEIGHT: f32 = PANEL.y - LABEL_ROOM - CHARACTER.y + row_width(CHEST_ROWS);
+/// The height of the panel of a chest with `rows` rows of slots, which has them
+/// in the place of the top row and its labels.
+const fn chest_panel_height(rows: usize) -> f32 {
+    PANEL.y - LABEL_ROOM - CHARACTER.y + row_width(rows)
+}
 /// The room from the top of a part's label to the part, and between the top row
 /// and the label of the backpack. These and the sizes below that name no other
 /// source are measured from the approved mockups (`assets-src/ui-mockups/`).
@@ -400,13 +404,20 @@ fn spawn_furnace_screen(commands: Commands, mut pictures: ScreenPictures) {
 
 /// Spawns the screen of a used chest: its slots over the backpack, and none of
 /// the parts that the other screens have there (`specification/INTERFACE.md`,
-/// Chest screens).
-fn spawn_chest_screen(commands: Commands) {
+/// Chest screens). The slots stand in rows as wide as the backpack's.
+fn spawn_chest_screen(commands: Commands, used: Option<Res<UsedChest>>) {
+    let slots = used.map_or(CHEST_SLOTS, |used| used.0.slots());
+    let rows = slots / GRID_COLUMNS;
+    let title = if slots > CHEST_SLOTS {
+        LARGE_CHEST_TITLE
+    } else {
+        CHEST_TITLE
+    };
     spawn_panels(
         commands,
         InGameOverlay::Chest,
-        CHEST_TITLE,
-        CHEST_PANEL_HEIGHT,
+        title,
+        chest_panel_height(rows),
         |panel| {
             panel
                 .spawn(Node {
@@ -414,7 +425,7 @@ fn spawn_chest_screen(commands: Commands) {
                     ..column()
                 })
                 .with_children(|chest| {
-                    spawn_slot_grid(chest, (GRID_COLUMNS, CHEST_ROWS), |slot| {
+                    spawn_slot_grid(chest, (GRID_COLUMNS, rows), |slot| {
                         (ChestSlotView(slot), slot_frame())
                     });
                 });
@@ -790,6 +801,7 @@ fn click_slots(
     chest_slots: Query<(&ChestSlotView, &RelativeCursorPosition)>,
     mut store: Option<ResMut<ChunkStore>>,
     used: Option<Res<UsedBlock>>,
+    used_chest: Option<Res<UsedChest>>,
     mode: Option<Res<GameMode>>,
     panels: Query<&RelativeCursorPosition, IsPanel>,
     mut drops: MessageWriter<DropHeldStack>,
@@ -815,13 +827,15 @@ fn click_slots(
     }
     if chest_open
         && (presses.takes_most() || presses.buttons().into_iter().any(shift_left))
-        && let Some(chest) = used_chest(store.as_deref_mut(), used.as_deref())
+        && let Some((store, used)) = store.as_deref_mut().zip(used_chest.as_deref())
     {
-        if let Some(slot) = chest_slot {
-            chest.give(slot, &mut inventory);
-        } else if let Some(slot) = slot {
-            chest.take(slot, &mut inventory);
-        }
+        store.change_chest(used.0, |slots| {
+            if let Some(slot) = chest_slot {
+                chest::give(slots, slot, &mut inventory);
+            } else if let Some(slot) = slot {
+                chest::take(slots, slot, &mut inventory);
+            }
+        });
     }
     if presses.takes_most() && slot == Some(Slot::Output) {
         inventory.shift_click_output(&mut held.0, mode);
@@ -839,8 +853,10 @@ fn click_slots(
                 inventory.click(slot, &mut held.0, button, mode);
             }
         } else if let Some(slot) = chest_slot {
-            if let Some(chest) = used_chest(store.as_deref_mut(), used.as_deref()) {
-                chest.click(slot, &mut held.0, button);
+            if let Some((store, used)) = store.as_deref_mut().zip(used_chest.as_deref()) {
+                store.change_chest(used.0, |slots| {
+                    chest::click(slots, slot, &mut held.0, button);
+                });
             }
         } else if let Some((view, _)) = furnace_slots
             .iter()
@@ -861,14 +877,6 @@ fn click_slots(
             drops.write(DropHeldStack);
         }
     }
-}
-
-/// The chest whose screen is open, to change.
-fn used_chest<'a>(
-    store: Option<&'a mut ChunkStore>,
-    used: Option<&UsedBlock>,
-) -> Option<&'a mut Chest> {
-    store?.chest_mut(used?.0)
 }
 
 /// Puts the stack on the pointer where the pointer is, or at the slot that a
@@ -961,7 +969,7 @@ fn show_furnace(
     reason = "a system: each argument is one thing it reads or shows"
 )]
 fn show_chest(
-    used: Option<Res<UsedBlock>>,
+    used: Option<Res<UsedChest>>,
     store: Option<Res<ChunkStore>>,
     mut icons: ResMut<ItemIcons>,
     mut images: Option<ResMut<Assets<Image>>>,
@@ -976,12 +984,9 @@ fn show_chest(
     if !changed && new_views.is_empty() {
         return;
     }
-    let chest = store
-        .as_deref()
-        .zip(used.as_deref())
-        .and_then(|(store, used)| store.chest(used.0));
+    let shown = store.as_deref().zip(used.as_deref());
     for (view, children) in &views {
-        let stack = chest.and_then(|chest| chest.slots.get(view.0)?.as_ref());
+        let stack = shown.and_then(|(store, used)| store.chest_slot(used.0, view.0));
         let icon =
             stack.and_then(|stack| icons.icon(stack, images.as_deref_mut(), lookup.as_deref()));
         show_stack(stack, icon, children, &mut pictures, &mut labels);
@@ -1021,6 +1026,7 @@ fn show_held_stack(
 mod tests {
     use super::*;
     use crate::app_state::{AppState, PauseState};
+    use crate::blocks::kinds::chest::ChestPlaces;
     use crate::hud::character::CharacterPreview;
     use crate::hud::hotbar::HotbarPlugin;
     use crate::hud::slots::{SlotLabel, slot_label};
@@ -1700,6 +1706,8 @@ mod tests {
 
     /// Where the used chest of the tests below stands.
     const CHEST_PLACE: IVec3 = IVec3::new(4, 64, 4);
+    /// Where the lower half stands when it is a large one.
+    const LOWER_PLACE: IVec3 = IVec3::new(5, 64, 4);
 
     /// The world app with the chest screen open, the stacks `chest` in the
     /// first slots of the chest, `own` in those of the hotbar, and `held` on
@@ -1720,15 +1728,39 @@ mod tests {
             .init_resource::<ButtonInput<KeyCode>>()
             .insert_resource(HeldStack(held))
             .insert_resource(store)
-            .insert_resource(UsedBlock(CHEST_PLACE));
+            .insert_resource(UsedChest(ChestPlaces::single(CHEST_PLACE)));
+        set_overlay(&mut app, InGameOverlay::Chest);
+        app
+    }
+
+    /// [`chest_open`] with a large chest, whose upper half holds `upper` and
+    /// whose lower half `lower`, each from its first slot.
+    fn large_chest_open(upper: &[ItemStack], lower: &[ItemStack], own: &[ItemStack]) -> App {
+        let mut app = chest_open(upper, own, None);
+        set_overlay(&mut app, InGameOverlay::None);
+        let mut store = app.world_mut().resource_mut::<ChunkStore>();
+        if let Some(placed) = store.chest_mut(LOWER_PLACE) {
+            for (slot, stack) in placed.slots.iter_mut().zip(lower) {
+                *slot = Some(stack.clone());
+            }
+        }
+        app.insert_resource(UsedChest(ChestPlaces {
+            upper: CHEST_PLACE,
+            lower: Some(LOWER_PLACE),
+        }));
         set_overlay(&mut app, InGameOverlay::Chest);
         app
     }
 
     /// What the slot `slot` of the used chest holds.
     fn in_chest(app: &App, slot: usize) -> Option<ItemStack> {
+        in_half(app, CHEST_PLACE, slot)
+    }
+
+    /// What the slot `slot` of the chest block at `place` holds.
+    fn in_half(app: &App, place: IVec3, slot: usize) -> Option<ItemStack> {
         let store = app.world().resource::<ChunkStore>();
-        store.chest(CHEST_PLACE)?.slots.get(slot)?.clone()
+        store.chest(place)?.slots.get(slot)?.clone()
     }
 
     fn own(app: &App, slot: Slot) -> Option<ItemStack> {
@@ -1829,6 +1861,80 @@ mod tests {
         assert_eq!(in_chest(&app, 0), None);
         assert_eq!(own(&app, Slot::Hotbar(0)), Some(ItemStack::new(COAL, 40)));
         assert_eq!(held(&app), None, "nothing on the pointer");
+    }
+
+    #[test]
+    fn a_large_chest_shows_54_slots_the_upper_half_first() {
+        // specification/INTERFACE.md, Chest screens: the title and the rows;
+        // specification/BLOCKS.md, Chest: its upper rows are one half.
+        let mut app =
+            large_chest_open(&[ItemStack::new(COAL, 12)], &[ItemStack::new(COAL, 7)], &[]);
+        app.update();
+        let mut texts = app.world_mut().query::<&Text>();
+        let texts: Vec<String> = texts.iter(app.world()).map(|text| text.0.clone()).collect();
+        assert!(texts.iter().any(|text| text == "Large chest"), "{texts:?}");
+        assert!(!texts.iter().any(|text| text == "Chest"), "{texts:?}");
+        let mut views = app.world_mut().query::<(&ChestSlotView, &Children)>();
+        let shown: Vec<(usize, String)> = views
+            .iter(app.world())
+            .map(|(view, children)| {
+                let labels = children
+                    .iter()
+                    .filter(|&child| app.world().get::<SlotLabel>(child).is_some())
+                    .filter_map(|child| app.world().get::<Text>(child));
+                (view.0, labels.map(|text| text.0.clone()).collect())
+            })
+            .collect();
+        let wanted: Vec<(usize, String)> = (0..54)
+            .map(|slot| {
+                let label = match slot {
+                    0 => slot_label(COAL, 12, false),
+                    27 => slot_label(COAL, 7, false),
+                    _ => String::new(),
+                };
+                (slot, label)
+            })
+            .collect();
+        assert_eq!(shown, wanted);
+    }
+
+    #[test]
+    fn clicks_in_the_lower_rows_of_a_large_chest_change_its_other_half() {
+        // specification/BLOCKS.md, Chest: either half keeps its own items.
+        let mut app = large_chest_open(&[], &[ItemStack::new(COAL, 7)], &[]);
+        point_at_chest(&mut app, Some(27));
+        click(&mut app, MouseButton::Left);
+        assert_eq!(held(&app), Some(ItemStack::new(COAL, 7)));
+        assert_eq!(in_half(&app, LOWER_PLACE, 0), None);
+        point_at_chest(&mut app, Some(53));
+        click(&mut app, MouseButton::Left);
+        assert_eq!(held(&app), None);
+        assert_eq!(
+            in_half(&app, LOWER_PLACE, 26),
+            Some(ItemStack::new(COAL, 7))
+        );
+        shift_click(&mut app);
+        assert_eq!(in_half(&app, LOWER_PLACE, 26), None);
+        assert_eq!(own(&app, Slot::Hotbar(0)), Some(ItemStack::new(COAL, 7)));
+    }
+
+    #[test]
+    fn a_shift_click_fills_the_stacks_of_both_halves_before_an_empty_slot() {
+        // specification/BLOCKS.md, Chest: two halves are one large chest.
+        let mut app = large_chest_open(
+            &[ItemStack::new(DIRT, 1)],
+            &[ItemStack::new(COAL, 60)],
+            &[ItemStack::new(COAL, 10)],
+        );
+        point_at(&mut app, Some(Slot::Hotbar(0)), true);
+        shift_click(&mut app);
+        assert_eq!(own(&app, Slot::Hotbar(0)), None);
+        assert_eq!(
+            in_half(&app, LOWER_PLACE, 0),
+            Some(ItemStack::new(COAL, 64))
+        );
+        assert_eq!(in_chest(&app, 0), Some(ItemStack::new(DIRT, 1)));
+        assert_eq!(in_chest(&app, 1), Some(ItemStack::new(COAL, 6)));
     }
 
     #[test]
@@ -2014,6 +2120,37 @@ mod tests {
                 assert!((chest.min.x - own.min.x).abs() < 0.01, "{slot}: {chest:?}");
                 assert!(chest.max.y < own.min.y, "{slot}: {chest:?}, {own:?}");
                 assert!((chest.width() - own.width()).abs() < 0.01);
+            }
+
+            // A large chest is in the middle of the window, 564 by 702, and ends
+            // where a single chest does. Its lowest row is where that one's is,
+            // but in a window too low for it, where only it is drawn smaller.
+            let last = place_of::<ChestSlotView>(app, |found| found.0 == CHEST_SLOTS - 1);
+            app.insert_resource(UsedChest(ChestPlaces {
+                upper: CHEST_PLACE,
+                lower: Some(LOWER_PLACE),
+            }));
+            set_overlay(app, InGameOverlay::None);
+            set_overlay(app, InGameOverlay::Chest);
+            app.update();
+            app.update();
+            let large_last = place_of::<ChestSlotView>(app, |found| found.0 == 2 * CHEST_SLOTS - 1);
+            if size.y >= 702.0 + 2.0 * 8.0 {
+                assert!(
+                    near(large_last.unwrap_or_default().0, last.unwrap_or_default().0),
+                    "at {size}: {large_last:?}, {last:?}"
+                );
+            }
+            let large = place_of::<InventoryPanel>(app, |_| true)
+                .unwrap_or_default()
+                .0;
+            assert!(
+                (large.max.y - panel.max.y).abs() <= 1.0 && large.min.y >= 7.0,
+                "at {size}: {large:?}, {panel:?}"
+            );
+            assert!(large.center().abs_diff_eq(size / 2.0, 1.0), "{large:?}");
+            if size.y == 720.0 {
+                assert_eq!(large.size(), Vec2::new(564.0, 702.0));
             }
         }
     }

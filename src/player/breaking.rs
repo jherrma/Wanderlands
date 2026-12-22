@@ -18,6 +18,7 @@ use std::time::Duration;
 
 use bevy::prelude::*;
 
+use crate::blocks::kinds::chest;
 use crate::blocks::kinds::door::{self, Half};
 use crate::blocks::kinds::plants::Plant;
 use crate::blocks::kinds::torch;
@@ -181,7 +182,8 @@ pub(crate) fn break_with_attached<G: BlockEditor>(
 }
 
 /// Breaks the block `id` at `pos` as [`break_block`] does; a door's other
-/// half goes with it and gives nothing.
+/// half goes with it and gives nothing, and the other half of a large chest
+/// stays as a single one (`specification/BLOCKS.md`, Chest).
 pub(super) fn break_whole<G: BlockEditor>(
     world: &mut G,
     pos: IVec3,
@@ -189,7 +191,11 @@ pub(super) fn break_whole<G: BlockEditor>(
     tool: Option<Tool>,
 ) -> Option<BlockBroken> {
     let states = (id == door::ID).then(|| world.block_states(pos));
+    let other_chest = chest::other_half(world, pos);
     let done = break_block(world, pos, id, tool)?;
+    if let Some(other) = other_chest {
+        chest::make_single(world, other);
+    }
     if let Some(other) = states.and_then(|states| door::other_half(world, pos, &states)) {
         world.remove_block(other);
     }
