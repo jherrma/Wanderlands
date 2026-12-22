@@ -1,11 +1,11 @@
 {
  "frames": {
   "item-list-light-1280x720": 2,
-  "item-list-dark-1280x720": 518,
-  "item-list-light-854x480": 1041,
-  "item-list-dark-854x480": 1557,
-  "item-list-search-light-1280x720": 2080,
-  "item-list-light-1920x1080": 2498
+  "item-list-dark-1280x720": 537,
+  "item-list-light-854x480": 1079,
+  "item-list-dark-854x480": 1614,
+  "item-list-search-light-1280x720": 2156,
+  "item-list-light-1920x1080": 2593
  },
  "scales": {
   "item-list-light-1280x720": 0.9653,
@@ -16,5 +16,5 @@
   "item-list-light-1920x1080": 1.0
  },
  "list_width": 288,
- "count": 3013
+ "count": 3127
 }

@@ -16,7 +16,8 @@
 use bevy::math::IVec3;
 
 use super::plants::WHEAT_SEEDS_ID;
-use crate::blocks::state::{BlockStates, GROWTH_STAGE};
+use crate::blocks::soil_water::DISTANCES;
+use crate::blocks::state::{BlockStates, GROWTH_STAGE, NO, WET, YES};
 use crate::food::{CARROT_ID, POTATO_ID};
 use crate::items::stack::ItemStack;
 use crate::items::tools::{Tool, ToolClass};
@@ -189,14 +190,38 @@ pub fn ticks_per_stage(draw: u64) -> u64 {
     total / u64::from(GROWN_STAGE)
 }
 
-/// Whether the tilled dirt at `soil` is wet: water lies within
-/// [`WETTING_DISTANCE`] blocks of it to the sides, diagonals included, at
-/// its own level; water above or below that level does not wet it
-/// (`game-mechanics/CROPS.md`, Crops). `is_water` tells whether a place
-/// holds water.
-pub fn is_wet(soil: IVec3, is_water: impl Fn(IVec3) -> bool) -> bool {
+/// Whether tilled dirt with the states `states` is wet. It is dry when the
+/// states do not say, as in a save made before they did.
+pub fn is_wet(states: &BlockStates) -> bool {
+    states.get(WET) == Some(YES)
+}
+
+/// The states `states` of tilled dirt, made wet or dry.
+pub fn with_wet(states: &BlockStates, wet: bool) -> BlockStates {
+    let mut states = states.clone();
+    // Both are valid state values.
+    let _ = states.set(WET, if wet { YES } else { NO });
+    states
+}
+
+/// For each distance from 1 block to [`WETTING_DISTANCE`], nearest first,
+/// whether water that can wet the tilled dirt at `soil` lies that far away:
+/// at its own level only, the distance being the larger of the two sideways
+/// distances (`game-mechanics/CROPS.md`, Crops). `is_water` tells whether a
+/// place holds water.
+pub fn water_near(soil: IVec3, is_water: impl Fn(IVec3) -> bool) -> [bool; DISTANCES] {
     let reach = WETTING_DISTANCE;
-    (-reach..=reach).any(|dx| (-reach..=reach).any(|dz| is_water(soil + IVec3::new(dx, 0, dz))))
+    let mut near = [false; DISTANCES];
+    for dx in -reach..=reach {
+        for dz in -reach..=reach {
+            // The tilled dirt itself, at distance 0, is no water.
+            let distance = dx.abs().max(dz.abs()) as usize;
+            if let Some(found) = distance.checked_sub(1).and_then(|at| near.get_mut(at)) {
+                *found = *found || is_water(soil + IVec3::new(dx, 0, dz));
+            }
+        }
+    }
+    near
 }
 
 #[cfg(test)]
@@ -326,7 +351,8 @@ mod tests {
             IVec3::new(-4, 0, 3),
             IVec3::new(4, 0, -4),
         ] {
-            assert!(is_wet(soil, |pos| pos == soil + at), "water at {at}");
+            let near = water_near(soil, |pos| pos == soil + at);
+            assert_eq!(near, [false, false, false, true], "water at {at}");
         }
         for at in [
             IVec3::new(5, 0, 0),
@@ -334,8 +360,8 @@ mod tests {
             IVec3::new(1, 1, 0),
             IVec3::new(0, -1, 1),
         ] {
-            assert!(!is_wet(soil, |pos| pos == soil + at), "water at {at}");
+            let near = water_near(soil, |pos| pos == soil + at);
+            assert_eq!(near, [false; DISTANCES], "water at {at}");
         }
-        assert!(!is_wet(soil, |_| false), "no water, dry");
     }
 }

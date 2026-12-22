@@ -11,7 +11,8 @@ This file states how the interface looks, as goal states: the two colour schemes
 - Text stays readable over any world scene, by day and by night, in both colour schemes (Interface: contrast).
 - All interface text uses one proportional typeface, in the sizes and weights of Interface: text. The debug overlay uses a fixed-width typeface.
 - Every size of the interface grows and shrinks together with the interface's scale (Interface: units).
-- Every panel fits fully inside the window, down to the smallest window the game allows (`game-mechanics/MISC.md`, Window). Where a panel would be larger than the window, the interface is drawn smaller until it fits; the panel itself never scrolls and is never cut off. Panels that stand side by side are fitted together as one.
+- Every panel fits fully inside the window, down to the smallest window the game allows (`game-mechanics/MISC.md`, Window). Where a panel would be larger than the window, the panel is drawn smaller until it fits; the panel itself never scrolls and is never cut off. Panels that stand side by side are fitted together as one.
+- The hotbar and its bars are the same size whatever screen is open: a panel that is drawn smaller to fit leaves them as they are.
 - No screen shows a line that says which keys choose, confirm, go back or close: not the main menu, the submenus, the screens with slots or the message area.
 
 ## Colour schemes
@@ -71,7 +72,7 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 
 ## Hotbar and status bars
 
-- The hotbar is one glass sheet holding all its slots, centred at the bottom of the screen (Interface: HUD). Each slot shows the number of the key that chooses it (`CONTROLS.md`), small at its top left.
+- The hotbar is one glass sheet holding all its slots, centred at the bottom of the screen (Interface: HUD). No slot shows a number.
 - The hotbar stays in its place at the bottom of the screen, with the health, hunger and air bars above it, while the inventory, the workbench, the furnace or another screen with slots is open. Such a screen has no hotbar of its own: its panel stands centred in the room above the hotbar and its bars, and the hotbar's slots take and give items as the panel's slots do.
 - The selected slot has a thick green ring with a soft green glow.
 - The hotbar shows no name plate for the selected item.
@@ -159,7 +160,9 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 
 ## Debug overlay
 
-- The debug overlay (`CONTROLS.md`, Debug overlay) shows its lines on small glass sheets in the top left and top right corners of the screen, in the fixed-width typeface (Interface: HUD). The left sheet holds the position, the direction and the information about the world; the right sheet holds the performance numbers, such as the frame rate.
+- The debug overlay (`CONTROLS.md`, Debug overlay) shows its lines on small glass sheets in the top left and top right corners of the screen, in the fixed-width typeface (Interface: HUD).
+- The left sheet holds, one line each and in this order: the game's name and version; the frame rate in frames per second; the player's position as its x, y and z coordinates to one decimal place; the block the player is in, as whole coordinates; the chunk the player is in, as its two numbers; the direction the player faces, as north, east, south or west; the biome at the player; and the light level at the player.
+- The right sheet holds, one line each and in this order: the world's seed; the view distance in chunks; the number of chunks drawn; the game ticks per second; and the script memory used, of the script memory limit.
 
 ## Crosshair and block highlight
 

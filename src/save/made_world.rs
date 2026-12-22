@@ -16,9 +16,10 @@ use crate::world::block_world::{
 use crate::world::registry::{AIR, BlockKind, BlockRegistry};
 use crate::world::streaming::{MadeWorld, SetBlockError};
 
-#[cfg(test)]
-use super::chunk::LocalPlace;
-use super::chunk::{BAND_PLACES, BANDS, BandBlocks, ChunkSave, GroundItem, HIGHEST_FLUID_LEVEL};
+use super::chunk::{
+    BAND_PLACES, BANDS, BandBlocks, ChunkSave, GroundItem, HIGHEST_FLUID_LEVEL, LocalPlace,
+    PlacedSoil,
+};
 
 /// Every place of a chunk, as places inside it.
 #[cfg(test)]
@@ -68,6 +69,17 @@ pub fn capture_chunk(world: &MadeWorld, chunk: IVec2) -> Option<ChunkSave> {
             position: item.position,
             velocity: item.velocity,
             ticks_lying: item.ticks_lying,
+        })
+        .collect();
+    save.soils = world
+        .soil_waits_in(chunk)
+        .filter_map(|(pos, wait)| {
+            let place = LocalPlace::new(
+                u8::try_from(pos.x - corner.x).ok()?,
+                u16::try_from(pos.y).ok()?,
+                u8::try_from(pos.z - corner.y).ok()?,
+            );
+            Some(PlacedSoil { place, wait })
         })
         .collect();
     Some(save)
@@ -227,9 +239,9 @@ fn put_band<'a>(
 /// cannot be put back, the world is left as it was.
 pub fn restore_chunk(world: &mut MadeWorld, saved: &ChunkSave) -> Result<(), SetBlockError> {
     let chunk = saved.chunk();
-    if BlockWorld::chunk_corner(chunk).is_none() {
+    let Some(corner) = BlockWorld::chunk_corner(chunk) else {
         return Err(SetBlockError::NotMade(chunk));
-    }
+    };
     let mut kinds = vec![AIR; CHUNK_PLACES].into_boxed_slice();
     let mut states = BTreeMap::new();
     let mut levels = Vec::new();
@@ -281,6 +293,9 @@ pub fn restore_chunk(world: &mut MadeWorld, saved: &ChunkSave) -> Result<(), Set
             item.velocity,
             item.ticks_lying,
         );
+    }
+    for soil in &saved.soils {
+        world.load_soil_wait(soil.place.in_world(corner), soil.wait);
     }
     Ok(())
 }

@@ -12,7 +12,7 @@ use crate::blocks::breaking::{LAVA_ID, WATER_ID};
 use crate::blocks::crop_growth::CropWorld;
 use crate::blocks::family::is_see_through;
 use crate::blocks::kinds::air::AIR_ID;
-use crate::blocks::kinds::crops::{self, Crop};
+use crate::blocks::kinds::crops::{self, Crop, TILLED_DIRT_ID};
 use crate::blocks::kinds::door::{self, Door, Half};
 use crate::blocks::kinds::furnace;
 use crate::blocks::kinds::leaves::{self, Leaves};
@@ -23,6 +23,7 @@ use crate::blocks::kinds::torch::Mount;
 use crate::blocks::kinds::wood::{Log, LogAxis, WoodBlock, WoodKind};
 use crate::blocks::leaf_decay::LeafWorld;
 use crate::blocks::shape::{Shape, shape_at};
+use crate::blocks::soil_water::{SoilWorld, Soils};
 use crate::blocks::state::{BlockStates, NO_STATES};
 use crate::blocks::state::{FACING, ORIENTATION, TREE_TYPE};
 use crate::blocks::tree_type::{TreeType, tree_of};
@@ -250,6 +251,32 @@ impl CropWorld for MadeWorld {
     fn set_stage(&mut self, pos: IVec3, id: &str, stage: u8) -> bool {
         self.set_block_with_states(pos, id, &crops::stage_states(stage))
             .is_ok()
+    }
+}
+
+/// Tilled dirt turns wet and dry in the made world.
+impl SoilWorld for MadeWorld {
+    fn loaded_stamp(&self, pos: IVec3) -> Option<u64> {
+        let chunk = BlockWorld::chunk_of(pos);
+        self.is_made(chunk)
+            .then(|| MadeWorld::chunk_block_stamp(self, chunk))
+    }
+
+    fn take_soils(&mut self) -> Soils {
+        std::mem::take(self.soils_mut())
+    }
+
+    fn put_soils(&mut self, soils: Soils) {
+        *self.soils_mut() = soils;
+    }
+
+    /// The block stays what it is, so neither falling nor the fluids wake.
+    fn set_wet(&mut self, pos: IVec3, wet: bool) {
+        if MadeWorld::block_id(self, pos) == Some(TILLED_DIRT_ID) {
+            let states = crops::with_wet(MadeWorld::block_states(self, pos), wet);
+            // The place holds this block already, so it can be put there.
+            let _ = self.load_block(pos, TILLED_DIRT_ID, &states, None);
+        }
     }
 }
 

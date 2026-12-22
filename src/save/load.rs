@@ -1108,6 +1108,121 @@ mod tests {
         }
     }
 
+    /// Tilled dirt 2 blocks from the water at [`POURED`]: it turns wet or dry
+    /// 16 seconds, 320 ticks, after the water comes or goes
+    /// (`game-mechanics/CROPS.md`, Crops).
+    const TILLED: IVec3 = IVec3::new(2, 151, 0);
+
+    /// [`app_with_fluids`] in a new world where tilled dirt turns wet and dry,
+    /// with water at [`POURED`] that stays where it is and tilled dirt at
+    /// [`TILLED`].
+    fn tilled_beside_water(folder: &DataFolder) -> App {
+        let mut app = app_with_crops(folder);
+        enter_new_world(&mut app, IVec2::ZERO);
+        set_block(&mut app, TILLED, "wanderlands:block:tilled_dirt");
+        set_block(&mut app, POURED, WATER);
+        app
+    }
+
+    /// [`app`] with crops and tilled dirt, one game tick for each update.
+    fn app_with_crops(folder: &DataFolder) -> App {
+        use crate::blocks::crop_growth::CropGrowthPlugin;
+        use crate::tick::{TICK, TICKS_PER_SECOND};
+        use bevy::time::TimeUpdateStrategy;
+        let mut app = app(folder);
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(TICK))
+            .insert_resource(Time::<Fixed>::from_hz(TICKS_PER_SECOND))
+            .add_sub_state::<crate::app_state::PauseState>()
+            .add_plugins(CropGrowthPlugin::<MadeWorld>::default());
+        app
+    }
+
+    /// The updates until the tilled dirt is wet or dry, as `to` says; `None`
+    /// if that takes longer than a minute.
+    fn until_wet(app: &mut App, to: bool) -> Option<u32> {
+        (0..=60 * 20).find(|_| {
+            let world = app.world().resource::<MadeWorld>();
+            let reached = crate::blocks::kinds::crops::is_wet(world.block_states(TILLED)) == to;
+            if !reached {
+                app.update();
+            }
+            reached
+        })
+    }
+
+    fn update(app: &mut App, times: u32) {
+        for _ in 0..times {
+            app.update();
+        }
+    }
+
+    /// Checks that tilled dirt which has waited 200 of its 320 ticks to turn
+    /// wet, and then to turn dry, goes on with the 120 left after `then`, in
+    /// which a few ticks may pass.
+    fn goes_on_after(then: impl Fn(App, &DataFolder) -> App) {
+        for to in [true, false] {
+            let (folder, _scratch) = scratch();
+            let mut app = tilled_beside_water(&folder);
+            if !to {
+                assert!(until_wet(&mut app, true).is_some(), "it is wet");
+                set_block(&mut app, POURED, "wanderlands:block:air");
+            }
+            update(&mut app, 200);
+            let mut app = then(app, &folder);
+            let left = until_wet(&mut app, to);
+            assert!(
+                left.is_some_and(|left| (110..=121).contains(&left)),
+                "to wet {to}: about 120 ticks are left, not {left:?}"
+            );
+        }
+    }
+
+    // specification/WORLD.md, Saves: a world loads back as it was saved.
+    #[test]
+    fn tilled_dirt_goes_on_turning_wet_or_dry_after_the_world_is_saved_and_loaded() {
+        goes_on_after(|mut app, folder| {
+            save(&mut app);
+            let id = world_id(&app);
+            let mut anew = app_with_crops(folder);
+            anew.world_mut()
+                .spawn(Body::at(middle_of(IVec2::ZERO), 0.0));
+            opening(folder, id).enter(anew.world_mut());
+            update(&mut anew, 2);
+            anew
+        });
+    }
+
+    // Tilled dirt whose part of the world is not loaded waits, as the fluids
+    // do.
+    #[test]
+    fn tilled_dirt_waits_while_its_part_of_the_world_is_unloaded() {
+        goes_on_after(|mut app, _| {
+            walk_to(&mut app, IVec2::new(20, 0));
+            assert_eq!(block(&app, TILLED), None, "the chunk is unloaded");
+            update(&mut app, 500);
+            walk_to(&mut app, IVec2::ZERO);
+            app
+        });
+    }
+
+    // game-mechanics/CROPS.md, Crops: while the game is paused, tilled dirt
+    // does not turn wet or dry.
+    #[test]
+    fn tilled_dirt_waits_while_the_game_is_paused() {
+        use crate::app_state::PauseState;
+        let set_pause = |app: &mut App, to: PauseState| {
+            app.world_mut()
+                .resource_mut::<NextState<PauseState>>()
+                .set(to);
+        };
+        goes_on_after(|mut app, _| {
+            set_pause(&mut app, PauseState::Paused);
+            update(&mut app, 500);
+            set_pause(&mut app, PauseState::Playing);
+            app
+        });
+    }
+
     // A save made while the player goes on playing does not stop the fluids.
     #[test]
     fn a_fluid_still_spreading_goes_on_in_the_world_that_was_saved() {

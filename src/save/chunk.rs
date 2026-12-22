@@ -1,7 +1,7 @@
 //! One chunk of a save: its blocks, the levels of its fluids, the items
-//! lying in it, its furnaces and the fluids still spreading in it
-//! (`specification/WORLD.md`, Saves; `specification/FLUIDS.md`, Water and the
-//! world).
+//! lying in it, its furnaces, the fluids still spreading in it and the tilled
+//! dirt turning wet or dry in it (`specification/WORLD.md`, Saves;
+//! `specification/FLUIDS.md`, Water and the world).
 //!
 //! A chunk is 16 by 16 columns (`game-mechanics/WORLD.md`, Chunks). Its
 //! height is kept in bands of 16 levels. Each band names its blocks by full
@@ -39,6 +39,7 @@ use serde::{Deserialize, Serialize};
 use crate::blocks::breaking::{LAVA_ID, WATER_ID};
 use crate::blocks::kinds::air::AIR_ID;
 use crate::blocks::kinds::furnace::{Furnace, FurnaceSlots};
+use crate::blocks::soil_water::{DISTANCES, SoilWait};
 use crate::blocks::state::{BlockStates, MAX_STATES, NO_STATES, is_valid_state_part};
 use crate::ids::{current_block_id, is_earlier_form_id, is_valid_id};
 use crate::items::stack::ItemStack;
@@ -293,6 +294,15 @@ pub struct SpreadingFluid {
     pub ticks_left: u32,
 }
 
+/// A tilled dirt on its way to turning wet or dry
+/// (`game-mechanics/CROPS.md`, Crops). Its waits count only while its chunk
+/// is loaded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlacedSoil {
+    pub place: LocalPlace,
+    pub wait: SoilWait,
+}
+
 /// One chunk as a save holds it.
 #[derive(Debug, Clone)]
 pub struct ChunkSave {
@@ -301,6 +311,7 @@ pub struct ChunkSave {
     pub ground_items: Vec<GroundItem>,
     pub furnaces: Vec<PlacedFurnace>,
     pub spreading: Vec<SpreadingFluid>,
+    pub soils: Vec<PlacedSoil>,
 }
 
 /// Two chunks are equal when every place holds the same block and fluid
@@ -311,6 +322,7 @@ impl PartialEq for ChunkSave {
             && self.ground_items == other.ground_items
             && self.furnaces == other.furnaces
             && self.spreading == other.spreading
+            && self.soils == other.soils
             && (0..BANDS).all(
                 |band| match (self.bands.get(&band), other.bands.get(&band)) {
                     (None, None) => true,
@@ -334,6 +346,7 @@ impl ChunkSave {
             ground_items: Vec::new(),
             furnaces: Vec::new(),
             spreading: Vec::new(),
+            soils: Vec::new(),
         }
     }
 
@@ -635,12 +648,17 @@ fn encode_band_layout(band: &Band, with_states: bool) -> Vec<u8> {
     out
 }
 
-/// The JSON form of a chunk's items, furnaces and spreading fluids.
+/// The JSON form of a chunk's items, furnaces, spreading fluids and tilled
+/// dirt turning wet or dry.
 #[derive(Serialize, Deserialize, Default)]
 struct Extras {
     ground_items: Vec<GroundItemJson>,
     furnaces: Vec<FurnaceJson>,
     spreading: Vec<SpreadingJson>,
+    /// None in a save made before tilled dirt turned wet and dry gradually;
+    /// an older game leaves it out.
+    #[serde(default)]
+    soils: Vec<SoilJson>,
 }
 
 /// Positions and speeds are kept as the bits of their numbers, so they read
@@ -673,6 +691,15 @@ struct FurnaceJson {
 struct SpreadingJson {
     place: LocalPlace,
     ticks_left: u32,
+}
+
+/// The numbers of a [`SoilWait`], under the same names.
+#[derive(Serialize, Deserialize)]
+struct SoilJson {
+    place: LocalPlace,
+    coming: [u16; DISTANCES],
+    last: u8,
+    gone: u16,
 }
 
 fn bits(v: Vec3) -> [u32; 3] {
@@ -710,6 +737,16 @@ fn encode_extras(chunk: &ChunkSave) -> Vec<u8> {
             .map(|s| SpreadingJson {
                 place: s.place,
                 ticks_left: s.ticks_left,
+            })
+            .collect(),
+        soils: chunk
+            .soils
+            .iter()
+            .map(|s| SoilJson {
+                place: s.place,
+                coming: s.wait.coming,
+                last: s.wait.last,
+                gone: s.wait.gone,
             })
             .collect(),
     };
@@ -785,7 +822,8 @@ impl<'a> Bytes<'a> {
 /// Reads a chunk's stored bytes. Each band whose bytes are cut off, whose
 /// checksum does not match or which breaks the layout becomes a damaged
 /// band; bands that cannot even be found are damaged too. Damaged extras
-/// leave the chunk without items, furnaces or spreading fluids. `None` when
+/// leave the chunk without items, furnaces, spreading fluids or tilled dirt
+/// turning wet or dry. `None` when
 /// the bytes are not a chunk or are of another chunk than `expected`.
 pub fn decode(bytes: &[u8], expected: IVec2) -> Option<(ChunkSave, ChunkDamage)> {
     let mut input = Bytes { data: bytes, at: 0 };
@@ -835,6 +873,7 @@ pub fn decode(bytes: &[u8], expected: IVec2) -> Option<(ChunkSave, ChunkDamage)>
                 save.ground_items = extras.ground_items;
                 save.furnaces = extras.furnaces;
                 save.spreading = extras.spreading;
+                save.soils = extras.soils;
             }
             _ => damage.extras = true,
         }
@@ -985,12 +1024,13 @@ fn read_states(input: &mut Bytes) -> Option<BlockStates> {
     Some(states)
 }
 
-/// The items, furnaces and spreading fluids, kept only if every one of them
-/// is valid.
+/// The items, furnaces, spreading fluids and tilled dirt turning wet or dry,
+/// kept only if every one of them is valid.
 struct ReadExtras {
     ground_items: Vec<GroundItem>,
     furnaces: Vec<PlacedFurnace>,
     spreading: Vec<SpreadingFluid>,
+    soils: Vec<PlacedSoil>,
 }
 
 fn read_extras(input: &mut Bytes) -> Option<ReadExtras> {
@@ -1054,10 +1094,26 @@ fn read_extras(input: &mut Bytes) -> Option<ReadExtras> {
             })
         })
         .collect::<Option<Vec<_>>>()?;
+    let soils = extras
+        .soils
+        .into_iter()
+        .map(|s| {
+            let valid = s.place.is_inside() && usize::from(s.last) <= DISTANCES;
+            valid.then_some(PlacedSoil {
+                place: s.place,
+                wait: SoilWait {
+                    coming: s.coming,
+                    last: s.last,
+                    gone: s.gone,
+                },
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
     Some(ReadExtras {
         ground_items,
         furnaces,
         spreading,
+        soils,
     })
 }
 
@@ -1081,6 +1137,7 @@ pub(crate) mod tests {
             LocalPlace::new(3, HIGHEST_LEVEL as u16, 9),
             "a_pack:block:odd_block",
         );
+        set(LocalPlace::new(7, 70, 5), "wanderlands:block:tilled_dirt");
         // More than 256 ids in one band, so its indices need two bytes.
         for i in 0..300u16 {
             let place = LocalPlace::new((i % 16) as u8, 200 + i / 256, ((i / 16) % 16) as u8);
@@ -1117,6 +1174,14 @@ pub(crate) mod tests {
         save.spreading.push(SpreadingFluid {
             place: LocalPlace::new(5, 70, 2),
             ticks_left: 3,
+        });
+        save.soils.push(PlacedSoil {
+            place: LocalPlace::new(7, 70, 5),
+            wait: SoilWait {
+                coming: [0, 0, 41, 7],
+                last: 3,
+                gone: 0,
+            },
         });
         save
     }
@@ -1393,6 +1458,45 @@ pub(crate) mod tests {
     // the edge of a frame, where the header, a length or a checksum is cut,
     // and at every 29th place of the rest: a cut inside the bytes of a frame
     // is read the same way wherever it falls, as a frame that is not whole.
+    /// A chunk with no blocks whose extras are the JSON `extras`, read back.
+    fn read_with_extras(extras: &str) -> Option<(ChunkSave, ChunkDamage)> {
+        let mut bytes = encode(&ChunkSave::new(IVec2::ZERO));
+        // The mark, the chunk's x and z and the count of bands, which is 0.
+        bytes.truncate(4 + 4 + 4 + 1);
+        bytes.extend_from_slice(&(extras.len() as u32).to_le_bytes());
+        bytes.extend_from_slice(extras.as_bytes());
+        bytes.extend_from_slice(&checksum(extras.as_bytes()).to_le_bytes());
+        decode(&bytes, IVec2::ZERO)
+    }
+
+    // specification/WORLD.md, Saves: a newer game opens an older save.
+    #[test]
+    fn a_chunk_saved_before_tilled_dirt_had_waits_reads_whole() {
+        let read = read_with_extras(r#"{"ground_items":[],"furnaces":[],"spreading":[]}"#);
+        assert!(read.is_some_and(|(save, damage)| save.soils.is_empty() && !damage.extras));
+    }
+
+    // AGENTS.md, rule 28: bad input is reported, never a crash.
+    #[test]
+    fn a_broken_wait_of_tilled_dirt_is_reported_as_damage() {
+        let place = r#"{"x":1,"y":70,"z":1}"#;
+        let good = format!(r#"{{"place":{place},"coming":[1,2,3,4],"last":4,"gone":0}}"#);
+        for (soil, whole) in [
+            (good.clone(), true),
+            (good.replace(r#""last":4"#, r#""last":5"#), false),
+            (good.replace(r#""gone":0"#, r#""gone":70000"#), false),
+            (good.replace(r#""gone":0"#, r#""gone":-1"#), false),
+            (good.replace("[1,2,3,4]", "[1,2,3]"), false),
+            (good.replace(r#""x":1"#, r#""x":16"#), false),
+        ] {
+            let read = read_with_extras(&format!(
+                r#"{{"ground_items":[],"furnaces":[],"spreading":[],"soils":[{soil}]}}"#
+            ));
+            let kept = read.map(|(save, damage)| (save.soils.len(), damage.extras));
+            assert_eq!(kept, Some((usize::from(whole), !whole)), "{soil}");
+        }
+    }
+
     #[test]
     fn a_cut_off_chunk_never_crashes() {
         let chunk = IVec2::new(0, 0);
