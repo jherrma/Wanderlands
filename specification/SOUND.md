@@ -29,6 +29,13 @@ These are the events of the MVP that make a sound, by group. A creature's sounds
 - **Fishing.** Casting the line, the hook landing in water, and a fish biting (`ITEMS.md`).
 - **Creatures.** Each kind of creature has its own sounds: a sound it makes now and then, a sound when it is hurt and a sound when it dies (`MOBS.md`). A creature that attacks up close makes a sound as it strikes, before the hit lands (`MOBS.md`, Attacking); the archer's is the arrow being shot. The cackler laughs before its blast, and the blast has a sound of its own. The murkling's sound while it hunts is its chitter, which it makes besides its sound now and then.
 
+## Sounds of nature
+
+- By day, while the player is near trees, birds chirp now and then.
+- By night, while the player is near trees, an owl calls now and then.
+- By night, while the player is near high grass, crickets chirp.
+- These sounds come from where the trees and the high grass are, are quiet, and stop when the player moves away.
+
 ## Open questions
 
 - None open in this section.
