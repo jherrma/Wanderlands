@@ -8,7 +8,7 @@ This file states how the main menu and the other menus look and behave, as goal 
 - The menu column sits on the left side of the screen, on top of the scene. It is a frosted glass panel, which keeps the text readable over any part of the scene (`INTERFACE.md`, Main menu).
 - The column shows, from top to bottom:
   - the game's name, with no line describing the game under it;
-  - first, the **Continue** button, which continues the last played world. Under it, the name of that world and the time it was last played;
+  - first, the **Continue** button, which continues the last played world. Under it, the name of that world and the time it was last played, which is when the player last left it;
   - when no world has been played yet, or the last played world was deleted, **Continue** is replaced by the **New world** button, and no world line is shown;
   - below that, the **Saved worlds** button, which opens the world list, where the player browses the saved worlds;
   - then the **Settings** button, which opens the settings (see Settings);

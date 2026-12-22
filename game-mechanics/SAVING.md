@@ -55,6 +55,7 @@ Inside the data folder:
 | The settings, at the top level | The player's settings (`specification/MENUS.md`, Settings). | operator |
 | The key bindings, at the top level | The player's keys and controller buttons (`specification/CONTROLS.md`). | operator |
 | `worlds/` | One `.wlworld` file per saved world (Save file). | operator |
+| The last played world, at the top level | Which world was played last, and when (`specification/MENUS.md`, The main menu). | operator |
 
 Asset packs and feature packs, when they arrive (`proposals/PACKS.md`, `proposals/FEATURE-PACKS.md`), are kept in the data folder too; their place in it is set with the packs.
 
