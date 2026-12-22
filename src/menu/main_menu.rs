@@ -283,6 +283,8 @@ fn spawn_column(
             Node {
                 width: percent(100),
                 height: percent(100),
+                // The column is only as tall as what it holds.
+                align_items: AlignItems::Center,
                 ..default()
             },
         ))
@@ -796,6 +798,39 @@ mod tests {
         assert_eq!(buttons.len(), MAIN_BUTTONS.len());
         for button in buttons {
             assert!(inside(button, column), "{button:?} in {column:?}");
+        }
+    }
+
+    #[test]
+    fn the_column_ends_a_margin_below_its_last_button_and_stands_centred() {
+        // specification/INTERFACE.md, Main menu: only as tall as what it
+        // holds needs, at the left, centred from top to bottom.
+        let empty = Scratch::new("menu-height-empty");
+        let played = Scratch::new("menu-height-played");
+        assert!(played.save("aaaaaaaa", "Green Valley", 100).is_some());
+        let size = Vec2::new(1280.0, 900.0);
+        for (what, folder) in [("New world", &empty), ("Continue", &played)] {
+            let mut app = crate::menu::laid_out_menu(1.0, size, folder.folder().clone());
+            app.update();
+            app.update();
+            let column = crate::menu::place_of::<MenuColumn>(&mut app, |_| true);
+            let last = MAIN_BUTTONS[MAIN_BUTTONS.len() - 1];
+            let last = crate::menu::place_of::<MenuAction>(&mut app, |action| *action == last);
+            assert!(column.is_some() && last.is_some(), "{what}: laid out");
+            let (Some((column, _)), Some((last, _))) = (column, last) else {
+                return;
+            };
+            let (below, beside) = (column.max.y - last.max.y, last.min.x - column.min.x);
+            assert!(
+                (below - beside).abs() <= 1.0,
+                "{what}: {below} below the last button, {beside} beside it"
+            );
+            let (above, under) = (column.min.y, size.y - column.max.y);
+            assert!(
+                (above - under).abs() <= 1.0,
+                "{what}: {above} above the column, {under} under it"
+            );
+            assert!(column.center().x < size.x / 2.0, "{what}: at the left");
         }
     }
 

@@ -112,16 +112,18 @@ def scr_main_menu(name, x, y, c, night):
     f = F(name, x, y, "#000000")
     world(f, night)
     cx, cw = 56, 380
-    glass(f, c, cx, 56, cw, H - 112)
+    ch = 484                        # as tall as its content, 32 below the last button
+    cy = (H - ch) / 2
+    glass(f, c, cx, cy, cw, ch)
     bx, bw = cx + 32, cw - 64
-    f.text(bx, 92, "Wanderlands", 40, c["text"], "Bold", lineHeight=48, name="game name")
-    label(f, c, bx, 146, "A blocky world to wander, dig and build.", 14)
-    button(f, c, bx, 214, "Continue", "primary", "focused", w=bw, h=48)
-    f.text(bx, 274, "Green Valley", 13, c["text"], "Semi Bold", lineHeight=16, name="world name")
-    label(f, c, bx, 292, "Last played: 2026-12-22 14:05", 12)
-    button(f, c, bx, 340, "Saved worlds", "secondary", "normal", w=bw, h=48)
-    button(f, c, bx, 400, "Settings", "secondary", "hover", w=bw, h=48)
-    button(f, c, bx, 460, "Quit", "secondary", "normal", w=bw, h=48)
+    f.text(bx, cy + 36, "Wanderlands", 40, c["text"], "Bold", lineHeight=48, name="game name")
+    label(f, c, bx, cy + 90, "A blocky world to wander, dig and build.", 14)
+    button(f, c, bx, cy + 158, "Continue", "primary", "focused", w=bw, h=48)
+    f.text(bx, cy + 218, "Green Valley", 13, c["text"], "Semi Bold", lineHeight=16, name="world name")
+    label(f, c, bx, cy + 236, "Last played: 2026-12-22 14:05", 12)
+    button(f, c, bx, cy + 284, "Saved worlds", "secondary", "normal", w=bw, h=48)
+    button(f, c, bx, cy + 344, "Settings", "secondary", "hover", w=bw, h=48)
+    button(f, c, bx, cy + 404, "Quit", "secondary", "normal", w=bw, h=48)
     f.text(W - 24 - 200, H - 36, "Version 0.1.0", 12, "#FFFFFF", "Medium", w=200, align="right", name="version",
            effects=[{"type": "dropShadow", "color": "#00000099", "offset": [0, 1], "radius": 3}])
     # variant: no world yet

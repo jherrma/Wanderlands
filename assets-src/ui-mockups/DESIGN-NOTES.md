@@ -375,8 +375,9 @@ Open, not drawn (each with a proposal):
 
 All at 1280 by 720; file names end in `-light.png` and `-dark.png`.
 
-- **Main menu** (`main-menu-*`): a glass column at the left (380 wide, 56 from the screen
-  edges) over the scene. From top to bottom: the game's name (40 bold), one line describing
+- **Main menu** (`main-menu-*`): a glass column at the left (380 wide, 56 from the left
+  edge) over the scene, only as tall as what it holds (32 below the last button) and centred
+  from top to bottom. From top to bottom: the game's name (40 bold), one line describing
   the game, Continue as the primary button with the focus ring, under it the name of the last
   world and "Last played:" with date and time, then Saved worlds, Settings and Quit as
   secondary buttons (all 316 wide, 48 high, 12 apart). A hint line at the foot of the column.
