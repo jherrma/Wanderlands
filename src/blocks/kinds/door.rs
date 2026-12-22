@@ -199,9 +199,9 @@ pub fn panel_at(world: &(impl BlockAccess + ?Sized), pos: IVec3) -> Option<(Vec3
     Some(door.panel_in_world(pos, other_is_door))
 }
 
-/// One step to the right of a player who looks at a door facing `facing`,
+/// One step to the right of a player who looks at a block facing `facing`,
 /// standing on the side it faces.
-fn right_of(facing: Facing) -> IVec3 {
+pub(crate) fn right_of(facing: Facing) -> IVec3 {
     let n = facing.normal();
     IVec3::new(n.z, 0, -n.x)
 }

@@ -61,6 +61,13 @@ Open questions:
 - Rounding up to the next tick breaks the order of materials in some cells: on the grass block and gravel, the iron and the diamond shovel both take 0.15 seconds and the gold shovel takes 0.1; on dirt and sand, the copper and the iron shovel both take 0.15 seconds. `specification/BLOCKS.md` (Breaking rules) says each material is faster than the one below it. Resolved: equal times in some cells are accepted as a result of rounding up to a tick. Status: operator.
 - Resolved: the axe is faster on wooden stairs, the fence and the fence gate, as on logs and planks. Status: operator.
 
+## Felling a tree
+
+`specification/BLOCKS.md` (Trees, Felling a tree). origin: original.
+
+- Felling takes the time of one log with the axe in hand, and half of that time more for each further log that comes down: with n logs, (n + 1) / 2 times the time of one log. Status: operator.
+- Each log that comes down wears the axe by one use. Status: operator.
+
 ## Break progress
 
 What the player sees while a block is being broken. The goal is in `specification/BLOCKS.md` (Breaking rules). The look of the cracks is our own art; its sizes follow [ART-STYLE.md](ART-STYLE.md).

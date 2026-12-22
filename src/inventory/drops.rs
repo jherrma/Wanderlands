@@ -943,6 +943,18 @@ mod tests {
         assert!(!item.can_pick_up, "as an item the player drops");
     }
 
+    #[test]
+    fn the_stack_on_the_pointer_is_dropped_when_the_chest_screen_closes() {
+        // specification/ITEMS.md, The inventory screen: an item still held
+        // on the pointer when the screen closes is dropped into the world.
+        let mut app = screen_open_holding(None);
+        set_overlay(&mut app, InGameOverlay::None);
+        set_overlay(&mut app, InGameOverlay::Chest);
+        app.insert_resource(HeldStack(Some(ItemStack::new(DIRT, 7))));
+        set_overlay(&mut app, InGameOverlay::None);
+        assert_eq!(lying_and_held(&app), (vec![ItemStack::new(DIRT, 7)], None));
+    }
+
     /// `inventory` with `stack` put into its crafting grid slot `slot`.
     fn with_in_grid(mut inventory: Inventory, slot: usize, stack: ItemStack) -> Inventory {
         let mut held = Some(stack);

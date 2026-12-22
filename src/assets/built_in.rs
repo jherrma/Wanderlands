@@ -41,6 +41,38 @@ pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/textures/blocks/chest_front.png"),
     ),
     (
+        "wanderlands:block/chest_front_left",
+        include_bytes!("../../assets/textures/blocks/chest_front_left.png"),
+    ),
+    (
+        "wanderlands:block/chest_front_right",
+        include_bytes!("../../assets/textures/blocks/chest_front_right.png"),
+    ),
+    (
+        "wanderlands:block/chest_back_left",
+        include_bytes!("../../assets/textures/blocks/chest_back_left.png"),
+    ),
+    (
+        "wanderlands:block/chest_back_right",
+        include_bytes!("../../assets/textures/blocks/chest_back_right.png"),
+    ),
+    (
+        "wanderlands:block/chest_top_north",
+        include_bytes!("../../assets/textures/blocks/chest_top_north.png"),
+    ),
+    (
+        "wanderlands:block/chest_top_east",
+        include_bytes!("../../assets/textures/blocks/chest_top_east.png"),
+    ),
+    (
+        "wanderlands:block/chest_top_south",
+        include_bytes!("../../assets/textures/blocks/chest_top_south.png"),
+    ),
+    (
+        "wanderlands:block/chest_top_west",
+        include_bytes!("../../assets/textures/blocks/chest_top_west.png"),
+    ),
+    (
         "wanderlands:block/sand",
         include_bytes!("../../assets/textures/blocks/sand.png"),
     ),
