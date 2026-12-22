@@ -6,8 +6,8 @@
 //! sets the simulation distance too (issue #644), corner shading (issue #566),
 //! the shadows and the anti-aliasing, each switched on or off and with a
 //! quality step (issues #569, #647 and #679), the volume of all sounds and
-//! the mouse sensitivity (issue #646), the field of view (issue #828) and the
-//! colour scheme of the interface (issue #875). The file is read once at
+//! the mouse sensitivity (issue #646), the turn speed of a controller's right
+//! stick (issue #273), the field of view (issue #828) and the colour scheme of the interface (issue #875). The file is read once at
 //! start; a missing file is a new player and gives the defaults, and a file that cannot be read or understood is reported in
 //! the log and also gives the defaults, never a crash (rule 28). The
 //! settings page writes the file whenever the player changes a setting.
@@ -129,6 +129,28 @@ pub fn nearest_sensitivity(percent: u32) -> u32 {
         below
     };
     nearest.clamp(MIN_SENSITIVITY, MAX_SENSITIVITY)
+}
+
+/// The slowest turn speed of a controller's right stick the player can set, in
+/// degrees per second at full push (`game-mechanics/CONTROLLER.md`).
+pub const MIN_TURN_SPEED: u32 = 60;
+
+/// The fastest turn speed the player can set, in degrees per second.
+pub const MAX_TURN_SPEED: u32 = 360;
+
+/// The step of the turn speed setting, in degrees per second. No spec sets
+/// it; it is our own pick.
+pub const TURN_SPEED_STEP: u32 = 10;
+
+/// The turn speed a new player starts with, in degrees per second.
+pub const STARTING_TURN_SPEED: u32 = 180;
+
+/// The turn speed nearest to `degrees` per second that the setting offers: a
+/// multiple of [`TURN_SPEED_STEP`] from [`MIN_TURN_SPEED`] to
+/// [`MAX_TURN_SPEED`], the lower one when two are equally near.
+pub fn nearest_turn_speed(degrees: u32) -> u32 {
+    let degrees = degrees.clamp(MIN_TURN_SPEED, MAX_TURN_SPEED);
+    (degrees + (TURN_SPEED_STEP - 1) / 2) / TURN_SPEED_STEP * TURN_SPEED_STEP
 }
 
 /// The narrowest field of view the player can set, in degrees from the
@@ -510,6 +532,12 @@ pub struct Settings {
     /// (`specification/MENUS.md`, Settings). A file written before the
     /// setting existed starts it at [`STARTING_SENSITIVITY`].
     pub mouse_sensitivity: u32,
+    /// How fast the right stick of a controller turns the view at full push,
+    /// in degrees per second: [`MIN_TURN_SPEED`] to [`MAX_TURN_SPEED`] in
+    /// steps of [`TURN_SPEED_STEP`] (`specification/MENUS.md`, Settings;
+    /// `game-mechanics/CONTROLLER.md`). A file written before the setting
+    /// existed starts it at [`STARTING_TURN_SPEED`].
+    pub controller_turn_speed: u32,
     /// The field of view: the angle the view of play shows from the bottom
     /// to the top of the picture, in degrees, [`MIN_FIELD_OF_VIEW`] to
     /// [`MAX_FIELD_OF_VIEW`] in steps of [`FIELD_OF_VIEW_STEP`]
@@ -537,6 +565,7 @@ impl Default for Settings {
             anti_aliasing: STARTING_ANTI_ALIASING_SETTING,
             volume: STARTING_VOLUME,
             mouse_sensitivity: STARTING_SENSITIVITY,
+            controller_turn_speed: STARTING_TURN_SPEED,
             field_of_view: STARTING_FIELD_OF_VIEW,
             script_memory: STARTING_SCRIPT_MEMORY,
         }
@@ -545,7 +574,7 @@ impl Default for Settings {
 
 impl Settings {
     /// The settings with the view distance, the volume, the mouse
-    /// sensitivity, the field of view and the script memory made valid, each
+    /// sensitivity, the controller turn speed, the field of view and the script memory made valid, each
     /// the nearest choice, and with a quality step that is off replaced by
     /// the starting step.
     pub fn checked(self) -> Self {
@@ -555,6 +584,7 @@ impl Settings {
             view_distance: nearest_distance(self.view_distance),
             volume: nearest_volume(self.volume),
             mouse_sensitivity: nearest_sensitivity(self.mouse_sensitivity),
+            controller_turn_speed: nearest_turn_speed(self.controller_turn_speed),
             field_of_view: nearest_field_of_view(self.field_of_view),
             script_memory: nearest_script_memory(self.script_memory, largest_script_memory()),
             ..self
@@ -607,6 +637,19 @@ impl Settings {
     pub fn set_mouse_sensitivity(&mut self, percent: u32) {
         self.mouse_sensitivity = percent;
         *self = self.checked();
+    }
+
+    /// Sets the turn speed of a controller's right stick to the step nearest to
+    /// `degrees` per second, within its range.
+    pub fn set_controller_turn_speed(&mut self, degrees: u32) {
+        self.controller_turn_speed = degrees;
+        *self = self.checked();
+    }
+
+    /// How fast a controller's right stick turns the view at full push, in
+    /// radians per second.
+    pub fn stick_turn_radians(&self) -> f32 {
+        (nearest_turn_speed(self.controller_turn_speed) as f32).to_radians()
     }
 
     /// Sets the field of view to the step nearest to `degrees`, within its
@@ -927,6 +970,7 @@ mod file_tests {
             },
             volume: 35,
             mouse_sensitivity: MAX_SENSITIVITY,
+            controller_turn_speed: MAX_TURN_SPEED,
             field_of_view: MAX_FIELD_OF_VIEW,
             script_memory: SCRIPT_MEMORY_CHOICES[0],
             ..start
@@ -939,6 +983,7 @@ mod file_tests {
                 && changed.anti_aliasing.step != start.anti_aliasing.step
                 && changed.volume != start.volume
                 && changed.mouse_sensitivity != start.mouse_sensitivity
+                && changed.controller_turn_speed != start.controller_turn_speed
                 && changed.field_of_view != start.field_of_view
                 && changed.script_memory != start.script_memory,
             "every setting is off its starting value"
@@ -1176,6 +1221,32 @@ mod file_tests {
                 (MIN_SENSITIVITY..=MAX_SENSITIVITY).contains(&read)
                     && read.is_multiple_of(SENSITIVITY_STEP),
                 "{written}% read as {read}%"
+            );
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_file_with_a_controller_turn_speed_the_game_does_not_offer_gives_a_valid_one() {
+        // game-mechanics/CONTROLLER.md: 60 to 360 degrees per second, 180 at
+        // the start. A value that is no number is damage: reported, and the
+        // settings start at their defaults.
+        let root = scratch("no-step-turn-speed");
+        let file = settings_file(&root);
+        for (written, wanted) in [
+            ("0", 60),
+            ("59", 60),
+            ("361", 360),
+            ("4294967295", 360),
+            ("-1", 180),
+            ("\"fast\"", 180),
+        ] {
+            let json = format!("{{\"version\": 1, \"controller_turn_speed\": {written}}}");
+            assert!(std::fs::write(&file, json).is_ok());
+            assert_eq!(
+                load_settings(&file).controller_turn_speed,
+                wanted,
+                "{written}"
             );
         }
         let _ = std::fs::remove_dir_all(root);

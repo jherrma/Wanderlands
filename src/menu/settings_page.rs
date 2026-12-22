@@ -3,7 +3,9 @@
 //! menu. Its settings are split into sections by topic (issue #646), in this
 //! order:
 //!
-//! - Input: a slider for the mouse sensitivity, in percent.
+//! - Input: a slider for the mouse sensitivity, in percent, and one for the
+//!   turn speed of a controller's right stick, in degrees per second (issue
+//!   #273).
 //! - Sound: a slider for the loudness of all sounds, in percent
 //!   (`game-mechanics/SOUND.md`, Loudness setting).
 //! - Graphics: the colour scheme of the interface, a switch with the two
@@ -59,10 +61,10 @@ use crate::assets::lookup::AssetLookup;
 use crate::controls::{Action, Controls};
 use crate::settings::{
     ColourScheme, DISTANCE_CHOICES, FIELD_OF_VIEW_STEP, MAX_FIELD_OF_VIEW, MAX_SENSITIVITY,
-    MAX_VOLUME, MIN_FIELD_OF_VIEW, MIN_SENSITIVITY, Quality, QualitySetting,
-    RECOMMENDED_SCRIPT_MEMORY, SENSITIVITY_STEP, Settings, VOLUME_STEP, largest_script_memory,
-    nearest_field_of_view, nearest_script_memory, nearest_sensitivity, nearest_volume,
-    script_memory_choices, store_settings,
+    MAX_TURN_SPEED, MAX_VOLUME, MIN_FIELD_OF_VIEW, MIN_SENSITIVITY, MIN_TURN_SPEED, Quality,
+    QualitySetting, RECOMMENDED_SCRIPT_MEMORY, SENSITIVITY_STEP, Settings, TURN_SPEED_STEP,
+    VOLUME_STEP, largest_script_memory, nearest_field_of_view, nearest_script_memory,
+    nearest_sensitivity, nearest_turn_speed, nearest_volume, script_memory_choices, store_settings,
 };
 use crate::storage::DataFolder;
 use crate::text::font::{interface_text, painted_text, text_font};
@@ -81,12 +83,15 @@ pub const COLOUR_SCHEME_LABEL: &str = "Colour scheme";
 pub const VIEW_DISTANCE_LABEL: &str = "View distance";
 pub const LOUDNESS_LABEL: &str = "Loudness";
 pub const MOUSE_SENSITIVITY_LABEL: &str = "Mouse sensitivity";
+pub const CONTROLLER_TURN_SPEED_LABEL: &str = "Controller turn speed";
 pub const FIELD_OF_VIEW_LABEL: &str = "Field of view";
 pub const SCRIPT_MEMORY_LABEL: &str = "Script memory";
 /// The hint lines of the settings that need one.
 const COLOUR_SCHEME_HINT: &str = "Light or dark interface.";
 const LOUDNESS_HINT: &str = "All sounds, from silent to full.";
 const MOUSE_SENSITIVITY_HINT: &str = "How far the view turns for one movement of the mouse.";
+const CONTROLLER_TURN_SPEED_HINT: &str =
+    "How fast the right stick turns the view when pushed all the way.";
 const SCRIPT_MEMORY_HINT: &str = "How much memory all scripts may use together.";
 /// The two lines of the warning of a script memory below the recommended
 /// minimum.
@@ -129,7 +134,10 @@ impl SettingsSection {
     /// is left out where the game does not offer shadows.
     fn rows(self) -> Vec<SettingsAction> {
         match self {
-            SettingsSection::Input => vec![SettingsAction::Slider(SliderKind::MouseSensitivity)],
+            SettingsSection::Input => vec![
+                SettingsAction::Slider(SliderKind::MouseSensitivity),
+                SettingsAction::Slider(SliderKind::ControllerTurnSpeed),
+            ],
             SettingsSection::Sound => vec![SettingsAction::Slider(SliderKind::Loudness)],
             SettingsSection::Graphics => [
                 SettingsAction::ColourScheme,
@@ -284,6 +292,11 @@ pub fn sensitivity_text(percent: u32) -> String {
     format!("{percent}%")
 }
 
+/// The text beside the controller turn speed slider, in degrees per second.
+pub fn turn_speed_text(degrees: u32) -> String {
+    format!("{degrees}°/s")
+}
+
 /// The text beside the field of view slider, in degrees.
 pub fn field_of_view_text(degrees: u32) -> String {
     format!("{degrees}°")
@@ -307,6 +320,8 @@ pub enum SliderKind {
     ViewDistance,
     Loudness,
     MouseSensitivity,
+    /// How fast a controller's right stick turns the view (issue #273).
+    ControllerTurnSpeed,
     /// The field of view of the camera of play (issue #828).
     FieldOfView,
     /// The memory all scripts may use together (issue #859).
@@ -326,6 +341,10 @@ const LOUDNESS_LAST_STOP: usize = (MAX_VOLUME / VOLUME_STEP) as usize;
 const SENSITIVITY_LAST_STOP: usize =
     ((MAX_SENSITIVITY - MIN_SENSITIVITY) / SENSITIVITY_STEP) as usize;
 
+/// The last stop of the controller turn speed slider: one stop for each step
+/// from [`MIN_TURN_SPEED`] to [`MAX_TURN_SPEED`].
+const TURN_SPEED_LAST_STOP: usize = ((MAX_TURN_SPEED - MIN_TURN_SPEED) / TURN_SPEED_STEP) as usize;
+
 /// The last stop of the field of view slider: one stop for each step from
 /// [`MIN_FIELD_OF_VIEW`] to [`MAX_FIELD_OF_VIEW`].
 const FIELD_OF_VIEW_LAST_STOP: usize =
@@ -342,10 +361,11 @@ fn distance_stop(chunks: u32) -> usize {
 
 impl SliderKind {
     /// Every kind, in the order of their declaration.
-    const ALL: [SliderKind; 5] = [
+    const ALL: [SliderKind; 6] = [
         SliderKind::ViewDistance,
         SliderKind::Loudness,
         SliderKind::MouseSensitivity,
+        SliderKind::ControllerTurnSpeed,
         SliderKind::FieldOfView,
         SliderKind::ScriptMemory,
     ];
@@ -356,6 +376,7 @@ impl SliderKind {
             SliderKind::ViewDistance => DISTANCE_LAST_STOP,
             SliderKind::Loudness => LOUDNESS_LAST_STOP,
             SliderKind::MouseSensitivity => SENSITIVITY_LAST_STOP,
+            SliderKind::ControllerTurnSpeed => TURN_SPEED_LAST_STOP,
             SliderKind::FieldOfView => FIELD_OF_VIEW_LAST_STOP,
             SliderKind::ScriptMemory => script_memory_choices(largest_script_memory()).len() - 1,
         }
@@ -369,6 +390,10 @@ impl SliderKind {
             SliderKind::MouseSensitivity => {
                 ((nearest_sensitivity(settings.mouse_sensitivity) - MIN_SENSITIVITY)
                     / SENSITIVITY_STEP) as usize
+            }
+            SliderKind::ControllerTurnSpeed => {
+                ((nearest_turn_speed(settings.controller_turn_speed) - MIN_TURN_SPEED)
+                    / TURN_SPEED_STEP) as usize
             }
             SliderKind::FieldOfView => {
                 ((nearest_field_of_view(settings.field_of_view) - MIN_FIELD_OF_VIEW)
@@ -399,6 +424,9 @@ impl SliderKind {
             SliderKind::MouseSensitivity => {
                 settings.set_mouse_sensitivity(MIN_SENSITIVITY + stop as u32 * SENSITIVITY_STEP)
             }
+            SliderKind::ControllerTurnSpeed => {
+                settings.set_controller_turn_speed(MIN_TURN_SPEED + stop as u32 * TURN_SPEED_STEP)
+            }
             SliderKind::FieldOfView => {
                 settings.set_field_of_view(MIN_FIELD_OF_VIEW + stop as u32 * FIELD_OF_VIEW_STEP)
             }
@@ -416,6 +444,7 @@ impl SliderKind {
             SliderKind::ViewDistance => distance_text(settings.view_distance),
             SliderKind::Loudness => loudness_text(settings.volume),
             SliderKind::MouseSensitivity => sensitivity_text(settings.mouse_sensitivity),
+            SliderKind::ControllerTurnSpeed => turn_speed_text(settings.controller_turn_speed),
             SliderKind::FieldOfView => field_of_view_text(settings.field_of_view),
             SliderKind::ScriptMemory => script_memory_text(settings.script_memory),
         }
@@ -426,6 +455,7 @@ impl SliderKind {
         match self {
             SliderKind::Loudness => LOUDNESS_HINT,
             SliderKind::MouseSensitivity => MOUSE_SENSITIVITY_HINT,
+            SliderKind::ControllerTurnSpeed => CONTROLLER_TURN_SPEED_HINT,
             SliderKind::ScriptMemory => SCRIPT_MEMORY_HINT,
             SliderKind::ViewDistance | SliderKind::FieldOfView => "",
         }
@@ -444,6 +474,7 @@ impl SliderKind {
             SliderKind::ViewDistance => VIEW_DISTANCE_LABEL,
             SliderKind::Loudness => LOUDNESS_LABEL,
             SliderKind::MouseSensitivity => MOUSE_SENSITIVITY_LABEL,
+            SliderKind::ControllerTurnSpeed => CONTROLLER_TURN_SPEED_LABEL,
             SliderKind::FieldOfView => FIELD_OF_VIEW_LABEL,
             SliderKind::ScriptMemory => SCRIPT_MEMORY_LABEL,
         }
@@ -2186,6 +2217,7 @@ mod tests {
                     kind,
                     SliderKind::Loudness
                         | SliderKind::MouseSensitivity
+                        | SliderKind::ControllerTurnSpeed
                         | SliderKind::FieldOfView
                         | SliderKind::ScriptMemory
                 )
@@ -2515,6 +2547,10 @@ mod tests {
                 SettingsAction::Slider(SliderKind::MouseSensitivity),
             ),
             (
+                SettingsSection::Input,
+                SettingsAction::Slider(SliderKind::ControllerTurnSpeed),
+            ),
+            (
                 SettingsSection::Sound,
                 SettingsAction::Slider(SliderKind::Loudness),
             ),
@@ -2728,6 +2764,44 @@ mod tests {
             SettingsAction::Slider(SliderKind::MouseSensitivity),
             "the slider stays selected"
         );
+    }
+
+    #[test]
+    fn a_controller_alone_sets_its_turn_speed_from_60_to_360_and_it_is_kept() {
+        // specification/MENUS.md, Settings; game-mechanics/CONTROLLER.md: 180
+        // degrees per second at the start, 60 to 360. Kept for the next start.
+        use crate::controls::simulated::{connect, tap as tap_button};
+        use crate::settings::{load_settings, settings_file};
+        let root = std::env::temp_dir().join(format!(
+            "wanderlands-settings-page-turn-speed-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let mut app = app_with_the_page_open(DataFolder::open_folder(root.clone()));
+        let pad = connect(&mut app);
+        let speed = |app: &App| app.world().resource::<Settings>().controller_turn_speed;
+        assert_eq!(speed(&app), 180);
+        for _ in 0..2 {
+            tap_button(&mut app, pad, GamepadButton::DPadDown);
+        }
+        assert_eq!(selected(&app), SliderKind::ControllerTurnSpeed.action());
+        for (button, end) in [
+            (GamepadButton::DPadRight, 360),
+            (GamepadButton::DPadLeft, 60),
+        ] {
+            let before = speed(&app);
+            tap_button(&mut app, pad, button);
+            let one_step = speed(&app);
+            assert!(one_step != before && one_step != end, "{button:?} steps");
+            for _ in 0..40 {
+                tap_button(&mut app, pad, button);
+            }
+            assert_eq!(speed(&app), end, "{button:?} stops at the end");
+            assert!(texts(&mut app).contains(&turn_speed_text(end)));
+            let kept = load_settings(&settings_file(&root)).controller_turn_speed;
+            assert_eq!(kept, end, "read back at the next start");
+        }
+        let _ = std::fs::remove_dir_all(root);
     }
 
     fn scheme(app: &App) -> ColourScheme {
