@@ -6,7 +6,7 @@ Furnace recipes, smelting time and fuel. Part of `game-mechanics/`: the index is
 
 `specification/RECIPES.md` (The furnace), `specification/BLOCKS.md` (Furnace). Times are given in seconds and in ticks ([Breaking times](BREAKING-TIMES.md), Time). The times are not powers of two, because they are the reference game's times, kept one to one.
 
-Status: "reference" means the value is the reference game's value, one to one. "Operator" means our own value, where the reference game has no such recipe or fuel; the row says how it differs. "Open" means not yet decided.
+Status: "reference" means the value is the reference game's value, one to one. "Operator" means our own value, set by the operator; the row may say how it differs from the reference game. "Open" means not yet decided.
 
 Speed:
 - There is one kind of furnace, with one speed. Every furnace recipe takes 10 seconds (200 ticks), and one input gives one output. Status: reference.

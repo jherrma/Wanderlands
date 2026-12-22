@@ -10,7 +10,7 @@ This file states what recipes are and how the player finds and uses them, in the
 - A fixed arrangement is also accepted mirrored, left to right, wherever the mirror image differs from it: for example an axe or a hoe with its head on the other side, or stairs that rise the other way. The mirrored arrangement gives the same output as the original.
 - Every recipe is data. Adding or changing a recipe never needs a change to the game's rules.
 - A recipe names its inputs and outputs by the full id of each item kind (`ITEMS.md`). An output may also give a state, such as the tree type of the planks a log gives.
-- **Tree types in recipes.** Recipes do not tell tree types apart: the tree type of planks is only their look. Wherever a recipe takes planks, it takes the planks of every tree type, and the planks in one grid may be of different tree types, for example a workbench from birch and pine planks. What is made from planks has no tree type and is the same item whatever planks made it: sticks, the workbench, the fence, the fence gate, the bed, the wood bucket and the wood tools and sword. A recipe never asks for the planks of one particular tree type. There is one exception, wooden stairs: they keep the tree type of their planks, so their recipe takes planks of one tree type, and gives the wooden stairs of that tree type; planks of different tree types in one grid make no stairs. A log gives planks of its own tree type. This rule holds for every recipe, a mod's recipes included.
+- **Tree types in recipes.** Recipes do not tell tree types apart: the tree type of planks is only their look. Wherever a recipe takes planks, it takes the planks of every tree type, and the planks in one grid may be of different tree types, for example a workbench from birch and pine planks. What is made from planks has no tree type and is the same item whatever planks made it: sticks, the workbench, the chest, the fence, the fence gate, the bed, the wood bucket and the wood tools and sword. A recipe never asks for the planks of one particular tree type. There is one exception, wooden stairs: they keep the tree type of their planks, so their recipe takes planks of one tree type, and gives the wooden stairs of that tree type; planks of different tree types in one grid make no stairs. A log gives planks of its own tree type. This rule holds for every recipe, a mod's recipes included.
 
 ## Crafting
 
@@ -64,6 +64,7 @@ Every pickaxe, shovel, axe, hoe and sword is made at the workbench; none of them
 ### Stations
 
 - The furnace from cobblestone, made at the workbench (`BLOCKS.md`).
+- The chest from planks, made at the workbench (`BLOCKS.md`; see Tree types in recipes). The arrangement and amounts are in `game-mechanics/RECIPES.md` (Recipes: grids and counts).
 
 ### Fence
 
