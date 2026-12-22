@@ -3,6 +3,7 @@
 
 pub mod air;
 pub mod breaking;
+pub mod buckets;
 pub mod cursor;
 pub mod death;
 pub mod eating;

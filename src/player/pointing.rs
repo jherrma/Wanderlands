@@ -10,7 +10,8 @@
 //! (`game-mechanics/PLAYER.md`, Reach).
 //!
 //! The line passes through air and through water to the block behind
-//! (`specification/FLUIDS.md`, The player and water). Every other block
+//! (`specification/FLUIDS.md`, The player and water), but while the player
+//! holds an empty bucket it stops at still water (Buckets). Every other block
 //! stops it, so no creature behind a block can be pointed at
 //! (`specification/TOOLS-AND-WEAPONS.md`, Fighting). A creature beyond the
 //! reach for hitting is not pointed at and does not stop the line.
@@ -19,7 +20,9 @@ use bevy::prelude::*;
 
 use crate::app_state::AppState;
 use crate::creatures::body::{CreatureBody, CreatureBox};
+use crate::inventory::Inventory;
 use crate::modes::GameMode;
+use crate::player::buckets::holds_empty_bucket;
 use crate::player::ground::Ground;
 use crate::player::movement::Body;
 
@@ -266,10 +269,12 @@ impl Plugin for PointingPlugin {
 
 /// Points from the player's eyes along their view, at the blocks of the
 /// world and at every creature, with the reaches of the world's game mode
-/// (survival where no mode is set). The line passes through water.
+/// (survival where no mode is set). The line passes through water, but for
+/// still water while an empty bucket is in hand.
 pub(super) fn update_pointed<G: Ground>(
     shown: Res<G>,
     mode: Option<Res<GameMode>>,
+    inventory: Option<Res<Inventory>>,
     players: Query<&Body>,
     creatures: Query<(Entity, &CreatureBody)>,
     mut pointed: ResMut<PointedAt>,
@@ -279,7 +284,14 @@ pub(super) fn update_pointed<G: Ground>(
         return;
     };
     let (eye, direction) = eye_and_view(body);
-    let sight = |pos| shown.sight(pos);
+    let fills = inventory.is_some_and(|inventory| holds_empty_bucket(&inventory));
+    let sight = |pos| {
+        if fills && shown.is_still_fluid(pos) {
+            Sight::Block
+        } else {
+            shown.sight(pos)
+        }
+    };
     pointed.0 = point(
         eye,
         direction,

@@ -30,8 +30,8 @@ use crate::blocks::state::{FACING, ORIENTATION, TREE_TYPE};
 use crate::blocks::tree_type::{TreeType, tree_of};
 use crate::falling::FallingWorld;
 use crate::fire::FIRE_ID;
-use crate::fluids::FluidWorld;
 use crate::fluids::water::STILL;
+use crate::fluids::{FluidWorld, is_fluid};
 use crate::hud::debug_overlay::SurveyedWorld;
 use crate::inventory::drops::{ItemWorld, LyingItem};
 use crate::items::stack::ItemStack;
@@ -110,6 +110,11 @@ impl Ground for MadeWorld {
     fn water_level(&self, pos: IVec3) -> Option<u8> {
         (self.block_id(pos) == Some(WATER_ID))
             .then(|| MadeWorld::fluid_level(self, pos).unwrap_or(STILL))
+    }
+
+    fn is_still_fluid(&self, pos: IVec3) -> bool {
+        self.block_id(pos).is_some_and(is_fluid)
+            && MadeWorld::fluid_level(self, pos).is_none_or(|level| level == STILL)
     }
 
     fn eye_in_water(&self, eye: Vec3) -> bool {
@@ -614,6 +619,22 @@ mod tests {
 
     fn world() -> MadeWorld {
         MadeWorld::new_world(WorldSeed::chosen(31))
+    }
+
+    // specification/FLUIDS.md, Buckets: a bucket is filled from still fluid
+    // only; fluid the world was made with has no level and is still.
+    #[test]
+    fn fluid_is_still_without_a_level_or_at_level_0() {
+        let mut world = world();
+        let pos = world.start_feet().floor().as_ivec3() + IVec3::Y * 20;
+        for id in [WATER_ID, LAVA_ID] {
+            for (level, still) in [(None, true), (Some(0), true), (Some(2), false)] {
+                assert!(world.replace(pos, Some(id), level));
+                assert_eq!(world.is_still_fluid(pos), still, "{id} {level:?}");
+            }
+        }
+        assert!(world.replace(pos, Some(STONE_ID), None));
+        assert!(!world.is_still_fluid(pos), "stone is no fluid");
     }
 
     // specification/ITEMS.md, What an item is: the item a broken log drops

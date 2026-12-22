@@ -1,13 +1,14 @@
 //! The wood bucket and the iron bucket (issue #714; `specification/ITEMS.md`,
 //! Containers): each is one item when empty and another when it holds a
 //! fluid. The wood bucket holds water only; the iron bucket holds water or
-//! lava. The names of the filled buckets are open in the spec, so their ids
-//! are proposed here: `wanderlands:item:wood_water_bucket` and so on.
+//! lava.
 //!
-//! Filling a bucket from still water or lava and pouring it out are in the
-//! fluid issues; here are the items. Which empty bucket a filled one leaves
+//! Filling a bucket from still water or lava and pouring it out are in
+//! [`crate::player::buckets`]; here are the items. Which empty bucket a filled one leaves
 //! when a recipe takes its fluid is in the item definitions
 //! (`data/scripts/core/items.lua`).
+
+use crate::blocks::breaking::{LAVA_ID, WATER_ID};
 
 /// The material of a bucket.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -63,6 +64,23 @@ impl Bucket {
         Bucket::ALL.into_iter().find(|bucket| bucket.id() == id)
     }
 
+    /// The full id of the fluid it holds; `None` for an empty bucket.
+    pub const fn fluid(self) -> Option<&'static str> {
+        match self.contents {
+            Contents::Empty => None,
+            Contents::Water => Some(WATER_ID),
+            Contents::Lava => Some(LAVA_ID),
+        }
+    }
+
+    /// The bucket of the same material that holds the fluid with the full id
+    /// `fluid`; `None` if there is none, as for lava in a wood bucket.
+    pub fn filled_with(self, fluid: &str) -> Option<Bucket> {
+        Bucket::ALL
+            .into_iter()
+            .find(|bucket| bucket.material == self.material && bucket.fluid() == Some(fluid))
+    }
+
     /// The same bucket, empty.
     pub const fn emptied(self) -> Bucket {
         Bucket::new(self.material, Contents::Empty)
@@ -77,6 +95,8 @@ pub const IRON_BUCKET_ID: &str = Bucket::new(BucketMaterial::Iron, Contents::Emp
 pub const WOOD_WATER_BUCKET_ID: &str = Bucket::new(BucketMaterial::Wood, Contents::Water).id();
 /// The id of the iron bucket of water.
 pub const IRON_WATER_BUCKET_ID: &str = Bucket::new(BucketMaterial::Iron, Contents::Water).id();
+/// The id of the iron bucket of lava.
+pub const IRON_LAVA_BUCKET_ID: &str = Bucket::new(BucketMaterial::Iron, Contents::Lava).id();
 
 #[cfg(test)]
 mod tests {

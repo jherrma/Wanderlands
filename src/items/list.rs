@@ -125,7 +125,7 @@ mod tests {
         // specification/ITEMS.md, The item list and The MVP items: the names
         // of both, each tree type its own entry; the flowers are those of
         // game-mechanics/FLOWERS.md, Ids. The compass is left out: it is not in
-        // the game yet. The filled buckets have no name in the spec.
+        // the game yet. The filled buckets are named in FEATURE-NAMES.md.
         let trees = |part: &str| ["Oak", "Birch", "Beech", "Pine"].map(|t| format!("{t} {part}"));
         let mut blocks: Vec<String> = [
             "Grass block, Dirt, Stone, Cobblestone, Sand, Gravel, Coal ore, Copper ore, Iron ore",
@@ -150,6 +150,7 @@ mod tests {
             "Dough, Arrow, Wood bucket, Iron bucket, Raw beef, Raw pork, Raw chicken, Raw mutton",
             "Cooked beef, Cooked pork, Cooked chicken, Cooked mutton, Fish, Cooked fish, Egg",
             "Boiled egg, Bread, Potato, Carrot, Baked potato, Scissors, Fishing rod",
+            "Wood bucket of water, Iron bucket of water, Iron bucket of lava",
         ]
         .join(", ")
         .split(", ")
@@ -168,11 +169,7 @@ mod tests {
             names
         };
         assert_eq!(sorted(first), sorted(&blocks), "the blocks");
-        let filled =
-            |name: &String| name.ends_with("water bucket") || name.ends_with("lava bucket");
-        let named: Vec<String> = rest.iter().filter(|name| !filled(name)).cloned().collect();
-        assert_eq!(sorted(&named), sorted(&others), "the other items");
-        assert_eq!(rest.len() - named.len(), 3, "the filled buckets");
+        assert_eq!(sorted(rest), sorted(&others), "the other items");
     }
 
     #[test]

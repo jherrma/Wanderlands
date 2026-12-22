@@ -21,8 +21,10 @@
 //! wheat seeds used on tilled dirt are planted on it ([`farm`]), also when
 //! the potato or the carrot could be eaten (`specification/CONTROLS.md`).
 //!
+//! A bucket in hand is filled or poured out ([`super::buckets`]).
+//!
 //! Holding the button places and uses again and again ([`super::using`]), but
-//! a usable block is used once for each press. A right click that uses a block
+//! a usable block and a bucket are used once for each press. A right click that uses a block
 //! or plants does not also start eating the food in hand ([`super::eating`]),
 //! however long it is held, and one that eats places nothing.
 //!
@@ -55,9 +57,11 @@ use crate::blocks::state::{BlockStates, FACING, ORIENTATION};
 use crate::creatures::body::{CreatureBody, CreatureBox};
 use crate::ids::block_of_item;
 use crate::inventory::Inventory;
+use crate::items::buckets::Bucket;
 use crate::items::stack::ItemStack;
 use crate::items::tools::Tool;
 use crate::modes::GameMode;
+use crate::player::buckets;
 use crate::player::eating::Eating;
 use crate::player::ground::{BlockEditor, Collision};
 use crate::player::movement::{Body, WIDTH};
@@ -81,8 +85,15 @@ fn fills_part_of(area: CreatureBox, pos: IVec3) -> bool {
     (0..3).all(|axis| area.min[axis] < high[axis] && area.max[axis] > low[axis])
 }
 
+/// The place next to `pointed` through the side the player with `body` looks
+/// at; `None` if no side is looked at.
+pub fn place_beside(body: &Body, pointed: IVec3) -> Option<IVec3> {
+    let (eye, view) = eye_and_view(body);
+    Some(pointed + entered_face(eye, view, pointed)?)
+}
+
 /// The place a block goes when the player with `body` places it against
-/// `pointed`: the place next to it through the side the player looks at.
+/// `pointed`: the place next to it ([`place_beside`]).
 /// `None` if no side is looked at, or if the player or one of `others` (the
 /// boxes of the creatures) fills part of that place.
 pub fn place_target(
@@ -90,8 +101,7 @@ pub fn place_target(
     pointed: IVec3,
     others: impl IntoIterator<Item = CreatureBox>,
 ) -> Option<IVec3> {
-    let (eye, view) = eye_and_view(body);
-    let target = pointed + entered_face(eye, view, pointed)?;
+    let target = place_beside(body, pointed)?;
     let free = !fills_part_of(body_box(body), target)
         && others.into_iter().all(|area| !fills_part_of(area, target));
     free.then_some(target)
@@ -317,6 +327,14 @@ pub(super) fn place_pointed<G: BlockEditor>(
     let Some(held) = inventory.hotbar()[inventory.selected()].clone() else {
         return;
     };
+    if let Some(bucket) = Bucket::from_id(&held.id) {
+        // Once for each press: a button held a little long would pour the
+        // water just taken out again.
+        if using.uses_usable_block() {
+            buckets::use_bucket(&mut *world, &mut inventory, body, block, bucket);
+        }
+        return;
+    }
     // The block the held item is placed as (`game-mechanics/BLOCKS.md`, Ids); an item that
     // stands for no block names none.
     let block_id = block_of_item(&held.id).unwrap_or_default();

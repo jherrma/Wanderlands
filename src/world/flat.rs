@@ -18,8 +18,8 @@ use crate::blocks::def::GRASS_BLOCK_ID;
 use crate::blocks::kinds::plants::{Plant, placing_replaces};
 use crate::blocks::shape::{Shape, shape_at};
 use crate::falling::FallingWorld;
-use crate::fluids::FluidWorld;
 use crate::fluids::water::STILL;
+use crate::fluids::{FluidWorld, is_fluid};
 use crate::items::stack::ItemStack;
 use crate::player::ground::{BlockEditor, Collision, Ground};
 use crate::player::pointing::Sight;
@@ -288,6 +288,11 @@ impl Ground for ShownWorld {
     fn water_level(&self, pos: IVec3) -> Option<u8> {
         self.is_water(pos)
             .then(|| self.fluid_level(pos).unwrap_or(STILL))
+    }
+
+    fn is_still_fluid(&self, pos: IVec3) -> bool {
+        ShownWorld::block_id(self, pos).is_some_and(is_fluid)
+            && ShownWorld::fluid_level(self, pos).is_none_or(|level| level == STILL)
     }
 
     fn eye_in_water(&self, eye: Vec3) -> bool {

@@ -1,7 +1,7 @@
 //! Using and placing while the button is held: the press acts at once, and
 //! holding the button on, the right mouse button or the left trigger alike,
 //! acts again and again (`specification/CONTROLS.md`, Controller). A usable
-//! block, such as a door, reacts to the press alone.
+//! block, such as a door, and a bucket react to the press alone.
 
 use bevy::prelude::*;
 
@@ -39,7 +39,8 @@ impl Using {
         self.used_block = true;
     }
 
-    /// Whether this use, pointed at a usable block, uses it: only a press
+    /// Whether this use, pointed at a usable block or with a bucket in hand,
+    /// uses it: only a press
     /// does, and that press then does nothing more, so holding on places
     /// nothing through a door it opened. A button held from before leaves the
     /// block alone, such as a door it has just placed.
