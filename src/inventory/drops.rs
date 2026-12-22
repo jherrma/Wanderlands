@@ -186,7 +186,7 @@ fn top_of(collision: Collision, level: i32, at: Vec3) -> Option<f32> {
             let over = [0, 2]
                 .into_iter()
                 .all(|i| low[i] <= within[i] && within[i] < high[i]);
-            (over && low.y < high.y).then(|| level as f32 + high.y)
+            (over && low.y < high.y).then_some(level as f32 + high.y)
         }
     }
 }
