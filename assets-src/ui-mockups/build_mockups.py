@@ -351,12 +351,12 @@ def ic_air(f, x, y, col):
     f.ell(x + 10, y + 1, 5, 5, name="air icon", stroke=col, strokeWeight=1.5)
 
 
-def meter(f, c, x, y, w, name, ic, col, filled, total=10, value=None):
-    """A glass capsule with an icon, ten segments and a number."""
+def meter(f, c, x, y, w, name, ic, col, filled, total=10):
+    """A glass capsule with an icon and ten segments."""
     glass(f, c, x, y, w, 28, r=14, name=name + " meter", blur=16, shadow=False)
     ic(f, x + 9, y + 6, col)
     sx = x + 32
-    sw = (w - 32 - 38 - (total - 1) * 3) / total
+    sw = (w - 32 - 10 - (total - 1) * 3) / total
     for i in range(total):
         full = i + 1 <= filled
         half = (not full) and i < filled
@@ -365,8 +365,6 @@ def meter(f, c, x, y, w, name, ic, col, filled, total=10, value=None):
         if half:
             f.rect(sx + i * (sw + 3), y + 10, sw / 2, 8, col, name=name + " half segment",
                    cornerRadius=[3, 0, 0, 3])
-    f.text(x + w - 36, y + 6, value or str(int(filled * 2)), 12, c["text"], "Bold", w=28, align="right",
-           name=name + " value", lineHeight=16)
 
 
 def tooltip(f, c, px_, py_, name, detail=None):
@@ -553,7 +551,7 @@ def scr_hotbar(name, x, y, c, night):
         slot(f, c, sx, 104, it, cnt, st)
         label(f, c, sx - 6, 164, cap, 12, w=64, align="center")
     label(f, c, 64, 196, "The air bar shows only while the air is not full.", 12)
-    label(f, c, 64, 216, "Bars: ten segments, half steps, value at the right.", 12)
+    label(f, c, 64, 216, "Bars: ten segments, half steps.", 12)
     return f
 
 
