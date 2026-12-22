@@ -45,7 +45,7 @@ Origin: original.
 
 ## Settings
 
-- A settings page taller than the window scrolls, so every setting can be reached at the smallest window the game allows.
+- A settings page taller than the window scrolls, so every setting can be reached at the smallest window the game allows (`game-mechanics/MISC.md`, Window).
 - The settings are split into sections by topic, in this order: **Input**, **Sound**, **Graphics** and **Mods**. The names of the sections stand in a row at the top of the settings; the settings show the open section's settings only. They open on the first section, and choosing another section's name opens that section. With the keyboard, the selection moves through the names of the sections, then the open section's settings, then **Back**.
 - **Input** holds the mouse sensitivity. **Sound** holds the loudness of all sounds. **Graphics** holds vertical sync, the view distance, the field of view, anti-aliasing, shadows and corner shading, in that order. **Mods** holds the script memory. Settings added later go into the section of their topic.
 - The player can set the field of view in the settings: how wide an angle of the world the view shows, measured from the bottom to the top of the picture, in degrees. A wider angle shows more of the world and makes things look smaller and farther away; a narrower angle looks zoomed in. The range and the starting value are data in `game-mechanics/PLAYER.md` (Field of view). A change applies at once, without leaving the world, and is kept between sessions.
@@ -75,6 +75,14 @@ Origin: original.
 - The player can rename a world in the world list.
 - The player can delete a world in the world list. Deleting a world asks the player to confirm first, so a click by mistake does not lose a world.
 - The world list offers **New world**, which opens the new world screen. So while the main menu shows **Continue** instead of **New world**, the player starts a new world from the world list.
+
+## Messages
+
+- The game has a message area in the world, where text messages appear as lines the player can read. In single player it shows messages from the game itself. Chat between players in multiplayer is a later feature that uses the same area, so the area can also show chat lines.
+- A message stays readable for 8 seconds and then fades away over 1 second. The player can open the area with a key (`CONTROLS.md`) to read the older messages of the current session; the area keeps the last 100 messages. Status: open, starting values.
+- Playing is not blocked by a message, and a message never covers the controls the player needs.
+- When a script is stopped, for example because it went over the script memory (see Settings) or because a mod fails, a message appears in the area. It names the mod the script belongs to, or says it is the base game, says what happened (out of memory, out of time or an error) and says that the rest of the game keeps running.
+- A message from before a world is open, for example from a script stopped while the game starts, is shown in the area as soon as a world is opened. The main menu shows no messages.
 
 ## Starting and leaving play
 

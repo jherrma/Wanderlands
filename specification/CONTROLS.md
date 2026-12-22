@@ -36,7 +36,7 @@ This file states the controls of the player and the block highlight, as goals. T
 - Q drops one item from the selected hotbar slot (`ITEMS.md`); each press drops one more. Control and Q together drop the whole stack in that slot. The items fall straight down from the player to the ground.
 - Q works on every screen: while playing, on the inventory screen and on every other screen. On each of them it drops from the selected hotbar slot (`ITEMS.md`, The inventory screen).
 - On the inventory screen and every other screen with slots, the mouse takes items onto the pointer and places them in slots: the left mouse button takes or puts a whole stack, the right mouse button takes half a stack or puts one item, and placing on a slot that holds another item swaps the two (`ITEMS.md`, The inventory screen). The crafting output slot is the exception: a left click on it takes the whole output onto the pointer, and a click of any other mouse button takes the output into the inventory (`RECIPES.md`); nothing can be put into it. A right click outside the screen's panels drops the whole stack on the pointer into the world (`ITEMS.md`, The inventory screen).
-- Escape opens the in-game menu (the pause menu), with Resume, Save, Save and Quit, and Settings (`MENUS.md`). Save and Quit returns to the main menu. Escape does not open it while the death screen is open.
+- Escape opens the in-game menu (the pause menu), with Resume, Save, Save and Quit, Difficulty and Settings (`MENUS.md`). Save and Quit returns to the main menu. Escape does not open it while the death screen is open.
 - F3 shows and hides the debug overlay during play (see Debug overlay).
 
 ## Controller
@@ -64,6 +64,7 @@ This file states the controls of the player and the block highlight, as goals. T
 | Select the previous hotbar slot | Mouse wheel | Left bumper |
 | Select the next hotbar slot | Mouse wheel | Right bumper |
 | Open the pause menu | Escape | Menu button |
+| Open or close the message area | T | See Open questions |
 | Show or hide the debug overlay | F3 | See Open questions |
 | Creative mode: start or stop flying | Space twice quickly | Bottom face button twice quickly |
 
@@ -98,6 +99,7 @@ This file states the controls of the player and the block highlight, as goals. T
 
 ## Open questions
 
+- Which controller button opens and closes the message area? Status: open; until decided, the controller has none.
 - How far may a stick be off centre and still count as at rest? Is it the same for both sticks, and can the player change it in the settings?
 - What range of turn speeds does the look setting offer, and what is the starting value?
 - Postponed to a later issue, not decided: how does the player move items on the inventory screen and the other screens with slots with a controller alone: taking a stack onto the pointer, placing it, merging stacks, moving it between the hotbar and the grid, and dropping a whole stack? Which buttons do it, and do the bumpers do anything on those screens?
