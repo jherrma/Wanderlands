@@ -1,20 +1,20 @@
 {
  "frames": {
   "item-list-light-1280x720": 2,
-  "item-list-dark-1280x720": 537,
-  "item-list-light-854x480": 1079,
-  "item-list-dark-854x480": 1614,
-  "item-list-search-light-1280x720": 2156,
-  "item-list-light-1920x1080": 2593
+  "item-list-dark-1280x720": 561,
+  "item-list-light-854x480": 1127,
+  "item-list-dark-854x480": 1686,
+  "item-list-search-light-1280x720": 2252,
+  "item-list-light-1920x1080": 2688
  },
  "scales": {
-  "item-list-light-1280x720": 0.9653,
-  "item-list-dark-1280x720": 0.9653,
-  "item-list-light-854x480": 0.644,
-  "item-list-dark-854x480": 0.644,
-  "item-list-search-light-1280x720": 0.9653,
+  "item-list-light-1280x720": 1.0,
+  "item-list-dark-1280x720": 1.0,
+  "item-list-light-854x480": 0.5683,
+  "item-list-dark-854x480": 0.5683,
+  "item-list-search-light-1280x720": 1.0,
   "item-list-light-1920x1080": 1.0
  },
  "list_width": 288,
- "count": 3127
+ "count": 3246
 }

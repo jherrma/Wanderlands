@@ -602,44 +602,58 @@ def character(f, c, x, y, w, h, centre=False):
     f.rect(cx + 6, by - 146, 6, 6, "#2B2F33", name="figure eye")
 
 
+GRID_W = 9 * (SLOT + SGAP) - SGAP  # 516: the inner width of a screen with slots, set by the backpack
+ROW_H = 4 * (SLOT + SGAP) - SGAP  # 226: the top row, as high as the four equipment slots
+PANEL_W, PANEL_H = GRID_W + 48, 60 + 24 + ROW_H + 20 + 192 + 24  # 564 by 546: inventory and workbench alike
+PREVIEW_W, PART_GAP = 118, 10  # the character preview, and the gap between the parts of the top row
+
+
+def slots_panel(f, c, px, py, name, card_label, card_name):
+    """What the inventory and the workbench share: the panel, its title, and the top row with the
+    character preview, the equipment column and an empty card. Returns the card's place and the
+    top left corner of the backpack."""
+    glass(f, c, px, py, PANEL_W, PANEL_H)
+    title(f, c, px + 24, py + 20, name)
+    top = py + 60
+    lx = px + 24
+    label(f, c, lx, top, "Character")
+    ry = top + 24
+    character(f, c, lx, ry, PREVIEW_W, ROW_H, centre=True)
+    ex = lx + PREVIEW_W + PART_GAP
+    for i, k in enumerate(["head", "body", "legs", "feet"]):
+        slot(f, c, ex, ry + i * (SLOT + SGAP), hint=equip_hint(f, c, k))
+    cx = ex + SLOT + PART_GAP
+    cw = GRID_W - (cx - lx)  # 326
+    label(f, c, cx, top, card_label)
+    card(f, c, cx, ry, cw, ROW_H, name=card_name)
+    return cx, ry, cw, lx, ry + ROW_H + 20
+
+
+def inventory_panel(f, c, px, py, items=None, hover=None):
+    """The inventory panel: the top row of the workbench with quick crafting in the card, the
+    backpack below. Returns the top left corner of the backpack's first slot."""
+    cx, ry, cw, bx, by = slots_panel(f, c, px, py, "Inventory", "Quick crafting", "quick crafting card")
+    g2 = 2 * (SLOT + SGAP) - SGAP  # 110
+    gx = cx + (cw - (g2 + 16 + 34 + 16 + 64)) / 2
+    mid = ry + ROW_H / 2
+    grid(f, c, gx, mid - g2 / 2, 2, 2, {(0, 0): ("log", 1)})
+    arrow(f, c, gx + g2 + 16, mid - 14)
+    slot(f, c, gx + g2 + 16 + 34 + 16, mid - 32, "planks", 4, "output", size=64)
+    backpack(f, c, bx, by, hover=hover, items=items)
+    return bx, by + 24
+
+
 def scr_inventory(name, x, y, c, night, carry=False):
     f = F(name, x, y, "#000000")
     world(f, night)
     f.rect(0, 0, W, H, c["scrim"], name="scrim")
-    gw = 9 * (SLOT + SGAP) - SGAP  # 516
-    pw, ph = 24 + 232 + 24 + gw + 24 + 150 + 24, 442
-    px, py = (W - pw) / 2, above_hud(ph)
+    px, py = (W - PANEL_W) / 2, above_hud(PANEL_H)
     hud(f, c, with_air=False)  # the hotbar of play stays; the screen has no hotbar row of its own
-    glass(f, c, px, py, pw, ph)
-    title(f, c, px + 24, py + 20, "Inventory")
-    top = py + 64
-    # left: character and equipment
-    lx = px + 24
-    label(f, c, lx, top, "Character")
-    character(f, c, lx, top + 24, 232, 236)
-    label(f, c, lx, top + 24 + 236 + 14, "Equipment")
-    ey = top + 24 + 236 + 14 + 24
-    for i, k in enumerate(["head", "body", "legs", "feet"]):
-        slot(f, c, lx + i * (SLOT + 8), ey, hint=equip_hint(f, c, k))
-    # middle: backpack
-    mx = lx + 232 + 24
+    # a held stack following the pointer, or a tooltip
     if carry:
         bag = {k: v for k, v in BAG.items() if k != (7, 2)}
-        backpack(f, c, mx, top, items=bag)
-    else:
-        backpack(f, c, mx, top, hover=(2, 1))
-    # right: quick crafting 2 by 2
-    rx = mx + gw + 24
-    label(f, c, rx, top, "Quick crafting")
-    card(f, c, rx, top + 24, 150, 326, name="quick crafting card")
-    gx = rx + (150 - (2 * SLOT + SGAP)) / 2
-    grid(f, c, gx, top + 24 + 20, 2, 2, {(0, 0): ("log", 1)})
-    arrow(f, c, rx + 75 - 14, top + 24 + 20 + 110 + 16, down=True)
-    oy = top + 24 + 20 + 110 + 16 + 30 + 16
-    slot(f, c, rx + 75 - 32, oy, "planks", 4, "output", size=64)
-    # held stack following the pointer, and a tooltip
-    if carry:
-        hx_, hy_ = mx + 5 * (SLOT + SGAP) - 3, top + 24 + 2 * (SLOT + SGAP) - 3
+        gx, gy = inventory_panel(f, c, px, py, items=bag)
+        hx_, hy_ = gx + 5 * (SLOT + SGAP) - 3, gy + 2 * (SLOT + SGAP) - 3
         f.ell(hx_ - 18, hy_ + 8, 36, 14, "#00000040", name="carried stack shadow",
               effects=[{"type": "layerBlur", "radius": 5}])
         icon(f, "planks", hx_ - 16, hy_ - 16)
@@ -649,43 +663,21 @@ def scr_inventory(name, x, y, c, night, carry=False):
         f.path(hx_, hy_, "M0 0 L0 15 L4 11.5 L7 18 L9.5 17 L6.5 10.5 L11.5 10.5 Z", "#FFFFFF", name="pointer",
                stroke="#10201A", strokeWeight=1, strokeJoin="round")
     else:
-        tooltip(f, c, mx + 2 * (SLOT + SGAP) + 40, top + 24 + SLOT + SGAP + 12, "Stone")
-    hud_dim(f, c)
+        gx, gy = inventory_panel(f, c, px, py, hover=(2, 1))
+        tooltip(f, c, gx + 2 * (SLOT + SGAP) + 40, gy + SLOT + SGAP + 12, "Stone")
     return f
-
-
-def hud_dim(f, c):
-    pass
 
 
 def scr_crafting(name, x, y, c, night):
     f = F(name, x, y, "#000000")
     world(f, night)
     f.rect(0, 0, W, H, c["scrim"], name="scrim")
-    gw = 9 * (SLOT + SGAP) - SGAP  # 516: the inner width, set by the backpack
-    rowh = 4 * (SLOT + SGAP) - SGAP  # 226: four equipment slots
-    pw, ph = gw + 48, 60 + 24 + rowh + 20 + 192 + 24  # 564 by 546
-    px, py = (W - pw) / 2, above_hud(ph)
+    px, py = (W - PANEL_W) / 2, above_hud(PANEL_H)
     hud(f, c, with_air=False)  # the hotbar of play stays; the screen has no hotbar row of its own
-    glass(f, c, px, py, pw, ph)
-    title(f, c, px + 24, py + 20, "Workbench")
-    top = py + 60
-    lx = px + 24
-    # top row: character preview, equipment column, crafting card
-    pvw, cg = 118, 10
-    label(f, c, lx, top, "Character")
-    ry = top + 24
-    character(f, c, lx, ry, pvw, rowh, centre=True)
-    ex = lx + pvw + cg
-    for i, k in enumerate(["head", "body", "legs", "feet"]):
-        slot(f, c, ex, ry + i * (SLOT + SGAP), hint=equip_hint(f, c, k))
-    cx = ex + SLOT + cg
-    cw = gw - (cx - lx)
-    label(f, c, cx, top, "Crafting")
-    card(f, c, cx, ry, cw, rowh, name="crafting card")
+    cx, ry, cw, bx, by = slots_panel(f, c, px, py, "Workbench", "Crafting", "crafting card")
     g3 = 3 * (SLOT + SGAP) - SGAP  # 168
     gx = cx + (cw - 306) / 2
-    gy = ry + (rowh - g3) / 2
+    gy = ry + (ROW_H - g3) / 2
     pk = {(0, 0): ("planks", 1), (1, 0): ("planks", 1), (2, 0): ("planks", 1),
           (1, 1): ("stick", 1), (1, 2): ("stick", 1)}
     grid(f, c, gx, gy, 3, 3, pk)
@@ -694,8 +686,37 @@ def scr_crafting(name, x, y, c, night):
     slot(f, c, ox, gy + g3 / 2 - 36, "pick", None, "output hover", size=72)
     label(f, c, ox - 14, gy + g3 / 2 - 62, "Result", 12, w=100, align="center")
     # below: backpack across the whole inner width
-    backpack(f, c, lx, ry + rowh + 20)
+    backpack(f, c, bx, by)
     tooltip(f, c, ox + 50, gy + g3 / 2 - 36 + 22, "Wood pickaxe")
+    return f
+
+
+def scr_furnace(name, x, y, c, night):
+    f = F(name, x, y, "#000000")
+    world(f, night)
+    f.rect(0, 0, W, H, c["scrim"], name="scrim")
+    px, py = (W - PANEL_W) / 2, above_hud(PANEL_H)
+    hud(f, c, with_air=False)  # the hotbar of play stays; the screen has no hotbar row of its own
+    cx, ry, cw, bx, by = slots_panel(f, c, px, py, "Furnace", "Smelting", "furnace card")
+    mid = ry + ROW_H / 2
+    # the arrow and the result slot stand where the workbench has them
+    ax = cx + (cw - 306) / 2 + 168 + 16
+    ox = ax + 34 + 16
+    sx = ax - 16 - 84 - SLOT / 2  # the input and fuel column, centred where the workbench grid is
+    slot(f, c, sx, mid - 32 - SLOT, "log")
+    label(f, c, sx - 8 - 60, mid - 32 - SLOT + 18, "Input", 12, w=60, align="right")
+    slot(f, c, sx, mid + 32, "planks", 12)
+    label(f, c, sx - 8 - 60, mid + 32 + 18, "Fuel", 12, w=60, align="right")
+    # the fire between them, lit while fuel burns
+    f.path(sx + 12, mid - 14, "M14 0 L22 11 L25 19 L20 28 L8 28 L3 19 L6 10 L10 14 Z", c["hunger"], name="fire")
+    f.path(sx + 12, mid - 14, "M14 12 L19 20 L17 28 L11 28 L9 20 Z", "#FFD36B", name="fire core")
+    # progress: the arrow fills from the left
+    arrow(f, c, ax, mid - 14)
+    f.path(ax, mid - 14, "M0 9 L18 9 L18 0 L22 3.5 L22 24.5 L18 28 L18 19 L0 19 Z", c["accent_ring"],
+           name="arrow progress")
+    slot(f, c, ox, mid - 36, "coal", 3, "output", size=72)
+    label(f, c, ox - 14, mid - 62, "Result", 12, w=100, align="center")
+    backpack(f, c, bx, by)
     return f
 
 
