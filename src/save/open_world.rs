@@ -17,6 +17,7 @@ use bevy::prelude::*;
 
 use crate::app_state::{AppState, playing};
 use crate::combat::damage::Health;
+use crate::day_night::PlayTime;
 use crate::difficulty::Difficulty;
 use crate::fluids::{FluidsFlow, SpreadingFluids};
 use crate::inventory::Inventory;
@@ -48,7 +49,8 @@ pub struct OpenWorld {
     pub name: String,
     /// The world's difficulty.
     pub difficulty: Difficulty,
-    /// The world's time of day, a tick of the day.
+    /// The world's time of day when play in it started, a tick of the day.
+    /// The time now is [`PlayTime`]'s, and that is the one a save keeps.
     pub time_of_day: u32,
 }
 
@@ -198,6 +200,7 @@ pub struct WorldSaver<'w, 's> {
     world: Option<Res<'w, MadeWorld>>,
     store: Option<ResMut<'w, ChunkStore>>,
     fluids: SpreadingFluids<'w>,
+    time: Option<Res<'w, PlayTime>>,
     mode: Option<Res<'w, GameMode>>,
     inventory: Option<Res<'w, Inventory>>,
     players: Query<'w, 's, SavedPlayer>,
@@ -269,7 +272,11 @@ impl WorldSaver<'_, '_> {
         let settings = WorldSettings {
             name: open.name.clone(),
             seed: world.seed(),
-            time_of_day: open.time_of_day,
+            // The time of day now, not the one play started at.
+            time_of_day: self
+                .time
+                .as_deref()
+                .map_or(open.time_of_day, PlayTime::time_of_day),
             difficulty: open.difficulty,
             game_mode: self.mode.as_deref().copied().unwrap_or_default(),
             // A world with no player in it keeps the chunk at the origin as
