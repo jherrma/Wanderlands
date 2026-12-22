@@ -2062,8 +2062,8 @@ pub(super) const PACKED_COLOUR: MeshVertexAttribute = MeshVertexAttribute {
 
 /// The light from blocks at a corner (issue #219), in the engine's second
 /// texture coordinates, which the block material uses for nothing else:
-/// the light level, from 0 to 1 in steps of a fifteenth, and a part
-/// unused, in two bytes each, as the graphics chip reads a corner's parts
+/// how bright the light level shows, as a share of full daylight (see
+/// [`pack_light`]), and a part unused, in two bytes each, as the graphics chip reads a corner's parts
 /// in steps of four bytes. The lighting step of blocks reads it
 /// (`super::block_light`).
 pub(super) const PACKED_LIGHT: MeshVertexAttribute = MeshVertexAttribute {
@@ -2071,11 +2071,28 @@ pub(super) const PACKED_LIGHT: MeshVertexAttribute = MeshVertexAttribute {
     ..Mesh::ATTRIBUTE_UV_1
 };
 
-/// The light level `level` as [`PACKED_LIGHT`] keeps it: the brightest
-/// level as the highest number.
+/// The share of full daylight the brightest block light shows with
+/// (`game-mechanics/LIGHT.md`, Light sources): 9 tenths.
+const BRIGHTEST_BLOCK_LIGHT_SHARE: f32 = 0.9;
+
+/// The light level `level` as [`PACKED_LIGHT`] keeps it: how bright a face
+/// lit by it shows, as a share of full daylight, from 0 to 1 in steps of
+/// the highest number. The levels show in even steps, and the brightest
+/// level shows at [`BRIGHTEST_BLOCK_LIGHT_SHARE`] of full daylight
+/// (`game-mechanics/LIGHT.md`, Light sources).
 pub(super) fn pack_light(level: u8) -> [u16; 2] {
-    let level = u16::from(level.min(crate::light::BRIGHTEST));
-    [level * (u16::MAX / u16::from(crate::light::BRIGHTEST)), 0]
+    let brightest = crate::light::BRIGHTEST;
+    let level = u16::from(level.min(brightest));
+    // One level's step, whole, so that every step is the same.
+    let step = (f32::from(u16::MAX) * BRIGHTEST_BLOCK_LIGHT_SHARE / f32::from(brightest)).round();
+    [level * step as u16, 0]
+}
+
+/// The share of full daylight that [`pack_light`] kept as `packed`, as the
+/// lighting step of blocks reads it.
+#[cfg(test)]
+pub(super) fn unpack_light(packed: [u16; 2]) -> f32 {
+    f32::from(packed[0]) / f32::from(u16::MAX)
 }
 
 /// The direction `normal`, whose parts are -1, 0 or 1, as [`PACKED_NORMAL`]
@@ -6064,6 +6081,22 @@ mod tests {
             }
         }
         assert!(checked > 0, "faces were drawn");
+    }
+
+    // game-mechanics/LIGHT.md, Light sources: a face lit by block light of
+    // level n shows n over 15 of the brightest block light, and the
+    // brightest (level 15) shows at 9 tenths of full daylight. The shares
+    // are kept in steps of a 65535th, so each may be off by one such step.
+    #[test]
+    fn block_light_shows_in_even_steps_up_to_nine_tenths_of_full_daylight() {
+        for level in 0..=15u8 {
+            let shown = unpack_light(pack_light(level));
+            let wanted = f32::from(level) / 15.0 * 0.9;
+            assert!(
+                (shown - wanted).abs() <= 1.0 / 65535.0,
+                "level {level} shows {shown}, not {wanted} of full daylight"
+            );
+        }
     }
 
     // Issue #707: a direction kept packed reads back as the very same

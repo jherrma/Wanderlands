@@ -91,17 +91,33 @@ fn block_light(input: PbrInput) -> vec4<f32> {
     return vec4<f32>(view_bindings::view.exposure * (direct + around), base.a);
 }
 
-// The light from blocks at the brightest light level, in the units of the
-// engine's light of the sky around: a face next to a torch is about as
-// bright as a sunlit one. Placeholder art; no spec sets how bright a light
-// level is drawn.
-const BRIGHTEST_BLOCK_LIGHT: f32 = 3000.0;
+// Full daylight: the light of the sky by day, the sun at its full
+// strength and the light of the sky around, in the engine's units. The
+// numbers are the ones of `super::sun`, put in where the lighting step is
+// kept.
+const FULL_SUNLIGHT: f32 = {FULL_SUNLIGHT};
+const FULL_SKY_LIGHT: f32 = {FULL_SKY_LIGHT};
 
-// The light from blocks on a face, its light level from 0 to 1: it is as
-// bright as the level, the same from every side.
-fn light_from_blocks(input: PbrInput, level: f32) -> vec3<f32> {
+// The colour of the light from blocks: slightly warmer than daylight,
+// which is white (`game-mechanics/LIGHT.md`, Light sources). About as
+// bright as white to the eye, so that only the colour changes. Placeholder
+// art: the tint is judged on screen.
+const BLOCK_LIGHT_COLOUR: vec3<f32> = vec3<f32>(1.06, 0.99, 0.88);
+
+// The light from blocks on a face, as bright as `share` of the full
+// daylight on a face turned towards the sun, the same from every side.
+fn light_from_blocks(input: PbrInput, share: f32) -> vec3<f32> {
     let diffuse_color = input.material.base_color.rgb * (1.0 - input.material.metallic);
-    return view_bindings::view.exposure * BRIGHTEST_BLOCK_LIGHT * level * diffuse_color;
+    var lighting: LightingInput;
+    lighting.layers[0].NdotV = 1.0;
+    lighting.layers[0].N = input.N;
+    lighting.layers[0].roughness = perceptualRoughnessToRoughness(input.material.perceptual_roughness);
+    // Full daylight, as `block_light` lights a face the sun shines on head
+    // on, with no shadow, and the light of the sky around by day.
+    var derived = derive_lighting_input(input.N, input.N, input.N);
+    let sun = diffuse_color * Fd_Burley(&lighting, &derived) * FULL_SUNLIGHT;
+    let around = EnvBRDFApprox(diffuse_color, F_AB(1.0, 1.0)) * FULL_SKY_LIGHT;
+    return view_bindings::view.exposure * share * (sun + around) * BLOCK_LIGHT_COLOUR;
 }
 
 @fragment
@@ -113,9 +129,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         input.material.base_color,
     );
     var lit = block_light(input);
-    // The light level from blocks comes as the second texture coordinates
-    // of a lit face's corners; a mesh without any lit face has none. The
-    // brighter of the two lights lights the face.
+    // The light from blocks, as a share of full daylight, comes as the
+    // second texture coordinates of a lit face's corners
+    // (`super::flat_world`, `pack_light`); a mesh without any lit face has
+    // none. The brighter of the two lights lights the face.
     @if(VERTEX_UVS_B) {
         lit = vec4<f32>(max(lit.rgb, light_from_blocks(input, in.uv_b.x)), lit.a);
     }
@@ -124,6 +141,19 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     return out;
 }
 "#;
+
+/// The lighting step of blocks with the numbers of full daylight put in.
+fn block_light_source() -> String {
+    BLOCK_LIGHT_SOURCE
+        .replace(
+            "{FULL_SUNLIGHT}",
+            &format!("{:?}", super::sun::NOON_SUNLIGHT),
+        )
+        .replace(
+            "{FULL_SKY_LIGHT}",
+            &format!("{:?}", super::sun::DAY_SKY_LIGHT),
+        )
+}
 
 /// The handle the lighting step of blocks is kept under.
 const BLOCK_LIGHT: Handle<Shader> = uuid_handle!("5b0e3c2e-8f4d-4f7a-9d61-2a7c0b1e4d93");
@@ -159,7 +189,7 @@ pub struct BlockLightPlugin;
 impl Plugin for BlockLightPlugin {
     fn build(&self, app: &mut App) {
         if let Some(mut shaders) = app.world_mut().get_resource_mut::<Assets<Shader>>() {
-            let shader = Shader::from_wesl(BLOCK_LIGHT_SOURCE, BLOCK_LIGHT_PATH);
+            let shader = Shader::from_wesl(block_light_source(), BLOCK_LIGHT_PATH);
             if let Err(error) = shaders.insert(&BLOCK_LIGHT, shader) {
                 error!("the lighting step of blocks could not be kept: {error}");
             }

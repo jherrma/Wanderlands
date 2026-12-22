@@ -34,7 +34,7 @@ const SOUTH_LEAN: f32 = 0.35;
 
 /// The sunlight at noon, in lux: the light the world had before the sun
 /// moved. Placeholder art.
-const NOON_SUNLIGHT: f32 = 10_000.0;
+pub(super) const NOON_SUNLIGHT: f32 = 10_000.0;
 /// The moonlight, in lux, the light by night. Placeholder art: dim, but the
 /// land can still be made out.
 const MOONLIGHT: f32 = 1_000.0;
@@ -42,7 +42,7 @@ const MOONLIGHT: f32 = 1_000.0;
 /// light: by day it lights the faces the sun does not reach, so they are
 /// darker than the sunlit ones but never black; by night it is dim.
 /// Placeholder art.
-const DAY_SKY_LIGHT: f32 = 1_000.0;
+pub(super) const DAY_SKY_LIGHT: f32 = 1_000.0;
 const NIGHT_SKY_LIGHT: f32 = 200.0;
 /// The height of the sun, as the sine of its angle above the horizon, from
 /// which the sunlight is full; below it, it fades to moonlight at the
