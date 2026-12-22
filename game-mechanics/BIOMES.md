@@ -149,7 +149,7 @@ Trees per chunk is the average number of trees that generation places in one chu
 | Biome | Trees per chunk | Oak | Beech | Birch | Pine | Where | Status |
 |---|---|---|---|---|---|---|---|
 | Plains | 1 | 1/2 | 1/4 | 1/4 | none | anywhere on grass | open, starting value, subject to calibration |
-| Forest | 12 | 3/8 | 3/8 | 1/4 | none | anywhere on grass | open, starting value, subject to calibration |
+| Forest | 8 | 3/8 | 3/8 | 1/4 | none | anywhere on grass | operator: 8 trees; shares: open, starting value |
 | Desert | 0 | none | none | none | none | none | open, starting value, subject to calibration |
 | Ocean | 0 | none | none | none | none | none | open, starting value, subject to calibration |
 | Mountains | 2 | none | none | none | all | on grass below level 112 only: the low slopes, below the snow line | open, starting value, subject to calibration |
