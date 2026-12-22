@@ -15,18 +15,28 @@ use std::collections::VecDeque;
 
 use bevy::prelude::*;
 
-use super::chunk_light::box_around;
-use super::flat_world::{CHUNK_SIDE, DrawnWorld};
+use super::chunk_light::{box_around, lies_around, place_mark};
+use super::flat_world::DrawnWorld;
 use super::view_fog::EdgeFog;
+use crate::faces::FACES;
 
 /// How many blocks beyond each side of a chunk sight from the sky is
 /// followed: a cave whose way to the sky leaves the chunk and this many
 /// blocks around it counts as closed. Placeholder number; no spec sets it.
 const REACH_AROUND: i32 = 8;
 
+/// Whether what sight from the sky reaches is worked out for `chunk` from the
+/// block at `pos`, among others: whether it lies in the chunk or at most
+/// [`REACH_AROUND`] blocks beside it.
+pub(super) fn looks_at(chunk: IVec2, pos: IVec3) -> bool {
+    lies_around(chunk, pos, REACH_AROUND)
+}
+
 /// Which places of a chunk and the blocks around it sight from the open sky
 /// can reach.
+#[derive(Clone)]
 pub(super) struct SkyReach {
+    chunk: IVec2,
     /// The lowest corner of the box.
     min: IVec3,
     /// The size of the box.
@@ -34,6 +44,14 @@ pub(super) struct SkyReach {
     /// For each place of the box, x fastest, then z, then y: whether sight
     /// from the sky reaches it.
     reached: Vec<bool>,
+    /// A number for the places of the chunk that sight does not reach.
+    mark: u64,
+}
+
+/// Whether sight passes through the place at `pos`.
+fn is_passable(world: &impl DrawnWorld, pos: IVec3) -> bool {
+    let cell = world.cell(pos);
+    !cell.solid || cell.see_through
 }
 
 impl SkyReach {
@@ -112,41 +130,170 @@ impl SkyReach {
                 }
             }
         }
-        Some(Self { min, size, reached })
+        let mut sky = Self {
+            chunk,
+            min,
+            size,
+            reached,
+            mark: 0,
+        };
+        sky.mark = sky.marked();
+        Some(sky)
+    }
+
+    /// What sight reaches after the blocks at `places` changed, worked out
+    /// from what it reached before, and whether it now reaches another place
+    /// the faces of the chunk look into than those: the same as
+    /// [`SkyReach::of`] finds in the whole box. `None` where the change may
+    /// reach further than can be told from the blocks around it.
+    pub(super) fn after(
+        mut self,
+        world: &impl DrawnWorld,
+        places: &[IVec3],
+    ) -> Option<(Self, bool)> {
+        let (mut closed, mut opened) = (Vec::new(), Vec::new());
+        for &pos in places {
+            let at = self.index(pos)?;
+            match (is_passable(world, pos), self.reached[at]) {
+                (true, false) => opened.push(pos),
+                (false, true) => closed.push(pos),
+                _ => {}
+            }
+        }
+        match closed.as_slice() {
+            [] => {}
+            &[pos] => {
+                self.flip(pos);
+                if !self.joined_around(world, pos) {
+                    return None;
+                }
+            }
+            _ => return None,
+        }
+        let mut others = false;
+        for pos in opened {
+            let mut queue = VecDeque::new();
+            if FACES.iter().any(|face| self.reaches_through(pos + face)) {
+                queue.push_back(pos);
+            }
+            while let Some(pos) = queue.pop_front() {
+                if self.index(pos).is_none_or(|at| self.reached[at]) {
+                    continue;
+                }
+                self.flip(pos);
+                others |= lies_around(self.chunk, pos, 1) && !places.contains(&pos);
+                let beside = FACES.iter().map(|face| pos + face);
+                queue.extend(beside.filter(|pos| is_passable(world, *pos)));
+            }
+        }
+        Some((self, others))
+    }
+
+    /// Whether `other`, of the same chunk, reaches the same places the faces
+    /// of the chunk look into, but for `places`.
+    pub(super) fn is_as(&self, other: &Self, places: &[IVec3]) -> bool {
+        (self.min, self.size) == (other.min, other.size)
+            && self
+                .reached
+                .iter()
+                .zip(&other.reached)
+                .enumerate()
+                .filter(|(_, (now, before))| now != before)
+                .map(|(at, _)| self.place(at))
+                .all(|pos| !lies_around(self.chunk, pos, 1) || places.contains(&pos))
+    }
+
+    /// The index of the place `pos` of the box.
+    fn index(&self, pos: IVec3) -> Option<usize> {
+        let at = pos.as_i64vec3() - self.min.as_i64vec3();
+        let size = self.size.as_i64vec3();
+        if at.cmplt(bevy::math::I64Vec3::ZERO).any() || at.cmpge(size).any() {
+            return None;
+        }
+        usize::try_from((at.y * size.z + at.z) * size.x + at.x)
+            .ok()
+            .filter(|at| *at < self.reached.len())
+    }
+
+    /// The place with the index `at` of the box.
+    fn place(&self, at: usize) -> IVec3 {
+        let (sx, layer) = (self.size.x as usize, (self.size.x * self.size.z) as usize);
+        let (y, column) = (at / layer, at % layer);
+        self.min + IVec3::new((column % sx) as i32, y as i32, (column / sx) as i32)
+    }
+
+    /// Whether sight comes from the place `pos` into those beside it: it
+    /// reaches it, or it is the sky above the box.
+    fn reaches_through(&self, pos: IVec3) -> bool {
+        match self.index(pos) {
+            Some(at) => self.reached[at],
+            None => {
+                let top = self.min.y + self.size.y;
+                pos.y >= top && self.index(IVec3::new(pos.x, top - 1, pos.z)).is_some()
+            }
+        }
+    }
+
+    /// Whether the places sight reaches beside `pos`, which it no longer
+    /// passes, are joined through places around `pos` that it still passes:
+    /// then every way that led through `pos` leads around it.
+    fn joined_around(&self, world: &impl DrawnWorld, pos: IVec3) -> bool {
+        let open = |at: IVec3| self.reaches_through(at) && is_passable(world, at);
+        let beside: Vec<IVec3> = FACES
+            .iter()
+            .map(|face| pos + face)
+            .filter(|at| open(*at))
+            .collect();
+        let Some(&first) = beside.first() else {
+            return true;
+        };
+        let mut seen = vec![first];
+        let mut next = 0;
+        while let Some(&at) = seen.get(next) {
+            next += 1;
+            for to in FACES.iter().map(|face| at + face) {
+                let near = (to - pos).abs().max_element() <= 1;
+                if near && to != pos && !seen.contains(&to) && open(to) {
+                    seen.push(to);
+                }
+            }
+        }
+        beside.iter().all(|at| seen.contains(at))
+    }
+
+    /// Notes that sight now reaches the place `pos` of the box, or no longer
+    /// does.
+    fn flip(&mut self, pos: IVec3) {
+        if let Some(at) = self.index(pos) {
+            self.reached[at] = !self.reached[at];
+            if lies_around(self.chunk, pos, 0) {
+                self.mark ^= place_mark(pos);
+            }
+        }
     }
 
     /// Whether sight from the open sky reaches `pos`. A place outside the
     /// box counts as reached: nothing is known of it.
     pub(super) fn reaches(&self, pos: IVec3) -> bool {
-        let at = pos.as_i64vec3() - self.min.as_i64vec3();
-        let size = self.size.as_i64vec3();
-        if at.cmplt(bevy::math::I64Vec3::ZERO).any() || at.cmpge(size).any() {
-            return true;
-        }
-        let index = (at.y * size.z + at.z) * size.x + at.x;
-        usize::try_from(index)
-            .ok()
-            .and_then(|index| self.reached.get(index))
-            .is_none_or(|reached| *reached)
+        self.index(pos).is_none_or(|at| self.reached[at])
     }
 
-    /// A number for which places of `chunk` sight reaches: two drawings of
+    /// A number for which places of the chunk sight reaches: two drawings of
     /// a chunk with the same number hide the same faces, so a change that
     /// keeps it can be drawn in part.
-    pub(super) fn mark(&self, chunk: IVec2) -> u64 {
-        let mut mark: u64 = 0xcbf2_9ce4_8422_2325;
-        let Some(corner) = chunk.checked_mul(IVec2::splat(CHUNK_SIDE)) else {
-            return mark;
-        };
-        for y in self.min.y..self.min.y + self.size.y {
-            for z in corner.y..corner.y.saturating_add(CHUNK_SIDE) {
-                for x in corner.x..corner.x.saturating_add(CHUNK_SIDE) {
-                    let reached = self.reaches(IVec3::new(x, y, z));
-                    mark = (mark ^ u64::from(reached)).wrapping_mul(0x0000_0100_0000_01b3);
-                }
-            }
-        }
-        mark
+    pub(super) fn mark(&self) -> u64 {
+        self.mark
+    }
+
+    /// [`SkyReach::mark`], worked out from every place.
+    fn marked(&self) -> u64 {
+        self.reached
+            .iter()
+            .enumerate()
+            .filter(|(_, reached)| !**reached)
+            .map(|(at, _)| self.place(at))
+            .filter(|pos| lies_around(self.chunk, *pos, 0))
+            .fold(0, |mark, pos| mark ^ place_mark(pos))
     }
 }
 
@@ -212,6 +359,7 @@ mod tests {
     use super::*;
     use crate::app_state::AppState;
     use crate::assets::lookup::AssetLookup;
+    use crate::render::flat_world::CHUNK_SIDE;
     use crate::render::flat_world::{
         Cell, ChunkDrawBudget, FlatWorldPlugin, OutOfDepthMaterial, chunk_faces,
     };
@@ -445,5 +593,65 @@ mod tests {
             !under_cover(&Ground, eye(IVec3::new(10, 6, 10))),
             "at the bottom of the open pit"
         );
+    }
+
+    /// Stone with places taken out, for one chunk and the blocks around it.
+    #[derive(Resource, Default)]
+    struct Dug(std::collections::HashSet<IVec3>);
+
+    impl DrawnWorld for Dug {
+        fn is_solid(&self, pos: IVec3) -> bool {
+            self.block_id(pos).is_some()
+        }
+
+        fn width(&self) -> i32 {
+            CHUNK_SIDE
+        }
+
+        fn highest_level(&self) -> i32 {
+            5
+        }
+
+        fn block_id(&self, pos: IVec3) -> Option<&str> {
+            let stone = (0..=5).contains(&pos.y) && !self.0.contains(&pos);
+            stone.then_some("wanderlands:block:stone")
+        }
+
+        fn hides_caves(&self) -> bool {
+            true
+        }
+    }
+
+    #[test]
+    fn sight_followed_through_changes_reaches_what_it_reaches_worked_out_anew() {
+        let mut world = Dug::default();
+        let mut draws = crate::worldgen::seed::SplitMix64(719);
+        let mut draw = |below: u64| (draws.next_u64() % below) as i32;
+        let mut sky = SkyReach::of(&world, IVec2::ZERO);
+        let mut followed = 0;
+        for step in 0..200 {
+            // A few places near the chunk's corner, inside it and beside it.
+            let places: Vec<IVec3> = (0..=draw(2))
+                .map(|_| IVec3::new(draw(6) - 3, draw(6), draw(6) - 3))
+                .collect();
+            for pos in &places {
+                if !world.0.remove(pos) {
+                    world.0.insert(*pos);
+                }
+            }
+            let anew = SkyReach::of(&world, IVec2::ZERO);
+            let (Some(before), Some(anew)) = (sky.take(), anew) else {
+                unreachable!("the box lies in the world");
+            };
+            let same = anew.is_as(&before, &places);
+            if let Some((now, others)) = before.after(&world, &places) {
+                followed += 1;
+                assert!(now.reached == anew.reached, "step {step}: {places:?}");
+                assert_eq!(now.mark, anew.mark, "step {step}: the number");
+                assert_eq!(others, !same, "step {step}: whether others changed");
+            }
+            sky = Some(anew);
+        }
+        assert!(followed > 100, "most changes can be followed: {followed}");
     }
 }
