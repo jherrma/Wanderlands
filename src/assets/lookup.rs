@@ -470,9 +470,14 @@ mod tests {
         // game-mechanics/INTERFACE.md, Interface: icons: item pictures and
         // equipment outlines 32 across, status and warning icons 16 across. Twice
         // as many pixels keep them sharp when the interface is drawn larger.
+        // Interface: screens, Keys and buttons: a binding's picture is 18 across.
         for (name, bytes) in BUILT_IN_ICONS {
             let large = name.contains(":item/") || name.contains(":ui/equipment_");
-            let across = if large { 32 } else { 16 };
+            let across = match name {
+                _ if large => 32,
+                _ if name.contains(":ui/control_") => 18,
+                _ => 16,
+            };
             let size = decode_texture(bytes).map(|image| image.size());
             assert!(
                 matches!(size, Ok(size) if size == UVec2::splat(2 * across)),

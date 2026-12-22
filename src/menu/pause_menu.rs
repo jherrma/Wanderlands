@@ -40,6 +40,7 @@ use super::pause_difficulty::{PauseDifficultyPlugin, current_level};
 use super::settings_page::SETTINGS_LABEL;
 use super::submenu::{NAME_HEIGHT, panel_over, world_screen};
 use crate::app_state::{AppState, InGameOverlay, OpensOverlay, PauseState, playing};
+use crate::controls::bindings::{MENU, MESSAGES, SLOTS};
 use crate::controls::{Action, Controls};
 use crate::difficulty::Difficulty;
 use crate::save::open_world::UnsavedWorld;
@@ -133,6 +134,8 @@ pub enum PauseScreen {
     #[default]
     Menu,
     Settings,
+    /// The keys and buttons, which the settings open (`super::bindings_page`).
+    KeysAndButtons,
     Difficulty,
 }
 
@@ -237,10 +240,21 @@ fn open_on_escape(
     mut next: ResMut<NextState<PauseState>>,
     mut overlay: ResMut<NextState<InGameOverlay>>,
 ) {
-    let escape = controls.just_pressed(Action::PauseMenu);
-    match shown.as_deref().map(State::get) {
+    let shown = shown.as_deref().map(State::get);
+    // On a screen the buttons of the screen itself come first.
+    let of_screen = match shown {
+        None | Some(InGameOverlay::None) => 0,
+        Some(InGameOverlay::Messages) => MESSAGES,
+        Some(screen) if InGameOverlay::WITH_SLOTS.contains(screen) => SLOTS,
+        Some(_) => MENU,
+    };
+    let escape = controls.just_pressed_on_keyboard_or_mouse(Action::PauseMenu)
+        || controls.just_pressed_beside(Action::PauseMenu, of_screen);
+    match shown {
         Some(InGameOverlay::Messages) => {
-            if escape || controls.just_pressed(Action::CloseMessages) {
+            let closed = controls.just_pressed_on_controller(Action::Cancel)
+                || controls.just_pressed_beside(Action::OpenMessages, MESSAGES);
+            if escape || closed {
                 overlay.set(InGameOverlay::None);
             }
         }
@@ -482,7 +496,9 @@ fn navigate_with_keys(
     buttons: Query<(Entity, &PauseAction)>,
     mut next: ResMut<NextState<PauseState>>,
 ) {
-    if controls.just_pressed(Action::Cancel) || controls.just_pressed(Action::PauseMenu) {
+    if controls.just_pressed(Action::Cancel)
+        || controls.just_pressed_beside(Action::PauseMenu, MENU)
+    {
         next.set(PauseState::Playing);
         return;
     }
@@ -677,6 +693,26 @@ mod tests {
     }
 
     #[test]
+    fn on_a_screen_its_own_buttons_come_before_the_one_that_opens_the_menu() {
+        // specification/CONTROLS.md, Changing the keys: menus always work. The
+        // d-pad moves the selection, so there it opens and closes nothing.
+        use crate::controls::bindings::Bindings;
+        let mut app = app_in_the_world();
+        let pad = simulated::connect(&mut app);
+        let mut bindings = app.world_mut().resource_mut::<Bindings>();
+        bindings.give_button(Action::PauseMenu, GamepadButton::DPadUp);
+        let pause = |app: &App| *app.world().resource::<State<PauseState>>().get();
+        open_overlay(&mut app, InGameOverlay::Inventory);
+        simulated::tap(&mut app, pad, GamepadButton::DPadUp);
+        assert_eq!(pause(&app), PauseState::Playing, "on a screen with slots");
+        open_overlay(&mut app, InGameOverlay::None);
+        simulated::tap(&mut app, pad, GamepadButton::DPadUp);
+        assert_eq!(pause(&app), PauseState::Paused, "in play");
+        simulated::tap(&mut app, pad, GamepadButton::DPadUp);
+        assert_eq!(pause(&app), PauseState::Paused, "it moves the selection");
+    }
+
+    #[test]
     fn a_controller_opens_the_settings_and_the_difficulty_and_goes_back_one_step() {
         // specification/MENUS.md, The main menu, and The in-game menu.
         use GamepadButton as Pad;
@@ -852,6 +888,13 @@ mod tests {
         app.world()
             .get_resource::<State<InGameOverlay>>()
             .map(|overlay| *overlay.get())
+    }
+
+    fn open_overlay(app: &mut App, overlay: InGameOverlay) {
+        app.world_mut()
+            .resource_mut::<NextState<InGameOverlay>>()
+            .set(overlay);
+        app.update();
     }
 
     /// A test app in a world with the inventory open.

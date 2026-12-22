@@ -23,8 +23,9 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use super::HudPart;
-use crate::app_state::{AppState, WINDOW_TITLE, playing};
+use crate::app_state::{AppState, InGameOverlay, WINDOW_TITLE, playing};
 use crate::blocks::kinds::stairs::Facing;
+use crate::controls::{Action, Controls};
 use crate::glass::{GLASS_EDGE, glass_sheet};
 use crate::player::movement::Body;
 use crate::render::flat_world::{CHUNK_SIDE, DrawnChunks, DrawnWorld};
@@ -280,10 +281,11 @@ fn sheet(which: DebugOverlayText) -> impl Bundle {
 
 /// F3 during play switches the overlay between shown and hidden.
 fn toggle_overlay(
-    keys: Res<ButtonInput<KeyCode>>,
+    controls: Controls,
+    overlay: Option<Res<State<InGameOverlay>>>,
     mut overlays: Query<&mut Visibility, With<DebugOverlay>>,
 ) {
-    if !keys.just_pressed(TOGGLE_KEY) {
+    if !controls.just_pressed_behind(Action::DebugOverlay, overlay.as_deref()) {
         return;
     }
     for mut visibility in &mut overlays {

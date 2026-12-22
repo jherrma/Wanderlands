@@ -43,8 +43,9 @@ pub const READABLE_SECONDS: f64 = 8.0;
 pub const FADE_SECONDS: f64 = 1.0;
 /// How many messages the area keeps; an older one is forgotten.
 pub const KEPT_MESSAGES: usize = 100;
-/// The Enter keys, either of which opens the message area (`specification/CONTROLS.md`).
-pub const MESSAGES_KEYS: [KeyCode; 2] = [KeyCode::Enter, KeyCode::NumpadEnter];
+/// The key that opens the message area for a new player, Enter, also the one of
+/// the keypad (`specification/CONTROLS.md`).
+pub const MESSAGES_KEY: KeyCode = KeyCode::Enter;
 
 /// Where the area lies and how large it is, closed and opened (`game-mechanics/INTERFACE.md`,
 /// Interface: HUD): its distance from the left and the bottom edge of the window, its width, the

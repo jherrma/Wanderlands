@@ -44,6 +44,8 @@ pub enum ButtonKind {
     /// A row of a list, such as a saved world: an inner card with a ring
     /// while it is the selected or the current one.
     Row,
+    /// A binding that waits for a new key or button: a field with an accent edge.
+    Waiting,
 }
 
 /// What happens to a button at the moment.
@@ -129,6 +131,13 @@ impl ButtonKind {
                     glow: Paint::Clear,
                 }
             }
+            ButtonKind::Waiting => ButtonLook {
+                fill: Paint::Slot,
+                edge: Paint::Focus,
+                label: Paint::Text,
+                ring,
+                glow: Paint::Clear,
+            },
             ButtonKind::Plain | ButtonKind::DangerText if state.focused => {
                 filled(accent, Paint::Accent)
             }
@@ -296,9 +305,9 @@ type ButtonParts = (
     Option<&'static Children>,
 );
 
-/// Gives every button whose state changed the look of its new state.
+/// Gives every button whose state or kind changed the look of it.
 pub(super) fn paint_buttons(
-    mut buttons: Query<ButtonParts, Changed<ControlState>>,
+    mut buttons: Query<ButtonParts, Or<(Changed<ControlState>, Changed<ButtonKind>)>>,
     mut labels: Query<(Option<&mut Ink>, Option<&mut Tint>), With<ButtonLabel>>,
 ) {
     for (kind, state, mut fill, mut edge, mut ring, mut glow, mut place, children) in &mut buttons {

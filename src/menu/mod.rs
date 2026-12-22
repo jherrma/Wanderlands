@@ -1,5 +1,6 @@
 //! The menus.
 
+pub mod bindings_page;
 pub mod buttons;
 pub mod death_screen;
 pub(crate) mod fit;
@@ -50,6 +51,7 @@ impl Plugin for MenuPlugin {
             world_list::WorldListPlugin,
             pause_menu::PauseMenuPlugin,
             settings_page::SettingsPagePlugin,
+            bindings_page::BindingsPagePlugin,
             death_screen::DeathScreenPlugin,
         ));
     }
@@ -95,6 +97,7 @@ pub(crate) fn laid_out_menu(scale: f32, size: Vec2, folder: crate::storage::Data
         crate::text::font::InterfaceFontPlugin,
         main_menu::MainMenuPlugin,
         settings_page::SettingsPagePlugin,
+        bindings_page::BindingsPagePlugin,
         world_list::WorldListPlugin,
         new_world::NewWorldPlugin,
     ));

@@ -788,12 +788,16 @@ fn show_dialog(
         let mut screen = commands.entity(screen);
         match &list.mode {
             RowMode::Renaming { typed, .. } => {
-                screen.with_child(dialog(opener, RENAME_SIZE, rename_question(typed)));
+                screen.with_child(dialog(
+                    ListDialog(opener),
+                    RENAME_SIZE,
+                    rename_question(typed),
+                ));
             }
             RowMode::Deleting { id } => {
                 if let Some(world) = list.world(*id) {
                     let question = delete_question_and_buttons(&world.title());
-                    screen.with_child(dialog(opener, DELETE_SIZE, question));
+                    screen.with_child(dialog(ListDialog(opener), DELETE_SIZE, question));
                 }
             }
             RowMode::Idle => {}
@@ -801,12 +805,12 @@ fn show_dialog(
     }
 }
 
-/// A dialog of `size` that holds `contents`, over the whole screen, so that
+/// A dialog of `size`, known by `marker`, that holds `contents`, over the whole screen, so that
 /// nothing behind it can be pressed. It grows when its contents need more
 /// height, such as a line that says what went wrong.
-fn dialog(opener: WorldListAction, size: Vec2, contents: impl Bundle) -> impl Bundle {
+pub(super) fn dialog(marker: impl Bundle, size: Vec2, contents: impl Bundle) -> impl Bundle {
     (
-        ListDialog(opener),
+        marker,
         Node {
             position_type: PositionType::Absolute,
             width: percent(100),

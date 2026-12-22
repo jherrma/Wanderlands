@@ -36,7 +36,7 @@ use std::marker::PhantomData;
 use bevy::ecs::component::Mutable;
 use bevy::prelude::*;
 
-use crate::app_state::{AppState, InGameOverlay, overlay_open, playing};
+use crate::app_state::{AppState, InGameOverlay, playing};
 use crate::controls::{Action, Controls};
 use crate::falling::{DRAG, GRAVITY, TERMINAL_SPEED};
 use crate::items::stack::ItemStack;
@@ -363,9 +363,7 @@ fn drop_with_q<W: ItemWorld>(
     world: Option<ResMut<W>>,
     players: Query<&Body>,
 ) {
-    let dropped = controls.just_pressed_on_keyboard_or_mouse(Action::Drop)
-        || controls.just_pressed_on_controller(Action::Drop) && !overlay_open(overlay.as_deref());
-    if !dropped {
+    if !controls.just_pressed_behind(Action::Drop, overlay.as_deref()) {
         return;
     }
     let (Some(mut inventory), Some(mut world), Some(body)) =
@@ -1050,6 +1048,33 @@ mod tests {
         assert_eq!(lying_and_held(&app).0, vec![], "none on the screen");
         set_overlay(&mut app, InGameOverlay::None);
         simulated::tap(&mut app, pad, GamepadButton::DPadDown);
+        assert_eq!(lying_and_held(&app).0, vec![ItemStack::new(DIRT, 1)]);
+    }
+
+    #[test]
+    fn a_mouse_button_that_drops_in_play_stays_a_click_on_a_screen() {
+        // specification/CONTROLS.md, Changing the keys: the mouse buttons of the
+        // screens with slots are fixed.
+        use crate::controls::{bindings, simulated};
+        let mut app = screen_open_with(None, |app| {
+            let mut inventory = Inventory::default();
+            inventory.add(&ItemStack::new(DIRT, 7));
+            app.insert_resource(inventory);
+        });
+        simulated::connect(&mut app);
+        let right = bindings::Trigger::Mouse(MouseButton::Right);
+        let mut bindings = app.world_mut().resource_mut::<bindings::Bindings>();
+        bindings.give_trigger(Action::Drop, right, None);
+        let mut click = |app: &mut App| {
+            for held in [true, false] {
+                simulated::set_mouse_button(app, MouseButton::Right, held);
+                app.update();
+            }
+        };
+        click(&mut app);
+        assert_eq!(lying_and_held(&app).0, vec![], "none on the screen");
+        set_overlay(&mut app, InGameOverlay::None);
+        click(&mut app);
         assert_eq!(lying_and_held(&app).0, vec![ItemStack::new(DIRT, 1)]);
     }
 
