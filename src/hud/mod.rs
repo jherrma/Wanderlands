@@ -55,14 +55,29 @@ struct HudPartsPlugin;
 
 impl Plugin for HudPartsPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(OnEnter(PauseState::Paused), show_parts(Display::None))
-            .add_systems(OnExit(PauseState::Paused), show_parts(Display::Flex))
-            .add_systems(OnEnter(InGameOverlay::Death), show_parts(Display::None))
-            .add_systems(OnExit(InGameOverlay::Death), show_parts(Display::Flex));
+        app.add_systems(
+            OnEnter(PauseState::Paused),
+            show_parts::<HudPart>(Display::None),
+        )
+        .add_systems(
+            OnExit(PauseState::Paused),
+            show_parts::<HudPart>(Display::Flex),
+        )
+        .add_systems(
+            OnEnter(InGameOverlay::Death),
+            show_parts::<HudPart>(Display::None),
+        )
+        .add_systems(
+            OnExit(InGameOverlay::Death),
+            show_parts::<HudPart>(Display::Flex),
+        );
     }
 }
 
-fn show_parts(wanted: Display) -> impl Fn(Query<&mut Node, With<HudPart>>) {
+/// Shows or hides the parts with `P`. Where one screen takes the place of
+/// another, the engine leaves the old one before it enters the new one, so the
+/// new one decides.
+fn show_parts<P: Component>(wanted: Display) -> impl Fn(Query<&mut Node, With<P>>) {
     move |mut parts| {
         for mut node in &mut parts {
             node.display = wanted;
@@ -104,10 +119,47 @@ mod tests {
         assert!(!shown(&mut app), "behind the death screen");
         app.insert_resource(NextState::Pending(InGameOverlay::None));
         assert!(shown(&mut app), "back in the world");
-        // specification/INTERFACE.md, Hotbar and status bars.
         for screen in InGameOverlay::WITH_SLOTS {
             app.insert_resource(NextState::Pending(screen));
             assert!(shown(&mut app), "below {screen:?}");
+        }
+    }
+
+    #[test]
+    fn the_hotbar_stays_away_when_a_screen_with_slots_gives_way_to_death_or_the_menu() {
+        // specification/INTERFACE.md, Hotbar and status bars, for the screens
+        // with slots; the mockups for the other two, as above.
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_state::<AppState>()
+            .add_sub_state::<PauseState>()
+            .add_sub_state::<InGameOverlay>()
+            .add_plugins((HudPartsPlugin, hotbar::HotbarPlugin));
+        app.insert_resource(NextState::Pending(AppState::InGame));
+        let shown = |app: &mut App| {
+            app.update();
+            let mut roots = app
+                .world_mut()
+                .query_filtered::<&Node, With<hotbar::HotbarGroup>>();
+            let node = roots.single(app.world());
+            node.is_ok_and(|node| node.display != Display::None)
+        };
+        assert!(shown(&mut app), "during play");
+        for screen in InGameOverlay::WITH_SLOTS {
+            app.insert_resource(NextState::Pending(screen));
+            assert!(!shown(&mut app), "{screen:?}");
+            app.insert_resource(NextState::Pending(InGameOverlay::Death));
+            assert!(!shown(&mut app), "death on {screen:?}");
+            app.insert_resource(NextState::Pending(InGameOverlay::None));
+            assert!(shown(&mut app), "back in the world");
+            // Escape closes the screen and opens the menu in one step.
+            app.insert_resource(NextState::Pending(screen));
+            assert!(!shown(&mut app), "{screen:?}");
+            app.insert_resource(NextState::Pending(InGameOverlay::None))
+                .insert_resource(NextState::Pending(PauseState::Paused));
+            assert!(!shown(&mut app), "the menu after {screen:?}");
+            app.insert_resource(NextState::Pending(PauseState::Playing));
+            assert!(shown(&mut app), "after Resume");
         }
     }
 }

@@ -126,6 +126,20 @@ pub fn sized_slot_view(slot: Slot, size: f32) -> impl Bundle {
     (SlotView(slot), sized_slot_frame(size, Mark::None))
 }
 
+/// Spawns the slots that show `slots` side by side.
+pub(super) fn spawn_slot_row(parent: &mut ChildSpawnerCommands, slots: impl Iterator<Item = Slot>) {
+    parent
+        .spawn(Node {
+            column_gap: px(SLOT_GAP),
+            ..default()
+        })
+        .with_children(|row| {
+            for slot in slots {
+                row.spawn((slot_view(slot), RelativeCursorPosition::default()));
+            }
+        });
+}
+
 /// The look of a slot on screen, empty: the item's picture sits in the
 /// middle and its count in the corner at the bottom right. Slots that are
 /// not the inventory's, such as the furnace's, look the same.

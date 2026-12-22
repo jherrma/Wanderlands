@@ -22,12 +22,12 @@ use crate::menu::settings_page::rows_offset;
 use crate::menu::text_field::TextField;
 use crate::theme::{Paint, SLOT_CORNER, SPACE_TINY, focus_ring};
 
-use super::hotbar::HOTBAR_LAYER;
+use super::inventory_screen::SCREEN_LAYER;
 use super::item_list::{ItemListArea, ItemSearch, ListedItem};
 use super::slots::{SlotFrame, SlotView};
 
-/// The focus ring is over the panels and the hotbar.
-pub(super) const FOCUS_LAYER: GlobalZIndex = GlobalZIndex(HOTBAR_LAYER.0 + 1);
+/// The focus ring is over the panels.
+pub(super) const FOCUS_LAYER: GlobalZIndex = GlobalZIndex(SCREEN_LAYER.0 + 1);
 
 /// The slot selected when a screen opens. No spec names one.
 const FIRST: Slot = Slot::Grid(0);
@@ -579,11 +579,12 @@ mod tests {
 
     /// Selects the first control with `C` that is `wanted`, with the d-pad.
     fn go_to<C: Component>(app: &mut App, pad: Entity, wanted: impl Fn(&C) -> bool) {
-        let mut found = app.world_mut().query::<(Entity, &C)>();
+        let mut found = app.world_mut().query::<(Entity, &C, &ComputedNode)>();
         let target = found
             .iter(app.world())
-            .find(|(_, c)| wanted(c))
-            .map(|(entity, _)| entity);
+            // The hotbar of play is hidden and has no size.
+            .find(|(_, c, node)| wanted(c) && node.size().min_element() > 0.0)
+            .map(|(entity, ..)| entity);
         let here = on_screen(app);
         let path = selected(app)
             .zip(target)
@@ -614,7 +615,7 @@ mod tests {
     fn every_slot_can_be_reached_from_every_other() {
         // specification/CONTROLS.md, Controller: the left stick and the d-pad
         // move from slot to slot, on every screen with slots; in the smallest
-        // window the panels are drawn smaller and the hotbar is not.
+        // window the panels are drawn smaller.
         for window in [WINDOW, SMALLEST_WINDOW] {
             for screen in InGameOverlay::WITH_SLOTS {
                 let (mut app, pad) = play(window, &[]);

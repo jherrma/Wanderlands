@@ -47,7 +47,7 @@ fn tooltip(name: String) -> impl Bundle {
     let (below, soft) = SHADOW;
     (
         Tooltip,
-        // Over the hotbar and in the place of the carried stack, which never
+        // Over the panels and in the place of the carried stack, which never
         // shows with it.
         GlobalZIndex(FOCUS_LAYER.0 + 1),
         Visibility::Hidden,
@@ -259,7 +259,7 @@ mod tests {
     #[test]
     fn a_slot_that_holds_an_item_shows_its_name_on_every_screen_with_slots() {
         // specification/INTERFACE.md, Item tooltip: the name and nothing else,
-        // no count; Hotbar and status bars: the hotbar serves each screen.
+        // no count; Screens with slots: each has the hotbar as a row.
         for screen in InGameOverlay::WITH_SLOTS {
             let mut app = screen_open(WINDOW, screen);
             for slot in [Slot::Grid(0), Slot::Hotbar(8)] {
@@ -303,9 +303,9 @@ mod tests {
     }
 
     #[test]
-    fn the_tooltip_is_drawn_whole_beside_the_pointer_over_the_panel_and_the_hotbar() {
+    fn the_tooltip_is_drawn_whole_beside_the_pointer_from_the_first_slot_to_the_last() {
         // specification/INTERFACE.md, Item tooltip, and The look: in the
-        // smallest window the panel is drawn smaller and the hotbar is not;
+        // smallest window the panel is drawn smaller and the tooltip is not;
         // game-mechanics/INTERFACE.md, Interface: tooltip: 32 high, 14 to the
         // right of the pointer and 18 below it.
         for window in [WINDOW, crate::app::SMALLEST_WINDOW] {
