@@ -427,6 +427,7 @@ mod tests {
     use super::*;
     use crate::app::SMALLEST_WINDOW;
     use crate::app_state::{AppState, PauseState, UsedBlock};
+    use crate::blocks::kinds::chest::{ChestPlaces, UsedChest};
     use crate::blocks::kinds::furnace::{Furnace, FurnaceSlot};
     use crate::controls::simulated::{connect, push_stick, set_button, set_key, tap};
     use crate::hud::hotbar::HotbarPlugin;
@@ -493,7 +494,8 @@ mod tests {
             .insert_resource(GameMode::Survival)
             .insert_resource(TimeUpdateStrategy::ManualDuration(FRAME))
             .insert_resource(store)
-            .insert_resource(UsedBlock(FURNACE_PLACE));
+            .insert_resource(UsedBlock(FURNACE_PLACE))
+            .insert_resource(UsedChest(ChestPlaces::single(FURNACE_PLACE)));
         app.insert_resource(NextState::Pending(AppState::InGame));
         let pad = connect(&mut app);
         app.update();
@@ -893,6 +895,31 @@ mod tests {
         assert_eq!(in_chest(&app, 20), None);
         assert_eq!(slot(&app, Slot::Hotbar(0)), Some(stone(40)));
         assert_eq!(held(&app), None);
+    }
+
+    #[test]
+    fn a_controller_reaches_the_lower_rows_of_a_large_chest() {
+        // specification/BLOCKS.md, Chest: either half keeps its own items;
+        // specification/CONTROLS.md: a controller can do everything the mouse can.
+        let (mut app, pad) = play(WINDOW, &[stone(40)]);
+        let lower = FURNACE_PLACE + IVec3::X;
+        app.insert_resource(UsedChest(ChestPlaces {
+            upper: FURNACE_PLACE,
+            lower: Some(lower),
+        }));
+        open(&mut app, pad, InGameOverlay::Chest);
+        let in_lower = |app: &App, slot: usize| {
+            let store = app.world().resource::<ChunkStore>();
+            store.chest(lower)?.slots.get(slot)?.clone()
+        };
+        go_to_slot(&mut app, pad, Slot::Hotbar(0));
+        tap(&mut app, pad, Pad::South);
+        go_to::<ChestSlotView>(&mut app, pad, |view| view.0 == 27 + 20);
+        tap(&mut app, pad, Pad::South);
+        assert_eq!(in_lower(&app, 20), Some(stone(40)));
+        tap(&mut app, pad, Pad::RightThumb);
+        assert_eq!(in_lower(&app, 20), None);
+        assert_eq!(slot(&app, Slot::Hotbar(0)), Some(stone(40)));
     }
 
     #[test]

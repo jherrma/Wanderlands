@@ -100,7 +100,7 @@ pub fn boxes(id: &str, states: &BlockStates, joins: Joins) -> Vec<(Vec3, Vec3)> 
         }
         // Each of the bed's two squares holds its half of the bed.
         Family::Bed => vec![(Vec3::ZERO, Vec3::new(1.0, BED.model_height, 1.0))],
-        Family::Chest => vec![chest::BOX],
+        Family::Chest => vec![chest::box_in(states)],
         _ => Vec::new(),
     }
 }
@@ -134,12 +134,15 @@ fn neighbour(id: Option<&str>) -> Neighbour {
 }
 
 /// The shape of the block at `pos`: as [`shape_in`], a door's panel over both
-/// of the door's blocks, whichever of them is at `pos`, and a fence joined to
-/// the blocks beside it.
+/// of the door's blocks and a large chest's box over both of its halves,
+/// whichever of them is at `pos`, and a fence joined to the blocks beside it.
 pub fn shape_at(world: &(impl BlockAccess + ?Sized), pos: IVec3) -> Shape {
     if let Some((low, high)) = door::panel_at(world, pos) {
         let square = pos.as_vec3();
         return Shape::Boxes(vec![(low - square, high - square)]);
+    }
+    if let Some(whole) = chest::whole_box(world, pos) {
+        return Shape::Boxes(vec![whole]);
     }
     if world.block_id(pos).is_some_and(is_built_of_boxes) {
         return Shape::Boxes(boxes_at(world, pos));
@@ -260,6 +263,37 @@ mod tests {
         }
         assert!(fills(&world, at, Vec3::new(0.5, 0.87, 0.5)), "the lid");
         assert!(!fills(&world, at, Vec3::new(0.5, 0.88, 0.5)), "above it");
+    }
+
+    #[test]
+    fn a_large_chest_is_one_box_over_both_its_places() {
+        // game-mechanics/BLOCKS.md, Blocks: properties, Chest: a large chest is
+        // one box over both places; Blocks: ids and states: joined is left or
+        // right. Each half is on that side as seen from the front.
+        use crate::blocks::kinds::door::right_of;
+        use crate::blocks::state::JOINED;
+        for facing in Facing::ALL {
+            let half = |joined: &str| {
+                let states = BlockStates::new()
+                    .with(FACING, facing.state_value())
+                    .and_then(|states| states.with(JOINED, joined));
+                (CHEST_ID, states.unwrap_or_default())
+            };
+            let right = right_of(facing);
+            let world = Yard([(IVec3::ZERO, half("left")), (right, half("right"))].into());
+            for (at, other) in [(IVec3::ZERO, right), (right, -right)] {
+                for (out, inside) in [(0.43, true), (0.5, true), (1.43, true), (1.45, false)] {
+                    let point = towards(other, out, 0.5);
+                    assert_eq!(fills(&world, at, point), inside, "{facing:?} {at} {out}");
+                }
+                assert!(!fills(&world, at, towards(-other, 0.45, 0.5)));
+                assert!(!fills(&world, at, towards(facing.normal(), 0.45, 0.5)));
+                let Shape::Boxes(boxes) = shape_at(&world, at) else {
+                    unreachable!("a chest is drawn as boxes");
+                };
+                assert_eq!(boxes.len(), 1, "one box");
+            }
+        }
     }
 
     #[test]

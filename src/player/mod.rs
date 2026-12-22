@@ -432,6 +432,7 @@ mod tests {
     use super::view::look;
     use super::*;
     use crate::blocks::access::BlockAccess;
+    use crate::blocks::kinds::chest::{self, ChestPlaces, Joined, UsedChest};
     use crate::blocks::state::{BlockStates, ORIENTATION};
     use crate::items::stack::ItemStack;
     use crate::player::ground::Collision;
@@ -2608,12 +2609,214 @@ mod tests {
         );
     }
 
+    const CHEST: &str = chest::CHEST_ID;
+
+    /// The four ways a player looks: the yaw, the block they look toward and
+    /// the block to their right.
+    const VIEWS: [(f32, IVec3, IVec3); 4] = {
+        use std::f32::consts::{FRAC_PI_2, PI};
+        [
+            (0.0, IVec3::NEG_Z, IVec3::X),
+            (-FRAC_PI_2, IVec3::X, IVec3::Z),
+            (PI, IVec3::Z, IVec3::NEG_X),
+            (FRAC_PI_2, IVec3::NEG_X, IVec3::NEG_Z),
+        ]
+    };
+
+    /// Places a chest on the ground two blocks ahead of a player who looks at
+    /// `yaw`, ducking if `ducks`, in a yard with the chests `there`, each with
+    /// the yaw of who placed it.
+    fn chest_placed_beside(yaw: f32, ducks: bool, there: &[(IVec3, f32)]) -> App {
+        let mut yard = Yard::default();
+        for &(pos, yaw) in there {
+            assert!(yard.put_block_with_states(pos, CHEST, &chest::placed_states(yaw)));
+        }
+        let mut app = app_in_the_yard(GameMode::Survival, yard);
+        holding(&mut app, &[(0, ItemStack::of_block(CHEST, 3))], 0);
+        if ducks {
+            keys(&mut app).press(KeyCode::ControlLeft);
+            for _ in 0..10 {
+                app.update();
+            }
+        }
+        // The eyes are 1.62 above the ground, ducking a little lower.
+        face(&mut app, yaw, -(1.62_f32 / 2.3).atan());
+        right_click(&mut app);
+        app
+    }
+
+    /// Which half of a large chest the chest at `pos` is, and where the other
+    /// one is.
+    fn joined_at(app: &App, pos: IVec3) -> (Joined, Option<IVec3>) {
+        let yard = app.world().resource::<Yard>();
+        assert_eq!(yard.block_id(pos), Some(CHEST), "a chest at {pos}");
+        (
+            Joined::from_states(&yard.block_states(pos)),
+            chest::other_half(yard, pos),
+        )
+    }
+
+    /// Where [`chest_placed_beside`] places the chest.
+    fn two_ahead(toward: IVec3) -> IVec3 {
+        UNDER_FEET + IVec3::Y + toward * 2
+    }
+
+    #[test]
+    fn a_chest_placed_beside_one_that_faces_the_same_way_joins_it() {
+        // specification/BLOCKS.md, Chest. The player who places it looks at its
+        // front, so left and right are as they see them.
+        for (yaw, toward, right) in VIEWS {
+            let at = two_ahead(toward);
+            for (beside, placed, other) in [
+                (at + right, Joined::Left, Joined::Right),
+                (at - right, Joined::Right, Joined::Left),
+            ] {
+                let app = chest_placed_beside(yaw, false, &[(beside, yaw)]);
+                assert_eq!(joined_at(&app, at), (placed, Some(beside)), "{toward}");
+                assert_eq!(joined_at(&app, beside), (other, Some(at)), "{toward}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_chest_placed_while_ducking_stays_single() {
+        // specification/BLOCKS.md, Chest.
+        let (yaw, toward, right) = VIEWS[1];
+        let at = two_ahead(toward);
+        let app = chest_placed_beside(yaw, true, &[(at + right, yaw)]);
+        assert_eq!(joined_at(&app, at), (Joined::None, None));
+        assert_eq!(joined_at(&app, at + right), (Joined::None, None));
+    }
+
+    #[test]
+    fn a_chest_does_not_join_one_that_faces_another_way_or_stands_behind_it() {
+        // specification/BLOCKS.md, Chest: directly beside, facing the same way.
+        let (yaw, toward, right) = VIEWS[1];
+        let at = two_ahead(toward);
+        let turned = VIEWS.map(|view| view.0).into_iter();
+        let cases = turned
+            .filter(|&other| other != yaw)
+            .map(|other| (at + right, other))
+            .chain([(at + toward, yaw), (at + right + toward, yaw)]);
+        for (there, other_yaw) in cases {
+            let app = chest_placed_beside(yaw, false, &[(there, other_yaw)]);
+            assert_eq!(joined_at(&app, at), (Joined::None, None), "{there}");
+            assert_eq!(joined_at(&app, there), (Joined::None, None), "{there}");
+        }
+    }
+
+    #[test]
+    fn a_third_chest_beside_a_large_chest_stays_single() {
+        // specification/BLOCKS.md, Chest: a chest joins only one neighbour.
+        let (yaw, toward, right) = VIEWS[1];
+        let at = two_ahead(toward);
+        for side in [right, -right] {
+            let (near, far) = (at + side, at + side * 2);
+            let mut app = chest_placed_beside(yaw, false, &[(near, yaw), (far, yaw)]);
+            // The two that were there become one large chest first.
+            let mut yard = app.world_mut().resource_mut::<Yard>();
+            assert!(yard.remove_block(at));
+            assert!(yard.remove_block(near));
+            assert!(yard.put_block_with_states(near, CHEST, &chest::placed_states(yaw)));
+            chest::join_placed(&mut *yard, near);
+            right_click(&mut app);
+            assert_eq!(joined_at(&app, at), (Joined::None, None), "{side}");
+            assert_eq!(joined_at(&app, near).1, Some(far), "{side}");
+            assert_eq!(joined_at(&app, far).1, Some(near), "{side}");
+        }
+    }
+
+    #[test]
+    fn a_chest_placed_between_two_single_ones_joins_only_one_of_them() {
+        // specification/BLOCKS.md, Chest: a chest joins only one neighbour. No
+        // spec says which.
+        let (yaw, toward, right) = VIEWS[1];
+        let at = two_ahead(toward);
+        let app = chest_placed_beside(yaw, false, &[(at - right, yaw), (at + right, yaw)]);
+        let sides = [at - right, at + right];
+        let (joined, single): (Vec<_>, Vec<_>) = sides
+            .into_iter()
+            .partition(|&side| joined_at(&app, side).1 == Some(at));
+        assert_eq!((joined.len(), single.len()), (1, 1), "one of the two");
+        assert_eq!(joined_at(&app, at).1, Some(joined[0]));
+        assert_eq!(joined_at(&app, single[0]), (Joined::None, None));
+    }
+
+    /// A yard with a large chest that faces a player who looks east, its half
+    /// `joined` at [`AHEAD`], and the place of the other half.
+    fn large_chest_ahead(joined: Joined) -> (Yard, IVec3) {
+        let other = match joined {
+            Joined::Left => AHEAD + IVec3::Z,
+            Joined::Right | Joined::None => AHEAD - IVec3::Z,
+        };
+        let mut yard = Yard::default();
+        let states = chest::placed_states(VIEWS[1].0);
+        for pos in [other, AHEAD] {
+            assert!(yard.put_block_with_states(pos, CHEST, &states));
+        }
+        chest::join_placed(&mut yard, AHEAD);
+        assert_eq!(Joined::from_states(&yard.block_states(AHEAD)), joined);
+        (yard, other)
+    }
+
+    #[test]
+    fn using_either_half_opens_the_large_chest_unless_a_block_is_on_one_of_them() {
+        // specification/BLOCKS.md, Chest: using either half opens the one large
+        // chest, its upper rows the half on the left as seen from the front; a
+        // solid full block above either half keeps it shut.
+        for joined in [Joined::Left, Joined::Right] {
+            let (_, other) = large_chest_ahead(joined);
+            let (upper, lower) = match joined {
+                Joined::Left => (AHEAD, other),
+                Joined::Right | Joined::None => (other, AHEAD),
+            };
+            for on in [None, Some(AHEAD), Some(other)] {
+                let (mut yard, _) = large_chest_ahead(joined);
+                if let Some(half) = on {
+                    yard.set(half + IVec3::Y, Some(COBBLESTONE));
+                }
+                let mut app = app_in_the_yard(GameMode::Survival, yard);
+                look_east(&mut app);
+                right_click(&mut app);
+                let overlay = app.world().resource::<State<InGameOverlay>>();
+                let used = app.world().get_resource::<UsedChest>().map(|used| used.0);
+                let wanted = match on {
+                    None => (
+                        InGameOverlay::Chest,
+                        Some(ChestPlaces {
+                            upper,
+                            lower: Some(lower),
+                        }),
+                    ),
+                    Some(_) => (InGameOverlay::None, None),
+                };
+                assert_eq!((*overlay.get(), used), wanted, "{joined:?}, {on:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn breaking_one_half_of_a_large_chest_leaves_the_other_as_a_single_chest() {
+        // specification/BLOCKS.md, Chest: breaking one half drops that half;
+        // the other half stays as a single chest.
+        for joined in [Joined::Left, Joined::Right] {
+            let (yard, other) = large_chest_ahead(joined);
+            let mut app = app_in_the_yard(GameMode::Survival, yard);
+            look_east(&mut app);
+            hold_left(&mut app, 200);
+            assert_eq!(block(&app, AHEAD), None, "{joined:?}: broken");
+            assert_eq!(joined_at(&app, other), (Joined::None, None), "{joined:?}");
+            let broken = broken(&app);
+            assert_eq!(broken.len(), 1, "one half");
+            assert_eq!(broken[0].drops, vec![ItemStack::of_block(CHEST, 1)]);
+        }
+    }
+
     #[test]
     fn a_right_click_on_a_chest_opens_its_screen_unless_a_solid_full_block_is_on_it() {
         // specification/BLOCKS.md, Chest: using it opens its screen; with a
         // solid full block directly above it stays shut. Nothing is placed
         // either way.
-        const CHEST: &str = crate::blocks::kinds::chest::CHEST_ID;
         for (above, opens) in [
             (None, true),
             (Some(COBBLESTONE), false),
@@ -2631,9 +2834,9 @@ mod tests {
             look_east(&mut app);
             right_click(&mut app);
             let overlay = app.world().resource::<State<InGameOverlay>>();
-            let used = app.world().get_resource::<crate::app_state::UsedBlock>();
+            let used = app.world().get_resource::<UsedChest>();
             let wanted = if opens {
-                (InGameOverlay::Chest, Some(AHEAD))
+                (InGameOverlay::Chest, Some(ChestPlaces::single(AHEAD)))
             } else {
                 (InGameOverlay::None, None)
             };

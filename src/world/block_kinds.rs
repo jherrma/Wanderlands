@@ -32,7 +32,7 @@ impl TreeSite for BlockWorld {
 /// (`game-mechanics/BLOCKS.md`, Blocks: shapes): the fence and the fence gate
 /// reach 1.5 blocks high, stairs are walked up, the chest is a little smaller
 /// than its square, and every other block fills its square. A kind on its own has no states, so a gate is closed, as a placed
-/// gate starts, and stairs face north; [`collision_in`] follows the states. Water, lava, fire and the small plants
+/// gate starts, a chest is a single one, and stairs face north; [`collision_in`] follows the states. Water, lava, fire and the small plants
 /// (grass, high grass, flowers, saplings), the torch and the cloud are passable
 /// (`game-mechanics/BLOCKS.md`, Blocks: properties).
 pub fn collision_of(id: &str) -> Collision {
@@ -59,7 +59,8 @@ pub fn collision_of(id: &str) -> Collision {
 
 /// What a block of the kind `id` in the states `states` holds for the body
 /// to bump into: as [`collision_of`], a wooden door only its thin panel, open
-/// or closed, an open fence gate nothing, and stairs their base and the step on
+/// or closed, an open fence gate nothing, a half of a large chest its part of the
+/// one box over both, and stairs their base and the step on
 /// the side away from where they face (`game-mechanics/BLOCKS.md`, Blocks:
 /// properties; Blocks: shapes).
 pub fn collision_in(id: &str, states: &crate::blocks::state::BlockStates) -> Collision {
@@ -69,6 +70,10 @@ pub fn collision_in(id: &str, states: &crate::blocks::state::BlockStates) -> Col
     }
     if id == FENCE_GATE_ID {
         return Collision::of_height(GateState::from_states(states).collision_height());
+    }
+    if id == chest::CHEST_ID {
+        let (low, high) = chest::box_in(states);
+        return Collision::Part { low, high };
     }
     match collision_of(id) {
         Collision::Stairs { .. } => Collision::Stairs {
@@ -325,6 +330,31 @@ mod tests {
                 high: Vec3::new(0.9375, 0.875, 0.9375),
             }
         );
+    }
+
+    #[test]
+    fn the_halves_of_a_large_chest_stop_the_player_up_to_each_other() {
+        // game-mechanics/BLOCKS.md, Blocks: properties, Chest: a large chest is
+        // one box over both places. Facing north, its left half as seen from
+        // the front is the eastern one.
+        use crate::blocks::state::{BlockStates, FACING, JOINED};
+        for (joined, low, high) in [
+            ("none", 0.0625, 0.9375),
+            ("left", 0.0, 0.9375),
+            ("right", 0.0625, 1.0),
+        ] {
+            let states = BlockStates::new()
+                .with(FACING, "north")
+                .and_then(|states| states.with(JOINED, joined));
+            assert_eq!(
+                collision_in(chest::CHEST_ID, &states.unwrap_or_default()),
+                Collision::Part {
+                    low: Vec3::new(low, 0.0, 0.0625),
+                    high: Vec3::new(high, 0.875, 0.9375),
+                },
+                "{joined}"
+            );
+        }
     }
 
     #[test]

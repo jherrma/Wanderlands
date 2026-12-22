@@ -23,9 +23,10 @@ use std::io::{self, Cursor};
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
-use crate::blocks::kinds::chest::Chest;
+use crate::blocks::kinds::chest::{CHEST_SLOTS, Chest, ChestPlaces};
 use crate::blocks::kinds::furnace::Furnace;
 use crate::fluids::SpreadingFluids;
+use crate::items::stack::ItemStack;
 use crate::player::movement::Body;
 use crate::player::{EnterAt, EnterWith};
 use crate::storage::{DataFolder, WorldId};
@@ -168,8 +169,8 @@ impl ChunkStore {
         Some(furnaces.remove(index).furnace)
     }
 
-    /// The chest at `place` in a made chunk, if the store holds one: a chest
-    /// nothing was ever put in has none.
+    /// The chest at `place` in a made chunk, if the store holds one. A chest
+    /// that was never clicked in has none; one without an entry is empty.
     pub fn chest(&self, place: IVec3) -> Option<&Chest> {
         let (chunk, local) = local_place(place)?;
         self.extras
@@ -197,6 +198,41 @@ impl ChunkStore {
             }
         };
         chests.get_mut(index).map(|placed| &mut placed.chest)
+    }
+
+    /// What the slot `slot` of the chest at `places` holds, counted over both
+    /// halves of a large one, the upper rows first.
+    pub fn chest_slot(&self, places: ChestPlaces, slot: usize) -> Option<&ItemStack> {
+        let place = places.iter().nth(slot / CHEST_SLOTS)?;
+        self.chest(place)?.slots.get(slot % CHEST_SLOTS)?.as_ref()
+    }
+
+    /// Changes the slots of the chest at `places` with `change`, which gets
+    /// those of both halves of a large one, the upper rows first. Does nothing
+    /// for a place outside the world's height.
+    pub fn change_chest(
+        &mut self,
+        places: ChestPlaces,
+        change: impl FnOnce(&mut [Option<ItemStack>]),
+    ) {
+        let mut slots = Vec::with_capacity(places.slots());
+        for place in places.iter() {
+            // The halves of a large chest are at one height, so either both
+            // have slots or neither has.
+            let Some(chest) = self.chest_mut(place) else {
+                return;
+            };
+            slots.extend(std::mem::take(&mut chest.slots));
+        }
+        change(&mut slots);
+        let mut slots = slots.into_iter();
+        for place in places.iter() {
+            if let Some(chest) = self.chest_mut(place) {
+                for (slot, stack) in chest.slots.iter_mut().zip(slots.by_ref()) {
+                    *slot = stack;
+                }
+            }
+        }
     }
 
     /// Takes the chest at `place` out of the store: the chest block there is
@@ -1041,6 +1077,55 @@ mod tests {
         let water = LocalPlace::new(6, 70, 2);
         assert_eq!(again.chunk.fluid_level(water), sample.fluid_level(water));
         assert!(again.chunk == sample, "the whole chunk, as it was");
+    }
+
+    #[test]
+    fn a_large_chest_and_the_items_of_both_halves_are_there_after_reopening() {
+        // specification/BLOCKS.md, Chest: the items stay in it. Its halves
+        // stand in two chunks here.
+        use crate::blocks::kinds::chest::{self, CHEST_ID};
+        let (folder, _scratch) = scratch();
+        let mut app = app(&folder);
+        enter_new_world(&mut app, IVec2::ZERO);
+        // Placed by a player who looks north, so it faces south and its left
+        // half is the western one.
+        let (left, right) = (IVec3::new(-1, 151, 4), IVec3::new(0, 151, 4));
+        let mut world = app.world_mut().resource_mut::<MadeWorld>();
+        for place in [left, right] {
+            let states = chest::placed_states(0.0);
+            assert_eq!(
+                world.set_block_with_states(place, CHEST_ID, &states),
+                Ok(())
+            );
+        }
+        chest::join_placed(&mut *world, right);
+        let places = ChestPlaces {
+            upper: left,
+            lower: Some(right),
+        };
+        assert_eq!(ChestPlaces::at(&*world, right), places);
+        let stacks = [(3, 5), (30, 9)]
+            .map(|(slot, count)| (slot, ItemStack::new("wanderlands:item:coal", count)));
+        app.world_mut()
+            .resource_mut::<ChunkStore>()
+            .change_chest(places, |slots| {
+                for (slot, stack) in stacks.clone() {
+                    slots[slot] = Some(stack);
+                }
+            });
+
+        save(&mut app);
+        leave_and_reopen(&mut app, &folder);
+        app.update();
+        let world = app.world().resource::<MadeWorld>();
+        for place in [left, right] {
+            assert_eq!(ChestPlaces::at(world, place), places, "{place}");
+        }
+        let store = app.world().resource::<ChunkStore>();
+        let held: Vec<_> = (0..places.slots())
+            .filter_map(|slot| Some((slot, store.chest_slot(places, slot)?.clone())))
+            .collect();
+        assert_eq!(held, stacks);
     }
 
     const WATER: &str = "wanderlands:fluid:water";

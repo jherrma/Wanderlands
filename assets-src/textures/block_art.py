@@ -721,9 +721,7 @@ CHEST_WOOD = tones(oak_planks="pPq", oak_bark="Bbc")
 picture("chest_side", CHEST.format("pp", "bb", "qq", "pp"), CHEST_WOOD)
 picture("chest_front", CHEST.format("ii", "ii", "ii", "II"), CHEST_WOOD | tones(stone="iI"))
 # The lid from above: three boards between two bands; the outermost pixels are not seen.
-picture(
-    "chest_top",
-    """
+CHEST_TOP = """
 BBBqqqqqqqqqqBBB
 BBBqqqqqqqqqqBBB
 BBBppppppppppBBB
@@ -740,9 +738,46 @@ BBBppppppppppBBB
 BBBppppppppppBBB
 BBBppppppppppBBB
 BBBppppppppppBBB
-""",
-    CHEST_WOOD,
-)
+"""
+picture("chest_top", CHEST_TOP, CHEST_WOOD)
+
+
+# The halves of a large chest: the picture goes on over the edge where they meet, so each has a
+# post or band only at its outer end, and each half of the front one column of the latch.
+def end_at_left(pixels: str) -> str:
+    """The half whose outer end is at the left: the boards run on to the right edge."""
+    return "\n".join(row[:13] + row[10:13] for row in pixels.split())
+
+
+def end_at_right(pixels: str) -> str:
+    """The half whose outer end is at the right: the boards run on to the left edge."""
+    return "\n".join(row[3:6] + row[3:] for row in pixels.split())
+
+
+def turned(pixels: str) -> str:
+    """The picture with rows and columns swapped."""
+    return "\n".join("".join(column) for column in zip(*pixels.split()))
+
+
+def with_latch(pixels: str, column: int) -> str:
+    """The picture with a one pixel wide part of the latch in a column."""
+    rows = [list(row) for row in pixels.split()]
+    for row, tone in zip(rows[5:9], "iiiI"):
+        row[column] = tone
+    return "\n".join("".join(row) for row in rows)
+
+
+CHEST_SIDE = CHEST.format("pp", "bb", "qq", "pp")
+LATCHED = CHEST_WOOD | tones(stone="iI")
+picture("chest_front_left", with_latch(end_at_left(CHEST_SIDE), 15), LATCHED)
+picture("chest_front_right", with_latch(end_at_right(CHEST_SIDE), 0), LATCHED)
+picture("chest_back_left", end_at_left(CHEST_SIDE), CHEST_WOOD)
+picture("chest_back_right", end_at_right(CHEST_SIDE), CHEST_WOOD)
+# The top face shows the east at the picture's left edge and the south at its upper edge.
+picture("chest_top_east", end_at_left(CHEST_TOP), CHEST_WOOD)
+picture("chest_top_west", end_at_right(CHEST_TOP), CHEST_WOOD)
+picture("chest_top_south", turned(end_at_left(CHEST_TOP)), CHEST_WOOD)
+picture("chest_top_north", turned(end_at_right(CHEST_TOP)), CHEST_WOOD)
 
 # A post and two rails of oak on a dark ground, so a row of fences reads as one fence.
 picture(

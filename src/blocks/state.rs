@@ -37,6 +37,8 @@ pub const OPEN: &str = "open";
 pub const HALF: &str = "half";
 /// The name of the hinge state of a wooden door: left or right.
 pub const HINGE: &str = "hinge";
+/// The name of the joined state of a chest: which half of a large chest it is.
+pub const JOINED: &str = "joined";
 /// The name of the layers state of snow.
 pub const LAYERS: &str = "layers";
 
