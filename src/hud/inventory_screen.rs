@@ -672,8 +672,9 @@ type IsPanel = Or<(With<InventoryPanel>, With<ItemListPanel>, With<HotbarPanel>)
 /// work as those of the panel do. A right click outside the panels and the
 /// hotbar while the pointer carries a stack asks for the stack to be
 /// dropped. A controller presses the slot it has selected in the same way, and
-/// has a button more, which moves the slot's stack between the backpack and
-/// the hotbar.
+/// has buttons of its own that move the slot's stack between the backpack and
+/// the hotbar, craft as often as the grid allows on the output slot, and drop
+/// the stack on the pointer.
 #[allow(
     clippy::too_many_arguments,
     reason = "a system: each argument is one thing it reads"
@@ -696,6 +697,15 @@ fn click_slots(
         && let Some((view, _)) = slots.iter().find(|(_, cursor)| cursor.cursor_over())
     {
         inventory.move_across(view.0);
+    }
+    if presses.takes_most()
+        && let Some((view, _)) = slots.iter().find(|(_, cursor)| cursor.cursor_over())
+        && view.0 == Slot::Output
+    {
+        inventory.shift_click_output(&mut held.0);
+    }
+    if presses.drops_taken() && held.0.is_some() {
+        drops.write(DropHeldStack);
     }
     for button in presses.buttons() {
         if let Some((view, _)) = slots.iter().find(|(_, cursor)| cursor.cursor_over()) {

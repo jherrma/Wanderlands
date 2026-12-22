@@ -670,6 +670,9 @@ mod tests {
         // one goes back one step.
         use crate::controls::simulated::{connect, push_stick, tap as press};
         let mut app = menu_app();
+        // Too short a time for a held direction to go on.
+        let frame = std::time::Duration::from_millis(10);
+        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(frame));
         let pad = connect(&mut app);
         press(&mut app, pad, GamepadButton::DPadDown);
         assert_eq!(selected(&app), MenuAction::SavedWorlds);
