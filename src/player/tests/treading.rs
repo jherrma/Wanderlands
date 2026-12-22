@@ -6,6 +6,7 @@
 use super::*;
 use crate::blocks::kinds::crops::{self, DIRT_ID, GROWN_STAGE, TILLED_DIRT_ID, WHEAT_ID};
 use crate::blocks::kinds::plants::WHEAT_SEEDS_ID;
+use crate::blocks::kinds::stairs::Facing;
 use crate::player::treading::block_under;
 
 const WHEAT_CROP: &str = "wanderlands:block:wheat_crop";
@@ -189,4 +190,34 @@ fn the_block_under_a_player_is_the_nearest_one_that_holds_them() {
     assert_eq!(block_under(feet, solid_at(&[])), None);
     let in_the_air = feet + Vec3::Y * 0.5;
     assert_eq!(block_under(in_the_air, solid_at(&[NEAR, FAR])), None);
+}
+
+#[test]
+fn a_block_under_the_feet_that_does_not_hold_them_is_not_stood_on() {
+    const DIRT: IVec3 = IVec3::new(0, 64, 0);
+    const OTHER: IVec3 = IVec3::new(1, 64, 0);
+    let beside = |other: Collision| {
+        move |pos: IVec3| match pos {
+            DIRT => Collision::FULL,
+            OTHER => other,
+            _ => Collision::Passable,
+        }
+    };
+    // The middle of the feet is over the low half of stairs.
+    let stairs = Collision::Stairs {
+        facing: Facing::North,
+    };
+    let feet = Vec3::new(1.2, 65.0, 0.1);
+    assert_eq!(block_under(feet, beside(stairs)), Some(DIRT));
+}
+
+#[test]
+fn a_wall_the_player_only_touches_is_not_stood_on_in_the_air() {
+    let wall = |pos: IVec3| match pos.x {
+        0 => Collision::FULL,
+        _ => Collision::Passable,
+    };
+    // 1.3 - 0.3 rounds to just below 1, inside the wall's column.
+    let feet = Vec3::new(1.3, 64.5, 0.5);
+    assert_eq!(block_under(feet, wall), None);
 }

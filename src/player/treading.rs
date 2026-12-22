@@ -8,7 +8,7 @@ use bevy::prelude::*;
 use crate::blocks::kinds::crops::{Crop, DIRT_ID, TILLED_DIRT_ID};
 use crate::player::breaking::{BlockBroken, break_whole};
 use crate::player::ground::{BlockEditor, Collision};
-use crate::player::movement::{CONTACT, WIDTH};
+use crate::player::movement::{CONTACT, HEIGHT, WIDTH, stands_on_something};
 
 /// The player fell onto the block at this place or ran across it in this
 /// tick.
@@ -16,7 +16,8 @@ use crate::player::movement::{CONTACT, WIDTH};
 pub struct Trodden(pub IVec3);
 
 /// The one block a player with the feet at `feet` stands on: of the blocks
-/// under the feet, the one nearest to their middle. `None` in the air.
+/// whose collision the feet rest on, the one whose square is nearest to their
+/// middle. `None` in the air.
 pub(super) fn block_under(feet: Vec3, collision: impl Fn(IVec3) -> Collision) -> Option<IVec3> {
     let y = (feet.y - CONTACT).floor() as i32;
     let half = WIDTH / 2.0;
@@ -31,7 +32,13 @@ pub(super) fn block_under(feet: Vec3, collision: impl Fn(IVec3) -> Collision) ->
     };
     columns(feet.x)
         .flat_map(|x| columns(feet.z).map(move |z| IVec3::new(x, y, z)))
-        .filter(|&pos| collision(pos) != Collision::Passable)
+        .filter(|&pos| {
+            let only_this = |at| match at == pos {
+                true => collision(at),
+                false => Collision::Passable,
+            };
+            stands_on_something(feet, HEIGHT, only_this)
+        })
         .min_by(|a, b| away(a).total_cmp(&away(b)))
 }
 
