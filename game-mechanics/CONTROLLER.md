@@ -2,7 +2,7 @@
 
 The numbers for the game controller. The controls themselves are in `specification/CONTROLS.md`; these are the values.
 
-- Look turn speed for the right stick, at full push: 180 degrees per second at the start, adjustable from 60 to 360 degrees per second. Status: operator.
+- Look turn speed for the right stick, at full push: 180 degrees per second at the start, adjustable from 60 to 360 degrees per second in steps of 10. Status: operator.
 - Dead zone: a stick less than 15 % off its centre counts as at rest, the same for both sticks; the player cannot change it. Status: operator.
 - Time window for pressing W twice quickly to run: 14 ticks (0.7 second). Status: operator.
 - Held right trigger or left mouse button: hits repeat every 0.5 seconds (10 ticks). Status: operator.
