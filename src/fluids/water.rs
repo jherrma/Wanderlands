@@ -29,7 +29,7 @@ use crate::fire::FIRE_ID;
 use crate::items::stack::ItemStack;
 
 use super::schedule::{Schedule, near};
-use super::{FluidWorld, SIDES};
+use super::{FluidWorld, SIDES, is_loaded_around};
 
 /// The level of still water (`game-mechanics/FLUIDS.md`, Water).
 pub const STILL: u8 = 0;
@@ -52,17 +52,17 @@ pub const TICKS_PER_BLOCK: u32 = 5;
 pub struct Water(Schedule);
 
 impl Water {
-    /// Each place whose water is still spreading or drying, with the ticks
-    /// left until it updates, for a save (`specification/FLUIDS.md`, Water
-    /// and the world: what is still spreading goes on after loading).
-    pub fn spreading(&self) -> Vec<(IVec3, u32)> {
-        self.0.waiting()
+    /// Takes out the places `wanted` accepts whose water is still spreading or
+    /// drying, each with the ticks left until it updates, for a save or a
+    /// part of the world that is unloaded (`specification/FLUIDS.md`, Water
+    /// and the world).
+    pub(super) fn take_spreading(&mut self, wanted: impl Fn(IVec3) -> bool) -> Vec<(IVec3, u32)> {
+        self.0.take_waiting(wanted)
     }
 
-    /// Water that goes on spreading where a save left it: each place updates
-    /// once its ticks left are over.
-    pub fn resume(spreading: &[(IVec3, u32)]) -> Self {
-        Self(Schedule::resume(spreading))
+    /// Lets the water at `pos` go on spreading once `ticks_left` ticks are over.
+    pub(super) fn go_on(&mut self, pos: IVec3, ticks_left: u32) {
+        self.0.wake(pos, ticks_left);
     }
 
     /// Counts one more game tick.
@@ -84,7 +84,7 @@ impl Water {
     pub(super) fn run_due(&mut self, world: &mut (impl FluidWorld + ?Sized)) -> bool {
         let now = self.0.now();
         let mut changed = false;
-        for pos in self.0.take_due() {
+        for pos in self.0.take_due(|pos| is_loaded_around(world, pos)) {
             changed |= update(world, pos, now);
         }
         changed
@@ -92,7 +92,7 @@ impl Water {
 }
 
 /// Whether the block at `pos` is water, still or flowing.
-fn is_water(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> bool {
+pub(super) fn is_water(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> bool {
     world.block_id(pos) == Some(WATER_ID)
 }
 
@@ -408,8 +408,9 @@ mod tests {
             true
         }
 
-        fn fluid_places(&self) -> Vec<IVec3> {
-            self.levels.keys().copied().collect()
+        fn lava_places(&self) -> Vec<IVec3> {
+            // No test of water alone starts a fire.
+            Vec::new()
         }
 
         fn take_fluid_changes(&mut self) -> Vec<IVec3> {
@@ -768,9 +769,15 @@ mod tests {
         let mut world = poured(source);
         let mut water = Water::default();
         run(&mut world, &mut water, 13);
-        assert!(!water.spreading().is_empty(), "saved while spreading");
+        assert!(
+            !water.clone().take_spreading(|_| true).is_empty(),
+            "saved while spreading"
+        );
         let mut loaded_world = world.clone();
-        let mut loaded = Water::resume(&water.spreading());
+        let mut loaded = Water::default();
+        for (pos, left) in water.clone().take_spreading(|_| true) {
+            loaded.go_on(pos, left);
+        }
         for t in 0..100 {
             tick(&mut world, &mut water);
             tick(&mut loaded_world, &mut loaded);

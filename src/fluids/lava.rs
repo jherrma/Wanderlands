@@ -27,7 +27,7 @@ use crate::blocks::kinds::stone::{COBBLESTONE_ID, STONE_ID};
 use crate::fire::{FIRE_ID, is_flammable};
 
 use super::schedule::{Schedule, near};
-use super::{FluidWorld, NEIGHBOURS, SIDES};
+use super::{FluidWorld, NEIGHBOURS, SIDES, is_loaded_around};
 
 /// The level of still lava (`game-mechanics/FLUIDS.md`, Lava).
 pub const STILL: u8 = 0;
@@ -96,17 +96,17 @@ pub const FIRE_TRY_TICKS: u64 = 30;
 pub struct Lava(Schedule);
 
 impl Lava {
-    /// Each place whose lava is still spreading, with the ticks left until
-    /// it spreads, for a save (`specification/FLUIDS.md`, Water and the
-    /// world: what is still spreading goes on after loading).
-    pub fn spreading(&self) -> Vec<(IVec3, u32)> {
-        self.0.waiting()
+    /// Takes out the places `wanted` accepts whose lava is still spreading or
+    /// drying, each with the ticks left until it updates, for a save or a
+    /// part of the world that is unloaded (`specification/FLUIDS.md`, Water
+    /// and the world).
+    pub(super) fn take_spreading(&mut self, wanted: impl Fn(IVec3) -> bool) -> Vec<(IVec3, u32)> {
+        self.0.take_waiting(wanted)
     }
 
-    /// Lava that goes on spreading where a save left it: each place spreads
-    /// once its ticks left are over.
-    pub fn resume(spreading: &[(IVec3, u32)]) -> Self {
-        Self(Schedule::resume(spreading))
+    /// Lets the lava at `pos` go on spreading once `ticks_left` ticks are over.
+    pub(super) fn go_on(&mut self, pos: IVec3, ticks_left: u32) {
+        self.0.wake(pos, ticks_left);
     }
 
     /// Reacts to the places in `changes`: lava at or next to one meets the
@@ -144,7 +144,7 @@ impl Lava {
         rules: LavaRules,
     ) -> bool {
         let mut changed = false;
-        for pos in self.0.take_due() {
+        for pos in self.0.take_due(|pos| is_loaded_around(world, pos)) {
             changed |= update(world, pos, rules);
         }
         changed
@@ -159,7 +159,7 @@ impl Lava {
 }
 
 /// Whether the block at `pos` is lava.
-fn is_lava(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> bool {
+pub(super) fn is_lava(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> bool {
     world.block_id(pos) == Some(LAVA_ID)
 }
 
@@ -320,7 +320,7 @@ fn can_catch_fire(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> bool {
 /// place of its fire area, which catches fire if it can. Returns whether a
 /// fire started.
 fn start_fires(world: &mut (impl FluidWorld + ?Sized), now: u64) -> bool {
-    let mut places = world.fluid_places();
+    let mut places = world.lava_places();
     places.sort_by_key(|pos| (pos.y, pos.z, pos.x));
     let mut started = false;
     for pos in places {
@@ -479,8 +479,9 @@ mod tests {
             true
         }
 
-        fn fluid_places(&self) -> Vec<IVec3> {
-            self.levels.keys().copied().collect()
+        fn lava_places(&self) -> Vec<IVec3> {
+            let lava = self.blocks.iter().filter(|(_, id)| *id == LAVA_ID);
+            lava.map(|(&pos, _)| pos).collect()
         }
 
         fn take_fluid_changes(&mut self) -> Vec<IVec3> {
@@ -725,9 +726,15 @@ mod tests {
         let mut world = poured(source);
         let mut lava = Lava::default();
         run(&mut world, &mut lava, 45);
-        assert!(!lava.spreading().is_empty(), "saved while spreading");
+        assert!(
+            !lava.clone().take_spreading(|_| true).is_empty(),
+            "saved while spreading"
+        );
         let mut loaded_world = world.clone();
-        let mut loaded = Lava::resume(&lava.spreading());
+        let mut loaded = Lava::default();
+        for (pos, left) in lava.clone().take_spreading(|_| true) {
+            loaded.go_on(pos, left);
+        }
         for t in 0..300 {
             tick(&mut world, &mut lava, RULES);
             tick(&mut loaded_world, &mut loaded, RULES);

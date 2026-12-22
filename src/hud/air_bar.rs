@@ -153,22 +153,15 @@ fn spawn_row(
             },
         ))
         .with_children(|row| {
-            spawn_status_bar(
-                row,
-                (),
-                icon,
-                Paint::Air,
-                |segment, index| {
-                    segment
-                        .insert(AirSegment {
-                            index,
-                            state: None,
-                            shown: None,
-                        })
-                        .with_child(burst_picture(burst.clone()));
-                },
-                None::<()>,
-            );
+            spawn_status_bar(row, (), icon, Paint::Air, |segment, index| {
+                segment
+                    .insert(AirSegment {
+                        index,
+                        state: None,
+                        shown: None,
+                    })
+                    .with_child(burst_picture(burst.clone()));
+            });
         });
 }
 

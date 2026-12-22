@@ -18,29 +18,23 @@ pub(super) struct Schedule {
 }
 
 impl Schedule {
-    /// Each waiting place, with the ticks left until it updates, for a save
-    /// (`specification/FLUIDS.md`, Water and the world: what is still
-    /// spreading goes on after loading).
-    pub(super) fn waiting(&self) -> Vec<(IVec3, u32)> {
-        self.due
-            .iter()
-            .map(|(&pos, &at)| {
-                let left = at.saturating_sub(self.now);
-                (IVec3::from(pos), u32::try_from(left).unwrap_or(u32::MAX))
-            })
-            .collect()
-    }
-
-    /// A schedule that goes on where a save left it: each place updates
-    /// once its ticks left are over.
-    pub(super) fn resume(waiting: &[(IVec3, u32)]) -> Self {
-        Self {
-            now: 0,
-            due: waiting
-                .iter()
-                .map(|&(pos, left)| (pos.into(), u64::from(left)))
-                .collect(),
-        }
+    /// Takes the waiting places that `wanted` accepts out of the schedule,
+    /// each with the ticks left until it updates, for a save or a part of
+    /// the world that is unloaded (`specification/FLUIDS.md`, Water and the
+    /// world). [`Schedule::wake`] with those ticks lets a place go on.
+    pub(super) fn take_waiting(&mut self, wanted: impl Fn(IVec3) -> bool) -> Vec<(IVec3, u32)> {
+        let mut taken = Vec::new();
+        let now = self.now;
+        self.due.retain(|&pos, &mut at| {
+            let pos = IVec3::from(pos);
+            let take = wanted(pos);
+            if take {
+                let left = at.saturating_sub(now);
+                taken.push((pos, u32::try_from(left).unwrap_or(u32::MAX)));
+            }
+            !take
+        });
+        taken
     }
 
     /// The ticks counted so far.
@@ -63,13 +57,14 @@ impl Schedule {
             .or_insert(at);
     }
 
-    /// Takes the places due this tick out of the schedule, in a fixed order.
-    pub(super) fn take_due(&mut self) -> Vec<IVec3> {
+    /// Takes the places due this tick that are `ready` out of the schedule,
+    /// in a fixed order. The others stay due.
+    pub(super) fn take_due(&mut self, ready: impl Fn(IVec3) -> bool) -> Vec<IVec3> {
         let now = self.now;
         let due: Vec<(i32, i32, i32)> = self
             .due
             .iter()
-            .filter(|&(_, &at)| at <= now)
+            .filter(|&(&pos, &at)| at <= now && ready(pos.into()))
             .map(|(&pos, _)| pos)
             .collect();
         for pos in &due {
@@ -104,11 +99,11 @@ mod tests {
         schedule.wake(HERE, 3);
         for _ in 0..2 {
             schedule.advance();
-            assert!(schedule.take_due().is_empty(), "not yet due");
+            assert!(schedule.take_due(|_| true).is_empty(), "not yet due");
         }
         schedule.advance();
-        assert_eq!(schedule.take_due(), vec![HERE]);
-        assert!(schedule.take_due().is_empty(), "taken once");
+        assert_eq!(schedule.take_due(|_| true), vec![HERE]);
+        assert!(schedule.take_due(|_| true).is_empty(), "taken once");
     }
 
     #[test]
@@ -116,14 +111,15 @@ mod tests {
         let mut schedule = Schedule::default();
         schedule.wake(HERE, 5);
         schedule.advance();
-        let waiting = schedule.waiting();
+        let waiting = schedule.take_waiting(|_| true);
         assert_eq!(waiting, vec![(HERE, 4)]);
-        let mut resumed = Schedule::resume(&waiting);
+        let mut resumed = Schedule::default();
+        resumed.wake(HERE, 4);
         for _ in 0..3 {
             resumed.advance();
         }
-        assert!(resumed.take_due().is_empty());
+        assert!(resumed.take_due(|_| true).is_empty());
         resumed.advance();
-        assert_eq!(resumed.take_due(), vec![HERE]);
+        assert_eq!(resumed.take_due(|_| true), vec![HERE]);
     }
 }

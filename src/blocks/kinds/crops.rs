@@ -190,15 +190,13 @@ pub fn ticks_per_stage(draw: u64) -> u64 {
 }
 
 /// Whether the tilled dirt at `soil` is wet: water lies within
-/// [`WETTING_DISTANCE`] blocks of it, across in any direction, at its own
-/// height or one block above (`specification/BLOCKS.md`, Tilled dirt).
-/// `is_water` tells whether a place holds water.
+/// [`WETTING_DISTANCE`] blocks of it to the sides, diagonals included, at
+/// its own level; water above or below that level does not wet it
+/// (`game-mechanics/CROPS.md`, Crops). `is_water` tells whether a place
+/// holds water.
 pub fn is_wet(soil: IVec3, is_water: impl Fn(IVec3) -> bool) -> bool {
     let reach = WETTING_DISTANCE;
-    (0..=1).any(|dy| {
-        (-reach..=reach)
-            .any(|dx| (-reach..=reach).any(|dz| is_water(soil + IVec3::new(dx, dy, dz))))
-    })
+    (-reach..=reach).any(|dx| (-reach..=reach).any(|dz| is_water(soil + IVec3::new(dx, 0, dz))))
 }
 
 #[cfg(test)]
@@ -319,19 +317,21 @@ mod tests {
     }
 
     #[test]
-    fn water_within_four_blocks_wets_tilled_dirt_and_farther_water_does_not() {
-        // game-mechanics/CROPS.md, Crops: up to 4 blocks away.
+    fn only_water_at_its_own_level_within_four_blocks_wets_tilled_dirt() {
+        // game-mechanics/CROPS.md, Crops: up to 4 blocks away, diagonals
+        // included, at the level of the tilled dirt only.
         let soil = IVec3::new(10, 64, 10);
         for at in [
             IVec3::new(4, 0, 0),
             IVec3::new(-4, 0, 3),
-            IVec3::new(2, 1, -4),
+            IVec3::new(4, 0, -4),
         ] {
             assert!(is_wet(soil, |pos| pos == soil + at), "water at {at}");
         }
         for at in [
             IVec3::new(5, 0, 0),
             IVec3::new(0, 0, -5),
+            IVec3::new(1, 1, 0),
             IVec3::new(0, -1, 1),
         ] {
             assert!(!is_wet(soil, |pos| pos == soil + at), "water at {at}");
