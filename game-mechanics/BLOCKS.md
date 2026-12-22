@@ -129,7 +129,6 @@ How to read the table:
 
 Open questions:
 - Can the player place a grass block, an ore block, grass or high grass? The goal states name no item of a grass block, grass or high grass. An ore block is a furnace input (`specification/RECIPES.md`), so an item of it exists, but no goal state says how a player in survival mode gets one, since a broken ore gives its ore item, not the block.
-- Can the player place water or lava, by pouring a bucket? `specification/ITEMS.md` (Open questions) leaves pouring open; [Lava](FLUIDS.md) says lava is placed only from a bucket (status: reference). The cells stay open until pouring is decided.
 - Can the player break fire, and place a block in its place (`specification/FIRE.md`, Open questions)? Can the player place fire at all (no tool lights fire yet)?
 - Are leaves solid, are they full, and are they replaceable? `specification/FLUIDS.md` says leaves stop water; no goal state says whether the player stands on them or walks through them.
 - The shape of tilled dirt, and whether it lets light through.
