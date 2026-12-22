@@ -58,6 +58,7 @@ use super::slots::{
     SlotPictures, SlotView, count_plate, show_stack, sized_slot_view, slot_frame, slot_view,
 };
 use super::status_bar::{BARS_TOP, status_picture};
+use super::tooltip::show_tooltip;
 
 /// The title of the inventory screen.
 pub const INVENTORY_TITLE: &str = "Inventory";
@@ -228,7 +229,7 @@ impl Plugin for InventoryScreenPlugin {
                 Update,
                 (
                     fit_panel.run_if(slots_open),
-                    (click_slots, follow_pointer, show_held_stack)
+                    (click_slots, follow_pointer, show_held_stack, show_tooltip)
                         .chain()
                         .run_if(slots_open),
                     show_furnace.after(click_slots).run_if(furnace_shown),
