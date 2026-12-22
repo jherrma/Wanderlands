@@ -9,6 +9,7 @@
 //! (`crate::inventory`), which the output goes into.
 
 use crate::items::stack::ItemStack;
+use crate::modes::GameMode;
 
 use super::recipes::{Grid, Use, plan};
 
@@ -92,11 +93,15 @@ impl CraftingGrid {
     /// Uses the inputs of one craft of the shown output: one item from each
     /// slot the recipe takes, and an item a recipe leaves behind, such as the
     /// empty bucket of a bucket of water, takes its input's place in the slot
-    /// (`specification/RECIPES.md`, Food). Returns `false`, and changes
-    /// nothing, when the grid shows no output of its own.
-    pub fn use_inputs(&mut self) -> bool {
+    /// (`specification/RECIPES.md`, Food). In creative mode every input stays
+    /// as it is (`specification/GAME-MODES.md`, Creative). Returns `false`, and
+    /// changes nothing, when the grid shows no output of its own.
+    pub fn use_inputs(&mut self, mode: GameMode) -> bool {
         if self.left_over || self.output.is_none() || !self.leaves_fit(&self.uses) {
             return false;
+        }
+        if mode == GameMode::Creative {
+            return true;
         }
         for used in std::mem::take(&mut self.uses) {
             let Some(slot) = self.slots.get_mut(used.slot) else {
@@ -237,7 +242,7 @@ mod tests {
             grid.output().map(|stack| stack.id.as_str()),
             Some(crate::food::DOUGH_ID)
         );
-        assert!(grid.use_inputs(), "the dough is made");
+        assert!(grid.use_inputs(GameMode::Survival), "the dough is made");
         assert_eq!(
             grid.get(1),
             Some(&ItemStack::new(buckets::IRON_BUCKET_ID, 1))

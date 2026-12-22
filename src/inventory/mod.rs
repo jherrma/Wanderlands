@@ -41,6 +41,7 @@ use crate::controls::{Action, Controls};
 use crate::crafting::grid::CraftingGrid;
 use crate::items::stack::ItemStack;
 use crate::items::tools::Tool;
+use crate::modes::GameMode;
 
 use pointer::{DropHeldStack, HeldStack};
 
@@ -236,12 +237,12 @@ impl Inventory {
     /// the slot is taken as far as there is room, and nothing is crafted.
     /// Otherwise one craft is made when the inventory has room for any of
     /// its output, and what does not fit stays in the output slot.
-    fn take_output(&mut self) {
+    fn take_output(&mut self, mode: GameMode) {
         let Some(output) = self.crafting.output().cloned() else {
             return;
         };
         if !self.crafting.is_left_over()
-            && (self.room_for(&output) == 0 || !self.crafting.use_inputs())
+            && (self.room_for(&output) == 0 || !self.crafting.use_inputs(mode))
         {
             return;
         }
@@ -503,7 +504,12 @@ mod tests {
         assert!(inventory.open_workbench().is_empty(), "the grid was empty");
         for (slot, stack) in stacks {
             let mut held = Some(stack.clone());
-            inventory.click(Slot::Craft(*slot), &mut held, MouseButton::Left);
+            inventory.click(
+                Slot::Craft(*slot),
+                &mut held,
+                MouseButton::Left,
+                GameMode::Survival,
+            );
         }
         inventory
     }
@@ -539,7 +545,12 @@ mod tests {
         let mut inventory = workbench_holding(&[]);
         assert!(inventory.close_crafting().is_empty(), "the grid was empty");
         let mut held = Some(stack(DIRT, 1));
-        inventory.click(Slot::Craft(4), &mut held, MouseButton::Left);
+        inventory.click(
+            Slot::Craft(4),
+            &mut held,
+            MouseButton::Left,
+            GameMode::Survival,
+        );
         assert_eq!(held, Some(stack(DIRT, 1)), "the fifth slot took the stack");
     }
 

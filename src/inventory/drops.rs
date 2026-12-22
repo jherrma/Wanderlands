@@ -506,6 +506,7 @@ pub(crate) fn tick_items<W: ItemWorld>(
 mod tests {
     use super::*;
     use crate::inventory::{STACK_LIMIT, Slot};
+    use crate::modes::GameMode;
 
     const DIRT: &str = "wanderlands:item:dirt";
     const SAND: &str = "wanderlands:item:sand";
@@ -944,7 +945,12 @@ mod tests {
     /// `inventory` with `stack` put into its crafting grid slot `slot`.
     fn with_in_grid(mut inventory: Inventory, slot: usize, stack: ItemStack) -> Inventory {
         let mut held = Some(stack);
-        inventory.click(Slot::Craft(slot), &mut held, MouseButton::Left);
+        inventory.click(
+            Slot::Craft(slot),
+            &mut held,
+            MouseButton::Left,
+            GameMode::Survival,
+        );
         inventory
     }
 
@@ -1011,7 +1017,12 @@ mod tests {
         let mut app = workbench_open_holding(None);
         let mut held = Some(ItemStack::new(DIRT, 3));
         let mut inventory = app.world_mut().resource_mut::<Inventory>();
-        inventory.click(Slot::Craft(8), &mut held, MouseButton::Left);
+        inventory.click(
+            Slot::Craft(8),
+            &mut held,
+            MouseButton::Left,
+            GameMode::Survival,
+        );
         assert_eq!(held, None, "the ninth slot took the stack");
     }
 
