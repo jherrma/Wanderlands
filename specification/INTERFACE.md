@@ -88,7 +88,7 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 
 ## Screens with slots
 
-- The inventory, the workbench and the furnace are one panel: the same size, in the same place (Interface: screens), so that the parts they share stay where they are when the player goes from one to another.
+- The inventory, the workbench and the furnace are one panel: the same size, in the same place (Interface: screens), so that the parts they share stay where they are when the player goes from one to another. Only the inventory stands further to the left, because it is centred together with the item list beside it.
 - Each holds, from the top: its title; a top row whose three parts are equally high; and below it the **Backpack**, the grid of further slots (its size: `game-mechanics/MISC.md`, Stacking and inventory), across the whole inner width.
 - Top row: at the left the **Character** preview, the player's figure in a frosted well; next to it the four equipment slots as one upright column (head, body, legs, feet from top to bottom); then, filling the rest of the row, one inner card that differs from screen to screen.
 - Every later screen with slots follows the same layout, with the same slots, labels, tooltip and carried stack.
