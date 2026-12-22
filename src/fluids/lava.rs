@@ -27,7 +27,7 @@ use crate::blocks::kinds::stone::{COBBLESTONE_ID, STONE_ID};
 use crate::fire::{FIRE_ID, is_flammable};
 
 use super::schedule::{Schedule, near};
-use super::{FluidWorld, NEIGHBOURS, SIDES, is_loaded_around};
+use super::{FluidWorld, NEIGHBOURS, SIDES, is_loaded_around, place_draw};
 
 /// The level of still lava (`game-mechanics/FLUIDS.md`, Lava).
 pub const STILL: u8 = 0;
@@ -276,21 +276,6 @@ fn spread(world: &mut (impl FluidWorld + ?Sized), pos: IVec3, level: u8, rules: 
     changed
 }
 
-/// A number from 0 up that depends only on the tick and the place: the
-/// seeded generator of the fires lava starts (splitmix64), the same on every
-/// platform.
-fn fire_draw(now: u64, pos: IVec3) -> u64 {
-    let place = (u64::from(pos.x as u32) << 32 | u64::from(pos.z as u32))
-        ^ u64::from(pos.y as u32).rotate_left(17);
-    let mut z = now
-        .wrapping_mul(0x9E37_79B9_7F4A_7C15)
-        .wrapping_add(place)
-        .wrapping_add(0x9E37_79B9_7F4A_7C15);
-    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    z ^ (z >> 31)
-}
-
 /// The 3 by 1 by 3 places above the lava at `pos` where it can start a
 /// fire: the place directly above it and the 8 around that one
 /// (`game-mechanics/FIRE.md`, Fire: starting).
@@ -328,7 +313,7 @@ fn start_fires(world: &mut (impl FluidWorld + ?Sized), now: u64) -> bool {
             continue;
         }
         let area = fire_area(pos);
-        let pick = (fire_draw(now, pos) % area.len() as u64) as usize;
+        let pick = (place_draw(now, pos) % area.len() as u64) as usize;
         let place = area[pick];
         if can_catch_fire(world, place) {
             started |= world.replace(place, Some(FIRE_ID), None);

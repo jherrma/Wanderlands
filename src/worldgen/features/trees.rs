@@ -33,8 +33,8 @@ use crate::faces::FACES;
 
 use super::super::biome::Biome;
 use super::super::caves::Caves;
-use super::super::noise::{Noise, mix};
-use super::super::seed::WorldSeed;
+use super::super::noise::Noise;
+use super::super::seed::{WorldSeed, mix};
 use super::super::terrain::{Column, Terrain};
 use super::super::tuning::{AS_SPEC, Tuning};
 use super::plants::write_plants;

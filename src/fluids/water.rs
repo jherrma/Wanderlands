@@ -29,7 +29,7 @@ use crate::fire::FIRE_ID;
 use crate::items::stack::ItemStack;
 
 use super::schedule::{Schedule, near};
-use super::{FluidWorld, SIDES, is_loaded_around};
+use super::{FluidWorld, SIDES, is_loaded_around, place_draw};
 
 /// The level of still water (`game-mechanics/FLUIDS.md`, Water).
 pub const STILL: u8 = 0;
@@ -170,21 +170,6 @@ fn becomes_still(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> bool {
     beside >= 2 && held
 }
 
-/// A number that depends only on the tick and the place: the seeded draw
-/// for what a swept-away block drops (splitmix64), the same on every
-/// platform.
-fn drop_roll(now: u64, pos: IVec3) -> u64 {
-    let place = (u64::from(pos.x as u32) << 32 | u64::from(pos.z as u32))
-        ^ u64::from(pos.y as u32).rotate_left(17);
-    let mut z = now
-        .wrapping_mul(0x9E37_79B9_7F4A_7C15)
-        .wrapping_add(place)
-        .wrapping_add(0x9E37_79B9_7F4A_7C15);
-    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    z ^ (z >> 31)
-}
-
 /// What the block `id` in the states `states` drops when water sweeps it
 /// away: the same as when the player breaks it by hand
 /// (`specification/FLUIDS.md`), so a crop gives what its growth stage gives.
@@ -199,7 +184,7 @@ fn flow_into(world: &mut (impl FluidWorld + ?Sized), pos: IVec3, level: u8, now:
     if let Some(id) = world.block_id(pos)
         && id != WATER_ID
     {
-        for stack in swept_drops(id, &world.block_states(pos), drop_roll(now, pos)) {
+        for stack in swept_drops(id, &world.block_states(pos), place_draw(now, pos)) {
             world.drop_item(pos, stack);
         }
     }

@@ -39,6 +39,7 @@ use crate::blocks::tree_type::{TreeType, tree_of};
 use crate::crafting::recipes::STICK_ID;
 use crate::faces::FACES;
 use crate::modes::GameMode;
+use crate::worldgen::seed::SplitMix64;
 
 /// The full id of the leaves kind (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
 pub const ID: &str = "wanderlands:block:leaves";
@@ -110,18 +111,10 @@ impl DropDraws {
         }
     }
 
-    /// Three draws made from one roll of 64 random bits: the next three
-    /// numbers of a SplitMix64 sequence (Steele, Lea and Flood, OOPSLA
-    /// 2014) that starts at `roll`.
+    /// Three draws made from one roll of 64 random bits.
     pub fn from_roll(roll: u64) -> DropDraws {
-        let mut state = roll;
-        DropDraws::take(|| {
-            state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
-            let mut z = state;
-            z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-            z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-            z ^ (z >> 31)
-        })
+        let mut numbers = SplitMix64(roll);
+        DropDraws::take(|| numbers.next_u64())
     }
 }
 

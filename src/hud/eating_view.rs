@@ -17,6 +17,7 @@ use crate::assets::lookup::AssetLookup;
 use crate::items::stack::ItemStack;
 use crate::player::eating::{BITE_TICKS, EATING_TICKS, Eating};
 use crate::sound::play::PlayerSound;
+use crate::worldgen::seed::SplitMix64;
 
 use super::HudPart;
 use super::hotbar::HOTBAR_TOP;
@@ -100,26 +101,21 @@ pub struct Crumb {
     color: Color,
 }
 
-/// The random numbers of the crumbs (splitmix64).
+/// The random numbers of the crumbs.
 #[derive(Resource, Debug)]
-struct CrumbLuck(u64);
+struct CrumbLuck(SplitMix64);
 
 impl Default for CrumbLuck {
     fn default() -> Self {
-        Self(CRUMB_SEED)
+        Self(SplitMix64(CRUMB_SEED))
     }
 }
 
 impl CrumbLuck {
     /// A number from 0 up to, but not including, 1.
     fn unit(&mut self) -> f32 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^= z >> 31;
         // The top 24 bits give every f32 step from 0 to 1.
-        (z >> 40) as f32 / (1u64 << 24) as f32
+        (self.0.next_u64() >> 40) as f32 / (1u64 << 24) as f32
     }
 
     /// A number from `-1` up to, but not including, 1.

@@ -14,6 +14,7 @@ use super::material::Material;
 use crate::assets::lookup::AssetLookup;
 use crate::player::movement::Body;
 use crate::settings::{MAX_VOLUME, Settings};
+use crate::worldgen::seed::SplitMix64;
 
 /// What a block does that makes its material's sound.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -219,7 +220,7 @@ pub const LOUDNESS_VARIATION: f32 = 2.0;
 /// that none plays twice in a row.
 #[derive(Resource, Debug, Clone)]
 pub struct Variety {
-    state: u64,
+    numbers: SplitMix64,
     last: HashMap<Sound, u32>,
 }
 
@@ -241,24 +242,15 @@ impl Variety {
     /// A variety that starts from `seed`.
     pub fn seeded(seed: u64) -> Self {
         Self {
-            state: seed,
+            numbers: SplitMix64(seed),
             last: HashMap::new(),
         }
-    }
-
-    /// The next random number (splitmix64).
-    fn next(&mut self) -> u64 {
-        self.state = self.state.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.state;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
     }
 
     /// A random number from -1 to 1.
     fn signed_unit(&mut self) -> f32 {
         // The top 24 bits give every f32 step from 0 to 1.
-        let unit = (self.next() >> 40) as f32 / (1u64 << 24) as f32;
+        let unit = (self.numbers.next_u64() >> 40) as f32 / (1u64 << 24) as f32;
         unit * 2.0 - 1.0
     }
 
@@ -285,10 +277,10 @@ impl Variety {
         let variant = match last {
             Some(last) if count > 1 => {
                 // One of the others: count the variants from 1, skipping the last.
-                let other = (self.next() % u64::from(count - 1)) as u32 + 1;
+                let other = (self.numbers.next_u64() % u64::from(count - 1)) as u32 + 1;
                 if other >= last { other + 1 } else { other }
             }
-            _ => (self.next() % u64::from(count)) as u32 + 1,
+            _ => (self.numbers.next_u64() % u64::from(count)) as u32 + 1,
         };
         self.last.insert(sound, variant);
         variant
