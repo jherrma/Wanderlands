@@ -4,11 +4,8 @@ This file states how the main menu and the other menus look and behave, as goal 
 
 ## The main menu
 
-- The main menu shows a live example world in the background. It is a small, fixed piece of terrain with trees, a few blocks and a little water, generated from a fixed seed. It is always the same: every player sees the same example, on every platform.
-- The example world moves slowly, as if a camera drifts around it. The player cannot move, build or break anything in it.
-- The example world shows the time of day of the system clock: dawn, day, dusk and night follow the player's own clock. Which clock time maps to which time of day is data in `game-mechanics/MISC.md` (Main menu: time of day).
-- The example world is only for looking at. It is never saved, and it does not change the player's own worlds.
-- The menu column sits on the left side of the screen, on top of the example world. It is a frosted glass panel, which keeps the text readable over any part of the example world (`INTERFACE.md`, Main menu).
+- The main menu shows a drawn scene in the background: blocky hills, trees and water under a sky. It is our own picture, a still one, and covers the whole window at every window shape. It shows the scene by day in the Light scheme and by night in the Dark scheme.
+- The menu column sits on the left side of the screen, on top of the scene. It is a frosted glass panel, which keeps the text readable over any part of the scene (`INTERFACE.md`, Main menu).
 - The column shows, from top to bottom:
   - the game's name, with no line describing the game under it;
   - first, the **Continue** button, which continues the last played world. Under it, the name of that world and the time it was last played;
@@ -23,9 +20,8 @@ This file states how the main menu and the other menus look and behave, as goal 
 
 ## Submenus
 
-- Every submenu shows its frosted glass panel over a backdrop: behind the world list, the new world screen and the settings, the example world or the game world is softened all over, so only its colours remain and nothing of it can be read as a shape; behind the pause menu and the difficulty screen the game world stays sharp and is only slightly dimmed (`INTERFACE.md`, Backdrops).
+- Every submenu shows its frosted glass panel over a backdrop: behind the world list, the new world screen and the settings, the main menu's scene or, during play, the game world is softened all over, so only its colours remain and nothing of it can be read as a shape; behind the pause menu and the difficulty screen the game world stays sharp and is only slightly dimmed (`INTERFACE.md`, Backdrops).
 - A submenu has a clear way back to the menu it came from, and the same key that closes a submenu also goes back one step.
-- Moving from the main menu into a submenu does not move or restart the example world. It keeps running behind the menu until play starts.
 
 ## The in-game menu
 
