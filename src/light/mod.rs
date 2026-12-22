@@ -324,9 +324,10 @@ fn beside([sx, sy, sz]: [usize; 3], at: usize) -> [Option<usize>; 6] {
 /// Spreads the light of the places `waiting` in a box to the places around
 /// them, where it is brighter than what `levels` holds there. It drops by
 /// `falling` for a block straight down and by 1 for a block any other way,
-/// and by what the block there dims it. The brightest places spread first, so
-/// every place takes the light of its nearest source the first time it is
-/// reached.
+/// and by what the block there dims it. The brightest places spread first.
+/// Light that falls straight down without loss may still raise a place already
+/// reached from the side; what waits there with the lower level is then
+/// skipped.
 fn spread_on(
     sides: [usize; 3],
     places: &[LightPlace],

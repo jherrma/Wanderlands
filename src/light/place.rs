@@ -109,3 +109,43 @@ pub fn read_places(world: &impl DrawnWorld, min: IVec3, max: IVec3) -> Vec<Light
     }
     places
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::world::streaming::MadeWorld;
+    use crate::worldgen::WorldSeed;
+
+    #[test]
+    fn a_roof_far_above_darkens_the_places_under_it_by_their_distance_from_the_open() {
+        // game-mechanics/LIGHT.md: sky light drops by 1 for each block it
+        // goes sideways under a roof, however high the roof is, and below the
+        // world it is dark.
+        let mut world = MadeWorld::new(WorldSeed::chosen(1));
+        for x in 0..3 {
+            for z in 0..3 {
+                world.make_chunk(IVec2::new(x, z));
+            }
+        }
+        for x in 8..=40 {
+            for z in 8..=40 {
+                let roof = IVec3::new(x, 150, z);
+                assert_eq!(world.set_block(roof, "wanderlands:block:stone"), Ok(()));
+            }
+        }
+        let sky = |x: i32| {
+            let light = PlaceLight::of(&world, IVec3::new(x, 110, 24));
+            light.map(|light| light.sky_by_day)
+        };
+        assert_eq!(sky(7), Some(15), "in the open, beside the roof");
+        assert_eq!(sky(8), Some(14), "one block in");
+        assert_eq!(sky(21), Some(1), "14 blocks in");
+        assert_eq!(sky(22), Some(0), "15 blocks in");
+        let below = IVec3::new(7, world.lowest_level() - 1, 24);
+        let dark = PlaceLight {
+            sky_by_day: 0,
+            blocks: 0,
+        };
+        assert_eq!(PlaceLight::of(&world, below), Some(dark), "below the world");
+    }
+}

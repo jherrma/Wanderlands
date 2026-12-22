@@ -6,8 +6,8 @@
 //!
 //! The spec does not say which place "the light level at the player" is that
 //! of. It is that of the block the feet are in, or of the block above it where
-//! the feet are in a block that lets no light through, as on a chest, which is
-//! not quite a full block high.
+//! the feet are in a block that neither lets light through nor gives any, as
+//! on a chest, which is not quite a full block high.
 //!
 //! The spec leaves open (`specification/CONTROLS.md`, Open questions) whether
 //! a controller button toggles the overlay, whether it keeps its last state,
@@ -365,7 +365,7 @@ type Place = (WorldSeed, Tuning, IVec2);
 /// at `feet`.
 fn lit_place(world: &impl DrawnWorld, feet: Vec3) -> IVec3 {
     let block = block_of(feet);
-    if world.block_id(block).is_none_or(lets_light_through) {
+    if world.block_id(block).is_none_or(lets_light_through) || world.light_given(block) > 0 {
         block
     } else {
         block.saturating_add(IVec3::Y)
@@ -649,6 +649,7 @@ mod tests {
         // player. game-mechanics/LIGHT.md: in the open 15 by day and 4 at
         // midnight (tick 18,000); a torch gives 14, one less a block away;
         // the higher of the two is shown.
+        use crate::blocks::breaking::LAVA_ID;
         use crate::blocks::kinds::{chest::CHEST_ID, torch};
 
         let feet = IVec3::new(24, 100, 24);
@@ -677,6 +678,9 @@ mod tests {
         // the place above it is 2 blocks from the torch.
         put(&mut app, feet, CHEST_ID);
         assert_eq!(at_tick(&mut app, 18_000), "12", "on a chest");
+        // Lava passes no light either, but has level 15 itself.
+        put(&mut app, feet, LAVA_ID);
+        assert_eq!(at_tick(&mut app, 18_000), "15", "in lava");
     }
 
     #[test]
