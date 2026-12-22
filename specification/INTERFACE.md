@@ -82,6 +82,7 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
   - middle: **Backpack**, the grid of further slots (its size: `game-mechanics/MISC.md`, Stacking and inventory), and under it, under the label **Hotbar**, the hotbar row with the same selected slot as in play;
   - right: **Quick crafting**, an inner card with the small crafting grid (`RECIPES.md`; its size: `game-mechanics/RECIPES.md`, Recipes: grids) above an arrow pointing down to the result slot.
 - No label stands under the result slot.
+- The item list (`ITEMS.md`, The item list) is a second glass panel titled "Items", to the right of the inventory panel, as high as it; the two are centred together. From the top: the search field, then the list, one entry to a row with its item picture and its name. A name too long for its row is cut off with "…", and the item tooltip shows it in full. The list scrolls, with a scrollbar. In creative mode the row under the pointer is highlighted. No other screen shows the list.
 
 ## Workbench screen
 
