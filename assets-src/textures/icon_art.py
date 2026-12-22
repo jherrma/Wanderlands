@@ -654,6 +654,8 @@ def figure() -> Icon:
 # Each with its width and height in units.
 PICTURES_OF_SCREENS: dict[str, tuple[Icon, int, int]] = {
     "figure": (figure(), 76, 170),
-    "arrow_down": ([shape("9 0 19 0 19 14 28 14 14 30 0 14 9 14", WHITE)], 28, 30),
     "arrow_right": ([shape("0 9 18 9 18 0 34 14 18 28 18 19 0 19", WHITE)], 34, 28),
+    # The flame of the furnace screen: its body takes a colour of the scheme, its core keeps its own.
+    "flame": ([shape("14 0 22 11 25 19 20 28 8 28 3 19 6 10 10 14", WHITE)], 28, 28),
+    "flame_core": ([shape("14 12 19 20 17 28 11 28 9 20", "#FFD36B")], 28, 28),
 }

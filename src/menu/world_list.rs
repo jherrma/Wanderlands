@@ -39,17 +39,15 @@ use super::buttons::{
 use super::fit::{WINDOW_ROOM, fit_window, full_size};
 use super::main_menu::{MenuScreen, NEW_WORLD_LABEL, SAVED_WORLDS_LABEL};
 use super::navigation::{CONFIRM_KEYS, pointer_moved, press_selected, shift_held};
-use super::scrollbar::{SCROLLBAR_WIDTH, scrollbar};
+use super::scrollbar::{SCROLLBAR_ROOM, scrollbar};
 use super::submenu::{
-    BACK_KEY, BACK_LABEL, ProblemText, panel_foot, panel_head, problem_text, show_problem,
-    sized_panel, submenu_screen,
+    BACK_KEY, BACK_LABEL, NAME_HEIGHT, ProblemText, panel_foot, panel_head, panel_over,
+    problem_text, show_problem, sized_panel, submenu_screen,
 };
 use super::text_field::{TextField, text_field, type_key};
-use crate::glass::{GLASS_EDGE, Glass, GlassKind};
 use crate::text::font::{interface_text, painted_text};
 use crate::theme::{
-    CARD_CORNER, CONTENT_WIDTH, EDGE_WIDTH, Edge, Fill, PANEL_CORNER, PANEL_PADDING, Paint,
-    SPACE_SMALL, TextStyle,
+    CARD_CORNER, CONTENT_WIDTH, EDGE_WIDTH, Edge, Fill, Paint, SPACE_SMALL, TextStyle,
 };
 use crate::worldgen::WorldSeed;
 
@@ -469,18 +467,16 @@ const UNDER_ROWS: f32 = 2.0;
 /// The sizes of the panel and the dialog (`game-mechanics/INTERFACE.md`,
 /// Interface: screens), and the smallest window that holds the panel at full
 /// size.
-const PANEL_SIZE: Vec2 = Vec2::new(800.0, 604.0);
-const DIALOG_SIZE: Vec2 = Vec2::new(440.0, 196.0);
+const PANEL_SIZE: Vec2 = Vec2::new(800.0, 600.0);
+const DIALOG_SIZE: Vec2 = Vec2::new(420.0, 196.0);
 const LIST_NEEDS: Vec2 = Vec2::new(
     PANEL_SIZE.x + 2.0 * WINDOW_ROOM,
     PANEL_SIZE.y + 2.0 * WINDOW_ROOM,
 );
 // The game spec gives no more sizes of these two; the others are as the
 // approved mockups draw them (`assets-src/ui-mockups/`).
-/// The height of the line of the list's name.
-const NAME_HEIGHT: f32 = 44.0;
 /// The width of a row, which leaves the scrollbar its room at the right.
-const ROW_WIDTH: f32 = CONTENT_WIDTH - SCROLLBAR_WIDTH - 10.0;
+const ROW_WIDTH: f32 = CONTENT_WIDTH - SCROLLBAR_ROOM;
 /// The room in a row at its ends, beside its lines and beside its buttons,
 /// and between its lines.
 const BESIDE_LINES: f32 = 18.0;
@@ -491,7 +487,7 @@ const UNDER_LINE: f32 = 6.0;
 const PLAY_WIDTH: f32 = 84.0;
 const RENAME_WIDTH: f32 = 96.0;
 const DELETE_WIDTH: f32 = 84.0;
-/// Between the question of the dialog and the line under it.
+/// Between a question of the dialog that takes two lines and the line under it.
 const UNDER_QUESTION: f32 = 10.0;
 
 pub struct WorldListPlugin;
@@ -550,7 +546,7 @@ fn spawn_world_list(
             screen
                 .spawn(sized_panel(PANEL_SIZE))
                 .with_children(|panel| {
-                    panel.spawn(panel_head(SAVED_WORLDS_LABEL, NAME_HEIGHT, problem_text()));
+                    panel.spawn(panel_head(SAVED_WORLDS_LABEL, problem_text()));
                     panel
                         .spawn(Node {
                             height: px(LIST_HEIGHT),
@@ -804,23 +800,19 @@ fn delete_dialog(title: &str) -> impl Bundle + use<> {
         },
         Fill(Paint::BehindDialog),
         children![(
-            Glass::new(GlassKind::Panel).over(Paint::BehindDialog),
-            Node {
-                width: px(DIALOG_SIZE.x),
-                height: px(DIALOG_SIZE.y),
-                flex_direction: FlexDirection::Column,
-                row_gap: px(UNDER_QUESTION),
-                padding: UiRect::all(px(PANEL_PADDING - GLASS_EDGE)),
-                border: UiRect::all(px(GLASS_EDGE)),
-                border_radius: BorderRadius::all(px(PANEL_CORNER)),
-                ..default()
-            },
+            panel_over(Paint::BehindDialog, DIALOG_SIZE.x, px(DIALOG_SIZE.y)),
             children![
                 (
                     Text::new(delete_question(title)),
                     interface_text(TextStyle::PanelTitle),
                     // A long name without spaces is broken too.
                     TextLayout::linebreak(LineBreak::WordOrCharacter),
+                    Node {
+                        min_height: px(NAME_HEIGHT),
+                        padding: UiRect::bottom(px(UNDER_QUESTION)),
+                        flex_shrink: 0.0,
+                        ..default()
+                    },
                 ),
                 (
                     Text::new(DELETE_WARNING),

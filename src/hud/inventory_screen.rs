@@ -1,26 +1,24 @@
-//! The inventory screen: a glass panel in the middle of the screen with the
-//! player's figure and the equipment slots, the backpack (the grid of 3 rows
-//! of 9 slots; `specification/ITEMS.md`, The inventory screen), and quick crafting: the 2 by 2 crafting grid with its
-//! output slot (`specification/RECIPES.md`, Crafting). Its look is in
-//! `specification/INTERFACE.md`, Inventory screen. E opens and closes it
-//! (`crate::inventory`); Escape closes it and opens the in-game menu
-//! (`crate::menu::pause_menu`). The hotbar of the heads-up display stays below
-//! the panel and serves this screen and the next two ([`super::hotbar`]).
+//! The three screens with slots, the inventory, the workbench and the furnace
+//! (`specification/INTERFACE.md`, Screens with slots). They are one glass panel
+//! in one place: its title; a row with the player's figure, the four equipment
+//! slots and one card; and the backpack (the grid of 3 rows of 9 slots;
+//! `specification/ITEMS.md`, The inventory screen). Only the title and the card
+//! differ. The hotbar of the heads-up display stays below the panel and serves
+//! all three ([`super::hotbar`]).
 //!
-//! It is an in-game overlay: the world goes on behind it and stays visible
-//! around the panel ([`InGameOverlay`]).
+//! They are in-game overlays: the world goes on behind them and stays visible
+//! around the panel ([`InGameOverlay`]). E opens and closes the inventory
+//! (`crate::inventory`) and closes the other two, which using a workbench or a
+//! furnace opens (`crate::player::placing`). Escape closes each and opens the
+//! in-game menu (`crate::menu::pause_menu`).
 //!
-//! The workbench screen has the figure, the equipment slots and the workbench's
-//! 3 by 3 crafting grid in a row above the same backpack
-//! (`specification/INTERFACE.md`, Workbench screen). Using a workbench opens it (`crate::player::placing`), and E or Escape closes it as they
-//! close the inventory screen.
-//!
-//! The furnace screen has the used furnace's three
-//! slots, input, fuel and output, in place of a crafting grid, and a bar
-//! between them that fills as the item in the input slot is worked
-//! (`specification/RECIPES.md`, The furnace). Using a furnace opens it, and
-//! E or Escape closes it. The furnace keeps its slots and goes on working
-//! after the screen closes (`crate::blocks::furnace_work`).
+//! The inventory's card holds quick crafting, the 2 by 2 crafting grid with its
+//! output slot, and the workbench's its 3 by 3 grid (`specification/RECIPES.md`,
+//! Crafting). The furnace's holds the used furnace's three slots, input, fuel
+//! and output, a flame that shows while it burns and an arrow that fills as the
+//! item in the input slot is worked (`specification/RECIPES.md`, The furnace).
+//! The furnace keeps its slots and goes on working after the screen closes
+//! (`crate::blocks::furnace_work`).
 //!
 //! While it is open the mouse pointer is free and visible. The mouse moves
 //! items between the slots ([`crate::inventory::pointer`]), and a click of
@@ -43,19 +41,18 @@ use crate::blocks::kinds::workbench::{GRID_HEIGHT, GRID_WIDTH};
 use crate::inventory::pointer::{DropHeldStack, HeldStack};
 use crate::inventory::{CRAFTING_SIZE, GRID_COLUMNS, GRID_ROWS, Inventory, Slot};
 use crate::menu::fit::WINDOW_ROOM;
-use crate::menu::submenu::panel_over;
+use crate::menu::submenu::{panel_head, panel_over};
 use crate::player::cursor::{hold_cursor_in_play, release_cursor};
 use crate::save::load::ChunkStore;
-use crate::text::font::{interface_text, painted_text};
-use crate::theme::{
-    CARD_CORNER, Edge, Fill, PANEL_PADDING, Paint, SPACE_BUTTONS, TextStyle, Tint, soft_shadow,
-};
+use crate::text::font::painted_text;
+use crate::theme::{CARD_CORNER, Edge, Fill, PANEL_PADDING, Paint, TextStyle, Tint, soft_shadow};
 
 use super::character::{EquipmentSlot, character_preview, equipment_slot};
 use super::hotbar::{HOTBAR_LAYER, HOTBAR_TOP, HotbarPanel, hotbar_row};
 use super::slots::{
     ICON_SIZE, ItemIcons, PLATE_INSET, SLOT_GAP, SLOT_SIZE, SlotIcon, SlotLabel, SlotLabels,
-    SlotPictures, SlotView, count_plate, show_stack, sized_slot_view, slot_frame, slot_view,
+    SlotPictures, SlotView, count_plate, result_slot_frame, show_stack, sized_slot_view,
+    slot_frame, slot_view,
 };
 use super::status_bar::{BARS_TOP, status_picture};
 use super::tooltip::show_tooltip;
@@ -68,58 +65,43 @@ pub const WORKBENCH_TITLE: &str = "Workbench";
 pub const FURNACE_TITLE: &str = "Furnace";
 /// The small labels over the parts of the screens (`FEATURE-NAMES.md`).
 pub const CHARACTER_LABEL: &str = "Character";
-pub const EQUIPMENT_LABEL: &str = "Equipment";
 pub const BACKPACK_LABEL: &str = "Backpack";
 pub const QUICK_CRAFTING_LABEL: &str = "Quick crafting";
 pub const CRAFTING_LABEL: &str = "Crafting";
+pub const SMELTING_LABEL: &str = "Smelting";
+pub const INPUT_LABEL: &str = "Input";
+pub const FUEL_LABEL: &str = "Fuel";
 pub const RESULT_LABEL: &str = "Result";
-/// The sign between the furnace's slots. Placeholder art.
-const FURNACE_ARROW: &str = "->";
-/// The height of the furnace's progress bar. Placeholder art.
-const PROGRESS_HEIGHT: f32 = 8.0;
 
-/// The room from the top of the title to the parts under it, and from the top
-/// of a part's label to the part; the room above a label that stands under
-/// another part. These and the sizes below that name no other source are
-/// measured from the approved mockups (`assets-src/ui-mockups/`).
-const TITLE_ROOM: f32 = 44.0;
-const WORKBENCH_TITLE_ROOM: f32 = 40.0;
-const LABEL_ROOM: f32 = 24.0;
-const ABOVE_LABEL: f32 = 14.0;
-/// The width of the backpack.
-const BACKPACK_WIDTH: f32 = row_width(GRID_COLUMNS);
-/// The gap between the equipment slots side by side
-/// (`game-mechanics/INTERFACE.md`, Interface: shapes).
-const EQUIPMENT_GAP: f32 = 8.0;
-/// The preview of the player's figure, as wide as the row of equipment slots
-/// under it.
-const CHARACTER: Vec2 = Vec2::new(
-    EquipmentSlot::ALL.len() as f32 * (SLOT_SIZE + EQUIPMENT_GAP) - EQUIPMENT_GAP,
-    236.0,
-);
-/// The card of quick crafting: its size, its edge, the room above the grid and
-/// the room above and below the arrow.
-const QUICK_CRAFTING: Vec2 = Vec2::new(150.0, 326.0);
-const CARD_EDGE: f32 = 1.0;
-const CARD_PADDING: f32 = 20.0;
-const AROUND_ARROW: f32 = 16.0;
-const ARROW_DOWN: Vec2 = Vec2::new(28.0, 30.0);
-/// The result slot of quick crafting (`game-mechanics/INTERFACE.md`,
-/// Interface: shapes).
-const QUICK_RESULT_SIZE: f32 = 64.0;
-/// The parts of the workbench's top row, all as high as its column of
-/// equipment slots, and the room between them (`game-mechanics/INTERFACE.md`,
+/// The panel of the screens with slots (`game-mechanics/INTERFACE.md`,
 /// Interface: screens).
-const WORKBENCH_CHARACTER: Vec2 = Vec2::new(118.0, row_width(EquipmentSlot::ALL.len()));
-const WORKBENCH_CRAFTING: Vec2 = Vec2::new(326.0, WORKBENCH_CHARACTER.y);
-const WORKBENCH_PARTS_GAP: f32 = 10.0;
-/// The room between the top row and the label of the backpack.
+const PANEL: Vec2 = Vec2::new(row_width(GRID_COLUMNS) + 2.0 * PANEL_PADDING, 546.0);
+/// The parts of its top row, all as high as the column of equipment slots, and
+/// the room between them (`game-mechanics/INTERFACE.md`, Interface: screens).
+const CHARACTER: Vec2 = Vec2::new(118.0, row_width(EquipmentSlot::ALL.len()));
+const CARD: Vec2 = Vec2::new(326.0, CHARACTER.y);
+const PARTS_GAP: f32 = 10.0;
+/// The room from the top of a part's label to the part, and between the top row
+/// and the label of the backpack. These and the sizes below that name no other
+/// source are measured from the approved mockups (`assets-src/ui-mockups/`).
+const LABEL_ROOM: f32 = 24.0;
 const BELOW_TOP_ROW: f32 = 20.0;
-const ARROW_RIGHT: Vec2 = Vec2::new(34.0, 28.0);
-/// The result slot of the workbench (`game-mechanics/INTERFACE.md`, Interface:
-/// shapes), and how far above it the top of its label is.
-const WORKBENCH_RESULT_SIZE: f32 = 72.0;
+/// The edge of the card, the size of its arrow and the room to either side of
+/// the arrow.
+const CARD_EDGE: f32 = 1.0;
+const ARROW: Vec2 = Vec2::new(34.0, 28.0);
+const AROUND_ARROW: f32 = 16.0;
+/// The result slot of quick crafting, and that of the workbench and the furnace
+/// (`game-mechanics/INTERFACE.md`, Interface: shapes), and how far above the
+/// larger one the top of its label is.
+const QUICK_RESULT_SIZE: f32 = 64.0;
+const RESULT_SIZE: f32 = 72.0;
 const RESULT_LABEL_ABOVE: f32 = 26.0;
+/// The furnace's flame, the room above and below it, and that between a slot of
+/// the furnace and the label at its left.
+const FLAME: f32 = 28.0;
+const AROUND_FLAME: f32 = 18.0;
+const BESIDE_SLOT_LABEL: f32 = 8.0;
 /// The shadow below the carried stack: its size, how far its middle is below
 /// the top of the item's picture, how dark it is, and how wide its soft edge
 /// is to either side.
@@ -127,17 +109,6 @@ const CARRIED_SHADOW: Vec2 = Vec2::new(36.0, 14.0);
 const CARRIED_SHADOW_MIDDLE: f32 = 31.0;
 const CARRIED_SHADOW_OPACITY: f32 = 0.25;
 const CARRIED_SHADOW_SOFT: f32 = 5.0;
-
-/// The inventory's panel: three columns, as far apart as its padding is wide.
-const INVENTORY: Vec2 = Vec2::new(
-    CHARACTER.x + BACKPACK_WIDTH + QUICK_CRAFTING.x + 4.0 * PANEL_PADDING,
-    442.0,
-);
-/// The panel of the workbench (`game-mechanics/INTERFACE.md`, Interface:
-/// screens).
-const WORKBENCH: Vec2 = Vec2::new(BACKPACK_WIDTH + 2.0 * PANEL_PADDING, 546.0);
-/// The panel of the furnace, as wide, and as high as what it holds.
-const FURNACE: Vec2 = Vec2::new(WORKBENCH.x, 402.0);
 
 /// The room at the bottom of the screen that the hotbar and its status bars
 /// take. The place of the air bar counts while it does not show too, so that the
@@ -154,12 +125,12 @@ const fn row_width(slots: usize) -> f32 {
 /// 1280 by 720.
 const PANEL_ROOM: f32 = 5.0;
 
-/// How large a panel of the size `panel` is drawn in a window of the size
-/// `window`, both in interface units: 1 for its full size, less when it would
-/// not fit in the room above the hotbar and its bars.
-fn panel_scale(panel: Vec2, window: Vec2) -> f32 {
+/// How large the panel is drawn in a window of the size `window`, in interface
+/// units: 1 for its full size, less when it would not fit in the room above the
+/// hotbar and its bars.
+fn panel_scale(window: Vec2) -> f32 {
     let room = window - Vec2::new(2.0 * WINDOW_ROOM, 2.0 * PANEL_ROOM + HOTBAR_ROOM);
-    (room / panel).min_element().clamp(0.0, 1.0)
+    (room / PANEL).min_element().clamp(0.0, 1.0)
 }
 
 /// Draws the panel of the open screen smaller while it does not fit. Only the
@@ -168,23 +139,27 @@ fn panel_scale(panel: Vec2, window: Vec2) -> f32 {
 fn fit_panel(
     windows: Query<&Window, With<PrimaryWindow>>,
     scale: Option<Res<UiScale>>,
-    mut panels: Query<(&InventoryPanel, &mut UiTransform)>,
+    mut panels: Query<&mut UiTransform, With<InventoryPanel>>,
 ) {
     let Ok(window) = windows.single() else {
         return;
     };
     let window = window.size() / scale.map_or(1.0, |scale| scale.0);
-    for (panel, mut drawn) in &mut panels {
-        let fits = panel_scale(panel.0, window);
+    let fits = panel_scale(window);
+    for mut drawn in &mut panels {
         drawn.set_if_neq(UiTransform::from_scale(Vec2::splat(fits)));
     }
 }
 
-/// The panel of a screen with slots, and its full size.
+/// The panel of a screen with slots.
 #[derive(Component, Debug)]
-pub struct InventoryPanel(Vec2);
+pub struct InventoryPanel;
 
-/// The root of the inventory screen.
+/// The card of a screen's top row, whose content differs from screen to screen.
+#[derive(Component, Debug)]
+pub struct ScreenCard;
+
+/// The root of a screen with slots.
 #[derive(Component, Debug)]
 pub struct InventoryScreen;
 
@@ -197,12 +172,16 @@ pub struct HeldStackView;
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FurnaceSlotView(pub FurnaceSlot);
 
-/// The filled part of the furnace screen's progress bar.
+/// The filled part of the furnace screen's arrow.
 #[derive(Component, Debug)]
 pub struct FurnaceProgress;
 
-/// Spawns the inventory screen when the inventory opens, and the workbench
-/// screen when a workbench is used, and frees the mouse pointer for it; the
+/// The flame of the furnace screen, which shows while the furnace burns.
+#[derive(Component, Debug)]
+pub struct FurnaceFlame;
+
+/// Spawns the inventory screen when the inventory opens, and the workbench or
+/// the furnace screen when one of those is used, and frees the mouse pointer for it; the
 /// screen goes when it closes, and the pointer is held again for play.
 pub struct InventoryScreenPlugin;
 
@@ -255,123 +234,96 @@ impl ScreenPictures<'_> {
         status_picture(name, self.images.as_deref_mut(), self.lookup.as_deref())
     }
 
-    fn figure(&mut self) -> Handle<Image> {
-        self.picture("wanderlands:ui/figure")
-    }
-
-    /// Every equipment slot with its outline.
-    fn outlines(&mut self) -> [(EquipmentSlot, Handle<Image>); 4] {
-        EquipmentSlot::ALL.map(|slot| (slot, self.picture(slot.outline())))
+    /// The arrow to a result.
+    fn arrow(&mut self) -> Handle<Image> {
+        self.picture("wanderlands:ui/arrow_right")
     }
 }
 
-/// Spawns the inventory screen: the player's figure and the equipment slots at
-/// the left, the backpack in the middle, quick crafting at the
-/// right (`specification/INTERFACE.md`, Inventory screen).
+/// Spawns the inventory screen, with quick crafting in its card
+/// (`specification/INTERFACE.md`, Inventory screen).
 fn spawn_inventory_screen(commands: Commands, mut pictures: ScreenPictures) {
-    let arrow = pictures.picture("wanderlands:ui/arrow_down");
-    let figure = pictures.figure();
-    let outlines = pictures.outlines();
+    let arrow = pictures.arrow();
     spawn_screen(
         commands,
+        pictures,
         InGameOverlay::Inventory,
-        (INVENTORY_TITLE, TITLE_ROOM),
-        INVENTORY,
-        |panel| {
-            panel.spawn(row(PANEL_PADDING)).with_children(|columns| {
-                columns.spawn(column()).with_children(|left| {
-                    left.spawn(part_label(CHARACTER_LABEL, 0.0));
-                    left.spawn(character_preview(CHARACTER, figure));
-                    left.spawn(part_label(EQUIPMENT_LABEL, ABOVE_LABEL));
-                    left.spawn(row(EQUIPMENT_GAP))
-                        .with_children(|slots| spawn_equipment(slots, outlines));
-                });
-                columns.spawn(column()).with_children(spawn_backpack);
-                columns.spawn(column()).with_children(|right| {
-                    right.spawn(part_label(QUICK_CRAFTING_LABEL, 0.0));
-                    right
-                        .spawn(quick_crafting_card())
-                        .with_children(|card| spawn_quick_crafting(card, arrow));
-                });
-            });
+        (INVENTORY_TITLE, QUICK_CRAFTING_LABEL),
+        |card| {
+            spawn_slot_grid(card, (CRAFTING_SIZE, CRAFTING_SIZE), Slot::Craft);
+            card.spawn(arrow_picture(arrow, Paint::CraftingArrow));
+            card.spawn(crafting_result(QUICK_RESULT_SIZE));
         },
     );
 }
 
-/// Spawns the workbench screen: the player's figure, the column of equipment
-/// slots and the crafting card in one row, and the backpack below them
+/// Spawns the workbench screen, with the workbench's crafting grid in its card
 /// (`specification/INTERFACE.md`, Workbench screen).
 fn spawn_workbench_screen(commands: Commands, mut pictures: ScreenPictures) {
-    let arrow = pictures.picture("wanderlands:ui/arrow_right");
-    let figure = pictures.figure();
-    let outlines = pictures.outlines();
+    let arrow = pictures.arrow();
     spawn_screen(
         commands,
+        pictures,
         InGameOverlay::Workbench,
-        (WORKBENCH_TITLE, WORKBENCH_TITLE_ROOM),
-        WORKBENCH,
-        |panel| {
-            panel
-                .spawn(Node {
-                    margin: UiRect::bottom(px(BELOW_TOP_ROW)),
-                    ..row(WORKBENCH_PARTS_GAP)
-                })
-                .with_children(|top| {
-                    top.spawn(column()).with_children(|left| {
-                        left.spawn(part_label(CHARACTER_LABEL, 0.0));
-                        left.spawn(character_preview(WORKBENCH_CHARACTER, figure));
-                    });
-                    // The slots have no label: they start where the parts
-                    // beside them do.
-                    top.spawn(Node {
-                        margin: UiRect::top(px(LABEL_ROOM)),
-                        row_gap: px(SLOT_GAP),
-                        ..column()
-                    })
-                    .with_children(|slots| spawn_equipment(slots, outlines));
-                    top.spawn(column()).with_children(|right| {
-                        right.spawn(part_label(CRAFTING_LABEL, 0.0));
-                        right
-                            .spawn(crafting_card())
-                            .with_children(|card| spawn_crafting(card, arrow));
-                    });
-                });
-            spawn_backpack(panel);
+        (WORKBENCH_TITLE, CRAFTING_LABEL),
+        |card| {
+            spawn_slot_grid(card, (GRID_WIDTH, GRID_HEIGHT), Slot::Craft);
+            card.spawn(arrow_picture(arrow, Paint::CraftingArrow));
+            spawn_labelled_result(card, crafting_result(RESULT_SIZE));
         },
     );
 }
 
-/// Spawns the furnace screen: its slots above the backpack. Placeholder
-/// layout: no spec places the furnace's slots.
-fn spawn_furnace_screen(commands: Commands) {
+/// Spawns the furnace screen, with the used furnace's slots in its card
+/// (`specification/INTERFACE.md`, Furnace screen).
+fn spawn_furnace_screen(commands: Commands, mut pictures: ScreenPictures) {
+    let arrow = pictures.arrow();
+    let flame = pictures.picture("wanderlands:ui/flame");
+    let core = pictures.picture("wanderlands:ui/flame_core");
     spawn_screen(
         commands,
+        pictures,
         InGameOverlay::Furnace,
-        (FURNACE_TITLE, TITLE_ROOM),
-        FURNACE,
-        |panel| {
-            panel
-                .spawn(Node {
-                    align_self: AlignSelf::Center,
-                    align_items: AlignItems::Center,
-                    margin: UiRect::bottom(px(SPACE_BUTTONS)),
-                    ..row(SPACE_BUTTONS)
-                })
-                .with_children(spawn_furnace_slots);
-            spawn_backpack(panel);
+        (FURNACE_TITLE, SMELTING_LABEL),
+        |card| {
+            // As wide as the workbench's grid, so that the arrow and the result
+            // slot stand where the workbench has them.
+            card.spawn(Node {
+                width: px(row_width(GRID_WIDTH)),
+                align_items: AlignItems::Center,
+                row_gap: px(AROUND_FLAME),
+                ..column()
+            })
+            .with_children(|slots| {
+                spawn_furnace_slot(slots, FurnaceSlot::Input, INPUT_LABEL);
+                slots.spawn(furnace_flame(flame, core));
+                spawn_furnace_slot(slots, FurnaceSlot::Fuel, FUEL_LABEL);
+            });
+            card.spawn(progress_arrow(arrow));
+            spawn_labelled_result(
+                card,
+                (
+                    FurnaceSlotView(FurnaceSlot::Output),
+                    result_slot_frame(RESULT_SIZE),
+                    RelativeCursorPosition::default(),
+                ),
+            );
         },
     );
 }
 
-/// Spawns the screen of `overlay`, with a panel of the size `size`: its
-/// title, `title_room` high, and under it what `parts` spawns.
+/// Spawns the screen of `overlay`, with everything the screens with slots
+/// share. `title` names the panel and `card_label` its card, which holds what
+/// `card` spawns side by side in its middle.
 fn spawn_screen(
     mut commands: Commands,
+    mut pictures: ScreenPictures,
     overlay: InGameOverlay,
-    (title, title_room): (&str, f32),
-    size: Vec2,
-    parts: impl FnOnce(&mut ChildSpawnerCommands),
+    (title, card_label): (&str, &str),
+    card: impl FnOnce(&mut ChildSpawnerCommands),
 ) {
+    let figure = pictures.picture("wanderlands:ui/figure");
+    let outlines = EquipmentSlot::ALL.map(|slot| (slot, pictures.picture(slot.outline())));
     commands
         .spawn((
             InventoryScreen,
@@ -392,21 +344,43 @@ fn spawn_screen(
         .with_children(|screen| {
             screen
                 .spawn((
-                    InventoryPanel(size),
+                    InventoryPanel,
                     RelativeCursorPosition::default(),
-                    panel_over(Paint::BehindSlots, size.x, px(size.y)),
+                    panel_over(Paint::BehindSlots, PANEL.x, px(PANEL.y)),
                 ))
                 .with_children(|panel| {
-                    panel.spawn((
-                        Text::new(title),
-                        interface_text(TextStyle::PanelTitle),
-                        Node {
-                            height: px(title_room),
-                            flex_shrink: 0.0,
-                            ..default()
-                        },
-                    ));
-                    parts(panel);
+                    panel.spawn(panel_head(title, Node::default()));
+                    panel
+                        .spawn(Node {
+                            margin: UiRect::bottom(px(BELOW_TOP_ROW)),
+                            ..row(PARTS_GAP)
+                        })
+                        .with_children(|top| {
+                            top.spawn(column()).with_children(|left| {
+                                left.spawn(part_label(CHARACTER_LABEL));
+                                left.spawn(character_preview(CHARACTER, figure));
+                            });
+                            // The slots have no label: they start where the
+                            // parts beside them do.
+                            top.spawn(Node {
+                                margin: UiRect::top(px(LABEL_ROOM)),
+                                row_gap: px(SLOT_GAP),
+                                ..column()
+                            })
+                            .with_children(|slots| {
+                                for (slot, outline) in outlines {
+                                    slots.spawn(equipment_slot(slot, outline));
+                                }
+                            });
+                            top.spawn(column()).with_children(|right| {
+                                right.spawn(part_label(card_label));
+                                right.spawn(screen_card()).with_children(card);
+                            });
+                        });
+                    // The hotbar is not part of the screen: the one of the
+                    // heads-up display serves it.
+                    panel.spawn(part_label(BACKPACK_LABEL));
+                    spawn_slot_grid(panel, (GRID_COLUMNS, GRID_ROWS), Slot::Grid);
                 });
             screen.spawn(carried_stack());
         });
@@ -469,36 +443,25 @@ fn row(gap: f32) -> Node {
     }
 }
 
-/// Spawns the four equipment slots, each with its outline.
-fn spawn_equipment(
-    parent: &mut ChildSpawnerCommands,
-    outlines: [(EquipmentSlot, Handle<Image>); 4],
-) {
-    for (slot, outline) in outlines {
-        parent.spawn(equipment_slot(slot, outline));
-    }
-}
-
-/// The small label of a part of the screen, `above` below what stands over it.
-fn part_label(label: &str, above: f32) -> impl Bundle {
+/// The small label of a part of the screen.
+fn part_label(label: &str) -> impl Bundle {
     (
-        Text::new(label),
-        painted_text(TextStyle::Label, Paint::SecondaryText),
+        small_text(label),
         Node {
             height: px(LABEL_ROOM),
-            margin: UiRect::top(px(above)),
             flex_shrink: 0.0,
             ..default()
         },
     )
 }
 
-/// Spawns the backpack under its label, as every screen with slots shows it.
-/// The hotbar is not part of the screen: the one of the heads-up display serves
-/// it ([`super::hotbar`]).
-fn spawn_backpack(parent: &mut ChildSpawnerCommands) {
-    parent.spawn(part_label(BACKPACK_LABEL, 0.0));
-    spawn_slot_grid(parent, (GRID_COLUMNS, GRID_ROWS), Slot::Grid);
+/// The text of a small label.
+fn small_text(label: &str) -> impl Bundle {
+    (
+        Text::new(label),
+        painted_text(TextStyle::Label, Paint::SecondaryText),
+        TextLayout::no_wrap(),
+    )
 }
 
 /// Spawns a grid of slots, `width` wide and `height` high, row by row; `slot`
@@ -527,145 +490,136 @@ fn spawn_slot_grid(
         });
 }
 
-/// An inner card of the size `size`, laid out as `inside` says.
-fn card(size: Vec2, inside: Node) -> impl Bundle {
+/// The card of the top row, whose content stands side by side in its middle.
+fn screen_card() -> impl Bundle {
     (
+        ScreenCard,
         Node {
-            width: px(size.x),
-            height: px(size.y),
-            flex_shrink: 0.0,
+            width: px(CARD.x),
+            height: px(CARD.y),
+            justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
             border: UiRect::all(px(CARD_EDGE)),
             border_radius: BorderRadius::all(px(CARD_CORNER)),
-            ..inside
+            ..row(AROUND_ARROW)
         },
         Fill(Paint::Card),
         Edge(Paint::SlotEdge),
     )
 }
 
-fn quick_crafting_card() -> impl Bundle {
-    card(
-        QUICK_CRAFTING,
-        Node {
-            padding: UiRect::top(px(CARD_PADDING - CARD_EDGE)),
-            row_gap: px(AROUND_ARROW),
-            ..column()
-        },
-    )
-}
-
-fn crafting_card() -> impl Bundle {
-    card(
-        WORKBENCH_CRAFTING,
-        Node {
-            justify_content: JustifyContent::Center,
-            ..row(AROUND_ARROW)
-        },
-    )
-}
-
-/// The arrow from a crafting grid to its result slot.
-fn crafting_arrow(picture: Handle<Image>, size: Vec2) -> impl Bundle {
+/// The arrow to a result slot, in the colour of `paint`.
+fn arrow_picture(picture: Handle<Image>, paint: Paint) -> impl Bundle {
     (
         ImageNode::new(picture),
-        Tint(Paint::CraftingArrow),
+        Tint(paint),
         Node {
-            width: px(size.x),
-            height: px(size.y),
+            width: px(ARROW.x),
+            height: px(ARROW.y),
             flex_shrink: 0.0,
             ..default()
         },
     )
 }
 
+/// The furnace's arrow. Over it lies the same arrow in the accent's colour, cut
+/// off where the progress of the item in the input slot ends.
+fn progress_arrow(picture: Handle<Image>) -> impl Bundle {
+    (
+        Node {
+            width: px(ARROW.x),
+            height: px(ARROW.y),
+            flex_shrink: 0.0,
+            ..default()
+        },
+        children![
+            arrow_picture(picture.clone(), Paint::CraftingArrow),
+            (
+                FurnaceProgress,
+                Node {
+                    position_type: PositionType::Absolute,
+                    width: percent(0),
+                    height: percent(100),
+                    overflow: Overflow::clip(),
+                    ..default()
+                },
+                children![arrow_picture(picture, Paint::Focus)],
+            ),
+        ],
+    )
+}
+
 /// The result slot of a crafting grid, `size` wide and high.
-fn result_slot(size: f32) -> impl Bundle {
+fn crafting_result(size: f32) -> impl Bundle {
     (
         sized_slot_view(Slot::Output, size),
         RelativeCursorPosition::default(),
     )
 }
 
-/// Spawns the small crafting grid above an arrow down to its result slot.
-fn spawn_quick_crafting(card: &mut ChildSpawnerCommands, arrow: Handle<Image>) {
-    spawn_slot_grid(card, (CRAFTING_SIZE, CRAFTING_SIZE), Slot::Craft);
-    card.spawn(crafting_arrow(arrow, ARROW_DOWN));
-    card.spawn(result_slot(QUICK_RESULT_SIZE));
-}
-
-/// Spawns the workbench's crafting grid, and right of it an arrow to its result
-/// slot, which stands under its label.
-fn spawn_crafting(card: &mut ChildSpawnerCommands, arrow: Handle<Image>) {
-    spawn_slot_grid(card, (GRID_WIDTH, GRID_HEIGHT), Slot::Craft);
-    card.spawn(crafting_arrow(arrow, ARROW_RIGHT));
+/// Spawns the large result slot `slot` under its label.
+fn spawn_labelled_result(card: &mut ChildSpawnerCommands, slot: impl Bundle) {
     card.spawn(column()).with_children(|result| {
         // Outside the layout, so that the slot stays level with the arrow.
         result.spawn((
-            Text::new(RESULT_LABEL),
-            painted_text(TextStyle::Label, Paint::SecondaryText),
-            TextLayout::justify(Justify::Center),
+            small_text(RESULT_LABEL),
             Node {
                 position_type: PositionType::Absolute,
                 top: px(-RESULT_LABEL_ABOVE),
-                width: percent(100),
+                align_self: AlignSelf::Center,
                 ..default()
             },
         ));
-        result.spawn(result_slot(WORKBENCH_RESULT_SIZE));
+        result.spawn(slot);
     });
 }
 
-/// Spawns the furnace's slots: the input slot above the fuel slot, then the
-/// progress bar under an arrow, then the output slot. Placeholder layout:
-/// no spec places them.
-fn spawn_furnace_slots(area: &mut ChildSpawnerCommands) {
-    let furnace_slot = |slot| {
-        (
+/// Spawns the furnace's slot `slot` with `label` at its left.
+fn spawn_furnace_slot(parent: &mut ChildSpawnerCommands, slot: FurnaceSlot, label: &str) {
+    parent.spawn(column()).with_children(|place| {
+        // Outside the layout, so that the slot stays in the middle.
+        place
+            .spawn(Node {
+                position_type: PositionType::Absolute,
+                right: percent(100),
+                height: percent(100),
+                align_items: AlignItems::Center,
+                margin: UiRect::right(px(BESIDE_SLOT_LABEL)),
+                ..default()
+            })
+            .with_child(small_text(label));
+        place.spawn((
             FurnaceSlotView(slot),
             slot_frame(),
             RelativeCursorPosition::default(),
-        )
+        ));
+    });
+}
+
+/// The furnace's flame, out of sight until the furnace burns: its body in the
+/// colour of hunger and warnings, as the approved mockups draw it, and its
+/// bright core.
+fn furnace_flame(body: Handle<Image>, core: Handle<Image>) -> impl Bundle {
+    let place = Node {
+        position_type: PositionType::Absolute,
+        width: px(FLAME),
+        height: px(FLAME),
+        ..default()
     };
-    area.spawn(Node {
-        flex_direction: FlexDirection::Column,
-        row_gap: px(SLOT_GAP),
-        ..default()
-    })
-    .with_children(|column| {
-        column.spawn(furnace_slot(FurnaceSlot::Input));
-        column.spawn(furnace_slot(FurnaceSlot::Fuel));
-    });
-    area.spawn(Node {
-        flex_direction: FlexDirection::Column,
-        align_items: AlignItems::Center,
-        row_gap: px(SLOT_GAP),
-        ..default()
-    })
-    .with_children(|column| {
-        column.spawn((
-            Text::new(FURNACE_ARROW),
-            painted_text(TextStyle::WorldName, Paint::SecondaryText),
-        ));
-        column.spawn((
-            Node {
-                width: px(SLOT_SIZE),
-                height: px(PROGRESS_HEIGHT),
-                ..default()
-            },
-            Fill(Paint::Track),
-            children![(
-                FurnaceProgress,
-                Node {
-                    width: percent(0),
-                    height: percent(100),
-                    ..default()
-                },
-                Fill(Paint::Accent),
-            )],
-        ));
-    });
-    area.spawn(furnace_slot(FurnaceSlot::Output));
+    (
+        FurnaceFlame,
+        Visibility::Hidden,
+        Node {
+            width: px(FLAME),
+            height: px(FLAME),
+            flex_shrink: 0.0,
+            ..default()
+        },
+        children![
+            (ImageNode::new(body), Tint(Paint::Warning), place.clone()),
+            (ImageNode::new(core), place),
+        ],
+    )
 }
 
 /// The panels of a screen with slots: its own and the hotbar.
@@ -763,8 +717,11 @@ fn follow_pointer(
     }
 }
 
+/// The flame of the furnace screen, which is no part of a slot.
+type IsFlame = (With<FurnaceFlame>, Without<SlotIcon>, Without<SlotLabel>);
+
 /// Shows what the used furnace holds in each slot of the furnace screen, and
-/// how far its input has got on the progress bar, whenever the furnaces or
+/// how far its input has got on the arrow, and the flame while it burns, whenever the furnaces or
 /// the screen changed. A furnace with nothing stored yet is empty and cold.
 #[allow(
     clippy::too_many_arguments,
@@ -780,7 +737,8 @@ fn show_furnace(
     views: Query<(&FurnaceSlotView, &Children)>,
     mut pictures: SlotPictures,
     mut labels: SlotLabels,
-    mut bars: Query<&mut Node, (With<FurnaceProgress>, Without<SlotLabel>)>,
+    mut arrows: Query<&mut Node, (With<FurnaceProgress>, Without<SlotLabel>)>,
+    mut flames: Query<&mut Visibility, IsFlame>,
 ) {
     let changed = store.as_ref().is_some_and(DetectChanges::is_changed)
         || used.as_ref().is_some_and(DetectChanges::is_changed);
@@ -805,10 +763,17 @@ fn show_furnace(
         show_stack(stack, icon, children, &mut pictures, &mut labels);
     }
     let filled = percent(furnace.progress_fraction() * 100.0);
-    for mut bar in &mut bars {
-        if bar.width != filled {
-            bar.width = filled;
+    for mut arrow in &mut arrows {
+        if arrow.width != filled {
+            arrow.width = filled;
         }
+    }
+    for mut flame in &mut flames {
+        flame.set_if_neq(if furnace.burning() {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
     }
 }
 
@@ -1178,10 +1143,10 @@ mod tests {
     }
 
     #[test]
-    fn the_inventory_and_the_workbench_show_the_figure_and_equipment_slots_that_take_nothing() {
-        // specification/INTERFACE.md, Inventory screen, Workbench screen, and
-        // Slots: until armour exists nothing can be put into the equipment slots.
-        for screen in [InGameOverlay::Inventory, InGameOverlay::Workbench] {
+    fn every_screen_with_slots_shows_the_figure_and_equipment_slots_that_take_nothing() {
+        // specification/INTERFACE.md, Screens with slots, and Slots: until
+        // armour exists nothing can be put into the equipment slots.
+        for screen in InGameOverlay::WITH_SLOTS {
             equipment_slots_take_nothing(screen);
         }
     }
@@ -1217,24 +1182,30 @@ mod tests {
     }
 
     #[test]
-    fn the_inventory_and_the_workbench_name_their_parts_and_nothing_else() {
-        // specification/INTERFACE.md, Inventory screen and Workbench screen: the
-        // title and the labels; no label under the result slot. The look: no
-        // line that says which key closes the screen.
-        let named = [
+    fn the_screens_with_slots_name_their_parts_and_nothing_else() {
+        // specification/INTERFACE.md, Inventory screen, Workbench screen and
+        // Furnace screen: the title and the labels; no label under the result
+        // slot. The look: no line that says which key closes the screen.
+        let named: [(InGameOverlay, &[&str]); 3] = [
             (
                 InGameOverlay::Inventory,
-                &[
-                    "Backpack",
-                    "Character",
-                    "Equipment",
-                    "Inventory",
-                    "Quick crafting",
-                ],
+                &["Backpack", "Character", "Inventory", "Quick crafting"],
             ),
             (
                 InGameOverlay::Workbench,
                 &["Backpack", "Character", "Crafting", "Result", "Workbench"],
+            ),
+            (
+                InGameOverlay::Furnace,
+                &[
+                    "Backpack",
+                    "Character",
+                    "Fuel",
+                    "Furnace",
+                    "Input",
+                    "Result",
+                    "Smelting",
+                ],
             ),
         ];
         for (screen, names) in named {
@@ -1337,12 +1308,12 @@ mod tests {
         store.furnace(FURNACE_PLACE).cloned()
     }
 
-    /// The width of the filled part of the progress bar, one for each bar.
+    /// The width of the filled part of the arrow, one for each arrow.
     fn progress_shown(app: &mut App) -> Vec<Val> {
-        let mut bars = app
+        let mut arrows = app
             .world_mut()
             .query_filtered::<&Node, With<FurnaceProgress>>();
-        bars.iter(app.world()).map(|node| node.width).collect()
+        arrows.iter(app.world()).map(|node| node.width).collect()
     }
 
     /// Puts the mouse pointer over the furnace slot `slot` and nowhere
@@ -1376,7 +1347,7 @@ mod tests {
     }
 
     #[test]
-    fn the_progress_bar_follows_the_furnace_while_the_screen_is_open() {
+    fn the_arrow_fills_as_the_furnace_works_while_the_screen_is_open() {
         // specification/RECIPES.md, The furnace: the furnace works while its
         // screen is open, and the indicator shows it.
         let mut furnace = Furnace::default();
@@ -1396,6 +1367,30 @@ mod tests {
         }
         app.update();
         assert_eq!(progress_shown(&mut app), vec![percent(25)]);
+    }
+
+    #[test]
+    fn the_flame_shows_only_while_the_furnace_burns() {
+        // specification/INTERFACE.md, Furnace screen.
+        let mut app = furnace_open(Furnace::default(), None);
+        for burn_left in [0, 2, 0] {
+            if let Some(furnace) = app
+                .world_mut()
+                .resource_mut::<ChunkStore>()
+                .furnace_mut(FURNACE_PLACE)
+            {
+                furnace.burn_left = burn_left;
+            }
+            app.update();
+            let mut flames = app
+                .world_mut()
+                .query_filtered::<&Visibility, With<FurnaceFlame>>();
+            let shown: Vec<bool> = flames
+                .iter(app.world())
+                .map(|flame| *flame != Visibility::Hidden)
+                .collect();
+            assert_eq!(shown, [burn_left > 0], "burns for {burn_left} more ticks");
+        }
     }
 
     #[test]
@@ -1454,6 +1449,79 @@ mod tests {
         set_overlay(&mut app, InGameOverlay::None);
         let fuel = used_furnace(&app).and_then(|furnace| furnace.slots.fuel);
         assert_eq!(fuel, Some(ItemStack::new(COAL, 3)));
+    }
+
+    #[test]
+    fn what_the_screens_with_slots_share_stays_in_its_place_from_one_to_another() {
+        // specification/INTERFACE.md, Screens with slots: one panel, the same
+        // size in the same place, and the parts they share stay where they are;
+        // Furnace screen: the result slot is where the workbench has it.
+        // game-mechanics/INTERFACE.md, Interface: screens: 564 by 546.
+        use crate::menu::{laid_out_menu, place_of};
+        use crate::storage::DataFolder;
+        for size in [crate::app::SMALLEST_WINDOW, Vec2::new(1280.0, 720.0)] {
+            let folder = DataFolder::Ready(std::env::temp_dir().join("wanderlands-no-worlds"));
+            let mut app = laid_out_menu(1.0, size, folder);
+            app.add_sub_state::<PauseState>()
+                .add_sub_state::<InGameOverlay>()
+                .add_plugins((InventoryScreenPlugin, HotbarPlugin));
+            app.world_mut()
+                .resource_mut::<NextState<AppState>>()
+                .set(AppState::InGame);
+            app.update();
+            let mut first = None;
+            let mut results = Vec::new();
+            for (screen, title) in [
+                (InGameOverlay::Inventory, INVENTORY_TITLE),
+                (InGameOverlay::Workbench, WORKBENCH_TITLE),
+                (InGameOverlay::Furnace, FURNACE_TITLE),
+            ] {
+                set_overlay(&mut app, screen);
+                app.update();
+                app.update();
+                let app = &mut app;
+                let text = |app: &mut App, wanted: &str| place_of::<Text>(app, |t| t.0 == wanted);
+                // The titles are not equally long: each begins at one point.
+                let title = text(app, title)
+                    .map(|(place, height)| (Rect::from_corners(place.min, place.min), height));
+                let mut parts = vec![
+                    ("the title", title),
+                    ("the panel", place_of::<InventoryPanel>(app, |_| true)),
+                    ("the figure", place_of::<CharacterPreview>(app, |_| true)),
+                    ("the card", place_of::<ScreenCard>(app, |_| true)),
+                    ("the figure's label", text(app, CHARACTER_LABEL)),
+                    ("the backpack's label", text(app, BACKPACK_LABEL)),
+                ];
+                for slot in EquipmentSlot::ALL {
+                    parts.push((
+                        "an equipment slot",
+                        place_of::<EquipmentSlot>(app, |found| *found == slot),
+                    ));
+                }
+                for slot in (0..GRID_COLUMNS * GRID_ROWS).map(Slot::Grid) {
+                    let place = place_of::<SlotView>(app, |found| found.0 == slot);
+                    parts.push(("a slot of the backpack", place));
+                }
+                for (name, place) in &parts {
+                    assert!(place.is_some(), "{screen:?} shows {name}");
+                }
+                if size.y == 720.0 {
+                    let panel = parts[1].1.map(|(place, _)| place.size());
+                    assert_eq!(panel, Some(Vec2::new(564.0, 546.0)), "{screen:?}");
+                }
+                let first = first.get_or_insert_with(|| parts.clone());
+                for (part, before) in parts.iter().zip(first) {
+                    assert_eq!(part, before, "{screen:?} at {size}");
+                }
+                results.push(match screen {
+                    InGameOverlay::Furnace => {
+                        place_of::<FurnaceSlotView>(app, |found| found.0 == FurnaceSlot::Output)
+                    }
+                    _ => place_of::<SlotView>(app, |found| found.0 == Slot::Output),
+                });
+            }
+            assert_eq!(results[1], results[2], "the result slot at {size}");
+        }
     }
 
     #[test]

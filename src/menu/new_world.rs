@@ -59,15 +59,13 @@ pub const START_LABEL: &str = "Start";
 
 /// The size of the panel (`game-mechanics/INTERFACE.md`, Interface: screens),
 /// and the smallest window that holds it at full size.
-const PANEL_SIZE: Vec2 = Vec2::new(560.0, 476.0);
+const PANEL_SIZE: Vec2 = Vec2::new(564.0, 472.0);
 const SCREEN_NEEDS: Vec2 = Vec2::new(
     PANEL_SIZE.x + 2.0 * WINDOW_ROOM,
     PANEL_SIZE.y + 2.0 * WINDOW_ROOM,
 );
-/// The height of the line of the screen's name, that of a label up to its
-/// control, and the space under a control, as the approved mockups draw them
+/// The height of a label up to its control, and the space under a control, as the approved mockups draw them
 /// (`assets-src/ui-mockups/`).
-const NAME_HEIGHT: f32 = 44.0;
 const LABEL_HEIGHT: f32 = 22.0;
 const UNDER_CONTROL: f32 = 18.0;
 
@@ -319,7 +317,7 @@ fn spawn_screen(
             screen
                 .spawn(sized_panel(PANEL_SIZE))
                 .with_children(|panel| {
-                    panel.spawn(panel_head(NEW_WORLD_LABEL, NAME_HEIGHT, Node::default()));
+                    panel.spawn(panel_head(NEW_WORLD_LABEL, Node::default()));
                     panel.spawn(field(
                         NewWorldAction::Name,
                         NAME_LABEL,

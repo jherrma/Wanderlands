@@ -954,13 +954,9 @@ pub(super) const BUILT_IN_ICONS: &[(&str, &[u8])] = &[
 ];
 
 /// The larger pictures built into the program: the scene behind the main menu,
-/// the player's figure and the arrows to a crafting result. Like `BUILT_IN`,
+/// the player's figure, the arrow to a result and the furnace's flame. Like `BUILT_IN`,
 /// this table names the files.
 pub(super) const BUILT_IN_PICTURES: &[(&str, &[u8])] = &[
-    (
-        "wanderlands:ui/arrow_down",
-        include_bytes!("../../assets/ui/pictures/arrow_down.png"),
-    ),
     (
         "wanderlands:ui/arrow_right",
         include_bytes!("../../assets/ui/pictures/arrow_right.png"),
@@ -968,6 +964,14 @@ pub(super) const BUILT_IN_PICTURES: &[(&str, &[u8])] = &[
     (
         "wanderlands:ui/figure",
         include_bytes!("../../assets/ui/pictures/figure.png"),
+    ),
+    (
+        "wanderlands:ui/flame",
+        include_bytes!("../../assets/ui/pictures/flame.png"),
+    ),
+    (
+        "wanderlands:ui/flame_core",
+        include_bytes!("../../assets/ui/pictures/flame_core.png"),
     ),
     (
         "wanderlands:ui/scene_day",

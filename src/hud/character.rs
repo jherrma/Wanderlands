@@ -6,7 +6,7 @@
 
 use bevy::prelude::*;
 
-use super::slots::{SLOT_SIZE, slot_picture_place, slot_square};
+use super::slots::{SLOT_EDGE, SLOT_SIZE, slot_picture_place, slot_square};
 use crate::glass::slot_shade::{SlotShade, slot_shade};
 use crate::theme::{CARD_CORNER, Dimmed, Edge, Paint, Tint, soft_shadow};
 
@@ -111,7 +111,7 @@ pub fn equipment_slot(slot: EquipmentSlot, outline: Handle<Image>) -> impl Bundl
     (
         slot,
         Dimmed,
-        slot_square(SLOT_SIZE),
+        slot_square(SLOT_SIZE, SLOT_EDGE),
         children![(
             ImageNode::new(outline),
             Tint(Paint::SecondaryText),

@@ -21,12 +21,12 @@ const PRESSED_DOWN: f32 = 1.0;
 /// (`assets-src/ui-mockups/`).
 const FOOT_BUTTON_WIDTH: f32 = 140.0;
 const PRIMARY_FOOT_BUTTON_WIDTH: f32 = 180.0;
-const DIALOG_BUTTON_WIDTH: f32 = 190.0;
+const DIALOG_BUTTON_WIDTH: f32 = 180.0;
 const DEATH_BUTTON_WIDTH: f32 = 280.0;
 const ROW_BUTTON_HEIGHT: f32 = 36.0;
 /// The width of the buttons of the in-game menu (`game-mechanics/INTERFACE.md`,
 /// Interface: screens).
-const PAUSE_BUTTON_WIDTH: f32 = 312.0;
+const PAUSE_BUTTON_WIDTH: f32 = 372.0;
 
 /// What a button is.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
