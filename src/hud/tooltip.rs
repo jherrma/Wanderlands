@@ -21,7 +21,7 @@ use crate::save::load::ChunkStore;
 use crate::text::font::interface_text;
 use crate::theme::{Paint, SHEET_CORNER, TextStyle};
 
-use super::inventory_screen::{FurnaceSlotView, InventoryScreen};
+use super::inventory_screen::{ChestSlotView, FurnaceSlotView, InventoryScreen};
 use super::item_list::ListedItem;
 use super::slot_focus::{FOCUS_LAYER, SlotFocus};
 use super::slots::SlotView;
@@ -94,6 +94,7 @@ pub fn show_tooltip(
     used: Option<Res<UsedBlock>>,
     slots: Query<(&SlotView, &RelativeCursorPosition)>,
     furnace_slots: Query<(&FurnaceSlotView, &RelativeCursorPosition)>,
+    chest_slots: Query<(&ChestSlotView, &RelativeCursorPosition)>,
     listed: Query<(&ListedItem, &RelativeCursorPosition)>,
     focus: Res<SlotFocus>,
     windows: Query<&Window, With<PrimaryWindow>>,
@@ -108,6 +109,10 @@ pub fn show_tooltip(
         }
         if let Some((item, _)) = listed.iter().find(|(_, cursor)| cursor.cursor_over()) {
             return Some(&item.0);
+        }
+        if let Some((view, _)) = chest_slots.iter().find(|(_, cursor)| cursor.cursor_over()) {
+            let chest = store.as_deref()?.chest(used.as_deref()?.0)?;
+            return chest.slots.get(view.0)?.as_ref();
         }
         let (view, _) = furnace_slots
             .iter()
@@ -171,7 +176,8 @@ mod tests {
 
     /// The world in a window of the size `window` with `screen` open: a full
     /// stack of stone in each slot of the hotbar and the backpack but the last,
-    /// a log in the crafting grid, and coal in the used furnace.
+    /// a log in the crafting grid, and coal in the used furnace and in the used
+    /// chest.
     fn screen_open(window: Vec2, screen: InGameOverlay) -> App {
         let mut inventory = Inventory::default();
         for _ in 0..35 {
@@ -190,6 +196,9 @@ mod tests {
         if let Some(furnace) = store.furnace_mut(FURNACE_PLACE) {
             *furnace = Furnace::default();
             furnace.slots.fuel = Some(ItemStack::new("wanderlands:item:coal", 3));
+        }
+        if let Some(chest) = store.chest_mut(FURNACE_PLACE) {
+            chest.slots[13] = Some(ItemStack::new("wanderlands:item:coal", 3));
         }
         let folder = DataFolder::Ready(std::env::temp_dir().join("wanderlands-no-worlds"));
         let mut app = laid_out_menu(1.0, window, folder);
@@ -268,12 +277,21 @@ mod tests {
             }
             point_at_slot(&mut app, Slot::Grid(26));
             assert!(shown(&mut app).is_empty(), "{screen:?}: an empty slot");
-            if screen == InGameOverlay::Furnace {
-                point_at::<FurnaceSlotView>(&mut app, |view| view.0 == FurnaceSlot::Fuel);
-                assert_eq!(shown(&mut app), ["Coal"]);
-            } else {
-                point_at_slot(&mut app, Slot::Output);
-                assert_eq!(shown(&mut app), ["Birch planks"], "{screen:?}: the result");
+            match screen {
+                InGameOverlay::Furnace => {
+                    point_at::<FurnaceSlotView>(&mut app, |view| view.0 == FurnaceSlot::Fuel);
+                    assert_eq!(shown(&mut app), ["Coal"]);
+                }
+                InGameOverlay::Chest => {
+                    point_at::<ChestSlotView>(&mut app, |view| view.0 == 13);
+                    assert_eq!(shown(&mut app), ["Coal"]);
+                    point_at::<ChestSlotView>(&mut app, |view| view.0 == 14);
+                    assert!(shown(&mut app).is_empty(), "an empty slot of the chest");
+                }
+                _ => {
+                    point_at_slot(&mut app, Slot::Output);
+                    assert_eq!(shown(&mut app), ["Birch planks"], "{screen:?}: the result");
+                }
             }
         }
     }

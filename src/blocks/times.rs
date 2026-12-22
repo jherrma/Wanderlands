@@ -30,7 +30,8 @@ pub const HARDNESS_1_5: Hardness = Hardness(15);
 /// planks, wooden stairs"), cobblestone (row "Cobblestone"), the fence gate
 /// (row "Fence gate") and the fence (row "Fence").
 pub const HARDNESS_2_0: Hardness = Hardness(20);
-/// Hardness 2.5: the workbench (row "Workbench").
+/// Hardness 2.5: the workbench (row "Workbench") and the chest
+/// (`game-mechanics/BLOCKS.md`, Blocks: drops and tools).
 pub const HARDNESS_2_5: Hardness = Hardness(25);
 /// Hardness 3: coal ore, copper ore and iron ore (row "Coal ore, copper ore,
 /// iron ore") and gold ore and diamond ore (row "Gold ore, diamond ore").

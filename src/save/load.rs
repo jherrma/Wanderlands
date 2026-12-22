@@ -12,7 +12,7 @@
 //!
 //! [`ChunkStore`] keeps what the made world does not hold: the chunks of the
 //! save not read yet, the changed chunks that were unloaded, and, for every
-//! chunk, the items lying in it, its furnaces, its fluid levels and the
+//! chunk, the items lying in it, its furnaces and chests, its fluid levels and the
 //! fluids still spreading in it. So a save of a loaded world holds all of
 //! the world, not only the chunks around the player.
 
@@ -23,6 +23,7 @@ use std::io::{self, Cursor};
 use bevy::prelude::*;
 
 use crate::app_state::AppState;
+use crate::blocks::kinds::chest::Chest;
 use crate::blocks::kinds::furnace::Furnace;
 use crate::fluids::SpreadingFluids;
 use crate::player::movement::Body;
@@ -34,7 +35,7 @@ use crate::world::block_world::{CHUNK_WIDTH, HIGHEST_LEVEL, LOWEST_LEVEL};
 use crate::world::streaming::MadeWorld;
 use crate::worldgen::WorldSeed;
 
-use super::chunk::{ChunkSave, LocalPlace, PlacedFurnace, SpreadingFluid};
+use super::chunk::{ChunkSave, LocalPlace, PlacedChest, PlacedFurnace, SpreadingFluid};
 use super::file::{Damage, LoadedChunk, OpenError, OpenedWorld, open_world};
 use super::made_world::{capture_chunk, restore_chunk};
 use super::metadata::Metadata;
@@ -50,18 +51,19 @@ fn places() -> impl Iterator<Item = LocalPlace> {
     })
 }
 
-/// What a chunk holds beside its blocks: its furnaces and its fluids still
-/// spreading. Its fluid levels and the items lying in it are kept by the
+/// What a chunk holds beside its blocks: its furnaces, its chests and its
+/// fluids still spreading. Its fluid levels and the items lying in it are kept by the
 /// made world with its blocks.
 #[derive(Debug, Clone, Default, PartialEq)]
 struct ChunkExtras {
     furnaces: Vec<PlacedFurnace>,
+    chests: Vec<PlacedChest>,
     spreading: Vec<SpreadingFluid>,
 }
 
 impl ChunkExtras {
     /// What `saved` holds beside its blocks. `extras_whole` is false when
-    /// the save's items, furnaces and spreading fluids were damaged: they
+    /// the save's items, furnaces, chests and spreading fluids were damaged: they
     /// are lost, and the chunk has none.
     fn of(saved: &ChunkSave, extras_whole: bool) -> Self {
         if !extras_whole {
@@ -69,6 +71,7 @@ impl ChunkExtras {
         }
         Self {
             furnaces: saved.furnaces.clone(),
+            chests: saved.chests.clone(),
             spreading: saved.spreading.clone(),
         }
     }
@@ -81,6 +84,7 @@ impl ChunkExtras {
     /// world holds them now.
     fn add_to(&self, save: &mut ChunkSave) {
         save.furnaces = self.furnaces.clone();
+        save.chests = self.chests.clone();
         save.spreading = self.spreading.clone();
     }
 }
@@ -162,6 +166,46 @@ impl ChunkStore {
         let furnaces = &mut self.extras.get_mut(&chunk)?.furnaces;
         let index = furnaces.iter().position(|placed| placed.place == local)?;
         Some(furnaces.remove(index).furnace)
+    }
+
+    /// The chest at `place` in a made chunk, if the store holds one: a chest
+    /// nothing was ever put in has none.
+    pub fn chest(&self, place: IVec3) -> Option<&Chest> {
+        let (chunk, local) = local_place(place)?;
+        self.extras
+            .get(&chunk)?
+            .chests
+            .iter()
+            .find(|placed| placed.place == local)
+            .map(|placed| &placed.chest)
+    }
+
+    /// The chest at `place` in a made chunk, to change; an empty one when the
+    /// store holds none there yet. `None` for a place outside the world's
+    /// height.
+    pub fn chest_mut(&mut self, place: IVec3) -> Option<&mut Chest> {
+        let (chunk, local) = local_place(place)?;
+        let chests = &mut self.extras.entry(chunk).or_default().chests;
+        let index = match chests.iter().position(|placed| placed.place == local) {
+            Some(index) => index,
+            None => {
+                chests.push(PlacedChest {
+                    place: local,
+                    chest: Chest::default(),
+                });
+                chests.len() - 1
+            }
+        };
+        chests.get_mut(index).map(|placed| &mut placed.chest)
+    }
+
+    /// Takes the chest at `place` out of the store: the chest block there is
+    /// gone.
+    pub fn take_chest(&mut self, place: IVec3) -> Option<Chest> {
+        let (chunk, local) = local_place(place)?;
+        let chests = &mut self.extras.get_mut(&chunk)?.chests;
+        let index = chests.iter().position(|placed| placed.place == local)?;
+        Some(chests.remove(index).chest)
     }
 
     /// Every furnace in the made chunks, with its place in the world.
@@ -967,11 +1011,12 @@ mod tests {
         assert!(again.chunk == sample_chunk(far), "saved again as it was");
     }
 
-    // Acceptance: items lying in the world, the items in a furnace and the
-    // water still spreading come back in a chunk the player is in, and are
-    // saved again as they were, fluid levels included.
+    // Acceptance: items lying in the world, the items in a furnace and in a
+    // chest (specification/BLOCKS.md, Chest) and the water still spreading
+    // come back in a chunk the player is in, and are saved again as they were,
+    // fluid levels included.
     #[test]
-    fn items_furnaces_and_spreading_water_of_a_visited_chunk_are_saved_again() {
+    fn items_furnaces_chests_and_spreading_water_of_a_visited_chunk_are_saved_again() {
         let (folder, _scratch) = scratch();
         let here = IVec2::new(1, 1);
         write_save(&folder, test_id(), &[sample_chunk(here)]);
@@ -991,6 +1036,7 @@ mod tests {
         let sample = sample_chunk(here);
         assert_eq!(again.chunk.ground_items, sample.ground_items);
         assert_eq!(again.chunk.furnaces, sample.furnaces);
+        assert_eq!(again.chunk.chests, sample.chests);
         assert_eq!(again.chunk.spreading, sample.spreading);
         let water = LocalPlace::new(6, 70, 2);
         assert_eq!(again.chunk.fluid_level(water), sample.fluid_level(water));

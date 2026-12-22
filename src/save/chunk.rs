@@ -1,5 +1,5 @@
 //! One chunk of a save: its blocks, the levels of its fluids, the items
-//! lying in it, its furnaces, the fluids still spreading in it and the tilled
+//! lying in it, its furnaces and chests, the fluids still spreading in it and the tilled
 //! dirt turning wet or dry in it (`specification/WORLD.md`, Saves;
 //! `specification/FLUIDS.md`, Water and the world).
 //!
@@ -38,6 +38,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::blocks::breaking::{LAVA_ID, WATER_ID};
 use crate::blocks::kinds::air::AIR_ID;
+use crate::blocks::kinds::chest::Chest;
 use crate::blocks::kinds::furnace::{Furnace, FurnaceSlots};
 use crate::blocks::soil_water::{DISTANCES, SoilWait};
 use crate::blocks::state::{BlockStates, MAX_STATES, NO_STATES, is_valid_state_part};
@@ -284,6 +285,13 @@ pub struct PlacedFurnace {
     pub furnace: Furnace,
 }
 
+/// What a chest holds and its place in the chunk.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlacedChest {
+    pub place: LocalPlace,
+    pub chest: Chest,
+}
+
 /// A place whose fluid is still spreading: it spreads on once its wait is
 /// over (`specification/FLUIDS.md`, Water and the world).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -310,6 +318,7 @@ pub struct ChunkSave {
     bands: BTreeMap<u8, BandSlot>,
     pub ground_items: Vec<GroundItem>,
     pub furnaces: Vec<PlacedFurnace>,
+    pub chests: Vec<PlacedChest>,
     pub spreading: Vec<SpreadingFluid>,
     pub soils: Vec<PlacedSoil>,
 }
@@ -321,6 +330,7 @@ impl PartialEq for ChunkSave {
         self.chunk == other.chunk
             && self.ground_items == other.ground_items
             && self.furnaces == other.furnaces
+            && self.chests == other.chests
             && self.spreading == other.spreading
             && self.soils == other.soils
             && (0..BANDS).all(
@@ -345,6 +355,7 @@ impl ChunkSave {
             bands: BTreeMap::new(),
             ground_items: Vec::new(),
             furnaces: Vec::new(),
+            chests: Vec::new(),
             spreading: Vec::new(),
             soils: Vec::new(),
         }
@@ -542,7 +553,7 @@ impl ChunkSave {
 pub struct ChunkDamage {
     /// The bands that could not be read.
     pub bands: Vec<u8>,
-    /// Whether the items, furnaces and spreading fluids could not be read.
+    /// Whether the items, furnaces, chests and spreading fluids could not be read.
     pub extras: bool,
 }
 
@@ -648,8 +659,8 @@ fn encode_band_layout(band: &Band, with_states: bool) -> Vec<u8> {
     out
 }
 
-/// The JSON form of a chunk's items, furnaces, spreading fluids and tilled
-/// dirt turning wet or dry.
+/// The JSON form of a chunk's items, furnaces, chests, spreading fluids and
+/// tilled dirt turning wet or dry.
 #[derive(Serialize, Deserialize, Default)]
 struct Extras {
     ground_items: Vec<GroundItemJson>,
@@ -659,6 +670,10 @@ struct Extras {
     /// an older game leaves it out.
     #[serde(default)]
     soils: Vec<SoilJson>,
+    /// None in a save made before there were chests; an older game leaves it
+    /// out.
+    #[serde(default)]
+    chests: Vec<ChestJson>,
 }
 
 /// Positions and speeds are kept as the bits of their numbers, so they read
@@ -685,6 +700,13 @@ struct FurnaceJson {
     burn_left: u32,
     #[serde(default)]
     progress: u32,
+}
+
+/// A chest's slots, every one of them, in slot order.
+#[derive(Serialize, Deserialize)]
+struct ChestJson {
+    place: LocalPlace,
+    slots: Vec<Option<StackJson>>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -751,6 +773,19 @@ fn encode_extras(chunk: &ChunkSave) -> Vec<u8> {
                 last: s.wait.last,
                 gone: s.wait.gone,
                 beside: s.wait.beside,
+            })
+            .collect(),
+        chests: chunk
+            .chests
+            .iter()
+            .map(|c| ChestJson {
+                place: c.place,
+                slots: c
+                    .chest
+                    .slots
+                    .iter()
+                    .map(|slot| slot.as_ref().map(StackJson::of))
+                    .collect(),
             })
             .collect(),
     };
@@ -826,7 +861,7 @@ impl<'a> Bytes<'a> {
 /// Reads a chunk's stored bytes. Each band whose bytes are cut off, whose
 /// checksum does not match or which breaks the layout becomes a damaged
 /// band; bands that cannot even be found are damaged too. Damaged extras
-/// leave the chunk without items, furnaces, spreading fluids or tilled dirt
+/// leave the chunk without items, furnaces, chests, spreading fluids or tilled dirt
 /// turning wet or dry. `None` when
 /// the bytes are not a chunk or are of another chunk than `expected`.
 pub fn decode(bytes: &[u8], expected: IVec2) -> Option<(ChunkSave, ChunkDamage)> {
@@ -876,6 +911,7 @@ pub fn decode(bytes: &[u8], expected: IVec2) -> Option<(ChunkSave, ChunkDamage)>
             Some(extras) if input.is_done() => {
                 save.ground_items = extras.ground_items;
                 save.furnaces = extras.furnaces;
+                save.chests = extras.chests;
                 save.spreading = extras.spreading;
                 save.soils = extras.soils;
             }
@@ -1028,11 +1064,12 @@ fn read_states(input: &mut Bytes) -> Option<BlockStates> {
     Some(states)
 }
 
-/// The items, furnaces, spreading fluids and tilled dirt turning wet or dry,
+/// The items, furnaces, chests, spreading fluids and tilled dirt turning wet or dry,
 /// kept only if every one of them is valid.
 struct ReadExtras {
     ground_items: Vec<GroundItem>,
     furnaces: Vec<PlacedFurnace>,
+    chests: Vec<PlacedChest>,
     spreading: Vec<SpreadingFluid>,
     soils: Vec<PlacedSoil>,
 }
@@ -1088,6 +1125,20 @@ fn read_extras(input: &mut Bytes) -> Option<ReadExtras> {
             })
         })
         .collect::<Option<Vec<_>>>()?;
+    let chests = extras
+        .chests
+        .into_iter()
+        .map(|c| {
+            c.place.is_inside().then_some(())?;
+            let slots = c.slots.into_iter().map(slot).collect::<Option<Vec<_>>>()?;
+            Some(PlacedChest {
+                place: c.place,
+                chest: Chest {
+                    slots: slots.try_into().ok()?,
+                },
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
     let spreading = extras
         .spreading
         .into_iter()
@@ -1117,6 +1168,7 @@ fn read_extras(input: &mut Bytes) -> Option<ReadExtras> {
     Some(ReadExtras {
         ground_items,
         furnaces,
+        chests,
         spreading,
         soils,
     })
@@ -1132,7 +1184,7 @@ pub(crate) mod tests {
     const LAVA: &str = "wanderlands:fluid:lava";
 
     /// A chunk with blocks in several bands, many ids in one band, water
-    /// with levels, items, a furnace and spreading water.
+    /// with levels, items, a furnace, a chest and spreading water.
     pub(crate) fn sample_chunk(chunk: IVec2) -> ChunkSave {
         let mut save = ChunkSave::new(chunk);
         let mut set = |place, id: &str| assert_eq!(save.set_block(place, id), Ok(()));
@@ -1175,6 +1227,16 @@ pub(crate) mod tests {
                 burn_left: 1234,
                 progress: 57,
             },
+        });
+        let mut chest = Chest::default();
+        chest.slots[0] = Some(ItemStack::new("wanderlands:item:sand", 64));
+        chest.slots[26] = Some(
+            ItemStack::new("wanderlands:item:planks", 7)
+                .with_states(crate::blocks::state::tree_states("birch")),
+        );
+        save.chests.push(PlacedChest {
+            place: LocalPlace::new(2, 65, 1),
+            chest,
         });
         save.spreading.push(SpreadingFluid {
             place: LocalPlace::new(5, 70, 2),
@@ -1500,6 +1562,40 @@ pub(crate) mod tests {
             ));
             let kept = read.map(|(save, damage)| (save.soils.len(), damage.extras));
             assert_eq!(kept, Some((usize::from(whole), !whole)), "{soil}");
+        }
+    }
+
+    // specification/WORLD.md, Saves: a newer game opens an older save;
+    // AGENTS.md, rule 28: bad input is reported, never a crash.
+    #[test]
+    fn a_chunk_saved_before_chests_reads_whole_and_a_broken_chest_is_damage() {
+        let empty = vec!["null"; 27].join(",");
+        let good = format!(r#"{{"place":{{"x":1,"y":70,"z":1}},"slots":[{empty}]}}"#);
+        let stack = r#"{"id":"wanderlands:item:sand","count":3}"#;
+        let filled = good.replacen("null", stack, 1);
+        for (chests, kept) in [
+            (String::new(), Some(0)),
+            (format!(r#","chests":[{good}]"#), Some(1)),
+            (format!(r#","chests":[{filled}]"#), Some(1)),
+            // A slot too few, a place outside the chunk, an id that is none.
+            (
+                format!(r#","chests":[{}]"#, good.replacen("null,", "", 1)),
+                None,
+            ),
+            (
+                format!(r#","chests":[{}]"#, good.replace(r#""x":1"#, r#""x":16"#)),
+                None,
+            ),
+            (
+                format!(r#","chests":[{}]"#, filled.replace("wanderlands:item:", "")),
+                None,
+            ),
+        ] {
+            let read = read_with_extras(&format!(
+                r#"{{"ground_items":[],"furnaces":[],"spreading":[]{chests}}}"#
+            ));
+            let found = read.map(|(save, damage)| (save.chests.len(), damage.extras));
+            assert_eq!(found, Some((kept.unwrap_or(0), kept.is_none())), "{chests}");
         }
     }
 

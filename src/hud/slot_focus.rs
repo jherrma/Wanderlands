@@ -430,7 +430,9 @@ mod tests {
     use crate::blocks::kinds::furnace::{Furnace, FurnaceSlot};
     use crate::controls::simulated::{connect, push_stick, set_button, set_key, tap};
     use crate::hud::hotbar::HotbarPlugin;
-    use crate::hud::inventory_screen::{FurnaceSlotView, HeldStackView, InventoryScreenPlugin};
+    use crate::hud::inventory_screen::{
+        ChestSlotView, FurnaceSlotView, HeldStackView, InventoryScreenPlugin,
+    };
     use crate::hud::tooltip::Tooltip;
     use crate::inventory::pointer::{DropHeldStack, HeldStack};
     use crate::inventory::{Inventory, InventoryPlugin};
@@ -864,6 +866,50 @@ mod tests {
         go_to::<FurnaceSlotView>(&mut app, pad, |view| view.0 == FurnaceSlot::Output);
         tap(&mut app, pad, Pad::South);
         assert_eq!(held(&app), Some(stone(4)));
+    }
+
+    #[test]
+    fn a_controller_moves_stacks_into_the_chest_and_out_of_it() {
+        // Issue #1003: items move both ways with a controller too.
+        // specification/CONTROLS.md, Controller: pressing the right stick in
+        // does what shift does with the mouse.
+        let (mut app, pad) = play(WINDOW, &[stone(40)]);
+        open(&mut app, pad, InGameOverlay::Chest);
+        let in_chest = |app: &App, slot: usize| {
+            let store = app.world().resource::<ChunkStore>();
+            store.chest(FURNACE_PLACE)?.slots.get(slot)?.clone()
+        };
+        go_to_slot(&mut app, pad, Slot::Hotbar(0));
+        tap(&mut app, pad, Pad::RightThumb);
+        assert_eq!(slot(&app, Slot::Hotbar(0)), None);
+        assert_eq!(in_chest(&app, 0), Some(stone(40)));
+        go_to::<ChestSlotView>(&mut app, pad, |view| view.0 == 0);
+        tap(&mut app, pad, Pad::South);
+        assert_eq!(held(&app), Some(stone(40)), "onto the pointer");
+        go_to::<ChestSlotView>(&mut app, pad, |view| view.0 == 20);
+        tap(&mut app, pad, Pad::South);
+        assert_eq!(in_chest(&app, 20), Some(stone(40)));
+        tap(&mut app, pad, Pad::RightThumb);
+        assert_eq!(in_chest(&app, 20), None);
+        assert_eq!(slot(&app, Slot::Hotbar(0)), Some(stone(40)));
+        assert_eq!(held(&app), None);
+    }
+
+    #[test]
+    fn the_top_button_moves_between_backpack_and_hotbar_at_a_chest_too() {
+        // specification/CONTROLS.md, Controller: on the inventory screen and
+        // every other screen with slots.
+        let (mut app, pad) = play(WINDOW, &[stone(40)]);
+        open(&mut app, pad, InGameOverlay::Chest);
+        for (from, to) in [
+            (Slot::Hotbar(0), Slot::Grid(0)),
+            (Slot::Grid(0), Slot::Hotbar(0)),
+        ] {
+            go_to_slot(&mut app, pad, from);
+            tap(&mut app, pad, Pad::North);
+            assert_eq!(slot(&app, from), None, "{from:?}");
+            assert_eq!(slot(&app, to), Some(stone(40)), "{from:?}");
+        }
     }
 
     #[test]

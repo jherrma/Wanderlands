@@ -1,19 +1,29 @@
-//! The chest as a block (issue #1003): its id, properties, breaking times,
-//! drop, box and look.
+//! The chest (issue #1003): its id, properties, breaking times, drop, box and
+//! look, the slots it holds and when using it opens its screen.
 //!
 //! Every value comes from the game spec: `specification/BLOCKS.md` (Chest),
 //! `game-mechanics/BLOCKS.md` (ids and states, properties, drops and tools)
-//! and `game-mechanics/BREAKING-TIMES.md` (Breaking times). Its screen, the
-//! items it holds and the large chest are not written yet, so using a chest
-//! opens nothing and every chest is a single one.
+//! and `game-mechanics/BREAKING-TIMES.md` (Breaking times). The items of the
+//! placed chests are kept with the chunks they stand in
+//! (`crate::save::load::ChunkStore`), and the screen is in
+//! `crate::hud::inventory_screen`. The large chest is not written yet, so
+//! every chest is a single one.
 
+use bevy::input::mouse::MouseButton;
 use bevy::math::{IVec3, Vec3};
 
+use crate::app_state::InGameOverlay;
 use crate::blocks::def::{BlockDef, SideAndBottom};
 use crate::blocks::kinds::stairs::Facing;
+use crate::blocks::shape::Shape;
 use crate::blocks::state::{BlockStates, FACING};
 use crate::blocks::times;
+use crate::inventory::Inventory;
+use crate::inventory::Slot;
+use crate::inventory::pointer::click_slot;
+use crate::items::stack::ItemStack;
 use crate::items::tools::ToolClass;
+use crate::player::ground::{Collision, Ground};
 
 /// The full id of the chest (`game-mechanics/BLOCKS.md`, Blocks: ids and
 /// states).
@@ -57,6 +67,62 @@ pub const BOX: (Vec3, Vec3) = (
     Vec3::new(1.0 / 16.0, 0.0, 1.0 / 16.0),
     Vec3::new(15.0 / 16.0, 14.0 / 16.0, 15.0 / 16.0),
 );
+
+/// The slots of a chest, in rows as wide as the backpack's: 9 by 3
+/// (`game-mechanics/BLOCKS.md`, Blocks: properties, Chest).
+pub const CHEST_SLOTS: usize = 27;
+
+/// What a placed chest holds, slot by slot, row by row from the top left.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Chest {
+    pub slots: [Option<ItemStack>; CHEST_SLOTS],
+}
+
+impl Chest {
+    /// The stacks in the chest, in slot order.
+    pub fn stacks(&self) -> impl Iterator<Item = &ItemStack> {
+        self.slots.iter().flatten()
+    }
+
+    /// A click of `button` on the slot `slot`, with `held` on the pointer. It
+    /// moves items as on a slot of the inventory. A slot beyond the last
+    /// changes nothing.
+    pub fn click(&mut self, slot: usize, held: &mut Option<ItemStack>, button: MouseButton) {
+        if let Some(slot) = self.slots.get_mut(slot) {
+            click_slot(slot, held, button);
+        }
+    }
+
+    /// Moves the stack of the chest's slot `slot` into `inventory`. What does
+    /// not fit there stays in the slot.
+    pub fn give(&mut self, slot: usize, inventory: &mut Inventory) {
+        if let Some(slot) = self.slots.get_mut(slot) {
+            inventory.take_from(slot);
+        }
+    }
+
+    /// Moves the stack of the slot `slot` of `inventory`, one of the hotbar or
+    /// the backpack, into the chest. What does not fit there stays in the slot.
+    pub fn take(&mut self, slot: Slot, inventory: &mut Inventory) {
+        inventory.give_to(slot, &mut self.slots);
+    }
+}
+
+/// Using a placed block with the right mouse button: a chest opens its screen
+/// (`specification/BLOCKS.md`, Chest). `None` for every other block id. The
+/// caller asks whether the chest [`is_held_shut`].
+pub fn use_block(id: &str) -> Option<InGameOverlay> {
+    (id == CHEST_ID).then_some(InGameOverlay::Chest)
+}
+
+/// Whether the chest at `pos` stays shut, because a solid full block lies
+/// directly above it (`specification/BLOCKS.md`, Chest). A block that fills
+/// only a part of its square, such as stairs, a bed or another chest, leaves
+/// it free to open.
+pub fn is_held_shut(world: &(impl Ground + ?Sized), pos: IVec3) -> bool {
+    let above = pos + IVec3::Y;
+    world.collision(above) == Collision::FULL && world.shape(above) == Shape::Full
+}
 
 /// The states of a chest placed by a player whose view turns by `yaw`
 /// (`player::Body::yaw`): its front faces the player who placed it

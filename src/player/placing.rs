@@ -35,10 +35,11 @@
 //!
 //! A right click on a usable block uses it instead, in every game mode, and
 //! places nothing, whatever is in hand (`specification/CONTROLS.md`). Of the
-//! usable blocks, the workbench, the furnace and the wooden door are written
-//! yet: the workbench and the furnace each open their screen, and the place
-//! of the used block is kept for the screen ([`UsedBlock`]); a door opens or
-//! closes, both its halves and the other door of a double door with it.
+//! usable blocks, the workbench, the furnace, the chest and the wooden door are
+//! written yet: the first three each open their screen, and the place of the
+//! used block is kept for the screen ([`UsedBlock`]); a chest under a solid full
+//! block stays shut (`specification/BLOCKS.md`, Chest); a door opens or closes,
+//! both its halves and the other door of a double door with it.
 //!
 //! A wooden door is placed on a solid block and fills the place clicked and
 //! the place above it, both of which must be free of blocks, the player and
@@ -308,11 +309,14 @@ pub(super) fn place_pointed<G: BlockEditor>(
     if eating && using.repeated() {
         return;
     }
-    if let Some(screen) = world
-        .block_id(block)
-        .and_then(|id| workbench::use_block(id).or_else(|| furnace::use_block(id)))
-    {
+    if let Some(screen) = world.block_id(block).and_then(|id| {
+        workbench::use_block(id)
+            .or_else(|| furnace::use_block(id))
+            .or_else(|| chest::use_block(id))
+    }) {
+        let shut = screen == InGameOverlay::Chest && chest::is_held_shut(&*world, block);
         if using.uses_usable_block()
+            && !shut
             && let Some(mut overlay) = overlay
         {
             overlay.set(screen);

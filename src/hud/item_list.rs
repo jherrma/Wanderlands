@@ -478,7 +478,11 @@ mod tests {
             let in_first_row = slots.iter().filter(|at| near(at.y, slots[0].y)).count();
             assert_eq!(in_first_row, 4, "{window}");
 
-            for screen in [InGameOverlay::Workbench, InGameOverlay::Furnace] {
+            for screen in [
+                InGameOverlay::Workbench,
+                InGameOverlay::Furnace,
+                InGameOverlay::Chest,
+            ] {
                 open(&mut app, screen);
                 assert_eq!(place(&mut app), None, "{screen:?}");
             }

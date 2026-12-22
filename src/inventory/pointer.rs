@@ -27,7 +27,7 @@ use crate::modes::GameMode;
 
 #[cfg(test)]
 use super::STACK_LIMIT;
-use super::{Inventory, Slot, fill};
+use super::{Inventory, Slot, move_stack};
 
 /// The stack the player carries on the pointer, if any. It never holds a
 /// stack of 0 items or one above the stack limit.
@@ -82,16 +82,24 @@ impl Inventory {
     /// does not fit there stays in the slot. The other slots are in neither, so
     /// nothing happens to them.
     pub fn move_across(&mut self, slot: Slot) {
-        let Some(stack) = self.get(slot).cloned() else {
-            return;
-        };
-        let moved = match slot {
-            Slot::Hotbar(_) => fill(self.grid.iter_mut().collect(), &stack),
-            Slot::Grid(_) => fill(self.hotbar.iter_mut().collect(), &stack),
+        let (from, to) = match slot {
+            Slot::Hotbar(i) => (self.hotbar.get_mut(i), self.grid.iter_mut().collect()),
+            Slot::Grid(i) => (self.grid.get_mut(i), self.hotbar.iter_mut().collect()),
             Slot::Craft(_) | Slot::Output => return,
         };
-        if let Some(slot) = self.slot_mut(slot) {
-            *slot = (moved < stack.count).then(|| stack.of_count(stack.count - moved));
+        if let Some(from) = from {
+            move_stack(from, to);
+        }
+    }
+
+    /// Moves the stack of a backpack or hotbar slot into the slots `to`, those
+    /// of a chest. What does not fit there stays in the slot. The other slots
+    /// give nothing.
+    pub fn give_to(&mut self, slot: Slot, to: &mut [Option<ItemStack>]) {
+        if let Slot::Hotbar(_) | Slot::Grid(_) = slot
+            && let Some(from) = self.slot_mut(slot)
+        {
+            move_stack(from, to.iter_mut().collect());
         }
     }
 
