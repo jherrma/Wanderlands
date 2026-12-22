@@ -1,5 +1,5 @@
 # Runs the single check (scripts/check, AGENTS.md "This repository") on
-# Linux, Windows and macOS for every push to main (the pull request trigger and a
+# Linux and Windows (macOS is commented out below) for every push to main (the pull request trigger and a
 # schedule are commented out), and so each platform shows its own result (rule 26).
 # A push that only changes text skips it. The text files the tests read are named
 # again after the exclusion, so a change to them still runs it.
@@ -40,7 +40,9 @@ jobs:
         include:
           - { platform: Linux, os: ubuntu-latest }
           - { platform: Windows, os: windows-latest }
-          - { platform: macOS, os: macos-latest }
+          # macOS is off: hosted runners were often not provided, so the job
+          # was cancelled.
+          # - { platform: macOS, os: macos-latest }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     defaults:
