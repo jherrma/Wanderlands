@@ -554,6 +554,34 @@ mod tests {
     }
 
     #[test]
+    fn the_selected_button_and_no_other_is_filled_with_the_accent() {
+        // specification/INTERFACE.md, Controls and their states: the focused
+        // button is filled entirely with the accent colour, with a white
+        // label; every button that is not selected is glass, the primary one
+        // too.
+        use crate::settings::{ColourScheme, Settings};
+        for scheme in ColourScheme::ALL {
+            let mut app = menu_app();
+            app.add_plugins((crate::theme::ThemePlugin, crate::menu::ControlsPlugin));
+            app.world_mut().resource_mut::<Settings>().colour_scheme = scheme;
+            app.update();
+            for _ in MAIN_BUTTONS {
+                let mut buttons = app
+                    .world_mut()
+                    .query::<(&MenuAction, &BackgroundColor, &Children)>();
+                for (action, fill, label) in buttons.iter(app.world()) {
+                    let label = app.world().get::<TextColor>(label[0]).map(|ink| ink.0);
+                    let green = fill.0 == Paint::Accent.colour(scheme);
+                    let white = label == Some(Paint::OnAccent.colour(scheme));
+                    let wanted = *action == selected(&app);
+                    assert_eq!((green, white), (wanted, wanted), "{action:?} in {scheme:?}");
+                }
+                tap(&mut app, KeyCode::ArrowDown);
+            }
+        }
+    }
+
+    #[test]
     fn the_arrow_keys_move_the_selection_through_the_buttons() {
         let mut app = menu_app();
         assert_eq!(

@@ -8,13 +8,13 @@
 
 use bevy::{picking::hover::Hovered, prelude::*, ui::Pressed, ui_widgets::Activate};
 
-use super::buttons::{menu_button, repaint_button};
+use super::buttons::{ControlState, menu_button};
 use super::submenu::{submenu_panel, submenu_screen};
 use crate::app_state::InGameOverlay;
 use crate::player::cursor::{hold_cursor_in_play, release_cursor};
 use crate::player::death::ReturnToWorld;
 use crate::text::font::interface_text;
-use crate::theme::{Edge, Fill, TextStyle};
+use crate::theme::TextStyle;
 
 /// The text that tells the player they died. No spec states its wording.
 pub const DIED_TEXT: &str = "You died";
@@ -83,13 +83,18 @@ fn on_return(
     }
 }
 
-/// The one button is the selected one and has the focus ring;
+/// The one button is always the selected one;
 /// hovering and pressing it give visible feedback, as on the other menus.
 fn show_button_state(
-    mut buttons: Query<(&Hovered, Has<Pressed>, &mut Fill, &mut Edge), With<ReturnButton>>,
+    mut buttons: Query<(&Hovered, Has<Pressed>, &mut ControlState), With<ReturnButton>>,
 ) {
-    for (hovered, pressed, mut fill, mut edge) in &mut buttons {
-        repaint_button(&mut fill, &mut edge, true, hovered.get(), pressed);
+    for (hovered, pressed, mut state) in &mut buttons {
+        state.set_if_neq(ControlState {
+            focused: true,
+            hovered: hovered.get(),
+            pressed,
+            current: false,
+        });
     }
 }
 

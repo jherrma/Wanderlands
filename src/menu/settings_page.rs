@@ -34,23 +34,28 @@
 
 use bevy::{
     input::mouse::{MouseScrollUnit, MouseWheel},
-    picking::hover::Hovered,
     prelude::*,
+    ui::IgnoreScroll,
     ui_widgets::{
-        Activate, Button, Slider, SliderDragState, SliderRange, SliderStep, SliderThumb,
-        SliderValue, TrackClick, ValueChange,
+        Activate, Slider, SliderDragState, SliderRange, SliderStep, SliderThumb, SliderValue,
+        TrackClick, ValueChange,
     },
 };
 
+use super::buttons::control_row;
 use super::main_menu::{MenuScreen, menu_button};
 use super::navigation::{
-    MenuSelection, press_selected_on_confirm, select_hovered, selection_step, show_button_state,
-    stepped,
+    FocusShown, MenuSelection, press_selected_on_confirm, select_hovered, selection_step,
+    show_button_state, show_focus, stepped,
 };
 use super::pause_menu::PauseScreen;
+use super::scrollbar::scrollbar;
 use super::slider::{place_fill, place_thumb, slider_track};
 use super::submenu::{
     BACK_KEY, BACK_LABEL, submenu_footer, submenu_header, submenu_panel, submenu_screen,
+};
+use super::switch::{
+    ROW_SWITCH_HEIGHT, SECTION_SWITCH_HEIGHT, SwitchSide, switch_side, switch_track,
 };
 use crate::settings::{
     ColourScheme, DISTANCE_CHOICES, FIELD_OF_VIEW_STEP, MAX_FIELD_OF_VIEW, MAX_SENSITIVITY,
@@ -60,11 +65,10 @@ use crate::settings::{
     nearest_volume, script_memory_choices, store_settings,
 };
 use crate::storage::DataFolder;
-use crate::text::font::{interface_text, painted_text, text_font};
+use crate::text::font::{interface_text, painted_text};
 use crate::theme::{
-    BUTTON_CORNER, BUTTON_HEIGHT, CARD_CORNER, CONTENT_WIDTH, EDGE_WIDTH, Edge, Fill, Ink, Paint,
-    ROW_HEIGHT, SPACE_BUTTONS, SPACE_INSIDE, SPACE_SMALL, SPACE_TINY, SWITCH_CORNER,
-    SWITCH_THUMB_CORNER, TextStyle, button_paint,
+    CONTENT_WIDTH, Dimmed, Fill, Ink, Paint, ROW_HEIGHT, SPACE_BUTTONS, SPACE_INSIDE, SPACE_SMALL,
+    SPACE_TINY, TextStyle, focus_ring,
 };
 
 /// The name of the settings page, and the label of the buttons that open
@@ -188,8 +192,8 @@ impl Switch {
 }
 
 /// A graphics setting with a switch and a ladder of quality steps, from low
-/// to high (issues #647 and #679), shown as a row with its value, a bar for
-/// each step and its switch. Off is the switch's, not a step.
+/// to high (issues #647 and #679), shown as a row with its value, a switch of
+/// the steps and a toggle. Off is the switch's, not a step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ladder {
     /// How the edges of what is drawn are smoothed.
@@ -479,8 +483,8 @@ pub enum SettingsAction {
     Switch(Switch),
     /// The row of a setting with quality steps: activating it turns the
     /// setting on or off, keeping its step. The left and right keys step it
-    /// down and up while it is selected, and a bar of the row chooses its
-    /// step. Shadows are a row only where the game offers them.
+    /// down and up while it is selected, and a side of the row's switch
+    /// chooses its step. Shadows are a row only where the game offers them.
     Ladder(Ladder),
     Back,
 }
@@ -563,9 +567,12 @@ impl MenuSelection for SettingsSelection {
         self.0 = action;
     }
 
-    /// A slider row is not pressed: the press belongs to its slider.
-    fn shows_press(&self, action: &SettingsAction) -> bool {
-        action.slider().is_none()
+    /// The names of the sections are one switch.
+    fn focuses(&self, action: &SettingsAction) -> bool {
+        match (self.0, action) {
+            (SettingsAction::Section(_), SettingsAction::Section(_)) => true,
+            (selected, action) => selected == *action,
+        }
     }
 }
 
@@ -588,13 +595,6 @@ const WHEEL_STEP: f32 = ROW_HEIGHT + SPACE_SMALL;
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SectionRows(pub SettingsSection);
 
-/// The name of a section at the top of the page, and the mark under the
-/// name of the open section.
-#[derive(Component)]
-struct SectionName(SettingsSection);
-#[derive(Component)]
-struct SectionMark(SettingsSection);
-
 /// A side of the colour scheme's switch; choosing it chooses its scheme.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SchemeSide(pub ColourScheme);
@@ -609,10 +609,12 @@ struct SwitchTrack(Switch);
 #[derive(Component)]
 struct SwitchKnob(Switch);
 
-/// The text of a ladder row, which shows the value, and the bar of a step,
-/// filled up to the setting's step; choosing a bar chooses its step.
+/// The text of a ladder row, which shows the value, its switch of the steps,
+/// and a side of that switch; choosing a side chooses its step.
 #[derive(Component)]
 struct LadderLabel(Ladder);
+#[derive(Component)]
+struct LadderSwitch(Ladder);
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LadderStep(pub Ladder, pub Quality);
 
@@ -637,23 +639,18 @@ const SWITCH_WIDTH: f32 = 48.0;
 const SWITCH_HEIGHT: f32 = 26.0;
 const KNOB_SIZE: f32 = 20.0;
 const THUMB_SIZE: f32 = 20.0;
-/// The size of the colour scheme's switch, how far its thumb lies inside its
-/// track, and the width of the track's edge, which is part of that.
+/// The widths of the switches: of the sections, the colour scheme and the
+/// quality steps, as the approved mockups draw them.
+const SECTION_SWITCH_WIDTH: f32 = 440.0;
 const SCHEME_SWITCH_WIDTH: f32 = 220.0;
-const SCHEME_SWITCH_HEIGHT: f32 = 36.0;
-const SCHEME_THUMB_INSET: f32 = 3.0;
-const SCHEME_TRACK_EDGE: f32 = 1.0;
+const LADDER_SWITCH_WIDTH: f32 = 240.0;
+/// How far the page's scrollbar lies from the edges of the window.
+/// Placeholder until the page has its own layout.
+const SCROLLBAR_MARGIN: f32 = SPACE_SMALL;
 /// The height of a slider row: its label, its slider and the space around.
 const SLIDER_ROW_HEIGHT: f32 = ROW_HEIGHT;
 /// How much higher a slider row with a line under its slider is.
 const NOTE_HEIGHT: f32 = 24.0;
-/// The height of the name of a section at the top of the page.
-const TAB_HEIGHT: f32 = BUTTON_HEIGHT;
-/// The height of the mark under the name of the open section.
-const MARK_HEIGHT: f32 = 4.0;
-/// The width and height of each bar of a ladder row.
-const STEP_WIDTH: f32 = 16.0;
-const STEP_HEIGHT: f32 = 24.0;
 /// The room the rows of a section take: that of the graphics section, the
 /// largest, so that **Back** stays in place when another section opens.
 const SECTION_HEIGHT: f32 = 2.0 * SLIDER_ROW_HEIGHT + 5.0 * ROW_HEIGHT + 6.0 * SPACE_SMALL;
@@ -680,6 +677,7 @@ impl Plugin for SettingsPagePlugin {
                     select_hovered::<SettingsSelection>,
                     navigate_with_keys,
                     show_button_state::<SettingsSelection>,
+                    show_focus::<SettingsSelection>,
                     show_sections,
                     show_scheme,
                     show_switches,
@@ -728,6 +726,7 @@ fn spawn_page<S: States + Copy>(
                 ..default()
             },
         ));
+        let area = page.id();
         let mut panel = Entity::PLACEHOLDER;
         page.with_children(|page| {
             page.spawn((
@@ -750,6 +749,10 @@ fn spawn_page<S: States + Copy>(
                     ))
                     .id();
             });
+            page.spawn((
+                scrollbar(area, SCROLLBAR_MARGIN, SCROLLBAR_MARGIN),
+                IgnoreScroll(BVec2::TRUE),
+            ));
         });
         commands.entity(panel).with_children(|page| {
             for section in SettingsSection::ALL {
@@ -804,94 +807,26 @@ fn section_rows(section: SettingsSection, open: SettingsSection) -> impl Bundle 
     )
 }
 
-/// The row of the names of the sections, each a button that opens its
-/// section; a mark under the name of the open one.
+/// The switch of the names of the sections, each of which opens its section;
+/// the open one is the chosen side.
 fn section_names(open: SettingsSection) -> impl Bundle {
-    let count = SettingsSection::ALL.len() as f32;
-    let width = (CONTENT_WIDTH - (count - 1.0) * SPACE_BUTTONS) / count;
-    let name = move |section: SettingsSection| {
-        let opened = section == open;
-        (
+    let [input, sound, graphics, mods] = SettingsSection::ALL.map(|section| {
+        switch_side(
             SettingsAction::Section(section),
-            Button,
-            Hovered::default(),
-            Node {
-                width: px(width),
-                height: px(TAB_HEIGHT),
-                flex_shrink: 0.0,
-                border: UiRect::all(px(EDGE_WIDTH)),
-                border_radius: BorderRadius::all(px(BUTTON_CORNER)),
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                ..default()
-            },
-            button_paint(false, false, false),
-            children![
-                (
-                    SectionName(section),
-                    Text::new(section.label()),
-                    painted_text(TextStyle::Switch, section_name_paint(opened)),
-                ),
-                (
-                    SectionMark(section),
-                    Node {
-                        position_type: PositionType::Absolute,
-                        left: px(SPACE_INSIDE),
-                        right: px(SPACE_INSIDE),
-                        bottom: px(SPACE_SMALL / 2.0),
-                        height: px(MARK_HEIGHT),
-                        border_radius: BorderRadius::MAX,
-                        ..default()
-                    },
-                    Fill(Paint::Focus),
-                    section_mark_visibility(opened),
-                ),
-            ],
+            section.label(),
+            section == open,
         )
-    };
-    let [input, sound, graphics, mods] = SettingsSection::ALL.map(name);
+    });
     (
         Node {
             width: px(CONTENT_WIDTH),
-            column_gap: px(SPACE_BUTTONS),
             ..default()
         },
-        children![input, sound, graphics, mods],
-    )
-}
-
-/// The name of the open section is in the text colour, the others quieter.
-fn section_name_paint(open: bool) -> Paint {
-    if open {
-        Paint::Text
-    } else {
-        Paint::SecondaryText
-    }
-}
-
-fn section_mark_visibility(open: bool) -> Visibility {
-    if open {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    }
-}
-
-/// The frame of a row of the page: as wide as the content column, with the
-/// shared edge, and a button, so that pointing at it selects it.
-fn row_frame(action: SettingsAction, node: Node) -> impl Bundle {
-    (
-        action,
-        Button,
-        Hovered::default(),
-        Node {
-            width: px(CONTENT_WIDTH),
-            border: UiRect::all(px(EDGE_WIDTH)),
-            border_radius: BorderRadius::all(px(CARD_CORNER)),
-            padding: UiRect::axes(px(SPACE_INSIDE), px(0)),
-            ..node
-        },
-        button_paint(false, false, false),
+        children![(
+            switch_track(SECTION_SWITCH_WIDTH, SECTION_SWITCH_HEIGHT),
+            FocusShown(SettingsAction::Section(open)),
+            children![input, sound, graphics, mods],
+        )],
     )
 }
 
@@ -899,26 +834,10 @@ fn row_frame(action: SettingsAction, node: Node) -> impl Bundle {
 /// Light and Dark (`specification/INTERFACE.md`, Controls and their states).
 /// The current scheme is the side on the green thumb.
 fn scheme_row(scheme: ColourScheme) -> impl Bundle {
-    let side = move |own: ColourScheme| {
-        let (fill, ink) = scheme_side_paint(own == scheme);
-        (
-            SchemeSide(own),
-            Button,
-            Node {
-                flex_grow: 1.0,
-                flex_basis: px(0),
-                border_radius: BorderRadius::all(px(SWITCH_THUMB_CORNER)),
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                ..default()
-            },
-            fill,
-            children![(Text::new(own.name()), text_font(TextStyle::Switch), ink)],
-        )
-    };
-    let [light, dark] = ColourScheme::ALL.map(side);
+    let [light, dark] =
+        ColourScheme::ALL.map(|own| switch_side(SchemeSide(own), own.name(), own == scheme));
     (
-        row_frame(
+        control_row(
             SettingsAction::ColourScheme,
             Node {
                 height: px(ROW_HEIGHT),
@@ -933,38 +852,19 @@ fn scheme_row(scheme: ColourScheme) -> impl Bundle {
                 interface_text(TextStyle::Setting)
             ),
             (
-                Node {
-                    width: px(SCHEME_SWITCH_WIDTH),
-                    height: px(SCHEME_SWITCH_HEIGHT),
-                    flex_shrink: 0.0,
-                    border: UiRect::all(px(SCHEME_TRACK_EDGE)),
-                    padding: UiRect::all(px(SCHEME_THUMB_INSET - SCHEME_TRACK_EDGE)),
-                    border_radius: BorderRadius::all(px(SWITCH_CORNER)),
-                    ..default()
-                },
-                Fill(Paint::Slot),
-                Edge(Paint::SlotEdge),
+                switch_track(SCHEME_SWITCH_WIDTH, ROW_SWITCH_HEIGHT),
+                FocusShown(SettingsAction::ColourScheme),
                 children![light, dark],
             ),
         ],
     )
 }
 
-/// The background and the label of a side of the colour scheme's switch: the
-/// current scheme's is the green thumb with a white label.
-fn scheme_side_paint(current: bool) -> (Fill, Ink) {
-    if current {
-        (Fill(Paint::Accent), Ink::new(Paint::OnAccent))
-    } else {
-        (Fill(Paint::Clear), Ink::new(Paint::Text))
-    }
-}
-
 /// The row of a switch: its label, which shows the value, and a switch.
 fn switch_row(switch: Switch, settings: &Settings) -> impl Bundle {
     let on = switch.of(settings);
     (
-        row_frame(
+        control_row(
             switch.action(),
             Node {
                 height: px(ROW_HEIGHT),
@@ -996,6 +896,8 @@ fn switch_widget(switch: Switch, on: bool) -> impl Bundle {
             ..default()
         },
         switch_fill(on),
+        focus_ring(Paint::Clear),
+        FocusShown(switch.action()),
         children![(
             SwitchKnob(switch),
             Node {
@@ -1012,26 +914,14 @@ fn switch_widget(switch: Switch, on: bool) -> impl Bundle {
     )
 }
 
-/// The row of a ladder: its label, which shows the value, a bar for each
-/// step, filled up to the setting's step, and the setting's switch. Each bar
-/// is a button that chooses its step.
+/// The row of a ladder: its label, which shows the value, a switch of the
+/// steps and the setting's toggle.
 fn ladder_row(ladder: Ladder, settings: &Settings) -> impl Bundle {
     let setting = ladder.of(settings);
-    let bar = move |step: Quality| {
-        (
-            LadderStep(ladder, step),
-            Button,
-            Node {
-                width: px(STEP_WIDTH),
-                height: px(STEP_HEIGHT),
-                border_radius: BorderRadius::all(px(SPACE_TINY)),
-                ..default()
-            },
-            step_fill(step, setting),
-        )
-    };
+    let [low, medium, high] = Quality::STEPS
+        .map(|step| switch_side(LadderStep(ladder, step), step.name(), step == setting.step));
     (
-        row_frame(
+        control_row(
             ladder.action(),
             Node {
                 height: px(ROW_HEIGHT),
@@ -1054,28 +944,16 @@ fn ladder_row(ladder: Ladder, settings: &Settings) -> impl Bundle {
                 },
                 children![
                     (
-                        Node {
-                            column_gap: px(SPACE_TINY),
-                            ..default()
-                        },
-                        children![bar(Quality::Low), bar(Quality::Medium), bar(Quality::High)],
+                        LadderSwitch(ladder),
+                        switch_track(LADDER_SWITCH_WIDTH, ROW_SWITCH_HEIGHT),
+                        FocusShown(ladder.action()),
+                        children![low, medium, high],
                     ),
                     switch_widget(Switch::Ladder(ladder), setting.on),
                 ],
             ),
         ],
     )
-}
-
-/// The colour of the bar of `step` for `setting`: filled up to its step,
-/// in the accent colour while on and grey while off, so the step that
-/// turning it on draws stays visible.
-fn step_fill(step: Quality, setting: QualitySetting) -> Fill {
-    Fill(match (step <= setting.step, setting.on) {
-        (false, _) => Paint::Track,
-        (true, true) => Paint::Accent,
-        (true, false) => Paint::SecondaryText,
-    })
 }
 
 fn switch_fill(on: bool) -> Fill {
@@ -1111,7 +989,7 @@ fn slider_row(kind: SliderKind, settings: &Settings) -> impl Bundle {
     };
     let (note, warns) = note.unwrap_or_default();
     (
-        row_frame(
+        control_row(
             kind.action(),
             Node {
                 height: px(height),
@@ -1152,7 +1030,7 @@ fn slider_row(kind: SliderKind, settings: &Settings) -> impl Bundle {
                     THUMB_SIZE,
                     thumb_percent(kind, stop),
                     SliderFill(kind),
-                    (SliderHandle(kind), SliderThumb),
+                    (SliderHandle(kind), SliderThumb, FocusShown(kind.action()),),
                 ),
             ),
             (
@@ -1302,7 +1180,6 @@ fn navigate_with_keys(
     press_selected_on_confirm(&mut commands, &keys, &buttons, &selection.0);
 }
 
-/// Only the rows of the open section are shown, and its name is marked.
 /// Where the page scrolls to, in logical pixels from its top: `scroll`
 /// moved by the wheel turned by `turned` (up is positive), then just far
 /// enough to show the selected row from `row_top` to `row_bottom`, counted
@@ -1382,44 +1259,36 @@ fn scroll_page(
     }
 }
 
+/// Only the rows of the open section are shown, and its name is the chosen
+/// side of the switch.
 fn show_sections(
     open: Res<OpenSection>,
+    selection: Res<SettingsSelection>,
     mut rows: Query<(&SectionRows, &mut Node)>,
-    mut names: Query<(&SectionName, &mut Ink)>,
-    mut marks: Query<(&SectionMark, &mut Visibility)>,
+    mut names: Query<(&SettingsAction, &mut SwitchSide)>,
 ) {
-    if !open.is_changed() {
-        return;
-    }
     for (section, mut node) in &mut rows {
         let wanted = section_display(section.0, open.0);
         if node.display != wanted {
             node.display = wanted;
         }
     }
-    for (name, mut colour) in &mut names {
-        colour.set_if_neq(Ink::new(section_name_paint(name.0 == open.0)));
-    }
-    for (mark, mut visibility) in &mut marks {
-        visibility.set_if_neq(section_mark_visibility(mark.0 == open.0));
+    for (name, mut side) in &mut names {
+        side.set_if_neq(SwitchSide {
+            chosen: *name == SettingsAction::Section(open.0),
+            focused: *name == selection.0,
+        });
     }
 }
 
 /// The thumb of the colour scheme's switch is on the side of the current
 /// scheme.
-fn show_scheme(
-    settings: Res<Settings>,
-    mut sides: Query<(&SchemeSide, &mut Fill, &Children)>,
-    mut labels: Query<&mut Ink>,
-) {
-    for (side, mut fill, children) in &mut sides {
-        let (wanted_fill, wanted_ink) = scheme_side_paint(side.0 == settings.colour_scheme);
-        fill.set_if_neq(wanted_fill);
-        for child in children {
-            if let Ok(mut ink) = labels.get_mut(*child) {
-                ink.set_if_neq(wanted_ink);
-            }
-        }
+fn show_scheme(settings: Res<Settings>, mut sides: Query<(&SchemeSide, &mut SwitchSide)>) {
+    for (scheme, mut side) in &mut sides {
+        side.set_if_neq(SwitchSide {
+            chosen: scheme.0 == settings.colour_scheme,
+            focused: false,
+        });
     }
 }
 
@@ -1448,12 +1317,15 @@ fn show_switches(
     }
 }
 
-/// Each ladder row shows its setting's value, in its label and in its
-/// bars; its switch is shown with the other switches.
+/// Each ladder row shows its setting's value, in its label and in its switch
+/// of the steps, which is dimmed while the setting is off; its toggle is shown
+/// with the others.
 fn show_ladders(
+    mut commands: Commands,
     settings: Res<Settings>,
     mut labels: Query<(&LadderLabel, &mut Text)>,
-    mut steps: Query<(&LadderStep, &mut Fill)>,
+    switches: Query<(Entity, &LadderSwitch, Has<Dimmed>)>,
+    mut steps: Query<(&LadderStep, &mut SwitchSide)>,
 ) {
     for (label, mut text) in &mut labels {
         let wanted = ladder_label(label.0, label.0.of(&settings));
@@ -1461,8 +1333,19 @@ fn show_ladders(
             text.0 = wanted;
         }
     }
-    for (step, mut colour) in &mut steps {
-        colour.set_if_neq(step_fill(step.1, step.0.of(&settings)));
+    for (entity, switch, dimmed) in &switches {
+        let off = !switch.0.of(&settings).on;
+        if off && !dimmed {
+            commands.entity(entity).insert(Dimmed);
+        } else if !off && dimmed {
+            commands.entity(entity).remove::<Dimmed>();
+        }
+    }
+    for (step, mut side) in &mut steps {
+        side.set_if_neq(SwitchSide {
+            chosen: step.1 == step.0.of(&settings).step,
+            focused: false,
+        });
     }
 }
 
@@ -1551,16 +1434,16 @@ fn on_slider_change(
     }
 }
 
-/// A bar of a ladder row that the player chose sets the setting's step and
+/// A step of a ladder row that the player chose sets the setting's step and
 /// selects the row; whether the setting is on is kept.
 fn on_step_chosen(
     activate: On<Activate>,
-    bars: Query<&LadderStep>,
+    steps: Query<&LadderStep>,
     mut selection: ResMut<SettingsSelection>,
     mut settings: ResMut<Settings>,
     data_folder: Option<Res<DataFolder>>,
 ) {
-    let Ok(LadderStep(ladder, step)) = bars.get(activate.entity) else {
+    let Ok(LadderStep(ladder, step)) = steps.get(activate.entity) else {
         return;
     };
     selection.0 = ladder.action();
@@ -1838,14 +1721,21 @@ mod tests {
                 app.update();
                 let selected = app.world().resource::<SettingsSelection>().0;
                 visited.push(selected);
-                let span = span_of(&mut app, &selected);
+                let span = match selected {
+                    // The names are the sides of one switch.
+                    SettingsAction::Section(_) => {
+                        let names = SettingsAction::Section(OpenSection::default().0);
+                        span_of(&mut app, &FocusShown(names))
+                    }
+                    row => span_of(&mut app, &row),
+                };
                 assert!(span.is_some(), "{selected:?} was laid out");
                 let Some((top, bottom, drawn)) = span else {
                     continue;
                 };
                 let wanted = match selected {
-                    SettingsAction::Back => BUTTON_HEIGHT,
-                    SettingsAction::Section(_) => TAB_HEIGHT,
+                    SettingsAction::Back => crate::theme::BUTTON_HEIGHT,
+                    SettingsAction::Section(_) => SECTION_SWITCH_HEIGHT,
                     _ if selected.slider().is_some() => SLIDER_ROW_HEIGHT,
                     _ => ROW_HEIGHT,
                 };
@@ -1870,7 +1760,7 @@ mod tests {
             for _ in 0..2 {
                 app.update();
             }
-            let title_size = text_font(TextStyle::PanelTitle).font_size;
+            let title_size = crate::text::font::text_font(TextStyle::PanelTitle).font_size;
             let mut texts = app
                 .world_mut()
                 .query::<(&Text, &TextFont, &ComputedNode, &UiGlobalTransform)>();
@@ -2540,7 +2430,7 @@ mod tests {
         ));
         let _ = std::fs::remove_dir_all(&root);
         let mut app = app_with_the_page_open(DataFolder::open_folder(root.clone()));
-        app.add_plugins(crate::theme::ThemePlugin);
+        app.add_plugins((crate::theme::ThemePlugin, crate::menu::ControlsPlugin));
         open(&mut app, SettingsSection::Graphics);
         for chosen in [ColourScheme::Dark, ColourScheme::Light, ColourScheme::Dark] {
             activate(&mut app, SchemeSide(chosen));
@@ -2571,6 +2461,128 @@ mod tests {
         ] {
             tap(&mut app, key);
             assert_eq!(scheme(&app), wanted, "after {key:?}");
+        }
+    }
+
+    /// Adds what paints the controls, and paints them once.
+    fn paint_controls(app: &mut App) {
+        app.add_plugins((crate::theme::ThemePlugin, crate::menu::ControlsPlugin));
+        app.update();
+    }
+
+    /// The choices with a component `C` that are filled with the accent.
+    fn filled<C: Component + Copy>(app: &mut App) -> Vec<C> {
+        let accent = Paint::Accent.colour(scheme(app));
+        let mut sides = app
+            .world_mut()
+            .query_filtered::<(&C, &BackgroundColor), With<SwitchSide>>();
+        sides
+            .iter(app.world())
+            .filter(|(_, colour)| colour.0 == accent)
+            .map(|(choice, _)| *choice)
+            .collect()
+    }
+
+    #[test]
+    fn the_name_of_the_open_section_is_filled_with_the_accent_and_no_other() {
+        // specification/INTERFACE.md, Controls and their states, Switch: the
+        // chosen one of the settings sections sits on a thumb in the accent
+        // colour.
+        let mut app = app_with_the_page_open(no_folder());
+        paint_controls(&mut app);
+        for section in SettingsSection::ALL {
+            open(&mut app, section);
+            // The selection on another name does not make that one green.
+            tap(&mut app, KeyCode::ArrowDown);
+            assert_eq!(
+                filled::<SettingsAction>(&mut app),
+                vec![SettingsAction::Section(section)]
+            );
+        }
+    }
+
+    #[test]
+    fn the_steps_of_a_setting_that_is_off_are_dimmed_and_keep_the_choice() {
+        // specification/INTERFACE.md, Controls and their states, Switch: while
+        // the setting it belongs to is switched off, the switch is dimmed and
+        // keeps its choice.
+        let mut app = app_with_the_page_open(no_folder());
+        paint_controls(&mut app);
+        for ladder in Ladder::offered() {
+            activate(&mut app, LadderStep(ladder, Quality::Medium));
+            for _ in 0..2 {
+                activate(&mut app, ladder.action());
+                let on = setting(&app, ladder).on;
+                let lit =
+                    filled::<LadderStep>(&mut app).contains(&LadderStep(ladder, Quality::Medium));
+                assert_eq!(lit, on, "{ladder:?}: the chosen step is fully green");
+                let mut sides = app
+                    .world_mut()
+                    .query::<(&LadderStep, &SwitchSide, &BackgroundColor)>();
+                let (alpha, others): (Vec<f32>, Vec<f32>) = sides
+                    .iter(app.world())
+                    .filter(|(step, ..)| step.0 == ladder)
+                    .map(|(_, side, colour)| (side.chosen, colour.0.alpha()))
+                    .fold((vec![], vec![]), |(mut chosen, mut rest), (is, alpha)| {
+                        if is {
+                            chosen.push(alpha)
+                        } else {
+                            rest.push(alpha)
+                        }
+                        (chosen, rest)
+                    });
+                assert!(
+                    alpha.len() == 1 && others.iter().all(|other| *other < alpha[0]),
+                    "{ladder:?}: the choice still shows: {alpha:?} among {others:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_control_of_the_selected_row_has_the_focus_ring_and_no_other() {
+        // specification/INTERFACE.md, Controls and their states: focused, a
+        // control shows the focus ring; a switch has it around the whole
+        // track.
+        let mut app = app_with_the_page_open(no_folder());
+        paint_controls(&mut app);
+        open(&mut app, SettingsSection::Graphics);
+        for row in selection_order(SettingsSection::Graphics) {
+            if row == SettingsAction::Back {
+                continue;
+            }
+            select(&mut app, row);
+            let ring = Paint::Focus.colour(scheme(&app));
+            let section = |action| matches!(action, SettingsAction::Section(_));
+            let mut controls = app
+                .world_mut()
+                .query::<(&FocusShown<SettingsAction>, &Outline)>();
+            for (control, outline) in controls.iter(app.world()) {
+                assert_eq!(
+                    outline.color.to_srgba().to_u8_array()[..3]
+                        == ring.to_srgba().to_u8_array()[..3]
+                        && outline.color.alpha() > 0.0,
+                    control.0 == row || (section(control.0) && section(row)),
+                    "{:?} with {row:?} selected",
+                    control.0
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_scrollbar_shows_only_while_the_page_is_taller_than_the_window() {
+        // specification/INTERFACE.md, Controls and their states, Scrollbar.
+        use bevy::ui_widgets::Scrollbar;
+        for (height, wanted) in [(360.0, Visibility::Inherited), (1400.0, Visibility::Hidden)] {
+            let mut app = laid_out_page(1.0, 1280.0, height);
+            app.add_plugins(crate::menu::ControlsPlugin);
+            app.update();
+            let mut bars = app
+                .world_mut()
+                .query_filtered::<&Visibility, With<Scrollbar>>();
+            let shown: Vec<Visibility> = bars.iter(app.world()).copied().collect();
+            assert_eq!(shown, vec![wanted], "in a window {height} high");
         }
     }
 }
