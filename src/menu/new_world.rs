@@ -365,10 +365,11 @@ fn labelled() -> Node {
 
 /// The line of a label above its control, with `beside` in the room at its
 /// right.
-fn label_line(label: &str, beside: impl Bundle) -> impl Bundle {
+pub(super) fn label_line(label: &str, beside: impl Bundle) -> impl Bundle {
     (
         Node {
             height: px(LABEL_HEIGHT),
+            flex_shrink: 0.0,
             ..default()
         },
         children![
