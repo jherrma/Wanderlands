@@ -8,21 +8,35 @@ use super::movement::MoveInput;
 /// (`game-mechanics/CONTROLLER.md`).
 pub const DOUBLE_PRESS_TICKS: u32 = 14;
 
-/// The presses of W, counted as they come between ticks, and how many ticks
-/// ago the last one was, to tell at each tick whether W was pressed twice
-/// quickly (`specification/CONTROLS.md`, Movement).
+/// The time window for pressing space twice quickly to start or stop flying
+/// in creative mode, in ticks (`game-mechanics/CONTROLLER.md`).
+pub const FLY_DOUBLE_PRESS_TICKS: u32 = 7;
+
+/// The presses of the keys that do something when pressed twice quickly
+/// (`specification/CONTROLS.md`, Movement).
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct ForwardPresses {
+pub struct KeyPresses {
+    /// W: twice quickly starts running.
+    pub forward: Presses,
+    /// Space: twice quickly starts or stops flying in creative mode.
+    pub space: Presses,
+}
+
+/// The presses of one key, counted as they come between ticks, and how many
+/// ticks ago the last one was, to tell at each tick whether the key was
+/// pressed twice quickly.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Presses {
     /// Presses since the last tick.
     pending: u32,
     /// Ticks since the tick of the last press; `None` before the first.
     since_last: Option<u32>,
-    /// Whether W was held at the end of the last frame seen.
+    /// Whether the key was held at the end of the last frame seen.
     held: bool,
 }
 
-impl ForwardPresses {
-    /// Notes one frame of the keyboard: whether W went down during it
+impl Presses {
+    /// Notes one frame of the keyboard: whether the key went down during it
     /// (`went_down`) and whether it is held at its end (`held`). A key that
     /// was already held does not count again, even if it is still reported
     /// as gone down; a key that went down and came up within the frame does.
@@ -33,14 +47,14 @@ impl ForwardPresses {
         self.held = held;
     }
 
-    /// Notes a press of W.
+    /// Notes a press of the key.
     pub fn press(&mut self) {
         self.pending = self.pending.saturating_add(1);
     }
 
     /// Advances by one tick: whether a press since the last tick came within
-    /// the window of the press before it.
-    pub fn double_pressed(&mut self) -> bool {
+    /// `window` ticks of the press before it.
+    pub fn double_pressed(&mut self, window: u32) -> bool {
         let since_last = self.since_last.map(|ticks| ticks.saturating_add(1));
         let pending = std::mem::take(&mut self.pending);
         if pending == 0 {
@@ -48,7 +62,13 @@ impl ForwardPresses {
             return false;
         }
         self.since_last = Some(0);
-        pending >= 2 || since_last.is_some_and(|ticks| ticks <= DOUBLE_PRESS_TICKS)
+        pending >= 2 || since_last.is_some_and(|ticks| ticks <= window)
+    }
+
+    /// Forgets the last press, so that the next one is a first press again
+    /// and does not make a pair with it.
+    pub fn forget_last(&mut self) {
+        self.since_last = None;
     }
 }
 
@@ -165,22 +185,28 @@ mod tests {
     /// Whether W pressed once, then again `ticks` ticks later, counts as
     /// pressed twice quickly at the tick of the second press.
     fn pressed_twice(ticks: u32) -> bool {
-        let mut presses = ForwardPresses::default();
+        let mut presses = Presses::default();
         presses.press();
-        assert!(!presses.double_pressed(), "the first press alone");
+        assert!(
+            !presses.double_pressed(DOUBLE_PRESS_TICKS),
+            "the first press alone"
+        );
         for _ in 1..ticks {
-            assert!(!presses.double_pressed(), "no press in between");
+            assert!(
+                !presses.double_pressed(DOUBLE_PRESS_TICKS),
+                "no press in between"
+            );
         }
         presses.press();
-        presses.double_pressed()
+        presses.double_pressed(DOUBLE_PRESS_TICKS)
     }
 
     #[test]
     fn w_pressed_once_is_not_pressed_twice() {
-        let mut presses = ForwardPresses::default();
+        let mut presses = Presses::default();
         presses.press();
         for tick in 0..100 {
-            assert!(!presses.double_pressed(), "tick {tick}");
+            assert!(!presses.double_pressed(DOUBLE_PRESS_TICKS), "tick {tick}");
         }
     }
 
@@ -201,19 +227,25 @@ mod tests {
 
     #[test]
     fn w_reported_as_gone_down_while_held_counts_once() {
-        let mut presses = ForwardPresses::default();
+        let mut presses = Presses::default();
         for _ in 0..3 {
             presses.see_frame(true, true);
         }
-        assert!(!presses.double_pressed(), "one press, held");
+        assert!(
+            !presses.double_pressed(DOUBLE_PRESS_TICKS),
+            "one press, held"
+        );
     }
 
     #[test]
     fn w_tapped_within_one_frame_counts_as_a_press() {
-        let mut presses = ForwardPresses::default();
+        let mut presses = Presses::default();
         presses.see_frame(true, false);
         presses.see_frame(true, false);
-        assert!(presses.double_pressed(), "two taps, each within a frame");
+        assert!(
+            presses.double_pressed(DOUBLE_PRESS_TICKS),
+            "two taps, each within a frame"
+        );
     }
 
     #[test]

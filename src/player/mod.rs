@@ -28,12 +28,13 @@ use bevy::prelude::*;
 use crate::app_state::{
     AppState, InGameOverlay, OpensOverlay, PauseState, overlay_open, player_controls, playing,
 };
+use crate::debug_worldgen::DebugWorldGen;
 use crate::modes::GameMode;
 use crate::tick::TICKS_PER_SECOND;
 use breaking::{BlockBroken, BreakProgress};
 use cursor::{hold_cursor, hold_cursor_again, release_cursor};
 use ground::{BlockEditor, Ground};
-use input::{ForwardPresses, move_input};
+use input::{DOUBLE_PRESS_TICKS, FLY_DOUBLE_PRESS_TICKS, KeyPresses, move_input};
 use movement::{Body, tick_in_water};
 use view::{
     MouseCounts, PointerHeld, PreviousFeet, camera_transform, follow_field_of_view, look_around,
@@ -154,7 +155,7 @@ impl<G: Ground> Plugin for GroundPlugin<G> {
             )
             .add_systems(
                 Update,
-                note_forward_presses
+                note_presses
                     .run_if(player_controls)
                     .run_if(in_state(AppState::InGame)),
             )
@@ -279,20 +280,21 @@ fn spawn_player<G: Ground>(
         fall::Fall::at(body.feet.y),
         vitals.hunger,
         vitals.air,
-        ForwardPresses::default(),
+        KeyPresses::default(),
         PreviousFeet(body.feet),
         camera_transform(&body, body.feet, 0.0),
     ));
 }
 
-/// Counts the presses of W as the frames report them, so that a tick sees
-/// every press, even one let go again before the tick.
-fn note_forward_presses(keys: Res<ButtonInput<KeyCode>>, mut players: Query<&mut ForwardPresses>) {
+/// Counts the presses of W and of space as the frames report them, so that a
+/// tick sees every press, even one let go again before the tick.
+fn note_presses(keys: Res<ButtonInput<KeyCode>>, mut players: Query<&mut KeyPresses>) {
+    let seen = |key| (keys.just_pressed(key), keys.pressed(key));
+    let (w_down, w_held) = seen(KeyCode::KeyW);
+    let (space_down, space_held) = seen(KeyCode::Space);
     for mut presses in &mut players {
-        presses.see_frame(
-            keys.just_pressed(KeyCode::KeyW),
-            keys.pressed(KeyCode::KeyW),
-        );
+        presses.forward.see_frame(w_down, w_held);
+        presses.space.see_frame(space_down, space_held);
     }
 }
 
@@ -300,7 +302,7 @@ fn note_forward_presses(keys: Res<ButtonInput<KeyCode>>, mut players: Query<&mut
 type MovingPlayer<'a> = (
     &'a mut Body,
     &'a mut PreviousFeet,
-    &'a mut ForwardPresses,
+    &'a mut KeyPresses,
     Option<&'a mut hunger::PlayerHunger>,
     &'a mut fall::Fall,
     &'a mut crate::combat::damage::Health,
@@ -311,6 +313,7 @@ fn move_player<G: Ground>(
     shown: Res<G>,
     mode: Res<GameMode>,
     overlay: Option<Res<State<InGameOverlay>>>,
+    debug_world: Option<Res<DebugWorldGen>>,
     mut players: Query<MovingPlayer>,
 ) {
     // While an overlay such as the inventory is open, the body still falls
@@ -321,8 +324,18 @@ fn move_player<G: Ground>(
         move_input(&keys)
     };
     for (mut body, mut previous, mut presses, mut hunger, mut fall, mut health) in &mut players {
+        // Space pressed twice quickly starts and stops flying in creative
+        // mode (`specification/GAME-MODES.md`); the player of the debug
+        // world keeps flying (`specification/MENUS.md`, Debug world
+        // generation).
+        let space_twice = presses.space.double_pressed(FLY_DOUBLE_PRESS_TICKS);
+        if space_twice && *mode == GameMode::Creative && debug_world.is_none() {
+            body.flying = !body.flying;
+            // A third press is the first of the next two.
+            presses.space.forget_last();
+        }
         let input = movement::MoveInput {
-            start_running: presses.double_pressed(),
+            start_running: presses.forward.double_pressed(DOUBLE_PRESS_TICKS),
             too_hungry_to_run: hunger
                 .as_deref()
                 .is_some_and(|hunger| hunger.too_low_to_run(*mode)),
@@ -862,6 +875,87 @@ mod tests {
         keys(app).press(key);
         app.update();
         keys(app).clear();
+    }
+
+    /// Space pressed and let go, and pressed again `apart` ticks after the
+    /// first press, then let go; each update of the app is one tick.
+    fn press_space_twice(app: &mut App, apart: u32) {
+        press_for_a_frame(app, KeyCode::Space);
+        keys(app).release(KeyCode::Space);
+        for _ in 1..apart {
+            app.update();
+        }
+        press_for_a_frame(app, KeyCode::Space);
+        keys(app).release(KeyCode::Space);
+        // The tick after the frame of a press sees it.
+        app.update();
+    }
+
+    /// Enough ticks that a press does not count with the presses before it.
+    fn wait_a_second(app: &mut App) {
+        for _ in 0..20 {
+            app.update();
+        }
+    }
+
+    #[test]
+    fn in_creative_mode_space_pressed_twice_quickly_starts_and_stops_flying() {
+        // specification/GAME-MODES.md, Creative.
+        let mut app = app_in_the_yard(GameMode::Creative, Yard::default());
+        press_space_twice(&mut app, 3);
+        assert!(player_body(&mut app).flying, "it starts flying");
+        let height = player_body(&mut app).feet.y;
+        wait_a_second(&mut app);
+        assert_eq!(player_body(&mut app).feet.y, height, "it stays in the air");
+        press_space_twice(&mut app, 3);
+        assert!(!player_body(&mut app).flying, "it stops flying");
+        wait_a_second(&mut app);
+        assert!(player_body(&mut app).feet.y < height, "it falls");
+    }
+
+    #[test]
+    fn in_survival_mode_space_pressed_twice_quickly_does_not_fly() {
+        // specification/GAME-MODES.md, Survival: the player cannot fly.
+        let mut app = app_in_the_yard(GameMode::Survival, Yard::default());
+        press_space_twice(&mut app, 3);
+        assert!(!player_body(&mut app).flying);
+    }
+
+    #[test]
+    fn space_pressed_twice_flies_only_within_7_ticks() {
+        // game-mechanics/CONTROLLER.md: 7 ticks.
+        for (apart, flies) in [(7, true), (8, false)] {
+            let mut app = app_in_the_yard(GameMode::Creative, Yard::default());
+            press_space_twice(&mut app, apart);
+            assert_eq!(player_body(&mut app).flying, flies, "{apart} ticks apart");
+        }
+    }
+
+    #[test]
+    fn a_third_quick_press_of_space_does_not_stop_the_flight_it_follows() {
+        // specification/CONTROLS.md, Movement: pressed twice quickly again
+        // stops flying, so one more press does not.
+        let mut app = app_in_the_yard(GameMode::Creative, Yard::default());
+        press_space_twice(&mut app, 2);
+        press_for_a_frame(&mut app, KeyCode::Space);
+        app.update();
+        assert!(player_body(&mut app).flying);
+    }
+
+    #[test]
+    fn the_player_of_the_debug_world_keeps_flying() {
+        // specification/MENUS.md, Debug world generation.
+        let mut app = app_in_the_yard(GameMode::Creative, Yard::default());
+        app.insert_resource(DebugWorldGen);
+        for mut body in app
+            .world_mut()
+            .query::<&mut Body>()
+            .iter_mut(app.world_mut())
+        {
+            body.flying = true;
+        }
+        press_space_twice(&mut app, 3);
+        assert!(player_body(&mut app).flying);
     }
 
     /// W pressed, let go, and pressed again `updates` updates later, then
