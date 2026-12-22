@@ -541,6 +541,10 @@ struct Drawn {
     /// Whether a change in a chunk around it may have changed the light
     /// from blocks at its faces (issue #219): it is drawn whole again.
     relight: bool,
+    /// Whether a change in a chunk around it may have changed its caves
+    /// (issue #719) or its light from blocks (issue #219): it is drawn
+    /// whole again, though none of its own blocks changed (issue #839).
+    again: bool,
     faces: Option<BTreeMap<Look, Faces>>,
     shading: Shading,
 }
@@ -1133,6 +1137,9 @@ fn background_pool() -> Option<&'static AsyncComputeTaskPool> {
 ///
 /// - a chunk whose blocks changed, at once, however many chunks wait, so
 ///   breaking and placing show in the frame they happen;
+/// - the chunks around a change whose caves or light it may have changed
+///   ([`draw_whole_again`], [`light_again_around`]), whole, however many
+///   wait;
 /// - then the new chunks, in the order the world lists them;
 /// - then, once no new chunk waits, the chunks that only gained or lost a
 ///   neighbour, so they are never drawn in the same frame as new chunks.
@@ -1163,14 +1170,15 @@ fn draw_chunks_with<W: DrawnWorld>(
         Some(chunks) => chunks,
         None => all_chunks(drawer, shown),
     };
-    let (mut changed, mut new, mut beside) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut changed, mut again, mut new, mut beside) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for chunk in wanted {
         match drawer.drawn.chunks.get(&chunk) {
             None => new.push(chunk),
-            Some(drawn) if drawn.relight => changed.push(chunk),
             Some(drawn) if drawn.block_stamp != shown.chunk_block_stamp(chunk) => {
                 changed.push(chunk);
             }
+            Some(drawn) if drawn.again => again.push(chunk),
             Some(drawn) if drawn.stamp != shown.chunk_stamp(chunk) => beside.push(chunk),
             Some(drawn)
                 if drawn.shading
@@ -1198,44 +1206,32 @@ fn draw_chunks_with<W: DrawnWorld>(
         Some(_) => (new, beside),
     };
     let background = background.filter(|_| budget.is_some());
-    let mut done = 0;
     let mut waiting = Vec::new();
+    // The chunks around a change whose caves or light may have changed
+    // (issue #839): worked out on other cores where the world gives copies,
+    // however many wait, so a block change never has the frame after it
+    // draw the chunks around it; otherwise drawn at once, as before.
+    for chunk in again {
+        if let Some((pool, _)) = background
+            && work_out_elsewhere(drawer, shown, pool, chunk)
+        {
+            waiting.push(chunk);
+            continue;
+        }
+        draw_chunk(drawer, shown, chunk);
+    }
+    let mut done = 0;
     for &chunk in &later {
         if let Some((pool, faces_budget)) = background {
-            let shading = chunk_shading(
-                drawer.drawn.shading,
-                chunk,
-                drawer.drawn.depth_centre,
-                *drawer.gap_reach,
-            );
-            if let Some(under_way) = drawer.drawn.under_way.get(&chunk) {
-                if under_way.stamp == shown.chunk_stamp(chunk)
-                    && under_way.block_stamp == shown.chunk_block_stamp(chunk)
-                    && under_way.shading == shading
-                {
-                    waiting.push(chunk);
-                    continue;
-                }
-                // Worked out from blocks or with a shading that changed
-                // since: worked out again.
-                drawer.drawn.under_way.remove(&chunk);
+            if under_way_as_it_is(drawer, shown, chunk) {
+                waiting.push(chunk);
+                continue;
             }
             if drawer.drawn.under_way.len() >= faces_budget.chunks {
                 waiting.push(chunk);
                 continue;
             }
-            if let Some(copy) = shown.copy_around(chunk) {
-                let keep = shown.keeps_faces(chunk);
-                let task = pool.spawn(async move { work_out_faces(&copy, chunk, shading, keep) });
-                drawer.drawn.under_way.insert(
-                    chunk,
-                    UnderWay {
-                        stamp: shown.chunk_stamp(chunk),
-                        block_stamp: shown.chunk_block_stamp(chunk),
-                        shading,
-                        task,
-                    },
-                );
+            if work_out_elsewhere(drawer, shown, pool, chunk) {
                 waiting.push(chunk);
                 continue;
             }
@@ -1256,6 +1252,65 @@ fn draw_chunks_with<W: DrawnWorld>(
         waiting.append(&mut known.waiting);
         known.waiting = waiting;
     }
+}
+
+/// Whether the faces of `chunk` are being worked out on other cores from the
+/// blocks `shown` holds now, with the shading it is drawn with now. Work
+/// from blocks or a shading that changed since is dropped.
+fn under_way_as_it_is<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, chunk: IVec2) -> bool {
+    let shading = chunk_shading(
+        drawer.drawn.shading,
+        chunk,
+        drawer.drawn.depth_centre,
+        *drawer.gap_reach,
+    );
+    let Some(under_way) = drawer.drawn.under_way.get(&chunk) else {
+        return false;
+    };
+    if under_way.stamp == shown.chunk_stamp(chunk)
+        && under_way.block_stamp == shown.chunk_block_stamp(chunk)
+        && under_way.shading == shading
+    {
+        return true;
+    }
+    drawer.drawn.under_way.remove(&chunk);
+    false
+}
+
+/// Has the faces of `chunk` worked out on the other cores of `pool`, from a
+/// copy of `shown` (issue #750), unless they are already being worked out
+/// from the blocks it holds now. `false` where the world gives no copy:
+/// then the frame has to draw the chunk itself.
+fn work_out_elsewhere<W: DrawnWorld>(
+    drawer: &mut Drawer<W>,
+    shown: &W,
+    pool: &AsyncComputeTaskPool,
+    chunk: IVec2,
+) -> bool {
+    if under_way_as_it_is(drawer, shown, chunk) {
+        return true;
+    }
+    let Some(copy) = shown.copy_around(chunk) else {
+        return false;
+    };
+    let shading = chunk_shading(
+        drawer.drawn.shading,
+        chunk,
+        drawer.drawn.depth_centre,
+        *drawer.gap_reach,
+    );
+    let keep = shown.keeps_faces(chunk);
+    let task = pool.spawn(async move { work_out_faces(&copy, chunk, shading, keep) });
+    drawer.drawn.under_way.insert(
+        chunk,
+        UnderWay {
+            stamp: shown.chunk_stamp(chunk),
+            block_stamp: shown.chunk_block_stamp(chunk),
+            shading,
+            task,
+        },
+    );
+    true
 }
 
 /// The chunks to look at when the drawn chunks are known from an earlier
@@ -1407,6 +1462,7 @@ fn draw_chunk<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, chunk: IVec2) {
             caves,
             light: light_mark,
             relight: false,
+            again: false,
             faces: shown.keeps_faces(chunk).then_some(faces),
             shading,
         },
@@ -1424,7 +1480,8 @@ fn only_relit(old: &Drawn, shown: &impl DrawnWorld, chunk: IVec2) -> bool {
         && old.block_stamp == shown.chunk_block_stamp(chunk)
 }
 
-/// Has the drawn chunks around `chunk` drawn whole again in the next frame,
+/// Has the drawn chunks around `chunk` drawn whole again from the next
+/// frame on (on other cores where the world gives copies, issue #839),
 /// with their light from blocks worked out anew: a change in `chunk`
 /// changed the light there, and the same light may reach them (issue
 /// #219). The brightest light reaches fewer blocks than a chunk is wide, so
@@ -1440,7 +1497,10 @@ fn light_again_around<W: Resource>(drawn: &mut DrawnChunks<W>, chunk: IVec2) {
             }
             if let Some(other) = drawn.chunks.get_mut(&beside) {
                 other.relight = true;
+                other.again = true;
                 other.faces = None;
+                // Worked out from the blocks before the change.
+                drawn.under_way.remove(&beside);
                 drawn.waiting = true;
                 if let Some(known) = &mut drawn.shown {
                     known.waiting.push(beside);
@@ -1584,6 +1644,7 @@ fn show_worked_faces<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W) {
                 caves: worked.caves,
                 light: worked.light,
                 relight: false,
+                again: false,
                 faces: worked.faces.filter(|_| shown.keeps_faces(chunk)),
                 shading,
             },
@@ -1591,8 +1652,9 @@ fn show_worked_faces<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W) {
     }
 }
 
-/// Has the drawn chunks around `chunk` drawn whole again in the next frame:
-/// a change in `chunk` opened or closed a cave they may reach (issue #719).
+/// Has the drawn chunks around `chunk` drawn whole again from the next
+/// frame on (on other cores where the world gives copies, issue #839): a
+/// change in `chunk` opened or closed a cave they may reach (issue #719).
 fn draw_whole_again<W: Resource>(drawn: &mut DrawnChunks<W>, chunk: IVec2) {
     for dz in -1..=1 {
         for dx in -1..=1 {
@@ -1603,10 +1665,11 @@ fn draw_whole_again<W: Resource>(drawn: &mut DrawnChunks<W>, chunk: IVec2) {
                 continue;
             }
             if let Some(other) = drawn.chunks.get_mut(&beside) {
-                // No world gives this stamp, so the chunk counts as changed,
-                // and without its faces it is drawn whole.
-                other.block_stamp = u64::MAX;
+                // Without its faces it is drawn whole.
+                other.again = true;
                 other.faces = None;
+                // Worked out from the blocks before the change.
+                drawn.under_way.remove(&beside);
                 drawn.waiting = true;
                 if let Some(known) = &mut drawn.shown {
                     known.waiting.push(beside);
@@ -4345,10 +4408,13 @@ mod tests {
     /// the played world, a change gives a new stamp to its chunk and to the
     /// chunk across a border it sits on, and the world knows which places
     /// changed, and which chunks it gave new stamps.
-    #[derive(Resource, Default)]
+    #[derive(Resource, Default, Clone)]
     struct Floor {
         /// Whether it hides caves closed to the sky.
         caves: bool,
+        /// Whether it gives copies of itself, so that the faces of its
+        /// chunks can be worked out on other cores (issue #750).
+        copies: bool,
         removed: HashSet<IVec3>,
         stamps: HashMap<IVec2, u64>,
         changes: u64,
@@ -4465,6 +4531,10 @@ mod tests {
 
         fn keeps_faces(&self, chunk: IVec2) -> bool {
             self.keep.is_none_or(|keep| keep == chunk)
+        }
+
+        fn copy_around(&self, _chunk: IVec2) -> Option<Self> {
+            self.copies.then(|| self.clone())
         }
 
         fn changed_since(&self, chunk: IVec2, stamp: u64) -> Option<Vec<IVec3>> {
@@ -4972,6 +5042,61 @@ mod tests {
             .remove(IVec3::new(5, 2, 6));
         app.update();
         assert_eq!(deep_looks(&app), 0, "the tunnel is open to the sky");
+    }
+
+    #[test]
+    fn breaking_a_block_draws_only_its_own_chunk_in_the_frames_after_it() {
+        // Issue #839: breaking a block opens its place to the sky, which may
+        // change the caves of the chunks around it. Where the world gives
+        // copies, those chunks are worked out on other cores, not in a
+        // frame, so the game does not stall; then they are drawn as their
+        // blocks are now.
+        let mut app = App::new();
+        app.insert_resource(Floor {
+            caves: true,
+            copies: true,
+            ..default()
+        });
+        let mut app = floor_app_in(app, FlatWorldPlugin::<Floor>::shown_in(AppState::MainMenu));
+        let settle = |app: &mut App| {
+            let busy = |app: &App| {
+                let drawn = app.world().resource::<DrawnChunks<Floor>>();
+                drawn.waiting || !drawn.under_way.is_empty()
+            };
+            for _ in 0..100_000 {
+                if !busy(app) {
+                    break;
+                }
+                app.update();
+            }
+            assert!(!busy(app), "chunks still wait to be drawn");
+        };
+        settle(&mut app);
+        let before = app.world().resource::<DrawnChunks<Floor>>().drawn_in_frame;
+        // Away from the borders of its chunk: only its own chunk's blocks
+        // change.
+        app.world_mut()
+            .resource_mut::<Floor>()
+            .remove(IVec3::new(5, 2, 6));
+        settle(&mut app);
+        let after = app.world().resource::<DrawnChunks<Floor>>().drawn_in_frame;
+        assert_eq!(
+            after - before,
+            1,
+            "only the chunk of the broken block is drawn in a frame"
+        );
+        let floor = app.world().resource::<Floor>();
+        let drawn = app.world().resource::<DrawnChunks<Floor>>();
+        for chunk in floor.drawn_chunks() {
+            let kept = drawn.chunks.get(&chunk).and_then(|d| d.faces.as_ref());
+            assert!(kept.is_some(), "chunk {chunk} drawn with its faces");
+            let Some(kept) = kept else { continue };
+            assert_eq!(
+                face_set(kept),
+                face_set(&shaded_chunk_faces(floor, chunk, Shading::NONE)),
+                "chunk {chunk} drawn as it is now"
+            );
+        }
     }
 
     #[test]
