@@ -8,7 +8,7 @@ How damage, health and death work for the player and for creatures alike is stat
 
 - **Friendly creatures** never attack. They are animals the player can hunt for food. The word "friendly" is used instead of "peaceful", so that they are not confused with the peaceful difficulty level (`DIFFICULTY.md`).
 - **Neutral creatures** leave the player alone until the player hurts them; then they fight back. The wolf is the one neutral creature of the MVP.
-- **Hostile creatures** belong to the dark. They attack the player when they notice them, and they fight back when attacked.
+- **Hostile creatures** belong to the dark. They attack the player when they see them, and they fight back when attacked.
 - Every kind of creature has its own look, its own sounds and its own way of moving, so the player can tell the kinds apart by sight and by ear.
 - The names below follow `ORIGINALITY.md`.
 
@@ -114,7 +114,7 @@ Three rules make hostile creatures vanish. Each one applies on its own, in the c
 
 origin: original.
 
-- The murkling climbs straight up the side of a wall of any height and over its top, to reach the player it hunts. A fence and a closed fence gate do not stop it.
+- The murkling climbs straight up the side of a wall of any height and over its top, to reach the player it hunts or the place where it last saw them. A fence and a closed fence gate do not stop it.
 - It climbs walls only. It does not crawl along ceilings, so an overhang it cannot get around stops it.
 - The player can see that it is climbing.
 
@@ -122,12 +122,15 @@ origin: original.
 
 origin: original.
 
-- When the cackler has noticed the player and come close, it stops and laughs.
+- When the cackler sees the player and has come close, it stops and laughs.
 - If the player gets far enough away before the laugh ends, it calms down, does not explode and hunts again.
 - Otherwise it explodes when the laugh ends. The cackler is gone and drops nothing.
 - A cackler that is killed before the blast does not explode. A cackler that vanishes does not explode.
 - The blast hurts the player and every creature near it, a tamed wolf included, by the damage rule (`TOOLS-AND-WEAPONS.md`), and pushes them away. It hurts more the nearer they are.
 - The blast destroys the blocks near it. Bedrock and obsidian survive. Some of the destroyed blocks are left as items to pick up.
+- What a destroyed furnace holds drops as items to pick up.
+- The blast destroys the items that were lying on the ground near it, landed arrows included. The items the blast itself leaves survive it.
+- A cackler that explodes under water destroys no blocks. Its blast still hurts and pushes.
 - The blast destroys the same blocks on every difficulty level and in both game modes. In creative mode it does not hurt the player.
 - A cackler that a tamed wolf attacks does not fight the wolf: its only attack stays its blast, set off by the player.
 
@@ -173,14 +176,25 @@ origin: reference (taming a wild animal).
 
 ## Attacking
 
-- A hostile creature notices the player when the player is within a certain distance and in its sight. It does not see through solid blocks. It also notices a player who hurts it.
-- When it has noticed the player, it follows them, finding its way around blocks, and attacks when it is close enough to reach them. The cackler attacks with its blast. The archer attacks from a distance by shooting arrows, and needs a clear line of flight to the player.
-- A wild wolf attacks in the same way, but only a player who hurt it, on every difficulty level, peaceful included. A tamed wolf that is not sitting attacks a creature that attacks its player or that its player attacks, a friendly creature included (see Taming).
+- A hostile creature goes after the player only when it sees them (see Sight). When it sees the player, it follows them, finding its way around blocks, and attacks when it is close enough to reach them. The cackler attacks with its blast. The archer attacks from a distance by shooting arrows, and needs a clear line of flight to the player.
+- A wild wolf follows and attacks too, but only a player who hurt it, on every difficulty level, peaceful included. A tamed wolf that is not sitting attacks a creature that attacks its player or that its player attacks, a friendly creature included (see Taming).
 - A hostile creature fights back when it is attacked: it attacks whatever attacked it, a tamed wolf included (for the cackler, see The cackler's blast). A friendly creature that is attacked tries to run away instead (see Wandering and fleeing).
 - An attack is a hit as stated in the damage rule (`TOOLS-AND-WEAPONS.md`). How much each kind of creature hurts is data in `game-mechanics/CREATURES.md`; for hostile creatures it depends on the difficulty (`DIFFICULTY.md`).
 - Before each hit the player can see the creature strike, and can hear it.
-- A hostile creature gives up when the player gets far enough away or stays out of its sight for a while, and then wanders in the dark.
 - Hostile creatures seek out only the player. They never attack friendly creatures or each other; the one exception is fighting back against what attacked them, such as a tamed wolf. Wolves do not hunt friendly creatures on their own; a tamed wolf attacks one only when its player attacks it.
+
+## Sight
+
+origin: original.
+
+The rules of this section are for hostile creatures.
+
+- A hostile creature sees only what is in front of it, within an angle as wide as the player's view at its starting field of view, and no farther than its greatest view distance. It does not see through solid blocks. The player's own field of view setting does not change what creatures see.
+- A player who comes into that sight is seen, and the creature follows them.
+- When it loses sight of the player, it walks to the place where it last saw them and looks around for them there.
+- If it sees the player again, it follows them again. If it does not, it gives up and wanders in the dark.
+- A creature that is hurt by a player it does not see turns towards where the hit came from and looks for them there, by the same rules.
+- A player behind a creature, or too far away, is not seen, however close to it they are.
 
 ## Health and death
 
@@ -231,6 +245,4 @@ origin: reference (taming a wild animal).
 
 ## Open questions
 
-- What happens to what a furnace holds when the blast destroys it?
-- Does the blast destroy items lying on the ground?
-- Does a blast under water destroy blocks?
+- None open in this section.

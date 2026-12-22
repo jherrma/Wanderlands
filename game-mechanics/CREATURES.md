@@ -22,6 +22,8 @@ Open numbers, not yet decided (`specification/MOBS.md`):
 - How much each hostile creature hurts the player at each difficulty, and how many hostile creatures may be near the player at each difficulty.
 - How long a hostile creature in daylight in the open takes to fade, and how much the moment each one fades varies, so that they fade one after another and not all at once.
 - How fast the murkling climbs.
+- The greatest view distance of each hostile creature.
+- How long a hostile creature looks around where it last saw the player before it gives up.
 - How near the player the cackler starts to laugh, how long the laugh lasts, and how far the player must get to calm it.
 - How far the cackler's blast reaches, for blocks and for harm, how much it hurts at each difficulty, how far it pushes, and what share of the destroyed blocks is left as items.
 ## Creatures: health
@@ -57,6 +59,15 @@ Hostile creatures vanish:
 - Far away: a hostile creature more than 128 blocks from every player vanishes at once. Status: reference.
 - Left alone: a hostile creature with no player within 32 blocks for more than 30 seconds may vanish, with a chance of 1 in 800 at every tick (about 2.5 percent each second). Status: reference.
 - Daylight: hostile creatures in daylight in the open fade one after another, with some randomness (`specification/MOBS.md`). The timing is open (Creatures). Status: operator.
+
+## Creatures: sight
+
+The angle a hostile creature sees (`specification/MOBS.md`, Sight) is that of the player's view at its starting field of view ([Field of view](PLAYER.md)) on a screen of 16 to 9:
+
+- From bottom to top: 70 degrees. Status: operator.
+- From side to side: about 102 degrees. Not a power of two, because it follows from the angle above and the screen shape. Status: template.
+
+The greatest view distance is open (Creatures).
 
 ## Creatures: sizes
 
