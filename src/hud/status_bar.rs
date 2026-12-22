@@ -1,19 +1,18 @@
 //! The look the health, the hunger and the air bar share
 //! (`specification/INTERFACE.md`, Hotbar and status bars): a small rounded
-//! glass sheet with an icon at the left, a row of segments and, where the bar
-//! has one, the value as a number at the right. What the segments show is up
-//! to the bars themselves ([`super::vitals`], [`super::air_bar`]).
+//! glass sheet with an icon at the left and a row of segments that fills the
+//! rest of the sheet. No bar shows a number. What the segments show is up to
+//! the bars themselves ([`super::vitals`], [`super::air_bar`]).
 //!
 //! The sizes are those of `game-mechanics/INTERFACE.md`, Interface: HUD; what
 //! it does not give is measured from the approved mockup
 //! (`assets-src/ui-mockups/`, the `hotbar` screens).
 
-use bevy::{prelude::*, text::LineHeight};
+use bevy::prelude::*;
 
 use crate::assets::lookup::AssetLookup;
 use crate::glass::{GLASS_EDGE, Glass, GlassKind};
-use crate::text::font::interface_text;
-use crate::theme::{Fill, Paint, TextStyle, Tint};
+use crate::theme::{Fill, Paint, Tint};
 
 use super::hotbar::HOTBAR_WIDTH;
 
@@ -38,14 +37,11 @@ pub(super) const SEGMENT_CORNER: f32 = 3.0;
 /// The edge of a status icon (`game-mechanics/INTERFACE.md`, Interface:
 /// icons).
 pub(super) const STATUS_ICON: f32 = 16.0;
-/// How far the icon, the first segment and the number are from the outside of
-/// the bar's nearer end, and the room right of the last segment, which is
-/// there on a bar without a number too, so that all bars line up.
+/// How far the icon and the first segment are from the left end of the bar,
+/// and the last segment from its right end.
 const ICON_LEFT: f32 = 9.0;
 const SEGMENTS_LEFT: f32 = 32.0;
-const SEGMENTS_RIGHT: f32 = 38.0;
-const NUMBER_RIGHT: f32 = 8.0;
-const NUMBER_LINE_HEIGHT: f32 = 16.0;
+const SEGMENTS_RIGHT: f32 = 10.0;
 
 /// The filled part of a segment, its child.
 #[derive(Component, Debug, Clone, Copy)]
@@ -88,15 +84,13 @@ pub fn row_above_hotbar(above: f32) -> Node {
 
 /// Spawns a bar with its `icon` and its segments' filled parts in `colour`,
 /// all empty until the bar shows its value. `segment` gets each segment and its
-/// place, counted from the left, to mark it, and `number` marks the text at the
-/// right, if there is one.
+/// place, counted from the left, to mark it.
 pub fn spawn_status_bar(
     row: &mut ChildSpawnerCommands,
     marker: impl Bundle,
     icon: Handle<Image>,
     colour: Paint,
     segment: impl Fn(&mut EntityCommands, u32),
-    number: Option<impl Bundle>,
 ) {
     row.spawn((
         marker,
@@ -110,7 +104,7 @@ pub fn spawn_status_bar(
             border_radius: BorderRadius::all(px(STATUS_HEIGHT / 2.0)),
             padding: UiRect {
                 left: px(ICON_LEFT - GLASS_EDGE),
-                right: px(NUMBER_RIGHT - GLASS_EDGE),
+                right: px(SEGMENTS_RIGHT - GLASS_EDGE),
                 ..default()
             },
             ..default()
@@ -129,8 +123,7 @@ pub fn spawn_status_bar(
             },
         ));
         bar.spawn(Node {
-            width: px(STATUS_WIDTH - SEGMENTS_LEFT - SEGMENTS_RIGHT),
-            flex_shrink: 0.0,
+            flex_grow: 1.0,
             column_gap: px(SEGMENT_GAP),
             ..default()
         })
@@ -160,17 +153,5 @@ pub fn spawn_status_bar(
                 segment(&mut spawned, index);
             }
         });
-        if let Some(number) = number {
-            bar.spawn((
-                number,
-                Text::new(""),
-                interface_text(TextStyle::StackCount),
-                LineHeight::Px(NUMBER_LINE_HEIGHT),
-                Node {
-                    margin: UiRect::left(auto()),
-                    ..default()
-                },
-            ));
-        }
     });
 }
