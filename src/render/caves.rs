@@ -15,6 +15,7 @@ use std::collections::VecDeque;
 
 use bevy::prelude::*;
 
+use super::chunk_light::box_around;
 use super::flat_world::{CHUNK_SIDE, DrawnWorld};
 use super::view_fog::EdgeFog;
 
@@ -40,24 +41,7 @@ impl SkyReach {
     /// from the open sky reaches. `None` where the box would leave the range
     /// of block coordinates.
     pub(super) fn of(world: &impl DrawnWorld, chunk: IVec2) -> Option<Self> {
-        let corner = chunk.checked_mul(IVec2::splat(CHUNK_SIDE))?;
-        let low = corner.checked_sub(IVec2::splat(REACH_AROUND))?;
-        let high = corner.checked_add(IVec2::splat(CHUNK_SIDE + REACH_AROUND - 1))?;
-        let first = low.div_euclid(IVec2::splat(CHUNK_SIDE));
-        let last = high.div_euclid(IVec2::splat(CHUNK_SIDE));
-        // One level above the highest block of every chunk the box touches
-        // is open sky.
-        let top = (first.y..=last.y)
-            .flat_map(|z| (first.x..=last.x).map(move |x| IVec2::new(x, z)))
-            .map(|chunk| world.chunk_highest(chunk))
-            .max()?
-            .checked_add(1)?;
-        let lowest = world.lowest_level().max(0);
-        if top < lowest {
-            return None;
-        }
-        let min = IVec3::new(low.x, lowest, low.y);
-        let max = IVec3::new(high.x, top, high.y);
+        let (min, max) = box_around(world, chunk, REACH_AROUND)?;
         let size = max - min + IVec3::ONE;
         let (sx, sy, sz) = (size.x as usize, size.y as usize, size.z as usize);
         let layer = sx * sz;

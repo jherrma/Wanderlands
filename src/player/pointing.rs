@@ -159,11 +159,10 @@ fn first_block(
     None
 }
 
-/// The face through which the line from `eye` along `direction` enters
-/// `block`, as the direction out of the block through that face (one of
-/// [`crate::faces::FACES`]); `None` if the line misses the block or starts
-/// inside it.
-pub fn entered_face(eye: Vec3, direction: Vec3, block: IVec3) -> Option<IVec3> {
+/// The unit vector along `direction` and the distance along it at which the
+/// line from `eye` enters `block`; `None` if the line misses the block or
+/// starts inside it.
+fn entry(eye: Vec3, direction: Vec3, block: IVec3) -> Option<(Vec3, f32)> {
     let direction = direction.normalize_or_zero();
     if !eye.is_finite() || direction == Vec3::ZERO {
         return None;
@@ -174,9 +173,15 @@ pub fn entered_face(eye: Vec3, direction: Vec3, block: IVec3) -> Option<IVec3> {
         max: min + Vec3::ONE,
     };
     let distance = entry_distance(eye, direction, area)?;
-    if distance <= 0.0 {
-        return None;
-    }
+    (distance > 0.0).then_some((direction, distance))
+}
+
+/// The face through which the line from `eye` along `direction` enters
+/// `block`, as the direction out of the block through that face (one of
+/// [`crate::faces::FACES`]); `None` if the line misses the block or starts
+/// inside it.
+pub fn entered_face(eye: Vec3, direction: Vec3, block: IVec3) -> Option<IVec3> {
+    let (direction, _) = entry(eye, direction, block)?;
     // The face entered is on the axis whose faces the line reaches last.
     let mut face = None;
     let mut latest = f32::NEG_INFINITY;
@@ -185,11 +190,7 @@ pub fn entered_face(eye: Vec3, direction: Vec3, block: IVec3) -> Option<IVec3> {
         if d == 0.0 {
             continue;
         }
-        let near = if d > 0.0 {
-            area.min[axis]
-        } else {
-            area.max[axis]
-        };
+        let near = block[axis] as f32 + if d > 0.0 { 0.0 } else { 1.0 };
         let reached = (near - eye[axis]) / d;
         if reached > latest {
             latest = reached;
@@ -204,17 +205,8 @@ pub fn entered_face(eye: Vec3, direction: Vec3, block: IVec3) -> Option<IVec3> {
 /// The point where the line from `eye` along `direction` enters `block`;
 /// `None` if the line misses the block or starts inside it.
 pub fn entry_point(eye: Vec3, direction: Vec3, block: IVec3) -> Option<Vec3> {
-    let direction = direction.normalize_or_zero();
-    if !eye.is_finite() || direction == Vec3::ZERO {
-        return None;
-    }
-    let min = block.as_vec3();
-    let area = CreatureBox {
-        min,
-        max: min + Vec3::ONE,
-    };
-    let distance = entry_distance(eye, direction, area)?;
-    (distance > 0.0).then(|| eye + direction * distance)
+    let (direction, distance) = entry(eye, direction, block)?;
+    Some(eye + direction * distance)
 }
 
 /// The player's eyes and the direction they look in.

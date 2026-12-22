@@ -255,12 +255,7 @@ impl Inventory {
     /// and returns them, each slot's stack as it was: when the player dies,
     /// they drop all their items (`specification/ITEMS.md`).
     pub fn take_all(&mut self) -> Vec<ItemStack> {
-        let mut all: Vec<ItemStack> = self
-            .hotbar
-            .iter_mut()
-            .chain(self.grid.iter_mut())
-            .filter_map(Option::take)
-            .collect();
+        let mut all: Vec<ItemStack> = self.slots_mut().filter_map(Option::take).collect();
         all.extend(self.crafting.empty());
         all
     }

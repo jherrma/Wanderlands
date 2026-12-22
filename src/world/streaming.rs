@@ -496,35 +496,24 @@ impl MadeWorld {
         let Some(corner) = BlockWorld::chunk_corner(chunk) else {
             return Err(SetBlockError::NotMade(chunk));
         };
-        let leaves = self.registry.kind(leaves::ID);
         let place_of = |index: usize| place_in_chunk(corner, index);
-        let loaded_leaves: Vec<IVec3> = leaves
-            .map(|leaves| {
-                blocks
-                    .iter()
-                    .enumerate()
-                    .filter(|&(_, &kind)| kind == leaves)
-                    .map(|(index, _)| place_of(index))
-                    .collect()
-            })
-            .unwrap_or_default();
+        let places_of = |wanted: &[BlockKind]| -> Vec<(i32, i32, i32)> {
+            if wanted.is_empty() {
+                return Vec::new();
+            }
+            let found = blocks.iter().enumerate();
+            found
+                .filter(|(_, kind)| wanted.contains(kind))
+                .map(|(index, _)| place_of(index).into())
+                .collect()
+        };
+        let loaded_leaves = places_of(self.registry.kind(leaves::ID).as_slice());
         let crop_kinds: Vec<BlockKind> = Crop::ALL
             .iter()
             .filter_map(|crop| self.registry.kind(crop.id()))
             .collect();
-        let loaded_crops: Vec<IVec3> = blocks
-            .iter()
-            .enumerate()
-            .filter(|(_, kind)| crop_kinds.contains(kind))
-            .map(|(index, _)| place_of(index))
-            .collect();
-        let tilled_dirt = self.registry.kind(TILLED_DIRT_ID);
-        let loaded_soils: Vec<IVec3> = blocks
-            .iter()
-            .enumerate()
-            .filter(|&(_, &kind)| tilled_dirt == Some(kind))
-            .map(|(index, _)| place_of(index))
-            .collect();
+        let loaded_crops = places_of(&crop_kinds);
+        let loaded_soils = places_of(self.registry.kind(TILLED_DIRT_ID).as_slice());
         let top = blocks
             .iter()
             .rposition(|&kind| kind != AIR)
@@ -544,19 +533,14 @@ impl MadeWorld {
             .filter(|(pos, _)| pos.y <= HIGHEST_LEVEL)
             .collect();
         self.chunks.insert(chunk, made);
-        self.loaded_leaves
-            .extend(loaded_leaves.into_iter().map(<(i32, i32, i32)>::from));
+        self.loaded_leaves.extend(loaded_leaves);
         self.crops
             .retain(|&pos| BlockWorld::chunk_of(IVec3::from(pos)) != chunk);
-        self.crops
-            .extend(loaded_crops.into_iter().map(<(i32, i32, i32)>::from));
+        self.crops.extend(loaded_crops);
         self.soils
             .retain(|&pos, _| BlockWorld::chunk_of(IVec3::from(pos)) != chunk);
-        self.soils.extend(
-            loaded_soils
-                .into_iter()
-                .map(|pos| (pos.into(), Soil::default())),
-        );
+        self.soils
+            .extend(loaded_soils.into_iter().map(|pos| (pos, Soil::default())));
         self.restamp(chunk, None);
         Ok(())
     }
