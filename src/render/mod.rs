@@ -6,6 +6,7 @@ mod chunk_light;
 pub mod clouds;
 pub mod cracks;
 pub mod creatures;
+pub mod crossed_faces;
 pub mod dropped;
 pub mod falling;
 pub mod flat_world;

@@ -7,6 +7,7 @@ pub mod debug_overlay;
 pub mod eating_view;
 pub mod hotbar;
 pub mod inventory_screen;
+mod shape_outline;
 pub mod slots;
 mod status_bar;
 pub mod vitals;

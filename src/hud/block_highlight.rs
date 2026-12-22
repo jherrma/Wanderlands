@@ -4,11 +4,11 @@
 //! (`specification/CONTROLS.md`, Block highlight and crosshair;
 //! `specification/INTERFACE.md`, Crosshair and block highlight; issues #44 and
 //! #881). A creature the player points at gets the same around its box
-//! (`specification/MOBS.md`, Pointing at a creature; issue #46). A torch
-//! and a wooden door get the highlight of their own shape, not of their square:
-//! for a door, its thin panel where it stands, closed or open, over its two
-//! blocks (`game-mechanics/BLOCKS.md`, Blocks: shapes; issue #857). Nothing
-//! is drawn when nothing is pointed at.
+//! (`specification/MOBS.md`, Pointing at a creature; issue #46). A block
+//! that does not fill its square gets the highlight of its own shape
+//! ([`Shape`]; issues #857 and #937): a door's thin panel over its two blocks,
+//! a torch's stick, a plant's blades (`shape_outline.rs`). Nothing is drawn
+//! when nothing is pointed at.
 //!
 //! What is pointed at comes from the shared pointing result, [`PointedAt`] in
 //! `src/player/pointing.rs`. The reach for blocks and the reach for hitting
@@ -20,22 +20,29 @@
 //! screen at every distance and every angle.
 
 use std::marker::PhantomData;
+use std::sync::Arc;
 
 use bevy::asset::{AssetEventSystems, RenderAssetUsages};
 use bevy::camera::visibility::NoFrustumCulling;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::math::ops;
 use bevy::mesh::{Indices, PrimitiveTopology};
+use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
 use crate::app_state::AppState;
+use crate::assets::lookup::AssetLookup;
 use crate::blocks::kinds::torch::{self, Mount};
+use crate::blocks::shape::Shape;
 use crate::creatures::body::{CreatureBody, CreatureBox};
 use crate::faces::FACES;
 use crate::player::ground::Ground;
 use crate::player::movement::Body;
 use crate::player::pointing::{Pointed, PointedAt};
+use crate::render::crossed_faces::plant_faces;
+
+use super::shape_outline::{Blades, blades_outline, boxes_faces};
 
 /// The width of the light outline on screen, in interface units
 /// (`game-mechanics/INTERFACE.md`, Interface: HUD).
@@ -58,6 +65,12 @@ const BORDER_GAP: f32 = 0.002;
 /// their distance. They stay where they are on screen, but the ground beside
 /// the block does not cover the part of a line that is outside the block.
 const LINES_NEARER: f32 = 0.01;
+/// How much nearer to the eye the wash is drawn than the faces lie, as a share
+/// of their distance, so the block does not cover it.
+const WASH_NEARER: f32 = 0.005;
+/// How alike the directions of two faces are, as the cosine between them, for
+/// the faces to lie flat side by side.
+const FLAT: f32 = 0.999;
 /// The nearest a line is drawn in front of the eye, in blocks.
 const NEAREST: f32 = 0.02;
 
@@ -98,7 +111,7 @@ struct View {
 }
 
 /// One face of the highlight: its corners, one after the other around it.
-type Face = [Vec3; 4];
+pub(super) type Face = [Vec3; 4];
 
 #[allow(
     clippy::too_many_arguments,
@@ -112,6 +125,8 @@ fn draw_highlight<G: Ground>(
     windows: Query<&Window, With<PrimaryWindow>>,
     ui_scale: Option<Res<UiScale>>,
     creatures: Query<&CreatureBody>,
+    lookup: Option<Res<AssetLookup>>,
+    mut pictures: Local<HashMap<String, Arc<Blades>>>,
     highlights: Query<(Entity, &Mesh3d), With<Highlight>>,
     meshes: Option<ResMut<Assets<Mesh>>>,
     materials: Option<ResMut<Assets<StandardMaterial>>>,
@@ -129,12 +144,25 @@ fn draw_highlight<G: Ground>(
             forward: *place.forward(),
             unit: 2.0 * ops::tan(lens.fov / 2.0) / height.max(1.0),
         };
-        let faces = highlight_faces(
+        if lookup.as_ref().is_some_and(|lookup| lookup.is_changed()) {
+            pictures.clear();
+        }
+        let (faces, edges) = highlight_outline(
             &pointed.0,
             view.eye,
             |pos| shown.is_solid(pos),
-            |pos| shown.torch_mount(pos),
-            |pos| shown.door_panel(pos),
+            |pos| shown.shape(pos),
+            |name| {
+                if let Some(known) = pictures.get(name) {
+                    return known.clone();
+                }
+                let blades = lookup
+                    .as_ref()
+                    .map_or_else(Blades::whole, |lookup| Blades::of(&lookup.texture(name)));
+                let blades = Arc::new(blades);
+                pictures.insert(name.to_owned(), blades.clone());
+                blades
+            },
             |creature| {
                 creatures
                     .get(*creature)
@@ -142,7 +170,7 @@ fn draw_highlight<G: Ground>(
                     .map(|body| body.creature_box())
             },
         );
-        strips = highlight_strips(&faces, view);
+        strips = highlight_strips(&faces, &edges, view);
     }
     match (highlights.iter().next(), strips.positions.is_empty()) {
         (None, true) => {}
@@ -205,26 +233,26 @@ impl Strips {
     }
 }
 
-/// What is drawn for the seen `faces` of what is pointed at: the wash on each,
-/// the light line along each edge and, outside the edges around them all, the
-/// dark line.
-fn highlight_strips(faces: &[Face], view: View) -> Strips {
+/// What is drawn for the seen `faces` of what is pointed at and their `edges`:
+/// the wash on each face, the dark line outside the edges around them all and,
+/// over it, the light line along each edge.
+fn highlight_strips(faces: &[Face], edges: &[Edge], view: View) -> Strips {
     let mut strips = Strips::default();
     for face in faces {
-        strips.add(*face, WASH);
+        strips.add(face.map(|corner| corner.lerp(view.eye, WASH_NEARER)), WASH);
     }
-    let edges = edges(faces);
-    for edge in &edges {
-        // Longer by half its width at both ends, so that the corners are full.
-        let half = LINE_WIDTH / 2.0;
+    // Longer by half the light line's width at both ends, so that the corners
+    // are full.
+    let half = LINE_WIDTH / 2.0;
+    for edge in edges.iter().filter(|edge| edge.inside.is_some()) {
+        let sides = [half, half + DARK_WIDTH];
+        if let Some(strip) = strip(edge, view, sides, half) {
+            strips.add(strip, DARK);
+        }
+    }
+    for edge in edges {
         if let Some(strip) = strip(edge, view, [-half, half], half) {
             strips.add(strip, LIGHT);
-        }
-        if edge.inside.is_some() {
-            let sides = [half, half + DARK_WIDTH];
-            if let Some(strip) = strip(edge, view, sides, half) {
-                strips.add(strip, DARK);
-            }
         }
     }
     strips
@@ -232,35 +260,41 @@ fn highlight_strips(faces: &[Face], view: View) -> Strips {
 
 /// An edge of the seen faces.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct Edge {
-    start: Vec3,
-    end: Vec3,
+pub(super) struct Edge {
+    pub(super) start: Vec3,
+    pub(super) end: Vec3,
     /// The middle of the one face the edge belongs to; `None` for an edge
     /// between two seen faces, which has no outer side.
-    inside: Option<Vec3>,
+    pub(super) inside: Option<Vec3>,
 }
 
-/// The edges of `faces`, each once.
-fn edges(faces: &[Face]) -> Vec<Edge> {
-    let mut edges: Vec<Edge> = Vec::new();
+/// The edges of `faces`, each once. Where two faces lie flat side by side,
+/// there is no edge between them.
+pub(super) fn edges(faces: &[Face]) -> Vec<Edge> {
+    let mut edges: Vec<(Edge, Vec3)> = Vec::new();
     for face in faces {
         let middle = face.iter().sum::<Vec3>() / 4.0;
+        let normal = (face[1] - face[0])
+            .cross(face[3] - face[0])
+            .normalize_or_zero();
         for corner in 0..4 {
             let (start, end) = (face[corner], face[(corner + 1) % 4]);
-            let known = edges.iter_mut().find(|edge| {
+            let known = edges.iter().position(|(edge, _)| {
                 (edge.start, edge.end) == (start, end) || (edge.start, edge.end) == (end, start)
             });
             match known {
-                Some(edge) => edge.inside = None,
-                None => edges.push(Edge {
-                    start,
-                    end,
-                    inside: Some(middle),
-                }),
+                Some(at) if edges[at].1.dot(normal).abs() > FLAT => {
+                    edges.remove(at);
+                }
+                Some(at) => edges[at].0.inside = None,
+                None => {
+                    let inside = Some(middle);
+                    edges.push((Edge { start, end, inside }, normal));
+                }
             }
         }
     }
-    edges
+    edges.into_iter().map(|(edge, _)| edge).collect()
 }
 
 /// The strip along `edge` between the two distances `sides` from it on screen,
@@ -317,33 +351,43 @@ fn strip(edge: &Edge, view: View, sides: [f32; 2], longer: f32) -> Option<Face> 
         .then_some(corners)
 }
 
-/// The faces to highlight for what the player points at, seen from `eye`:
-/// those of the block, of the torch's own shape, or of the creature's box, or
-/// none when nothing is pointed at. `torch` gives where a torch is
-/// set, or `None` for a block that is no torch; `door` gives the box of a
-/// door's panel in the world, or `None` for a block that is no door;
+/// What to highlight for what the player points at, seen from `eye`: the faces
+/// of the block's own shape or of the creature's box, and the edges around
+/// them; none when nothing is pointed at. `shape` gives the shape of a block;
+/// `blades` gives what the picture with a logical name shows of a plant;
 /// `creature_box` gives the box of a creature, or `None` for a creature that
 /// is no longer there.
-fn highlight_faces<T>(
+fn highlight_outline<T>(
     pointed: &Pointed<T>,
     eye: Vec3,
     solid: impl Fn(IVec3) -> bool,
-    torch: impl Fn(IVec3) -> Option<Mount>,
-    door: impl Fn(IVec3) -> Option<(Vec3, Vec3)>,
+    shape: impl Fn(IVec3) -> Shape,
+    blades: impl FnOnce(&str) -> Arc<Blades>,
     creature_box: impl Fn(&T) -> Option<CreatureBox>,
-) -> Vec<Face> {
-    match pointed {
-        Pointed::Block(block) => match (torch(*block), door(*block)) {
-            (Some(mount), _) => torch_faces(*block, mount, eye),
-            // The panel is too thin for a block beside it to cover a face.
-            (None, Some((min, max))) => box_faces(min, max, eye, |_| true),
-            (None, None) => block_faces(*block, eye, solid),
+) -> (Vec<Face>, Vec<Edge>) {
+    let faces = match pointed {
+        Pointed::Block(block) => match shape(*block) {
+            Shape::Full => block_faces(*block, eye, solid),
+            Shape::Boxes(boxes) => {
+                let square = block.as_vec3();
+                let boxes: Vec<_> = boxes
+                    .into_iter()
+                    .map(|(low, high)| (square + low, square + high))
+                    .collect();
+                boxes_faces(&boxes, eye, |pos| solid(pos) && shape(pos) == Shape::Full)
+            }
+            Shape::Stick(mount) => torch_faces(*block, mount, eye),
+            Shape::Crossed(picture) => {
+                return blades_outline(plant_faces(*block), &blades(&picture), eye);
+            }
         },
         Pointed::Creature(creature) => creature_box(creature)
             .map(|area| creature_faces(area, eye))
             .unwrap_or_default(),
         Pointed::Nothing => Vec::new(),
-    }
+    };
+    let edges = edges(&faces);
+    (faces, edges)
 }
 
 /// The faces of `block` that a player whose eyes are at `eye` can see, each
@@ -409,7 +453,7 @@ fn shape_faces(
 
 /// The corners of one face of the block at the origin, one after the other
 /// around it.
-fn face_corners(face: IVec3) -> [IVec3; 4] {
+pub(super) fn face_corners(face: IVec3) -> [IVec3; 4] {
     // The face's own axis, fixed at 0 or 1, and the two axes it spans.
     let axis = face.abs();
     let level = if face.max_element() > 0 {
@@ -429,7 +473,17 @@ fn face_corners(face: IVec3) -> [IVec3; 4] {
 
 #[cfg(test)]
 mod tests {
+    use bevy::ecs::system::RunSystemOnce;
+
     use super::*;
+    use crate::blocks::kinds::crops;
+    use crate::blocks::kinds::plants::Plant;
+    use crate::blocks::kinds::sapling::{SAPLING_ID, Sapling};
+    use crate::blocks::kinds::snow;
+    use crate::blocks::state::{BlockStates, tree_states};
+    use crate::blocks::tree_type::TreeType;
+    use crate::world::streaming::MadeWorld;
+    use crate::worldgen::WorldSeed;
 
     /// Ground: every block at level 0 or below.
     fn ground(pos: IVec3) -> bool {
@@ -515,14 +569,119 @@ mod tests {
         }
     }
 
-    /// A world with no torch.
-    fn no_torch(_: IVec3) -> Option<Mount> {
-        None
+    /// A world of full blocks.
+    fn full(_: IVec3) -> Shape {
+        Shape::Full
     }
 
-    /// A world with no door.
-    fn no_door(_: IVec3) -> Option<(Vec3, Vec3)> {
-        None
+    /// The highlight of what is pointed at in a world without pictures.
+    fn outlined(
+        pointed: &Pointed<u32>,
+        eye: Vec3,
+        solid: impl Fn(IVec3) -> bool,
+        shape: impl Fn(IVec3) -> Shape,
+        creature_box: impl Fn(&u32) -> Option<CreatureBox>,
+    ) -> (Vec<Face>, Vec<(Vec3, Vec3)>) {
+        let whole = |_: &str| Arc::new(Blades::whole());
+        let (faces, edges) = highlight_outline(pointed, eye, solid, shape, whole, creature_box);
+        let lines = edges.iter().map(|edge| (edge.start, edge.end)).collect();
+        (faces, lines)
+    }
+
+    /// How high above the bottom of its square the highlight of the block `id`
+    /// in the states `states` reaches in the made world.
+    fn highlighted_height(world: &mut MadeWorld, id: &str, states: &BlockStates) -> f32 {
+        let pos = world.start_feet().floor().as_ivec3() + IVec3::Y * 6;
+        assert!(world.set_block_with_states(pos, id, states).is_ok(), "{id}");
+        let mut app = App::new();
+        app.insert_resource(std::mem::replace(
+            world,
+            MadeWorld::new(WorldSeed::chosen(31)),
+        ))
+        .insert_resource(PointedAt(Pointed::Block(pos)))
+        .init_resource::<AssetLookup>()
+        .init_resource::<Assets<Mesh>>()
+        .init_resource::<Assets<StandardMaterial>>();
+        let feet = pos.as_vec3() + Vec3::new(0.5, 0.0, 2.5);
+        let eye = feet + Vec3::Y * 0.5;
+        app.world_mut().spawn((
+            Body::at(feet, 0.0),
+            Transform::from_translation(eye),
+            Projection::Perspective(PerspectiveProjection::default()),
+        ));
+        app.world_mut().spawn((Window::default(), PrimaryWindow));
+        let drawn = app.world_mut().run_system_once(draw_highlight::<MadeWorld>);
+        assert!(drawn.is_ok(), "{id}");
+        let positions: Vec<[f32; 3]> = app
+            .world()
+            .resource::<Assets<Mesh>>()
+            .iter()
+            .filter_map(|(_, mesh)| mesh.attribute(Mesh::ATTRIBUTE_POSITION)?.as_float3())
+            .flatten()
+            .copied()
+            .collect();
+        if let Some(back) = app.world_mut().remove_resource::<MadeWorld>() {
+            *world = back;
+        }
+        positions
+            .iter()
+            .map(|at| at[1] - pos.y as f32)
+            .fold(f32::MIN, f32::max)
+    }
+
+    #[test]
+    fn every_block_smaller_than_its_square_is_outlined_as_high_as_it_is() {
+        // specification/CONTROLS.md, Block highlight and crosshair: torches,
+        // grass, flowers, saplings, crops and every other block that does not
+        // fill its square. A plant is as high as the picture it shows; snow
+        // as its layers (game-mechanics/BLOCKS.md, Blocks: snow).
+        let lookup = AssetLookup::default();
+        let picture_height = |name: &str| {
+            let picture = lookup.texture(name);
+            let (wide, high) = (picture.width(), picture.height());
+            let clear = (0..high)
+                .take_while(|row| {
+                    (0..wide).all(|column| {
+                        picture
+                            .get_color_at(column, *row)
+                            .is_ok_and(|colour| colour.alpha() < 0.5)
+                    })
+                })
+                .count();
+            1.0 - clear as f32 / high as f32
+        };
+        let mut kinds: Vec<(&str, BlockStates, f32)> = Vec::new();
+        for plant in Plant::ALL {
+            if let Plant::Crop(crop) = plant {
+                kinds.extend((0..=crops::GROWN_STAGE).map(|stage| {
+                    let height = picture_height(crop.texture(stage));
+                    (plant.id(), crops::stage_states(stage), height)
+                }));
+            } else {
+                let height = picture_height(plant.texture());
+                kinds.push((plant.id(), BlockStates::new(), height));
+            }
+        }
+        for tree in TreeType::ALL {
+            let height = picture_height(Sapling { tree }.texture());
+            kinds.push((SAPLING_ID, tree_states(tree.state_value()), height));
+        }
+        for layers in 1..=snow::MOST_LAYERS {
+            let height = f32::from(layers) / 8.0;
+            kinds.push((snow::SNOW_ID, snow::layer_states(layers), height));
+        }
+        kinds.push((torch::ID, BlockStates::new(), 7.0 / 8.0));
+        kinds.push(("wanderlands:block:stone", BlockStates::new(), 1.0));
+        let mut world = MadeWorld::new_world(WorldSeed::chosen(31));
+        for (id, states, height) in kinds {
+            let got = highlighted_height(&mut world, id, &states);
+            // The lines lie around the shape and are drawn a little nearer to
+            // the eye: less than a pixel of a block's picture.
+            assert!(
+                (got - height).abs() < 1.0 / 32.0,
+                "{id} {states:?} is {height} high, its highlight {got}"
+            );
+        }
     }
 
     #[test]
@@ -543,22 +702,25 @@ mod tests {
                 hinge: Hinge::Left,
             };
             let (low, high) = door.panel();
-            let lines = outline_of(&highlight_faces(
+            let (_, lines) = outlined(
                 &Pointed::<u32>::Block(lower),
                 eye,
                 |pos| ground(pos) || pos == lower || pos == upper,
-                no_torch,
                 |pos| {
                     let half = if pos == lower {
                         Half::Lower
                     } else {
                         Half::Upper
                     };
-                    (pos == lower || pos == upper)
-                        .then(|| Door { half, ..door }.panel_in_world(pos, true))
+                    if pos != lower && pos != upper {
+                        return Shape::Full;
+                    }
+                    let (low, high) = Door { half, ..door }.panel_in_world(pos, true);
+                    let square = pos.as_vec3();
+                    Shape::Boxes(vec![(low - square, high - square)])
                 },
                 no_creature,
-            ));
+            );
             assert!(!lines.is_empty(), "the door is outlined, open: {open}");
             let slack = BORDER_GAP + 1.0e-4;
             let mut top = f32::MIN;
@@ -589,14 +751,19 @@ mod tests {
         // middle of its square when set on top of a block.
         let torch = IVec3::new(0, 1, 0);
         let eye = Vec3::new(2.5, 2.62, 1.5);
-        let lines = outline_of(&highlight_faces(
+        let (_, lines) = outlined(
             &Pointed::<u32>::Block(torch),
             eye,
             |pos| ground(pos) || pos == torch,
-            |pos| (pos == torch).then_some(Mount::Top),
-            no_door,
+            |pos| {
+                if pos == torch {
+                    Shape::Stick(Mount::Top)
+                } else {
+                    Shape::Full
+                }
+            },
             no_creature,
-        ));
+        );
         assert!(!lines.is_empty(), "the torch is outlined");
         let slack = BORDER_GAP + 1.0e-4;
         for (start, end) in lines {
@@ -618,15 +785,9 @@ mod tests {
     fn nothing_is_drawn_when_nothing_is_pointed_at() {
         let eye = Vec3::new(0.5, 2.62, 0.5);
         assert!(
-            highlight_faces(
-                &Pointed::<u32>::Nothing,
-                eye,
-                ground,
-                no_torch,
-                no_door,
-                no_creature
-            )
-            .is_empty()
+            outlined(&Pointed::<u32>::Nothing, eye, ground, full, no_creature)
+                .0
+                .is_empty()
         );
     }
 
@@ -634,14 +795,14 @@ mod tests {
     fn the_pointed_block_is_drawn_with_its_border() {
         let eye = Vec3::new(0.5, 2.62, 0.5);
         assert_eq!(
-            highlight_faces(
+            outlined(
                 &Pointed::<u32>::Block(IVec3::ZERO),
                 eye,
                 ground,
-                no_torch,
-                no_door,
+                full,
                 no_creature
-            ),
+            )
+            .0,
             block_faces(IVec3::ZERO, eye, ground)
         );
         assert!(
@@ -655,14 +816,7 @@ mod tests {
         // The same small highlight as a block (specification/CONTROLS.md).
         let eye = Vec3::new(0.5, 2.62, 0.5);
         let area = creature_east_of(eye, 2.0);
-        let lines = outline_of(&highlight_faces(
-            &Pointed::Creature(7_u32),
-            eye,
-            ground,
-            no_torch,
-            no_door,
-            |_| Some(area),
-        ));
+        let (_, lines) = outlined(&Pointed::Creature(7_u32), eye, ground, full, |_| Some(area));
         assert_eq!(lines, outline_of(&creature_faces(area, eye)));
         assert!(!lines.is_empty(), "the creature's west face is seen");
         let centre = (area.min + area.max) / 2.0;
@@ -684,15 +838,9 @@ mod tests {
     fn a_creature_that_is_no_longer_there_gets_no_border() {
         let eye = Vec3::new(0.5, 2.62, 0.5);
         assert!(
-            highlight_faces(
-                &Pointed::Creature(7_u32),
-                eye,
-                ground,
-                no_torch,
-                no_door,
-                no_creature
-            )
-            .is_empty()
+            outlined(&Pointed::Creature(7_u32), eye, ground, full, no_creature)
+                .0
+                .is_empty()
         );
     }
 
@@ -738,7 +886,7 @@ mod tests {
     fn on_screen(faces: &[Face], view: View, wanted: LinearRgba) -> Vec<[Vec2; 4]> {
         let right = view.forward.cross(Vec3::Y).normalize();
         let up = right.cross(view.forward);
-        let strips = highlight_strips(faces, view);
+        let strips = highlight_strips(faces, &edges(faces), view);
         strips
             .positions
             .chunks(4)

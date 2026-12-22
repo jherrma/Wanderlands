@@ -8,7 +8,7 @@ use crate::blocks::access::BlockAccess;
 use bevy::ecs::component::Mutable;
 use bevy::prelude::*;
 
-use crate::blocks::kinds::torch::Mount;
+use crate::blocks::shape::Shape;
 use crate::blocks::state::BlockStates;
 use crate::player::pointing::Sight;
 
@@ -92,19 +92,11 @@ pub trait Ground: Resource {
     }
     /// Where the player's feet are when the player enters the world.
     fn start_feet(&self) -> Vec3;
-    /// Where the torch at `pos` is set, when the block there is a torch: the
-    /// block highlight follows the torch's own shape
-    /// (`specification/CONTROLS.md`). A world that knows no torches has
-    /// none, which is the default.
-    fn torch_mount(&self, _pos: IVec3) -> Option<Mount> {
-        None
-    }
-    /// The box, in the world, of the panel of the door one of whose blocks
-    /// is at `pos`, when that block is a wooden door: the block highlight
-    /// follows the panel (`game-mechanics/BLOCKS.md`, Blocks: shapes). A
-    /// world that knows no doors has none, which is the default.
-    fn door_panel(&self, _pos: IVec3) -> Option<(Vec3, Vec3)> {
-        None
+    /// The shape of the block at `pos`, which the block highlight follows
+    /// (`specification/CONTROLS.md`). A world that knows no shapes has full
+    /// blocks only, which is the default.
+    fn shape(&self, _pos: IVec3) -> Shape {
+        Shape::Full
     }
 }
 

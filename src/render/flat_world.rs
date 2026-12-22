@@ -40,9 +40,10 @@ use crate::settings::Settings;
 use super::block_light::{BlockLight, BlockMaterial};
 use super::caves::{CaveLayer, CavesShown, SkyReach};
 use super::chunk_light::ChunkLight;
+use super::crossed_faces::{crossed_faces, plant_faces};
 use super::shading::{
     OPEN_CORNER, Shading, corner_brightness, corner_level, face_brightness, grass_tint, grass_turn,
-    place_hash, quad_order, turned_uvs,
+    quad_order, turned_uvs,
 };
 use super::underwater::WaterLayer;
 
@@ -2996,13 +2997,6 @@ fn darkens_corners(shown: &Snapshot<impl DrawnWorld>, pos: IVec3) -> bool {
     shown.block(pos).darkens()
 }
 
-/// How far in from the edges of its square a plant's crossed faces stand.
-const PLANT_INSET: f32 = 0.15;
-
-/// How far a plant may be moved off the middle of its square along x and
-/// along z, chosen from its place, so a meadow does not stand in rows.
-const PLANT_SHIFT: f32 = 0.1;
-
 /// How far below the bottom of its square the torch's picture starts: the
 /// picture leaves its lowest row clear, so the stick's foot stands on the
 /// bottom of the square, where the torch's shape starts
@@ -3024,15 +3018,12 @@ fn add_plant_faces<W: DrawnWorld>(
     plant: Plant,
     shading: Shading,
 ) {
-    let hash = place_hash(pos);
-    let shift = |bits: u32| (f32::from((bits & 0xF) as u8) / 15.0 - 0.5) * 2.0 * PLANT_SHIFT;
     let tint = if plant.takes_grass_colour() {
         grass_tint(pos - IVec3::Y)
     } else {
         [1.0; 3]
     };
-    let offset = Vec3::new(shift(hash), 0.0, shift(hash >> 4));
-    add_crossed_faces(groups, shown, pos, kind, offset, Vec3::ZERO, tint, shading);
+    add_crossed_faces(groups, shown, pos, kind, plant_faces(pos), tint, shading);
 }
 
 /// Adds the faces of the torch of the kind `kind` at `pos` to `groups`:
@@ -3051,7 +3042,8 @@ fn add_torch_faces<W: DrawnWorld>(
     let (foot, lean) = torch::foot_and_lean(mount);
     let offset = foot - Vec3::new(0.5, TORCH_PICTURE_DROP, 0.5);
     let shear = lean / torch::HEIGHT;
-    add_crossed_faces(groups, shown, pos, kind, offset, shear, [1.0; 3], shading);
+    let crossed = crossed_faces(pos, offset, shear);
+    add_crossed_faces(groups, shown, pos, kind, crossed, [1.0; 3], shading);
 }
 
 /// Adds the faces of the wooden door of the kind `kind` at `pos` to
@@ -3114,23 +3106,16 @@ fn add_door_faces<W: DrawnWorld>(
     }
 }
 
-/// Adds two upright faces that cross in the middle of the square of `pos`,
-/// moved by `offset`, to `groups`, each showing the whole picture of the
-/// kind `kind`, seen from both sides (`game-mechanics/BLOCKS.md`, Blocks:
-/// plants). Each point is moved across by `shear` for each block it stands
-/// above the bottom of the square, so the faces lean; plants pass none. In
-/// play the faces are lit as from above and take the colour `tint`.
-#[allow(
-    clippy::too_many_arguments,
-    reason = "each argument is one part of how the faces are laid"
-)]
+/// Adds the two upright faces `crossed` ([`crossed_faces`]) of the block at
+/// `pos` to `groups`, each showing the whole picture of the kind `kind`, seen
+/// from both sides (`game-mechanics/BLOCKS.md`, Blocks: plants). In play the
+/// faces are lit as from above and take the colour `tint`.
 fn add_crossed_faces<W: DrawnWorld>(
     groups: &mut Groups,
     shown: &Snapshot<W>,
     pos: IVec3,
     kind: u32,
-    offset: Vec3,
-    shear: Vec3,
+    crossed: [[Vec3; 4]; 2],
     tint: [f32; 3],
     shading: Shading,
 ) {
@@ -3144,8 +3129,6 @@ fn add_crossed_faces<W: DrawnWorld>(
         // Seen from the place the plant stands in.
         deep: shown.in_closed_cave(pos),
     });
-    let (low, high) = (PLANT_INSET, 1.0 - PLANT_INSET);
-    let base = pos.as_vec3() + offset;
     // Lit by the light from blocks in its own place (issue #219).
     let lit = pack_light(shown.light_at(pos));
     let colour = shading.faces.then(|| {
@@ -3153,23 +3136,14 @@ fn add_crossed_faces<W: DrawnWorld>(
         let [r, g, b] = tint.map(|channel| channel * brightness);
         [r, g, b, 1.0]
     });
-    // Each face from one foot corner to the opposite one, in the order of
-    // [`CUBE_FACES`], so it takes the texture as [`FACE_UVS`] lays it.
-    for (from, to) in [((low, low), (high, high)), ((low, high), (high, low))] {
+    // The corners are in the order of [`CUBE_FACES`], so each face takes the
+    // texture as [`FACE_UVS`] lays it.
+    for corners in crossed {
         let Ok(first) = u32::try_from(faces.positions.len()) else {
             return;
         };
-        let corners = [
-            [to.0, 0.0, to.1],
-            [to.0, 1.0, to.1],
-            [from.0, 1.0, from.1],
-            [from.0, 0.0, from.1],
-        ];
         for corner in corners {
-            let lean = shear * (offset.y + corner[1]);
-            faces
-                .positions
-                .push((base + Vec3::from_array(corner) + lean).to_array());
+            faces.positions.push(corner.to_array());
             // Lit as from above, the same on both sides and both faces.
             faces.normals.push(pack_normal(IVec3::Y));
         }

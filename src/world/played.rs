@@ -19,9 +19,10 @@ use crate::blocks::kinds::leaves::{self, Leaves};
 use crate::blocks::kinds::plants::{Plant, placing_replaces};
 use crate::blocks::kinds::snow;
 use crate::blocks::kinds::stairs::Facing;
-use crate::blocks::kinds::torch::{self, Mount};
+use crate::blocks::kinds::torch::Mount;
 use crate::blocks::kinds::wood::{Log, LogAxis, WoodBlock, WoodKind};
 use crate::blocks::leaf_decay::LeafWorld;
+use crate::blocks::shape::{Shape, shape_at};
 use crate::blocks::state::{BlockStates, NO_STATES};
 use crate::blocks::state::{FACING, ORIENTATION, TREE_TYPE};
 use crate::blocks::tree_type::{TreeType, tree_of};
@@ -116,13 +117,8 @@ impl Ground for MadeWorld {
         MadeWorld::start_feet(self)
     }
 
-    fn torch_mount(&self, pos: IVec3) -> Option<Mount> {
-        (BlockAccess::block_id(self, pos) == Some(torch::ID))
-            .then(|| torch::mount_of(&BlockAccess::block_states(self, pos)))
-            .flatten()
-    }
-    fn door_panel(&self, pos: IVec3) -> Option<(Vec3, Vec3)> {
-        door::panel_at(self, pos)
+    fn shape(&self, pos: IVec3) -> Shape {
+        shape_at(self, pos)
     }
 }
 
@@ -376,7 +372,7 @@ impl DrawnWorld for MadeWorld {
                 (Some(planks.texture().to_owned()), None)
             }
             (Some(leaves::ID), Some(tree)) => (Some(Leaves { tree }.texture().to_owned()), None),
-            (Some(id), None) if Crop::from_id(id).is_some() => {
+            (Some(id), _) if Crop::from_id(id).is_some() => {
                 let look = Crop::from_id(id).map(|crop| crop.texture(crops::stage(states)));
                 (look.map(str::to_owned), None)
             }
@@ -647,6 +643,26 @@ mod tests {
             assert!(DrawnWorld::cell(&world, pos).see_through, "{plant:?}");
             let (look, _) = DrawnWorld::face_look(&world, pos, IVec3::X);
             assert_eq!(look.as_deref(), Some(plant.texture()), "{plant:?}");
+        }
+    }
+
+    #[test]
+    fn a_crop_shows_the_picture_of_its_stage_and_its_shape_is_that_picture() {
+        // specification/BLOCKS.md, Crops: a crop is seen to grow;
+        // specification/CONTROLS.md, Block highlight and crosshair: a plant is
+        // outlined by its own shape, so by the picture it is drawn with.
+        let mut world = world();
+        let at = world.start_feet().floor().as_ivec3() + IVec3::new(0, 4, 0);
+        for crop in Crop::ALL {
+            for stage in 0..=crops::GROWN_STAGE {
+                let states = crops::stage_states(stage);
+                assert!(world.set_block_with_states(at, crop.id(), &states).is_ok());
+                let picture = crop.texture(stage).to_owned();
+                let (look, _) = DrawnWorld::face_look(&world, at, IVec3::X);
+                assert_eq!(look.as_ref(), Some(&picture), "{crop:?} at stage {stage}");
+                let shape = Ground::shape(&world, at);
+                assert_eq!(shape, Shape::Crossed(picture), "{crop:?} at stage {stage}");
+            }
         }
     }
 
