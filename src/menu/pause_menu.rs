@@ -3,8 +3,11 @@
 //!
 //! A first step towards it (issue #32): it offers **Resume**, which closes
 //! it and returns to play, **Settings**, which opens the settings page
-//! (issue #497), and **Save and Quit**, which saves the world, leaves it and
-//! returns to the main menu. When the save fails, the
+//! (issue #497), **Save and Quit**, which saves the world, leaves it and
+//! returns to the main menu, and **Difficulty**, which opens the difficulty
+//! screen, where the player changes the world's difficulty (issue #854,
+//! [`super::pause_difficulty`]). **Save** is not offered yet (issue #32).
+//! When the save fails, the
 //! world stays open, the red error text shows at the bottom of the menu, and
 //! the player can resume or try again. Escape also closes the menu, as it
 //! closes every submenu.
@@ -30,6 +33,8 @@ use super::navigation::{
     MenuSelection, press_selected_on_confirm, select_hovered, selection_step, show_button_state,
     stepped,
 };
+use super::new_world::DIFFICULTY_LABEL;
+use super::pause_difficulty::PauseDifficultyPlugin;
 use super::settings_page::SETTINGS_LABEL;
 use super::submenu::{BACK_KEY, submenu_screen};
 use crate::app_state::{AppState, InGameOverlay, OpensOverlay, PauseState, playing};
@@ -72,25 +77,30 @@ pub struct SaveInProgress(pub Task<Result<Saved, SaveWorldError>>);
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PauseAction {
     Resume,
-    Settings,
     SaveAndQuit,
+    Difficulty,
+    Settings,
 }
 
-/// The buttons, in the order the selection moves through them.
-const PAUSE_BUTTONS: [PauseAction; 3] = [
+/// The buttons, in the order the selection moves through them: the order
+/// `specification/MENUS.md` (The in-game menu) lists them in.
+const PAUSE_BUTTONS: [PauseAction; 4] = [
     PauseAction::Resume,
-    PauseAction::Settings,
     PauseAction::SaveAndQuit,
+    PauseAction::Difficulty,
+    PauseAction::Settings,
 ];
 
 /// Which screen of the in-game menu is open: the menu itself, or the
-/// settings page on top of it. The world stays paused behind both.
+/// settings page or the difficulty screen on top of it. The world stays
+/// paused behind them.
 #[derive(SubStates, Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[source(PauseState = PauseState::Paused)]
 pub enum PauseScreen {
     #[default]
     Menu,
     Settings,
+    Difficulty,
 }
 
 /// The selected button of the in-game menu: the one a confirm key presses.
@@ -134,6 +144,7 @@ impl Plugin for PauseMenuPlugin {
             .add_sub_state::<PauseScreen>()
             .add_sub_state::<InGameOverlay>()
             .init_resource::<PauseSelection>()
+            .add_plugins(PauseDifficultyPlugin)
             .add_systems(Update, open_on_escape.after(OpensOverlay).run_if(playing))
             .add_systems(
                 OnEnter(PauseState::Paused),
@@ -216,8 +227,9 @@ fn spawn_pause_menu(
         submenu_screen(),
         children![
             menu_button(PauseAction::Resume, RESUME_LABEL),
-            menu_button(PauseAction::Settings, SETTINGS_LABEL),
             menu_button(PauseAction::SaveAndQuit, SAVE_AND_QUIT_LABEL),
+            menu_button(PauseAction::Difficulty, DIFFICULTY_LABEL),
+            menu_button(PauseAction::Settings, SETTINGS_LABEL),
         ],
     ));
     let menu = menu.id();
@@ -372,7 +384,8 @@ fn on_pause_action(
     let Ok(action) = actions.get(activate.entity) else {
         return;
     };
-    // A button of the menu under the settings page cannot be pressed, and
+    // A button of the menu under the settings page or the difficulty
+    // screen cannot be pressed, and
     // while the world is being saved the menu takes no other choice.
     if saving.is_some() || screen.is_none_or(|screen| *screen.get() != PauseScreen::Menu) {
         return;
@@ -381,6 +394,7 @@ fn on_pause_action(
     match action {
         PauseAction::Resume => next_pause.set(PauseState::Playing),
         PauseAction::Settings => next_screen.set(PauseScreen::Settings),
+        PauseAction::Difficulty => next_screen.set(PauseScreen::Difficulty),
         // The world is copied now, quickly; it is packed and written on
         // another thread, and the main menu opens once that is done.
         // A world that is never saved is left without saving it
@@ -838,8 +852,14 @@ mod tests {
     save_test! {
         fn the_keyboard_alone_can_save_and_quit() {
             let mut app = app_with_the_menu_open();
-            tap(&mut app, KeyCode::ArrowDown);
-            tap(&mut app, KeyCode::ArrowDown);
+            // The arrow keys reach every button; the order of the buttons is
+            // not what this test checks.
+            for _ in 0..PAUSE_BUTTONS.len() {
+                if app.world().resource::<PauseSelection>().0 == PauseAction::SaveAndQuit {
+                    break;
+                }
+                tap(&mut app, KeyCode::ArrowDown);
+            }
             assert_eq!(
                 app.world().resource::<PauseSelection>().0,
                 PauseAction::SaveAndQuit
@@ -956,6 +976,120 @@ mod tests {
         let mut app = app_with_the_settings_open();
         activate(&mut app, PauseAction::Resume);
         assert!(menu_open(&mut app), "Resume was not pressed");
+    }
+
+    /// The world's difficulty.
+    fn difficulty(app: &App) -> Option<crate::difficulty::Difficulty> {
+        app.world()
+            .get_resource::<OpenWorld>()
+            .map(|open| open.difficulty)
+    }
+
+    /// The levels the difficulty screen shows, and the levels whose mark
+    /// is shown.
+    fn levels_and_marked(
+        app: &mut App,
+    ) -> (
+        Vec<crate::difficulty::Difficulty>,
+        Vec<crate::difficulty::Difficulty>,
+    ) {
+        use crate::menu::pause_difficulty::{CurrentLevelMark, DifficultyAction};
+        let mut buttons = app.world_mut().query::<&DifficultyAction>();
+        let mut levels: Vec<_> = buttons
+            .iter(app.world())
+            .filter_map(|action| match action {
+                DifficultyAction::Level(level) => Some(*level),
+                DifficultyAction::Back => None,
+            })
+            .collect();
+        levels.sort_by_key(|level| *level as u8);
+        let mut marks = app.world_mut().query::<(&CurrentLevelMark, &Visibility)>();
+        let marked = marks
+            .iter(app.world())
+            .filter(|(_, visibility)| **visibility != Visibility::Hidden)
+            .map(|(mark, _)| mark.0)
+            .collect();
+        (levels, marked)
+    }
+
+    /// Activates a level of the difficulty screen, as a click does.
+    fn choose_level(app: &mut App, wanted: crate::difficulty::Difficulty) {
+        use crate::menu::pause_difficulty::DifficultyAction;
+        let mut buttons = app.world_mut().query::<(Entity, &DifficultyAction)>();
+        let entity = buttons
+            .iter(app.world())
+            .find(|(_, action)| **action == DifficultyAction::Level(wanted))
+            .map(|(entity, _)| entity);
+        assert!(entity.is_some(), "the screen shows {wanted:?}");
+        if let Some(entity) = entity {
+            app.world_mut().trigger(Activate { entity });
+        }
+        app.update();
+        app.update();
+    }
+
+    /// A level other than the world's current one.
+    fn another_level(app: &App) -> crate::difficulty::Difficulty {
+        let current = difficulty(app);
+        crate::difficulty::Difficulty::ALL
+            .into_iter()
+            .find(|level| Some(*level) != current)
+            .unwrap_or(crate::difficulty::Difficulty::Hard)
+    }
+
+    // specification/MENUS.md, The in-game menu: Difficulty shows the four
+    // levels (specification/DIFFICULTY.md, Levels) and marks the world's
+    // current level.
+    #[test]
+    fn difficulty_shows_the_four_levels_with_the_current_one_marked() {
+        let mut app = app_with_the_menu_open();
+        activate(&mut app, PauseAction::Difficulty);
+        assert_eq!(pause_screen(&app), Some(PauseScreen::Difficulty));
+        let (levels, marked) = levels_and_marked(&mut app);
+        assert_eq!(levels, crate::difficulty::Difficulty::ALL.to_vec());
+        assert_eq!(
+            Some(marked),
+            difficulty(&app).map(|current| vec![current]),
+            "only the world's current level is marked"
+        );
+    }
+
+    // specification/MENUS.md, The in-game menu: the change takes effect at
+    // once, without leaving the world, and the menu marks the new level.
+    #[test]
+    fn choosing_a_level_changes_the_difficulty_at_once_without_leaving_the_world() {
+        let mut app = app_with_the_menu_open();
+        activate(&mut app, PauseAction::Difficulty);
+        let wanted = another_level(&app);
+        choose_level(&mut app, wanted);
+        assert_eq!(difficulty(&app), Some(wanted), "the world's level changed");
+        assert_eq!(state(&app), AppState::InGame, "the world stays open");
+        assert_eq!(
+            levels_and_marked(&mut app).1,
+            vec![wanted],
+            "the mark moved"
+        );
+    }
+
+    // specification/MENUS.md, The in-game menu: the new level is saved with
+    // the world.
+    save_test! {
+        fn a_level_chosen_in_the_menu_is_saved_with_the_world() {
+            let mut app = app_with_the_menu_open();
+            let (id, folder) = id_and_folder(&app);
+            let file = id.and_then(|id| folder.world_file(&id));
+            activate(&mut app, PauseAction::Difficulty);
+            let wanted = another_level(&app);
+            choose_level(&mut app, wanted);
+            tap(&mut app, BACK_KEY);
+            assert_eq!(pause_screen(&app), Some(PauseScreen::Menu), "back in the menu");
+            save_and_quit(&mut app).await;
+            let saved = file
+                .and_then(|file| std::fs::read(file).ok())
+                .and_then(|bytes| crate::save::open_world(std::io::Cursor::new(bytes)).ok())
+                .map(|opened| opened.metadata().settings.difficulty);
+            assert_eq!(saved, Some(wanted));
+        }
     }
 
     /// The world's id and the data folder of a test app in a world.
