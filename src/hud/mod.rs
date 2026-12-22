@@ -8,6 +8,7 @@ pub mod debug_overlay;
 pub mod eating_view;
 pub mod hotbar;
 pub mod inventory_screen;
+pub mod item_list;
 mod shape_outline;
 pub mod slots;
 pub(crate) mod status_bar;

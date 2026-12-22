@@ -150,9 +150,9 @@ mod tests {
         std::iter::once(None).chain(tools).collect()
     }
 
-    /// The item kinds the game knows so far, until the item list exists
-    /// (issue #263): what each recipe makes and takes, and what each block
-    /// kind gives when broken, by hand or with any tool.
+    /// The item kinds the player can come by: what each recipe makes and
+    /// takes, and what each block kind gives when broken, by hand or with any
+    /// tool.
     fn known_item_kinds() -> BTreeSet<&'static str> {
         let mut kinds: BTreeSet<&'static str> = recipes::output_ids().collect();
         kinds.extend(recipes::input_ids());
@@ -212,6 +212,21 @@ mod tests {
             .filter(|id| !has_picture(id))
             .collect();
         assert!(missing.is_empty(), "no picture: {missing:?}");
+    }
+
+    #[test]
+    fn every_item_of_the_item_list_has_a_picture() {
+        // specification/INTERFACE.md, Inventory screen: a slot of the item list
+        // shows the item's picture only.
+        let items = crate::items::list::every_item(crate::scripting::content::core());
+        let bare: Vec<_> = items
+            .iter()
+            .filter(|item| {
+                let picture = icon_texture(&item.id, &item.states);
+                picture.is_none_or(|name| BuiltIn::find(&name).is_none())
+            })
+            .collect();
+        assert!(bare.is_empty(), "no picture: {bare:?}");
     }
 
     #[test]

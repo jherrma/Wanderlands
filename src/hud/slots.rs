@@ -17,8 +17,11 @@ use crate::glass::slot_shade::{SlotShade, slot_shade};
 use crate::inventory::{Inventory, Slot};
 use crate::items::icons::icon_texture;
 use crate::items::stack::ItemStack;
+use crate::modes::{GameMode, creative};
 use crate::text::font::painted_text;
 use crate::theme::{Edge, Fill, Paint, Ring, SLOT_CORNER, TextStyle};
+
+use super::item_list::ListedItem;
 
 /// The edge of a slot and the gap between two slots
 /// (`game-mechanics/INTERFACE.md`, Interface: shapes).
@@ -328,17 +331,29 @@ pub fn show_slots(
     }
 }
 
+/// What the light of a slot follows, and its glass.
+type LitSlot = (
+    Option<&'static SlotView>,
+    Has<ListedItem>,
+    &'static RelativeCursorPosition,
+    &'static mut Fill,
+);
+
 /// Gives the slot under the pointer brighter glass (`specification/INTERFACE.md`,
-/// Slots), and the slot in hand too, as in the approved mockups.
+/// Slots), and the slot in hand too, as in the approved mockups. A slot of the
+/// item list gets it only in creative mode, where the player can pick its item
+/// (`specification/INTERFACE.md`, Inventory screen).
 pub fn light_slots(
     inventory: Option<Res<Inventory>>,
-    mut slots: Query<(Option<&SlotView>, &RelativeCursorPosition, &mut Fill), With<SlotFrame>>,
+    mode: Option<Res<GameMode>>,
+    mut slots: Query<LitSlot, With<SlotFrame>>,
 ) {
-    for (view, pointer, mut fill) in &mut slots {
+    let picks = creative(mode);
+    for (view, listed, pointer, mut fill) in &mut slots {
         let in_hand = view
             .zip(inventory.as_deref())
             .is_some_and(|(view, inventory)| Mark::of(view.0, inventory) == Mark::InHand);
-        let bright = in_hand || pointer.cursor_over();
+        let bright = in_hand || pointer.cursor_over() && (picks || !listed);
         fill.set_if_neq(Fill(if bright {
             Paint::ButtonHover
         } else {

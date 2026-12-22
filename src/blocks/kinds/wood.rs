@@ -38,7 +38,7 @@ impl WoodKind {
     pub const ALL: [WoodKind; 2] = [WoodKind::Log, WoodKind::Planks];
 
     /// The full id of the block (`game-mechanics/BLOCKS.md`, Ids).
-    pub fn id(self) -> &'static str {
+    pub const fn id(self) -> &'static str {
         match self {
             WoodKind::Log => "wanderlands:block:log",
             WoodKind::Planks => "wanderlands:block:planks",

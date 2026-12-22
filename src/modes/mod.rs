@@ -1,6 +1,6 @@
 //! Game modes.
 
-use bevy::prelude::Resource;
+use bevy::prelude::{Res, Resource};
 
 /// Whether breaking takes time or happens at once (`specification/GAME-MODES.md`).
 /// As a resource, it is the game mode of the world the player is in, chosen
@@ -11,4 +11,9 @@ pub enum GameMode {
     #[default]
     Survival,
     Creative,
+}
+
+/// True in a world in creative mode.
+pub fn creative(mode: Option<Res<GameMode>>) -> bool {
+    mode.is_some_and(|mode| *mode == GameMode::Creative)
 }

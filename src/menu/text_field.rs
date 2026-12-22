@@ -28,25 +28,25 @@ const CARET_HEIGHT: f32 = 22.0;
 /// What a field holds, and whether the keys type into it.
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
 #[require(Hovered)]
-pub(super) struct TextField {
+pub(crate) struct TextField {
     pub typed: String,
     pub focused: bool,
 }
 
 /// The typed text of a field.
 #[derive(Component)]
-pub(super) struct FieldText;
+pub(crate) struct FieldText;
 
 /// The hint of a field, shown while nothing is typed.
 #[derive(Component)]
-pub(super) struct FieldHint;
+pub(crate) struct FieldHint;
 
 /// The caret of a field, shown while the field is focused.
 #[derive(Component)]
-pub(super) struct FieldCaret;
+pub(crate) struct FieldCaret;
 
 /// A text field that holds `typed` and fills the room it has across.
-pub(super) fn text_field(typed: &str, focused: bool, hint: &str) -> impl Bundle + use<> {
+pub(crate) fn text_field(typed: &str, focused: bool, hint: &str) -> impl Bundle + use<> {
     (
         TextField {
             typed: typed.to_owned(),
@@ -111,7 +111,7 @@ type FieldChanged = Or<(Changed<TextField>, Changed<Hovered>)>;
 type HintOrCaret = Or<(With<FieldHint>, With<FieldCaret>)>;
 
 /// Gives every field that changed the look of its new state.
-pub(super) fn show_fields(
+pub(crate) fn show_fields(
     mut fields: Query<FieldParts, FieldChanged>,
     mut texts: Query<&mut Text, With<FieldText>>,
     mut parts: Query<(&mut Node, Has<FieldCaret>), HintOrCaret>,
@@ -152,7 +152,7 @@ pub(super) fn show_fields(
 /// Backspace takes the last character away, and a key that makes text adds
 /// it, as far as `fits` allows the text it would make. Control characters are
 /// left out.
-pub(super) fn type_key(typed: &mut String, input: &KeyboardInput, fits: impl Fn(&str) -> bool) {
+pub(crate) fn type_key(typed: &mut String, input: &KeyboardInput, fits: impl Fn(&str) -> bool) {
     if input.state != ButtonState::Pressed {
         return;
     }
