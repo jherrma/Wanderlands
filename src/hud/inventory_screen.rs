@@ -42,7 +42,7 @@ use crate::blocks::kinds::furnace::{Furnace, FurnaceSlot};
 use crate::blocks::kinds::workbench::{GRID_HEIGHT, GRID_WIDTH};
 use crate::inventory::pointer::{DropHeldStack, HeldStack};
 use crate::inventory::{CRAFTING_SIZE, GRID_COLUMNS, GRID_ROWS, Inventory, Slot};
-use crate::menu::fit::{WINDOW_ROOM, fit_window, full_size};
+use crate::menu::fit::WINDOW_ROOM;
 use crate::menu::submenu::panel_over;
 use crate::player::cursor::{hold_cursor_in_play, release_cursor};
 use crate::save::load::ChunkStore;
@@ -135,10 +135,8 @@ const INVENTORY: Vec2 = Vec2::new(
 /// The panel of the workbench (`game-mechanics/INTERFACE.md`, Interface:
 /// screens).
 const WORKBENCH: Vec2 = Vec2::new(BACKPACK_WIDTH + 2.0 * PANEL_PADDING, 546.0);
-/// The panel of the furnace, as wide, and the most room its height takes: 402
-/// for what it holds, and 2 for the panel's edge, which is never thinner than a
-/// pixel when the panel is drawn smaller.
-const FURNACE: Vec2 = Vec2::new(WORKBENCH.x, 404.0);
+/// The panel of the furnace, as wide, and as high as what it holds.
+const FURNACE: Vec2 = Vec2::new(WORKBENCH.x, 402.0);
 
 /// The room at the bottom of the screen that the hotbar and its status bars
 /// take. The place of the air bar counts while it does not show too, so that the
@@ -150,18 +148,40 @@ const fn row_width(slots: usize) -> f32 {
     slots as f32 * (SLOT_SIZE + SLOT_GAP) - SLOT_GAP
 }
 
-/// The window a screen needs to show its `panel` whole, in interface units,
-/// with the same room above it and between it and the bars over the hotbar.
-const fn window_for(panel: Vec2) -> Vec2 {
-    Vec2::new(
-        panel.x + 2.0 * WINDOW_ROOM,
-        panel.y + 2.0 * WINDOW_ROOM + HOTBAR_ROOM,
-    )
+/// The room free above a panel, and between it and the place of the air bar, at
+/// the least: what the approved mockup of the workbench leaves in a window of
+/// 1280 by 720.
+const PANEL_ROOM: f32 = 5.0;
+
+/// How large a panel of the size `panel` is drawn in a window of the size
+/// `window`, both in interface units: 1 for its full size, less when it would
+/// not fit in the room above the hotbar and its bars.
+fn panel_scale(panel: Vec2, window: Vec2) -> f32 {
+    let room = window - Vec2::new(2.0 * WINDOW_ROOM, 2.0 * PANEL_ROOM + HOTBAR_ROOM);
+    (room / panel).min_element().clamp(0.0, 1.0)
 }
 
-/// The panel of the inventory screen.
+/// Draws the panel of the open screen smaller while it does not fit. Only the
+/// panel: the hotbar and its bars keep their size
+/// (`specification/INTERFACE.md`, The look).
+fn fit_panel(
+    windows: Query<&Window, With<PrimaryWindow>>,
+    scale: Option<Res<UiScale>>,
+    mut panels: Query<(&InventoryPanel, &mut UiTransform)>,
+) {
+    let Ok(window) = windows.single() else {
+        return;
+    };
+    let window = window.size() / scale.map_or(1.0, |scale| scale.0);
+    for (panel, mut drawn) in &mut panels {
+        let fits = panel_scale(panel.0, window);
+        drawn.set_if_neq(UiTransform::from_scale(Vec2::splat(fits)));
+    }
+}
+
+/// The panel of a screen with slots, and its full size.
 #[derive(Component, Debug)]
-pub struct InventoryPanel;
+pub struct InventoryPanel(Vec2);
 
 /// The root of the inventory screen.
 #[derive(Component, Debug)]
@@ -193,32 +213,21 @@ impl Plugin for InventoryScreenPlugin {
                 OnEnter(InGameOverlay::Inventory),
                 (spawn_inventory_screen, release_cursor),
             )
-            .add_systems(
-                OnExit(InGameOverlay::Inventory),
-                (hold_cursor_in_play, full_size),
-            )
+            .add_systems(OnExit(InGameOverlay::Inventory), hold_cursor_in_play)
             .add_systems(
                 OnEnter(InGameOverlay::Workbench),
                 (spawn_workbench_screen, release_cursor),
             )
-            .add_systems(
-                OnExit(InGameOverlay::Workbench),
-                (hold_cursor_in_play, full_size),
-            )
+            .add_systems(OnExit(InGameOverlay::Workbench), hold_cursor_in_play)
             .add_systems(
                 OnEnter(InGameOverlay::Furnace),
                 (spawn_furnace_screen, release_cursor),
             )
-            .add_systems(
-                OnExit(InGameOverlay::Furnace),
-                (hold_cursor_in_play, full_size),
-            )
+            .add_systems(OnExit(InGameOverlay::Furnace), hold_cursor_in_play)
             .add_systems(
                 Update,
                 (
-                    fit_window(window_for(INVENTORY)).run_if(in_state(InGameOverlay::Inventory)),
-                    fit_window(window_for(WORKBENCH)).run_if(in_state(InGameOverlay::Workbench)),
-                    fit_window(window_for(FURNACE)).run_if(furnace_shown),
+                    fit_panel.run_if(slots_open),
                     (click_slots, follow_pointer, show_held_stack)
                         .chain()
                         .run_if(slots_open),
@@ -266,7 +275,7 @@ fn spawn_inventory_screen(commands: Commands, mut pictures: ScreenPictures) {
         commands,
         InGameOverlay::Inventory,
         (INVENTORY_TITLE, TITLE_ROOM),
-        (INVENTORY.x, px(INVENTORY.y)),
+        INVENTORY,
         |panel| {
             panel.spawn(row(PANEL_PADDING)).with_children(|columns| {
                 columns.spawn(column()).with_children(|left| {
@@ -299,7 +308,7 @@ fn spawn_workbench_screen(commands: Commands, mut pictures: ScreenPictures) {
         commands,
         InGameOverlay::Workbench,
         (WORKBENCH_TITLE, WORKBENCH_TITLE_ROOM),
-        (WORKBENCH.x, px(WORKBENCH.y)),
+        WORKBENCH,
         |panel| {
             panel
                 .spawn(Node {
@@ -338,7 +347,7 @@ fn spawn_furnace_screen(commands: Commands) {
         commands,
         InGameOverlay::Furnace,
         (FURNACE_TITLE, TITLE_ROOM),
-        (FURNACE.x, auto()),
+        FURNACE,
         |panel| {
             panel
                 .spawn(Node {
@@ -353,13 +362,13 @@ fn spawn_furnace_screen(commands: Commands) {
     );
 }
 
-/// Spawns the screen of `overlay`, with a panel of the size `width` and
-/// `height`: its title, `title_room` high, and under it what `parts` spawns.
+/// Spawns the screen of `overlay`, with a panel of the size `size`: its
+/// title, `title_room` high, and under it what `parts` spawns.
 fn spawn_screen(
     mut commands: Commands,
     overlay: InGameOverlay,
     (title, title_room): (&str, f32),
-    (width, height): (f32, Val),
+    size: Vec2,
     parts: impl FnOnce(&mut ChildSpawnerCommands),
 ) {
     commands
@@ -382,9 +391,9 @@ fn spawn_screen(
         .with_children(|screen| {
             screen
                 .spawn((
-                    InventoryPanel,
+                    InventoryPanel(size),
                     RelativeCursorPosition::default(),
-                    panel_over(Paint::BehindSlots, width, height),
+                    panel_over(Paint::BehindSlots, size.x, px(size.y)),
                 ))
                 .with_children(|panel| {
                     panel.spawn((
@@ -837,7 +846,7 @@ mod tests {
     use crate::app_state::{AppState, PauseState};
     use crate::hud::character::CharacterPreview;
     use crate::hud::hotbar::HotbarPlugin;
-    use crate::hud::slots::{KeyNumber, SlotLabel, slot_label};
+    use crate::hud::slots::{SlotLabel, slot_label};
     use crate::items::stack::ItemStack;
     use bevy::state::app::StatesPlugin;
     use bevy::window::{CursorGrabMode, CursorOptions};
@@ -1117,19 +1126,13 @@ mod tests {
     #[test]
     fn the_stack_on_the_pointer_is_drawn_at_the_pointer_at_any_interface_scale() {
         // The interface scale multiplies every size and position of the
-        // interface; the window gives the pointer unscaled. A window half as
-        // large as the screen needs is drawn at half scale.
+        // interface; the window gives the pointer unscaled.
         let mut app = screen_open(Inventory::default(), Some(ItemStack::new(DIRT, 7)));
-        app.init_resource::<UiScale>();
-        let half = (window_for(INVENTORY) / 2.0).as_uvec2();
-        let mut window = Window {
-            resolution: bevy::window::WindowResolution::new(half.x, half.y),
-            ..default()
-        };
+        app.insert_resource(UiScale(0.5));
+        let mut window = Window::default();
         window.set_cursor_position(Some(Vec2::new(200.0, 100.0)));
         app.world_mut().spawn((window, PrimaryWindow));
         app.update();
-        assert_eq!(app.world().resource::<UiScale>().0, 0.5);
         let mut views = app
             .world_mut()
             .query_filtered::<&Node, With<HeldStackView>>();
@@ -1246,7 +1249,7 @@ mod tests {
             set_overlay(&mut app, screen);
             let mut texts = app
                 .world_mut()
-                .query_filtered::<&Text, (Without<SlotLabel>, Without<KeyNumber>)>();
+                .query_filtered::<&Text, Without<SlotLabel>>();
             let mut shown: Vec<&str> = texts.iter(app.world()).map(|text| text.as_str()).collect();
             shown.sort_unstable();
             assert_eq!(shown, names, "{screen:?}");
@@ -1453,11 +1456,11 @@ mod tests {
     }
 
     #[test]
-    fn every_screen_with_slots_fits_the_smallest_window_above_the_hotbar_and_its_bars() {
+    fn only_the_panel_of_a_screen_with_slots_is_drawn_smaller_to_fit_above_the_hotbar() {
         // specification/INTERFACE.md, The look: every panel fits fully inside
-        // the smallest window; game-mechanics/INTERFACE.md, Interface: screens:
-        // at least 16 free at each window edge. Hotbar and status bars: the
-        // panel stands centred in the room above the hotbar and its bars.
+        // the smallest window; the hotbar and its bars are the same size
+        // whatever screen is open. Hotbar and status bars: the panel stands
+        // centred in the room above the hotbar and its bars.
         use crate::hud::{
             air_bar::{AirBar, AirBarPlugin},
             vitals::VitalsPlugin,
@@ -1478,33 +1481,30 @@ mod tests {
         app.world_mut()
             .resource_mut::<NextState<AppState>>()
             .set(AppState::InGame);
-        app.update();
-        for overlay in InGameOverlay::WITH_SLOTS {
+        let whole = Rect::from_corners(Vec2::ZERO, smallest);
+        let mut in_play = None;
+        for overlay in std::iter::once(InGameOverlay::None).chain(InGameOverlay::WITH_SLOTS) {
             set_overlay(&mut app, overlay);
             app.update();
             app.update();
-            let panel = place_of::<InventoryPanel>(&mut app, |_| true).map(|(place, _)| place);
-            let scale = app.world().resource::<UiScale>().0;
-            let window = Rect::from_corners(Vec2::ZERO, smallest).inflate(-WINDOW_ROOM * scale);
             let hotbar = place_of::<HotbarPanel>(&mut app, |_| true).map(|(place, _)| place);
             // The highest of the bars, laid out also while it is hidden.
-            let bars = place_of::<AirBar>(&mut app, |_| true).map(|(place, _)| place);
-            assert!(
-                panel.is_some() && hotbar.is_some() && bars.is_some(),
-                "{overlay:?}: {panel:?}, hotbar {hotbar:?}, air bar {bars:?}"
-            );
-            let [panel, hotbar, bars] = [panel, hotbar, bars].map(Option::unwrap_or_default);
-            assert!(inside(panel, window), "{overlay:?}: {panel:?}");
-            let whole = Rect::from_corners(Vec2::ZERO, smallest);
+            let air = place_of::<AirBar>(&mut app, |_| true).map(|(place, _)| place);
+            assert!(hotbar.is_some() && air.is_some(), "{overlay:?}");
+            let [hotbar, air] = [hotbar, air].map(Option::unwrap_or_default);
             assert!(inside(hotbar, whole), "{overlay:?}: hotbar {hotbar:?}");
-            let (above, below) = (panel.min.y, bars.min.y - panel.max.y);
+            let same = in_play.get_or_insert((hotbar, air));
+            assert_eq!((hotbar, air), *same, "{overlay:?}: as large as in play");
+            let panel = place_of::<InventoryPanel>(&mut app, |_| true).map(|(place, _)| place);
+            assert_eq!(panel.is_some(), overlay != InGameOverlay::None);
+            let Some(panel) = panel else { continue };
+            assert!(inside(panel, whole), "{overlay:?}: {panel:?}");
+            let (above, below) = (panel.min.y, air.min.y - panel.max.y);
             assert!(below > 0.0, "{overlay:?}: over the bars by {below}");
             assert!(
                 (above - below).abs() <= 2.0,
                 "{overlay:?}: {above}, {below}"
             );
         }
-        set_overlay(&mut app, InGameOverlay::None);
-        assert_eq!(app.world().resource::<UiScale>().0, 1.0, "back in play");
     }
 }

@@ -125,9 +125,11 @@ pub(crate) fn place_of<C: Component>(
         .iter(app.world())
         .find(|(c, node, _)| wanted(c) && node.size.y > 0.0)
         .map(|(_, node, at)| {
+            // As large as it is drawn.
+            let size = at.transform_vector2(node.size);
             (
-                Rect::from_center_size(at.translation, node.size),
-                node.size.y * node.inverse_scale_factor,
+                Rect::from_center_size(at.translation, size),
+                size.y * node.inverse_scale_factor,
             )
         })
 }

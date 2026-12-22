@@ -467,11 +467,12 @@ mod tests {
 
     #[test]
     fn every_built_in_icon_has_two_pixels_for_each_unit_on_screen() {
-        // game-mechanics/INTERFACE.md, Interface: icons: item pictures 32
-        // across, status, equipment and warning icons 16 across. Twice as
-        // many pixels keep them sharp when the interface is drawn larger.
+        // game-mechanics/INTERFACE.md, Interface: icons: item pictures and
+        // equipment outlines 32 across, status and warning icons 16 across. Twice
+        // as many pixels keep them sharp when the interface is drawn larger.
         for (name, bytes) in BUILT_IN_ICONS {
-            let across = if name.contains(":item/") { 32 } else { 16 };
+            let large = name.contains(":item/") || name.contains(":ui/equipment_");
+            let across = if large { 32 } else { 16 };
             let size = decode_texture(bytes).map(|image| image.size());
             assert!(
                 matches!(size, Ok(size) if size == UVec2::splat(2 * across)),
