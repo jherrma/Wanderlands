@@ -24,12 +24,33 @@ pub struct PlaceLight {
 }
 
 impl PlaceLight {
+    /// The light of the open sky by day, and none from blocks.
+    pub const OPEN: Self = Self {
+        sky_by_day: BRIGHTEST,
+        blocks: 0,
+    };
+    /// No light at all.
+    pub const DARK: Self = Self {
+        sky_by_day: 0,
+        blocks: 0,
+    };
+
     /// The light at `pos` of `world`. Chunks that are not made count as air,
     /// and below the world's lowest level it is dark. `None` where the box
     /// around the place would leave the range of block coordinates.
     pub fn of(world: &impl DrawnWorld, pos: IVec3) -> Option<Self> {
-        let min = pos.checked_sub(IVec3::splat(REACH))?;
-        let max = pos.checked_add(IVec3::splat(REACH))?;
+        Self::of_all(world, &[pos])?.first().copied()
+    }
+
+    /// The light at each of `places`, as [`PlaceLight::of`] gives it, worked
+    /// out in one box around them all: for places close together.
+    pub fn of_all(world: &impl DrawnWorld, places: &[IVec3]) -> Option<Vec<Self>> {
+        let Some(low) = places.iter().copied().reduce(IVec3::min) else {
+            return Some(Vec::new());
+        };
+        let high = places.iter().copied().fold(low, IVec3::max);
+        let min = low.checked_sub(IVec3::splat(REACH))?;
+        let max = high.checked_add(IVec3::splat(REACH))?;
         let [first, last] = [min, max].map(|at| at.xz().div_euclid(IVec2::splat(CHUNK_SIDE)));
         // Above the highest block around lies only air, open to the sky.
         let top = (first.y..=last.y)
@@ -38,19 +59,24 @@ impl PlaceLight {
             .max()?
             .checked_add(1)?;
         let min = min.with_y(min.y.max(world.lowest_level()));
-        let max = max.with_y(top.max(pos.y));
-        if pos.y < min.y {
-            return Some(Self {
-                sky_by_day: 0,
-                blocks: 0,
-            });
+        let max = max.with_y(top.max(high.y));
+        if high.y < min.y {
+            return Some(vec![Self::DARK; places.len()]);
         }
         let size = max - min + IVec3::ONE;
-        let places = read_places(world, min, max);
-        Some(Self {
-            sky_by_day: BlockLight::from_sky(min, size, &places)?.at(pos),
-            blocks: BlockLight::spread(min, size, &places)?.at(pos),
-        })
+        let blocks = read_places(world, min, max);
+        let sky = BlockLight::from_sky(min, size, &blocks)?;
+        let blocks = BlockLight::spread(min, size, &blocks)?;
+        let light = |&pos: &IVec3| {
+            if pos.y < min.y {
+                return Self::DARK;
+            }
+            Self {
+                sky_by_day: sky.at(pos),
+                blocks: blocks.at(pos),
+            }
+        };
+        Some(places.iter().map(light).collect())
     }
 
     /// The light level of the place while the open sky has `open_sky`
@@ -142,10 +168,19 @@ mod tests {
         assert_eq!(sky(21), Some(1), "14 blocks in");
         assert_eq!(sky(22), Some(0), "15 blocks in");
         let below = IVec3::new(7, world.lowest_level() - 1, 24);
-        let dark = PlaceLight {
-            sky_by_day: 0,
-            blocks: 0,
-        };
+        let dark = PlaceLight::DARK;
         assert_eq!(PlaceLight::of(&world, below), Some(dark), "below the world");
+        // Asked for together, each place has the light it has alone.
+        let places = [
+            IVec3::new(8, 110, 24),
+            below,
+            IVec3::new(21, 118, 20),
+            IVec3::new(7, 110, 24),
+        ];
+        let alone: Option<Vec<_>> = places
+            .map(|pos| PlaceLight::of(&world, pos))
+            .into_iter()
+            .collect();
+        assert_eq!(PlaceLight::of_all(&world, &places), alone);
     }
 }

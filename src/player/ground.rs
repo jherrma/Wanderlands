@@ -11,6 +11,7 @@ use bevy::prelude::*;
 use crate::blocks::kinds::stairs::{self, Facing};
 use crate::blocks::shape::Shape;
 use crate::blocks::state::BlockStates;
+use crate::light::place::PlaceLight;
 use crate::player::pointing::Sight;
 
 /// What the square of one block holds for the player's body to bump into
@@ -137,5 +138,11 @@ pub trait BlockEditor: Ground + BlockAccess + Resource<Mutability = Mutable> {
     /// was a block to change. A world that keeps no states changes nothing.
     fn set_block_states(&mut self, _pos: IVec3, _states: &BlockStates) -> bool {
         false
+    }
+
+    /// The light at `pos`, apart from the time of day. A world that works
+    /// out no light lies in the open.
+    fn light(&self, _pos: IVec3) -> PlaceLight {
+        PlaceLight::OPEN
     }
 }
