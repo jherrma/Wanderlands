@@ -38,7 +38,7 @@ use crate::blocks::tree_type::TreeType;
 use crate::inventory::drops::LyingItem;
 use crate::items::stack::ItemStack;
 use crate::player::movement::Body;
-use crate::save::ChunkStore;
+use crate::save::{ChunkStore, NewWorldSettings};
 use crate::worldgen::features::trees::clear_of_trees_tuned;
 use crate::worldgen::{Generated, Tuning, WorldSeed, generate_tuned, spawn_column_tuned};
 
@@ -1346,15 +1346,22 @@ impl Plugin for ChunkStreamingPlugin {
 
 /// Starts the made world as the player leaves the menu for play. A world
 /// that is already there, opened from its save or with a seed chosen
-/// before, is kept; otherwise this is a new world: it gets a random seed
-/// (`specification/WORLD.md`, Seeds and generation), which the world keeps
-/// and its save stores, and the chunks where its player starts are made
-/// from that seed.
-fn start_made_world(mut commands: Commands, existing: Option<Res<MadeWorld>>) {
+/// before, is kept; otherwise this is a new world: it gets the seed the
+/// player chose for it or a random one (`specification/WORLD.md`, Seeds and
+/// generation), which the world keeps and its save stores, and the chunks
+/// where its player starts are made from that seed.
+fn start_made_world(
+    mut commands: Commands,
+    existing: Option<Res<MadeWorld>>,
+    chosen: Option<Res<NewWorldSettings>>,
+) {
     if existing.is_some() {
         return;
     }
-    match WorldSeed::random() {
+    match chosen
+        .and_then(|chosen| chosen.seed)
+        .map_or_else(WorldSeed::random, Ok)
+    {
         Ok(seed) => commands.insert_resource(MadeWorld::new_world(seed)),
         Err(error) => error!("no world is made: {error}"),
     }

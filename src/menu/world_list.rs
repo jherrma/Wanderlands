@@ -1,26 +1,22 @@
-//! The world list (`specification/MENUS.md`, The world list), a submenu of
-//! the main menu that **Saved worlds** opens: one row per saved world in
-//! the data folder and the way back.
+//! The world list (`specification/MENUS.md`, The world list;
+//! `specification/INTERFACE.md`, World list and Delete confirmation), a
+//! submenu of the main menu that **Saved worlds** opens: one row per saved
+//! world in the data folder, **New world** and the way back.
 //!
-//! A row opens its world through the loader of `crate::save`. Its **Edit**
-//! button renames the world: the row turns into a field for the new name,
-//! which is stored in the metadata of the world's save and nowhere else;
-//! the save's file keeps the name of the world's id. Its **Delete** button
-//! deletes the save, after the row asked the player to confirm.
+//! A row opens its world through the loader of `crate::save`, and so does the
+//! **Play** button of the selected row. **Rename** turns the row into a field
+//! for the new name, which is stored in the metadata of the world's save and
+//! nowhere else; the save's file keeps the name of the world's id. **Delete**
+//! asks in a dialog over the list, and deletes the save when the player
+//! confirms.
 //!
-//! A world the player named shows the name as its title and its id below
-//! it; a world that was never named, whose name is its id, shows the id as
-//! its title. Each row shows when its world was last saved, and the most
-//! recently saved world comes first; a world whose last save is not known
-//! says so and comes last. The seed, the version and **New
-//! world** are not here yet.
-//!
-//! The layout is the one of `assets-src/ui/interface.figcraft`.
+//! A row shows its world's name, its seed and its version, and when it was
+//! last saved. The most recently saved world comes first; a world whose last
+//! save is not known says so and comes last.
 
 use bevy::{
     input::{
-        ButtonState,
-        keyboard::{Key, KeyboardInput},
+        keyboard::KeyboardInput,
         mouse::{MouseScrollUnit, MouseWheel},
     },
     picking::hover::Hovered,
@@ -32,35 +28,44 @@ use bevy::{
 use std::time::SystemTime;
 
 use crate::save::{
-    MAX_WORLD_NAME_CHARS, checked_world_name, delete_saved_world, last_saved, open_saved_world,
+    Version, checked_world_name, delete_saved_world, fits_world_name, last_saved, open_saved_world,
     rename_saved_world,
 };
 use crate::storage::{DataFolder, WorldId};
 
-use super::buttons::{ButtonKind, ControlState, row_button};
-use super::main_menu::{MenuScreen, SAVED_WORLDS_LABEL, menu_button};
-use super::navigation::{CONFIRM_KEYS, press_selected, shift_held};
+use super::buttons::{
+    ButtonKind, ControlState, dialog_button, foot_button, primary_foot_button, row_button,
+};
+use super::fit::{WINDOW_ROOM, fit_window, full_size};
+use super::main_menu::{MenuScreen, NEW_WORLD_LABEL, SAVED_WORLDS_LABEL};
+use super::navigation::{CONFIRM_KEYS, pointer_moved, press_selected, shift_held};
 use super::scrollbar::{SCROLLBAR_WIDTH, scrollbar};
 use super::submenu::{
-    BACK_KEY, BACK_LABEL, SubmenuHint, submenu_footer, submenu_header, submenu_panel,
-    submenu_screen,
+    BACK_KEY, BACK_LABEL, ProblemText, panel_foot, panel_head, problem_text, show_problem,
+    sized_panel, submenu_screen,
 };
-use super::text_field::{FieldHint, FieldText, show_typed, text_field};
-use crate::text::font::painted_text;
+use super::text_field::{TextField, text_field, type_key};
+use crate::glass::{GLASS_EDGE, Glass, GlassKind};
+use crate::text::font::{interface_text, painted_text};
 use crate::theme::{
-    CARD_CORNER, CONTENT_WIDTH, EDGE_WIDTH, Edge, Fill, Ink, PANEL_PADDING, Paint, ROW_HEIGHT,
-    SPACE_BUTTONS, SPACE_INSIDE, SPACE_SMALL, SPACE_TINY, TextStyle,
+    CARD_CORNER, CONTENT_WIDTH, EDGE_WIDTH, Edge, Fill, PANEL_CORNER, PANEL_PADDING, Paint,
+    SPACE_SMALL, TextStyle,
 };
+use crate::worldgen::WorldSeed;
 
-/// The labels of the buttons of a row.
-pub const EDIT_LABEL: &str = "Edit";
+/// The labels of the buttons of a row, of a row that is being renamed, and of
+/// the dialog, whose other button is **Delete** too. They are recorded in
+/// `FEATURE-NAMES.md`.
+pub const PLAY_LABEL: &str = "Play";
+pub const RENAME_LABEL: &str = "Rename";
 pub const DELETE_LABEL: &str = "Delete";
 pub const SAVE_NAME_LABEL: &str = "Save";
 pub const CANCEL_LABEL: &str = "Cancel";
+pub const KEEP_LABEL: &str = "Keep it";
 /// The hint of the empty name field.
 const NAME_HINT: &str = "Name";
-/// The line under the question of a row that asks before deleting.
-pub const DELETE_WARNING: &str = "The world cannot be brought back.";
+/// The line under the question of the dialog.
+pub const DELETE_WARNING: &str = "The world and everything built in it will be gone for good.";
 /// What the list shows when there is no saved world.
 pub const NO_WORLDS_TEXT: &str = "No saved worlds yet.";
 
@@ -100,38 +105,36 @@ fn last_saved_label(saved: Option<SystemTime>) -> String {
     )
 }
 
-/// The question of a row that asks before deleting the world titled
-/// `title`.
+/// The question of the dialog before the world titled `title` is deleted.
 pub fn delete_question(title: &str) -> String {
     format!("Delete {title}?")
 }
 
-/// The line under the list's name: how many worlds it shows.
-pub fn world_count_text(count: usize) -> String {
-    match count {
-        0 => NO_WORLDS_TEXT.to_owned(),
-        1 => "1 world".to_owned(),
-        count => format!("{count} worlds"),
-    }
+/// The line of a row with the seed of its world, to share it, and the game
+/// version that last saved it.
+pub fn details_text(seed: WorldSeed, version: &Version) -> String {
+    format!("Seed {}   \u{b7}   Version {version}", seed.value())
 }
 
 /// What a button of the world list does when the player activates it.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorldListAction {
     Back,
+    /// Open the new world screen.
+    NewWorld,
     /// Open the saved world with this id.
     Open(WorldId),
     /// Start renaming the saved world with this id.
-    Edit(WorldId),
+    Rename(WorldId),
     /// Ask whether to delete the saved world with this id.
     Delete(WorldId),
     /// Give the world being renamed the typed name.
     SaveName,
     /// Stop renaming; the world keeps its name.
-    CancelEdit,
-    /// Delete the world the row asks about.
+    CancelRename,
+    /// Delete the world the dialog asks about.
     ConfirmDelete,
-    /// Keep the world the row asks about.
+    /// Keep the world the dialog asks about.
     CancelDelete,
 }
 
@@ -141,20 +144,22 @@ pub struct ListedWorld {
     pub id: WorldId,
     /// The name the save's metadata stores.
     pub name: String,
+    pub seed: WorldSeed,
+    /// The game version that last saved the world.
+    pub version: Version,
     /// When the world was last saved, if that is known.
     pub saved: Option<SystemTime>,
 }
 
 impl ListedWorld {
-    /// The title of the world's row, and the smaller text below it: a world
-    /// the player named shows its name and, below it, its id; a world whose
-    /// name is empty or is its id shows the id alone.
-    pub fn titles(&self) -> (String, Option<String>) {
+    /// The title of the world's row: its name, or its id for a save that
+    /// holds no name.
+    pub fn title(&self) -> String {
         let name = self.name.trim();
-        if name.is_empty() || name == self.id.as_str() {
-            (self.id.to_string(), None)
+        if name.is_empty() {
+            self.id.to_string()
         } else {
-            (name.to_owned(), Some(self.id.to_string()))
+            name.to_owned()
         }
     }
 }
@@ -167,7 +172,7 @@ pub enum RowMode {
     Idle,
     /// The row of this world is a field for its new name.
     Renaming { id: WorldId, typed: String },
-    /// The row of this world asks whether to delete it.
+    /// The dialog asks whether to delete this world.
     Deleting { id: WorldId },
 }
 
@@ -179,7 +184,7 @@ pub struct WorldList {
     pub mode: RowMode,
     /// The selected button: the one a confirm key presses.
     pub selection: WorldListAction,
-    /// Why the last rename or delete did not happen, shown under the
+    /// Why the last rename or delete did not happen, shown beside the
     /// list's name until the next action.
     pub problem: Option<String>,
     /// Counts the changes that need the rows to be laid out anew.
@@ -206,10 +211,10 @@ impl Default for WorldList {
 
 impl WorldList {
     /// The list of the worlds saved in `folder`, with the first world
-    /// selected, or **Back** when there is none.
+    /// selected, or **New world** when there is none.
     fn read(folder: Option<&DataFolder>) -> Self {
         let worlds = saved_worlds(folder);
-        let selection = worlds.first().map_or(WorldListAction::Back, |world| {
+        let selection = worlds.first().map_or(WorldListAction::NewWorld, |world| {
             WorldListAction::Open(world.id)
         });
         Self {
@@ -220,16 +225,19 @@ impl WorldList {
     }
 
     /// The buttons, row by row, in the order the selection moves through
-    /// them. While a row renames or asks, only its own buttons can be
-    /// selected.
+    /// them. While a row renames or the dialog asks, only its own buttons can
+    /// be selected.
     fn buttons(&self) -> Vec<Vec<WorldListAction>> {
         match self.mode {
             RowMode::Renaming { .. } => {
-                vec![vec![WorldListAction::SaveName, WorldListAction::CancelEdit]]
+                vec![vec![
+                    WorldListAction::SaveName,
+                    WorldListAction::CancelRename,
+                ]]
             }
             RowMode::Deleting { .. } => vec![vec![
-                WorldListAction::ConfirmDelete,
                 WorldListAction::CancelDelete,
+                WorldListAction::ConfirmDelete,
             ]],
             RowMode::Idle => self
                 .worlds
@@ -237,18 +245,19 @@ impl WorldList {
                 .map(|world| {
                     vec![
                         WorldListAction::Open(world.id),
-                        WorldListAction::Edit(world.id),
+                        WorldListAction::Rename(world.id),
                         WorldListAction::Delete(world.id),
                     ]
                 })
-                .chain([vec![WorldListAction::Back]])
+                .chain([vec![WorldListAction::Back, WorldListAction::NewWorld]])
                 .collect(),
         }
     }
 
     /// Moves the selection `rows` rows down and `columns` buttons to the
     /// right, wrapping round. A move to another row keeps the column where
-    /// that row has it.
+    /// that row has it; a move from the foot of the panel goes to the row
+    /// itself.
     fn move_selection(&mut self, rows: isize, columns: isize) {
         let buttons = self.buttons();
         let here = buttons.iter().enumerate().find_map(|(row, actions)| {
@@ -261,12 +270,15 @@ impl WorldList {
             }
             return;
         };
+        let from_foot = self.mode == RowMode::Idle && row + 1 == buttons.len();
         let row = (row as isize + rows).rem_euclid(buttons.len().max(1) as isize) as usize;
         let Some(actions) = buttons.get(row) else {
             return;
         };
         let column = if rows == 0 {
             (column as isize + columns).rem_euclid(actions.len().max(1) as isize) as usize
+        } else if from_foot {
+            0
         } else {
             column.min(actions.len().saturating_sub(1))
         };
@@ -281,13 +293,15 @@ impl WorldList {
     }
 
     /// The row of the list that holds the selected button, counted from
-    /// the top; `None` for **Back**, which is not in the list.
+    /// the top; `None` for the buttons under the list.
     fn selected_row(&self) -> Option<usize> {
         let id = match (&self.mode, self.selection) {
             (RowMode::Renaming { id, .. } | RowMode::Deleting { id }, _) => *id,
             (
                 RowMode::Idle,
-                WorldListAction::Open(id) | WorldListAction::Edit(id) | WorldListAction::Delete(id),
+                WorldListAction::Open(id)
+                | WorldListAction::Rename(id)
+                | WorldListAction::Delete(id),
             ) => id,
             (RowMode::Idle, _) => return None,
         };
@@ -300,14 +314,14 @@ impl WorldList {
         let Some(world) = self.world(id) else {
             return;
         };
-        let (title, _) = world.titles();
+        let title = world.title();
         self.mode = RowMode::Renaming { id, typed: title };
         self.selection = WorldListAction::SaveName;
         self.problem = None;
         self.layout += 1;
     }
 
-    /// Asks whether to delete the world `id`, with **Cancel** selected, so
+    /// Asks whether to delete the world `id`, with **Keep it** selected, so
     /// that a key held down or a second click by mistake keeps the world.
     fn ask_to_delete(&mut self, id: WorldId) {
         if self.world(id).is_none() {
@@ -316,40 +330,18 @@ impl WorldList {
         self.mode = RowMode::Deleting { id };
         self.selection = WorldListAction::CancelDelete;
         self.problem = None;
-        self.layout += 1;
     }
 
     /// Leaves renaming or asking; every row shows its world again, and the
     /// button that started it is selected.
     fn cancel(&mut self) {
         self.selection = match self.mode {
-            RowMode::Renaming { id, .. } => WorldListAction::Edit(id),
+            RowMode::Renaming { id, .. } => WorldListAction::Rename(id),
             RowMode::Deleting { id } => WorldListAction::Delete(id),
             RowMode::Idle => self.selection,
         };
         self.mode = RowMode::Idle;
         self.layout += 1;
-    }
-
-    /// Adds typed text to the name being typed, up to the longest name.
-    /// Control characters are left out.
-    fn type_text(&mut self, text: &str) {
-        let RowMode::Renaming { typed, .. } = &mut self.mode else {
-            return;
-        };
-        for character in text.chars().filter(|c| !c.is_control()) {
-            if typed.chars().count() >= MAX_WORLD_NAME_CHARS {
-                break;
-            }
-            typed.push(character);
-        }
-    }
-
-    /// Takes the last character of the name being typed away.
-    fn erase(&mut self) {
-        if let RowMode::Renaming { typed, .. } = &mut self.mode {
-            typed.pop();
-        }
     }
 
     /// Gives the world being renamed the typed name, in its save, and
@@ -383,7 +375,7 @@ impl WorldList {
         }
     }
 
-    /// Deletes the world the row asks about and reads the list again. A
+    /// Deletes the world the dialog asks about and reads the list again. A
     /// save that cannot be removed stays listed, and the list says why.
     fn delete(&mut self, folder: Option<&DataFolder>) {
         let RowMode::Deleting { id } = self.mode else {
@@ -431,6 +423,8 @@ fn saved_worlds(folder: Option<&DataFolder>) -> Vec<ListedWorld> {
             Ok(opening) => Some(ListedWorld {
                 id,
                 name: opening.metadata().settings.name.clone(),
+                seed: opening.metadata().settings.seed,
+                version: opening.metadata().last_saved_with,
                 saved: last_saved(folder, id),
             }),
             Err(error) => {
@@ -450,7 +444,7 @@ fn in_list_order(worlds: &mut [ListedWorld]) {
     worlds.sort_by(|a, b| {
         // `None` sorts before every time, so a known time comes first.
         (b.saved.cmp(&a.saved))
-            .then_with(|| a.titles().0.cmp(&b.titles().0))
+            .then_with(|| a.title().cmp(&b.title()))
             .then_with(|| a.id.as_str().cmp(b.id.as_str()))
     });
 }
@@ -462,13 +456,43 @@ struct WorldRows {
     shown: Option<u64>,
 }
 
-/// The space between two rows, and how far one notch of the mouse wheel
-/// scrolls the list, in logical pixels.
+/// The height of a row, the space between two rows, and how far one notch of
+/// the mouse wheel scrolls the list, in logical pixels, and how high the list
+/// is: five rows (`game-mechanics/INTERFACE.md`, Interface: screens).
+const ROW_HEIGHT: f32 = 84.0;
 const ROW_GAP: f32 = SPACE_SMALL;
 const WHEEL_STEP: f32 = ROW_HEIGHT + ROW_GAP;
-/// How much of the screen's height the list takes at most, in percent. The
-/// rest holds the list's name and **Back**.
-const LIST_HEIGHT_PERCENT: f32 = 60.0;
+const LIST_HEIGHT: f32 = 5.0 * WHEEL_STEP - ROW_GAP + UNDER_ROWS;
+/// The room under the last row in view, so that the rounding to whole pixels
+/// cuts nothing off its edge.
+const UNDER_ROWS: f32 = 2.0;
+/// The sizes of the panel and the dialog (`game-mechanics/INTERFACE.md`,
+/// Interface: screens), and the smallest window that holds the panel at full
+/// size.
+const PANEL_SIZE: Vec2 = Vec2::new(800.0, 604.0);
+const DIALOG_SIZE: Vec2 = Vec2::new(440.0, 196.0);
+const LIST_NEEDS: Vec2 = Vec2::new(
+    PANEL_SIZE.x + 2.0 * WINDOW_ROOM,
+    PANEL_SIZE.y + 2.0 * WINDOW_ROOM,
+);
+// The game spec gives no more sizes of these two; the others are as the
+// approved mockups draw them (`assets-src/ui-mockups/`).
+/// The height of the line of the list's name.
+const NAME_HEIGHT: f32 = 44.0;
+/// The width of a row, which leaves the scrollbar its room at the right.
+const ROW_WIDTH: f32 = CONTENT_WIDTH - SCROLLBAR_WIDTH - 10.0;
+/// The room in a row at its ends, beside its lines and beside its buttons,
+/// and between its lines.
+const BESIDE_LINES: f32 = 18.0;
+const BESIDE_BUTTONS: f32 = 16.0;
+const UNDER_LINE: f32 = 6.0;
+/// The widths of the buttons of a row; **Save** and **Cancel** are as wide as
+/// **Rename**.
+const PLAY_WIDTH: f32 = 84.0;
+const RENAME_WIDTH: f32 = 96.0;
+const DELETE_WIDTH: f32 = 84.0;
+/// Between the question of the dialog and the line under it.
+const UNDER_QUESTION: f32 = 10.0;
 
 pub struct WorldListPlugin;
 
@@ -478,15 +502,18 @@ impl Plugin for WorldListPlugin {
             .add_message::<KeyboardInput>()
             .add_message::<MouseWheel>()
             .add_systems(OnEnter(MenuScreen::WorldList), spawn_world_list)
+            .add_systems(OnExit(MenuScreen::WorldList), full_size)
             .add_systems(
                 Update,
                 (
-                    select_hovered,
+                    fit_window(LIST_NEEDS),
+                    select_hovered.run_if(pointer_moved),
                     navigate_with_keys,
                     show_rows,
+                    show_dialog,
                     show_button_state,
-                    show_status,
-                    show_typed_name,
+                    show_play_button,
+                    show_texts,
                     scroll_list,
                 )
                     .chain()
@@ -496,54 +523,62 @@ impl Plugin for WorldListPlugin {
     }
 }
 
+/// The root of the world list, over which the dialog lies.
+#[derive(Component)]
+struct WorldListScreen;
+
 fn spawn_world_list(
     mut commands: Commands,
     folder: Option<Res<DataFolder>>,
     mut list: ResMut<WorldList>,
+    mut transitions: MessageReader<StateTransitionEvent<MenuScreen>>,
 ) {
     *list = WorldList::read(folder.as_deref());
+    // Going back returns to the button the new world screen came from.
+    let left = transitions.read().last().and_then(|change| change.exited);
+    if left == Some(MenuScreen::NewWorld) {
+        list.selection = WorldListAction::NewWorld;
+    }
     let mut rows = Entity::PLACEHOLDER;
     commands
-        .spawn((DespawnOnExit(MenuScreen::WorldList), submenu_screen()))
+        .spawn((
+            WorldListScreen,
+            DespawnOnExit(MenuScreen::WorldList),
+            submenu_screen(),
+        ))
         .with_children(|screen| {
-            screen.spawn(submenu_panel()).with_children(|panel| {
-                panel.spawn(submenu_header(
-                    SAVED_WORLDS_LABEL,
-                    &world_count_text(list.worlds.len()),
-                ));
-                panel
-                    .spawn(Node {
-                        width: px(CONTENT_WIDTH),
-                        flex_direction: FlexDirection::Column,
-                        ..default()
-                    })
-                    .with_children(|area| {
-                        rows = area
-                            .spawn((
-                                WorldRows { shown: None },
-                                ScrollPosition::default(),
-                                Node {
-                                    width: px(CONTENT_WIDTH),
-                                    max_height: vh(LIST_HEIGHT_PERCENT),
-                                    flex_direction: FlexDirection::Column,
-                                    row_gap: px(ROW_GAP),
-                                    overflow: Overflow::scroll_y(),
-                                    ..default()
-                                },
-                            ))
-                            .id();
-                        // In the middle of the panel's padding.
-                        area.spawn(scrollbar(
-                            rows,
-                            -(PANEL_PADDING + SCROLLBAR_WIDTH) / 2.0,
-                            0.0,
-                        ));
-                    });
-                panel.spawn(submenu_footer(menu_button(
-                    WorldListAction::Back,
-                    BACK_LABEL,
-                )));
-            });
+            screen
+                .spawn(sized_panel(PANEL_SIZE))
+                .with_children(|panel| {
+                    panel.spawn(panel_head(SAVED_WORLDS_LABEL, NAME_HEIGHT, problem_text()));
+                    panel
+                        .spawn(Node {
+                            height: px(LIST_HEIGHT),
+                            flex_shrink: 0.0,
+                            ..default()
+                        })
+                        .with_children(|area| {
+                            rows = area
+                                .spawn((
+                                    WorldRows { shown: None },
+                                    ScrollPosition::default(),
+                                    Node {
+                                        width: px(ROW_WIDTH),
+                                        flex_direction: FlexDirection::Column,
+                                        row_gap: px(ROW_GAP),
+                                        padding: UiRect::bottom(px(UNDER_ROWS)),
+                                        overflow: Overflow::scroll_y(),
+                                        ..default()
+                                    },
+                                ))
+                                .id();
+                            area.spawn(scrollbar(rows, 0.0, 0.0));
+                        });
+                    panel.spawn(panel_foot(
+                        foot_button(WorldListAction::Back, BACK_LABEL),
+                        primary_foot_button(WorldListAction::NewWorld, NEW_WORLD_LABEL),
+                    ));
+                });
         });
     // The rows are there in the frame the list opens.
     spawn_rows(&mut commands, rows, &list);
@@ -552,8 +587,8 @@ fn spawn_world_list(
     });
 }
 
-/// Lays the rows out anew whenever a row starts or stops renaming or
-/// asking, and whenever the worlds change.
+/// Lays the rows out anew whenever a row starts or stops renaming, and
+/// whenever the worlds change.
 fn show_rows(
     mut commands: Commands,
     list: Res<WorldList>,
@@ -573,13 +608,16 @@ fn show_rows(
 
 fn spawn_rows(commands: &mut Commands, container: Entity, list: &WorldList) {
     commands.entity(container).with_children(|rows| {
+        if list.worlds.is_empty() {
+            rows.spawn((
+                Text::new(NO_WORLDS_TEXT),
+                painted_text(TextStyle::Label, Paint::SecondaryText),
+            ));
+        }
         for world in &list.worlds {
             match &list.mode {
                 RowMode::Renaming { id, typed } if *id == world.id => {
                     rows.spawn(renaming_row(typed));
-                }
-                RowMode::Deleting { id } if *id == world.id => {
-                    rows.spawn(deleting_row(&world.titles().0));
                 }
                 _ => {
                     rows.spawn(world_row(world));
@@ -589,102 +627,103 @@ fn spawn_rows(commands: &mut Commands, container: Entity, list: &WorldList) {
     });
 }
 
-/// The frame of a row: as wide as the list, with the shared edge.
-fn row_node() -> Node {
+/// The frame of a row: as wide as the list, with the shared edge, and `left`
+/// of room before what it holds.
+fn row_node(left: f32) -> Node {
     Node {
-        width: px(CONTENT_WIDTH),
+        width: px(ROW_WIDTH),
         height: px(ROW_HEIGHT),
         flex_shrink: 0.0,
         align_items: AlignItems::Center,
         column_gap: px(SPACE_SMALL),
-        padding: UiRect::axes(px(SPACE_BUTTONS - EDGE_WIDTH), px(0)),
+        padding: UiRect {
+            left: px(left - EDGE_WIDTH),
+            right: px(BESIDE_BUTTONS - EDGE_WIDTH),
+            ..default()
+        },
         border: UiRect::all(px(EDGE_WIDTH)),
         border_radius: BorderRadius::all(px(CARD_CORNER)),
         ..default()
     }
 }
 
-/// A title with a smaller line below it, or the title alone. They take the
-/// room the row's buttons leave and are cut off at its end.
-fn titles(title: String, subtitle: Option<String>) -> impl Bundle + use<> {
-    let line = |text: String, style: TextStyle, paint: Paint, shown: bool| {
-        (
-            Text::new(text),
-            painted_text(style, paint),
-            TextLayout::no_wrap(),
-            Node {
-                display: if shown { Display::Flex } else { Display::None },
-                ..default()
-            },
-        )
-    };
-    (
-        Node {
-            flex_direction: FlexDirection::Column,
-            flex_grow: 1.0,
-            flex_basis: px(0),
-            min_width: px(0),
-            row_gap: px(SPACE_TINY),
-            padding: UiRect::left(px(SPACE_INSIDE - SPACE_BUTTONS)),
-            overflow: Overflow::clip(),
-            ..default()
-        },
-        children![
-            line(title, TextStyle::WorldName, Paint::Text, true),
-            (
-                RowSubtitle,
-                line(
-                    subtitle.clone().unwrap_or_default(),
-                    TextStyle::Hint,
-                    Paint::SecondaryText,
-                    subtitle.is_some()
-                )
-            ),
-        ],
-    )
-}
-
-/// The smaller line below the title of a row.
+/// The title of a row, its world's name.
 #[derive(Component)]
-pub struct RowSubtitle;
+pub struct RowTitle;
+
+/// The line of a row with its world's seed and version.
+#[derive(Component)]
+pub struct RowDetails;
 
 /// The label of a row that tells when its world was last saved.
 #[derive(Component)]
 pub struct LastSavedLabel;
 
-/// The row of a world: pressing it opens the world, and its two buttons
-/// rename and delete it.
+/// The **Play** button of a world, which shows in the selected row only.
+#[derive(Component)]
+struct PlayButton(WorldId);
+
+/// The row of a world: pressing it opens the world, as its **Play** button
+/// does, and its two other buttons rename and delete it. Its lines take the
+/// room the buttons leave and are cut off at its end.
 fn world_row(world: &ListedWorld) -> impl Bundle + use<> {
-    let (title, subtitle) = world.titles();
-    let saved = last_saved_label(world.saved);
+    let line = |text: String| {
+        (
+            Text::new(text),
+            painted_text(TextStyle::Hint, Paint::SecondaryText),
+            TextLayout::no_wrap(),
+        )
+    };
     (
         WorldListAction::Open(world.id),
         Button,
         Hovered::default(),
-        row_node(),
+        row_node(BESIDE_LINES),
         ButtonKind::Row,
         ControlState::default(),
         children![
-            titles(title, subtitle),
             (
-                LastSavedLabel,
-                Text::new(saved),
-                painted_text(TextStyle::Hint, Paint::SecondaryText),
-                TextLayout::no_wrap(),
                 Node {
-                    flex_shrink: 0.0,
+                    flex_direction: FlexDirection::Column,
+                    flex_grow: 1.0,
+                    flex_basis: px(0),
+                    min_width: px(0),
+                    row_gap: px(UNDER_LINE),
+                    overflow: Overflow::clip(),
                     ..default()
                 },
+                children![
+                    (
+                        RowTitle,
+                        Text::new(world.title()),
+                        interface_text(TextStyle::WorldName),
+                        TextLayout::no_wrap(),
+                    ),
+                    (RowDetails, line(details_text(world.seed, &world.version))),
+                    (LastSavedLabel, line(last_saved_label(world.saved))),
+                ],
+            ),
+            (
+                PlayButton(world.id),
+                Visibility::Hidden,
+                row_button(
+                    WorldListAction::Open(world.id),
+                    PLAY_LABEL,
+                    ButtonKind::Plain,
+                    PLAY_WIDTH
+                ),
             ),
             row_button(
-                WorldListAction::Edit(world.id),
-                EDIT_LABEL,
-                ButtonKind::Plain
+                WorldListAction::Rename(world.id),
+                RENAME_LABEL,
+                ButtonKind::Plain,
+                RENAME_WIDTH
             ),
             row_button(
                 WorldListAction::Delete(world.id),
                 DELETE_LABEL,
-                ButtonKind::DangerText
+                ButtonKind::DangerText,
+                DELETE_WIDTH
             ),
         ],
     )
@@ -693,41 +732,110 @@ fn world_row(world: &ListedWorld) -> impl Bundle + use<> {
 /// The row of a world that is being renamed: a field with the typed name,
 /// **Save** and **Cancel**.
 fn renaming_row(typed: &str) -> impl Bundle + use<> {
+    let button = |action, label: &str| row_button(action, label, ButtonKind::Plain, RENAME_WIDTH);
     (
-        row_node(),
+        row_node(BESIDE_BUTTONS),
         Edge(Paint::Focus),
         Fill(Paint::Card),
         children![
-            text_field(typed, NAME_HINT),
-            row_button(
-                WorldListAction::SaveName,
-                SAVE_NAME_LABEL,
-                ButtonKind::Plain
+            text_field(typed, true, NAME_HINT),
+            // Clear of the focus ring of the field.
+            (
+                Node {
+                    column_gap: px(SPACE_SMALL),
+                    margin: UiRect::left(px(SPACE_SMALL)),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                children![
+                    button(WorldListAction::SaveName, SAVE_NAME_LABEL),
+                    button(WorldListAction::CancelRename, CANCEL_LABEL),
+                ],
             ),
-            row_button(WorldListAction::CancelEdit, CANCEL_LABEL, ButtonKind::Plain),
         ],
     )
 }
 
-/// The row of a world that asks before it is deleted.
-fn deleting_row(title: &str) -> impl Bundle + use<> {
+/// The dialog that asks before a world is deleted, with the dimmed screen
+/// around it.
+#[derive(Component)]
+struct DeleteDialog;
+
+/// The dialog is there while the list asks whether to delete a world.
+fn show_dialog(
+    mut commands: Commands,
+    list: Res<WorldList>,
+    screens: Query<Entity, With<WorldListScreen>>,
+    dialogs: Query<Entity, With<DeleteDialog>>,
+) {
+    let asked = match list.mode {
+        RowMode::Deleting { id } => list.world(id),
+        _ => None,
+    };
+    match asked {
+        Some(world) if dialogs.is_empty() => {
+            for screen in &screens {
+                commands
+                    .entity(screen)
+                    .with_child(delete_dialog(&world.title()));
+            }
+        }
+        Some(_) => {}
+        None => {
+            for dialog in &dialogs {
+                commands.entity(dialog).despawn();
+            }
+        }
+    }
+}
+
+/// The dialog about the world titled `title`, over the whole screen, so that
+/// nothing behind it can be pressed.
+fn delete_dialog(title: &str) -> impl Bundle + use<> {
     (
-        row_node(),
-        Edge(Paint::Danger),
-        Fill(Paint::Card),
-        children![
-            titles(delete_question(title), Some(DELETE_WARNING.to_owned())),
-            row_button(
-                WorldListAction::ConfirmDelete,
-                DELETE_LABEL,
-                ButtonKind::Danger
-            ),
-            row_button(
-                WorldListAction::CancelDelete,
-                CANCEL_LABEL,
-                ButtonKind::Plain
-            ),
-        ],
+        DeleteDialog,
+        Node {
+            position_type: PositionType::Absolute,
+            width: percent(100),
+            height: percent(100),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        Fill(Paint::BehindDialog),
+        children![(
+            Glass::new(GlassKind::Panel).over(Paint::BehindDialog),
+            Node {
+                width: px(DIALOG_SIZE.x),
+                height: px(DIALOG_SIZE.y),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(UNDER_QUESTION),
+                padding: UiRect::all(px(PANEL_PADDING - GLASS_EDGE)),
+                border: UiRect::all(px(GLASS_EDGE)),
+                border_radius: BorderRadius::all(px(PANEL_CORNER)),
+                ..default()
+            },
+            children![
+                (
+                    Text::new(delete_question(title)),
+                    interface_text(TextStyle::PanelTitle),
+                    // A long name without spaces is broken too.
+                    TextLayout::linebreak(LineBreak::WordOrCharacter),
+                ),
+                (
+                    Text::new(DELETE_WARNING),
+                    painted_text(TextStyle::Label, Paint::SecondaryText),
+                ),
+                panel_foot(
+                    dialog_button(WorldListAction::CancelDelete, KEEP_LABEL, ButtonKind::Plain),
+                    dialog_button(
+                        WorldListAction::ConfirmDelete,
+                        DELETE_LABEL,
+                        ButtonKind::Danger
+                    ),
+                ),
+            ],
+        )],
     )
 }
 
@@ -763,8 +871,8 @@ fn select_hovered(
 
 /// The arrow keys and Tab move the selection: up and down from row to row,
 /// left and right between the buttons of a row. Enter and Space press the
-/// selected button. The back key goes back one step: out of renaming or
-/// asking first, then to the main menu.
+/// selected button. The back key goes back one step: out of renaming or the
+/// dialog first, then to the main menu.
 ///
 /// While a world is renamed, the keys type its name instead: Backspace
 /// takes a character away, Enter presses the selected button, which is
@@ -782,17 +890,8 @@ fn navigate_with_keys(
     let renaming = matches!(list.mode, RowMode::Renaming { .. });
     if renaming {
         for input in typed.read() {
-            if input.state != ButtonState::Pressed {
-                continue;
-            }
-            match &input.logical_key {
-                Key::Backspace => list.erase(),
-                Key::Enter | Key::Escape | Key::Tab => {}
-                _ => {
-                    if let Some(text) = &input.text {
-                        list.type_text(text);
-                    }
-                }
+            if let RowMode::Renaming { typed, .. } = &mut list.mode {
+                type_key(typed, input, fits_world_name);
             }
         }
     } else {
@@ -861,40 +960,46 @@ fn show_button_state(
         .selected_row()
         .and_then(|row| list.worlds.get(row))
         .map(|world| WorldListAction::Open(world.id));
+    let selectable = list.buttons().concat();
     for (action, hovered, pressed, mut state) in &mut buttons {
+        let open = selectable.contains(action);
         state.set_if_neq(ControlState {
-            focused: list.selection == *action,
-            hovered: hovered.get(),
-            pressed,
+            focused: open && list.selection == *action,
+            hovered: open && hovered.get(),
+            pressed: open && pressed,
             current: row == Some(*action),
         });
     }
 }
 
-/// The line under the list's name: how many worlds there are, or in red
-/// why the last rename or delete did not happen.
-fn show_status(list: Res<WorldList>, mut hints: Query<(&mut Text, &mut Ink), With<SubmenuHint>>) {
-    let (wanted, paint) = match &list.problem {
-        Some(problem) => (problem.clone(), Paint::Danger),
-        None => (world_count_text(list.worlds.len()), Paint::SecondaryText),
-    };
-    for (mut text, mut shown) in &mut hints {
-        if text.0 != wanted {
-            text.0.clone_from(&wanted);
-        }
-        shown.set_if_neq(Ink::new(paint));
+/// The selected row has a **Play** button.
+fn show_play_button(list: Res<WorldList>, mut buttons: Query<(&PlayButton, &mut Visibility)>) {
+    let row = list.selected_row().and_then(|row| list.worlds.get(row));
+    for (button, mut visibility) in &mut buttons {
+        visibility.set_if_neq(if row.is_some_and(|world| world.id == button.0) {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
     }
 }
 
-/// The name field shows what was typed so far.
-fn show_typed_name(
+/// The name field shows what was typed so far, and the list says why the last
+/// rename or delete did not happen.
+fn show_texts(
     list: Res<WorldList>,
-    mut texts: Query<&mut Text, With<FieldText>>,
-    mut hints: Query<&mut Node, With<FieldHint>>,
+    mut fields: Query<&mut TextField>,
+    mut problems: Query<&mut Text, With<ProblemText>>,
 ) {
     if let RowMode::Renaming { typed, .. } = &list.mode {
-        show_typed(typed, &mut texts, &mut hints);
+        for mut field in &mut fields {
+            field.set_if_neq(TextField {
+                typed: typed.clone(),
+                focused: true,
+            });
+        }
     }
+    show_problem(list.problem.as_deref(), &mut problems);
 }
 
 /// Where the list scrolls to, in logical pixels from its top: `scroll`
@@ -927,8 +1032,11 @@ fn scroll_list(
     mut list: ResMut<WorldList>,
     mut containers: Query<(&mut ScrollPosition, &ComputedNode), With<WorldRows>>,
 ) {
+    // The list does not move behind the dialog.
+    let asking = matches!(list.mode, RowMode::Deleting { .. });
     let turned: f32 = wheel
         .read()
+        .filter(|_| !asking)
         .map(|turn| match turn.unit {
             MouseScrollUnit::Line => turn.y * WHEEL_STEP,
             MouseScrollUnit::Pixel => turn.y,
@@ -941,7 +1049,7 @@ fn scroll_list(
     };
     let mut laid_out = false;
     for (mut scroll, node) in &mut containers {
-        let view = node.size().y * node.inverse_scale_factor();
+        let view = node.size().y * node.inverse_scale_factor() - UNDER_ROWS;
         // Before the first layout the list has no height to scroll in.
         if view <= 0.0 {
             continue;
@@ -973,18 +1081,19 @@ fn on_world_list_action(
     if screen.is_none_or(|screen| *screen.get() != MenuScreen::WorldList) {
         return;
     }
-    // While a row renames or asks, the buttons of the other rows and Back
-    // cannot be pressed.
+    // While a row renames or the dialog asks, no other button can be
+    // pressed.
     if !list.buttons().concat().contains(action) {
         return;
     }
     list.selection = *action;
     match *action {
         WorldListAction::Back => go_back(&mut next),
-        WorldListAction::Edit(id) => list.start_renaming(id),
+        WorldListAction::NewWorld => next.set(MenuScreen::NewWorld),
+        WorldListAction::Rename(id) => list.start_renaming(id),
         WorldListAction::Delete(id) => list.ask_to_delete(id),
         WorldListAction::SaveName => list.save_name(folder.as_deref()),
-        WorldListAction::CancelEdit | WorldListAction::CancelDelete => list.cancel(),
+        WorldListAction::CancelRename | WorldListAction::CancelDelete => list.cancel(),
         WorldListAction::ConfirmDelete => list.delete(folder.as_deref()),
         WorldListAction::Open(id) => {
             enter_saved_world(&mut commands, folder.as_deref(), id);
@@ -1024,12 +1133,14 @@ pub(super) fn enter_saved_world(
 mod tests {
     use super::*;
     use bevy::ecs::message::Messages;
+    use bevy::input::{ButtonState, keyboard::Key};
     use bevy::state::app::StatesPlugin;
     use bevy::ui_widgets::Activate;
 
     use crate::app_state::AppState;
     use crate::menu::main_menu::{MainMenuPlugin, MenuAction, MenuScreen, SAVED_WORLDS_LABEL};
     use crate::menu::submenu::{BACK_KEY, BACK_LABEL, Submenu};
+    use crate::save::{MAX_WORLD_NAME_CHARS, game_version};
 
     /// How often the main menu was entered and left: the scene behind it is
     /// there from the one to the other.
@@ -1185,6 +1296,8 @@ mod tests {
             .map(|id| ListedWorld {
                 id,
                 name: String::new(),
+                seed: WorldSeed::chosen(7),
+                version: game_version(),
                 saved: None,
             })
             .collect();
@@ -1212,6 +1325,8 @@ mod tests {
             WorldId::parse(id).map(|id| ListedWorld {
                 id,
                 name: name.to_owned(),
+                seed: WorldSeed::chosen(7),
+                version: game_version(),
                 saved: seconds.map(|s| SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(s)),
             })
         };
@@ -1229,11 +1344,12 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_list_keeps_back_selected() {
+    fn an_empty_list_moves_between_back_and_new_world() {
         let mut list = list_of(0);
         list.move_selection(1, 0);
-        list.move_selection(0, 1);
         assert_eq!(list.selection, WorldListAction::Back);
+        list.move_selection(0, 1);
+        assert_eq!(list.selection, WorldListAction::NewWorld);
     }
 
     #[test]
@@ -1291,6 +1407,10 @@ mod tests {
 
         use super::*;
         use crate::difficulty::Difficulty;
+        use crate::menu::ControlsPlugin;
+        use crate::menu::new_world::{NewWorldAction, NewWorldPlugin};
+        use crate::menu::text_field::FieldHint;
+        use crate::menu::{inside, laid_out_menu, place_of};
         use crate::modes::GameMode;
         use crate::save::file::write_world;
         use crate::save::metadata::WorldSettings;
@@ -1351,39 +1471,29 @@ mod tests {
                 .ok()
         }
 
-        /// The labels of the rows that tell when their world was last
-        /// saved, from the top; an empty text for a row that shows none.
-        fn saved_labels(app: &mut App) -> Vec<String> {
+        /// What the part `C` of each row reads, from the top.
+        fn lines_of_rows<C: Component>(app: &mut App) -> Vec<String> {
             let mut containers = app
                 .world_mut()
                 .query_filtered::<&Children, With<WorldRows>>();
-            let row_entities: Vec<Entity> = containers
+            let rows: Vec<Entity> = containers
                 .iter(app.world())
                 .flat_map(|children| children.iter())
                 .collect();
-            let world = app.world();
-            row_entities
-                .into_iter()
-                .map(|row| {
-                    world
-                        .get::<Children>(row)
-                        .into_iter()
-                        .flatten()
-                        .filter(|child| world.get::<LastSavedLabel>(**child).is_some())
-                        .find_map(|child| {
-                            let shown = world
-                                .get::<Node>(*child)
-                                .is_some_and(|node| node.display != Display::None);
-                            let text = world.get::<Text>(*child)?;
-                            Some(if shown { text.0.clone() } else { String::new() })
-                        })
-                        .unwrap_or_default()
+            let mut parts = app.world_mut().query_filtered::<&Text, With<C>>();
+            let mut children = app.world_mut().query::<&Children>();
+            let (parts, children) = (parts.query(app.world()), children.query(app.world()));
+            rows.into_iter()
+                .filter_map(|row| {
+                    let mut below = children.iter_descendants(row);
+                    below.find_map(|node| parts.get(node).ok())
                 })
+                .map(|text| text.0.clone())
                 .collect()
         }
 
         fn titles_of_rows(app: &mut App) -> Vec<String> {
-            rows(app).into_iter().map(|(title, _)| title).collect()
+            lines_of_rows::<RowTitle>(app)
         }
 
         #[test]
@@ -1435,7 +1545,7 @@ mod tests {
             let id = save_world(&folder, "aaaaaaaa", "Green Hills");
             assert!(id.is_some(), "saved");
             let mut app = app_with_folder(&folder);
-            let labels = saved_labels(&mut app);
+            let labels = lines_of_rows::<LastSavedLabel>(&mut app);
             assert_eq!(labels.len(), 1, "one row: {labels:?}");
             let local = chrono::DateTime::<chrono::Local>::from(
                 SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000),
@@ -1454,7 +1564,12 @@ mod tests {
             app.add_plugins((MinimalPlugins, StatesPlugin))
                 .init_resource::<ButtonInput<KeyCode>>()
                 .init_state::<AppState>()
-                .add_plugins((MainMenuPlugin, WorldListPlugin));
+                .add_plugins((
+                    MainMenuPlugin,
+                    WorldListPlugin,
+                    NewWorldPlugin,
+                    ControlsPlugin,
+                ));
             app.update();
             activate(&mut app, MenuAction::SavedWorlds);
             app.update();
@@ -1462,9 +1577,11 @@ mod tests {
         }
 
         fn open_buttons(app: &mut App) -> Vec<WorldId> {
-            let mut q = app.world_mut().query::<&WorldListAction>();
+            // Of the rows: the Play button in a row opens its world too.
+            let mut q = app.world_mut().query::<(&WorldListAction, &ButtonKind)>();
             q.iter(app.world())
-                .filter_map(|action| match action {
+                .filter(|(_, kind)| **kind == ButtonKind::Row)
+                .filter_map(|(action, _)| match action {
                     WorldListAction::Open(id) => Some(*id),
                     _ => None,
                 })
@@ -1487,52 +1604,7 @@ mod tests {
             let texts = texts_in_submenus(&mut app);
             assert!(texts.iter().any(|t| t == "Green Hills"), "{texts:?}");
             assert!(texts.iter().any(|t| t == "Sandbox"), "{texts:?}");
-            // A named world shows its id too, below its name.
-            assert!(texts.iter().any(|t| t == "aaaaaaaa"), "{texts:?}");
             assert!(back_button(&mut app).is_some(), "Back is still there");
-        }
-
-        /// The title and the subtitle each row shows, from the top. A row
-        /// without a subtitle has `None`.
-        fn rows(app: &mut App) -> Vec<(String, Option<String>)> {
-            let mut containers = app
-                .world_mut()
-                .query_filtered::<&Children, With<WorldRows>>();
-            let row_entities: Vec<Entity> = containers
-                .iter(app.world())
-                .flat_map(|children| children.iter())
-                .collect();
-            row_entities
-                .into_iter()
-                .map(|row| {
-                    let mut title = None;
-                    let mut subtitle = None;
-                    let mut stack = vec![row];
-                    let mut seen_button = false;
-                    while let Some(entity) = stack.pop() {
-                        let world = app.world();
-                        if entity != row && world.get::<WorldListAction>(entity).is_some() {
-                            seen_button = true;
-                            continue;
-                        }
-                        if let Some(text) = world.get::<Text>(entity) {
-                            let shown = world
-                                .get::<Node>(entity)
-                                .is_none_or(|node| node.display != Display::None);
-                            if world.get::<RowSubtitle>(entity).is_some() {
-                                subtitle = shown.then(|| text.0.clone());
-                            } else if title.is_none() {
-                                title = Some(text.0.clone());
-                            }
-                        }
-                        if let Some(children) = world.get::<Children>(entity) {
-                            stack.extend(children.iter().rev());
-                        }
-                    }
-                    assert!(seen_button, "every row has buttons");
-                    (title.unwrap_or_default(), subtitle)
-                })
-                .collect()
         }
 
         fn files(folder: &DataFolder) -> Vec<String> {
@@ -1595,7 +1667,7 @@ mod tests {
             let id = save_world(&folder, "aaaaaaaa", "Green Hills");
             let mut app = app_with_folder(&folder);
             let Some(id) = id else { return };
-            activate(&mut app, WorldListAction::Edit(id));
+            activate(&mut app, WorldListAction::Rename(id));
             assert_eq!(typed(&app).as_deref(), Some("Green Hills"));
             let texts = texts_in_submenus(&mut app);
             for wanted in [SAVE_NAME_LABEL, CANCEL_LABEL] {
@@ -1608,21 +1680,18 @@ mod tests {
         }
 
         #[test]
-        fn renaming_in_the_list_changes_the_title_and_keeps_the_id_below_it() {
+        fn renaming_in_the_list_changes_the_title_and_keeps_the_file() {
             let (folder, _guard) = scratch();
             let id = save_world(&folder, "aB3dE9xK", "aB3dE9xK");
             let mut app = app_with_folder(&folder);
             let Some(id) = id else { return };
-            assert_eq!(rows(&mut app), vec![("aB3dE9xK".to_owned(), None)]);
-            activate(&mut app, WorldListAction::Edit(id));
+            assert_eq!(titles_of_rows(&mut app), ["aB3dE9xK"]);
+            activate(&mut app, WorldListAction::Rename(id));
             clear_field(&mut app);
             type_text(&mut app, "Zoë's world: #2");
             activate(&mut app, WorldListAction::SaveName);
             app.update();
-            assert_eq!(
-                rows(&mut app),
-                vec![("Zoë's world: #2".to_owned(), Some("aB3dE9xK".to_owned()))]
-            );
+            assert_eq!(titles_of_rows(&mut app), ["Zoë's world: #2"]);
             assert_eq!(files(&folder), vec!["aB3dE9xK.wlworld".to_owned()]);
         }
 
@@ -1633,7 +1702,7 @@ mod tests {
             let Some(id) = id else { return };
             {
                 let mut app = app_with_folder(&folder);
-                activate(&mut app, WorldListAction::Edit(id));
+                activate(&mut app, WorldListAction::Rename(id));
                 clear_field(&mut app);
                 type_text(&mut app, "New name");
                 // Enter presses Save, which is selected.
@@ -1641,10 +1710,7 @@ mod tests {
             }
             // A new start of the game reads the name from the save.
             let mut app = app_with_folder(&folder);
-            assert_eq!(
-                rows(&mut app),
-                vec![("New name".to_owned(), Some("aB3dE9xK".to_owned()))]
-            );
+            assert_eq!(titles_of_rows(&mut app), ["New name"]);
             assert_eq!(files(&folder), vec!["aB3dE9xK.wlworld".to_owned()]);
         }
 
@@ -1654,7 +1720,7 @@ mod tests {
             let id = save_world(&folder, "aaaaaaaa", "Kept");
             let mut app = app_with_folder(&folder);
             let Some(id) = id else { return };
-            activate(&mut app, WorldListAction::Edit(id));
+            activate(&mut app, WorldListAction::Rename(id));
             clear_field(&mut app);
             type_text(&mut app, "   ");
             activate(&mut app, WorldListAction::SaveName);
@@ -1678,7 +1744,7 @@ mod tests {
             let id = save_world(&folder, "aaaaaaaa", "Kept");
             let mut app = app_with_folder(&folder);
             let Some(id) = id else { return };
-            activate(&mut app, WorldListAction::Edit(id));
+            activate(&mut app, WorldListAction::Rename(id));
             let hints = |app: &mut App| -> Vec<bool> {
                 app.update();
                 let mut hints = app.world_mut().query_filtered::<&Node, With<FieldHint>>();
@@ -1700,7 +1766,7 @@ mod tests {
             let id = save_world(&folder, "aaaaaaaa", "Kept");
             let mut app = app_with_folder(&folder);
             let Some(id) = id else { return };
-            activate(&mut app, WorldListAction::Edit(id));
+            activate(&mut app, WorldListAction::Rename(id));
             clear_field(&mut app);
             type_text(&mut app, &"é".repeat(MAX_WORLD_NAME_CHARS + 5));
             assert_eq!(
@@ -1716,11 +1782,11 @@ mod tests {
             let mut app = app_with_folder(&folder);
             let Some(id) = id else { return };
             for leave in [0, 1] {
-                activate(&mut app, WorldListAction::Edit(id));
+                activate(&mut app, WorldListAction::Rename(id));
                 clear_field(&mut app);
                 type_text(&mut app, "Thrown away");
                 if leave == 0 {
-                    activate(&mut app, WorldListAction::CancelEdit);
+                    activate(&mut app, WorldListAction::CancelRename);
                 } else {
                     tap(&mut app, BACK_KEY);
                 }
@@ -1731,10 +1797,7 @@ mod tests {
                     Some(MenuScreen::WorldList),
                     "the back key leaves the field first, not the list"
                 );
-                assert_eq!(
-                    rows(&mut app),
-                    vec![("Kept".to_owned(), Some("aaaaaaaa".to_owned()))]
-                );
+                assert_eq!(titles_of_rows(&mut app), ["Kept"]);
             }
         }
 
@@ -1744,7 +1807,7 @@ mod tests {
             let id = save_world(&folder, "aaaaaaaa", "A");
             let mut app = app_with_folder(&folder);
             let Some(id) = id else { return };
-            activate(&mut app, WorldListAction::Edit(id));
+            activate(&mut app, WorldListAction::Rename(id));
             assert_eq!(selection(&app), WorldListAction::SaveName);
             tap(&mut app, KeyCode::ArrowDown);
             tap(&mut app, KeyCode::Space);
@@ -1764,7 +1827,11 @@ mod tests {
             let texts = texts_in_submenus(&mut app);
             assert!(
                 texts.contains(&delete_question("Green Hills")),
-                "the row asks: {texts:?}"
+                "the dialog asks: {texts:?}"
+            );
+            assert!(
+                texts.iter().any(|text| text == DELETE_WARNING),
+                "it says what is lost: {texts:?}"
             );
             assert_eq!(
                 selection(&app),
@@ -1787,10 +1854,7 @@ mod tests {
             app.update();
             assert_eq!(files(&folder), vec!["bbbbbbbb.wlworld".to_owned()]);
             assert_eq!(open_buttons(&mut app), vec![kept]);
-            assert_eq!(
-                rows(&mut app),
-                vec![("Kept".to_owned(), Some("bbbbbbbb".to_owned()))]
-            );
+            assert_eq!(titles_of_rows(&mut app), ["Kept"]);
         }
 
         #[test]
@@ -1803,19 +1867,21 @@ mod tests {
                 activate(&mut app, WorldListAction::Delete(id));
                 match leave {
                     0 => activate(&mut app, WorldListAction::CancelDelete),
-                    // Cancel is selected when the row asks.
+                    // Keep it is selected when the dialog asks.
                     1 => tap(&mut app, KeyCode::Enter),
                     _ => tap(&mut app, BACK_KEY),
                 }
                 app.update();
                 assert_eq!(files(&folder), vec!["aaaaaaaa.wlworld".to_owned()]);
                 assert_eq!(open_buttons(&mut app), vec![id]);
+                let texts = texts_in_submenus(&mut app);
+                assert!(!texts.contains(&delete_question("Kept")), "{texts:?}");
                 assert_eq!(screen(&app), Some(MenuScreen::WorldList));
             }
         }
 
         #[test]
-        fn while_a_row_asks_no_other_button_can_be_pressed() {
+        fn while_the_dialog_asks_no_other_button_can_be_pressed() {
             let (folder, _guard) = scratch();
             let asked = save_world(&folder, "aaaaaaaa", "Asked");
             let other = save_world(&folder, "bbbbbbbb", "Other");
@@ -1846,12 +1912,14 @@ mod tests {
             };
             assert_eq!(selection(&app), WorldListAction::Open(first));
             tap(&mut app, KeyCode::ArrowRight);
-            assert_eq!(selection(&app), WorldListAction::Edit(first));
+            assert_eq!(selection(&app), WorldListAction::Rename(first));
             tap(&mut app, KeyCode::ArrowDown);
-            assert_eq!(selection(&app), WorldListAction::Edit(second));
+            assert_eq!(selection(&app), WorldListAction::Rename(second));
             tap(&mut app, KeyCode::ArrowRight);
             assert_eq!(selection(&app), WorldListAction::Delete(second));
             tap(&mut app, KeyCode::ArrowDown);
+            assert_eq!(selection(&app), WorldListAction::NewWorld);
+            tap(&mut app, KeyCode::ArrowLeft);
             assert_eq!(selection(&app), WorldListAction::Back);
             tap(&mut app, KeyCode::ArrowDown);
             assert_eq!(selection(&app), WorldListAction::Open(first), "round");
@@ -1912,6 +1980,172 @@ mod tests {
             assert_eq!(state(&app), AppState::InGame);
             let open = app.world().get_resource::<crate::save::OpenWorld>();
             assert_eq!(open.map(|o| o.id), Some(second));
+        }
+
+        #[test]
+        fn a_row_shows_the_seed_and_the_version_of_its_world() {
+            // specification/MENUS.md, The world list: the seed, so the player
+            // can share it, and the version. The save is written with seed 7
+            // by this version of the game.
+            let (folder, _guard) = scratch();
+            let id = save_world(&folder, "aaaaaaaa", "Green Hills");
+            assert!(id.is_some(), "saved");
+            let mut app = app_with_folder(&folder);
+            let details = lines_of_rows::<RowDetails>(&mut app).concat();
+            let version = format!("Version {}", game_version());
+            assert!(details.starts_with("Seed 7 "), "{details}");
+            assert!(details.ends_with(&version), "{details}");
+        }
+
+        #[test]
+        fn only_the_selected_row_has_a_play_button() {
+            // specification/INTERFACE.md, World list. The row stays the
+            // selected one while one of its other buttons is selected.
+            let (folder, _guard) = scratch();
+            let first = save_world(&folder, "aaaaaaaa", "First");
+            let second = save_world(&folder, "bbbbbbbb", "Second");
+            let mut app = app_with_folder(&folder);
+            let mut shown = |key| {
+                tap(&mut app, key);
+                let mut buttons = app.world_mut().query::<(&PlayButton, &Visibility)>();
+                let shown: Vec<WorldId> = buttons
+                    .iter(app.world())
+                    .filter(|(_, visibility)| **visibility != Visibility::Hidden)
+                    .map(|(button, _)| button.0)
+                    .collect();
+                shown
+            };
+            assert_eq!(shown(KeyCode::ArrowRight), Vec::from_iter(first));
+            assert_eq!(shown(KeyCode::ArrowDown), Vec::from_iter(second));
+            assert_eq!(shown(KeyCode::ArrowDown), [], "no row is selected");
+        }
+
+        #[test]
+        fn a_row_that_scrolls_under_the_resting_pointer_is_not_selected() {
+            // specification/INTERFACE.md, Controls and their states: the
+            // keyboard acts on the focused control. Rows that the keys scroll
+            // under a resting pointer do not take that away.
+            use bevy::window::PrimaryWindow;
+            let (folder, _guard) = scratch();
+            let first = save_world(&folder, "aaaaaaaa", "First");
+            let second = save_world(&folder, "bbbbbbbb", "Second");
+            let mut app = app_with_folder(&folder);
+            let (Some(first), Some(second)) = (first, second) else {
+                return;
+            };
+            let window = app.world_mut().spawn((Window::default(), PrimaryWindow));
+            let window = window.id();
+            let point = |app: &mut App, at: Vec2| {
+                if let Some(mut window) = app.world_mut().get_mut::<Window>(window) {
+                    window.set_cursor_position(Some(at));
+                }
+            };
+            point(&mut app, Vec2::splat(300.0));
+            app.update();
+            let mut rows = app.world_mut().query::<(Entity, &WorldListAction)>();
+            let under: Vec<Entity> = rows
+                .iter(app.world())
+                .filter(|(_, action)| **action == WorldListAction::Open(second))
+                .map(|(row, _)| row)
+                .collect();
+            for row in under {
+                app.world_mut().entity_mut(row).insert(Hovered(true));
+            }
+            app.update();
+            let selected = WorldListAction::Open(first);
+            assert_eq!(selection(&app), selected, "the pointer rests");
+            point(&mut app, Vec2::splat(310.0));
+            app.update();
+            let selected = WorldListAction::Open(second);
+            assert_eq!(selection(&app), selected, "the pointer moved on the row");
+        }
+
+        #[test]
+        fn new_world_opens_its_screen_and_back_returns_to_the_list() {
+            // specification/MENUS.md, The world list and Submenus: the way
+            // back leads to the menu a submenu came from.
+            let (folder, _guard) = scratch();
+            assert!(save_world(&folder, "aaaaaaaa", "Kept").is_some());
+            let mut app = app_with_folder(&folder);
+            for leave in [0, 1] {
+                activate(&mut app, WorldListAction::NewWorld);
+                app.update();
+                assert_eq!(screen(&app), Some(MenuScreen::NewWorld));
+                if leave == 0 {
+                    activate(&mut app, NewWorldAction::Back);
+                } else {
+                    tap(&mut app, BACK_KEY);
+                }
+                app.update();
+                assert_eq!(screen(&app), Some(MenuScreen::WorldList));
+                assert_eq!(selection(&app), WorldListAction::NewWorld);
+            }
+        }
+
+        #[test]
+        fn the_list_and_the_dialog_fit_the_window_and_every_row_can_be_reached() {
+            // specification/INTERFACE.md, The look: a panel is never cut off,
+            // down to the smallest window. game-mechanics/INTERFACE.md,
+            // Interface: screens: five rows are visible, so the sixth of
+            // eight worlds is the first the list has to scroll for.
+            let (folder, _guard) = scratch();
+            for at in 0..8 {
+                assert!(save_world(&folder, &format!("aaaaaaa{at}"), "World").is_some());
+            }
+            for size in [crate::app::SMALLEST_WINDOW, Vec2::new(1280.0, 720.0)] {
+                let mut app = laid_out_menu(1.0, size, folder.clone());
+                activate(&mut app, MenuAction::SavedWorlds);
+                for _ in 0..3 {
+                    app.update();
+                }
+                let window = Rect::from_corners(Vec2::ZERO, size);
+                let place = |app: &mut App, wanted| {
+                    place_of::<WorldListAction>(app, |action| *action == wanted)
+                        .map(|(place, _)| place)
+                        .unwrap_or(Rect::EMPTY)
+                };
+                for button in [WorldListAction::Back, WorldListAction::NewWorld] {
+                    let button = place(&mut app, button);
+                    assert!(inside(button, window), "{button:?} in {window:?}");
+                }
+                let area = place_of::<WorldRows>(&mut app, |_| true);
+                assert!(area.is_some(), "the list is laid out");
+                let Some((area, _)) = area else { return };
+                assert!(inside(area, window), "{area:?} in {window:?}");
+                let worlds = app.world().resource::<WorldList>().worlds.clone();
+                for (at, world) in worlds.iter().enumerate() {
+                    let row = place(&mut app, WorldListAction::Open(world.id));
+                    let seen = inside(row, area);
+                    assert_eq!(
+                        seen,
+                        at < 5,
+                        "row {at} before the list scrolls: {row:?} in {area:?}"
+                    );
+                }
+                for world in &worlds {
+                    app.world_mut().resource_mut::<WorldList>().selection =
+                        WorldListAction::Open(world.id);
+                    app.world_mut().resource_mut::<WorldList>().reveal = true;
+                    for _ in 0..2 {
+                        app.update();
+                    }
+                    let row = place(&mut app, WorldListAction::Open(world.id));
+                    assert!(inside(row, area), "{row:?} in {area:?} at {size}");
+                }
+                if let Some(world) = worlds.first() {
+                    activate(&mut app, WorldListAction::Delete(world.id));
+                }
+                for _ in 0..2 {
+                    app.update();
+                }
+                for button in [
+                    WorldListAction::CancelDelete,
+                    WorldListAction::ConfirmDelete,
+                ] {
+                    let button = place(&mut app, button);
+                    assert!(inside(button, window), "{button:?} in {window:?}");
+                }
+            }
         }
     }
 }

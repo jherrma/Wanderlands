@@ -421,15 +421,13 @@ pub const BUTTON_HEIGHT: f32 = 44.0;
 pub const COLUMN_BUTTON_HEIGHT: f32 = 48.0;
 /// The width of a menu button.
 pub const BUTTON_WIDTH: f32 = 316.0;
-/// The width of a button inside a row.
-pub const ROW_BUTTON_WIDTH: f32 = 112.0;
 /// The width of the column a submenu lays its rows out in: the inside of an
 /// 800 wide panel.
 pub const CONTENT_WIDTH: f32 = 752.0;
-/// The height of a row of a list.
+/// The height of a row of the settings.
 pub const ROW_HEIGHT: f32 = 66.0;
 /// The width of the edge of a list row, which is its ring while it is selected,
-/// of a focused text field and of a slider's knob.
+/// and of a slider's knob.
 pub const EDGE_WIDTH: f32 = 2.0;
 /// The space between a panel's edge and what it holds.
 pub const PANEL_PADDING: f32 = 24.0;

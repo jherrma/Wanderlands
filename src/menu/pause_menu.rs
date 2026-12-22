@@ -885,8 +885,8 @@ mod tests {
 
             click(&mut app, MenuAction::NewWorld);
             assert_eq!(menu_screen(&app), Some(MenuScreen::NewWorld));
-            click(&mut app, NewWorldAction::Create);
-            assert_eq!(state(&app), AppState::InGame, "Create world starts play");
+            click(&mut app, NewWorldAction::Start);
+            assert_eq!(state(&app), AppState::InGame, "Start starts play");
             assert!(!menu_open(&mut app), "play starts without the in-game menu");
 
             tap(&mut app, KeyCode::Escape);
