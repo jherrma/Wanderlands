@@ -75,7 +75,7 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 - The selected slot has a thick green ring with a soft green glow.
 - The hotbar shows no name plate for the selected item.
 - Directly above the hotbar, together as wide as it, sit the health bar at the left and the hunger bar at the right (`PLAYER.md`, Health and Hunger). The air bar appears above the hunger bar, and only while air is not full (`PLAYER.md`, Air).
-- Each status bar is a small rounded glass sheet with its icon at the left, a row of segments in its colour (how many: `PLAYER.md`, Health, Hunger and Air; `game-mechanics/INTERFACE.md`, Interface: HUD) (health red, hunger orange, air blue) and, on the health and the hunger bar, the value as a number at the right. The air bar shows no number. Segments that are not filled show in the empty segment colour (Interface: colour schemes).
+- Each status bar is a small rounded glass sheet with its icon at the left, a row of segments in its colour (how many: `PLAYER.md`, Health, Hunger and Air; `game-mechanics/INTERFACE.md`, Interface: HUD) (health red, hunger orange, air blue), which fills the rest of the sheet. No status bar shows a number. Segments that are not filled show in the empty segment colour (Interface: colour schemes).
 
 ## Compass screen
 
