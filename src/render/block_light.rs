@@ -275,4 +275,25 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn a_block_face_is_lit_by_its_share_of_the_open_sky_and_is_never_black() {
+        // game-mechanics/LIGHT.md, Light sources: a face shows the share of the
+        // open sky's light that reaches it, never brighter than full daylight,
+        // or the light from blocks where that is brighter, and is never darker
+        // than at light level 0. As above, this checks the lighting step
+        // itself.
+        let code = code();
+        for wanted in [
+            "lost = in.uv_b.y;",
+            "min(sky.rgb, daylight_on(input, 1.0)) * share_of_open_sky(lost)",
+            "max(lit, daylight_on(input, from_blocks) * BLOCK_LIGHT_COLOUR)",
+            "max(lit, daylight_on(input, DARKEST))",
+        ] {
+            assert!(
+                code.contains(wanted),
+                "the lighting step of blocks lacks `{wanted}`"
+            );
+        }
+    }
 }
