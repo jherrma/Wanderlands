@@ -8,18 +8,25 @@ use bevy::{picking::hover::Hovered, prelude::*, ui_widgets::Button};
 use crate::glass::GLASS_EDGE;
 use crate::text::font::painted_text;
 use crate::theme::{
-    BUTTON_CORNER, BUTTON_HEIGHT, BUTTON_WIDTH, CARD_CORNER, COLUMN_BUTTON_HEIGHT, CONTENT_WIDTH,
-    EDGE_WIDTH, Edge, Fill, Glow, Ink, Paint, ROW_BUTTON_WIDTH, Ring, SPACE_INSIDE, TextStyle,
-    focus_ring,
+    BUTTON_CORNER, BUTTON_HEIGHT, BUTTON_WIDTH, COLUMN_BUTTON_HEIGHT, Edge, Fill, Glow, Ink, Paint,
+    Ring, TextStyle, focus_ring,
 };
 
 /// How far a pressed button moves down (`game-mechanics/INTERFACE.md`,
 /// Interface: shapes).
 const PRESSED_DOWN: f32 = 1.0;
 
-/// The width of a button at the foot of a panel, as the approved mockups draw
-/// it (`assets-src/ui-mockups/`).
+/// The sizes of the buttons at the foot of a panel, of those of a dialog, of
+/// that of the death screen and of those inside a row, as the approved mockups draw them
+/// (`assets-src/ui-mockups/`).
 const FOOT_BUTTON_WIDTH: f32 = 140.0;
+const PRIMARY_FOOT_BUTTON_WIDTH: f32 = 180.0;
+const DIALOG_BUTTON_WIDTH: f32 = 190.0;
+const DEATH_BUTTON_WIDTH: f32 = 280.0;
+const ROW_BUTTON_HEIGHT: f32 = 36.0;
+/// The width of the buttons of the in-game menu (`game-mechanics/INTERFACE.md`,
+/// Interface: screens).
+const PAUSE_BUTTON_WIDTH: f32 = 312.0;
 
 /// What a button is.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -171,19 +178,57 @@ pub(super) fn foot_button<A: Component>(action: A, label: &str) -> impl Bundle +
     )
 }
 
-/// A row of a list as wide as a menu button, such as a difficulty level.
-pub(super) fn choice_row_button<A: Component>(action: A, label: &str) -> impl Bundle + use<A> {
-    sized_button(action, label, ButtonKind::Row, BUTTON_WIDTH, BUTTON_HEIGHT)
+/// The primary button at the foot of a panel, such as **Start**.
+pub(super) fn primary_foot_button<A: Component>(action: A, label: &str) -> impl Bundle + use<A> {
+    sized_button(
+        action,
+        label,
+        ButtonKind::Plain,
+        PRIMARY_FOOT_BUTTON_WIDTH,
+        BUTTON_HEIGHT,
+    )
 }
 
-/// A narrower button that sits inside a row, such as **Edit** and
-/// **Save** of a saved world.
-pub(super) fn row_button<A: Component>(
+/// One of the two buttons of a dialog.
+pub(super) fn dialog_button<A: Component>(
     action: A,
     label: &str,
     kind: ButtonKind,
 ) -> impl Bundle + use<A> {
-    sized_button(action, label, kind, ROW_BUTTON_WIDTH, BUTTON_HEIGHT)
+    sized_button(action, label, kind, DIALOG_BUTTON_WIDTH, BUTTON_HEIGHT)
+}
+
+/// A button of the in-game menu.
+pub(super) fn pause_button<A: Component>(action: A, label: &str) -> impl Bundle + use<A> {
+    sized_button(
+        action,
+        label,
+        ButtonKind::Plain,
+        PAUSE_BUTTON_WIDTH,
+        BUTTON_HEIGHT,
+    )
+}
+
+/// The button of the death screen.
+pub(super) fn death_button<A: Component>(action: A, label: &str) -> impl Bundle + use<A> {
+    sized_button(
+        action,
+        label,
+        ButtonKind::Plain,
+        DEATH_BUTTON_WIDTH,
+        BUTTON_HEIGHT,
+    )
+}
+
+/// A smaller button, `width` wide, that sits inside a row, such as **Rename**
+/// of a saved world.
+pub(super) fn row_button<A: Component>(
+    action: A,
+    label: &str,
+    kind: ButtonKind,
+    width: f32,
+) -> impl Bundle + use<A> {
+    sized_button(action, label, kind, width, ROW_BUTTON_HEIGHT)
 }
 
 fn sized_button<A: Component>(
@@ -193,11 +238,6 @@ fn sized_button<A: Component>(
     width: f32,
     height: f32,
 ) -> impl Bundle + use<A> {
-    let edge = if kind == ButtonKind::Row {
-        EDGE_WIDTH
-    } else {
-        GLASS_EDGE
-    };
     (
         action,
         Button,
@@ -206,7 +246,7 @@ fn sized_button<A: Component>(
             width: px(width),
             height: px(height),
             flex_shrink: 0.0,
-            border: UiRect::all(px(edge)),
+            border: UiRect::all(px(GLASS_EDGE)),
             border_radius: BorderRadius::all(px(BUTTON_CORNER)),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
@@ -220,24 +260,6 @@ fn sized_button<A: Component>(
             Text::new(label),
             painted_text(TextStyle::Button, Paint::Text)
         )],
-    )
-}
-
-/// The frame of a row that holds a setting's name and its control: an inner
-/// card as wide as the content column. It is a button, so that pointing at
-/// it selects it; the control inside it shows the focus.
-pub(super) fn control_row<A: Component>(action: A, node: Node) -> impl Bundle {
-    (
-        action,
-        Button,
-        Hovered::default(),
-        Node {
-            width: px(CONTENT_WIDTH),
-            border_radius: BorderRadius::all(px(CARD_CORNER)),
-            padding: UiRect::axes(px(SPACE_INSIDE), px(0)),
-            ..node
-        },
-        Fill(Paint::Card),
     )
 }
 
@@ -306,7 +328,7 @@ mod tests {
         app.world_mut().resource_mut::<Settings>().colour_scheme = scheme;
         let button = app
             .world_mut()
-            .spawn(row_button(Nothing, "Play", kind))
+            .spawn(row_button(Nothing, "Play", kind, 84.0))
             .id();
         app.world_mut().entity_mut(button).insert(state);
         if disabled {

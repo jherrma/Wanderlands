@@ -904,12 +904,8 @@ pub(super) const BUILT_IN_ICONS: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/ui/icons/air.png"),
     ),
     (
-        "wanderlands:ui/air_bubble",
-        include_bytes!("../../assets/ui/icons/air_bubble.png"),
-    ),
-    (
-        "wanderlands:ui/air_bubble_burst",
-        include_bytes!("../../assets/ui/icons/air_bubble_burst.png"),
+        "wanderlands:ui/air_burst",
+        include_bytes!("../../assets/ui/icons/air_burst.png"),
     ),
     (
         "wanderlands:ui/equipment_body",
@@ -932,44 +928,8 @@ pub(super) const BUILT_IN_ICONS: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/ui/icons/health.png"),
     ),
     (
-        "wanderlands:ui/health_empty",
-        include_bytes!("../../assets/ui/icons/health_empty.png"),
-    ),
-    (
-        "wanderlands:ui/health_full",
-        include_bytes!("../../assets/ui/icons/health_full.png"),
-    ),
-    (
-        "wanderlands:ui/health_half",
-        include_bytes!("../../assets/ui/icons/health_half.png"),
-    ),
-    (
         "wanderlands:ui/hunger",
         include_bytes!("../../assets/ui/icons/hunger.png"),
-    ),
-    (
-        "wanderlands:ui/hunger_empty",
-        include_bytes!("../../assets/ui/icons/hunger_empty.png"),
-    ),
-    (
-        "wanderlands:ui/hunger_empty_saturated",
-        include_bytes!("../../assets/ui/icons/hunger_empty_saturated.png"),
-    ),
-    (
-        "wanderlands:ui/hunger_full",
-        include_bytes!("../../assets/ui/icons/hunger_full.png"),
-    ),
-    (
-        "wanderlands:ui/hunger_full_saturated",
-        include_bytes!("../../assets/ui/icons/hunger_full_saturated.png"),
-    ),
-    (
-        "wanderlands:ui/hunger_half",
-        include_bytes!("../../assets/ui/icons/hunger_half.png"),
-    ),
-    (
-        "wanderlands:ui/hunger_half_saturated",
-        include_bytes!("../../assets/ui/icons/hunger_half_saturated.png"),
     ),
     (
         "wanderlands:ui/warning_dark",

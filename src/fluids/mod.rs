@@ -16,9 +16,10 @@ use crate::blocks::access::BlockAccess;
 use std::marker::PhantomData;
 
 use bevy::ecs::component::Mutable;
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
-use crate::app_state::playing;
+use crate::app_state::{AppState, playing};
 use lava::{Lava, LavaRules};
 use water::Water;
 
@@ -54,6 +55,11 @@ pub trait FluidWorld: BlockAccess {
     /// or not: lava that world generation made has none. Lava with no
     /// flammable block near enough for a fire to start may be left out.
     fn lava_places(&self) -> Vec<IVec3>;
+    /// Whether the part of the world `pos` lies in is loaded. Fluids wait
+    /// where it is not.
+    fn is_loaded(&self, _pos: IVec3) -> bool {
+        true
+    }
     /// The places whose block or fluid level changed since the last call,
     /// each once, and forgets them. A freshly made world has no changed
     /// places, so its fluids stay at rest.
@@ -74,7 +80,102 @@ impl<W: FluidWorld + Resource<Mutability = Mutable>> Plugin for FluidsPlugin<W> 
     fn build(&self, app: &mut App) {
         app.init_resource::<Lava>()
             .init_resource::<Water>()
-            .add_systems(FixedUpdate, flow::<W>.run_if(playing));
+            .add_systems(OnEnter(AppState::InGame), rest)
+            .add_systems(FixedUpdate, flow::<W>.in_set(FluidsFlow).run_if(playing));
+    }
+}
+
+/// The system that lets the fluids flow at each game tick.
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct FluidsFlow;
+
+/// What still spread in the world the player was in before does not spread
+/// in the world they enter.
+fn rest(mut lava: ResMut<Lava>, mut water: ResMut<Water>) {
+    *lava = Lava::default();
+    *water = Water::default();
+}
+
+/// How far around a place that updates the world must be loaded, in blocks:
+/// an update reads and changes the places beside its own, and a change wakes
+/// the fluid beside that.
+const LOADED_AROUND: i32 = 2;
+
+/// Whether the world is loaded around `pos`, so that the fluid there can
+/// update as it would with the whole world loaded. Until then it waits
+/// (`specification/FLUIDS.md`, Water and the world).
+fn is_loaded_around(world: &(impl FluidWorld + ?Sized), pos: IVec3) -> bool {
+    [-LOADED_AROUND, LOADED_AROUND].iter().all(|&dx| {
+        [-LOADED_AROUND, LOADED_AROUND].iter().all(|&dz| {
+            world.is_loaded(IVec3::new(
+                pos.x.saturating_add(dx),
+                pos.y,
+                pos.z.saturating_add(dz),
+            ))
+        })
+    })
+}
+
+/// The fluids that still spread in the world, for saving it, for unloading a
+/// part of it and for going on after either. Without [`FluidsPlugin`]
+/// nothing flows.
+#[derive(SystemParam)]
+pub struct SpreadingFluids<'w> {
+    lava: Option<ResMut<'w, Lava>>,
+    water: Option<ResMut<'w, Water>>,
+}
+
+impl SpreadingFluids<'_> {
+    /// Whether fluids flow in this world.
+    pub fn flow(&self) -> bool {
+        self.lava.is_some() && self.water.is_some()
+    }
+
+    /// Takes out the places `wanted` accepts whose fluid still spreads, with
+    /// the ticks left until each updates. `changes` are the places that
+    /// changed since the last tick, whose fluids have yet to notice it.
+    pub fn take(
+        &mut self,
+        world: &impl FluidWorld,
+        changes: &[IVec3],
+        wanted: impl Fn(IVec3) -> bool,
+    ) -> Vec<(IVec3, u32)> {
+        let (Some(lava), Some(water)) = (self.lava.as_deref_mut(), self.water.as_deref_mut())
+        else {
+            return Vec::new();
+        };
+        for pos in schedule::near(changes) {
+            // Noticed at the next tick, one pace before the update.
+            if lava::is_lava(world, pos) {
+                lava.go_on(pos, LavaRules::SURFACE.ticks_per_block + 1);
+            } else if water::is_water(world, pos) {
+                water.go_on(pos, water::TICKS_PER_BLOCK + 1);
+            }
+        }
+        // A place that no longer holds the fluid it waited with has nothing
+        // left to spread.
+        let mut taken = lava.take_spreading(&wanted);
+        taken.retain(|&(pos, _)| lava::is_lava(world, pos));
+        let mut wet = water.take_spreading(&wanted);
+        wet.retain(|&(pos, _)| water::is_water(world, pos));
+        taken.append(&mut wet);
+        taken
+    }
+
+    /// Lets each fluid of `spreading` go on once its ticks left are over. A
+    /// place that holds no fluid is left out.
+    pub fn go_on(&mut self, world: &impl FluidWorld, spreading: &[(IVec3, u32)]) {
+        let (Some(lava), Some(water)) = (self.lava.as_deref_mut(), self.water.as_deref_mut())
+        else {
+            return;
+        };
+        for &(pos, ticks_left) in spreading {
+            if lava::is_lava(world, pos) {
+                lava.go_on(pos, ticks_left);
+            } else if water::is_water(world, pos) {
+                water.go_on(pos, ticks_left);
+            }
+        }
     }
 }
 

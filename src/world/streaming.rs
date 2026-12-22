@@ -37,10 +37,11 @@ use crate::blocks::state::{BlockStates, NO_STATES};
 use crate::blocks::state::{ORIENTATION, TREE_TYPE};
 use crate::blocks::tree_type::TreeType;
 use crate::fire::is_flammable;
+use crate::fluids::SpreadingFluids;
 use crate::inventory::drops::LyingItem;
 use crate::items::stack::ItemStack;
 use crate::player::movement::Body;
-use crate::save::ChunkStore;
+use crate::save::{ChunkStore, NewWorldSettings};
 use crate::worldgen::features::trees::clear_of_trees_tuned;
 use crate::worldgen::{Generated, Tuning, WorldSeed, generate_tuned, spawn_column_tuned};
 
@@ -773,6 +774,15 @@ impl MadeWorld {
         !self.touched.is_empty()
     }
 
+    /// The places changed since the fluids last looked.
+    pub fn fluid_touched(&self) -> Vec<IVec3> {
+        self.fluid_touched
+            .iter()
+            .copied()
+            .map(IVec3::from)
+            .collect()
+    }
+
     /// Takes the places changed since the fluids last looked.
     pub fn take_fluid_touched(&mut self) -> Vec<IVec3> {
         std::mem::take(&mut self.fluid_touched)
@@ -1442,15 +1452,22 @@ impl Plugin for ChunkStreamingPlugin {
 
 /// Starts the made world as the player leaves the menu for play. A world
 /// that is already there, opened from its save or with a seed chosen
-/// before, is kept; otherwise this is a new world: it gets a random seed
-/// (`specification/WORLD.md`, Seeds and generation), which the world keeps
-/// and its save stores, and the chunks where its player starts are made
-/// from that seed.
-fn start_made_world(mut commands: Commands, existing: Option<Res<MadeWorld>>) {
+/// before, is kept; otherwise this is a new world: it gets the seed the
+/// player chose for it or a random one (`specification/WORLD.md`, Seeds and
+/// generation), which the world keeps and its save stores, and the chunks
+/// where its player starts are made from that seed.
+fn start_made_world(
+    mut commands: Commands,
+    existing: Option<Res<MadeWorld>>,
+    chosen: Option<Res<NewWorldSettings>>,
+) {
     if existing.is_some() {
         return;
     }
-    match WorldSeed::random() {
+    match chosen
+        .and_then(|chosen| chosen.seed)
+        .map_or_else(WorldSeed::random, Ok)
+    {
         Ok(seed) => commands.insert_resource(MadeWorld::new_world(seed)),
         Err(error) => error!("no world is made: {error}"),
     }
@@ -1492,6 +1509,7 @@ fn follow_players(
     mut under_way: ResMut<ChunksUnderWay>,
     mut world: ResMut<MadeWorld>,
     mut store: Option<ResMut<ChunkStore>>,
+    mut fluids: SpreadingFluids,
 ) {
     // A world with no player in it yet keeps the chunks it has: those of a
     // new world's start are made before its player is put in.
@@ -1520,6 +1538,12 @@ fn follow_players(
     // The chunks done on other cores since the last frame; handing them
     // over changes nothing that is drawn.
     under_way.collect(world.bypass_change_detection());
+    // The fluids still spreading in a chunk that is unloaded wait with it.
+    if let Some(store) = store.as_deref_mut()
+        && world.made_chunks().any(|chunk| !wanted.contains(&chunk))
+    {
+        store.hold_spreading(&world, &mut fluids, |chunk| !wanted.contains(&chunk));
+    }
     let mut follow = |world: &mut MadeWorld, step: &HashSet<IVec2>| match store.as_deref_mut() {
         Some(store) => store.follow(world, step),
         None => world.follow(step),

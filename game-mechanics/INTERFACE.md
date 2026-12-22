@@ -126,7 +126,7 @@ How strongly the world behind a glass piece is blurred (the blur radius).
 
 | Thing | Value |
 |---|---|
-| Hotbar | 9 slots in one glass sheet with 10 padding, centred, 28 above the bottom edge of the screen |
+| Hotbar | 9 slots in one glass sheet with 10 padding, centred, its slots 28 above the bottom edge of the screen |
 | Gap between the hotbar and the health and hunger bars | 10 |
 | Gap between the hunger bar and the air bar | 8 |
 | Status bar | 28 high, fully rounded; 10 segments, each 8 high, 3 apart |

@@ -15,9 +15,10 @@ use std::time::SystemTime;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
-use crate::app_state::AppState;
+use crate::app_state::{AppState, playing};
 use crate::combat::damage::Health;
 use crate::difficulty::Difficulty;
+use crate::fluids::{FluidsFlow, SpreadingFluids};
 use crate::inventory::Inventory;
 use crate::modes::GameMode;
 use crate::player::Vitals;
@@ -26,11 +27,12 @@ use crate::player::hunger::PlayerHunger;
 use crate::player::movement::Body;
 use crate::storage::{DataFolder, StorageError, WorldId, write_replacing};
 use crate::world::streaming::{MadeWorld, chunk_of_feet};
+use crate::worldgen::WorldSeed;
 
 use super::chunk::ChunkSave;
 use super::file::{SaveError, write_world};
 use super::last_played::note_played;
-use super::load::ChunkStore;
+use super::load::{ChunkStore, go_on_spreading};
 use super::made_world::capture_chunk;
 use super::metadata::{PlayerPlace, WorldSettings};
 
@@ -56,10 +58,9 @@ impl OpenWorld {
         let new = folder.new_world()?;
         Ok(Self {
             id: Some(new.id),
-            // Until the player names the world, its name is its id: the
-            // id has the form of a default name (`game-mechanics/MISC.md`,
-            // World names), and the world list then shows one text for the
-            // world, not two random ones.
+            // The name of a world the player did not name is its id, which
+            // has the form of a default name (`game-mechanics/MISC.md`,
+            // World names).
             name: new.id.to_string(),
             ..Self::without_id()
         })
@@ -80,12 +81,15 @@ impl OpenWorld {
     }
 }
 
-/// The game mode and the difficulty the player chose on the new world
-/// screen for the world about to be made (`specification/MENUS.md`,
-/// Starting and leaving play). Put in before play starts, it is used for
-/// the next new world and then taken away.
-#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
+/// What the player chose on the new world screen for the world about to be
+/// made (`specification/MENUS.md`, Starting and leaving play). Put in before
+/// play starts, it is used for the next new world and then taken away.
+#[derive(Resource, Debug, Clone, PartialEq, Eq)]
 pub struct NewWorldSettings {
+    /// The world's name; `None` for a world the player did not name.
+    pub name: Option<String>,
+    /// The world's seed; `None` for a random one.
+    pub seed: Option<WorldSeed>,
     pub game_mode: GameMode,
     pub difficulty: Difficulty,
 }
@@ -95,6 +99,8 @@ pub struct NewWorldSettings {
 impl Default for NewWorldSettings {
     fn default() -> Self {
         Self {
+            name: None,
+            seed: None,
             game_mode: GameMode::Survival,
             difficulty: Difficulty::Easy,
         }
@@ -110,10 +116,8 @@ pub struct UnsavedWorld;
 
 /// A new world's default name: 8 random characters from `a` to `z`, `A` to
 /// `Z` and `0` to `9` (`game-mechanics/MISC.md`, World names). That is the
-/// form of a world id, so the id maker makes it. A world that has an id is
-/// named after its id instead ([`OpenWorld::new`]); this names a world that
-/// has none.
-fn default_name() -> String {
+/// form of a world id, so the id maker makes it.
+pub fn default_name() -> String {
     WorldId::new_unused(crate::storage::world_id::system_random, |_| false)
         .map(|name| name.to_string())
         .unwrap_or_default()
@@ -193,6 +197,7 @@ pub struct WorldSaver<'w, 's> {
     open: Option<Res<'w, OpenWorld>>,
     world: Option<Res<'w, MadeWorld>>,
     store: Option<ResMut<'w, ChunkStore>>,
+    fluids: SpreadingFluids<'w>,
     mode: Option<Res<'w, GameMode>>,
     inventory: Option<Res<'w, Inventory>>,
     players: Query<'w, 's, SavedPlayer>,
@@ -277,7 +282,10 @@ impl WorldSaver<'_, '_> {
             vitals,
         };
         let chunks = match self.store.as_deref_mut() {
-            Some(store) => store.chunks_for_save(world),
+            Some(store) => {
+                store.hold_spreading(world, &mut self.fluids, |_| true);
+                store.chunks_for_save(world)
+            }
             None => made_chunks(world),
         };
         Ok(SaveJob {
@@ -300,6 +308,10 @@ impl Plugin for SavePlugin {
                 note_play.after(open_new_world),
             ),
         )
+        .add_systems(
+            FixedUpdate,
+            go_on_spreading.before(FluidsFlow).run_if(playing),
+        )
         .add_systems(OnExit(AppState::InGame), forget_open_world);
     }
 }
@@ -307,8 +319,9 @@ impl Plugin for SavePlugin {
 /// A world entered without a saved one is a new world: it gets an id that
 /// no saved world has. A world a test or a loader put in first keeps its id.
 ///
-/// A world made from the new world screen takes the game mode and the
-/// difficulty chosen there; the choice is then used up.
+/// A world made from the new world screen takes the name, the game mode and the
+/// difficulty chosen there; the choice is then used up. Its seed is taken
+/// where its land is made (`crate::world::streaming`).
 fn open_new_world(
     mut commands: Commands,
     existing: Option<Res<OpenWorld>>,
@@ -330,6 +343,9 @@ fn open_new_world(
     };
     if let Some(chosen) = chosen {
         world.difficulty = chosen.difficulty;
+        if let Some(name) = &chosen.name {
+            world.name.clone_from(name);
+        }
         commands.insert_resource(chosen.game_mode);
         commands.remove_resource::<NewWorldSettings>();
     }
@@ -364,7 +380,6 @@ mod tests {
 
     use super::*;
     use crate::save::file::open_world;
-    use crate::worldgen::WorldSeed;
 
     fn scratch(name: &str) -> PathBuf {
         let folder =
@@ -447,6 +462,7 @@ mod tests {
                 let chosen = NewWorldSettings {
                     game_mode,
                     difficulty,
+                    ..default()
                 };
                 // The mode of the world played before does not carry over.
                 let before = match game_mode {
@@ -470,6 +486,7 @@ mod tests {
         let chosen = NewWorldSettings {
             game_mode: GameMode::Creative,
             difficulty: Difficulty::Hard,
+            ..default()
         };
         let app = app_entering_a_world(Some(chosen), GameMode::Survival);
         assert!(app.world().get_resource::<NewWorldSettings>().is_none());
@@ -478,12 +495,10 @@ mod tests {
     // `game-mechanics/MISC.md`, New world: starting choices.
     #[test]
     fn the_new_world_screen_starts_on_survival_and_easy() {
+        let start = NewWorldSettings::default();
         assert_eq!(
-            NewWorldSettings::default(),
-            NewWorldSettings {
-                game_mode: GameMode::Survival,
-                difficulty: Difficulty::Easy,
-            }
+            (start.game_mode, start.difficulty),
+            (GameMode::Survival, Difficulty::Easy)
         );
     }
 

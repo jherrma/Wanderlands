@@ -5,8 +5,8 @@
 //! placeholder of our own.
 //!
 //! A screen never names a colour. It gives its nodes and texts a [`Paint`], a
-//! role such as the primary text, through [`Fill`], [`Edge`], [`Ring`], [`Glow`]
-//! and [`Ink`], and [`ThemePlugin`] turns the role into the colour of the scheme the player
+//! role such as the primary text, through [`Fill`], [`Edge`], [`Tint`], [`Ring`],
+//! [`Glow`] and [`Ink`], and [`ThemePlugin`] turns the role into the colour of the scheme the player
 //! chose. So a change of the scheme changes every screen at once. Panels are
 //! glass: see [`crate::glass`].
 
@@ -210,6 +210,11 @@ pub struct Fill(pub Paint);
 #[require(BorderColor)]
 pub struct Edge(pub Paint);
 
+/// The role of the colour a white picture, such as a status icon, is drawn in.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+#[require(ImageNode)]
+pub struct Tint(pub Paint);
+
 /// The role of a node's outline.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 #[require(Outline)]
@@ -322,6 +327,7 @@ pub(crate) fn paint(
     mut dimming: Dimming,
     mut fills: Query<(Entity, Ref<Fill>, &mut BackgroundColor)>,
     mut edges: Query<(Entity, Ref<Edge>, &mut BorderColor)>,
+    mut tints: Query<(Entity, Ref<Tint>, &mut ImageNode)>,
     mut rings: Query<(Entity, Ref<Ring>, &mut Outline)>,
     mut glows: Query<(Entity, Ref<Glow>, &mut BoxShadow)>,
     mut inks: Query<(Entity, Ref<Ink>, &mut TextColor)>,
@@ -341,6 +347,11 @@ pub(crate) fn paint(
             colour.set_if_neq(BorderColor::all(
                 role.0.faded(scheme, dimming.strength(node)),
             ));
+        }
+    }
+    for (node, role, mut picture) in &mut tints {
+        if all || role.is_changed() {
+            picture.color = role.0.faded(scheme, dimming.strength(node));
         }
     }
     for (node, role, mut outline) in &mut rings {
@@ -387,7 +398,7 @@ pub enum TextStyle {
     /// The name of a setting.
     Setting,
     Label,
-    /// The label of a switch, and a tooltip.
+    /// The label of a switch, a tooltip and the error lines of the pause menu.
     Switch,
     Hint,
     Message,
@@ -410,7 +421,7 @@ impl TextStyle {
             TextStyle::Hint => (12.0, FontWeight::NORMAL),
             TextStyle::Message => (12.0, FontWeight::MEDIUM),
             TextStyle::StackCount => (12.0, FontWeight::BOLD),
-            TextStyle::HotbarKey => (10.0, FontWeight::NORMAL),
+            TextStyle::HotbarKey => (10.0, FontWeight::SEMIBOLD),
         }
     }
 }
@@ -421,15 +432,13 @@ pub const BUTTON_HEIGHT: f32 = 44.0;
 pub const COLUMN_BUTTON_HEIGHT: f32 = 48.0;
 /// The width of a menu button.
 pub const BUTTON_WIDTH: f32 = 316.0;
-/// The width of a button inside a row.
-pub const ROW_BUTTON_WIDTH: f32 = 112.0;
 /// The width of the column a submenu lays its rows out in: the inside of an
 /// 800 wide panel.
 pub const CONTENT_WIDTH: f32 = 752.0;
-/// The height of a row of a list.
+/// The height of a row of the settings.
 pub const ROW_HEIGHT: f32 = 66.0;
 /// The width of the edge of a list row, which is its ring while it is selected,
-/// of a focused text field and of a slider's knob.
+/// and of a slider's knob.
 pub const EDGE_WIDTH: f32 = 2.0;
 /// The space between a panel's edge and what it holds.
 pub const PANEL_PADDING: f32 = 24.0;

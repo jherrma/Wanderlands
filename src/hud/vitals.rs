@@ -1,11 +1,10 @@
-//! The health bar and the hunger bar of the heads-up display: two rows of
-//! 10 icons just above the hotbar, health over its left half and hunger over
-//! its right half. An icon stands for 2 points and is full, half (1 point)
-//! or empty. A hunger icon that has saturation on it gets a thicker
-//! yellow-brown border and a soft warm-yellow glow; saturation is counted
-//! like hunger, 2 points to an icon from the same end, and 1 point is enough
-//! for the border and the glow. Both bars
-//! are shown in every game mode, creative included
+//! The health bar and the hunger bar of the heads-up display: two status bars
+//! ([`super::status_bar`]) just above the hotbar, health over its left half
+//! and hunger over its right half. A segment stands for 2 points and is full,
+//! half (1 point) or empty; no bar shows a number. A hunger segment that has
+//! saturation on it gets a thicker yellow-brown border and a soft warm-yellow
+//! glow; saturation is counted like hunger, 2 points to a segment from the
+//! same end, and 1 point is enough for the border and the glow. Both bars are shown in every game mode, creative included
 //! (`specification/PLAYER.md`, Health and Hunger;
 //! `specification/GAME-MODES.md`; `game-mechanics/PLAYER.md` and
 //! `game-mechanics/FOOD.md` for the 20 points of each bar).
@@ -14,44 +13,44 @@
 //! whole point before it is shown, so a living player never sees an empty
 //! bar.
 
-use std::collections::HashMap;
-
 use bevy::prelude::*;
 use bevy::ui::BoxShadow;
 
 use crate::app_state::AppState;
 use crate::assets::lookup::AssetLookup;
 use crate::combat::damage::Health;
-use crate::player::health::MAX_HEALTH;
 use crate::player::hunger::PlayerHunger;
 use crate::player::movement::Body;
 
-use super::hotbar::{HOTBAR_TOP, HOTBAR_WIDTH};
+use crate::theme::Paint;
 
-/// How many points one icon stands for, and how many icons a bar has.
-const POINTS_PER_ICON: u32 = 2;
-const ICONS: usize = (MAX_HEALTH as u32 / POINTS_PER_ICON) as usize;
-/// The edge of an icon on screen, in logical pixels.
-pub(super) const ICON_SIZE: f32 = 16.0;
-/// The gap between two icons, and the gap between the bars and the hotbar.
-/// Placeholders: no spec gives them.
-pub(super) const ICON_GAP: f32 = 1.0;
-pub(super) const ABOVE_HOTBAR: f32 = 4.0;
-/// The glow around a hunger icon with saturation on it: its colour, how far
-/// it reaches past the icon and how soft its edge is, in logical pixels.
-/// Our choice within the spec's "soft warm-yellow glow"; no spec gives them.
+use super::HudPart;
+use super::status_bar::{
+    ABOVE_HOTBAR, SEGMENT_CORNER, SegmentFill, fill_corners, row_above_hotbar, spawn_status_bar,
+    status_picture,
+};
+
+/// How many points one segment stands for.
+const POINTS_PER_SEGMENT: u32 = 2;
+/// The border of a segment with saturation on it, half of it over the segment
+/// and half around it, and the glow: its colour, how far it reaches
+/// past the segment and how soft its edge is. Our choice within the spec's
+/// "thicker yellow-brown border and a soft warm-yellow glow"; no spec gives
+/// them.
+const BORDER_COLOR: Color = Color::srgb(0.55, 0.36, 0.04);
+const BORDER: f32 = 2.0;
 const GLOW_COLOR: Color = Color::srgba(1.0, 0.8, 0.2, 0.9);
 const GLOW_SPREAD: f32 = 1.0;
-const GLOW_BLUR: f32 = 6.0;
+const GLOW_BLUR: f32 = 3.0;
 
-/// Which bar an icon belongs to.
+/// Which bar a segment belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Vital {
     Health,
     Hunger,
 }
 
-/// How much of an icon is filled.
+/// How much of a segment is filled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fill {
     Full,
@@ -60,10 +59,10 @@ pub enum Fill {
 }
 
 impl Fill {
-    /// How much of the icon at `index` (counted from the left) is filled
+    /// How much of the segment at `index` (counted from the left) is filled
     /// when the bar holds `points`.
-    fn of_icon(index: usize, points: u32) -> Self {
-        let left = points.saturating_sub(index as u32 * POINTS_PER_ICON);
+    fn of_segment(index: usize, points: u32) -> Self {
+        let left = points.saturating_sub(index as u32 * POINTS_PER_SEGMENT);
         match left {
             0 => Self::Empty,
             1 => Self::Half,
@@ -72,63 +71,49 @@ impl Fill {
     }
 }
 
-/// What an icon shows: how much of it is filled, and whether it has the
-/// saturation border (only hunger icons ever have it).
+/// What a segment shows: how much of it is filled, and whether it has the
+/// saturation border and glow (only hunger segments ever have them).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Look {
     pub fill: Fill,
     pub saturated: bool,
 }
 
-impl Vital {
-    /// The logical name of the picture of an icon of this bar.
-    fn texture(self, look: Look) -> &'static str {
-        match (self, look.fill, look.saturated) {
-            (Self::Health, Fill::Full, _) => "wanderlands:ui/health_full",
-            (Self::Health, Fill::Half, _) => "wanderlands:ui/health_half",
-            (Self::Health, Fill::Empty, _) => "wanderlands:ui/health_empty",
-            (Self::Hunger, Fill::Full, false) => "wanderlands:ui/hunger_full",
-            (Self::Hunger, Fill::Half, false) => "wanderlands:ui/hunger_half",
-            (Self::Hunger, Fill::Empty, false) => "wanderlands:ui/hunger_empty",
-            (Self::Hunger, Fill::Full, true) => "wanderlands:ui/hunger_full_saturated",
-            (Self::Hunger, Fill::Half, true) => "wanderlands:ui/hunger_half_saturated",
-            (Self::Hunger, Fill::Empty, true) => "wanderlands:ui/hunger_empty_saturated",
-        }
-    }
-}
-
-/// The row of icons of one bar.
+/// One of the two bars.
 #[derive(Component, Debug)]
 pub struct VitalBar(pub Vital);
 
-/// One icon of a bar: the place it has in its row, and what it shows now
+/// One segment of a bar: the place it has in its row, and what it shows now
 /// (`None` until the first time).
 #[derive(Component, Debug)]
-pub struct VitalIcon {
+pub struct VitalSegment {
     pub vital: Vital,
     pub index: usize,
     pub shown: Option<Look>,
 }
 
-/// The pictures of the icons, each made once.
-#[derive(Resource, Default)]
-struct VitalPictures(HashMap<&'static str, Handle<Image>>);
+/// The border of a segment with saturation on it, a child of the segment.
+#[derive(Component, Debug)]
+struct SaturationBorder;
 
-impl VitalPictures {
-    fn picture(
-        &mut self,
-        name: &'static str,
-        images: Option<&mut Assets<Image>>,
-        lookup: Option<&AssetLookup>,
-    ) -> Option<Handle<Image>> {
-        if let Some(known) = self.0.get(name) {
-            return Some(known.clone());
-        }
-        let (images, lookup) = (images?, lookup?);
-        let picture = images.add(lookup.icon(name));
-        self.0.insert(name, picture.clone());
-        Some(picture)
-    }
+/// The border of a segment, hidden until there is saturation on it.
+fn saturation_border() -> impl Bundle {
+    let around = px(-BORDER / 2.0);
+    (
+        SaturationBorder,
+        Visibility::Hidden,
+        BorderColor::all(BORDER_COLOR),
+        Node {
+            position_type: PositionType::Absolute,
+            left: around,
+            right: around,
+            top: around,
+            bottom: around,
+            border: UiRect::all(px(BORDER)),
+            border_radius: BorderRadius::all(px(SEGMENT_CORNER + BORDER / 2.0)),
+            ..default()
+        },
+    )
 }
 
 /// The health bar and the hunger bar of the heads-up display.
@@ -136,8 +121,7 @@ pub struct VitalsPlugin;
 
 impl Plugin for VitalsPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<VitalPictures>()
-            .add_systems(OnEnter(AppState::InGame), spawn_vitals)
+        app.add_systems(OnEnter(AppState::InGame), spawn_vitals)
             .add_systems(Update, show_vitals.run_if(in_state(AppState::InGame)));
     }
 }
@@ -145,76 +129,53 @@ impl Plugin for VitalsPlugin {
 /// Spawns the two bars above the hotbar: a row as wide as the hotbar with
 /// the health bar at its left end and the hunger bar at its right end. They
 /// go when the player leaves the world.
-fn spawn_vitals(mut commands: Commands) {
+fn spawn_vitals(
+    mut commands: Commands,
+    mut images: Option<ResMut<Assets<Image>>>,
+    lookup: Option<Res<AssetLookup>>,
+) {
     commands
         .spawn((
             DespawnOnExit(AppState::InGame),
+            HudPart,
+            // Below the hotbar, so that the bars' shadows do not lie on it.
+            ZIndex(-1),
             Node {
-                position_type: PositionType::Absolute,
-                bottom: px(HOTBAR_TOP + ABOVE_HOTBAR),
-                width: percent(100),
-                justify_content: JustifyContent::Center,
-                ..default()
+                justify_content: JustifyContent::SpaceBetween,
+                ..row_above_hotbar(ABOVE_HOTBAR)
             },
         ))
-        .with_children(|root| {
-            root.spawn(Node {
-                width: px(HOTBAR_WIDTH),
-                justify_content: JustifyContent::SpaceBetween,
-                ..default()
-            })
-            .with_children(|row| {
-                for vital in [Vital::Health, Vital::Hunger] {
-                    row.spawn((
-                        VitalBar(vital),
-                        Node {
-                            column_gap: px(ICON_GAP),
-                            ..default()
-                        },
-                    ))
-                    .with_children(|bar| {
-                        for index in 0..ICONS {
-                            // The slot has the round edge that the glow
-                            // follows and holds the picture, which stays
-                            // square: a radius on the picture's own node
-                            // would clip its corners.
-                            bar.spawn(Node {
-                                width: px(ICON_SIZE),
-                                height: px(ICON_SIZE),
-                                flex_shrink: 0.0,
-                                border_radius: BorderRadius::MAX,
-                                ..default()
+        .with_children(|row| {
+            for (vital, icon, colour) in [
+                (Vital::Health, "wanderlands:ui/health", Paint::Danger),
+                (Vital::Hunger, "wanderlands:ui/hunger", Paint::Warning),
+            ] {
+                spawn_status_bar(
+                    row,
+                    VitalBar(vital),
+                    status_picture(icon, images.as_deref_mut(), lookup.as_deref()),
+                    colour,
+                    |segment, index| {
+                        segment
+                            .insert(VitalSegment {
+                                vital,
+                                index: index as usize,
+                                shown: None,
                             })
-                            .with_children(|slot| {
-                                slot.spawn((
-                                    VitalIcon {
-                                        vital,
-                                        index,
-                                        shown: None,
-                                    },
-                                    ImageNode::default(),
-                                    Node {
-                                        width: percent(100),
-                                        height: percent(100),
-                                        ..default()
-                                    },
-                                ));
-                            });
-                        }
-                    });
-                }
-            });
+                            .with_child(saturation_border());
+                    },
+                );
+            }
         });
 }
 
 /// Shows the player's health, hunger and saturation on the two bars. A
-/// picture and its glow change only when what its icon shows changes.
+/// segment changes only when what it shows changes.
 fn show_vitals(
     players: Query<(&Health, Option<&PlayerHunger>), With<Body>>,
-    mut pictures: ResMut<VitalPictures>,
-    mut images: Option<ResMut<Assets<Image>>>,
-    lookup: Option<Res<AssetLookup>>,
-    mut icons: Query<(&ChildOf, &mut VitalIcon, &mut ImageNode)>,
+    mut segments: Query<(Entity, &mut VitalSegment, &Children)>,
+    mut fills: Query<&mut Node, With<SegmentFill>>,
+    mut borders: Query<&mut Visibility, With<SaturationBorder>>,
     mut commands: Commands,
 ) {
     let Some((health, hunger)) = players.iter().next() else {
@@ -223,31 +184,46 @@ fn show_vitals(
     // Health can be part of a point. Our choice: round it up to the next
     // whole point, so that the bar is empty only when health is gone.
     let health_points = health.points.ceil().max(0.0) as u32;
-    let hunger_points = hunger.map(|hunger| hunger.points);
     let saturation = hunger.map_or(0, |hunger| hunger.saturation);
-    for (slot, mut icon, mut node) in &mut icons {
-        let (points, saturated) = match icon.vital {
-            Vital::Health => (Some(health_points), false),
-            // Saturation is counted like hunger, so an icon that would be
-            // at least half full of saturation has it on it.
-            Vital::Hunger => (
-                hunger_points,
-                Fill::of_icon(icon.index, saturation) != Fill::Empty,
-            ),
-        };
-        let Some(points) = points else {
+    let points_of = |vital: Vital| match vital {
+        Vital::Health => Some(health_points),
+        Vital::Hunger => hunger.map(|hunger| hunger.points),
+    };
+    for (entity, mut segment, children) in &mut segments {
+        let Some(points) = points_of(segment.vital) else {
             continue;
         };
         let look = Look {
-            fill: Fill::of_icon(icon.index, points),
-            saturated,
+            fill: Fill::of_segment(segment.index, points),
+            // Saturation is counted like hunger, so a segment that would be
+            // at least half full of saturation has it on it.
+            saturated: segment.vital == Vital::Hunger
+                && Fill::of_segment(segment.index, saturation) != Fill::Empty,
         };
-        if icon.shown == Some(look) {
+        if segment.shown == Some(look) {
             continue;
         }
-        icon.shown = Some(look);
+        segment.shown = Some(look);
+        for child in children {
+            if let Ok(mut fill) = fills.get_mut(*child) {
+                fill.width = percent(match look.fill {
+                    Fill::Full => 100,
+                    Fill::Half => 50,
+                    Fill::Empty => 0,
+                });
+                fill.border_radius = fill_corners(look.fill != Fill::Half);
+            }
+            if let Ok(mut border) = borders.get_mut(*child) {
+                *border = if look.saturated {
+                    Visibility::Inherited
+                } else {
+                    Visibility::Hidden
+                };
+            }
+        }
+        let mut segment = commands.entity(entity);
         if look.saturated {
-            commands.entity(slot.parent()).insert(BoxShadow::new(
+            segment.insert(BoxShadow::new(
                 GLOW_COLOR,
                 Val::ZERO,
                 Val::ZERO,
@@ -255,14 +231,7 @@ fn show_vitals(
                 px(GLOW_BLUR),
             ));
         } else {
-            commands.entity(slot.parent()).remove::<BoxShadow>();
-        }
-        if let Some(picture) = pictures.picture(
-            icon.vital.texture(look),
-            images.as_deref_mut(),
-            lookup.as_deref(),
-        ) {
-            node.image = picture;
+            segment.remove::<BoxShadow>();
         }
     }
 }
@@ -271,11 +240,12 @@ fn show_vitals(
 mod tests {
     use super::*;
     use crate::modes::GameMode;
+    use crate::player::health::MAX_HEALTH;
     use bevy::state::app::StatesPlugin;
 
     /// The note for every hunger test: where the spec states how the hunger
     /// bar shows its points.
-    const HUNGER_LAYOUT: &str = "specification/PLAYER.md, Hunger: each icon stands for 2 points of hunger, half an icon for 1 point";
+    const HUNGER_LAYOUT: &str = "specification/PLAYER.md, Hunger: each segment stands for 2 points of hunger, a half-filled segment for 1 point";
 
     fn app_in_the_world() -> App {
         let mut app = App::new();
@@ -319,13 +289,13 @@ mod tests {
         app.update();
     }
 
-    /// What the icons of a bar show, from the left.
+    /// What the segments of a bar show, from the left.
     fn shown(app: &mut App, vital: Vital) -> Vec<Option<Fill>> {
-        let mut icons = app.world_mut().query::<&VitalIcon>();
-        let mut found: Vec<(usize, Option<Fill>)> = icons
+        let mut segments = app.world_mut().query::<&VitalSegment>();
+        let mut found: Vec<(usize, Option<Fill>)> = segments
             .iter(app.world())
-            .filter(|icon| icon.vital == vital)
-            .map(|icon| (icon.index, icon.shown.map(|look| look.fill)))
+            .filter(|segment| segment.vital == vital)
+            .map(|segment| (segment.index, segment.shown.map(|look| look.fill)))
             .collect();
         found.sort_by_key(|(index, _)| *index);
         found.into_iter().map(|(_, fill)| fill).collect()
@@ -339,41 +309,43 @@ mod tests {
         app.update();
     }
 
-    /// Which icons of a bar have the saturation border, from the left.
+    /// Which segments of a bar have the saturation border, from the left.
     fn bordered(app: &mut App, vital: Vital) -> Vec<bool> {
-        let mut icons = app.world_mut().query::<&VitalIcon>();
-        let mut found: Vec<(usize, bool)> = icons
+        let mut borders = app
+            .world_mut()
+            .query_filtered::<(&ChildOf, &Visibility), With<SaturationBorder>>();
+        let mut found: Vec<(usize, bool)> = borders
             .iter(app.world())
-            .filter(|icon| icon.vital == vital)
-            .map(|icon| (icon.index, icon.shown.is_some_and(|look| look.saturated)))
+            .filter_map(|(segment, visibility)| {
+                let segment = app.world().get::<VitalSegment>(segment.parent())?;
+                (segment.vital == vital)
+                    .then_some((segment.index, *visibility != Visibility::Hidden))
+            })
             .collect();
         found.sort_by_key(|(index, _)| *index);
-        found.into_iter().map(|(_, saturated)| saturated).collect()
+        found.into_iter().map(|(_, bordered)| bordered).collect()
     }
 
-    /// Which icons of a bar glow, from the left.
+    /// Which segments of a bar glow, from the left.
     fn glowing(app: &mut App, vital: Vital) -> Vec<bool> {
-        let mut icons = app.world_mut().query::<(&VitalIcon, &ChildOf)>();
-        let mut found: Vec<(usize, bool)> = icons
+        let mut segments = app
+            .world_mut()
+            .query::<(&VitalSegment, Option<&BoxShadow>)>();
+        let mut found: Vec<(usize, bool)> = segments
             .iter(app.world())
-            .filter(|(icon, _)| icon.vital == vital)
-            .map(|(icon, slot)| {
-                (
-                    icon.index,
-                    app.world().get::<BoxShadow>(slot.parent()).is_some(),
-                )
-            })
+            .filter(|(segment, _)| segment.vital == vital)
+            .map(|(segment, glow)| (segment.index, glow.is_some()))
             .collect();
         found.sort_by_key(|(index, _)| *index);
         found.into_iter().map(|(_, glows)| glows).collect()
     }
 
-    /// The first `bordered` icons of 10 have the border, the rest not.
+    /// The first `bordered` segments of 10 have the border, the rest not.
     fn border(bordered: usize) -> Vec<bool> {
         (0..10).map(|index| index < bordered).collect()
     }
 
-    /// A bar of 10 icons with `full` full ones, then `half` half ones (0 or
+    /// A bar of 10 segments with `full` full ones, then `half` half ones (0 or
     /// 1), then empty ones.
     fn bar(full: usize, half: usize) -> Vec<Option<Fill>> {
         (0..10)
@@ -401,8 +373,8 @@ mod tests {
     fn the_hud_of_play_shows_health_hunger_and_the_hotbar_for_a_player_in_a_world() {
         // The smoke test of the whole heads-up display, with every part of
         // it added as the game adds it. specification/PLAYER.md, Health and
-        // Hunger: both bars are on screen during play, a heart or an icon
-        // stands for 2 points and half of one for 1 point.
+        // Hunger: both bars are on screen during play, a segment
+        // stands for 2 points and a half-filled one for 1 point.
         // specification/ITEMS.md and game-mechanics/MISC.md: the hotbar is
         // always on screen during play and has 9 slots.
         use crate::app_state::{InGameOverlay, PauseState};
@@ -438,7 +410,7 @@ mod tests {
         assert_eq!(
             shown(&mut app, Vital::Health),
             bar(7, 0),
-            "14 points of health are 7 hearts"
+            "14 points of health are 7 segments"
         );
         assert_eq!(shown(&mut app, Vital::Hunger), bar(4, 1), "{HUNGER_LAYOUT}");
         for vital in [Vital::Health, Vital::Hunger] {
@@ -457,16 +429,16 @@ mod tests {
     }
 
     #[test]
-    fn an_odd_health_shows_one_half_heart() {
-        // specification/PLAYER.md: half a heart is 1 point. 7 points: 3
-        // hearts and a half.
+    fn an_odd_health_shows_one_half_segment() {
+        // specification/PLAYER.md: a half-filled segment is 1 point.
+        // 7 points: 3 segments and a half.
         let mut app = app_in_the_world();
         set_health(&mut app, 7.0);
         assert_eq!(shown(&mut app, Vital::Health), bar(3, 1));
     }
 
     #[test]
-    fn an_odd_hunger_shows_one_half_icon() {
+    fn an_odd_hunger_shows_one_half_segment() {
         let mut app = app_in_the_world();
         set_hunger(&mut app, 9);
         assert_eq!(shown(&mut app, Vital::Hunger), bar(4, 1), "{HUNGER_LAYOUT}");
@@ -474,10 +446,10 @@ mod tests {
 
     /// The note for every saturation test: where the spec states how
     /// saturation is shown.
-    const SATURATION_LAYOUT: &str = "specification/PLAYER.md, Hunger: an icon with saturation on it gets a thicker yellow-brown border, 2 points of saturation to an icon, counted from the same end as hunger, and 1 point is enough";
+    const SATURATION_LAYOUT: &str = "specification/PLAYER.md, Hunger: a segment with saturation on it gets a thicker yellow-brown border, 2 points of saturation to a segment, counted from the same end as hunger, and 1 point is enough";
 
     #[test]
-    fn an_icon_with_1_point_of_saturation_has_the_border_too() {
+    fn a_segment_with_1_point_of_saturation_has_the_border_too() {
         let mut app = app_in_the_world();
         set_saturation(&mut app, 7);
         assert_eq!(
@@ -488,12 +460,12 @@ mod tests {
     }
 
     /// The note for every glow test: where the spec states the glow.
-    const GLOW: &str = "specification/PLAYER.md, Hunger: an icon with saturation on it gets a soft warm-yellow glow, on exactly the icons that have the border, 1 point of saturation included";
+    const GLOW: &str = "specification/PLAYER.md, Hunger: a segment with saturation on it gets a soft warm-yellow glow, on exactly the segments that have the border, 1 point of saturation included";
 
     #[test]
     fn the_glow_follows_a_change_of_saturation_at_once() {
-        // specification/PLAYER.md: the bars show the current values, so an
-        // icon that loses its saturation loses its glow too.
+        // specification/PLAYER.md: the bars show the current values, so a
+        // segment that loses its saturation loses its glow too.
         let mut app = app_in_the_world();
         set_saturation(&mut app, 10);
         set_saturation(&mut app, 2);
@@ -529,5 +501,16 @@ mod tests {
             bar(10, 0),
             "{HUNGER_LAYOUT}"
         );
+    }
+
+    #[test]
+    fn neither_bar_shows_a_number() {
+        // specification/INTERFACE.md, Hotbar and status bars: no status bar
+        // shows a number.
+        let mut app = app_in_the_world();
+        set_health(&mut app, 7.0);
+        set_hunger(&mut app, 13);
+        let mut texts = app.world_mut().query::<&Text>();
+        assert_eq!(texts.iter(app.world()).count(), 0);
     }
 }

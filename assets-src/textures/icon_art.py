@@ -590,10 +590,6 @@ ITEMS["cooked_fish"] = fish(
 # ---------------------------------------------------------------- status and equipment icons
 
 WHITE = "#FFFFFF"  # drawn white: the interface paints them in the colour of the scheme
-# The rows of the heads-up display lie on the open world: the brighter colours of the dark scheme
-# (game-mechanics/INTERFACE.md, Interface: colour schemes).
-HEALTH, HUNGER, AIR, SATURATED = "#F0525C", "#E59A3A", "#4FB0F0", "#FFD95A"
-EMPTY = "#14241DA0"
 
 
 def health(fill: str) -> Icon:
@@ -608,41 +604,13 @@ def air(fill: str) -> Icon:
     return [Ellipse(1, 5, 10, 10, fill, ring=2), Ellipse(10, 1, 5, 5, fill, ring=1.5)]
 
 
-def left_half(shapes: Icon) -> Icon:
-    """The same shapes cut off at the middle of the box."""
-    cut: Icon = []
-    for part in shapes:
-        if isinstance(part, Rect) and part.x < 8:
-            cut.append(Rect(part.x, part.y, min(part.w, 8 - part.x), part.h, part.fill))
-        elif isinstance(part, Shape):
-            corners = tuple((min(x, 8), y) for x, y in part.points)
-            cut.append(Shape(corners, part.fill))
-    return cut
-
-
 STATUS: dict[str, Icon] = {"health": health(WHITE), "hunger": bowl(WHITE), "air": air(WHITE)}
-# The empty arms of the cross do not lie over each other, as their colour is half clear.
-empty_health: Icon = [Rect(6, 1, 4, 5, EMPTY), Rect(1, 6, 14, 4, EMPTY), Rect(6, 10, 4, 5, EMPTY)]
-STATUS["health_full"] = health(HEALTH)
-STATUS["health_half"] = [*empty_health, *left_half(health(HEALTH))]
-STATUS["health_empty"] = empty_health
-STATUS["hunger_full"] = bowl(HUNGER)
-STATUS["hunger_half"] = [*bowl(EMPTY), *left_half(bowl(HUNGER))]
-STATUS["hunger_empty"] = bowl(EMPTY)
-# Hunger with saturation on it: a yellow band along the rim (specification/PLAYER.md, Hunger).
-for amount in ("full", "half", "empty"):
-    STATUS[f"hunger_{amount}_saturated"] = [
-        shape("1 7 15 7 13 13 3 13", "#B07A12", 1),
-        *STATUS[f"hunger_{amount}"][:1],
-        *STATUS[f"hunger_{amount}"][1:],
-    ]
-STATUS["air_bubble"] = [Ellipse(2, 2, 12, 12, AIR, ring=2.5), Rect(5, 5, 2, 2, WHITE)]
-STATUS["air_bubble_burst"] = [
-    Rect(7, 1, 2, 3, AIR),
-    Rect(7, 12, 2, 3, AIR),
-    Rect(1, 7, 3, 2, AIR),
-    Rect(12, 7, 3, 2, AIR),
-    *[Rect(x, y, 2, 2, AIR) for x in (3, 11) for y in (3, 11)],
+STATUS["air_burst"] = [
+    Rect(7, 1, 2, 3, WHITE),
+    Rect(7, 12, 2, 3, WHITE),
+    Rect(1, 7, 3, 2, WHITE),
+    Rect(12, 7, 3, 2, WHITE),
+    *[Rect(x, y, 2, 2, WHITE) for x in (3, 11) for y in (3, 11)],
 ]
 for scheme, colour in (("light", "#C77A1A"), ("dark", "#E59A3A")):
     STATUS[f"warning_{scheme}"] = [

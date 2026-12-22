@@ -225,6 +225,10 @@ impl FluidWorld for MadeWorld {
         self.lava_near_flammable()
     }
 
+    fn is_loaded(&self, pos: IVec3) -> bool {
+        self.is_made(BlockWorld::chunk_of(pos))
+    }
+
     fn take_fluid_changes(&mut self) -> Vec<IVec3> {
         self.take_fluid_touched()
     }
@@ -545,6 +549,7 @@ impl DrawnWorld for MadeWorld {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::blocks::kinds::stone::STONE_ID;
     use crate::blocks::kinds::torch::ID as TORCH_ID;
     use crate::world::block_world::CHUNK_WIDTH;
     use crate::worldgen::WorldSeed;
@@ -955,6 +960,42 @@ mod tests {
         }
         run_fluids(&mut world, MANY_TRIES);
         assert_eq!(MadeWorld::block_id(&world, fire), Some(FIRE_ID));
+    }
+
+    // specification/FLUIDS.md, Water and the world: water waits where the
+    // world beside it is not loaded and goes on when it is.
+    #[test]
+    fn water_beside_a_chunk_that_is_not_made_flows_into_it_once_it_is() {
+        use crate::fluids::lava::{Lava, LavaRules};
+        use crate::fluids::{tick, water::Water};
+        let mut world = MadeWorld::new(WorldSeed::chosen(31));
+        world.make_chunk(IVec2::ZERO);
+        // At the last column of the chunk, on a floor high in the air.
+        let source = IVec3::new(CHUNK_WIDTH - 1, HIGHEST_LEVEL - 20, 8);
+        assert_eq!(world.set_block(source - IVec3::Y, STONE_ID), Ok(()));
+        assert!(FluidWorld::replace(
+            &mut world,
+            source,
+            Some(WATER_ID),
+            Some(0)
+        ));
+        let (mut lava, mut water) = (Lava::default(), Water::default());
+        let mut run = |world: &mut MadeWorld| {
+            for _ in 0..50 {
+                tick(world, &mut lava, &mut water, LavaRules::SURFACE);
+            }
+        };
+        run(&mut world);
+        for dz in -1..=1 {
+            for dx in -1..=1 {
+                world.make_chunk(IVec2::new(dx, dz));
+            }
+        }
+        run(&mut world);
+        assert_eq!(
+            MadeWorld::block_id(&world, source + IVec3::X),
+            Some(WATER_ID)
+        );
     }
 
     // Water that flows keeps its level in the made world.
