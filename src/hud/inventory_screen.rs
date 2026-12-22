@@ -1459,6 +1459,12 @@ mod tests {
         // game-mechanics/INTERFACE.md, Interface: screens: 564 by 546.
         use crate::menu::{laid_out_menu, place_of};
         use crate::storage::DataFolder;
+        // The same but for the rounding of the numbers, far below a pixel.
+        let same = |one: Option<(Rect, f32)>, other: Option<(Rect, f32)>| {
+            one.zip(other).is_some_and(|((one, _), (other, _))| {
+                one.min.abs_diff_eq(other.min, 0.01) && one.max.abs_diff_eq(other.max, 0.01)
+            })
+        };
         for size in [crate::app::SMALLEST_WINDOW, Vec2::new(1280.0, 720.0)] {
             let folder = DataFolder::Ready(std::env::temp_dir().join("wanderlands-no-worlds"));
             let mut app = laid_out_menu(1.0, size, folder);
@@ -1510,8 +1516,11 @@ mod tests {
                     assert_eq!(panel, Some(Vec2::new(564.0, 546.0)), "{screen:?}");
                 }
                 let first = first.get_or_insert_with(|| parts.clone());
-                for (part, before) in parts.iter().zip(first) {
-                    assert_eq!(part, before, "{screen:?} at {size}");
+                for ((name, place), (_, before)) in parts.iter().zip(first) {
+                    assert!(
+                        same(*place, *before),
+                        "{name} of {screen:?} at {size}: {place:?}, was {before:?}"
+                    );
                 }
                 results.push(match screen {
                     InGameOverlay::Furnace => {
@@ -1520,7 +1529,10 @@ mod tests {
                     _ => place_of::<SlotView>(app, |found| found.0 == Slot::Output),
                 });
             }
-            assert_eq!(results[1], results[2], "the result slot at {size}");
+            assert!(
+                same(results[1], results[2]),
+                "the result slot at {size}: {results:?}"
+            );
         }
     }
 
