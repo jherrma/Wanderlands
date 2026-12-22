@@ -351,12 +351,12 @@ def ic_air(f, x, y, col):
     f.ell(x + 10, y + 1, 5, 5, name="air icon", stroke=col, strokeWeight=1.5)
 
 
-def meter(f, c, x, y, w, name, ic, col, filled, total=10, value=None):
-    """A glass capsule with an icon, ten segments and a number."""
+def meter(f, c, x, y, w, name, ic, col, filled, total=10):
+    """A glass capsule with an icon and ten segments."""
     glass(f, c, x, y, w, 28, r=14, name=name + " meter", blur=16, shadow=False)
     ic(f, x + 9, y + 6, col)
     sx = x + 32
-    sw = (w - 32 - 38 - (total - 1) * 3) / total
+    sw = (w - 32 - 10 - (total - 1) * 3) / total
     for i in range(total):
         full = i + 1 <= filled
         half = (not full) and i < filled
@@ -365,8 +365,6 @@ def meter(f, c, x, y, w, name, ic, col, filled, total=10, value=None):
         if half:
             f.rect(sx + i * (sw + 3), y + 10, sw / 2, 8, col, name=name + " half segment",
                    cornerRadius=[3, 0, 0, 3])
-    f.text(x + w - 36, y + 6, value or str(int(filled * 2)), 12, c["text"], "Bold", w=28, align="right",
-           name=name + " value", lineHeight=16)
 
 
 def tooltip(f, c, px_, py_, name, detail=None):
@@ -398,7 +396,6 @@ def hotbar(f, c, x, y, selected=3, panel=True):
         sx = x + i * (SLOT + SGAP)
         slot(f, c, sx, y, it[0] if it else None, it[1] if it else None,
              "selected" if i == selected else "normal")
-        f.text(sx + 5, y + 3, str(i + 1), 10, c["text2"], "Semi Bold", name="slot key", lineHeight=12)
     return wd
 
 
@@ -411,10 +408,7 @@ def backpack(f, c, x, y, hover=None, items=None):
     label(f, c, x, y, "Backpack")
     st = {hover: "hover"} if hover else {}
     w, h = grid(f, c, x, y + 24, 9, 3, items or BAG, st)
-    label(f, c, x, y + 24 + h + 14, "Hotbar")
-    hy = y + 24 + h + 14 + 24
-    hotbar(f, c, x, hy, panel=False)
-    return w, hy + SLOT - y
+    return w, 24 + h
 
 
 def crosshair(f):
@@ -538,6 +532,12 @@ def hud(f, c, with_air=True):
     return hx, hy
 
 
+def above_hud(ph):
+    """Top edge of a panel ph high, centred in the room above the hotbar, its bars and the air bar's place."""
+    air_top = H - SLOT - 28 - 10 - 10 - 28 - 36
+    return (air_top - ph) / 2
+
+
 def scr_hotbar(name, x, y, c, night):
     f = F(name, x, y, "#000000")
     world(f, night)
@@ -553,7 +553,7 @@ def scr_hotbar(name, x, y, c, night):
         slot(f, c, sx, 104, it, cnt, st)
         label(f, c, sx - 6, 164, cap, 12, w=64, align="center")
     label(f, c, 64, 196, "The air bar shows only while the air is not full.", 12)
-    label(f, c, 64, 216, "Bars: ten segments, half steps, value at the right.", 12)
+    label(f, c, 64, 216, "Bars: ten segments, half steps.", 12)
     return f
 
 
@@ -608,10 +608,10 @@ def scr_inventory(name, x, y, c, night, carry=False):
     f.rect(0, 0, W, H, c["scrim"], name="scrim")
     gw = 9 * (SLOT + SGAP) - SGAP  # 516
     pw, ph = 24 + 232 + 24 + gw + 24 + 150 + 24, 442
-    px, py = (W - pw) / 2, (H - ph) / 2
+    px, py = (W - pw) / 2, above_hud(ph)
+    hud(f, c, with_air=False)  # the hotbar of play stays; the screen has no hotbar row of its own
     glass(f, c, px, py, pw, ph)
     title(f, c, px + 24, py + 20, "Inventory")
-    label(f, c, px + pw - 24 - 200, py + 25, "E or Esc closes", 12, w=200, align="right")
     top = py + 64
     # left: character and equipment
     lx = px + 24
@@ -621,7 +621,7 @@ def scr_inventory(name, x, y, c, night, carry=False):
     ey = top + 24 + 236 + 14 + 24
     for i, k in enumerate(["head", "body", "legs", "feet"]):
         slot(f, c, lx + i * (SLOT + 8), ey, hint=equip_hint(f, c, k))
-    # middle: backpack and hotbar
+    # middle: backpack
     mx = lx + 232 + 24
     if carry:
         bag = {k: v for k, v in BAG.items() if k != (7, 2)}
@@ -637,7 +637,6 @@ def scr_inventory(name, x, y, c, night, carry=False):
     arrow(f, c, rx + 75 - 14, top + 24 + 20 + 110 + 16, down=True)
     oy = top + 24 + 20 + 110 + 16 + 30 + 16
     slot(f, c, rx + 75 - 32, oy, "planks", 4, "output", size=64)
-    label(f, c, rx, oy + 64 + 10, "4 planks", 12, c["text"], "Semi Bold", w=150, align="center")
     # held stack following the pointer, and a tooltip
     if carry:
         hx_, hy_ = mx + 5 * (SLOT + SGAP) - 3, top + 24 + 2 * (SLOT + SGAP) - 3
@@ -665,11 +664,11 @@ def scr_crafting(name, x, y, c, night):
     f.rect(0, 0, W, H, c["scrim"], name="scrim")
     gw = 9 * (SLOT + SGAP) - SGAP  # 516: the inner width, set by the backpack
     rowh = 4 * (SLOT + SGAP) - SGAP  # 226: four equipment slots
-    pw, ph = gw + 48, 60 + 24 + rowh + 20 + 282 + 24
-    px, py = (W - pw) / 2, (H - ph) / 2
+    pw, ph = gw + 48, 60 + 24 + rowh + 20 + 192 + 24  # 564 by 546
+    px, py = (W - pw) / 2, above_hud(ph)
+    hud(f, c, with_air=False)  # the hotbar of play stays; the screen has no hotbar row of its own
     glass(f, c, px, py, pw, ph)
     title(f, c, px + 24, py + 20, "Workbench")
-    label(f, c, px + pw - 24 - 200, py + 25, "E or Esc closes", 12, w=200, align="right")
     top = py + 60
     lx = px + 24
     # top row: character preview, equipment column, crafting card
@@ -694,7 +693,7 @@ def scr_crafting(name, x, y, c, night):
     ox = gx + g3 + 16 + 34 + 16
     slot(f, c, ox, gy + g3 / 2 - 36, "pick", None, "output hover", size=72)
     label(f, c, ox - 14, gy + g3 / 2 - 62, "Result", 12, w=100, align="center")
-    # below: backpack and hotbar across the whole inner width
+    # below: backpack across the whole inner width
     backpack(f, c, lx, ry + rowh + 20)
     tooltip(f, c, ox + 50, gy + g3 / 2 - 36 + 22, "Wood pickaxe")
     return f

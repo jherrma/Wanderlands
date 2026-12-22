@@ -16,13 +16,20 @@
 use bevy::math::IVec3;
 
 use super::plants::WHEAT_SEEDS_ID;
-use crate::blocks::state::{BlockStates, GROWTH_STAGE};
+use crate::blocks::soil_water::DISTANCES;
+use crate::blocks::state::{BlockStates, GROWTH_STAGE, NO, WET, YES};
 use crate::food::{CARROT_ID, POTATO_ID};
 use crate::items::stack::ItemStack;
 use crate::items::tools::{Tool, ToolClass};
 
 /// The id of tilled dirt (`game-mechanics/BLOCKS.md`, Ids).
 pub const TILLED_DIRT_ID: &str = "wanderlands:block:tilled_dirt";
+/// The logical names of what wet tilled dirt shows, in dark brown: its
+/// furrows on top and worked dirt on the other faces
+/// (`game-mechanics/ART-STYLE.md`, Block textures: look). Dry tilled dirt
+/// shows the textures of the block table.
+pub const WET_TOP_TEXTURE: &str = "wanderlands:block/tilled_dirt_wet";
+pub const WET_SIDE_TEXTURE: &str = "wanderlands:block/tilled_dirt_wet_side";
 /// The id of wheat, the produce of the wheat crop. Item ids are open in the
 /// game spec; this one is proposed.
 pub const WHEAT_ID: &str = "wanderlands:item:wheat";
@@ -189,16 +196,38 @@ pub fn ticks_per_stage(draw: u64) -> u64 {
     total / u64::from(GROWN_STAGE)
 }
 
-/// Whether the tilled dirt at `soil` is wet: water lies within
-/// [`WETTING_DISTANCE`] blocks of it, across in any direction, at its own
-/// height or one block above (`specification/BLOCKS.md`, Tilled dirt).
-/// `is_water` tells whether a place holds water.
-pub fn is_wet(soil: IVec3, is_water: impl Fn(IVec3) -> bool) -> bool {
+/// Whether tilled dirt with the states `states` is wet. It is dry when the
+/// states do not say, as in a save made before they did.
+pub fn is_wet(states: &BlockStates) -> bool {
+    states.get(WET) == Some(YES)
+}
+
+/// The states `states` of tilled dirt, made wet or dry.
+pub fn with_wet(states: &BlockStates, wet: bool) -> BlockStates {
+    let mut states = states.clone();
+    // Both are valid state values.
+    let _ = states.set(WET, if wet { YES } else { NO });
+    states
+}
+
+/// For each distance from 1 block to [`WETTING_DISTANCE`], nearest first,
+/// whether water that can wet the tilled dirt at `soil` lies that far away:
+/// at its own level only, the distance being the larger of the two sideways
+/// distances (`game-mechanics/CROPS.md`, Crops). `is_water` tells whether a
+/// place holds water.
+pub fn water_near(soil: IVec3, is_water: impl Fn(IVec3) -> bool) -> [bool; DISTANCES] {
     let reach = WETTING_DISTANCE;
-    (0..=1).any(|dy| {
-        (-reach..=reach)
-            .any(|dx| (-reach..=reach).any(|dz| is_water(soil + IVec3::new(dx, dy, dz))))
-    })
+    let mut near = [false; DISTANCES];
+    for dx in -reach..=reach {
+        for dz in -reach..=reach {
+            // The tilled dirt itself, at distance 0, is no water.
+            let distance = dx.abs().max(dz.abs()) as usize;
+            if let Some(found) = distance.checked_sub(1).and_then(|at| near.get_mut(at)) {
+                *found = *found || is_water(soil + IVec3::new(dx, 0, dz));
+            }
+        }
+    }
+    near
 }
 
 #[cfg(test)]
@@ -319,23 +348,26 @@ mod tests {
     }
 
     #[test]
-    fn water_within_four_blocks_wets_tilled_dirt_and_farther_water_does_not() {
-        // game-mechanics/CROPS.md, Crops: up to 4 blocks away.
+    fn only_water_at_its_own_level_within_four_blocks_wets_tilled_dirt() {
+        // game-mechanics/CROPS.md, Crops: up to 4 blocks away, diagonals
+        // included, at the level of the tilled dirt only.
         let soil = IVec3::new(10, 64, 10);
         for at in [
             IVec3::new(4, 0, 0),
             IVec3::new(-4, 0, 3),
-            IVec3::new(2, 1, -4),
+            IVec3::new(4, 0, -4),
         ] {
-            assert!(is_wet(soil, |pos| pos == soil + at), "water at {at}");
+            let near = water_near(soil, |pos| pos == soil + at);
+            assert_eq!(near, [false, false, false, true], "water at {at}");
         }
         for at in [
             IVec3::new(5, 0, 0),
             IVec3::new(0, 0, -5),
+            IVec3::new(1, 1, 0),
             IVec3::new(0, -1, 1),
         ] {
-            assert!(!is_wet(soil, |pos| pos == soil + at), "water at {at}");
+            let near = water_near(soil, |pos| pos == soil + at);
+            assert_eq!(near, [false; DISTANCES], "water at {at}");
         }
-        assert!(!is_wet(soil, |_| false), "no water, dry");
     }
 }

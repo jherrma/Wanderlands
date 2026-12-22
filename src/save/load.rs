@@ -24,6 +24,7 @@ use bevy::prelude::*;
 
 use crate::app_state::AppState;
 use crate::blocks::kinds::furnace::Furnace;
+use crate::fluids::SpreadingFluids;
 use crate::player::movement::Body;
 use crate::player::{EnterAt, EnterWith};
 use crate::storage::{DataFolder, WorldId};
@@ -173,6 +174,52 @@ impl ChunkStore {
         })
     }
 
+    /// Takes the fluids still spreading in the made chunks `wanted` accepts
+    /// out of `fluids` and keeps them with their chunks, for a save or
+    /// because the chunk is about to be unloaded. In a chunk that stays, they
+    /// go on at the next tick as if nothing had happened
+    /// ([`ChunkStore::take_spreading`]).
+    pub fn hold_spreading(
+        &mut self,
+        world: &MadeWorld,
+        fluids: &mut SpreadingFluids,
+        wanted: impl Fn(IVec2) -> bool,
+    ) {
+        let taken = fluids.take(world, &world.fluid_touched(), |pos| {
+            let chunk = BlockWorld::chunk_of(pos);
+            world.is_made(chunk) && wanted(chunk)
+        });
+        for (pos, ticks_left) in taken {
+            if let Some((chunk, place)) = local_place(pos) {
+                let extras = self.extras.entry(chunk).or_default();
+                extras.spreading.push(SpreadingFluid { place, ticks_left });
+            }
+        }
+    }
+
+    /// Whether the store keeps fluids still spreading in a made chunk.
+    fn holds_spreading(&self) -> bool {
+        self.extras
+            .values()
+            .any(|extras| !extras.spreading.is_empty())
+    }
+
+    /// Takes the fluids still spreading in the made chunks out of the store,
+    /// each place with the ticks left until its fluid spreads.
+    fn take_spreading(&mut self) -> Vec<(IVec3, u32)> {
+        let mut taken = Vec::new();
+        for (&chunk, extras) in &mut self.extras {
+            if let Some(corner) = BlockWorld::chunk_corner(chunk) {
+                let spreading = extras.spreading.drain(..);
+                taken.extend(
+                    spreading.map(|fluid| (fluid.place.in_world(corner), fluid.ticks_left)),
+                );
+            }
+        }
+        self.extras.retain(|_, extras| !extras.is_empty());
+        taken
+    }
+
     /// Makes every chunk of `wanted` that is not made yet and unloads every
     /// made chunk that is not in `wanted`, as [`MadeWorld::follow`] does. A
     /// changed chunk is kept when it is unloaded, and a chunk the store
@@ -300,6 +347,22 @@ impl ChunkStore {
         let extras_whole = !loaded.damage.contains(&Damage::ChunkExtras(chunk));
         ChunkExtras::of(&loaded.chunk, extras_whole).add_to(&mut save);
         Some(save)
+    }
+}
+
+/// The fluids still spreading in the chunks put back since the last tick go
+/// on from where they were (`specification/FLUIDS.md`, Water and the world).
+pub(super) fn go_on_spreading(
+    world: Option<Res<MadeWorld>>,
+    store: Option<ResMut<ChunkStore>>,
+    mut fluids: SpreadingFluids,
+) {
+    if let (Some(world), Some(mut store)) = (world, store)
+        && fluids.flow()
+        && store.holds_spreading()
+    {
+        let spreading = store.take_spreading();
+        fluids.go_on(&*world, &spreading);
     }
 }
 
@@ -932,6 +995,264 @@ mod tests {
         let water = LocalPlace::new(6, 70, 2);
         assert_eq!(again.chunk.fluid_level(water), sample.fluid_level(water));
         assert!(again.chunk == sample, "the whole chunk, as it was");
+    }
+
+    const WATER: &str = "wanderlands:fluid:water";
+    const LAVA: &str = "wanderlands:fluid:lava";
+
+    /// Where the fluid of [`spread_of`] is poured: on a stone floor high in
+    /// the air, over the corner of four chunks.
+    const POURED: IVec3 = IVec3::new(0, 151, 0);
+
+    /// [`app`] with fluids that flow, one game tick for each update.
+    fn app_with_fluids(folder: &DataFolder) -> App {
+        use crate::fluids::FluidsPlugin;
+        use crate::tick::{TICK, TICKS_PER_SECOND};
+        use bevy::time::TimeUpdateStrategy;
+        let mut app = app(folder);
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(TICK))
+            .insert_resource(Time::<Fixed>::from_hz(TICKS_PER_SECOND))
+            .add_plugins(FluidsPlugin::<MadeWorld>::default());
+        app
+    }
+
+    /// The places around [`POURED`] that hold `fluid`, each with its level.
+    fn places_of(app: &App, fluid: &str) -> Vec<(IVec3, Option<u8>)> {
+        let world = app.world().resource::<MadeWorld>();
+        (-9..=9)
+            .flat_map(|x| (-9..=9).map(move |z| POURED + IVec3::new(x, 0, z)))
+            .filter(|&pos| world.block_id(pos) == Some(fluid))
+            .map(|pos| (pos, world.fluid_level(pos)))
+            .collect()
+    }
+
+    /// Where `fluid` is in the end, when it is poured, spreads for `before`
+    /// ticks, `then` happens, and the player is there while it settles.
+    fn spread_of(
+        fluid: &str,
+        before: u32,
+        then: impl FnOnce(App, &DataFolder) -> App,
+    ) -> Vec<(IVec3, Option<u8>)> {
+        use crate::fluids::FluidWorld;
+        let (folder, _scratch) = scratch();
+        let mut app = app_with_fluids(&folder);
+        enter_new_world(&mut app, IVec2::ZERO);
+        for x in -9..=9 {
+            for z in -9..=9 {
+                set_block(&mut app, POURED + IVec3::new(x, -1, z), STONE);
+            }
+        }
+        let mut world = app.world_mut().resource_mut::<MadeWorld>();
+        assert!(world.replace(POURED, Some(fluid), Some(0)));
+        for _ in 0..before {
+            app.update();
+        }
+        let so_far = places_of(&app, fluid).len();
+        let mut app = then(app, &folder);
+        walk_to(&mut app, IVec2::ZERO);
+        for _ in 0..200 {
+            app.update();
+        }
+        let settled = places_of(&app, fluid);
+        assert!(so_far > 1, "{fluid} had begun to spread");
+        assert!(
+            settled.len() >= so_far,
+            "{fluid} is still there: {settled:?}"
+        );
+        settled
+    }
+
+    /// Saves the world and opens it in a game started anew.
+    fn save_and_start_anew(mut app: App, folder: &DataFolder) -> App {
+        save(&mut app);
+        let id = world_id(&app);
+        let mut anew = app_with_fluids(folder);
+        anew.world_mut()
+            .spawn(Body::at(middle_of(IVec2::ZERO), 0.0));
+        opening(folder, id).enter(anew.world_mut());
+        anew.update();
+        anew.update();
+        anew
+    }
+
+    /// Ticks until water, or lava, has spread some blocks, but not all.
+    const HALF_WAY: [(&str, u32); 2] = [(WATER, 17), (LAVA, 47)];
+
+    // specification/FLUIDS.md, Water and the world: a fluid still spreading
+    // when the world is saved goes on after it is loaded and never skips to
+    // a different result.
+    #[test]
+    fn a_fluid_still_spreading_goes_on_after_the_world_is_saved_and_loaded() {
+        for (fluid, half_way) in HALF_WAY {
+            let watched = spread_of(fluid, half_way, |app, _| app);
+            let loaded = spread_of(fluid, half_way, save_and_start_anew);
+            assert_eq!(loaded, watched, "{fluid}");
+        }
+    }
+
+    // specification/FLUIDS.md, Water and the world: when a part of the world
+    // is not loaded, its water waits and goes on when it is loaded again.
+    #[test]
+    fn a_fluid_still_spreading_waits_while_its_part_of_the_world_is_unloaded() {
+        for (fluid, half_way) in HALF_WAY {
+            let watched = spread_of(fluid, half_way, |app, _| app);
+            let left_alone = spread_of(fluid, half_way, |mut app, _| {
+                walk_to(&mut app, IVec2::new(20, 0));
+                assert_eq!(block(&app, POURED), None, "the chunk is unloaded");
+                for _ in 0..100 {
+                    app.update();
+                }
+                app
+            });
+            assert_eq!(left_alone, watched, "{fluid}");
+        }
+    }
+
+    /// Tilled dirt 2 blocks from the water at [`POURED`]: it turns wet or dry
+    /// 16 seconds, 320 ticks, after the water comes or goes
+    /// (`game-mechanics/CROPS.md`, Crops).
+    const TILLED: IVec3 = IVec3::new(2, 151, 0);
+
+    /// [`app_with_fluids`] in a new world where tilled dirt turns wet and dry,
+    /// with water at [`POURED`] that stays where it is and tilled dirt at
+    /// [`TILLED`].
+    fn tilled_beside_water(folder: &DataFolder) -> App {
+        let mut app = app_with_crops(folder);
+        enter_new_world(&mut app, IVec2::ZERO);
+        set_block(&mut app, TILLED, "wanderlands:block:tilled_dirt");
+        set_block(&mut app, POURED, WATER);
+        app
+    }
+
+    /// [`app`] with crops and tilled dirt, one game tick for each update.
+    fn app_with_crops(folder: &DataFolder) -> App {
+        use crate::blocks::crop_growth::CropGrowthPlugin;
+        use crate::tick::{TICK, TICKS_PER_SECOND};
+        use bevy::time::TimeUpdateStrategy;
+        let mut app = app(folder);
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(TICK))
+            .insert_resource(Time::<Fixed>::from_hz(TICKS_PER_SECOND))
+            .add_sub_state::<crate::app_state::PauseState>()
+            .add_plugins(CropGrowthPlugin::<MadeWorld>::default());
+        app
+    }
+
+    /// The updates until the tilled dirt is wet or dry, as `to` says; `None`
+    /// if that takes longer than a minute.
+    fn until_wet(app: &mut App, to: bool) -> Option<u32> {
+        (0..=60 * 20).find(|_| {
+            let world = app.world().resource::<MadeWorld>();
+            let reached = crate::blocks::kinds::crops::is_wet(world.block_states(TILLED)) == to;
+            if !reached {
+                app.update();
+            }
+            reached
+        })
+    }
+
+    fn update(app: &mut App, times: u32) {
+        for _ in 0..times {
+            app.update();
+        }
+    }
+
+    /// Checks that tilled dirt which has waited 200 of its 320 ticks to turn
+    /// wet, and then to turn dry, goes on with the 120 left after `then`, in
+    /// which a few ticks may pass.
+    fn goes_on_after(then: impl Fn(App, &DataFolder) -> App) {
+        for to in [true, false] {
+            let (folder, _scratch) = scratch();
+            let mut app = tilled_beside_water(&folder);
+            if !to {
+                assert!(until_wet(&mut app, true).is_some(), "it is wet");
+                set_block(&mut app, POURED, "wanderlands:block:air");
+            }
+            update(&mut app, 200);
+            let mut app = then(app, &folder);
+            let left = until_wet(&mut app, to);
+            assert!(
+                left.is_some_and(|left| (110..=121).contains(&left)),
+                "to wet {to}: about 120 ticks are left, not {left:?}"
+            );
+        }
+    }
+
+    // specification/WORLD.md, Saves: a world loads back as it was saved.
+    #[test]
+    fn tilled_dirt_goes_on_turning_wet_or_dry_after_the_world_is_saved_and_loaded() {
+        goes_on_after(|mut app, folder| {
+            save(&mut app);
+            let id = world_id(&app);
+            let mut anew = app_with_crops(folder);
+            anew.world_mut()
+                .spawn(Body::at(middle_of(IVec2::ZERO), 0.0));
+            opening(folder, id).enter(anew.world_mut());
+            update(&mut anew, 2);
+            anew
+        });
+    }
+
+    // Tilled dirt whose part of the world is not loaded waits, as the fluids
+    // do.
+    #[test]
+    fn tilled_dirt_waits_while_its_part_of_the_world_is_unloaded() {
+        goes_on_after(|mut app, _| {
+            walk_to(&mut app, IVec2::new(20, 0));
+            assert_eq!(block(&app, TILLED), None, "the chunk is unloaded");
+            update(&mut app, 500);
+            walk_to(&mut app, IVec2::ZERO);
+            app
+        });
+    }
+
+    // game-mechanics/CROPS.md, Crops: while the game is paused, tilled dirt
+    // does not turn wet or dry.
+    #[test]
+    fn tilled_dirt_waits_while_the_game_is_paused() {
+        use crate::app_state::PauseState;
+        let set_pause = |app: &mut App, to: PauseState| {
+            app.world_mut()
+                .resource_mut::<NextState<PauseState>>()
+                .set(to);
+        };
+        goes_on_after(|mut app, _| {
+            set_pause(&mut app, PauseState::Paused);
+            update(&mut app, 500);
+            set_pause(&mut app, PauseState::Playing);
+            app
+        });
+    }
+
+    // A save made while the player goes on playing does not stop the fluids.
+    #[test]
+    fn a_fluid_still_spreading_goes_on_in_the_world_that_was_saved() {
+        let watched = spread_of(WATER, 17, |app, _| app);
+        let saved = spread_of(WATER, 17, |mut app, _| {
+            save(&mut app);
+            app
+        });
+        assert_eq!(saved, watched);
+    }
+
+    // A block changed just before the save, which the water beside it has
+    // not noticed yet, still lets the water flow after loading.
+    #[test]
+    fn water_let_loose_just_before_a_save_flows_after_loading() {
+        let watched = spread_of(WATER, 200, |app, _| app);
+        let opened = spread_of(WATER, 200, |mut app, folder| {
+            for side in [IVec3::X, IVec3::NEG_X, IVec3::Z, IVec3::NEG_Z] {
+                set_block(&mut app, POURED + side, STONE);
+            }
+            for _ in 0..200 {
+                app.update();
+            }
+            assert_eq!(places_of(&app, WATER).len(), 1, "walled in");
+            for side in [IVec3::X, IVec3::NEG_X, IVec3::Z, IVec3::NEG_Z] {
+                set_block(&mut app, POURED + side, "wanderlands:block:air");
+            }
+            save_and_start_anew(app, folder)
+        });
+        assert_eq!(opened, watched);
     }
 
     /// Writes a save that holds only `metadata`, as world `id`.

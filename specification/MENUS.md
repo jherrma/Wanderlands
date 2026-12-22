@@ -16,7 +16,7 @@ This file states how the main menu and the other menus look and behave, as goal 
 - The version number sits in a corner of the screen, small and quiet.
 - The main action of a screen is its primary button. How it and the selected button look: `INTERFACE.md`, Controls and their states. Hovering and pressing a button give visible feedback (`INTERFACE.md`, Controls and their states).
 - The player can move through the buttons with the keyboard as well as with the mouse.
-- The player can use every menu with a controller alone (`CONTROLS.md`). The left stick and the d-pad move the selection from one button or field to the next, a confirm button presses the selected button, and a cancel button closes the menu or goes back one step, as the key that closes a submenu does. The selected button always shows which one a confirm will press.
+- The player can use every menu with a controller alone (`CONTROLS.md`). The left stick and the d-pad move the selection from one button or field to the next, the confirm button, the bottom face button, presses the selected button, and the cancel button, the right face button, closes the menu or goes back one step, as the key that closes a submenu does. The selected button always shows which one a confirm will press.
 
 ## Submenus
 
@@ -69,7 +69,7 @@ Origin: original.
 - The world list orders the saved worlds by the date they were last saved, the most recently saved first.
 - The player reaches it from the main menu with **Saved worlds**.
 - The player can open a world from the world list. It loads as it was saved (`WORLD.md`).
-- The player can rename a world in the world list.
+- The player can rename a world in the world list. With a controller, the name is typed on the on-screen keyboard (`CONTROLS.md`, On-screen keyboard).
 - The player can delete a world in the world list. Deleting a world asks the player to confirm first, so a click by mistake does not lose a world.
 - The world list offers **New world**, which opens the new world screen. So while the main menu shows **Continue** instead of **New world**, the player starts a new world from the world list.
 
@@ -106,7 +106,6 @@ Origin: original. A tool for tuning world generation. It exists only in debug bu
 ## Open questions
 
 - What range, steps and starting value does the mouse sensitivity have? They are to become data in the game spec (issue #653).
-- Which controller buttons are confirm and cancel in the menus?
 - On the death screen, does a controller button held or pressed at the moment of death close the screen, as Space does not on the keyboard?
 - Which settings, besides the keys and controller buttons, the controller turn speed, the auto-save and the view distance, does the settings submenu offer in the MVP? Graphics settings are a proposal (`proposals/GRAPHICS.md`).
 - Script memory: are the choices, the recommended minimum, the starting value and the rule for the largest choice in `game-mechanics/MISC.md` (Script memory) right? Does the setting belong in a section **Mods** of its own? Where does the player see the message about a stopped script: on the main menu, in the world, or both?

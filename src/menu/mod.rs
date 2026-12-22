@@ -2,14 +2,14 @@
 
 pub mod buttons;
 pub mod death_screen;
-mod fit;
+pub(crate) mod fit;
 pub mod main_menu;
 pub mod navigation;
 pub mod new_world;
 pub mod pause_difficulty;
 pub mod pause_menu;
 pub mod scene;
-mod scrollbar;
+pub(crate) mod scrollbar;
 pub mod settings_page;
 pub mod slider;
 pub mod submenu;
@@ -27,7 +27,12 @@ impl Plugin for ControlsPlugin {
         app.add_systems(Update, scrollbar::show_scrollbars)
             .add_systems(
                 PostUpdate,
-                (buttons::paint_buttons, switch::paint_sides).before(crate::theme::paint),
+                (
+                    buttons::paint_buttons,
+                    switch::paint_sides,
+                    text_field::show_fields.before(bevy::ui::UiSystems::Prepare),
+                )
+                    .before(crate::theme::paint),
             );
     }
 }
@@ -50,10 +55,10 @@ impl Plugin for MenuPlugin {
     }
 }
 
-/// The main menu and the settings in a window of `size` logical pixels on a
+/// The main menu and its submenus in a window of `size` logical pixels on a
 /// display scaled by `scale`, laid out by the engine's own layout.
 #[cfg(test)]
-fn laid_out_menu(scale: f32, size: Vec2, folder: crate::storage::DataFolder) -> App {
+pub(crate) fn laid_out_menu(scale: f32, size: Vec2, folder: crate::storage::DataFolder) -> App {
     use crate::app_state::AppState;
     use bevy::{
         input::InputPlugin,
@@ -90,6 +95,8 @@ fn laid_out_menu(scale: f32, size: Vec2, folder: crate::storage::DataFolder) -> 
         crate::text::font::InterfaceFontPlugin,
         main_menu::MainMenuPlugin,
         settings_page::SettingsPagePlugin,
+        world_list::WorldListPlugin,
+        new_world::NewWorldPlugin,
     ));
     app.world_mut().spawn((
         Window {
@@ -102,4 +109,34 @@ fn laid_out_menu(scale: f32, size: Vec2, folder: crate::storage::DataFolder) -> 
     app.world_mut().spawn(Camera2d);
     app.update();
     app
+}
+
+/// Where the first node laid out that has `C` and matches `wanted` lies in
+/// the window, in physical pixels, and its height in interface units.
+#[cfg(test)]
+pub(crate) fn place_of<C: Component>(
+    app: &mut App,
+    wanted: impl Fn(&C) -> bool,
+) -> Option<(Rect, f32)> {
+    let mut nodes = app
+        .world_mut()
+        .query::<(&C, &ComputedNode, &UiGlobalTransform)>();
+    nodes
+        .iter(app.world())
+        .find(|(c, node, _)| wanted(c) && node.size.y > 0.0)
+        .map(|(_, node, at)| {
+            // As large as it is drawn.
+            let size = at.transform_vector2(node.size);
+            (
+                Rect::from_center_size(at.translation, size),
+                size.y * node.inverse_scale_factor,
+            )
+        })
+}
+
+/// Whether `inner` lies in `outer`, but for the rounding to whole pixels.
+#[cfg(test)]
+pub(crate) fn inside(inner: Rect, outer: Rect) -> bool {
+    let outer = outer.inflate(0.5);
+    outer.contains(inner.min) && outer.contains(inner.max)
 }

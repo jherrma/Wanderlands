@@ -577,8 +577,8 @@ fn fly(body: &mut Body, input: MoveInput, collision: impl Fn(IVec3) -> Collision
 
 /// Where a walk of `distance` along `axis` from `feet` ends on top of stairs
 /// whose top is at the level `top`, or `None` if they are more than one stair
-/// higher than the feet or the body has no room up there. A stair is one
-/// block high, so the walk lifts the player by at most one block.
+/// higher than the feet or the body has no room up there. A stair is at most
+/// one block high, so the walk lifts the player by at most one block.
 fn walk_up_stairs(
     feet: Vec3,
     top: f32,
@@ -780,29 +780,16 @@ struct Stop {
 /// than the body reaches, so a box taller than this is cut to it.
 const HIGHEST_BOX: f32 = 2.0;
 
-/// How high the collision of `shape` reaches above the bottom of its square;
-/// `None` if it stops nothing.
-fn box_height(shape: Collision) -> Option<f32> {
-    match shape {
-        Collision::Passable => None,
-        // Not above 0, or not a number: nothing to bump into.
-        Collision::Box { height } if height > 0.0 => Some(height.min(HIGHEST_BOX)),
-        Collision::Box { .. } => None,
-        Collision::Stairs => Some(1.0),
-        Collision::Part { .. } => part_box(shape).map(|(_, high)| high.y),
-    }
-}
-
-/// The box a [`Collision::Part`] fills within its square, kept within the
-/// square across and within [`HIGHEST_BOX`] upward; `None` for another shape,
-/// or a box with no room inside it, or one that is not a number.
-fn part_box(shape: Collision) -> Option<(Vec3, Vec3)> {
-    let Collision::Part { low, high } = shape else {
-        return None;
-    };
+/// The boxes the collision `shape` fills within its square
+/// ([`Collision::boxes`]), kept within the square across and within
+/// [`HIGHEST_BOX`] upward; a box with no room inside it, or one that is not a
+/// number, stops nothing and is left out.
+fn boxes_in_the_way(shape: Collision) -> impl Iterator<Item = (Vec3, Vec3)> {
     let top = Vec3::new(1.0, HIGHEST_BOX, 1.0);
-    let (low, high) = (low.clamp(Vec3::ZERO, top), high.clamp(Vec3::ZERO, top));
-    (low.cmplt(high).all()).then_some((low, high))
+    shape
+        .boxes()
+        .map(move |(low, high)| (low.clamp(Vec3::ZERO, top), high.clamp(Vec3::ZERO, top)))
+        .filter(|(low, high)| low.cmplt(*high).all())
 }
 
 /// Moves `feet` by `distance` along `axis`, stopping at the first face of a
@@ -854,60 +841,58 @@ fn move_along(
             for z in ranges[2].clone() {
                 let pos = IVec3::new(x, y, z);
                 let shape = collision(pos);
-                let Some(height) = box_height(shape) else {
-                    continue;
-                };
-                // A part of the square: where it starts and ends along each
-                // axis within it. A whole square needs no more than its
-                // height.
-                let part = part_box(shape);
-                let bottom = y as f32 + part.map_or(0.0, |(low, _)| low.y);
-                let top = y as f32 + height;
-                // Across the move, the box must overlap more than a touch.
-                if a != 1 && !(low[1] + CONTACT < top && high[1] - CONTACT > bottom) {
-                    continue;
-                }
-                if let Some((from, to)) = part {
-                    let across = [0, 2].into_iter().filter(|&i| i != a);
-                    if !across.into_iter().all(|i| {
-                        let start = pos[i] as f32 + from[i];
-                        let end = pos[i] as f32 + to[i];
-                        low[i] + CONTACT < end && high[i] - CONTACT > start
-                    }) {
-                        continue;
-                    }
-                }
-                let face = if distance > 0.0 {
-                    let near = pos[a] as f32 + part.map_or(0.0, |(from, _)| from[a]);
-                    if !(near >= high[a] - CONTACT && near < high[a] + distance) {
-                        continue;
-                    }
-                    near
-                } else {
-                    let far = match part {
-                        _ if a == 1 => top,
-                        Some((_, to)) => pos[a] as f32 + to[a],
-                        None => (pos[a] + 1) as f32,
+                for (from, to) in boxes_in_the_way(shape) {
+                    // Where the box ends along an axis: a box that ends with
+                    // its square ends where the next square starts.
+                    let end = |i: usize| {
+                        if i != 1 && to[i] == 1.0 {
+                            (pos[i] + 1) as f32
+                        } else {
+                            pos[i] as f32 + to[i]
+                        }
                     };
-                    if !(far <= low[a] + CONTACT && far > low[a] + distance) {
+                    let start = |i: usize| pos[i] as f32 + from[i];
+                    let top = end(1);
+                    // Across the move, the box must overlap more than a
+                    // touch. A box as wide as its square does, since the
+                    // squares were chosen so.
+                    let overlaps = |i: usize| {
+                        i == a
+                            || (i != 1 && from[i] == 0.0 && to[i] == 1.0)
+                            || (low[i] + CONTACT < end(i) && high[i] - CONTACT > start(i))
+                    };
+                    if !(0..3).all(overlaps) {
                         continue;
                     }
-                    far
-                };
-                let stair = (shape == Collision::Stairs).then_some(top);
-                nearest = match nearest {
-                    Some((best, _, _))
-                        if (distance > 0.0 && face > best) || (distance < 0.0 && face < best) =>
-                    {
-                        nearest
-                    }
-                    Some((best, stairs, highest)) if face == best => Some((
-                        best,
-                        stairs.zip(stair).map(|(s, t)| s.max(t)),
-                        highest.max(top),
-                    )),
-                    _ => Some((face, stair, top)),
-                };
+                    let face = if distance > 0.0 {
+                        let near = start(a);
+                        if !(near >= high[a] - CONTACT && near < high[a] + distance) {
+                            continue;
+                        }
+                        near
+                    } else {
+                        let far = end(a);
+                        if !(far <= low[a] + CONTACT && far > low[a] + distance) {
+                            continue;
+                        }
+                        far
+                    };
+                    let stair = matches!(shape, Collision::Stairs { .. }).then_some(top);
+                    nearest = match nearest {
+                        Some((best, _, _))
+                            if (distance > 0.0 && face > best)
+                                || (distance < 0.0 && face < best) =>
+                        {
+                            nearest
+                        }
+                        Some((best, stairs, highest)) if face == best => Some((
+                            best,
+                            stairs.zip(stair).map(|(s, t)| s.max(t)),
+                            highest.max(top),
+                        )),
+                        _ => Some((face, stair, top)),
+                    };
+                }
             }
         }
     }
@@ -934,6 +919,7 @@ mod tests {
     use super::*;
     use crate::blocks::kinds::bed::{BED, Direction, place};
     use crate::blocks::kinds::fence::{COLLISION_HEIGHT as FENCE_HEIGHT, GateState};
+    use crate::blocks::kinds::stairs::Facing;
 
     /// Movement is compared with the spec's speeds to this many blocks.
     const NEAR: f32 = 1.0e-3;
@@ -1372,7 +1358,9 @@ mod tests {
             let level = pos.y - GROUND as i32;
             let step = pos.x - 3;
             if (0..steps).contains(&step) && level == step {
-                Collision::Stairs
+                Collision::Stairs {
+                    facing: Facing::West,
+                }
             } else if ground(pos)
                 || (step >= 0 && (0..=steps - 1).contains(&level) && level <= step)
             {
@@ -1398,6 +1386,20 @@ mod tests {
             "walked past the stairs, at {}",
             body.feet
         );
+    }
+
+    #[test]
+    fn a_player_stands_on_the_base_and_on_the_step_of_a_stair() {
+        // game-mechanics/BLOCKS.md, Blocks: shapes: the base is half a block
+        // high, and so is the step on it, on the half away from where the
+        // stair faces. The stair at x 3 faces west, so its step starts at
+        // x 3.5; a body with its feet at x 3.1 reaches to 3.4.
+        for (x, height) in [(3.1, 0.5), (3.9, 1.0)] {
+            let mut body = Body::at(Vec3::new(x, GROUND + 3.0, 0.5), 0.0);
+            let still = MoveInput::default();
+            run_in(&mut body, still, 40, stairs_to_a_platform(1));
+            assert_eq!(body.feet.y, GROUND + height, "at x {x}");
+        }
     }
 
     #[test]
@@ -1466,7 +1468,6 @@ mod tests {
     /// west, with its hinge on the left as seen from the west (the north).
     fn ground_with_a_door(open: bool) -> impl Fn(IVec3) -> Collision {
         use crate::blocks::kinds::door::{self, Door, Half, Hinge};
-        use crate::blocks::kinds::stairs::Facing;
         use crate::world::block_kinds::collision_in;
         move |pos: IVec3| {
             let level = GROUND as i32;

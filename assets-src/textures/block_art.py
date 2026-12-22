@@ -46,6 +46,8 @@ TREES = ("oak", "birch", "beech", "pine")
 MATERIALS = {
     # game-mechanics/ART-STYLE.md, Block textures: palette.
     "dirt": Tones("#8A5A3A", "#754A2E", "#9B6A47"),
+    "tilled_dry": Tones("#A87650", "#946541", "#BA8A63"),
+    "tilled_wet": Tones("#5C3A28", "#4A2D1F", "#6E4A35"),
     "grass": Tones("#4FA83E", "#3F9033", "#5FBF4A"),
     "stone": Tones("#8D949A", "#6F767C", "#A9B0B6"),
     "oak_bark": Tones("#7A5230", "#6B4428", "#8E6236"),
@@ -227,9 +229,8 @@ dddddddddddddddd
 )
 
 # Furrows across the block: a lit ridge, its body and a dark hollow, with a few clods fallen in.
-picture(
-    "tilled_dirt",
-    """
+# The rest of the block is worked dirt. Dry and wet differ only in their tones.
+FURROWS = """
 eeeeeeeeeeeeeeee
 dddddddddddddddd
 DDDDDDDDDDDDDDDD
@@ -246,9 +247,11 @@ eeeeeeeeeeeeeeee
 dddddddddddddddd
 DDDDDDDDDDDDDDDD
 DDDDDDDDddDDDDDD
-""",
-    tones(dirt="dDe"),
-)
+"""
+picture("tilled_dirt", FURROWS, tones(tilled_dry="dDe"))
+picture("tilled_dirt_side", DIRT, tones(tilled_dry="dDe"), "d")
+picture("tilled_dirt_wet", FURROWS, tones(tilled_wet="dDe"))
+picture("tilled_dirt_wet_side", DIRT, tones(tilled_wet="dDe"), "d")
 
 picture(
     "sand",
@@ -670,28 +673,28 @@ pppppBppppBppppp
 """,
     tones(workbench="p_q", oak_bark="B"),
 )
-# As the workbench of the interface mockups: a dark work surface, two square marks and a bar.
+# The side of the bench: its thick top, two legs and a brace, a hammer and a saw hanging on it.
 picture(
     "workbench_side",
     """
 cccccccccccccccc
 BBBBBBBBBBBBBBBB
 BBBBBBBBBBBBBBBB
-BBBBBBBBBBBBBBBB
 qqqqqqqqqqqqqqqq
-pppppppppppppppp
-pppBBBppppBBBppp
-pppBBBppppBBBppp
-pppBBBppppBBBppp
-pppppppppppppppp
-pppppppppppppppp
-pppBBBBBBBBBBppp
-pppBBBBBBBBBBppp
-pppppppppppppppp
-pppppppppppppppp
-pppppppppppppppp
+BBppppppppppppBB
+BBmmmmmpppBBBpBB
+BBmmmmmpppBpBpBB
+BBppBBppppBBBpBB
+BBppBBppppmmmpBB
+BBppBBppppmmspBB
+BBppBBppppmmmpBB
+BBppBBppppmmspBB
+BBppppppppmmpsBB
+BBppppppppppppBB
+BBBBBBBBBBBBBBBB
+BBppppppppppppBB
 """,
-    tones(workbench="p_q", oak_bark="B_c"),
+    tones(workbench="p_q", oak_bark="B_c", stone="ms"),
 )
 
 # A post and two rails of oak on a dark ground, so a row of fences reads as one fence.

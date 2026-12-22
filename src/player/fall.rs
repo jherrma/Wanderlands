@@ -88,6 +88,7 @@ pub(super) fn hurt_by_fall(
 mod tests {
 
     use super::*;
+    use crate::blocks::kinds::stairs::Facing;
     use crate::player::ground::Collision;
     use crate::player::health::{MAX_HEALTH, full_health};
     use crate::player::movement::{
@@ -155,7 +156,9 @@ mod tests {
             if pos.y < 1 {
                 Collision::FULL
             } else if pos.y == 1 && pos.z == -1 {
-                Collision::Stairs
+                Collision::Stairs {
+                    facing: Facing::South,
+                }
             } else {
                 Collision::Passable
             }

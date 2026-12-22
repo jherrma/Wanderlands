@@ -10,8 +10,10 @@
 //! `game-mechanics/BLOCKS.md` (Ids, properties, drops and tools, Blocks:
 //! shapes) and `game-mechanics/BREAKING-TIMES.md`.
 //!
-//! Open in the game spec and so not here: which way a gate faces and opens,
-//! and whether a fence joins to a fence gate (issue #93). The recipes are in
+//! Open in the game spec (issue #93): which way a gate faces and opens, and
+//! whether a fence joins to a fence gate. Until it says, a gate's line follows
+//! the blocks beside it ([`gate_runs_along_z`]), its rails swing to the south
+//! or the east, and a fence joins to a gate as to any solid block. The recipes are in
 //! `recipes`.
 
 #![allow(
@@ -21,8 +23,11 @@
 
 use std::time::Duration;
 
+use bevy::math::{Vec3, Vec3Swizzles};
+
 use crate::items::tools::{Tool, ToolClass};
 
+use crate::blocks::state::{BlockStates, OPEN, YES};
 use crate::blocks::times::{self, Hardness, WOODEN_BLOCK_BURN_TICKS};
 
 use crate::modes::GameMode;
@@ -61,9 +66,9 @@ pub struct FenceDef {
     pub drop: &'static str,
     /// Its hardness, which gives its breaking times (`blocks::times`).
     pub hardness: Hardness,
-    /// The logical name of the texture of every face, for the asset lookup.
-    /// Both kinds are of the wood of their items; until the fence's own
-    /// shape is drawn, each face shows the posts and rails on a dark ground.
+    /// The logical name of the texture that stands for the block where it is
+    /// drawn as a full block, as its item lying on the ground: posts and
+    /// rails on a dark ground. Placed, its boxes show [`WOOD_TEXTURE`].
     pub texture: &'static str,
 }
 
@@ -88,6 +93,10 @@ pub const FENCE_GATE: FenceDef = FenceDef {
     hardness: times::HARDNESS_2_0,
     texture: "wanderlands:block/fence_gate",
 };
+
+/// The logical name of the texture on the posts and rails of a placed fence
+/// or gate: both look like oak (`specification/BLOCKS.md`, Fence, Fence gate).
+pub const WOOD_TEXTURE: &str = "wanderlands:block/oak_planks";
 
 /// The kinds of this module.
 pub const FENCES: &[FenceDef] = &[FENCE, FENCE_GATE];
@@ -135,6 +144,13 @@ pub struct GateState {
 }
 
 impl GateState {
+    /// The gate in the states `states`: closed unless they say it is open.
+    pub fn from_states(states: &BlockStates) -> GateState {
+        GateState {
+            open: states.get(OPEN) == Some(YES),
+        }
+    }
+
     /// Using the gate with the right mouse button: a closed gate opens and an
     /// open gate closes.
     pub fn used(self) -> GateState {
@@ -207,6 +223,96 @@ pub fn joins_at(
         south: side(0, 1),
         west: side(-1, 0),
     }
+}
+
+// The shapes below are in blocks, from the lowest corner of the square
+// (`game-mechanics/BLOCKS.md`, Blocks: shapes).
+
+/// How wide and deep a post is.
+const POST: f32 = 0.25;
+/// How wide a rail is.
+const RAIL_WIDTH: f32 = 0.125;
+/// Where the two rails start and end above the bottom of the square: each is
+/// 3/16 high, with its top at 9/16 or 15/16.
+const RAILS: [(f32, f32); 2] = [(0.375, 0.5625), (0.75, 0.9375)];
+
+/// The two rails that run along x (or, with `along_z`, along z) from `from`
+/// to `to`, their middle at `middle` on the other axis.
+fn rails(along_z: bool, from: f32, to: f32, middle: f32) -> [(Vec3, Vec3); 2] {
+    let half = RAIL_WIDTH / 2.0;
+    RAILS.map(|(bottom, top)| {
+        turned(
+            along_z,
+            Vec3::new(from, bottom, middle - half),
+            Vec3::new(to, top, middle + half),
+        )
+    })
+}
+
+/// A post, its middle at `along` on the x axis (or, with `along_z`, the z
+/// axis) and in the middle of the square on the other.
+fn post(along_z: bool, along: f32) -> (Vec3, Vec3) {
+    let half = POST / 2.0;
+    turned(
+        along_z,
+        Vec3::new(along - half, 0.0, 0.5 - half),
+        Vec3::new(along + half, MODEL_HEIGHT, 0.5 + half),
+    )
+}
+
+/// A box, with its x and z axes changed over if `over` says so.
+fn turned(over: bool, low: Vec3, high: Vec3) -> (Vec3, Vec3) {
+    if over {
+        (low.zyx(), high.zyx())
+    } else {
+        (low, high)
+    }
+}
+
+/// The boxes a fence is built of: its post in the middle of its square, and
+/// two rails from the post to the edge on each side it joins on.
+pub fn fence_boxes(joins: Joins) -> Vec<(Vec3, Vec3)> {
+    let (near, far) = (0.5 - POST / 2.0, 0.5 + POST / 2.0);
+    let mut boxes = vec![post(false, 0.5)];
+    for (joined, along_z, from, to) in [
+        (joins.north, true, 0.0, near),
+        (joins.east, false, far, 1.0),
+        (joins.south, true, far, 1.0),
+        (joins.west, false, 0.0, near),
+    ] {
+        if joined {
+            boxes.extend(rails(along_z, from, to, 0.5));
+        }
+    }
+    boxes
+}
+
+/// Whether the line of a gate runs along z, from north to south, rather than
+/// along x, given the sides of it a fence would join on: along the line with
+/// more to join to, and along x where neither has more. No state of the gate
+/// holds its direction yet: it is open in the game spec
+/// (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
+pub fn gate_runs_along_z(joins: Joins) -> bool {
+    let count = |a: bool, b: bool| u8::from(a) + u8::from(b);
+    count(joins.north, joins.south) > count(joins.east, joins.west)
+}
+
+/// The boxes a gate is built of: a post at each end of its line; closed, two
+/// rails between them; open, the half of the rails at each post swung aside,
+/// out from that post.
+pub fn gate_boxes(along_z: bool, state: GateState) -> Vec<(Vec3, Vec3)> {
+    let ends = [POST / 2.0, 1.0 - POST / 2.0];
+    let mut boxes = ends.map(|end| post(along_z, end)).to_vec();
+    if state.open {
+        let side = 0.5 + POST / 2.0;
+        let long = (1.0 - 2.0 * POST) / 2.0;
+        for end in ends {
+            boxes.extend(rails(!along_z, side, side + long, end));
+        }
+    } else {
+        boxes.extend(rails(along_z, POST, 1.0 - POST, 0.5));
+    }
+    boxes
 }
 
 #[cfg(test)]

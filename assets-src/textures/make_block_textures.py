@@ -74,8 +74,9 @@ def problems(name: str, picture: Picture) -> list[str]:
     return found
 
 
-def png_file(pixels: bytes, size: int) -> bytes:
-    """An 8 bit RGBA PNG of `pixels`, `size` pixels wide and high."""
+def png_file(pixels: bytes, size: int, height: int | None = None) -> bytes:
+    """An 8 bit RGBA PNG of `pixels`, `size` pixels wide and `height` high, by default as high as
+    wide."""
 
     def chunk(kind: bytes, data: bytes) -> bytes:
         body = kind + data
@@ -84,7 +85,7 @@ def png_file(pixels: bytes, size: int) -> bytes:
     raw = b"".join(b"\x00" + pixels[at : at + 4 * size] for at in range(0, len(pixels), 4 * size))
     return (
         b"\x89PNG\r\n\x1a\n"
-        + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0))
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", size, height or size, 8, 6, 0, 0, 0))
         + chunk(b"IDAT", zlib.compress(raw, 9))
         + chunk(b"IEND", b"")
     )

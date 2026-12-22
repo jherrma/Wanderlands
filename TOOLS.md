@@ -19,7 +19,7 @@ to 22.
 | Job | Tool | Input | Output | How an agent drives it |
 | --- | --- | --- | --- | --- |
 | Block textures (tiling faces, plants, crack stages) | Our own script (Python 3, standard library only) | pixel maps and palette in `assets-src/textures/block_art.py` | PNG, 16 by 16, 8 bit, sRGB | `python3 assets-src/textures/make_block_textures.py`; see `## Block textures` |
-| Item, status, equipment and warning icons | Our own script (Python 3, standard library only) | shapes in `assets-src/textures/icon_art.py`, tones and block pictures from `block_art.py` | PNG, 64 by 64 (items) and 32 by 32 (the others), 8 bit, sRGB | `python3 assets-src/textures/make_icons.py`; see `## Icons` |
+| Item, status, equipment and warning icons | Our own script (Python 3, standard library only) | shapes in `assets-src/textures/icon_art.py`, tones and block pictures from `block_art.py` | PNG, 64 by 64 (items, equipment) and 32 by 32 (the others), 8 bit, sRGB | `python3 assets-src/textures/make_icons.py`; see `## Icons` |
 | Logos, menu art and other vector art | VectorCraft | `.vectorcraft` (JSON) or SVG | SVG master, PNG at fixed sizes | `vectorcraft-cli run --in … --export …`, or `mcp` with automation roots |
 | Materials (PBR sets for blocks or entities) | MaterialCraft | `.sbs` or `.mcraft` | PNG base colour, normal, roughness, metallic, height, AO | `materialcraft-cli export <file> <dir> --format png` |
 | Textures for mobs (UV painting) | TextureCraft | GLB from Blender, `.mcmat` from MaterialCraft | PNG texture set, optional textured GLB | `texturecraft-cli` CLI or MCP |
@@ -63,7 +63,8 @@ to 22.
   takes its tones, and the pixels of the blocks' faces, from `block_art.py`. Where the approved
   mockups (`assets-src/ui-mockups/`) draw an icon, it has the same shapes.
 - **Rebuild:** `python3 assets-src/textures/make_icons.py` writes `assets/ui/icons/items/*.png` and
-  `assets/ui/icons/*.png`, at twice the size an icon has on screen (`game-mechanics/INTERFACE.md`,
+  `assets/ui/icons/*.png`, and the player's figure and the arrows to a crafting result to
+  `assets/ui/pictures/`, at twice the size each has on screen (`game-mechanics/INTERFACE.md`,
   Interface: icons). Run it again after a change to `block_art.py`. The PNG files are never edited by
   hand.
 - The plain status and equipment icons are white, for the interface to paint in its own colour.

@@ -51,12 +51,11 @@ use super::navigation::{
 use super::pause_menu::PauseScreen;
 use super::scrollbar::scrollbar;
 use super::slider::{place_fill, place_thumb, slider_track};
-use super::submenu::{BACK_KEY, BACK_LABEL, submenu_screen};
+use super::submenu::{BACK_KEY, BACK_LABEL, panel_head, sized_panel, submenu_screen};
 use super::switch::{
     ROW_SWITCH_HEIGHT, SECTION_SWITCH_HEIGHT, SwitchSide, switch_side, switch_track,
 };
 use crate::assets::lookup::AssetLookup;
-use crate::glass::{GLASS_EDGE, Glass, GlassKind};
 use crate::settings::{
     ColourScheme, DISTANCE_CHOICES, FIELD_OF_VIEW_STEP, MAX_FIELD_OF_VIEW, MAX_SENSITIVITY,
     MAX_VOLUME, MIN_FIELD_OF_VIEW, MIN_SENSITIVITY, Quality, QualitySetting,
@@ -67,8 +66,8 @@ use crate::settings::{
 use crate::storage::DataFolder;
 use crate::text::font::{interface_text, painted_text, text_font};
 use crate::theme::{
-    CONTENT_WIDTH, Dimmed, Edge, Fill, Ink, PANEL_CORNER, PANEL_PADDING, Paint, ROW_HEIGHT,
-    SLOT_CORNER, SPACE_TINY, TextStyle, focus_ring,
+    CONTENT_WIDTH, Dimmed, Edge, Fill, Ink, Paint, ROW_HEIGHT, SLOT_CORNER, SPACE_TINY, TextStyle,
+    focus_ring,
 };
 
 /// The name of the settings page, and the label of the buttons that open
@@ -654,9 +653,8 @@ const THUMB_SIZE: f32 = 20.0;
 const SECTION_SWITCH_WIDTH: f32 = 440.0;
 const SCHEME_SWITCH_WIDTH: f32 = 220.0;
 const LADDER_SWITCH_WIDTH: f32 = 240.0;
-/// The room above the page's name, the height of its line up to the names of
-/// the sections, and the space above and under the rows.
-const ABOVE_NAME: f32 = 20.0;
+/// The height of the line of the page's name up to the names of the sections,
+/// and the space above and under the rows.
 const NAME_HEIGHT: f32 = 42.0;
 const ABOVE_ROWS: f32 = 18.0;
 const UNDER_ROWS: f32 = 20.0;
@@ -752,39 +750,13 @@ fn spawn_page<S: States + Copy>(
         // Above the menu it was opened from, which is a submenu too.
         page.insert(GlobalZIndex(20));
         page.with_children(|page| {
-            page.spawn((
-                SettingsPanel,
-                Glass::new(GlassKind::Panel).over(Paint::Veil),
-                Node {
-                    width: px(PANEL_SIZE.x),
-                    height: px(PANEL_SIZE.y),
-                    flex_direction: FlexDirection::Column,
-                    flex_shrink: 0.0,
-                    padding: UiRect {
-                        top: px(ABOVE_NAME - GLASS_EDGE),
-                        ..UiRect::all(px(PANEL_PADDING - GLASS_EDGE))
-                    },
-                    border: UiRect::all(px(GLASS_EDGE)),
-                    border_radius: BorderRadius::all(px(PANEL_CORNER)),
-                    ..default()
-                },
-            ))
-            .with_children(|panel| {
-                panel.spawn((
-                    Node {
-                        height: px(NAME_HEIGHT),
-                        flex_shrink: 0.0,
-                        ..default()
-                    },
-                    children![(
-                        Text::new(SETTINGS_LABEL),
-                        interface_text(TextStyle::PanelTitle)
-                    )],
-                ));
-                panel.spawn(section_names(open.0));
-                spawn_rows(panel, open.0, &settings);
-                panel.spawn(foot_button(SettingsAction::Back, BACK_LABEL));
-            });
+            page.spawn((SettingsPanel, sized_panel(PANEL_SIZE)))
+                .with_children(|panel| {
+                    panel.spawn(panel_head(SETTINGS_LABEL, NAME_HEIGHT, Node::default()));
+                    panel.spawn(section_names(open.0));
+                    spawn_rows(panel, open.0, &settings);
+                    panel.spawn(foot_button(SettingsAction::Back, BACK_LABEL));
+                });
         });
     }
 }
@@ -1758,6 +1730,7 @@ fn on_settings_action(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::menu::{inside, place_of};
     use bevy::state::app::StatesPlugin;
 
     use crate::app_state::AppState;
@@ -1858,29 +1831,6 @@ mod tests {
             app.update();
         }
         app
-    }
-
-    /// Where the first node laid out that has `C` and matches `wanted` lies in
-    /// the window, in physical pixels, and its height in interface units.
-    fn place_of<C: Component>(app: &mut App, wanted: impl Fn(&C) -> bool) -> Option<(Rect, f32)> {
-        let mut nodes = app
-            .world_mut()
-            .query::<(&C, &ComputedNode, &UiGlobalTransform)>();
-        nodes
-            .iter(app.world())
-            .find(|(c, node, _)| wanted(c) && node.size.y > 0.0)
-            .map(|(_, node, at)| {
-                (
-                    Rect::from_center_size(at.translation, node.size),
-                    node.size.y * node.inverse_scale_factor,
-                )
-            })
-    }
-
-    /// Whether `inner` lies in `outer`, but for the rounding to whole pixels.
-    fn inside(inner: Rect, outer: Rect) -> bool {
-        let outer = outer.inflate(0.5);
-        outer.contains(inner.min) && outer.contains(inner.max)
     }
 
     /// Taps a key as the window sends it, for the engine's own input plugin.

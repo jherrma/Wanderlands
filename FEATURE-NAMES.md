@@ -75,6 +75,11 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - scissors (plain word; the iron tool that takes wool from a sheep; origin: reference)
 - bed (plain word; a block that sets the player's spawn point; origin: reference)
 - fence (plain word; a block made from sticks and planks that neither the player nor creatures can jump over; a fence joins to other fences, other blocks and walls next to it; one fence whatever the wood; origin: reference)
+- copper wire (plain words; laid on the ground, it carries a signal; made from copper ingots; origin: reference)
+- lever (plain word; a switch that stays on or off; origin: reference)
+- wooden button, stone button (plain words; a switch that springs back; origin: reference)
+- wooden pressure plate, stone pressure plate (plain words; a plate that sends a signal while something is on it; origin: reference)
+- signal, powered (plain words; what wire and switches carry, and the state of what receives it)
 - wooden door (plain words; a door two blocks high that the player opens and closes, alone or as a double door; one wooden door whatever the wood; origin: reference)
 - fence gate (plain words; a gate in a fence that the player opens and walks through; no creature passes a closed one; one fence gate whatever the wood; origin: reference)
 - fishing rod (plain words; the tool, made from sticks and string, that catches fish; it does not wear out; origin: reference)
@@ -93,7 +98,15 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - diamond
 
 
+## Compass and waypoints (MVP, plain words; `specification/WAYPOINTS.md`)
+
+- compass (plain word; a crafted item that opens the list of waypoints; origin: reference)
+- waypoint (plain word; a named place a player keeps; origin: original); the title of the compass screen: Waypoints
+- tracking (the one waypoint whose marker shows at every distance); its buttons: Track, Stop tracking; the button that adds one: New waypoint
+
 ## Menus (MVP, plain words)
+
+- on-screen keyboard (plain words; the keyboard shown for typing with a controller; origin: original); its key that closes it: Done
 
 - main menu: the first screen, shown over a drawn scene.
 - new world: the submenu where a player names a world, sets its seed and chooses its game mode and difficulty.
@@ -124,11 +137,10 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 
 - colour scheme, Colour scheme: the setting that chooses the look of the interface; also the label of its row in the Graphics settings.
 - Light, Dark: the two colour schemes and the two sides of the colour scheme switch.
-- Name: the hint of the empty field in which a saved world is renamed.
+- Name: the hint of the empty field in which a world is named or renamed.
 - Inventory: the title of the inventory screen.
 - Workbench: the title of the workbench screen (the block's name, listed above).
 - Backpack: the label of the grid of further slots, on the inventory and every screen with slots.
-- Hotbar: the label of the hotbar row on the screens with slots.
 - Character: the label of the preview of the player's figure.
 - Equipment: the label of the four equipment slots; head, body, legs, feet name the slots (descriptions, not labels).
 - equipment slot: a slot for something worn (a description, not a label).
@@ -140,6 +152,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - Difficulty: Medium (and the other levels): the label of the Difficulty button, which names the current level.
 - Current: the word that marks the world's current difficulty level on the difficulty screen.
 - Rename, Delete, Play: the buttons of a row of the world list.
+- Save, Cancel: the buttons beside the field in which a saved world is renamed.
 - Back: the button that goes back one step.
 - Keep it, Delete: the two buttons of the dialog that confirms deleting a world.
 - Last played: the label of the last played world under Continue in the main menu.

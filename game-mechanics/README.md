@@ -24,6 +24,7 @@ Values carry a status word, defined in [CONVENTIONS.md](CONVENTIONS.md) (Status 
 | [ART-STYLE.md](ART-STYLE.md) | How large are textures, how are models built, and how are block textures drawn and coloured? |
 | [INTERFACE.md](INTERFACE.md) | What colours, opacities, blur, corner radii, sizes and text sizes does the interface use, in the light and the dark colour scheme, and which scheme does a new player start with? |
 | [LIGHT.md](LIGHT.md) | Which blocks give light, and how much, how bright is each block face drawn, and how does sky light follow the time of day? |
+| [SIGNALS.md](SIGNALS.md) | How far does a signal run along copper wire, how long do buttons and plates stay down, and what are the signal blocks made of? |
 | [FIRE.md](FIRE.md) | How does fire start, spread, burn, go out and hurt? |
 | [FLUIDS.md](FLUIDS.md) | How do water and lava spread, what does lava do to the player, and where is lava found? |
 | [FALLING-BLOCKS.md](FALLING-BLOCKS.md) | The fall speed of sand and gravel, and the damage of a falling block that lands on the player. |
@@ -35,6 +36,7 @@ Values carry a status word, defined in [CONVENTIONS.md](CONVENTIONS.md) (Status 
 | [CREATURES.md](CREATURES.md) | How much health do creatures have, where do they appear and vanish, and how large are they? |
 | [CROPS.md](CROPS.md) | How do crops grow, and what do they give, with the reference game's crop numbers for comparison? |
 | [FISHING.md](FISHING.md) | When does a fish bite, and how long is there to catch it? |
+| [WAYPOINTS.md](WAYPOINTS.md) | How near must a waypoint be to show its marker, how faint is a marker, and how long may a waypoint name be? |
 | [CONTROLLER.md](CONTROLLER.md) | What numbers does the game controller use? |
 | [SAVING.md](SAVING.md) | How often does the game save, which versions does a save record, what is the save file, and where are saves, settings and key bindings kept on each platform? |
 | [SOUND.md](SOUND.md) | How loud, how long, how far and how varied is each group of sounds, how often do repeating sounds play, what range does the loudness setting have, and which material does each block sound like? |
@@ -241,6 +243,10 @@ Every heading of every file in this directory, and the terms they define, with t
 | Wear (heading) | [TOOLS-AND-WEAPONS.md](TOOLS-AND-WEAPONS.md) |
 | Wild patches (heading) | [CROPS.md](CROPS.md) |
 | Wolf | [CREATURES.md](CREATURES.md) |
+| Waypoint markers (heading) | [WAYPOINTS.md](WAYPOINTS.md) |
+| Waypoint names (heading) | [WAYPOINTS.md](WAYPOINTS.md) |
+| Waypoints (title) | [WAYPOINTS.md](WAYPOINTS.md) |
+| Compass (recipe) | [RECIPES.md](RECIPES.md) |
 | Workbench | [RECIPES.md](RECIPES.md) |
 | World height (heading) | [WORLD.md](WORLD.md) |
 | World names (heading) | [MISC.md](MISC.md) |
@@ -252,3 +258,11 @@ Every heading of every file in this directory, and the terms they define, with t
 | Recipes (title) | [RECIPES.md](RECIPES.md) |
 | World (title) | [WORLD.md](WORLD.md) |
 | World generation (title) | [WORLD-GENERATION.md](WORLD-GENERATION.md) |
+| Button, pressure plate, lever | [SIGNALS.md](SIGNALS.md) |
+| Copper wire | [SIGNALS.md](SIGNALS.md) |
+| Signal strength | [SIGNALS.md](SIGNALS.md) |
+| Signals (title) | [SIGNALS.md](SIGNALS.md) |
+| Signals: breaking, fuel and sound (heading) | [SIGNALS.md](SIGNALS.md) |
+| Signals: ids and states (heading) | [SIGNALS.md](SIGNALS.md) |
+| Signals: recipes (heading) | [SIGNALS.md](SIGNALS.md) |
+| Signals: strength and timing (heading) | [SIGNALS.md](SIGNALS.md) |

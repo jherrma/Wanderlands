@@ -1,32 +1,52 @@
 //! The difficulty screen of the in-game menu (`specification/MENUS.md`, The
-//! in-game menu; `specification/DIFFICULTY.md`, Levels): **Difficulty** in
-//! the in-game menu opens it over the menu. It shows the four levels, from
-//! easiest to hardest, with a mark under the world's current level.
+//! in-game menu; `specification/INTERFACE.md`, Difficulty screen;
+//! `specification/DIFFICULTY.md`, Levels): **Difficulty** in the in-game menu
+//! opens it in the menu's place. It shows the four levels, from easiest to
+//! hardest, each with a round mark, and says which is the world's current
+//! one: its mark is filled, and its row has the ring and the word "Current".
 //! Choosing another level changes the world's difficulty at once, without
 //! leaving the world, and the mark moves to it; the world's save keeps the
 //! level the world has when it is saved. **Back** and the back key return
 //! to the in-game menu. The world stays paused behind the screen.
 
-use bevy::{prelude::*, ui_widgets::Activate};
+use bevy::{picking::hover::Hovered, prelude::*, ui_widgets::Activate, ui_widgets::Button};
 
-use super::buttons::{ControlState, choice_row_button};
-use super::main_menu::menu_button;
+use super::buttons::{ButtonKind, ButtonLabel, ControlState, foot_button};
 use super::navigation::{
     MenuSelection, press_selected_on_confirm, select_hovered, selection_step, show_button_state,
     stepped,
 };
 use super::new_world::{DIFFICULTY_LABEL, difficulty_name};
 use super::pause_menu::PauseScreen;
-use super::submenu::{
-    BACK_KEY, BACK_LABEL, submenu_footer, submenu_header, submenu_panel, submenu_screen,
-};
+use super::submenu::{BACK_KEY, BACK_LABEL, panel_head, panel_over, world_screen};
 use crate::difficulty::Difficulty;
 use crate::player::hunger::PlayerHunger;
 use crate::save::OpenWorld;
-use crate::theme::{Fill, Paint, SPACE_INSIDE, SPACE_SMALL};
+use crate::text::font::{interface_text, painted_text};
+use crate::theme::{BUTTON_CORNER, EDGE_WIDTH, Edge, Fill, Paint, SPACE_SMALL, TextStyle};
 
 /// The line under the screen's name.
-pub const DIFFICULTY_HINT: &str = "A new level applies at once and is saved with the world.";
+pub const DIFFICULTY_HINT: &str = "Applies at once and is saved with this world.";
+/// The word at the right of the world's current level, recorded in
+/// `FEATURE-NAMES.md`.
+pub const CURRENT_LABEL: &str = "Current";
+
+/// The width of the panel and the height of a level's row
+/// (`game-mechanics/INTERFACE.md`, Interface: screens).
+const PANEL_WIDTH: f32 = 420.0;
+const ROW_HEIGHT: f32 = 52.0;
+/// The height of the line of the screen's name and that of the hint line with
+/// the room under it, the space under the rows, the room at the ends of a row
+/// and between a mark and its name, and the sizes of the mark, of its edge and
+/// of its dot, as the approved mockups draw them (`assets-src/ui-mockups/`).
+const NAME_HEIGHT: f32 = 32.0;
+const HINT_HEIGHT: f32 = 50.0;
+const UNDER_ROWS: f32 = 20.0;
+const ROW_PADDING: f32 = 16.0;
+const BESIDE_MARK: f32 = 12.0;
+const MARK_SIZE: f32 = 20.0;
+const MARK_EDGE: f32 = 1.5;
+const DOT_SIZE: f32 = 8.0;
 
 /// What a button of the difficulty screen does when the player activates it.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,13 +94,15 @@ impl MenuSelection for DifficultySelection {
 #[derive(Component)]
 pub struct DifficultyScreen;
 
-/// The mark under the name of a level; it shows under the world's current
-/// level only.
+/// The round mark at the left of a level's row: an empty circle, filled in
+/// the accent colour for the world's current level.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+struct LevelMark(Difficulty);
+
+/// What shows in the row of a level only while it is the world's current one:
+/// the dot in its mark and the word at its right end.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CurrentLevelMark(pub Difficulty);
-
-/// The height of the mark under the current level.
-const MARK_HEIGHT: f32 = 4.0;
 
 pub struct PauseDifficultyPlugin;
 
@@ -127,7 +149,7 @@ pub fn set_world_difficulty<'a>(
 
 /// The world's current level; a world that is not open has the starting
 /// level of a new world.
-fn current_level(world: Option<&OpenWorld>) -> Difficulty {
+pub(super) fn current_level(world: Option<&OpenWorld>) -> Difficulty {
     world.map_or_else(
         || crate::save::open_world::NewWorldSettings::default().difficulty,
         |world| world.difficulty,
@@ -142,51 +164,120 @@ fn spawn_screen(
     let current = current_level(world.as_deref());
     // The selection starts on the current level.
     *selection = DifficultySelection(DifficultyAction::Level(current));
-    let mut screen = commands.spawn((
-        DifficultyScreen,
-        DespawnOnExit(PauseScreen::Difficulty),
-        submenu_screen(),
-    ));
-    // Above the in-game menu it was opened from, which is a submenu too.
-    screen.insert(GlobalZIndex(20));
-    screen.with_children(|screen| {
-        screen.spawn(submenu_panel()).with_children(|panel| {
-            panel.spawn(submenu_header(DIFFICULTY_LABEL, DIFFICULTY_HINT));
-            for level in Difficulty::ALL {
-                panel
-                    .spawn(choice_row_button(
-                        DifficultyAction::Level(level),
-                        difficulty_name(level),
-                    ))
-                    .with_child(level_mark(level, level == current));
-            }
-            panel.spawn(submenu_footer(menu_button(
-                DifficultyAction::Back,
-                BACK_LABEL,
-            )));
+    commands
+        .spawn((
+            DifficultyScreen,
+            DespawnOnExit(PauseScreen::Difficulty),
+            world_screen(Paint::BehindSlots),
+        ))
+        .with_children(|screen| {
+            screen
+                .spawn(panel_over(Paint::BehindSlots, PANEL_WIDTH, auto()))
+                .with_children(|panel| {
+                    panel.spawn(panel_head(DIFFICULTY_LABEL, NAME_HEIGHT, Node::default()));
+                    panel.spawn((
+                        Text::new(DIFFICULTY_HINT),
+                        painted_text(TextStyle::Hint, Paint::SecondaryText),
+                        Node {
+                            height: px(HINT_HEIGHT),
+                            flex_shrink: 0.0,
+                            ..default()
+                        },
+                    ));
+                    panel
+                        .spawn(Node {
+                            flex_direction: FlexDirection::Column,
+                            row_gap: px(SPACE_SMALL),
+                            margin: UiRect::bottom(px(UNDER_ROWS)),
+                            ..default()
+                        })
+                        .with_children(|rows| {
+                            for level in Difficulty::ALL {
+                                rows.spawn(level_row(level, level == current));
+                            }
+                        });
+                    panel.spawn(foot_button(DifficultyAction::Back, BACK_LABEL));
+                });
         });
-    });
 }
 
-/// The mark under the name of `level`, shown while `current`.
-fn level_mark(level: Difficulty, current: bool) -> impl Bundle {
+/// The row of `level`.
+fn level_row(level: Difficulty, current: bool) -> impl Bundle {
+    let (fill, edge) = mark_paint(current);
     (
-        CurrentLevelMark(level),
+        DifficultyAction::Level(level),
+        Button,
+        Hovered::default(),
         Node {
-            position_type: PositionType::Absolute,
-            left: px(SPACE_INSIDE),
-            right: px(SPACE_INSIDE),
-            bottom: px(SPACE_SMALL / 2.0),
-            height: px(MARK_HEIGHT),
-            border_radius: BorderRadius::MAX,
+            height: px(ROW_HEIGHT),
+            flex_shrink: 0.0,
+            align_items: AlignItems::Center,
+            column_gap: px(BESIDE_MARK),
+            padding: UiRect::horizontal(px(ROW_PADDING - EDGE_WIDTH)),
+            border: UiRect::all(px(EDGE_WIDTH)),
+            border_radius: BorderRadius::all(px(BUTTON_CORNER)),
             ..default()
         },
-        Fill(Paint::Focus),
-        mark_visibility(current),
+        ButtonKind::Row,
+        ControlState {
+            current,
+            ..default()
+        },
+        children![
+            (
+                LevelMark(level),
+                Node {
+                    width: px(MARK_SIZE),
+                    height: px(MARK_SIZE),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    border: UiRect::all(px(MARK_EDGE)),
+                    border_radius: BorderRadius::MAX,
+                    ..default()
+                },
+                fill,
+                edge,
+                children![(
+                    CurrentLevelMark(level),
+                    shown_if(current),
+                    Node {
+                        width: px(DOT_SIZE),
+                        height: px(DOT_SIZE),
+                        border_radius: BorderRadius::MAX,
+                        ..default()
+                    },
+                    Fill(Paint::OnAccent),
+                )],
+            ),
+            (
+                ButtonLabel,
+                Text::new(difficulty_name(level)),
+                interface_text(TextStyle::Button),
+            ),
+            (
+                CurrentLevelMark(level),
+                shown_if(current),
+                Text::new(CURRENT_LABEL),
+                painted_text(TextStyle::Switch, Paint::Focus),
+                Node {
+                    margin: UiRect::left(auto()),
+                    ..default()
+                },
+            ),
+        ],
     )
 }
 
-fn mark_visibility(current: bool) -> Visibility {
+/// The colours of a level's mark.
+fn mark_paint(current: bool) -> (Fill, Edge) {
+    if current {
+        (Fill(Paint::Accent), Edge(Paint::Accent))
+    } else {
+        (Fill(Paint::Clear), Edge(Paint::SecondaryText))
+    }
+}
+
+fn shown_if(current: bool) -> Visibility {
     if current {
         Visibility::Inherited
     } else {
@@ -194,16 +285,21 @@ fn mark_visibility(current: bool) -> Visibility {
     }
 }
 
-/// The mark is under the world's current level, and only there, and its row
-/// has the ring.
+/// The row of the world's current level, and only that one, is marked.
 fn show_current_level(
     world: Option<Res<OpenWorld>>,
-    mut marks: Query<(&CurrentLevelMark, &mut Visibility)>,
+    mut marks: Query<(&LevelMark, &mut Fill, &mut Edge), Without<ControlState>>,
+    mut parts: Query<(&CurrentLevelMark, &mut Visibility)>,
     mut rows: Query<(&DifficultyAction, &mut ControlState)>,
 ) {
     let current = current_level(world.as_deref());
-    for (mark, mut visibility) in &mut marks {
-        visibility.set_if_neq(mark_visibility(mark.0 == current));
+    for (mark, mut fill, mut edge) in &mut marks {
+        let wanted = mark_paint(mark.0 == current);
+        fill.set_if_neq(wanted.0);
+        edge.set_if_neq(wanted.1);
+    }
+    for (part, mut visibility) in &mut parts {
+        visibility.set_if_neq(shown_if(part.0 == current));
     }
     for (action, mut state) in &mut rows {
         let wanted = ControlState {

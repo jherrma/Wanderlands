@@ -8,20 +8,23 @@
 use bevy::prelude::*;
 
 use crate::blocks::access::BlockAccess;
-use crate::blocks::breaking::{LAVA_ID, WATER_ID};
+use crate::blocks::breaking::{LAVA_ID, WATER_ID, block_face_texture};
 use crate::blocks::crop_growth::CropWorld;
 use crate::blocks::family::is_see_through;
 use crate::blocks::kinds::air::AIR_ID;
-use crate::blocks::kinds::crops::{self, Crop};
+use crate::blocks::kinds::crops::{self, Crop, TILLED_DIRT_ID};
 use crate::blocks::kinds::door::{self, Door, Half};
+use crate::blocks::kinds::fence;
 use crate::blocks::kinds::furnace;
 use crate::blocks::kinds::leaves::{self, Leaves};
 use crate::blocks::kinds::plants::{Plant, placing_replaces};
 use crate::blocks::kinds::snow;
-use crate::blocks::kinds::stairs::Facing;
-use crate::blocks::kinds::torch::{self, Mount};
+use crate::blocks::kinds::stairs::{Facing, Stairs};
+use crate::blocks::kinds::torch::Mount;
 use crate::blocks::kinds::wood::{Log, LogAxis, WoodBlock, WoodKind};
 use crate::blocks::leaf_decay::LeafWorld;
+use crate::blocks::shape::{Shape, boxes_at, shape_at};
+use crate::blocks::soil_water::{SoilWorld, Soils};
 use crate::blocks::state::{BlockStates, NO_STATES};
 use crate::blocks::state::{FACING, ORIENTATION, TREE_TYPE};
 use crate::blocks::tree_type::{TreeType, tree_of};
@@ -29,13 +32,14 @@ use crate::falling::FallingWorld;
 use crate::fire::FIRE_ID;
 use crate::fluids::FluidWorld;
 use crate::fluids::water::STILL;
+use crate::hud::debug_overlay::SurveyedWorld;
 use crate::inventory::drops::{ItemWorld, LyingItem};
 use crate::items::stack::ItemStack;
 use crate::player::ground::{BlockEditor, Collision, Ground};
 use crate::player::pointing::Sight;
 use crate::render::clouds::CloudWorld;
 use crate::render::flat_world::{Cell, DrawnWorld, eye_in_water, face_of};
-use crate::worldgen::WorldSeed;
+use crate::worldgen::{Tuning, WorldSeed};
 
 use super::block_kinds::collision_in;
 use super::block_world::{BlockWorld, HIGHEST_LEVEL};
@@ -116,13 +120,8 @@ impl Ground for MadeWorld {
         MadeWorld::start_feet(self)
     }
 
-    fn torch_mount(&self, pos: IVec3) -> Option<Mount> {
-        (BlockAccess::block_id(self, pos) == Some(torch::ID))
-            .then(|| torch::mount_of(&BlockAccess::block_states(self, pos)))
-            .flatten()
-    }
-    fn door_panel(&self, pos: IVec3) -> Option<(Vec3, Vec3)> {
-        door::panel_at(self, pos)
+    fn shape(&self, pos: IVec3) -> Shape {
+        shape_at(self, pos)
     }
 }
 
@@ -221,8 +220,12 @@ impl FluidWorld for MadeWorld {
         level.is_none_or(|level| self.load_block(pos, id, &NO_STATES, Some(level)).is_ok())
     }
 
-    fn fluid_places(&self) -> Vec<IVec3> {
-        MadeWorld::fluid_places(self)
+    fn lava_places(&self) -> Vec<IVec3> {
+        self.lava_near_flammable()
+    }
+
+    fn is_loaded(&self, pos: IVec3) -> bool {
+        self.is_made(BlockWorld::chunk_of(pos))
     }
 
     fn take_fluid_changes(&mut self) -> Vec<IVec3> {
@@ -234,6 +237,17 @@ impl FluidWorld for MadeWorld {
 impl CloudWorld for MadeWorld {
     fn seed(&self) -> WorldSeed {
         MadeWorld::seed(self)
+    }
+}
+
+/// The debug overlay tells about the made world.
+impl SurveyedWorld for MadeWorld {
+    fn seed(&self) -> WorldSeed {
+        MadeWorld::seed(self)
+    }
+
+    fn tuning(&self) -> Tuning {
+        MadeWorld::tuning(self)
     }
 }
 
@@ -250,6 +264,32 @@ impl CropWorld for MadeWorld {
     fn set_stage(&mut self, pos: IVec3, id: &str, stage: u8) -> bool {
         self.set_block_with_states(pos, id, &crops::stage_states(stage))
             .is_ok()
+    }
+}
+
+/// Tilled dirt turns wet and dry in the made world.
+impl SoilWorld for MadeWorld {
+    fn loaded_stamp(&self, pos: IVec3) -> Option<u64> {
+        let chunk = BlockWorld::chunk_of(pos);
+        self.is_made(chunk)
+            .then(|| MadeWorld::chunk_block_stamp(self, chunk))
+    }
+
+    fn take_soils(&mut self) -> Soils {
+        std::mem::take(self.soils_mut())
+    }
+
+    fn put_soils(&mut self, soils: Soils) {
+        *self.soils_mut() = soils;
+    }
+
+    /// The block stays what it is, so neither falling nor the fluids wake.
+    fn set_wet(&mut self, pos: IVec3, wet: bool) {
+        if MadeWorld::block_id(self, pos) == Some(TILLED_DIRT_ID) {
+            let states = crops::with_wet(MadeWorld::block_states(self, pos), wet);
+            // The place holds this block already, so it can be put there.
+            let _ = self.load_block(pos, TILLED_DIRT_ID, &states, None);
+        }
     }
 }
 
@@ -328,6 +368,12 @@ impl DrawnWorld for MadeWorld {
         door::door_at(self, pos)
     }
 
+    /// A fence follows the blocks beside it, stairs their facing and a gate
+    /// whether it is open.
+    fn block_boxes(&self, pos: IVec3) -> Vec<(Vec3, Vec3)> {
+        boxes_at(self, pos)
+    }
+
     /// Snow is as high as its layers, a state of the block.
     fn top_height(&self, pos: IVec3) -> f32 {
         if self.block_id(pos) == Some(snow::SNOW_ID) {
@@ -337,7 +383,7 @@ impl DrawnWorld for MadeWorld {
         }
     }
 
-    /// Logs, planks and leaves show the texture of their tree type, a state
+    /// Logs, planks, wooden stairs and leaves show the texture of their tree type, a state
     /// of the block, oak where they are given none; a log shows its rings at
     /// its ends and its bark along it. A furnace shows its front on the side
     /// its facing names, lit while it burns.
@@ -354,8 +400,15 @@ impl DrawnWorld for MadeWorld {
             };
             return (Some(texture.to_owned()), None);
         }
+        if id.is_some_and(|id| fence::fence(id).is_some()) {
+            return (Some(fence::WOOD_TEXTURE.to_owned()), None);
+        }
         let tree = tree_of(states);
         match (id, tree) {
+            (Some(Stairs::WOODEN_ID), Some(tree)) => {
+                let texture = Stairs::Wooden(tree).texture();
+                (texture.map(str::to_owned), None)
+            }
             (Some(id), Some(tree)) if id == WoodKind::Log.id() => {
                 let axis = states
                     .get(ORIENTATION)
@@ -372,9 +425,13 @@ impl DrawnWorld for MadeWorld {
                 (Some(planks.texture().to_owned()), None)
             }
             (Some(leaves::ID), Some(tree)) => (Some(Leaves { tree }.texture().to_owned()), None),
-            (Some(id), None) if Crop::from_id(id).is_some() => {
+            (Some(id), _) if Crop::from_id(id).is_some() => {
                 let look = Crop::from_id(id).map(|crop| crop.texture(crops::stage(states)));
                 (look.map(str::to_owned), None)
+            }
+            (Some(TILLED_DIRT_ID), _) => {
+                let face = face_of(normal);
+                (block_face_texture(TILLED_DIRT_ID, states, face), None)
             }
             _ => (self.texture(pos, face_of(normal)), None),
         }
@@ -383,16 +440,18 @@ impl DrawnWorld for MadeWorld {
     fn look_follows_states(&self, id: &str) -> bool {
         id == WoodKind::Log.id()
             || id == WoodKind::Planks.id()
+            || id == Stairs::WOODEN_ID
             || id == leaves::ID
             || id == furnace::FURNACE_ID
             || id == door::ID
+            || id == TILLED_DIRT_ID
             || Crop::from_id(id).is_some()
     }
 
     /// The tree type and the orientation of the block, the states its look
     /// follows ([`DrawnWorld::face_look`]), each as its place in the list
     /// of its values, with 0 where the block has none; for a furnace, its
-    /// facing and whether it is lit.
+    /// facing and whether it is lit; for tilled dirt, whether it is wet.
     fn look_state(&self, pos: IVec3) -> u32 {
         let states = self.block_states(pos);
         if self.block_id(pos) == Some(furnace::FURNACE_ID) {
@@ -405,6 +464,9 @@ impl DrawnWorld for MadeWorld {
         // A door's look follows only its half.
         if self.block_id(pos) == Some(door::ID) {
             return u32::from(Door::from_states(states).half == Half::Upper);
+        }
+        if self.block_id(pos) == Some(TILLED_DIRT_ID) {
+            return u32::from(crops::is_wet(states));
         }
         let place = |found: Option<usize>| found.map_or(0, |at| at as u32 + 1);
         let tree = place(
@@ -545,7 +607,9 @@ impl DrawnWorld for MadeWorld {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::blocks::kinds::stone::STONE_ID;
     use crate::blocks::kinds::torch::ID as TORCH_ID;
+    use crate::world::block_world::CHUNK_WIDTH;
     use crate::worldgen::WorldSeed;
 
     fn world() -> MadeWorld {
@@ -642,6 +706,67 @@ mod tests {
             let (look, _) = DrawnWorld::face_look(&world, pos, IVec3::X);
             assert_eq!(look.as_deref(), Some(plant.texture()), "{plant:?}");
         }
+    }
+
+    #[test]
+    fn a_crop_shows_the_picture_of_its_stage_and_its_shape_is_that_picture() {
+        // specification/BLOCKS.md, Crops: a crop is seen to grow;
+        // specification/CONTROLS.md, Block highlight and crosshair: a plant is
+        // outlined by its own shape, so by the picture it is drawn with.
+        let mut world = world();
+        let at = world.start_feet().floor().as_ivec3() + IVec3::new(0, 4, 0);
+        for crop in Crop::ALL {
+            for stage in 0..=crops::GROWN_STAGE {
+                let states = crops::stage_states(stage);
+                assert!(world.set_block_with_states(at, crop.id(), &states).is_ok());
+                let picture = crop.texture(stage).to_owned();
+                let (look, _) = DrawnWorld::face_look(&world, at, IVec3::X);
+                assert_eq!(look.as_ref(), Some(&picture), "{crop:?} at stage {stage}");
+                let shape = Ground::shape(&world, at);
+                assert_eq!(shape, Shape::Crossed(picture), "{crop:?} at stage {stage}");
+            }
+        }
+    }
+
+    #[test]
+    fn tilled_dirt_looks_wet_once_water_has_soaked_it_and_dry_again_without() {
+        // specification/BLOCKS.md, Tilled dirt; game-mechanics/CROPS.md,
+        // Crops: water 4 blocks away wets it and water 5 blocks away does
+        // not; it turns within 32 seconds, 640 ticks.
+        let mut world = world();
+        let water = world.start_feet().floor().as_ivec3() + IVec3::new(0, 40, 0);
+        let near = water + IVec3::new(4, 0, 0);
+        let far = water + IVec3::new(5, 0, 0);
+        for soil in [near, far] {
+            assert!(world.set_block(soil, TILLED_DIRT_ID).is_ok());
+        }
+        // The tones as drawn: how bright the top of the block at `at` is.
+        let brightness = |world: &MadeWorld, at| {
+            let name = DrawnWorld::face_look(world, at, IVec3::Y).0;
+            let image =
+                crate::assets::lookup::AssetLookup::default().texture(&name.unwrap_or_default());
+            let pixels = image.data.unwrap_or_default();
+            pixels
+                .iter()
+                .map(|&channel| u64::from(channel))
+                .sum::<u64>()
+        };
+        let dry = brightness(&world, near);
+        let dry_state = DrawnWorld::look_state(&world, near);
+        for (fluid, wet) in [(WATER_ID, true), (AIR_ID, false)] {
+            assert!(world.set_block(water, fluid).is_ok());
+            for _ in 0..640 {
+                crate::blocks::soil_water::tick(&mut world);
+            }
+            assert_eq!(brightness(&world, near) < dry, wet, "darker when wet");
+            assert_eq!(
+                DrawnWorld::look_state(&world, near) != dry_state,
+                wet,
+                "drawing tells wet from dry, so it does not share one look"
+            );
+            assert_eq!(brightness(&world, far), dry, "5 blocks away stays dry");
+        }
+        assert!(world.look_follows_states(TILLED_DIRT_ID));
     }
 
     // Issue #491: what the player breaks and places changes the made world,
@@ -890,6 +1015,108 @@ mod tests {
         assert!(!MadeWorld::holds(&world, far));
     }
 
+    /// Runs `ticks` game ticks of the fluids in `world`.
+    fn run_fluids(world: &mut MadeWorld, ticks: u32) {
+        use crate::fluids::lava::{Lava, LavaRules};
+        use crate::fluids::{tick, water::Water};
+        let (mut lava, mut water) = (Lava::default(), Water::default());
+        for _ in 0..ticks {
+            tick(world, &mut lava, &mut water, LavaRules::SURFACE);
+        }
+    }
+
+    /// Enough ticks that lava which can start a fire has started it: many
+    /// tries for each place above it.
+    const MANY_TRIES: u32 = 3000;
+
+    // specification/FLUIDS.md, Lava and fire: still lava starts fires, also
+    // lava that world generation made and that never flowed (issue #226).
+    #[test]
+    fn lava_that_world_generation_made_starts_fires() {
+        let mut world = world();
+        let chunks: Vec<IVec2> = (0..8)
+            .flat_map(|z| (0..8).map(move |x| IVec2::new(x, z)))
+            .collect();
+        // The lava of a cave with two empty places above it. A log above
+        // those touches the place over the lava, and no lava, so that
+        // putting it there sets no lava flowing.
+        let found = chunks.into_iter().find_map(|chunk| {
+            world.make_chunk(chunk);
+            let columns = BlockWorld::chunk_columns(chunk)?;
+            columns
+                .into_iter()
+                .flat_map(|column| (1..64).map(move |y| IVec3::new(column.x, y, column.y)))
+                .find(|&pos| {
+                    MadeWorld::block_id(&world, pos) == Some(LAVA_ID)
+                        && (1..=2)
+                            .all(|up| MadeWorld::block_id(&world, pos + IVec3::Y * up).is_none())
+                })
+        });
+        assert!(found.is_some(), "the caves of these chunks hold open lava");
+        let lava = found.unwrap_or_default();
+        let log = lava + IVec3::Y * 2;
+        assert_eq!(world.set_block(log, WoodKind::Log.id()), Ok(()));
+        run_fluids(&mut world, MANY_TRIES);
+        assert_eq!(
+            MadeWorld::block_id(&world, lava + IVec3::Y),
+            Some(FIRE_ID),
+            "a fire over the lava at {lava}"
+        );
+    }
+
+    // game-mechanics/FIRE.md, Fire: starting: the 8 places around the one
+    // above the lava count too, also across the edge of a chunk, and also
+    // for lava a save put back.
+    #[test]
+    fn lava_starts_fires_across_the_edge_of_its_chunk() {
+        let mut world = world();
+        let start = world.start_feet().floor().as_ivec3();
+        let edge = BlockWorld::chunk_of(start) * CHUNK_WIDTH + IVec2::new(CHUNK_WIDTH - 1, 8);
+        let lava = IVec3::new(edge.x, HIGHEST_LEVEL - 20, edge.y);
+        let fire = lava + IVec3::new(1, 1, 0);
+        for (pos, id) in [(lava, LAVA_ID), (fire + IVec3::X, WoodKind::Log.id())] {
+            assert_eq!(world.load_block(pos, id, &NO_STATES, None), Ok(()));
+        }
+        run_fluids(&mut world, MANY_TRIES);
+        assert_eq!(MadeWorld::block_id(&world, fire), Some(FIRE_ID));
+    }
+
+    // specification/FLUIDS.md, Water and the world: water waits where the
+    // world beside it is not loaded and goes on when it is.
+    #[test]
+    fn water_beside_a_chunk_that_is_not_made_flows_into_it_once_it_is() {
+        use crate::fluids::lava::{Lava, LavaRules};
+        use crate::fluids::{tick, water::Water};
+        let mut world = MadeWorld::new(WorldSeed::chosen(31));
+        world.make_chunk(IVec2::ZERO);
+        // At the last column of the chunk, on a floor high in the air.
+        let source = IVec3::new(CHUNK_WIDTH - 1, HIGHEST_LEVEL - 20, 8);
+        assert_eq!(world.set_block(source - IVec3::Y, STONE_ID), Ok(()));
+        assert!(FluidWorld::replace(
+            &mut world,
+            source,
+            Some(WATER_ID),
+            Some(0)
+        ));
+        let (mut lava, mut water) = (Lava::default(), Water::default());
+        let mut run = |world: &mut MadeWorld| {
+            for _ in 0..50 {
+                tick(world, &mut lava, &mut water, LavaRules::SURFACE);
+            }
+        };
+        run(&mut world);
+        for dz in -1..=1 {
+            for dx in -1..=1 {
+                world.make_chunk(IVec2::new(dx, dz));
+            }
+        }
+        run(&mut world);
+        assert_eq!(
+            MadeWorld::block_id(&world, source + IVec3::X),
+            Some(WATER_ID)
+        );
+    }
+
     // Water that flows keeps its level in the made world.
     #[test]
     fn flowing_water_keeps_its_level() {
@@ -902,7 +1129,7 @@ mod tests {
             Some(2)
         ));
         assert_eq!(MadeWorld::fluid_level(&world, above), Some(2));
-        assert_eq!(FluidWorld::fluid_places(&world), vec![above]);
+        assert_eq!(world.fluid_levels().collect::<Vec<_>>(), [(above, 2)]);
         assert!(FluidWorld::replace(&mut world, above, None, None));
         assert_eq!(MadeWorld::fluid_level(&world, above), None);
     }
@@ -1091,6 +1318,51 @@ mod tests {
                 (vec![], Some(sand.clone())),
                 "beside {block}"
             );
+        }
+    }
+
+    #[test]
+    fn blocks_built_of_boxes_are_drawn_in_their_own_shape_and_look() {
+        // game-mechanics/BLOCKS.md, Blocks: shapes; specification/BLOCKS.md,
+        // Stairs and Fence: a stair looks like the planks of its tree type,
+        // a fence like oak. The faces of a block lie on its shape, and the
+        // ground around a fence's post shows.
+        use crate::render::flat_world::drawn_corners;
+        let oak = "wanderlands:block/oak_planks";
+        let birch = "wanderlands:block/birch_planks";
+        let mut world = world();
+        let ground = world.start_feet().floor().as_ivec3() + IVec3::new(0, 4, 0);
+        let at = ground + IVec3::Y;
+        assert!(BlockAccess::put_block(&mut world, ground, STONE_ID));
+        for (id, states, texture) in [
+            (fence::FENCE_ID, BlockStates::new(), oak),
+            (
+                Stairs::WOODEN_ID,
+                crate::blocks::state::tree_states("birch"),
+                birch,
+            ),
+        ] {
+            BlockAccess::remove_block(&mut world, at);
+            assert!(BlockEditor::put_block_with_states(
+                &mut world, at, id, &states
+            ));
+            let drawn = drawn_corners(&world, at);
+            assert!(!drawn.is_empty(), "{id} is drawn");
+            let boxes = boxes_at(&world, at);
+            for (look, corner) in drawn {
+                assert_eq!(look.as_deref(), Some(texture), "{id}");
+                let inside = corner - at.as_vec3();
+                assert!(
+                    boxes.iter().any(|(low, high)| {
+                        inside.cmpge(*low).all() && inside.cmple(*high).all()
+                    }),
+                    "{id}: a corner at {inside}, off its shape"
+                );
+            }
+            let top = drawn_corners(&world, ground)
+                .into_iter()
+                .filter(|(_, corner)| corner.y == at.y as f32);
+            assert!(top.count() > 8, "the top of the ground under {id} shows");
         }
     }
 }

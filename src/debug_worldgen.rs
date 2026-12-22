@@ -18,6 +18,7 @@ use crate::glass::{GLASS_EDGE, Glass, GlassKind};
 use crate::menu::buttons::{ButtonLabel, ControlState};
 use crate::menu::navigation::CONFIRM_KEYS;
 use crate::menu::slider::{place_fill, place_thumb, slider_track};
+use crate::player::KeepsFlying;
 use crate::player::cursor::{hold_cursor_in_play, release_cursor};
 use crate::player::movement::Body;
 use crate::save::ChunkStore;
@@ -122,10 +123,13 @@ impl Plugin for DebugWorldGenPlugin {
 
 /// The player of the debug world flies from the first moment, and keeps
 /// flying.
-fn keep_flying(mut bodies: Query<&mut Body>) {
-    for mut body in &mut bodies {
+fn keep_flying(mut commands: Commands, mut bodies: Query<(Entity, &mut Body, Has<KeepsFlying>)>) {
+    for (player, mut body, marked) in &mut bodies {
         if !body.flying {
             body.flying = true;
+        }
+        if !marked {
+            commands.entity(player).insert(KeepsFlying);
         }
     }
 }
@@ -560,13 +564,17 @@ mod tests {
         assert!(app.world().get_resource::<DebugWorldGen>().is_some());
     }
 
-    // specification/MENUS.md, Debug world generation: the player flies.
+    // specification/MENUS.md, Debug world generation: the player flies and
+    // keeps flying.
     #[test]
     fn the_player_of_the_debug_world_flies() {
         let mut app = debug_world_app();
-        let mut bodies = app.world_mut().query::<&Body>();
-        let flying: Vec<bool> = bodies.iter(app.world()).map(|b| b.flying).collect();
-        assert_eq!(flying, vec![true]);
+        let mut players = app.world_mut().query::<(&Body, Has<KeepsFlying>)>();
+        let flying: Vec<(bool, bool)> = players
+            .iter(app.world())
+            .map(|(body, keeps)| (body.flying, keeps))
+            .collect();
+        assert_eq!(flying, vec![(true, true)]);
     }
 
     // A world that is not the debug world does not make its player fly.

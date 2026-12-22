@@ -28,17 +28,21 @@ use bevy::prelude::*;
 use bevy::tasks::{AsyncComputeTaskPool, Task};
 
 use crate::app_state::{AppState, playing};
+use crate::blocks::breaking::LAVA_ID;
 use crate::blocks::kinds::air::AIR_ID;
-use crate::blocks::kinds::crops::Crop;
+use crate::blocks::kinds::crops::{Crop, TILLED_DIRT_ID};
 use crate::blocks::kinds::leaves;
 use crate::blocks::kinds::wood::{LogAxis, WoodKind};
+use crate::blocks::soil_water::{Soil, SoilWait, Soils};
 use crate::blocks::state::{BlockStates, NO_STATES};
 use crate::blocks::state::{ORIENTATION, TREE_TYPE};
 use crate::blocks::tree_type::TreeType;
+use crate::fire::is_flammable;
+use crate::fluids::SpreadingFluids;
 use crate::inventory::drops::LyingItem;
 use crate::items::stack::ItemStack;
 use crate::player::movement::Body;
-use crate::save::ChunkStore;
+use crate::save::{ChunkStore, NewWorldSettings};
 use crate::worldgen::features::trees::clear_of_trees_tuned;
 use crate::worldgen::{Generated, Tuning, WorldSeed, generate_tuned, spawn_column_tuned};
 
@@ -89,6 +93,9 @@ pub struct MadeWorld {
     loaded_leaves: BTreeSet<(i32, i32, i32)>,
     /// The crops in the made chunks, as (x, y, z), for crop growth.
     crops: BTreeSet<(i32, i32, i32)>,
+    /// The tilled dirt in the made chunks, with how far each is on its way to
+    /// turning wet or dry.
+    soils: Soils,
     /// Chunks made from the seed on other cores and not put into the world
     /// yet (issue #702), each with the seed and tuning it was made with.
     ready: HashMap<IVec2, (WorldSeed, Tuning, SeedChunk)>,
@@ -146,6 +153,56 @@ struct MadeChunk {
     top: i32,
     /// The fluid level of each of its places that holds a fluid with a level.
     levels: HashMap<IVec3, u8>,
+    /// Where lava and what burns lie in it.
+    fire: FireLevels,
+}
+
+/// The levels of a chunk between which lava could start a fire
+/// ([`MadeWorld::lava_near_flammable`]). They may lie too wide after a block
+/// was taken away, never too narrow.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct FireLevels {
+    /// A level at or above its highest lava; `None` without lava.
+    lava_top: Option<i32>,
+    /// A level at or below its lowest flammable block; `None` without one.
+    flammable_bottom: Option<i32>,
+}
+
+impl FireLevels {
+    /// The levels of a chunk of the places `blocks`, its highest block at or
+    /// below `top`.
+    fn of(registry: &BlockRegistry, blocks: &[BlockKind], top: i32) -> Self {
+        let blocks = up_to(blocks, top);
+        let level = |index: usize| LOWEST_LEVEL + (index / CHUNK_AREA) as i32;
+        let flammable = registry.kinds_where(is_flammable);
+        Self {
+            lava_top: registry
+                .kind(LAVA_ID)
+                .and_then(|lava| blocks.iter().rposition(|&kind| kind == lava))
+                .map(level),
+            flammable_bottom: blocks
+                .iter()
+                .position(|kind| kind.is_in(&flammable))
+                .map(level),
+        }
+    }
+
+    /// Notes the block `id` put at the level `y`.
+    fn note(&mut self, id: &str, y: i32) {
+        if id == LAVA_ID {
+            self.lava_top = Some(self.lava_top.map_or(y, |top| top.max(y)));
+        }
+        if is_flammable(id) {
+            self.flammable_bottom = Some(self.flammable_bottom.map_or(y, |low| low.min(y)));
+        }
+    }
+}
+
+/// The places of a chunk, as [`BlockWorld::chunk_blocks`] gives them, up to
+/// the level `top`.
+fn up_to(blocks: &[BlockKind], top: i32) -> &[BlockKind] {
+    let levels = usize::try_from(top - LOWEST_LEVEL + 1).unwrap_or(0);
+    &blocks[..blocks.len().min(levels.saturating_mul(CHUNK_AREA))]
 }
 
 impl MadeChunk {
@@ -162,6 +219,7 @@ impl MadeChunk {
             },
             top,
             levels: HashMap::new(),
+            fire: FireLevels::default(),
         }
     }
 }
@@ -180,6 +238,7 @@ impl MadeWorld {
             leaf_touched: BTreeSet::new(),
             loaded_leaves: BTreeSet::new(),
             crops: BTreeSet::new(),
+            soils: Soils::new(),
             ready: HashMap::new(),
             items: Vec::new(),
             next_item: 1,
@@ -394,6 +453,11 @@ impl MadeWorld {
         } else {
             self.crops.remove(&pos.into());
         }
+        if id == TILLED_DIRT_ID {
+            self.soils.entry(pos.into()).or_default();
+        } else {
+            self.soils.remove(&pos.into());
+        }
         if let Some(made) = self.chunks.get_mut(&chunk) {
             match level {
                 Some(level) => made.levels.insert(pos, level),
@@ -402,6 +466,7 @@ impl MadeWorld {
             if id != AIR_ID {
                 made.top = made.top.max(pos.y);
             }
+            made.fire.note(id, pos.y);
             made.changed = true;
         }
         self.restamp(chunk, Some(pos));
@@ -456,16 +521,25 @@ impl MadeWorld {
             .filter(|(_, kind)| crop_kinds.contains(kind))
             .map(|(index, _)| place_of(index))
             .collect();
+        let tilled_dirt = self.registry.kind(TILLED_DIRT_ID);
+        let loaded_soils: Vec<IVec3> = blocks
+            .iter()
+            .enumerate()
+            .filter(|&(_, &kind)| tilled_dirt == Some(kind))
+            .map(|(index, _)| place_of(index))
+            .collect();
         let top = blocks
             .iter()
             .rposition(|&kind| kind != AIR)
             .map_or(LOWEST_LEVEL, |index| {
                 LOWEST_LEVEL + (index / CHUNK_AREA) as i32
             });
+        let fire = FireLevels::of(&self.registry, &blocks, top);
         self.blocks
             .put_chunk(chunk, blocks, states)
             .map_err(SetBlockError::ChunkSize)?;
         let mut made = MadeChunk::new(true, top);
+        made.fire = fire;
         // An index beyond the chunk would lie above the world and is left out.
         made.levels = levels
             .iter()
@@ -479,6 +553,13 @@ impl MadeWorld {
             .retain(|&pos| BlockWorld::chunk_of(IVec3::from(pos)) != chunk);
         self.crops
             .extend(loaded_crops.into_iter().map(<(i32, i32, i32)>::from));
+        self.soils
+            .retain(|&pos, _| BlockWorld::chunk_of(IVec3::from(pos)) != chunk);
+        self.soils.extend(
+            loaded_soils
+                .into_iter()
+                .map(|pos| (pos.into(), Soil::default())),
+        );
         self.restamp(chunk, None);
         Ok(())
     }
@@ -717,6 +798,15 @@ impl MadeWorld {
         !self.touched.is_empty()
     }
 
+    /// The places changed since the fluids last looked.
+    pub fn fluid_touched(&self) -> Vec<IVec3> {
+        self.fluid_touched
+            .iter()
+            .copied()
+            .map(IVec3::from)
+            .collect()
+    }
+
     /// Takes the places changed since the fluids last looked.
     pub fn take_fluid_touched(&mut self) -> Vec<IVec3> {
         std::mem::take(&mut self.fluid_touched)
@@ -738,6 +828,31 @@ impl MadeWorld {
         self.crops.iter().copied().map(IVec3::from).collect()
     }
 
+    /// The tilled dirt in the made chunks, for turning it wet and dry.
+    pub fn soils_mut(&mut self) -> &mut Soils {
+        &mut self.soils
+    }
+
+    /// The tilled dirt of `chunk` that is on its way to turning wet or dry,
+    /// with how far it is, in a fixed order.
+    pub fn soil_waits_in(&self, chunk: IVec2) -> impl Iterator<Item = (IVec3, SoilWait)> + '_ {
+        self.soils
+            .iter()
+            .map(|(&pos, soil)| (IVec3::from(pos), soil.wait))
+            .filter(move |&(pos, wait)| {
+                wait != SoilWait::default() && BlockWorld::chunk_of(pos) == chunk
+            })
+    }
+
+    /// Puts back how far the tilled dirt at `pos` is on its way to turning
+    /// wet or dry, as a save held it. A place without tilled dirt, as a
+    /// damaged save could name, is left out.
+    pub fn load_soil_wait(&mut self, pos: IVec3, wait: SoilWait) {
+        if let Some(soil) = self.soils.get_mut(&pos.into()) {
+            soil.wait = wait;
+        }
+    }
+
     /// Takes the leaves a save put back since leaf decay last looked.
     pub fn take_loaded_leaves(&mut self) -> Vec<IVec3> {
         std::mem::take(&mut self.loaded_leaves)
@@ -746,10 +861,48 @@ impl MadeWorld {
             .collect()
     }
 
-    /// The places that hold a fluid with a level.
-    pub fn fluid_places(&self) -> Vec<IVec3> {
-        let mut places: Vec<IVec3> = self.fluid_levels().map(|(pos, _)| pos).collect();
-        places.sort_by_key(|pos| (pos.y, pos.z, pos.x));
+    /// The places that hold lava, still or flowing, in the made chunks where
+    /// a flammable block lies low enough for the lava to start a fire at it.
+    /// The caves of every chunk hold lava far below everything that burns,
+    /// so most chunks are passed over without looking at their blocks.
+    pub fn lava_near_flammable(&self) -> Vec<IVec3> {
+        let Some(lava) = self.registry.kind(LAVA_ID) else {
+            return Vec::new();
+        };
+        let mut places = Vec::new();
+        for (&chunk, made) in &self.chunks {
+            let Some(top) = made.fire.lava_top else {
+                continue;
+            };
+            // Lava sets fire to a place one level above it, at most one
+            // block to the side, which touches a flammable block
+            // (`game-mechanics/FIRE.md`, Fire: starting): that block lies at
+            // most two levels above the lava, in this chunk or one beside it.
+            let near = (-1..=1).any(|dz| {
+                (-1..=1).any(|dx| {
+                    let beside = IVec2::new(chunk.x.wrapping_add(dx), chunk.y.wrapping_add(dz));
+                    self.chunks
+                        .get(&beside)
+                        .and_then(|made| made.fire.flammable_bottom)
+                        .is_some_and(|bottom| bottom <= top + 2)
+                })
+            });
+            if !near {
+                continue;
+            }
+            let (Some((blocks, _)), Some(corner)) = (
+                self.blocks.chunk_blocks(chunk),
+                BlockWorld::chunk_corner(chunk),
+            ) else {
+                continue;
+            };
+            let kinds = up_to(blocks, top).iter().enumerate();
+            places.extend(
+                kinds
+                    .filter(|&(_, &kind)| kind == lava)
+                    .map(|(index, _)| place_in_chunk(corner, index)),
+            );
+        }
         places
     }
 
@@ -870,6 +1023,7 @@ impl MadeWorld {
         ] {
             places.retain(outside);
         }
+        self.soils.retain(|pos, _| outside(pos));
     }
 
     /// Makes the chunks `chunks` from the seed, each on a core of its own
@@ -982,11 +1136,13 @@ impl MadeWorld {
                 id => kinds.get(usize::from(id) - 1).copied().unwrap_or(AIR),
             })
             .collect();
+        let mut new = MadeChunk::new(false, top);
+        new.fire = FireLevels::of(&self.registry, &places, top);
         if let Err(error) = self.blocks.put_chunk(chunk, places, states) {
             warn!("chunk {chunk} is not made: a chunk of {} places", error.0);
             return;
         }
-        self.chunks.insert(chunk, MadeChunk::new(false, top));
+        self.chunks.insert(chunk, new);
         self.restamp(chunk, None);
     }
 }
@@ -1346,15 +1502,22 @@ impl Plugin for ChunkStreamingPlugin {
 
 /// Starts the made world as the player leaves the menu for play. A world
 /// that is already there, opened from its save or with a seed chosen
-/// before, is kept; otherwise this is a new world: it gets a random seed
-/// (`specification/WORLD.md`, Seeds and generation), which the world keeps
-/// and its save stores, and the chunks where its player starts are made
-/// from that seed.
-fn start_made_world(mut commands: Commands, existing: Option<Res<MadeWorld>>) {
+/// before, is kept; otherwise this is a new world: it gets the seed the
+/// player chose for it or a random one (`specification/WORLD.md`, Seeds and
+/// generation), which the world keeps and its save stores, and the chunks
+/// where its player starts are made from that seed.
+fn start_made_world(
+    mut commands: Commands,
+    existing: Option<Res<MadeWorld>>,
+    chosen: Option<Res<NewWorldSettings>>,
+) {
     if existing.is_some() {
         return;
     }
-    match WorldSeed::random() {
+    match chosen
+        .and_then(|chosen| chosen.seed)
+        .map_or_else(WorldSeed::random, Ok)
+    {
         Ok(seed) => commands.insert_resource(MadeWorld::new_world(seed)),
         Err(error) => error!("no world is made: {error}"),
     }
@@ -1396,6 +1559,7 @@ fn follow_players(
     mut under_way: ResMut<ChunksUnderWay>,
     mut world: ResMut<MadeWorld>,
     mut store: Option<ResMut<ChunkStore>>,
+    mut fluids: SpreadingFluids,
 ) {
     // A world with no player in it yet keeps the chunks it has: those of a
     // new world's start are made before its player is put in.
@@ -1424,6 +1588,12 @@ fn follow_players(
     // The chunks done on other cores since the last frame; handing them
     // over changes nothing that is drawn.
     under_way.collect(world.bypass_change_detection());
+    // The fluids still spreading in a chunk that is unloaded wait with it.
+    if let Some(store) = store.as_deref_mut()
+        && world.made_chunks().any(|chunk| !wanted.contains(&chunk))
+    {
+        store.hold_spreading(&world, &mut fluids, |chunk| !wanted.contains(&chunk));
+    }
     let mut follow = |world: &mut MadeWorld, step: &HashSet<IVec2>| match store.as_deref_mut() {
         Some(store) => store.follow(world, step),
         None => world.follow(step),

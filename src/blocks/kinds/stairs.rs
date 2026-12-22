@@ -8,8 +8,8 @@
 //! `specification/ITEMS.md`; `game-mechanics/BLOCKS.md`, Blocks: ids and
 //! states). The block registry (issue #14) is not on `main` yet, so these kinds
 //! are a small table here, beside `blocks`, `stone` and `wood`, whose tool,
-//! id and tree types they share. The step shape, walking up stairs and
-//! creatures climbing them are separate issues. The recipes are in `recipes`.
+//! id and tree types they share. Walking up stairs is in `player::movement`;
+//! creatures climbing them are a separate issue. The recipes are in `recipes`.
 //!
 //! Left open by the game spec, and so not here: whether light passes through
 //! stairs (`game-mechanics/BLOCKS.md`, Blocks: properties) and the look of
@@ -23,11 +23,12 @@
 use std::f32::consts::FRAC_PI_2;
 use std::time::Duration;
 
-use bevy::math::IVec3;
+use bevy::math::{IVec3, Vec3};
 
 use crate::items::tools::{Tool, ToolClass};
 
 use crate::blocks::kinds::wood::{WoodBlock, WoodKind};
+use crate::blocks::state::{BlockStates, FACING};
 use crate::blocks::times::{self, WOODEN_BLOCK_BURN_TICKS};
 use crate::blocks::tree_type::TreeType;
 use crate::modes::GameMode;
@@ -61,6 +62,15 @@ impl Facing {
         Facing::ALL
             .into_iter()
             .find(|facing| facing.state_value() == value)
+    }
+
+    /// The facing in the states `states`. A facing that is missing or not
+    /// known, as in a damaged save, is north (rule 28: never a crash).
+    pub fn from_states(states: &BlockStates) -> Facing {
+        states
+            .get(FACING)
+            .and_then(Facing::from_state_value)
+            .unwrap_or(Facing::North)
     }
 
     /// The facing of a stair placed by a player whose view turns by `yaw`
@@ -107,6 +117,24 @@ impl Facing {
             Facing::West => Facing::East,
         }
     }
+}
+
+/// The two boxes a stair facing `facing` is built of, each from its lowest
+/// corner to its highest, from the lowest corner of its square: a base half a
+/// block high over the whole square, and on it a step half a block high over
+/// the half of the square further from the player who placed it, whom the
+/// stair faces (`game-mechanics/BLOCKS.md`, Blocks: shapes).
+pub fn boxes(facing: Facing) -> [(Vec3, Vec3); 2] {
+    let away = facing.opposite().normal();
+    let (mut low, mut high) = (Vec3::new(0.0, 0.5, 0.0), Vec3::ONE);
+    for axis in [0, 2] {
+        match away[axis] {
+            1 => low[axis] = 0.5,
+            -1 => high[axis] = 0.5,
+            _ => {}
+        }
+    }
+    [(Vec3::ZERO, Vec3::new(1.0, 0.5, 1.0)), (low, high)]
 }
 
 /// A stairs item, or a stair block without its facing: wooden stairs of one

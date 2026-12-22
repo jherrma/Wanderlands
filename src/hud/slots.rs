@@ -1,6 +1,7 @@
 //! The look of an inventory slot, shared by the hotbar of the heads-up
 //! display and the inventory screen: a square that shows the item it holds
-//! and how many, and a lighter edge around the hotbar slot in hand.
+//! and how many, the ring and the glow of the hotbar slot in hand, the ring of
+//! a result slot and the brighter glass of the slot under the pointer.
 //!
 //! Every item kind shows its icon, in the item's state: logs and planks show
 //! the wood of their tree type ([`crate::items::icons`]). An item with no
@@ -9,35 +10,54 @@
 
 use std::collections::HashMap;
 
-use bevy::prelude::*;
+use bevy::{prelude::*, text::LineHeight, ui::RelativeCursorPosition};
 
 use crate::assets::lookup::AssetLookup;
+use crate::glass::slot_shade::{SlotShade, slot_shade};
 use crate::inventory::{Inventory, Slot};
 use crate::items::icons::icon_texture;
 use crate::items::stack::ItemStack;
 use crate::text::font::painted_text;
 use crate::theme::{Edge, Fill, Paint, Ring, SLOT_CORNER, TextStyle};
 
-/// The edge of a slot, in logical pixels. Placeholder: no spec gives it;
-/// the design is `assets-src/ui/interface.figcraft`.
-pub const SLOT_SIZE: f32 = 48.0;
-/// The gap between two slots, in logical pixels. Placeholder.
-pub const SLOT_GAP: f32 = 4.0;
+/// The edge of a slot and the gap between two slots
+/// (`game-mechanics/INTERFACE.md`, Interface: shapes).
+pub const SLOT_SIZE: f32 = 52.0;
+pub const SLOT_GAP: f32 = 6.0;
 /// The edge of an item's picture (`game-mechanics/INTERFACE.md`, Interface:
 /// icons).
 pub const ICON_SIZE: f32 = 32.0;
 /// The edge of a slot that is not in hand.
 const SLOT_EDGE: Paint = Paint::SlotEdge;
-/// The edge of the hotbar slot in hand, and the outline around it.
+/// The edge of the hotbar slot in hand and of a result slot, and the ring over
+/// it, which lies inside the slot, so that the slot is no larger than the
+/// others and nothing moves.
 const SELECTED_EDGE: Paint = Paint::Focus;
-/// The width of a slot's edge, in logical pixels, and of the outline that
-/// the slot in hand has around its edge.
-const EDGE_WIDTH: f32 = 2.0;
-const IN_HAND_OUTLINE: f32 = 1.0;
+/// The width of a slot's edge. Placeholder: the game spec gives only its
+/// colour.
+const EDGE_WIDTH: f32 = 1.0;
+/// The width of the ring of the slot in hand (`game-mechanics/INTERFACE.md`,
+/// Interface: shapes).
+const IN_HAND_RING: f32 = 3.0;
+/// The width of the ring of a result slot, as the approved mockups draw it
+/// (`assets-src/ui-mockups/`). Placeholder: the game spec gives none.
+const RESULT_RING: f32 = 2.0;
+/// The count plate, measured from the approved mockups
+/// (`assets-src/ui-mockups/`): it is this high, this far from the slot's right
+/// and bottom sides, and has this much room beside the count and for each digit
+/// of it.
+const PLATE_HEIGHT: f32 = 16.0;
+pub(super) const PLATE_INSET: f32 = 3.0;
+const PLATE_PADDING: f32 = 5.0;
+const PLATE_DIGIT: f32 = 8.0;
 
 /// A slot on screen and which inventory slot it shows.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SlotView(pub Slot);
+
+/// A slot on screen that can hold an item, the inventory's or another one.
+#[derive(Component, Debug)]
+pub struct SlotFrame;
 
 /// The picture of the item in a slot on screen.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,61 +115,134 @@ fn opaque_colors(image: &Image) -> Vec<Color> {
 
 /// A slot on screen that shows `slot`, empty until the inventory is shown.
 pub fn slot_view(slot: Slot) -> impl Bundle {
-    (SlotView(slot), slot_frame())
+    sized_slot_view(slot, SLOT_SIZE)
+}
+
+/// The same, `size` wide and high.
+pub fn sized_slot_view(slot: Slot, size: f32) -> impl Bundle {
+    (SlotView(slot), sized_slot_frame(size))
 }
 
 /// The look of a slot on screen, empty: the item's picture sits in the
 /// middle and its count in the corner at the bottom right. Slots that are
 /// not the inventory's, such as the furnace's, look the same.
 pub fn slot_frame() -> impl Bundle {
-    let inside = SLOT_SIZE - 2.0 * EDGE_WIDTH;
-    let inset = (inside - ICON_SIZE) / 2.0;
+    sized_slot_frame(SLOT_SIZE)
+}
+
+fn sized_slot_frame(size: f32) -> impl Bundle {
+    (
+        SlotFrame,
+        slot_square(size),
+        Outline::new(px(IN_HAND_RING), px(-IN_HAND_RING), Color::NONE),
+        Ring(Paint::Clear),
+        children![
+            slot_shade(Mark::None.shade(), EDGE_WIDTH, SLOT_CORNER),
+            (
+                SlotIcon,
+                ImageNode::default(),
+                Visibility::Hidden,
+                slot_picture_place(size, ICON_SIZE),
+            ),
+            count_plate(PLATE_INSET - EDGE_WIDTH),
+        ],
+    )
+}
+
+/// The bare square of a slot, `size` wide and high: its tint, its edge and its
+/// corners.
+pub(super) fn slot_square(size: f32) -> impl Bundle {
     (
         Node {
-            width: px(SLOT_SIZE),
-            height: px(SLOT_SIZE),
+            width: px(size),
+            height: px(size),
             flex_shrink: 0.0,
             border: UiRect::all(px(EDGE_WIDTH)),
             border_radius: BorderRadius::all(px(SLOT_CORNER)),
-            padding: UiRect::right(px(3)),
             justify_content: JustifyContent::FlexEnd,
             align_items: AlignItems::FlexEnd,
             ..default()
         },
         Edge(SLOT_EDGE),
-        Outline::new(px(IN_HAND_OUTLINE), px(0), Color::NONE),
-        in_hand_ring(false),
         Fill(Paint::Slot),
-        children![
-            (
-                SlotIcon,
-                ImageNode::default(),
-                Visibility::Hidden,
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: px(inset),
-                    top: px(inset),
-                    width: px(ICON_SIZE),
-                    height: px(ICON_SIZE),
-                    ..default()
-                },
-            ),
-            (
-                SlotLabel,
-                Text::new(""),
-                painted_text(TextStyle::StackCount, Paint::CountText),
-                Fill(Paint::CountPlate),
-            ),
-        ],
     )
 }
 
-/// The outline around a slot: in the colour of the selected edge for the
-/// slot in hand, which so has the widest and brightest edge of the row, and
-/// clear for every other slot. It lies outside the slot, in the gap, so the
-/// slot in hand is no larger than the others and nothing moves.
-fn in_hand_ring(in_hand: bool) -> Ring {
-    Ring(if in_hand { SELECTED_EDGE } else { Paint::Clear })
+/// Where a picture `picture` wide and high lies in a slot of `size`: in its
+/// middle.
+pub(super) fn slot_picture_place(size: f32, picture: f32) -> Node {
+    let inset = (size - picture) / 2.0 - EDGE_WIDTH;
+    Node {
+        position_type: PositionType::Absolute,
+        left: px(inset),
+        top: px(inset),
+        width: px(picture),
+        height: px(picture),
+        ..default()
+    }
+}
+
+/// The plate with the count of a stack, `inset` from the right and the bottom
+/// side of what it lies in, or that far outside it when negative.
+pub(super) fn count_plate(inset: f32) -> impl Bundle {
+    (
+        SlotLabel,
+        Text::new(""),
+        painted_text(TextStyle::StackCount, Paint::CountText),
+        LineHeight::Px(PLATE_HEIGHT),
+        TextLayout::justify(Justify::Center),
+        Fill(Paint::CountPlate),
+        Visibility::Hidden,
+        Node {
+            flex_shrink: 0.0,
+            margin: UiRect {
+                right: px(inset),
+                bottom: px(inset),
+                ..default()
+            },
+            padding: UiRect::horizontal(px(PLATE_PADDING)),
+            border_radius: BorderRadius::all(px(PLATE_HEIGHT / 2.0)),
+            ..default()
+        },
+    )
+}
+
+/// What sets a slot apart from the others.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mark {
+    None,
+    /// The hotbar slot in hand.
+    InHand,
+    /// The result slot of a crafting grid.
+    Result,
+}
+
+impl Mark {
+    fn of(slot: Slot, inventory: &Inventory) -> Self {
+        match slot {
+            Slot::Output => Mark::Result,
+            slot if slot == Slot::Hotbar(inventory.selected()) => Mark::InHand,
+            _ => Mark::None,
+        }
+    }
+
+    /// The width of the slot's ring, or of its edge when it has none.
+    const fn ring_width(self) -> f32 {
+        match self {
+            Mark::None => EDGE_WIDTH,
+            Mark::InHand => IN_HAND_RING,
+            Mark::Result => RESULT_RING,
+        }
+    }
+
+    /// The shadow inside the slot, and the glow around the slot in hand.
+    fn shade(self) -> SlotShade {
+        SlotShade {
+            in_hand: self == Mark::InHand,
+            edge: self.ring_width(),
+            tint: (Paint::Clear, Paint::Clear),
+        }
+    }
 }
 
 /// The label of a slot that holds `count` items of the kind `id`: the count,
@@ -182,7 +275,8 @@ pub fn show_slots(
     mut images: Option<ResMut<Assets<Image>>>,
     lookup: Option<Res<AssetLookup>>,
     new_views: Query<(), Added<SlotView>>,
-    mut views: Query<(&SlotView, &Children, &mut Edge, &mut Ring)>,
+    mut views: Query<(&SlotView, &Children, &mut Edge, &mut Ring, &mut Outline)>,
+    mut shades: Query<&mut SlotShade>,
     mut pictures: SlotPictures,
     mut labels: SlotLabels,
 ) {
@@ -192,10 +286,18 @@ pub fn show_slots(
     if !inventory.is_changed() && new_views.is_empty() {
         return;
     }
-    for (view, children, mut edge, mut ring) in &mut views {
-        let in_hand = view.0 == Slot::Hotbar(inventory.selected());
-        *edge = Edge(if in_hand { SELECTED_EDGE } else { SLOT_EDGE });
-        *ring = in_hand_ring(in_hand);
+    for (view, children, mut edge, mut ring, mut outline) in &mut views {
+        let mark = Mark::of(view.0, &inventory);
+        let marked = mark != Mark::None;
+        *edge = Edge(if marked { SELECTED_EDGE } else { SLOT_EDGE });
+        *ring = Ring(if marked { SELECTED_EDGE } else { Paint::Clear });
+        outline.width = px(mark.ring_width());
+        outline.offset = px(-mark.ring_width());
+        for child in children {
+            if let Ok(mut shown) = shades.get_mut(*child) {
+                shown.set_if_neq(mark.shade());
+            }
+        }
         let stack = inventory.get(view.0);
         let icon =
             stack.and_then(|stack| icons.icon(stack, images.as_deref_mut(), lookup.as_deref()));
@@ -203,11 +305,39 @@ pub fn show_slots(
     }
 }
 
+/// Gives the slot under the pointer brighter glass (`specification/INTERFACE.md`,
+/// Slots), and the slot in hand too, as in the approved mockups.
+pub fn light_slots(
+    inventory: Option<Res<Inventory>>,
+    mut slots: Query<(Option<&SlotView>, &RelativeCursorPosition, &mut Fill), With<SlotFrame>>,
+) {
+    for (view, pointer, mut fill) in &mut slots {
+        let in_hand = view
+            .zip(inventory.as_deref())
+            .is_some_and(|(view, inventory)| Mark::of(view.0, inventory) == Mark::InHand);
+        let bright = in_hand || pointer.cursor_over();
+        fill.set_if_neq(Fill(if bright {
+            Paint::ButtonHover
+        } else {
+            Paint::Slot
+        }));
+    }
+}
+
 /// The picture of the items of a slot on screen.
 pub type SlotPictures<'w, 's> =
     Query<'w, 's, (&'static mut ImageNode, &'static mut Visibility), With<SlotIcon>>;
 /// The text of a slot on screen.
-pub type SlotLabels<'w, 's> = Query<'w, 's, &'static mut Text, With<SlotLabel>>;
+pub type SlotLabels<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static mut Text,
+        &'static mut Visibility,
+        &'static mut Node,
+    ),
+    (With<SlotLabel>, Without<SlotIcon>),
+>;
 
 /// Shows `stack`, with its picture `icon` if it has one, in the slot on
 /// screen whose children are `children`; an empty slot for `None`.
@@ -228,10 +358,18 @@ pub fn show_stack(
                 None => *visibility = Visibility::Hidden,
             }
         }
-        if let Ok(mut text) = labels.get_mut(child) {
+        if let Ok((mut text, mut visibility, mut plate)) = labels.get_mut(child) {
             text.0 = stack.map_or_else(String::new, |stack| {
                 slot_label(&stack.id, stack.count, icon.is_some())
             });
+            // As wide for every count of as many digits.
+            plate.min_width = px(2.0 * PLATE_PADDING + PLATE_DIGIT * text.0.len() as f32);
+            // No plate without a count.
+            *visibility = if text.0.is_empty() {
+                Visibility::Hidden
+            } else {
+                Visibility::Inherited
+            };
         }
     }
 }
@@ -284,6 +422,42 @@ mod tests {
                 assert_eq!(edge, light(SLOT_EDGE), "{slot:?}");
                 assert_eq!(outline.alpha(), 0.0, "{slot:?} has no outline");
             }
+        }
+    }
+
+    #[test]
+    fn the_result_slot_has_the_ring_and_the_slot_under_the_pointer_is_brighter() {
+        // specification/INTERFACE.md, Slots: hovered, a slot has brighter
+        // glass; the result slot has a green ring, also while hovered.
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, crate::theme::ThemePlugin))
+            .init_resource::<ItemIcons>()
+            .init_resource::<Inventory>()
+            .add_systems(Update, (show_slots, light_slots));
+        let spawned = [Slot::Output, Slot::Grid(0)].map(|slot| {
+            app.world_mut()
+                .spawn((slot_view(slot), RelativeCursorPosition::default()))
+                .id()
+        });
+        let look = |app: &App, slot: Entity| {
+            let slot = app.world().entity(slot);
+            let glass = slot.get::<BackgroundColor>().map(|glass| glass.0);
+            let ring = slot.get::<Outline>().map(|ring| ring.color);
+            (glass, ring)
+        };
+        app.update();
+        let green = Paint::Focus.colour(crate::settings::ColourScheme::Light);
+        for slot in spawned {
+            let (glass, ring) = look(&app, slot);
+            if let Some(mut pointer) = app.world_mut().get_mut::<RelativeCursorPosition>(slot) {
+                pointer.cursor_over = true;
+            }
+            app.update();
+            let (hovered, ring_hovered) = look(&app, slot);
+            let opacity = |glass: Option<Color>| glass.map_or(0.0, |glass| glass.alpha());
+            assert!(opacity(hovered) > opacity(glass), "brighter when hovered");
+            assert_eq!(ring, ring_hovered, "the ring stays as it is");
+            assert_eq!(ring == Some(green), slot == spawned[0], "only the result");
         }
     }
 

@@ -23,6 +23,11 @@ use super::file::{RenameError, rename_world};
 /// limit; this fits a row of the world list at the size of its title.
 pub const MAX_WORLD_NAME_CHARS: usize = 32;
 
+/// Whether `typed` is not longer than a world's name may be.
+pub fn fits_world_name(typed: &str) -> bool {
+    typed.chars().count() <= MAX_WORLD_NAME_CHARS
+}
+
 /// Why a text cannot be a world's name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorldNameError {
@@ -55,7 +60,7 @@ pub fn checked_world_name(typed: &str) -> Result<String, WorldNameError> {
     if name.is_empty() {
         return Err(WorldNameError::Empty);
     }
-    if name.chars().count() > MAX_WORLD_NAME_CHARS {
+    if !fits_world_name(name) {
         return Err(WorldNameError::TooLong);
     }
     Ok(name.to_owned())

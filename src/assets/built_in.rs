@@ -261,6 +261,18 @@ pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/textures/blocks/tilled_dirt.png"),
     ),
     (
+        "wanderlands:block/tilled_dirt_side",
+        include_bytes!("../../assets/textures/blocks/tilled_dirt_side.png"),
+    ),
+    (
+        "wanderlands:block/tilled_dirt_wet",
+        include_bytes!("../../assets/textures/blocks/tilled_dirt_wet.png"),
+    ),
+    (
+        "wanderlands:block/tilled_dirt_wet_side",
+        include_bytes!("../../assets/textures/blocks/tilled_dirt_wet_side.png"),
+    ),
+    (
         "wanderlands:block/potato_crop_0",
         include_bytes!("../../assets/textures/blocks/potato_crop_0.png"),
     ),
@@ -904,12 +916,8 @@ pub(super) const BUILT_IN_ICONS: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/ui/icons/air.png"),
     ),
     (
-        "wanderlands:ui/air_bubble",
-        include_bytes!("../../assets/ui/icons/air_bubble.png"),
-    ),
-    (
-        "wanderlands:ui/air_bubble_burst",
-        include_bytes!("../../assets/ui/icons/air_bubble_burst.png"),
+        "wanderlands:ui/air_burst",
+        include_bytes!("../../assets/ui/icons/air_burst.png"),
     ),
     (
         "wanderlands:ui/equipment_body",
@@ -932,44 +940,8 @@ pub(super) const BUILT_IN_ICONS: &[(&str, &[u8])] = &[
         include_bytes!("../../assets/ui/icons/health.png"),
     ),
     (
-        "wanderlands:ui/health_empty",
-        include_bytes!("../../assets/ui/icons/health_empty.png"),
-    ),
-    (
-        "wanderlands:ui/health_full",
-        include_bytes!("../../assets/ui/icons/health_full.png"),
-    ),
-    (
-        "wanderlands:ui/health_half",
-        include_bytes!("../../assets/ui/icons/health_half.png"),
-    ),
-    (
         "wanderlands:ui/hunger",
         include_bytes!("../../assets/ui/icons/hunger.png"),
-    ),
-    (
-        "wanderlands:ui/hunger_empty",
-        include_bytes!("../../assets/ui/icons/hunger_empty.png"),
-    ),
-    (
-        "wanderlands:ui/hunger_empty_saturated",
-        include_bytes!("../../assets/ui/icons/hunger_empty_saturated.png"),
-    ),
-    (
-        "wanderlands:ui/hunger_full",
-        include_bytes!("../../assets/ui/icons/hunger_full.png"),
-    ),
-    (
-        "wanderlands:ui/hunger_full_saturated",
-        include_bytes!("../../assets/ui/icons/hunger_full_saturated.png"),
-    ),
-    (
-        "wanderlands:ui/hunger_half",
-        include_bytes!("../../assets/ui/icons/hunger_half.png"),
-    ),
-    (
-        "wanderlands:ui/hunger_half_saturated",
-        include_bytes!("../../assets/ui/icons/hunger_half_saturated.png"),
     ),
     (
         "wanderlands:ui/warning_dark",
@@ -981,9 +953,22 @@ pub(super) const BUILT_IN_ICONS: &[(&str, &[u8])] = &[
     ),
 ];
 
-/// The large pictures built into the program, such as the scene behind the
-/// main menu. Like `BUILT_IN`, this table names the files.
-pub(super) const BUILT_IN_SCENES: &[(&str, &[u8])] = &[
+/// The larger pictures built into the program: the scene behind the main menu,
+/// the player's figure and the arrows to a crafting result. Like `BUILT_IN`,
+/// this table names the files.
+pub(super) const BUILT_IN_PICTURES: &[(&str, &[u8])] = &[
+    (
+        "wanderlands:ui/arrow_down",
+        include_bytes!("../../assets/ui/pictures/arrow_down.png"),
+    ),
+    (
+        "wanderlands:ui/arrow_right",
+        include_bytes!("../../assets/ui/pictures/arrow_right.png"),
+    ),
+    (
+        "wanderlands:ui/figure",
+        include_bytes!("../../assets/ui/pictures/figure.png"),
+    ),
     (
         "wanderlands:ui/scene_day",
         include_bytes!("../../assets/ui/scenes/day.png"),
@@ -1247,7 +1232,7 @@ impl BuiltIn {
         BUILT_IN
             .iter()
             .chain(BUILT_IN_ICONS)
-            .chain(BUILT_IN_SCENES)
+            .chain(BUILT_IN_PICTURES)
             .chain(BUILT_IN_FONTS)
             .chain(BUILT_IN_SOUNDS)
             .find(|(entry, _)| *entry == name)

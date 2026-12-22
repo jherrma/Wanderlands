@@ -175,20 +175,19 @@ pub fn drop_from_selected(
 
 /// The top of what a block's collision fills, if it fills anything, at the
 /// point `at` across the ground: a part of its square, such as a door's
-/// panel, fills only the ground it stands on.
+/// panel or a stair's step, fills only the ground it stands on.
 fn top_of(collision: Collision, level: i32, at: Vec3) -> Option<f32> {
-    match collision {
-        Collision::Passable => None,
-        Collision::Box { height } => Some(level as f32 + height),
-        Collision::Stairs => Some(level as f32 + 1.0),
-        Collision::Part { low, high } => {
-            let within = at - at.floor();
+    let within = at - at.floor();
+    collision
+        .boxes()
+        .filter(|(low, high)| {
             let over = [0, 2]
                 .into_iter()
                 .all(|i| low[i] <= within[i] && within[i] < high[i]);
-            (over && low.y < high.y).then_some(level as f32 + high.y)
-        }
-    }
+            over && low.y < high.y
+        })
+        .map(|(_, high)| level as f32 + high.y)
+        .reduce(f32::max)
 }
 
 /// One tick of an item's fall: straight down, sped up by gravity and slowed
@@ -1174,6 +1173,30 @@ mod tests {
                 );
                 assert_eq!(inventory.take_all(), vec![], "nothing is left");
             }
+        }
+    }
+
+    #[test]
+    fn an_item_comes_to_rest_on_the_part_of_a_stair_under_it() {
+        // specification/ITEMS.md: it falls to the ground below;
+        // game-mechanics/BLOCKS.md, Blocks: shapes: a stair is half a block
+        // high on the half it faces and a block high on the other.
+        let stair = IVec3::new(0, GROUND + 1, 0);
+        let facing = crate::blocks::kinds::stairs::Facing::West;
+        let blocks = |pos: IVec3| {
+            if pos == stair {
+                Collision::Stairs { facing }
+            } else {
+                floor_collision(pos)
+            }
+        };
+        for (x, height) in [(0.25, 0.5), (0.75, 1.0)] {
+            let start = Vec3::new(x, GROUND as f32 + 6.0, 0.5);
+            let mut item = lying(ItemStack::new(DIRT, 1), start);
+            for _ in 0..100 {
+                fall(&mut item, blocks, |_| true);
+            }
+            assert_eq!(item.position.y, stair.y as f32 + height, "at x {x}");
         }
     }
 }

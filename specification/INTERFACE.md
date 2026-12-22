@@ -11,7 +11,8 @@ This file states how the interface looks, as goal states: the two colour schemes
 - Text stays readable over any world scene, by day and by night, in both colour schemes (Interface: contrast).
 - All interface text uses one proportional typeface, in the sizes and weights of Interface: text. The debug overlay uses a fixed-width typeface.
 - Every size of the interface grows and shrinks together with the interface's scale (Interface: units).
-- Every panel fits fully inside the window, down to the smallest window the game allows (`game-mechanics/MISC.md`, Window). Where a panel would be larger than the window, the interface is drawn smaller until it fits; the panel itself never scrolls and is never cut off. Panels that stand side by side are fitted together as one.
+- Every panel fits fully inside the window, down to the smallest window the game allows (`game-mechanics/MISC.md`, Window). Where a panel would be larger than the window, the panel is drawn smaller until it fits; the panel itself never scrolls and is never cut off. Panels that stand side by side are fitted together as one.
+- The hotbar and its bars are the same size whatever screen is open: a panel that is drawn smaller to fit leaves them as they are.
 - No screen shows a line that says which keys choose, confirm, go back or close: not the main menu, the submenus, the screens with slots or the message area.
 
 ## Colour schemes
@@ -39,6 +40,8 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 - **Scrollbar**: a narrow rounded track at the right of a scrolling area, with a thumb. It shows whenever the area holds more than fits.
 - **Warning box**: a box tinted in the warning colour, with a small warning mark, one bold line and one hint line.
 - **Dialog**: a small glass panel in the middle of the screen, over the screen it came from, which is dimmed.
+
+- **On-screen keyboard** (`CONTROLS.md`, On-screen keyboard): a glass panel along the bottom of the screen, above everything else, with its keys in rows. The highlighted key shows the focus ring. The text field being typed in stays visible above it; where needed, its panel or dialog moves up.
 
 ## Backdrops
 
@@ -69,17 +72,25 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 
 ## Hotbar and status bars
 
-- The hotbar is one glass sheet holding all its slots, centred at the bottom of the screen (Interface: HUD). Each slot shows the number of the key that chooses it (`CONTROLS.md`), small at its top left.
+- The hotbar is one glass sheet holding all its slots, centred at the bottom of the screen (Interface: HUD). No slot shows a number.
+- The hotbar stays in its place at the bottom of the screen, with the health, hunger and air bars above it, while the inventory, the workbench, the furnace or another screen with slots is open. Such a screen has no hotbar of its own: its panel stands centred in the room above the hotbar and its bars, and the hotbar's slots take and give items as the panel's slots do.
 - The selected slot has a thick green ring with a soft green glow.
 - The hotbar shows no name plate for the selected item.
 - Directly above the hotbar, together as wide as it, sit the health bar at the left and the hunger bar at the right (`PLAYER.md`, Health and Hunger). The air bar appears above the hunger bar, and only while air is not full (`PLAYER.md`, Air).
-- Each status bar is a small rounded glass sheet with its icon at the left, a row of segments in its colour (how many: `PLAYER.md`, Health, Hunger and Air; `game-mechanics/INTERFACE.md`, Interface: HUD) (health red, hunger orange, air blue) and, on the health and the hunger bar, the value as a number at the right. The air bar shows no number. Segments that are not filled show in the empty segment colour (Interface: colour schemes).
+- Each status bar is a small rounded glass sheet with its icon at the left, a row of segments in its colour (how many: `PLAYER.md`, Health, Hunger and Air; `game-mechanics/INTERFACE.md`, Interface: HUD) (health red, hunger orange, air blue), which fills the rest of the sheet. No status bar shows a number. Segments that are not filled show in the empty segment colour (Interface: colour schemes).
+
+## Compass screen
+
+- A panel titled "Waypoints" (`WAYPOINTS.md`). Each waypoint is a list row with its name; at the right of every row stand **Track** and **Delete**, Delete in danger text. The tracked row has the ring, and its button reads **Stop tracking**. A scrollbar shows when there are more waypoints than fit.
+- Below the rows: **Close** at the left, **New waypoint** as the primary button at the right.
+- New waypoint opens a dialog with a text field, **Name**, focused at first, then **Cancel** and **Add** (primary). Delete opens a dialog that asks "Delete" followed by the waypoint's name and a question mark, with **Keep it** (secondary, focused at first) and **Delete** (danger).
+- The world behind is dimmed or lightened as behind the screens with slots.
 
 ## Inventory screen
 
 - The inventory is one wide panel titled "Inventory", in three columns:
   - left: **Character**, a preview of the player's figure in a frosted well, and under it **Equipment**, a row of four equipment slots (head, body, legs, feet);
-  - middle: **Backpack**, the grid of further slots (its size: `game-mechanics/MISC.md`, Stacking and inventory), and under it, under the label **Hotbar**, the hotbar row with the same selected slot as in play;
+  - middle: **Backpack**, the grid of further slots (its size: `game-mechanics/MISC.md`, Stacking and inventory);
   - right: **Quick crafting**, an inner card with the small crafting grid (`RECIPES.md`; its size: `game-mechanics/RECIPES.md`, Recipes: grids) above an arrow pointing down to the result slot.
 - No label stands under the result slot.
 - The item list (`ITEMS.md`, The item list) is a second glass panel titled "Items", to the right of the inventory panel, as high as it; the two are centred together. From the top: the search field, its hint "Search", then the list as a grid of slots, four to a row, one entry to a slot, showing its item picture only. A name shows only in the item tooltip. The list scrolls, with a scrollbar. In creative mode the slot under the pointer is highlighted. No other screen shows the list.
@@ -88,13 +99,13 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 
 - The workbench is one panel titled "Workbench", as wide as the backpack plus the panel's padding (Interface: screens).
 - Top row, its three parts equally high: at the left the **Character** preview, the same figure in the same frosted well as in the inventory; next to it the four equipment slots as one upright column (head, body, legs, feet from top to bottom); then, filling the rest of the row, the **Crafting** card with the workbench's larger grid, an arrow and the larger result slot under the label "Result".
-- Below the top row, the **Backpack** runs across the whole inner width of the panel, and the **Hotbar** row sits under it in the same columns. Slot size and gaps are those of the inventory.
+- Below the top row, the **Backpack** runs across the whole inner width of the panel. Slot size and gaps are those of the inventory.
 - The workbench screen has no quick crafting grid; that grid is only in the inventory.
 - No label stands under the result slot.
 
 ## Other screens with slots
 
-- The furnace screen and every later screen with slots use the same panel, slots, labels, tooltip and carried stack as the inventory and the workbench, and show the backpack and the hotbar in the same way.
+- The furnace screen and every later screen with slots use the same panel, slots, labels, tooltip and carried stack as the inventory and the workbench, and show the backpack in the same way.
 
 ## Main menu
 
@@ -149,7 +160,9 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 
 ## Debug overlay
 
-- The debug overlay (`CONTROLS.md`, Debug overlay) shows its lines on small glass sheets in the top left and top right corners of the screen, in the fixed-width typeface (Interface: HUD). The left sheet holds the position, the direction and the information about the world; the right sheet holds the performance numbers, such as the frame rate.
+- The debug overlay (`CONTROLS.md`, Debug overlay) shows its lines on small glass sheets in the top left and top right corners of the screen, in the fixed-width typeface (Interface: HUD).
+- The left sheet holds, one line each and in this order: the game's name and version; the frame rate in frames per second; the player's position as its x, y and z coordinates to one decimal place; the block the player is in, as whole coordinates; the chunk the player is in, as its two numbers; the direction the player faces, as north, east, south or west; the biome at the player; and the light level at the player.
+- The right sheet holds, one line each and in this order: the world's seed; the view distance in chunks; the number of chunks drawn; the game ticks per second; and the script memory used, of the script memory limit.
 
 ## Crosshair and block highlight
 

@@ -5,8 +5,8 @@
 //! placeholder of our own.
 //!
 //! A screen never names a colour. It gives its nodes and texts a [`Paint`], a
-//! role such as the primary text, through [`Fill`], [`Edge`], [`Ring`], [`Glow`]
-//! and [`Ink`], and [`ThemePlugin`] turns the role into the colour of the scheme the player
+//! role such as the primary text, through [`Fill`], [`Edge`], [`Tint`], [`Ring`],
+//! [`Glow`] and [`Ink`], and [`ThemePlugin`] turns the role into the colour of the scheme the player
 //! chose. So a change of the scheme changes every screen at once. Panels are
 //! glass: see [`crate::glass`].
 
@@ -98,6 +98,9 @@ pub enum Paint {
     /// The off part of a slider or toggle, and the track of a scrollbar.
     Track,
     ScrollThumb,
+    /// The arrow from a crafting grid to its result slot. Placeholder: its
+    /// opacity is that of the approved mockups (`assets-src/ui-mockups/`).
+    CraftingArrow,
     CountPlate,
     CountText,
     /// Health, the danger button and danger text.
@@ -146,6 +149,7 @@ impl Paint {
             Paint::ButtonEdge => (see_through(0xFFFFFF, 0.8), see_through(0xFFFFFF, 0.2)),
             Paint::Track => (see_through(0x0B2A1A, 0.18), see_through(0xFFFFFF, 0.15)),
             Paint::ScrollThumb => (see_through(0x45534C, 0.75), see_through(0xA9B8B0, 0.75)),
+            Paint::CraftingArrow => (see_through(0x45534C, 0.7), see_through(0xA9B8B0, 0.7)),
             Paint::CountPlate => (see_through(0xFFFFFF, 0.7), see_through(0x0E1512, 0.7)),
             Paint::Danger => (solid(0xD2343F), solid(0xF0525C)),
             Paint::Warning => (solid(0xC77A1A), solid(0xE59A3A)),
@@ -210,6 +214,11 @@ pub struct Fill(pub Paint);
 #[require(BorderColor)]
 pub struct Edge(pub Paint);
 
+/// The role of the colour a white picture, such as a status icon, is drawn in.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+#[require(ImageNode)]
+pub struct Tint(pub Paint);
+
 /// The role of a node's outline.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 #[require(Outline)]
@@ -226,6 +235,38 @@ pub struct Glow(pub Paint);
 const GLOW_OPACITY: f32 = 0.4;
 const GLOW_BELOW: f32 = 4.0;
 const GLOW_SOFT: f32 = 12.0;
+
+/// A soft black shadow under something that stands or floats: an ellipse of
+/// `size` around `centre`, counted from the top left of what it lies in, with
+/// an edge that is `soft` wide to either side; `opacity` as the game spec
+/// writes it. The engine's own box shadow has no elliptic one.
+pub fn soft_shadow(centre: Vec2, size: Vec2, opacity: f32, soft: f32) -> impl Bundle {
+    // The outer half of the soft edge is too faint to be seen.
+    let reach = size / 2.0 + soft / 2.0;
+    // Where the shadow begins to fade, on the way from its middle to its rim.
+    let full = ((size / 2.0 - soft) / reach).element_sum() / 2.0;
+    let stop = |at: f32, part: f32| {
+        // Black over any colour: what mixing sRGB values leaves of the colour,
+        // as the light the engine mixes.
+        let opacity = 1.0 - (1.0 - opacity * part).powf(2.2);
+        ColorStop::percent(Color::BLACK.with_alpha(opacity), at * 100.0)
+    };
+    (
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(centre.x - reach.x),
+            top: px(centre.y - reach.y),
+            width: px(2.0 * reach.x),
+            height: px(2.0 * reach.y),
+            ..default()
+        },
+        BackgroundGradient::from(RadialGradient::new(
+            UiPosition::CENTER,
+            RadialGradientShape::Ellipse(px(reach.x), px(reach.y)),
+            vec![stop(0.0, 1.0), stop(full, 1.0), stop(1.0, 0.0)],
+        )),
+    )
+}
 
 /// Dims a control and everything in it, without a glow, while the setting it
 /// belongs to is switched off. A control with the engine's
@@ -322,6 +363,7 @@ pub(crate) fn paint(
     mut dimming: Dimming,
     mut fills: Query<(Entity, Ref<Fill>, &mut BackgroundColor)>,
     mut edges: Query<(Entity, Ref<Edge>, &mut BorderColor)>,
+    mut tints: Query<(Entity, Ref<Tint>, &mut ImageNode)>,
     mut rings: Query<(Entity, Ref<Ring>, &mut Outline)>,
     mut glows: Query<(Entity, Ref<Glow>, &mut BoxShadow)>,
     mut inks: Query<(Entity, Ref<Ink>, &mut TextColor)>,
@@ -341,6 +383,11 @@ pub(crate) fn paint(
             colour.set_if_neq(BorderColor::all(
                 role.0.faded(scheme, dimming.strength(node)),
             ));
+        }
+    }
+    for (node, role, mut picture) in &mut tints {
+        if all || role.is_changed() {
+            picture.color = role.0.faded(scheme, dimming.strength(node));
         }
     }
     for (node, role, mut outline) in &mut rings {
@@ -387,12 +434,13 @@ pub enum TextStyle {
     /// The name of a setting.
     Setting,
     Label,
-    /// The label of a switch, and a tooltip.
+    /// The label of a switch, a tooltip and the error lines of the pause menu.
     Switch,
     Hint,
     Message,
+    /// The time a message arrived, in the opened message area.
+    MessageTime,
     StackCount,
-    HotbarKey,
 }
 
 impl TextStyle {
@@ -409,8 +457,9 @@ impl TextStyle {
             TextStyle::Switch => (13.0, FontWeight::SEMIBOLD),
             TextStyle::Hint => (12.0, FontWeight::NORMAL),
             TextStyle::Message => (12.0, FontWeight::MEDIUM),
+            // As the approved mockup draws it; the game spec gives no size.
+            TextStyle::MessageTime => (11.0, FontWeight::NORMAL),
             TextStyle::StackCount => (12.0, FontWeight::BOLD),
-            TextStyle::HotbarKey => (10.0, FontWeight::NORMAL),
         }
     }
 }
@@ -421,15 +470,13 @@ pub const BUTTON_HEIGHT: f32 = 44.0;
 pub const COLUMN_BUTTON_HEIGHT: f32 = 48.0;
 /// The width of a menu button.
 pub const BUTTON_WIDTH: f32 = 316.0;
-/// The width of a button inside a row.
-pub const ROW_BUTTON_WIDTH: f32 = 112.0;
 /// The width of the column a submenu lays its rows out in: the inside of an
 /// 800 wide panel.
 pub const CONTENT_WIDTH: f32 = 752.0;
-/// The height of a row of a list.
+/// The height of a row of the settings.
 pub const ROW_HEIGHT: f32 = 66.0;
 /// The width of the edge of a list row, which is its ring while it is selected,
-/// of a focused text field and of a slider's knob.
+/// and of a slider's knob.
 pub const EDGE_WIDTH: f32 = 2.0;
 /// The space between a panel's edge and what it holds.
 pub const PANEL_PADDING: f32 = 24.0;

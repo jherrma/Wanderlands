@@ -1,4 +1,5 @@
-"""The icons of the interface, as data: item, status, equipment and warning icons.
+"""The icons of the interface, as data: item, status, equipment and warning icons, and two larger
+pictures: the player's figure and the arrow to a crafting result.
 
 Original work for Wanderlands, GPL-3.0 (see ATTRIBUTION.md). Nothing here is sampled or traced.
 The look is that of specification/INTERFACE.md, Icons, and of the approved interface mockups
@@ -590,10 +591,6 @@ ITEMS["cooked_fish"] = fish(
 # ---------------------------------------------------------------- status and equipment icons
 
 WHITE = "#FFFFFF"  # drawn white: the interface paints them in the colour of the scheme
-# The rows of the heads-up display lie on the open world: the brighter colours of the dark scheme
-# (game-mechanics/INTERFACE.md, Interface: colour schemes).
-HEALTH, HUNGER, AIR, SATURATED = "#F0525C", "#E59A3A", "#4FB0F0", "#FFD95A"
-EMPTY = "#14241DA0"
 
 
 def health(fill: str) -> Icon:
@@ -608,41 +605,13 @@ def air(fill: str) -> Icon:
     return [Ellipse(1, 5, 10, 10, fill, ring=2), Ellipse(10, 1, 5, 5, fill, ring=1.5)]
 
 
-def left_half(shapes: Icon) -> Icon:
-    """The same shapes cut off at the middle of the box."""
-    cut: Icon = []
-    for part in shapes:
-        if isinstance(part, Rect) and part.x < 8:
-            cut.append(Rect(part.x, part.y, min(part.w, 8 - part.x), part.h, part.fill))
-        elif isinstance(part, Shape):
-            corners = tuple((min(x, 8), y) for x, y in part.points)
-            cut.append(Shape(corners, part.fill))
-    return cut
-
-
 STATUS: dict[str, Icon] = {"health": health(WHITE), "hunger": bowl(WHITE), "air": air(WHITE)}
-# The empty arms of the cross do not lie over each other, as their colour is half clear.
-empty_health: Icon = [Rect(6, 1, 4, 5, EMPTY), Rect(1, 6, 14, 4, EMPTY), Rect(6, 10, 4, 5, EMPTY)]
-STATUS["health_full"] = health(HEALTH)
-STATUS["health_half"] = [*empty_health, *left_half(health(HEALTH))]
-STATUS["health_empty"] = empty_health
-STATUS["hunger_full"] = bowl(HUNGER)
-STATUS["hunger_half"] = [*bowl(EMPTY), *left_half(bowl(HUNGER))]
-STATUS["hunger_empty"] = bowl(EMPTY)
-# Hunger with saturation on it: a yellow band along the rim (specification/PLAYER.md, Hunger).
-for amount in ("full", "half", "empty"):
-    STATUS[f"hunger_{amount}_saturated"] = [
-        shape("1 7 15 7 13 13 3 13", "#B07A12", 1),
-        *STATUS[f"hunger_{amount}"][:1],
-        *STATUS[f"hunger_{amount}"][1:],
-    ]
-STATUS["air_bubble"] = [Ellipse(2, 2, 12, 12, AIR, ring=2.5), Rect(5, 5, 2, 2, WHITE)]
-STATUS["air_bubble_burst"] = [
-    Rect(7, 1, 2, 3, AIR),
-    Rect(7, 12, 2, 3, AIR),
-    Rect(1, 7, 3, 2, AIR),
-    Rect(12, 7, 3, 2, AIR),
-    *[Rect(x, y, 2, 2, AIR) for x in (3, 11) for y in (3, 11)],
+STATUS["air_burst"] = [
+    Rect(7, 1, 2, 3, WHITE),
+    Rect(7, 12, 2, 3, WHITE),
+    Rect(1, 7, 3, 2, WHITE),
+    Rect(12, 7, 3, 2, WHITE),
+    *[Rect(x, y, 2, 2, WHITE) for x in (3, 11) for y in (3, 11)],
 ]
 for scheme, colour in (("light", "#C77A1A"), ("dark", "#E59A3A")):
     STATUS[f"warning_{scheme}"] = [
@@ -659,4 +628,32 @@ EQUIPMENT: dict[str, Icon] = {
         shape("5 10 12 10 12 20 15 24 15 27 5 27", WHITE),
         shape("18 10 25 10 25 27 15 27 15 24 18 20", WHITE),
     ],
+}
+
+# ---------------------------------------------------------------- larger pictures
+
+
+def figure() -> Icon:
+    """The player's figure, seen from the front, as the mockups draw it."""
+    shirt, sleeve, skin, hair = "#0D8540", "#0A6A33", "#D9A679", "#E0B64A"
+    eye, belt = "#2B2F33", "#6B4428"
+    return [
+        Rect(20, 110, 17, 60, "#7A6648"),
+        Rect(39, 110, 17, 60, "#6B5A40"),
+        Rect(18, 46, 40, 64, shirt),
+        Rect(18, 96, 40, 6, belt),
+        *[Rect(x, 46, 17, 58, sleeve) for x in (0, 59)],
+        *[Rect(x, 92, 17, 12, skin) for x in (0, 59)],
+        Rect(18, 4, 40, 40, skin),
+        Rect(14, 0, 48, 12, sleeve),
+        *[Rect(x, 12, 6, 14, hair) for x in (18, 52)],
+        *[Rect(x, 24, 6, 6, eye) for x in (26, 44)],
+    ]
+
+
+# Each with its width and height in units.
+PICTURES_OF_SCREENS: dict[str, tuple[Icon, int, int]] = {
+    "figure": (figure(), 76, 170),
+    "arrow_down": ([shape("9 0 19 0 19 14 28 14 14 30 0 14 9 14", WHITE)], 28, 30),
+    "arrow_right": ([shape("0 9 18 9 18 0 34 14 18 28 18 19 0 19", WHITE)], 34, 28),
 }

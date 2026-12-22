@@ -220,7 +220,8 @@ def scr_item_list(name, x, y, c, night, typed=None, win=(1280, 720)):
     W, H = ww / k, wh / k               # the window, in interface units
     f.rect(0, 0, W, H, c["scrim"], name="scrim")
     px = (W - group) / 2
-    py = (H - ph) / 2
+    py = above_hud(ph)
+    hud(f, c, with_air=False)  # the hotbar of play stays; the screen has no hotbar row of its own
     inventory_panel(f, c, px, py)
     item_list_panel(f, c, px + pw + LIST_GAP, py, ph, typed, 0 if typed else 5)
     SCALE[0] = 1.0

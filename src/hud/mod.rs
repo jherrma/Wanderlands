@@ -1,34 +1,110 @@
 //! The heads-up display.
 
-pub mod air_bubbles;
+pub mod air_bar;
 pub mod block_highlight;
+pub mod character;
 pub mod crosshair;
 pub mod debug_overlay;
 pub mod eating_view;
 pub mod hotbar;
 pub mod inventory_screen;
+mod shape_outline;
 pub mod slots;
+pub(crate) mod status_bar;
 pub mod vitals;
 
 use bevy::prelude::*;
 
-/// Adds the crosshair, the hotbar, the health and hunger bars, the row of
-/// air bubbles, the view of
-/// eating, the inventory screen and the debug overlay. The outline of the
-/// pointed block needs the world it is drawn in, so the world area adds it
-/// (`block_highlight::BlockHighlightPlugin`).
+use crate::app_state::{InGameOverlay, PauseState};
+
+/// The root of a part of the display that shows over the world during play. It
+/// makes way for the in-game menu and the death screen, whose approved mockups
+/// show the bare world (`assets-src/ui-mockups/`; no spec says it). Its
+/// `Visibility` stays the part's own.
+#[derive(Component, Debug, Clone, Copy, Default)]
+#[require(Node)]
+pub struct HudPart;
+
+/// Adds the crosshair, the hotbar, the health, hunger and air bars, the view
+/// of eating and the inventory screen. The outline of the pointed block and
+/// the debug overlay need the world they show, so the world area adds them
+/// (`block_highlight::BlockHighlightPlugin`,
+/// `debug_overlay::DebugOverlayPlugin`).
 pub struct HudPlugin;
 
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((
-            air_bubbles::AirBubblesPlugin,
+            air_bar::AirBarPlugin,
             crosshair::CrosshairPlugin,
-            debug_overlay::DebugOverlayPlugin,
             eating_view::EatingViewPlugin,
             hotbar::HotbarPlugin,
             inventory_screen::InventoryScreenPlugin,
             vitals::VitalsPlugin,
+            HudPartsPlugin,
         ));
+    }
+}
+
+/// Shows the parts of the display exactly while no screen they make way for
+/// is open.
+struct HudPartsPlugin;
+
+impl Plugin for HudPartsPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(OnEnter(PauseState::Paused), show_parts(Display::None))
+            .add_systems(OnExit(PauseState::Paused), show_parts(Display::Flex))
+            .add_systems(OnEnter(InGameOverlay::Death), show_parts(Display::None))
+            .add_systems(OnExit(InGameOverlay::Death), show_parts(Display::Flex));
+    }
+}
+
+fn show_parts(wanted: Display) -> impl Fn(Query<&mut Node, With<HudPart>>) {
+    move |mut parts| {
+        for mut node in &mut parts {
+            node.display = wanted;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy::state::app::StatesPlugin;
+
+    use super::*;
+    use crate::app_state::AppState;
+
+    #[test]
+    fn the_display_makes_way_for_the_in_game_menu_and_the_death_screen_only() {
+        // No spec says it; the approved mockups of the two screens show the
+        // bare world (`assets-src/ui-mockups/`).
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .init_state::<AppState>()
+            .add_sub_state::<PauseState>()
+            .add_sub_state::<InGameOverlay>()
+            .add_plugins(HudPartsPlugin);
+        let part = app.world_mut().spawn(HudPart).id();
+        let shown = |app: &mut App| {
+            app.update();
+            app.world()
+                .get::<Node>(part)
+                .is_some_and(|node| node.display != Display::None)
+        };
+        app.insert_resource(NextState::Pending(AppState::InGame));
+        assert!(shown(&mut app), "during play");
+        app.insert_resource(NextState::Pending(PauseState::Paused));
+        assert!(!shown(&mut app), "behind the in-game menu");
+        app.insert_resource(NextState::Pending(PauseState::Playing));
+        assert!(shown(&mut app), "after Resume");
+        app.insert_resource(NextState::Pending(InGameOverlay::Death));
+        assert!(!shown(&mut app), "behind the death screen");
+        app.insert_resource(NextState::Pending(InGameOverlay::None));
+        assert!(shown(&mut app), "back in the world");
+        // specification/INTERFACE.md, Hotbar and status bars.
+        for screen in InGameOverlay::WITH_SLOTS {
+            app.insert_resource(NextState::Pending(screen));
+            assert!(shown(&mut app), "below {screen:?}");
+        }
     }
 }

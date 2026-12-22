@@ -27,22 +27,27 @@ use crate::app_state::{AppState, playing};
 use crate::assets::lookup::AssetLookup;
 use crate::blocks::breaking::{LAVA_ID, WATER_ID, face_texture};
 use crate::blocks::def::{Face, GRASS_BLOCK_ID};
+use crate::blocks::kinds::bed::BED;
 use crate::blocks::kinds::door;
+use crate::blocks::kinds::fence::{self, Joins};
 use crate::blocks::kinds::glass;
 use crate::blocks::kinds::leaves;
 use crate::blocks::kinds::plants::Plant;
 use crate::blocks::kinds::snow::SNOW_ID;
 use crate::blocks::kinds::torch;
+use crate::blocks::shape;
 use crate::blocks::state::NO_STATES;
 use crate::fire::FIRE_ID;
 use crate::settings::Settings;
 
 use super::block_light::{BlockLight, BlockMaterial};
+use super::box_faces::box_faces;
 use super::caves::{CaveLayer, CavesShown, SkyReach};
 use super::chunk_light::ChunkLight;
+use super::crossed_faces::{crossed_faces, plant_faces};
 use super::shading::{
     OPEN_CORNER, Shading, corner_brightness, corner_level, face_brightness, grass_tint, grass_turn,
-    place_hash, quad_order, turned_uvs,
+    quad_order, turned_uvs,
 };
 use super::underwater::WaterLayer;
 
@@ -120,6 +125,15 @@ pub trait DrawnWorld: Resource {
     /// default none, and a door is drawn as a closed door facing north.
     fn door(&self, _pos: IVec3) -> Option<door::Door> {
         None
+    }
+    /// The boxes the fence, the fence gate, stairs or the bed at `pos` is
+    /// built of, each from its lowest corner to its highest, from the lowest
+    /// corner of its square ([`shape::boxes_at`]). By default those of a
+    /// block without states that joins to nothing.
+    fn block_boxes(&self, pos: IVec3) -> Vec<(Vec3, Vec3)> {
+        self.block_id(pos)
+            .map(|id| shape::boxes(id, &NO_STATES, Joins::default()))
+            .unwrap_or_default()
     }
     /// The chunks that are drawn, each by its (x, z) in chunks. By default
     /// the chunks that cover the square of [`DrawnWorld::width`].
@@ -266,7 +280,7 @@ pub trait DrawnWorld: Resource {
 
 /// The side of a chunk in blocks (`game-mechanics/WORLD.md`, Chunks): the
 /// world is drawn one chunk at a time.
-pub(super) const CHUNK_SIDE: i32 = 16;
+pub(crate) const CHUNK_SIDE: i32 = 16;
 
 /// How many chunks one frame draws beyond the ones whose blocks changed
 /// (issue #498): new chunks, nearest first, and then chunks that only
@@ -437,7 +451,7 @@ struct WorldMesh<W: Resource>(PhantomData<fn() -> W>);
 /// The chunks of the world `W` that are drawn, whether chunks wait to be
 /// drawn in a later frame, and the shading chunks are drawn with now.
 #[derive(Resource)]
-pub(super) struct DrawnChunks<W: Resource> {
+pub struct DrawnChunks<W: Resource> {
     chunks: HashMap<IVec2, Drawn>,
     waiting: bool,
     shading: Shading,
@@ -494,6 +508,11 @@ impl<W: Resource> DrawnChunks<W> {
     /// Whether `chunk` is drawn.
     pub(super) fn holds(&self, chunk: IVec2) -> bool {
         self.chunks.contains_key(&chunk)
+    }
+
+    /// How many chunks are drawn.
+    pub fn count(&self) -> usize {
+        self.chunks.len()
     }
 
     /// Every drawn chunk.
@@ -2385,6 +2404,14 @@ struct KindInfo {
     torch: bool,
     /// The wooden door, drawn as a thin panel.
     door: bool,
+    /// The fence, the fence gate, stairs and the bed, drawn as the boxes
+    /// they are built of.
+    boxes: bool,
+    /// The fence and the fence gate, whose posts and rails leave most of the
+    /// ground around them open.
+    fence: bool,
+    /// The bed, whose picture is as high as its model.
+    bed: bool,
     /// Snow, drawn as high as its layers.
     snow: bool,
     /// Whether the look of its faces follows the block's states as well
@@ -2405,6 +2432,9 @@ impl KindInfo {
             snow: id == SNOW_ID,
             torch: id == torch::ID,
             door: id == door::ID,
+            boxes: shape::is_built_of_boxes(id),
+            fence: fence::fence(id).is_some(),
+            bed: id == BED.id,
             follows_states,
         }
     }
@@ -2557,10 +2587,12 @@ impl<'a> Palette<'a> {
             bits |= Block::SOLID;
             // Water, lava, fire, plants and the torch let the light pass
             // (`game-mechanics/BLOCKS.md`, Blocks: plants; Blocks:
-            // properties); a door's thin panel darkens no corner.
+            // properties); a door's thin panel and a fence's posts
+            // and rails darken no corner.
             let passes_light = kind != 0
                 && (info.keeps_its_look
-                    || (cell.see_through && (info.plant.is_some() || info.torch || info.door)));
+                    || (cell.see_through
+                        && (info.plant.is_some() || info.torch || info.door || info.fence)));
             if !passes_light {
                 bits |= Block::DARKENS;
             }
@@ -2996,13 +3028,6 @@ fn darkens_corners(shown: &Snapshot<impl DrawnWorld>, pos: IVec3) -> bool {
     shown.block(pos).darkens()
 }
 
-/// How far in from the edges of its square a plant's crossed faces stand.
-const PLANT_INSET: f32 = 0.15;
-
-/// How far a plant may be moved off the middle of its square along x and
-/// along z, chosen from its place, so a meadow does not stand in rows.
-const PLANT_SHIFT: f32 = 0.1;
-
 /// How far below the bottom of its square the torch's picture starts: the
 /// picture leaves its lowest row clear, so the stick's foot stands on the
 /// bottom of the square, where the torch's shape starts
@@ -3024,15 +3049,12 @@ fn add_plant_faces<W: DrawnWorld>(
     plant: Plant,
     shading: Shading,
 ) {
-    let hash = place_hash(pos);
-    let shift = |bits: u32| (f32::from((bits & 0xF) as u8) / 15.0 - 0.5) * 2.0 * PLANT_SHIFT;
     let tint = if plant.takes_grass_colour() {
         grass_tint(pos - IVec3::Y)
     } else {
         [1.0; 3]
     };
-    let offset = Vec3::new(shift(hash), 0.0, shift(hash >> 4));
-    add_crossed_faces(groups, shown, pos, kind, offset, Vec3::ZERO, tint, shading);
+    add_crossed_faces(groups, shown, pos, kind, plant_faces(pos), tint, shading);
 }
 
 /// Adds the faces of the torch of the kind `kind` at `pos` to `groups`:
@@ -3051,7 +3073,8 @@ fn add_torch_faces<W: DrawnWorld>(
     let (foot, lean) = torch::foot_and_lean(mount);
     let offset = foot - Vec3::new(0.5, TORCH_PICTURE_DROP, 0.5);
     let shear = lean / torch::HEIGHT;
-    add_crossed_faces(groups, shown, pos, kind, offset, shear, [1.0; 3], shading);
+    let crossed = crossed_faces(pos, offset, shear);
+    add_crossed_faces(groups, shown, pos, kind, crossed, [1.0; 3], shading);
 }
 
 /// Adds the faces of the wooden door of the kind `kind` at `pos` to
@@ -3114,23 +3137,68 @@ fn add_door_faces<W: DrawnWorld>(
     }
 }
 
-/// Adds two upright faces that cross in the middle of the square of `pos`,
-/// moved by `offset`, to `groups`, each showing the whole picture of the
-/// kind `kind`, seen from both sides (`game-mechanics/BLOCKS.md`, Blocks:
-/// plants). Each point is moved across by `shear` for each block it stands
-/// above the bottom of the square, so the faces lean; plants pass none. In
-/// play the faces are lit as from above and take the colour `tint`.
-#[allow(
-    clippy::too_many_arguments,
-    reason = "each argument is one part of how the faces are laid"
-)]
+/// Adds the faces of the fence, the fence gate, the stairs or the bed of the
+/// kind numbered `kind` at `pos` to `groups`: those of the boxes it is built
+/// of (`game-mechanics/BLOCKS.md`, Blocks: shapes), but for those on a side of
+/// its square that the block beside it covers.
+fn add_boxes_faces<W: DrawnWorld>(
+    groups: &mut Groups,
+    shown: &Snapshot<W>,
+    pos: IVec3,
+    kind: u32,
+    shading: Shading,
+) {
+    let picture_height = if shown.kind(kind).bed {
+        BED.model_height
+    } else {
+        1.0
+    };
+    let state = shown.look_state(pos, kind);
+    let deep = shown.in_closed_cave(pos);
+    let square = pos.as_vec3();
+    for part in box_faces(&shown.world.block_boxes(pos), picture_height) {
+        let beside = pos.saturating_add(part.normal);
+        if part.on_edge && shown.block(beside).opaque() {
+            continue;
+        }
+        let (texture, _) = shown.face_look(pos, kind, state, part.face);
+        let colours = shading.faces.then(|| {
+            let brightness = face_brightness(part.normal);
+            [[brightness, brightness, brightness, 1.0]; 4]
+        });
+        // Light may not pass through the block's own place, so a face takes
+        // the light in front of it where that is brighter.
+        let lit = shown.light_at(pos).max(shown.light_at(beside));
+        let faces = groups.entry(GroupKey {
+            kind,
+            texture,
+            flowing: false,
+            falling: false,
+            seen: Seen::Both,
+            deep,
+        });
+        faces.push_face(
+            pos,
+            part.corners.map(|corner| (square + corner).to_array()),
+            part.normal,
+            part.uvs,
+            colours,
+            quad_order([OPEN_CORNER; 4]),
+            lit,
+        );
+    }
+}
+
+/// Adds the two upright faces `crossed` ([`crossed_faces`]) of the block at
+/// `pos` to `groups`, each showing the whole picture of the kind `kind`, seen
+/// from both sides (`game-mechanics/BLOCKS.md`, Blocks: plants). In play the
+/// faces are lit as from above and take the colour `tint`.
 fn add_crossed_faces<W: DrawnWorld>(
     groups: &mut Groups,
     shown: &Snapshot<W>,
     pos: IVec3,
     kind: u32,
-    offset: Vec3,
-    shear: Vec3,
+    crossed: [[Vec3; 4]; 2],
     tint: [f32; 3],
     shading: Shading,
 ) {
@@ -3144,8 +3212,6 @@ fn add_crossed_faces<W: DrawnWorld>(
         // Seen from the place the plant stands in.
         deep: shown.in_closed_cave(pos),
     });
-    let (low, high) = (PLANT_INSET, 1.0 - PLANT_INSET);
-    let base = pos.as_vec3() + offset;
     // Lit by the light from blocks in its own place (issue #219).
     let lit = pack_light(shown.light_at(pos));
     let colour = shading.faces.then(|| {
@@ -3153,23 +3219,14 @@ fn add_crossed_faces<W: DrawnWorld>(
         let [r, g, b] = tint.map(|channel| channel * brightness);
         [r, g, b, 1.0]
     });
-    // Each face from one foot corner to the opposite one, in the order of
-    // [`CUBE_FACES`], so it takes the texture as [`FACE_UVS`] lays it.
-    for (from, to) in [((low, low), (high, high)), ((low, high), (high, low))] {
+    // The corners are in the order of [`CUBE_FACES`], so each face takes the
+    // texture as [`FACE_UVS`] lays it.
+    for corners in crossed {
         let Ok(first) = u32::try_from(faces.positions.len()) else {
             return;
         };
-        let corners = [
-            [to.0, 0.0, to.1],
-            [to.0, 1.0, to.1],
-            [from.0, 1.0, from.1],
-            [from.0, 0.0, from.1],
-        ];
         for corner in corners {
-            let lean = shear * (offset.y + corner[1]);
-            faces
-                .positions
-                .push((base + Vec3::from_array(corner) + lean).to_array());
+            faces.positions.push(corner.to_array());
             // Lit as from above, the same on both sides and both faces.
             faces.normals.push(pack_normal(IVec3::Y));
         }
@@ -3239,6 +3296,10 @@ fn add_block_faces<W: DrawnWorld>(
     }
     if info.door {
         add_door_faces(groups, shown, pos, kind, shading);
+        return;
+    }
+    if info.boxes {
+        add_boxes_faces(groups, shown, pos, kind, shading);
         return;
     }
     let level = block.level;
@@ -3346,6 +3407,21 @@ fn add_block_faces<W: DrawnWorld>(
         let faces = groups.entry(look(Seen::Both));
         faces.push_face(pos, at, normal, uvs, colours, order, lit);
     }
+}
+
+/// The corners of the drawn faces of the block at `pos` of `world`, each with
+/// the texture its face shows.
+#[cfg(test)]
+pub(crate) fn drawn_corners(world: &impl DrawnWorld, pos: IVec3) -> Vec<(Option<String>, Vec3)> {
+    let shown = Snapshot::of(world, pos - IVec3::ONE, pos + IVec3::ONE);
+    let mut groups = Groups::default();
+    add_block_faces(&mut groups, &shown, pos, Shading::NONE);
+    let looks = groups.into_looks(&shown.palette);
+    let corners = looks.into_iter().flat_map(|(look, faces)| {
+        let corner = move |at| (look.texture.clone(), Vec3::from_array(at));
+        faces.positions.into_iter().map(corner)
+    });
+    corners.collect()
 }
 
 #[cfg(test)]

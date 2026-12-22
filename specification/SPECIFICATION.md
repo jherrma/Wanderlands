@@ -27,10 +27,12 @@ The specification is limited to a Minecraft-like MVP. The MVP contains exactly:
 - Bones, bonemeal that grows saplings at once and moves crops forward, wool, scissors, string, arrows, the fishing rod, fences that cannot be jumped over, fence gates, wooden and stone stairs, and the bed that sets the spawn point and skips the night.
 - Tools and weapons: the basic tools (pickaxe, shovel, axe and hoe), the sword, wear, and one damage rule shared by the player and creatures.
 - Simple recipes, the workbench, buckets, and the furnace, which smelts ore into ingots, burns wood into charcoal, turns sand into glass, bakes bread and cooks food.
+- Signals: copper wire that carries a signal, levers, buttons and pressure plates that send it, and wooden doors and fence gates that answer it (`SIGNALS.md`).
 - Glass: the glass block, made from sand in the furnace, and the glass pane, made from glass blocks (`BLOCKS.md`).
+- Compass and waypoints: a crafted compass that opens the list of the player's named waypoints, to add, track and delete them, and, while the compass is in hand, markers in the HUD that show where they are (`WAYPOINTS.md`).
 - Menus: the main menu over a drawn scene, with Continue (or New world when no world has been played), Saved worlds, Settings and Quit, and submenus whose frosted panels lie over the softened scene (`MENUS.md`).
 - Interface: the frosted glass look in a light and a dark colour scheme, the controls, the hotbar and the status bars, the screens with slots, the message area and the icons (`INTERFACE.md`).
-- Controls and the block highlight: the keys and mouse buttons, the controller layout, the crosshair and the outline of the block the player points at (`CONTROLS.md`).
+- Controls and the block highlight: the keys and mouse buttons, the controller layout, the on-screen keyboard for typing with a controller, the crosshair and the outline of the block the player points at (`CONTROLS.md`).
 - Basic resources: coal, iron, gold, diamond and copper ore, dirt, grass block, snow, grass, high grass, flowers, trees with wood and leaves (oak, birch, beech and pine), stone, cobblestone, sand, gravel, water and bedrock.
 - Crops: potatoes, carrots and wheat, planted on tilled dirt made with the hoe.
 - Sound: our own sounds for blocks, items, hits, water, fire and lava, fishing, creatures and the interface, heard from where they happen, and a loudness setting; no music (`SOUND.md`).
@@ -63,6 +65,8 @@ Read the files in this order. Each file builds on the ones before it.
 20. `CONTROLS.md`: the keys and mouse buttons, the controller, the crosshair and the block highlight.
 21. `INTERFACE.md`: how the interface looks: the colour schemes, the frosted glass, the controls, the HUD, the screens with slots, the menus' layout and the icons.
 22. `SOUND.md`: which events make a sound, how the sounds relate, and the loudness setting.
+23. `SIGNALS.md`: copper wire, levers, buttons, pressure plates and the blocks that answer a signal.
+24. `WAYPOINTS.md`: the compass, the compass screen, waypoints and their markers in the HUD.
 
 Fluids and falling blocks have one file each, because they are separate features that only meet where a block falls into water.
 
