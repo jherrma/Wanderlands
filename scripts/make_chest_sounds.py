@@ -83,7 +83,8 @@ def creak(n, rng, start, length, rates, amp):
     tones = [base * k for k in (1.0, 1.93, 2.84, 4.3, 6.1)]
     answer = ring(m, rng, tones, [0.011, 0.009, 0.007, 0.004, 0.003], [0.8, 1.0, 0.7, 0.4, 0.2])
     creaking = norm(np.convolve(knocks, answer)[:n])
-    # The dry rub of wood on wood under it, as loud as the creak is.
+    # The dry rub of wood on wood under it: much quieter, and swelling and
+    # fading with the creak.
     near = np.convolve(np.abs(creaking), np.ones(400) / 400, mode="same")
     rub = norm(band(rng.standard_normal(n), 700, 3200)) * norm(near)
     return amp * (creaking + 0.12 * rub)

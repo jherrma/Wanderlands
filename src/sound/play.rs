@@ -501,7 +501,10 @@ pub(super) fn apply_volume(
 
 #[cfg(test)]
 mod tests {
+    use std::io::Cursor;
+
     use bevy::state::app::StatesPlugin;
+    use rodio::Source;
 
     use super::*;
     use crate::app_state::{AppState, PauseState};
@@ -531,6 +534,36 @@ mod tests {
                 assert!(
                     bank.get(Sound::Use(sound), variant).is_some(),
                     "{} is missing",
+                    Sound::Use(sound).name(variant),
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn doors_and_chests_sound_as_loud_and_as_long_as_the_spec_says() {
+        // game-mechanics/SOUND.md, Loudness and length: a wooden door opens
+        // or closes at -10 dB within 0.2 to 0.4 seconds, a chest at -10 dB
+        // within 0.4 to 0.8 seconds.
+        let mut sources = Assets::default();
+        let bank = SoundBank::load(&AssetLookup::default(), &mut sources);
+        for (sound, seconds) in [
+            (UseSound::DoorOpens, 0.2..=0.4),
+            (UseSound::DoorCloses, 0.2..=0.4),
+            (UseSound::ChestOpens, 0.4..=0.8),
+            (UseSound::ChestCloses, 0.4..=0.8),
+        ] {
+            assert_eq!(sound.loudness(), -10.0, "{}", sound.key());
+            for variant in 1..=sound.variants() {
+                let length = bank
+                    .get(Sound::Use(sound), variant)
+                    .and_then(|handle| sources.get(handle))
+                    .and_then(|source| rodio::Decoder::new(Cursor::new(source.bytes.clone())).ok())
+                    .and_then(|take| take.total_duration())
+                    .map(|length| length.as_secs_f32());
+                assert!(
+                    length.is_some_and(|length| seconds.contains(&length)),
+                    "{} lasts {length:?} s",
                     Sound::Use(sound).name(variant),
                 );
             }
