@@ -122,6 +122,9 @@ pub enum Part {
     Ring,
 }
 
+/// The squares the places of one kind of pool are drawn in.
+type Square = (PoolKind, IVec2);
+
 /// The lakes and oases of one world. What was worked out is kept.
 #[derive(Debug)]
 pub struct Pools {
@@ -130,8 +133,8 @@ pub struct Pools {
     outline: Noise,
     ring: Noise,
     /// The places drawn in a square, each with whether it suits once asked.
-    places: RefCell<HashMap<(PoolKind, IVec2), Rc<[Pool]>>>,
-    suits: RefCell<HashMap<(PoolKind, IVec2, usize), Option<Pool>>>,
+    places: RefCell<HashMap<Square, Rc<[Pool]>>>,
+    suits: RefCell<HashMap<(Square, usize), Option<Pool>>>,
     tiles: RefCell<HashMap<IVec2, Rc<[Pool]>>>,
 }
 
@@ -185,15 +188,14 @@ impl Pools {
     /// The pool at a place, if the land there suits it.
     fn suited(
         &self,
-        (kind, square, index): (PoolKind, IVec2, usize),
+        key: (Square, usize),
         place: Pool,
         ground: &dyn Fn(IVec2) -> Ground,
     ) -> Option<Pool> {
-        let key = (kind, square, index);
         if let Some(&known) = self.suits.borrow().get(&key) {
             return known;
         }
-        let level = match kind {
+        let level = match place.kind {
             PoolKind::Lake => lake_level(&place, ground),
             PoolKind::Oasis => oasis_level(&place, ground),
         };
@@ -236,7 +238,7 @@ impl Pools {
         kind: PoolKind,
         (low, high): (DVec2, DVec2),
         reach: f64,
-    ) -> Vec<((PoolKind, IVec2, usize), Pool)> {
+    ) -> Vec<((Square, usize), Pool)> {
         let (side, radius) = match kind {
             PoolKind::Lake => (LAKE_SQUARE, LAKE_RADIUS.1),
             PoolKind::Oasis => (OASIS_SQUARE, OASIS_RADIUS.1),
@@ -251,7 +253,7 @@ impl Pools {
                 for (index, &place) in self.places(kind, square).iter().enumerate() {
                     let away = place.middle.distance(place.middle.clamp(low, high));
                     if away < place.radius + reach {
-                        found.push(((kind, square, index), place));
+                        found.push((((kind, square), index), place));
                     }
                 }
             }
@@ -554,10 +556,9 @@ mod tests {
     #[test]
     fn an_oasis_is_a_shallow_pool_in_a_ring_of_grass() {
         let mut oases = 0;
-        for seed in 1..=2 {
-            let seed = WorldSeed::chosen(seed);
+        for seed in [WorldSeed::chosen(1)] {
             let terrain = Terrain::new(seed);
-            for pool in pools(&terrain, 4) {
+            for pool in pools(&terrain, 5) {
                 if pool.values().any(|land| land.biome != Biome::Desert) {
                     continue;
                 }

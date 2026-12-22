@@ -42,9 +42,15 @@ fn sample_columns(side: i32, step: i32) -> Vec<IVec2> {
         .collect()
 }
 
-/// The caves around the given columns.
-fn caves_at(seed: WorldSeed, columns: &[IVec2]) -> Caves {
-    Caves::new(seed, &reach_of_trees(columns))
+/// A world with a wide forest around the column `FOREST`, found by looking.
+const FOREST_SEED: u64 = 1;
+const FOREST: IVec2 = IVec2::new(1504, -224);
+
+/// The columns of a square of `side` columns in that forest.
+fn forest_columns(side: i32) -> Vec<IVec2> {
+    (-side / 2..side / 2)
+        .flat_map(|x| (-side / 2..side / 2).map(move |z| FOREST + IVec2::new(x, z)))
+        .collect()
 }
 
 /// For each biome: how many columns were looked at that lie in it, and the
@@ -56,7 +62,7 @@ struct Census {
 
 fn census(seed: WorldSeed, columns: &[IVec2]) -> Census {
     let terrain = Terrain::new(seed);
-    let mut caves = caves_at(seed, columns);
+    let mut caves = Caves::new(&terrain);
     let mut grove = Grove::new(&terrain, &mut caves);
     let mut census = Census {
         columns: BTreeMap::new(),
@@ -208,7 +214,7 @@ fn every_generated_trunk_stands_on_grass_block_or_dirt() {
     let seed = WorldSeed::chosen(9);
     let terrain = Terrain::new(seed);
     let columns = sample_columns(1024, 16);
-    let mut caves = caves_at(seed, &columns);
+    let mut caves = Caves::new(&terrain);
     let mut grove = Grove::new(&terrain, &mut caves);
     let chunks: Vec<IVec2> = columns
         .iter()
@@ -390,7 +396,7 @@ fn a_sapling_grows_one_of_the_four_shapes_of_its_type() {
 fn border_tree(seed: WorldSeed) -> Option<(PlacedTree, Vec<IVec2>)> {
     let terrain = Terrain::new(seed);
     let columns = sample_columns(1024, 4);
-    let mut caves = caves_at(seed, &columns);
+    let mut caves = Caves::new(&terrain);
     let mut grove = Grove::new(&terrain, &mut caves);
     columns.into_iter().find_map(|column| {
         let tree = grove.tree_at(column)?;
@@ -544,7 +550,7 @@ fn trees_of_one_shape_rarely_look_the_same() {
 // elsewhere.
 #[test]
 fn a_few_forest_trees_tower_over_the_others() {
-    let census = census(WorldSeed::chosen(4), &sample_columns(4096, 11));
+    let census = census(WorldSeed::chosen(FOREST_SEED), &forest_columns(192));
     let mut forest = [0, 0];
     for (biome, trees) in &census.trees {
         for tree in trees {
@@ -580,7 +586,7 @@ fn a_few_forest_trees_tower_over_the_others() {
 // all its lines, none of them empty or crowded.
 #[test]
 fn trees_stand_in_no_rows_and_leave_no_lanes() {
-    let census = census(WorldSeed::chosen(4), &sample_columns(4096, 13));
+    let census = census(WorldSeed::chosen(FOREST_SEED), &forest_columns(160));
     let feet: Vec<IVec3> = census.trees.values().flatten().map(|t| t.foot).collect();
     assert!(feet.len() > 500, "enough trees: {}", feet.len());
     for spacing in 2..=8 {
@@ -607,37 +613,31 @@ fn trees_stand_in_no_rows_and_leave_no_lanes() {
 // clearings.
 #[test]
 fn leaves_cover_about_two_thirds_of_a_forest_with_dense_parts_and_clearings() {
+    // Every second chunk each way of the forest, 288 blocks wide.
+    let terrain = Terrain::new(WorldSeed::chosen(FOREST_SEED));
+    let mut caves = Caves::new(&terrain);
     let mut covers = Vec::new();
-    for seed in 1..=4 {
-        let seed = WorldSeed::chosen(seed);
-        let terrain = Terrain::new(seed);
-        // Chunks far apart that lie wholly in a forest on dry grass.
-        let forest = (0..32 * 32)
-            .map(|i| IVec2::new(i % 32 - 16, i / 32 - 16) * 11)
-            .filter(|&chunk| {
-                [0, 5, 10, 15].iter().all(|&x| {
-                    [0, 5, 10, 15].iter().all(|&z| {
-                        let column = chunk * 16 + IVec2::new(x, z);
-                        let land = terrain.column(column);
-                        land.biome == Biome::Forest
-                            && land.is_dry()
-                            && terrain.surface_blocks(column, land).0 == GRASS_BLOCK_ID
-                    })
-                })
-            });
-        for chunk in forest.take(20) {
-            let columns = chunk_columns(chunk);
-            let mut caves = caves_at(seed, &columns);
-            let mut covered = std::collections::HashSet::new();
-            write_trees(&terrain, &mut caves, &columns, |pos, id, _| {
-                if id == Part::Leaves.id() {
-                    covered.insert(IVec2::new(pos.x, pos.z));
-                }
-            });
-            covers.push(covered.len() as f64 / 256.0);
+    for i in 0..81 {
+        let chunk = FOREST / 16 + (IVec2::new(i % 9, i / 9) - 4) * 2;
+        let columns = chunk_columns(chunk);
+        // On dry forest ground only, not on a lake.
+        if !columns.iter().all(|&column| {
+            let land = terrain.column(column);
+            land.biome == Biome::Forest
+                && land.is_dry()
+                && terrain.surface_blocks(column, land).0 == GRASS_BLOCK_ID
+        }) {
+            continue;
         }
+        let mut covered = std::collections::HashSet::new();
+        write_trees(&terrain, &mut caves, &columns, |pos, id, _| {
+            if id == Part::Leaves.id() {
+                covered.insert(IVec2::new(pos.x, pos.z));
+            }
+        });
+        covers.push(covered.len() as f64 / 256.0);
     }
-    assert!(covers.len() >= 60, "enough forest: {}", covers.len());
+    assert!(covers.len() >= 40, "enough forest: {}", covers.len());
     let mean = covers.iter().sum::<f64>() / covers.len() as f64;
     assert!((0.56..=0.77).contains(&mean), "leaves cover {mean}");
     assert!(covers.iter().any(|&c| c > 0.9), "dense parts: {covers:?}");

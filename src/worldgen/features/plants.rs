@@ -156,7 +156,7 @@ pub fn write_plants(
             continue;
         }
         let ground = IVec3::new(column.x, land.surface, column.y);
-        if caves.carves(ground, land) {
+        if caves.opens(terrain, column) {
             continue;
         }
         put(ground + IVec3::Y, plant.id());

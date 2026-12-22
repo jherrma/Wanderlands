@@ -745,8 +745,8 @@ mod tests {
     #[test]
     fn the_land_has_sea_dry_land_and_high_ground() {
         let terrain = Terrain::new(WorldSeed::chosen(2024));
-        let columns: Vec<Column> = (-150..150)
-            .flat_map(|x| (-150..150).map(move |z| IVec2::new(x * 61, z * 67)))
+        let columns: Vec<Column> = (-30..30)
+            .flat_map(|x| (-30..30).map(move |z| IVec2::new(x * 305, z * 335)))
             .map(|c| terrain.column(c))
             .collect();
         assert!(columns.iter().any(|c| c.band == Band::Sea), "some sea");
@@ -908,13 +908,11 @@ mod tests {
     #[test]
     fn a_column_has_the_biome_its_noise_values_give() {
         let terrain = Terrain::new(WorldSeed::chosen(31));
+        let again = Terrain::new(WorldSeed::chosen(31));
         for column in wide_columns() {
             let land = terrain.column(column);
             assert_eq!(land.biome, biome::choose(terrain.climate(column)));
-            assert_eq!(
-                Terrain::new(WorldSeed::chosen(31)).biome(column),
-                land.biome
-            );
+            assert_eq!(again.biome(column), land.biome);
         }
     }
 

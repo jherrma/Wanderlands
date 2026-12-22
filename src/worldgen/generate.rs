@@ -17,7 +17,7 @@ use crate::blocks::tree_type::TreeType;
 
 use super::caves::{Caves, write_caves};
 use super::features::plants::write_plants;
-use super::features::trees::{reach_of_trees, write_trees};
+use super::features::trees::write_trees;
 use super::floor::write_floor;
 use super::seed::WorldSeed;
 use super::terrain::{Terrain, write_terrain};
@@ -85,11 +85,14 @@ pub fn generate_tuned(
 ) {
     let plain = |id| Generated { id, tree: None };
     // The land and the caves are worked out once and used by every step.
-    let terrain = KEPT
-        .take()
-        .filter(|kept| kept.is_of(seed, *tuning))
-        .unwrap_or_else(|| Terrain::tuned(seed, *tuning));
-    let mut caves = Caves::tuned(seed, *tuning, &reach_of_trees(columns));
+    let (terrain, mut caves) = match KEPT.take() {
+        Some(kept) if kept.0.is_of(seed, *tuning) => kept,
+        _ => {
+            let terrain = Terrain::tuned(seed, *tuning);
+            let caves = Caves::new(&terrain);
+            (terrain, caves)
+        }
+    };
     for step in STEPS {
         match step {
             Step::Terrain => write_terrain(&terrain, columns, |pos, id| put(pos, plain(id))),
@@ -111,15 +114,15 @@ pub fn generate_tuned(
             Step::Floor => write_floor(seed, columns, lowest_level, |pos, id| put(pos, plain(id))),
         }
     }
-    KEPT.set(Some(terrain));
+    KEPT.set(Some((terrain, caves)));
 }
 
 thread_local! {
-    /// The land of the world this thread made blocks of last. Rivers, lakes
+    /// The land and caves this thread made blocks of last. Rivers, lakes
     /// and the land near a chunk border are worked out for one chunk and
     /// asked for again by the next, so keeping them saves time. It holds only
     /// what follows from the seed and the tuning, so it changes no block.
-    static KEPT: Cell<Option<Terrain>> = const { Cell::new(None) };
+    static KEPT: Cell<Option<(Terrain, Caves)>> = const { Cell::new(None) };
 }
 
 #[cfg(test)]

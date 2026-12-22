@@ -685,9 +685,7 @@ impl<'a> Grove<'a> {
         land.surface == surface
             && land.is_dry()
             && GROUND_IDS.contains(&top)
-            && !self
-                .caves
-                .carves(IVec3::new(column.x, surface, column.y), land)
+            && !self.caves.opens(self.terrain, column)
     }
 
     /// The tree whose foot stands on a column, if one grows there.
@@ -730,22 +728,9 @@ impl<'a> Grove<'a> {
     }
 }
 
-/// The corners of the area whose trees can reach the given columns: what the
-/// caves have to be worked out for before the trees are placed.
-pub fn reach_of_trees(columns: &[IVec2]) -> Vec<IVec2> {
-    let reach = IVec2::splat(widest_crown());
-    let min = columns.iter().copied().reduce(IVec2::min);
-    let max = columns.iter().copied().reduce(IVec2::max);
-    min.map(|min| min.saturating_sub(reach))
-        .into_iter()
-        .chain(max.map(|max| max.saturating_add(reach)))
-        .collect()
-}
-
 /// Writes the trees that reach the given columns: hands `put` each log and
 /// leaves block that falls in one of the columns and in air there (above the
-/// land and above the water), with its tree type. `caves` are the caves of
-/// [`reach_of_trees`]. All leaves come before all logs, and the trees in a
+/// land and above the water), with its tree type. All leaves come before all logs, and the trees in a
 /// fixed order of their feet, so where two trees meet the result is the same
 /// whichever chunk writes it.
 pub fn write_trees(
@@ -820,7 +805,7 @@ pub fn clear_of_trees_tuned(seed: WorldSeed, tuning: Tuning, column: IVec2) -> (
         .flat_map(|dz| (-reach..=reach).map(move |dx| column + IVec2::new(dx, dz)))
         .collect();
     let mut wooded = HashSet::new();
-    let mut caves = Caves::tuned(seed, tuning, &reach_of_trees(&around));
+    let mut caves = Caves::new(&terrain);
     write_trees(&terrain, &mut caves, &around, |pos, _, _| {
         wooded.insert(IVec2::new(pos.x, pos.z));
     });
