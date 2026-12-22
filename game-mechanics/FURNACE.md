@@ -46,6 +46,7 @@ Fuel: how long one fuel item burns, and how many items it smelts in that time. I
 | Fence gate | 15 | 300 | 1.5 | reference |
 | Wooden door | 10 | 200 | 1 | reference |
 | Workbench | 15 | 300 | 1.5 | reference |
+| Chest | 15 | 300 | 1.5 | operator; burns as long as the workbench |
 | Wood pickaxe, shovel, axe, hoe or sword | 10 | 200 | 1 | reference |
 | Stick | 5 | 100 | 0.5 | reference |
 | Sapling (any tree type) | 5 | 100 | 0.5 | reference |
