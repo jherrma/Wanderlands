@@ -99,7 +99,7 @@ origin: original.
 ## Debug overlay
 
 - During play, pressing F3 shows the debug overlay, and pressing it again hides it. Each press switches it.
-- The overlay shows the current frame rate, in frames per second, the player's position as its x, y and z coordinates, in blocks, the direction the player looks in, and information about the world around the player. Where each stands is in `INTERFACE.md` (Debug overlay). The y coordinate is the player's level (`WORLD.md`). The values follow the game as it runs: the frame rate as it changes, and the coordinates as the player moves.
+- What the overlay shows, and where each line stands, is in `INTERFACE.md` (Debug overlay). The y coordinate is the player's level (`WORLD.md`). The values follow the game as it runs: the frame rate as it changes, and the position as the player moves.
 - The overlay lies over the view of the world. It does not pause the game and does not take the mouse or the keys from play.
 - Showing or hiding the overlay changes nothing in the world.
 
@@ -126,4 +126,4 @@ origin: original.
 - Does holding the right trigger keep breaking blocks and keep hitting, and does holding the left trigger keep placing blocks or using, and if so how often does it repeat? The same question holds for holding the mouse buttons.
 - Should the controller help with aiming, for example by pulling the crosshair towards a nearby block or creature? If so, when and how strongly?
 - Should the controller vibrate, for example when the player is hurt or breaks a block? If so, can the player turn it off?
-- Debug overlay: which information about the world does it show, and which performance numbers besides the frame rate? How is the direction written? Which controller button, if any, shows and hides it? Is it hidden when a world starts, or does it keep its last state? How often does the frame rate shown change, and how are the frame rate and the coordinates rounded? (`game-mechanics/` holds no numbers for the overlay yet.)
+- Debug overlay: which controller button, if any, shows and hides it? Is it hidden when a world starts, or does it keep its last state? How often does the frame rate shown change, and how is it rounded?

@@ -159,7 +159,9 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 
 ## Debug overlay
 
-- The debug overlay (`CONTROLS.md`, Debug overlay) shows its lines on small glass sheets in the top left and top right corners of the screen, in the fixed-width typeface (Interface: HUD). The left sheet holds the position, the direction and the information about the world; the right sheet holds the performance numbers, such as the frame rate.
+- The debug overlay (`CONTROLS.md`, Debug overlay) shows its lines on small glass sheets in the top left and top right corners of the screen, in the fixed-width typeface (Interface: HUD).
+- The left sheet holds, one line each and in this order: the game's name and version; the frame rate in frames per second; the player's position as its x, y and z coordinates to one decimal place; the block the player is in, as whole coordinates; the chunk the player is in, as its two numbers; the direction the player faces, as north, east, south or west; the biome at the player; and the light level at the player.
+- The right sheet holds, one line each and in this order: the world's seed; the view distance in chunks; the number of chunks drawn; the game ticks per second; and the script memory used, of the script memory limit.
 
 ## Crosshair and block highlight
 
