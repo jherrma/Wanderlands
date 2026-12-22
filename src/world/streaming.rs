@@ -34,7 +34,6 @@ use crate::blocks::kinds::crops::{Crop, TILLED_DIRT_ID};
 use crate::blocks::kinds::leaves;
 use crate::blocks::soil_water::{Soil, SoilWait, Soils};
 use crate::blocks::state::{BlockStates, NO_STATES};
-use crate::blocks::tree_type::TreeType;
 use crate::fire::is_flammable;
 use crate::fluids::SpreadingFluids;
 use crate::inventory::drops::LyingItem;
@@ -1635,6 +1634,7 @@ mod tests {
 
     use super::*;
     use crate::blocks::state::TREE_TYPE;
+    use crate::blocks::tree_type::TreeType;
     use crate::world::block_world::{CHUNK_WIDTH, HIGHEST_LEVEL};
     use crate::world::simulation::ChunkDistance;
     use crate::worldgen::generate_blocks;

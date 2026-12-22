@@ -118,7 +118,6 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::*;
-    use crate::blocks::access::BlockAccess;
     use crate::blocks::breaking::WATER_ID;
     use crate::blocks::kinds::leaves;
     use crate::blocks::kinds::stone::STONE_ID;
