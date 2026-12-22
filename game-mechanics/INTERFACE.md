@@ -157,3 +157,5 @@ Sizes of the panels, at the units above.
 | Difficulty | panel 420 wide; rows 52 high, 8 apart |
 | Death screen | panel 420 by 196 |
 | Workbench | panel 564 by 636; character preview 118 by 226; crafting card 326 by 226; 10 between the parts of the top row |
+| Item list | panel 288 wide, 12 from the inventory panel, padding 24; slots and gaps as in the inventory; scrollbar 8 from the grid |
+| Panels side by side | at least 16 free at each window edge |
