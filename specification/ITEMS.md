@@ -56,9 +56,9 @@ This file states what items are for and which items the MVP has. It is part of t
 
 - When the player opens the inventory, a panel next to it lists every item of the game.
 - In survival mode the list is read-only: the player can look through it but takes nothing from it.
-- In creative mode the player picks items from the list onto the pointer (`GAME-MODES.md`): a click puts one of the item on the pointer, and a shift click a full stack of it. A click on the item already carried adds one to it, and a shift click fills it to a full stack.
+- In creative mode the player picks items from the list onto the pointer (`GAME-MODES.md`): a click puts one of the item on the pointer, and a shift click a full stack of it. A click on the item already carried adds one to it, and a shift click fills it to a full stack. A click on another item replaces the carried one with it.
 - The list shows blocks first, then the other items. It has no group headings.
-- A search field stands above the list. While text is in it, the list shows only the entries whose name contains that text, in capital or small letters. While the player types in it, the keys type and do nothing else.
+- A search field stands above the list. While text is in it, the list shows only the entries whose name contains that text, in capital or small letters. It takes typing once the player clicks into it, not from the opening of the inventory. While the player types in it, the keys type and do nothing else.
 
 ## Tools
 
@@ -172,6 +172,5 @@ Armour is in `proposals/ARMOUR.md`. Station cooking, cooked dishes, crops beyond
 
 ## Open questions
 
-- In creative mode, what does a click on the item list do while the pointer carries a different item?
 - Can the player do anything with picked-up arrows in the MVP, which has no bow?
 - Can the player throw a snowball, and does it do anything when it hits?
