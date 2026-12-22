@@ -5,14 +5,11 @@
 //! **Quit** buttons, and the version number in a corner. Quit, and closing the
 //! window, ask for a short confirmation first.
 
-use bevy::{
-    prelude::*,
-    ui_widgets::Activate,
-    window::{PrimaryWindow, WindowCloseRequested},
-};
+use bevy::{prelude::*, ui_widgets::Activate, window::WindowCloseRequested};
 
 use super::buttons::column_button;
 pub(super) use super::buttons::menu_button;
+use super::fit::{fit_window, full_size};
 use super::navigation::{
     self, press_selected_on_confirm, select_hovered, selection_step, show_button_state, stepped,
 };
@@ -236,14 +233,14 @@ impl Plugin for MainMenuPlugin {
             .add_message::<WindowCloseRequested>()
             .add_systems(OnEnter(AppState::MainMenu), select_primary)
             .add_systems(OnEnter(MenuScreen::Column), spawn_column)
-            .add_systems(OnExit(MenuScreen::Column), unfit_column)
+            .add_systems(OnExit(MenuScreen::Column), full_size)
             .add_systems(
                 Update,
                 (
                     select_hovered::<MenuSelection>,
                     navigate_with_keys,
                     show_button_state::<MenuSelection>,
-                    fit_column,
+                    fit_window(COLUMN_NEEDS),
                 )
                     .chain()
                     .run_if(in_state(MenuScreen::Column)),
@@ -374,25 +371,6 @@ fn fill_column(column: &mut ChildSpawnerCommands, world: Option<&LastPlayed>) {
         MenuAction::DebugWorldGen,
         DEBUG_WORLDGEN_LABEL,
     ));
-}
-
-/// Draws the interface smaller while the column is larger than the window
-/// (`specification/INTERFACE.md`, The look).
-fn fit_column(windows: Query<&Window, With<PrimaryWindow>>, scale: Option<ResMut<UiScale>>) {
-    let (Ok(window), Some(mut scale)) = (windows.single(), scale) else {
-        return;
-    };
-    let fits = (window.size() / COLUMN_NEEDS).min_element().min(1.0);
-    if fits > 0.0 && scale.0 != fits {
-        scale.0 = fits;
-    }
-}
-
-/// The other screens are drawn at full size.
-fn unfit_column(scale: Option<ResMut<UiScale>>) {
-    if let Some(mut scale) = scale {
-        scale.0 = 1.0;
-    }
 }
 
 /// Shows the quit confirmation, with **Back** selected, so that a key held

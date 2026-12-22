@@ -4,8 +4,8 @@
 //! order:
 //!
 //! - Input: a slider for the mouse sensitivity, in percent.
-//! - Sound: a slider for the volume of all sounds, in percent
-//!   (`game-mechanics/SOUND.md`, Volume setting).
+//! - Sound: a slider for the loudness of all sounds, in percent
+//!   (`game-mechanics/SOUND.md`, Loudness setting).
 //! - Graphics: the colour scheme of the interface, a switch with the two
 //!   sides Light and Dark (issue #875), vertical sync, on or off (issue
 //!   #497), a slider for the view
@@ -14,36 +14,36 @@
 //!   anti-aliasing and, in the desktop versions only, shadows, each with a
 //!   switch, on or off, and a step from low through medium to high (issues
 //!   #569, #647 and #679), and corner shading, on or off (issue #566).
-//! - Mods: a slider for the script memory, in MiB, with the recommended
-//!   minimum and the starting value under it, and a warning when less than
-//!   the recommended minimum is chosen (`game-mechanics/MISC.md`, Script
-//!   memory; issue #859).
+//! - Mods: a slider for the script memory with a stop for each choice, in
+//!   MiB, the recommended minimum under it, and a warning when less than that
+//!   is chosen (`game-mechanics/MISC.md`, Script memory; issue #859).
 //!
 //! The other settings come with issue #33.
 //!
 //! A change applies at once, without a restart, and is written to the
 //! settings file straight away, so the next start reads it again.
 //!
-//! Under the page's
-//! name a row with the names of the sections, then the rows of the open
-//! section, one row a setting, and **Back** below. The page opens on the
-//! first section; choosing a section's name shows its rows instead. A page
-//! taller than the window scrolls (`specification/MENUS.md`, Settings): with
-//! the mouse wheel, and to the selected row when the keys move the
-//! selection.
+//! The page is a panel (`specification/INTERFACE.md`, Settings) with the
+//! page's name, a switch with the names of the sections, the rows of the open
+//! section, one row a setting, and **Back** at its foot. It opens on the
+//! first section. The panel always fits the window; a section with more rows
+//! than the panel shows scrolls inside it: with the mouse wheel, with its
+//! scrollbar, and to the selected row when the keys move the selection.
 
 use bevy::{
+    image::ImageSampler,
     input::mouse::{MouseScrollUnit, MouseWheel},
+    picking::hover::Hovered,
     prelude::*,
-    ui::IgnoreScroll,
     ui_widgets::{
-        Activate, Slider, SliderDragState, SliderRange, SliderStep, SliderThumb, SliderValue,
-        TrackClick, ValueChange,
+        Activate, Button, Slider, SliderDragState, SliderRange, SliderStep, SliderThumb,
+        SliderValue, TrackClick, ValueChange,
     },
 };
 
-use super::buttons::control_row;
-use super::main_menu::{MenuScreen, menu_button};
+use super::buttons::foot_button;
+use super::fit::{WINDOW_ROOM, fit_window, full_size};
+use super::main_menu::MenuScreen;
 use super::navigation::{
     FocusShown, MenuSelection, press_selected_on_confirm, select_hovered, selection_step,
     show_button_state, show_focus, stepped,
@@ -51,40 +51,47 @@ use super::navigation::{
 use super::pause_menu::PauseScreen;
 use super::scrollbar::scrollbar;
 use super::slider::{place_fill, place_thumb, slider_track};
-use super::submenu::{
-    BACK_KEY, BACK_LABEL, submenu_footer, submenu_header, submenu_panel, submenu_screen,
-};
+use super::submenu::{BACK_KEY, BACK_LABEL, submenu_screen};
 use super::switch::{
     ROW_SWITCH_HEIGHT, SECTION_SWITCH_HEIGHT, SwitchSide, switch_side, switch_track,
 };
+use crate::assets::lookup::AssetLookup;
+use crate::glass::{GLASS_EDGE, Glass, GlassKind};
 use crate::settings::{
     ColourScheme, DISTANCE_CHOICES, FIELD_OF_VIEW_STEP, MAX_FIELD_OF_VIEW, MAX_SENSITIVITY,
     MAX_VOLUME, MIN_FIELD_OF_VIEW, MIN_SENSITIVITY, Quality, QualitySetting,
-    RECOMMENDED_SCRIPT_MEMORY, SENSITIVITY_STEP, STARTING_SCRIPT_MEMORY, Settings, VOLUME_STEP,
-    largest_script_memory, nearest_field_of_view, nearest_script_memory, nearest_sensitivity,
-    nearest_volume, script_memory_choices, store_settings,
+    RECOMMENDED_SCRIPT_MEMORY, SENSITIVITY_STEP, Settings, VOLUME_STEP, largest_script_memory,
+    nearest_field_of_view, nearest_script_memory, nearest_sensitivity, nearest_volume,
+    script_memory_choices, store_settings,
 };
 use crate::storage::DataFolder;
-use crate::text::font::{interface_text, painted_text};
+use crate::text::font::{interface_text, painted_text, text_font};
 use crate::theme::{
-    CONTENT_WIDTH, Dimmed, Fill, Ink, Paint, ROW_HEIGHT, SPACE_BUTTONS, SPACE_INSIDE, SPACE_SMALL,
-    SPACE_TINY, TextStyle, focus_ring,
+    CONTENT_WIDTH, Dimmed, Edge, Fill, Ink, PANEL_CORNER, PANEL_PADDING, Paint, ROW_HEIGHT,
+    SLOT_CORNER, SPACE_TINY, TextStyle, focus_ring,
 };
 
 /// The name of the settings page, and the label of the buttons that open
 /// it.
 pub const SETTINGS_LABEL: &str = "Settings";
-/// The line under the page's name.
-pub const SETTINGS_HINT: &str = "Changes apply at once and are saved.";
 /// The label of the colour scheme's row, recorded in `FEATURE-NAMES.md`.
 pub const COLOUR_SCHEME_LABEL: &str = "Colour scheme";
 /// The labels of the sliders. The names are recorded in
 /// `FEATURE-NAMES.md`.
 pub const VIEW_DISTANCE_LABEL: &str = "View distance";
-pub const VOLUME_LABEL: &str = "Volume";
+pub const LOUDNESS_LABEL: &str = "Loudness";
 pub const MOUSE_SENSITIVITY_LABEL: &str = "Mouse sensitivity";
 pub const FIELD_OF_VIEW_LABEL: &str = "Field of view";
 pub const SCRIPT_MEMORY_LABEL: &str = "Script memory";
+/// The hint lines of the settings that need one.
+const COLOUR_SCHEME_HINT: &str = "Light or dark interface.";
+const LOUDNESS_HINT: &str = "All sounds, from silent to full.";
+const MOUSE_SENSITIVITY_HINT: &str = "How far the view turns for one movement of the mouse.";
+const SCRIPT_MEMORY_HINT: &str = "How much memory all scripts may use together.";
+/// The two lines of the warning of a script memory below the recommended
+/// minimum.
+const BELOW_MINIMUM_LABEL: &str = "Below the recommended minimum.";
+const BELOW_MINIMUM_HINT: &str = "Scripts may be stopped when they need more memory than this.";
 /// The names of the sections (plain words).
 pub const INPUT_LABEL: &str = "Input";
 pub const SOUND_LABEL: &str = "Sound";
@@ -123,7 +130,7 @@ impl SettingsSection {
     fn rows(self) -> Vec<SettingsAction> {
         match self {
             SettingsSection::Input => vec![SettingsAction::Slider(SliderKind::MouseSensitivity)],
-            SettingsSection::Sound => vec![SettingsAction::Slider(SliderKind::Volume)],
+            SettingsSection::Sound => vec![SettingsAction::Slider(SliderKind::Loudness)],
             SettingsSection::Graphics => [
                 SettingsAction::ColourScheme,
                 SettingsAction::Switch(Switch::Vsync),
@@ -256,31 +263,19 @@ impl Ladder {
     }
 }
 
-/// The label of the row of `ladder` for the setting `setting`: its step
-/// while on, off while off.
-pub fn ladder_label(ladder: Ladder, setting: QualitySetting) -> String {
-    format!("{}: {}", ladder.name(), setting.drawn().name())
+/// The hint line of a ladder's row: the setting's step while it is on, off
+/// while it is off.
+pub fn ladder_hint(setting: QualitySetting) -> &'static str {
+    setting.drawn().name()
 }
 
-/// The label of the row of `switch` for the setting's value.
-pub fn switch_label(switch: Switch, on: bool) -> String {
-    format!("{}: {}", switch.name(), if on { "On" } else { "Off" })
-}
-
-/// The label of the vertical sync button for the setting's value.
-pub fn vsync_label(vsync: bool) -> String {
-    switch_label(Switch::Vsync, vsync)
-}
-
-/// The text beside a distance slider: the chunks and the square they form
-/// around the player.
+/// The text beside a distance slider.
 pub fn distance_text(chunks: u32) -> String {
-    let side = chunks.isqrt();
-    format!("{chunks} chunks ({side} x {side})")
+    format!("{chunks} chunks")
 }
 
-/// The text beside the volume slider: the loudness in percent.
-pub fn volume_text(percent: u32) -> String {
+/// The text beside the loudness slider, in percent.
+pub fn loudness_text(percent: u32) -> String {
     format!("{percent}%")
 }
 
@@ -299,21 +294,9 @@ pub fn script_memory_text(mib: u32) -> String {
     format!("{mib} MiB")
 }
 
-/// The line under the script memory slider for a script memory of `mib` with
-/// `largest` the largest choice: the recommended minimum, the starting value
-/// and the range of the choices, or, below the recommended minimum, the
-/// warning that scripts may be stopped.
-pub fn script_memory_note(mib: u32, largest: u32) -> String {
-    if mib < RECOMMENDED_SCRIPT_MEMORY {
-        format!(
-            "Less than the recommended {RECOMMENDED_SCRIPT_MEMORY} MiB: scripts may be stopped."
-        )
-    } else {
-        let smallest = script_memory_choices(largest)[0];
-        format!(
-            "Recommended: at least {RECOMMENDED_SCRIPT_MEMORY} MiB. Starts at {STARTING_SCRIPT_MEMORY} MiB. Choices: {smallest} to {largest} MiB."
-        )
-    }
+/// The line under the script memory slider.
+fn script_memory_note() -> String {
+    format!("Choices in MiB. Recommended minimum: {RECOMMENDED_SCRIPT_MEMORY} MiB.")
 }
 
 /// What a slider of the page sets. Each kind has its own number of stops, one
@@ -322,7 +305,7 @@ pub fn script_memory_note(mib: u32, largest: u32) -> String {
 pub enum SliderKind {
     /// The view distance, which sets the simulation distance too.
     ViewDistance,
-    Volume,
+    Loudness,
     MouseSensitivity,
     /// The field of view of the camera of play (issue #828).
     FieldOfView,
@@ -334,9 +317,9 @@ pub enum SliderKind {
 /// [`DISTANCE_CHOICES`].
 const DISTANCE_LAST_STOP: usize = DISTANCE_CHOICES.len() - 1;
 
-/// The last stop of the volume slider: one stop for each step from 0% to
+/// The last stop of the loudness slider: one stop for each step from 0% to
 /// [`MAX_VOLUME`].
-const VOLUME_LAST_STOP: usize = (MAX_VOLUME / VOLUME_STEP) as usize;
+const LOUDNESS_LAST_STOP: usize = (MAX_VOLUME / VOLUME_STEP) as usize;
 
 /// The last stop of the mouse sensitivity slider: one stop for each step
 /// from [`MIN_SENSITIVITY`] to [`MAX_SENSITIVITY`].
@@ -361,7 +344,7 @@ impl SliderKind {
     /// Every kind, in the order of their declaration.
     const ALL: [SliderKind; 5] = [
         SliderKind::ViewDistance,
-        SliderKind::Volume,
+        SliderKind::Loudness,
         SliderKind::MouseSensitivity,
         SliderKind::FieldOfView,
         SliderKind::ScriptMemory,
@@ -371,7 +354,7 @@ impl SliderKind {
     fn last_stop(self) -> usize {
         match self {
             SliderKind::ViewDistance => DISTANCE_LAST_STOP,
-            SliderKind::Volume => VOLUME_LAST_STOP,
+            SliderKind::Loudness => LOUDNESS_LAST_STOP,
             SliderKind::MouseSensitivity => SENSITIVITY_LAST_STOP,
             SliderKind::FieldOfView => FIELD_OF_VIEW_LAST_STOP,
             SliderKind::ScriptMemory => script_memory_choices(largest_script_memory()).len() - 1,
@@ -382,7 +365,7 @@ impl SliderKind {
     fn stop(self, settings: &Settings) -> usize {
         match self {
             SliderKind::ViewDistance => distance_stop(settings.view_distance),
-            SliderKind::Volume => (nearest_volume(settings.volume) / VOLUME_STEP) as usize,
+            SliderKind::Loudness => (nearest_volume(settings.volume) / VOLUME_STEP) as usize,
             SliderKind::MouseSensitivity => {
                 ((nearest_sensitivity(settings.mouse_sensitivity) - MIN_SENSITIVITY)
                     / SENSITIVITY_STEP) as usize
@@ -412,7 +395,7 @@ impl SliderKind {
                     settings.set_view_distance(*chunks);
                 }
             }
-            SliderKind::Volume => settings.set_volume(stop as u32 * VOLUME_STEP),
+            SliderKind::Loudness => settings.set_volume(stop as u32 * VOLUME_STEP),
             SliderKind::MouseSensitivity => {
                 settings.set_mouse_sensitivity(MIN_SENSITIVITY + stop as u32 * SENSITIVITY_STEP)
             }
@@ -431,28 +414,35 @@ impl SliderKind {
     fn text(self, settings: &Settings) -> String {
         match self {
             SliderKind::ViewDistance => distance_text(settings.view_distance),
-            SliderKind::Volume => volume_text(settings.volume),
+            SliderKind::Loudness => loudness_text(settings.volume),
             SliderKind::MouseSensitivity => sensitivity_text(settings.mouse_sensitivity),
             SliderKind::FieldOfView => field_of_view_text(settings.field_of_view),
             SliderKind::ScriptMemory => script_memory_text(settings.script_memory),
         }
     }
 
-    /// The line under the slider, if it has one, and whether it warns.
-    fn note(self, settings: &Settings) -> Option<(String, bool)> {
+    /// The hint line of the slider's row; empty where the name says enough.
+    fn hint(self) -> &'static str {
         match self {
-            SliderKind::ScriptMemory => Some((
-                script_memory_note(settings.script_memory, largest_script_memory()),
-                settings.script_memory < RECOMMENDED_SCRIPT_MEMORY,
-            )),
-            _ => None,
+            SliderKind::Loudness => LOUDNESS_HINT,
+            SliderKind::MouseSensitivity => MOUSE_SENSITIVITY_HINT,
+            SliderKind::ScriptMemory => SCRIPT_MEMORY_HINT,
+            SliderKind::ViewDistance | SliderKind::FieldOfView => "",
+        }
+    }
+
+    /// The room for the value at the right of the slider.
+    fn value_width(self) -> f32 {
+        match self {
+            SliderKind::Loudness | SliderKind::MouseSensitivity => 50.0,
+            _ => 90.0,
         }
     }
 
     fn label(self) -> &'static str {
         match self {
             SliderKind::ViewDistance => VIEW_DISTANCE_LABEL,
-            SliderKind::Volume => VOLUME_LABEL,
+            SliderKind::Loudness => LOUDNESS_LABEL,
             SliderKind::MouseSensitivity => MOUSE_SENSITIVITY_LABEL,
             SliderKind::FieldOfView => FIELD_OF_VIEW_LABEL,
             SliderKind::ScriptMemory => SCRIPT_MEMORY_LABEL,
@@ -469,7 +459,8 @@ impl SliderKind {
 /// section's rows.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SettingsAction {
-    /// The name of a section at the top of the page: opens the section.
+    /// The name of a section at the top of the page: opens the section. While
+    /// the selection is on the names it is on that of the open section.
     Section(SettingsSection),
     /// The row of the colour scheme: activating it changes to the other
     /// scheme, and the left and right keys choose the left and the right side
@@ -516,12 +507,11 @@ impl SettingsAction {
     }
 }
 
-/// The rows and buttons the selection moves through while `section` is
-/// open, in order: the names of the sections, the rows of the open section,
-/// and **Back**.
+/// The rows and buttons the up and down keys move through while `section` is
+/// open, in order: the open section's name, which stands for the switch of the
+/// names, the rows of the section, and **Back**.
 fn selection_order(section: SettingsSection) -> Vec<SettingsAction> {
-    SettingsSection::ALL
-        .map(SettingsAction::Section)
+    [SettingsAction::Section(section)]
         .into_iter()
         .chain(section.rows())
         .chain([SettingsAction::Back])
@@ -567,6 +557,12 @@ impl MenuSelection for SettingsSelection {
         self.0 = action;
     }
 
+    /// Pointing at the name of a section does not select it: the selected name
+    /// is always that of the open section, and a click opens one.
+    fn is_open(&self, action: &SettingsAction) -> bool {
+        !matches!(action, SettingsAction::Section(_))
+    }
+
     /// The names of the sections are one switch.
     fn focuses(&self, action: &SettingsAction) -> bool {
         match (self.0, action) {
@@ -576,20 +572,21 @@ impl MenuSelection for SettingsSelection {
     }
 }
 
-/// The root of the settings page. It scrolls when the page is taller than
-/// the window.
+/// The root of the settings page.
 #[derive(Component)]
 pub struct SettingsPage;
 
-/// The column that holds everything on the page, from the page's name down
-/// to **Back**: centred in the window when it fits, and scrolled when it
-/// does not.
+/// The panel of the page.
 #[derive(Component)]
-struct PageColumn;
+struct SettingsPanel;
 
-/// How far one notch of the mouse wheel scrolls the page, in logical
-/// pixels: one row and the space under it.
-const WHEEL_STEP: f32 = ROW_HEIGHT + SPACE_SMALL;
+/// The part of the panel that shows the rows of the open section and scrolls
+/// them where they are higher than it.
+#[derive(Component)]
+struct RowsArea;
+
+/// How far one notch of the mouse wheel scrolls the rows: one row.
+const WHEEL_STEP: f32 = ROW_HEIGHT;
 
 /// The place of a section's rows; shown only while the section is open.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -599,20 +596,16 @@ pub struct SectionRows(pub SettingsSection);
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SchemeSide(pub ColourScheme);
 
-/// The text of a switch row, which shows the setting's value.
-#[derive(Component)]
-struct SwitchLabel(Switch);
-
-/// The switch of a switch row, and its knob.
+/// The toggle of a setting, and its knob.
 #[derive(Component)]
 struct SwitchTrack(Switch);
 #[derive(Component)]
 struct SwitchKnob(Switch);
 
-/// The text of a ladder row, which shows the value, its switch of the steps,
-/// and a side of that switch; choosing a side chooses its step.
+/// The hint line of a ladder row, which shows the value, its switch of the
+/// steps, and a side of that switch; choosing a side chooses its step.
 #[derive(Component)]
-struct LadderLabel(Ladder);
+struct LadderHint(Ladder);
 #[derive(Component)]
 struct LadderSwitch(Ladder);
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -628,32 +621,75 @@ pub struct SettingsSlider(pub SliderKind);
 struct SliderText(SliderKind);
 #[derive(Component)]
 struct SliderFill(SliderKind);
-/// The line under a slider that has one.
-#[derive(Component)]
-struct SliderNote(SliderKind);
 #[derive(Component)]
 struct SliderHandle(SliderKind);
 
-/// The sizes of the switch and of the slider, in logical pixels.
-const SWITCH_WIDTH: f32 = 48.0;
-const SWITCH_HEIGHT: f32 = 26.0;
+/// The warning box under the script memory slider, shown only while less than
+/// the recommended minimum is chosen.
+#[derive(Component)]
+struct MemoryWarning;
+
+/// The mark in the warning box, with the scheme whose picture it shows.
+#[derive(Component)]
+struct WarningMark(Option<ColourScheme>);
+
+/// The size of the panel (`game-mechanics/INTERFACE.md`, Interface: screens).
+const PANEL_SIZE: Vec2 = Vec2::new(800.0, 600.0);
+/// The smallest window that holds the panel at full size.
+const PAGE_NEEDS: Vec2 = Vec2::new(
+    PANEL_SIZE.x + 2.0 * WINDOW_ROOM,
+    PANEL_SIZE.y + 2.0 * WINDOW_ROOM,
+);
+/// The sizes of a toggle and of a slider's knob (`game-mechanics/INTERFACE.md`,
+/// Interface: shapes).
+const TOGGLE_WIDTH: f32 = 48.0;
+const TOGGLE_HEIGHT: f32 = 26.0;
 const KNOB_SIZE: f32 = 20.0;
 const THUMB_SIZE: f32 = 20.0;
+
+// The game spec gives no more sizes of this page; the others are as the
+// approved mockups draw them (`assets-src/ui-mockups/`).
 /// The widths of the switches: of the sections, the colour scheme and the
-/// quality steps, as the approved mockups draw them.
+/// quality steps.
 const SECTION_SWITCH_WIDTH: f32 = 440.0;
 const SCHEME_SWITCH_WIDTH: f32 = 220.0;
 const LADDER_SWITCH_WIDTH: f32 = 240.0;
-/// How far the page's scrollbar lies from the edges of the window.
-/// Placeholder until the page has its own layout.
-const SCROLLBAR_MARGIN: f32 = SPACE_SMALL;
-/// The height of a slider row: its label, its slider and the space around.
-const SLIDER_ROW_HEIGHT: f32 = ROW_HEIGHT;
-/// How much higher a slider row with a line under its slider is.
-const NOTE_HEIGHT: f32 = 24.0;
-/// The room the rows of a section take: that of the graphics section, the
-/// largest, so that **Back** stays in place when another section opens.
-const SECTION_HEIGHT: f32 = 2.0 * SLIDER_ROW_HEIGHT + 5.0 * ROW_HEIGHT + 6.0 * SPACE_SMALL;
+/// The room above the page's name, the height of its line up to the names of
+/// the sections, and the space above and under the rows.
+const ABOVE_NAME: f32 = 20.0;
+const NAME_HEIGHT: f32 = 42.0;
+const ABOVE_ROWS: f32 = 18.0;
+const UNDER_ROWS: f32 = 20.0;
+/// The width of a row, which leaves the scrollbar its room at the right.
+const ROW_WIDTH: f32 = CONTENT_WIDTH - 18.0;
+/// The hairline under a row, the edge of a toggle and that of the warning box.
+const HAIRLINE: f32 = 1.0;
+/// Between a setting's name and its hint line.
+const UNDER_SETTING: f32 = 6.0;
+/// The width of a slider: the way its knob's middle goes, and half a knob at
+/// each end.
+const SLIDER_WIDTH: f32 = 240.0 + THUMB_SIZE;
+/// Between the switch of a quality step and its toggle.
+const BESIDE_TOGGLE: f32 = 14.0;
+/// The row of the script memory: its height, how far the first and the last
+/// stop of its slider lie from the row's ends, the height of the slider with
+/// its stops, how far the marks of the stops lie below its top, a stop's mark
+/// and the room for its label, and the space above the slider and between a
+/// mark and its label.
+const MEMORY_ROW_HEIGHT: f32 = 236.0;
+const STOPS_INSET: f32 = 14.0;
+const STOPS_HEIGHT: f32 = 52.0;
+const STOPS_BELOW: f32 = 16.0;
+const STOP_MARK: Vec2 = Vec2::new(2.0, 5.0);
+const STOP_ROOM: f32 = 60.0;
+const MEMORY_GAP: f32 = 5.0;
+/// The warning box: its height, the space above it and beside its mark, the
+/// size of the mark, and the space between its two lines.
+const WARNING_HEIGHT: f32 = 52.0;
+const WARNING_SPACE: f32 = 16.0;
+const WARNING_MARK: f32 = 16.0;
+const WARNING_BESIDE: f32 = 12.0;
+const WARNING_LINES: f32 = 2.0;
 
 pub struct SettingsPagePlugin;
 
@@ -671,9 +707,12 @@ impl Plugin for SettingsPagePlugin {
                 OnEnter(PauseScreen::Settings),
                 spawn_page(PauseScreen::Settings),
             )
+            .add_systems(OnExit(MenuScreen::Settings), full_size)
+            .add_systems(OnExit(PauseScreen::Settings), full_size)
             .add_systems(
                 Update,
                 (
+                    fit_window(PAGE_NEEDS),
                     select_hovered::<SettingsSelection>,
                     navigate_with_keys,
                     show_button_state::<SettingsSelection>,
@@ -683,7 +722,8 @@ impl Plugin for SettingsPagePlugin {
                     show_switches,
                     show_ladders,
                     show_sliders,
-                    scroll_page,
+                    show_memory_warning,
+                    scroll_rows,
                 )
                     .chain()
                     .run_if(page_open),
@@ -709,73 +749,100 @@ fn spawn_page<S: States + Copy>(
         *selection = SettingsSelection::default();
         *open = OpenSection::default();
         let mut page = commands.spawn((SettingsPage, DespawnOnExit(screen), submenu_screen()));
-        // Above the menu it was opened from, which is a submenu too. The
-        // page scrolls where it is taller than the window
-        // (`specification/MENUS.md`, Settings): its column starts at the
-        // top, and is centred by its margins where it fits.
-        page.insert((
-            GlobalZIndex(20),
-            ScrollPosition::default(),
-            Node {
-                position_type: PositionType::Absolute,
-                width: percent(100),
-                height: percent(100),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                overflow: Overflow::scroll_y(),
-                ..default()
-            },
-        ));
-        let area = page.id();
-        let mut panel = Entity::PLACEHOLDER;
+        // Above the menu it was opened from, which is a submenu too.
+        page.insert(GlobalZIndex(20));
         page.with_children(|page| {
             page.spawn((
-                PageColumn,
+                SettingsPanel,
+                Glass::new(GlassKind::Panel).over(Paint::Veil),
                 Node {
+                    width: px(PANEL_SIZE.x),
+                    height: px(PANEL_SIZE.y),
+                    flex_direction: FlexDirection::Column,
                     flex_shrink: 0.0,
-                    margin: UiRect::vertical(Val::Auto),
-                    padding: UiRect::vertical(px(SPACE_BUTTONS)),
+                    padding: UiRect {
+                        top: px(ABOVE_NAME - GLASS_EDGE),
+                        ..UiRect::all(px(PANEL_PADDING - GLASS_EDGE))
+                    },
+                    border: UiRect::all(px(GLASS_EDGE)),
+                    border_radius: BorderRadius::all(px(PANEL_CORNER)),
                     ..default()
                 },
             ))
-            .with_children(|column| {
-                panel = column
-                    .spawn((
-                        submenu_panel(),
-                        children![
-                            submenu_header(SETTINGS_LABEL, SETTINGS_HINT),
-                            section_names(open.0),
-                        ],
-                    ))
-                    .id();
+            .with_children(|panel| {
+                panel.spawn((
+                    Node {
+                        height: px(NAME_HEIGHT),
+                        flex_shrink: 0.0,
+                        ..default()
+                    },
+                    children![(
+                        Text::new(SETTINGS_LABEL),
+                        interface_text(TextStyle::PanelTitle)
+                    )],
+                ));
+                panel.spawn(section_names(open.0));
+                spawn_rows(panel, open.0, &settings);
+                panel.spawn(foot_button(SettingsAction::Back, BACK_LABEL));
             });
-            page.spawn((
-                scrollbar(area, SCROLLBAR_MARGIN, SCROLLBAR_MARGIN),
-                IgnoreScroll(BVec2::TRUE),
-            ));
         });
-        commands.entity(panel).with_children(|page| {
-            for section in SettingsSection::ALL {
-                page.spawn(section_rows(section, open.0))
-                    .with_children(|rows| {
-                        for row in section.rows() {
-                            if let Some(kind) = row.slider() {
-                                rows.spawn(slider_row(kind, &settings));
-                            } else if let Some(ladder) = row.ladder() {
-                                rows.spawn(ladder_row(ladder, &settings));
-                            } else if let Some(switch) = row.switch() {
-                                rows.spawn(switch_row(switch, &settings));
-                            } else if row == SettingsAction::ColourScheme {
-                                rows.spawn(scheme_row(settings.colour_scheme));
-                            }
-                        }
-                    });
-            }
-            page.spawn(submenu_footer(menu_button(
-                SettingsAction::Back,
-                BACK_LABEL,
-            )));
+    }
+}
+
+/// The rows of every section, of which those of the open one are shown, in the
+/// area that scrolls, with its scrollbar.
+fn spawn_rows(panel: &mut ChildSpawnerCommands, open: SettingsSection, settings: &Settings) {
+    panel
+        .spawn(Node {
+            flex_grow: 1.0,
+            flex_basis: px(0),
+            min_height: px(0),
+            margin: UiRect {
+                top: px(ABOVE_ROWS),
+                bottom: px(UNDER_ROWS),
+                ..default()
+            },
+            ..default()
+        })
+        .with_children(|place| {
+            let area = place
+                .spawn((
+                    RowsArea,
+                    ScrollPosition::default(),
+                    Node {
+                        width: percent(100),
+                        flex_direction: FlexDirection::Column,
+                        overflow: Overflow::scroll_y(),
+                        ..default()
+                    },
+                ))
+                .with_children(|area| {
+                    for section in SettingsSection::ALL {
+                        area.spawn(section_rows(section, open))
+                            .with_children(|rows| {
+                                for row in section.rows() {
+                                    spawn_row(rows, row, settings);
+                                }
+                            });
+                    }
+                })
+                .id();
+            place.spawn(scrollbar(area, 0.0, 0.0));
         });
+}
+
+/// The row of the setting `row`.
+fn spawn_row(rows: &mut ChildSpawnerCommands, row: SettingsAction, settings: &Settings) {
+    if row == SliderKind::ScriptMemory.action() {
+        spawn_memory_row(rows, settings);
+    } else if let Some(kind) = row.slider() {
+        rows.spawn(slider_row(kind, settings));
+    } else if let Some(ladder) = row.ladder() {
+        rows.spawn(ladder_row(ladder, settings));
+    } else if let Some(switch) = row.switch() {
+        rows.spawn(switch_row(switch, settings));
+    } else if row == SettingsAction::ColourScheme {
+        rows.spawn(scheme_row(settings.colour_scheme));
     }
 }
 
@@ -789,21 +856,76 @@ fn section_display(section: SettingsSection, open: SettingsSection) -> Display {
     }
 }
 
-/// The place of the rows of `section`, a column as wide as the content.
+/// The place of the rows of `section`. It keeps its height where the panel is
+/// lower, so that a row is cut off there and never squeezed.
 fn section_rows(section: SettingsSection, open: SettingsSection) -> impl Bundle {
     (
         SectionRows(section),
         Node {
             display: section_display(section, open),
-            width: px(CONTENT_WIDTH),
-            // As high as the largest section, but giving way, as the rows do,
-            // where the interface is drawn larger than the window holds.
-            height: px(SECTION_HEIGHT),
-            min_height: px(0),
+            width: px(ROW_WIDTH),
+            flex_shrink: 0.0,
+            // So that the rounding to whole pixels cuts nothing off the last
+            // row when the rows are scrolled to their end.
+            padding: UiRect::bottom(px(SPACE_TINY)),
             flex_direction: FlexDirection::Column,
-            row_gap: px(SPACE_SMALL),
             ..default()
         },
+    )
+}
+
+/// The frame of a row that holds a setting's name at the left and its control
+/// at the right, with a hairline under it, laid out as `node`. It is a button,
+/// so that pointing at it selects it; the control inside it shows the focus.
+fn setting_row(action: SettingsAction, node: Node) -> impl Bundle {
+    (
+        action,
+        Button,
+        Hovered::default(),
+        Node {
+            flex_shrink: 0.0,
+            border: UiRect::bottom(px(HAIRLINE)),
+            ..node
+        },
+        Edge(Paint::SlotEdge),
+    )
+}
+
+/// How a row lays its two parts out, `height` high.
+fn side_by_side(height: f32) -> Node {
+    Node {
+        height: px(height),
+        justify_content: JustifyContent::SpaceBetween,
+        align_items: AlignItems::Center,
+        ..default()
+    }
+}
+
+/// The name of a setting and under it its hint line, which has the component
+/// `part` and is left out while it is empty.
+fn setting_name(name: &str, hint: &str, part: impl Bundle) -> impl Bundle {
+    (
+        Node {
+            flex_direction: FlexDirection::Column,
+            row_gap: px(UNDER_SETTING),
+            ..default()
+        },
+        children![
+            (Text::new(name), interface_text(TextStyle::Setting)),
+            (
+                part,
+                Text::new(hint),
+                painted_text(TextStyle::Hint, Paint::SecondaryText),
+                Node {
+                    display: if hint.is_empty() {
+                        Display::None
+                    } else {
+                        Display::Flex
+                    },
+                    ..default()
+                },
+            ),
+        ],
     )
 }
 
@@ -818,15 +940,9 @@ fn section_names(open: SettingsSection) -> impl Bundle {
         )
     });
     (
-        Node {
-            width: px(CONTENT_WIDTH),
-            ..default()
-        },
-        children![(
-            switch_track(SECTION_SWITCH_WIDTH, SECTION_SWITCH_HEIGHT),
-            FocusShown(SettingsAction::Section(open)),
-            children![input, sound, graphics, mods],
-        )],
+        switch_track(SECTION_SWITCH_WIDTH, SECTION_SWITCH_HEIGHT),
+        FocusShown(SettingsAction::Section(open)),
+        children![input, sound, graphics, mods],
     )
 }
 
@@ -837,20 +953,9 @@ fn scheme_row(scheme: ColourScheme) -> impl Bundle {
     let [light, dark] =
         ColourScheme::ALL.map(|own| switch_side(SchemeSide(own), own.name(), own == scheme));
     (
-        control_row(
-            SettingsAction::ColourScheme,
-            Node {
-                height: px(ROW_HEIGHT),
-                justify_content: JustifyContent::SpaceBetween,
-                align_items: AlignItems::Center,
-                ..default()
-            },
-        ),
+        setting_row(SettingsAction::ColourScheme, side_by_side(ROW_HEIGHT)),
         children![
-            (
-                Text::new(COLOUR_SCHEME_LABEL),
-                interface_text(TextStyle::Setting)
-            ),
+            setting_name(COLOUR_SCHEME_LABEL, COLOUR_SCHEME_HINT, ()),
             (
                 switch_track(SCHEME_SWITCH_WIDTH, ROW_SWITCH_HEIGHT),
                 FocusShown(SettingsAction::ColourScheme),
@@ -860,49 +965,38 @@ fn scheme_row(scheme: ColourScheme) -> impl Bundle {
     )
 }
 
-/// The row of a switch: its label, which shows the value, and a switch.
+/// The row of a setting that is on or off: its name and a toggle.
 fn switch_row(switch: Switch, settings: &Settings) -> impl Bundle {
-    let on = switch.of(settings);
     (
-        control_row(
-            switch.action(),
-            Node {
-                height: px(ROW_HEIGHT),
-                justify_content: JustifyContent::SpaceBetween,
-                align_items: AlignItems::Center,
-                ..default()
-            },
-        ),
+        setting_row(switch.action(), side_by_side(ROW_HEIGHT)),
         children![
-            (
-                SwitchLabel(switch),
-                Text::new(switch_label(switch, on)),
-                interface_text(TextStyle::Setting)
-            ),
-            switch_widget(switch, on),
+            setting_name(switch.name(), "", ()),
+            toggle(switch, switch.of(settings)),
         ],
     )
 }
 
-/// The switch of `switch`: a track with a knob, at the right when on.
-fn switch_widget(switch: Switch, on: bool) -> impl Bundle {
+/// The toggle of `switch`: a track with a knob, at the right when on.
+fn toggle(switch: Switch, on: bool) -> impl Bundle {
     (
         SwitchTrack(switch),
         Node {
-            width: px(SWITCH_WIDTH),
-            height: px(SWITCH_HEIGHT),
+            width: px(TOGGLE_WIDTH),
+            height: px(TOGGLE_HEIGHT),
             flex_shrink: 0.0,
+            border: UiRect::all(px(HAIRLINE)),
             border_radius: BorderRadius::MAX,
             ..default()
         },
         switch_fill(on),
+        Edge(Paint::ButtonEdge),
         focus_ring(Paint::Clear),
         FocusShown(switch.action()),
         children![(
             SwitchKnob(switch),
             Node {
                 position_type: PositionType::Absolute,
-                top: px((SWITCH_HEIGHT - KNOB_SIZE) / 2.0),
+                top: px(KNOB_INSET),
                 left: px(knob_left(on)),
                 width: px(KNOB_SIZE),
                 height: px(KNOB_SIZE),
@@ -914,31 +1008,19 @@ fn switch_widget(switch: Switch, on: bool) -> impl Bundle {
     )
 }
 
-/// The row of a ladder: its label, which shows the value, a switch of the
+/// The row of a ladder: its name, its value as the hint line, a switch of the
 /// steps and the setting's toggle.
 fn ladder_row(ladder: Ladder, settings: &Settings) -> impl Bundle {
     let setting = ladder.of(settings);
     let [low, medium, high] = Quality::STEPS
         .map(|step| switch_side(LadderStep(ladder, step), step.name(), step == setting.step));
     (
-        control_row(
-            ladder.action(),
-            Node {
-                height: px(ROW_HEIGHT),
-                justify_content: JustifyContent::SpaceBetween,
-                align_items: AlignItems::Center,
-                ..default()
-            },
-        ),
+        setting_row(ladder.action(), side_by_side(ROW_HEIGHT)),
         children![
-            (
-                LadderLabel(ladder),
-                Text::new(ladder_label(ladder, setting)),
-                interface_text(TextStyle::Setting)
-            ),
+            setting_name(ladder.name(), ladder_hint(setting), LadderHint(ladder)),
             (
                 Node {
-                    column_gap: px(SPACE_INSIDE),
+                    column_gap: px(BESIDE_TOGGLE),
                     align_items: AlignItems::Center,
                     ..default()
                 },
@@ -949,7 +1031,7 @@ fn ladder_row(ladder: Ladder, settings: &Settings) -> impl Bundle {
                         FocusShown(ladder.action()),
                         children![low, medium, high],
                     ),
-                    switch_widget(Switch::Ladder(ladder), setting.on),
+                    toggle(Switch::Ladder(ladder), setting.on),
                 ],
             ),
         ],
@@ -960,13 +1042,15 @@ fn switch_fill(on: bool) -> Fill {
     Fill(if on { Paint::Accent } else { Paint::Track })
 }
 
-/// Where the knob of the switch sits: at the right when on.
+/// How far the knob of a toggle lies inside the toggle's edge.
+const KNOB_INSET: f32 = (TOGGLE_HEIGHT - KNOB_SIZE) / 2.0 - HAIRLINE;
+
+/// Where the knob of a toggle sits: at the right when on.
 fn knob_left(on: bool) -> f32 {
-    let inset = (SWITCH_HEIGHT - KNOB_SIZE) / 2.0;
     if on {
-        SWITCH_WIDTH - KNOB_SIZE - inset
+        TOGGLE_WIDTH - 2.0 * HAIRLINE - KNOB_SIZE - KNOB_INSET
     } else {
-        inset
+        KNOB_INSET
     }
 }
 
@@ -977,85 +1061,259 @@ fn thumb_percent(kind: SliderKind, value: f32) -> f32 {
     (100.0 * value / kind.last_stop().max(1) as f32).clamp(0.0, 100.0)
 }
 
-/// A slider row: the setting's name and value, and under them the slider
-/// with one stop for each value.
-fn slider_row(kind: SliderKind, settings: &Settings) -> impl Bundle {
+/// The slider of `kind`, with one stop for each value, as wide as its place.
+fn setting_slider(kind: SliderKind, settings: &Settings) -> impl Bundle {
     let stop = kind.stop(settings) as f32;
-    let note = kind.note(settings);
-    let height = if note.is_some() {
-        SLIDER_ROW_HEIGHT + NOTE_HEIGHT
-    } else {
-        SLIDER_ROW_HEIGHT
-    };
-    let (note, warns) = note.unwrap_or_default();
     (
-        control_row(
-            kind.action(),
-            Node {
-                height: px(height),
-                flex_direction: FlexDirection::Column,
-                justify_content: JustifyContent::Center,
-                row_gap: px(SPACE_SMALL),
-                ..default()
-            },
+        SettingsSlider(kind),
+        Slider {
+            track_click: TrackClick::Snap,
+            ..default()
+        },
+        SliderRange::new(0.0, kind.last_stop() as f32),
+        SliderStep(1.0),
+        // No rounding by the slider itself: while the pointer drags the
+        // thumb, the value lies between two stops and the thumb follows the
+        // pointer. The setting is the nearest stop.
+        SliderValue(stop),
+        slider_track(
+            THUMB_SIZE,
+            thumb_percent(kind, stop),
+            SliderFill(kind),
+            (SliderHandle(kind), SliderThumb, FocusShown(kind.action())),
         ),
+    )
+}
+
+/// The value of a slider as text.
+fn slider_value(kind: SliderKind, settings: &Settings, style: TextStyle) -> impl Bundle {
+    (
+        SliderText(kind),
+        Text::new(kind.text(settings)),
+        interface_text(style),
+        TextLayout::no_wrap(),
+    )
+}
+
+/// A slider row: the setting's name, its slider and the value beside it.
+fn slider_row(kind: SliderKind, settings: &Settings) -> impl Bundle {
+    (
+        setting_row(kind.action(), side_by_side(ROW_HEIGHT)),
         children![
+            setting_name(kind.label(), kind.hint(), ()),
             (
                 Node {
-                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
                     ..default()
                 },
                 children![
-                    (Text::new(kind.label()), interface_text(TextStyle::Setting)),
                     (
-                        SliderText(kind),
-                        Text::new(kind.text(settings)),
-                        interface_text(TextStyle::Label)
+                        Node {
+                            width: px(SLIDER_WIDTH),
+                            flex_direction: FlexDirection::Column,
+                            ..default()
+                        },
+                        children![setting_slider(kind, settings)],
+                    ),
+                    (
+                        Node {
+                            width: px(kind.value_width()),
+                            justify_content: JustifyContent::FlexEnd,
+                            ..default()
+                        },
+                        children![slider_value(kind, settings, TextStyle::Switch)],
                     ),
                 ],
-            ),
-            (
-                SettingsSlider(kind),
-                Slider {
-                    track_click: TrackClick::Snap,
-                    ..default()
-                },
-                SliderRange::new(0.0, kind.last_stop() as f32),
-                SliderStep(1.0),
-                // No rounding by the slider itself: while the pointer drags
-                // the thumb, the value lies between two stops and the thumb
-                // follows the pointer. The setting is the nearest stop.
-                SliderValue(stop),
-                slider_track(
-                    THUMB_SIZE,
-                    thumb_percent(kind, stop),
-                    SliderFill(kind),
-                    (SliderHandle(kind), SliderThumb, FocusShown(kind.action()),),
-                ),
-            ),
-            (
-                SliderNote(kind),
-                Text::new(note.clone()),
-                painted_text(TextStyle::Hint, note_paint(warns)),
-                Node {
-                    display: if note.is_empty() {
-                        Display::None
-                    } else {
-                        Display::Flex
-                    },
-                    ..default()
-                },
             ),
         ],
     )
 }
 
-/// The colour of the line under a slider: a warning stands out.
-fn note_paint(warns: bool) -> Paint {
-    if warns {
-        Paint::WarningText
+/// The row of the script memory: its name and value, a slider as wide as the
+/// row with a mark and a label at every stop, the recommended minimum, and the
+/// warning.
+fn spawn_memory_row(rows: &mut ChildSpawnerCommands, settings: &Settings) {
+    let kind = SliderKind::ScriptMemory;
+    let node = Node {
+        height: px(MEMORY_ROW_HEIGHT),
+        flex_direction: FlexDirection::Column,
+        ..default()
+    };
+    rows.spawn(setting_row(kind.action(), node))
+        .with_children(|row| {
+            row.spawn((
+                side_by_side(ROW_HEIGHT - HAIRLINE),
+                children![
+                    setting_name(kind.label(), kind.hint(), ()),
+                    slider_value(kind, settings, TextStyle::Button),
+                ],
+            ));
+            row.spawn(Node {
+                height: px(STOPS_HEIGHT),
+                margin: UiRect::top(px(MEMORY_GAP)),
+                padding: UiRect::horizontal(px(STOPS_INSET - THUMB_SIZE / 2.0)),
+                flex_direction: FlexDirection::Column,
+                ..default()
+            })
+            .with_children(|place| {
+                // Before the slider, whose knob covers the mark of its stop.
+                place
+                    .spawn(Node {
+                        position_type: PositionType::Absolute,
+                        left: px(STOPS_INSET),
+                        right: px(STOPS_INSET),
+                        top: px(STOPS_BELOW),
+                        ..default()
+                    })
+                    .with_children(|stops| {
+                        let choices = script_memory_choices(largest_script_memory());
+                        for (stop, mib) in choices.into_iter().enumerate() {
+                            stops.spawn(stop_mark(thumb_percent(kind, stop as f32), mib));
+                        }
+                    });
+                place.spawn(setting_slider(kind, settings));
+            });
+            row.spawn((
+                Text::new(script_memory_note()),
+                painted_text(TextStyle::Hint, Paint::SecondaryText),
+            ));
+            row.spawn(memory_warning(settings));
+        });
+}
+
+/// The mark and the label of the stop for `mib`, `along` percent of the way of
+/// the knob; the recommended minimum is marked in the accent colour.
+fn stop_mark(along: f32, mib: u32) -> impl Bundle {
+    let (paint, weight) = if mib == RECOMMENDED_SCRIPT_MEMORY {
+        (Paint::Focus, FontWeight::SEMIBOLD)
     } else {
-        Paint::SecondaryText
+        (Paint::SecondaryText, FontWeight::NORMAL)
+    };
+    (
+        Node {
+            position_type: PositionType::Absolute,
+            left: percent(along),
+            width: px(STOP_ROOM),
+            margin: UiRect::left(px(-STOP_ROOM / 2.0)),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: px(MEMORY_GAP),
+            ..default()
+        },
+        children![
+            (
+                Node {
+                    width: px(STOP_MARK.x),
+                    height: px(STOP_MARK.y),
+                    ..default()
+                },
+                Fill(paint),
+            ),
+            (
+                Text::new(mib.to_string()),
+                TextFont {
+                    weight,
+                    ..text_font(TextStyle::Hint)
+                },
+                Ink::new(paint),
+            ),
+        ],
+    )
+}
+
+/// The warning box (`specification/INTERFACE.md`, Controls and their states)
+/// of a script memory below the recommended minimum.
+fn memory_warning(settings: &Settings) -> impl Bundle {
+    (
+        MemoryWarning,
+        Node {
+            display: warning_display(settings),
+            height: px(WARNING_HEIGHT),
+            margin: UiRect::top(px(WARNING_SPACE)),
+            padding: UiRect::horizontal(px(WARNING_SPACE - HAIRLINE)),
+            column_gap: px(WARNING_BESIDE),
+            align_items: AlignItems::Center,
+            border: UiRect::all(px(HAIRLINE)),
+            border_radius: BorderRadius::all(px(SLOT_CORNER)),
+            ..default()
+        },
+        Fill(Paint::WarningBox),
+        Edge(Paint::Warning),
+        children![
+            (
+                WarningMark(None),
+                ImageNode::default(),
+                Node {
+                    width: px(WARNING_MARK),
+                    height: px(WARNING_MARK),
+                    ..default()
+                },
+            ),
+            (
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(WARNING_LINES),
+                    ..default()
+                },
+                children![
+                    (
+                        Text::new(BELOW_MINIMUM_LABEL),
+                        interface_text(TextStyle::Switch)
+                    ),
+                    (
+                        Text::new(BELOW_MINIMUM_HINT),
+                        painted_text(TextStyle::Hint, Paint::SecondaryText),
+                    ),
+                ],
+            ),
+        ],
+    )
+}
+
+/// The warning box is there only below the recommended minimum.
+fn warning_display(settings: &Settings) -> Display {
+    if settings.script_memory < RECOMMENDED_SCRIPT_MEMORY {
+        Display::Flex
+    } else {
+        Display::None
+    }
+}
+
+/// The logical name of the warning mark in a scheme.
+const fn warning_mark(scheme: ColourScheme) -> &'static str {
+    match scheme {
+        ColourScheme::Light => "wanderlands:ui/warning_light",
+        ColourScheme::Dark => "wanderlands:ui/warning_dark",
+    }
+}
+
+/// Shows the warning box while the script memory is below the recommended
+/// minimum, with the mark of the current scheme.
+fn show_memory_warning(
+    settings: Res<Settings>,
+    lookup: Option<Res<AssetLookup>>,
+    images: Option<ResMut<Assets<Image>>>,
+    mut boxes: Query<&mut Node, With<MemoryWarning>>,
+    mut marks: Query<(&mut WarningMark, &mut ImageNode)>,
+) {
+    let wanted = warning_display(&settings);
+    for mut node in &mut boxes {
+        if node.display != wanted {
+            node.display = wanted;
+        }
+    }
+    let (Some(lookup), Some(mut images)) = (lookup, images) else {
+        return;
+    };
+    let scheme = settings.colour_scheme;
+    for (mut mark, mut image) in &mut marks {
+        if mark.0 != Some(scheme) {
+            mark.0 = Some(scheme);
+            let mut picture = lookup.texture(warning_mark(scheme));
+            // It has more pixels than it covers on most displays.
+            picture.sampler = ImageSampler::linear();
+            image.image = images.add(picture);
+        }
     }
 }
 
@@ -1121,10 +1379,22 @@ fn choose_scheme(
     }
 }
 
-/// The up and down keys and Tab move the selection; on a slider row the
-/// left and right keys move the slider, elsewhere they move the selection
-/// too; Enter and Space press the selected button; the back key goes back
-/// one step.
+/// Opens the section `step` places along the row of the names from the open
+/// one, up to the last name at either end, and selects its name.
+fn step_section(step: isize, open: &mut ResMut<OpenSection>, selection: &mut SettingsSelection) {
+    let all = SettingsSection::ALL;
+    let here = all.iter().position(|section| *section == open.0);
+    let next = (here.unwrap_or(0) as isize + step).clamp(0, all.len() as isize - 1);
+    let section = all[next as usize];
+    open.set_if_neq(OpenSection(section));
+    selection.0 = SettingsAction::Section(section);
+}
+
+/// The up and down keys and Tab move the selection through the names of the
+/// sections, the rows and **Back**. The left and right keys belong to what is
+/// selected: they open the section beside the open one, move a slider and
+/// choose a side of a switch. Enter and Space press the selected button; the
+/// back key goes back one step.
 #[allow(clippy::too_many_arguments)]
 fn navigate_with_keys(
     mut commands: Commands,
@@ -1132,7 +1402,7 @@ fn navigate_with_keys(
     mut selection: ResMut<SettingsSelection>,
     mut settings: ResMut<Settings>,
     data_folder: Option<Res<DataFolder>>,
-    open: Res<OpenSection>,
+    mut open: ResMut<OpenSection>,
     buttons: Query<(Entity, &SettingsAction)>,
     menu_state: Option<Res<State<MenuScreen>>>,
     menu: Option<ResMut<NextState<MenuScreen>>>,
@@ -1144,8 +1414,11 @@ fn navigate_with_keys(
     }
     let step = isize::from(keys.just_pressed(KeyCode::ArrowRight))
         - isize::from(keys.just_pressed(KeyCode::ArrowLeft));
-    let mut sides = true;
-    if let Some(kind) = selection.0.slider() {
+    if matches!(selection.0, SettingsAction::Section(_)) {
+        if step != 0 {
+            step_section(step, &mut open, &mut selection);
+        }
+    } else if let Some(kind) = selection.0.slider() {
         if step != 0 {
             // Only a real change marks the settings as changed.
             let mut changed = *settings;
@@ -1154,14 +1427,12 @@ fn navigate_with_keys(
                 *settings = changed;
             }
         }
-        sides = false;
     } else if let Some(ladder) = selection.0.ladder() {
         let quality = ladder.stepped(&settings, step);
         if step != 0 && quality != ladder.of(&settings).step {
             ladder.set_step(&mut settings, quality);
             store_settings(data_folder.as_deref(), &settings);
         }
-        sides = false;
     } else if selection.0 == SettingsAction::ColourScheme {
         let [left, right] = ColourScheme::ALL;
         if step != 0 {
@@ -1171,26 +1442,25 @@ fn navigate_with_keys(
                 data_folder.as_deref(),
             );
         }
-        sides = false;
     }
-    let moved = selection_step(&keys, sides);
+    let moved = selection_step(&keys, false);
     if moved != 0 {
         *selection = selection.moved(moved, open.0);
     }
     press_selected_on_confirm(&mut commands, &keys, &buttons, &selection.0);
 }
 
-/// Where the page scrolls to, in logical pixels from its top: `scroll`
+/// Where the rows scroll to, in interface units from their top: `scroll`
 /// moved by the wheel turned by `turned` (up is positive), then just far
-/// enough to show the selected row from `row_top` to `row_bottom`, counted
-/// from the top of the column, if there is one to show, within a column
-/// `content` high seen through a window `view` high.
-fn page_offset(scroll: f32, turned: f32, row: Option<(f32, f32)>, content: f32, view: f32) -> f32 {
+/// enough to show the selected row, given by its top and its bottom counted
+/// from the top of the rows, if there is one to show, with the rows `content`
+/// high seen through an area `view` high.
+fn rows_offset(scroll: f32, turned: f32, row: Option<(f32, f32)>, content: f32, view: f32) -> f32 {
     let furthest = (content - view).max(0.0);
     let mut wanted = scroll - turned;
     if let Some((top, bottom)) = row {
         // Down far enough to show the row's foot, then up far enough to
-        // show its head, which wins in a window lower than the row.
+        // show its head, which wins in an area lower than the row.
         wanted = wanted.max(bottom - view).min(top);
     }
     if wanted.is_finite() {
@@ -1200,14 +1470,15 @@ fn page_offset(scroll: f32, turned: f32, row: Option<(f32, f32)>, content: f32, 
     }
 }
 
-/// Scrolls the page with the mouse wheel, and keeps the selected row in
-/// view when the keys move the selection.
-fn scroll_page(
+/// Scrolls the rows with the mouse wheel, keeps the selected row in view when
+/// the keys move the selection, and starts a section at its top.
+fn scroll_rows(
     mut wheel: MessageReader<MouseWheel>,
     keys: Res<ButtonInput<KeyCode>>,
     selection: Res<SettingsSelection>,
-    mut pages: Query<(&mut ScrollPosition, &ComputedNode), With<SettingsPage>>,
-    columns: Query<(&ComputedNode, &UiGlobalTransform), With<PageColumn>>,
+    open: Res<OpenSection>,
+    mut areas: Query<(&mut ScrollPosition, &ComputedNode), With<RowsArea>>,
+    sections: Query<(&SectionRows, &ComputedNode, &UiGlobalTransform)>,
     rows: Query<(&SettingsAction, &ComputedNode, &UiGlobalTransform)>,
 ) {
     let turned: f32 = wheel
@@ -1217,45 +1488,41 @@ fn scroll_page(
             MouseScrollUnit::Pixel => turn.y,
         })
         .sum();
-    let keyed = [
-        KeyCode::ArrowUp,
-        KeyCode::ArrowDown,
-        KeyCode::ArrowLeft,
-        KeyCode::ArrowRight,
-        KeyCode::Tab,
-    ]
-    .into_iter()
-    .any(|key| keys.just_pressed(key));
-    let Ok((column, column_at)) = columns.single() else {
+    let Ok((mut scroll, area)) = areas.single_mut() else {
         return;
     };
-    let scale = column.inverse_scale_factor();
-    let column_top = column_at.translation.y - column.size().y / 2.0;
-    let row = (selection.is_changed() && keyed)
-        .then(|| {
-            rows.iter()
-                .find(|(action, node, _)| **action == selection.0 && node.size().y > 0.0)
-        })
-        .flatten()
+    if open.is_changed() {
+        // The rows of the opened section are laid out after this.
+        *scroll = ScrollPosition::default();
+        return;
+    }
+    let view = area.size().y * area.inverse_scale_factor();
+    let shown = sections.iter().find(|(section, ..)| section.0 == open.0);
+    // Before the first layout the area has no height to scroll in.
+    let Some((_, content, content_at)) = shown.filter(|_| view > 0.0) else {
+        return;
+    };
+    let scale = content.inverse_scale_factor();
+    let content_top = content_at.translation.y - content.size().y / 2.0;
+    let keyed = [KeyCode::ArrowUp, KeyCode::ArrowDown, KeyCode::Tab]
+        .into_iter()
+        .any(|key| keys.just_pressed(key));
+    let row = rows
+        .iter()
+        .find(|(action, ..)| **action == selection.0)
+        .filter(|_| keyed && open.0.rows().contains(&selection.0))
         .map(|(_, node, at)| {
-            let top = at.translation.y - node.size().y / 2.0 - column_top;
-            // With a little room around it, so that its edge is seen whole.
+            let top = at.translation.y - node.size().y / 2.0 - content_top;
+            // With a little room around it, as the engine scrolls by whole
+            // pixels only.
             (
                 top * scale - SPACE_TINY,
                 (top + node.size().y) * scale + SPACE_TINY,
             )
         });
-    for (mut scroll, page) in &mut pages {
-        let view = page.size().y * page.inverse_scale_factor();
-        // Before the first layout the page has no height to scroll in.
-        if view <= 0.0 {
-            continue;
-        }
-        let content = column.size().y * scale;
-        let wanted = page_offset(scroll.y, turned, row, content, view);
-        if scroll.y != wanted {
-            scroll.y = wanted;
-        }
+    let wanted = rows_offset(scroll.y, turned, row, content.size().y * scale, view);
+    if scroll.y != wanted {
+        scroll.y = wanted;
     }
 }
 
@@ -1263,7 +1530,6 @@ fn scroll_page(
 /// side of the switch.
 fn show_sections(
     open: Res<OpenSection>,
-    selection: Res<SettingsSelection>,
     mut rows: Query<(&SectionRows, &mut Node)>,
     mut names: Query<(&SettingsAction, &mut SwitchSide)>,
 ) {
@@ -1276,7 +1542,6 @@ fn show_sections(
     for (name, mut side) in &mut names {
         side.set_if_neq(SwitchSide {
             chosen: *name == SettingsAction::Section(open.0),
-            focused: *name == selection.0,
         });
     }
 }
@@ -1287,25 +1552,16 @@ fn show_scheme(settings: Res<Settings>, mut sides: Query<(&SchemeSide, &mut Swit
     for (scheme, mut side) in &mut sides {
         side.set_if_neq(SwitchSide {
             chosen: scheme.0 == settings.colour_scheme,
-            focused: false,
         });
     }
 }
 
-/// Each switch row shows its setting's value, in its label and in its
-/// switch.
+/// Each toggle shows its setting's value.
 fn show_switches(
     settings: Res<Settings>,
-    mut labels: Query<(&SwitchLabel, &mut Text)>,
     mut switches: Query<(&SwitchTrack, &mut Fill)>,
     mut knobs: Query<(&SwitchKnob, &mut Node)>,
 ) {
-    for (label, mut text) in &mut labels {
-        let wanted = switch_label(label.0, label.0.of(&settings));
-        if text.0 != wanted {
-            text.0 = wanted;
-        }
-    }
     for (track, mut colour) in &mut switches {
         colour.set_if_neq(switch_fill(track.0.of(&settings)));
     }
@@ -1317,20 +1573,20 @@ fn show_switches(
     }
 }
 
-/// Each ladder row shows its setting's value, in its label and in its switch
-/// of the steps, which is dimmed while the setting is off; its toggle is shown
-/// with the others.
+/// Each ladder row shows its setting's value, in its hint line and in its
+/// switch of the steps, which is dimmed while the setting is off; its toggle
+/// is shown with the others.
 fn show_ladders(
     mut commands: Commands,
     settings: Res<Settings>,
-    mut labels: Query<(&LadderLabel, &mut Text)>,
+    mut hints: Query<(&LadderHint, &mut Text)>,
     switches: Query<(Entity, &LadderSwitch, Has<Dimmed>)>,
     mut steps: Query<(&LadderStep, &mut SwitchSide)>,
 ) {
-    for (label, mut text) in &mut labels {
-        let wanted = ladder_label(label.0, label.0.of(&settings));
+    for (hint, mut text) in &mut hints {
+        let wanted = ladder_hint(hint.0.of(&settings));
         if text.0 != wanted {
-            text.0 = wanted;
+            text.0 = wanted.to_owned();
         }
     }
     for (entity, switch, dimmed) in &switches {
@@ -1344,7 +1600,6 @@ fn show_ladders(
     for (step, mut side) in &mut steps {
         side.set_if_neq(SwitchSide {
             chosen: step.1 == step.0.of(&settings).step,
-            focused: false,
         });
     }
 }
@@ -1365,8 +1620,7 @@ fn show_sliders(
     mut commands: Commands,
     settings: Res<Settings>,
     sliders: Query<(Entity, &SettingsSlider, &SliderValue, &SliderDragState)>,
-    mut values: Query<(&SliderText, &mut Text), Without<SliderNote>>,
-    mut notes: Query<(&SliderNote, &mut Text, &mut Ink), Without<SliderText>>,
+    mut values: Query<(&SliderText, &mut Text)>,
     mut parts: Query<SliderPart>,
 ) {
     let stop = |kind: SliderKind| kind.stop(&settings) as f32;
@@ -1383,14 +1637,6 @@ fn show_sliders(
         let wanted = value.0.text(&settings);
         if text.0 != wanted {
             text.0 = wanted;
-        }
-    }
-    for (note, mut text, mut colour) in &mut notes {
-        if let Some((wanted, warns)) = note.0.note(&settings) {
-            if text.0 != wanted {
-                text.0 = wanted;
-            }
-            colour.set_if_neq(Ink::new(note_paint(warns)));
         }
     }
     for (fill, thumb, mut node) in &mut parts {
@@ -1596,7 +1842,7 @@ mod tests {
         let shown = texts(&mut app);
         for wanted in [
             SETTINGS_LABEL.to_string(),
-            vsync_label(Settings::default().vsync),
+            Switch::Vsync.name().to_string(),
             BACK_LABEL.to_string(),
         ] {
             assert!(shown.contains(&wanted), "{wanted} in {shown:?}");
@@ -1614,123 +1860,195 @@ mod tests {
         app
     }
 
-    /// Where the node of the first entity with `C` matching `wanted` lies
-    /// in the window, from its top to its bottom in physical pixels, and its
-    /// height in logical pixels.
-    fn span_of<C: Component + PartialEq>(app: &mut App, wanted: &C) -> Option<(f32, f32, f32)> {
+    /// Where the first node laid out that has `C` and matches `wanted` lies in
+    /// the window, in physical pixels, and its height in interface units.
+    fn place_of<C: Component>(app: &mut App, wanted: impl Fn(&C) -> bool) -> Option<(Rect, f32)> {
         let mut nodes = app
             .world_mut()
             .query::<(&C, &ComputedNode, &UiGlobalTransform)>();
         nodes
             .iter(app.world())
-            .find(|(c, node, _)| *c == wanted && node.size.y > 0.0)
+            .find(|(c, node, _)| wanted(c) && node.size.y > 0.0)
             .map(|(_, node, at)| {
-                let half = node.size.y / 2.0;
                 (
-                    at.translation.y - half,
-                    at.translation.y + half,
+                    Rect::from_center_size(at.translation, node.size),
                     node.size.y * node.inverse_scale_factor,
                 )
             })
     }
 
+    /// Whether `inner` lies in `outer`, but for the rounding to whole pixels.
+    fn inside(inner: Rect, outer: Rect) -> bool {
+        let outer = outer.inflate(0.5);
+        outer.contains(inner.min) && outer.contains(inner.max)
+    }
+
+    /// Taps a key as the window sends it, for the engine's own input plugin.
+    fn tap_in_window(app: &mut App, key_code: KeyCode, logical_key: bevy::input::keyboard::Key) {
+        use bevy::input::{ButtonState, keyboard::KeyboardInput};
+        for state in [ButtonState::Pressed, ButtonState::Released] {
+            app.world_mut().write_message(KeyboardInput {
+                key_code,
+                logical_key: logical_key.clone(),
+                state,
+                text: None,
+                repeat: false,
+                window: Entity::PLACEHOLDER,
+            });
+            app.update();
+        }
+        app.update();
+    }
+
     #[test]
-    fn a_page_taller_than_the_window_scrolls_so_every_setting_can_be_reached() {
-        use bevy::input::{
-            ButtonState,
-            keyboard::{Key, KeyboardInput},
-        };
-        // specification/MENUS.md, Settings: a settings page taller than the
-        // window scrolls, so every setting can be reached. A window of 640
-        // by 360 logical pixels, smaller than the smallest the game allows
-        // (854 by 480, `game-mechanics/MISC.md`, Window), and the window the
-        // game starts with, 1280 by 720,
-        // at every display scaling the game supports. Moving the selection
-        // with the keys through every row of the open section and Back
-        // brings each fully into the window, and no row is squeezed below
-        // its height to fit; the wheel scrolls back up to the page's name.
-        let windows = [(1.0, 640.0, 360.0)]
+    fn the_panel_fits_the_window_and_its_rows_scroll_inside_it() {
+        use bevy::input::keyboard::Key;
+        // specification/INTERFACE.md, The look: a panel is never cut off and
+        // never scrolls, down to the smallest window; Settings: a section
+        // taller than the panel scrolls in it, and no row is squeezed.
+        // specification/MENUS.md, Settings: every setting can be reached. The
+        // smallest window, the one the game starts with at the display
+        // scalings the game supports, and one that is wide and low.
+        let smallest = crate::app::SMALLEST_WINDOW;
+        let windows = [(1.0, smallest.x, smallest.y), (1.0, 1700.0, 480.0)]
             .into_iter()
             .chain([1.0, 1.25, 1.5, 1.75, 2.0, 2.5].map(|scale| (scale, 1280.0, 720.0)));
         for (scale, width, height) in windows {
+            let at = format!("at {scale}x in {width} by {height}");
             let mut app = laid_out_page(scale, width, height);
             let section = SettingsSection::Graphics;
             activate(&mut app, SettingsAction::Section(section));
             for _ in 0..2 {
                 app.update();
             }
-            let window_height = (height * scale).round();
-            let order = selection_order(section);
-            let mut visited = Vec::new();
-            for _ in 0..order.len() {
-                // The engine's own input plugin reads the keys here, so a key
-                // comes as the window sends it.
-                for state in [ButtonState::Pressed, ButtonState::Released] {
-                    app.world_mut().write_message(KeyboardInput {
-                        key_code: KeyCode::ArrowDown,
-                        logical_key: Key::ArrowDown,
-                        state,
-                        text: None,
-                        repeat: false,
-                        window: Entity::PLACEHOLDER,
-                    });
-                    app.update();
-                }
-                app.update();
-                let selected = app.world().resource::<SettingsSelection>().0;
-                visited.push(selected);
-                let span = match selected {
-                    // The names are the sides of one switch.
-                    SettingsAction::Section(_) => {
-                        let names = SettingsAction::Section(OpenSection::default().0);
-                        span_of(&mut app, &FocusShown(names))
+            let window = Rect::from_corners(Vec2::ZERO, Vec2::new(width, height) * scale);
+            let back = |action: &SettingsAction| *action == SettingsAction::Back;
+            let panel = place_of::<SettingsPanel>(&mut app, |_| true);
+            let area = place_of::<RowsArea>(&mut app, |_| true);
+            let back_at = place_of(&mut app, back);
+            assert!(
+                panel.is_some() && area.is_some() && back_at.is_some(),
+                "{at} the page is laid out"
+            );
+            let (Some((panel, _)), Some((area, _)), Some((back_at, _))) = (panel, area, back_at)
+            else {
+                continue;
+            };
+            assert!(inside(panel, window), "{at}: {panel:?} in {window:?}");
+            assert!(inside(area, panel), "{at}: {area:?} in {panel:?}");
+            assert!(inside(back_at, panel), "{at}: {back_at:?} in {panel:?}");
+
+            // Down through every row and Back, and up again.
+            let rows = selection_order(section);
+            let ways = [
+                (KeyCode::ArrowDown, Key::ArrowDown),
+                (KeyCode::ArrowUp, Key::ArrowUp),
+            ];
+            for (key, logical) in ways {
+                let mut visited = Vec::new();
+                for _ in 1..rows.len() {
+                    tap_in_window(&mut app, key, logical.clone());
+                    let selected = app.world().resource::<SettingsSelection>().0;
+                    visited.push(selected);
+                    if !section.rows().contains(&selected) {
+                        continue;
                     }
-                    row => span_of(&mut app, &row),
-                };
-                assert!(span.is_some(), "{selected:?} was laid out");
-                let Some((top, bottom, drawn)) = span else {
-                    continue;
-                };
-                let wanted = match selected {
-                    SettingsAction::Back => crate::theme::BUTTON_HEIGHT,
-                    SettingsAction::Section(_) => SECTION_SWITCH_HEIGHT,
-                    _ if selected.slider().is_some() => SLIDER_ROW_HEIGHT,
-                    _ => ROW_HEIGHT,
-                };
-                assert!(
-                    (drawn - wanted).abs() < 0.5,
-                    "at {scale}x in {width} by {height} the {selected:?} row is {drawn} pixels high, not {wanted}: the page is squeezed",
-                );
-                assert!(
-                    top >= -0.5 && bottom <= window_height + 0.5,
-                    "at {scale}x in {width} by {height} the selected {selected:?} spans {top} to {bottom}, outside a window {window_height} pixels high",
-                );
+                    let row = place_of::<SettingsAction>(&mut app, |a| *a == selected);
+                    assert!(row.is_some(), "{at} {selected:?} is laid out");
+                    let Some((row, high)) = row else { continue };
+                    assert!(inside(row, area), "{at} {selected:?}: {row:?} in {area:?}");
+                    let pixels = row.height() / high;
+                    assert!(
+                        (high - ROW_HEIGHT).abs() * pixels <= 1.0,
+                        "{at} {selected:?} is squeezed to {high}"
+                    );
+                }
+                let mut wanted = rows.clone();
+                if key == KeyCode::ArrowUp {
+                    wanted.reverse();
+                }
+                assert_eq!(visited, wanted[1..], "{at}, {key:?}");
             }
-            visited.sort_by_key(|action| order.iter().position(|a| a == action));
-            assert_eq!(visited, order, "the keys went through every row and Back");
+            let still = place_of(&mut app, back).map(|(place, _)| place);
+            assert_eq!(still, Some(back_at), "{at}: only the rows scroll");
+        }
+    }
+
+    #[test]
+    fn the_wheel_scrolls_the_rows_and_an_opened_section_starts_at_its_top() {
+        // specification/INTERFACE.md, Settings: a section taller than the
+        // panel scrolls.
+        let first = |action: &SettingsAction| *action == SettingsAction::ColourScheme;
+        let last =
+            |action: &SettingsAction| *action == SettingsAction::Switch(Switch::CornerShading);
+        let mut app = laid_out_page(1.0, 1280.0, 720.0);
+        let turn = |app: &mut App, notches: f32| {
             app.world_mut().write_message(MouseWheel {
                 unit: MouseScrollUnit::Line,
                 x: 0.0,
-                y: 100.0,
+                y: notches,
                 window: Entity::PLACEHOLDER,
                 phase: bevy::input::touch::TouchPhase::Moved,
             });
             for _ in 0..2 {
                 app.update();
             }
-            let title_size = crate::text::font::text_font(TextStyle::PanelTitle).font_size;
-            let mut texts = app
-                .world_mut()
-                .query::<(&Text, &TextFont, &ComputedNode, &UiGlobalTransform)>();
-            let title = texts
-                .iter(app.world())
-                .find(|(text, font, ..)| text.0 == SETTINGS_LABEL && font.font_size == title_size)
-                .map(|(.., node, at)| at.translation.y - node.size.y / 2.0);
-            assert!(
-                title.is_some_and(|top| top >= -0.5),
-                "at {scale}x in {width} by {height} the wheel scrolls up to the page's name, whose top is at {title:?}"
-            );
-        }
+            let area = place_of::<RowsArea>(app, |_| true).map(|at| at.0);
+            let shown = |row: Option<(Rect, f32)>| {
+                row.zip(area)
+                    .is_some_and(|((row, _), area)| inside(row, area))
+            };
+            (shown(place_of(app, first)), shown(place_of(app, last)))
+        };
+        activate(&mut app, SettingsAction::Section(SettingsSection::Graphics));
+        assert_eq!(turn(&mut app, 0.0), (true, false), "at the top");
+        assert_eq!(turn(&mut app, -100.0), (false, true), "turned down");
+        assert_eq!(turn(&mut app, 100.0), (true, false), "turned up");
+        turn(&mut app, -100.0);
+        activate(&mut app, SettingsAction::Section(SettingsSection::Sound));
+        activate(&mut app, SettingsAction::Section(SettingsSection::Graphics));
+        assert_eq!(turn(&mut app, 0.0), (true, false), "opened again");
+    }
+
+    #[test]
+    fn leaving_the_settings_draws_the_game_at_full_size_again() {
+        // specification/INTERFACE.md, The look: the interface is drawn smaller
+        // only where a panel would be larger than the window.
+        let scale = |app: &App| app.world().resource::<UiScale>().0;
+        let window = crate::app::SMALLEST_WINDOW;
+        let mut app = laid_out_page(1.0, window.x, window.y);
+        assert!(scale(&app) < 1.0, "the settings are drawn smaller");
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::InGame);
+        app.update();
+        assert_eq!(scale(&app), 1.0);
+    }
+
+    /// Whether the toggle of `switch` is shown on: green, with its knob at the
+    /// right (`specification/INTERFACE.md`, Controls and their states). None
+    /// when its colour and its knob disagree.
+    fn shown_on(app: &mut App, switch: Switch) -> Option<bool> {
+        let mut tracks = app.world_mut().query::<(&SwitchTrack, &Fill)>();
+        let green = tracks
+            .iter(app.world())
+            .find(|(track, _)| track.0 == switch)
+            .map(|(_, fill)| fill.0 == Paint::Accent)?;
+        let mut knobs = app.world_mut().query::<(&SwitchKnob, &Node)>();
+        let right = knobs
+            .iter(app.world())
+            .find(|(knob, _)| knob.0 == switch)
+            .map(|(_, node)| node.left == px(knob_left(true)))?;
+        (green == right).then_some(green)
+    }
+
+    /// The hint line of the row of `ladder`.
+    fn hint_of(app: &mut App, ladder: Ladder) -> Option<String> {
+        let mut hints = app.world_mut().query::<(&LadderHint, &Text)>();
+        hints
+            .iter(app.world())
+            .find(|(hint, _)| hint.0 == ladder)
+            .map(|(_, text)| text.0.clone())
     }
 
     fn corner_shading(app: &App) -> bool {
@@ -1743,7 +2061,7 @@ mod tests {
         let before = corner_shading(&app);
         activate(&mut app, SettingsAction::Switch(Switch::CornerShading));
         assert_eq!(corner_shading(&app), !before);
-        assert!(texts(&mut app).contains(&switch_label(Switch::CornerShading, !before)));
+        assert_eq!(shown_on(&mut app, Switch::CornerShading), Some(!before));
         assert_eq!(
             vsync(&app),
             Settings::default().vsync,
@@ -1751,6 +2069,7 @@ mod tests {
         );
         activate(&mut app, SettingsAction::Switch(Switch::CornerShading));
         assert_eq!(corner_shading(&app), before);
+        assert_eq!(shown_on(&mut app, Switch::CornerShading), Some(before));
     }
 
     fn setting(app: &App, ladder: Ladder) -> QualitySetting {
@@ -1769,9 +2088,12 @@ mod tests {
                 let once = setting(&app, ladder);
                 assert_eq!(once.on, !start.on, "{ladder:?} {step:?} turned over");
                 assert_eq!(once.step, step, "{ladder:?}: the step is kept");
-                assert!(
-                    texts(&mut app).contains(&ladder_label(ladder, once)),
-                    "the row shows {once:?}"
+                let wanted = if once.on { step.name() } else { "Off" };
+                assert_eq!(hint_of(&mut app, ladder).as_deref(), Some(wanted));
+                assert_eq!(
+                    shown_on(&mut app, Switch::Ladder(ladder)),
+                    Some(once.on),
+                    "the toggle of {ladder:?}"
                 );
                 activate(&mut app, ladder.action());
                 assert_eq!(setting(&app, ladder), start, "{ladder:?} {step:?} back");
@@ -1865,8 +2187,8 @@ mod tests {
     fn the_keyboard_alone_can_open_the_graphics_section_and_turn_vsync_over() {
         let mut app = app_with_the_page_open(no_folder());
         let before = vsync(&app);
-        select(&mut app, SettingsAction::Section(SettingsSection::Graphics));
-        tap(&mut app, KeyCode::Enter);
+        tap(&mut app, KeyCode::ArrowRight);
+        tap(&mut app, KeyCode::ArrowRight);
         assert_eq!(open_section(&app), SettingsSection::Graphics);
         select(&mut app, SettingsAction::Switch(Switch::Vsync));
         tap(&mut app, KeyCode::Enter);
@@ -1908,7 +2230,7 @@ mod tests {
             .filter(|kind| {
                 !matches!(
                     kind,
-                    SliderKind::Volume
+                    SliderKind::Loudness
                         | SliderKind::MouseSensitivity
                         | SliderKind::FieldOfView
                         | SliderKind::ScriptMemory
@@ -2102,43 +2424,44 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
-    fn volume(app: &App) -> u32 {
+    fn loudness(app: &App) -> u32 {
         app.world().resource::<Settings>().volume
     }
 
-    /// Opens the sound section and selects the volume row with the keys.
-    fn select_volume(app: &mut App) {
+    /// Opens the sound section and selects the loudness row with the keys.
+    fn select_loudness(app: &mut App) {
         open(app, SettingsSection::Sound);
-        select(app, SettingsAction::Slider(SliderKind::Volume));
+        select(app, SettingsAction::Slider(SliderKind::Loudness));
     }
 
     #[test]
-    fn the_right_key_raises_the_selected_volume_by_one_step_and_the_left_key_lowers_it() {
-        // game-mechanics/SOUND.md, Volume setting: steps of 5%.
+    fn the_right_key_raises_the_selected_loudness_by_one_step_and_the_left_key_lowers_it() {
+        // game-mechanics/SOUND.md, Loudness setting: steps of 5%.
         let mut app = app_with_the_page_open(no_folder());
-        select_volume(&mut app);
+        select_loudness(&mut app);
         tap(&mut app, KeyCode::ArrowRight);
-        assert_eq!(volume(&app), 85);
+        assert_eq!(loudness(&app), 85);
+        assert!(texts(&mut app).contains(&"Loudness".to_string()));
         assert!(texts(&mut app).contains(&"85%".to_string()));
         tap(&mut app, KeyCode::ArrowLeft);
         tap(&mut app, KeyCode::ArrowLeft);
-        assert_eq!(volume(&app), 75);
+        assert_eq!(loudness(&app), 75);
         assert_eq!(
             app.world().resource::<SettingsSelection>().0,
-            SettingsAction::Slider(SliderKind::Volume),
+            SettingsAction::Slider(SliderKind::Loudness),
             "the slider stays selected"
         );
     }
 
     #[test]
-    fn moving_the_volume_slider_sets_the_volume_to_the_percent_of_its_stop() {
+    fn moving_the_loudness_slider_sets_the_loudness_to_the_percent_of_its_stop() {
         let mut app = app_with_the_page_open(no_folder());
         for stop in 0..=20 {
-            slide(&mut app, SliderKind::Volume, stop as f32);
-            assert_eq!(volume(&app), stop * 5);
+            slide(&mut app, SliderKind::Loudness, stop as f32);
+            assert_eq!(loudness(&app), stop * 5);
         }
-        slide(&mut app, SliderKind::Volume, 2.4);
-        assert_eq!(volume(&app), 10, "between two stops, the nearer one");
+        slide(&mut app, SliderKind::Loudness, 2.4);
+        assert_eq!(loudness(&app), 10, "between two stops, the nearer one");
         assert_eq!(
             distances(&app),
             (
@@ -2239,7 +2562,7 @@ mod tests {
             ),
             (
                 SettingsSection::Sound,
-                SettingsAction::Slider(SliderKind::Volume),
+                SettingsAction::Slider(SliderKind::Loudness),
             ),
         ]
         .into_iter()
@@ -2286,30 +2609,69 @@ mod tests {
         assert!(section_shown(&mut app, SettingsSection::Input));
     }
 
+    fn selected(app: &App) -> SettingsAction {
+        app.world().resource::<SettingsSelection>().0
+    }
+
     #[test]
-    fn the_keys_move_through_the_sections_then_the_open_sections_rows_then_back() {
+    fn left_and_right_open_the_section_they_move_to() {
+        // specification/MENUS.md, Settings: with the keyboard, left and right
+        // move along the names and open the section they move to, so the
+        // selected name is always the open one. That they stop at the first
+        // and the last name is our choice; no spec says it.
         let mut app = app_with_the_page_open(no_folder());
-        open(&mut app, SettingsSection::Sound);
-        let mut visited = vec![app.world().resource::<SettingsSelection>().0];
-        for _ in 0..6 {
-            tap(&mut app, KeyCode::ArrowDown);
-            visited.push(app.world().resource::<SettingsSelection>().0);
+        use SettingsSection::{Graphics, Input, Mods, Sound};
+        let right = [Sound, Graphics, Mods, Mods].map(|to| (KeyCode::ArrowRight, to));
+        let left = [Graphics, Sound, Input, Input].map(|to| (KeyCode::ArrowLeft, to));
+        for (key, wanted) in right.into_iter().chain(left) {
+            tap(&mut app, key);
+            assert_eq!(open_section(&app), wanted, "after {key:?}");
+            assert_eq!(selected(&app), SettingsAction::Section(wanted));
+            assert!(section_shown(&mut app, wanted), "{wanted:?} is shown");
         }
-        // The Sound name was activated last, so it is selected; down goes on
-        // to Graphics and Mods, the open section's only row, Back, and round
-        // again.
-        assert_eq!(
-            visited,
-            vec![
-                SettingsAction::Section(SettingsSection::Sound),
-                SettingsAction::Section(SettingsSection::Graphics),
-                SettingsAction::Section(SettingsSection::Mods),
-                SettingsAction::Slider(SliderKind::Volume),
-                SettingsAction::Back,
-                SettingsAction::Section(SettingsSection::Input),
-                SettingsAction::Section(SettingsSection::Sound),
-            ]
-        );
+    }
+
+    #[test]
+    fn down_goes_from_the_open_name_to_its_settings_and_back_and_up_returns() {
+        // specification/MENUS.md, Settings: down goes from the names to the
+        // open section's settings and on to Back; up from the first setting
+        // goes back to the open section's name.
+        for section in SettingsSection::ALL {
+            let mut app = app_with_the_page_open(no_folder());
+            open(&mut app, section);
+            for row in section.rows().into_iter().chain([SettingsAction::Back]) {
+                tap(&mut app, KeyCode::ArrowDown);
+                assert_eq!(selected(&app), row, "down in {section:?}");
+            }
+            for _ in 0..section.rows().len() {
+                tap(&mut app, KeyCode::ArrowUp);
+            }
+            assert_eq!(Some(&selected(&app)), section.rows().first());
+            tap(&mut app, KeyCode::ArrowUp);
+            assert_eq!(selected(&app), SettingsAction::Section(section));
+            assert_eq!(open_section(&app), section);
+        }
+    }
+
+    #[test]
+    fn pointing_at_the_name_of_another_section_does_not_select_it() {
+        // specification/MENUS.md, Settings: the selected name is always the
+        // open one; choosing another section's name opens it.
+        let mut app = app_with_the_page_open(no_folder());
+        let mut names = app.world_mut().query::<(Entity, &SettingsAction)>();
+        let sound = SettingsAction::Section(SettingsSection::Sound);
+        let name = names
+            .iter(app.world())
+            .find(|(_, action)| **action == sound)
+            .map(|(entity, _)| entity);
+        assert!(name.is_some(), "the page shows the name");
+        if let Some(name) = name {
+            app.world_mut().entity_mut(name).insert(Hovered(true));
+        }
+        app.update();
+        let input = SettingsSection::Input;
+        assert_eq!(selected(&app), SettingsAction::Section(input));
+        assert_eq!(open_section(&app), input);
     }
 
     #[test]
@@ -2321,22 +2683,32 @@ mod tests {
         open(&mut app, SettingsSection::Mods);
         let shown = texts(&mut app);
         assert!(
-            shown
-                .iter()
-                .any(|text| text.contains("64 MiB") && text.contains("256 MiB")),
+            shown.iter().any(|text| text.contains("minimum: 64 MiB")),
             "{shown:?}"
         );
-        assert!(!shown.iter().any(|text| text.contains("may be stopped")));
+        assert!(shown.contains(&"256 MiB".to_string()), "{shown:?}");
+        assert!(!warned(&mut app));
         select(&mut app, SettingsAction::Slider(SliderKind::ScriptMemory));
-        for _ in crate::settings::SCRIPT_MEMORY_CHOICES {
+        for (choice, below) in [(128, false), (64, false), (32, true), (16, true)] {
             tap(&mut app, KeyCode::ArrowLeft);
+            assert_eq!(app.world().resource::<Settings>().script_memory, choice);
+            assert_eq!(warned(&mut app), below, "at {choice} MiB");
         }
-        assert_eq!(app.world().resource::<Settings>().script_memory, 16);
         let shown = texts(&mut app);
         assert!(
             shown.iter().any(|text| text.contains("may be stopped")),
             "{shown:?}"
         );
+    }
+
+    /// Whether the warning box shows.
+    fn warned(app: &mut App) -> bool {
+        let mut boxes = app
+            .world_mut()
+            .query_filtered::<&Node, With<MemoryWarning>>();
+        boxes
+            .iter(app.world())
+            .any(|node| node.display != Display::None)
     }
 
     fn sensitivity(app: &App) -> u32 {
@@ -2450,7 +2822,7 @@ mod tests {
         paint_controls(&mut app);
         for section in SettingsSection::ALL {
             open(&mut app, section);
-            // The selection on another name does not make that one green.
+            // Nor does moving the selection away.
             tap(&mut app, KeyCode::ArrowDown);
             assert_eq!(
                 filled::<SettingsAction>(&mut app),
@@ -2529,18 +2901,24 @@ mod tests {
     }
 
     #[test]
-    fn a_scrollbar_shows_only_while_the_page_is_taller_than_the_window() {
+    fn a_scrollbar_shows_only_while_a_section_holds_more_than_fits() {
         // specification/INTERFACE.md, Controls and their states, Scrollbar.
         use bevy::ui_widgets::Scrollbar;
-        for (height, wanted) in [(360.0, Visibility::Inherited), (1400.0, Visibility::Hidden)] {
-            let mut app = laid_out_page(1.0, 1280.0, height);
-            app.add_plugins(crate::menu::ControlsPlugin);
-            app.update();
+        let mut app = laid_out_page(1.0, 1280.0, 720.0);
+        app.add_plugins(crate::menu::ControlsPlugin);
+        for (section, wanted) in [
+            (SettingsSection::Graphics, Visibility::Inherited),
+            (SettingsSection::Input, Visibility::Hidden),
+        ] {
+            open(&mut app, section);
+            for _ in 0..2 {
+                app.update();
+            }
             let mut bars = app
                 .world_mut()
                 .query_filtered::<&Visibility, With<Scrollbar>>();
             let shown: Vec<Visibility> = bars.iter(app.world()).copied().collect();
-            assert_eq!(shown, vec![wanted], "in a window {height} high");
+            assert_eq!(shown, vec![wanted], "in {section:?}");
         }
     }
 }

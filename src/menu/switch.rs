@@ -26,8 +26,6 @@ const TRACK_EDGE: f32 = 1.0;
 #[require(Hovered, Fill(Paint::Clear), Glow(Paint::Clear))]
 pub struct SwitchSide {
     pub chosen: bool,
-    /// The keys are on this choice, which a confirm key would choose.
-    pub focused: bool,
 }
 
 /// The track of a switch; its children are its choices ([`switch_side`]).
@@ -56,10 +54,7 @@ pub(super) fn switch_side<C: Component>(
 ) -> impl Bundle + use<C> {
     (
         choice,
-        SwitchSide {
-            chosen,
-            focused: false,
-        },
+        SwitchSide { chosen },
         Button,
         Node {
             flex_grow: 1.0,
@@ -87,7 +82,7 @@ type SideParts = (
     &'static Children,
 );
 
-/// A choice that was chosen, left, focused or pointed at.
+/// A choice that was chosen, left or pointed at.
 type SideChanged = Or<(Changed<SwitchSide>, Changed<Hovered>)>;
 
 /// The chosen side of every switch is the thumb; a side pointed at is
@@ -96,7 +91,7 @@ pub(super) fn paint_sides(mut sides: Query<SideParts, SideChanged>, mut labels: 
     for (side, hovered, mut fill, mut glow, children) in &mut sides {
         let (paint, label, light) = if side.chosen {
             (Paint::Accent, Paint::OnAccent, Paint::Accent)
-        } else if hovered.get() || side.focused {
+        } else if hovered.get() {
             (Paint::ButtonHover, Paint::Text, Paint::Clear)
         } else {
             (Paint::Clear, Paint::Text, Paint::Clear)

@@ -17,6 +17,10 @@ use crate::theme::{
 /// Interface: shapes).
 const PRESSED_DOWN: f32 = 1.0;
 
+/// The width of a button at the foot of a panel, as the approved mockups draw
+/// it (`assets-src/ui-mockups/`).
+const FOOT_BUTTON_WIDTH: f32 = 140.0;
+
 /// What a button is.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ButtonKind {
@@ -153,6 +157,17 @@ pub(super) fn column_button<A: Component>(action: A, label: &str) -> impl Bundle
         ButtonKind::Plain,
         BUTTON_WIDTH,
         COLUMN_BUTTON_HEIGHT,
+    )
+}
+
+/// A button at the foot of a panel, such as **Back**.
+pub(super) fn foot_button<A: Component>(action: A, label: &str) -> impl Bundle + use<A> {
+    sized_button(
+        action,
+        label,
+        ButtonKind::Plain,
+        FOOT_BUTTON_WIDTH,
+        BUTTON_HEIGHT,
     )
 }
 

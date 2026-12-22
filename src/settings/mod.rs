@@ -75,15 +75,15 @@ pub const fn nearest_distance(chunks: u32) -> u32 {
 }
 
 /// The step of the volume setting, in percent (`game-mechanics/SOUND.md`,
-/// Volume setting).
+/// Loudness setting).
 pub const VOLUME_STEP: u32 = 5;
 
-/// The loudest volume, full, in percent (`game-mechanics/SOUND.md`, Volume
+/// The loudest volume, full, in percent (`game-mechanics/SOUND.md`, Loudness
 /// setting). The quietest is 0, silent.
 pub const MAX_VOLUME: u32 = 100;
 
 /// The volume a new player starts with, in percent
-/// (`game-mechanics/SOUND.md`, Volume setting).
+/// (`game-mechanics/SOUND.md`, Loudness setting).
 pub const STARTING_VOLUME: u32 = 80;
 
 /// The volume nearest to `percent` that the setting offers: a multiple of
@@ -502,7 +502,7 @@ pub struct Settings {
     /// The loudness of all sounds, in percent: 0 (silent) to
     /// [`MAX_VOLUME`] (full), in steps of [`VOLUME_STEP`]
     /// (`specification/MENUS.md`, Settings; `game-mechanics/SOUND.md`,
-    /// Volume setting).
+    /// Loudness setting).
     pub volume: u32,
     /// How far the view turns for one movement of the mouse, in percent of
     /// the turn the game had before the setting existed: [`MIN_SENSITIVITY`]
@@ -802,7 +802,7 @@ mod tests {
 
     #[test]
     fn the_volume_cannot_be_set_below_silent_or_above_full() {
-        // game-mechanics/SOUND.md, Volume setting: 0% (silent) to 100% (full).
+        // game-mechanics/SOUND.md, Loudness setting: 0% (silent) to 100% (full).
         let mut settings = Settings::default();
         settings.set_volume(0);
         assert_eq!(settings.volume, 0);
@@ -1146,7 +1146,7 @@ mod file_tests {
 
     #[test]
     fn a_new_player_starts_at_80_percent_volume() {
-        // game-mechanics/SOUND.md, Volume setting: the starting value is 80%.
+        // game-mechanics/SOUND.md, Loudness setting: the starting value is 80%.
         assert_eq!(Settings::default().volume, 80);
     }
 

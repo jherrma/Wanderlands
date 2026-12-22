@@ -765,6 +765,14 @@ pub(super) const BUILT_IN_SCENES: &[(&str, &[u8])] = &[
         "wanderlands:ui/scene_night",
         include_bytes!("../../assets/ui/scenes/night.png"),
     ),
+    (
+        "wanderlands:ui/warning_dark",
+        include_bytes!("../../assets/ui/icons/warning_dark.png"),
+    ),
+    (
+        "wanderlands:ui/warning_light",
+        include_bytes!("../../assets/ui/icons/warning_light.png"),
+    ),
 ];
 
 /// The fonts built into the program, one per script (`TOOLS.md`, Fonts). Like

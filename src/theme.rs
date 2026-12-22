@@ -105,6 +105,8 @@ pub enum Paint {
     /// Hunger and warnings.
     Warning,
     WarningText,
+    /// The tint of a warning box.
+    WarningBox,
     Air,
     EmptySegment,
     BehindSlots,
@@ -148,6 +150,7 @@ impl Paint {
             Paint::Danger => (solid(0xD2343F), solid(0xF0525C)),
             Paint::Warning => (solid(0xC77A1A), solid(0xE59A3A)),
             Paint::WarningText => (solid(0x8A4F0A), solid(0xF0B866)),
+            Paint::WarningBox => (see_through(0xC77A1A, 0.15), see_through(0xE59A3A, 0.15)),
             Paint::Air => (solid(0x2B8FD6), solid(0x4FB0F0)),
             Paint::EmptySegment => (see_through(0x0B2A1A, 0.15), see_through(0xFFFFFF, 0.14)),
             Paint::BehindSlots => (see_through(0xFFFFFF, 0.12), see_through(0x000000, 0.25)),
