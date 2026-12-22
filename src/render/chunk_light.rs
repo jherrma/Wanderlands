@@ -5,7 +5,7 @@
 
 use bevy::prelude::*;
 
-use crate::light::{BRIGHTEST, BlockLight, Gives, LightPlace, gives, lets_light_through};
+use crate::light::{BRIGHTEST, BlockLight, Gives, LightPlace, dimming, gives, lets_light_through};
 
 use super::flat_world::{CHUNK_SIDE, DrawnWorld};
 
@@ -57,17 +57,19 @@ impl ChunkLight {
         let mut by_state = Vec::new();
         // Neighbouring blocks are mostly of one kind, and the same id is
         // the same text in memory: its kind is asked only where it changes.
-        let mut last: Option<(&str, Gives, bool)> = None;
+        let mut last: Option<(&str, Gives, bool, u8)> = None;
         world.each_cell(min, max, |cell| {
             let Some(id) = cell.id else {
                 places.push(LightPlace::AIR);
                 return;
             };
-            let (gives, passes) = match last {
-                Some((known, gives, passes)) if std::ptr::eq(known, id) => (gives, passes),
+            let (gives, passes, dims) = match last {
+                Some((known, gives, passes, dims)) if std::ptr::eq(known, id) => {
+                    (gives, passes, dims)
+                }
                 _ => {
-                    let found = (gives(id), lets_light_through(id));
-                    last = Some((id, found.0, found.1));
+                    let found = (gives(id), lets_light_through(id), dimming(id));
+                    last = Some((id, found.0, found.1, found.2));
                     found
                 }
             };
@@ -79,7 +81,11 @@ impl ChunkLight {
                     0
                 }
             };
-            places.push(LightPlace { gives, passes });
+            places.push(LightPlace {
+                gives,
+                passes,
+                dims,
+            });
         });
         let layer = sx * sz;
         for at in by_state {

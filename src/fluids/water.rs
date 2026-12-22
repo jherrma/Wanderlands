@@ -580,6 +580,28 @@ mod tests {
     }
 
     #[test]
+    fn water_never_flows_into_a_door() {
+        // specification/FLUIDS.md, How water spreads: water never flows into
+        // or through a door, open or closed. Water reads only the kind of a
+        // block, which is the same open or closed.
+        let source = IVec3::new(0, 1, 0);
+        let mut world = poured(source);
+        let door = IVec3::new(1, 1, 0);
+        world.made(door, crate::blocks::kinds::door::ID, None);
+        for pos in [
+            IVec3::new(-1, 1, 0),
+            IVec3::new(0, 1, 1),
+            IVec3::new(0, 1, -1),
+        ] {
+            world.made(pos, STONE, None);
+        }
+        let mut water = Water::default();
+        run(&mut world, &mut water, SETTLE);
+        assert_eq!(world.at(door), Some(crate::blocks::kinds::door::ID));
+        assert_eq!(world.count(WATER_ID), 1, "the water had no way out");
+    }
+
+    #[test]
     fn water_sweeps_away_grass_and_takes_its_place() {
         // specification/FLUIDS.md, Water sweeps small blocks away.
         let source = IVec3::new(0, 1, 0);

@@ -23,6 +23,7 @@ pub fn is_flammable(id: &str) -> bool {
         | Family::Sapling
         | Family::WoodenStairs
         | Family::Fence(_)
+        | Family::Door
         | Family::Bed => true,
         _ => false,
     }
@@ -52,6 +53,9 @@ mod tests {
             Stairs::WOODEN_ID,
             FENCE_ID,
             FENCE_GATE_ID,
+            // specification/BLOCKS.md, Wooden door: a placed door burns like
+            // a fence gate.
+            crate::blocks::kinds::door::ID,
             WORKBENCH_ID,
             BED.id,
         ] {

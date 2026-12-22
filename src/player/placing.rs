@@ -33,8 +33,11 @@
 //!
 //! A wooden door is placed on a solid block and fills the place clicked and
 //! the place above it, both of which must be free of blocks, the player and
-//! creatures; it faces the player (`specification/BLOCKS.md`, Wooden door).
+//! creatures; it faces the player, and a door placed alone has its hinge on
+//! the side of the face the player aims at (`specification/BLOCKS.md`,
+//! Wooden door).
 
+use bevy::math::ops;
 use bevy::prelude::*;
 
 use crate::app_state::{InGameOverlay, UsedBlock};
@@ -55,7 +58,7 @@ use crate::items::tools::Tool;
 use crate::modes::GameMode;
 use crate::player::ground::{BlockEditor, Collision};
 use crate::player::movement::{Body, WIDTH};
-use crate::player::pointing::{Pointed, PointedAt, entered_face, eye_and_view};
+use crate::player::pointing::{Pointed, PointedAt, entered_face, entry_point, eye_and_view};
 
 /// The box the player's body fills.
 fn body_box(body: &Body) -> CreatureBox {
@@ -88,6 +91,31 @@ pub fn place_target(
     let free = !fills_part_of(body_box(body), target)
         && others.into_iter().all(|area| !fills_part_of(area, target));
     free.then_some(target)
+}
+
+/// The half of the face of `pointed` the player with `body` aims at, as the
+/// player sees it: the left half or the right half, which gives a door
+/// placed alone its hinge (`specification/BLOCKS.md`, Wooden door). A point
+/// right in the middle, or no face aimed at, counts as the left half.
+pub fn aimed_half(body: &Body, pointed: IVec3) -> door::Hinge {
+    let (eye, view) = eye_and_view(body);
+    let (Some(point), Some(face)) = (
+        entry_point(eye, view, pointed),
+        entered_face(eye, view, pointed),
+    ) else {
+        return door::Hinge::Left;
+    };
+    let normal = face.as_vec3();
+    let centre = pointed.as_vec3() + Vec3::splat(0.5) + normal * 0.5;
+    // The player's right, laid into the face.
+    let (sin, cos) = ops::sin_cos(body.yaw);
+    let right = Vec3::new(cos, 0.0, -sin);
+    let across = right - normal * right.dot(normal);
+    if (point - centre).dot(across) > 0.0 {
+        door::Hinge::Right
+    } else {
+        door::Hinge::Left
+    }
 }
 
 /// The states a block placed at `target` against the block `against` by the
@@ -167,13 +195,15 @@ fn farm<G: BlockEditor>(
 /// Places a wooden door with its lower half at `target` for the player with
 /// `body`, as [`door::place`] says, where both its squares are free of
 /// blocks, of the player and of `others`, the boxes of the creatures, and a
-/// solid block that is no door stands under it. Returns whether it was
-/// placed.
+/// solid block that is no door stands under it. Placed alone, its hinge is
+/// on the half of the face of `pointed` the player aims at. Returns whether
+/// it was placed.
 fn place_door<G: BlockEditor>(
     world: &mut G,
     body: &Body,
     others: &[CreatureBox],
     target: IVec3,
+    pointed: IVec3,
 ) -> bool {
     let free = |pos: IVec3| {
         world.holds(pos)
@@ -186,7 +216,8 @@ fn place_door<G: BlockEditor>(
     let solid = |pos: IVec3| {
         world.collision(pos) != Collision::Passable && world.block_id(pos) != Some(door::ID)
     };
-    let Ok(placed) = door::place(&*world, target, body.yaw, free, solid) else {
+    let aimed = aimed_half(body, pointed);
+    let Ok(placed) = door::place(&*world, target, body.yaw, aimed, free, solid) else {
         return false;
     };
     for (i, (pos, door)) in placed.into_iter().enumerate() {
@@ -202,6 +233,14 @@ fn place_door<G: BlockEditor>(
         }
     }
     true
+}
+
+/// A door the player opened or closed: where the block used is, and whether
+/// it opened (`specification/SOUND.md`, Which events make a sound, Blocks).
+#[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DoorUsed {
+    pub pos: IVec3,
+    pub opened: bool,
 }
 
 /// A block the player placed: where, and its full id.
@@ -227,6 +266,7 @@ pub(super) fn place_pointed<G: BlockEditor>(
     inventory: Option<ResMut<Inventory>>,
     mut world: ResMut<G>,
     mut placed: MessageWriter<BlockPlaced>,
+    mut doors: MessageWriter<DoorUsed>,
     mut commands: Commands,
 ) {
     if !mouse.just_pressed(MouseButton::Right) {
@@ -248,7 +288,14 @@ pub(super) fn place_pointed<G: BlockEditor>(
     }
     if world.block_id(block) == Some(door::ID) {
         mouse.clear_just_pressed(MouseButton::Right);
-        for (pos, door) in door::used(&*world, block) {
+        let changed = door::used(&*world, block);
+        if let Some((_, door)) = changed.first() {
+            doors.write(DoorUsed {
+                pos: block,
+                opened: door.open,
+            });
+        }
+        for (pos, door) in changed {
             world.set_block_states(pos, &door.states());
         }
         return;
@@ -290,7 +337,7 @@ pub(super) fn place_pointed<G: BlockEditor>(
         return;
     };
     if block_id == door::ID {
-        if place_door(&mut *world, body, &others, target) {
+        if place_door(&mut *world, body, &others, target, block) {
             placed.write(BlockPlaced {
                 pos: target,
                 id: block_id,

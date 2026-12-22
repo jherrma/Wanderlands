@@ -762,6 +762,7 @@ pub(super) const BUILT_IN_FONTS: &[(&str, &[u8])] = &[(
 
 /// The sounds built into the program: the block sounds (`game-mechanics/SOUND.md`,
 /// Block materials), named `wanderlands:sound/block/<material>_<event>_<variant>`,
+/// the sounds of using a block, named `wanderlands:sound/block/<sound>_<variant>`,
 /// and the item sounds (`game-mechanics/SOUND.md`, Loudness and length), named
 /// `wanderlands:sound/item/<name>`. Like `BUILT_IN`, this table names the files:
 /// each block name here is the name of a file in `assets/sounds/blocks/`, each
@@ -943,6 +944,10 @@ pub(super) const BUILT_IN_SOUNDS: &[(&str, &[u8])] = sounds!(
     "wood_step_2",
     "wood_step_3",
     "wood_step_4",
+    "wooden_door_close_1",
+    "wooden_door_close_2",
+    "wooden_door_open_1",
+    "wooden_door_open_2",
     ;
     "eating_bite_1",
     "eating_bite_2",

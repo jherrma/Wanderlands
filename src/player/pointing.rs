@@ -198,6 +198,22 @@ pub fn entered_face(eye: Vec3, direction: Vec3, block: IVec3) -> Option<IVec3> {
     face
 }
 
+/// The point where the line from `eye` along `direction` enters `block`;
+/// `None` if the line misses the block or starts inside it.
+pub fn entry_point(eye: Vec3, direction: Vec3, block: IVec3) -> Option<Vec3> {
+    let direction = direction.normalize_or_zero();
+    if !eye.is_finite() || direction == Vec3::ZERO {
+        return None;
+    }
+    let min = block.as_vec3();
+    let area = CreatureBox {
+        min,
+        max: min + Vec3::ONE,
+    };
+    let distance = entry_distance(eye, direction, area)?;
+    (distance > 0.0).then(|| eye + direction * distance)
+}
+
 /// The player's eyes and the direction they look in.
 pub fn eye_and_view(body: &Body) -> (Vec3, Vec3) {
     let eye = body.feet + Vec3::Y * body.eye_height();

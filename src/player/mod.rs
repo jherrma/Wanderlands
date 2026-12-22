@@ -183,6 +183,7 @@ impl<G> Default for BlockEditingPlugin<G> {
 impl<G: BlockEditor> Plugin for BlockEditingPlugin<G> {
     fn build(&self, app: &mut App) {
         app.add_message::<placing::BlockPlaced>()
+            .add_message::<placing::DoorUsed>()
             .add_systems(
                 FixedUpdate,
                 breaking::break_pointed::<G>.run_if(player_controls),
@@ -338,7 +339,8 @@ fn move_player<G: Ground>(
         if let Some(hunger) = hunger.as_deref_mut() {
             hunger.note_movement(&body, previous.0);
         }
-        fall::hurt_by_fall(&mut fall, &mut health, *mode, &body, landed);
+        let wet = movement::in_water(&body, |pos| shown.water_level(pos));
+        fall::hurt_by_fall(&mut fall, &mut health, *mode, &body, landed, wet);
     }
 }
 
@@ -1334,11 +1336,17 @@ mod tests {
     struct Seen {
         ticks: u32,
         broken: Vec<breaking::BlockBroken>,
+        doors_used: Vec<placing::DoorUsed>,
     }
 
-    fn see(mut seen: ResMut<Seen>, mut broken: MessageReader<breaking::BlockBroken>) {
+    fn see(
+        mut seen: ResMut<Seen>,
+        mut broken: MessageReader<breaking::BlockBroken>,
+        mut doors: MessageReader<placing::DoorUsed>,
+    ) {
         seen.ticks += 1;
         seen.broken.extend(broken.read().cloned());
+        seen.doors_used.extend(doors.read().copied());
     }
 
     /// A test app with the player in `Yard`, in `mode`; each update runs one
@@ -2441,9 +2449,33 @@ mod tests {
     }
 
     #[test]
+    fn a_door_placed_alone_has_its_hinge_on_the_half_of_the_face_aimed_at() {
+        // specification/BLOCKS.md, Wooden door: the left half of the aimed
+        // face gives a left hinge and the right half a right hinge, as the
+        // player sees it. The player looks east at the west face of `AHEAD`,
+        // so the player's right is south (+Z).
+        use crate::blocks::kinds::door::{Hinge, ITEM_ID};
+        let eyes = Vec3::new(0.5, 66.62, 0.5);
+        for (z, hinge) in [(0.25, Hinge::Left), (0.75, Hinge::Right)] {
+            let mut app = app_in_the_yard(GameMode::Survival, door_yard(false));
+            holding(&mut app, &[(0, ItemStack::new(ITEM_ID, 1))], 0);
+            let to = Vec3::new(AHEAD.x as f32, 66.5, z) - eyes;
+            face(&mut app, (-to.x).atan2(-to.z), to.y.atan2(to.x.hypot(to.z)));
+            right_click(&mut app);
+            assert_eq!(
+                door_at(&app, DOOR).map(|door| door.hinge),
+                Some(hinge),
+                "aimed at z {z} of the face"
+            );
+        }
+    }
+
+    #[test]
     fn a_right_click_opens_and_closes_both_halves_of_a_door() {
         // specification/BLOCKS.md, Wooden door: both halves open and close
-        // together; open, the player can walk through it.
+        // together. What an open and a closed door block is checked in
+        // `movement` (a_closed_door_stops_the_player_only_at_its_thin_panel,
+        // an_open_door_lets_the_player_through_and_its_panel_still_blocks).
         let mut app = app_in_the_yard(GameMode::Survival, door_yard(true));
         look_at(&mut app, DOOR);
         right_click(&mut app);
@@ -2452,8 +2484,6 @@ mod tests {
                 door_at(&app, pos).is_some_and(|door| door.open),
                 "{pos} open"
             );
-            let yard = app.world().resource::<Yard>();
-            assert_eq!(yard.collision(pos), Collision::Passable, "{pos} passable");
         }
         right_click(&mut app);
         for pos in [DOOR, DOOR + IVec3::Y] {
@@ -2461,9 +2491,17 @@ mod tests {
                 door_at(&app, pos).is_some_and(|door| !door.open),
                 "{pos} closed"
             );
-            let yard = app.world().resource::<Yard>();
-            assert_ne!(yard.collision(pos), Collision::Passable, "{pos} blocks");
         }
+        // specification/BLOCKS.md, Wooden door: it makes a sound when it
+        // opens and when it closes; the sounds hear of each use.
+        let used: Vec<bool> = app
+            .world()
+            .resource::<Seen>()
+            .doors_used
+            .iter()
+            .map(|used| used.opened)
+            .collect();
+        assert_eq!(used, vec![true, false], "one opening, then one closing");
     }
 
     #[test]

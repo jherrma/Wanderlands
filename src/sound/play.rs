@@ -86,6 +86,54 @@ pub fn block_sound_name(material: Material, event: BlockEvent, variant: u32) -> 
     )
 }
 
+/// A sound a block of one kind makes when the player uses it, played where
+/// it happens (`specification/SOUND.md`, Which events make a sound, Blocks).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum UseSound {
+    /// A wooden door opens.
+    DoorOpens,
+    /// A wooden door closes.
+    DoorCloses,
+}
+
+impl UseSound {
+    /// Every sound of using a block.
+    pub const ALL: [UseSound; 2] = [UseSound::DoorOpens, UseSound::DoorCloses];
+
+    /// The name part of its sounds' names.
+    pub fn key(self) -> &'static str {
+        match self {
+            UseSound::DoorOpens => "wooden_door_open",
+            UseSound::DoorCloses => "wooden_door_close",
+        }
+    }
+
+    /// How many variants it has (`game-mechanics/SOUND.md`, Loudness and
+    /// length).
+    pub fn variants(self) -> u32 {
+        2
+    }
+
+    /// Its loudness in dB below the loudest sound of play
+    /// (`game-mechanics/SOUND.md`, Loudness and length).
+    pub fn loudness(self) -> f32 {
+        -10.0
+    }
+}
+
+/// The logical name of variant `variant` (from 1) of `sound`.
+pub fn use_sound_name(sound: UseSound, variant: u32) -> String {
+    format!("wanderlands:sound/block/{}_{variant}", sound.key())
+}
+
+/// A sound of using a block, to play where it happens.
+#[derive(Message, Debug, Clone, Copy, PartialEq)]
+pub struct UseSoundAt {
+    pub sound: UseSound,
+    /// Where it happens, in blocks.
+    pub at: Vec3,
+}
+
 /// A block sound to play where it happens.
 #[derive(Message, Debug, Clone, Copy, PartialEq)]
 pub struct BlockSound {
@@ -179,6 +227,7 @@ pub struct Variety {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Sound {
     Block(Material, BlockEvent),
+    Use(UseSound),
     Player(PlayerSound),
 }
 
@@ -219,6 +268,12 @@ impl Variety {
         self.pick_of(Sound::Block(material, event), event.variants())
     }
 
+    /// The variant, from 1, of the sound of using a block `sound` to play
+    /// now: any of them, but not the one that played last.
+    pub fn pick_use(&mut self, sound: UseSound) -> u32 {
+        self.pick_of(Sound::Use(sound), sound.variants())
+    }
+
     /// The variant, from 1, of `sound` to play now: any of them, but not the
     /// one that played last.
     pub fn pick_player(&mut self, sound: PlayerSound) -> u32 {
@@ -257,6 +312,7 @@ impl Variety {
 #[derive(Resource, Debug, Clone, Default)]
 pub struct SoundBank {
     blocks: HashMap<(Material, BlockEvent, u32), Handle<AudioSource>>,
+    uses: HashMap<(UseSound, u32), Handle<AudioSource>>,
     players: HashMap<(PlayerSound, u32), Handle<AudioSource>>,
 }
 
@@ -274,6 +330,14 @@ impl SoundBank {
                 }
             }
         }
+        let mut uses = HashMap::new();
+        for sound in UseSound::ALL {
+            for variant in 1..=sound.variants() {
+                if let Some(source) = lookup.sound(&use_sound_name(sound, variant)) {
+                    uses.insert((sound, variant), sources.add(source));
+                }
+            }
+        }
         let mut players = HashMap::new();
         for sound in PlayerSound::ALL {
             for variant in 1..=sound.variants() {
@@ -282,7 +346,11 @@ impl SoundBank {
                 }
             }
         }
-        Self { blocks, players }
+        Self {
+            blocks,
+            uses,
+            players,
+        }
     }
 
     /// The bank that plays `handle` for every sound.
@@ -295,13 +363,23 @@ impl SoundBank {
                 }
             }
         }
+        let mut uses = HashMap::new();
+        for sound in UseSound::ALL {
+            for variant in 1..=sound.variants() {
+                uses.insert((sound, variant), handle.clone());
+            }
+        }
         let mut players = HashMap::new();
         for sound in PlayerSound::ALL {
             for variant in 1..=sound.variants() {
                 players.insert((sound, variant), handle.clone());
             }
         }
-        Self { blocks, players }
+        Self {
+            blocks,
+            uses,
+            players,
+        }
     }
 
     /// Variant `variant` of the sound `event` makes on `material`, if any.
@@ -312,6 +390,11 @@ impl SoundBank {
         variant: u32,
     ) -> Option<&Handle<AudioSource>> {
         self.blocks.get(&(material, event, variant))
+    }
+
+    /// Variant `variant` of the sound of using a block `sound`, if any.
+    pub fn use_sound(&self, sound: UseSound, variant: u32) -> Option<&Handle<AudioSource>> {
+        self.uses.get(&(sound, variant))
     }
 
     /// Variant `variant` of `sound`, if any.
@@ -387,23 +470,79 @@ pub(super) fn play_block_sounds(
         let Some(handle) = bank.block(sound.material, sound.event, variant) else {
             continue;
         };
-        let decibels = sound.event.loudness(sound.material) + variety.loudness();
-        let base = Volume::Decibels(decibels).to_linear() * gain;
-        commands.spawn((
-            AudioPlayer(handle.clone()),
-            PlaybackSettings {
-                mode: PlaybackMode::Despawn,
-                volume: Volume::Linear(base),
-                speed: variety.pitch(),
-                spatial: true,
-                spatial_scale: Some(SpatialScale::new(SPATIAL_SCALE)),
-                ..PlaybackSettings::ONCE
-            },
-            BaseVolume(base),
-            Transform::from_translation(sound.at),
-            GlobalTransform::from_translation(sound.at),
-        ));
+        let decibels = sound.event.loudness(sound.material);
+        spawn_in_world(
+            &mut commands,
+            &mut variety,
+            handle,
+            decibels,
+            gain,
+            sound.at,
+        );
     }
+}
+
+/// Starts each sound of using a block written since the last update, where
+/// it happens, as [`play_block_sounds`] does.
+pub(super) fn play_use_sounds(
+    mut commands: Commands,
+    mut sounds: MessageReader<UseSoundAt>,
+    bank: Option<Res<SoundBank>>,
+    mut variety: ResMut<Variety>,
+    ears: Query<&GlobalTransform, With<SpatialListener>>,
+) {
+    let (Some(bank), Ok(ears)) = (bank, ears.single()) else {
+        sounds.clear();
+        return;
+    };
+    for sound in sounds.read() {
+        let gain = reach_gain(ears.translation().distance(sound.at));
+        if gain <= 0.0 {
+            continue;
+        }
+        let variant = variety.pick_use(sound.sound);
+        let Some(handle) = bank.use_sound(sound.sound, variant) else {
+            continue;
+        };
+        let loudness = sound.sound.loudness();
+        spawn_in_world(
+            &mut commands,
+            &mut variety,
+            handle,
+            loudness,
+            gain,
+            sound.at,
+        );
+    }
+}
+
+/// Starts `handle` at `at` in the world, `decibels` below the loudest sound
+/// of play and changed by the variety, with the share `gain` of its loudness
+/// that its distance leaves.
+fn spawn_in_world(
+    commands: &mut Commands,
+    variety: &mut Variety,
+    handle: &Handle<AudioSource>,
+    decibels: f32,
+    gain: f32,
+    at: Vec3,
+) {
+    let decibels = decibels + variety.loudness();
+    let base = Volume::Decibels(decibels).to_linear() * gain;
+    commands.spawn((
+        AudioPlayer(handle.clone()),
+        PlaybackSettings {
+            mode: PlaybackMode::Despawn,
+            volume: Volume::Linear(base),
+            speed: variety.pitch(),
+            spatial: true,
+            spatial_scale: Some(SpatialScale::new(SPATIAL_SCALE)),
+            ..PlaybackSettings::ONCE
+        },
+        BaseVolume(base),
+        Transform::from_translation(at),
+        GlobalTransform::from_translation(at),
+    ));
 }
 
 /// Starts each sound of the player's own written since the last update, at
@@ -488,6 +627,17 @@ mod tests {
                         block_sound_name(material, event, variant),
                     );
                 }
+            }
+        }
+        // game-mechanics/SOUND.md, Loudness and length: a wooden door opens
+        // or closes, 2 variants each.
+        for sound in UseSound::ALL {
+            for variant in 1..=sound.variants() {
+                assert!(
+                    bank.use_sound(sound, variant).is_some(),
+                    "{} is missing",
+                    use_sound_name(sound, variant),
+                );
             }
         }
     }

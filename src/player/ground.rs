@@ -27,6 +27,11 @@ pub enum Collision {
     /// (`specification/CONTROLS.md`, Movement). The game spec does not give
     /// the step's size, so for the body it fills its square, one block high.
     Stairs,
+    /// A box within the square, from its lowest corner `low` to its highest
+    /// `high`, each counted from the square's lowest corner in blocks: the
+    /// thin panel of a wooden door (`game-mechanics/BLOCKS.md`, Blocks:
+    /// shapes). A box with no room inside it is passable.
+    Part { low: Vec3, high: Vec3 },
 }
 
 impl Collision {

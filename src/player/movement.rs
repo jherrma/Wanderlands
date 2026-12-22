@@ -482,6 +482,13 @@ fn covered(feet: Vec3, height: f32) -> impl Iterator<Item = IVec3> {
     })
 }
 
+/// Whether any part of `body` is in water, where `water` gives the level of
+/// the water in a block, `None` where it holds none
+/// (`specification/FLUIDS.md`, The player and water).
+pub fn in_water(body: &Body, water: impl Fn(IVec3) -> Option<u8>) -> bool {
+    water_surface(body.feet, body.height(), |pos| water(pos).is_some()).is_some()
+}
+
 /// The level of the surface of the water that a body `height` blocks high,
 /// with its feet at `feet`, is in: the top of the highest water block its box
 /// covers. `None` if no part of the body is in water.
@@ -782,7 +789,20 @@ fn box_height(shape: Collision) -> Option<f32> {
         Collision::Box { height } if height > 0.0 => Some(height.min(HIGHEST_BOX)),
         Collision::Box { .. } => None,
         Collision::Stairs => Some(1.0),
+        Collision::Part { .. } => part_box(shape).map(|(_, high)| high.y),
     }
+}
+
+/// The box a [`Collision::Part`] fills within its square, kept within the
+/// square across and within [`HIGHEST_BOX`] upward; `None` for another shape,
+/// or a box with no room inside it, or one that is not a number.
+fn part_box(shape: Collision) -> Option<(Vec3, Vec3)> {
+    let Collision::Part { low, high } = shape else {
+        return None;
+    };
+    let top = Vec3::new(1.0, HIGHEST_BOX, 1.0);
+    let (low, high) = (low.clamp(Vec3::ZERO, top), high.clamp(Vec3::ZERO, top));
+    (low.cmplt(high).all()).then_some((low, high))
 }
 
 /// Moves `feet` by `distance` along `axis`, stopping at the first face of a
@@ -837,20 +857,38 @@ fn move_along(
                 let Some(height) = box_height(shape) else {
                     continue;
                 };
-                let bottom = y as f32;
-                let top = bottom + height;
+                // A part of the square: where it starts and ends along each
+                // axis within it. A whole square needs no more than its
+                // height.
+                let part = part_box(shape);
+                let bottom = y as f32 + part.map_or(0.0, |(low, _)| low.y);
+                let top = y as f32 + height;
                 // Across the move, the box must overlap more than a touch.
                 if a != 1 && !(low[1] + CONTACT < top && high[1] - CONTACT > bottom) {
                     continue;
                 }
+                if let Some((from, to)) = part {
+                    let across = [0, 2].into_iter().filter(|&i| i != a);
+                    if !across.into_iter().all(|i| {
+                        let start = pos[i] as f32 + from[i];
+                        let end = pos[i] as f32 + to[i];
+                        low[i] + CONTACT < end && high[i] - CONTACT > start
+                    }) {
+                        continue;
+                    }
+                }
                 let face = if distance > 0.0 {
-                    let near = pos[a] as f32;
+                    let near = pos[a] as f32 + part.map_or(0.0, |(from, _)| from[a]);
                     if !(near >= high[a] - CONTACT && near < high[a] + distance) {
                         continue;
                     }
                     near
                 } else {
-                    let far = if a == 1 { top } else { (pos[a] + 1) as f32 };
+                    let far = match part {
+                        _ if a == 1 => top,
+                        Some((_, to)) => pos[a] as f32 + to[a],
+                        None => (pos[a] + 1) as f32,
+                    };
                     if !(far <= low[a] + CONTACT && far > low[a] + distance) {
                         continue;
                     }
@@ -1422,6 +1460,69 @@ mod tests {
         run_in(&mut body, D, 40, blocks);
         assert_eq!(body.feet.y, GROUND, "walked on the ground");
         assert!(body.feet.x > 4.0, "through the gate, at {}", body.feet);
+    }
+
+    /// Flat ground with a wooden door at x 3, z 0, two blocks high, facing
+    /// west, with its hinge on the left as seen from the west (the north).
+    fn ground_with_a_door(open: bool) -> impl Fn(IVec3) -> Collision {
+        use crate::blocks::kinds::door::{self, Door, Half, Hinge};
+        use crate::blocks::kinds::stairs::Facing;
+        use crate::world::block_kinds::collision_in;
+        move |pos: IVec3| {
+            let level = GROUND as i32;
+            if pos.x == 3 && pos.z == 0 && (pos.y == level || pos.y == level + 1) {
+                let half = if pos.y == level {
+                    Half::Lower
+                } else {
+                    Half::Upper
+                };
+                let door = Door {
+                    facing: Facing::West,
+                    half,
+                    open,
+                    hinge: Hinge::Left,
+                };
+                collision_in(door::ID, &door.states())
+            } else {
+                full(ground)(pos)
+            }
+        }
+    }
+
+    #[test]
+    fn a_closed_door_stops_the_player_only_at_its_thin_panel() {
+        // specification/BLOCKS.md, Wooden door: only the thin panel blocks
+        // the player, not the rest of its square; game-mechanics/BLOCKS.md,
+        // Blocks: shapes: the panel is 1/8 block thick. Closed and facing
+        // west, the panel lies on the west edge of the square, from x 3 to
+        // 3.125; a player walking west from behind it comes into the square.
+        let mut body = Body::at(Vec3::new(6.5, GROUND, 0.5), 0.0);
+        run_in(&mut body, A, 60, ground_with_a_door(false));
+        let panel_east = 3.0 + 0.125 + WIDTH / 2.0;
+        assert!(
+            (body.feet.x - panel_east).abs() < NEAR,
+            "stopped against the panel at {}, not at the square's edge",
+            body.feet
+        );
+    }
+
+    #[test]
+    fn an_open_door_lets_the_player_through_and_its_panel_still_blocks() {
+        // specification/BLOCKS.md, Wooden door: open, the panel turns to the
+        // hinge edge and the player walks through; game-mechanics/BLOCKS.md,
+        // Blocks: shapes: its collision is the panel, open or closed. The
+        // hinge is on the north edge, from z 0 to 0.125.
+        let mut body = Body::at(Vec3::new(0.5, GROUND, 0.5), 0.0);
+        run_in(&mut body, D, 60, ground_with_a_door(true));
+        assert!(body.feet.x > 4.0, "through the open door, at {}", body.feet);
+        // Walking south along x 3.5 into the panel from the north.
+        let mut body = Body::at(Vec3::new(3.5, GROUND, -3.5), 0.0);
+        run_in(&mut body, S, 60, ground_with_a_door(true));
+        assert!(
+            (body.feet.z - (0.0 - WIDTH / 2.0)).abs() < NEAR,
+            "stopped at the open panel, at {}",
+            body.feet
+        );
     }
 
     #[test]

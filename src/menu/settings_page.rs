@@ -3,16 +3,15 @@
 //! menu. Its settings are split into sections by topic (issue #646), in this
 //! order:
 //!
-//! - Input: a slider for the mouse sensitivity, in percent, and one for the
-//!   field of view, in degrees (issue #828).
+//! - Input: a slider for the mouse sensitivity, in percent.
 //! - Sound: a slider for the volume of all sounds, in percent
 //!   (`game-mechanics/SOUND.md`, Volume setting).
 //! - Graphics: vertical sync, on or off (issue #497), a slider for the view
 //!   distance, in chunks, which sets the simulation distance too (issue
-//!   #644), anti-aliasing and, in the desktop versions only, shadows, each
-//!   with a switch, on or off, and a step from low through medium to high
-//!   (issues #569, #647 and #679), and corner shading, on or off (issue
-//!   #566).
+//!   #644), a slider for the field of view, in degrees (issue #828),
+//!   anti-aliasing and, in the desktop versions only, shadows, each with a
+//!   switch, on or off, and a step from low through medium to high (issues
+//!   #569, #647 and #679), and corner shading, on or off (issue #566).
 //!
 //! The other settings come with issue #33.
 //!
@@ -22,9 +21,13 @@
 //! The layout follows `assets-src/ui/interface.figcraft`: under the page's
 //! name a row with the names of the sections, then the rows of the open
 //! section, one row a setting, and **Back** below. The page opens on the
-//! first section; choosing a section's name shows its rows instead.
+//! first section; choosing a section's name shows its rows instead. A page
+//! taller than the window scrolls (`specification/MENUS.md`, Settings): with
+//! the mouse wheel, and to the selected row when the keys move the
+//! selection.
 
 use bevy::{
+    input::mouse::{MouseScrollUnit, MouseWheel},
     picking::hover::Hovered,
     prelude::*,
     ui_widgets::{
@@ -41,7 +44,9 @@ use super::navigation::{
 };
 use super::pause_menu::PauseScreen;
 use super::slider::{place_fill, place_thumb, slider_track};
-use super::submenu::{BACK_KEY, BACK_LABEL, submenu_footer, submenu_header, submenu_screen};
+use super::submenu::{
+    BACK_KEY, BACK_LABEL, SUBMENU_BACKGROUND, submenu_footer, submenu_header, submenu_screen,
+};
 use crate::settings::{
     DISTANCE_CHOICES, FIELD_OF_VIEW_STEP, MAX_FIELD_OF_VIEW, MAX_SENSITIVITY, MAX_VOLUME,
     MIN_FIELD_OF_VIEW, MIN_SENSITIVITY, Quality, QualitySetting, SENSITIVITY_STEP, Settings,
@@ -98,18 +103,12 @@ impl SettingsSection {
     /// is left out where the game does not offer shadows.
     fn rows(self) -> Vec<SettingsAction> {
         match self {
-            // The field of view sits with the mouse sensitivity, the other
-            // setting of how the view of play is seen and turned (issue
-            // #828): the Graphics section fills the page at the size the
-            // game starts with.
-            SettingsSection::Input => vec![
-                SettingsAction::Slider(SliderKind::MouseSensitivity),
-                SettingsAction::Slider(SliderKind::FieldOfView),
-            ],
+            SettingsSection::Input => vec![SettingsAction::Slider(SliderKind::MouseSensitivity)],
             SettingsSection::Sound => vec![SettingsAction::Slider(SliderKind::Volume)],
             SettingsSection::Graphics => [
                 SettingsAction::Switch(Switch::Vsync),
                 SettingsAction::Slider(SliderKind::ViewDistance),
+                SettingsAction::Slider(SliderKind::FieldOfView),
             ]
             .into_iter()
             .chain(Ladder::offered().map(Ladder::action))
@@ -497,9 +496,20 @@ impl MenuSelection for SettingsSelection {
     }
 }
 
-/// The root of the settings page.
+/// The root of the settings page. It scrolls when the page is taller than
+/// the window.
 #[derive(Component)]
 pub struct SettingsPage;
+
+/// The column that holds everything on the page, from the page's name down
+/// to **Back**: centred in the window when it fits, and scrolled when it
+/// does not.
+#[derive(Component)]
+struct PageColumn;
+
+/// How far one notch of the mouse wheel scrolls the page, in logical
+/// pixels: one row and the space under it.
+const WHEEL_STEP: f32 = ROW_HEIGHT + SPACE_BUTTONS;
 
 /// The place of a section's rows; shown only while the section is open.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -558,7 +568,7 @@ const STEP_WIDTH: f32 = 16.0;
 const STEP_HEIGHT: f32 = 24.0;
 /// The room the rows of a section take: that of the graphics section, the
 /// largest, so that **Back** stays in place when another section opens.
-const SECTION_HEIGHT: f32 = SLIDER_ROW_HEIGHT + 4.0 * ROW_HEIGHT + 4.0 * SPACE_BUTTONS;
+const SECTION_HEIGHT: f32 = 2.0 * SLIDER_ROW_HEIGHT + 4.0 * ROW_HEIGHT + 5.0 * SPACE_BUTTONS;
 
 pub struct SettingsPagePlugin;
 
@@ -567,6 +577,7 @@ impl Plugin for SettingsPagePlugin {
         app.init_resource::<Settings>()
             .init_resource::<SettingsSelection>()
             .init_resource::<OpenSection>()
+            .add_message::<MouseWheel>()
             .add_systems(
                 OnEnter(MenuScreen::Settings),
                 spawn_page(MenuScreen::Settings),
@@ -585,6 +596,7 @@ impl Plugin for SettingsPagePlugin {
                     show_switches,
                     show_ladders,
                     show_sliders,
+                    scroll_page,
                 )
                     .chain()
                     .run_if(page_open),
@@ -608,18 +620,47 @@ fn spawn_page<S: States + Copy>(
     move |mut commands, mut selection, mut open, settings| {
         *selection = SettingsSelection::default();
         *open = OpenSection::default();
-        let mut page = commands.spawn((
-            SettingsPage,
-            DespawnOnExit(screen),
-            submenu_screen(),
-            children![
-                submenu_header(SETTINGS_LABEL, SETTINGS_HINT),
-                section_names(open.0),
-            ],
+        let mut page = commands.spawn((SettingsPage, DespawnOnExit(screen), submenu_screen()));
+        // Above the menu it was opened from, which is a submenu too. The
+        // page scrolls where it is taller than the window
+        // (`specification/MENUS.md`, Settings): its column starts at the
+        // top, and is centred by its margins where it fits.
+        page.insert((
+            GlobalZIndex(20),
+            ScrollPosition::default(),
+            Node {
+                position_type: PositionType::Absolute,
+                width: percent(100),
+                height: percent(100),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                overflow: Overflow::scroll_y(),
+                ..default()
+            },
+            BackgroundColor(SUBMENU_BACKGROUND),
         ));
-        // Above the menu it was opened from, which is a submenu too.
-        page.insert(GlobalZIndex(20));
+        let mut column = Entity::PLACEHOLDER;
         page.with_children(|page| {
+            column = page
+                .spawn((
+                    PageColumn,
+                    Node {
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        row_gap: px(SPACE_BUTTONS),
+                        flex_shrink: 0.0,
+                        margin: UiRect::vertical(Val::Auto),
+                        padding: UiRect::vertical(px(SPACE_BUTTONS)),
+                        ..default()
+                    },
+                    children![
+                        submenu_header(SETTINGS_LABEL, SETTINGS_HINT),
+                        section_names(open.0),
+                    ],
+                ))
+                .id();
+        });
+        commands.entity(column).with_children(|page| {
             for section in SettingsSection::ALL {
                 page.spawn(section_rows(section, open.0))
                     .with_children(|rows| {
@@ -1053,6 +1094,81 @@ fn navigate_with_keys(
 }
 
 /// Only the rows of the open section are shown, and its name is marked.
+/// Where the page scrolls to, in logical pixels from its top: `scroll`
+/// moved by the wheel turned by `turned` (up is positive), then just far
+/// enough to show the selected row from `row_top` to `row_bottom`, counted
+/// from the top of the column, if there is one to show, within a column
+/// `content` high seen through a window `view` high.
+fn page_offset(scroll: f32, turned: f32, row: Option<(f32, f32)>, content: f32, view: f32) -> f32 {
+    let furthest = (content - view).max(0.0);
+    let mut wanted = scroll - turned;
+    if let Some((top, bottom)) = row {
+        // Down far enough to show the row's foot, then up far enough to
+        // show its head, which wins in a window lower than the row.
+        wanted = wanted.max(bottom - view).min(top);
+    }
+    if wanted.is_finite() {
+        wanted.clamp(0.0, furthest)
+    } else {
+        0.0
+    }
+}
+
+/// Scrolls the page with the mouse wheel, and keeps the selected row in
+/// view when the keys move the selection.
+fn scroll_page(
+    mut wheel: MessageReader<MouseWheel>,
+    keys: Res<ButtonInput<KeyCode>>,
+    selection: Res<SettingsSelection>,
+    mut pages: Query<(&mut ScrollPosition, &ComputedNode), With<SettingsPage>>,
+    columns: Query<(&ComputedNode, &UiGlobalTransform), With<PageColumn>>,
+    rows: Query<(&SettingsAction, &ComputedNode, &UiGlobalTransform)>,
+) {
+    let turned: f32 = wheel
+        .read()
+        .map(|turn| match turn.unit {
+            MouseScrollUnit::Line => turn.y * WHEEL_STEP,
+            MouseScrollUnit::Pixel => turn.y,
+        })
+        .sum();
+    let keyed = [
+        KeyCode::ArrowUp,
+        KeyCode::ArrowDown,
+        KeyCode::ArrowLeft,
+        KeyCode::ArrowRight,
+        KeyCode::Tab,
+    ]
+    .into_iter()
+    .any(|key| keys.just_pressed(key));
+    let Ok((column, column_at)) = columns.single() else {
+        return;
+    };
+    let scale = column.inverse_scale_factor();
+    let column_top = column_at.translation.y - column.size().y / 2.0;
+    let row = (selection.is_changed() && keyed)
+        .then(|| {
+            rows.iter()
+                .find(|(action, node, _)| **action == selection.0 && node.size().y > 0.0)
+        })
+        .flatten()
+        .map(|(_, node, at)| {
+            let top = at.translation.y - node.size().y / 2.0 - column_top;
+            (top * scale, (top + node.size().y) * scale)
+        });
+    for (mut scroll, page) in &mut pages {
+        let view = page.size().y * page.inverse_scale_factor();
+        // Before the first layout the page has no height to scroll in.
+        if view <= 0.0 {
+            continue;
+        }
+        let content = column.size().y * scale;
+        let wanted = page_offset(scroll.y, turned, row, content, view);
+        if scroll.y != wanted {
+            scroll.y = wanted;
+        }
+    }
+}
+
 fn show_sections(
     open: Res<OpenSection>,
     mut rows: Query<(&SectionRows, &mut Node)>,
@@ -1345,10 +1461,9 @@ mod tests {
         }
     }
 
-    /// The page opened in a window of 1280 by 720 logical pixels on a display
-    /// scaled by `scale`, laid out by the engine's own layout, as in the
-    /// window the game starts with.
-    fn laid_out_page(scale: f32) -> App {
+    /// The page opened in a window of `width` by `height` logical pixels on
+    /// a display scaled by `scale`, laid out by the engine's own layout.
+    fn laid_out_page(scale: f32, width: f32, height: f32) -> App {
         use crate::assets::lookup::AssetLookup;
         use crate::text::font::InterfaceFontPlugin;
         use bevy::{
@@ -1384,7 +1499,7 @@ mod tests {
         .add_plugins((InterfaceFontPlugin, MainMenuPlugin, SettingsPagePlugin));
         app.world_mut().spawn((
             Window {
-                resolution: WindowResolution::new((1280.0 * scale) as u32, (720.0 * scale) as u32)
+                resolution: WindowResolution::new((width * scale) as u32, (height * scale) as u32)
                     .with_scale_factor_override(scale),
                 ..default()
             },
@@ -1399,77 +1514,114 @@ mod tests {
         app
     }
 
+    /// Where the node of the first entity with `C` matching `wanted` lies
+    /// in the window, from its top to its bottom in physical pixels, and its
+    /// height in logical pixels.
+    fn span_of<C: Component + PartialEq>(app: &mut App, wanted: &C) -> Option<(f32, f32, f32)> {
+        let mut nodes = app
+            .world_mut()
+            .query::<(&C, &ComputedNode, &UiGlobalTransform)>();
+        nodes
+            .iter(app.world())
+            .find(|(c, node, _)| *c == wanted && node.size.y > 0.0)
+            .map(|(_, node, at)| {
+                let half = node.size.y / 2.0;
+                (
+                    at.translation.y - half,
+                    at.translation.y + half,
+                    node.size.y * node.inverse_scale_factor,
+                )
+            })
+    }
+
     #[test]
-    fn the_page_fits_the_window_the_game_starts_with() {
-        // Bevy's default window is 1280 by 720 logical pixels: at every
-        // display scaling the game supports, the title and the Back button
-        // lie inside it, so the page can be left by the mouse. Where the
-        // window holds 720 interface pixels or more, no row is squeezed.
-        for (scale, section) in [1.0, 1.25, 1.5, 1.75, 2.0, 2.5]
+    fn a_page_taller_than_the_window_scrolls_so_every_setting_can_be_reached() {
+        use bevy::input::{
+            ButtonState,
+            keyboard::{Key, KeyboardInput},
+        };
+        // specification/MENUS.md, Settings: a settings page taller than the
+        // window scrolls, so every setting can be reached. The game sets no
+        // smallest window yet, so a small one stands for it: 640 by 360
+        // logical pixels, and the window the game starts with, 1280 by 720,
+        // at every display scaling the game supports. Moving the selection
+        // with the keys through every row of the open section and Back
+        // brings each fully into the window, and no row is squeezed below
+        // its height to fit; the wheel scrolls back up to the page's name.
+        let windows = [(1.0, 640.0, 360.0)]
             .into_iter()
-            .flat_map(|scale| SettingsSection::ALL.map(|section| (scale, section)))
-        {
-            let mut app = laid_out_page(scale);
+            .chain([1.0, 1.25, 1.5, 1.75, 2.0, 2.5].map(|scale| (scale, 1280.0, 720.0)));
+        for (scale, width, height) in windows {
+            let mut app = laid_out_page(scale, width, height);
+            let section = SettingsSection::Graphics;
             activate(&mut app, SettingsAction::Section(section));
             for _ in 0..2 {
                 app.update();
             }
-            let shown = selection_order(section);
-            let window_height = (720.0 * scale).round();
-            let mut nodes = app
-                .world_mut()
-                .query::<(&Text, &TextFont, &ComputedNode, &UiGlobalTransform)>();
-            // The title is the large "Settings"; the main menu's button
-            // under the page has the same text, smaller.
-            let title_size = interface_text(3.0).font_size;
-            let title = nodes
-                .iter(app.world())
-                .find(|(text, font, ..)| text.0 == SETTINGS_LABEL && font.font_size == title_size)
-                .map(|(.., node, transform)| (node.size, transform.translation));
-            let mut buttons = app
-                .world_mut()
-                .query::<(&SettingsAction, &ComputedNode, &UiGlobalTransform)>();
-            let back = buttons
-                .iter(app.world())
-                .find(|(action, ..)| **action == SettingsAction::Back)
-                .map(|(_, node, transform)| (node.size, transform.translation));
-            // Where the window is as high as the page, the column does not
-            // squeeze a row below its height. Where the interface is drawn
-            // larger, the rows give way to just fit the window.
-            let mut rows = app.world_mut().query::<(&SettingsAction, &ComputedNode)>();
-            let rows_fit = window_height / scale.round() >= 720.0;
-            for (action, node) in rows.iter(app.world()) {
-                if !rows_fit {
-                    break;
+            let window_height = (height * scale).round();
+            let order = selection_order(section);
+            let mut visited = Vec::new();
+            for _ in 0..order.len() {
+                // The engine's own input plugin reads the keys here, so a key
+                // comes as the window sends it.
+                for state in [ButtonState::Pressed, ButtonState::Released] {
+                    app.world_mut().write_message(KeyboardInput {
+                        key_code: KeyCode::ArrowDown,
+                        logical_key: Key::ArrowDown,
+                        state,
+                        text: None,
+                        repeat: false,
+                        window: Entity::PLACEHOLDER,
+                    });
+                    app.update();
                 }
-                let height = match action {
-                    SettingsAction::Back => continue,
-                    // The rows of the other sections are hidden.
-                    _ if !shown.contains(action) => continue,
-                    SettingsAction::Section(_) => TAB_HEIGHT,
-                    _ if action.slider().is_some() => SLIDER_ROW_HEIGHT,
-                    _ => ROW_HEIGHT,
-                };
-                let drawn = node.size.y * node.inverse_scale_factor;
-                assert!(
-                    (drawn - height).abs() < 0.5,
-                    "at {scale}x in the {section:?} section the {action:?} row is {drawn} pixels high, not {height}: the page is squeezed",
-                );
-            }
-            for (name, shown) in [("title", title), ("Back button", back)] {
-                assert!(shown.is_some(), "the page shows the {name}");
-                let Some((size, centre)) = shown else {
+                app.update();
+                let selected = app.world().resource::<SettingsSelection>().0;
+                visited.push(selected);
+                let span = span_of(&mut app, &selected);
+                assert!(span.is_some(), "{selected:?} was laid out");
+                let Some((top, bottom, drawn)) = span else {
                     continue;
                 };
-                assert!(size.y > 0.0, "the {name} was laid out");
+                let wanted = match selected {
+                    SettingsAction::Back => BUTTON_HEIGHT,
+                    SettingsAction::Section(_) => TAB_HEIGHT,
+                    _ if selected.slider().is_some() => SLIDER_ROW_HEIGHT,
+                    _ => ROW_HEIGHT,
+                };
                 assert!(
-                    centre.y - size.y / 2.0 >= -0.5
-                        && centre.y + size.y / 2.0 <= window_height + 0.5,
-                    "at {scale}x the {name} spans {} to {}, outside a window {window_height} pixels high",
-                    centre.y - size.y / 2.0,
-                    centre.y + size.y / 2.0
+                    (drawn - wanted).abs() < 0.5,
+                    "at {scale}x in {width} by {height} the {selected:?} row is {drawn} pixels high, not {wanted}: the page is squeezed",
+                );
+                assert!(
+                    top >= -0.5 && bottom <= window_height + 0.5,
+                    "at {scale}x in {width} by {height} the selected {selected:?} spans {top} to {bottom}, outside a window {window_height} pixels high",
                 );
             }
+            visited.sort_by_key(|action| order.iter().position(|a| a == action));
+            assert_eq!(visited, order, "the keys went through every row and Back");
+            app.world_mut().write_message(MouseWheel {
+                unit: MouseScrollUnit::Line,
+                x: 0.0,
+                y: 100.0,
+                window: Entity::PLACEHOLDER,
+                phase: bevy::input::touch::TouchPhase::Moved,
+            });
+            for _ in 0..2 {
+                app.update();
+            }
+            let title_size = interface_text(3.0).font_size;
+            let mut texts = app
+                .world_mut()
+                .query::<(&Text, &TextFont, &ComputedNode, &UiGlobalTransform)>();
+            let title = texts
+                .iter(app.world())
+                .find(|(text, font, ..)| text.0 == SETTINGS_LABEL && font.font_size == title_size)
+                .map(|(.., node, at)| at.translation.y - node.size.y / 2.0);
+            assert!(
+                title.is_some_and(|top| top >= -0.5),
+                "at {scale}x in {width} by {height} the wheel scrolls up to the page's name, whose top is at {title:?}"
+            );
         }
     }
 
@@ -1957,9 +2109,13 @@ mod tests {
     #[test]
     fn each_section_holds_its_settings() {
         let mut app = app_with_the_page_open(no_folder());
+        // specification/MENUS.md, Settings: Graphics holds vertical sync,
+        // the view distance, the field of view, anti-aliasing, shadows and
+        // corner shading, in that order.
         let graphics = vec![
             SettingsAction::Switch(Switch::Vsync),
             SettingsAction::Slider(SliderKind::ViewDistance),
+            SettingsAction::Slider(SliderKind::FieldOfView),
             SettingsAction::Ladder(Ladder::AntiAliasing),
             SettingsAction::Ladder(Ladder::Shadows),
             SettingsAction::Switch(Switch::CornerShading),
@@ -1968,10 +2124,6 @@ mod tests {
             (
                 SettingsSection::Input,
                 SettingsAction::Slider(SliderKind::MouseSensitivity),
-            ),
-            (
-                SettingsSection::Input,
-                SettingsAction::Slider(SliderKind::FieldOfView),
             ),
             (
                 SettingsSection::Sound,
