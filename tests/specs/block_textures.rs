@@ -315,6 +315,36 @@ fn every_block_kind_the_game_defines_shows_its_own_texture_on_every_face() {
     );
 }
 
+#[test]
+fn every_block_picture_is_drawn_in_a_few_flat_tones() {
+    // game-mechanics/ART-STYLE.md, Block textures: look: a material has
+    // three tones, with no in-between tones and no gradients. No picture
+    // shows more than three materials (the furnace's fire in its opening in
+    // stone), so none has more than nine colours.
+    let mut names: HashSet<String> = HashSet::new();
+    for &id in SPEC_BLOCKS {
+        for states in checked_states(id) {
+            for face in [Face::Top, Face::Bottom, Face::Side] {
+                names.extend(block_face_texture(id, &states, face));
+            }
+        }
+    }
+    names.insert(furnace::FRONT_LIT_TEXTURE.to_owned());
+    let mut shaded = Vec::new();
+    for name in names.iter().filter(|name| BuiltIn::find(name).is_some()) {
+        let data = AssetLookup::default()
+            .texture(name)
+            .data
+            .unwrap_or_default();
+        let colours: HashSet<&[u8]> = data.chunks(4).filter(|pixel| pixel[3] > 0).collect();
+        if colours.is_empty() || colours.len() > 9 {
+            shaded.push((name, colours.len()));
+        }
+    }
+    assert!(names.len() > SPEC_BLOCKS.len(), "the pictures were found");
+    assert!(shaded.is_empty(), "not flat, with colours: {shaded:?}");
+}
+
 /// The items of the game spec that are placed as blocks
 /// (`specification/ITEMS.md`, Block items; `game-mechanics/BLOCKS.md`, Ids:
 /// a block item has its block's descriptor with the kind `item`).

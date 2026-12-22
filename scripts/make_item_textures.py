@@ -2,8 +2,7 @@
 """Builds the textures of the items that are not blocks with MaterialCraft.
 
 Original work for Wanderlands, GPL-3.0 (see ATTRIBUTION.md). It reuses the
-graph builder of `make_stone_textures.py` and the shape helpers of
-`make_furnace_textures.py`: for each item it makes a MaterialCraft graph of
+graph builder of `materialcraft_graph.py`: for each item it makes a MaterialCraft graph of
 our own (one pixel processor and one output, no library nodes or bundled
 presets), saves it as the editable source
 `assets-src/textures/items/<item>.mcraft`, and exports the 16 by 16 pixel
@@ -46,9 +45,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import make_stone_textures  # noqa: E402
-from make_furnace_textures import between, coords  # noqa: E402
-from make_stone_textures import Function, build  # noqa: E402
+from materialcraft_graph import Function, between, build, coords  # noqa: E402
 
 SRC = Path("assets-src/textures/items")
 OUT = Path("assets/textures/items")
@@ -750,6 +747,42 @@ ITEM_SHAPES = {
         ".......hH.......",
         "......hHHH......",
     ],
+    "wheat": [
+        "................",
+        "..........E.E...",
+        ".........eEeE.E.",
+        "........eEeEeEe.",
+        "........eeEeEe..",
+        ".......eEeeEe...",
+        "........eesee...",
+        ".........sSs....",
+        "........sSs.....",
+        ".......sSs......",
+        "......sSs.......",
+        ".....sSs........",
+        "....sSs.........",
+        "...sSs..........",
+        "..sS............",
+        "................",
+    ],
+    "wheat_seeds": [
+        "................",
+        "................",
+        "................",
+        "................",
+        "................",
+        ".........d......",
+        "....d...dmd.....",
+        "...dmd...l...d..",
+        "....l.......dmd.",
+        "......d......l..",
+        ".....dmd........",
+        "......l....d....",
+        "..d.......dmd...",
+        ".dmd.......l....",
+        "..l.............",
+        "................",
+    ],
 }
 
 HANDLE = {"h": "#b48a55", "H": "#684a2a"}
@@ -853,6 +886,8 @@ ITEMS = {
     "birch_sapling": ("sapling", {**tones("#3c5c1a", "#6e9a36", "#8bb74a", "#b4d870"), "h": "#e8e4d8", "H": "#5a5a50"}),
     "beech_sapling": ("sapling", {**tones("#1e3a14", "#4a7a2a", "#6aa040", "#9ccc64"), "h": "#a8a094", "H": "#5e5850"}),
     "pine_sapling": ("pine_sapling", {**tones("#0e2218", "#163324", "#1f4a32", "#2e6446"), **SAPLING_STEM}),
+    "wheat": ("wheat", {"e": "#d8b44a", "E": "#f0d478", "s": "#a08a3a", "S": "#7a6628"}),
+    "wheat_seeds": ("wheat_seeds", {"d": "#6a5a2a", "m": "#a8924a", "l": "#d0bc6e"}),
 }
 
 
@@ -918,9 +953,6 @@ def stick_function() -> dict:
 
 
 if __name__ == "__main__":
-    # The builder writes to the folders its module names.
-    make_stone_textures.SRC = SRC
-    make_stone_textures.OUT = OUT
     SRC.mkdir(parents=True, exist_ok=True)
     OUT.mkdir(parents=True, exist_ok=True)
     made = functions()
@@ -930,4 +962,4 @@ if __name__ == "__main__":
         sys.exit(f"unknown texture: {', '.join(unknown)}")
     with tempfile.TemporaryDirectory() as tmp:
         for name in wanted:
-            build(name, made[name], Path(tmp))
+            build(name, made[name], Path(tmp), SRC, OUT)

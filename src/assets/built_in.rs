@@ -521,19 +521,19 @@ pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
     ),
     (
         "wanderlands:block/oak_sapling",
-        include_bytes!("../../assets/textures/items/oak_sapling.png"),
+        include_bytes!("../../assets/textures/blocks/oak_sapling.png"),
     ),
     (
         "wanderlands:block/birch_sapling",
-        include_bytes!("../../assets/textures/items/birch_sapling.png"),
+        include_bytes!("../../assets/textures/blocks/birch_sapling.png"),
     ),
     (
         "wanderlands:block/beech_sapling",
-        include_bytes!("../../assets/textures/items/beech_sapling.png"),
+        include_bytes!("../../assets/textures/blocks/beech_sapling.png"),
     ),
     (
         "wanderlands:block/pine_sapling",
-        include_bytes!("../../assets/textures/items/pine_sapling.png"),
+        include_bytes!("../../assets/textures/blocks/pine_sapling.png"),
     ),
     (
         "wanderlands:block/grass",
@@ -553,7 +553,7 @@ pub(super) const BUILT_IN: &[(&str, &[u8])] = &[
     ),
     (
         "wanderlands:block/torch",
-        include_bytes!("../../assets/textures/items/torch.png"),
+        include_bytes!("../../assets/textures/blocks/torch.png"),
     ),
     (
         "wanderlands:block/azure_bluet",
