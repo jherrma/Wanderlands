@@ -96,6 +96,8 @@ pub enum Action {
     /// On a screen with slots, move the stack of the slot between the backpack
     /// and the hotbar.
     MoveStack,
+    /// With a text field selected, show or hide the on-screen keyboard.
+    ToggleKeyboard,
     /// On a screen with slots, what a click with shift held does: craft as
     /// many as possible, or take a full stack from the item list.
     TakeMost,
@@ -161,6 +163,7 @@ impl Action {
             Self::TakeStack => (&[], &[MouseButton::Left], &[Pad::South]),
             Self::TakeHalf => (&[], &[MouseButton::Right], &[Pad::West]),
             Self::MoveStack => (&[], &[], &[Pad::North]),
+            Self::ToggleKeyboard => (&[], &[], &[Pad::West]),
             // With the mouse it is shift and a click, and a click outside the
             // panels (`crate::hud::inventory_screen`).
             Self::TakeMost => (&[], &[], &[Pad::RightThumb]),
@@ -184,6 +187,7 @@ impl Plugin for ControllerPlugin {
         app.init_resource::<Step>()
             .init_resource::<InputInUse>()
             .init_resource::<HeldOver>()
+            .init_resource::<ControllerTaken>()
             .add_systems(
                 PreUpdate,
                 (step_in_direction, note_input_in_use, note_held_over)
@@ -328,13 +332,19 @@ fn note_input_in_use(
     }
 }
 
+/// Whether the on-screen keyboard has the controller in this frame
+/// ([`crate::menu::on_screen_keyboard`]): what is pressed on it then does
+/// nothing to the screen below.
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct ControllerTaken(pub bool);
+
 /// The controller buttons that were held outside play and are not let go yet.
 #[derive(Resource, Debug, Default)]
-struct HeldOver(HashSet<GamepadButton>);
+pub(crate) struct HeldOver(HashSet<GamepadButton>);
 
 /// A button held while a screen closes needs a new press to act in play: the
 /// bottom face button that presses **Resume** does not also jump.
-fn note_held_over(
+pub(crate) fn note_held_over(
     app: Option<Res<State<AppState>>>,
     pause: Option<Res<State<PauseState>>>,
     overlay: Option<Res<State<InGameOverlay>>>,
@@ -359,6 +369,7 @@ pub struct Controls<'w, 's> {
     controllers: Query<'w, 's, &'static Gamepad>,
     step: Option<Res<'w, Step>>,
     held_over: Option<Res<'w, HeldOver>>,
+    taken: Option<Res<'w, ControllerTaken>>,
 }
 
 impl Controls<'_, '_> {
@@ -372,15 +383,20 @@ impl Controls<'_, '_> {
         } = action.bindings();
         any(self.keys.as_deref(), keys, ButtonInput::pressed)
             || any(self.mouse.as_deref(), mouse, ButtonInput::pressed)
-            || self.controllers.iter().any(|pad| {
-                any(Some(pad.digital()), controller, |pad, button| {
-                    pad.pressed(button) && !self.is_held_over(button)
+            || !self.is_taken()
+                && self.controllers.iter().any(|pad| {
+                    any(Some(pad.digital()), controller, |pad, button| {
+                        pad.pressed(button) && !self.is_held_over(button)
+                    })
                 })
-            })
     }
 
     fn is_held_over(&self, button: GamepadButton) -> bool {
         (self.held_over.as_ref()).is_some_and(|over| over.0.contains(&button))
+    }
+
+    fn is_taken(&self) -> bool {
+        self.taken.as_ref().is_some_and(|taken| taken.0)
     }
 
     /// Whether a key or button of `action` went down in this frame.
@@ -396,8 +412,15 @@ impl Controls<'_, '_> {
     }
 
     /// [`Controls::just_pressed`] for the controller alone. A direction also
-    /// counts at each step of the left stick and of a held direction.
+    /// counts at each step of the left stick and of a held direction. Nothing
+    /// counts while the on-screen keyboard has the controller.
     pub fn just_pressed_on_controller(&self, action: Action) -> bool {
+        !self.is_taken() && self.just_pressed_for_keyboard(action)
+    }
+
+    /// [`Controls::just_pressed_on_controller`] for the on-screen keyboard
+    /// itself.
+    pub(crate) fn just_pressed_for_keyboard(&self, action: Action) -> bool {
         let buttons = action.bindings().controller;
         self.step
             .as_ref()

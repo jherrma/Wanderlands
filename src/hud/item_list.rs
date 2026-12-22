@@ -13,20 +13,21 @@
 //! sees a key go down ([`keep_keys_in_field`]).
 
 use bevy::input::InputSystems;
-use bevy::input::keyboard::KeyboardInput;
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
 use bevy::ui::RelativeCursorPosition;
 
 use crate::app_state::InGameOverlay;
 use crate::assets::lookup::AssetLookup;
+use crate::controls::{InputInUse, ReadsControllers};
 use crate::inventory::pointer::{HeldStack, pick_item};
 use crate::items::list::every_item;
 use crate::items::names::item_name;
 use crate::items::stack::ItemStack;
+use crate::menu::on_screen_keyboard::OnScreenKeyboard;
 use crate::menu::scrollbar::{SCROLLBAR_ROOM, scrollbar};
 use crate::menu::submenu::{panel_head, panel_over};
-use crate::menu::text_field::{TextField, text_field, type_key};
+use crate::menu::text_field::{TextField, Typing, add_typing, text_field, type_key};
 use crate::modes::{GameMode, creative};
 use crate::scripting::content;
 use crate::theme::{PANEL_PADDING, Paint};
@@ -79,10 +80,16 @@ pub(super) struct ItemListPlugin;
 
 impl Plugin for ItemListPlugin {
     fn build(&self, app: &mut App) {
-        app.add_message::<KeyboardInput>()
-            // The input plugin adds it in the game; a test app may not have it.
-            .add_message::<MouseWheel>()
-            .add_systems(PreUpdate, keep_keys_in_field.after(InputSystems))
+        add_typing(app);
+        // The input plugin adds it in the game; a test app may not have it.
+        app.add_message::<MouseWheel>()
+            .add_systems(
+                PreUpdate,
+                // A key press makes the keyboard the input in use first.
+                keep_keys_in_field
+                    .after(InputSystems)
+                    .after(ReadsControllers),
+            )
             .add_systems(
                 Update,
                 (
@@ -185,11 +192,13 @@ fn keep_keys_in_field(
 }
 
 /// A click into the search field, or the confirm button of a controller on it,
-/// makes it take the keys, a click elsewhere ends
-/// that, and what the player types goes into it.
+/// makes it take the keys and the controller shows the on-screen keyboard, a
+/// click elsewhere ends that, and what the player types goes into it.
 fn type_search(
     presses: SlotPresses,
-    mut typed: MessageReader<KeyboardInput>,
+    mut typed: Typing,
+    in_use: Option<Res<InputInUse>>,
+    keyboard: Option<ResMut<OnScreenKeyboard>>,
     mut fields: Query<(&mut TextField, &RelativeCursorPosition), With<ItemSearch>>,
 ) {
     let clicked = !presses.buttons().is_empty();
@@ -199,8 +208,8 @@ fn type_search(
     };
     let mut wanted = field.clone();
     if wanted.focused {
-        for input in typed.read() {
-            type_key(&mut wanted.typed, input, |text| {
+        for stroke in typed.read() {
+            type_key(&mut wanted.typed, &stroke, |text| {
                 text.chars().count() <= LONGEST_SEARCH
             });
         }
@@ -209,6 +218,12 @@ fn type_search(
     }
     if clicked {
         wanted.focused = pointer.cursor_over();
+        if wanted.focused
+            && in_use.is_some_and(|in_use| *in_use == InputInUse::Controller)
+            && let Some(mut keyboard) = keyboard
+        {
+            keyboard.show(&wanted.typed);
+        }
     }
     field.set_if_neq(wanted);
 }
@@ -307,7 +322,7 @@ pub(super) fn pick_items(
 mod tests {
     use bevy::camera::visibility::VisibilityPlugin;
     use bevy::input::ButtonState;
-    use bevy::input::keyboard::{Key, NativeKey};
+    use bevy::input::keyboard::{Key, KeyboardInput, NativeKey};
     use bevy::input::mouse::MouseButtonInput;
     use bevy::mesh::MeshPlugin;
     use bevy::window::PrimaryWindow;

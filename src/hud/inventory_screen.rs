@@ -44,6 +44,7 @@ use crate::blocks::kinds::workbench::{GRID_HEIGHT, GRID_WIDTH};
 use crate::inventory::pointer::{DropHeldStack, HeldStack};
 use crate::inventory::{CRAFTING_SIZE, GRID_COLUMNS, GRID_ROWS, Inventory, Slot};
 use crate::menu::fit::WINDOW_ROOM;
+use crate::menu::on_screen_keyboard::PanelGroup;
 use crate::menu::submenu::{panel_head, panel_over};
 use crate::player::cursor::{hold_cursor_in_play, release_cursor};
 use crate::save::load::ChunkStore;
@@ -147,6 +148,7 @@ fn panel_scale(window: Vec2, size: Vec2) -> f32 {
 /// The panels of a screen with slots, side by side, and the room they take
 /// together at full size. They are drawn smaller as one.
 #[derive(Component, Debug)]
+#[require(PanelGroup)]
 struct SidePanels(Vec2);
 
 /// Draws the panels of the open screen smaller while they do not fit. Only the
@@ -163,7 +165,12 @@ fn fit_panel(
     let window = window.size() / scale.map_or(1.0, |scale| scale.0);
     for (size, mut drawn) in &mut panels {
         let fits = panel_scale(window, size.0);
-        drawn.set_if_neq(UiTransform::from_scale(Vec2::splat(fits)));
+        // The on-screen keyboard moves them ([`PanelGroup`]).
+        let wanted = UiTransform {
+            scale: Vec2::splat(fits),
+            ..*drawn
+        };
+        drawn.set_if_neq(wanted);
     }
 }
 
