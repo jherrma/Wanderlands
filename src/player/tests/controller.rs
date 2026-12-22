@@ -4,6 +4,7 @@
 use bevy::input::InputPlugin;
 
 use super::*;
+use crate::controls::bindings::{Bindings, Trigger};
 use crate::controls::simulated::{connect, push_stick, set_button, set_key, set_mouse_button, tap};
 
 const LEFT: bool = true;
@@ -425,4 +426,34 @@ fn the_button_that_closes_a_screen_does_not_also_jump() {
     set_button(&mut app, pad, GamepadButton::South, true);
     update(&mut app, 4);
     assert!(player_body(&mut app).feet.y > ground, "pressed anew");
+}
+
+#[test]
+fn changed_keys_and_buttons_work_in_play_at_once() {
+    // specification/CONTROLS.md, Changing the keys: running follows the key that
+    // moves forwards.
+    let (mut app, pad) = play(GameMode::Survival, Yard::default());
+    set_key(&mut app, KeyCode::KeyW, true);
+    let walked = moved_in_a_second(&mut app).length();
+    let mut bindings = app.world_mut().resource_mut::<Bindings>();
+    bindings.give_trigger(Action::Forward, Trigger::Key(KeyCode::KeyI), None);
+    bindings.give_button(Action::Jump, GamepadButton::DPadUp);
+    assert_eq!(moved_in_a_second(&mut app), Vec3::ZERO, "W, still held");
+    set_key(&mut app, KeyCode::KeyW, false);
+    set_key(&mut app, KeyCode::KeyI, true);
+    let by_new_key = moved_in_a_second(&mut app).length();
+    assert!((by_new_key - walked).abs() < 0.01, "{by_new_key}");
+    for held in [false, true, false, true] {
+        set_key(&mut app, KeyCode::KeyI, held);
+        app.update();
+    }
+    let ran = moved_in_a_second(&mut app).length();
+    assert!(ran > walked * 1.1, "pressed twice: {ran}");
+    let ground = player_body(&mut app).feet.y;
+    set_button(&mut app, pad, GamepadButton::DPadUp, true);
+    update(&mut app, 4);
+    assert!(
+        player_body(&mut app).feet.y > ground,
+        "the new button jumps"
+    );
 }

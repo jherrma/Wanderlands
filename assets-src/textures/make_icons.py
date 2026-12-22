@@ -3,7 +3,8 @@
 
 Original work for Wanderlands, GPL-3.0 (see ATTRIBUTION.md). Uses only the Python standard
 library. Item icons go to `assets/ui/icons/items/<name>.png`, status, warning, button and equipment
-icons to `assets/ui/icons/<name>.png`, the larger pictures of the screens to `assets/ui/pictures/<name>.png`,
+icons to `assets/ui/icons/<name>.png`, those of keys and buttons to
+`assets/ui/icons/controls/<name>.png`, the larger pictures of the screens to `assets/ui/pictures/<name>.png`,
 each at twice the size it has on screen (game-mechanics/INTERFACE.md, Interface: icons: 32 and 16
 units), so that it stays sharp when the interface is drawn larger. Run it from anywhere:
 
@@ -12,7 +13,7 @@ units), so that it stays sharp when the interface is drawn larger. Run it from a
 
 from pathlib import Path
 
-from icon_art import EQUIPMENT, ITEMS, PICTURES_OF_SCREENS, ROW_BUTTONS, STATUS, Icon, Pixels
+from icon_art import CONTROLS, EQUIPMENT, ITEMS, PICTURES_OF_SCREENS, ROW_BUTTONS, STATUS, Icon, Pixels
 from make_block_textures import png_file
 
 ICONS = Path(__file__).resolve().parents[2] / "assets/ui/icons"
@@ -54,6 +55,7 @@ def main() -> None:
         ("", STATUS, 16, 32),
         ("", ROW_BUTTONS, 16, 32),
         ("", EQUIPMENT, 32, 64),
+        ("controls", CONTROLS, 18, 36),
     ]
     count = 0
     for folder, icons, box, size in groups:

@@ -33,12 +33,9 @@
 pub mod drops;
 pub mod pointer;
 
-use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
 
-use crate::app_state::{
-    AppState, InGameOverlay, OpensOverlay, overlay_open, player_controls, playing,
-};
+use crate::app_state::{AppState, InGameOverlay, OpensOverlay, player_controls, playing};
 use crate::blocks::kinds::workbench::{GRID_HEIGHT, GRID_WIDTH};
 use crate::controls::{Action, Controls};
 use crate::crafting::grid::CraftingGrid;
@@ -317,16 +314,13 @@ pub struct InventoryPlugin;
 impl Plugin for InventoryPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<DropHeldStack>()
-            // The input plugin adds it in the game; a test app may not have it.
-            .add_message::<MouseWheel>()
             .add_systems(OnEnter(AppState::InGame), start_inventory)
             .add_systems(OnExit(AppState::InGame), forget_inventory)
             .add_systems(
                 Update,
                 (
-                    select_with_number_keys,
-                    select_with_wheel,
-                    select_with_bumpers.run_if(player_controls),
+                    select_with_slot_keys,
+                    select_beside.run_if(player_controls),
                     toggle_inventory_screen.in_set(OpensOverlay),
                 )
                     .run_if(playing)
@@ -350,15 +344,15 @@ fn forget_inventory(mut commands: Commands) {
     commands.remove_resource::<HeldStack>();
 }
 
-/// How far a scroll reported in pixels, as a touchpad or a smooth wheel
-/// reports it, goes for one step of the wheel. A technical choice, not a
-/// rule of the game.
-const PIXELS_PER_WHEEL_STEP: f32 = 40.0;
-
-/// The keys 1 to 9 choose the hotbar slot in hand, also on the inventory
-/// screen.
-fn select_with_number_keys(keys: Res<ButtonInput<KeyCode>>, mut inventory: ResMut<Inventory>) {
-    if let Some(slot) = HOTBAR_KEYS.iter().position(|&key| keys.just_pressed(key))
+/// The keys of the hotbar slots, 1 to 9 for a new player, choose the slot in
+/// hand, also on the inventory screen.
+fn select_with_slot_keys(
+    controls: Controls,
+    overlay: Option<Res<State<InGameOverlay>>>,
+    mut inventory: ResMut<Inventory>,
+) {
+    let pressed = |slot: &u8| controls.just_pressed_behind(Action::Slot(*slot), overlay.as_deref());
+    if let Some(slot) = (0..HOTBAR_SLOTS as u8).find(pressed).map(usize::from)
         && inventory.selected() != slot
     {
         inventory.select(slot);
@@ -375,52 +369,14 @@ pub fn stepped_slot(selected: usize, steps: i32) -> usize {
     usize::try_from(slot).unwrap_or(0)
 }
 
-/// The steps of the wheel not yet used, as a fraction of one step: what a
-/// touchpad scrolled that does not yet make a whole step.
-#[derive(Default)]
-struct WheelLeft(f32);
-
-/// The mouse wheel moves the hotbar slot in hand during play while no
-/// screen is open: down to the next slot, up to the previous one, one slot
-/// per step, wrapping around at both ends (`specification/CONTROLS.md`,
-/// Inventory and menu). On a screen the wheel is left to that screen, and
-/// what was scrolled there is not saved up for later.
-fn select_with_wheel(
-    mut wheel: MessageReader<MouseWheel>,
-    overlay: Option<Res<State<InGameOverlay>>>,
-    mut left: Local<WheelLeft>,
-    mut inventory: ResMut<Inventory>,
-) {
-    let turned: f32 = wheel
-        .read()
-        .map(|turn| match turn.unit {
-            MouseScrollUnit::Line => turn.y,
-            MouseScrollUnit::Pixel => turn.y / PIXELS_PER_WHEEL_STEP,
-        })
-        .filter(|steps| steps.is_finite())
-        .sum();
-    if overlay_open(overlay.as_deref()) {
-        left.0 = 0.0;
-        return;
-    }
-    // Up (a positive turn) goes back to the previous slot.
-    let total = left.0 - turned;
-    let whole = total.trunc();
-    left.0 = total - whole;
-    // A turn of more steps than the hotbar has slots wraps around anyway.
-    let steps = (whole % HOTBAR_SLOTS as f32) as i32;
-    if steps != 0 {
-        let slot = stepped_slot(inventory.selected(), steps);
-        inventory.select(slot);
-    }
-}
-
-/// The bumpers of a controller move the hotbar slot in hand during play while
-/// no screen is open: the left one to the previous slot, the right one to the
-/// next, one slot per press, wrapping around as the wheel does.
-fn select_with_bumpers(controls: Controls, mut inventory: ResMut<Inventory>) {
-    let steps = i32::from(controls.just_pressed(Action::NextSlot))
-        - i32::from(controls.just_pressed(Action::PreviousSlot));
+/// The mouse wheel and the bumpers of a controller, or what the player gave the
+/// two actions, move the hotbar slot in hand during play while no screen is
+/// open: the wheel turned up and the left bumper to the previous slot, turned
+/// down and the right one to the next, one slot per step or press, wrapping
+/// around at both ends (`specification/CONTROLS.md`, Inventory and menu).
+fn select_beside(controls: Controls, mut inventory: ResMut<Inventory>) {
+    let steps =
+        controls.times_pressed(Action::NextSlot) - controls.times_pressed(Action::PreviousSlot);
     if steps != 0 {
         let slot = stepped_slot(inventory.selected(), steps);
         inventory.select(slot);
@@ -437,20 +393,17 @@ fn toggle_inventory_screen(
     overlay: Option<Res<State<InGameOverlay>>>,
     next: Option<ResMut<NextState<InGameOverlay>>>,
 ) {
-    if !controls.just_pressed(Action::Inventory) {
-        return;
-    }
     let (Some(overlay), Some(mut next)) = (overlay, next) else {
         return;
     };
+    if !controls.just_pressed_behind(Action::Inventory, Some(&overlay)) {
+        return;
+    }
     next.set(match overlay.get() {
         InGameOverlay::None => InGameOverlay::Inventory,
         // E also closes the workbench screen (`specification/CONTROLS.md`)
         // and the furnace screen, which no spec names yet.
         InGameOverlay::Inventory | InGameOverlay::Workbench | InGameOverlay::Furnace => {
-            if !controls.just_pressed_on_keyboard_or_mouse(Action::Inventory) {
-                return;
-            }
             InGameOverlay::None
         }
         // The inventory does not open over the debug world generation
@@ -466,7 +419,8 @@ fn toggle_inventory_screen(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::controls::simulated;
+    use crate::controls::{ControllerPlugin, PIXELS_PER_WHEEL_STEP, simulated};
+    use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
     use bevy::state::app::StatesPlugin;
 
     const DIRT: &str = "wanderlands:item:dirt";
@@ -682,7 +636,7 @@ mod tests {
             .init_state::<AppState>()
             .add_sub_state::<crate::app_state::PauseState>()
             .add_sub_state::<InGameOverlay>()
-            .add_plugins(InventoryPlugin);
+            .add_plugins((ControllerPlugin, InventoryPlugin));
         app.update();
         app.world_mut()
             .resource_mut::<NextState<AppState>>()

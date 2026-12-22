@@ -10,7 +10,7 @@ The tones come from `block_art.py`, and an item that is a block shows the pixels
 picture from there, so the block and its icon stay alike. `make_icons.py` writes the PNG files.
 
 An icon is a list of shapes, painted one over the other, in a box 32 units wide (items and
-equipment) or 16 units wide (status, warning and row buttons).
+equipment), 16 units wide (status, warning and row buttons) or 18 units wide (keys and buttons).
 """
 
 import math
@@ -32,12 +32,19 @@ class Rect:
     h: float
     fill: str
     r: float = 0
+    ring: float = 0  # the width of the ring, inwards; 0 is a filled rectangle
+    left_r: float | None = None  # the rounding of the two upper corners, where it is another than `r`
+    right_r: float | None = None
 
     def distance(self, px: float, py: float) -> float:
         """How far (px, py) lies outside the shape; below zero inside it."""
-        dx = abs(px - self.x - self.w / 2) - self.w / 2 + self.r
-        dy = abs(py - self.y - self.h / 2) - self.h / 2 + self.r
-        return math.hypot(max(dx, 0), max(dy, 0)) + min(max(dx, dy), 0) - self.r
+        left, top = px < self.x + self.w / 2, py < self.y + self.h / 2
+        upper = self.left_r if left else self.right_r
+        r = upper if top and upper is not None else self.r
+        dx = abs(px - self.x - self.w / 2) - self.w / 2 + r
+        dy = abs(py - self.y - self.h / 2) - self.h / 2 + r
+        outside = math.hypot(max(dx, 0), max(dy, 0)) + min(max(dx, dy), 0) - r
+        return max(outside, -outside - self.ring) if self.ring else outside
 
 
 @dataclass(frozen=True)
@@ -70,11 +77,12 @@ def near_line(px: float, py: float, a: Point, b: Point) -> float:
 
 @dataclass(frozen=True)
 class Shape:
-    """A filled shape with straight edges; `r` widens it with round corners."""
+    """A shape with straight edges; `r` widens it with round corners."""
 
     points: tuple[Point, ...]
     fill: str
     r: float = 0
+    ring: float = 0  # the width of the ring, inwards; 0 is a filled shape
 
     def distance(self, px: float, py: float) -> float:
         inside, near = False, math.inf
@@ -83,7 +91,8 @@ class Shape:
             if (a[1] > py) != (b[1] > py):
                 if px < (b[0] - a[0]) * (py - a[1]) / (b[1] - a[1]) + a[0]:
                     inside = not inside
-        return (-near if inside else near) - self.r
+        outside = (-near if inside else near) - self.r
+        return max(outside, -outside - self.ring) if self.ring else outside
 
 
 @dataclass(frozen=True)
@@ -629,6 +638,81 @@ ROW_BUTTONS: dict[str, Icon] = {
         Rect(2, 3, 12, 2, WHITE, 1),
         shape("3.5 6.5 12.5 6.5 11.5 15 4.5 15", WHITE),
     ],
+}
+
+# The pictures of the keys, the mouse and the buttons of a controller, by their place on it, in a box
+# 18 units wide, as the mockups of the screen for changing them draw them (key_bindings.py).
+FAINT = "#FFFFFF99"  # the parts beside the one that is meant
+
+
+def mouse(*part: Rect) -> Icon:
+    return [Rect(3, 0.5, 12, 17, WHITE, 6, ring=1.5), *part]
+
+
+def face_button(place: str) -> Icon:
+    places = {"top": (6, 0), "left": (0, 6), "right": (12, 6), "bottom": (6, 12)}
+    return [
+        Ellipse(x, y, 6, 6, WHITE)
+        if name == place
+        else Ellipse(x + 0.5, y + 0.5, 5, 5, FAINT, ring=1.2)
+        for name, (x, y) in places.items()
+    ]
+
+
+def d_pad(x: float, y: float) -> Icon:
+    cross = points("6 1 12 1 12 6 17 6 17 12 12 12 12 17 6 17 6 12 1 12 1 6 6 6")
+    return [Shape(cross, FAINT, ring=1.2), Rect(x, y, 6, 6, WHITE, 1)]
+
+
+def shoulders(side: str, y: float, h: float, outer: float) -> Icon:
+    """Both shoulders of a controller; the one meant is filled."""
+    return [
+        Rect(
+            *(x, y, 8, h, WHITE if name == side else FAINT, 2),
+            ring=0 if name == side else 1.2,
+            left_r=outer if name == "left" else 2,
+            right_r=outer if name == "right" else 2,
+        )
+        for name, x in (("left", 0), ("right", 10))
+    ]
+
+
+def middle_button(side: str) -> Icon:
+    """The two small buttons in the middle of a controller; the one meant is filled."""
+    return [
+        Rect(0, 3, 18, 12, FAINT, 6, ring=1.2),
+        *[
+            Ellipse(x - 0.5, 6.5, 5, 5, WHITE)
+            if name == side
+            else Ellipse(x + 0.5, 7.5, 3, 3, FAINT, ring=1)
+            for name, x in (("left", 4), ("right", 10))
+        ],
+    ]
+
+
+STICK_RIM = Ellipse(1, 1, 16, 16, WHITE, ring=1.5)
+CONTROLS: dict[str, Icon] = {
+    "key": [Rect(1, 2, 16, 14, WHITE, 4, ring=1.5), Rect(5, 11, 8, 1.5, WHITE)],
+    "mouse": mouse(Rect(8.25, 4, 1.5, 4, WHITE)),
+    "mouse_left": mouse(Rect(3.5, 1, 5, 7, WHITE, 0, left_r=5)),
+    "mouse_right": mouse(Rect(9.5, 1, 5, 7, WHITE, 0, right_r=5)),
+    "mouse_wheel": mouse(Rect(7.5, 3.5, 3, 6, WHITE, 1.5)),
+    **{f"face_{place}": face_button(place) for place in ("top", "left", "right", "bottom")},
+    "d_pad_up": d_pad(6, 1),
+    "d_pad_down": d_pad(6, 11),
+    "d_pad_left": d_pad(1, 6),
+    "d_pad_right": d_pad(11, 6),
+    **{f"trigger_{side}": shoulders(side, 1, 16, 7) for side in ("left", "right")},
+    **{f"bumper_{side}": shoulders(side, 6, 7, 5) for side in ("left", "right")},
+    "stick": [STICK_RIM, Ellipse(5, 5, 8, 8, WHITE)],
+    "stick_pressed": [
+        STICK_RIM,
+        shape("7.75 4 10.25 4 10.25 8.5 13 8.5 9 13.5 5 8.5 7.75 8.5", WHITE),
+    ],
+    "view": middle_button("left"),
+    "menu": middle_button("right"),
+    # Drawn 18 across as the others, for a place 12 across.
+    "lock": [Rect(4.5, 0.75, 9, 12, WHITE, 4.5, ring=1.95), Rect(1.5, 7.5, 15, 10.5, WHITE, 3)],
 }
 
 EQUIPMENT: dict[str, Icon] = {

@@ -4,8 +4,8 @@
 //! The systems of play ask [`Controls`] whether an [`Action`] is held or was
 //! just triggered, never a device, so the keyboard, the mouse and every
 //! connected controller do the same thing through the same code, and work side
-//! by side. What triggers each action is stated in one place,
-//! [`Action::bindings`].
+//! by side. What triggers each action is stated in one place, [`Bindings`], and
+//! the player can change it (`crate::menu::bindings_page`).
 //!
 //! A controller is known by the places of its buttons, which the engine names
 //! alike on every platform: `South` is the bottom face button, `East` the
@@ -18,13 +18,21 @@ use std::time::Duration;
 
 use bevy::ecs::system::SystemParam;
 use bevy::input::InputSystems;
-use bevy::input::mouse::AccumulatedMouseMotion;
+use bevy::input::mouse::{AccumulatedMouseMotion, MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
 
-use crate::app_state::{AppState, InGameOverlay, PauseState, player_controls};
+use crate::app_state::{AppState, InGameOverlay, PauseState, overlay_open, player_controls};
+use crate::storage::DataFolder;
+
+pub mod bindings;
+pub mod names;
 
 #[cfg(test)]
 pub mod simulated;
+#[cfg(test)]
+mod tests;
+
+use bindings::{Bindings, Moments, Trigger};
 
 /// How far a stick may be off its centre and still count as at rest, as a
 /// part of its full way (`game-mechanics/CONTROLLER.md`).
@@ -70,12 +78,14 @@ pub enum Action {
     PreviousSlot,
     /// Take the next hotbar slot in hand.
     NextSlot,
+    /// Take the hotbar slot of this number, from 0, in hand.
+    Slot(u8),
     /// Open the in-game menu, or close the message area.
     PauseMenu,
     /// Open the message area.
     OpenMessages,
-    /// Close the message area, besides [`Action::PauseMenu`].
-    CloseMessages,
+    /// Show or hide the debug overlay.
+    DebugOverlay,
     /// Move the selection of a screen, or the value of the selected control.
     /// The left stick does it too, and either goes on while it is held.
     MenuUp,
@@ -113,84 +123,33 @@ const DIRECTIONS: [Action; 4] = [
     Action::MenuRight,
 ];
 
-/// What triggers an action: any one of these.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Bindings {
-    pub keys: &'static [KeyCode],
-    pub mouse: &'static [MouseButton],
-    pub controller: &'static [GamepadButton],
-}
-
-impl Action {
-    /// The keys and buttons a new player starts with
-    /// (`specification/CONTROLS.md`, Default layout). Moving and looking have
-    /// no controller button: they are on the two sticks.
-    pub const fn bindings(self) -> Bindings {
-        use GamepadButton as Pad;
-        use KeyCode as Key;
-        let (keys, mouse, controller): (
-            &'static [KeyCode],
-            &'static [MouseButton],
-            &'static [GamepadButton],
-        ) = match self {
-            Self::Forward => (&[Key::KeyW], &[], &[]),
-            Self::Back => (&[Key::KeyS], &[], &[]),
-            Self::Left => (&[Key::KeyA], &[], &[]),
-            Self::Right => (&[Key::KeyD], &[], &[]),
-            Self::Jump => (&[Key::Space], &[], &[Pad::South]),
-            Self::Duck => (&[Key::ControlLeft, Key::ControlRight], &[], &[Pad::East]),
-            Self::KeepFooting => (&[Key::ShiftLeft, Key::ShiftRight], &[], &[Pad::DPadLeft]),
-            Self::Run => (&[], &[], &[Pad::LeftThumb]),
-            Self::Break => (&[], &[MouseButton::Left], &[Pad::RightTrigger2]),
-            Self::Use => (&[], &[MouseButton::Right], &[Pad::LeftTrigger2]),
-            Self::Inventory => (&[crate::inventory::INVENTORY_KEY], &[], &[Pad::North]),
-            Self::Drop => (&[crate::inventory::drops::DROP_KEY], &[], &[Pad::DPadDown]),
-            // The controller's way to drop a whole stack is an open question
-            // of the spec.
-            Self::WholeStack => (&[Key::ControlLeft, Key::ControlRight], &[], &[]),
-            Self::PreviousSlot => (&[], &[], &[Pad::LeftTrigger]),
-            Self::NextSlot => (&[], &[], &[Pad::RightTrigger]),
-            Self::PauseMenu => (&[Key::Escape], &[], &[Pad::Start]),
-            Self::OpenMessages => (&crate::messages::MESSAGES_KEYS, &[], &[Pad::Select]),
-            Self::CloseMessages => (&[], &[], &[Pad::Select, Pad::East]),
-            Self::MenuUp => (&[Key::ArrowUp], &[], &[Pad::DPadUp]),
-            Self::MenuDown => (&[Key::ArrowDown], &[], &[Pad::DPadDown]),
-            Self::MenuLeft => (&[Key::ArrowLeft], &[], &[Pad::DPadLeft]),
-            Self::MenuRight => (&[Key::ArrowRight], &[], &[Pad::DPadRight]),
-            Self::Confirm => (&crate::menu::navigation::CONFIRM_KEYS, &[], &[Pad::South]),
-            Self::ConfirmWithoutSpace => (&[Key::Enter, Key::NumpadEnter], &[], &[Pad::South]),
-            Self::Cancel => (&[crate::menu::submenu::BACK_KEY], &[], &[Pad::East]),
-            Self::TakeStack => (&[], &[MouseButton::Left], &[Pad::South]),
-            Self::TakeHalf => (&[], &[MouseButton::Right], &[Pad::West]),
-            Self::MoveStack => (&[], &[], &[Pad::North]),
-            Self::ToggleKeyboard => (&[], &[], &[Pad::West]),
-            // With the mouse it is shift and a click, and a click outside the
-            // panels (`crate::hud::inventory_screen`).
-            Self::TakeMost => (&[], &[], &[Pad::RightThumb]),
-            Self::DropTaken => (&[], &[], &[Pad::Select]),
-        };
-        Bindings {
-            keys,
-            mouse,
-            controller,
-        }
-    }
-}
-
 /// Reads from the controllers what a single look at them does not tell: the
-/// steps of a held direction, the device in use and the buttons held over from a
-/// screen.
+/// steps of a held direction, the device in use, the buttons held over from a
+/// screen and the steps of the mouse wheel. It also loads the bindings: added
+/// after the storage plugin, whose data folder they are in.
 pub struct ControllerPlugin;
 
 impl Plugin for ControllerPlugin {
     fn build(&self, app: &mut App) {
+        if !app.world().contains_resource::<Bindings>() {
+            let bindings = bindings::load_bindings(app.world().get_resource::<DataFolder>());
+            app.insert_resource(bindings);
+        }
         app.init_resource::<Step>()
             .init_resource::<InputInUse>()
             .init_resource::<HeldOver>()
+            .init_resource::<WheelSteps>()
+            // The input plugin adds it in the game; a test app may not have it.
+            .add_message::<MouseWheel>()
             .init_resource::<ControllerTaken>()
             .add_systems(
                 PreUpdate,
-                (step_in_direction, note_input_in_use, note_held_over)
+                (
+                    step_in_direction,
+                    note_input_in_use,
+                    note_held_over,
+                    count_wheel_steps,
+                )
                     .chain()
                     .in_set(ReadsControllers)
                     .after(InputSystems),
@@ -231,6 +190,7 @@ struct HeldDirection {
 )]
 fn step_in_direction(
     controllers: Query<&Gamepad>,
+    bindings: Res<Bindings>,
     time: Option<Res<Time<Real>>>,
     in_use: Res<InputInUse>,
     app: Option<Res<State<AppState>>>,
@@ -240,8 +200,8 @@ fn step_in_direction(
     mut hold: Local<HeldDirection>,
 ) {
     let on_pad = |action: Action, is: fn(&ButtonInput<GamepadButton>, GamepadButton) -> bool| {
-        let buttons = action.bindings().controller;
-        (controllers.iter()).any(|pad| any(Some(pad.digital()), buttons, is))
+        (bindings.button(action))
+            .is_some_and(|button| (controllers.iter()).any(|pad| is(pad.digital(), button)))
     };
     let held = |action: &Action| on_pad(*action, ButtonInput::pressed);
     let pressed = DIRECTIONS
@@ -360,35 +320,122 @@ pub(crate) fn note_held_over(
     }
 }
 
+/// How far a scroll reported in pixels, as a touchpad or a smooth wheel
+/// reports it, goes for one step of the wheel. A technical choice, not a
+/// rule of the game.
+pub const PIXELS_PER_WHEEL_STEP: f32 = 40.0;
+
+/// How many steps the messages of `wheel` turn the mouse wheel up, away from the
+/// player; below zero, down.
+pub fn wheel_turn(wheel: &mut MessageReader<MouseWheel>) -> f32 {
+    wheel
+        .read()
+        .map(|turn| match turn.unit {
+            MouseScrollUnit::Line => turn.y,
+            MouseScrollUnit::Pixel => turn.y / PIXELS_PER_WHEEL_STEP,
+        })
+        .filter(|steps| steps.is_finite())
+        .sum()
+}
+
+/// The whole steps the mouse wheel was turned up in this frame of play; below
+/// zero, down. On a screen the wheel is left to that screen.
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
+struct WheelSteps(i32);
+
+/// Counts the steps of the wheel. What a touchpad scrolled that does not yet
+/// make a whole step waits for the rest, but what was scrolled on a screen is
+/// not saved up for after it.
+fn count_wheel_steps(
+    app: Option<Res<State<AppState>>>,
+    pause: Option<Res<State<PauseState>>>,
+    overlay: Option<Res<State<InGameOverlay>>>,
+    mut wheel: MessageReader<MouseWheel>,
+    mut steps: ResMut<WheelSteps>,
+    mut left: Local<f32>,
+) {
+    let turned = wheel_turn(&mut wheel);
+    let whole = if player_controls(app, pause, overlay) {
+        let total = *left + turned;
+        *left = total.fract();
+        total.trunc()
+    } else {
+        *left = 0.0;
+        0.0
+    };
+    // A cast keeps to the range of the number.
+    steps.set_if_neq(WheelSteps(whole as i32));
+}
+
 /// The input of the keyboard, the mouse and every connected controller, read
 /// as actions. A device the app does not have triggers nothing.
 #[derive(SystemParam)]
 pub struct Controls<'w, 's> {
     keys: Option<Res<'w, ButtonInput<KeyCode>>>,
     mouse: Option<Res<'w, ButtonInput<MouseButton>>>,
+    wheel: Option<Res<'w, WheelSteps>>,
     controllers: Query<'w, 's, &'static Gamepad>,
+    bindings: Option<Res<'w, Bindings>>,
     step: Option<Res<'w, Step>>,
     held_over: Option<Res<'w, HeldOver>>,
     taken: Option<Res<'w, ControllerTaken>>,
 }
 
 impl Controls<'_, '_> {
+    /// What triggers each action.
+    fn bindings(&self) -> &Bindings {
+        self.bindings.as_deref().unwrap_or(&bindings::DEFAULTS)
+    }
+
     /// Whether a key or button of `action` is held. A controller button held
-    /// since before play went on does not count.
+    /// since before play went on does not count, and a turn of the mouse wheel
+    /// holds for its frame.
     pub fn pressed(&self, action: Action) -> bool {
-        let Bindings {
-            keys,
-            mouse,
-            controller,
-        } = action.bindings();
-        any(self.keys.as_deref(), keys, ButtonInput::pressed)
-            || any(self.mouse.as_deref(), mouse, ButtonInput::pressed)
+        self.on_keyboard_or_mouse(action, ButtonInput::pressed, ButtonInput::pressed)
             || !self.is_taken()
-                && self.controllers.iter().any(|pad| {
-                    any(Some(pad.digital()), controller, |pad, button| {
-                        pad.pressed(button) && !self.is_held_over(button)
-                    })
+                && self.on_controller(action, |pad, button| {
+                    pad.pressed(button) && !self.is_held_over(button)
                 })
+    }
+
+    /// Whether the keyboard or the mouse has a key or button of `action` in the
+    /// state asked for, or the wheel was turned for it.
+    fn on_keyboard_or_mouse(
+        &self,
+        action: Action,
+        key_is: fn(&ButtonInput<KeyCode>, KeyCode) -> bool,
+        button_is: fn(&ButtonInput<MouseButton>, MouseButton) -> bool,
+    ) -> bool {
+        let bindings = self.bindings();
+        (self.keys.as_deref())
+            .is_some_and(|keys| bindings.keys(action).any(|key| key_is(keys, key)))
+            || match bindings.trigger(action) {
+                Some(Trigger::Mouse(button)) => {
+                    (self.mouse.as_deref()).is_some_and(|mouse| button_is(mouse, button))
+                }
+                Some(Trigger::WheelUp | Trigger::WheelDown) => self.wheel_steps(action) > 0,
+                Some(Trigger::Key(_)) | None => false,
+            }
+    }
+
+    /// Whether a controller has the button of `action` in the state `is`.
+    fn on_controller(
+        &self,
+        action: Action,
+        is: impl Fn(&ButtonInput<GamepadButton>, GamepadButton) -> bool,
+    ) -> bool {
+        (self.bindings().button(action))
+            .is_some_and(|button| self.controllers.iter().any(|pad| is(pad.digital(), button)))
+    }
+
+    /// How many steps the wheel was turned in this frame for `action`.
+    fn wheel_steps(&self, action: Action) -> i32 {
+        let up = self.wheel.as_ref().map_or(0, |wheel| wheel.0);
+        match self.bindings().trigger(action) {
+            Some(Trigger::WheelUp) => up.max(0),
+            Some(Trigger::WheelDown) => up.saturating_neg().max(0),
+            _ => 0,
+        }
     }
 
     fn is_held_over(&self, button: GamepadButton) -> bool {
@@ -404,11 +451,35 @@ impl Controls<'_, '_> {
         self.just_pressed_on_keyboard_or_mouse(action) || self.just_pressed_on_controller(action)
     }
 
+    /// How often `action` was triggered in this frame: once for a press, and once
+    /// for each step of the wheel.
+    pub fn times_pressed(&self, action: Action) -> i32 {
+        let pressed = i32::from(self.just_pressed(action));
+        self.wheel_steps(action).max(pressed)
+    }
+
+    /// [`Controls::just_pressed`] for an action of play that also works while
+    /// the screen `overlay` is open. There only its key does it: the mouse and
+    /// the controller belong to the screen, and so does Shift, which clicks go
+    /// with.
+    pub fn just_pressed_behind(
+        &self,
+        action: Action,
+        overlay: Option<&State<InGameOverlay>>,
+    ) -> bool {
+        if !overlay_open(overlay) {
+            return self.just_pressed(action);
+        }
+        const SHIFT: [KeyCode; 2] = [KeyCode::ShiftLeft, KeyCode::ShiftRight];
+        let mut keys = self.bindings().keys(action);
+        (self.keys.as_deref()).is_some_and(|pressed| {
+            keys.any(|key| pressed.just_pressed(key) && !SHIFT.contains(&key))
+        })
+    }
+
     /// [`Controls::just_pressed`] for the keys and mouse buttons alone.
     pub fn just_pressed_on_keyboard_or_mouse(&self, action: Action) -> bool {
-        let Bindings { keys, mouse, .. } = action.bindings();
-        any(self.keys.as_deref(), keys, ButtonInput::just_pressed)
-            || any(self.mouse.as_deref(), mouse, ButtonInput::just_pressed)
+        self.on_keyboard_or_mouse(action, ButtonInput::just_pressed, ButtonInput::just_pressed)
     }
 
     /// [`Controls::just_pressed`] for the controller alone. A direction also
@@ -421,14 +492,19 @@ impl Controls<'_, '_> {
     /// [`Controls::just_pressed_on_controller`] for the on-screen keyboard
     /// itself.
     pub(crate) fn just_pressed_for_keyboard(&self, action: Action) -> bool {
-        let buttons = action.bindings().controller;
         self.step
             .as_ref()
             .is_some_and(|step| step.0 == Some(action))
-            || self
-                .controllers
-                .iter()
-                .any(|pad| any(Some(pad.digital()), buttons, ButtonInput::just_pressed))
+            || self.on_controller(action, ButtonInput::just_pressed)
+    }
+
+    /// [`Controls::just_pressed_on_controller`] for an action of play on a
+    /// screen, whose own actions, those of `moments`, come first: a button that
+    /// does one of them does not do `action` too.
+    pub fn just_pressed_beside(&self, action: Action, moments: Moments) -> bool {
+        let bindings = self.bindings();
+        (bindings.button(action)).is_some_and(|button| !bindings.has_button(button, moments))
+            && self.just_pressed_on_controller(action)
     }
 
     /// Where Tab moves the selection in this frame: one on, one back with Shift

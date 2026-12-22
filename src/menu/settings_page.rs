@@ -3,9 +3,9 @@
 //! menu. Its settings are split into sections by topic (issue #646), in this
 //! order:
 //!
-//! - Input: a slider for the mouse sensitivity, in percent, and one for the
-//!   turn speed of a controller's right stick, in degrees per second (issue
-//!   #273).
+//! - Input: a slider for the mouse sensitivity, in percent, one for the turn
+//!   speed of a controller's right stick, in degrees per second (issue #273),
+//!   and the button that opens the keys and buttons (issue #75).
 //! - Sound: a slider for the loudness of all sounds, in percent
 //!   (`game-mechanics/SOUND.md`, Loudness setting).
 //! - Graphics: the colour scheme of the interface, a switch with the two
@@ -86,6 +86,11 @@ pub const MOUSE_SENSITIVITY_LABEL: &str = "Mouse sensitivity";
 pub const CONTROLLER_TURN_SPEED_LABEL: &str = "Controller turn speed";
 pub const FIELD_OF_VIEW_LABEL: &str = "Field of view";
 pub const SCRIPT_MEMORY_LABEL: &str = "Script memory";
+/// The row that opens the screen for changing the keys and buttons, which is
+/// that screen's title too, and its button.
+pub const KEYS_LABEL: &str = "Keys and buttons";
+const CHANGE_LABEL: &str = "Change";
+const KEYS_HINT: &str = "What every key, mouse button and controller button does.";
 /// The hint lines of the settings that need one.
 const COLOUR_SCHEME_HINT: &str = "Light or dark interface.";
 const LOUDNESS_HINT: &str = "All sounds, from silent to full.";
@@ -137,6 +142,7 @@ impl SettingsSection {
             SettingsSection::Input => vec![
                 SettingsAction::Slider(SliderKind::MouseSensitivity),
                 SettingsAction::Slider(SliderKind::ControllerTurnSpeed),
+                SettingsAction::KeysAndButtons,
             ],
             SettingsSection::Sound => vec![SettingsAction::Slider(SliderKind::Loudness)],
             SettingsSection::Graphics => [
@@ -508,6 +514,8 @@ pub enum SettingsAction {
     /// down and up while it is selected, and a side of the row's switch
     /// chooses its step. Shadows are a row only where the game offers them.
     Ladder(Ladder),
+    /// Opens the screen for changing the keys and buttons.
+    KeysAndButtons,
     Back,
 }
 
@@ -603,6 +611,11 @@ impl MenuSelection for SettingsSelection {
     }
 }
 
+/// Whether the player comes back from the keys and buttons, so that the page
+/// opens with **Change** selected.
+#[derive(Resource, Debug, Default)]
+pub(super) struct ReturnsFromBindings(pub bool);
+
 /// The root of the settings page.
 #[derive(Component)]
 pub struct SettingsPage;
@@ -665,9 +678,9 @@ struct MemoryWarning;
 struct WarningMark(Option<ColourScheme>);
 
 /// The size of the panel (`game-mechanics/INTERFACE.md`, Interface: screens).
-const PANEL_SIZE: Vec2 = Vec2::new(800.0, 600.0);
+pub(super) const PANEL_SIZE: Vec2 = Vec2::new(800.0, 600.0);
 /// The smallest window that holds the panel at full size.
-const PAGE_NEEDS: Vec2 = Vec2::new(
+pub(super) const PAGE_NEEDS: Vec2 = Vec2::new(
     PANEL_SIZE.x + 2.0 * WINDOW_ROOM,
     PANEL_SIZE.y + 2.0 * WINDOW_ROOM,
 );
@@ -691,7 +704,7 @@ const UNDER_ROWS: f32 = 20.0;
 /// The width of a row, which leaves the scrollbar its room at the right.
 const ROW_WIDTH: f32 = CONTENT_WIDTH - SCROLLBAR_ROOM;
 /// The hairline under a row, the edge of a toggle and that of the warning box.
-const HAIRLINE: f32 = 1.0;
+pub(super) const HAIRLINE: f32 = 1.0;
 /// Between a setting's name and its hint line.
 const UNDER_SETTING: f32 = 6.0;
 /// The width of a slider: the way its knob's middle goes, and half a knob at
@@ -726,6 +739,7 @@ impl Plugin for SettingsPagePlugin {
         app.init_resource::<Settings>()
             .init_resource::<SettingsSelection>()
             .init_resource::<OpenSection>()
+            .init_resource::<ReturnsFromBindings>()
             .add_message::<MouseWheel>()
             .add_systems(
                 OnEnter(MenuScreen::Settings),
@@ -772,10 +786,20 @@ fn page_open(menu: Option<Res<State<MenuScreen>>>, pause: Option<Res<State<Pause
 /// Spawns the page, removed again when `screen` is left.
 fn spawn_page<S: States + Copy>(
     screen: S,
-) -> impl Fn(Commands, ResMut<SettingsSelection>, ResMut<OpenSection>, Res<Settings>) {
-    move |mut commands, mut selection, mut open, settings| {
+) -> impl Fn(
+    Commands,
+    ResMut<SettingsSelection>,
+    ResMut<OpenSection>,
+    ResMut<ReturnsFromBindings>,
+    Res<Settings>,
+) {
+    move |mut commands, mut selection, mut open, mut returns, settings| {
         *selection = SettingsSelection::default();
         *open = OpenSection::default();
+        if std::mem::take(&mut returns.0) {
+            *selection = SettingsSelection(SettingsAction::KeysAndButtons);
+            *open = OpenSection(SettingsSection::Input);
+        }
         let mut page = commands.spawn((SettingsPage, DespawnOnExit(screen), submenu_screen()));
         // Above the menu it was opened from, which is a submenu too.
         page.insert(GlobalZIndex(20));
@@ -845,6 +869,8 @@ fn spawn_row(rows: &mut ChildSpawnerCommands, row: SettingsAction, settings: &Se
         rows.spawn(switch_row(switch, settings));
     } else if row == SettingsAction::ColourScheme {
         rows.spawn(scheme_row(settings.colour_scheme));
+    } else if row == SettingsAction::KeysAndButtons {
+        rows.spawn(keys_row());
     }
 }
 
@@ -963,6 +989,25 @@ fn scheme_row(scheme: ColourScheme) -> impl Bundle {
                 FocusShown(SettingsAction::ColourScheme),
                 children![light, dark],
             ),
+        ],
+    )
+}
+
+/// The row of the keys and buttons: its name and the button that opens their
+/// screen. The row itself does nothing.
+fn keys_row() -> impl Bundle {
+    (
+        Node {
+            flex_shrink: 0.0,
+            border: UiRect::bottom(px(HAIRLINE)),
+            // The focus ring of the button is not cut off.
+            padding: UiRect::right(px(SPACE_TINY)),
+            ..side_by_side(ROW_HEIGHT)
+        },
+        Edge(Paint::SlotEdge),
+        children![
+            setting_name(KEYS_LABEL, KEYS_HINT, ()),
+            foot_button(SettingsAction::KeysAndButtons, CHANGE_LABEL),
         ],
     )
 }
@@ -1756,6 +1801,13 @@ fn on_settings_action(
         // A slider row only takes the selection; its slider and the left
         // and right keys set the value.
         SettingsAction::Slider(_) => {}
+        SettingsAction::KeysAndButtons => {
+            if let (true, Some(mut menu)) = (opened_from_main_menu(menu_state.as_deref()), menu) {
+                menu.set(MenuScreen::KeysAndButtons);
+            } else if let Some(mut pause) = pause {
+                pause.set(PauseScreen::KeysAndButtons);
+            }
+        }
         SettingsAction::Back => {
             go_back(menu, pause, opened_from_main_menu(menu_state.as_deref()));
         }

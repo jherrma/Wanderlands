@@ -96,13 +96,12 @@ pub fn move_input(held: impl Fn(Action) -> bool, stick: Vec2) -> MoveInput {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::controls::bindings::Bindings;
 
     /// The movement of `keys` alone.
     fn keys_input(keys: &ButtonInput<KeyCode>) -> MoveInput {
-        move_input(
-            |action| keys.any_pressed(action.bindings().keys.iter().copied()),
-            Vec2::ZERO,
-        )
+        let bindings = Bindings::default();
+        move_input(|action| keys.any_pressed(bindings.keys(action)), Vec2::ZERO)
     }
 
     const W: MoveInput = MoveInput {

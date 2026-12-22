@@ -204,6 +204,8 @@ pub enum MenuScreen {
     Column,
     WorldList,
     Settings,
+    /// The keys and buttons, which the settings open (`super::bindings_page`).
+    KeysAndButtons,
     /// The new world screen (`super::new_world`).
     NewWorld,
 }
