@@ -208,6 +208,21 @@ impl BlockLight {
         Some(Self { min, size, levels })
     }
 
+    /// The light in the part of the box from `min` to `max`, both included.
+    pub fn within(&self, min: IVec3, max: IVec3) -> Self {
+        let mut levels = Vec::new();
+        for y in min.y..=max.y {
+            for z in min.z..=max.z {
+                levels.extend((min.x..=max.x).map(|x| self.at(IVec3::new(x, y, z))));
+            }
+        }
+        Self {
+            min,
+            size: (max - min + IVec3::ONE).max(IVec3::ZERO),
+            levels,
+        }
+    }
+
     /// The light from blocks at `pos`; 0 outside the box.
     pub fn at(&self, pos: IVec3) -> u8 {
         let at = pos.as_i64vec3() - self.min.as_i64vec3();

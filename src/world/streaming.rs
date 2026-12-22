@@ -20,7 +20,8 @@
 //! (`crate::save::ChunkStore`); without it, unloading a chunk forgets its
 //! changes.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use bevy::platform::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt;
 use std::sync::Arc;
 
