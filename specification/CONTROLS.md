@@ -111,7 +111,7 @@ origin: original.
 ## Block highlight and crosshair
 
 - The block that the centre of the screen points at, within the reach for blocks (`PLAYER.md`), gets a light outline along its edges, with a thin dark line just outside it and a faint light wash on its faces; it is light, not green and not black (`INTERFACE.md`, Crosshair and block highlight). The outline is drawn only on the faces of the block that the player can see.
-- A torch gets the outline around its own thin shape, not around its whole square (`BLOCKS.md`, Torch). A wooden door gets it around its panel only (`game-mechanics/BLOCKS.md`, Blocks: shapes).
+- A torch gets the outline around its own thin shape, not around its whole square (`BLOCKS.md`, Torch). A wooden door gets it around its panel only (`game-mechanics/BLOCKS.md`, Blocks: shapes). Grass that grows as a plant gets it around the shape of its blades only.
 - A creature that the centre of the screen points at, within the reach for hitting (`PLAYER.md`), gets the same small highlight, so the player can see which creature a click will reach (`MOBS.md`).
 - The centre of the screen shows a small crosshair of four short arms around a free centre (`INTERFACE.md`, Crosshair and block highlight).
 
