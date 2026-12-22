@@ -27,17 +27,21 @@ use crate::app_state::{AppState, playing};
 use crate::assets::lookup::AssetLookup;
 use crate::blocks::breaking::{LAVA_ID, WATER_ID, face_texture};
 use crate::blocks::def::{Face, GRASS_BLOCK_ID};
+use crate::blocks::kinds::bed::BED;
 use crate::blocks::kinds::door;
+use crate::blocks::kinds::fence::{self, Joins};
 use crate::blocks::kinds::glass;
 use crate::blocks::kinds::leaves;
 use crate::blocks::kinds::plants::Plant;
 use crate::blocks::kinds::snow::SNOW_ID;
 use crate::blocks::kinds::torch;
+use crate::blocks::shape;
 use crate::blocks::state::NO_STATES;
 use crate::fire::FIRE_ID;
 use crate::settings::Settings;
 
 use super::block_light::{BlockLight, BlockMaterial};
+use super::box_faces::box_faces;
 use super::caves::{CaveLayer, CavesShown, SkyReach};
 use super::chunk_light::ChunkLight;
 use super::crossed_faces::{crossed_faces, plant_faces};
@@ -121,6 +125,15 @@ pub trait DrawnWorld: Resource {
     /// default none, and a door is drawn as a closed door facing north.
     fn door(&self, _pos: IVec3) -> Option<door::Door> {
         None
+    }
+    /// The boxes the fence, the fence gate, stairs or the bed at `pos` is
+    /// built of, each from its lowest corner to its highest, from the lowest
+    /// corner of its square ([`shape::boxes_at`]). By default those of a
+    /// block without states that joins to nothing.
+    fn block_boxes(&self, pos: IVec3) -> Vec<(Vec3, Vec3)> {
+        self.block_id(pos)
+            .map(|id| shape::boxes(id, &NO_STATES, Joins::default()))
+            .unwrap_or_default()
     }
     /// The chunks that are drawn, each by its (x, z) in chunks. By default
     /// the chunks that cover the square of [`DrawnWorld::width`].
@@ -2386,6 +2399,14 @@ struct KindInfo {
     torch: bool,
     /// The wooden door, drawn as a thin panel.
     door: bool,
+    /// The fence, the fence gate, stairs and the bed, drawn as the boxes
+    /// they are built of.
+    boxes: bool,
+    /// The fence and the fence gate, whose posts and rails leave most of the
+    /// ground around them open.
+    fence: bool,
+    /// The bed, whose picture is as high as its model.
+    bed: bool,
     /// Snow, drawn as high as its layers.
     snow: bool,
     /// Whether the look of its faces follows the block's states as well
@@ -2406,6 +2427,9 @@ impl KindInfo {
             snow: id == SNOW_ID,
             torch: id == torch::ID,
             door: id == door::ID,
+            boxes: shape::is_built_of_boxes(id),
+            fence: fence::fence(id).is_some(),
+            bed: id == BED.id,
             follows_states,
         }
     }
@@ -2558,10 +2582,12 @@ impl<'a> Palette<'a> {
             bits |= Block::SOLID;
             // Water, lava, fire, plants and the torch let the light pass
             // (`game-mechanics/BLOCKS.md`, Blocks: plants; Blocks:
-            // properties); a door's thin panel darkens no corner.
+            // properties); a door's thin panel and a fence's posts
+            // and rails darken no corner.
             let passes_light = kind != 0
                 && (info.keeps_its_look
-                    || (cell.see_through && (info.plant.is_some() || info.torch || info.door)));
+                    || (cell.see_through
+                        && (info.plant.is_some() || info.torch || info.door || info.fence)));
             if !passes_light {
                 bits |= Block::DARKENS;
             }
@@ -3106,6 +3132,58 @@ fn add_door_faces<W: DrawnWorld>(
     }
 }
 
+/// Adds the faces of the fence, the fence gate, the stairs or the bed of the
+/// kind numbered `kind` at `pos` to `groups`: those of the boxes it is built
+/// of (`game-mechanics/BLOCKS.md`, Blocks: shapes), but for those on a side of
+/// its square that the block beside it covers.
+fn add_boxes_faces<W: DrawnWorld>(
+    groups: &mut Groups,
+    shown: &Snapshot<W>,
+    pos: IVec3,
+    kind: u32,
+    shading: Shading,
+) {
+    let picture_height = if shown.kind(kind).bed {
+        BED.model_height
+    } else {
+        1.0
+    };
+    let state = shown.look_state(pos, kind);
+    let deep = shown.in_closed_cave(pos);
+    let square = pos.as_vec3();
+    for part in box_faces(&shown.world.block_boxes(pos), picture_height) {
+        let beside = pos.saturating_add(part.normal);
+        if part.on_edge && shown.block(beside).opaque() {
+            continue;
+        }
+        let (texture, _) = shown.face_look(pos, kind, state, part.face);
+        let colours = shading.faces.then(|| {
+            let brightness = face_brightness(part.normal);
+            [[brightness, brightness, brightness, 1.0]; 4]
+        });
+        // Light may not pass through the block's own place, so a face takes
+        // the light in front of it where that is brighter.
+        let lit = shown.light_at(pos).max(shown.light_at(beside));
+        let faces = groups.entry(GroupKey {
+            kind,
+            texture,
+            flowing: false,
+            falling: false,
+            seen: Seen::Both,
+            deep,
+        });
+        faces.push_face(
+            pos,
+            part.corners.map(|corner| (square + corner).to_array()),
+            part.normal,
+            part.uvs,
+            colours,
+            quad_order([OPEN_CORNER; 4]),
+            lit,
+        );
+    }
+}
+
 /// Adds the two upright faces `crossed` ([`crossed_faces`]) of the block at
 /// `pos` to `groups`, each showing the whole picture of the kind `kind`, seen
 /// from both sides (`game-mechanics/BLOCKS.md`, Blocks: plants). In play the
@@ -3215,6 +3293,10 @@ fn add_block_faces<W: DrawnWorld>(
         add_door_faces(groups, shown, pos, kind, shading);
         return;
     }
+    if info.boxes {
+        add_boxes_faces(groups, shown, pos, kind, shading);
+        return;
+    }
     let level = block.level;
     let water = info.water;
     // Water, lava and fire keep their own look (`specification/WORLD.md`,
@@ -3320,6 +3402,21 @@ fn add_block_faces<W: DrawnWorld>(
         let faces = groups.entry(look(Seen::Both));
         faces.push_face(pos, at, normal, uvs, colours, order, lit);
     }
+}
+
+/// The corners of the drawn faces of the block at `pos` of `world`, each with
+/// the texture its face shows.
+#[cfg(test)]
+pub(crate) fn drawn_corners(world: &impl DrawnWorld, pos: IVec3) -> Vec<(Option<String>, Vec3)> {
+    let shown = Snapshot::of(world, pos - IVec3::ONE, pos + IVec3::ONE);
+    let mut groups = Groups::default();
+    add_block_faces(&mut groups, &shown, pos, Shading::NONE);
+    let looks = groups.into_looks(&shown.palette);
+    let corners = looks.into_iter().flat_map(|(look, faces)| {
+        let corner = move |at| (look.texture.clone(), Vec3::from_array(at));
+        faces.positions.into_iter().map(corner)
+    });
+    corners.collect()
 }
 
 #[cfg(test)]

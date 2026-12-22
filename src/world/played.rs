@@ -14,15 +14,16 @@ use crate::blocks::family::is_see_through;
 use crate::blocks::kinds::air::AIR_ID;
 use crate::blocks::kinds::crops::{self, Crop, TILLED_DIRT_ID};
 use crate::blocks::kinds::door::{self, Door, Half};
+use crate::blocks::kinds::fence;
 use crate::blocks::kinds::furnace;
 use crate::blocks::kinds::leaves::{self, Leaves};
 use crate::blocks::kinds::plants::{Plant, placing_replaces};
 use crate::blocks::kinds::snow;
-use crate::blocks::kinds::stairs::Facing;
+use crate::blocks::kinds::stairs::{Facing, Stairs};
 use crate::blocks::kinds::torch::Mount;
 use crate::blocks::kinds::wood::{Log, LogAxis, WoodBlock, WoodKind};
 use crate::blocks::leaf_decay::LeafWorld;
-use crate::blocks::shape::{Shape, shape_at};
+use crate::blocks::shape::{Shape, boxes_at, shape_at};
 use crate::blocks::soil_water::{SoilWorld, Soils};
 use crate::blocks::state::{BlockStates, NO_STATES};
 use crate::blocks::state::{FACING, ORIENTATION, TREE_TYPE};
@@ -355,6 +356,12 @@ impl DrawnWorld for MadeWorld {
         door::door_at(self, pos)
     }
 
+    /// A fence follows the blocks beside it, stairs their facing and a gate
+    /// whether it is open.
+    fn block_boxes(&self, pos: IVec3) -> Vec<(Vec3, Vec3)> {
+        boxes_at(self, pos)
+    }
+
     /// Snow is as high as its layers, a state of the block.
     fn top_height(&self, pos: IVec3) -> f32 {
         if self.block_id(pos) == Some(snow::SNOW_ID) {
@@ -364,7 +371,7 @@ impl DrawnWorld for MadeWorld {
         }
     }
 
-    /// Logs, planks and leaves show the texture of their tree type, a state
+    /// Logs, planks, wooden stairs and leaves show the texture of their tree type, a state
     /// of the block, oak where they are given none; a log shows its rings at
     /// its ends and its bark along it. A furnace shows its front on the side
     /// its facing names, lit while it burns.
@@ -381,8 +388,15 @@ impl DrawnWorld for MadeWorld {
             };
             return (Some(texture.to_owned()), None);
         }
+        if id.is_some_and(|id| fence::fence(id).is_some()) {
+            return (Some(fence::WOOD_TEXTURE.to_owned()), None);
+        }
         let tree = tree_of(states);
         match (id, tree) {
+            (Some(Stairs::WOODEN_ID), Some(tree)) => {
+                let texture = Stairs::Wooden(tree).texture();
+                (texture.map(str::to_owned), None)
+            }
             (Some(id), Some(tree)) if id == WoodKind::Log.id() => {
                 let axis = states
                     .get(ORIENTATION)
@@ -410,6 +424,7 @@ impl DrawnWorld for MadeWorld {
     fn look_follows_states(&self, id: &str) -> bool {
         id == WoodKind::Log.id()
             || id == WoodKind::Planks.id()
+            || id == Stairs::WOODEN_ID
             || id == leaves::ID
             || id == furnace::FURNACE_ID
             || id == door::ID
@@ -1242,6 +1257,51 @@ mod tests {
                 (vec![], Some(sand.clone())),
                 "beside {block}"
             );
+        }
+    }
+
+    #[test]
+    fn blocks_built_of_boxes_are_drawn_in_their_own_shape_and_look() {
+        // game-mechanics/BLOCKS.md, Blocks: shapes; specification/BLOCKS.md,
+        // Stairs and Fence: a stair looks like the planks of its tree type,
+        // a fence like oak. The faces of a block lie on its shape, and the
+        // ground around a fence's post shows.
+        use crate::render::flat_world::drawn_corners;
+        let oak = "wanderlands:block/oak_planks";
+        let birch = "wanderlands:block/birch_planks";
+        let mut world = world();
+        let ground = world.start_feet().floor().as_ivec3() + IVec3::new(0, 4, 0);
+        let at = ground + IVec3::Y;
+        assert!(BlockAccess::put_block(&mut world, ground, STONE_ID));
+        for (id, states, texture) in [
+            (fence::FENCE_ID, BlockStates::new(), oak),
+            (
+                Stairs::WOODEN_ID,
+                crate::blocks::state::tree_states("birch"),
+                birch,
+            ),
+        ] {
+            BlockAccess::remove_block(&mut world, at);
+            assert!(BlockEditor::put_block_with_states(
+                &mut world, at, id, &states
+            ));
+            let drawn = drawn_corners(&world, at);
+            assert!(!drawn.is_empty(), "{id} is drawn");
+            let boxes = boxes_at(&world, at);
+            for (look, corner) in drawn {
+                assert_eq!(look.as_deref(), Some(texture), "{id}");
+                let inside = corner - at.as_vec3();
+                assert!(
+                    boxes.iter().any(|(low, high)| {
+                        inside.cmpge(*low).all() && inside.cmple(*high).all()
+                    }),
+                    "{id}: a corner at {inside}, off its shape"
+                );
+            }
+            let top = drawn_corners(&world, ground)
+                .into_iter()
+                .filter(|(_, corner)| corner.y == at.y as f32);
+            assert!(top.count() > 8, "the top of the ground under {id} shows");
         }
     }
 }

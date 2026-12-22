@@ -1,6 +1,7 @@
 //! Drawing the world.
 
 pub mod block_light;
+mod box_faces;
 mod caves;
 mod chunk_light;
 pub mod clouds;

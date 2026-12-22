@@ -16,9 +16,11 @@ use std::marker::PhantomData;
 
 use bevy::prelude::*;
 
+use super::box_faces::box_faces;
 use super::flat_world::{CUBE_FACES, DrawStores, DrawnWorld, FACE_UVS, Faces, hidden, pack_normal};
 use crate::app_state::AppState;
 use crate::assets::lookup::AssetLookup;
+use crate::blocks::shape::is_built_of_boxes;
 use crate::player::breaking::BreakProgress;
 
 /// How far the cracks sit outside the block's faces, in blocks, so the faces
@@ -129,23 +131,47 @@ fn crack_faces(shown: &impl DrawnWorld, block: IVec3) -> Faces {
     if !shown.is_solid(block) {
         return faces;
     }
+    if shown.block_id(block).is_some_and(is_built_of_boxes) {
+        for part in box_faces(&shown.block_boxes(block), 1.0) {
+            let beside = block.saturating_add(part.normal);
+            let covered = shown.is_solid(beside) && !shown.see_through(beside);
+            if !(part.on_edge && covered) {
+                add_crack(&mut faces, block, part.normal, part.corners, part.uvs);
+            }
+        }
+        return faces;
+    }
     for (normal, corners) in CUBE_FACES {
         if hidden(shown, block, block + normal) {
             continue;
         }
-        let Ok(first) = u32::try_from(faces.positions.len()) else {
-            continue;
-        };
-        let out = normal.as_vec3() * CRACK_GAP;
-        for corner in corners {
-            let position = block.as_vec3() + Vec3::from_array(corner) + out;
-            faces.positions.push(position.to_array());
-            faces.normals.push(pack_normal(normal));
-        }
-        faces.uvs.extend(FACE_UVS);
-        faces.indices.extend([0, 1, 2, 0, 2, 3].map(|i| first + i));
+        let corners = corners.map(Vec3::from_array);
+        add_crack(&mut faces, block, normal, corners, FACE_UVS);
     }
     faces
+}
+
+/// Adds the cracks over the face of `block` with the outward direction
+/// `normal` and the `corners`, counted from the block's lowest corner, with
+/// the face's own texture coordinates `uvs`.
+fn add_crack(
+    faces: &mut Faces,
+    block: IVec3,
+    normal: IVec3,
+    corners: [Vec3; 4],
+    uvs: [[f32; 2]; 4],
+) {
+    let Ok(first) = u32::try_from(faces.positions.len()) else {
+        return;
+    };
+    let out = normal.as_vec3() * CRACK_GAP;
+    for corner in corners {
+        let position = block.as_vec3() + corner + out;
+        faces.positions.push(position.to_array());
+        faces.normals.push(pack_normal(normal));
+    }
+    faces.uvs.extend(uvs);
+    faces.indices.extend([0, 1, 2, 0, 2, 3].map(|i| first + i));
 }
 
 #[cfg(test)]
