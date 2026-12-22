@@ -38,6 +38,7 @@ This file states the controls of the player and the block highlight, as goals. T
 - On the inventory screen and every other screen with slots, the mouse takes items onto the pointer and places them in slots: the left mouse button takes or puts a whole stack, the right mouse button takes half a stack or puts one item, and placing on a slot that holds another item swaps the two (`ITEMS.md`, The inventory screen). The crafting output slot is the exception: a left click on it takes the whole output onto the pointer, and a click of any other mouse button takes the output into the inventory (`RECIPES.md`); nothing can be put into it. A right click outside the screen's panels drops the whole stack on the pointer into the world (`ITEMS.md`, The inventory screen).
 - Escape opens the in-game menu (the pause menu), with Resume, Save, Save and Quit, Difficulty and Settings (`MENUS.md`). Save and Quit returns to the main menu. Escape does not open it while the death screen is open.
 - F3 shows and hides the debug overlay during play (see Debug overlay).
+- Enter opens the message area during play, while no screen is open, and closes it again (`MENUS.md`, Messages). On a menu screen Enter keeps its menu meaning: it presses the selected button, as on the death screen (`MENUS.md`, The death screen); it does not open the message area there. Escape also closes the opened message area, and then does not open the in-game menu.
 
 ## Controller
 
@@ -64,7 +65,7 @@ This file states the controls of the player and the block highlight, as goals. T
 | Select the previous hotbar slot | Mouse wheel | Left bumper |
 | Select the next hotbar slot | Mouse wheel | Right bumper |
 | Open the pause menu | Escape | Menu button |
-| Open or close the message area | T | See Open questions |
+| Open or close the message area | Enter | See Open questions |
 | Show or hide the debug overlay | F3 | See Open questions |
 | Creative mode: start or stop flying | Space twice quickly | Bottom face button twice quickly |
 
@@ -92,14 +93,15 @@ This file states the controls of the player and the block highlight, as goals. T
 
 ## Block highlight and crosshair
 
-- The block that the centre of the screen points at, within the reach for blocks (`PLAYER.md`), gets a small black border. The border is drawn only on the faces of the block that the player can see.
-- A torch gets the border around its own thin shape, not around its whole square (`BLOCKS.md`, Torch).
+- The block that the centre of the screen points at, within the reach for blocks (`PLAYER.md`), gets a light outline along its edges, with a thin dark line just outside it and a faint light wash on its faces; it is light, not green and not black (`INTERFACE.md`, Crosshair and block highlight). The outline is drawn only on the faces of the block that the player can see.
+- A torch gets the outline around its own thin shape, not around its whole square (`BLOCKS.md`, Torch). A wooden door gets it around its panel only (`game-mechanics/BLOCKS.md`, Blocks: shapes).
 - A creature that the centre of the screen points at, within the reach for hitting (`PLAYER.md`), gets the same small highlight, so the player can see which creature a click will reach (`MOBS.md`).
-- The centre of the screen shows a small crosshair.
+- The centre of the screen shows a small crosshair of four short arms around a free centre (`INTERFACE.md`, Crosshair and block highlight).
 
 ## Open questions
 
 - Which controller button opens and closes the message area? Status: open; until decided, the controller has none.
+- Once chat exists, Enter in the opened message area will also send the line typed there. Which key then closes the area without sending: only Escape, or also Enter on an empty line?
 - How far may a stick be off centre and still count as at rest? Is it the same for both sticks, and can the player change it in the settings?
 - What range of turn speeds does the look setting offer, and what is the starting value?
 - Postponed to a later issue, not decided: how does the player move items on the inventory screen and the other screens with slots with a controller alone: taking a stack onto the pointer, placing it, merging stacks, moving it between the hotbar and the grid, and dropping a whole stack? Which buttons do it, and do the bumpers do anything on those screens?

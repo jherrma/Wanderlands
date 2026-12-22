@@ -58,8 +58,9 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - stairs (a block the player can walk up without jumping)
 - wooden stairs, stone stairs (plain words; the MVP stairs, blocks and items of the same name; wooden stairs from planks, one per tree type as a tree-type state of the one wooden stairs kind, stone stairs from cobblestone; origin: reference)
 - oak stairs, birch stairs, beech stairs, pine stairs (plain words; the wooden stairs of each tree type, named for their tree; origin: reference)
-- crosshair (the small cross at the centre of the screen)
-- debug overlay (plain words; the panel that F3 shows and hides during play, with the frame rate and the player's coordinates; `specification/CONTROLS.md`)
+- crosshair (the four short arms around a free centre at the centre of the screen)
+- block highlight (plain words; the light outline on the block the player points at; a description, not a label shown to the player)
+- debug overlay (plain words; the small sheets that F3 shows and hides during play, with the frame rate and the player's coordinates; `specification/CONTROLS.md`)
 - pickaxe
 - shovel
 - axe
@@ -97,8 +98,8 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - example world: the fixed, unchanging terrain behind the main menu.
 - new world: the submenu where a player names a world, sets its seed and chooses its game mode and difficulty.
 - Create world: the button of the new world screen that makes the world and starts play in it (origin: original).
-- submenu: a screen opened from another menu, with a solid background.
-- Continue, New world, Saved worlds, Quit: the main menu buttons. Continue continues the last played world; New world takes its place when no world has been played or the last played world was deleted; Saved worlds opens the world list (the label is the spec writer's choice).
+- submenu: a screen opened from another menu; its frosted panel lies over a softened or dimmed scene (`specification/INTERFACE.md`, Backdrops).
+- Continue, New world, Saved worlds, Settings, Quit: the main menu buttons. Continue continues the last played world; New world takes its place when no world has been played or the last played world was deleted; Saved worlds opens the world list (the label is the spec writer's choice).
 - in-game menu (also called the pause menu): the menu that Escape opens during play.
 - Resume, Save, Save and quit, Difficulty, Settings: the in-game menu actions. Save and quit returns to the main menu; Difficulty shows the world's difficulty level and changes it.
 - You died, Return to the world: the text and the one button of the death screen; the button returns the player to the world (`specification/MENUS.md`, The death screen; origin: original).
@@ -118,6 +119,32 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - Debug Worldgeneration: the main menu button of debug builds only that makes a world for tuning world generation, in creative mode, with a side panel of sliders; never in a release build (`specification/MENUS.md`, Debug world generation; origin: original).
 - Sea level, Land height, Hills, Biome size, Trees, Caves, Reset: the sliders and the button of the debug world generation panel (plain words; origin: original).
 - Load world: a main menu button of the development sample that opens a flat test world. It is not part of the MVP main menu, which uses Continue, New world and Saved worlds (origin: original).
+
+## Interface (plain words; origin: original; `specification/INTERFACE.md`)
+
+- colour scheme, Colour scheme: the setting that chooses the look of the interface; also the label of its row in the Graphics settings.
+- Light, Dark: the two colour schemes and the two sides of the colour scheme switch.
+- Inventory: the title of the inventory screen.
+- Workbench: the title of the workbench screen (the block's name, listed above).
+- Backpack: the label of the grid of further slots, on the inventory and every screen with slots.
+- Hotbar: the label of the hotbar row on the screens with slots.
+- Character: the label of the preview of the player's figure.
+- Equipment: the label of the four equipment slots; head, body, legs, feet name the slots (descriptions, not labels).
+- equipment slot: a slot for something worn (a description, not a label).
+- Quick crafting: the label of the small crafting grid in the inventory.
+- Crafting: the label of the workbench's crafting grid.
+- Result: the label above the workbench's result slot.
+- tooltip: the small sheet with an item's name that shows while the pointer rests on a slot (a description, not a label).
+- Paused: the title of the in-game menu.
+- Difficulty: Medium (and the other levels): the label of the Difficulty button, which names the current level.
+- Current: the word that marks the world's current difficulty level on the difficulty screen.
+- Rename, Delete, Play: the buttons of a row of the world list.
+- Back: the button that goes back one step.
+- Keep it, Delete: the two buttons of the dialog that confirms deleting a world.
+- Last played: the label of the last played world under Continue in the main menu.
+- Name, Seed, Game mode, Difficulty: the labels of the fields of the new world screen.
+- Messages: the title of the opened message area.
+- message area: the area at the lower left of the screen for game messages, and later chat (a description, not a label).
 
 ## Packs and ids (plain words)
 
@@ -147,7 +174,8 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - lava (plain word; the second MVP fluid; it gives light, turns into cobblestone where flowing lava meets water, turns water into stone where it flows down onto it, turns into obsidian where water touches still lava, starts fires and destroys items; origin: reference)
 - obsidian (plain word for the real volcanic glass; a solid block that forms where water touches still lava; only the diamond pickaxe gives its drop; allowed as a plain word under rule 20; origin: reference)
 - still lava, flowing lava (plain words, as for water)
-- air (the player's air under water, shown as a row of bubble icons while it is not full)
+- air (the player's air under water, shown as the air bar while it is not full)
+- health bar, hunger bar, air bar (plain words; the segmented status bars above the hotbar; `specification/PLAYER.md`, `specification/INTERFACE.md`)
 - falling block (a description of sand or gravel while it falls, not a name shown to the player)
 
 ## Fire (MVP, plain words; `specification/FIRE.md`)

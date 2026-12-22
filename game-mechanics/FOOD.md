@@ -17,7 +17,7 @@ Saturation is a store of food on top of the hunger bar (`specification/FOOD-AND-
 - Saturation is used up before the hunger bar falls, and it empties twice as fast: work that would cost 1 hunger point costs 2 saturation points. Status: operator.
 - Eating a food adds saturation equal to the food's hunger points, the full amount even where part of the hunger points does not fit in the bar, and never above 10. Status: operator.
 - A new player in a new world and a player who returns after death start with saturation 0. Status: operator.
-- Saturation is shown on the hunger bar: an icon that has saturation on it gets a thicker yellow-brown border and a soft warm-yellow glow around it, the glow shows on exactly the icons that have the border, and each icon stands for 2 saturation points (`specification/PLAYER.md`, Hunger). Status: operator.
+- Saturation is shown on the hunger bar: a segment that has saturation on it gets a thicker yellow-brown border and a soft warm-yellow glow around it, the glow shows on exactly the segments that have the border, and each segment stands for 2 saturation points (`specification/PLAYER.md`, Hunger). Status: operator.
 
 ## Food: exhaustion and falling hunger
 
