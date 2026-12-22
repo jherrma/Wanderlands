@@ -42,17 +42,14 @@ const IN_HAND_RING: f32 = 3.0;
 /// The width of the ring of a result slot, as the approved mockups draw it
 /// (`assets-src/ui-mockups/`). Placeholder: the game spec gives none.
 const RESULT_RING: f32 = 2.0;
-/// The count plate and the key number, measured from the approved mockups
-/// (`assets-src/ui-mockups/`): the plate is this high, this far from the
-/// slot's right and bottom sides, and has this much room beside the count and
-/// for each digit of it; the number is this far from the left and the top side.
+/// The count plate, measured from the approved mockups
+/// (`assets-src/ui-mockups/`): it is this high, this far from the slot's right
+/// and bottom sides, and has this much room beside the count and for each digit
+/// of it.
 const PLATE_HEIGHT: f32 = 16.0;
 pub(super) const PLATE_INSET: f32 = 3.0;
 const PLATE_PADDING: f32 = 5.0;
 const PLATE_DIGIT: f32 = 8.0;
-const KEY_LEFT: f32 = 5.0;
-const KEY_TOP: f32 = 3.0;
-const KEY_LINE_HEIGHT: f32 = 12.0;
 
 /// A slot on screen and which inventory slot it shows.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,10 +67,6 @@ pub struct SlotIcon;
 /// no picture.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SlotLabel;
-
-/// The number of the key that chooses a slot of the hotbar.
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
-pub struct KeyNumber;
 
 /// The pictures of items, one for each texture, each made once, with the
 /// colours of their visible pixels: the picture's own pixels are gone from
@@ -209,24 +202,6 @@ pub(super) fn count_plate(inset: f32) -> impl Bundle {
             },
             padding: UiRect::horizontal(px(PLATE_PADDING)),
             border_radius: BorderRadius::all(px(PLATE_HEIGHT / 2.0)),
-            ..default()
-        },
-    )
-}
-
-/// The number of the key that chooses the hotbar slot `slot`, a further child
-/// of the slot, small at its top left (`specification/INTERFACE.md`, Hotbar
-/// and status bars).
-pub fn key_number(slot: usize) -> impl Bundle {
-    (
-        KeyNumber,
-        Text::new((slot + 1).to_string()),
-        painted_text(TextStyle::HotbarKey, Paint::SecondaryText),
-        LineHeight::Px(KEY_LINE_HEIGHT),
-        Node {
-            position_type: PositionType::Absolute,
-            left: px(KEY_LEFT - EDGE_WIDTH),
-            top: px(KEY_TOP - EDGE_WIDTH),
             ..default()
         },
     )

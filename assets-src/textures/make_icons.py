@@ -49,7 +49,7 @@ def painted(icon: Icon, box: int, size: int, height: int | None = None) -> bytes
 
 
 def main() -> None:
-    groups = [("items/", ITEMS, 32, 64), ("", STATUS, 16, 32), ("", EQUIPMENT, 32, 32)]
+    groups = [("items/", ITEMS, 32, 64), ("", STATUS, 16, 32), ("", EQUIPMENT, 32, 64)]
     count = 0
     for folder, icons, box, size in groups:
         (ICONS / folder).mkdir(parents=True, exist_ok=True)

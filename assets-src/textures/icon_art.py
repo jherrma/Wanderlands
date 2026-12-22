@@ -655,4 +655,5 @@ def figure() -> Icon:
 PICTURES_OF_SCREENS: dict[str, tuple[Icon, int, int]] = {
     "figure": (figure(), 76, 170),
     "arrow_down": ([shape("9 0 19 0 19 14 28 14 14 30 0 14 9 14", WHITE)], 28, 30),
+    "arrow_right": ([shape("0 9 18 9 18 0 34 14 18 28 18 19 0 19", WHITE)], 34, 28),
 }

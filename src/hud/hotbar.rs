@@ -10,9 +10,7 @@ use crate::app_state::{AppState, InGameOverlay, slots_open};
 use crate::inventory::{HOTBAR_SLOTS, Slot};
 
 use super::HudPart;
-use super::slots::{
-    ItemIcons, SLOT_GAP, SLOT_SIZE, key_number, light_slots, show_slots, slot_view,
-};
+use super::slots::{ItemIcons, SLOT_GAP, SLOT_SIZE, light_slots, show_slots, slot_view};
 use crate::glass::{GLASS_EDGE, Glass, GlassKind};
 use crate::theme::{PANEL_CORNER, Paint};
 
@@ -110,8 +108,7 @@ fn spawn_hotbar(mut commands: Commands) {
                         row.spawn((
                             slot_view(Slot::Hotbar(slot)),
                             RelativeCursorPosition::default(),
-                        ))
-                        .with_child(key_number(slot));
+                        ));
                     }
                 });
             });
@@ -151,7 +148,7 @@ fn serve_screens(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hud::slots::{KeyNumber, SlotLabel, SlotView};
+    use crate::hud::slots::{SlotLabel, SlotView};
     use crate::inventory::Inventory;
     use crate::items::stack::ItemStack;
     use bevy::state::app::StatesPlugin;
@@ -212,24 +209,16 @@ mod tests {
     }
 
     #[test]
-    fn each_slot_shows_the_number_of_the_key_that_chooses_it() {
-        // specification/INTERFACE.md, Hotbar and status bars;
-        // specification/CONTROLS.md: the keys 1 to 9 each choose one slot.
+    fn no_slot_shows_a_number_while_it_is_empty() {
+        // specification/INTERFACE.md, Hotbar and status bars: no slot shows a
+        // number, such as that of the key that chooses it.
         let mut app = app_in_the_world();
-        let mut keys = app
-            .world_mut()
-            .query_filtered::<(&Text, &ChildOf), With<KeyNumber>>();
-        let mut shown: Vec<(String, Option<Slot>)> = keys
+        let mut texts = app.world_mut().query::<&Text>();
+        let shown: Vec<&str> = texts
             .iter(app.world())
-            .map(|(text, slot)| {
-                let view = app.world().get::<SlotView>(slot.parent());
-                (text.0.clone(), view.map(|view| view.0))
-            })
+            .map(|text| text.as_str())
+            .filter(|text| !text.is_empty())
             .collect();
-        shown.sort_by(|one, other| one.0.cmp(&other.0));
-        let wanted: Vec<_> = (0..9)
-            .map(|slot| ((slot + 1).to_string(), Some(Slot::Hotbar(slot))))
-            .collect();
-        assert_eq!(shown, wanted);
+        assert!(shown.is_empty(), "{shown:?}");
     }
 }
