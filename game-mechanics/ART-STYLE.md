@@ -8,7 +8,7 @@ The look of blocks, items and creatures (`specification/ORIGINALITY.md`). Status
 
 - One block is 16 pixels wide: a texture pixel on a block is 1/16 of a block.
 - Every block texture is 16 by 16 pixels per face.
-- Every item texture is 16 by 16 pixels.
+- Every item, status and equipment icon is 64 by 64 pixels.
 - Models of blocks, creatures and the player are built from boxes (cubes and other right-angled boxes): the look is blocky.
 - The width and height of every creature texture are multiples of 16 pixels.
 
