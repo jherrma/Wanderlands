@@ -1536,6 +1536,10 @@ mod tests {
 
     #[test]
     fn a_page_taller_than_the_window_scrolls_so_every_setting_can_be_reached() {
+        use bevy::input::{
+            ButtonState,
+            keyboard::{Key, KeyboardInput},
+        };
         // specification/MENUS.md, Settings: a settings page taller than the
         // window scrolls, so every setting can be reached. The game sets no
         // smallest window yet, so a small one stands for it: 640 by 360
@@ -1556,9 +1560,24 @@ mod tests {
             }
             let window_height = (height * scale).round();
             let order = selection_order(section);
+            let mut visited = Vec::new();
             for _ in 0..order.len() {
-                tap(&mut app, KeyCode::ArrowDown);
+                // The engine's own input plugin reads the keys here, so a key
+                // comes as the window sends it.
+                for state in [ButtonState::Pressed, ButtonState::Released] {
+                    app.world_mut().write_message(KeyboardInput {
+                        key_code: KeyCode::ArrowDown,
+                        logical_key: Key::ArrowDown,
+                        state,
+                        text: None,
+                        repeat: false,
+                        window: Entity::PLACEHOLDER,
+                    });
+                    app.update();
+                }
+                app.update();
                 let selected = app.world().resource::<SettingsSelection>().0;
+                visited.push(selected);
                 let span = span_of(&mut app, &selected);
                 assert!(span.is_some(), "{selected:?} was laid out");
                 let Some((top, bottom, drawn)) = span else {
@@ -1579,6 +1598,8 @@ mod tests {
                     "at {scale}x in {width} by {height} the selected {selected:?} spans {top} to {bottom}, outside a window {window_height} pixels high",
                 );
             }
+            visited.sort_by_key(|action| order.iter().position(|a| a == action));
+            assert_eq!(visited, order, "the keys went through every row and Back");
             app.world_mut().write_message(MouseWheel {
                 unit: MouseScrollUnit::Line,
                 x: 0.0,
