@@ -908,6 +908,9 @@ fn follow_pointer(
     }
 }
 
+/// The arrow of the furnace screen, which is no part of a slot.
+type IsArrow = (With<FurnaceProgress>, Without<SlotLabel>, Without<SlotWear>);
+
 /// The flame of the furnace screen, which is no part of a slot.
 type IsFlame = (
     With<FurnaceFlame>,
@@ -934,7 +937,7 @@ fn show_furnace(
     mut pictures: SlotPictures,
     mut labels: SlotLabels,
     mut wear: SlotWearBars,
-    mut arrows: Query<&mut Node, (With<FurnaceProgress>, Without<SlotLabel>, Without<SlotWear>)>,
+    mut arrows: Query<&mut Node, IsArrow>,
     mut flames: Query<&mut Visibility, IsFlame>,
 ) {
     let changed = store.as_ref().is_some_and(DetectChanges::is_changed)
