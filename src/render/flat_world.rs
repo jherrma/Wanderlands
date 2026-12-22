@@ -1347,17 +1347,14 @@ fn draw_chunk<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, chunk: IVec2) {
     // changed since the chunk was drawn, a change opened or closed a cave:
     // the chunk is drawn whole, and so are the chunks around it, whose
     // caves it may reach.
-    let t0 = Instant::now();
     let sky = closed_caves(shown, chunk);
     let caves = sky.as_ref().map(|sky| sky.mark(chunk));
-    let t_sky = t0.elapsed();
     // The light from blocks at its faces (issue #219). Where that changed
     // since the chunk was drawn, a change near it moved a light or what
     // light passes: the chunk is drawn whole, and the chunks around it,
     // which the same light may reach, are lit again.
     let light = ChunkLight::of(shown, chunk).map(Rc::new);
     let light_mark = ChunkLight::mark_of(light.as_deref());
-    let t_light = t0.elapsed() - t_sky;
     let (mut old_meshes, old) = match drawer.drawn.chunks.remove(&chunk) {
         // Faces of another shading are of no use, and a chunk whose faces
         // were not kept is drawn anew too.
@@ -1367,7 +1364,6 @@ fn draw_chunk<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, chunk: IVec2) {
                 draw_whole_again(&mut drawer.drawn, chunk);
             }
             let same_light = old.light == light_mark;
-            eprintln!("  reasons {chunk}: same_caves {same_caves} same_light {same_light} relight {} shading {}", old.relight, old.shading == shading);
             if !same_light && !only_relit(&old, shown, chunk) {
                 light_again_around(&mut drawer.drawn, chunk);
             }
@@ -1378,10 +1374,7 @@ fn draw_chunk<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, chunk: IVec2) {
         }
         None => (BTreeMap::new(), None),
     };
-    let partial = old.is_some();
-    let t1 = Instant::now();
     let (faces, changed) = redrawn_faces(shown, chunk, old, shading, sky, light);
-    let t_faces = t1.elapsed();
     let near = in_depth_reach(chunk, drawer.drawn.depth_centre, *drawer.depth_reach);
     let mut meshes = BTreeMap::new();
     for (look, kind) in &faces {
@@ -1404,7 +1397,6 @@ fn draw_chunk<W: DrawnWorld>(drawer: &mut Drawer<W>, shown: &W, chunk: IVec2) {
     for (entity, _) in old_meshes.into_values() {
         drawer.commands.entity(entity).try_despawn();
     }
-    eprintln!("draw_chunk {chunk} sky {t_sky:?} light {t_light:?} faces {t_faces:?} partial {partial} total {:?}", t0.elapsed());
     drawer.drawn.chunks.insert(
         chunk,
         Drawn {
@@ -6101,83 +6093,5 @@ mod tests {
             "the fog is whole {} blocks away",
             ends[0]
         );
-    }
-}
-
-#[cfg(test)]
-mod measure_839 {
-    use super::*;
-    use crate::world::streaming::MadeWorld;
-    use crate::worldgen::WorldSeed;
-
-    #[test]
-    fn measure_break() {
-        let mut world = MadeWorld::new(WorldSeed::chosen(12345));
-        let start = world.start_feet().floor().as_ivec3();
-        let sc = IVec2::new(start.x.div_euclid(16), start.z.div_euclid(16));
-        for z in -4..=4 {
-            for x in -4..=4 {
-                world.make_chunk(sc + IVec2::new(x, z));
-            }
-        }
-        let mut app = App::new();
-        app.add_plugins((
-            MinimalPlugins,
-            bevy::state::app::StatesPlugin,
-            AssetPlugin::default(),
-        ))
-        .init_asset::<Mesh>()
-        .init_asset::<StandardMaterial>()
-        .init_asset::<BlockMaterial>()
-        .init_asset::<OutOfDepthMaterial>()
-        .init_asset::<Image>()
-        .init_resource::<AssetLookup>()
-        .init_state::<AppState>()
-        .insert_resource(world)
-        .add_plugins(FlatWorldPlugin::<MadeWorld>::shown_in(AppState::MainMenu).drawn_over_frames());
-        for _ in 0..2000 {
-            app.update();
-            if !app.world().resource::<DrawnChunks<MadeWorld>>().waiting {
-                break;
-            }
-        }
-        eprintln!("settled, drawn {}", app.world().resource::<DrawnChunks<MadeWorld>>().chunks.len());
-        let land: Vec<IVec2> = {
-            let w = app.world().resource::<MadeWorld>();
-            let mut found = Vec::new();
-            'outer: for z in sc.y * 16 - 32..sc.y * 16 + 32 {
-                for x in sc.x * 16 - 32..sc.x * 16 + 32 {
-                    let y = (0..=255).rev().find(|&y| w.block_id(IVec3::new(x, y, z)).is_some()).unwrap_or(0);
-                    let id = w.block_id(IVec3::new(x, y, z)).unwrap_or("");
-                    if !id.contains("fluid") && !id.contains("leaves") && !id.contains("log") && (x.rem_euclid(16) == 8 || x.rem_euclid(16) == 15) && z.rem_euclid(16) == 8 {
-                        found.push(IVec2::new(x, z));
-                        if found.len() > 3 { break 'outer; }
-                    }
-                }
-            }
-            found
-        };
-        for pos in land {
-            let top = {
-                let w = app.world().resource::<MadeWorld>();
-                (0..=255).rev().find(|&y| w.block_id(IVec3::new(pos.x, y, pos.y)).is_some()).unwrap_or(0)
-            };
-            for (what, place, put) in [
-                ("break top", IVec3::new(pos.x, top, pos.y), crate::blocks::kinds::air::AIR_ID),
-                ("break below", IVec3::new(pos.x, top - 1, pos.y), crate::blocks::kinds::air::AIR_ID),
-                ("place torch", IVec3::new(pos.x, top - 1, pos.y), "wanderlands:block:torch"),
-                ("break next to torch", IVec3::new(pos.x + 1, top, pos.y), crate::blocks::kinds::air::AIR_ID),
-            ] {
-                let id = app.world().resource::<MadeWorld>().block_id(place).map(str::to_owned);
-                eprintln!("== {what} {place} {id:?}");
-                let r = app.world_mut().resource_mut::<MadeWorld>().set_block(place, put);
-                eprintln!("set {r:?}");
-                for frame in 0..4 {
-                    let t = Instant::now();
-                    app.update();
-                    eprintln!("frame {frame}: {:?}", t.elapsed());
-                }
-            }
-        }
     }
 }
