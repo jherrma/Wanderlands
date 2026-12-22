@@ -314,17 +314,15 @@ hotbar at the bottom of the screen; they and the specs change once this is appro
 - **Foot of every screen with slots**: the label "Backpack", its three rows, the gap, the hotbar
   row, 24 padding. It is the same on every such screen.
 - **Standard panel** (inventory, workbench, furnace): 564 by 610, which is the former panel
-  plus 64. Nothing above the backpack moved. It is centred in the window; at 1280 by 720 its
-  top edge is 55 below the top of the window.
+  plus 64. Nothing above the backpack moved. At 1280 by 720 its top edge is 101 below the top
+  of the window and its bottom edge 9 above the bottom.
 - **Item list**: as before, 288 wide and 12 to the right of the inventory, now 610 high.
 - **Chest** (`chest-*`): the same width, 564 by 528. Title "Chest", then at once the 9 by 3
   chest slots (60 below the top edge, no label, the title names them), 20 below them the foot.
 - **Large chest** (`large-chest-*`): 564 by 702. Title "Large chest", 9 by 6 slots, the foot.
-- **Same place**: every screen with slots has the bottom edge of the standard panel, so the
-  backpack and the hotbar row do not move from one screen to another; a lower panel (the
-  chest) only begins further down. The large chest is the one exception: in a window lower
-  than 810 it has no room above for that, so it is centred in the window, and at 1280 by 720
-  its rows stand 46 lower than those of the other screens (9 free above and below it).
+- **Same place** (the operator's later decision): every screen with slots has the bottom edge
+  of the large chest, which stands centred in the window, so the backpack and the hotbar row
+  do not move from one screen to another; a lower panel only begins further down.
 - **Small windows**: every screen with slots is drawn at one scale, the one at which the
   standard panel with the item list beside it fits, 16 free at the side edges and 8 above and
   below. At 854 by 600 that is 0.953 (slots 50 across). The large chest alone needs less: there
@@ -332,7 +330,7 @@ hotbar at the bottom of the screen; they and the specs change once this is appro
   (`large-chest-854x600-*`). The 8 is a proposal.
 - **Status bars**: hidden while a screen with slots is open (a recommendation, not confirmed).
   `inventory-bars-shown-*` shows the other choice for comparison: the two bars 16 above the
-  bottom edge and the panel centred in the room above them, 27 higher. With the bars kept, the
+  bottom edge and the panels in the room above them. With the bars kept, the
   large chest would be drawn smaller at 1280 by 720 as well (about 0.93).
 - **Frames**, each light and dark: `play`, `inventory`, `inventory-item-list`, `workbench`,
   `furnace`, `chest`, `large-chest`, `large-chest-854x600`, `chest-854x600`,
@@ -353,10 +351,10 @@ Drawn in the mockups:
   (inventory, workbench, furnace, new world) and 800 (world list, settings). The item list
   (288) is the only other width, as it stands beside a panel.
 - World list and settings are both 800 by 600, so the panel does not move between them.
-- Inventory, workbench and furnace are the same panel, 564 by 546, in the same place; only
+- Inventory, workbench and furnace are the same panel, 564 by 610, in the same place; only
   the card of the top row differs.
-- Screens with slots are centred in the room above the hotbar; every other panel is centred
-  in the window.
+- Screens with slots end at one bottom edge (see Hotbar in the menu); every other panel is
+  centred in the window.
 - A scrollbar is 6 wide and stands 8 from what it scrolls (item list, world list, settings).
 
 Open, not drawn (each with a proposal):

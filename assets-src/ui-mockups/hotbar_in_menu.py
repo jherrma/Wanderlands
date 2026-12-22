@@ -28,17 +28,13 @@ def std_scale(ww, wh):
 
 
 def place(ww, wh, ph, room_h=None):
-    """Scale and top edge (in window pixels) of a panel ph high. Its bottom edge is the standard
-    panel's, so the backpack and the hotbar row stay where they are; a panel too high for that is
-    centred and, where it must, drawn smaller."""
+    """Scale and top edge (in window pixels) of a panel ph high. Every screen with slots ends at one
+    bottom edge, that of the large chest, which stands centred, so the backpack and the hotbar row
+    stay where they are; a panel too high for the window is drawn smaller."""
     room = room_h or wh
-    k = std_scale(ww, room)
-    bottom = room / 2 + k * STD_H / 2
-    top = bottom - k * ph
-    if top < EDGE_Y:
-        k = min(k, (room - 2 * EDGE_Y) / ph)
-        top = (room - k * ph) / 2
-    return k, top
+    fits = lambda high: min(std_scale(ww, room), (room - 2 * EDGE_Y) / high)
+    bottom = room / 2 + fits(chest_h(6)) * chest_h(6) / 2
+    return fits(ph), bottom - fits(ph) * ph
 
 
 def foot(f, c, bx, by, hover=None, items=None, selected=3):
