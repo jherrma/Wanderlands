@@ -34,9 +34,9 @@ The friendly animals of the land in the MVP are the cow, the pig, the sheep and 
 origin: reference (young animals that grow up).
 
 - Every friendly creature has a young form: a smaller version of its kind. It looks like the grown-up creature of its kind, but cuter and smaller, with a head that is larger in proportion to its body. A creature born from breeding starts young (see Breeding below).
-- Young creatures may also appear in the wild, among the creatures placed with new land and those that appear from time to time (see Where and when creatures appear). How many of them are young is an open number in `game-mechanics/CREATURES.md`.
+- Young creatures may also appear in the wild, among the creatures placed with new land and those that appear from time to time (see Where and when creatures appear). How many of them are young is data in `game-mechanics/CREATURES.md`.
 - A young creature drops nothing when it dies, and it cannot breed.
-- A young creature grows up over time into a full-grown creature of its kind. How long that takes is an open number in `game-mechanics/CREATURES.md`.
+- A young creature grows up over time into a full-grown creature of its kind. How long that takes is data in `game-mechanics/CREATURES.md`.
 
 ### Neutral creatures
 
@@ -54,7 +54,7 @@ There are four hostile creatures, and each has one thing of its own: the gloomer
 
 - **Gloomer.** A hunched creature the player's height, that shuffles along and strikes hard at close range. Striking is all it does. While it hunts it is faster than the player walks, so the player has to run to get away. It makes a low sound now and then, so the player can hear it coming before it is near.
 - **Murkling.** A small, fast creature of the dark, low and long: less than half the player's height, and as long as the player is tall. It does not come in groups. It climbs walls (see Climbing). It scurries and leaps at the player and bites; each bite hurts less than a gloomer's blow. Because it is small, it can follow the player through a gap one block high, and its long body bends around corners, so it can turn in a passage one block wide. It makes a sharp chittering sound while it hunts.
-- **Archer.** origin: reference. Its name is "archer". A hostile creature that carries a bow and shoots arrows at the player from a distance. An arrow is an item that the archer shoots (`ITEMS.md`); an arrow that hits the player hurts them by the damage rule (`TOOLS-AND-WEAPONS.md`). The player can see the archer draw and hear it shoot, and can see the arrow fly, so the player can dodge it or take cover behind a block. An arrow does not pass through solid blocks. Killed, the archer drops string (`ITEMS.md`). Arrows that the archer shot stay in the world where they come to rest, and the player can pick them up (`ITEMS.md`; see Arrows below). It appears where the light falls low enough, like every hostile creature (see Where and when creatures appear), and it fades in daylight like every hostile creature (see Where creatures vanish). Its look is decided in an issue, not in this spec; how far it shoots and how much an arrow hurts are open numbers in `game-mechanics/CREATURES.md`.
+- **Archer.** origin: reference. Its name is "archer". A hostile creature that carries a bow and shoots arrows at the player from a distance. An arrow is an item that the archer shoots (`ITEMS.md`); an arrow that hits the player hurts them by the damage rule (`TOOLS-AND-WEAPONS.md`). The player can see the archer draw and hear it shoot, and can see the arrow fly, so the player can dodge it or take cover behind a block. An arrow does not pass through solid blocks. Killed, the archer drops string (`ITEMS.md`). Arrows that the archer shot stay in the world where they come to rest, and the player can pick them up (`ITEMS.md`; see Arrows below). It appears where the light falls low enough, like every hostile creature (see Where and when creatures appear), and it fades in daylight like every hostile creature (see Where creatures vanish). Its look is decided in an issue, not in this spec; how far it shoots and how much an arrow hurts are data in `game-mechanics/CREATURES.md`.
 - **Cackler.** A manic creature that carries its own explosive and laughs about it. Its only attack is to blow itself up (see The cackler's blast). While it hunts it is faster than the player walks, so the player has to run to get away from it. The player hears its laugh before the blast, and can get away in time. Its look, voice and laugh are our own.
 
 ## Where and when creatures appear
@@ -130,7 +130,7 @@ origin: original.
 - Otherwise it explodes when the laugh ends. The cackler is gone and drops nothing.
 - A cackler that is killed before the blast does not explode. A cackler that vanishes does not explode.
 - The blast hurts the player and every creature near it, a tamed wolf included, by the damage rule (`TOOLS-AND-WEAPONS.md`), and pushes them away. It hurts more the nearer they are.
-- The blast destroys the blocks near it. Bedrock and obsidian survive. Some of the destroyed blocks are left as items to pick up.
+- The blast destroys the blocks near it. Bedrock and obsidian survive. The blocks immediately around the centre of the blast leave nothing. Every other block it destroys leaves what breaking it with the right tool gives, as items to pick up.
 - What a destroyed furnace holds drops as items to pick up.
 - The blast destroys the items that were lying on the ground near it, landed arrows included. The items the blast itself leaves survive it.
 - Water makes no difference to the blast: under water it destroys, hurts and pushes as anywhere else.
