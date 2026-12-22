@@ -77,7 +77,8 @@ fn poisons(seed: WorldSeed, meals: u32) -> bool {
 
 /// One tick of poisoning: it runs down, and every 1.25 seconds of it, the
 /// last moment included, takes 1 health point, or what is left above the
-/// last point.
+/// last point. A hurt that falls into the short protection after other damage
+/// is lost, as the damage rule has it ([`crate::combat::damage`]).
 pub(super) fn hurt(mode: Res<GameMode>, mut players: Query<(&mut Poisoning, &mut Health)>) {
     for (mut poisoning, mut health) in &mut players {
         if poisoning.left == 0 {
@@ -109,16 +110,31 @@ pub(super) fn meals_before(seed: WorldSeed, poisoned: bool) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use bevy::state::app::StatesPlugin;
+    use bevy::time::TimeUpdateStrategy;
 
-    /// An app with one player of `health` points who was just poisoned. One
-    /// update is one tick of poisoning.
+    use super::*;
+    use crate::app_state::{AppState, PauseState, playing};
+    use crate::combat::damage::DamagePlugin;
+    use crate::tick::TICK;
+
+    /// An app in play with one player of `health` points who was just
+    /// poisoned. One update is one tick.
     fn app_poisoned(health: f32) -> App {
         let mut app = App::new();
-        app.insert_resource(GameMode::Survival)
-            .add_systems(Update, hurt);
+        app.add_plugins((MinimalPlugins, StatesPlugin, DamagePlugin))
+            .insert_resource(Time::<Fixed>::from_hz(TICKS_PER_SECOND))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(TICK))
+            .init_state::<AppState>()
+            .add_sub_state::<PauseState>()
+            .insert_resource(GameMode::Survival)
+            .add_systems(FixedUpdate, hurt.run_if(playing));
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::InGame);
+        app.update();
         app.world_mut().spawn((
-            Health { points: health },
+            Health::of(health),
             Poisoning {
                 left: POISONED_TICKS,
                 meals: 1,
