@@ -18,6 +18,7 @@ pub mod input;
 pub mod movement;
 pub mod placing;
 pub mod pointing;
+pub mod poisoning;
 pub mod treading;
 pub mod using;
 pub mod view;
@@ -84,14 +85,21 @@ impl Plugin for PlayerPlugin {
             // Eating asks for its bites to be heard (registered by the sound
             // area too, which plays them).
             .add_message::<crate::sound::play::PlayerSound>()
-            // Eating fills the bar, and time makes hunger fall, an empty bar
+            // Poisoning hurts from the tick after the meal on. Eating fills
+            // the bar, and time makes hunger fall, an empty bar
             // hurt and a fed player heal, in the ticks of the world, which the
             // in-game menu pauses. A bar emptied in a tick starts counting
             // toward the hurt in that same tick, and a point healed is spent
             // by the next tick's exhaust.
             .add_systems(
                 FixedUpdate,
-                (eating::eat, hunger::exhaust, hunger::starve, hunger::heal)
+                (
+                    poisoning::hurt,
+                    eating::eat,
+                    hunger::exhaust,
+                    hunger::starve,
+                    hunger::heal,
+                )
                     .chain()
                     .run_if(playing),
             )
@@ -252,7 +260,7 @@ fn forget_progress(mut progress: ResMut<BreakProgress>) {
 #[derive(Resource, Debug, Clone, Copy, PartialEq)]
 pub struct EnterAt(pub Body);
 
-/// The player's health, hunger and air: what a saved world keeps of the
+/// The player's health, hunger, air and poisoning: what a saved world keeps of the
 /// player besides the body (`specification/WORLD.md`, Saves;
 /// `specification/FOOD-AND-HUNGER.md`, Hunger and Saturation;
 /// `specification/FLUIDS.md`, Air under water).
@@ -261,9 +269,10 @@ pub struct Vitals {
     pub health: crate::combat::damage::Health,
     pub hunger: hunger::PlayerHunger,
     pub air: air::PlayerAir,
+    pub poisoning: poisoning::Poisoning,
 }
 
-/// The health, hunger and air a saved world puts the player back in; without it
+/// The health, hunger, air and poisoning a saved world puts the player back in; without it
 /// the player enters as a new player. It is used once, when the player
 /// enters.
 #[derive(Resource, Debug, Clone, Copy, PartialEq)]
@@ -287,7 +296,7 @@ fn spawn_player<G: Ground>(
         None => Body::at(shown.start_feet(), 0.0),
     };
     // A new player has full health, a full hunger bar, no saturation
-    // (`specification/FOOD-AND-HUNGER.md`) and full air.
+    // (`specification/FOOD-AND-HUNGER.md`) and full air, and is not poisoned.
     let vitals = match enter_with {
         Some(with) => {
             commands.remove_resource::<EnterWith>();
@@ -297,6 +306,7 @@ fn spawn_player<G: Ground>(
             health: health::full_health(),
             hunger: hunger::PlayerHunger::default(),
             air: air::PlayerAir::default(),
+            poisoning: poisoning::Poisoning::default(),
         },
     };
     commands.spawn((
@@ -314,6 +324,7 @@ fn spawn_player<G: Ground>(
         fall::Fall::at(body.feet.y),
         vitals.hunger,
         vitals.air,
+        vitals.poisoning,
         KeyPresses::default(),
         PreviousFeet(body.feet),
         camera_transform(&body, body.feet, 0.0),
@@ -828,6 +839,27 @@ mod tests {
             app.update();
         }
         assert!(player_health(&mut app) < 20.0);
+    }
+
+    #[test]
+    fn poisoning_in_the_world_hurts_the_player_but_not_while_paused() {
+        // specification/FOOD-AND-HUNGER.md, Food, Poisoning; the world is
+        // paused while the in-game menu is open, poisoning with it.
+        let mut app = app_in_the_world_that_can_pause();
+        let mut players = app.world_mut().query::<&mut poisoning::Poisoning>();
+        for mut poisoning in players.iter_mut(app.world_mut()) {
+            poisoning.left = 60;
+        }
+        set_pause(&mut app, PauseState::Paused);
+        for _ in 0..60 {
+            app.update();
+        }
+        assert_eq!(player_health(&mut app), 20.0, "paused");
+        set_pause(&mut app, PauseState::Playing);
+        for _ in 0..60 {
+            app.update();
+        }
+        assert!(player_health(&mut app) < 20.0, "in play");
     }
 
     /// The world on hard, with the player at 10 health and a full bar.

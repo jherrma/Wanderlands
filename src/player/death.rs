@@ -2,7 +2,8 @@
 //! return). When the player's health runs out, the death screen opens
 //! (`crate::menu::death_screen`) and the player's items are dropped where
 //! they died (`crate::inventory::drops`). Returning puts the player at the
-//! spawn point with full health, a full hunger bar and full air.
+//! spawn point with full health, a full hunger bar and full air, and no
+//! longer poisoned.
 
 use bevy::prelude::*;
 
@@ -17,6 +18,7 @@ use super::health::full_health;
 use super::hunger::PlayerHunger;
 use super::input::KeyPresses;
 use super::movement::Body;
+use super::poisoning::Poisoning;
 use super::view::PreviousFeet;
 
 /// The dead player asks to return to the world: the death screen's button
@@ -44,8 +46,8 @@ pub(super) fn die(
 }
 
 /// Puts the dead player who asked to return at the spawn point of the world
-/// `G`, with full health, a full hunger bar and full air, and closes the
-/// death screen.
+/// `G`, with full health, a full hunger bar and full air, no longer
+/// poisoned, and closes the death screen.
 pub(super) fn return_to_world<G: Ground>(
     mut asked: MessageReader<ReturnToWorld>,
     shown: Res<G>,
@@ -56,8 +58,17 @@ pub(super) fn return_to_world<G: Ground>(
         return;
     }
     let body = Body::at(shown.start_feet(), 0.0);
-    for (mut at, mut health, mut fall, hunger, air, mut previous, mut presses, footing) in
-        &mut players
+    for (
+        mut at,
+        mut health,
+        mut fall,
+        hunger,
+        air,
+        poisoning,
+        mut previous,
+        mut presses,
+        footing,
+    ) in &mut players
     {
         *at = body;
         *health = full_health();
@@ -67,6 +78,9 @@ pub(super) fn return_to_world<G: Ground>(
         }
         if let Some(mut air) = air {
             *air = PlayerAir::default();
+        }
+        if let Some(mut poisoning) = poisoning {
+            *poisoning = poisoning.cured();
         }
         previous.0 = body.feet;
         *presses = KeyPresses::default();
@@ -87,6 +101,7 @@ type ReturningPlayer = (
     &'static mut Fall,
     Option<&'static mut PlayerHunger>,
     Option<&'static mut PlayerAir>,
+    Option<&'static mut Poisoning>,
     &'static mut PreviousFeet,
     &'static mut KeyPresses,
     Option<&'static mut Footing>,
@@ -293,6 +308,23 @@ mod tests {
         let mut airs = app.world_mut().query::<&PlayerAir>();
         let found: Vec<_> = airs.iter(app.world()).copied().collect();
         assert_eq!(found, [PlayerAir::default()]);
+    }
+
+    #[test]
+    fn a_player_who_returns_is_no_longer_poisoned() {
+        // No source of truth: the spec does not say what death does to
+        // poisoning. The choice made here: it ends, as the player returns
+        // with everything else that hurt them gone
+        // (specification/PLAYER.md, Death and return).
+        let mut app = app_with_a_dead_player();
+        let mut players = app.world_mut().query::<&mut Poisoning>();
+        for mut poisoning in players.iter_mut(app.world_mut()) {
+            poisoning.left = 60;
+        }
+        return_to_the_world(&mut app);
+        let mut players = app.world_mut().query::<&Poisoning>();
+        let left: Vec<_> = players.iter(app.world()).map(|p| p.left).collect();
+        assert_eq!(left, [0]);
     }
 
     #[test]
