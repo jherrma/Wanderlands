@@ -115,6 +115,9 @@ This file states which fluids the MVP has, how they spread and stop, how the pla
 
 - The wood bucket holds water only: it can never hold lava. The iron bucket can hold water or lava (`ITEMS.md`).
 - The player fills an empty bucket, wood or iron, with water by holding it and using the right mouse button while pointing at still water. While the player holds an empty bucket, the reach stops at the first still water it meets, so the player can point at it.
+- The player fills an empty iron bucket with lava in the same way, from still lava. The wood bucket is never filled with lava.
+- When one bucket of a stack is filled, the filled bucket goes into the inventory, and is dropped at the player when there is no room. A single empty bucket is replaced by the filled one in the hand.
+- An emptied bucket is an empty bucket again, in the hand. The fluid poured out is a still block, and may be poured into the place of flowing fluid.
 - A bucket cannot be filled from flowing water. Filling a bucket with still water uses up that still water. Emptying a filled bucket places its fluid in the place next to the block the player points at within reach, and never replaces an existing block (`ITEMS.md`). Removing still water with a bucket therefore leaves the flowing water it fed to dry up, as in How water spreads.
 
 ## Rules
