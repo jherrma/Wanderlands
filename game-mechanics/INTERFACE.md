@@ -16,7 +16,7 @@ The two colour schemes, light and dark. Each role has one value per scheme.
 
 | Role | Light | Dark |
 |---|---|---|
-| Accent: primary button, filled part of a slider, switched-on toggle and checkbox, chosen side of a switch | `#0B7A3B` | `#0D8540` |
+| Accent: selected button, filled part of a slider, switched-on toggle and checkbox, chosen side of a switch | `#0B7A3B` | `#0D8540` |
 | Accent, hover | `#0E8F46` | `#11994A` |
 | Accent, pressed | `#075C2C` | `#0A6A33` |
 | Focus ring, selected-slot ring, text caret, accent text | `#0B7A3B` | `#3DDC84` |
@@ -49,7 +49,7 @@ The two colour schemes, light and dark. Each role has one value per scheme.
 | Wash over the world on the death screen | `#7A1212` at 30 % | `#7A1212` at 30 % |
 
 - A warning box is tinted with the warning colour at 15 % and has a 1 wide edge in the warning colour.
-- The selected-slot ring and the primary button carry a soft glow in the accent colour.
+- The selected-slot ring and the selected button carry a soft glow in the accent colour.
 
 ## Interface: colour scheme setting
 

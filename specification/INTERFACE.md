@@ -26,9 +26,10 @@ This file states how the interface looks, as goal states: the two colour schemes
 
 Every control has the states normal, hover, pressed, focused and disabled, unless a line below says otherwise. Focused means that the keyboard or the controller would act on it: it shows the focus ring around the control, in the accent's ring colour, as well as its other state. Disabled controls are dimmed and do not react (Interface: shapes).
 
-- **Primary button**: the accent colour with a white label and a soft green glow. Hover is lighter, pressed is darker and moves down a little, without the glow. A screen has at most one primary button: its main action.
-- **Secondary button**: glass with a label in the text colour. Hover is brighter glass, pressed is dimmer glass and moves down a little.
-- **Danger button**: as the primary button, but in the danger colour. Used only for the final step of deleting a world. **Danger text**, in the danger colour, marks the Delete label of a world list row and the error lines of the pause menu.
+- **Selected button**: the focused button is filled entirely with the accent colour, with a white label and a soft green glow, inside its focus ring. Hover is lighter, pressed is darker and moves down a little, without the glow.
+- **Button**: every button that is not selected is glass with a label in the text colour. Hover is brighter glass, pressed is dimmer glass and moves down a little. A **secondary button** is any button that is not the primary one.
+- **Primary button**: the main action of a screen. It is selected when the screen opens, unless a screen below names another button or row. A screen has at most one.
+- **Danger button**: filled as the selected button is, but in the danger colour, also while not selected. Used only for the final step of deleting a world. **Danger text**, in the danger colour, marks the Delete label of a world list row and the error lines of the pause menu.
 - **Slider**: a thin track, filled from the left in the accent colour up to a white knob with a green edge; the value is written beside it. While it is focused or dragged, a ring shows around the knob.
 - **Toggle**: a track with a knob. Off: grey track, knob at the left. On: green track, knob at the right.
 - **Checkbox**: off is an empty glass box; on is a green box with a white tick.

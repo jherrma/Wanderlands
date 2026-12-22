@@ -17,7 +17,7 @@ This file states how the main menu and the other menus look and behave, as goal 
   - then the **Settings** button, which opens the settings (see Settings);
   - last, the **Quit** button.
 - The version number sits in a corner of the screen, small and quiet.
-- The main action of a screen is its primary button, in the accent colour. The button that the keyboard or a controller would press shows the focus ring. Hovering and pressing a button give visible feedback (`INTERFACE.md`, Controls and their states).
+- The main action of a screen is its primary button. How it and the selected button look: `INTERFACE.md`, Controls and their states. Hovering and pressing a button give visible feedback (`INTERFACE.md`, Controls and their states).
 - The player can move through the buttons with the keyboard as well as with the mouse.
 - The player can use every menu with a controller alone (`CONTROLS.md`). The left stick and the d-pad move the selection from one button or field to the next, a confirm button presses the selected button, and a cancel button closes the menu or goes back one step, as the key that closes a submenu does. The selected button always shows which one a confirm will press.
 
