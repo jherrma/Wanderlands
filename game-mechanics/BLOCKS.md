@@ -20,7 +20,7 @@ Block and item ids, block states, block properties, drops and tools, block shape
 - The names that find textures and sounds are not ids: changing an id changes no texture or sound. Status: operator.
 - Tree type, facing, growth stage, wet tilled dirt and an open fence gate are states of one kind, never separate ids. Status: operator.
 - The side a torch is set on is its state `facing`, the same state name as stairs use. Its values are `up` (the torch stands on top of a block, upright) and `north`, `south`, `east` and `west`. A side value names the side of the supporting block that the torch is set on, and also the direction the torch leans: its top points away from the supporting block toward that direction. A torch with `facing` `north` is on the north side of its supporting block, sits in the space north of it, and leans north. Status: operator.
-- State names, as the save stores them (`SAVING.md`, Save file): `tree_type`, `orientation` (log), `facing` (stairs, torch, furnace and wooden door), `lit` (furnace), `growth_stage` (crops), `wet` (tilled dirt), `half` and `hinge` (wooden door), `open` (fence gate and wooden door) and `layers` (snow). Status: operator.
+- State names, as the save stores them (`SAVING.md`, Save file): `tree_type`, `orientation` (log), `grown` (log; a save without it reads as no), `facing` (stairs, torch, furnace and wooden door), `lit` (furnace), `growth_stage` (crops), `wet` (tilled dirt), `half` and `hinge` (wooden door), `open` (fence gate and wooden door) and `layers` (snow). Status: operator.
 
 ## Blocks: ids and states
 
@@ -42,7 +42,7 @@ The block kinds of the MVP (`specification/BLOCKS.md`). The descriptor of each i
 | Iron ore | `wanderlands:block:iron_ore` | none | open |
 | Gold ore | `wanderlands:block:gold_ore` | none | open |
 | Diamond ore | `wanderlands:block:diamond_ore` | none | open |
-| Log (oak wood, birch wood, beech wood, pine wood) | `wanderlands:block:log` | tree type: oak, birch, beech or pine; orientation: upright, along x or along z ([Blocks: log orientation](#blocks-log-orientation)) | id open; one kind with a tree-type state: operator; orientation state: open |
+| Log (oak wood, birch wood, beech wood, pine wood) | `wanderlands:block:log` | tree type: oak, birch, beech or pine; orientation: upright, along x or along z ([Blocks: log orientation](#blocks-log-orientation)); grown: yes or no | id open; one kind with a tree-type state: operator; orientation state: open |
 | Leaves (oak leaves, birch leaves, beech leaves, pine needles) | `wanderlands:block:leaves` | tree type | id open; one kind with a tree-type state: operator |
 | Sapling | `wanderlands:block:sapling` | tree type | id open; one kind with a tree-type state: operator |
 | Planks | `wanderlands:block:planks` | tree type | id open; one kind with a tree-type state: operator |
