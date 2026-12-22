@@ -24,7 +24,7 @@ The labels in the first column describe the biome for this file only; biome name
 |---|---|---|---|---|---|
 | Plains | grass block over dirt, with grass | oak and birch, few and far apart | yes ([Flowers](FLOWERS.md)) | none | operator |
 | Forest | grass block over dirt, with grass | oak, beech and birch, mixed, close together | no | none | operator |
-| Desert | sand over sand, stone below | none | no | by the climate rule, no desert rule ([Climate and snow](#climate-and-snow)); its base temperature is a starting value ([Terrain parameters](#terrain-parameters)) | operator; base temperature: open |
+| Desert | sand over sand, stone below; grass blocks with grass at oases ([Oases](#oases)) | none | no | by the climate rule, no desert rule ([Climate and snow](#climate-and-snow)); its base temperature is a starting value ([Terrain parameters](#terrain-parameters)) | operator; base temperature: open |
 | Ocean | water up to sea level over sand and gravel, dirt in places; sand at the shore | none | no | none | operator |
 | Mountains | grass block on the low slopes; bare stone higher up, gravel in places | pine, on the low slopes only | no | above the snow line, about level 120 ([Climate and snow](#climate-and-snow)); how many layers: open ([Blocks: snow](BLOCKS.md)) | operator; layers: open |
 | Conifer forest | open: grass block over dirt with grass, as in the forest, to confirm | pine, close together | no | none: green for now ([Climate and snow](#climate-and-snow)) | operator: green for now; surface: open |
@@ -36,6 +36,18 @@ Snow lies on top of blocks; it never turns a block into another block ([Blocks: 
 The sea is water up to sea level, level 62 ([World: world height](WORLD.md)). Status: operator.
 
 Rivers are cut where the land's valleys are ([World: land shape](WORLD.md)). Status: operator.
+
+## Oases
+
+`specification/BIOMES.md` (Desert). Starting values, subject to calibration.
+
+| Value | Starting value | Status |
+|---|---|---|
+| How often | about one oasis in an area of 256 chunks of desert | open, starting value |
+| Pool | 6 to 16 blocks across, 1 to 3 blocks deep, its water level with the ground around it | open, starting value |
+| Green ring | grass blocks 3 to 8 blocks wide around the pool, ragged at the edge | open, starting value |
+| Grass (the plant) | 1/4 of the places on the ring | open, starting value |
+| Trees | none | operator |
 
 ## Climate and snow
 
@@ -145,7 +157,7 @@ Trees per chunk is the average number of trees that generation places in one chu
 
 The mix follows the tree lists in `specification/BIOMES.md` (Tree types): oak and birch in the plains; oak, beech and birch in the forest; pine in the conifer forest and on the low slopes of the mountains; no trees in the desert and the ocean. The tree line of level 112 lies 8 blocks below the mountains' snow line.
 
-- Forest canopy: seen from above, leaves cover at least three quarters of the forest's ground (`specification/BIOMES.md`: the sky is partly hidden by leaves). Status: open, starting value, subject to calibration.
+- Forest canopy: seen from above, leaves cover about two thirds of the forest's ground, taken over a wide area, clearings included (`specification/BIOMES.md`: the sky is partly hidden by leaves). Status: operator.
 
 ### Grass per biome
 
@@ -155,7 +167,7 @@ How much of the ground world generation covers with grass and high grass (`speci
 |---|---|---|
 | Plains | 1/4 of the places | 1/8 of the places |
 | Forest | 1/8 of the places | none |
-| Desert, ocean, mountains, conifer forest | none | none |
+| Desert, ocean, mountains, conifer forest | none (oases: [Oases](#oases)) | none |
 
 - A plant stands one level above the grass block it grows on, never under water and never on sand, dirt or stone.
 - A tree takes the place of a plant where its trunk or leaves reach: trees are placed after the plants.
@@ -172,6 +184,13 @@ Each tree type has four shapes, from small to large, that differ in trunk height
 | Birch | narrow, taller than wide | 6, 2 | 7, 2 | 8, 3 | 9, 3 | open, starting value, subject to calibration |
 | Beech | broad, a wide flat dome | 5, 3 | 6, 3 | 7, 4 | 8, 4, trunk two by two | open, starting value, subject to calibration |
 | Pine | a pointed cone of rings, wider downwards, reaching low on the trunk | 7, 2 | 9, 3 | 11, 3 | 13, 4, trunk two by two | open, starting value, subject to calibration |
+
+Variation between trees of one shape (`specification/BIOMES.md`, Tree types). Status of every line: open, starting value, subject to calibration.
+
+- The trunk is the shape's height, one log less or one log more.
+- The crown's outline differs from tree to tree: some of the outer leaves are missing and a few stand out.
+- About 1 forest tree in 32 is towering: its trunk is 3 logs longer than that of shape 4. Not a power of two for the 3: a first guess.
+- The limits above on leaves reaching a log hold for every variation.
 
 ### Check table
 

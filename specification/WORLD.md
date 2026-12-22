@@ -25,8 +25,12 @@ This file states how worlds are made, saved and loaded, which terrain features t
 
 - The world has a fixed height, from bedrock at the bottom to a highest level above which nothing can be placed. The height is data in `game-mechanics/WORLD.md` (World height).
 - The world has a sea level, the same set level everywhere. Land below it is under water, so the world has seas, lakes and coasts.
-- Rivers run through the land. They are cut where the land forms valleys, and water fills them.
-- Mountains hold water high up too, in lakes.
+- Rivers run through the land. They are cut where the land forms valleys, and water fills them, at sea level along their whole course.
+- Along most of its length a river lies level with the land beside it: the ground at the water's edge is at the water's level or one block above, and rises gently to the land around. Steep banks occur only where a river cuts through hills or mountains.
+- A river leads to the sea or to a lake. It does not close into a ring or break into puddles, and its width changes gradually.
+- Rivers may cross deserts.
+- Lakes of varied sizes lie in hollows of the land, each with its water level with its lowest shore. Mountains hold water high up too, in lakes. No lakes lie in deserts, apart from the water of oases (`BIOMES.md`).
+- Mountains form connected ranges, with ridges, foothills and valleys, not single lumps or rings.
 - The highest land that generation makes lies well below the top of the world, so the player can build above the highest mountain.
 - The land has one surface height at each place: generation makes no overhangs, arches or floating land, so above the ground there is only open sky. Caves and ravines are carved under that surface afterwards (Caves, Ravines). The shape of the land is data in `game-mechanics/WORLD.md` (Land shape).
 - The land has plains, hills, mountains and valleys. Its surface is covered by the blocks that suit its biome, such as grass over dirt (`BLOCKS.md`).
@@ -38,6 +42,7 @@ This file states how worlds are made, saved and loaded, which terrain features t
 ### Caves
 
 - Caves are open spaces under the ground, of varied shapes and sizes. Some reach the surface, so the player can walk in.
+- Openings at the surface are rare, and each leads into a cave the player can walk into. Caves leave no shallow scratches and no single-block holes in the ground. A ravine that opens to the surface is a clear, deep cut.
 - Caves are carved out of the land after it has been shaped. A cave is a winding tunnel; some caves widen into a larger main room.
 - A cave is not limited to one chunk: it stretches across several chunks. How often caves occur is data in `game-mechanics/WORLD.md` (Caves and ravines).
 - Besides carved tunnels, rooms and ravines, the world has large open caverns and long thin winding caves.

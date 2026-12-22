@@ -19,7 +19,7 @@ The keys in square brackets name the source of each value; the pull request that
 `specification/WORLD.md` (Terrain).
 
 - The land is a 2D height map for now: each column of the world has one surface height, and the land is solid below it and open above it. Generation makes no overhangs, arches or floating land, so no cave opens to the sky under an overhang. Caves and ravines are carved out of the land afterwards and are unchanged by this ([Caves and ravines](#caves-and-ravines)). Status: operator.
-- Rivers are cut where the land's valleys are: where the peaks-and-valleys value of the terrain parameters is in its valleys, the land is cut down and water fills it, as in the reference game. Status: operator. The width and depth of rivers: starting values in [Rivers](#rivers) (issue #27).
+- Rivers are cut where the land's valleys are: where the peaks-and-valleys value of the terrain parameters is in its valleys, the land is cut down and water fills it. Status: operator. The width and depth of rivers: starting values in [Rivers](#rivers) (issue #27).
 
 ## Terrain height
 
@@ -87,12 +87,23 @@ Rivers are cut where the land forms valleys (Land shape). Starting values for th
 | Where a river is cut | PV below -0.85 (the valleys band), that is \|W\| below 0.05, wherever C is -0.19 or more, so rivers run through the coast to the sea | open, starting value, subject to calibration |
 | River bed | level 58, so the water is 4 blocks deep at sea level 62 | open, starting value, subject to calibration |
 | Bed width | the inner half of the valley band, PV below -0.925: the bed lies flat at level 58 | open, starting value, subject to calibration |
-| Banks | the outer half, PV -0.925 to -0.85: the surface rises in a straight line from level 58 to the height the land would have without the river | open, starting value, subject to calibration |
-| Width of water | about 8 to 16 blocks with the weirdness scale of 1024 blocks (Noise scales); about 16 to 32 blocks from the top of one bank to the other | open, starting value, subject to calibration |
+| Water level | 62, sea level, along the whole course | operator |
+| Ground at the water's edge | level 62 or 63, along most of a river's length | operator |
+| Rise beyond the edge | gentle, to the height the land would have without the river, over at least 24 blocks (not a power of two: a first guess at what reads as gentle); steeper only through hills and mountains | open, starting value, subject to calibration |
+| Width of water | about 8 to 16 blocks, changing gradually | open, starting value, subject to calibration |
 
 - A river only ever lowers the land; where the land already lies below level 58, it is left as it is. Status: open, starting value, subject to calibration.
-- The width in blocks is an estimate: it depends on how fast the weirdness value changes across the land, which the noise scale sets. Status: open, starting value, subject to calibration.
 - Whether a river's water belongs to the biome around it is open ([Biomes: open questions](BIOMES.md)).
+
+## Lakes
+
+`specification/WORLD.md` (Terrain). Starting values, subject to calibration.
+
+| Value | Starting value | Status |
+|---|---|---|
+| How often | about one lake in an area of 64 chunks, outside deserts and the ocean | open, starting value |
+| Width | 16 to 96 blocks | open, starting value |
+| Water level | level with the lowest shore | operator |
 
 ## Noise scales
 
@@ -218,6 +229,7 @@ Open numbers, not yet decided:
 - Carved caves lie between levels 8 and 180, and are more likely between 8 and 47. Status: template [CV].
 - Besides the carved caves and ravines, the reference game makes three kinds of cave from noise [CV]: large open caverns, long winding tunnels, and very thin winding tunnels. Status: template. Their sizes were not found.
 - The MVP has large open caverns and long thin winding caves besides the carved tunnels, rooms and ravines (`specification/WORLD.md`, Caves). Status: operator.
+- Openings at the surface: at most about 4 in an area of 256 chunks of dry land, ravines included, each at least 3 blocks wide and 3 blocks high. Status: open, starting value.
 
 Open numbers, not yet decided:
 - The level a ravine starts at: the template's 10 to 72 is not yet confirmed.

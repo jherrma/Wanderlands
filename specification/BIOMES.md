@@ -20,9 +20,9 @@ This file states what biomes are, how they are placed in the world, and what eac
 
 The MVP has six biomes, the ocean among them. The first release has no biome under the ground, and the ocean is its only biome of the sea. The sandy shore of the sea is not a biome of its own. Each is described by what the player sees.
 
-- **Plains:** flat to gently rolling land. The surface is grass block over dirt, with grass (the plant) scattered over it. Trees are few and far apart: oaks and birches. High grass and flowers of several kinds, small and tall, grow in the grass, some of them only rarely. The plains are the only biome with high grass and flowers. Water lies only in lakes and at the sea.
-- **Forest:** the same ground as the plains, with many trees close together, so the sky is partly hidden by leaves. Its trees are oaks, beeches and birches, mixed. Grass grows between the trunks. Saplings can be found here.
-- **Desert:** dry land. The surface is sand over more sand, with stone below. There is no grass and there are no trees. Lakes do not form in it.
+- **Plains:** flat to gently rolling land. The surface is grass block over dirt, with grass (the plant) scattered over it. Trees are few and far apart: oaks and birches. High grass and flowers of several kinds, small and tall, grow in the grass, some of them only rarely. The plains are the only biome with high grass and flowers. Water lies in rivers, in lakes and at the sea.
+- **Forest:** the same ground as the plains, with many trees, so the sky is partly hidden by leaves. It has dense parts, thin parts and clearings. Its trees are oaks, beeches and birches, mixed. Grass grows between the trunks. Saplings can be found here.
+- **Desert:** dry land. The surface is sand over more sand, with stone below. There are no trees. Lakes do not form in it. Rivers may cross it. Here and there lies an oasis: a small pool of water ringed by grass blocks with grass (the plant) on them. Away from oases there is no grass. An oasis has no palm trees.
 - **Ocean:** where land lies below sea level, water fills the space up to sea level over a floor of sand and gravel, with dirt in places. Where land meets the sea the shore is sand. Lakes inland follow the same look. One kind of fish lives in the sea as a creature (`MOBS.md`). The fish that the player catches with a fishing rod is an item that comes from the rod, not this creature (`ITEMS.md`).
 - **Mountains:** high, steep land. Low slopes may hold grass block and a few trees, which are pines, but the upper land is bare stone, with gravel in places. Ore is often exposed in cliffs. Trees thin out with height and stop above it. Above the snow line of the mountains, their tops are covered in snow, which lies on the blocks there (`BLOCKS.md`), so the peaks are white.
 - **Conifer forest:** land covered by pines standing close together, tall and dark, under a roof of needles. Its ground is green, not snowy. Pine saplings can be found here.
@@ -39,6 +39,8 @@ Under the surface layer, every biome is stone with ore, caves and ravines, and b
   - **Pine:** the conifer forest and the low slopes of the mountains.
 - The desert and the ocean have no trees.
 - So every tree type has at least one biome, and a player who wants a certain wood has a place to travel to.
+- Trees stand irregularly: no rows, lanes or repeating spacing can be seen, from the ground or from above. The plains have single trees and small groups. Towards a biome border the trees thin out or mix over some tens of blocks.
+- Two neighbouring trees of one type rarely look the same: trunk height, crown size and crown outline vary from tree to tree, and crowns are slightly uneven. Each type stays recognisable. Forests mix young, usual and a few towering trees.
 - A sapling grows into a tree of its own type, wherever the player plants it on suitable ground (`BLOCKS.md`). A planted tree does not need its home biome.
 
 ## How biomes change with the world
@@ -56,7 +58,7 @@ Under the surface layer, every biome is stone with ore, caves and ravines, and b
 
 ## Open questions
 
-- Does the desert hold any plant at all, such as a dry shrub, or none?
+- Does the desert hold any plant away from its oases, such as a dry shrub, or none?
 - Does a sapling grow anywhere it is planted on suitable ground, as this file says, or only in a biome that suits its tree type?
 - Should a tree type ever grow outside its home biomes, rarely, so that the borders blend?
 - Does wheat grow wild anywhere, so the player can find it without seeds from high grass? (Potatoes and carrots grow wild in patches, `WORLD.md`, Terrain.)
