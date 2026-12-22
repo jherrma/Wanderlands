@@ -19,6 +19,7 @@ Loudness is relative: 0 dB is the loudest sound of play, and every other group i
 | Blocks | Block placed, by material | -8 dB | 0.1 to 0.3 s | 3 per material |
 | Blocks | Fence gate opens or closes | -10 dB | 0.2 to 0.4 s | 2 each |
 | Blocks | Wooden door opens or closes | -10 dB | 0.2 to 0.4 s | 2 each |
+| Blocks | Chest opens or closes | -10 dB | 0.4 to 0.8 s | 2 each |
 | Items | Pickup | -12 dB | 0.05 to 0.12 s | 3 |
 | Items | Tool or sword breaks | -4 dB | 0.3 to 0.6 s | 1 |
 | Items | Eating bite | -10 dB | 0.1 to 0.2 s | 3 |

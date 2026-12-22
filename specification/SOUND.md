@@ -21,7 +21,7 @@ These are the events of the MVP that make a sound, by group. A creature's sounds
 
 - **Interface.** Pressing a button in a menu. Opening and closing the inventory, the workbench and the furnace.
 - **Steps.** The player's and the creatures' steps on a block, by the material of the block under their feet. Landing on a block after a fall or a jump.
-- **Blocks.** Hitting a block while it is being broken, by its material, again and again until it breaks. A block breaking, by its material; glass shatters. A block being placed, by its material. A fence gate opening and closing. A lever, a button and a pressure plate (`SIGNALS.md`).
+- **Blocks.** Hitting a block while it is being broken, by its material, again and again until it breaks. A block breaking, by its material; glass shatters. A block being placed, by its material. A fence gate and a wooden door opening and closing. A chest opening and closing: a sound of its own, like an old wooden door creaking, not that of the inventory, the workbench or the furnace. Everyone near the chest hears it from the chest; a large chest makes one sound, not two. A lever, a button and a pressure plate (`SIGNALS.md`).
 - **Items.** Picking up an item (`ITEMS.md`). A tool or a sword wearing out and breaking (`TOOLS-AND-WEAPONS.md`). Eating, bite by bite, while it lasts (`FOOD-AND-HUNGER.md`). Filling and emptying a bucket.
 - **Hits.** A hit that lands on the player or on a creature (`TOOLS-AND-WEAPONS.md`). The player being hurt, by any source of damage (`TOOLS-AND-WEAPONS.md`, the damage rule). An arrow being shot, and an arrow hitting.
 - **Water.** The player or a creature falling into water. Swimming. The player's eyes going under the water's surface, and coming back out (`FLUIDS.md`).

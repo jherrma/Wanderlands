@@ -22,9 +22,10 @@ The blocks that give light, and their light level. They are all the light source
 | Copper wire, while powered | 1 to 8: half its signal strength, rounded up ([Signals](SIGNALS.md)) | 0 to 7 blocks | operator |
 
 - Block light drops by 1 for each block of distance from its source, in every direction. The distance is counted along the three axes and added up (taxicab distance), not in a straight line. Status: reference.
-- Reach is the farthest taxicab distance at which a source still gives block light above 0: its light level minus 1. A torch gives light 14 in its own place, 13 one block away, and 1 at 13 blocks away; from 14 blocks away it gives none. Reach follows from the light level and the rule above, so it has the same status. Every other block gives light level 0 ([Blocks: properties](BLOCKS.md)).
+- Reach is the farthest taxicab distance at which a source still gives block light above 0 through air: its light level minus 1. A torch gives light 14 in its own place, 13 one block away, and 1 at 13 blocks away; from 14 blocks away it gives none. Reach follows from the light level and the rule above, so it has the same status. Every other block gives light level 0 ([Blocks: properties](BLOCKS.md)).
 
 - Light passing through a wooden door, open or closed, drops by 4 more levels than it does through air. This holds for block light and for sky light. Status: open, starting value.
+- Light passing through a block of water or of leaves drops by 1 more level than it does through air. This holds for block light and for sky light. Straight down from the open sky, each block of water or of leaves therefore takes 1 level of sky light. Status: operator.
 - Block light shows on a face in even steps: a face lit by block light of level n is n over 15 of the brightness of the brightest block light, and the brightest block light (level 15) is a little darker than full daylight, 9 tenths of it. Full daylight is a face turned straight towards the sun at noon, lit by the sun and the daytime sky light together. Status: open, starting value.
 - Block light has a slightly warmer colour than daylight. Status: open; the tint is judged on screen.
 
@@ -89,13 +90,15 @@ Corner shading darkens each corner of a face by the blocks around that corner in
 
 ## Sky light and time of day
 
-The tick is defined in [Breaking times](BREAKING-TIMES.md), Time.
+The tick is defined in [Breaking times](BREAKING-TIMES.md), Time. Where a number here is not a power of two, it follows the reference game or the operator chose it.
 
-- A block open to the sky has sky light 15 by day. Status: reference.
 - A full day lasts 24,000 ticks (1,200 seconds). Status: reference.
 - Times of day, in ticks: noon at 6,000 (12:00), sunset at 12,000 (18:00), midnight at 18,000 (00:00), sunrise at 23,000 (05:00). Status: reference.
-- At midnight, the darkest point of a night in clear weather, sky light is 4. Status: reference.
+- A block open to the sky has sky light 15 from the first tick of the day up to and including tick 12,000. Status: operator.
+- From tick 12,000 to tick 14,000 (100 seconds) its sky light falls evenly from 15 to 4. It is 4 from tick 14,000 up to tick 22,000, midnight included. Status: operator.
+- From tick 22,000 to tick 24,000 it rises evenly from 4 to 15, so it is 15 again at tick 24,000, the first tick of the next day. Status: operator.
+- Light levels are whole numbers, so at dusk and at dawn the sky light changes one level at a time, in even steps. For a block open to the sky it is never above 15 or below 4. Status: operator.
+- The night value of 4 applies in every phase of the moon and every weather. Status: reference.
+- Under a roof or in a cave entrance, sky light loses 1 level for each block of distance from the open sky, counted as for block light. Straight down through air from the open sky it loses nothing. Status: operator.
+- The sky light of a place is the sky light of the open sky at that time minus what is lost on the way, never below 0. A place that has 10 by day has 0 at midnight. Status: operator.
 - Hostile creatures appear on the surface only where sky light is 7 or less and block light is 0 (the reference game's Java edition; [Creatures: appearing and vanishing](CREATURES.md)). Status: reference.
-
-Open numbers, not yet decided:
-- The reference wiki gives no separate light value for a full moon: the midnight value of 4 applies in every phase and every weather. Status: reference.
