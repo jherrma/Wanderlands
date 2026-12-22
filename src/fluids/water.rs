@@ -408,8 +408,9 @@ mod tests {
             true
         }
 
-        fn fluid_places(&self) -> Vec<IVec3> {
-            self.levels.keys().copied().collect()
+        fn lava_places(&self) -> Vec<IVec3> {
+            // No test of water alone starts a fire.
+            Vec::new()
         }
 
         fn take_fluid_changes(&mut self) -> Vec<IVec3> {

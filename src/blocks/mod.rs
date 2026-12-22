@@ -8,6 +8,7 @@ pub mod family;
 pub mod furnace_work;
 pub mod kinds;
 pub mod leaf_decay;
+pub mod shape;
 pub mod soil_water;
 pub mod state;
 pub mod times;

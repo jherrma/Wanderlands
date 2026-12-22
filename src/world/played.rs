@@ -19,9 +19,10 @@ use crate::blocks::kinds::leaves::{self, Leaves};
 use crate::blocks::kinds::plants::{Plant, placing_replaces};
 use crate::blocks::kinds::snow;
 use crate::blocks::kinds::stairs::Facing;
-use crate::blocks::kinds::torch::{self, Mount};
+use crate::blocks::kinds::torch::Mount;
 use crate::blocks::kinds::wood::{Log, LogAxis, WoodBlock, WoodKind};
 use crate::blocks::leaf_decay::LeafWorld;
+use crate::blocks::shape::{Shape, shape_at};
 use crate::blocks::soil_water::{SoilWorld, Soils};
 use crate::blocks::state::{BlockStates, NO_STATES};
 use crate::blocks::state::{FACING, ORIENTATION, TREE_TYPE};
@@ -117,13 +118,8 @@ impl Ground for MadeWorld {
         MadeWorld::start_feet(self)
     }
 
-    fn torch_mount(&self, pos: IVec3) -> Option<Mount> {
-        (BlockAccess::block_id(self, pos) == Some(torch::ID))
-            .then(|| torch::mount_of(&BlockAccess::block_states(self, pos)))
-            .flatten()
-    }
-    fn door_panel(&self, pos: IVec3) -> Option<(Vec3, Vec3)> {
-        door::panel_at(self, pos)
+    fn shape(&self, pos: IVec3) -> Shape {
+        shape_at(self, pos)
     }
 }
 
@@ -222,8 +218,8 @@ impl FluidWorld for MadeWorld {
         level.is_none_or(|level| self.load_block(pos, id, &NO_STATES, Some(level)).is_ok())
     }
 
-    fn fluid_places(&self) -> Vec<IVec3> {
-        MadeWorld::fluid_places(self)
+    fn lava_places(&self) -> Vec<IVec3> {
+        self.lava_near_flammable()
     }
 
     fn is_loaded(&self, pos: IVec3) -> bool {
@@ -403,7 +399,7 @@ impl DrawnWorld for MadeWorld {
                 (Some(planks.texture().to_owned()), None)
             }
             (Some(leaves::ID), Some(tree)) => (Some(Leaves { tree }.texture().to_owned()), None),
-            (Some(id), None) if Crop::from_id(id).is_some() => {
+            (Some(id), _) if Crop::from_id(id).is_some() => {
                 let look = Crop::from_id(id).map(|crop| crop.texture(crops::stage(states)));
                 (look.map(str::to_owned), None)
             }
@@ -677,6 +673,26 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_crop_shows_the_picture_of_its_stage_and_its_shape_is_that_picture() {
+        // specification/BLOCKS.md, Crops: a crop is seen to grow;
+        // specification/CONTROLS.md, Block highlight and crosshair: a plant is
+        // outlined by its own shape, so by the picture it is drawn with.
+        let mut world = world();
+        let at = world.start_feet().floor().as_ivec3() + IVec3::new(0, 4, 0);
+        for crop in Crop::ALL {
+            for stage in 0..=crops::GROWN_STAGE {
+                let states = crops::stage_states(stage);
+                assert!(world.set_block_with_states(at, crop.id(), &states).is_ok());
+                let picture = crop.texture(stage).to_owned();
+                let (look, _) = DrawnWorld::face_look(&world, at, IVec3::X);
+                assert_eq!(look.as_ref(), Some(&picture), "{crop:?} at stage {stage}");
+                let shape = Ground::shape(&world, at);
+                assert_eq!(shape, Shape::Crossed(picture), "{crop:?} at stage {stage}");
+            }
+        }
+    }
+
     // Issue #491: what the player breaks and places changes the made world,
     // which the save stores (`specification/WORLD.md`, Saves).
     // specification/BIOMES.md, Tree types: each tree type looks different.
@@ -923,6 +939,72 @@ mod tests {
         assert!(!MadeWorld::holds(&world, far));
     }
 
+    /// Runs `ticks` game ticks of the fluids in `world`.
+    fn run_fluids(world: &mut MadeWorld, ticks: u32) {
+        use crate::fluids::lava::{Lava, LavaRules};
+        use crate::fluids::{tick, water::Water};
+        let (mut lava, mut water) = (Lava::default(), Water::default());
+        for _ in 0..ticks {
+            tick(world, &mut lava, &mut water, LavaRules::SURFACE);
+        }
+    }
+
+    /// Enough ticks that lava which can start a fire has started it: many
+    /// tries for each place above it.
+    const MANY_TRIES: u32 = 3000;
+
+    // specification/FLUIDS.md, Lava and fire: still lava starts fires, also
+    // lava that world generation made and that never flowed (issue #226).
+    #[test]
+    fn lava_that_world_generation_made_starts_fires() {
+        let mut world = world();
+        let chunks: Vec<IVec2> = (0..8)
+            .flat_map(|z| (0..8).map(move |x| IVec2::new(x, z)))
+            .collect();
+        // The lava of a cave with two empty places above it. A log above
+        // those touches the place over the lava, and no lava, so that
+        // putting it there sets no lava flowing.
+        let found = chunks.into_iter().find_map(|chunk| {
+            world.make_chunk(chunk);
+            let columns = BlockWorld::chunk_columns(chunk)?;
+            columns
+                .into_iter()
+                .flat_map(|column| (1..64).map(move |y| IVec3::new(column.x, y, column.y)))
+                .find(|&pos| {
+                    MadeWorld::block_id(&world, pos) == Some(LAVA_ID)
+                        && (1..=2)
+                            .all(|up| MadeWorld::block_id(&world, pos + IVec3::Y * up).is_none())
+                })
+        });
+        assert!(found.is_some(), "the caves of these chunks hold open lava");
+        let lava = found.unwrap_or_default();
+        let log = lava + IVec3::Y * 2;
+        assert_eq!(world.set_block(log, WoodKind::Log.id()), Ok(()));
+        run_fluids(&mut world, MANY_TRIES);
+        assert_eq!(
+            MadeWorld::block_id(&world, lava + IVec3::Y),
+            Some(FIRE_ID),
+            "a fire over the lava at {lava}"
+        );
+    }
+
+    // game-mechanics/FIRE.md, Fire: starting: the 8 places around the one
+    // above the lava count too, also across the edge of a chunk, and also
+    // for lava a save put back.
+    #[test]
+    fn lava_starts_fires_across_the_edge_of_its_chunk() {
+        let mut world = world();
+        let start = world.start_feet().floor().as_ivec3();
+        let edge = BlockWorld::chunk_of(start) * CHUNK_WIDTH + IVec2::new(CHUNK_WIDTH - 1, 8);
+        let lava = IVec3::new(edge.x, HIGHEST_LEVEL - 20, edge.y);
+        let fire = lava + IVec3::new(1, 1, 0);
+        for (pos, id) in [(lava, LAVA_ID), (fire + IVec3::X, WoodKind::Log.id())] {
+            assert_eq!(world.load_block(pos, id, &NO_STATES, None), Ok(()));
+        }
+        run_fluids(&mut world, MANY_TRIES);
+        assert_eq!(MadeWorld::block_id(&world, fire), Some(FIRE_ID));
+    }
+
     // specification/FLUIDS.md, Water and the world: water waits where the
     // world beside it is not loaded and goes on when it is.
     #[test]
@@ -971,7 +1053,7 @@ mod tests {
             Some(2)
         ));
         assert_eq!(MadeWorld::fluid_level(&world, above), Some(2));
-        assert_eq!(FluidWorld::fluid_places(&world), vec![above]);
+        assert_eq!(world.fluid_levels().collect::<Vec<_>>(), [(above, 2)]);
         assert!(FluidWorld::replace(&mut world, above, None, None));
         assert_eq!(MadeWorld::fluid_level(&world, above), None);
     }

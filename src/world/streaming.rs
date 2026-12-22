@@ -28,6 +28,7 @@ use bevy::prelude::*;
 use bevy::tasks::{AsyncComputeTaskPool, Task};
 
 use crate::app_state::{AppState, playing};
+use crate::blocks::breaking::LAVA_ID;
 use crate::blocks::kinds::air::AIR_ID;
 use crate::blocks::kinds::crops::{Crop, TILLED_DIRT_ID};
 use crate::blocks::kinds::leaves;
@@ -36,6 +37,7 @@ use crate::blocks::soil_water::{Soil, SoilWait, Soils};
 use crate::blocks::state::{BlockStates, NO_STATES};
 use crate::blocks::state::{ORIENTATION, TREE_TYPE};
 use crate::blocks::tree_type::TreeType;
+use crate::fire::is_flammable;
 use crate::fluids::SpreadingFluids;
 use crate::inventory::drops::LyingItem;
 use crate::items::stack::ItemStack;
@@ -151,6 +153,56 @@ struct MadeChunk {
     top: i32,
     /// The fluid level of each of its places that holds a fluid with a level.
     levels: HashMap<IVec3, u8>,
+    /// Where lava and what burns lie in it.
+    fire: FireLevels,
+}
+
+/// The levels of a chunk between which lava could start a fire
+/// ([`MadeWorld::lava_near_flammable`]). They may lie too wide after a block
+/// was taken away, never too narrow.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct FireLevels {
+    /// A level at or above its highest lava; `None` without lava.
+    lava_top: Option<i32>,
+    /// A level at or below its lowest flammable block; `None` without one.
+    flammable_bottom: Option<i32>,
+}
+
+impl FireLevels {
+    /// The levels of a chunk of the places `blocks`, its highest block at or
+    /// below `top`.
+    fn of(registry: &BlockRegistry, blocks: &[BlockKind], top: i32) -> Self {
+        let blocks = up_to(blocks, top);
+        let level = |index: usize| LOWEST_LEVEL + (index / CHUNK_AREA) as i32;
+        let flammable = registry.kinds_where(is_flammable);
+        Self {
+            lava_top: registry
+                .kind(LAVA_ID)
+                .and_then(|lava| blocks.iter().rposition(|&kind| kind == lava))
+                .map(level),
+            flammable_bottom: blocks
+                .iter()
+                .position(|kind| kind.is_in(&flammable))
+                .map(level),
+        }
+    }
+
+    /// Notes the block `id` put at the level `y`.
+    fn note(&mut self, id: &str, y: i32) {
+        if id == LAVA_ID {
+            self.lava_top = Some(self.lava_top.map_or(y, |top| top.max(y)));
+        }
+        if is_flammable(id) {
+            self.flammable_bottom = Some(self.flammable_bottom.map_or(y, |low| low.min(y)));
+        }
+    }
+}
+
+/// The places of a chunk, as [`BlockWorld::chunk_blocks`] gives them, up to
+/// the level `top`.
+fn up_to(blocks: &[BlockKind], top: i32) -> &[BlockKind] {
+    let levels = usize::try_from(top - LOWEST_LEVEL + 1).unwrap_or(0);
+    &blocks[..blocks.len().min(levels.saturating_mul(CHUNK_AREA))]
 }
 
 impl MadeChunk {
@@ -167,6 +219,7 @@ impl MadeChunk {
             },
             top,
             levels: HashMap::new(),
+            fire: FireLevels::default(),
         }
     }
 }
@@ -413,6 +466,7 @@ impl MadeWorld {
             if id != AIR_ID {
                 made.top = made.top.max(pos.y);
             }
+            made.fire.note(id, pos.y);
             made.changed = true;
         }
         self.restamp(chunk, Some(pos));
@@ -480,10 +534,12 @@ impl MadeWorld {
             .map_or(LOWEST_LEVEL, |index| {
                 LOWEST_LEVEL + (index / CHUNK_AREA) as i32
             });
+        let fire = FireLevels::of(&self.registry, &blocks, top);
         self.blocks
             .put_chunk(chunk, blocks, states)
             .map_err(SetBlockError::ChunkSize)?;
         let mut made = MadeChunk::new(true, top);
+        made.fire = fire;
         // An index beyond the chunk would lie above the world and is left out.
         made.levels = levels
             .iter()
@@ -805,10 +861,48 @@ impl MadeWorld {
             .collect()
     }
 
-    /// The places that hold a fluid with a level.
-    pub fn fluid_places(&self) -> Vec<IVec3> {
-        let mut places: Vec<IVec3> = self.fluid_levels().map(|(pos, _)| pos).collect();
-        places.sort_by_key(|pos| (pos.y, pos.z, pos.x));
+    /// The places that hold lava, still or flowing, in the made chunks where
+    /// a flammable block lies low enough for the lava to start a fire at it.
+    /// The caves of every chunk hold lava far below everything that burns,
+    /// so most chunks are passed over without looking at their blocks.
+    pub fn lava_near_flammable(&self) -> Vec<IVec3> {
+        let Some(lava) = self.registry.kind(LAVA_ID) else {
+            return Vec::new();
+        };
+        let mut places = Vec::new();
+        for (&chunk, made) in &self.chunks {
+            let Some(top) = made.fire.lava_top else {
+                continue;
+            };
+            // Lava sets fire to a place one level above it, at most one
+            // block to the side, which touches a flammable block
+            // (`game-mechanics/FIRE.md`, Fire: starting): that block lies at
+            // most two levels above the lava, in this chunk or one beside it.
+            let near = (-1..=1).any(|dz| {
+                (-1..=1).any(|dx| {
+                    let beside = IVec2::new(chunk.x.wrapping_add(dx), chunk.y.wrapping_add(dz));
+                    self.chunks
+                        .get(&beside)
+                        .and_then(|made| made.fire.flammable_bottom)
+                        .is_some_and(|bottom| bottom <= top + 2)
+                })
+            });
+            if !near {
+                continue;
+            }
+            let (Some((blocks, _)), Some(corner)) = (
+                self.blocks.chunk_blocks(chunk),
+                BlockWorld::chunk_corner(chunk),
+            ) else {
+                continue;
+            };
+            let kinds = up_to(blocks, top).iter().enumerate();
+            places.extend(
+                kinds
+                    .filter(|&(_, &kind)| kind == lava)
+                    .map(|(index, _)| place_in_chunk(corner, index)),
+            );
+        }
         places
     }
 
@@ -1042,11 +1136,13 @@ impl MadeWorld {
                 id => kinds.get(usize::from(id) - 1).copied().unwrap_or(AIR),
             })
             .collect();
+        let mut new = MadeChunk::new(false, top);
+        new.fire = FireLevels::of(&self.registry, &places, top);
         if let Err(error) = self.blocks.put_chunk(chunk, places, states) {
             warn!("chunk {chunk} is not made: a chunk of {} places", error.0);
             return;
         }
-        self.chunks.insert(chunk, MadeChunk::new(false, top));
+        self.chunks.insert(chunk, new);
         self.restamp(chunk, None);
     }
 }
