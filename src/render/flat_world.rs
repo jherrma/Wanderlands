@@ -5516,20 +5516,45 @@ mod tests {
                 }
             }
             settle_floor(&mut app);
-            let floor = app.world().resource::<Floor>();
-            let drawn = app.world().resource::<DrawnChunks<Floor>>();
-            for chunk in floor.drawn_chunks() {
-                let kept = drawn.chunks[&chunk].faces.clone().unwrap_or_default();
-                let anew = shaded_chunk_faces(floor, chunk, drawn.shading);
-                assert!(
-                    face_set(&kept) == face_set(&anew),
-                    "step {step}: chunk {chunk} looks as if drawn anew"
-                );
-                assert!(
-                    face_lights(&kept) == face_lights(&anew),
-                    "step {step}: chunk {chunk} is lit as if drawn anew"
-                );
-            }
+            assert_as_if_drawn_anew(&app, step);
+        }
+    }
+
+    /// Checks that every chunk has the faces and the light it would have
+    /// drawn anew, after `step`.
+    fn assert_as_if_drawn_anew(app: &App, step: i32) {
+        let floor = app.world().resource::<Floor>();
+        let drawn = app.world().resource::<DrawnChunks<Floor>>();
+        for chunk in floor.drawn_chunks() {
+            let kept = drawn.chunks[&chunk].faces.clone().unwrap_or_default();
+            let anew = shaded_chunk_faces(floor, chunk, drawn.shading);
+            assert!(
+                face_set(&kept) == face_set(&anew),
+                "step {step}: chunk {chunk} looks as if drawn anew"
+            );
+            assert!(
+                face_lights(&kept) == face_lights(&anew),
+                "step {step}: chunk {chunk} is lit as if drawn anew"
+            );
+        }
+    }
+
+    #[test]
+    fn a_tunnel_dug_block_by_block_into_the_next_chunk_is_lit_as_if_drawn_anew() {
+        // The light at a block dug before the border reaches the next chunk
+        // only with the blocks dug after it.
+        let mut app = App::new();
+        app.insert_resource(Floor::default());
+        let plugin = FlatWorldPlugin::<Floor>::shown_in(AppState::MainMenu).shaded();
+        let mut app = floor_app_in(app, plugin);
+        settle_floor(&mut app);
+        let (from, z) = (CHUNK_SIDE - 6, 8);
+        let shaft = [IVec3::new(from, 2, z), IVec3::new(from, 1, z)];
+        let tunnel = (from + 1..CHUNK_SIDE + 4).map(|x| IVec3::new(x, 1, z));
+        for (step, at) in (0..).zip(shaft.into_iter().chain(tunnel)) {
+            app.world_mut().resource_mut::<Floor>().remove(at);
+            settle_floor(&mut app);
+            assert_as_if_drawn_anew(&app, step);
         }
     }
 
