@@ -25,7 +25,7 @@ const SHADOW_SOFT: f32 = 6.0;
 const WELL_EDGE: f32 = 1.0;
 /// An equipment outline on screen (`game-mechanics/INTERFACE.md`, Interface:
 /// icons).
-const OUTLINE_SIZE: f32 = 16.0;
+const OUTLINE_SIZE: f32 = 32.0;
 
 /// The preview of the player's figure in its frosted well.
 #[derive(Component, Debug)]
