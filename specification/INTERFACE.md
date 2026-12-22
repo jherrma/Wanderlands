@@ -86,26 +86,29 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 - New waypoint opens a dialog with a text field, **Name**, focused at first, then **Cancel** and **Add** (primary). Delete opens a dialog that asks "Delete" followed by the waypoint's name and a question mark, with **Keep it** (secondary, focused at first) and **Delete** (danger).
 - The world behind is dimmed or lightened as behind the screens with slots.
 
+## Screens with slots
+
+- The inventory, the workbench and the furnace are one panel: the same size, in the same place (Interface: screens), so that the parts they share stay where they are when the player goes from one to another.
+- Each holds, from the top: its title; a top row whose three parts are equally high; and below it the **Backpack**, the grid of further slots (its size: `game-mechanics/MISC.md`, Stacking and inventory), across the whole inner width.
+- Top row: at the left the **Character** preview, the player's figure in a frosted well; next to it the four equipment slots as one upright column (head, body, legs, feet from top to bottom); then, filling the rest of the row, one inner card that differs from screen to screen.
+- Every later screen with slots follows the same layout, with the same slots, labels, tooltip and carried stack.
+
 ## Inventory screen
 
-- The inventory is one wide panel titled "Inventory", in three columns:
-  - left: **Character**, a preview of the player's figure in a frosted well, and under it **Equipment**, a row of four equipment slots (head, body, legs, feet);
-  - middle: **Backpack**, the grid of further slots (its size: `game-mechanics/MISC.md`, Stacking and inventory);
-  - right: **Quick crafting**, an inner card with the small crafting grid (`RECIPES.md`; its size: `game-mechanics/RECIPES.md`, Recipes: grids) above an arrow pointing down to the result slot.
+- The panel is titled "Inventory". Its card is **Quick crafting**: the small crafting grid (`RECIPES.md`; its size: `game-mechanics/RECIPES.md`, Recipes: grids), an arrow pointing right and the result slot, centred in the card as one group.
 - No label stands under the result slot.
 - The item list (`ITEMS.md`, The item list) is a second glass panel titled "Items", to the right of the inventory panel, as high as it; the two are centred together. From the top: the search field, its hint "Search", then the list as a grid of slots, four to a row, one entry to a slot, showing its item picture only. A name shows only in the item tooltip. The list scrolls, with a scrollbar. In creative mode the slot under the pointer is highlighted. No other screen shows the list.
 
 ## Workbench screen
 
-- The workbench is one panel titled "Workbench", as wide as the backpack plus the panel's padding (Interface: screens).
-- Top row, its three parts equally high: at the left the **Character** preview, the same figure in the same frosted well as in the inventory; next to it the four equipment slots as one upright column (head, body, legs, feet from top to bottom); then, filling the rest of the row, the **Crafting** card with the workbench's larger grid, an arrow and the larger result slot under the label "Result".
-- Below the top row, the **Backpack** runs across the whole inner width of the panel. Slot size and gaps are those of the inventory.
+- The panel is titled "Workbench". Its card is **Crafting**: the workbench's larger grid, an arrow pointing right and the larger result slot under the label "Result".
 - The workbench screen has no quick crafting grid; that grid is only in the inventory.
 - No label stands under the result slot.
 
-## Other screens with slots
+## Furnace screen
 
-- The furnace screen and every later screen with slots use the same panel, slots, labels, tooltip and carried stack as the inventory and the workbench, and show the backpack in the same way.
+- The panel is titled "Furnace". Its card is **Smelting**: the input slot, labelled "Input", above the fuel slot, labelled "Fuel", with a small flame between them; then an arrow pointing right and, where the workbench has it, the larger result slot under the label "Result".
+- The flame shows while the furnace burns, and the arrow fills in the accent colour as the piece being smelted progresses.
 
 ## Main menu
 

@@ -146,6 +146,9 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 - equipment slot: a slot for something worn (a description, not a label).
 - Quick crafting: the label of the small crafting grid in the inventory.
 - Crafting: the label of the workbench's crafting grid.
+- Smelting: the label of the furnace screen's card.
+- Input: the label of the furnace's input slot.
+- Fuel: the label of the furnace's fuel slot.
 - Result: the label above the workbench's result slot.
 - tooltip: the small sheet with an item's name that shows while the pointer rests on a slot (a description, not a label).
 - Paused: the title of the in-game menu.
