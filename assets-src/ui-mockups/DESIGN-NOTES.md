@@ -249,6 +249,54 @@ For typing with a controller (`specification/CONTROLS.md`, On-screen keyboard). 
 - The rename dialog (420 by 218: "Rename world", Name, Cancel, Save) is drawn for these frames,
   after the new waypoint dialog; its title is not in `FEATURE-NAMES.md` yet.
 
+## Keys and buttons
+
+Where the player changes the keys, mouse buttons and controller buttons
+(`specification/CONTROLS.md`, Changing the keys). Built by `key_bindings.py` into
+`key_bindings.json` and `key-bindings.figcraft` (frame ids in `key_bindings_frames.json`).
+Status: proposed; the operator has not approved it.
+
+- **Way in**: the last row of the Input section, "Keys and buttons" with a hint line and the
+  button "Change" (140 wide) at the right. It opens a screen of its own; Back leads to the
+  Input section, with "Change" selected.
+- **Panel**: the settings panel, 800 by 600, in the same place. The first line, 60 below the
+  top edge, names the two columns, "Keyboard and mouse" and "Controller", and stays while the
+  list scrolls. The list is 428 high and ends where the settings page ends. Back at the
+  bottom left, "Reset to defaults" (180 wide, plain glass) at the bottom right.
+- **List**: six groups: Moving, Blocks and items, Hotbar, Screens, In menus, On screens with
+  slots. A group's name is 13 semi-bold in the accent text colour, in a line 40 high; an
+  action's row is 52 high. `keys-whole-list-light` shows the whole list unrolled; it is not a
+  screen of the game.
+- **Binding**: a button 190 by 36, 12 apart, with a picture 18 across and the name of the key
+  or button (13 semi-bold). The selected one is the selected button of every screen: green
+  inside the focus ring. Left and right change the column, up and down the row.
+- **Fixed binding**: no button, secondary text and a small lock; the selection passes over it.
+  Fixed are move and look on the two sticks, look on the mouse, the bindings made from
+  another one (W twice, Space twice, Control and Q, bottom face button twice), which follow
+  that one, and the keys and mouse buttons of menus and of screens with slots. A dash
+  means that the action has no binding on that side.
+- **Pictures**: named by place only. Face buttons: four circles, the one meant filled. D-pad:
+  a cross with one arm filled. Triggers and bumpers: the pair, tall or flat, one filled.
+  Stick: a disc in a ring, with an arrow down when it is pressed in. Menu and view button: a
+  controller with two small buttons in the middle, right and left, one filled. Keys: a key
+  cap. Mouse: its outline with the button or the wheel filled.
+- **Waiting for a new key or button** (`keys-waiting-key-*`, `keys-waiting-button-*`): the
+  binding turns into a field with a green edge and the ring, reads "Press a key" or "Press a
+  button", and counts down 5 seconds with a number and a thin line. Every key can be chosen,
+  Escape too, so none of them cancels: the old binding stays when the time runs out, or at
+  once when something of the other device is pressed.
+- **Used twice** (`keys-used-twice-*`): the new binding is taken, and both actions keep it.
+  Both get a warning triangle and a line in the warning colour naming the other action; the
+  one not selected also has a warning tint and edge. A line between Back and "Reset to
+  defaults" says so too, as the other row may be out of sight. The marks go when either is
+  changed. Only actions that can be used at the same moment count: the bottom face button
+  jumps in play and confirms in menus without a mark.
+- **Reset** (`keys-reset-*`): a dialog like the delete dialog, 420 by 196, "Keep mine"
+  selected at first, "Reset" in plain glass.
+- In a window of 854 by 600 the whole panel is drawn smaller, 16 free at the edges, as the
+  game does with every panel (`keys-used-twice-light-854x600`).
+- The labels of this screen are not in `FEATURE-NAMES.md` yet.
+
 ## One family of panels
 
 Every menu follows the same rules, so that a part two screens share stays in its place when
@@ -426,5 +474,4 @@ All at 1280 by 720; file names end in `-light.png` and `-dark.png`.
 8. The block highlight is light, not green: a green outline is hard to see on grass and
    leaves. Say if it should be the accent colour all the same.
 9. The key that opens the message area is not shown.
-10. Settings the spec names but the brief did not list (keys and controller buttons,
-    controller turn speed, auto-save) have no mockup yet.
+10. Auto-save, a setting the spec names, has no mockup yet.
