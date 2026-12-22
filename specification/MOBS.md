@@ -53,7 +53,7 @@ origin: reference (creatures of the dark that attack the player, one of them fro
 There are four hostile creatures, and each has one thing of its own: the gloomer strikes, the archer shoots, the murkling climbs and the cackler explodes. All four can appear wherever it is dark enough (see Where and when creatures appear).
 
 - **Gloomer.** A hunched creature the player's height, that shuffles along slowly and strikes hard at close range. Striking is all it does. It makes a low sound now and then, so the player can hear it coming before it is near.
-- **Murkling.** A small, fast creature of the dark, low and long: less than half the player's height, and as long as the player is tall. It does not come in groups. It climbs walls (see Climbing). It scurries and leaps at the player and bites; each bite hurts less than a gloomer's blow. Because it is small, it can follow the player through a gap one block high. It makes a sharp chittering sound while it hunts.
+- **Murkling.** A small, fast creature of the dark, low and long: less than half the player's height, and as long as the player is tall. It does not come in groups. It climbs walls (see Climbing). It scurries and leaps at the player and bites; each bite hurts less than a gloomer's blow. Because it is small, it can follow the player through a gap one block high, and its long body bends around corners, so it can turn in a passage one block wide. It makes a sharp chittering sound while it hunts.
 - **Archer.** origin: reference. Its name is "archer". A hostile creature that carries a bow and shoots arrows at the player from a distance. An arrow is an item that the archer shoots (`ITEMS.md`); an arrow that hits the player hurts them by the damage rule (`TOOLS-AND-WEAPONS.md`). The player can see the archer draw and hear it shoot, and can see the arrow fly, so the player can dodge it or take cover behind a block. An arrow does not pass through solid blocks. Killed, the archer drops string (`ITEMS.md`). Arrows that the archer shot stay in the world where they come to rest, and the player can pick them up (`ITEMS.md`; see Arrows below). It appears where the light falls low enough, like every hostile creature (see Where and when creatures appear), and it fades in daylight like every hostile creature (see Where creatures vanish). Its look is decided in an issue, not in this spec; how far it shoots and how much an arrow hurts are open numbers in `game-mechanics/CREATURES.md`.
 - **Cackler.** A manic creature that carries its own explosive and laughs about it. Its only attack is to blow itself up (see The cackler's blast). The player hears its laugh before the blast, and can get away in time. Its look, voice and laugh are our own.
 
@@ -189,12 +189,13 @@ origin: original.
 
 The rules of this section are for hostile creatures.
 
-- A hostile creature sees only what is in front of it, within a fixed angle like that of the player's view at its starting field of view, and no farther than its greatest view distance. It does not see through solid blocks. Neither the player's field of view setting nor the size or shape of the screen changes what creatures see.
+- A hostile creature sees only what is in front of it, within a fixed angle like that of the player's view at its starting field of view, and no farther than its greatest view distance. It does not see through solid blocks, and for now not through glass blocks or glass panes either. Neither the player's field of view setting nor the size or shape of the screen changes what creatures see.
 - A player who comes into that sight is seen, and the creature follows them.
 - When it loses sight of the player, it walks to the place where it last saw them and looks around for them there.
 - If it sees the player again, it follows them again. If it does not, it gives up and wanders in the dark.
 - A creature that is hurt by a player it does not see turns towards where the hit came from and looks for them there, by the same rules.
-- A player behind a creature, or too far away, is not seen, however close to it they are.
+- A player behind a creature, or beyond its view distance, is not seen.
+- Hostile creatures ignore a player in creative mode: they do not see, follow or attack them, even when that player hurts them.
 
 ## Health and death
 
@@ -235,7 +236,7 @@ The rules of this section are for hostile creatures.
 ## Game modes
 
 - Friendly and neutral creatures appear and behave the same in survival and in creative mode (`GAME-MODES.md`).
-- Hostile creatures appear in creative mode as the difficulty allows, as in survival (`DIFFICULTY.md`), but they cannot hurt a player in creative mode (`GAME-MODES.md`). Whether they still notice and follow such a player is an open question in `GAME-MODES.md`.
+- Hostile creatures appear in creative mode as the difficulty allows, as in survival (`DIFFICULTY.md`), but they ignore a player in creative mode (see Sight; `GAME-MODES.md`).
 
 ## Rules
 

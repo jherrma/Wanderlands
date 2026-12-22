@@ -9,7 +9,6 @@ Open numbers, not yet decided (`specification/MOBS.md`):
 - How near a friendly creature must be to follow a player who holds wheat, and how long a creature that has bred waits before it can breed again.
 - How many bones it takes to tame a wolf, or the chance that one bone tames it.
 - The damage of the wolf's bite. The bite is one value on every difficulty.
-- The health of the gloomer, the murkling, the cackler, the archer and the fish (see Creatures: health).
 - How often the hostile creatures (the gloomer, the murkling, the cackler and the archer) drop bones, and how many.
 - How much raw beef, raw pork and raw chicken the cow, the pig and the chicken drop, how much wool a sheep gives, killed or with scissors, and how much raw mutton a killed sheep drops.
 - How many fish items a killed fish creature drops.
@@ -17,15 +16,13 @@ Open numbers, not yet decided (`specification/MOBS.md`):
 - How long a sheep's wool takes to grow back after it is taken with scissors.
 - How often a chicken lays an egg.
 - How long a young creature takes to grow up.
-- How far the archer shoots, how much its arrow hurts at each difficulty, and how often it drops string and bones, and how many.
+- How often the archer drops string and bones, and how many.
 - How fast a creature's health comes back, and how long a creature's air lasts under water.
-- How much each hostile creature hurts the player at each difficulty, and how many hostile creatures may be near the player at each difficulty.
+- How fast a creature wanders when it is not hostile.
+- The health of the fish (see Creatures: health).
 - How long a hostile creature in daylight in the open takes to fade, and how much the moment each one fades varies, so that they fade one after another and not all at once.
-- How fast the murkling climbs.
-- The greatest view distance of each hostile creature.
-- How long a hostile creature looks around where it last saw the player before it gives up.
-- How near the player the cackler starts to laugh, how long the laugh lasts, and how far the player must get to calm it.
-- How far the cackler's blast reaches, for blocks and for harm, how much it hurts at each difficulty, how far it pushes, and what share of the destroyed blocks is left as items.
+- How far the cackler's blast pushes, and what share of the destroyed blocks is left as items.
+
 ## Creatures: health
 
 Maximum health in points (`specification/MOBS.md`, `specification/TOOLS-AND-WEAPONS.md`):
@@ -38,10 +35,10 @@ Maximum health in points (`specification/MOBS.md`, `specification/TOOLS-AND-WEAP
 | Chicken | 4 | template |
 | Wolf, wild | 8 | template |
 | Wolf, tamed | 40 | template |
-| Gloomer | open | open; our own creature, the operator sets it |
-| Murkling | open | open; our own creature, the operator sets it |
-| Cackler | open | open; our own creature, the operator sets it |
-| Archer | open | open |
+| Gloomer | 20 | open, starting value |
+| Murkling | 12 | open, starting value |
+| Cackler | 16 | open, starting value |
+| Archer | 16 | open, starting value |
 | Fish | open | open |
 
 ## Creatures: appearing and vanishing
@@ -67,7 +64,53 @@ The angle a hostile creature sees (`specification/MOBS.md`, Sight) is fixed. It 
 - From bottom to top: 70 degrees. Status: operator.
 - From side to side: 102 degrees. Not a power of two, because it matches the player's view on a wide screen. Status: template.
 
-The greatest view distance is open (Creatures).
+The greatest view distance is in Hostile creatures: speeds and sight.
+
+## Hostile creatures: damage
+
+Health points taken from the player (`specification/MOBS.md`, `specification/DIFFICULTY.md`). Status of all values: open, starting value.
+
+| Attack | Easy | Medium | Hard | Time between attacks |
+|---|---|---|---|---|
+| Gloomer blow | 3 | 4 | 6 | 1.5 s |
+| Murkling bite | 2 | 3 | 4 | 1 s |
+| Archer arrow | 2 | 3 | 4 | 2 s |
+| Cackler blast, at its centre | 8 | 14 | 18 | once |
+
+## Hostile creatures: speeds and sight
+
+Speeds in blocks per second; the player walks at 4.317 and runs at 7.0 ([Player: movement](PLAYER.md)). Distances in blocks. Status of all values: open, starting value.
+
+| Creature | Wandering | Hunting | Greatest view distance |
+|---|---|---|---|
+| Gloomer | 1.0 | 2.5 | 16 |
+| Archer | 1.0 | 3.0 | 24 |
+| Murkling | 1.5 | 5.0 | 16 |
+| Cackler | 1.0 | 4.5 | 16 |
+
+- The murkling climbs at 2.5 blocks per second.
+- The archer shoots when it sees the player within 16 blocks.
+- A hostile creature looks around where it last saw the player for 8 seconds before it gives up.
+
+## The cackler's blast
+
+Status of all values: open, starting value.
+
+- It starts to laugh when it sees the player within 3 blocks.
+- The laugh lasts 1.5 seconds.
+- A player more than 7 blocks away before the laugh ends calms it.
+- The blast destroys blocks within 3 blocks of its centre.
+- It hurts and pushes within 6 blocks. The damage falls evenly with distance, from the full value at the centre to none at 6 blocks.
+
+## Hostile creatures: spawn limits
+
+The most hostile creatures of all four kinds together within 128 blocks of a player. Status: open, starting value.
+
+| Easy | Medium | Hard |
+|---|---|---|
+| 8 | 16 | 32 |
+
+Each of the four kinds is equally likely to appear. Status: open, starting value.
 
 ## Creatures: sizes
 
@@ -81,9 +124,9 @@ Width and height of each creature and of the player, in blocks; one block is one
 | Chicken | 0.4 | 0.7 | 0.3 | 0.4 | reference |
 | Wolf | 0.6 | 0.85 | none | none | reference; the MVP has no young wolves |
 | Archer | 0.6 | 1.8 | none | none | operator; as tall as the player |
-| Gloomer | open | 1.8 | none | none | height operator, as tall as the player; width open |
+| Gloomer | 0.6 | 1.8 | none | none | operator; the player's size |
 | Murkling | 0.8 | 0.8 | none | none | operator; it is also 1.8 long |
-| Cackler | open | 1.8 | none | none | height operator, as tall as the player; width open |
+| Cackler | 0.6 | 1.8 | none | none | operator; the player's size |
 | Fish | open | open | open | open | open |
 
 The player:
