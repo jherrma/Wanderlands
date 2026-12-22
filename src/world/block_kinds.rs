@@ -6,8 +6,9 @@ use bevy::math::IVec3;
 use crate::blocks::family::{Family, family};
 use crate::blocks::kinds::cloud::CLOUD;
 use crate::blocks::kinds::door::{self, Door};
-use crate::blocks::kinds::fence::{COLLISION_HEIGHT, FENCE_ID, GateState};
+use crate::blocks::kinds::fence::{COLLISION_HEIGHT, FENCE_GATE_ID, FENCE_ID, GateState};
 use crate::blocks::kinds::sapling::TreeSite;
+use crate::blocks::kinds::stairs::Facing;
 use crate::player::ground::Collision;
 
 use super::block_world::BlockWorld;
@@ -29,8 +30,8 @@ impl TreeSite for BlockWorld {
 /// What a block of the kind `id` holds for the player's body to bump into
 /// (`game-mechanics/BLOCKS.md`, Blocks: shapes): the fence and the fence gate
 /// reach 1.5 blocks high, stairs are walked up, and every other block fills
-/// its square. The world holds no open state for a gate yet, so a gate is
-/// closed, as a placed gate starts. Water, lava, fire and the small plants
+/// its square. A kind on its own has no states, so a gate is closed, as a placed
+/// gate starts, and stairs face north; [`collision_in`] follows the states. Water, lava, fire and the small plants
 /// (grass, high grass, flowers, saplings), the torch and the cloud are passable
 /// (`game-mechanics/BLOCKS.md`, Blocks: properties).
 pub fn collision_of(id: &str) -> Collision {
@@ -47,27 +48,38 @@ pub fn collision_of(id: &str) -> Collision {
         Family::Plant(plant) if !plant.is_solid() => Collision::Passable,
         Family::Fence(fence) if fence.id == FENCE_ID => Collision::of_height(COLLISION_HEIGHT),
         Family::Fence(_) => Collision::of_height(GateState::default().collision_height()),
-        Family::WoodenStairs | Family::StoneStairs => Collision::Stairs,
+        Family::WoodenStairs | Family::StoneStairs => Collision::Stairs {
+            facing: Facing::North,
+        },
         _ => Collision::FULL,
     }
 }
 
 /// What a block of the kind `id` in the states `states` holds for the body
-/// to bump into: as [`collision_of`], and a wooden door only its thin panel,
-/// open or closed (`game-mechanics/BLOCKS.md`, Blocks: shapes).
+/// to bump into: as [`collision_of`], a wooden door only its thin panel, open
+/// or closed, an open fence gate nothing, and stairs their base and the step on
+/// the side away from where they face (`game-mechanics/BLOCKS.md`, Blocks:
+/// properties; Blocks: shapes).
 pub fn collision_in(id: &str, states: &crate::blocks::state::BlockStates) -> Collision {
     if id == door::ID {
         let (low, high) = Door::from_states(states).panel();
         return Collision::Part { low, high };
     }
-    collision_of(id)
+    if id == FENCE_GATE_ID {
+        return Collision::of_height(GateState::from_states(states).collision_height());
+    }
+    match collision_of(id) {
+        Collision::Stairs { .. } => Collision::Stairs {
+            facing: Facing::from_states(states),
+        },
+        other => other,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::blocks::breaking::{LAVA_ID, WATER_ID};
-    use crate::blocks::kinds::fence::FENCE_GATE_ID;
     use crate::blocks::kinds::leaves;
     use crate::blocks::kinds::plants::{Plant, placing_replaces};
     use crate::blocks::kinds::sapling::{SAPLING_ID, grow_tree, is_replaceable_id};
@@ -263,7 +275,7 @@ mod tests {
     #[test]
     fn wooden_and_stone_stairs_are_walked_up() {
         for id in [Stairs::WOODEN_ID, Stairs::STONE_ID] {
-            assert_eq!(collision_of(id), Collision::Stairs, "{id}");
+            assert!(matches!(collision_of(id), Collision::Stairs { .. }), "{id}");
         }
     }
 
@@ -302,5 +314,16 @@ mod tests {
     #[test]
     fn other_blocks_fill_their_square() {
         assert_eq!(collision_of(STONE_ID), Collision::FULL);
+    }
+
+    #[test]
+    fn an_open_fence_gate_stops_nobody_and_a_closed_one_does() {
+        // specification/BLOCKS.md, Fence gate.
+        use crate::blocks::state::{BlockStates, NO, OPEN, YES};
+        for (value, stops) in [(YES, false), (NO, true)] {
+            let states = BlockStates::new().with(OPEN, value).unwrap_or_default();
+            let collision = collision_in(FENCE_GATE_ID, &states);
+            assert_eq!(collision != Collision::Passable, stops, "open: {value}");
+        }
     }
 }

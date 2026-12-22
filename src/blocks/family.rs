@@ -25,6 +25,7 @@ use crate::blocks::kinds::stone::{self, StoneDef};
 use crate::blocks::kinds::torch;
 use crate::blocks::kinds::wood::WoodKind;
 use crate::blocks::kinds::workbench::WORKBENCH;
+use crate::blocks::shape::is_built_of_boxes;
 use crate::fire::FIRE_ID;
 
 /// The family of a block kind, with the family's own definition where it
@@ -111,8 +112,9 @@ pub fn family(id: &str) -> Family {
 }
 
 /// Whether the faces behind a block of the kind `id` stay visible: behind
-/// water, leaves, plants, glass, the torch and the wooden door, a thin panel
-/// (`game-mechanics/BLOCKS.md`, Blocks: plants and properties). Drawing asks this of every block, so it checks the ids
+/// water, leaves, plants, glass, the torch, the wooden door, a thin panel, and
+/// the blocks built of boxes that do not fill their square
+/// (`game-mechanics/BLOCKS.md`, Blocks: plants, properties and shapes). Drawing asks this of every block, so it checks the ids
 /// directly rather than through [`family`]; a test holds the two to the same
 /// answer.
 pub fn is_see_through(id: &str) -> bool {
@@ -122,6 +124,7 @@ pub fn is_see_through(id: &str) -> bool {
         || id == snow::SNOW_ID
         || id == torch::ID
         || id == door::ID
+        || is_built_of_boxes(id)
         || Plant::from_id(id).is_some()
 }
 
@@ -190,10 +193,11 @@ mod tests {
     }
 
     #[test]
-    fn water_leaves_plants_glass_the_torch_and_the_door_are_the_see_through_families() {
+    fn the_blocks_with_something_to_see_behind_them_are_the_see_through_families() {
         // game-mechanics/BLOCKS.md, Blocks: plants and properties (the torch
         // is transparent); water, leaves and glass show what is behind them,
-        // and the door is a thin panel on one edge of its square.
+        // the door is a thin panel on one edge of its square, and the fence,
+        // the gate, stairs and the bed do not fill theirs (Blocks: shapes).
         for (id, family) in known() {
             let expected = matches!(
                 family,
@@ -204,6 +208,10 @@ mod tests {
                     | Family::Torch
                     | Family::Door
                     | Family::Snow
+                    | Family::Fence(_)
+                    | Family::Bed
+                    | Family::WoodenStairs
+                    | Family::StoneStairs
             );
             assert_eq!(is_see_through(id), expected, "{id}");
         }

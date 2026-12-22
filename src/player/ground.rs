@@ -8,6 +8,7 @@ use crate::blocks::access::BlockAccess;
 use bevy::ecs::component::Mutable;
 use bevy::prelude::*;
 
+use crate::blocks::kinds::stairs::{self, Facing};
 use crate::blocks::shape::Shape;
 use crate::blocks::state::BlockStates;
 use crate::player::pointing::Sight;
@@ -24,9 +25,9 @@ pub enum Collision {
     /// Blocks: shapes). A height that is not above 0 is passable.
     Box { height: f32 },
     /// A stair, which the player walks up without jumping
-    /// (`specification/CONTROLS.md`, Movement). The game spec does not give
-    /// the step's size, so for the body it fills its square, one block high.
-    Stairs,
+    /// (`specification/CONTROLS.md`, Movement): its base and its step
+    /// ([`stairs::boxes`]).
+    Stairs { facing: Facing },
     /// A box within the square, from its lowest corner `low` to its highest
     /// `high`, each counted from the square's lowest corner in blocks: the
     /// thin panel of a wooden door (`game-mechanics/BLOCKS.md`, Blocks:
@@ -46,6 +47,18 @@ impl Collision {
         } else {
             Collision::Passable
         }
+    }
+
+    /// The boxes it fills, each from its lowest corner to its highest,
+    /// counted from the square's lowest corner in blocks: none, one or two.
+    pub fn boxes(self) -> impl Iterator<Item = (Vec3, Vec3)> {
+        let [first, second] = match self {
+            Collision::Passable => [None, None],
+            Collision::Box { height } => [Some((Vec3::ZERO, Vec3::new(1.0, height, 1.0))), None],
+            Collision::Stairs { facing } => stairs::boxes(facing).map(Some),
+            Collision::Part { low, high } => [Some((low, high)), None],
+        };
+        first.into_iter().chain(second)
     }
 }
 
