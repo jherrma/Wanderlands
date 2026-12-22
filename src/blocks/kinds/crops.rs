@@ -24,6 +24,8 @@ use crate::items::tools::{Tool, ToolClass};
 
 /// The id of tilled dirt (`game-mechanics/BLOCKS.md`, Ids).
 pub const TILLED_DIRT_ID: &str = "wanderlands:block:tilled_dirt";
+/// The id of dirt, which tilled dirt is made from and turns back into.
+pub const DIRT_ID: &str = "wanderlands:block:dirt";
 /// The logical names of what wet tilled dirt shows, in dark brown: its
 /// furrows on top and worked dirt on the other faces
 /// (`game-mechanics/ART-STYLE.md`, Block textures: look). Dry tilled dirt
@@ -36,7 +38,7 @@ pub const WHEAT_ID: &str = "wanderlands:item:wheat";
 
 /// The ids of the blocks a hoe turns into tilled dirt: dirt and the grass
 /// block (`specification/BLOCKS.md`, Dirt, Grass block).
-const TILLABLE_IDS: [&str; 2] = ["wanderlands:block:dirt", "wanderlands:block:grass_block"];
+const TILLABLE_IDS: [&str; 2] = [DIRT_ID, "wanderlands:block:grass_block"];
 
 /// The last growth stage: a crop at it is grown. Stages run from 0 when
 /// planted to 7 (`game-mechanics/CROPS.md`, Crops).

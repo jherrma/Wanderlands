@@ -62,6 +62,7 @@ impl Fall {
 /// `landed` that the tick gave, takes the damage of their fall. The fall ends
 /// at that level, not where a walk of the same tick left the feet. A body
 /// `in_water` after the tick falls no further: its fall ends with no damage.
+/// Gives how many blocks the player fell if they landed, else 0.
 pub(super) fn hurt_by_fall(
     fall: &mut Fall,
     health: &mut Health,
@@ -69,10 +70,11 @@ pub(super) fn hurt_by_fall(
     body: &Body,
     landed: Option<f32>,
     in_water: bool,
-) {
+) -> f32 {
     let feet_y = landed.unwrap_or(body.feet.y);
     let held = body.flying || in_water;
-    let amount = fall_damage(fall.follow(feet_y, landed.is_some(), held));
+    let fallen = fall.follow(feet_y, landed.is_some(), held);
+    let amount = fall_damage(fallen);
     if amount > 0.0 {
         health.take(
             Target::Player(mode),
@@ -82,6 +84,7 @@ pub(super) fn hurt_by_fall(
             },
         );
     }
+    fallen
 }
 
 #[cfg(test)]

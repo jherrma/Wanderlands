@@ -17,6 +17,7 @@ pub mod input;
 pub mod movement;
 pub mod placing;
 pub mod pointing;
+pub mod treading;
 pub mod using;
 pub mod view;
 
@@ -129,6 +130,7 @@ impl<G> Default for GroundPlugin<G> {
 impl<G: Ground> Plugin for GroundPlugin<G> {
     fn build(&self, app: &mut App) {
         app.init_resource::<hitting::Hitting>()
+            .add_message::<treading::Trodden>()
             .add_systems(OnEnter(AppState::InGame), spawn_player::<G>)
             .add_systems(
                 FixedUpdate,
@@ -203,9 +205,14 @@ impl<G: BlockEditor> Plugin for BlockEditingPlugin<G> {
         app.init_resource::<using::Using>()
             .add_message::<placing::BlockPlaced>()
             .add_message::<placing::DoorUsed>()
+            .add_message::<treading::Trodden>()
             .add_systems(
                 FixedUpdate,
                 (breaking::break_pointed::<G>, using::count_use_ticks).run_if(player_controls),
+            )
+            .add_systems(
+                FixedUpdate,
+                treading::tread::<G>.after(move_player::<G>).run_if(playing),
             )
             .add_systems(
                 Update,
@@ -349,6 +356,7 @@ fn move_player<G: Ground>(
     mode: Res<GameMode>,
     overlay: Option<Res<State<InGameOverlay>>>,
     mut players: Query<MovingPlayer>,
+    mut trodden: MessageWriter<treading::Trodden>,
 ) {
     // While an overlay such as the inventory is open, the body still falls
     // and slows down, but the player's input does not move it.
@@ -390,13 +398,27 @@ fn move_player<G: Ground>(
             hunger.note_movement(&body, previous.0);
         }
         let wet = movement::in_water(&body, |pos| shown.water_level(pos));
-        fall::hurt_by_fall(&mut fall, &mut health, *mode, &body, landed, wet);
+        let fallen = fall::hurt_by_fall(&mut fall, &mut health, *mode, &body, landed, wet);
+        // Landing comes before the walk of the tick, so the player fell onto
+        // what was under them before it.
+        let landed_on = landed
+            .filter(|_| fallen > 0.0)
+            .map(|level| Vec3::new(previous.0.x, level, previous.0.z));
+        // Running in shallow water is running as on land; in the swimming
+        // pose the player swims.
+        let ran_on = (body.running && !body.flying && !body.swimming_pose).then_some(body.feet);
+        for feet in landed_on.into_iter().chain(ran_on) {
+            if let Some(block) = treading::block_under(feet, |pos| shown.collision(pos)) {
+                trodden.write(treading::Trodden(block));
+            }
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     mod controller;
+    mod treading;
 
     use bevy::app::Plugins;
     use bevy::input::InputPlugin;
