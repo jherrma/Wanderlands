@@ -10,7 +10,9 @@ use bevy::prelude::*;
 use crate::app_state::{AppState, InGameOverlay};
 use crate::inventory::{HOTBAR_SLOTS, Slot};
 
-use super::slots::{ItemIcons, SLOT_GAP, SLOT_SIZE, light_slots, show_slots, spawn_slot_row};
+use super::slots::{
+    ItemIcons, SLOT_GAP, SLOT_SIZE, light_slots, show_slots, slot_view, spawn_slot_row,
+};
 use super::{HudPart, show_parts};
 use crate::glass::{GLASS_EDGE, Glass, GlassKind};
 use crate::theme::PANEL_CORNER;
@@ -92,7 +94,7 @@ fn spawn_hotbar(mut commands: Commands) {
                 Glass::new(GlassKind::Panel),
             ))
             .with_children(|panel| {
-                spawn_slot_row(panel, (0..HOTBAR_SLOTS).map(Slot::Hotbar));
+                spawn_slot_row(panel, (0..HOTBAR_SLOTS).map(Slot::Hotbar).map(slot_view));
             });
         });
 }

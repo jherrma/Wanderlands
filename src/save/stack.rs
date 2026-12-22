@@ -1,5 +1,5 @@
 //! The JSON form of an item stack, shared by the inventory in the metadata
-//! and by the items and furnaces of a chunk: the item's full id, the count
+//! and by the items, furnaces and chests of a chunk: the item's full id, the count
 //! and the item's states, such as the tree type of planks
 //! (`specification/ITEMS.md`). A stack with no states writes none, and a
 //! stack saved without states reads back with none.

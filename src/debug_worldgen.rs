@@ -153,6 +153,7 @@ fn toggle_panel(
         InGameOverlay::Inventory
         | InGameOverlay::Workbench
         | InGameOverlay::Furnace
+        | InGameOverlay::Chest
         | InGameOverlay::Death
         | InGameOverlay::Messages => {}
     }

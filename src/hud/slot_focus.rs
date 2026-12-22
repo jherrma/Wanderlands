@@ -114,7 +114,7 @@ impl SlotPresses<'_, '_> {
     }
 
     /// Whether the stack of the slot is to move between the backpack and the
-    /// hotbar.
+    /// hotbar, or in and out of the chest whose screen is open.
     pub fn moves_stack(&self) -> bool {
         self.pressed_on_controller(Action::MoveStack)
     }
@@ -430,7 +430,9 @@ mod tests {
     use crate::blocks::kinds::furnace::{Furnace, FurnaceSlot};
     use crate::controls::simulated::{connect, push_stick, set_button, set_key, tap};
     use crate::hud::hotbar::HotbarPlugin;
-    use crate::hud::inventory_screen::{FurnaceSlotView, HeldStackView, InventoryScreenPlugin};
+    use crate::hud::inventory_screen::{
+        ChestSlotView, FurnaceSlotView, HeldStackView, InventoryScreenPlugin,
+    };
     use crate::hud::tooltip::Tooltip;
     use crate::inventory::pointer::{DropHeldStack, HeldStack};
     use crate::inventory::{Inventory, InventoryPlugin};
@@ -864,6 +866,31 @@ mod tests {
         go_to::<FurnaceSlotView>(&mut app, pad, |view| view.0 == FurnaceSlot::Output);
         tap(&mut app, pad, Pad::South);
         assert_eq!(held(&app), Some(stone(4)));
+    }
+
+    #[test]
+    fn a_controller_moves_stacks_into_the_chest_and_out_of_it() {
+        // Issue #1003: items move both ways with a controller too.
+        let (mut app, pad) = play(WINDOW, &[stone(40)]);
+        open(&mut app, pad, InGameOverlay::Chest);
+        let in_chest = |app: &App, slot: usize| {
+            let store = app.world().resource::<ChunkStore>();
+            store.chest(FURNACE_PLACE)?.slots.get(slot)?.clone()
+        };
+        go_to_slot(&mut app, pad, Slot::Hotbar(0));
+        tap(&mut app, pad, Pad::North);
+        assert_eq!(slot(&app, Slot::Hotbar(0)), None);
+        assert_eq!(in_chest(&app, 0), Some(stone(40)));
+        go_to::<ChestSlotView>(&mut app, pad, |view| view.0 == 0);
+        tap(&mut app, pad, Pad::South);
+        assert_eq!(held(&app), Some(stone(40)), "onto the pointer");
+        go_to::<ChestSlotView>(&mut app, pad, |view| view.0 == 20);
+        tap(&mut app, pad, Pad::South);
+        assert_eq!(in_chest(&app, 20), Some(stone(40)));
+        tap(&mut app, pad, Pad::North);
+        assert_eq!(in_chest(&app, 20), None);
+        assert_eq!(slot(&app, Slot::Hotbar(0)), Some(stone(40)));
+        assert_eq!(held(&app), None);
     }
 
     #[test]

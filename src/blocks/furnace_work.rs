@@ -1,12 +1,13 @@
 //! The placed furnaces in the running world (issue #173): each furnace
 //! within the simulation distance of a player works one tick at every game
 //! tick, whether its screen is open or not, and a broken furnace drops the
-//! items it holds (`specification/BLOCKS.md`, Holds items;
+//! items it holds, as a broken chest does (`specification/BLOCKS.md`, Holds
+//! items, Chest;
 //! `specification/RECIPES.md`, The furnace; `game-mechanics/WORLD.md`,
 //! Simulation distance). The pause menu pauses them with the rest of the
 //! world.
 //!
-//! The furnaces themselves are kept with the chunks they stand in
+//! The furnaces and chests themselves are kept with the chunks they stand in
 //! ([`ChunkStore`]), so they are saved with the world. A furnace whose chunk
 //! is not made is too far away to work.
 //!
@@ -21,7 +22,9 @@ use std::marker::PhantomData;
 use bevy::prelude::*;
 
 use crate::app_state::playing;
+use crate::blocks::kinds::chest::CHEST_ID;
 use crate::blocks::kinds::furnace::{self, FURNACE_ID};
+use crate::items::stack::ItemStack;
 use crate::modes::GameMode;
 use crate::player::breaking::{BlockBroken, break_pointed};
 use crate::player::ground::BlockEditor;
@@ -29,7 +32,8 @@ use crate::player::movement::Body;
 use crate::save::load::ChunkStore;
 use crate::world::simulation::DistanceSettings;
 
-/// Works the furnaces of the world `W` and empties those broken in it.
+/// Works the furnaces of the world `W` and empties the furnaces and chests
+/// broken in it.
 pub struct FurnaceWorkPlugin<W>(PhantomData<fn() -> W>);
 
 impl<W> Default for FurnaceWorkPlugin<W> {
@@ -44,7 +48,7 @@ impl<W: BlockEditor> Plugin for FurnaceWorkPlugin<W> {
             FixedUpdate,
             (
                 work_furnaces::<W>.run_if(playing),
-                drop_broken_furnaces::<W>.after(break_pointed::<W>),
+                drop_what_broken_blocks_held::<W>.after(break_pointed::<W>),
             ),
         );
     }
@@ -92,10 +96,10 @@ fn show_burning<W: BlockEditor>(world: &mut W, place: IVec3, burning: bool) {
     }
 }
 
-/// Drops the items of every furnace broken since the last tick where it
-/// stood, and forgets the furnace. The furnace item itself is the block's
-/// own drop, left by the breaking.
-fn drop_broken_furnaces<W: BlockEditor>(
+/// Drops the items of every furnace and chest broken since the last tick
+/// where it stood, and forgets what it held. The item of the block itself is
+/// the block's own drop, left by the breaking.
+fn drop_what_broken_blocks_held<W: BlockEditor>(
     mut broken: MessageReader<BlockBroken>,
     store: Option<ResMut<ChunkStore>>,
     world: Option<ResMut<W>>,
@@ -104,12 +108,19 @@ fn drop_broken_furnaces<W: BlockEditor>(
         broken.clear();
         return;
     };
-    for broken in broken.read().filter(|broken| broken.id == FURNACE_ID) {
-        let Some(furnace) = store.take_furnace(broken.pos) else {
-            continue;
-        };
-        for stack in furnace.slots.stacks() {
-            world.drop_item(broken.pos, stack.clone());
+    for broken in broken.read() {
+        let held: Vec<ItemStack> = match broken.id.as_str() {
+            FURNACE_ID => store
+                .take_furnace(broken.pos)
+                .map(|furnace| furnace.slots.stacks().cloned().collect()),
+            CHEST_ID => store
+                .take_chest(broken.pos)
+                .map(|chest| chest.stacks().cloned().collect()),
+            _ => None,
+        }
+        .unwrap_or_default();
+        for stack in held {
+            world.drop_item(broken.pos, stack);
         }
     }
 }
@@ -319,6 +330,30 @@ mod tests {
         assert_eq!(field.dropped, expected);
         let store = app.world().resource::<ChunkStore>();
         assert_eq!(store.furnace(place), None, "the broken furnace is gone");
+    }
+
+    #[test]
+    fn a_broken_chest_drops_the_items_it_holds() {
+        // specification/BLOCKS.md, Chest: it drops itself, which the breaking
+        // does, and every item in it.
+        let place = IVec3::new(3, 64, 3);
+        let mut app = app_with_player_at(Vec3::new(8.0, 64.0, 8.0));
+        let stacks = [ItemStack::new(COAL_ID, 5), ItemStack::new(RAW_IRON, 64)];
+        let mut store = app.world_mut().resource_mut::<ChunkStore>();
+        if let Some(chest) = store.chest_mut(place) {
+            chest.slots[0] = Some(stacks[0].clone());
+            chest.slots[26] = Some(stacks[1].clone());
+        }
+        app.world_mut().write_message(BlockBroken {
+            pos: place,
+            id: CHEST_ID.to_owned(),
+            drops: vec![ItemStack::of_block(CHEST_ID, 1)],
+        });
+        app.update();
+        let field = app.world().resource::<Field>();
+        assert_eq!(field.dropped, stacks.map(|stack| (place, stack)));
+        let store = app.world().resource::<ChunkStore>();
+        assert_eq!(store.chest(place), None, "what it held is gone");
     }
 
     #[test]

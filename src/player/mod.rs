@@ -1427,6 +1427,10 @@ mod tests {
         fn start_feet(&self) -> Vec3 {
             Vec3::new(0.5, 65.0, 0.5)
         }
+
+        fn shape(&self, pos: IVec3) -> crate::blocks::shape::Shape {
+            crate::blocks::shape::shape_at(self, pos)
+        }
     }
 
     impl BlockAccess for Yard {
@@ -2602,6 +2606,44 @@ mod tests {
             app.world().get_resource::<crate::app_state::UsedBlock>(),
             Some(&crate::app_state::UsedBlock(AHEAD))
         );
+    }
+
+    #[test]
+    fn a_right_click_on_a_chest_opens_its_screen_unless_a_solid_full_block_is_on_it() {
+        // specification/BLOCKS.md, Chest: using it opens its screen; with a
+        // solid full block directly above it stays shut. Nothing is placed
+        // either way.
+        const CHEST: &str = crate::blocks::kinds::chest::CHEST_ID;
+        for (above, opens) in [
+            (None, true),
+            (Some(COBBLESTONE), false),
+            (Some("wanderlands:block:glass"), false),
+            (Some(CHEST), true),
+            (Some("wanderlands:block:wooden_stairs"), true),
+            (Some("wanderlands:block:fence"), true),
+            (Some("wanderlands:block:bed"), true),
+            (Some("wanderlands:block:torch"), true),
+        ] {
+            let mut yard = yard_with(AHEAD, CHEST);
+            yard.set(AHEAD + IVec3::Y, above);
+            let mut app = app_in_the_yard(GameMode::Survival, yard);
+            holding(&mut app, &[(0, ItemStack::of_block(COBBLESTONE, 3))], 0);
+            look_east(&mut app);
+            right_click(&mut app);
+            let overlay = app.world().resource::<State<InGameOverlay>>();
+            let used = app.world().get_resource::<crate::app_state::UsedBlock>();
+            let wanted = if opens {
+                (InGameOverlay::Chest, Some(AHEAD))
+            } else {
+                (InGameOverlay::None, None)
+            };
+            assert_eq!(
+                (*overlay.get(), used.map(|used| used.0)),
+                wanted,
+                "{above:?}"
+            );
+            assert_eq!(block(&app, BEFORE_AHEAD), None, "{above:?}: nothing placed");
+        }
     }
 
     #[test]

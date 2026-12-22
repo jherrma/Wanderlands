@@ -792,6 +792,7 @@ mod tests {
             InGameOverlay::Inventory,
             InGameOverlay::Workbench,
             InGameOverlay::Furnace,
+            InGameOverlay::Chest,
             InGameOverlay::Death,
         ] {
             let mut app = app_on_the_main_menu();

@@ -1,18 +1,19 @@
-//! The three screens with slots, the inventory, the workbench and the furnace
-//! (`specification/INTERFACE.md`, Screens with slots). They are one glass panel
-//! in one place: its title; a row with the player's figure, the four equipment
-//! slots and one card; the backpack (the grid of 3 rows of 9 slots;
+//! The four screens with slots, the inventory, the workbench, the furnace and
+//! the chest (`specification/INTERFACE.md`, Screens with slots). They are one
+//! glass panel in one place: its title; a row with the player's figure, the four
+//! equipment slots and one card; the backpack (the grid of 3 rows of 9 slots;
 //! `specification/ITEMS.md`, The inventory screen); and the hotbar. Only the
-//! title and the card differ. The hotbar of the heads-up display and its bars
-//! make way for them ([`super::hotbar`]).
+//! title and the card differ, but for the chest, which has its own slots in the
+//! place of that row. The hotbar of the heads-up display and its bars make way
+//! for them ([`super::hotbar`]).
 //!
 //! Beside the inventory, and beside no other screen, stands the item list
 //! ([`super::item_list`]); the two are centred and drawn smaller as one.
 //!
 //! They are in-game overlays: the world goes on behind them and stays visible
 //! around the panel ([`InGameOverlay`]). E opens and closes the inventory
-//! (`crate::inventory`) and closes the other two, which using a workbench or a
-//! furnace opens (`crate::player::placing`). Escape closes each and opens the
+//! (`crate::inventory`) and closes the others, which using a workbench, a
+//! furnace or a chest opens (`crate::player::placing`). Escape closes each and opens the
 //! in-game menu (`crate::menu::pause_menu`).
 //!
 //! The inventory's card holds quick crafting, the 2 by 2 crafting grid with its
@@ -21,7 +22,9 @@
 //! and output, a flame that shows while it burns and an arrow that fills as the
 //! item in the input slot is worked (`specification/RECIPES.md`, The furnace).
 //! The furnace keeps its slots and goes on working after the screen closes
-//! (`crate::blocks::furnace_work`).
+//! (`crate::blocks::furnace_work`). The chest screen shows what the used chest
+//! holds, which stays in it (`specification/INTERFACE.md`, Chest screens;
+//! [`crate::blocks::kinds::chest`]).
 //!
 //! While it is open the mouse pointer is free and visible. The mouse moves
 //! items between the slots ([`crate::inventory::pointer`]), and a click of
@@ -39,6 +42,7 @@ use bevy::window::PrimaryWindow;
 
 use crate::app_state::{InGameOverlay, UsedBlock, slots_open};
 use crate::assets::lookup::AssetLookup;
+use crate::blocks::kinds::chest::{CHEST_SLOTS, Chest};
 use crate::blocks::kinds::furnace::{Furnace, FurnaceSlot};
 use crate::blocks::kinds::workbench::{GRID_HEIGHT, GRID_WIDTH};
 use crate::inventory::pointer::{DropHeldStack, HeldStack};
@@ -62,7 +66,7 @@ use super::slot_focus::{
 use super::slots::{
     ICON_SIZE, ItemIcons, PLATE_INSET, SLOT_GAP, SLOT_SIZE, SlotIcon, SlotLabel, SlotLabels,
     SlotPictures, SlotView, count_plate, result_slot_frame, show_stack, sized_slot_view,
-    slot_frame, spawn_slot_row,
+    slot_frame, slot_view, spawn_slot_row,
 };
 use super::status_bar::status_picture;
 use super::tooltip::show_tooltip;
@@ -73,6 +77,8 @@ pub const INVENTORY_TITLE: &str = "Inventory";
 pub const WORKBENCH_TITLE: &str = "Workbench";
 /// The title of the furnace screen (`FEATURE-NAMES.md`).
 pub const FURNACE_TITLE: &str = "Furnace";
+/// The title of the chest screen (`FEATURE-NAMES.md`).
+pub const CHEST_TITLE: &str = "Chest";
 /// The small labels over the parts of the screens (`FEATURE-NAMES.md`).
 pub const CHARACTER_LABEL: &str = "Character";
 pub const BACKPACK_LABEL: &str = "Backpack";
@@ -91,6 +97,10 @@ const PANEL: Vec2 = Vec2::new(row_width(GRID_COLUMNS) + 2.0 * PANEL_PADDING, 610
 const CHARACTER: Vec2 = Vec2::new(118.0, row_width(EquipmentSlot::ALL.len()));
 const CARD: Vec2 = Vec2::new(326.0, CHARACTER.y);
 const PARTS_GAP: f32 = 10.0;
+/// The rows of a chest's slots, each as wide as the backpack's, and the height
+/// of its panel, which has them in the place of the top row and its labels.
+const CHEST_ROWS: usize = CHEST_SLOTS / GRID_COLUMNS;
+const CHEST_PANEL_HEIGHT: f32 = PANEL.y - LABEL_ROOM - CHARACTER.y + row_width(CHEST_ROWS);
 /// The room from the top of a part's label to the part, and between the top row
 /// and the label of the backpack. These and the sizes below that name no other
 /// source are measured from the approved mockups (`assets-src/ui-mockups/`).
@@ -152,10 +162,11 @@ const WIDEST: f32 = PANEL.x + BESIDE_PANEL + LIST_WIDTH;
 
 /// How large the panels of a screen with slots, `height` high at full size, are
 /// drawn in a window of the size `window`, in interface units: 1 for their full
-/// size, less when they would not fit.
+/// size, less when they would not fit. Lower ones are drawn as small as the
+/// inventory, so that the slots they share stay in their place.
 fn panel_scale(window: Vec2, height: f32) -> f32 {
     let room = window - 2.0 * Vec2::new(WINDOW_ROOM, PANEL_ROOM);
-    (room / Vec2::new(WIDEST, height))
+    (room / Vec2::new(WIDEST, height.max(PANEL.y)))
         .min_element()
         .clamp(0.0, 1.0)
 }
@@ -219,6 +230,10 @@ pub struct HeldStackView;
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FurnaceSlotView(pub FurnaceSlot);
 
+/// A slot of the chest screen and the number of the used chest's slot it shows.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChestSlotView(pub usize);
+
 /// The filled part of the furnace screen's arrow.
 #[derive(Component, Debug)]
 pub struct FurnaceProgress;
@@ -227,9 +242,10 @@ pub struct FurnaceProgress;
 #[derive(Component, Debug)]
 pub struct FurnaceFlame;
 
-/// Spawns the inventory screen when the inventory opens, and the workbench or
-/// the furnace screen when one of those is used, and frees the mouse pointer for it; the
-/// screen goes when it closes, and the pointer is held again for play.
+/// Spawns the inventory screen when the inventory opens, and the workbench, the
+/// furnace or the chest screen when one of those is used, and frees the mouse
+/// pointer for it; the screen goes when it closes, and the pointer is held again
+/// for play.
 pub struct InventoryScreenPlugin;
 
 impl Plugin for InventoryScreenPlugin {
@@ -253,6 +269,11 @@ impl Plugin for InventoryScreenPlugin {
             )
             .add_systems(OnExit(InGameOverlay::Furnace), hold_cursor_in_play)
             .add_systems(
+                OnEnter(InGameOverlay::Chest),
+                (spawn_chest_screen, release_cursor),
+            )
+            .add_systems(OnExit(InGameOverlay::Chest), hold_cursor_in_play)
+            .add_systems(
                 Update,
                 (
                     fit_panel.run_if(slots_open),
@@ -267,6 +288,7 @@ impl Plugin for InventoryScreenPlugin {
                         .chain()
                         .run_if(slots_open),
                     show_furnace.after(click_slots).run_if(furnace_shown),
+                    show_chest.after(click_slots).run_if(chest_shown),
                 ),
             );
     }
@@ -275,6 +297,11 @@ impl Plugin for InventoryScreenPlugin {
 /// True while the furnace screen is open.
 fn furnace_shown(overlay: Option<Res<State<InGameOverlay>>>) -> bool {
     overlay.is_some_and(|overlay| *overlay.get() == InGameOverlay::Furnace)
+}
+
+/// True while the chest screen is open.
+fn chest_shown(overlay: Option<Res<State<InGameOverlay>>>) -> bool {
+    overlay.is_some_and(|overlay| *overlay.get() == InGameOverlay::Chest)
 }
 
 /// Loads the pictures the screens show.
@@ -305,7 +332,9 @@ fn spawn_inventory_screen(commands: Commands, mut pictures: ScreenPictures) {
         InGameOverlay::Inventory,
         (INVENTORY_TITLE, QUICK_CRAFTING_LABEL),
         |card| {
-            spawn_slot_grid(card, (CRAFTING_SIZE, CRAFTING_SIZE), Slot::Craft);
+            spawn_slot_grid(card, (CRAFTING_SIZE, CRAFTING_SIZE), |slot| {
+                slot_view(Slot::Craft(slot))
+            });
             card.spawn(arrow_picture(arrow, Paint::CraftingArrow));
             card.spawn(crafting_result(QUICK_RESULT_SIZE));
         },
@@ -322,7 +351,9 @@ fn spawn_workbench_screen(commands: Commands, mut pictures: ScreenPictures) {
         InGameOverlay::Workbench,
         (WORKBENCH_TITLE, CRAFTING_LABEL),
         |card| {
-            spawn_slot_grid(card, (GRID_WIDTH, GRID_HEIGHT), Slot::Craft);
+            spawn_slot_grid(card, (GRID_WIDTH, GRID_HEIGHT), |slot| {
+                slot_view(Slot::Craft(slot))
+            });
             card.spawn(arrow_picture(arrow, Paint::CraftingArrow));
             spawn_labelled_result(card, crafting_result(RESULT_SIZE));
         },
@@ -367,11 +398,35 @@ fn spawn_furnace_screen(commands: Commands, mut pictures: ScreenPictures) {
     );
 }
 
-/// Spawns the screen of `overlay`, with everything the screens with slots
-/// share. `title` names the panel and `card_label` its card, which holds what
-/// `card` spawns side by side in its middle.
+/// Spawns the screen of a used chest: its slots over the backpack, and none of
+/// the parts that the other screens have there (`specification/INTERFACE.md`,
+/// Chest screens).
+fn spawn_chest_screen(commands: Commands) {
+    spawn_panels(
+        commands,
+        InGameOverlay::Chest,
+        CHEST_TITLE,
+        CHEST_PANEL_HEIGHT,
+        |panel| {
+            panel
+                .spawn(Node {
+                    margin: UiRect::bottom(px(BELOW_TOP_ROW)),
+                    ..column()
+                })
+                .with_children(|chest| {
+                    spawn_slot_grid(chest, (GRID_COLUMNS, CHEST_ROWS), |slot| {
+                        (ChestSlotView(slot), slot_frame())
+                    });
+                });
+        },
+    );
+}
+
+/// Spawns the screen of `overlay`, with everything the inventory, the workbench
+/// and the furnace share. `title` names the panel and `card_label` its card,
+/// which holds what `card` spawns side by side in its middle.
 fn spawn_screen(
-    mut commands: Commands,
+    commands: Commands,
     mut pictures: ScreenPictures,
     overlay: InGameOverlay,
     (title, card_label): (&str, &str),
@@ -379,6 +434,47 @@ fn spawn_screen(
 ) {
     let figure = pictures.picture("wanderlands:ui/figure");
     let outlines = EquipmentSlot::ALL.map(|slot| (slot, pictures.picture(slot.outline())));
+    spawn_panels(commands, overlay, title, PANEL.y, |panel| {
+        panel
+            .spawn(Node {
+                margin: UiRect::bottom(px(BELOW_TOP_ROW)),
+                ..row(PARTS_GAP)
+            })
+            .with_children(|top| {
+                top.spawn(column()).with_children(|left| {
+                    left.spawn(part_label(CHARACTER_LABEL));
+                    left.spawn(character_preview(CHARACTER, figure));
+                });
+                // The slots have no label: they start where the parts beside
+                // them do.
+                top.spawn(Node {
+                    margin: UiRect::top(px(LABEL_ROOM)),
+                    row_gap: px(SLOT_GAP),
+                    ..column()
+                })
+                .with_children(|slots| {
+                    for (slot, outline) in outlines {
+                        slots.spawn(equipment_slot(slot, outline));
+                    }
+                });
+                top.spawn(column()).with_children(|right| {
+                    right.spawn(part_label(card_label));
+                    right.spawn(screen_card()).with_children(card);
+                });
+            });
+    });
+}
+
+/// Spawns the screen of `overlay`, with everything all the screens with slots
+/// share: the panel with its title and, below what `above` spawns, the backpack
+/// and the hotbar; beside the inventory the item list. The panel is `height` high.
+fn spawn_panels(
+    mut commands: Commands,
+    overlay: InGameOverlay,
+    title: &str,
+    height: f32,
+    above: impl FnOnce(&mut ChildSpawnerCommands),
+) {
     commands
         .spawn((
             InventoryScreen,
@@ -396,43 +492,17 @@ fn spawn_screen(
         ))
         .with_children(|screen| {
             screen
-                .spawn((SidePanels(PANEL.y), row(BESIDE_PANEL)))
+                .spawn((SidePanels(height), row(BESIDE_PANEL)))
                 .with_children(|panels| {
                     panels
                         .spawn((
                             InventoryPanel,
                             RelativeCursorPosition::default(),
-                            panel_over(Paint::BehindSlots, PANEL.x, px(PANEL.y)),
+                            panel_over(Paint::BehindSlots, PANEL.x, px(height)),
                         ))
                         .with_children(|panel| {
                             panel.spawn(panel_head(title, Node::default()));
-                            panel
-                                .spawn(Node {
-                                    margin: UiRect::bottom(px(BELOW_TOP_ROW)),
-                                    ..row(PARTS_GAP)
-                                })
-                                .with_children(|top| {
-                                    top.spawn(column()).with_children(|left| {
-                                        left.spawn(part_label(CHARACTER_LABEL));
-                                        left.spawn(character_preview(CHARACTER, figure));
-                                    });
-                                    // The slots have no label: they start where the
-                                    // parts beside them do.
-                                    top.spawn(Node {
-                                        margin: UiRect::top(px(LABEL_ROOM)),
-                                        row_gap: px(SLOT_GAP),
-                                        ..column()
-                                    })
-                                    .with_children(|slots| {
-                                        for (slot, outline) in outlines {
-                                            slots.spawn(equipment_slot(slot, outline));
-                                        }
-                                    });
-                                    top.spawn(column()).with_children(|right| {
-                                        right.spawn(part_label(card_label));
-                                        right.spawn(screen_card()).with_children(card);
-                                    });
-                                });
+                            above(panel);
                             spawn_own_slots(panel);
                         });
                     if overlay == InGameOverlay::Inventory {
@@ -448,14 +518,18 @@ fn spawn_screen(
 /// and, a little apart, the hotbar.
 fn spawn_own_slots(panel: &mut ChildSpawnerCommands) {
     panel.spawn(part_label(BACKPACK_LABEL));
-    spawn_slot_grid(panel, (GRID_COLUMNS, GRID_ROWS), Slot::Grid);
+    spawn_slot_grid(panel, (GRID_COLUMNS, GRID_ROWS), |slot| {
+        slot_view(Slot::Grid(slot))
+    });
     panel
         .spawn(Node {
             margin: UiRect::top(px(ABOVE_HOTBAR_ROW)),
             flex_shrink: 0.0,
             ..default()
         })
-        .with_children(|place| spawn_slot_row(place, (0..HOTBAR_SLOTS).map(Slot::Hotbar)));
+        .with_children(|place| {
+            spawn_slot_row(place, (0..HOTBAR_SLOTS).map(Slot::Hotbar).map(slot_view))
+        });
 }
 
 /// The stack on the pointer: the item's picture with its shadow below it and
@@ -537,11 +611,11 @@ fn small_text(label: &str) -> impl Bundle {
 }
 
 /// Spawns a grid of slots, `width` wide and `height` high, row by row; `slot`
-/// names the slot at each place.
-fn spawn_slot_grid(
+/// makes the slot at each place.
+fn spawn_slot_grid<B: Bundle>(
     parent: &mut ChildSpawnerCommands,
     (width, height): (usize, usize),
-    slot: impl Fn(usize) -> Slot,
+    slot: impl Fn(usize) -> B,
 ) {
     parent
         .spawn(Node {
@@ -694,11 +768,15 @@ type IsPanel = Or<(With<InventoryPanel>, With<ItemListPanel>)>;
 /// items between that slot and the pointer, and any button takes what the
 /// output slot holds; a left click on the output slot with shift held
 /// crafts as often as the grid allows. A click on a slot of the furnace screen goes to the
-/// used furnace, which decides what its slots take. A right click outside the
-/// panels while the pointer carries a stack asks for the stack to be dropped. A controller presses the slot it has selected in the same way, and
+/// used furnace, which decides what its slots take, and one on a slot of the
+/// chest screen to the used chest. While that screen is open, a left click with
+/// shift held moves the slot's stack between the chest and the player's own
+/// slots. A right click outside the panels while the pointer carries a stack
+/// asks for the stack to be dropped. A controller presses the slot it has
+/// selected in the same way, and
 /// has buttons of its own that move the slot's stack between the backpack and
-/// the hotbar, craft as often as the grid allows on the output slot, and drop
-/// the stack on the pointer.
+/// the hotbar, or in and out of an open chest, craft as often as the grid
+/// allows on the output slot, and drop the stack on the pointer.
 #[allow(
     clippy::too_many_arguments,
     reason = "a system: each argument is one thing it reads"
@@ -709,6 +787,7 @@ fn click_slots(
     held: Option<ResMut<HeldStack>>,
     slots: Query<(&SlotView, &RelativeCursorPosition)>,
     furnace_slots: Query<(&FurnaceSlotView, &RelativeCursorPosition)>,
+    chest_slots: Query<(&ChestSlotView, &RelativeCursorPosition)>,
     mut store: Option<ResMut<ChunkStore>>,
     used: Option<Res<UsedBlock>>,
     mode: Option<Res<GameMode>>,
@@ -719,26 +798,47 @@ fn click_slots(
     let (Some(mut inventory), Some(mut held)) = (inventory, held) else {
         return;
     };
-    if presses.moves_stack()
-        && let Some((view, _)) = slots.iter().find(|(_, cursor)| cursor.cursor_over())
-    {
-        inventory.move_across(view.0);
+    let slot = slots
+        .iter()
+        .find(|(_, cursor)| cursor.cursor_over())
+        .map(|(view, _)| view.0);
+    let chest_slot = chest_slots
+        .iter()
+        .find(|(_, cursor)| cursor.cursor_over())
+        .map(|(view, _)| view.0);
+    let chest_open = !chest_slots.is_empty();
+    let shift_left = |button| presses.shift() && button == MouseButton::Left;
+    if presses.moves_stack() || (chest_open && presses.buttons().into_iter().any(shift_left)) {
+        if !chest_open {
+            if let Some(slot) = slot {
+                inventory.move_across(slot);
+            }
+        } else if let Some(chest) = used_chest(store.as_deref_mut(), used.as_deref()) {
+            if let Some(slot) = chest_slot {
+                chest.give(slot, &mut inventory);
+            } else if let Some(slot) = slot {
+                chest.take(slot, &mut inventory);
+            }
+        }
     }
-    if presses.takes_most()
-        && let Some((view, _)) = slots.iter().find(|(_, cursor)| cursor.cursor_over())
-        && view.0 == Slot::Output
-    {
+    if presses.takes_most() && slot == Some(Slot::Output) {
         inventory.shift_click_output(&mut held.0, mode);
     }
     if presses.drops_taken() && held.0.is_some() {
         drops.write(DropHeldStack);
     }
     for button in presses.buttons() {
-        if let Some((view, _)) = slots.iter().find(|(_, cursor)| cursor.cursor_over()) {
-            if presses.shift() && button == MouseButton::Left && view.0 == Slot::Output {
+        if chest_open && shift_left(button) {
+            // Moved the slot's stack above.
+        } else if let Some(slot) = slot {
+            if shift_left(button) && slot == Slot::Output {
                 inventory.shift_click_output(&mut held.0, mode);
             } else {
-                inventory.click(view.0, &mut held.0, button, mode);
+                inventory.click(slot, &mut held.0, button, mode);
+            }
+        } else if let Some(slot) = chest_slot {
+            if let Some(chest) = used_chest(store.as_deref_mut(), used.as_deref()) {
+                chest.click(slot, &mut held.0, button);
             }
         } else if let Some((view, _)) = furnace_slots
             .iter()
@@ -759,6 +859,14 @@ fn click_slots(
             drops.write(DropHeldStack);
         }
     }
+}
+
+/// The chest whose screen is open, to change.
+fn used_chest<'a>(
+    store: Option<&'a mut ChunkStore>,
+    used: Option<&UsedBlock>,
+) -> Option<&'a mut Chest> {
+    store?.chest_mut(used?.0)
 }
 
 /// Puts the stack on the pointer where the pointer is, or at the slot that a
@@ -841,6 +949,40 @@ fn show_furnace(
     }
     for mut flame in &mut flames {
         flame.set_if_neq(visible_if(furnace.burning()));
+    }
+}
+
+/// Shows what the used chest holds in each slot of the chest screen, whenever
+/// the chests or the screen changed. A chest with nothing stored yet is empty.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a system: each argument is one thing it reads or shows"
+)]
+fn show_chest(
+    used: Option<Res<UsedBlock>>,
+    store: Option<Res<ChunkStore>>,
+    mut icons: ResMut<ItemIcons>,
+    mut images: Option<ResMut<Assets<Image>>>,
+    lookup: Option<Res<AssetLookup>>,
+    new_views: Query<(), Added<ChestSlotView>>,
+    views: Query<(&ChestSlotView, &Children)>,
+    mut pictures: SlotPictures,
+    mut labels: SlotLabels,
+) {
+    let changed = store.as_ref().is_some_and(DetectChanges::is_changed)
+        || used.as_ref().is_some_and(DetectChanges::is_changed);
+    if !changed && new_views.is_empty() {
+        return;
+    }
+    let chest = store
+        .as_deref()
+        .zip(used.as_deref())
+        .and_then(|(store, used)| store.chest(used.0));
+    for (view, children) in &views {
+        let stack = chest.and_then(|chest| chest.slots.get(view.0)?.as_ref());
+        let icon =
+            stack.and_then(|stack| icons.icon(stack, images.as_deref_mut(), lookup.as_deref()));
+        show_stack(stack, icon, children, &mut pictures, &mut labels);
     }
 }
 
@@ -1175,12 +1317,22 @@ mod tests {
     }
 
     #[test]
-    fn every_screen_with_slots_shows_the_figure_and_equipment_slots_that_take_nothing() {
+    fn every_screen_but_the_chest_shows_the_figure_and_equipment_slots_that_take_nothing() {
         // specification/INTERFACE.md, Screens with slots, and Slots: until
-        // armour exists nothing can be put into the equipment slots.
+        // armour exists nothing can be put into the equipment slots. Chest
+        // screens: they have neither the figure nor these slots.
         for screen in InGameOverlay::WITH_SLOTS {
-            equipment_slots_take_nothing(screen);
+            if screen != InGameOverlay::Chest {
+                equipment_slots_take_nothing(screen);
+            }
         }
+        let mut app = chest_open(&[], &[], None);
+        let mut parts = app.world_mut().query_filtered::<(), Or<(
+            With<CharacterPreview>,
+            With<EquipmentSlot>,
+            With<ScreenCard>,
+        )>>();
+        assert_eq!(parts.iter(app.world()).count(), 0);
     }
 
     fn equipment_slots_take_nothing(screen: InGameOverlay) {
@@ -1215,11 +1367,12 @@ mod tests {
 
     #[test]
     fn the_screens_with_slots_name_their_parts_and_nothing_else() {
-        // specification/INTERFACE.md, Inventory screen, Workbench screen and
-        // Furnace screen: the title and the labels; no label under the result
-        // slot. The look: no line that says which key closes the screen. The
-        // item list has its title and its field's hint, and names no item.
-        let named: [(InGameOverlay, &[&str]); 3] = [
+        // specification/INTERFACE.md, Inventory screen, Workbench screen,
+        // Furnace screen and Chest screens: the title and the labels; no label
+        // under the result slot nor over the chest's slots. The look: no line
+        // that says which key closes the screen. The item list has its title
+        // and its field's hint, and names no item.
+        let named: [(InGameOverlay, &[&str]); 4] = [
             (
                 InGameOverlay::Inventory,
                 &[
@@ -1247,6 +1400,7 @@ mod tests {
                     "Smelting",
                 ],
             ),
+            (InGameOverlay::Chest, &["Backpack", "Chest"]),
         ];
         for (screen, names) in named {
             let mut inventory = Inventory::default();
@@ -1542,11 +1696,165 @@ mod tests {
         assert_eq!(fuel, Some(ItemStack::new(COAL, 3)));
     }
 
+    /// Where the used chest of the tests below stands.
+    const CHEST_PLACE: IVec3 = IVec3::new(4, 64, 4);
+
+    /// The world app with the chest screen open, the stacks `chest` in the
+    /// first slots of the chest, `own` in those of the hotbar, and `held` on
+    /// the pointer.
+    fn chest_open(chest: &[ItemStack], own: &[ItemStack], held: Option<ItemStack>) -> App {
+        let mut store = ChunkStore::default();
+        if let Some(placed) = store.chest_mut(CHEST_PLACE) {
+            for (slot, stack) in placed.slots.iter_mut().zip(chest) {
+                *slot = Some(stack.clone());
+            }
+        }
+        let mut inventory = Inventory::default();
+        for stack in own {
+            inventory.add(stack);
+        }
+        let mut app = app_in_the_world();
+        app.insert_resource(inventory)
+            .init_resource::<ButtonInput<KeyCode>>()
+            .insert_resource(HeldStack(held))
+            .insert_resource(store)
+            .insert_resource(UsedBlock(CHEST_PLACE));
+        set_overlay(&mut app, InGameOverlay::Chest);
+        app
+    }
+
+    /// What the slot `slot` of the used chest holds.
+    fn in_chest(app: &App, slot: usize) -> Option<ItemStack> {
+        let store = app.world().resource::<ChunkStore>();
+        store.chest(CHEST_PLACE)?.slots.get(slot)?.clone()
+    }
+
+    fn own(app: &App, slot: Slot) -> Option<ItemStack> {
+        app.world().resource::<Inventory>().get(slot).cloned()
+    }
+
+    /// Puts the mouse pointer over the chest's slot `slot` and nowhere else.
+    fn point_at_chest(app: &mut App, slot: Option<usize>) {
+        point_at(app, None, true);
+        let mut views = app
+            .world_mut()
+            .query::<(&ChestSlotView, &mut RelativeCursorPosition)>();
+        for (view, mut cursor) in views.iter_mut(app.world_mut()) {
+            cursor.cursor_over = Some(view.0) == slot;
+        }
+    }
+
+    /// A left click with shift held on the slot under the pointer.
+    fn shift_click(app: &mut App) {
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::ShiftLeft);
+        click(app, MouseButton::Left);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .release(KeyCode::ShiftLeft);
+    }
+
+    #[test]
+    fn the_chest_screen_shows_the_27_slots_of_the_chest_and_what_they_hold() {
+        // specification/INTERFACE.md, Chest screens; game-mechanics/BLOCKS.md,
+        // Blocks: properties: a chest holds 27 slots.
+        let mut app = chest_open(&[ItemStack::new(COAL, 12)], &[], None);
+        app.update();
+        let mut views = app.world_mut().query::<(&ChestSlotView, &Children)>();
+        let shown: Vec<(usize, Vec<Entity>)> = views
+            .iter(app.world())
+            .map(|(view, children)| (view.0, children.iter().collect()))
+            .collect();
+        let slots: Vec<usize> = shown.iter().map(|(slot, _)| *slot).collect();
+        assert_eq!(slots, (0..27).collect::<Vec<_>>());
+        for (slot, children) in shown {
+            let labels: Vec<&str> = children
+                .iter()
+                .filter(|&&child| app.world().get::<SlotLabel>(child).is_some())
+                .filter_map(|&child| app.world().get::<Text>(child))
+                .map(|text| text.as_str())
+                .collect();
+            let wanted = match slot {
+                0 => slot_label(COAL, 12, false),
+                _ => String::new(),
+            };
+            assert_eq!(labels, [wanted.as_str()], "slot {slot}");
+        }
+        let others = shown_slots(&mut app)
+            .into_iter()
+            .filter(|slot| matches!(slot, Slot::Craft(_) | Slot::Output));
+        assert_eq!(others.count(), 0, "no crafting grid");
+    }
+
+    #[test]
+    fn clicks_move_items_into_the_chest_and_out_of_it_and_it_keeps_them() {
+        // specification/BLOCKS.md, Chest: the player moves items between the
+        // chest and the inventory; the items stay in the chest.
+        let mut app = chest_open(&[], &[], Some(ItemStack::new(COAL, 5)));
+        point_at_chest(&mut app, Some(26));
+        click(&mut app, MouseButton::Right);
+        assert_eq!(in_chest(&app, 26), Some(ItemStack::new(COAL, 1)));
+        assert_eq!(held(&app), Some(ItemStack::new(COAL, 4)));
+        click(&mut app, MouseButton::Left);
+        assert_eq!(in_chest(&app, 26), Some(ItemStack::new(COAL, 5)));
+        assert_eq!(held(&app), None);
+        set_overlay(&mut app, InGameOverlay::None);
+        assert_eq!(in_chest(&app, 26), Some(ItemStack::new(COAL, 5)), "kept");
+        set_overlay(&mut app, InGameOverlay::Chest);
+        point_at_chest(&mut app, Some(26));
+        click(&mut app, MouseButton::Left);
+        assert_eq!(in_chest(&app, 26), None);
+        assert_eq!(held(&app), Some(ItemStack::new(COAL, 5)));
+        point_at_chest(&mut app, None);
+        point_at(&mut app, Some(Slot::Grid(3)), true);
+        click(&mut app, MouseButton::Left);
+        assert_eq!(own(&app, Slot::Grid(3)), Some(ItemStack::new(COAL, 5)));
+        assert_eq!(drop_requests(&mut app), 0);
+    }
+
+    #[test]
+    fn a_shift_click_moves_a_whole_stack_into_the_chest_and_out_of_it() {
+        // Issue #1003: items move both ways, with a shift click too.
+        let mut app = chest_open(&[], &[ItemStack::new(COAL, 40)], None);
+        point_at(&mut app, Some(Slot::Hotbar(0)), true);
+        shift_click(&mut app);
+        assert_eq!(own(&app, Slot::Hotbar(0)), None);
+        assert_eq!(in_chest(&app, 0), Some(ItemStack::new(COAL, 40)));
+        assert_eq!(held(&app), None, "nothing on the pointer");
+        point_at_chest(&mut app, Some(0));
+        shift_click(&mut app);
+        assert_eq!(in_chest(&app, 0), None);
+        assert_eq!(own(&app, Slot::Hotbar(0)), Some(ItemStack::new(COAL, 40)));
+        assert_eq!(held(&app), None, "nothing on the pointer");
+    }
+
+    #[test]
+    fn what_a_shift_click_has_no_room_for_stays_in_its_slot() {
+        // No move loses an item.
+        let full = vec![ItemStack::new(COAL, 60); 27];
+        let mut app = chest_open(&full, &[ItemStack::new(DIRT, 9)], None);
+        point_at(&mut app, Some(Slot::Hotbar(0)), true);
+        shift_click(&mut app);
+        assert_eq!(own(&app, Slot::Hotbar(0)), Some(ItemStack::new(DIRT, 9)));
+
+        let own_full = vec![ItemStack::new(DIRT, 64); 35];
+        let mut app = chest_open(&full, &own_full, None);
+        app.world_mut()
+            .resource_mut::<Inventory>()
+            .add(&ItemStack::new(COAL, 50));
+        point_at_chest(&mut app, Some(4));
+        shift_click(&mut app);
+        assert_eq!(in_chest(&app, 4), Some(ItemStack::new(COAL, 46)));
+        assert_eq!(own(&app, Slot::Grid(26)), Some(ItemStack::new(COAL, 64)));
+    }
+
     #[test]
     fn what_the_screens_with_slots_share_stays_in_its_place_from_one_to_another() {
         // specification/INTERFACE.md, Screens with slots: one panel, the same
         // size in the same place, and the parts they share stay where they are;
         // Furnace screen: the result slot is where the workbench has it.
+        // Chest screens: the chest's own slots are in the place of the top row.
         // Inventory screen: the inventory and the item list are centred together,
         // so there the panel, and all it holds with it, stands further left by
         // half the room of the list, and nothing else moves.
@@ -1566,6 +1874,8 @@ mod tests {
         for (size, bottom) in [
             (smallest, Some(600.0 - 8.0)),
             (Vec2::new(1280.0, 720.0), Some((720.0 + 702.0) / 2.0)),
+            // Wide, but too low for the panels at full size.
+            (Vec2::new(1280.0, 600.0), Some(600.0 - 8.0)),
             // Too narrow for the item list, and high enough for every panel. No
             // spec says how large the large chest is drawn here.
             (Vec2::new(smallest.x, 1000.0), None),
@@ -1653,6 +1963,56 @@ mod tests {
                 same(results[1], results[2]),
                 "the result slot at {size}: {results:?}"
             );
+
+            // The chest's panel is lower and ends where the others do, but for
+            // the rounding of its place to whole pixels.
+            let near = |one: Rect, other: Rect| {
+                one.min.abs_diff_eq(other.min, 1.0) && one.max.abs_diff_eq(other.max, 1.0)
+            };
+            // game-mechanics/INTERFACE.md, Interface: screens: 564 wide.
+            let first = first.unwrap_or_default();
+            set_overlay(&mut app, InGameOverlay::Chest);
+            app.update();
+            app.update();
+            let app = &mut app;
+            let label = place_of::<Text>(app, |t| t.0 == BACKPACK_LABEL);
+            let slots = (0..GRID_COLUMNS * GRID_ROWS)
+                .map(Slot::Grid)
+                .chain((0..HOTBAR_SLOTS).map(Slot::Hotbar))
+                .map(|slot| place_of::<SlotView>(app, |found| found.0 == slot));
+            let there: Vec<_> = std::iter::once(label).chain(slots).collect();
+            let before = first
+                .iter()
+                .filter(|(name, _)| name.contains("backpack") || name.contains("hotbar"));
+            assert_eq!(there.len(), before.clone().count());
+            for (place, (name, before)) in there.iter().zip(before) {
+                let [place, before] = [place, before].map(|found| found.unwrap_or_default().0);
+                assert!(
+                    near(place, before),
+                    "{name} of the chest at {size}: {place:?}, was {before:?}"
+                );
+            }
+            let panel = place_of::<InventoryPanel>(app, |_| true)
+                .unwrap_or_default()
+                .0;
+            let other = first[1].1.unwrap_or_default().0;
+            assert!(
+                panel.max.abs_diff_eq(other.max, 1.0),
+                "{panel:?}, {other:?}"
+            );
+            assert!((panel.min.x - other.min.x).abs() < 0.01);
+            if size.y == 720.0 {
+                assert_eq!(panel.size(), Vec2::new(564.0, 528.0));
+            }
+            // Its slots stand over the backpack's, column by column.
+            for slot in 0..CHEST_SLOTS {
+                let own = there[1 + slot].unwrap_or_default().0;
+                let chest = place_of::<ChestSlotView>(app, |found| found.0 == slot);
+                let chest = chest.unwrap_or_default().0;
+                assert!((chest.min.x - own.min.x).abs() < 0.01, "{slot}: {chest:?}");
+                assert!(chest.max.y < own.min.y, "{slot}: {chest:?}, {own:?}");
+                assert!((chest.width() - own.width()).abs() < 0.01);
+            }
         }
     }
 

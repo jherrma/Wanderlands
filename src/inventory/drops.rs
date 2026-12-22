@@ -339,6 +339,7 @@ impl<W: ItemWorld> Plugin for DroppedItemsPlugin<W> {
                 (drop_held_stack::<W>, empty_crafting_grid::<W>),
             )
             .add_systems(OnExit(InGameOverlay::Furnace), drop_held_stack::<W>)
+            .add_systems(OnExit(InGameOverlay::Chest), drop_held_stack::<W>)
             // A screen with slots that was open closes first: the stack on
             // the pointer is dropped and the crafting grid emptied before
             // everything the player carries is dropped.
