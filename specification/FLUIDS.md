@@ -119,6 +119,7 @@ This file states which fluids the MVP has, how they spread and stop, how the pla
 - When one bucket of a stack is filled, the filled bucket goes into the inventory, and is dropped at the player when there is no room. A single empty bucket is replaced by the filled one in the hand.
 - An emptied bucket is an empty bucket again, in the hand. The fluid poured out is a still block, and may be poured into the place of flowing fluid.
 - A bucket cannot be filled from flowing water. Filling a bucket with still water uses up that still water. Emptying a filled bucket places its fluid in the place next to the block the player points at within reach, and never replaces an existing block (`ITEMS.md`). Removing still water with a bucket therefore leaves the flowing water it fed to dry up, as in How water spreads.
+- In creative mode the bucket in hand stays as it is, whether it is filled or emptied, and a wood bucket used on still lava stays too (`GAME-MODES.md`).
 
 ## Rules
 
