@@ -170,7 +170,11 @@ Sizes of the panels, at the units above.
 | Pause menu | panel 420 wide; buttons 372 wide, 10 apart |
 | Difficulty | panel 420 wide; rows 52 high, 8 apart |
 | Death screen | panel 420 by 196 |
-| Inventory, workbench and furnace | panel 564 by 546; character preview 118 by 226; inner card 326 by 226; 10 between the parts of the top row |
+| Inventory, workbench and furnace | panel 564 by 610, centred; character preview 118 by 226; inner card 326 by 226; 10 between the parts of the top row |
+| Hotbar row in a screen with slots | 12 below the backpack |
+| Chest | panel 564 by 528, its bottom edge where the inventory panel's is |
+| Large chest | panel 564 by 702; its bottom edge where the inventory panel's is, or centred where it does not fit so |
+| Room left above and below a screen with slots that is drawn smaller to fit | 8 |
 | Item list | panel 288 wide, 12 from the inventory panel, padding 24; slots and gaps as in the inventory; scrollbar as in every panel |
 | Every panel with a title | its first row begins 60 below its top edge |
 | Panels side by side | at least 16 free at each window edge |
