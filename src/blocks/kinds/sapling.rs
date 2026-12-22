@@ -9,15 +9,15 @@
 //! biome), `game-mechanics/BLOCKS.md` (properties, drops and tools) and
 //! `game-mechanics/BREAKING-TIMES.md`.
 //!
-//! Two inputs of growth are still open in the game spec, so they are not set
-//! here: the growth time and its spread (`game-mechanics/MISC.md`, Trees:
-//! leaves and saplings), and the shape of each tree type (issue #67). Until
-//! the growth time is decided, [`GROWTH_TIME`] is `None` and no sapling grows
-//! by time; the shape is handed to [`grow_tree`] by its caller.
+//! The growth time and its spread are still open in the game spec
+//! (`game-mechanics/MISC.md`, Trees: leaves and saplings), so they are not set
+//! here: until they are decided, [`GROWTH_TIME`] is `None` and no sapling
+//! grows by time, only by bonemeal ([`crate::player::bonemeal`]). The shape of
+//! the tree is handed to [`grow_tree`] by its caller.
 
 #![allow(
     dead_code,
-    reason = "placing, breaking, the inventory and the world tick are not written yet"
+    reason = "planting a sapling and its growth by time are not written yet"
 )]
 
 use std::time::Duration;

@@ -32,18 +32,15 @@ use crate::blocks::breaking::LAVA_ID;
 use crate::blocks::kinds::air::AIR_ID;
 use crate::blocks::kinds::crops::{Crop, TILLED_DIRT_ID};
 use crate::blocks::kinds::leaves;
-use crate::blocks::kinds::wood::{LogAxis, WoodKind};
 use crate::blocks::soil_water::{Soil, SoilWait, Soils};
 use crate::blocks::state::{BlockStates, NO_STATES};
-use crate::blocks::state::{ORIENTATION, TREE_TYPE};
-use crate::blocks::tree_type::TreeType;
 use crate::fire::is_flammable;
 use crate::fluids::SpreadingFluids;
 use crate::inventory::drops::LyingItem;
 use crate::items::stack::ItemStack;
 use crate::player::movement::Body;
 use crate::save::{ChunkStore, NewWorldSettings};
-use crate::worldgen::features::trees::clear_of_trees_tuned;
+use crate::worldgen::features::trees::{clear_of_trees_tuned, grown_states};
 use crate::worldgen::{Generated, Tuning, WorldSeed, generate_tuned, spawn_column_tuned};
 
 use super::block_world::{
@@ -1200,7 +1197,7 @@ impl SeedChunk {
             if let Some(place) = made.places.get_mut(index) {
                 *place = number;
             }
-            match tree.map(|tree| generated_states(id, tree)) {
+            match tree.map(|tree| grown_states(id, tree)) {
                 Some(Ok(found)) => {
                     made.states.insert(index, found);
                 }
@@ -1270,21 +1267,6 @@ fn put(
     blocks
         .set_with_states(pos, kind, states.clone())
         .map_err(SetBlockError::Outside)
-}
-
-/// The states of a log or leaves block that world generation made with the
-/// tree type `tree`: the tree type, and for a log the upright orientation of
-/// a grown tree (`specification/BLOCKS.md`, Trees, Log orientation).
-fn generated_states(
-    id: &str,
-    tree: TreeType,
-) -> Result<BlockStates, crate::blocks::state::StateError> {
-    let states = BlockStates::new().with(TREE_TYPE, tree.state_value())?;
-    if id == WoodKind::Log.id() {
-        states.with(ORIENTATION, LogAxis::Y.state_value())
-    } else {
-        Ok(states)
-    }
 }
 
 /// The kind `registry` gives the block `id`; an id not known yet is added.
@@ -1651,6 +1633,8 @@ mod tests {
     use bevy::state::app::StatesPlugin;
 
     use super::*;
+    use crate::blocks::state::TREE_TYPE;
+    use crate::blocks::tree_type::TreeType;
     use crate::world::block_world::{CHUNK_WIDTH, HIGHEST_LEVEL};
     use crate::world::simulation::ChunkDistance;
     use crate::worldgen::generate_blocks;

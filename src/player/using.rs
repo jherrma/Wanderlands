@@ -17,7 +17,8 @@ pub const REPEAT_TICKS: u32 = 4;
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Using {
     hold: Hold,
-    /// Whether the held button has pointed at a usable block or planted.
+    /// Whether the held button has pointed at a usable block, planted, or
+    /// used bonemeal on a crop or a sapling.
     used_block: bool,
 }
 

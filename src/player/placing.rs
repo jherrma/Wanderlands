@@ -22,6 +22,9 @@
 //! on it ([`farm`]), also when the potato or the carrot could be eaten
 //! (`specification/CONTROLS.md`).
 //!
+//! Bonemeal in hand is used on the pointed block and places nothing
+//! ([`super::bonemeal`]).
+//!
 //! A bucket in hand is filled or poured out ([`super::buckets`]).
 //!
 //! Holding the button places and uses again and again ([`super::using`]), but
@@ -55,19 +58,21 @@ use crate::blocks::kinds::torch::{self, Mount};
 use crate::blocks::kinds::wood::{LogAxis, WoodKind};
 use crate::blocks::kinds::{furnace, workbench};
 use crate::blocks::state::{BlockStates, FACING, ORIENTATION};
+use crate::crafting::recipes::BONEMEAL_ID;
 use crate::creatures::body::{CreatureBody, CreatureBox};
+use crate::day_night::PlayTime;
 use crate::ids::block_of_item;
 use crate::inventory::Inventory;
 use crate::items::buckets::Bucket;
 use crate::items::stack::ItemStack;
 use crate::items::tools::Tool;
 use crate::modes::GameMode;
-use crate::player::buckets;
 use crate::player::eating::Eating;
 use crate::player::ground::{BlockEditor, Collision};
 use crate::player::movement::{Body, WIDTH};
 use crate::player::pointing::{Pointed, PointedAt, entered_face, entry_point, eye_and_view};
 use crate::player::using::Using;
+use crate::player::{bonemeal, buckets};
 
 /// The box the player's body fills.
 fn body_box(body: &Body) -> CreatureBox {
@@ -278,6 +283,7 @@ pub(super) fn place_pointed<G: BlockEditor>(
     mut using: ResMut<Using>,
     pointed: Res<PointedAt>,
     mode: Option<Res<GameMode>>,
+    time: Option<Res<PlayTime>>,
     players: Query<(&Body, Has<Eating>)>,
     creatures: Query<&CreatureBody>,
     overlay: Option<ResMut<NextState<InGameOverlay>>>,
@@ -337,6 +343,16 @@ pub(super) fn place_pointed<G: BlockEditor>(
         // water just taken out again.
         if using.uses_usable_block() {
             buckets::use_bucket(&mut *world, &mut inventory, body, block, bucket, mode);
+        }
+        return;
+    }
+    if held.id == BONEMEAL_ID {
+        let ticks = time.map_or(0, |time| time.ticks);
+        if bonemeal::use_bonemeal(&mut *world, block, bonemeal::roll(block, ticks)) {
+            using.note_used_block();
+            if mode != GameMode::Creative {
+                inventory.take_selected(false);
+            }
         }
         return;
     }
