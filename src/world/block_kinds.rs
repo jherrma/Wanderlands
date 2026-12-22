@@ -38,12 +38,9 @@ pub fn collision_of(id: &str) -> Collision {
     match family(id) {
         // Whether snow stops the player is open in the game spec; it is
         // passable at every number of layers for now.
-        Family::Water
-        | Family::Lava
-        | Family::Fire
-        | Family::Sapling
-        | Family::Torch
-        | Family::Snow => Collision::Passable,
+        Family::Water | Family::Lava | Family::Fire | Family::Torch | Family::Snow => {
+            Collision::Passable
+        }
         Family::Cloud if !CLOUD.solid => Collision::Passable,
         Family::Plant(plant) if !plant.is_solid() => Collision::Passable,
         Family::Fence(fence) if fence.id == FENCE_ID => Collision::of_height(COLLISION_HEIGHT),
@@ -298,10 +295,10 @@ mod tests {
         // specification/BLOCKS.md, Solid or passable: grass and high grass can
         // be walked through; Plants: flowers are passable plants;
         // game-mechanics/BLOCKS.md, Blocks: properties: the sapling too.
+        assert!(Plant::ALL.contains(&Plant::Sapling));
         for plant in Plant::ALL {
             assert_eq!(collision_of(plant.id()), Collision::Passable, "{plant:?}");
         }
-        assert_eq!(collision_of(SAPLING_ID), Collision::Passable, "sapling");
     }
 
     #[test]

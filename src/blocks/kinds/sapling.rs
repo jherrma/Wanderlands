@@ -17,7 +17,7 @@
 
 #![allow(
     dead_code,
-    reason = "planting a sapling and its growth by time are not written yet"
+    reason = "growth by time is not written yet, and the game takes the drop, breaking time and properties from Plant::Sapling"
 )]
 
 use std::time::Duration;

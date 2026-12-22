@@ -23,7 +23,6 @@ use bevy::prelude::Resource;
 
 use crate::blocks::breaking::{LAVA_ID, WATER_ID, drop_stacks};
 use crate::blocks::kinds::plants::{is_passable_plant, placing_replaces};
-use crate::blocks::kinds::sapling::SAPLING_ID;
 use crate::blocks::kinds::torch;
 use crate::blocks::state::BlockStates;
 use crate::fire::FIRE_ID;
@@ -191,9 +190,6 @@ fn drop_roll(now: u64, pos: IVec3) -> u64 {
 /// (`specification/FLUIDS.md`), so a crop gives what its growth stage gives.
 /// `roll` decides a drop that goes by chance.
 fn swept_drops(id: &str, states: &BlockStates, roll: u64) -> Vec<ItemStack> {
-    if id == SAPLING_ID {
-        return vec![ItemStack::new(SAPLING_ID, 1)];
-    }
     drop_stacks(id, states, None, roll)
 }
 
@@ -279,6 +275,8 @@ mod tests {
     use crate::blocks::kinds::crops::{self, Crop, GROWN_STAGE, WHEAT_ID};
     use crate::blocks::kinds::leaves;
     use crate::blocks::kinds::plants::WHEAT_SEEDS_ID;
+    use crate::blocks::kinds::sapling::{SAPLING_ID, SAPLING_ITEM_ID};
+    use crate::blocks::state::tree_states;
     use crate::fluids::MOST_ROUNDS;
 
     /// Wakes the water next to every changed place, until no place is left
@@ -320,6 +318,8 @@ mod tests {
         states: HashMap<IVec3, BlockStates>,
         changed: BTreeSet<(i32, i32, i32)>,
         items: Vec<(IVec3, String, u32)>,
+        /// The states of each of `items`, in the same order.
+        item_states: Vec<BlockStates>,
     }
 
     impl TestWorld {
@@ -385,6 +385,7 @@ mod tests {
 
         fn drop_item(&mut self, pos: IVec3, stack: ItemStack) {
             self.items.push((pos, stack.id, stack.count));
+            self.item_states.push(stack.states);
         }
     }
 
@@ -619,15 +620,18 @@ mod tests {
     fn a_sapling_that_water_reaches_is_swept_away_and_lies_there_as_an_item() {
         // specification/FLUIDS.md, Water sweeps small blocks away: the block
         // drops as when the player breaks it by hand; a sapling gives itself
-        // (game-mechanics/BLOCKS.md, Blocks: drops and tools).
+        // of its own tree type (game-mechanics/BLOCKS.md, Blocks: drops and
+        // tools).
         let source = IVec3::new(0, 1, 0);
         let mut world = poured(source);
         let sapling = source + IVec3::NEG_Z * 3;
         world.made(sapling, SAPLING_ID, None);
+        world.states.insert(sapling, tree_states("birch"));
         let mut water = Water::default();
         run(&mut world, &mut water, SETTLE);
         assert_eq!(world.water(sapling), Some(3));
-        assert_eq!(world.items, vec![(sapling, SAPLING_ID.to_owned(), 1)]);
+        assert_eq!(world.items, vec![(sapling, SAPLING_ITEM_ID.to_owned(), 1)]);
+        assert_eq!(world.item_states, vec![tree_states("birch")]);
     }
 
     #[test]

@@ -42,7 +42,7 @@ pub enum Shape {
 pub fn shape_in(id: &str, states: &BlockStates) -> Shape {
     // Every family is named, so that a new one has to say its shape.
     match family(id) {
-        Family::Plant(_) | Family::Sapling => {
+        Family::Plant(_) => {
             block_face_texture(id, states, Face::Side).map_or(Shape::Full, Shape::Crossed)
         }
         Family::Torch => torch::mount_of(states).map_or(Shape::Full, Shape::Stick),

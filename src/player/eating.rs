@@ -74,7 +74,8 @@ fn hunger_points(id: &str) -> Option<u32> {
 /// Starts eating when the player uses in this frame ([`Using`]) with food in
 /// hand and the bar is not full; a press starts from the beginning also when a
 /// release and this press both came since the last tick. It runs after placing,
-/// which says when it used the pointed block or planted the food.
+/// which says when it used the pointed block, planted the food, or used
+/// bonemeal on a crop or a sapling.
 pub(super) fn start_eating(
     using: Res<Using>,
     inventory: Option<Res<Inventory>>,

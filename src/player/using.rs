@@ -34,8 +34,9 @@ impl Using {
         self.hold.repeated()
     }
 
-    /// Notes that this use used the pointed block or planted: until the button
-    /// is let go, it does not eat the food in hand.
+    /// Notes that this use used the pointed block, planted, or used bonemeal on
+    /// a crop or a sapling: until the button is let go, it does not eat the food
+    /// in hand.
     pub fn note_used_block(&mut self) {
         self.used_block = true;
     }

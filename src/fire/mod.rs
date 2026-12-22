@@ -7,6 +7,7 @@
 //! stays where it is.
 
 use crate::blocks::family::{Family, family};
+use crate::blocks::kinds::plants::Plant;
 use crate::blocks::kinds::workbench::WORKBENCH_ID;
 
 /// The id of fire (`game-mechanics/BLOCKS.md`, Blocks: ids and states).
@@ -20,7 +21,7 @@ pub fn is_flammable(id: &str) -> bool {
         Family::Table(block) => block.id == WORKBENCH_ID,
         Family::Wood(_)
         | Family::Leaves
-        | Family::Sapling
+        | Family::Plant(Plant::Sapling)
         | Family::WoodenStairs
         | Family::Fence(_)
         | Family::Door
