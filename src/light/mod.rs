@@ -103,7 +103,9 @@ pub fn lets_light_through(id: &str) -> bool {
 
 /// How many more levels light drops passing through a place that holds a
 /// block of the kind `id` than through air: [`DOOR_DIMMING`] for a wooden
-/// door, open or closed, and none for every other block light passes.
+/// door, open or closed, and none for every other block light passes. The
+/// spec gives sky light the same drop through a door; light levels from the
+/// sky are not worked out yet (issue #189), so only block light uses this.
 pub fn dimming(id: &str) -> u8 {
     match family(id) {
         Family::Door => DOOR_DIMMING,

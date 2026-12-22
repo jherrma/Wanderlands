@@ -2,8 +2,11 @@
 //! border, drawn only on the faces of the block that the player can see
 //! (`specification/CONTROLS.md`, Block highlight and crosshair; issue #44).
 //! A creature the player points at gets the same border around its box
-//! (`specification/MOBS.md`, Pointing at a creature; issue #46). No border is
-//! drawn when nothing is pointed at.
+//! (`specification/MOBS.md`, Pointing at a creature; issue #46). A torch
+//! and a wooden door get the border of their own shape, not of their square:
+//! for a door, its thin panel where it stands, closed or open, over its two
+//! blocks (`game-mechanics/BLOCKS.md`, Blocks: shapes; issue #857). No border
+//! is drawn when nothing is pointed at.
 //!
 //! What is pointed at comes from the shared pointing result, [`PointedAt`] in
 //! `src/player/pointing.rs`. The reach for blocks and the reach for hitting
@@ -69,6 +72,7 @@ fn draw_highlight<G: Ground>(
             transform.translation,
             |pos| shown.is_solid(pos),
             |pos| shown.torch_mount(pos),
+            |pos| shown.door_panel(pos),
             creature_box,
         );
         for (start, end) in lines {
@@ -80,19 +84,24 @@ fn draw_highlight<G: Ground>(
 /// The border lines to draw for what the player points at, seen from `eye`:
 /// the border of the block, of the torch's own shape, or of the creature's
 /// box, or none when nothing is pointed at. `torch` gives where a torch is
-/// set, or `None` for a block that is no torch; `creature_box` gives the box
-/// of a creature, or `None` for a creature that is no longer there.
+/// set, or `None` for a block that is no torch; `door` gives the box of a
+/// door's panel in the world, or `None` for a block that is no door;
+/// `creature_box` gives the box of a creature, or `None` for a creature that
+/// is no longer there.
 fn highlight_lines<T>(
     pointed: &Pointed<T>,
     eye: Vec3,
     solid: impl Fn(IVec3) -> bool,
     torch: impl Fn(IVec3) -> Option<Mount>,
+    door: impl Fn(IVec3) -> Option<(Vec3, Vec3)>,
     creature_box: impl Fn(&T) -> Option<CreatureBox>,
 ) -> Vec<(Vec3, Vec3)> {
     match pointed {
-        Pointed::Block(block) => match torch(*block) {
-            Some(mount) => torch_border_lines(*block, mount, eye),
-            None => border_lines(*block, eye, solid),
+        Pointed::Block(block) => match (torch(*block), door(*block)) {
+            (Some(mount), _) => torch_border_lines(*block, mount, eye),
+            // The panel is too thin for a block beside it to cover a face.
+            (None, Some((min, max))) => outline(min, max, eye, |_| true),
+            (None, None) => border_lines(*block, eye, solid),
         },
         Pointed::Creature(creature) => creature_box(creature)
             .map(|area| creature_border_lines(area, eye))
@@ -329,6 +338,67 @@ mod tests {
         None
     }
 
+    /// A world with no door.
+    fn no_door(_: IVec3) -> Option<(Vec3, Vec3)> {
+        None
+    }
+
+    #[test]
+    fn a_pointed_door_is_outlined_around_its_thin_panel_closed_and_open() {
+        // game-mechanics/BLOCKS.md, Blocks: shapes: the block highlight of a
+        // wooden door is the border of its panel, where the panel stands
+        // closed or open, not of its whole square; the panel is 1/8 block
+        // thick and as high as the door's two blocks.
+        use crate::blocks::kinds::door::{Door, Half, Hinge};
+        use crate::blocks::kinds::stairs::Facing;
+        let (lower, upper) = (IVec3::new(0, 1, 0), IVec3::new(0, 2, 0));
+        let eye = Vec3::new(2.5, 2.62, 3.5);
+        for open in [false, true] {
+            let door = Door {
+                facing: Facing::South,
+                half: Half::Lower,
+                open,
+                hinge: Hinge::Left,
+            };
+            let (low, high) = door.panel();
+            let lines = highlight_lines(
+                &Pointed::<u32>::Block(lower),
+                eye,
+                |pos| ground(pos) || pos == lower || pos == upper,
+                no_torch,
+                |pos| {
+                    let half = if pos == lower {
+                        Half::Lower
+                    } else {
+                        Half::Upper
+                    };
+                    (pos == lower || pos == upper)
+                        .then(|| Door { half, ..door }.panel_in_world(pos, true))
+                },
+                no_creature,
+            );
+            assert!(!lines.is_empty(), "the door is outlined, open: {open}");
+            let slack = BORDER_GAP + 1.0e-4;
+            let mut top = f32::MIN;
+            for (start, end) in lines {
+                for point in [start, end] {
+                    assert!(
+                        point.x >= low.x - slack
+                            && point.x <= high.x + slack
+                            && point.z >= low.z - slack
+                            && point.z <= high.z + slack,
+                        "the border hugs the panel across, open: {open}, got {point}"
+                    );
+                    top = top.max(point.y);
+                }
+            }
+            assert!(
+                (top - 3.0).abs() <= slack,
+                "the border reaches the top of the upper block, open: {open}, got {top}"
+            );
+        }
+    }
+
     #[test]
     fn a_pointed_torch_is_outlined_around_its_own_thin_shape_not_its_square() {
         // specification/CONTROLS.md: a torch gets the border around its own
@@ -342,6 +412,7 @@ mod tests {
             eye,
             |pos| ground(pos) || pos == torch,
             |pos| (pos == torch).then_some(Mount::Top),
+            no_door,
             no_creature,
         );
         assert!(!lines.is_empty(), "the torch is outlined");
@@ -365,8 +436,15 @@ mod tests {
     fn nothing_is_drawn_when_nothing_is_pointed_at() {
         let eye = Vec3::new(0.5, 2.62, 0.5);
         assert!(
-            highlight_lines(&Pointed::<u32>::Nothing, eye, ground, no_torch, no_creature)
-                .is_empty()
+            highlight_lines(
+                &Pointed::<u32>::Nothing,
+                eye,
+                ground,
+                no_torch,
+                no_door,
+                no_creature
+            )
+            .is_empty()
         );
     }
 
@@ -379,6 +457,7 @@ mod tests {
                 eye,
                 ground,
                 no_torch,
+                no_door,
                 no_creature
             ),
             border_lines(IVec3::ZERO, eye, ground)
@@ -394,9 +473,14 @@ mod tests {
         // The same small highlight as a block (specification/CONTROLS.md).
         let eye = Vec3::new(0.5, 2.62, 0.5);
         let area = creature_east_of(eye, 2.0);
-        let lines = highlight_lines(&Pointed::Creature(7_u32), eye, ground, no_torch, |_| {
-            Some(area)
-        });
+        let lines = highlight_lines(
+            &Pointed::Creature(7_u32),
+            eye,
+            ground,
+            no_torch,
+            no_door,
+            |_| Some(area),
+        );
         assert_eq!(lines, creature_border_lines(area, eye));
         assert!(!lines.is_empty(), "the creature's west face is seen");
         let centre = (area.min + area.max) / 2.0;
@@ -423,6 +507,7 @@ mod tests {
                 eye,
                 ground,
                 no_torch,
+                no_door,
                 no_creature
             )
             .is_empty()

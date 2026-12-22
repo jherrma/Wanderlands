@@ -176,6 +176,30 @@ impl Door {
         }
         (low, high)
     }
+
+    /// The box, in the world, of the panel of the door whose block at `pos`
+    /// is this one: the panel is as high as the door's two blocks
+    /// (`game-mechanics/BLOCKS.md`, Blocks: shapes), so it covers the other
+    /// block too where `other_half_is_door` says that block is still a door.
+    pub fn panel_in_world(self, pos: IVec3, other_half_is_door: bool) -> (Vec3, Vec3) {
+        let (low, high) = self.panel();
+        let (mut low, mut high) = (pos.as_vec3() + low, pos.as_vec3() + high);
+        if other_half_is_door {
+            match self.half {
+                Half::Lower => high.y += 1.0,
+                Half::Upper => low.y -= 1.0,
+            }
+        }
+        (low, high)
+    }
+}
+
+/// The box, in the world, of the panel of the door one of whose blocks is at
+/// `pos`, if `pos` holds a door ([`Door::panel_in_world`]).
+pub fn panel_at(world: &(impl BlockAccess + ?Sized), pos: IVec3) -> Option<(Vec3, Vec3)> {
+    let door = door_at(world, pos)?;
+    let other_is_door = door_at(world, pos + door.to_other_half()).is_some();
+    Some(door.panel_in_world(pos, other_is_door))
 }
 
 /// One step to the right of a player who looks at a door facing `facing`,
