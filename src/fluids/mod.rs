@@ -51,8 +51,10 @@ pub trait FluidWorld: BlockAccess {
     /// with the fluid level `level` (`None` for a block that is not a fluid).
     /// Returns whether the place is part of the world and now holds it.
     fn replace(&mut self, pos: IVec3, id: Option<&str>, level: Option<u8>) -> bool;
-    /// Every place that holds a fluid with a level.
-    fn fluid_places(&self) -> Vec<IVec3>;
+    /// Every place that holds lava, still or flowing, whether it has a level
+    /// or not: lava that world generation made has none. Lava with no
+    /// flammable block near enough for a fire to start may be left out.
+    fn lava_places(&self) -> Vec<IVec3>;
     /// Whether the part of the world `pos` lies in is loaded. Fluids wait
     /// where it is not.
     fn is_loaded(&self, _pos: IVec3) -> bool {
