@@ -120,7 +120,7 @@ Every control has the states normal, hover, pressed, focused and disabled, unles
 
 ## World list
 
-- A panel titled "Saved worlds". Each saved world is a list row: its name, then its seed and its version, then its "Last saved:" label (`MENUS.md`, The world list). At the right of every row stand **Rename** and **Delete**, Delete in danger text; the selected row also has a small primary **Play** button and the ring.
+- A panel titled "Saved worlds". Each saved world is a list row: its name, then its seed and its version, then its "Last saved:" label (`MENUS.md`, The world list). At the right of every row stand two round buttons without a label: **Rename** with a pencil and **Delete** with a trash can, the trash can in the danger colour. The selected row also has the ring and, before them, a round primary **Play** button with a play triangle.
 - A scrollbar shows at the right when there are more worlds than fit.
 - Below the rows: **Back** at the left, **New world** as the primary button at the right.
 
