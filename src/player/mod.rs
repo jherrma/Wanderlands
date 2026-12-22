@@ -22,6 +22,7 @@ pub mod poisoning;
 pub mod treading;
 pub mod using;
 pub mod view;
+pub mod wear;
 
 #[cfg(target_os = "macos")]
 mod mac_mouse;
@@ -141,6 +142,7 @@ impl<G> Default for GroundPlugin<G> {
 
 impl<G: Ground> Plugin for GroundPlugin<G> {
     fn build(&self, app: &mut App) {
+        wear::add_messages(app);
         app.init_resource::<hitting::Hitting>()
             .add_message::<treading::Trodden>()
             .add_systems(OnEnter(AppState::InGame), spawn_player::<G>)
@@ -214,6 +216,7 @@ impl<G> Default for BlockEditingPlugin<G> {
 
 impl<G: BlockEditor> Plugin for BlockEditingPlugin<G> {
     fn build(&self, app: &mut App) {
+        wear::add_messages(app);
         app.init_resource::<using::Using>()
             .add_message::<placing::BlockPlaced>()
             .add_message::<placing::DoorUsed>()
@@ -2099,7 +2102,88 @@ mod tests {
         right_click(&mut app);
         assert_eq!(block(&app, AHEAD).as_deref(), Some(TILLED_DIRT));
         assert_eq!(block(&app, BEFORE_AHEAD), None, "nothing is placed");
-        assert_eq!(hotbar_slot(&app, 0), Some(iron_hoe()));
+        // specification/TOOLS-AND-WEAPONS.md, Wear: one use for each block.
+        assert_eq!(hotbar_slot(&app, 0), Some(iron_hoe().with_wear(1)));
+    }
+
+    /// Breaks the block under the feet, which breaks at once, in `mode` with
+    /// `item` in hand, with a torch on the block's west side.
+    fn break_with(mode: GameMode, item: ItemStack) -> App {
+        let torch = UNDER_FEET - IVec3::X;
+        let mut yard = yard_with(UNDER_FEET, "wanderlands:block:high_grass");
+        yard.set(torch, Some(crate::blocks::kinds::torch::ID));
+        if let Ok(states) = BlockStates::new().with(crate::blocks::state::FACING, "west") {
+            yard.states.insert(torch, states);
+        }
+        let mut app = app_in_the_yard(mode, yard);
+        holding(&mut app, &[(0, item)], 0);
+        look_at(&mut app, UNDER_FEET);
+        hold_left(&mut app, 1);
+        release_left(&mut app);
+        assert_eq!(broken(&app).len(), 2, "the block and the torch on it");
+        app
+    }
+
+    #[test]
+    fn a_broken_block_wears_a_tool_or_sword_by_one_use_but_not_in_creative() {
+        // specification/TOOLS-AND-WEAPONS.md, Wear. That a torch coming down
+        // with its block costs no use is our reading: no spec says it.
+        for id in [
+            "wanderlands:item:wood_shovel",
+            "wanderlands:item:wood_sword",
+        ] {
+            for (mode, wear) in [(GameMode::Survival, 1), (GameMode::Creative, 0)] {
+                let new = ItemStack::new(id, 1);
+                let app = break_with(mode, new.clone());
+                let expected = Some(new.with_wear(wear));
+                assert_eq!(hotbar_slot(&app, 0), expected, "{id} in {mode:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_tool_that_breaks_is_gone_and_is_heard() {
+        // specification/TOOLS-AND-WEAPONS.md, Wear; the wood shovel lasts 59
+        // uses (game-mechanics/TOOLS-AND-WEAPONS.md, Wear).
+        let shovel = ItemStack::new("wanderlands:item:wood_shovel", 1).with_wear(58);
+        let app = break_with(GameMode::Survival, shovel);
+        assert_eq!(hotbar_slot(&app, 0), None);
+        let sounds = app
+            .world()
+            .resource::<Messages<crate::sound::play::PlayerSound>>();
+        let heard: Vec<_> = sounds.iter_current_update_messages().collect();
+        assert_eq!(heard, [&crate::sound::play::PlayerSound::ToolBreaks]);
+    }
+
+    #[test]
+    fn a_hit_wears_the_item_in_hand_unless_the_short_protection_ignores_it() {
+        // specification/TOOLS-AND-WEAPONS.md, Wear and Short protection.
+        // Creative mode wears nothing.
+        for id in ["wanderlands:item:wood_sword", "wanderlands:item:wood_axe"] {
+            for (mode, wear) in [
+                (GameMode::Survival, [1, 1, 2]),
+                (GameMode::Creative, [0; 3]),
+            ] {
+                let mut app = app_in_the_world();
+                app.insert_resource(mode);
+                holding(&mut app, &[(0, ItemStack::new(id, 1))], 0);
+                let creature = creature_ahead(&mut app, 0.5);
+                set_health(&mut app, creature, 100.0);
+                app.update();
+                let mut worn = || {
+                    click(&mut app);
+                    let worn = hotbar_slot(&app, 0).map(|item| item.wear);
+                    (worn, health(&app, creature))
+                };
+                let (first, hurt) = worn();
+                let (ignored, still) = worn();
+                assert_eq!(hurt, still, "the second hit is ignored");
+                wait_out_the_protection(&mut app);
+                click(&mut app);
+                let last = hotbar_slot(&app, 0).map(|item| item.wear);
+                assert_eq!([first, ignored, last], wear.map(Some), "{id} in {mode:?}");
+            }
+        }
     }
 
     #[test]

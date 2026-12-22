@@ -1,8 +1,9 @@
 //! The JSON form of an item stack, shared by the inventory in the metadata
 //! and by the items, furnaces and chests of a chunk: the item's full id, the count
 //! and the item's states, such as the tree type of planks
-//! (`specification/ITEMS.md`). A stack with no states writes none, and a
-//! stack saved without states reads back with none.
+//! (`specification/ITEMS.md`), and the wear of a tool or sword. A stack with
+//! no states or no wear writes none, and a stack saved without them reads back
+//! with none.
 
 use std::collections::BTreeMap;
 
@@ -20,6 +21,14 @@ pub(super) struct StackJson {
     /// Missing in a stack with no states.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     states: BTreeMap<String, String>,
+    /// Missing in a stack with no wear.
+    #[serde(default, skip_serializing_if = "is_unworn")]
+    wear: u32,
+}
+
+/// Whether a stack with this `wear` is not worn.
+fn is_unworn(wear: &u32) -> bool {
+    *wear == 0
 }
 
 impl StackJson {
@@ -33,6 +42,7 @@ impl StackJson {
                 .iter()
                 .map(|(name, value)| (name.to_owned(), value.to_owned()))
                 .collect(),
+            wear: stack.wear,
         }
     }
 
@@ -50,7 +60,8 @@ impl StackJson {
                 states.with(name, value)
             })
             .ok()?;
-        Some(ItemStack::new(&id, self.count).with_states(states))
+        let stack = ItemStack::new(&id, self.count).with_states(states);
+        Some(stack.with_wear(self.wear))
     }
 }
 
@@ -114,5 +125,28 @@ mod tests {
                 format!(r#"{{"id": "wanderlands:item:planks", "count": 1, "states": {states}}}"#);
             assert_eq!(read(&json), None, "{states}");
         }
+    }
+
+    // specification/TOOLS-AND-WEAPONS.md, Wear: a tool carries its own wear,
+    // which a saved world keeps.
+    #[test]
+    fn a_worn_tool_reads_back_as_worn() {
+        let stack = ItemStack::new("wanderlands:item:iron_pickaxe", 1).with_wear(17);
+        let json = serde_json::to_string(&StackJson::of(&stack)).unwrap_or_default();
+        assert_eq!(read(&json), Some(stack));
+    }
+
+    // AGENTS.md rule 28: a wear no tool can have is no crash. A negative one
+    // is not read; one beyond the last use reads as a tool with none left.
+    #[test]
+    fn a_stack_with_an_impossible_wear_is_no_crash() {
+        let worn = |wear: &str| {
+            read(&format!(
+                r#"{{"id": "wanderlands:item:wood_axe", "count": 1, "wear": {wear}}}"#
+            ))
+        };
+        assert_eq!(worn("-1"), None);
+        let left = worn("4294967295").and_then(|stack| stack.uses_left());
+        assert_eq!(left, Some(0.0));
     }
 }

@@ -136,16 +136,20 @@ pub enum PlayerSound {
     /// One bite while the player eats (`specification/SOUND.md`, Which events
     /// make a sound, Items).
     Bite,
+    /// A tool or sword wears out and breaks (`specification/SOUND.md`, Which
+    /// events make a sound, Items).
+    ToolBreaks,
 }
 
 impl PlayerSound {
     /// Every sound of the player's own.
-    pub const ALL: [PlayerSound; 1] = [PlayerSound::Bite];
+    pub const ALL: [PlayerSound; 2] = [PlayerSound::Bite, PlayerSound::ToolBreaks];
 
     /// The name part of its sounds' names.
     pub fn key(self) -> &'static str {
         match self {
             PlayerSound::Bite => "eating_bite",
+            PlayerSound::ToolBreaks => "tool_break",
         }
     }
 
@@ -154,6 +158,7 @@ impl PlayerSound {
     pub fn variants(self) -> u32 {
         match self {
             PlayerSound::Bite => 3,
+            PlayerSound::ToolBreaks => 1,
         }
     }
 
@@ -162,6 +167,7 @@ impl PlayerSound {
     pub fn loudness(self) -> f32 {
         match self {
             PlayerSound::Bite => -10.0,
+            PlayerSound::ToolBreaks => -4.0,
         }
     }
 }

@@ -1343,6 +1343,7 @@ pub(super) const BUILT_IN_SOUNDS: &[(&str, &[u8])] = sounds!(
     "eating_bite_1",
     "eating_bite_2",
     "eating_bite_3",
+    "tool_break_1",
 );
 
 /// The base game's content scripts (`data/scripts/core/`): the items, the block table, the
