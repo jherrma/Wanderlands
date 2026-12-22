@@ -19,7 +19,7 @@ const SHORTEST_THUMB: f32 = 24.0;
 
 /// The scrollbar of `area`, `right` from the right edge of its parent and
 /// `ends` from the parent's top and bottom.
-pub(super) fn scrollbar(area: Entity, right: f32, ends: f32) -> impl Bundle {
+pub(crate) fn scrollbar(area: Entity, right: f32, ends: f32) -> impl Bundle {
     (
         Scrollbar::new(area, ControlOrientation::Vertical, SHORTEST_THUMB),
         Node {

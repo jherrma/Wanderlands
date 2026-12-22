@@ -1,14 +1,19 @@
-//! The debug overlay: during play, F3 shows and hides a small panel with the
-//! current frame rate and the player's x, y and z coordinates
-//! (`specification/CONTROLS.md`, Debug overlay; issue #437).
+//! The debug overlay: during play, F3 shows and hides two small glass sheets
+//! (`specification/CONTROLS.md`, Debug overlay; `specification/INTERFACE.md`,
+//! Debug overlay). The left one shows the player's x, y and z coordinates and
+//! the direction the player looks in, the right one the frame rate.
 //!
-//! The spec leaves open (issue #478) whether a controller button toggles it,
-//! whether it keeps its last state, how often the frame rate changes and how
-//! the values are rounded. Until the spec answers, the overlay is shown and
-//! hidden with F3 only, is hidden whenever a world starts, shows the frame
-//! rate measured over about one second, and shows whole numbers: the frame
-//! rate rounded to the nearest whole number, and each coordinate rounded down
-//! to the block the player's feet are in.
+//! The spec leaves open (issue #478, `specification/CONTROLS.md`, Open
+//! questions) which information about the world the left sheet shows and
+//! which other performance numbers the right one, how the direction is
+//! written, whether a controller button toggles the overlay, whether it keeps
+//! its last state, how often the frame rate changes and how the values are
+//! rounded. Until the spec answers, the overlay shows no information about
+//! the world, names the nearest of the four directions as the approved mockup
+//! does, is shown and hidden with F3 only, is hidden whenever a world starts,
+//! shows the frame rate measured over about one second, and shows whole
+//! numbers: the frame rate rounded to the nearest whole number, and each
+//! coordinate rounded down to the block the player's feet are in.
 //!
 //! The overlay is interface only. It lies over the view, never pauses the
 //! game, takes no pointer input, and showing or hiding it changes nothing in
@@ -18,7 +23,8 @@ use bevy::prelude::*;
 
 use super::HudPart;
 use crate::app_state::{AppState, playing};
-use crate::glass::glass_sheet;
+use crate::blocks::kinds::stairs::Facing;
+use crate::glass::{GLASS_EDGE, glass_sheet};
 use crate::player::movement::Body;
 use crate::text::font::debug_text;
 
@@ -28,19 +34,27 @@ pub const TOGGLE_KEY: KeyCode = KeyCode::F3;
 /// How long the frame rate is measured before the shown value changes, in
 /// seconds of real time. Template value: the spec leaves it open (#478).
 const MEASURE_SECONDS: f32 = 1.0;
-/// Distance of the overlay from the top left corner, in logical pixels.
-/// Template value.
-const MARGIN: f32 = 8.0;
-/// Padding around the text, in logical pixels. Template value.
-const PADDING: f32 = 8.0;
+/// The width of a sheet, and its distance from the corner of the screen
+/// (`game-mechanics/INTERFACE.md`, Interface: HUD).
+const SHEET_WIDTH: f32 = 250.0;
+const MARGIN: f32 = 16.0;
+/// The space around the text of a sheet, the glass's edge included, as the
+/// approved mockup draws it (`assets-src/ui-mockups/`); no spec gives it.
+const PADDING: Vec2 = Vec2::new(12.0, 10.0);
 
-/// The overlay's panel. It is spawned hidden with every world.
+/// The root of the overlay, which holds its two sheets. It is spawned hidden
+/// with every world.
 #[derive(Component, Debug)]
 pub struct DebugOverlay;
 
-/// The overlay's text.
-#[derive(Component, Debug)]
-pub struct DebugOverlayText;
+/// The text of one of the overlay's sheets.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DebugOverlayText {
+    /// The left sheet: where the player is and looks.
+    Player,
+    /// The right sheet: the performance numbers.
+    Performance,
+}
 
 /// Counts frames over real time and gives the frame rate once per
 /// measurement period.
@@ -84,10 +98,28 @@ pub fn shown_coordinates(feet: Vec3) -> IVec3 {
     feet.floor().as_ivec3()
 }
 
-/// The overlay's text for a frame rate (none yet measured) and coordinates.
-pub fn overlay_text(frame_rate: Option<u32>, at: IVec3) -> String {
+/// The nearest of the four directions for a player whose view turns by `yaw`
+/// ([`Body::yaw`]).
+pub fn shown_direction(yaw: f32) -> &'static str {
+    // A stair faces the player who places it, so against the view.
+    Facing::toward_player(yaw).opposite().state_value()
+}
+
+/// The lines of the left sheet for a player with their feet at `feet`, whose
+/// view turns by `yaw`.
+pub fn player_text(feet: Vec3, yaw: f32) -> String {
+    let at = shown_coordinates(feet);
+    let direction = shown_direction(yaw);
+    format!(
+        "Position   {} / {} / {}\nFacing     {direction}",
+        at.x, at.y, at.z
+    )
+}
+
+/// The lines of the right sheet for a frame rate, none yet measured.
+pub fn performance_text(frame_rate: Option<u32>) -> String {
     let rate = frame_rate.map_or_else(|| "-".to_owned(), |rate| rate.to_string());
-    format!("FPS: {rate}\nX: {}  Y: {}  Z: {}", at.x, at.y, at.z)
+    format!("{rate} frames per second")
 }
 
 pub struct DebugOverlayPlugin;
@@ -111,26 +143,43 @@ impl Plugin for DebugOverlayPlugin {
 /// starts with it hidden.
 fn spawn_overlay(mut commands: Commands) {
     commands.insert_resource(FrameRateMeter::default());
-    commands.spawn((
-        DespawnOnExit(AppState::InGame),
-        HudPart,
-        DebugOverlay,
-        Visibility::Hidden,
+    commands
+        .spawn((
+            DespawnOnExit(AppState::InGame),
+            HudPart,
+            DebugOverlay,
+            Visibility::Hidden,
+            Pickable::IGNORE,
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(MARGIN),
+                right: px(MARGIN),
+                top: px(MARGIN),
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Start,
+                ..default()
+            },
+        ))
+        .with_children(|overlay| {
+            overlay.spawn(sheet(
+                DebugOverlayText::Player,
+                player_text(Vec3::ZERO, 0.0),
+            ));
+            overlay.spawn(sheet(DebugOverlayText::Performance, performance_text(None)));
+        });
+}
+
+/// One of the overlay's sheets, with its first text.
+fn sheet(which: DebugOverlayText, text: String) -> impl Bundle {
+    (
         Pickable::IGNORE,
         glass_sheet(Node {
-            position_type: PositionType::Absolute,
-            left: px(MARGIN),
-            top: px(MARGIN),
-            padding: UiRect::all(px(PADDING)),
+            width: px(SHEET_WIDTH),
+            padding: UiRect::axes(px(PADDING.x - GLASS_EDGE), px(PADDING.y - GLASS_EDGE)),
             ..default()
         }),
-        children![(
-            DebugOverlayText,
-            Text::new(overlay_text(None, IVec3::ZERO)),
-            debug_text(),
-            Pickable::IGNORE,
-        )],
-    ));
+        children![(which, Text::new(text), debug_text(), Pickable::IGNORE)],
+    )
 }
 
 /// F3 during play switches the overlay between shown and hidden.
@@ -154,13 +203,13 @@ fn measure_frame_rate(time: Res<Time<Real>>, mut meter: ResMut<FrameRateMeter>) 
     meter.add_frame(time.delta_secs());
 }
 
-/// Writes the frame rate and the player's coordinates into the text while
-/// the overlay is shown.
+/// Writes the player's coordinates and direction and the frame rate into the
+/// sheets while the overlay is shown.
 fn update_text(
     meter: Res<FrameRateMeter>,
     players: Query<&Body>,
     overlays: Query<&Visibility, With<DebugOverlay>>,
-    mut texts: Query<&mut Text, With<DebugOverlayText>>,
+    mut texts: Query<(&DebugOverlayText, &mut Text)>,
 ) {
     if overlays
         .iter()
@@ -168,14 +217,17 @@ fn update_text(
     {
         return;
     }
-    let at = players
+    let (feet, yaw) = players
         .iter()
         .next()
-        .map_or(IVec3::ZERO, |body| shown_coordinates(body.feet));
-    let wanted = overlay_text(meter.frame_rate(), at);
-    for mut text in &mut texts {
+        .map_or((Vec3::ZERO, 0.0), |body| (body.feet, body.yaw));
+    for (which, mut text) in &mut texts {
+        let wanted = match which {
+            DebugOverlayText::Player => player_text(feet, yaw),
+            DebugOverlayText::Performance => performance_text(meter.frame_rate()),
+        };
         if text.0 != wanted {
-            text.0.clone_from(&wanted);
+            text.0 = wanted;
         }
     }
 }
@@ -232,12 +284,15 @@ mod tests {
             .is_some_and(|visibility| **visibility != Visibility::Hidden)
     }
 
-    fn shown_text(app: &mut App) -> String {
-        let mut texts = app
-            .world_mut()
-            .query_filtered::<&Text, With<DebugOverlayText>>();
-        let texts: Vec<String> = texts.iter(app.world()).map(|text| text.0.clone()).collect();
-        assert_eq!(texts.len(), 1, "the overlay has one text");
+    /// The text of the sheet `which`.
+    fn shown_text(app: &mut App, which: DebugOverlayText) -> String {
+        let mut texts = app.world_mut().query::<(&DebugOverlayText, &Text)>();
+        let texts: Vec<String> = texts
+            .iter(app.world())
+            .filter(|(sheet, _)| **sheet == which)
+            .map(|(_, text)| text.0.clone())
+            .collect();
+        assert_eq!(texts.len(), 1, "one {which:?} sheet");
         texts.concat()
     }
 
@@ -258,27 +313,44 @@ mod tests {
         // specification/CONTROLS.md: the coordinates follow the player.
         let mut app = app_in_the_world(Vec3::new(3.5, 70.0, -12.5));
         tap(&mut app, TOGGLE_KEY);
-        let text = shown_text(&mut app);
-        assert_eq!(
-            text,
-            overlay_text(
-                FrameRateMeter::default().frame_rate(),
-                shown_coordinates(Vec3::new(3.5, 70.0, -12.5))
-            ),
-            "the text before a frame rate is measured"
-        );
+        let text = shown_text(&mut app, DebugOverlayText::Player);
+        assert!(text.contains("3 / 70 / -13"), "{text:?}");
         let moved = Vec3::new(40.2, 65.0, 8.9);
         let mut bodies = app.world_mut().query::<&mut Body>();
         for mut body in bodies.iter_mut(app.world_mut()) {
             body.feet = moved;
         }
         app.update();
-        let text = shown_text(&mut app);
+        let text = shown_text(&mut app, DebugOverlayText::Player);
         for value in ["40", "65", "8"] {
             assert!(
                 text.contains(value),
                 "{text:?} shows the moved player's coordinate {value}"
             );
+        }
+    }
+
+    #[test]
+    fn the_overlay_shows_the_direction_the_player_looks_in() {
+        // specification/CONTROLS.md, Debug overlay. North is towards negative
+        // z, where a player who has not turned looks, and a positive turn is
+        // to the left (`Body::yaw`). How the direction is written is open.
+        use std::f32::consts::{FRAC_PI_2, PI};
+        let mut app = app_in_the_world(Vec3::ZERO);
+        tap(&mut app, TOGGLE_KEY);
+        for (yaw, direction) in [
+            (0.0, "north"),
+            (FRAC_PI_2, "west"),
+            (PI, "south"),
+            (-FRAC_PI_2, "east"),
+        ] {
+            let mut bodies = app.world_mut().query::<&mut Body>();
+            for mut body in bodies.iter_mut(app.world_mut()) {
+                body.yaw = yaw;
+            }
+            app.update();
+            let text = shown_text(&mut app, DebugOverlayText::Player);
+            assert!(text.contains(direction), "{text:?} shows {direction}");
         }
     }
 
@@ -290,7 +362,7 @@ mod tests {
         for _ in 0..60 {
             app.update();
         }
-        let text = shown_text(&mut app);
+        let text = shown_text(&mut app, DebugOverlayText::Performance);
         assert!(text.contains("50"), "{text:?} shows 50 frames per second");
     }
 

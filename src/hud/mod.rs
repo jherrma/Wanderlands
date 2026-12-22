@@ -10,7 +10,7 @@ pub mod hotbar;
 pub mod inventory_screen;
 mod shape_outline;
 pub mod slots;
-mod status_bar;
+pub(crate) mod status_bar;
 pub mod vitals;
 
 use bevy::prelude::*;

@@ -438,6 +438,8 @@ pub enum TextStyle {
     Switch,
     Hint,
     Message,
+    /// The time a message arrived, in the opened message area.
+    MessageTime,
     StackCount,
     HotbarKey,
 }
@@ -456,6 +458,8 @@ impl TextStyle {
             TextStyle::Switch => (13.0, FontWeight::SEMIBOLD),
             TextStyle::Hint => (12.0, FontWeight::NORMAL),
             TextStyle::Message => (12.0, FontWeight::MEDIUM),
+            // As the approved mockup draws it; the game spec gives no size.
+            TextStyle::MessageTime => (11.0, FontWeight::NORMAL),
             TextStyle::StackCount => (12.0, FontWeight::BOLD),
             TextStyle::HotbarKey => (10.0, FontWeight::SEMIBOLD),
         }
