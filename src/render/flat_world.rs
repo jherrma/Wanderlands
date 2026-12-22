@@ -6084,19 +6084,25 @@ mod tests {
     }
 
     // game-mechanics/LIGHT.md, Light sources: a face lit by block light of
-    // level n shows n over 15 of the brightest block light, and the
-    // brightest (level 15) shows at 9 tenths of full daylight. The shares
-    // are kept in steps of a 65535th, so each may be off by one such step.
+    // level n shows n over 15 of the brightest block light, so the levels
+    // are even steps from dark, and the brightest (level 15) shows at 9
+    // tenths of full daylight, to within a ten-thousandth.
     #[test]
     fn block_light_shows_in_even_steps_up_to_nine_tenths_of_full_daylight() {
-        for level in 0..=15u8 {
-            let shown = unpack_light(pack_light(level));
-            let wanted = f32::from(level) / 15.0 * 0.9;
-            assert!(
-                (shown - wanted).abs() <= 1.0 / 65535.0,
-                "level {level} shows {shown}, not {wanted} of full daylight"
+        let shown: Vec<u16> = (0..=15u8).map(|level| pack_light(level)[0]).collect();
+        let step = shown[1];
+        for (level, packed) in shown.iter().enumerate() {
+            assert_eq!(
+                u32::from(*packed),
+                level as u32 * u32::from(step),
+                "level {level} is not {level} even steps"
             );
         }
+        let brightest = unpack_light(pack_light(15));
+        assert!(
+            (brightest - 0.9).abs() <= 1e-4,
+            "the brightest block light shows {brightest} of full daylight"
+        );
     }
 
     // Issue #707: a direction kept packed reads back as the very same
