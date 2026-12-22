@@ -1,0 +1,111 @@
+//! The light level of one place of a world (`game-mechanics/LIGHT.md`),
+//! worked out from the blocks around it when it is asked for, and the reading
+//! of a box of a world for working out light in it.
+
+use bevy::prelude::*;
+
+use super::{
+    BRIGHTEST, BlockLight, Gives, LightPlace, dimming, gives, lets_light_through, light_level,
+    sky_level,
+};
+use crate::render::flat_world::{CHUNK_SIDE, DrawnWorld};
+
+/// How many blocks from a place light can come from: the reach of the
+/// brightest light.
+pub const REACH: i32 = BRIGHTEST as i32 - 1;
+
+/// The light at one place, apart from the time of day.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlaceLight {
+    /// The light from the sky by day.
+    pub sky_by_day: u8,
+    /// The light from blocks.
+    pub blocks: u8,
+}
+
+impl PlaceLight {
+    /// The light at `pos` of `world`. Chunks that are not made count as air,
+    /// and below the world's lowest level it is dark. `None` where the box
+    /// around the place would leave the range of block coordinates.
+    pub fn of(world: &impl DrawnWorld, pos: IVec3) -> Option<Self> {
+        let min = pos.checked_sub(IVec3::splat(REACH))?;
+        let max = pos.checked_add(IVec3::splat(REACH))?;
+        let [first, last] = [min, max].map(|at| at.xz().div_euclid(IVec2::splat(CHUNK_SIDE)));
+        // Above the highest block around lies only air, open to the sky.
+        let top = (first.y..=last.y)
+            .flat_map(|z| (first.x..=last.x).map(move |x| IVec2::new(x, z)))
+            .map(|chunk| world.chunk_highest(chunk))
+            .max()?
+            .checked_add(1)?;
+        let min = min.with_y(min.y.max(world.lowest_level()));
+        let max = max.with_y(top.max(pos.y));
+        if pos.y < min.y {
+            return Some(Self {
+                sky_by_day: 0,
+                blocks: 0,
+            });
+        }
+        let size = max - min + IVec3::ONE;
+        let places = read_places(world, min, max);
+        Some(Self {
+            sky_by_day: BlockLight::from_sky(min, size, &places)?.at(pos),
+            blocks: BlockLight::spread(min, size, &places)?.at(pos),
+        })
+    }
+
+    /// The light level of the place while the open sky has `open_sky`
+    /// ([`super::open_sky_level`]).
+    pub fn level(self, open_sky: u8) -> u8 {
+        light_level(sky_level(self.sky_by_day, open_sky), self.blocks)
+    }
+}
+
+/// What working out light needs of every block of the box of `world` from
+/// `min` to `max`, both included, x fastest, then z, then y.
+pub fn read_places(world: &impl DrawnWorld, min: IVec3, max: IVec3) -> Vec<LightPlace> {
+    let size = max - min + IVec3::ONE;
+    let (sx, sz) = (size.x as usize, size.z as usize);
+    let mut places = Vec::new();
+    // The places whose light follows their block's state, asked of the
+    // world once the box is read.
+    let mut by_state = Vec::new();
+    // Neighbouring blocks are mostly of one kind, and the same id is
+    // the same text in memory: its kind is asked only where it changes.
+    let mut last: Option<(&str, Gives, bool, u8)> = None;
+    world.each_cell(min, max, |cell| {
+        let Some(id) = cell.id else {
+            places.push(LightPlace::AIR);
+            return;
+        };
+        let (gives, passes, dims) = match last {
+            Some((known, gives, passes, dims)) if std::ptr::eq(known, id) => (gives, passes, dims),
+            _ => {
+                let found = (gives(id), lets_light_through(id), dimming(id));
+                last = Some((id, found.0, found.1, found.2));
+                found
+            }
+        };
+        let gives = match gives {
+            Gives::Nothing => 0,
+            Gives::Always(level) => level,
+            Gives::ByState => {
+                by_state.push(places.len());
+                0
+            }
+        };
+        places.push(LightPlace {
+            gives,
+            passes,
+            dims,
+        });
+    });
+    let layer = sx * sz;
+    for at in by_state {
+        let (y, column) = (at / layer, at % layer);
+        let pos = min + IVec3::new((column % sx) as i32, y as i32, (column / sx) as i32);
+        if let Some(place) = places.get_mut(at) {
+            place.gives = world.light_given(pos);
+        }
+    }
+    places
+}

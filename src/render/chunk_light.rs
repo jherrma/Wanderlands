@@ -5,7 +5,8 @@
 
 use bevy::prelude::*;
 
-use crate::light::{BRIGHTEST, BlockLight, Gives, LightPlace, dimming, gives, lets_light_through};
+use crate::light::BlockLight;
+use crate::light::place::{REACH, read_places};
 
 use crate::faces::FACES;
 use crate::worldgen::seed::SplitMix64;
@@ -14,10 +15,6 @@ use super::flat_world::{CHUNK_SIDE, DrawnWorld};
 
 /// How many blocks beyond each side of a chunk its faces look: one.
 const FACES_AROUND: i32 = 1;
-
-/// How many blocks beyond the places the faces of a chunk look at a block's
-/// light can come from: the reach of the brightest light.
-const REACH: i32 = BRIGHTEST as i32 - 1;
 
 /// The lowest and the highest place of the box `around` blocks around `chunk`
 /// of `world`, up to one level above the highest block of every chunk it
@@ -86,51 +83,7 @@ impl ChunkLight {
     pub(super) fn of(world: &impl DrawnWorld, chunk: IVec2) -> Option<Self> {
         let (min, max) = box_around(world, chunk, FACES_AROUND + REACH)?;
         let size = max - min + IVec3::ONE;
-        let (sx, sz) = (size.x as usize, size.z as usize);
-        let mut places = Vec::new();
-        // The places whose light follows their block's state, asked of the
-        // world once the box is read.
-        let mut by_state = Vec::new();
-        // Neighbouring blocks are mostly of one kind, and the same id is
-        // the same text in memory: its kind is asked only where it changes.
-        let mut last: Option<(&str, Gives, bool, u8)> = None;
-        world.each_cell(min, max, |cell| {
-            let Some(id) = cell.id else {
-                places.push(LightPlace::AIR);
-                return;
-            };
-            let (gives, passes, dims) = match last {
-                Some((known, gives, passes, dims)) if std::ptr::eq(known, id) => {
-                    (gives, passes, dims)
-                }
-                _ => {
-                    let found = (gives(id), lets_light_through(id), dimming(id));
-                    last = Some((id, found.0, found.1, found.2));
-                    found
-                }
-            };
-            let gives = match gives {
-                Gives::Nothing => 0,
-                Gives::Always(level) => level,
-                Gives::ByState => {
-                    by_state.push(places.len());
-                    0
-                }
-            };
-            places.push(LightPlace {
-                gives,
-                passes,
-                dims,
-            });
-        });
-        let layer = sx * sz;
-        for at in by_state {
-            let (y, column) = (at / layer, at % layer);
-            let pos = min + IVec3::new((column % sx) as i32, y as i32, (column / sx) as i32);
-            if let Some(place) = places.get_mut(at) {
-                place.gives = world.light_given(pos);
-            }
-        }
+        let places = read_places(world, min, max);
         if places.iter().all(|place| place.gives == 0) {
             return None;
         }
