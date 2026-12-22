@@ -34,7 +34,7 @@ use crate::theme::{PANEL_PADDING, Paint, display_if};
 
 use super::slot_focus::SlotPresses;
 use super::slots::{
-    ItemIcons, SLOT_GAP, SLOT_SIZE, SlotLabels, SlotPictures, show_stack, slot_frame,
+    ItemIcons, SLOT_GAP, SLOT_SIZE, SlotLabels, SlotPictures, SlotWearBars, show_stack, slot_frame,
 };
 
 /// The title of the list and the hint of its search field (`FEATURE-NAMES.md`,
@@ -274,10 +274,18 @@ fn show_items(
     items: Query<(&ListedItem, &Children), Added<ListedItem>>,
     mut pictures: SlotPictures,
     mut labels: SlotLabels,
+    mut wear: SlotWearBars,
 ) {
     for (item, children) in &items {
         let icon = icons.icon(&item.0, images.as_deref_mut(), lookup.as_deref());
-        show_stack(Some(&item.0), icon, children, &mut pictures, &mut labels);
+        show_stack(
+            Some(&item.0),
+            icon,
+            children,
+            &mut pictures,
+            &mut labels,
+            &mut wear,
+        );
     }
 }
 

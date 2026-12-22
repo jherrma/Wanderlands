@@ -54,6 +54,12 @@ pub(super) const PLATE_INSET: f32 = 3.0;
 const PLATE_PADDING: f32 = 5.0;
 const PLATE_DIGIT: f32 = 8.0;
 
+/// The bar that shows how worn a tool or sword is: this wide, this far from
+/// the picture's left side and as high as the picture. Placeholder: the game
+/// spec says only that the player can see the wear.
+const WEAR_WIDTH: f32 = 4.0;
+const WEAR_GAP: f32 = 3.0;
+
 /// A slot on screen and which inventory slot it shows.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SlotView(pub Slot);
@@ -70,6 +76,16 @@ pub struct SlotIcon;
 /// no picture.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SlotLabel;
+
+/// A part of the bar in a slot on screen that shows how worn the tool or
+/// sword in it is (`specification/TOOLS-AND-WEAPONS.md`, Wear): the whole
+/// bar, and over it, from the bottom up, the share of its uses that is left.
+/// Only a worn one shows it.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SlotWear {
+    Whole,
+    Left,
+}
 
 /// The pictures of items, one for each texture, each made once, with the
 /// colours of their visible pixels: the picture's own pixels are gone from
@@ -170,6 +186,8 @@ fn sized_slot_frame(size: f32, mark: Mark) -> impl Bundle {
                 Visibility::Hidden,
                 slot_picture_place(size, ICON_SIZE),
             ),
+            wear_bar(SlotWear::Whole, (size - ICON_SIZE) / 2.0 - EDGE_WIDTH),
+            wear_bar(SlotWear::Left, (size - ICON_SIZE) / 2.0 - EDGE_WIDTH),
             count_plate(PLATE_INSET - EDGE_WIDTH),
         ],
     )
@@ -206,6 +224,28 @@ pub(super) fn slot_picture_place(size: f32, picture: f32) -> Node {
         height: px(picture),
         ..default()
     }
+}
+
+/// A part of the bar that shows the wear, beside a picture whose left and
+/// bottom sides are `inset` from those of what it lies in.
+pub(super) fn wear_bar(part: SlotWear, inset: f32) -> impl Bundle {
+    (
+        part,
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(inset - WEAR_GAP - WEAR_WIDTH),
+            bottom: px(inset),
+            width: px(WEAR_WIDTH),
+            height: px(ICON_SIZE),
+            border_radius: BorderRadius::all(px(WEAR_WIDTH / 2.0)),
+            ..default()
+        },
+        Fill(match part {
+            SlotWear::Whole => Paint::EmptySegment,
+            SlotWear::Left => Paint::SecondaryText,
+        }),
+        Visibility::Hidden,
+    )
 }
 
 /// The plate with the count of a stack, `inset` from the right and the bottom
@@ -323,6 +363,7 @@ pub fn show_slots(
     mut shades: Query<&mut SlotShade>,
     mut pictures: SlotPictures,
     mut labels: SlotLabels,
+    mut wear: SlotWearBars,
 ) {
     let Some(inventory) = inventory else {
         return;
@@ -344,7 +385,7 @@ pub fn show_slots(
         let stack = inventory.get(view.0);
         let icon =
             stack.and_then(|stack| icons.icon(stack, images.as_deref_mut(), lookup.as_deref()));
-        show_stack(stack, icon, children, &mut pictures, &mut labels);
+        show_stack(stack, icon, children, &mut pictures, &mut labels, &mut wear);
     }
 }
 
@@ -380,8 +421,12 @@ pub fn light_slots(
 }
 
 /// The picture of the items of a slot on screen.
-pub type SlotPictures<'w, 's> =
-    Query<'w, 's, (&'static mut ImageNode, &'static mut Visibility), With<SlotIcon>>;
+pub type SlotPictures<'w, 's> = Query<
+    'w,
+    's,
+    (&'static mut ImageNode, &'static mut Visibility),
+    (With<SlotIcon>, Without<SlotWear>),
+>;
 /// The text of a slot on screen.
 pub type SlotLabels<'w, 's> = Query<
     'w,
@@ -391,7 +436,19 @@ pub type SlotLabels<'w, 's> = Query<
         &'static mut Visibility,
         &'static mut Node,
     ),
-    (With<SlotLabel>, Without<SlotIcon>),
+    (With<SlotLabel>, Without<SlotIcon>, Without<SlotWear>),
+>;
+
+/// The bars of a slot on screen that show the wear.
+pub type SlotWearBars<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static SlotWear,
+        &'static mut Node,
+        &'static mut Visibility,
+    ),
+    (Without<SlotIcon>, Without<SlotLabel>),
 >;
 
 /// Shows `stack`, with its picture `icon` if it has one, in the slot on
@@ -402,7 +459,9 @@ pub fn show_stack(
     children: &Children,
     pictures: &mut SlotPictures,
     labels: &mut SlotLabels,
+    wear: &mut SlotWearBars,
 ) {
+    let uses_left = stack.and_then(ItemStack::uses_left);
     for child in children.iter() {
         if let Ok((mut picture, mut visibility)) = pictures.get_mut(child) {
             match &icon {
@@ -421,6 +480,12 @@ pub fn show_stack(
             plate.min_width = px(2.0 * PLATE_PADDING + PLATE_DIGIT * text.0.len() as f32);
             // No plate without a count.
             *visibility = visible_if(!text.0.is_empty());
+        }
+        if let Ok((part, mut bar, mut visibility)) = wear.get_mut(child) {
+            if *part == SlotWear::Left {
+                bar.height = px(ICON_SIZE * uses_left.unwrap_or(0.0));
+            }
+            *visibility = visible_if(uses_left.is_some());
         }
     }
 }
@@ -527,5 +592,35 @@ mod tests {
         let (oak, birch) = (icon(planks("oak")), icon(planks("birch")));
         assert!(oak.is_some() && birch.is_some(), "each has a picture");
         assert_ne!(oak, birch);
+    }
+
+    #[test]
+    fn only_a_worn_tool_shows_how_much_is_left_of_it() {
+        // specification/TOOLS-AND-WEAPONS.md, Wear: the player can see how
+        // worn a tool or sword is.
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, crate::theme::ThemePlugin))
+            .init_resource::<ItemIcons>()
+            .add_systems(Update, show_slots);
+        app.world_mut().spawn(slot_view(Slot::Hotbar(0)));
+        let mut shown = |wear: u32| {
+            let mut inventory = Inventory::default();
+            inventory.add(&ItemStack::new("wanderlands:item:iron_axe", 1).with_wear(wear));
+            app.insert_resource(inventory);
+            app.update();
+            let mut bars = app.world_mut().query::<(&SlotWear, &Node, &Visibility)>();
+            bars.iter(app.world())
+                .find(|(part, _, visible)| {
+                    **part == SlotWear::Left && **visible != Visibility::Hidden
+                })
+                .map(|(_, bar, _)| match bar.height {
+                    Val::Px(height) => height,
+                    _ => f32::NAN,
+                })
+        };
+        assert_eq!(shown(0), None, "a new one shows none");
+        let (little, much) = (shown(20), shown(200));
+        assert!(little.is_some() && much.is_some());
+        assert!(much < little, "{much:?} is less than {little:?}");
     }
 }

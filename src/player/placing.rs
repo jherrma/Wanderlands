@@ -21,7 +21,7 @@
 //! (Chest).
 //!
 //! Where the place above is empty, a hoe used on dirt or a grass block tills
-//! it, and a potato, a carrot or wheat seeds used on tilled dirt are planted
+//! it and wears by one use ([`super::wear`]), and a potato, a carrot or wheat seeds used on tilled dirt are planted
 //! on it ([`farm`]), also when the potato or the carrot could be eaten
 //! (`specification/CONTROLS.md`).
 //!
@@ -78,6 +78,7 @@ use crate::player::ground::{BlockEditor, Collision};
 use crate::player::movement::{Body, WIDTH};
 use crate::player::pointing::{Pointed, PointedAt, entered_face, entry_point, eye_and_view};
 use crate::player::using::Using;
+use crate::player::wear::ToolWear;
 use crate::player::{bonemeal, buckets};
 
 /// The box the player's body fills.
@@ -198,7 +199,7 @@ fn add_snow_layer<G: BlockEditor>(world: &mut G, pointed: IVec3) -> Option<IVec3
 /// potato, a carrot or wheat seeds used on tilled dirt with nothing above it
 /// are planted there, as the crop at its first growth stage. Returns the
 /// place changed, the block put there and whether one item is used up (a
-/// planted one is; the hoe is not), or `None` when the item does neither, so
+/// planted one is; the hoe wears instead), or `None` when the item does neither, so
 /// the click goes on to place a block.
 fn farm<G: BlockEditor>(
     world: &mut G,
@@ -300,6 +301,7 @@ pub(super) fn place_pointed<G: BlockEditor>(
     mut world: ResMut<G>,
     mut placed: MessageWriter<BlockPlaced>,
     mut doors: MessageWriter<DoorUsed>,
+    mut wear: ToolWear,
     mut commands: Commands,
 ) {
     if !using.now() {
@@ -389,7 +391,9 @@ pub(super) fn place_pointed<G: BlockEditor>(
     if let Some((pos, id, used_up)) = farm(&mut *world, block, &held) {
         using.note_used_block();
         placed.write(BlockPlaced { pos, id });
-        if used_up && mode != GameMode::Creative {
+        if !used_up {
+            wear.wear(&mut inventory, mode, 1);
+        } else if mode != GameMode::Creative {
             inventory.take_selected(false);
         }
         return;

@@ -14,11 +14,13 @@ use crate::combat::push_back::pushed_back;
 use crate::controls::{Action, Controls};
 use crate::creatures::body::CreatureBody;
 use crate::inventory::Inventory;
+use crate::modes::GameMode;
 use crate::player::ground::Ground;
 use crate::player::hold::Hold;
 use crate::player::hunger::{HIT_UNITS, PlayerHunger};
 use crate::player::movement::Body;
 use crate::player::pointing::{Pointed, PointedAt};
+use crate::player::wear::ToolWear;
 
 /// The ticks between two hits while the button is held
 /// (`game-mechanics/CONTROLLER.md`).
@@ -46,16 +48,22 @@ pub(super) fn end_hit(mut hitting: ResMut<Hitting>) {
 
 /// Hurts the pointed creature when the player hits in this frame
 /// ([`Hitting`]), by the damage of the item in hand, or of the bare hand, and
-/// pushes it back. A hit that the short protection of the creature ignores
-/// does neither (whether it should push is open in
-/// `specification/TOOLS-AND-WEAPONS.md`, Open questions).
+/// pushes it back. The hit wears the tool or sword in hand by one use. A hit
+/// that the short protection of the creature ignores does none of this
+/// (`specification/TOOLS-AND-WEAPONS.md`, Short protection).
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a system takes each resource it reads as its own argument"
+)]
 pub(super) fn hit_pointed<G: Ground>(
     shown: Res<G>,
     hitting: Res<Hitting>,
     pointed: Res<PointedAt>,
-    inventory: Option<Res<Inventory>>,
+    mode: Option<Res<GameMode>>,
+    mut inventory: Option<ResMut<Inventory>>,
     mut creatures: Query<(&mut Health, &mut CreatureBody)>,
     mut players: Query<(&Body, Option<&mut PlayerHunger>)>,
+    mut wear: ToolWear,
 ) {
     if !hitting.0.now() {
         return;
@@ -80,6 +88,13 @@ pub(super) fn hit_pointed<G: Ground>(
                 player.feet,
                 player.yaw,
                 |pos| shown.collision(pos),
+            );
+        }
+        if hurt && let Some(inventory) = inventory.as_mut() {
+            wear.wear(
+                inventory,
+                mode.map_or_else(GameMode::default, |mode| *mode),
+                1,
             );
         }
         // A hit is work for the player (`game-mechanics/FOOD.md`, Food:

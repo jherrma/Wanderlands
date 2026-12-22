@@ -46,6 +46,11 @@ use crate::player::movement::{Body, WIDTH};
 use super::Inventory;
 use super::pointer::{DropHeldStack, HeldStack};
 
+/// A request to drop this stack at the player's feet, as items the player
+/// drops: what an action of the player leaves over with no slot free for it.
+#[derive(Message, Debug, Clone, PartialEq, Eq)]
+pub struct DropAtFeet(pub ItemStack);
+
 /// The distance from the player's body within which an item is picked up,
 /// in blocks (`game-mechanics/MISC.md`, Picking up).
 pub const PICKUP_DISTANCE: f32 = 1.0;
@@ -314,6 +319,7 @@ impl<W> Default for DroppedItemsPlugin<W> {
 impl<W: ItemWorld> Plugin for DroppedItemsPlugin<W> {
     fn build(&self, app: &mut App) {
         app.add_message::<DropHeldStack>()
+            .add_message::<DropAtFeet>()
             .add_systems(
                 Update,
                 drop_with_q::<W>
@@ -328,6 +334,10 @@ impl<W: ItemWorld> Plugin for DroppedItemsPlugin<W> {
                 drop_held_stack::<W>
                     .run_if(on_message::<DropHeldStack>)
                     .run_if(in_state(AppState::InGame)),
+            )
+            .add_systems(
+                PostUpdate,
+                drop_at_feet::<W>.run_if(in_state(AppState::InGame)),
             )
             .add_systems(
                 OnExit(InGameOverlay::Inventory),
@@ -400,6 +410,22 @@ fn drop_held_stack<W: ItemWorld>(
         world
             .bypass_change_detection()
             .put_item(body.feet, stack, false);
+    }
+}
+
+/// Drops the stacks asked for with [`DropAtFeet`] at the player's feet.
+fn drop_at_feet<W: ItemWorld>(
+    mut asked: MessageReader<DropAtFeet>,
+    world: Option<ResMut<W>>,
+    players: Query<&Body>,
+) {
+    let (Some(mut world), Some(body)) = (world, players.iter().next()) else {
+        return;
+    };
+    for DropAtFeet(stack) in asked.read() {
+        world
+            .bypass_change_detection()
+            .put_item(body.feet, stack.clone(), false);
     }
 }
 
@@ -1155,6 +1181,18 @@ mod tests {
         set_overlay(&mut app, InGameOverlay::None);
         app.insert_resource(inventory);
         app
+    }
+
+    #[test]
+    fn what_an_action_leaves_over_lies_at_the_players_feet() {
+        // No spec says where new tools go that lose their place beside a worn
+        // one while no slot is free; items are never lost.
+        let mut app = playing_with(Inventory::default());
+        let left = ItemStack::new(DIRT, 4);
+        app.world_mut().write_message(DropAtFeet(left.clone()));
+        app.update();
+        let (lying, _) = lying_and_held(&app);
+        assert_eq!(lying, vec![left]);
     }
 
     #[test]
