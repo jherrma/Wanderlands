@@ -68,6 +68,8 @@ This file states the controls of the player and the block highlight, as goals. T
 | Open the message area | Enter | See Open questions |
 | Close the message area | Escape | See Open questions |
 | Show or hide the debug overlay | F3 | See Open questions |
+| In menus, dialogs and the on-screen keyboard: confirm | Enter or left mouse button | Bottom face button |
+| In menus, dialogs and the on-screen keyboard: cancel, or go back one step | Escape | Right face button |
 | With a text field selected: show or hide the on-screen keyboard | None, the keyboard types | Left face button |
 | Creative mode: start or stop flying | Space twice quickly | Bottom face button twice quickly |
 
