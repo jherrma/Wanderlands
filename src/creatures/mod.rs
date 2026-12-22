@@ -32,9 +32,7 @@ pub fn creature(kind: &CreatureKind, feet: Vec3) -> (Creature, CreatureBody, Hea
             width: kind.width,
             height: kind.height,
         },
-        Health {
-            points: kind.health,
-        },
+        Health::of(kind.health),
     )
 }
 
@@ -79,7 +77,7 @@ mod tests {
 
     fn spawn_creature_with_no_health(app: &mut App) {
         let (kind, body, _) = creature(&kinds::PLACEHOLDER_CUBE, Vec3::ZERO);
-        app.world_mut().spawn((kind, body, Health { points: 0.0 }));
+        app.world_mut().spawn((kind, body, Health::of(0.0)));
     }
 
     fn creatures(app: &mut App) -> usize {

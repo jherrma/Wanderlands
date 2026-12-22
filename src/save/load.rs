@@ -1620,7 +1620,7 @@ mod tests {
         let mut app = app_with_player(&folder);
         app.insert_resource(MadeWorld::new(WorldSeed::chosen(SEED)));
         set_state(&mut app, AppState::InGame);
-        let health = Health { points: 6.5 };
+        let health = Health::of(6.5);
         let hunger = PlayerHunger {
             points: 9,
             saturation: 2,
@@ -1668,9 +1668,7 @@ mod tests {
     /// full health, a full hunger bar, empty saturation).
     fn a_new_players_vitals() -> (Health, PlayerHunger) {
         (
-            Health {
-                points: crate::player::health::MAX_HEALTH,
-            },
+            crate::player::health::full_health(),
             PlayerHunger {
                 points: crate::player::hunger::MAX_HUNGER,
                 saturation: 0,
@@ -1688,7 +1686,7 @@ mod tests {
         let mut app = app_with_player(&folder);
         app.insert_resource(MadeWorld::new(WorldSeed::chosen(SEED)));
         set_state(&mut app, AppState::InGame);
-        let hurt = Health { points: 4.0 };
+        let hurt = Health::of(4.0);
         {
             let mut players = app.world_mut().query::<(&mut Health, &mut PlayerHunger)>();
             for (mut health, mut hunger) in players.iter_mut(app.world_mut()) {

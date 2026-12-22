@@ -257,7 +257,7 @@ impl VitalsJson {
             MAX_HEALTH
         };
         Vitals {
-            health: Health { points: health },
+            health: Health::of(health),
             hunger: PlayerHunger {
                 points: self.hunger,
                 saturation: self.saturation,
@@ -415,7 +415,7 @@ mod tests {
     /// below full, saturation left and every counter running.
     fn some_vitals() -> Vitals {
         Vitals {
-            health: Health { points: 13.5 },
+            health: Health::of(13.5),
             hunger: PlayerHunger {
                 points: 17,
                 saturation: 3,
@@ -575,7 +575,7 @@ mod tests {
         let mut metadata = metadata();
         for health in [0.1, 0.5, 20.0, 0.0] {
             let vitals = Vitals {
-                health: Health { points: health },
+                health: Health::of(health),
                 ..some_vitals()
             };
             metadata.settings.vitals = Some(vitals);
