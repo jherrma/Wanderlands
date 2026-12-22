@@ -9,7 +9,7 @@ pub mod new_world;
 pub mod pause_difficulty;
 pub mod pause_menu;
 pub mod scene;
-mod scrollbar;
+pub(crate) mod scrollbar;
 pub mod settings_page;
 pub mod slider;
 pub mod submenu;
