@@ -94,8 +94,7 @@ Every user-visible name is recorded here before code lands (AGENTS.md rules 15 a
 
 ## Menus (MVP, plain words)
 
-- main menu: the first screen, shown over a live example world.
-- example world: the fixed, unchanging terrain behind the main menu.
+- main menu: the first screen, shown over a drawn scene.
 - new world: the submenu where a player names a world, sets its seed and chooses its game mode and difficulty.
 - Start: the button of the new world screen that makes the world and starts play in it (origin: original).
 - submenu: a screen opened from another menu; its frosted panel lies over a softened or dimmed scene (`specification/INTERFACE.md`, Backdrops).
