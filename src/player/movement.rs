@@ -185,7 +185,7 @@ const JUMP_SPEED: f32 = jump_speed(JUMP_HEIGHT);
 /// placing the player exactly against a block, so a player standing on the
 /// ground or pressed to a wall is not taken to be inside it. Far below
 /// anything a player sees: a ten-thousandth of a block.
-const CONTACT: f32 = 1.0e-4;
+pub(super) const CONTACT: f32 = 1.0e-4;
 
 /// The movement input held during one tick.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]

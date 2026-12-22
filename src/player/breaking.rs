@@ -181,7 +181,7 @@ pub(crate) fn break_with_attached<G: BlockEditor>(
 
 /// Breaks the block `id` at `pos` as [`break_block`] does; a door's other
 /// half goes with it and gives nothing.
-fn break_whole<G: BlockEditor>(
+pub(super) fn break_whole<G: BlockEditor>(
     world: &mut G,
     pos: IVec3,
     id: String,
