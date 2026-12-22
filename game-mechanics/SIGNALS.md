@@ -13,12 +13,14 @@ Numbers and data for copper wire, the devices that send a signal and the blocks 
 | Wooden button stays down | 30 ticks | template |
 | Stone button stays down | 20 ticks | template |
 | Pressure plate stays down after the last thing leaves it | 20 ticks | open |
+| Light of a powered wire | half its signal strength, rounded up: 1 to 8 ([Light sources](LIGHT.md)) | open |
+| Wire items one place holds | 1 | operator |
 
 ## Signals: ids and states
 
 | Block | Id | States | Status |
 |---|---|---|---|
-| Copper wire | `wanderlands:block:copper_wire` | strength 0 to 15; its joins follow from the blocks beside it | open |
+| Copper wire | `wanderlands:block:copper_wire` | strength 0 to 15; the faces it lies on: the ground and the four walls; its joins follow from the blocks around it | open |
 | Lever | `wanderlands:block:lever` | facing: `up`, `down`, `north`, `south`, `east`, `west`; on: yes or no; on a floor or ceiling, orientation along x or along z | open |
 | Wooden button, stone button | `wanderlands:block:wooden_button`, `wanderlands:block:stone_button` | facing, as the lever; pressed: yes or no | open |
 | Wooden and stone pressure plate | `wanderlands:block:wooden_pressure_plate`, `wanderlands:block:stone_pressure_plate` | pressed: yes or no | open |
@@ -50,7 +52,7 @@ Each is made in the inventory grid or at the workbench. Grid letters as in [Reci
 | Wooden pressure plate | itself | 0.5 | 0.75 s | Wood | open |
 | Stone pressure plate | itself | 0.5 | 0.75 s | Stone | open |
 
-None of these blocks gives light, and none has a faster tool class.
+Only powered wire gives light. None of these blocks has a faster tool class.
 
 | Fuel | Ticks | Items smelted | Status |
 |---|---|---|---|
