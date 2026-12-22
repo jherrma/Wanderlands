@@ -6,10 +6,9 @@
 //! [`super::pointing`]. A fluid taken or poured is a changed block like any
 //! other, so the fluids around it flow and dry up, and it is saved.
 //!
-//! In creative mode a bucket poured out, and a wood bucket used on lava, stays
-//! in the hand as it is (`specification/GAME-MODES.md`, Creative). Filling one is
-//! the same in both game modes: the spec leaves open what it gives in creative
-//! mode.
+//! In creative mode the bucket in hand stays as it is, filled, poured out or
+//! used on lava (`specification/GAME-MODES.md`, Creative). The filled bucket
+//! goes into the inventory.
 
 use bevy::math::IVec3;
 
@@ -49,7 +48,13 @@ pub(super) fn use_bucket<G: BlockEditor>(
     let Some(turned) = turned else {
         return;
     };
-    if let Some(rest) = inventory.turn_selected_into(ItemStack::new(turned.id(), 1)) {
+    let turned = ItemStack::new(turned.id(), 1);
+    let rest = if mode == GameMode::Creative {
+        (inventory.add(&turned) == 0).then_some(turned)
+    } else {
+        inventory.turn_selected_into(turned)
+    };
+    if let Some(rest) = rest {
         world.drop_item(body.feet.floor().as_ivec3(), rest);
     }
 }
@@ -338,6 +343,35 @@ mod tests {
             right_click(&mut app, 1);
             assert_eq!(world(&app).block_id(ON_GROUND), Some(fluid));
             assert_eq!(in_hand(&app), Some(one(filled)));
+        }
+    }
+
+    #[test]
+    fn in_creative_mode_a_filled_bucket_goes_to_the_inventory_and_the_hand_stays() {
+        // specification/GAME-MODES.md, Creative; specification/FLUIDS.md,
+        // Buckets: the fluid is taken, and the filled bucket is dropped at the
+        // player when there is no room.
+        for (count, fluid, filled) in [
+            (1, WATER_ID, IRON_WATER_BUCKET_ID),
+            (3, LAVA_ID, IRON_LAVA_BUCKET_ID),
+        ] {
+            for full in [false, true] {
+                let held = ItemStack::new(IRON_BUCKET_ID, count);
+                let (mut app, _) = app(held.clone(), |world| put(world, POOL, fluid, None));
+                app.insert_resource(GameMode::Creative);
+                if full {
+                    let mut inventory = app.world_mut().resource_mut::<Inventory>();
+                    while inventory.add(&ItemStack::new(DIRT, 64)) > 0 {}
+                }
+                right_click(&mut app, 1);
+                assert_eq!(in_hand(&app), Some(held), "{fluid}, full: {full}");
+                assert_eq!(world(&app).block_id(POOL), None, "{fluid} is taken");
+                let hotbar = app.world().resource::<Inventory>().hotbar();
+                assert_eq!(hotbar.contains(&Some(one(filled))), !full, "full: {full}");
+                let at_player = (IVec3::new(32, 65, 32), filled.to_owned(), 1);
+                let dropped = if full { vec![at_player] } else { Vec::new() };
+                assert_eq!(world(&app).items(), dropped, "{fluid}, full: {full}");
+            }
         }
     }
 

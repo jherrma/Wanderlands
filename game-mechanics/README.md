@@ -89,6 +89,7 @@ Every heading of every file in this directory, and the terms they define, with t
 | Catch window | [FISHING.md](FISHING.md) |
 | Caves and ravines (heading) | [WORLD.md](WORLD.md) |
 | Charcoal | [FURNACE.md](FURNACE.md) |
+| Chest, large chest | [BLOCKS.md](BLOCKS.md), [RECIPES.md](RECIPES.md) |
 | Chunks (heading) | [WORLD.md](WORLD.md) |
 | Cloud, clouds | [BLOCKS.md](BLOCKS.md), [WORLD.md](WORLD.md) |
 | Climate and snow (heading) | [BIOMES.md](BIOMES.md) |

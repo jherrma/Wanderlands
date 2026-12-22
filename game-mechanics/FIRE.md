@@ -30,6 +30,7 @@ Flammability of each flammable block kind: the spread value says how readily fir
 | Leaves (every tree type) | open | 60 | spread value open; burn value template, to confirm |
 | Saplings (every tree type) | open | open | open |
 | Workbench | open | open | open |
+| Chest | open | open | open |
 | Bed | open | open | open |
 
 ## Fire: starting
