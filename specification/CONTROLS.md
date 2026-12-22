@@ -58,7 +58,7 @@ This file states the controls of the player and the block highlight, as goals. T
 | Keep from walking off an edge (held) | Shift | D-pad left |
 | Break a block; hit a creature; pull the fishing line back in | Left mouse button | Right trigger |
 | Place a block; use | Right mouse button | Left trigger |
-| Open or close the inventory; close the workbench screen | E | Top face button |
+| Open or close the inventory; close the workbench screen | E | Top face button opens; on the screens it opens, the right face button closes (see below) |
 | Drop one item from the selected hotbar slot | Q | D-pad down |
 | Drop the whole stack in the selected hotbar slot | Control and Q | See Open questions (postponed) |
 | Choose a hotbar slot | Keys 1 to 9 | See Select the previous and the next hotbar slot |
